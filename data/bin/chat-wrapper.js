@@ -730,20 +730,26 @@ const outOfLine = (r) => { const i = inputQueue.indexOf(r.line); if (i >= 0) inp
  *    a person's message, behind a Stop  back into the box: it was stopped, and given again it would run first. The Stop itself goes, all the same
  *    an Allow, behind a Stop            taken off: the later word stands (src/server/press-road.js, law 2)
  *    a rewind, of messages or of files  now or not at all (src/server/input-road.js closedNow): answered as failed, so the rewind door is free again
- *    a line of VibeSpace's own          that nobody pressed waits nowhere (input-road.js takesNow): one journal line, and whoever asked for it tries anew. Only an attach that never stood
- *                                       hands it to the next: that one is still at its start
- *  Any other goes again: a mode, a command, an answer, an Allow with no Stop behind it. Where that program is over, every line waits for the wrapper's end, which says it by its kind (finalize)
+ *    a line of VibeSpace's own          that nobody pressed, behind a Stop or a word of the person's (goesOn): the person has gone on. One journal line. Alone it goes again (主开发 r18349): nobody
+ *                                       else tries a continue anew, its asker let go of it as it was sent
+ *  Any other goes again: a mode, a command, an answer, an Allow with no Stop behind it. Where that program is over, every line waits for the wrapper's end, which says it by its kind (finalize).
+ *  One that is refused may have opened the turn. What waits in the line behind it opens it now, and with nothing there what is held goes on (goOn)
  *  → { goes: how many · back: the messages for the box · stopped } */
 function goAgain(f, rows) {
   const goes = [], back = [], late = [], over = remoteExited !== null || !!remoteMayRun;
   let stopped = !over && inputQueue.some(isStop);
+  let moved = false; const typed = () => inputQueue.concat(promptQueue.map((q) => q.line)).some((l) => goesOn(lineOf(l)));
   for (const { line } of rows.slice().sort((a, b) => b.end - a.end)) {
     const o = lineOf(line);
     if (isStop(line)) stopped = !over;
-    if (stopped && isPersons(o)) back.unshift(line); else if (!over && ((stopped && isAllow(o)) || isRewind(o) || (f.stood && isNobodys(o)))) late.unshift(line); else goes.unshift(line);
+    if (stopped && isPersons(o)) back.unshift(line); else if (!over && ((stopped && isAllow(o)) || isRewind(o) || (isNobodys(o) && (stopped || moved || typed())))) late.unshift(line); else goes.unshift(line);
+    moved = moved || goesOn(o);
   }
   inputQueue.unshift(...goes);
   for (const line of late) refuseLine(line, 'unread');
+  const next = late.length && !turnBusy && !cliOwesTurn ? inputQueue.find((l) => opensTurn(lineOf(l))) : null;
+  if (next) { turnBusy = awaitingStart = true; turnOpener = next; }
+  if (late.length) goOn();
   if (back.length) log(`${back.length} message(s) behind a Stop go back into the input box`);
   return { goes: goes.length, back, stopped };
 }
@@ -783,6 +789,8 @@ const isStop = (line) => { if (line.length > 4096 || !line.includes('"interrupt"
 const isAllow = (o) => !!o && o.type === 'control_response' && !!o.response && !!o.response.response && o.response.response.behavior === 'allow';
 const isRewind = (o) => !!o && o.type === 'control_request' && !!o.request && /^rewind_/.test(String(o.request.subtype));
 const isNobodys = (o) => !!o && o.type === 'user' && !!o.webui_origin && o.webui_pressed !== true;
+/** …and one with which the person goes on: a message, a command, a goal, a pressed continue, a rewind. Not an answer, a mode or a model: those say nothing of what is to run (and of a request nothing says who made it) */
+const goesOn = (o) => isRewind(o) || (!!o && o.type === 'user' && !isNobodys(o));
 /** the end alone of this line was to go first (sayCut), and now the line itself goes: again, or back */
 function dropEnd(line) { if (endOwed !== line) return; endOwed = null; const i = inputQueue.indexOf(''); if (i >= 0) inputQueue.splice(i, 1); }
 /** so much of that attach's input came to that machine: what did not is given again before what came later, by its kind (goAgain) */
@@ -804,7 +812,7 @@ function countLate(f, arrived) {
   const past = pastOf(f.rows, arrived);
   f.arrived = f.took = arrived; f.rows = went(f.rows, arrived);
   log(`input ${f.id}: that machine answers late: ${arrived} of ${f.at} bytes arrived there, ${past.length} line(s) did not`);
-  for (const r of past) refuseLine(r.line, 'unread');
+  for (const r of past) { dropEnd(r.line); if (r.line) refuseLine(r.line, 'unread'); else if (!feed.at) sendChild(r.line); }   // (an end alone: whatever was given since has ended that line)
   if (past.length) goOn();
 }
 /** that machine's answer about one of them, and its later word (`code`) that what waited there will never be taken */
