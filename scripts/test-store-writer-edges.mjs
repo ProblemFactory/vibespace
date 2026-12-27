@@ -18,6 +18,8 @@
 //      EEXIST, EFOLDER, EFOLDERMODE (jobs' SPEC_REFUSED set) and the left reasons conversation-deliver's pattern reads — each with its red
 //   F6 a pipe where an append store's file is due: the append is refused at once and by name, nothing goes into the pipe, and the look at the
 //      file's end after it (src/device-audit.js, a stop's own turn too) never waits (RED: the kind not looked at; an open that waits)
+//   F7 the witness of the slow-storage suites (scripts/fixtures/store-slow-preload.cjs, preloaded in a child) knows an open to write by any
+//      flag: a number, «r+» and a word alike, with the write and the close through it; an open to read is none (RED: words with w or a alone)
 // Run: node scripts/test-store-writer-edges.mjs
 import './scratch.mjs';   // FIRST (B-ba47 B2): it loads scratch.mjs at run time too (a dynamic import) — the re-home comes before any of its code
 import fs from 'node:fs';
@@ -346,6 +348,30 @@ fs.writeSync(1, JSON.stringify({ left: jr.pending().length, said: said.some((m) 
     const waits = copyOf('src/device-audit.js', 'waits', [['const TAIL = fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK || 0);', 'const TAIL = fs.constants.O_RDONLY;']]);
     const lookR = waits ? await lookAt(waits, 'look-r', 300) : null;
     ok(gateOf(lookR) && lookR.at && !lookR.ended, 'F6 RED CONTROL (an open that waits): the look began and never came back — the stop would not end', lookR);
+  }
+  // ════════ F7 the slow-storage suites' witness: an open to write by any flag ════════
+  {
+    const { spawnSync } = await import('node:child_process'), WITNESS = 'scripts/fixtures/store-slow-preload.cjs';
+    /** which calls the witness names of each file, by the file's name: four opened to write, written and closed, two opened to read */
+    const seenBy = (preload, tag) => {
+      const dir = path.join(T, tag); fs.mkdirSync(dir); const kid = path.join(dir, 'kid.cjs');
+      for (const f of ['plus', 'read-word', 'read-number']) fs.writeFileSync(path.join(dir, f), 'stood\n');
+      fs.writeFileSync(kid, `const fs = require('fs'), path = require('path'), C = fs.constants, at = (f) => path.join(${J(dir)}, f);
+for (const [f, flags] of [['number', C.O_WRONLY | C.O_CREAT | C.O_EXCL | (C.O_NOFOLLOW || 0)], ['number-plus', C.O_RDWR | C.O_CREAT], ['plus', 'r+'], ['word', 'w']]) { const fd = fs.openSync(at(f), flags, 0o600); fs.writeSync(fd, 'x'); fs.closeSync(fd); }
+for (const [f, flags] of [['read-word', 'r'], ['read-number', C.O_RDONLY | (C.O_NOFOLLOW || 0)]]) fs.closeSync(fs.openSync(at(f), flags));
+process.exit(0);   // the witness's own beat would hold the child open; its last word is written at the exit`);
+      const r = spawnSync(process.execPath, ['-r', preload, kid], { encoding: 'utf8', timeout: 30000, env: { ...process.env, STORE_SLOW_OUT: dir, STORE_SLOW_TAG: 'kid', STORE_SLOW_TREE: dir } });
+      const f = fs.readdirSync(dir).find((n) => /^slow-kid-\d+\.json$/.test(n)), by = {};
+      for (const s of (f ? JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')).sites : [])) for (const [file, n] of Object.entries(s.files || {})) { const at = file.split(/[\\/]/).pop(); (by[at] = by[at] || {})[s.fn] = n; }
+      return { rc: r.status, by, err: String(r.stderr || '').slice(-300) };
+    };
+    const whole = (x) => !!x && x.openSync === 1 && x.writeSync === 1 && x.closeSync === 1, WRITTEN = ['number', 'number-plus', 'plus', 'word'];
+    const now = seenBy(path.join(REPO, WITNESS), 'witness');
+    ok(now.rc === 0 && WRITTEN.every((f) => whole(now.by[f])), 'F7 the slow-storage witness names the open, the write and the close of a file opened to write by a number, by «r+» and by a word', now);
+    ok(now.rc === 0 && !now.by['read-word'] && !now.by['read-number'], 'F7 a file opened to read is not named, by a word or by a number', now.by);
+    const old = copyOf(WITNESS, 'words-alone', [["(typeof flags === 'number' ? (flags & WRITE_BITS) !== 0 : typeof flags === 'string' && /[wa+]/.test(flags))", "(typeof flags === 'string' && /[wa]/.test(flags))"]]);
+    const red = old ? seenBy(old, 'witness-r') : null;
+    ok(gateOf(red) && red.rc === 0 && whole(red.by.word) && !['number', 'number-plus', 'plus'].some((f) => red.by[f]), 'F7 RED CONTROL (words with w or a alone): three of the four files are written and none of their calls is named', red);
   }
 } finally { try { fs.rmSync(T, { recursive: true, force: true }); } catch { } }
 

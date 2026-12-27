@@ -21,7 +21,10 @@ if (OUT && TAG && require('worker_threads').isMainThread) {
     r.n++; r.total += ms; r.max = Math.max(r.max, ms); if (file) r.files[file] = (r.files[file] || 0) + 1;
     if (ms >= 50) { calls.push({ at: Date.now() - ms, ms: +ms.toFixed(1), site: s, fn, file }); if (calls.length > 3000) calls.shift(); } };
   const timed = (fn, file, f) => { const t0 = now(); try { return f(); } finally { if (file !== null) note(fn, t0, now() - t0, file); } };
-  fs.openSync = function (p, flags, ...a) { return timed('openSync', typeof flags === 'string' && /[wa]/.test(flags) ? rel(p) : null, () => { const fd = orig.openSync.call(fs, p, flags, ...a); if (typeof flags === 'string' && /[wa]/.test(flags)) fdPath.set(fd, rel(p)); return fd; }); };
+  // an open to write, whatever its flags are written as: a word with w, a or a plus («r+» opens to write too), or a number that holds a write bit (O_WRONLY | O_CREAT | O_EXCL, the private files' own form)
+  const WRITE_BITS = fs.constants.O_WRONLY | fs.constants.O_RDWR | fs.constants.O_CREAT | fs.constants.O_TRUNC | fs.constants.O_APPEND;
+  const toWrite = (flags) => (typeof flags === 'number' ? (flags & WRITE_BITS) !== 0 : typeof flags === 'string' && /[wa+]/.test(flags));
+  fs.openSync = function (p, flags, ...a) { const w = toWrite(flags); return timed('openSync', w ? rel(p) : null, () => { const fd = orig.openSync.call(fs, p, flags, ...a); if (w) fdPath.set(fd, rel(p)); return fd; }); };
   fs.writeSync = function (fd, ...a) { return timed('writeSync', fdPath.has(fd) ? fdPath.get(fd) : null, () => orig.writeSync.call(fs, fd, ...a)); };
   fs.closeSync = function (fd) { const p = fdPath.get(fd); fdPath.delete(fd); return timed('closeSync', p == null ? null : p, () => orig.closeSync.call(fs, fd)); };
   fs.writeFileSync = function (p, ...a) { return timed('writeFileSync', typeof p === 'string' ? rel(p) : null, () => orig.writeFileSync.call(fs, p, ...a)); };
