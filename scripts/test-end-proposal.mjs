@@ -1400,21 +1400,25 @@ console.log('⑥ THE CARD (user-todos-row proposalCardHtml — the tray, the min
     'THE WAKE CARD NAMES WHO WILL BE WOKEN AND SAYS IT COSTS (must 1, law 7): each row its conversation, the head that every resume is a billed turn — and the press carries its drawing', P);
   ok(P.mounted === '1' && P.n === 2 && JSON.stringify(P.save.grant) === '["job-1","job-2"]' && P.keep.grant === null && P.save.terminate.length === 0,
     'ONE PRESS APPROVES on the page: the proposed jobs are drawn ticked through piece 7\'s helper, «Allow the ticked ones» sends them; «Keep all as they are» sends no grant (nothing written)', P);
-  const REDACT = await buildActions('actions-red.mjs', (src) => anchored(src.replace('.map((r) => ({ ...r, grant: true }))', '.map((r) => ({ ...r, grant: r.grant === true }))'), 'pressWords(r)', 'pressWords({ ...r, notBack: [] })', 'not-back-unsaid')), R = await press(REDACT);   // (one copy, two reds: the second is read by the toast below)
+  const REDACT = await buildActions('actions-red.mjs', (src) => anchored(anchored(src, '? routeErrorText(r) :', '? r.error :', 'the-hub-s-words').replace('.map((r) => ({ ...r, grant: true }))', '.map((r) => ({ ...r, grant: r.grant === true }))'), 'pressWords(r)', 'pressWords({ ...r, notBack: [] })', 'not-back-unsaid')), R = await press(REDACT);   // (one copy, three reds: the second and the third are read by the toasts below)
   ok(JSON.stringify(R.save.grant) === '[]', 'RED CONTROL: a card drawing the STORED grant (the Terminate door\'s form) would send no job — the one press would approve nothing', R.save);
   // THE TOAST OF THE OTHER PRESS («Terminate selected»), read where the page keeps what it showed: an end that failed, and beside it the job whose wake choice could not be put back (row B-ce17)
   class ToastEl extends MiniEl { setAttribute() { } addEventListener() { } remove() { } }
-  const toastOf = async (A, answer) => {
+  const toastOf = async (A, answer, item = { id: 'ut-1', action: { type: 'end-proposal', kind: 'end' } }, pressed = [null, { drawn: 'sig-1', terminate: ['claude:aaaa'], wakeTicks: [{ id: 'job-1', grant: true }] }]) => {
     const was = [document.createElement, globalThis.localStorage, globalThis.fetch], kept = new Map(); let sent = null;
     document.createElement = (tag) => new ToastEl(tag); globalThis.localStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => { kept.set(k, v); }, removeItem() { } };
     globalThis.fetch = async (url, o) => { if (o) sent = [url, JSON.parse(o.body)]; return { json: async () => (o ? answer : {}) }; };
-    try { const closed = await A.inboxModel({ ws: { onGlobal() { } } }).runAction({ id: 'ut-1', action: { type: 'end-proposal', kind: 'end' } }, null, { drawn: 'sig-1', terminate: ['claude:aaaa'], wakeTicks: [{ id: 'job-1', grant: true }] });
+    try { const closed = await A.inboxModel({ ws: { onGlobal() { } } }).runAction(item, ...pressed);
       return { closed, sent, said: JSON.parse(kept.get('vibespace.toastHistory') || '[]').map((x) => x.m) }; } finally { [document.createElement, globalThis.localStorage, globalThis.fetch] = was; }
   };
   const HALF = { ok: true, open: true, told: true, terminated: [], failed: [{ key: 'claude:aaaa', failed: 'not-confirmed' }], notBack: [{ id: 'job-1', name: 'nightly', grant: true, why: 'not_now' }] };
   const TAIL = '. The agent will read it at its next turn.', tq = await toastOf(ACT, HALF), tqR = await toastOf(REDACT, HALF);
   ok(tq.closed === false && JSON.stringify(tq.sent) === '["/api/end-proposals/ut-1/answer",{"drawn":"sig-1","terminate":["claude:aaaa"],"wakeTicks":[{"id":"job-1","grant":true}]}]' && JSON.stringify(tq.said) === JSON.stringify([`1 could not be terminated · ${Object.fromEntries(EP.PRESS_WORDS).notBack.replace('{n}', '1')}${TAIL}`]) && JSON.stringify(tqR.said) === JSON.stringify([`1 could not be terminated${TAIL}`]),
     'THE PRESSER READS ON THE PAGE that a job kept the wake choice of a press that ended nothing, and where to look; RED (not among the words, in a copy): the end that failed alone', { tq, red: tqR.said });
+  // …and of an Approve that the hub refuses for want of access (row B-88b4): the page's own sentence, in the reader's language, not the hub's
+  const NO_WAY = { ok: false, code: 'watcher-needs-access', error: 'agent Bo has no access here (THE HUB\'S WORDS)', principal: { kind: 'agent', id: 'cid-bo', name: 'Bo' } }, ASKED = [{ id: 'ut-2', action: { type: 'channel-watch-request', id: 'wr-1' } }, ['approve']], no = await toastOf(ACT, NO_WAY, ...ASKED), noR = await toastOf(REDACT, NO_WAY, ...ASKED);
+  ok(no.closed === false && no.sent[0] === '/api/channels/reach-requests/wr-1/approve' && JSON.stringify(no.said) === JSON.stringify(['Bo has no access here — grant access first (Grant access…), then notify']) && JSON.stringify(noR.said) === JSON.stringify([NO_WAY.error]),
+    'AN APPROVE REFUSED FOR WANT OF ACCESS is said on the card in the page\'s own sentence; RED (the answer\'s text, in a copy): the hub\'s English one', { no, red: noR.said });
 
 }
 

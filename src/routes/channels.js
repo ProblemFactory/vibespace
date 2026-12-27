@@ -1463,7 +1463,7 @@ function answer3Status(r) {
     : code === 'send-not-available' || code === 'bad-state' || code === 'rest-not-sent' || code === 'rest-already' || code === 'rest-nothing-left' || code === 'rest-files-gone' || code === 'reconcile-not-available' || code === 'wake-count-mismatch' || code === 'changed-since-shown' || code === 'page-outdated' || code === 'mentions-changed' || code === 'topic-forbidden' || code === 'not-in-effect' || code === 'rule-gone' || code === 'except_conflicts' || code === 'except_unnamed' || code === 'expired' || code === 'placement-not-offered' ? 409   // r4: `expired` = a wake ask past its end (its `expiredAt` rides the answer); lane held-except-doors r2: an Approve's grant refused by the ONE writer — by name, never a 500 (r12: these two sit BEFORE `expired` — test-wake-approve-card pins the text from `expired` to the 409 as ONE literal, exactly once, and its RED control cuts it; test-channel-placement pins the last code)
     : code === 'rate-floor' ? 429
     : code === 'saved-messages-unread' || code === 'grants-unread' ? 503   // row B-88b4: an Approve while who may use what cannot be read   // B-54e3: a send whose answered message could not be read — nothing was created or sent, the next press asks again
-    : code === 'bad-proposal' || code === 'bad-policy' || code === 'bad-grant' || code === 'bad-request' ? 400
+    : code === 'bad-proposal' || code === 'bad-policy' || code === 'bad-grant' || code === 'bad-request' || code === 'watcher-needs-access' ? 400   // row B-88b4: an Approve of a watch whose agent has no access there now (it was 500)
     : code === 'failed' || code === 'unknown' ? 502 : 500;
 }
 function answer3(res, r) {

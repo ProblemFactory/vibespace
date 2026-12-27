@@ -555,8 +555,9 @@ function create(engineCtx) {
       ...(w.delivery ? { delivery: F.deliveryModeOf(w) } : {}), ...(w.origin === 'agent' ? { origin: 'agent' } : {}),
     };
   }
-  /** row B-88b4: may a list have to say it of one that came by no group: an agent's own, while anybody is left out anywhere (F.watchTold decides; the gate for an agent's write asks F.watchStands) */
-  const mayBeLeftOut = (w) => !w.via && w.principal.kind === 'agent' && CG.hasAnyExcept();
+  /** row B-88b4: may a list have to say it of one that came by no group: an agent's own or a Task Group's, while anybody is left out anywhere, and it has no access row of its own in that
+   *  grain (`res`). Asked first: for one that has, neither the roster nor the rows above are read (F.watchTold decides; the gate for an agent's write asks F.watchStands) */
+  const mayBeLeftOut = (w, res) => !w.via && /^(agent|group)$/.test(w.principal.kind) && CG.hasAnyExcept() && !CG.accessOf(res).some((r) => pkOf(r.principal) === pkOf(w.principal));
   /** row B-88d0: how a notification of a grain stands now (F.watchStands). `g` = the grain as read, `site` = where it is ({kind, holder | rec}, as siteInheritedOf
    *  takes it). The roster and the rows above are read once a list, and only for one that came by a group; `roster` = the caller's, where it reads more than one list.
    *  `ask` F.watchVia: by which group */
@@ -564,23 +565,25 @@ function create(engineCtx) {
   /** …so that no wake reaches it? An account's (a rule's) notification whose member is of its group may still be woken in a conversation below, and nothing is said of
    *  that one: a wake asks the FINEST row of a group, so where a grain below, or another rule, has a row of that group, does that one let its member in; and where no row
    *  here or above names that group it asks membership alone, so where any row below lets its member read. While its groups are still being read: may that read end so */
-  const goneFrom = (site, g, roster = membersNow, stands = standsAt(site, g, roster), below = {}) => { let finer = null; return (w) => (!!w.via || mayBeLeftOut(w)) && stands(w, F.watchTold) === 'gone' && !(site.kind !== 'conversation' && finerRowOf(site, g, w, roster, finer || (finer = finerRows(site, g, below)))); };
+  const goneFrom = (site, g, roster = membersNow, stands = standsAt(site, g, roster), below = {}) => { let finer = null; return (w) => (!!w.via || mayBeLeftOut(w, g.grainRes)) && stands(w, F.watchTold) === 'gone' && !(site.kind !== 'conversation' && finerRowOf(site, g, w, roster, finer || (finer = finerRows(site, g, below)))); };
   /** …the same for an answer that is said as a fact (what a person's write did to a wake): of one its own grain leaves out the rooms alone decide, each as a wake asks it, never a rule's
    *  list taken by itself (the two may share no room, and which of them a room asks first is not told by the list). `every` = the rooms of the account that may differ (roomsToAsk), read once a pass (null: too many to look at). → true or
    *  false: woken now or not, however the read of its groups ends; 'away': its agent does not run, so nothing here wakes it now; null: not known (that read decides, or there are more rooms than are asked here) */
   const wokenFrom = (site, g, roster, rooms, every) => {
     const stands = standsAt(site, g, roster), rule = site.kind === 'pattern' ? g.holder.id : null; let its = null;
     return (w) => {
-      const how = stands(w), m = roster().find((x) => x.cid === String(w.principal.id));
-      if (how !== 'gone') return how !== 'unknown' ? true : m ? null : 'away';
+      if (!w.via && !mayBeLeftOut(w, g.grainRes)) return true;
+      const how = stands(w, F.watchTold), cid = String(w.principal.id), m = w.via ? roster().find((x) => x.cid === cid) : F.ofRoster(roster(), cid);
+      if (how !== 'gone') return how !== 'unknown' || !w.via ? true : m ? null : 'away';   // (one that came by no group is said to be woken wherever no list says that it is not)
       if (site.kind !== 'conversation' && !every()) return null;
       its = its || (site.kind === 'conversation' ? [] : every().filter((r) => !rule || r.rules.has(rule)));
       if (!its.length) return false;
       if (its.length > ROOMS_HELD_MAX) return null;
       const asked = its.map((r) => rooms(r.en)), rows = asked.flatMap((r) => r.rows);
+      if (w.principal.kind === 'group') return F.allLeaveOut(rows, cid) ? false : null;
       if (!m) return rows.some((r) => r.principal && (r.principal.kind !== 'agent' || pkOf(r.principal) === pkOf(w.principal))) ? 'away' : false;
       // said as a fact, so each group that lets in or leaves out here is asked BOTH ways while it is read (what only waits for a read takes one that nobody leaves out as let in: GM.readEnds)
-      const decide = [...[String(w.via), ...rows.map(F.groupOfRow).filter(Boolean)].filter((id) => !readsHere.lives || readsHere.lives(id)), ...rows.flatMap(F.outsOfRow)], ends = F.endsOf(m, decide, decide) || [];
+      const decide = [...[w.via, ...rows.map(F.groupOfRow)].filter(Boolean).filter((id) => !readsHere.lives || readsHere.lives(id)), ...rows.flatMap(F.outsOfRow)], ends = F.endsOf(m, decide, decide) || [];
       const wakes = ends.map((x) => asked.some((r) => r.stands(w, rule, x) !== 'gone'));
       return wakes.length && wakes.every((y) => y === wakes[0]) ? wakes[0] : null;
     };
@@ -641,6 +644,7 @@ function create(engineCtx) {
     return { rule: rule && rule.id, site: [...g.access.map((r) => ({ principal: r.principal, except: g.except || [] })), ...siteInheritedOf(site)], many: keys.length > ROOMS_ASKED_MAX, lists: rawPatternsOf(aid).map((pa) => CG.RES.rule(pa.id)).filter((res) => res !== g.grainRes).map((res) => CG.accessOf(res)).filter((rows) => rows.length), rooms: (keys.length > ROOMS_ASKED_MAX ? [] : keys).map((key) => live[key]).filter(Boolean).map((en) => rooms(en)) };
   }
   function finerRowOf(site, g, w, roster, finer, fresh = false) {   // `fresh` (row B-88b4): `w` is not written yet, so no room has it: who may read there is asked
+    if (w.principal.kind === 'group') return finer.many || !F.allLeaveOut([...finer.lists.flat(), ...finer.rooms.flatMap((r) => r.rows)], w.principal.id);   // may any row below let one of its members read
     const id = w.via ? String(w.via) : null, cid = String(w.principal.id), running = roster(), m = id ? running.find((x) => x.cid === cid) : F.ofRoster(running, cid);
     if (!m) return false;
     if (finer.many) return true;
@@ -652,15 +656,16 @@ function create(engineCtx) {
   }
   /** …in the words an agent reads about its own */
   const GONE = 'not delivered now — it was set through a Task Group that does not cover you here now — it fires again once that group covers you, or you have access of your own';
-  const LEFT_OUT = 'not delivered now — you are left out of the access All agents have here — it fires again once you have access of your own';   // row B-88b4
+  const LEFT_OUT = 'not delivered now — you are left out of the access All agents have here — it fires again once you have access here again';   // row B-88b4
   const goneWords = (w) => (w.via ? GONE : LEFT_OUT);
   /** row B-ea06: that word for one entry of a conversation's answer (`effectiveFor`), for the lists and the cards: asked at the grain the entry stands at. `kept` =
    *  one build's own: a grain (an account's is one for all its conversations), its answer about each one it notifies (`said`) and the roster are read once in it */
   const rosterIn = (kept) => () => { if (!kept.has('roster')) kept.set('roster', membersNow()); return kept.get('roster'); };
   function goneHere(en, x, kept = new Map()) {
     const w = x && x.watcher, conv = !!x && x.source === 'conversation';
-    if (!w || !(w.via || mayBeLeftOut(w))) return false;
+    if (!w) return false;
     const res = conv ? CG.RES.conversation(en.key) : x.source === 'account' ? CG.RES.account(en.adapterId) : CG.RES.rule(x.patternId);
+    if (!w.via && !mayBeLeftOut(w, res)) return false;
     if (!kept.has(res)) {
       const g = conv ? readGrainHolder(en.adapterId, 'conversation', en) : grainReadAt(en.adapterId, { kind: x.source, id: x.patternId });
       kept.set(res, { gone: g ? goneFrom(conv ? { kind: 'conversation', holder: en } : { kind: x.source, rec: { id: en.adapterId } }, g, rosterIn(kept)) : () => false, said: new Map() });
@@ -688,7 +693,7 @@ function create(engineCtx) {
   /** whom one place notifies and no wake reaches now, by name, in one order; null = nobody it notifies came by a group, or may be left out (mayBeLeftOut) */
   function goneAt(res, kept = new Map()) {
     const [, kind, id] = /^(account|rule|conversation):(.+)$/.exec(res) || [], h = kind === 'conversation' ? store.index.live()[id] : kind === 'rule' ? patternById(id) : kind === 'account' ? accountGrainOf(id) : null;
-    if (!h || !Array.isArray(h.watchers) || !h.watchers.some((w) => w && w.principal && (w.via || mayBeLeftOut(w)))) return null;
+    if (!h || !Array.isArray(h.watchers) || !h.watchers.some((w) => w && w.principal && (w.via || mayBeLeftOut(w, res)))) return null;
     const adapterId = kind === 'account' ? id : h.adapterId, at = kind === 'rule' ? 'pattern' : kind, g = readGrainHolder(adapterId, at, h), gone = goneFrom({ kind: at, holder: h, rec: { id: adapterId } }, g, rosterIn(kept));
     return g.watchers.filter(gone).map((w) => pkOf(w.principal)).sort();
   }
@@ -1520,6 +1525,9 @@ function create(engineCtx) {
     await told;
     return { ok: true, agentDirectory: v.directory };
   }
+  /** row B-88b4: while the grants cannot be read, nothing is known to stand: a list judged against that nothing would hear «no access», or «changed since», and an agent at its own watch that it
+   *  is to ask for access it has. So a Save, a watch and an unwatch ask it first. (The index unread is refused before this, at the door) */
+  const grantsUnread = () => ({ ok: false, code: 'grants-unread', error: 'who may use this and who is notified cannot be read now; nothing was written' });
   /** W1: what `watch <conv|account>` names, judged for THIS agent — reach FIRST (a hidden conversation is the uniform
    *  not-found; one it may only REQUEST is refused by name, pointing at `request`: a watch never grants reading). */
   function watchTargetOf(ctx, ref) {
@@ -1559,6 +1567,7 @@ function create(engineCtx) {
    */
   async function agentWatch(ctx, ref, body = {}) {
     if (!ctx || ctx.kind !== 'agent' || !ctx.id) return ACL.notFound();
+    if (CG.unread()) return grantsUnread();
     // lane agent-watch-parity: THE ONE GRAMMAR (src/channel-watch-spec.js) — the CLI's raw flags (`args`), a whole row
     // (`spec`) or the pre-parity body (delivery + keywords), judged by the Notify dialog's own validators; a refusal is
     // the validator's code + words (`badSpec` = the route's 400)
@@ -1658,6 +1667,7 @@ function create(engineCtx) {
   /** W1: `unwatch` removes ONLY the agent's own row (`origin:'agent'`) at that grain — the user's rows are theirs. */
   async function agentUnwatch(ctx, ref) {
     if (!ctx || ctx.kind !== 'agent' || !ctx.id) return ACL.notFound();
+    if (CG.unread()) return grantsUnread();
     const tg = watchTargetOf(ctx, ref);
     if (!tg.ok && tg.code !== 'no-access') return tg;
     const r0 = String(ref || '').trim();
@@ -3512,8 +3522,7 @@ function create(engineCtx) {
     const t = now();
     const site = grainSite(adapterId, grain, t);
     if (!site.ok) return site;
-    // row B-88b4: while the grants cannot be read, nothing here is known to stand: a list judged against that nothing would hear «no access», or «changed since». (The index unread is refused before this, at the door)
-    if (CG.unread()) return { ok: false, code: 'grants-unread', error: 'who may use this and who is notified cannot be read now; nothing was written' };
+    if (CG.unread()) return grantsUnread();
     const { rec, kind } = site;
     const reach0 = wakeRowsNow(adapterId);   // r6: the stored wake rows in effect BEFORE — the answer says what this write revived
     // lane grants-unify: the lists as the rows hold them (+ the two rows' left-out members — part of the stamp)

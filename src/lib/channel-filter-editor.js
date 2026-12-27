@@ -186,6 +186,7 @@ async function readGrain(target) {
       // lane channel-agent-watch W3: who holds access ABOVE this chat (the account, a rule, an approved request) — Notify…
       // may name them without a per-chat access row (the PURE rule `validateWatchers` judges by the same list)
       eligibleAbove: Array.isArray(conv.eligibleAbove) ? conv.eligibleAbove : [],
+      above: Array.isArray(conv.eligibleAbove) ? conv.eligibleAbove : [],   // row B-88b4: the access above this grain, as far as the page is told of it (an account's: of none)
       caps: conv.authorityCaps || { offersSend: false, sendWhy: 'unknown', policyRequiresReview: true },
       latencyNote: wakeLatencyText(conv.wakeLatency), stats: conv.stats || null,
       wakeBudget: conv.wakeBudget || null,   // lane webhook-l2-ui: the path's per-hour wake budget (`{used, lim}`) or null
@@ -225,14 +226,14 @@ async function readGrain(target) {
   const scopePreview = (kind, pattern) => (rule) => fetchJson(`/api/channels/adapters/${aid}/rules/preview`, { method: 'POST', headers: JSON_HDR, body: JSON.stringify({ rule, scope: { kind }, ...(kind === 'pattern' ? { pattern: pattern() } : {}) }) });
   if (target.kind === 'account') {
     const g = a.accountGrain || { access: [], watchers: [] };
-    return { kind: 'account', target, adapter: a, name: a.label || a.id, selfName: (a.auth && a.auth.user) || '', access: g.access || [], watchers: g.watchers || [], except: g.except || [], watchExcept: g.watchExcept || [], caps, accessUrl: `/api/channels/adapters/${aid}/access`, watchersUrl: `/api/channels/adapters/${aid}/watchers`, preview: scopePreview('account', null), estimate: scopeEstimate('account') };
+    return { kind: 'account', target, adapter: a, name: a.label || a.id, selfName: (a.auth && a.auth.user) || '', access: g.access || [], above: [], watchers: g.watchers || [], except: g.except || [], watchExcept: g.watchExcept || [], caps, accessUrl: `/api/channels/adapters/${aid}/access`, watchersUrl: `/api/channels/adapters/${aid}/watchers`, preview: scopePreview('account', null), estimate: scopeEstimate('account') };
   }
   const pa = target.id ? (a.patterns || []).find((p) => p.id === target.id) : null;
   if (target.id && !pa) { showToast(t('That rule no longer exists'), { type: 'error' }); return null; }
   const pat = pa && pa.pattern ? { match: pa.pattern.match, rules: pa.pattern.rules.map((r) => ({ ...r })) } : { match: 'any', rules: [{ kind: 'title', value: '' }] };
   return {
     kind: 'pattern', target, adapter: a, id: pa ? pa.id : null, name: a.label || a.id, selfName: (a.auth && a.auth.user) || '', pattern: pat, patternLabel: pa ? pa.patternLabel : null,
-    access: pa ? (pa.access || []) : [], watchers: pa ? (pa.watchers || []) : [], except: pa ? (pa.except || []) : [], watchExcept: pa ? (pa.watchExcept || []) : [], caps,
+    access: pa ? (pa.access || []) : [], above: (a.accountGrain || {}).access || [], watchers: pa ? (pa.watchers || []) : [], except: pa ? (pa.except || []) : [], watchExcept: pa ? (pa.watchExcept || []) : [], caps,
     accessUrl: pa ? `/api/channels/adapters/${aid}/patterns/${encodeURIComponent(pa.id)}/access` : `/api/channels/adapters/${aid}/patterns`,
     watchersUrl: pa ? `/api/channels/adapters/${aid}/patterns/${encodeURIComponent(pa.id)}/watchers` : null,
     estimate: scopeEstimate('pattern', () => pat),
@@ -473,7 +474,10 @@ export function grantAccessBody(app, st, body, { close, live, target, notify = t
       row.append(who, auth, rm);
       list.appendChild(row);
     });
-    const gone = st.watchers.filter((w) => !rows.some((r) => r.key === pkOf(w.principal)));
+    // row B-88b4: whom this Save takes the notification from, by the hub's own rule for it (F.eligibleFor over the rows as picked and those above): one let in from above, or by the group it came by, keeps it.
+    // One that no row told here lets in is let in by one this page is not told of, and that one stays
+    const lets = (own) => { const keys = F.eligibleKeys({ access: own, inherited: st.above }); return (w) => F.eligibleFor(keys, w.principal, w); }, wasLetIn = lets(st.access), nowLetIn = lets(rows.map((r) => r.key));
+    const gone = st.watchers.filter((w) => wasLetIn(w) && !nowLetIn(w));
     watchedNote.textContent = gone.length ? t('Removing access also removes the notification of: {list}', { list: gone.map((w) => principalText(w.principal)).join(', ') }) : '';
     watchedNote.style.display = gone.length ? '' : 'none';
     syncMoot();

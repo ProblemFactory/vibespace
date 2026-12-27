@@ -792,14 +792,18 @@ question about another machine is the failure the rule exists to stop.
     that is NEW in a watchers list; one that is notified there already is kept
     as it came, whether it has access now or not, and the answer says
     `viaGone` of it. A refusal refuses the list whole. `503 grants-unread`
-    = who may use what cannot be read now: nothing is judged or written.
+    = who may use what cannot be read now: nothing is judged or written (so
+    too an agent's `watch` / `unwatch`, asked before the place is looked for,
+    and an Approve). An Approve of a watch whose agent has no access there now
+    is a `400 watcher-needs-access` like a Save's.
     Answers `{ok, grain, access:[…], watchers:
     […], assignment}` (each watcher with its own `stats {hits7d, wakes24h,
     wakes7d, lastRefusal}`; `viaGone: true` (row B-88d0) on one that is
     listed and that no wake reaches now: the Task Group it was added through
     does not cover it any more, and nothing else here does; with `leftOut:
     true` (row B-88b4) it came by no group, and the access All agents have
-    here leaves it out. Absent = woken,
+    here leaves it out (an agent; or a Task Group, where All agents alone have
+    access and leave out that very group). Absent = woken,
     or not known. The lists of the FULL view carry it too, and so does each
     notification in a conversation's row (row B-ea06), beside `delivery`).
     Refusals `400 {error, code: bad-access|bad-watcher|

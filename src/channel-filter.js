@@ -1459,20 +1459,32 @@ const endsOf = (s, gives, outs, lives = null) => {
 };
 /** …and the first of these access rows (each with its own Except) that lets that member of the roster read, by the model's verdict; or null */
 const letsRead = (rows, s) => { const who = { kind: 'agent', id: str(s.cid), groups: s.groups, inheritedGroups: s.inherited, groupsUnreadable: s.groupsUnread === true }; return rows.find((r) => r && r.principal && (rowVerdict(r, who) || {}).ok) || null; };
-function standing(w, access, { inherited = [], members = [], except = [], lives = null } = {}) {
-  const p = w && w.via && w.principal;
-  if (!p || p.kind !== 'agent') return { how: 'own', by: null };
-  const keys = eligibleKeys({ access, inherited }), via = str(w.via);
-  if (keys.has(principalKey(p))) return { how: 'own', by: null };
+/** row B-88b4: `told` = AS A LIST SAYS IT: one that never came by a group is judged too, which the gate above goes on taking for awake. Where only All agents' access could let its agent
+ *  in and it is left out of it, it is 'gone' when no row here lets it read, however the read of its groups ends (left out by its name, whether it runs or not); a Task Group's own, when
+ *  All agents alone have access here, and every such row leaves out that very group (allLeaveOut) */
+const allLeaveOut = (rows, id) => rows.every((r) => isAllAgents(r) && outsOfRow(r).includes(str(id)));
+function standing(w, access, { inherited = [], members = [], except = [], lives = null, told = false } = {}) {
+  const p = (w && w.principal) || {}, via = str(w && w.via), own = { how: 'own', by: null };
+  if (via ? p.kind !== 'agent' : !told || (p.kind !== 'agent' && p.kind !== 'group')) return own;
+  const keys = eligibleKeys({ access, inherited });
+  if (keys.has(principalKey(p))) return own;
+  const here = Array.isArray(access) ? access : [], above = [...(inherited instanceof Set || Array.isArray(inherited) ? inherited : [])], rows = [...here.map((row) => ({ principal: row.principal, except })), ...above];   // (rows, or bare keys)
+  if (!via) {
+    if (!keys.has(`everyone:${EVERYONE_ID}`) || above.some((r) => typeof r === 'string' && r.startsWith(`everyone:${EVERYONE_ID}`))) return own;   // All agents by its key alone leaves nobody out
+    if (p.kind === 'group') return allLeaveOut(rows, p.id) ? { how: 'gone', by: null } : own;
+    const m = ofRoster(members, p.id);
+    if (letsRead(rows, m)) return own;
+    const ends = endsOf(m, rows.map(groupOfRow).filter(Boolean), rows.flatMap(outsOfRow), lives);
+    return { how: !ends || ends.some((x) => letsRead(rows, x)) ? 'unknown' : 'gone', by: null };
+  }
   if (![...keys].some((k) => /^(group|everyone):/.test(k))) return { how: 'gone', by: via };
   const s = (Array.isArray(members) ? members : []).find((m) => m && str(m.cid) === str(p.id));
   if (!s) return { how: 'unknown', by: via };
-  const here = Array.isArray(access) ? access : [], above = Array.isArray(inherited) ? inherited : [];
   const all = allAgentsVerdict([...here.map((row) => ({ row: { principal: row.principal }, except })), ...above], s, except), unread = !!all && all.code === 'groups_unreadable';
   if (all && all.ok) return { how: 'all', by: null };
   if (!keys.has(principalKey({ kind: 'group', id: via }))) {
     // the group it came by has no row at all: a wake asks whether it is of that one still, and then whether it may read there, by any row, each with whom it leaves out
-    const rows = [...here.map((row) => ({ principal: row.principal, except })), ...above], lets = (x) => (stillOf(w, x).ok ? letsRead(rows, x) : null), by = lets(s);
+    const lets = (x) => (stillOf(w, x).ok ? letsRead(rows, x) : null), by = lets(s);
     if (by) return { how: 'covered', by: by.principal.kind === 'group' ? str(by.principal.id) : via };
     const ends = endsOf(s, [via, ...rows.map(groupOfRow).filter(Boolean)], rows.flatMap((r) => outsOfRow(r)), lives);   // while its groups are being read: may that read end so?
     return { how: unread || !ends || ends.some(lets) ? 'unknown' : 'gone', by: via };
@@ -1520,21 +1532,7 @@ function wouldWake(w, access, { was = [], then = [], except = [], members = [], 
   kept.set(key, yes);
   return yes;
 }
-/** row B-88b4: how a notification stands AS A LIST SAYS IT: one that never came by a group too, which the gate above goes on taking for awake. Where only All agents' access could let
- *  its agent in and it is left out of it, it is 'gone' when no row here lets it read, however the read of its groups ends; left out by its name, whether it runs or not */
-function watchTold(w, access, facts = {}) {
-  const p = w && !w.via && w.principal;
-  if (!p || p.kind !== 'agent') return watchStands(w, access, facts);
-  const { inherited = [], members = [], except = [], lives = null } = facts, keys = eligibleKeys({ access, inherited });
-  const above = [...(inherited instanceof Set || Array.isArray(inherited) ? inherited : [])];   // (rows, or bare keys: All agents by its key alone leaves nobody out)
-  if (keys.has(principalKey(p)) || !keys.has(`everyone:${EVERYONE_ID}`) || above.some((r) => typeof r === 'string' && r.startsWith(`everyone:${EVERYONE_ID}`))) return 'own';
-  const rows = [...(Array.isArray(access) ? access : []).map((row) => ({ principal: row.principal, except })), ...above.filter((r) => r && typeof r === 'object')];
-  const s = ofRoster(members, p.id);
-  if (letsRead(rows, s)) return 'own';
-  const ends = endsOf(s, rows.map(groupOfRow).filter(Boolean), rows.flatMap(outsOfRow), lives);
-  return !ends || ends.some((x) => letsRead(rows, x)) ? 'unknown' : 'gone';
-}
-const watchStands = (w, access, facts) => standing(w, access, facts).how, watchVia = (w, access, facts) => standing(w, access, facts).by;
+const watchStands = (w, access, facts) => standing(w, access, facts).how, watchTold = (w, access, facts) => standing(w, access, { ...facts, told: true }).how, watchVia = (w, access, facts) => standing(w, access, facts).by;
 
 /**
  * THE COMPATIBILITY WRITE: a pre-split single assignment → ONE access row +
@@ -2235,6 +2233,6 @@ module.exports = {
   MAX_ACCESS_ROWS, MAX_WATCHER_ROWS, MAX_AGENT_WATCHES, MAX_OPEN_WATCH_REQUESTS, WATCH_REQUEST_TTL_MS, HELD_AGE_WINDOWS, heldWindowMinutes, heldTooOld, heldSinceWords, principalKey, validateAccessRow, validateAccess, validateWatcher, validateWatchers,
   // lane channel-agent-watch: the delivery choice, who wrote a row, and THE eligibility rule (access over the grain and its ancestors)
   DELIVERY_MODES, WATCH_ORIGINS, deliveryModeOf, watchOriginOf, eligibleKeys, eligibleFor,
-  memberVia, memberStill, stillOf, letsRead, ofRoster, groupOfRow, outsOfRow, endsOf, watchStands, watchTold, watchVia, wouldWake, sameFor, COUNTED_STANDS, memberOffer, repickRowsOf, REGEX_MAX, REGEX_FLAGS, REGEX_TEXT_MAX, REGEX_REFUSALS, regexVerdict, regexText, regexSpan,
+  memberVia, memberStill, stillOf, letsRead, ofRoster, groupOfRow, outsOfRow, allLeaveOut, endsOf, watchStands, watchTold, watchVia, wouldWake, sameFor, COUNTED_STANDS, memberOffer, repickRowsOf, REGEX_MAX, REGEX_FLAGS, REGEX_TEXT_MAX, REGEX_REFUSALS, regexVerdict, regexText, regexSpan,
   splitAssignment, grainOf, grainRowsOf, grainAsFired, grainStamp, grainBaseVerdict, liftGrainRecord, LEGACY_ASSIGNMENT_FIELDS, effectiveGrants, grantsPre, rankPatterns, effectiveAccess, effectiveWatchers, rowNames, rowVerdict, expectedWakesTotal, othersLine,
 };
