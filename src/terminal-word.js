@@ -6,7 +6,7 @@
  *     ESC ] 7501 ; state=clear [: id=<that part>] ESC \
  *
  * READ, NOT MEASURED: the form, and when a word is said, are read in Codex's public source (0.163.0 to 0.177.3; the kind since 0.164.0). Codex says each state once, to any terminal, unasked, and does not say it again as
- * it draws anew. Its questions at a start (trust, hooks, an update) are parts of their own beside the root word, blocked while they stand and cleared after; `clear` without an id takes the root's word back alone.
+ * it draws anew (only as it takes the terminal back from an editor that it opened). Its questions at a start (trust, hooks, an update) are parts of their own beside the root word, blocked while they stand and cleared after; `clear` without an id takes the root's word back alone.
  *
  * WHO KEEPS IT: the terminal's wrapper (data/bin/pty-wrapper.js), which hears every byte and outlives the hub, in its own record: `told`, the words that stand now. Whose words count, src/backend-caps.js says
  * (`terminalWord`), and what follows from one is src/server/terminal-says.js. A program inside the terminal can print the same line: the word is shown, it reminds, and nothing acts by it.
@@ -15,14 +15,11 @@
  * before it. What names no program is passed over.
  */
 const HEAD = '\x1b]7501;';
-const CLEAR = `${HEAD}state=clear\x1b\\`;
 const LONGEST = 512;            // letters of one word; a longer one is none, and what waits for its end is never more
 const MOST = 12;                // words that stand at once, of all programs of one terminal (Codex: its own and those of three questions)
 const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,39}$/;
 const FIELDS = new Set(['state', 'app', 'kind', 'id', 'msg']);
-const STRANGE = '?';            // a word of that program in a form that is not known
-const CUT = '-';                // the road to the program was cut: what it says now nobody hears
-// (neither can be said by a program: NAME_RE)
+const STRANGE = '?';            // a word of that program in a form that is not known (it cannot be said by a program: NAME_RE)
 
 /** The words of one stream of output, whatever pieces it comes in → { feed(piece) → [what stood between head and end] } */
 function reader() {
@@ -65,11 +62,12 @@ function take(told, word, at) {
 }
 /** …all that is said in `text` */
 const takeAll = (told, says, at) => says.map(wordOf).filter(Boolean).reduce((l, w) => take(l, w, at), told);
-const toldIn = (text, at) => takeAll(null, reader().feed(String(text || '')), at);
-/** …once the road to the program was cut: each stands, as one that nobody knows */
-const cutOff = (told) => told.map((x) => ({ ...x, state: CUT, kind: '' }));
-/** has the wrapper written down yet what was heard last? */
-const holds = (told, last) => { if (!last) return true; const x = (Array.isArray(told) ? told : []).find((y) => y.id === last.id && (!last.app || y.app === last.app)); return last.state === 'clear' ? !x || x.state === CUT : !!x && x.state === last.state && x.kind === last.kind; };
+/** …ONCE THE ROAD TO THE PROGRAM WAS CUT, `typedAt` = when a key went to it last. What it says meanwhile nobody hears, and it does not say it again. A wait goes on standing, for nobody answers without a key; one behind
+ *  which a key was typed may be answered, and whatever else it said may be over: those are taken back, and the terminal is not known until its next word → the words that stand. `clearOf`: the line that says so of one */
+const cutOff = (told, typedAt) => told.filter((x) => x.state === 'blocked' && !(typedAt > x.at));
+const clearOf = (x) => `${HEAD}state=clear:app=${x.app}${x.id ? `:id=${x.id}` : ''}\x1b\\`;
+/** does the wrapper's record hold what was heard last of program `app` (`last`, with the moment it was heard, by the same clock), or something newer? */
+const holds = (told, last, app) => { if (!last) return true; const x = (Array.isArray(told) ? told : []).find((y) => y.app === app && y.id === last.id); return last.state === 'clear' ? !x || x.at > last.at : !!x && (x.at > last.at || (x.state === last.state && x.kind === last.kind)); };
 
 const STATE = Object.freeze({ working: 'working', blocked: 'waiting', idle: 'idle', done: 'idle', error: 'idle' });
 /** the kinds of src/terminal-says.js WAITS: a permission, an answer. A wait whose kind is not told, or not known, waits all the same */
@@ -83,4 +81,4 @@ function saysIn(told, app) {
   return root ? { is: STATE[root.state], kind: null, at: at(root) } : null;
 }
 
-module.exports = { CLEAR, LONGEST, MOST, STRANGE, CUT, reader, wordOf, take, takeAll, toldIn, cutOff, holds, saysIn };
+module.exports = { LONGEST, MOST, STRANGE, reader, wordOf, take, takeAll, cutOff, clearOf, holds, saysIn };

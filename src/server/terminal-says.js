@@ -16,9 +16,10 @@
  * step again and again for as long as the storage gives no answer at all. A terminal whose item stands has its one record read once a minute: a change that nobody told must not leave it there.
  *
  * A PROGRAM THAT KEEPS NO SUCH RECORD BUT TELLS ITS TERMINAL (Codex, unit 3; src/terminal-word.js has the form and what of it is only read; src/backend-caps.js `terminalWord` says whose words count): the terminal's own
- * wrapper keeps what was said, on this computer whatever machine the program runs on, and its record is read here as the other is: at the terminal's first look, HEARD_MS after a word was heard, and once more before an
- * item is filed. What was heard says WHEN to read, and that the record is not behind it; the record says what stands, and since when: so a hub that starts anew finds the same wait. A wrapper from before that keeps
- * nothing: then the last of the output that this hub holds is asked, of a terminal of this computer alone (elsewhere a cut link leaves an old word standing there).
+ * wrapper keeps what was said, on this computer whatever machine the program runs on, and its record is read here as the other is: at the terminal's first look, HEARD_MS after a word was heard, twice more behind each attach
+ * (ATTACH_MS: a word may have been said, or written, just before anybody listened), and once more before an item is filed. What was heard says WHEN to read, and that the record is not behind it; the record says what
+ * stands, and since when: so a hub that starts anew finds the same wait. A wrapper from before that keeps nothing: then what this hub heard since its attach counts, of a terminal of this computer alone (elsewhere the link
+ * may be cut, and such a wrapper does not say so), and nothing is known until the next word.
  *
  * NOT READ IS NO END. Half a file, a record that is gone while its program lives, one that another process wrote under its number, a storage that does not answer (READ_MS, `ask`): not known, asked again, and what stood stands.
  *
@@ -44,6 +45,7 @@ const NOTE_MS = 250;                   // …and so are the calls of the list's 
 const TORN_MS = [500, 2000, 10000, 60000];   // what could not be read is read again, the last step for as long as it cannot (one record, of one terminal)
 const READ_MS = 5000, HUNG_MAX = 3;    // one question of the records takes no longer; who has one that never answered asks no other, and with three of those nobody does until one of them is answered
 const HEARD_MS = 300;                  // a word was heard: the wrapper has written it by then (its TOLD_MS), and a flood of them is one reading in that time
+const ATTACH_MS = [10 * 1000, 70 * 1000];
 const STRANGER_MS = 60 * 1000;
 const YOUNG_MS = 5000;                 // …or this long, while a terminal's own wrapper has not said its number yet
 const STRANGERS_MAX = 2000;
@@ -74,8 +76,9 @@ function create({ activeSessions, standing = () => require('./window-standing.js
   const askAgain = (id, s, k) => { drop(k.timer); k.timer = timer(() => again(id, s), TORN_MS[Math.min(k.torn, TORN_MS.length - 1)]); };   // …of what could not be read
   const inTurn = (fn) => (chain = chain.then(() => (stopped ? null : fn())).catch((e) => log.warn(`[says] a terminal's word was not read (${(e && e.code) || 'an error'})`)));   // one after another: an older reading never lands on a newer one
   /** ONE QUESTION OF THE RECORDS, BOUNDED: they stand on the home's storage, and one that never answers would hold every terminal's word for good → its answer · undefined: not known now */
-  const hangs = new Set();   // who asked one that was given up and has not answered yet: a window's id, or a number
-  function ask(who, question) {
+  const hangs = new Set(), hangsTold = new Set();   // who asked one that was given up and has not answered yet: a window's id, or a number (`hangsTold`: of the wrappers' records, which stand on another storage)
+  const ask = (who, question) => askOf(hangs, who, question);
+  function askOf(hangs, who, question) {
     if (hangs.has(who) || hangs.size >= HUNG_MAX) return undefined;
     return new Promise((resolve, reject) => {
       const t = timer(() => { hangs.add(who); resolve(undefined); }, READ_MS), over = () => { drop(t); hangs.delete(who); };
@@ -142,11 +145,10 @@ function create({ activeSessions, standing = () => require('./window-standing.js
   // ── the reading of one that tells its terminal ──
   async function readTold(id, s) {
     const app = tells(s); if (!stands(id, s) || !app) return;
-    const k = of(s), rec = await ask(id, () => sidecar(id)); if (!stands(id, s) || stopped) return;
-    const older = !!rec && rec.told === undefined, unread = !rec || (!older && !P.holds(rec.told, k.heard)), was = k.says;
-    const says = unread ? undefined : P.saysIn(older ? (s.host ? null : P.toldIn(s.buffer, now())) : rec.told, app); k.says = says || null;
-    if (older && says && was && was.is === says.is && was.kind === says.kind) says.at = was.at;   // (nobody wrote down when it was said: since it was first heard here)
-    if (says === undefined) {   // not known now, and no end of a wait. A record that could not be read, or is behind what was heard, is asked again; a word that nobody knows is over with the next one
+    const k = of(s), rec = await askOf(hangsTold, id, () => sidecar(id)); if (!stands(id, s) || stopped) return;
+    const older = !!rec && rec.told === undefined, unread = !rec || (!older && !P.holds(rec.told, k.heard, app)), told = older ? (s.host ? null : k.told) : rec && rec.told, says = unread || (older && !told) ? undefined : P.saysIn(told, app);
+    k.says = says || null;
+    if (says === undefined) {   // not known now, and no end of a wait. A record that could not be read, or is behind what was heard, is asked again; what nobody knows is over with the next word
       if (unread) askAgain(id, s, k);
       k.torn++; return;
     }
@@ -158,8 +160,12 @@ function create({ activeSessions, standing = () => require('./window-standing.js
   }
   function ear(id, s) {
     const app = tells(s); if (!app || stopped) return null;
-    const k = of(s), r = P.reader(); k.heard = null; heardFrom(id, s);   // (what was said while nobody was attached is in the record alone)
-    return (piece) => { const words = r.feed(piece).map(P.wordOf).filter((w) => w && (!w.app || w.app === app)); if (words.length) { k.heard = words[words.length - 1]; heardFrom(id, s); } };
+    const k = of(s), r = P.reader(), late = (nth) => { k.late = nth < ATTACH_MS.length ? timer(() => { inTurn(() => readTold(id, s)); late(nth + 1); }, ATTACH_MS[nth] - (ATTACH_MS[nth - 1] || 0)) : null; };
+    k.heard = null; k.told = null; drop(k.late); late(0); heardFrom(id, s);   // (what was said while nobody was attached is in the record alone)
+    return (piece) => {
+      const words = r.feed(piece).map(P.wordOf).filter((w) => w && (!w.app || w.app === app)), at = now(); if (!words.length) return;
+      k.told = words.reduce((l, w) => P.take(l, w, at), k.told || []); k.heard = { ...words[words.length - 1], at }; heardFrom(id, s);
+    };
   }
 
   /** the record of number `pid` changed: whose is it? */
@@ -270,10 +276,10 @@ function create({ activeSessions, standing = () => require('./window-standing.js
 
   const saysOf = (s) => { const k = s && KEPT.get(s); return k && k.says && (here(s) || tells(s) || (there(s) && k.link === helloOf(s.host))) ? { is: k.says.is, kind: k.says.kind } : null; };
   function digest() { let out = ''; for (const [id, s] of activeSessions) { const v = saysOf(s); if (v) out += `${id}:${v.is}:${v.kind || ''},`; } return out; }
-  function stop() { stopped = true; for (const t of [taking, noting, slow, rearm, second && second.timer, late, ...[...machines.values()].map((m) => m.timer)]) drop(t); try { door?.close(); } catch { } for (const s of activeSessions.values()) { const k = KEPT.get(s); if (k) { drop(k.timer); drop(k.hears); } } }
+  function stop() { stopped = true; for (const t of [taking, noting, slow, rearm, second && second.timer, late, ...[...machines.values()].map((m) => m.timer)]) drop(t); try { door?.close(); } catch { } for (const s of activeSessions.values()) { const k = KEPT.get(s); if (k) for (const t of [k.timer, k.hears, k.late]) drop(t); } }
   return { saysOf, digest, note, moved, heard, ear, stop, settled: () => chain };
 }
 
 let one = null;
 const install = (deps) => (one = create(deps));
-module.exports = { create, install, saysOf: (s) => (one ? one.saysOf(s) : null), digest: () => (one ? one.digest() : ''), note: () => { if (one) one.note(); }, moved: (host) => { if (one) one.moved(host); }, ear: (id, s) => (one ? one.ear(id, s) : null), OP, THERE_MS, THERE_EVERY_MS, THERE_AGAIN_MS, WAIT_MS, SETTLE_MS, NOTE_MS, TORN_MS, READ_MS, HEARD_MS, STRANGER_MS, YOUNG_MS, LATER_MS, SLOW_MS, EVERY, START_MS };
+module.exports = { create, install, saysOf: (s) => (one ? one.saysOf(s) : null), digest: () => (one ? one.digest() : ''), note: () => { if (one) one.note(); }, moved: (host) => { if (one) one.moved(host); }, ear: (id, s) => (one ? one.ear(id, s) : null), OP, THERE_MS, THERE_EVERY_MS, THERE_AGAIN_MS, WAIT_MS, SETTLE_MS, NOTE_MS, TORN_MS, READ_MS, HEARD_MS, ATTACH_MS, STRANGER_MS, YOUNG_MS, LATER_MS, SLOW_MS, EVERY, START_MS };

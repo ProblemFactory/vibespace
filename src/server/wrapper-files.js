@@ -79,10 +79,10 @@ async function readSidecarFacts(BUFFERS_DIR, id, sockPath, { boundMs = SIDECAR_F
   return r;
 }
 
-/** row B-1c52: WHAT A TERMINAL'S PROGRAM SAID OF ITSELF, as its wrapper keeps it (data/bin/pty-wrapper.js `told`, src/terminal-word.js) → { told }, or null: the record cannot be read now. `told` undefined: a wrapper
- *  from before that, or no record at all. Off the loop; its caller bounds it (src/server/terminal-says.js) */
+/** row B-1c52: WHAT A TERMINAL'S PROGRAM SAID OF ITSELF, as its wrapper keeps it (data/bin/pty-wrapper.js `told`, src/terminal-word.js) → { told }, or null: the record cannot be read now, or is not there. `told`
+ *  undefined: a wrapper from before that. Off the loop; its caller bounds it (src/server/terminal-says.js) */
 async function toldOf(BUFFERS_DIR, id, { fsp = fs.promises } = {}) {
-  try { return { told: JSON.parse(await fsp.readFile(path.join(BUFFERS_DIR, id + '.json'), 'utf-8')).told }; } catch (e) { return e && e.code === 'ENOENT' ? {} : null; }
+  try { return { told: JSON.parse(await fsp.readFile(path.join(BUFFERS_DIR, id + '.json'), 'utf-8')).told }; } catch { return null; }
 }
 
 /** The wrapper's self-reported CAPABILITIES (2.364.1). The caps marker lives

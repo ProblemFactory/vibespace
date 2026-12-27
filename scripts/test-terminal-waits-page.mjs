@@ -259,7 +259,7 @@ else await (async () => {
     await D.ev(`(() => { const w = ${winOf('pier')}; app.wm.focusWindow(w.id); app.sessions.get(w.id).terminal.focus(); return true; })()`);
     say('pier', 'waiting', { waitingFor: 'input needed', ago: 30000 }); const s7 = await shows(D, 'pier', 'waits for you', 'waiting');
     await D.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'j', code: 'KeyJ', text: 'j' }); await D.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'j', code: 'KeyJ' });
-    tell('state=blocked:app=codex:kind=permission'); await sleep(35000);
+    const atQ = Date.now(); tell('state=blocked:app=codex:kind=permission'); await sleep(35000);
     ok(s7.ok && s7.last.tip.includes('its terminal needs an answer') && (await openItems()).length === 0, 'thirty-five seconds on, past the minute of its record, neither has an item: a menu is never told, and the key began the minute of the other anew', { shown: s7.last, items: await openItems() });
 
     console.log('⑦ two terminals in one window');
@@ -276,7 +276,7 @@ else await (async () => {
 
     console.log('⑧ a Codex terminal waits');
     const q4 = await shows(D, 'quay', 'waits for you', 'waiting'), ofQuay = async (open) => (await items()).find((i) => i.action.sessionId === Q.sid && (i.status === 'open') === open) || null, qi = await until(() => ofQuay(true), 60000, 250);
-    ok(q4.ok && q4.last.tip.includes('its terminal asks for a permission') && !!qi && qi.text === 'Quay notes is waiting for you: its terminal asks for a permission', 'both say «waits for you», and after its minute it has its item, in the words of the others', { shown: q4.last, item: qi && qi.text });
+    ok(q4.ok && q4.last.tip.includes('its terminal asks for a permission') && !!qi && qi.text === 'Quay notes is waiting for you: its terminal asks for a permission' && qi.createdAt >= atQ + 60000 && qi.createdAt < atQ + 85000, 'both say «waits for you», and after its minute it has its item, in the words of the others', { shown: q4.last, item: qi && [qi.text, qi.createdAt - atQ] });
     await D.shot('en-1280-codex'); tell('state=working:app=codex'); const q5 = await shows(D, 'quay', 'working', 'working'), over = await until(() => ofQuay(false), 10000);
     ok(q5.ok && !!over && over.resolvedBy === 'wait-over', 'it goes on: the list says so, and the item goes by itself', { shown: q5.last, item: over && [over.status, over.resolvedBy] });
     ok(!/\[says\].*(not read|not filed|not taken back)/.test(hub1.log() + hub.log()), 'and nothing of it failed in either hub', (hub1.log() + '\n' + hub.log()).split('\n').filter((l) => l.includes('[says]')).slice(-6));

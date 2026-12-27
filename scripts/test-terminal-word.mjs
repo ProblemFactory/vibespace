@@ -3,7 +3,7 @@
 // Codex says it in its output, in one line that a terminal does not draw (OSC 7501). THE LINES HERE ARE MADE UP, after the form as it is READ in Codex's public source; no real Codex ran for them, and where a leg says «published»
 // that is what it means. The form and the table are src/terminal-word.js (pure), the record is the terminal wrapper's (data/bin/pty-wrapper.js), the reading and the item src/server/terminal-says.js.
 //   ① the form, and what is no word · ② a stream in pieces · ③ a question beside a program that rests · ④ whose words count · ⑤ the list and the item · ⑥ a hub that starts anew · ⑦ a road that was cut
-//   · ⑧ a flood, and a record that is behind · ⑨ a wrapper from before this, a record that cannot be read · ⑩ the terminal's own lines · ⑪ the real wrapper, over a stand-in terminal
+//   · ⑧ a flood, a record that is behind, a word that nobody listened to · ⑨ a wrapper from before this, a record that cannot be read · ⑩ the terminal's own lines · ⑪ the real wrapper, over a stand-in terminal
 // Where a leg says RED, a copy of the product without that rule ran beside it and did it wrong. No agent program is started, and no leg waits by the wall clock.
 // Run: node scripts/test-terminal-word.mjs
 import { anchored, scratchDir } from './scratch.mjs';   // FIRST (B-ba47): the re-home before any of this suite's code
@@ -30,7 +30,7 @@ const say = (state, { kind = null, id = null, app = 'codex' } = {}) => `\x1b]750
 const WORKS = say('working'), RESTS = say('idle'), ASKS = say('blocked', { kind: 'permission' }), QUESTION = say('blocked', { kind: 'question' }), HOOKS = say('blocked', { kind: 'permission', id: 'startup/hooks' });
 const shown = (v) => (v ? (v.kind ? `${v.is} ${v.kind}` : v.is) : v === undefined ? 'not known' : 'nothing');
 /** what stands once all of `text` was said */
-const after = (text, by = P, app = 'codex') => shown(by.saysIn(by.toldIn(text, 1000), app));
+const toldIn = (text, at, by = P) => by.takeAll(null, by.reader().feed(text), at), after = (text, by = P, app = 'codex') => shown(by.saysIn(toldIn(text, 1000, by), app));
 
 console.log('— ① THE FORM, AND WHAT IS NO WORD');
 {
@@ -42,7 +42,7 @@ console.log('— ① THE FORM, AND WHAT IS NO WORD');
   ok(strange.every((t) => after(WORKS + t) === 'not known') && after(WORKS + strange[3], stale) === 'working', 'a word of Codex in a form that is not known (a state, a field, one that stands twice, letters of no name): NOT KNOWN from then on (RED: the word before it goes on standing, and the list says «works»)', { now: strange.map((t) => after(WORKS + t)), red: after(WORKS + strange[3], stale) });
   const nobodys = ['\x1b]7501;?\x1b\\', '\x1b]7501;\x1b\\', '\x1b]7501;state=idle\x1b\\', '\x1b]7501;state=idle:app=\x1b\\', '\x1b]7501;state=clear:scope=part\x1b\\', '\x1b]750;state=idle:app=codex\x1b\\', '\x1b]0;state=idle:app=codex\x07', 'state=idle:app=codex'];
   ok(nobodys.every((t) => after(WORKS + t) === 'working'), 'what names no program, or is another line: passed over', nobodys.map((t) => after(WORKS + t)));
-  const said = P.toldIn('\x1b]7501;state=blocked:app=codex:kind=question:msg=Shall I remove the harbour file?\x1b\\', 1000), text = J(said); ok(after('\x1b]7501;state=idle:app=codex\x07') === 'idle' && said.length === 1 && !/harbour|msg/.test(text) && same(Object.keys(said[0]).sort(), ['app', 'at', 'id', 'kind', 'state']),
+  const said = toldIn('\x1b]7501;state=blocked:app=codex:kind=question:msg=Shall I remove the harbour file?\x1b\\', 1000), text = J(said); ok(after('\x1b]7501;state=idle:app=codex\x07') === 'idle' && said.length === 1 && !/harbour|msg/.test(text) && same(Object.keys(said[0]).sort(), ['app', 'at', 'id', 'kind', 'state']),
     'it may end with a bell too; free words that stand in one are kept nowhere', said);
   // a word said again keeps the time it was said first; one said after another begins anew
   const at = (list) => list.reduce((told, [t, ms]) => P.takeAll(told, P.reader().feed(t), ms), null).map((x) => x.at); ok(same(at([[ASKS, 5], [ASKS, 9]]), [5]) && same(at([[ASKS, 5], [WORKS, 7], [ASKS, 9]]), [9]) && same(at([[ASKS, 5], [clear(), 7], [ASKS, 9]]), [9]), 'a word said again keeps the time it was said first; one said behind another, or behind a clear, begins anew');
@@ -63,27 +63,27 @@ console.log('— ③ A QUESTION BESIDE A PROGRAM THAT RESTS');
   const one = wordWith('const list = Array.isArray(told) ? told : [], mine = (x) => x.id === word.id && ', 'const list = Array.isArray(told) ? told : [], mine = (x) => ', 'one-word-each');
   ok(after(HOOKS + RESTS) === 'waiting permission' && after(HOOKS + RESTS + clear('startup/hooks')) === 'idle' && after(HOOKS + RESTS, one) === 'idle', 'a question of the start stands beside a program that rests: it waits, until that question is cleared (RED: one word a program; it rests, and nobody hears of the question)', { now: after(HOOKS + RESTS), red: after(HOOKS + RESTS, one) });
   ok(after(HOOKS + WORKS + clear()) === 'waiting permission' && after(HOOKS + clear('startup/trust')) === 'waiting permission' && after(HOOKS + clear('startup/hooks')) === 'nothing' && after(QUESTION + HOOKS) === 'waiting input', '`clear` takes back the one it names: its own word alone, or that question; where both wait, its own word is told');
-  const many = P.toldIn(Array.from({ length: 500 }, (_, i) => say('blocked', { id: `part/${i}` })).join('') + WORKS, 1); ok(many.length === P.MOST && many.some((x) => !x.id), 'five hundred parts: the last few are kept, no more', many.length);
+  const many = toldIn(Array.from({ length: 500 }, (_, i) => say('blocked', { id: `part/${i}` })).join('') + WORKS, 1); ok(many.length === P.MOST && many.some((x) => !x.id), 'five hundred parts: the last few are kept, no more', many.length);
 }
 
 /** THE WRAPPER'S OWN LINES (data/bin/pty-wrapper.js), run over the hub's moved clock: its record is a file in memory. `text` = a copy of the wrapper */
 const LINES = (text) => { const a = text.indexOf('const TOLD_MS = '), b = text.indexOf('// Child output → stdout', a); if (a < 0 || b < 0) throw new Error('the wrapper\'s lines are not there'); return text.slice(a, b); };
 function wrapper(clk, { text = read(WRAP), by = P, out = () => { } } = {}) {
-  const w = { record: J({ pid: 7, told: null }), writes: 0, fails: 0 }, meta = { pid: 7, told: null };
-  const put = (file, data) => { if (w.fails > 0) { w.fails--; throw Object.assign(new Error('full'), { code: 'ENOSPC' }); } w.writes++; w.record = data; return true; };
-  const parts = new Function('TW', 'meta', 'metaFile', 'overwriteIfPresent', 'log', 'process', 'setTimeout', 'Date', `${LINES(text)}\nreturn { hear, toldCut };`)(by, meta, 'x.json', put, () => { }, { stdout: { write: (t) => out(t) } }, clk.later, { now: clk.now });
+  const w = { record: J({ pid: 7, told: null }), writes: 0, tries: 0, fails: 0, shut: 0 }, meta = { pid: 7, told: null };
+  const put = (file, data) => { w.tries++; if (w.shut > 0) { w.shut--; return false; } if (w.fails > 0) { w.fails--; throw Object.assign(new Error('full'), { code: 'ENOSPC' }); } w.writes++; w.record = data; return true; };
+  const parts = new Function('TW', 'meta', 'metaFile', 'overwriteIfPresent', 'log', 'process', 'setTimeout', 'clearTimeout', 'Date', `${LINES(text)}\nreturn { hear, toldCut, key: () => { typedAt = Date.now(); } };`)(by, meta, 'x.json', put, () => { }, { stdout: { write: (t) => { w.outs = (w.outs || 0) + 1; out(t); } } }, clk.later, clk.drop, { now: clk.now });
   return Object.assign(w, parts, { meta });
 }
-const CUTLESS = anchored(read(WRAP), '  if (!meta.told || !meta.told.length) return;\n', '  return;\n', 'nothing-forgotten'), EACH = anchored(read(WRAP), 'const TOLD_MS = 250', 'const TOLD_MS = 0', 'each-word-written');
+const CUTLESS = anchored(read(WRAP), '  const told = meta.told || [], stands', '  return;\n  const told = meta.told || [], stands', 'nothing-forgotten'), ONCE = anchored(read(WRAP), "why = 'it did not open'", "why = ''", 'not-open-is-written'), EACH = anchored(read(WRAP), 'const TOLD_MS = 250', 'const TOLD_MS = 0', 'each-word-written');
 let worlds = 0;
 /** One hub, and the terminals of it: `open` one, `says` = the wrapper hears it, writes, and hands it on to the hub's ear, as the bytes go */
 function world({ BY = HUB, clk = clock(), store = null, active = new Map(), text = undefined, sidecar = null } = {}) {
   const dir = path.join(scratch, String(++worlds)); fs.mkdirSync(dir); const todos = store || new TODOS.UserTodoManager({ dataDir: dir, now: clk.now, onChange: () => { } }); let reads = 0;
-  const side = sidecar || (async (id) => { reads++; const r = active.get(id)?.wrap?.record; return r === undefined ? {} : r === null ? null : { told: JSON.parse(r).told }; });
+  const side = sidecar || (async (id) => { reads++; const r = active.get(id)?.wrap?.record; return r == null ? null : { told: JSON.parse(r).told }; });
   const one = BY.create({ activeSessions: active, standing: () => { throw new Error('a terminal that tells of itself is asked no lock'); }, getUserTodos: () => todos, sessionKeyOf: (s, id) => `webui:${id}`, sidecar: side, now: clk.now, later: clk.later, drop: clk.drop, log: quiet() });
   const settle = async (ms = 0) => { await clk.pass(ms); await one.settled(); await turn(); };
   const attach = (id) => { const s = active.get(id); s.ear = one.ear(id, s); return s; };
-  const open = (id, { backend = 'codex', mode = 'terminal', host = null, more = {} } = {}) => { const s = { backend, mode, host, name: 'Harbour', createdAt: clk.now(), buffer: '', ...more }; active.set(id, s); s.pass = (t) => { s.buffer += t; if (s.ear) s.ear(t); }; s.wrap = wrapper(clk, { text, out: s.pass }); attach(id); return s; };
+  const open = (id, { backend = 'codex', mode = 'terminal', host = null, more = {} } = {}) => { const s = { backend, mode, host, name: 'Harbour', createdAt: clk.now(), ...more }; active.set(id, s); s.pass = (t) => { if (s.ear) s.ear(t); }; s.wrap = wrapper(clk, { text, by: s.rule || P, out: s.pass }); attach(id); return s; };
   const says = async (id, t, ms = HUB.HEARD_MS + 1) => { const s = active.get(id); s.wrap.hear(t); s.pass(t); if (ms) await settle(ms); };
   const items = () => todos.itemsWithKeyPrefix(T.KEY).map((i) => `${i.status}${i.status === 'open' ? '' : `:${i.resolvedBy}`}`), open1 = () => todos.itemsWithKeyPrefix(T.KEY).filter((i) => i.status === 'open');
   return { clk, active, todos, one, open, attach, says, settle, items, open1, reads: () => reads, start: async () => { one.note(); await settle(HUB.NOTE_MS + HUB.HEARD_MS + 2); }, word: (id) => { const v = one.saysOf(active.get(id)); return v ? shown(v) : null; } };
@@ -91,10 +91,11 @@ function world({ BY = HUB, clk = clock(), store = null, active = new Map(), text
 
 console.log('— ④ WHOSE WORDS COUNT');
 {
-  const w = world(), kinds = { codex: {}, far: { host: 'h1' }, chat: { mode: 'chat' }, third: { mode: 'interactive' }, claude: { backend: 'claude' }, shell: { backend: 'shell' }, opencode: { backend: 'opencode' }, view: { more: { isTmuxView: true } } };
-  for (const [id, o] of Object.entries(kinds)) w.open(id, o); w.active.delete('claude'); await w.start(); for (const id of Object.keys(kinds)) if (w.active.has(id)) await w.says(id, ASKS);
-  ok(same(Object.keys(kinds).map((id) => (w.active.has(id) ? w.word(id) : w.one.saysOf({ backend: 'claude', mode: 'terminal' }))), ['waiting permission', 'waiting permission', null, null, null, null, null, null]) && ['chat', 'third', 'shell', 'opencode', 'view'].every((id) => w.active.get(id).ear === null),
-    'the word of a terminal whose own program is Codex counts, on this computer and on another; a chat\'s, a shell\'s (whatever runs in it), another program\'s and a view\'s of somebody else\'s terminal are not even heard', Object.keys(kinds).map((id) => (w.active.has(id) ? w.word(id) : null)));
+  const w = world(), kinds = [{}, { host: 'h1' }, { mode: 'chat' }, { mode: 'interactive' }, { more: { isTmuxView: true } }]; kinds.forEach((o, i) => { w.open(`t${i}`, o); });
+  await w.start(); for (let i = 0; i < kinds.length; i++) await w.says(`t${i}`, ASKS); const words = kinds.map((_, i) => w.word(`t${i}`)), ears = kinds.map((_, i) => typeof w.active.get(`t${i}`).ear === 'function');
+  const others = require('../src/harnesses/index.js').list().map((h) => h.id).filter((id) => id !== 'codex'), heard = others.filter((backend) => w.one.ear('t9', { backend, mode: 'terminal' }) !== null || w.one.saysOf({ backend, mode: 'terminal' }) !== null);
+  ok(same(words, ['waiting permission', 'waiting permission', null, null, null]) && same(ears, [true, true, false, false, false]) && others.length >= 4 && !heard.length,
+    'the word of a terminal whose own program is Codex counts, on this computer and on another; a chat\'s, a third kind\'s, a view\'s of somebody else\'s terminal and any other program\'s (a shell\'s, whatever runs in it) are not even heard', { words, ears, others, heard });
   const inside = async (BY) => { const x = world({ BY }); x.open('t1'); await x.start(); await x.says('t1', WORKS); await x.says('t1', say('blocked', { kind: 'permission', app: 'another' })); const at = x.word('t1'); await x.says('t1', RESTS); return [at, x.word('t1')]; };
   const now = await inside(HUB), red = await inside(hubOver('(x) => x && x.app === app)', '(x) => x)', 'any-app')); ok(same(now, ['working', 'idle']) && red[1] === 'waiting permission', 'another program inside that terminal says a word under its own name: it is not Codex\'s (RED: taken for it)', { now, red });
 }
@@ -130,32 +131,59 @@ console.log('— ⑥ A HUB THAT STARTS ANEW');
 
 console.log('— ⑦ A ROAD THAT WAS CUT');
 {
-  const cut = async (text, first) => { const w = world({ text }); const s = w.open('t1', { host: 'h1' }); await w.start(); await w.says('t1', first); await w.settle(MIN + 1000); const n = w.open1().length; s.wrap.toldCut(); await w.settle(HUB.HEARD_MS + 1); const at = w.word('t1'); await w.settle(10 * MIN); return { n, at, then: w.open1().length, w }; };
-  const waits = await cut(undefined, ASKS), works = await cut(undefined, WORKS), red = await cut(CUTLESS, WORKS);
-  ok(works.at === null && red.at === 'working', 'the link to the machine is cut while it works: not known from then on, for what it says there nobody hears (RED: it «works» for as long as the link is gone)', { now: works.at, red: red.at });
-  await waits.w.says('t1', WORKS); ok(waits.n === 1 && waits.at === null && waits.then === 1 && waits.w.word('t1') === 'working' && waits.w.open1().length === 0, 'the link is cut while it waits: the list does not know, the item stands, and the first word behind the cut ends it', { ...waits, w: 0 });
-  const w = (await cut(undefined, ASKS)).w; w.one.stop(); const b = world({ clk: w.clk, store: w.todos, active: w.active }); b.attach('t1'); await b.start(); await b.settle(5 * MIN); const at = [b.word('t1'), b.open1().length]; await b.says('t1', RESTS); ok(same(at, [null, 1]) && b.word('t1') === 'idle' && b.open1().length === 0, '…also where the hub starts anew in between', { at, then: b.word('t1') });
-  const half = world(), s = half.open('t1', { host: 'h1' }); await half.start(); await half.says('t1', WORKS); s.wrap.hear('\x1b]7501;state=blo'); s.wrap.toldCut(); await half.says('t1', RESTS); ok(half.word('t1') === 'idle' && s.wrap.meta.told.length === 1, 'half a word stood at the cut: it is not glued to the next', half.word('t1'));
+  // `first` is said, its road is cut `ms` later (`typed`: a key went to it in between) → what the list says and which items there are, at once and ten minutes on
+  const cut = async (first, { text, rule, ms = 1000, typed = false } = {}) => {
+    const w = world({ text }), s = w.open('t1', { host: 'h1', more: rule ? { rule } : {} }); await w.start(); await w.says('t1', first); await w.settle(ms); if (typed) { s.wrap.key(); s._userInputAt = w.clk.now(); await w.settle(1000); }
+    const n = w.open1().length; s.wrap.toldCut(); await w.settle(HUB.HEARD_MS + 1); const at = w.word('t1'); await w.settle(10 * MIN); return { n, at, then: w.word('t1'), items: w.open1().length, w, s };
+  }, bare = ({ w, s, ...x }) => x;
+  const works = await cut(WORKS), red = await cut(WORKS, { text: CUTLESS });
+  ok(works.at === null && works.then === null && red.then === 'working', 'the link to the machine is cut while it works: not known from then on, for what it says there nobody hears (RED: it «works» for as long as the link is gone, and after)', { now: bare(works), red: bare(red) });
+  const all = wordWith("told.filter((x) => x.state === 'blocked' && !(typedAt > x.at))", '[]', 'cut-forgets-all'), waits = await cut(ASKS), start = await cut(HOOKS + RESTS), lost = await cut(ASKS, { rule: all });
+  ok(waits.n === 0 && waits.at === 'waiting permission' && waits.then === 'waiting permission' && waits.items === 1 && start.then === 'waiting permission' && start.items === 1 && lost.then === null && lost.items === 0,
+    'it is cut within the minute of a wait, or of a question of its start, and no key was typed: nobody can have answered, so it waits, and has its item after its minute (RED: all is forgotten; Codex does not say it again, and nobody is ever told)', { now: bare(waits), start: bare(start), red: bare(lost) });
+  await waits.w.says('t1', WORKS); await start.w.says('t1', clear('startup/hooks') + RESTS); ok(waits.w.word('t1') === 'working' && waits.w.open1().length === 0 && start.w.word('t1') === 'idle' && start.w.open1().length === 0, '…and its next word behind the cut ends it', [waits.w.word('t1'), start.w.word('t1')]);
+  const keyed = await cut(ASKS, { ms: MIN + 1000, typed: true }), keyed2 = await cut(HOOKS + RESTS, { ms: MIN + 1000, typed: true });
+  ok(keyed.n === 1 && keyed.at === null && keyed.items === 0 && keyed2.n === 1 && keyed2.then === null && keyed2.items === 0, 'a key was typed into it before the cut: it may be answered, so it is not known, and its item goes: no question of its start stays there for good', { keyed: bare(keyed), start: bare(keyed2) });
+  await keyed2.w.says('t1', RESTS); ok(keyed2.w.word('t1') === 'idle', '…until its next word', keyed2.w.word('t1'));
+  // the link is tried again and again, for days
+  const s = waits.s, w0 = [s.wrap.tries, s.wrap.outs]; for (let i = 0; i < 500; i++) { s.wrap.toldCut(); await waits.w.clk.pass(30 * 1000); } ok(same([s.wrap.tries, s.wrap.outs], [w0[0] + 1, (w0[1] || 0) + 1]), 'five hundred tries at a machine that is away: one write, one line in the output, and none for each', [w0, [s.wrap.tries, s.wrap.outs]]);
+  const kept = await cut(ASKS, { ms: MIN + 1000 }); kept.w.one.stop(); const b = world({ clk: kept.w.clk, store: kept.w.todos, active: kept.w.active }); b.attach('t1'); await b.start(); await b.settle(5 * MIN); const at = [b.word('t1'), b.open1().length, b.items().length]; await b.says('t1', RESTS); ok(same(at, ['waiting permission', 1, 1]) && b.word('t1') === 'idle' && b.open1().length === 0, 'a machine that dials in loses its link with each start of the hub: a wait stands through it, under the one item', { at, then: b.word('t1') });
+  const half = world(), h = half.open('t1', { host: 'h1' }); await half.start(); await half.says('t1', WORKS); h.wrap.hear('\x1b]7501;state=blo'); h.wrap.toldCut(); await half.says('t1', RESTS); ok(half.word('t1') === 'idle' && h.wrap.meta.told.length === 1, 'half a word stood at the cut: it is not glued to the next', half.word('t1'));
 }
 
-console.log('— ⑧ A FLOOD, AND A RECORD THAT IS BEHIND');
+console.log('— ⑧ A FLOOD, A RECORD THAT IS BEHIND, A WORD THAT NOBODY LISTENED TO');
 {
   const flood = async (text) => { const w = world({ text }), s = w.open('t1'); await w.start(); const n0 = s.wrap.writes, r0 = w.reads(); for (let i = 0; i < 1000; i++) { await w.says('t1', i % 2 ? WORKS : RESTS, 0); await w.clk.pass(1); } await w.says('t1', ASKS, 0); await w.settle(1000); return { writes: s.wrap.writes - n0, reads: w.reads() - r0, word: w.word('t1') }; };
   const f = await flood(), red = await flood(EACH); ok(f.writes <= 6 && f.reads <= 10 && f.word === 'waiting permission' && red.writes > 900, 'a thousand words in a second: the record is written a few times and read a few times, and the last word stands (RED: written for each one)', { now: f, red });
   // the record cannot be written: the hub heard what the record does not hold
   const full = async (BY) => { const w = world({ BY }), s = w.open('t1'); await w.start(); await w.says('t1', WORKS); s.wrap.fails = 1; await w.says('t1', ASKS); const at = w.word('t1'); await w.settle(20 * 1000); return [at, w.word('t1')]; };
-  const now = await full(HUB), blind = await full(hubOver("const holds = (told, last) => { if (!last) return true;", 'const holds = (told, last) => { if (last || !last) return true;', 'never-behind'));
+  const now = await full(HUB), blind = await full(hubOver("const holds = (told, last, app) => { if (!last) return true;", 'const holds = (told, last, app) => { if (last || !last) return true;', 'never-behind'));
   ok(same(now, [null, 'waiting permission']) && blind[0] === 'working', 'the disk is full as it asks: the record still says «works», what was heard says otherwise, so it is not known until the record is written again (RED: the list says «works» over a permission)', { now, red: blind });
+}
+
+{
+  // its record does not open once, and a hub starts anew behind it: the old word stands in the record until it is written again
+  const shut = async (text) => { const w = world({ text }), s = w.open('t1'); await w.start(); await w.says('t1', WORKS); s.wrap.shut = 1; await w.says('t1', ASKS); const at = w.word('t1'); w.one.stop(); const b = world({ clk: w.clk, store: w.todos, active: w.active }); b.attach('t1'); await b.start(); await b.settle(20 * 1000); return [at, b.word('t1')]; };
+  const now = await shut(), red = await shut(ONCE); ok(same(now, [null, 'waiting permission']) && same(red, [null, 'working']), 'its record does not open as it asks: not known, and it is written again, so a hub that starts then finds the question (RED: taken for written; the new hub says «works» over it)', { now, red });
+  const clk = clock(), w = wrapper(clk); w.shut = 1e9; w.hear(ASKS); await clk.pass(60 * MIN); const tries = w.tries; w.shut = 0; w.hear(WORKS); await clk.pass(300); ok(tries >= 60 && tries <= 66 && J(JSON.parse(w.record).told).includes('working'), 'a record that never opens is tried once a minute, and the next word waits for no such pause', { tries, record: w.record });
+  // two words within a quarter of a second, before the hub's end of the terminal was connected: the second is written behind the first reading
+  const early = async (BY) => { const w = world({ BY }), s = w.open('t1'); await w.settle(5 * MIN); s.ear = null; w.attach('t1'); const ear = s.ear; s.ear = null; await w.settle(90); s.wrap.hear(WORKS); await w.settle(10); s.wrap.hear(ASKS); await w.settle(HUB.HEARD_MS - 99); s.ear = ear; const at = w.word('t1'); await w.settle(HUB.ATTACH_MS[0]); return [at, w.word('t1')]; };
+  const e = await early(HUB), eRed = await early(hubWith('drop(k.late); late(0); heardFrom(id, s);', 'heardFrom(id, s);', 'one-look')); ok(same(e, ['working', 'waiting permission']) && eRed[1] === 'working', 'a word that was said just before anybody listened, and written just behind the first reading: a second look finds it (RED: «works» until its next word)', { now: e, red: eRed });
+  // what was heard is older than what the record holds
+  ok(P.holds([{ app: 'codex', id: '', state: 'blocked', kind: 'permission', at: 50 }], { app: 'codex', id: '', state: 'working', kind: '', at: 40 }, 'codex') && !P.holds([{ app: 'codex', id: '', state: 'working', kind: '', at: 30 }], { app: 'codex', id: '', state: 'blocked', kind: 'permission', at: 40 }, 'codex') && P.holds([{ app: 'another', id: '', state: 'working', kind: '', at: 30 }], { app: '', id: '', state: 'clear', kind: '', at: 40 }, 'codex'), 'a record that is ahead of what was heard is believed, one that is behind is not, and another program\'s word in it is neither');
 }
 
 console.log('— ⑨ A WRAPPER FROM BEFORE THIS, A RECORD THAT CANNOT BE READ');
 {
-  const w = world(), old = w.open('t1'), far = w.open('t2', { host: 'h1' }), none = w.open('t3'); old.wrap.hear = far.wrap.hear = none.wrap.hear = () => { }; old.wrap.record = far.wrap.record = J({ pid: 7 }); none.wrap.record = undefined; await w.start();
-  for (const id of ['t1', 't2', 't3']) await w.says(id, `lines\r\n${ASKS}more\r\n`); const words = ['t1', 't2', 't3'].map(w.word); await w.settle(MIN + 1000); const key = w.open1().map((i) => i.itemKey); await w.settle(5 * MIN);
-  ok(same(words, ['waiting permission', null, 'waiting permission']) && w.open1().length === 2 && same(w.open1().map((i) => i.itemKey), key), 'a terminal opened before this (its wrapper keeps nothing): what this hub holds of its output is asked, and it is one wait; on another machine it stays not known, for a cut link would leave an old word standing', { words, items: w.items() });
-  await w.says('t1', WORKS); ok(w.word('t1') === 'working' && w.open1().length === 1, '…and it goes on', w.items());
+  const w = world(), old = w.open('t1'), far = w.open('t2', { host: 'h1' }); old.wrap.hear = far.wrap.hear = () => { }; old.wrap.record = far.wrap.record = J({ pid: 7 }); await w.start(); const none = ['t1', 't2'].map(w.word);
+  for (const id of ['t1', 't2']) await w.says(id, `lines\r\n${ASKS}more\r\n`); const words = ['t1', 't2'].map(w.word); await w.says('t1', 'x'.repeat(200000)); await w.settle(6 * MIN); const one = w.items();
+  ok(same(none, [null, null]) && same(words, ['waiting permission', null]) && w.word('t1') === 'waiting permission' && same(one, ['open']), 'a terminal opened before this (its wrapper keeps nothing): not known until its next word, and from then on what this hub heard counts, whatever is drawn behind it; on another machine it stays not known, for such a wrapper says nothing of a cut link', { none, words, items: one });
+  // a hub that starts anew has heard nothing: it knows nothing, and tells nothing twice, neither where the item stands nor where the person hid it
+  const anew = async (hide) => { const a = world(), s = a.open('t1'); s.wrap.hear = () => { }; s.wrap.record = J({ pid: 7 }); await a.start(); await a.says('t1', ASKS); await a.settle(MIN + 1000); if (hide) a.todos.setStatus(a.open1()[0].id, 'dismissed'); a.one.stop(); const b = world({ clk: a.clk, store: a.todos, active: a.active }); b.attach('t1'); await b.start(); await b.settle(5 * MIN); const at = [b.word('t1'), b.items().length, b.open1().length]; await b.says('t1', WORKS); return [...at, b.word('t1'), b.open1().length]; };
+  const st = await anew(false), hid = await anew(true); ok(same(st, [null, 1, 1, 'working', 0]) && same(hid, [null, 1, 0, 'working', 0]), '…a hub that starts anew knows nothing of it until it says something, and tells no wait twice', { stood: st, hidden: hid });
   // the record cannot be read
   const u = world(), s = u.open('t1'); await u.start(); await u.says('t1', ASKS); await u.settle(MIN + 1000); const kept = s.wrap.record; s.wrap.record = null; await u.settle(MIN); const at = [u.word('t1'), u.open1().length]; const r0 = u.reads(); await u.settle(10 * MIN); const asked = u.reads() - r0; s.wrap.record = kept; await u.settle(MIN); ok(same(at, [null, 1]) && asked >= 9 && asked <= 14 && u.word('t1') === 'waiting permission' && u.open1().length === 1, 'the record cannot be read: not known, what stood stands, and it is asked again once a minute until it can', { at, asked, then: u.word('t1') });
+  const f = path.join(scratch, 'gone'); fs.mkdirSync(f); ok(await WF.toldOf(f, 't1') === null, '…and a record that is not there is one that cannot be read, not one from before this: on another machine too no wait ends by it');
 }
 
 console.log('— ⑩ THE TERMINAL\'S OWN LINES');
@@ -170,31 +198,32 @@ console.log('— ⑪ THE REAL WRAPPER, OVER A STAND-IN TERMINAL');
 {
   const PRE = path.join(scratch, 'pre.cjs');
   fs.writeFileSync(PRE, `
-const Module = require('module'), fs = require('fs'), file = process.argv[3], waiting = [], born = Date.now(), realST = global.setTimeout; let off = 0, data = null, end = null;
+const Module = require('module'), fs = require('fs'), file = process.argv[3], waiting = [], born = Date.now(), realST = global.setTimeout; let off = 0, data = null, end = null, typed = '';
 Date.now = () => born + off;
-global.setTimeout = (fn, ms, ...a) => { if (!(ms >= 200)) return realST(fn, ms, ...a); waiting.push({ at: Date.now() + ms, fn }); return { unref() { } }; };
-global.clearTimeout = () => { };
-const pty = { spawn: () => ({ pid: 0, onData(f) { data = f; }, onExit(f) { end = f; }, write() { }, resize() { } }) };   // planted-pid: 0 is «no process», a stand-in terminal's; nothing is signalled by it
+global.setTimeout = (fn, ms, ...a) => { if (!(ms >= 200)) return realST(fn, ms, ...a); const w = { at: Date.now() + ms, fn }; waiting.push(w); return { unref() { }, gone() { const i = waiting.indexOf(w); if (i >= 0) waiting.splice(i, 1); } }; };
+global.clearTimeout = (t) => { if (t && t.gone) t.gone(); };
+const pty = { spawn: () => ({ pid: 0, onData(f) { data = f; }, onExit(f) { end = f; }, write(d) { typed += d; }, resize() { } }) };   // planted-pid: 0 is «no process», a stand-in terminal's; nothing is signalled by it
 const load = Module._load; Module._load = function (r, ...a) { return /[\\\\/]node-pty$/.test(r) ? pty : load.call(this, r, ...a); };
 const record = () => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } }, write = process.stdout.write.bind(process.stdout);
 process.on('message', (m) => { const seen = []; process.stdout.write = (t) => { seen.push({ t: String(t), told: record()?.told }); return write(t); };
   if (m.says) data(m.says); if (m.pass) { off += m.pass; for (const w of waiting.splice(0)) (w.at <= Date.now() ? w.fn() : waiting.push(w)); } if (m.exit !== undefined) end({ exitCode: m.exit, signal: 0 });
-  process.stdout.write = write; process.send({ seen, record: record() }); });
+  process.stdout.write = write; process.send({ seen, typed, record: record() }); });
 process.on('disconnect', () => process.exit(0));
 `);
   let n = 0;
   const start = async (file, { retry = false } = {}) => {
     const d = path.join(scratch, `w${++n}`); fs.mkdirSync(d); const env = { PATH: process.env.PATH, HOME: d, ...(retry ? { VIBESPACE_REMOTE_RETRY: '1' } : {}) };
     const ch = spawn(process.execPath, ['--require', PRE, file, path.join(d, 't1.buf'), path.join(d, 't1.json'), '/bin/sh', '-c', 'x'], { cwd: d, env, stdio: ['pipe', 'pipe', 'pipe', 'ipc'] }); ch.stdout.resume(); ch.stderr.resume(); const over = new Promise((r) => ch.once('exit', r));   // (its end, not its «close»: that one never comes for a child whose channel was let go here)
-    const ask = (m) => new Promise((resolve) => { ch.once('message', resolve); ch.once('exit', () => resolve(null)); ch.send(m); }); return { d, ask, over, end: async () => { if (ch.connected) ch.disconnect(); await over; } };
+    const ask = (m) => new Promise((resolve) => { ch.once('message', resolve); ch.once('exit', () => resolve(null)); ch.send(m); }); return { d, ask, over, type: async (key) => { ch.stdin.write(key); let r = null; for (let i = 0; i < 5000; i++) { r = await ask({}); if (!r || r.typed.includes(key)) break; await turn(); } return r; }, end: async () => { if (ch.connected) ch.disconnect(); await over; } };
   };
   const told = (r) => (r && r.record ? shown(P.saysIn(r.record.told, 'codex')) : 'no record');
   const w = await start(path.join(REPO, WRAP)), birth = (await w.ask({ says: 'x' })).record, first = await w.ask({ says: `a${ASKS}b` }), again = await w.ask({ says: ASKS }), soon = await w.ask({ says: WORKS }), late = await w.ask({ pass: 300 }), theirs = await WF.toldOf(w.d, 't1'), gone = await WF.toldOf(w.d, 'nobody'); fs.writeFileSync(path.join(w.d, 'half.json'), '{"told":['); const half = await WF.toldOf(w.d, 'half');
   ok(birth.told === null && birth.pid > 0 && 'startedAt' in birth && first.seen.length === 1 && first.seen[0].t === `a${ASKS}b` && first.seen[0].told?.[0]?.state === 'blocked' && told(first) === 'waiting permission' && again.record.told[0].at === first.record.told[0].at, 'the wrapper listens from its start, and says so; a word stands in its record before its bytes go out, and the bytes are what the program wrote', { birth, first });
-  ok(told(soon) === 'waiting permission' && told(late) === 'working' && same(theirs.told, late.record.told) && same(gone, {}) && half === null, 'the next one within a quarter of a second is written at its end, and the hub reads what stands there; no record is one thing, half a record another', { soon: told(soon), late: told(late), theirs, gone, half });
+  ok(told(soon) === 'waiting permission' && told(late) === 'working' && same(theirs.told, late.record.told) && gone === null && half === null, 'the next one within a quarter of a second is written at its end, and the hub reads what stands there; no record, or half a one, is none that can be read', { soon: told(soon), late: told(late), theirs, gone, half });
   await w.ask({ exit: 3 }); await w.over; const end = { record: JSON.parse(fs.readFileSync(path.join(w.d, 't1.json'), 'utf8')) }; ok(end.record.childExitCode === 3 && told(end) === 'working', 'its end is written beside it, as before', end.record);
-  const far = await start(path.join(REPO, WRAP), { retry: true }); await far.ask({ says: ASKS }); await far.ask({ pass: 300 }); const lost = await far.ask({ exit: 255 }), back = await far.ask({ pass: 1000 }), on = await far.ask({ says: WORKS }); await far.end();
-  ok(told(lost) === 'not known' && lost.seen[0]?.t === clear() && lost.seen.some((x) => /connection lost/.test(x.t)) && told(back) === 'not known' && told(on) === 'working', 'a cut link: what stood is not known any more, and whoever listens is told to read; the program is reached again and says its next word', { lost: lost.seen.map((x) => x.t), words: [told(lost), told(back), told(on)] });
+  const far = await start(path.join(REPO, WRAP), { retry: true }); await far.ask({ says: ASKS }); await far.ask({ pass: 300 }); const lost = await far.ask({ exit: 255 }), back = await far.ask({ pass: 1000 }), key = await far.type('y'); await far.ask({ pass: 60000 }); const again2 = await far.ask({ exit: 255 }); await far.ask({ pass: 2000 }); const on = await far.ask({ says: WORKS }); await far.end();
+  ok(told(lost) === 'waiting permission' && !lost.seen.some((x) => /7501/.test(x.t)) && lost.seen.some((x) => /connection lost/.test(x.t)) && told(back) === 'waiting permission' && key.typed === 'y' && told(again2) === 'nothing' && again2.seen[0]?.t === '\x1b]7501;state=clear:app=codex\x1b\\' && told(on) === 'working',
+    'a cut link: a question that nobody answered stands through it; a key went to the program, and the link is cut again: it is taken back, in the output too, and the next word counts', { lost: lost.seen.map((x) => x.t), then: again2.seen.map((x) => x.t), words: [told(lost), told(back), told(again2), told(on)] });
   const bare = await start(MC.write(WRAP, anchored(read(WRAP), "'terminal-word.js'", "'terminal-word-that-is-not-there.js'", 'no-file'), 'no-file')), r = await bare.ask({ says: ASKS }); await bare.end(); ok(!!r && r.seen.length === 1 && r.record && !('told' in r.record), 'a tree without the reader: the terminal runs as before, and its record says nothing of this', r);
 }
 report();
