@@ -142,10 +142,11 @@ function forget(s, ids = null, { taught = false } = {}) {
   return n > 0;
 }
 
-/** …AND WHERE A CONVERSATION'S OWN RECORDS TELL OF ITS COMPACTION (主开发 r18315: a Codex chat, whose start call comes a turn late and is answered to nobody). `which`: the program's id of it and the moment
- *  its record was written (some ids are numbers that begin anew); ONCE A COMPACTION: that is kept and saved with the marks, so the same record again, out of a stream that stood still or behind a restart of the hub, takes back nothing told since. → whether it was a new one (the caller writes the marks) */
-function compacted(s, which) {
-  if (!s || !shortStr(which, 200) || s._compactionHeard === which) return false;
+/** …AND WHERE A CONVERSATION'S OWN RECORDS TELL OF ITS COMPACTION (主开发 r18315: a Codex chat, whose start call comes a turn late and is answered to nobody). `id`: the program's of it (some are numbers that begin anew), `at`: when
+ *  its record was written. ONCE A COMPACTION: both are kept and saved with the marks, and a record not later than the last one heard takes back nothing told since, however many come again (a stream that stood still, a restart of the hub). → whether it was a new one (the caller writes the marks) */
+function compacted(s, id, at) {
+  const which = `${at || ''} ${id}`, last = (s && s._compactionHeard) || '';
+  if (!s || !id || !shortStr(which, 200) || which === last || (at && at <= last.split(' ')[0])) return false;
   s._compactionHeard = which;
   forget(s, null, { taught: true });
   return true;

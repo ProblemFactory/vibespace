@@ -272,10 +272,7 @@ function create({ engine, deliverRef, permissionRulesRef }) {
               // 主开发 r18315: A COMPACTION TOOK THE TASK GROUPS' TEXTS OUT OF THE THREAD (Codex keeps the person's messages and a summary; ours are a developer's), so nothing counts as told from here on and the next turn tells it
               // again, as behind one of Claude's (src/agent-routes.js startCameIn). The program's own word at its END, once a compaction; an older wrapper's `rpc` was said as it was asked for. Not judged by its age: a record out of a stream
               // that stood still tells of a compaction all the same, and the hub was asked meanwhile. IN THE MIDDLE of a turn: the rest of that turn goes without them
-              else if (evType === 'context_compacted' && payload.source === 'item' && payload.item_id && SEEN.compacted(session, `${payload.item_id} ${msg.timestamp || ''}`)) {
-                untell(session);
-                if (session.sockName) { try { writeSessionMeta(session.sockName, { ...(readSessionMeta(session.sockName) || {}), seenMarks: SEEN.marksOf(session) }); } catch (e) { console.warn(`[inject] ${id}: that a compaction took what was told is not saved (${(e && (e.code || e.name)) || 'an error'}): a restart of VibeSpace before the next turn takes it as told`); } }
-              }
+              else if (evType === 'context_compacted' && payload.source === 'item' && payload.item_id && SEEN.compacted(session, payload.item_id, msg.timestamp)) untell(session);   // (kept with the marks of the turn that tells them; a hub that starts again before it reads this record in what the wrapper wrote: src/server/boot-restore.js lastCompactionOf)
               else if (evType === 'rewind_answer') { if (!session.host && payload.result && payload.result.path) noteCodexTakenBack([payload.result.path]); }   // B-437e unit 3a: the file the conversation goes on in, known at once (a paired machine's comes with its fetch)
               else if (evType === 'goal_updated' && payload.goal) {
                 session._goal = payload.goal.objective || null;

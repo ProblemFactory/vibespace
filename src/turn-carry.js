@@ -400,7 +400,7 @@ function leave(s, { log = console.log } = {}) {
   return all.length;
 }
 /** A COMPACTION TOOK THE TEXTS OF A DELIVERY WHOSE CONFIRM MAY STILL COME (主开发 r18315): laid in before it, they are gone with the rest, so that confirm marks none of them as told. What is news and is told once (a message, a notice, the
- *  end of a job) moves with its confirm as ever: it was read */
+ *  end of a job) moves with its confirm as ever: it was laid in, and is not said twice */
 const STANDING = new Set(['task-full', 'task-delta', 'tools-intro', 'manager-intro', 'preamble']);
 function untell(s) { for (const p of Object.values((s && s._carry) || {})) if (p) p.staged = p.staged.filter((x) => !STANDING.has(x.kind)); }
 /** TEST SEAM: what a NEW process starts with — no unconfirmed delivery in memory, no ledger (an in-process test stands for

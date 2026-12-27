@@ -25,7 +25,7 @@ const { spawnGroupIds } = require('../new-session-spec.js'); // PURE (lane new-s
 const { pickCodexThreadCandidate } = require('../ws-handler');
 const { lockCaptureWanted, captureLockId, lookAtLocks, armLockCapture, adoptCapturedId, restoredForkPending, restoredForkSource, ownsItsId, liveForkPending, addressableId, begunNotOf } = require('../claude-lock-capture'); // the ONE local lock capture (ws-create's create chain + this boot re-arm; the witness is the wrapper's pid)
 const { readPpid } = require('../cli-identity');
-const { restoreMarks } = require('../seen-marks.js'); // PURE (B-86d3, lane hook-seen-marks): the hook injection's seen marks come back with the session
+const { restoreMarks, compacted } = require('../seen-marks.js'); // PURE (B-86d3, lane hook-seen-marks): the hook injection's seen marks come back with the session; and what a compaction took of them
 const { birthBindOwed, startBack } = require('../task-membership.js'); // PURE (主开发 r15104): the start's groups a session with no id of its own still owes
 const { standingBack } = require('../window-standing.js'), { startGaveOf } = require('../stated-picks.js'); // PURE (row B-0848): a window that was nobody comes back as nobody
 const { keyOf } = require('./browser-key.js'), { keyOfRecord } = require('./browser-bindings.js'); // the browser key a live session, or a record, stands for: its own, or the one its start owes it (row B-d63b)
@@ -328,6 +328,15 @@ function lastResumeStateOf(buffer) {
   if (at < 0) return null;
   const a = text.lastIndexOf(10, at) + 1, b = text.indexOf(10, at);
   try { const r = JSON.parse(text.subarray(a, b < 0 ? text.length : b).toString('utf8')); return (r && r.payload && typeof r.payload.state === 'string') ? r.payload.state : null; } catch { return null; }
+}
+/** 主开发 r18315: the LAST compaction that a Codex wrapper's buffer (bytes or text) tells of as its program's own item, or null: one that ended while no hub ran is heard here alone. PURE. */
+function lastCompactionOf(buffer) {
+  const word = '"context_compacted"', text = buffer || '';
+  for (let at = text.lastIndexOf(word); at >= 0; at = at ? text.lastIndexOf(word, at - 1) : -1) {
+    const b = text.indexOf('\n', at);
+    try { const r = JSON.parse(String(text.slice(text.lastIndexOf('\n', at) + 1, b < 0 ? text.length : b))), p = r.payload; if (r.type === 'event_msg' && p.type === 'context_compacted' && p.source === 'item' && p.item_id) return { id: p.item_id, at: r.timestamp }; } catch { /* a line that is no record */ }
+  }
+  return null;
 }
 /** what a session let go, the newest last (主开发 r15104: letGoThread; row B-0848: a window's program that went on with another conversation) → at most LET_GO_KEPT ids, or null */
 const LET_GO_KEPT = 8;
@@ -2281,6 +2290,7 @@ function applyWrapperRead(session, id, meta, { sessionMode, savedBuffer, wrapper
   if (savedBuffer.includes('"webui_copy"')) session._keptLoad = require('../kept-copies.js').preload(BUFFERS_DIR, id, savedBuffer).then((m) => { session._keptFiles = m; }, () => { session._keptFiles = new Map(); });
   // Create normalizer for chat sessions (populated on first attach from JSONL + buffer)
   if (sessionMode === 'chat') {
+    const c = lastCompactionOf(savedBuffer); if (c) compacted(session, c.id, c.at);   // 主开发 r18315: one that nobody heard yet: what was told before it counts as not told
     session._normalizer = createMessageManager(session.backend || 'claude', id);
     session._normEpoch = Date.now();
     // lane conversation-facts (majordomo piece 2): the facts a restart cannot read back come from the wrapper that kept them

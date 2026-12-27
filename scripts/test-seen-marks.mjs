@@ -1319,26 +1319,34 @@ console.log('§6c a folder that is late twice in a row: its group is told withou
 console.log('§6d a Codex conversation that compacted: what it was told counts as not told, and the next turn tells it, once');
 {
   const TC = require('../src/turn-carry.js'), { itemToRecords } = require('../src/codex-thread-read.js'), { createMessageManager } = require('../src/normalizers.js');
-  const READER = 'src/server/stdout/codex-events.js', ROUTE = 'src/agent-routes.js', HEARD = 'SEEN.compacted(session, `${payload.item_id} ${msg.timestamp || \'\'}`)', SAVES = 'seenMarks: SEEN.marksOf(session)';
-  const { root, cwd, tasks, ask, join, whole, none, START, PROMPT, close } = await lateWorld('f6d');
+  const READER = 'src/server/stdout/codex-events.js', ROUTE = 'src/agent-routes.js', HEARD = 'SEEN.compacted(session, payload.item_id, msg.timestamp)';
+  // boot-restore's REAL reading of a wrapper's buffer into the session it brings back (its two sources evaluated, as sessionFromMeta's above)
+  const srcOf = (name) => (brSrc.match(new RegExp(`\\nfunction ${name}\\([\\s\\S]*?\\n\\}\\n`)) || [''])[0], lastCompactionOf = new Function(`${srcOf('lastCompactionOf')}\nreturn lastCompactionOf;`)(), awrSrc = srcOf('applyWrapperRead'), TAKES = 'if (c) compacted(session, c.id, c.at);';
+  const readsAs = (src) => new Function('require', 'BUFFERS_DIR', 'createMessageManager', 'costSeedOf', 'broadcastToSession', 'compacted', 'lastCompactionOf', `${src}\nreturn applyWrapperRead;`)((m) => require(path.join(REPO, 'src/server', m)), tmp, createMessageManager, () => null, () => { }, SEEN.compacted, lastCompactionOf);
+  const applyRead = readsAs(awrSrc), applyDeaf = readsAs(awrSrc.replace(TAKES, ''));
+  const { root, cwd, tasks, late, held, land, ask, join, whole, none, START, PROMPT, close } = await lateWorld('f6d');
   const gA = tasks.create({ title: 'Codex notes', objective: 'the first rule of a Codex conversation', ctx: [{ path: cwd, tags: ['discover'], tell: 'note' }] }).id;
   const gB = tasks.create({ title: 'Codex handbook', objective: 'the second rule of a Codex conversation', ctx: [{ path: cwd, tags: ['discover'], tell: 'note' }] }).id;
   const counts = (...maps) => maps.reduce((n, m) => n + Object.keys(m || {}).length, 0), AT = '2026-12-27T09:00:00.000Z', LATER = '2026-12-27T10:00:00.000Z';
   /** a Codex conversation and its hub: prompt() = what its wrapper (a chat) or its prompt hook (a terminal) is answered, start(source) = its start hook, says(type, …) = a record of its stream,
-   *  compacts(id, at) = the record of a compaction's end, carried(id) = the confirm of a delivery, again() = the hub started again under it */
+   *  compacts(id, at) = the record of a compaction's end, carried(id) = the confirm of a delivery, again() = the hub started again under it, its buffer not readable; again(applyRead) = and read,
+   *  unheard(record) = one that its wrapper wrote while no hub ran */
   const talk = (mode, { routesMod = ROUTES, reader = require('../' + READER), at = cwd, host = null, ...given } = {}) => {
     const meta = mkMeta(), make = () => mkRig({ ...given, tasks, meta, routesMod }), as = { backend: 'codex', mode, buffer: '', host };
-    let rig = make(), feed = null;
+    let rig = make(), feed = null; const wrote = [];
     const listen = (s) => reader.create({ engine: {}, deliverRef: null, permissionRulesRef: null }).attach(s, 'D', { onData: (cb) => { feed = cb; } }, { feedLive() { }, broadcastToSession() { }, broadcastActiveSessions() { }, updateSessionTodos() { }, readSessionMeta: meta.readSessionMeta, writeSessionMeta: (k, v) => meta.writeSessionMeta(k, v) });
     listen(Object.assign(join(rig, meta, 'D', at), as));
     const k = {
       meta, s: () => rig.activeSessions.get('D'),
-      marked: () => counts(k.s()._groupSeenAt, k.s()._ctxSig, k.s()._groupSnap), saved: () => { const m = meta.readSessionMeta('sock-D').seenMarks || {}; return counts(m.groupSeenAt, m.ctxSig, m.snap); },
+      marked: () => counts(k.s()._groupSeenAt, k.s()._ctxSig, k.s()._groupSnap), kept: () => { const m = meta.readSessionMeta('sock-D').seenMarks || {}; return counts(m.groupSeenAt, m.ctxSig, m.snap); },
       prompt: async (o) => (await ask(rig, PROMPT, 'D', o)).context, asked: (o) => ask(rig, PROMPT, 'D', { confirm: true, ...o }), start: async (source) => (await ask(rig, START, 'D', { source })).context,
-      feeds: (r) => hush(() => feed(JSON.stringify(r) + '\n')), says: (type, more = {}, when = AT) => k.feeds({ timestamp: when, type: 'event_msg', payload: { type, ...more } }),
+      feeds: (r) => { k.unheard(r); hush(() => feed(JSON.stringify(r) + '\n')); }, unheard: (r) => { wrote.push(JSON.stringify(r)); }, says: (type, more = {}, when = AT) => k.feeds({ timestamp: when, type: 'event_msg', payload: { type, ...more } }),
       compacts: (id = 'cmp_1', when = AT) => k.says('context_compacted', { item_id: id, source: 'item' }, when),
       carried: (delivery) => hush(() => rig.routes[`POST ${TC.CONFIRM_ROUTE}`]({ headers: { authorization: 'Bearer vsst_D' }, query: {}, body: { delivery } }, { json: () => { }, status() { return this; } })),
-      again: () => { rig = make(); const s = Object.assign(sessionFromMeta(meta.readSessionMeta('sock-D') || {}, { sockName: 'sock-D', backend: 'codex' }), as); rig.activeSessions.set('D', s); listen(s); },
+      again: (reads = null) => {
+        rig = make(); const was = meta.readSessionMeta('sock-D') || {}, s = Object.assign(sessionFromMeta(was, { sockName: 'sock-D', backend: 'codex' }), as); rig.activeSessions.set('D', s);
+        if (reads) reads(s, 'D', was, { sessionMode: mode, savedBuffer: wrote.join('\n') + '\n', wrapperObs: null, wrapperHeld: null, restoreBuf: null }); listen(s);
+      },
     };
     return k;
   };
@@ -1349,14 +1357,14 @@ console.log('§6d a Codex conversation that compacted: what it was told counts a
   const chat = async (o, { within = false } = {}) => {
     const k = talk('chat', o), x = [await k.prompt(), await k.prompt()];
     if (within) k.says('task_started', { turn_id: 't-3' });
-    k.compacts(); const left = k.marked(), kept = k.saved();
+    k.compacts(); const left = k.marked();
     if (within) k.says('task_complete', { turn_id: 't-3' });
-    x.push(await k.prompt(), await k.prompt()); return { t: told(x), left, kept, x };
+    x.push(await k.prompt(), await k.prompt()); return { t: told(x), left, x };
   };
   const c1 = await chat(), c2 = await chat({}, { within: true }), cR = await chat({ reader: Deaf });
-  ok(c1.t === 'whole - whole -' && c1.left === 0 && c1.kept === 0, 'a chat whose records tell of a compaction: both groups count as not told, in memory and as saved, the next turn tells both whole and the one after it nothing', { ...c1, x: short(c1.x) });
+  ok(c1.t === 'whole - whole -' && c1.left === 0, 'a chat whose records tell of a compaction: both groups count as not told, the next turn tells both whole and the one after it nothing', { ...c1, x: short(c1.x) });
   ok(c2.t === 'whole - whole -' && c2.left === 0, '…one that compacts in the middle of a turn: the marks go at once, and the next turn tells both', { ...c2, x: short(c2.x) });
-  ok(cR.t === 'whole - - -' && cR.left > 0 && cR.kept > 0, 'CONTROL (the record not heard, as before): the hub goes on taking both as told, and nothing tells them again', { ...cR, x: short(cR.x) });
+  ok(cR.t === 'whole - - -' && cR.left > 0, 'CONTROL (the record not heard, as before): the hub goes on taking both as told, and nothing tells them again', { ...cR, x: short(cR.x) });
 
   // ── once a compaction ──
   const once = async (o) => {
@@ -1364,20 +1372,39 @@ console.log('§6d a Codex conversation that compacted: what it was told counts a
     k.compacts(); x.push(await k.prompt()); k.compacts('cmp_2', LATER); x.push(await k.prompt()); k.compacts('cmp_2', '2026-12-27T11:00:00.000Z'); x.push(await k.prompt(), await k.prompt()); return { t: told(x), x };
   };
   const o1 = await once(), oR = await once({ reader: loadPatched(READER, [[HEARD, '(SEEN.forget(session, null, { taught: true }), true)']]) });
+  const twoAgain = async (o) => { const k = talk('chat', o), x = [await k.prompt()]; k.compacts(); x.push(await k.prompt()); k.compacts('cmp_2', LATER); x.push(await k.prompt()); k.again(); k.compacts(); k.compacts('cmp_2', LATER); x.push(await k.prompt(), await k.prompt()); return { t: told(x), same: x[3].includes('<vibespace-task-unchanged>'), x }; };
+  const LAST = 'session._compactionHeard !== `${msg.timestamp} ${payload.item_id}` && (SEEN.forget(session, null, { taught: true }), session._compactionHeard = `${msg.timestamp} ${payload.item_id}`)';
+  const w1 = await twoAgain(), wR = await twoAgain({ reader: loadPatched(READER, [[HEARD, LAST]]) });
   ok(o1.t === 'whole whole - whole whole -', 'the same record a second time takes back nothing; the next compaction does, and so does one that bears a number used before, written at another moment', { ...o1, x: short(o1.x) });
   ok(oR.t === 'whole whole whole whole whole -', 'CONTROL (every record counts): the groups are told a second time for one compaction', { ...oR, x: short(oR.x) });
 
+  ok(w1.t === 'whole whole whole part -' && w1.same, 'two compactions, each told of since, and a hub that started again reads the records of both once more: neither takes back anything', { ...w1, x: short(w1.x) });
+  ok(wR.t === 'whole whole whole whole -', 'CONTROL (compared with the last one alone, by its name): the older of the two counts as new, and then so does the other', { ...wR, x: short(wR.x) });
+
   // ── the hub started again: behind a compaction nobody was asked about yet, and a record of before that comes once more ──
-  const restarted = async (o, { heardBefore = false, forgets = false } = {}) => {
-    const k = talk('chat', o), x = [await k.prompt()]; k.compacts(); if (heardBefore) x.push(await k.prompt());
-    k.again(); if (forgets) delete k.s()._compactionHeard; if (heardBefore) k.compacts();
+  const restarted = async (reads, { heardBefore = false, forgets = false } = {}) => {
+    const k = talk('chat'), x = [await k.prompt()]; k.compacts(); if (heardBefore) x.push(await k.prompt());
+    k.again(reads); if (forgets) delete k.s()._compactionHeard; if (heardBefore) k.compacts();
     x.push(await k.prompt(), await k.prompt()); return { t: told(x), same: x.some((y) => y.includes('<vibespace-task-unchanged>')), x };
   };
-  const r1 = await restarted(), r1R = await restarted({ reader: loadPatched(READER, [[SAVES, 'seenMarks: (readSessionMeta(session.sockName) || {}).seenMarks']]) }), r2 = await restarted({}, { heardBefore: true }), r2R = await restarted({}, { heardBefore: true, forgets: true });
+  const r1 = await restarted(applyRead), r1R = await restarted(applyDeaf), r2 = await restarted(applyRead, { heardBefore: true }), r2R = await restarted(null, { heardBefore: true, forgets: true });
   ok(r1.t === 'whole whole -' && !r1.same, 'a compaction, and the hub started again before the next turn: that turn tells both whole', { ...r1, x: short(r1.x) });
-  ok(r1R.t === 'whole part -' && r1R.same, 'CONTROL (forgotten in memory alone): the hub that starts again calls both unchanged', { ...r1R, x: short(r1R.x) });
+  ok(r1R.t === 'whole part -' && r1R.same, 'CONTROL (its wrapper\'s file not asked): the hub that starts again calls both unchanged', { ...r1R, x: short(r1R.x) });
   ok(r2.t === 'whole whole part -' && r2.same, 'the hub started again behind a compaction that was told of since: no new one, though its record comes once more', { ...r2, x: short(r2.x) });
   ok(r2R.t === 'whole whole whole -', 'CONTROL (which one it was is not saved): the record that comes once more takes both back', { ...r2R, x: short(r2R.x) });
+
+  // ── one that ends while no hub runs: the hub that starts again finds it in what the wrapper wrote ──
+  const record = (payload, at = AT) => ({ timestamp: at, type: 'event_msg', payload });
+  const away1 = async (reads) => {
+    const k = talk('chat'), x = [await k.prompt()]; k.unheard(record({ type: 'context_compacted', item_id: 'cmp_1', source: 'item' })); k.unheard(record({ type: 'context_compacted', source: 'rpc' }, LATER)); k.unheard(record({ type: 'agent_message', message: 'it says "context_compacted" there' }, LATER));
+    k.again(reads); x.push(await k.prompt(), await k.prompt()); k.again(reads); x.push(await k.prompt(), await k.prompt()); return { t: told(x), x };
+  };
+  const g1 = await away1(applyRead), gR = await away1(applyDeaf);
+  ok(g1.t === 'whole whole - part -', 'a compaction that ends while the hub is not running: the hub that starts again finds it in the wrapper\'s own file and tells both whole; the next start finds the same record, and calls both unchanged', { ...g1, x: short(g1.x) });
+  ok(gateOf(awrSrc.includes(TAKES)) && gR.t === 'whole part - part -', 'CONTROL (the file not asked): both are called unchanged, and nothing tells them again', { ...gR, x: short(gR.x) });
+  const item = (id, at) => JSON.stringify(record({ type: 'context_compacted', item_id: id, source: 'item' }, at)), noise = [JSON.stringify(record({ type: 'context_compacted', source: 'rpc' }, LATER)), '{"type":"event_msg","payload":{"type":"context_compacted"', '"context_compacted"'];
+  const found = [[item('a', AT), item('b', LATER), ...noise].join('\n'), item('a', AT) + '\n', noise.join('\n'), '', null].map((t) => [lastCompactionOf(t), lastCompactionOf(t === null ? null : Buffer.from(t))].map((c) => (c ? `${c.id} ${c.at}` : '-')).join(' | '));
+  ok(JSON.stringify(found) === JSON.stringify([`b ${LATER} | b ${LATER}`, `a ${AT} | a ${AT}`, '- | -', '- | -', '- | -']), 'which one that is: the last that the program itself said, never a line that is cut or one that only asks for it', found);
 
   // ── what is no compaction of now: a history read again, a conversation resumed, an older wrapper's word as it asks for one ──
   const past = itemToRecords({ type: 'contextCompaction', id: 'cmp_old' }, AT);
@@ -1385,16 +1412,15 @@ console.log('§6d a Codex conversation that compacted: what it was told counts a
     const out = {};
     for (const [name, does] of Object.entries({
       'a rebuild': (k) => { for (const r of past) k.feeds(r); }, 'an older wrapper': (k) => k.says('context_compacted', { source: 'rpc', item_id: 'cmp_early' }), 'a record without an item': (k) => k.says('context_compacted', { source: 'item' }),
-      'a page': (k) => { const mm = createMessageManager('codex', 'D'); mm.convertHistory([...past, { timestamp: AT, type: 'event_msg', payload: { type: 'context_compacted', item_id: 'cmp_1', source: 'item' } }]); return mm.messages.filter((m) => m.isCompact).length; },
       'a resume': (k) => k.start('resume'), 'a start': (k) => k.start('startup') })) {
-      const k = talk('chat', reader ? { reader } : {}); await k.prompt(); const stands = () => JSON.stringify([k.s()._groupSeenAt, k.s()._ctxSig, k.meta.readSessionMeta('sock-D').seenMarks]), before = stands(), did = await does(k);
-      out[name] = [before === stands() && none(await k.prompt()), did];
+      const k = talk('chat', reader ? { reader } : {}); await k.prompt(); const stands = () => JSON.stringify([k.s()._groupSeenAt, k.s()._ctxSig, k.meta.readSessionMeta('sock-D').seenMarks]), before = stands(); await does(k);
+      out[name] = before === stands() && none(await k.prompt());
     }
     return out;
   };
   const q1 = await quiet(null), q2 = await quiet(loadPatched(READER, [["payload.source === 'item' && ", '']]));
-  ok(gateOf(past.length === 1) && gateOf(q1['a page'][1] >= 1) && Object.values(q1).every((x) => x[0]), 'a history that is built again from the program\'s file, a page that loads one with a compaction in it, a conversation that is resumed or started, an older wrapper that says so as it asks, and a record that names no item: every mark stands, and the next turn tells nothing', q1);
-  ok(!q2['a rebuild'][0] && !q2['an older wrapper'][0] && q2['a page'][0], 'CONTROL (whoever says it): the rebuilt record and the early word take both back', q2);
+  ok(gateOf(past.length === 1) && Object.values(q1).every(Boolean), 'a history that is built again from the program\'s file, a conversation that is resumed or started, an older wrapper that says so as it asks, and a record that names no item: every mark stands, and the next turn tells nothing', q1);
+  ok(!q2['a rebuild'] && !q2['an older wrapper'], 'CONTROL (whoever says it): the rebuilt record and the early word take both back', q2);
 
   // ── a text laid in before the compaction, confirmed behind it ──
   const news = '<vibespace-jobs-update>a job ended</vibespace-jobs-update>';
@@ -1404,10 +1430,22 @@ console.log('§6d a Codex conversation that compacted: what it was told counts a
     k.carried(a.delivery); const left = k.marked(), jobsAt = k.s()._jobsEventsSeenTs, b = await k.asked(); k.carried(b.delivery); const c = await k.asked();
     return { t: told([a.context, b.context, c.context]), left, jobsAt, news: [a, b, c].map((y) => (y.context.includes(news) ? 1 : 0)).join(''), x: [a.context, b.context, c.context] };
   };
-  const NoUntell = loadPatched(READER, [['untell(session);', '']]), l1 = await confirmedLate(), lR = await confirmedLate({ reader: NoUntell });
+  const NoUntell = loadPatched(READER, [['untell(session);', ';']]), l1 = await confirmedLate(), lR = await confirmedLate({ reader: NoUntell });
   ok(l1.t === 'whole whole -' && l1.left === 0, 'texts asked for before the compaction and confirmed behind it: that confirm marks no group as told, and the next turn tells both', { ...l1, x: short(l1.x) });
   ok(l1.news === '100' && l1.jobsAt === 77, '…and what was news in that same answer (a job that ended) was read, and is not said again', { news: l1.news, jobsAt: l1.jobsAt });
   ok(lR.t === 'whole - -' && lR.left > 0, 'CONTROL (the confirm marks all it carried): both count as told, and nothing tells them', { ...lR, x: short(lR.x) });
+
+  // ── a prompt that waits in the hub for a folder's read as the record comes ──
+  const slow = path.join(root, 'slow'), files = path.join(root, 'slow-files'); for (const d of [slow, files]) fs.mkdirSync(d, { recursive: true });
+  const gW = tasks.create({ title: 'Codex shelf', objective: 'the third rule of a Codex conversation', ctx: [{ path: slow, tags: ['discover'], tell: 'note' }, { path: files, tell: 'names' }] }).id; await warmMembership(tasks, [slow]);
+  const waiting = async (reader) => {
+    const k = talk('chat', { at: slow, ...(reader ? { reader } : {}) }), x = [await k.prompt()], bound = tasks._sigBoundMs; let there = 0;
+    try { late.add(files); tasks._sigBoundMs = 60000; const p = k.prompt(); for (let i = 0; i < 400 && !held.length; i++) await new Promise((r) => setTimeout(r, 5)); there = held.length; k.compacts(); await land(files); x.push(await p); } finally { tasks._sigBoundMs = bound; }
+    x.push(await k.prompt()); return { t: x.map((y) => (whole(y, gW) ? 'whole' : none(y) ? '-' : 'part')).join(' '), there, x };
+  };
+  const p1 = await waiting(), pR = await waiting(Deaf);
+  ok(gateOf(p1.there === 1) && p1.t === 'whole whole -', 'a prompt that waits in the hub for a folder as the record comes: it goes by the marks as they are when it is answered, and tells the group whole', { ...p1, x: short(p1.x) });
+  ok(gateOf(pR.there === 1) && pR.t === 'whole - -', 'CONTROL (the record not heard): nothing', { ...pR, x: short(pR.x) });
 
   // ── what is taught once a conversation lay in the same text ──
   const alone = path.join(root, 'alone'); fs.mkdirSync(alone, { recursive: true }); await warmMembership(tasks, [alone]);
@@ -1428,12 +1466,12 @@ console.log('§6d a Codex conversation that compacted: what it was told counts a
 
   // ── a terminal: its start hook, whose answer Codex throws away, comes before the prompt hook of the same turn; and a paired machine's, whose hook asks this hub ──
   for (const g of [gA, gB]) tasks.bind(g, 'claude:D');
-  const terminal = async (o, { again = false } = {}) => { const k = talk('terminal', o), begin = await k.start('startup'), x = [await k.prompt(), await k.prompt()], back = await k.start('compact'), left = k.marked(), kept = k.saved(); if (again) k.again(); x.push(await k.prompt(), await k.prompt()); return { t: told(x), begin, back, left, kept, x }; };
+  const terminal = async (o, { again = false } = {}) => { const k = talk('terminal', o), begin = await k.start('startup'), x = [await k.prompt(), await k.prompt()], back = await k.start('compact'), left = k.marked(), kept = k.kept(); if (again) k.again(); x.push(await k.prompt(), await k.prompt()); return { t: told(x), begin, back, left, kept, x }; };
   const Before = loadPatched(ROUTE, [[HOOKED, '(gone || !src) && honoursSessionStart(s)']]), away = { host: 'machine-of-the-suite', at: '/work/of/another/machine' };
   const m1 = await terminal(), m2 = await terminal({}, { again: true }), m3 = await terminal(away), m4 = await chat(away), mR = await terminal({ routesMod: Before });
   ok(m1.t === 'whole - whole -' && m1.begin === '' && m1.back === '' && m1.left === 0 && m1.kept === 0, 'a terminal: the start behind a compaction is answered with nothing, as Codex reads nothing there, and its prompt tells both whole, once', { ...m1, x: short(m1.x) });
   ok(m2.t === 'whole - whole -', '…with the hub started again between the two', { ...m2, x: short(m2.x) });
-  ok([m3, m4].every((y) => y.t === 'whole - whole -' && y.left === 0), '…and a conversation of a paired machine, a terminal by its hook and a chat by its records', [m3, m4].map((y) => ({ ...y, x: short(y.x) })));
+  ok([m3, m4].every((y) => y.t === 'whole - whole -' && y.left === 0), '…and nothing on either road asks which machine the conversation runs on: a paired machine\'s terminal by its hook, its chat by its records', [m3, m4].map((y) => ({ ...y, x: short(y.x) })));
   ok(mR.t === 'whole - - -' && mR.left > 0, 'CONTROL (the start of a program that throws its answer away says nothing, as before): never told again', { ...mR, x: short(mR.x) });
   const n1 = await confirmedLate({}, { mode: 'terminal' }), nR = await confirmedLate({ routesMod: loadPatched(ROUTE, [['if (gone && own && hookOutputHonoured(s)) TC.untell(s);', '']]) }, { mode: 'terminal' });
   ok(n1.t === 'whole whole -' && n1.left === 0 && n1.news === '100', 'a terminal\'s prompt whose confirm comes behind that start: marks no group as told', { ...n1, x: short(n1.x) });
@@ -1442,18 +1480,14 @@ console.log('§6d a Codex conversation that compacted: what it was told counts a
   // ── …and the `source` in such a record is who says it, never what kind of conversation it is (found beside the row) ──
   const KIND = { sourceKind: 'review', agentKind: 'review', agentRole: 'reviewer', agentNickname: 'Reader', parentThreadId: 'th-parent' }, kindOf = (s) => Object.fromEntries(Object.keys(KIND).map((f) => [f, s[f]]));
   const kinds = async (reader = require('../' + READER)) => {
-    const a = talk('chat', { reader }), b = talk('chat', { reader }); Object.assign(a.s(), KIND);
+    const a = talk('chat', { reader }), own = {}; Object.assign(a.s(), KIND);
     a.compacts(); a.says('permission_rules', { ok: true, source: 'config/read' });
-    b.feeds({ timestamp: AT, type: 'wrapper_meta', payload: { source: { subagent: 'review' } } }); return { a: kindOf(a.s()), b: kindOf(b.s()) };
+    for (const type of ['session_meta', 'wrapper_meta']) { const b = talk('chat', { reader }); b.feeds({ timestamp: AT, type, payload: { source: { subagent: 'review' } } }); own[type] = b.s().agentKind; } return { a: kindOf(a.s()), own };
   };
-  const d1 = await kinds(), dR = await kinds(loadPatched(READER, [["(msg.type === 'session_meta' || msg.type === 'wrapper_meta') && payload.source ?", 'payload.source ?']]));
-  ok(JSON.stringify(d1.a) === JSON.stringify(KIND) && d1.b.agentKind === 'review', 'a review that compacts, or whose rules are shown, stays a review with its name and its parent; and the thread\'s own record still says what it is', d1);
+  const GATE = "(msg.type === 'session_meta' || msg.type === 'wrapper_meta') && payload.source ?", d1 = await kinds(), dR = await kinds(loadPatched(READER, [[GATE, 'payload.source ?']])), dN = await kinds(loadPatched(READER, [[GATE, "msg.type === 'wrapper_meta' && payload.source ?"]]));
+  ok(JSON.stringify(d1.a) === JSON.stringify(KIND) && d1.own.session_meta === 'review' && d1.own.wrapper_meta === 'review', 'a review that compacts, or whose rules are shown, stays a review with its name and its parent; and either of the thread\'s own records still says what it is', d1);
+  ok(dN.own.session_meta !== 'review', 'CONTROL (its first record not read for it): a review is not known as one', dN);
   ok(dR.a.agentKind === 'primary' && dR.a.parentThreadId === null, 'CONTROL (any record\'s `source` read as the thread\'s): it becomes a plain conversation without a parent', dR);
-
-  // ── the disk refuses: said, and told again all the same while this hub runs ──
-  const k = talk('chat'), was = [await k.prompt()]; k.meta.writeSessionMeta = () => { throw Object.assign(new Error('refused at /a/path/of/the/suite'), { code: 'EROFS' }); };
-  const n0 = routeLog.length; k.compacts(); const said = routeLog.slice(n0); was.push(await k.prompt());
-  ok(told(was) === 'whole whole' && said.length === 1 && said[0].includes('EROFS') && !said[0].includes('/a/path'), 'the marks could not be saved: the journal says so in one line, by its code and no path, and the next turn tells both', { said, x: short(was) });
   close();
 }
 
