@@ -206,7 +206,7 @@ console.log('⑨ r3129 (7): a RESUME through the REAL create handler while held 
 const WS = require(path.join(REPO, 'src/ws-create.js'));
 const { createAdapterRegistry } = require(path.join(REPO, 'src/adapters/index.js'));
 const Wp = (f) => '/w/' + f;
-const resumeRun = async (am) => {
+const resumeRun = async (am, mod = WS) => {
   const registry = createAdapterRegistry({ claudeCmd: '/opt/bin/claude', codexCmd: '/opt/bin/codex', chatWrapper: Wp('chat-wrapper.js'), codexChatWrapper: Wp('codex-chat-wrapper.js'), acpWrapper: Wp('acp-wrapper.js'), acpCommands: { opencode: '/opt/bin/opencode', antigravity: '/opt/bin/agy' }, ptyWrapper: Wp('pty-wrapper.js'), buffersDir: '/b' });
   const sent = [], spawned = [], notices = [], metas = [];
   const active = new Map(), noop = () => undefined;
@@ -225,16 +225,22 @@ const resumeRun = async (am) => {
     pty: { spawn: (cmd, args, opts) => { spawned.push({ cmd, args, env: opts.env }); return { pid: noProcessPid(4242), onData() { }, onExit() { }, write() { }, resize() { }, kill() { } }; } },
     setupSessionPty: (s, id, p) => { s.pty = p; },
   }, { get: (t, k) => (k in t ? t[k] : (typeof k === 'string' && /^[a-z]/.test(k) ? noop : undefined)) });
-  const handler = WS.createWsCreateHandler({ ctx, agentEnv: () => ({ PATH: '/usr/bin:/bin', HOME: process.env.HOME }), crashLoopRef: { map: new Map() }, noConvoRef: { map: new Map() }, execFileAsync: async () => ({ stdout: '', stderr: '' }), pickCodexThreadCandidate: () => null, getSessionKey: (s) => `${s.backend}:${s.backendSessionId}`, normalizeComparablePath: (p) => p });
+  const handler = mod.createWsCreateHandler({ ctx, agentEnv: () => ({ PATH: '/usr/bin:/bin', HOME: process.env.HOME }), crashLoopRef: { map: new Map() }, noConvoRef: { map: new Map() }, execFileAsync: async () => ({ stdout: '', stderr: '' }), pickCodexThreadCandidate: () => null, getSessionKey: (s) => `${s.backend}:${s.backendSessionId}`, normalizeComparablePath: (p) => p });
   try { await quietA(() => handler({ readyState: 1, send: (t) => sent.push(JSON.parse(t)) }, { type: 'create', mode: 'chat', backend: 'claude', cwd: CWD, reqId: 'r1', resumeId: '0a0a0a0a-0000-4000-8000-00000000abcd', accountId: ID1 }, new Set())); } catch (e) { return { threw: String(e && e.message).slice(0, 120) }; }
   const err = sent.find((f) => f && f.type === 'error') || null;
-  return { code: err && err.code, spawned: spawned.length, gone: notices.some((n) => /resume-acct-gone/.test(n.key)), dropped: metas.some((m) => JSON.stringify(m).includes('"accountId":null')), live: active.size };
+  return { code: err && err.code, words: !!(err && err.i18n && err.i18n.key === err.message), spawned: spawned.length, gone: notices.some((n) => /resume-acct-gone/.test(n.key)), dropped: metas.some((m) => JSON.stringify(m).includes('"accountId":null')), live: active.size };
 };
 const c9 = await resumeRun(world(AM0, { failBoot: 'EIO' }).am);
 ok(c9.code === 'accounts_unread' && c9.spawned === 0 && !c9.gone && !c9.dropped && c9.live === 0, 'held: a resume of a conversation that names an account is REFUSED by name (the error frame, accounts_unread) — nothing spawns on the machine login, no «deleted» notice, no record written with its account dropped', c9);
 // what tells red from green here is the refusal's CODE alone, since row B-8604: nothing spawns in either; held says «accounts_unread» (wait), without the door «resume-account-gone» (pick another), which is false
 const c9x = await resumeRun(world(cut('    if (requested !== \'subscription\' && this.held()) throw this._heldRefusal(\'starting a conversation on an account\');\n', '', 'no refusal at the spawn door', 'acct-spawn-create'), { failBoot: 'EIO' }).am);
 ok(c9x.code === 'resume-account-gone' && c9x.spawned === 0, 'RED CONTROL (no refusal at the spawn door — «unknown account»): the resume is refused as «its account was removed», which nobody did, and the person is asked for another one (row B-8604: nothing starts on the machine login any more) — red', c9x);
+
+// …and one whose account is on its way out (主开发 r18304): refused by that name, in words the page has in its own language; the conversation and its account untouched
+const onItsWay = () => { const am = world(AM0).am; am._leaves(ID1, 'removed'); return am; }, GOING = "              if (e && e.code === 'account_leaving') {", WSRC = fs.readFileSync(path.join(REPO, 'src/ws-create.js'), 'utf8');
+const c9l = await resumeRun(onItsWay()), c9lx = await resumeRun(onItsWay(), MUT.load('src/ws-create.js', anchored(WSRC, GOING, '              if (false) {', 'the refusal without its name'), 'leaving-nameless'));
+ok(c9l.code === 'account_leaving' && c9l.words && c9l.spawned === 0 && !c9l.gone && !c9l.dropped && c9l.live === 0, 'a resume on an account that is being removed: refused by name, nothing spawns, no record written with its account dropped', c9l);
+ok(c9lx.code !== 'account_leaving' && !c9lx.words && c9lx.spawned === 0, 'RED CONTROL (the refusal without its own line): the page gets an English sentence with no name', c9lx);
 
 console.log('⑩ r3129 (1)/(4)/(5): the notice across two starts with the same tray; torn bytes off the ladder; the words by cause');
 const twoStarts = async (AM) => {

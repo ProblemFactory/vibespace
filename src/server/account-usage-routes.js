@@ -449,7 +449,7 @@ app.post('/api/accounts/import-cli-host', async (req, res) => {
     const { key, org } = await hosts.cliPrimaryKey(req.body?.hostId, { by: pressOfReq(req) });
     if (!key) return res.status(400).json({ error: 'no primaryApiKey on that host — log in to a Console account there first' });
     const hostName = (() => { try { return hosts.get(req.body?.hostId)?.name; } catch { return null; } })();
-    res.json({ success: true, account: await accounts.landed(accounts.adding({ name: (org || 'Console') + ' (API' + (hostName ? ', ' + hostName : '') + ')', key, source: 'cli-import', originHost: hostName })) });
+    asAct(res, function* () { res.json({ success: true, account: yield* accounts.adding({ name: (org || 'Console') + ' (API' + (hostName ? ', ' + hostName : '') + ')', key, source: 'cli-import', originHost: hostName }) }); });   // r18304: answered in the landing's own step, inside the hub's exit flush too
   } catch (e) { failAcct(res, e); }
 });
 app.post('/api/accounts/default', (req, res) => {
@@ -998,7 +998,7 @@ app.post('/api/accounts/:id/oat/identity', (req, res) => {
 
 // THE MINT (lane oat-mint-flow, owner 2026-10-13): the dialog drives
 // `claude setup-token` in a PTY the hub owns (src/server/oat-mint.js) and the
-// token goes from the PTY straight into accounts.setOat — the save path above,
+// token goes from the PTY straight into accounts.settingOat — the save path above,
 // its checks kept. Phases ride the WS `oat-mint` broadcast so every client's
 // dialog follows; the routes are human-only. A token is saved only under the
 // row it PROVES (oat-verify F1): one /usage read with the new token through the
@@ -1087,8 +1087,11 @@ app.post('/api/accounts/:id/relogin', (req, res) => asAct(res, function* () {
 // OUT (into the matching record, or a brand-new one) instead of rebranding
 // the record and splicing two accounts' history together. Regular Add-flow
 // finalize keeps its own merge semantics (there the record IS a throwaway).
-app.post('/api/accounts/:id/relogin-finalize', (req, res) => asAct(res, function* () {
-    const r = yield* accounts.resolvingRelogin(req.params.id);
+// ONE JUDGEMENT OF A ROW AT A TIME (r18304): the page asks every 3 s, and a judgement that makes a row waits for its landing (up to the writer's bound). A poll that comes meanwhile hears «pending» and queues
+// nothing; the one that is out carries the answer
+const judging = new Set();
+app.post('/api/accounts/:id/relogin-finalize', (req, res) => { const row = req.params.id; if (judging.has(row)) return res.json({ success: true, outcome: 'pending' }); judging.add(row); return asAct(res, function* () {
+    let r; try { r = yield* accounts.resolvingRelogin(row); } finally { judging.delete(row); }
     // GATE ON reloginResolve's REAL ANSWER (round-2 verifier — the round-1 gate
     // read `r.loggedIn`, a property this method has never returned on ANY of
     // its four outcomes, so the sweep was dead on the exact route the inbox
@@ -1119,7 +1122,7 @@ app.post('/api/accounts/:id/relogin-finalize', (req, res) => asAct(res, function
       if (ls) { r.loginAttempt = ls.attempt || null; r.loginState = ls.state || null; }
     } catch { }
     res.json({ success: true, ...r });
-}));
+}); });
 
 // THE PERSON's ANSWER to a held sign-in (row B-87fd identity unit 3, 主开发 r2533): the row asked whether its new sign-in is the same
 // account — {answer: 'same'} returns it into the row (in place), {answer: 'another'} makes a new row around it; an answered or gone
@@ -1227,7 +1230,7 @@ app.post('/api/accounts/subscription/:id/finalize', async (req, res) => {
         wakeOnLoginSuccess(dup.id, merged, 'subscription login merge', merged?.id || dup.id);
         return res.json({ success: true, ...fin, merged: true, account: merged, ...(mf.stood ? { mergeStood: mf.stood } : {}), ...(mf.foldKept ? { mergeFoldKept: mf.foldKept } : {}), ...adoptFirstSignin(cardRow, fin, (merged && merged.id) || dup.id) });
       } catch (me) {
-        // r3977 (2): a merge whose synchronous landing failed DID fold (the act finished; the writer writes it again): the SURVIVOR holds
+        // r3977 (2): a merge whose landing failed DID fold (the act finished; the writer writes it again): the SURVIVOR holds
         // the login — it gets the edge, and the person is told the landing by name
         if (me && me.code === 'not-durable' && me.landingOwed) { if (fin?.loggedIn) wakeOnLoginSuccess(dup.id, me.merged || null, 'subscription login merge', (me.merged && me.merged.id) || dup.id); return notDurable(res, me, { ...fin, merged: true, account: me.merged || null }); }
         // THE FOLD DID NOT HAPPEN, SO THIS RECORD IS STILL THE ONE HOLDING

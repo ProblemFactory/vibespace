@@ -1008,16 +1008,18 @@ console.log('§7 the REAL producer (usage-pool-engine recordRateLimitEvent) — 
     const w = world(), am3 = w.a, done = quiet();
     const A = am3.createSubscription({ name: 'Work' }).id, B = am3.createSubscription({ name: 'Other' }).id;
     w.writeCache(A, W_A); w.writeCache(B, W_B); w.stamp(B, { sevenDay: W_B });
-    am3.setOat(A, tok('A2T1'));
+    const T1 = tok('A2T1'); am3.setOat(A, T1);
     const eng = w.mkEngine(); eng.oatIdentityAttach(); const v = tap(eng);
     turns(eng, w.envSess(A), W_B, K + 1);
     const t1 = { ask: am3.oatCheckOf(A)?.ask?.kind, producer: w.sidecar(A)?.producer };
-    await sleep(3); if (door === 'rebind') eng.oatRebind(A, B); await sleep(3);
+    await sleep(3); if (door === 'rebind') am3._atOnce(eng.oatRebind(A, B)); await sleep(3);   // (the act is driven: r18304)
+    const moved = `${am3.getOat(A) ? 'Work holds one' : 'Work holds none'}, ${am3.getOat(B) === T1 ? 'Other holds T1' : am3.getOat(B) ? 'Other holds another' : 'Other holds none'}`;
     am3.setOat(A, tok('A2T2'));
     const s2 = w.envSess(A), seen = [];
     for (let i = 0; i < K; i++) { eng.recordRateLimitEvent(s2, ev(W_A, 0.05 + i / 1000)); seen.push(w.st(A)); eng.noteTurnEnd(s2); }
     done();
     const t2v = v.slice(-K).map((x) => x.v);
+    ok(moved === (door === 'rebind' ? 'Work holds none, Other holds T1' : 'Work holds one, Other holds none'), `A2-${door}: the scene is the one it says — before T2 is saved, T1 ${door === 'rebind' ? 'has moved to Other' : 'is on Work yet'}`, moved);
     ok(t1.ask === 'hint' && /^oat:\d+$/.test(t1.producer) && t2v.every((x) => x === 'no-anchor') && seen.every((x) => x === 'pending'),
       `A2-${door} (verify r2 F-A; the tightened F1a): T1 (Other's) hinted and stamped the token-only row's window as ITS OWN (producer oat:<gen>); the owner ${door === 'rebind' ? 're-binds T1 to Other' : 're-mints over it'} and saves Work's T2 ⇒ T2 finds NO identity: no-anchor ×${K} — never a suspect, never a mark`, { t1, t2v, seen });
   }

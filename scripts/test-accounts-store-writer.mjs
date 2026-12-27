@@ -296,7 +296,7 @@ console.log('G. 主开发 r3977 — the follow: every sign-in call on the synchr
   const r = await run({ AccountManager });
   ok(r.had && r.code === 'not-durable' && r.owed && r.wiped && !r.inMemory, 'G2 a removal whose landing FAILS finishes the act (its folder wiped, the row gone from memory) and only then says it by name (not-durable, kept: written again)', r);
   const ASRC2 = fs.readFileSync(path.join(REPO, 'src/accounts.js'), 'utf8');
-  const AMhalf = MUT.load('src/accounts.js', anchored(ASRC2, "yield { why: 'the removal of the account', change: goes, goesOn: true }; else", "yield { why: 'the removal of the account', change: goes }; else", 'remove stops in the middle'), 'remove-half');
+  const AMhalf = MUT.load('src/accounts.js', anchored(ASRC2, "yield { why: 'the removal of the account', change: goes, goesOn: true }; } else", "yield { why: 'the removal of the account', change: goes }; } else", 'remove stops in the middle'), 'remove-half');
   const rx = await run(AMhalf);
   ok(rx.code === 'not-durable' && !rx.wiped, 'RED CONTROL (the first cure\'s form: the synchronous save BEFORE the heal and the wipe): the removal throws in the middle — its folder stays', rx);
 }
@@ -320,7 +320,7 @@ console.log('G. 主开发 r3977 — the follow: every sign-in call on the synchr
   const g5 = await wipeOf({ AccountManager });
   ok(g5.atWipe === false && g5.wiped && !g5.onDisk && !g5.err, 'G5 with the writer\'s thread HELD, a member holding a long-lived token is removed: when its folder is wiped the file no longer lists it (a kill past the wipe never brings it back)', g5);
   const ASRC5 = fs.readFileSync(path.join(REPO, 'src/accounts.js'), 'utf8');
-  const AMw = MUT.load('src/accounts.js', anchored(ASRC5, "    if (hadSignIn) unlanded0 = yield { why: 'the removal of the account', change: goes, goesOn: true }; else { goes(this._state); this._save(); }", '    goes(this._state); this._save();', 'remove first save off the loop'), 'remove-first-off-loop');
+  const AMw = MUT.load('src/accounts.js', anchored(ASRC5, "    if (hadSignIn) { this._leaves(id, 'removed'); unlanded0 = yield { why: 'the removal of the account', change: goes, goesOn: true }; } else { goes(this._state); this._save(); }", '    goes(this._state); this._save();', 'remove first save off the loop'), 'remove-first-off-loop');
   const g5x = await wipeOf(AMw);
   ok(g5x.atWipe === true, 'RED CONTROL (the first save off the loop, the follow\'s first form): the folder is wiped while the file still lists the row — red', g5x);
 }

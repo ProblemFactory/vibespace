@@ -113,6 +113,20 @@ const acts = (first, act, by, { lands = true, D } = {}) => H.leg(async () => {
   const red = await Promise.all([acts(ACTS[0][1], ACTS[0][2], 'is', { D: DEAF, lands: false }), acts(ACTS[0][1], ACTS[0][2], 'is', { D: STAYS, lands: false })]);
   ok(red[0].startsWith('answered, on | saved, '), 'RED (nobody waits): the person hears that it is on before the disk has a byte of it, and the disk refuses it', red[0]);
   ok(red[1] === 'waiting, on | 503 not_written (given), on | on', 'RED (memory is left as it is): the person hears that it was not saved, and agents may use it from then on', red[1]);
+  // the writer's thread is lost with the write in its hands: nothing refused it, the same is made again by the next thread, and nothing is taken back in between
+  const lost = (D) => H.leg(async () => { const w = await world({ D }); w.takes(); w.g.S.die(RUNS); const a = await asked(() => w.turned(true)), now = `${said(a)}, ${w.is()}`; w.takes(); return `${now} | ${(await w.again()).is()}`; })();
+  const [l, lRed] = await Promise.all([lost(), lost(copy('a-lost-thread-refuses', ["    if (err && err.code === 'EDROPPED') return;", '    ']))]);
+  ok(l === 'saved, on | on', 'the switch on, the writer\'s thread lost with it: it is written again, and the person hears that it is on', l);
+  ok(lRed.startsWith('503 not_written (given), off'), 'RED (a lost thread is taken for a refusal): what was given is taken back, and the person hears that it was not saved', lRed);
+  // THE PAGE'S SWITCH (src/lib/vault-window.js setRun, its own text) after a press that the disk refuses: it shows what stands
+  const WIN = fs.readFileSync(path.join(REPO, 'src/lib/vault-window.js'), 'utf8'), UT = fs.readFileSync(path.join(REPO, 'src/lib/utils.js'), 'utf8'), HALF = (/^export (function halfStands\(r\) \{.*\})$/m.exec(UT) || [])[1];
+  const from = WIN.indexOf('  async function setRun(row, box) {'), text = WIN.slice(from, WIN.indexOf('\n  }\n', from) + 4), LINE = 'const half = halfStands(r); if (half) row.run = { ...(row.run || {}), open: on };';
+  const press = async (code, on, answer) => { const toasts = [], none = () => { }; const setRun = new Function('fetchJson', 'revealLeftMs', 'askRevealPassword', 'revealHeaders', 'forgetReveal', 'revealWords', 'showToast', 't', `${HALF}\n${code}\nreturn setRun;`)(async () => answer, () => 1, none, () => ({}), none, (r) => r.error || r.code, (m) => toasts.push(m), (x) => x);
+    const row = { id: 'x', run: { open: !on } }, box = { checked: on }; await setRun(row, box); return `the switch ${box.checked ? 'on' : 'off'}, its row ${row.run.open ? 'on' : 'off'}${toasts.length === 1 ? '' : `, ${toasts.length} told`}`; };
+  const refused = (first, on) => H.leg(async () => { const w = await world(); if (first) must(w.turned(true), 'on'); w.takes(); w.hold(); const p = asked(() => w.turned(on)); await w.inHand(); w.refuses(true); w.lift(); const r = (await p).body; w.takes(); return r; })();
+  const [off, on] = await Promise.all([refused(true, false), refused(false, true)]), pages = [await press(text, false, off), await press(text, true, on), await press(anchored(text, LINE, 'const half = false;', 'the half unread'), false, off)];
+  ok(!!HALF && from > 0 && pages[0] === 'the switch off, its row off' && pages[1] === 'the switch off, its row off', 'the page\'s switch, the disk refusing: switched off it stays off (the hub keeps what was taken away), switched on it goes back to off', { pages, off: off && off.grantHalf, on: on && on.grantHalf });
+  ok(pages[2] === 'the switch on, its row on', 'RED (the page does not read which half stands): the person hears that it is off, beside a switch that is drawn on', pages[2]);
   // a run that comes while what lets it through is on its way: it waits for that, and what is not on the disk lets nothing through
   const SWITCH = [(w) => member(CID)(w), (w) => w.turned(true)], RESUME = [pausedMember, (w) => w.door.resumeGrant({ id: w.one.id, principal: ((w.facts().use || {}).to || []).find((x) => x.key === CID).principal, reauthed: true })];
   const TEXT = [(w) => must(w.turned(true), 'on'), (w) => w.door.setPolicy({ id: w.one.id, text: POLICY, reauthed: true })];

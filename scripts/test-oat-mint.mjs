@@ -1132,11 +1132,11 @@ console.log('§ r3763 MUST 2 (b) / r3782 — a mint the HUB proved by itself say
     const { mint } = spyOn(mk(loadOrch(), 'code', { journal: (j) => js.push(j), accounts: amL }));
     const st = mint.start({ accountId: idL }); const mid = st.mint.id;
     await until(() => mint.get(mid)?.phase === 'waiting-code');
-    SANDm.hold('accounts.json', 1200);
-    mint.sendCode(mid, CODE);
-    await until(() => ['saved', 'failed'].includes(mint.get(mid)?.phase), 12000);
-    const atSaved = tokenOnDisk(dir, idL);   // read as soon as the phase says «saved»
-    SANDm.unhold('accounts.json');
+    // held till it was looked at (r18304: a fact, no pause): a mint that says «saved» with the write still in the thread's hand is read there and then, any other one once it says so
+    const said = () => ['saved', 'failed'].includes(mint.get(mid)?.phase); SANDm.clearApplied('accounts.json'); SANDm.holdUntil('accounts.json');
+    mint.sendCode(mid, CODE); await until(() => said() || SANDm.applied('accounts.json').length > 0, 12000);
+    const early = said(), then = early && tokenOnDisk(dir, idL); SANDm.unhold('accounts.json'); await until(said, 12000);
+    const atSaved = early ? then : tokenOnDisk(dir, idL);
     return { phase: mint.get(mid)?.phase, atSaved, proven: js.some((j) => j.outcome === 'identity-proven') };
   };
   const AMc = MUTL.load('src/accounts.js', ASRCm, 'unpatched', { same: true });
@@ -1148,17 +1148,30 @@ console.log('§ r3763 MUST 2 (b) / r3782 — a mint the HUB proved by itself say
   const rx = AMx ? await landingRun(AMx) : null;
   ok(!!rx && rx.phase === 'saved' && rx.atSaved === false, 'RED CONTROL (an act that goes on without its landing): the mint says «saved» while accounts.json does not hold the token — red', rx);
   // B-574d (主开发 r18248): the yes said, the token on its way to the file (held here), and a cancel in between (a closed dialog): the run says what became of the token
-  const lateCancel = async (Orch) => {
+  const lateEnd = async (Orch, ends) => { let ttl = null;
     const dir = path.join(tmpBase, 'data-cancel-' + Math.random().toString(36).slice(2, 8)), amL = new AMc.AccountManager({ dataDir: dir, storeWriter: Wm }), idL = amL.createSubscription({ name: 'Picked' }).id; await amL.persisted();
-    const { mint } = spyOn(mk(Orch, 'code', { ident: null, accounts: amL })), mid = mint.start({ accountId: idL }).mint.id;
+    const { mint } = spyOn(mk(Orch, 'code', { ident: null, accounts: amL, ttlTimer: (fn) => { ttl = fn; return { unref() { } }; } })), mid = mint.start({ accountId: idL }).mint.id;
     await until(() => mint.get(mid)?.phase === 'waiting-code'); mint.sendCode(mid, CODE); await until(() => ['saved', 'failed', 'confirm'].includes(mint.get(mid)?.phase), 12000);
     SANDm.clearApplied('accounts.json'); SANDm.holdUntil('accounts.json'); const p = mint.confirm(mid, { save: true }); await until(() => SANDm.applied('accounts.json').length > 0);
-    mint.cancel(mid); const then = mint.get(mid).phase; SANDm.unhold('accounts.json'); await p;
+    ends(mint, mid, ttl); const then = mint.get(mid).phase; SANDm.unhold('accounts.json'); await p;
     return `${then}, then ${mint.get(mid).phase}, the token ${tokenOnDisk(dir, idL) ? 'saved' : 'not saved'}`;
   };
-  const lc = await lateCancel(loadOrch()), lcx = await lateCancel(loadOrch(anchoredM(fs.readFileSync(ORCH, 'utf8'), "if (!m.saving) end(m, 'cancelled');", "end(m, 'cancelled');", 'a cancel over the save')));
-  ok(lc === 'confirm, then saved, the token saved', 'a cancel while the token is being saved ends nothing: the run says «saved», as it is', lc);
+  // …and so for the end of its ten minutes in that moment (r18304): one run hears both, a red copy for each
+  const CANCEL = (mint, mid) => mint.cancel(mid), TIME = (mint, mid, ttl) => ttl();
+  const lc = await lateEnd(loadOrch(), (...a) => { CANCEL(...a); TIME(...a); }), lcx = await lateEnd(loadOrch(anchoredM(fs.readFileSync(ORCH, 'utf8'), "if (!m.saving) end(m, 'cancelled');", "end(m, 'cancelled');", 'a cancel over the save')), CANCEL);
+  ok(lc === 'confirm, then saved, the token saved', 'a cancel and the end of the sign-in\'s time while the token is being saved end nothing: the run says «saved», as it is', lc);
   ok(lcx === 'cancelled, then cancelled, the token saved', 'RED (the cancel ends it all the same): «cancelled», and the token is saved', lcx);
+  const tex = await lateEnd(loadOrch(anchoredM(fs.readFileSync(ORCH, 'utf8'), 'if (live(m) && !m.saving) end(', 'if (live(m)) end(', 'the time over the save')), TIME);
+  ok(tex === 'failed, then failed, the token saved', 'RED (the time ends it all the same): «failed», and the token is saved', tex);
+  // …and the answer to that yes goes out in the landing's own step, so also as the hub stops
+  const yesAtStop = async (Orch) => {
+    const W = SWm.create({ log: { log() { }, warn() { }, error() { } }, workerPath: SANDm.path, durableMs: 4000 }), dir = path.join(tmpBase, 'data-stop-' + Math.random().toString(36).slice(2, 8)), amL = new AMc.AccountManager({ dataDir: dir, storeWriter: W }), idL = amL.createSubscription({ name: 'Picked' }).id; await amL.persisted();
+    const { mint } = spyOn(mk(Orch, 'code', { ident: null, accounts: amL })), mid = mint.start({ accountId: idL }).mint.id; await until(() => mint.get(mid)?.phase === 'waiting-code'); mint.sendCode(mid, CODE); await until(() => ['saved', 'failed', 'confirm'].includes(mint.get(mid)?.phase), 12000);
+    let told = null; SANDm.hold('accounts.json', 120); mint.confirm(mid, { save: true }, (r) => { told = r.mint ? r.mint.phase : r.code; }); const before = told; W.beginExit(); W.exitFlush(); const at = `${before || 'waits'}, ${told || 'nobody told'}, the token ${tokenOnDisk(dir, idL) ? 'saved' : 'not saved'}`; SANDm.unhold('accounts.json'); try { W.stop(); } catch { } return at;
+  };
+  const SAID = 'anchorOf(m, to, probe); reply({ ok: true, mint: publicMint(m) });', ys = await yesAtStop(loadOrch()), ysx = await yesAtStop(loadOrch(anchoredM(fs.readFileSync(ORCH, 'utf8'), SAID, `Promise.resolve().then(() => { ${SAID} });`, 'the yes answered from a promise')));
+  ok(ys === 'waits, saved, the token saved', 'the yes said as the hub stops: its answer goes out inside the exit\'s flush, with the token in the file', ys);
+  ok(ysx === 'waits, nobody told, the token saved', 'RED (answered from a promise): the token is saved and nobody was told', ysx);
   // …and a program whose last words are the token: it is read at the program's end, so the run is over before the token is in the file, or before anybody said whose it is
   const lastWords = async (Orch, ident) => {
     const dir = path.join(tmpBase, 'data-last-' + Math.random().toString(36).slice(2, 8)), amL = new AMc.AccountManager({ dataDir: dir, storeWriter: Wm }), idL = amL.createSubscription({ name: 'Last words' }).id; amL.setEmail(idL, 'work@example.com'); await amL.persisted();

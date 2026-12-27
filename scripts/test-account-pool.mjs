@@ -422,11 +422,14 @@ var P2X; P2X = am.createPool({ name: 'P2' }).id; // the earlier block removed it
     mk('nofile+oat', null, 'p'),
     mk('wiped+oat', { claudeAiOauth: { accessToken: '', refreshToken: '', expiresAt: 0, refreshTokenExpiresAt: Date.now() - 864e5, ...SH } }, 'q'),
     mk('ourfile', { claudeAiOauth: { accessToken: ['sk', '-ant-oat01-'].join('') + 'WHYfake_' + 'r'.repeat(40), expiresAt: Date.now() + 300 * 864e5, ...SH }, vibespaceOat: { v: 1 } }, 'r'),
+    mk('leaving', { claudeAiOauth: { accessToken: 'a', refreshToken: 'r', expiresAt: Date.now() + 36e5, refreshTokenExpiresAt: Date.now() + 20 * 864e5, ...SH } }),
+    mk('ourfile, no token', { claudeAiOauth: { accessToken: ['sk', '-ant-oat01-'].join('') + 'WHYfake_' + 's'.repeat(40), expiresAt: Date.now() + 300 * 864e5, ...SH }, vibespaceOat: { v: 1 } }),
   ];
+  amW._leaves(ids[6], 'removed');   // (r18304: a live sign-in on a row that is on its way out)
   await amW.oatFileSettled();
   const rows = ids.map((id) => ({ name: amW.get(id).name, placeable: amW._placeable('claude', id), why: amW._unplaceableWhy('claude', id) }));
-  ck('R2: _unplaceableWhy(id) is null ⇔ _placeable(id) — one answer over a live login, a wiped one, no file, a token with no file, a token over a wiped login, our token file', gateOf(rows.every((r) => r.placeable === (r.why === null))) && rows[0].placeable === true && verdictOf(rows.slice(1).every((r) => r.why && typeof r.why.code === 'string')), JSON.stringify(rows));
-  ck('R2: …each refusal says its own fact (wiped ⇒ logged-out, no file ⇒ no-file, a token with no file on an unmeasured CLI ⇒ cli-unmeasured · file:false)', rows[1].why.code === 'logged-out' && rows[2].why.code === 'no-file' && rows[3].why.code === 'cli-unmeasured' && rows[3].why.file === false && rows[4].why.code === 'cli-unmeasured', JSON.stringify(rows.map((r) => [r.name, r.why && r.why.code])));
+  ck('R2: _unplaceableWhy(id) is null ⇔ _placeable(id) — one answer over a live login, a wiped one, no file, a token with no file, a token over a wiped login, our token file, a live login on its way out, our token file on a row that holds no token', gateOf(rows.every((r) => r.placeable === (r.why === null))) && rows[0].placeable === true && verdictOf(rows.slice(1).every((r) => r.why && typeof r.why.code === 'string')), JSON.stringify(rows));
+  ck('R2: …each refusal says its own fact (wiped ⇒ logged-out, no file ⇒ no-file, a token with no file on an unmeasured CLI ⇒ cli-unmeasured · file:false)', rows[1].why.code === 'logged-out' && rows[2].why.code === 'no-file' && rows[3].why.code === 'cli-unmeasured' && rows[3].why.file === false && rows[4].why.code === 'cli-unmeasured' && rows[6].why.code === 'leaving' && rows[6].why.how === 'removed' && rows[7].why.code === 'no-login', JSON.stringify(rows.map((r) => [r.name, r.why && r.why.code])));
 }
 {
   // (lane pool-silent-members acceptance r2) THE LOCKED VAULT IS THE WALL, NEVER THE LOGIN. The deploy of this very fix

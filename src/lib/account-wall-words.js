@@ -47,6 +47,9 @@ export function wallWords(wall, { t = id, name = null, n = 1 } = {}) {
     case 'held-out': return { door: null, text: many ? t('{n} accounts are left out of this pool’s decisions', { n }) : t('{name} is left out of this pool’s decisions', { name: who }) };
     case 'oat-expired': return { door: 'relogin', text: many ? t('{n} accounts’ logins and long-lived tokens have both ended — re-login', { n }) : t('{name}’s login and long-lived token have both ended — re-login', { name: who }) };
     case 'oat-mismatch': return { door: 'relogin', text: many ? t('{n} accounts hold another account’s long-lived token — re-mint it', { n }) : t('{name} holds another account’s long-lived token — re-mint it', { name: who }) };
+    case 'leaving': return w.how === 'elsewhere'
+      ? { door: 'relogin', text: many ? t('{n} accounts were just signed in to another account — if this stays, sign in again on each of them', { n }) : t('{name} was just signed in to another account — if this stays, sign in again on it', { name: who }) }
+      : { door: null, text: many ? t('{n} accounts take nothing new — they are being removed', { n }) : t('{name} takes nothing new — it is being removed', { name: who }) };
     case 'unreadable': return { door: null, text: many ? t('{n} accounts’ logins could not be read', { n }) : t('{name}’s login could not be read', { name: who }) };
     default: return { door: 'relogin', text: many ? t('{n} accounts need a re-login', { n }) : t('{name} needs a re-login', { name: who }) };
   }

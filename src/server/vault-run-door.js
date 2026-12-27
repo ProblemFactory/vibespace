@@ -9,7 +9,7 @@
  *     by agent runs», OFF by default (`setRunnable`: a person's door; ON needs the page's 验证是你 window). NEVER a login,
  *     pairing, channel, passkey, automation or hub secret: the model's `ownDoorOf` AND this file's own entry-class check
  *     (`classOf` — the store's class, a sign-in token's kind) both refuse it by name, whatever a switch says.
- *   · THE STORE data/vault-run.json (0600; tmp `wx` + fsync + rename): the switches and the remembered «always» shapes, MARKED
+ *   · THE STORE data/vault-run.json (0600; by the store writer, beside the loop: «THE WAY OF THE RUN LIST TO THE DISK»): the switches and the remembered «always» shapes, MARKED
  *     by the vault (`vault.macOf` — an HMAC under a key derived from the DEK). An agent shares the hub's uid and can write the
  *     file — never a mark that verifies: a file that does not verify reads as EMPTY (every entry closed, no «always»), said
  *     in the audit. Read and written only while the vault is unlocked; an 8-hour «always» lives in memory only (a lock ends it).
@@ -929,7 +929,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
   }
   const hourOwed = [];   // slots given back while the store could not be written (the vault locked meanwhile): out of the count all the same (主开发 r17899)
   const hourWin = (d, hk) => { const a = ((d && d.policyHours && d.policyHours[hk]) || []).filter((t) => t > now() - 3600e3); for (const x of hourOwed) { const i = x.hk === hk ? a.indexOf(x.ts) : -1; if (i >= 0) a.splice(i, 1); } return a; };
-  const hourPaid = (hk) => { for (let i = hourOwed.length - 1; i >= 0; i--) if (hourOwed[i].hk === hk) hourOwed.splice(i, 1); };   // a save landed: its file holds none of them any more
+  const hourPaid = (hk) => { for (let i = hourOwed.length - 1; i >= 0; i--) if (hourOwed[i].hk === hk) hourOwed.splice(i, 1); };   // a save took the counts of that hour: none of them is owed any more
   /** BOOK a judge call synchronously (no check-then-write race): over the limit ⇒ { ok:false }, a store that cannot be written ⇒ + `unwritten`; else +now(), on its way to the disk, and its token. Nobody is asked before it is there
    *  (`onDisk`: row B-574d; not there in time ⇒ the caller gives the slot back). */
   // round 5 (MINOR, item 6): prune EXPIRED pairs (every timestamp older than the hour) FIRST, so the HOUR_MAX=64 cap never
