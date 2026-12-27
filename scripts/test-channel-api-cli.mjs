@@ -56,14 +56,14 @@ console.log('④ vibespace-channels api … end to end');
   const eng = fakeEngine();
   const api = mkOrch(ORCH, eng, fs.mkdtempSync(path.join(tmpRoot, 'd-')));
   await api.setTiers('lark-1', [{ principal: { kind: 'agent', id: 'conv-A' }, tier: 'write-ask' }]);
-  const asked = []; let modeNo = null;   // what each call and each wait said of a file; the hub's answer for the conversation's permission mode (src/mode-reach.js: the route's, scripts/test-mode-doors.mjs)
+  const asked = []; let modeNo = null, filed = null;   // what each call and each wait said of a file; the hub's answer for the conversation's permission mode (src/mode-reach.js: the route's, scripts/test-mode-doors.mjs)
   const srv = http.createServer((req, res) => {
     const chunks = []; req.on('data', (c) => chunks.push(c));
     req.on('end', async () => {
       const u = new URL(req.url, 'http://x');
       const send = (r) => { const { touch, ...o } = r; res.writeHead(o.ok ? 200 : o.code === 'api_pending' ? 202 : 400, { 'content-type': 'application/json' }); res.end(JSON.stringify(o.ok ? o : { ...o, error: o.error || 'refused' })); };
       if (req.headers.authorization !== 'Bearer vsst_test') { res.writeHead(401); return res.end('{"error":"no"}'); }
-      if (u.pathname === '/api/agent/channels/api' && req.method === 'POST') { const b = JSON.parse(Buffer.concat(chunks).toString() || '{}'); asked.push(`${b.path} ${b.saves}`); return send(await api.call(A, { ...b, modeSays: () => modeNo, body: b.bodyBase64 ? Buffer.from(b.bodyBase64, 'base64') : null })); }
+      if (u.pathname === '/api/agent/channels/api' && req.method === 'POST') { const b = JSON.parse(Buffer.concat(chunks).toString() || '{}'); asked.push(`${b.path} ${b.saves}`); if (b.rclone) return send(await filed()); return send(await api.call(A, { ...b, modeSays: () => modeNo, body: b.bodyBase64 ? Buffer.from(b.bodyBase64, 'base64') : null })); }
       if (u.pathname === '/api/agent/channels/api/creds') return send(api.creds(A));
       if (u.pathname === '/api/agent/channels/api/docs') return send(api.docs(A, u.searchParams.get('cred')));
       if (u.pathname === '/api/agent/channels/api/log') return send(api.logFor(A, u.searchParams.get('cred')));
@@ -75,7 +75,7 @@ console.log('④ vibespace-channels api … end to end');
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
   const env = { ...process.env, VIBESPACE_API: `http://127.0.0.1:${srv.address().port}`, VIBESPACE_SESSION_TOKEN: 'vsst_test' };
   const CLI = path.join(REPO, 'data/bin/vibespace-channels');
-  const run = (args, input) => new Promise((resolve) => { const p = spawn(process.execPath, [CLI, ...args], { env }); let out = '', err = ''; p.stdout.on('data', (d) => { out += d; }); p.stderr.on('data', (d) => { err += d; }); if (input !== undefined) p.stdin.end(input); else p.stdin.end(); p.on('close', (code) => resolve({ code, out, err })); });
+  const run = (args, input, cli = CLI) => new Promise((resolve) => { const p = spawn(process.execPath, [cli, ...args], { env }); let out = '', err = ''; p.stdout.on('data', (d) => { out += d; }); p.stderr.on('data', (d) => { err += d; }); if (input !== undefined) p.stdin.end(input); else p.stdin.end(); p.on('close', (code) => resolve({ code, out, err })); });
   let c = await run(['api', 'creds']);
   ok(c.code === 0 && gateOf(/"lark-1"/.test(c.out)) && verdictOf(/write-ask/.test(c.out)), 'api creds lists the granted credential with its tier', c);
   c = await run(['api', 'docs', 'lark-1']);
@@ -97,6 +97,11 @@ console.log('④ vibespace-channels api … end to end');
   modeNo = { code: 'mode_changes_nothing', error: 'Nothing was asked for and nothing was saved' }; const n = seen.length; c = await run([...GET, '--out', never]); const refused = [c.code, /Nothing was asked for and nothing was saved \[mode_changes_nothing\]/.test(c.err), fs.existsSync(never), seen.length - n].join(' ');
   told(); c = await run([...GET, '--stream', '--out', never]); const streamed = [c.code, told(), fs.existsSync(never), seen.length - n].join(' '); modeNo = null;
   ok(saved === '0 /open-apis/im/v1/chats true true' && printed === '0 /open-apis/im/v1/chats undefined' && waited === '0 wait 1' && refused === '1 true false 0' && streamed === '1 /open-apis/im/v1/chats true false 0', 'api … --out says in its call that it saves the answer in a file, with --stream and at a wait too, and a call without it says nothing; refused for the mode: the words and the code, no file, the vendor not reached', { saved, printed, waited, refused, streamed });
+  // row B-e14b: a storage's command that was let in, and whose level was lowered before it started, waits for a card now: the hub says so in its answer, and a tool that goes on to wait for the card says it before it waits. (The card here is one of the account above, denied at once)
+  filed = async () => { const r = await api.call(A, { cred: 'lark-1', method: 'DELETE', path: '/open-apis/drive/v1/files/f1' }); await api.reject(r.proposal.id); return { ...r, error: 'LOWERED. Judged anew: it waits', lowered: true }; };
+  const CMD = ['copy', './a', 'VS:b/a'], tell = async (cli, wait) => { const x = await run(['api', 'mount:s1', ...wait, 'rclone', ...CMD], undefined, cli); return [x.err.split('LOWERED. Judged anew: it waits').length - 1, /"outcome": "rejected"/.test(x.out)].join(' '); };
+  const mute = fs.readFileSync(CLI, 'utf8').split("if (pid && r.lowered && args.includes('--wait')) console.error(r.error);"), waitsFor = ['--wait', '--timeout', '20'], tells = [await tell(CLI, waitsFor), await tell(CLI, []), mute.length === 2 ? await tell(MUT.write('data/bin/vibespace-channels', mute.join(''), 'api-lowered-unsaid'), waitsFor) : 'no such line'];
+  ok(tells.join() === '1 true,1 false,0 true', 'api <storage> --wait rclone …: that its level was lowered before it started is printed once, and then the outcome; without --wait once, and nothing more; RED (the line left out, in a copy): the outcome alone', tells);
   c = await run(['api', 'log', 'lark-1']);
   ok(c.code === 0 && verdictOf(/"verdict": "approved"/.test(c.out)), 'api log prints this conversation\'s own audit lines', c.err);
   srv.close();

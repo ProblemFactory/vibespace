@@ -9,6 +9,7 @@
 //   ③ THE FLAGS by which a command that reads writes a file of this machine: refused by name, by the pure list; a copy from the storage that
 //      is a change by its words says which words
 //   ④ THE WIRING: the hub hands the judge its own pool and data, and the real route the conversation's folder by its own record
+//   ⑤ (row B-e14b, 主开发 r18309, lane bl-fleet) THE LEVEL OF NOW, asked where a storage's command waits for nothing any longer: made lower during either wait of the storage's own run, nothing starts and it is judged anew
 //   Each rule with a red copy: ② the release's own road among them (the place never asked)
 import { landingWriter, scratchDir, anchored } from './scratch.mjs';   // §113: the first import after node's own
 import { checker } from './lib/check.mjs';
@@ -187,14 +188,15 @@ console.log('② the door: the class by the place, on every tier');
 const A = { kind: 'agent', id: 'conv-A', name: 'Agent A', groups: [] };
 const quiet = { log() {}, info() {}, warn() {}, error() {} };
 /** a world: the real orchestrator over ONE stand-in storage that records what it was asked to run (and asks the tier again, as the real one) */
-async function world(Orch, { place = judgeOf(PLACE), dataDir = fs.mkdtempSync(at('d-')), writer = landingWriter() } = {}) {
-  const e = { rows: [] }, ran = [], waiting = [];
+async function world(Orch, { place = judgeOf(PLACE), dataDir = fs.mkdtempSync(at('d-')), writer = landingWriter(), storage = null, now = Date.now } = {}) {
+  const e = { rows: [] }, ran = [], waiting = [], own = storage && storage(ran);   // `own`: the storage's own run instead of the stand-in (⑤)
   Object.assign(e, { apiAccounts: () => [], apiGrants: () => e.rows, apiTierFor: (ctx, cred) => ACL.effectiveApi(ctx, cred, e.rows), apiCredential: () => null,
     setApiGrants: async (cred, rows) => { e.rows = [...e.rows.filter((g) => g.scope.id !== cred), ...rows]; return { ok: true, rows }; } });
   const mounts = { directStorages: () => [{ mountId: 's1', name: 'Bucket', type: 's3', paced: [], oneAtATime: false }], directRemote: () => 'VS:bucket', directPaceOf: () => ({ flags: [] }), directReadyOf: () => null, unreadWords: () => null,
     runDirect: async (id, argv, o) => { const no = o.mayStart ? o.mayStart() : null; if (no) return { ok: false, started: false, ...no }; ran.push({ argv: argv.join(' '), cwd: o.cwd }); for (const w of waiting.splice(0)) w(true); return { ok: true, started: true, exitCode: 0, stdout: 'done', stderr: '', bytes: 4, ms: 1 }; } };
-  const api = Orch.create({ dataDir, engine: e, getMounts: () => mounts, downloadPlace: place, fetchFn: async () => { throw new Error('no vendor on this road'); }, writer, log: quiet });
-  return { api, ran, dataDir, grant: (tier, more = {}) => api.setTiers('mount:s1', tier ? [{ principal: A, tier, ...more }] : [], { by: 'user' }), cards: () => (api.ownerView().proposals || []),
+  const api = Orch.create({ dataDir, engine: e, getMounts: () => own || mounts, downloadPlace: place, fetchFn: async () => { throw new Error('no vendor on this road'); }, writer, now, log: quiet });
+  if (own) { const set = e.setApiGrants; e.setApiGrants = async (...a) => { const r = await set(...a); setImmediate(() => api.directAccessChanged()); return r; }; }   // as src/server/channels-wiring.js hears each change of the access, a turn later
+  return { api, engine: e, ran, dataDir, grant: (tier, more = {}) => api.setTiers('mount:s1', tier ? [{ principal: A, tier, ...more }] : [], { by: 'user' }), cards: () => (api.ownerView().proposals || []),
     runs: () => new Promise((res) => { waiting.push(res); setTimeout(() => res(false), 10000); }) };   // the next start, or false after ten seconds (the timer holds the process: a press that starts nothing is a red by name)
 }
 const call = (w, args, o = {}) => w.api.call(A, { cred: 'mount:s1', rclone: args, cwd: PROJ, folder: PROJ, ...o });
@@ -384,6 +386,66 @@ console.log('④ the wiring, and the real route');
   ok(treeR.tree.code === 'api_tier_read', 'RED (the folder it was started in, in a copy): the checkout it works in is refused', treeR.tree);
   const told = await routeOf(MUT.write('src/agent-routes.js', anchored(text('src/agent-routes.js'), 'folder: ownFolderOf(s)', "folder: typeof b.folder === 'string' ? b.folder : s.cwd", 'folder-told'), 'folder-told'));
   ok(told.other.code === 'ran', 'RED (the folder taken from the call, in a copy): the call that names its own folder writes there', told);
+}
+console.log('⑤ the level of NOW, asked where nothing is waited for any longer before the start (row B-e14b)');
+{
+  // the storage's OWN run (src/mounts.js runDirect) over a stand-in child. Its two waits, and the child's end, are held by hand: `signed` = the program's help, by which a storage is signed; `folder` = the look at the run's folder
+  const { MountManager } = require(path.join(ROOT, 'src/mounts.js')), { EventEmitter } = require('events'), { PassThrough } = require('stream');
+  const UP = ['copy', './file.txt', 'VS:bucket/file.txt'], LIST = ['lsf', 'VS:bucket'], WIPE = ['delete', 'VS:bucket/a'];
+  const gate = (held) => { let hit, go = () => {}; const met = new Promise((z) => { hit = z; }), open = held ? new Promise((z) => { go = z; }) : Promise.resolve(); return { met, go, pass: () => { hit(); return open; } }; };
+  const storageOf = (MM, g) => (ran) => Object.assign(Object.create(MM.prototype), { _state: { mounts: [{ id: 's1', type: 's3', name: 'Bucket' }] }, _liveness: new Map(), dataDir: fs.mkdtempSync(at('m-')), _getSetting: () => undefined, _rcloneHasFlag: () => false, _rcloneAEFlag: false, rcloneBin: () => 'rclone', _connOf: (x) => x, _dec: (x) => x, unreadWords: () => null,
+    _rcloneFor: () => ({ env: {}, remote: 'VS:bucket' }), _rcloneFlagsReady: () => g.signed.pass(), _cwdAsk: () => g.folder.pass().then(() => null),
+    runDirect(id, argv, o) { return MM.prototype.runDirect.call(this, id, argv, { ...o, spawnImpl: (_bin, words) => { ran.push(words.join(' ')); const c = Object.assign(new EventEmitter(), { stdout: new PassThrough(), stderr: new PassThrough() }); g.end.pass().then(() => { c.stdout.end('done'); c.stderr.end(); setImmediate(() => { c.emit('exit', 0, null); c.emit('close', 0, null); }); }); return c; } }); } });
+  const sceneOf = async ({ Orch = ORCH, MM = MountManager, held = 'folder', tier = 'write-auto', more, now } = {}) => { const g = Object.fromEntries(['signed', 'folder', 'end'].map((k) => [k, gate(k === held)])), w = await world(Orch, { storage: storageOf(MM, g), now }); await w.grant(tier, more); return { g: g[held], w }; };
+  /** an agent's own command, and what the person does while it stands at that wait → its answer, how many started, the cards, the log's lines in their order */
+  const heard = async () => { for (let i = 0; i < 3; i++) await new Promise((z) => setImmediate(z)); };   // the hub's own turn, in which a change of the access reaches what runs
+  const turned = async (act, { args = UP, input = {}, ...o } = {}) => { const { g, w } = await sceneOf(o), p = call(w, args, input); let there = false; await Promise.race([g.met.then(() => { there = true; }), p]); await act(w); await heard(); g.go(); const r = await p;
+    return { code: !there ? 'no such wait' : r.ended ? `ended:${r.ended}` : r.code || 'ran', asked: (w.cards()[0] || {}).at, started: w.ran.length, cards: w.cards().filter((x) => x.status === 'pending').length, error: r.error || '', log: w.api.auditTail('mount:s1').map((l) => `${l.verdict} ${l.code || l.tier || '-'}${l.trust ? ' trust' : ''}`).join() }; };
+  const said = (r) => `${r.code} ${r.started} ${r.cards}`, to = (tier, more) => (w) => w.grant(tier, more), LOWERED = 'the access your user gives you on this storage was lowered while this command waited to start, so nothing of it ran. Judged anew: ';
+  const asked = "typeof opts.stands === 'function' && !opts.stands(tier) ? { code: JUDGE_AGAIN } : ", oldDoor = orchCopy(asked, '', 'level-not-asked');   // what stood before: «no access at all» and the mode alone
+  for (const held of ['signed', 'folder']) {
+    const at_ = held === 'signed' ? 'the program\'s help is read' : 'the run\'s folder is looked at';
+    const legs = async (o) => [await turned(to('read'), { held, ...o }), await turned(to('write-ask'), { held, ...o }), await turned(to('write-auto'), { held, tier: 'write-all', args: WIPE, ...o }), await turned(to(null), { held, ...o })], got = await legs(), was = await legs({ Orch: oldDoor });
+    ok(got.map(said).join() === 'api_tier_read 0 0,api_pending 0 1,api_pending 0 1,api_not_granted 0 0', `a level made lower while ${at_}: nothing starts. A change under Read is refused, under «ask each» it waits for a card, a delete that Full trust let in waits for one; with the access gone it is refused as ever`, got.map(said));
+    ok(was.map(said).join() === 'ran 1 0,ran 1 0,ran 1 0,api_not_granted 0 0', `RED (only «no access at all» asked there, in a copy: the release): while ${at_} all three are let go, and run`, was.map(said));
+    if (held === 'signed') continue;
+    ok(got.every((r) => r.error.startsWith(LOWERED)) && got[0].error.startsWith(`${LOWERED}your tier on this credential is Read (read)`) && got[1].error.startsWith(`${LOWERED}this command waits for the user's approval (a change under Read + write, ask each`), 'the agent reads that its user\'s word was lowered meanwhile and that nothing of it ran, and then the level of now and what to do', got.map((r) => r.error));
+    ok(got[0].log === 'lowered read,refused api_tier_read' && got[1].log === 'lowered write-ask,proposed -', 'the person finds two lines in the storage\'s log: the lowering, and behind it the command, refused or waiting for a card; none says that it ran', got.map((r) => r.log));
+    const mute = await turned(to('read'), { Orch: orchCopy('return unread ? a : loweredSays(a);', 'return a;', 'lowered-unsaid') });
+    ok(said(mute) === said(got[0]) && !mute.error.includes('lowered while'), 'RED (its words left out, in a copy): refused as one that was never let in', mute.error);
+  }
+  const early = MUT.load('src/mounts.js', ((t) => { const line = t.split('\n').find((l) => l.startsWith("    if (typeof mayStart === 'function') {")), look = "    { const CW = require('./server/cwd-wait.js'); let w = null; try { w = await (this._cwdAsk"; return anchored(anchored(t, `${line}\n`, '', 'early'), look, `${line}\n${look}`, 'early'); })(text('src/mounts.js')), 'asked-early').MountManager;   // stale-pins: kept — the line is found by its beginning, and moved
+  const late = [await turned(to('read'), { MM: early }), await turned(to('read'), { MM: early, held: 'signed' })].map(said);
+  ok(late.join() === 'ran 1 0,api_tier_read 0 0', 'RED (asked before the last wait and not behind it, in a copy): what is lowered during the look at the folder is not heard', late);
+  // the place in the day's budget goes back with it: one call is judged twice, and counted once
+  const once = await turned(to('write-ask', { perDay: 1 }), { more: { perDay: 1 } }), twice = await turned(to('write-ask', { perDay: 1 }), { more: { perDay: 1 }, Orch: orchCopy('unstamp(ctx, cred, stamped);\n      const t = ', 'const t = ', 'counted-twice') });
+  ok(said(once) === 'api_pending 0 1' && said(twice) === 'api_budget 0 0', 'with one call a day it still gets its card; RED (its place not given back, in a copy): it is told that its day is spent', [once, twice].map(said));
+  // only a lowering is called one: with a Task Group that cannot be read just now the level is less for the time being, and nobody lowered anything
+  const dim = (w) => { const was = w.engine.apiTierFor; w.engine.apiTierFor = (...a) => ({ ...was(...a), tier: 'read', waits: 'write-auto', unknown: true }); };
+  const dark = await turned(dim), darkR = await turned(dim, { Orch: orchCopy('return unread ? a : loweredSays(a);', 'return loweredSays(a);', 'unread-as-lowered') });
+  ok(said(dark) === 'api_tier_read 0 0' && dark.error.startsWith('your tier on this credential is Read (read)') && darkR.error.startsWith(LOWERED), 'a level that is less only because a Task Group cannot be read just now: nothing starts, and no word of a lowering; RED (not told apart, in a copy): the agent is told that its user lowered it', [dark, darkR].map((r) => r.error));
+  // taken away and given back narrower, all in one wait: the hub stops it at the first, and it is judged by what stands now
+  const again = async (w) => { await w.grant(null); await heard(); await w.grant('write-ask'); }, back = await turned(again), backR = await turned(again, { Orch: orchCopy("r.code === 'access-ended' && tierNow(ctx, cred).tier !== 'none'", 'false', 'stop-as-answer') });
+  ok(said(back) === 'api_pending 0 1' && back.error.startsWith(LOWERED) && said(backR) === 'access-ended 0 0', 'the access taken away and given back narrower in one wait: nothing starts, and it gets its card; RED (the stop taken for the answer, in a copy): it is told of a stop, and of no level', [back, backR].map((r) => `${said(r)} ${r.error}`));
+  // the call that ended meanwhile files nothing, and a card says when its command was asked for, not when it was judged anew
+  const quits = (o) => { const ac = new AbortController(); return turned(async (w) => { ac.abort(); await w.grant('write-ask'); }, { input: { signal: ac.signal }, ...o }); }, stop = "    if (signal && signal.aborted) return { ok: false, started: false, code: stopWord(signal), error: 'the run was stopped while its folder was judged — nothing ran' };\n";
+  const left = await quits(), leftR = await quits({ MM: MUT.load('src/mounts.js', anchored(text('src/mounts.js'), stop, '', 'stop-unread'), 'stop-unread').MountManager });
+  ok(said(left) === 'caller-gone 0 0' && said(leftR) === 'api_pending 0 1', 'a call that ended in the wait in which its level went down files no card; RED (its stop not read there, in a copy): a card is filed for nobody', [left, leftR].map(said));
+  const asOf = (Orch) => { let t = 1e12; return turned(async (w) => { t += 5000; await w.grant('write-ask'); }, { Orch, now: () => t }); }, came = await asOf(), cameR = await asOf(orchCopy('a = await call(ctx, input, cameAt);', 'a = await call(ctx, input);', 'dated-anew'));
+  ok(came.asked === 1e12 && cameR.asked === 1e12 + 5000, 'its card is dated by when the command came in; RED (dated by the second judgement, in a copy)', [came.asked, cameR.asked]);
+  // what lets it run still lets it run
+  const same = [await turned(() => {}), await turned(to('read'), { args: LIST }), await turned(to('write-auto'), { tier: 'write-all' }), await turned(to('write-all')), await turned(to('write-all'), { args: LIST, tier: 'read' })];
+  ok(same.map(said).join() === Array(5).fill('ran 1 0').join(), 'with nothing changed, one that only reads, one the lower level covers too, and a level made HIGHER meanwhile: each runs, once', same.map(said));
+  ok(same[3].log === 'granted write-all,ok exit-0', 'a level made higher gives such a command nothing: its line says that it ran, and no trust', same[3].log);
+  // one that runs already goes on: a level is asked for what starts
+  const going = await turned(to('read'), { held: 'end' }), endsAt = await turned(to(null), { held: 'end' }), goingR = await turned(to('read'), { held: 'end', Orch: orchCopy("none = t.tier === 'none' && t.unknown !== true", "none = t.tier !== 'write-auto' && t.unknown !== true", 'ends-what-runs') });
+  ok(said(going) === 'ran 1 0' && going.error === '' && said(endsAt) === 'ended:access-ended 1 0', 'one that has started when the level goes down runs to its end, and answers; with the access taken away it is ended, as ever', [going, endsAt].map(said));
+  ok(said(goingR) === 'ended:access-ended 1 0', 'RED (any lowering taken for «taken away», in a copy): it is ended on its way', said(goingR));
+  // a card's command: the person said yes to this one, and its level is not what lets it run
+  const pressed = async (act, Orch = ORCH) => { const { g, w } = await sceneOf({ Orch, tier: 'write-ask' }); await call(w, UP); const card = w.cards()[0], fate = () => w.cards().find((x) => x.id === card.id).status; await w.api.approve(card.id, { digest: card.digest }); await g.met; await act(w); await heard(); g.go(); for (const end = Date.now() + 10000; fate() === 'running' && Date.now() < end;) await new Promise((z) => setTimeout(z, 2)); return `${fate()} ${w.ran.length}`; };
+  const yes = [await pressed(to('read')), await pressed(to(null))], yesR = await pressed(to('read'), orchCopy('req, { card: pid })', "req, { card: pid, stands: (t) => t !== 'read' })", 'card-by-level'));
+  ok(yes.join() === 'ran 1,failed 0', 'a command the person approved runs also where they make the level lower behind that yes, as an Approve under Read does; with the access taken away nothing runs', yes);
+  ok(yesR === 'failed 0', 'RED (a card\'s command held to the level, in a copy): the yes is lost', yesR);
 }
 pool.close();
 report();

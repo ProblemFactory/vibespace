@@ -514,7 +514,9 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     if (outer) { if (outer.aborted) onOuter(); else outer.addEventListener('abort', onOuter, { once: true }); }
     directRuns.add(entry);
     let r;
-    const mayStart = () => (tierNow(ctx, cred).tier === 'none' ? noTier(ctx) : typeof opts.modeAgain === 'function' ? opts.modeAgain() : null);   // r14162 N3: asked again after the folder's await, synchronously before the spawn
+    // r14162 N3: asked again after the last wait (the folder's), synchronously before the spawn. Row B-e14b: IN FULL, as a call over http is asked (`run`): would the level of NOW still let this very command run with nobody asked (`opts.stands`: an agent's own command).
+    // An approved card's hands none: the person said yes to this one command, and its level never was what let it run; only the access taken away stops it
+    const mayStart = () => { const { tier } = tierNow(ctx, cred); return tier === 'none' ? noTier(ctx) : typeof opts.stands === 'function' && !opts.stands(tier) ? { code: JUDGE_AGAIN } : typeof opts.modeAgain === 'function' ? opts.modeAgain() : null; };
     try { r = await M.runDirect(mountId, argv, { cwd: opts.cwd || (req.headers && req.headers['x-rclone-cwd']) || null, signal: ac.signal, outMax: F.RESPONSE_MAX, totalMs: F.STREAM_TOTAL_MS, onStart: opts.onStart || null, mayStart, endAtCut: F.RCLONE_RESULT_ON_STDOUT.includes(String(args[0] || '')) }); }
     finally { directRuns.delete(entry); if (outer) { try { outer.removeEventListener('abort', onOuter); } catch { } } }
     const started = !!(r && (r.started === true || r.exitCode != null));
@@ -541,8 +543,12 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
   /** the fate code a direct run's log line carries (r14146 R4: it RAN — exit-N, or ended:<why>; never «refused») */
   const rcloneFateCode = (r) => (r && r.started ? (r.ended ? `ended:${r.ended}` : `exit-${r.exitCode}`) : ((r && r.code) || null));
   /** An agent's own call (row B-0b74): `at` = when it came in, and `stands()` = would it still run with no ask, asked once more when nothing is waited for before it goes out. A Revoke, or a tier made less, that came while the
-   *  account's sign-in was read: nothing is sent, and it is judged anew (`JUDGE_AGAIN`: `call`'s alone, never an answer) */
+   *  account's sign-in was read: nothing is sent, and it is judged anew (`JUDGE_AGAIN`: never an answer; `call` and `callRclone` read it, each of its own run). Its place in the budget is given back first (`unstamp`) */
   const JUDGE_AGAIN = 'judge-again';
+  const unstamp = (ctx, cred, at) => { const k = `${cred}|${ctx.id}`, l = stamps.get(k) || [], i = l.lastIndexOf(at); stamps.set(k, l.filter((_t, j) => j !== i)); };
+  /** row B-e14b: what the agent reads of a storage command that was let in, and whose level went down while it waited to start: that, before the answer it gets by the level of now (`lowered`: for a tool that goes on to wait for the card, and would print its outcome alone) */
+  const LOWERED = 'the access your user gives you on this storage was lowered while this command waited to start, so nothing of it ran. Judged anew: ';
+  const loweredSays = (a) => (a.ok || a.started || !a.error ? a : { ...a, error: `${LOWERED}${a.error}`, lowered: true });
   async function run(ctx, cred, c, req, kept = null, stream = null, { at = null, stands = null } = {}) {
     if (req && req.method === 'RCLONE') return runRclone(ctx, cred, c, req, stream && typeof stream === 'object' && !stream.bound ? stream : {});   // B-1e09: an approved card's command runs by the same road
     const t0 = now();
@@ -1058,7 +1064,8 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     // One with such a flag BEFORE its paths is a change by its words, and there the flag's place is not what would help: the first refusal names the step that is right in this mode (主开发 r17094)
     const untold = at.here !== 'nothing' && !at.places && typeof input.modeKeeps === 'function' && !!input.modeKeeps(at, null);
     if (untold && (cls === 'read' || v.form === F.RCLONE_FORM.order)) { cls = 'write'; landsSay = ` — in your conversation's mode this command is a change: it ${at.why}. ${at.form} Where that cannot be done, tell your user.`; }
-    const runsUnasked = () => { const x = F.verdict({ tier: tr.tier, cls, sensitive: v.sensitive }); return x.ok && x.action !== 'propose'; };
+    const judged = (tier) => F.verdict({ tier, cls, sensitive: v.sensitive }), runsAt = (tier) => { const x = judged(tier); return x.ok && x.action !== 'propose'; };   // row B-e14b: ONE judgement for every look at the level, here and just before the start
+    const runsUnasked = () => runsAt(tr.tier);
     const keeps = (o) => (typeof input.modeKeeps === 'function' && at.here !== 'nothing' && runsUnasked() ? input.modeKeeps(at, o) : null);
     const kept = () => (at.places && look && look.ok === true ? null : keeps(at.places ? look || { ok: false } : null));
     if (keeps()) {
@@ -1067,7 +1074,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
       if (no && at.places && look.busy === true) { line(req, { verdict: 'refused', code: 'place_busy' }); return { ok: false, code: 'place_busy', error: `${look.said} — nothing ran`, touch }; }
       if (no) { line(req, { verdict: 'refused', code: no.code }); return { ok: false, code: no.code, error: no.error, touch }; }
     }
-    const vd = F.verdict({ tier: tr.tier, cls, sensitive: v.sensitive });
+    const vd = judged(tr.tier);
     // r16453: no file worker was free, so nothing is known against the place: a refusal to try again, and NO card (the second try runs as a read, and
     // the card left behind would download it once more). Where a change runs without asking, it runs
     if (unlooked && (!vd.ok || vd.action === 'propose')) { line(req, { verdict: 'refused', code: 'place_busy' }); return { ok: false, code: 'place_busy', error: `${unlooked} — nothing ran`, touch }; }
@@ -1089,19 +1096,27 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
       line(req, { verdict: 'proposed', proposal: id });
       return { ok: false, code: 'api_pending', error: `this command waits for the user's approval (${v.sensitive ? `sensitive: ${v.sensitive}; your tier is ${F.TIER_SAYS[tr.tier] || tr.tier} — only Full trust (write-all) runs a sensitive command without asking` : `a change under ${F.TIER_SAYS[tr.tier] || tr.tier}`})${landsSay}`, proposal: proposalView(state.proposals[id]), touch: { ...touch, proposalId: id } };   // the row names its card, as an http call's does: the chat draws it there
     }
-    stamps.set(`${cred}|${ctx.id}`, [...bs.stamps, now()]);
+    const stamped = now(); stamps.set(`${cred}|${ctx.id}`, [...bs.stamps, stamped]);
     const callAt = Date.now();
     const askStop = input.signal && typeof input.signal.addEventListener === 'function' ? input.signal : null;   // the asking call's own stop
     // the mode once more, where nothing waits any longer: the run's folder is looked at first, and a first run on a storage can wait for its sign-in
     // (a mode in which nothing was held to a folder, narrowed on the way: no place was looked at, so nothing is known against one)
     const modeAgain = () => { const no = nothing(); if (no) return no; if (at.places && !look && keeps()) return { ok: false, code: 'place_busy', error: 'the mode was changed while this command was on its way, and where it writes was not looked at for the new one. Nothing ran: run it again' }; const k = kept(); return k && { ok: false, code: k.code, error: k.error }; };
-    const r = await runRclone(ctx, cred, c, req, { cwd, signal: askStop, modeAgain });
+    const r = await runRclone(ctx, cred, c, req, { cwd, signal: askStop, stands: runsAt, modeAgain });
+    // row B-e14b: the level went down while it waited to start, and no longer covers it: nothing ran, and it is judged as a command that comes behind that (refused, or a card). A level made HIGHER meanwhile changes nothing: the look of now lets run what ran before
+    // The same where the access was taken away in that wait (which stops it) and given back, narrower or not. A level that is less only because a Task Group cannot be read just now was lowered by nobody, and is not called so
+    if (r.code === JUDGE_AGAIN || (r.started !== true && r.code === 'access-ended' && tierNow(ctx, cred).tier !== 'none')) {
+      unstamp(ctx, cred, stamped);
+      const t = tierNow(ctx, cred), unread = t.unknown === true && !!t.waits, a = await call(ctx, input, cameAt);
+      return unread ? a : loweredSays(a);
+    }
     const trusted = vd.why === 'write-all' && v.sensitive ? { trust: 'write-all', sensitive: v.sensitive } : {};
     const ran = r.started === true;
     // r14146 R4: a command that STARTED is a line that says it ran (exit-N, or ended:<why> — its bound, the caller leaving, a lock); a
     // change's or a delete's line is KEPT as the http road keeps a write's (below: owed until it is on disk)
     const ranFile = line(req, { verdict: ran ? 'ok' : 'refused', code: rcloneFateCode(r), status: r.exitCode != null ? r.exitCode : null, bytes: r.bytes || 0, ms: r.ms || 0, ...trusted }, cls === 'write' && ran ? { keep: true } : undefined);
     const owed = cls === 'write' && ran && !(await lineLanded(ranFile, { until: F.TIMEOUT_MS + callAt })) ? LOG_OWED : null;
+    if (!ran && tierNow(ctx, cred).tier === 'none') { const no = noTier(ctx); return no.code === 'api_not_granted' ? loweredSays(no) : no; }   // row B-e14b: taken away while it waited (Task Groups that do not read now have words of their own)
     if (tierNow(ctx, cred).tier === 'none') return { ...noTier(ctx, { ran }), ...(ran ? { started: true, ...(r.ended ? { ended: r.ended } : {}), withheld: true } : {}), ...(owed || {}) };
     return { ...r, ...(owed || {}), touch: { ...touch, ...(trusted.trust ? { trust: 'write-all' } : {}) } };
   }
@@ -1189,7 +1204,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     const callAt = Date.now();   // G6: the call's own deadline is this instant + F.TIMEOUT_MS (the vendor fetch's)
     // r8348: the stream carries the hub's own session key (the orphans' judge) and the asking call's stop
     const r = await run(ctx, cred, c, req, null, streamAsk ? { bound: streamBound, id: newId(), sess: typeof input.sess === 'string' && input.sess ? input.sess.slice(0, 200) : null, signal: input.signal && typeof input.signal.addEventListener === 'function' ? input.signal : null } : null, { at: cameAt, stands });
-    if (r.code === JUDGE_AGAIN) { const l = stamps.get(`${cred}|${ctx.id}`) || [], i = l.lastIndexOf(stamped); stamps.set(`${cred}|${ctx.id}`, l.filter((_t, k) => k !== i)); return call(ctx, input, cameAt); }   // row B-0b74: what let it run was taken away on the way: nothing was sent, and it is judged as a call that comes behind that
+    if (r.code === JUDGE_AGAIN) { unstamp(ctx, cred, stamped); return call(ctx, input, cameAt); }   // row B-0b74: what let it run was taken away on the way: nothing was sent, and it is judged as a call that comes behind that
     const trusted = vd.why === 'write-all' && sensitive ? { trust: 'write-all', sensitive } : {};   // 完全信任 · 敏感 on the log line and the chat row
     const sent = sentOf(r), awaited = cls === 'write' && sent;
     if (underHour && sent) { const t1 = now(); for (const [k0, v0] of hourRan) if (!(v0.until > t1)) hourRan.delete(k0); const hk = hourKey(cred, ctx.id, underHour.cls, underHour.at); hourRan.set(hk, { n: ((hourRan.get(hk) || {}).n || 0) + 1, until: underHour.until }); }   // r5931 M4 / (h): every call it sent, counted; r5982 (e): an ended window's count leaves
