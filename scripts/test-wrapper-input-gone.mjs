@@ -481,7 +481,7 @@ const chatSection = (async () => {
   const RED_TOOK = MM.write('data/bin/chat-wrapper.js', anchored(cwSrc, '    if (failed && feed.lostAfter !== null && failed.end <= feed.lostAfter) continue;', '', 'one that was taken given back'), 'stop-took');
   const LONG = anchored(cwSrc, 'const delay = [1000,', 'const delay = [4000,', 'the next try behind the Stop, on a slow machine too'), CW_LONG = MM.write('data/bin/chat-wrapper.js', LONG, 'stop-long');
   const RED_UNHEARD = MM.write('data/bin/chat-wrapper.js', anchored(LONG, 'if (feed.heard && remoteExited === null) neverStood(feed);', 'if (childDead && remoteExited === null) neverStood(feed);', 'its last words not waited for'), 'stop-unheard');
-  const RED_UNSAID = MM.write('data/bin/chat-wrapper.js', anchored(cwSrc, "is_error: true, session_id: convId });\n    saysIdle();\n", "is_error: true, session_id: convId });\n", 'the result alone'), 'stop-unsaid');
+  const RED_UNSAID = MM.write('data/bin/chat-wrapper.js', anchored(cwSrc, "is_error: true, session_id: convId });\n  saysIdle();\n", "is_error: true, session_id: convId });\n", 'the result alone'), 'stop-unsaid');
   const RED_BACK = MM.write('data/bin/chat-wrapper.js', anchored(cwSrc, '  if (over) saysIdle();\n', '', 'nothing said of its turn'), 'refused-unsaid');
   const RED_BUSY = MM.write('data/bin/chat-wrapper.js', anchored(cwSrc, "if (stateProven && cliState !== 'running' && cliState !== 'requires_action') record(", 'if (stateProven) record(', "the CLI's own last word not asked"), 'idle-busy');
   const COUNTED = '  for (const ids of stopping ? [stopping.kept, stopping.riding] : []) { const at = (ids || []).indexOf(mid); if (at >= 0) { ids.splice(at, 1); stopping.held = Math.max(0, stopping.held - 1); } }\n';
