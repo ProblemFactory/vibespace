@@ -8,6 +8,8 @@
 //             of the team gave it, `modeAt`), `at`, and `goneOn`: its window was cleared and goes on as that conversation (`goneAt`: since when), which has its place now
 //   manage    rows of who may do what to whom: src/team-rights.js reads them, and unit 3 is the first that writes one. `by`: who gave it; null: it was given from the lead's place, by
 //             whoever led then or by the person, and stays when another leads
+//   notFor    what a member does not get, though its team has it: { key, door, resource } («not for this one»: one thing, by the name the grants have for it) and { key, shares: false } (it lets nobody else use what it has).
+//             `by`: the member who said so by a right to give; null: it was said from the lead's place. It takes nothing away that the person gave that member by its own name (src/grant-model.js), and nothing from who leads
 //   folders   the folders the person allowed when somebody of the team asked for them
 //   seen      the settings that stood in a folder when the person allowed a program to be opened there: [{ agent, folder, is, at }], `is` = their mark (src/team-line.js). Others standing there are asked about anew
 //   making    true from the first write of a new team until its lead is there
@@ -26,7 +28,7 @@ const OPEN = false;
 const teamsOpen = (env) => OPEN || env.VIBESPACE_TEAMS_OPEN === '1';
 
 const MOST = Object.freeze({ least: 1, most: 50, usual: 5 });
-const ROWS_MAX = 400, LIST_MAX = 40, WORDS_MAX = 300, FOLDERS_MAX = 200, SEEN_MAX = 200;
+const ROWS_MAX = 400, NOTS_MAX = 400, LIST_MAX = 40, WORDS_MAX = 300, FOLDERS_MAX = 200, SEEN_MAX = 200;
 /** how far a member may go by itself: as far as its lead, or no step without the person */
 const ALONE = Object.freeze(['lead', 'ask']);
 /** the highest effort a member may run at; no word = no such bound. The strictest stands last */
@@ -101,6 +103,13 @@ function manageRow(r) {
   const over = r.over === 'team' || r.over === 'own' ? r.over : Array.isArray(r.over) ? [...new Set(r.over.filter(keyOk))] : null;
   return over ? { to: r.to, act: r.act, over, pass: r.pass === true, by: r.by, at: Number(r.at) || 0 } : null;
 }
+/** a row of `notFor` as it holds, or null: it names nobody. One whose thing cannot be read keeps EVERYTHING of the team's from that member (`all`), for nobody knows what it was */
+const nameOk = (v, max) => typeof v === 'string' && v.length > 0 && v.length <= max;
+function notRow(r) {
+  if (!isObj(r) || !keyOk(r.key)) return null;
+  const said = { key: r.key, by: keyOk(r.by) ? r.by : null, at: Number(r.at) || 0 };
+  return r.shares === false && r.door === undefined ? { ...said, shares: false } : nameOk(r.door, 40) && nameOk(r.resource, 700) && r.shares === undefined ? { ...said, door: r.door, resource: r.resource } : { ...said, all: true };
+}
 /** a row of `seen` as it holds, or null: it allows nothing */
 const seenRow = (r) => (isObj(r) && agentOk(r.agent) && folderOk(r.folder) && typeof r.is === 'string' && r.is ? { agent: r.agent, folder: r.folder, is: r.is, at: Number(r.at) || 0 } : null);
 const rows = (v, one) => (Array.isArray(v) ? v.map(one).filter(Boolean) : []);
@@ -108,17 +117,25 @@ const onList = (sessions, key) => Array.isArray(sessions) && sessions.some((s) =
 /** THE RECORD AS IT HOLDS. `sessions`: the group's own list. The rows of members are all of them, of those who left too (`isIn` says who is here) */
 function read(raw, sessions = []) {
   const r = isObj(raw) ? raw : {};
-  return { lead: keyOk(r.lead) && onList(sessions, r.lead) ? r.lead : null, limits: limitsOf(isObj(raw) ? r.limits : null), members: rows(r.members, memberRow), manage: rows(r.manage, manageRow), folders: Array.isArray(r.folders) ? r.folders.filter(folderOk) : [], seen: rows(r.seen, seenRow), ...(r.making === true ? { making: true } : {}) };
+  return { lead: keyOk(r.lead) && onList(sessions, r.lead) ? r.lead : null, limits: limitsOf(isObj(raw) ? r.limits : null), members: rows(r.members, memberRow), manage: rows(r.manage, manageRow), notFor: rows(r.notFor, notRow), folders: Array.isArray(r.folders) ? r.folders.filter(folderOk) : [], seen: rows(r.seen, seenRow), ...(r.making === true ? { making: true } : {}) };
 }
 
+/** WHAT THIS TEAM KEEPS FROM ONE OF IT, by any of the names it goes by (`keys`) → [{ door, resource } | null: everything]. Asked at every judgment of a live member, so it reads these rows alone. Whoever leads is kept from nothing; a list that is no list keeps everything */
+function keptFrom(raw, sessions, keys) {
+  const l = isObj(raw) ? raw.notFor : undefined, is = (k) => keys.some((x) => x && sameConversation(k, x)); if (l === undefined || l === null || (Array.isArray(l) && !l.length)) return [];
+  if (keyOk(raw.lead) && onList(sessions, raw.lead) && is(raw.lead)) return [];
+  return Array.isArray(l) ? rows(l, notRow).filter((r) => r.shares === undefined && is(r.key)).map((r) => (r.all ? null : { door: r.door, resource: r.resource })) : [null];
+}
+/** …and may it let the others use what it has itself? Yes, until somebody who may says no */
+const mayShare = (raw, key) => { const l = isObj(raw) ? raw.notFor : undefined; return l === undefined || l === null || (Array.isArray(l) && !rows(l, notRow).some((r) => (r.shares === false || r.all) && sameConversation(r.key, key))); };
 /** a new team's record: nobody leads it yet. `limits`: as limitsPlan answered them */
 const fresh = ({ limits = null, making = true } = {}) => ({ lead: null, ...(limits ? { limits } : {}), members: [], ...(making ? { making: true } : {}) });
 const over = (raw) => (isObj(raw) ? raw : {});
-/** who leads from now on, or nobody (null). What it was given before goes: whoever led and leads no more has what the next lead gives, not what stood there once */
+/** who leads from now on, or nobody (null). What it was given before goes: whoever led and leads no more has what the next lead gives, not what stood there once. So does what was kept from it: the lead has all the team has */
 function withLead(raw, key) {
   if ((over(raw).lead || null) === (key || null) && isObj(raw)) return raw;
-  const mine = (r) => isObj(r) && keyOk(r.to) && !!key && sameConversation(r.to, key), list = over(raw).manage;
-  return { ...over(raw), lead: key || null, ...(Array.isArray(list) && list.some(mine) ? { manage: list.filter((r) => !mine(r)) } : {}) };
+  const mine = (f) => (r) => isObj(r) && keyOk(r[f]) && !!key && sameConversation(r[f], key), without = (list, f) => { const l = over(raw)[list]; return Array.isArray(l) && l.some(mine(f)) ? { [list]: l.filter((r) => !mine(f)(r)) } : {}; };
+  return { ...over(raw), lead: key || null, ...without('manage', 'to'), ...without('notFor', 'key') };
 }
 const withLimits = (raw, limits) => ({ ...over(raw), limits });
 /** the team is whole: its lead is there */
@@ -141,8 +158,18 @@ function withMember(raw, key, patch = {}, at = 0) {
   return { ...over(raw), members: i < 0 ? [...list, next] : list.map((r, j) => (j === i ? next : r)) };
 }
 
+/** «NOT FOR THIS ONE», and «it shares nothing»: `what` = { door, resource } or { shares: false }. One row a member and thing; said again from the lead's place (`by` null) over a member's word, it is the lead's. At most so many: past that nothing is written (the caller says so), and none goes for a new one */
+const sameNot = (r, key, what) => isObj(r) && keyOk(r.key) && sameConversation(r.key, key) && (what.shares === false ? r.shares === false : r.door === what.door && r.resource === what.resource);
+const notsFull = (raw) => Array.isArray(over(raw).notFor) && raw.notFor.length >= NOTS_MAX;
+function withNot(raw, key, what, { by = null, at = 0 } = {}) {
+  const row = keyOk(key) ? notRow({ key, by, at, ...what }) : null, list = Array.isArray(over(raw).notFor) ? raw.notFor : []; if (!row || row.all) return raw;
+  const i = list.findIndex((r) => sameNot(r, key, what)); if (i < 0) return notsFull(raw) ? raw : { ...over(raw), notFor: [...list, row] };
+  return row.by === null && list[i].by ? { ...raw, notFor: list.map((r, j) => (j === i ? { ...r, by: null, at } : r)) } : raw;
+}
+const withoutNot = (raw, key, what) => (Array.isArray(over(raw).notFor) && raw.notFor.some((r) => sameNot(r, key, what)) ? { ...raw, notFor: raw.notFor.filter((r) => !sameNot(r, key, what)) } : raw);
+
 /** WHERE A ROW NAMES A CONVERSATION. Whoever adds a list of rows adds it here: an id that changes would else leave its old name standing in it */
-const NAMED = Object.freeze({ members: ['key', 'by', 'goneOn'], manage: ['to', 'by', 'over'] });
+const NAMED = Object.freeze({ members: ['key', 'by', 'goneOn'], manage: ['to', 'by', 'over'], notFor: ['key', 'by'] });
 /** A CONVERSATION'S ID CHANGED: every place of the record that names it. Two rows of one member become one: the later one, with what the other alone says */
 function renamed(raw, from, to) {
   if (!isObj(raw) || !from || !to || from === to) return raw;
@@ -152,6 +179,7 @@ function renamed(raw, from, to) {
     const list = raw[field]; if (!Array.isArray(list) || !list.some((r) => isObj(r) && names.some((n) => is(r[n])))) continue;
     let out = list.map((r) => (isObj(r) ? { ...r, ...Object.fromEntries(names.filter((n) => r[n] !== undefined).map((n) => [n, now(r[n])])) } : r));
     if (field === 'members') { const mine = out.filter((r) => isObj(r) && r.key === to).sort((a, b) => (Number(a.at) || 0) - (Number(b.at) || 0)); if (mine.length > 1) { const one = Object.assign({}, ...mine.map((r) => Object.fromEntries(Object.entries(r).filter(([, v]) => v !== null && v !== '')))), first = out.findIndex((r) => mine.includes(r)); out = out.filter((r, i) => i === first || !mine.includes(r)).map((r) => (mine.includes(r) ? one : r)); } }
+    if (field === 'notFor') { const one = []; for (const r of out) { const at = isObj(r) && r.key === to ? one.findIndex((x) => sameNot(x, to, r)) : -1; if (at < 0) one.push(r); else if (!r.by) one[at] = r; } out = one; }   // (one thing is said of it once, and the lead's word stays)
     next = { ...next, [field]: out };
   }
   return next;
@@ -161,7 +189,8 @@ function renamed(raw, from, to) {
 function movedOn(raw, from, to, at = 0) {
   if (!isObj(raw) || !keyOk(from) || !keyOk(to) || from === to) return raw;
   const had = rows(raw.members, memberRow).find((r) => sameConversation(r.key, from)), here = raw.lead && sameConversation(raw.lead, from) ? raw.lead : had ? had.key : from;
-  const next = withMember(renamed(raw, here, to), from, { for: had ? had.for : '', goneOn: to }, at);
+  const kept = Array.isArray(raw.notFor) ? raw.notFor.filter((r) => isObj(r) && keyOk(r.key) && sameConversation(r.key, here)) : [], along = renamed(raw, here, to);   // (what it does not get is said of both: the old one, brought back, has no more than before)
+  const next = withMember(kept.length ? { ...along, notFor: [...along.notFor, ...kept] } : along, from, { for: had ? had.for : '', goneOn: to }, at);
   return next.members.some((r) => isObj(r) && r.key === to && r.goneOn) ? withMember(next, to, { goneOn: null }) : next;   // (one that had given its place away before has one again)
 }
 /** WHO TAKES A PLACE: `sessions` = the group's list; `runs(key)` = does it run now. The lead takes none; one whose place went on with its window takes one only while it runs → [key] */
@@ -173,6 +202,7 @@ function kept(raw, sessions) {
   let next = raw; if (raw.lead !== undefined && raw.lead !== null && !(keyOk(raw.lead) && onList(sessions, raw.lead))) next = { ...next, lead: null };
   const list = Array.isArray(raw.members) ? raw.members : [], many = list.length - ROWS_MAX;
   if (many > 0) { const gone = new Set(list.filter((r) => !isObj(r) || !keyOk(r.key) || !onList(sessions, r.key)).sort((a, b) => (Number(a && a.at) || 0) - (Number(b && b.at) || 0)).slice(0, many)); if (gone.size) next = { ...next, members: list.filter((r) => !gone.has(r)) }; }
+  if (notsFull(raw)) { const here = raw.notFor.filter((r) => isObj(r) && keyOk(r.key) && onList(sessions, r.key)); if (here.length < raw.notFor.length) next = { ...next, notFor: here }; }   // (what was said of those who left, once the list is full)
   return next;
 }
 /** A RECORD OF ANOTHER INSTANCE (a backup a person brings in): the names and the limits come along. The folders do not, nor what stood in them: a path may be another thing here, so it is asked for */
@@ -223,4 +253,4 @@ const REFUSALS = Object.freeze({
   team_no_parent: '«{team}» is a team: nothing is put under it. Put the team into a Task Group instead',
 });
 
-module.exports = { MOST, ALONE, EFFORTS, ACCOUNTS, MODELS_BY, ACTS, TO_NOBODY, ROWS_MAX, WORDS_MAX, NAMED, REFUSALS, teamsOpen, isTeam, read, agentRow, agentLimits, limitsOf, limitsPlan, limitsFacts, fresh, withLead, withLimits, whole, withFolder, withoutFolder, sawSettings, withSettings, withoutSettings, withMember, renamed, movedOn, takesPlace, kept, fromOutside, fromOld, hasOld, laid };
+module.exports = { MOST, ALONE, EFFORTS, ACCOUNTS, MODELS_BY, ACTS, TO_NOBODY, ROWS_MAX, WORDS_MAX, NAMED, REFUSALS, teamsOpen, NOTS_MAX, isTeam, read, keptFrom, mayShare, notsFull, withNot, withoutNot, agentRow, agentLimits, limitsOf, limitsPlan, limitsFacts, fresh, withLead, withLimits, whole, withFolder, withoutFolder, sawSettings, withSettings, withoutSettings, withMember, renamed, movedOn, takesPlace, kept, fromOutside, fromOld, hasOld, laid };

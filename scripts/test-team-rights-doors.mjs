@@ -11,6 +11,7 @@
 //   ⑧ one login shared by somebody who may use every login of its site: that login, and no other one
 //   ⑩ an automation key: a share stands in the row of whoever shares it, with that grant's mode and reach, and goes with it
 //   ⑪ a vault entry: the seal is looked at before anything is worked out; hosts and ends only get narrower; an hour's leave is one conversation's; a use is counted for the place
+//   ⑫ NOT FOR THIS ONE, at every door: the team has the thing by its group's own entry and by a share, and the member it is kept from has neither, until the word is taken back; RED: a door whose list of that member does not say it
 //   ⑨ the chats: one of them shared by whoever has the whole account, by a rule too; what is said of one chat is what holds there; sending with nobody asked, and a watch, go the same way
 // Run: node scripts/test-team-rights-doors.mjs
 import { scratchDir, anchored } from './scratch.mjs';   // FIRST (B-ba47): the re-home before any of this suite's code
@@ -23,22 +24,25 @@ import { mutantCopies } from './mutant-copy.mjs';
 const require = createRequire(import.meta.url), REPO = path.resolve(new URL('..', import.meta.url).pathname), src = (f) => require(path.join(REPO, 'src', f));
 const { ok, report } = checker(), J = JSON.stringify, same = (a, b) => J(a) === J(b), quiet = { log() { }, info() { }, warn() { }, error() { } };
 const ROOT = scratchDir('teamrights'), sub = (n) => { const d = path.join(ROOT, n); fs.mkdirSync(d, { recursive: true }); return d; };
-const GM = src('grant-model.js'), GS = src('server/grants-store.js'), TF = src('server/team-facts.js'), { TaskGroupManager } = src('task-groups.js');
+const GM = src('grant-model.js'), TR = src('team-record.js'), GS = src('server/grants-store.js'), TF = src('server/team-facts.js'), { TaskGroupManager } = src('task-groups.js');
 
 // ── the scene: one team, its lead and two members, and somebody of no team ──────────────────────────────────
 const cid = (n) => `${String(n).repeat(8)}-0000-4000-8000-000000000000`, key = (c) => `claude:${c}`, WHO = { lead: cid(1), one: cid(2), two: cid(3), out: cid(4) }, IDS = Object.keys(WHO);
 const live = new Map(IDS.map((w, i) => [`w-${w}`, { backend: 'claude', claudeSessionId: WHO[w], backendSessionId: WHO[w], name: `Conversation ${w}`, cwd: `/w/${w}`, mode: 'chat', _browserKey: `bk-0000b00${i}` }]));
-const real = GS.create({ memory: true }); let blind = false, unread = false;
+const real = GS.create({ memory: true }); let blind = false, unread = false, deaf = false;
 /** the one store, as every door has it; `blind`: one that answers the row as it is stored to whoever asks for today's (③) */
 const grants = new Proxy(real, { get: (o, k) => (blind && k === 'heldRows' ? o.rowsFor : blind && k === 'heldOfDoor' ? o.rowsOfDoor : blind && k === 'heldFrom' ? (rs) => rs : o[k]) });
 const tasks = new TaskGroupManager({ dataDir: sub('groups'), homeDir: sub('home'), grants }), T = tasks.createTeam({ title: 'Harbour works' }).id;
 for (const w of ['lead', 'one', 'two']) tasks.bind(T, key(WHO[w])); tasks.setTeamLead(T, key(WHO.lead));
 const statusKey = (s, id) => (s.claudeSessionId ? key(s.claudeSessionId) : `webui:${id}`), READ = new Error('not read');
 const store = new Proxy(tasks, { get: (o, k) => (k === 'isHeldUnread' ? () => unread : k === 'unreadRefusal' ? () => 'not read' : typeof o[k] === 'function' ? o[k].bind(o) : o[k]) });
-const groupsOf = (s, id) => { if (unread) throw READ; return tasks.groupIdsForGrant({ sessionKey: statusKey(s, id), cwd: s.cwd }); }, lineageOf = (ids) => { if (unread) throw READ; return tasks.grantGroupsOf(ids).inherited; };
+/** `deaf`: the lists of a caller without the word of its lead (⑫, red) */
+const groupsOf = (s, id) => { if (unread) throw READ; const ids = tasks.groupIdsForGrant({ sessionKey: statusKey(s, id), cwd: s.cwd }); return deaf ? ids.filter((x) => !x.includes('#not:')) : ids; }, lineageOf = (ids) => { if (unread) throw READ; return tasks.grantGroupsOf(ids).inherited; };
 real.setTeams(TF.placesOver({ tasks: () => store, sessions: () => live, statusKey, ended: (tk, c) => ({ groups: tk.memberIds({ sessionKey: key(c) }), inherited: [] }) }));
 
-const post = { kind: 'post', team: T }, share = (to, from) => ({ kind: 'member', team: T, key: WHO[to], from: WHO[from] }), conv = (w) => ({ kind: 'conversation', key: WHO[w] });
+const post = { kind: 'post', team: T }, share = (to, from) => ({ kind: 'member', team: T, key: WHO[to], from: WHO[from] }), conv = (w) => ({ kind: 'conversation', key: WHO[w] }), TEAM = { kind: 'group', id: T };
+/** the lead's word on one member: that thing is not for it, and is again */
+const keeps = (what, w = 'one') => tasks.writeLed(T, 'a trial', (l) => TR.withNot(l, key(WHO[w]), what)), lets = (what, w = 'one') => tasks.writeLed(T, 'a trial', (l) => TR.withoutNot(l, key(WHO[w]), what));
 const IN = 'in', NO = 'no', WAIT = 'not known now', said = (v) => (v && v.ok ? IN : v && v.code === 'not_granted' ? NO : v && v.code === 'groups_unreadable' ? WAIT : `? ${v && v.code}`), thrown = (fn, codes) => { try { fn(); return IN; } catch (e) { return codes[e.code] || `? ${e.code || e.message}`; } };
 
 // ── the doors: `row` = [door, resource, what each entry carries], `ask` = its own verdict, `save` = its own Save that names `out` and nothing of the team, `none` = «nobody» by it, `held` = its Save handed today's list ──
@@ -78,16 +82,19 @@ const seals = (e, more = {}) => { const r = sealed.addMember(SECRET, e, { hosts:
 const DOORS = {
   connection: {
     row: ['connection', LINK], ask: (w) => { const v = connections.judge(LINK, as(w)); return v.ok ? IN : /cannot be read right now/.test(v.error) ? WAIT : v.code === 'not_granted' ? NO : `? ${v.code}`; },
+    word: () => connections.judge(LINK, as('one')).error.includes(GM.KEPT_WORDS),
     save: () => real.set('connection', LINK, { to: [conv('out')], except: [] }), none: () => real.set('connection', LINK, { to: [], except: [] }), held: () => real.set('connection', LINK, { to: real.heldRows('connection', LINK)[0].to, except: [] }),
   },
   exit: {
     row: ['exit', 'host-1:run'], ask: (w) => { const j = exit._judge(live.get(`w-${w}`), `w-${w}`, HOST.id, 'run'); return said(j.verdict || j.refusal); },
+    word: () => X.lineageOfVerdict(exit._judge(live.get('w-one'), 'w-one', HOST.id, 'run').verdict, () => '').includes(GM.KEPT_WORDS),
     save: () => exit.setAccess(HOST.id, { run: { mode: 'only', who: [conv('out')] }, base: exit.view(HOST.id).base }), none: () => exit.setAccess(HOST.id, { run: { mode: 'nobody' }, base: exit.view(HOST.id).base }),
     held: () => real.setMany(X.exitRows(exit.lent(HOST.id), HOST.id)),
     also: () => { const s = exit.view(HOST.id); return s.access.run.who.length === 0 && s.access.run.mode === 'only' && !J(s).includes('worked'); },
   },
   window: {
     row: ['window', APP.id, { origin: 'user' }], ask: (w) => thrown(() => windows.fillReach(APP.id, as(w)), { not_exposed: NO, reach_unreadable: WAIT }),
+    word: () => { try { windows.fillReach(APP.id, as('one')); return false; } catch (e) { return e.message.includes(GM.KEPT_WORDS); } },
     save: () => windows.grantReach(APP.id, { kind: 'session', id: WHO.out }), none: () => real.set('window', APP.id, { to: [], except: [] }),
     held: () => real.set('window', APP.id, { ...R.rowOfRecord(R.recordOfRows(APP.id, 'auto', real.heldRows('window', APP.id))) }),
   },
@@ -111,11 +118,11 @@ const DOORS = {
     also: () => channels.apiGrants().length === 0 && channels.apiJudged().length === 2,
   },
   'automation-key-use': {
-    row: ['automation-key-use', HELD_BY], ask: (w) => uses(w, KEY), save: () => { outs = given(KEY, 'out'); return automation.setExcept(HELD_BY, { except: [] }); }, none: async () => { await automation.ungrant(HELD_BY); if (outs) await automation.ungrant(outs); },
+    row: ['automation-key-use', HELD_BY], thing: src('automation-keys.js').keyThing(KEY)[0], ask: (w) => uses(w, KEY), save: () => { outs = given(KEY, 'out'); return automation.setExcept(HELD_BY, { except: [] }); }, none: async () => { await automation.ungrant(HELD_BY); if (outs) await automation.ungrant(outs); },
     held: () => real.set('automation-key-use', HELD_BY, { to: real.heldRows('automation-key-use', HELD_BY)[0].to, except: [] }), also: () => { const l = automation.list().keys.find((k) => k.id === KEY); return !!l && l.grants.length === 0 && !J(automation.list()).includes('worked'); },
   },
   'vault-use': {
-    row: ['vault-use', SECRET], ask: (w) => said(runs(w)), put: (to) => { sealed.drop(SECRET); for (const e of to) seals(e); }, save: () => saves([conv('out')]), none: () => saves([]), takes: (to, k) => saves(to, { removePlaces: [k] }),
+    row: ['vault-use', SECRET], word: () => runs('one').kept === true, ask: (w) => said(runs(w)), put: (to) => { sealed.drop(SECRET); for (const e of to) seals(e); }, save: () => saves([conv('out')]), none: () => saves([]), takes: (to, k) => saves(to, { removePlaces: [k] }),
     held: () => real.set('vault-use', SECRET, { to: real.heldFrom(sealed.rowsOf(SECRET), { meet: U.meetShare })[0].to, except: [] }), also: () => { const p = sealed.publicFor(SECRET); return p.to.length === 0 && !p.unverified && !J(p).includes('worked'); },
   },
 };
@@ -128,6 +135,12 @@ ok(same(Object.keys(DOORS).sort(), [...GM.TEAM_DOORS].sort()), `every door that 
 
 for (const [name, d] of Object.entries(DOORS)) {
   console.log(`— ${name}`);
+  // ⑫ not for this one: the group's own entry lets the whole team in, and one of them shares it besides
+  const thing = d.thing || { door: d.row[0], resource: d.row[1] }, other = { ...thing, resource: `${thing.resource}0` }, all3 = is(IN, IN, IN), walk = [];
+  put(d, [TEAM, share('one', 'lead')]); walk.push(await asked(d)); keeps(other); walk.push(await asked(d)); lets(other); keeps(thing); const barred = await asked(d), word = d.word ? d.word() : true;
+  deaf = true; const loose = await d.ask('one'); deaf = false; put(d, [TEAM, conv('one')]); walk.push(await asked(d)); put(d, [TEAM, share('one', 'lead')]); lets(thing); walk.push(await asked(d));
+  ok(same(barred, is(IN, NO, IN)) && word && walk.every((x) => same(x, all3)), `⑫ ${name}: the lead keeps it from one member, and neither the team's own entry nor a share lets that one in${d.word ? ', and the refusal says who keeps it' : ''}; another thing, the person's own word for that one, and the lead's word taken back do`, { barred, word, walk });
+  ok(loose === IN, `⑫ RED, ${name} (that member's list does not say it): it is let in by the team`, loose);
   put(d, [post, share('one', 'lead')]); const stored = J(real.rowsFor(d.row[0], d.row[1])), got = [], want = [];
   const step = async (words, w) => { got.push([words, await asked(d)]); want.push([words, w]); };
   await step('as it is given', is(IN, IN, NO));
@@ -176,7 +189,12 @@ console.log('⑨ one chat of an account');
   const rule = await channels.setGrain(FEED, { kind: 'pattern' }, { pattern: { match: 'any', rules: [{ kind: 'title', value: 'Ops' }] }, access: [] }), RULE = `rule:${rule.grain && rule.grain.id}`; if (!rule.ok || !rule.grain) throw new Error(`NOT FORMED: a rule: ${J(rule).slice(0, 300)}`);
   at(CHAT, []); at(RULE, [post]); at(ACCOUNT, [conv('out')]); const byRule = [await both('lead'), await both('one'), await both('out')]; tasks.setTeamLead(T, key(WHO.two)); const next = [await both('lead'), await both('two')]; tasks.setTeamLead(T, key(WHO.lead));
   ok(same(byRule, ['in no', 'no no', 'in in']) && same(next, ['no no', 'in no']), '⑨ a rule that names whoever leads: the chats it matches, and the next lead has them at once', { byRule, next });
-  at(RULE, []); at(ACCOUNT, [conv('lead'), share('one', 'lead')]); const w = await channels.agentWatch(asker('one'), `${FEED}/${OPS}`, { delivery: 'next-turn', keywords: [] }), listed = () => J(channels.accessFor(asker('one'))).includes(FEED);
+  // ⑫ the team has the account, and its lead keeps one chat of it, or the account, from one member
+  at(RULE, []); at(ACCOUNT, [TEAM]); const ONE_CHAT = { door: 'channel-reach', resource: CHAT }, WHOLE = { door: 'channel-reach', resource: ACCOUNT }, RAW = DOORS['channel-api'], three = async () => [await both('lead'), await both('one'), await both('two'), await RAW.ask('one')], rooms = (w) => channels.listFor(asker(w)).conversations.map((c) => c.key);
+  put(RAW, [TEAM]); const free = await three(); keeps(ONE_CHAT); const less = await three(), list = rooms('one'), doors = [await sent('one'), (await channels.agentWatch(asker('one'), `${FEED}/${OPS}`, { delivery: 'next-turn', keywords: [] })).code]; lets(ONE_CHAT); keeps(WHOLE); const none = await three(), quiet0 = rooms('one'); lets(WHOLE); await RAW.none();
+  ok(same(free, ['in in', 'in in', 'in in', IN]) && same(less, ['in in', 'no in', 'in in', IN]) && !list.includes(`${FEED}/${OPS}`) && list.includes(`${FEED}/${NEWS}`) && same(doors, ['? not-found', 'not-found']), '⑫ one chat of the account is kept from a member: that one is not there for it, to read, to list, to answer or to be told of, and the others are', { free, less, list, doors });
+  ok(same(none, ['in in', 'no no', 'in in', NO]) && !quiet0.some((k) => k.startsWith(`${FEED}/`)), '⑫ the account is kept from it: none of its chats, and no raw road to them', { none, quiet0 });
+  at(ACCOUNT, [conv('lead'), share('one', 'lead')]); const w = await channels.agentWatch(asker('one'), `${FEED}/${OPS}`, { delivery: 'next-turn', keywords: [] }), listed = () => J(channels.accessFor(asker('one'))).includes(FEED);
   ok(w.ok && listed(), '⑨ the member sets its own notification there, and its list of what it may read names the account', w);
   tasks.setTeamLead(T, key(WHO.two)); tasks.unbind(T, key(WHO.lead), { by: 'person' }); const off = await channels.agentWatch(asker('one'), `${FEED}/${OPS}`, { delivery: 'next-turn', keywords: [] }), seen = listed(); tasks.bind(T, key(WHO.lead), { by: 'person' }); tasks.setTeamLead(T, key(WHO.lead));
   ok(off.ok === false && off.code === 'not-found' && !seen, '⑨ its giver leaves the team: no such chat, and no word of the account', off);

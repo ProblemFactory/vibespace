@@ -273,19 +273,20 @@ function create({ grants = null, dataDir = null, now = () => Date.now() } = {}) 
    *  row's, a conversation's own entry none), THE model over each one-entry row — used only to SAY why (the admission itself
    *  is the door's own check in channels-access mayUseFor: rowNames / principalApplies / wakeAdmits). `facts` = {conversationKey,
    *  groupIds, groupsUnreadable}. → {code: unknown_shape | groups_unreadable | excepted (+ entry, bare) | not_granted} */
-  function refusalOf(door, res, facts) {
+  function refusalOf(door, res, facts, things = null) {   // `things`: the chat and the account it is of (row B-5418)
     const r = rowOf(door, res);
     if (r.unknown || r.unreadable) return { ok: false, code: 'unknown_shape' };
-    let excepted = null, unreadable = false;
+    let excepted = null, unreadable = false, kept = null;
     for (const e of r.to) {
-      const v = GM.admits([{ door, resource: String(res), to: [e], except: exceptFor(e, r.except) }], facts);
+      const v = GM.admits([{ door, resource: String(res), to: [e], except: exceptFor(e, r.except) }], facts, things);
       if (v.ok) continue;
       if (v.code === 'groups_unreadable') unreadable = true;
       else if (v.code === 'excepted' && !excepted) excepted = v.entry ? GM.bareOf(v.entry) : null;
+      else if (v.kept) kept = GM.bareOf(v.kept);
     }
     if (unreadable) return { ok: false, code: 'groups_unreadable' };
     if (excepted) return { ok: false, code: 'excepted', entry: excepted };
-    return { ok: false, code: 'not_granted' };
+    return { ok: false, code: 'not_granted', ...(kept ? { kept } : {}) };
   }
   /** Does a grain's notification wake ONE conversation — the fan-out's own question (`wakeAdmits`) asked for each watching
    *  principal of the row (unit what-it-may-use)? → {ok:true, via, groupId?} | the refusal (refusalOf). */

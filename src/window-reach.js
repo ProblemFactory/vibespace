@@ -356,7 +356,7 @@ function reachFor(record, ctx = {}) {
     const words = GM.copyWords(v, ctx.forkOf), copy = words ? { copy: words } : {};
     if (v.code === 'groups_unreadable') return { level: 'hidden', via: null, row: null, unreadable: true, ...(v.entry ? { why: GM.unreadWhy(v) } : {}) };   // row B-96a4: one group still being read says so
     if (v.code === 'excepted') return { level: 'hidden', via: null, row: null, excepted: true, except: v.entry ? fromGrantPrincipal(v.entry) : null, ...(v.inherited ? { inherited: true } : {}), ...(v.archived ? { archived: true } : {}), ...copy };   // row B-96a4: + an archived group's exception
-    return { level: 'hidden', via: null, row: null, ...(v.only ? { only: { kind: 'group', id: v.only.id } } : {}), ...copy };   // the chain's cure (B): + the «仅本组» entry that held a child out
+    return { level: 'hidden', via: null, row: null, ...(v.only ? { only: { kind: 'group', id: v.only.id } } : {}), ...(v.kept ? { kept: { kind: 'group', id: v.kept.id } } : {}), ...copy };   // the chain's cure (B): + the «仅本组» entry that held a child out; row B-5418: + what its team's lead keeps from it
   }
   const best = rec.rows.find((r) => principalKey(r.principal) === principalKey(fromGrantPrincipal(v.entry))) || null;
   return { level: 'exposed', via: v.via === 'group' ? 'group' : v.via === 'everyone' ? 'everyone' : best && best.by === 'self-open' ? 'self-open' : 'session', row: best, ...(v.inherited ? { inherited: true, throughId: v.entry.id } : {}) };   // the chain's cure (B): + through a parent
@@ -367,7 +367,7 @@ function lineageOfReach(r, nameOf = null) {
   if (!r) return '';
   if (r.level === 'exposed') return r.inherited ? GM.lineageWords({ ok: true, inherited: true, entry: { kind: 'group', id: r.throughId } }, nameOf) : '';
   const own = r.excepted ? ((r.inherited || r.archived) && r.except ? GM.lineageWords({ ok: false, code: 'excepted', inherited: !!r.inherited, archived: !!r.archived, entry: { kind: 'group', id: r.except.id } }, nameOf) : '')
-    : r.only ? GM.lineageWords({ ok: false, code: 'not_granted', only: r.only }, nameOf) : '';
+    : r.only || r.kept ? GM.lineageWords({ ok: false, code: 'not_granted', only: r.only, kept: r.kept }, nameOf) : '';
   return [own, r.copy].filter(Boolean).join('; ');
 }
 const isExposed = (record, ctx) => RANK[reachFor(record, ctx).level] >= RANK.exposed;

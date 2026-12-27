@@ -112,7 +112,7 @@ const TC = require('./task-context.js'); // PURE: the Context table's rows, reso
 const { pickColorSeq } = require('./task-color-seq');
 const { folderOf, insideFolder, membersWithout, onOtherMachine, memberFolders, folderOnHost, startAnswer, LEFT_MAX, leftKey, leftMarks, leftWith, leftWithout, leftRekey, leftIndex, leftOutOf, laterMove, laterBound, laterName, laterSpelled, laterCalled, laterBehind, laterDoubt, laterDoubtBy, laterSeed, ownerSince, LATER_MAX, conversationOf, sameConversation, memberNames, startStands, leftUnarchived, isMemberOf, bareNamer, claudeName, repairedMembers, repairCounts } = require('./task-membership.js'); // PURE (lane open-task-binds): THE folder rule (a folder includes itself; a glob tail is the recursive switch) — the bundle's panel asks the same one
 const { keysOf } = require('./id-changes.js'); // PURE (row B-f2a0): the two names of a conversation whose id changed
-const { markOut, markReading, splitGroups, holdsMark } = require('./grant-model.js'); // PURE (row B-96a4): an archived group's id in a grant's list
+const { markOut, markReading, markNot, splitGroups, holdsMark } = require('./grant-model.js'); // PURE (row B-96a4): an archived group's id in a grant's list
 const TR = require('./team-record.js'); // PURE (row B-5418): a team's record, the group's field `led`
 const belt = require('./agent-output-belt.js'); // lane agent-output-sinks: the sink belt — a progress note / detail a reader sees never carries a credential in the clear
 // lane cli-call-timeouts: one TASK.md mirror write's bound (each op through SafeFs / fs.promises) and the retry after a miss
@@ -2816,11 +2816,14 @@ class TaskGroupManager {
    *  asks «is it in that group» or draws a name asks groupsForSession, or grant-model livingOf over this */
   memberIds(args = {}) {
     const gs = this.groupsForSession(args) || [];
-    const ids = [...gs.map((g) => g.id), ...this.livingMarks(args, gs), ...this.archivedMarks(args)];
+    const mine = gs.map((g) => g.id), a = args || {}, ids = [...mine, ...this._keptMarks(mine, [a.sessionKey, ...(a.alsoKeys || [])]), ...this.livingMarks(args, gs), ...this.archivedMarks(args)];
     if (gs.unread) Object.defineProperty(ids, 'unread', { value: true, enumerable: false });
     if (gs.asking) Object.defineProperty(ids, 'asking', { value: gs.asking, enumerable: false });   // row B-16eb
     return ids;
   }
+
+  /** row B-5418 — WHAT A TEAM KEEPS FROM THIS ONE (team-record keptFrom, by the names `keys` it goes by), as grant-model's marks beside the living groups `ids` it is of: `<team>#not:<thing>`. A row of that thing gives it nothing by the team */
+  _keptMarks(ids, keys) { return ids.flatMap((id) => { const t = this._state.tasks[id]; return t && TR.isTeam(t) ? TR.keptFrom(t.led, t.sessions, keys).map((x) => markNot(id, x)) : []; }); }
 
   /** row B-0848: this ask is of a window that is nobody now: it is in no group, by its start, by its folder or by a list */
   _ofNobody(args) { const k = args && args.sessionKey; if (typeof k !== 'string' || !k.startsWith('webui:')) return false; try { return this._isNobody(k) === true; } catch { return false; } }
@@ -3523,7 +3526,8 @@ class TaskGroupManager {
    *  plain, an archived one is marked (it gives nothing and leaves out), one this store does not hold is gone. The road up runs
    *  through archived groups: what a LIVING own group reaches gives and leaves out; an archived group on it, and whatever only an
    *  archived own group reaches, leaves out alone. One own group's folder still being read: it and what only it reaches say so; written down
-   *  earlier, it is decided anew too, by what the store kept of the conversation `who` (_readingNow). */
+   *  earlier, it is decided anew too, by what the store kept of the conversation `who` (_readingNow).
+   *  Row B-5418: what its team keeps from it (_keptMarks) is said of the team, and of every group that it reaches BY THAT TEAM ALONE; one it is of, or reaches, by another road gives what it gives. Of a list written down it is read anew where `who` is named */
   grantGroupsOf(groups, who = null) {
     // the release's hold (2.369.411) meets B-91a7: while the store is HELD unread, a parent's members are UNKNOWN by name — refused as
     // groupIdsForGrant refuses (TASK_GROUPS_UNREAD), never «no parents» (every caller maps the throw to unreadable)
@@ -3539,7 +3543,12 @@ class TaskGroupManager {
     put(this._above(left), markOut);
     for (const id of reading) said.add(id);
     put(this._above(reading), markReading);
-    const out = { ids: [...plain, ...left.map(markOut), ...reading.map(markReading)], inherited };
+    const kept = (who ? splitGroups(this._keptMarks(plain, [String(who)])).not : handed.not).filter((x) => plain.includes(x.id));
+    for (const team of new Set(kept.map((x) => x.id))) {
+      const others = plain.filter((id) => id !== team), byOthers = new Set([...others, ...this._above(others)]);
+      for (const up of this._above([team])) if (!byOthers.has(up) && !archived(up)) inherited.push(...kept.filter((x) => x.id === team).map((x) => markNot(up, x.thing)));
+    }
+    const out = { ids: [...plain, ...kept.map((x) => markNot(x.id, x.thing)), ...left.map(markOut), ...reading.map(markReading)], inherited };
     if (reading.length && waited.again) Object.defineProperty(out, 'again', { value: true, enumerable: false });   // what is still being read here is asked anew at the next judgment
     // B-55dc meets B-91a7 (the restack): a membership still being READ under-includes its ancestors too — the drawing door's
     // non-enumerable `unread` rides on BOTH lists (a door that keeps on it sees it on the lineage), never dropped by the walk

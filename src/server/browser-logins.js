@@ -412,8 +412,8 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
             if (w === 'own') return 'may';
             // the login's FOUR rows on the local site it would be filled on (one login, several sites) — never the first site's three
             const there = e.origin === httpLocal || (Array.isArray(e.origins) && e.origins.includes(httpLocal)) ? httpLocal : e.origin;
-            const rs = heldFor(BL.loginResources(e, there));
-            return GM.admits(rs, facts).ok ? 'may' : w === 'unshown' ? w : '';
+            const its = BL.loginResources(e, there);
+            return GM.admits(heldFor(its), facts, BL.thingsOf(its)).ok ? 'may' : w === 'unshown' ? w : '';
           };
           const onLocal = allEntries.filter((e) => e && (e.origin === httpLocal || (Array.isArray(e.origins) && e.origins.includes(httpLocal)) || (localHost && httpLocal === `http://${localHost}` && BL.hostOf(e.origin) === localHost && String(e.origin || '').startsWith('http://')))).map((e) => [e, localIs(e)]), those = (w) => onLocal.filter((x) => x[1] === w).map((x) => x[0]);
           const httpMatches = those('may').length ? those('may') : those('unshown');   // one it may use comes first; else the refusal says what is not shown, of that site
@@ -422,9 +422,8 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
             const targetLocal = httpMatches.some((e) => e.origin === httpLocal || (Array.isArray(e.origins) && e.origins.includes(httpLocal))) ? httpLocal : httpMatches[0].origin;
             parsed = BL.parseVaultFillSpec(rawSpec, { user, generate: !!generate, tabOrigin: targetLocal });
           } else if (parsed.isNew) {
-            const httpsRows = heldFor(BL.grantResources(parsed.origin, parsed.user));
-            const httpRows = heldFor(BL.grantResources(httpLocal, parsed.user));
-            if (!GM.admits(httpsRows, facts).ok && GM.admits(httpRows, facts).ok) {
+            const may = (origin) => { const its = BL.grantResources(origin, parsed.user); return GM.admits(heldFor(its), facts, BL.thingsOf(its)).ok; };
+            if (!may(parsed.origin) && may(httpLocal)) {
               parsed = BL.parseVaultFillSpec(rawSpec, { user, generate: !!generate, tabOrigin: httpLocal });
             }
           }
@@ -1294,7 +1293,7 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
       if (e.pending) continue;   // a login waiting for its owner's card is nobody's to fill yet
       const base = { door: BL.DOOR, resource: e.name, name: `${BL.hostOf(e.origin) || e.origin} · ${e.user}`, detail: { origin: e.origin, user: e.user } };
       if (e.owner && whose(e) === 'own') { out.push({ ...base, ok: true, via: 'own' }); continue; }
-      const v = GM.admits(heldFor(BL.grantResources(e.origin, e.user)), facts);
+      const its = BL.grantResources(e.origin, e.user), v = GM.admits(heldFor(its), facts, BL.thingsOf(its));
       if (v.ok) out.push({ ...base, ok: true, via: v.via, ...(v.via === 'group' && v.entry ? { groupId: String(v.entry.id) } : {}) });
       else if (v.code === 'excepted' && e.owner && whose(e) === 'unread') continue;   // it may be its own, which no row keeps it from: not known just now is not «left out», here as at the fill
       else if (v.code === 'excepted') out.push({ ...base, ok: false, code: 'excepted', ...(v.entry ? { except: GM.bareOf(v.entry) } : {}) });

@@ -390,6 +390,8 @@ function useRowsOf(g) {
   let now = null; try { now = typeof g.today === 'function' ? g.today() : null; } catch { now = null; }
   return Array.isArray(now) && now.length ? now : [row];
 }
+/** …and THE VERDICT over them, for whoever asks. What the lead of a team keeps from a member is the KEY, whichever of its grants would let that one in (row B-5418) */
+const keyThing = (keyId) => [{ door: 'automation-key-use', resource: String(keyId) }], useAdmits = (g, facts) => GM.admits(useRowsOf(g), facts, g ? keyThing(g.keyId) : null);
 /** …and its REACH row (null = 'opened' — the key's own openings only). */
 function reachRowOf(g) {
   if (!g) return null;
@@ -517,21 +519,22 @@ function useVerdict({ key = null, grants = [], subject = '', subjectGroups = [],
   // (lane grants-unify: its own conversation, one of its Task Groups, All agents — minus the members the owner left out) — never the other's
   const facts = { conversationKeys: [str(subject).slice('session:'.length)], groupIds: Array.isArray(subjectGroups) ? subjectGroups : [], inheritedGroupIds: subjectInherited, groupsUnreadable: !!subjectGroupsUnreadable, forkOf: subjectForkOf };   // lane lg-group-parents U3d: + the caller's lineage; row B-f7b2: + what a copy is made of
   const cands = [];
-  let excepted = false, could = null, onlyHeld = null;   // the chain's cure (B): the «仅本组» entry that held this caller (a child) out
+  let excepted = false, could = null, onlyHeld = null, kept = false;   // the chain's cure (B): the «仅本组» entry that held this caller (a child) out
   for (const g of (Array.isArray(grants) ? grants : []).map(grantOf)) {
     if (!g || g.keyId !== k.id) continue;
     if (external) { if (g.subject === 'external') cands.push({ g, via: 'external' }); continue; }
     if (g.subject === 'external') continue;
-    const v = GM.admits(useRowsOf(g), facts);
+    const v = useAdmits(g, facts);
     const canAdmit = !(g.mode === 'once' && g.spentAt);   // B-3190 follow-up: a spent once-grant can never admit — it decides nothing, excepted or undecided
     if (v.ok) cands.push({ g, via: v.via, inherited: v.inherited === true }); else if (v.code === 'excepted' && canAdmit) excepted = excepted || v;
     else if (v.code === 'not_granted' && v.only && canAdmit && !onlyHeld) onlyHeld = { kind: 'group', id: v.only.id };   // the chain's cure (B)
+    else if (v.kept && canAdmit) kept = true;   // row B-5418: …by the lead of its team
     // B-3190 r1: a grant a Task Group decides, not judged (the groups unreadable), counts only when it COULD be used — a spent
     // once-grant could not, read or not; `could` = the best of them (how specific it could be, its mode) — pickKey's question
     else if (v.code === 'groups_unreadable' && canAdmit) { const c = { spec: viaRank(undecidedVia(g)), always: g.mode === 'always', ...(v.entry ? { waits: v } : {}) }; if (!could || c.spec > could.spec || (c.spec === could.spec && c.always && !could.always)) could = c; }
   }
   const unreadable = !!could, cx = could ? { could, ...(could.waits ? { left: could.waits } : {}) } : {};   // row B-96a4: `left` = the verdict of one group still being read (the door says it by GM.unreadWhy)
-  if (!cands.length) return { ok: false, code: unreadable ? 'groups_unreadable' : excepted ? 'excepted' : 'not_granted', ...cx, ...(!unreadable && excepted && (excepted.archived || GM.copyWords(excepted, subjectForkOf)) ? { left: excepted } : {}), ...(!unreadable && !excepted && onlyHeld ? { only: onlyHeld } : {}) };   // row B-96a4: `left` = the model's verdict where an archived group is why (the door says it by GM.archivedWords), or what a copy is made of (copyWords)
+  if (!cands.length) return { ok: false, code: unreadable ? 'groups_unreadable' : excepted ? 'excepted' : 'not_granted', ...cx, ...(!unreadable && excepted && (excepted.archived || GM.copyWords(excepted, subjectForkOf)) ? { left: excepted } : {}), ...(!unreadable && !excepted && onlyHeld ? { only: onlyHeld } : {}), ...(!unreadable && !excepted && kept ? { kept: true } : {}) };   // row B-96a4: `left` = the model's verdict where an archived group is why (the door says it by GM.archivedWords), or what a copy is made of (copyWords)
   // B-3190: the MOST SPECIFIC grant is the one this use rides — the caller's own › a Task Group's › All agents' (a stable sort:
   // the store's order breaks a tie). A released once-grant to All agents is no longer spent by the call the owner's «Allow once»
   // answered (key-grant-everyone r2's minor: the grant the answer wrote stayed unspent, the next open ran with no card)
@@ -1003,7 +1006,7 @@ module.exports = {
   argsOf, idArg, shapeArg,   // row B-3dc8 P2 U3: the paired frontends' read verbs validate their arguments with THESE (src/frontend-verbs.js), never a copy
   KEY_ID_RE, VALUE_PREFIX, VALUE_RE, ENTRY_PREFIX, NAME_MAX, SUBJECT_RE, EVERYONE_SUBJECT, MODES, REACHES, ASK_TTL_MS, ASK_QUIET_MS, AUDIT_FILE, STORE_FILE, FEEDBACK_ID_RE, RELEASE_RE, NOTE_MAX,
   SCOPES, VERBS, scopeOf, CODES, pinMoneyVerdict, keyOf, publicKey, grantOf, reachOf, reachKind, widestReach, viaRank, isSubject, callerSubjects, openedOf, asideIds, openedThat, reachVerdict, reachUnread,
-  subjectOfRow, reachOfRow, useRowOf, useRowsOf, reachRowOf, useRowForSubject, reachRowFor,   // lane grants-unify
+  subjectOfRow, reachOfRow, useRowOf, useRowsOf, useAdmits, keyThing, reachRowOf, useRowForSubject, reachRowFor,   // lane grants-unify
   listedUseRow,   // r5746 unit two: the form's key ticks
   keyFacts, keyStamp, keyGives, narrowerKey, grantFacts, grantStamp, reachGives,   // row B-acf4
   useVerdict, keyNamed, pickKey, mintPlan, scopesPlan, editPlan, scopesChangeWords, entryOf, keyIdOfEntry, identityOf, argsSummary, auditLine,

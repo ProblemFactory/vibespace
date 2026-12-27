@@ -193,7 +193,8 @@ function grantOfRows(rows) {
   const keepOnly = (p) => { const b = GM.bareOf(p); return b && b.kind === 'group' && p.only === true ? { ...b, only: true } : b; };
   const who = to.filter((p) => p.kind !== 'everyone' && !GM.ofTeam(p)).map(keepOnly).slice(0, n.row.worked ? to.length : WHO_MAX);
   const mode = to.some((p) => p.kind === 'everyone') ? 'everyone' : who.length || places.length ? 'only' : 'nobody';
-  return { mode, who, except: n.row.except.map(GM.bareOf), ...(places.length ? { places } : {}), ...(n.row.worked ? { worked: true } : {}) };
+  const g = { mode, who, except: n.row.except.map(GM.bareOf), ...(places.length ? { places } : {}), ...(n.row.worked ? { worked: true } : {}) };
+  return Object.defineProperty(g, 'of', { value: n.row.resource, enumerable: false });   // which machine's list it is, for the judge alone (row B-5418: the lead of a team may keep one machine from a member); no page is served it
 }
 /** A daemon's `spawnError` (the child never started) normalized to its two fields, or null (no code ⇒ nothing). */
 function spawnErrorOf(x) {
@@ -240,7 +241,7 @@ function accessOfView(v) {
 }
 const isUnknown = (a) => !a || a.mode === 'unknown';
 /** One grant of an access as the row the model judges (`everyone` mode = an `everyone` entry; its kept rows beside it). */
-const rowOfGrant = (g) => { const as = g.worked ? (l) => l.map((e) => ({ ...e, worked: true })) : (l) => l; return { door: 'exit', resource: '-', to: as([...(g.mode === 'everyone' ? [{ kind: 'everyone' }] : []), ...(g.mode === 'nobody' ? [] : [...(g.who || []), ...(g.places || [])])]), except: as(g.except || []) }; };
+const rowOfGrant = (g) => { const as = g.worked ? (l) => l.map((e) => ({ ...e, worked: true })) : (l) => l; return { door: 'exit', resource: g.of || '-', to: as([...(g.mode === 'everyone' ? [{ kind: 'everyone' }] : []), ...(g.mode === 'nobody' ? [] : [...(g.who || []), ...(g.places || [])])]), except: as(g.except || []) }; };
 /** The caller's facts as the model reads them: its keys in the ONE spelling (window-reach's `<backend>:<cid>` keys
  *  mapped — `ctx.conversationKeys` when the caller already has them), its live groups, the two fault flags. */
 function factsOf(ctx = {}) {
@@ -271,7 +272,7 @@ function exitVerdict(access, grant, ctx = {}) {
   }
   const words = GM.copyWords(v, ctx && ctx.forkOf), copy = words ? { copy: words } : {};   // row B-f7b2: what a copy is told, as at a window
   if (v.code === 'excepted') return refuse('excepted', { grant, ...copy, except: v.entry ? GM.bareOf(v.entry) : null, ...(v.inherited ? { inherited: true } : {}), ...(v.archived ? { archived: true } : {}) });   // row B-96a4: + an archived group's exception
-  return refuse(REFUSALS.includes(v.code) ? v.code : 'not_granted', { grant, ...copy, ...(v.code === 'not_granted' && v.only ? { only: GM.bareOf(v.only) } : {}), ...(v.code === 'groups_unreadable' && v.entry ? { entry: GM.bareOf(v.entry) } : {}) });   // the chain's cure (B): + the «仅本组» entry that held a child out; row B-96a4: + the group still being read
+  return refuse(REFUSALS.includes(v.code) ? v.code : 'not_granted', { grant, ...copy, ...(v.code === 'not_granted' && v.only ? { only: GM.bareOf(v.only) } : {}), ...(v.kept ? { kept: GM.bareOf(v.kept) } : {}), ...(v.code === 'groups_unreadable' && v.entry ? { entry: GM.bareOf(v.entry) } : {}) });   // the chain's cure (B): + the «仅本组» entry that held a child out; row B-96a4: + the group still being read
 }
 const GROUPS_UNREAD_WORDS = 'the Task Group list could not be read';
 /** the chain's cure (B): an exitVerdict answer → the grant model's lineage words ('' when the lineage decided nothing) —
@@ -280,7 +281,7 @@ function lineageOfVerdict(v, nameOf = null) {
   if (!v) return '';
   if (v.ok) return GM.lineageWords({ ok: true, inherited: !!v.inherited, entry: v.row }, nameOf);
   if (v.code === 'groups_unreadable') return GM.unreadWhy(v);
-  const own = v.code === 'excepted' ? { code: 'excepted', inherited: !!v.inherited, archived: !!v.archived, entry: v.except } : { code: v.code, only: v.only || null };
+  const own = v.code === 'excepted' ? { code: 'excepted', inherited: !!v.inherited, archived: !!v.archived, entry: v.except } : { code: v.code, only: v.only || null, kept: v.kept || null };
   return [GM.lineageWords({ ok: false, ...own }, nameOf), v.copy].filter(Boolean).join('; ');
 }
 /** What an AGENT sees of a machine: its own two answers — never another principal, never a name. */

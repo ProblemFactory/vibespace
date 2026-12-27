@@ -421,7 +421,7 @@ function create(engineCtx) {
     // the group (or is not running: membership unknown) is not woken through it; its row stays, inert, until it is a member again
     const hasVia = e0.watchers.some((it) => it && it.watcher && it.watcher.via);
     const anyExcept = CG.hasAnyExcept();
-    const members = hasVia || anyExcept ? asRead(membersNow()) : null;
+    const members = hasVia || anyExcept ? asRead(membersNow()).map(keptAt(en)) : null;
     const grantRows = hasVia ? visibleRowsOf(grants) : null;
     const viaRows = hasVia ? [...e0.access, ...grantRows] : null;   // B-1e96: + the grant rows (after the grains' rows: the store's precedence) — the save judged them, so does the wake
     // B-fbd6 line 999's MUST (主开发 r4431): the stored row judged over every row (as the release); the RE-PICK over the rows the item's own save reads
@@ -453,10 +453,12 @@ function create(engineCtx) {
       }
       return checkReach;
     };
+    const at = keptAt(en);
     return (cid, groups = [], inherited = []) => {   // lane lg-group-parents U3c: + the member's lineage
       if (!root || !cid) return false;
-      if (root.kind !== 'agent' && !CG.wakeAdmits(res, root, { cid, groups, inherited, ...require('./groups-hold.js').fact() })) return false;
-      if (!reachAsked()) return true;
+      const its = at({ groups, inherited }), kept = its.groups !== groups || its.inherited !== inherited;   // row B-5418: kept from it here by its team's lead: no notification by the team, and may it still read here is asked
+      if (root.kind !== 'agent' && !CG.wakeAdmits(res, root, { cid, ...its, ...require('./groups-hold.js').fact() })) return false;
+      if (!kept && !reachAsked()) return true;
       try { return ACL.canSee(reachFor({ kind: 'agent', id: String(cid), name: null, groups, inheritedGroups: inherited, ...require('./groups-hold.js').fact(), msgLevelFor: () => 'none' }, rk, en).level); } catch { return false; }
     };
   }
@@ -470,7 +472,7 @@ function create(engineCtx) {
     if (!root) return null;
     // a member that left its group (lane grants-unify: or that the owner LEFT OUT of this notification) waits for nothing
     const res = holder.grainRes || (holder.key ? CG.RES.conversation(holder.key) : null);
-    const tg = res ? fanTargets().find((x) => x.cid === fan.cid && CG.wakeAdmits(res, root.principal, { cid: x.cid, groups: x.groups, inherited: x.inherited, ...require('./groups-hold.js').fact() })) : null;   // lane lg-group-parents (the U3c read, BLOCKER 3)
+    const tg = res ? fanTargets().map(holder.key ? keptAt(holder) : (x) => x).find((x) => x.cid === fan.cid && CG.wakeAdmits(res, root.principal, { cid: x.cid, groups: x.groups, inherited: x.inherited, ...require('./groups-hold.js').fact() })) : null;   // lane lg-group-parents (the U3c read, BLOCKER 3)
     return tg ? F.fanWatcher(root, tg.cid, tg.name) : null;
   }
   /** Is THIS item the watcher of principal `pk`? */
@@ -563,7 +565,7 @@ function create(engineCtx) {
   /** row B-88d0: how a notification of a grain stands now (F.watchStands). `g` = the grain as read, `site` = where it is ({kind, holder | rec}, as siteInheritedOf
    *  takes it). The roster and the rows above are read once a list, and only for one that came by a group; `roster` = the caller's, where it reads more than one list.
    *  `ask` F.watchVia: by which group */
-  const standsAt = (site, g, roster = membersNow) => { let facts = null; return (w, ask = F.watchStands) => ask(w, g.access, w.via || ask === F.watchTold ? facts || (facts = { inherited: siteInheritedOf(site), members: roster(), except: g.except || [], lives: readsHere.lives }) : {}); };
+  const standsAt = (site, g, roster = membersNow) => { let facts = null; return (w, ask = F.watchStands) => ask(w, g.access, w.via || ask === F.watchTold ? facts || (facts = { inherited: siteInheritedOf(site), members: roster().map(keptAt(siteThing(site))), except: g.except || [], lives: readsHere.lives }) : {}); };
   /** …so that no wake reaches it? An account's (a rule's) notification whose member is of its group may still be woken in a conversation below, and nothing is said of
    *  that one: a wake asks the FINEST row of a group, so where a grain below, or another rule, has a row of that group, does that one let its member in; and where no row
    *  here or above names that group it asks membership alone, so where any row below lets its member read. While its groups are still being read: may that read end so */
@@ -605,8 +607,8 @@ function create(engineCtx) {
     const own = grants.filter((x) => !x.derived && !(x.scope && x.scope.kind === 'adapter')), rows = !as ? visibleRowsOf(grants) : [...visibleRowsOf(own), ...as.rows.map((r) => ({ principal: r.principal, via: 'account', except: r.except || [] })), ...visibleRowsOf(grants.filter((x) => !own.includes(x)))];
     const e = F.effectiveGrants({ conversation: { access: g.access, watchers: g.stored }, patterns: A ? A.patterns : patternsOf(aid), account: as ? { ...account, access: as.rows } : account }, convFacts(en), { grantKeys: visibleKeysOf(grants), accountKeys: accountGrantKeys(aid, { skipAccess: !!as }) }), access = e ? e.access : [];
     const itemOf = (w, rule) => (e && e.watchers.find((i) => (rule ? i.source === 'pattern' && i.patternId === rule : i.source === 'account') && pkOf(i.watcher.principal) === pkOf(w.principal))) || null;
-    const stands = (w, rule, x) => {
-      const it = itemOf(w, rule);
+    const stands = (w, rule, x0) => {
+      const it = itemOf(w, rule), x = keptAt(en)(x0);
       if (!it || !F.memberStill(it.watcher, [x], { rows: [...access, ...rows], repickRows: F.repickRowsOf(it, access, rows) }) || !F.letsRead(rows, x)) return 'gone';
       return it.watcher.via ? 'covered' : 'own';
     };
@@ -650,10 +652,11 @@ function create(engineCtx) {
     const id = w.via ? String(w.via) : null, cid = String(w.principal.id), running = roster(), m = id ? running.find((x) => x.cid === cid) : F.ofRoster(running, cid);
     if (!m) return false;
     if (finer.many) return true;
+    const at = keptAt(siteThing(site));
     const all = [...finer.site, ...finer.lists.flat(), ...finer.rooms.flatMap((r) => r.rows)], ends = F.endsOf(m, [id, ...all.map(F.groupOfRow)].filter(Boolean), all.flatMap(F.outsOfRow), readsHere.lives);
     // in a room both rules fall on, by the wake's own judge: the other rule's rows are taken to stand before this grain's (an older rule's do; of a newer one's too little is
     // said, never too much), and a re-pick is over this grain's (F.repickRowsOf)
-    const byList = (rows, x) => F.memberStill(w, [x], { rows: [...rows, ...finer.site], repickRows: finer.site }) && !!F.letsRead([...rows, ...finer.site], x);
+    const byList = (rows, x0, x = at(x0)) => F.memberStill(w, [x], { rows: [...rows, ...finer.site], repickRows: finer.site }) && !!F.letsRead([...rows, ...finer.site], x);
     return !ends || ends.some((x) => (fresh ? finer.rooms.some((r) => r.letsIn(x)) : finer.rooms.some((r) => r.stands(w, finer.rule, x) !== 'gone')) || finer.lists.some((rows) => byList(rows, x)));
   }
   /** …in the words an agent reads about its own */
@@ -750,7 +753,7 @@ function create(engineCtx) {
     }
     const target = { key: en.key, adapterId: en.adapterId };
     const gen = CG.plainGeneration(en.key);   // ONE door call per conversation: -1 = a row of its own decides it
-    if (gen >= 0 || (gen === -2 && !CG.hasConversationRows(en.key) && !derivesFromRule(en))) return accountReachOf(ctx, en.adapterId, gen >= 0 ? gen : CG.generation());
+    if ((gen >= 0 || (gen === -2 && !CG.hasConversationRows(en.key) && !derivesFromRule(en))) && !ACL.keptHere(ctx, en.key)) return accountReachOf(ctx, en.adapterId, gen >= 0 ? gen : CG.generation());
     return ACL.effective(ctx, target, judgedGrantsOf(en, target));
   }
   // A CONVERSATION'S REACH IS A LOOKUP (lane grants-read-is-a-lookup, 主开发 2026-11-16 — the prompt hook's reach count walked
@@ -804,7 +807,7 @@ function create(engineCtx) {
       if (g !== gen) { gen = g; own = CG.ownConversationKeys(); ruleIds = CG.ruleIdsWithRows(); ruled = null; acct.clear(); }
       let m = msgAcl.get(rec.id);
       if (m === undefined) { m = msgAclAdapter(rec); msgAcl.set(rec.id, m); }
-      if (m || own.has(en.key)) return reachFor(ctx, rec, en);
+      if (m || own.has(en.key) || ACL.keptHere(ctx, en.key)) return reachFor(ctx, rec, en);
       if (ruleIds.size) {
         const ps = ruledOf(en.adapterId);
         if (ps.length) { const facts = convFacts(en); for (const pa of ps) if (F.matchConversation(pa.pattern, facts).hit) return reachFor(ctx, rec, en); }
@@ -838,10 +841,11 @@ function create(engineCtx) {
         if (ruleIds.size) {
           for (const pa of rawPatternsOf(rec.id)) {
             if (!pa || !pa.pattern || !ruleIds.has(String(pa.id))) continue;
-            if (judgedRuleGrants(pa, '').some((g) => ACL.principalApplies(ctx, g))) { applies = true; break; }
+            if (judgedRuleGrants(pa, '').some((g) => ACL.principalApplies(ctx, g, { adapterId: rec.id }))) { applies = true; break; }
           }
         }
         v = applies ? null : accountReachOf(ctx, rec.id, gen);
+        if (v && v.level !== 'hidden' && ACL.keptKeys(ctx, rec.id).length) v = null;   // row B-5418: a chat its team's lead keeps from it is no row of the account's one answer
       }
       by.set(rec.id, v);
       return v;
@@ -886,6 +890,12 @@ function create(engineCtx) {
    *  over). A group's access reaches its member sessions as notification targets through it (F.memberVia / memberStill). */
   function membersNow() {
     try { return (liveSessions() || []).filter((x) => x && x.cid).map((x) => ({ cid: String(x.cid), groups: Array.isArray(x.groups) ? x.groups.map(String) : [], inherited: Array.isArray(x.inherited) ? x.inherited.map(String) : (x.inherited === null ? null : []), ...(x.groupsUnread === true ? { groupsUnread: true } : {}) })); } catch { return []; }   // lane lg-group-parents U3c: + the lineage; row B-96a4: + its whole list still being read
+  }
+  /** …AS ONE CHAT, OR ONE ACCOUNT, FINDS A MEMBER (row B-5418): a team whose lead keeps that one from it gives it nothing there (GM.groupsAt). `at` = { key, adapterId } → (x) → x, the very same where nothing is kept */
+  const siteThing = (site) => (site.kind === 'conversation' ? site.holder || {} : { adapterId: (site.rec && site.rec.id) || (site.holder && site.holder.adapterId) || '' });
+  function keptAt({ key = '', adapterId = '' } = {}) {
+    const things = GM.channelThings({ key, adapterId });
+    return (x) => { const groups = GM.groupsAt(x.groups, things), inherited = GM.groupsAt(x.inherited, things); return groups === x.groups && inherited === x.inherited ? x : { ...x, groups, inherited }; };
   }
   /** The groups a live session belongs to (a drafter's, for its receipt). */
   function groupsOfSession(cid) {
@@ -944,10 +954,10 @@ function create(engineCtx) {
   /** MAY THIS ASKER SEND HERE WITH NOBODY ASKED: by a row of the lists in effect (`eff`, the finest grain's per principal) that names it, clamped by `caps` (none: as the row says). Else by what a team hands on, of the nearest grain
    *  that hands it anything; a line of its own by name in the lists stands before that, wider or narrower. `at`: the conversation, or the account of one not yet begun ({ adapterId }) */
   function maySendBy(ctx, eff, at, caps = null) {
-    const sends = (r) => (caps ? F.effectiveAuthority(r, caps).authority : r.authority) === 'send', mine = (eff ? eff.access : []).map((x) => x.row).filter((r) => F.rowNames(r, ctx));
+    const sends = (r) => (caps ? F.effectiveAuthority(r, caps).authority : r.authority) === 'send', mine = (eff ? eff.access : []).map((x) => x.row).filter((r) => F.rowNames(r, ctx, at));
     if (mine.some(sends)) return true; if (!CG.anyPlace() || mine.some((r) => r.principal.kind === 'agent')) return false;
     const homes = at.key ? homesOf(at) : aboveOf(at.adapterId);
-    for (let i = 0; i < homes.length; i++) { const its = CG.teamAccess(homes[i], homes.slice(i + 1)).filter((r) => F.rowNames(r, ctx)); if (its.length) return its.some(sends); }
+    for (let i = 0; i < homes.length; i++) { const its = CG.teamAccess(homes[i], homes.slice(i + 1)).filter((r) => F.rowNames(r, ctx, at)); if (its.length) return its.some(sends); }
     return false;
   }
   /** The ACCOUNT grain alone, as `effectiveGrants` answers it (a NEW
@@ -1407,7 +1417,7 @@ function create(engineCtx) {
           text: `${ctx.name || ctx.id} requests access to ${title}`,
           action: { type: 'channel-access-request', id: req.id, adapterId: en.adapterId, convId: en.id, key: en.key },   // r8831: answered ON the item (the request's id rides it); B-c127: its line opens the conversation
           about: ctx.sessionKey || null,   // lane chat-needs-you-card: the ASKING conversation — its chat draws the card
-          detail: `Agent session ${ctx.name || ''} (${ctx.id}) asks to see ${rec.label || rec.id} · ${title}.\nReason: ${reason}\n\n${ACCESS_PRESSES_EN(ctx.name || ctx.id)}`,
+          detail: `Agent session ${ctx.name || ''} (${ctx.id}) asks to see ${rec.label || rec.id} · ${title}.\nReason: ${reason}\n\n${ACL.keptHere(ctx, en.key, en.adapterId) ? `${GM.KEPT_LINE}\n\n` : ''}${ACCESS_PRESSES_EN(ctx.name || ctx.id)}`,
           urgency: 'normal', by: 'agent', sessionName: 'Channels',
           i18n: {
             text: { key: i18nKey('{agent} requests access to {title}'), params: { agent: ctx.name || ctx.id, title } },
@@ -1572,7 +1582,7 @@ function create(engineCtx) {
     let mod = null; try { mod = rec ? registry.get(rec.kind) : null; } catch {}
     if (!rec || rec.enabled === false || (mod && mod.reach === 'msg-acl')) return ACL.notFound();
     const acctReach = ACL.effective(ctx, { key: '\u0000', adapterId: rec.id }, judgedAccountGrants(rec.id));
-    const named = (effectiveForAccount(rec.id) || { access: [] }).access.some((x) => F.rowNames(x.row, ctx));
+    const named = (effectiveForAccount(rec.id) || { access: [] }).access.some((x) => F.rowNames(x.row, ctx, { adapterId: rec.id }));
     if (!ACL.canSee(acctReach.level) && !named) {
       // the account is named in nothing this agent sees ⇒ the uniform not-found; else it is told what it lacks
       const reachOf = reachWalkOf(ctx);
@@ -2597,8 +2607,8 @@ function create(engineCtx) {
       // (the finest grain naming it or its group; its authority clamped) and
       // whether a watcher of its wakes it
       const effL = effectiveFor(en);
-      const acc = effL ? effL.access.filter((x) => F.rowNames(x.row, ctx)) : [];
-      const wat = effL ? effL.watchers.filter((x) => F.rowNames(x.watcher, ctx)) : [];
+      const acc = effL ? effL.access.filter((x) => F.rowNames(x.row, ctx, en)) : [];
+      const wat = effL ? effL.watchers.filter((x) => F.rowNames(x.watcher, ctx, en)) : [];
       const sendsL = (acc.length || CG.anyPlace()) && maySendBy(ctx, effL, en, authorityCapsFor(rec, en, t));
       const authority = acc.length || sendsL ? (sendsL ? 'send' : 'draft') : null;
       return {
@@ -2833,7 +2843,7 @@ function create(engineCtx) {
   /** B-f37d C4a: may a RULE of this principal fit a thread of this account (its pattern rows with grants that apply) — a mark, never a
    *  number (C4d lifts it out of archiveNoteOf: the older search and list ask it too) */
   function ruleMayOf(ctx, ruleIds = CG.ruleIdsWithRows()) {
-    return (rec) => { if (!ruleIds.size) return false; for (const pa of rawPatternsOf(rec.id)) if (pa && pa.pattern && ruleIds.has(String(pa.id)) && judgedRuleGrants(pa, '').some((g) => ACL.principalApplies(ctx, g))) return true; return false; };
+    return (rec) => { if (!ruleIds.size) return false; for (const pa of rawPatternsOf(rec.id)) if (pa && pa.pattern && ruleIds.has(String(pa.id)) && judgedRuleGrants(pa, '').some((g) => ACL.principalApplies(ctx, g, { adapterId: rec.id }))) return true; return false; };
   }
   /** B-f37d C4d (主开发 r9231 (2)): MAY THIS AGENT KNOW ANYTHING OF AN ACCOUNT's OLDER MAIL — the hot rule's own test first (its view of
    *  the account, the directory, an own row of a HOT thread it may see or request: searchKnowsNothing), then an own row of an OLDER
@@ -2891,7 +2901,7 @@ function create(engineCtx) {
           // live in the archive (the store's memory: no read), is not in the number — it counts only what the agent may see
           if (!own) own = ownKeysGrouped();   // C5 unit C: the own keys grouped by account once an ask
           let withheld = 0;
-          for (const key of own.get(rec.id) || []) {
+          for (const key of new Set([...(own.get(rec.id) || []), ...ACL.keptKeys(ctx, rec.id)])) {
             if (typeof key !== 'string' || !key.startsWith(rec.id + '/')) continue;
             const id = key.slice(rec.id.length + 1), pr = store.cold.probe(rec.id, id);
             if (pr && pr.live && !ACL.canSee(reachFor(ctx, rec, { key, adapterId: rec.id, id }).level)) withheld++;
@@ -3611,7 +3621,7 @@ function create(engineCtx) {
       // lane webhook-l1-server: a conversation with a per-path wake budget defaults an 'all' row to a digest
       const allNotify = site.kind === 'conversation' && site.holder && site.holder.options && Number(site.holder.options.wakesPerHour) > 0 ? 'digest' : null;
       const finerBelow = (w) => { const s = { kind, holder: site.holder, rec }, g = { ...rd, holder: { ...site.holder, pattern }, access, except: Array.isArray(p.except) ? p.except : cur.except }; return finerRowOf(s, g, w, membersNow, finerRows(s, g), true); };   // row B-88b4: may a room below, or another rule, let that one in (the lists' question, over the access as this write leaves it)
-      const vw = F.validateWatchers(minted, access, { inherited: siteInheritedOf(site), members: membersNow(), allNotify, except: Array.isArray(p.except) ? p.except : cur.except, lives: readsHere.lives, was: p.one ? (p.back ? [p.one] : []) : cur.watchers, finer: kind === 'conversation' ? null : finerBelow });   // the chain's cure (D): + the access list's «除了»; row B-88b4: + what stands   // lane channel-agent-watch W3: access here OR above; notify-rules-r2: or a member of a group that holds it
+      const vw = F.validateWatchers(minted, access, { inherited: siteInheritedOf(site), members: membersNow().map(keptAt(siteThing(site))), allNotify, except: Array.isArray(p.except) ? p.except : cur.except, lives: readsHere.lives, was: p.one ? (p.back ? [p.one] : []) : cur.watchers, finer: kind === 'conversation' ? null : finerBelow });   // the chain's cure (D): + the access list's «除了»; row B-88b4: + what stands   // lane channel-agent-watch W3: access here OR above; notify-rules-r2: or a member of a group that holds it
       if (!vw.ok) return { ok: false, code: vw.code, error: vw.error, ...(vw.why ? { why: vw.why } : {}), ...(vw.principal ? { principal: vw.principal } : {}), ...(vw.index !== undefined ? { index: vw.index } : {}), ...(vw.max ? { max: vw.max } : {}) };
       watchers = [];
       for (let i = 0; i < vw.watchers.length; i++) {
@@ -4336,9 +4346,9 @@ function create(engineCtx) {
     for (const rec of adapterRecords().adapters) {
       if (rec.enabled === false) continue;
       const label = rec.label || rec.id;
-      const push = (grain, g, extra = {}) => {
+      const push = (grain, g, extra = {}, key = '') => {
         for (const r of g.access) {
-          if (!F.rowNames(r, ctx)) continue;
+          if (!F.rowNames(r, ctx, { key, adapterId: rec.id })) continue;
           const w = g.watchers.find((x) => pkOf(x.principal) === pkOf(r.principal)) || null;
           // the chain's cure (B): a group row this conversation is NOT a member of reached it through its lineage — said so, never «as a member»;
           // the cure's cure: the MODEL's mark (rowNames' verdict), never the lineage re-derived here from ctx.groups
@@ -4346,12 +4356,12 @@ function create(engineCtx) {
           out.push({ adapterId: rec.id, adapter: label, grain, ...extra, via: r.principal.kind, ...(viaParent ? { inherited: true } : {}), as: { kind: r.principal.kind, id: r.principal.id, name: r.principal.name || null }, authority: r.authority, watched: w ? { notify: w.notify, mode: w.mode, digestMinutes: w.digestMinutes, dailyWakeCap: w.dailyWakeCap, receiptWake: !!w.receiptWake, ...(w.delivery ? { delivery: F.deliveryModeOf(w) } : {}), wakes24h: ledgerView(w.stats, t).wakes24h } : null });   // row B-ea06: + how it is told
         }
       };
-      const team = (grain, homes, g, extra = {}) => { const rows = CG.anyPlace(CG.DOORS.reach, homes[0]) ? CG.teamAccess(homes[0], homes.slice(1)) : []; if (rows.length) push(grain, { access: rows, watchers: g ? g.watchers : [] }, { ...extra, team: true }); };   // row B-5418: …and what its team hands on there
+      const team = (grain, homes, g, extra = {}, key = '') => { const rows = CG.anyPlace(CG.DOORS.reach, homes[0]) ? CG.teamAccess(homes[0], homes.slice(1)) : []; if (rows.length) push(grain, { access: rows, watchers: g ? g.watchers : [] }, { ...extra, team: true }, key); };   // row B-5418: …and what its team hands on there
       const acct = accountGrainOf(rec.id);
       if (acct) push('account', heldRead(acct));
       team('account', aboveOf(rec.id), acct && heldRead(acct));
       for (const pa of patternsOf(rec.id)) { const g = heldRead(pa), said = { patternId: pa.id, rule: F.patternSummary(pa.pattern) }; push('pattern', g, said); team('pattern', [CG.RES.rule(pa.id), ...aboveOf(rec.id)], g, said); }
-      for (const en of store.index.rowsOf(rec.id)) { accessStats.rows++; if (en && en.adapterId === rec.id && own.has(en.key)) { accessStats.grains++; const g = convGrainOf(en), said = () => ({ key: agentId(en.key), title: agentTitle(en, en.id) }); if (g.access.length) push('conversation', g, said()); if (CG.anyPlace(CG.DOORS.reach, CG.RES.conversation(en.key))) team('conversation', homesOf(en), g, said()); } }   // verify r3 F6: the key as a line piece; verify r2 F4: the seventh title answer (`vibespace-channels status` prints it before the next row) through the belt
+      for (const en of store.index.rowsOf(rec.id)) { accessStats.rows++; if (en && en.adapterId === rec.id && own.has(en.key)) { accessStats.grains++; const g = convGrainOf(en), said = () => ({ key: agentId(en.key), title: agentTitle(en, en.id) }); if (g.access.length) push('conversation', g, said(), en.key); if (CG.anyPlace(CG.DOORS.reach, CG.RES.conversation(en.key))) team('conversation', homesOf(en), g, said(), en.key); } }   // verify r3 F6: the key as a line piece; verify r2 F4: the seventh title answer (`vibespace-channels status` prints it before the next row) through the belt
     }
     return { ok: true, access: out };
   }
@@ -4627,7 +4637,7 @@ function create(engineCtx) {
     const refusal = (v) => (v.code === 'excepted' ? { ok: false, code: 'excepted', ...(v.entry ? { except: v.entry } : {}) } : { ok: false, code: v.code });
     const listed = (v) => v.ok || v.code === 'excepted' || v.code === 'groups_unreadable' || v.code === 'unknown_shape';
     /** an access list (account / rule / one conversation): its rows the door names this conversation by */
-    const accessNamed = (res, wider = null) => (cid ? [...CG.accessOf(res), ...(wider ? CG.teamAccess(res, wider) : [])].filter((r) => F.rowNames(r, ctx)) : []);
+    const accessNamed = (res, at, wider = null) => (cid ? [...CG.accessOf(res), ...(wider ? CG.teamAccess(res, wider) : [])].filter((r) => F.rowNames(r, ctx, at)) : []);
     const authorityOf = (rows) => (rows.some((r) => r.authority === 'send') ? 'send' : 'draft');
     const declOf = (a) => { try { return registry.get(a.kind); } catch { return null; } };   // the module's DECLARED facts (adapterView's)
     const recs = (adapterRecords().adapters || []).filter((a) => a && a.id);
@@ -4638,13 +4648,13 @@ function create(engineCtx) {
       const decl = declOf(a);
       if ((decl && decl.listed === false) || ((decl && decl.reach) || 'grants') !== 'grants') continue;   // the form's own account list: listed, reach by grants (the declared facts — never a builtin branch, §88)
       const res = CG.RES.account(a.id);
-      const named = accessNamed(res);
+      const at = { adapterId: a.id }, named = accessNamed(res, at);
       const ps = named.map((r) => r.principal);
       const groupIds = ps.filter((p) => p.kind === 'group').map((p) => String(p.id));
       const everyone = ps.some((p) => p.kind === 'everyone');
       const own = ps.some((p) => p.kind === 'agent');
       const granted = everyone || groupIds.length > 0;
-      const why = named.length ? null : CG.refusalOf(CG.DOORS.reach, res, RF);
+      const why = named.length ? null : CG.refusalOf(CG.DOORS.reach, res, RF, GM.channelThings(at));
       accounts.push({ id: String(a.id), kind: a.kind || '', vendor: a.vendor || a.kind || '', label: a.label || a.id, enabled: a.enabled !== false,
         granted, own, authority: named.length ? authorityOf(named) : null, everyone, groups: groupIds, except: granted ? CG.exceptBare(res) : [],
         state: granted ? 'granted' : own ? 'own' : why.code === 'excepted' ? 'excepted' : why.code === 'groups_unreadable' || why.code === 'unknown_shape' ? 'unknown' : 'none',
@@ -4667,19 +4677,19 @@ function create(engineCtx) {
       const g = grainOf(res);
       if (!g || g.kind === 'account') continue;
       if (g.kind === 'conversation') { if (!convKeys.has(g.key)) convKeys.set(g.key, g); continue; }
-      const its = String(g.parent).slice('account:'.length), named = accessNamed(res, its ? aboveOf(its) : []);
-      const v = named.length ? okOf(named.map((r) => r.principal), { detail: { authority: authorityOf(named) } }) : refusal(CG.refusalOf(CG.DOORS.reach, res, RF));
+      const its = String(g.parent).slice('account:'.length), at = { adapterId: its }, named = accessNamed(res, at, its ? aboveOf(its) : []);
+      const v = named.length ? okOf(named.map((r) => r.principal), { detail: { authority: authorityOf(named) } }) : refusal(CG.refusalOf(CG.DOORS.reach, res, RF, GM.channelThings(at)));
       if (listed(v)) answers.push({ door: 'channel-reach', resource: res, name: g.name, parent: g.parent, ...v });
     }
     for (const [key, g] of convKeys) {
-      const its = String(g.parent).slice('account:'.length), hits = cid ? judgedKeyGrants(key, its).filter((x) => ACL.principalApplies(ctx, x)) : [];
+      const its = String(g.parent).slice('account:'.length), at = { key, adapterId: its }, hits = cid ? judgedKeyGrants(key, its).filter((x) => ACL.principalApplies(ctx, x, at)) : [];
       const sees = hits.filter((x) => ACL.canSee(x.level)), asks = hits.filter((x) => ACL.canRequest(x.level));
-      const named = accessNamed(CG.RES.conversation(key), aboveOf(its));
+      const named = accessNamed(CG.RES.conversation(key), at, aboveOf(its));
       let v;
       if (sees.length) v = okOf(sees.map((x) => x.principal), named.length ? { detail: { authority: authorityOf(named) } } : {});
       else if (asks.length) v = okOf(asks.map((x) => x.principal), { request: true });   // MUST 2: it may only ASK — said as that, never «may see»
       else {
-        const why = [CG.RES.conversation(key), CG.RES.user(key), CG.RES.request(key)].map((r) => CG.refusalOf(CG.DOORS.reach, r, RF));
+        const why = [CG.RES.conversation(key), CG.RES.user(key), CG.RES.request(key)].map((r) => CG.refusalOf(CG.DOORS.reach, r, RF, GM.channelThings(at)));
         v = refusal(why.find((x) => x.code === 'groups_unreadable') || why.find((x) => x.code === 'excepted') || why.find((x) => x.code === 'unknown_shape') || why[0]);
       }
       if (listed(v)) answers.push({ door: 'channel-reach', resource: `conversation:${key}`, name: g.name, parent: g.parent, ...v });

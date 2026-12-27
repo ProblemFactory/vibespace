@@ -241,7 +241,7 @@ const memberOf = (hit, entryHosts, now = 0, counts = () => true) => {
 function useVerdict(rows, facts = {}, { hosts = [], destinationKnown = false, entryHosts = [], tool = null, command = null, now = 0, shared = false } = {}) {
   const v = GM.admits(rows, facts);
   // the chain's cure (B): a refusal keeps what the lineage decided — an exception reached through a parent, the «仅本组» entry that held a child out
-  if (!v.ok) return { ok: false, code: v.code, ...(v.entry ? { except: GM.principalKey(v.entry) } : {}), ...(v.inherited ? { inherited: true } : {}), ...(v.code === 'not_granted' && v.only ? { only: GM.principalKey(v.only) } : {}) };
+  if (!v.ok) return { ok: false, code: v.code, ...(v.entry ? { except: GM.principalKey(v.entry) } : {}), ...(v.inherited ? { inherited: true } : {}), ...(v.code === 'not_granted' && v.only ? { only: GM.principalKey(v.only) } : {}), ...(v.kept ? { kept: true } : {}) };
   const counts = shared ? sharedScope : () => true, alive = v.hits.filter((h) => scopesOf(h.entry).some((s) => counts(s) && liveScope(s, now)));
   if (!alive.length) {
     const ended = shared ? v.hits.find((h) => scopesOf(h.entry).some(counts)) : v.hits[0];
@@ -505,6 +505,7 @@ function standingLines(verdicts, { always = false, nameOf = null } = {}) {
   for (const v of Array.isArray(verdicts) ? verdicts : []) {
     // the chain's cure (B): a «仅本组» entry that holds this conversation (a child) out — told THAT, with the door that changes it
     if (v && !v.ok && v.code === 'not_granted' && v.only) { out.push(`A standing approval names this conversation's parent Task Group "${nm(v.only)}" as "this group only" — its child groups (this conversation's among them) are not included; the owner can switch that on the entry's row in the Vault window.`); continue; }
+    if (v && !v.ok && v.kept) { out.push(GM.KEPT_LINE); continue; }   // row B-5418: the lead of its team keeps it from this one; this card asks the owner all the same
     if (!v || v.ok || !v.member) continue;
     const via = v.member.inherited ? `Through its parent Task Group "${nm(v.member.principal)}" — ` : '';   // the chain's cure (B): leads the line (the line's own words stay whole)
     const cw = (v.member.commands || []).map((c) => commandWords(c)).join(', ');

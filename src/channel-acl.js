@@ -124,17 +124,23 @@ function validateGrant(input = {}) {
 
 /** Does a grant name THIS principal (itself, one of its groups, or every agent)? lane grants-unify: THE model's
  *  `admits` over the grant's principal alone, minus the grant row's `except` (the members of its Task Group / of All
- *  agents the owner LEFT OUT — a left-out member is not named by this row; its own row still counts, rows add). */
-function principalApplies(ctx, grant) { return applies(ctx, grant).ok; }
+ *  agents the owner LEFT OUT — a left-out member is not named by this row; its own row still counts, rows add).
+ *  `target` ({ key, adapterId }): what is asked for, where the grant is a wider thing's (row B-5418: the lead of a team may keep one chat from a member, and the account's row would let it in). */
+function principalApplies(ctx, grant, target = null) { return applies(ctx, grant, thingsFor(ctx, target)).ok; }
 const NAMES_NOBODY = Object.freeze({ ok: false, code: 'not_granted' });
 /** the same with the model's own verdict (its code): `groups_unreadable` = this row could not be judged yet, never «does not name it» */
-function applies(ctx, grant) {
+function applies(ctx, grant, things = null) {
   const p = grant && grant.principal;
   if (!p || !ctx || ctx.kind !== 'agent' || !ctx.id) return NAMES_NOBODY;
   const n = preparedOf(grant, p);
   if (!n) return NAMES_NOBODY;
-  return GM.admits([n], factsFor(ctx));
+  return GM.admits([n], factsFor(ctx), things || []);
 }
+/** …named only for an asker some team keeps anything from: a walk asks this once a chat */
+const thingsFor = (ctx, target) => (target && ctx && ctx.kind === 'agent' && ctx.id && GM.keptAny(factsFor(ctx)) ? GM.channelThings(target) : null);
+/** THE CHATS OF ONE ACCOUNT THAT THE LEAD OF A TEAM KEEPS from this asker (row B-5418) → their keys. For each of them the account's one answer is not its own, as for one a row of its own names */
+const keptKeys = (ctx, adapterId) => (ctx && ctx.kind === 'agent' && ctx.id ? GM.keptUnder(factsFor(ctx), 'channel-reach', `conversation:${adapterId}/`).map((r) => r.slice('conversation:'.length)) : []);
+const keptHere = (ctx, key, adapterId = '') => !!(ctx && ctx.kind === 'agent' && ctx.id) && GM.notForThis(factsFor(ctx), GM.channelThings({ key, adapterId }));
 // A CHECK IS A LOOKUP (lane grants-read-is-a-lookup, 主开发 2026-11-16 — the hub's reach walk re-normalised every grant at every
 // check: ~2.5 M normalisations a walk): the grant's one-entry row is normalised ONCE per PRINCIPAL object (the channel door
 // hands the same objects until its store changes — a rule's derived grant is a fresh copy that carries the same principal and
@@ -176,8 +182,9 @@ function scopeApplies(scope, target) {
  */
 function effective(ctx, target, grants) {
   let level = 'hidden', via = 'default', winner = null;
+  const things = thingsFor(ctx, target);
   for (const g of Array.isArray(grants) ? grants : []) {
-    if (!g || !principalApplies(ctx, g) || !scopeApplies(g.scope, target)) continue;
+    if (!g || !applies(ctx, g, things).ok || !scopeApplies(g.scope, target)) continue;
     const lv = normLevel(g.level);
     // widen only: a row can raise the answer, never lower it
     if (winner === null || RANK[lv] > RANK[level]) { level = widen(level, lv); via = g.principal.kind === 'agent' ? 'agent' : g.principal.kind === 'everyone' ? 'everyone' : 'group'; winner = g; }
@@ -188,10 +195,10 @@ function effective(ctx, target, grants) {
 /** THE API TIER of a principal on ONE credential: MAX over the rows naming it (itself, its groups, everyone). `waits` (row
  *  B-96a4) = the tier of a row that would give MORE and could not be judged yet (a Task Group's folder unread): the tier said is not the last word. */
 function effectiveApi(ctx, cred, grants) {
-  let tier = 'none', winner = null, waits = 'none';
+  let tier = 'none', winner = null, waits = 'none'; const its = thingsFor(ctx, { adapterId: String(cred) }), things = its && [{ door: 'channel-api', resource: String(cred) }, ...its];   // (row B-5418: kept from an account, it has no raw road to it)
   for (const g of Array.isArray(grants) ? grants : []) {
     if (!g || !API_TIERS.includes(g.api) || !g.scope || g.scope.kind !== 'adapter' || g.scope.id !== cred) continue;
-    const v = applies(ctx, g);
+    const v = applies(ctx, g, things);
     if (!v.ok && v.code !== 'groups_unreadable') continue;
     const api = g.api === API_NAMED_ONLY && g.principal.kind !== 'agent' ? 'write-auto' : g.api;   // only a NAMED agent holds Full trust
     if (!v.ok) { if (API_RANK[api] > API_RANK[waits]) waits = api; continue; }
@@ -283,7 +290,7 @@ function directoryListsSome(dir, cls = 'kind') { const d = dir || DIRECTORY_DEFA
 module.exports = {
   DIRECTORY_DEFAULT, directoryOf, validateDirectory, directoryListable, directoryClassOf, directoryListsSome,
   LEVELS, RANK, GRANT_ORIGINS, PRINCIPAL_KINDS, EVERYONE_ID, SCOPE_KINDS, NOT_FOUND_TEXT, NOT_VISIBLE_TEXT,
-  notFound, notVisible, canSee, canRequest, widen, fromMsgLevel, grantId, validateGrant, principalApplies, scopeApplies,
+  notFound, notVisible, canSee, canRequest, widen, fromMsgLevel, grantId, validateGrant, principalApplies, keptKeys, keptHere, scopeApplies,
   effective, applyGrant, removeGrant, approveRequest, grantsFor,
   API_TIERS, API_RANK, API_NAMED_ONLY, effectiveApi,
   accountGrant, patternGrant, grantsForConversation,

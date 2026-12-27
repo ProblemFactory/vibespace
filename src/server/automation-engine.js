@@ -394,7 +394,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     return db;
   }
   /** …a grant's use row as it holds at the moment it is asked (row B-5418: whoever leads a team, a share in it), for the verdicts alone (src/automation-keys.js useRowsOf) */
-  const todayOf = (id) => () => { const st = grantsOf(); return st && typeof st.heldRows === 'function' ? st.heldRows('automation-key-use', id) : null; };
+  const todayOf = (id, keyId) => () => { const st = grantsOf(); return st && typeof st.heldRows === 'function' ? st.heldRows('automation-key-use', id, [], A.keyThing(keyId)) : null; };
   function hydrate() {
     const raw = rec;
     if (raw === null) return { keys: [], grants: [], opened: [], bad: false };
@@ -424,7 +424,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
       let h;
       if (r.subject === 'external') h = { ...rest, subject: 'external', reachRow };
       else { const useRows = st ? st.rowsFor('automation-key-use', r.id) : []; if (!useRows.length) { KEPT.add(r); continue; }   // kept, never admitted and never shown: its row may not have been carried over yet; one taken back whose own write was refused stays so too
-        h = { ...rest, use: useRows[0], today: todayOf(r.id), reachRow }; }
+        h = { ...rest, use: useRows[0], today: todayOf(r.id, r.keyId), reachRow }; }
       const g = A.grantOf(h);
       if (g && g.id && keys.some((k) => k.id === g.keyId)) grants.push(g);
       else { KEPT.add(r); keptN++; }   // r5716 (3): damaged, or of a key this release does not admit — kept in its place, never admitted
@@ -822,7 +822,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
       if (use) use.to = GM.toAs(use.to, by);   // (row B-2484: what a start gave says so on its entry)
       rows.push({ door: 'automation-key-use', resource: id, ...use });
       if (reachRow) rows.push({ door: 'automation-key-reach', resource: id, ...reachRow });
-      const g = A.grantOf({ id, keyId: k.id, mode, at: t, by: String(by).slice(0, 60), spentAt: null, use: { door: 'automation-key-use', resource: id, ...use }, today: todayOf(id), reachRow: reachRow ? { door: 'automation-key-reach', resource: id, ...reachRow } : null });
+      const g = A.grantOf({ id, keyId: k.id, mode, at: t, by: String(by).slice(0, 60), spentAt: null, use: { door: 'automation-key-use', resource: id, ...use }, today: todayOf(id, k.id), reachRow: reachRow ? { door: 'automation-key-reach', resource: id, ...reachRow } : null });
       grants.push(g); added.push(g);
     }
     if (!added.length && !rows.length) return { ok: true, added: [], already: true };
@@ -833,7 +833,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     // own answer (once or always) settles only that card, in answer() (q-048 verify M3: one card per verb)
     // lane grants-unify: «covers» is THE model's answer over the new grant's use row (its own conversation, one of its
     // Task Groups — minus the members the owner left out), never a hand-written membership test
-    const covers = (g, q) => { const at = GM.groupsAsNow(groupsNow, (q.groups || []).map((x) => String(x).replace(/^group:/, '')), lineageIn(q.inherited), String(q.subject).replace(/^session:/, '')); return GM.admits(A.useRowsOf(g), { conversationKeys: [String(q.subject).replace(/^session:/, '')], groupIds: at.ids, ...(q.groupsUnreadable === true || at.unreadable ? { groupsUnreadable: true } : {}), ...require('./groups-hold.js').fact() , inheritedGroupIds: at.inherited, forkOf: q.forkOf || null }).ok; };   // the ask's RECORDED groups judged under the hold (held ⇒ never «covered»: the card stays the person's)   // lane lg-group-parents U3d: + the asker's lineage (recorded on the ask)
+    const covers = (g, q) => { const at = GM.groupsAsNow(groupsNow, (q.groups || []).map((x) => String(x).replace(/^group:/, '')), lineageIn(q.inherited), String(q.subject).replace(/^session:/, '')); return A.useAdmits(g, { conversationKeys: [String(q.subject).replace(/^session:/, '')], groupIds: at.ids, ...(q.groupsUnreadable === true || at.unreadable ? { groupsUnreadable: true } : {}), ...require('./groups-hold.js').fact() , inheritedGroupIds: at.inherited, forkOf: q.forkOf || null }).ok; };   // the ask's RECORDED groups judged under the hold (held ⇒ never «covered»: the card stays the person's)   // lane lg-group-parents U3d: + the asker's lineage (recorded on the ask)
     // B-574d (主开发 r17957): …and it ends behind the landing, as a card's own answer does: the call lets nothing act before that, and a grant that the disk refuses is «always allowed» nowhere
     const up = mode === 'always' && !fromAsk ? [...asks.values()].flatMap((q) => { const g = q.keyId === k.id ? added.find((x) => covers(x, q)) : null; return g ? [[q, g]] : []; }) : [];
     if (up.length) {
@@ -1051,7 +1051,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
   /** Ask the owner (≤ 60 s). → Promise<{outcome, answeredBy}> (`allowed` | `always` | `denied` | `expired` | `unfiled` | `quiet` | `vault_locked` | `gone`).
    *  `signal` = the call's own (the door aborts it when the caller's request closes): q-048 verify M1 — a caller that went
    *  away is WITHDRAWN from the card, and its last waiter gone closes the card (ask-over), so an answer runs nothing */
-  function ask({ key, caller, verb, signal = null, args = null, only = null }) {   // the chain's cure (B): + the «仅本组» entry that held the caller out
+  function ask({ key, caller, verb, signal = null, args = null, only = null, kept = false }) {   // the chain's cure (B): + the «仅本组» entry that held the caller out; row B-5418: + the lead of its team keeps the key from it
     const subject = `session:${caller.conversationId}`, pair = pairOf(key.id, subject, verb);
     const q0 = quiet.get(pair);
     if (q0 && q0 > now()) return Promise.resolve({ outcome: 'quiet', until: q0 });
@@ -1090,7 +1090,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
           // lane key-grant-everyone: the card names the WHO it does not offer — All agents, on the key's row (never a bare everyone:*)
           // the chain's cure (B): a key refused by a «仅本组» entry says THAT on its card, with the door that changes it
           const onlyGroup = only && only.id ? (() => { let n = null; try { n = typeof groupNameOf === 'function' ? groupNameOf(only.id) : null; } catch { n = null; } return String(n || only.id); })() : null;
-          const onlyLine = onlyGroup ? { key: 'The key is granted to this conversation\'s parent Task Group "{group}" as "this group only" — its child groups are not included. Change that entry on the key\'s row in the Vault window.', params: { group: onlyGroup } } : null;
+          const onlyLine = onlyGroup ? { key: 'The key is granted to this conversation\'s parent Task Group "{group}" as "this group only" — its child groups are not included. Change that entry on the key\'s row in the Vault window.', params: { group: onlyGroup } } : kept ? { key: GM.KEPT_LINE } : null;
           const D_ALL = 'Always grants it to this conversation only — to let every conversation here use it without asking, grant the key to All agents on its row in the Vault window.';
           const it = userTodos.add(caller.sessionKey || 'vault', {
             origin: 'vault', urgency: 'urgent', kind: 'action', by: 'agent', sessionName: who, expiresAt: q.askedAt + A.ASK_TTL_MS,
@@ -1352,7 +1352,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     if (!verdict.ok && (verdict.code === 'not_granted' || verdict.code === 'once_spent')) {
       // lane automation-open-limits: an open its key may not make files no card — the owner is never asked about it
       if (verb === 'conversations.open') { const pre = await limitsJudge(key, v0.args); if (!pre.ok) return done(pre, key.id); const full = placeFor(key, { take: false }); if (!full.ok) return done({ ...full, args: v0.args }, key.id); }
-      const r = await ask({ key, caller, verb, signal, args: v0.args, only: verdict.only || null });
+      const r = await ask({ key, caller, verb, signal, args: v0.args, only: verdict.only || null, kept: verdict.kept === true });
       asked = r.outcome;
       if (r.outcome === 'gone') return done({ ...named('caller_gone', 'the call went away while its card waited — nothing ran'), args: v0.args }, key.id, { ask: 'gone' });
       if (r.outcome === 'vault_locked') return done({ ...named('vault_locked'), args: v0.args }, key.id, { ask: 'locked' });
@@ -1534,11 +1534,11 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     // lane grants-unify: THE ONE ADMISSION over each grant's use row (its own conversation, a Task Group — minus the members left out)
     const facts = { conversationKeys: [String(caller.conversationId)], groupIds: caller.groups || [], inheritedGroupIds: lineageIn(caller.inherited), groupsUnreadable: !!caller.groupsUnreadable, forkOf: caller.forkOf || null };   // lane lg-group-parents U3d   // lane key-grant-everyone r2
     const lg = liveGrants();   // cure 2: once per call (it was once per key: every grant copied for each key on the main loop)
-    const rankOf = (g) => { const v = GM.admits(A.useRowsOf(g), facts); return A.viaRank(v.via, v.inherited === true); };   // lane lg-group-parents U3d (its read, 1)
-    const throughOf = (g) => { const v = GM.admits(A.useRowsOf(g), facts); return GM.lineageWords(v, groupNameOf); };   // the chain's cure (B): «through its parent Task Group X»
+    const rankOf = (g) => { const v = A.useAdmits(g, facts); return A.viaRank(v.via, v.inherited === true); };   // lane lg-group-parents U3d (its read, 1)
+    const throughOf = (g) => { const v = A.useAdmits(g, facts); return GM.lineageWords(v, groupNameOf); };   // the chain's cure (B): «through its parent Task Group X»
     return keysSeen().filter((k) => !k.revokedAt).map((k) => {   // r5832 (1) / r5889 (2): a taken revoke is no key of the caller's
 
-      const gs = lg.filter((g) => g.keyId === k.id && g.subject !== 'external' && GM.admits(A.useRowsOf(g), facts).ok && !(g.mode === 'once' && g.spentAt));   // B-3190 follow-up: the LIVE grants (a once-grant dead since a lock or a restart is listed nowhere)
+      const gs = lg.filter((g) => g.keyId === k.id && g.subject !== 'external' && A.useAdmits(g, facts).ok && !(g.mode === 'once' && g.spentAt));   // B-3190 follow-up: the LIVE grants (a once-grant dead since a lock or a restart is listed nowhere)
       const always = gs.filter((g) => g.mode === 'always');
       return gs.length ? { id: k.id, name: k.name, scopes: k.scopes.slice(), via: gs.map((g) => { const through = throughOf(g); return { subject: g.subject, mode: g.mode, reach: g.reach, ...(through ? { through } : {}) }; }), limits: k.limits,
         reach: always.length ? A.widestReach(always.map((g) => g.reach)) : gs.slice().sort((a, b) => rankOf(b) - rankOf(a))[0].reach } : null;   // lane key-instance-scope: the reach a use would ride (useVerdict's — B-3190 r1: its most specific once-grant)
@@ -1562,7 +1562,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
         const rows = A.useRowsOf(g);
         const base = { door: 'automation-key-use', resource: String(g.id), name: String(k.name || k.id), detail: { mode: g.mode, keyId: String(k.id), scopes: Array.isArray(k.scopes) ? k.scopes.slice() : [] } };
         if (!rows.length) { out.push({ ...base, ok: false, code: 'unknown_shape' }); continue; }
-        const v = GM.admits(rows, F);
+        const v = GM.admits(rows, F, A.keyThing(k.id));
         if (v.ok && facts.forkPending) out.push({ ...base, ok: false, code: 'fork_pending' });   // row B-f7b2: the door's own answer to a copy that waits (use)
         else if (v.ok) out.push({ ...base, ok: true, via: v.via, ...(v.via === 'group' && v.entry ? { groupId: String(v.entry.id) } : {}) });
         else if (v.code === 'excepted') out.push({ ...base, ok: false, code: 'excepted', ...(v.entry ? { except: GM.bareOf(v.entry) } : {}) });

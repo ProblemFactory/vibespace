@@ -8,6 +8,7 @@
 //   ⑥ a new team is one write; a conversation is of one team alone; nothing stands under a team
 //   ⑥b a team that is put away holds nobody, and comes back only where nobody of it is of another one by then; what is said of a new member lands with its place
 //   ⑥c a chat that was cleared: the place goes along with its window, in one write; the old conversation stays, and takes none of the places while it does not run
+//   ⑥d «not for this one», and «it shares nothing»: what the record says of a member, how it reaches that one's lists beside the team and the groups above it, and what cannot be read keeps everything
 //   ⑦ the teams of 2.369.462 get their record once: who led where the key still stood, and nobody where the person took it back
 // Run: node scripts/test-team-record.mjs
 import './scratch.mjs';   // FIRST (B-ba47): the re-home before any of this suite's code
@@ -160,14 +161,14 @@ function world({ TG = TaskGroupManager, WIRE = TGW, more = {} } = {}) {
   const NEW = 'claude:c-lead-2', tell = (tg, T) => { const r = tg._state.tasks[T].led; return JSON.stringify(r).split(`"${LEAD}"`).length - 1; };
   const go = (TG) => {
     const w = world({ TG });
-    w.tg.writeLed(w.T, 'a trial', (l) => ({ ...TR.withMember(TR.withMember(l, ONE, { for: 'reads the plans', by: LEAD }, 5), LEAD, { for: 'led once' }, 3), manage: [{ to: LEAD, act: 'end', over: [ONE, LEAD], by: LEAD }] }));
+    w.tg.writeLed(w.T, 'a trial', (l) => ({ ...TR.withMember(TR.withMember(l, ONE, { for: 'reads the plans', by: LEAD }, 5), LEAD, { for: 'led once' }, 3), manage: [{ to: LEAD, act: 'end', over: [ONE, LEAD], by: LEAD }], notFor: [{ key: ONE, door: 'connection', resource: 'cn-1', by: LEAD, at: 1 }, { key: LEAD, door: 'connection', resource: 'cn-2', by: null, at: 1 }] }));
     const before = tell(w.tg, w.T); w.tg.rekeyConversation(LEAD, NEW); return { before, after: tell(w.tg, w.T), lead: w.lead(), row: w.tg.ledOf(w.T).manage[0], one: w.tg.ledOf(w.T).members.find((m) => m.key === ONE) };
   };
   const own = go(TaskGroupManager), red = go(storeOver("manage: ['to', 'by', 'over']", "manage: ['to', 'by']", 'a-list-of-names-forgotten'));
-  ok(own.before === 6 && own.after === 0 && own.lead === NEW && same(own.row.over, [ONE, NEW]) && own.one.by === NEW && own.one.for === 'reads the plans' && red.after === 1, '⑤ a conversation whose id changed is named anew in every place of the record, and leads on (red: a copy that forgets one list)', { own, red: red.after });
+  ok(own.before === 8 && own.after === 0 && own.lead === NEW && same(own.row.over, [ONE, NEW]) && own.one.by === NEW && own.one.for === 'reads the plans' && red.after === 1, '⑤ a conversation whose id changed is named anew in every place of the record, and leads on (red: a copy that forgets one list)', { own, red: red.after });
   const two = TR.renamed({ lead: null, members: [{ key: 'webui:sess-1', for: 'the web page', by: LEAD, at: 9 }, { key: ONE, for: 'long ago', mode: 'plan', at: 2 }] }, 'webui:sess-1', ONE);
   ok(two.members.length === 1 && two.members[0].for === 'the web page' && two.members[0].mode === 'plan' && two.members[0].by === LEAD, '⑤ two rows of one member become one: the later word, and what the earlier one alone says', two.members);
-  const lists = Object.keys(TR.read({ members: [], manage: [] })).filter((f) => ['members', 'manage'].includes(f));
+  const lists = Object.keys(TR.read({ members: [], manage: [], notFor: [] })).filter((f) => ['members', 'manage', 'notFor'].includes(f));
   ok(same(Object.keys(TR.NAMED).sort(), lists.sort()) && TR.renamed({ lead: LEAD }, ONE, TWO).lead === LEAD, '⑤ each list of rows the record is read with has its names listed');
   const w = world(), had = w.raw().led; w.tg.rekeyConversation('claude:c-nobody', 'claude:c-nobody-2'); ok(w.raw().led === had, '⑤ an id that no row names changes nothing');
   const past = { ...had, members: Array.from({ length: TR.ROWS_MAX + 3 }, (_, i) => ({ key: i === 1 ? ONE : `claude:gone-${i}`, at: i })) }, cut = TR.kept(past, w.raw().sessions).members;
@@ -225,8 +226,38 @@ function world({ TG = TaskGroupManager, WIRE = TGW, more = {} } = {}) {
   const o = world(), N = o.tg.createTeam({ title: 'Second' }).id, log = []; o.tg.setTeamLead(N, TWO); const was = JSON.stringify([o.raw(), o.raw(N)]), none = [o.tg.placeMovesOn(LEAD, TWO, { log: (l) => log.push(l) }), o.tg.placeMovesOn('claude:c-nobody', NEW), o.tg.placeMovesOn(LEAD, LEAD)];
   ok(none.every((ids) => !ids.length) && JSON.stringify([o.raw(), o.raw(N)]) === was && log.length === 1, '⑥c whoever is of another team by its own keeps to that, and it is said; a chat of no team, and one that goes on as itself, move nothing', { none, log });
   const g = world(); g.tg.placeMovesOn(LEAD, NEW); ok(same(g.raw(g.G).sessions.filter((k) => k === NEW), []), '⑥c in an ordinary group no place goes along: that is its own rule');
-  const alone = go(storeOver("const next = withMember(renamed(raw, here, to), from, { for: had ? had.for : '', goneOn: to }, at);", 'const next = renamed(raw, here, to);', 'the-old-one-is-not-marked')), left = go(without(STORE, 't.led = TR.movedOn(t.led, from, to, Date.now());', '', 'the-place-stays-behind').TaskGroupManager);
+  const alone = go(storeOver("const next = withMember(kept.length ? { ...along, notFor: [...along.notFor, ...kept] } : along, from, { for: had ? had.for : '', goneOn: to }, at);", 'const next = along;', 'the-old-one-is-not-marked')), left = go(without(STORE, 't.led = TR.movedOn(t.led, from, to, Date.now());', '', 'the-place-stays-behind').TaskGroupManager);
   ok(same(alone.takes([]).length, 2) && left.lead === LEAD, '⑥c red: a copy that does not mark the old one loses a place to it for good; one that moves nothing leaves the team to a conversation nobody sees', { takes: alone.takes([]), lead: left.lead });
+}
+
+// ── ⑥d not for this one ───────────────────────────────────────────────────────────────────────────────────────────────
+{
+  const GM = require('../src/grant-model.js'), LINK = { door: 'connection', resource: 'cn-1' }, SITE = { door: 'browser-login', resource: 'https://shop.example.test#alice' }, QUIET = { shares: false }, NEW = 'claude:c-one-2';
+  const put = (w, key, what, by = null) => w.tg.writeLed(w.T, 'a trial', (l) => TR.withNot(l, key, what, { by, at: 5 })), rowsOf = (w) => w.tg.ledOf(w.T).notFor.map((r) => [r.key, r.shares === false ? 'shares' : r.all ? 'all' : r.resource, r.by]);
+  /** the lists of one asker, as a door gets them */
+  const lists = (w, key) => { const g = w.tg.grantGroupsOf(w.tg.memberIds({ sessionKey: key })); return { own: g.ids, above: g.inherited }; }, opens = (l, things, id) => { const v = GM.admits([{ door: 'connection', resource: 'cn-1', to: [{ kind: 'group', id }], except: [] }], { conversationKeys: ['c-one'], groupIds: l.own, inheritedGroupIds: l.above }, things); return v.ok ? 'in' : v.kept ? 'kept' : v.code; };
+  const w = world(), P = w.tg.create({ title: 'Works' }).id; w.tg.update(w.T, { parents: [P] }); w.tg.unbind(w.G, ONE);
+  ok(put(w, ONE, LINK) && !put(w, ONE, LINK) && put(w, TWO, LINK, ONE) && !put(w, TWO, LINK, LEAD) && put(w, TWO, LINK) && put(w, ONE, QUIET) && same(rowsOf(w), [[ONE, 'cn-1', null], [TWO, 'cn-1', null], [ONE, 'shares', null]]), '⑥d one row a member and thing; said again by the lead over a member\'s word it is the lead\'s, and no member writes over another\'s', rowsOf(w));
+  const one = lists(w, ONE), lead = lists(w, LEAD); ok(same(one, { own: [w.T, `${w.T}#not:connection:cn-1`], above: [P, `${P}#not:connection:cn-1`] }) && same([...lead.own].sort(), [w.T, w.G].sort()) && same(lead.above, [P]), '⑥d it stands beside the team in that member\'s own lists, and beside the group above that it reaches by the team alone; whoever leads has none', { one, lead });
+  ok(same([opens(one, null, w.T), opens(one, null, P), opens(one, [SITE], w.T), opens(lead, null, w.T)], ['kept', 'kept', 'in', 'in']), '⑥d a row that names the team, or the group above, does not let that member have the thing; every other thing stands');
+  w.tg.bind(P, ONE); const both = lists(w, ONE); ok(opens(both, null, P) === 'in' && opens(both, null, w.T) === 'kept', '⑥d a member that is of the group above by itself has what that group has', both); w.tg.unbind(P, ONE);
+  const early = [w.T]; ok(same(w.tg.grantGroupsOf(early, ONE).ids, one.own) && same(w.tg.grantGroupsOf(early).ids, [w.T]) && same(w.tg.grantGroupsOf(one.own, LEAD).ids, [w.T]), '⑥d a list written down with a request before the word was said has it as soon as it is judged for that one, and another\'s list has it not', w.tg.grantGroupsOf(early, ONE));
+  const told = []; w.tg._onChange = (c) => told.push(c); w.tg.writeLed(w.T, 'a trial', (l) => TR.withoutNot(l, ONE, LINK)); ok(told.length === 1 && same(lists(w, ONE).own, [w.T]) && same(rowsOf(w), [[TWO, 'cn-1', null], [ONE, 'shares', null]]), '⑥d taken back it is gone, with nothing else of that member, and the doors hear of it as of any other change of a team', { told: told.length, rows: rowsOf(w) }); w.tg._onChange = null;
+  ok(TR.mayShare(w.raw().led, LEAD) && !TR.mayShare(w.raw().led, ONE) && TR.mayShare(w.raw().led, TWO), '⑥d «it shares nothing» is said of one, and keeps no thing from it');
+  // who leads, who is cleared, who left
+  put(w, ONE, LINK); w.tg.setTeamLead(w.T, ONE); ok(same(rowsOf(w), [[TWO, 'cn-1', null]]) && same(lists(w, ONE).own, [w.T]), '⑥d whoever leads from now on is kept from nothing, and nothing of it comes back when another leads', rowsOf(w));
+  const c = world(); put(c, ONE, LINK, LEAD); put(c, ONE, QUIET); c.tg.placeMovesOn(ONE, NEW); const cleared = rowsOf(c); c.tg.placeMovesOn(ONE, NEW);
+  ok(same(cleared, [[NEW, 'cn-1', LEAD], [NEW, 'shares', null], [ONE, 'cn-1', LEAD], [ONE, 'shares', null]]) && same(rowsOf(c), cleared), '⑥d a member\'s chat was cleared: it holds for the conversation the window goes on as, and for the old one, each once, told of it twice too', rowsOf(c));
+  const two = TR.renamed({ lead: null, notFor: [{ key: 'webui:sess-1', ...LINK, by: LEAD, at: 1 }, { key: ONE, ...LINK, by: null, at: 2 }] }, 'webui:sess-1', ONE).notFor; ok(two.length === 1 && two[0].by === null, '⑥d two rows of one member and thing become one, the lead\'s', two);
+  const many = Array.from({ length: TR.NOTS_MAX }, (_, i) => ({ key: i % 2 ? ONE : 'claude:gone', door: 'connection', resource: `cn-${i}`, by: null, at: 1 })), full = { lead: LEAD, notFor: many };
+  ok(TR.notsFull(full) && TR.withNot(full, ONE, SITE) === full && TR.kept(full, [LEAD, ONE]).notFor.length === TR.NOTS_MAX / 2 && TR.kept({ ...full, notFor: many.slice(1) }, [LEAD, ONE]).notFor.length === TR.NOTS_MAX - 1, '⑥d a full list takes no more, for none may go in silence; what was said of those who left goes then, and not before');
+  // what cannot be read
+  const torn = [['the list is a word', 'no'], ['a row with no thing', [{ key: ONE }]], ['a thing with half a name', [{ key: ONE, door: 'connection' }]], ['«shares» is a word', [{ key: ONE, shares: 'no' }]]], holds = (raw, k = ONE) => { const x = world(); x.raw().led = { ...x.raw().led, notFor: raw }; return `${opens(lists(x, k), null, x.T)} ${TR.mayShare(x.raw().led, k)}`; };
+  ok(torn.every(([, raw]) => holds(raw) === 'kept false') && torn.every(([, raw]) => holds(raw, LEAD).startsWith('in')) && holds([{ key: 7, ...LINK }]) === 'in true' && holds(null) === 'in true', '⑥d a word that cannot be read keeps everything of the team\'s from that member until it is read; a row that names nobody says nothing', torn.map(([n, raw]) => [n, holds(raw)]));
+  // …red
+  const seen = (TG) => { const x = world({ TG }), Q = x.tg.create({ title: 'Works' }).id; x.tg.update(x.T, { parents: [Q] }); x.tg.unbind(x.G, ONE); put(x, ONE, LINK); const l = lists(x, ONE); return [opens(l, null, x.T), opens(l, null, Q), opens({ own: x.tg.grantGroupsOf([x.T], ONE).ids, above: [] }, null, x.T)]; };
+  const reds = { none: seen(without(STORE, '...this._keptMarks(mine, [a.sessionKey, ...(a.alsoKeys || [])]), ', '', 'the-list-says-nothing').TaskGroupManager), above: seen(without(STORE, "inherited.push(...kept.filter((x) => x.id === team).map((x) => markNot(up, x.thing)));", '{ }', 'the-group-above-is-forgotten').TaskGroupManager), late: seen(without(STORE, 'who ? splitGroups(this._keptMarks(plain, [String(who)])).not : handed.not', 'handed.not', 'a-list-of-that-day').TaskGroupManager) };
+  ok(same(seen(TaskGroupManager), ['kept', 'kept', 'kept']) && same(reds.none, ['in', 'in', 'kept']) && same(reds.above, ['kept', 'in', 'kept']) && same(reds.late, ['kept', 'kept', 'in']), '⑥d red: a copy whose lists do not say it, one that forgets the group above (the thing is had by that road), and one that judges a list as it was written down', reds);
 }
 
 // ── ⑦ the teams of 2.369.462 ──────────────────────────────────────────────────────────────────────────────────────────

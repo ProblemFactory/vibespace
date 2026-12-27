@@ -1905,17 +1905,20 @@ function effectiveWatchers(input, facts) { const e = effectiveGrants(input, fact
 /** Is THIS principal (an agent ctx `{kind:'agent', id, groups}`) named by a
  *  row — itself, one of its groups, or every agent (an `everyone` row; a
  *  fan-out target names its own conversation only)? */
-function rowNames(row, ctx) { const v = rowVerdict(row, ctx); return !!v && v.ok; }
+function rowNames(row, ctx, target = null) { const v = rowVerdict(row, ctx, target); return !!v && v.ok; }
 /** rowNames' VERDICT itself, or null (lane lg-group-parents, the cure's cure — a should of its read): a door that SAYS how a
- *  row reached the conversation reads the model's own `inherited` mark, never re-derives the lineage from ctx.groups. */
-function rowVerdict(row, ctx) {
+ *  row reached the conversation reads the model's own `inherited` mark, never re-derives the lineage from ctx.groups.
+ *  `target` ({ key, adapterId }): the chat (or the account) it is asked for, by which the lead of a team may keep it from a member (row B-5418). */
+function rowVerdict(row, ctx, target = null) {
   const p = row && row.principal;
   if (!p || !ctx || ctx.kind !== 'agent' || !ctx.id) return null;
   if (p.target && str(p.target) !== str(ctx.id)) return null;   // a fan-out item names its own conversation only
   // lane grants-unify: THE model over this row's principal, minus the row's `except` (a member left out of its group's
   // access / All agents is not named by it — its own row still is)
   const n = namedRowOf(p, row.except);
-  return n ? GM.admits([n], namedFactsOf(ctx)) : null;
+  if (!n) return null;
+  const F = namedFactsOf(ctx);
+  return GM.admits([n], F, target && GM.keptAny(F) ? GM.channelThings(target) : []);
 }
 // A CHECK IS A LOOKUP (lane grants-read-is-a-lookup — an agent's list asks this per listed row, per access row): the
 // principal's one-entry row is normalised ONCE per principal object (the channel door hands the same objects until its store

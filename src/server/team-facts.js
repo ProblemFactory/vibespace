@@ -6,6 +6,7 @@
  */
 const { conversationOf } = require('../task-membership.js');
 const RIGHTS = require('../team-rights.js');
+const { mayShare } = require('../team-record.js');
 const CF = require('../caller-facts.js');
 const { keyFromSessionKey } = require('../grant-model.js');
 
@@ -45,7 +46,7 @@ function placesOver({ tasks, sessions, statusKey, ended = require('./mounts-plug
     return {
       of: (team) => {
         const led = tk.ledOf(team), t = led ? tk.get(team) : null; if (!t || t.archived) return null;
-        const members = (t.sessions || []).map((k) => { const on = liveOf(k), own = keyFromSessionKey(k) || String(k), keys = on ? CF.namesOf(on.s, on.id).conversationKeys : []; return { key: keys[0] || own, keys: [...new Set([...keys, own])], on }; });
+        const members = (t.sessions || []).map((k) => { const on = liveOf(k), own = keyFromSessionKey(k) || String(k), keys = on ? CF.namesOf(on.s, on.id).conversationKeys : []; return { key: keys[0] || own, keys: [...new Set([...keys, own])], on, ...(mayShare(led, k) ? {} : { shares: false }) }; });
         return { lead: led.lead ? keyFromSessionKey(led.lead) || String(led.lead) : null, members };
       },
       facts: (team, { key, keys, on }) => {

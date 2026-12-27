@@ -2036,7 +2036,7 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
       // the follow-owed read (should 4): a share that leaves a Task Group OUT reads each session's groups for every row kind — a
       // session / everyone row judged with no groups listed G's own members as reached (the dialog's list, the launch audit count)
       const c = needGroups ? ctxOf({ sessionId: id, session: s }) : { ...CF.namesOf(s, id), groupIds: [] };
-      const v = GM.admits([one], { conversationKeys: c.conversationKeys, groupIds: c.groupIds, inheritedGroupIds: c.inheritedGroupIds || [], groupsUnreadable: !!c.unreadable, nobody: !!c.nobody, forkOf: c.forkOf || null });   // lane lg-group-parents U3a
+      const v = GM.admits([one], { conversationKeys: c.conversationKeys, groupIds: c.groupIds, inheritedGroupIds: c.inheritedGroupIds || [], groupsUnreadable: !!c.unreadable, nobody: !!c.nobody, forkOf: c.forkOf || null }, record ? [{ door: 'window', resource: record.windowId }] : null);   // lane lg-group-parents U3a
       if (!v.ok && v.code === 'groups_unreadable') { unreadable++; continue; }
       const hit = v.ok;
       if (hit) out.push({ sessionId: id, name: s.name || s.webuiName || id });

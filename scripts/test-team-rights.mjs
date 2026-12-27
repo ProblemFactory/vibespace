@@ -90,7 +90,7 @@ const code = (t, ask, rights = R, here = HERE) => { const r = rights.may(t, here
   const next = TR.withLead(raw, A), t = TR.read(next, HERE), back = TR.read(TR.withLead(next, L), HERE);
   ok(same([reach(R, t, 'end', A).length, reach(R, t, 'end', B), reach(R, t, 'set', C), reach(R, t, 'end', L), reach(R, t, 'words', C)], [5, [C], [D], [], []]) && JSON.stringify(raw) === was, '⑥ a member leads: what was given from the lead\'s place stands, and whoever led before keeps nothing, nor does what it gave in its own name', [reach(R, t, 'end', A), reach(R, t, 'end', B), reach(R, t, 'set', C), reach(R, t, 'end', L)]);
   ok(!reach(R, back, 'end', A).length && !reach(R, back, 'end', B).length && same(reach(R, back, 'set', C), [D]), '⑥ it leads no more: what it had been given before it led does not come back', back.manage);
-  const keeps = without('...(Array.isArray(list) && list.some(mine) ? { manage: list.filter((r) => !mine(r)) } : {})', '', 'a-new-lead-keeps-its-rows', RECORD), red = keeps.read(keeps.withLead(keeps.withLead(raw, A), L), HERE);
+  const keeps = without(", ...without('manage', 'to')", '', 'a-new-lead-keeps-its-rows', RECORD), red = keeps.read(keeps.withLead(keeps.withLead(raw, A), L), HERE);
   ok(reach(R, red, 'end', A).length === 4, '⑥ red: a copy that leaves those rows gives them back with the next change', red.manage.length);
   const odd = TR.read({ lead: L, manage: [{ to: A, act: 'end', over: 'team' }, { to: A, act: 'end', over: 'team', by: '' }, { to: A, act: 'end', over: 'team', by: 7 }] }, HERE);
   ok(!odd.manage.length, '⑥ a row that does not say who gave it is not taken for the lead\'s', odd.manage);

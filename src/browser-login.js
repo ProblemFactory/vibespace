@@ -166,6 +166,8 @@ function parseName(name) {
 const isEntryName = (name) => !!parseName(name);
 /** The grant resources that may admit a login of `user` on `origin` — its own row, «any account on this site», «any site». */
 function grantResources(origin, user) { const o = originOf(origin), u = userOf(user); return o && u ? [`${o}#${u}`, `${o}#*`, '*'] : o ? [`${o}#*`, '*'] : ['*']; }
+/** …as the things a verdict is asked about (grant-model admits): what the lead of a team keeps from a member is the login, or its site, whichever row would let that one have it */
+const thingsOf = (resources) => resources.map((resource) => ({ door: DOOR, resource }));
 /** A resource of the browser-login door (the model's own shape — GM.RESOURCE_SHAPES). */
 const resourceOk = (r) => GM.resourceShapeOk(DOOR, r);
 /** The words a grant scope is said in (the Vault window's 「用于…」 choices). */
@@ -736,7 +738,7 @@ function parseVaultFillSpec(rawSpec, { user = null, generate = false, tabOrigin 
   };
 }
 
-const leftWordsOf = (v, nameOf, facts = null) => GM.archivedWords(v, nameOf) || GM.unreadWhy(v) || GM.copyWords(v, facts && facts.forkOf);   // row B-f7b2: + what a copy is told
+const leftWordsOf = (v, nameOf, facts = null) => GM.archivedWords(v, nameOf) || GM.unreadWhy(v) || GM.copyWords(v, facts && facts.forkOf) || (v && v.kept ? GM.KEPT_WORDS : '');   // row B-f7b2: + what a copy is told; row B-5418: + the lead of its team keeps it from this one
 function grantWords(code, origin, isNew = false, targetUser = '', cause = null, left = '') {   // row B-96a4: `left` = the model's words when an archived Task Group is why, or one still being read
   // 主开发 r12505 M1: a background job's cause, carried whole to this door too — its words and a remedy that is true for it
   if (code === 'groups_unreadable' && cause === 'job_folder_unknown') return `whether this background job may use a saved login on ${origin} through a Task Group could not be judged — the job's conversation is gone and the folder it was made in was never recorded (only a grant that names the conversation itself counts); running it again will not change that — ask the user to have a live conversation make this job again, or to grant the login to the job's conversation itself`;
@@ -783,7 +785,7 @@ function fillVerdict({ tabOrigin, inFrame = false, spec, entries = [], grantRows
     const rows = typeof grantRows === 'function'
       ? resources.flatMap((r) => { try { return grantRows(r, resources) || []; } catch { return [{ door: DOOR, resource: r, to: null }]; } })
       : (Array.isArray(grantRows) ? grantRows.filter((r) => r && resources.includes(r.resource)) : []);
-    return GM.admits(rows, facts);
+    return GM.admits(rows, facts, thingsOf(resources));   // (row B-5418: a login that the lead of a team keeps from a member is kept from it by the site's row too)
   };
 
   let chosen = null;
@@ -1228,7 +1230,7 @@ function unconfirmedWords(page = {}) {
 module.exports = {
   unconfirmedWords,
   byWhatOf, byWhatSubjects, BY_WHAT_PROBE,
-  PREFIX, DOOR, USER_MAX, GENERATED_LEN, TEXT_MAX, NOTES_MAX, PENDING_REMIND_MS,
+  thingsOf, PREFIX, DOOR, USER_MAX, GENERATED_LEN, TEXT_MAX, NOTES_MAX, PENDING_REMIND_MS,
   VAULT_FIELDS, TYPED_SLOTS, BY, SOURCES, STRENGTHS, PENDING_KINDS, REFUSALS, LIVE_FILL_ALLOW_VERBS,
   NAME_RE, ORIGIN_RE, ENTRY_GEN_RE, CLASSES, NOTICE,
   valueShownVerdict, CHECK_TEXT_CAP, CHECK_PIECE_CAP, CHECK_NODE_CAP, credDestinationOk,

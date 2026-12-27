@@ -11,6 +11,7 @@
 //   ⑧ the row beside it: an id that changes, a team that is deleted, «only this one» leaves by name only, a release before this one reads less
 //   ⑨ who asks this reading: the judges, and nobody who writes
 //   ⑩ A PLACE LEAVES A ROW BY ITS NAME ONLY: a Save that is silent on the team loses none of it, and is not held up by what came and went there
+//   ⑪ NOT FOR THIS ONE: what the lead keeps from a member reaches it by no road of the team, neither the group's entry nor a share; what the person gave it by its name, and what everybody has, it has
 // Run: node scripts/test-grant-held.mjs
 import { scratchDir, anchored } from './scratch.mjs';   // FIRST (B-ba47): the re-home before any of this suite's code
 import fs from 'node:fs';
@@ -28,10 +29,10 @@ const without = (from, to, name, f = HF) => MK.load(f, anchored(text(f), from, t
 const [L, A, B, C, OUT] = ['lead', 'a', 'b', 'c', 'out'], RES = 'cn-000000000001', ALL = [L, A, B, C, OUT];
 const conv = (key, more = {}) => ({ kind: 'conversation', key, ...more }), group = (id, more = {}) => ({ kind: 'group', id, ...more }), post = (more = {}) => ({ kind: 'post', team: 'T', ...more }), share = (key, from, more = {}) => ({ kind: 'member', team: 'T', key, from, ...more });
 const row = (to, except = [], door = 'connection', resource = RES) => ({ door, resource, to, except });
-/** a team as the hub's reader hands it out; `of`: other Task Groups somebody is in, `dark`: whose groups cannot be read now */
-const world = ({ lead = L, here = [L, A, B, C], of = {}, dark = [] } = {}) => {
-  const facts = (key) => ({ conversationKeys: [key], groupIds: [...(here.includes(key) && !dark.includes(key) ? ['T'] : []), ...(of[key] || [])], inheritedGroupIds: here.includes(key) && !dark.includes(key) ? ['UP'] : [], ...(dark.includes(key) ? { groupsUnreadable: true } : {}) });
-  return { of: (id) => (id === 'T' ? { lead, members: here.map((key) => ({ key, keys: [key] })) } : null), facts: (id, m) => facts(m.key), ask: facts };
+/** a team as the hub's reader hands it out; `of`: other Task Groups somebody is in, `dark`: whose groups cannot be read now, `not`: what the lead keeps from somebody (things, null = everything), `mute`: who shares nothing */
+const world = ({ lead = L, here = [L, A, B, C], of = {}, dark = [], not = {}, mute = [] } = {}) => {
+  const nots = (key, id) => (not[key] || []).map((x) => GM.markNot(id, x)), facts = (key) => ({ conversationKeys: [key], groupIds: [...(here.includes(key) && !dark.includes(key) ? ['T', ...nots(key, 'T')] : []), ...(of[key] || [])], inheritedGroupIds: here.includes(key) && !dark.includes(key) ? ['UP', ...nots(key, 'UP')] : [], ...(dark.includes(key) ? { groupsUnreadable: true } : {}) });
+  return { of: (id) => (id === 'T' ? { lead, members: here.map((key) => ({ key, keys: [key], ...(mute.includes(key) ? { shares: false } : {}) })) } : null), facts: (id, m) => facts(m.key), ask: facts };
 };
 const verdicts = (r, w, held = H, opts) => { const rows = held.heldRows(r, w, opts); return Object.fromEntries(ALL.map((k) => [k, GM.admits(rows, w.ask(k))])); };
 const inn = (r, w = world(), held = H) => Object.entries(verdicts(r, w, held)).filter(([, v]) => v.ok).map(([k]) => k);
@@ -82,7 +83,7 @@ console.log('②b a share of less than its giver has');
   for (const [what, r, wider, w, want] of cases) ok(same(by(r, wider, w), want), what, by(r, wider, w));
   const dim = world({ dark: [L] }), rows = H.heldRows(row([share(A, L)]), dim, { wider: wide([group('G')]) }); ok(GM.admits(rows, { ...dim.ask(A), groupsUnreadable: true }).code === 'groups_unreadable' && GM.admits(rows, dim.ask(A)).code === 'groups_unreadable', 'whether the giver has the wider one cannot be read now: «not known»', rows);
   const both = [row([share(A, C), share(C, L)], [conv(C)]), wide([conv(L), conv(C)]), world()]; ok(same(by(...both), [A]), 'one that this row leaves out, and that has the wider one: it shares what it has, and no share lets it in here', by(...both));
-  const R = without('above.length ? GM.admits(above, facts) : { ok: false }', '{ ok: false }', 'this row alone'); ok(!by(cases[0][1], cases[0][2], world(), R).length && !by(cases[6][1], cases[6][2], world(), R).length, 'RED (this row alone is asked whether the giver has it): nothing narrower can be shared');
+  const R = without('above.length ? GM.admits(above, facts, things) : { ok: false }', '{ ok: false }', 'this row alone'); ok(!by(cases[0][1], cases[0][2], world(), R).length && !by(cases[6][1], cases[6][2], world(), R).length, 'RED (this row alone is asked whether the giver has it): nothing narrower can be shared');
   // what the lists say of one and the same in both is what the nearer says
   const reach = (to, resource) => row(to, [], 'channel-reach', resource), chat = 'conversation:lark-1/c1', acct = 'account:lark-1', may = (r, wider, held = H) => { const v = GM.admits(held.heldRows(r, world(), { wider: [wider] }), world().ask(A)); return v.ok ? v.hits.map((h) => h.entry.authority || null) : v.code; };
   const send = { level: 'visible', authority: 'send' }, draft = { level: 'visible', authority: 'draft' }, here = reach([conv(L, draft), share(A, L, send)], chat), there = reach([conv(L, send)], acct);
@@ -205,5 +206,37 @@ console.log('⑩ a place leaves a row by its name only');
   const page = row([conv(C)]), now = row([conv(C), post(), share(A, L)]), one = row([conv(C), conv(OUT)]), RR = MK.load('src/grant-save.js', anchored(text('src/grant-save.js'), ' && !GM.ofTeam(e)', '', 'every line is stamped'), 'stamps');
   ok(RS.rowStamp(page) === RS.rowStamp(now) && RS.rowStamp(page) !== RS.rowStamp(one), 'a page that read the list before a member was let in may save it: what comes and goes in the team is under nobody\'s form; another person in it is');
   ok(RR.rowStamp(page) !== RR.rowStamp(now), 'RED (the places are stamped with the rest): the lead shares a thing, and the person\'s open page is told that somebody changed the list');
+}
+
+console.log('⑪ not for this one');
+{
+  const ME = { door: 'connection', resource: RES }, OTHER = { door: 'connection', resource: 'cn-000000000002' }, keep = (x, more = {}) => world({ not: { [A]: [x] }, ...more }), EVERY = { kind: 'everyone' }, cases = [
+    ['the team has it: the member it is kept from does not', row([group('T')]), keep(ME), [L, B, C]],
+    ['…nor by the group above, which it reaches by the team', row([group('UP')]), keep(ME), [L, B, C]],
+    ['another group of its own has it: so does it', row([group('G')]), keep(ME, { of: { [A]: ['G'] } }), [A]],
+    ['another thing is kept from it', row([group('T')]), keep(OTHER), [L, A, B, C]],
+    ['everything is', row([group('T')]), keep(null), [L, B, C]],
+    ['the person gave it to that one by its name', row([group('T'), conv(A)]), keep(ME), [L, A, B, C]],
+    ['everybody has it', row([EVERY]), keep(ME), ALL],
+    ['…and the person left the team out', row([EVERY], [group('T')]), keep(ME), [OUT]],
+    ['another member shares it with that one', row([group('T'), share(A, B)]), keep(ME), [L, B, C]],
+    ['…along a chain: nobody has it through that one', row([conv(B), share(A, B), share(C, A)]), keep(ME), [B]],
+    ['that one has it by the person\'s word: it may pass it on, and no share comes to it', row([conv(A), share(C, A), share(A, B), conv(B)]), keep(ME), [A, B, C]],
+    ['whoever shares nothing passes on nothing, and has what it has', row([conv(A), share(C, A), share(B, C)]), world({ mute: [A] }), [A]],
+  ];
+  for (const [what, r, w, want] of cases) ok(same(inn(r, w), want), what, inn(r, w));
+  const v = verdicts(cases[0][1], cases[0][2])[A], x = verdicts(row([EVERY], [group('T')]), keep(ME))[A]; ok(v.code === 'not_granted' && v.kept && v.kept.id === 'T' && GM.lineageWords(v) === GM.KEPT_WORDS && x.code === 'excepted' && !x.kept, 'the refusal says who keeps it, and it is no word of the owner\'s list; where the owner left it out, that is what is said', { v, x });
+  // the thing the question is about, where the row that lets one in is a wider thing's, or has no name in it
+  const CHAT = { door: 'channel-reach', resource: 'conversation:lark-1/c1' }, ACCT = { door: 'channel-reach', resource: 'account:lark-1' }, things = (key, adapterId = 'lark-1') => GM.channelThings({ key, adapterId }), SEEN = { level: 'visible', authority: 'draft' }, acct = row([group('T', SEEN)], [], 'channel-reach', 'account:lark-1'), dash = row([group('T', SEEN)], [], 'channel-reach', '-'), has = (r, thing, about) => GM.admits([r], keep(thing).ask(A), about).ok;
+  ok(!has(acct, CHAT, things('lark-1/c1')) && has(acct, CHAT, things('lark-1/c2')) && has(acct, CHAT, things('')) && !has(acct, ACCT, things('lark-1/c2')) && !has(dash, ACCT, things('')) && !has(dash, null, things('')), 'one chat is kept from it, and the account lets it into the others; the account is, and so is every chat of it; a row with no name in it is asked by what the question names');
+  ok(has(acct, CHAT) && has(dash, ACCT), 'RED (the row is asked for itself alone): the account lets it into the very chat that is kept from it, and a row with no name into everything');
+  const wide = [acct], near = row([share(A, L, SEEN)], [], 'channel-reach', 'conversation:lark-1/c1'), by = (thing, H2 = H) => { const w = keep(thing), rows = H2.heldRows(near, w, { wider: wide, parts: wide.map((r) => r.resource) }); return GM.admits(rows, w.ask(A), things('lark-1/c1')).ok; };
+  ok(!by(CHAT) && !by(ACCT) && by(OTHER), 'the lead\'s own share of one chat, by the account it has: nothing for the one that this chat, or the account, is kept from');
+  ok(same(GM.groupsAt(['T', 'G', GM.markNot('T', CHAT)], things('lark-1/c1')), ['G', GM.markOut('T')]) && same(GM.groupsAt(['T', GM.markNot('T', CHAT)], things('lark-1/c2')), ['T']), 'a list for a judge that cannot be told the thing: that group gives nothing and leaves out all the same');
+  // …red
+  const RM = MK.load(MF, anchored(text(MF), "if (nots.some((ids) => ids.has(e.id))) kept = kept || e; else hits.push(e);", 'hits.push(e);', 'the mark is not read'), 'mark-unread'), loose = ALL.filter((k) => RM.admits(cases[0][1], cases[0][2].ask(k)).ok);
+  ok(same(loose, [L, A, B, C]), 'RED (the judge does not read the mark): the member has it as the others do', loose);
+  const R = without(' && !GM.notForThis(facts, things)', '', 'a share comes to whoever it is kept from'), R2 = without(' && x.from.shares !== false', '', 'whoever shares nothing shares');
+  ok(same(inn(cases[8][1], cases[8][2], R), [L, A, B, C]) && same(inn(cases[11][1], cases[11][2], R2), [A, B, C]), 'RED (a share is not asked): what the lead keeps from a member another one hands it, and whoever may share nothing does', [inn(cases[8][1], cases[8][2], R), inn(cases[11][1], cases[11][2], R2)]);
 }
 report();

@@ -665,25 +665,41 @@ const ONLY_UNNAMED_WORDS = 'this Save would let the child groups of a Task Group
  *    out      the caller is of this archived group, or the group stands above one, and no living group of the caller reaches it
  *    reading  whether the caller is of this group, archived or living, is not known yet (its folder is still being read, or sits on a mount that
  *             does not answer): a row that leaves out THIS group is refused `groups_unreadable`; every other row is judged as if the mark were not there
+ *    not:…    NOT FOR THIS ONE (row B-5418, 主开发 r18278, lane bl-design): the caller is of a team, and whoever leads it has said that this one thing is not for it. It stands BESIDE the group, which is living, in both
+ *             lists: at the team and at each group above it that the caller reaches by the team alone. A row of that thing gives it nothing by that group; every other row is judged as if the mark were not there, and
+ *             an exception over the group covers it still. What the person gave the caller by its own name stands, and so does what everybody has
  *  A word this release does not know is undecided too (`reading`), never «no group».
  *  THE SIGN AND THE WORDS STAND IN THIS FILE ALONE. The verdict takes a marked list as it is; every other reader of such a list (who shares a
  *  group, a list for a page or for an agent, a count) asks `livingOf`: a mark is no group there. */
 const MARK_SIGN = '#';
 const markOut = (id) => `${id}${MARK_SIGN}out`;
 const markReading = (id) => `${id}${MARK_SIGN}reading`;
+/** ONE THING, as a person knows it: a channel's own list, the owner's lines and an approved request of it are one, and so is who is told of it */
+const thingOf = (door, resource) => { const d = door === 'channel-watch' ? 'channel-reach' : str(door); return `${d}:${d === 'channel-reach' ? str(resource).replace(/#(?:request|user)$/, '') : str(resource)}`; };
+const NOT_WORD = `${MARK_SIGN}not:`, ALL_THINGS = '*';
+/** `x` = { door, resource } · the thing as splitGroups answered it · null: every thing there is (a row of the team's record that nobody here can read) */
+const markNot = (id, x) => `${id}${NOT_WORD}${x === null ? ALL_THINGS : typeof x === 'string' ? x : thingOf(x.door, x.resource)}`;
+/** WHAT ONE CHANNEL IS, for such a mark: the conversation and the account it is of. Kept from the account, a member is kept from every chat of it; kept from one chat, it has the others. A rule is a way to give many chats and no thing: none is kept by it */
+const channelThings = ({ key = '', adapterId = '' } = {}) => [...(key ? [`conversation:${key}`] : []), ...(adapterId ? [`account:${adapterId}`] : [])].map((resource) => ({ door: 'channel-reach', resource }));
 /** may this be a Task Group's id at all? One that holds the sign would be read as a mark */
 const holdsMark = (id) => str(id).includes(MARK_SIGN);
-/** a list as it was handed out → `{living, out, reading}`, ids alone, in their order (a list that is none → all empty) */
+/** a list as it was handed out → `{living, out, reading}`, ids alone, in their order, and `not`: [{ id, thing }] (a list that is none → all empty) */
 function splitGroups(list) {
-  const living = [], out = [], reading = [];
+  const living = [], out = [], reading = [], not = [];
   for (const g of Array.isArray(list) ? list : []) {
     if (g === undefined || g === null || g === '') continue;
     const s = String(g), at = s.indexOf(MARK_SIGN);
     if (at < 0) living.push(s);
+    else if (at > 0 && s.startsWith(NOT_WORD, at)) not.push({ id: s.slice(0, at), thing: s.slice(at + NOT_WORD.length) });
     else if (at > 0) (s === markOut(s.slice(0, at)) ? out : reading).push(s.slice(0, at));
   }
-  return { living, out, reading };
+  return { living, out, reading, not };
 }
+const notAgain = (g) => g.not.map((x) => markNot(x.id, x.thing));
+/** a caller's list, as one thing finds it: a group whose lead keeps that thing from it gives nothing and still leaves out, just as an archived one does. For a judge whose rows do not say which thing they are asked for */
+const groupsAt = (list, things) => { const g = splitGroups(list); if (!g.not.length) return list; const its = new Set(things.map((x) => thingOf(x.door, x.resource))), kept = new Set(g.not.filter((x) => x.thing === ALL_THINGS || its.has(x.thing)).map((x) => x.id)); return !kept.size ? list : [...g.living.filter((id) => !kept.has(id)), ...[...kept].map(markOut), ...g.out.map(markOut), ...g.reading.map(markReading)]; };
+/** is this one thing kept from whoever these lists are of (by any team)? `things`: the thing itself, and the wider ones it is part of */
+const notForThis = (facts, things) => { const F = facts && facts[PREPARED] ? facts : factsOf(facts); return F.nots.has(ALL_THINGS) || things.some((x) => F.nots.has(thingOf(x.door, x.resource))); };
 const livingOf = (list) => splitGroups(list).living;
 /** every group, of its own and above, whose exception leaves the caller out: living and archived (one still being read is not known yet) */
 const leaversOf = (own, above = []) => [...new Set([own, above].flatMap((l) => { const g = splitGroups(l); return [...g.living, ...g.out]; }))];
@@ -691,7 +707,7 @@ const leaversOf = (own, above = []) => [...new Set([own, above].flatMap((l) => {
  *  while this says so, as on a membership still being read, and is judged again when the read lands */
 const stillReading = (list) => splitGroups(list).reading.length > 0;
 /** the list without what is still being read. A refusal that stands over it too does not wait on any folder: it is the row's own answer, and is said as such */
-const settledOf = (list) => { const g = splitGroups(list); return [...g.living, ...g.out.map(markOut)]; };
+const settledOf = (list) => { const g = splitGroups(list); return [...g.living, ...g.out.map(markOut), ...notAgain(g)]; };
 /** HOW A READ STILL TO COME MAY END, for a caller's own list and the one above: a thing that is refused now waits for that read only where one of these
  *  would let it through. `gives(id)` / `leavesOut(id)` = does some row give to that group / leave it out (null = it may). To be of a group no row gives to
  *  opens nothing: the caller is taken as not of it. One that a row gives to and none leaves out can only open: it is taken as of it, always. One of both is
@@ -736,7 +752,8 @@ function factsOf(f = {}) {
   // row B-98ea: a LINKED caller (a conversation of a linked VibeSpace, as that one states it) carries `peer` — its link id. A malformed one is
   // kept as a link id no entry can hold, so it can never be read as «no link» (a local caller)
   const peer = f.peer === undefined || f.peer === null ? null : PEER_LINK_RE.test(String(f.peer)) ? String(f.peer) : '!';
-  return { keys, groups, inherited, marks, unreadable: !!f.groupsUnreadable || badLineage, forkPending: !!f.forkPending, forkOf: f.forkOf ? String(f.forkOf) : null, peer, nobody: !!f.nobody };
+  const nots = new Map(); for (const { id, thing } of [...own.not, ...above.not]) nots.set(thing, (nots.get(thing) || new Set()).add(id));
+  return { keys, groups, inherited, marks, nots, unreadable: !!f.groupsUnreadable || badLineage, forkPending: !!f.forkPending, forkOf: f.forkOf ? String(f.forkOf) : null, peer, nobody: !!f.nobody };
 }
 const SPECIFIC = Object.freeze({ conversation: 2, group: 1, everyone: 0, peer: -1 });   // row B-98ea: a linked VibeSpace's entry ranks below every local one (it is only ever judged alone)
 /** How SPECIFIC an admission's kind is — its own › a Task Group's › All agents' (B-3190 follow-up: the automation keys' pick
@@ -746,9 +763,9 @@ const SPECIFIC = Object.freeze({ conversation: 2, group: 1, everyone: 0, peer: -
 const specificityOf = (kind, inherited = false) => (typeof kind === 'string' && Object.prototype.hasOwnProperty.call(SPECIFIC, kind) ? SPECIFIC[kind] - (inherited === true && kind === 'group' ? 0.5 : 0) : -1);
 /** ONE row against the caller → `{state:'ok', hits}` | `{state:'excepted', entry}` | `{state:'unreadable'}` |
  *  `{state:'unknown', why}` | `{state:'no'}`. */
-function judgeRow(raw, F) { return judgePrepared(normRow(raw), F); }
+function judgeRow(raw, F, things) { return judgePrepared(normRow(raw), F, things); }
 /** ONE row ALREADY normalised (`normRow`'s answer, kept by its reader — lane grants-read-is-a-lookup) against the caller. */
-function judgePrepared(n, F) {
+function judgePrepared(n, F, things = null) {
   if (!n || !n.ok) return { state: 'unknown', why: n ? n.why : 'not a row' };
   const row = n.row;
   // lane lg-group-parents (the U1 verdict): rule ④ holds IN THE MODEL — the group-visibility door never inherits, whatever its
@@ -773,27 +790,30 @@ function judgePrepared(n, F) {
   }
   const hits = [];
   let groupUndecided = false, onlyHeld = null;   // the chain's cure (B): the «仅本组» entry that held this caller (a child) out
+  const nots = F.nots && F.nots.size ? [ALL_THINGS, ...(things || [row]).map((x) => thingOf(x.door, x.resource))].map((x) => F.nots.get(x)).filter(Boolean) : []; let kept = null;   // row B-5418: what the team's lead keeps from this one
   for (const e of row.to) {
     if (e.kind === 'peer') { if (peerCaller && e.peer === F.peer && (e.of === 'everyone' ? F.keys.size > 0 : F.keys.has(e.key))) hits.push(e); continue; }
     if (peerCaller) continue;
     if (e.kind === 'everyone') { if (F.keys.size) hits.push(e); }
     else if (e.kind === 'conversation') { if (F.keys.has(e.key)) hits.push(e); }
     else if (ofTeam(e)) { if (e.kind === 'member' ? F.keys.has(e.key) : F.unreadable) groupUndecided = true; }   // a place in a team lets nobody in by itself. One that still stands here was not worked out: the teams, or whoever shared it, cannot be read now, and that is no «no»
-    else if (e.kind === 'group') { if (F.groups.has(e.id) || (!e.only && toInherited && toInherited.has(e.id))) hits.push(e); else { if (e.only && !onlyHeld && toInherited && toInherited.has(e.id)) onlyHeld = e; if (F.unreadable) groupUndecided = true; } }   // lane lg-group-parents rule ②: «含子组» unless «仅本组»
+    else if (e.kind === 'group') { if (F.groups.has(e.id) || (!e.only && toInherited && toInherited.has(e.id))) { if (nots.some((ids) => ids.has(e.id))) kept = kept || e; else hits.push(e); } else { if (e.only && !onlyHeld && toInherited && toInherited.has(e.id)) onlyHeld = e; if (F.unreadable) groupUndecided = true; } }   // lane lg-group-parents rule ②: «含子组» unless «仅本组»
   }
   if (hits.length) return exceptUndecided ? { state: 'unreadable', row, ...(reading ? { entry: reading } : {}) } : { state: 'ok', row, hits: hits.sort((a, b) => SPECIFIC[b.kind] - SPECIFIC[a.kind]) };
   if (groupUndecided) return { state: 'unreadable', row };
-  return { state: 'no', row, ...(onlyHeld ? { only: onlyHeld } : {}) };
+  return { state: 'no', row, ...(kept ? { kept } : onlyHeld ? { only: onlyHeld } : {}) };
 }
 /**
  * May this caller use what `rows` grant? → `{ok:true, via:'conversation'|'group'|'everyone', row, entry, hits}` (the
  * most SPECIFIC admitting entry is named: its own > a group's > everyone; `hits` = every admitting `{row, entry}`, for a
  * door that combines settings, e.g. MAX of tiers) | `{ok:false, code, row?, entry?, why?}` — `entry` on `excepted` is
  * the exception that decided (the door names it and where it is lifted).
+ * `things` (row B-5418): WHAT THE QUESTION IS ABOUT, [{ door, resource }], the thing itself and the wider ones it is part of. It is asked for one reason alone: the lead of a team keeps one thing from a member, and the row that
+ * would let that one in may be a wider thing's (the account's, for one chat), or one made for the question with no name in it ('-'). Unsaid: each row's own.
  */
-function admits(rows, facts = {}) {
+function admits(rows, facts = {}, things = null) {
   const F = facts && facts[PREPARED] ? facts : factsOf(facts);
-  return verdictOf((Array.isArray(rows) ? rows : rows ? [rows] : []).map((raw) => (raw && raw[PREPARED] ? judgePrepared(raw, F) : judgeRow(raw, F))), F);
+  return verdictOf((Array.isArray(rows) ? rows : rows ? [rows] : []).map((raw) => (raw && raw[PREPARED] ? judgePrepared(raw, F, things) : judgeRow(raw, F, things))), F);
 }
 /** A READ IS A LOOKUP (lane grants-read-is-a-lookup — the hub's channel reach walk re-normalised every grant at every check,
  *  2.5 M normalisations a walk): a reader that judges the same row again and again keeps `prepareRow(row)` (normRow's answer,
@@ -814,16 +834,21 @@ function prepareFacts(facts = {}, prev = null) {
   return F;
 }
 const FACTS_OF = Symbol('grant-model.facts-of');
+/** does any team keep anything from this asker? (a judge asked very often names the things only then) */
+const keptAny = (F) => !!(F && F.nots && F.nots.size);
+/** …and the resources of one door whose name begins so (every chat of an account), that some team keeps from it */
+const keptUnder = (F, door, head) => (keptAny(F) ? [...F.nots.keys()].filter((k) => k.startsWith(`${door}:${head}`)).map((k) => k.slice(door.length + 1)) : []);
 function verdictOf(judged, F) {
   if (F.nobody) return { ok: false, code: 'not_granted' };   // row B-0848: a terminal whose program went on with a conversation that is not its own is NOBODY: no row reaches it, All agents' neither (src/window-standing.js)
   const hits = [];
-  let excepted = null, unknown = null, unreadable = null, onlyHeld = null;
+  let excepted = null, unknown = null, unreadable = null, onlyHeld = null, kept = null;
   for (const j of judged) {
     if (j.state === 'ok') for (const e of j.hits) hits.push({ row: j.row, entry: e });
     else if (j.state === 'excepted') excepted = excepted || j;
     else if (j.state === 'unreadable') unreadable = unreadable || j;
     else if (j.state === 'unknown') unknown = unknown || j;
     else if (j.state === 'no' && j.only) onlyHeld = onlyHeld || j;   // the chain's cure (B)
+    else if (j.state === 'no' && j.kept) kept = kept || j;
   }
   if (hits.length) {
     // lane lg-group-parents (the U1 read, 8): among group hits the caller's OWN group is named before a parent's; a verdict
@@ -838,7 +863,8 @@ function verdictOf(judged, F) {
   if (excepted) return { ok: false, code: 'excepted', row: excepted.row, entry: excepted.entry, ...(excepted.inherited ? { inherited: true } : {}), ...(excepted.archived ? { archived: true } : {}) };
   if (F.forkPending) return { ok: false, code: 'fork_pending' };
   // the chain's cure (B): a child held out by a «仅本组» entry is told THAT (`only` = the entry, `row` = its row) — never a bare «not granted»
-  return { ok: false, code: 'not_granted', ...(onlyHeld ? { only: onlyHeld.only, row: onlyHeld.row } : {}) };
+  // (row B-5418: …and what the lead of its team keeps from it says so, `kept` = the group by which it would have it: it is no exception of the owner's)
+  return { ok: false, code: 'not_granted', ...(kept ? { kept: kept.kept, row: kept.row } : onlyHeld ? { only: onlyHeld.only, row: onlyHeld.row } : {}) };
 }
 /** the chain's cure (B — the owner's «a refusal names its door; what a grant admits is said»): the words a door adds to a verdict
  *  its LINEAGE decided, '' when it did not — an admit through a parent, an exception reached through a parent, a child held out
@@ -851,8 +877,13 @@ const LINEAGE_WORDS = Object.freeze({
   archived: (n) => `left out through the archived Task Group "${n}": an archived group gives nothing and still leaves its conversations out; the owner lifts it in this grant's Except list`,
   archivedAbove: (n) => `left out through the Task Group "${n}", which stands above its own: an archived group on that road gives nothing and still leaves its conversations out; the owner lifts it in this grant's Except list`,
 });
+/** row B-5418: what the lead of its team keeps from one member. No list of the owner's says it, so no list is where it is lifted */
+const KEPT_WORDS = 'the lead of its team keeps it from this conversation: whoever leads the team may let it have it again (vibespace-team), and so may the owner on the team\'s page';
+/** …and what a card says that asks the owner for it all the same: a line of its own, translated */
+const KEPT_LINE = 'The lead of this conversation\'s team keeps this from it. What you allow here stands all the same.';
 function lineageWords(v, nameOf = null) {
   if (!v || typeof v !== 'object') return '';
+  if (v.ok === false && v.code === 'not_granted' && v.kept) return KEPT_WORDS;
   const nm = (e) => { const id = e && e.id; let n = null; try { n = typeof nameOf === 'function' ? nameOf(id) : null; } catch { n = null; } return String(n || id || '?'); };
   if (v.ok === true && v.inherited && v.entry && v.entry.kind === 'group') return LINEAGE_WORDS.through(nm(v.entry));
   if (v.ok === false && v.code === 'excepted' && v.archived && v.entry) return v.inherited ? LINEAGE_WORDS.archivedAbove(nm(v.entry)) : LINEAGE_WORDS.archived(nm(v.entry));   // B-96a4: before the next line, which knows no archive
@@ -1425,9 +1456,9 @@ const LEGACY = Object.freeze({
 });
 
 module.exports = {
-  LINEAGE_WORDS, lineageWords, archivedWords, unreadWhy, readingWords, READING_WORDS,   // the chain's cure (B)
+  LINEAGE_WORDS, KEPT_WORDS, KEPT_LINE, lineageWords, archivedWords, unreadWhy, readingWords, READING_WORDS,   // the chain's cure (B)
   COPY_WORDS, copyWords,   // row B-f7b2
-  markOut, markReading, holdsMark, splitGroups, livingOf, leaversOf, stillReading, settledOf, readEnds, groupsAsNow,   // B-96a4: an archived Task Group in a caller's lists
+  markOut, markReading, markNot, notForThis, keptAny, keptUnder, channelThings, groupsAt, holdsMark, splitGroups, livingOf, leaversOf, stillReading, settledOf, readEnds, groupsAsNow,   // B-96a4: an archived Task Group in a caller's lists
   DOORS, PRINCIPAL_KINDS, TEAM_KINDS, TEAM_DOORS, ofTeam, placeOf, WORKED_WORDS, meetEntry, saysOf, REFUSALS, WRITE_REFUSALS, LIST_MAX, ENTRY_FIELDS, GROUP_ID_RE, CONVERSATION_KEY_RE, PEER_LINK_RE, PEER_OF, RESOURCE_SHAPES, resourceShapeOk, HOST_TOKEN_RE, HOSTS_MAX, hostListOf, PUBLIC_SUFFIXES, COMMANDS_MAX, commandListOf, commandKeyOf, scopeListOf,
   rowFieldsOf, blobOf, BLOB_MAX,   // lane lg-group-parents B-526c: what a channel row carries
   API_WINDOW_CLASSES, apiWindowsOf,   // r5730 / r5731: a conversation's hour windows on a channel-api entry
