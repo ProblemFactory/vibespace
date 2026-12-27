@@ -624,11 +624,16 @@ function readTurnSigs(req, res, route, s, groups, { boundMs } = {}) {
  *  asked again while the claims still stand, IN WHAT IS LEFT OF THAT SECOND (主开发 r17856: the hook gives up at 3 s, and then the turn goes without any context), and that entry, told that they are answered,
  *  waits for nothing more. A read that throws is one that was not made: the prompt is answered all the same, once, and gives the claims back */
 const OWED_CLAIM_MS = 1000;
+/** …AND NO MORE THAN WHAT THE WAITS BEFORE IT LEFT: who is a member, the Context read and the groups' logs each have a bound of their own, and one behind the other they and this one come to more than the
+ *  hook's 3 s. So the call has one clock from its first entry on, and the last wait takes what is left of it (none: the claims are made and not waited for) */
+const TURN_WAITS_MS = OWED_CLAIM_MS + 1800;
+const turnWaits = new WeakMap();   // request → when its waits are over
+function waitLeft(req) { if (!turnWaits.has(req)) turnWaits.set(req, performance.now() + TURN_WAITS_MS); return Math.max(0, turnWaits.get(req) - performance.now()); }
 const owedClaimed = new WeakSet();
 function claimOwedFirst(req, res, route, s, id) {
   if (owedClaimed.has(req)) return false;
-  const end = performance.now() + OWED_CLAIM_MS, left = () => ({ boundMs: Math.max(0, end - performance.now()) });
-  let p = null; try { const jm = getJobs && getJobs(); p = jm && jm.ready && typeof jm.claimOwed === 'function' ? jm.claimOwed(jobsCaller(s, id).conversationId, TC.CLAIM_TAG, { timeoutMs: OWED_CLAIM_MS }) : null; } catch { p = null; }
+  const bound = Math.min(OWED_CLAIM_MS, waitLeft(req)), end = performance.now() + bound, left = () => ({ boundMs: Math.max(0, end - performance.now()) });
+  let p = null; try { const jm = getJobs && getJobs(); p = jm && jm.ready && typeof jm.claimOwed === 'function' ? jm.claimOwed(jobsCaller(s, id).conversationId, TC.CLAIM_TAG, { timeoutMs: bound }) : null; } catch { p = null; }
   if (!p) return false;
   owedClaimed.add(req);
   p.then(({ tell }) => {
@@ -883,6 +888,7 @@ app.get('/api/agent/task-context', function taskContextRoute(req, res) {
     const who = standing().answers(req, s), start = who === 'start' || (who === 'own' && s._nextWaits === true);
     if (who === 'other' && !s._nobody) return res.json({ success: true, context: capInline(sessionToolsIntro(enabledTools(), { browserVariant: rungOf(s), browserSet: browserSetFacts(s), browserDisplay: browserDisplayFacts(s), fileTools: fileToolsOf(s) }) || '') });
     if (who !== 'own' && !start) { const w = WS.standsAt(s); standing().saysOnce(s, w); return res.json({ success: true, context: standingWords(w) }); }
+    waitLeft(req);
     if (readMembership(req, res, taskContextRoute, s, id)) return;   // B-55dc: the deciding door's first reads, then again
     const key = sessionStatusKey(s, id);
     const groups = tasks.groupsForSession({ sessionKey: key, cwd: s.cwd, hostId: s.host || null, initialGroupId: s._initialGroupId, initialGroupIds: s._initialGroupIds, asStart: start });
@@ -1047,7 +1053,7 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) {
     if (who === 'other') return res.json({ success: true, context: '' });
     if (who !== 'own') { const w = WS.standsAt(s); return res.json({ success: true, context: w && standing().saysOnce(s, w) ? standingWords(w) : '' }); }
     if (s._nextWaits && !waitingOnly) { firstOfNext.add(req); require('./server/conversation-ops.js').firstPrompt(id, s); }
-    askGroupLogs(req, s);
+    waitLeft(req); askGroupLogs(req, s);
     if (readMembership(req, res, promptContextRoute, s, id)) return;   // B-55dc: who is a member FIRST (the deciding door), then again
     // lane task-group-fanout: the Context read FIRST (off the loop, bounded) — the route is entered again once it settled,
     // and nothing above this line consumed anything

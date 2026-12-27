@@ -193,7 +193,7 @@
   "key": "jobs · src/jobs.js · JobManager.claimOwed > take · _saveNotifs()",
   "verdict": "waits",
   "why": "a prompt's answer that tells a notice owed a wake waits off the loop for its stamp, one second at most",
-  "at": "src/agent-routes.js:jm.claimOwed(jobsCaller(s, id).conversationId, TC.CLAIM_TAG, { timeoutMs: OWED_CLAIM_MS })",
+  "at": "src/agent-routes.js:jm.claimOwed(jobsCaller(s, id).conversationId, TC.CLAIM_TAG, { timeoutMs: bound })",
   "branch": "src/jobs.js:if (!landed || monoNow() >= end || !take()) return { landed, tell };",
   "stops": "the prompt's answer, until the claim lands or its bound"
  },

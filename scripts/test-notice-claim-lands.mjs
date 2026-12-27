@@ -43,6 +43,7 @@ const BOUND = 'const OWED_CLAIM_MS = 1000;', ROOMY = [BOUND, 'const OWED_CLAIM_M
 const ROUTES = copyOf(AP, [ROOMY], 'the answer\'s bound');
 // …and the legs that ask whether all of it stays inside ONE bound have one of a second and a half, and look 0.4 s behind it
 const WIDER = [BOUND, 'const OWED_CLAIM_MS = 1500;'], ROUTES_WIDER = copyOf(AP, [WIDER], 'a bound of a second and a half'), LATE_MS = 1900;
+const WHOLE_MS = 600, CLOCK = ['const TURN_WAITS_MS = OWED_CLAIM_MS + 1800;', 'const TURN_WAITS_MS = ' + WHOLE_MS + ';'], ROUTES_SHORT = copyOf(AP, [CLOCK], 'a short clock for the whole call');
 const PLACED = 'a throw of this suite'; process.on('unhandledRejection', (e) => { if (!e || e.message !== PLACED) throw e; });   // (the red copies that catch nothing)
 let seq = 0;
 
@@ -181,6 +182,12 @@ const SCENES = {
     let late = false; const t = setTimeout(() => { late = true; }, LATE_MS), p = H.answer().then((x) => { clearTimeout(t); return x; }); await until(() => H.stand.applied(NOTES).includes('hold'), 'the claim met the hold'); await sleep(600); H.let();
     const a = await p; return { late, got: got.join(), told: count(a.context, 'WORD-ONE') };
   }),
+  // the reads before the claim take most of what one call may wait for (its clock made short: WHOLE_MS): what the claim is given is what they left
+  whole: (o = {}, start = false) => on(async (mk) => {
+    let took = 0, n = 0, given = null; const member = (_h, { boundMs = null }) => { if (++n !== 1) return null; const t = performance.now(); return sleep(WHOLE_MS / 2).then(() => { took = performance.now() - t; return boundMs; }); };
+    const H = mk({ A: ROUTES_SHORT, member, ...o }), claim = H.jm.claimOwed.bind(H.jm); H.jm.claimOwed = (c, t, x) => { given = x.timeoutMs; return claim(c, t, x); };
+    H.goLive(); await H.put('WORD-ONE', OWED); H.hold(); const a = await (start ? H.begin() : H.answer()); H.let(); return { given, took, fits: given !== null && given + took <= WHOLE_MS, told: count(a.context, 'WORD-ONE') };
+  }),
   // what throws behind the wait: one of the two reads, or the wait itself
   throws: (o = {}, where = 'members') => on(async (mk) => {
     const at = (name) => { let n = 0; return () => { if (++n === 2 && where === name) throw new Error(PLACED); return null; }; }, H = mk({ member: at('members'), sigs: at('context'), ...o }); H.goLive(); await H.put('WORD-ONE', OWED);
@@ -257,6 +264,8 @@ const ROWS = [
   ['newcomer', 'newcomer', '⑤ one that comes during the wait is claimed and waited for as well: both are on the disk before the answer tells them', (r) => r.file === 'carry,carry' && r.told.join() === '1,1'],
   ['one-bound', 'oneBound', '⑤ …all within the one bound: a newcomer that is claimed late gets what is left of it', (r) => !r.late && r.told.join() === '1,1'],
   ['reads', 'reads', '⑤ …and so do the two reads that are asked again: folders that do not answer hold the prompt no longer', (r) => !r.late && r.got === 'members what is left,context what is left' && r.told === 1],
+  ['whole', 'whole', '⑤ …nor does all that a prompt waits for one behind the other: the claim is given what the reads before it left, and the prompt has its context', (r) => r.fits && r.told === 1],
+  ['wholeStart', 'wholeStart', '…a session\'s start as well', (r) => r.fits && r.told === 1],
   ...['throws', 'throwsContext', 'throwsWait'].map((s) => [s, s, `⑤ ${s === 'throws' ? 'who is a member' : s === 'throwsContext' ? 'the Context read' : 'the wait itself'} throws behind the wait: the prompt is answered all the same, and tells it once`, (r) => r.answered && r.told === 1 && r.delivery]),
   ['second', 'second', '⑤ a second prompt during the wait does not wait and does not tell it; the first one does, once', (r) => r.early && r.told.join() === '1,0'],
   ['left-out', 'leftOut', '⑤ one that the answer has no room for is free again, on the disk too: the hub killed behind that answer, the next start wakes the conversation for it', (r) => r.told === 0 && r.file === 'free' && r.posts === 1],
@@ -274,7 +283,7 @@ const ROWS = [
   ['resumed', 'resumed', '④ a hand-over that goes as the conversation is resumed ends the hour\'s count too: what is refused before it and after it is not added up', (r) => r.went && r.posts === 1 && r.first < 60 && r.again < 60 && r.first + r.again > 60 && r.said === 0],
   ['renamed', 'renamed', '④ the conversation goes on under another id while the disk refuses: the item of the earlier one is closed, and the next refusal says it of the new one', (r) => r.said === 'the earlier id,the new id' && r.shut.includes('nothing waits') && r.posts === 0],
 ];
-SCENES.pressRides = (o) => SCENES.press(o, RIDES); SCENES.refusedTurn = (o) => SCENES.refused(o, true); SCENES.start = (o) => SCENES.answer(o, true); SCENES.throwsContext = (o) => SCENES.throws(o, 'context'); SCENES.throwsWait = (o) => SCENES.throws(o, 'wait');
+SCENES.pressRides = (o) => SCENES.press(o, RIDES); SCENES.refusedTurn = (o) => SCENES.refused(o, true); SCENES.start = (o) => SCENES.answer(o, true); SCENES.wholeStart = (o) => SCENES.whole(o, true); SCENES.throwsContext = (o) => SCENES.throws(o, 'context'); SCENES.throwsWait = (o) => SCENES.throws(o, 'wait');
 const redsOf = (s, r) => ROWS.filter(([, x, , f]) => x === s && !f(r)).map(([k]) => k);
 const attempt = async (s, o) => { try { return await SCENES[s](o); } catch (e) { return { threw: (e && e.message) || String(e) }; } };
 
@@ -335,6 +344,8 @@ const COPIES = [
   ['a session\'s start does not wait', () => ({ A: copyOf(AP, [ROOMY, ['    if (!start && claimOwedFirst(req, res, taskContextRoute, s, id)) return;', '']], 'start') }), 'start', ['start']],
   ['every start waits', () => ({ A: copyOf(AP, [ROOMY, ['    if (!start && claimOwedFirst(', '    if (claimOwedFirst(']], 'every start') }), 'next', ['next']],
   ['each newcomer with a bound of its own', () => J([['this.whenClaimOnDisk({ timeoutMs: Math.max(0, end - monoNow()) })', 'this.whenClaimOnDisk({ timeoutMs })'], ['if (!landed || monoNow() >= end || !take())', 'if (!landed || !take())']], 'fresh'), 'oneBound', ['one-bound']],
+  ['the claim with a second of its own', () => ({ A: copyOf(AP, [CLOCK, ['const bound = Math.min(OWED_CLAIM_MS, waitLeft(req)), end', 'const bound = OWED_CLAIM_MS, end']], 'a second of its own') }), 'whole', ['whole']],
+  ['a session\'s start whose clock begins at the claim', () => ({ A: copyOf(AP, [CLOCK, ['    waitLeft(req);\n    if (readMembership(req, res, taskContextRoute', '    if (readMembership(req, res, taskContextRoute']], 'a late clock') }), 'wholeStart', ['wholeStart']],
   ['the two reads with their own bounds', () => ({ A: copyOf(AP, [WIDER, ['left = () => ({ boundMs: Math.max(0, end - performance.now()) });', 'left = () => ({});']], 'own bounds') }), 'reads', ['reads']],
   ...['throws', 'throwsContext'].map((s) => [`a throw caught by nobody (${s})`, () => ({ A: copyOf(AP, [ROOMY, ['try { waits = read(); } catch (err) {', 'waits = read(); if (waits === null) { const err = waits;']], 'uncaught') }), s, [s]]),
   ['a wait that breaks off with its throw', () => J([['} } catch (e) { this.d.log(`[jobs] ${cid}: the wait for a claim broke off', '} } catch (e) { if (e) throw e; this.d.log(`[jobs] ${cid}: the wait for a claim broke off']], 'broke off'), 'throwsWait', ['throwsWait']],
