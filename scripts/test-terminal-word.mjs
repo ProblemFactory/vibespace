@@ -185,8 +185,8 @@ process.on('disconnect', () => process.exit(0));
   let n = 0;
   const start = async (file, { retry = false } = {}) => {
     const d = path.join(scratch, `w${++n}`); fs.mkdirSync(d); const env = { PATH: process.env.PATH, HOME: d, ...(retry ? { VIBESPACE_REMOTE_RETRY: '1' } : {}) };
-    const ch = spawn(process.execPath, ['--require', PRE, file, path.join(d, 't1.buf'), path.join(d, 't1.json'), '/bin/sh', '-c', 'x'], { cwd: d, env, stdio: ['pipe', 'pipe', 'pipe', 'ipc'] }); ch.stdout.resume(); ch.stderr.resume(); const over = new Promise((r) => ch.once('close', r));
-    const ask = (m) => new Promise((resolve) => { ch.once('message', resolve); ch.once('close', () => resolve(null)); ch.send(m); }); return { d, ask, over, end: async () => { if (ch.connected) ch.disconnect(); await over; } };
+    const ch = spawn(process.execPath, ['--require', PRE, file, path.join(d, 't1.buf'), path.join(d, 't1.json'), '/bin/sh', '-c', 'x'], { cwd: d, env, stdio: ['pipe', 'pipe', 'pipe', 'ipc'] }); ch.stdout.resume(); ch.stderr.resume(); const over = new Promise((r) => ch.once('exit', r));   // (its end, not its «close»: that one never comes for a child whose channel was let go here)
+    const ask = (m) => new Promise((resolve) => { ch.once('message', resolve); ch.once('exit', () => resolve(null)); ch.send(m); }); return { d, ask, over, end: async () => { if (ch.connected) ch.disconnect(); await over; } };
   };
   const told = (r) => (r && r.record ? shown(P.saysIn(r.record.told, 'codex')) : 'no record');
   const w = await start(path.join(REPO, WRAP)), birth = (await w.ask({ says: 'x' })).record, first = await w.ask({ says: `a${ASKS}b` }), again = await w.ask({ says: ASKS }), soon = await w.ask({ says: WORKS }), late = await w.ask({ pass: 300 }), theirs = await WF.toldOf(w.d, 't1'), gone = await WF.toldOf(w.d, 'nobody'); fs.writeFileSync(path.join(w.d, 'half.json'), '{"told":['); const half = await WF.toldOf(w.d, 'half');

@@ -14,6 +14,7 @@
 //     (the row opened first, its words whole), and nothing is wider than the phone
 //   ⑤ it goes on: the item goes by itself
 //   ⑥ a menu that the person opened: the list says it, and no item comes. A key typed into a terminal that waits begins its minute anew
+//   ⑧ (unit 3) a Codex terminal, by what it tells its terminal in the output: a second stand-in program prints the published line, once, and the list has its word, over the restart of the hub too, and its item. No real Codex ran
 //   ⑦ two terminals in one window: the tab of the one behind carries its dot; one is taken out again, and each title bar has its word
 //
 // Run: node scripts/test-terminal-waits-page.mjs — VS_UI_SHOTS_DIR=<dir> keeps the pictures. Without Chrome it is skipped; without dtach it is red.
@@ -57,7 +58,17 @@ const look = () => { let text; try { text = fs.readFileSync(scene, 'utf8'); } ca
   fs.writeFileSync(rec, JSON.stringify({ pid: process.pid, sessionId: first.id, cwd: process.cwd(), startedAt: began, procStart: start, version: '2.1.358', kind: 'interactive', entrypoint: 'cli', ...s.says })); };
 look(); setInterval(look, 50); process.stdin.resume(); console.log(name + ' is open');
 `;
-const PEOPLE = { harbor: { name: 'Harbor notes', id: 'c0ffee1c-0000-4000-8000-0000000000a1' }, pier: { name: 'Pier notes', id: 'c0ffee1c-0000-4000-8000-0000000000a2' } };
+const TELLS = `#!${process.execPath}
+const fs = require('fs'), path = require('path');
+if (process.argv.includes('--version')) { console.log('codex-cli 0.177.3'); process.exit(0); }
+const name = path.basename(process.cwd()), scene = path.join(${J(SCENES)}, name + '.json'); let last = '';
+if (!process.stdout.isTTY || !fs.existsSync(scene)) process.exit(1);
+const look = () => { let s; try { s = JSON.parse(fs.readFileSync(scene, 'utf8')); } catch { return; } if (!s.tells || s.tells === last) return; last = s.tells; process.stdout.write('\\x1b]7501;' + last + '\\x1b\\\\'); };
+look(); setInterval(look, 50); process.stdin.resume(); console.log(name + ' is open');
+`;
+const PEOPLE = { harbor: { name: 'Harbor notes', id: 'c0ffee1c-0000-4000-8000-0000000000a1' }, pier: { name: 'Pier notes', id: 'c0ffee1c-0000-4000-8000-0000000000a2' }, quay: { name: 'Quay notes', id: 'c0ffee1c-0000-4000-8000-0000000000a3', backend: 'codex' } };
+/** …and the program of quay tells its terminal this, once */
+const tell = (word) => { const fp = path.join(SCENES, 'quay.json'); fs.writeFileSync(fp + '.new', J({ id: PEOPLE.quay.id, tells: word })); fs.renameSync(fp + '.new', fp); };
 /** the program of `who` says this from now on. `ago`: how long the word stands already, by the record's own time → that time */
 function say(who, status, { waitingFor = null, ago = 0 } = {}) {
   const at = Date.now() - ago, says = status ? { status, ...(waitingFor ? { waitingFor } : {}), updatedAt: at, statusUpdatedAt: at } : {};
@@ -73,7 +84,7 @@ else await (async () => {
   try {
     const home = path.join(ROOT, 'home'); for (const d of ['.claude/projects', '.claude/sessions', '.config', '.vibespace']) fs.mkdirSync(path.join(home, d), { recursive: true });
     const wt = path.join(ROOT, 'wt'), BIN = path.join(ROOT, 'bin'); fs.mkdirSync(BIN, { recursive: true }); fs.mkdirSync(SCENES, { recursive: true });
-    fs.writeFileSync(path.join(BIN, 'claude'), STUB, { mode: 0o755 });
+    fs.writeFileSync(path.join(BIN, 'claude'), STUB, { mode: 0o755 }); fs.writeFileSync(path.join(BIN, 'codex'), TELLS, { mode: 0o755 });
     execFileSync('git', ['-C', repo, 'worktree', 'add', '--detach', wt, 'HEAD'], { stdio: 'ignore', timeout: 120000 });
     for (const f of ['src', 'public', 'server.js', 'package.json']) { fs.rmSync(path.join(wt, f), { recursive: true, force: true }); fs.cpSync(path.join(repo, f), path.join(wt, f), { recursive: true }); }
     fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
@@ -83,25 +94,25 @@ else await (async () => {
     fs.cpSync(path.join(repo, 'data', 'bin'), path.join(wt, 'data', 'bin'), { recursive: true });   // the tracked wrappers
 
     const PORT = await freePort(), BASE = `http://127.0.0.1:${PORT}`;
-    const boot = (log) => startHub({ root: ROOT, tree: wt, port: PORT, log, env: { ...strippedEnv(), ...VNC_ENV, PATH: BIN + ':' + (process.env.PATH || ''), CLAUDE_CMD: path.join(BIN, 'claude'), HOME: home, VIBESPACE_SKIP_AGENT_HOOKS: '1', VS_NO_REAL_CLI: '1', VIBESPACE_PASSWORD: '' } });
+    const boot = (log) => startHub({ root: ROOT, tree: wt, port: PORT, log, env: { ...strippedEnv(), ...VNC_ENV, PATH: BIN + ':' + (process.env.PATH || ''), CLAUDE_CMD: path.join(BIN, 'claude'), CODEX_CMD: path.join(BIN, 'codex'), HOME: home, VIBESPACE_SKIP_AGENT_HOOKS: '1', VS_NO_REAL_CLI: '1', VIBESPACE_PASSWORD: '' } });
     const ready = (h) => until(() => h.log().includes('Ready.'), 60000);
     hub = boot('hub');
     if (!ok(!!(await ready(hub)), 'the hub of this tree is up', hub.log().slice(-800))) return;
     const items = async () => { const r = await (await fetch(`${BASE}/api/user-todos`)).json(); return [...r.todos.open, ...r.todos.resolved].filter((i) => i.action && i.action.type === 'terminal-waits'); };
     const openItems = async () => (await items()).filter((i) => i.status === 'open');
 
-    // ── two terminals ──
+    // ── two terminals, and one of the other program ──
     const frames = []; const ctl = new WebSocket(`ws://127.0.0.1:${PORT}/ws`); sockets.add(ctl);
     ctl.on('message', (d) => { try { const m = JSON.parse(String(d)); if (m.type === 'created' || m.type === 'error') frames.push(m); } catch { } });
     await new Promise((r, e) => { ctl.on('open', r); ctl.on('error', e); });
     for (const who of Object.keys(PEOPLE)) {
       say(who, null); const cwd = path.join(CONV, who); fs.mkdirSync(cwd, { recursive: true });
-      ctl.send(J({ type: 'create', backend: 'claude', mode: 'terminal', cwd, cols: 80, rows: 24, reqId: who, sessionName: PEOPLE[who].name }));
+      ctl.send(J({ type: 'create', backend: PEOPLE[who].backend || 'claude', mode: 'terminal', cwd, cols: 80, rows: 24, reqId: who, sessionName: PEOPLE[who].name }));
       const made = await until(() => frames.find((m) => m.type === 'created' && m.reqId === who), 20000); PEOPLE[who].sid = made ? made.sessionId : null; PEOPLE[who].cwd = cwd;
     }
-    const H = PEOPLE.harbor, P = PEOPLE.pier;
-    if (!ok(!!H.sid && !!P.sid, 'two terminals run, each with the stand-in program', { frames: frames.slice(-3), log: hub.log().slice(-600) })) return;
-    ok(!!(await until(() => fs.readdirSync(path.join(home, '.claude/sessions')).length === 2, 15000)), '…and each wrote its own record');
+    const H = PEOPLE.harbor, P = PEOPLE.pier, Q = PEOPLE.quay;
+    if (!ok(!!H.sid && !!P.sid && !!Q.sid, 'three terminals run, each with its stand-in program', { frames: frames.slice(-3), log: hub.log().slice(-600) })) return;
+    ok(!!(await until(() => fs.readdirSync(path.join(home, '.claude/sessions')).length === 2, 15000)), '…and the two that keep a record wrote their own');
 
     // ── the browser ──
     const CDP = await freePort(), xdg = path.join(ROOT, 'xdg'); fs.mkdirSync(xdg, { mode: 0o700 });
@@ -148,13 +159,16 @@ else await (async () => {
 
     const D = await client(first.webSocketDebuggerUrl);
     if (!ok(await D.boot(), 'a page 1280 wide is up')) return;
-    for (const who of ['pier', 'harbor']) await D.ev(`(app.attachSession(${J(PEOPLE[who].sid)}, ${J(PEOPLE[who].name)}, ${J(PEOPLE[who].cwd)}, { mode: 'terminal', backend: 'claude' }), true)`);
-    ok(!!(await until(() => D.ev(`!!(${winOf('harbor')}) && !!(${winOf('pier')})`), 15000)), 'both have a window on it');
+    for (const who of ['quay', 'pier', 'harbor']) await D.ev(`(app.attachSession(${J(PEOPLE[who].sid)}, ${J(PEOPLE[who].name)}, ${J(PEOPLE[who].cwd)}, { mode: 'terminal', backend: ${J(PEOPLE[who].backend || 'claude')} }), true)`);
+    ok(!!(await until(() => D.ev(`!!(${winOf('harbor')}) && !!(${winOf('pier')}) && !!(${winOf('quay')})`), 15000)), 'each has a window on it');
     await list(D);
 
     console.log('⓪ nothing is known yet');
     const s0 = await shows(D, 'harbor', 'running', null);
     ok(s0.ok && s0.last.tip.includes('VibeSpace cannot tell whether it works or waits'), 'a record without a word: the card says «running», its hover says that nothing tells, and the title bar has no mark', s0.last);
+
+    const q0 = await shows(D, 'quay', 'running', null); tell('state=idle:app=codex'); const q1 = await shows(D, 'quay', 'idle', 'idle'); tell('state=working:app=codex'); const q2 = await shows(D, 'quay', 'working', 'working');
+    ok(q0.ok && q1.ok && q2.ok && q2.last.word === 'working', 'the Codex terminal says nothing yet, then that it rests, then that it works: its card and its title bar say so', { q0: q0.last, q1: q1.last, q2: q2.last });
 
     console.log('① idle, then working');
     say('harbor', 'idle'); const s1 = await shows(D, 'harbor', 'idle', 'idle');
@@ -187,6 +201,7 @@ else await (async () => {
     say('pier', 'busy'); const s4p = await shows(D, 'pier', 'working', 'working', 30000), s4 = await shows(D, 'harbor', 'waits for you', 'waiting', 30000); await sleep(4000);
     ok(s4p.ok && s4.ok, 'the new hub reads both records: a word that the one writes now, and the wait of the other', { pier: s4p.last, harbor: s4.last });
     ok(s4.last.row === 'win-auth-badge win-says' && s4p.last.row === s4.last.row, 'in both title bars the word stands behind the billing chip, whichever of the two came first', [s4.last.row, s4p.last.row]);
+    const q3 = await shows(D, 'quay', 'working', 'working', 30000); ok(q3.ok, 'the Codex terminal said nothing again, and the new hub knows that it works: its wrapper kept the word', q3.last);
     const after = (await items()).filter((i) => i.createdAt >= at3 + 60000);   // (at3 lies fifty seconds back. The wait of ② may have had its own on a slow machine: before this one began)
     ok(after.length === 1 && after[0].id === item.id && after[0].status === 'open' && after[0].createdAt === item.createdAt && !after[0].resolvedAt, '…it finds the same wait again: the one item stands as it was filed, and nothing is told twice', after.map((i) => [i.id, i.status, i.resolvedBy, i.createdAt - item.createdAt]));
 
@@ -244,7 +259,7 @@ else await (async () => {
     await D.ev(`(() => { const w = ${winOf('pier')}; app.wm.focusWindow(w.id); app.sessions.get(w.id).terminal.focus(); return true; })()`);
     say('pier', 'waiting', { waitingFor: 'input needed', ago: 30000 }); const s7 = await shows(D, 'pier', 'waits for you', 'waiting');
     await D.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'j', code: 'KeyJ', text: 'j' }); await D.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'j', code: 'KeyJ' });
-    await sleep(35000);
+    tell('state=blocked:app=codex:kind=permission'); await sleep(35000);
     ok(s7.ok && s7.last.tip.includes('its terminal needs an answer') && (await openItems()).length === 0, 'thirty-five seconds on, past the minute of its record, neither has an item: a menu is never told, and the key began the minute of the other anew', { shown: s7.last, items: await openItems() });
 
     console.log('⑦ two terminals in one window');
@@ -258,6 +273,12 @@ else await (async () => {
     await D.ev(`(() => { const b = ${winOf('pier')}; app.wm._detachFromChain(b._tabChain, b.id); return true; })()`);
     const apart = await until(async () => { const v = [await D.ev(seen('pier')), await D.ev(seen('harbor'))]; return v.every((x) => !x.onTab && x.markAt && x.word) ? v : null; }, 5000);
     ok(!!apart && J(apart.map((x) => [x.mark, x.word])) === J([['working', 'working'], ['waiting', 'waits for you']]) && apart.every((x) => inside(x.markAt, x.barAt)), 'one is taken out of the group: each title bar has its terminal\'s word again, at once, though neither terminal said a new one', apart || [await D.ev(seen('pier')), await D.ev(seen('harbor'))]);
+
+    console.log('⑧ a Codex terminal waits');
+    const q4 = await shows(D, 'quay', 'waits for you', 'waiting'), ofQuay = async (open) => (await items()).find((i) => i.action.sessionId === Q.sid && (i.status === 'open') === open) || null, qi = await until(() => ofQuay(true), 60000, 250);
+    ok(q4.ok && q4.last.tip.includes('its terminal asks for a permission') && !!qi && qi.text === 'Quay notes is waiting for you: its terminal asks for a permission', 'both say «waits for you», and after its minute it has its item, in the words of the others', { shown: q4.last, item: qi && qi.text });
+    await D.shot('en-1280-codex'); tell('state=working:app=codex'); const q5 = await shows(D, 'quay', 'working', 'working'), over = await until(() => ofQuay(false), 10000);
+    ok(q5.ok && !!over && over.resolvedBy === 'wait-over', 'it goes on: the list says so, and the item goes by itself', { shown: q5.last, item: over && [over.status, over.resolvedBy] });
     ok(!/\[says\].*(not read|not filed|not taken back)/.test(hub1.log() + hub.log()), 'and nothing of it failed in either hub', (hub1.log() + '\n' + hub.log()).split('\n').filter((l) => l.includes('[says]')).slice(-6));
   } catch (e) {
     ok(false, 'the suite threw', e && e.stack ? e.stack.split('\n').slice(0, 5).join(' | ') : String(e));
