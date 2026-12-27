@@ -788,7 +788,8 @@ function hear(p, key, stored, since = 0) {
     const at = answer ? (asked === null || asked < last.m - ASKED_SLACK_MS ? now : Math.max(asked, Math.min(now, known + 1))) : first ? asked || 0 : !last.t && !t ? now : 0;
     // WHOSE WINDOWS THESE ARE. An answer asked since the link was pointed here: this account's. Else the account the conversation already heard
     // them on, by the week's reset where both state a week (it names an account), else by any window's: after a move, those of the account
-    // before stay its own, but where this account's own reading states these very windows (`stated`: two weeks may end together). Never heard:
+    // before stay its own, but for five hours the conversation never showed, which this account's own reading states (`itsOwn`: two weeks may end
+    // together, and the week alone, or a window heard there, names the one before). Never heard:
     // this account's, but not ('' = nobody's) an answer's asked before the link was pointed here, nor a first sight's without the program's
     // word, nor a week that is not the one the account has open where this program heard no answer of the conversation, or none since the link
     // was pointed here. What no answer heard here brought, and is not believed (a /clear's first
@@ -796,7 +797,8 @@ function hear(p, key, stored, since = 0) {
     const alike = (x) => (x.w['7d'] && shown['7d'] ? ['7d'] : ids).some((id) => x.w[id] && x.w[id][1] === shown[id][1]);
     const asks = answer || first, before = asked === null ? first : asked < since, heardOn = list.filter((x) => x.key && alike(x)).map((x) => x.key);
     const alien = () => (!here || since > last.m) && otherWeek();
-    const on = asks && !before ? key : heardOn.length ? (heardOn.includes(key) || stated() ? key : heardOn.at(-1)) : asks || alien() ? '' : key;
+    const itsOwn = () => !!shown['5h'] && !list.some((x) => x.key && x.w['5h'] && x.w['5h'][1] === shown['5h'][1]) && stated();
+    const on = asks && !before ? key : heardOn.length ? (heardOn.includes(key) || itsOwn() ? key : heardOn.at(-1)) : asks || alien() ? '' : key;
     // ahead of the stored one = heard after it: `from`, or that one's time and a moment where it is later; 0 = not ahead, or not this account's
     const after = (id, from) => {
       if (on !== key) return 0;
