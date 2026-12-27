@@ -169,6 +169,17 @@ const { UsageHistory: UsageHistory0 } = require(REPO + '/src/usage-history.js');
 const ALL_UH = [];
 class UsageHistory extends UsageHistory0 { constructor(...a) { super(...a); ALL_UH.push(this); } }
 const settle = async () => { for (const u of ALL_UH) if (typeof u.holdsSettled === 'function') await u.holdsSettled(); };
+/** BETWEEN TWO STEPS OF A DRAIN (主开发 r18254): the first step of the host's hold is done, its segment's rows in the ledger, and it does not
+ *  return until go(). The three mid-drain legs looked for that moment in passing, once a loop turn, from when the call that starts the drain
+ *  had come back. That call waits for its own row's append, which is off the loop since B-574d, and the drain does not wait for the call: on
+ *  a busy machine the look began behind the second step, and the leg was red with everything it judges in order. reached(): false = the
+ *  drain ended, or never began, without that step. `rows` = how many rows of the month the ledger has; `nth` = behind which step → { h, reached, go } */
+const between = (uh, host, rows, nth = 1) => {
+  const h = [...uh._holds.values()].find((x) => x.host === host), step = uh._drainStep; let go, at, n = 0;
+  const opened = new Promise((r) => { go = r; }), done = new Promise((r) => { at = r; });
+  uh._drainStep = async function (...a) { const more = await step.apply(this, a); if (++n < nth && more) return more; delete uh._drainStep; at(n === nth && more === true && !!h.draining && rows() === 4 * nth); await opened; return more; };
+  return { h, go, reached: () => Promise.race([done, Promise.resolve(h && h.draining).then(() => false)]) };
+};
 // r8: a fault a leg injects into a SYNC fs call (fs.unlinkSync = …) reaches the hold's async road too: while fs.<x>Sync is
 // not the original, fs.promises.<x> runs the replacement (on a tree whose hold is synchronous it is never consulted)
 {
@@ -1121,19 +1132,19 @@ await leg('⑰', async () => {
     uh.shapeMaxBytes = 2 * GiB; uh.ingestIndexInlineBytes = 2048; // back in shape; the hold (3 KiB) drains in steps
     const said = [];
     const keep = async (fn) => { const [r, l] = await quietRaw(fn); said.push(...l); return r; }; // r8: answered, not settled — the drain goes on
+    const D = between(uh, host, () => ledgerOf(W, host).length), h = D.h;
     await keep(() => uh.ingestRemoteEvents(host, 'Q', batchOf(NOV, 1)));
-    const h = [...uh._holds.values()].find((x) => x.host === host);
-    let window = false;
     // r8: the window both trees have — the oldest segment's 4 rows in the ledger, the hold still draining (r7: its rows read,
     // its file not yet unlinked; r8: its end recorded and its file unlinked in the same step)
-    for (let i = 0; i < 4000 && h && h.draining; i++) { if (ledgerOf(W, host).length === 4) { window = true; break; } await tick(); }
+    const window = await D.reached();
     // mid-drain: the oldest segment read into the ledger — new October events arrive (one batch; 'more': two)
     const fresh = Array.from({ length: v === 'more' ? 8 : 4 }, (_, k) => 9900 + k);
-    await keep(() => uh.ingestRemoteEvents(host, 'Q', lines(fresh))); // r8: 'more' = ONE batch of 8 (r7 sent two — a drain step may now run between them)
-    const midDropped = ((uh.holdsNow ? uh.holdsNow() : []).find((x) => x.host === host) || {}).dropped; // the hold's own count (a draining month's record is not re-said)
-    let undo = () => { };
-    if (v === 'enospc') undo = refuse((f) => f === W.sh);
-    try { for (let i = 0; i < 4000 && h && h.draining; i++) { const [, l] = await quietRaw(() => tick()); said.push(...l); } const [, l2] = await quietAsync(() => null); said.push(...l2); } finally { undo(); }
+    const asked = keep(() => uh.ingestRemoteEvents(host, 'Q', lines(fresh))); // r8: 'more' = ONE batch of 8 (r7 sent two — a drain step may now run between them); it may wait for the drain's next step, so the drain goes on with it
+    let undo = () => { }, midDropped;
+    if (v === 'enospc') undo = refuse((f) => f === W.sh); // before the drain goes on: its next append is the refused one
+    try { D.go(); await asked;
+      midDropped = ((uh.holdsNow ? uh.holdsNow() : []).find((x) => x.host === host) || {}).dropped; // the hold's own count (a draining month's record is not re-said)
+      for (let i = 0; i < 4000 && h && h.draining; i++) { const [, l] = await quietRaw(() => tick()); said.push(...l); } const [, l2] = await quietAsync(() => null); said.push(...l2); } finally { undo(); }
     const all = [...sent, ...fresh], inLedger = ledgerOf(W, host).filter((r) => all.some((i) => hidOf(i, host) === r));
     const p = pausedOf(uh, host), held = p ? p.held || 0 : 0, missing = all.length - inLedger.length - held;
     const drainSaid = said.map((l) => /(\d+) older held row\(s\) had been dropped/.exec(l)).filter(Boolean).map((m) => Number(m[1]));
@@ -1298,23 +1309,26 @@ await leg('⑲', async () => {
 
   // ── 2. DEDUP AND THE DRAIN CURSOR ARE TWO THINGS: mid-drain (the oldest segment's 4 rows in the ledger, the hold still
   // draining) the device re-sends its window — the 12 rows it had sent last, 4 of them recorded — then new events
-  for (const fresh of [4, 12]) {
-    const W = world('w19b-' + fresh), L1 = W.life(), uh = L1.uh, host = 'host-q', sent = await hold48(W, L1, host, 'Q', 9800);
+  for (const [fresh, old] of [[4], [12], [4, true]]) {   // `old` = the CONTROL: the look as it was, on a machine where the call that starts the drain comes back behind the drain's SECOND step (it is held there while the old look looks)
+    const W = world(`w19b-${fresh}${old ? '-old' : ''}`), L1 = W.life(), uh = L1.uh, host = 'host-q', sent = await hold48(W, L1, host, 'Q', 9800);
     const s0 = sum(uh, host);
     await quiet(() => uh._ingestIndex(W.sh));
     uh.shapeMaxBytes = 2 * GiB; uh.ingestIndexInlineBytes = 2048; // back in shape; the hold drains in steps
+    const D = between(uh, host, () => ledgerOf(W, host).length, old ? 2 : 1), h = D.h;
     await quietRaw(() => uh.ingestRemoteEvents(host, 'Q', batchOf(NOV, 1)));
-    const h = [...uh._holds.values()].find((x) => x.host === host);
-    let window = false;
-    for (let i = 0; i < 4000 && h && h.draining; i++) { if (ledgerOf(W, host).length === 4) { window = true; break; } await tick(); }
-    const [rA] = await quietRaw(() => uh.ingestRemoteEvents(host, 'Q', lines(sent.slice(36, 48))));
+    let window = await D.reached(), looks = 0;
+    if (old) { const held = window; window = false; for (let i = 0; i < 200 && held && h.draining; i++) { looks++; if (ledgerOf(W, host).length === 4) { window = true; break; } await tick(); } }
+    const asked = quietRaw(() => uh.ingestRemoteEvents(host, 'Q', lines(sent.slice(36, 48)))); D.go();   // asked in the window; the drain goes on with it
+    const [rA] = await asked;
     const nw = Array.from({ length: fresh }, (_, k) => 9900 + k);
     for (let k = 0; k < fresh; k += 4) await quietRaw(() => uh.ingestRemoteEvents(host, 'Q', lines(nw.slice(k, k + 4))));
     for (let i = 0; i < 4000 && h && h.draining; i++) await quietRaw(() => tick());
     await quiet(() => null);
     const got = ledgerOf(W, host), all = [...sent.slice(36), ...nw], rec = all.filter((i) => got.includes(hidOf(i, host))).length;
     const missing = sent.length + nw.length - sent.concat(nw).filter((i) => got.includes(hidOf(i, host))).length, n = said(W, host);
-    ok(gateOf(window) && s0.held === 12 && s0.dropped === 36 && gateOf(rA) && rA.duplicates === 12 && (fresh > 4 || rec === all.length) && gateOf(n) && n.status === 'done' && n.dropped === missing,
+    const lawful = s0.held === 12 && s0.dropped === 36 && !!rA && rA.duplicates === 12 && (fresh > 4 || rec === all.length) && !!n && n.status === 'done' && n.dropped === missing;
+    if (old) { ok(gateOf(looks === 200) && verdictOf(!window && lawful), `⑲ (2) CONTROL (the look in passing, begun behind the drain's second step): the moment is not seen in ${looks} looks and the leg would be red, with all it judges in order (${rA ? rA.duplicates : '—'} duplicates, ${rec} of ${all.length} recorded, ${n ? n.dropped : '—'} for ${missing}), as at 1a3433dc1`, { window, rec, missing, n }); continue; }
+    ok(gateOf(window) && lawful,
       `⑲ (2, +${fresh} new) a re-send MID-DRAIN of 12 held rows (4 already drained): ${rA ? rA.duplicates : '—'} duplicates (none held twice); ${rec} of ${all.length} recorded (the last-held + the new); the closed notice says ${n ? n.dropped : '—'} dropped for ${missing} missing (9a0d429d: a drained rid left the duplicate check — 4 held again, an undrained acked segment pushed out: 12 of 16 recorded with 4 new; 48 said for 44 missing with 12 new)`,
       { window, rA: rA && { dup: rA.duplicates, held: rA.held }, rec, missing, n });
   }
@@ -1384,11 +1398,10 @@ await leg('⑲', async () => {
     for (let k = 0; k < 3; k++) await quiet(() => uh.ingestRemoteEvents(host, 'Q', lines(sent.slice(4 * k, 4 * k + 4))));
     await quiet(() => uh._ingestIndex(W.sh));
     uh.shapeMaxBytes = 2 * GiB; uh.ingestIndexInlineBytes = 2048;
+    const D = between(uh, host, () => ledgerOf(W, host).length), h = D.h;
     await quietRaw(() => uh.ingestRemoteEvents(host, 'Q', batchOf(NOV, 1)));
-    const h = [...uh._holds.values()].find((x) => x.host === host);
-    let window = false;
-    for (let i = 0; i < 4000 && h && h.draining; i++) { if (ledgerOf(W, host).length === 4) { window = true; break; } await tick(); }
-    // the process dies here: nothing of it runs on (its hold's road stopped: every later job of it refused)
+    const window = await D.reached();
+    // the process dies here, its drain between two steps (never let go): nothing of it runs on (its hold's road stopped: every later job of it refused)
     if (h) { h.io = new Promise(() => { }); uh._holds.clear(); }
     ALL_UH.splice(ALL_UH.indexOf(uh), 1); if (uh._inflight) uh._inflight.clear(); // a dead process is never waited for
     const L2 = W.life(); await quiet(() => L2.wired.reconcile());
