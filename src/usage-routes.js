@@ -1556,16 +1556,13 @@ app.post('/api/usage/refresh', async (req, res) => {
   // a panel that answered «no login in the folder» (code 'login') or a door that refused the spawn (code 'unprobeable') ENDS
   // NOTHING here (acceptance r2): the token ladder below — the same-account and identity-group fallbacks 90c995a3 reached
   // for both — is tried first, and the refusal is said by name only when it has no token either (below the ladder)
-  if (!cliOk && pv && pv.at >= t0 && pv.code === 'store-young') {
-    if (!keptOut) return storeYoung(pv.storeAt, 'panel');
-    // this press did ask the vendor, by the chat, and had its answer: the other row's figure that the panel handed on takes nothing from that
-    _onDemandUsageAt[key] = Date.now(); _onDemandUsageBy[key] = 'control';
-    return notRecorded('control', keptOut);
-  }
+  const said = !cliOk && pv && pv.at >= t0 ? pv.code : null, none = NO_FIGURE.includes(said);
+  // this press did ask the vendor, by the chat, and had its answer: another row's figure that the panel handed on, or an old one, takes nothing from that
+  if (keptOut && (said === 'store-young' || said === 'old-answer')) { _onDemandUsageAt[key] = Date.now(); _onDemandUsageBy[key] = 'control'; return notRecorded('control', keptOut); }
+  if (said === 'store-young') return storeYoung(pv.storeAt, 'panel');
   // the row turned off (or the settings became held) while this press was under way: its door's refusal, and no road below calls the vendor
   const doorShut = (no) => res.status(no === PANEL_OFF ? 403 : 503).json({ error: no, code: no });
-  if (!cliOk && pv && pv.at >= t0 && DOOR_CODES.includes(pv.code)) return doorShut(pv.code);
-  const said = !cliOk && pv && pv.at >= t0 ? pv.code : null, none = NO_FIGURE.includes(said);
+  if (DOOR_CODES.includes(said)) return doorShut(said);
   if (said === 'old-answer') return oldReply(pv.old.kind, 'panel', pv.why);   // noted by the panel's own road
   const refusedByName = !cliOk && pv && pv.at >= t0 && (pv.code === 'login' || pv.code === 'unprobeable' || pv.code === 'sign-in-unknown') ? pv : null;
   const notAsked = !!refusedByName || !!(!cliOk && pv && pv.at >= t0 && (pv.code === 'folder-token' || pv.code === 'spawn'));   // nobody was asked by it
