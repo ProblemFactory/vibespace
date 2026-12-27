@@ -14,13 +14,15 @@ const isInteractive = (session) => !!session && (!!session.interactive || sessio
 const isEnding = (session) => !!(session._ending || session._endState);
 /** …nor while it is being moved to another account: the program behind it is about to end · nor while its record or its files are still being read after a restart */
 const isClosed = (session) => (isEnding(session) ? 'ended' : session._moveHold ? 'moving' : session._metaUnread ? 'unread' : '');
+/** it has no screen: because there is none, or because its record is not read yet */
+const noHalf = (session) => (session && session._metaUnread ? 'unread' : 'no-screen');
 
 /** the view `view` of this page looks (on), or looks away → { ok } | { ok: false, code }. Looking away asks what this socket looks at, never the list: it
  *  works for a conversation that is gone from it, or that has another half by now */
 function watch(ws, session, { on, view, sessionId } = {}) {
   const half = halfOf(session), name = String(view || '').slice(0, 40), looks = (ws._screens ||= new Map());
   if (on === false) { for (const [h, l] of [...looks]) if (h === half || (!!sessionId && l.id === sessionId)) { l.views.delete(name); if (!l.views.size) { looks.delete(h); h.leave(ws); } } return { ok: true }; }
-  if (!half) return { ok: false, code: 'no-screen' }; if (half.state().over) return { ok: false, code: 'ended' };
+  if (!half) return { ok: false, code: noHalf(session) }; if (half.state().over) return { ok: false, code: 'ended' };
   const l = looks.get(half) || { id: sessionId, views: new Set() }; l.views.add(name); looks.set(half, l); half.look(ws); return { ok: true };
 }
 /** a person's keys → { ok } | { ok: false, code } */
@@ -32,7 +34,7 @@ async function keys(ws, session, { bytes, seen, view, reqId, after } = {}) {
   const refuse = (code) => { line.refused = Math.max(line.refused, no); return { ok: false, code }; };
   const mine = line.tail.then(async () => {
     if (line.refused > (Number(after) || 0)) { return refuse('behind'); }
-    const half = halfOf(session); if (!half) return refuse('no-screen');                   // asked when its turn has come, not when it arrived
+    const half = halfOf(session); if (!half) return refuse(noHalf(session));                 // asked when its turn has come, not when it arrived
     if (isClosed(session)) return refuse(isClosed(session));
     if (typeof bytes !== 'string' || !bytes) return refuse('no-keys');
     if (bytes.length > KEYS_MAX) return refuse('too-long');
@@ -47,7 +49,7 @@ const OLD_KEYS = i18nKey('“{name}” takes no keys from this window: nothing w
 /** the old terminal input to such a conversation: refused, and said to the page that sent it. AS A NOTICE, which every page shows: an `error` that names
  *  the conversation is «Session ended» in a terminal window, with a button that starts it a second time. Once in ten seconds, not once a letter */
 function refuseOldKeys(ws, session, sessionId) {
-  const said = (ws._oldKeys ||= new WeakMap()), at = performance.now(), name = String(session.name || '').slice(0, 80); try { ws.send(JSON.stringify({ type: 'interactive-keys-result', sessionId, reqId: null, ok: false, code: 'old-keys' })); } catch { }
+  const said = (ws._oldKeys ||= new WeakMap()), at = performance.now(), name = String(session.name || sessionId).slice(0, 80); try { ws.send(JSON.stringify({ type: 'interactive-keys-result', sessionId, reqId: null, ok: false, code: 'old-keys' })); } catch { }
   if (at - said.get(session) < OLD_KEYS_MS) return; said.set(session, at);
   try { ws.send(JSON.stringify({ type: 'server-notice', key: `interactive-old-keys:${sessionId}`, text: OLD_KEYS.replace('{name}', name), level: 2, i18n: { key: OLD_KEYS, params: { name } } })); } catch { }
 }
