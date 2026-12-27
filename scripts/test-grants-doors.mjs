@@ -24,7 +24,7 @@ const GS = require(at('src/server/grants-store.js')), GM = require(at('src/grant
 const { ok, report } = checker(), ROOT = scratch('grants-doors');
 fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true }); process.on('exit', () => { try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { } });
 const quiet = { log() { }, warn() { }, error() { }, info() { } }, MC = mutantCopies('grants-doors', REPO), cut = (f, tag, ...pairs) => MC.load(f, pairs.reduce((t, [a, b]) => anchored(t, a, b, tag), read(f)), tag);
-const { world, leg } = heldGrants(ROOT), alive = setInterval(() => { }, 1000), turn = () => new Promise((r) => setImmediate(r));
+const { world, leg } = heldGrants(ROOT, { pauses: false }), alive = setInterval(() => { }, 1000), turn = () => new Promise((r) => setImmediate(r));
 const conv = (key) => ({ kind: 'conversation', key }), holds = (g, door, res) => g.rowsFor(door, res).flatMap((r) => r.to.map((e) => e.key || e.id || e.kind)), half = (r) => r.body.grantHalf || (r.status === 200 ? 'saved' : `${r.status} ${r.body.code}`);
 
 console.log('① the one guard of the replies, in server.js');
