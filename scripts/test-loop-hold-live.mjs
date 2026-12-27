@@ -302,13 +302,22 @@ const T0 = Date.now();
 let W = cfg.plan === 'late' ? null : make();
 const recs = [];
 if (W && cfg.record) W.wire({ record: (ev) => recs.push(ev) });
-if (cfg.boot) H.bootHog(cfg.boot);
 const out = { checks: {} };
+// r18286: A HOLD THAT LASTS UNTIL IT WAS ASKED. One stretch of the planted work, first(), then more of it until cfg.asks asks of the watchdog have
+// reached this thread (z[0], counted by the ask itself) and lie past the session bound (one answered nearer the hold's end is its edge, never a
+// sample). The child notes the instants itself: from, to, and the first beat behind it (asked for before this one, so it has run by then)
+const heldOf = (a0, most) => { const z = globalThis[${JSON.stringify(LH.HOOK_KEY)}].z, c = out.checks.held = { bornAt: T0, from: Date.now(), asks: 0, inAt: null };
+  return { enough: () => { c.asks = z[0] - a0; if (c.inAt == null && c.asks >= cfg.asks) c.inAt = Date.now(); return (c.inAt != null && Date.now() - c.inAt > ${3 * LH.SESSION_MS}) || Date.now() - c.from > most; },
+    end: () => { c.to = Date.now(); setImmediate(() => { c.beatAt = Date.now(); }); } }; };
+const askedHold = (first, more, { boot = false } = {}) => { const at0 = boot ? 0 : globalThis[${JSON.stringify(LH.HOOK_KEY)}].z[0], w = heldOf(at0, 30000); first(); while (!w.enough()) more(); w.end(); };
+const askedChain = async (go) => { const at0 = globalThis[${JSON.stringify(LH.HOOK_KEY)}].z[0], w = heldOf(at0, 5000); do await go(); while (!w.enough()); w.end(); };
+if (cfg.boot) { if (cfg.asks) askedHold(() => H.bootHog(cfg.boot), () => H.bootHog(20), { boot: true }); else H.bootHog(cfg.boot); }   // the boot's asks are all of the process's: the first may come in while the witness is still being started
 const done = (ms = 900) => setTimeout(() => { out.report = W.holds().report(cfg.maxBytes ? { maxBytes: cfg.maxBytes } : {}); out.checks.evals = evals; out.checks.recs = recs; out.spans = SPANS; out.cpuMs = (process.cpuUsage().user + process.cpuUsage().system) / 1000; process.stdout.write(JSON.stringify(out)); W.stop(); }, ms);
 const later = (ms, f) => setTimeout(f, ms);
 const plan = cfg.plan;
 const kmono = () => { const t = process.hrtime(); return t[0] * 1e3 + t[1] / 1e6; };
-if (plan === 'boot') done(600);
+const doneHeld = () => { const c = out.checks.held; return (W.holds().report().holds || []).some((h) => h.at + (h.msHi || h.ms) >= c.to - 5) || Date.now() - c.from > 20000 ? done() : setTimeout(doneHeld, 20); };   // the report waits for the hold it is asked for
+if (plan === 'boot') (cfg.asks ? doneHeld() : done(600));
 else if (plan === 'nativeSweep') {   // round 4 (A): a native call + a JavaScript tail in ONE function, once per N
   const { BroadcastChannel } = require('worker_threads'); const posts = [], bc = new BroadcastChannel('lh-posts'); bc.onmessage = (e) => posts.push(e.data);
   // THE CHILD'S OWN RECORD OF COLLECTIONS (主开发's ruling 08:30Z — never the product's): every gc entry on the hogs' clock
@@ -403,7 +412,7 @@ else if (plan === 'accessorHog') later(500, () => {   // round 5 (law A): a prog
 else if (plan === 'pressRefuse') later(400, () => { out.checks.press = W.holds().startProfile(); done(100); });
 else if (plan === 'deadWatchdog') later(300, () => { out.checks.press = W.holds().startProfile(400); W.stop(); setTimeout(() => { out.checks.after = W.holds().report().profile; done(50); }, 1000); });
 else if (plan === 'telemetry') later(500, () => { H.busyHog(320); done(); });
-else if (plan === 'busy') later(600, () => { H.busyHog(320); done(); });
+else if (plan === 'busy') later(600, () => { if (!cfg.asks) { H.busyHog(320); return done(); } askedHold(() => H.busyHog(cfg.ms || 520), () => H.busyHog(20)); doneHeld(); });
 else if (plan === 'json') {   // r116 (lane hub-loop-stalls): the parse SIZED by a calibration parse so it lasts at least 6 holdMs — a hold
   // well past the bar whatever the runner's speed (a fixed size made the hold the runner's speed). ONE ask is in flight at a time: the
   // first, posted inside the parse, is answered only when it returns — the parse holds ONE sample; a later ask meets its continuation
@@ -422,7 +431,7 @@ else if (plan === 'zlibRand') {   // r5456: node's zlib returns from a native ca
   out.checks.zlibRandPlan = { mb, calibrationMs: +cal.toFixed(1) };
   later(700, () => { H.zlibHog(b); done(); }); }
 else if (plan === 'zlib') { const b = Buffer.alloc(40 << 20); for (let i = 0; i < b.length; i += 4096) b.writeUInt32LE((i * 2654435761) >>> 0, i); later(700, () => { H.zlibHog(b); done(); }); }
-else if (plan === 'regex') later(600, () => { H.regexHog(cfg.n || 23); done(); });
+else if (plan === 'regex') later(600, () => { const go = () => H.regexHog(cfg.n || 23); if (!cfg.asks) { go(); return done(); } askedHold(go, go); doneHeld(); });
 else if (plan === 'sleep') later(600, () => { H.sleepHog(0.35); done(); });
 else if (plan === 'gc') { const keep = []; for (let i = 0; i < 1500; i++) { const a = new Array(1000); for (let j = 0; j < a.length; j++) a[j] = { j, s: 'x' + j }; keep.push(a); } global.__keep = keep; later(700, () => { H.busyHog(120); H.gcHog(); H.gcHog(); H.busyHog(120); done(); }); }
 else if (plan === 'cap') { let k = 0; const one = () => { H.busyHog(260); if (++k < (cfg.n || 4)) later(250, one); else done(); }; later(500, one); }
@@ -461,8 +470,8 @@ else if (plan === 'soak') {
     setTimeout(wait, cfg.profileMs);
   });
 }
-else if (plan === 'await') later(600, () => { (cfg.work ? H.awaitWorkHog : H.awaitHog)(cfg.n || 8000000).then(() => done()); });
-else if (plan === 'prep') later(600, () => { H.slowPrep(320); done(); });
+else if (plan === 'await') later(600, () => { const go = () => (cfg.work ? H.awaitWorkHog : H.awaitHog)(cfg.n || 8000000); (cfg.asks ? askedChain(go).then(doneHeld) : go().then(() => done())); });
+else if (plan === 'prep') later(600, () => { if (!cfg.asks) { H.slowPrep(320); return done(); } askedHold(() => H.slowPrep(520), () => H.slowPrep(20)); doneHeld(); });
 else if (plan === 'stopcont') later(500, () => { process.stderr.write('[kid] ready\\n'); setTimeout(() => done(300), 2400); });
 else if (plan === 'openPort') later(600, () => { H.busyHog(320); setTimeout(() => { require('inspector').close(); done(); }, 50); });
 else if (plan === 'stopNoLine') later(500, () => { H.busyHog(320); setTimeout(() => { process.stderr.write('[kid] an ordinary stop\\n'); process.exit(0); }, 900); });
@@ -617,17 +626,62 @@ function run1(cfg, { node = process.execPath, args = [], timeoutMs = 30000, onRe
 const holdLines = (r) => r.lines.filter((l) => l.startsWith('[loop-hold] the main loop was held') || l.startsWith('[loop-hold] the boot held'));
 const lineWith = (r, re) => holdLines(r).find((l) => re.test(l));
 
+// ── A HOLD MADE IN JAVASCRIPT, JUDGED BY ITS INSTANTS AND ITS OWN SAMPLES (主开发 r18286, after r18254's look at 2.369.462) ─────────
+// Five legs plant a hold of pure JavaScript and took one word for it: «JavaScript», alone. How many asks land in a hold of a third of a
+// second is the machine's, and the first ask of a process may be answered late by a thread that ran: a hold of two samples then says «… ×1
+// and JavaScript ×1 (a tie, in the order they came)», true in every word (r116 (b)), and the leg was red. Now (1) the child holds its
+// thread until it WAS asked, and notes the instants; the judge takes the hold that covers them, never one found by its words. (2) The
+// word is judged by the line's own list of samples: JavaScript found more often than native ⇒ «JavaScript»; as often ⇒ the tie, with
+// those very counts; nothing else. (3) The planted function is among the samples.
+/** the samples a hold's line lists → {n, js, native, late, asleep, hog (those that name the planted work)}, or null (none listed) */
+const listOf = (line, hog) => {
+  const m = /[:;] (?:where it was \()?(\d+) samples?\)?: ([^;]*)/.exec(String(line || ''));   // (a boot has no scheduler's window: its list follows its word)
+  if (!m) return null;
+  const f = { n: Number(m[1]), js: 0, native: 0, late: 0, asleep: 0, hog: 0 };
+  for (const [, w, k] of m[2].matchAll(/(.+?) ×(\d+)(?:, |$)/g)) {
+    const cls = w === LH.ASK_WORDS.native ? 'native' : /^(?:answered late|no answer)/.test(w) ? 'late' : w === LH.WOKE_WORDS || w.startsWith('asleep: ') ? 'asleep' : 'js';
+    f[cls] += Number(k); if (cls === 'js' && hog.test(w)) f.hog += Number(k);
+  }
+  return f;
+};
+const saidOf = (line) => { const m = new RegExp(`^\\[loop-hold\\] the (?:main loop was held|boot held the main loop) [\\d.–]+ s(?: before its first turn)? — (.+?)${WAITED}: `).exec(String(line || '')); return m ? m[1] : null; };
+const tieSaid = (f) => [`${LH.V.js} ×${f.js} and ${LH.V.native} ×${f.native}`, `${LH.V.native} ×${f.native} and ${LH.V.js} ×${f.js}`].map((w) => `${w} (a tie, in the order they came)`);
+const jsTrue = (line, hog) => { const f = listOf(line, hog), v = saidOf(line); return !!f && f.hog >= 1 && f.js + f.native + f.late + f.asleep === f.n && (f.js > f.native ? v === LH.V.js : f.js === f.native && tieSaid(f).includes(v)); };
+/** the ONE ask of a boot with a time budget of 0 is its process's first: its word is that ask's own class, whichever it was, and the
+ *  planted work is named by it or as the first JavaScript after it */
+const firstTrue = (line, hog) => { const f = listOf(line, hog), v = saidOf(line); return !!f && f.n === 1 && hog.test(String(line)) && (f.js ? [LH.V.js] : f.native ? [LH.V.native] : f.late ? [LH.V.late] : [LH.V.blocked, LH.V.cpu]).includes(v) && (!f.js || f.hog === 1); };
+/** where a hold of the ring ended at the latest: it is said as a range, `ms` = the gap between two beats less one beat, `msHi` = that gap */
+const endOf = (h) => h.at + (h.msHi || h.ms);
+/** a child's asked hold: its notes `c`, the hold `h` that covers them, and what of the law it breaks ('' = nothing) */
+const askedOf = (r, want, word) => {
+  const c = (r.out && r.out.checks && r.out.checks.held) || null, h = (c && ((r.out.report && r.out.report.holds) || []).find((x) => x.at <= c.from + 5 && endOf(x) >= c.to - 5)) || null;
+  const law = { asked: !!c && c.asks >= want, held: !!h, ends: !!h && endOf(h) <= c.beatAt + 5, printed: !!h && holdLines(r).includes(h.line), word: !!h && word(h.line) };   // (5: two clocks)
+  return { c, h, line: h ? h.line : null, wrong: Object.keys(law).filter((k) => !law[k]).join() };
+};
+const askedFacts = (a) => (a.c ? `held ${a.c.to - a.c.from} ms by its own notes, ${a.c.asks} ask(s) come in${a.h ? `, the first beat ${a.c.beatAt - a.c.to} ms behind it` : ', no hold covers it'}` : 'no notes of the child');
+const ASKED = { timeoutMs: 90000, atClose: true };
+const HOG2 = /busyHog \(src\/hogs\.js:2\)/, HOG3 = /bootHog \(src\/hogs\.js:3\)/, HOG7 = /\(built-in\) ← regexHog \(src\/hogs\.js:7\)/, HOG12 = /src\/hogs\.js:12/;
+
 // ── ① NAMED ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 async function legNamed(tag, node) {
   console.log(`① the planted hogs are named (${tag})`);
-  const busy = await run({ plan: 'busy' }, { node });
-  const bl = lineWith(busy, /busyHog \(src\/hogs\.js:2\)/);
-  ok(gateOf(bl) && gateOf(new RegExp(` — JavaScript${WAITED}: the main thread ran \\d+\\.\\d s of the \\d+\\.\\d s measured \\(user \\d+\\.\\d, kernel \\d+\\.\\d\\)${SCHED_TAIL}; \\d samples?: busyHog \\(src\\/hogs\\.js:2\\)`).test(bl)) && gateOf(/heap \d+\.\d of \d+\.\d GB, external \d+\.\d GB, rss \d+\.\d GB/.test(bl)) && verdictOf(/the loop was \d+ % busy in the minute before/.test(bl)),
-    `a pure JS busy function: JavaScript, named by function + file, the scheduler's numbers, memory, utilization: ${bl}`, busy.lines);
+  const busy = await run({ plan: 'busy', asks: 3, ms: 620, liveMs: 450 }, { node, ...ASKED });   // (450: the while-held line behind the third ask, at 400 ms)
+  const ba = askedOf(busy, 3, (l) => jsTrue(l, HOG2)), bl = ba.line;
+  ok(gateOf(ba.wrong === '') && gateOf(new RegExp(`${WAITED}: the main thread ran \\d+\\.\\d s of the \\d+\\.\\d s measured \\(user \\d+\\.\\d, kernel \\d+\\.\\d\\)${SCHED_TAIL}; \\d samples?: `).test(bl)) && gateOf(/heap \d+\.\d of \d+\.\d GB, external \d+\.\d GB, rss \d+\.\d GB/.test(bl)) && verdictOf(/the loop was \d+ % busy in the minute before/.test(bl)),
+    `a pure JS busy function: JavaScript, by the count of its own samples, named by function + file, the scheduler's numbers, memory, utilization (${askedFacts(ba)}; wrong: ${ba.wrong || 'nothing'}): ${bl}`, busy.lines);
   const live = busy.lines.find((l) => l.startsWith('[sync-fs] the main loop has been held'));
   ok(gateOf(live) && gateOf(/ — JavaScript: src\/hogs\.js:2/.test(live)) && !/busyHog/.test(live), `the watchdog thread's while-held line carries the frames by LOCATION (round 4, MUST 2: no name is read while the loop is held — names come with the hold's own line after it): ${live}`, busy.lines);
   const tb = busy.out && busy.out.report.table.find((r) => r.frame === 'busyHog (src/hogs.js:2)');
-  ok(gateOf(tb) && tb.verdict === 'JavaScript' && tb.count === 1 && verdictOf(busy.out.report.holds.some((h) => h.line === bl)), 'the since-start table and the ring carry the same hold');
+  ok(gateOf(tb) && gateOf(ba.h) && tb.verdict === ba.h.verdict && tb.count === 1, 'the since-start table and the ring carry the same hold');
+  {   // CONTROLS of that judge, over lines: the hosted look's (two samples, one each), and what it must never take
+    const two = (v, list, n = 2) => `[loop-hold] the main loop was held 0.3 s — ${v}: the main thread ran 0.2 s of the 0.2 s measured (user 0.2, kernel 0.0); ${n} sample${n === 1 ? '' : 's'}: ${list}; heap 0.0 of 4.0 GB, external 0.0 GB, rss 0.1 GB`;
+    const nat = `${LH.ASK_WORDS.native} ×1`, hog = 'busyHog (src/hogs.js:2) ← (outside the repo) ← listOnTimeout (node:internal/timers:585)', tie = `${LH.V.native} ×1 and ${LH.V.js} ×1 (a tie, in the order they came)`, t = (l) => jsTrue(l, HOG2);
+    const good = [two(tie, `${nat}, ${hog} ×1`), two(LH.V.js, `${hog} ×2, ${nat}`, 3), two(LH.V.js, `${hog} ×1`, 1)];
+    const bad = { 'JavaScript over one sample each': two(LH.V.js, `${nat}, ${hog} ×1`), 'native over one sample each': two(LH.V.native, `${nat}, ${hog} ×1`), 'a tie its list does not hold': two(tie, `${hog} ×2`), 'native more often': two(LH.V.native, `${LH.ASK_WORDS.native} ×2, ${hog} ×1`, 3),
+      'another function': two(LH.V.js, 'somethingElse (src/other.js:1) ×2'), 'a list that lost a sample': two(LH.V.js, `${hog} ×1`, 2), 'not sampled': `[loop-hold] the main loop was held 0.3 s — ${LH.V.unsampled}: the main thread ran 0.3 s of the 0.3 s measured (user 0.3, kernel 0.0); not sampled (no sample landed inside it)` };
+    const taken = Object.entries(bad).filter(([, l]) => t(l)).map(([k]) => k), refused = good.filter((l) => !t(l));
+    ok(refused.length === 0 && taken.length === 0 && !new RegExp(` — JavaScript${WAITED}: `).test(good[0]), `CONTROL (the judge over lines): a tie of one sample each passes, red by the old form; ${Object.keys(bad).length} untrue ones are refused by name`, { refused, taken });
+  }
   if (tag !== 'Node 24') { const sl = await run({ plan: 'sleep' }, { node }); const l = lineWith(sl, /sleepHog/); ok(gateOf(l) && gateOf(/ — in the kernel \(blocked\): /.test(l)) && verdictOf(/\d samples?: asleep: \S+ in \w+/.test(l)), `a sync child: in the kernel, its sample asleep with the kernel's wait channel: ${l}`, sl.lines); return; }
   const js = await run({ plan: 'json' });
   const jl = lineWith(js, /the first JavaScript after it: .*jsonHog \(src\/hogs\.js:5\)/);
@@ -678,12 +732,16 @@ async function legNamed(tag, node) {
   const plantZ = !!zxl && /\d+ samples?: node’s own code — zlib, driven by zlibHog \(src\/hogs\.js:6\) ×\d+(; |$)/.test(zxl) && !/not in JavaScript \(native code/.test(zxl);
   site(); if (!plantZ) skip('CONTROL r5456 (the release\'s fold, in a copy)', `its plant did not land: the copy's hold holds a sample outside node's zlib, or none (${zPlan(zx)}): ${zxl}`);
   else ok(gateOf(jsAt(zxl)) && !zlibTrue(zxl), `CONTROL r5456 (the release's fold, in a copy) on that hold: «${LH.V.js}» alone — red by name: ${zxl}`, zx.lines);
-  const jb5456 = await run({ plan: 'busy' }, { node });
-  const jl5456 = lineWith(jb5456, /busyHog \(src\/hogs\.js:2\)/);
-  ok(verdictOf(jsAt(jl5456)), `r5456: a hold in the suite's OWN JavaScript (busyHog) still says «${LH.V.js}»: ${jl5456}`, jb5456.lines);
-  const rx = await run({ plan: 'regex' });
-  const r = lineWith(rx, /regexHog \(src\/hogs\.js:7\)/);
-  ok(gateOf(r) && gateOf(new RegExp(` — JavaScript${WAITED}: `).test(r)) && verdictOf(/\(built-in\) ← regexHog \(src\/hogs\.js:7\)/.test(r)), `a catastrophic regex: the built-in under regexHog: ${r}`, rx.lines);
+  const own5456 = async (o = {}) => { const r = await run({ plan: 'busy', asks: 3, ...o }, { node, ...ASKED }); return { r, a: askedOf(r, 3, (l) => jsTrue(l, HOG2)) }; };
+  const o1 = await own5456();
+  ok(o1.a.wrong === '', `r5456: a hold in the suite's OWN JavaScript (busyHog) still says «${LH.V.js}», by the count of its own samples (${askedFacts(o1.a)}; wrong: ${o1.a.wrong || 'nothing'}): ${o1.a.line}`, o1.r.lines);
+  const tieTree = path.join(ROOT, 'mut-r18286-every-fast-ask-a-tie'); fs.cpSync(path.join(REPO, 'src'), path.join(tieTree, 'src'), { recursive: true });
+  fs.writeFileSync(path.join(tieTree, 'src/loop-hold.js'), anchored(fs.readFileSync(path.join(REPO, 'src/loop-hold.js'), 'utf8'), '  const nodeOwnJs = js > 0 && samples.every((x) => ', '  const nodeOwnJs = js > 0 && samples.every((x) => true || ', 'r18286-every-fast-ask-a-tie'));   // MUTANT: every fast answer is counted as native too, whoever's code it stood in
+  const o2 = await own5456({ tree: tieTree });
+  ok(gateOf(o2.a.h) && o2.a.wrong === 'word' && gateOf(listOf(o2.a.line, HOG2)) && listOf(o2.a.line, HOG2).hog >= 1, `CONTROL (a copy that counts every fast answer as native too): the same hold, its instants right, red by its word and by nothing else (${askedFacts(o2.a)}; wrong: ${o2.a.wrong || 'nothing'}): ${o2.a.line}`, o2.r.lines);
+  const rx = await run({ plan: 'regex', asks: 3 }, ASKED);
+  const ra = askedOf(rx, 3, (l) => jsTrue(l, HOG7));
+  ok(ra.wrong === '', `a catastrophic regex: JavaScript by the count of its own samples, the built-in under regexHog (${askedFacts(ra)}; wrong: ${ra.wrong || 'nothing'}): ${ra.line}`, rx.lines);
   const sl = await run({ plan: 'sleep' });
   const s = lineWith(sl, /sleepHog \(src\/hogs\.js:8\)/);
   ok(gateOf(s) && gateOf(/ — in the kernel \(blocked\): the main thread ran 0\.\d s of the 0\.\d s measured/.test(s)) && gateOf(/\d samples?: asleep: \S+ in \w+/.test(s)) && verdictOf(/the first JavaScript after it: .*sleepHog \(src\/hogs\.js:8\)/.test(s)),
@@ -701,13 +759,22 @@ async function legNamed(tag, node) {
 // ── ② – ④ ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 async function legBootCapSwitch() {
   console.log('② the boot is a hold (outside the cap)');
-  const b = await run({ plan: 'boot', boot: 350, budget: 0 });
-  const bl = holdLines(b).find((l) => l.startsWith('[loop-hold] the boot held the main loop'));
+  const bootOf = async (o = {}) => { const r = await run({ plan: 'boot', boot: 350, budget: 0, asks: 1, ...o }, ASKED); return { r, a: askedOf(r, 1, (l) => l.startsWith('[loop-hold] the boot held the main loop ') && firstTrue(l, HOG3)) }; };
+  const { r: b, a: boot } = await bootOf(), bl = boot.line;
   // (its readers' should 8) the same family as B-1409's: «it also waited N s for a CPU» is a TRUE suffix; a boot the box starved
   // («waiting for a CPU», the suite's own count agreeing) is a NAMED, COUNTED non-verdict
   const bStarved = (b.starve || []).some((x) => x.outside && x.h && x.h.boot);
   site(); if (bStarved) skip('② the boot is a hold, sampled and said as the boot\'s', `the box starved the boot: «${LH.V.waiting}», the suite\'s own count agreeing`);
-  else ok(gateOf(bl) && gateOf(new RegExp(`before its first turn — JavaScript${WAITED}: `).test(bl)) && gateOf(/bootHog \(src\/hogs\.js:3\)/.test(bl)) && gateOf(b.out) && b.out.report.counts.boot === 1, `the main module busy before its first turn is sampled and said as the boot's, with a time budget of 0: ${bl}`, b.lines);
+  // r18286: a budget of 0 leaves the boot ONE ask, its process's first; what class that ask was is the machine's (JavaScript, or answered late by a
+  // thread that ran). The word must be that ask's own, bootHog named by it or right after it; WHEN the boot was is read by the child's instants
+  else ok(boot.wrong === '' && gateOf(b.out) && b.out.report.counts.boot === 1 && boot.h.boot === true && boot.h.at <= boot.c.bornAt + 5, `the main module busy before its first turn is sampled and said as the boot's, with a time budget of 0 (${askedFacts(boot)}, begun ${boot.h ? Math.round(boot.c.from - boot.h.at) : '?'} ms after the process; wrong: ${boot.wrong || 'nothing'}): ${bl}`, b.lines);
+  {   // CONTROLS over lines: that one ask answered late by a thread that ran; and what is never taken
+    const one = (v, list, tail = '; the first JavaScript after it: busyHog (src/hogs.js:2) ← bootHog (src/hogs.js:3) ← (outside the repo)', n = 1) => `[loop-hold] the boot held the main loop 0.5 s before its first turn — ${v}: ${n} sample${n === 1 ? '' : 's'}: ${list}${tail}; heap 0.0 of 4.0 GB`, t = (l) => firstTrue(l, HOG3);
+    const nat = `${LH.ASK_WORDS.native} ×1`, hog = 'busyHog (src/hogs.js:2) ← bootHog (src/hogs.js:3) ← (outside the repo) ×1';
+    const good = [one(LH.V.js, hog, ''), one(LH.V.native, nat)], bad = { 'JavaScript of an ask that was not': one(LH.V.js, nat), 'native of an ask in JavaScript': one(LH.V.native, hog, ''), 'nobody named': one(LH.V.native, nat, ''), 'two asks under a budget of 0': one(LH.V.js, hog.replace('×1', '×2'), '', 2) };
+    const taken = Object.entries(bad).filter(([, l]) => t(l)).map(([k]) => k), refused = good.filter((l) => !t(l));
+    ok(refused.length === 0 && taken.length === 0 && !new RegExp(`before its first turn — JavaScript${WAITED}: `).test(good[1]), `CONTROL (the boot's judge over lines): a first ask answered late by a thread that ran passes, red by the old form; ${Object.keys(bad).length} untrue ones are refused by name`, { refused, taken });
+  }
   // WHEN a hold began is this leg's law, never what its samples call it (主开发 r18254; the second hosted look of 2.369.462). The leg
   // took one length (0.2 to 0.4 s) and one verdict («JavaScript» alone); that hosted hold had two samples, the first ask of its process
   // answered late by a thread that ran, the second in busyHog: «… ×1 and JavaScript ×1 (a tie, in the order they came)», true in every
@@ -732,6 +799,8 @@ async function legBootCapSwitch() {
     fs.writeFileSync(path.join(t, 'src/server/sync-fs-witness.js'), anchored(fs.readFileSync(path.join(REPO, 'src/server/sync-fs-witness.js'), 'utf8'), from, to, name));
     return t;
   };
+  const { r: never, a: neverA } = await bootOf({ tree: lateTree('r18286-never-boot', "const beforeLoop = (() => { try { return require('perf_hooks').performance.nodeTiming.loopStart < 0; } catch { return false; } })();", 'const beforeLoop = false;   /* MUTANT: a boot is an ordinary hold from the witness\'s own start */') });
+  ok(gateOf(neverA.h) && neverA.wrong === 'word' && neverA.h.boot === false, `CONTROL (a witness that never says the boot, in a copy): the same hold by its instants, red by its word and by nothing else (${askedFacts(neverA)}; wrong: ${neverA.wrong || 'nothing'}): ${neverA.line}`, never.lines);
   const early = await run({ plan: 'late', tree: lateTree('r18254-dated-early', 'const startedAt = now(), bootAt', 'const startedAt = now() - 900, bootAt   /* MUTANT: it says it began 0.9 s before it did */') }, { timeoutMs: 90000, atClose: true });
   ok(gateOf(lateOf(early).h) && verdictOf(wrongOf(early) === 'begins'), `CONTROL (a witness that dates its own start 0.9 s too early, in a copy): an ordinary hold in every word, its end and its length right, red by where it begins and by nothing else (${wrongOf(early)}; ${facts(early)}): ${(lateOf(early).h || {}).line}`, early.lines);
   const aged = await run({ plan: 'late', tree: lateTree('r18254-always-boot', "const beforeLoop = (() => { try { return require('perf_hooks').performance.nodeTiming.loopStart < 0; } catch { return false; } })();", 'const beforeLoop = true;   /* MUTANT: whenever it is started, it says the boot */') }, { timeoutMs: 90000, atClose: true });
@@ -935,13 +1004,16 @@ async function legConditions() {
   const UNSAMPLED_LINE = "[loop-hold] the main loop was held 0.4 s — on the CPU in user mode — JavaScript or native code, not sampled: the main thread ran 0.4 s of the 0.4 s measured (user 0.4, kernel 0.0); not sampled (no sample landed inside it — asked 3 times: the answer came at its end, with no frame of it (2), answered as it ended); its last moment: awaitWorkHog (src/hogs.js:28) (the held work's end, or the JavaScript right after it); heap 0.0 of 4.0 GB, external 0.0 GB, rss 0.1 GB";   // the hosted run's line, word for word
   ok(verdictOf(!landed(UNSAMPLED_LINE) && AW_RE.test(UNSAMPLED_LINE)), 'condition 3\'s «landed» rule reads the hold line\'s verdict, never its last moment: the hosted unsampled line (r7559) is NO landing — RED CONTROL: the whole-line test takes it for one');
   let aw = null, al = null; const awTries = [];
-  for (let k = 0; k < 3 && !al; k++) { aw = await run({ plan: 'await', n: 400000, work: true }); const hl = holdLines(aw); awTries.push(hl.find((l) => l.startsWith('[loop-hold] the main loop was held')) || '(no hold line)'); al = hl.find(landed) || null; }
+  for (let k = 0; k < 3 && !al; k++) { aw = await run({ plan: 'await', n: 400000, work: true, asks: 3 }, ASKED); const hl = holdLines(aw); awTries.push(hl.find((l) => l.startsWith('[loop-hold] the main loop was held')) || '(no hold line)'); al = hl.find(landed) || null; }
   ok(verdictOf(awTries.every((l) => !/no JavaScript frame|idle/.test(l))), `condition 3, every run (${awTries.length}): an await chain's hold never says «idle» nor «no JavaScript frame» — sampled or not`, awTries);
   site(); if (!al) skip('condition 3: a loop held by an await chain is JavaScript (between its jobs, or in the drain that runs them)', `no sample landed inside the chain in ${awTries.length} runs — its lines: ${awTries.map((l) => l.slice(0, 200)).join(' | ')}`);
-  else ok(gateOf(new RegExp(` — JavaScript${WAITED}: `).test(al)) && !/no JavaScript frame|idle/.test(al), `condition 3: a loop held by an await chain — JavaScript (between its jobs, or in the drain that runs them), never «idle», never «no JavaScript frame» (run ${awTries.length} of at most 3): ${al}`, aw.lines);
-  const pr = await run({ plan: 'prep' });
-  const pl = holdLines(pr).find((l) => /src\/hogs\.js:12/.test(l));
-  ok(gateOf(pl) && !pl.includes(ROOT) && gateOf(new RegExp(` — JavaScript${WAITED}: `).test(pl)) && !/slowPrepHook/.test(pl), `condition 2: a hold inside the program's own stack formatting — V8's string form read for LOCATIONS only (a name there cannot be told from the text around it), repo-relative, no absolute path: ${pl}`, pr.lines);
+  else {   // r18286: the hold by the child's instants, its word by the count of its own samples (an ask nobody's frame answered is no sample of it)
+    const aa = askedOf(aw, 1, (l) => l === al && jsTrue(l, AW_RE));
+    ok(aa.wrong === '' && !/no JavaScript frame|idle/.test(al), `condition 3: a loop held by an await chain — JavaScript (between its jobs, or in the drain that runs them), never «idle», never «no JavaScript frame» (run ${awTries.length} of at most 3; ${askedFacts(aa)}; wrong: ${aa.wrong || 'nothing'}): ${al}`, aw.lines);
+  }
+  const pr = await run({ plan: 'prep', asks: 3 }, ASKED);
+  const pa = askedOf(pr, 3, (l) => jsTrue(l, HOG12)), pl = pa.line;
+  ok(pa.wrong === '' && !pl.includes(ROOT) && !/slowPrepHook/.test(pl), `condition 2: a hold inside the program's own stack formatting — V8's string form read for LOCATIONS only (a name there cannot be told from the text around it), repo-relative, no absolute path (${askedFacts(pa)}; wrong: ${pa.wrong || 'nothing'}): ${pl}`, pr.lines);
   const sc = await run({ plan: 'stopcont' }, { onReady: (c) => { setTimeout(() => { try { c.kill('SIGSTOP'); } catch { } setTimeout(() => { try { c.kill('SIGCONT'); } catch { } }, 1300); }, 100); } });
   const sl = holdLines(sc).find((l) => /not running \(stopped, frozen or blocked\)/.test(l));
   ok(gateOf(sl) && verdictOf(/^\[loop-hold\] the main loop was held 1\.[0-5](–1\.[0-5])? s — not running \(stopped, frozen or blocked\): the main thread ran 0\.0 s of the 1\.\d s measured/.test(sl)), `condition 9: a process stopped 1.3 s (SIGSTOP / SIGCONT — a paused container or VM) ⇒ the fifth verdict, not running: ${sl}`, sc.lines);
