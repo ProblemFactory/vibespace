@@ -162,7 +162,7 @@ function resolveModelCapLane({ cacheDir, key, ev, hint = null }) {
     scoped = sc && sc.scoped && typeof sc.scoped === 'object' ? sc.scoped : null;
     try {
       const usageWrite = usageWriteMod();
-      const obj = usageWrite.readCacheObject(cacheDir, key);
+      const obj = usageWrite.baseOf(cacheDir, key);   // the look the report's own write stands on (B-574d U2a)
       if (obj) limits = usageWrite.limitsOfCache(obj, { identity: key, backend: 'claude' }).limits;
     } catch { limits = []; }
   }
@@ -430,7 +430,6 @@ function captureRateLimitEvent({ cacheDir, key, identityIds, ownIds = null, ev, 
   // an event can never erase a limit it did not state — and, for claude,
   // never erases the model-scoped cap this file has lost five times.
   const usageWrite = usageWriteMod();
-  const fileFor = (id) => usageWrite.cacheFileFor(cacheDir, id);
   const ids = (identityIds && identityIds.length ? identityIds : [key]);
   // `measuredAt` is `now` for the sibling writes too. The sibling deliberately
   // does NOT bump `fetchedAt` (the anti-poison rule above), and a window
@@ -445,7 +444,7 @@ function captureRateLimitEvent({ cacheDir, key, identityIds, ownIds = null, ev, 
   try {
     let base = null, baseAt = -1, baseId = null, ownFile = null, ownHad = false;
     for (const id of ids) {
-      try { const c0 = usageWriteMod().readCacheJson(fileFor(id)), c = c0 || {}; if (id === key) { ownFile = c; ownHad = !!c0; } if ((Number(c.fetchedAt) || 0) > baseAt) { baseAt = Number(c.fetchedAt) || 0; base = c; baseId = id; } } catch { }
+      try { const c = usageWrite.baseOf(cacheDir, id); if (!c) continue; if (id === key) { ownFile = c; ownHad = true; } if ((Number(c.fetchedAt) || 0) > baseAt) { baseAt = Number(c.fetchedAt) || 0; base = c; baseId = id; } } catch { }
     }
     const spreadFrom = base && baseId !== key ? base : null;   // applyTo changes copies: what this event does not state keeps that file's time (r18190 (4))
     const cache = applyTo(base ? { ...base } : {}, ownFile);
@@ -495,7 +494,7 @@ function captureRateLimitEvent({ cacheDir, key, identityIds, ownIds = null, ev, 
     for (const id of ids) {
       if (id === key) continue;
       try {
-        let c2; try { c2 = usageWriteMod().readCacheJson(fileFor(id)) || null; } catch { c2 = null; }
+        const c2 = usageWrite.baseOf(cacheDir, id);
         if (!c2) continue; // never create a sibling
         applyTo(c2); // fetchedAt deliberately untouched
         delete c2.limits; // the sibling's own limits are rebuilt from its own (now updated) view

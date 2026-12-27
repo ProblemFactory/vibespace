@@ -3065,7 +3065,8 @@ function takeBackWall(session, key, names, reqAt) {
 function putBackWallWindows(key, wb) {
   const marks = new Set(((wb && wb.marks) || []).map(Number));
   if (!marks.size) return [];
-  let cur = null; try { cur = readRawUsageCache(key); } catch { cur = null; }
+  // the look the take-back's own write stands on (B-574d U2a); an account that is marked, or whose readings wait, by its reader, which writes them first
+  let cur = null; try { cur = usageWrite.readingUnread(key) || usageWrite.readingsWait(key) ? readRawUsageCache(key) : usageWrite.baseOf(USAGE_CACHE_DIR, key); } catch { cur = null; }
   if (!cur) return [];
   let lanes = [];
   try { lanes = [...new Set(quotaModel.lanesOfReading(cur).filter((x) => x && x.refusedAt != null && marks.has(Number(x.refusedAt))).map((x) => x.lane))]; } catch { lanes = []; }
@@ -8133,7 +8134,7 @@ function heldFallOf(session, key, ev, now = Date.now()) {
     // default member to the member it was placed on (a resumed one's too — the kill path drops its link), and a new process
     // never sent a request on another member — holding its fall defends nothing and leaves the number stale
     if (row.why === 'spawn') return null;
-    const storedRaw = usageWrite.readCacheObject(USAGE_CACHE_DIR, key);
+    const storedRaw = usageWrite.baseOf(USAGE_CACHE_DIR, key);   // the look the record's own write stands on (B-574d U2a)
     const stored = new Map(quotaModel.lanesOfReading(storedRaw).filter((l) => !l.mark).map((l) => [l.lane, l]));
     const lanes = [];
     const sd = ev.kind === 'sevenDay' ? { utilization: ev.utilization, resetsAt: ev.resetsAt } : (ev.windows && ev.windows.sevenDay);
@@ -9703,7 +9704,7 @@ function writeCodexReading(snap, source, { session = null, key: forKey = null } 
   // stamp with the session's own last read and trusts the fresher one
   if (snap.resetCredits && typeof snap.resetCredits === 'object' && !snap.resetCredits.at) snap.resetCredits = { ...snap.resetCredits, at: Number(snap.fetchedAt) || Date.now() };
   try {
-    const cur = usageWrite.readCacheObject(USAGE_CACHE_DIR, key);
+    const cur = usageWrite.baseOf(USAGE_CACHE_DIR, key);   // the look this reading's own write stands on (B-574d U2a)
     if (!cur || (Number(cur.fetchedAt) || 0) < (Number(snap.fetchedAt) || 0)) {
       // codex has no OTel channel, so there is nothing to corroborate WITH:
       // the label is deliberately absent rather than a fabricated `true`.
@@ -10040,7 +10041,6 @@ function markLimitBannerNow(session, text) {
       if (tomb5h(own) && !(hit.kind === 'fiveHour' && !hit.guessed)) delete cache.fiveHour;
       return cache;
     };
-    const fileFor = (id) => usageWrite.cacheFileFor(USAGE_CACHE_DIR, id);
     // IDENTITY-GROUP write (2.267.0, anchor-poison root cause): an org-merged
     // login keeps several cache files, and stamping fetchedAt=now onto ONE of
     // them used to PROMOTE that file — week-stale sibling buckets and all —
@@ -10052,7 +10052,7 @@ function markLimitBannerNow(session, text) {
     const ids = usageIdentityAccountIds(key);
     let base = null, baseAt = -1, baseId = null, ownFile = null, ownHad = false;
     for (const id of ids) {
-      try { const c0 = usageWrite.readCacheJson(fileFor(id)), c = c0 || {}; if (id === key) { ownFile = c; ownHad = !!c0; } if ((Number(c.fetchedAt) || 0) > baseAt) { baseAt = Number(c.fetchedAt) || 0; base = c; baseId = id; } } catch {}
+      try { const c = usageWrite.baseOf(USAGE_CACHE_DIR, id); if (!c) continue; if (id === key) { ownFile = c; ownHad = true; } if ((Number(c.fetchedAt) || 0) > baseAt) { baseAt = Number(c.fetchedAt) || 0; base = c; baseId = id; } } catch {}
     }
     const spreadFrom = base && baseId !== key ? structuredClone(base) : null;   // as it was read (r18190 (4), the capture's twin)
     const cache = applyHit(base ? { ...base } : {}, ownFile); // judged on the file it MARKS (`key`, after a proven re-file)
@@ -10085,7 +10085,7 @@ function markLimitBannerNow(session, text) {
     for (const id of ids) {
       if (id === key) continue;
       try {
-        let c2; try { c2 = usageWrite.readCacheJson(fileFor(id)) || null; } catch { c2 = null; }
+        const c2 = usageWrite.baseOf(USAGE_CACHE_DIR, id);   // …each on the look its own write stands on (B-574d U2a)
         if (!c2) continue; // never CREATE a sibling file here
         applyHit(c2, c2); // fetchedAt deliberately untouched
         delete c2.limits;

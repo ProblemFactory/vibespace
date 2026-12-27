@@ -117,7 +117,7 @@ function createStreamWallRoad({ harnessOf, cacheDir, usageWrite = require('../us
   const once = (k, line) => { if (!said.has(k)) { said.add(k); log(line); } };
   const quotaOf = (be) => { try { return harnessOf(be)?.quota || null; } catch { return null; } };
   // B-54e3 U1b: what the account's reading says for a WORD or for «read since this wall» — from the folder's kept reply (the engine's
-  // shownUsageCache: the hub writes these readings itself, and its writes are in it at once); the base a wall is written over asks the file
+  // shownUsageCache: the hub writes these readings itself, and its writes are in it at once); the base a wall is written over is its write's own look at the file
   const shown = (key) => (typeof shownOf === 'function' ? shownOf(key) : usageWrite.readCacheObject(cacheDir, key));
 
   /** THE ONE-SHOT: one on-demand read of account `key` for this wall (the door's own gates apply). */
@@ -221,7 +221,7 @@ function createStreamWallRoad({ harnessOf, cacheDir, usageWrite = require('../us
     if (!key) { once(`machine|${session.backend}`, `[stream-wall] ${session.backend}: a usage wall on the machine's own login — no account row reads it, nothing written`); return null; }
     const t = now();
     if (sig.resetsAt * 1000 <= t) return null; // its reset already passed: the wall says nothing about now
-    const prev = usageWrite.readCacheObject(cacheDir, key) || {};
+    const prev = usageWrite.baseOf(cacheDir, key) || {};   // the look this wall's own write stands on (B-574d U2a)
     // the file's own non-reading fields ride along (agy's window names, …); the write path re-derives every bucket view
     // from the merged limits and recomputes its own markers. THE AGE RULE (r2): the file's `fetchedAt` — the row's age
     // label — moves only on a MEASURED reading; a wall stamps `measuredAt` on ITS window only, so the windows it does not

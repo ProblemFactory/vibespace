@@ -3,7 +3,7 @@
 // file of data/usage-cache; whoever learns of a limit writes it there, and while a call to that folder runs no page answers and no key is echoed. COUNTS, in-process:
 //   ① every synchronous call on the folder while the REAL roads run over a throwaway one: a turn's limit report, a limit that is met and its banner (the REAL
 //     engine), the same report for an account with two files, a wall in an agent's stream, a Codex report. EXACT: a call more is red, a call less is
-//     told here. RED: the folder asked for before each write, as it was until 2.369.463, and one more look at the file
+//     told here. RED: the folder asked for before each write, and a producer that reads the file for its base, as both were until 2.369.463
 //   ② every place in src/ that hands a reading to the writer, asks the file for what stands in it, or writes a window's file, a row a module: the numbers only fall
 // Run: node scripts/test-usage-writer-sites.mjs
 import './scratch.mjs';
@@ -32,6 +32,7 @@ function callsOn(dir, fn) {
   }
   try { return { value: quietly(fn), calls: Object.assign(out, { who }) }; } finally { for (const [n, f] of Object.entries(was)) fs[n] = f; }
 }
+const read1 = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
 const put = (dir, key, o) => fs.writeFileSync(path.join(dir, `${key}.json`), JSON.stringify(o));
 const stored = (org) => ({ fetchedAt: Date.now() - 60e3, source: 'on-demand', fiveHour: { utilization: 0.2, resetsAt: FIVE }, sevenDay: { utilization: 0.3, resetsAt: WEEK }, scopedWeekly: [], ...(org ? { orgUuid: org } : {}) });
 const said = (used) => ({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed', rateLimitType: 'five_hour', resetsAt: FIVE, utilization: used, overageStatus: 'rejected', isUsingOverage: false } });
@@ -77,8 +78,8 @@ async function planted(doors) {
 }
 // a road → [its calls, the writes among them, what it is]
 const ROADS = {
-  report: [4, 1, 'a turn\'s limit report'], met: [8, 1, 'a limit that is met, what the pool decides on it among them'], banner: [7, 1, 'its banner, the same'], codex: [4, 1, 'a Codex report'],
-  one: [4, 1, 'the capture, an account with one file'], two: [9, 2, 'the same, with two files'], wall: [4, 1, 'a wall in an agent\'s stream'],
+  report: [3, 1, 'a turn\'s limit report'], met: [7, 1, 'a limit that is met, what the pool decides on it among them'], banner: [6, 1, 'its banner, the same'], codex: [3, 1, 'a Codex report'],
+  one: [3, 1, 'the capture, an account with one file'], two: [6, 2, 'the same, with two files'], wall: [3, 1, 'a wall in an agent\'s stream'],
 };
 const CALLS = await allRoads(), counts = (c) => Object.fromEntries(Object.entries(c).map(([k, l]) => [k, l.length]));
 const wrote = (l) => l.filter((x) => /^rename /.test(x)).length;
@@ -89,8 +90,28 @@ const mk = (f) => (a, ...r) => { fs.mkdirSync(typeof a === 'string' ? a : a.cach
 const asWas = await planted({ writeCacheObject: mk, writeSidecar: mk });
 console.log(`  [calls] the folder asked for before each write, as it was: ${JSON.stringify(counts(asWas))}`);
 ok(Object.entries(ROADS).every(([k, [n, w]]) => asWas[k].length === n + w), '① RED: with the folder asked for before each write every road counts one call more a write', counts(asWas));
-const looked = await planted({ writeCacheObject: (f) => (a) => { UW.readCacheObject(a.cacheDir, a.key); return f(a); } });
-ok(Object.entries(ROADS).every(([k, [n]]) => looked[k].length > n), '① RED: one more look at the file before a write is seen on every road', counts(looked));
+const looked = await planted({ baseOf: () => (d, k) => { try { return UW.readCacheJson(UW.cacheFileFor(d, k)) || null; } catch { return null; } } });
+console.log(`  [calls] a producer that reads the file for its base, as it was: ${JSON.stringify(counts(looked))}`);
+ok(Object.entries(ROADS).every(([k, [n]]) => looked[k].length > n), '① RED: a producer that reads the file for its base looks twice, on every road', counts(looked));
+{ // THE LOOK: one for a producer and for the write that follows it, never past its run
+  const dir = path.join(process.env.TMPDIR || '/tmp', `usage-look-${process.pid}`), key = 'sub-aaaaaaaa', at = path.join(dir, `${key}.json`), mark = (n) => put(dir, key, { ...stored(), note: n });
+  const report = (note) => UW.writeCacheObject({ cacheDir: dir, key, obj: { ...stored(), fetchedAt: Date.now(), note }, source: 'on-demand', backend: 'claude' }), reads = (c) => c.calls.filter((x) => x === 'readFile the reading').length;
+  fs.mkdirSync(dir, { recursive: true });
+  try {
+    mark('one'); const b = UW.baseOf(dir, key); b.note = 'changed by its producer';
+    ok(UW.baseOf(dir, key).note === 'one', '① a base is the producer\'s own copy');
+    await sleep(1); mark('two');
+    ok(UW.baseOf(dir, key).note === 'two', '① a look is not kept past its run: the next one finds what another process wrote');
+    await sleep(1);
+    const twice = callsOn(dir, () => { UW.baseOf(dir, key); report('a'); const between = UW.baseOf(dir, key).note; report('b'); return between; });
+    ok(twice.value === 'a' && reads(twice) === 2 && read1(at).note === 'b', '① it is good for one write: a second write in the same run stands on a look of its own', show(twice.calls));
+    fs.unlinkSync(at); ok(UW.baseOf(dir, key) === null, '① no file: no base'); await sleep(1);
+    fs.writeFileSync(at, '{"fetchedAt": 1'); ok(UW.baseOf(dir, key) === null && !UW.readingUnread(key), '① torn bytes: no base, and the look marks nobody'); await sleep(1);
+    fs.unlinkSync(at); fs.mkdirSync(at);
+    const no = quietly(() => { const base = UW.baseOf(dir, key), w = report('c'); return { base, w }; });
+    ok(no.base === null && no.w.ok === false && no.w.unread === true && !!UW.readingUnread(key), '① a file that cannot be read: no base, and the write says so and marks the account', no);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
 { // the folder gone under the hub: the write makes it and lands
   const dir = path.join(process.env.TMPDIR || '/tmp', `usage-gone-${process.pid}`, 'usage-cache'), obj = () => ({ ...stored(), fetchedAt: Date.now() });
   try {

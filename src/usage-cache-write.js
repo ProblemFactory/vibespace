@@ -464,6 +464,7 @@ function onWritten(fn) { if (typeof fn === 'function') _onWritten.add(fn); retur
 // `replace`: the write is a repair's REPLACE (writeCacheObject replace:true, the repair's fallback) — it stands over any reading a read in
 // flight took (r2120 (1)); a reading's write stands only when it is not older than what the read saw
 function noteWritten(file, text, { replace = false } = {}) {
+  _looks.delete(path.resolve(String(file)));   // it is another text now
   if (KEPT_SIDE_RE.test(path.basename(String(file)))) keepSide(path.resolve(String(file)), String(text));   // B-54e3 U1b: a window file just written is what its readers are handed from now on (readSidecar)
   for (const fn of _onWritten) { try { fn(file, text, { replace }); } catch { } }
 }
@@ -545,6 +546,22 @@ function readStored(file) {
   try { const buf = fs.readFileSync(file); read = { text: buf.toString('utf-8'), buf }; } catch (e) { read = { error: e }; }
   return { ...SR.storeAnswer(read), buf: read.buf || null };
 }
+/** ONE LOOK AT THE FILE FOR A WRITE AND FOR WHAT IT STANDS ON (row B-574d U2a, 主开发 r16082 / r18497). A producer that knows a part of a reading spreads the rest
+ *  from what the file holds, and the writer reads the file again before it replaces it: two reads of one text in one step of the hub's loop, each a wait of every
+ *  page on a slow folder. Now the producer asks `baseOf`, and the write that follows IN THE SAME RUN of the loop stands on that very look: nobody else of this
+ *  process can have written between them, and another process's text comes between them no more easily than between the writer's own read and its rename.
+ *  A look is good for one write of its file, and never past its run. It has no effect: the write marks an account whose file cannot be read, as before */
+const _looks = new Map();   // the file → its look in this run, until a write of it
+function lookFor(file) {
+  const f = path.resolve(file), had = _looks.get(f);
+  if (had) return had;
+  if (!_looks.size) queueMicrotask(() => _looks.clear());
+  const a = readStored(f); _looks.set(f, a); return a;
+}
+/** the look a write stands on: the one its producer took in this run, else its own */
+function lookOfWrite(file) { const f = path.resolve(file), a = _looks.get(f); if (a) _looks.delete(f); return a || readStored(f); }
+/** WHAT A PRODUCER SPREADS UNDER ITS OWN WORDS → the account's stored reading, a copy of its own · null = none, or not to be read (the write says which) */
+function baseOf(cacheDir, key) { const a = lookFor(cacheFileFor(cacheDir, key)); return a.state === 'data' ? JSON.parse(a.buf.toString('utf-8')) || null : null; }
 /** torn bytes beside the file, ONCE per content → { name: the copy's basename, fresh: kept by THIS call }, or null (no place for it) */
 function keepTornAside(file, buf) {
   const dir = path.dirname(file), head = path.basename(file) + '.corrupt-';
@@ -836,7 +853,7 @@ function writeCacheObject({ cacheDir, key, obj, set = null, measuredAt = null, s
   let prevObj = null, storedObj = null;
   const args0 = arguments[0];
   // r3136: the read's three answers — never «nothing stored» for a read that failed
-  let stored = readStored(file);
+  let stored = lookOfWrite(file);
   if (stored.state === 'unreadable') return refuseUnread(key, stored.code, args0, replace);
   let tornKept = null;
   if (stored.state === 'corrupt') {
@@ -1121,7 +1138,7 @@ function writeSidecar(cacheDir, name, payload) {
 }
 
 module.exports = {
-  cacheFileFor, isCacheFileName, fileKeyWordOf, readCacheObject, readCacheJson, listCacheDir,
+  cacheFileFor, isCacheFileName, fileKeyWordOf, baseOf, readCacheObject, readCacheJson, listCacheDir,
   backendOfCacheObject, liftCacheObject, limitsOfCache,
   writeCacheObject, writeReading, writeSidecar, readSidecar, refusalWords,
   readingUnread, readingsWait, readReading, shownReading, UNREAD_READING, restartUnknowns, onUnreadLifted, onUnreadMarked, setAsideReading, unreadKeys, onStartedAgain, cacheFileName, // r3136: unknown, never «no reading»; after torn bytes, each fact until stated
