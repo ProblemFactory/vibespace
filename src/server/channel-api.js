@@ -367,7 +367,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
   // …and a tier that lets a standing approval stand: it holds one now, or cannot be told; where it waits on one group's folder, only if the
   // row that waits would hold one (a row lowered to Read ends it, whatever that folder says)
   const mayStand = (t, keep = ['write-ask', 'write-auto', 'write-all']) => keep.includes(t.tier) || (t.unknown === true && (!t.reading || keep.includes(t.waits)));
-  const anyRowWaits = (ctx) => { const own = tierNow(ctx, ''); if (!own.reading && !own.unread) return false; const e = eng(); return [...new Set((e && typeof e.apiGrants === 'function' ? e.apiGrants() : []).map((g) => g && g.scope && g.scope.id).filter(Boolean))].some((c) => waitsOn(tierNow(ctx, c))); };
+  const anyRowWaits = (ctx) => { const own = tierNow(ctx, ''); if (!own.reading && !own.unread) return false; const e = eng(); return [...new Set((e && typeof e.apiJudged === 'function' ? e.apiJudged() : e && typeof e.apiGrants === 'function' ? e.apiGrants() : []).map((g) => g && g.scope && g.scope.id).filter(Boolean))].some((c) => waitsOn(tierNow(ctx, c))); };
   const unreadSince = new Map();   // conversation id → the first call of its unread spell that read no tier (at most 5000; the oldest leave)
   // `ran` (r9318 (1)): the tier asked AGAIN after the vendor answered — the same code, the words of a call that DID reach the vendor
   const noTier = (ctx, { ran = false } = {}) => {

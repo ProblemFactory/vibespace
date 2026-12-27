@@ -83,22 +83,25 @@ console.log('②b a share of less than its giver has');
   const dim = world({ dark: [L] }), rows = H.heldRows(row([share(A, L)]), dim, { wider: wide([group('G')]) }); ok(GM.admits(rows, { ...dim.ask(A), groupsUnreadable: true }).code === 'groups_unreadable' && GM.admits(rows, dim.ask(A)).code === 'groups_unreadable', 'whether the giver has the wider one cannot be read now: «not known»', rows);
   const both = [row([share(A, C), share(C, L)], [conv(C)]), wide([conv(L), conv(C)]), world()]; ok(same(by(...both), [A]), 'one that this row leaves out, and that has the wider one: it shares what it has, and no share lets it in here', by(...both));
   const R = without('above.length ? GM.admits(above, facts) : { ok: false }', '{ ok: false }', 'this row alone'); ok(!by(cases[0][1], cases[0][2], world(), R).length && !by(cases[6][1], cases[6][2], world(), R).length, 'RED (this row alone is asked whether the giver has it): nothing narrower can be shared');
+  // what the lists say of one and the same in both is what the nearer says
+  const reach = (to, resource) => row(to, [], 'channel-reach', resource), chat = 'conversation:lark-1/c1', acct = 'account:lark-1', may = (r, wider, held = H) => { const v = GM.admits(held.heldRows(r, world(), { wider: [wider] }), world().ask(A)); return v.ok ? v.hits.map((h) => h.entry.authority || null) : v.code; };
+  const send = { level: 'visible', authority: 'send' }, draft = { level: 'visible', authority: 'draft' }, here = reach([conv(L, draft), share(A, L, send)], chat), there = reach([conv(L, send)], acct);
+  ok(same(may(here, there), ['draft']) && same(may(reach([share(A, L, send)], chat), there), ['send']), 'the giver may answer every chat of the account by itself and this one only draft: the share of this one says «draft»; where nothing is said of this one, as the account has it', [may(here, there), may(reach([share(A, L, send)], chat), there)]);
+  const R2 = without('return hits.filter((h) => at(h) === best.get(GM.principalKey(h.entry)));', 'return hits;', 'every list counts'); ok(may(here, there, R2).includes('send'), 'RED (the wider one counts beside it): the member may send where its giver may not', may(here, there, R2));
 }
 
-// a door with a level of its own in each entry: none of those asks this reading yet, so the two copies open two
-const DOORS_LINE = "const TEAM_DOORS = Object.freeze(['connection', 'exit', 'window', 'browser-profile', 'browser-login']);", OPEN = MK.write(MF, anchored(text(MF), DOORS_LINE, "const TEAM_DOORS = Object.freeze(['connection', 'exit', 'window', 'browser-profile', 'browser-login', 'channel-api', 'channel-reach']);", 'a door with settings'), 'open'), GMO = require(OPEN);
-const heldOver = (file, ...pairs) => MK.load(HF, pairs.reduce((s, [a, b, n]) => anchored(s, a, b, n), anchored(text(HF), "require('./grant-model.js')", `require(${J(file)})`, 'the model it asks')), 'held-over');
 console.log('③ the settings along a share');
 {
-  const HO = heldOver(OPEN), api = (to) => row(to, [], 'channel-api', 'lark-1'), of = (r, key, held = HO, w = world()) => { const v = GMO.admits(held.heldRows(r, w), w.ask(key)); return v.ok ? v.hits.map(({ entry: e }) => [e.tier, e.perDay || null]) : v.code; };
+  const api = (to) => row(to, [], 'channel-api', 'lark-1'), of = (r, key, held = H, w = world()) => { const v = GM.admits(held.heldRows(r, w), w.ask(key)); return v.ok ? v.hits.map(({ entry: e }) => [e.tier, e.perDay || null]) : v.code; };
   const giver = conv(L, { tier: 'write-ask', perDay: 50 });
   ok(same(of(api([giver, share(A, L, { tier: 'read', perDay: 10 })]), A), [['read', 10]]), 'less than the giver has: as the share says');
   ok(same(of(api([giver, share(A, L, { tier: 'write-auto', perDay: 90 })]), A), [['write-ask', 50]]) && same(of(api([giver, share(A, L, { tier: 'write-auto' })]), A), [['write-ask', 50]]), 'more than the giver has, or not a word of how much: as the giver has it', of(api([giver, share(A, L, { tier: 'write-auto', perDay: 90 })]), A));
   ok(same(of(api([conv(L, { tier: 'write-ask', perDay: 50 }), share(A, L, { tier: 'write-ask', perDay: 20 }), share(B, A, { tier: 'write-auto', perDay: 40 })]), B), [['write-ask', 20]]), 'along two shares: the narrowest of it all');
   const two = api([giver, conv(C, { tier: 'read', perDay: 900 }), share(A, L, { tier: 'write-ask', perDay: 5 }), share(A, C, { tier: 'read', perDay: 900 })]);
-  ok(same(of(two, A).map(J).sort(), [['read', 900], ['write-ask', 5]].map(J).sort()) && HO.heldRows(two, world()).length === 2, 'two roads to one member: both hold, each as it is, in two rows', of(two, A));
+  ok(same(of(two, A).map(J).sort(), [['read', 900], ['write-ask', 5]].map(J).sort()) && H.heldRows(two, world()).length === 2, 'two roads to one member: both hold, each as it is, in two rows', of(two, A));
   ok(of(api([giver, share(A, L)]), A) === 'not_granted', 'a share that says nothing of it where the door has to be told gives nothing');
-  const R = heldOver(OPEN, ['x = meet(head.door, as(s, m, { team: id, from: from.key }), e)', 'x = as(s, m, { team: id, from: from.key })', 'as the share says']);
+  const R = without('x = meet(head.door, as(s, m, { team: id, from: from.key }), e)', 'x = as(s, m, { team: id, from: from.key })', 'as the share says');
+  ok(['channel-api', 'channel-reach', 'connection'].every((d) => GM.normEntry(share(A, L, d === 'channel-api' ? { tier: 'write-auto' } : {}), d)) && [post({ tier: 'write-all' }), share(A, L, { tier: 'write-all' }), post({ tier: 'read', windows: [{ cls: 'send', until: 9e15 }] })].every((e) => GM.normEntry(e, 'channel-api') === null), '«Full trust», and an hour\'s leave, are given to one by its name: no place in a team carries either');
   ok(same(of(api([giver, share(A, L, { tier: 'write-auto', perDay: 90 })]), A, R), [['write-auto', 90]]), 'RED (a share gives what it says): more than its giver ever had', of(api([giver, share(A, L, { tier: 'write-auto', perDay: 90 })]), A, R));
 }
 
@@ -182,11 +185,11 @@ console.log('⑧ what happens to the row');
 console.log('⑨ who asks this reading');
 {
   // file → how often it asks. A file on this list judges with what it is handed; one that also writes rows (`set(`, `setMany(` of the grants store) has its reason here
-  const ASKS = { 'src/exit-proxy.js': 2, 'src/server/browser-keeper.js': 1, 'src/server/browser-logins.js': 1, 'src/server/connection-door.js': 1, 'src/server/window-targets-engine.js': 1 }, HOME = SF, files = trackedFiles(REPO, 'src', 'server.js').filter((f) => f.endsWith('.js') && f !== HOME);
+  const ASKS = { 'src/exit-proxy.js': 2, 'src/server/browser-keeper.js': 1, 'src/server/browser-logins.js': 1, 'src/server/channels-grants.js': 1, 'src/server/connection-door.js': 1, 'src/server/window-targets-engine.js': 1 }, HOME = SF, files = trackedFiles(REPO, 'src', 'server.js').filter((f) => f.endsWith('.js') && f !== HOME);
   const seen = (textOf = text) => Object.fromEntries(files.map((f) => [f, (textOf(f).match(/\.(?:heldRows|heldOfDoor)\(/g) || []).length]).filter(([f, n]) => n && f !== HF));
   ok(same(seen(), ASKS), 'the doors that judge, each counted, and nobody else', seen());
   const plus = seen((f) => (f === 'src/routes/connections.js' ? `${text(f)}\nconst [now] = grants.heldRows('connection', id);\n` : text(f))); ok(!same(plus, ASKS) && plus['src/routes/connections.js'] === 1, 'RED (the page that saves the list asks it): it stands here by name', plus);
-  ok(same([...GM.TEAM_DOORS], ['connection', 'exit', 'window', 'browser-profile', 'browser-login']), 'a door is on the list of those that may name a place only when its judge asks this reading: five so far (each asked by its own verdict: test-team-rights-doors)');
+  ok(same([...GM.TEAM_DOORS], ['connection', 'exit', 'window', 'browser-profile', 'browser-login', 'channel-reach', 'channel-api']), 'a door is on the list of those that may name a place only when its judge asks this reading: seven so far (each asked by its own verdict: test-team-rights-doors)');
 }
 
 console.log('⑩ a place leaves a row by its name only');

@@ -122,7 +122,7 @@ const PRINCIPAL_KINDS = Object.freeze(['everyone', 'group', 'conversation']);
  *  Nobody is let in by one of them as it stands here (`judgePrepared`). WHO THAT IS TODAY is worked out by src/grant-held.js, for the judges alone: a door on TEAM_DOORS is one whose judge asks that reading. On any other door
  *  a write of one is refused and a read drops it, and a release before this one drops both everywhere: it reads less, never more */
 const TEAM_KINDS = Object.freeze(['post', 'member']), ofTeam = (e) => !!e && TEAM_KINDS.includes(e.kind);
-const TEAM_DOORS = Object.freeze(['connection', 'exit', 'window', 'browser-profile', 'browser-login']);
+const TEAM_DOORS = Object.freeze(['connection', 'exit', 'window', 'browser-profile', 'browser-login', 'channel-reach', 'channel-api']);
 /** Every code `admits` answers a refusal with — CLOSED. */
 const REFUSALS = Object.freeze(['not_granted', 'excepted', 'groups_unreadable', 'unknown_shape', 'fork_pending']);
 /** Every code the write validator answers — CLOSED. */
@@ -411,6 +411,7 @@ function normEntry(e, door) {
   if (!b) return null;
   if (b.kind === 'peer' && door !== 'browser-profile') return null;   // row B-98ea: a linked VibeSpace is read on the browser-profile door only — any other door drops it (narrowing)
   if (ofTeam(b) && !TEAM_DOORS.includes(door)) return null;
+  if (ofTeam(b) && door === 'channel-api' && (e.tier === 'write-all' || e.windows !== undefined)) return null;   // «Full trust» and an hour's leave are given to one conversation by its name, never to a place
   const out = { ...b };
   const name = cleanName(e.name);
   if (name && b.kind !== 'everyone') out.name = name;

@@ -144,7 +144,7 @@ const _prepared = new WeakMap();   // principal → { x, xn, kind, id, name, n }
 function preparedOf(grant, p) {
   const x = grant.except, xn = Array.isArray(x) ? x.length : -1, m = _prepared.get(p);
   if (m && m.x === x && m.xn === xn && m.kind === p.kind && m.id === p.id && m.name === p.name && m.only === p.only) return m.n;   // lane lg-group-parents: «仅本组» is in the memo's key
-  const e = GM.fromChannelPrincipal(p);
+  const e = GM.ofTeam(p) ? p : GM.fromChannelPrincipal(p);   // (row B-5418: a place in a team that cannot be worked out now, for which the model says «not known»)
   const n = e ? GM.prepareRow({ door: 'channel-reach', resource: '-', to: [e], except: Array.isArray(x) ? x : [] }) : null;
   _prepared.set(p, { x, xn, kind: p.kind, id: p.id, name: p.name, only: p.only, n });
   return n;

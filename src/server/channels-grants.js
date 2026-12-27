@@ -156,6 +156,31 @@ function create({ grants = null, dataDir = null, now = () => Date.now() } = {}) 
     return v[what];
   };
 
+  // ── WHAT A TEAM HANDS ON (row B-5418, 主开发 r18278 (4)) ───────────────────
+  // A row may name a place in a team: whoever leads it, and one whom another member lets use the thing too. The index and every reader below hold the row AS STORED, where such a place lets nobody in: they are the pages' and
+  // the writers'. Who that is NOW is asked of the store at each verdict (its heldRows), kept for ONE synchronous run and no longer: who leads changes with no change of a row, so the generation says nothing of it.
+  const placedOf = (door) => { const ix = doorIndex(door); return ix.placed || (ix.placed = new Set([...ix.rows].filter(([, r]) => r.to.some(GM.ofTeam)).map(([res]) => res))); };
+  /** is there a row of this door that names a place in a team (`res`: this one)? None, and nothing below is asked */
+  const anyPlace = (door = DOORS.reach, res = null) => (res === null ? placedOf(door).size > 0 : placedOf(door).has(String(res)));
+  let heldNow = null;
+  /** …the entries that stand in row `res` today by such a place, each by name. One that nobody can work out now stays a place: the channel's judge says «not known now» of it. `wider` = the grains this one lies in, the nearest
+   *  first (a rule's, the account's): whoever shares one chat may have it by one of them */
+  function inTeams(door, res, wider = []) {
+    if (!anyPlace(door, res)) return NO_GRANTS;
+    if (!heldNow) { const mine = heldNow = new Map(); queueMicrotask(() => { if (heldNow === mine) heldNow = null; }); }
+    const k = [door, res, ...wider].join('\u0000'); let v = heldNow.get(k);
+    if (!v) heldNow.set(k, v = S().heldRows(door, String(res), wider).flatMap((r) => r.to).filter((e) => GM.ofTeam(e) || (e.worked && e.worked.team)).map((e) => ({ e, principal: GM.toChannelPrincipal(e) || GM.bareOf(e) })));
+    return v;
+  }
+  /** …as reach grants of `scope`, in the shape of grantsOf (`origin` 'team': no line of a list, so nothing that replaces or removes a line touches it) */
+  const teamGrants = (res, scope, wider) => inTeams(DOORS.reach, res, wider).map(({ e, principal }) => ({ principal, scope, level: e.level === 'requestable' ? 'requestable' : 'visible', origin: 'team', at: e.at || null, by: e.by || null, except: [] }));
+  /** …as access rows, in the shape of accessOf: may it send with nobody asked */
+  const teamAccess = (res, wider) => inTeams(DOORS.reach, res, wider).map(({ e, principal }) => ({ principal, authority: e.authority === 'send' ? 'send' : 'draft', createdAt: e.at || null, updatedAt: e.at || null, createdBy: e.by || null, except: [] }));
+  /** …as the raw-API rows of one credential, in the shape of apiGrants */
+  const teamApi = (cred) => inTeams(DOORS.api, cred).filter(({ e }) => e.tier).map(({ e, principal }) => ({ principal, scope: { kind: 'adapter', id: String(cred) }, level: 'hidden', origin: 'team', api: e.tier, ...(e.perDay ? { perDay: e.perDay } : {}), at: e.at || null, by: e.by || null, except: [] }));
+  /** every raw-API row a verdict asks: the lists', and what the teams hand on (one credential's, or all) */
+  const judgedApi = (cred = null) => [...apiGrants(), ...(cred === null ? [...placedOf(DOORS.api)] : [String(cred)]).flatMap(teamApi)];
+
   // ── the channel spellings ──────────────────────────────────────────────────
   /** A grain's ACCESS list as channel-filter reads it: `[{principal, authority, createdAt, updatedAt, createdBy, except}]`
    *  — `except` (the row's left-out members, the model's spelling) on every row: `rowNames` judges through it. */
@@ -594,7 +619,7 @@ function create({ grants = null, dataDir = null, now = () => Date.now() } = {}) 
   }
 
   return {
-    DOORS, RES, grainResource, rowOf, resourcesOf, refusalOf, watchAdmitsFor, exceptBare, generation, plainGeneration, hasConversationRows, ruleIdsWithRows, ownConversationKeys, accessOf, exceptOf, conversationGrants, accountGrants, ruleGrants, apiGrants, apiStampOf, watchOf,
+    DOORS, RES, grainResource, rowOf, resourcesOf, refusalOf, watchAdmitsFor, exceptBare, generation, plainGeneration, hasConversationRows, ruleIdsWithRows, ownConversationKeys, accessOf, exceptOf, conversationGrants, accountGrants, ruleGrants, apiGrants, anyPlace, teamGrants, teamAccess, judgedApi, apiStampOf, watchOf,
     watchLists, wakeAdmits, anyReachExcept, hasAnyExcept, groupsGiven, groupsLeftOut, accessAfter, grainChanges, grainGives, setGrainRows, setLevel, setApiRows, setApiWindow, apiWindows, apiEntryOf, removeAccount, removeRule, store: S, landing: (fn, then, how) => GS.landing(S(), fn, then, how), onNotSaved: (fn) => { notSaved = fn; },
     notGiven: () => ({ ok: false, code: 'not_written', error: GS.NOT_SAVED.given, grantHalf: 'given' }),   // B-574d: what a door answers for a right that the disk did not take and that is taken back already
     close: () => { if (bound && typeof bound.landNow === 'function') bound.landNow('grants.json, the channels engine stops'); },   // B-574d: a stopped engine leaves no row of its doors in the air (its own files land in its store's close)

@@ -11,6 +11,7 @@
 //   WHO IS NOT OF THE TEAM gave nothing in it and gets nothing in it. The group's own list says who is.
 //   A SHARE MAY BE NARROWER THAN THE THING ITS GIVER HAS: this login of somebody who may use every login of the site, one chat of somebody who has the account. Then the giver stands in a row of a wider thing (`wider`), as that
 //     row holds today. It is asked only whether the giver has it there; whom that row lets in besides is that row's own, and whom THIS row leaves out is left out of this one alone.
+//     What the lists say of one and the same in several of them (every chat of an account may be answered, this one only drafted) is what the nearest says: so a share of the nearer thing says no more than its giver has THERE.
 //   WHAT NOBODY CAN READ GIVES NOTHING, AND IS NO «NO»: where it cannot be told now whether a giver has it (at a hub's start its groups may not be read yet), the share stays in the row as it is, for whoever it is for and
 //     whoever has it from that one. The judge says «not known now» of it (grant-model judgePrepared), and whoever holds the thing keeps it till it is known.
 //
@@ -26,7 +27,9 @@ const STEPS_MAX = 4000;
 function heldRows(stored, teams, { meet = GM.meetEntry, wider = [] } = {}) {
   const n = GM.normRow(stored), places = n.ok ? n.row.to.filter(GM.ofTeam) : [];
   if (!places.length) return [stored];
-  const { to, except, rule, blocks, cleared, ...head } = n.row, named = to.filter((e) => !GM.ofTeam(e)), byPerson = GM.prepareRow({ ...head, to: named, except }), above = (typeof wider === 'function' ? wider() : wider).map(GM.prepareRow), got = [];
+  const { to, except, rule, blocks, cleared, ...head } = n.row, named = to.filter((e) => !GM.ofTeam(e)), byPerson = GM.prepareRow({ ...head, to: named, except }), above = (typeof wider === 'function' ? wider() : wider).map(GM.prepareRow), got = [], near = [head.resource, ...above.map((r) => r.row && r.row.resource)];
+  /** …of what lets one in, the line of the nearest of these things for each whom it names */
+  const nearest = (hits) => { const best = new Map(), at = (h) => near.indexOf(h.row.resource); for (const h of hits) { const k = GM.principalKey(h.entry); if (!(best.get(k) <= at(h))) best.set(k, at(h)); } return hits.filter((h) => at(h) === best.get(GM.principalKey(h.entry))); };
   for (const id of new Set(places.map((e) => e.team))) {
     const team = teams.of(id); if (!team) continue;
     const at = (key) => team.members.find((m) => m.keys.includes(key)) || null, lead = team.lead ? at(team.lead) : null, its = new Map();
@@ -35,7 +38,7 @@ function heldRows(stored, teams, { meet = GM.meetEntry, wider = [] } = {}) {
     const has = (m) => {
       if (its.has(m)) return its.get(m);
       const facts = teams.facts(id, m), v = GM.admits([byPerson], facts), open = !facts.nobody && (v.ok || v.code === 'not_granted' || v.code === 'fork_pending');
-      const up = above.length ? GM.admits(above, facts) : { ok: false }, on = (facts.nobody ? [] : [v, up]).flatMap((x) => (x.ok ? x.hits : [])).map((h) => h.entry).filter((e) => !e.keeps && (e.kind === 'conversation' || (e.kind === 'group' && !e.only)));
+      const up = above.length ? GM.admits(above, facts) : { ok: false }, on = nearest((facts.nobody ? [] : [v, up]).flatMap((x) => (x.ok ? x.hits : []))).map((h) => h.entry).filter((e) => !e.keeps && (e.kind === 'conversation' || (e.kind === 'group' && !e.only)));
       const o = { open, unread: !on.length && [v, up].some((x) => x.code === 'groups_unreadable'), on };
       its.set(m, o); return o;
     };

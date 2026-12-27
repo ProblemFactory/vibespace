@@ -40,7 +40,7 @@ function create(engineCtx) {
     accountsBrief, conversationName, notify, kick, budgetRefusal, outlived, reactionsPerMin, places, markPlaces, vocabularyOf, reactionsFor, offerNow, readWithin,
     threadRefresh, rxBackedOff, rxBackoffRefusal, notePages, noteRxRateLimit, appendSides, react, unreact, refreshConvCaps, track, policyFor,
     policyRequiresReview, authorityCapsFor, healP2, effectiveFor, billedWake, reachFor, groupsOfSession, inheritedOfSession, ownNow = null, readsHere = null, namesNow = null, convFor, stillSees, effectiveForAccount,
-    accountScopeGrants, recallMessage, collectWindowMs, CG,
+    judgedAccountGrants, maySendBy, recallMessage, collectWindowMs, CG,
   } = engineCtx;
 
   // ══════════════════════════════════════════════════════════════════════════
@@ -748,7 +748,7 @@ function create(engineCtx) {
     if (!pf0 || !Array.isArray(pf0.directAudiences) || !(pf0.mode === 'direct' || pf0.source === 'audience')) return false;
     if (!ctx || ctx.kind === 'user') return true;
     const eff = effectiveFor(en);
-    return !!(eff && eff.access.some((x) => F.rowNames(x.row, ctx) && x.row.authority === 'send'));
+    return maySendBy(ctx, eff, en);
   }
   /** The kept caps without their audience: who would see it NOT KNOWN (the policy then reads review, reason audience). */
   const dropAudience = (cc) => { if (!cc || typeof cc !== 'object') return cc; const { audience, ...kept } = cc; void audience; return kept; };
@@ -809,7 +809,7 @@ function create(engineCtx) {
     // so compose's gates: reach over the WHOLE account (a conversation grant reached anybody: direct, no card), and
     // below, direct only when compose's own verdict (the account's policy + its rows' authority) would be direct too
     const ccByAgent = !!(v.proposal.cc && ctx && ctx.kind === 'agent');
-    const ccRefused = (c1) => (!ccByAgent || ACL.canSee(ACL.effective(c1, { key: '', adapterId: rec.id }, accountScopeGrants(rec.id)).level) ? null : { ok: false, code: 'bad-proposal', why: 'cc', error: 'adding people to a mail (--cc) is composing to them — it needs access to the whole account, like compose; yours covers this conversation — nothing was created (reply without --cc, or ask the user)' });
+    const ccRefused = (c1) => (!ccByAgent || ACL.canSee(ACL.effective(c1, { key: '', adapterId: rec.id }, judgedAccountGrants(rec.id)).level) ? null : { ok: false, code: 'bad-proposal', why: 'cc', error: 'adding people to a mail (--cc) is composing to them — it needs access to the whole account, like compose; yours covers this conversation — nothing was created (reply without --cc, or ask the user)' });
     { const no = ccRefused(ctx); if (no) return no; }
     // lane webhook-l1-server: A PINNED RECIPIENT (compose --caller: one proposal per caller) — judged by the adapter's own
     // prepareSend now (a recipient it does not answer for is refused by name), carried as the envelope, no anchor
@@ -898,7 +898,7 @@ function create(engineCtx) {
         // agent's, or a group of its) — the widest one, clamped by both caps
         const effA = effectiveFor(enNow);
         const capsA = authorityCapsFor(recBy, enNow, t);
-        if (effA && effA.access.some((x) => F.rowNames(x.row, by) && F.effectiveAuthority(x.row, capsA).authority === 'send')) authority = 'send';
+        if (maySendBy(by, effA, enNow, capsA)) authority = 'send';
       }
       decision = own
         ? { mode: 'direct', reasons: [], detail: { ownMessage: true } }
@@ -907,7 +907,7 @@ function create(engineCtx) {
       if (ccByAgent && decision.mode === 'direct') {
         const effC = effectiveForAccount(recBy.id);
         const capsC = { offersSend: true, sendWhy: null, policyRequiresReview: policyRequiresReview(recBy, null) };
-        const authC = effC && effC.access.some((x) => F.rowNames(x.row, by) && F.effectiveAuthority(x.row, capsC).authority === 'send') ? 'send' : 'draft';
+        const authC = maySendBy(by, effC, { adapterId: recBy.id }, capsC) ? 'send' : 'draft';
         const dC = P.decideOutbound({ channelPolicy: policyFor(recBy, null), guards: guardsFromSettings(), proposal: { ...v.proposal, authority: authC }, now: now() });
         if (dC.mode !== 'direct') decision = dC;
       }
@@ -1077,7 +1077,7 @@ function create(engineCtx) {
     else {
       const effA = effectiveFor(en);
       const capsA = authorityCapsFor(rec, enR, t);
-      if (effA && effA.access.some((x) => F.rowNames(x.row, ctx) && F.effectiveAuthority(x.row, capsA).authority === 'send')) authority = 'send';
+      if (maySendBy(ctx, effA, en, capsA)) authority = 'send';
     }
     const decision = agent ? P.decideReaction({ reactionPolicy: row, channelPolicy: policyFor(rec, enR), authority, now: t }) : { mode: 'direct', reasons: [], detail: { ownMessage: true } };
     if (decision.refused) return { ok: false, code: decision.code, why: decision.why, error: `reactions are not offered here (${decision.why})` };
@@ -1217,7 +1217,7 @@ function create(engineCtx) {
     const rec = adapterRecords().adapters.find((r) => r.id === adapterId) || null;
     const agent = !!(ctx && ctx.kind === 'agent');
     if (!rec) return agent ? { ok: false, code: 'not-found', error: COMPOSE_NOT_FOUND } : { ok: false, code: 'not-found', error: `no such account '${adapterId}'` };
-    if (agent && !ACL.canSee(ACL.effective(ctx, { key: '', adapterId: rec.id }, accountScopeGrants(rec.id)).level)) return { ok: false, code: 'not-found', error: COMPOSE_NOT_FOUND };
+    if (agent && !ACL.canSee(ACL.effective(ctx, { key: '', adapterId: rec.id }, judgedAccountGrants(rec.id)).level)) return { ok: false, code: 'not-found', error: COMPOSE_NOT_FOUND };
     if (rec.enabled === false) return { ok: false, code: 'send-not-available', error: `${rec.label || rec.id} is disabled`, why: 'disabled' };
     const c = registry.capsOf(rec.kind);
     if (!(c.compose === true && (c.sendAs || []).length)) return { ok: false, code: 'compose-not-available', error: `${rec.label || rec.id} cannot start a new conversation from here — its adapter declares no compose; reply inside an existing conversation instead` };
@@ -1247,7 +1247,7 @@ function create(engineCtx) {
     else {
       const effA = effectiveForAccount(recBy.id);
       const capsA = { offersSend: true, sendWhy: null, policyRequiresReview: policyRequiresReview(recBy, null) };
-      if (effA && effA.access.some((x) => F.rowNames(x.row, by) && F.effectiveAuthority(x.row, capsA).authority === 'send')) authority = 'send';
+      if (maySendBy(by, effA, { adapterId: recBy.id }, capsA)) authority = 'send';
     }
     const decision = P.decideOutbound({ channelPolicy: policyFor(recBy, null), guards: guardsFromSettings(), proposal: { ...v.proposal, authority }, now: now() });
     const drafter = agent ? { kind: 'agent', id: ctx.id, name: ctx.name || null } : { kind: 'user', id: null, name: null };
@@ -1612,7 +1612,7 @@ function create(engineCtx) {
     let visible = false;
     try {
       if (p.convId) { const { en, rec } = convFor(p.adapterId, p.convId); visible = !!(en && rec && ACL.canSee(reachFor(ctx, rec, en).level)); }
-      else visible = ACL.canSee(ACL.effective(ctx, { key: '', adapterId: p.adapterId }, accountScopeGrants(p.adapterId)).level);
+      else visible = ACL.canSee(ACL.effective(ctx, { key: '', adapterId: p.adapterId }, judgedAccountGrants(p.adapterId)).level);
     } catch { visible = false; }
     const sibling = d.kind === 'agent' && d.id ? GM.sharesGroup(groupsOfSession(d.id), ctx.groups) : false;   // B-96a4: by living groups: an archived one joins nobody
     if (!visible && !sibling) return { ok: false, code: 'not-found', error: 'no such proposal (not found, or not yours)' };

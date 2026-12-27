@@ -270,7 +270,7 @@ const redOf = (anchor, to, tag) => MB.load('src/server/channels-access.js', anch
   // the rule set back as the base had it (a rule whose row can apply to an asker): Team r reads ops-3 rows of account 2
   W.set('rule:patR', { to: [{ kind: 'group', id: 'T-r', name: 'Rule team' }], removeExcept: [{ kind: 'conversation', key: 'agent-r', name: 'r' }] });
   await W.ix.update((x) => { x.patternAssignments.patR.pattern = { match: 'any', rules: [{ kind: 'title', value: 'ops-3' }] }; });
-  const R1 = redOf("            if (CG.ruleGrants(pa.id, '').some((g) => ACL.principalApplies(ctx, g))) { applies = true; break; }\n", '            /* RED: the rule check cut */\n', 'no-rule-check');
+  const R1 = redOf("            if (judgedRuleGrants(pa, '').some((g) => ACL.principalApplies(ctx, g))) { applies = true; break; }\n", '            /* RED: the rule check cut */\n', 'no-rule-check');
   const r1 = diffOf(await answersOf(R1, W, { only: ['count', 'list', 'hits'] }), await answersOf(RELW, W, { only: ['count', 'list', 'hits'] }));
   ok(r1.some((x) => x.startsWith('rule·')), 'RED: a copy that never asks whether a rule\'s row applies to the asker answers the rule\'s member otherwise (the account\'s answer for a row the rule opens)', r1.slice(0, 3));
   const R2 = redOf("          if (ownN && own.has(key)) { const en = live[key]; if (en && en.adapterId === id) { offer(rec, en, reachOf(rec, en), key, slot); floor = sel.floor(kind); } return; }\n", '          // RED: a row of its own given the account\'s answer (judged as every other row of it)\n', 'no-own-rows');

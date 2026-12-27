@@ -3101,7 +3101,7 @@ function create(deps = {}) {
       const names = pendingScopesOf(rec.auth && rec.auth.morePendingScopes);
       const families = names.length && mod && typeof mod.scopeFamily === 'function' ? caps.scopeFamilies(next ? names.slice(0, next) : names, mod.scopeFamily) : [];
       let api = false;
-      try { api = apiGrants().some((g) => g && g.scope && g.scope.id === rec.id && g.api && g.api !== 'none'); } catch { api = false; }
+      try { api = CG.judgedApi(rec.id).some((g) => g && g.scope && g.scope.id === rec.id && g.api && g.api !== 'none'); } catch { api = false; }
       out.push({ what: 'more', n: more, next: next || null, pages: pages || null, families, api, scopes: [], missing: [], refused: [], console: false, wanted: true });
     }
     return out;
@@ -15030,6 +15030,8 @@ function create(deps = {}) {
   // an access row; the credential's token stays inside the adapter (`apiBearer`) and is handed to the orchestrator's ONE
   // fetch site only; the account's minute meters every call.
   function apiGrants() { return CG.apiGrants(); }
+  /** …with what a team hands on (row B-5418): for a verdict, never a list that is saved */
+  function apiJudged() { return CG.judgedApi(); }
   /** The members left out of one credential's tier row. */
   function apiExceptOf(cred) { return [...CG.rowOf(CG.DOORS.api, String(cred || '')).except]; }
   /** …and the stamp of that row, which a page hands back with its Save (row B-708a). */
@@ -15065,7 +15067,7 @@ function create(deps = {}) {
   // store kept what it was asked with; 'filed' = written so on the record, nothing kept: it stays so); `unknown` with it only where a row that would
   // give more waits on it (`waits` = the tier that row would give): every other row is judged as ever. `unread` = a RUNNING conversation's groups
   // could not be read at this ask. A running conversation is judged by its list NOW: a record's own «its groups could not be read» was about the list it holds
-  function apiTierFor(ctx, cred) { const live = ctx && ctx.kind === 'agent' ? liveGroupsOf(ctx.id) : null; const j = live ? { ...ctx, groups: live.groups, inheritedGroups: live.inherited, groupsUnreadable: live.groupsUnreadable === true || require('./groups-hold.js').held() } : ctx && ctx.kind === 'agent' ? lineageNowOf(ctx) : ctx; const r = ACL.effectiveApi(j, String(cred || ''), apiGrants()); const waits = j && [j.groups, j.inheritedGroups].some((x) => GM.stillReading(x)); return j && (j.groupsUnreadable === true || j.inheritedGroups === null) ? { ...r, unknown: true, ...(live && (live.groupsUnreadable === true || live.inherited === null) ? { unread: true } : {}) } : waits ? { ...r, reading: live || j.again === true ? 'now' : 'filed', ...(r.waits ? { unknown: true } : {}) } : r; }
+  function apiTierFor(ctx, cred) { const live = ctx && ctx.kind === 'agent' ? liveGroupsOf(ctx.id) : null; const j = live ? { ...ctx, groups: live.groups, inheritedGroups: live.inherited, groupsUnreadable: live.groupsUnreadable === true || require('./groups-hold.js').held() } : ctx && ctx.kind === 'agent' ? lineageNowOf(ctx) : ctx; const r = ACL.effectiveApi(j, String(cred || ''), CG.judgedApi(cred || '')); const waits = j && [j.groups, j.inheritedGroups].some((x) => GM.stillReading(x)); return j && (j.groupsUnreadable === true || j.inheritedGroups === null) ? { ...r, unknown: true, ...(live && (live.groupsUnreadable === true || live.inherited === null) ? { unread: true } : {}) } : waits ? { ...r, reading: live || j.again === true ? 'now' : 'filed', ...(r.waits ? { unknown: true } : {}) } : r; }
   /** A Channels account as a raw-API credential: its kind, its adapter's DECLARED raw-API row (`api`), its label, its
    *  bearer, the account's meter. `null` = no such account. */
   function apiCredential(adapterId) {
@@ -15270,6 +15272,7 @@ function create(deps = {}) {
     coalesceSeconds: ['refused', 'sync', 'refused while paused (no allow row): a setting read channels-engine.js:7950'],
     previewRule: ['refused', 'async', 'refused while paused (no allow row): index peek/rowsOf + local the store’s search, no vendor channels-access.js:2944'],
     apiGrants: ['refused', 'sync', 'refused while paused (no allow row): the credential-level rows of the raw-API grants'],
+    apiJudged: ['refused', 'sync', 'refused while paused (no allow row): the same rows as they hold today, with what a team hands on'],
     apiExceptOf: ['refused', 'sync', 'refused while paused (no allow row): one CG rows except list channels-engine.js:9497'],
     apiStampOf: ['refused', 'sync', 'refused while paused (no allow row): the stamp of one row of the raw-API grants'],
     setApiGrants: ['refused', 'async', 'refused while paused (no allow row): the raw-API grants, their own store — reads no conversation'],
@@ -15516,7 +15519,7 @@ function create(deps = {}) {
     setAssignment, setFilter, estimateFilter, settleWakes, coalesceSeconds,
     previewRule,   // lane notify-rules-r2: the Notify… dialog's local preview of ONE keyword / regex rule
     // B-2198: the raw API's engine side (src/server/channel-api.js is its orchestrator)
-    apiGrants, apiExceptOf, apiStampOf, setApiGrants, setApiWindow, apiWindows, apiEntryOf, apiTierFor, apiCredential, apiAccounts,
+    apiGrants, apiJudged, apiExceptOf, apiStampOf, setApiGrants, setApiWindow, apiWindows, apiEntryOf, apiTierFor, apiCredential, apiAccounts,
     // P3: outbox / policy / reach + the agent-facing reads (§9, §8, §11)
     composeEach,   // lane webhook-l1-server: compose --caller ⇒ one proposal per caller (its own line: test-channel-outbox anchors the next)
     propose, approve: (id, o) => onProposal(id, () => approve(id, o)), reject: (id, o) => onProposal(id, () => reject(id, o)), outboxView, expireSweep, pointerSync, receipt,

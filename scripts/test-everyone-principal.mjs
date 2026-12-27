@@ -672,8 +672,8 @@ console.log('⑦ the reach table: four principal sets × six actors × read / re
     ok(!!cfMut && !cfMut.rowNames({ principal: ALL }, { kind: 'agent', id: A9 }), 'CONTROL (7b): channel-filter whose All row names nobody ⇒ the be-woken / act cells read false — RED');
     const aclSrc = read('src/channel-acl.js');
     // lane grants-unify: principalApplies hands THE model the grant's principal — the mutant turns All into the one conversation that existed
-    const ACL_LINE = "  const e = GM.fromChannelPrincipal(p);";
-    const aclMut = aclSrc.includes(ACL_LINE) ? M.load('src/channel-acl.js', editAnchor(aclSrc, ACL_LINE, "  const e = p.kind === 'everyone' ? { kind: 'conversation', key: 'cid-a1' } : GM.fromChannelPrincipal(p);", "src/channel-acl.js"), 'all-names-the-first') : null;
+    const ACL_LINE = "  const e = GM.ofTeam(p) ? p : GM.fromChannelPrincipal(p);";
+    const aclMut = aclSrc.includes(ACL_LINE) ? M.load('src/channel-acl.js', editAnchor(aclSrc, ACL_LINE, "  const e = p.kind === 'everyone' ? { kind: 'conversation', key: 'cid-a1' } : GM.ofTeam(p) ? p : GM.fromChannelPrincipal(p);", "src/channel-acl.js"), 'all-names-the-first') : null;
     const g = aclMut ? aclMut.validateGrant({ principal: ALL, scope: { kind: 'conversation', id: 'lark-1/c1' }, level: 'visible', origin: 'user' }).grant : null;
     ok(!!aclMut && aclMut.effective({ kind: 'agent', id: A1 }, { key: 'lark-1/c1', adapterId: 'lark-1' }, [g]).level === 'visible' && aclMut.effective({ kind: 'agent', id: A9 }, { key: 'lark-1/c1', adapterId: 'lark-1' }, [g]).level === 'hidden', 'CONTROL (7c): channel-acl whose All row names only the conversations that existed ⇒ the born-after cell reads hidden — RED (that is the point of the row)');
   }

@@ -330,7 +330,7 @@ const FACTS9 = { cid: 'c1', conversationKeys: ['c1'], groupIds: ['gL'], groupsUn
   ok(a1 && a1.state === 'own' && a1.own && !a1.granted, '⑨ the section agrees with the door: the account is its OWN tick (ticked — the everyone grant leaves its group out, its own entry does not)', a1);
   const MC = mutantCopies('may-use-r1', REPO);
   const src = fs.readFileSync(path.join(REPO, 'src/server/channels-access.js'), 'utf8');
-  const cut = "const accessNamed = (res) => (cid ? CG.accessOf(res).filter((r) => F.rowNames(r, ctx)) : []);";
+  const cut = "const accessNamed = (res, wider = null) => (cid ? [...CG.accessOf(res), ...(wider ? CG.teamAccess(res, wider) : [])].filter((r) => F.rowNames(r, ctx)) : []);";
   ok(src.split(cut).length === 2, '⑨ (the door\'s per-entry check is there once)');
   const whole = editAnchor(src, cut, "const accessNamed = (res) => { const r = CG.rowOf(CG.DOORS.reach, res); const v = require('../grant-model.js').admits([{ door: 'channel-reach', resource: res, to: r.to, except: r.except }], RF); return v.ok ? CG.accessOf(res) : []; };", "src/server/channels-access.js");
   const mod = require(MC.write('src/server/channels-access.js', whole, 'whole-row'));
