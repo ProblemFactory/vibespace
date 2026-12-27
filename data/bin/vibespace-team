@@ -5,6 +5,7 @@
 //   vibespace-team open "<name>" --for "<one line>" …      a new member; --say "<text>" sends it its first task
 //   vibespace-team set | stop | resume | archive <member> …
 //   vibespace-team give | take <member> <what>            lets it use what you may use, and takes that back
+//   vibespace-team give | take <member> manage:<right>    lets it do that to others of the team, and takes that back
 //   vibespace-team report team | user | <group> "<text>"   something for the person, said where the person reads
 //   vibespace-team history [team | user | <member> | <group>]   what was said in the team, read back
 // THE FIRST TASK IS A MESSAGE LIKE ANY OTHER: sent behind the opening through the door of `vibespace-msg send --wake`, so its pace and the spend ceiling hold for it. The member stands also where that message does not go out, and both
@@ -29,6 +30,11 @@ const USAGE = `usage: this conversation's team (the person says who leads it; vi
   vibespace-team give <member> --sharing              it may let others use what it has again
   vibespace-team take <member> <what> [--not]         takes back what you gave it (its lead: whatever was shared with it); --not: not for this one, whoever gives it
   vibespace-team take <member> --no-sharing           it lets nobody else use what it has
+  vibespace-team give <member> manage:<right>[,<right>] --over team | own | <member>[,<member>] [--pass]
+        it may do that here from now on: to the whole team, to whom it opens itself (own), or to those you name; --pass: it may pass that on
+        the rights: open (open members) · end (stop, resume, archive) · set (model, effort, mode) · words (its name and what it is for) · give (rights to use a thing)
+        · counts (who writes to whom) · report (speak first to the user); open and report need no --over
+  vibespace-team take <member> manage[:<right>…] [--over own | <member>…] [--pass]   takes it back, or over some alone, or only that it may be passed on
   vibespace-team report team | user | <group> "<text>" [--file <path>]…   says it to the user: in the room of the whole team, to the user alone, or in a group of its members
         --text-file <path>: its words stand in a file · --file: a file for the user, named by its path; nobody here reads it
   vibespace-team history [team | user | <member> | <group>] [--before <time>] [--limit <lines>] [--json]
@@ -45,8 +51,8 @@ const VERBS = Object.freeze({
   stop: { words: ['member'], need: 1, flags: { turn: 'yes', force: 'yes' } },
   resume: { words: ['member'], need: 1, flags: {} },
   archive: { words: ['member'], need: 1, flags: { force: 'yes' } },
-  give: { words: ['member', 'what'], need: 1, flags: { sharing: 'yes' } },
-  take: { words: ['member', 'what'], need: 1, flags: { not: 'yes', 'no-sharing': 'yes' } },
+  give: { words: ['member', 'what'], need: 1, flags: { sharing: 'yes', over: 'text', pass: 'yes' } },
+  take: { words: ['member', 'what'], need: 1, flags: { not: 'yes', 'no-sharing': 'yes', over: 'text', pass: 'yes' } },
   report: { words: ['to', 'text'], need: 1, flags: { 'text-file': 'file', file: 'path' } },
   history: { words: ['room'], need: 0, flags: { before: 'text', limit: 'text', json: 'yes' } },
 });
@@ -70,25 +76,28 @@ function parse(argv, { read = (p) => require('node:fs').readFileSync(p, 'utf8'),
   if (verb === 'report') { if (say !== null && 'text' in args) return { error: 'its words stand on the line or in a file, not in both' }; if (say !== null) args.text = say; say = null; if (!String(args.text || '').trim()) return { error: 'the report has no words in it' }; }
   if (say !== null && !say.trim()) return { error: 'the first task has no words in it' };
   if (verb === 'show' && args.use) { delete args.use; return { verb: 'uses', args, say, json }; }
-  if (['give', 'take'].includes(verb) && !args.what && !args.sharing && !args['no-sharing']) return { error: `${verb} needs <what>: vibespace-team show --use lists it` };
+  if (['give', 'take'].includes(verb) && !args.what && !args.sharing && !args['no-sharing']) return { error: `${verb} needs <what>: vibespace-team show --use lists what one may use, and manage:<right> is a right over others` };
   return { verb, args, say, json };
 }
 
 const list = (l) => (Array.isArray(l) ? l : []), goneWith = (r) => `${list(r.lost).length ? `\n  gone with it, for they had it from there: ${r.lost.map((k) => k.name).join(', ')}` : ''}${r.unsure ? '\n  whether somebody else had it from there cannot be told now' : ''}${list(r.stays).length ? `\n  STILL ON THE LIST, for that change of it was refused: the share of ${r.stays.map((k) => k.name).join(', ')}. Take it back again` : ''}`, said = (...parts) => parts.filter(Boolean).join(' · ');
+/** each right in words, in front of whom it is over */
+const DOES = Object.freeze({ open: 'open members', end: 'stop, bring back and archive', set: 'change the model, the effort and the mode of', give: 'give rights to use a thing to, and take them from,', context: 'say what is told to', words: 'change the name and the words about', counts: 'see who writes to', report: 'speak first to the user' });
+/** rights as one line: each with whom it is over (`names`: a key's name; `all`: how many there are to be over) and whether it goes on */
+const mayWords = (may, { names = (k) => k, all = 0 } = {}) => list(may).map((x) => `${DOES[x.act] || x.act}${x.over ? ` ${x.all || (all && x.over.length >= all) ? 'every member' : x.over.length ? x.over.map(names).join(', ') : 'nobody yet'}` : ''}${x.pass ? (Array.isArray(x.pass) ? ` (and may pass that on over ${x.pass.map(names).join(', ')})` : ' (and may pass that on)') : ''}`).join('; ');
 /** what `show` answers, as an agent reads it */
 function showWords(r) {
   const t = r.team || {}, may = list(r.you && r.you.may), out = [`team "${t.title}" (${t.id}): ${t.taken} of at most ${t.most} members${t.lead ? '' : '. NOBODY LEADS IT NOW: the person says who does'}`];
-  const DOES = { open: 'open members', end: 'stop, bring back and archive', set: 'change the model, the effort and the mode of', give: 'give rights to', context: 'say what is told to', words: 'rewrite the words about', counts: 'see the counts', report: 'speak first to the user' };
-  const everybody = list(r.members).filter((m) => m.role !== 'lead' && !m.you && m.key && !String(m.key).startsWith('webui:')).length;
-  out.push(`you: ${r.you && r.you.role === 'lead' ? 'its lead' : 'a member'}${may.length ? `. You may ${may.map((x) => `${DOES[x.act] || x.act}${x.over ? ` ${x.over.length >= everybody ? 'every member' : x.over.join(', ')}` : ''}`).join('; ')}` : ', with no right over the others: ask its lead'}`);
+  const called = (key) => { const m = list(r.members).find((x) => x.key === key); return m ? `"${m.name}"` : key; }, others = (key) => list(r.members).filter((m) => m.role !== 'lead' && m.key !== key && m.key && !String(m.key).startsWith('webui:')).length;
+  out.push(`you: ${r.you && r.you.role === 'lead' ? 'its lead' : 'a member'}${!may.length ? ', with no right over the others: ask its lead' : r.you.role === 'lead' ? '. You may open members, and do with every member all that this command can' : `. You may ${mayWords(may, { names: called, all: others((list(r.members).find((m) => m.you) || {}).key) })}`}`);
   out.push('the person allows:', ...list(t.limits).map((l) => `  ${l}`), '');
   for (const m of list(r.members)) {
     out.push(`${m.role === 'lead' ? '*' : '-'} "${m.name}" (${m.key})${m.you ? ', this conversation' : ''}: ${said(m.role === 'lead' ? 'leads' : null, m.state, m.goneOn ? `went on as ${m.goneOn}` : null)}`);
     if (m.for) out.push(`    for: ${m.for}`);
+    if (list(m.may).length && !m.you) out.push(`    may: ${mayWords(m.may, { names: called, all: others(m.key) })}`);
     const runs = said(m.agent, m.model, m.effort && `effort ${m.effort}`, m.mode && `mode ${m.mode}`, m.cwd); if (runs) out.push(`    ${runs}`);
   }
   if (r.talk === null) out.push('', 'how much they write to each other could not be read now');
-  const called = (key) => { const m = list(r.members).find((x) => x.key === key); return m ? `"${m.name}"` : key; };
   if (list(r.talk).length) out.push('', 'who wrote to whom in the last seven days, the most first:', ...list(r.talk).map((x) => `  ${called(x.a)} and ${called(x.b)}: ${said(x.direct && `${x.direct} between the two`, x.named && `${x.named} by name in a group`, x.handed && `${x.handed} task${x.handed === 1 ? '' : 's'} handed over`, x.group && `${x.group} to a whole group`)}; the last at ${String(x.last).slice(0, 16)}Z`));
   if (!list(r.members).some((m) => m.role !== 'lead')) out.push('no members yet: vibespace-team open "<name>" --for "<one line>" --say "<its first task>"');
   return out.join('\n');
@@ -107,6 +116,11 @@ function useWords(r) {
   if (list(r.unknown).length) out.push('', `NOT ALL OF IT: ${r.unknown.map((u) => `${u.door} (${WHY[u.code] || 'it could not be read now'})`).join(', ')}`);
   return out.join('\n');
 }
+const quoted = (n) => `"${n}"`;
+/** what came of a right to manage that was given, and of one that was taken back */
+const givenWords = (r) => `${r.name} may ${mayWords(r.may, { names: quoted })}${r.already ? ': that was given before' : `.${r.own ? ' Whom it opens itself later is in it.' : ''} Tell it: vibespace-msg send ${idOf(r.member)} "…"`}`;
+const takenWords = (r) => [`${r.name}: ${r.took.map((a) => `manage:${a}`).join(', ')} ${r.pass ? 'is not to be passed on any more' : `is taken back${r.over ? ` over ${r.over.map((n) => (n === 'own' ? 'whom it opens itself' : quoted(n))).join(', ')}` : ''}`}`,
+  list(r.still).length ? `it may still ${mayWords(r.still, { names: quoted })}` : null, list(r.fell).length ? `with it went what others had by it: ${r.fell.map(quoted).join(', ')}` : null].filter(Boolean).join('\n  ');
 const idOf = (key) => String(key || '').slice(String(key || '').indexOf(':') + 1);
 /** what an act that was done answers */
 const doneWords = {
@@ -115,8 +129,8 @@ const doneWords = {
   stop: (r) => (r.turn ? `the turn of ${r.target} was told to stop; it goes on running` : `stopped ${r.target}: vibespace-team resume brings it back`),
   resume: (r) => (r.already ? `${r.sessionKey} runs already` : r.queued ? `it waits in the line of resumes${Number.isFinite(r.position) ? `, at place ${r.position}` : ''}: vibespace-team show says when it runs` : `brought back ${r.sessionKey || r.target || ''}. It waits for a message: vibespace-msg send <its id> "…" --wake`),
   archive: (r) => `archived ${r.sessionKey || r.target || ''}`,
-  give: (r) => (r.sharing ? `${r.name} may let others use what it has${r.already ? ' already' : ' again'}` : [r.lifted ? `${r.name}: ${r.what} is not kept from it any more` : null, r.why ? `you did not share it yourself: ${r.why}` : r.already ? `${r.name} may use ${r.what} already: ${fromWords(r.from)}` : `${r.name} may use ${r.what} from now on, as you do${r.less ? ' but for Full trust: what is sensitive still asks the user' : ''}; when you lose it, so does ${r.name}. Tell it: vibespace-msg send ${idOf(r.member)} "…"`].filter(Boolean).join('\n  ')),
-  take: (r) => (r.sharing === false ? `${r.name} lets nobody else use what it has${r.already ? ': that was said before' : ` from now on, and what it had shared is gone for the others${goneWith(r)}`}` : `${r.not ? `${r.what} is not for ${r.name}${r.already ? ': that was said before' : ', whoever gives it'}` : `${r.name}: ${r.what} is taken back (${list(r.took).map((k) => `shared by ${k.name}`).join(', ')})`}${r.still === null ? '\n  whether it may use it all the same cannot be told now' : list(r.still).length ? `\n  IT MAY USE IT ALL THE SAME: ${fromWords(r.still)}${r.not ? '. What the user gave it by name only the user takes' : ''}` : ''}${r.raw ? `\n  IT HAS THE RAW API OF THAT ACCOUNT, which reaches every chat of it, this one too: ${r.raw}` : ''}${goneWith(r)}`),
+  give: (r) => (r.manage ? givenWords(r) : r.sharing ? `${r.name} may let others use what it has${r.already ? ' already' : ' again'}` : [r.lifted ? `${r.name}: ${r.what} is not kept from it any more` : null, r.why ? `you did not share it yourself: ${r.why}` : r.already ? `${r.name} may use ${r.what} already: ${fromWords(r.from)}` : `${r.name} may use ${r.what} from now on, as you do${r.less ? ' but for Full trust: what is sensitive still asks the user' : ''}; when you lose it, so does ${r.name}. Tell it: vibespace-msg send ${idOf(r.member)} "…"`].filter(Boolean).join('\n  ')),
+  take: (r) => (r.manage ? takenWords(r) : r.sharing === false ? `${r.name} lets nobody else use what it has${r.already ? ': that was said before' : ` from now on, and what it had shared is gone for the others${goneWith(r)}`}` : `${r.not ? `${r.what} is not for ${r.name}${r.already ? ': that was said before' : ', whoever gives it'}` : `${r.name}: ${r.what} is taken back (${list(r.took).map((k) => `shared by ${k.name}`).join(', ')})`}${r.still === null ? '\n  whether it may use it all the same cannot be told now' : list(r.still).length ? `\n  IT MAY USE IT ALL THE SAME: ${fromWords(r.still)}${r.not ? '. What the user gave it by name only the user takes' : ''}` : ''}${r.raw ? `\n  IT HAS THE RAW API OF THAT ACCOUNT, which reaches every chat of it, this one too: ${r.raw}` : ''}${goneWith(r)}`),
   report: (r) => `said to the user ${r.group.alone ? 'alone' : r.group.team ? 'in the room of the whole team' : `in "${r.group.name}" (${r.group.id})`}${r.files ? `, with ${r.files} file${r.files === 1 ? '' : 's'}` : ''}${r.brought ? '; the user was brought into that group' : ''}${r.masked ? `; ${r.masked} place${r.masked === 1 ? '' : 's'} in it looked like a secret and did not go out` : ''}`,
 };
 /** what `history` answers: the rooms, or a page of one. A line of somebody's words begins at the edge with its time and who said it; every further line of the same words is set in, so nobody writes a line that looks like another's */

@@ -11,12 +11,15 @@
  * WHO CAN LEAD: a CHAT that runs on this machine, whose program VibeSpace tells something and that takes a message while it runs. Else nothing it is told would reach it, and nobody would see why; and in a terminal a mode is
  * changed by a key that the hub never hears of, so what its members may do would be held against a mode of before.
  * WHAT A MEMBER MAY USE, and by whom: src/server/team-gives.js for the person's own page. A share is cut, a thing is kept from one member and is let to it again, a member shares nothing; and the page of a thing asks who has it by a place in a team.
+ * WHAT A MEMBER MAY DO TO THE OTHERS: src/server/team-manage.js for the person's page. What it has from the lead's place is saved whole over what the page read, and what a member gave it is taken back one by one.
  * THE LIMITS ARE SAVED WHOLE, so over the ones the page read (src/list-stamp.js); and who leads is changed over the one the page showed.
  * Everything else of a team has its door already: its name, where it belongs and what it is about are the group's (PATCH /api/tasks/:id), and so is its end (DELETE).
  */
 const TR = require('../team-record.js');
 const STAMP = require('../list-stamp.js');
 const GIVES = require('./team-gives.js');
+const MANAGE = require('./team-manage.js');
+const RIGHTS = require('../team-rights.js');
 const { sameConversation } = require('../task-membership.js');
 
 const i18nKey = (s) => s;   // extraction marker (scripts/i18n-extract.mjs): the page words a refused start through t()
@@ -153,7 +156,7 @@ function create({ shares = {}, tasks, sessions, keyOf, copyWaits = () => false, 
   /** a team's own page: what no list of conversations or groups tells it. `stamp`: of the limits as they stand, handed back with the next save of them; `more`: that member does more unasked than its lead may, until its next start ('unknown': its mode is not known here, so it may); `picked`: the person picked its mode by hand, and that stands; `terminal`: it runs in one; `accounts`: what kind the settings give, a program; `asks`: it asks before each step, for its lead's own check is not its program's */
   async function state(id) {
     if (!teamIn('a team', id).ok) return teamIn('a team', id); const [more, asks, accounts] = await Promise.all([wider(id), beside(id), paidBy()]), h = teamIn('a team', id); if (!h.ok) return h; const { raw, team } = h, here = Array.isArray(raw.sessions) ? raw.sessions : [], byHand = picked(id);
-    const members = here.map((key) => { const m = team.members.find((r) => sameConversation(r.key, key)) || {}, hit = liveOf(key), wide = more.find((x) => x.key === key); return { key, name: (hit && hit.s.name) || nameOf(key) || null, lead: key === team.lead, runs: !!hit, ...(m.for ? { for: m.for } : {}), ...(m.by ? { by: m.by } : {}), ...(m.goneOn ? { goneOn: m.goneOn } : {}), ...(wide ? { more: wide.unknown ? 'unknown' : true } : {}), ...(byHand.includes(key) ? { picked: true } : {}), ...(hit && hit.s.mode === 'terminal' ? { terminal: true } : {}), ...(asks.includes(key) ? { asks: true } : {}) }; });
+    const S = RIGHTS.standing(team, here), members = here.map((key) => { const m = team.members.find((r) => sameConversation(r.key, key)) || {}, hit = liveOf(key), wide = more.find((x) => x.key === key); return { key, name: (hit && hit.s.name) || nameOf(key) || null, lead: key === team.lead, runs: !!hit, ...(m.for ? { for: m.for } : {}), ...(m.by ? { by: m.by } : {}), ...(m.goneOn ? { goneOn: m.goneOn } : {}), ...(wide ? { more: wide.unknown ? 'unknown' : true } : {}), ...(byHand.includes(key) ? { picked: true } : {}), ...(hit && hit.s.mode === 'terminal' ? { terminal: true } : {}), ...(asks.includes(key) ? { asks: true } : {}), ...(key === team.lead ? {} : { rights: managing.rowsFor(S, key) }) }; });
     return { ok: true, team: { id, title: raw.title, archived: !!raw.archived, ...(team.making ? { making: true } : {}), lead: team.lead, limits: team.limits, stamp: stampOf(team), folders: team.folders, seen: team.seen.map(({ agent, folder, at }) => ({ agent, folder, at })), taken: TR.takesPlace(raw.led, here, (k) => !!liveOf(k)).length, accounts, members } };
   }
   /** `base`: the stamp of the limits the page read. Nobody who is there goes by it: it holds for what comes next */
@@ -183,11 +186,16 @@ function create({ shares = {}, tasks, sessions, keyOf, copyWaits = () => false, 
     const { folders, seen } = h.tk.ledOf(id); log(`${id}: ${agent === null ? 'a folder' : 'the settings of a folder'} the person had allowed was taken back`); return { ok: true, folders, seen: seen.map((s) => ({ agent: s.agent, folder: s.folder, at: s.at })), ...(await landed(h.tk)) };
   }
 
-  // ── WHAT A MEMBER MAY USE ──
+  // ── WHAT A MEMBER MAY USE, AND WHAT IT MAY DO TO THE OTHERS ──
+  /** the team `id` as the person's page asks about it, and which of it a key names */
+  const place = (act) => ({ team: id, me = null }) => { const h = teamIn(act, id); if (!h.ok) return h; const here = Array.isArray(h.raw.sessions) ? h.raw.sessions : []; return { ok: true, tk: h.tk, T: id, raw: h.raw, team: h.team, here, me: me === null ? null : here.find((k) => sameConversation(k, me)) || null }; };
+  const memberOf = (w, key) => { const k = w.here.find((x) => sameConversation(x, String(key || ''))); return k ? { ok: true, key: k } : no('no_member', 'that conversation is not in this team'); };
   const nameNow = (key) => { const hit = liveOf(key); return (hit && hit.s.name) || nameOf(key) || null; };
-  const own = GIVES.create({ ...shares, person: true, log, called: (key) => nameNow(key) || key,
-    where: ({ team: id, me = null }) => { const h = teamIn('what a member of a team may use', id); if (!h.ok) return h; const here = Array.isArray(h.raw.sessions) ? h.raw.sessions : []; return { ok: true, tk: h.tk, T: id, raw: h.raw, team: h.team, here, me: me === null ? null : here.find((k) => sameConversation(k, me)) || null }; },
-    memberOf: (w, key) => { const k = w.here.find((x) => sameConversation(x, String(key || ''))); return k ? { ok: true, key: k } : no('no_member', 'that conversation is not in this team'); } });
+  const called = (key) => nameNow(key) || key, own = GIVES.create({ ...shares, person: true, log, called, where: place('what a member of a team may use'), memberOf }), managing = MANAGE.create({ person: true, called, where: place('who may do what in a team'), memberOf, now, log });
+  /** `rights`: all that one has from the lead's place from now on, over the stamp the page read (`base`) */
+  const setRights = async (id, { member, rights, base } = {}) => { if (typeof member !== 'string' || !member) return no('bad_args', 'say which member'); const r = managing.save({ member, rights, base }, { team: id }); return r.ok ? { ...r, ...(await landed(tasks())) } : r; };
+  /** what the member `by` gave it of the right `act` goes */
+  const cutRight = async (id, { member, act, by } = {}) => { if ([member, act, by].some((v) => typeof v !== 'string' || !v)) return no('bad_args', 'say which member, which right, and who gave it'); const r = managing.take({ member, what: `manage:${act}`, by }, { team: id }); return r.ok ? { ...r, ...(await landed(tasks())) } : r; };
   /** all that one of the team may use, and by whom; what is kept from it, and by whom (`key` null: whoever leads, or the person); what it lets others use */
   const uses = (id, { member } = {}) => { const h = teamIn('what a member of a team may use', id); if (!h.ok) return h; return (Array.isArray(h.raw.sessions) ? h.raw.sessions : []).some((k) => sameConversation(k, String(member || ''))) ? own.uses({}, { team: id, me: member }) : no('no_member', 'that conversation is not in this team'); };
   /** by what a member of a team may use what a door answers (src/server/team-gives.js waysOf); null for a conversation of no team */
@@ -206,7 +214,7 @@ function create({ shares = {}, tasks, sessions, keyOf, copyWaits = () => false, 
   /** a row of the grants changed (grants-store onChange): where the person took somebody off it, what hung on that one goes too, and the pages are told who has it no more (src/server/team-gives.js below) */
   const listChanged = own.below(({ lost, unsure, stays }) => { const called = ([team, k]) => { const at = keyIn(tasks(), team, k); return nameNow(at) || at; }; notice(takenToo(lost.map(called), unsure, stays.map(called))); });
 
-  return { make, mayStart, begins, drop, clear, leaders, state, limits, lead, takeBack, uses, setUse, places, cutPlace, ways, listChanged };
+  return { make, mayStart, begins, drop, clear, leaders, state, limits, lead, takeBack, uses, setUse, places, cutPlace, ways, listChanged, setRights, cutRight };
 }
 
 module.exports = { create, takenToo, CANNOT_LEAD, MAKING_MS };

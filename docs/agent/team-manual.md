@@ -18,6 +18,8 @@ vibespace-team archive <member> [--force]
 vibespace-team show [<member>] --use [--json]
 vibespace-team give <member> (<what> | --sharing)
 vibespace-team take <member> (<what> [--not] | --no-sharing)
+vibespace-team give <member> manage:<right>[,<right>…] --over team | own | <member>[,<member>…] [--pass]
+vibespace-team take <member> manage[:<right>…] [--over own | <member>…] [--pass]
 vibespace-team report team | user | <group> ("<text>" | --text-file <path>) [--file <path>]…
 vibespace-team history [team | user | <member> | <group>] [--before <time>] [--limit <lines>] [--json]
 ```
@@ -80,8 +82,41 @@ messages; the raw API of the account knows no single chat, so where the member h
 | `vault_locked` | the vault is locked, and nothing changes about what is in it until the user unlocks it; the user has been told, so do not ask for it |
 
 **Never shared:** taking over a browser or a desktop, a passkey, a two-step code, one command that was allowed. A member that needs one of
-them asks the user itself. Who may do what to whom in the team is no such thing either (`manage_by_user`): the user says that on the
-team's page.
+them asks the user itself.
+
+## Letting a member manage others
+
+Whoever leads may do all of it. A member may do what it was given, one right at a time, over whom that says: a deputy, somebody who
+only puts finished members away, two who look after each other. There are no ranks. The user can say the same on the team's page.
+
+```
+vibespace-team give "Web page" manage:end --over "Prices","Pictures"
+vibespace-team give "Web page" manage:open
+vibespace-team give "Web page" manage:end,set --over own --pass
+vibespace-team take "Web page" manage:end --over "Prices"
+```
+
+| Right | What it lets one do | Over whom |
+|---|---|---|
+| `open` | open members, within what the person allows | nobody |
+| `end` | `stop`, `resume` and `archive` | yes |
+| `set` | `set` the model, the effort and the mode | yes |
+| `words` | `set` the name and what it is for | yes |
+| `give` | keep a thing from a member with `--not`, stop its sharing, take back what other members let it use or do | yes |
+| `counts` | see in `show` who wrote to whom | yes |
+| `report` | speak first to the person | nobody |
+
+- `--over team` is everybody but the lead, who joins later among them; `own` is whom that member opens itself, now and later;
+  else names or ids with commas between them. `open` and `report` need none.
+- **`--pass`: it may give that right on, over the same ones and no others.** Without it the right ends there (`not_to_pass_on`).
+- Nobody gives what it has not got, and nobody has a right over the lead or over itself.
+- **What is taken back is gone for whoever had it by that one too**, and the answer names them. Two who gave a right to each
+  other hold up nothing. When another one leads, what was given from the lead's place stands, and what a member gave hangs on that member.
+- `give` adds to what it has; `take manage:<right>` takes that right back whole, `--over` over some alone, `--pass` only that it
+  may be given on, and `take manage` all of it. You take back what you gave; the lead takes back anything.
+- Whether a right may be given on is said once for all of it: over some with `--pass` and over others without is refused
+  (`pass_differs`), and the answer says how to go about it.
+- A member is told what it may do here at its next turn. Its rights end when it leaves the team or is put away.
 
 ## Talking to the person
 

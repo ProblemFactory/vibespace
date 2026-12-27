@@ -25,6 +25,7 @@ const { handOwed } = require('../stated-picks.js');
 const { OWNER } = require('../channel-groups.js');
 const { onItsWay, handOnItsWay } = require('./input-road.js');
 const GIVES = require('./team-gives.js');
+const MANAGE = require('./team-manage.js');
 
 const no = (code, why, more = {}) => ({ ok: false, code, why, ...more });
 const agentOf = (key) => String(key || '').slice(0, Math.max(0, String(key || '').indexOf(':')));
@@ -107,9 +108,15 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
   // ── WHAT ONE LETS ANOTHER USE ──
   /** what one had by others of its team goes along with a chat that was cleared (src/server/team-gives.js followOver) */
   const sharesFollow = GIVES.followOver({ tasks, grants: shares.grants, doors: shares.doors, log });
-  const { uses, ...things } = GIVES.create({ ...shares, where, memberOf, called, belt });
-  /** …and the answer says so where a word of it stands in the team's record and is not on the disk yet («not for this one», «shares nothing», and either taken back) */
-  const landed = (verb) => async (...a) => { const r = await things[verb](...a); return !r.ok || r.notOnDisk || (await tasks().persisted()) ? r : { ...r, notOnDisk: true }; }, give = landed('give'), take = landed('take');
+  const { uses, ...things } = GIVES.create({ ...shares, where, memberOf, called, belt }), manage = MANAGE.create({ where, memberOf, called, log });
+  /** …and what it lets another one DO (src/server/team-manage.js): the same two words, with `manage:<right>`. Over whom, and may it pass that on, is said of a right alone */
+  const hands = (verb) => async (ask = {}, caller) => {
+    if (!MANAGE.isManage(ask.what)) return ask.over !== undefined || ask.pass ? no('bad_args', '--over and --pass are said of a right to manage: manage:<right>') : onDisk(await things[verb](ask, caller));   // (a «not for this one» and a «shares nothing» are words of the same record)
+    return ask.not || ask.sharing || ask['no-sharing'] ? no('bad_args', '--not, --sharing and --no-sharing are said of what a member uses: a right to manage is given with give, and taken back with take') : onDisk(manage[verb](ask, caller));
+  };
+  /** …and the answer says so where the record did not reach the disk */
+  const onDisk = async (r) => (!r.ok || r.notOnDisk || (await tasks().persisted()) ? r : { ...r, notOnDisk: true });   // (one that was given already may wait for the disk still)
+  const give = hands('give'), take = hands('take');
 
   // ── HOW MANY ──
   /** the conversations that were opened in this team and are not on its list yet: they have no id so far, and the hub owes them that place */
@@ -321,6 +328,8 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
     return { talk: rows && rows.map((r) => ({ a: at(r.a), b: at(r.b), direct: r.direct, named: r.named, handed: r.handed, group: r.group, last: new Date(r.last).toISOString() })).filter((r) => (only ? [r.a, r.b].includes(only) : true) && (sees(r.a) || sees(r.b))) };
   }
 
+  /** what one may do → [{ act, over: [keys], pass: true | [keys] }]: `pass` where it may pass that on, over all of those or over these; an act done to nobody has no `over` */
+  const mayOf = (w, key) => RIGHTS.rightsOf(w.team, w.here, key).map((r) => { const pass = r.pass === true || (Array.isArray(r.pass) && r.over.length && r.over.every((k) => r.pass.includes(k))) ? true : Array.isArray(r.pass) ? r.over.filter((k) => r.pass.includes(k)) : false; return { act: r.act, ...(TR.TO_NOBODY.includes(r.act) ? {} : { over: r.over }), ...(pass === true || (pass && pass.length) ? { pass } : {}) }; });
   /** WHO IS HERE, WHAT EACH IS FOR AND DOES, WHO MAY DO WHAT, AND WHAT THE PERSON ALLOWS. Every member may ask */
   function show({ member = null } = {}, caller, { agents = [] } = {}) {
     const w = where(caller); if (!w.ok) return w; const only = member ? memberOf(w, member) : null; if (only && !only.ok) return only;
@@ -328,10 +337,10 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
     const rowFor = (key) => {
       const m = said.get(conversationOf(key)) || null, hit = liveOf(key), r = hit ? rowOf(hit.id) : null, lead = key === w.team.lead;
       return { key, name: belt(nameNow(key) || key, 80), role: lead ? 'lead' : 'member', ...(key === w.me ? { you: true } : {}), agent: agentOf(key), ...(m && m.for ? { for: belt(m.for, TR.WORDS_MAX) } : {}), state: !hit ? 'stopped' : r && r.asks > 0 ? 'waits for the person' : r && r.turn === 'running' ? 'works' : r && r.turn === 'waiting' ? 'waits for the person' : r && r.turn ? 'idle' : 'runs',
-        ...(hit ? { cwd: hit.s.cwd ? belt(hit.s.cwd, 300) : null, model: hit.s._servedModel || modelOf(hit.s), effort: hit.s._effort || null, mode: typeof hit.s._permissionMode === 'string' ? hit.s._permissionMode || 'default' : null } : m && m.mode ? { mode: m.mode } : {}), ...(m && m.by ? { openedBy: m.by } : {}), ...(m && m.goneOn ? { goneOn: m.goneOn } : {}), ...(lead ? {} : { managedBy: RIGHTS.whoMay(w.team, w.here, 'end', key) }) };
+        ...(hit ? { cwd: hit.s.cwd ? belt(hit.s.cwd, 300) : null, model: hit.s._servedModel || modelOf(hit.s), effort: hit.s._effort || null, mode: typeof hit.s._permissionMode === 'string' ? hit.s._permissionMode || 'default' : null } : m && m.mode ? { mode: m.mode } : {}), ...(m && m.by ? { openedBy: m.by } : {}), ...(m && m.goneOn ? { goneOn: m.goneOn } : {}), ...(lead ? {} : { managedBy: RIGHTS.whoMay(w.team, w.here, 'end', key), may: mayOf(w, key) }) };
     };
     const rows = (only ? [only.key] : [...w.here].sort((a, b) => (a === w.team.lead ? -1 : b === w.team.lead ? 1 : 0))).map(rowFor), soon = only ? [] : owes(w.T).map(({ id, s }) => ({ key: `webui:${id}`, name: belt(s.name || '', 80), role: 'member', state: 'starting' }));
-    return { ok: true, team: { id: w.T, title: belt(w.raw.title, 200), lead: w.team.lead, limits: OPENING.limitsSaid(w.team.limits, agents), most: w.team.limits.most, taken: taken(w) }, you: { role: w.me === S.lead ? 'lead' : 'member', may: RIGHTS.rightsOf(w.team, w.here, w.me).map((r) => ({ act: r.act, ...(TR.TO_NOBODY.includes(r.act) ? {} : { over: r.over }) })) }, members: [...rows, ...soon], ...counts(w, only && only.key) };
+    return { ok: true, team: { id: w.T, title: belt(w.raw.title, 200), lead: w.team.lead, limits: OPENING.limitsSaid(w.team.limits, agents), most: w.team.limits.most, taken: taken(w) }, you: { role: w.me === S.lead ? 'lead' : 'member', may: mayOf(w, w.me) }, members: [...rows, ...soon], ...counts(w, only && only.key) };
   }
 
   /** WHAT CONVERSATION `s` OF WINDOW `id` IS TOLD OF ITS PLACE, as it stands now (src/team-told.js) → { mark, text }, or null: the Task Groups are not read, so nobody can say. One that was opened a moment ago hears it before it has an id:
@@ -342,7 +351,7 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
     const T = on || (b && (Array.isArray(b.groupIds) ? b.groupIds : [b.groupId]).find((g) => tk.ledOf(g) && !tk.get(g).archived)) || null; if (!T) return TOLD.NONE;
     const raw = tk.get(T), team = tk.ledOf(T), leads = !!team.lead && is(team.lead), line = on ? (team.members.find((m) => is(m.key)) || {}).for : b.by && b.by.says && b.by.says.for;
     const agents = leads ? [...new Set(TR.limitsFacts(team.limits).map(([a]) => a))].filter((a) => Object.hasOwn(team.limits.agents, a)) : [];   // (of the others there is nothing to say: all is allowed)
-    return TOLD.told({ id: T, title: belt(raw.title, 200), leads, lead: team.lead ? { key: team.lead, name: belt(nameNow(team.lead) || team.lead, 80) } : null, line: line ? belt(line, TR.WORDS_MAX) : null, above: leads ? tk.speaksIn(team.lead).map((g) => ({ id: g, title: belt(tk.get(g).title, 80) })) : [], allowed: leads ? OPENING.limitsSaid(team.limits, agents) : [], reports: !leads && !!on && !!RIGHTS.standing(team, raw.sessions || []).has((raw.sessions || []).find(is), 'report') });
+    return TOLD.told({ id: T, title: belt(raw.title, 200), leads, lead: team.lead ? { key: team.lead, name: belt(nameNow(team.lead) || team.lead, 80) } : null, line: line ? belt(line, TR.WORDS_MAX) : null, above: leads ? tk.speaksIn(team.lead).map((g) => ({ id: g, title: belt(tk.get(g).title, 80) })) : [], allowed: leads ? OPENING.limitsSaid(team.limits, agents) : [], may: leads || !on ? [] : RIGHTS.rightsOf(team, raw.sessions || [], (raw.sessions || []).find(is)).map((r) => r.act) });
   }
 
   // ── A MEMBER IS STARTED AND NOBODY PRESSED ──

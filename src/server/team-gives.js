@@ -133,7 +133,6 @@ function create({ where, memberOf, called, belt = (t) => String(t), grants = () 
   /** WHICH THING A WORD MEANS, among `list` → { ok, x } | a refusal by name. One chat of an account may be named though only the account is listed (`asked`): whoever asks looks whether it is there for it, before it is called by its name */
   function meant(word, list) {
     const t = String(word || '').trim(), low = t.toLowerCase(); if (!t) return no('what_missing', 'say what: vibespace-team show --use lists it, each thing with the word it is named by');
-    if (/^manage\b/.test(low)) return no('manage_by_user', 'who may do what to whom in this team is the user\'s to say, on the team\'s page: here is only what one may use');
     const tests = [(x) => wordOf(x) === t, (x) => x.id === t || x.id === `account:${t}` || x.id === `conversation:${t}`, (x) => String(x.name || '').trim().toLowerCase() === low];
     for (const test of tests) { const hits = list.filter(test); if (hits.length === 1) return { ok: true, x: hits[0] }; if (hits.length) return no('what_unclear', `"${belt(t, 200)}" means ${hits.length} things (${hits.slice(0, 12).map((x) => belt(wordOf(x), 300)).join(', ')}): name one by its word`); }
     const chat = /^(?:channel-reach:)?(?:conversation:)?([^/#\s:]+\/[^#\s]+)$/.exec(t);

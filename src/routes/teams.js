@@ -10,6 +10,8 @@
  *   DELETE /api/teams/:id/folders  { folder, agent? } → { ok, folders, seen }: what a person allowed there is taken back; with `agent`, the settings of that folder for that program
  *   GET    /api/teams/:id/uses?member=<session key>   what that one may use, each thing with by whom, what is kept from it, what it shares (src/server/team-gives.js)
  *   POST   /api/teams/:id/uses     { member, act: 'cut' | 'keep' | 'let' | 'shares' | 'shares_nothing', what? } → { ok, …, still, lost, raw? }: `still` = by whom it may use the thing all the same · `lost` = who else has it no more by that · `raw` = one chat is kept from it, and the raw API of the account reaches it
+ *   POST   /api/teams/:id/rights   { member, rights: [{ act, over: 'team' | [<session key> | 'own'], pass? }], base } → { ok, rows, stamp, by, fell? }: all that one may do to the others from the lead's place; another stamp stands = `list_changed`
+ *   DELETE /api/teams/:id/rights   { member, act, by }: what the member `by` gave it of that right
  *   GET    /api/teams/places?door=&resource=   who has that thing by a place in a team; DELETE with { door, resource, place }: one of them goes → { ok, lost: the names of those who have it no more by that besides }
  *   POST   /api/teams/asks/:askId  { answer: 'allow' | 'deny' } → { ok, outcome, say }: what the team asked for in For you (src/server/team-asks.js); a question that is over = `ask_unknown`
  *   DELETE /api/teams/:id          a team whose lead never started. One that is made ends by DELETE /api/tasks/:id; its name, its parents and what it is about are that group's own
@@ -21,7 +23,7 @@ const { personVerdict } = require('./vault.js');
 const { noPageHeaders } = require('../write-origin.js');
 const looks = (req) => { const who = personVerdict(req); return who.ok || who.code === 'human_only' || !noPageHeaders(req.headers || {}) ? who : { ok: true }; };
 
-const STATUS = Object.freeze({ bad_args: 400, title_missing: 400, bad_parents: 400, bad_answer: 400, bad_model: 400, no_team: 404, no_member: 404, no_such_thing: 404, nothing_to_take: 404, what_missing: 400, unknown_parent: 404, ask_unknown: 404, not_ready: 503, TASK_GROUPS_UNREAD: 503, failed: 500 });
+const STATUS = Object.freeze({ bad_args: 400, title_missing: 400, bad_parents: 400, bad_answer: 400, bad_model: 400, no_team: 404, no_member: 404, no_such_thing: 404, nothing_to_take: 404, what_missing: 400, over_missing: 400, over_itself: 400, no_such_right: 400, unknown_parent: 404, ask_unknown: 404, not_ready: 503, TASK_GROUPS_UNREAD: 503, failed: 500 });
 
 function registerTeamRoutes(app, { teams, asks }) {
   const ONLY = 'only the person makes or sets a team, on this instance\'s own page';
@@ -46,6 +48,8 @@ function registerTeamRoutes(app, { teams, asks }) {
   app.get('/api/teams/:id', look((id) => teams.state(id)));
   app.get('/api/teams/:id/uses', look((id, _, req) => teams.uses(id, { member: req.query.member })));
   app.post('/api/teams/:id/uses', person((id, b) => teams.setUse(id, { member: b.member, act: b.act, ...(b.what === undefined ? {} : { what: b.what }) })));
+  app.post('/api/teams/:id/rights', person((id, b) => teams.setRights(id, { member: b.member, rights: b.rights, base: b.base })));
+  app.delete('/api/teams/:id/rights', person((id, b) => teams.cutRight(id, { member: b.member, act: b.act, by: b.by })));
   app.post('/api/teams/:id/limits', person((id, b) => teams.limits(id, b)));
   app.post('/api/teams/:id/lead', person((id, b) => teams.lead(id, b)));
   app.delete('/api/teams/:id/folders', person((id, b) => teams.takeBack(id, b)));

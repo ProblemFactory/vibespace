@@ -64,7 +64,7 @@ console.log('② what a word means');
   await none(); at(CHAT, []); const hidden = await give('lead', 'one', `${FEED}/${OPS}`), absent = await give('lead', 'one', `${FEED}/no-such-chat`), t1 = await take('lead', 'one', `${FEED}/${OPS}`, { not: true }), t2 = await take('lead', 'one', `${FEED}/no-such-chat`, { not: true }), but = (r, id) => `${r.code} ${String(r.why).replace(id, 'X')}`;
   ok(but(hidden, OPS) === but(absent, 'no-such-chat') && hidden.code === 'no_such_thing' && but(t1, OPS) === but(t2, 'no-such-chat') && t1.code === 'no_such_thing' && !tasks.ledOf(T).notFor.length, '② a chat that nobody here may see is, word for word, one that is not there: to give and to keep', [hidden, absent, t1, t2]);
   const seen = channels.thingNow(CHAT); ok(!!seen && seen.homes[0] === CHAT && seen.homes.includes(ACCOUNT) && channels.thingNow(`${CHAT}x`) === null && channels.thingNow('rule:x') === null, '② (the engine itself knows that chat, by its rows, the nearest first)', seen);
-  ok((await give('lead', 'one', null)).code === 'what_missing' && (await give('lead', 'one', 'manage:open')).code === 'manage_by_user', '② no word, and a right to manage, are refused by name');
+  ok((await give('lead', 'one', null)).code === 'what_missing' && (await give('lead', 'one', 'manage:delete')).code === 'no_such_right' && (await give('lead', 'one', 'team BROWSER', { pass: true })).code === 'bad_args' && (await give('lead', 'one', 'manage:end', { sharing: true })).code === 'bad_args', '② no word, a right to manage that there is not, and what is said of the one kind alone beside the other, are refused by name');
 }
 console.log('③ what is not given');
 {
