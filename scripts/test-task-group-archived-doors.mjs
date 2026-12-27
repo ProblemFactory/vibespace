@@ -170,7 +170,7 @@ const answerOf = (key, by, target) => automation.use({ caller: hub.sessionCaller
 const useKey = async (key, by, target) => said(await answerOf(key, by, target));
 const FEED = 'fake-poll', ROOM = 'fake-poll-ops', OTHER = 'fake-poll-announce';
 const channels = src('server/channels-engine.js').create({ dataDir: sub('channels'), env: { VIBESPACE_CHANNELS_FAKE: '1' }, broadcast() { }, log: quiet, grants, serverSetting: () => undefined, channelsHeldRetry: { firstMs: 5, maxMs: 10 },
-  userTodos: { add: () => ({ id: 't' }), get: () => null, setStatus() { } }, deliver: { async deliverToConversation() { return { ok: true, lane: 'message' }; }, stashFor() { } }, liveSessions: roster.build, lineageOf: hub.exit.lineageOf });
+  userTodos: { add: () => ({ id: 't' }), get: () => null, setStatus() { } }, deliver: { async deliverToConversation() { return { ok: true, lane: 'message' }; }, stashFor() { } }, liveSessions: roster.build, lineageOf: hub.exit.lineageOf, namesNow: src('server/groups-hold.js').namesNow });   // (what a draft's conversation is called now, as its wiring hands it: by the id it was filed under until a leg sets the list, ⑨)
 ends.push(() => channels.stop());
 await channels.pass(FEED, { force: true }); await channels.refresh(FEED, ROOM); await channels.pass(FEED, { force: true });
 const watchers = src('server/channels-grants.js').create({ grants });
@@ -977,7 +977,9 @@ await section('⑨', async () => {
   JOBS.delete('soon'); JOBS.delete('far'); seen(null);
 
   // row B-34bd beside it: a resume gave the conversation another id, and the old one was opened again since, as a conversation of its own in a group of its own
-  const ON = 'conv-on', HOLD = src('server/groups-hold.js'), WAKES = 'jobs.wakeGrant'; tasks.rekeyConversation(`claude:${cid}`, `claude:${ON}`).tell();
+  const ON = 'conv-on', HOLD = src('server/groups-hold.js'), WAKES = 'jobs.wakeGrant'; put('channel-reach', `account:${FEED}`, { to: [{ ...everyone, authority: 'draft' }] });
+  const before9 = await channels.propose({ kind: 'agent', id: cid, name: null, groups: [], inheritedGroups: [], msgLevelFor: () => 'none' }, FEED, ROOM, { text: 'a draft filed before the change', why: 'x' }); if (!before9.ok || !before9.proposal) throw new Error(`NOT FORMED: a draft filed before the change: ${JSON.stringify(before9).slice(0, 300)}`);
+  tasks.rekeyConversation(`claude:${cid}`, `claude:${ON}`).tell();
   const OWN = tasks.create({ title: 'Own crew', sessions: [`claude:${cid}`] }).id; JOBS.set('since', { id: 'since', owner: { conversation: { id: cid }, cwd: worked, hostId: null, madeAt: Date.now() + 1e3 } });   // «since»: made after the change, so by the one opened again
   SESSIONS._noteSweepFacts([cid, ON].map((c) => [`claude:${c}`, worked, null, 'claude', c, c])); HOLD.setOwnerNow(src('server/task-groups-wiring.js').ownerIn(tasks, activeSessions));   // as the store's wiring sets it
   try {
@@ -992,6 +994,15 @@ await section('⑨', async () => {
     const itself = { to: [everyone], except: [{ kind: 'conversation', key: ON }] }, KEPT_ID = M9.load(WAKE, anchored(text(WAKE), 'owner = H.ownerNow(top);', 'owner = top.owner.conversation.id;', 'the job\'s conversation by the id it had'), 'kept-id');
     const byName = { told: await asked(itself), since: await asked(itself, { job: 'since' }), RED: await asked(itself, { wake: KEPT_ID }) }, wakes = Object.values(byName).map((r) => r[WAKES][0]);
     ok(wakes.join(' | ') === [OUT, IN, IN].join(' | '), '⑨ …left out by itself, after the change: its job\'s wake is refused, and the wake of the old id\'s is not; RED (asked by the id the job keeps): given', byName);
+    // the other way round (row B-aaf5): the draft was filed BEFORE the change, under the id the job's record has too. Both are asked by what the conversation is called now, and they meet
+    HOLD.setNames(HOLD.namesOver({ getTasks: () => tasks })); put('channel-reach', `account:${FEED}`, { to: [{ ...everyone, authority: 'draft' }] });   // (the ask for a rest goes by who may see the channel first: nobody is left out here)
+    try {
+      const door = async (verb, job, table = routes) => { const v = await send(`POST /api/agent/channels/proposals/:id/${verb}`, `jbt_${job}`, { params: { id: before9.proposal.id }, body: {}, table }); return `${v.status} ${(v.body || {}).code || 'done'}`; };
+      const AS_KEPT = routesOf(M9.load(ROUTE, anchored(text(ROUTE), "(who.now ? Object.assign({ kind: 'agent', id: who.now, name: null,", "(who.now ? Object.assign({ kind: 'agent', id: who.cid, name: null,", 'the id the job keeps speaks'), 'as-kept')), KEPT = [await door('resend', 'told', AS_KEPT), await door('withdraw', 'told', AS_KEPT)];
+      const other = [await door('resend', 'since'), await door('withdraw', 'since')], own9 = [await door('resend', 'told'), await door('withdraw', 'told')];
+      ok(own9.join() === '409 rest-not-sent,200 done' && other.join() === '404 not-found,403 not-yours', '⑨ a draft filed before the change: the job made before it may ask for its rest (there is none yet) and takes it back, for the conversation that went on; the job of the old id, opened again, may neither', { own9, other });
+      ok(KEPT.join() === '404 not-found,403 not-yours', '⑨ RED (asked by the id the job keeps): its own conversation\'s draft is another\'s to it', KEPT);
+    } finally { HOLD.setNames(null); }
     // WHOSE GROUPS A JOB IS JUDGED BY (主开发 r16863): those of the conversation as it is called now, whichever id the job's record names it by: the one of its making («told»), or the
     // new one, written into it since (src/jobs.js followNames: «went»). Never those of the one that bears the id it was made under
     const HAND = tasks.create({ title: 'Hand crew', sessions: [`claude:${ON}`] }).id, moved = tasks.ownersNow([{ id: cid, at: 0 }])[0].at; JOBS.set('went', { id: 'went', owner: { conversation: { id: ON }, cwd: worked, hostId: null, namedAt: moved, was: [cid], wasAt: [moved] } });

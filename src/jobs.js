@@ -104,6 +104,7 @@ const withinMs = (p, ms) => new Promise((resolve, reject) => { const t = setTime
 // an Object.create(deps), so `Object.getPrototypeOf(this.d).notifyUser` reached the raw dep with no journal line. The ONE
 // set is the constructor's, the ONE get is _forYou's (test-architecture §93 THE DOOR CENSUS).
 const FOR_YOU_DEPS = new WeakMap();
+const PRESSED_AT = new WeakMap();   // row B-aaf5: who pressed a Start → when: it may be told of the refusal after its conversation's id has changed (_pressersNow)
 /** the engine's view of its deps: every dep read LIVE off `deps` (a wiring or a suite sets one after the engine is built),
  *  the For-you dep answered by the stray door — and NO road back to `deps` (no prototype link, no own copy of notifyUser:
  *  a Proxy's target and handler are unreachable). A write lands on the view (a suite's stub shadows a dep, as before). */
@@ -1491,7 +1492,7 @@ class JobManager {
       if (this.archive || (this._unread.archive && !held)) return this.archive;   // read by another road meanwhile, or another hold owns it (an owed write's)
       if (held) { this._unread.archive = null; this._unreadSweepSaid = false; }
       this._archiveAnswer(a, pre);   // r14702 (1): today's roads — data, no file (empty, never held), torn, failed
-      this._archiveFirstLanded(held);
+      this._archiveFirstLanded(held); this._followRead();
       return this.archive;
     });
     this._archiveInBound = bounded;
@@ -1509,7 +1510,6 @@ class JobManager {
   _archiveFirstLanded(held) {
     if (held) this.d.log(`[jobs] ${path.basename(this.archiveFile)} read again after 1 try: ${this._unread.archive ? `it could not be read (${this._unread.archive.code}) — held by its own road` : `${this.archive.length} record(s)`}`);
     try { this.d.broadcast('jobs-updated', { archived: [] }); } catch { }   // 主开发 r14721 point 4: the pages told at EVERY first answer (a panel that asked in the first moments never keeps «none»)
-    this.followSoon();
     if (this._recordsHeld()) return;
     // the notices that waited for the records (_unjudged is a WeakSet — no size: asked of the pending lists themselves; the kit's quiet read of
     // ⑮ (z4) at 67cc8e67b found the size test always false — nothing that waited was ever judged at the archive's answer)
@@ -3085,8 +3085,11 @@ class JobManager {
     // held a copy taken from the ladder waits for its own landing
     const q = (this.pendingNotifs.get(cid) || []).filter((n) => !this._waitsForRecords(n) && !this._waitsForLanding(n));
     const v = typeof this.d.viewerOf === 'function' ? this.d.viewerOf(cid) : undefined;
+    for (const n of q.filter((x) => this._nobodySays(x) && !x.ho && !this.addressedNow(cid, x.jobId, v && v.live ? v : null, { sub: x.sub === true }))) q.splice(q.indexOf(n), 1);   // row B-aaf5: whose it is nobody can say just now, and whoever has this id may not see its job: not theirs to read
     return v && v.held ? q.filter((n) => n && (n.ho || this.printableNow(cid, n.jobId, v, { sub: n.sub === true }))) : q;   // THE STORE HELD UNREAD: an undecided line stays queued
   }
+  /** a notice of which nobody can say whose it is by now (followNames, row B-aaf5): it is not dropped for whoever has that id, for its job may have gone on already; it waits, and is not shown there */
+  _nobodySays(n) { return !!n && !!this._openNotices && this._openNotices.has(n); }
   /** r3 (law C at the DRAIN): a held line is judged at the turn that would print it — every drain (the prompt's, the session
    *  start's, the user's hand-over) reads through peekNotifs. With a LIVE record of the conversation (the drain runs for one),
    *  an item of a job it can no longer view (THE predicate) is dropped, never printed; a claimed item (a hand-over in flight) and
@@ -3096,7 +3099,7 @@ class JobManager {
     if (!q || !q.length) return;
     const v = typeof this.d.viewerOf === 'function' ? this.d.viewerOf(cid) : null;
     const viewer = v && v.live ? v : null;   // r4/r5: a live record judges view; with none the verdict is 'unknown' (kept) — but a SUBSCRIBER's line of a job of which nothing remains is 'gone' (dropped)
-    const gone = q.filter((n) => n && !n.ho && !this.addressedNow(cid, n.jobId, viewer, { sub: n.sub === true }));
+    const gone = q.filter((n) => n && !n.ho && !this._nobodySays(n) && !this.addressedNow(cid, n.jobId, viewer, { sub: n.sub === true }));
     if (!gone.length) return;
     const keep = q.filter((n) => !gone.includes(n));
     if (keep.length) this.pendingNotifs.set(cid, keep); else this.pendingNotifs.delete(cid);
@@ -3281,7 +3284,8 @@ class JobManager {
   // ── A CONVERSATION'S ID CHANGED (主开发 r16197, behind row B-34bd) ─────
   /** A conversation resumed as a copy goes on under another id (src/copied-from.js idAdopted). What this engine keeps by a conversation's id follows it: a job's owner (and
    *  the open episode of its failures), who subscribed to it, the same in the archive, and the notices that wait. `fn([{ id, at }])` → [{ id: what that one is called now, at: since
-   *  when }], in that order, or null: not known now (src/server/groups-hold.js namesOver: the Task Groups keep the changes). Every ask is about everything that is here, so
+   *  when }], in that order, or null: not known now, and null at the place of one that cannot be said (src/server/groups-hold.js namesOver `jobOwners`: the Task Groups keep the changes; while
+   *  they cannot be asked, the list of the changed ids is: row B-aaf5). Every ask is about everything that is here, so
    *  asking twice changes nothing, and what could not follow yet (a file held, a notice being handed over) follows at the next one. No queue of changes: a restart loses none */
   setNames(fn) { this._namesNow = typeof fn === 'function' ? fn : null; }
   /** an ask that got no answer, or could not reach all there is, waits for the next one: the wiring asks at each change of the Task Groups' list while this is so */
@@ -3292,30 +3296,35 @@ class JobManager {
     if (!this._namesNow || this._namesT) return;
     this._namesT = setImmediate(() => { this._namesT = null; if (!this._unreadStopped) this.followNames({ say: true }); }); this._namesT.unref?.();
   }
-  /** → { jobs, notices }: how many followed; null: nothing could be asked now (owed) */
+  /** …in this very turn: the archive has just been read, and whoever waited for that is answered right behind it (row B-aaf5: a turn later that answer went by the ids of before) */
+  _followRead() { if (this._unreadStopped) return; try { this.followNames({ say: true }); } catch (e) { this.d.log(`[jobs] the archive was read, and what its conversations are called now could not be asked (${(e && e.code) || 'an error'})`); this.followSoon(); } }
+  /** → { jobs, notices, unsaid? }: how many followed; `unsaid`: an id whose name of now cannot be said → how many jobs name it (they stay: owed); null: nothing could be asked now (owed) */
   followNames({ say = false, judge = say } = {}) {
     this._namesOwed = true;
     if (!this._namesNow || this.readOnly || !this.ready) return null;
     const ask = (list) => { let now = null; try { now = this._namesNow(list); } catch { now = null; } return Array.isArray(now) && now.length === list.length ? now : null; };
-    const kept = this._unread.archive || this.archiveUnknown() ? null : this._archiveNext(), live = this._unread.store ? [] : [...this.jobs.values()], all = [...live, ...(kept || [])], names = all.map(jobNames), now = ask(names.flat());
-    if (!now) return null;
-    let at = 0, whole = !this._unread.store && !!kept; const news = all.map((job, i) => jobRenamed(job, now.slice(at, at += names[i].length))), out = { jobs: news.filter(Boolean).length, notices: 0 };
+    const kept = this._unread.archive || this.archiveUnknown() ? null : this._archiveNext(), live = this._unread.store ? [] : [...this.jobs.values()], all = [...live, ...(kept || [])], names = all.map(jobNames), told = ask(names.flat());
+    if (!told) return null;
+    let at = 0, whole = !this._unread.store && !!kept; const news = all.map((job, i) => jobRenamed(job, told.slice(at, at += names[i].length))), unsaid = new Map(), out = { jobs: news.filter(Boolean).length, notices: 0 };
+    if (!told.every(Boolean)) { let k = 0; for (const l of names) for (const id of new Set(l.filter(() => !told[k++]).map((x) => x.id))) unsaid.set(id, (unsaid.get(id) || 0) + 1); out.unsaid = unsaid; }
     const full = all.filter((job, i) => news[i] && news[i].owner && ownerIds(job.owner).some((id) => !ownerIds(news[i].owner).includes(id))).length;
     if (full) this.d.log(`[jobs] ${full} job record(s) keep only the first and the latest of the ids their conversation had: an approval or a value that stands under one between them is no longer found by its job, which asks again`);
     live.forEach((job, i) => { if (news[i]) Object.assign(job, news[i]); });
     if (news.slice(0, live.length).some(Boolean)) { this._dirty = true; this._save({ storeOnly: true }); }
     let next = kept; if (news.slice(live.length).some(Boolean)) { next = kept.map((r, i) => (news[live.length + i] ? { ...r, ...news[live.length + i] } : r)); if (!this._writeArchive(next).ok) whole = false; }
+    if (next !== kept && this.archive && this._archivePending === next) { const by = new Map(kept.map((r, i) => [r.id, news[live.length + i]])); this.archive = this.archive.map((r) => (by.get(r.id) ? { ...r, ...by.get(r.id) } : r)); }   // row B-aaf5: every reader of the archive has the names of now at once, as of a live record; the rest of a record as it landed
     // the notices, once both lists of records are read: whose one is, its job says
     if (this._notifsUnread || !whole) whole = false;
     else {
       const past = new Map(next.map((r) => [r.id, r])), jobOf = (id) => this.jobs.get(id) || past.get(id) || null, waits = [];
       for (const [cid, q] of this.pendingNotifs) for (const n of q || []) if (n && !n.ho) { const job = jobOf(n.jobId); waits.push({ cid, n, ...noticeNames(cid, n, job, job && job.cronParent ? jobOf(job.cronParent) : null) }); }   // (one being handed over stays: its claim's end asks again)
-      const calls = ask(waits.flatMap((w) => w.asks)), told = new Map(); let k = 0;
+      const calls = ask(waits.flatMap((w) => w.asks)), told = new Map(), open = new WeakSet(); let k = 0;
       if (!calls) whole = false;
-      else for (const w of waits) { const to = w.whose(calls.slice(k, k += w.asks.length)); if (to.id !== w.cid) { this._noticeMoves(w.n, w.cid, to.id, to.at); told.set(w.cid, (told.get(w.cid) || new Set()).add(to.id)); out.notices++; } }
+      else for (const w of waits) { const to = w.whose(calls.slice(k, k += w.asks.length)); if (!to) { whole = false; open.add(w.n); continue; } if (to.id !== w.cid) { this._noticeMoves(w.n, w.cid, to.id, to.at); told.set(w.cid, (told.get(w.cid) || new Set()).add(to.id)); out.notices++; } }
+      this._openNotices = open;
       if (told.size) { this._dirty = true; for (const [cid, went] of told) this.wakeSettled(cid, () => { for (const id of went) this._waitsOn(id); }); }   // For you's «notices wait» about the old id, where none waits there now
     }
-    this._namesOwed = !whole;
+    this._namesOwed = !whole || unsaid.size > 0;
     if (out.jobs || out.notices) {
       try { this.d.broadcast('jobs-updated', { followed: out.jobs }); } catch { }
       if (say) this.d.log(`[jobs] conversations that go on under another id: ${out.jobs} job record(s) and ${out.notices} waiting notice(s) follow them`);
@@ -7544,6 +7553,18 @@ class JobManager {
     this._touch(job); this._save();
     return p;
   }
+  /** who pressed a Start, each by the id its conversation has now (row B-aaf5): it may have another since the press, and is judged, and told, as who it is. By the time of its press, so the old id opened again by
+   *  then is not taken for it. All in one ask, the job's own names with them: where one of all these is not known just now, as it pressed, for the job's record says the ids of before too */
+  _pressersNow(job, by) {
+    const at = (c) => (c && !c.isUser && c.conversationId && PRESSED_AT.get(c)) || 0, list = by || [], own = jobNames(job), asks = list.filter(at).map((c) => ({ id: c.conversationId, at: at(c) }));
+    let now = null; try { now = asks.length && this._namesNow ? this._namesNow([...own, ...asks]) : null; } catch { now = null; }
+    const said = Array.isArray(now) && now.slice(0, own.length).every(Boolean); let k = own.length; return list.map((c) => { const to = at(c) && said ? now[k++] : null; return to && to.id && to.id !== c.conversationId ? { ...c, conversationId: to.id } : c; });
+  }
+  /** …and one more press, with its time, unless its presser is among them: a person, or one conversation by the id it has now (one that pressed before its id changed, and the old id opened again, are two: each is told) */
+  _pressJoins(job, by, caller) {
+    if (!caller) return; if (caller.conversationId) PRESSED_AT.set(caller, now());
+    if (!by.includes(caller) && !this._pressersNow(job, by).some((c) => !!(c.isUser && caller.isUser) || !!(c.conversationId && c.conversationId === caller.conversationId))) by.push(caller);
+  }
   /** B-d8f4 (9), 主开发 r1993: presses answered «checked and stopped first» (what its last run kept, walked off the hub's thread) whose
    *  walk then REFUSED the start (the doubt's door: a cut walk) — each AGENT presser told ONCE, by the job's name, on the road that tells
    *  a job's owner (as _tellRefused): the refusal the answer could not carry, one beat later. A PERSON is told by the doubt's door's own
@@ -7551,7 +7572,7 @@ class JobManager {
   _tellNotStarted(job, run, owed) {
     const why = this._runDoubt(job, run), told = new Set();
     const what = `not started: ${why ? this._doorWords(job, run, why) : `what its last run left running was not proven stopped in ${this._graceMs() / 1000} s — start it again`}`;
-    for (const c of owed || []) {
+    for (const c of this._pressersNow(job, owed)) {
       try {
         if (!c || c.isUser) continue;   // the person: the doubt's door's For-you notice
         const cid = c.conversationId;
@@ -7569,7 +7590,7 @@ class JobManager {
    *  answer it was given went untrue */
   _tellRefused(job, e, by) {
     const told = new Set(), storage = !!(e && e.code === 'storage_down');   // 主开发 r8170 (3): the storage's refusal told the same way
-    for (const c of by || []) {
+    for (const c of this._pressersNow(job, by)) {
       try {
         if (c && c.isUser) { if (!told.has('person')) { told.add('person'); this._forYou(job, M.forYouCopy(job, storage ? 'refused-storage' : 'refused-budget', storage ? { storage: (e.storage && e.storage.name) || '', why: e.held ? 'held' : (e.storage && e.storage.why) || e.why || 'mount_down' } : this._budgetCopyParams(e))); } continue; }
         const cid = c && c.conversationId;
@@ -8906,7 +8927,7 @@ class JobManager {
     // «already running», a vet's refusal or «stop it first» (a stale record would be undone, and its presser woken, by a later
     // automatic start's refusal); the snapshot is this press's state BEFORE its writes
     const before = { desiredUp: job.desiredUp, supervise: job.supervise, ...(job.hubMainDown ? { hubMainDown: job.hubMainDown } : {}) };   // B-2c5c r1263: the card's fact too
-    const joinPress = () => { const pr = job._press || (job._press = { was: before, by: [] }); if (caller && !pr.by.some((c) => c === caller || (c.isUser && caller.isUser) || (c.conversationId && c.conversationId === caller.conversationId))) pr.by.push(caller); };
+    const joinPress = () => { const pr = job._press || (job._press = { was: before, by: [] }); this._pressJoins(job, pr.by, caller); };
     delete job.hubMainDown;   // B-2c5c r1263: the person's Start — the card's «not restarted by itself» is over (a refused start puts it back: _undoRefusedPress)
     job.desiredUp = true;
     job.supervise = { consecutiveFails: 0, parkedAt: null };
@@ -8964,7 +8985,7 @@ class JobManager {
       // it promises no start: checked first, started once proven, else not started — and THIS presser is told the refusal by name
       // when the walk answers (_tellNotStarted): a start that will not happen is still answered by its refusal, one beat later
       const lk = last && last.left, keptWalk = !doubt && !!(lk && lk.kept && !lk.cleared && !lk.gone);
-      if (keptWalk && caller && job._press) { const ow = job._press.owed || (job._press.owed = []); if (!ow.some((c) => c === caller || (c.isUser && caller.isUser) || (c.conversationId && c.conversationId === caller.conversationId))) ow.push(caller); }
+      if (keptWalk && caller && job._press) this._pressJoins(job, job._press.owed || (job._press.owed = []), caller);
       const after = doubt ? `its previous run cannot be proven gone (${doubt}) — it starts if that is proven within ${this._graceMs() / 1000} s, else it is not started (its events say)` : keptWalk ? 'what its last run left running is checked and stopped first — it starts once that is proven, else it is not started and you are told why' : 'what its last run left running is stopped first';
       // lane vault-job-road r2 (the review): a start DEFERRED behind its last run whose values would wait now is a wait, said as
       // one — never «started» for a run the gate will park

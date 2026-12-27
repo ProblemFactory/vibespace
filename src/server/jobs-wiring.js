@@ -587,9 +587,9 @@ function create({ app, dataDir, broadcastAll, userTodos, log, serverSetting, tas
     // proposal_door_not_ready by name
     setProposalDoor: (fn) => { jm.proposeWakeDoor = typeof fn === 'function' ? fn : null; },
     getJobs: () => jm,
-    /** what conversations are called now (mounts-plugins-wiring: groups-hold namesOver), for the records that name them: asked once that is known, again at each change of the
-     *  Task Groups' list while an ask is owed (that list held, a file of the engine's not read), and by the hook of an id change (`jobsFollow`, provided to conversation-ops) */
-    setNames: ({ owners, first }) => {
+    /** what conversations are called now (mounts-plugins-wiring: groups-hold namesOver, as the engine asks it: `jobOwners`), for the records that name them: asked once that is known, again at each change of the
+     *  Task Groups' list while an ask is owed (nobody could say it, a file of the engine's not read), and by the hook of an id change (`jobsFollow`, provided to conversation-ops) */
+    setNames: ({ jobOwners: owners, first }) => {
       jm.setNames(owners); first(() => jm.followNames({ say: true }));
       require('./groups-hold.js').onStoreChange(() => { if (jm.namesOwed()) jm.followSoon(); });
       require('./conversation-ops.js').provide({ jobsFollow: (late) => jm.followNames({ judge: late === true }) });

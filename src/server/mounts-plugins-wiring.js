@@ -108,7 +108,8 @@ const conversationKeysIn = (activeSessions, bindings) => (bk) => {
   let b = null; try { b = bindings ? bindings.bindingOf(bk) : null; } catch { b = null; }
   if (!b) return { keys: [], live: false };
   const now = require('./groups-hold.js').ownerNow({ owner: { conversation: { id: b.conversationId }, madeAt: b.at } });
-  return { keys: [now || b.conversationId], live: false, ...(now ? {} : { unread: true }) };
+  const sure = now && !require('./groups-hold.js').held();   // (row B-aaf5: a job's owner is known in a hold too, by the list of the changed ids, for its record follows them. A binding never does, and that list may be younger than it)
+  return { keys: [sure ? now : b.conversationId], live: false, ...(sure ? {} : { unread: true }) };
 };
 /** WHERE A STOPPED CONVERSATION LAST ENDED, as this hub knows it (row B-11fa), under whichever program → { key, cwd, hostId, stoppedAt, sure? } | null: no end of it is known | { unread: true }: what is kept
  *  is not in memory yet, nor under any of its keys (boot-restore `keptPlaceOf`, which says what `sure` is) */

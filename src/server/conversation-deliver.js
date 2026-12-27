@@ -1591,9 +1591,9 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   function judgeRetries(cid) {
     const q = retry[cid];
     if (!q || !q.length || !retryJudges.size) return;
-    const dropped = [];
+    const dropped = [], keeps = keepsFor(cid);   // row B-aaf5: one that is kept here, for nobody can say yet whose it is, is not judged by whoever has this id now: its producer may know its reader under the new one already
     for (const e of q.slice()) {
-      if (!e || e.inflight || e.ho || aside(e)) continue;   // B-f276 1a: a held wake is not judged (its producer's file is held)
+      if (!e || e.inflight || e.ho || aside(e) || keeps(e)) continue;   // B-f276 1a: a held wake is not judged (its producer's file is held)
       const fn = retryJudges.get(e.producer);
       if (!fn) continue;
       let owed = false, threw = false;

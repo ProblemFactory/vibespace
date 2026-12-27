@@ -36,7 +36,14 @@ function ownerNow(job) {
   if (!cid || !ownerFn) return cid;
   try { return ownerFn(cid, job.owner) || null; } catch { return null; }
 }
-/** …and where what a job's owner is called now is NOT KNOWN: the store held unread, or the start's repair still learning the ids (task-groups-wiring ownerIn says which one is known then), or its
+/** …of a whole list of jobs, in that order (row B-aaf5): what is kept in mind of the changes is gone through once, not once a job (task-groups-wiring ownerIn `all`) */
+function ownersOf(jobs) {
+  if (!ownerFn || typeof ownerFn.all !== 'function') return jobs.map(ownerNow);
+  const { ownerConversationOf } = require('../browser-job-principal.js'), all = jobs.map((job) => ({ cid: ownerConversationOf(job), owner: job.owner })), asked = all.filter((x) => x.cid);
+  let now = null; try { now = ownerFn.all(asked); } catch { now = null; }
+  const by = new Map(asked.map((x, i) => [x, (now && now[i]) || null])); return all.map((x) => by.get(x) || null);
+}
+/** …and where what a job's owner is called now is NOT KNOWN: the store held unread, and the list of the changed ids cannot say it either; or the start's repair still learning the ids (task-groups-wiring ownerIn says which one is known then), or its
  *  answer threw (主开发 r16888). The ONE refusal of a door that needs it, one code, in the words of the cause: nothing is ever done under the id of the job's making in its place. null where it is
  *  known, or the job has none */
 const OWNER_UNREAD = 'which conversation this job belongs to is not known just now: VibeSpace\'s Task Group list could not be read. It is read again every few minutes — run the same command again then';
@@ -46,13 +53,16 @@ const ownerUnread = (job) => (require('../browser-job-principal.js').ownerConver
  *  in that order, or null: not known yet, ask again. Known = the store is read, and the one-shot repair of its lists, which also learns the ids that changed under an
  *  earlier version, has BEGUN and ended: `begun` (a promise's maker) settles after that beginning, and before it «not repairing» says nothing. `owners` answers each
  *  with the time of its last change too ([{ id, at }]), for one who writes the name down (src/jobs.js followNames). `first(fn)`: fn once, as
- *  soon as that is so; it may be long after the last change of the session list. `begun()`: that beginning has come, so the start's one-shot migrations, which run before it, have landed */
+ *  soon as that is so; it may be long after the last change of the session list. `begun()`: that beginning has come, so the start's one-shot migrations, which run before it, have landed.
+ *  `jobOwners`: the same as THE JOBS ENGINE asks it (row B-aaf5), for ids with their times and nothing more. Its records follow, so what can be said is said at once: while the Task Groups' file is held, and
+ *  before that beginning, by the list of the changed ids (task-groups ownersListed), with null at the place of one that list cannot say: asked again, as whatever is owed */
 function namesOver({ getTasks, begun = null }) {
   let known = typeof begun !== 'function';
   const store = () => (getTasks && getTasks()) || null, after = known ? Promise.resolve() : Promise.resolve().then(begun).then(() => { known = true; });
-  const owners = (list) => { const tk = known ? store() : null; if (!tk || held() || tk.isRepairing()) return null; if (!list.length) return []; const now = tk.ownersNow(list); return now.every((o) => o.id) ? now : null; };
+  const said = (tk, list) => { if (!tk || held() || tk.isRepairing()) return null; if (!list.length) return []; const now = tk.ownersNow(list); return now.every((o) => o.id) ? now : null; };
+  const owners = (list) => said(known ? store() : null, list), jobOwners = (list) => { const tk = store(); return !tk || tk.isRepairing() ? null : held() || !known ? tk.ownersListed(list) : said(tk, list); };
   return {
-    begun: () => known, owners,
+    begun: () => known, owners, jobOwners,
     names(list) { const now = owners(list); return now && now.map((o) => o.id); },
     first(fn) { return after.then(() => { const tk = store(); if (tk) tk.whenWhole(() => fn()); }).catch((e) => console.warn(`[tasks] what the conversations are called now could not be asked at this start (${(e && e.code) || 'an error'})`)); },
   };
@@ -63,4 +73,4 @@ let namesOne = null;
 function setNames(n) { namesOne = n && typeof n.owners === 'function' ? n : null; }
 const namesNow = (list) => (namesOne ? namesOne.owners(list) : list.map(({ id, at }) => ({ id, at })));
 function whenNames(fn) { const off = onStoreChange(fn); if (namesOne && typeof namesOne.first === 'function') namesOne.first(fn); return off; }
-module.exports = { setHeld, held, setLearning, learning, fact, onStoreChange, noteChange, setOwnerNow, ownerNow, ownerUnread, namesOver, setNames, namesNow, whenNames };
+module.exports = { setHeld, held, setLearning, learning, fact, onStoreChange, noteChange, setOwnerNow, ownerNow, ownersOf, ownerUnread, namesOver, setNames, namesNow, whenNames };

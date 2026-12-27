@@ -53,6 +53,8 @@ function create({ dataDir, writer = null, log = (l) => console.warn(l), now = ()
   const born = hold.held() ? now() : R.endOf(list);
   if (hold.held()) named = born;
 
+  /** row B-aaf5: what conversations are called now by this list (R.calledBy), worked out once a list: every change makes another one. null: it could not be read, and may hold more */
+  let names = null; const called = (asks) => { if (hold.held()) return null; if (!names || names.of !== list) names = { of: list, ask: R.calledBy(list) }; return names.ask(asks); };
   const docOf = () => JSON.stringify({ v: 1, changes: [...list.odd, ...list.changes], ...(list.gone ? { gone: list.gone } : {}), ...(Object.keys(waits).length ? { waits } : {}) }, null, 1);
   function land() {
     if (hold.held()) return false;
@@ -91,14 +93,14 @@ function create({ dataDir, writer = null, log = (l) => console.warn(l), now = ()
      *  the conversation that left: at the next start, also behind an OLDER VERSION in between, which keeps the number.
      *  `loses`: that version writes this file WITHOUT the number: its stand is remembered here at every change, until `landed(doc)`: the number the document has now, or `n`, is in the file by now. (While the list cannot be read no number moves, and this says nothing.)
      *  `owes(doc)`: what it has not followed yet, in their order. `all()`: every change that stands in the list, for what is carried in by the ids of before it; `short`: that is not all there were (a
-     *  code). `mark()`: the last change there is now, for who asks now and comes to follow later */
+     *  code). `mark()`: the last change there is now, for who asks now and comes to follow later. `called(asks)`: what conversations are called now by this list, for who cannot read what it keeps of it itself */
     keeper(store, again = () => { }, { loses = false } = {}) {
       let behindSaid = false;
       const me = { store, again, loses, file: undefined }, seen = new WeakSet(), passed = new WeakMap();   // `passed`: a document → what it followed while the list could not be read: those numbers wait in here
       const doneOf = (doc) => passed.get(doc) || passed.set(doc, new Set()).get(doc);
       const landed = (doc, n = doc.followed) => { if (R.numberOf(n) === null) return; me.file = n; if (hold.held() || !(store in waits)) return; if (doc.followed === n) delete waits[store]; else waits[store] = n; land(); };
       keepers.push(me);
-      return { landed, all: () => ({ changes: list.changes.slice(), short: hold.held() ? 'id_changes_unread' : list.gone ? 'too_many_changes' : null }), mark: () => Math.max(born, R.endOf(list)), owes: (doc) => R.owedBy(list, doc.followed, { born, kept: waits[store] }).changes.filter((c) => !doneOf(doc).has(c.n)), follow(doc, step, { upTo = Infinity } = {}) {
+      return { landed, all: () => ({ changes: list.changes.slice(), short: hold.held() ? 'id_changes_unread' : list.gone ? 'too_many_changes' : null }), called, mark: () => Math.max(born, R.endOf(list)), owes: (doc) => R.owedBy(list, doc.followed, { born, kept: waits[store] }).changes.filter((c) => !doneOf(doc).has(c.n)), follow(doc, step, { upTo = Infinity } = {}) {
         const had = R.numberOf(doc.followed); if (!seen.has(doc)) { seen.add(doc); me.file = had; if (byItsFile(me, waits)) land(); }   // (a document that is asked for the first time is what the file holds)
         const o = R.owedBy(list, had, { born, kept: waits[store], upTo }), done = doneOf(doc), came = []; let save = false;
         named = Math.max(named, o.from); if (!hold.held()) doc.followed = o.from;   // (held: the list may remember another one for it)

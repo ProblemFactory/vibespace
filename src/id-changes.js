@@ -12,7 +12,9 @@
 //   · each of them writes its number at every change, also where nothing of its own moved: what the earlier id, opened again, gets there afterwards is behind it
 //   · a number above the list's last one is «followed»
 //   · the list is bounded (CHANGES_MAX, the newest): a keeper behind the bound follows what stands there, and that is said by a code
+//   · one who does not keep the changes can ASK this list what a conversation is called now (`calledBy`, row B-aaf5): the jobs, while the Task Groups' file, which keeps them, is held
 // No name of a conversation, no path: ids, times and facts.
+const { laterMove, laterSpelled, laterCalled } = require('./task-membership.js');   // PURE: the one rule of what a conversation is called now
 
 const CHANGES_MAX = 500;
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/, PROGRAM_RE = /^[a-z][a-z0-9-]{0,39}$/;
@@ -69,5 +71,15 @@ function onward(list, change, done) {
 }
 /** the two ids in the form of the keyed stores (`<program>:<id>`: the Task Groups, the status record, For you), or null: not known whose conversation it is */
 const keysOf = (change) => (change.program ? [change.from, change.to].map((id) => `${change.program}:${id}`) : null);
+/** row B-aaf5: WHAT CONVERSATIONS ARE CALLED NOW, BY THIS LIST ALONE → a function of [{ id, at }] (who was called `id` at the time `at`): in that order { id, at, by? } (task-membership laterCalled), or null at the
+ *  place of one this list cannot say. The same rule over the same changes at the same times as the Task Groups' own (task-groups rekeyConversation): one whose program is not known is followed by nobody.
+ *  IT SPEAKS OF NAMES TAKEN SINCE ITS OLDEST ENTRY ALONE (主开发 r18250), that one's own among them: a change of before stands in no line here (an earlier version heard it, or it left at the bound), and the
+ *  name may be somebody else's by now. By that entry's number, which its time never passes: what an earlier version heard, or the bound took, came earlier (a change that this list could not keep at all is the gap that is left: kb-file-structure «WHILE THAT FILE IS HELD»). Nothing is said where the list is empty, where a later version wrote an entry
+ *  into it that this one cannot read, or of an id of no such form */
+function calledBy(list) {
+  const since0 = list.changes.length && !list.odd.length ? list.changes[0].n : Infinity, map = {}; for (const c of list.changes) { const keys = keysOf(c); if (keys) laterMove(map, ...keys, c.at); }
+  const named = laterSpelled(map);
+  return (asks) => asks.map(({ id, at }) => { const since = Number(at) || 0; return since < since0 || !idOf(id) ? null : laterCalled(map, named(id), id, since); });
+}
 
-module.exports = { CHANGES_MAX, changeOf, listOf, placesOf, joined, endOf, nextNumber, withChange, owedBy, onward, keysOf, numberOf };
+module.exports = { CHANGES_MAX, changeOf, listOf, placesOf, joined, endOf, nextNumber, withChange, owedBy, onward, keysOf, numberOf, calledBy };

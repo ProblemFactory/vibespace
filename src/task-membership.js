@@ -277,7 +277,7 @@ function jobRenamed(job, now) {
   const left = [...now], out = {}, o = (job && job.owner) || {}, own = o.conversation && o.conversation.id;
   if (own) {
     const to = left.shift();
-    if (to.id !== own) {
+    if (to && to.id !== own) {
       const until = new Map((Array.isArray(o.was) ? o.was : []).map((x) => [x, ownerUntil(o, x)])); let id = own;   // …each until the next one's time: two changes heard of at once leave the one between them too
       for (const [next, t] of to.by || [[to.id, to.at]]) { until.set(id, t); id = next; }
       const all = [...until].filter(([x], i) => typeof x === 'string' && (!i || x !== to.id)), kept = all.length > OWNER_WAS_MAX ? [all[0], ...all.slice(1 - OWNER_WAS_MAX)] : all;
@@ -285,10 +285,10 @@ function jobRenamed(job, now) {
       if (job.awayFail && ownerIds(o).includes(job.awayFail.cid)) out.awayFail = { ...job.awayFail, cid: to.id };
     }
   }
-  const had = subscribersOf(job), subs = had.map((s) => { const to = s && s.conversationId ? left.shift() : null; return to && to.id !== s.conversationId ? { ...s, conversationId: to.id, namedAt: to.at } : s; });
-  if (subs.some((s, i) => s !== had[i])) {
+  const open = new Set(), had = subscribersOf(job), subs = had.map((s) => { const to = s && s.conversationId ? left.shift() : null; if (!to && s && s.conversationId) open.add(s.conversationId); return to && to.id !== s.conversationId ? { ...s, conversationId: to.id, namedAt: to.at } : s; });
+  if (subs.some((s, i) => s !== had[i]) || (!open.size && new Set(subs.map((s) => s && s.conversationId).filter(Boolean)).size < subs.filter((s) => s && s.conversationId).length)) {   // (…or two that stood beside each other while one of them could not be said)
     const last = new Map(); for (const s of subs) if (s && s.conversationId) { const l = last.get(s.conversationId); if (!l || (Number(s.ts) || 0) >= (Number(l.ts) || 0)) last.set(s.conversationId, s); }
-    out.subscribers = subs.filter((s) => !s || !s.conversationId || last.get(s.conversationId) === s);
+    out.subscribers = subs.filter((s) => !s || !s.conversationId || open.has(s.conversationId) || last.get(s.conversationId) === s);
   }
   return out.owner || out.subscribers ? out : null;
 }
@@ -308,8 +308,10 @@ function standsSince(e) {
 function heldFor(cid, e, { names = [], shown = true } = {}) {
   const since = standsSince(e), mine = !shown ? { id: cid, at: since } : { id: cid, at: since || Number.MAX_SAFE_INTEGER, kept: true, ...(since ? {} : { upTo: true }) };
   return { asks: [...names.map((n) => ({ id: cid, at: n.first })), mine], whose(now) {
-    const byTime = now[now.length - 1]; if (byTime.maybe) return byTime.maybe.some((x) => x !== cid) ? null : { id: cid, at: since };   // (a list too long to keep every change says «maybe» of what is older than it: with no other name beside it, nothing says that this one changed)
-    const its = names.map((n, i) => ({ id: n.id, at: now[i].id === n.id ? now[i].at : n.at, is: n.id === cid || (n.was || []).includes(cid) || now[i].id === n.id })).filter((x) => x.is), ids = new Set(its.map((x) => x.id));
+    const byTime = now[now.length - 1]; if (byTime && byTime.maybe) return byTime.maybe.some((x) => x !== cid) ? null : { id: cid, at: since };   // (a list too long to keep every change says «maybe» of what is older than it: with no other name beside it, nothing says that this one changed)
+    // (row B-aaf5: the list that is asked in a hold cannot say every name. What the record itself says needs none of it; where neither does, nobody can say)
+    const called = names.map((n, i) => (n.id === cid || (n.was || []).includes(cid) ? true : now[i] ? now[i].id === n.id : null)); if (called.includes(null)) return null;
+    const its = names.map((n, i) => ({ id: n.id, at: now[i] && now[i].id === n.id ? now[i].at : n.at, is: called[i] })).filter((x) => x.is), ids = new Set(its.map((x) => x.id)); if (ids.size !== 1 && !byTime) return null;
     return ids.size === 1 ? its[0] : ids.has(byTime.id) || !ids.has(cid) ? byTime : its.find((x) => x.id === cid);
   } };
 }
@@ -341,6 +343,14 @@ const laterName = (map, key, since = 0) => laterSince(map, key, since)[0];
 function laterSince(map, key, since = 0, until = Infinity) {
   const met = new Set(); let now = key, t = Number.isFinite(since) ? since : 0;
   for (;;) { const e = laterOf(map, now).find((x) => x[1] >= t && x[1] <= until && !met.has(x)); if (!e) return [now, t, [...met]]; met.add(e); [now, t] = e; }
+}
+/** a bare id → the names of `map` that are its (one a program it ran under): the map gone through once, for a whole list of asks */
+function laterSpelled(map) { const by = new Map(); for (const k in map) { const c = conversationOf(k), had = by.get(c); if (had) had.push(k); else by.set(c, [k]); } return (id) => by.get(id) || []; }
+/** …and what whoever was called `id` at `since` is called now, by the bare ids: { id, at: since when, by: the changes it went through, [[id, when the one before it ended]] }; { id, at } as asked where it has its name still. ONE RULE for the two lists that keep the changes: the Task
+ *  Groups' (task-groups ownersNow) and, while that one is held unread, the list of the changed ids (src/id-changes.js calledBy: row B-aaf5) */
+function laterCalled(map, keys, id, since = 0, until = Infinity) {
+  const to = keys.map((k) => [k, ...laterSince(map, k, since, until)]).find(([k, name]) => name !== k);
+  return to ? { id: conversationOf(to[1]), at: to[2], by: to[3].map(([k, t]) => [conversationOf(k), t]) } : { id, at: since };
 }
 /** THE FIRST TIME FROM `now` ON THAT STANDS BEHIND what this list knows of `key`: each change of it (a learned one by the latest time it can have come), and the time up to which one may be missing. The clock may
  *  stand before one of them (it went back since): what comes now came after it all the same, and dated by the clock alone it would be older than a change it followed (row B-8893). For a thing that is filed;
@@ -580,5 +590,5 @@ const ROOT_ROW = /^(?:[^:/\s]+::)?(?:\/\.?)+$/;
 function isRootRow(p) { return ROOT_ROW.test(String(p == null ? '' : p).trim()); }
 
 module.exports = { folderOf, insideFolder, onOtherMachine, membershipCwds, birthBindVerdict, birthBindOwed, birthBindKept, birthBindWithout, startAnswer, begunNotKept, startBack, startCarried, startGoesOn, startFact, startGroupsOf, earlyFact, membersWithout, memberFolders, folderOnHost, isRootRow,
-  LEFT_MAX, LEFT_ARCHIVED_MAX, LEFT_NAMES_MAX, LATER_MAX, leftKey, leftMarks, laterMove, laterBound, laterName, laterSince, laterBehind, laterDoubt, laterDoubtBy, laterSeed, ownerSince, ownerIds, ownerUntil, ownerBorn, jobNames, jobRenamed, standsSince, heldFor, noticeNames, leftWith, leftWithout, leftRekey, leftIndex, leftOutOf, memberVerdict,
+  LEFT_MAX, LEFT_ARCHIVED_MAX, LEFT_NAMES_MAX, LATER_MAX, leftKey, leftMarks, laterMove, laterBound, laterName, laterSince, laterSpelled, laterCalled, laterBehind, laterDoubt, laterDoubtBy, laterSeed, ownerSince, ownerIds, ownerUntil, ownerBorn, jobNames, jobRenamed, standsSince, heldFor, noticeNames, leftWith, leftWithout, leftRekey, leftIndex, leftOutOf, memberVerdict,
   conversationOf, sameConversation, memberNames, startStands, startAskedAt, leftUnarchived, askedAs, liveIdOf, isMemberOf, bareNamer, claudeName, repairedMembers, repairCounts };

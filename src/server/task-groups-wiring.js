@@ -74,16 +74,24 @@ function startIn(tasks, sessionStatusKey) {
 const readoptedIn = (tasks) => (was, id) => { tasks.whenWhole((untold) => { const r = tasks.rekeyConversation(`webui:${was}`, `webui:${id}`); if (!untold) r.tell(); }, { first: true }); };
 
 /** row B-34bd: A JOB'S OWNER as the doors ask it (groups-hold ownerNow) → the bare id its conversation has now, or null. While the store is held unread what an old id
- *  became is not known (it reads EMPTY then, and the old id would be lent as it is), nor while the start's repair still learns the ids that changed under an earlier version (主开发 r16889: the
- *  old id, opened again since, would be lent for the one that went on): sure is the very live session the job was made in, by its name here and its
- *  beginning, while it still carries that id; any other job's owner is not known, and the doors say so (ownerUnread) */
+ *  became is not known from it (it reads EMPTY then, and the old id would be lent as it is): the list of the changed ids is asked, which had each change first (row B-aaf5: task-groups ownersListed). Nor is it
+ *  known while the start's repair still learns the ids that changed under an earlier version (主开发 r16889: the old id, opened again since, would be lent for the one that went on). Where nobody can say it,
+ *  sure is the very live session the job was made in, by its name here and its beginning, while it still carries that id; any other job's owner is not known, and the doors say so (ownerUnread).
+ *  `all([{ cid, owner }])`: of a whole list, in one ask */
 function ownerIn(tasks, activeSessions) {
-  const { addressableId } = require('../claude-lock-capture.js');
-  return (cid, owner) => {
-    if (!tasks.isHeldUnread() && !tasks.isRepairing()) return tasks.ownerIdNow(cid, owner);
+  const { addressableId } = require('../claude-lock-capture.js'), { ownerSince } = require('../task-membership.js');
+  const inItsWindow = (cid, owner) => {
     const s = owner && owner.sessionId && owner.sessionCreatedAt ? activeSessions.get(owner.sessionId) : null;
     return s && require('../window-standing.js').windowSince(s) === Number(owner.sessionCreatedAt) && addressableId(s) === cid ? cid : null;
   };
+  const all = (list) => {
+    const asks = list.map(({ cid, owner }) => ({ id: cid, at: ownerSince(owner) })), now = tasks.isRepairing() ? null : tasks.isHeldUnread() ? tasks.ownersListed(asks) : tasks.ownersNow(asks);
+    return list.map(({ cid, owner }, i) => (now && now[i] ? now[i].id : inItsWindow(cid, owner)));
+  };
+  return Object.assign((cid, owner) => {
+    if (!tasks.isHeldUnread() && !tasks.isRepairing()) return tasks.ownerIdNow(cid, owner);
+    return all([{ cid, owner }])[0];
+  }, { all });
 }
 
 /** → { tasks, taskFanout, earlyOf, startOf, standingOf, wentOnOf } — `exitProxy`, `channelsWiring`, `sessionStatus`, `mounts` are getters (server.js defines them later) */
@@ -211,7 +219,7 @@ function followIdChange(ev, { activeSessions = new Map(), grants = null, tasks =
         notMoved.push(`Task Groups (${codeOf(err)}${later ? ', moves when it reads' : ''})`);
       }
     }
-    const j = follow(); if (!j) notMoved.push('background jobs (their owners are not known yet or their records not read: they follow then; a hub that may only read the records moves none)'); else { if (j.jobs) n.jobs = j.jobs; if (j.notices) n.notices = j.notices; }
+    const j = follow(); if (!j) notMoved.push('background jobs (their owners are not known yet or their records not read: they follow then; a hub that may only read the records moves none)'); else { if (j.jobs) n.jobs = j.jobs; if (j.notices) n.notices = j.notices; const left = j.unsaid && j.unsaid.get(String(e.oldId)); if (left) notMoved.push(`${left} background jobs (older than the list of the changed ids: they follow once the Task Groups can be asked)`); }
     // row B-3a0a: the message groups, by the bare ids (a member is a conversation, whatever program it runs); BEFORE what waits: a wake a group held goes on once its group says that the conversation does
     if (messageGroups) {
       try {

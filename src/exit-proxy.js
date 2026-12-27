@@ -243,7 +243,7 @@ class ExitProxyManager {
   /** 主开发 r5918 (2): THE DOOR AND THE RE-JUDGE AGREE — does the live window `s` a job was judged by still carry the job's OWNER
    *  conversation (the door's own test: addressableId === the job's owner id)? A window whose conversation changed (a new thread in
    *  the same session) no longer lends the job anything; a job the engine cannot say keeps (as its liveness) */
-  _ownerStill(jobId, s) { const j = this._jobOf(jobId); if (!j) return true; const H = require('./server/groups-hold.js'), cid = H.ownerNow(j); if (!cid && (H.held() || H.learning())) return true;   /* row B-34bd: not known while the store is held, or its repair learns the ids: what is open stays, a new ask is refused by name (ownerUnread), and the read again, or the repair's end, judges it (rejudgeAll) */
+  _ownerStill(jobId, s) { const j = this._jobOf(jobId); if (!j) return true; const H = require('./server/groups-hold.js'), cid = H.ownerNow(j); if (!cid && (H.held() || H.learning())) return true;   /* row B-34bd: not known: the store is held and the list of the changed ids cannot say it (row B-aaf5), or its repair learns the ids: what is open stays, a new ask is refused by name (ownerUnread), and the read again, or the repair's end, judges it (rejudgeAll) */
     return !!cid && !!s && addressableId(s) === cid; }
   /** A job's run ended (the jobs engine's onRunEnded): its pairs go with their connections (the one re-judge). Never throws. */
   onJobEnd(jobId) { if (jobId == null || jobId === '') return null; return this.rejudgeAll('job-ended', { goneJobs: [String(jobId)] }); }
@@ -256,8 +256,8 @@ class ExitProxyManager {
   jobsBy() {
     let jm = null; try { jm = this._jobsOf(); } catch { jm = null; }
     if (!jm || !jm.jobs || typeof jm.jobs.values !== 'function') return [];
-    const M = require('./job-model.js'), { ownerNow } = require('./server/groups-hold.js'), byCid = new Map();
-    for (const j of jm.jobs.values()) { if (!j || j.archived || j.archivedAt || M.isTerminal(j)) continue; const cid = ownerNow(j); if (cid) byCid.set(cid, (byCid.get(cid) || 0) + 1); }
+    const M = require('./job-model.js'), byCid = new Map(), open = [...jm.jobs.values()].filter((j) => j && !j.archived && !j.archivedAt && !M.isTerminal(j));
+    for (const cid of require('./server/groups-hold.js').ownersOf(open)) if (cid) byCid.set(cid, (byCid.get(cid) || 0) + 1);   // row B-aaf5: one ask of the changes a call, never one a job
     if (!byCid.size) return [];
     const out = [];
     for (const [sid, s] of this.sessionsMap()) { const cid = addressableId(s); if (cid && byCid.has(cid)) out.push({ sessionId: sid, n: byCid.get(cid) }); }   // a pending fork is nobody's address

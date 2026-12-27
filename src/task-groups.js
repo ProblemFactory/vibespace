@@ -110,7 +110,7 @@ const os = require('os');
 const { readExactSync, readWholeSync } = require('./read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
 const TC = require('./task-context.js'); // PURE: the Context table's rows, resolution, derivations, budget plan (lane task-group-context)
 const { pickColorSeq } = require('./task-color-seq');
-const { folderOf, insideFolder, membersWithout, onOtherMachine, memberFolders, folderOnHost, startAnswer, LEFT_MAX, leftKey, leftMarks, leftWith, leftWithout, leftRekey, leftIndex, leftOutOf, laterMove, laterBound, laterName, laterSince, laterBehind, laterDoubt, laterDoubtBy, laterSeed, ownerSince, LATER_MAX, conversationOf, sameConversation, memberNames, startStands, leftUnarchived, isMemberOf, bareNamer, claudeName, repairedMembers, repairCounts } = require('./task-membership.js'); // PURE (lane open-task-binds): THE folder rule (a folder includes itself; a glob tail is the recursive switch) — the bundle's panel asks the same one
+const { folderOf, insideFolder, membersWithout, onOtherMachine, memberFolders, folderOnHost, startAnswer, LEFT_MAX, leftKey, leftMarks, leftWith, leftWithout, leftRekey, leftIndex, leftOutOf, laterMove, laterBound, laterName, laterSpelled, laterCalled, laterBehind, laterDoubt, laterDoubtBy, laterSeed, ownerSince, LATER_MAX, conversationOf, sameConversation, memberNames, startStands, leftUnarchived, isMemberOf, bareNamer, claudeName, repairedMembers, repairCounts } = require('./task-membership.js'); // PURE (lane open-task-binds): THE folder rule (a folder includes itself; a glob tail is the recursive switch) — the bundle's panel asks the same one
 const { keysOf } = require('./id-changes.js'); // PURE (row B-f2a0): the two names of a conversation whose id changed
 const { markOut, markReading, splitGroups, holdsMark } = require('./grant-model.js'); // PURE (row B-96a4): an archived group's id in a grant's list
 const belt = require('./agent-output-belt.js'); // lane agent-output-sinks: the sink belt — a progress note / detail a reader sees never carries a credential in the clear
@@ -3810,10 +3810,14 @@ class TaskGroupManager {
    *  SHOW whose it is, the answer is { id, at, maybe: [the ids it may be], lost? } (task-membership laterDoubt), its `id` as asked. `upTo: true` with it (row B-f2ad): kept at `at` or at any time
    *  before, which nobody wrote down (laterDoubtBy). `behind: true` (row B-8893): no owner is asked for, but the time something filed under `id` at `at` is to be given: { id, at } (laterBehind). `until` (row B-8893): what it was called at that time, along the changes up to it, whatever the list has for later (a doubt, `kept`, is answered first, and by all of them) */
   ownersNow(list) {
-    const map = this._state.later || {}, by = new Map(); for (const k in map) { const c = conversationOf(k), had = by.get(c); if (had) had.push(k); else by.set(c, [k]); }
-    const doubt = (id, since, upTo) => { const all = (by.get(id) || [id]).map((k) => (upTo ? laterDoubtBy : laterDoubt)(map, k, since)).filter(Boolean); return all.length ? { id, at: since, maybe: [...new Set(all.flatMap((x) => x.maybe).map(conversationOf))], ...(all.some((x) => x.lost) ? { lost: true } : {}) } : null; };
-    return list.map(({ id, at, kept, upTo, behind, until }) => { const since = Number(at) || 0; if (behind) return { id, at: Math.max(...(by.get(id) || [id]).map((k) => laterBehind(map, k, since))) }; const open = kept === true ? doubt(id, since, upTo === true) : null; if (open) return open; const to = (by.get(id) || []).map((k) => [k, ...laterSince(map, k, since, until)]).find(([k, name]) => name !== k); return to ? { id: conversationOf(to[1]), at: to[2], by: to[3].map(([k, t]) => [conversationOf(k), t]) } : { id, at: since }; });
+    const map = this._state.later || {}, named = laterSpelled(map), orIt = (id) => { const l = named(id); return l.length ? l : [id]; };
+    const doubt = (id, since, upTo) => { const all = orIt(id).map((k) => (upTo ? laterDoubtBy : laterDoubt)(map, k, since)).filter(Boolean); return all.length ? { id, at: since, maybe: [...new Set(all.flatMap((x) => x.maybe).map(conversationOf))], ...(all.some((x) => x.lost) ? { lost: true } : {}) } : null; };
+    return list.map(({ id, at, kept, upTo, behind, until }) => { const since = Number(at) || 0; if (behind) return { id, at: Math.max(...orIt(id).map((k) => laterBehind(map, k, since))) }; const open = kept === true ? doubt(id, since, upTo === true) : null; if (open) return open; return laterCalled(map, named(id), id, since, until); });
   }
+  /** row B-aaf5: …WHERE THIS LIST CANNOT BE ASKED (its file is held; a start whose repair may still have to run), for a job's record alone ([{ id, at }], nothing else is asked): from the list of the changed ids,
+   *  which has every change first (src/server/id-changes-store.js) and which this store follows: the two say the same → in that order { id, at, by? }, or null at the place of one that list cannot say (a name
+   *  older than its oldest entry); null: it says nothing of any */
+  ownersListed(list) { return this._ids ? this._ids.called(list) : null; }
   ownerIdsNow(list) { return this.ownersNow(list).map((o) => o.id); }
   /** …an id change is kept there → was it news (a `webui:<id>` is no such name) */
   _laterMoved(from, to, at = Date.now()) {
