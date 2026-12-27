@@ -2694,7 +2694,8 @@ console.log('⑮ the synced rename\'s hub callers, by name');
     ['an alias with a default', "const { renameSynced: rs = null } = require('./fd-close.js');\nfunction save(f, t) { rs(f + '.tmp', f, t); }\n"],
     ['a template key', "const FC = require('./fd-close.js');\nfunction save(f, t) { FC[`renameSynced`](f + '.tmp', f, t); }\n"],
   ];
-  const missed = SHAPES.filter(([, code]) => { const p = judgeCallers(callersOf(new Map([...texts, ['src/zz-new.js', code]]))); return !(p.length === 1 && p[0].startsWith('src/zz-new.js: ')); }).map(([shape]) => shape);
+  // (the tree's own answer is `got`: a file more is asked alone, and laid beside it)
+  const missed = SHAPES.filter(([, code]) => { const p = judgeCallers({ ...got, ...callersOf(new Map([['src/zz-new.js', code]])) }); return !(p.length === 1 && p[0].startsWith('src/zz-new.js: ')); }).map(([shape]) => shape);
   ok(!missed.length, `RED CONTROL — a third hub caller of renameSynced, in a new file, is red by name in every shape (${SHAPES.map(([s]) => s).join(', ')})`, missed);
 }
 
@@ -2888,7 +2889,7 @@ console.log('⑱ the vault\'s record (data/vault.json): who may write it, by nam
   ok(!badP.length, `⑱ the engine writes it at ${sum(places)} places, each named with whose act it is: ${Object.entries(places).map(([k, n]) => `${k}${n > 1 ? ` ×${n}` : ''}`).join(', ')}`, badP);
   ok(!badC.length, `⑱ ${sum(got)} calls in ${Object.keys(got).length} files reach them, each file named`, badC);
   ok(repoText('docs/kb-file-structure.md').includes('**THE VAULT\'S RECORD STAYS ON THE LOOP'), '⑱ the handbook holds the road that a new caller is sent to');
-  const planted = (f, more) => judge(gotOf(new Map([...texts, [f, (texts.get(f) || '') + more]])), CALLERS, '');
+  const planted = (f, more) => { const { [f]: was, ...rest } = got; return judge({ ...rest, ...gotOf(new Map([[f, (texts.get(f) || '') + more]])) }, CALLERS, ''); };   // (the tree's own answer is `got`: the one file that differs is asked alone)
   const reds = { 'a timer in a new file': planted('src/zz-new.js', "module.exports = ({ vault }) => setInterval(() => vault.secretPut('a', 'b'), 60000);\n"), 'one more in a named file': planted('src/server/vault-totp.js', '\nfunction each(vault, l) { for (const e of l) vault.secretDrop(e); }\n'),
     'a door taken out by name': planted('src/zz-new.js', 'module.exports = ({ secretPut }) => (s) => s.on("data", (d) => secretPut("a", d));\n'), 'a door handed on': planted('src/zz-new.js', 'module.exports = (vault, s) => s.on("data", vault.secretDrop);\n'),
     'a new place in the engine': judge(placesOf(texts.get(ENGINE) + '\nfunction noted(writeRecord, rec) { writeRecord(rec); }\n'), PLACES, `${ENGINE} `), 'a timer on the list': judge(got, { ...CALLERS, 'src/server/vault-totp.js': [3, 'timer', 'each minute'] }, '') };
