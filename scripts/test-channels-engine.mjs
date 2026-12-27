@@ -1829,8 +1829,14 @@ const esrc2 = engineSource(REPO);
     const G3 = "  if (who.s && !who.job) { const ownW = ownConversationIdOf(who.s); if (!ownW.cid) return res.status(409).json({ error: ownW.why, code: 'bad-member' }); }";
     const G4 = "  const ownQ = ownConversationIdOf(s);\n  if (!ownQ.cid) return res.status(409).json({ error: ownQ.why, code: 'bad-member' });";
     ok(verdictOf([G1, G2, G3, G4].every((g) => asrc.split(g).length === 2)), 'the four own-conversation-id guards (reply / compose / withdraw / request) are present once each (the control removes exactly them)');
-    const cp = patchPath('src', 'agent-routes'); writeCopy(cp, asrc.replace(G1, "  if (!(await coldGate(eng, s, id, key, res, { write: true }))) return;\n  const cidR = s.claudeSessionId || s.backendSessionId || null;").replace(G2, '').replace(G3, '').replace(G4, ''));
+    // row B-f7b2: behind the four stands a second one, the name a copy goes by at these doors (channelPrincipal: its page's, never its parent's id). `unguarded` = the four away; the parent's harm is shown by a copy with BOTH away
+    const NAMED = "const asker = require('./caller-facts.js').askerOf(s, id), copy = asker.forkPending !== undefined, cid = copy ? null : asker.conversationId;";
+    ok(verdictOf(asrc.split(NAMED).length === 2), 'the name a copy goes by at the channel doors is asked for once (the control of both guards takes it out)');
+    const unguarded = asrc.replace(G1, "  if (!(await coldGate(eng, s, id, key, res, { write: true }))) return;\n  const cidR = s.claudeSessionId || s.backendSessionId || null;").replace(G2, '').replace(G3, '').replace(G4, '');
+    const cp = patchPath('src', 'agent-routes'); writeCopy(cp, unguarded);
     const g2c = await agentRouteLeg(require(cp), 'r4-agentroutes-ctl');
+    const cpBoth = patchPath('src', 'agent-routes'); writeCopy(cpBoth, unguarded.replace(NAMED, "const asker = {}, copy = false, cid = s.claudeSessionId || s.backendSessionId || null;"));
+    const g2b = await agentRouteLeg(require(cpBoth), 'r4-agentroutes-ctl-both');
     // lane bl-msg B-da74 (restack-411, the checkpoint's red): the REST route's own guard is a FIFTH row with its own control — the
     // four above keep their count; a session with no conversation id asking a rest is 409 bad-member by name
     const G5 = "  if (who.s && !who.job) { const ownS = ownConversationIdOf(who.s); if (!ownS.cid) return res.status(409).json({ error: ownS.why, code: 'bad-member' }); }";
@@ -1839,8 +1845,9 @@ const esrc2 = engineSource(REPO);
     const g2c5 = await agentRouteLeg(require(cp5), 'r4-agentroutes-ctl5');
     ok(asrc.split(G5).length === 2 && g2c5.noCidResend !== '409:bad-member' && verdictOf(g2c5.noCid.every((x) => x === '409:bad-member')), `CONTROL (the fifth guard alone removed): the rest asked with no conversation id is no longer refused by name (${g2c5.noCidResend}) while the four still answer 409 — the fifth row would go red`);
     ok(g2c.noCid[0] === '200:undefined' && verdictOf(g2c.drafters.some((d) => /^webui:/.test(d))), `CONTROL: the routes without the guards create a draft whose drafter is "webui:<id>" (${g2c.drafters.find((d) => /^webui:/.test(d))}) — the leg would go red`, JSON.stringify(g2c));
-    ok(g2c.fork[0] === '200:undefined' && g2c.stateAfterFork === 'withdrawn' && g2c.fork[1] === '200:undefined', `CONTROL: without the guard the pending fork withdraws its parent's draft and drafts as the parent (${g2c.fork.join(', ')}) — the leg would go red`);
-    ok(g2c.request[0] === '200:ok' && gateOf(g2c.requests.some((r) => r === 'agent-A:Alpha (fork)')) && verdictOf(g2c.requests.some((r) => /^webui:/.test(r))), `CONTROL: without the request guard the pending fork asks AS Alpha under the fork's name and the newborn as webui:<id> (${g2c.requests.join(', ')}) — the leg would go red`);
+    ok(g2c.fork.every((x) => x === '404:not-found') && g2c.stateAfterFork === 'awaiting-approval' && verdictOf(!g2c.requests.some((r) => r === 'agent-A:Alpha (fork)')), `the four guards away, the name still holds: the pending fork finds nothing of its parent's (${g2c.fork.join(', ')}), the parent's draft stands, and it asks under its page's name (${g2c.requests.join(', ')})`, JSON.stringify(g2c));
+    ok(g2b.fork[0] === '200:undefined' && g2b.stateAfterFork === 'withdrawn' && g2b.fork[1] === '200:undefined', `CONTROL: without the guard and the name the pending fork withdraws its parent's draft and drafts as the parent (${g2b.fork.join(', ')}) — the leg would go red`, JSON.stringify(g2b));
+    ok(g2b.request[0] === '200:ok' && gateOf(g2b.requests.some((r) => r === 'agent-A:Alpha (fork)')) && verdictOf(g2b.requests.some((r) => /^webui:/.test(r))), `CONTROL: without the request guard and the name the pending fork asks AS Alpha under the fork's name and the newborn as webui:<id> (${g2b.requests.join(', ')}) — the leg would go red`, JSON.stringify(g2b));
   }
   // ── (h) THE DOOR: the receipt still enters only through `billedWake` (the census ⑫ below reads the shipped
   // bytes); this copy starts it OUTSIDE the door — ⑫'s bypass control reddens on it
