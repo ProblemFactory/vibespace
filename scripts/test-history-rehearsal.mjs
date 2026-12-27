@@ -16,7 +16,7 @@
 import './scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
 import fs from 'node:fs';
 import { checker } from './lib/check.mjs';
-import { J, photo, differ, mod, N, CX, FL, LINES, LIVE, pool, momentsOf, KINDS, KEPT_BY_NONE, MUT, changed, routes, ask, when, chat, LONG, loaded, born } from './lib/floor-hub.mjs';
+import { J, photo, differ, mod, N, CX, FL, LINES, LIVE, pool, momentsOf, KINDS, KEPT_BY_NONE, SAID_AGAIN, MUT, changed, routes, ask, when, chat, LONG, loaded, born } from './lib/floor-hub.mjs';
 import { T, MUTE, hub, weightOf, marksFor, floorsOf, uncut } from './lib/trim-hub.mjs';
 
 const { ok, report } = checker(), LL = mod('src/server/load-line.js'), HOMES = mod('src/card-homes.js'), HW = mod('src/history-weight.js');
@@ -272,6 +272,8 @@ try {
     await scene('none', []);
     for (const r of rows) console.log(`  · ${r.name}: ${r.beside} of ${r.cards} cards that would leave stand beside the list, ${Math.round(r.besideChars / 1024)} K of ${Math.round(r.chars / 1024)} K characters (${r.chars ? Math.round(r.besideChars * 100 / r.chars) : 0} %)`);
     const none = rows.at(-1), whole = rows.at(-2);
+    await scene('the first record said again as it was, each turn', [SAID_AGAIN]); const again = rows.pop();
+    ok(again.beside === 1 && again.cards - none.cards < 5, 'the program\'s first record, said again each turn as it was, makes no pile: its one card (主开发 r18270)', again);
     ok(none.beside === 0 && none.cards > TURNS * 2 && rows.slice(0, -2).every((r) => r.beside > TURNS / 2 && r.besideChars < r.chars) && whole.beside > TURNS / 2 * all.length, 'the pile grows by what the stream told and no file nor store gives back, a card each, and by nothing else', rows.map((r) => [r.name, r.beside, r.cards]));
     ok(rows.every((r) => r.chars < 100 * M), 'a premise: these conversations are made up, and small beside the hub\'s marks');
   });

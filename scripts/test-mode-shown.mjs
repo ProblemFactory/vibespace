@@ -8,6 +8,8 @@
 //   ② A TURN'S START names the mode of its turn. A live one moves the badge where it ARRIVES, wherever its reader stands and whatever holds its card back
 //      (a jump to the tail, a rebuild on its way); one replayed out of history (a page-up, a jump, a rebuild, a resume) moves nothing. A rebuild that
 //      waits holds a status older than a word that comes meanwhile: the word is written into it (主开发 r15787)
+//      A start whose record says what the one before it said has no record on a page (主开发 r18270): the hub says its mode as a press's yes, behind every
+//      start's record; this page and one of the version before show it, and say nothing about it
 //   ③ THE HUB. An attach's status took the mode from the FIRST init record it met at the head of the history: the mode the run was started in. The
 //      hub's own copy says the mode in force (every init and every confirmed press moves it), a view with none takes the NEWEST init
 // The bar's status door, its way back and the menu's own press, the view's class with its roads for an op, a jump to the tail, a rebuild and a resume, and
@@ -86,14 +88,14 @@ console.log('— ① a press and its word —');
   // a press on its way while the badge is moved: by an attach's status, by a turn's start, by the yes for the press before it; then it is lost, or refused
   const moved = async (V) => {
     const out = {};
-    for (const [name, by] of Object.entries({ status: (p) => p.status({ permissionMode: 'default' }), turn: (p) => p.turn('default') })) { const p = page(Real, V), f = p.press('plan'); by(p); const at = p.shown(); await p.hear(lost(f)); out[name] = `${at} ${p.shown()} ${p.said() === WORDS}`; }
+    for (const [name, by] of Object.entries({ status: (p) => p.status({ permissionMode: 'default' }), turn: (p) => p.turn('default'), start: (p) => p.hear(yes('default')) })) { const p = page(Real, V), f = p.press('plan'); by(p); const at = p.shown(); await p.hear(lost(f)); out[name] = `${at} ${p.shown()} ${p.said() === WORDS}`; }
     for (const [name, end] of Object.entries({ lost, no })) { const p = page(Real, V); p.press('plan'); const f = p.press('bypassPermissions'); await p.hear(yes('plan')); const at = p.shown(); await p.hear(end(f)); out[name] = `${at} ${p.shown()} ${p.said()}`; }
     return out;
   };
   const m = await moved(), rm = await moved(byTheWayBack);
-  ok(m.status === 'default default true' && m.turn === 'default default true', 'a press on its way while an attach or a turn\'s start names the mode in force: that is shown, and the press that is lost after it is still said here', m);
+  ok(m.status === 'default default true' && m.turn === 'default default true' && m.start === m.turn, 'a press on its way while an attach or a turn\'s start (its record, or the hub\'s yes for one that has none) names the mode in force: that is shown, and the press that is lost after it is still said here', m);
   ok(m.lost === `plan plan ${WORDS}` && m.no === 'plan plan RESTART? | refused: bypassPermissions', 'the older of two presses is answered yes, the later one is lost on the road, or refused by the program: said, the restart offered for the refusal alone, the badge at the mode in force', m);
-  ok(rm.status === 'default default false' && rm.turn === 'default default false' && rm.lost === 'plan plan ' && rm.no === rm.lost, 'RED (judged by the way back): nobody is told, no restart is offered', rm);
+  ok(rm.status === 'default default false' && rm.turn === 'default default false' && rm.start === rm.turn && rm.lost === 'plan plan ' && rm.no === rm.lost, 'RED (judged by the way back): nobody is told, no restart is offered', rm);
   // two windows on one conversation: a press in one, a word for the other's
   const two = async (V, scene, names = ['w1', 'w2']) => { const w = names.map((n) => page(Real, V, n)); await scene(w, (word) => all(w, word)); return w.map((p) => `${p.shown()}: ${p.said()}`).join(' // '); };
   const refused = async (w, tell) => { w[0].press('plan'); await tell(no(w[1].press('bypassPermissions'))); };
@@ -127,6 +129,11 @@ console.log('— ② a turn\'s start —');
   const b = await back(Product), rb = await back(Drawing);
   ok(b.paged === 'bypassPermissions' && b.live === 'acceptEdits', 'the reader pages up past a turn that ran in «default»: the badge keeps the mode in force; a live turn moves it', b);
   ok(rb.paged === 'default', 'RED (a drawing speaks, as in the release): «default» over a program that asks nobody', rb);
+  // each turn's start in the hub's own yes: behind its record, and alone where the record made no card. The program left the plan without a word, one turn; it stays, the next two
+  const starts = async (V, alone = true) => { const p = page(Real, V), seen = []; p.turn('plan'); await p.hear(yes('plan')); for (const mode of ['default', 'default', 'acceptEdits']) { if (alone) await p.hear(yes(mode)); seen.push(p.shown()); } return `${seen.join(' ')} · ${p.cards()} · ${p.said()}`; };
+  const s = await starts(Product), before = await starts(Drawing), unsaid = await starts(Product, false);
+  ok(s === 'default default acceptEdits · 1 · ' && before === s, 'three turns begin and none has a record here: the badge shows the mode of each, one card, nothing said to the person; a page of the version before does the same', { s, before });
+  ok(unsaid === 'plan plan plan · 1 · ', 'RED (no yes behind such a record): the badge says «plan» over a program that left it', unsaid);
   const far = (V) => { const p = page(Real, V); p.away(); p.turn('acceptEdits'); return `${p.shown()} ${p.cards()}`; }, f = far(Product), rf = far(Drawing);
   ok(f === 'acceptEdits 0' && rf === 'default 0', 'a turn begins while the reader is scrolled back: its card is only counted, the badge moves; RED (a drawing speaks): it does not', { f, rf });
   // the reader presses ↓: a turn that begins while the page of history is on its way is held; the page has its card already, and is drawn as history

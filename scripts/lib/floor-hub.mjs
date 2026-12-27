@@ -103,8 +103,11 @@ export const NAMES = Object.keys(KINDS), COUNTED = 'the counted line';
 /** WHAT THE STREAM ALONE TELLS (src/card-homes.js, the rows that stay): neither the file nor a store gives such a card back, so a cut lays it beside the list as it is. kind → (w, i) tells one, twenty seconds behind record i */
 const LINES_ONCE = (n, word) => Array.from({ length: n }, (_, k) => `${word}-${k}-of-the-harbour`), FRAME = { tools: LINES_ONCE(60, 'tool'), slash_commands: LINES_ONCE(90, 'command'), skills: LINES_ONCE(40, 'skill'), agents: LINES_ONCE(12, 'agent') };
 const streams = (make) => (w, i) => { const t = when(i) + 20000; for (const r of [].concat(make(i, t, { uuid: uid(), ...stampOf(t) }))) w.mm().processLive(r); };
+const INIT = { type: 'system', subtype: 'init', model: 'claude-x', permissionMode: 'default', cwd: CWD, ...FRAME };
+/** …and what tells and leaves nothing: that record said again as it was (主开发 r18270) */
+export const SAID_AGAIN = (w) => w.mm().processLive({ ...INIT, uuid: uid() });
 export const KEPT_BY_NONE = {
-  'the program\'s first record, said again each turn': streams((i, t, more) => ({ type: 'system', subtype: 'init', model: 'claude-x', permissionMode: 'default', cwd: CWD, ...FRAME, ...more })),
+  'the program\'s first record, a tool more each turn': streams((i, t, more) => ({ ...INIT, tools: [...FRAME.tools, `tool-of-${i}`], ...more })),
   'a hook that said something': streams((i, t, more) => ({ type: 'system', subtype: 'hook_response', hook_name: 'UserPromptSubmit', hook_event: 'UserPromptSubmit', outcome: 'success', exit_code: 0, output: `the tide of ${i}, `.repeat(20), ...more })),
   'a turn that ended in an error': streams((i, t, more) => ({ type: 'result', subtype: 'error_max_turns', is_error: true, result: `the lamp of ${i} went out`, ...more })),
   'an ask that was answered by itself': streams((i, t, more) => ({ type: 'system', subtype: 'vs_auto_allow', request_id: `ask-${i}`, tool: 'Bash', head: 'ls shed', reason_type: 'other', reason: 'a script', ...more })),

@@ -6354,7 +6354,7 @@ class ChatView {
 
   /** AN OP AS IT ARRIVES on this view's socket (row B-54e3's follow, 主开发 r15787); `_onOp` runs again for one that was held or missed. A turn that
    *  begins names the mode the program runs in: that is taken HERE, as a yes is, whether its card is drawn, held or never drawn (a reader who is
-   *  scrolled back, a jump to the tail on its way). A record REPLAYED says the mode of ITS turn, over a later word: it never comes here. */
+   *  scrolled back, a jump to the tail on its way); one that repeats the turn before it has no card, and the hub says its mode as a yes. A record REPLAYED says the mode of ITS turn, over a later word: it never comes here. */
   _onLiveOp(op) {
     const mode = op.op === 'create' && op.message?.content?.[0]?.initData?.permissionMode;
     if (mode) this._onPermissionModeAck({ ok: true, mode });
@@ -8876,14 +8876,10 @@ class ChatView {
   /** THE ONE application point for the init frame's health facts (§2.6,
    *  round 4) — fed by a LIVE init record AND by chatStatus.initFrame on
    *  attach/HTTP, because the two must AGREE.
-   *  Why it cannot live in the init card alone: the card is suppressed for a
-   *  `frameRepeat`, and on an attach the init record usually sits hundreds of
-   *  records before the tail-50 the window loads. Measured on this instance's
-   *  own buffers: 9 conversations carry more than one init, and in 2 of them
-   *  (the two largest — i.e. exactly the long-running ones that accumulate MCP
-   *  failures) the rendered tail contains an init record and ZERO drawable
-   *  cards, so a "{n} not working" strip that a live watcher saw was simply
-   *  absent for a window opened later.
+   *  Why it cannot live in the init card alone: an init that repeats the one
+   *  before it makes no card, so on an attach the card usually sits hundreds of
+   *  cards before the tail-50 the window loads, and a "{n} not working" strip
+   *  that a live watcher saw was simply absent for a window opened later.
    *  ROUND 5 — A REPLAYED RECORD IS NOT NEWS. Round 4 wrote "the chip is not
    *  gated on the slab" and then fed it from the RENDER path, which is exactly
    *  a slab: every batch replay (page-up, teleport, jump-to-bottom rebuild,

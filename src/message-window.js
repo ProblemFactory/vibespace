@@ -58,6 +58,10 @@ class MessageWindow {
     // the two feed sites below, ONE number a manager. A rebuild swaps in a fresh manager, so the count is recomputed there by
     // construction; the memory census sums it over the live conversations (characters fed, never heap bytes).
     this.fedChars = 0;
+    // HOW MANY INIT FRAMES IT HEARD, AND OF HOW MANY IT MADE A CARD (主开发 r18270: one that says what the one before it said makes none). Two counts the
+    // memory census says each hour: a field of a coming program that is new in every frame would make a card of each again, and nothing else would tell.
+    this.initsHeard = 0;
+    this.initsCarded = 0;
     // E8 CUT (i) (主开发 r14499): THE CARDS TRIMMED FROM THIS LIST's HEAD IN THIS EPOCH — every POSITION this manager says (a create's
     // `at`, a move's `from`/`to`, `total`, a turn row's `startIdx`, a search hit's `index`, the offset of `slice`) counts from the epoch's
     // first card, so no position ever moves back when E8's trim drops cards from the head (same epoch, no frame). NOUGHT UNTIL A TRIM:
@@ -144,6 +148,9 @@ class MessageWindow {
     kinds.set(key, { kind, name: nm, cli: ver || (was && was.cli) || null, ...(registered ? { registered: true } : {}) });
     if (emit) this._emit({ op: 'meta', subtype: 'record-kinds', data: { kinds: this.addedKinds() } });
   }
+  /** Is a record of this kind the first one of it here (asked BEFORE it is noted)? Its card alone keeps the record's text: no page draws it, and a program newer than this
+   *  release may say such a record at every turn (主开发 r18270). Past the kinds counted above none does. */
+  _firstOfKind(kind, name) { const k = this._addedKinds; return !k || (k.size < 50 && !k.has(kind + ':' + String(name || '?').slice(0, 80))); }
   /** The kinds above, in the order first seen. */
   addedKinds() { return this._addedKinds ? [...this._addedKinds.values()] : []; }
 
@@ -428,6 +435,9 @@ class MessageWindow {
     return p && typeof p.then === 'function' ? p.then(() => { }, (e) => this._beforeRecordFailed(e, record)) : null;
   }
   _beforeRecordFailed(e, record) { const r = (e && e.record) || record; console.error(`[${this._logTag}] the step before a record failed during history rebuild (record ${(r && (r.uuid || r.id || r.type)) || '?'}): ${(e && e.message) || e}`); }
+
+  /** A record that was fed and left nothing in the list: its characters are no more of its weight (never below nought: a page's conversion counts none) */
+  _notHeld(record) { try { this.fedChars = Math.max(0, this.fedChars - recordWeight(record)); } catch { } }
 
   /** Process a single live record. Emits create/edit ops via listeners. */
   processLive(record) {

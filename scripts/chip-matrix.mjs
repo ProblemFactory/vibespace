@@ -193,9 +193,11 @@ export async function driveChipMatrix(root) {
         let lastOp = null;
         const seed = (ran) => { if (ran && servedOp[row]) lastOp = A; if (!declares()) return; try { MA.askAfter?.(S, null, io); } catch { } if (ran) { try { MA.noteCliModel?.(S, A, io); } catch { } try { MA.noteServed(S, A, { ...io, recId: 'r-a', feed: 'parse' }); } catch { } } };
         const attach = (status) => { const st = { ...status }; attachLines(st, S, req); if (st.modelFacts === true) sawFacts = true; bar.applyStatus(st); };
-        const init = (m) => {   // the CLI's init names the model it runs: the client's live-init road on its record, then the server's facts
-          if (liveInit) liveInit(bar, m);   // (claude-stream-json: the facts are told AFTER the init's record — round 13)
-          if (declares() && MA.noteCliModel) { MA.noteCliModel(S, m, io); MA.broadcastFacts(S, 'cm', (_s, _id, f) => deliver(f)); }
+        let begun = 0;
+        const init = (m) => {   // the CLI's init names the model it runs: the client's live-init road on its record, then the server's facts, the model beside them
+          // (claude-stream-json: the facts are told AFTER the init's record — round 13). A start that repeats the one before it is no record of a page (主开发 r18270): the facts alone, where this root has them
+          if (liveInit && !(declares() && MA.noteCliModel && begun++)) liveInit(bar, m);
+          if (declares() && MA.noteCliModel) { MA.noteCliModel(S, m, io); MA.broadcastFacts(S, 'cm', (_s, _id, f) => deliver(f), { init: m }); }
         };
         const reply = (m, id) => {   // the CLI's next reply, served by `m`, told the way this root tells it
           if (declares()) { if (MA.noteServed(S, m, { ...io, recId: id || ('r-' + m), feed: 'parse' })) MA.broadcastFacts(S, 'cm', (_s, _id, f) => deliver(f)); }

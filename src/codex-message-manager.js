@@ -970,7 +970,7 @@ class CodexMessageManager extends MessageWindow {
   // know (mirrors MessageManager's cli-unknown-system-subtype). Name-only.
   _noteUnknown(kind, type, raw = null, emit = false) {
     const key = `${kind}:${type || '(untyped)'}`;
-    if (raw) this._unknownCarded = raw; // the whole record is on its card — never ALSO judged for field drift
+    if (raw) this._unknownCarded = raw; // the record is carded — never ALSO judged for field drift
     if (!CodexMessageManager._seenUnknownRecords.has(key)) {
       CodexMessageManager._seenUnknownRecords.add(key);
       try { global.__vsEvent?.('codex-unknown-record:' + String(type || '(untyped)').slice(0, 48), kind); } catch {}
@@ -978,14 +978,15 @@ class CodexMessageManager extends MessageWindow {
     // 2.369.120: a top-level record this normalizer does not know becomes an
     // "Unknown event" card in the flow — the fall-back renderer, history and
     // live alike (the claude twin's _noteUnknownRecord); the whole record rides
-    // it. The chat's run-fold owns the noise (kind 'unknown', off by default).
+    // the first of its kind. The chat's run-fold owns the noise (kind 'unknown', off by default).
     if (!raw) return;
+    const word = String(type || '(untyped)').slice(0, 80);
     const msg = this._create({
       role: 'system', status: 'complete', noticeKind: 'unknown-record',
-      content: [{ type: 'unknown_record', kind, name: String(type || '(untyped)').slice(0, 80), harness: 'Codex', record: require('./message-manager.js').unknownRecordJson(raw) }],
+      content: [{ type: 'unknown_record', kind, name: word, harness: 'Codex', ...(this._firstOfKind('record', word) ? { record: require('./message-manager.js').unknownRecordJson(raw) } : {}) }],
     });
     if (emit) this._emit({ op: 'create', message: msg }); // `message` — the key every create op carries (lane door-healthy-chat)
-    this._noteAddedKind('record', String(type || '(untyped)').slice(0, 80), null, emit);
+    this._noteAddedKind('record', word, null, emit);
   }
 
   // The ledger thread id of a record = the FILE it came from (the walker keys a

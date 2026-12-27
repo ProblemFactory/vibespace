@@ -32,8 +32,8 @@ console.log('— wiring pins');
     /setSlashCommands\(se\.slashCommands, \{ terminal: se\.terminalSlashCommands \|\| null \}\)/.test(cv) && /setSlashCommands\(status\.slashCommands, \{ terminal: status\.initFrame\?\.terminalSlashCommands \|\| null \}\)/.test(cv));
   ok('…and both feed the frame-declared memory dirs to the classifier', (cv.match(/noteMemoryPaths\(/g) || []).length >= 2);
   ok('setSlashCommands REPLACES through the ONE pure rule (no local filtering twin)', /this\._slashCommands = slashCompletionList\(cmds, terminal\);/.test(ci));
-  ok('the renderer builds the card from the frame and returns it (it used to return el:null unconditionally), passing the repeat verdict through',
-    /return \{ el: this\.buildInitCard\(f, \{ repeat: !!d\.frameRepeat \}\), sideEffect \};/.test(cr));
+  ok('the renderer builds the card from the frame and returns it (it used to return el:null unconditionally); a frame that says what the one before it said is no record of a page (主开发 r18270), so nothing is passed beside it',
+    /return \{ el: this\.buildInitCard\(f\), sideEffect \};/.test(cr));
   for (const [file, what] of [['src/acp-message-manager.js', 'ACP available_commands_update'], ['src/codex-message-manager.js', 'codex wrapper_meta']]) {
     ok(`${what} emits the SAME meta op (one client path, no local/remote twin)`, /op: 'meta', subtype: 'slash-commands'/.test(read(file)));
   }

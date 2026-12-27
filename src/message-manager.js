@@ -1083,19 +1083,20 @@ class MessageManager extends MessageWindow {
   // tool_progress / model_refusal_fallback were each an invisible gap for
   // weeks). Now EVERY such record is an "Unknown event" card in the flow,
   // history and live alike (a rebuild renders the same cards — it is the
-  // catch-all renderer, not an alert), carrying the WHOLE record to expand.
+  // catch-all renderer, not an alert); the first of a kind carries the WHOLE record.
   // The chat's run-fold owns its noise (kind 'unknown', off by default).
   _noteUnknownRecord(kind, name, raw, emit) {
     if (!name) return;
-    this._unknownCarded = raw; // the whole record is on its card — never ALSO judged for field drift
+    this._unknownCarded = raw; // the record is carded — never ALSO judged for field drift
+    const word = (kind === 'system' ? 'system/' : '') + String(name).slice(0, 80);
     const msg = this._create({
       role: 'system', status: 'complete', noticeKind: 'unknown-record',
-      content: [{ type: 'unknown_record', kind, name: String(name).slice(0, 80), harness: this.harnessLabel || 'Claude Code', record: unknownRecordJson(raw) }],
+      content: [{ type: 'unknown_record', kind, name: String(name).slice(0, 80), harness: this.harnessLabel || 'Claude Code', ...(this._firstOfKind('record', word) ? { record: unknownRecordJson(raw) } : {}) }],
     });
     // `message`, the key every create op carries (lane door-healthy-chat: `msg` here made the chat view throw on EVERY live
     // unknown record — a poisoned watermark per record; only a re-attach drew them)
     if (emit) this._emit({ op: 'create', message: msg });
-    this._noteAddedKind('record', (kind === 'system' ? 'system/' : '') + String(name).slice(0, 80), this._harnessVersion?.() || null, emit);
+    this._noteAddedKind('record', word, this._harnessVersion?.() || null, emit);
   }
 
   _processMessage(raw, emit) {
@@ -1407,6 +1408,47 @@ class MessageManager extends MessageWindow {
     return { taken: 0, already: true };
   }
 
+  /** THE CARD OF AN INIT FRAME that says something new (_processSystem) */
+  _initCard(raw, frame, emit) {
+    this.initsCarded++;
+    const msg = this._create({
+      role: 'system', status: 'complete',
+      content: [{
+        type: 'system_info', text: `Model: ${raw.model || 'unknown'}`,
+        initData: {
+          model: raw.model, permissionMode: raw.permissionMode, slashCommands: raw.slash_commands,
+          // The WIDENED frame (§2.6): the same record already carried these
+          // and we dropped every one of them. Field names are verbatim from
+          // the 2.1.257 zod schema (`system`/`init` variant) — dumped, not
+          // guessed. NOTE (round 2, corrected): in the CLI's own schema
+          // `tools` / `mcp_servers` / `skills` / `plugins` / `output_style`
+          // / `claude_code_version` are REQUIRED, so the presence of a
+          // widened key is NOT evidence that a particular CLI is new — see
+          // buildInitCard, which must never be described as gating on it.
+          // The keys that really are `.optional()` (agents, betas,
+          // terminal_slash_commands, plugin_errors, plugin_warnings,
+          // mcp_server_errors, memory_paths) stay ABSENT when unsent.
+          frame,
+        },
+      }],
+    });
+    this._initMsgId = msg.id;
+    if (emit) this._emit({ op: 'create', message: msg });
+  }
+  /** AN INIT THAT SAYS WHAT THE ONE BEFORE IT SAID (主开发 r18270): no card. A text that stands open ends here all the same (a run that died without its
+   *  `result`): with nothing between them the next turn's words would be written over it. Where a mid-session push changed the command list in between, the card that
+   *  stands takes the list this record names (a history drawn later reads it there); and the record's characters are no more of this list's weight. */
+  _initSaidAgain(raw, frame, emit) {
+    this._finalizeStreaming(emit);
+    const card = this._initMsgId ? this.messageIndex.get(this._initMsgId) : null, d = card?.content?.[0]?.initData;
+    if (d && Array.isArray(raw.slash_commands) && JSON.stringify(d.slashCommands) !== JSON.stringify(raw.slash_commands)) {
+      d.slashCommands = raw.slash_commands;
+      if (d.frame) d.frame.slashCommands = frame.slashCommands;
+      if (emit) this._emit({ op: 'edit', id: card.id, fields: { content: card.content } });
+    }
+    this._notHeld(raw);
+  }
+
   _processSystem(raw, emit) {
     // (see the unhandled-subtype breadcrumb at the tail of this method)
     // 主开发 r9142 (2): NOT READ IS NEVER EMPTY — the HUB's own stand-in for a transcript record past the line bound
@@ -1435,54 +1477,25 @@ class MessageManager extends MessageWindow {
         }
       }
       const frame = initFrameFacts(raw);
-      // ONE CARD PER *DISTINCT* FRAME (round 2). A conversation carries one
-      // init record per spawn — every resume, every server restart, every
-      // wrapper respawn — and they are overwhelmingly identical. Measured on
-      // this instance's own data/session-buffers (a ROTATING window, so the
-      // numbers are snapshots): 2026-09-07 05:34 = 62 init records in 13
-      // conversations, 62 of them carrying a health issue, 33 byte-identical
-      // ones in ONE conversation; a re-measure at 05:40, after the ring
-      // buffers had rotated, = 30 records / 14 distinct frames / 30 with
-      // issues / 6 max. Both agree on the shape: 2×–33× redundancy at a 100%
-      // warned rate. Restating the same session-start facts — and the same
-      // "4 not working" strip — 33 times tells the reader nothing the first
-      // one did not. So an init whose frame equals the PREVIOUS init's is marked
-      // `frameRepeat` and the renderer draws nothing for it; every side
-      // effect (model, permission mode, command list, memory dirs) still
-      // applies, because those are per-spawn facts even when they repeat.
-      // A frame that CHANGED always draws: a server that went connected →
-      // failed, a skill discovered mid-session, a CLI upgrade, another model
-      // are exactly what the card exists to show.
-      // The fingerprint is taken HERE, before `commands_changed` patches
-      // `_initFrame.slashCommands` in place, so the comparison is always
+      // ONE CARD PER *DISTINCT* FRAME (round 2; 主开发 r18270: a repeat makes NO CARD). The program says this record at each spawn (every resume,
+      // every server restart, every wrapper respawn) and, since 2.1.215, at each message of a person; mostly it is what the one before said. Such a
+      // card was marked, drawn by nobody and KEPT: the largest thing a long live conversation held (the lists of tools, commands and skills, a card a
+      // turn), and beside the list for good where the list was cut. So an init whose frame equals the PREVIOUS init's puts nothing in the list. What it
+      // says all the same reaches every page without a card: the command list below, the model and the mode by the hub's own words behind the record
+      // (src/server/stdout/claude-stream-json.js), the health and the memory dirs are the frame's, so the same (a page that attaches has the frame from its
+      // status: src/session-store.js chatStatus).
+      // A frame that CHANGED always makes a card: a server that went connected → failed, a skill discovered mid-session, a CLI upgrade are exactly what
+      // the card exists to show. Compared is what the FRAME says (initFrameFacts: a list of names, so a field that is new at each record, its time, the
+      // messages it answers, moves nothing), with the one HEARD before it, never with the card that stands: there and back is two cards.
+      // The fingerprint is taken HERE, before `commands_changed` patches `_initFrame.slashCommands` in place, so the comparison is always
       // init-vs-init and never init-vs-patched-init.
       const framePrint = JSON.stringify(frame);
-      const frameRepeat = this._lastInitPrint !== undefined && framePrint === this._lastInitPrint;
+      const repeat = this._lastInitPrint !== undefined && framePrint === this._lastInitPrint;
       this._lastInitPrint = framePrint;
       this._initFrame = frame;
-      const msg = this._create({
-        role: 'system', status: 'complete',
-        content: [{
-          type: 'system_info', text: `Model: ${raw.model || 'unknown'}`,
-          initData: {
-            model: raw.model, permissionMode: raw.permissionMode, slashCommands: raw.slash_commands,
-            // The WIDENED frame (§2.6): the same record already carried these
-            // and we dropped every one of them. Field names are verbatim from
-            // the 2.1.257 zod schema (`system`/`init` variant) — dumped, not
-            // guessed. NOTE (round 2, corrected): in the CLI's own schema
-            // `tools` / `mcp_servers` / `skills` / `plugins` / `output_style`
-            // / `claude_code_version` are REQUIRED, so the presence of a
-            // widened key is NOT evidence that a particular CLI is new — see
-            // buildInitCard, which must never be described as gating on it.
-            // The keys that really are `.optional()` (agents, betas,
-            // terminal_slash_commands, plugin_errors, plugin_warnings,
-            // mcp_server_errors, memory_paths) stay ABSENT when unsent.
-            frame, frameRepeat,
-          },
-        }],
-      });
-      this._initMsgId = msg.id;
-      if (emit) this._emit({ op: 'create', message: msg });
+      this.initsHeard++;
+      if (repeat) this._initSaidAgain(raw, frame, emit);
+      else this._initCard(raw, frame, emit);
       // The FIRST authority on the completion list, and the one that also says
       // which of those commands are terminal-bound. Sent as the same meta op a
       // mid-session `commands_changed` push uses, so the client has ONE code

@@ -1049,7 +1049,7 @@ export class ChatStatusBar {
     // SESSION HEALTH (§2.6, round 4) — the init frame's non-working MCP servers / config entries / plugins. lane mask-value-shape
     // (the strip's step two, page §4 — the owner's arrangement): NOT a strip mark any more; its home is Session Properties, in
     // words (initHealthRows(), told by the 'vs-start-facts' event), beside the init CARD's own rows. Why it had a PINNED home:
-    // a card is a record at a POSITION (suppressed as a frameRepeat, or hundreds of records before an attach's tail-50) — the
+    // a card is a record at a POSITION (no card for an init that repeats, or hundreds of cards before an attach's tail-50) — the
     // Properties window is that position-free home now. Absent frame ⇒ untouched (ABSENT ≠ CLEAN, see initHealthIssues).
 
     // HELD Background Work notifications (design §13 5b ①): the one-line chip

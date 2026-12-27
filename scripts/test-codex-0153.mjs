@@ -179,7 +179,7 @@ console.log('— ② 0.153 record tolerance: known skips, agent chatter, sub-age
   // unknowns above (brand_new_item ×2, brand_new_event, brand_new_record) each render one; the KNOWN skips still render nothing.
   const sys = mm.messages.filter((m) => m.role === 'system');
   ok(sys.length === 5 && sys.filter((m) => m.noticeKind === 'unknown-record').length === 4, 'known skips (world_state / token_usage_record / inter_agent_communication_metadata / item_completed) render NOTHING; the four truly unknown records render as Unknown event cards (init + 4)', roles);
-  ok(verdictOf(sys.filter((m) => m.noticeKind === 'unknown-record').every((m) => m.content[0].harness === 'Codex' && typeof m.content[0].record === 'string' && m.content[0].record.length > 2)), 'each Unknown event card names the harness and carries the whole record');
+  ok(verdictOf(sys.filter((m) => m.noticeKind === 'unknown-record').every((m, i, l) => { const c = m.content[0], first = l.findIndex((o) => o.content[0].name === c.name) === i; return c.harness === 'Codex' && (first ? typeof c.record === 'string' && c.record.length > 2 : !('record' in c)); })), 'each Unknown event card names the harness; the first of a kind carries the whole record, a later one its name alone (主开发 r18270)');
   // B-7473: the sub-agent traffic is COLLAB ROWS now (an ENCRYPTED inbound
   // message has no body to show), and consecutive rows coalesce into one
   // message — 'started' + 'interacted' + the encrypted FINAL_ANSWER +

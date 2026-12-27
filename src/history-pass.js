@@ -225,7 +225,7 @@ const NOT_A_MERGE = [
   { name: '_fedUuids', why: 'the records a view not proven whole was fed while it converts (record 3326, on the train): read by a cut\'s anchor test, cleared at the conversion\'s end — never a fold' },
   { name: '_harnessTasks', why: 'the harness task list (TaskCreate / TaskUpdate rows): a side record the live stream emits as the todos meta, and only when it emits — a conversion draws no card from it' },
   { name: '_pendingTaskCreates', why: 'a TaskCreate call\'s subject until its result names the task\'s id: it feeds the harness task list above, never a card' },
-  { name: '_addedKinds', why: 'the status bar\'s quiet chip of record kinds added: a count, never a card' },
+  { name: '_addedKinds', why: 'the status bar\'s quiet chip of record kinds added: a count, never a card; of an unknown record it says whether its card is the first of its kind, which alone keeps the record\'s text (no page draws it)' },
   { name: '_floatFacts', why: 'an afloat message\'s placement facts: the afloat row\'s own (window, above), never a key a later record folds by' },
   { name: '_floatSeq', why: 'the order afloat messages went afloat: the afloat row\'s own (window, above), never a fold' },
   { name: '_landedFloats', why: 'the afloat messages that took their place: the afloat row\'s own (window, above), never a fold' },

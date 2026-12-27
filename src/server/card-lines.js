@@ -197,7 +197,7 @@ const REKEY_HOLDERS = [
   row('mm', 'sessionId', 'cannot', 'the conversation\'s own id (every card\'s prefix)'),
   row('mm', 'harnessLabel', 'cannot', 'the harness\'s words'),
   row('mm', '_placeTx', 'cannot', 'the conversation\'s thread id'),
-  ...['seq', 'turnIndex', 'fedChars', '_floatSeqN', '_handOrder', '_asksVer', '_asksLetGo', '_replayAt', '_permOps', '_headCut', 'leftChars'].map((n) => row('mm', n, 'cannot', NUM)),   // _headCut: E8 cut (i), the cards trimmed from the head (a count) · leftChars: of the characters fed, those its cards hold no more (src/server/history-trim.js)
+  ...['seq', 'turnIndex', 'fedChars', 'initsHeard', 'initsCarded', '_floatSeqN', '_handOrder', '_asksVer', '_asksLetGo', '_replayAt', '_permOps', '_headCut', 'leftChars'].map((n) => row('mm', n, 'cannot', NUM)),   // _headCut: E8 cut (i), the cards trimmed from the head (a count) · leftChars: of the characters fed, those its cards hold no more (src/server/history-trim.js)
   row('mm', '_leftRows', 'cannot', 'one row of each card that left the list (src/history-rows.js): a re-key is of a card the list holds'),
   ...['_live', '_subView', '_farResults', '_queuePublished', '_turnLive', '_turnStartPending'].map((n) => row('mm', n, 'cannot', BOOL)),
   // ── the hub's session ──

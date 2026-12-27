@@ -86,7 +86,7 @@ const PLACES = [
   [CLAUDE, '_processRewindCut', "noticeKind: 'rewound'", ['rewound']],
   [CLAUDE, '_processSystem', 'notReadBlock(raw)', ['record-not-read']],
   [CLAUDE, '_processSystem', 'copyStandsBlock(raw)', ['copy-stands']],
-  [CLAUDE, '_processSystem', 'initData: {', ['model-line']],
+  [CLAUDE, '_initCard', 'initData: {', ['model-line']],
   [CLAUDE, '_processSystem', 'outcome: raw.outcome', ['hook/other']],
   [CLAUDE, '_processSystem', "noticeKind: 'model-refusal-fallback'", ['model-refusal-fallback']],
   [CLAUDE, '_processSystem', "noticeKind: 'model-refusal-no-fallback'", ['model-refusal-no-fallback']],

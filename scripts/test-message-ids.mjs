@@ -84,14 +84,12 @@ ok(c.messages.filter((m) => m.role === 'tool').length === 1, 'duplicate tool_use
 // ── 4. keyless records: stable + collision-free ──
 const r1 = a.messages.find((m) => m.content[0]?.type === 'result' || m.role === 'system' && m.id.includes('h:'));
 const twins = mk();
-twins.convertHistory([
-  { type: 'system', subtype: 'init', model: 'x' },
-  { type: 'system', subtype: 'init', model: 'x' }, // identical twin, no uuid
-]);
+const TWIN = { type: 'a_record_no_release_knows', said: 'x' };   // (an init that repeats the one before it makes no card: 主开发 r18270)
+twins.convertHistory([{ ...TWIN }, { ...TWIN }]); // identical twin, no uuid
 const twinIds = twins.messages.map((m) => m.id);
-ok(new Set(twinIds).size === twinIds.length, 'two IDENTICAL keyless records get distinct ids (deterministic suffix)');
+ok(twinIds.length === 2 && new Set(twinIds).size === 2, 'two IDENTICAL keyless records get distinct ids (deterministic suffix)');
 const twins2 = mk();
-twins2.convertHistory([{ type: 'system', subtype: 'init', model: 'x' }, { type: 'system', subtype: 'init', model: 'x' }]);
+twins2.convertHistory([{ ...TWIN }, { ...TWIN }]);
 ok(JSON.stringify(twinIds) === JSON.stringify(twins2.messages.map((m) => m.id)), 'keyless ids stable across rebuilds');
 
 // ── 5. tool_result still resolves (edit targeting by stable id) ──

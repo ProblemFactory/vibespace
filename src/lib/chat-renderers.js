@@ -2739,9 +2739,9 @@ class ChatRenderers {
     }
     // system.init — metadata side effects, plus (since §2.6) a compact card
     // for the facts the frame carries that have NO other home. A record with
-    // no `frame` (codex, ACP/OpenCode) keeps today's invisible behaviour, and
-    // a frame that merely REPEATS the previous init draws nothing while its
-    // side effects still apply — see buildInitCard for both rules.
+    // no `frame` (codex, ACP/OpenCode) keeps today's invisible behaviour; one that
+    // merely REPEATS the previous init is no card of the hub's list at all — see
+    // buildInitCard for both rules.
     if (msg.content?.[0]?.initData) {
       const d = msg.content[0].initData;
       const f = initFrameOf(msg); // the ONE reader of where the frame lives (agent-meta)
@@ -2757,7 +2757,7 @@ class ChatRenderers {
       // (paging up past an older spawn's init silently rewrote a present-tense
       // warning). ChatView applies the frame ONCE, above the deferral, through
       // the same PURE initFrameOf reader.
-      return { el: this.buildInitCard(f, { repeat: !!d.frameRepeat }), sideEffect };
+      return { el: this.buildInitCard(f), sideEffect };
     }
     // Hook events — compact collapsible
     if (msg.content?.[0]?.hookData) {
@@ -3370,12 +3370,10 @@ class ChatRenderers {
    *  (acp-message-manager) both send only {model, permissionMode,
    *  slashCommands} — plus any frame whose every card fact is empty.
    *
-   *  HOW OFTEN — once per DISTINCT frame. The normalizer marks an init whose
-   *  frame equals the previous init's as `frameRepeat` (see _processSystem,
-   *  which carries the measurement): a conversation carries one init per spawn
-   *  and this instance's own buffers held 33 byte-identical ones in a single
-   *  conversation, which would have been 33 cards and 33 health strips. A
-   *  frame that CHANGED still draws.
+   *  HOW OFTEN — once per DISTINCT frame. The normalizer makes no card of an
+   *  init whose frame equals the previous init's (src/message-manager.js
+   *  _processSystem): the program says one at each spawn and at each message
+   *  of a person. A frame that CHANGED draws.
    *
    *  SHAPE: one quiet collapsed line. What is WRONG (a non-connected MCP
    *  server, a demoted plugin, a skipped --mcp-config entry) sits in the
@@ -3387,9 +3385,8 @@ class ChatRenderers {
    *  second), so "quiet" means one warned line per conversation, not zero.
    *  Strings are chrome ⇒ t(); every value from the frame is escaped and shown
    *  verbatim (statuses/plugin ids are protocol text, never translated). */
-  buildInitCard(frame, { repeat = false } = {}) {
+  buildInitCard(frame) {
     if (!frame) return null;
-    if (repeat) return null;
     const skills = frame.skills || [], plugins = frame.plugins || [], servers = frame.mcpServers || [], tools = frame.tools || [], agents = frame.agents || [];
     const issues = initHealthIssues(frame);
     const hasFacts = skills.length || plugins.length || servers.length || tools.length || agents.length || frame.outputStyle || frame.version;

@@ -2292,6 +2292,9 @@ class SessionMessages {
       if (!initFrame && m.type === 'system' && m.subtype === 'init') { initFrame = initFrameFacts(m); initIdx = i; permissionMode = permissionMode || m.permissionMode || null; }
       if (initFrame && pushedCommands) break;
     }
+    // …none within reach (a turn of thousands of records, an output ring that was cut): the frame the live list heard last. No later record brings it to this page:
+    // an init that says the same makes no card (主开发 r18270)
+    if (!initFrame && this._session && this._session._normalizer && this._session._normalizer._initFrame) initFrame = { ...this._session._normalizer._initFrame };
     if (initFrame) {
       if (pushedCommands && (pushedIdx > initIdx || !initFrame.slashCommands)) initFrame.slashCommands = pushedCommands;
       if (initFrame.slashCommands) slashCommands = initFrame.slashCommands;

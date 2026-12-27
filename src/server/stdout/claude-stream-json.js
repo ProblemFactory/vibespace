@@ -1304,7 +1304,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
             // round 3 (smaller 3): DURABLE — re-derived only while the CLI runs; a kill in the window resumed the conversation
             // in the OLD mode (a person who had left plan mode found it again)
             const kept = session.sockName ? writeSessionMeta(session.sockName, { ...(readSessionMeta(session.sockName) || {}), permissionMode: msg.permissionMode, beforePlan: session._beforePlan || undefined, modeSaid: session._modeSaid || undefined }, { durable: true }) : true;
-            // 主开发 r15788: an init reaches the pages as a record of its own, the bare word reaches none — every badge said «plan» over an agent
+            // 主开发 r15788: an init's mode reaches the pages behind its record (below), the bare word was said to none — every badge said «plan» over an agent
             // that edits, until the next turn. So the pages hear the yes of a confirmed press, after the disk
             if (msg.subtype === 'status') { const now = msg.permissionMode; Promise.resolve(kept).then((ok) => { if (session._permissionMode === now) broadcastToSession(session, id, { type: 'permission-mode-ack', sessionId: id, ok: true, mode: now, ...notSaved(ok) }); }, () => { }); }   // (still the run's mode: an init waits for no disk, and an older yes never follows it on a page)
           } else if (ownPlan && session.sockName) writeSessionMeta(session.sockName, { ...(readSessionMeta(session.sockName) || {}), modeSaid: session._modeSaid || undefined }, { durable: true });
@@ -1954,8 +1954,14 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
           // — through the rebuild gate, never processLive directly (2.369.16)
           feedLive(session, msg);
           // a main-thread init: the facts are told AFTER its record — the client's live-init road (master's) writes the CLI's id, and the
-          // server's facts, the later word, correct it (round 13: a client never ends a turn's start on an older reading)
-          if (msg.type === 'system' && msg.subtype === 'init' && !msg.parent_tool_use_id && typeof msg.model === 'string' && msg.model) { try { require('../model-ask.js').broadcastFacts(session, id, broadcastToSession); } catch { } }
+          // server's facts, the later word, correct it (round 13: a client never ends a turn's start on an older reading).
+          // 主开发 r18270: an init that says what the one before it said makes no card, so no page hears it as a record. THE MODEL it names rides the facts
+          // (a page whose model is locked takes it from an init alone); THE MODE goes out as the yes of a press does, which every page lays on its badge
+          // and says nothing about: a badge moved in between (a plan the program left without a word, another model tried) stands right at each turn's start
+          if (msg.type === 'system' && msg.subtype === 'init' && !msg.parent_tool_use_id) {
+            if (typeof msg.permissionMode === 'string' && msg.permissionMode && !msg.isSidechain) broadcastToSession(session, id, { type: 'permission-mode-ack', sessionId: id, ok: true, mode: msg.permissionMode });
+            if (typeof msg.model === 'string' && msg.model) { try { require('../model-ask.js').broadcastFacts(session, id, broadcastToSession, { init: msg.model }); } catch { } }
+          }
           if (msg.type === 'result') keepCost(session);
         } catch (e) {
           // A dropped RECORD is never silent (round 3): a line that looks like

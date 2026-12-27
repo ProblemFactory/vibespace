@@ -49,7 +49,9 @@ console.log('§1 claude: EVERY unknown record is a card in the flow — top-leve
   ok('four records ⇒ four cards (no dedupe — the fall-back renders each one where it happened)', c.length === 4, c.map((m) => m.content[0].name));
   const b = c[0].content[0];
   ok('the block names kind + name + harness and carries the WHOLE record, pretty-printed (long strings intact)', b.type === 'unknown_record' && b.kind === 'type' && b.name === 'brand_new_record' && b.harness === 'Claude Code' && gateOf(b.record.includes('a'.repeat(500))) && verdictOf(/\n  "payload": \{/.test(b.record)), { name: b.name, len: b.record.length });
-  ok('the second card is the second record (x: 2)', verdictOf(/"x": 2/.test(c[1].content[0].record)));
+  ok('the second of a kind is a card where it happened, with its name and WITHOUT the record\'s text (主开发 r18270: no page draws it, and a program newer than this release may say one at every turn)', c[1].content[0].name === 'brand_new_record' && !('record' in c[1].content[0]));
+  { const rb = createMessageManager('claude', 'test-unknown-1b'); rb.convertHistory([1, 2, 3].map((x) => ({ type: 'brand_new_record', payload: { x } })));
+    ok('…a history drawn from the same records likewise: three cards, the text on the first', JSON.stringify(cards(rb).map((m) => 'record' in m.content[0])) === '[true,false,false]', cards(rb).map((m) => Object.keys(m.content[0]))); }
   ok('a system one says system/<subtype>', c[2].content[0].kind === 'system' && c[2].content[0].name === 'never_seen_a' && verdictOf(/"branch": "main"/.test(c[2].content[0].record)));
   ok('live cards are EMITTED as create ops under `message`, the key every create op carries (lane door-healthy-chat: `msg` made the chat view throw on EVERY live unknown record)', ops.filter((o) => o.op === 'create' && o.message && o.message.noticeKind === 'unknown-record').length === 4 && !ops.some((o) => 'msg' in o));
   // lane door-healthy-chat: the KINDS reach the status bar (its addedKindsWords — Session Properties' row; lane mask-value-shape: no strip chip) — one row per kind, a `record-kinds` meta op per change
@@ -127,7 +129,7 @@ console.log('§3 codex: an unknown record becomes a card too');
   mm.processLive({ type: 'totally_new_codex_record', foo: 'bar' });
   mm.processLive({ type: 'totally_new_codex_record', foo: 'baz' });
   const c = cards(mm);
-  ok('one card per unknown codex record, harness named, whole record', c.length === 2 && c[0].content[0].harness === 'Codex' && gateOf(/totally_new_codex_record/.test(c[0].content[0].name)) && verdictOf(/"foo": "baz"/.test(c[1].content[0].record)), c.map((m) => m.content[0].name));
+  ok('one card per unknown codex record, harness named, the whole record on the first of its kind and on no later one', c.length === 2 && c[0].content[0].harness === 'Codex' && gateOf(/totally_new_codex_record/.test(c[0].content[0].name)) && verdictOf(/"foo": "bar"/.test(c[0].content[0].record)) && c[1].content[0].name === c[0].content[0].name && !('record' in c[1].content[0]), c.map((m) => [m.content[0].name, 'record' in m.content[0]]));
   // lane stop-refills-composer: Stop's put-back record is HANDLED (the base's one method), never the fall-back card
   const mq = createMessageManager('codex', 'test-unknown-codex-putback');
   mq.processLive({ timestamp: 'x', type: 'event_msg', payload: { type: 'queue_dropped', dropId: '1-1', by: 'stop', turnId: 't', items: [{ id: 'q', msgId: 'm', ts: 1, text: 'back', cut: false, attachments: [] }], omitted: 0 } });

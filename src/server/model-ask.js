@@ -79,8 +79,10 @@ function modelFacts(s) {
   };
 }
 
-function broadcastFacts(session, id, broadcastToSession) {
-  try { if (declares(session) && id && typeof broadcastToSession === 'function') broadcastToSession(session, id, { type: 'msg', sessionId: id, op: 'meta', subtype: 'model-facts', data: modelFacts(session) }); } catch { }
+/** The facts, told to every client. `init`: the model an init just named, said beside them as `model` (its context suffix off, as a page strips it): a page whose model is
+ *  LOCKED takes the running one from an init alone, and an init that repeats the one before it is no card (主开发 r18270). */
+function broadcastFacts(session, id, broadcastToSession, { init = null } = {}) {
+  try { if (declares(session) && id && typeof broadcastToSession === 'function') broadcastToSession(session, id, { type: 'msg', sessionId: id, op: 'meta', subtype: 'model-facts', data: { ...modelFacts(session), ...(init ? { model: String(init).replace(/\[.*$/, '') } : {}) } }); } catch { }
 }
 function persist(session, fields, { readSessionMeta, writeSessionMeta } = {}) {
   try {

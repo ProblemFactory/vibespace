@@ -484,7 +484,7 @@ console.log('— ⑦ a locked chip holds the served model against the lock targe
     const CSJ = req('./claude-stream-json.js'), { createMessageManager } = req('../../normalizers.js'), MAL = req('../model-ask.js');
     const factsLine = /if \(op\.subtype === 'model-facts'\) \{\n\s*(this\._statusBar\.applyStatus\([^\n]*\);)/.exec(cvSrc);
     const applyFacts = new Function('op', (factsLine ? factsLine[1] : '').replace('this._statusBar', 'this'));
-    const latchRun = (defines, withFacts = false) => {
+    const latchRun = (defines, withFacts = false, starts = []) => {
       const engine = new Proxy({ noteServedModel(se, m) { se._servedModel = m; }, servedDefinesModel: () => defines, rerouteAnnouncedBy: () => false, recordIsLate: () => false, modelsMatch: (x, y) => x === y }, { get: (t, k) => (k in t ? t[k] : () => undefined) });
       const SID = 'sid-latch', sess = { id: SID, backend: 'claude', sockName: 'sock-latch', _modelLocked: true, _lockedModel: null, _spawnModel: 'fable[1m]', clients: new Set() };
       sess._normalizer = createMessageManager('claude', SID);
@@ -497,7 +497,8 @@ console.log('— ⑦ a locked chip holds the served model against the lock targe
       const line = (o) => pty.cb(JSON.stringify(o) + '\n');
       line({ type: 'system', subtype: 'init', model: 'claude-fable-5-2', session_id: 'cid-latch', tools: [] });
       line({ type: 'assistant', message: { id: 'msg_latch1', role: 'assistant', model: 'claude-fable-5-2', content: [{ type: 'text', text: 'hi' }] } });
-      const out = { server: sess._lockedModel, meta: meta['sock-latch'] && meta['sock-latch'].lockedModel, told, held: bars.map((x) => x._lockedModel || null), cli: sess._cliModel || null, order };
+      const under = starts.map((model, i) => { const n = order.length; line({ type: 'system', subtype: 'init', model, session_id: 'cid-latch', tools: [], uuid: 'start-' + i }); return { order: order.slice(n), run: A._statusModel, lock: !!A._modelLocked }; });
+      const out = { under, server: sess._lockedModel, meta: meta['sock-latch'] && meta['sock-latch'].lockedModel, told, held: bars.map((x) => x._lockedModel || null), cli: sess._cliModel || null, order };
       bars.forEach((x) => x.setServedModel('claude-opus-5-5'));   // a REAL fallback after the latch
       out.A = chipOf(A); out.B = chipOf(B);
       bars.forEach((x) => x.dispose());
@@ -509,6 +510,9 @@ console.log('— ⑦ a locked chip holds the served model against the lock targe
     // (a run with NO latch — the latch tells its own facts on the next record, which would hide a missing init frame)
     { const ord = latchRun(false, true).order, ri = ord.indexOf('record:system/init');
       ok(ri === 0 && ord[ri + 1] === 'facts', `⑦ (round 13) the REAL consumer tells an init's facts right AFTER its record (${ord.slice(0, 4).join(' → ')}) — the server's facts correct the field master's live-init road just wrote, never the other way round`, ord); }
+    // 主开发 r18270: a start that says what the one before it said is no record of a page. The model it runs is beside the facts, so a LOCKED chip has it all the same
+    { const u = latchRun(true, true, ['claude-fable-5-2[1m]', 'claude-opus-5-5']).under;
+      ok(u.length === 2 && u.every((x) => x.order.at(-1) === 'facts' && x.lock) && u[0].run === 'claude-fable-5-2' && u[1].run === 'claude-opus-5-5', '⑦ a turn\'s start names the running model beside the facts, its context suffix off: a chip under a lock takes it with no record of the start', u); }
     ok(yes.server === 'claude-fable-5-2' && yes.meta === 'claude-fable-5-2' && yes.told.length === 1 && yes.told[0].modelLocked === true && yes.told[0].lockedModel === 'claude-fable-5-2' && yes.held.every((m) => m === 'claude-fable-5-2') && yes.A.amber && yes.B.amber && /instead of claude-fable-5-2/.test(yes.B.title),
       `⑦ the parse's latch, driven: the REAL consumer latches a target-less lock on claude-fable-5-2, writes it to the meta and tells it ONCE — both bars hold the server's target, and a fallback after it is amber on both with B's tooltip naming the latched target («🔒${yes.B.text}»)`, JSON.stringify(yes));
     ok(no.server === null && !no.meta && no.told.length === 0 && no.held.every((m) => m === null), "⑦ …CONTROL: the engine's gate says the record does not define the model ⇒ nothing latched, nothing written, nothing told (the frame follows the writer)", JSON.stringify(no));

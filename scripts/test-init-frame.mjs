@@ -310,26 +310,29 @@ const runLive = (records) => {
 //   2026-09-07 05:40 (after the ring buffers rotated) — 30 records, 14 distinct
 //     frames, 30 with issues, 6 max in one conversation.
 // Both agree on the shape: 2x-33x redundancy at a 100% warned rate, every one
-// of which passed the round-1 gate and drew a card AND a warning strip. The
-// normalizer now states the fact (`frameRepeat`); the renderer draws nothing
-// for a repeat.
+// of which passed the round-1 gate and drew a card AND a warning strip. Round 2
+// marked a repeat and drew nothing for it; since 主开发 r18270 a repeat makes no
+// card at all (the program says one at each message of a person): the fast
+// scripts/test-first-record.mjs holds the rule, here it is over the whole frame.
 console.log('— one card per DISTINCT frame');
 {
   const spawn = (n) => ({ ...FRAME, uuid: 'u-init-' + n, session_id: 's-' + n });
   const { ops } = runLive(Array.from({ length: 33 }, (_, i) => spawn(i)));
   const inits = ops.filter((o) => o.op === 'create').map((o) => o.message.content[0].initData);
-  ok('33 identical init records (the maximum observed in one real buffer here) create 33 records but only ONE non-repeat frame',
-    inits.length === 33 && inits.filter((d) => !d.frameRepeat).length === 1 && inits[0].frameRepeat === false, `${inits.length} inits, ${inits.filter((d) => !d.frameRepeat).length} non-repeat`);
-  ok('…and every repeat still carries the WHOLE frame + the per-spawn side-effect facts (the card is suppressed, the facts are not)',
-    inits.at(-1).frameRepeat === true && inits.at(-1).frame.mcpServers[1].status === 'failed' && inits.at(-1).model === FRAME.model && inits.at(-1).slashCommands.length === FRAME.slash_commands.length);
+  const mm33 = new MessageManager('sess-33'); for (let i = 0; i < 33; i++) mm33.processLive(spawn(i));
+  ok('33 identical init records (the maximum observed in one real buffer here): 33 heard, ONE card made',
+    inits.length === 1 && mm33.initsHeard === 33 && mm33.initsCarded === 1 && mm33.messages.length === 1, `${inits.length} cards, ${mm33.initsHeard} heard`);
+  ok('…and that card carries the WHOLE frame + the per-spawn facts, and every record its command list to the pages',
+    inits[0].frame.mcpServers[1].status === 'failed' && inits[0].model === FRAME.model && inits[0].slashCommands.length === FRAME.slash_commands.length
+    && ops.filter((o) => o.op === 'meta' && o.subtype === 'slash-commands' && o.data.commands.length === FRAME.slash_commands.length).length === 33);
 }
 {
   // NEGATIVE CONTROL for the dedup: a frame that CHANGED is never a repeat.
   const healthy = { ...FRAME, uuid: 'u-b', mcp_servers: [{ name: 'github', status: 'connected' }, { name: 'drive', status: 'connected' }, { name: 'fs', status: 'connected' }] };
   const { ops } = runLive([FRAME, { ...FRAME, uuid: 'u-a2' }, healthy, { ...FRAME, uuid: 'u-c' }]);
-  const flags = ops.filter((o) => o.op === 'create').map((o) => o.message.content[0].initData.frameRepeat);
+  const cards = ops.filter((o) => o.op === 'create').map((o) => o.message.content[0].initData.frame.mcpServers[1].status);
   ok('a frame that CHANGED always draws — failed→connected is one card, and going back to the earlier state is another (the comparison is with the PREVIOUS init, never with any earlier one)',
-    flags.join(',') === 'false,true,false,false', flags.join(','));
+    cards.join(',') === [FRAME.mcp_servers[1].status, 'connected', FRAME.mcp_servers[1].status].join(','), cards.join(','));
 }
 {
   // The trap this was written against: `commands_changed` patches
@@ -338,17 +341,16 @@ console.log('— one card per DISTINCT frame');
   // read as "changed" and the dedup would silently stop working.
   const changed = { type: 'system', subtype: 'commands_changed', uuid: 'u-cc2', commands: [{ name: 'compact' }] };
   const { ops } = runLive([FRAME, changed, { ...FRAME, uuid: 'u-again' }]);
-  const flags = ops.filter((o) => o.op === 'create').map((o) => o.message.content[0].initData.frameRepeat);
-  ok('a commands_changed BETWEEN two identical inits does not fake a change (the fingerprint is snapshotted at init, before the in-place patch)', flags.join(',') === 'false,true', flags.join(','));
+  const cards = ops.filter((o) => o.op === 'create').map((o) => o.message.content[0].initData);
+  ok('a commands_changed BETWEEN two identical inits does not fake a change (the fingerprint is snapshotted at init, before the in-place patch); the one card has the whole list the second init names again', cards.length === 1 && cards[0].slashCommands.length === FRAME.slash_commands.length, cards.map((d) => d.slashCommands.length).join(','));
 }
 {
   // Rebuild parity: a restarted window replays the same buffer and must land
-  // on the same cards — a per-instance flag that only existed on the live path
-  // would make history and live disagree.
+  // on the same cards.
   const recs = [FRAME, { ...FRAME, uuid: 'u-r2' }, { ...FRAME, uuid: 'u-r3' }];
-  const live = runLive(recs).ops.filter((o) => o.op === 'create').map((o) => o.message.content[0].initData.frameRepeat);
-  const rebuilt = new MessageManager('sess-rb').convertHistory(recs).filter((m) => m.content[0]?.initData).map((m) => m.content[0].initData.frameRepeat);
-  ok('history rebuild marks the SAME repeats as the live stream (same records, same cards)', live.join(',') === rebuilt.join(',') && rebuilt.join(',') === 'false,true,true', `${live.join(',')} vs ${rebuilt.join(',')}`);
+  const live = runLive(recs).ops.filter((o) => o.op === 'create').length;
+  const rebuilt = new MessageManager('sess-rb').convertHistory(recs).filter((m) => m.content[0]?.initData).length;
+  ok('history rebuild makes the SAME cards as the live stream (same records, same cards)', live === 1 && rebuilt === 1, `${live} vs ${rebuilt}`);
 }
 
 // ── 3. the pure client rules ───────────────────────────────────────────────
@@ -502,7 +504,7 @@ console.log('— chatStatus twin (attach path)');
 // (5. the wiring pins (each checker with its negative control) — MOVED to the fast scripts/test-init-frame-pins.mjs — lane lg-text-legs-3, B-94d3: a leg that reads only source text runs in every lane's gate)
 
 // ── 5b. ROUND 4: the HEALTH facts need the same attach twin the command
-//   list got. `frameRepeat` suppresses the card, and on an attach the init
+//   list got. A repeat of the frame makes no card, and on an attach the init
 //   record usually sits hundreds of records before the tail-50 the window
 //   loads — so the "{n} not working" strip a live watcher saw was simply
 //   absent for a window opened later, which is the exact invisibility §2.6
@@ -522,22 +524,8 @@ console.log('— health facts on the attach path (round 4)');
   mm.convertHistory(records);
   const slab = mm.tail(50);
   const initsInSlab = slab.filter((m) => m.content?.[0]?.initData);
-  const drawable = initsInSlab.filter((m) => !m.content[0].initData.frameRepeat);
-  ok('THE HARM, deterministically: the attached slab CONTAINS an init record and NOT ONE of them is drawable (every one is a frameRepeat) — so buildInitCard returns null for the whole window',
-    initsInSlab.length >= 1 && drawable.length === 0, JSON.stringify({ inits: initsInSlab.length, drawable: drawable.length, slab: slab.length }));
-  const framesInSlab = initsInSlab.map((m) => m.content[0].initData.frame).filter(Boolean);
-  ok('…while the frame those very records carry names 4 broken things — the facts are IN the window, they just had no surface',
-    framesInSlab.length >= 1 && AM.initHealthIssues(framesInSlab[0]).length === 4, JSON.stringify(AM.initHealthIssues(framesInSlab[0] || null)));
-
-  // The MEASURED CONSEQUENCE at the client seam: the renderer's side effect
-  // (which runs for a repeat too) and the attach status both hand the SAME
-  // rows to the chip, so a window that opens later agrees with one that
-  // watched the session start.
-  const cr = require(path.join(REPO, 'src/lib/chat-renderers.js'));
-  void cr; // (the renderer itself needs a document — the chrome leg drives it)
-  const repeatMsg = initsInSlab[0];
-  ok('the normalizer keeps the FRAME on a repeat record (the side effect is what carries the facts, not the card)',
-    !!repeatMsg.content[0].initData.frame && repeatMsg.content[0].initData.frameRepeat === true);
+  ok('THE HARM, deterministically: the attached slab holds NO init record at all (the first is above it, the second repeats the first and made no card) — no card and no record of that window names what is broken',
+    initsInSlab.length === 0 && slab.length === 50 && mm.initsHeard === 2, JSON.stringify({ inits: initsInSlab.length, slab: slab.length, heard: mm.initsHeard }));
 
   // The attach twin: chatStatus.initFrame is the NEWEST init, and it is what
   // applyStatus feeds the chip.
@@ -860,12 +848,12 @@ if (!CHROME) {
     ok('a Write into a directory only the FRAME names renders as an ordinary Write until the classifier is told, and as a Memory update once it is — which is why loadHistory must learn the dirs before it renders the slab',
       gateOf(/Write/.test(rMem.before)) && !/Memory update/.test(rMem.before) && gateOf(/Memory update/.test(rMem.after)) && verdictOf(/notes\.md/.test(rMem.after)), JSON.stringify(rMem).slice(0, 300));
 
-    // ── ROUND 4: the SAME slab that draws no card must still SPEAK ──
+    // ── ROUND 4: a slab that draws no card must still SPEAK ──
     // The consequence measured end to end in a real document: a window whose
-    // rendered tail holds only `frameRepeat` inits draws no init card at all
-    // (that is the pre-fix state, asserted here as the FIRST half), and the
-    // status-bar chip — fed the frame the same records carry — is what makes
-    // the dead MCP server visible anyway.
+    // rendered tail holds no init record (the second repeats the first, so it
+    // made none) draws no init card at all (asserted here as the FIRST half),
+    // and the bar — fed the frame the attach status carries — is what names
+    // the dead MCP server anyway.
     const repeatSlabJson = (() => {
       const mm2 = new MessageManager('sess-chrome-health');
       const fill = (i) => ({ type: 'user', message: { role: 'user', content: `turn ${i}` }, uuid: `uc${i}`, timestamp: '2026-09-07T00:00:00.000Z' });
@@ -895,7 +883,7 @@ if (!CHROME) {
       for (const m of ${repeatSlabJson}) {
         if (m.role !== 'system') continue;
         const out = r.renderSystemMsg(m);
-        if (VS.AM.initFrameOf(m)) recordFrames++;   // the ONE reader — the card is suppressed, the FACTS are not
+        if (VS.AM.initFrameOf(m)) recordFrames++;   // the ONE reader of a record's frame
         if (out?.el) list.appendChild(out.el);
       }
       ${mkBar};
@@ -917,10 +905,8 @@ if (!CHROME) {
     await setViewport(1280, 800);
     await sleep(80);
     const hBroken = await chipProbe(frameJson);
-    ok(`the attached slab draws ZERO init cards (${hBroken.cards}) even though ${hBroken.initRecordsInSlab} init record(s) are in it — the pre-fix window, reproduced in a real document`,
-      hBroken.cards === 0 && hBroken.initRecordsInSlab >= 1, hBroken);
-    ok('…and those card-less RECORDS still carry the frame — initFrameOf reads it straight off the record, so the facts survive a suppressed card (round 5: the renderer is no longer in this path at all, because it also runs for replays)',
-      hBroken.recordFrames >= 1, hBroken.recordFrames);
+    ok(`the attached slab draws ZERO init cards (${hBroken.cards}), for no record of it (${hBroken.initRecordsInSlab}) is an init's — the window that knows nothing by its cards, in a real document`,
+      hBroken.cards === 0 && hBroken.initRecordsInSlab === 0 && hBroken.recordFrames === 0, hBroken);
     ok(`THE FIX, held off the strip: the same window's bar HOLDS the ${hBroken.rows.length} rows for Session Properties' «At its start» (the position-free home — page §4), and draws no strip mark for them`,
       hBroken.rows.length === 4 && !hBroken.onStrip, hBroken);
     ok('…every row VERBATIM (the protocol status is never translated or mapped)',
