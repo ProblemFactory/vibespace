@@ -109,8 +109,9 @@ export function openTeamTalk(app, id, { syncId, room = null } = {}) {
   }
   const look = () => { if (!timer) timer = setTimeout(() => { timer = null; draw(); }, LOOK_MS); };
   const heard = (msg) => { if (msg.type === 'tasks-updated' ? touches(msg, id) || metaChanged(msg) : ['active-sessions', 'user-todos-updated', 'session-status-updated', 'user-state-updated'].includes(msg.type)) look(); };
+  const unhear = sidebar.hearList(look);   // (whoever stopped is on the list as that with a later poll, and no message says so)
   app.ws.onGlobal(heard); feed.on(draw, signal); win._talkRoom = (to) => { go(to, { hand: true }); };
-  signal.addEventListener('abort', () => { clearTimeout(timer); app.ws.offGlobal(heard); for (const p of panes.values()) p._listenerCtl.abort(); });
+  signal.addEventListener('abort', () => { clearTimeout(timer); app.ws.offGlobal(heard); unhear(); for (const p of panes.values()) p._listenerCtl.abort(); });
   draw(); return win;
 }
 

@@ -18,6 +18,9 @@ export function blocksOf(tasks) {
   }
   return { blocks, inside };
 }
+/** WHERE A CONVERSATION OF THE PAGE'S LIST STANDS NOW. `w`: what the hub says of it among those that it runs, or null → 'live' in a chat of this hub's · 'terminal' · 'stopped'. The list is a moment older than that: one that it calls this hub's own and
+ *  the hub runs no more has just ended, and no terminal holds it */
+export const placeNow = (s, w) => (!['live', 'tmux', 'external'].includes(s.status) || (s.status === 'live' && !w && !s.runsIn) ? 'stopped' : s.status === 'live' && (w ? w.mode : s.webuiMode) === 'chat' ? 'live' : 'terminal');
 /** the groups a new team may belong to: at work, and no team themselves (there is no team in a team) */
 export const parentsFor = (tasks) => tasks.filter((g) => !g.archived && !isTeam(g));
 /** A CONVERSATION IS OF ONE TEAM ALONE (the hub refuses a start that names two): of the groups `ids`, where `picked` is a team, the other teams go; and where the form's conversation is to lead `leads`, that one stays

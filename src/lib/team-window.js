@@ -11,7 +11,7 @@ import { enterRow } from './resume-pacer.js';
 import { personChange, personPut, holdFill, PROSE } from './person-input.js';
 import { touches, metaChanged, windowVerdict } from '../task-delta.js';
 import { sameConversation, liveIdOf } from '../task-membership.js';
-import { doesNow, formOf, isTeam, limitsFrom, mostFrom, parentsFor, turnOf } from './team-model.js';
+import { doesNow, formOf, isTeam, limitsFrom, mostFrom, parentsFor, placeNow, turnOf } from './team-model.js';
 import { limitsEditor, mostWords } from './team-limits.js';
 import { cannotLead, teamNo, uiName } from './team-words.js';
 
@@ -28,8 +28,8 @@ export const nameOf = (app, m) => { const s = rowOf(app.sidebar, m.key); return 
 /** WHAT THE PAGE'S LIST SAYS OF THE CONVERSATION `key` NOW → { does (./team-model.js doesNow), turns: its turn runs, asks: its open questions, at: 'live' | 'terminal' | 'stopped' | '' where this page does not have it, webuiId } */
 export function stands(app, key) {
   const sidebar = app.sidebar, s = rowOf(sidebar, key); if (!s) return { does: null, turns: false, asks: 0, at: '', webuiId: null };
-  const id = liveIdOf(s), w = id && (sidebar._webuiSessions || []).find((x) => x.id === id), runs = s.status === 'live' || s.status === 'tmux', asks = app.sessionAsks?.count?.(s) || 0, chat = s.status === 'live' && (w ? w.mode : s.webuiMode) === 'chat';
-  return { does: doesNow({ runs, turn: turnOf(w), state: sidebar.getSessionStatus(s)?.state, asks }), turns: !!w && w.mode === 'chat' && w.turn === 'running', asks, at: chat ? 'live' : runs || s.status === 'external' ? 'terminal' : 'stopped', webuiId: id || null };
+  const id = liveIdOf(s), w = id && (sidebar._webuiSessions || []).find((x) => x.id === id), at = placeNow(s, w), runs = at !== 'stopped' && s.status !== 'external', asks = app.sessionAsks?.count?.(s) || 0;
+  return { does: doesNow({ runs, turn: turnOf(w), state: sidebar.getSessionStatus(s)?.state, asks }), turns: !!w && w.mode === 'chat' && w.turn === 'running', asks, at, webuiId: id || null };
 }
 /** its own window, as its card opens it */
 const openRow = (app, s) => { const c = rowContext(app, s); return s.status === 'stopped' ? runCommand('session.viewHistory', c) : s.status === 'tmux' ? runCommand('session.viewTmux', c) : s.webuiId && !s.runsIn ? runCommand('session.focusWindow', c) : enterRow(app, s, c.displayName); };

@@ -2,6 +2,7 @@
 //   · an id of its own, or the one it goes on (`--resume`); one line a start in <dir>/starts.log; its sign-in at the hub in <dir>/env-<id>.json
 //   · its record beside the program's own (~/.claude/projects), from the first word that is said to it on, as the program does: one that was never spoken to leaves none
 //   · THE INBOX that the program registers once it runs (~/.claude/sessions/<pid>.json, a served socket, a key beside it): without it nobody's message reaches it, a task of its lead's neither
+//   · what comes by the inbox is written down as the program does it, as another one's words and not the person's (scripts/fixtures/message-origin, `mo-peer-group`)
 //   · a word is answered at once; one that names LONG-TASK is worked on until <dir>/end-<id> is there, which it takes away; one that names TABLE-TASK is answered with a list and a table, one that names ESSAY-TASK at a length no room takes
 export const FINE = 'I looked. Nothing stands in the way.', DONE = 'The long one is done.', TABLE = ['Two things first:', '', '- the pumps', '- the crane', '', '| berth | free |', '| --- | --- |', '| north | yes |', '', 'That is all of it.'].join('\n'), ESSAY = 'An account of the quay. ';
 const J = JSON.stringify;
@@ -22,7 +23,7 @@ const lines = (fn) => { let buf = ''; return (d) => { buf += d; let i; while ((i
 process.stdin.on('end', () => process.exit(0)); process.stdin.on('data', lines((m) => { if (m.type === 'control_request') out({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id } }); else if (m.type === 'user') take(m); }));
 {
   const key = crypto.randomBytes(16).toString('hex'), sock = DIR + '/in-' + process.pid + '.sock', reg = path.join(mine, 'sessions'), st = fs.readFileSync('/proc/self/stat', 'utf8'), procStart = st.slice(st.lastIndexOf(')') + 2).split(' ')[19];
-  net.createServer((c) => { let known = false; c.on('error', () => { }); c.on('data', lines((m) => { if (m.type === 'auth') known = m.token === key; else if (m.type === 'user' && known) take(m); })); }).listen(sock, () => {
+  net.createServer((c) => { let known = false; c.on('error', () => { }); c.on('data', lines((m) => { if (m.type === 'auth') known = m.token === key; else if (m.type === 'user' && known) take(m, true); })); }).listen(sock, () => {
     fs.mkdirSync(reg, { recursive: true }); fs.writeFileSync(path.join(reg, process.pid + '.' + crypto.createHash('sha256').update(key).digest('hex').slice(0, 16) + '.key'), key, { mode: 0o600 });
     fs.writeFileSync(path.join(reg, process.pid + '.json'), JSON.stringify({ pid: process.pid, sessionId: SID, cwd: process.cwd(), messagingSocketPath: sock, procStart, startedAt: Date.now() }));
   });
@@ -37,8 +38,9 @@ function turn(state) {
   out({ type: 'system', subtype: 'session_state_changed', state, uuid: 's-' + process.pid + '-' + ++n, session_id: SID });
   if (state === 'running') out({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed', resetsAt: Math.floor(Date.now() / 1000) + 7200, rateLimitType: 'five_hour' }, uuid: 'l-' + process.pid + '-' + n, session_id: SID });   // …and what it says of its account at the beginning of an answer: the next turn nobody typed on that account waits for it (src/server/spend-guard.js, one at a time)
 }
-function take(m) {
-  const asked = JSON.stringify(m.message); turn('running'); keep({ type: 'user', message: m.message }); if (asked.includes('TABLE-TASK')) return say(${J(TABLE)}, true); if (asked.includes('ESSAY-TASK')) return say(${J(ESSAY)}.repeat(1000), true); if (!asked.includes('LONG-TASK')) return say('I looked. **Nothing** stands in the way.', true); say('I am at it.', false);
+const wordsOf = (c) => (Array.isArray(c) ? c.map((b) => (b && b.text) || '').join('\\n') : String(c));
+function take(m, peer = false) {
+  const asked = JSON.stringify(m.message); turn('running'); keep(peer ? { type: 'user', isMeta: true, origin: { kind: 'peer', from: 'unknown' }, promptSource: 'system', turnOrigin: 'peer', message: { role: 'user', content: 'Another Claude session sent a message:\\n' + wordsOf(m.message.content) + '\\n\\nThis came from another Claude session — not typed by your user, but very likely working on their behalf.' } } : { type: 'user', message: m.message }); if (asked.includes('TABLE-TASK')) return say(${J(TABLE)}, true); if (asked.includes('ESSAY-TASK')) return say(${J(ESSAY)}.repeat(1000), true); if (!asked.includes('LONG-TASK')) return say('I looked. **Nothing** stands in the way.', true); say('I am at it.', false);
   const end = DIR + '/end-' + SID, look = setInterval(() => { if (!fs.existsSync(end)) return; clearInterval(look); fs.unlinkSync(end); say(${J(DONE)}, true); }, 100);
 }
 `;
