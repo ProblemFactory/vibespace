@@ -41,22 +41,25 @@ function saysOf(rec, prog) {
  * ONE WAIT, by the time its program wrote for it → { key, from, kind, at, last } or null: it does not wait, or since when is not written (such a wait is shown, and told
  * nobody). That time stands in the record, so a hub that starts anew finds the same wait under the same key, and nothing of it is kept. `was` = the wait that stood
  * before this reading: the same kind with another time (`at`, the last one read) is still that wait, unless a key was typed into the terminal since (`typedAt`, against `last`):
- * nobody answers without one. A time that lies ahead of the clock counts from now: it neither files at once nor never.
+ * nobody answers without one. A time that lies ahead of the clock counts from now, one that was kept before this computer's clock was set back too: it neither files at once nor never.
  */
 function waitOf(was, says, now, typedAt = 0) {
   if (!says || says.is !== 'waiting') return null;
   const at = says.at, last = Math.min(at || now, now);
-  if (was && was.kind === says.kind && (!at || at === was.at || !(typedAt > was.last))) return !at || at === was.at ? was : { ...was, at, last };
+  if (was && was.kind === says.kind && (!at || at === was.at || !(typedAt > was.last))) {
+    const kept = was.from > now || was.last > now ? { ...was, from: Math.min(was.from, now), last: Math.min(was.last, now) } : was;
+    return !at || at === was.at ? kept : { ...kept, at, last };
+  }
   return at ? { key: at, from: last, kind: says.kind, at, last } : null;
 }
 /** when a wait is told: a while after it began, and a key typed into that very terminal begins the while anew (somebody stands at it) */
 const dueAt = (wait, typedAt, ms) => Math.max(wait.from, Number(typedAt) || 0) + ms;
 const tells = (wait) => !!(wait && KINDS[wait.kind] && KINDS[wait.kind].tells);
 
-/** THE ITEM. Its key names the window and the wait, whatever its conversation is called by then */
+/** THE ITEM. Its key names the window and the wait, by its time and its kind, whatever its conversation is called by then */
 const ACTION = 'terminal-waits';
 const KEY = 'terminal-waits:';
-const itemKeyOf = (id, wait) => `${KEY}${id}:${wait.key}`;
+const itemKeyOf = (id, wait) => `${KEY}${id}:${wait.key}:${wait.kind}`;
 const TEXT = Object.freeze({
   permission: i18nKey('{name} is waiting for you: its terminal asks for a permission'),
   input: i18nKey('{name} is waiting for you: its terminal needs an answer'),
@@ -64,8 +67,8 @@ const TEXT = Object.freeze({
 /** THE ITEM A HUB BEFORE THIS ONE LEFT OPEN for window `id` is this wait's, though the program wrote its time again while no hub ran: the same kind of thing → that wait, under the key it was told by. (One that the
  *  person hid is found by its own key alone: a new time is a new question then, for a program writes the time of a wait once.) */
 function toldAs(wait, id, item) {
-  const kind = Object.keys(TEXT).find((k) => item && item.i18n && item.i18n.text && item.i18n.text.key === TEXT[k]), key = item ? Number(String(item.itemKey || '').slice(`${KEY}${id}:`.length)) : 0;
-  return wait && kind === wait.kind && Number.isSafeInteger(key) && key > 0 ? { ...wait, key, from: Math.min(wait.from, key) } : null;
+  const m = /^(\d{1,16}):(\w+)$/.exec(String((item && item.itemKey) || '').slice(`${KEY}${id}:`.length)), key = m ? Number(m[1]) : 0;
+  return wait && m && m[2] === wait.kind && Number.isSafeInteger(key) && key > 0 ? { ...wait, key, from: Math.min(wait.from, key) } : null;
 }
 const DETAIL = i18nKey('What it asks stands only in its window. Open it and answer there. This goes away by itself when it goes on.');
 const A_CONVERSATION = i18nKey('A conversation');

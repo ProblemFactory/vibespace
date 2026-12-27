@@ -10,14 +10,15 @@
  * NO PASS OVER ALL RECORDS ON A CLOCK. One watch of the folder (src/watch-door.js) names the file that changed. The number in its name is one terminal's own program: that one file is read.
  * It is nobody's that is known: its parents say whether it stands under a terminal, and a stranger (each chat writes there too) is not asked about again for STRANGER_MS. Where no watch can be had, the door polls the
  * first names of the folder alone, so each terminal's one record is read every SLOW_MS instead, the watch is asked for again once a minute, and each is read once more when it stands (what was written in between is told
- * by nobody). After a start of the hub one look finds the programs of all terminals, and each is read once; those without one share a few later looks (LATER_MS). A terminal whose item stands has its one record
- * read once a minute: a change that nobody told must not leave it there.
+ * by nobody). After a start of the hub one look finds the programs of all terminals, and each is read once; those without one share a later look, and more of them where one could not be judged (LATER_MS), the last
+ * step again and again for as long as the storage gives no answer at all. A terminal whose item stands has its one record read once a minute: a change that nobody told must not leave it there.
  *
  * NOT READ IS NO END. Half a file, a record that is gone while its program lives, a storage that does not answer (READ_MS, `ask`): not known, asked again, and what stood stands.
  *
  * THE ITEM follows a chat's (src/server/main-asks.js): after WAIT_MS, one for a wait, taken back the moment the wait is over; one that the person hid stays hidden. The record is read once more before it is filed.
  * A window in front of the person files too (they may have walked away); a key typed into that terminal begins the minute anew. Its key names the window and the time that the program wrote, so a hub that starts anew
- * finds what it filed, and nothing else is kept: a key typed before that start is forgotten, and an item that stands is taken as this wait's where the kind is the same (T.toldAs). A conversation that the window lets go
+ * finds what it filed, and nothing else is kept: a key typed before that start is forgotten, and an item that stands is taken as this wait's where the kind is the same (T.toldAs). At each reading whatever else stands
+ * open for that window goes (one that a person opened again after its wait was over is such a one). A conversation that the window lets go
  * while it waits (a /clear) takes its item along, and the wait is not told again under the next one's name; while the hub finds out which one its program runs, nothing is filed and nothing goes.
  *
  * NOTHING ELSE READS THIS: no turn is started, no message handed over, no browser stopped and no program restarted by it (src/server/turn-facts.js answers those as before).
@@ -36,7 +37,7 @@ const READ_MS = 5000, HUNG_MAX = 3;    // one question of the records takes no l
 const STRANGER_MS = 60 * 1000;
 const YOUNG_MS = 5000;                 // …or this long, while a terminal's own wrapper has not said its number yet
 const STRANGERS_MAX = 2000;
-const LATER_MS = [10 * 1000, 60 * 1000, 5 * 60 * 1000];   // the terminals of which a look found no program (it was starting) share the next ones: one, and the others only where that one could not see all of them
+const LATER_MS = [10 * 1000, 60 * 1000, 5 * 60 * 1000];   // the terminals of which a look found no program (it was starting) share the next one; those it could not judge the others too; and where it could not be read at all, the last step until it can
 const SLOW_MS = 15 * 1000;
 const EVERY = 4;                       // …and in that state the watch is asked for again, and the programs that are not known are looked for, at every fourth of those
 const START_MS = 2 * 60 * 1000;        // an item whose window this hub has not seen yet waits this long for it (a terminal may be listed late at a start)
@@ -52,8 +53,7 @@ function create({ activeSessions, standing = () => require('./window-standing.js
   const strangers = new Map();   // number → until when nobody asks whose it is
   const known = new Set();       // the windows this hub has seen live
   const names = new Set();       // the records that changed and were not taken yet
-  const began = now();
-  let door = null, taking = null, noting = null, slow = null, ticks = 0, rearm = null, second = null, chain = Promise.resolve(), stopped = false, lifts = false;
+  let door = null, taking = null, noting = null, slow = null, ticks = 0, rearm = null, second = null, chain = Promise.resolve(), stopped = false, lifts = false, young = true;   // (`young`: this hub has just started)
   const timer = (fn, ms) => { const t = later(() => { if (!stopped) fn(); }, ms); if (t && t.unref) t.unref(); return t; };
   const inTurn = (fn) => (chain = chain.then(() => (stopped ? null : fn())).catch((e) => log.warn(`[says] a terminal's word was not read (${(e && e.code) || 'an error'})`)));   // one after another: an older reading never lands on a newer one
   const again = (id, s) => inTurn(() => read(id, s));
@@ -66,13 +66,14 @@ function create({ activeSessions, standing = () => require('./window-standing.js
       Promise.resolve().then(question).then((v) => { over(); resolve(v); }, (e) => { over(); reject(e); });
     });
   }
-  const programs = async () => (hangs.size ? false : standing().askPrograms());   // (it bounds itself) → true: the programs of all terminals were looked for
+  /** the programs of all terminals are looked for by one look → the windows it could not judge · null: it could not be read */
+  const programs = async () => { try { return (await ask('programs', () => standing().programsSeen())) || null; } catch { return null; } };
 
   // ── the item ──
   /** For you cannot be read now: once it can, each terminal is judged as at a start (an end meanwhile left its item standing, and a wait was not told) */
   const held = (ut) => {
     if (!ut || typeof ut.isHeldUnread !== 'function' || !ut.isHeldUnread()) return false;
-    if (!lifts && typeof ut.whenRead === 'function') { lifts = true; ut.whenRead(() => { lifts = false; if (stopped) return; for (const [id, s] of activeSessions) if (here(s)) { of(s).met = false; again(id, s); } note(); }, 'the terminals that wait for the person'); }
+    if (!lifts && typeof ut.whenRead === 'function') { lifts = true; ut.whenRead(() => { lifts = false; if (stopped) return; for (const [id, s] of activeSessions) if (here(s)) { const k = of(s); k.met = false; if (k.wait) k.wait.next = 0; again(id, s); } note(); }, 'the terminals that wait for the person'); }
     return true;
   };
   const itemsOf = (prefix) => { const ut = getUserTodos(); return ut && !held(ut) && typeof ut.itemsWithKeyPrefix === 'function' ? ut.itemsWithKeyPrefix(prefix) : []; };
@@ -92,20 +93,20 @@ function create({ activeSessions, standing = () => require('./window-standing.js
   }
   /** what stands now, and what follows from it. `fresh`: its record was read just now; an item is filed on nothing older */
   function judge(id, s, { fresh = false, why = 'went-on' } = {}) {
-    const k = of(s), t = now(), typed = Number(s._userInputAt) || 0, was = k.wait; let wait = T.waitOf(was, k.says, t, typed); if (fresh) k.readAt = t;
-    if (was && (!wait || wait.key !== was.key)) takeBack(itemsOf(T.itemKeyOf(id, was)), why);
-    if (fresh && !k.met) {   // the first reading of this hub: a wait of before it that is over goes, one that lasts is told already
-      k.met = true; const open = itemsOf(`${T.KEY}${id}:`).filter((it) => it.status === 'open'), mine = wait && (open.find((it) => it.itemKey === T.itemKeyOf(id, wait)) || open.find((it) => T.toldAs(wait, id, it) && (!it.action.cid || it.action.cid === W.heldIdOf(s))));
-      if (mine && mine.itemKey !== T.itemKeyOf(id, wait)) wait = T.toldAs(wait, id, mine);
-      takeBack(open.filter((it) => it !== mine), why);
+    const k = of(s), t = now(), key = Number(s._userInputAt) || 0, typed = key > t ? 0 : key; let wait = T.waitOf(k.wait, k.says, t, typed);   // (a key typed before this computer's clock was set back: nothing tells when)
+    if (fresh) {   // what stands open for this window and is not this wait's goes: the wait before it, one that ended while no hub ran, one that a person opened again after its end
+      const open = itemsOf(`${T.KEY}${id}:`).filter((it) => it.status === 'open'); let mine = wait && !wait.over ? open.find((it) => it.itemKey === T.itemKeyOf(id, wait)) : null;
+      if (wait && !mine && !k.met) { mine = open.find((it) => T.toldAs(wait, id, it) && (!it.action.cid || it.action.cid === W.heldIdOf(s))); if (mine) wait = T.toldAs(wait, id, mine); }   // (the first reading of this hub: one that lasts is told already)
+      k.met = true; k.readAt = t; takeBack(open.filter((it) => it !== mine), why);
     }
     k.wait = wait; drop(k.timer); k.timer = null; if (!wait) return;
-    const look = (at) => { k.timer = timer(() => again(id, s), Math.max(0, at - t)); }, cid = W.heldIdOf(s);
+    const look = (at) => { k.timer = timer(() => again(id, s), Math.min(Math.max(0, at - t), waitMs)); }, cid = W.heldIdOf(s);   // (never later than one minute on, wherever the clock was set)
     if (W.standsAt(s) === 'checking') { look(k.readAt + waitMs); return; }   // (its program runs another conversation than the window's, and which one is asked just now: the list moves once that is known)
     if (wait.told && !wait.over && wait.cid && wait.cid !== cid) { wait.over = true; takeBack(itemsOf(T.itemKeyOf(id, wait)), why); }
     if (wait.over || !T.tells(wait)) return;
     wait.cid = cid;   // (null: a window whose program went on with one that is not its own. It is told under the window's own name)
     if (wait.told) { look(k.readAt + waitMs); return; }
+    if (wait.next > t + waitMs) wait.next = 0;
     const due = Math.max(T.dueAt(wait, typed, waitMs), wait.next || 0);
     if (due <= t && fresh) { wait.told = file(id, s, wait); if (!wait.told) wait.next = t + waitMs; look(t + waitMs); return; }
     look(due);
@@ -125,7 +126,7 @@ function create({ activeSessions, standing = () => require('./window-standing.js
   async function changed(pid, owner) {
     let id = owner.get(pid);
     if (!id) {
-      if (strangers.get(pid) > now()) return;
+      const until = (strangers.get(pid) || 0) - now(); if (until > 0 && until <= STRANGER_MS) return;
       id = await ask(pid, () => standing().windowOver(pid));
       const s = id && activeSessions.get(id), prog = s ? await ask(id, () => standing().programNow(id, s)) : null;   // (its program was started again, or was not known yet: else it is another Claude that runs inside)
       if (!s || (prog !== undefined && (!prog || prog.pid !== pid))) {   // (undefined: not known now. It is read as any other then, again and again until it is)
@@ -148,8 +149,8 @@ function create({ activeSessions, standing = () => require('./window-standing.js
   function arm(anew = false) {
     if (stopped || (door && !anew)) return;
     if (!slow) tick();
-    const st = standing(); if (st && st.recordsHang()) return;   // (a watch is asked for on the loop)
     try { door?.close(); } catch { }
+    door = null; if (standing().recordsHang()) return;   // (a watch is asked for on the loop. None stands now: the slow look goes on, and asks for it again)
     door = watch(sessionsDir, { persistent: false }, heard);
   }
   /** where a poll stands in for the watch: the terminals' own records, one by one; and the watch is tried again (the folder may have come since) */
@@ -165,20 +166,24 @@ function create({ activeSessions, standing = () => require('./window-standing.js
   // ── the live list ──
   /** the terminals `fresh`, behind one look for the programs of all of them: a look for one alone goes over every record */
   async function lookAll(fresh, nth = 0) {
-    const whole = await programs(), found = new Set(standing().witnesses().map((w) => w.id)), none = [];
-    for (const [id, s] of fresh) { if (!stands(id, s)) continue; if (found.has(id)) await read(id, s); else { none.push([id, s]); if (whole && !of(s).wait) judge(id, s, { fresh: true, why: 'ended' }); } }
-    if (!none.length || nth >= LATER_MS.length || (nth && whole)) return;   // (from then on a change of its record names it, or the next new terminal)
-    const later1 = second; second = { fresh: [...new Map([...(later1 ? later1.fresh : []), ...none])], timer: timer(() => { const l = second.fresh; second = null; inTurn(() => lookAll(l, nth + 1)); }, LATER_MS[nth]) }; if (later1) drop(later1.timer);
+    const unsure = await programs(), found = new Set(standing().witnesses().map((w) => w.id)); let none = [];
+    for (const [id, s] of fresh) { if (!stands(id, s)) continue; if (found.has(id)) await read(id, s); else { none.push([id, s]); if (unsure && !unsure.has(id) && !of(s).wait) judge(id, s, { fresh: true, why: 'ended' }); } }
+    if (nth && unsure) none = none.filter(([id]) => unsure.has(id));
+    if (!none.length || (unsure && nth >= LATER_MS.length)) return;   // (from then on a change of its record names it, or the next new terminal)
+    const later1 = second; second = { fresh: [...new Map([...(later1 ? later1.fresh : []), ...none])], timer: timer(() => { const l = second.fresh; second = null; inTurn(() => lookAll(l, nth + 1)); }, LATER_MS[Math.min(nth, LATER_MS.length - 1)]) }; if (later1) drop(later1.timer);
   }
   function listMoved() {
     const fresh = [];
     for (const [id, s] of activeSessions) { if (!here(s)) continue; known.add(id); const k = of(s); if (!k.seen) { k.seen = true; fresh.push([id, s]); } else if (k.wait && !k.torn) judge(id, s); }
     if (fresh.length) { strangers.clear(); arm(); inTurn(() => lookAll(fresh)); }
-    const gone = itemsOf(T.KEY).filter((it) => it.status === 'open' && it.action && !activeSessions.has(it.action.sessionId) && (known.has(it.action.sessionId) || now() - began >= START_MS)); if (gone.length) takeBack(gone, 'ended');
+    for (const it of itemsOf(T.KEY)) {   // whose window is gone; or whose window waits no more (a person opened it again after its end)
+      const id = it.action && it.action.sessionId, s = activeSessions.get(id), k = s && KEPT.get(s); if (it.status !== 'open' || !id) continue;
+      if (!s ? known.has(id) || !young : k && k.met && !k.torn && !k.wait) takeBack([it], s ? 'went-on' : 'ended');
+    }
     for (const id of known) if (!activeSessions.has(id)) known.delete(id);
   }
   function note() { if (!noting && !stopped) noting = timer(() => { noting = null; listMoved(); }, NOTE_MS); }
-  const late = timer(note, START_MS);   // what a hub before this one left open for a window that never came
+  const late = timer(() => { young = false; note(); }, START_MS);   // what a hub before this one left open for a window that never came
 
   const saysOf = (s) => { const k = s && KEPT.get(s); return k && k.says && here(s) ? { is: k.says.is, kind: k.says.kind } : null; };
   function digest() { let out = ''; for (const [id, s] of activeSessions) { const v = saysOf(s); if (v) out += `${id}:${v.is}:${v.kind || ''},`; } return out; }

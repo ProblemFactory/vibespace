@@ -9312,7 +9312,7 @@ label.chan-cap-row { cursor: default; }
 .win-says[data-says="idle"] > i { background: none; border: 1px solid var(--says-color, var(--text-dim)); }
 .win-says[data-says="waiting"] { color: var(--text); font-weight: 600; }
 .win-says-word { min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: 1.3; }
-.window-title:has(+ .win-says) { min-width: 6em; } /* the title wins: in a narrow bar the word gives way first, down to its dot */
+.window-title:has(~ .win-says) { min-width: 6em; } /* (a badge may stand between them) the title wins: in a narrow bar the word gives way first, down to its dot */
 .tab-item > .win-says { margin-left: 2px; flex: none; }
 .tab-item > .win-says > .win-says-word { display: none; }
 html[data-vc="regular"] .window-titlebar > .win-says { display: none; }

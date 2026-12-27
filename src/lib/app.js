@@ -2986,7 +2986,7 @@ class App {
       const live = spec?.serverId ? (this.sidebar?._webuiSessions || []).find(s => s.id === spec.serverId) : null;
       if (live?.says?.is === 'working') continue;   // row B-1c52: its program works again: that blink is over (terminal-says.js blinkHolds)
       if (live?.early) { keys.add('webui:' + live.id); continue; }   // row B-34bd: no id of its own yet — a fork's window names its source's
-      if (!bsid && live) { backend = live.backend || backend; bsid = live.backendSessionId || live.claudeSessionId || null; }
+      if (live) { backend = live.backend || backend; bsid = live.backendSessionId || live.claudeSessionId || null; if (!bsid) { keys.add('webui:' + live.id); continue; } }   // row B-1c52: by the name its row is asked by (waitKeyOf); the window's own note of an id may be one that its program has left
       if (bsid) keys.add(`${backend}:${bsid}`);
     }
     // row B-1c52: a terminal whose own program says that it waits for the person, with a window here or without one (a menu that they opened themselves raises nothing)

@@ -15,6 +15,7 @@
  *   programNow, windowOver, recordOf  for what the record says beside the id (row B-1c52: src/server/terminal-says.js)
  *   ended(id, s) · wentPast(run, x) the window ends: a conversation not proven left yet is let go first · has the window `run`, that lives or ended a moment ago, let `x` go
  *   askPrograms()                   before a start's sweep: the program of every open terminal, one that never rang included → false: that could not be read
+ *   programsSeen()                  the same look, and which windows it could not judge (null: it could not be read at all). It has no bound of its own
  *   there(id, s, a) · anew(id, s)   a terminal of a PAIRED MACHINE (row B-8656, below «a paired machine»): what its machine's ladder heard of it · its machine opened a program in it, or it is back on the one held there
  *   inDoubt(s)                      …a call named another conversation, and its machine has not said yet which one its program runs: nothing is handed INTO it meanwhile
  *   said(id, s, msg, { late })      a CHAT (row B-8656, below «a chat»): a line of its stream that names a conversation: the clear's own, a turn's first, an answer
@@ -46,7 +47,7 @@ const INSIDE_MS = 60 * 1000;                              // a program inside a 
 const SEEN = ['_groupSeenAt', '_ctxSig', '_groupSnap', '_sigStale', '_listCuts', '_toolsIntroSeen', '_preambleSeen', '_mgrIntroSeen', '_marksRestored', '_seenMarksKey', '_jobsEventsSeenTs'];   // what a start call told on two facts alone moved
 
 /** nothing installed: every answer is the one of before */
-const NONE = Object.freeze({ begins: () => null, rings: () => { }, startHeld: () => null, paid: () => null, typedHeld: async () => null, owesYet: () => true, payAll: () => { }, grantsLanded: () => { }, heard: () => false, answers: () => 'own', word: () => { }, toldStart: () => false, scopeOf: (id) => id, early: () => { }, gate: (req, res, next) => next(), goesYet: () => false, askNow: async () => 'unread', askPrograms: async () => true, askAll: async () => null, ended: () => { }, wentPast: () => '', witnesses: () => [], programNow: async () => undefined, windowOver: async () => null, recordOf: async () => null, saysOnce: () => false, there: () => true, anew: () => { }, inDoubt: () => false, said: () => { }, stats: () => ({}) });
+const NONE = Object.freeze({ begins: () => null, rings: () => { }, startHeld: () => null, paid: () => null, typedHeld: async () => null, owesYet: () => true, payAll: () => { }, grantsLanded: () => { }, heard: () => false, answers: () => 'own', word: () => { }, toldStart: () => false, scopeOf: (id) => id, early: () => { }, gate: (req, res, next) => next(), goesYet: () => false, askNow: async () => 'unread', askPrograms: async () => true, programsSeen: async () => new Set(), askAll: async () => null, ended: () => { }, wentPast: () => '', witnesses: () => [], programNow: async () => undefined, windowOver: async () => null, recordOf: async () => null, recordsHang: () => false, saysOnce: () => false, there: () => true, anew: () => { }, inDoubt: () => false, said: () => { }, stats: () => ({}) });
 let installed = NONE;
 const install = (one) => { installed = one || NONE; return installed; };
 const current = () => installed;
@@ -745,15 +746,14 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
   function endsNow(id, s) { const k = KEPT.get(s); if (k) { drop(k.timer); drop(k.late); k.timer = null; k.late = null; undoubt(k); if (k.chat && k.chat.timer) { drop(k.chat.timer); k.chat.timer = null; } } const n = W.nobodyOf(s); if (n && !n.left) letGo(id, s, { ending: true }); if (s._outOwed) { owedGoes(id, s); payOut(id, s, { end: true }); } if (k) for (const f of k.ends.splice(0)) f(true); }
   /** BEFORE A START'S SWEEP (src/spawn/local.js): the program of every open terminal of this computer is looked for that is not known, or not alive any more: one whose hooks are off, or that rang never, has told
    *  none, and its program lives as well. One that keeps no lock is found by no sweep either (it goes by the locks, and by who holds the file open) → true · false: it could not be read, and no sweep may run on that */
-  async function askPrograms() {
-    const r = await within((async () => {
-      const want = new Map(); let whole = true;
-      for (const [id, s] of [...activeSessions]) { if (!isHere(s) || await alive(of(s).witness)) continue; const w = await wrapperOf(id, s); if (w) want.set(w, id); else if (now() - (Number(s.createdAt) || 0) > LOOK_MS) whole = false; }   // (one just started has written no record of itself yet)
-      const all = await programsOf(want); if (!all) return false;
-      for (const [id, p] of all) { const s = activeSessions.get(id); if (s && !known(of(s), p)) whole = false; }
-      return whole;
-    })().catch(() => false), LOOK_MS);
-    return r === true;
+  async function askPrograms() { const unsure = await within(programsSeen().catch(() => null), LOOK_MS); return !!unsure && !unsure.size; }
+  /** …that look, with no bound of its own (whoever asks lays one over it) → the windows it could not judge · null: the records could not be read */
+  async function programsSeen() {
+    const want = new Map(), unsure = new Set();
+    for (const [id, s] of [...activeSessions]) { if (!isHere(s) || await alive(of(s).witness)) continue; const w = await wrapperOf(id, s); if (w) want.set(w, id); else if (now() - (Number(s.createdAt) || 0) > LOOK_MS) unsure.add(id); }   // (one just started has written no record of itself yet)
+    const all = await programsOf(want); if (!all) return null;
+    for (const [id, p] of all) { const s = activeSessions.get(id); if (s && !known(of(s), p)) unsure.add(id); }
+    return unsure;
   }
   /** the programs of the live windows, by number and start: a start's sweep signals none of them (src/harnesses/claude.js) */
   const witnesses = () => [...activeSessions].filter(([, s]) => isHere(s) && (of(s).witness || of(s).mute)).map(([id, s]) => ({ id, ...(of(s).witness || of(s).mute), may: W.nobodyOf(s) ? W.mayRunIds(s) : [W.heldIdOf(s)].filter(Boolean) }));
@@ -769,7 +769,7 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
   }
   /** has the agent of this window heard the sentence of this standing already → true once */
   const saysOnce = (s, word) => { const n = W.nobodyOf(s), k = of(s), key = n ? `${n.since}:${n.named}:${word}` : ''; if (k.said === key) return false; k.said = key; return true; };
-  return { heard, answers, word, toldStart, gate, scopeOf, early, goesYet, askNow, askPrograms, askAll, begins, rings, startHeld, paid, typedHeld, owesYet, payAll, grantsLanded, ended, wentPast, witnesses, programNow, windowOver, recordOf: lockOf, recordsHang: () => hung(sessionsDir), saysOnce, look, there, anew, inDoubt, said, stats: () => ({ ...counts }) };
+  return { heard, answers, word, toldStart, gate, scopeOf, early, goesYet, askNow, askPrograms, programsSeen, askAll, begins, rings, startHeld, paid, typedHeld, owesYet, payAll, grantsLanded, ended, wentPast, witnesses, programNow, windowOver, recordOf: lockOf, recordsHang: () => hung(sessionsDir), saysOnce, look, there, anew, inDoubt, said, stats: () => ({ ...counts }) };
 }
 
 /** NOTHING IS POSTED INTO A TERMINAL THAT IS NOBODY: the delivery's lookups of a program's inbox (src/server/conversation-deliver.js), all through this one. The registry names what a program runs NOW, so

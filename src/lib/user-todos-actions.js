@@ -257,6 +257,7 @@ export function inboxModel(app) {
     { const op = opensOf(item); if (op && op.dialog === 'host-key-dialog') { close(); app.sidebar?._showHostKeyDialog?.({ id: op.hostId, name: op.name }); return; } }
     // lane device-upgrade-stuck: a machine-level item (a device agent whose update failed) lands on Manage Agents → Machines
     if (key === 'machines') { close(); try { localStorage.setItem('vibespace.agentsTab', 'machines'); } catch { } app._showAgentsDialog?.(); return; }
+    if (item?.action && onScreen(item) && sessionFor(`webui:${item.action.sessionId}`)) key = `webui:${item.action.sessionId}`;   // row B-1c52: that very terminal (a fork's conversation is its source's until its first word)
     const s = sessionFor(key);
     if (!s) { showToast(t('Session not found in the list yet — try from the sidebar'), { type: 'error' }); return; }
     close();
