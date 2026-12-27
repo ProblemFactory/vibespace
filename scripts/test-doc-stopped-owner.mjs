@@ -34,7 +34,7 @@ const { drainStashUnderCap } = require('../src/agent-routes.js');
 // at the call. A RESTART here is the hub's STOP, whose exit flush lands every owed store; so before a fresh engine reads the folder,
 // and before the suite reads the file, the process's writer lands the memo (its synchronous flush, this file only)
 const SW = require('../src/store-writer.js');
-const landed = (dir) => SW.storeWriter().flushSync([path.join(dir, 'doc-owners.json')]);
+const landed = (dir) => SW.storeWriter().flushSync(['doc-owners.json', 'msg-stash.json'].map((f) => path.join(dir, f)));   // the memo, and the stash a restart reads beside it (②, «the stash survived»). door-budget: none — both are written in this turn, no door waits for a landing here
 const quiet = { log() { }, warn() { } };
 const CID = '5b0c2e8a-7d1f-4c3e-9a61-0d2f8b7c6e15', CID2 = '9e4a1b3c-2d5f-4e6a-8b7c-1f0e2d3c4b5a';
 const DOC = '/w/BRIEF.md';

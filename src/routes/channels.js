@@ -1691,11 +1691,11 @@ router.get('/api/channel-groups', (req, res) => {
 router.get('/api/channel-groups/roster', (req, res) => {
   try { forHost(req); res.json({ sessions: groupsEngine().liveRoster() }); } catch (e) { fail(res, e); }
 });
-router.get('/api/channel-groups/:id/messages', (req, res) => {
+router.get('/api/channel-groups/:id/messages', async (req, res) => {
   try {
     forHost(req);
     const before = req.query.before !== undefined && req.query.before !== '' ? Number(req.query.before) : null;
-    groupReply(res, groupsEngine().read({ by: OWNER, group: req.params.id, before, limit: Number(req.query.limit) || 50 }));
+    groupReply(res, await groupsEngine().readPage({ by: OWNER, group: req.params.id, before, limit: Number(req.query.limit) || 50 }));
   } catch (e) { fail(res, e); }
 });
 router.post('/api/channel-groups', async (req, res) => {

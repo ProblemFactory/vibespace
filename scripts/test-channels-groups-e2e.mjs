@@ -946,7 +946,12 @@ ok(watcher === false, 'CONTROL: the Message watcher section (never folded) is op
   const mode0 = file ? fs.statSync(file).mode & 0o777 : 0o600;
   const unplant = () => { try { if (file) fs.chmodSync(file, mode0); } catch {} };
   process.on('exit', unplant);
-  const plant = () => { fs.chmodSync(file, 0o000); try { fs.accessSync(file, fs.constants.R_OK); return false; } catch { return true; } };
+  // the hub keeps a group's newest messages in memory (src/group-tails.js) and lets them go where a line of the group was refused: the plant posts one that the disk refuses, so the page asks the file
+  const plant = async () => {
+    fs.chmodSync(file, 0o000); try { fs.accessSync(file, fs.constants.R_OK); return false; } catch { /* unreadable, as planted */ }
+    const no = await api('POST', '/api/agent/msg/send', { to: ugid, text: 'a line the disk refuses' }, { Authorization: 'Bearer ' + AGENTS[0].token });
+    return no.status !== 200;
+  };
   const ST = `(() => {
     const w = [...window.app.wm.windows.values()].find((x) => x._openSpec && x._openSpec.convId === '${ugid}');
     if (!w) return null;
@@ -1002,7 +1007,7 @@ ok(watcher === false, 'CONTROL: the Message watcher section (never folded) is op
   // (A) English, desktop: the failed first page — the sentence, the Retry's own pill, the bar and the box AT OPEN (before any broadcast)
   const pA = await page('en', 1280, 900, false);
   await pA.evaljs(ARM);
-  ok(!!file && plant(), '⑭ PLANT: the group\'s log made unreadable on the scratch hub\'s own disk (mode 000 — said as a plant)');
+  ok(!!file && await plant(), '⑭ PLANT: the group\'s log made unreadable on the scratch hub\'s own disk (mode 000 — said as a plant)');
   await openIt(pA);
   const a0 = await until14(pA, (v) => v.said && v.box && v.bar);
   ok(a0 && a0.said === SAID.en && a0.retry && a0.retry.text === 'Retry' && pill(a0) && a0.rows.length === 0 && !a0.empty && a0.box && a0.bar === 'unread lane' && a0.seq.box > 0 && a0.seq.bc === 0,
@@ -1033,7 +1038,7 @@ ok(watcher === false, 'CONTROL: the Message watcher section (never folded) is op
   // (D) the failed first page in Chinese (desktop) and at a phone's width (English, Chinese): its words, its pill, the box at open
   for (const [lang, width, height, mobile] of [['zh', 1280, 900, false], ['en', 390, 844, true], ['zh', 390, 844, true]]) {
     const pg = await page(lang, width, height, mobile);
-    ok(!!pg && plant(), `⑭ ${lang} ${width}: PLANT again (mode 000)`);
+    ok(!!pg && await plant(), `⑭ ${lang} ${width}: PLANT again (mode 000)`);
     await openIt(pg);
     const v = await until14(pg, (x) => x.said && x.box && x.bar);
     ok(v && v.said === SAID[lang] && pill(v) && v.rows.length === 0 && v.box && !!v.bar, `⑭ ${lang} ${width}: «${SAID[lang]}», the Retry's own pill, the bar and the box at open`, JSON.stringify(v));
@@ -1052,7 +1057,7 @@ ok(watcher === false, 'CONTROL: the Message watcher section (never folded) is op
       execSync(BUILD, { cwd: wt, stdio: 'ignore' });
       const pr = await page('en', 1280, 900, false);
       await pr.evaljs(ARM);
-      ok(!!pr && plant(), '⑭ RED CONTROL: PLANT again (mode 000)');
+      ok(!!pr && await plant(), '⑭ RED CONTROL: PLANT again (mode 000)');
       await openIt(pr);
       await until14(pr, (x) => !!x.said);
       await notify('mention');

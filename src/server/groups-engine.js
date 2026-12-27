@@ -74,6 +74,7 @@ const { isPress } = require('../write-origin.js');   // lane owner-press-attende
 const OF = require('./owner-facts.js'); // lane agent-context-owner-facts (B-7960): a time the owner or an agent reads is in the owner's zone, named
 const G = require('../channel-groups.js');
 const GC = require('../group-card.js');
+const GT = require('../group-tails.js');   // the newest records of each group's log, kept in memory
 const UNCONFIRMED_MS = require('../turn-carry.js').LIMITS.claimBoundMs;   // B-0ec4: how long an answer nobody confirmed may still be
 const DW = require('../delivery-wake.js');   // the manager design's piece 7: which wake of a stopped member is OWED a resume
 const { makeRecord, inertFrames } = require('../channel-record.js');
@@ -103,6 +104,10 @@ const WARM_WINDOW_BYTES = 64 * 1024;
 // B-b17f's remainder cure (主开发 21:43Z, should 1): ONE group's warm read that has not settled after this long never holds the
 // warm-up — that group stays «not counted yet» (said once, by name) and is counted when its read lands; the others go on
 const WARM_READ_BOUND_MS = 10000;
+// HOW LONG ONE THAT CAN WAIT WAITS for a group's log that memory does not hold (logsReady; the turn's hook has its own, shorter bound): a wake, an owed one, the end of a
+// conversation. A post waits less: its line is written, and what is not counted yet is told at the landing. Past it the log is refused by name, as one that cannot be read
+const LOG_WAIT_MS = 20000, POST_LOG_WAIT_MS = 2000;
+const LATE_WAKE_MS = 30000;     // …and a wake it was to carry is owed: asked again this much later (owedLate)
 const READ_MAX = 200;
 const LAST_TEXT_MAX = 160;
 const WAITING_NAMED = 3;        // the trailer names at most this many waiting groups, then counts
@@ -138,6 +143,7 @@ function create({
   now = () => Date.now(),
   log = console,
   warmReadBoundMs = WARM_READ_BOUND_MS,   // B-b17f's remainder cure: a seam for the leg (a never-settling read, a short bound)
+  tailsBytes = GT.TAILS_BYTES, tailsLateMs = GT.LATE_MS, logWaitMs = LOG_WAIT_MS,   // seams for the legs: the kept logs' bound, when a read of one is late, how long a wake waits for one
   onWarmed = null,   // B-b17f's remainder cure: the warm-up's END, told (a seam for the legs — the end is said only when a reader got null)
   // `() => [{cid, name, groups[], inherited, groupsIn?, reachability}]` (roster-pass) — the live agent sessions
   // (the wiring's liveSessions). Reach and names are asked of THIS, per call. `inherited` is read above `groups`, a group still asked
@@ -400,11 +406,11 @@ function create({
     const m = unreadMemo.get(key);
     if (m && m.since === since && m.lastAt === lastAt && m.mode === mode && m.sig === sig) return m.n;
     if (!log) {
-      if (notCounted.get(g.id) === lastAt) return null;   // r7390 (3): already found unreadable at this newest time — not asked again until the group changes
-      try { log = readLog(g.id); } catch (e) { sayUnreadable(g.id, e); notCounted.set(g.id, lastAt); while (notCounted.size > 1024) notCounted.delete(notCounted.keys().next().value); return null; }   // r7157: a log not read is «not counted yet», never 0
+      try { log = shownLog(g); } catch (e) { sayUnreadable(g.id, e); noteNotCounted(g.id, lastAt); return null; }   // r7157: a log not read is «not counted yet», never 0
+      if (!log) return null;   // not in memory: being read off the loop, told at the landing
     }
     const take = unreceivedFor(g, who);
-    const n = (log || readLog(g.id)).filter((r) => r.at > since && r.at !== flying.get(g.id) && !(r.author && r.author.id === who) && take(r)).length;
+    const n = log.filter((r) => r.at > since && r.at !== flying.get(g.id) && !(r.author && r.author.id === who) && take(r)).length;
     unreadMemo.set(key, { since, lastAt, mode, sig, n });
     return n;
   }
@@ -491,7 +497,11 @@ function create({
     // B-574d (主开发 r15481): the line is written OFF THE LOOP, so readers run while it is being written. `flying` holds its instant: a count
     // made meanwhile leaves it out (unreadFor), and bumpUnread below adds it once — never twice, never early by one
     flying.set(g.id, at);
-    try { await store.appendRecords(A, g.id, [rec]); } finally { flying.delete(g.id); }
+    if (!prevLastAt && !getGroup(g.id)) tails.land(g.id, [], true);   // a group being made: its log begins with this line
+    // THE KEPT LOG IS TOLD IN THE STEP THAT MOVES THE NEWEST TIME, and by nobody before it; a line the storage refused leaves nothing in memory (row B-574d, r17942)
+    let kept = false;
+    try { const w = await store.appendRecords(A, g.id, [rec]); kept = !(w && w.appended === 0); } finally { flying.delete(g.id); if (!kept) tails.forget(g.id); }
+    if (kept) tails.tell(g.id, rec);
     g.lastAt = at;
     bumpUnread(g, prevLastAt, at, author, rec);
     g.lastText = String(rec.text).replace(/\s+/g, ' ').slice(0, LAST_TEXT_MAX);
@@ -507,14 +517,43 @@ function create({
    *  clears every record either names. A page asks for as many extra records as
    *  the group holds replacements (bounded), so a page of fifty stays fifty. */
   const clearedCountOf = (g) => (g && g.cleared && typeof g.cleared === 'object' ? Math.min(REPLACEMENT_READ_MAX, Object.keys(g.cleared).length) : 0);
+  // THE NEWEST RECORDS OF EACH GROUP, KEPT (src/group-tails.js; row B-574d, 主开发 r17942): every reader below asks memory first. What memory does not hold is read OFF THE LOOP by
+  // all who can wait (logsReady, readFoldedAsync) and by the strip and the counts, which say «not counted yet» and are told at the landing (shownLog). Only who can neither wait nor
+  // leave it open reads the file on the loop as before (readFolded), and keeps what it read
+  const needOf = (gid, n = LOG_READ) => n + clearedCountOf(getGroup(gid));
+  /** the store's reader off the loop → {records, whole}; throws where the log cannot be read (a store without it: its other one, as strictly) */
+  async function readRaw(gid, o) { return typeof store.readTailAsync === 'function' ? store.readTailAsync(A, gid, o) : { records: store.readTail(A, gid, { ...o, strict: true, raw: false }), whole: false }; }
+  const tails = GT.create({
+    read: (gid) => readRaw(gid, { limit: needOf(gid), windowBytes: WARM_WINDOW_BYTES }),
+    needOf, bytes: tailsBytes, lateMs: tailsLateMs,
+    running: () => { const on = new Set(live().map((s) => s.cid)); return new Set(Object.values(all()).filter((g) => g.members.some((m) => on.has(m.member))).map((g) => g.id)); },
+  });
+  /** The page `opts` asks for, from memory: the same records the file would give → oldest first | null (memory does not reach that far) */
+  function keptLog(gid, opts = { limit: LOG_READ }) {
+    const g = getGroup(gid), n = Math.max(1, Number(opts.limit) || 50), want = needOf(gid, n);
+    const e = tails.get(gid, Math.min(want, needOf(gid)));
+    if (!e) return null;
+    if (opts.before != null) {
+      const older = e.recs.filter((r) => (Number(r.at) || 0) < Number(opts.before));
+      return e.whole || older.length >= want ? G.recordsNow(g, RC.foldClears(older.slice(-want), g && g.cleared).slice(-n)) : null;
+    }
+    const cleared = g && g.cleared ? Object.keys(g.cleared).length : 0;
+    if (!e.folded || e.folded.version !== e.version || e.folded.cleared !== cleared) e.folded = { version: e.version, cleared, list: RC.foldClears(e.recs, g && g.cleared) };
+    return G.recordsNow(g, e.folded.list.slice(-n));
+  }
   function readFolded(gid, opts) {
+    const kept = keptLog(gid, opts);
+    if (kept) return kept;
+    if (tails.late(gid)) throw Object.assign(new Error('the log is being read and did not come back in time'), { code: 'ELATE' });   // never a second read of it on the loop, beside the slow one
     const g = getGroup(gid);
-    const n = Math.max(1, Number(opts.limit) || 50);
+    const n = Math.max(1, Number(opts.limit) || 50), limit = n + clearedCountOf(g);
     // 主开发 r7157 (the chain's look): A LOG THAT COULD NOT BE READ IS «NOT READ», NEVER «EMPTY» — `strict`: only ENOENT (no log yet)
     // reads empty; any other failure is thrown, and every reader below answers it by name (the read verb: page-unreadable)
     // r7390 (9): TWO FLAGS — `strict` (a failure thrown) and `raw: false` (the records served as every reader serves them: the patch
     // pass stays on — `strict` alone would turn it off, as for the store's dedup rebuild)
-    const out = RC.foldClears(store.readTail(A, gid, { ...opts, strict: true, raw: false, limit: n + clearedCountOf(g) }), g && g.cleared).slice(-n);
+    const read = store.readTail(A, gid, { ...opts, strict: true, raw: false, limit });
+    if (n === LOG_READ && opts.before == null) tails.land(gid, read.slice(), read.length < limit);
+    const out = RC.foldClears(read, g && g.cleared).slice(-n);
     readWell(gid);
     return G.recordsNow(g, out);   // B-3a0a: the ONE place every reader's records come from — each id as the member it meant there is called now
   }
@@ -526,16 +565,56 @@ function create({
   const notCounted = new Map();
   // r7390 (4): a group that READ WELL again is said again when it next fails; its «not counted» goes with it
   const readWell = (gid) => { unreadableSaid.delete(gid); notCounted.delete(gid); };
+  const noteNotCounted = (gid, lastAt) => { notCounted.set(gid, lastAt); while (notCounted.size > 1024) notCounted.delete(notCounted.keys().next().value); };
   const sayUnreadable = (gid, e) => { if (unreadableSaid.has(gid)) return; unreadableSaid.add(gid); while (unreadableSaid.size > 1024) unreadableSaid.delete(unreadableSaid.values().next().value); (log.warn || log.log || (() => {})).call(log, `[groups] a group's log could not be read (${gid}): ${(e && e.code) || (e && e.message) || e} — said by name to every reader, never read as empty`); };
   /** readFolded's ASYNC twin (lane queued-is-not-woke laws 2 + 3, shape C — the reading's log read, OFF THE LOOP): the same
-   *  fold over the store's async tail (a FileHandle) */
+   *  fold, from memory or over the store's async tail (a FileHandle). One that asks for the whole look has it kept. */
   async function readFoldedAsync(gid, opts) {
+    const kept = keptLog(gid, opts);
+    if (kept) return { records: kept, whole: kept.length < Math.max(1, Number(opts.limit) || 50) };
+    if (Number(opts.limit) === LOG_READ && opts.before == null) {
+      const done = tails.hold([gid]);
+      try {
+        await tails.load(gid, { urgent: true });
+        readWell(gid);   // r7390 (4)
+        const now2 = keptLog(gid, opts); if (now2) return { records: now2, whole: now2.length < LOG_READ };
+      } finally { done(); }
+    }
     const g = getGroup(gid);
     const n = Math.max(1, Number(opts.limit) || 50);
-    const o = { ...opts, limit: n + clearedCountOf(g) };
-    const raw = typeof store.readTailAsync === 'function' ? await store.readTailAsync(A, gid, o) : { records: store.readTail(A, gid, o), whole: false };
+    const raw = await readRaw(gid, { ...opts, limit: n + clearedCountOf(g) });
     readWell(gid);   // r7390 (4)
     return { records: G.recordsNow(getGroup(gid) || g, RC.foldClears(raw.records, g && g.cleared).slice(-n)), whole: !!raw.whole };
+  }
+  /** WHO CANNOT WAIT AND MAY SAY «NOT COUNTED YET» (the strip above the composer, the unread counts): memory, or null, and then the log is read off the loop and the group is
+   *  announced as that read lands, or failed (a log that failed at this newest time is not asked again until the group changes, and throws here). */
+  const asking = new Set();
+  function shownLog(g) {
+    const kept = keptLog(g.id);
+    if (kept) return kept;
+    if (notCounted.get(g.id) === (Number(g.lastAt) || 0)) throw Object.assign(new Error('its log could not be read'), { code: 'EUNREAD' });   // r7390 (3): already found unreadable at this newest time — not asked again until the group changes
+    if (!asking.has(g.id)) {
+      asking.add(g.id);
+      tails.load(g.id).then(() => readWell(g.id), (e) => { const g2 = getGroup(g.id); sayUnreadable(g.id, e); if (g2) noteNotCounted(g.id, Number(g2.lastAt) || 0); })
+        .then(() => { asking.delete(g.id); if (!groupsPaused()) announce([g.id]); })
+        .catch((e) => { (log.warn || log.log || (() => {})).call(log, `[groups] what waits in ${g.id} was read and could not be told (${(e && e.code) || 'an error'}) — the next change of the group tells it`); });
+    }
+    return null;
+  }
+  /** WHO CAN WAIT, WAITS (r17942: a wake and a turn's start never go by «not counted yet», a message held back by a cold memory is a message nobody hears). `of` = the group ids, or
+   *  a conversation: the groups where something waits for it. → null where memory holds them all (the caller goes on in this very step), else a promise that settles, never rejects,
+   *  when they are read, or `ms` later: a log still not there is then refused by name to whoever asks for it. They stay in memory for the step behind the wait.
+   *  ONE READ IS WAITED FOR ONCE: past `logWaitMs` of its own time nobody waits for it any more (ten members woken one behind the other would each wait the whole bound). */
+  function logsReady(of, ms = logWaitMs) {
+    if (groupsPaused()) return null;
+    const waits = (g) => { const m = G.memberOf(g, of); return !!m && m.notify !== 'mute' && (Number(g.lastAt) || 0) > memberSince(m); };
+    const asked = (Array.isArray(of) ? of.map(getGroup).filter(Boolean) : Object.values(all()).filter(waits)).map((g) => g.id);
+    const cold = asked.filter((gid) => !keptLog(gid) && tails.age(gid) < logWaitMs); if (!cold.length) return null;
+    const done = tails.hold(asked), left = Math.max(...cold.map((gid) => logWaitMs - tails.age(gid)));
+    return new Promise((resolve) => {
+      const t = setTimeout(resolve, Math.min(ms, left)); if (t && t.unref) t.unref();
+      Promise.all(cold.map((gid) => tails.load(gid, { urgent: true }).then(() => readWell(gid), () => {}))).then(() => { clearTimeout(t); resolve(); });
+    }).then(() => { setImmediate(done); });
   }
 
   async function markReported(gid, member, upTo, from = null) {   // `from` (B-0ec4): the marker its words were composed from
@@ -688,16 +767,26 @@ function create({
   /** ONE wake = the member's pending report delivered NOW, down THE ladder.
    *  The authorizer inside decides; a refusal is journaled and the message
    *  stays for the next report (never stashed — it would arrive twice). */
-  async function wake(gid, member, rec, why, awaitAt = null, { pressed = null, jump = null } = {}) {
+  async function wake(gid, member, rec, why, awaitAt = null, { pressed = null, jump = null, vid = null } = {}) {
     const g = getGroup(gid);
     if (!g) return { ok: false, reason: 'group gone', ...(jump ? { jump: { level: jump, outcome: 'refused', code: 'group-gone' } } : {}) };   // r12158 S7
     [rec] = G.recordsNow(g, [rec]); member = G.memberNow(g, member, rec.at);   // B-3a0a: the id changed between the post and its wake
     const flight = gid + '|' + member;
     wakesInFlight.set(flight, (wakesInFlight.get(flight) || 0) + 1);
-    try { return await wakeOnce(g, gid, member, rec, why, awaitAt, { pressed, jump }); } finally {
+    try { const r = await wakeOnce(g, gid, member, rec, why, awaitAt, { pressed, jump }); return r.late && !jump ? owedLate(gid, nowOf(gid, member, rec.at), rec, why, r, { awaitAt, vid }) : r; } finally {
       const n = (wakesInFlight.get(flight) || 1) - 1;
       if (n > 0) wakesInFlight.set(flight, n); else wakesInFlight.delete(flight);
     }
+  }
+  /** B-574d (r17942: «a message that is held back by a cold memory is a message nobody hears»): A WAKE WHOSE GROUP'S LOG DID NOT COME BACK IN TIME IS OWED, down the park's one road, and
+   *  its `ready` waits for the log again. A member that is not running: the end of the ladder's own answer (a wake that names it alone is owed its resume). A jump is never parked as a plain
+   *  wake: it stays refused by name */
+  function owedLate(gid, member, rec, why, r, more) {
+    const owed = parkPaced(gid, member, rec, why, { rule: G.LOG_LATE, retryInMs: LATE_WAKE_MS }, { ...more, keptFor: 'log-late' }), blocked = owed ? null : blockedBy(member);
+    if (!owed) return { ...r, ...(blocked && blocked.cause === 'not-running' ? { notRunning: true } : {}) };
+    const reason = G.lateReason(owed.retryInMs);
+    store.auditLater({ kind: 'group-wake', groupId: gid, member, why, ok: false, lane: null, reason, refused: 'log-late', spendWhy: null });
+    return { ok: false, reason, refused: 'paced', parked: true, retryInMs: owed.retryInMs, retryAt: owed.retryAt };
   }
   /** «REACHES», THE ONE READING (acceptance r7, P25, measured: four roads read it four ways — a wake that was not about the
    *  await moved a mention-mode asker's marker past its awaited reply and the settle counted it carried, so the reply was
@@ -819,7 +908,9 @@ function create({
   async function wakeOnce(g, gid, member, rec, why, awaitAt = null, { pressed = null, jump = null } = {}) {
     const lead = `${why === 'await' || why === 'both' ? G.awaitLead(awaitAt, why) : WAKE_LEAD[why] || 'You were woken'} — group messages (vibespace-msg):`;
     const early = (code) => (jump ? { jump: { level: jump, outcome: 'refused', code } } : {});   // r12158 S7: a wake that ends before the ladder still answers the jump
-    let logW; try { logW = readLog(gid); } catch (e) { sayUnreadable(gid, e); return { ok: false, reason: 'the group\'s messages could not be read', ...early('log-unread') }; }   // r7157: no wake from a log not read
+    const reads = logsReady([gid]);
+    if (reads) { await reads; g = getGroup(gid) || g; [rec] = G.recordsNow(g, RC.foldClears([rec], g.cleared)); member = G.memberNow(g, member, rec.at); }   // …as the group, the member and the message are behind that wait
+    let logW; try { logW = readLog(gid); } catch (e) { sayUnreadable(gid, e); return { ok: false, reason: 'the group\'s messages could not be read', ...(e && e.code === 'ELATE' ? { late: true, cardText: rec.text } : {}), ...early('log-unread') }; }   // r7157: no wake from a log not read (one that did not come back in time: owedLate)
     if (G.takenBackFrom(g, member, rec)) return { ok: false, reason: 'its sender took the message back', ...early('nothing') };   // B-0ec4: taken back between its post and its wake — nobody is woken for it, whatever else waits
     const rep = G.reportFor(g, logW, member, { budget: WAKE_BUDGET, lead, also: reachFor(g, member, awaitAt != null ? { from: awaitAt, to: rec.at } : null) });   // an awaited reply reaches the asker whatever its mode, on every road and whatever this wake is about (acceptance r4, P14; r7, P25)
     if (!rep || rep.fits === false) return { ok: false, reason: rep ? 'the report does not fit a wake' : 'nothing to deliver', ...early(rep ? 'report-unfit' : 'nothing') };
@@ -948,6 +1039,7 @@ function create({
   const KEPT_FOR = {
     asked: { lead: 'VibeSpace held this wake until it knew which conversation your terminal runs', sent: 'kept — sent once it was known what its terminal runs' },
     account: { lead: 'VibeSpace held this wake until a turn nobody typed could start on your account', sent: 'kept — sent once a turn nobody typed could start on its account' },   // B-54e3 c3a: parkLift
+    'log-late': { lead: `VibeSpace held this wake because ${G.LOG_LATE}`, sent: 'kept — sent once the group\'s messages were read' },   // B-574d: owedLate
     several: { lead: 'VibeSpace held this wake', sent: 'kept — sent once nothing held it' },
   };
   const causeOf = (meta) => (meta && Object.hasOwn(KEPT_FOR, meta.keptFor || '') ? KEPT_FOR[meta.keptFor] : BY_PACE);
@@ -1243,7 +1335,7 @@ function create({
     const carried = Object.entries(g.awaits || {}).filter(([, a]) => a && a.by === who && Number.isFinite(a.heldAt) && !Number.isFinite(a.wokeAt) && Number(m.reportedUpTo) >= Number(a.answeredAt)).map(([vid]) => vid);
     if (carried.length) patchAwaits(gid, carried, { heldAt: undefined, held: undefined }).catch(() => { });
   }
-  if (deliver && typeof deliver.registerOwedWake === 'function') deliver.registerOwedWake(OWED, { held: () => groupsPaused(), render: owedWords, fell: owedFell, cancelled: owedCancelled, merge: mergeOwed, goes: (to, e) => { const g = getGroup(e.meta && e.meta.gid), was = [to]; for (const c of [...leaving].reverse()) if (was.includes(c.to)) was.push(c.from); return !!g && (was.slice(1).includes(e.cid) ? was.slice(1) : [to]).some((id) => !!G.memberOf(g, id)); } });   // `goes` (row B-8893): a wake goes on with its conversation once the group has it under that id, or will have it with its next step   // B-f276 1c (its read r1 M2): HELD while a group family is — set aside, no attempt, no fall
+  if (deliver && typeof deliver.registerOwedWake === 'function') deliver.registerOwedWake(OWED, { held: () => groupsPaused(), render: owedWords, ready: (cid, e) => logsReady([e && e.meta && e.meta.gid]), fell: owedFell, cancelled: owedCancelled, merge: mergeOwed, goes: (to, e) => { const g = getGroup(e.meta && e.meta.gid), was = [to]; for (const c of [...leaving].reverse()) if (was.includes(c.to)) was.push(c.from); return !!g && (was.slice(1).includes(e.cid) ? was.slice(1) : [to]).some((id) => !!G.memberOf(g, id)); } });   // `goes` (row B-8893): a wake goes on with its conversation once the group has it under that id, or will have it with its next step   // B-f276 1c (its read r1 M2): HELD while a group family is — set aside, no attempt, no fall
   if (deliver && typeof deliver.registerWakePacer === 'function') deliver.registerWakePacer(Object.assign((sender, e) => pacerFor(e && e.meta ? nowOf(e.meta.gid, sender, e.meta.at) : sender), { held: () => groupsPaused() }));   // B-f276 1c (M2): the pace's own files held ⇒ every paced wake aside (no pace asked, no force)
   /** `consent(n) → true | refusal` — asked of the number of wakes an act
    *  would cause, INSIDE the door, before anything is written. */
@@ -1308,7 +1400,7 @@ function create({
         if (kept) { refused.push({ member: m, name, why: v.why, reason: kept.reason, refused: 'asking', parked: true, retryInMs: kept.retryInMs, retryAt: kept.retryAt }); continue; }
         const line = parkLift(gid, m, rec, v.why, r);   // B-54e3 c3a (M4)
         if (line) { refused.push({ member: m, name, why: v.why, refused: 'spend', parked: true, ...line }); continue; }
-        const x = { member: m, name, why: v.why, reason: r.reason, refused: r.refused || null };
+        const x = { member: m, name, why: v.why, reason: r.reason, refused: r.refused || null, ...(r.parked ? { parked: true, retryInMs: r.retryInMs, retryAt: r.retryAt } : {}) };
         if (owe && owe.code) waitsWhy.set(x, owe.code);
         refused.push(x);
       }
@@ -1508,6 +1600,7 @@ function create({
       const d = belt.maskForSink(given.slice(0, ps), { dataDir, message: true, mentions: mw }).length - ps;
       return { ...x, start: ps + d, end: pe + d };
     });
+    const reads = logsReady([rg.group.id], POST_LOG_WAIT_MS);   // begun beside its line: whoever is told of it asks the log next
     const res = await store.groups.update(async (gr) => {
       const g = gr.groups[rg.group.id];
       if (!g || g.archivedAt) return { ok: false, code: 'archived', error: `group "${rg.group.name}" is archived` };
@@ -1548,6 +1641,7 @@ function create({
       return { ok: true, group: g };
     });
     if (!res.ok) return res;
+    if (reads) await reads;
     announce([res.group.id], [rec]);
     const others = res.group.members.map((m) => m.member).filter((m) => m !== from);
     const w = await wakeAll(res.group.id, rec, others, mayWake, { pressed, ...(jump ? { jump, jumpFor } : {}) });
@@ -1590,7 +1684,7 @@ function create({
         else {
           const pace = typeof mayWake === 'function' ? mayWake(asker) : true;
           const owed = pace === true ? null : parkPaced(gid, asker, rec, v.why, pace, { awaitAt: e.at, vid });
-          const r = pace === true ? await wake(gid, asker, rec, v.why, e.at, { pressed }) : { ok: false, reason: (pace && pace.reason) || 'rate floor', refused: owed ? (owed.waitsLift ? 'account' : 'paced') : 'rate-floor' };
+          const r = pace === true ? await wake(gid, asker, rec, v.why, e.at, { pressed, vid }) : { ok: false, reason: (pace && pace.reason) || 'rate floor', refused: owed ? (owed.waitsLift ? 'account' : 'paced') : 'rate-floor' };
           if (r.ok) Object.assign(patch, { wokeAt: now(), why: v.why });
           else {
             if (pace === true && typeof mayWake === 'function' && typeof mayWake.refund === 'function') { try { mayWake.refund(asker); } catch { } }
@@ -1607,6 +1701,8 @@ function create({
     return out;
   }
 
+  /** the logs that count what the end of `cid` loses: of every group still open where something waits for it → as logsReady */
+  const endReads = (cid) => logsReady(Object.values(all()).filter((g) => { const m = g.archivedAt ? null : G.memberOf(g, cid); return !!m && Number(g.lastAt) > memberSince(m); }).map((g) => g.id));
   /**
    * A CONVERSATION THAT ENDED (lane pair-group-fate): the sidebar archive or gone. Inside ONE groups door: the ledger
    * row, then every live group it is in — a PAIR is closed (the `closed` record, authored by the ended member so the
@@ -1631,6 +1727,8 @@ function create({
     // 主开发 r15646 (1): A LOG THAT REFUSES THE LINE IS ITS OWN GROUP's MATTER, said by the refusal's code: the other groups are told, the ledger row
     // is set after them, and the sweep goes on to the next conversation. A pair not told stays open and is closed by a later sweep; a larger
     // group is not asked again (its rows read «ended» all the same)
+    const waitsFor = (g) => { const m = G.memberOf(g, cid); return !!m && Number(g.lastAt) > memberSince(m); };   // only then is anything of its log lost to it
+    const reads = endReads(cid); if (reads) await reads;
     const endLine = (g, line) => appendIn(g, line).catch((e) => { (log.warn || log.log || (() => {})).call(log, `[groups] ${g.id}: the line that a member ended was not written (${(e && (e.code || e.name)) || 'error'}) — the other groups are told`); return null; });
     const closed = [], marked = [], recs = [];
     await store.groups.update(async (gr) => {
@@ -1647,7 +1745,7 @@ function create({
         if (!g.pair && prev && prev.why === why) continue;   // already said in this group
         const since = Number.isFinite(m.reportedUpTo) ? m.reportedUpTo : m.joinedAt - 1;
         const take = unreceivedFor(g, cid);   // the unread count's rule (r8, F3): a muted member's messages were not delivered either; its record filter too (r9, F3′)
-        let lost = 0; try { lost = readLog(g.id).filter((r) => r && Number(r.at) > since && !(r.author && r.author.id === cid) && take(r)).length; } catch (e) { sayUnreadable(g.id, e); lost = 0; }   // r7157: a log not read counts nothing lost by name (the words omit the count)
+        let lost = 0; if (waitsFor(g)) try { lost = readLog(g.id).filter((r) => r && Number(r.at) > since && !(r.author && r.author.id === cid) && take(r)).length; } catch (e) { sayUnreadable(g.id, e); lost = 0; }   // r7157: a log not read counts nothing lost by name (the words omit the count)
         const name = displayName(g, cid);
         if (g.pair) {
           const rec = await endLine(g, { author: cid, text: G.endedText({ name, why, n: lost, closed: true }), raw: { kind: 'closed', member: cid, why, lost } }); if (!rec) continue;
@@ -1800,6 +1898,14 @@ function create({
       let act = inPass(nextAct);
       if (!act) break;
       if (act.yield) { await nextTurn(); sliceAt = sliceClock(); continue; }
+      // B-574d: an end counts what was not delivered, from logs that may have to be read first. They are waited for BEFORE the verdict that acts: an archive lifted meanwhile is no end
+      const reads = act.end ? endReads(act.cid) : null;
+      if (reads) {
+        await reads; sliceAt = sliceClock();
+        const cid = act.cid;
+        act = inPass(() => { let lv = null; try { lv = judge(cid); } catch { } return decide(cid, lv, liveGroupsOf()); });
+        if (!act) continue;
+      }
       // round 2 — A «GONE» VERDICT IS TRUE WHEN IT ACTS: the sweep's index is the disk at its start; a gone candidate is
       // asked again (the reader's confirm: the disk and the roster NOW, off the loop) and the act is what THAT answer asks
       if (act.end && act.end.why === 'gone' && typeof judge.confirm === 'function') {
@@ -1889,18 +1995,30 @@ function create({
 
   /** On-purpose history read (`read <group> [--before <ts>]`) — the report
    *  never carries pre-join history; this does, because the member asked. */
-  function read({ by, group: ref, before = null, limit = 50 } = {}) {
+  function pageAsk({ by, group: ref, before = null, limit = 50 } = {}) {
     const rg = resolveGroup(ref, by, { archived: true });
     if (!rg.ok) return rg;
-    const n = Math.max(1, Math.min(READ_MAX, Number(limit) || 50));
-    const opts = { limit: n };
+    const opts = { limit: Math.max(1, Math.min(READ_MAX, Number(limit) || 50)) };
     if (Number.isFinite(Number(before)) && before !== null && before !== '') { opts.before = Number(before); }
-    // r7157: the window's and the agent's read answer a log not read BY NAME, as a platform conversation's page does — never «no messages»
-    try {
-    const records = readFolded(rg.group.id, opts);
-    if (by !== G.OWNER) noteReadByItself(rg.group, by, records);
-    return { ok: true, group: view(rg.group, records.map((r) => r.vendorId)), records: records.map((r) => G.recordFor(rg.group, by, r)) };   // B-0ec4: a member reads who took a message back from it and when, never its words
-    } catch (e) { sayUnreadable(rg.group.id, e); return { ok: false, code: 'page-unreadable', error: 'this group\'s messages could not be read just now — nothing was read; try again' }; }
+    return { ok: true, group: rg.group, by, place: Number(rg.group.lastAt) || 0, opts };
+  }
+  function pageOf({ group, by: asked, place }, records) {
+    const g = getGroup(group.id) || group, by = asked === G.OWNER ? asked : G.memberNow(g, asked, place);   // B-3a0a: its id may have changed while the page was read
+    if (by !== G.OWNER) noteReadByItself(g, by, records);
+    return { ok: true, group: view(g, records.map((r) => r.vendorId)), records: records.map((r) => G.recordFor(g, by, r)) };   // B-0ec4: a member reads who took a message back from it and when, never its words
+  }
+  // r7157: the window's and the agent's read answer a log not read BY NAME, as a platform conversation's page does — never «no messages»
+  const pageUnread = (gid, e) => { sayUnreadable(gid, e); return { ok: false, code: 'page-unreadable', error: 'this group\'s messages could not be read just now — nothing was read; try again' }; };
+  function read(o) {
+    const p = pageAsk(o);
+    if (!p.ok) return p;
+    try { return pageOf(p, readFolded(p.group.id, p.opts)); } catch (e) { return pageUnread(p.group.id, e); }
+  }
+  /** …the same page for who can wait, the window and the agent's own read: from memory, else read off the loop, however far back it lies */
+  async function readPage(o) {
+    const p = pageAsk(o);
+    if (!p.ok) return p;
+    try { return pageOf(p, (await readFoldedAsync(p.group.id, { ...p.opts, windowBytes: WARM_WINDOW_BYTES })).records); } catch (e) { return pageUnread(p.group.id, e); }
   }
 
   /** B-0ec4: WHAT A MEMBER'S OWN `read` SHOWED IT that no report had handed it yet — kept on its row (PURE sawAdd), because its sender may
@@ -1937,7 +2055,8 @@ function create({
     }
   }
   /** …and what this process remembers of those members' waiting messages is counted again */
-  function forgetCounts(gid, members) { for (const m of members) { unreadMemo.delete(gid + '|' + m); previewMemo.delete(m); } }
+  function forgetStrip(gid, m) { const hit = previewMemo.get(m); if (hit) { hit.parts.delete(gid); hit.open = true; } }   // the strip asks this one group anew
+  function forgetCounts(gid, members) { for (const m of members) { unreadMemo.delete(gid + '|' + m); forgetStrip(gid, m); } }
   /** B-0ec4 — THE WAKES PARKED FOR A MESSAGE TAKEN BACK (inside the door, right after the index): one the pace held (its span) and the one
    *  resume owed to a stopped member (its deliveries). Nothing left that asked for it ⇒ it ends, silently: no fall, no notice, no turn.
    *  Another's message still stands ⇒ it goes for that one, under that one's name. */
@@ -2195,8 +2314,10 @@ function create({
         author: { id: by, name: by === G.OWNER ? 'User' : displayName(g, by), isSelf: by === G.OWNER, isBot: false },
         text: '', raw: { kind: RC.REPLACEMENT_KIND, of: r.vendorId, by: byWho },
       }));
-      await store.appendRecords(A, gid, repl);                       // the log FIRST…
-      for (const r of fresh) g.cleared[r.vendorId] = { at: stamp, by: byWho };   // …the index SECOND
+      try { await store.appendRecords(A, gid, repl); } catch (e) { tails.forget(gid); throw e; }   // the log FIRST…
+      for (const r of fresh) g.cleared[r.vendorId] = { at: stamp, by: byWho };   // …the index SECOND, and the kept log in the same step
+      for (const r of repl) tails.tell(gid, r);
+      for (const m of g.members) forgetStrip(gid, m.member);   // what a strip showed of this group holds the words still, and goes on being shown while its log is read
       if (fresh.some((r) => Number(r.at) === Number(g.lastAt))) { g.lastText = RC.CLEARED_TEXT; g.lastCleared = true; g.lastRaw = null; }
       for (const r of fresh) { out.cleared.push(r.vendorId); out.records.push(RC.clearedRecord(r, { kind: 'group-message', by: byWho, at: stamp })); }
     });
@@ -2472,12 +2593,13 @@ function create({
    * @returns {{text, marks:[{groupId, upTo, cards?}], cards}} — commit the
    *   marks with `commitReports` once the text is actually handed out (it
    *   draws each mark's cards, then stamps it). `{preview:true}` commits
-   *   nothing: `marks` is empty and `pending` lists every waiting message.
+   *   nothing: `marks` is empty and `pending` lists every waiting message
+   *   (its text is composed only for a caller that names a `budget`).
    */
-  function reportsForTurn(cid, { budget = TURN_BUDGET, preview = false, aside = false, fresh = false } = {}) {
+  function reportsForTurn(cid, { budget = null, preview = false, aside = false, fresh = false } = {}) {
     if (groupsPaused()) return { text: '', marks: [], cards: [] };   // B-f276 A3 (r566 #6): nothing while paused — the reports wait, no marker moves; the first turn after the lift carries them once
     if (preview) return previewFor(cid, budget, fresh);
-    const out = composeReports(cid, budget, aside);
+    const out = composeReports(cid, budget === null ? TURN_BUDGET : budget, aside);
     for (const mk of out.marks) if (mk.words) mk.from = noteOnItsWay(mk.groupId, cid, mk.upTo, now()).from;   // B-0ec4: handed to a turn from here — the marker follows its confirm
     return out;
   }
@@ -2499,46 +2621,54 @@ function create({
     if (cards.length && Number(rep.clipped) > 0) cards[0].group.more = Number(rep.clipped);
     return cards;
   }
-  /** PREVIEW (the strip above the composer): the same composition a user turn would get under `budget`, committing
-   *  NOTHING (no marks are handed out — a preview is never committable), plus `pending` = every group message
-   *  waiting for this member's next turn (not only the ones that would fit). Memoised against the facts it reads —
-   *  per group: its `lastAt`, the member's marker, its notify mode (the log is append-only: a new record moves
-   *  `lastAt`) — so the session list's broadcast reads no log twice. A log that did not read is asked again when its group changes, never on
+  /** PREVIEW (the strip above the composer): `pending` = every group message waiting for this member's next turn (not only the ones that would fit), committing NOTHING (no marks are
+   *  handed out — a preview is never committable). A caller that names a `budget` gets the text a turn would get under it as well; the strip draws none and names none. Memoised a
+   *  GROUP (`parts`) against the facts it reads — its `lastAt` (the log is append-only: a new record moves it), the member's marker, its notify mode, the awaited rows, what was
+   *  cleared — so a post reads the one group it is in, and the session list's broadcast none twice. A group whose log memory does not hold is not counted yet: what was known to wait
+   *  there goes on being shown, its log is read off the loop and the strip is told (shownLog). A log that did not read is asked again when its group changes, never on
    *  the strip's tick (a mount may hold the loop before it fails); `unread` names its group, and who asks `fresh` (B-0ec4: a hand-over that
    *  must know whether anything waits) has it read now. */
-  const previewMemo = new Map();   // cid → {sig, value}
+  const previewMemo = new Map();   // cid → {sig, value, open, parts: gid → {sig, rows, open?, unread?}}; `open`: not counted yet or not read, so the next look asks (shownLog says at no cost that a log failed)
+  const partSig = (g, m, cid) => `${g.id}:${Number(g.lastAt) || 0}:${memberSince(m)}:${m.notify}:${m.notify === 'mention' ? reachSig(g, cid) : ''}:${g.cleared ? Object.keys(g.cleared).length : 0}`;   // the awaited rows too (r8, U1): an awaited reply's stamp moves no lastAt; nor does a clear
   function pendingSig(cid) {
     const parts = [];
-    for (const g of Object.values(all())) { const m = G.memberOf(g, cid); if (m) parts.push(`${g.id}:${Number(g.lastAt) || 0}:${memberSince(m)}:${m.notify}:${m.notify === 'mention' ? reachSig(g, cid) : ''}`); }   // the awaited rows too (r8, U1): an awaited reply's stamp moves no lastAt
+    for (const g of Object.values(all())) { const m = G.memberOf(g, cid); if (m) parts.push(partSig(g, m, cid)); }
     return parts.join('|');
   }
-  function pendingOf(cid, unread) {
-    const out = [];
+  /** the messages of one group's log that wait for `cid` */
+  function pendingOf(g, cid, since, records) {
+    const reach = reachFor(g, cid), out = [];   // the strip waits for what the report hands, an awaited reply included (r7, P25)
+    for (const r of records) {
+      if (!r || !(Number(r.at) > since) || (r.author && r.author.id === cid) || ((r.raw && r.raw.kind) || 'message') !== 'message' || !reach(r)) continue;   // B-a354: a `mention` member waits only for what @mentions it
+      const self = !!(r.author && r.author.id === G.OWNER);
+      out.push({ groupId: g.id, groupName: g.name, at: r.at, from: self ? null : ((r.author && (r.author.name || r.author.id)) || null), self, text: String(r.text == null ? '' : r.text).slice(0, PENDING_TEXT_MAX) });
+    }
+    return out;
+  }
+  function pendingParts(cid, had, fresh) {
+    const parts = new Map();
     for (const g of Object.values(all())) {
       const m = G.memberOf(g, cid);
       if (!m || m.notify === 'mute' || g.closed) continue;   // lane pair-group-fate: a CLOSED pair's entries are nobody's to wait for
       const since = memberSince(m);
       if (!((Number(g.lastAt) || 0) > since)) continue;
-      const reach = reachFor(g, cid);   // the strip waits for what the report hands, an awaited reply included (r7, P25)
-      unread.push(g.id);   // until it reads
-      let lgP; try { lgP = readLog(g.id); } catch (e) { sayUnreadable(g.id, e); continue; }   // r7157: the strip lists nothing it could not read (the window says why)
-      unread.pop();
-      for (const r of lgP) {
-        if (!r || !(Number(r.at) > since) || (r.author && r.author.id === cid) || ((r.raw && r.raw.kind) || 'message') !== 'message' || !reach(r)) continue;   // B-a354: a `mention` member waits only for what @mentions it
-        const self = !!(r.author && r.author.id === G.OWNER);
-        out.push({ groupId: g.id, groupName: g.name, at: r.at, from: self ? null : ((r.author && (r.author.name || r.author.id)) || null), self, text: String(r.text == null ? '' : r.text).slice(0, PENDING_TEXT_MAX) });
-      }
+      const sig = partSig(g, m, cid), old = had && had.get(g.id);
+      if (old && old.sig === sig && !old.open) { parts.set(g.id, old); continue; }
+      let log = null, unread = false;
+      try { log = fresh ? readLog(g.id) : shownLog(g); } catch (e) { sayUnreadable(g.id, e); unread = true; }   // r7157: the strip lists nothing it could not read (the window says why)
+      parts.set(g.id, log ? { sig, rows: pendingOf(g, cid, since, log) } : { sig, open: true, unread, rows: unread || !old ? [] : old.rows.filter((r) => Number(r.at) > since) });
     }
-    return out.sort((a, b) => a.at - b.at);
+    return parts;
   }
   function previewFor(cid, budget, fresh = false) {
     const sig = pendingSig(cid) + '#' + (Number(budget) || 0);
     const hit = previewMemo.get(cid);
-    if (hit && hit.sig === sig && !(fresh && hit.value.unread)) return hit.value;
-    const r = composeReports(cid, budget);
-    const unread = [], pending = pendingOf(cid, unread), value = { text: r.text, marks: [], cards: r.cards, pending, ...(unread.length ? { unread } : {}), preview: true };   // `unread`: the groups whose log could not be read — how many wait is not known
+    if (hit && hit.sig === sig && !hit.open) return hit.value;
+    const r = budget === null ? { text: '', cards: [] } : composeReports(cid, budget);
+    const parts = pendingParts(cid, hit && hit.parts, fresh), all2 = [...parts.values()], unread = [...parts].filter(([, p]) => p.unread).map(([gid]) => gid);
+    const value = { text: r.text, marks: [], cards: r.cards, pending: all2.flatMap((p) => p.rows).sort((a, b) => a.at - b.at), ...(unread.length ? { unread } : {}), preview: true };   // `unread`: the groups whose log could not be read — how many wait is not known
     previewMemo.delete(cid);
-    previewMemo.set(cid, { sig, value });
+    previewMemo.set(cid, { sig, value, parts, open: all2.some((p) => p.open) });
     if (previewMemo.size > 1000) previewMemo.delete(previewMemo.keys().next().value);
     return value;
   }
@@ -2717,6 +2847,8 @@ function create({
     wake: ['refused', 'async', 'a member woken for its report (B-ef83 unit 1 (i): an owed compaction’s wake at the spend gate’s lift): a delivery and a groups.json write — refused while the families are held'],
     findOrCreatePair: ['refused', 'async', 'a pair made: a groups.json write'],
     read: ['refused', 'sync', 'a group’s log read — «no such group» over a list nobody read'],
+    readPage: ['refused', 'async', 'the same page for who can wait: read off the loop'],
+    logsReady: ['allow', 'sync', 'the logs a turn, a hand-over or a list is about to ask, read off the loop first: nothing to wait for while held (the door that asks behind it answers for itself)'],
     clearMessages: ['refused', 'async', 'a log rewrite and a groups.json write'],
     takeBack: ['refused', 'async', 'a message its sender takes back: a groups.json write over marks nobody read'],
     ownUnread: ['refused', 'async', 'how many of a sender’s messages wait unread — a count over marks nobody read; the answer to a send then names none'],
@@ -2739,7 +2871,7 @@ function create({
     list, listFor, markRead, liveRoster, pacerFor, noteRoster, get: (id) => { const g = getGroup(id); return g ? view(g, null) : null; }, resolveGroup, resolveMember, resolveTarget, reach,
     sharesGroup, dispatchLedger,   // lane worker-dispatch verify r1 ④ / ②
     create: createGroup, invite, leave: (o) => remove({ ...o, kick: false }), kick: (o) => remove({ ...o, kick: true }),
-    rename: renameGroup, archive: archiveGroup, setNotify, post, sendToAgent, findPair, findOrCreatePair, wake: wakeOrPark, read, takeBack, ownUnread, takenBackWhole, clearMessages, clearedCopies, clearedCopiesAsync,
+    rename: renameGroup, archive: archiveGroup, setNotify, post, sendToAgent, findPair, findOrCreatePair, wake: wakeOrPark, read, readPage, logsReady, takeBack, ownUnread, takenBackWhole, clearMessages, clearedCopies, clearedCopiesAsync,
     reportsForTurn, reportsNotSent, reportStarts, turnBegan, commitReports,
     WAKE_BUDGET, TURN_BUDGET, MIN_REPORT_ROOM,
   }, GROUP_HELD_DOORS, { held: groupsPaused, error: groupsPausedError, answer: groupsPausedAnswer, say: sayPausedDoor });

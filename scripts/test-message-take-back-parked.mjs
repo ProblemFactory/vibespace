@@ -50,10 +50,11 @@ await leg('⑤ a stopped member\'s resume', async () => {
     const live = new Set([A, B]), bounds = [], readNow = fs.readFileSync, heldFile = when.includes('held');
     // `held`: the park's file of the last run cannot be read at the start, and reads again later (`lift`)
     if (heldFile) fs.readFileSync = function (p, ...a) { if (path.basename(String(p)) === 'msg-retry.json') throw Object.assign(new Error('EIO'), { code: 'EIO' }); return readNow.call(this, p, ...a); };
-    let W; try { W = world('stopped-' + tag, { peerOf: (cid) => (live.has(cid) ? { name: cid, socketPath: '/dev/null' } : null), ...(dm ? { DELIVER: dm } : {}) }); } finally { fs.readFileSync = readNow; }
+    let W; try { W = world('stopped-' + tag, { ...(when === 'unread' ? { engine: { tailsBytes: 1 } } : {}), peerOf: (cid) => (live.has(cid) ? { name: cid, socketPath: '/dev/null' } : null), ...(dm ? { DELIVER: dm } : {}) }); } finally { fs.readFileSync = readNow; }
     if (heldFile && !W.deliver.retryHeldState()) throw new Error('NOT FORMED: the park\'s file is held');
     W.sessions.delete('w-xray');
     const gid = await W.pair(); await W.turnOf(X);   // «hello» is read: what waits for xray from here is what this scene sends
+    const side = when === 'unread' ? await W.group('side', A, [B]) : null;
     const view = sh.create({ activeSessions: W.sessions, getDeliver: () => W.deliver, getJobs: () => null, getGroups: () => W.eng, broadcastSessions: () => { }, renderMsgStash: AR.renderMsgStash, renderNotifStash: JM.renderNotifStash, debounceMs: 5, log: { log() { }, warn() { } }, now: () => W.c.now, dataDir: W.dataDir });
     let starts = 0, lateEnd = false;   // `lateEnd`: the first start has said its last word — its hand-over's end, or an answer with none to run
     const line = RL.createResumeLine({ start: (e) => { const p = e.payload.run(e); if (!starts++) p.then((x) => { if (!(x && x.rest)) lateEnd = true; }, () => { lateEnd = true; }); return p; }, log: () => { }, setTimer: (fn) => { bounds.push(fn); return fn; }, clearTimer: (fn) => { const i = bounds.indexOf(fn); if (i >= 0) bounds.splice(i, 1); } });   // the line's own bound, passed by hand
@@ -74,13 +75,13 @@ await leg('⑤ a stopped member\'s resume', async () => {
       await W.deliver.noteTurnEnd(null); await until(() => !W.deliver.retryHeldState(), 'the park\'s file reads again');
     };
     if (when === 'late-gap') { const free = view.releaseWake; view.releaseWake = (...a) => { free(...a); if (!betaTold) betaTold = W.deliver.parkEndedWake(X, { producer: 'groups', spendReason: 'peer-message', kind: 'peer', fromName: 'beta', cardText: 'beta asked before', sender: B, meta: { gid: before.group.id, at: before.message.at } }); }; }
-    const unread = () => { const tail = W.store.readTail; W.store.readTail = (...a) => { if (a[1] === gid) throw Object.assign(new Error('EIO'), { code: 'EIO' }); return tail(...a); }; return () => { W.store.readTail = tail; }; };
+    const unread = async () => { const { readTail, readTailAsync } = W.store, no = (f) => (...a) => { if (a[1] === gid) throw Object.assign(new Error('EIO'), { code: 'EIO' }); return f(...a); }; await W.post(side, A, 'a word elsewhere', { wake: false }); Object.assign(W.store, { readTail: no(readTail), readTailAsync: no(readTailAsync) }); return () => Object.assign(W.store, { readTail, readTailAsync }); };   // …once memory holds the other group alone
     let readable = () => { };
     const orch = mod.create({
       resumeLine: line, getStashHandover: () => view, now: () => W.c.now, log: () => { },
       seams: {
         keyOf: (cid) => ({ sessionKey: 'claude:' + cid }), isArchived: () => false, rowOf: () => ({ headless: true, resumeContinues: 'goal' }), noteResumed: () => { },
-        factsOf: async () => { if (when === 'line') await take(); if (when === 'unread') readable = unread(); return { goal: 'none', timerMark: null, queue: 0, mode: 'chat', cwd: '/w', hostId: null, kept: true, stopReason: 'dead-socket-at-boot', stoppedAt: T0 - 60e3, endedBy: null, accountId: null }; },
+        factsOf: async () => { if (when === 'line') await take(); if (when === 'unread') readable = await unread(); return { goal: 'none', timerMark: null, queue: 0, mode: 'chat', cwd: '/w', hostId: null, kept: true, stopReason: 'dead-socket-at-boot', stoppedAt: T0 - 60e3, endedBy: null, accountId: null }; },
         reopen: async () => {
           reopens++;
           if (when === 'reopen') await take();
@@ -220,19 +221,23 @@ await leg('⑤ a stopped member\'s resume', async () => {
   ok(blind.reopens === 1 && blind.posts === 1 && blindX.reopens === 0 && blindX.posts === 0, 'the group\'s log does not read while the start asks what waits: not known is not «nothing», the wake goes — RED CONTROL (counted as none): it ends, and nobody is woken for alpha\'s message', { blind, blindX });
   // …and a log that did not read: the strip's tick never asks the disk for it again (a mount may hold the loop before it fails), only a change of its group does; a hand-over that must know has it read now
   const again = async (tag, ge = null) => {
-    const W = world('again-' + tag, ge ? { GE: ge } : {}), gid = await W.pair(); await W.turnOf(X); await W.post(gid, A, 'one word', { wake: false });
-    let reads = 0, dark = true; const tail = W.store.readTail;
-    W.store.readTail = (...a) => { if (a[1] === gid) { reads++; if (dark) throw Object.assign(new Error('EIO'), { code: 'EIO' }); } return tail(...a); };
-    const ask = (o = {}) => { const n = reads, v = W.eng.reportsForTurn(X, { preview: true, ...o }); return `${v.unread ? '?' : v.pending.length}${reads > n ? ' read' : ''}`; };
-    const out = { first: ask() }; W.c.now += 5000; out.tick = [ask(), ask()].join(); out.dark = ask({ fresh: true });
-    dark = false; W.c.now += 5000; out.tickAfter = ask(); out.fresh = ask({ fresh: true }); out.kept = ask();
-    await W.post(gid, A, 'a second word', { wake: false }); dark = true; out.moved = ask(); out.movedTick = ask();
-    dark = false; await W.post(gid, A, 'a third word', { wake: false }); out.told = ask(); W.close(); return out;
+    const W = world('again-' + tag, { engine: { tailsBytes: 1 }, ...(ge ? { GE: ge } : {}) }), gid = await W.pair(), side = await W.group('side', A, [B]); await W.turnOf(X);   // the engine keeps ONE group's log in memory, the last asked
+    const away = () => W.post(side, A, 'a word elsewhere', { wake: false }); await W.post(gid, A, 'one word', { wake: false }); await away();
+    let sync = 0, off = 0, dark = true; const { readTail, readTailAsync } = W.store, seen = (a, n) => { if (a[1] === gid) { n(); if (dark) throw Object.assign(new Error('EIO'), { code: 'EIO' }); } };
+    W.store.readTail = (...a) => { seen(a, () => { sync++; }); return readTail(...a); }; W.store.readTailAsync = (...a) => { seen(a, () => { off++; }); return readTailAsync(...a); };
+    const look = (o) => { const v = W.eng.reportsForTurn(X, { preview: true, ...o }); return v.unread ? '?' : String(v.pending.length); };
+    // a look, and where it had the log read off the loop, the look the strip takes once that read has ended
+    const ask = async (o = {}) => { await turns(); const s = sync, n = off;   // (what the look before it began has ended)
+      let v = look(o); if (off > n) { await W.eng.logsReady([gid]); await turns(); v += ' then ' + look(o); } return v + (off > n ? ' read' : '') + (sync > s ? ' read here' : ''); };
+    const out = { first: await ask() }; W.c.now += 5000; out.tick = [await ask(), await ask()].join(); out.dark = await ask({ fresh: true });
+    dark = false; W.c.now += 5000; out.tickAfter = await ask(); out.fresh = await ask({ fresh: true }); out.kept = await ask();
+    await W.post(gid, A, 'a second word', { wake: false }); out.told = await ask(); await W.post(gid, A, 'a third word', { wake: false }); await away(); dark = true; out.moved = await ask(); out.movedTick = await ask();
+    dark = false; await W.post(gid, A, 'a fourth word', { wake: false }); out.toldAfter = await ask(); W.close(); return out;
   };
-  const ag = await again('head'), MEMO = 'if (hit && hit.sig === sig && !(fresh && hit.value.unread)) return hit.value;';
-  ok(JSON.stringify(ag) === JSON.stringify({ first: '? read', tick: '?,?', dark: '? read', tickAfter: '?', fresh: '1 read', kept: '1', moved: '? read', movedTick: '?', told: '3 read' }), 'a log that failed is read once; the strip looks as often as it likes and reads nothing; a hand-over asks the disk itself, and what it learned is the strip\'s; the next message of the group has it read again', ag);
-  const agX = await again('cut', red('src/server/groups-engine.js', MEMO, 'if (hit && hit.sig === sig) return hit.value;', 'a failed read is a fact for the hand-over too')), agY = await again('tick', red('src/server/groups-engine.js', MEMO, 'if (hit && hit.sig === sig && !hit.value.unread) return hit.value;', 'the strip asks a failed log at every look'));
-  ok(agX.dark === '?' && agX.fresh === '?' && agY.tick === '? read,? read', 'RED CONTROLS (the failed read kept as a fact for who must know; asked again at every look): the hand-over never learns that a word waits; every tick reads the dark log', { agX, agY });
+  const ag = await again('head');
+  ok(JSON.stringify(ag) === JSON.stringify({ first: '0 then ? read', tick: '?,?', dark: '? read here', tickAfter: '?', fresh: '1 read here', kept: '1', told: '2', moved: '2 then ? read', movedTick: '?', toldAfter: '4' }), 'a log memory does not hold is read off the loop, one that failed once and no more; the strip looks as often as it likes and never reads it here; a hand-over asks the disk itself, and what it learned is the strip\'s; the next message of the group has it read again', ag);
+  const agX = await again('cut', red('src/server/groups-engine.js', 'log = fresh ? readLog(g.id) : shownLog(g);', 'log = shownLog(g);', 'a failed read is a fact for the hand-over too')), agY = await again('tick', red('src/server/groups-engine.js', 'if (notCounted.get(g.id) === (Number(g.lastAt) || 0)) throw ', 'if (false) throw ', 'the strip asks a failed log at every look'));
+  ok(agX.dark === '?' && agX.fresh === '?' && agY.tick === '0 then 0 read,0 then 0 read', 'RED CONTROLS (the failed read kept as a fact for who must know; asked again at every look): the hand-over never learns that a word waits; every tick reads the dark log', { agX, agY });
   // a late start that never comes up is late no more
   const gone = await scene('late-gone', 'late-gone'), goneX = await scene('late-gone-cut', 'late-gone', { mod: red('src/server/delivery-wake.js', 'try { return over(await start()); } catch (e) { over(null); throw e; }', 'return start();', 'a late start that failed is kept') });
   ok(gone.reopens === 1 && gone.posts === 0 && gone.late === 0 && goneX.late === 1, 'a late start that did not come up is forgotten — RED CONTROL (kept): the next word to xray would ride a start that is over', { gone, goneX });
@@ -765,9 +770,10 @@ await leg('⑦ nothing changed, nothing written', async () => {
 await leg('⑦ what a page is sent of it', async () => {
   const scene = async (tag, ge = GE) => {
     const W = world('sent-' + tag), gid = await W.group('trio', A, [B, X]), quiet = await W.group('quiet', A, [B, X]); await W.turnOf(X); const heard = [];
-    const eng = ge.create({ store: W.store, deliver: W.deliver, broadcast: (m) => heard.push(m), now: () => W.c.now, roster: () => Object.entries(NAMES).map(([cid, name]) => ({ cid, name, groups: ['tg1'], reachability: null })), groupSetting: () => 'none', log: { info() { }, warn() { }, log() { } } });
+    const start = () => ge.create({ store: W.store, deliver: W.deliver, broadcast: (m) => heard.push(m), now: () => W.c.now, roster: () => Object.entries(NAMES).map(([cid, name]) => ({ cid, name, groups: ['tg1'], reachability: null })), groupSetting: () => 'none', log: { info() { }, warn() { }, log() { } } });
     const s = (await W.post(gid, A, 'taken from beta long ago')).message, old = Object.fromEntries(Array.from({ length: 60 }, (_, i) => ['v-old-' + i, { by: A, of: { [B]: { at: T0 } } }]));
     await W.store.groups.update((gr) => { gr.groups[gid].takenBack = { [s.vendorId]: { by: A, of: { [B]: { at: T0 } } }, ...old }; gr.groups[quiet].takenBack = { ...old }; });
+    const eng = start(); await turns();   // behind the message: the page's engine reads the log as a hub's start does
     heard.length = 0; const r = statesOf(await eng.takeBack({ by: A, to: gid, ids: [s.vendorId] })), m = heard.find((x) => x.type === 'channel-groups-updated' && x.changed.includes(gid));
     const row = (id) => (m.groups.find((g) => g.id === id) || {}).takenBack || {}, keys = (o) => Object.keys(o || {});
     const out = { r, event: keys(row(gid)).length, both: keys((row(gid)[s.vendorId] || {}).of).length, oldest: 'v-old-0' in row(gid), newest: 'v-old-59' in row(gid), other: keys(row(quiet)).length, page: keys(eng.read({ by: G.OWNER, group: gid }).group.takenBack).join() === s.vendorId, engine: keys(eng.get(gid).takenBack).length }; W.close(); return out;

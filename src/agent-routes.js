@@ -120,6 +120,13 @@ function waitingWords(ge, cid, except = null) {
   return `${n} ${noun} waiting — not yet shown to you: ${named.join('; ')}${more > 0 ? ` +${more} more group(s)` : ''} (vibespace-msg read <group> shows it now; your next turn's report carries it)`;
 }
 const withWaiting = (ge, cid, o, except = null) => { const w = waitingWords(ge, cid, except); return w ? { ...o, waiting: w } : o; };
+// …and said over logs that are read (r17942): one its memory does not hold is read off the loop first, bounded. With none to read the answer goes in this very step
+const WAITING_LOGS_MS = 5000;
+const answerWaiting = (res, ge, cid, make, except = null) => {
+  const go = () => res.json(withWaiting(ge, cid, make(), except)), reads = ge && cid && typeof ge.logsReady === 'function' ? ge.logsReady(cid, WAITING_LOGS_MS) : null;
+  if (!reads) return go();
+  reads.then(go).catch((e) => { if (!res.headersSent) res.status((e && e.status) || 500).json({ error: 'the answer could not be put together — ask again', code: (e && e.code) || 'failed' }); });
+};
 const msgRefusals = (xs) => (xs || []).map((w) => ({ name: msgName(w.name), reason: w.reason, ...(w.parked ? { parked: true, retryInMs: w.retryInMs, retryAt: w.retryAt } : {}) }));   // lane paced-wake-retry: a paced wake is parked — «sent in N s»
 // lane peer-census verify r4 F1: THE TASK ANSWERS' DOORS. A Task Group's backlog items and progress entries are ANOTHER
 // SESSION's words (any agent of the group writes them through vibespace-task; a manager agent's audit line; a TASK.md file
@@ -584,6 +591,23 @@ function readMembership(req, res, route, s, id, { boundMs } = {}) {   // `boundM
   return true;
 }
 const turnGroups = new WeakMap();   // whose signatures an entry asked for (claimOwedFirst asks them again behind its wait)
+// Row B-574d (主开发 r17942): THE GROUPS' LOGS THIS TURN'S REPORT READS. The engine keeps them in memory; one it does not hold is read off the loop, begun as the call comes in (beside
+// the two reads here), and the route waits for it before anything is consumed: a turn's start never goes by «not counted yet». Inside the hook's 3 s; past it that group is named in
+// the report as one whose messages could not be read, and asked again at the next turn.
+const GROUP_LOGS_MS = 2400;
+const groupLogs = new WeakMap();   // request → the read, null once it was waited for
+function askGroupLogs(req, s) {
+  if (groupLogs.has(req)) return;
+  const ge = groupsEngine(), cid = ownConversationIdOf(s).cid;
+  groupLogs.set(req, ge && cid && typeof ge.logsReady === 'function' ? ge.logsReady(cid, GROUP_LOGS_MS) : null);
+}
+function readGroupLogs(req, res, route) {
+  const p = groupLogs.get(req);
+  if (!p) return false;
+  groupLogs.set(req, null);
+  p.then(() => route(req, res));
+  return true;
+}
 function readTurnSigs(req, res, route, s, groups, { boundMs } = {}) {
   turnGroups.set(req, groups);
   if (turnRead.has(req) || typeof tasks.readSignatures !== 'function') return false;
@@ -1022,10 +1046,12 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) {
     if (who === 'other') return res.json({ success: true, context: '' });
     if (who !== 'own') { const w = WS.standsAt(s); return res.json({ success: true, context: w && standing().saysOnce(s, w) ? standingWords(w) : '' }); }
     if (s._nextWaits && !waitingOnly) { firstOfNext.add(req); require('./server/conversation-ops.js').firstPrompt(id, s); }
+    askGroupLogs(req, s);
     if (readMembership(req, res, promptContextRoute, s, id)) return;   // B-55dc: who is a member FIRST (the deciding door), then again
     // lane task-group-fanout: the Context read FIRST (off the loop, bounded) — the route is entered again once it settled,
     // and nothing above this line consumed anything
     if (readTurnSigs(req, res, promptContextRoute, s, !waitingOnly && ctxInjectionOn() ? tasks.groupsForSession({ sessionKey: key, cwd: s.cwd, hostId: s.host || null, initialGroupId: s._initialGroupId, initialGroupIds: s._initialGroupIds }).filter((g) => g.injectContext !== false) : [])) return;
+    if (readGroupLogs(req, res, promptContextRoute)) return;
     if (claimOwedFirst(req, res, promptContextRoute, s, id)) return;   // B-574d: the last wait: nothing is awaited between it and the answer
     // lane report-mark-on-ack: every mark this answer would move is STAGED (carry.stage) and moves when the caller confirms the
     // turn carried it (TC.CONFIRM_ROUTE) — a previous answer never confirmed is dropped here, said in the journal, and composed again
@@ -2114,7 +2140,7 @@ app.get('/api/agent/msg/peers', (req, res) => {
     peers.push(msgPeerRow(ep, st, lv));   // lane peer-census verify r1: a peer's name and its own status reason take the belt
   }
   let ge = null; try { ge = engineAs(who, groupsEngine()); } catch { }
-  res.json(withWaiting(ge, who.cid, { peers }));
+  answerWaiting(res, ge, who.cid, () => ({ peers }));
 });
 const groupsEngine = () => { try { const g = getGroups(); return g && typeof g.post === 'function' ? g : null; } catch { return null; } };
 convOps.provide({ groupsEngine }); // an automation's groups.invite reaches the same engine (the route hands its own `ge`)
@@ -2144,8 +2170,9 @@ const ownerNames = (owner) => { const { ownerIds, ownerUntil } = require('./task
 /** …and the engine as a caller asks it: a job is listed, and told what waits in, the groups its conversation is in by any of those ids, and none that whoever has an earlier one now came into */
 const engineAs = (who, ge) => {
   if (!ge || !who.job) return ge;
-  const own = (ask, gidOf) => { const seen = new Set(); return ownerNames(who.job.owner).flatMap((x) => { const mine = ask(x.id).filter((r) => r && !seen.has(gidOf(r)) && ge.standsAs([x], gidOf(r))); mine.forEach((r) => seen.add(gidOf(r))); return mine; }); };
-  return { ...ge, listFor: () => own((id) => ge.listFor(id), (g) => g.id).sort((a, b) => (b.lastAt || 0) - (a.lastAt || 0)), reportsForTurn: (_cid, o) => ({ pending: own((id) => ge.reportsForTurn(id, o).pending || [], (p) => p.groupId) }) };
+  const names = () => ownerNames(who.job.owner), own = (ask, gidOf) => { const seen = new Set(); return names().flatMap((x) => { const mine = ask(x.id).filter((r) => r && !seen.has(gidOf(r)) && ge.standsAs([x], gidOf(r))); mine.forEach((r) => seen.add(gidOf(r))); return mine; }); };
+  return { ...ge, listFor: () => own((id) => ge.listFor(id), (g) => g.id).sort((a, b) => (b.lastAt || 0) - (a.lastAt || 0)), reportsForTurn: (_cid, o) => ({ pending: own((id) => ge.reportsForTurn(id, o).pending || [], (p) => p.groupId) }),
+    ...(typeof ge.logsReady === 'function' ? { logsReady: (_cid, ms) => { const reads = names().map((x) => ge.logsReady(x.id, ms)).filter(Boolean); return reads.length ? Promise.all(reads) : null; } } : {}) };
 };
 /** WHO is calling vibespace-msg: a session (vsst_) acts as its own
  *  conversation; a Background Work job (jbt_) acts as the conversation that
@@ -2300,8 +2327,8 @@ app.post('/api/agent/msg/send', async (req, res) => {
     // B-0ec4 unit 2: two or more of the caller's own messages wait there and nobody has read them — the count is said, with the verb that takes just these back
     // (a job is not told: it may not withdraw)
     try { const own = !who.job && typeof ge.ownUnread === 'function' ? await within(ge.ownUnread(r.group.id, myCid), OWN_UNREAD_WAIT_MS, null) : null; if (own && own.n >= 2) r = { ...r, yourUnread: own.n, yourUnreadMore: own.more === true }; } catch { }
-    if (handItems.length) return res.json(withWaiting(ge, myCid, { ...msgSendAnswer(r), handover: handoverAfterSend({ ge, r, tgt, myCid, s, items: handItems }) }));
-    return res.json(withWaiting(ge, myCid, msgSendAnswer(r)));   // verify r2 (lane peer-census): every name in the echo through the belt (the door)
+    if (handItems.length) { const said = { ...msgSendAnswer(r), handover: handoverAfterSend({ ge, r, tgt, myCid, s, items: handItems }) }; return answerWaiting(res, ge, myCid, () => said); }
+    return answerWaiting(res, ge, myCid, () => msgSendAnswer(r));   // verify r2 (lane peer-census): every name in the echo through the belt (the door)
   }
   // the legacy direct lane — ONLY when this instance has no groups engine; it speaks as a SESSION only
   if (jump !== null) return res.status(409).json({ error: 'agent groups are not available on this instance, and a jump rides only their road — nothing was sent; send it without --jump', code: 'jump-no-groups' });   // B-60a0
@@ -2402,15 +2429,15 @@ app.get('/api/agent/msg/groups', (req, res) => {
   const c = groupCaller(req, res);
   if (!c) return;
   if (msgPausedRefused(res)) return;   // B-f276 1c (S4)
-  res.json(withWaiting(c.ge, c.cid, { groups: msgGroupsAnswer(c.ge.listFor(c.cid)) }));   // lane peer-census verify r1: every group and member name through the belt
+  answerWaiting(res, c.ge, c.cid, () => ({ groups: msgGroupsAnswer(c.ge.listFor(c.cid)) }));   // lane peer-census verify r1: every group and member name through the belt
 });
-app.get('/api/agent/msg/read', (req, res) => {
+app.get('/api/agent/msg/read', async (req, res) => {
   const c = groupCaller(req, res, String(req.query.group || '').trim() || null);
   if (!c) return;
   if (msgPausedRefused(res)) return;   // B-f276 1c (S4)
-  const r = c.ge.read({ by: c.cid, group: req.query.group, before: req.query.before !== undefined && req.query.before !== '' ? Number(req.query.before) : null, limit: Number(req.query.limit) || 50 });
+  const r = await c.ge.readPage({ by: c.cid, group: req.query.group, before: req.query.before !== undefined && req.query.before !== '' ? Number(req.query.before) : null, limit: Number(req.query.limit) || 50 });
   if (!r.ok) return groupAnswer(res, r);
-  res.json(withWaiting(c.ge, c.cid, msgReadAnswer(r), r.group && r.group.id));   // lane peer-census verify r1: the group's name, each record's author and text through the belt (judged where they leave the store)
+  answerWaiting(res, c.ge, c.cid, () => msgReadAnswer(r), r.group && r.group.id);   // lane peer-census verify r1: the group's name, each record's author and text through the belt (judged where they leave the store)
 });
 // B-0ec4 unit 2 (the owner's word of 2026-12-22): AN AGENT TAKES BACK ITS OWN UNREAD MESSAGES — `vibespace-msg withdraw`. The author is the
 // CALLER'S own conversation id (groupCaller: a fork that still carries its parent's is refused), never a field of the body; a job is refused,
@@ -2430,7 +2457,7 @@ app.post('/api/agent/msg/withdraw', async (req, res) => {
   try { r = await c.ge.takeBack({ by: c.cid, to, ids: ids === undefined ? null : ids.map((x) => String(x).trim()) }); }
   catch (err) { return res.status(500).json({ error: `the take-back failed (${(err && (err.code || err.name)) || 'an error'})` }); }
   if (!r || !r.ok) return groupAnswer(res, r);
-  res.json(withWaiting(c.ge, c.cid, msgWithdrawAnswer(r)));
+  answerWaiting(res, c.ge, c.cid, () => msgWithdrawAnswer(r));
 });
 // THE LEFTOVER UNIT (主开发 r10175 (1)): THE PULL — `vibespace-msg stash`. The session's OWN bearer names the conversation (no target is
 // taken: another conversation's stash is never read here); a carry route of its own ('MsgPull'), so its confirm takes exactly what it printed

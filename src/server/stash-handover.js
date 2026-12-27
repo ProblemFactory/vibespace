@@ -1427,6 +1427,8 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
     changed();
     let notSent = null;   // B-0ec4: the report's marks until its frame is given to the typing path — an end before that hands them back (their senders may take them back again)
     try {
+      const reads = typeof ge.logsReady === 'function' ? ge.logsReady(cid) : null;   // r17942: what waits is read off the loop first where memory does not hold it
+      if (reads) { await reads; if (closed) return { ok: false, code: 'restarting', error: 'the server is restarting — the group messages keep waiting for the agent’s next turn' }; }
       let rep = null;
       try { rep = ge.reportsForTurn(cid, { budget: GROUP_HANDOVER_BYTES, aside: true }); } catch (e) { rep = null; log.warn?.(`[stash] ${cid}: the group report could not be composed — ${(e && e.message) || e}`); }
       const marks = rep && Array.isArray(rep.marks) ? rep.marks : [];

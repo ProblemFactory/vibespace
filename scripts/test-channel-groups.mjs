@@ -1936,7 +1936,7 @@ console.log('§B-a354 mention = only what @mentions you reaches you (wake + deli
   await f.eng.post({ group: gid, from: A, text: 'plain update one — schema half done' });
   await f.eng.post({ group: gid, from: C, text: 'plain update two — tests green' });
   const unreadB = (f.eng.listFor(B).find((x) => x.id === gid) || {}).unread;
-  const pendB = f.eng.reportsForTurn(B, { preview: true });
+  const pendB = f.eng.reportsForTurn(B, { preview: true, budget: 4096 });
   ok(G.reportFor(grpNow(), logNow(), B) === null && unreadB === 0 && pendB.pending.filter((p) => p.groupId === gid).length === 0 && !pendB.text.includes(gid), 'a `mention` member is handed NOTHING that does not @ it: no report, no pending line, unread 0 (nothing queued for it)', JSON.stringify({ unreadB, pending: pendB.pending.length }));
   const repC = G.reportFor(grpNow(), logNow(), C);
   ok(gateOf(repC) && gateOf(repC.text.includes('plain update one')) && f.auths.length === 0, '…while a `next-turn` member gets both in its report, and nobody was woken (CONTROL of the fixture)', repC && repC.text);

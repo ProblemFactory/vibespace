@@ -737,6 +737,8 @@ function paceFuture(state, at) {
 const sentInS = (ms) => Math.max(1, Math.ceil((Number(ms) || 0) / 1000));
 const pacedWords = (ms) => `paced — sent in ${sentInS(ms)} s`;
 const pacedReason = (ms, rule) => (rule ? `${pacedWords(ms)} (${rule})` : pacedWords(ms));
+const LOG_LATE = 'the group\'s messages could not be read in time';   // B-574d: parked for this, not for the pace: the park's reason, the sender's words and the frame's lead
+const lateReason = (ms) => `held — sent in about ${sentInS(ms)} s (${LOG_LATE})`;
 const unparkedReason = (rule) => `${rule || 'rate floor'} — it reaches them on their next turn instead`;
 /** …of one that waits for its account (B-54e3 c3a): the park asks it once that is over */
 const liftReason = (why) => `${why === 'picture-next' ? 'turns nobody typed go one at a time on one account, and another one is out on it' : why === 'picture-old' ? 'who would pay for it could not be read lately' : 'the spend gate cannot judge it just now'} — sent by itself once that is over`;
@@ -1252,7 +1254,7 @@ function awaitLead(at, why) {
 
 module.exports = {
   LIVENESS_STATES, ENDED_WHYS, OWNERS, livenessFrom, AWAIT_MS, closePair, endedText, livenessOf, awaitVerdict, awaitState, awaitLead, awaitNote,
-  sentInS, pacedWords, pacedReason, unparkedReason, liftReason, blockedReason, AWAIT_FELL, LIVE_FALLS, FALL_WHY, fallWhy, RESEND_HELPS, owedOutcome,
+  sentInS, pacedWords, pacedReason, LOG_LATE, lateReason, unparkedReason, liftReason, blockedReason, AWAIT_FELL, LIVE_FALLS, FALL_WHY, fallWhy, RESEND_HELPS, owedOutcome,
   NOTIFY_MODES, DEFAULT_NOTIFY, DELIVERY_STATES, QUEUED_MAX, queuedFor, OWNER, GROUP_ADAPTER_ID, ERROR_CODES, NAME_MAX, CONTEXT_MAX, MEMBER_MAX, REPORT_BUDGET, LINE_MAX,
   WAKE_CONFIRM_ABOVE, WAKE_FLOOR_MS, SENDER_WAKES, SENDER_WINDOW_MS, PACE_SKEW_MS, JUMP_LEVELS,
   newGroupId, pairKey, cleanName, cleanText, isCid, isGroupId, memberOf, validateGroup, makeGroup,

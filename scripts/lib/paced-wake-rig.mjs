@@ -18,7 +18,7 @@ const { createChannelStore } = require(path.join(REPO, 'src/channel-store.js'));
 /** the rig over the suite's own scratch folder `ROOT`, its clock's start `T0` and its roster's names `NAMES` → rig(name, options) */
 export function pacedRig({ ROOT, T0, NAMES }) {
   let seq = 0;
-  return function rig(name, { refuse = new Set(), peerOf = null, post = null, guard = null, hosts = null, GE = GE0, DELIVER = DELIVER0, dir = null, shared = null, heldRetry = null, writer = null } = {}) {   // writer: a planted one under the park alone (scripts/lib/park-landing.mjs heldParkWriter)
+  return function rig(name, { refuse = new Set(), peerOf = null, post = null, guard = null, hosts = null, GE = GE0, DELIVER = DELIVER0, dir = null, shared = null, heldRetry = null, writer = null, engine = {} } = {}) {   // engine: more of its options ({tailsBytes: 1}: it keeps ONE group's log in memory, the last asked); writer: a planted one under the park alone (scripts/lib/park-landing.mjs heldParkWriter)
     const dataDir = dir || path.join(ROOT, name + '-' + (++seq));
     fs.mkdirSync(dataDir, { recursive: true });
     const c = shared || { now: T0, timers: [] };
@@ -43,7 +43,7 @@ export function pacedRig({ ROOT, T0, NAMES }) {
     });
     R.store = createChannelStore({ dir: path.join(dataDir, 'channels'), log: quiet, ...(heldRetry ? { heldRetry } : {}) });
     R.todos = new UserTodoManager({ dataDir, now: () => c.now });
-    R.eng = GE.create({ store: R.store, deliver: R.deliver, broadcast: () => { }, now: () => c.now, paceClock: () => c.now, roster: () => roster, groupSetting: () => 'none', log: quiet, userTodos: R.todos });
+    R.eng = GE.create({ ...engine, store: R.store, deliver: R.deliver, broadcast: () => { }, now: () => c.now, paceClock: () => c.now, roster: () => roster, groupSetting: () => 'none', log: quiet, userTodos: R.todos });
     // 主开发 r10825: THE SETTLE TAKES THE PARK's LANDING, by construction (scripts/lib/park-landing.mjs): after the posts in flight settle,
     // WHILE A STAMP SPELL STANDS OPEN (r10947: the narrower form), its landing and the landing's own turns — a frame whose claim stamp missed its bound (three seconds off the loop since r15177)
     // was put back, and the landing re-arms it at this same instant (the clock's loop below fires it) — under the helper's named bound

@@ -2600,11 +2600,18 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     const cold = shown.some(neverTried), kinds = shown.map((e) => (mayHaveRead(e) && (cold || !isOwed(e)) ? 'maybe-unanswered' : isOwed(e) ? 'paced' : 'retrying')); if (shown.some(keptOther)) return stashSummary.heldWhyOf([...kinds, 'paced', 'retrying']);
     return !cold && shown.some(isOwed) ? stashSummary.HELD_WHY.paced : stashSummary.heldWhyOf(cold ? [...kinds, 'paced', 'retrying'] : kinds);
   }
+  /** What an owed wake's producer reads before it can say the words: `hooks.ready(cid, entry)` (optional; the groups engine's log, row B-574d) → null where it has them, else a promise
+   *  that settles, bounded by the producer. The attempt waits for it, so the words are never a refusal that only a cold memory made. → a promise | null */
+  function owedReads(cid) {
+    const reads = (retry[cid] || []).filter((e) => e && !e.inflight && !e.ho && isOwed(e)).map((e) => { const p = owedProducers.get(e.producer); try { return p && typeof p.ready === 'function' ? p.ready(cid, e) : null; } catch { return null; } }).filter(Boolean);
+    return reads.length ? Promise.allSettled(reads) : null;
+  }
   /** ONE attempt for a conversation: every parked entry of it (unclaimed, not in flight) in ONE frame. The pid first
    *  (gone ⇒ not-running at once), the floor, the money (an entry's held authorization still inside its TTL, else ONE
    *  fresh verdict for the frame — a refusal falls the frame's entries as a first attempt's would), then the post. */
-  async function attemptRetry(cid, why) {
+  async function attemptRetry(cid, why, waited = false) {
     if (retryClosed) return;   // shutting down: no new post leaves (the ones in flight are waited for)
+    if (!waited) { const reads = owedReads(cid); if (reads) { await reads; return attemptRetry(cid, why, true); } }
     if (follows.due()) follows.follow({ say: true });   // row B-8893: before anything is posted, or falls, under an id its conversation may have left
     asideHeld(cid);   // B-f276 1a: THE DOOR, before any road — a held wake is set aside (every road below passes over it)
     askParked(cid);   // B-0ec4 unit 2: the clears a start's own file never heard of

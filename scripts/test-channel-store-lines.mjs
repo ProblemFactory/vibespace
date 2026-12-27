@@ -428,12 +428,14 @@ console.log('⑧ a group\'s line is counted once while it is being written; «en
   /** a group of two with one message; the next line of its log is held once its bytes are in the file */
   const scene = async (Gmod, act, look) => {
     const o = open(), app = gate(); let t = T, handles = 0;
-    const ge = Gmod.create({ store: o.st, deliver: { registerStashJudge() { }, deliverToConversation: async () => ({ ok: true, lane: 'test' }) }, broadcast() { }, now: () => (t += 1000), roster: () => ROSTER, groupSetting: () => 'none', onCleared() { } });
+    const ge = Gmod.create({ store: o.st, deliver: { registerStashJudge() { }, deliverToConversation: async () => ({ ok: true, lane: 'test' }) }, broadcast() { }, now: () => (t += 1000), roster: () => ROSTER, groupSetting: () => 'none', onCleared() { }, tailsBytes: 1 });   // it keeps ONE group's log in memory, the last asked
+    const side = (await ge.create({ by: G.OWNER, name: 'side', members: [ME, OTHER], quiet: true, consent: () => ({ ok: true }) })).group.id;
     const gid = (await ge.create({ by: G.OWNER, name: 'three', members: [ME, OTHER], quiet: true, consent: () => ({ ok: true }) })).group.id;
     await ge.post({ group: gid, from: ME, text: 'one' });
     const file = o.st.logPath('groups', gid), n0 = fs.readFileSync(file, 'utf8').split('\n').length;
     const out = await withHandles((p, flags, h) => { if (p === file && flags === 'a+' && ++handles === 1) holdAppend(h, 'written', app); }, async () => {
       const p = act(ge, gid); const held = await turns(() => app.came);
+      for (const id of [side, gid]) { const read = ge.logsReady([id]); if (read) await read; }   // read again from the file while the line stands in it
       const during = look(ge, gid, o), onDisk = fs.readFileSync(file, 'utf8').split('\n').length - n0;
       app.go(); await p;
       return { held, onDisk, during, after: look(ge, gid, o) };

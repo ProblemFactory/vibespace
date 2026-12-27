@@ -154,7 +154,7 @@ function enclosing(lines, idx) {
 // original — the clear returns cleared copies, the judge only matches a held report's lines against the 40-code-point witness)
 // lane queued-is-not-woke laws 2 + 3 (shape C): + readFoldedAsync — the same fold over the store's async tail (the wait reading, off the loop)
 // B-b291: + originalsOfAsync — the clear's lookup off the loop (the search index's set at a boot: witnesses, card keys and whole digests only)
-const GROUPS_RAW_OK = new Set(['readFolded', 'readFoldedAsync', 'originalsOf', 'originalsOfAsync']);
+const GROUPS_RAW_OK = new Set(['readFolded', 'readRaw', 'originalsOf', 'originalsOfAsync']);
 // channels-engine: every function that reads a store log, with the GATE that stands before the read (a
 // conversation this engine KNOWS = an adapter record + an index row — never the groups adapter)
 const CHANNELS_GATES = {
@@ -292,7 +292,7 @@ console.log('§B the group log: every read folded, the clear\'s own, or gated of
   ok(!dead.length, 'every declared channels-engine reader still reads (no dead row)', dead);
   // groups-engine's public readers go through the fold: read(), readLog, reportFor's log, the wake's report
   const ge = read('src/server/groups-engine.js');
-  ok(gateOf(/const records = readFolded\(rg\.group\.id, opts\);/.test(ge)) && gateOf(/const readLog = \(gid\) => readFolded\(gid/.test(ge)) && verdictOf(/RC\.foldClears\(store\.readTail\(A, gid/.test(ge)), 'read() and readLog (reports, wakes, unread) go through readFolded = RC.foldClears over the store read');
+  ok(gateOf(/return pageOf\(p, readFolded\(p\.group\.id, p\.opts\)\);/.test(ge)) && gateOf(/return pageOf\(p, \(await readFoldedAsync\(p\.group\.id, /.test(ge)) && gateOf(/const readLog = \(gid\) => readFolded\(gid/.test(ge)) && gateOf(/const kept = keptLog\(gid, opts\);\n    if \(kept\) return kept;/.test(ge)) && gateOf(/list: RC\.foldClears\(e\.recs, g && g\.cleared\)/.test(ge)) && verdictOf(/const read = store\.readTail\(A, gid, \{[^\n]*\n(?:[^\n]*\n){1,2}    const out = RC\.foldClears\(read, g && g\.cleared\)/.test(ge)), 'read() and readLog (reports, wakes, unread) go through readFolded = RC.foldClears over the store read, or over what memory holds of it');
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════════════════════════
@@ -733,9 +733,9 @@ console.log('§G controls: one added raw reader per class, each RED on its leg')
   // 2. the group window's read without the fold (groups-engine.js) — §B "raw only inside readFolded / clearMessages"
   const rel2 = 'src/server/groups-engine.js';
   const src2 = read(rel2);
-  const anchor2 = 'const records = readFolded(rg.group.id, opts);';
+  const anchor2 = 'pageOf(p, readFolded(p.group.id, p.opts))';
   ok(verdictOf(src2.includes(anchor2)), 'control 2 anchor present');
-  const mut2 = MUT.write(rel2, src2.replace(anchor2, 'const records = store.readTail(A, rg.group.id, opts);'), 'read-unfolded');
+  const mut2 = MUT.write(rel2, src2.replace(anchor2, 'pageOf(p, store.readTail(A, p.group.id, p.opts))'), 'read-unfolded');
   const c2 = groupLogCensus(sources({ [rel2]: mut2 }));
   ok(c2.groupsRaw.length === 1 && verdictOf(/^read@/.test(c2.groupsRaw[0])), 'CONTROL 2: read() served without the fold is RED under §B (a raw read outside readFolded / originalsOf)', c2.groupsRaw);
   // 3. a route reading jobs.json off disk (jobs-wiring.js) — §A ownership

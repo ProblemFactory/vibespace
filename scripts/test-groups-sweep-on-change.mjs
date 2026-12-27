@@ -63,7 +63,7 @@ const U = (n) => `${n.toString(16).padStart(8, '0')}-${(n % 0xffff).toString(16)
 const T0 = Date.now();
 let gidN = 0, wn = 0;
 function group(members, { pair = members.length === 2, archivedAt = null } = {}) {
-  const id = 'g' + (++gidN).toString(36).padStart(6, '0');
+  const id = 'g-' + (++gidN).toString(16).padStart(8, '0');
   const g = { id, name: `group ${gidN}`, createdBy: members[0], createdAt: T0 - 10000, lastAt: T0 - 5000, lastText: 'hello',
     members: members.map((m, i) => ({ member: m, name: `m${i}`, notify: 'next-turn', joinedAt: T0 - 10000 })) };
   if (pair) g.pair = members.slice().sort();
@@ -107,6 +107,7 @@ async function world(T, { groups, ended = {}, live = [], transcripts = [], gone 
   await sleep(10);
   try { w.channels.stop(); } catch { }
   await w.channels.store.groups.update((gr) => { gr.groups = Object.fromEntries(groups.map((g) => [g.id, g])); gr.ended = ended; gr.ownerRead = {}; });
+  await w.groups.logsReady?.(groups.map((g) => g.id));   // their logs are read once, as at a hub's start: a group read later is announced as it lands, and the announces counted here are the sweep's own
   let sweeps = 0, writes = 0, inflight = 0;
   const realSweep = w.groups.sweepEnded; w.groups.sweepEnded = (...a) => { sweeps++; inflight++; return Promise.resolve(realSweep(...a)).finally(() => { inflight--; }); };
   const realUpd = w.channels.store.groups.update; w.channels.store.groups.update = (...a) => { writes++; return realUpd(...a); };

@@ -349,7 +349,7 @@ console.log('⑦ the census');
     'src/server/channels-access.js': { 'estimateScope readTail 1': 'a filter\'s preview · the cap a conversation', 'estimateFilter readTail 1': 'a filter\'s preview · its cap' },
     'src/server/channels-outbound.js': { 'proposeRecall readSide 1': 'a recall proposed · the side log', 'sharedSince readTail 1': 'a file sent in parts · its newest messages', 'reconcileRecall readSide 1': 'a recall found again · the side log' },
     'src/server/groups-engine.js': {   // an agent group's own log: the hub writes it itself, no side log
-      'appendIn appendRecords 1': GROUP, 'clearMessages appendRecords 1': GROUP, 'readFolded readTail 1': 'a group\'s messages for one turn of an agent · what was asked for and as many as were cleared', 'readFoldedAsync readTail 1': 'a store without the awaited reader (none here)',
+      'appendIn appendRecords 1': GROUP, 'clearMessages appendRecords 1': GROUP, 'readFolded readTail 1': 'what memory does not hold of a group (src/group-tails.js) and who asks cannot wait for · what was asked for and as many as were cleared', 'readRaw readTail 1': 'a store without the awaited reader (none here)',
       'originalsOf findRecordsBounded 1': 'the messages a clear took · the walk\'s own bound', 'originalsOf findRecord 1': 'a store without the walk (none here)', 'originalsOfAsync findRecord 1': 'a store without the awaited reader (none here)',
     },
     [PL_REL]: {}, 'src/routes/channels.js': {}, 'src/agent-routes.js': {},

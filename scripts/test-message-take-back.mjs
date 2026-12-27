@@ -252,7 +252,7 @@ await leg('③ read by itself', async () => {
   const kept = G.memberOf(W.store.groups.live().groups[gid], X).saw;
   const e2 = GE.create({ store: W.store, deliver: W.deliver, broadcast: () => { }, now: () => W.c.now, roster: () => Object.entries(NAMES).map(([cid, name]) => ({ cid, name, groups: ['tg1'], reachability: null })), groupSetting: () => 'none', log: { info() { }, warn() { }, log() { } } });
   ok(Array.isArray(kept) && kept.length === 1 && statesOf(await e2.takeBack({ by: A, to: gid, ids: [s.message.vendorId] })) === 'xray:too-late/read', 'the next process knows it too: it is on the member\'s row', kept);
-  const NoSaw = red('src/server/groups-engine.js', '    if (by !== G.OWNER) noteReadByItself(rg.group, by, records);\n', '', 'a read on purpose is not kept');
+  const NoSaw = red('src/server/groups-engine.js', '    if (by !== G.OWNER) noteReadByItself(g, by, records);\n', '', 'a read on purpose is not kept');
   const M = world('itself-cut', { GE: NoSaw }), gm = await M.pair(); await M.turnOf(X);
   const sm = await M.post(gm, A, 'read on purpose'); textsSeen(M, gm, X);
   ok(statesOf(await M.eng.takeBack({ by: A, to: gm, ids: [sm.message.vendorId] })) === 'xray:taken-back', 'RED CONTROL (that read not kept): the sender is told «before xray read it», and it had');

@@ -168,7 +168,7 @@ part('③ what goes');
   const back = await w.eng.takeBack({ by: B, to: pid });
   ok(back.ok === true && back.messages.length === 1 && back.messages[0].of.every((x) => x.state === 'taken-back') && !w.heard(C).includes('unread by gamma'), 'it can take back what it said under the id it had, while nobody has read it', back);
   w.close();
-  const plain = await scene('red-own-news', cut(GE, 'red-own-news', ['    return G.recordsNow(g, out);   // B-3a0a', '    return out;   // B-3a0a']));
+  const plain = await scene('red-own-news', cut(GE, 'red-own-news', ['    return G.recordsNow(g, out);   // B-3a0a', '    return out;   // B-3a0a'], ['    return G.recordsNow(g, e.folded.list.slice(-n));\n', '    return e.folded.list.slice(-n);\n']));
   await plain.w.eng.setNotify({ by: B, group: plain.gid, notify: 'next-turn' }); await say(plain.w, plain.gid, C, 'after the change'); await plain.w.eng.setNotify({ by: B, group: plain.pid, notify: 'next-turn' });
   ok(plain.w.heard(B).includes('its own words'), 'RED (the records read with the ids that stand in them): its own words come to it as another\'s', plain.w.heard(B)); plain.w.close();
   const floor = await scene('red-pace', cut(GE, 'red-pace', ['if (next) store.pace.set(next);', '']));

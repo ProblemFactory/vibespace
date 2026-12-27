@@ -2000,7 +2000,7 @@ console.log('§7 wiring pins');
   for (const [f, re] of [
     ['src/task-groups.js', /applyClear\(p, \{ kind: 'activity', by, at \}\)/], ['src/user-todos.js', /applyClear\(item, \{ kind: 'todo', by, at \}\)/],
     ['src/session-status.js', /applyClear\(h, \{ kind: 'status', by, at \}\)/], ['src/jobs.js', /applyClear\(j, \{ kind: 'job', by, at \}\)/],
-    ['src/server/groups-engine.js', /RC\.foldClears\(store\.readTail\(A, gid/],
+    ['src/server/groups-engine.js', /const out = RC\.foldClears\(read, g && g\.cleared\)/],
   ]) ok(verdictOf(re.test(strip(read(f)))), `${f}: its door goes through the PURE module`);
   for (const [f, re] of [
     ['src/lib/task-log.js', /clearRecords\(rows\)/], ['src/lib/user-todos-panel.js', /model\.menuFor\(row\.dataset\.id\)/], ['src/lib/inbox-window.js', /model\.menuFor\(id\)/],

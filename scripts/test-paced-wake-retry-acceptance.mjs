@@ -133,14 +133,14 @@ await leg(74, async () => { // D4: a producer that throws
   R.close();
 });
 await leg(75, async () => { // D4: the real groups producer, its log unreadable
-  const R = rig('d4b');
-  const g = await R.group('lane', A, [B]);
+  const R = rig('d4b', { engine: { tailsBytes: 1 } });   // the engine keeps ONE group's log in memory, the last asked
+  const g = await R.group('lane', A, [B]), side = await R.group('side', A, [C]);
   await R.at(100); await R.say(g, A, '@beta one');
-  await R.at(5100); await R.say(g, A, '@beta two');
-  const real = R.store.readTail;
-  R.store.readTail = () => { throw new Error('a torn log'); };
+  await R.at(5100); await R.say(g, A, '@beta two'); await R.say(side, A, 'a word elsewhere');
+  const { readTail, readTailAsync } = R.store, torn = () => { throw new Error('a torn log'); };
+  Object.assign(R.store, { readTail: torn, readTailAsync: async () => torn() });
   await R.at(5100 + 61 * 60_000);
-  R.store.readTail = real;
+  Object.assign(R.store, { readTail, readTailAsync });
   ok(R.posts.length === 1 && R.owed(B).length === 0, 'D4: the groups producer\'s log unreadable for the hour: it falls');
   const notice = R.deliver.stashEntries(A).find((x) => /NOT sent/.test(x.text));
   ok(gateOf(notice) && gateOf(/beta/.test(notice.text)) && verdictOf(/paced-out/.test(notice.text)), 'D4: …said by the producer, in its own words', notice);

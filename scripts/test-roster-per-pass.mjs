@@ -277,6 +277,7 @@ async function world(A, spec = {}) {
   await sleep(15);
   try { w.channels.stop(); } catch { }
   await w.channels.store.groups.update((gr) => { const seed = clone(spec.groups || corpusGroups()); gr.groups = seed.groups; gr.ended = seed.ended || {}; gr.ownerRead = seed.ownerRead || {}; });
+  if (typeof w.groups.logsReady === 'function') await w.groups.logsReady(Object.keys(w.channels.store.groups.live().groups));   // this tree reads a group's log off the loop and says «not counted yet» until then: read once, as at a hub's start
   const liveness = w.liveness || A.W.livenessReader({ liveSessions: build, readUserState: () => st.userState, convIndex: () => null, metaDir: path.join(dataDir, 'session-meta') });
   // the access verdicts (groupsOfSession, membersNow) of the tree's OWN channels-access, over the roster door its engine reads
   const access = A.req('./src/server/channels-access.js').create({ liveSessions: w.roster || build, log: { warn() { }, log() { }, info() { } }, now: () => clock.t });

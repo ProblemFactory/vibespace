@@ -902,6 +902,8 @@ console.log('§3g2 B-b17f the boot warm-up reads each group\'s log ONCE, off the
   const MUTWU = mutantCopies('chan-groups-warm', REPO);
   const geSrc = fs.readFileSync(path.join(REPO, 'src/server/groups-engine.js'), 'utf8');
   const COLD = "    if (!log && ((coldIds && coldIds.has(g.id)) || stuckIds.has(g.id))) { if (!(lastAt > since)) return 0; coldAsked.add(g.id); return null; }\n";
+  // the release's reader: whatever memory does not hold is read on the loop, by whoever asks for a count (row B-574d keeps the newest records of each group since)
+  const HERE = 'try { log = shownLog(g); }', onLoop = (src) => anchored(src, HERE, 'try { log = readLog(g.id); }', 'a count that reads on the loop');
   const early = async (ge) => {
     const said = [], we = warmedOf();
     const b = boot(ge, null, (m) => { if (m && m.type === 'channel-groups-updated') said.push(m); }, { onWarmed: we.onWarmed });
@@ -918,10 +920,12 @@ console.log('§3g2 B-b17f the boot warm-up reads each group\'s log ONCE, off the
   const e1 = await early(GE);
   ok(e1.sync0 === 0 && e1.n === NG * 2 && e1.nulls === e1.n && e1.said === 1 && e1.changed === NG && e1.groups === NG && e1.bad.length === 0 && e1.syncAfter === 0 && e1.numbers,
     `§3g2 a reader in the start's own turn (list() + listFor()): ${e1.sync0} log(s) read on the loop, ${e1.nulls} of ${e1.n} counts «not counted yet» (null); the warm-up's end said the list ${e1.said}× (${e1.changed} groups named), every count = the from-scratch count; then list() reads ${e1.syncAfter} log(s)`, e1.bad.slice(0, 4).join(' '));
-  const relReader = editAnchor(geSrc, COLD, '', "src/server/groups-engine.js");
+  const relReader = editAnchor(onLoop(geSrc), COLD, '', "src/server/groups-engine.js");
   ok(geSrc.split(COLD).length === 2 && relReader !== geSrc, 'CONTROL (the release\'s reader): its plant — the cold-group line — is spelled exactly once');
   const e2 = await early(MUTWU.load('src/server/groups-engine.js', relReader, 'release-reader'));
-  ok(e2.sync0 === NG * 2 && e2.nulls === 0, `CONTROL (the release's reader): ${e2.sync0} SYNC log reads in the start's own turn (every cold group, the owner's list and a member's) ⇒ RED`);
+  ok(e2.sync0 === NG && e2.nulls === 0, `CONTROL (the release's reader): ${e2.sync0} SYNC log reads in the start's own turn (every cold group) ⇒ RED`);
+  const e3 = await early(MUTWU.load('src/server/groups-engine.js', editAnchor(geSrc, COLD, '', "src/server/groups-engine.js"), 'cold-asks-itself'));
+  ok(e3.sync0 === 0 && e3.said > 1, `CONTROL (a reader in the start's own turn has each cold group read by itself, beside the warm-up): nothing on the loop, and the list is said ${e3.said}× instead of once ⇒ RED`);
   // B-b17f's remainder cure (主开发 21:43Z, shoulds 1–3). (f) should 1: ONE warm read that never settles holds neither the
   // warm-up nor the other counts — past its bound the group stays «not counted yet», said ONCE by name; it is counted (and the list
   // said) when its read lands at last
@@ -962,18 +966,19 @@ console.log('§3g2 B-b17f the boot warm-up reads each group\'s log ONCE, off the
     b2c.st.close();
     ok(nulls2 >= NG - 2 && !said2n, `CONTROL (no bound): the warm-up waits on the one read — ${nulls2} of ${NG} counts still «not counted yet» after ten bounds, ${said2n} end said ⇒ RED`);
   }
-  // (h) should 3: a warm read that FAILS (an unreadable log) leaves the group to the next reader, as before; and when NOBODY was
-  // answered null the warm-up's end says nothing
+  // (h) should 3: a warm read that FAILS (an unreadable log) leaves the group to the next reader, who has it read again off the loop; and when
+  // NOBODY was answered null the warm-up's end says nothing
   {
     const bad8 = ids[4], said8 = [];
-    let warmed8 = null; const end8 = new Promise((r) => { warmed8 = r; });
-    const b8 = boot(GE, async (bb, gid) => { if (gid === bad8) throw new Error('an unreadable log (a stand-in)'); }, (m) => { if (m && m.type === 'channel-groups-updated') said8.push(m); }, { onWarmed: () => warmed8() });
+    let warmed8 = null, failed8 = 0; const end8 = new Promise((r) => { warmed8 = r; });
+    const b8 = boot(GE, async (bb, gid) => { if (gid === bad8 && !failed8++) throw new Error('an unreadable log (a stand-in)'); }, (m) => { if (m && m.type === 'channel-groups-updated') said8.push(m); }, { onWarmed: () => warmed8() });
     const ended8 = await Promise.race([end8.then(() => true), new Promise((r) => { setTimeout(() => r(false), 5000);   /* holds the loop: the warm-up's own turns are unref'd */ })]);   // the warm-up's END, told (bounded: a regression fails here by name)
-    const s8 = b8.seen.sync, l8 = b8.eng.list(), r8 = b8.seen.sync - s8;
-    const wrong = l8.filter((g) => g.unread !== truth(b8.st, g.id, G.OWNER, 0)).map((g) => g.id);
+    const quiet8 = said8.length, s8 = b8.seen.sync, nulls8 = b8.eng.list().filter((g) => g.unread === null).map((g) => g.id);
+    for (const end = Date.now() + 10000; Date.now() < end && !said8.length;) await new Promise((r) => setTimeout(r, 5));   // the next reader's own read has landed, and is told
+    const l8 = b8.eng.list(), r8 = b8.seen.sync - s8, wrong = l8.filter((g) => g.unread !== truth(b8.st, g.id, G.OWNER, 0)).map((g) => g.id);
     b8.st.close();
-    ok(ended8 && !said8.length && r8 === 1 && wrong.length === 0 && l8.every((g) => Number.isInteger(g.unread)),
-      `§3g2 (h) a warm read that fails: the group is counted by the next reader (${r8} sync read — that group's alone), every count = from scratch; nobody was answered null ⇒ the warm-up's end said nothing (${said8.length} broadcast)`);
+    ok(ended8 && quiet8 === 0 && nulls8.join() === bad8 && said8.length === 1 && said8[0].changed.join() === bad8 && r8 === 0 && failed8 === 2 && wrong.length === 0 && l8.every((g) => Number.isInteger(g.unread)),
+      `§3g2 (h) a warm read that fails: nobody was answered null ⇒ the warm-up's end said nothing (${quiet8} broadcast); the next reader is told «not counted yet» for that group alone and has it read off the loop (${r8} sync read), its landing is said ${said8.length}×, every count = from scratch`, JSON.stringify({ nulls8, failed8, wrong }));
   }
   // should 2: the panel reads a count not made yet (null) as 0 until the warm-up's end says it — no badge, never «null»
   {
@@ -987,25 +992,31 @@ console.log('§3g2 B-b17f the boot warm-up reads each group\'s log ONCE, off the
   // post's own broadcast recounts the OWNER's count; a MEMBER's is recounted by nobody — the warm-up would keep it stale
   const late = ids[3];
   const posted = [];
-  const landed = async (b, gid) => { if (gid === late) posted.push(await b.eng.post({ group: late, from: A, text: 'landed during the warm-up read' })); };
+  // (the post is answered once its group's log is in memory, which is this very read: what is waited for here is its LINE)
+  const landed = async (b, gid) => { if (gid !== late || b.posted) return; const lastAt = () => b.st.groups.live().groups[late].lastAt, was = lastAt(); posted.push(b.posted = b.eng.post({ group: late, from: A, text: 'landed during the warm-up read' })); for (let i = 0; i < 20000 && lastAt() === was; i++) await new Promise((r) => setImmediate(r)); };
   const memberCount = (b, who = B) => { const g = b.eng.listFor(who).find((x) => x.id === late); return { got: g && g.unread, want: truth(b.st, late, who, sinceOf(b.st, late, who)) }; };
   const b2 = boot(GE, landed);
-  await settle(b2, NG);
+  await settle(b2, NG); posted[0] = await posted[0];
   const c2 = memberCount(b2), c2c = memberCount(b2, C);
   ok(posted.length === 1 && posted[0] && posted[0].ok && c2.got === c2.want && c2c.got === c2c.want && c2.want > 0,
     `§3g2 a post that lands during the group's read (posted: ${posted[0] && posted[0].ok}): the members' counts ${c2.got} / ${c2c.got} = the from-scratch ${c2.want} / ${c2c.want}`);
   b2.st.close();
   // CONTROLS (patched copies): the old warm-up; the new one without the «nothing landed» check
   const start = geSrc.indexOf('  // warm the unread memo off the boot path'), end = geSrc.indexOf('  })();\n', start) + '  })();\n'.length;
-  const b3 = boot(MUTWU.load('src/server/groups-engine.js', geSrc.slice(0, start) + OLD_WARM_B17F + geSrc.slice(end), 'oldwarm'));
-  await settle(b3, NG * 2);
-  ok(start > 0 && b3.seen.sync >= NG * 2 && b3.seen.async.length === 0, `CONTROL (the old warm-up): ${b3.seen.sync} SYNC reads of whole logs on the loop for ${NG} groups (the owner and each member apiece, four groups a turn) ⇒ RED`);
+  const b3 = boot(MUTWU.load('src/server/groups-engine.js', onLoop(geSrc.slice(0, start) + OLD_WARM_B17F + geSrc.slice(end)), 'oldwarm'));
+  await settle(b3, NG);
+  ok(start > 0 && b3.seen.sync >= NG && b3.seen.async.length === 0, `CONTROL (the old warm-up over the release's reader): ${b3.seen.sync} SYNC reads of whole logs on the loop for ${NG} groups, four a turn ⇒ RED`);
   b3.st.close();
   const noCheck = editAnchor(geSrc, "if (!now2 || (Number(now2.lastAt) || 0) !== lastAt || clearedN(now2) !== cl) return false;", "if (!now2) return false;", "src/server/groups-engine.js");   // the check lives in countFrom (the cure: one helper for the warm read and a late one)
-  const b4 = boot(MUTWU.load('src/server/groups-engine.js', noCheck, 'nolanded'), landed);
-  await settle(b4, NG);
+  // (what memory answers holds a line that landed during its read; the check stands for a look that memory did not serve: both copies read past it)
+  const past = (src) => anchored(src, '    if (Number(opts.limit) === LOG_READ && opts.before == null) {\n', '    if (false) {\n', 'a whole look that goes past memory');
+  const b4a = boot(MUTWU.load('src/server/groups-engine.js', past(geSrc), 'pastmemory'), landed);
+  await settle(b4a, NG); await posted[1]; const c4a = memberCount(b4a), c4b = memberCount(b4a, C); b4a.st.close();
+  ok(c4a.got === c4a.want && c4b.got === c4b.want, `§3g2 …and so for a look that memory did not serve: ${c4a.got} / ${c4b.got} = the from-scratch ${c4a.want} / ${c4b.want}`);
+  const b4 = boot(MUTWU.load('src/server/groups-engine.js', past(noCheck), 'nolanded'), landed);
+  await settle(b4, NG); posted[2] = await posted[2];
   const c4 = memberCount(b4), c4c = memberCount(b4, C);
-  ok(noCheck !== geSrc && posted.length === 2 && posted[1] && posted[1].ok && (c4.got === c4.want - 1 || c4c.got === c4c.want - 1),
+  ok(noCheck !== geSrc && posted.length === 3 && posted[2] && posted[2].ok && (c4.got === c4.want - 1 || c4c.got === c4c.want - 1),
     `CONTROL (no «nothing landed» check): a member's count ${c4.got} / ${c4c.got} ≠ the from-scratch ${c4.want} / ${c4c.want} — the landed post missing from a kept count ⇒ RED`);
   // (d) A MODE CHANGE WITH NO RECORD (setNotify, before the warm-up reaches the group): every count of the group memoised
   // first, then a member's mode moves mention → next-turn. Its count is read from the log, never memoised 0 over an empty one
@@ -1034,9 +1045,9 @@ console.log('§3g2 B-b17f the boot warm-up reads each group\'s log ONCE, off the
   const firstCure = geSrc.replace("          if (!whos(g).some(([who, since]) => unreadOwed(g, who, since))) continue;   // every count known: nothing to read\n",
     "          if (!whos(g).some(([who, since]) => { const m = unreadMemo.get(g.id + '|' + who); return lastAt > since && !(m && m.since === since && m.lastAt === lastAt); })) { for (const [who, since] of whos(g)) unreadFor(g, who, since, []); continue; }\n");
   // the first cure's hazard needs a count memoised before the warm-up — the release's reader made one (the cure's makes none)
-  const firstCureRel = editAnchor(firstCure, COLD, '', "src/server/groups-engine.js");
+  const firstCureRel = editAnchor(onLoop(firstCure), COLD, '', "src/server/groups-engine.js");
   const d2 = await modeScene(MUTWU.load('src/server/groups-engine.js', firstCureRel, 'firstcure'));
-  ok(firstCure !== geSrc && firstCureRel !== firstCure && d2.ok && Number.isInteger(d2.pre) && d2.got === 0 && d2.want > 0, `CONTROL (the first cure: fresh by since + lastAt, an empty log handed in — over the release's reader, which memoised ${d2.pre} first): the count ${d2.got} ≠ the from-scratch ${d2.want} — a zero memoised ⇒ RED`);
+  ok(firstCure !== geSrc && firstCureRel !== onLoop(firstCure) && d2.ok && Number.isInteger(d2.pre) && d2.got === 0 && d2.want > 0, `CONTROL (the first cure: fresh by since + lastAt, an empty log handed in — over the release's reader, which memoised ${d2.pre} first): the count ${d2.got} ≠ the from-scratch ${d2.want} — a zero memoised ⇒ RED`);
   // (g) should 3 (its read's S2): a group MADE AFTER THE START is never cold — its count is a number at once, while the warm-up is
   // HELD OPEN (one group's read hangs, so groups of the start are still cold — asserted); CONTROL: every group cold while warming
   {
