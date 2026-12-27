@@ -1131,11 +1131,11 @@ console.log('§6c a folder that is late twice in a row: its group is told withou
 
   const queued = async (V) => {   // a folder's listing waits in the reader; another conversation's of the same folder is answered first, and a file comes in between
     const c1 = await V.place('queue-one'), c2 = await V.place('queue-two'), A = V.dir('queue-both', 'a-one.md'), g = V.group('Queued', c1, A), k = V.talk(c1); V.group('Asked later', c2, A); const other = V.talk(c2);
-    V.late.add(A); const x = [await k.start()]; await tick(); V.late.delete(A); await other.prompt(); await tick(); fs.writeFileSync(path.join(A, 'a-two.md'), textOf(200, 3)); await V.land(); V.late.add(A); x.push(await k.prompt({ keep: true })); await V.fail(); await V.land(); x.push(await k.prompt()); return { x, g };
+    V.late.add(A); const x = [await k.start()]; await tick(); V.late.delete(A); await other.prompt(); await tick(); fs.writeFileSync(path.join(A, 'a-two.md'), textOf(200, 3)); await V.land(); V.late.add(A); x.push(await k.prompt({ keep: true })); await V.fail(); await V.land(); x.push(await k.prompt()); return { x, told: V.whole(x[1], g) };
   };
   const qu = await queued(W), quR = await queued(await world('f6c-queue', [['const h = { ...a, at: Date.now(), read, gen: landed() };', 'const h = { ...a, at, read, gen: landed() };']]));
-  ok(whole(qu.x[1], qu.g) && qu.x[1].includes('a-two.md') && none(qu.x[2]), 'a listing that waited behind others is as new as its answer: what was listed before it does not stand in its place', short(qu.x));
-  ok(whole(quR.x[1], quR.g) && !quR.x.some((y) => y.includes('a-two.md')), 'CONTROL (as old as its question): the text has the older listing, the mark the newer, and the new file is never told', short(quR.x));
+  ok(qu.told && qu.x[1].includes('a-two.md') && none(qu.x[2]), 'a listing that waited behind others is as new as its answer: what was listed before it does not stand in its place', short(qu.x));
+  ok(quR.told && !quR.x.some((y) => y.includes('a-two.md')), 'CONTROL (as old as its question): the text has the older listing, the mark the newer, and the new file is never told', short(quR.x));
   const overtaken = async (V) => {   // the read of a table that was changed meanwhile ends when the table is as it was again
     const cwd = await V.place('overtaken'), F = V.dir('overtaken-hung', 'f-one.md'), A = V.dir('overtaken-read', 'a-one.md'), N = V.dir('overtaken-row', 'n-one.md'), g = V.group('Overtaken', cwd, F, A), k = V.talk(cwd), ctx = V.tasks.get(g).ctx;
     V.late.add(F); const x = [await k.start(), await k.prompt()]; V.tasks.update(g, { ctx: [...ctx, { path: N, tell: 'names' }] }); fs.writeFileSync(path.join(A, 'a-two.md'), textOf(200, 3)); x.push(await k.prompt());
@@ -1222,11 +1222,11 @@ console.log('§6c a folder that is late twice in a row: its group is told withou
   ok(stR.every((y) => !y.whole && !y.all && y.quiet), 'CONTROLS (told in the update all the same): the row steps down, and its list never comes', stR);
   const inOrder = async (V) => {   // the debt stands between two folders in the mark, and behind them where it is kept
     const cwd = await V.place('order'), a = V.dir('order-a', 'a-one.md'), S = V.dir('order-slow', ...NAMES), c = V.dir('order-c', 'c-two.md'), g = V.group('In order', cwd, a, S, c), k = V.talk(cwd, ROUTES, { 'agents.contextUpdateDiffs': false }); V.late.add(S);
-    const x = [await k.start(), await k.prompt()], open = closed(S); try { await V.land(); x.push(await k.prompt()); } finally { open(); } x.push(await k.prompt(), await k.prompt()); return { x, g };
+    const x = [await k.start(), await k.prompt()], open = closed(S); try { await V.land(); x.push(await k.prompt()); } finally { open(); } x.push(await k.prompt(), await k.prompt()); return { x, told: x.map((y) => V.whole(y, g)) };
   };
   const io = await inOrder(W), ioR = await inOrder(await world('f6c-order', [['b.every((e) => a.has(e)) ? held : sig; };', 'b.every((e) => a.has(e)) ? sig : sig; };']]));
-  ok(whole(io.x[1], io.g) && none(io.x[2]) && whole(io.x[3], io.g) && allOf(io.x[3], NAMES) && none(io.x[4]), 'updates switched off, and a debt that is kept while a mount is closed: the same mark in another order is no change', short(io.x.slice(1)));
-  ok(whole(ioR.x[2], ioR.g), 'CONTROL (compared as text): the whole group again, with nothing new in it', short(ioR.x.slice(2, 3)));
+  ok(io.told[1] && none(io.x[2]) && io.told[3] && allOf(io.x[3], NAMES) && none(io.x[4]), 'updates switched off, and a debt that is kept while a mount is closed: the same mark in another order is no change', short(io.x.slice(1)));
+  ok(ioR.told[2], 'CONTROL (compared as text): the whole group again, with nothing new in it', short(ioR.x.slice(2, 3)));
   const inside = async (V) => {   // a file told beside the folder it lies in; it changes, and only its own read lands
     const cwd = await V.place('inside'), D = V.dir('inside-folder', 'x-one.md', 'y-one.md'), F = path.join(D, 'x-one.md'), g = V.group('Inside', cwd, { path: F, tell: 'names' }, D), k = V.talk(cwd), x = [await k.start()];
     V.late.add(D); fs.writeFileSync(F, textOf(900, 5)); x.push(await k.prompt(), await k.prompt(), await k.prompt()); await V.land(); x.push(await k.prompt()); return { x, g };
