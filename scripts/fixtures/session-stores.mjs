@@ -60,6 +60,7 @@ export const STORES = [
   ['src/server/stdout/claude-stream-json.js', 'watchedMarks', 'chat', "a chat's helpers"],
   ['src/server/stdout/claude-stream-json.js', 'leftBy', 'chat', 'the conversation its last clear left (row B-8c35)'],
   ['src/server/stream-wall.js', 'lastWall restarted lastModel', 'chat', "a chat's stream"],
+  ['src/server/draft-pictures.js', 'coming', 'chat', "the pictures on their way back into a chat's box, each by its own id: they stay with the box, as its draft does", 'by hand'],
   ['src/server/undelivered-door.js', 'PENDING', 'chat', "a chat's «not delivered» acts"],
   ['src/server/unexpected-exit.js', 'healed', 'begun-again', "it compares the conversation's key"],
   ['src/server/usage-pool-engine.js', '_sessionWalls _sessionWallLanes _noTargetLogAt _windowVerdictAt _unknownWalls _wallBefore unknownHolderDropped _terminalWanted _markProofs _authNobodySaid _fbQueue _fbInFlight _fbMovedRecently _fbBackoff _fbSaid _boundEnded REPLAYING_HELD _fbPress _fbBackSeen _restartsOut _restartsForLedger _creditAtLanding', 'run', 'the walls, waits, probes and moves of the login the program runs on'],

@@ -198,7 +198,7 @@ const CALLERS = { 'src/server/browser-peer-client.js': ['peer-link-copies.json']
   'src/server/session-stdout.js': { sites: 1, stores: ['cw-1-1700000000000.json'] },
   'src/server/host-tokens.js': { sites: 1, stores: ['host-dial-0a1b.token'] },   // B-f276 (r4721): a paired machine's link token in the no-vault window, a file a machine (a shape's example)
   'src/channel-store.js': { sites: 1, stores: ['people.json'] },   // bl-mail (line 698, 主开发 r3608): ONE create site (the people memo's hold), a store per channels account
-  'src/sync-store.js': { sites: 1, stores: ['drafts.json', 'settings-sync.json', 'uploads-sync.json', 'stage-sync.json'] },   // lg-recovery (r3489): ONE create site (SyncStore._load), a store per file
+  'src/sync-store.js': { sites: 1, stores: ['drafts.json', 'settings-sync.json', 'uploads-sync.json', 'stage-sync.json', 'draft-pictures.json'] },   // lg-recovery (r3489): ONE create site (SyncStore._load), a store per file; + row B-1e68: the pictures of the drafts (src/server/draft-pictures.js)
   // B-f276 slice jobs-side-files (lane bl-proposals s1126): Background Work's lock (one), and a gone wrapper's exit record (ONE create site, a
   // hold a run, each listed by its file's name)
   'src/jobs.js': { sites: 3, stores: ['jobs.lock', 'exit.json', 'pid.json'] } };   // + B-f276 the stamp unit: a run's process record held at the boot (a hold a run)

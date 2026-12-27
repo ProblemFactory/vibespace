@@ -6,12 +6,13 @@
 //
 // Imports only the PURE rule, so a node suite drives it over real Blob / File objects (no FileReader: Blob.arrayBuffer).
 //
-// createImageDoor({ held, onAdd, onRefused, limits }) → { add(files) → Promise<{added, refused}> }
+// createImageDoor({ held, onAdd, onRefused, limits }) → { add(files), hand(files, tag) → Promise<{added, refused}> }
+//   tag               = the caller's own word for this hand-over, given back with each picture and with the refused (row B-1e68)
 //   limits()          = the conversation's HARNESS limits (src/backend-caps.js imageLimitsOf) or null — read at each
 //                       hand-over; a harness that states none gets no numeric cap (bl-chat-b batch 20 cure)
 //   held()            = the base64 the message already carries (its pictures' lengths) — the reads of this door still in
 //                       flight are counted on top, so two quick hand-overs cannot pass the total together
-//   onAdd(picture)    = one read picture {base64, mediaType, dataUrl, name} — called as each one is read, in order
+//   onAdd(picture, tag, file) = one read picture {base64, mediaType, dataUrl, name} and the file it is of — called as each one is read, in order
 //   onRefused(list)   = the refused files of ONE hand-over [{name, code, size, width?, height?, limits}] — once, after the last
 //                       (each carries the limits it was judged with: the words name THAT harness's numbers)
 // refusalText(list, t) = the toast's words (THE one spelling for both doors)
@@ -27,7 +28,7 @@ export function base64Of(buf) {
 
 export function createImageDoor({ held = () => 0, onAdd = () => {}, onRefused = () => {}, limits = () => null } = {}) {
   let inFlight = 0;   // base64 of pictures judged and being read (not yet in the message)
-  const add = async (files) => {
+  const hand = async (files, tag = null) => {
     const added = [], refused = [];
     let lim = null;
     try { lim = limits() || null; } catch { lim = null; }
@@ -46,12 +47,12 @@ export function createImageDoor({ held = () => 0, onAdd = () => {}, onRefused = 
         picture = { base64, mediaType: v.mediaType, dataUrl: `data:${v.mediaType};base64,${base64}`, name: name || 'image' };
       } catch { refused.push({ name, code: 'unreadable', size: (file && file.size) || 0 }); }
       inFlight -= v.b64;
-      if (picture) { added.push(picture); onAdd(picture); }
+      if (picture) { added.push(picture); onAdd(picture, tag, file); }
     }
-    if (refused.length) onRefused(refused.map(({ name, code, size, width, height }) => ({ name, code, size, ...(width ? { width, height } : {}), limits: lim })));
+    if (refused.length) onRefused(refused.map(({ name, code, size, width, height }) => ({ name, code, size, ...(width ? { width, height } : {}), limits: lim })), tag);
     return { added, refused };
   };
-  return { add };
+  return { add: (files) => hand(files), hand };
 }
 
 /** the base64 a list of pictures carries — what `held` answers */

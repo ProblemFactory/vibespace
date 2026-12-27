@@ -232,12 +232,14 @@ console.log('⑤ THE PICTURE RULE (B-c9ed: no size, type, empty-file check on an
   }
   // ⑤d EVERY ROAD of a picture into the composer goes through the door (the paste, the gallery, the camera's shot)
   const judgeRoads = (src) => {
-    const a = src.indexOf('\n  _addImageAttachment('), body = a >= 0 ? src.slice(a, src.indexOf('\n  }\n', a)) : '';
+    const bodyOf = (name) => { const a = src.indexOf(`\n  ${name}(`); return a >= 0 ? src.slice(a, src.indexOf('\n  }\n', a)) : ''; }, body = bodyOf('_pictureDoor');
     return {
       paste: /if \(file\) this\._addImageAttachment\(file\);/.test(src),
       gallery: /attachInput\.onchange = \(\) => \{\s*this\._addImageAttachment\(\[\.\.\.attachInput\.files\]\);/.test(src),
       camera: /const camera = cameraDoor\(\(shot\) => this\._addImageAttachment\(shot\)\);/.test(src),
-      door: /this\._imageDoor = createImageDoor\(\{/.test(body) && /held: \(\) => heldOf\(this\._attachments\),/.test(body) && /onRefused: \(list\) => showToast\(refusalText\(list, t\), \{ type: 'error' \}\)/.test(body) && /return this\._imageDoor\.add\(/.test(body),
+      // row B-1e68: Enter waits for the read (src/lib/given-pictures.js), which hands the files to the one door; what waits outside the tray while a queued message is edited counts as held
+      door: /return this\._given\.take\(files\);/.test(bodyOf('_addImageAttachment')) && /add: \(files, tag\) => this\._pictureDoor\(\)\.hand\(files, tag\),/.test(src) && /this\._imageDoor = createImageDoor\(\{/.test(body)
+        && /held: \(\) => heldOf\(\[\.\.\.this\._attachments, \.\.\.\(this\._picsAfterEdit \|\| \[\]\)\]\),/.test(body) && /onRefused: \(list, tag\) => \{[^\n]*showToast\(refusalText\(list, t\), \{ type: 'error' \}\)/.test(body),
       noRawRead: !/FileReader|readAsDataURL/.test(src) && !/file\.type \|\| 'image\/png'/.test(src),   // stale-pins: kept — an ABSENCE check: the raw read B-c9ed removed
       oneRoad: (src.match(/this\._attachments\.push\(/g) || []).length === 1,
     };

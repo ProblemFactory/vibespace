@@ -130,7 +130,7 @@ console.log('— ③ the ws case gates on the caps row AND the running wrapper')
   // lane stop-refills-composer: the result names its VERB — only the edit's own result answers a pending edit (a Stop's
   // `remove ok:true` for the edited row is the gone outcome: the rewrite is kept), and Stop's put-back has its ONE toast
   ok("…naming its verb, so a Stop's remove never resolves a pending edit as saved (lane stop-refills-composer)", /this\._resolvePendingEdit\(queueOp == null \|\| queueOp === 'edit' \? ok : false, text \|\| ''\)/.test(read('src/lib/chat-input.js')));
-  ok("Stop's put-back is ONE toast on every client (_onMeta handles queue-putback; the words are already in the box)", /if \(op\.subtype === 'queue-putback'\) \{[\s\S]{0,1300}showToast\(parts\.join\(' · '\), \{ duration: 6000 \}\);\s*\n\s*return;/.test(cv));
+  ok("Stop's put-back is ONE toast on every client (_onMeta handles queue-putback; the words are already in the box)", /if \(op\.subtype === 'queue-putback'\) \{[\s\S]{0,1400}showToast\(parts\.join\(' · '\), \{ duration: 6000 \}\);\s*\n\s*return;/.test(cv));
   ok("…and a 'gone' verdict REMOVES the row first (the wrapper is authoritative about absence; a red ghost is the incident)", /if \(op\.ok === false && op\.reason === 'gone'\) this\._dropQueueRow\(op\.id\);/.test(cv));
   ok('wiring pin: the strip, the row keyboard and the chip send the SAME ws message through one method', /const frame = \{ type: 'queue-op', sessionId: this\.sessionId, op, id: id \|\| null \};/.test(cv) && (cv.match(/type: 'queue-op'/g) || []).length === 1);
   ok("…and the verb's own argument rides it: afterId only when the caller supplied one (null = the front), text only when it is a string", /if \(extra && 'afterId' in extra\) frame\.afterId = extra\.afterId === null \? null : String\(extra\.afterId\);/.test(cv) && /if \(extra && typeof extra\.text === 'string'\) frame\.text = extra\.text;/.test(cv));
@@ -234,7 +234,7 @@ console.log('— wiring + docs pins');
     /const keptText = this\._textarea\.value;/.test(cinput) && /const keptAttachments = this\._attachments;/.test(cinput)
     && /if \(keptAttachments\.length\) \{ this\._attachments = keptAttachments; this\._renderAttachments\(\); \}/.test(cinput));
   ok('…and `_send` ANSWERS whether it took the box, so a bail-out reaches the action\'s caller as a refusal too',
-    /_send\((?:\{ hold = false \} = \{\})?\) \{\n\s*const text = this\._textarea\.value\.trim\(\);\n\s*const hasAttachments = this\._attachments\.length > 0;\n\s*if \(!text && !hasAttachments\) return false;/.test(cinput)
+    /_send\((?:\{ hold = false \} = \{\})?\) \{\n\s*const text = this\._textarea\.value\.trim\(\);\n\s*const hasAttachments = this\._attachments\.length > 0;\n\s*const coming = [^\n]+\n\s*if \(!text && !hasAttachments\) \{ if \(coming\) this\._sayPicturesComing\(\); return false; \}/.test(cinput)
     && /const sent = this\._send\(\) !== false;/.test(cinput) && /\n    return sent;\n  \}/.test(cinput));
   ok('…and the draft SLOT is handed back with the text (confirmDelivery would clear the store out from under it)',
     /if \(prevPendingSend\) this\._pendingSend = prevPendingSend;\n\s*else if \(!carriesUserText\) this\._pendingSend = null;/.test(cinput));

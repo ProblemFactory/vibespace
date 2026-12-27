@@ -329,6 +329,7 @@ try {
     'src/server/conversation-ops.js': [3, 'a person\'s verb resolving its own target id — a lookup, no remover'],
     'src/server/design-engine.js': [1, 'a design asset\'s conversation resolved by its id — a lookup, no remover'],
     'src/server/doc-engine.js': [2, 'a doc verb\'s asker and owner resolved — a verb path, no remover'],
+    'src/server/draft-pictures.js': [1, 'row B-1e68: which box gives its pictures up for newer ones where all of them together are at their bound: one of a run that ended, and a run with an open road is none (its own `ended`; test-draft-pictures: with a road open, and without the road asked)'],
     'src/server/end-proposals.js': [1, 'the end proposals\' sweep resolves a card ONLY on the fact that every conversation on it ended (a stopped record) — never on a miss in the live set'],
     'src/server/history-trim.js': [1, 'the hourly rehearsal of the trim (主开发 r18227): the conversations it did not reach in the last hour come first, and one that is not live any more is left out of the round — it only looks and counts, no remover'],
     'src/server/inbox-reopen.js': [1, 'a reopen that finds its conversation already live — a lookup'],

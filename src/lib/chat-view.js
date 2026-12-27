@@ -1573,6 +1573,8 @@ class ChatView {
         this._onLiveOp(msg);
       } else if (msg.type === 'send-wait' && msg.sessionId === sessionId) {   // B-574d «big message»: the hub holds a send of this box, or its wait ended
         this._chatInput?.sendWaits?.(msg.msgId, msg.waits === true);
+      } else if (msg.type === 'draft-pictures' && msg.sessionId === sessionId) {   // row B-1e68: the pictures that came back into this conversation's box, by row
+        this._chatInput?.setDraftPictures?.(msg.rows);
       } else if (msg.type === 'streaming-label' && msg.sessionId === sessionId) {
         this._onServerStreamLabel(msg.label, msg.kind || null, msg.says);
       } else if (msg.type === 'auto-resume' && msg.sessionId === sessionId) {
@@ -2611,6 +2613,7 @@ class ChatView {
     // B-5a4d root unit 3: does the RUNNING wrapper end a «not delivered» message by the person's Send again / Dismiss? (its own
     // sidecar advert; an agent started before the update says no) — the chips redraw with or without their two acts
     if ('undeliveredActs' in meta) { const was = this._undeliveredActsLive === true; this._undeliveredActsLive = meta.undeliveredActs === true; if (was !== this._undeliveredActsLive) this._refreshQueueChips(); }
+    if ('draftPictures' in meta) this._chatInput?.setDraftPictures?.(meta.draftPictures, { life: meta.normEpoch || null });   // row B-1e68
     // The harness's own turn state + the tool ids it says are running (§2.5).
     // Carries-the-key guards, and `null` is a real value here: "this session
     // has never reported one" — the chip stays off rather than claiming idle.
@@ -7334,9 +7337,10 @@ class ChatView {
     if (op.subtype === 'queue-putback' && op.by === 'exit') { this._endPutBack(op); return; }
     // r14953 (item 5): a message the input that waits (a restart, a reconnect) could not hold — refused at its bound, put back, said
     // B-4f35: «unread» — the agent on another machine lives and did not take it in
-    if (op.subtype === 'queue-putback' && (op.by === 'held' || op.by === 'full' || op.by === 'unread' || op.by === 'mode') && (op.n > 0 || op.acts > 0 || op.images > 0 || op.others > 0)) {
+    if (op.subtype === 'queue-putback' && (op.by === 'held' || op.by === 'full' || op.by === 'unread' || op.by === 'mode') && (op.n > 0 || op.acts > 0 || op.images > 0 || op.alone > 0 || op.others > 0)) {
       const said = !(op.n > 0) || op.by === 'mode' ? [] : [op.by === 'unread' ? t('The agent did not take in {n} message(s) — put back into the input box. If this goes on, end the conversation and resume it', { n: op.n }) : op.by === 'full' ? t('Too much is waiting for the agent already — {n} message(s) put back into the input box', { n: op.n }) : t('While the agent was restarting or reconnecting it could not hold {n} more message(s) — put back into the input box', { n: op.n })];
-      if (!(op.n > 0) && (op.images > 0 || op.others > 0)) said.push(t('A message that held only attachments did not reach the agent'));
+      if (!(op.n > 0) && (op.images > 0 || op.alone > 0 || op.others > 0)) said.push(t('A message that held only attachments did not reach the agent'));
+      if (op.back > 0) said.push(t('{k} picture(s) put back into the input box', { k: op.back }));   // row B-1e68: as many as stand in the box
       if (op.images > 0) said.push(t('{k} attached image(s) were not put back — attach them again', { k: op.images }));
       if (op.others > 0) said.push(t('{k} other attachment(s) were not put back — attach them again', { k: op.others }));
       if (op.cut > 0) said.push(t('{m} message(s) came back shortened', { m: op.cut }));
@@ -7348,6 +7352,7 @@ class ChatView {
     if (op.subtype === 'queue-putback') {
       const parts = [];
       if (op.n > 0) parts.push(t('Stop put {n} queued message(s) back into the input box', { n: op.n }) + (op.started > 0 ? t(', {n} had already started and was stopped — put back too', { n: op.started }) : '')); // codex: a drained row this Stop cut off (lane codex-interrupted-putback)
+      if (op.back > 0) parts.push(t('{k} picture(s) put back into the input box', { k: op.back }));
       if (op.images > 0) parts.push(t('{k} attached image(s) were not put back — attach them again', { k: op.images }));
       if (op.others > 0) parts.push(t('{k} other attachment(s) were not put back — attach them again', { k: op.others }));
       if (op.cut > 0) parts.push(t('{m} message(s) came back shortened', { m: op.cut }));
@@ -9564,7 +9569,8 @@ class ChatView {
   _sayEndPutBack(op) {
     if (op.lost) { showToast(t('The conversation ended, and its queued messages could not be kept for the next time. They stand in this window: copy from it what you still want to send.'), { duration: 9000 }); return; }   // (a conversation that had no record of its own yet)
     const said = op.n > 0 ? [t('The conversation ended — {n} queued message(s) were kept: they stand in the input box when you resume it', { n: op.n })] : [];
-    if (!(op.n > 0) && (op.images > 0 || op.others > 0)) said.push(t('A message that held only attachments did not reach the agent'));   // B-4f35
+    if (op.alone > 0) said.push(t('{k} picture(s) of a message without words were kept: they stand in the input box when you resume it', { k: op.alone }));   // row B-1e68
+    else if (!(op.n > 0) && (op.images > 0 || op.others > 0)) said.push(t('A message that held only attachments did not reach the agent'));   // B-4f35
     if (op.images > 0) said.push(t('{k} attached image(s) were not put back — attach them again', { k: op.images }));   // B-4f35: as at every other put-back
     if (op.others > 0) said.push(t('{k} other attachment(s) were not put back — attach them again', { k: op.others }));
     if (op.cut > 0) said.push(t('{m} message(s) came back shortened', { m: op.cut }));

@@ -436,6 +436,7 @@ const NAMED = [   // [file, the call's words, how many times, why] — the windo
   ["src/lib/browser-live-window.js", "tgt.focus({ preventScroll: true })", 1, "the live view's own page dialog box (its own focusDialog), inside the live view's keyboard model"],
   ["src/lib/browser-replay-window.js", "root.focus({ preventScroll: true })", 1, "the replay's own root for its playback keys, after its own load — not a typing target"],
   ["src/lib/channel-thread-pane.js", "ta.focus()", 1, "the thread pane's composer redrawn by drawFoot: it focuses only when keepFocus is passed, by pick() — the person's own press, in the same task"],
+  ["src/lib/chat-input.js", "keep.focus()", 1, "the chip of a picture that came back, drawn anew: only where the keys were on that very chip just before, in the same task (row B-1e68)"],
   ["src/lib/chat-minimap.js", "filter.focus()", 1, "the minimap search's own filter, a frame after the person's open of it"],
   ["src/lib/chat-renderers.js", "input.focus()", 1, "the language picker's own search box, in the next task of the person's open"],
   ["src/lib/chat-status-bar.js", "ta.focus()", 1, "the design-list popover's own box, in the next task of the person's open"],

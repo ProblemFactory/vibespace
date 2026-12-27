@@ -15,7 +15,7 @@
 // marked `started: true` (lane codex-interrupted-putback — the owner, 2026-10-25: «可以 按照你推荐来»: a duplicate send
 // is cheaper than a lost message); drainedWasStopped is the rule, judged by the TURN's state, never by a clock.
 // The person's rows only: a peer / nudge / retry / system row goes back through its own ladder. Attachments are named
-// (descriptors), never restored — the draft is a string. PURE — imports nothing: the bundle (src/lib/chat-input.js),
+// (descriptors): the draft is a string. A PICTURE comes back beside it, out of the message's own card (row B-1e68, src/server/draft-pictures.js). PURE — imports nothing: the bundle (src/lib/chat-input.js),
 // the server door, ws-handler's belt and the normalizer base (src/message-window.js) share it.
 
 const PUTBACK_ITEM_MAX_CHARS = 20000;    // = the wrappers' QUEUE_EDIT_MAX_CHARS (the edit control refuses at the same bound)
@@ -175,8 +175,9 @@ function landDraft({ focused, dirty, current, incoming, prepended, selStart, sel
  *  stopped turn that the CLI still held — they stay with it, unanswered; landed = handed messages the model had already
  *  read (claude, lane claude-steer-inject — the toast names each count that is not 0); acts = answers and commands of the person that
  *  the agent did not take in (B-4f35: no text of a message, so nothing comes back into the box); goal =
- *  a goal that was paused for what waited stays paused. */
-function putbackNotice(d) {
+ *  a goal that was paused for what waited stays paused. `pics` (row B-1e68) = what the hub found of the pictures in the messages' cards:
+ *  `images` are then those alone that do NOT come back (`left`), `back` all that do, and `alone` those of them whose message had no words, which `n` does not count. */
+function putbackNotice(d, pics = null) {
   const items = d && Array.isArray(d.items) ? d.items : [];
   let n = 0, images = 0, others = 0, cut = 0, started = 0;
   for (const it of items) {
@@ -187,7 +188,8 @@ function putbackNotice(d) {
   }
   const kept = d && Number.isSafeInteger(d.kept) && d.kept > 0 ? d.kept : 0;
   const landed = d && Number.isSafeInteger(d.landed) && d.landed > 0 ? d.landed : 0;
-  return { n, images, others, cut, omitted: d && Number.isSafeInteger(d.omitted) && d.omitted > 0 ? d.omitted : 0, started, ...(kept ? { kept } : {}), ...(landed ? { landed } : {}), ...(d && Number.isSafeInteger(d.acts) && d.acts > 0 ? { acts: d.acts } : {}), ...(d && d.goal === true ? { goal: true } : {}) };
+  if (pics) images = pics.left;
+  return { n, images, ...(pics && pics.back > 0 ? { back: pics.back } : {}), ...(pics && pics.alone > 0 ? { alone: pics.alone } : {}), others, cut, omitted: d && Number.isSafeInteger(d.omitted) && d.omitted > 0 ? d.omitted : 0, started, ...(kept ? { kept } : {}), ...(landed ? { landed } : {}), ...(d && Number.isSafeInteger(d.acts) && d.acts > 0 ? { acts: d.acts } : {}), ...(d && d.goal === true ? { goal: true } : {}) };
 }
 
 /** A row the app-server DRAINED under codex's Stop sweep (`{deleted:false}` — it left the queue to run): was it STOPPED?

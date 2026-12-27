@@ -7,9 +7,9 @@
 import './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
-import { anchored } from './scratch.mjs';
+import { anchored, landingWriter } from './scratch.mjs';
 import { checker } from './lib/check.mjs';
-import { REPO, until, giveConsoleBack, bridge, require, read, M, PRESS, SS, TYPED, REAL, CHATS, PICK, copyOf, inTurn, hears, opens, replace, replaced, settled, setNextBridge } from './lib/bridge-world.mjs';
+import { REPO, ROOT, until, giveConsoleBack, bridge, require, read, M, PRESS, SS, TYPED, REAL, CHATS, PICK, copyOf, inTurn, hears, opens, replace, replaced, settled, setNextBridge } from './lib/bridge-world.mjs';
 
 const { ok, report } = checker();
 const box = (...words) => words.map((w) => w + '\n\n').join('');
@@ -132,6 +132,14 @@ const shot = async (backend) => {
   v.stop(); const r = { box: v.box(), chip: chip(v, 0), toast: toast(v), ring: v.s.buffer.split('\n').filter((l) => l.includes('queue_dropped')).length }; v.done(); return r;
 };
 for (const backend of CHATS) { const r = await shot(backend); ok(is(r, { box: box('look at /tmp/a b.txt'), chip: 'removed', toast: ['1,1'], ring: 1 }), `${backend}: the words with the path in them, the picture named as one that does not come back; its own list of messages reads the record`, r); }
+
+// …with the hub's list of pictures (row B-1e68, src/server/draft-pictures.js; its own suite: test-draft-pictures) the picture comes back as well: out of the card that this program's own list drew for the message
+const DP = require(path.join(REPO, 'src/server/draft-pictures.js')), told = [];
+for (const backend of CHATS) {
+  const pics = DP.install(DP.create({ dataDir: path.join(ROOT, 'pictures-' + backend), activeSessions: { get: (id) => ({ id, clients: { size: 1 } }) }, broadcastToSession: (s, id, m) => told.push(m), writer: landingWriter(), log() { } }));
+  const r = await shot(backend), key = told.at(-1).sessionId; await pics.idle(); const rows = pics.rowsOf(key), got = rows.length ? await pics.open(key, rows[0].id) : null, bytes = got && got.fh ? (await got.fh.readFile()).toString('base64') : null; if (got && got.fh) await got.fh.close(); DP.install(null);
+  ok(is(r, { box: box('look at /tmp/a b.txt'), chip: 'removed', toast: ['1,0'], ring: 1 }) && rows.length === 1 && bytes === 'iVBORw0KGgo=', `${backend}: with the hub's list of pictures the picture comes back too, byte for byte, and nobody is asked to attach it again`, { r, rows, bytes });
+}
 
 // …a long one stands in a file: nobody will read that any more, and its words come back cut, as a wrapper's queue gives them back
 const LONG = 'a long story '.repeat(6000), long = async (K) => {

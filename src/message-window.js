@@ -457,6 +457,14 @@ class MessageWindow {
    *  normalizer keeps the chip (codex / acp) overrides this; the base stamps nothing. */
   _stampQueueChip() { return false; }
 
+  /** THE PICTURES A SENT MESSAGE CARRIED, as its card holds them now, by the id of its send: two looks, never a walk (row B-1e68). A picture whose bytes are gone is none */
+  picturesOf(msgId) {
+    const id = this.userMessageIds ? this.userMessageIds.get(String(msgId || '')) : null, m = id ? this.messageIndex.get(id) : null;
+    return (m && Array.isArray(m.content) ? m.content : []).filter((b) => b && b.type === 'image' && typeof b.data === 'string' && b.data).map((b) => ({ mediaType: b.mediaType, data: b.data }));
+  }
+  /** what the hub brought back of the pictures of that put-back (src/server/queue-putback.js `bring`), ahead of its record: the toast counts by it */
+  notePicturesBack(dropId, got) { this._picsBack = { ...got, dropId }; }
+
   /** STOP PUT THE DROPPED QUEUE BACK (lane stop-refills-composer — src/queue-putback.js): ONE implementation for every
    *  harness. The wrapper's `queue_dropped` record (any of its envelopes — the subclass hands the raw record, the ONE
    *  extractor validates it) marks each put-back row's bubble 'removed' (already so on codex/acp from the per-item
@@ -476,8 +484,8 @@ class MessageWindow {
     const seen = this._putbackToasted || (this._putbackToasted = []);
     if (seen.includes(d.dropId)) return;
     seen.push(d.dropId); if (seen.length > 32) seen.shift();
-    const facts = putbackNotice(d);
-    if (emit && (facts.n || facts.images || facts.others || facts.cut || facts.omitted || facts.kept || facts.landed || facts.acts)) this._emit({ op: 'meta', subtype: 'queue-putback', dropId: d.dropId, ...facts, ...(['exit', 'held', 'full', 'unread', 'mode'].includes(d.by) ? { by: d.by } : {}) }); // nothing to say ⇒ no toast (started ⊆ n); r14953 (item 5): «held» — the input that waits was at its bound; B-a134: «full» — the Codex wrapper's, whose link may stand; B-b79a: «mode» — the agent did not take the mode it was typed in; B-4f35: «unread» — its machine says the agent did not take it
+    const facts = putbackNotice(d, this._picsBack && this._picsBack.dropId === d.dropId ? this._picsBack : null);
+    if (emit && (facts.n || facts.images || facts.alone || facts.others || facts.cut || facts.omitted || facts.kept || facts.landed || facts.acts)) this._emit({ op: 'meta', subtype: 'queue-putback', dropId: d.dropId, ...facts, ...(['exit', 'held', 'full', 'unread', 'mode'].includes(d.by) ? { by: d.by } : {}) }); // nothing to say ⇒ no toast (started ⊆ n); r14953 (item 5): «held» — the input that waits was at its bound; B-a134: «full» — the Codex wrapper's, whose link may stand; B-b79a: «mode» — the agent did not take the mode it was typed in; B-4f35: «unread» — its machine says the agent did not take it
   }
 
   // Session-state reads the attach payload asks every normalizer for; a

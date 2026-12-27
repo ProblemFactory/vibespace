@@ -163,6 +163,7 @@ const REKEY_HOLDERS = [
   row('mm', '_acts', 'stable', 'webui msgId → the count of acts on it'),
   row('mm', '_queue', 'stable', 'the wrapper\'s queue rows, by webui msgId'),
   row('mm', '_putbackToasted', 'stable', 'put-back drop ids'),
+  row('mm', '_picsBack', 'stable', 'the pictures that came back with one put-back: its drop id and three counts'),
   row('mm', '_askedAt', 'stable', 'helper asks by their request id'),
   row('mm', '_askStash', 'stable', 'control requests by their request id'),
   row('mm', '_helperOrphans', 'stable', 'helper asks by their request id'),

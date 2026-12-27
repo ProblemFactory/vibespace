@@ -1499,7 +1499,7 @@
 /* Attachment preview area */
 .chat-attach-area { display: flex; gap: 6px; padding: 6px 0; flex-wrap: wrap; width: 100%; }
 .chat-attach-area.hidden { display: none; }
-.chat-attach-item {
+.chat-attach-item, .chat-attach-wait {
   position: relative; display: flex; align-items: center; gap: 4px;
   padding: 3px 6px; border: 1px solid var(--border); border-radius: var(--radius-sm);
   background: var(--bg-input); font-size: 11px;
@@ -1512,7 +1512,19 @@
   font-size: 9px; cursor: pointer; display: flex; align-items: center; justify-content: center;
   opacity: 0; transition: opacity var(--transition);
 }
-.chat-attach-item:hover .chat-attach-remove { opacity: 1; }
+.chat-attach-item:hover .chat-attach-remove, .chat-attach-wait .chat-attach-remove { opacity: 1; }
+/* a picture that is not in the message (yet): on its way, failed, or without room in it (row B-1e68) */
+.chat-attach-wait { border-style: dashed; }
+.chat-attach-ghost { width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; border-radius: 3px; background: var(--bg-hover); color: var(--text-secondary); }
+.chat-attach-ghost svg { width: 16px; height: 16px; }
+.chat-attach-wait[data-state="coming"] .chat-attach-ghost, .chat-attach-wait[data-state="fetching"] .chat-attach-ghost { animation: chat-attach-comes 1.2s ease-in-out infinite; }
+@keyframes chat-attach-comes { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .chat-attach-wait[data-state] .chat-attach-ghost { animation: none; } }
+.chat-attach-lines { display: flex; flex-direction: column; min-width: 0; }
+.chat-attach-wait .chat-attach-name { max-width: 140px; }
+.chat-attach-said { color: var(--text); }
+.chat-attach-again { font-size: 11px; padding: 2px 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: transparent; color: var(--text); cursor: pointer; }
+.chat-attach-again:hover { background: var(--bg-hover); }
 .chat-img-overlay {
   position: fixed; inset: 0; background: rgba(0,0,0,0.85); z-index: 99999;
   display: flex; align-items: center; justify-content: center; cursor: zoom-out;

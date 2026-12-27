@@ -43,7 +43,7 @@ const beltsOf = (store) => { if (!endedBelts.has(store)) endedBelts.set(store, n
 function keepBelt(store, id, belt) { const all = beltsOf(store); all.delete(id); if (!Array.isArray(belt) || !belt.length) return; all.set(id, belt); if (all.size > ENDED_MAX) all.delete(all.keys().next().value); }
 const endedBelt = (store, id) => beltsOf(store).get(id) || null;
 
-function create({ getSyncStore = () => null, activeSessions = null, log = (...a) => console.log(...a) } = {}) {
+function create({ getSyncStore = () => null, activeSessions = null, log = (...a) => console.log(...a), pictures = () => require('./draft-pictures.js').current() } = {}) {
   const draftsOf = () => { try { return getSyncStore('drafts') || null; } catch { return null; } };
   /** is this record new to the run? (idempotent per dropId) */
   function firstSeen(session, dropId) {
@@ -72,6 +72,18 @@ function create({ getSyncStore = () => null, activeSessions = null, log = (...a)
     }
     log(`[queue-putback] ${id}: ${put} ${count} queued message(s) back into the draft (+${prepended} chars, ${d.omitted} omitted, dropId ${d.dropId})`);
   }
+  /** THE PICTURES OF THOSE MESSAGES (row B-1e68): out of their cards, in this very step, into the box where the words land; the files are written behind it (src/server/draft-pictures.js). What
+   *  comes back is told to the list that says the toast. A run found dead at the hub's start has neither cards nor a page here: that its pictures did not come back is said by the box it goes on
+   *  in. null: no store of pictures: the toast says of each that it did not come back, as before */
+  function bring(session, box, d) {
+    try {
+      const pics = pictures(), list = session && session._normalizer, cards = !!list && typeof list.picturesOf === 'function';
+      if (!pics || !d.items.some((it) => it.attachments.length)) return null;
+      const got = pics.take(box, d.items, cards ? (msgId) => list.picturesOf(msgId) : () => [], { owe: !cards });
+      if (cards) list.notePicturesBack(d.dropId, got);
+      return got;
+    } catch (e) { log(`[queue-putback] ${box}: the pictures of the messages did not come back (dropId ${d.dropId}): ${(e && (e.code || e.name)) || 'error'}`); return null; }
+  }
   function onLiveRecord(session, id, msg) {
     if (!session || !msg || typeof msg !== 'object') return;
     let d;
@@ -82,7 +94,7 @@ function create({ getSyncStore = () => null, activeSessions = null, log = (...a)
       if (!d.items.length && !d.omitted) return;
       const store = draftsOf();
       if (!store) { log(`[queue-putback] ${id}: drafts store not up — ${d.items.length} message(s) NOT put back (dropId ${d.dropId})`); return; }
-      land(session, 'chat:' + id, d, store);
+      land(session, 'chat:' + id, d, store); bring(session, id, d);
       if (d.by === 'exit') { session._waitedBack = leftMark(d); return true; }   // its file goes on saying them (`left`), and it may live on for a while (a jump whose restart failed): the caller keeps the mark
     } catch (e) { log(`[queue-putback] ${id}: put-back failed (dropId ${d.dropId}): ${e && e.message ? e.message : e}`); }
   }
@@ -110,7 +122,8 @@ function create({ getSyncStore = () => null, activeSessions = null, log = (...a)
         if (gone.length) facts = { ...putbackNotice(null), n: gone.length, lost: true };
       }
       const d = left && !left.unread ? queueDroppedOf(left) : null, fresh = !!d && firstSeen(session, d.dropId), store = draftsOf(), words = fresh ? mergeDraft('', d.items).text.trim() : '';
-      if (fresh) facts = { ...putbackNotice(d), ...(gone.length ? { missing: gone.length } : {}) };
+      if (fresh) facts = { ...putbackNotice(d, conv ? bring(session, store ? boxNow(store, id).slice(5) : id, d) : null), ...(gone.length ? { missing: gone.length } : {}) };
+      if (!conv) pictures()?.drop(id);   // nobody can resume it: what its record brought back ends with it
       if (store && words) {   // (a run found dead at the hub's start: its record may have been read in the hub's life before)
         const to = boxNow(store, id);
         if (!standsAt(String(store.get(to) || ''), words)) land(to === 'chat:' + id ? session : activeSessions.get(to.slice(5)), to, d, store);
@@ -149,6 +162,7 @@ function create({ getSyncStore = () => null, activeSessions = null, log = (...a)
       const moved = typeof store.get(was) === 'string' ? store.get(was) : '', writes = store.lastWrites(was), r = draftGoesOn(moved, store.get(key), late || shown);
       if (r) { put(key, r.text, r.prefix); store.delete(was); log(`[draft] ${id}: the box of its conversation's ended run ${from} goes on here (${moved.length} chars${late ? ', once the drafts read again' : ''})`); }
       beltsOf(store).delete(from);
+      pictures()?.goesOn(id, from);   // row B-1e68: the pictures go with the words, and without any too
       const gone = r ? store.version : Infinity; let pieces = frontOf(moved, writes);
       store.goneOn(was, key, { lives: () => activeSessions.has(from), take: (value, basedOn, by, saves) => {
         let to = key;   // …where the words stand now: the run they went to may have ended as well

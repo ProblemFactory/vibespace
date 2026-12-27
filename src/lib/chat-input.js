@@ -28,6 +28,7 @@ import { landDraft, landDraftPrepend, PUTBACK_SEP } from '../queue-putback.js'; 
 import { createAgentCards } from './agent-card.js'; // lane agent-window-no-pop: the card an agent's window leaves where nothing opened
 import { VC_PHONE_MEDIA } from '../viewport-class.js'; // lane duo-build-1: the phone paths' ONE media list (compact ∪ regular)
 import { createImageDoor, refusalText, heldOf } from './image-attach.js'; // B-c9ed: THE picture door — every picture judged by THE rule when it is handed
+import { createGivenPictures, loadPicture } from './given-pictures.js'; // row B-1e68: the pictures on their way into the box, and what Enter does meanwhile
 import { lateFocus, startNow } from './late-focus.js'; // B-c87d: a focus after an await goes through THE door (the keyboard stays where the person last put it)
 import { imageLimitsOf } from '../backend-caps.js'; // batch 20 cure: the numbers a picture is judged by are its conversation's HARNESS row
 import { queueRowSteerable, queueRowOwn } from '../queue-chips.js'; // PURE — B-f3d9 U3's follow (主开发 r10778): THE ONE GATE of a steer, the strip's and the chip's
@@ -209,6 +210,9 @@ export class ChatInput {
     // Attachment area (above input row)
     this._attachArea = document.createElement('div');
     this._attachArea.className = 'chat-attach-area hidden';
+    // row B-1e68: the pictures that come back with a message a Stop took out of the queue, and those still being read
+    this._given = createGivenPictures({ load: (row, signal, touch) => loadPicture(this._sessionId, row, signal, touch), add: (files, tag) => this._pictureDoor().hand(files, tag), untray: (id) => this._untray(id),
+      onChange: () => this._renderAttachments(), onLost: (k) => showToast(t('{k} attached image(s) were not put back — attach them again', { k }), { type: 'error' }), onTold: (ids) => this._givenOver(ids) });
 
     // Image paste — add as attachment, don't send immediately
     this._textarea.addEventListener('paste', (e) => {
@@ -1148,8 +1152,10 @@ export class ChatInput {
     const prevPendingSend = this._pendingSend;
     const prevDraft = loadDraft('chat', this._sessionId);
     if (keptAttachments.length) { this._attachments = []; this._renderAttachments(); }
+    const given = this._given; this._given = null;   // row B-1e68: …and what is still on its way into the person's own message holds no action back
     this._textarea.value = String(text || '');
     const sent = this._send() !== false;
+    this._given = given;
     // B-437e: an ACTION's kept entry has EMPTY words — its text is never given back as the person's, but its refusal is said
     if (sent && !carriesUserText && this._sentAwaiting && this._sentAwaiting.has(this._lastSentId)) this._sentAwaiting.set(this._lastSentId, { text: '', attachments: [], action: true });
     if (keptAttachments.length) { this._attachments = keptAttachments; this._renderAttachments(); }
@@ -1377,8 +1383,8 @@ export class ChatInput {
     // the pictures come back WITH the words, after any the person added since — none of theirs removed (主开发 r6527); an open queue
     // edit refuses pictures, so they wait in the tray for the box's next send, as a person's own picked ones would
     const pics = !!(p && p.attachments && p.attachments.length);
-    if (pics && (this._editingQueueId || this._pendingEdit)) this._picsAfterEdit = [...(this._picsAfterEdit || []), ...p.attachments];   // r6573 (3): out of the tray until the edit closes
-    else if (pics) { this._attachments = [...(this._attachments || []), ...p.attachments]; this._renderAttachments(); }
+    if (pics && this._given) { const still = new Set(this._given.back(p.attachments.map((a) => a.rowId).filter(Boolean))); for (const a of p.attachments) if (a.rowId && !still.has(a.rowId)) delete a.rowId; }   // row B-1e68: a row that is over by now leaves its picture here as one of the person's own
+    if (pics) this._picsBack(p.attachments);
     return put === 'none' && pics ? ((this._editingQueueId || this._pendingEdit) ? 'pictures-waiting' : 'pictures') : put;   // 主开发 r11325 G3: pictures given back alone say where they are
   }
 
@@ -1439,8 +1445,15 @@ export class ChatInput {
   _wordsGivenBack(id) {
     const p = id && this._sentAwaiting ? this._sentAwaiting.get(id) : null;
     if (!p) return;
-    if (!p.action && Array.isArray(p.attachments) && p.attachments.length) this._sentAwaiting.set(id, { ...p, text: '' });
+    const all = !p.action && Array.isArray(p.attachments) ? p.attachments : [], still = new Set(this._given ? this._given.back(all.map((a) => a.rowId).filter(Boolean)) : []), rows = all.filter((a) => still.has(a.rowId)), rest = all.filter((a) => !still.has(a.rowId));
+    if (rest.length) this._sentAwaiting.set(id, { ...p, text: '', attachments: rest });
     else this._sentAwaiting.delete(id);
+    if (rows.length) this._picsBack(rows);   // row B-1e68: a picture the hub's list has comes back with its words; did the hub take the message after all, its next list is without it, and it leaves the tray again
+  }
+  /** pictures of a send that did not go stand in the message again, behind what the person added since; while a queued message is open for editing they wait outside (r6573 (3)) */
+  _picsBack(list) {
+    if (this._editingQueueId || this._pendingEdit) this._picsAfterEdit = [...(this._picsAfterEdit || []), ...list];
+    else { this._attachments = [...(this._attachments || []), ...list]; this._renderAttachments(); }
   }
 
   /** 主开发 r11400 (G4 points 5 and 6): THE SENDS THE CONNECTION LOST, JUDGED AT A RESUME. ChatView calls this once an attach
@@ -1807,6 +1820,7 @@ export class ChatInput {
     if (this._stopPendingTimer) { clearTimeout(this._stopPendingTimer); this._stopPendingTimer = null; }
     if (this._offKbdLine) { this._offKbdLine(); this._offKbdLine = null; } // lane takeover-keyboard: the keyboard owner's signal
     this._heldDraft = null;   // a blur judge still pending finds nothing (the store keeps the value)
+    this._given?.end();   // row B-1e68: nothing is fetched for a box that is gone; the hub keeps its rows
     if (this._draftSyncHandler) {
       const sync = getStateSync();
       if (sync) sync.off('drafts', 'chat:' + this._sessionId, this._draftSyncHandler);
@@ -1904,7 +1918,8 @@ export class ChatInput {
   _send({ hold = false } = {}) {
     const text = this._textarea.value.trim();
     const hasAttachments = this._attachments.length > 0;
-    if (!text && !hasAttachments) return false;
+    const coming = !!this._given && this._given.waiting() > 0;   // row B-1e68: a picture is on its way into this message
+    if (!text && !hasAttachments) { if (coming) this._sayPicturesComing(); return false; }
     if (this._disconnected) {
       if (this._disconnectedWhy === 'attaching') showToast(t('Still attaching — your draft is kept here; send it once this window is back.'), { type: 'info' });
       else showToast(t('Disconnected — reconnecting… your draft is kept'), { type: 'error' });
@@ -1990,6 +2005,8 @@ export class ChatInput {
       return true;
     }
 
+    if (coming) { this._sayPicturesComing(); return false; }   // the words stay, and nobody is locked: the wait has a bound (src/lib/given-pictures.js)
+
     const msgId = Date.now() + '-' + Math.random().toString(36).slice(2, 8);
 
     // Save to input history (ring buffer, max 50)
@@ -2052,12 +2069,18 @@ export class ChatInput {
       }
       if (text) content.push({ type: 'text', text });
       const msg = JSON.stringify({ type: 'user', message: { role: 'user', content } });
-      this._ws.send({ type: 'chat-input', sessionId: this._sessionId, text: msg, msgId, ...steer });
+      const rows = this._attachments.map((a) => a.rowId).filter(Boolean);   // row B-1e68: the hub's own rows among them: over once it took this message
+      this._ws.send({ type: 'chat-input', sessionId: this._sessionId, text: msg, msgId, ...steer, ...(rows.length ? { draftPictures: rows } : {}) });
+      this._given?.sent(rows);
       this._attachments = [];
       this._renderAttachments();
     } else {
       this._ws.send({ type: 'chat-input', sessionId: this._sessionId, text, msgId, ...steer });
     }
+
+    const stayed = this._given ? this._given.behind() : 0;
+    if (stayed) showToast(t('{n} picture(s) did not go with this message — still in the input box', { n: stayed }), { type: 'info', duration: 6000 });
+    if (hasAttachments) this._given?.room();   // …and what had no room in this one goes into the next
 
     // Notify parent to handle scroll/pin
     this._onSend();
@@ -2076,19 +2099,44 @@ export class ChatInput {
    *  taken picture carries the type its bytes say */
   _addImageAttachment(files) {
     this._picAddAt = startNow();   // B-c87d: the add began NOW (the person's paste, pick or shot — r673: inside that act, handed); the picture lands after its read
-    if (!this._imageDoor) this._imageDoor = createImageDoor({
-      held: () => heldOf(this._attachments),
-      // B-c87d: the composer takes the keys back after the read only if the person did nothing elsewhere since the add began
-      onAdd: (attachment) => { this._attachments.push(attachment); this._renderAttachments(); lateFocus({ focus: () => this._textarea.focus() }, { win: { content: this._textarea.closest('.window-content, .window') || this._textarea.parentElement }, since: this._picAddAt }); },
-      onRefused: (list) => showToast(refusalText(list, t), { type: 'error' }),
-      limits: () => imageLimitsOf(this._getBackend()),   // the harness's own numbers; one that states none takes any size
-    });
-    return this._imageDoor.add(files && typeof files.length === 'number' ? files : [files]);
+    return this._given.take(files);   // row B-1e68: Enter waits for the read as it does for a picture that comes back
   }
+  /** the door itself. `tag` (src/lib/given-pictures.js): `run`, the hand-over it is of (one that is over adds nothing any more); `id`, the hub's row of a picture that comes back */
+  _pictureDoor() {
+    return this._imageDoor || (this._imageDoor = createImageDoor({
+      held: () => heldOf([...this._attachments, ...(this._picsAfterEdit || [])]),
+      // B-c87d: the composer takes the keys back after the read only if the person did nothing elsewhere since the add began
+      onAdd: (attachment, tag, file) => {
+        if (tag && tag.run) { if (tag.run.over) return; tag.run.touch(); tag.run.took?.(file); }
+        if (tag && tag.id) { this._trayGiven(attachment, tag.id); return; }   // it came by itself: the keys stay where they are
+        this._attachments.push(attachment); this._renderAttachments(); lateFocus({ focus: () => this._textarea.focus() }, { win: { content: this._textarea.closest('.window-content, .window') || this._textarea.parentElement }, since: this._picAddAt });
+      },
+      onRefused: (list, tag) => { if (!tag || (!tag.id && !(tag.run && tag.run.over))) showToast(refusalText(list, t), { type: 'error' }); },   // a picture that came back wears the reason on its chip
+      limits: () => imageLimitsOf(this._getBackend()),   // the harness's own numbers; one that states none takes any size
+    }));
+  }
+  /** row B-1e68: the hub's rows of the pictures that came back into this conversation's box (`attached`, and the frame `draft-pictures`) */
+  setDraftPictures(rows, opts) { if (Array.isArray(rows)) this._given?.setRows(rows, opts); }
+  /** a picture that came back, into the tray: behind the person's own (r6527), in the hub's order; while a queued message is open for editing it waits outside, as a refused send's do (r6573) */
+  _trayGiven(picture, id) {
+    picture.rowId = id;
+    const outside = !!(this._editingQueueId || this._pendingEdit), tray = outside ? (this._picsAfterEdit = this._picsAfterEdit || []) : this._attachments;
+    const at = this._given.placeOf(id), i = tray.findIndex((a) => a.rowId && this._given.placeOf(a.rowId) > at);
+    tray.splice(i < 0 ? tray.length : i, 0, picture); if (!outside) this._renderAttachments();
+  }
+  /** its row left the hub's list: sent or taken off on another page */
+  _untray(id) { const rest = (l) => l.filter((a) => a.rowId !== id); this._attachments = rest(this._attachments); if (this._picsAfterEdit) this._picsAfterEdit = rest(this._picsAfterEdit); }
+  /** taken off HERE by the person: every page hears it from the hub */
+  _takeOffGiven(id) { if (this._given.takeOff(id)) this._givenOver([id]); }
+  /** …said to the hub: these rows are over (a ✕), or the person was told that they do not come */
+  _givenOver(ids) { this._ws.send({ type: 'draft-pictures-remove', sessionId: this._sessionId, ids }); }
+  _sayPicturesComing() { showToast(t('A picture is still on its way into this message. Send it when the picture is here, or take the picture off'), { type: 'info' }); }
 
   _renderAttachments() {
+    const at = this._attachArea.querySelector?.('.chat-attach-wait:focus, .chat-attach-wait button:focus'), on = at && { of: at.dataset.of, what: at.className };   // row B-1e68: the keys stay on that chip while it stands
     this._attachArea.innerHTML = '';
-    if (!this._attachments.length) { this._attachArea.classList.add('hidden'); return; }
+    const chips = this._given ? this._given.chips() : [];
+    if (!this._attachments.length && !chips.length) { this._attachArea.classList.add('hidden'); return; }
     this._attachArea.classList.remove('hidden');
     for (let i = 0; i < this._attachments.length; i++) {
       const a = this._attachments[i];
@@ -2105,10 +2153,34 @@ export class ChatInput {
       removeBtn.className = 'chat-attach-remove';
       removeBtn.textContent = '\u2715';
       removeBtn.title = t('Remove');
-      removeBtn.onclick = (e) => { e.stopPropagation(); this._attachments.splice(i, 1); this._renderAttachments(); };
+      removeBtn.onclick = (e) => { e.stopPropagation(); this._attachments.splice(i, 1); if (a.rowId) this._takeOffGiven(a.rowId); this._given?.room(); this._renderAttachments(); };
       item.appendChild(removeBtn);
       this._attachArea.appendChild(item);
     }
+    for (const c of chips) {
+      const chip = this._waitChip(c); this._attachArea.appendChild(chip); if (!on || on.of !== c.id) continue;
+      const keep = chip.querySelector(`button.${on.what}`) || chip; keep.focus();   // a pressed «Try again» is gone: the chip itself, never the ✕ beside it (an Enter that is held)
+    }
+  }
+  /** row B-1e68: a picture that is not in the message (yet): on its way, failed, or without room in it */
+  _waitChip({ id, own, name, state, why }) {
+    const said = state === 'failed' ? (own ? t('could not be read') : t('could not be fetched')) : state === 'noroom' ? t('no room in this message') : state === 'refused' ? t('cannot be added') : own ? t('is being read') : t('is on its way');
+    const item = document.createElement('div');
+    item.className = 'chat-attach-wait';
+    item.dataset.state = state; item.dataset.of = id; item.tabIndex = -1;
+    item.innerHTML = `<span class="chat-attach-ghost" aria-hidden="true">${UI_ICONS.image}</span><span class="chat-attach-lines"><span class="chat-attach-name">${escHtml(name || (own ? t('the pasted picture') : t('A picture')))}</span><span class="chat-attach-said">${escHtml(said)}</span></span>`;
+    item.title = state === 'noroom' ? t('It goes into the message after this one') : why ? refusalText([{ ...why, name }], t) : '';
+    if (state === 'failed') {
+      const again = document.createElement('button');
+      again.type = 'button'; again.className = 'chat-attach-again'; again.textContent = t('Try again'); again.dataset.of = id;
+      again.onclick = (e) => { e.stopPropagation(); this._given.again(id); };
+      item.appendChild(again);
+    }
+    const off = document.createElement('button');
+    off.type = 'button'; off.className = 'chat-attach-remove'; off.textContent = '\u2715'; off.title = t('Remove'); off.setAttribute('aria-label', t('Remove')); off.dataset.of = id;
+    off.onclick = (e) => { e.stopPropagation(); this._takeOffGiven(id); };
+    item.appendChild(off);
+    return item;
   }
 
   /** The input queue + what this harness lets the user DO with it.

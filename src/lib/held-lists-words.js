@@ -60,7 +60,7 @@ const NAMES = Object.freeze({
   'browser-passkeys.json': i18nKey('the browsers’ passkeys'),   // r3261 (bl-browser-b): the passkey store joined the helper
   'pricing.json': i18nKey('your edited prices'),   // bl-ci's own plain name (r3145 unit 2: usage-history/pricing.json; r3488)
   // lg-recovery: the synced stores (src/sync-store.js, one create site, a store per file — r3489: the rows in the unit)
-  'drafts.json': i18nKey('your saved drafts'), 'stage-sync.json': i18nKey('the Stage layout'), 'uploads-sync.json': i18nKey('the list of recent uploads'), 'settings-sync.json': i18nKey('the synced settings'),
+  'drafts.json': i18nKey('your saved drafts'), 'stage-sync.json': i18nKey('the Stage layout'), 'uploads-sync.json': i18nKey('the list of recent uploads'), 'draft-pictures.json': i18nKey('the list of the pictures in your saved drafts') /* row B-1e68 */, 'settings-sync.json': i18nKey('the synced settings'),
   'browser-takeovers.json': i18nKey('the requests waiting for you to take over'),   // r3261 (bl-browser-b): the takeover requests joined the helper
   'dropline-oauth.json': i18nKey('your voice sign-in'),   // bl-chat-b's own plain name (r3334 unit 2)
   // B-f276 family (form 3 rank 6, lane bl-loop-a, r3175): the paid judge's counter and memo

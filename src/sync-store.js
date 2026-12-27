@@ -50,9 +50,9 @@ const OWED_MAX = 20;   // r3890 B: the put-backs owed while held with NO page op
 //   · the stop's and the crash handler's flush write what is owed: the writer's exit flush (server.js) — `flush()` writes nothing
 //     on the loop;
 //   · a HELD store's writer still refuses: nothing is asked while held, and its bytes refuse by name (EHELD) if ever asked.
-const HELD_CODES = { drafts: 'drafts_unread', stage: 'stage_unread', uploads: 'uploads_unread', settings: 'settings_unread' };
+const HELD_CODES = { drafts: 'drafts_unread', stage: 'stage_unread', uploads: 'uploads_unread', settings: 'settings_unread', 'draft-pictures': 'draft_pictures_unread' };
 const STORE_SHAPE = (v) => !!v && typeof v === 'object' && !Array.isArray(v) && (v.data === undefined || (!!v.data && typeof v.data === 'object' && !Array.isArray(v.data)));
-const LIST_WORDS = { drafts: 'your saved drafts', stage: 'the Stage layout', uploads: 'the list of recent uploads', settings: 'the synced settings' };
+const LIST_WORDS = { drafts: 'your saved drafts', stage: 'the Stage layout', uploads: 'the list of recent uploads', settings: 'the synced settings', 'draft-pictures': 'the list of the pictures in your saved drafts' };
 
 function ensureDir(dir) { if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true }); }
 

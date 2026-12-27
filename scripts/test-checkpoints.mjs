@@ -1531,7 +1531,7 @@ say('— §9 the page\'s door');
     const pl = picsLaw(CI);
     ok(pl.put === 'stashed' && pl.during === 'MINE' && pl.came === 3 && pl.after === 'MINE,P1,P2,P3' && pl.draft === 'pics words\n\nmy draft' && pl.said.length === 1 && /in your draft, not in the queued message you are editing\. Its pictures come back to the tray when the edit closes\.$/.test(pl.said[0]),
       '§9 r6573 (3): a refused send\'s THREE pictures given back during an open queue edit stay out of the tray (the edit refuses pictures) and the words say where they wait; the edit closed, they come in after the person\'s own, in order', JSON.stringify(pl));
-    const INTRAY = liftText(anchored(CIT, "    if (pics && (this._editingQueueId || this._pendingEdit)) this._picsAfterEdit = [...(this._picsAfterEdit || []), ...p.attachments];   // r6573 (3): out of the tray until the edit closes\n    else if (pics) {", '    if (pics) {', 'pictures into the tray during an edit'), '  putBack(text) {', '  setDisconnected(disconnected) {', ciDeps);
+    const INTRAY = liftText(anchored(CIT, "    if (this._editingQueueId || this._pendingEdit) this._picsAfterEdit = [...(this._picsAfterEdit || []), ...list];\n    else {", '    {', 'pictures into the tray during an edit'), '  putBack(text) {', '  setDisconnected(disconnected) {', ciDeps);
     ok(picsLaw(INTRAY).during === 'MINE,P1,P2,P3', 'RED CONTROL (the unit as lined): the pictures land in the tray while the edit is open — its Send then refuses «cancel the edit first»');
     // ── 主开发 r11186 (the follow's SHORT-round musts and the required beside them) ──
     const J = JSON.stringify;

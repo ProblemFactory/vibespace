@@ -854,6 +854,7 @@ try {
     // U3a (b): the decrypt place's NAME is a digest of the data folder's PATH (two hubs on one machine never share it) — no secret either
     'src/server/vault-files.js',
     'src/user-todos.js', 'src/webdav.js',
+    'src/server/draft-pictures.js', // row B-1e68: the sha256 of a PICTURE the person attached names its file (the same picture twice is one file) — no secret is digested
     'src/signin-witness.js', // B-dc3f (1): the sha256 of the ROOT's path names the sign-in witness file (the CLI index's own digest) — no secret is digested; the file holds a fact and a path
     'src/signin-witness-worker.js', // B-dc3f (1) H1 (r3030 (b)): the sha256 of the MACHINE id keys the network home's witness copy (two machines at one path never read each other's) — no secret is digested
     'src/routes/files.js', // B-e0df round 3, law (B) (r6341): the sha256 is a MACHINE identity's digest salted with one ask's random word (a move with Replace onto itself under two names), compared in memory and kept nowhere — no secret is digested; the file's writers are the person's own files
