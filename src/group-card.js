@@ -102,10 +102,11 @@ function normalizeCard(card, { now = 0 } = {}) {
 function recordedHeadOf(text) { return String(text == null ? '' : text).trim().slice(0, RECORDED_HEAD_MAX); }
 
 /** THE RECORD OF A POSTED TEXT, FOUND BY ITS OWN WORDS (主开发 r17826). A card drawn when a text was posted wears no record's id, and the program writes no id of the message's either. Its key is a stretch of the text, with
- *  the length and the hash of the whole: a record carries it only where the very text stands in it. `words` = what the card says: the stretch begins there, for what stands before it is a frame every post
+ *  the length and the hash of the whole: a record carries it only where the very text stands in it. The stretch is a copy of its own, for a slice would hold the whole text it was cut from. `words` = what the card says: the stretch begins there, for what stands before it is a frame every post
  *  of a group shares. → { v, b: { at, len, hash } } | null */
 const KEY_CHARS = 120;
 const textHash = (s) => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193); return h >>> 0; };
+const flat = (s) => (' ' + s).slice(1);
 const halfPair = (s, i) => i > 0 && i < s.length && s.charCodeAt(i - 1) >= 0xd800 && s.charCodeAt(i - 1) < 0xdc00;   // between the two halves of one character
 function recordedKeyOf(text, words = '') {
   const t = String(text == null ? '' : text).trim();
@@ -114,7 +115,7 @@ function recordedKeyOf(text, words = '') {
   let at = Math.max(0, Math.min(said, t.length - KEY_CHARS)), end = Math.min(t.length, at + KEY_CHARS);
   if (halfPair(t, at)) at++;
   if (halfPair(t, end)) end--;
-  return { v: t.slice(at, end), b: { at, len: t.length, hash: textHash(t) } };
+  return { v: flat(t.slice(at, end)), b: { at, len: t.length, hash: textHash(t) } };
 }
 /** does this text hold the whole one the key is of */
 function holdsRecorded(text, key) {

@@ -80,8 +80,8 @@ const firstOf = (at, m) => ({ at, uuid: m.batchOf || m.uuid || null, line: Numbe
 /** what one cut says and does over the whole list and over the trimmed one: → what differs, by name */
 function twin(M, list, cut, floor, owes) {
   const T = copyOf(list), c = RC.cutOf(T, cut), at = new Map(T.map((m, i) => [m.id, i])), byId = new Map(T.map((m) => [m.id, m]));
-  const gone = c.ids.map((id) => at.get(id)).filter((i) => i < floor), row = gone.length ? Math.min(...gone) : -1, lineAt = (i) => { const m = T.slice(i).find((x) => Number.isFinite(x.srcLine)); return m ? m.srcLine : null; };
-  const above = row < 0 ? null : { at: row, line: lineAt(row), to: floor, toLine: lineAt(floor) };   // what a page is told of the cards that left: where it shows them still, they are struck by this
+  const gone = c.ids.map((id) => at.get(id)).filter((i) => i < floor), row = gone.length ? Math.min(...gone) : -1, end = Math.max(...gone, -1) + 1, lineAt = (i) => { const m = T.slice(i).find((x) => Number.isFinite(x.srcLine)); return m ? m.srcLine : null; };
+  const above = row < 0 ? null : { at: row, line: lineAt(row), to: end, toLine: lineAt(end) };   // what a page is told of the cards that left: where it shows them still, they are struck by this, and by no more than went
   const want = { placed: c.placed, already: c.already, row, above, taken: c.ids.length, prompts: c.ids.filter((id) => RC.isPersonPrompt(byId.get(id))).length, turns: c.ids.filter((id) => RC.startsATurn(byId.get(id))).length, first: c.ids.length ? firstOf(at.get(c.ids[0]), byId.get(c.ids[0])) : null };
   const before = J(T.map((m) => m.rewound || null));
   RO.applyRewound(T, c.ids, 'rollback');
@@ -132,7 +132,8 @@ function twins(M, seeds) {
     ['a cut that leaves the very summary it goes back to', ' || (isSummary(m) && !(isText(targetUuid) && m.uuid === targetUuid))) return;', ' || isSummary(m)) return;'],
     ['a row that forgets that it is a summary', '    if (isSummary(card)) f |= SUMMARY;\n', ''],
     ['a cut in the list\'s order, whenever a message was said', '  if (!above.length) return null;\n', '  return null;\n'],
-    ['a cut that calls the list\'s first one its first row', 'if (i < held.rows.n && out.row < 0) out.row = i;', 'if (out.row < 0) out.row = i;'],
+    ['a cut that calls the list\'s first one its first row', 'if (i < held.rows.n) { if (out.row < 0) out.row = i; out.rowEnd = i + 1; }', '{ if (out.row < 0) out.row = i; out.rowEnd = i + 1; }'],
+    ['a cut told to go on to the floor, whatever its own end was', 'to: c.rowEnd, toLine: this.lineFrom(c.rowEnd) }', 'to: this.rows.n, toLine: this.lineFrom(this.rows.n) }'],   // stale-pins: kept — the red copy's own text
     ['a first row that says no line where the card itself had none', '? { at: c.row, line: this.lineFrom(c.row),', '? { at: c.row, line: this.at(c.row).srcLine,'],
     ['an owed card left unmarked beside its row', '    if (m) m.rewound = kindOf(markOf(kind));\n', '    if (m && i >= this.rows.n) m.rewound = kindOf(markOf(kind));\n'],
     ['a search that asks the older row and not the card owed', 'const i = last ? n - 1 - k : k, own = card && flags[i] & OWED ? card(i) : null;', 'const i = last ? n - 1 - k : k, own = null;'],

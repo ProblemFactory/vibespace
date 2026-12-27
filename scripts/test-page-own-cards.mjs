@@ -407,6 +407,28 @@ try {
     }
     const speaking = doorWith('summary-speaks', { lines: [[', summary: isSummary }', ' }']] }), told = worn((await ROADS.older(v, 0, 14, true, { door: speaking })).messages);   // stale-pins: kept — the red copy's own text
     ok(J(told) === J([null, 'rollback', null]), 'RED (a summary taken for a neighbour that stands): the one right behind it wears no mark (the one above it has the boundary\'s own card between them)', told);
+    // THE FIRST CARD OF A PAGE, above a message that was taken back: no card stands above it there. Did the cut begin at that message, or farther up? The presses say it, with no floor and no rows
+    // line 43 draws nothing, so a page from there on begins with the card of that minute, above message 44; the old slab leaves the answer it was asked from (42) to the page above
+    const talk = chat(minutes(70)); talk[41] = typed(when(41), 'question 41'); talk[42] = said(when(42), 'answer 42'); talk[43] = { type: 'mode', mode: 'default', sessionId: 's' };
+    const topmost = async (cuts, presses, { on = true, door } = {}) => {   // cuts: [the row's line, the message gone back to]
+      const recs = talk.slice(); for (const [at, to] of cuts) recs[at] = { type: 'last-prompt', explicit: true, rewound: true, sessionId: 's', leafUuid: (talk[to - 1].uuid || talk[to - 2].uuid), cutUuid: talk[to].uuid };
+      const w = await world(recs, { from: 60, stores: (s) => KINDS['a group\'s message'](s, when(43) + 10000, 'from the harbour'), presses: presses && presses.map(([at, to]) => ({ id: `vsr-${at}`, at: when(at), target: talk[to].uuid })) });
+      const [first, next] = (await ROADS.older(w, on ? 43 : 42, 60, on, door ? { door } : {})).messages || [];
+      return [first && kindOf(first), first && (first.rewound || null), next && lineOf(w, next), next && (next.rewound || null)];
+    };
+    const HEADS = {
+      'gone back to that very message, its press known': [[[50, 44]], [[50, 44]], null], 'gone back to one farther up, its press known': [[[50, 34]], [[50, 34]], 'rollback'],
+      'no press known: with the message below it, as ever': [[[50, 44]], null, 'rollback'], 'to that very message, then farther up': [[[50, 44], [56, 34]], [[50, 44], [56, 34]], 'rollback'],
+      'to that very message, then to one farther down the page': [[[50, 44], [56, 52]], [[50, 44], [56, 52]], null], '…and to one that stands in the list': [[[50, 44], [66, 62]], [[50, 44], [66, 62]], null],
+    };
+    for (const on of ROAD2) {
+      const got = {}; for (const [what, [cuts, presses]] of Object.entries(HEADS)) got[what] = await topmost(cuts, presses, { on });
+      ok(Object.entries(HEADS).every(([what, [, , mark]]) => J(got[what]) === J(['a group\'s message', mark, 44, 'rollback'])), `a card that a page begins with, above a message that was taken back: it stands where a cut is known to have begun at that message, else it went with it (${on ? 'the range\'s cards' : 'the old slab'})`, got);
+    }
+    const asked = async (tag, to, what, edits = [["begins: cutBegins(mm, page), summary: isSummary }", to]]) => (await topmost(...HEADS[what].slice(0, 2), { door: doorWith(tag, { lines: edits }) }))[1];   // stale-pins: kept — the red copies' own text
+    const heads = [await asked('whoever-wrote-it', 'begins: ({ rewound, ...m }) => isPersonPrompt(m), summary: isSummary }', 'gone back to one farther up, its press known'), await asked('never-begun', 'begins: isPersonPrompt, summary: isSummary }', 'gone back to that very message, its press known'),
+      await asked('first-press', null, 'to that very message, then farther up', [['    if (!here) return false;\n', '    return !!here;\n']])];
+    ok(J(heads) === J([null, 'rollback', null]), 'RED (a person\'s message taken for the place a cut began at; the presses not asked; a later press not asked): the mark is lost, then said of a card that stands, then lost again', heads);
     // WHICH PRESS IS A NOTICE's where none of what it took back stands on the page: by its place among the presses of the time around it
     const notice = (n) => ({ id: `n${n}`, role: 'system', noticeKind: 'rewound', srcLine: n, content: [{ type: 'system_info', text: '' }] }), at = (n) => ({ id: `r${n}`, role: 'user', srcLine: n, ts: when(n) });
     const lay = (cards, came, presses) => HOMES.layIn(cards, [{ card: { id: 'x' }, pos: 9, at: when(came), came: when(came) }], { presses: presses.map((n) => ({ at: when(n), target: `t${n}` })) }).map(([i, c]) => [i, c.rewound || null]);

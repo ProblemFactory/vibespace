@@ -39,7 +39,7 @@ export function renderTable(schema, category) {
   for (const [key, s] of rows) {
     const label = cell(s.label || key);
     const desc = cell([s.description || '', ...[].concat(s.details || [])].filter(Boolean).join(' ')); // lane ui-plain-words: a row's folded `details:` is still the reference's text
-    lines.push(`| ${code(key)} | ${cell(s.type || '')} | ${defaultCell(s.default)} | **${label}**${desc ? ' — ' + desc : ''} |`);
+    lines.push(`| ${code(key)} | ${cell(s.type || '')} | ${defaultCell(s.default)} | **${label}**${desc ? ' — ' + desc : ''}${s.held ? ' *Not in Settings yet.*' : ''} |`);   // a held row (src/lib/settings-schema.js) is drawn on no Settings page: its reader is told
   }
   return lines.join('\n');
 }

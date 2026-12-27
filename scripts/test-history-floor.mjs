@@ -658,7 +658,7 @@ try {
       ok(J(seenFiles[0]) === J(seenFiles[1]) && seenFiles[1].said === 'before-switch', `${name}: the confirm's question about files finds the message that left, and says that it was sent before the files were kept`, seenFiles);
       for (const [line, seen] of [[35, recs[195].uuid], [25, LATER.uuid]]) {
         if (line === 25) for (const x of [W, V, w]) say(x, LATER);   // …and a second one, further up, when the conversation has gone on
-        press(W, line, seen); const kept = new Set(V.list().slice(at).map((m) => m.id)), a = press(V, line, seen), b = press(w, line, seen), up = { at: w.was.get(line).at, line, to: at, toLine: AGAIN };
+        press(W, line, seen); const kept = new Set(V.list().slice(at).map((m) => m.id)), a = press(V, line, seen), b = press(w, line, seen), up = { at: w.was.get(line).at, line, ...(line === 35 ? { to: at, toLine: AGAIN } : { to: w.was.get(35).at, toLine: 35 }) };   // the second one goes up to where the first began: what stands behind that is taken back already
         if (!(a.dry.ok && a.dry.turns >= 3 && a.heard.taken === a.dry.taken)) bad.push(['a premise: the whole list is rewound', line, a]);
         if (words(a) !== words(b)) bad.push(['what the confirm says, what is written, the answer, the notice', line, ...apart(words(a), words(b))]);
         if (!(a.struck && b.struck && !('above' in a.struck) && J(b.struck.above) === J(up) && b.struck.ids.length === a.struck.ids.filter((id) => kept.has(id)).length && b.struck.ids.every((id) => (w.list().find((m) => m.id === id) || {}).rewound === 'rollback'))) bad.push(['the op: the list\'s cards by name, those above by place and by line', line, b.struck, up]);
@@ -697,18 +697,19 @@ try {
       const w = able(await loaded(recs, { from: 20 })), mm = w.mm(), n = w.ops.length; mm.noteRewindPressed({ id: 'vsr-late', at: 1, lastId: w.was.get(45).id }); if (F) cutTwice(w, F);
       mm.processLive({ type: 'control_response', response: { subtype: 'success', request_id: 'vsr-late', response: { rewound: true, targetMessageUuid: recs[35].uuid } } });
       const all = F ? mm._leftRows.over(w.list()) : null, struck = Array.from({ length: F ? all.length : w.list().length }, (_, i) => (F ? all.markAt(i) : w.list()[i].rewound || null)), op = w.ops.slice(n).find((o) => o.subtype === 'rewind-answer');
-      return [op.data.taken, struck.filter(Boolean).length, struck.lastIndexOf('rollback') === w.was.get(45).at, !F || J(w.cuts) === '[true,true]'];
+      const told = (w.ops.slice(n).find((o) => o.subtype === 'rewound') || { data: {} }).data.above, last = w.was.get(45).at;   // a page is told the same end: 46 holds, and the page strikes by these places and lines
+      return [op.data.taken, struck.filter(Boolean).length, struck.lastIndexOf('rollback') === last, !F || J(w.cuts) === '[true,true]', !F || J(told) === J({ at: w.was.get(35).at, line: 35, to: last + 1, toLine: 46 }) || told];
     };
     const slow = [await tardy(null), await tardy(FL)];
-    ok(J(slow[0]) === J(slow[1]) && slow[0][0] > 5 && slow[0][1] === slow[0][0] && slow[0][2] && slow[1][3], 'an answer that comes when the last card of its moment has left as well takes back up to that card, as over the whole list, and nothing said after it', slow);
+    ok(J(slow[0]) === J(slow[1]) && slow[0][0] > 5 && slow[0][1] === slow[0][0] && slow[0][2] && slow[1][3] && slow[1][4] === true, 'an answer that comes when the last card of its moment has left as well takes back up to that card, as over the whole list, and nothing said after it; the pages are told that very end', slow);
     // A CARD OF THE HUB's OWN ON TOP OF AN OLDER PAGE: no card stands above it there and a message of the person's below, so its neighbours say nothing of it. Its row does
-    const topped = async (line, hub = HUB) => {
-      const own = chat(LONG, { 44: () => ({ type: 'mode', mode: 'default', sessionId: 'x' }) }), w = able(await loaded(own, { from: 20, stores: (s) => KINDS[NAMES[0]].fill(s, when(44) + 10000, 'from the harbour') })), r = cut(w, 60), p = press(w, line, own[195].uuid);
+    const topped = async (line, hub = HUB, { forgot = false } = {}) => {
+      const own = chat(LONG, { 44: () => ({ type: 'mode', mode: 'default', sessionId: 'x' }) }), w = able(await loaded(own, { from: 20, stores: (s) => KINDS[NAMES[0]].fill(s, when(44) + 10000, 'from the harbour') })), r = cut(w, 60), p = press(w, line, own[195].uuid); if (forgot) w.mm()._rewindPresses = [];   // sixty-four presses are kept
       const page = await ask(w, { endLine: '60', count: '16' }, true, hub), [first, next] = page.messages || [];
       return [r.ok, p.dry.ok, page.fromLine, first && kindOf(first), first && (first.rewound || null), next && next.srcLine, next && (next.rewound || null)];
     };
-    const top = [await topped(35), await topped(55)];
-    ok(J(top) === J([[true, true, 44, NAMES[0], 'rollback', 45, 'rollback'], [true, true, 44, NAMES[0], null, 45, null]]), 'a card of VibeSpace\'s own that an older page begins with wears the mark its row has: taken back with the message below it, and standing where the rewind went less far', top);
+    const top = [await topped(35), await topped(55), await topped(45), await topped(45, HUB, { forgot: true })];
+    ok(J(top) === J([[true, true, 44, NAMES[0], 'rollback', 45, 'rollback'], [true, true, 44, NAMES[0], null, 45, null], ...[0, 1].map(() => [true, true, 44, NAMES[0], null, 45, 'rollback'])]), 'a card of VibeSpace\'s own that an older page begins with wears the mark its row has: taken back with the message below it, standing where the rewind went less far, or to that very message, also where that press is not known any more', top);
 
     // THE PROGRAM's OWN ROW OF A REWIND, handed to a running list by hand (no road does it today): the cut goes over the rows as well, and the row that takes it back is heard where it names a card that left
     const byRow = async (floor, next, over = {}) => {
@@ -745,8 +746,8 @@ try {
     ok(J([x.cuts, y.dry.reason, f.reason, p.some((m) => m.inRows)]) === J([[true, true], 'target-not-found', 'target-not-found', false]) && J(await alone(bare)) !== J(one) && J(await named(bare)) !== J(hashed), 'RED (a step that shows no rows): the press, the files and the page know nothing of a message that left', { cuts: x.cuts, dry: y.dry, files: f });
     const unbound = await tardy(MUT.load('src/server/history-floor.js', changed('src/server/history-floor.js', [["['_rewindPressed', 'fold',", "['_rewindPressed', 'window',"]], 'no-bound'), 'no-bound'));   // stale-pins: kept — the red copy's own text
     ok(unbound[0] > slow[0][0] && unbound[2] === false, 'RED (the bound let go of with its card): the late answer takes back what was sent after the press', unbound);
-    const LINED = MUT.write('src/server/card-lines.js', changed('src/server/card-lines.js', [['const CUTS_WAIT_MS = 2000,', 'const CUTS_WAIT_MS = 60000,'], ['return i < 0 ? d : { ...d, taken: held.markAt(i) !== null }; });', 'return d; });']], 'by-neighbours'), 'by-neighbours', { esm: false }), beside = await topped(35, routes('by-neighbours', null, [[`const HELD = require(${J(patient)});`, `const HELD = require(${J(LINED)});`]]));
-    ok(J(beside) === J([true, true, 44, NAMES[0], null, 45, 'rollback']), 'RED (the hub\'s own card judged by its neighbours alone): it stands above the message that was taken back, as if it had not been', beside);
+    const LINED = MUT.write('src/server/card-lines.js', changed('src/server/card-lines.js', [['const CUTS_WAIT_MS = 2000,', 'const CUTS_WAIT_MS = 60000,'], ['return i < 0 ? d : { ...d, taken: held.markAt(i) !== null }; });', 'return d; });']], 'by-neighbours'), 'by-neighbours', { esm: false }), beside = await topped(45, routes('by-neighbours', null, [[`const HELD = require(${J(patient)});`, `const HELD = require(${J(LINED)});`]]), { forgot: true });
+    ok(J(beside) === J([true, true, 44, NAMES[0], 'rollback', 45, 'rollback']), 'RED (the hub\'s own card judged by its neighbours alone): it is said to be taken back with the message below it, where the cut began', beside);
     const W = able(await loaded(recs, { stores: fill, live: false })), deaf = cutTwice(able(await loaded(recs, { from: 20, stores: fill }))), whole = press(W, 35, recs[195].uuid); deaf.mm()._leftAt = () => -1; const heard = press(deaf, 35, recs[195].uuid);
     ok(heard.dry.ok && heard.dry.taken === whole.dry.taken && heard.heard.taken === 0 && !heard.struck && !deaf.list().some((m) => m.rewound), 'RED (a manager that looks for the message in its list alone): the program goes back, and here nothing is taken back', heard);
     const healed = await byRow(true, 45, { _leftAt: () => -1 });

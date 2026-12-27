@@ -47,7 +47,8 @@ const LAGGED_LIMIT_BYTES = 4 * 1024 * 1024;
  *   oldest                      the first seq still held (seq + 1 when empty)
  *   size, bytes                 what it holds
  *   cutSeq                      the number of the last rewind pushed since the epoch began (0: none), whether or not its frame is
- *                              still held: a view that is past the ring is told that it missed one
+ *                              still held: a view that is past the ring is told that it missed one. Of whichever agent; and a
+ *                              message that was replaced goes out as the same op ('superseded') and counts as one
  * }
  */
 function createOpRing({ cap = OP_RING.cap, maxBytes = OP_RING.maxBytes } = {}) {

@@ -7,7 +7,9 @@
 // no longer holds it; a page that never said it is shown counts as shown) or a turn running (session._isStreaming) keeps its tail
 // whatever its last read; a history window still open is held by session-store itself (noteJsonlView at its view-only
 // attach, dropJsonlView at the page's `view-close`, dropJsonlViews at its socket's close — r1374).
-// C3: the tick also STARTS the release of loaded histories over their budget (src/server/history-release.js) — never awaited here.
+// C3: the tick also STARTS the release of loaded histories over their budget (src/server/history-release.js) — never awaited here;
+// and the trim of long conversations' oldest cards (src/server/history-trim.js, behind history.trimWindow), the same way: where the
+// list of one begins since (its floor) is told to the kept reading here, beside the ids whose facts stand.
 // Called by src/server/memory-sampler.js's `enforce` hook (server.js hands it in, beside the census's owners).
 const ss = require('../session-store.js');
 const { shownNow } = require('../shown-clock.js');

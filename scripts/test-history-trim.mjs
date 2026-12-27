@@ -10,10 +10,17 @@
 //   §4 WHAT ENDS IT ABOVE THAT: a call that still runs, the last turn, what the search index was not sent; each gone, the next pass goes on. A place is no card that hangs together with the one above it
 //   §5 WHAT CHANGES MEANWHILE: a page without the word, the switch, the hub's stop, a list read anew, a place the file does not know, a step that throws, one that names a card that stays, a batch the search index refused; a conversation whose file is
 //      read to no end is left alone, longer each time; one that throws takes nobody's turn, and somebody who waits for a conversation goes before all of them
+//   §6 THE HUB's OWN WIRING: the memory census's minute asks for the pass and tells the kept reading where a floor is, the socket's part hands the trim the live conversations and the switch, the hub's stop
+//      reaches it; and the cards that left are held by nobody
 //   The red copies stand beside their legs.
 import './scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import v8 from 'node:v8';
+import vm from 'node:vm';
 import { checker } from './lib/check.mjs';
-import { J, mod, SS, N, FL, LINES, pool, MUT, changed, upward, when, uid, typed, said, call, result, chat, LONG, bytesTo, loaded, born, say, sigs, cardAt } from './lib/floor-hub.mjs';
+import { J, mod, read, CWD, SS, N, FL, LINES, pool, MUT, changed, upward, when, uid, typed, said, call, result, chat, LONG, bytesTo, loaded, born, say, sigs, cardAt } from './lib/floor-hub.mjs';
 
 const { ok, report } = checker(), TRIM = 'src/server/history-trim.js', T = mod(TRIM), HW = mod('src/history-weight.js'), SEARCH = mod('src/server/search-index.js'), HC = mod('src/history-census.js');
 const section = async (fn) => { try { await fn(); } catch (e) { ok(false, `the section threw, its later legs did not run: ${e && e.stack}`); } };
@@ -22,6 +29,7 @@ const section = async (fn) => { try { await fn(); } catch (e) { ok(false, `the s
 const hub = { on: true, live: new Map(), sent: () => Infinity, owes: [], facts: [], lines: [] };
 const deps = { activeSessions: hub.live, serverSetting: (k) => (k === 'history.trimWindow' ? hub.on : undefined) };
 SEARCH.use({ sentTo: (s) => hub.sent(s), noteLive: (s) => { hub.owes.push(s); } });
+const trimFacts = SS.trimFacts;   // the real one: §6
 SS.trimFacts = async (id) => { hub.facts.push(id); };
 T.wire(deps);
 const weightOf = (cards) => cards.reduce((n, m) => n + HW.recordWeight(m), 0);
@@ -212,6 +220,41 @@ try {
     const LL = mod('src/server/load-line.js'), stats = LL.stats, waits = async (of = T) => { LL.stats = () => ({ waiting: 1, inMaking: 0 }); try { return (await minute(of))[0]; } finally { LL.stats = stats; } };
     ok(await waits() === false && await waits(MUTE('no-wait', [[' || loadBusy()) break;', ') break;']])) === true, 'somebody waits for a conversation to be read: nothing is cut that minute; RED (not asked): it is');
     T.seams(); T.stop(); ok(T.tick() === null, 'after the hub\'s stop a minute asks nothing'); T.seams();
+  });
+
+  console.log('§6 THE HUB\'S OWN WIRING');
+  await section(async () => {
+    // THE MINUTE, by the memory census's own tick: it asks for the pass, and tells the kept reading where a floor is. The kept reading's own cut this time: the legs above only hear it called
+    const ENF = 'src/server/memory-enforce.js', enforce = (tag, edits) => MUT.load(ENF, changed(ENF, edits, tag), tag), heard = SS.trimFacts;
+    const minute = async (E) => {
+      const recs = chat(N6).map((r) => (r.type === 'assistant' ? { ...r, message: { ...r.message, usage: { input_tokens: 40, output_tokens: 4 } } } : r)), w = await loaded(recs, { from: 20 }), facts = () => (SS._tailFacts.of(w.conv) || { messages: [] }).messages.length;
+      await SS.warmSessionJsonlAsync(w.conv, CWD); SS.parseSessionJsonl(w.conv, CWD); const kept = await SS.letTailGo(w.conv), n = facts(); let cut = null;
+      SS.setFactsFloor(null); SS.trimFacts = (id) => (cut = trimFacts(id)); hub.live.clear(); hub.live.set(w.sid, w.session); T.seams({ window: marksFor(w, 150), journal: () => { } });
+      try { E.tick({ activeSessions: new Map(hub.live) }); const began = T.stats().passes; if (began) await T.tick(); const line = (w.session._historyFloor || { line: 0 }).line; return [kept && n === N6, began, line > 300, await cut === line && line > 0, n - facts() === line]; }
+      finally { SS.trimFacts = heard; hub.live.clear(); SS.setFactsFloor(null); SS.setFactsStanding(null); SS.setJsonlHeld(null); }
+    };
+    const asked = await minute(mod(ENF)), unasked = await minute(enforce('unasked', [['  try { historyTrim.tick(); } catch { }', '  ']])), untold = await minute(enforce('untold', [[' ss.setFactsFloor((id) => floorOf(activeSessions, id));', '']]));
+    ok(J(asked) === '[true,1,true,true,true]', 'the memory census\'s minute asks for the pass: a long conversation is cut, and its kept reading begins at the same line', asked);
+    ok(unasked[0] && unasked[1] === 0 && !unasked[2], 'RED (the minute without that line): no pass begins, nothing is cut', unasked);
+    ok(untold[0] && untold[1] === 1 && untold[2] && !untold[3] && !untold[4], 'RED (the kept reading not told where a floor is): the list is cut, its kept reading stands whole', untold);
+    // THE HANDING OVER, where the hub wires its socket: the live conversations and the switch, as they are read there
+    const WSH = 'src/ws-handler.js', given = { activeSessions: new Map(), WS_OPEN: 1, BUFFERS_DIR: path.join(os.homedir(), 'data', 'buffers'), SOCKETS_DIR: path.join(os.homedir(), 'data', 'sockets'), fs, path, os, telemetry: { record() { } }, serverNotice() { }, activeSessionsPayload: () => [], resizeSessionToMin() { }, broadcastActiveSessions() { }, broadcastToSession() { }, refreshWebuiPids() { }, readSessionMeta: () => null, writeSessionMeta() { }, readLayouts: () => ({}), writeLayouts() { }, serverSetting: (k) => (k === 'history.trimWindow' ? true : undefined) };
+    const wires = (M) => { T.wire(null); const before = T.isOn(); try { M.registerWsHandler({ _heartbeatTimer: true, clients: new Set(), on() { } }, new Proxy(given, { has: () => true, get: (t, k) => (k in t ? t[k] : undefined) })); return [before, T.isOn()]; } finally { T.wire(deps); } };
+    const wired = wires(mod(WSH)), loose = wires(MUT.load(WSH, changed(WSH, [["  require('./server/history-trim.js').wire({ activeSessions, serverSetting });", '  ']], 'loose'), 'loose'));
+    ok(J([wired, loose]) === '[[false,true],[false,false]]', 'the socket\'s part of the hub hands the trim its switch; RED (without that line): it is off for good, whatever the switch says', { wired, loose });
+    // THE STOP: in the hub's own shutdown(), before anything is waited for there
+    const STOP = "try { require('./src/server/history-trim.js').stop(); } catch { }", stops = (t) => { const i = t.indexOf('function shutdown() {'), j = t.indexOf('function shutdownNow() {'), c = i >= 0 && j > i ? t.slice(i, j) : '', k = c.indexOf(STOP); return k >= 0 && k < c.indexOf('settleInFlight(') && !c.slice(c.lastIndexOf('\n', k) + 1, k).includes('//'); };
+    ok(stops(read('server.js')) && !stops(changed('server.js', [[STOP, '']], 'no-stop')) && !stops(changed('server.js', [[STOP, `// ${STOP}`]], 'said-only')), 'the hub\'s stop reaches the trim before it waits for anything; RED (the line gone, or in a comment)');
+    // WHAT LEFT IS GONE: the rows and the file stand for those cards, and nobody holds them any more
+    v8.setFlagsFromString('--expose-gc'); const gc = vm.runInNewContext('gc'), stand = (refs) => refs.filter((r) => r.deref() !== undefined).length;   // in a call of its own: no frame that waits holds a card it asked about
+    const freed = async (of = T) => {
+      const w = await loaded(chat(N6), { from: 20 }), n = w.list().length, refs = (() => w.list().map((m) => new WeakRef(m)))(), why = await trim(w, { of }), left = refs.slice(0, n - w.list().length); let k = 0, still = left.length;
+      for (; still && k < 100; k++) { await new Promise((r) => { setImmediate(r); }); gc(); still = stand(left); }
+      return { why, left: left.length, still, turns: k };
+    };
+    const free = await freed(), KEEPS = MUTE('keeps', [['  const mm = session._normalizer, done = {', '  globalThis.__vsLeft = session._normalizer.messages.slice(); const mm = session._normalizer, done = {']]), held = await freed(KEEPS); delete globalThis.__vsLeft;
+    ok(free.why === null && free.left > 200 && free.still === 0, `the ${free.left} cards that left are held by nobody, ${free.turns} turn(s) of the loop later`, free);
+    ok(held.left > 200 && held.still === held.left, 'RED (one that keeps the list it cut): they all stand', held);
   });
 } catch (e) { ok(false, `the suite threw: ${e && e.stack}`); } finally { try { pool.close(); } catch { } }
 report();

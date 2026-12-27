@@ -39,6 +39,8 @@
 import './scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
 import fs from 'node:fs';
 import path from 'node:path';
+import v8 from 'node:v8';
+import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { scratch, anchored } from './scratch.mjs';
@@ -57,7 +59,7 @@ const MUT = mutantCopies('card-lines', REPO);
 const CX = require(path.join(REPO, 'src/adapters/codex.js'));
 const SS = require(path.join(REPO, 'src/session-store.js'));
 const CL = require(path.join(REPO, 'src/server/card-lines.js'));
-const { createMessageManager } = require(path.join(REPO, 'src/normalizers.js')), HOMES = require(path.join(REPO, 'src/card-homes.js')), GC = require(path.join(REPO, 'src/group-card.js'));
+const { createMessageManager } = require(path.join(REPO, 'src/normalizers.js')), HOMES = require(path.join(REPO, 'src/card-homes.js')), GC = require(path.join(REPO, 'src/group-card.js')), { RECORD_KEY } = require(path.join(REPO, 'src/message-manager.js'));
 const realFolds = CX.transcriptFoldsAsync;
 CX.transcriptFoldsAsync = async (fp, backend, q, sent) => CX.transcriptFolds(fp, backend, q, sent);   // the fold op in this process (the worker's own function)
 
@@ -1295,6 +1297,11 @@ try {
     const lampAt = GC.recordedKeyOf(POSTED, WORDS), half = GC.recordedKeyOf(`${'x'.repeat(119)}\u{1f3ee}${'y'.repeat(200)}`, 'x'), short = GC.recordedKeyOf('  lit  ', 'lit');
     ok(lampAt.b.at === POSTED.indexOf(WORDS) && lampAt.v === WORDS.slice(0, 120) && lampAt.b.len === POSTED.length && half.v === 'x'.repeat(119) && J([short.v, short.b.at, short.b.len]) === '["lit",0,3]' && GC.recordedKeyOf('   ') === null && GC.recordedKeyOf(null) === null,
       'the key of a posted text: a stretch of it that begins with the card\'s own words, its length and its hash; none of an empty one', { lampAt, half, short });
+    // …and it is a copy: a slice would keep the whole text it was cut from, for as long as the card stands
+    v8.setFlagsFromString('--expose-gc'); const gc = vm.runInNewContext('gc'), turns = async () => { for (let k = 0; k < 5; k++) { await new Promise((r) => { setImmediate(r); }); gc(); } return process.memoryUsage().heapUsed; };
+    const kept = async (M) => { const h0 = await turns(), key = (() => M.recordedKeyOf('pier '.repeat(1600000), 'pier'))(); /b(.)d/.exec('a bid'); return [key.v.length, Math.round(((await turns()) - h0) / 1048576)]; };   // the engine holds the subject of its last match: another one
+    const small = await kept(GC), whole = await kept(MUT.load('src/group-card.js', anchored(read('src/group-card.js'), 'return { v: flat(t.slice(at, end)),', 'return { v: (t.slice(at, end)),', 'slice'), 'slice'));
+    ok(small[0] === 120 && small[1] < 3 && whole[0] === 120 && whole[1] > 5, `the key of a text of eight million characters keeps its 120 alone (${small[1]} MB of the heap); RED (a slice of it): ${whole[1]} MB stay`, { small, whole });
     ok(GC.holdsRecorded(`${POSTED.slice(0, 40)}${POSTED}`, lampAt) && GC.holdsRecorded(`${WORDS}\n${POSTED}`, lampAt) && !GC.holdsRecorded(WORDS, lampAt) && !GC.holdsRecorded(POSTED.slice(0, -1), lampAt) && !GC.holdsRecorded(POSTED, null), 'a text holds it where the whole of it stands in it, wherever; its words alone, or all but its end, are not it');
 
     // THE PLACING: a turn that another agent opened (told with its end), a message posted into a turn, a change published
@@ -1307,7 +1314,8 @@ try {
       return { mm, told, tool, end, posted, pull, peers, session: { _normalizer: mm, backend: 'claude', backendSessionId: SID11, cwd: CWD, _residentStart: { ino: st11.ino, dev: st11.dev, byte: 0 } } };
     };
     const ADA = { kind: 'peer', name: 'Ada', body: 'come quick', msg_id: 'pm-11' }, all = hub11();
-    all.tool(0); all.end(ADA); all.posted(); all.tool(1); all.pull(); all.end(); await CL.place(all.session);
+    all.tool(0); all.end(ADA); all.posted(); all.tool(1); all.pull(); all.end(); const keys11 = () => all.peers().map((m) => (m[RECORD_KEY] || { k: null }).k), looked = keys11(); await CL.place(all.session);
+    ok(J([looked, keys11()]) === '[["p","w",null],[null,null,null]]', 'what a message\'s record is looked for by goes once its line is known', [looked, keys11()]);
     const seen11 = all.peers().map((m) => [!Number.isInteger(m.srcLine), HOMES.fileLine(m)]);
     ok(J(seen11) === J([[true, 1], [true, 3], [true, 5]]) && all.told.length === 2 && all.told.every((id) => id.includes(':t:toolu_g')), 'at a turn\'s end each learns its record\'s line beside itself: it stands where it stood, and the pages hear of the calls\' lines alone', { seen11, told: all.told });
     // its record opened the turn, whose first card has its line already: the walk begins above that one

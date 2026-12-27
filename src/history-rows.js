@@ -274,9 +274,9 @@ class Held {
   /** the cut, and an older page's cards (both below) */
   cut(by, how) { return cutOver(this, by, how); }
   page(cards) { return strikePage(this, cards); }
-  /** WHAT OF A CUT LIES ABOVE THE LIST, as the pages are told it, who hold such cards by their place or by their line: from the first card taken back there (`at`, `line`) up to where
-   *  the list begins (`to`, `toLine`). A card of no record says no line: that of the next one that has one, for the page's cards of no line go with those beside them. null: nothing */
-  above(c) { return c && c.row >= 0 ? { at: c.row, line: this.lineFrom(c.row), to: this.rows.n, toLine: this.lineFrom(this.rows.n) } : null; }
+  /** WHAT OF A CUT LIES ABOVE THE LIST, as the pages are told it, who hold such cards by their place or by their line: from the first card taken back there (`at`, `line`) up to the place
+   *  behind the last one (`to`, `toLine`): where the list begins, or before it, where the cut had an end of its own there (an answer that came late takes nothing said after the press). A card of no record says no line: that of the next one that has one, for the page's cards of no line go with those beside them. null: nothing */
+  above(c) { return c && c.row >= 0 ? { at: c.row, line: this.lineFrom(c.row), to: c.rowEnd, toLine: this.lineFrom(c.rowEnd) } : null; }
   /** the mark at a position ('rollback', 'superseded'), or null */
   markAt(i) { const m = this.cardAt(i); return (m ? m.rewound : i >= 0 && i < this.rows.n ? kindOf(this.rows.marks[i]) : null) || null; }
   /** taken back, wherever it stands: a card owed is marked with its row. → did it change */
@@ -301,13 +301,13 @@ function saidOrder(held) {
 }
 /** THE CUT A REWIND MAKES, over positions: src/rewind-cut.js `cutOf` word for word (the order, the anchor, what stands behind it, the batch, the bound,
  *  the twin, the message its answer took back already, the summary that stands), without a list of all that went. `strike` = the mark to set in the same walk, or null: only asked.
- *  → { placed, already, from, end, taken, prompts, turns, first, row, ids }: `row` = the first ROW taken back, by its position (-1: none); `from`, `end` = the places in the order things were said, which are the positions where
+ *  → { placed, already, from, end, taken, prompts, turns, first, row, rowEnd, ids }: `row` = the first ROW taken back, by its position (-1: none), `rowEnd` = the place behind the last one; `from`, `end` = the places in the order things were said, which are the positions where
  *  nothing was said above the list, and behind a bound `end` is no place but `from` and how many cards the bound leaves; `first` = the first card taken back, { at: its position, uuid, line }: its record
  *  by its uuid (a batch's earlier member: the batch's), and its OWN line, or null where it was not learnt: the caller asks the file for that
  *  record and never takes the next card's line, which would leave this one standing on a page. `ids` = the CARDS taken back that the hub
  *  still holds. */
 function cutOver(held, { targetUuid = null, leafUuid = undefined, untilId = null, madeUuid = null } = {}, { strike = null } = {}) {
-  const out = { placed: false, already: false, from: -1, end: -1, taken: 0, prompts: 0, turns: 0, first: null, row: -1, ids: [] };
+  const out = { placed: false, already: false, from: -1, end: -1, taken: 0, prompts: 0, turns: 0, first: null, row: -1, rowEnd: -1, ids: [] };
   const order = saidOrder(held), at = (k) => held.at(order ? order[k] : k), by = (w) => (i) => { const m = held.at(i); return m.uuid === w.uuid && !(w.standing && m.rewound); };
   const find = (w) => (!order ? held.find(w) : w.last ? order.findLastIndex(by(w)) : order.findIndex(by(w)));   // a record's place in that order
   let from = -1;
@@ -327,7 +327,7 @@ function cutOver(held, { targetUuid = null, leafUuid = undefined, untilId = null
   const take = (m, i) => {
     if (m.rewound || m.noticeKind === 'rewound' || (isSummary(m) && !(isText(targetUuid) && m.uuid === targetUuid))) return;
     if (!out.taken++) out.first = { at: i, uuid: m.batchOf || m.uuid || null, line: Number.isFinite(m.srcLine) ? m.srcLine : null };
-    if (i < held.rows.n && out.row < 0) out.row = i;
+    if (i < held.rows.n) { if (out.row < 0) out.row = i; out.rowEnd = i + 1; }
     if (isPersonPrompt(m)) out.prompts++;
     if (startsATurn(m)) out.turns++;
     if (held.cardAt(i)) out.ids.push(m.id);

@@ -176,7 +176,7 @@ const saysCut = (c) => !!c && c.noticeKind === 'rewound';
  *  page's first card of its line or a later one, and above the cards of no line next to that one which are not older (a card its converter gives none).
  *  A REWIND's NOTICE right above that place (its row says no time, so the card stands behind it): the card goes above it, taken back with
  *  the rest, unless a press known to be this notice's says that the card came after it. A card that stands among what a rewind took back
- *  wears its mark: `person(card)` = is it a person's message, which is where a cut begins; `summary(card)` = is it a compaction's summary, which stands
+ *  wears its mark: `begins(card)` = is a cut known to have begun at this very message (one a page begins with has only the message below to go by); `summary(card)` = is it a compaction's summary, which stands
  *  unmarked inside a cut (src/rewind-cut.js isSummary) and says nothing of what stands beside it: the next card on that side is asked. A due that says itself whether it was
  *  taken back (`taken`: the hub has a row of the card) is believed: at a page's edge its neighbours may say nothing.
  *  THOSE KEPT AS THEY ARE STAND IN THE ORDER THE LIST HAD THEM (`seat`: their place in it), whatever their clocks say: a message typed first and never run stood below the turn's
@@ -189,7 +189,7 @@ function inOrder(dues) {
   const own = dues.filter(seated).sort((a, b) => a.pos - b.pos || a.seat - b.seat).map((d) => (up = up && up.pos === d.pos ? { ...d, at: Math.max(d.at, up.at), came: Math.max(d.came, up.came) } : d));
   return [...dues.filter((d) => !seated(d)), ...own].sort((a, b) => a.pos - b.pos || a.at - b.at);
 }
-function layIn(cards, dues, { presses = [], person = () => false, summary = () => false } = {}) {
+function layIn(cards, dues, { presses = [], begins = () => false, summary = () => false } = {}) {
   const pairs = [], ts = (c) => (c && Number(c.ts)) || 0, says = saysCut;
   const speaks = (k, step) => { while (cards[k] && !struck(cards[k]) && summary(cards[k])) k += step; return cards[k]; };
   const asked = presses.slice().sort((x, y) => x.at - y.at).filter((p, n, all) => !p.target || all.findIndex((q) => q.target === p.target) === n);   // a message taken back twice draws one notice
@@ -216,7 +216,7 @@ function layIn(cards, dues, { presses = [], person = () => false, summary = () =
       if (after || (press && d.came > press.at)) break;
     }
     const prev = cards[i - 1], next = cards[i];
-    const above = speaks(i - 1, -1), below = speaks(i, 1), taken = typeof d.taken === 'boolean' ? d.taken : !says(d.card) && (cut || (above ? struck(above) && (!below || struck(below) || says(below)) : struck(below) && !person(below)));   // a rewind's own notice says what was taken back, and never goes with it
+    const above = speaks(i - 1, -1), below = speaks(i, 1), taken = typeof d.taken === 'boolean' ? d.taken : !says(d.card) && (cut || (above ? struck(above) && (!below || struck(below) || says(below)) : struck(below) && !begins(below)));   // a rewind's own notice says what was taken back, and never goes with it
     const card = { ...d.card, turnIndex: turnAt(prev, next), ...(taken ? { rewound: 'rollback' } : {}) };
     if (seated(d)) SEATS.set(card, d.seat);
     pairs.push([i, card]);

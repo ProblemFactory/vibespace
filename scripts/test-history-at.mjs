@@ -335,8 +335,8 @@ console.log('§5b EVERY ASK CARRIES ITS OWN RECORD (主开发 r10016 (a); every 
 
 console.log('§6 E8 CUT (i) (主开发 r14499): THE TRIMMED COUNT IN EVERY POSITION; THE FORK\'S PLACE ABSENT BY NAME');
 {
-  // a real claude manager over 40 turns, and its twin cut at a turn edge by THE STEP (src/server/history-floor.js cutHead; no product code
-  // calls it yet: cut (ii), unit 14): every position the twin says is the one the whole says — total, the offset of a page, a turn row's start, a search hit, a
+  // a real claude manager over 40 turns, and its twin cut at a turn edge by THE STEP (src/server/history-floor.js cutHead; its caller
+  // in the product is the trim, src/server/history-trim.js): every position the twin says is the one the whole says — total, the offset of a page, a turn row's start, a search hit, a
   // create's `at`, a move's `from`/`to`, a pending ask's msgIndex (claude's own list and the generic road codex and ACP take). RED: the
   // same twin in the release's form (positions as list indices, the total the list's length) — each position moves back
   const recs8 = []; for (let i = 0; i < 40; i++) recs8.push(...turn(200 + i));

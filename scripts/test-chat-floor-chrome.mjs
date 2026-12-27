@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // A LIST THAT BEGINS LATER THAN ITS CONVERSATION, IN A REAL PAGE (row B-54e3, r16897 «the browser walk»). A throwaway hub in a git worktree (own
-// data/, a scratch HOME) over a stand-in `claude`, and headless chrome over raw CDP, read with a real wheel. Nothing in the product lets go of a
-// list's oldest cards yet, so this run's copy of server.js has a door at its end: a line put into data/cut.ask has the hub lay its cards' lines (src/server/card-lines.js
+// data/, a scratch HOME) over a stand-in `claude`, and headless chrome over raw CDP, read with a real wheel. The product lets go of a
+// list's oldest cards at a minute of its own, behind a switch that is off (src/server/history-trim.js), so this run's copy of server.js has a door at its end: a line put into data/cut.ask has the hub lay its cards' lines (src/server/card-lines.js
 // place, as at a turn's end) and take its own step (src/server/history-floor.js cutHead) on the open conversation. The hub holds a conversation whole only once a page has
 // attached to its running program, so the page is loaded once more behind each start. The conversations are made up: message k says «Question k» or «Answer k», so the numbers on the page say what is missing or stands twice.
 //   ① the list is cut under an open window; up past the cut to the first message and down to the last: at every turn of the wheel the numbers go up by one.

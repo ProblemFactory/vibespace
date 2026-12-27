@@ -1,7 +1,7 @@
 // A HUB'S LIST THAT BEGINS AT A FLOOR (E8 cut (ii); lane lg-vault-file, 主开发 r16307 / r16897), for the suites of its two halves: test-history-floor (the hub's) and
 // test-chat-floor (the page's). Made-up claude transcripts, the product's own load and live feed (src/normalizers.js), its own placing of lines
 // (src/server/card-lines.js), its own two routes of a history (src/routes/sessions.js) over the REAL transcript service and its pool's workers, and THE STEP that sets
-// a floor (src/server/history-floor.js), called as unit 14 will call it. A suite imports ../scratch.mjs before this file (§113).
+// a floor (src/server/history-floor.js), called as the trim calls it (src/server/history-trim.js; that one's own suite is test-history-trim). A suite imports ../scratch.mjs before this file (§113).
 import { anchored } from '../scratch.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -162,7 +162,7 @@ export const lineOf = (w, m) => {
 export const sig = (w, m) => { const k = kindOf(m), l = k ? -1 : lineOf(w, m); return J(k ? [k, m.ts, m.content, m.rewound || null] : [l < 0 ? m.noticeKind || m.role : l, m.rewound || null]); };
 export const sigs = (w, cards) => (cards || []).map((m) => sig(w, m));
 
-// ── THE STEP, as unit 14 will call it: the card at a line, that line, its byte, the file it was read from ──
+// ── THE STEP, as the trim calls it: the card at a line, that line, its byte, the file it was read from ──
 export const cardAt = (w, line) => w.list().find((m) => !kindOf(m) && m.srcLine === line) || null;
 export const askFor = (w, line) => { const c = cardAt(w, line); return { id: c ? c.id : 'none', line, byte: bytesTo(w.recs, line), ino: w.st.ino, dev: w.st.dev }; };
 export const cut = (w, line, F = FL) => F.cutHead(w.session, askFor(w, line));

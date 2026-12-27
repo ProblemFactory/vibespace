@@ -964,6 +964,19 @@ function byRow(mm, due) {
   const rows = mm._leftRows, held = rows && rows.over(mm.messages);
   return !rows ? due : due.map((d) => { const i = rows.findId(d.card.id); return i < 0 ? d : { ...d, taken: held.markAt(i) !== null }; });
 }
+/** DID A CUT BEGIN AT THIS MESSAGE of the page, as far as the hub knows? A card that a page begins with has none above it: it stands where the message below was the one gone back to, and went with it where the cut
+ *  began farther up. The presses the hub heard say it: the last one on this very message, and of each later one that it went back to a message below it (on this page, or in the list). A later one on a message nobody
+ *  here knows the place of may have gone farther up, and so may a cut no press is known of: then no, and the card goes by the message below it, as it always did */
+function cutBegins(mm, page) {
+  const presses = mm._rewindPresses || [], nameOf = (m) => m.batchOf || m.uuid;
+  return (m) => {
+    const here = presses.findLast((p) => p.target && p.target === nameOf(m));
+    if (!here) return false;
+    const later = new Set(presses.filter((p) => p.at > here.at).map((p) => p.target || p));
+    for (const cards of [page.slice(page.indexOf(m) + 1), mm.messages]) for (const c of cards) { if (!later.size) return true; later.delete(nameOf(c)); }
+    return !later.size;
+  };
+}
 function ownCards(mm, cards, { from = 0, to = 0, end = 0, backend = 'claude', gone = '', session = null } = {}) {
   if (loading(session) && Array.isArray(cards) && cardUuidOf(backend)) return { messages: cards, ownCards: 'unread' };
   if (!mm) return { messages: cards, ...(wentAway(gone) ? { ownCards: 'unread' } : {}) };   // whatever the page's lines: the load's own start went with it
@@ -973,7 +986,7 @@ function ownCards(mm, cards, { from = 0, to = 0, end = 0, backend = 'claude', go
   const lays = (pos) => pos <= to && (pos > from || (pos === 0 && from === 0));
   const due = duesAt(mm, end, (pos, d) => lays(pos) || (pos > to && d.after < to - 1));
   const { cards: page, dues } = HOMES.ownOn(cards, byRow(mm, require('../normalizers.js').drawDues(mm, due, backend)), { lays, knows: listed(mm) });
-  const pairs = [...HOMES.layIn(page, dues, { presses: mm._rewindPresses || [], person: ({ rewound, ...m }) => isPersonPrompt(m), summary: isSummary }), ...(to > end ? HOMES.layHeld(page, mm.messages, { head: from <= end }) : [])];
+  const pairs = [...HOMES.layIn(page, dues, { presses: mm._rewindPresses || [], begins: cutBegins(mm, page), summary: isSummary }), ...(to > end ? HOMES.layHeld(page, mm.messages, { head: from <= end }) : [])];
   return { messages: HOMES.putIn(page, pairs), ...(duesUnread(mm, end) && from < end ? { ownCards: 'unread' } : {}) };
 }
 /** THE SEARCH reads them too (`page`: one page of its answer, changed in place): a hit under the last line above the card, so that the jump to it
@@ -1108,7 +1121,7 @@ async function landing(session, { ids = null, prefix = null, background = false,
   for (const [i, line] of Object.entries(ans.lines || {})) {
     const a = asks[Number(i)], card = a && mm.messageIndex && mm.messageIndex.get(a.id);
     if (!card || HOMES.fileLine(card) !== null || (owedNow.has(card.id) && !isCall(card)) || !Number.isInteger(line)) continue;   // it moved, is owed now or was placed meanwhile
-    if (a.beside) { HOMES.setRecordLine(card, line); continue; }   // the hub's own knowledge: no page is told a line this card does not stand at
+    if (a.beside) { HOMES.setRecordLine(card, line); if (card[RECORD_KEY]) card[RECORD_KEY] = null; continue; }   // the hub's own knowledge: no page is told a line this card does not stand at; what its record was looked for by goes
     if (a.rekey && !rekeyStill) continue;   // S5: an older page came during the walk — the typed message keeps its id and no line
     card.srcLine = line;
     if (owedNow.has(card.id)) waits = true;

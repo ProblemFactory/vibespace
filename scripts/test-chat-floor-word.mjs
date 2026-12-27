@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // THE WORD OF A PAGE THAT READS ABOUT A FLOOR (E8 cut (ii), unit 12, the last of it; 主开发 r16897 (2d); row B-54e3; lane lg-vault-file). `history-floor` among the caps of an attach or a
 // create is the BUNDLE's promise that it reads that the hub's list may begin later than the conversation: the hub lets no card go while a page without it holds the conversation
-// (src/server/history-floor.js wordlessSince; the cut itself is unit 14's). In-process, over the hub's own route and mark. THE WORD IS NEVER PICKED ALONE: §2 reads, where the caps say it, that
+// (src/server/history-floor.js wordlessSince; the cut itself is the trim's, src/server/history-trim.js). In-process, over the hub's own route and mark. THE WORD IS NEVER PICKED ALONE: §2 reads, where the caps say it, that
 // every road which meets a floor stands. A hole found once it shipped is cured by a NEW word: the hub reads one constant, and who says the old one is then a page without it.
 // WHAT §2 DOES NOT SEE: it asks for a line of text, not for what it does or who calls it. The roads themselves are walked, and those that are in no row here (a search hit, the waiting question,
 // the item of For you, a View History, a window's first page), in test-chat-floor, test-chat-floor-down and, in a browser, test-chat-floor-chrome; a phone, a fork, an export are walked by none.
