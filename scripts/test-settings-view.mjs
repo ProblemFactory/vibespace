@@ -564,7 +564,7 @@ console.log('§13 a typed number is saved on Enter / blur only, its row says «N
     {
       const page = async (SM, { said, ok: landed = true, late = null, then = null, aside = null, back = null }) => {
         const f0 = globalThis.fetch, hub = { [PATH]: 30, [HOT]: 9 }, A2 = new SM(); let post = null; A2.applyRemote({ ...hub });
-        globalThis.fetch = (url, o = {}) => (back && o.method !== 'POST' ? Promise.resolve({ ok: true, status: 200, json: async () => ({ ...hub, ...back }) }) : o.method === 'POST' ? new Promise((r) => { post = { names: (o.headers || {})['X-Settings-Rows'], body: JSON.parse(o.body), r }; }) : f0(url, o));
+        globalThis.fetch = (url, o = {}) => (back && o.method !== 'POST' ? Promise.resolve({ ok: true, status: 200, json: async () => JSON.parse(JSON.stringify({ ...hub, ...back })) }) : o.method === 'POST' ? new Promise((r) => { post = { names: (o.headers || {})['X-Settings-Rows'], body: JSON.parse(o.body), r }; }) : f0(url, o));
         try {
           A2.set(PATH, 50); await advance(600); for (const s of said) A2.applyRemote({ ...hub, ...s });
           post.r(landed ? { ok: true, status: 200, json: async () => ({ success: true, spend: SA.budgetLimits((k) => post.body[k]), ...(aside ? { refused: { [PATH]: { code: aside } } } : {}) }) } : { ok: false, status: 503, json: async () => ({ error: 'no', code: 'settings_not_written' }) }); await flush();
@@ -589,13 +589,26 @@ console.log('§13 a typed number is saved on Enter / blur only, its row says «N
       const stay = await words(SettingsManager), over = await words(O8.SettingsManager), stored = `${PATH}: 80 (80), 9, idle`;
       ok(stay[0] === `${PATH}: 50 (30), 5, refused` && stay[1] === stay[0] && stay[2] === stored && stay[3] === stored, 'r18412 …it stays as typed too where another page\'s change of another row comes after the answer, and at the read of a page that was away; a change of that very row is shown and ends the refusal', JSON.stringify(stay));
       ok(over[0] === `${PATH}: 30 (30), 5, refused` && over[1] === over[0], 'r18412 CONTROL: the stored value is drawn over what was typed, beside a refusal of something that no longer stands there — RED', JSON.stringify(over));
-      // …and the next save of another row carries the stored value of that one, never what was refused: the row keeps its words and its refusal. A row that was set again while the save before it was out is carried as it is shown, however that one ended
+      // a row that somebody set back to its default is in the page's copy alone; what the person sets while the page reads again is theirs
+      const D = S.SETTINGS_SCHEMA[HOT].default, P0 = S.SETTINGS_SCHEMA[PATH].default, away = async (SM) => [await page(SM, { said: [], back: { [PATH]: 50, [HOT]: undefined } }), await page(SM, { said: [], back: { [PATH]: undefined }, aside: 'not-https' })];
+      const during = async (SM) => {
+        const f0 = globalThis.fetch, A5 = new SM(); let get = null, post = null; A5.applyRemote({ [HOT]: 9 });
+        globalThis.fetch = (url, o = {}) => (o.method === 'POST' ? new Promise((r) => { post = JSON.parse(o.body); r({ ok: true, status: 200, json: async () => ({ success: true }) }); }) : new Promise((r) => { get = () => r({ ok: true, status: 200, json: async () => ({ [HOT]: 5 }) }); }));
+        try { const read = A5.refetch(); A5.set(PATH, 70); get(); await read; const shown = A5.get(PATH); await advance(600); await flush(); return `${shown}, ${A5.get(HOT)}, carried ${post[PATH]}`; } finally { globalThis.fetch = f0; }
+      };
+      const B8 = await import(pathToFileURL(M8.write('src/lib/settings.js', editAnchor(editAnchor(src8, 'of new Set([...Object.keys(this._values), ...Object.keys(fresh)])) {\n        if (aside', 'of Object.keys(fresh)) {\n        if (aside', 'src/lib/settings.js'), 'if (aside.includes(path) || this._dirty.has(path) || this._inflight.has(path) || ', 'if (aside.includes(path) || ', 'src/lib/settings.js'), 'one-side', { esm: true })).href);
+      const N8 = await import(pathToFileURL(M8.write('src/lib/settings.js', editAnchor(src8, 'if (aside.includes(path) || this._dirty.has(path) || this._inflight.has(path) || ', 'if (aside.includes(path) || ', 'src/lib/settings.js'), 'over-the-hand', { esm: true })).href);
+      const both = await away(SettingsManager), one = await away(B8.SettingsManager), mine = await during(SettingsManager), lostHand = await during(N8.SettingsManager);
+      ok(both[0] === `${PATH}: 50 (50), ${D}, saved` && both[1] === `${PATH}: ${P0} (${P0}), 9, idle` && D !== 9 && P0 !== 50, 'r18453 a page that was away hears of a row that somebody set back to its default, and so of one whose typed value was refused: the default is shown and the refusal is gone', JSON.stringify(both));
+      ok(one[0] === `${PATH}: 50 (50), 9, saved` && one[1] === `${PATH}: 50 (${P0}), 9, idle`, 'r18453 CONTROL (only the rows that the hub holds are walked): the old value stays, and a refused one with no word beside it — RED', JSON.stringify(one));
+      ok(mine === '70, 5, carried 70' && lostHand.endsWith('carried undefined'), 'r18453 what the person sets while the page reads the settings again is kept and saved (RED: the read takes it back, and it is never saved)', JSON.stringify({ mine, lostHand }));
+      // …and the next save of another row carries the stored value of that one, never what was refused: the row keeps its words and its refusal. A row that was set again while the save before it was out is carried as it is shown, however that one ended, and the word on it is its own save's
       const next = async (SM, first) => {
         const f0 = globalThis.fetch, hub = { [PATH]: 30, [HOT]: 9 }, A3 = new SM(), posts = []; A3.applyRemote({ ...hub });
         globalThis.fetch = (url, o = {}) => (o.method === 'POST' ? new Promise((r) => { posts.push({ body: JSON.parse(o.body), r: (b) => r({ ok: b.success === true, status: b.success ? 200 : 500, json: async () => b }) }); }) : f0(url, o));
         try {
-          A3.set(PATH, 50); await advance(600); if (first === 'set again') A3.set(PATH, 60);
-          posts[0].r(first === 'refused' ? { success: true, refused: { [PATH]: { code: 'not-https' } } } : { error: 'no' }); await flush(); if (first === 'refused') A3.set(HOT, 5);
+          A3.set(PATH, 50); await advance(600); if (first !== 'refused') A3.set(PATH, 60); if (first === 'refused, the next one out' || first === 'refused, heard last') await advance(600); if (first === 'refused, heard last') { posts[1].r({ success: true }); await flush(); }
+          posts[0].r(first !== 'set again' ? { success: true, refused: { [PATH]: { code: 'not-https' } } } : { error: 'no' }); await flush(); if (first === 'refused') A3.set(HOT, 5);
           await advance(600); posts[1].r({ success: true }); await flush(); A3.applyRemote({ ...hub, ...(first === 'refused' ? { [HOT]: 5 } : { [PATH]: posts[1].body[PATH] }) });
           return `carried ${posts[1].body[PATH]}: ${A3.get(PATH)}, ${A3.saveStateOf(PATH)}`;
         } finally { globalThis.fetch = f0; }
@@ -604,6 +617,9 @@ console.log('§13 a typed number is saved on Enter / blur only, its row says «N
       const kept = await next(SettingsManager, 'refused'), again = await next(SettingsManager, 'set again'), lost = await next(R8.SettingsManager, 'refused'), old = await next(R8.SettingsManager, 'set again');
       ok(kept === 'carried 30: 50, refused' && again === 'carried 60: 60, saved', 'r18412 another row\'s save carries the stored value of a row that was set aside, which keeps its words and its refusal; a row set again while its first save was out and then failed is carried as it is shown', JSON.stringify({ kept, again }));
       ok(lost.startsWith('carried 50: ') && !lost.endsWith('refused') && old.startsWith('carried 30: '), 'r18412 CONTROL: carried as typed, the refusal is gone though nobody set the row; the failed save before it takes the new value out of the next one — RED', JSON.stringify({ lost, old }));
+      const G8 = await import(pathToFileURL(M8.write('src/lib/settings.js', editAnchor(src8, 'if (!this._dirty.has(p) && this._inflight.get(p) === (carried.includes(p) ? mySeq : undefined)) this._refused.set(', 'this._refused.set(', 'src/lib/settings.js'), 'the-older-word', { esm: true })).href);
+      const good = async (SM) => [await next(SM, 'refused, the next one waits'), await next(SM, 'refused, the next one out'), await next(SM, 'refused, heard last')], its = 'carried 60: 60, saved', kind = await good(SettingsManager), older = await good(G8.SettingsManager);
+      ok(kind.every((x) => x === its) && older.every((x) => x === 'carried 60: 60, refused'), 'r18453 a refused address, and a good one typed before the refusal came: stored, and the row says so, whether its save waited by then, was out, or was answered already (RED: it goes on saying that the stored one is kept)', JSON.stringify({ kind, older }));
       ok(aside === `${PATH}: 50 (30), 5, refused` && wiped === `${PATH}: 30 (30), 5, refused`, 'r18412 a value that the server set aside while another page\'s change landed: what was typed stays in the field beside its refusal (RED: the stored one is drawn over it)', JSON.stringify({ aside, wiped }));
     }
     const sm5 = new SettingsManager();

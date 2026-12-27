@@ -2188,7 +2188,6 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
         keeper: browserKeeper, activeSessions, userTodos, serverSetting,
         sessionKeyFor: (s, id) => (sessionStatusKey ? sessionStatusKey(s, id) : null),
         feedCard: (session, block) => N.feedProposalCard(session, block),
-        patchSettings: (patch) => persistenceRouter.patchSettings(patch),
         tell: ({ sessionId, browserKey, text, pressed }) => (browserHandback ? browserHandback.tellProposal({ sessionId, browserKey, text, pressed }) : { told: 'failed' }),   // lane owner-press-attended r3: + the Approve's press
         pinConversation: ({ sessionId, profileId }) => {
           const RB = require('../routes/browser');

@@ -184,13 +184,12 @@ class SettingsManager {
       this._liftHeld();   // B-225b: a hold this page met is over — the rows it refused read the stored value again
       this._live = null;   // r2: a refetch is the server's state — our last echo is no longer the source
       this._emitAllMarks();
-      for (const [path, val] of Object.entries(fresh)) {
-        if (aside.includes(path)) continue;
-        if (JSON.stringify(this._values[path]) !== JSON.stringify(val)) {
-          const old = this._values[path];
-          this._values[path] = val;
-          this._notify(path, val, old);
-        }
+      // the rows of both sides (主开发 r18453): one that somebody set back to its default meanwhile is in this page's copy alone. What the person set while this read was on its way is theirs, its own save follows
+      for (const path of new Set([...Object.keys(this._values), ...Object.keys(fresh)])) {
+        if (aside.includes(path) || this._dirty.has(path) || this._inflight.has(path) || JSON.stringify(this._values[path]) === JSON.stringify(fresh[path])) continue;
+        const old = this.get(path);
+        if (path in fresh) this._values[path] = fresh[path]; else delete this._values[path];
+        this._notify(path, this.get(path), old);
       }
       this._dropStoredFailed();
     } catch { }
@@ -424,7 +423,7 @@ class SettingsManager {
     this._dirty.clear();
     for (const p of carried) this._inflight.set(p, mySeq);
     this._emitSave(carried);
-    let landed = false, silent = false, heldNow = null;
+    let landed = false, silent = false, heldNow = null; const aside = new Set();
     // the rows this save changes, named (row B-574d): the server lays them alone on what is on its way there. Too many for a header: the whole copy, as ever
     const names = carried.map(encodeURIComponent).join(','), named = names.length <= 6000 ? { 'X-Settings-Rows': names } : {};
     // Write to server
@@ -449,8 +448,11 @@ class SettingsManager {
         if (j && j.spend && typeof j.spend === 'object') this._live = { spend: j.spend };
         // B-ddf3 unit 2 (r1407 (b)): the answer came at the LANDING on this machine's CLI files — one that did not land says why
         if (j && j.cliConfig && j.cliConfig.landed === false) { try { this.onCliConfig?.(j.cliConfig); } catch { /* the page's own */ } }
-        // a row the server SET ASIDE keeps its stored value there (the server's copy says so); its words wait at the row
-        for (const [p, why] of Object.entries((j && j.refused && typeof j.refused === 'object') ? j.refused : {})) { this._server[p] = before[p]; this._refused.set(p, { code: String((why && why.code) || '') }); }
+        // a row the server SET ASIDE keeps its stored value there (the server's copy says so); its words wait at the row — unless the person has set that row again since: its later save speaks for it (主开发 r18453: a good value that is stored said that it is not)
+        for (const [p, why] of Object.entries((j && j.refused && typeof j.refused === 'object') ? j.refused : {})) {
+          this._server[p] = before[p]; aside.add(p);
+          if (!this._dirty.has(p) && this._inflight.get(p) === (carried.includes(p) ? mySeq : undefined)) this._refused.set(p, { code: String((why && why.code) || '') });
+        }
       }
     } catch {} finally {
       if (this._saveTimer === myTimer) this._saveTimer = null;
@@ -460,12 +462,12 @@ class SettingsManager {
         if (this._inflight.get(p) !== mySeq) continue;
         this._inflight.delete(p);
         if (silent) { this._dirty.add(p); continue; }   // B-225b R7: still pending — the save is asked again below
-        if (landed && this._refused.has(p)) { this._failed.delete(p); this._saved.delete(p); } else if (landed) { this._failed.delete(p); this._saved.add(p); } else { this._saved.delete(p); this._failed.add(p); }
+        if (landed && aside.has(p)) { this._failed.delete(p); this._saved.delete(p); } else if (landed) { this._failed.delete(p); this._saved.add(p); } else { this._saved.delete(p); this._failed.add(p); }
         if (!landed && heldNow) this._failHeld.add(p); else this._failHeld.delete(p);
       }
       if (heldNow) this._noteHeld(heldNow, silent ? null : carried.filter((p) => this._failHeld.has(p)));
       if (landed) this._dropStoredFailed();   // B-ee36's follow: an older failed row whose value this landing stored
-      this._takeHeard(data, landed ? carried.filter((p) => !this._refused.has(p)) : [], landed);
+      this._takeHeard(data, landed ? carried.filter((p) => !aside.has(p)) : [], landed);
       if (silent && this._dirty.size && !this._saveTimer) this._saveTimer = setTimeout(() => this._save(), SILENT_RETRY_MS);
       this._emitSave(carried);
     }

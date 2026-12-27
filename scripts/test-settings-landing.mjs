@@ -208,6 +208,12 @@ console.log('G a timed raise of a limit');
   const [v, redV] = await Promise.all([waits(), waits(require(copy(HF, 'not-waited', ['const settled = async (key) => { if (settingsSettled) await settingsSettled(key); };', 'const settled = async () => { };'])))]);
   ok(J(v) === J({ press: 'moved', runs: 45, held: 'no hold' }), 'a press that meets a change by hand on its way waits for it: the card is told that the value has moved, and nothing goes back over it', v);
   ok(redV.press === 'taken' && redV.held === '60 then 30', 'RED (not waited for): the raise is laid over the owner\'s 45, and will go back to 30', redV);
+  // …and the other way round: another row's change lands while the raise is on its way behind it. The row holds its old value still, and nobody's hand was on it
+  const under = H.leg(async (L) => {
+    const w = raised(L); await w.h.start(); w.hold(); const bell = w.patch({ [BELL]: false }); await w.inHand(); const press = up(w, 60, 30); await some();
+    w.next(); await bell.done(); await some(); w.lift(); const p = await press; w.takes(); await w.over(); return `${p}: ${w.runs(HOUR)}, ${w.held()}`;
+  }), un = await Promise.all([under(), under(require(copy(HF, 'judged-under-its-act', ['if (turns.has(key)) continue; ', ''])))]);
+  ok(un[0] === 'taken: 60, 60 then 30' && un[1].endsWith(': 60, no hold'), 'another row lands while a raise waits for the disk: the hold stands (RED, judged at that landing: taken for a change by hand, the limit is raised and nothing takes it back)', un);
   // another row's change is in the disk's hands when «End now» is pressed, and the owner sets the limit by hand right behind: that is the later word, and nobody waits for the other row
   const beside = H.leg(async (P) => {
     const w = raised(HOLDS, { P }); await w.h.start(); await up(w, 60, 30); w.hold(); const bell = w.patch({ [BELL]: false }); await w.inHand(); let free = false; w.r.settingsSettled(HOUR).then(() => { free = true; });
@@ -331,6 +337,9 @@ console.log('K the ceilings on turns nobody typed');
   ok(J([s.both, s.refused, s.raiseRefused]) === J(['no answer yet, held, page 40, told 40 to 0', '503 settings_not_written, goes, page 40, told 0 to 40', '503 settings_not_written, goes, page 40, told nothing']), 'a stricter and a looser one on their way: the stricter counts. Refused, the old one counts again, and the guard is told so; a raise that is refused moved nothing', s);
   const red = await scene(copy(PF, 'only-what-is-in-force', ['router.ceilingOf = (key) => _settingsActs.reduce(', 'router.ceilingOf = (key) => [].reduce(']));
   ok(red.lowered === 'no answer yet, goes, page 30, told nothing', 'RED (what is in force alone): between the press and the disk a turn goes that the owner has just forbidden', red);
+  const deaf = [await scene(copy(PF, 'not-told-at-the-press', ['_settingsActs.push(act); tellGuard(was); }', '_settingsActs.push(act); }'])), await scene(copy(PF, 'not-told-at-the-refusal', ['the settings in force stay`);\n    tellGuard(was);', 'the settings in force stay`);']))];   // (one behind the other: who listens to the guard's word hears every hub of this process)
+  ok(deaf[0].lowered === 'no answer yet, held, page 30, told nothing' && deaf[0].landed === 'saved, held, page 0, told nothing', 'RED (not told at the press): the guard counts the 0 and is never told, so a message that waits behind a running turn goes', deaf[0]);
+  ok(deaf[1].refused === '503 settings_not_written, goes, page 40, told nothing', 'RED (not told at the refusal): the old limit counts again and nobody looks again', deaf[1]);
   // one ceiling of two: what they let go, not how they are written
   const less = [[30, 5], [5, 30], [30, ''], ['', 30], [undefined, 900], [900, undefined], [30, '30'], [undefined, 30]].map(([a, b]) => J(A.stricterCap(HOUR, a, b)) || 'the default').join(' ');
   ok(less === '5 5 "" "" the default the default 30 the default' && A.stricterCap(THEME, 'dark', 'light') === 'dark', 'the stricter of two: the lower number, a cap with no number (nothing goes), the default by its own number; alike, and for any other row, the one in force', less);
