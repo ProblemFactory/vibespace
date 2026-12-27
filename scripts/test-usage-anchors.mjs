@@ -66,13 +66,14 @@ const linesOf = (f) => { try { return fs.readFileSync(f, 'utf8').split('\n').fil
 }
 { // NEVER TWICE, for a line twice is a pair counted twice: a write not answered whose bytes landed — looked up in the file's end; at a stop
   // where that end cannot be read the line is left out. Its journal words never hold the address an email kind's file name holds
-  const KEY = 'email:someone@example.test', doubt = (Mod, tag, stop) => placedWriter(async (P) => {
+  const KEY = 'email:someone@example.test', reads = (fl) => fl === undefined || fl === 'r' || (typeof fl === 'number' && (fl & 3) === fs.constants.O_RDONLY),   // an open for reading, by a word or by numbers
+    doubt = (Mod, tag, stop) => placedWriter(async (P) => {
     const A = new Mod.UsageAnchors({ dataDir: home(tag) }), f = A._file(KEY), said = [], ww = console.warn, open = fs.openSync;
     console.warn = (...a) => said.push(a.join(' '));
     try {
       A.maybeRecord({ identityKey: KEY, accountId: 'sub-z', cache: at(1000) });
       const n0 = P.asks; P.step(f, { answer: false });   // every byte lands, a failure is heard
-      if (stop) { fs.openSync = function (p, flag, ...a) { if (p === f && flag === 'r') throw Object.assign(new Error('EIO (placed)'), { code: 'EIO' }); return open.call(this, p, flag, ...a); }; P.step(f, { sync: true }); }
+      if (stop) { fs.openSync = function (p, flag, ...a) { if (p === f && reads(flag)) throw Object.assign(new Error('EIO (placed)'), { code: 'EIO' }); return open.call(this, p, flag, ...a); }; P.step(f, { sync: true }); }
       else { for (let i = 0; i < 400 && P.asks === n0; i++) await new Promise((z) => setTimeout(z, 5)); P.step(f); }
       return { lines: linesOf(f), owed: A._queue(A._name(KEY)).pending().length, lost: A._queue(A._name(KEY)).lost().total, said };
     } finally { console.warn = ww; fs.openSync = open; }

@@ -2533,16 +2533,23 @@ console.log('\n⑮ a storage mount\'s own OAuth client, borrowed by a Gmail acco
   // (6) an engine copy that TAKES the flow before judging the options (the pre-r2 order)
   const OPT_FIRST = '    const options = normalizeOptions(mod, b.options, p.rec.options);\n';
   const OPT_USE = '    rec.options = options;\n';
-  ok(esrc.split(OPT_FIRST).length === 2 && esrc.split(OPT_USE).length === 2, 'CONTROL setup: Connect judges the options once, before the take');
-  const p6 = patchPath('src/server', 'channels-engine');
-  writeCopy(p6, esrc.replace(OPT_FIRST, '').replace(OPT_USE, '    rec.options = normalizeOptions(mod, b.options, p.rec.options);\n'));
-  const e6 = mkCfm(require(p6), path.join(ROOT, 'cfm-ctl6'));
-  const s6 = await e6.startOAuth({ kind: 'gmail', fromMount: P });
-  { const cu = new URL(s6.flow.consentUrl); await new Promise((resolve) => http.get(`${s6.flow.redirectUri}/?state=${cu.searchParams.get('state')}&code=code-c6`, (res) => { res.resume(); res.on('end', resolve); }).on('error', resolve)); }
-  for (let i = 0; i < 40 && !e6.oauthStatus(s6.flowId).done; i++) await sleep(10);
-  const k6 = await (async () => { try { await e6.connect('gmail', { flowId: s6.flowId, fromMount: P, options: { bogus: 'x' } }); return null; } catch (err) { return err; } })();
-  const k6b = await (async () => { try { e6.oauthStatus(s6.flowId); return null; } catch (err) { return err; } })();
-  ok(gateOf(k6) && k6.code === 'unknown-option' && gateOf(k6b) && k6b.code === 'no-flow', 'CONTROL: an engine copy that takes the flow first loses the finished sign-in on a refused option — the survival check above would be red');
+  const GIVEN_BACK = 'catch (e) { if (p && p.spent) signInBack(p); throw e; }';   // r17882: what refuses behind the take gives the sign-in back — the second guard of the same thing
+  ok(esrc.split(OPT_FIRST).length === 2 && esrc.split(OPT_USE).length === 2 && esrc.split(GIVEN_BACK).length === 2, 'CONTROL setup: Connect judges the options once, before the take, and one place gives a taken sign-in back');
+  const takenFirst = async (dir, cut) => {
+    const p6 = patchPath('src/server', 'channels-engine');
+    writeCopy(p6, cut(esrc.replace(OPT_FIRST, '').replace(OPT_USE, '    rec.options = normalizeOptions(mod, b.options, p.rec.options);\n')));
+    const e6 = mkCfm(require(p6), path.join(ROOT, dir));
+    const s6 = await e6.startOAuth({ kind: 'gmail', fromMount: P });
+    { const cu = new URL(s6.flow.consentUrl); await new Promise((resolve) => http.get(`${s6.flow.redirectUri}/?state=${cu.searchParams.get('state')}&code=code-c6`, (res) => { res.resume(); res.on('end', resolve); }).on('error', resolve)); }
+    for (let i = 0; i < 40 && !e6.oauthStatus(s6.flowId).done; i++) await sleep(10);
+    const k6 = await (async () => { try { await e6.connect('gmail', { flowId: s6.flowId, fromMount: P, options: { bogus: 'x' } }); return null; } catch (err) { return err; } })();
+    const after = (() => { try { return e6.oauthStatus(s6.flowId).done ? 'finished' : 'not finished'; } catch (err) { return err.code; } })();
+    try { e6.oauth.stopAll(); } catch {}
+    return { refused: k6 && k6.code, after };
+  };
+  const kept6 = await takenFirst('cfm-ctl6b', (s) => s), lost6 = await takenFirst('cfm-ctl6', (s) => s.replace(GIVEN_BACK, 'catch (e) { throw e; }'));
+  ok(kept6.refused === 'unknown-option' && kept6.after === 'finished', 'r17882: an engine copy that takes the flow first and still gives it back keeps the finished sign-in on a refused option', JSON.stringify(kept6));
+  ok(gateOf(lost6.refused === 'unknown-option') && lost6.after === 'no-flow', 'CONTROL: an engine copy that takes the flow first and gives nothing back loses the finished sign-in on a refused option — the survival check above would be red', JSON.stringify(lost6));
   // (7) an engine copy whose Connect resolves ANOTHER mount through the DECRYPTING read (the pre-r2 line)
   const HEAD_CMP = "      const h = mountHead(mod, b.fromMount);\n      if (p.choice.credentialKey !== CUSTOM_KEY || String(h.clientId) !== String(p.choice.credential.appId)) throw mismatch(`the client of storage mount \"${h.name}\"`);\n      named = clientFromMount(mod, b.fromMount);   // the same id: the secrets are compared (needs the key)\n";
   ok(esrc.split(HEAD_CMP).length === 2, 'CONTROL setup: Connect\'s id-first comparison is present once');
@@ -2855,7 +2862,7 @@ process.exit(0);
     ok(c2h.exchanged.secret >= 1 && c2h.removed.secret >= 1, `CONTROL 2 (16): an engine that memoizes the decrypted client holds the secret once the exchange returned (${c2h.exchanged.secret}) and after the record is removed (${c2h.removed.secret}) — the check above would be red`);
   }
   routes.setup({ getEngine: () => null });
-  for (const e of [eng, e1, e2, e5, e6, e7, e8, e11, eCap, eSaid, eEcho, bare]) { try { e.oauth.stopAll(); } catch {} }
+  for (const e of [eng, e1, e2, e5, e7, e8, e11, eCap, eSaid, eEcho, bare]) { try { e.oauth.stopAll(); } catch {} }
 }
 
 for (const e of engines) { try { e.stop(); } catch {} }
