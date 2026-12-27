@@ -14,7 +14,7 @@
  */
 
 const { rewoundByRecord, applyRewound, rewoundOp } = require('./rewind-ops.js');
-const { cutOf, withPress, pressesAmong, isPersonPrompt, Chain, rowOfChain, REWIND_REQUEST_PREFIX, REWIND_FILES_PREFIX } = require('./rewind-cut.js'); // B-437e: the person's rewind, in record order (the cut only — the device bundles this file)
+const { cutOf, withPress, pressesAmong, isPersonPrompt, Chain, rowOfChain, saysNoLeaf, REWIND_REQUEST_PREFIX, REWIND_FILES_PREFIX } = require('./rewind-cut.js'); // B-437e: the person's rewind, in record order (the cut only — the device bundles this file)
 const { workflowNameFromAck, shortWorkflowName } = require('./workflow-name.js');
 const { markRefusal, refusalBy } = require('./model-refusal.js'); // B-e243: the vendor refused the conversation's model — the card's mark
 const { drawnSidesOfBase64 } = require('./image-attach-rule.js'); // PURE (row B-f15b): the sides a lifted picture is drawn with
@@ -924,6 +924,7 @@ class MessageManager extends MessageWindow {
     const wasLive = this._live;
     this._live = false; // lane midturn-order: a history conversion says no op (a move included); r2 m8: the PRIOR value comes back
     this._listFacts = factsOf(claudeMessages);
+    this._listBegins(claudeMessages);
     for (const msg of claudeMessages) {
       // Per-record isolation: a single malformed/crashing record must skip,
       // not amputate everything after it (a ReferenceError here once truncated
@@ -1052,7 +1053,7 @@ class MessageManager extends MessageWindow {
     this._finalizeStreaming(emit);
     if (this._listFacts) this._listFacts.shut = this._lastPlaced() || null;
     this._tipUuid = over.tip; if (over.turn) this._tipTurnUuid = over.turn;
-    if (over.rows) for (const r of over.rows) (this._chain || (this._chain = new Chain())).read(r, { again: true });   // a record's last place in the file is where a later row hangs on it
+    if (over.rows && this._chain) for (const r of over.rows) this._chain.read(r, { again: true, tail: this._isTail() });   // a record's last place in the file is where a later row hangs on it
   }
 
   _finalizeStreaming(emit) {
@@ -1323,7 +1324,7 @@ class MessageManager extends MessageWindow {
     if (this._pendingRowCut) this._flushRowCut(emit);
     if (raw.rewound !== true) return;
     const press = this.rewindMoment(raw), made = !!press && (this.messages.some((m) => m && m.uuid === press.target && m.rewound) || this._leftStruck(press.target));   // the CLI's answer made this cut: the row is its twin, on its own road from that message on (madeUuid)
-    this._pendingRowCut = { targetUuid: typeof raw.cutUuid === 'string' ? raw.cutUuid : (press && !made && press.target) || null, leafUuid: 'leafUuid' in raw ? raw.leafUuid : undefined, madeUuid: made ? press.target : null, rk: this._currentRk, line: this._currentLine, ts: this._currentTs };
+    this._pendingRowCut = { targetUuid: typeof raw.cutUuid === 'string' ? raw.cutUuid : (press && !made && press.target) || null, leafUuid: 'leafUuid' in raw ? raw.leafUuid : undefined, madeUuid: made ? press.target : null, files: raw.behind ? 'unknown' : null, rk: this._currentRk, line: this._currentLine, ts: this._currentTs };
     if (press) this._flushRowCut(emit);   // r15689: its press is known, so the CLI granted it: no heal follows, and a card that came after the press stands
   }
   /** …is this row that heal? (Asked by an older page too, of the row behind its last line: src/history-pass.js settleRow) */
@@ -1362,10 +1363,12 @@ class MessageManager extends MessageWindow {
   /** A REWIND MADE IN THE TERMINAL (row B-1c52; the rule: src/rewind-cut.js Chain) writes no row that says so: the rows of the file say it by what they hang on, and only the file's do (the output stream's
    *  name no parent). The cut is our own rewind's, with its mark and its one line. That line stands right before the first row written after the press. The file proves the rewind some rows later, and that
    *  first row is drawn by then: `_backAt` says where it stands, so its line is laid there, and what was written since is not taken. What was taken back may lie above what was read (`above`; `belowStart`: a page of
-   *  older lines, said by its reader): then all in view above the press goes, by the far cut's own words */
+   *  older lines, said by its reader): then all in view above the press goes, by the far cut's own words. A LIST WITH NO ROW OF ZEROS HAS NO CHAIN, but for one that goes on: at its
+   *  end the first row written after a press may wait for them, and what is drawn below it is counted (`_backAt`) */
+  _listBegins(records, goesOn = false) { if (!this._chain && (goesOn || (records || []).some(saysNoLeaf))) this._chain = new Chain(); }
   _readChain(raw, emit) {
-    if (!raw || (raw.type === 'last-prompt' ? !this._chain : raw.parentUuid === undefined)) return;
-    const chain = this._chain || (this._chain = new Chain()), waited = chain.wait, cut = chain.read(raw, { tail: this._isTail() }), back = this._backAt;
+    if (!this._chain || !raw || (raw.type !== 'last-prompt' && raw.parentUuid === undefined)) return;
+    const chain = this._chain, waited = chain.wait, cut = chain.read(raw, { tail: this._isTail() }), back = this._backAt;
     if (cut || chain.wait !== waited) { const last = this._lastPlaced(); this._backAt = chain.wait ? { lastId: last ? last.id : null, line: this._currentLine, ts: this._currentTs } : null; }
     if (cut) this._takeBack(cut, back, emit);
   }
@@ -1377,7 +1380,7 @@ class MessageManager extends MessageWindow {
   }
 
   // B-437e: the cut — struck in place (rollback), ONE notice; a twin record cuts nothing; an unheld anchor is said ⇒ kb-file-structure «rewind-door.js»
-  _processRewindCut({ targetUuid = null, leafUuid = undefined, untilId = null, madeUuid = null, behindId = null, chain = false, above: over = false } = {}, emit) {
+  _processRewindCut({ targetUuid = null, leafUuid = undefined, untilId = null, madeUuid = null, behindId = null, chain = false, above: over = false, files = chain ? 'unknown' : null } = {}, emit) {
     const list = this._cutCards({ targetUuid, leafUuid });
     // A FLOOR (`_leftRows`): the same cut goes over the rows of the cards that left as well, and makes its marks in the same walk (src/history-rows.js cutOver); `ids` are the list's alone, the numbers all of it
     const held = this._leftRows ? this._leftRows.over(this.messages) : null, cut = (by) => (held ? held.cut(by, { strike: 'rollback' }) : cutOf(list, by)), above = (of) => (held ? { above: held.above(of) } : {});
@@ -1410,15 +1413,16 @@ class MessageManager extends MessageWindow {
     if (this._ledger) this._ledger.commit(list);
     const n = held ? take.taken : ids.length;
     if (c.placed && !n) return { taken: 0 };
-    // English fallback + the numbers (the 2.227.4 noticeKind contract)
-    const text = c.placed
-      ? `Rewound to before your message — ${n} message${n === 1 ? '' : 's'} taken back (files unchanged)`
-      : before && n ? `Rewound to a message before this view — it and the ${n} message${n === 1 ? '' : 's'} above were taken back (files unchanged)`
+    // English fallback + the numbers (the 2.227.4 noticeKind contract). OF THE FILES it speaks where the hub knows: a rewind of our own leaves them. One made in the terminal may have put them back («Restore code
+    // and conversation»), and no row says which it was (主开发 r18375)
+    const left = files ? '' : ' (files unchanged)', text = c.placed
+      ? `Rewound to before your message — ${n} message${n === 1 ? '' : 's'} taken back${left}`
+      : before && n ? `Rewound to a message before this view — it and the ${n} message${n === 1 ? '' : 's'} above were taken back${left}`
       : 'The conversation was rewound here — what it took back is not in this view';
     const behind = behindId ? this.messageIndex.get(behindId) : null;
     const msg = this._create({
       role: 'system', status: 'complete', noticeKind: 'rewound', ...(behind ? { turnIndex: behind.turnIndex } : {}),
-      content: [{ type: 'system_info', text, rewindData: { harness: 'claude', taken: n, prompts, placed: c.placed, ...(before && n ? { before: true } : {}) } }],
+      content: [{ type: 'system_info', text, rewindData: { harness: 'claude', taken: n, prompts, placed: c.placed, ...(before && n ? { before: true } : {}), ...(files ? { files } : {}) } }],
     });
     const at = behind ? this._standBehind(msg, behind) : {};
     if (emit) {

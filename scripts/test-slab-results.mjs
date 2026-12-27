@@ -380,7 +380,7 @@ const withReader = async (X, fn) => {
   try { return await fn(P); } finally { C.transcriptFoldsAsync = realAsk; X._setTranscriptPoolForTest(null); }
 };
 // the eviction's in-pass test: now, this tip's (e3d534d18: a pending list read of every fold), and a column held by its cursor alone
-const INPASS_NOW = '  const inPass = (s) => !s.done || [s.turns, s.cuts, s.ids].some((f) => !!f && (f.to < (s.entry ? s.entry.totalLines : Infinity) || f.pend.length > 0 || f.ri >= 0)) || (!!s.res && s.res.busy === true) || (!!s.rep && s.rep.todo !== null);';
+const INPASS_NOW = '  const inPass = (s) => !s.done || [s.turns, s.cuts, s.ids].some((f) => !!f && (f.to < (s.entry ? s.entry.totalLines : Infinity) || f.pend.length > 0 || f.ri >= 0)) || (!!s.res && s.res.busy === true) || (!!s.cuts && s.cuts.reads !== null) || (!!s.rep && s.rep.todo !== null);';
 const INPASS_TIP = '  const inPass = (s) => !s.done || [s.turns, s.cuts, s.ids, s.res].some((f) => !!f && (f.to < (s.entry ? s.entry.totalLines : Infinity) || f.pend.length > 0 || f.ri >= 0));';
 const INPASS_CURSOR = '  const inPass = (s) => !s.done || [s.turns, s.cuts, s.ids, s.res].some((f) => !!f && (f.to < (s.entry ? s.entry.totalLines : Infinity) || (Array.isArray(f.pend) && f.pend.length > 0) || f.ri >= 0));';
 const NOBODY = 'toolu_01E5f00000000000000000';   // a call no line of any scene answers: its ask follows the column to the file's end

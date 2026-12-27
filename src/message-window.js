@@ -405,6 +405,8 @@ class MessageWindow {
   _feedRecord(record, emit) { throw new Error('a normalizer must declare _feedRecord (how a record becomes cards)'); }
   /** What a history rebuild closes after its last record (trailing streams). */
   _finishHistory() { this._finalizeStreaming(false); }
+  /** …and its begin, with all its records in hand. `goesOn`: a window's own list, which is read again with more behind it (src/view-list.js) */
+  _listBegins() { }
   _finalizeStreaming(emit) { }
   /** The console tag a skipped history record is logged under. */
   get _logTag() { return 'normalizer'; }
@@ -420,11 +422,12 @@ class MessageWindow {
    * a promise it answers (B-299b: the artifact derivation's PACED fold of a
    * record bringing many rows) is awaited before the record is fed.
    */
-  async convertHistoryAsync(records, { budgetMs = 25, onSlice, beforeRecord } = {}) {
+  async convertHistoryAsync(records, { budgetMs = 25, onSlice, beforeRecord, goesOn } = {}) {
     let sliceStart = Date.now(), done = 0;
     const wasLive = this._live;
     this._live = false; // a history conversion says no op (a move included)
     this._listFacts = factsOf(records);
+    this._listBegins(records, goesOn);
     try { for (const record of records || []) {
       if (beforeRecord) { const p = this._beforeRecord(beforeRecord, record); if (p) await p; }
       try { this.fedChars += recordWeight(record); } catch { } // r7044 + r7407 (2): counted as fed; a walk that throws never cuts a rebuild short

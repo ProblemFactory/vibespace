@@ -749,7 +749,7 @@ async function convertWithCards(mm, records, cards, opts = {}) {
   const fed = () => { from = mm.messages.length; i++; }, placed = (raw) => { placeDue(raw); fed(); };
   const beforeRecord = (raw) => { if (view && again(raw)) { fed(); return null; } let p = null; try { p = derive ? derive.before(raw) : null; } catch (e) { fed(); throw e; } if (p) return p.then(() => placed(raw), (e) => { placed(raw); throw e; }); placed(raw); return null; }; // a paced fold first, the due cards after it (a fold that failed too)
   if (derive) await derive.prefetch(view && view.n ? records.slice(view.n) : records);
-  await mm.convertHistoryAsync(records, { ...rest, beforeRecord });
+  await mm.convertHistoryAsync(records, { ...rest, beforeRecord, goesOn: !!view });
   if (view) { first(); while (kept.length) lay(kept.shift().c); }
   if (derive) mm.derivedArtifacts = await derive.end();
   while (due.length) lay(due.shift());

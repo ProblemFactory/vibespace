@@ -763,7 +763,7 @@ async function takenBack({ fp, backend = 'claude', from = 0, to = 0, cards = [],
   try {
     const facts = await Promise.race([oneLook(fp, () => over, () => cutFactsOf(fp, backend, from, to, cards, once)), late]);
     if (facts && facts.rows.length * cards.length > STRIKE_MAX) why = 'too-many-rows';
-    else if (facts) return { ...(facts.rows.length || facts.passed ? strikeBy(facts, from, to, cards, once, came) : { cards }), said: facts.doubt ? 'unread' : null };
+    else if (facts) return { ...(facts.rows.length || facts.passed || cards.some(offChain) ? strikeBy(facts, from, to, cards, once, came) : { cards }), said: facts.doubt ? 'unread' : null };
   } catch (e) { why = (e && e.code) || 'failed'; } finally { clearTimeout(timer); }
   onceAMinute('an older page was not checked for messages taken back later', why);
   return { cards, said: 'unread' };
@@ -873,9 +873,9 @@ function cutStart(r, lines, taken, once = null) {
 }
 /** a rewind's notice in the pass's own three sentences (src/message-manager.js _processRewindCut): `n` cards of the page taken back, `prompts` of them the person's; `over` = the cut began above the page */
 function sayTaken(card, n, prompts, over) {
-  const s = n === 1 ? '' : 's', text = !n ? 'The conversation was rewound here — what it took back is not in this view'
-    : over ? `Rewound to a message before this view — it and the ${n} message${s} above were taken back (files unchanged)` : `Rewound to before your message — ${n} message${s} taken back (files unchanged)`;
-  return { ...card, content: [{ ...card.content[0], text, rewindData: { harness: card.content[0].rewindData.harness, taken: n, prompts, placed: n > 0 && !over, ...(n && over ? { before: true } : {}) } }] };
+  const was = card.content[0].rewindData, left = was.files ? '' : ' (files unchanged)', s = n === 1 ? '' : 's', text = !n ? 'The conversation was rewound here — what it took back is not in this view'
+    : over ? `Rewound to a message before this view — it and the ${n} message${s} above were taken back${left}` : `Rewound to before your message — ${n} message${s} taken back${left}`;
+  return { ...card, content: [{ ...card.content[0], text, rewindData: { harness: was.harness, taken: n, prompts, placed: n > 0 && !over, ...(n && over ? { before: true } : {}), ...(was.files ? { files: was.files } : {}) } }] };
 }
 /** A NOTICE COUNTS THE CARDS THAT STAY (PURE; 主开发 r17127): `was` = a page's cards as the file's rows struck them, both places of a record written twice among them, `now` = those left, each record
  *  at its one place (src/read-once.js onePlace). WHICH CARDS A NOTICE TOOK the strike says (`took`: its id → theirs): a twin that names only the last message kept takes what a cut left and says nothing,
@@ -896,12 +896,16 @@ function countAgain(was, now, took = null) {
     return !more.length && left.length === mine.length ? c : sayTaken(c, left.length, left.filter(({ rewound, ...m }) => isPersonPrompt(m)).length, d.before === true);
   });
 }
+/** the line of a rewind that was read off the file's chain, by a page's own conversion or here. THE PAGE KNOWS ITS OWN LINES ALONE: what says that nothing was taken back (a second program's rows: src/rewind-cut.js
+ *  Chain) may stand above it, so a line of the page's own that the file's reader has no row for goes, and its marks with it */
+const offChain = (m) => m.noticeKind === 'rewound' && !!m.content && !!m.content[0] && !!m.content[0].rewindData && m.content[0].rewindData.files === 'unknown';
 /** the marks of the lines [from, to), laid anew over copies of its cards (PURE); `came` = the cards that come in beside them, by the page's own records (src/read-once.js readApart)
  *  → { cards, took: a notice's id → the ids of the cards it took } */
 function strikeBy({ rows, lines, bare }, from, to, cards, once = null, came = null) {
   const list = cards.map(({ rewound, ...c }) => c), was = new Set(cards.filter((c) => c.rewound).map((c) => c.id)), gone = new Set(), spans = [], took = new Map();
   const taken = (l, by) => spans.some((s) => l >= s.start && l < s.end && (!by || s.cut === by));
   const strike = (ids, kind) => { const want = new Set(ids); for (const m of list) if (want.has(m.id) && !m.rewound) m.rewound = kind; };
+  for (const m of list) if (offChain(m) && !rows.some((r) => r.behind && r.line === m.srcLine)) gone.add(m);
   rows.forEach((r) => {
     const here = r.line >= from && r.line < to; let said = here ? list.findIndex((m) => m.noticeKind === 'rewound' && m.srcLine === r.line) : -1;
     const below = said >= 0 ? said : here ? list.findIndex((m) => (r.behind ? m.srcLine >= r.line : m.srcLine > r.line)) : -1, above = r.line < from ? [] : below < 0 ? list : list.slice(0, below);
