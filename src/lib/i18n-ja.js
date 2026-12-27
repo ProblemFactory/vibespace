@@ -7076,7 +7076,6 @@ export default {
   "Stopped {label}": "{label} を停止しました",
   "{label} is NOT stopped — something it named still stands; its row says what": "{label} は停止していません —— 名前の挙がったものがまだ動いています。その行に書かれています",
   "Stop this browser now — the conversation's next command starts it again (a login in it is gone)": "このブラウザを今すぐ停止します — 会話の次のコマンドで再び起動します（中のログインは失われます）",
-  "Ephemeral browsers": "一時ブラウザ",
   "None — no conversation has browsed without a profile since its start.": "なし — 起動以来、プロファイルなしで閲覧した会話はありません。",
   "running (adopted)": "実行中（引き継ぎ済み）",
   "idled out": "アイドルで終了",
@@ -9789,7 +9788,6 @@ export default {
   "Pick a build.": "ビルドを選んでください。",
   "Could not change the build": "ビルドを変更できませんでした",
   "The browser did not start again — its next command starts it.": "ブラウザは再起動しませんでした。次のコマンドで起動します。",
-  "Running Chrome {version}": "実行中: Chrome {version}",
   "Browser driver: {version}, tested with VibeSpace": "ブラウザ操作ツール：{version}（VibeSpace で検証済み）",
   "Installed: {version} — not the tested one": "インストール済み：{version}——検証済みの版ではありません",
   "1 browser still on the previous CLI — it switches when it stops": "1 つのブラウザーはまだ以前の CLI で動作中 — 停止すると切り替わります",
@@ -14993,7 +14991,7 @@ export default {
   // lane engine-plugin: a browser ENGINE plugin — the «自研内核» card, the default engine setting, the consent line
   "Chrome (the automatic choice)": "Chrome（自動の選択）",
   "Default browser engine": "既定のブラウザエンジン",
-  "Which browser program NEW agent browsers run: Chrome as the browser driver installs it (default), or the browser of a browser engine plugin enabled on this computer (the choices list them). Read when a profile is created and when a conversation's browser first starts, then kept on it — Change build… switches an existing profile. A cluster can preset it; a value you pick here wins.": "新しいエージェントブラウザが動かすブラウザプログラム：ブラウザ操作ツール がインストールした Chrome（既定）か、このコンピュータで有効なブラウザエンジンプラグインのブラウザ（選択肢に一覧されます）。プロファイルの作成時と会話のブラウザの初回起動時に読まれ、その後はそこに保存されます — 既存のプロファイルは「ビルドを変更…」で切り替えます。クラスタが事前に設定できます。ここで選んだ値が優先されます。",
+  "Which browser program NEW agent browsers run: Chrome as the browser driver installs it (default), or the browser of a browser engine plugin enabled on this computer (the choices list them). Read when a profile is created and when a conversation's browser first starts, then kept on it. Change build… switches an existing profile. The temporary browser of an older conversation goes to a new default at its next start where it keeps nothing; where it may hold sign-ins, its row in the Agent browser panel has the button. A cluster can preset it; a value you pick here wins.": "新しいエージェントブラウザが動かすブラウザプログラム：ブラウザ操作ツール がインストールした Chrome（既定）か、このコンピュータで有効なブラウザエンジンプラグインのブラウザ（選択肢に一覧されます）。プロファイルの作成時と会話のブラウザの初回起動時に読まれ、その後はそこに保存されます。既存のプロファイルは「ビルドを変更…」で切り替えます。以前の会話の一時ブラウザは、何も残していなければ次の起動から新しい既定になります。ログインが残っている可能性がある場合は、「エージェントブラウザ」パネルのその行にボタンがあります。クラスタが事前に設定できます。ここで選んだ値が優先されます。",
   "{engine} (browser engine plugin)": "{engine}（ブラウザエンジンのプラグイン）", // lane engine-spi-egress: the default engine's options, drawn from the engine table
   "{id} — its plugin is not running on this computer": "{id} — そのプラグインはこのコンピュータで動いていません", // lane engine-spi-egress: the default engine's options, drawn from the engine table
   "the custom kernel ({id})": "独自カーネル（{id}）",
@@ -20415,4 +20413,15 @@ export default {
   "Could not change the browser": "ブラウザを変更できませんでした",
   "{name} runs {engine} from its next start.": "{name} は次の起動から {engine} で動きます。",
   "{engine} is being downloaded to this computer; this browser can start when it is here": "{engine} をこのコンピューターにダウンロードしています。完了するとこのブラウザを起動できます",
+  "Running: {engine} {version}": "実行中：{engine} {version}",
+  "Running: {engine}": "実行中：{engine}",
+  "Your default for new browsers": "新しいブラウザの既定です",
+  "New browsers use {engine}; this one keeps its engine (Agent browser panel)": "新しいブラウザは {engine} を使います。このブラウザは今のままです（「エージェントブラウザ」パネル）",
+  "{engine} from its next start": "次の起動から {engine}",
+  "{engine} from its next start: it keeps nothing that could be lost": "次の起動から {engine}：失われるものは残っていません",
+  "Your default is {engine}. This one stays: it may hold sign-ins": "既定は {engine} です。ログインが残っている可能性があるため、これはそのままです",
+  "{engine} {version} is older: it can't open this browser's sign-ins": "{engine} {version} は古いため、このブラウザのログインを開けません",
+  "{engine} did not start here, so this browser has the engine before it again": "{engine} はここで起動しなかったため、このブラウザは元のエンジンに戻りました",
+  "Start empty on {engine}…": "空にして {engine} で始める…",
+  "Temporary browsers": "一時ブラウザ",
 };

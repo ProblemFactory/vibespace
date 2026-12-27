@@ -7077,7 +7077,6 @@ export default {
   "Stopped {label}": "已停止 {label}",
   "{label} is NOT stopped — something it named still stands; its row says what": "{label} 没有停下 —— 它点名的还在运行；它那一行写着是什么",
   "Stop this browser now — the conversation's next command starts it again (a login in it is gone)": "立即停止这个浏览器 — 该对话的下一条命令会重新启动它（其中的登录会丢失）",
-  "Ephemeral browsers": "临时浏览器",
   "None — no conversation has browsed without a profile since its start.": "没有 — 自启动以来没有对话在不使用 profile 的情况下浏览。",
   "running (adopted)": "运行中（已接管）",
   "idled out": "已空闲超时",
@@ -9790,7 +9789,6 @@ export default {
   "Pick a build.": "请选择一个版本。",
   "Could not change the build": "无法更换版本",
   "The browser did not start again — its next command starts it.": "浏览器没有重新启动——它的下一个命令会启动它。",
-  "Running Chrome {version}": "正在运行 Chrome {version}",
   "Browser driver: {version}, tested with VibeSpace": "浏览器驱动：{version}（VibeSpace 测试过的版本）",
   "Installed: {version} — not the tested one": "已安装 {version}——不是测试过的版本",
   "1 browser still on the previous CLI — it switches when it stops": "1 个浏览器仍在用之前的 CLI——它停止后再换用新的",
@@ -14994,7 +14992,7 @@ export default {
   // lane engine-plugin: a browser ENGINE plugin — the «自研内核» card, the default engine setting, the consent line
   "Chrome (the automatic choice)": "Chrome（自动选择）",
   "Default browser engine": "默认浏览器内核",
-  "Which browser program NEW agent browsers run: Chrome as the browser driver installs it (default), or the browser of a browser engine plugin enabled on this computer (the choices list them). Read when a profile is created and when a conversation's browser first starts, then kept on it — Change build… switches an existing profile. A cluster can preset it; a value you pick here wins.": "新建的 Agent 浏览器运行哪个浏览器程序：浏览器驱动 安装的 Chrome（默认），或这台电脑上已启用的浏览器内核插件的浏览器（选项里列出它们）。在新建配置、以及对话的浏览器第一次启动时读取，之后保存在它上面 — 已有的配置用「更换版本…」切换。集群可以预设它；你在这里选的值优先。",
+  "Which browser program NEW agent browsers run: Chrome as the browser driver installs it (default), or the browser of a browser engine plugin enabled on this computer (the choices list them). Read when a profile is created and when a conversation's browser first starts, then kept on it. Change build… switches an existing profile. The temporary browser of an older conversation goes to a new default at its next start where it keeps nothing; where it may hold sign-ins, its row in the Agent browser panel has the button. A cluster can preset it; a value you pick here wins.": "新建的 Agent 浏览器运行哪个浏览器程序：浏览器驱动 安装的 Chrome（默认），或这台电脑上已启用的浏览器内核插件的浏览器（选项里列出它们）。在新建配置、以及对话的浏览器第一次启动时读取，之后保存在它上面。已有的配置用「更换版本…」切换。较早对话的临时浏览器如果没有保留任何内容，会在下次启动时改用新的默认；如果里面可能有登录，“Agent 浏览器”面板里它那一行有按钮。集群可以预设它；你在这里选的值优先。",
   "{engine} (browser engine plugin)": "{engine}（浏览器内核插件）", // lane engine-spi-egress: the default engine's options, drawn from the engine table
   "{id} — its plugin is not running on this computer": "{id} — 它的插件没有在这台电脑上运行", // lane engine-spi-egress: the default engine's options, drawn from the engine table
   "the custom kernel ({id})": "自研内核（{id}）",
@@ -20416,4 +20414,15 @@ export default {
   "Could not change the browser": "无法更换浏览器",
   "{name} runs {engine} from its next start.": "{name} 下次启动时会使用 {engine}。",
   "{engine} is being downloaded to this computer; this browser can start when it is here": "{engine} 正在下载到这台电脑，下载完成后这个浏览器就能启动",
+  "Running: {engine} {version}": "正在运行：{engine} {version}",
+  "Running: {engine}": "正在运行：{engine}",
+  "Your default for new browsers": "这是新浏览器的默认选择",
+  "New browsers use {engine}; this one keeps its engine (Agent browser panel)": "新浏览器使用 {engine}，这个保持不变（见“Agent 浏览器”面板）",
+  "{engine} from its next start": "下次启动改用 {engine}",
+  "{engine} from its next start: it keeps nothing that could be lost": "下次启动改用 {engine}：它没有保留会丢失的内容",
+  "Your default is {engine}. This one stays: it may hold sign-ins": "默认是 {engine}。这个保持不变：里面可能有登录",
+  "{engine} {version} is older: it can't open this browser's sign-ins": "{engine} {version} 版本较旧，打不开这个浏览器里的登录",
+  "{engine} did not start here, so this browser has the engine before it again": "{engine} 在这里没能启动，所以这个浏览器已换回原来的内核",
+  "Start empty on {engine}…": "清空并改用 {engine}…",
+  "Temporary browsers": "临时浏览器",
 };

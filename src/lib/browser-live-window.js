@@ -171,7 +171,7 @@ import { fitChipState, fitChipWords, pictureState, zoomAt, pinchStep, panStep, z
 import { browserFactWords, liveFollowPlan } from '../browser-fact.js'; // lane S2: THE browser fact — the view's names, and a view FOLLOWS its session's browser
 import { ownResumable, keptLineWords, startNoteWords, startSaid, startText } from '../browser-fact.js'; // lane browser-resume B (§3.9): may the user Resume its own browser, and the stopped line's words
 import { receiptBook, noteInputSent, noteInputReceipt, sweepInputReceipts } from '../browser-stream.js'; // lane S2: every input has a receipt
-import { machineRefusalWords, restartRefusalWords } from './browser-build-model.js'; // B-53df: the Restart's refusal by its code (PURE words)
+import { engineShort, engineTip, machineRefusalWords, restartRefusalWords } from './browser-build-model.js'; // B-53df: the Restart's refusal by its code (PURE words)
 import { humanEndChoices, humanRefusalText, humanSyncId, addressVerdict, humanShareLine, LAUNCH_CODES } from '../browser-human.js'; // BROWSE YOURSELF (B-6ae8): the user's own browsing — its end buttons, its refusals, the address row (PURE)
 import { addressHandsOn } from '../browser-human.js'; // B-9f3d: the address act's answer hands the caret on only while the box holds what was sent, untouched
 import { dialogWords, answeredWords, stuckWords, promptWords, permissionWords, printWords, personPromptLines } from '../browser-stuck.js'; // lane browser-stuck: a page dialog / an unresponsive page in words (PURE)
@@ -530,7 +530,7 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
   const abBtn = document.createElement('button'); abBtn.type = 'button'; abBtn.className = 'file-tool-btn browser-live-agent-browser'; abBtn.dataset.door = 'agent-browser'; abBtn.textContent = t('Agent browser…'); abBtn.style.display = 'none'; abBtn.onclick = () => { const pid = st.target && st.target.profileId ? st.target.profileId : (profileId || null); if (typeof app.openBrowserProfiles === 'function') app.openBrowserProfiles({ focus: pid }); };
   // P4 (§7.4) → the rebuilt switch dialog (2026-09-27): the profile's BROWSER NAME (`Chromium` / an engine's name, the digest's
   // fact in words — never a version or a plan). A BUTTON opening the switch dialog only when another browser is available
-  // for this profile (`app.browserChoicesFor`), else the same words as a plain label; neither for the temporary browser.
+  // for this profile (`app.browserChoicesFor`), else the same words as a plain label. A temporary browser: a label, its engine and the version that runs (row B-e523).
   const backendBtn = document.createElement('button'); backendBtn.className = 'file-tool-btn browser-live-backend'; backendBtn.style.display = 'none'; backendBtn.title = t('Your agent’s browser; click to switch it'); backendBtn.dataset.baseTitle = backendBtn.title;
   const backendLabelEl = document.createElement('span'); backendLabelEl.className = 'browser-live-backend-label browser-chip'; backendLabelEl.style.display = 'none';
   // P7 (§4.6): BIND — snap this pane beside its session's window in ONE tab group, or unbind. ICON-ONLY (lane I): its
@@ -2243,12 +2243,14 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
     const choices = pid && app.browserChoicesFor ? app.browserChoicesFor(pid) : [];
     const asButton = !!pid && choices.length > 0;
     backendBtn.style.display = asButton ? '' : 'none';
-    backendLabelEl.style.display = pid && !asButton ? '' : 'none';
+    // row B-e523: the conversation's own browser (a helper's too) stands there by its engine: its name and the version that runs. It has no switch: its row in the Agent browser panel has the press
+    const row = pid ? null : (st.rows || []).find((x) => x && x.ref === curRef()) || null, digest = app._browserProfiles || {}, own = row && row.profileId ? (digest.ephemerals || []).find((x) => x && x.profileId === row.profileId) || null : null, label = pid ? words : own ? engineShort(own.engine) : '';
+    backendLabelEl.style.display = label && !asButton ? '' : 'none';
     if (backendBtn.textContent !== words) backendBtn.textContent = words;
-    if (backendLabelEl.textContent !== words) backendLabelEl.textContent = words;
+    if (backendLabelEl.textContent !== label) backendLabelEl.textContent = label;
     // lane browser-admin 2a: the build the browser itself REPORTS rides the pill's tooltip (a pill carries no version — the
     // switch dialog's word law); the Agent browser panel row prints it
-    { const rb = pid && app._browserProfiles && app._browserProfiles.browsers && app._browserProfiles.browsers[pid] ? app._browserProfiles.browsers[pid].runningBuild : null; const tip = rb ? t('Running Chrome {version}', { version: rb }) : ''; for (const n of [backendBtn, backendLabelEl]) if ((n.dataset.buildTip || '') !== tip) { n.dataset.buildTip = tip; n.title = [n.dataset.baseTitle || '', tip].filter(Boolean).join(' · '); } }
+    { const rb = pid && digest.browsers && digest.browsers[pid] && digest.browsers[pid].runningBuild ? digest.browsers[pid].engine : null; const tip = own ? engineTip(own.engine, { own, defaultEngine: digest.defaultEngine }, t) : engineTip(rb, {}, t); for (const n of [backendBtn, backendLabelEl]) if ((n.dataset.buildTip || '') !== tip) { n.dataset.buildTip = tip; n.title = [n.dataset.baseTitle || '', tip].filter(Boolean).join(' · '); } }
     const claims = app.browserBlockedFor ? app.browserBlockedFor({ profileId: pid, sessionId }) : [];
     blockedBar.style.display = claims.length ? '' : 'none';
     // rebuilt only when what it says changed — a digest broadcast never re-creates a button under the pointer; an opened

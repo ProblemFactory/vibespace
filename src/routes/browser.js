@@ -2082,6 +2082,8 @@ function envBasis(f, { k = null, pairs = null, ephemeral = true } = {}) {
 /** lane headless-fallback: the AGENT is told when THIS command launched its browser headless instead of the window its
  *  config asks for (or on another display, or headed again) — once per launch: the launch started at or after `since`
  *  (the keeper's clock, read before the start). The sentence is PURE browser-display.js `agentNote` (English). */
+/** row B-e523: its own browser runs another engine since the last command: told once, in this answer */
+const engineNoteOf = (k, profileId) => { const text = typeof k.takeEngineNote === 'function' ? k.takeEngineNote(profileId) : null; return text ? { engineNote: { text } } : {}; };
 function displayNoteOf(browser, since) {
   const d = browser && browser.display;
   if (!d || !(Number(browser.startedAt) >= Number(since))) return {};
@@ -2181,7 +2183,7 @@ router.post('/api/agent/browser/resolve', async (req, res) => {
         // B-9584 U3 follow (主开发 r2932 (1)): the record rides as the AGENT's view here too — every agent door through the one view
         // (its census: test-browser-environment-dialog ⑥, by a request)
         const dcE = require('../browser-daemon-check.js').daemonCheckOf(f.session, e.browser); // B-346d U2b: the daemon the CLI checks before it runs the driver
-        return send({ ok: true, kind: 'ephemeral', shared: false, handle: null, env: isServerVaultFill ? [] : [...pairs, ...displayPairsOf(e.browser)], ...waitedOf(e), ...(isServerVaultFill ? {} : envBasis(f, { k, pairs })), profile: B.agentProfileView(e.profile, agentFactsOf(f), { mediated: !!(e.profile && e.profile.mediated) }), browser: agentBrowserOf(e.browser), ...(dcE ? { daemon: dcE } : {}), lease: e.lease, created: e.created, ...require('../browser-kept.js').startNoteAnswer(e.startNote), handles: v.handles, pinTab: false, at: resolvedAt, ...(await dialogAnswerFor(k, f, e.profile && e.profile.id, { verb, arm: !isServerVaultFill, started: true, argv: Array.isArray(req.body?.argv) ? req.body.argv.map(String).slice(0, 4) : null })), ...displayNoteOf(e.browser, resolvedAt), ...keptAnswerOf(e.kept) });
+        return send({ ok: true, kind: 'ephemeral', shared: false, handle: null, env: isServerVaultFill ? [] : [...pairs, ...displayPairsOf(e.browser)], ...waitedOf(e), ...(isServerVaultFill ? {} : envBasis(f, { k, pairs })), profile: B.agentProfileView(e.profile, agentFactsOf(f), { mediated: !!(e.profile && e.profile.mediated) }), browser: agentBrowserOf(e.browser), ...(dcE ? { daemon: dcE } : {}), lease: e.lease, created: e.created, ...require('../browser-kept.js').startNoteAnswer(e.startNote), ...engineNoteOf(k, e.profile && e.profile.id), handles: v.handles, pinTab: false, at: resolvedAt, ...(await dialogAnswerFor(k, f, e.profile && e.profile.id, { verb, arm: !isServerVaultFill, started: true, argv: Array.isArray(req.body?.argv) ? req.body.argv.map(String).slice(0, 4) : null })), ...displayNoteOf(e.browser, resolvedAt), ...keptAnswerOf(e.kept) });
       }
       stampActive(f, '');
       return send({ ok: true, kind: 'none', shared, handle: null, env: [], ...envBasis(f, { k, pairs: f.session._browserEnv, ephemeral: !shared }), handles: v.handles, pinTab: false, at: resolvedAt });

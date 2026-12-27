@@ -475,6 +475,27 @@ export function ownCannotWords(c, t) {
     default: return t(i18nKey('{engine} cannot be run on this computer, so this browser cannot start'), { engine });
   }
 }
+/** An engine as a bar and a row name it: its own name and the version that runs, short («Chrome 153»); '' = nothing known */
+export function engineShort(e) { return [e && e.name, e && e.version ? String(e.version).split('.')[0] : ''].filter(Boolean).map(String).join(' '); }
+/** …whole, for the hover. `own`: a conversation's own browser (its row's `next`), which says how it stands to the default too; a saved profile is told by Change build… */
+export function engineTip(e, { own = null, defaultEngine = null } = {}, t) {
+  if (!e || !e.name) return '';
+  const run = e.version ? t(i18nKey('Running: {engine} {version}'), { engine: e.name, version: e.version }) : t(i18nKey('Running: {engine}'), { engine: e.name });
+  if (!own || !defaultEngine || !defaultEngine.name) return run;
+  return run + ' · ' + (own.next && own.next.is === 'asked' ? ownNextWords(own.next, t) : defaultEngine.name === e.name ? t(i18nKey('Your default for new browsers')) : t(i18nKey('New browsers use {engine}; this one keeps its engine (Agent browser panel)'), { engine: defaultEngine.name }));
+}
+/** Where a conversation's own browser stands to the default (the hub's `next`, src/browser-builds.js ownNextVerdict), on its row; '' = nothing to say */
+export function ownNextWords(n, t) {
+  const engine = String((n && n.name) || '');
+  switch (n && n.is) {
+    case 'asked': return t(i18nKey('{engine} from its next start'), { engine });
+    case 'moves': return t(i18nKey('{engine} from its next start: it keeps nothing that could be lost'), { engine });
+    case 'stays': return t(i18nKey('Your default is {engine}. This one stays: it may hold sign-ins'), { engine });
+    case 'older': return t(i18nKey("{engine} {version} is older: it can't open this browser's sign-ins"), { engine, version: n.version });
+    case 'back': return t(i18nKey('{engine} did not start here, so this browser has the engine before it again'), { engine });
+    default: return '';
+  }
+}
 /** The question before the press, by what the hub read (src/browser-builds.js ownMoveVerdict): the words of the confirm, and what a yes sends. An older engine cannot open what is there: it goes only emptied. */
 export function ownEngineQuestion(v, t) {
   const engine = String((v && v.to && v.to.name) || ''), name = temporaryBrowserWords(v && v.label, t), wrote = v && v.wrote;

@@ -1390,7 +1390,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
   function browserView(rec) {
     if (!rec) return null;
     const l = live.get(rec.profileId) || null;
-    return { ...rec, hub: undefined, unproven: undefined, daemonWas: undefined, runWas: undefined, movedFrom: undefined, launchFile: undefined /* row B-456e, row B-3f56: the keeper's own marks of whose the record is (the hub's id, a start not proven, the daemon before, the browser before, the places it moved from, that its start handed out a launch file) — in no view */, standingWas: undefined /* r15769: the start's own, until it ends */, ...strangerNow(rec), held: heldViewOf(rec.held, { record: true, remote: !isLocalRec(rec), take: takeable(rec) }), cdpUrl: undefined, remoteCdpUrl: undefined, envPairs: undefined, tailnet: require('../tailnet-reach.js').stampView(rec.tailnet), live: l ? { ...l } : null, runningBuild: BB.runningBuildOf(rec.cdpBrowser), // lane browser-admin 2a: the build the browser itself reports; lane tailnet-names r4: the tailnet stamp's {on, mode, why} — never its arg (the PAC token)
+    return { ...rec, hub: undefined, unproven: undefined, daemonWas: undefined, runWas: undefined, movedFrom: undefined, launchFile: undefined /* row B-456e, row B-3f56: the keeper's own marks of whose the record is (the hub's id, a start not proven, the daemon before, the browser before, the places it moved from, that its start handed out a launch file) — in no view */, standingWas: undefined /* r15769: the start's own, until it ends */, ...strangerNow(rec), held: heldViewOf(rec.held, { record: true, remote: !isLocalRec(rec), take: takeable(rec) }), cdpUrl: undefined, remoteCdpUrl: undefined, envPairs: undefined, tailnet: require('../tailnet-reach.js').stampView(rec.tailnet), live: l ? { ...l } : null, engine: engineFactFor(rec) /* row B-e523 */, runningBuild: BB.runningBuildOf(rec.cdpBrowser), // lane browser-admin 2a: the build the browser itself reports; lane tailnet-names r4: the tailnet stamp's {on, mode, why} — never its arg (the PAC token)
       cli: rec.cli ? { ...rec.cli, ...(cliFactOf(rec) || {}) } : null, paint: paintOf(rec.profileId) /* B-bcf8 (r4256): the still tabs, codes and ids only */, framed: framedOf(rec.profileId) /* B-5f2e (r5720 line 6): a frame's sign-in filled — the PERSON's line (never the agent's view) */ }; // verify r2 (H1): the CLI it runs (+ `gone` words when that version left this machine)
   }
   /** verify r1 (F5): a browser record for an AGENT — never its launch view (`launchEnv` carries the executable's path) and
@@ -1687,20 +1687,20 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
    *  the digest; never listed as a profile. */
   function ephemerals() {
     ensureLoaded();
-    return reg.profiles.filter(isEph).map(ephRow);
+    const d = defaultNow(); return reg.profiles.filter(isEph).map((p) => ephRow(p, d));
   }
   /** B-7a30: ONE ephemeral profile's row — ephemeralFor(bk) builds only its own (it built all of ephemerals() to find one: a
    *  kept-folder read per ephemeral profile for each lookup, on every active-sessions broadcast). */
-  function ephRow(p) {
+  function ephRow(p, d = defaultNow()) {
       const b = reg.browsers[p.id] || null;
-      const l = reg.leases.find((x) => x.profileId === p.id) || null;
+      const l = reg.leases.find((x) => x.profileId === p.id) || null, kept = B.isBrowserKey(p.owner.id) && keptStore() ? keptStore().brief(p.owner.id) : null;
       return { profileId: p.id, label: p.label, browserKey: p.owner.id, child: B.isChildKey(p.owner.id), sessionId: l ? l.sessionId || null : null, leased: !!l, dir: p.dir || null,
         state: b ? b.state : 'not-started', live: B.isLiveBrowser(b), startedAt: b ? b.startedAt || 0 : 0, endedAt: b ? b.endedAt || 0 : 0, pid: b ? b.pid || null : null, stoppedBy: b ? b.stoppedBy || null : null, lastError: b ? b.lastError || null : null,
         adopted: !!(b && b.adoptedAt), usage: live.get(p.id) ? { ...live.get(p.id) } : null, createdAt: p.createdAt || 0,
         display: b && b.display ? b.display : null, // lane headless-fallback: the launch's display fact (headless instead of a window, and why)
-        kept: B.isBrowserKey(p.owner.id) && keptStore() ? keptStore().brief(p.owner.id) : null, // lane browser-resume: what its conversation keeps when it stops
+        kept, // lane browser-resume: what its conversation keeps when it stops
         endedEarly: b && b.endedEarly ? { ...b.endedEarly } : null, // B-346d law 2: its daemon ended before its idle timeout (the row's chip says so, never «idled out»)
-        cannot: ownCannot(p),   // row B-e523: the engine it was made with cannot run here (its row says so, and has the press)
+        engine: b ? engineFactFor(b) : { name: engineNameFor(p), version: null }, cannot: ownCannot(p), next: ownNext(p, b, kept, d),   // row B-e523: what it runs, or ran last · why that engine cannot run here · where it stands to the default
         openLeft: b && b.state === 'failed' && b.openLeft && typeof b.openLeft === 'object' ? { ...b.openLeft } : null, // row B-d62d's follow (主开发 r10204, the must): a conversation's own failed start's clause reaches its row
         silent: b && !B.isLiveBrowser(b) && b.silentSince ? { since: Number(b.silentSince) || 0, tries: Number(b.silentTries) || 0 } : null }; // B-346d r9766: THE PRESS IS REAL — its start found its own daemon still that process and silent (the mark it keeps; no table read for the view): the panel's Stop is offered for it
   }
@@ -1739,6 +1739,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
       // P4 second half (§7.4): the backend CHIP per profile, the seat reading
       // per key row in its three states, the agent's blocked CLAIMS and the
       // per-site memory (claims with who made them) — the switcher's inputs
+      defaultEngine: (({ want, to }) => ({ value: want, name: engineNameFor(null, to) }))(defaultNow()),   // row B-e523
       chips: Object.fromEntries(named().map((p) => [p.id, chipFor(p)])),
       // the rebuilt switch dialog (2026-09-27): the chip's FACT unstringified + the backends a switch dialog would
       // draw a card for (SW.switchChoices — no fs read, no key resolve); an empty `choices` ⇒ no entry point offers it
@@ -3628,6 +3629,41 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     const c = BB.normalizeBrowserChoice(choice); if (!c || c.kind !== 'plugin') return 'Chrome';
     let row = null; try { row = (engs().rows() || []).find((x) => x && x.id === c.id) || null; } catch { row = null; }
     return String((row && row.label) || (p && p.engineName && p.engineName.id === c.id && p.engineName.name) || c.id);
+  }
+  /** …and WHICH VERSION RUNS, by the browser's own word: a named profile's start asks /json/version; the dialog watch asks each browser `Browser.getVersion` as its socket opens and hands it in here
+   *  (`noteRunning`), which is all that says it of a conversation's own. Until it has answered: the version its engine's program was measured with, for the automatic choice none. */
+  function engineFactFor(rec) {
+    const p = profile(rec.profileId); if (!p || !(B.providerRow(p.provider) || {}).buildChoice) return null;
+    const c = rec.browserChoice || { kind: 'default' };
+    return { name: engineNameFor(p, c), version: BB.runningBuildOf(rec.cdpBrowser) || (c.kind === 'default' ? null : BB.versionIn(c.version)) };
+  }
+  function noteRunning(profileId, product) {
+    const rec = reg.browsers[String(profileId || '')], p = rec ? profile(rec.profileId) : null, said = String(product || '').slice(0, 80);
+    if (!p || !isEph(p) || !B.isLiveBrowser(rec) || !BB.runningBuildOf(said) || rec.cdpBrowser === said) return false;
+    rec.cdpBrowser = said; if (p.dir) p.lastChromiumMajor = SW.majorOfBrowserString(said);   // what wrote its folder last
+    commit(); notify(); return true;
+  }
+  /** WHERE A CONVERSATION's OWN BROWSER STANDS TO THE DEFAULT (row B-e523), for its row: BB.ownNextVerdict over what is in memory. `engineOf` = the default's value as its engine was set: while the
+   *  default is still that one, another engine is a person's own pick, and stays. One made before that was noted has the engine that was the default then */
+  const engineValue = (c) => { const x = BB.normalizeBrowserChoice(c); return x && x.kind === 'plugin' ? 'plugin:' + x.id : 'default'; };
+  function defaultNow() {   // …the default itself, read once for all the rows of a listing: `there` = it can run here, as far as its last probe says
+    const want = defaultEngineNow().value, to = ENG.choiceOfDefault(want) || { kind: 'default' }, row = to.kind === 'plugin' ? probeKept.get(to.id) : null;
+    let there = to.kind === 'default'; if (!there) { try { there = (engs().rows() || []).some((x) => x && x.id === to.id) && !(row && (row.code || !row.installed || !row.executable)); } catch { there = false; } }
+    return { want, to, there, major: row && !row.code ? ENG.majorOfVersion(row.measuredVersion || row.version) : null };
+  }
+  function ownNext(p, b, k, { want, to, there, major }) {
+    const moved = !!p.engineWas && !(b && Number(b.startedAt) >= p.engineWas.at), wish = p.engineNext ? ENG.choiceOfDefault(p.engineNext.engine) : p.browser;
+    const is = BB.ownNextVerdict({ asked: !!p.engineNext || moved, back: !!p.engineBack && want === p.engineOf, differs: there && !BB.sameChoice(to, p.browser), chosen: want === (p.engineOf || engineValue(p.browser)), holds: !!p.dir && !!k && (k.kind === 'full' || k.kind === 'checking'), wrote: p.lastChromiumMajor || null, major });
+    return !is ? null : { is, engine: want, name: is === 'asked' ? engineNameFor(p, wish) : is === 'back' ? p.engineBack.name : engineNameFor(p, to), version: is === 'older' ? String(major) : null };
+  }
+  /** the person's default for new browsers is another one: what the rows say of it is told at once, in every open page */
+  function noteSettingsWrite(next, prev) { if ((next || {})['browser.defaultEngine'] !== (prev || {})['browser.defaultEngine']) notify(); }
+  /** the agent hears of a move ONCE, at its first command behind it (the route asks, with the browser that runs) → its sentence, or null */
+  function takeEngineNote(profileId) {
+    const p = profile(String(profileId || '')), rec = p && reg.browsers[p.id], told = p && p.engineTell;
+    if (!told || !B.isLiveBrowser(rec)) return null;
+    delete p.engineTell; commit();
+    return BB.ownMovedText({ from: told.from, to: engineFactFor(rec), emptied: told.emptied === true });
   }
   /** why a conversation's own browser cannot start, for its row (marked at the start that was refused); a program that is on its way here is no missing one */
   function ownCannot(p) {
@@ -6979,9 +7015,11 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     // lane browser-resume (§3.9): rung D's generated config names the conversation's OWN kept directory — accepted only
     // when it is the one named by this key (a child's config names none, D6)
     const ownDir = B.ephemeralDirOf(v.pairs, { configProfile: ownKeptDirOf(bk, v.pairs) });
+    // row B-e523: nothing of it runs, so its engine is looked at before this start: a press that waited for it, the default that is another one now (never a refusal, never in the middle of a turn)
+    if (p && !B.isLiveBrowser(reg.browsers[p.id]) && !starting.has(p.id)) { await installs.api.ownEngineAtStart(p, ownDir || null); p = find(); }
     if (!p) {
       p = B.newProfileRecord({ id: mintId(), label: B.ephemeralLabel(sessionName), dir: ownDir, ephemeral: true, owner: { kind: 'conversation', id: bk }, now: now() });
-      { const pc = policyChoice(); if (pc) p.browser = pc; } // lane engine-plugin: the default policy, read at this browser's first start and WRITTEN here
+      { const pc = policyChoice(); if (pc) p.browser = pc; p.engineOf = defaultEngineNow().value; } // lane engine-plugin: the default policy, read at this browser's first start and WRITTEN here
       reg.profiles.push(p);
       created = true;
     } else if ((p.dir || null) !== (ownDir || null) && !B.isLiveBrowser(reg.browsers[p.id]) && !starting.has(p.id)) {
@@ -12210,7 +12248,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
   // rv-browser F7 (lane dc-browser-installs): the slot is src/server/browser-installs.js and each installable is a row its
   // own file declares (browser-cli-install.js, browser-builds-keeper.js — one INSTALLERS line
   // each); this keeper hands them what they read (its later consts and its reassigned lets at call time) and names no kind.
-  const installs = BI.create({ refuseIfHeld /* the B-f276 remainder: a build's removal reads the registry's choices */, dataDir, installDir, installTimeoutMs, egressResolve, env, hereTag, log, namedError, notify, now, usableExe, whichOnPath, writeJsonAtomic, writeRecord, writeRecordSynced, forgetRecord, recordOf, bf, bfPath, cliFolderOf, cliPin, installedCliOf, runningClis, browsing, buildsFor, buildsHere, boundedRead, engineFactOf, engineNameFor, engineRowsView, chromeBuildsResolve, commit, ensureLoaded, healing, homeDir, humans, isEph, isLocalRec, isMediated, keptDirFor, keptStore, mediator, missingOver, named, profile, pview, readDirMajor, reopenLeaseTabs, start, starting, stop, stopping, switching, userTodos,
+  const installs = BI.create({ refuseIfHeld /* the B-f276 remainder: a build's removal reads the registry's choices */, dataDir, installDir, installTimeoutMs, egressResolve, env, hereTag, log, namedError, notify, now, usableExe, whichOnPath, writeJsonAtomic, writeRecord, writeRecordSynced, forgetRecord, recordOf, bf, bfPath, cliFolderOf, cliPin, installedCliOf, runningClis, browsing, buildsFor, buildsHere, boundedRead, defaultEngineNow, engineFactFor, engineFactOf, engineNameFor, engineValue, engineRowsView, chromeBuildsResolve, commit, ensureLoaded, healing, homeDir, humans, isEph, isLocalRec, isMediated, keptDirFor, keptStore, mediator, missingOver, named, profile, pview, readDirMajor, reopenLeaseTabs, start, starting, stop, stopping, switching, userTodos,
     get cliPrefix() { return cliPrefix; }, get cliWitnessOf() { return cliWitnessOf; }, get isMusl() { return isMusl; }, get inputsView() { return inputsView; },
     get reg() { return reg; }, get dirty() { return dirty; }, set dirty(v) { dirty = v; }, get inFlightReader() { return inFlightReader; },
     get cliGen() { return cliGen; }, set cliGen(v) { cliGen = v; }, get cliMemo() { return cliMemo; }, set cliMemo(v) { cliMemo = v; } });
@@ -14009,6 +14047,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     stopRows, managerStop, // lane browsers-stop (majordomo piece 6)
     usageOf: (id) => { const l = live.get(id); return l ? { ...l } : null; }, // 2026-09-25: the Browser panel's memory cell (memBytes + memMetric, over)
     // takeover C3 (design-browser-takeover §5): the managed ephemeral browser + the ceiling's count seam
+    noteRunning, noteSettingsWrite, takeEngineNote,   // row B-e523
     ensureEphemeral, closeBegins, earlyExitMet, startsAgain: (id) => { asksAgain.add(id); } /* row B-a756: told before a Restart's stop */, retireEphemeral, ephemerals, ephemeralFor, isEphemeral: (id) => isEph(profile(id)), nsOf,
     restoreRebound: keepRebound, // verify r3 (F4): the route puts a note back when the answer that carried it could not be delivered (the client gone)
     liveHoldingFor, // lane H: the session card / status chip's `browserLive` fact

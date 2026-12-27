@@ -477,6 +477,19 @@ const tidOf = (k) => k.targets()[0].targetId;
   ok(gateOf(bad) && bad.opens === 2, 'CONTROL: a watch copy without the belt opens the same prompt TWICE (RED on the leg above)', bad);
 }
 {
+  // row B-e523: WHICH VERSION RUNS is the browser's own word: the watch asks it as its socket opens and hands it to the keeper, which is all that says it of a conversation's own browser
+  const heard = async (Dmod, throws = false) => {
+    const k = await startFakeKernel({ firstUrl: 'https://example.test/' }), got = [];
+    const keeper = { cdpEndpointFor: async () => ({ ok: true, url: k.wsUrl }), onLease: () => () => { }, noteRunning: (...a) => { got.push(a); if (throws) throw new Error('the keeper is busy'); } };
+    const w = Dmod.create({ keeper, log: { warn() { }, log() { } }, enableTimeoutMs: 300, holdersOf: () => [], leaseCountOf: () => 1 }), on = await w.arm(PID, { budgetMs: 3000 });
+    await until(() => got.length, 500); w.shutdown(); const asked = calls(k, 'Browser.getVersion').length; await k.close();
+    return { on: on.ok, asked, got };
+  };
+  const mute = MUT.load('src/server/browser-dialogs.js', editAnchor(DSRC, 'keeper.noteRunning(w.profileId, v.result.product);', '', 'src/server/browser-dialogs.js'), 'version-mute');
+  const h = [await heard(D), await heard(D, true), await heard(mute)], one = [[PID, 'Chrome/150.0.7871.186']];
+  ok(verdictOf(eq(h, [{ on: true, asked: 1, got: one }, { on: true, asked: 1, got: one }, { on: true, asked: 1, got: [] }])), 'the watch hands the browser\'s own word for its version to the keeper, once a socket, and a keeper that throws there stops nothing; RED: a watch that keeps it to itself', h);
+}
+{
   // P0's hand-over: an ENGINE profile's two answers about its kernel (the engine's probe vs the live getVersion) — one line when they differ
   const cross = async (probeFact) => {
     const k = await startFakeKernel({ firstUrl: 'https://example.test/' });

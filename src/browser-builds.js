@@ -302,6 +302,24 @@ function ownMoveVerdict({ written = false, recordedMajor = null, dirMajor = null
   const l = SW.versionLadder({ targetMajor: major, recordedMajor, dirMajor }), wrote = l.wrote == null ? null : l.wrote;
   return l.ok ? { is: 'keeps', wrote, major, oneWay: major > wrote } : { is: l.code === 'downgrade_refused' ? 'older' : 'unknown', wrote, major };
 }
+/** a version in a program's own words («Chromium 150.0.7871.186»); null: it names none */
+const versionIn = (text) => (/(\d{2,4}(?:\.\d{1,6}){1,3})/.exec(String(text || '')) || [])[1] || null;
+/** `{ name, version }` as one says it: «Chrome 153» */
+const engineSaid = (e) => [e && e.name, e && e.version ? String(e.version).split('.')[0] : ''].filter(Boolean).join(' ');
+/** WHAT THE AGENT HEARS of a move, once, in the answer to its first command behind it */
+const ownMovedText = ({ from, to, emptied = false } = {}) => `your browser runs ${engineSaid(to)} from now on, no longer ${engineSaid(from)}${emptied ? ', and starts empty' : ''}`;
+/** WHERE IT STANDS TO THE DEFAULT, for its row, from what the hub has at hand (no folder is read for a row: the press and the start ask it) → null (nothing to say) |
+ *  { is: 'asked' }  a person's press, or a move, waits for its next start
+ *  { is: 'back' }   the engine it was moved to did not start, so it has the one before again
+ *  { is: 'moves' }  the default is another one now, and nothing of it could be lost: it goes there at its next start
+ *  { is: 'stays' }  …but its folder may hold sign-ins: a person's press moves it
+ *  { is: 'older' }  …and that engine is older than what last wrote there: only an emptied folder can go */
+function ownNextVerdict({ asked = false, back = false, differs = false, chosen = false, holds = false, wrote = null, major = null } = {}) {
+  if (asked) return 'asked';
+  if (back) return 'back';
+  if (!differs || chosen) return null;
+  return !holds ? 'moves' : Number.isInteger(wrote) && Number.isInteger(major) && major < wrote ? 'older' : 'stays';
+}
 /** The listing as an agent / a remote answer carries it (no `fs` handles, plain JSON). */
 function buildsView(l) {
   if (!l || l.ok === false) return l ? { ok: false, code: l.code, error: l.error } : null;
@@ -471,7 +489,7 @@ function versionSays(out, version) {
   return { ok: !!m && m[1] === String(version), says: m ? m[1] : null };
 }
 
-module.exports = { buildWords, missingNotice, OWN_NOTICE_WORDS, ownCannotOf, ownMissingNotice, ownMoveVerdict, PROGRAM_NOTICE_WORDS, PROGRAM_WHY_WORDS, LIVE_KERNEL_WORDS, liveKernelNotice, BUILDS_REL, BUILD_DIR_RE, BUILDS_MAX, BUILD_CODES, parseBuildDir, compareVersions, buildExecutable, fileFact, listBuilds, normalizeBrowserChoice, sameChoice, browserChoiceVerdict, runningBuildOf, choiceView, agentChoiceView, agentMissingView, buildsView,
+module.exports = { buildWords, missingNotice, OWN_NOTICE_WORDS, ownCannotOf, ownMissingNotice, ownMoveVerdict, versionIn, engineSaid, ownMovedText, ownNextVerdict, PROGRAM_NOTICE_WORDS, PROGRAM_WHY_WORDS, LIVE_KERNEL_WORDS, liveKernelNotice, BUILDS_REL, BUILD_DIR_RE, BUILDS_MAX, BUILD_CODES, parseBuildDir, compareVersions, buildExecutable, fileFact, listBuilds, normalizeBrowserChoice, sameChoice, browserChoiceVerdict, runningBuildOf, choiceView, agentChoiceView, agentMissingView, buildsView,
   // lane chrome-builds-download (design 004)
   CFT_CHANNELS, DOWNLOAD_PLATFORM, DISK_FACTOR, WITNESS_FILE, VERSION_RE, downloadUrlVerdict, parseLastKnownGood, parseKnownGood, majorsOf, buildCompatVerdict, downloadPlan, removingVersionOf, parseZipListing, zipShapeVerdict, versionSays,
   downloadHardRows }; // lane engine-distribution: the two hard rows, shared with a browser engine's kernel download
