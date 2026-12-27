@@ -77,13 +77,13 @@ export const worldsOf = ({ name, quick }) => {
       if (silent) { setTimeout(() => { over(); pend.expire(); }, silent === true ? 800 : silent); return; }
       const answer = () => { over(); pend.raw = { rate_limits: w.reply }; pend.resolve(ClaudeCodeAdapter.parseGetUsageResponse(pend.raw)); };
       if (w.hold) w.held = answer; else answer(); } } }; sessions.set(id, s); return s; };
-    const ask = (account, more = {}) => new Promise((resolve) => app.routes['/api/usage/refresh']({ body: { account, ...more }, headers: {} }, { status() { return this; }, json: resolve }));
+    const ask = (account, more = {}) => new Promise((resolve) => { let http = 200; app.routes['/api/usage/refresh']({ body: { account, ...more }, headers: {} }, { status(n) { http = n; return this; }, json: (b) => resolve(http === 200 ? b : { ...b, http }) }); });
     w.press = async (account, more = {}, fast = true) => { process.env.HOME = home; quick(fast); try { return await ask(account, more); } finally { quick(false); } };
     /** «refresh all»: the rows pressed one and a half seconds apart (the page's own pace), and all their answers */
     w.all = async (keys) => { process.env.HOME = home; quick(true); try { return await Promise.all(keys.map(async (k, i) => { await new Promise((r) => setTimeout(r, i * 150)); return ask(k); })); } finally { quick(false); } };
     w.file = (key) => usageWrite.readCacheObject(cacheDir, key);
-    /** another row's chat got no reply a moment ago (the ledger's own word for it, without the eight seconds) */
-    w.lostAsk = () => { process.env.HOME = home; const l = app.locals.usageAsks; l.lost(l.begin('a-neighbour')); };
+    /** another row's chat got no reply a moment ago (the ledger's own word for it, without the eight seconds); `w.freed()` = its minute is over */
+    w.lostAsk = () => { process.env.HOME = home; const l = app.locals.usageAsks, a = l.begin('a-neighbour'); l.lost(a); w.freed = () => l.ended(a); };
     return w;
   };
 };

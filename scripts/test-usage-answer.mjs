@@ -332,10 +332,11 @@ const clockNow = () => realNow() + skew + (quickFrom ? (realNow() - quickFrom) *
   await y.press(yid); wait(); const y2 = await y.press(yid); wait(); const y3 = await y.press(yid);
   ok(y2.code === 'relogin' && y2.loginNeeded === true && sends === 0 && y3.rung === 'control' && y.chats === 2, '④ …one that finds no sign-in in the folder says so by name, as a first press does', { y2, y3, chats: y.chats, panels: y.panels(), sends });
 
-  // …and one whose folder cannot be prepared has asked nobody: the press goes on to the sign-in's own road, as a first press does
+  // …and one whose folder cannot be prepared has asked nobody: the chat is asked again, which knows the vendor's wait; without a chat the press goes on
+  // to the sign-in's own road, as a first press does
   skew = 0; const v = world(), vid = v.named('Seventh'); v.chat(vid); v.setStore(store(T - 10 * MIN, ...V)); v.reply = body(36, 42, { own: true }); fs.writeFileSync(path.join(v.am.subDir(vid), '.probe-config'), 'made: a file where the folder goes');
-  await v.press(vid); wait(); const v2 = await v.press(vid);
-  ok(v2.code === 'read-failed' && v.panels() === 0 && v.chats === 1 && sends === 1, '④ …one that could not even be started asked nobody: that press goes on, one ask in all', { v2, chats: v.chats, panels: v.panels(), sends });
+  await v.press(vid); wait(); const v2 = await v.press(vid), sent2 = sends; wait(); v.sessions.delete('chat-1'); const v3 = await v.press(vid);
+  ok(v2.code === 'old-answer' && v2.rung === 'control' && v.chats === 2 && sent2 === 0 && v3.code === 'read-failed' && v.panels() === 0 && sends === 1, '④ …one that could not even be started asked nobody: that press asks the chat, or the sign-in’s own road where there is none, one ask in all', { v2, v3, chats: v.chats, panels: v.panels(), sent2, sends });
   sends = 0;
 
   // a turn's figures end the rule of the press, a cap that nobody can date beside them or not
@@ -378,9 +379,9 @@ const clockNow = () => realNow() + skew + (quickFrom ? (realNow() - quickFrom) *
   const s0 = await two({}, { turn: true }), s1 = await two({ routes: routesWith('silentTo = (_oldSeen.get(key) || 0) + SILENT_AFTER_OLD_MS', 'silentTo = ((standingOf(key) || {}).at || 0) + SILENT_AFTER_OLD_MS', 'silent-by-standing') }, { turn: true });
   ok(s0.throttled && s0.chats === 1 && !s1.throttled && s1.chats === 2, '④ RED: paced by the press’s rule alone, the page asks by itself right after the next turn', { product: s0, byRule: s1 });
   const failing = async (o, blank = false) => { skew = 0; const r = world(o), rid = r.named('Stuck'); r.chat(rid); r.setStore(store(T - 10 * MIN, ...V)); r.reply = body(36, 42, { own: true }); if (blank) r.panelSilent(); else r.panelFails(); for (let i = 0; i < 4; i++) { await r.press(rid); wait(); } return [r.chats, r.panels()]; };
-  const f0 = await failing({}), f1r = await failing({ routes: routesWith('  if (panelFirst && !cliOk) _panelOut.set(', '  if (false) _panelOut.set(', 'panel-stays-first') });
+  const f0 = await failing({}), f1r = await failing({ routes: routesWith(" || pv.code === 'write'))) notePanel(", " || pv.code === 'write')) && false) notePanel(", 'panel-stays-first') });
   ok(f0.join() === '3,1' && f1r.join() === '1,3', '④ a panel that failed is not first again, however often the chat gives an old answer after it; RED: one that stays first is run again at every press, and the chat never', { product: f0, red: f1r });
-  const f2 = await failing({}, true), f2r = await failing({ routes: routesWith('once: blank && !noTurn && !panelNote(key) });', 'once: blank });', 'panel-blank-for-good') }, true);
+  const f2 = await failing({}, true), f2r = await failing({ routes: routesWith('(p.out || p.none >= 2)', 'p.out', 'panel-blank-for-good') }, true);
   ok(f2.join() === '2,2' && f2r.join() === '1,3', '④ a panel that prints no figure twice running is not first again either: the press after it asks the chat; RED: the chat never again', { product: f2, red: f2r });
   const loose = await turns({ engine: M.write('src/server/usage-pool-engine.js', anchored(read('src/server/usage-pool-engine.js'), 'const wait = opts && opts.waited ? null : usageAsks.turn(key);', 'const wait = null;', '④ the chat’s ask out of turn'), 'eng-out-of-turn'), routes: routesWith('if (!probeConfigDir) await usageAsks().turn(key);', '', 'panel-out-of-turn') }, 4000);
   ok(loose.early === 1 && loose.soon === 1, '④ RED: out of turn, both rows ask over the one store at once', loose);
