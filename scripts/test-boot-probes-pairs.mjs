@@ -97,10 +97,10 @@ const cmdOf = (pid) => { try { return fs.readFileSync(`/proc/${pid}/cmdline`, 'u
 // A SESSION's stand-ins (主开发 r5523: the retire signals only the master THIS session started — its wrapper's parent): `sh` forks the wrapper
 // stand-in and execs into the master; the wrapper's birth read only while the kernel lists it as that held master's child
 const wrapperOfMaster = async (m) => { await until(() => kidsOfP(m.pid).length > 0 && cmdOf(m.pid).startsWith('sleep\u000061'), 3000); const w = kidsOfP(m.pid)[0] || 0, st = PIt.startToken(w); SESS.push([w, st]); return { w, rec: { pid: w, pidStart: st, pidBoot: PIt.bootToken() } }; };
-const sessionOf = async ({ deafWrapper = false, deafMaster = false } = {}) => {
-  const m = spawn('sh', ['-c', `${deafWrapper ? '(trap "" TERM; exec sleep 60)' : 'sleep 60'} & ${deafMaster ? 'trap "" TERM; ' : ''}exec sleep 61`], { stdio: 'ignore' }); kids.push(m);
+const sessionOf = async ({ deafWrapper = false, deafMaster = false, held = false } = {}) => {   // held: its wrapper is deaf to its signal and ends when the leg lets it go (or this suite is gone: the pipe it reads is closed). It starts nothing: a wrapper with a living child is «not known» to the product
+  const m = spawn('sh', ['-c', `${held ? '(trap "" TERM; read x <&3)' : deafWrapper ? '(trap "" TERM; exec sleep 60)' : 'sleep 60'} & ${deafMaster ? 'trap "" TERM; ' : ''}exec sleep 61`], { stdio: held ? ['ignore', 'ignore', 'ignore', 'pipe'] : 'ignore' }); kids.push(m); if (held) m.stdio[3].on('error', () => { });
   const r = await wrapperOfMaster(m); fs.writeFileSync(path.join(ROOT, 'alive-pid'), String(m.pid));   // the fake fuser names this master
-  return { m, ...r };
+  return { m, ...r, letGo: () => m.stdio[3].end() };
 };
 const liveChild = () => { const v = spawn('sleep', ['60'], { stdio: 'ignore' }); kids.push(v); return { childPid: v.pid, childStart: PIt.startToken(v.pid), childBoot: PIt.bootToken(), proc: v }; };
 const deadChild = () => { const v = spawn('sleep', ['60'], { stdio: 'ignore' }); kids.push(v); return { childPid: v.pid, childStart: 'l1', childBoot: PIt.bootToken(), proc: v }; };
@@ -180,9 +180,19 @@ try {
       const wentOn = !!(await until(() => boxOf(b1.p.newer), 4000));
       ok(given[0] === 'typed in the older one' && given[1] === null, 'B-b79a: a message that waited with the retired one\'s wrapper is given back into its box before its file goes; RED (the release\'s retire): it goes with the file', given);
       ok(wentOn && boxOf(b1.p.newer) === 'typed in the older one' && boxOf(b1.p.older) === null, 'B-b79a: …and that box goes on with the chat that stands for the conversation, also where that one is listed only later', { newer: boxOf(b1.p.newer), older: boxOf(b1.p.older) });
-      const retired = async (tag, n, from) => { const s = await sessionOf(), b = await boot(require(M.write('src/server/boot-restore.js', editAnchor(brSrc, from, '', 'src/server/boot-restore.js'), tag)), tag, (X) => { const p = pairOf(X, n, deadChild(), liveChild()); programAs(p.older, { ...s.rec, ...LEFT('typed in the older one', n) }); return p; }); await until(() => !fs.existsSync(b.p.older.sockPath), 6000); b.X.activeSessions.get(b.p.newer.id).mode = 'chat'; await until(() => boxOf(b.p.newer), 1500); return [boxOf(b.p.older), boxOf(b.p.newer)]; };
-      const notAsked = await retired('b79a-retired-not-asked', 211, '    putback.atEnd({ backend }, id, await PB.leftOnFile(BUFFERS_DIR, id), claudeSessionId);\n'), stays = await retired('b79a-retired-stays', 213, '    boxGoesOver(putback, id, backend, claudeSessionId);\n');
-      ok(JSON.stringify([notAsked, stays]) === JSON.stringify([[null, null], ['typed in the older one', null]]), 'RED (the one line cut, then the other): it is gone with the file; it stays in the box of a run nobody shows', { notAsked, stays });
+      // …at once where that one is a chat before the retire is over: what gives the words back, what carries them on and the socket's end are one step, so the two boxes are read as soon as the socket is gone, and
+      // one that must stay empty is waited for no longer. The older one's wrapper, signalled, stays until the newer one stands as a chat
+      const cut = (tag, from) => require(M.write('src/server/boot-restore.js', editAnchor(brSrc, from, '', 'src/server/boot-restore.js'), tag));
+      const retired = async (BRm, tag, n) => {
+        const s = await sessionOf({ held: true }), b = await boot(BRm, tag, (X) => { const p = pairOf(X, n, deadChild(), liveChild()); programAs(p.older, { ...s.rec, ...LEFT('typed in the older one', n) }); return p; }, { retireWaitMs: 20000 });
+        const held = await until(() => termsTo(s.w) === 1, 20000) && fs.existsSync(b.p.older.sockPath); b.X.activeSessions.get(b.p.newer.id).mode = 'chat'; s.letGo();
+        return held && await until(() => !fs.existsSync(b.p.older.sockPath), 20000) ? [boxOf(b.p.older), boxOf(b.p.newer)] : 'the scene did not form';
+      };
+      const atOnce = await retired(BR, 'b79a-retired', 215);
+      const notAsked = await retired(cut('b79a-retired-not-asked', '    putback.atEnd({ backend }, id, await PB.leftOnFile(BUFFERS_DIR, id), claudeSessionId);\n'), 'b79a-retired-not-asked', 211);
+      const stays = await retired(cut('b79a-retired-stays', '    boxGoesOver(putback, id, backend, claudeSessionId);\n'), 'b79a-retired-stays', 213);
+      ok(JSON.stringify(atOnce) === JSON.stringify([null, 'typed in the older one']), 'B-b79a: …and with one that is listed as a chat already, before the retired one\'s socket is gone', atOnce);
+      ok(JSON.stringify([notAsked, stays]) === JSON.stringify([[null, null], ['typed in the older one', null]]), 'RED (the one line cut, then the other), read at that same moment: it is gone with the file; it stays in the box of a run nobody shows', { notAsked, stays });
       // …and a page may have the box of the one that stands open, with words in it that nobody has saved yet: what it is told to put in front of them, put there by its own rule
       const open = async (BRm, tag, n) => {
         const s = await sessionOf(), told = [], page = { readyState: 1, send: (t) => { const m = JSON.parse(t); if (m.prepended) told.push(m); } }; drafts.wss.clients.add(page);
