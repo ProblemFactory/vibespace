@@ -68,8 +68,10 @@ const api = async (method, p, body) => { const r = await fetch(BASE + p, { metho
 async function see(name, read, holds, ms = 30000) {
   const end = Date.now() + ms; let v = null, yes = false, threw = null;
   for (;;) { try { v = await (typeof read === 'string' ? evalJs(read) : read()); yes = !!holds(v); threw = null; } catch (e) { threw = String((e && e.message) || e).slice(0, 300); } if (yes || Date.now() > end) break; await sleep(150); }
-  ok(yes, name, threw ? { threw, v } : v); return v;
+  ok(yes, name, yes ? null : threw ? { threw, v: brief(v) } : brief(v)); return v;
 }
+/** what a red says of a talk: its last lines (a red's words are cut) */
+const brief = (v) => (!v || typeof v !== 'object' || Array.isArray(v) ? v : Array.isArray(v.lines) ? { earlier: Math.max(0, v.lines.length - 4), lines: v.lines.slice(-4), ...Object.fromEntries(Object.entries(v).filter(([k]) => k !== 'lines')) } : Object.fromEntries(Object.entries(v).map(([k, x]) => [k, x && Array.isArray(x.lines) ? brief(x) : x])));
 /** a real press on what an expression names; one that did not land is a red with the reason */
 async function press(what, expr) {
   const end = Date.now() + 20000; let why = null;
@@ -169,7 +171,7 @@ try {
   ok(!says(await evalJs(OPEN()), 'The tide turned at noon.', false).length, 'nothing of it reaches the page', null); await back(); await see('the connection is back: what was said to all stands there, once', OPEN(), (v) => says(v, 'The tide turned at noon.', false).length === 1 && says(v, 'Where do we stand?', true).length === 1); await see('what was said to the person alone is a number on that room, though the room was opened before', ROOMS(), (v) => v && v.rooms.some((r) => r.name === 'Pilot' && r.news === '1')); await toRoom('Pilot'); await see('and stands in it', OPEN(), (v) => says(v, 'The gate is stuck.', false).length === 1); await write('Noted.'); await send(); await see('it is answered', OPEN(), (v) => says(v, 'Noted.', true).length === 1 && says(v, FINE, false).length === 3, 60000);
 
   console.log('⑤ what it asks');
-  await did('Pilot asks the person something', PILOT, 'vibespace-ask', ['Which berth is it?', '--detail', 'North or south']); await see('the question stands under the talk, and its row says that it waits', async () => ({ open: await evalJs(OPEN()), list: await evalJs(ROOMS()) }), (v) => v.open && v.open.asks.length === 1 && v.open.asks[0].includes('Which berth is it?') && v.list.rooms.some((r) => r.name === 'Pilot' && r.waits)); await shot('question-en');
+  await did('Pilot asks the person something', PILOT, 'vibespace-ask', ['Which berth is it?', '--detail', 'North or south']); await see('the question stands under the talk, and its row says that it waits', async () => ({ open: await evalJs(OPEN()), list: await evalJs(ROOMS()) }), (v) => v.open && v.open.asks.length === 1 && v.open.asks[0].includes('Which berth is it?') && v.list.rooms.some((r) => r.name === 'Pilot' && r.waits)); await see('the newest line is in view still, above the question', `(() => { const l = ${PANE()}.querySelector('.chanwin-list'); return { below: Math.round(l.scrollHeight - l.scrollTop - l.clientHeight), long: l.scrollHeight > l.clientHeight }; })()`, (v) => v && v.long && v.below < 2); await shot('question-en');
   const REPLY = `${PANE()}.querySelector('.team-t-asks .ut-reply-input')`; await press('Reply', `${PANE()}.querySelector('.team-t-asks .ut-reply-btn')`); await press('the answer’s box', REPLY); await cdp('Input.insertText', { text: 'The nor' });
   await did('meanwhile it reports once more', PILOT, 'vibespace-team', ['report', 'user', 'A third berth came free.']); await see('that is drawn, and the half answer stands where it was', `({ open: ${OPEN()}, half: (${REPLY} || {}).value, held: document.activeElement === ${REPLY} })`, (v) => says(v.open, 'A third berth came free.', false).length === 1 && v.half === 'The nor' && v.held);
   await press('the answer’s box', REPLY); await cdp('Input.insertText', { text: 'th one' }); await press('Send, for the answer', `${PANE()}.querySelector('.team-t-asks .ut-reply-send')`);

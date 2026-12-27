@@ -551,7 +551,7 @@ console.log('⑧ a group\'s line is counted once while it is being written; «en
   };
   const rm = await refusedMark(GE);
   ok(rm.came && rm.post === 'threw ENOSPC' && rm.back === 'taken-back' && rm.loose === 0 && rm.lines === 1, '⑨ a wake that went and whose mark the disk refused: its words are off their way, its sender takes them back; its line stands once and is nobody\'s loose end', rm);
-  const rmr = await refusedMark(MB.load('src/server/groups-engine.js', anchored(GSRC, 'try { await markReported(gid, member, rep.upTo, way.from); } finally { noMoreOnItsWay(way); }', 'await markReported(gid, member, rep.upTo, way.from); noMoreOnItsWay(way);', 'let go only when the mark stood'), 'no-finally'));
+  const rmr = await refusedMark(MB.load('src/server/groups-engine.js', anchored(GSRC, 'try { await markReported(gid, member, rep.upTo, way.from, { into: r.intoTurn === true }); } finally { noMoreOnItsWay(way); }', 'await markReported(gid, member, rep.upTo, way.from); noMoreOnItsWay(way);', 'let go only when the mark stood'), 'no-finally'));
   ok(rmr.post === 'threw ENOSPC' && rmr.back === 'too-late on-its-way', `RED CONTROL (let go only when the mark stood): the sender is told «${rmr.back}» of words nobody marks any more`, rmr);
   // THE TAKE-BACK's OWN LINE, read from the log's end: once, with its counts, and only when something was taken back
   const taking = async (Gmod, bound) => {

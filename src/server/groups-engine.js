@@ -542,7 +542,7 @@ function create({
     if (kept) tails.tell(g.id, rec);
     g.lastAt = at;
     bumpUnread(g, prevLastAt, at, author, rec);
-    g.lastText = String(rec.text).replace(/\s+/g, ' ').slice(0, LAST_TEXT_MAX);
+    g.lastText = (raw && raw.words ? ROOM.plainLine(rec.text) : String(rec.text)).replace(/\s+/g, ' ').slice(0, LAST_TEXT_MAX);   // (`words`, row B-5418: the last words of a turn are Markdown)
     // a SYSTEM line's structure beside its agent-facing English — the page words it in the reader's language (lane ui-language,
     // the walk's channels-groups-outbox-3: the list's preview read «User added Sessio…» in a Chinese interface)
     g.lastRaw = raw && raw.kind && raw.kind !== 'message' ? { kind: raw.kind, by: displayName(g, raw.by || author), member: raw.member ? (displayName(g, raw.member) || raw.name || '') : '', from: raw.from || '', archived: !!raw.archived, ...(raw.kind === 'person' ? { in: raw.in === true, own: raw.own === true } : {}) } : null;
@@ -806,7 +806,9 @@ function create({
     deliver?.onQueuedDropped?.((cid, e, how) => { if (e && e.mark) markDropped(e.mark.gid, cid, e.mark.upTo, { maybe: !!(how && how.maybe) }).catch((err) => (log.warn || log.log || (() => {})).call(log, '[groups] queued wake drop failed:', err.message)); });
   } catch { }
 
-  try { deliver?.onTurnEnd?.((cid, session, rec, facts) => { answers.turnEnded(cid, session, rec, facts); }); deliver?.onProcessGone?.((cid) => { answers.gone(cid, chatOf(cid)); }); } catch { }   // row B-5418 (what goes wrong there is said there)
+  /** row B-5418: THE TALK WITH ONE MEMBER is put together from its chat (src/server/private-rooms.js), so a page that shows it is told of each turn's end there: a turn that begins and ends between two of its looks at the list is seen by none of them */
+  const talkMoved = (cid) => { try { const g = ROOM.aloneOf(all(), teamOf(cid), cid); if (g && !g.archivedAt) broadcast({ type: 'team-talk-moved', groupId: g.id }); } catch { /* the groups' file is unread: the page asks again at its next change */ } };
+  try { deliver?.onTurnEnd?.((cid, session, rec, facts) => { answers.turnEnded(cid, session, rec, facts); talkMoved(cid); }); deliver?.onProcessGone?.((cid) => { answers.gone(cid, chatOf(cid)); }); } catch { }   // row B-5418 (what goes wrong there is said there)
 
   const WAKE_LEAD = {
     mention: 'You were @mentioned',

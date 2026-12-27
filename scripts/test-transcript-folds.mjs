@@ -166,7 +166,7 @@ console.log('F3 the turn fold');
     { let got = 0; fs.readSync = function (...a) { const n = realRead.apply(fs, a); got += n; return n; }; try { same = same && J(m) === J(R.scanJsonlUserTurns(fc, 'claude')); } finally { fs.readSync = realRead; } relRead += got; }
   }
   ok(same && mineRead <= 2 * appended, `F3 four appends: the fold read ${mineRead} bytes for ${appended} appended (the index and the walk, the appended bytes alone); the release read ${relRead} (the whole file each time) — its answers equal`);
-  const X = codexOver(anchored(FOLDS_SRC, "if (!t || t.backend !== backend || t.needle !== needle) t = s.turns =", 'if (true) t = s.turns =', 'a fold scanned again at every change'));
+  const X = codexOver(anchored(FOLDS_SRC, "if (!t || t.backend !== backend || t.needle !== needle || t.also !== also) t = s.turns =", 'if (true) t = s.turns =', 'a fold scanned again at every change'));
   const fr = fileOf(claudeText(0, 120)); X.scanJsonlUserTurns(fr, 'claude'); const XS = X._foldsForTest(), xb = XS.stats.bytesRead; fs.appendFileSync(fr, claudeText(120, 10)); X.scanJsonlUserTurns(fr, 'claude');
   ok(XS.stats.bytesRead - xb > fs.statSync(fr).size, `F3 RED CONTROL — a turn fold scanned again at every change reads the whole file for one append (${XS.stats.bytesRead - xb} bytes)`);
 }
@@ -650,7 +650,7 @@ console.log('F16 the cure round (r7410)');
 
   // (7) THE DEVICE ROAD KEEPS «unjudged» through its text reply (the agent sends it beside the list; the service puts it back on the list)
   const AG = fs.readFileSync(path.join(REPO, 'src/agentd/agentd.js'), 'utf8');
-  const agentLine = AG.includes("{ const t = g.fp ? await svc.fullTurnmap(ref, g.fp, g.gap) : []; result = { turns: t, ...(t && t.unjudged ? { unjudged: t.unjudged } : {}), ...(g.gap || {}) }; }");
+  const agentLine = AG.includes("{ const t = g.fp ? await svc.fullTurnmap(ref, g.fp, g.gap, { talk: msg.params?.talk === true }) : []; result = { turns: t, ...(t && t.unjudged ? { unjudged: t.unjudged } : {}), ...(g.gap || {}) }; }");
   const devTurns = async (TSmod) => {
     const list = [{ line: 3, ts: 1 }]; list.unjudged = { code: FOLDS.UNJUDGED, lines: [9] };
     const reply = JSON.parse(JSON.stringify({ turns: list, ...(list.unjudged ? { unjudged: list.unjudged } : {}) }));   // the agent's result as the wire carries it (text)

@@ -1233,6 +1233,7 @@ const CLOSE_FENCE = {
   'task-log.js::onGone': [1, 'a task log whose task is gone'],
   'team-window.js::read': [1, 'row B-5418: the window of a team that the hub does not have (any more)'],
   'team-window.js::draw': [1, 'row B-5418: a team deleted elsewhere: its window'],
+  'team-talk.js::draw': [1, 'row B-5418: …and the window of its talk'],
   // ── not a VibeSpace window: xpra\'s protocol (an X window of a desktop app) ──
   'xpra-client.js::closeMain': [1, 'xpra\'s close packet for an X window'],
   'xpra-client.js::closeFront': [1, 'xpra\'s close packet for an X window'],

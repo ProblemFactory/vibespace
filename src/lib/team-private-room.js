@@ -36,7 +36,7 @@ export function foldLong(body, words, id, open) {
  * → { moved(): what the lists say has changed, close() }
  */
 export function openPrivateRoom(app, pane, id, { bar, list, foot }, { win, room, keys, runs, state, head, openChat, lead }) {
-  const signal = pane._listenerCtl.signal, open = new Set(), shown = new Set(); let had = null, sent = [], gone = new Map(), unread = null, no = null, turn = 0, drawn = '', asks = null, busy = '', up = false, reading = false, mark = '', timer = null, box = null;
+  const signal = pane._listenerCtl.signal, open = new Set(), shown = new Set(); let had = null, sent = [], gone = new Map(), unread = null, no = null, turn = 0, drawn = '', asks = null, busy = '', up = false, tail = true, reading = false, mark = '', timer = null, box = null;
   const name = () => room()?.group.name || t('unknown');
 
   // ── what was said ──
@@ -54,8 +54,8 @@ export function openPrivateRoom(app, pane, id, { bar, list, foot }, { win, room,
   }
   const again = () => read({ press: true });
   const onCleared = (msg) => { if (msg.type !== 'channel-groups-updated' || !Array.isArray(msg.cleared)) return; const mine = msg.cleared.filter((c) => c && c.groupId === id && c.record); for (const c of mine) gone.set(c.vendorId, c.record); if (mine.length && had) { had = withCleared(had, gone); draw(); } };
-  const onState = (up) => { if (up) read(); };   // (what was said meanwhile was told to no page)
-  app.ws.onGlobal(onCleared); app.ws.onStateChange?.(onState); signal.addEventListener('abort', () => { app.ws.offGlobal(onCleared); app.ws.offStateChange?.(onState); });
+  const onState = (up) => { if (up) read(); }, onTalk = (msg) => { if (msg.type === 'team-talk-moved' && msg.groupId === id) read(); };   // (what was said meanwhile was told to no page · a turn ended in its chat, whoever began it)
+  app.ws.onGlobal(onCleared); app.ws.onGlobal(onTalk); app.ws.onStateChange?.(onState); signal.addEventListener('abort', () => { app.ws.offGlobal(onCleared); app.ws.offGlobal(onTalk); app.ws.offStateChange?.(onState); });
   const UNREAD = { 'not-looked': notLookedWords, machine: () => t('The machine it runs on does not answer now: this is what VibeSpace has here.'), 'no-file': () => t('The record of its chat is not there any more: this is what it reported.'), unreadable: () => t('Its chat could not be read just now: this is what VibeSpace has here.') };
   const line = (cls, words) => el('div', cls, words);
   function row(r, prev) {
@@ -72,9 +72,10 @@ export function openPrivateRoom(app, pane, id, { bar, list, foot }, { win, room,
     if (raw.stopped) e.appendChild(line('team-t-said', t('Its turn was stopped.')));
     return e;
   }
+  const atEnd = () => list.scrollHeight - list.scrollTop - list.clientHeight < 60;
   function draw(anew = false) {
     const recs = had ? had.records : [], sig = JSON.stringify([recs.map((r) => [r.id, r.at, r.text.length, r.raw]), had && had.more, sent.map((s) => s.at), unread, no, name(), gone.size]); if (sig === drawn && !anew) return; drawn = sig;
-    const end = list.scrollHeight - list.scrollTop - list.clientHeight < 60, was = list.scrollTop, frag = document.createDocumentFragment(); let prev = null, day = null;
+    const end = atEnd(), was = list.scrollTop, frag = document.createDocumentFragment(); let prev = null, day = null;
     if (had && had.more) frag.appendChild(btn(t('Show earlier'), older, 'team-t-more'));
     if (unread) { const u = line('team-t-unread', UNREAD[unread]?.() || UNREAD.unreadable()); u.setAttribute('role', 'note'); if (unread !== 'no-file') u.append(' ', btn(t('Try again'), again)); frag.appendChild(u); }
     if (no) { const u = line('chanwin-err', no); u.append(' ', btn(t('Try again'), again)); frag.appendChild(u); }
@@ -82,7 +83,10 @@ export function openPrivateRoom(app, pane, id, { bar, list, foot }, { win, room,
     if (had && !recs.length && !sent.length && !had.more && !no) frag.appendChild(line('chanwin-empty', lead() ? t('This is where you talk with the lead alone.') : t('Nothing was said yet. Write to it: it can answer you any time.'))); if (!had && !no) frag.appendChild(line('chanwin-empty', t('Loading…')));
     list.replaceChildren(frag); list.scrollTop = end ? list.scrollHeight : was;
   }
-  list.addEventListener('scroll', () => { if (list.scrollTop < 4 && had && had.more) older(); }, { signal });
+  list.addEventListener('scroll', () => { tail = atEnd(); if (list.scrollTop < 4 && had && had.more) older(); }, { signal });
+  // whoever is at the newest line stays there as the list's own height changes: a question comes or goes below it, the box grows, the window is resized (as in ./channel-window.js). A press that unfolds a long one leaves the end behind
+  list.addEventListener('click', () => { tail = atEnd(); }, { signal });
+  if (typeof ResizeObserver === 'function') { const ro = new ResizeObserver(() => { if (tail && list.clientHeight > 0) list.scrollTop = list.scrollHeight; }); ro.observe(list); signal.addEventListener('abort', () => ro.disconnect()); }
 
   // ── what it asks ──
   const model = inboxModel(app), asked = new Map();   // (the questions that stand here, as they were last drawn: id → item)

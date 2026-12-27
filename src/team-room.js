@@ -54,6 +54,9 @@ function settledAlone(room, team, cid, { at, make = () => null, nameOf = () => n
   if (!room) return { group: { id: make(), name, alone: team.id, backend: backendOf(cid), since: sinceOf(cid, team.id), createdBy: OWNER, createdAt: at, pair: null, members: [memberRow(cid, { at, invitedBy: null, name, notify: 'mute' })], archivedAt: null, lastAt: at, lastText: '' }, entered: [], left: [] };
   return room.archivedAt || room.name !== name ? { group: { ...comesBack(room, at), name, archivedAt: null, members: [{ ...room.members[0], name }] }, entered: [], left: [] } : null;
 }
+/** the last words of a turn are Markdown, written for the agent's own chat: what the one line of a list shows of them, without its marks */
+const plainLine = (words) => String(words || '').slice(0, 800).replace(/^[ \t]*(?:```.*|\|?[ \t]*:?-{3,}[-:| \t]*)$/gm, ' ').replace(/^[ \t]*\|(.*)\|[ \t]*$/gm, (row, cells) => cells.split('|').map((c) => c.trim()).filter(Boolean).join(' '))
+  .replace(/^[ \t]*(?:#{1,6}|>|[-*+])[ \t]+/gm, '').replace(/!?\[([^[\]\n]*)\]\([^()\n]*\)/g, '$1').replace(/(\*\*|__|~~|`)(?=\S)([^\n]*?\S)\1/g, '$2').replace(/(^|[\s(])[*_](?=\S)([^*_\n]*[^*_\s])[*_](?=$|[\s).,;:!?])/gm, '$1$2');
 /** where the member `cid` of that team reports to the person alone, or null */
 const aloneOf = (groups, team, cid) => Object.values(groups || {}).find((g) => g && team && g.alone === team && memberOf(g, cid)) || null;
 
@@ -93,4 +96,4 @@ function fits(records, most = Infinity) {
   return records.slice(i);
 }
 
-module.exports = { roomOf, aloneOf, nameFor, settled, settledAlone, settledMade, goesOut, spansOf, due, readable, fits };
+module.exports = { roomOf, aloneOf, plainLine, nameFor, settled, settledAlone, settledMade, goesOut, spansOf, due, readable, fits };
