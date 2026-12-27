@@ -2,7 +2,7 @@
 // test-usage-repaint — row B-168d (lane bl-accounts, 主开发 r18082 / r18088 / r18160): A STATUS LINE PAINTED AGAIN IS NO NEW READING. The real
 // tool as a child on a placed clock, the terminals beside it and how they are made: scripts/lib/usage-terminal.mjs. Every RED is the tool in a
 // copy with the rule its leg names taken out, run through the same scene. Made figures only. No vendor call, no agent program. What stands
-// between a reading and the file (the windows' stamps, clocks, the account link, the memory's file) is test-usage-repaint-windows' matter.
+// between a reading and the file (the windows' stamps, clocks, the memory's file) is test-usage-repaint-windows' matter, on which account it is stored test-usage-repaint-owners'.
 //   ① a refusal heard now is stored, window by window   ② an idle terminal beside a busy one, and what the release did to the pool on it
 //   ③ the reading the throttle held back   ④ a request beside the conversation   ⑤ the busy one on one percent, and the panel's asks
 //   ⑥ a conversation taken up again   ⑦ the vendor's own reset

@@ -1,4 +1,4 @@
-// A TERMINAL OF CLAUDE CODE AND ITS STATUS LINE, for the suites of row B-168d (test-usage-repaint, test-usage-repaint-windows): the real tool
+// A TERMINAL OF CLAUDE CODE AND ITS STATUS LINE, for the suites of row B-168d (test-usage-repaint, -windows and -owners): the real tool
 // (data/bin/vibespace-usage) as a child against a made usage folder, its clock placed by a preload (PLACED_NOW) and every file's time set to
 // it: no wait and no real time in any leg. The program as its own text has it (2.1.319 to 2.1.335, read, never started): an answer moves the
 // totals, its token counts and the percents and is painted; a request beside it moves totals and percents and paints nothing; a refused one
