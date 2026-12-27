@@ -1363,6 +1363,8 @@ body.wm-dragging .window iframe, body.wm-dragging .window canvas, body.wm-draggi
 .term-standing-words { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; }
 .term-standing-btn { font: inherit; max-width: 100%; padding: 2px 10px; border: 1px solid var(--accent); border-radius: var(--radius-sm); background: transparent; color: var(--accent); cursor: pointer; overflow-wrap: anywhere; text-align: start; }
 .term-standing-btn.secondary { border-color: var(--border); color: var(--text-secondary); }
+.term-waits-line { color: var(--text-secondary); }
+.term-waits-more { color: var(--text-dim); }
 .term-standing-btn:hover { background: var(--bg-hover); }
 @media (max-width: 768px), (pointer: coarse) and (max-width: 1023px) { .term-standing-btn { min-height: 44px; padding: 0 12px; } }
 /* Full takeover overlay on the smaller client while a larger one owns the size */

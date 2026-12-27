@@ -128,14 +128,14 @@ function endedHow(m = null) {
   if (reason === BY_ITSELF_REASON) return { kind: 'by_itself', at, by: null, name: null, why: byItselfWhy(m.byItself, at) };
   if (reason === MAY_RUN_REASON) { const k = m.mayRun && typeof m.mayRun === 'object' ? m.mayRun : {}; return { kind: 'may-run', at, by: null, name: null, pid: Number.isSafeInteger(k.pid) && k.pid > 0 ? k.pid : null, machine: k.machine ? String(k.machine) : (m.host ? String(m.host) : null) }; }   // B-0bd4 U2
   const e = m.endedBy && typeof m.endedBy === 'object' ? m.endedBy : null;
-  if (reason === ENDED_REASON) return { kind: e && e.kind === 'agent' ? 'agent' : e && e.kind === 'person' ? 'person' : 'on_purpose', at, by: e && (e.actorId || e.by) ? String(e.actorId || e.by) : null, name: e && e.name ? String(e.name) : null };   // piece 3's endedBy {kind, actorId, name}
+  if (reason === ENDED_REASON) return { kind: e && e.kind === 'agent' ? 'agent' : e && e.kind === 'person' ? 'person' : 'on_purpose', at, by: e && (e.actorId || e.by) ? String(e.actorId || e.by) : null, name: e && e.name ? String(e.name) : null, ...(e && e.wentOn === true ? { wentOn: true } : {}) };   // piece 3's endedBy {kind, actorId, name} · `wentOn` (row B-8656): its window went on without it, src/server/cleared-line.js leftFacts
   return { kind: 'unknown', at, by: null, name: null, why: `its record says «${reason}», not a restart` };
 }
 
 /** who ended it, in the words the journal and the sender read (agent-facing English; the page renders its own) */
 function whoEnded(how) {
   if (!how) return 'someone';
-  if (how.kind === 'person') return 'a person (Terminate)';
+  if (how.kind === 'person') return how.wentOn ? 'a person (its window went on with another conversation)' : 'a person (Terminate)';
   if (how.kind === 'agent') return how.name ? `the agent «${how.name}»` : 'an agent';
   if (how.kind === 'on_purpose') return 'a person or an agent (the record does not say which)';
   return 'an unknown cause';

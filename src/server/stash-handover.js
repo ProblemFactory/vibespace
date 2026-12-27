@@ -134,7 +134,7 @@ const GROUP_LATE_MS = 60 * 1000;
  *  does not export (it is on create()'s result), so every press in production was refused «not wired». An unwired door refuses,
  *  and says so once (scripts/test-spend-paths §2c: every injected guard is passed at every construction site). */
 
-function create({ activeSessions, buffersDir = null, getDeliver = () => null, getJobs = () => null, getGroups = () => null, getChannels = () => null, broadcastSessions = () => {}, renderMsgStash, renderNotifStash, log = console, debounceMs = 300, now = () => Date.now(), schedule = (fn, ms) => { const t = setTimeout(fn, ms); if (t && t.unref) t.unref(); return t; }, dataDir = null, writer = null, getSendUserInput = () => null, getSpendGuard = () => null, groupHandedWaitMs = GROUP_HANDED_WAIT_MS, wakeBootGraceMs = 60 * 1000, handoverLandMs = HANDOVER_LAND_MS, claimLandMs = CLAIM_LAND_MS } = {}) {
+function create({ activeSessions, buffersDir = null, getDeliver = () => null, getJobs = () => null, getGroups = () => null, getChannels = () => null, beforeOf = (s) => require('./cleared-line.js').beforeOf(s) /* row B-8656 */, broadcastSessions = () => {}, renderMsgStash, renderNotifStash, log = console, debounceMs = 300, now = () => Date.now(), schedule = (fn, ms) => { const t = setTimeout(fn, ms); if (t && t.unref) t.unref(); return t; }, dataDir = null, writer = null, getSendUserInput = () => null, getSpendGuard = () => null, groupHandedWaitMs = GROUP_HANDED_WAIT_MS, wakeBootGraceMs = 60 * 1000, handoverLandMs = HANDOVER_LAND_MS, claimLandMs = CLAIM_LAND_MS } = {}) {
   const cidOf = (s) => (s && (s.backendSessionId || s.claudeSessionId)) || null;
   const jobsReady = () => { try { const jm = getJobs(); return jm && typeof jm.peekNotifs === 'function' ? jm : null; } catch { return null; } };
   let seq = 0;
@@ -215,18 +215,32 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
     const mark = (o) => (unread ? Object.assign(o, { __stashUnread: { code: 'msg_stash_unread' } }) : o);
     const cids = new Set([...((d && typeof d.stashCids === 'function') ? d.stashCids() : []), ...((jm && typeof jm.notifCids === 'function') ? jm.notifCids() : []), ...((d && typeof d.refusedAloneCids === 'function') ? d.refusedAloneCids() : [])]);
     if (!cids.size) return mark({});
-    const live = new Set(); for (const s of activeSessions.values()) { const c = cidOf(s); if (c) live.add(c); }
-    const out = {};
+    const live = runningCids(), out = {};
     for (const cid of cids) {
       if (live.has(cid)) continue;
       // COUNTS only (主开发 12:46Z): this runs on GET /api/sessions — no gate pass, no view re-judge, nothing written
-      let n = 0;
-      try { n = ((d && typeof d.stashCount === 'function') ? d.stashCount(cid) : 0) + ((jm && typeof jm.notifCount === 'function') ? jm.notifCount(cid) : 0) + ((d && typeof d.retryWaitingCount === 'function') ? d.retryWaitingCount(cid) : 0); } catch { n = 0; }
+      const n = countOf(cid);
       const a = d && typeof d.endedAnswerOf === 'function' ? d.endedAnswerOf(cid) : null;
       if (!n && !(a && SAID_ALONE.has(a.code))) continue;   // (row B-8893: a refusal that is said with no count)
       out[cid] = { n, code: (a && a.code) || (a && a.outcome === 'failed' ? 'failed' : null), until: (a && a.until) || null, ...(a && a.pool ? { pool: a.pool } : {}) };   // r6490: a no-member answer's pool rides to the row
     }
     return mark(out);
+  }
+  /** THE ONE COUNT of what waits for a conversation that is not running: the messages kept for it, its jobs' notices, and what the ladder will offer again */
+  function countOf(cid) {
+    const d = getDeliver(), jm = jobsReady();
+    try { return ((d && typeof d.stashCount === 'function') ? d.stashCount(cid) : 0) + ((jm && typeof jm.notifCount === 'function') ? jm.notifCount(cid) : 0) + ((d && typeof d.retryWaitingCount === 'function') ? d.retryWaitingCount(cid) : 0); } catch { return 0; }
+  }
+  const runningCids = () => { const live = new Set(); for (const s of activeSessions.values()) { const c = cidOf(s); if (c) live.add(c); } return live; };
+  /** WHAT WAITS FOR THE CONVERSATIONS THIS WINDOW WENT ON FROM (row B-8656, 主开发 r18488): what was started before a clear stays with the conversation that started it, the new one is told nothing, and the window
+   *  says so in one line (src/lib/window-standing-view.js waitsLine). By the one count, of each that runs nowhere here, the newest first → [{ id, n, name? }] | null: nothing waits */
+  function waitsBefore(s) {
+    const out = []; let live = null;
+    for (const { id, name } of beforeOf(s)) {
+      const n = countOf(id); if (!n || (live ||= runningCids()).has(id)) continue;
+      out.push({ id, n, ...(name ? { name } : {}) });
+    }
+    return out.length ? out : null;
   }
   /** The `stash` session fact (null = nothing waits); `billed` = the strip's "starts a turn"; `inFlight` = a hand-over
    *  is on its way (another client's click); `held` = what one hand-over would leave; `reachable` = a hand-over exists
@@ -1656,7 +1670,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
   armOwedWakes(1);   // B-6721: AT BOOT — what a stopped hub left owed a wake is looked at from the 30 s step (restored sessions attach first)
   /** B-f276 1a: the park's ONE door, asked by the resume line's start (a producer held while the wake waited in the line) */
   function heldWhyOfWake(entry) { const d = getDeliver(); return d && typeof d.heldWhyOf === 'function' ? d.heldWhyOf(entry) : null; }
-  return { waitingAll, summaryFor, billedFor, reachableFor, changed, handOver, heldWhyOfWake, claimForWake, handOverWake, releaseWake, handOverGroups, groupInFlight: (cid) => groupInflight.has(cid), refreshLive, register, entriesOf, restoreHandedOver, redactDelivered, settleEchoes, takeOutDelivered, clearLanding, whenMemoryOnDisk, memoryHealth, memoryHeld: () => (memHold ? memHold.held() : null), memoryUnreadWords: () => (memHold ? memHold.words() : null), memoryTorn: () => (memHold ? memHold.torn() : null), memoryReadAgain: () => (memHold ? memHold.again() : Promise.resolve(false)), close: closeView, settle, isClosed: () => closed, inFlight: (cid) => inflight.has(cid), inFlightCount: () => inflight.size, _delivered: delivered };
+  return { waitingAll, waitsBefore, summaryFor, billedFor, reachableFor, changed, handOver, heldWhyOfWake, claimForWake, handOverWake, releaseWake, handOverGroups, groupInFlight: (cid) => groupInflight.has(cid), refreshLive, register, entriesOf, restoreHandedOver, redactDelivered, settleEchoes, takeOutDelivered, clearLanding, whenMemoryOnDisk, memoryHealth, memoryHeld: () => (memHold ? memHold.held() : null), memoryUnreadWords: () => (memHold ? memHold.words() : null), memoryTorn: () => (memHold ? memHold.torn() : null), memoryReadAgain: () => (memHold ? memHold.again() : Promise.resolve(false)), close: closeView, settle, isClosed: () => closed, inFlight: (cid) => inflight.has(cid), inFlightCount: () => inflight.size, _delivered: delivered };
 }
 
 module.exports = { create, overOf, namesJob, typedOnlyOf, STATUS, FROM_NAME, HANDOVER_MAX_ENTRIES, HANDOVER_MAX_BYTES, HANDOVER_TAG_RE, DELIVERED_TTL_MS, DELIVERED_MAX, DELIVERED_FILE, GROUP_HANDOVER_BYTES, GROUP_HANDED_WAIT_MS, GROUP_LATE_MS };

@@ -96,6 +96,9 @@ const LIVE_SESSION_FACTS = Object.freeze({
   // 主开发 r15104 (b): the threads this terminal's ended programs ran ([id] | undefined). CARRIED-ONLY: no card draws it — a saved window
   // that still names one is judged by it (desktop-manager.js threadLetGo, off the list as it arrived)
   letGo: { digest: null },
+  // row B-8656 (主开发 r18488): [{ id, n, name? }], the newest first: what waits for the conversations that this window went on from. CARRIED-ONLY: that conversation's own row says it on its card
+  // (`waiting`); the window's quiet line is drawn at every merge (window-standing-view.js paintStandings)
+  waitsBefore: { digest: null },
   // row B-8c35: the id of the conversation that this window's program went on in (after a /clear, say) while the window holds the one before. CARRIED-ONLY here: the
   // row it changes is the newer conversation's, whose `runsIn` and status gate its own card (_merge, _mergeAndRender)
   runs: { digest: null },

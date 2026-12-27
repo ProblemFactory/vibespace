@@ -10,6 +10,7 @@ import { t } from './i18n.js';
 import { fetchJson, showConfirmDialog, showToast, stripCwdHostLabel } from './utils.js';
 import { IN_TERMINAL, MAY_BE_IN_TERMINAL, leftOutRefusal } from '../window-standing.js';
 import { i18nParams } from './stopped-why.js';
+import { pressInternalLink } from './internal-link-door.js';   // the press that opens the conversation before, as the line «Cleared» of a chat does (row B-8656)
 import { capsOf } from '../backend-caps.js';   // which programs can go on with another conversation inside a terminal: their caps row, never an id
 
 /** how long a press waits for the hub's word that the program ended */
@@ -83,6 +84,17 @@ export function rowWords(s, rows, { name = '', named = null, at = null } = {}) {
   const hand = w.wentOn.was === id ? w.wentOn.hand || [] : [];
   return { kind: 'left', text: (isChat(w) ? t('Its chat went on with a new conversation.') : t('Its terminal went on with another conversation.')) + (hand.length ? ' ' + t('That one is not in {groups}, where this one was put by hand.', { groups: hand.map((g) => `“${g}”`).join(t(', ')) }) : '') };
 }
+/** WHAT STILL WAITS FOR THE CONVERSATIONS THIS WINDOW WENT ON FROM (row B-8656, 主开发 r18488), in one quiet line, or null: the new conversation is told nothing of it, the person is. `waits` = the live row's `waitsBefore`, { id, n, name }, the
+ *  newest first: the hub's one count, which that conversation's own row and bar say too. Each is named by a press that opens it, WAITS_NAMED at most, and then how many more there are → { text, go: [{ id, label }], more } */
+const WAITS_NAMED = 3;
+export function waitsLine(waits, { chat = false, nameOf = () => '' } = {}) {
+  const list = (waits || []).filter((w) => w && w.id && w.n > 0), n = list.length === 1 ? list[0].n : 0; if (!list.length) return null;
+  const text = n === 1 ? (chat ? t('1 notice is waiting for the conversation before the clear:') : t('1 notice is waiting for the conversation that ran here before:'))
+    : n ? (chat ? t('{n} notices are waiting for the conversation before the clear:', { n }) : t('{n} notices are waiting for the conversation that ran here before:', { n }))
+      : chat ? t('Notices are waiting for conversations from before the clear:') : t('Notices are waiting for conversations that ran here before:');
+  const named = (w) => nameOf(w.id) || w.name || short(w.id), more = list.length - WAITS_NAMED;
+  return { text, go: list.slice(0, WAITS_NAMED).map((w) => ({ id: w.id, label: n ? named(w) : `${named(w)} · ${w.n}` })), more: more > 0 ? t('and {n} more', { n: more }) : '' };
+}
 export const standRowsOf = (rows) => (rows || []).filter((s) => s && s.webuiId && (s.standing || s.wentOn));
 
 function barEl(words, labels, onPress) {
@@ -93,6 +105,18 @@ function barEl(words, labels, onPress) {
     b.onclick = (e) => { e.stopPropagation(); onPress(press); };
     bar.appendChild(b);
   }
+  return bar;
+}
+
+function waitsEl(line, onPress) {
+  const bar = document.createElement('div'), text = document.createElement('span');
+  bar.className = 'term-standing-bar term-waits-line'; text.className = 'term-standing-words'; text.textContent = line.text; bar.appendChild(text);
+  for (const w of line.go) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'term-standing-btn secondary'; b.dataset.before = w.id; b.textContent = w.label; b.title = t('Go to this conversation');
+    b.onclick = (e) => { e.stopPropagation(); onPress(w.id, { x: e.clientX, y: e.clientY, el: b }); };
+    bar.appendChild(b);
+  }
+  if (line.more) { const more = document.createElement('span'); more.className = 'term-waits-more'; more.textContent = line.more; bar.appendChild(more); }
   return bar;
 }
 
@@ -124,12 +148,37 @@ export function installWindowStanding(App) {
       for (const [, term] of this.sessions || []) {
         const chat = !!term && !term.terminal, foot = chat ? term._statusBar?.element : null, box = !term ? null : chat ? foot && foot.parentNode : term.winInfo?.content; if (!box) continue;
         const s = this._rowOfWindow(term.sessionId), st = s && !term.winInfo.exited ? s.standing : null;
+        this._paintWaits(term, term.winInfo?.exited ? null : s, box, foot);
         if (!st && !term._standingEl) continue;
         const x = st && st.named ? this._knownOf(st.named, s.webuiId) : { name: '', at: null }, words = standingWords(st, { ...x, chat }), sig = words ? JSON.stringify([words, x.at]) : '';
         if (sig === (term._standingSig || '')) continue;
         term._standingSig = sig; term._standingEl?.remove(); term._standingEl = null;
-        if (words) box.insertBefore(term._standingEl = barEl(words, (p) => pressLabel(p, { name: x.name || short(st.named), window: x.at ? x.at.name : '' }), (p) => this._standingPress(s.webuiId, p)), foot || box.firstChild);
+        if (words) box.insertBefore(term._standingEl = barEl(words, (p) => pressLabel(p, { name: x.name || short(st.named), window: x.at ? x.at.name : '' }), (p) => this._standingPress(s.webuiId, p)), term._waitsEl || foot || box.firstChild);
       }
+    },
+    /** …AND UNDER IT WHAT STILL WAITS FOR THE CONVERSATIONS BEFORE (waitsLine), in a chat and in a terminal alike */
+    _paintWaits(term, s, box, foot) {
+      const waits = s ? this._waitsUnseen(s) : null; if (!waits && !term._waitsEl) return;
+      const nameOf = (id) => this._knownOf(id, s.webuiId).name, line = waits && waitsLine(waits, { chat: isChat(s), nameOf }), sig = line ? JSON.stringify(line) : '';
+      if (sig === (term._waitsSig || '')) return;
+      term._waitsSig = sig; term._waitsEl?.remove(); term._waitsEl = null;
+      if (line) box.insertBefore(term._waitsEl = waitsEl(line, (id, at) => this._openBefore(s.webuiId, id, at)), foot || (term._standingEl ? term._standingEl.nextSibling : box.firstChild));
+    },
+    /** what waits there and was not seen on this page: once that conversation stands open in a window of its own, its own bar says what waits for it, so this line is gone, closed again too, until more comes → the rows of `waitsBefore` it says, or null */
+    _waitsUnseen(s) {
+      const seen = this._waitsSeen ||= new Map(), open = new Set(), on = s.backend || 'claude', waits = Array.isArray(s.waitsBefore) ? s.waitsBefore : [];
+      for (const k of [...seen.keys()]) if (k.startsWith(`${s.webuiId} `) && !waits.some((w) => k === `${s.webuiId} ${w.id}`)) seen.delete(k);   // (nothing waits there any more: what comes from here on is new)
+      if (!waits.length) return null;
+      for (const [winId, w] of this.wm?.windows || []) { const spec = w && w._openSpec; if (spec && (spec.backend || 'claude') === on && this.sessions?.get(winId)?.sessionId !== s.webuiId) open.add(spec.backendSessionId); }
+      const list = waits.filter((w) => { const k = `${s.webuiId} ${w.id}`, had = seen.get(k) || 0; if (open.has(w.id) || w.n < had) seen.set(k, w.n); return w.n > (seen.get(k) || 0); });
+      return list.length ? list : null;
+    },
+    /** a press on its name: that conversation, to be read, as from the line «Cleared» of a chat */
+    _openBefore(webuiId, id, at) {
+      const s = this._rowOfWindow(webuiId); if (!s) return;
+      const w = (s.waitsBefore || []).find((x) => x.id === id);
+      pressInternalLink('conversation', `${s.backend || 'claude'}:${id}`, { ...at, opens: { name: this._knownOf(id, webuiId).name || (w && w.name) || '', cwd: stripCwdHostLabel(s.cwd || ''), host: onOf(s) } });
+      this.paintStandings();
     },
     _standingPress(webuiId, press) {
       const s = this._rowOfWindow(webuiId), st = s && s.standing; if (!st) return undefined;
