@@ -241,7 +241,7 @@ function dialLadder(c) {
                 if (k && k.window) { return no({ code: 'resume-already-live', ...k.window, existingHostId: h.id, message: 'This conversation is already running in a live session — opening that instead of starting a second copy.' }); }
                 if (k && k.coming) { return no({ code: 'resume-in-flight', message: 'This conversation is already being resumed — its window opens when that finishes.' }); }
                 const at = HOLD.placeOf(h), there = (m) => (at.words ? { ...m, i18n: { ...m.i18n, words: at.words } } : m);   // a machine nobody named is no id in a sentence
-                if (k && k.mayWrite) { return no(there(sweepBlock({ unproven: [k.mayWrite], look: data._typedHere }, at.machine))); }
+                if (k && k.mayWrite) { const m = strangerRefusal(ws, sweepBlock({ unproven: [k.mayWrite], look: data._typedHere }, at.machine)); return no(m.i18n ? there(m) : m); }   // (row B-de11: to an automation in its own words)
                 if (k && k.dark) { return no(there(holdDark(at.machine))); }   // the machine answered; what this hub owes there, or a record it kept, could not be read
                 // it lives there and nobody asked for its end (主开发 r16737, r16746): refused by name, nothing started, nothing ended
                 if (k && (k.held || k.lost)) { console.log(`[dial] the held terminal ${k.held || k.lost} runs ${String(data.resumeId).slice(0, 8)}${k.lost ? ' and no window can reach it' : ''} — nothing is started beside it`); return no(k.held ? HOLD.heldRuns(h, k.held, k.why) : HOLD.heldLost(h, k.lost)); }

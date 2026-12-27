@@ -425,7 +425,7 @@ function sshLadder(c) {
     const k = await hosts.findKeeperFor(h.id, data.resumeId, { backend, protectSids: sweepOpts(h.id).onOther?.(data.resumeId), press, by: startedBy(ws, data), terminals: data.heldSid ? null : locksOf(backend), ...endWaitOf(data, ws, h.name) }).catch(lookBroke);
     const v = runVerdict(k, { data, h, press, creator: ws, terminal, pays: await paysThere(k, data, runPays) }); if (v) return v.card ? refusedBy(v.card, v.card.heldSid || (k && k.sid)) : v;
     const t = k && k.terminals;
-    const card = await terminalStands(t, { data, h, rowOf: dialBridge?.holds?.rowOf }); return card && refusedBy(card, t.live[0] || t.lost[0] || t.unread[0]);
+    const card = await terminalStands(t, { data, h, rowOf: dialBridge?.holds?.rowOf, creator: ws }); return card && refusedBy(card, t.live[0] || t.lost[0] || t.unread[0]);
   };
   /** the one thing that must be true before a resume (B-4058): no other process still writes this conversation there → true: refused by name, the socket is answered */
   const sweepFirst = async () => {

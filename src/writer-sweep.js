@@ -324,8 +324,29 @@ done`;
  *  where it still lives. Who would have been ended is told, and lives */
 const LOOK_ONLY = `kill() { [ "$1" = -0 ] || set -- -0 "$2"; command kill "$@"; }
 node() { vs_kf="$HOME/.vibespace/run/$3.json"; vs_kp=$(sed -n 's/.*"childPid":\\([0-9]*\\).*/\\1/p' "$vs_kf" 2>/dev/null | head -1); [ -n "$vs_kp" ] && vs_rec_lives "$vs_kf" "$vs_kp" && echo "UNPROVEN:$vs_kp"; }`;
-/** how a run of that script is written and heard: a sweep, or a look, whose «swept» live on */
-const wayOf = (look, hostId) => ({ said: (text) => (look ? `${LOOK_ONLY}\n${text}` : text), heard: (out, via) => { const swept = parseSwept(out), r = sayRefused(out, hostId); return look ? { swept: [], ...r, unproven: [...r.unproven, ...swept], stands: swept, look, via } : { swept, ...r, via }; } });
+/** …BUT WHAT AN ENDED RUN LEFT BEHIND (row B-de11, 主开发 r18161). A chat's wrapper can go and its program live on, with nobody to talk to it; the restart after that unexpected end is that conversation's own. Whoever bears that run's mark in its environment (`ends` = the run, as
+ *  each start writes it there: src/ws-create.js) IS that run's program where nothing stands above it, up to what takes in the programs whose parent went (number 1, or the person's own systemd), but the chat's own wrapper with the same mark and the dtach right above that: it is ended as a
+ *  person's press would, and told (`ENDED`). Every program that the agent of that run started bears the mark too, and a person may go on in one: whatever else stands above it, a tmux, a screen, a dtach the agent opened itself, lets it live, WHETHER THAT ONE'S MARK CAN BE READ OR NOT (a program
+ *  that runs as another group, or one of Apple's own, hides it). What cannot be read at all is no yes either. (`vs_up`, `vs_argv` stand in the sweep's own text) */
+const lookBut = (ends) => `ENDS=${ends}
+vs_its_mark() { { tr '\\0' '\\n' < "/proc/$1/environ" || ps -p "$1" -E -o command= | tr ' ' '\\n'; } 2>/dev/null | sed -n 's/^CLAUDE_WEBUI_SESSION_ID=//p' | head -1; }
+vs_its_own() {
+  [ -n "$ENDS" ] && [ "$(vs_its_mark "$1")" = "$ENDS" ] || return 1
+  vs_ip=$(vs_up "$1"); vs_iw=
+  while [ "\${vs_ip:-0}" -gt 1 ] 2>/dev/null; do
+    case "$(vs_argv "$vs_ip" 0) $(vs_argv "$vs_ip" 1)" in
+      */chat-wrapper.js) [ "$(vs_its_mark "$vs_ip")" = "$ENDS" ] || return 1; vs_iw=1;;
+      dtach\\ *|*/dtach\\ *) [ -n "$vs_iw" ] || return 1; vs_iw=;;
+      */systemd\\ --user) return 0;;
+      *) return 1;;
+    esac
+    vs_ip=$(vs_up "$vs_ip")
+  done
+  [ "$vs_ip" = 1 ]
+}
+kill() { [ "$1" = -0 ] || { vs_its_own "$2" && command kill "$@" && echo "ENDED:$2" && return 0; set -- -0 "$2"; }; command kill "$@"; }`;
+/** how a run of that script is written and heard: a sweep, or a look, whose «swept» live on (but for those of `ends`). `q` = how a value is handed to that text */
+const wayOf = (look, hostId, ends = '') => ({ said: (text, q) => (look ? `${LOOK_ONLY}\n${ends ? `${lookBut(q(ends))}\n` : ''}${text}` : text), heard: (out, via) => { const swept = parseSwept(out), r = sayRefused(out, hostId); if (!look) return { swept, ...r, via }; const ended = ends ? parseSwept(out, 'ENDED') : []; if (ended.length) console.log(`[writer-sweep] ${hostId || 'this machine'}: pid ${ended.join(', ')} — what the ended run ${ends} left behind: ended, so that its conversation comes back`); const stands = swept.filter((p) => !ended.includes(p)); return { swept: ended, ...r, unproven: [...r.unproven, ...stands], stands, look, via }; } });
 /** HEARD TO ITS END, on either road (row B-de11): the end mark stands behind it. Without one it was cut at its bound, or its shell did not start, and that is never «nobody writes there»: it throws, with whom it had ended by then (`swept`),
  *  unless what came names a program that refuses the start by itself. `cut`: it ran, and was stopped at its bound or by a signal; else its shell did not start */
 const wholeOf = (heard, out, via, cut = false) => {
@@ -333,11 +354,11 @@ const wholeOf = (heard, out, via, cut = false) => {
   if (new RegExp(`^${SWEEP_END}$`, 'm').test(String(out || '')) || sweepBlock(r) || r.refused.some((x) => x.why === 'in-terminal')) return r;
   throw Object.assign(new Error('the writer sweep did not run to its end on that machine (its end mark is missing)'), { cut, swept: r.swept });
 };
-/** `look` = nobody is ended: a start whose sender did not ask for a Resume in so many words (a flag typed among the extra arguments), or that nobody pressed at all (an automation's, row B-de11). What the sweep would have ended comes back as `unproven`, by which sweepBlock refuses that start and names it; `stands` = those of them it is sure of */
-async function sweepWriters(hosts, hostId, rid, { shq, timeoutMs = 20000, connectMs = 15000, execFileAsync, sweep, protectSids = [], protectPids = [], onOther = null, rc = null, press = false, by = '', look = false } = {}) {
+/** `look` = nobody is ended: a start whose sender did not ask for a Resume in so many words (a flag typed among the extra arguments), or that nobody pressed at all (an automation's, row B-de11). What the sweep would have ended comes back as `unproven`, by which sweepBlock refuses that start and names it; `stands` = those of them it is sure of · `ends` (a look alone) = the ended run whose own program goes all the same (`lookBut`) */
+async function sweepWriters(hosts, hostId, rid, { shq, timeoutMs = 20000, connectMs = 15000, execFileAsync, sweep, protectSids = [], protectPids = [], onOther = null, rc = null, press = false, by = '', look = false, ends = '' } = {}) {
   if (typeof sweep !== 'function') throw new Error('sweepWriters: no store.writerSweep hook for this harness');
   const lists = { protectSids, protectPids, otherSids: typeof onOther === 'function' ? onOther(rid) : [] };
-  const { said, heard } = wayOf(look, hostId), script = said(sweep(rid, shq, lists));
+  const { said, heard } = wayOf(look, hostId, /^[\w.:-]{1,128}$/.test(ends) ? ends : ''), script = said(sweep(rid, shq, lists), shq);
   try {
     const dm = await hosts.deviceBounded(hostId, connectMs);
     const r = await dm.runCmd('sh', ['-c', `${script}\necho ${SWEEP_END}\n`], { timeoutMs, waitMs: timeoutMs + 5000, by: /^human:/.test(by || '') ? by : 'system:writer-sweep', ...(press === true ? { consent: true } : {}) }); // lane device-act-audit: the resume's double-writer sweep · `waitMs`: past that machine's own bound, or the answer that was cut there, with whom it names, comes to nobody
@@ -346,8 +367,8 @@ async function sweepWriters(hosts, hostId, rid, { shq, timeoutMs = 20000, connec
     // ssh hosts keep the legacy per-op channel as the fallback the data plane
     // has always had; local and dial have no second channel by design.
     // …where the device road FAILED. A sweep that the machine's Hub automation list did not let through is answered (row B-0577): thrown on, and the caller goes on as where its sweep broke
-    // …and one that ran there and was cut is not asked a second time by the other road: whoever waits for this start has waited its whole bound (row B-de11)
-    if (!hostId || !execFileAsync || refusedByName(e) || e.cut) throw e;
+    // …and a LOOK that ran there and was cut is not asked a second time by the other road: whoever waits for this start has waited its whole bound (row B-de11). A person's press gets the second road, as it always did
+    if (!hostId || !execFileAsync || refusedByName(e) || (look && e.cut)) throw e;
     const h = hosts.get(hostId);
     if (h?.transport === 'dial') throw e;
     // 主开发 r14161 (B-3972, slice 3 of the order by harm): THE ssh ROAD RUNS THE ONE BUILDER's `sh -s`, the sweep on its STANDARD INPUT
@@ -358,7 +379,7 @@ async function sweepWriters(hosts, hostId, rid, { shq, timeoutMs = 20000, connec
     // called with the null device as its input: no program it starts reads the rest of the text (S1's drain trap, closed by construction).
     if (!rc || typeof rc.remoteCommand !== 'function') throw e;   // no builder handed: no ssh road (the caller's failed-sweep answer, as before)
     const args = [], argq = (v) => { args.push(String(v)); return `"$${args.length}"`; };
-    const body = said(sweep(rid, argq, lists));
+    const body = said(sweep(rid, argq, lists), argq);
     // 主开发 r14193 (a must): ON THIS ROAD A LOST ARGUMENT IS A MASS STOP — an empty RID makes the shared legs' grep name EVERY record (every
     // conversation's child ended, every keeper stopped), a lost PROTECT or OTHERS un-protects this hub's live windows. The function's FIRST line refuses
     // before anything is scanned: the count exactly what the hub pushed AND the first not empty; else a status that is not nought, nothing
@@ -367,8 +388,11 @@ async function sweepWriters(hosts, hostId, rid, { shq, timeoutMs = 20000, connec
     // call, with ssh answering nought, would run nothing and read as a sweep that found nothing; a missing mark is a sweep that did not run
     // …and that line begins with an EMPTY ONE (row B-eccc, as the look and the question of rows B-a69b / B-7c5e): each answer is read as a whole line, and a login shell's own text may end without a newline: the one program that writes was named behind it, unheard, and the start went on
     const text = `vs_sweep() {\n[ "$#" -eq ${args.length} ] && [ -n "$1" ] || { echo 'the writer sweep refused: its arguments did not arrive whole' >&2; exit 3; }\n${body}\n}\necho; vs_sweep "$@" </dev/null; echo ${SWEEP_END}\n`;
-    const out = await execFileAsync('ssh', [...hosts.sshArgs(h, { multiplex: true }), '--', rc.remoteCommand(rc.ARGV_SCRIPT, ['sh', '-s', '--', ...args])], { env: hosts.sshEnv(), timeout: timeoutMs, encoding: 'utf-8', input: text });
-    return wholeOf(heard, out, 'ssh');
+    const before = e.swept || [], all = (r) => (before.length ? [...new Set([...before, ...((r && r.swept) || [])])] : (r && r.swept) || []);   // whom the first road had ended before it was cut is told, whatever this one answers
+    try {
+      const out = await execFileAsync('ssh', [...hosts.sshArgs(h, { multiplex: true }), '--', rc.remoteCommand(rc.ARGV_SCRIPT, ['sh', '-s', '--', ...args])], { env: hosts.sshEnv(), timeout: timeoutMs, encoding: 'utf-8', input: text });
+      const r = wholeOf(heard, out, 'ssh'); return { ...r, swept: all(r) };
+    } catch (e2) { if (before.length && e2 && typeof e2 === 'object') e2.swept = all(e2); throw e2; }
   }
 }
 /** the END MARK (r14212 (4)), printed after the sweep's last line: by the ssh road's call line, and as the last line of the text the device's road hands over (row B-de11) — its absence is a sweep that did not run to its end */
@@ -422,10 +446,10 @@ function sayRefused(stdout, hostId) {
   return r;
 }
 
-function parseSwept(stdout) {
+function parseSwept(stdout, word = 'SWEPT') {
   const out = [];
   for (const line of String(stdout || '').split('\n')) {
-    const m = /^SWEPT:(\d+)/.exec(line.trim());
+    const m = new RegExp(`^${word}:(\\d+)`).exec(line.trim());
     if (m) out.push(m[1]);
   }
   return out;

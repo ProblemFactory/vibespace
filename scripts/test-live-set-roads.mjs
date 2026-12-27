@@ -334,7 +334,7 @@ try {
     'src/server/webui-pids.js': [2, 'the pids cache\'s own memory (the held pids of live conversations) — the process\'s memory'],
     'src/server/window-fill-engine.js': [2, 'a fill ask ends when its asker ended (sessionLive false; unknown is live) — an ask made in this process by a conversation of this hub'],
     'src/server/window-targets-engine.js': [8, 'the window leases: the reconcile, the agent browsers\' end and the attach on the roads (rows above; the attach\'s refusal names a holder not back yet, r11273 G4); the others skip a holder that is not live (nothing removed) or say it in a view'],
-    'src/ws-create.js': [2, 'a retry of ITS conversation\'s thread capture stops once that conversation is not live; the adoption guard of records 3933 and 3941 (lane lg-rewind) asks only about its own conversation before it adopts the thread — no remover'],   // r12020 (D): 1 -> 2
+    'src/ws-create.js': [3, 'row B-de11: the restart after an unexpected end names the run it follows, and a run that is live is never named to the look as one that ended (a miss lets that look end the one program that bears its mark and has nobody above it); a retry of ITS conversation\'s thread capture stops once that conversation is not live; the adoption guard of records 3933 and 3941 (lane lg-rewind) asks only about its own conversation before it adopts the thread — no remover'],   // r12020 (D): 1 -> 2
     'src/ws-handler.js': [3, 'a kill resolving its own target, a pty\'s own exit handler, the layout\'s shrink (on the roads, row above)'],
   };
   const readsOf = (src) => (String(src).match(LIVE_READ) || []).length;

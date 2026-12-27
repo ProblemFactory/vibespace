@@ -144,7 +144,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     return null;
   },
 
-  createSession({ cwd, name, ticked = null, model, permission, permissionByHand = false, extraArgs, resumeId, mode, syncId, effort, outputStyle, fileCheckpoints, autoResume, worktree, fork, hostId, keeperSid, heldSid, endHeld, startsBeside, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, initialMessage, initialCommand, forkAtUuid, taskId, taskIds, tools, joinIds, accountId, modelLock, lockModel, lockContext, poolPin, ephemeral = false, purpose = null, winBounds, recreateCwd = false, ignoreNoConvo = false, opencodePty = false, onCreateResult, onCreateEnd, browserProfileId, browserProfileOrigin, quiet = false, byItself = false, bulk = false, amongMany = false, openAt: pressAt = null, restartOf = null, savedPicks = null, untouched = null, forkTold, defaultTold = false, byAgent = false, personsRow = false, startsOver = null, ranBefore = null }) {
+  createSession({ cwd, name, ticked = null, model, permission, permissionByHand = false, extraArgs, resumeId, mode, syncId, effort, outputStyle, fileCheckpoints, autoResume, worktree, fork, hostId, keeperSid, heldSid, endHeld, startsBeside, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, initialMessage, initialCommand, forkAtUuid, taskId, taskIds, tools, joinIds, accountId, modelLock, lockModel, lockContext, poolPin, ephemeral = false, purpose = null, winBounds, recreateCwd = false, ignoreNoConvo = false, opencodePty = false, onCreateResult, onCreateEnd, browserProfileId, browserProfileOrigin, quiet = false, byItself = false, afterExit = false, bulk = false, amongMany = false, openAt: pressAt = null, restartOf = null, savedPicks = null, untouched = null, forkTold, defaultTold = false, byAgent = false, personsRow = false, startsOver = null, ranBefore = null }) {
     const openAt = openStart(this, { quiet, given: pressAt });   // B-c87d: the open began at the person's act — the press a road hands on (r558), else NOW; nobody on this page started it: the page's start
     const createArgs = arguments[0] || {}; // B-864f: the create as it was asked — a window that waits for the vault replays it whole
     try { track('event', `session-create:${backend || 'claude'}:${mode || 'default'}`); } catch {}
@@ -293,6 +293,7 @@ export function installSessionLifecycle(App, ctx = {}) {
       forkAtUuid: (fork && forkAtUuid) || undefined,   // «Fork from this message»: the message it is cut at (B-8b7b: the server derives the program's flag from it). Without it the program copies the WHOLE conversation under a window that shows the cut one
       resume: !!resumeId, resumeId: resumeId||undefined, fork: fork||undefined, cols:120, rows:30, reqId, ...itselfWord(byItself),   // row B-0577: a resume nobody pressed (the respawn after an exit, a page following one) is no press on that machine
       taskId: taskId || (Array.isArray(taskIds) && taskIds[0]) || undefined, // the server's _initialGroupId + session-meta taskId (the task context over the session token from the first turn; no spawn env carries it since the Task refactor P2)
+      afterExit: (byItself && afterExit) || undefined,   // row B-de11: a restart nobody pressed (above) says that it is the one after an unexpected end, however late it goes out (this page slept, the socket came back, the vault was opened hours later): it ends no program that somebody started since
       // lane new-session-form: EVERY group the New Session form picked, in the order picked (the server's _initialGroupIds,
       // meta taskIds); its presence also says "the form judged the browser profile by these groups" (ws-create)
       taskIds: Array.isArray(taskIds) ? taskIds : undefined,
@@ -599,6 +600,12 @@ export function installSessionLifecycle(App, ctx = {}) {
             const { onCreateEnd: _e, syncId: _s, winBounds: _w, ...asked } = createArgs;
             this.createSession({ ...asked, endHeld: endNamed, startsBeside: true, quiet: undefined, byItself: undefined, bulk: undefined, amongMany: undefined, winBounds: winBounds || re?.place, syncId: re?.id });   // the yes is a person's own press, whatever it joined
           });
+          return true;
+        }
+        // row B-de11: A PRESS THAT JOINED THIS PAGE'S OWN RESTART after an unexpected end. That start ends nobody, and was refused beside a program that may write this conversation: what the person pressed for is asked for now, as a press
+        if (msg.code === 'resume-writer-unproven' && byItself && winInfo._joinedByPress && resumeId && !fork) {
+          const re = this._reopenWin(winInfo.id), { onCreateEnd: _e, syncId: _s, winBounds: _w, ...asked } = createArgs;   // the row, re-opened (r2 N1)
+          this.createSession({ ...asked, ...(restartOf ? { restartOf: { ...restartOf, alone: undefined } } : {}), quiet: undefined, byItself: undefined, bulk: undefined, amongMany: undefined, winBounds: winBounds || re?.place, syncId: re?.id });
           return true;
         }
         // …AND IT STILL RUNS IN ITS TERMINAL THERE (主开发 r16837): the person who pressed is offered the way back into it, by the holder the hub named, for its card may have none (an older
@@ -1066,7 +1073,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     if (!sess.backendSessionId) return;
     try { window.__vsOp?.('unexpected-exit-respawn', { sid: sess.backendSessionId, serverId: sess.serverId, host: sess.host || null }); } catch {}
     const name = this.sidebar?.getCustomName?.({ backend: sess.backend, backendSessionId: sess.backendSessionId }) || sess.name || '';
-    this.resumeSession(sess.backendSessionId, sess.cwd || '', name, { mode: sess.mode || 'chat', backend: sess.backend || 'claude', backendSessionId: sess.backendSessionId, hostId: sess.host || undefined, excludeWebuiId: sess.serverId || undefined, unattended: true }); // nobody pressed it (r4 N3): the record's z, the person's window keeps the keys
+    this.resumeSession(sess.backendSessionId, sess.cwd || '', name, { mode: sess.mode || 'chat', backend: sess.backend || 'claude', backendSessionId: sess.backendSessionId, hostId: sess.host || undefined, excludeWebuiId: sess.serverId || undefined, unattended: true, afterExit: true }); // nobody pressed it (r4 N3): the record's z, the person's window keeps the keys
   },
 
   // Jump the sidebar to a conversation's entry (owner UX: with dozens of
@@ -1664,7 +1671,7 @@ export function installSessionLifecycle(App, ctx = {}) {
   },
   /** is session `webuiId` a fork that waits for its first message (it names its source's id until then)? row B-34bd */
   _isWaitingFork(webuiId) { return !!webuiId && (this.sidebar?._allSessions || []).some((s) => s.early?.fork && s.webuiId === webuiId); },
-  resumeSession(sessionId, cwd, sessionName, { mode, model, effort, permission, accountId, worktree, syncId, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, hostId, keeperSid, heldSid, chatSid, endHeld, winBounds, excludeWebuiId, onCreateResult, onCreateEnd, initialMessage, stay = false, fromWin = null, unattended = false, statesAccount = false, landed = false, modelKept = false, bulk = false, amongMany = false, unknownOk = false, openAt = null, goOn = null, standingAsked = false, restartAs = null } = {}) {
+  resumeSession(sessionId, cwd, sessionName, { mode, model, effort, permission, accountId, worktree, syncId, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, hostId, keeperSid, heldSid, chatSid, endHeld, winBounds, excludeWebuiId, onCreateResult, onCreateEnd, initialMessage, stay = false, fromWin = null, unattended = false, afterExit = false, statesAccount = false, landed = false, modelKept = false, bulk = false, amongMany = false, unknownOk = false, openAt = null, goOn = null, standingAsked = false, restartAs = null } = {}) {
     const shown = this.wm.activeWindowId; // the window the person is in, before anything here moves the focus (r4 N3)
     this._closeSidebarOnMobile();
     const targetBackendId = backendSessionId || sessionId;
@@ -1844,6 +1851,7 @@ export function installSessionLifecycle(App, ctx = {}) {
       syncId: syncId || row?.id, // LAW 1: the row's own id — the record keeps the row, its box and its group
       ...(unpressed ? { quiet: true } : {}), // nobody pressed it: drawn, the person's window keeps the focus (r4 N3)
       ...(unattended ? { byItself: true, personsRow: !!row?.persons } : {}),   // row B-0577: WHO ASKS is another question than what takes the focus — «Resume all» (`stay`) is the person's press on every machine it reaches, an unattended resume nobody's, wherever its window stands
+      afterExit: (unattended && afterExit) || undefined,   // row B-de11
       backend,
       keeperSid,
       openAt, // B-c87d r558: a pressed resume's start is its press, never the create's moment

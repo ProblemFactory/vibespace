@@ -30,7 +30,7 @@
 const { refusedByName } = require('../device-acts.js');   // PURE
 const { HELD_RUNS, heldGone, heldMute, heldElsewhere, placeOf, refusalAt, endAskedOf, sidOk, faultOf, wayBackOf: terminalBackOf } = require('./dial-hold.js');   // PURE (B-fb3d): the words and the asks a held terminal and a chat's run share
 const { sweepBlock } = require('../writer-sweep.js');   // the refusal beside a writer nobody could judge
-const { attachRefusal, endsNone, lookUnread } = require('../resume-line.js');   // PURE: an automation's own resume goes on with no program that runs already, and ends none
+const { attachRefusal, endsNone, lookUnread, strangerRefusal } = require('../resume-line.js');   // PURE: an automation's own resume goes on with no program that runs already, and ends none
 const { splitExtraArgs } = require('../mode-args.js');   // PURE: THE ONE SPLIT of a person's extra arguments, in a file the page can load too (row B-4492): this one reaches programs
 const { withHandedMark } = require('../conversation-env.js');   // PURE: the computed mark (B-ba47's follow-up, 主开发 r979)
 const ASSIGN = /^([A-Za-z_][A-Za-z0-9_]*)=([\s\S]*)$/;
@@ -214,12 +214,12 @@ function runVerdict(k, { data, h, press = true, creator = null, terminal = false
 }
 /** THE SAME QUESTION OF A TERMINAL ITS MACHINE HOLDS, over ssh (`t` = findKeeperFor's `terminals`; `rowOf(sid)` → the row it is listed under), for a start that goes into no run → its
  *  refusal, or null. A person's yes to the end of whatever runs there never comes here (`asksRun`); one whose conversation nobody can tell is not asked about (the sweep's, as before) */
-async function terminalStands(t, { data, h, rowOf }) {
+async function terminalStands(t, { data, h, rowOf, creator = null }) {
   if (!t) return null;
   const sid = t.live[0] || t.lost[0]; if (sid) return { type: 'error', reqId: data.reqId, hostId: h && h.id, ...heldElsewhere(h, rowOf ? await rowOf(sid) : undefined) };   // no records to read here: nothing is said of a row, never that there is none
   const dim = t.unread[0]; if (!dim) return null;
-  const at = placeOf(h), m = t.pids[dim] ? sweepBlock({ unproven: [t.pids[dim]], look: data._typedHere }, at.machine) : null;   // it may write this conversation, and could not be judged
-  return { type: 'error', reqId: data.reqId, hostId: h && h.id, ...(!m ? heldMute(h) : at.words ? { ...m, i18n: { ...m.i18n, words: at.words } } : m) };
+  const at = placeOf(h), m = t.pids[dim] ? strangerRefusal(creator, sweepBlock({ unproven: [t.pids[dim]], look: data._typedHere }, at.machine)) : null;   // it may write this conversation, and could not be judged (row B-de11: said to an automation in its own words)
+  return { type: 'error', reqId: data.reqId, hostId: h && h.id, ...(!m ? heldMute(h) : at.words && m.i18n ? { ...m, i18n: { ...m.i18n, words: at.words } } : m) };
 }
 /** THE SWEEP BEFORE A START BROKE, so nobody knows whether it ended anything. Where the look just saw alive the run whose end was asked for (`_endsRun`), nothing is started beside it → the
  *  refusal, by its cause where that is one with a name of its own; else null: the start goes on and says so, as ever */

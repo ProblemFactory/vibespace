@@ -15,11 +15,17 @@
 const { sweepWriters, sweepBlock } = require('../writer-sweep');   // B-0bd4 U1: sweepBlock — a resume beside an unproven writer is refused by name
 const { inTerminalRefusal } = require('../window-standing.js');   // row B-0848
 const { capsOf } = require('../backend-caps.js');
-const { hasWriterSweep } = require('../resume-store');
+const { hasWriterSweep } = require('../resume-store'), { refusedByName } = require('../device-acts.js');
 const { strangerRefusal } = require('../resume-line.js'), { lookUnheard, sweptByThen } = require('./line.js');   // PURE (row B-de11): an automation's own start ends nobody
-/** …and WHO LOOKS on this machine where its own device daemon did not come up at the boot (a start goes on by its pty then): a plain shell. It only reads; a person's sweep is left out there, as ever */
-const lookBy = (hosts, look, run) => (look && typeof run === 'function' && typeof hosts.connectedDevice === 'function' && hosts.connectedDevice(null) === null
-  ? { deviceBounded: async () => ({ runCmd: async (cmd, args, { timeoutMs }) => ({ stdout: await run(cmd, args, { timeout: timeoutMs, encoding: 'utf-8', env: require('../agent-env.js').serviceEnv(process.env) }) }) }) } : hosts);
+/** …and WHO LOOKS on this machine where its own device daemon did not come up at the boot (a start goes on by its pty then), or came up and answers no more: a plain shell. An answer that was cut at its bound is one: nobody is asked behind it, nor behind a refusal by name.
+ *  A person's sweep is left out there, as ever */
+const lookBy = (hosts, look, run) => {
+  if (!look || typeof run !== 'function') return hosts;
+  const byShell = async (cmd, args, { timeoutMs }) => { try { return { stdout: await run(cmd, args, { timeout: timeoutMs, encoding: 'utf-8', env: require('../agent-env.js').serviceEnv(process.env) }) }; } catch (e) { if (e && e.signal) return { stdout: e.stdout, signal: e.signal }; throw e; } }, shell = { runCmd: byShell };   // (cut at its bound: with whom it had named by then)
+  if (typeof hosts.connectedDevice === 'function' && hosts.connectedDevice(null) === null) return { deviceBounded: async () => shell };
+  const orShell = (asked, then) => asked.catch((e) => { if (refusedByName(e)) throw e; return then(); });
+  return { deviceBounded: (id, ms) => orShell(hosts.deviceBounded(id, ms).then((dm) => ({ runCmd: (cmd, args, o) => orShell(dm.runCmd(cmd, args, { ...o, by: o.by }), () => byShell(cmd, args, o)) })), () => shell) };
+};
 
 async function prepare(c) {
   const { ctx, data, backend, SP, sessionMode, session, spawnAccount, sweepOpts, usageEnvPairs } = c;

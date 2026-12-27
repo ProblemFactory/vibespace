@@ -8,6 +8,7 @@
 //   ① the id changes while the wake waits for the spend gate, over the four steps of the fault · ② what is sent, or done, after the change · ③ the old id's own: no change, a fork, opened again since
 //   ④ the list not read, a change it does not show, a list that dropped changes · ⑤ the change comes between the ask and the create · ⑥ a copy the list never heard of, whose window still runs
 //   ⑦ the words a person reads, and the hub's wiring · ⑧ the same with what waits moved at the change (the row's second part, src/server/waiting-follow.js): the wake is owed to the id of now, and that one is started
+//   ⑩ a wake that waits because a program VibeSpace does not know runs its conversation (row B-de11): the change of id, an archive, the vendor's error, the bill, the name its sender reads (its pace and its row: scripts/test-unpressed-start.mjs ⑥)
 // ① to ⑦ stand without that mover: they are what the start itself says of a wake that could not go along (a group's, whose member stands under the earlier id still; one the list never heard of).
 // REAL: the deliverer and its park, the hand-over with its ended rows, the resume line, the start, the reopen, the message groups, the kept records, the Task Groups' store with its one hook of a changed
 // id, and the create's own guard. STAND-INS: the vendor's program and its inbox, the clock, the spend gate, who is on the roster, the account and its limit, the conversation list, and the jobs engine:
@@ -40,11 +41,11 @@ const cidOf = () => `cccccccc-0000-4000-8000-${String(++seq).padStart(12, '0')}`
 /** the hub's parts over one folder and one clock. A = who writes, runs; B = who is written to, ended by a restart; NEW = the id a resume as a copy gives it.
  *  `began`: when B's run began; `W.gate`: the spend gate cannot judge; `W.unread`: the Task Groups' store is held; `begun`: this start has not finished reading it; `W.looking`: what happens while the reopen looks the conversation
  *  up, `W.keeping`: …while it reads the record, the last it waits for before the create; `W.fault`: the ask for the names throws it; `wake`, `deliver`, `hand`, `road` (the reopen), `wire` (the hook of a change): a copy of that
- *  module with one law taken out. `goes`: what waits goes along with a change, as in the hub (⑧); `groups`: so do the message groups, and `ge`: a copy of their engine (⑨) */
+ *  module with one law taken out. `W.stranger`: a program that VibeSpace does not know runs it, so the create refuses a start that nobody pressed, and `W.refused` keeps which was asked for; `W.archived`: a person put it away; `W.paid`: what is held of turns nobody typed and was not given back, and what was counted. `goes`: what waits goes along with a change, as in the hub (⑧); `groups`: so do the message groups, and `ge`: a copy of their engine (⑨) */
 async function world({ wake = DWO, deliver: DEL = DELIVER, hand = SH, road = IR, wire = WIRE, ge = GE, goes = false, groups = false, ended = 'restart', begun = null, dated = true, began = T0 - 60 * MIN } = {}) {
   const dir = path.join(DIR, `w${++seq}`), at2 = (f) => path.join(dir, f); for (const f of ['home', 'meta', 'buffers', 'sockets']) fs.mkdirSync(at2(f), { recursive: true });
   const A = cidOf(), B = cidOf(), NEW = cidOf(), c = { now: T0, timers: [] }, sessions = new Map(), logs = [], log = (...a) => logs.push(a.join(' ')), quiet = { info: log, warn: log, log };
-  const W = { A, B, NEW, c, sessions, logs, gate: null, unread: false, starts: [], frames: [], ends: [], asked: 0, reads: 0, looking: null, keeping: null, fault: null, names: 0 };
+  const W = { A, B, NEW, c, sessions, logs, gate: null, unread: false, starts: [], frames: [], ends: [], asked: 0, reads: 0, looking: null, keeping: null, fault: null, names: 0, stranger: false, refused: [], archived: false, paid: { held: 0, counted: 0 } };
   const retryClock = { now: () => c.now, setTimeout: (fn, ms) => { const t = { at: c.now + Math.max(0, ms), fn }; c.timers.push(t); return t; }, clearTimeout: (t) => { const i = c.timers.indexOf(t); if (i >= 0) c.timers.splice(i, 1); } };
   const runs = (id) => [...sessions.entries()].find(([, s]) => s.claudeSessionId === id) || null, open = (id, sid = `s-${++seq}`) => { sessions.set(sid, { backend: 'claude', claudeSessionId: id, backendSessionId: id, name: 'beta', mode: 'chat', cwd: '/w', createdAt: c.now }); return sid; };
   open(A, 's-writer');
@@ -65,7 +66,7 @@ async function world({ wake = DWO, deliver: DEL = DELIVER, hand = SH, road = IR,
   // the ladder, its park, the hand-over, the message groups
   const deliver = W.deliver = DEL.create({ dataDir: dir, activeSessions: sessions, serverSetting: () => undefined, retryClock, log, renderBatch: AR.renderMsgStash, getHosts: () => null, getConvIndex: () => null, emitPeerCard: () => true,
     peerMsg: { findPeer: (id) => (runs(id) ? { name: id, socketPath: '/dev/null' } : null), postToPeer: async (peer, words) => { W.frames.push({ id: peer.name, words }); return { ok: true, phase: 'written' }; }, postChannelEvent: async () => ({ ok: false }) },
-    authorizeSpend: () => ({ ok: true, identity: { key: 'slot-1', name: 'Personal' }, hold: { id: `h${++seq}` } }), noteSpend() { }, releaseSpend() { } });
+    authorizeSpend: () => { W.paid.held++; return { ok: true, identity: { key: 'slot-1', name: 'Personal' }, hold: { id: `h${++seq}` } }; }, noteSpend() { W.paid.counted++; }, releaseSpend() { W.paid.held--; } });
   deliver.onRetry((ev, id, _e, x) => { if (ev === 'wake') W.ends.push(`${id === B ? 'old' : id === NEW ? 'new' : id} ${x.outcome}${x.code ? ' ' + x.code : ''}`); });
   const eng = W.eng = ge.create({ store: createChannelStore({ dir: at2('channels'), log: quiet }), deliver, broadcast() { }, now: () => c.now, paceClock: () => c.now, roster: () => [{ cid: A, name: 'alpha', groups: ['tg1'], reachability: null }, { cid: B, name: 'beta', groups: ['tg1'], reachability: null }], groupSetting: () => 'none', log: quiet });
   const view = hand.create({ activeSessions: sessions, getDeliver: () => deliver, getJobs: () => null, getGroups: () => eng, broadcastSessions() { }, renderMsgStash: AR.renderMsgStash, renderNotifStash: () => '', debounceMs: 5, log: quiet, now: () => c.now, dataDir: dir });
@@ -74,13 +75,14 @@ async function world({ wake = DWO, deliver: DEL = DELIVER, hand = SH, road = IR,
   const opens = async (data, _by, { ws }) => { const id = data.resumeId; let past = false;
     const create = WC.createWsCreateHandler({ ctx: { activeSessions: sessions, adapterRegistry: { get: () => ({}) } }, noConvoRef: { map: { get() { past = true; throw new Error('past the guard: more than this scene has'); } } }, crashLoopRef: { map: new Map() } });
     try { await create(ws, { backend: 'claude', resume: true, resumeId: id, reqId: data.reqId }, new Map()); } catch { /* past its guard */ }
+    if (past && W.stranger) { W.refused.push(id === B ? 'old' : id === NEW ? 'new' : id); ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: 'still_runs_there', message: 'a program that VibeSpace does not know runs this conversation (process 4321)' })); return; }
     if (past) { W.starts.push(id === B ? 'old' : id === NEW ? 'new' : id); ws.send(JSON.stringify({ type: 'created', sessionId: open(id) })); } };
   const { reopen } = road.create({ getOpenConversation: () => opens, activeSessions: sessions, keptOf: async (key) => { const r = await br.keptRecordOf(key), now = W.keeping; W.keeping = null; if (now) now(); return r; }, log, discover: async () => { await sleep(0); const now = W.looking; W.looking = null; if (now) now(); return { cwd: '/w', name: 'beta' }; } });
   const inbox = DWO.inboxOfOver({ deliver: () => deliver, activeSessions: sessions, isSocket: () => false, registryIds: () => new Set([...sessions.values()].map((s) => s.claudeSessionId)) });
   const factsOf = RL.factsReaderOver({ buffersDir: at2('buffers'), road: { kept: br.keptRecordOf }, readJson: async () => ({ goal: null, mode: 'chat', queue: [], queueReadAt: T0 }) });
   const orch = wake.create({ resumeLine: line, getStashHandover: () => view, now: () => c.now, sleep: () => Promise.resolve(), log, identityOf: () => ({ key: 'slot-1', name: 'Personal' }), quotaVerdictFor: () => ({ usable: true }), usageCacheKeyFor: () => 'k-1', jobGrantOf: () => ({ granted: false, by: null }),
-    spendGuard: { authorize: () => { W.asked++; return W.gate ? { ok: false, why: W.gate, detail: 'another process holds it' } : { ok: true }; } },
-    seams: { namesNow: (list) => { W.names++; if (W.fault) throw W.fault; return names.owners(list); }, keyOf: (id) => ({ sessionKey: `claude:${id}` }), factsOf: (key) => { W.reads++; return factsOf(key); }, isArchived: () => false, rowOf: () => ({ headless: true, resumeContinues: 'goal' }), reopen, noteResumed() { },
+    spendGuard: { authorize: (o) => { W.asked++; if (!o || o.hold !== false) W.paid.held++; return W.gate ? { ok: false, why: W.gate, detail: 'another process holds it' } : { ok: true }; } },
+    seams: { namesNow: (list) => { W.names++; if (W.fault) throw W.fault; return names.owners(list); }, keyOf: (id) => ({ sessionKey: `claude:${id}` }), factsOf: (key) => { W.reads++; return factsOf(key); }, isArchived: () => W.archived, rowOf: () => ({ headless: true, resumeContinues: 'goal' }), reopen, noteResumed() { },
       sessionStands: (key) => !!runs(key.slice(key.indexOf(':') + 1)), goesOnHere: wake.goesOnHereOver({ activeSessions: sessions }), markAfterErrorStart: br.markAfterErrorStart,
       markPosting: (id) => deliver.markEndedPosting(id), markResumed: (id, f) => deliver.markEndedResumed(id, f), noteLateWake: (id, e, a) => deliver.noteLateWake(id, e, a), inboxOf: inbox } });
   deliver.registerEndedWake((id, e) => orch.onEndedWake(id, e));
@@ -104,7 +106,7 @@ async function world({ wake = DWO, deliver: DEL = DELIVER, hand = SH, road = IR,
   W.reply = () => reopen({ sessionKey: `claude:${B}`, cwd: '/w' }, { by: 'a person' }); W.byKey = () => reopen({ sessionKey: `claude:${B}`, cwd: '/w' }, { by: 'a key', judged: { permission: 'default' }, byKey: true });   // …or an automation key's resume
   /** a background job's wake, with a receipt of the Outbox waiting under the same id (it waits for the next turn, and asks for none) */
   W.result = () => { byClock(() => deliver.stashFor(B, { source: 'agent', kind: 'notification', fromName: 'Outbox', text: 'the reply you drafted was sent' })); return deliver.parkEndedWake(B, { producer: 'jobs', spendReason: 'job-notification', kind: 'notification', fromName: 'Background Work · nightly', reason: 'done', meta: { jobId: 'jb-1', jobName: 'nightly', wake: 'result' } }); };
-  W.waits = () => `${deliver.stashEntries(B).length} waiting, ${deliver.claimedCount(B)} claimed`; W.row = () => { const w = view.waitingAll()[B]; return w ? `${w.n} ${w.code}` : 'nothing'; };
+  W.waits = () => `${deliver.stashEntries(B).length} waiting, ${deliver.claimedCount(B)} claimed`; W.row = (id = B) => { const w = view.waitingAll()[id]; return w ? `${w.n} ${w.code}` : 'nothing'; }; W.hears = () => deliver.stashPeek(A).map((x) => x.text);
   /** the gate that could not judge can again: every wake that waits for it is asked once more */
   W.lift = async (ms) => { await W.at(ms); W.gate = null; SG.noteGateFree([GATE], c.now); await sleep(0); await W.at(ms + 1); };
   W.owed = () => deliver.endedEntries(B).length + (goes ? deliver.endedEntries(NEW).length : 0); W.answer = () => { const a = deliver.endedAnswerOf(B); return a ? a.code : null; }; W.laterMap = () => (tasks._state.later = tasks._state.later || {});
@@ -333,5 +335,30 @@ console.log('⑨ a message group\'s own wake, which two roads take along');
   const u = await scene({}, learned), ur = await scene(engine('unplaced-is-its-end', UNPLACED), learned);
   ok(one(u, '1/0 → 1/0 → 1/0'), '⑨ the list cannot say whose the wake is: the group can, by the place its member came in at, and that conversation is woken once', u);
   ok(none(ur), '⑨ RED, that fall taken for its end: nobody is woken', ur);
+}
+
+console.log('⑩ a wake that waits, for a program VibeSpace does not know runs its conversation');
+{
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b), WAITS = '0 still_runs_there', NAMED = 'The conversation your message was to wake (beta) was not started: a program that VibeSpace does not know runs it, or may, and a wake ends no program. Your message is kept for its next turn. VibeSpace looks again by itself from time to time.';
+  /** a message with a wake to a conversation a restart ended; its start is refused beside that program. A person brings it back a moment later, it goes on under another id, and a restart ends that run at once; the wake is due again, and then that program is gone */
+  const moves = async (o) => { const W = await world({ goes: true, groups: true, ...o }); W.stranger = true; await W.first(); await W.at(10); const was = [W.row(), W.row(W.NEW)]; await W.at(2 * MIN); const sid = W.opens(W.B); W.turnsInto(sid, W.NEW); await W.stops(sid); const at = [W.row(), W.row(W.NEW)];
+    await W.at(8 * MIN); const refused = W.refused.join(), hears = W.hears(), paid = { ...W.paid }; W.stranger = false; await W.at(60 * MIN); return { was, at, refused, hears, paid, told: W.told(), then: { ...W.paid } }; };
+  const g = await moves(), SEEN = (r) => [r.was, r.at, r.refused], GONE_ON = 'starts: new · frames: new · new delivered · owed 0';
+  ok(same(SEEN(g), [[WAITS, 'nothing'], ['nothing', WAITS], 'old,new']) && same(g.hears, [NAMED]) && g.told === GONE_ON, '⑩ its conversation goes on under another id: what waits goes along with why it waits and with who was told, so the row of now says it, the one who wrote hears it once, by the name the group calls that member, and once that program is gone the conversation of now is started', g);
+  const bare = await moves({ deliver: M.load(DL_REL, anchored(text(DL_REL), 'standsNow(e, from, at); e.cid = to;', 'standsNow(e, from, at); e.cid = to; delete e.outside; delete e.outsideTold;', 'it-goes-without-its-reason'), 'it-goes-without-its-reason') });
+  ok(same(bare.at, ['nothing', 'nothing']) && same(bare.hears, [NAMED, NAMED]), '⑩ RED, it goes along without them: the row of now says nothing until the next refusal, and the one who wrote hears the same a second time', { at: bare.at, hears: bare.hears.length });
+  const unnamed = await moves({ ge: M.load('src/server/groups-engine.js', anchored(text('src/server/groups-engine.js'), ', memberName: displayName(g, member) }', ' }', 'its name is left out'), 'its-name-left-out') });
+  ok(same(unnamed.hears, [NAMED.replace(' (beta)', '')]), '⑩ RED, the group hands no name on: whoever wrote to two cannot tell which of them was not started', unnamed.hears);
+  // the bill: nothing is held and nothing counted for a start that was refused, however often it is asked for
+  const HOLDS = await moves({ wake: red('it-holds-a-turn', ['identity, hold: false, owed: true', 'identity, owed: true']) });
+  ok(same(g.paid, { held: 0, counted: 0 }) && g.then.counted === 1 && HOLDS.paid.held > 0, '⑩ two starts were refused, and no turn is held or counted for either; the one that went is counted once (RED: a turn is held for each that nobody gives back)', { refused: g.paid, then: g.then, red: HOLDS.paid });
+  /** a person archives it while the wake waits */
+  const away = async (o) => { const W = await world(o); W.stranger = true; await W.first(); await W.at(10); const was = W.row(); W.archived = true; await W.at(60 * MIN); return [was, W.refused.length, W.told(), W.row()]; };
+  const a = await away(), ar = await away({ wake: red('archived-or-not', ['archived: seams.isArchived(key) }', 'archived: false }'], ['    const archived = seams.isArchived(key);\n', '    const archived = false;\n']) });
+  ok(a[0] === WAITS && a[1] === 1 && a[2].endsWith('old refused archived · owed 0') && a[3] !== WAITS && ar[1] > 1, '⑩ archived while its wake waits: no start is asked for any more, the wake ends as that, and the row speaks of no program (RED, nobody asks whether it is archived: a start again and again)', { a, ar });
+  /** ended by the vendor's error, it has ONE start: a refusal beside that program is none */
+  const once = async (o) => { const W = await world({ ended: 'error', ...o }); W.stranger = true; W.result(); await W.at(10); const first = [W.refused.length, await W.marked(), W.waits()]; W.stranger = false; await W.at(8 * MIN); return [...first, W.told()]; };
+  const UNMARK = "if (r && r.ok === false && (r.code === STILL_RUNS || r.look === true)) { await unmark(r);", e = await once(), er = await once({ wake: red('its-one-start-is-spent', [UNMARK, UNMARK.replace(' await unmark(r);', '')]) });
+  ok(same(e, [1, false, '1 waiting, 0 claimed', STARTED]) && er[1] === true && er[3].startsWith('starts: none'), '⑩ ended by the vendor\'s error: the mark of its one start is taken back with that refusal, so the start that follows is still its one (RED, the mark kept: that one is refused as the second, and nothing carries the words)', { e, er });
 }
 report();

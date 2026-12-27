@@ -117,7 +117,7 @@ const TABLE = [
   ['src/server/wrapper-files.js', 'read', 1, 'one', 'pool', "the wrapper a session's own file names, by its number and its start"],
   ['src/session-store.js', 'ask', 1, 'one', 'loop', "the process one of Claude Code's own lock files names"],
   ['src/sysinfo.js', 'read', 1, 'one', 'pool', "the head of one process's command line"],
-  ['src/writer-sweep.js', 'read', 1, 'one', 'shell', "one session's own environment, once its birth agrees: the question about the run of an old record (row B-7c5e)"],
+  ['src/writer-sweep.js', 'read', 2, 'one', 'shell', "one session's own environment, once its birth agrees: the question about the run of an old record (row B-7c5e); and that of one program at a time that the look has named, and of those above it: whether the run that ended left it behind (row B-de11)"],
   ['src/writer-sweep.js', 'fd', 2, 'every', 'shell', 'who still writes a transcript, on the machine it lies on'],
   ['src/ws-handler.js', 'ask', 1, 'named', 'loop', 'a dtach the scan has just read: its whole command line, at the end of a conversation'],
 ];

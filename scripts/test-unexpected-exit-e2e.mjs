@@ -131,7 +131,8 @@ async function newChat(tag) {
   await sleep(1500);
   return { sid: c.sessionId, stub };
 }
-const resumeCreate = (cid, reqId) => JSON.stringify({ type: 'create', backend: 'claude', mode: 'chat', cwd: PROJ, cols: 120, rows: 30, name: 'uexv-r', resume: true, resumeId: cid, backendSessionId: cid, reqId });
+/** the frame of a Resume; `after`: the page's own restart after the unexpected end of that run, with the words the page sends then (src/lib/session-lifecycle.js _respawnAfterExit; held to the page's own code in test-unpressed-start ①) */
+const resumeCreate = (cid, reqId, { after = null, name = 'uexv-r' } = {}) => JSON.stringify({ type: 'create', backend: 'claude', mode: 'chat', cwd: PROJ, cols: 120, rows: 30, name, resume: true, resumeId: cid, backendSessionId: cid, reqId, ...(after ? { byItself: true, afterExit: true, restartOf: { run: after, states: [], alone: true } } : {}) });
 
 if (LEGS.includes('R')) {
   console.log('\nLeg R — a mid-turn crash → the respawn ask; client A runs it while client B clicks Resume in the same tick');
@@ -143,7 +144,7 @@ if (LEGS.includes('R')) {
     const asked = await until(() => A.frames.find((f) => f.type === 'unexpected-exit-respawn'), 20000);
     const ask = A.frames.find((f) => f.type === 'unexpected-exit-respawn');
     if (!ok(gateOf(asked) && gateOf(ask.session) && ask.session.backendSessionId === cid, `setup R: the crash was judged unexpected and client A was asked to resume ${cid}`, journal.split('\n').filter((l) => /exited|unexpected/.test(l)).join(' | '))) break leg;
-    A.ws.send(resumeCreate(cid, 'respawn')); B.ws.send(resumeCreate(cid, 'user-click'));
+    A.ws.send(resumeCreate(cid, 'respawn', { after: s.sid })); B.ws.send(resumeCreate(cid, 'user-click'));
     await sleep(9000);
     const live = stubs().filter((x) => x.alive && x.sid === cid);
     const ans = (st, id) => { const f = st.frames.find((x) => x.reqId === id && (x.type === 'created' || x.type === 'error')); return f ? f.type + (f.code ? ':' + f.code : '') : 'none'; };
@@ -197,7 +198,7 @@ if (LEGS.includes('W')) {
     const orphanAlive = (() => { try { process.kill(s.stub.pid, 0); return true; } catch { return false; } })();
     console.log(`    exit line: ${line.trim().slice(0, 220)}\n    respawn asked: ${asked} · orphan ${s.stub.pid} alive: ${orphanAlive} · writers before the respawn: ${writers(cid).join(',') || 'none'}`);
     if (!asked) { ok(true, 'no respawn was asked (nothing to race — the reach is printed above)'); break leg; }
-    A.ws.send(JSON.stringify({ type: 'create', backend: 'claude', mode: 'chat', cwd: PROJ, cols: 120, rows: 30, name: 'uexv-w2', resume: true, resumeId: cid, backendSessionId: cid, reqId: 'respawn-w' }));
+    A.ws.send(resumeCreate(cid, 'respawn-w', { after: s.sid, name: 'uexv-w2' }));   // it ends no program that somebody started; the orphan bears the ended run's own mark (row B-de11, 主开发 r18161)
     await until(() => A.frames.find((f) => f.reqId === 'respawn-w' && (f.type === 'created' || f.type === 'error')), 30000);
     await sleep(3000);
     const w = writers(cid);
@@ -218,7 +219,7 @@ if (LEGS.includes('L')) {
     if (!ok(verdictOf(await until(() => asksFor(cid) > 0, 20000)), 'setup L: the first crash asked for the respawn')) break leg;
     fs.writeFileSync(path.join(ROOT, 'crash-next'), '1');
     const before = new Set(await todoTexts()), agains = () => (journal.match(/notify only \(again\)/g) || []).length, a0 = agains();
-    A.ws.send(JSON.stringify({ type: 'create', backend: 'claude', mode: 'chat', cwd: PROJ, cols: 120, rows: 30, name: 'uexv-l2', resume: true, resumeId: cid, backendSessionId: cid, reqId: 'respawn-l' }));
+    A.ws.send(resumeCreate(cid, 'respawn-l', { after: s.sid, name: 'uexv-l2' }));
     await until(() => agains() > a0, 20000);
     await sleep(6000);
     const items = (await todoTexts()).filter((t) => !before.has(t) && /exited unexpectedly/.test(t));   // the item names the server's session name

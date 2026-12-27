@@ -14773,15 +14773,15 @@ Found by reading; nobody has reported it. Somebody sits in a terminal of their o
 
 A message or a job's result that wakes an ended conversation went the same way: that program was ended for a message. It is a look there too, and the message waits; its sender hears that it does.
 
-And so did the restart after an unexpected end, which a page makes by itself: whoever had gone on with that conversation by hand in that minute was ended.
+And so did the restart after an unexpected end, which a page makes by itself: whoever had gone on with that conversation by hand before it arrived was ended. It can arrive hours later: the page slept, or the vault was opened only then.
 
 Beside it stood a second one, for every start: over a machine's own agent the sweep's answer had no end. A slow machine that was cut at twenty seconds, or a shell that did not start, read as «nobody writes there», and the start went on without the warning that is meant for just that.
 
 不变量:
-- Whoever is ended is ended by a person's word. A start that nobody pressed asks who is there, and what it finds refuses it by name.
+- Whoever is ended is ended by a person's word. A start that nobody pressed asks who is there, and what it finds refuses it by name. ONE EXCEPTION: the restart after an unexpected end ends what that very run left behind, a program with its mark and with nobody above it, for no person can be in that one.
 - An answer has an end, or it is no answer. What it said before it was cut counts for a refusal, never for a yes.
-- The mark of who starts it is made on this side, never read from a message.
+- The mark of who starts it is made on this side, never read from a message. What a message says of itself may narrow what its start does, and never widen it: so a restart that comes late says that it is one, and no memory with a clock decides it.
 - A machine's word that a conversation ended there has an age. What waits for a program to end goes by a session that stands, never by that word grown old.
 - Whoever waits for another's bounded answer waits longer than the bound, or the answer that was cut never comes.
 
-GATE: scripts/test-unpressed-start.mjs (the real create at its three starts, over a machine with one program on it, for a key, for a wake and for the restart after an unexpected end, and what becomes of the message; a red copy for each), test-writer-sweep (the same text over living programs), test-conversation-resume ④ (what the agent hears).
+GATE: scripts/test-unpressed-start.mjs (the real create at its three starts, over a machine with one program on it, for a key, for a wake and for the restart after an unexpected end, in its minute, late and behind the unlock, and what becomes of the message; a red copy for each), test-writer-sweep (the same text over living programs, and what an ended run left behind), test-unexpected-exit-e2e (the frame that a page sends, over a real hub), test-conversation-resume ④ (what the agent hears).

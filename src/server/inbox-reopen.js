@@ -160,8 +160,9 @@ function create({ getOpenConversation, activeSessions, discover = async () => nu
    *  (never the pool's or the default's other pick: a limit on the paying account means wait, never a turn elsewhere). */
   function reopen(item, { by = null, accountId = null, judged = null, byKey = false, still = null, endsNone = false } = {}) {
     const key = String((item && item.sessionKey) || '');
+    // …and a delivery's start (`endsNone`) asks for itself after a refusal with no word to go by, a person's: that start may have met a program that nobody could judge, which refuses a person for good and leaves a wake owed (row B-de11). Not where a run may stand (`created`)
     // …and an asker that is no automation goes on with a program that still runs: where the start it met was refused beside one, it asks for itself (row B-8893: as it does where a delivery took its own start back: a person who opens the earlier conversation opens it)
-    if (inflight.has(key) && byKey !== true) return inflight.get(key).then((r) => (r && (r.ofAsker || [require('../resume-line.js').STILL_RUNS, require('../resume-line.js').LOOK_UNREAD].includes(r.code)) ? reopen(item, { by, accountId, judged, still, endsNone }) : r));
+    if (inflight.has(key) && byKey !== true) return inflight.get(key).then((r) => (r && (r.ofAsker || [require('../resume-line.js').STILL_RUNS, require('../resume-line.js').LOOK_UNREAD].includes(r.code) || (endsNone && !r.ok && !r.code && r.created !== true)) ? reopen(item, { by, accountId, judged, still, endsNone }) : r));
     // (only a caller with the mark comes this far: one that hands a judged mode WITHOUT it is answered in the line above, and would have to say `already` there)
     if (inflight.has(key)) return judged ? inflight.get(key).then((r) => (r && r.ofAsker ? reopen(item, { by, accountId, judged, byKey, still }) : r && r.ok ? { ...r, already: true } : r)) : inflight.get(key);   // a key's resume that meets another's start did not start it: `already`, and no mode told
     const p = run(item || {}, by, accountId, judged, byKey === true, still, endsNone === true).finally(() => inflight.delete(key));

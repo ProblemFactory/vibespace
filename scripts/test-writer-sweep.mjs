@@ -297,12 +297,13 @@ let noRc = null;
 try { await sweepWriters(mkHosts(fakeDevice('ssh', { fail: true }), { hostRec: { transport: 'ssh' } }), 'h2', 'rid-abc', { shq, execFileAsync: async () => 'SWEPT:1\n' }); } catch (e) { noRc = e; }
 ok(gateOf(noRc) && verdictOf(/device link lost/.test(noRc.message)), 'no builder handed: no ssh road — the device error stands (the caller warns, as on any failed sweep)');
 
-// row B-de11: THE DEVICE'S ROAD HAS THE SAME MARK. An answer that stops before it is a sweep that did not run to its end: it throws, with whom it had ended by then, and the ssh road is not asked behind it (whoever
-// waits for this start has waited its whole bound); what it named by then that refuses the start by itself stands
+// row B-de11: THE DEVICE'S ROAD HAS THE SAME MARK. An answer that was cut before it is a sweep that did not run to its end. A person's press goes on by the ssh road, as it always did, and whom the first one had ended by then is told
+// beside whom the second one ended, or with the error where that one fails too; a look is not asked a second time (whoever waits for such a start has waited its whole bound); what it named by then that refuses the start by itself stands
 {
-  let cutE = null, asked = 0; const cutDev = fakeDevice('cut', { swept: ['111'], cut: true });
-  try { await sweepWriters(mkHosts(cutDev, { hostRec: { transport: 'ssh' } }), 'h2', 'rid-abc', { shq, rc: RCW, execFileAsync: async () => { asked++; return '__VS_SWEEP_END__\n'; } }); } catch (e) { cutE = e; }
-  ok(gateOf(cutE) && gateOf(/end mark/.test(cutE.message)) && cutE.swept.join() === '111' && asked === 0 && verdictOf(cutDev.calls[0].script.endsWith(`\necho __VS_SWEEP_END__\n`)), 'a machine\'s answer that stops before its end throws and names whom the sweep had ended by then; no second road is asked behind it', { cutE: cutE && [cutE.message, cutE.swept], asked });
+  const cutDev = fakeDevice('cut', { swept: ['111'], cut: true }), SSH = { hostRec: { transport: 'ssh' } };
+  const cut = async (dev, more, ssh) => { let asked = 0; try { const r = await sweepWriters(mkHosts(dev, SSH), 'h2', 'rid-abc', { shq, rc: RCW, execFileAsync: async () => { asked++; return ssh(); }, ...more }); return { swept: r.swept, via: r.via, asked }; } catch (e) { return { threw: /end mark/.test(e.message), swept: e.swept, asked }; } };
+  const press = await cut(cutDev, {}, () => 'SWEPT:333\n__VS_SWEEP_END__\n'), both = await cut(cutDev, {}, () => 'SWEPT:333\n'), aLook = await cut(fakeDevice('cut', { swept: [], cut: true }), { look: true }, () => '__VS_SWEEP_END__\n');
+  ok(JSON.stringify(press) === JSON.stringify({ swept: ['111', '333'], via: 'ssh', asked: 1 }) && JSON.stringify(both) === JSON.stringify({ threw: true, swept: ['111', '333'], asked: 1 }) && aLook.threw === true && aLook.asked === 0 && verdictOf(cutDev.calls[0].script.endsWith(`\necho __VS_SWEEP_END__\n`)), 'a machine\'s answer that is cut before its end: a press goes on by the second road and both tell whom they ended, also where that one fails too; a look asks no second one', { press, both, aLook });
   const lookCut = await sweepWriters(mkHosts(cutDev), null, 'rid-abc', { shq, look: true });
   ok(lookCut.unproven.join() === '111' && lookCut.stands.join() === '111' && lookCut.swept.length === 0, '…a look that was cut behind a program it named stands: that one refuses the start by itself', lookCut);
 }
@@ -913,6 +914,42 @@ if (fs.existsSync('/proc/self')) {
   ok(verdictOf(runSweep().includes(String(h1.pid))), `an external codex app-server holding rollout-*-<threadId>.jsonl open is swept (SWEPT:${h1.pid})`);
   ok((await exited(h1)) === 'SIGTERM', 'the holder actually received SIGTERM');
   ok(runSweep().length === 0, 'released → the sweep finds nothing (clean)');
+  // row B-de11 (主开发 r18161): THE PROGRAM THAT AN ENDED RUN LEFT BEHIND, over living ones. The restart after an unexpected end is a look, and names that run: whoever bears its mark with nothing above it but the chat's own wrapper, and the dtach that holds that one, is that conversation's own and is ended.
+  // One that stands in anything else lives, for a person may be in it: something the agent of that run had opened (it bears the mark too), one whose mark nobody can read, a dtach the agent opened itself, the wrapper of another run; and so do one with no mark and one of another run
+  {
+    const RUN = 'sess-ended-1', OTHER = 'sess-other-9', made = [], { endKnown } = heldEnds((name, r) => ok(false, name, r)), partsOf = (pid) => { try { return fs.readFileSync(`/proc/${pid}/stat`, 'utf8').replace(/^.*\) /s, '').split(' '); } catch { return ['X', '0']; } };
+    const runs = (pid) => !/^[ZX]$/.test(partsOf(pid)[0]), gone = async (pid) => { for (let i = 0; i < 100 && runs(pid); i++) await sleep(50); return !runs(pid); };   // (one that ended and that nobody has read yet runs no more)
+    const hold = path.join(home, 'hold.js'), wrapFile = path.join(home, 'chat-wrapper.js');
+    // each starts the next of its list, by the name and with the mark it is told, says its number, and stays; the first of all goes, as the program of a hub that ended does
+    for (const f of [hold, wrapFile]) fs.writeFileSync(f, `const [now, ...rest] = JSON.parse(process.env.RIG), env = { ...process.env, RIG: JSON.stringify(rest) }; delete env.CLAUDE_WEBUI_SESSION_ID; if (now.mark) env.CLAUDE_WEBUI_SESSION_ID = now.mark;
+const c = require('child_process').spawn(now.cmd, now.args, { argv0: now.as || now.cmd, env, detached: true, stdio: 'inherit' }); c.on('spawn', () => { process.stdout.write(c.pid + '\\n'); if (process.env.RIG_FIRST === process.argv[2]) process.exit(0); }); setTimeout(() => {}, 60000);\n`);
+    const own = (mark) => ({ cmd: codexBin, args: ['-e', idle], mark }), under = (as, mark, file = hold) => ({ cmd: process.execPath, args: [file], as, mark }), dtach = under('dtach', RUN), wrapper = under('node', RUN, wrapFile);
+    /** the programs of `list`, each under the one before it, the first with nobody above it → the last one's number */
+    const stand = async (...list) => {
+      const fd = fs.openSync(rollout, 'r'), p = note(spawn(process.execPath, [hold, 'first'], { stdio: [fd, 'pipe', 'ignore'], env: { ...process.env, RIG: JSON.stringify(list), RIG_FIRST: 'first' } })); fs.closeSync(fd);
+      let said = ''; await new Promise((res, no) => { const t = setTimeout(() => no(new Error('NOT FORMED: a program under others')), 20000); p.stdout.on('data', (d) => { said += d; if (said.split('\n').length > list.length) { clearTimeout(t); res(); } }); }); p.stdout.destroy(); await exited(p);
+      const pids = said.trim().split('\n').map(Number); for (const x of pids) { live.add(x); made.push(idOf(x)); }
+      const top = Number(partsOf(pids[0])[1]), line = top > 1 ? fs.readFileSync(`/proc/${top}/cmdline`, 'utf8').split('\0') : null; if (line && !(line[0].endsWith('/systemd') && line[1] === '--user')) throw new Error(`NOT FORMED: what takes in a program whose parent went is neither number 1 nor the person's systemd here: ${line.slice(0, 2).join(' ')}`);
+      return pids[pids.length - 1];
+    };
+    const all = { alone: await stand(own(RUN)), wrapped: await stand(wrapper, own(RUN)), held: await stand(dtach, wrapper, own(RUN)), inTmux: await stand(under('tmux', RUN), own(RUN)), hidden: await stand(under('screen', null), own(RUN)), inDtach: await stand(dtach, own(RUN)), elsewhere: await stand(under('node', OTHER, wrapFile), own(RUN)), bare: await stand(own(null)), other: await stand(own(OTHER)) }; await sleep(300);
+    const edited = (...cuts) => ({ deviceBounded: async () => ({ runCmd: async (sh, x) => (await hostsHere.deviceBounded()).runCmd(sh, [x[0], cuts.reduce((t, [a, b]) => anchored(t, a, b, 'whose program it is'), x[1])]) }) });
+    const asks = async (hosts) => { const r = await sweepWriters(hosts, null, tid, { shq, backend: 'codex', look: true, ends: RUN }), name = (l) => Object.keys(all).filter((k) => l.includes(String(all[k]))).join(); return [name(r.swept), name(r.unproven)]; };
+    const ends = async (names) => { for (const k of names) if (!(await gone(all[k]))) return `${k} lives`; return Object.keys(all).filter((k) => runs(all[k])).join(); }, STAY = 'inTmux,hidden,inDtach,elsewhere,bare,other';
+    const did = await asks(hostsHere), left = await ends(['alone', 'wrapped', 'held']);
+    ok(JSON.stringify(did) === JSON.stringify(['alone,wrapped,held', STAY]) && left === STAY, 'the restart after an unexpected end ends what that very run left behind, alone, under its wrapper, or with the dtach above that, and nobody else: in a tmux its agent had opened, in a program whose mark nobody can read, in a dtach the agent opened itself, under another run\'s wrapper, with no mark, or of another run, each lives and refuses the start by name', { did, left });
+    // RED five times, each ends those whom its question spares: a parent whose mark cannot be read counts as nobody; any dtach passes for ours; what stands above is not asked; whose wrapper it is is not asked; the mark of the program itself is not
+    const ANY = '*/systemd\\ --user) return 0;;\n      *) return 1;;\n', NOT = '*/systemd\\ --user) return 0;;\n      *) ', reds = [
+      [[[ANY, `${NOT}[ "$(vs_its_mark "$vs_ip")" = "$ENDS" ] && return 1; return 0;;\n`]], 'hidden'],
+      [[['[ -n "$vs_iw" ] || return 1; vs_iw=;;', 'vs_iw=;;']], 'inDtach'],
+      [[[ANY, `${NOT};;\n`]], 'inTmux'],
+      [[['*/chat-wrapper.js) [ "$(vs_its_mark "$vs_ip")" = "$ENDS" ] || return 1; vs_iw=1;;', '*/chat-wrapper.js) vs_iw=1;;']], 'elsewhere'],
+      [[['[ -n "$ENDS" ] && [ "$(vs_its_mark "$1")" = "$ENDS" ] || return 1', 'true']], 'bare,other'],
+    ], got = [];
+    for (const [cuts, who] of reds) { const r = await asks(edited(...cuts)); got.push(r[0]); await ends(who.split(',')); }
+    ok(JSON.stringify(got) === JSON.stringify(reds.map(([, who]) => who)) && Object.values(all).every((x) => !runs(x)), 'RED five times, each ends just those whom its question spares: a parent whose mark cannot be read counts as nobody; any dtach passes for the chat\'s own; what stands above is not asked; nor whose wrapper it is; nor the program\'s own mark', got);
+    for (const x of made.filter(Boolean)) { endKnown(x, 'a program of these scenes'); live.delete(x.pid); }
+  }
   // …and a run that ANOTHER hub's old keeper holds on this machine: its record, and a stand-in for the keeper's own program, which signals by itself whom it is told to stop. The look names that run and never calls it; the sweep behind it does (as before)
   {
     const kept = note(spawn(process.execPath, ['-e', idle], { stdio: 'ignore' })), vs = path.join(home, '.vibespace'), told = path.join(home, 'keeper-told'), rec = path.join(vs, 'run', 'k-other.json'), said = () => (fs.existsSync(told) ? fs.readFileSync(told, 'utf8') : '');
@@ -985,12 +1022,7 @@ if (fs.existsSync('/proc/self')) {
     const argvLine = (text.match(/^ {2}case "\$args" in \*codex\*resume\*.*$/m) || [''])[0];
     const argvLeg = (rid) => execFileSync('sh', ['-c', `RID=${shq(rid)}\nvs_codex_kill() { echo "WOULD:$1"; }\npid=7; args='codex resume ${other}'\n${argvLine}`], { encoding: 'utf8', timeout: 30000 }).trim();
     ok(argvLine.length > 0 && argvLeg(tid) === '' && argvLeg('') === 'WOULD:7', 'RED CONTROL (an EMPTY id handed to the argv leg\'s own line): it names ANY `codex resume` of the machine — why no id is no sweep', JSON.stringify([argvLeg(tid), argvLeg('')]));
-    // row B-de11: A SHELL THAT ONLY HOLDS SUCH A LINE writes nothing: an agent's own tool shell, which asks VibeSpace for this very resume, was taken for a program that runs it. A codex has an argv of its own, and the wrapper's own mark counts in any line
-    const legs = (text.match(/^ {2}case "\$args" in \*"CODEX_WEBUI_RESUME_ID=[\s\S]*?^ {2}case "\$args" in \*codex\*resume\*.*$/m) || [''])[0], SKIPS = (legs.match(/^ {2}case "\$\{args%% \*\}" in .*$/m) || [''])[0];
-    const named = (args, body = legs) => execFileSync('sh', ['-c', `RID=${shq(tid)}\nvs_codex_kill() { echo "WOULD:$1"; }\nfor pid in 7; do args=${shq(args)}\n${body}\ndone`], { encoding: 'utf8', timeout: 30000 }).trim() === 'WOULD:7';
-    const ONLY = [`/bin/bash -c vibespace-automation call resume codex:${tid}`, `sh -c codex resume ${tid}`, `-zsh -c echo codex resume ${tid}`], RUNS = [`codex resume ${tid}`, `node /usr/lib/node_modules/codex/bin/codex.js resume ${tid}`, `dtach -c /s codex resume ${tid}`, `sh -lc 'CODEX_WEBUI_RESUME_ID=${tid}' 'codex-chat-wrapper'`].map((x) => x.replace(/'/g, ''));
-    ok(SKIPS.length > 0 && ONLY.every((x) => !named(x.replace('resume codex:', 'codex resume '))) && RUNS.every((x) => named(x)), 'a shell whose line only names a codex resume is no writer; a codex, what holds one, and the wrapper\'s own mark are', JSON.stringify({ only: ONLY.map((x) => named(x)), runs: RUNS.map((x) => named(x)) }));
-    ok(ONLY.every((x) => named(x.replace('resume codex:', 'codex resume '), anchored(legs, SKIPS, '', 'the shells are not skipped'))), 'RED CONTROL (the shells are not skipped): each of those shells is ended by a sweep, and refuses an automation\'s start for as long as it runs');
+    // (row B-de11: whose line only names such a resume, a shell's, a tmux's, a runner's: test-unpressed-start ⑦, in the fast list, over this same text)
     for (const f of [took, tookZ, second]) fs.rmSync(f, { force: true });
   }
 
@@ -1991,6 +2023,8 @@ if (fs.existsSync('/proc/self')) {
       why: 'PARENT READ (vs_up, B-a69b: which run of VibeSpace\'s a program stands in; the no-/proc rung, in the look and in the sweep). A VALUE: an unanswerable `ps` yields no parent = the walk ends, and the holder is judged as before.' },
     { file: 'src/harnesses/codex.js', needle: `ps -p "$1" -o args= 2>/dev/null | tr ' '`,
       why: 'ARGV READ (vs_sid_of: the PROTECT session id out of argv). Existence is the caller\'s open-fd evidence, not this line.' },
+    { file: 'src/writer-sweep.js', needle: `ps -p "$1" -E -o command=`,
+      why: 'ENVIRON READ (vs_its_mark, row B-de11: which run a program bears the mark of; the no-/proc rung). A VALUE: an unanswerable `ps` yields no mark = it is not that run\'s, and it lives on.' },
     { file: 'src/harnesses/codex.js', needle: `ps -p "$1" -E -o command=`,
       why: 'ENVIRON READ (vs_sid_of\'s BSD rung, same value, same non-decision).' },
     // ── the JS spelling (`execFileSync('ps', ['-p', …])`), invisible to this

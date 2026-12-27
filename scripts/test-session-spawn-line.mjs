@@ -634,7 +634,7 @@ async function looksFirst(road, drive, copyOf) {
  *  machine, driven with an account too: a person's is refused by its own name there, an automation's by this one, and neither ends anything (the third place: `hostless` above). The
  *  machine is swept by its link, which answers that nobody writes there (what each start does where somebody does: scripts/test-unpressed-start.mjs) */
 async function goesOnWithNone(road, run, copyOf, { named = false } = {}) {
-  const NO_ATTACH = ['creator: ws', 'creator: null'], ALIVE = { sid: 'k-live-9', kind: 'agentd' }, KEY = { _byKey: true };
+  const ASKED = road === 'src/ws-create.js' ? 'press: pressed(ws, data), creator: ' : 'press, creator: ', NO_ATTACH = [`${ASKED}ws`, `${ASKED}null`], ALIVE = { sid: 'k-live-9', kind: 'agentd' }, KEY = { _byKey: true };
   const one = async (answer, creator, data, mod) => { const there = sweptThere(), x = await run({ findKeeperFor: async () => answer, deviceBounded: async () => there, invalidateDiscovery() { } }, { resume: true, resumeId: 'r9-abc', ...data }, creator, mod), err = x.sent.map((m) => (typeof m === 'string' ? JSON.parse(m) : m)).find((m) => m.type === 'error');
     return `${x.session && x.session.keeperSid === 'k-live-9' && x.cfg && !x.cfg.spawn ? 'attached' : x.cfg && x.cfg.spawn ? 'started' : 'nothing'}${named && there.asked ? ' after the sweep' : ''}${err ? ` ${err.code}: ${err.message}` : ''}`; };
   const table = async (mod) => ({ key: await one(ALIVE, KEY, {}, mod), person: await one(ALIVE, {}, {}, mod), claimed: await one(ALIVE, {}, { _byKey: true }, mod), none: await one(null, KEY, {}, mod) });

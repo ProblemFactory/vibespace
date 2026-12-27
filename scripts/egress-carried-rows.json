@@ -21,6 +21,7 @@
   "src/server/session-stdout.js",
   "src/server/vault-run-door.js",
   "src/vault-run.js",
+  "src/writer-sweep.js",
   "src/ws-handler.js"
  ],
  "carried": [

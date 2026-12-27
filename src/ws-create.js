@@ -2063,9 +2063,11 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // ssh host, a dial device — tool shipping, account placement and adopt-vs-spawn live in the
           // member. A ladder answers the spawn line {spawnCmd, spawnArgs, spawnEnvPairs, spawnCwd}
           // for the shared dtach / pipe spawn tail below, or nothing once it has answered the socket.
-          const afterExit = data.byItself === true && !!(data.resume && data.resumeId) && require('./server/unexpected-exit.js').asked(data.resumeId);   // row B-de11: a restart after an unexpected end, which nobody pressed: it ends no program that somebody started since (the pool's own restart ends the run it moves)
+          // row B-de11: a restart after an unexpected end, which nobody pressed: it ends no program that somebody started since (the pool's own restart ends the run it moves). Its frame says so itself, for it may come long after the hub asked for it, or to the next run of the hub;
+          // the hub's own memory of having asked stands for a page of the release before. That word can only narrow what a start may do. What the ended run itself left behind is nobody's: `ends` (src/writer-sweep.js)
+          const afterExit = data.byItself === true && !!(data.resume && data.resumeId) && (data.afterExit === true || require('./server/unexpected-exit.js').asked(data.resumeId)), itsRun = afterExit && !typedHere ? String((data.restartOf || {}).run || '') : '';
           const ladderCtx = (extra) => ({ ctx, execFileAsync, ws, data, id, backend, SP, sessionMode, session, cwd,
-            spawnAccount, integrationOn, spawnBrowserPre, needsClaudeLoginHelper, sweepOpts: typedHere || require('./resume-line.js').endsNone(ws) || afterExit ? (h) => ({ ...sweepOpts(h), look: typedHere || 'resume' }) : sweepOpts, runPays, laid: (back) => { held.takeBack = back; },   // what a ladder has laid by now goes with every refusal (r16862 (4), r16988)
+            spawnAccount, integrationOn, spawnBrowserPre, needsClaudeLoginHelper, sweepOpts: typedHere || require('./resume-line.js').endsNone(ws) || afterExit ? (h) => ({ ...sweepOpts(h), look: typedHere || 'resume', ...(itsRun && !activeSessions.has(itsRun) ? { ends: itsRun } : {}) }) : sweepOpts, runPays, laid: (back) => { held.takeBack = back; },   // what a ladder has laid by now goes with every refusal (r16862 (4), r16988)
             spawnCmd, spawnArgs, spawnEnvPairs, spawnCwd, ...extra });
           // 主开发 r11073 law 1: a CLI starts only over a WHOLE tool set — this machine's own (the local ladder), or the set a remote ladder
           // ships from data/bin to the machine it starts on (src/spawn/ssh.js tars it at every start, src/spawn/dial.js writes the editor):
