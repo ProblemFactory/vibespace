@@ -215,12 +215,16 @@ console.log('② the route over the REAL engine + store + ladder');
       o.twice = `${again} ${(await say('do the fourth thing')).status}`;   // the older of two is gone; the newer waits
       const ofJob = await say('a word of the job', 'jbt_P'), ofSelf = await say('a word of its own'); o.jobTold = `${ofJob.status} ${ofJob.body.yourUnread === undefined} ${Number(ofSelf.body.yourUnread) >= 2}`;
       if (hang) {   // the log that the count is read from hangs: «posted» is answered without it. The bound is read off the timer the route sets beside the ask (in the same step), and met by hand
-        let release = null, bound = null; const order = [], timer = globalThis.setTimeout;
-        cur = { ...ge, ownUnread: () => { globalThis.setTimeout = (fn, ms, ...with_) => { bound = { ms, meet: () => fn(...with_) }; globalThis.setTimeout = timer; return null; }; queueMicrotask(() => { globalThis.setTimeout = timer; }); return new Promise((r) => { release = r; }); } };
-        const p = say('a word while the log hangs').then((x) => order.push(`${x.status} ${x.body.yourUnread || 'no count'}`)), turns = async (n) => { for (let i = 0; i < n && !order.length; i++) await new Promise((r) => setImmediate(r)); };
-        for (let i = 0; i < 20000 && !release; i++) await new Promise((r) => setImmediate(r)); if (!release) throw new Error('NOT FORMED: the count was never asked');
-        await turns(50); order.push(bound ? `the bound of ${bound.ms} ms` : 'no bound'); if (bound) { const n = order.length; bound.meet(); for (let i = 0; i < 2000 && order.length === n; i++) await new Promise((r) => setImmediate(r)); }
-        order.push('the log answers'); release({ n: 5, more: false }); await p; cur = ge; o.hung = order.join(' · ');
+        // Each wait ends by what it waits for, the count's ask or the answer, 30 s at most: how many turns the loop takes meanwhile says nothing of the
+        // disk the send writes to (a count of 20,000 of them ran out on a busy machine before the count was asked)
+        let release = null, bound = null, sayAsked = null; const order = [], timer = globalThis.setTimeout, countAsked = new Promise((r) => { sayAsked = r; });
+        const oneOf = (...events) => { let t = null; return Promise.race([...events, new Promise((r) => { t = timer(r, 30e3); })]).finally(() => clearTimeout(t)); };
+        cur = { ...ge, ownUnread: () => { globalThis.setTimeout = (fn, ms, ...with_) => { bound = { ms, meet: () => fn(...with_) }; globalThis.setTimeout = timer; return null; }; queueMicrotask(() => { globalThis.setTimeout = timer; }); return new Promise((r) => { release = r; sayAsked(); }); } };
+        const p = say('a word while the log hangs').then((x) => order.push(`${x.status} ${x.body.yourUnread || 'no count'}`));
+        await oneOf(countAsked, p); if (!release) throw new Error('NOT FORMED: the count was not asked, ' + (order.length ? 'and the message answered: ' + order[0] : 'nor the message answered, in 30 s'));
+        for (let i = 0; i < 50 && !order.length; i++) await new Promise((r) => setImmediate(r));   // (nothing is awaited here: an answer that waits for no count would come now, before the bound)
+        order.push(bound ? `the bound of ${bound.ms} ms` : 'no bound'); if (bound) { bound.meet(); await oneOf(p); }
+        order.push('the log answers'); release({ n: 5, more: false }); await oneOf(p); cur = ge; o.hung = order.join(' · ');
       }
       const look = async (more) => { cur = { ...ge, ownUnread: async () => ({ n: 3, more }) }; const x = (await say(`a word more, ${more}`)).body; cur = ge; return `${x.yourUnread}${x.yourUnreadMore === undefined ? '' : `/${x.yourUnreadMore}`}`; }; o.more = `${await look(true)} ${await look(false)}`;   // a look that was full says so on its way out
       o.quiet = posted.length === 0 && asked.length === 0;
