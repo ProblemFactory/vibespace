@@ -17,7 +17,9 @@ const STR_LIT = `(?:"(?:[^"\\\\]|\\\\.)*"|'(?:[^'\\\\]|\\\\.)*')`;
 // attributable to its key now, no longer the broad old rule), test-doc-comment-send, test-spend-paths. test-ui-language ② holds
 // this parser to the dictionary module itself: every key it exports is seen.
 const ENTRY_RE = new RegExp(`^  (${STR_LIT}): (${STR_LIT}),?\\s*(?:\\/\\/.*)?$`);
-const decodeLit = (lit) => { try { return new Function('return ' + lit)(); } catch { return lit; } };
+// a literal with no escape in it IS its own text between the quotes: only one that holds a backslash (or a bare CR, which is no literal
+// at all and comes back as written) is compiled — a Function a literal was most of a dictionary's reading
+const decodeLit = (lit) => { if (!/[\\\r]/.test(lit)) return lit.slice(1, -1); try { return new Function('return ' + lit)(); } catch { return lit; } };
 export const dictEntries = (text) => text.split('\n').flatMap((ln, i) => {
   const m = ln.match(ENTRY_RE);
   return m ? [{ key: decodeLit(m[1]), value: decodeLit(m[2]), line: i + 1 }] : [];

@@ -86,7 +86,7 @@ const TEXT = new Map();
 const textOf = (f) => { let r = TEXT.get(f); if (!r) { try { r = { t: fs.readFileSync(path.join(REPO, f), 'utf8') }; } catch (e) { r = { e }; } TEXT.set(f, r); } return r; };
 const read = (f) => { const r = textOf(f); return r.e ? '' : r.t; };
 // r1708 (B-7e49 slice 2, lane bl-tests-e): THE DICTIONARY PARSE ONCE A TEXT — six legs parsed zh / ja again through
-// i18n-extract's dictEntries, whose decodeLit compiles a Function per literal (the profile: ~2.2 s of the suite's 18); the
+// i18n-extract's dictEntries, whose decodeLit compiled a Function per literal (the profile: ~2.2 s of the suite's 18); the
 // entries are kept per text here (the callers only spread and map them)
 const DICT_ENTRIES = new Map();
 const dictEntriesOnce = (dictEntries, text) => { let r = DICT_ENTRIES.get(text); if (r === undefined) DICT_ENTRIES.set(text, r = dictEntries(text)); return r; };
@@ -514,7 +514,20 @@ const ALLOW = [
  *  literals to avoid eating real code. The shape it must catch is the JSDoc
  *  block, and that is what it catches. */
 function stripLineComments(src) {
-  return src.split('\n').map((l) => (/^\s*(\/\/|\*|\/\*)/.test(l) ? ' '.repeat(l.length) : l)).join('\n');
+  let x = LINE_STRIPPED.get(src);   // r18366: once a text — three censuses each stripped the whole tree
+  if (x === undefined) LINE_STRIPPED.set(src, x = src.split('\n').map((l) => (/^\s*(\/\/|\*|\/\*)/.test(l) ? ' '.repeat(l.length) : l)).join('\n'));
+  return x;
+}
+const LINE_STRIPPED = new Map();
+/** the 1-based line of an offset in a text, from ONE table of its line breaks a text (r18366: the press census asked it for every
+ *  call of a name it walks, and each answer cut and split the whole file up to there) */
+const LINE_BREAKS = new Map();
+function lineAt(text, pos) {
+  let t = LINE_BREAKS.get(text);
+  if (!t) { t = []; for (let i = text.indexOf('\n'); i >= 0; i = text.indexOf('\n', i + 1)) t.push(i); LINE_BREAKS.set(text, t); }
+  let lo = 0, hi = t.length;   // how many breaks stand before pos
+  while (lo < hi) { const m = (lo + hi) >> 1; if (t[m] < pos) lo = m + 1; else hi = m; }
+  return lo + 1;
 }
 
 /** Where the gate is in scope, for one file. */
@@ -579,14 +592,22 @@ function censusOver(root, files) {
   for (const f of files) {
     let src = '';
     try { src = textAt(root, f); } catch { continue; }
-    const code = stripLineComments(src);
-    const S = gateScopes(code);
-    for (const p of PRIMITIVES) {
-      p.re.lastIndex = 0;
-      for (const m of code.matchAll(p.re)) {
-        const via = S.gateFor(m.index);
-        hits.push({ file: f, prim: p.id, line: S.lineNo(m.index) + 1, gated: !!via, via: via ? `${via.kind}@${via.line}` : null });
-      }
+    let kept = CENSUS.get(f); if (!kept) CENSUS.set(f, kept = new Map());   // r18366: a file's sites once a text (§13 asks the whole tree again); a patched text is read anew
+    if (!kept.has(src)) kept.set(src, sitesIn(f, src));
+    for (const h of kept.get(src)) hits.push({ ...h });
+  }
+  return hits;
+}
+const CENSUS = new Map();
+function sitesIn(f, src) {
+  const hits = [], code = stripLineComments(src);
+  let S = null;   // where the gate is in scope: read only for a file that holds a site
+  for (const p of PRIMITIVES) {
+    p.re.lastIndex = 0;
+    for (const m of code.matchAll(p.re)) {
+      S = S || gateScopes(code);
+      const via = S.gateFor(m.index);
+      hits.push({ file: f, prim: p.id, line: S.lineNo(m.index) + 1, gated: !!via, via: via ? `${via.kind}@${via.line}` : null });
     }
   }
   return hits;
@@ -1215,13 +1236,13 @@ function collect(f, src) {
   const c = byText.get(src);
   if (c) return c;
   const ast = parseAst(src);
-  const out = { src, ok: !!ast, funcs: [], calls: [], sites: [], props: [], decls: [], mints: [], assigns: [], aliases: [] };
+  const out = { src, ok: !!ast, funcs: [], byName: new Map(), sites: [], props: [], decls: [], mints: [], assigns: [], aliases: [], pressApi: /\bisPress\(|\bpressOf\(/.test(src) };
   if (ast) astVisit(ast, (n, parents) => {
     if (isFnNode(n)) { const name = fnNameOf(n, parents); out.funcs.push({ f, n, name, pp: pressedParamOf(n), head: routeHeadOf(n, parents, src) }); }
-    else if (n.type === 'CallExpression') { const name = calleeName(n); if (name) { out.calls.push({ f, n, name, member: n.callee.type === 'MemberExpression', parents: parents.slice() }); if (name === 'pressOf' && f !== 'src/write-origin.js') out.mints.push({ f, n, parents: parents.slice() }); } }
+    else if (n.type === 'CallExpression') { const name = calleeName(n); if (name) { if (!out.byName.has(name)) out.byName.set(name, []); out.byName.get(name).push({ f, n, name, member: n.callee.type === 'MemberExpression', parents: parents.slice() }); if (name === 'pressOf' && f !== 'src/write-origin.js') out.mints.push({ f, n, parents: parents.slice() }); } }
     else if (n.type === 'Property') {
       const k = kname(n.key), par = parents[parents.length - 1];
-      if (k === 'spendReason' && n.value.type === 'Literal' && ATT.includes(n.value.value)) out.sites.push({ f, reason: n.value.value, node: n, parents: parents.slice(), line: src.slice(0, n.start).split('\n').length });
+      if (k === 'spendReason' && n.value.type === 'Literal' && ATT.includes(n.value.value)) out.sites.push({ f, reason: n.value.value, node: n, parents: parents.slice(), line: lineAt(src, n.start) });
       if (k === 'pressed' && par && par.type === 'ObjectExpression') out.props.push({ f, n, parents: parents.slice() });
       if (par && par.type === 'ObjectExpression' && n.value.type === 'Identifier' && !n.computed) out.aliases.push({ key: k, target: n.value.name });
     } else if (n.type === 'VariableDeclarator' && n.id.type === 'Identifier' && n.id.name === 'press') out.decls.push({ f, n });
@@ -1231,6 +1252,14 @@ function collect(f, src) {
   return out;
 }
 let PRESS_FILES = null;
+/** the local a function's body declares under a name (the first with an initializer) — one walk a body, whatever census asks (r18366) */
+const DECLS = new WeakMap();
+function localDecl(body, name) {
+  if (!body || typeof body.type !== 'string') return null;
+  let t = DECLS.get(body);
+  if (!t) { DECLS.set(body, t = new Map()); astVisit(body, (n) => { if (n.type === 'VariableDeclarator' && n.id.type === 'Identifier' && n.init && !t.has(n.id.name)) t.set(n.id.name, n); }); }
+  return t.get(name) || null;
+}
 function pressCensus(override = {}) {
   if (!PRESS_FILES) { let all = []; try { all = trackedServerSource(); } catch { all = []; } PRESS_FILES = all.filter((f) => PRESS_FILE_RE.test(read(f))); }
   const files = [...new Set([...PRESS_FILES, ...Object.keys(override)])];
@@ -1238,26 +1267,26 @@ function pressCensus(override = {}) {
   const srcOf = Object.fromEntries(C.map((c, i) => [files[i], c.src]));
   const bad = [];
   for (const [i, c] of C.entries()) if (!c.ok) bad.push(`${files[i]} does not parse`);
-  const funcs = C.flatMap((c) => c.funcs), calls = C.flatMap((c) => c.calls), sites = C.flatMap((c) => c.sites), props = C.flatMap((c) => c.props);
+  const funcs = C.flatMap((c) => c.funcs), sites = C.flatMap((c) => c.sites), props = C.flatMap((c) => c.props);
   const mints = C.flatMap((c) => c.mints), decls = C.flatMap((c) => c.decls), assigns = C.flatMap((c) => c.assigns);
   const aliasOf = new Map();   // per file: function name → the object keys it is exported under (`create: createGroup`)
   for (const [i, c] of C.entries()) for (const a of c.aliases) { const k = files[i] + '#' + a.target; if (!aliasOf.has(k)) aliasOf.set(k, new Set()); aliasOf.get(k).add(a.key); }
   const unitAt = (f, parents) => unitOf(parents, srcOf[f]);
   const localFns = new Set(funcs.filter((x) => x.name).map((x) => x.f + '#' + x.name));
-  const callsByName = new Map();
-  for (const c of calls) { if (!callsByName.has(c.name)) callsByName.set(c.name, []); callsByName.get(c.name).push(c); }
+  const callsByName = new Map();   // r18366: a name's calls over the files, in their order — put together for the names asked, from what collect keeps a file
+  const callsOf = (name) => { let r = callsByName.get(name); if (!r) callsByName.set(name, r = C.flatMap((c) => c.byName.get(name) || [])); return r; };
   // (2) TAINT — the press universe: a file that holds the press API (`isPress` / `pressOf` — the token's own words), and
   // ANY object handed into a press-taking function. There, every `pressed` is minted or handed on, every `press` is a
   // door's pressOf(req), every `.pressed =` likewise. (A `pressed` boolean elsewhere — src/channel-drain.js's «the owner's
   // press re-lists» verdict field — is another word, never handed to a press-taker; the census does not read it.)
   const taint = [];
   const takersAll = new Set(funcs.filter((x) => x.pp && x.name).map((x) => x.name));
-  const pressFile = new Set(files.filter((f, i) => /\bisPress\(|\bpressOf\(/.test(C[i].src) && f !== 'src/write-origin.js'));
+  const pressFile = new Set(files.filter((f, i) => C[i].pressApi && f !== 'src/write-origin.js'));
   const intoTaker = (p) => { for (let i = p.parents.length - 1; i >= 0; i--) { const n = p.parents[i]; if (n.type === 'CallExpression') return takersAll.has(calleeName(n)); if (!/^(ObjectExpression|SpreadElement|ConditionalExpression|LogicalExpression|Property)$/.test(n.type)) return false; } return false; };
-  for (const p of props) if ((pressFile.has(p.f) || intoTaker(p)) && pressKind(p.n.value) === 'BAD') taint.push(`${p.f}:${srcOf[p.f].slice(0, p.n.start).split('\n').length} pressed: ${srcOf[p.f].slice(p.n.value.start, p.n.value.end).slice(0, 60)}`);
+  for (const p of props) if ((pressFile.has(p.f) || intoTaker(p)) && pressKind(p.n.value) === 'BAD') taint.push(`${p.f}:${lineAt(srcOf[p.f], p.n.start)} pressed: ${srcOf[p.f].slice(p.n.value.start, p.n.value.end).slice(0, 60)}`);
   for (const d of decls) if (pressFile.has(d.f) && !(d.n.init && d.n.init.type === 'CallExpression' && calleeName(d.n.init) === 'pressOf')) taint.push(`${d.f}: a \`press\` that is not pressOf(req)`);
   for (const a of assigns) if (pressKind(a.n.right) === 'BAD') taint.push(`${a.f}: .pressed = ${srcOf[a.f].slice(a.n.right.start, a.n.right.end).slice(0, 60)}`);
-  for (const fn of funcs.filter((x) => x.pp && x.pp.mode === 'positional' && x.name)) for (const c of calls.filter((x) => x.name === fn.name && (x.member || x.f === fn.f))) { const a = c.n.arguments[fn.pp.i]; if (a && pressKind(a) === 'BAD') taint.push(`${c.f}: ${fn.name}(…) hands \`${srcOf[c.f].slice(a.start, a.end).slice(0, 40)}\` as the press`); }
+  for (const fn of funcs.filter((x) => x.pp && x.pp.mode === 'positional' && x.name)) for (const c of callsOf(fn.name).filter((x) => x.member || x.f === fn.f)) { const a = c.n.arguments[fn.pp.i]; if (a && pressKind(a) === 'BAD') taint.push(`${c.f}: ${fn.name}(…) hands \`${srcOf[c.f].slice(a.start, a.end).slice(0, 40)}\` as the press`); }
   // event carriers: an object that carries `pressed` into a call that is NOT a press-taking function (a listener fan-out)
   const takers = new Set(funcs.filter((x) => x.pp).map((x) => x.name));
   const carriers = [];
@@ -1286,8 +1315,7 @@ function pressCensus(override = {}) {
         if (host && host.type === 'CallExpression' && /^on[A-Z]/.test(calleeName(host) || '')) return { event: true };
         return { hole: `${name}: a param of an anonymous function that is no listener` };
       }
-      let decl = null;
-      astVisit(fn.body, (n) => { if (!decl && n.type === 'VariableDeclarator' && n.id.type === 'Identifier' && n.id.name === name && n.init) decl = n; });
+      const decl = localDecl(fn.body, name);
       if (decl) { const r = pressedOfObject(decl.init); if (r && r.value) return { value: r.value }; return { hole: `${name}: a local that carries no press` }; }
     }
     return { hole: `${name}: not resolved` };
@@ -1335,13 +1363,13 @@ function pressCensus(override = {}) {
       if (!st.name) { holes.push(`${s.reason}: an unnamed unit takes the press (${st.f})`); continue; }
       const names = new Set([st.name, ...(aliasOf.get(st.f + '#' + st.name) || [])]);
       let callers = 0;
-      for (const c of [...names].flatMap((nm) => callsByName.get(nm) || [])) {
+      for (const c of [...names].flatMap((nm) => callsOf(nm))) {
         // an identifier call in ANOTHER file counts when that file defines no function of the name (a destructured family
         // member: channels-engine's `approve(id, o)` IS channels-outbound's approve)
         if (!c.member && c.f !== st.f && localFns.has(c.f + '#' + c.name)) continue;
         const a = c.n.arguments[st.i];
         if (!a) continue;
-        const from = `${c.f}:${srcOf[c.f].slice(0, c.n.start).split('\n').length}`;
+        const from = `${c.f}:${lineAt(srcOf[c.f], c.n.start)}`;
         if (st.mode === 'positional') { callers++; const d = handle(c.f, c.parents, a, enqueue, from); if (d) reached.add(d); continue; }
         const r = pressedOfObject(a);
         if (!r) continue;
@@ -1363,9 +1391,9 @@ function pressCensus(override = {}) {
   for (const p of props) {
     if (!(pressFile.has(p.f) || walked.has(p.f))) continue;
     const h = hostOf(p);
-    if (!h || (h.type !== 'CallExpression' && h.type !== 'NewExpression')) kept.push(`${p.f}:${srcOf[p.f].slice(0, p.n.start).split('\n').length} kept in a ${h ? h.type : 'module'}`);
+    if (!h || (h.type !== 'CallExpression' && h.type !== 'NewExpression')) kept.push(`${p.f}:${lineAt(srcOf[p.f], p.n.start)} kept in a ${h ? h.type : 'module'}`);
   }
-  for (const a of assigns) if (pressFile.has(a.f) || walked.has(a.f)) kept.push(`${a.f}:${srcOf[a.f].slice(0, a.n.start).split('\n').length} .pressed = …`);
+  for (const a of assigns) if (pressFile.has(a.f) || walked.has(a.f)) kept.push(`${a.f}:${lineAt(srcOf[a.f], a.n.start)} .pressed = …`);
   // (2c) r4 — A PRESS IS NEVER REPLAYED (accept-r3 claim 0, gap 2: a timer the callee arms INSIDE the door's chain,
   // re-posting the same press an hour later, stayed attended — the chain carries a press with no limit on time). A press
   // handed on inside a timer's call — setTimeout / setInterval / setImmediate / an injected `schedule`, by an arrow or a
@@ -1374,9 +1402,9 @@ function pressCensus(override = {}) {
   const TIMER_RE = /^(setTimeout|setInterval|setImmediate|schedule)$/;
   const timerOf = (parents) => { for (let i = parents.length - 1; i >= 0; i--) { const n = parents[i]; if ((n.type === 'CallExpression' || n.type === 'NewExpression') && TIMER_RE.test(calleeName(n) || '')) return calleeName(n); } return null; };
   const replayed = [];
-  const lineOf = (f, n) => srcOf[f].slice(0, n.start).split('\n').length;
+  const lineOf = (f, n) => lineAt(srcOf[f], n.start);
   for (const p of props) if ((pressFile.has(p.f) || walked.has(p.f)) && ['pass', 'mint'].includes(pressKind(p.n.value))) { const t = timerOf(p.parents); if (t) replayed.push(`${p.f}:${lineOf(p.f, p.n)} a press handed on inside ${t}(…)`); }
-  for (const fn of funcs.filter((x) => x.pp && x.pp.mode === 'positional' && x.name)) for (const c of calls.filter((x) => x.name === fn.name && (x.member || x.f === fn.f) && (pressFile.has(x.f) || walked.has(x.f)))) { const a = c.n.arguments[fn.pp.i]; const t = a && ['pass', 'mint'].includes(pressKind(a)) ? timerOf(c.parents) : null; if (t) replayed.push(`${c.f}:${lineOf(c.f, c.n)} ${fn.name}(…) hands a press on inside ${t}(…)`); }
+  for (const fn of funcs.filter((x) => x.pp && x.pp.mode === 'positional' && x.name)) for (const c of callsOf(fn.name).filter((x) => (x.member || x.f === fn.f) && (pressFile.has(x.f) || walked.has(x.f)))) { const a = c.n.arguments[fn.pp.i]; const t = a && ['pass', 'mint'].includes(pressKind(a)) ? timerOf(c.parents) : null; if (t) replayed.push(`${c.f}:${lineOf(c.f, c.n)} ${fn.name}(…) hands a press on inside ${t}(…)`); }
   // (4) every door refuses every bearer before it mints
   const doorVerdicts = [];
   for (const [k, d] of doors) {
@@ -1558,7 +1586,7 @@ function pressCensus(override = {}) {
   // `press\s*\+|\[['"]press` also matches four innocent lines — «Impress + the», `['press-allow'`, «press+release»,
   // `['press', 'granted'` — so the grep keys on a member ACCESS, `x['press…`, and on a 'press' string concatenated.)
   const COMPUTED_PRESS_RE = /[\w$)\]]\s*\[\s*['"`]press|['"`]press['"`]\s*\+|`press\$\{/;
-  const computed = trackedServerSource().filter((f) => COMPUTED_PRESS_RE.test(read(f)));
+  const computed = trackedServerSource().filter((f) => /['"`]press/.test(read(f)) && COMPUTED_PRESS_RE.test(read(f)));   // (each of its three spellings holds a quote right before «press»: a text without one is not asked)
   ok('§2b r3 THE BLIND SPOT the AST census cannot read (a computed-name access to the press) — the grep beside it finds NONE in the tree', computed.length === 0, 'computed press access in: ' + computed.join(' '));
   const planted = { 'zz-mint.js': "const WO = require('../write-origin.js'); const mint = WO['press' + 'Of'];", 'zz-hop.js': "const p = o['press' + 'ed'];", 'zz-tpl.js': "const p = o[`press${'ed'}`];" };
   const named = Object.entries(planted).filter(([, src]) => COMPUTED_PRESS_RE.test(src)).map(([f]) => f);
@@ -5073,7 +5101,7 @@ console.log('\n§5e the two calls that must NOT consume the budget: the probe an
     const probes = [];
     for (const f of files) {
       const code = stripLineComments(read(f));
-      for (const m of code.matchAll(/hold:\s*false/g)) probes.push(`${f}:${code.slice(0, m.index).split('\n').length}`);
+      for (const m of code.matchAll(/hold:\s*false/g)) probes.push(`${f}:${lineAt(code, m.index)}`);
     }
     // lane worker-dispatch verify r1 ⑤ (2026-10-02): the lane's r0 added a SECOND hold-free probe here (a dispatch asking
     // about the wake before the worker's compaction) — refuted: a compaction is a model call nobody typed, and a probe
@@ -6019,8 +6047,9 @@ console.log('\n§10c a next-turn watch\'s stored hits ride the free stash at boo
   const CARRIES = { wakeNow: 'a direct wake started by FRESH hits carries what is stored along (no turn of its own; a next-turn watch never reaches wakeNow — onFresh hands it to stashHits)' };
   function roadCensus(src) {
     const code = src.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' ')).split('\n').map((l) => (/^\s*\/\//.test(l) ? '' : l.replace(/ \/\/ .*$/, '')));
-    const fns = [];
-    code.forEach((l, i) => { const m = l.match(/^  (?:async )?function (\w+)\(/); if (m) fns.push({ name: m[1], a: i, b: code.findIndex((x, j) => j > i && /^  }\s*$/.test(x)) }); });
+    const fns = [], shut = [];   // shut[i]: the first line after i that closes a function of the engine's own level (-1: none) — one pass from the last line back
+    for (let i = code.length - 1, next = -1; i >= 0; i--) { shut[i] = next; if (/^  }\s*$/.test(code[i])) next = i; }
+    code.forEach((l, i) => { const m = l.match(/^  (?:async )?function (\w+)\(/); if (m) fns.push({ name: m[1], a: i, b: shut[i] }); });
     const fnOf = (i) => { let f = null; for (const x of fns) if (x.a <= i && x.b >= i) f = x; return f; };
     const rows = [], violations = [];
     code.forEach((l, i) => {
