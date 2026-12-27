@@ -640,11 +640,11 @@ const L = require(path.join(REPO, 'src/server/usage-probe-log.js'));
         const whole = routes(ON, 'quotaModel.reclocked(raw, { over: now, to: 0 }).scopedFetchedAt === 0 ? null : quotaModel.onThisClock(raw, { lead, now });', 'one leftover ahead refuses the file', 'whole');
         const wh = await clocked(whole, 'k5o', [{ file: MIXED }], { lead: 0 });
         ok('RED control: refused for one leftover, a true reading is lost', wh.rows === 'none', JSON.stringify(wh));
-        // a clock that runs behind: what is heard there now would lose to an older reading of the hub's
-        const BEHIND = [{ row: { ...stamped(PAT - 3600e3, 0.12, 0.05), source: 'on-demand-remote' }, file: stamped(PAT - LEAD) }], behind = await clocked(usageMod, 'k5m', BEHIND, { lead: -LEAD });
-        ok('§5 ④k B-8119: …and a machine whose clock runs two hours behind: its newer figure goes over the hub\'s older one', behind.rows === '27@0 8@0', JSON.stringify(behind));
-        const bh = await clocked(routes('lead = quotaModel.clockLead(r.ts, { asked, now });', 'lead = Math.max(0, quotaModel.clockLead(r.ts, { asked, now }));', 'only a clock ahead', 'only-fast'), 'k5p', BEHIND, { lead: -LEAD });
-        ok('RED control: with only a clock ahead moved, the older one stays', bh.rows === '12@-60 5@-60', JSON.stringify(bh));
+        // a clock that runs behind is another matter: this file was written before it was set back (or before that machine slept), and is dated right
+        const BEHIND = [{ row: { ...stamped(PAT - 3600e3, 0.12, 0.05), source: 'on-demand-remote' }, file: stamped(PAT - 150 * 60e3) }], behind = await clocked(usageMod, 'k5m', BEHIND, { lead: -LEAD });
+        ok('§5 ④k B-8119: a machine whose clock runs behind: nothing is moved, an old figure is not made a new one', behind.rows === '12@-60 5@-60', JSON.stringify(behind));
+        const bh = await clocked(routes('lead = quotaModel.clockLead(r.ts, now);', 'lead = r.ts - now;', 'a clock behind moved forward', 'behind-moved'), 'k5p', BEHIND, { lead: -LEAD });
+        ok('RED control: moved forward by what its clock is behind now, the older figure goes over the later one', bh.rows === '27@-30 8@-30', JSON.stringify(bh));
         // a row written before this rule holds that machine's own time, two hours ahead: it is no word against a true reading
         const STORED = [{ row: { ...stamped(PAT + LEAD, 0.88), source: 'remote-statusline' }, file: stamped(PAT) }], gaveWay = await clocked(usageMod, 'k5i', STORED, { lead: 0 });
         ok('§5 ④k B-8119: a row stored with a time ahead gives way to the machine\'s next reading', gaveWay.rows === '27@0 8@0', JSON.stringify(gaveWay));
@@ -667,9 +667,8 @@ const L = require(path.join(REPO, 'src/server/usage-probe-log.js'));
         const left = QM.onThisClock({ ...file, fetchedAt: PAT, sevenDay: week(0.08, PAT) }, { now: NOW });
         ok('§5 ④k B-8119: in a true file each part dated ahead is left out by itself — a window, a cap, the caps\' time, the «no 5h limit» — and what is told beside them is held to now',
           QM.onThisClock(file, { now: NOW }) === null && !left.fiveHour && left.sevenDay.utilization === 0.08 && left.scopedWeekly.length === 0 && left.scopedFetchedAt === undefined && left.fiveHourAbsent === undefined && left.heldFiveHour.at === NOW, JSON.stringify(left));
-        const lead = (off, back = 0, there = 3e3) => QM.clockLead(NOW + there + off, { asked: NOW, now: NOW + there + back });   // read there `there` ms after the ask, `back` ms on its way here
-        ok('§5 ④k B-8119: how far another clock is ahead or behind, its answer\'s way counted for nothing: a slow answer of an ordinary machine is no other clock; not said ⇒ 0',
-          lead(LEAD, 500) === LEAD - 500 && lead(-LEAD, 500) === -LEAD - 500 && lead(0, 9e3) === 0 && lead(1500) === 0 && lead(-4e3) === 0 && QM.clockLead(0, { asked: NOW, now: NOW }) === 0 && QM.clockLead(undefined, { asked: NOW, now: NOW }) === 0, JSON.stringify([lead(LEAD, 500), lead(-LEAD, 500), lead(0, 9e3), lead(1500), lead(-4e3)]));
+        const leadAt = (off, back = 0) => QM.clockLead(NOW + off, NOW + back);   // `back` ms on its way here
+        ok('§5 ④k B-8119: how far another clock is ahead; behind, by a moment, or not said ⇒ 0', leadAt(LEAD, 500) === LEAD - 500 && [leadAt(-LEAD), leadAt(0, 9e3), leadAt(1500), QM.clockLead(0, NOW), QM.clockLead(undefined, NOW)].every((x) => x === 0), JSON.stringify([leadAt(LEAD, 500), leadAt(-LEAD), leadAt(0, 9e3), leadAt(1500)]));
       }
     } finally { https.request = realReq; }
   }

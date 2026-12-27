@@ -357,11 +357,11 @@ function bucketInstant(b, { scopedAt = null, fileAt = null } = {}) {
   return posNum(b && b.measuredAt) ?? posNum(b && b.asOf) ?? posNum(scopedAt) ?? posNum(fileAt) ?? null;
 }
 /** ANOTHER MACHINE'S CLOCK (B-8119). A paired machine stamps its usage files by its own clock, and says its time beside them.
- *  `clockLead` = how far that clock is ahead of this one, ms (negative = behind): its time `ts`, read there between `asked` and `now` here.
- *  0 = not surely another clock than this one, or not said. The answer's way here makes it a moment too small: a time moved by it stands a
- *  moment later than it was, never earlier */
+ *  `clockLead` = how far that clock is ahead of this one, ms: its time `ts`, which came at `now` here; 0 = by no more than the slack, or not
+ *  said. The answer's way here makes it a moment too small. A clock BEHIND is none of it: a file written before a clock was set back (or a
+ *  machine slept) is not behind, and moved forward an old figure would pass for a new one */
 const CLOCK_SLACK_MS = 2000;
-function clockLead(ts, { asked, now }) { const t = posNum(ts); return t != null && (t - now > CLOCK_SLACK_MS || t - asked < -CLOCK_SLACK_MS) ? t - now : 0; }
+function clockLead(ts, now) { const by = (posNum(ts) || 0) - now; return by > CLOCK_SLACK_MS ? by : 0; }
 /** `reclocked` = a copy with every time in it, at any depth, moved by `by`, and one still later than `over` put at `to`. A time = a number of ms
  *  over 1e12, whatever its name; a reset, which may lie ahead, is known by its name */
 function reclocked(o, { by = 0, over = Infinity, to = over } = {}) {

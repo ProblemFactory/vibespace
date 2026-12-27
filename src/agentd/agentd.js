@@ -3536,7 +3536,7 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
             // B-5278 unit 2, the last piece: the ssh twin's own bound (answer-caps passivePick: the first 64 by name, none over
             // 64 KiB, read through a bounded read); what was left out is counted (`passiveLeft`)
             const { passive, left: passiveLeft } = readPassive(path.join(home, '.vibespace', 'usage-cache'));   // B-5278 (r1135): the twin's one rule
-            mux.control({ op: 'quota-result', id: msg.id, usage, roles, passive, ts: Date.now() /* B-8119: those files are stamped by this clock */, ...(passiveLeft ? { passiveLeft } : {}), ...(bearerOk ? {} : { refused: 'long-lived' }) });
+            mux.control({ op: 'quota-result', id: msg.id, usage, roles, ts: Date.now() /* B-8119: the clock those files are stamped by */, passive, ...(passiveLeft ? { passiveLeft } : {}), ...(bearerOk ? {} : { refused: 'long-lived' }) });
           } catch (e) { mux.control({ op: 'quota-result', id: msg.id, error: e.message, ...(e.refused ? { refused: e.refused } : {}) }); }
         })();
         return;

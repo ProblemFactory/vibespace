@@ -1361,7 +1361,7 @@ app.post('/api/usage/refresh', async (req, res) => {
       // asked — its PASSIVE cache is read through the shell instead (file reads only): the person keeps the reading that cost
       // nothing, and the refusal still answers by name
       let lawSaid = null;
-      const asked = Date.now(), r = await dm.quotaRefresh({ humanGated: true, lawFirst: () => _firstLook(hosts.readRemoteOAuth(hid, { by: pressOfReq(req) })).catch((e) => { if (e && e.code === 'long-lived') lawSaid = e; throw e; }) })
+      const r = await dm.quotaRefresh({ humanGated: true, lawFirst: () => _firstLook(hosts.readRemoteOAuth(hid, { by: pressOfReq(req) })).catch((e) => { if (e && e.code === 'long-lived') lawSaid = e; throw e; }) })
         .catch(async (e) => { if (!lawSaid || e !== lawSaid) throw e; return { ...(await hosts.readRemotePassiveUsage(hid, { by: pressOfReq(req) }).catch(() => null)), refused: 'long-lived' }; });
       // B-0f13 read path: the reply carries the host's PASSIVE statusline
       // cache (files the remote vibespace-usage hook wrote — zero vendor
@@ -1374,8 +1374,8 @@ app.post('/api/usage/refresh', async (req, res) => {
         try {
           fs.mkdirSync(USAGE_CACHE_DIR, { recursive: true });
           // B-8119: THOSE FILES ARE STAMPED BY THAT MACHINE'S CLOCK, and its time came with them (`ts`; an older agent sends none): what it is ahead
-          // or behind by is taken off every time. Not «no later than now» alone: the same old figure would be new at each press
-          const now = Date.now(), lead = quotaModel.clockLead(r.ts, { asked, now });
+          // by is taken off every time. Not «no later than now» alone: the same old figure would be new at each press
+          const now = Date.now(), lead = quotaModel.clockLead(r.ts, now);
           for (const [k, raw] of Object.entries(r.passive)) {
             if (!raw?.fetchedAt) continue;
             const j = quotaModel.onThisClock(raw, { lead, now });
