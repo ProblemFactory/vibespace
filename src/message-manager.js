@@ -2458,6 +2458,7 @@ class MessageManager extends MessageWindow {
       // lane midturn-order: the CLI's record of it IS where the agent got it (taken into the turn, or its own turn's prompt) —
       // except a KEPT one: that record is the follow-up Stop interrupted, the agent reads it with the next turn
       if (msg.queueState !== 'kept') this._landFloat(msg, { opens });
+      (this._cliHas || (this._cliHas = new Set())).add(msgId); if (msg.queueState === 'unconfirmed') this._stampQueueChip(msgId, null, emit);   // B-4f35: the program shows it after all
       const drawn = claimedContent(msg.content || [], blocks);
       if (JSON.stringify(drawn) !== JSON.stringify(msg.content)) { msg.content = drawn; if (emit) this._emit({ op: 'edit', id: msg.id, fields: { content: msg.content } }); }
     }
@@ -2466,7 +2467,7 @@ class MessageManager extends MessageWindow {
 
   /** Stamp the queue chip on the bubble a held message belongs to; false when there is no such bubble (the acp / codex
    *  rule — the caller then draws a visible notice, so a held message is never silent). */
-  _stampQueueChip(msgId, state, emit) {
+  _stampQueueChip(msgId, state, emit, doubt = null) {
     if (!msgId) return false;
     const id = this.userMessageIds.get(String(msgId));
     const msg = id ? this.messageIndex.get(id) : null;
@@ -2479,15 +2480,18 @@ class MessageManager extends MessageWindow {
     // that happened while the agent has not read it, in its place once it has (src/queue-chips.js `place`)
     this._placeByChip(msg, state);
     // a frame Stop put back (or the person removed) never ran: no later record of the CLI is ITS record
-    if (state === 'removed' || state === 'stopped' || state === 'undelivered' || state === 'unconfirmed' || state === 'resent' || state === 'dismissed') this._webuiCopies.delete(String(msgId));
+    if (state === 'removed' || state === 'stopped' || state === 'undelivered' || (state === 'unconfirmed' && doubt !== 'link') || state === 'resent' || state === 'dismissed') this._webuiCopies.delete(String(msgId));   // (`doubt` link: its program lives, and may show it yet)
     // the hub's `now` is re-said at every emit (r6): it pairs with `until` for the client's own deadline
     const settling = state === 'queued' && this._settling ? (this._settling.until ? { ...this._settling, now: Date.now() } : this._settling) : null;
     const settleMoved = JSON.stringify(msg.settling || null) !== JSON.stringify(settling) && !(msg.settling && settling && msg.settling.until === settling.until && !!msg.settling.running === !!settling.running);
-    if (msg.queueState === state && !settleMoved) return true;
+    // B-4f35: why it is not confirmed (`link`: the link to its machine died under it; none: its conversation ended) goes with the mark, and leaves with it
+    const why = state === 'unconfirmed' ? doubt : null, whyMoved = (msg.doubt || null) !== why;
+    if (msg.queueState === state && !settleMoved && !whyMoved) return true;
     msg.queueState = state;
+    if (whyMoved) { if (why) msg.doubt = why; else delete msg.doubt; }
     if (settleMoved) msg.settling = settling;
     if (state === 'queued') this._queuedMsgIds.add(String(msgId)); else this._queuedMsgIds.delete(String(msgId));
-    if (emit) this._emit({ op: 'edit', id: msg.id, fields: { queueState: state, ...(settleMoved ? { settling } : {}) } });
+    if (emit) this._emit({ op: 'edit', id: msg.id, fields: { queueState: state, ...(whyMoved ? { doubt: why } : {}), ...(settleMoved ? { settling } : {}) } });
     return true;
   }
 
@@ -2498,16 +2502,19 @@ class MessageManager extends MessageWindow {
    *  B-5a4d's root: a frame handed to a CLI that died, which the transcript proves it never took — «Not delivered», in its place,
    *  no turn of its own). The settle words of a dead CLI's frames come from the wrapper at that CLI's exit (`via: 'exit'`) or from
    *  the conversation's next wrapper judging what a killed one left (`via: 'successor'`) — data/bin/chat-wrapper.js settleOnExit /
-   *  settleLeftRecords; either is the frame's last word and takes its copy out of the claim pool. What Stop
+   *  settleLeftRecords; either is the frame's last word and takes its copy out of the claim pool. 'unconfirmed' (row B-4f35: nobody
+   *  can say whether it arrived and the program has not named it; `via: 'link'` while its program lives, 'exit' at the end) — «Not
+   *  confirmed», till that program names it: then its next word here is 'handed', 'landed' or 'own-turn', as of any other. What Stop
    *  meant for each one is said by Stop's ONE `queue_dropped` (`keptIds` → 'kept', `landedIds` → 'steered' — message-
    *  window `_processQueueDropped`); a 'kept' state here is still read (a record of an earlier build). No bubble ⇒ nothing to mark:
    *  the frame reached the agent, which is never a silence worth a card. */
   _processInputHandover(raw, emit) {
     // B-fcd6 (r5807's third law): a frame a Stop KEPT, read with a later request the model answered (`via: 'after-stop'`) — «read»,
     // where «kept» drew it; never sent again (nothing re-sends it: it is in the CLI's conversation)
-    const state = raw.state === 'landed' && raw.via === 'after-stop' ? 'read' : { handed: 'handed', landed: 'steered', 'own-turn': null, kept: 'kept', undelivered: 'undelivered', resent: 'resent', dismissed: 'dismissed' }[raw.state];
+    const state = raw.state === 'landed' && raw.via === 'after-stop' ? 'read' : { handed: 'handed', landed: 'steered', 'own-turn': null, kept: 'kept', undelivered: 'undelivered', unconfirmed: 'unconfirmed', resent: 'resent', dismissed: 'dismissed' }[raw.state];
     if (state === undefined) return;
     for (const msgId of Array.isArray(raw.msg_ids) ? raw.msg_ids : []) {
+      if (state === 'unconfirmed' && this._cliHas && this._cliHas.has(String(msgId))) continue;   // a REBUILD: the program's own record of it stands above
       // B-5a4d root unit 3: the person's Send again / Dismiss ended a «not delivered» message — LIVE, every window keeps its bubble with
       // the end chip (its words selectable: a slip loses nothing until the next rebuild); a REBUILD draws it no more
       if (state === 'resent' || state === 'dismissed') this._noteAct(msgId);
@@ -2515,7 +2522,7 @@ class MessageManager extends MessageWindow {
       // every state here means the frame was WRITTEN to the CLI — a batch's last witness, in the order said (r9)
       const c = this._webuiCopies.get(String(msgId));
       if (c && !c.ran && state !== 'resent' && state !== 'dismissed') c.ran = ++this._handOrder;   // unit 3: the person's two acts write nothing to the CLI
-      this._stampQueueChip(msgId, state, emit);
+      this._stampQueueChip(msgId, state, emit, raw.via === 'link' ? 'link' : null);
       if (raw.via === 'successor' || raw.via === 'exit') this._webuiCopies.delete(String(msgId));   // B-5a4d's root: a settle at the CLI's exit (or a next wrapper's) is the frame's last word
     }
   }
@@ -2940,7 +2947,7 @@ class MessageManager extends MessageWindow {
       // record, never from a buffer: the buffer carries no marked copy) is drawn with that chip at every rebuild
       if (raw.webui_copy && raw.undelivered && raw.msgId) this._stampQueueChip(String(raw.msgId), 'undelivered', false);
       // …and one whose CLI died with no word on its fate (the history read's drawer, src/handed-records.js): «Not confirmed»
-      else if (raw.webui_copy && raw.unconfirmed && raw.msgId) this._stampQueueChip(String(raw.msgId), 'unconfirmed', false);
+      else if (raw.webui_copy && raw.unconfirmed && raw.msgId) this._stampQueueChip(String(raw.msgId), 'unconfirmed', false, raw.doubt === 'link' ? 'link' : null);
       // lane touch-chip-cause r3: a message the person sends while a turn RUNS entered that turn (held, handed or steered) —
       // never a turn's start where it was typed; a held one's turn opens at its delivery (the next turn's first record)
       if (raw._fromWebui && emit && this._turnLive && !msg.turnStart) msg.midTurn = true;

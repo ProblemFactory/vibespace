@@ -48,6 +48,7 @@
 // (written), 'landed' (a tool result after the write, then the model spoke —
 // it rode that request), 'own-turn' (the turn ended first: the CLI runs it as
 // a turn of its own, the gate waits for that turn before the next held frame);
+// 'unconfirmed' (its link died and nobody can say whether it arrived: sayDoubts);
 // what Stop meant for each is Stop's own record (below). An unstamped frame (Alt+Enter, every frame VibeSpace types,
 // a slash command — the CLI never takes a command into a turn) is HELD exactly
 // as above; `steer` / `steer-all` hand a held row over later (the ⚡).
@@ -277,7 +278,7 @@ const RECORD_COPY_MAX = 2 * 1024 * 1024; // one record's resolved copy: past it 
 const PICTURE_YOUNG_MS = 60000;          // a picture given its name beside the records within this long stays, whatever they say: the record that will name it may be on its way
 const DEAD_TAIL_MAX = 4 * 1024 * 1024;   // the transcript's tail read
 const DEAD_READ_MS = 2000;               // that read's bound, from before its stat: past it nothing is settled, said once
-const RANK = { handed: 0, undelivered: 1, landed: 2, 'own-turn': 2, kept: 2, resent: 2, dismissed: 2 };   // r3282: what the CLI or the person said (landed / own-turn / kept) beats a proven absence
+const RANK = { handed: 0, unconfirmed: 0.5, named: 0.7, undelivered: 1, landed: 2, 'own-turn': 2, kept: 2, resent: 2, dismissed: 2 };   // `unconfirmed`: sayDoubts; `named`: …and that program has named it since: open as a handed one. r3282: what the CLI or the person said (landed / own-turn / kept) beats a proven absence
 const FINISHED = new Set(['landed', 'own-turn', 'kept', 'resent', 'dismissed']);   // unit 3: the person's two acts end a record too
 const IS_FORK = args.slice(0, args.length - typedText.length).includes('--fork-session');   // a requested fork: a new conversation — it takes none of its parent's records
 let convId = IS_FORK ? null : (argSettings(args, '--resume')[0] || null);   // the conversation's id (the CLI's); the CLI's init may move it
@@ -578,13 +579,14 @@ function dismissUndelivered(msgId) {
   if (!HANDED_DIR) return actRefused('dismiss', 'no-records', fields);
   const { rec: was, why } = id ? recordOfMsg(id) : { rec: null, why: 'gone' };
   if (!was) return actRefused('dismiss', why, fields);
-  const open = was.state === 'handed' || !knownState(was.state);
+  const open = was.state === 'handed' || was.state === 'unconfirmed' || was.state === 'named' || !knownState(was.state);
   if (was.state !== 'undelivered' && !open) return actRefused('dismiss', endedWhy(was.state), fields);
   const mine = cliNow();
   if (open && was.cli && mine && Number(was.cli.pid) === mine.pid && String(was.cli.start || '') === mine.start) return actRefused('dismiss', 'in-flight', fields);
   HR.set(id, { ...was, state: 'dismissed', settledAt: Date.now(), via: 'dismiss' });
   if (!writeRecords()) { HR.set(id, was); return actRefused('dismiss', 'not-written', fields); }
   record('input_handover', { state: 'dismissed', msg_ids: [id], via: 'dismiss' });   // in the file already: said now
+  if (doubts.delete(id)) settleCopies([id]);   // B-4f35
   return true;
 }
 /** THE ONE WRITER OF A VERDICT (record() calls it for every hand-over word this wrapper says). */
@@ -595,6 +597,7 @@ function noteHandWord(type, f) {
   if (type === 'input_handover') {
     for (const id of Array.isArray(f.msg_ids) ? f.msg_ids : []) {
       if (!id) continue;
+      if (f.state === 'handed' && f.via === 'link') { ends.push([String(id), 'named']); continue; }   // B-4f35 (cameAfterAll)
       if (f.state === 'handed') {
         const c = copies.get(String(id));
         let copy = null, note = null;
@@ -607,7 +610,7 @@ function noteHandWord(type, f) {
       } else if (knownState(f.state)) ends.push([String(id), f.state]);
     }
   } else if (type === 'queue_dropped') {
-    for (const id of Array.isArray(f.keptIds) ? f.keptIds : []) ends.push([String(id), 'kept']);
+    for (const id of Array.isArray(f.keptIds) ? f.keptIds : []) if (!OFFSET_MODE || nameSaid(id)) ends.push([String(id), 'kept']);   // B-4f35: one on another machine that its program has not named may be nowhere: its record stays open
     for (const id of Array.isArray(f.landedIds) ? f.landedIds : []) ends.push([String(id), 'landed']);
     if (f.by === 'unread' || f.by === 'exit') for (const it of Array.isArray(f.items) ? f.items : []) if (it && it.msgId) ends.push([String(it.msgId), 'dismissed']);   // B-4f35: back in the box: never told again as «not delivered»
   }
@@ -768,7 +771,7 @@ function trimBuffer() {
   const gone = buffer.slice(0, trimStart + 1);
   buffer = buffer.substring(trimStart + 1);
   if (!gone.includes('"webui_copy"')) return;
-  for (const l of KC.pinnedLines(gone, buffer, [...copies.values()].filter((c) => !c.settled).map((c) => c.line))) buffer += l + '\n';
+  for (const l of KC.pinnedLines(gone, buffer, [...copies].filter(([id, c]) => !c.settled && !recordDraws(id)).map(([, c]) => c.line))) buffer += l + '\n';
 }
 process.on('exit', () => { if (receiptLines.length) { try { fs.unlinkSync(receiptsFile); } catch {} } });
 
@@ -785,7 +788,9 @@ let childExit = null;        // {code, signal} of the LAST child exit (the wrapp
 // (VibeSpace's own frame, an answer to the CLI's ask): its kind in the log line. Whoever sent it, the frame whose forwarding opened the
 // turn takes that opening back (C1); a frame handed into a running turn opened none, and that turn runs on
 const HELD_MAX = 200;
-let turnOpener = null;     // r14967 C1: the line whose forwarding opened the turn (forwardUser) — undone only while the CLI has not begun it
+// THE LINES THAT ARE TO OPEN THE TURN WAITED FOR (`awaitingStart`), the newest last (r14967 C1; a list since B-4f35: a goal set behind a message is a second one). Each { line, gone: it went on a link of which nobody can
+// say what arrived }. One is taken back while that turn has said nothing (takeOpeningBack); at its first word, whatever word that is, they are let go of, and BEGUN stands for it till its end (a compaction says no running word); it stands first where a line goes into a turn that runs (noteOpener: a goal does)
+const BEGUN = { line: null, gone: false }; let openers = [];
 let writingJump = null;    // r14967 C2: the jump entry whose frame is being written now (the drain's, an idle process's wake)
 function heldJumpOf(line) {
   const at = (e) => (e && e.line === line ? e : null);
@@ -813,7 +818,7 @@ const INPUT_OF = require('crypto').randomBytes(6).toString('hex'); let feedSeq =
 const freshFeed = () => ({ at: 0, wait: 0, lostAfter: null, code: '', said: null, why: 'unread', took: null, stood: false, holds: null, heard: false, rows: [], again: [], askedBound: null, id: `${INPUT_OF}-${++feedSeq}`, arrived: null, asks: new Set(), silent: false });
 let feed = freshFeed();
 function noteFed(f, line, end, size) {
-  f.rows.push({ line, end, size });
+  f.rows.push({ line, end, size, at: Date.now() }); if (doubts.size) { const d = doubts.get((lineOf(line) || {}).webui_msg_id); if (d && d.row) d.row.phase = 'handed'; if (d) sure(d); }   // it goes on another link: what it rode there it rides no more
   while (f.rows.length > 1 && end - f.rows[0].end > FED_KEEP) f.rows.shift();   // by what LEFT this wrapper: a wide line that still waits here says nothing of the ones before it
 }
 /** the attach has ended: the lines its program never took are said by their kind; what waited behind a turn that never began goes on, or, where that
@@ -826,6 +831,7 @@ function sayUnread(f, why = 'unread', last = false) {
   log(`the program on that machine took the input up to byte ${f.lostAfter} of ${f.at}: ${rows.length} line(s) did not reach it`);
   f.said = f.lostAfter; f.lostAfter = null; f.why = why;
   for (const r of rows) notTaken(f, r.line, r.end, last);
+  for (const d of doubts.values()) if (d.of === f) sure(d);   // what it did take
   if (last || why !== 'unread') return;
   if (refusedRows.unread.length) { reconnectAttempts = 0; if (f.code !== 'input-full') takeHeldBack('unread'); }
   goOn();
@@ -894,7 +900,7 @@ function goAgain(f, rows) {
   inputQueue.unshift(...goes);
   for (const line of late) refuseLine(line, 'unread');
   const next = late.length && !turnBusy && !cliOwesTurn ? inputQueue.find((l) => opensTurn(lineOf(l))) : null;
-  if (next) { turnBusy = awaitingStart = true; turnOpener = next; }
+  if (next) { turnBusy = awaitingStart = true; openers = [{ line: next, gone: false }]; }
   if (late.length) goOn();
   if (back.length) log(`${back.length} message(s) behind a Stop go back into the input box`);
   return { goes: goes.length, back, stopped };
@@ -921,12 +927,138 @@ function sayCut(line, left) {
  *  input while an older one has no answer (openFeed), so there is one at most to be counted, and all that waits here is younger than it */
 const OLD_FEEDS = 4, EARLIER = /^\[agentd-attach\] earlier input ([\w-]{1,64}): (\d+) bytes arrived, (\d+) taken(?: \((\S+)\))?$/;
 let oldFeeds = [];
-const notKnown = (f, why) => { oldFeeds = oldFeeds.filter((x) => x !== f); if (f.lostAfter !== null) { sayUnread(f, 'exit'); return; } log(`input ${f.id}: ${why}: what it was given counts as gone`); };
+const notKnown = (f, why) => { oldFeeds = oldFeeds.filter((x) => x !== f); if (f.lostAfter !== null) { sayUnread(f, 'exit'); return; } inDoubt(f); log(`input ${f.id}: ${why}: what it was given counts as gone`); };
 function askNext(f) {
-  if (!attachSaid || !f.stood || f.said !== null || f.lostAfter !== null || oldFeeds.includes(f)) return;
+  if (f.said !== null || f.lostAfter !== null || oldFeeds.includes(f)) return;
+  if (!attachSaid || !f.stood) { inDoubt(f); return; }   // the keeper of an older VibeSpace: nobody there to ask
   if (!f.rows.length && !f.again.length && !f.wait && !askedRows.some((r) => r.of === f)) return;
   oldFeeds.push(f);
   if (oldFeeds.length > OLD_FEEDS) notKnown(oldFeeds[0], `more than ${OLD_FEEDS} links before this one still hold a line`);
+}
+/** WHAT NOBODY CAN VOUCH FOR IS SAID (row B-4f35, 主开发 r18408). Where no count can be had of a link that died (`notKnown`: an agent that started anew or is an older one, the ssh keeper; one that
+ *  never says a word), a person's message that went on it and that no record of the program answers is marked «Not confirmed» (`input_handover` unconfirmed, `via: 'link'`). It is never given
+ *  again by us: it may have run. ANSWERED: that program named its stamp (noteNames).
+ *  READ AS THE LINK ENDS (noteUnsure), not when it is known that there is no count: by then what the program said meanwhile may have been read (the ssh keeper gives its output before its word). The guess
+ *  by which a message handed into a turn is «Steered» (a tool result after it, then the model spoke), and a turn that begins, answer it only where it is known to have arrived: one that never
+ *  did would be said read. So such a message is in doubt from then on (`doubts`), and no guess is made of it; what answers it takes it out: its program names it, that machine counts it,
+ *  it goes on another link, or it comes back.
+ *  Said DOUBT_MS after a link stands again (armDoubts): what the program said meanwhile is read first. With a record of its own (HR), so it is drawn after a Resume and after a restart of the hub too.
+ *  AND NOTHING WAITS FOR IT ANY LONGER (doubtsSaid): the turn it was to open would hold every later message, a Stop's window behind it for good.
+ *  At this wrapper's end the same for what went and was never answered (`via: 'exit'`): the words of an ended conversation */
+const DOUBT_MS = 2000, NAMES_KEEP = 256, cliNamed = new Set(), doubts = new Map();   // doubts: msgId → { id, uuid, line, at, of: the attach it went on, while that one's count may come (null: none will), row: its place in `handed` | null, opens: its turn has not begun, kept: a Stop had it, said }
+let doubtsDue = null;
+const uuidOf = (id) => { const c = copies.get(id); return (c && c.cliUuid) || ''; }, nameSaid = (id) => cliNamed.has(uuidOf(id));
+const unsure = (h) => doubts.has(h.msgId), rides = (h) => h.phase === 'riding' && !unsure(h), uncounted = () => [...doubts.values()].filter((d) => !d.of);
+/** a line that is to open a turn goes: a turn that begins from here on may be its own, and says nothing of one in doubt before it. Where a turn runs and none is waited for, that one stands in the list too: what becomes of this line ends it not */
+function noteOpener(line) { openers = (awaitingStart ? openers : turnBusy ? [BEGUN] : []).concat({ line, gone: false }); for (const d of uncounted()) d.opens = false; }
+/** …of one that went on a link that nobody could count it is known after all that it came */
+function cameThere(line) { for (const x of openers) if (x.line === line) x.gone = false; }
+/** …is it one of them? `ended`: that program is over: one it had named and never took is as open as any other */
+function unanswered(r, ended = false) {
+  const o = lineOf(r.line);
+  if (!isPersons(o) || doubts.has(o.webui_msg_id)) return null;
+  const id = o.webui_msg_id, uuid = typeof o.uuid === 'string' ? o.uuid : '', named = cliNamed.has(uuid);
+  const row = handed.find((h) => h.msgId === id) || null, opens = awaitingStart && openers.some((x) => x.line === r.line);
+  const kept = !named && [stopping && stopping.kept, stopping && stopping.riding, unreadKept].some((ids) => ids && ids.includes(id));
+  return (row || opens || kept) && (!named || ended) ? { id, uuid, line: r.line, at: r.at || Date.now(), of: null, row, opens, kept, said: false } : null;
+}
+function noteUnsure(f) { for (const d of f.rows.map((r) => unanswered(r))) if (d) { d.of = f; doubts.set(d.id, d); } }
+/** it is there, or it goes on another link: the rules of `handed` hold for it again. Where the turn it was handed into is over meanwhile, its own is owed */
+function sure(d) { doubts.delete(d.id); if (unreadKept.includes(d.id)) settleCopies([d.id]); if (d.row && handed.includes(d.row) && !turnBusy && !stopping) { cliOwesTurn = true; armBound(); } }
+/** no count will come of that link: what it carried and that program has not named is gone as far as anybody knows, whoever wrote it */
+function inDoubt(f, silent = false) {
+  noteUnsure(f);   // (one that a Stop asked that attach about, answered after its end: staysThere)
+  for (const x of openers) if (f.rows.some((r) => r.line === x.line) && !cliNamed.has((lineOf(x.line) || {}).uuid)) x.gone = true;
+  for (const d of doubts.values()) {
+    if (d.of !== f || !f.rows.some((r) => r.line === d.line)) continue;
+    d.of = null;
+    if (d.opens && !(awaitingStart && openers.some((x) => x.line === d.line))) { if (d.uuid && initNamesSeen) d.opens = false; else { doubts.delete(d.id); continue; } }   // a turn began. A program that names its messages did not name this one: it was another's. Of one that does not nobody can tell: taken for its own
+    const at = d.row ? handed.indexOf(d.row) : -1; if (at >= 0) handed.splice(at, 1);
+    const had = d.kept; d.kept = takeKept(d.id);
+    if (at < 0 && !d.kept && (d.row || had)) doubts.delete(d.id);   // settled meanwhile
+    if (openers.length > 1) d.opens = false;   // a turn that begins may be the other one's
+  }
+  armDoubts(silent ? DOUBT_MS : undefined);
+}
+/** a Stop that counted this message among what the program holds counts it no more → did one? */
+function takeKept(id) {
+  let was = false;
+  for (const ids of stopping ? [stopping.kept, stopping.riding] : []) { const at = (ids || []).indexOf(id); if (at >= 0) { ids.splice(at, 1); stopping.held = Math.max(0, stopping.held - 1); was = true; } }
+  const ui = unreadKept.indexOf(id); if (ui >= 0) { unreadKept.splice(ui, 1); was = true; }
+  return was;
+}
+/** DOUBT_MS after a link stands; one that never says a word is waited for as long as one that is silent (SILENT_MS). While none is there it waits for the next */
+function armDoubts(ms = feed.stood ? DOUBT_MS : SILENT_MS) {
+  clearTimeout(doubtsDue);
+  doubtsDue = openers.some((x) => x.gone) || uncounted().some((d) => !d.said) ? setTimeout(doubtsSaid, ms) : null;
+}
+/** a marked message is drawn by its record once its copy has left the buffer: that copy is not laid at the end again (trimBuffer). Its files stay as they are: while the copy stands there it is the copy that is drawn, and those
+ *  words are the ones to be sent again by hand */
+const recordDraws = (id) => !!(HR.get(id) || {}).copy && !!(doubts.get(id) || {}).said;
+function sayDoubts(via = 'link') {
+  clearTimeout(doubtsDue); doubtsDue = null;
+  const due = uncounted().filter((d) => !d.said);
+  if (!due.length) return;
+  for (const d of due) { d.said = true; if (HANDED_DIR && !HR.has(d.id)) keepDoubt(d, via); }
+  log(`${due.length} message(s) went on a link of which nobody can say what arrived, and the program has not named them: ${due.map((d) => d.id).join(', ')}`);
+  record('input_handover', { state: 'unconfirmed', msg_ids: due.map((d) => d.id), via });
+}
+/** …and the turn that they were to open is waited for no longer, where nothing else is to open it: over, as for a message that came back (saysIdle). Should it begin after all, it is a turn like any other.
+ *  While that program's hook on a prompt runs, a turn is about to begin: that one names what it is of */
+function doubtsSaid() {
+  if (promptHooks.size) { armDoubts(); return; }
+  sayDoubts();
+  const over = awaitingStart && openers.length > 0 && openers.every((x) => x.gone);
+  openers = openers.filter((x) => !x.gone); for (const d of uncounted()) d.line = '';   // (a picture may stand in them)
+  if (over) turnBusy = awaitingStart = false;
+  if (cliOwesTurn && !handed.length) cliOwesTurn = false;
+  if (over && handed.some((h) => !unsure(h)) && !stopping) cliOwesTurn = true;   // one handed over behind it starts the next
+  if (over && !cliOwesTurn) saysIdle();
+  goOn();
+}
+/** the record of one that had opened a turn: a message handed into one has its own already */
+function keepDoubt(d, via) {
+  const c = copies.get(d.id), line = c ? c.line : copyLineOf(lineOf(d.line), d.id, new Date(d.at).toISOString(), d.uuid || null), { copy, note } = keptCopyOf(line);
+  if (note) log(`handed records: ${d.id}: ${note}`);
+  if (!c) KC.dropFiles(KEPT_DIR, unnamedNow(KC.namesToDrop(line, [...copies.values()].filter((x) => !x.settled).map((x) => x.line))));
+  HR.set(d.id, { msgId: d.id, cliUuid: d.uuid || null, copy, cli: null, state: 'handed', at: d.at, settledAt: 0, via });
+}
+/** …and one that waits there after all is drawn by its copy again: back at the buffer's end, where it has left it meanwhile */
+function layAgain(id) { const c = copies.get(id); if (c && !c.settled && !buffer.includes(c.line + '\n')) { buffer += c.line + '\n'; schedulePersist(); } }
+/** THE PROGRAM NAMES A MESSAGE: it has it. By the stamp: a word on its queue (`command_lifecycle`, an interrupt's answer), the names a turn says of itself (`user_message_uuids`), a record of the message itself. One that
+ *  cannot be named (a command bears no stamp; a CLI before 2.1.307 writes no names) is answered as a turn begins or ends that names nobody, where nothing else was given since; and at the word that a compaction runs: that one begins no turn of a message */
+function noteNames(msg) {
+  const init = msg.type === 'system' && msg.subtype === 'init', still = msg.type === 'control_response' && msg.response && msg.response.response ? msg.response.response.still_queued : null, queue = msg.type === 'command_lifecycle' || Array.isArray(still);
+  const carried = msg.type === 'attachment', begins = init || msg.type === 'result', compacts = msg.type === 'system' && msg.subtype === 'status' && msg.status === 'compacting', open = doubts.size > 0 || openers.some((x) => x.gone);
+  const says = queue ? still || [msg.command_uuid] : carried ? [msg.attachment && msg.attachment.source_uuid] : msg.type === 'user' ? (open ? [msg.uuid] : []) : Array.isArray(msg.user_message_uuids) ? msg.user_message_uuids : [];
+  for (const u of says) if (typeof u === 'string' && u) { cliNamed.delete(u); cliNamed.add(u); }
+  while (cliNamed.size > NAMES_KEEP) cliNamed.delete(cliNamed.values().next().value);
+  if (!open) return;
+  if (init && awaitingStart && handed.length && says.length && !openers.some((x) => x === BEGUN || says.includes((lineOf(x.line) || {}).uuid))) {   // not the turn that was waited for: that of a message handed over behind it. It joins no turn
+    const ran = handed.filter((h) => says.includes(uuidOf(h.msgId))), ids = ran.map((h) => h.msgId);
+    for (const h of ran) handed.splice(handed.indexOf(h), 1);
+    if (ids.length) { record('input_handover', { state: 'own-turn', msg_ids: ids }); settleCopies(ids); }
+  }
+  for (const d of [...doubts.values()]) {
+    if (d.of) { if (d.uuid && says.includes(d.uuid)) sure(d); continue; }
+    if (d.uuid && says.includes(d.uuid)) { cameAfterAll(d, carried || (queue && (msg.state === 'started' || msg.state === 'completed') && turnBusy && !awaitingStart) ? 'joined' : queue ? 'waits' : 'runs'); continue; }
+    if (d.opens && begins && !says.length && (!d.uuid || !initNamesSeen) && !handed.length) cameAfterAll(d, 'runs');
+    else if (d.opens && compacts && !d.uuid) cameAfterAll(d, 'runs');
+    else if (begins) d.opens = false;   // a turn that is not its own: the next one says nothing of it either
+  }
+}
+/** IT CAME AFTER ALL: the mark goes. `runs`: a turn of its own · `joined`: into the turn that runs, «Steered» · `waits`: that program has it and has not taken it: handed again, by the rules of `handed`,
+ *  and where no turn runs it owes it one. One that a Stop had kept is that again, and one that is named as waiting while a Stop's window stands is among what that Stop kept: its turn is stopped too */
+function cameAfterAll(d, how) {
+  doubts.delete(d.id); cameThere(d.line);
+  const stops = how === 'waits' && !!stopping && (!!d.row || d.kept); if (stops) { stopping.kept.push(d.id); stopping.held++; d.kept = true; }
+  if (how === 'waits' && !d.kept && !turnBusy && !stopping) { cliOwesTurn = true; armBound(); }
+  if (how === 'waits') layAgain(d.id);
+  if (d.kept && how !== 'runs') { if (!stops) unreadKept.push(d.id); }   // (else: as that window closes, settleStopCopies)
+  else if (d.row && how === 'waits') handed.push(Object.assign(d.row, { phase: 'handed' }));
+  else if (how !== 'waits') settleCopies([d.id]);   // one that waits there for a turn of its own: at that turn's init (startingCopies)
+  const state = how === 'runs' ? 'own-turn' : d.kept ? 'kept' : !d.row ? 'own-turn' : how === 'waits' ? 'handed' : 'landed';
+  if (d.said || state === 'kept' || (d.row && state !== 'handed')) record('input_handover', { state, msg_ids: [d.id], via: 'link' });
 }
 /** the kinds a line is asked for (read once, `lineOf`): a person's own message, by its id and with no origin; a Stop, a person's or VibeSpace's own; an answer that says yes; a rewind; a line that nobody pressed */
 const lineOf = (line) => { try { return JSON.parse(line); } catch { return null; } };
@@ -951,6 +1083,7 @@ function countArrived(f, arrived) {
   if (torn && stopped && isPersons(lineOf(torn.line))) back.unshift(torn.line); else if (torn) sayCut(torn.line, torn.end - arrived);
   if (bare && endOwed !== bare.line) sayCut(bare.line, 1);
   if (back.length) backAtStop(back);
+  for (const d of doubts.values()) if (d.of === f && f.rows.some((r) => r.line === d.line)) sure(d);   // (one that goes again stays in doubt till it does)
   lastWord(f, arrived);   // B-fd49: where a Stop still asks for that attach's last word, this is a better one
 }
 /** …and that count behind the silence for which this attach was given what waits (openFeed): what did not arrive cannot go in its place any more. It is said by its kind, a person's message is back in the box */
@@ -959,6 +1092,7 @@ function countLate(f, arrived) {
   f.arrived = f.took = arrived; f.rows = went(f.rows, arrived);
   log(`input ${f.id}: that machine answers late: ${arrived} of ${f.at} bytes arrived there, ${past.length} line(s) did not`);
   for (const r of past) { dropEnd(r.line); if (r.line) refuseLine(r.line, 'unread'); else if (!feed.at) sendChild(r.line); }   // (an end alone: whatever was given since has ended that line)
+  for (const r of f.rows) { cameThere(r.line); const d = doubts.size ? doubts.get((lineOf(r.line) || {}).webui_msg_id) : null; if (d) cameAfterAll(d, 'waits'); }
   if (past.length) goOn();
 }
 /** that machine's answer about one of them, and its later word (`code`) that what waited there will never be taken */
@@ -992,10 +1126,13 @@ function flushRefused() {
  *  for the two busy ones and never for «idle». `webui_unsent`: nothing
  *  of that turn reached the CLI, so it left nothing running */
 function saysIdle() { if (stateProven && cliState !== 'running' && cliState !== 'requires_action') record('system', { subtype: 'session_state_changed', state: 'idle', session_id: convId, webui_unsent: true }); }
-/** the line whose forwarding opened the turn is taken back before the CLI began it: the opening goes with it → did it? */
+/** a line that was to open the turn is taken back before the CLI began it: with the last of them the opening goes → did it? */
 function takeOpeningBack(line) {
-  if (turnOpener === null || line !== turnOpener || !awaitingStart) return false;
-  turnBusy = false; awaitingStart = false; turnOpener = null;
+  const at = awaitingStart ? openers.findIndex((x) => x.line === line) : -1;
+  if (at < 0) return false;
+  openers.splice(at, 1);
+  if (openers.length) return false;
+  turnBusy = false; awaitingStart = false;
   return true;
 }
 /** a person's message that goes back into the box without having reached the CLI, as far as is known here: its copy settled and its kept files gone
@@ -1004,10 +1141,10 @@ function takeOpeningBack(line) {
  *  over → its row for the put-back */
 function neverReached(o, via) {
   const mid = o.webui_msg_id;
+  doubts.delete(mid);
   const si = startingCopies.indexOf(mid); if (si >= 0) startingCopies.splice(si, 1);
   const hi = handed.findIndex((h) => h.msgId === mid); if (hi >= 0) handed.splice(hi, 1);
-  for (const ids of stopping ? [stopping.kept, stopping.riding] : []) { const at = (ids || []).indexOf(mid); if (at >= 0) { ids.splice(at, 1); stopping.held = Math.max(0, stopping.held - 1); } }
-  const ui = unreadKept.indexOf(mid); if (ui >= 0) unreadKept.splice(ui, 1);
+  takeKept(mid);
   if (via === 'stop' || via === 'held') endTakenBack([mid], via);   // «unread» and «exit»: that record's own word ends it (noteHandWord)
   settleCopies([mid]);
   return { id: '', msgId: mid, ts: Date.now(), text: frameText(o), attachments: frameAttachments(o) };
@@ -1441,8 +1578,8 @@ function proveState() {
 /** A frame goes to the CLI: the gate opens (when the frame can open a turn) and a frame-file body joins the history
  *  buffer here — at the moment it really reaches the CLI, so a frame Stop dropped never reads as a sent one. */
 function forwardUser(line, o, buffered) {
+  if (opensTurn(o)) noteOpener(line);   // r14967 C1: this frame opened the turn — a refusal of it takes the opening back
   if (opensTurn(o)) { turnBusy = true; awaitingStart = true; }
-  if (opensTurn(o)) turnOpener = line;   // r14967 C1: this frame opened the turn — a refusal of it takes the opening back
   if (opensTurn(o) && /^\s*\/add-dir\b/.test(frameText(o))) relayed.addDirs++;   // B-60a0 U3 (r13950 (2)): a folder added here is not carried to a new process — its notice says so
   if (stopHold && personSpoke(o)) endStopHold("the person's message reached the CLI");
   const mid = o && typeof o.webui_msg_id === 'string' ? o.webui_msg_id : '';
@@ -1604,8 +1741,9 @@ function handOver(line, { buffered = false, msgId = '', id = null, via = 'enter'
 }
 /** Resolve every handed frame at once (taken in / its own turn / kept by Stop) — one record for the lot. */
 function settleHanded(state) {
-  if (!handed.length) return [];
-  const ids = handed.splice(0, handed.length).map((h) => h.msgId).filter(Boolean);
+  const open = handed.filter(unsure);   // B-4f35 (noteUnsure): nobody knows yet that it is there
+  if (handed.length === open.length) return [];
+  const ids = handed.splice(0, handed.length, ...open).filter((h) => !open.includes(h)).map((h) => h.msgId).filter(Boolean);
   record('input_handover', { state, msg_ids: ids });
   settleCopies(ids); // taken in with the last request, or its own turn's record: the CLI holds the frame now
   return ids;
@@ -1754,10 +1892,11 @@ function noteFollowUpNames(msg) {
 // leaves every rider kept, as before; once this CLI has named a frame, an init without the field named none (B-fcd6, initNames above).
 function landRiding(why) {
   if (!stopping || !stopping.riding || !stopping.riding.length) return;
-  let read = stopping.riding;
+  let read = stopping.riding.filter((id) => !doubts.has(id));   // B-4f35: one that may be nowhere rode nothing
+  if (!read.length) return;
   if (stopping.follows) {
     if (!stopping.namesSaid) return;
-    read = stopping.riding.filter((id) => { const c = copies.get(id); return !!(c && c.cliUuid && !stopping.named.has(c.cliUuid)); });
+    read = read.filter((id) => { const c = copies.get(id); return !!(c && c.cliUuid && !stopping.named.has(c.cliUuid)); });
     if (!read.length) return;
   }
   if (!stopping.follows) { read = read.filter((id) => { const c = copies.get(id); return !(c && c.cliUuid && stopping.named.has(c.cliUuid)); }); if (!read.length) return; }   // r5807: one the CLI said it still holds is kept
@@ -1772,14 +1911,14 @@ function landRiding(why) {
  *  re-pinned at the buffer's end on every trim, its kept files never dropped. */
 function settleStopCopies(why) {
   landRiding(why);
-  const kept = stopping.kept || [], rode = stopping.riding || [];
+  const isSure = (id) => !doubts.has(id), kept = (stopping.kept || []).filter(isSure), rode = (stopping.riding || []).filter(isSure);   // B-4f35: one that may be nowhere was read by no turn
   settleCopies(kept); settleCopies(rode);
   if (kept.length || rode.length) log(`the Stop's frames settled (${why}): kept [${kept.join(', ')}]${rode.length ? `, riding into the interrupted follow-up [${rode.join(', ')}]` : ''}`);
   // r5807's third law: a frame a Stop kept is unread only while no request that carried it was answered — a follow-up of this window
   // that still reached the model (B-28b1's facts) read what it carried: said read now; the rest wait for the next answered turn
   const unread = kept.concat(rode).filter(Boolean);
   if (unread.length && stopping.lateFollow) record('input_handover', { state: 'landed', msg_ids: unread, via: 'after-stop' });
-  else if (unread.length) unreadKept.push(...unread.filter((id) => !unreadKept.includes(id)));
+  unreadKept.push(...(stopping.kept || []).concat(stopping.riding || []).filter((id) => id && !unreadKept.includes(id) && !(stopping.lateFollow && isSure(id))));
   if (unread.length) log(`the Stop's frames: ${stopping.cliSaid ? "judged on the CLI's own words (its interrupts' still-queued lists, its command lifecycle)" : "the CLI said nothing of what it holds — judged on the inits, as before"}`);
   stopping.kept = []; stopping.riding = [];
 }
@@ -2471,6 +2610,8 @@ function processLine(line) {
     if (msg.type === 'system' && msg.subtype === 'init' && typeof msg.session_id === 'string') noteConvId(msg.session_id);   // B-5a4d's root: the record follows the CLI's id
     if (msg.type === 'system' && msg.subtype === 'init') { if (typeof msg.cwd === 'string' && msg.cwd) cliCwd = msg.cwd; if (typeof msg.permissionMode === 'string' && msg.permissionMode) relayed.now.permissionMode = msg.permissionMode; }   // r13973 J1 / J4: where the CLI runs and the mode it runs in, by its own word
     if (msg.type === 'system' && msg.subtype === 'init') { if (personMode === null) personMode = (typeof RSM === 'function' && RSM(args)) || (typeof msg.permissionMode === 'string' ? msg.permissionMode : null); if (jumpAwait) jumpAwait = null; }   // r13983 N7: the person's start mode; N6: the drained jump is the CLI's now
+    if (OFFSET_MODE) noteNames(msg);
+    if (awaitingStart && (msg.type === 'assistant' || msg.type === 'result' || (msg.type === 'system' && (msg.subtype === 'init' || (msg.subtype === 'status' && msg.status === 'compacting'))))) openers = [BEGUN];   // B-4f35: its first word
     if (stopping && (msg.type === 'user' || msg.type === 'attachment')) noteWindowRecord(msg); // B-fcd6: a record carrying a rider's stamp keeps it
     if (stopping && (msg.type === 'control_response' || msg.type === 'command_lifecycle')) noteCliQueueWords(msg); // r5807: what the CLI SAYS it still holds
     const idle = msg.type === 'system' && msg.subtype === 'session_state_changed' && msg.state === 'idle';
@@ -2478,9 +2619,9 @@ function processLine(line) {
     // rejected), and the model speaking after it is that request answered
     if (handed.length) {
       if (msg.type === 'user' && !stopping && Array.isArray(msg.message?.content) && msg.message.content.some((b) => b && b.type === 'tool_result')) {
-        for (const h of handed) if (h.phase === 'handed') h.phase = 'riding';
-      } else if (msg.type === 'assistant' && handed.some((h) => h.phase === 'riding')) {
-        const landed = handed.filter((h) => h.phase === 'riding');
+        for (const h of handed) if (h.phase === 'handed' && !unsure(h)) h.phase = 'riding';
+      } else if (msg.type === 'assistant' && handed.some(rides)) {
+        const landed = handed.filter(rides);
         for (const h of landed) handed.splice(handed.indexOf(h), 1);
         const ids = landed.map((h) => h.msgId).filter(Boolean);
         landedThisTurn.push(...ids);
@@ -2497,7 +2638,7 @@ function processLine(line) {
       turnBusy = true; awaitingStart = false; turnAnswered = false;
       clearTimeout(boundTimer); boundTimer = null; boundUntil = null;
       clearPromptHooks(); // the turn started: no prompt hook of its own still runs (a lost hook_response never pins the clock)
-      settleCopies(startingCopies.splice(0, startingCopies.length)); // a drained frame's own turn wrote its user record
+      settleCopies(startingCopies.splice(0, startingCopies.length, ...startingCopies.filter((id) => doubts.has(id))).filter((id) => !doubts.has(id))); // a drained frame's own turn wrote its user record (not that of one in doubt, B-4f35)
       if (stopping && stopping.held > 0) {
         // A TURN THE CLI STARTS INSIDE THE STOP WINDOW for frames it held at Stop — EVERY one (it may split them into
         // several): a second interrupt on THIS line, IN THIS TICK. Its request leaves ~12 ms after this init (measured);
@@ -2557,14 +2698,15 @@ function processLine(line) {
         }
         // r5807's third law: the first turn after a Stop whose request the model read (its own tokens, or its answer) carried every frame
         // the Stop kept — they stay in the CLI's conversation — so they are said read, once (never sent again: nothing re-sends them)
-        if (unreadKept.length && !stopping && (turnAnswered || stopLateOf(msg, { n: 0, answered: false }))) record('input_handover', { state: 'landed', msg_ids: unreadKept.splice(0, unreadKept.length), via: 'after-stop' });
+        const read = unreadKept.filter((id) => !doubts.has(id));   // B-4f35: one that may be nowhere was not read
+        if (read.length && !stopping && (turnAnswered || stopLateOf(msg, { n: 0, answered: false }))) record('input_handover', { state: 'landed', msg_ids: read.map((id) => unreadKept.splice(unreadKept.indexOf(id), 1)[0]), via: 'after-stop' });
         turnAnswered = false;   // the witness is this turn's own (a CLI that says no state word starts no turn by its init)
         // a frame that rode this turn's last request is in the conversation as read, whatever the model said after
-        const rode = handed.filter((h) => h.phase === 'riding');
+        const rode = handed.filter(rides);
         if (rode.length) { for (const h of rode) handed.splice(handed.indexOf(h), 1); record('input_handover', { state: 'landed', msg_ids: rode.map((h) => h.msgId).filter(Boolean) }); settleCopies(rode.map((h) => h.msgId)); }
         // the turn ended before the CLI took these in: it runs them as a turn of its own next (measured), and no held
         // frame may cut in before that turn
-        if (handed.length && !stopping) cliOwesTurn = true;
+        if (handed.some((h) => !unsure(h)) && !stopping) cliOwesTurn = true;
         landedThisTurn = [];
         // a CLI that says no state word settles a Stop at its result (the base's inference — it was handed nothing)
         if (stopping && !stateProven) settleStop('result');
@@ -2655,7 +2797,9 @@ const ATTACH_STANDS = /^\[(?:agentd-attach|keeper)\] attached\b/m;
 const LINK_AGAIN_MS = 60000, LINK_AGAIN_MAX = 15;
 let attachSaid = false, linkAgain = null;
 function linkStands(from) {
+  const first = from === child && !feed.stood;
   if (from === child) feed.stood = true;   // B-4f35: what is read after its end says so too (neverStood)
+  if (first) armDoubts();
   if (from !== child || childDead) return false;
   if (meta.remote?.state !== 'connected') {
     meta.remote = { state: 'connected', at: Date.now() };
@@ -2682,7 +2826,7 @@ function holdFeed() {
 function openFeed(silent = false) {
   if (!feed.holds || !(feed.stood || silent) || childDead || feed.took !== null || feed.lostAfter !== null || remoteExited !== null || remoteMayRun) return;
   clearTimeout(feed.holds); feed.holds = null;
-  for (const f of oldFeeds.filter((x) => feed.asks.has(x.id))) { if (!silent) { notKnown(f, 'that machine does not know it'); continue; } f.silent = true; log(`input ${f.id}: no reply about it: what waits goes, and what did not arrive is said once that is known`); }   // B-4816: no answer before this one is given anything
+  for (const f of oldFeeds.filter((x) => feed.asks.has(x.id))) { if (!silent) { notKnown(f, 'that machine does not know it'); continue; } f.silent = true; inDoubt(f, true); log(`input ${f.id}: no reply about it: what waits goes, and what did not arrive is said once that is known`); }   // B-4816: no answer before this one is given anything
   feed.asks.clear();
   flushQueue();
 }
@@ -2722,6 +2866,7 @@ function startChild() {
   clearTimeout(feed.holds);
   const fed = feed = next;   // B-4f35: an attach counts its own bytes
   if (attachSaid) holdFeed();
+  armDoubts();
   const me = child;   // B-60a0 U3: THIS start's handle — a kill's replaced one is told apart from the next
   // 主开发 r8121: the child's input has its error listener from the spawn — an input stream's error with no listener ended the whole
   // wrapper with 1 (and a stack), where the child's own end was meant; the write's callback (sendChild) says it
@@ -2848,6 +2993,8 @@ function endMayRun() {
 
 function scheduleReconnect() {
   if (reconnectTimer || shuttingDown) return;
+  noteUnsure(feed);
+  clearTimeout(doubtsDue); doubtsDue = null;   // B-4f35: no link stands: said once one does (armDoubts)
   reconnectAttempts++;
   const delay = [1000, 2000, 5000, 10000, 30000][Math.min(4, reconnectAttempts - 1)];
   log(`reconnect #${reconnectAttempts} in ${delay}ms (offset=${remoteOffset})`);
@@ -2860,11 +3007,18 @@ function finalize(exitCode, signal) {
   // B-4f35: what the program on that machine is known not to have taken, what waited here for the next attach, and every message held behind a turn: said by their kind, the person's words back in the box.
   // One that may still run there (endMayRun) is not said to have ended: its cause is «unread»
   inputQueue.unshift(...askedRows.splice(0).map((r) => r.line));   // B-fd49: those that still wait for their attach's last word
+  const given = OFFSET_MODE ? oldFeeds.concat(feed).flatMap((f) => f.rows) : [], mayRun = !!remoteMayRun && remoteExited === null;
   if (OFFSET_MODE) { const why = remoteMayRun && remoteExited === null ? 'unread' : 'exit'; for (const f of oldFeeds.splice(0).concat(feed)) sayUnread(f, why, true); for (const l of inputQueue.splice(0, inputQueue.length)) refuseLine(l, why); takeHeldBack(why); }
   else takeHeldBack('exit');   // …and on this machine: a message that waits behind a turn never ran
   if (jumpAwait) { const q = jumpAwait; jumpAwait = null; jumpBack(q, 'its CLI ended before it ran', 'ended'); }   // r13983 N6: drained, but the CLI never began its turn
   for (const q of promptQueue.slice()) if (q.jump) jumpBack(q, 'its CLI ended before it ran', 'ended');   // B-60a0 U3: a waiting jump's words go back
   flushRefused();   // r14967 C4: the messages refused meanwhile, said ONCE before the end (the loop's next turn never comes)
+  if (OFFSET_MODE) {   // …and those that went and that no word answered (a command may be what ended it). Of a program that may still run it is not said that it ended
+    sayDoubts();
+    for (const d of doubts.values()) if (d.of) doubts.delete(d.id);   // looked at anew
+    for (const d of given.map((r) => (isCommandFrame(lineOf(r.line)) ? null : unanswered(r, !mayRun)))) if (d) doubts.set(d.id, d);
+    sayDoubts(mayRun ? 'link' : 'exit');
+  }
   if (PLACES.size || [...HR.values()].some((r) => !FINISHED.has(r.state))) writeRecords();   // B-3a40, once more before this run's own files go: what a file did not take, a picture that found no room
   shuttingDown = true;
   // Flush any remaining partial line

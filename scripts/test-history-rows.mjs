@@ -54,7 +54,7 @@ function history(rnd, n, above = 0) {
     const role = pick(['user', 'user', 'assistant', 'assistant', 'tool', 'system']), bare = rnd() < 0.08;
     const c = { id: bare ? `x${i}` : `S:${role[0]}:${i}`, role, uuid: role === 'tool' || rnd() < 0.05 ? null : uuid, srcLine: rnd() < 0.6 ? i * 2 : null, content: [{ type: 'text', text: 'word ' + i }] };
     if (role === 'system' && rnd() < 0.6) c.noticeKind = pick(['rewound', 'jump']);
-    if (role === 'user') Object.assign(c, pick([{}, {}, {}, { startsTurn: true }, { startsTurn: false }, { originKind: 'peer-message' }, { originKind: 'peer-message', uuid: null }, { synthetic: true }, { midTurn: true }, { queueState: 'removed' }, { queueState: 'stopped' }, { summary: true }, { synthetic: true, content: [{ type: 'text', text: COMPACTED }] }, { summary: true, typed: true }]));
+    if (role === 'user') Object.assign(c, pick([{}, {}, {}, { startsTurn: true }, { startsTurn: false }, { originKind: 'peer-message' }, { originKind: 'peer-message', uuid: null }, { synthetic: true }, { midTurn: true }, { queueState: 'removed' }, { queueState: 'stopped' }, { queueState: 'unconfirmed' }, { summary: true }, { synthetic: true, content: [{ type: 'text', text: COMPACTED }] }, { summary: true, typed: true }]));
     if (rnd() < 0.07) c.rewound = pick(['rollback', 'superseded']);
     list.push(c);
   }
@@ -185,7 +185,7 @@ const GETTERS = Object.getOwnPropertyNames(H.Row.prototype).filter((k) => k !== 
   // …and as the hub asks it: the list whose head left, with the rows beside it (`state.rows`)
   const besides = (Rows, Door, seeds) => {
     const out = { asked: 0, points: 0, above: 0, older: 0, shown: [0, 0, 0], quoted: [0, 0, 0], off: [] }, bare = (p) => J({ ...p, ids: null, prefillText: null, newestLeft: undefined });
-    const words = (m) => (m.role === 'user' && !m.noticeKind && !m.originKind && !m.synthetic && m.queueState !== 'removed' && m.queueState !== 'stopped' ? m.content[0].text || '' : null);   // whose words a confirm quotes, as the hub's own reading of a user row, in this suite's cards
+    const words = (m) => (m.role === 'user' && !m.noticeKind && !m.originKind && !m.synthetic && m.queueState !== 'removed' && m.queueState !== 'stopped' ? (m.queueState === 'unconfirmed' ? '' : m.content[0].text || '') : null);   // whose words a confirm quotes, as the hub's own reading of a user row, in this suite's cards
     for (let s = 201; s <= 200 + seeds; s++) {
       const rnd = random(s), n = 16, list = history(rnd, n, s % 2 ? 0 : 1 + (s % 5)), top = list.findIndex((m) => m.saidAbove), most = top < 0 ? n - 1 : top;
       list.forEach((m, k) => { if ((k * 7 + s) % 6 === 0 && (m.role === 'user' || m.role === 'assistant')) m.content = [m.role === 'user' ? { type: 'image' } : { type: 'thinking', thinking: 'how many' }]; });   // a picture alone, a step without words
@@ -210,7 +210,7 @@ const GETTERS = Object.getOwnPropertyNames(H.Row.prototype).filter((k) => k !== 
     }
     return out;
   };
-  const beside = besides(H, RD, 60);
+  const beside = besides(H, RD, 80);
   ok(beside.off.length === 0 && beside.points > 100 && beside.above > 10 && beside.older > 20 && Math.min(...beside.shown, ...beside.quoted) > 20, `the plan of a press on a list whose head left, asked of every card with the rows beside it, says the same as over the whole list: the counts, the newest message the agent read, what is drawn above; its ids are the list's alone (${beside.asked} asked, ${beside.points} of them a point, ${beside.older} whose newest message had left); so is the answer to a page that names the newest card it has shown and no message (refused ${beside.shown[0]}, taken ${beside.shown[1]}, taken by a card that had left ${beside.shown[2]}), and the newest that goes, which the confirm quotes from the list (${beside.quoted[0]}), or says to have left it (${beside.quoted[1]})`, { ...beside, off: beside.off.slice(0, 1) });
   const PM = mutantCopies('history-rows-plan', REPO), rowsBy = (what, from, to) => PM.load('src/history-rows.js', anchored(src('src/history-rows.js'), from, to, what), what.replace(/\W+/g, '-')), doorBy = (what, from, to) => PM.load('src/rewind-door.js', anchored(src('src/rewind-door.js'), from, to, what), what.replace(/\W+/g, '-'));
   const PLANS = [
@@ -229,6 +229,14 @@ const GETTERS = Object.getOwnPropertyNames(H.Row.prototype).filter((k) => k !== 
     ['a plan that forgets the rows behind a message said above the list\'s begin', (w) => [H, doorBy(w, ' : at < early ? rows.goesFrom(0) : null;', ' : null;')]],
   ];
   for (const [what, copies] of PLANS) { const bad = besides(...copies(what), 40); ok(bad.off.length > 0, `CONTROL: ${what} is red against the whole list (${bad.off.length} of ${bad.asked} plans)`, { ...bad, off: null }); }
+  { // BY HAND: a message of which nobody knows whether it arrived (row B-4f35), the newest of what left: a press names the one before it as the last one read, and quotes no words of it
+    const LIST = [{ id: 'S:u:0', role: 'user', uuid: uuidOf(1), srcLine: 0, content: [{ type: 'text', text: 'word 0' }] }, { id: 'S:u:1', role: 'user', uuid: uuidOf(2), srcLine: 2, queueState: 'unconfirmed', content: [{ type: 'text', text: 'word 1' }] }];
+    const of = (M) => { const { rows } = trimmed(M, LIST, 2); return J([rows.newestRead(), rows.goesFrom(0).last.id, rows.goesFrom(0).last._said]); };
+    const say = [of(H), of(rowsBy('a marked one forgotten', ' if (unsure) f |= UNSURE;', '')), of(rowsBy('a marked one quoted', 'if (!unsure && (', 'if ((')), of(rowsBy('a column of sixteen bits', "['flags', Uint32Array]", "['flags', Uint16Array]"))];
+    ok(J([RC.lastSeenIdOf(LIST), 'S:u:1', false]) === say[0] && say[0] === J([uuidOf(1), 'S:u:1', false]), 'the newest that left is one of which nobody knows whether it arrived: the one before it is the last one read, as in the list, and no words of it are quoted', say);
+    ok(say[1] === J([uuidOf(2), 'S:u:1', false]) && say[2] === J([uuidOf(1), 'S:u:1', true]), 'CONTROL: a row that forgets it names it as read; one that keeps its words has them quoted', say);
+    ok(say[3] === say[1], 'CONTROL: so does a column of sixteen bits, where the fact is the seventeenth: it is lost without a word', say);
+  }
   const lacks = [...read].filter((k) => !GETTERS.includes(k)).sort();
   ok(J(lacks) === J(['content', 'turnId']), `every field the tree's own readers of a rewind read of a card is a row's (${[...read].sort().join(', ')}) but two: its words, and the turn's id of a harness whose cards never leave`, lacks);
   const more = new Set(), Wider = mutantCopies('history-rows-fact', REPO).load('src/rewind-cut.js', anchored(src('src/rewind-cut.js'), '&& !msg.afloat && !msg.midTurn', '&& !msg.turnStart && !msg.afloat && !msg.midTurn', 'one fact more'), 'one-fact-more');
@@ -559,7 +567,7 @@ console.log('— §6 75 000 rows: the longest turn of the loop');
   ok(Object.values(best).every((ms) => ms <= most), `the longest turn of the loop is ${longest[1].toFixed(1)} ms (${longest[0]}), held to half of what the rows take written in one turn (${piece.toFixed(1)} ms): ${Object.entries(best).map(([k, ms]) => `${k} ${ms.toFixed(1)}`).join(' · ')}`, best);
   const stop = Math.ceil(most * 1.5) + 5, still = hold(() => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, stop)).ms;
   ok(still > most, `CONTROL: a step that stands still for ${stop} ms is over it by the same measure (${still.toFixed(1)} ms)`);
-  ok(H.ROW_BYTES === 42 && bytes < 120, `a row costs ${bytes.toFixed(0)} bytes, its id and the room to grow in it (${H.ROW_BYTES} in columns)`, bytes);
+  ok(H.ROW_BYTES === 44 && bytes < 120, `a row costs ${bytes.toFixed(0)} bytes, its id and the room to grow in it (${H.ROW_BYTES} in columns)`, bytes);
 }
 
 // ═══ §7 WHO LOADS IT ═══

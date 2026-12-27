@@ -558,7 +558,7 @@ await guard('§8 (B-fcd6) once this CLI has named a frame, a follow-up init with
     return w.slice(a, b);
   };
   const SRC = cut('let initNamesSeen = false;', '/** EVERY FRAME A STOP TOUCHED SETTLES ONCE', 'the wrapper slice');
-  const build = (src) => new Function('stopping', 'copies', 'record', 'settleCopies', 'log', src + '\nreturn { initNames, noteInitNames, noteFollowUpNames, noteWindowRecord, landRiding };');
+  const build = (src) => new Function('stopping', 'copies', 'record', 'settleCopies', 'log', 'const doubts = new Map();\n' + src + '\nreturn { initNames, noteInitNames, noteFollowUpNames, noteWindowRecord, landRiding };');
   const swap = (src, from, to, name) => { if (!src.includes(from)) throw new Error(`the anchor of the control «${name}» is not in the source`); return src.replace(from, to); };
   // THE MEASUREMENT FIRST — the real CLI, recorded through the real wrapper (lane claude-steer-inject r5): the init of a turn that
   // took a stamped frame names it; the init of a turn that took none leaves the field OUT (never []); read IN ORDER, as the
@@ -1172,7 +1172,7 @@ await guard('§8d', async () => {
   // ── PURE: the fourth law over the window's own helpers (the slice §8 reads), a rider that rode the tool result, no follow-up ──
   const cut = (from, to) => { const a = src.indexOf(from), b = a < 0 ? -1 : src.indexOf(to, a); if (a < 0 || b < 0) throw new Error(`the anchor «${from.slice(0, 40)}» is not in the source`); return src.slice(a, b); };
   const SLICE = cut('let initNamesSeen = false;', '/** EVERY FRAME A STOP TOUCHED SETTLES ONCE');
-  const build = (s) => new Function('stopping', 'copies', 'record', 'settleCopies', 'log', s + '\nreturn { noteCliQueueWords, landRiding };');   // eslint-disable-line no-new-func
+  const build = (s) => new Function('stopping', 'copies', 'record', 'settleCopies', 'log', 'const doubts = new Map();\n' + s + '\nreturn { noteCliQueueWords, landRiding };');   // eslint-disable-line no-new-func
   const judge = (s, words) => {
     const out = [], stopping = { riding: ['m-b'], follows: 0, namesSaid: false, named: new Set(), kept: [] };
     const f = build(s)(stopping, new Map([['m-b', { cliUuid: 'u-b' }]]), (type, o) => out.push({ type, ...o }), () => { }, () => { });

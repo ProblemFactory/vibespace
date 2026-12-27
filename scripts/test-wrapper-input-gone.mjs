@@ -484,9 +484,9 @@ const chatSection = (async () => {
   const RED_UNSAID = MM.write('data/bin/chat-wrapper.js', anchored(cwSrc, "is_error: true, session_id: convId });\n  saysIdle();\n", "is_error: true, session_id: convId });\n", 'the result alone'), 'stop-unsaid');
   const RED_BACK = MM.write('data/bin/chat-wrapper.js', anchored(cwSrc, '  if (over) saysIdle();\n', '', 'nothing said of its turn'), 'refused-unsaid');
   const RED_BUSY = MM.write('data/bin/chat-wrapper.js', anchored(cwSrc, "if (stateProven && cliState !== 'running' && cliState !== 'requires_action') record(", 'if (stateProven) record(', "the CLI's own last word not asked"), 'idle-busy');
-  const COUNTED = '  for (const ids of stopping ? [stopping.kept, stopping.riding] : []) { const at = (ids || []).indexOf(mid); if (at >= 0) { ids.splice(at, 1); stopping.held = Math.max(0, stopping.held - 1); } }\n';
+  const COUNTED = '  for (const ids of stopping ? [stopping.kept, stopping.riding] : []) { const at = (ids || []).indexOf(id); if (at >= 0) { ids.splice(at, 1); stopping.held = Math.max(0, stopping.held - 1); was = true; } }\n';
   const RED_COUNTED = MM.write('data/bin/chat-wrapper.js', anchored(cwSrc, COUNTED, '', 'still counted by that Stop'), 'stop-counted'), RED_COUNTED2 = MM.write('data/bin/chat-wrapper.js', anchored(LONG, COUNTED, '', 'still counted by that Stop'), 'stop-counted-2');
-  const RED_READ = MM.write('data/bin/chat-wrapper.js', anchored(cwSrc, '  const ui = unreadKept.indexOf(mid); if (ui >= 0) unreadKept.splice(ui, 1);\n', '', 'said read behind the next answer'), 'stop-read');
+  const RED_READ = MM.write('data/bin/chat-wrapper.js', anchored(cwSrc, '  const ui = unreadKept.indexOf(id); if (ui >= 0) { unreadKept.splice(ui, 1); was = true; }\n', '', 'said read behind the next answer'), 'stop-read');
   const formedAll = (s) => Object.values(s.f).every(Boolean);
   const far = Promise.all([unread(CW, true), unread(CW, false), unread(RED_MUTE, false), unread(RED_ALL, true), silent(CW), silent(RED_GROWS)]);
   const more = Promise.all([unread(RED_QUIET, true), behind(CW, 15000), behind(RED_STUCK, 1500), cutOff(CW), cutOff(RED_TWICE), notOpen(CW, 15000), notOpen(RED_DEAF, 1500),

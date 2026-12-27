@@ -51,8 +51,8 @@ function inSaidOrder(list) {
   return above.length ? [...above.sort((a, b) => (a.ts || 0) - (b.ts || 0)), ...list.filter((m) => !(m && m.saidAbove === true))] : list;
 }
 
-/** a message the agent has read, that has a name a press can say (`by`): its record's uuid, an id the CLI knows; or our own id of it, for a harness that asks for none */
-const wasRead = (m, by = 'uuid') => !!m && m.role === 'user' && !m.rewound && !m.afloat && m.queueState !== 'removed' && m.queueState !== 'stopped' && typeof m[by] === 'string' && !!m[by];
+/** a message the agent has read (never one of which nobody knows whether it arrived), that has a name a press can say (`by`): its record's uuid, an id the CLI knows; or our own id of it, for a harness that asks for none */
+const wasRead = (m, by = 'uuid') => !!m && m.role === 'user' && !m.rewound && !m.afloat && m.queueState !== 'removed' && m.queueState !== 'stopped' && m.queueState !== 'unconfirmed' && typeof m[by] === 'string' && !!m[by];
 /** THE NEWEST MESSAGE TO THE AGENT IT HAS READ, its id: a rewind names it as the last one seen (src/rewind-door.js). The newest SAID, never the file's last line: the CLI
  *  refuses where a message of the person's stands behind both the target and the one told, in ITS order (measured: isSummary), and a stretch written again may end, or
  *  stop short, at an older question. Not the summary, which is no message of the person's. None: null */

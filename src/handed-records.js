@@ -15,7 +15,8 @@
 //   drawnFor(recs)  the records to draw, as the wrapper's own copy lines: an UNDELIVERED one marked `undelivered` («Not delivered»);
 //                   one still HANDED marked `unconfirmed` («Not confirmed» — its CLI died with no word: the remote and paired limit, or
 //                   a wrapper killed before it could settle) — except one a LIVE wrapper still holds (handed at or after that live
-//                   session's start: a frame in flight is never called unconfirmed).
+//                   session's start: a frame in flight is never called unconfirmed). One its wrapper itself said `unconfirmed` is
+//                   drawn while that wrapper lives too; `doubt: 'link'`: the link to its machine died under it (the page's words differ). `named`: the program has named that one since: as handed.
 //   THE PICTURES (row B-3a40, 主开发 r18376). A record names each picture of its message by its file, which has a second name beside the record
 //                   (`<conversation id>.img/<sha>.<ext>`; the wrapper gives it, data/bin/chat-wrapper.js). They are read here, off the loop, behind the
 //                   records of one warm: the words wait for them never longer than the two seconds the records had. ONLY in the folder of the record file they stand in, ONLY by a
@@ -32,7 +33,7 @@ const FILE_MAX = 8 * 1024 * 1024;
 const CACHE_MAX = 400;
 const PICTURES_MAX = KC.CAP_BYTES;   // the bytes of pictures in memory, over all conversations: as many as one conversation may keep
 const WARM_MS = 2000;
-const RANK = { handed: 0, undelivered: 1, landed: 2, 'own-turn': 2, kept: 2, resent: 2, dismissed: 2 };   // r3282: as the wrapper's — a word of the CLI or the person beats a proven absence
+const RANK = { handed: 0, unconfirmed: 0.5, named: 0.7, undelivered: 1, landed: 2, 'own-turn': 2, kept: 2, resent: 2, dismissed: 2 };   // r3282: as the wrapper's — a word of the CLI or the person beats a proven absence
 // = server.js BUFFERS_DIR (the wrapper's buffers' folder) — ONLY in the hub's own process: a suite or a tool that builds a history reads
 // no records unless it names its own folder (`dir`), so nothing outside its scratch is ever read for it
 const HUB_MAIN = (() => { try { return !!require.main && require.main.filename === path.join(__dirname, '..', 'server.js'); } catch { return false; } })();
@@ -170,11 +171,12 @@ function drawnFor(records, { liveSince = 0 } = {}) {
     if (!r || typeof r.copy !== 'string' || !r.copy.trimStart().startsWith('{')) continue;
     let mark = null;
     if (r.state === 'undelivered') mark = 'undelivered';
-    else if ((r.state === 'handed' || !Object.prototype.hasOwnProperty.call(RANK, r.state)) && !(liveSince && Number(r.at) >= liveSince)) mark = 'unconfirmed';   // an unknown state word reads as handed
+    else if (r.state === 'unconfirmed' || ((r.state === 'handed' || r.state === 'named' || !Object.prototype.hasOwnProperty.call(RANK, r.state)) && !(liveSince && Number(r.at) >= liveSince))) mark = 'unconfirmed';   // an unknown state word reads as handed
     if (!mark) continue;
     let rec = null; try { rec = JSON.parse(r.copy); } catch { rec = null; }
     if (!rec || typeof rec !== 'object' || !rec.msgId) continue;
     rec[mark] = true;
+    if (r.state === 'unconfirmed' && r.via === 'link') rec.doubt = 'link';
     out.push({ at: Number(r.at) || Date.parse(rec.timestamp) || 0, rec: withPictures(rec, r) });
   }
   return out.sort((x, y) => x.at - y.at);

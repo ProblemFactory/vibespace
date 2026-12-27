@@ -234,6 +234,7 @@ const NOT_A_MERGE = [
   { name: '_outcomeDriftStash', why: 'a rebuild\'s pending drift notes, written into the drift card at that rebuild\'s own end; a page draws the drift card as the pass leaves it' },
   { name: '_queuedMsgIds', why: 'the person\'s sends wearing a queued chip: the running turn\'s live state, never a transcript record\'s' },
   { name: '_cliPlaced', why: 'the hub\'s own send ids its CLI record placed: read only for the hub\'s live copies, which a transcript never holds' },
+  { name: '_cliHas', why: 'the hub\'s own send ids that the CLI\'s record claimed: read only for a «not confirmed» word of the live stream or of a wrapper\'s buffer, which a transcript never holds' },
   { name: '_writesLostSeen', why: 'the hub\'s replay of a lost-writes notice against its live twin: one record seen twice at a rebuild, never a fold across records' },
   { name: '_fedUuids', why: 'the records a view not proven whole was fed while it converts (record 3326, on the train): read by a cut\'s anchor test, cleared at the conversion\'s end — never a fold' },
   { name: '_harnessTasks', why: 'the harness task list (TaskCreate / TaskUpdate rows): a side record the live stream emits as the todos meta, and only when it emits — a conversion draws no card from it' },

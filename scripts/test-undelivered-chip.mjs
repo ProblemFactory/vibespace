@@ -4,6 +4,7 @@
 // its constructor's `undeliveredActsOf` is the view's answer, asked of the PURE rule src/lib/undelivered-acts.js with the view's facts.
 //   ① LIVE, the running agent advertised the acts — «Send again» and «Dismiss» beside the chip, the words that name them; a press reaches
 //      the view's act; a picture-only message offers Dismiss alone (never a button the hub must refuse); «Not confirmed»: Dismiss alone
+//      · B-4f35: «Not confirmed» because the link to its machine died (`doubt`): the same act, the sentence of that cause, in a stopped view too; RED: the cause not read
 //   ② LIVE, an agent started before the update — no act, the words of before
 //   ③ A STOPPED view — no act, the words that teach the road (resume, then …); a press on the chip itself is enabled (a phone has no hover)
 //   RED: a copy of the renderer whose constructor drops the field — every render draws no act and the old words (the round's must)
@@ -65,6 +66,7 @@ const bundle = async (name, contents) => {
 const CR_SRC = read('src/lib/chat-renderers.js');
 const FIELD = "    this._undeliveredActsOf = undeliveredActsOf || null;";
 const Real = await bundle('real', CR_SRC);
+const RedDoubt = await bundle('red-doubt', anchored(CR_SRC, "state === 'unconfirmed' && msg.doubt === 'link' ?", 'false ?', 'the renderer RED: the cause not read'));
 const Red = await bundle('red', anchored(CR_SRC, FIELD, '    /* MUTANT: the field dropped */', 'the renderer RED no-field'));
 const { undeliveredActsFor } = await import(pathToFileURL(path.join(REPO, 'src/lib/undelivered-acts.js')).href);
 // RED of the rule (r4746): a copy of the PURE rule whose canGo says yes to anything — a picture that is no longer kept would offer Send again
@@ -87,6 +89,9 @@ const T = {
   old: 'The conversation ended before the agent read this message — send it again',
   stopped: 'The conversation ended before the agent read this message — resume the conversation, then send it again or dismiss it',
   picture: 'The conversation ended before the agent read this message — it has no words to send again: dismiss it, and attach what it carried to a new message',
+  lLive: 'The connection to its machine dropped as this message was sent — it may not have reached the agent; dismiss it to take it off here',
+  lStopped: 'The connection to its machine dropped as this message was sent — it may not have reached the agent; resume the conversation to dismiss it',
+  lOld: 'The connection to its machine dropped as this message was sent — it may not have reached the agent',
   uLive: 'The conversation ended while this message was being handed to the agent — it may not have reached it; dismiss it to take it off here',
 };
 
@@ -97,6 +102,9 @@ ok(a.acts.join() === 'resend,dismiss' && a.title === T.live && a.enabled && pres
 const w = draw(Real, LIVE, msgOf('undelivered', PICTURE)), p = draw(Real, LIVE, msgOf('undelivered', GONE)), u = draw(Real, LIVE, msgOf('unconfirmed'));
 ok(w.acts.join() === 'resend,dismiss' && w.title === T.live && p.acts.join() === 'dismiss' && p.title === T.picture && u.acts.join() === 'dismiss' && u.title === T.uLive,
   'a picture alone can be sent again (row B-1e68); one that is no longer kept: Dismiss alone (no button the hub must refuse) and words that say so; «Not confirmed»: Dismiss alone', { w, p, u });
+const link = { ...msgOf('unconfirmed'), doubt: 'link' }, l = [LIVE, STOPPED, OLD].map((facts) => draw(Real, facts, link)), lr = draw(RedDoubt, LIVE, link);
+ok(JSON.stringify(l.map((x) => [x.acts.join(), x.title])) === JSON.stringify([['dismiss', T.lLive], ['', T.lStopped], ['', T.lOld]]) && l.every((x) => x.enabled), 'the link to its machine died under it: «Not confirmed», Dismiss alone, the sentence says that cause (live, stopped, an older agent), and a press on the chip shows it', l);
+ok(lr.title === T.uLive, 'RED: a renderer that does not read the cause says that the conversation ended, and it goes on', lr);
 const pr = (() => { const r = new Real({ ws: null, sessionId: 's', app: {}, backend: 'claude', compact: false, messageList: mkEl(), undeliveredActsOf: (m) => actsRed(m, LIVE) }); const el = r.renderUserMsg(msgOf('undelivered', GONE)); return el.querySelectorAll('.chat-undelivered-act').map((b) => b.dataset.act); })();
 ok(pr.join() === 'resend,dismiss', 'RED: a copy of the rule that says yes to anything offers Send again on a picture that is no longer kept — a button the hub must refuse', pr);
 // row B-3a40: a picture that could not be read just now can go (the press reads it again), and its place on the card says which of the two it is; a card above the line of a clear offers neither act

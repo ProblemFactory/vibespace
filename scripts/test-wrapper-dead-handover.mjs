@@ -300,7 +300,7 @@ const R_ANYSUMMARY = redWrapper('anysummary', [["else if (r && r.type === 'summa
 const PI_SRC = fs.readFileSync(path.join(ROOT, 'src/proc-identity.js'), 'utf8');
 const RED_VERDICTS = M.load('src/proc-identity.js', anchored(PI_SRC, "    if (!(rows instanceof Map) || !rows.size) return 'unknown';", "    if (!(rows instanceof Map) || !rows.size) return 'gone';   // MUTANT: a failed listing read as gone", 'the identity RED listing'), 'listing');
 const HR_SRC = fs.readFileSync(path.join(ROOT, 'src/handed-records.js'), 'utf8');
-const RED_RANK = M.load('src/handed-records.js', anchored(HR_SRC, "const RANK = { handed: 0, undelivered: 1, landed: 2, 'own-turn': 2, kept: 2, resent: 2, dismissed: 2 };", "const RANK = { handed: 0, landed: 1, 'own-turn': 1, kept: 1, undelivered: 1, resent: 1, dismissed: 1 };   // MUTANT: the ranks before", 'the drawer RED rank'), 'rank');
+const RED_RANK = M.load('src/handed-records.js', anchored(HR_SRC, "const RANK = { handed: 0, unconfirmed: 0.5, named: 0.7, undelivered: 1, landed: 2, 'own-turn': 2, kept: 2, resent: 2, dismissed: 2 };", "const RANK = { handed: 0, landed: 1, 'own-turn': 1, kept: 1, undelivered: 1, resent: 1, dismissed: 1 };   // MUTANT: the ranks before", 'the drawer RED rank'), 'rank');
 const LC_SRC = fs.readFileSync(path.join(ROOT, 'src/claude-lock-capture.js'), 'utf8');
 const RED_LEGACY = M.load('src/claude-lock-capture.js', anchored(LC_SRC, "  return meta.forkRequested === true && cur && ff.length && !ff.includes(cur) ? ff[0] : null;", '  return null;   // MUTANT: no reading of a pre-.134 record', 'the restore RED legacy'), 'legacy');
 const DEAD_READ = Number((/^const DEAD_READ_MS = (\d+);/m.exec(CW_SRC) || [])[1]) || 2000;   // the product's own bound (a wait, never a literal)
