@@ -549,7 +549,7 @@ try {
       for (const [k, [session, mm, check]] of Object.entries(FACTS)) { got[k] = await born(CL, session, mm); if (check) out[k] = await born(linesOnly(`born-${Object.keys(out).length}`, [[check, '']]), session, mm); }
       ok(J(all) === J([true, 2]) && Object.values(got).every((x) => J(x) === J([false, 0])), 'one fact alone wrong — not born here, not loaded, its first records not seen, its head cut, a paired machine\'s: no stamp, no line; with all five right it has both', { all, got });
       ok(Object.keys(out).length === 4 && Object.values(out).every((x) => J(x) === J([true, 2])), 'REDS (one check taken out): that conversation is stamped as if it held its file from the first byte (a paired machine\'s is refused before it comes to this)', out);
-      const moved = (w) => { w.session.claudeSessionId = w.session.backendSessionId = sess(); }, AGAIN = ['  if (!seatHolds(session, seat)) return { placed: 0, rekeyed: 0, said: \'none-held\' };', ''];
+      const moved = (w) => { w.session.claudeSessionId = w.session.backendSessionId = sess(); }, AGAIN = ['  if (!seatHolds(session, seat)) return { placed: 0, rekeyed: 0, said: \'none-held\', read: true };', ''];
       const kept = await born(CL, {}, {}, moved), given = await born(linesOnly('not-asked-again', [AGAIN]), {}, {}, moved);
       ok(J(kept) === J([false, 0]) && J(given) === J([true, 2]), 'another conversation took the window\'s place while the file was read: nothing; RED (not asked again after the read): the new one wears the old file\'s stamp and its lines', { kept, given });
     }

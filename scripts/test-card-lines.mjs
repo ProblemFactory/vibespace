@@ -1268,7 +1268,8 @@ try {
     ok(J(againAt) === J(found[1]) && again1 === line10(1) && J([one10.lines, one10.twice]) === '[{},[0]]', `a record the file holds once more below: its card has the first of its lines (${again1}), and the byte of it; RED (one line alone taken for a record): it has none, and no cut of the list ever goes past it`, { againAt, again1, one10 });
     fs.appendFileSync(fp10, J({ ...copied, message: { ...copied.message, content: copied.message.content.map((b) => ({ ...b, input: { command: 'another word' } })) } }) + '\n'); nos.twice = await recordAt(rh.session, rc[1].id);
     fs.writeFileSync(`${fp10}.new`, raw10); fs.renameSync(`${fp10}.new`, fp10); nos['file-moved'] = await recordAt(rh.session, rc[0].id);
-    ok(Object.entries(nos).every(([k, r]) => J(r) === J({ said: k.trim() })), `each «no» of it by its word, and nothing beside it: ${Object.keys(nos).map((k) => k.trim()).join(', ')}`, nos);
+    const wasRead = ['not-held ', 'file-moved'];   // …the two that are known only once the file has answered (`read`: src/server/history-trim.js fileOf)
+    ok(Object.entries(nos).every(([k, r]) => J(r) === J({ said: k.trim(), ...(wasRead.includes(k) ? { read: true } : {}) })), `each «no» of it by its word, and nothing beside it but that the file was read, where it was: ${Object.keys(nos).map((k) => k.trim()).join(', ')}`, nos);
   }
 
   console.log('§11 THE LINE OF A CARD THAT STANDS ELSEWHERE THAN ITS RECORD (主开发 r17826): learnt beside it, told to no page');

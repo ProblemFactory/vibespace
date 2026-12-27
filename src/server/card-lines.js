@@ -1061,8 +1061,8 @@ function seatOf(session) {
 /** may what the file answered still be laid on this list: it, and its conversation, are those that were asked about */
 const seatHolds = (session, { mm, bsid }) => session._normalizer === mm && (session.backendSessionId || session.claudeSessionId || null) === bsid;
 
-/** what the reader says of a look that gave nothing: it ran out its bound (`silent`), or was not sent, for one before it did (its own word) */
-const LOOK_HELD = 'look-held', UNREAD = ['not-read', LOOK_HELD, 'file-moved'], unreadSaid = (e) => (e && e.silent === true ? { silent: true } : e && e.code === 'look_held' ? { said: LOOK_HELD } : null);
+/** what the reader says of a look that gave nothing: it ran out its bound (`silent`), or was not sent, for one before it did (its own word). One that was answered says `read`, whatever the answer. UNREAD: the words by which nothing of the file was learnt; the last two were never a look: nobody knows where the list begins in it, or which file it is */
+const LOOK_HELD = 'look-held', UNREAD = ['not-read', LOOK_HELD, 'file-moved', 'no-stamp', 'no-file'], unreadSaid = (e) => (e && e.silent === true ? { silent: true } : e && e.code === 'look_held' ? { said: LOOK_HELD } : null);
 /** how many walks to the file's end may give a card no line before it is asked no more: a message's record is written when the program takes it, which may be many turns after the card */
 const missesOf = (a) => (a.rekey || (a.beside && a.k !== 'l') ? MISSES_TYPED : MISSES_MAX);
 /** may a line still come for this card: it knows its record's key, and was not asked in vain too often */
@@ -1111,8 +1111,8 @@ async function landing(session, { ids = null, prefix = null, background = false,
   try { ans = await over(require('../adapters/codex.js').transcriptFoldsAsync(fp, 'claude', q, null, background ? { background: true, holds } : undefined)); } catch (e) { silent = unreadSaid(e); }
   if (run && (!ans || ans.moved)) for (const { id } of asks) run.asked.delete(mm.messageIndex && mm.messageIndex.get(id));   // looked for nowhere: a later asking of the same pass may
   if (!ans) return { placed: 0, rekeyed: 0, said: 'not-read', ...silent };
-  if (ans.moved) return { placed: 0, rekeyed: 0, said: 'file-moved' };
-  if (!seatHolds(session, seat)) return { placed: 0, rekeyed: 0, said: 'none-held' };   // replaced while the file was read: these cards are no list's any more
+  if (ans.moved) return { placed: 0, rekeyed: 0, said: 'file-moved', read: true };
+  if (!seatHolds(session, seat)) return { placed: 0, rekeyed: 0, said: 'none-held', read: true };   // replaced while the file was read: these cards are no list's any more
   if (born) bornStamp(session, ans.fid);
   if (run) for (let i = 0; i < asks.length; i++) {   // the walk went to the file's end: a card it gave no line is counted (no record from its start on, two of one key, one too long to judge)
     const card = (ans.lines || {})[i] === undefined && mm.messageIndex ? mm.messageIndex.get(asks[i].id) : null;
@@ -1138,7 +1138,7 @@ async function landing(session, { ids = null, prefix = null, background = false,
   if (waits && typeof mm._syncPendingAsks === 'function') mm._syncPendingAsks();   // 主开发 r15902: a waiting row whose card learned its line says it, one op to every open page
   if (rekeys.length) keepNames(session, rekeys);   // before any page can name one of them: the op above went out on this turn of the loop
   if (rekeys.length) { try { require('./search-index.js').noteRekeys(session, rekeys); } catch { } }   // 主开发 r11038 S1: the search index's kept row moves with its card
-  return { placed, rekeyed: rekeys.length, said: placed ? null : 'none-held', lines, rekeys };
+  return { placed, rekeyed: rekeys.length, said: placed ? null : 'none-held', lines, rekeys, read: true };
 }
 
 /** THE STAMP OF A CONVERSATION BORN HERE (主开发 r15902, the fourth cure). A loaded conversation's stamp says from which byte of its file the
@@ -1168,7 +1168,7 @@ async function place(session, { ids = null, prefix = null, background = false, l
     if (n && left && endedMeanwhile.has(session)) break;   // a turn ended meanwhile: its own lines first, these at the next asking (`more`)
     run.more = false;
     const r = await landing(session, { prefix, background, run, over, holds });
-    all = all ? { placed: all.placed + r.placed, rekeyed: all.rekeyed + r.rekeyed, said: all.placed + r.placed ? null : r.said, lines: { ...all.lines, ...r.lines }, rekeys: [...(all.rekeys || []), ...(r.rekeys || [])], ...(r.silent ? { silent: true } : {}) } : r;
+    all = all ? { placed: all.placed + r.placed, rekeyed: all.rekeyed + r.rekeyed, said: all.placed + r.placed ? null : r.said, lines: { ...all.lines, ...r.lines }, rekeys: [...(all.rekeys || []), ...(r.rekeys || [])], ...(r.silent ? { silent: true } : {}), ...(all.read || r.read ? { read: true } : {}) } : r;
     if (!run.more || UNREAD.includes(r.said)) break;
   }
   return { ...all, more: run.more };
@@ -1190,7 +1190,7 @@ const placingOver = (session) => { inFlight.delete(session); if (endedMeanwhile.
  *  turn longer than one turn's end asks for, cards stand without one, and no later turn need ever come. → place's answer (`more`: ask again, at your own pace), or { said: 'busy' }: a placing is out, and it asks some of
  *  these very cards. One the file does not hold is counted as at a turn's end, and is asked no more after its last count: it stands without a line then. `over` (here and below): the caller's own way to wait, by which it knows how long what
  *  stands between two waits held the loop. `looked`: the cards looked for before in the same pass, of several askings: none is asked, or counted, twice in it (one whose walk gave no answer was not looked for). `holds` false (here and below): a look that nobody but a
- *  rehearsal wants; where a storage lets it run out its bound, a turn's end may ask for its own lines all the same (src/adapters/codex.js lookOnce). `silent` (both): the file did not answer within that bound */
+ *  rehearsal wants; where a storage lets it run out its bound, a turn's end may ask for its own lines all the same (src/adapters/codex.js lookOnce). `silent` (both): the file did not answer within that bound; `read`: it answered */
 async function linesLeft(session, over = (p) => p, { looked = null, holds = true } = {}) {
   if (!session || inFlight.has(session)) return { placed: 0, rekeyed: 0, said: session ? 'busy' : 'no-cards' };
   inFlight.add(session);
@@ -1214,16 +1214,16 @@ async function recordsAt(session, ids, over = (p) => p, { holds = true } = {}) {
   let ans = null, silent = null;
   try { ans = await over(require('../adapters/codex.js').transcriptFoldsAsync(seat.fp, 'claude', { kind: 'keysAt', ino: seat.stamp.ino, from: Math.min(...from), keys }, null, { background: true, holds })); } catch (e) { silent = unreadSaid(e); }
   if (!ans) return { said: 'not-read', ...silent };
-  if (ans.moved) return { said: 'file-moved' };
-  if (!seatHolds(session, seat)) return { said: 'not-held' };
+  if (ans.moved) return { said: 'file-moved', read: true };
+  if (!seatHolds(session, seat)) return { said: 'not-held', read: true };
   if (seat.born) bornStamp(session, ans.fid);
-  return asks.map(({ said, id, card, n }) => {
+  return Object.assign(asks.map(({ said, id, card, n }) => {
     if (said) return { said };
     if (held(id) !== card) return { said: 'not-held' };
     const line = (ans.lines || {})[n];
     if (line === undefined) return { said: (ans.twice || []).includes(n) ? 'twice' : 'not-in-file' };
     return line === card.srcLine ? { line, byte: ans.bytes[n], ino: ans.fid.ino, dev: ans.fid.dev } : { said: 'other-line' };
-  });
+  }), { read: true });
 }
 
 module.exports = { UNREAD, place, turnEnded, linesLeft, recordsAt, startLine, rekeyMay, nowNamed, NAMES_KEPT, asHeld, hitsApart, takenBack, countAgain, dueLines, ownCards, findOwn, CUTS_WAIT_MS, askOf, mayLearn, kindOf, keyPartOf, blockOf, rekeyCard, owedIds, REKEY_HOLDERS, SESSION_NO_CARD, KEYS_MAX, HEAD };

@@ -245,7 +245,7 @@ async function trim(session, sid = null, trial = null) {
   for (let n = 0; stop && stop.why === 'not-in-file' && !looked.has(stop.card) && LINES.mayLearn(stop.card) && r.more && !unread() && n < LINE_ROUNDS; n++) {   // the card in the way was looked for: more lines move nothing
     if (trial && n) return 'unfinished';   // one asking a minute
     r = await LINES.linesLeft(session, over, { looked, holds: !trial });
-    if (r.said === 'busy') busy = true; else { read = true; if (trial) { trial.read = true; trial.silent = !!r.silent; trial.answered = heard(r); } }
+    if (r.said === 'busy') busy = true; else { read = true; if (trial) { trial.read = true; trial.file = fileOf(r); } }
     stop = goes() ? await upTo(mm, far(), goes) : null;
   }
   if (!stop) return 'changed';
@@ -255,9 +255,11 @@ async function trim(session, sid = null, trial = null) {
     if (sent < mm.posOf(mm.messages.length)) SEARCH.noteLive(session);   // asked to send what it owes: a minute later it has
     return 'little';
   }
+  const places = placesUpTo(mm, stop.end);
+  if (!places.length) return toNoEnd('no-place');   // …and its file is not asked
   if (trial) trial.read = true;
-  const places = placesUpTo(mm, stop.end), found = await LINES.recordsAt(session, places.map((p) => p.id), over, { holds: !trial });
-  if (trial) { trial.silent = !!found.silent; trial.answered = trial.answered || heard(found); }
+  const found = await LINES.recordsAt(session, places.map((p) => p.id), over, { holds: !trial });
+  if (trial) trial.file = fileOf(found, trial.file);
   if (!goes()) return 'changed';
   if (found.said) return toNoEnd(found.said);
   const known = places.map((p, i) => ({ ...p, ...found[i] })).filter((p) => p.said === undefined);
@@ -277,10 +279,10 @@ async function trim(session, sid = null, trial = null) {
 }
 
 // ── THE REHEARSAL ──
-/** one conversation's: `past`, `rows`, `older` are the step's (src/server/history-floor.js cutHead); `asked` = it holds more than the mark, `read` = its file was asked, `silent` = and did not answer, `unsent` = the search index was not handed the cards that
+/** one conversation's: `past`, `rows`, `older` are the step's (src/server/history-floor.js cutHead); `asked` = it holds more than the mark, `read` = it had its minute, `file` = what its file did, `unsent` = the search index was not handed the cards that
  *  would go, `looked` = the cards looked for in its file in this rehearsal, which may take several minutes */
-const heard = (r) => !r.said || r.said === 'none-held' || r.said === 'file-moved';   // its file gave an answer
-const trialOf = (looked = null) => ({ past: 0, rows: null, older: null, looked, asked: false, read: false, answered: false, silent: false, unsent: false, steps: 0, cards: 0, longest: 0, slow: 0, chars: 0, beside: 0, besideChars: 0, short: null });
+const fileOf = (r, was = null) => (r.silent ? 'silent' : r.read ? 'answered' : was);   // of an answer of src/server/card-lines.js; null: nobody looked into it
+const trialOf = (looked = null) => ({ past: 0, rows: null, older: null, looked, asked: false, read: false, file: null, unsent: false, steps: 0, cards: 0, longest: 0, slow: 0, chars: 0, beside: 0, besideChars: 0, short: null });
 /** …what would have gone, weighed, and what of it would stand beside the list → the word that ended it, as trim's */
 async function tried(mm, trial, done, short, goes) {
   const list = mm.messages, slice = slices(goes), had = mm.olderDues;
@@ -310,8 +312,8 @@ async function rehearse() {
       held();
       r.turn = Math.max(r.turn, turn.longest); r.longest = Math.max(r.longest, trial.longest); r.slow += trial.slow;
       if (trial.slow) slowAt.set(session, clock());   // before any return: asked three times, it is one
-      silent = trial.silent ? silent + 1 : trial.answered ? 0 : silent;   // one whose file nobody read (it is held, or has no place to look) says nothing of the storage
-      r.ended = trial.silent && silent >= SILENT_MOST;
+      silent = trial.file === 'silent' ? silent + 1 : trial.file ? 0 : silent;   // one whose file nobody read (it is held, or has no place to look) says nothing of the storage
+      r.ended = trial.file === 'silent' && silent >= SILENT_MOST;
       if (why === 'changed' && loadBusy()) { r.putOff++; return; }
       if (why === 'unfinished') return;
       r.left.shift();
@@ -338,7 +340,7 @@ async function pass() {
 }
 
 /** A PAGE OF OLDER CARDS WAS ASKED FOR (src/routes/sessions.js, at its answer: the next one up, one read downward, a jump's), of this live conversation or of none. `how`: null = its file gave it · 'late' = by the short road,
- *  for the file was not read in time · 'busy' = the reader starts again or has no turn free, asked anew by the page · 'moved' = the line it named is another file's, asked anew by a card · 'deeper' = given, from below the topmost cards it
+ *  for the file was not read in time · 'busy' = the reader starts again or has no turn free, or the file changed twice while it was read, asked anew by the page · 'moved' = the line it named is another file's, asked anew by a card · 'deeper' = given, from below the topmost cards it
  *  named: this file has not those · 'bare' = given, but for the cards kept beside the list · 'refused' = the file could not be read (its storage did not answer, its machine did not) · 'none' = the hub knows of no file, or of nothing above the list · 'lost' = the file has
  *  none of the cards the page named, whatever let them go. Of two that are true of one page the first is said. ABOVE A CUT the last is a fault of the cut's; the two before it may pass (a storage that did not answer; a fork whose file is not written yet), and are one when the same
  *  conversation meets them again AGAIN_MS later with no page given in between */
@@ -357,7 +359,7 @@ const PAGES = Object.freeze({ late: 'by the short road (their file was not read 
 const millions = (n) => `${Math.round(n / 104857.6) / 10} M`, ms1 = (n) => Math.round(n * 10) / 10;
 /** a word of `stops` or `short` as the line says it, for one who does not know the code; one that is not here is a refusal of the step's own (src/server/history-floor.js), said as it is */
 const WHY = Object.freeze({ 'other-machine': "another machine's conversation", 'no-record-ids': 'an agent whose records have no ids', 'rewind-out': 'a rewind on its way', 'page-without-the-word': 'open in a page of an older version', 'no-list': 'its messages are not loaded', 'no-stamp': 'where it begins in its file is not known', 'no-file': 'its file is not known',
-  'still-open': 'a message something still waits on', homeless: 'a message of an unknown kind', 'not-in-file': 'a message its file has no record of', 'no-row': 'a message from above the loaded part', 'unread-block': 'a message not read yet', 'other-line': 'a message that stands elsewhere in its file', 'not-read': 'its file was not read in time', 'look-held': 'its file did not answer before, and is not asked again until a read of it was answered', 'file-moved': 'its file was replaced',
+  'still-open': 'a message something still waits on', homeless: 'a message of an unknown kind', 'not-in-file': 'a message its file has no record of', 'no-row': 'a message from above the loaded part', 'unread-block': 'a message not read yet', 'other-line': 'a message that stands elsewhere in its file', 'not-a-record-start': 'a place where its file begins no message', 'not-read': 'its file could not be read', 'look-held': 'its file did not answer before, and is not asked again until a read of it was answered', 'file-moved': 'its file was replaced',
   'no-place': 'no place to begin the list at', little: 'too little would go', busy: 'the end of a turn asks for the same lines', slow: 'a step was slow and none smaller could be made', unsent: 'the search index has not its messages yet', resting: 'tried in vain a while ago', changed: 'it changed meanwhile', threw: 'an error' });
 const said = (words) => Object.entries(words).sort((a, b) => b[1] - a[1]).map(([w, n]) => `${WHY[w] || w} (${n})`).join(', ') || 'nothing';
 /** THE HOUR's LINE (M = 2^20 characters), or null: nothing to say. No conversation is named in it */
