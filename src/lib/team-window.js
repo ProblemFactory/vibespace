@@ -14,6 +14,7 @@ import { sameConversation, liveIdOf } from '../task-membership.js';
 import { doesNow, formOf, isTeam, limitsFrom, mostFrom, parentsFor, placeNow, turnOf } from './team-model.js';
 import { limitsEditor, mostWords } from './team-limits.js';
 import { cannotLead, teamNo, uiName } from './team-words.js';
+import { usesOf } from './team-uses.js';
 
 const TABS = ['members', 'settings'];
 const LIST_MS = 300;   // a burst of lists is one look
@@ -76,11 +77,14 @@ export function openTeam(app, id, { syncId, tab } = {}) {
   const head = root.querySelector('.team-w-head'), tabs = root.querySelector('.team-w-tabs'), body = root.querySelector('.team-w-body');
   let facts = null, no = null, known = false, turn = 0, closed = false, timer = null, sheet = null;   // `facts`: the hub's answer; `no`: why there is none; `known`: it stood on this page's list, which hears of a new one a moment after the hub's answer; `sheet`: the settings as they are drawn, kept while something else stands there, with what was typed in them
 
+  // what each may use (./team-uses.js), under its line where it was asked for; where it was given by name is that conversation's Properties
+  const uses = usesOf(id, { press, leadOf: () => facts && facts.lead, drawn: (anew) => { if (anew && at === 'members') body._html = null; draw(); }, props: (key) => { const s = rowOf(sidebar, key); if (s) return app.openSessionProps(s, { section: 'may-use' }); return openChatOf(app, key, nameOf(app, facts.members.find((m) => m.key === key) || { key })); } });
+
   // ── what is known ──
   async function read() {
     const mine = ++turn, r = await fetchJson(url(id)); if (closed || mine !== turn) return;
     if (r && r.code === 'no_team' && !task()) { if (!known && !syncId) showToast(teamNo(r), { type: 'error' }); app.wm.closeWindow(win.id); return; }
-    if (r && r.ok) { facts = r.team; no = null; } else no = teamNo(r); draw();
+    if (r && r.ok) { facts = r.team; no = null; uses.only(facts.members.map((m) => m.key)); uses.heard(); } else no = teamNo(r); draw();
   }
   const agents = () => app._nsAgents?.() || [], models = (a) => app.getSessionOptions(a).models || [];
   const live = () => new Map((sidebar._webuiSessions || []).map((s) => [s.id, s]));
@@ -105,12 +109,12 @@ export function openTeam(app, id, { syncId, tab } = {}) {
     if (m.picked) says.push(`<div class="team-w-says">${escHtml(t('You picked its permission mode by hand, and that stands, whatever its lead may do.'))}</div>`);
     if (m.asks) says.push(`<div class="team-w-says">${escHtml(t('It asks you before each step: the mode of its lead is not one its agent has. A mode you pick for it in its chat stands.'))}</div>`);
     if (m.goneOn) says.push(`<div class="team-w-says">${escHtml(t('Its window was cleared and goes on as another conversation of this team.'))}</div>`);
-    const acts = `${s && !away ? (m.runs ? press('stop', t('Stop')) : press('resume', t('Resume'))) : ''}${s || !m.runs ? press('archive', away ? t('Unarchive') : t('Archive')) : ''}${m.runs && !away ? press('lead', facts.lead ? t('Let it lead…') : t('Let it lead')) : ''}`;
-    return `<li class="team-w-m" data-key="${escHtml(m.key)}"><span class="team-dot" data-does="${(!away && does) || 'off'}" aria-hidden="true"></span><div class="team-w-who">${byName(m)}${inWord(does, away, m.runs)}${m.for ? `<div class="team-w-for">${escHtml(m.for)}</div>` : ''}${says.join('')}</div><div class="team-w-acts">${acts}</div></li>`;
+    const acts = `${s && !away ? (m.runs ? press('stop', t('Stop')) : press('resume', t('Resume'))) : ''}${s || !m.runs ? press('archive', away ? t('Unarchive') : t('Archive')) : ''}${m.runs && !away ? press('lead', facts.lead ? t('Let it lead…') : t('Let it lead')) : ''}${uses.button(m)}`;
+    return `<li class="team-w-m" data-key="${escHtml(m.key)}"><span class="team-dot" data-does="${(!away && does) || 'off'}" aria-hidden="true"></span><div class="team-w-who">${byName(m)}${inWord(does, away, m.runs)}${m.for ? `<div class="team-w-for">${escHtml(m.for)}</div>` : ''}${says.join('')}</div><div class="team-w-acts">${acts}</div>${uses.html(m)}</li>`;
   }
   function membersHtml() {
     const lead = facts.members.find((m) => m.lead), rest = facts.members.filter((m) => !m.lead), on = live();
-    const ended = !!lead && !lead.runs, top = lead ? `<div class="team-w-led" data-key="${escHtml(lead.key)}"><span class="badge-team-lead session-card-badge">${escHtml(t('Lead'))}</span>${byName(lead)}${inWord(doing(lead, on), false, lead.runs)}${ended && rowOf(sidebar, lead.key) ? press('resume', t('Resume')) : ''}${press('swap', t('Change the lead…'))}${ended ? `<div class="team-w-says" role="note">${escHtml(t('The lead is stopped: until it runs again, nobody opens, directs or ends the members.'))}</div>` : lead.terminal ? `<div class="team-w-says" role="note">${escHtml(t('The lead runs in a terminal now, and only a chat leads: until it is resumed as a chat, or another one leads, nobody opens, directs or ends the members.'))}</div>` : ''}</div>`
+    const ended = !!lead && !lead.runs, top = lead ? `<div class="team-w-led" data-key="${escHtml(lead.key)}"><span class="badge-team-lead session-card-badge">${escHtml(t('Lead'))}</span>${byName(lead)}${inWord(doing(lead, on), false, lead.runs)}${ended && rowOf(sidebar, lead.key) ? press('resume', t('Resume')) : ''}${press('swap', t('Change the lead…'))}${uses.button(lead)}${ended ? `<div class="team-w-says" role="note">${escHtml(t('The lead is stopped: until it runs again, nobody opens, directs or ends the members.'))}</div>` : lead.terminal ? `<div class="team-w-says" role="note">${escHtml(t('The lead runs in a terminal now, and only a chat leads: until it is resumed as a chat, or another one leads, nobody opens, directs or ends the members.'))}</div>` : ''}${uses.html(lead)}</div>`
       : `<div class="team-w-led team-w-nobody" role="note"><span>${escHtml(t('Nobody leads this team. Its members stay as they are, and nobody opens, directs or ends them until somebody leads.'))}</span>${press('swap', t('Choose a lead…'))}</div>`;
     return `${top}${rest.length ? `<ul class="team-w-list">${rest.map((m) => memberHtml(m, on)).join('')}</ul>` : `<div class="empty-hint">${escHtml(t('No members yet'))}</div>`}<p class="team-w-hint">${escHtml(t('The lead sees to them, and you can do it yourself any time. At most {n} members; archived ones do not count.', { n: facts.limits.most }))}</p>`;
   }
@@ -179,6 +183,7 @@ export function openTeam(app, id, { syncId, tab } = {}) {
     if (name.startsWith('tab-')) return setTab(name.slice(4)); if (name === 'again') return read(); if (name === 'unarchive') return void sidebar._taskUpdate(id, { archived: false }).then(() => read()); if (!facts) return undefined;
     const holds = el.closest('[data-key]'), key = holds && holds.dataset.key;
     if (name === 'back') { const r = await ask(id, '/folders', { folder: holds.dataset.folder, ...(holds.dataset.agent ? { agent: holds.dataset.agent } : {}) }, 'DELETE'); if (!r || !r.ok) showToast(teamNo(r), { type: 'error' }); return read(); }
+    if (name === 'uses' || name.startsWith('use-')) return uses.act(name, el);
     if (name === 'resend') return sheet?.resend(el.closest('[data-of]').dataset.of);
     if ((name === 'swap' || name === 'lead') && task()?.archived) return void showToast(teamNo({ code: 'team_away' }), { type: 'error' });
     if (name === 'swap') return once(() => askLead(app, facts)); if (name === 'lead') return once(() => (facts.lead ? askLead(app, facts, key) : setLead(app, facts, key)));
@@ -194,7 +199,7 @@ export function openTeam(app, id, { syncId, tab } = {}) {
   const look = () => { if (!timer) timer = setTimeout(() => { timer = null; if (closed) return; if (stale || seen() !== was) { stale = false; read(); } draw(); }, LIST_MS); };
   const heard = (msg) => { if (msg.type === 'tasks-updated') { if (touches(msg, id)) read(); else if (metaChanged(msg)) draw(); } else if (msg.type === 'accounts-updated') { stale = true; look(); } else if (['active-sessions', 'user-todos-updated', 'session-status-updated', 'user-state-updated'].includes(msg.type)) look(); };
   app.ws.onGlobal(heard); win._teamTab = setTab; const unhear = sidebar.hearList(look);   // (whoever stops leaves the running ones at once, and comes back as a stopped one with a later list)
-  const before = win.onClose; win.onClose = () => { closed = true; clearTimeout(timer); app.ws.offGlobal(heard); unhear(); before?.(); };
+  const before = win.onClose; win.onClose = () => { closed = true; clearTimeout(timer); uses.drop(); app.ws.offGlobal(heard); unhear(); before?.(); };
   draw(); read(); return win;
 }
 

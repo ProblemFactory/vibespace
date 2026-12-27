@@ -62,6 +62,7 @@ function create({
   groupName = (g) => (g && (g.title || g.name)) || str(g && g.id), noAgentOf = () => false, browserKeyOf = () => '', grants = null,
   doors = {}, log = () => { }, lineageOf = null,   // lane lg-group-parents: the Task Group store's ONE lineage reader (ids → ancestors)
   groupTitleOf = () => null,   // row B-0848: a Task Group's title by its id (rowName)
+  teamWays = () => null,   // row B-5418: (key) => (answer) => by what of its team a conversation has it (src/server/team-press.js ways); null: it is in none
   ticks = null,   // row B-604a: the payer of what was ticked (src/server/start-ticks.js): shown, act
   signInNoticeOf = harnessSignInNotice,   // B-5b8a: backend → can its conversations meet the sign-in notice here (the harness's own declaration)
 } = {}) {
@@ -201,8 +202,10 @@ function create({
     const fr = await factsOf(key, opts);
     if (!fr.ok) return fr;
     const t0 = process.hrtime.bigint();
-    const { answers, accounts, parts } = answersOf(fr.facts);
-    const view = M.viewOf({ facts: fr.facts, answers, accounts });
+    const { answers, accounts, parts } = answersOf(fr.facts), way = teamWays(fr.facts.key);   // row B-5418: a place in a team lets one in as its own name does: what the list calls «itself» is only what the person gave that one by name
+    const of = (a) => { const w = way(a); return !w || w.by === 'user' ? a : w.by === 'group' ? { ...a, via: 'group', groupId: w.id } : w.by === 'everyone' ? { ...a, via: 'everyone' } : { ...a, via: 'team', team: w }; };
+    const view = M.viewOf({ facts: fr.facts, answers: way ? answers.map((a) => (a.ok === true && M.VIA[a.via] === 'self' && a.via !== 'own' ? of(a) : a)) : answers,
+      accounts: way ? accounts.map((a) => (a.state === 'team' ? { ...a, team: way({ door: 'channel-reach', resource: `account:${a.id}`, name: a.label, ok: true }) } : a)) : accounts });
     // the loop's hold = the facts' own lookup (a sweep's wait is the sessions route's, not this answer's) + every part
     const total = ms(t0) + (fr.ms || 0);
     if (total > BUDGET_MS) log(`[may-use] ${key}: the answer held the loop ${total.toFixed(1)} ms (budget ${BUDGET_MS}) — ${Object.entries(parts).map(([k, v]) => `${k} ${v.ms.toFixed(1)}`).join(', ')}`);

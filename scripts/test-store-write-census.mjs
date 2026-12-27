@@ -1628,6 +1628,8 @@ console.log('⑨ the Task Groups store: a store that could not be read is never 
           ["src/agent-routes.js", "{ groups: msgGroupsAnswer(c.ge.listFor(c.cid)) }", 1, "answer"],
           ["src/browser-login.js", "{ conversationKey: BY_WHAT_PROBE, groupIds: [m[1]]", 1, "named"],
           ["src/exit-proxy.js", "{ groups: false }", 1, "other"],
+          ["src/server/channels-access.js", "{ groups, inherited }", 1, "narrows"],   // row B-5418: a member's lists without the team whose lead keeps that one chat from it; the asker's own fact goes on beside them
+          ["src/server/channels-access.js", "{ ...x, groups, inherited }", 1, "narrows"],   // the same: its fact is in `...x`
           ["src/routes/automation.js", "{ sessions: [], groups: [] }", 1, "answer"],
           ["src/routes/browser-trace.js", "{ key: u.browserKey, sessionId: u.sessionId, name:", 1, "answer"],
           ["src/routes/browser.js", "{ session: s, sessionId: id, browserKey: s._browse", 1, "user"],

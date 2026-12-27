@@ -60,12 +60,12 @@ console.log('⑦ a browser that is held');
   };
   { const k = kept(false), r = kept(true); ok(same(k, { heard: [T, 'one'], left: ['lead', 'out'] }), '⑦ the browser that the team\'s group has is kept from a member while that one holds it: it loses it at once and is told, and nobody else', k); ok(same(r, { heard: [T], left: ['lead', 'one', 'out'] }), '⑦ RED (that member\'s list does not say it): it goes on in it', r); }
   const KF = 'src/server/browser-keeper.js', red = scene(keeperOf(mutantCopies('team-doors', REPO).load(KF, anchored(fs.readFileSync(path.join(REPO, KF), 'utf8'), 'if (!row || !(p.grantUse.places || [...row.to, ...row.except]', 'if (!row || !([...row.to, ...row.except]', 'only a Task Group is looked at'), 'no-team'), 'browser-red')); ok(same(red.after, ['lead', 'one', 'out']), 'RED (only a list that names a Task Group is looked through again): they go on in it', red);
-  const own = (use) => src('browser-stuck.js').siteResetOwn({ use, me: bk('lead'), others: 0 }), to = (l) => { put(DOORS['browser-profile'], l); return own(B.whoMayUse(keeper.profile(PROFILE))); };
-  tasks.setTeamLead(T, key(WHO.lead)); ok(to([conv('lead')]) === true && to([conv('lead'), share('one', 'lead')]) === false, '⑦ what it has kept of a site is its own to clear while nobody else may use the browser; shared in the team it is not');
+  const own = (use) => src('browser-stuck.js').siteResetOwn({ use, me: bk('lead'), others: 0 }), to = (l) => { put(DOORS['browser-profile'], l); return own(src('browser-profiles.js').whoMayUse(keeper.profile(PROFILE))); };
+  tasks.setTeamLead(T, key(WHO.lead)); { const mine = { kind: 'conversation', key: bk('lead') }, alone = to([mine]), shared = to([mine, share('one', 'lead')]); ok(alone === true && shared === false, '⑦ what it has kept of a site is its own to clear while nobody else may use the browser; shared in the team it is not', { alone, shared }); }
 }
 console.log('⑧ one login of a site');
 {
-  const setAt = (res, to) => { const r = real.set('browser-login', res, { to, except: [] }); if (!r.ok) throw new Error(`${res}: ${r.code}`); }, users = (w) => ['alice', 'bob'].map((u) => loginAsk(w, u)).join(' ');
+  const setAt = (res, to) => { const r = real.set('browser-login', res, { to, except: [], removePlaces: (real.rowsFor('browser-login', res)[0] || { to: [] }).to.map(GM.principalKey) }); if (!r.ok) throw new Error(`${res}: ${r.code}`); }, users = (w) => ['alice', 'bob'].map((u) => loginAsk(w, u)).join(' ');
   setAt(`${SITE}#*`, [conv('lead')]); setAt(`${SITE}#alice`, [share('one', 'lead')]);
   const shared = [users('lead'), users('one')], first = real.heldRows; let near; real.heldRows = (d, r) => first(d, r); try { near = users('one'); } finally { real.heldRows = first; }
   setAt(`${SITE}#*`, [conv('out')]); const taken = users('one');
@@ -77,6 +77,7 @@ console.log('⑨ one chat of an account');
 {
   const at = (res, to) => { const r = real.set('channel-reach', res, { to: to.map((e) => ({ level: 'visible', authority: 'draft', ...e })), except: [] }); if (!r.ok) throw new Error(`${res}: ${r.code} ${r.error}`); }, ACCOUNT = `account:${FEED}`, CHAT = `conversation:${FEED}/${OPS}`, both = async (w) => `${await reads(w)} ${await reads(w, NEWS)}`;
   const send = { authority: 'send' }, how = (w) => { const c = channels.listFor(asker(w)).conversations.find((x) => x.key === `${FEED}/${OPS}`); return c ? c.authority : NO; }, sent = async (w) => { const r = await channels.propose(asker(w), FEED, OPS, { text: `a word of ${w}`, why: 'x' }); return r.proposal ? r.proposal.state : `? ${r.code}`; };
+  const direct = await channels.setAccountPolicy(FEED, 'direct'); if (!direct.ok) throw new Error(`NOT FORMED: the account that sends at once: ${J(direct)}`);
   at(ACCOUNT, [{ ...conv('lead'), ...send }]); at(CHAT, [{ ...share('one', 'lead'), ...send }]);
   ok(same([await both('lead'), await both('one'), await both('two')], ['in in', 'in no', 'no no']), '⑨ whoever has the whole account shares one chat of it: that one, and no other', [await both('lead'), await both('one'), await both('two')]);
   const first = real.heldRows; real.heldRows = (d, r) => first(d, r); let near; try { near = await both('one'); } finally { real.heldRows = first; } ok(near === 'no no', '⑨ RED (only the chat\'s own row is asked whether the giver has it): the share gives nothing', near);
@@ -84,7 +85,7 @@ console.log('⑨ one chat of an account');
   ok(asLead[0] === 'send' && same(asOne, asLead) && drafts[0] === 'draft' && drafts[1] !== asOne[1], '⑨ a share that lets it send sends as its giver does, with nobody asked; one that says «draft» waits for the person', { asLead, asOne, drafts });
   at(CHAT, [conv('lead'), { ...share('one', 'lead'), ...send }]); ok(how('lead') === 'draft' && how('one') === 'draft', '⑨ the giver may send all over the account and only draft in this chat: so does whom it shares this chat with', { lead: how('lead'), one: how('one') });
   at(CHAT, [{ ...conv('lead'), ...send }, { ...share('one', 'lead'), ...send }, conv('one')]); ok(how('one') === 'draft', '⑨ the person\'s own line for the member, «draft», stands before what is shared with it', how('one'));
-  const rule = await channels.setGrain(FEED, { kind: 'pattern' }, { pattern: { match: 'any', rules: [{ kind: 'title', value: 'Ops' }] }, access: [] }), RULE = `rule:${rule.grain && rule.grain.id}`; if (!rule.ok || !rule.grain) throw new Error(`NOT FORMED: a rule: ${J(rule).slice(0, 300)}`);
+  const rule = await channels.setGrain(FEED, { kind: 'pattern' }, { pattern: { match: 'any', rules: [{ kind: 'title', value: 'Ops' }] }, access: [{ principal: { kind: 'agent', id: WHO.out }, authority: 'draft' }] }), RULE = `rule:${rule.grain && rule.grain.id}`; if (!rule.ok || !rule.grain) throw new Error(`NOT FORMED: a rule: ${J(rule).slice(0, 300)}`);
   at(CHAT, []); at(RULE, [post]); at(ACCOUNT, [conv('out')]); const byRule = [await both('lead'), await both('one'), await both('out')]; tasks.setTeamLead(T, key(WHO.two)); const next = [await both('lead'), await both('two')]; tasks.setTeamLead(T, key(WHO.lead));
   ok(same(byRule, ['in no', 'no no', 'in in']) && same(next, ['no no', 'in no']), '⑨ a rule that names whoever leads: the chats it matches, and the next lead has them at once', { byRule, next });
   // ⑫ the team has the account, and its lead keeps one chat of it, or the account, from one member

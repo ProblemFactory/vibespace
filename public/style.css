@@ -5433,8 +5433,15 @@ label.mounts-conf-row { display: flex; flex-direction: row; align-items: center;
 .team-w-does { margin-left: 8px; color: var(--text-dim); }
 .team-w-for, .team-w-says { margin-top: 3px; color: var(--text-secondary); overflow-wrap: anywhere; }
 .team-w-says { color: var(--yellow, #e5c07b); }
-.team-w-led > .team-w-says { flex-basis: 100%; margin-top: 0; }
+.team-w-led > .team-w-says, .team-w-led > .team-w-use { flex-basis: 100%; margin-top: 0; }
 .team-w-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
+.team-w-use { grid-column: 1 / -1; flex-basis: 100%; min-width: 0; margin: 4px 0 2px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: color-mix(in srgb, var(--text) 3%, transparent); }
+.team-w-things { list-style: none; margin: 0; padding: 0; }
+.team-w-things li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; min-height: 26px; padding: 3px 0; border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
+.team-w-things li:last-child { border-bottom: 0; }
+.team-w-thing { overflow-wrap: anywhere; }
+.team-w-by { color: var(--text-secondary); overflow-wrap: anywhere; }
+.team-w-share { display: flex; align-items: center; gap: 7px; cursor: pointer; }
 .team-w-hint { margin: 12px 0 0; color: var(--text-dim); font-size: 11px; line-height: 1.5; }
 .team-w-set { display: flex; flex-direction: column; gap: 12px; max-width: 640px; }
 .team-w-f { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
@@ -5451,12 +5458,16 @@ label.mounts-conf-row { display: flex; flex-direction: row; align-items: center;
 @container (max-width: 520px) {
   .team-w-m { grid-template-columns: 10px minmax(0, 1fr); }
   .team-w-acts { grid-column: 2; justify-content: flex-start; }
+  .team-w-things li { grid-template-columns: minmax(0, 1fr) auto; }
+  .team-w-things .team-w-by { grid-column: 1; }
+  .team-w-things .agent-btn { grid-column: 2; grid-row: 1 / span 2; }
   .team-lim-two { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 768px), (pointer: coarse) and (max-width: 1023px) {
   .ns-dialog .team-lim-two { grid-template-columns: minmax(0, 1fr); }
   .team-fold, .team-go { min-height: 44px; padding: 0 6px; font-size: 13px; }
   .team-row .badge-team-news::after { content: ''; position: absolute; inset: -15px -4px; }
+  .team-w-share { min-height: 44px; font-size: 14px; }
   .team-w .agent-btn, .team-w-name, .team-w-ask select, .team-w input[type="text"], .team-w input[type="number"], .team-w select, .team-lim-chip, .team-lim .ns-seg button, .team-lim-on, #ns-what button, .ns-team-led .agent-btn { min-height: 44px; font-size: 14px; }
 }
 /* A team's talk window (src/lib/team-talk.js): the rooms at the left, the open one at the right; in a narrow window one of the two at a time. A room that is not open keeps its place and its size, out of sight and out of reach */

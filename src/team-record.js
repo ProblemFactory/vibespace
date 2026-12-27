@@ -121,7 +121,7 @@ function read(raw, sessions = []) {
 }
 
 /** WHAT THIS TEAM KEEPS FROM ONE OF IT, by any of the names it goes by (`keys`) → [{ door, resource } | null: everything]. Asked at every judgment of a live member, so it reads these rows alone. Whoever leads is kept from nothing; a list that is no list keeps everything */
-function keptFrom(raw, sessions, keys) {
+function thingsKept(raw, sessions, keys) {
   const l = isObj(raw) ? raw.notFor : undefined, is = (k) => keys.some((x) => x && sameConversation(k, x)); if (l === undefined || l === null || (Array.isArray(l) && !l.length)) return [];
   if (keyOk(raw.lead) && onList(sessions, raw.lead) && is(raw.lead)) return [];
   return Array.isArray(l) ? rows(l, notRow).filter((r) => r.shares === undefined && is(r.key)).map((r) => (r.all ? null : { door: r.door, resource: r.resource })) : [null];
@@ -253,4 +253,4 @@ const REFUSALS = Object.freeze({
   team_no_parent: '«{team}» is a team: nothing is put under it. Put the team into a Task Group instead',
 });
 
-module.exports = { MOST, ALONE, EFFORTS, ACCOUNTS, MODELS_BY, ACTS, TO_NOBODY, ROWS_MAX, WORDS_MAX, NAMED, REFUSALS, teamsOpen, NOTS_MAX, isTeam, read, keptFrom, mayShare, notsFull, withNot, withoutNot, agentRow, agentLimits, limitsOf, limitsPlan, limitsFacts, fresh, withLead, withLimits, whole, withFolder, withoutFolder, sawSettings, withSettings, withoutSettings, withMember, renamed, movedOn, takesPlace, kept, fromOutside, fromOld, hasOld, laid };
+module.exports = { MOST, ALONE, EFFORTS, ACCOUNTS, MODELS_BY, ACTS, TO_NOBODY, ROWS_MAX, WORDS_MAX, NAMED, REFUSALS, teamsOpen, NOTS_MAX, isTeam, read, thingsKept, mayShare, notsFull, withNot, withoutNot, agentRow, agentLimits, limitsOf, limitsPlan, limitsFacts, fresh, withLead, withLimits, whole, withFolder, withoutFolder, sawSettings, withSettings, withoutSettings, withMember, renamed, movedOn, takesPlace, kept, fromOutside, fromOld, hasOld, laid };

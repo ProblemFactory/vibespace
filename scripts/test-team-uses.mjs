@@ -1,0 +1,100 @@
+#!/usr/bin/env node
+// test-team-uses — WHAT EACH ONE OF A TEAM MAY USE, AS THE PERSON SEES IT AND TAKES IT BACK (row B-5418; the owner's word on teams, 主开发 r18278, lane bl-design; src/server/team-press.js `uses`, `setUse`, `places`, `cutPlace`, `ways`
+// over src/server/team-gives.js; src/routes/teams.js; src/server/may-use.js, the same said in Session Properties). The real press over the real doors (scripts/team-doors-world.mjs): whether a member is let in is asked of each door's own verdict.
+//   ① at every door: the page says by whom one has the thing, and its press takes away a share, and what the lead has as the lead; whoever has it by name keeps it
+//   ② what a Task Group gives is kept from one member and let to it again, over a word of the lead's or a member's too; what the person gave by name, or gives everyone, is not taken there and the answer says so
+//   ③ a member that shares nothing, and shares again
+//   ④ the page of a thing: who has it by a place in a team, whether a share holds now, and one of the places goes; what it could not say it does not say
+//   ⑤ Session Properties says of a thing that comes by the team that it does, and whose it is; what the person gave by name stays «itself»
+//   ⑥ who is no member, a word that means nothing, an act there is not; while the Task Groups are not read; and an agent's token at the doors
+// Run: node scripts/test-team-uses.mjs
+import { anchored } from './scratch.mjs';   // FIRST (B-ba47): the re-home before any of this suite's code
+import fs from 'node:fs';
+import path from 'node:path';
+import { checker } from './lib/check.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
+import { REPO, src, flags, finish, GM, key, WHO, IDS, live, real, grants, tasks, store, teamsNow, T, statusKey, groupsOf, lineageOf, post, share, conv, TEAM, IN, NO, exit, windows, PROFILE, keeper, logins, FEED, OPS, NEWS, channels, reads, automation, minted, given, uses as keyUse, SECRET, sealed, DOORS, asked, is, put } from './team-doors-world.mjs';
+const { ok, report } = checker(), J = JSON.stringify, same = (a, b) => J(a) === J(b), M = mutantCopies('team-uses', REPO), PF = 'src/server/team-press.js', MF = 'src/server/may-use.js', text = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
+
+// the press, as the hub makes it, and the reading of Session Properties beside it
+let locked = false; const shut = src('server/vault-use-grants.js').create({ grants: () => grants, vault: { state: () => 'locked', onLock() { }, macOf: () => null, contentsChanged() { } }, log() { } }), vaultNow = () => (locked ? shut : sealed);
+const doors = { channels: () => channels, browser: () => keeper, logins, vaultUse: vaultNow, automation, exits: () => exit, windows: () => windows }, inGroups = ({ sessionKey }) => { const w = IDS.find((x) => key(WHO[x]) === sessionKey), ids = w ? groupsOf(live.get(`w-${w}`), `w-${w}`) : []; return Object.assign(ids.includes(T) ? [{ id: T, title: 'Harbour works' }] : [], { ids }); };
+const viewer = (Mod, ways) => Mod.create({ activeSessions: live, sessionKeyOf: statusKey, addressableId: (s) => s.claudeSessionId, groupsOf: inGroups, lineageOf, grants, log() { }, doors, ...(ways ? { teamWays: ways } : {}) });
+const mayUse = viewer(src('server/may-use.js'), (k) => press.ways(k)), logged = [];
+const press = src('server/team-press.js').create({ tasks: () => store, sessions: () => live, keyOf: (s) => key(s.claudeSessionId), nameOf: () => null, log: (l) => logged.push(l),
+  shares: { grants: () => grants, teams: teamsNow, answers: (f) => mayUse.answersOf(f), groupName: () => 'Harbour works', doors: { channels: () => channels, vault: vaultNow, connections: () => ({ get: (id) => ({ id, label: 'Gate' }) }), keyOfGrant: (id) => automation.keyOfGrant(id) } } });
+const code = (r) => (r && r.ok ? 'done' : r && r.code), of = (w, id = T) => press.uses(id, { member: key(WHO[w]) }), act = (w, name, what) => press.setUse(T, { member: key(WHO[w]), act: name, ...(what ? { what } : {}) }), lineOf = (r, what) => (r.things || []).find((x) => x.what === what) || null, words = (from) => (from || []).map((s) => `${s.by}${s.name ? ` ${s.name}` : ''}`).join(', ');
+const thingAt = (d) => d.thing || { door: d.row[0], resource: d.row[1] }, wordAt = (d) => `${thingAt(d).door}:${thingAt(d).resource}`, stored = (d) => real.rowsFor(d.row[0], d.row[1])[0] || { to: [] }, POST = GM.principalKey(post), SHARE = GM.principalKey(share('one', 'lead'));
+const none = async () => { for (const d of Object.values(DOORS)) await d.none(); tasks.writeLed(T, 'a trial', (l) => ({ ...l, notFor: [] })); };
+// (the last grant of the key was taken with «nobody»: one of its own for this suite)
+await none(); const KEY2 = minted('Day runs'), GRANT2 = given(KEY2, 'post'); DOORS['automation-key-use'] = { row: ['automation-key-use', GRANT2], thing: { door: 'automation-key-use', resource: KEY2 }, ask: (w) => keyUse(w, KEY2), none: async () => { } };
+const B = DOORS['browser-profile'], BROWSER = `browser-profile:${PROFILE}`, ACCOUNT = `account:${FEED}`, CHAT = `conversation:${FEED}/${OPS}`, at = (res, to) => { const r = real.set('channel-reach', res, { to: to.map((e) => ({ level: 'visible', authority: 'draft', ...e })), except: [] }); if (!r.ok) throw new Error(`${res}: ${r.code}`); };
+
+console.log('① at every door');
+for (const [door, d] of Object.entries(DOORS)) {
+  put(d, [post, share('one', 'lead')]); const what = wordAt(d), first = await asked(d), [lead, one, two] = ['lead', 'one', 'two'].map((w) => lineOf(of(w), what)), page = press.places(thingAt(d));
+  ok(same(first, is(IN, IN, NO)) && !!lead && !!one && words(lead.from) === 'lead' && words(one.from) === 'member Conversation lead' && two === null, `① ${door}: the lead has it as the lead, one member by what the lead shares, and nobody else is said to have it`, { first, lead, one, two });
+  ok(code(page) === 'done' && same(page.places.map((p) => [p.place, p.title, p.lead === true, p.holds]).sort(), [[SHARE, 'Harbour works', false, true], [POST, 'Harbour works', true, undefined]].sort()) && page.places.some((p) => p.toName === 'Conversation one' && p.fromName === 'Conversation lead'), `① ${door}: the page of the thing says both places, each by name`, page);
+  const cut = await act('one', 'cut', what), then = await asked(d), again = await act('one', 'cut', what), last = await act('lead', 'cut', what), after = await asked(d), left = press.places(thingAt(d));
+  ok(code(cut) === 'done' && same(cut.still, []) && same(then, is(IN, NO, NO)) && again.code === 'no_such_thing' && code(last) === 'done' && same(after, is(NO, NO, NO)) && same(left.places, []) && !stored(d).to.length, `① ${door}: the press beside it takes the share away, and beside the lead's what it has as the lead: nothing is left in the row`, { cut, then, again: again.code, last, after, left });
+}
+{
+  put(B, [post, conv('lead'), share('one', 'lead')]); const cut = await act('lead', 'cut', BROWSER); ok(code(cut) === 'done' && words(cut.still) === 'user' && same(await asked(B), is(IN, IN, NO)) && same(stored(B).to.map(GM.principalKey).sort(), [GM.principalKey(conv('lead')), SHARE].sort()), '① the lead\'s place goes, and what the person gave that one by its name stands: it still has the browser, the answer says so, and what it shares holds', { cut, row: stored(B).to });
+}
+
+console.log('② not for this one');
+{
+  await none(); put(B, [TEAM]); const start = lineOf(of('one'), BROWSER), k = await act('one', 'keep', BROWSER), now = await asked(B), page = of('one'), back = await act('one', 'let', BROWSER), after = await asked(B);
+  ok(words(start.from) === 'group Harbour works' && code(k) === 'done' && k.not === true && same(k.still, []) && same(now, is(IN, NO, IN)) && lineOf(page, BROWSER) === null && page.kept.length === 1 && page.kept[0].what === BROWSER && page.kept[0].key === null && code(back) === 'done' && back.lifted === true && words(back.from) === 'group Harbour works' && same(after, is(IN, IN, IN)) && !stored(B).to.some(GM.ofTeam), '② what the team\'s group has is kept from one member and stands under «not for this one»; let to it again, it has it by the group as before, and no share was written', { start, k, now, kept: page.kept, back, after });
+  tasks.writeLed(T, 'a trial', (l) => ({ ...l, notFor: [{ key: key(WHO.one), by: key(WHO.two), at: 1, door: 'browser-profile', resource: PROFILE }] })); const whose = of('one').kept, lifted = await act('one', 'let', BROWSER); ok(whose[0].key === key(WHO.two) && whose[0].by === 'Conversation two' && code(lifted) === 'done' && (await B.ask('one')) === IN, '② a word that a member said is lifted by the person too, and the page says whose it was', { whose, lifted });
+  put(B, [TEAM, conv('one')]); const users = await act('one', 'keep', BROWSER), cut = await act('one', 'cut', BROWSER); ok(code(users) === 'done' && words(users.still) === 'user' && (await B.ask('one')) === IN && cut.code === 'nothing_to_take' && words(cut.from) === 'user', '② what the person gave it by its name is not taken here: it may still use it, and the answer says by what', { users, cut }); await act('one', 'let', BROWSER);
+  put(B, [{ kind: 'everyone' }]); const all = lineOf(of('two'), BROWSER); ok(!!all && words(all.from) === 'everyone', '② what every conversation has is said as that', all);
+  await none(); at(ACCOUNT, [TEAM]); const part = await act('one', 'keep', `channel-reach:${CHAT}`), rooms = [await reads('one'), await reads('one', NEWS)], none1 = await act('one', 'keep', `channel-reach:conversation:${FEED}/no-such-chat`); ok(code(part) === 'done' && same(rooms, [NO, IN]) && none1.code === 'no_such_thing', '② one chat of an account that the team has is kept from it, and no other; a chat that is not there is refused by name', { part, rooms, none1 }); await act('one', 'let', `channel-reach:${CHAT}`);
+}
+
+console.log('③ a member that shares nothing');
+{
+  await none(); put(B, [conv('one'), share('two', 'one')]); const before = await asked(B), off = await act('one', 'shares_nothing'), now = await asked(B), says = of('one').shares, holds = press.places({ door: 'browser-profile', resource: PROFILE }).places[0].holds, on = await act('one', 'shares'), after = await asked(B);
+  ok(same(before, is(NO, IN, IN)) && code(off) === 'done' && same(now, is(NO, IN, NO)) && says === false && holds === false && code(on) === 'done' && same(after, before) && of('one').shares === true, '③ what it had shared holds no more, its page and the browser\'s say so, and pressed again all is as before', { before, off, now, says, holds, on, after });
+  ok(same(of('one').gave.map((g) => [g.what, g.toName]), [[BROWSER, 'Conversation two']]), '③ …and its page says what it lets others use', of('one').gave);
+}
+
+console.log('④ the page of a thing');
+{
+  await none(); put(B, [conv('lead'), share('one', 'lead'), share('two', 'one')]); const P = { door: 'browser-profile', resource: PROFILE }, holds = () => press.places(P).places.map((p) => [p.toName, p.holds]), chain = holds(); put(B, [conv('out')]); const dead = holds();
+  ok(same(chain, [['Conversation one', true], ['Conversation two', true]]) && same(dead, [['Conversation one', false], ['Conversation two', false]]) && same(await asked(B), is(NO, NO, NO, IN)), '④ a share, and one that hangs on it: both hold; the lead has the browser no more: both still stand in the row, and the page says that neither gives anything', { chain, dead });
+  const one = await press.cutPlace({ ...P, place: GM.principalKey(share('two', 'one')) }), twice = await press.cutPlace({ ...P, place: GM.principalKey(share('two', 'one')) }), not = await press.cutPlace({ ...P, place: GM.principalKey(conv('out')) }); ok(code(one) === 'done' && twice.already === true && not.code === 'bad_args' && same(stored(B).to.map(GM.principalKey).sort(), [GM.principalKey(conv('out')), SHARE].sort()), '④ one place goes by its name, the person\'s own line is none of them', { one, twice, not: not.code, row: stored(B).to });
+  flags.unread = true; const unread = press.places(P); flags.unread = false; ok(unread.code === 'TASK_GROUPS_UNREAD', '④ while the Task Groups are not read nothing is said of a team', unread);
+  // the shares stand, and nobody can say now who is of the team: not «no»
+  const lost = src('server/team-gives.js').create({ person: true, where: () => ({ ok: false }), memberOf: () => ({ ok: false }), called: (k) => k, grants: () => grants, teams: () => { throw Object.assign(new Error('not read'), { code: 'TASK_GROUPS_UNREAD' }); }, doors: {} }).places(P); ok(lost.ok && lost.places.length === 1 && lost.places[0].holds === null, '④ …and a share of which nobody can say it now is not said to give nothing', lost);
+  put(DOORS['vault-use'], [post]); locked = true; const v = await press.cutPlace({ ...thingAt(DOORS['vault-use']), place: POST }), told = of('lead').unknown, cut = await act('lead', 'cut', wordAt(DOORS['vault-use'])); locked = false; ok(v.code === 'vault_locked' && same(told, [{ door: 'vault-use', code: 'vault_locked' }]) && cut.code !== undefined && cut.ok === false && stored(DOORS['vault-use']).to.length === 1, '④ while the vault is locked nothing of it changes, by that name', { v, told, cut });
+  const all = real.set('browser-profile', PROFILE, { to: [], except: [] }); ok(all.ok && same(press.places(P).places, []), '④ a list that the person empties to «nobody» has no place left either', press.places(P));
+}
+
+console.log('⑤ Session Properties');
+{
+  await none(); put(B, [post, share('one', 'lead')]); at(ACCOUNT, [conv('lead'), share('one', 'lead')]); const V = async (w, U = mayUse) => { const r = await U.viewFor(key(WHO[w])), k = (n) => (r.view.kinds.find((x) => x.kind === n) || {}), b = (k('browser').profiles || []).find((x) => x.resource === PROFILE), a = (k('channels').accounts || []).find((x) => x.account.id === FEED); return { browser: b ? [b.state, b.via, ...(b.team ? [b.team.by, b.team.name || ''] : [])] : null, account: a ? [a.account.state, ...(a.account.team ? [a.account.team.by, a.account.team.name || ''] : [])] : null }; };
+  const lead = await V('lead'), one = await V('one'), two = await V('two'); ok(same(lead, { browser: ['ok', 'team', 'lead', ''], account: ['own'] }) && same(one, { browser: ['ok', 'team', 'member', 'Conversation lead'], account: ['team', 'member', 'Conversation lead'] }) && (two.browser === null || two.browser[0] !== 'ok') && (two.account === null || two.account[0] !== 'team'), '⑤ a browser that one has as the lead, one that another shares, and a shared account: each says that it comes by the team and whose it is', { lead, one, two });
+  const plain = await V('one', viewer(src('server/may-use.js'), null)); ok(plain.browser[1] === 'self', '⑤ RED (nobody asks by what of its team): the page calls it the conversation\'s own, and offers to untick what is not there', plain);
+  put(B, [conv('one'), TEAM]); const own = await V('one'), group = await V('two'); ok(same(own.browser, ['ok', 'self']) && same(group.browser, ['ok', 'group']), '⑤ the person\'s own word for that one stays «itself», and a Task Group\'s is said as before', { own, group });
+  const R = M.load(MF, anchored(text(MF), "return !w || w.by === 'user' ? a :", 'return !w ? a :', 'its-own-word'), 'its-own-word'), red = await V('one', viewer(R, (k) => press.ways(k))); ok(red.browser[1] === 'team', '⑤ RED (what the person gave it by name is not told from the team\'s): it is said to come by the team, and its own tick is gone', red);
+  const rows = (await import(`file://${path.join(REPO, 'src/lib/new-session-model.js')}`)).keyRowsOfView, keyLine = async (w) => { const r = await mayUse.viewFor(key(WHO[w])); return rows([{ id: KEY2, name: 'Day runs', scopes: [], grants: [] }], r.view.kinds.find((x) => x.kind === 'keys').rows)[0]; };
+  put(DOORS['automation-key-use'], [post]); const k = await keyLine('lead'); ok(k.reached === true && k.via.kind === 'team' && k.via.team.by === 'lead' && !k.own.length, '⑤ an automation key that comes by the team is no tick of that one\'s own', k);
+  tasks.unbind(T, key(WHO.two), { by: 'person' }); ok(press.ways(key(WHO.two)) === null && press.ways(key(WHO.out)) === null, '⑤ a conversation of no team has nothing by one'); tasks.bind(T, key(WHO.two), { by: 'person' });
+}
+
+console.log('⑥ what is refused');
+{
+  await none(); put(B, [TEAM]); const no = [press.uses(T, { member: key(WHO.out) }), press.uses(T, {}), press.uses('T-none', { member: key(WHO.one) }), await press.setUse(T, { member: key(WHO.out), act: 'keep', what: BROWSER }), await act('one', 'constructor', BROWSER), await act('one', 'give', BROWSER), await act('one', 'keep', 'browser-profile:bp-0000dead'), await act('one', 'keep'), press.places({ door: 'group-visibility', resource: 'x' }), press.places({ door: 'exit' })].map(code);
+  ok(same(no, ['no_member', 'no_member', 'no_team', 'no_member', 'bad_args', 'bad_args', 'no_such_thing', 'what_missing', 'bad_args', 'bad_args']) && !tasks.ledOf(T).notFor.length && same(await asked(B), is(IN, IN, IN)), '⑥ somebody of no team, an act there is not, a thing there is not: refused by name, and nothing is written', no);
+  flags.unread = true; const dark = [press.uses(T, { member: key(WHO.one) }), await act('one', 'keep', BROWSER)].map(code); flags.unread = false; ok(same(dark, ['TASK_GROUPS_UNREAD', 'TASK_GROUPS_UNREAD']), '⑥ while the Task Groups are not read: that, and no «nobody»', dark);
+  const routes = {}; src('routes/teams.js').registerTeamRoutes(Object.fromEntries(['get', 'post', 'delete'].map((m) => [m, (p, h) => { routes[`${m.toUpperCase()} ${p}`] = h; }])), { teams: press, asks: {} });
+  const PAGE = { host: 'hub.test', origin: 'http://hub.test', 'sec-fetch-site': 'same-origin' }, ask = (name, { body = {}, query = {}, headers = PAGE } = {}) => new Promise((done) => { let c = 200; const res = { set() { }, status: (x) => { c = x; return res; }, json: (o) => done({ code: c, o }) }; routes[name]({ headers, params: { id: T }, body, query, method: name.split(' ')[0] }, res); });
+  const one = key(WHO.one), seen = await ask('GET /api/teams/:id/uses', { query: { member: one } }), gone = await ask('POST /api/teams/:id/uses', { body: { member: one, act: 'cut', what: BROWSER } }), kept = await ask('POST /api/teams/:id/uses', { body: { member: one, act: 'keep', what: BROWSER } }), who = await ask('GET /api/teams/:id/uses', { query: { member: key(WHO.out) } }), list = await ask('GET /api/teams/places', { query: { door: 'browser-profile', resource: PROFILE } }); put(B, [post]); const cut = await ask('DELETE /api/teams/places', { body: { door: 'browser-profile', resource: PROFILE, place: POST } });
+  ok(seen.code === 200 && lineOf(seen.o, BROWSER) !== null && kept.code === 200 && kept.o.not === true && gone.code === 404 && gone.o.code === 'nothing_to_take' && who.code === 404 && list.code === 200 && same(list.o.places, []) && cut.code === 200 && !stored(B).to.some(GM.ofTeam), '⑥ the person\'s page at the doors: each answer with its number', { seen: seen.code, kept, gone, who: who.code, list, cut });
+  put(B, [TEAM, post]); await act('one', 'let', BROWSER); const agent = { ...PAGE, authorization: 'Bearer vsst_agent' }, shutOut = [await ask('GET /api/teams/:id/uses', { query: { member: one }, headers: agent }), await ask('POST /api/teams/:id/uses', { body: { member: one, act: 'keep', what: BROWSER }, headers: agent }), await ask('GET /api/teams/places', { query: { door: 'browser-profile', resource: PROFILE }, headers: agent }), await ask('DELETE /api/teams/places', { body: { door: 'browser-profile', resource: PROFILE, place: POST }, headers: agent })];
+  ok(shutOut.every((r) => r.code === 403 && !r.o.things && !r.o.places) && !tasks.ledOf(T).notFor.length && stored(B).to.some((e) => e.kind === 'post'), '⑥ an agent\'s token is refused at each of the four: it reads nothing and changes nothing', shutOut.map((r) => [r.code, r.o.code]));
+  ok(logged.length > 0 && !logged.some((l) => l.includes(PROFILE) || /Conversation/.test(l)), '⑥ the hub\'s own log says that something was changed, never of whom or what', logged.slice(0, 4));
+}
+await finish();
+report();

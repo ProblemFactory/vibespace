@@ -232,7 +232,7 @@ console.log('⑪ not for this one');
   ok(has(acct, CHAT) && has(dash, ACCT), 'RED (the row is asked for itself alone): the account lets it into the very chat that is kept from it, and a row with no name into everything');
   const wide = [acct], near = row([share(A, L, SEEN)], [], 'channel-reach', 'conversation:lark-1/c1'), by = (thing, H2 = H) => { const w = keep(thing), rows = H2.heldRows(near, w, { wider: wide, parts: wide.map((r) => r.resource) }); return GM.admits(rows, w.ask(A), things('lark-1/c1')).ok; };
   ok(!by(CHAT) && !by(ACCT) && by(OTHER), 'the lead\'s own share of one chat, by the account it has: nothing for the one that this chat, or the account, is kept from');
-  ok(same(GM.groupsAt(['T', 'G', GM.markNot('T', CHAT)], things('lark-1/c1')), ['G', GM.markOut('T')]) && same(GM.groupsAt(['T', GM.markNot('T', CHAT)], things('lark-1/c2')), ['T']), 'a list for a judge that cannot be told the thing: that group gives nothing and leaves out all the same');
+  ok(same(GM.groupsAt(['T', 'G', GM.markNot('T', CHAT)], things('lark-1/c1')), ['G', GM.markOut('T')]) && same(GM.groupsAt(['T', GM.markNot('T', CHAT)], things('lark-1/c2')), ['T', GM.markNot('T', CHAT)]), 'a list for a judge that cannot be told the thing: that group gives nothing and leaves out all the same; asked about another thing it is the list as it was');
   // …red
   const RM = MK.load(MF, anchored(text(MF), "if (nots.some((ids) => ids.has(e.id))) kept = kept || e; else hits.push(e);", 'hits.push(e);', 'the mark is not read'), 'mark-unread'), loose = ALL.filter((k) => RM.admits(cases[0][1], cases[0][2].ask(k)).ok);
   ok(same(loose, [L, A, B, C]), 'RED (the judge does not read the mark): the member has it as the others do', loose);

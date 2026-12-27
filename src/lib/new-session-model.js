@@ -275,14 +275,14 @@ export function keyRowsOfView(keys = [], rows = []) {
     const ofKey = rs.filter((r) => String(r.detail.keyId) === String(k.id));
     const ok = ofKey.filter((r) => r.state === 'ok');
     const own = ok.filter((r) => r.via === 'self').map((r) => String(r.resource));
-    const g = own.length ? null : ok.find((r) => r.via === 'group') || ok.find((r) => r.via === 'everyone') || null;
+    const g = own.length ? null : ok.find((r) => r.via === 'team') || ok.find((r) => r.via === 'group') || ok.find((r) => r.via === 'everyone') || null;
     const lg = g ? (Array.isArray(k.grants) ? k.grants : []).find((x) => x && String(x.id) === String(g.resource)) : null;
     const waits = !own.length && !g && ofKey.some((r) => r.state === 'closed' && r.code === 'fork_pending');
     const ex = own.length || g || waits ? null : ofKey.find((r) => r.state === 'excepted') || null;
     const unknown = own.length || g || waits || ex ? null : ofKey.find((r) => r.state === 'unknown') || null;
     out.push({
       id: String(k.id), name: String(k.name || k.id), scopes: Array.isArray(k.scopes) ? k.scopes.map(String) : [],
-      reached: !!g, via: g ? (g.via === 'group' ? { kind: 'group', id: String(g.groupId || '') } : { kind: 'everyone' }) : null,
+      reached: !!g, via: g ? (g.via === 'team' ? { kind: 'team', team: g.team } : g.via === 'group' ? { kind: 'group', id: String(g.groupId || '') } : { kind: 'everyone' }) : null,
       except: lg && Array.isArray(lg.except) ? lg.except.filter((p) => p && p.kind && (p.key || p.id)) : [],
       left: ex ? (ex.except && ex.except.kind ? { ...ex.except } : { kind: 'conversation' }) : null, own, unknown: unknown ? String(unknown.code || 'unknown_shape') : null, waits,
     });

@@ -1,5 +1,5 @@
 // team-doors-world: ONE TEAM BEFORE THE REAL DOORS (row B-5418, lane bl-design): the Task Group store, the live conversations, the one store of the grants, and the nine doors whose rows may name a place in a team, each
-// with its own engine. Shared by test-team-rights-doors (what a share does at each door) and test-team-gives (the verbs that write one). `flags` = what is wrong with the reading for a while; `world.finish()` = every engine is ended.
+// with its own engine. Shared by test-team-rights-doors (what a share does at each door), test-team-gives (the verbs that write one) and test-team-uses (what the person sees of it). `flags` = what is wrong with the reading for a while; `world.finish()` = every engine is ended.
 import { scratchDir } from './scratch.mjs';   // FIRST (B-ba47)
 import fs from 'node:fs';
 import path from 'node:path';

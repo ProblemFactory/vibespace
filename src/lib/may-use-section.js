@@ -15,7 +15,7 @@ import { escHtml, fetchJson, showToast, getStateSync } from './utils.js';
 import { t, resolveLang } from './i18n.js';
 import { UI_ICONS } from './icons.js';
 import { sessionDisplayName } from '../session-name.js';
-import { provRow, accLine, doorBtn, grantedAccountHtml, tickAccountHtml, authWords, keyRowHtml, leftOutWords, pressHold } from './may-use-rows.js';
+import { provRow, accLine, doorBtn, grantedAccountHtml, teamAccountHtml, teamWayWords, tickAccountHtml, authWords, keyRowHtml, leftOutWords, pressHold } from './may-use-rows.js';
 import { archivedNamed } from './task-delete-words.js'; // row B-96a4: an archived or a deleted group in a grant
 import { groupReach, keyRowsOfView } from './new-session-model.js';
 import { openVaultWindow } from './vault-window.js';
@@ -65,7 +65,7 @@ export function mountMayUse(app, getRef, { onPainted = null } = {}) {   // onPai
 
   // ── how a row admits, in words ──
   function how(r) {
-    if (r.state === 'ok') return r.via === 'self' ? t('itself') : r.via === 'group' ? t('through Task Group {name}', { name: quoted([groupNameOf(app, r.groupId, st.data)]) }) : t('all agents');
+    if (r.state === 'ok') return r.via === 'self' ? t('itself') : r.via === 'team' ? teamWayWords(r.team) : r.via === 'group' ? t('through Task Group {name}', { name: quoted([groupNameOf(app, r.groupId, st.data)]) }) : t('all agents');
     if (r.state === 'request') return t('may ask for it — the request comes to you');   // a reach row at «may request»: never «may see»
     if (r.state === 'excepted') return leftOutWords(r.except, { exceptName, archivedName });
     if (r.state === 'closed') return r.code === 'fork_pending' ? t('not until this copy’s own conversation is known') : t('not open to this conversation');   // B-e630: its door («Who can use it») is on the row
@@ -128,6 +128,7 @@ export function mountMayUse(app, getRef, { onPainted = null } = {}) {   // onPai
       const a = x.account;
       let top;
       if (a.state === 'granted') top = grantedAccountHtml(a, { groupNameOf: (id) => groupNameOf(app, id, st.data), exceptName, quoted });
+      else if (a.state === 'team') top = teamAccountHtml(a);
       else if (a.state === 'own' || a.state === 'none') top = tickAccountHtml(a, { ticked: a.state === 'own', words: [t('Given to this conversation itself · {authority} — untick to take it back', { authority: authWords(a.authority) }), t('Not given — tick to let this conversation see it (draft only)')] });
       else top = `<div class="ns-acc ns-acc-out" data-acc-row="${escHtml(a.id)}"><span></span><span class="ns-acc-n"><span class="ns-chan-k">${escHtml(a.vendor || a.kind)}</span>${escHtml(a.label)}</span><span class="ns-pv-via dim">${escHtml(a.state === 'excepted' ? leftOutWords(a.exceptedBy, { exceptName, archivedName }) : t('unknown — its Task Groups could not be read'))}</span><span class="ns-acc-end">${doorBtn('chan', t('Channels window'), `data-acc="${escHtml(a.id)}"`)}</span></div>`;
       const chanDoor = doorBtn('chan', t('Channels window'), `data-acc="${escHtml(a.id)}"`);
@@ -139,7 +140,7 @@ export function mountMayUse(app, getRef, { onPainted = null } = {}) {   // onPai
       ].join('');
       return top + (kids ? `<div class="mu-kids">${kids}</div>` : '');
     }).join('') + ch.orphans.rows.map((r) => line(r)).join('') + moreOf(ch.orphans, doorBtn('chan', t('Channels window')));   // the rows of an account no longer listed: the same three-way count as every kind
-    const chanCount = ch.accounts.filter((x) => x.account.state === 'granted' || x.account.state === 'own').length;
+    const chanCount = ch.accounts.filter((x) => ['granted', 'own', 'team'].includes(x.account.state)).length;
     res.push({ key: 'chan', data: 'data-row="chan"', icon: ic('chat'), name: t('Channels'), what: t('Inbox: read, search, draft — one tick per account'), end: doorBtn('chan', t('Channels window')),
       sub: accRows || none(t('No account connected yet')), sum: t('{n} of {m} account(s)', { n: chanCount, m: ch.accounts.length }) });
     // 浏览器 — profiles (their «Who can use it») and saved web logins (the Vault)

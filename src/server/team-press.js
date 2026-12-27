@@ -10,11 +10,13 @@
  *   next start of VibeSpace, or an hour later when another team is made.
  * WHO CAN LEAD: a CHAT that runs on this machine, whose program VibeSpace tells something and that takes a message while it runs. Else nothing it is told would reach it, and nobody would see why; and in a terminal a mode is
  * changed by a key that the hub never hears of, so what its members may do would be held against a mode of before.
+ * WHAT A MEMBER MAY USE, and by whom: src/server/team-gives.js for the person's own page. A share is cut, a thing is kept from one member and is let to it again, a member shares nothing; and the page of a thing asks who has it by a place in a team.
  * THE LIMITS ARE SAVED WHOLE, so over the ones the page read (src/list-stamp.js); and who leads is changed over the one the page showed.
  * Everything else of a team has its door already: its name, where it belongs and what it is about are the group's (PATCH /api/tasks/:id), and so is its end (DELETE).
  */
 const TR = require('../team-record.js');
 const STAMP = require('../list-stamp.js');
+const GIVES = require('./team-gives.js');
 const { sameConversation } = require('../task-membership.js');
 
 const i18nKey = (s) => s;   // extraction marker (scripts/i18n-extract.mjs): the page words a refused start through t()
@@ -56,8 +58,9 @@ const hears = (caps) => ['cli-inbox', 'rpc-queue'].includes(caps.peerDelivery);
  * @param {(team: string) => void} o.tighten        …and is put under it
  * @param {() => boolean} o.open   may a person make a team here (src/team-record.js teamsOpen)
  * @param {(key: string, team: string) => void} o.bindWindow   a window with no id yet, by its name, is put into a group by the person (src/server/conversation-ops.js bindConversation): its start owes that add no more
+ * @param {object} o.shares   what src/server/team-gives.js asks beside this: { grants, teams, answers, groupName, doors }
  */
-function create({ tasks, sessions, keyOf, copyWaits = () => false, program, programs = () => [], nameOf = () => null, wider = async () => [], picked = () => [], accountOf = () => null, beside = async () => [], tighten = () => { }, bindWindow = () => { }, open = () => TR.teamsOpen(process.env), now = Date.now, log = () => { } } = {}) {
+function create({ shares = {}, tasks, sessions, keyOf, copyWaits = () => false, program, programs = () => [], nameOf = () => null, wider = async () => [], picked = () => [], accountOf = () => null, beside = async () => [], tighten = () => { }, bindWindow = () => { }, open = () => TR.teamsOpen(process.env), now = Date.now, log = () => { } } = {}) {
   const began = now();   // (this start of VibeSpace: what a page makes from here on has that page behind it)
   /** the store, or why nothing can be done to it now */
   const store = (act) => { const tk = tasks(); return !tk ? no('not_ready', 'the server is still starting: try again in a moment') : tk.isHeldUnread() ? no('TASK_GROUPS_UNREAD', tk.unreadRefusal(act)) : { ok: true, tk }; };
@@ -171,7 +174,27 @@ function create({ tasks, sessions, keyOf, copyWaits = () => false, program, prog
     const { folders, seen } = h.tk.ledOf(id); log(`${id}: ${agent === null ? 'a folder' : 'the settings of a folder'} the person had allowed was taken back`); return { ok: true, folders, seen: seen.map((s) => ({ agent: s.agent, folder: s.folder, at: s.at })), ...(await landed(h.tk)) };
   }
 
-  return { make, mayStart, begins, drop, clear, leaders, state, limits, lead, takeBack };
+  // ── WHAT A MEMBER MAY USE ──
+  const nameNow = (key) => { const hit = liveOf(key); return (hit && hit.s.name) || nameOf(key) || null; };
+  const own = GIVES.create({ ...shares, person: true, called: (key) => nameNow(key) || key,
+    where: ({ team: id, me = null }) => { const h = teamIn('what a member of a team may use', id); if (!h.ok) return h; const here = Array.isArray(h.raw.sessions) ? h.raw.sessions : []; return { ok: true, tk: h.tk, T: id, raw: h.raw, team: h.team, here, me: me === null ? null : here.find((k) => sameConversation(k, me)) || null }; },
+    memberOf: (w, key) => { const k = w.here.find((x) => sameConversation(x, String(key || ''))); return k ? { ok: true, key: k } : no('no_member', 'that conversation is not in this team'); } });
+  /** all that one of the team may use, and by whom; what is kept from it, and by whom (`key` null: whoever leads, or the person); what it lets others use */
+  const uses = (id, { member } = {}) => { const h = teamIn('what a member of a team may use', id); if (!h.ok) return h; return (Array.isArray(h.raw.sessions) ? h.raw.sessions : []).some((k) => sameConversation(k, String(member || ''))) ? own.uses({}, { team: id, me: member }) : no('no_member', 'that conversation is not in this team'); };
+  /** by what a member of a team may use what a door answers (src/server/team-gives.js waysOf); null for a conversation of no team */
+  const ways = (key) => { const h = store('by what a conversation may use a thing'), id = h.ok ? h.tk.teamsWith(key)[0] : null, t = id ? teamIn('by what a conversation may use a thing', id) : null; return t && t.ok ? own.waysOf({ tk: t.tk, T: id, raw: t.raw, team: t.team, here: Array.isArray(t.raw.sessions) ? t.raw.sessions : [], me: null }, key) : null; };
+  /** `act`: 'cut' what it has by a share, or by its place as the lead · 'keep' a thing from it, whoever shares it · 'let' it have that again · 'shares' / 'shares_nothing': may it let others use what it has */
+  const USE_ACTS = { cut: (a, c) => own.take(a, c), keep: (a, c) => own.take({ ...a, not: true }, c), let: (a, c) => own.give(a, c), shares: ({ member }, c) => own.give({ member, sharing: true }, c), shares_nothing: ({ member }, c) => own.take({ member, 'no-sharing': true }, c) };
+  async function setUse(id, { member, what = null, act } = {}) {
+    if (typeof member !== 'string' || !member || (what !== null && typeof what !== 'string') || typeof act !== 'string' || !Object.hasOwn(USE_ACTS, act)) return no('bad_args', 'say which member, what, and what is to be done');
+    const r = await USE_ACTS[act]({ member, ...(what === null ? {} : { what }) }, { team: id }); if (r.ok) log(`${id}: the person changed what a member may use (${act})`); return r.ok ? { ...r, ...(await landed(tasks())) } : r;
+  }
+  /** who has a thing by a place in a team, by name: for the page of that thing; and one of the places goes */
+  const places = ({ door, resource } = {}) => { const h = store('who has it in a team'); if (!h.ok) return h; const r = own.places({ door, resource }); return r.ok ? { ok: true, places: r.places.map((p) => ({ ...p, title: (h.tk.get(p.team) || {}).title || p.team, ...(p.lead ? {} : { toName: nameNow(keyIn(h.tk, p.team, p.to)), fromName: nameNow(keyIn(h.tk, p.team, p.from)) }) })) } : r; };
+  const keyIn = (tk, id, cid) => ((tk.get(id) || {}).sessions || []).find((k) => sameConversation(k, cid)) || cid;
+  const cutPlace = async (what = {}) => { const r = await own.cutPlace(what); if (r.ok && !r.already) log(`the person took ${what.door} from a place in a team`); return r; };
+
+  return { make, mayStart, begins, drop, clear, leaders, state, limits, lead, takeBack, uses, setUse, places, cutPlace, ways };
 }
 
 module.exports = { create, CANNOT_LEAD, MAKING_MS };

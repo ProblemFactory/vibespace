@@ -777,7 +777,7 @@ require('./conversation-ops.js').provide({ teamStart: (key, facts) => teamActs.a
 // …and what the person does with one: makes it, sets its limits, says who leads (src/server/team-press.js)
 const teamPress = (() => {
   const LOCK = require('../claude-lock-capture.js'), OPS = require('./conversation-ops.js'), H = require('../harnesses'), names = () => ((persistenceRouter.readUserStatePending || persistenceRouter.readUserState)() || {}).customNames || {};
-  return require('./team-press.js').create({ tasks: () => getTasks && getTasks(), sessions: () => activeSessions, keyOf: (s) => { const c = LOCK.addressableId(s); return c ? `${s.backend || 'claude'}:${c}` : null; }, copyWaits: LOCK.liveForkPending,
+  return require('./team-press.js').create({ shares: teamShares, tasks: () => getTasks && getTasks(), sessions: () => activeSessions, keyOf: (s) => { const c = LOCK.addressableId(s); return c ? `${s.backend || 'claude'}:${c}` : null; }, copyWaits: LOCK.liveForkPending,
     program: (agent) => ({ caps: require('../backend-caps.js').capsOf(agent), told: H.has(agent) && !!H.get(agent).inject }), programs: () => H.chatHarnessIds(), wider: (id) => teamActs.wider(id), picked: (id) => teamActs.picked(id), accountOf: async (agent) => { try { const f = teamFacts(agent); return f ? await f.accountType(f.accountId) : null; } catch { return null; } }, beside: (id) => teamActs.beside(id), tighten: (id) => { teamActs.tighten(id).catch((e) => console.warn(`[team] ${id}: its members were not put under its lead (${(e && (e.code || (e.constructor && e.constructor.name))) || 'an error'})`)); },
     nameOf: (key) => { try { const l = names(); return l[key] || l[key.slice(key.indexOf(':') + 1)] || null; } catch { return null; } },
     bindWindow: (key, team) => OPS.bindConversation({ sessionKey: key }, team, { kind: 'human', actBy: null }), log: (m) => console.log(`[team] ${m}`) });
@@ -2392,6 +2392,7 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
       lineageOf: (ids) => { const tasks = getTasks ? getTasks() : null; if (!tasks) throw new Error('the Task Group store is not ready'); return tasks.grantGroupsOf(ids).inherited; }, noAgentOf: (b) => !!require('../backend-caps.js').capsOf(b).terminalOnly,   // lane lg-group-parents: + the ONE lineage reader
       browserKeyOf: (cid) => { bindingsMemo = bindingsMemo || require('./browser-bindings.js').create({ dataDir: path.join(rootDir, 'data'), log: console }); return bindingsMemo.lookup(String(cid)) || ''; },
       grants: () => require('./grants-store.js').store(), groupTitleOf: (id) => { const tasks = getTasks ? getTasks() : null; return tasks ? tasks.lineageNameOf(id) : null; },
+      teamWays: (key) => teamPress.ways(key),   // row B-5418: what of it comes by its team
       ticks: startTicks,   // row B-604a: what its start owes it still, and what is only offered with it
       doors: { channels: () => later().channels, browser: () => browserKeeper, logins: browserLogins, vaultUse: vaultRun, automation, exits: () => later().exitProxy, windows: () => later().windows, jobs: () => (getJobs ? getJobs() : null) },
       log: (m) => console.log(m),

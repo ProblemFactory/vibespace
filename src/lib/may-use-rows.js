@@ -58,6 +58,12 @@ export function grantedAccountHtml(r, { groupNameOf, exceptName, quoted }) {
   const exc = r.except.map((p) => `<span class="ns-exc">${escHtml(t('Except: '))}<b>${escHtml(exceptName(p))}</b></span>`).join('');
   return `<div class="ns-acc granted" data-acc-row="${escHtml(r.id)}"><input type="checkbox" checked disabled aria-label="${escHtml(t('“{name}” comes through its Task Group', { name: r.label }))}"><span class="ns-acc-n">${kindChip(r)}${escHtml(r.label)}</span><span class="ns-pv-via">${escHtml(via)}${exc}</span><span class="ns-acc-end">${doorBtn('chan', t('Except…'), `data-acc="${escHtml(r.id)}" title="${escHtml(t('Who is left out is set where the account is shared — the Channels window'))}"`)}</span></div>`;
 }
+/** row B-5418: by its place in a team: as whoever leads it, or by what another one of it shares */
+export const teamWayWords = (w) => (w && w.by === 'member' ? t('Shared by “{name}” of its team', { name: w.name }) : t('As the lead of its team'));
+export function teamAccountHtml(r) {
+  const src = teamWayWords(r.team);
+  return `<div class="ns-acc granted" data-acc-row="${escHtml(r.id)}"><input type="checkbox" checked disabled aria-label="${escHtml(t('“{name}” comes through {source}', { name: r.label, source: src }))}"><span class="ns-acc-n">${kindChip(r)}${escHtml(r.label)}</span><span class="ns-pv-via">${escHtml(src)} · ${escHtml(authWords(r.authority))}</span></div>`;
+}
 export function tickAccountHtml(r, { ticked, words }) {
   return `<label class="ns-acc${ticked ? ' on' : ''}" data-acc-row="${escHtml(r.id)}"><input type="checkbox" data-acc="${escHtml(r.id)}" ${ticked ? 'checked' : ''} aria-label="${escHtml(t('Let this conversation see “{name}”', { name: r.label }))}"><span class="ns-acc-n">${kindChip(r)}${escHtml(r.label)}</span><span class="ns-pv-via${ticked ? ' ok' : ' dim'}">${escHtml(ticked ? words[0] : words[1])}</span></label>`;
 }
@@ -74,7 +80,7 @@ export function keyRowHtml(r, { ticked = false, words = ['', ''], groupNameOf = 
   if (r.unknown) return `<div class="ns-acc ns-key" data-key-row="${id}"><span></span>${name}<span class="ns-pv-via dim">${escHtml(t('unknown — its Task Groups could not be read'))}</span>${what}</div>`;   // fail closed: no tick
   if (r.waits) return `<div class="ns-acc ns-key" data-key-row="${id}" data-key-waits="1"><span></span>${name}<span class="ns-pv-via dim">${escHtml(t('not until this copy’s own conversation is known'))}</span>${what}</div>`;   // row B-f7b2
   if (r.reached && r.via) {
-    const src = r.via.kind === 'everyone' ? t('All agents') : r.via.inherited ? t('Through its parent group {names}', { names: quoted([groupNameOf(r.via.id)]) }) : t('Through Task Group {names}', { names: quoted([groupNameOf(r.via.id)]) });
+    const src = r.via.kind === 'team' ? teamWayWords(r.via.team) : r.via.kind === 'everyone' ? t('All agents') : r.via.inherited ? t('Through its parent group {names}', { names: quoted([groupNameOf(r.via.id)]) }) : t('Through Task Group {names}', { names: quoted([groupNameOf(r.via.id)]) });
     const exc = (r.except || []).map((p) => `<span class="ns-exc">${escHtml(t('Except: '))}<b>${escHtml(exceptName(p))}</b></span>`).join('');
     return `<div class="ns-acc granted ns-key" data-key-row="${id}"><input type="checkbox" checked disabled aria-label="${escHtml(t('“{name}” comes through {source}', { name: r.name, source: src }))}">${name}<span class="ns-pv-via">${escHtml(src)}${exc}</span>${what}</div>`;
   }

@@ -2822,8 +2822,8 @@ class TaskGroupManager {
     return ids;
   }
 
-  /** row B-5418 — WHAT A TEAM KEEPS FROM THIS ONE (team-record keptFrom, by the names `keys` it goes by), as grant-model's marks beside the living groups `ids` it is of: `<team>#not:<thing>`. A row of that thing gives it nothing by the team */
-  _keptMarks(ids, keys) { return ids.flatMap((id) => { const t = this._state.tasks[id]; return t && TR.isTeam(t) ? TR.keptFrom(t.led, t.sessions, keys).map((x) => markNot(id, x)) : []; }); }
+  /** row B-5418 — WHAT A TEAM KEEPS FROM THIS ONE (team-record thingsKept, by the names `keys` it goes by), as grant-model's marks beside the living groups `ids` it is of: `<team>#not:<thing>`. A row of that thing gives it nothing by the team */
+  _keptMarks(ids, keys) { return ids.flatMap((id) => { const t = this._state.tasks[id]; return t && TR.isTeam(t) ? TR.thingsKept(t.led, t.sessions, keys).map((x) => markNot(id, x)) : []; }); }
 
   /** row B-0848: this ask is of a window that is nobody now: it is in no group, by its start, by its folder or by a list */
   _ofNobody(args) { const k = args && args.sessionKey; if (typeof k !== 'string' || !k.startsWith('webui:')) return false; try { return this._isNobody(k) === true; } catch { return false; } }

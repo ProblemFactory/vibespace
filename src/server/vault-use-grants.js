@@ -308,7 +308,7 @@ function create({ grants = () => GS.store(), vault = null, now = () => Date.now(
   /** THE QUESTION before a card: may THIS caller use entry `id` for this run with no card? (U.useVerdict) */
   const verdictFor = (id, facts = {}, run = {}) => U.useVerdict(rowsOf(id).flatMap(heldOf), facts, { ...run, now: now() });
   /** …and the places in a team that a write of row `id` leaves out, by their names: the ONE writer keeps what is not named, and here every write says the whole row as it is to be */
-  const goneFrom = (id, to) => { const stays = new Set((to || []).map((e) => GM.principalKey(e))); return (((rowOf(id) || {}).to) || []).filter(GM.ofTeam).map((e) => GM.principalKey(e)).filter((k) => !stays.has(k)); };
+  const goneFrom = (id, to) => { const stays = new Set((to || []).map((e) => GM.principalKey(e))); const lies = (rowOf(id) || {}).to; return (Array.isArray(lies) ? lies : []).filter(GM.ofTeam).map((e) => GM.principalKey(e)).filter((k) => !stays.has(k)); };
 
   /** THE ROW RULES — what makes a row one the owner could SAVE (lane vault-standing-request r2, MAJOR 1: an agent's standing
    *  `--host '*.github.io'` went through addMember with no tool, so the stored member covered that domain for EVERY program

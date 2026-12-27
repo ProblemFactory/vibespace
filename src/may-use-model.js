@@ -55,11 +55,13 @@ const UNCUT = Object.freeze(['keys', 'exits', 'windows', 'signin']);
 /** The doors' own words for HOW a row admits → one spelling (browser-profiles says own / conversation / task / all,
  *  exit-reach session / group / everyone, window-reach session / self-open / group / everyone, the model conversation /
  *  group / everyone). */
-const VIA = Object.freeze({ conversation: 'self', own: 'self', session: 'self', self: 'self', 'self-open': 'self', task: 'group', group: 'group', all: 'everyone', everyone: 'everyone' });
+const VIA = Object.freeze({ conversation: 'self', own: 'self', session: 'self', self: 'self', 'self-open': 'self', task: 'group', group: 'group', all: 'everyone', everyone: 'everyone', team: 'team' });   // `team` (row B-5418): by its place in a team, as the lead or by a share; the hub's word, no door's
 const LISTED_REFUSALS = Object.freeze(['excepted', 'groups_unreadable', 'unknown_shape', 'vault_locked', 'not_open', 'vault_use_marks_unread', 'marks_undecided', 'automation_unread', 'window_reach_unread', 'fork_pending']);   // row B-f7b2: + a key a copy that waits may use only once its own conversation is known   // the automation store's next touch: + the keys could not be read (its own row)   // r3205 (2): + an undecided vault-use row (listed as unknown)   // r3104 (a): + the vault-use marks held (listed as unknown, never dropped)
-const RANK = Object.freeze({ self: 0, group: 1, everyone: 2 });
+const RANK = Object.freeze({ self: 0, team: 0.5, group: 1, everyone: 2 });
 const str = (v) => (v === undefined || v === null ? '' : String(v));
 
+/** …as the lead of its team, or by a share: whose */
+const teamWay = (w) => (w && w.by === 'member' ? { by: 'member', name: str(w.name) } : { by: 'lead' });
 /** One answer as the view keeps it — null when it is not listed (a refusal outside LISTED_REFUSALS, a door not shown). */
 function rowOf(a) {
   if (!a || typeof a !== 'object' || !DOOR_KIND[a.door]) return null;
@@ -67,7 +69,7 @@ function rowOf(a) {
   if (a.ok === true) {
     const via = VIA[str(a.via)] || null;
     if (!via) return { ...base, state: 'unknown', code: 'unknown_shape' };   // a door word this release does not know is said, never guessed
-    return { ...base, state: a.request === true ? 'request' : 'ok', via, ...(via === 'group' && a.groupId ? { groupId: str(a.groupId) } : {}) };
+    return { ...base, state: a.request === true ? 'request' : 'ok', via, ...(via === 'group' && a.groupId ? { groupId: str(a.groupId) } : {}), ...(via === 'team' ? { team: teamWay(a.team) } : {}) };
   }
   if (!LISTED_REFUSALS.includes(a.code)) return null;
   if (a.code === 'fork_pending') return { ...base, state: 'closed', code: a.code };   // row B-f7b2: not now; its words say until when

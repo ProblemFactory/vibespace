@@ -956,9 +956,13 @@ function create(engineCtx) {
   function maySendBy(ctx, eff, at, caps = null) {
     const sends = (r) => (caps ? F.effectiveAuthority(r, caps).authority : r.authority) === 'send', mine = (eff ? eff.access : []).map((x) => x.row).filter((r) => F.rowNames(r, ctx, at));
     if (mine.some(sends)) return true; if (!CG.anyPlace() || mine.some((r) => r.principal.kind === 'agent')) return false;
-    const homes = at.key ? homesOf(at) : aboveOf(at.adapterId);
-    for (let i = 0; i < homes.length; i++) { const its = CG.teamAccess(homes[i], homes.slice(i + 1)).filter((r) => F.rowNames(r, ctx, at)); if (its.length) return its.some(sends); }
-    return false;
+    return teamRowsFor(ctx, at).some(sends);
+  }
+  /** …the access rows a team hands this asker here: those of the nearest grain that hands it anything */
+  function teamRowsFor(ctx, at) {
+    const homes = !CG.anyPlace() ? [] : at.key ? homesOf(at) : aboveOf(at.adapterId);
+    for (let i = 0; i < homes.length; i++) { const its = CG.teamAccess(homes[i], homes.slice(i + 1)).filter((r) => F.rowNames(r, ctx, at)); if (its.length) return its; }
+    return [];
   }
   /** The ACCOUNT grain alone, as `effectiveGrants` answers it (a NEW
    *  conversation has no facts for a rule to match, so only the account's
@@ -2610,7 +2614,8 @@ function create(engineCtx) {
       const acc = effL ? effL.access.filter((x) => F.rowNames(x.row, ctx, en)) : [];
       const wat = effL ? effL.watchers.filter((x) => F.rowNames(x.watcher, ctx, en)) : [];
       const sendsL = (acc.length || CG.anyPlace()) && maySendBy(ctx, effL, en, authorityCapsFor(rec, en, t));
-      const authority = acc.length || sendsL ? (sendsL ? 'send' : 'draft') : null;
+      const byTeam = acc.length ? null : teamRowsFor(ctx, en)[0] || null;   // row B-5418: no line of a list, and it may write here all the same
+      const authority = acc.length || byTeam ? (sendsL ? 'send' : 'draft') : null;
       return {
         key: agentId(en.key), adapterId: en.adapterId, adapter: rec.label || rec.id, id: agentId(en.id), title: agentTitle(en, en.id), kind: en.kind,   // verify r1 F2: the title through the belt; r3 F6: the key + id
         level: reach.level, unread: en.unread || 0, lastAt: en.lastAt || null, polledAt: laneOf(en).lastPollAt || null,
@@ -2619,7 +2624,7 @@ function create(engineCtx) {
         // r11897 S3 (a): a direct held for want of an audience, where the caller holds a send row, is read AT ITS NEXT REPLY and
         // may then go at once (`policyReadsAtSend`) — the list says so, never «the user approves» alone
         ...(() => { const pf = policyFor(rec, en); return { policy: pf.mode, policySource: pf.source, ...(pf.source === 'audience' ? { policyWhy: pf.audienceWhy } : {}), ...(pf.source === 'audience' && pf.audienceWhy === 'unknown' && maySendBy(ctx, effL, en) ? { policyReadsAtSend: true } : {}) }; })(),
-        access: acc.length ? { authority, via: acc[0].source, as: acc[0].row.principal.kind } : null,
+        access: acc.length ? { authority, via: acc[0].source, as: acc[0].row.principal.kind } : byTeam ? { authority, via: 'team', as: byTeam.principal.kind } : null,
         watched: wat.length ? { notify: wat[0].watcher.notify, mode: wat[0].watcher.mode, via: wat[0].source, as: wat[0].watcher.principal.kind, delivery: F.deliveryModeOf(wat[0].watcher), setBy: F.watchOriginOf(wat[0].watcher), ...(goneHere(en, wat[0], kept) ? { gone: true } : {}) } : null,   // row B-ea06: `gone` = it is not delivered now
         // the pre-R4 names (a CLI older than this server reads them)
         assigned: acc.length > 0, assignedVia: acc.length ? acc[0].source : null, authority,
@@ -4623,7 +4628,7 @@ function create(engineCtx) {
    * a notification through CG.watchAdmitsFor (the fan-out's `wakeAdmits`); the raw-API tier through `effectiveApi`. Nothing
    * admits ⇒ CG.refusalOf says WHY (a 「除了」, unknown groups, a row this release cannot read) — it never admits.
    * `facts` = { cid, groupIds, groupsUnreadable } (the channel door names a conversation by its own id).
-   * → { accounts: [new-session-model accountRows' row + `state` granted | own | none | excepted | unknown, `own`],
+   * → { accounts: [new-session-model accountRows' row + `state` granted | own | team | none | excepted | unknown, `own`],
    *     answers: [may-use-model answer rows under each account (`parent`)] }
    */
   /** row B-5418: ONE CHAT, OR AN ACCOUNT, AS A THING THAT ONE OF A TEAM LETS ANOTHER USE (src/server/team-gives.js) → { name, homes: the rows by which one may have it, the nearest first, things: the names it is kept from a member by }, or null: there is no
@@ -4655,8 +4660,8 @@ function create(engineCtx) {
       const decl = declOf(a);
       if ((decl && decl.listed === false) || ((decl && decl.reach) || 'grants') !== 'grants') continue;   // the form's own account list: listed, reach by grants (the declared facts — never a builtin branch, §88)
       const res = CG.RES.account(a.id);
-      const at = { adapterId: a.id }, named = accessNamed(res, at);
-      const ps = named.map((r) => r.principal);
+      const at = { adapterId: a.id }, listedFor = accessNamed(res, at), named = listedFor.length ? listedFor : accessNamed(res, at, []);   // (row B-5418: by its place in a team, only where no line of the list lets it in)
+      const ps = listedFor.map((r) => r.principal);
       const groupIds = ps.filter((p) => p.kind === 'group').map((p) => String(p.id));
       const everyone = ps.some((p) => p.kind === 'everyone');
       const own = ps.some((p) => p.kind === 'agent');
@@ -4664,7 +4669,7 @@ function create(engineCtx) {
       const why = named.length ? null : CG.refusalOf(CG.DOORS.reach, res, RF, GM.channelThings(at));
       accounts.push({ id: String(a.id), kind: a.kind || '', vendor: a.vendor || a.kind || '', label: a.label || a.id, enabled: a.enabled !== false,
         granted, own, authority: named.length ? authorityOf(named) : null, everyone, groups: groupIds, except: granted ? CG.exceptBare(res) : [],
-        state: granted ? 'granted' : own ? 'own' : why.code === 'excepted' ? 'excepted' : why.code === 'groups_unreadable' || why.code === 'unknown_shape' ? 'unknown' : 'none',
+        state: granted ? 'granted' : own ? 'own' : named.length ? 'team' : why.code === 'excepted' ? 'excepted' : why.code === 'groups_unreadable' || why.code === 'unknown_shape' ? 'unknown' : 'none',
         ...(why && why.code === 'excepted' && why.entry ? { exceptedBy: why.entry } : {}) });
     }
     const answers = [];
