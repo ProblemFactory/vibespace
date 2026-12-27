@@ -6,7 +6,7 @@
 //   §3 A COMPACTION WHILE IT RUNS says the same, once, and of no message the program has not read
 //   §4 A MESSAGE THAT LEFT THE LIST (a floor) says it by its row, and so does its card on an older page
 //   §5 A PRESS on one that is gone is refused by name BEFORE A FILE IS TOUCHED
-//   §6 NO BUTTON STANDS ON IT, and an open page takes it away as the compaction comes: in the window, on the older pages, on one still on its way
+//   §6 NO BUTTON STANDS ON IT, and an open page takes it away as the compaction comes: in the window, on the older pages, on one still on its way; the compaction's card says why
 // The real program matches a target by the first 24 characters of its id (measured, r16548); the made-up ids here share them, and nothing here is handed to it.
 import './scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
 import { createRequire } from 'node:module';
@@ -183,6 +183,10 @@ await section('§6 THE BUTTON AND THE OPEN PAGES', async () => {
     const came = theirs(p).filter((el) => !had.includes(el)); LIVE.delete(w.sid);
     return { drawn: [had.length > 15, had.some((el) => el.classList.contains('chat-gap-msg')), had.some((el) => !el.classList.contains('chat-gap-msg'))], wrong: now.filter(([line, on]) => on !== line >= 150), same: stood === cards, came: [came.length > 0, came.every((el) => el._rawMsg.compacted === true)] };
   };
+  // the card of the compaction, opened
+  const words = (over = {}) => { const r = Object.assign(Object.create(ChatRenderers.prototype), { backend: 'claude', sessionId: 's', _onRewind() { }, _canRewind: () => true, ...over }); return [r._rewindEndsHere(), r._renderNotificationMsg('the summary <b>', { label: 'Context compacted', note: r._rewindEndsHere() ? 'why <i>' : '', detail: 'the summary <b>' }).innerHTML]; };
+  const [says, html] = words(), quiet = [{ backend: 'codex' }, { backend: 'opencode' }, { _canRewind: () => false }, { sessionId: 'sub-1' }, { _onRewind: null }].map((o) => words(o));
+  ok(says && /<\/summary><p>why &lt;i&gt;<\/p><pre class="chat-hook-output">the summary &lt;b&gt;<\/pre>/.test(html) && quiet.every(([on, h]) => !on && !h.includes('<p>')), 'the compaction\'s card says it above its summary, where this view offers a rewind of a program that was measured: not of Codex, in a view that is read only, in a helper\'s', { html, quiet: quiet.map(([on]) => on) });
   const got = await scene(Page);
   ok(J(got) === J({ drawn: [true, true, true], wrong: [], same: true, came: [true, true] }), 'as the compaction comes the button goes from every message that is gone, in the window and on the older pages, and from no other; no card goes or comes; a page on its way brings them so', got);
   const DEAF = await viewWithout('deaf-to-it', [["    if (op.subtype === 'compacted-away') { this._applyCompacted(op.data); return; }\n", '']]), LATE = await viewWithout('not-the-page-on-its-way', [['    for (const met of this._gapOut || []) for (const id of ids) met(id, { compacted: true });\n', '']]);

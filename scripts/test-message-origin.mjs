@@ -411,7 +411,7 @@ console.log('§2 THE READERS — the renderer and the list ask the verdict; ever
   const CRS = fs.readFileSync(CRP, 'utf8');
   // the modules load BEFORE the minimal DOM is set (utils.js listens on document at load; with no document it does not)
   const CR0 = await import(pathToFileURL(CRP).href);
-  const CUT = ["    if (origin.why === 'compact') return this._renderNotificationMsg(rawText, { label: t('Context compacted'), detail: rawText.trim() });\n",
+  const CUT = ["    if (origin.why === 'compact') return this._renderNotificationMsg(rawText, { label: t('Context compacted'), note: this._rewindEndsHere() ? t('You cannot rewind to messages above this, except where “Rewind to here” still shows.') : '', detail: rawText.trim() });\n",
     "    if (origin.why === 'interrupt') return this._renderNotificationMsg(rawText, { label: t('Turn stopped'), detail: INTERRUPT_ONLY_RE.test(rawText.trim()) ? '' : rawText.trim() }); // the marker says THAT a stop happened, never who pressed it (a stop the product sends writes the same marker); the result row says «Interrupted»\n",
     "      if (msg.originKind === 'wakeup') return this._renderNotificationMsg(rawText, { label: t('Scheduled wake-up'), detail: rawText.trim() });\n"];
   ok('…the control\'s anchors are in chat-renderers.js once each', verdictOf(CUT.every((c) => CRS.split(c).length === 2)));

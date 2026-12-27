@@ -1277,6 +1277,7 @@ export default {
   "Context added by Codex": "Codex が追加したコンテキスト",
   "Skill loaded: {name}": "スキルを読み込みました：{name}",
   "Context compacted": "コンテキストを圧縮しました",
+  "You cannot rewind to messages above this, except where “Rewind to here” still shows.": "「ここまで戻す」がまだ付いているものを除き、これより上のメッセージには戻せません。",
   "Interrupted": "中断しました",
   "LIVE": "実行中",
   "LIVE (VibeSpace-managed)": "実行中（VibeSpace 管理）",

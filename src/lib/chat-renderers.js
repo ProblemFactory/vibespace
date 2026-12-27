@@ -1236,7 +1236,7 @@ class ChatRenderers {
     }
     // B-3d90 (1, 4): the CLI's compaction summary and its interrupt marker — records nobody typed (personRow) — are
     // system cards: the summary behind the expander, the marker as one line (a stop happened — by the person or by the product; the words are the CLI's)
-    if (origin.why === 'compact') return this._renderNotificationMsg(rawText, { label: t('Context compacted'), detail: rawText.trim() });
+    if (origin.why === 'compact') return this._renderNotificationMsg(rawText, { label: t('Context compacted'), note: this._rewindEndsHere() ? t('You cannot rewind to messages above this, except where “Rewind to here” still shows.') : '', detail: rawText.trim() });
     if (origin.why === 'interrupt') return this._renderNotificationMsg(rawText, { label: t('Turn stopped'), detail: INTERRUPT_ONLY_RE.test(rawText.trim()) ? '' : rawText.trim() }); // the marker says THAT a stop happened, never who pressed it (a stop the product sends writes the same marker); the result row says «Interrupted»
     // A FOR-YOU INBOX REPLY (design-user-inbox-reply D1.8): the user's own
     // message, sent from the inbox, opening with `[For you reply #<id>]` + the
@@ -1857,12 +1857,12 @@ class ChatRenderers {
   }
 
   /** `of` = the person's own message (a command they ran): its card keeps it, so it can be opened in the editor and gone back to, as a bubble can */
-  _renderNotificationMsg(rawText, { label: named = null, detail: namedDetail = '', of = null } = {}) {
+  _renderNotificationMsg(rawText, { label: named = null, note = '', detail: namedDetail = '', of = null } = {}) {
     const el = document.createElement('div');
     el.className = 'chat-msg chat-msg-system chat-system-notification';
     el._rawMsg = of || { role: 'system' };
     if (named) { // B-3d90: a record whose verdict names its card (a compaction summary, an interrupt marker, a scheduled prompt)
-      el.innerHTML = namedDetail ? `<details class="chat-hook-details"><summary class="chat-hook-summary">${escHtml(named)}</summary><pre class="chat-hook-output">${escHtml(namedDetail)}</pre></details>` : `<span class="chat-system-text">${escHtml(named)}</span>`;
+      el.innerHTML = namedDetail ? `<details class="chat-hook-details"><summary class="chat-hook-summary">${escHtml(named)}</summary>${note ? `<p>${escHtml(note)}</p>` : ''}<pre class="chat-hook-output">${escHtml(namedDetail)}</pre></details>` : `<span class="chat-system-text">${escHtml(named)}</span>`;
       return el;
     }
 
@@ -4288,6 +4288,12 @@ class ChatRenderers {
     if (!el) return;
     if (!rewindPointOf(backendFeatureCaps(this.backend).checkpoints, msg)) { el.querySelector(':scope > .chat-rewind-btn')?.remove(); return; }
     this.addRewindBtn(el, msg);
+  }
+
+  /** a compaction's card says why the button is missing above it (row B-16b9, 主开发 r18529): where this view offers a rewind at all, of a program that was measured (it knows a message by its record's id) */
+  _rewindEndsHere() {
+    const row = backendFeatureCaps(this.backend).checkpoints;
+    return !!this._onRewind && !(this._canRewind && !this._canRewind()) && row?.conversation === true && row.granularity === 'message' && !(typeof this.sessionId === 'string' && this.sessionId.startsWith('sub-'));
   }
 
   extractMsgText(msg) {

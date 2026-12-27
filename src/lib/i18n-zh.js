@@ -1278,6 +1278,7 @@ export default {
   "Context added by Codex": "Codex 加入的上下文",
   "Skill loaded: {name}": "已加载技能：{name}",
   "Context compacted": "上下文已压缩",
+  "You cannot rewind to messages above this, except where “Rewind to here” still shows.": "这之前的消息回不去了，还带着“回到这里”的除外。",
   "Interrupted": "已中断",
   "LIVE": "运行中",
   "LIVE (VibeSpace-managed)": "运行中（VibeSpace 管理）",
