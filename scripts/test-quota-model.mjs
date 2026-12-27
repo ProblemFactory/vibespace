@@ -2880,6 +2880,7 @@ console.log('\n㉑ a plan WITHOUT a 5-hour window (lane no-5h-window)');
         ['src/reading-lag.js', 'windowOf: counts(b5) — an absent 5h is fiveHour:null, never identity evidence'],
         ['src/reading-repair.js', 'every 5h read is `if (b.fiveHour)` / `?? null`; its windows carry fiveHour:null'],
         ['src/oat-identity-model.js', 'winOf: fiveHour null when not a positive number'],
+        ['src/server/usage-answer.js', 'windowsOf lays a window only where the bucket states a figure; sameFigures compares the plan windows the answer states and wants one of them; writeOldAnswer hands on the buckets stated, never an empty one'],
         ['src/usage-routes.js', 'the panel gate takes a week-only panel (`fiveHour || sevenDay`); the sidecar stamp asks `w.fiveHour ||`; enumerating sites hand `absentWindows`'],
         ['src/weekly-lanes-unfold.js', 'weeklyOnly re-drives an event WITHOUT its 5h lane on purpose; its `absentWindows` is the original record\'s verdict'],
         ['src/record-shape.js', 'the vendor vocabulary census (rateLimitType / unifiedWindows key lists) — names, not reads'],

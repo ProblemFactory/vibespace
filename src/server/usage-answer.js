@@ -127,7 +127,8 @@ function createUsageAsks({ look, windows = () => ({}), ownIds = (k) => [k], now 
   }
   /** no reply came: whoever asks next is not alone with the store until the program has surely ended */
   function lost(ask) { ask.lost = true; const t = setTimeout(() => open.delete(ask), stillOpenMs); if (t && t.unref) t.unref(); }
-  /** the store after the reply → { read: was there one to read, hit: the store holding these figures | null }: stored since the ask, or else, when
+  let stood = false;   // has a look ever found the shared settings file: one that is gone since then is a home that fails, not a program without a store
+  /** the store after the reply → { read: is it known what the store holds, hit: the store holding these figures | null }: stored since the ask, or else, when
    *  the look ends, as it stands or as it stood before the ask. A chat goes on, and may still write it; the panel has ended (`once`); where
    *  there is no file, nothing is waited for */
   const noFile = (s) => !s || s.none === true;
@@ -136,7 +137,8 @@ function createUsageAsks({ look, windows = () => ({}), ownIds = (k) => [k], now 
     for (let s = was; ;) {
       s = await lookSafe(ask.dir, s);
       const same = holds(s);
-      if ((same && s.at >= ask.t0) || now() >= until || (noFile(s) && noFile(was))) return { read: !noFile(s) || !noFile(was), hit: same ? s : holds(was) ? was : null };
+      if (!ask.dir && !(noFile(s) && noFile(was))) stood = true;
+      if ((same && s.at >= ask.t0) || now() >= until || (noFile(s) && noFile(was))) return { read: !noFile(s) || !noFile(was) || (!stood && !!s && !!was), hit: same ? s : holds(was) ? was : null };
       await pause(LOOK_STEP_MS);
     }
   }
@@ -172,7 +174,7 @@ function createUsageAsks({ look, windows = () => ({}), ownIds = (k) => [k], now 
       return { kind: hit.at > ask.t0 - SNAPSHOT_MS ? 'vendor' : 'old', at: hit.at, ours, store: hit.at, unsure: limitsIn(raw) };   // the list beside an older store: told anew with the same figures, or so it seems
     }
     // the panel is a fresh process: a figure that is not the store's is the vendor's (a row's own folder was seeded with none). A chat's list says
-    // when; whose it is, where no store was seen, the week alone (another row's ask may have left it there half a minute ago)
+    // when; whose it is, where the store could not be read, the week alone (another row's ask may have left it there half a minute ago)
     if (panel ? ask.dir || read : limitsIn(raw)) return { kind: 'vendor', at: 0, ours: panel || read || weekSays(ask.key, reading) === 'ours', store: 0 };
     const own = !panel && ownMemoryShape(raw.rate_limits), when = own ? heardAt(reading, heard, rows) : 0, at = read && when ? when : 0;
     return { kind: at ? 'old' : 'unknown', at, ours: when > 0 || (when !== null && weekSays(ask.key, reading) === 'ours'), store: 0 };   // heard here, on this row; else the week alone can say it (after a restart nobody knows what the conversation heard)

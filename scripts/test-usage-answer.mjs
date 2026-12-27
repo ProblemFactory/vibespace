@@ -142,8 +142,8 @@ const heardOf = (b, key, at) => A.heardAfter(null, parsed(b), key, at);
   ok(await by({ a2: week }) === true && await by({ a2: week, b: week }) === false, '② …and the week established on that second row speaks for this one');
   // a chat's list says WHEN; where the settings file cannot be read, whose the figure is only the week can say: another row's ask may have left it there
   const listOnly = async (windows, mod = A, s = null) => { const x = world({ windows, mod }); x.store = s; const t = await x.ask('a', b); return `${t.kind} ${t.ours}`; };
-  const noFile = { at: 0, utilization: null, none: true }, lo = [await listOnly({}), await listOnly({ b: week }), await listOnly({ a: week }), await listOnly({}, A, noFile), await listOnly({ a: week }, A, noFile), await listOnly({}, A, NONE)];
-  ok(lo.join() === 'vendor false,vendor false,vendor true,vendor false,vendor true,vendor true', '② a new figure beside a settings file that cannot be read, or is not there, is this row’s only where its week says so; beside one that was read and holds no such figure it is', lo);
+  const noFile = { at: 0, utilization: null, none: true }, lo = [await listOnly({}), await listOnly({ b: week }), await listOnly({ a: week }), await listOnly({}, A, noFile), await listOnly({}, A, NONE)], lost = world(); await lost.ask('b', b); lost.store = noFile; const gone1 = await lost.ask('a', b);
+  ok(lo.join() === 'vendor false,vendor false,vendor true,vendor true,vendor true' && gone1.kind === 'vendor' && gone1.ours === false, '② a new figure beside a settings file that cannot be read is this row’s only where its week says so; so is one beside a file that is gone since the hub last saw it. Beside a file that holds no such figure, or where there never was one, it is this row’s', { lo, gone1 });
   const anyRow = M.load('src/server/usage-answer.js', anchored(read('src/server/usage-answer.js'), "ours: panel || read || weekSays(ask.key, reading) === 'ours', store: 0 };", 'ours: true, store: 0 };', '② the list taken as this row’s word'), 'answer-list-mine');
   ok(await listOnly({ b: week }, anyRow) === 'vendor true', '② RED: taken as this row’s word, another row’s figure is filed here');
   const foreign = await world({ windows: { b: week } }).ask('a', b, store(T + 100, ...V)), mine = await world({ windows: { a: week } }).ask('a', b, store(T + 100, ...V));
@@ -256,8 +256,9 @@ const clockNow = () => realNow() + skew + (quickFrom ? (realNow() - quickFrom) *
   const { AccountManager } = require(path.join(REPO, 'src/accounts.js'));
   const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const at = (ms) => { const d = new Date(ms); return `${MON[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCHours() % 12 || 12}:${String(d.getUTCMinutes()).padStart(2, '0')}${d.getUTCHours() < 12 ? 'am' : 'pm'} (UTC)`; };
+  let worlds = 0;   // a folder of its own for each
   const world = ({ engine = 'src/server/usage-pool-engine.js', routes = 'src/usage-routes.js', before = null } = {}) => {
-    const root = scratchDir('usage-answer-world'), dataDir = path.join(root, 'data'), cacheDir = path.join(dataDir, 'usage-cache'), home = path.join(root, 'home');
+    const root = scratchDir(`usage-answer-world-${++worlds}`), dataDir = path.join(root, 'data'), cacheDir = path.join(dataDir, 'usage-cache'), home = path.join(root, 'home');
     fs.mkdirSync(cacheDir, { recursive: true }); fs.mkdirSync(path.join(home, '.claude'), { recursive: true });
     process.env.HOME = home; delete process.env.CLAUDE_CONFIG_DIR;
     fs.writeFileSync(path.join(home, '.claude', '.credentials.json'), JSON.stringify({ claudeAiOauth: { accessToken: 'tok', refreshToken: 'r', expiresAt: realNow() + 9 * H } }));
@@ -464,8 +465,9 @@ Date.now = realNow;
 {
   const CAP = require(path.join(REPO, 'src/rate-limit-capture.js'));
   const ev = CAP.parseRateLimitEvent({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed', rateLimitType: 'five_hour', utilization: 0.52, resetsAt: sec(R5) } });
+  let folders = 0;
   const twoRows = (cap, twinFive = 0.5) => {
-    const cacheDir = scratchDir('usage-answer-rows');
+    const cacheDir = scratchDir(`usage-answer-rows-${++folders}`);
     const put = (key, at, u5, u7) => usageWrite.writeCacheObject({ cacheDir, key, measuredAt: at, source: 'control', familyOf: familyOfScopedBucket, backend: 'claude', obj: { fetchedAt: at, source: 'control', fiveHour: { utilization: u5, resetsAt: sec(R5) }, sevenDay: { utilization: u7, resetsAt: sec(R7) }, scopedWeekly: [] } });
     put('row', T - 3 * H, 0.1, 0.3); put('twin', T - H, twinFive, 0.44);
     cap.captureRateLimitEvent({ cacheDir, key: 'row', identityIds: ['row', 'twin'], ownIds: ['row', 'twin'], ev, now: T });
@@ -488,7 +490,7 @@ Date.now = realNow;
   ok(L.lateBy(feed(slow), {}, lastIn) === left, '⑦ …nor is one that takes more than a minute to drain, each record a little less late than the one before', { late: L.lateBy(feed(slow), {}, lastIn), left });
   const engineOf = (file = 'src/server/usage-pool-engine.js') => {
     const { create } = require(file.startsWith('/') ? file : path.join(REPO, file));
-    const root = scratchDir('usage-answer-late'), cacheDir = path.join(root, 'data', 'usage-cache'); fs.mkdirSync(cacheDir, { recursive: true });
+    const root = scratchDir(`usage-answer-late-${++folders}`), cacheDir = path.join(root, 'data', 'usage-cache'); fs.mkdirSync(cacheDir, { recursive: true });
     const acct = { id: 'sub-r', name: 'R', type: 'subscription' };
     const eng = create({ app: { get() { }, post() { }, put() { }, delete() { }, use() { }, locals: {} }, rootDir: root, USAGE_CACHE_DIR: cacheDir, activeSessions: new Map(), wss: { clients: new Set() }, WS_OPEN: 1, broadcastToSession() { }, serverNotice() { }, serverSetting() { return undefined; },
       getAccounts: () => ({ get: (k) => (k === acct.id ? acct : null), list: () => ({ accounts: [acct] }), poolCurrentFor() { return null; }, poolCurrent() { return null; }, poolMembers() { return []; }, subCredsPath: (k) => path.join(root, 'nope', k), sessionPoolLinkPath: () => path.join(root, 'nope-link') }),
