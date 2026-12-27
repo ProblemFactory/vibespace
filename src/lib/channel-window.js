@@ -2162,6 +2162,8 @@ function openGroupWindow(app, winInfo, groupId, { bar, list, foot }) {
     }
     // a CLEARED message ("Clear content…"): its place, time and author stay; its words read the cleared sentence, dimmed
     row.appendChild(isCleared(rec) ? el('div', 'chanmsg-body rc-cleared', clearedText()) : groupBody(rec));
+    // row B-5418: nobody sent this one. It is what the member said last in a turn that the person's line was in (src/room-owed.js), and its chat has the rest: a press goes there, by the names' own handler
+    if (raw.words && !isCleared(rec)) { const w = el('div', 'chanmsg-words', raw.cut ? t('The last words of its turn, cut short. The rest is in its chat.') : t('The last words of its turn')); w.dataset.mention = (rec.author && rec.author.id) || ''; w.setAttribute('role', 'link'); w.title = t('Open this agent\'s conversation'); row.appendChild(w); }
     // WHERE IT STANDS (lane group-pending, the owner 2026-10-01): "Waiting for beta's next turn" / "Read by beta" under
     // every message, the owner's own included — a KEYED line (the row's vendorId) patched in place by drawDelivery
     const dlv = el('div', 'chanmsg-dlv');
@@ -2195,7 +2197,7 @@ function openGroupWindow(app, winInfo, groupId, { bar, list, foot }) {
     // B-eba8: an awaited message says where its await stands (PURE awaitState over the view's `awaits`)
     const aw = group && rec.raw && rec.raw.await ? awaitLineText(awaitState(rec, (group.awaits || {})[rec.vendorId], Date.now())) : '';
     if (words && aw) { words.text += ' · ' + aw; words.title += '\n' + aw; }
-    const sig = words ? JSON.stringify([words.tone, rows.map((r) => [r.member, r.state, r.name, r.at, r.why || '', r.stopped ? 1 : 0]), aw]) : '';
+    const sig = words ? JSON.stringify([words.tone, rows.map((r) => [r.member, r.state, r.name, r.at, r.why || '', r.stopped ? 1 : 0]), aw, words.title]) : '';   // (`title` holds each row's sentence: a start that failed, an answer that did not come)
     if (line.dataset.sig === sig) return;
     line.dataset.sig = sig;
     if (!words) { line.hidden = true; line.removeAttribute('data-tone'); line.title = ''; line.querySelector('.chanmsg-dlv-text').textContent = ''; return; }
@@ -2504,7 +2506,7 @@ function openGroupWindow(app, winInfo, groupId, { bar, list, foot }) {
     msgMenu(rec, ev.clientX, ev.clientY);
   }, { signal: winInfo._listenerCtl?.signal });
   list.addEventListener('click', (ev) => {
-    const chip = ev.target.closest('.chan-at[data-mention]');
+    const chip = ev.target.closest('.chan-at[data-mention], .chanmsg-words[data-mention]');
     if (chip && !String(window.getSelection && window.getSelection()).trim()) { ev.preventDefault(); ev.stopPropagation(); openMember(chip.dataset.mention); return; }
     const more = ev.target.closest('.chanmsg-more');
     if (!more) return;

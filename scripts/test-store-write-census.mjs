@@ -1687,6 +1687,7 @@ console.log('⑨ the Task Groups store: a store that could not be read is never 
           ["src/server/migrations.js", "{ taskIds: o.initialGroupIds }", 1, "other"],
           ["src/server/migrations.js", "{ groups: 0, rows: 0, folders: 0, notes: 0, merged", 1, "other"],
           ["src/server/mounts-plugins-wiring.js", "{ sessions, pages, groups, archived }", 1, "answer"],   // row B-96a4: + the archived groups' names, for a grant that still names one; row B-f7b2: + the copies, by their pages' names
+          ["src/server/room-answers.js", "{ groups: [...new Set(touched)], lines }", 1, "other"],   // row B-5418: the message groups an ended turn wrote its last words into
           ["src/server/roster-pass.js", "{ cid, name: s.name || null, groups, ...(into ? { ", 1, "roster"],   // lane lg-group-parents (restack 415): the roster row carries the lineage
           ["src/server/search-index.js", "{ groups: copiesOf(null, { cachedOnly: true }), wh", 2, "other"],
           ["src/server/search-index.js", "{ groups: copiesOf(null), whole: true }", 1, "other"],

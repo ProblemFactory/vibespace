@@ -3041,14 +3041,14 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   }
   /** A TURN ENDED on a live local session (server.js wraps the pool engine's noteTurnEnd): every parked delivery of
    *  that conversation is attempted now, then the registered turn-end listeners (the stash hand-over's auto arm). */
-  async function noteTurnEnd(session) {
+  async function noteTurnEnd(session, rec = null) {   // `rec`: the record that ended it (row B-5418: how it ended is read there)
     let cid = null;
     rereadRetry();   // B-f276's remainder: a HELD park's file read again at the park's own road (no-op when it reads)
     try { cid = session ? addressableId(session) : null; } catch { cid = null; }
     if (!cid) return;
     // the listeners FIRST (R3: an armed hand-over carries the parked entries too — ONE frame, ONE authorization; it
     // claims and takes them), then whatever is still parked is posted by itself
-    for (const fn of turnEndListeners) { try { await fn(cid, session); } catch (e) { log('[deliver] a turn-end listener threw:', e && e.message); } }
+    for (const fn of turnEndListeners) { try { await fn(cid, session, rec); } catch (e) { log('[deliver] a turn-end listener threw:', e && e.message); } }
     await runAttempt(cid, 'turn-end');   // ONE frame for everything still parked
     scheduleRetry();
   }

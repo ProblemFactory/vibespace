@@ -7845,6 +7845,8 @@ button.chan-attn-head:hover { background: var(--bg-hover); }
 /* lane group-pending (2026-10-01): WHERE A GROUP MESSAGE STANDS with its recipients — one dim line under every
    message ("Waiting for beta's next turn" / "Read by beta" / "1 waiting · 1 read"), keyed and patched in place;
    the dot is hollow while anyone still waits, filled once it reached everyone it could (never an emoji) */
+.chanmsg-words { width: fit-content; max-width: 100%; margin-top: 2px; font-size: 10.5px; line-height: 1.4; color: var(--text-dim); cursor: pointer; overflow-wrap: anywhere; }
+.chanmsg-words:hover { color: var(--accent); text-decoration: underline; }
 .chanmsg-dlv { display: flex; align-items: center; gap: 5px; font-size: 10.5px; line-height: 1.4; color: var(--text-dim); min-width: 0; }
 .chanmsg-dlv[hidden] { display: none; }
 .chanmsg-dlv-text { overflow-wrap: anywhere; min-width: 0; }

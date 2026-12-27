@@ -414,6 +414,8 @@ const I_RECV = {
   'data/bin/interactive-wrapper.js|e': ['error', 'row B-1c52 (lane bl-scratch, r18338): the log of an interactive conversation\'s wrapper — what could not be written, read or started, by the error\'s CODE, else its class NAME; never its message'],
   'src/server/dial-holds.js|e': ['error', 'B-fb3d (lane bl-paired-term): the held terminals\' journal — what could not be read, asked or recorded, by the error\'s CODE, else its class NAME; never its message'],
   'src/rate-limit-capture.js|e': ['error', 'r13008 (2): the capture\'s catch — its error field, which the engine\'s lane and demotion lines and the weekly-lanes unfold\'s report print'],
+  'src/server/channels-wiring.js|e': ['error', 'row B-5418: the teams\' rooms that were not settled, in the journal by the error\'s CODE, else its NAME; never its message'],
+  'src/server/room-starts.js|r': ['error', 'row B-5418: why a member was not started by what the person wrote to it, as the start itself answered it (src/server/inbox-reopen.js, the ladder): a refusal\'s own sentence, no word of any message'],
   'src/routes/team-agent.js|e.constructor': ['error', 'row B-5418: an act of an agent in its team that threw, in the journal by the error\'s CODE, else its class NAME; never its message'],
   'src/routes/teams.js|e.constructor': ['error', 'row B-5418: an act of the person on a team that threw, in the journal by the error\'s CODE, else its class NAME; never its message'],
   'src/server/mounts-plugins-wiring.js|e.constructor': ['error', 'row B-5418: the members of a team that were not put under its lead, in the journal by the error\'s CODE, else its class NAME; never its message'],

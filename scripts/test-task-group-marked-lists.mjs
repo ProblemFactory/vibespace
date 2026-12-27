@@ -130,8 +130,8 @@ const USES = {
   },
   'src/server/groups-engine.js': {
     'gr.groups.find': [1, 'other', 'the message groups'],
-    'gr.groups.filter': [1, 'other', 'the message groups a conversation goes on in under another id'],
-    'of groups': [1, 'other', 'the message groups'],
+    'gr.groups.filter': [2, 'other', 'the message groups a conversation goes on in under another id, and the talks with one member of a team alone'],
+    'out.groups.length': [1, 'other', 'the message groups a write of the rooms\' answers changed: none, and nothing is written'],
   },
   'src/server/mounts-plugins-wiring.js': {
     'groups.find': [4, 'living', 'the living groups as the store names them: a default profile, a browser cap'],

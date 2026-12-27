@@ -335,6 +335,7 @@ function memberGoesOn(group, from, to, unheard = []) {
       row.joinedAt = first[0] + 1; row.reportedUpTo = upTo;
       if (had.length) row.had = had; else delete row.had;
       for (const x of Array.isArray(m.saw) ? m.saw : []) if (Array.isArray(x)) row.saw = sawAdd(row, Number(x[0]), Number(x[1]));
+      if (Array.isArray(m.asked)) row.asked = [...m.asked, ...(row.asked || []).filter((x) => !m.asked.some((y) => y.at === x.at))].sort((a, b) => a.at - b.at);   // row B-5418: what either of the two owes the person
       group.members = group.members.filter((x) => x !== m);
     } else m.member = to;
     row.was = list.map(([id]) => id); row.wasAt = list.map(([, t]) => t); named = true;
@@ -375,6 +376,7 @@ function validateGroup(g) {
     if (!(m.reportedAt === null || m.reportedAt === undefined || Number.isFinite(m.reportedAt))) return err('bad-request', `member ${m.member}: reportedAt`);
     if (!(m.queued === undefined || m.queued === null || (Array.isArray(m.queued) && m.queued.length <= QUEUED_MAX && m.queued.every((q) => q && Number.isFinite(q.upTo) && (q.state === 'queued' || q.state === 'restashed' || q.state === 'dropped'))))) return err('bad-request', `member ${m.member}: queued`);
     if (!(m.saw === undefined || m.saw === null || Array.isArray(m.saw))) return err('bad-request', `member ${m.member}: saw`);   // B-0ec4
+    if (!(m.asked === undefined || (Array.isArray(m.asked) && m.asked.every((x) => x && Number.isFinite(x.at))))) return err('bad-request', `member ${m.member}: asked`);   // row B-5418: src/room-owed.js
     if (!((m.was === undefined && m.wasAt === undefined) || (Array.isArray(m.was) && Array.isArray(m.wasAt) && m.was.length === m.wasAt.length)) || !(m.had === undefined || (Array.isArray(m.had) && hadOf(m).length === m.had.length))) return err('bad-request', `member ${m.member}: was`);   // B-3a0a: the ids it had
   }
   if (g.pair !== null && g.pair !== undefined) {
@@ -703,6 +705,7 @@ function takerOf(group, lead = null) {
  *   any other system record                  → no (it rides the next report)
  *   an @mention of the member                → yes (every mode but mute)
  *   the person's, naming nobody, for it      → yes (every mode but mute; row B-5418: a team's groups alone, takerOf)
+ *   the last words of a member's turn        → no, whatever the mode: nobody sent them (row B-5418: src/room-owed.js)
  *   notify always                            → yes
  *   notify next-turn / mention (unnamed)     → no
  * `why` names the rule, for the wake's lead line and the journal.
@@ -720,6 +723,7 @@ function wakeVerdict(group, member, msg) {
     if (raw.kind === 'invite' && raw.member === member) return raw.wake === false ? { wake: false, why: 'quiet-invite' } : { wake: true, why: 'invite' };
     return { wake: false, why: 'system' };
   }
+  if (raw.words) return { wake: false, why: 'words' };
   if ((msg.mentions || []).some((x) => x && x.id === member)) return { wake: true, why: 'mention' };
   if (raw.for === member) return { wake: true, why: 'taker' };
   if (m.notify === 'always') return { wake: true, why: 'always' };
@@ -868,7 +872,7 @@ function clipBytes(s, max) {
 function linePrefix(r, member = null, group = null) {
   const who = piece((r.author && (r.author.name || r.author.id)) || 'unknown', 200);
   const k = (r.raw && r.raw.kind) || 'message';
-  return k === 'message' ? `- [${stamp(r.at)}] ${who}${mentionField(r, member, group)}: ` : `- [${stamp(r.at)}] (${k}) `;
+  return k === 'message' ? `- [${stamp(r.at)}] ${who}${r.raw && r.raw.words ? ' [the last words of a turn, no report]' : mentionField(r, member, group)}: ` : `- [${stamp(r.at)}] (${k}) `;
 }
 /** THE @ AS A FIELD (B-ff04 ②): who a message mentions, BY ID — the member reading it is told "you" by its OWN id,
  *  never left to match a name in the words. Others by the group's current name (a rename shows the new one), at most
@@ -1113,6 +1117,7 @@ function deliveryOf(group, rec, { log = [], liveness = null } = {}) {
     else if (dropped) { row.why = 'dropped'; row.at = Number.isFinite(q.droppedAt) ? q.droppedAt : null; if (q.maybe) row.maybe = true; }   // `maybe` (r18712): a jump of which nobody can say whether it ran
     if (state === 'queued') { row.at = Number.isFinite(q.at) ? q.at : null; row.since = Number.isFinite(q.since) ? q.since : null; }
     if (state === 'waiting' && lv && lv.state === 'stopped') row.stopped = true;
+    const a = handed && Array.isArray(m.asked) ? m.asked.find((x) => x && x.at === at) : null; if (a && (a.aside || a.end)) row.answer = a.aside ? 'aside' : a.end;   // row B-5418: the person's line, read and not answered here (src/room-owed.js)
     if (state === 'waiting' && m.start) row.start = m.start;   // row B-5418: what the person wrote there starts it (src/server/room-starts.js)
     out.push(row);
   }

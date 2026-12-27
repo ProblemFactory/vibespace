@@ -488,7 +488,8 @@ export function deliveryRowText(row, { t = tDevice, time = hhmmLocal } = {}) {
     // lane queued-is-not-woke (law 1): its wake waits in the addressee's queue behind a RUNNING turn — never «read» before a turn carries it
     case 'queued': return Number.isFinite(row.since) ? t('Waiting for {name}\'s current turn (running since {time})', { name, time: time(row.since) }) : t('Waiting for {name}\'s current turn', { name });
     case 'undeliverable': return row.why === 'dropped' && row.maybe ? t('Not known whether {name} read it: it was lost sight of on the way. It is not sent again by itself', { name }) : row.why === 'dropped' ? t('Not delivered — the copy for {name} was dropped before a turn read it; send it again', { name }) : row.why === 'gone' ? t('Not delivered — {name}\'s conversation is gone', { name }) : Number.isFinite(row.at) ? t('Not delivered — {name}\'s conversation was archived {when}', { name, when: dateOf(row.at, { words: true }) }) : t('Not delivered — {name}\'s conversation was archived', { name });
-    case 'handed': return Number.isFinite(row.at) ? t('Read by {name} · {time}', { name, time: time(row.at) }) : t('Read by {name}', { name });
+    case 'handed': if (row.answer) return row.answer === 'aside' ? t('{name} answered it in its own chat', { name }) : row.answer === 'stopped' ? t('{name} read it, and was stopped before it answered', { name }) : row.answer === 'failed' ? t('{name} read it, and its turn failed before it answered', { name }) : t('{name} read it, and ended its turn without a word on it', { name });   // row B-5418: a member of a team owes the person an answer (src/room-owed.js)
+      return Number.isFinite(row.at) ? t('Read by {name} · {time}', { name, time: time(row.at) }) : t('Read by {name}', { name });
     case 'muted': return t('{name} is muted and will not read it', { name });
     case 'left': return t('{name} left', { name });
     // B-0ec4: its sender took this recipient's copy back; `maybe` = its program ended first, so whether it read it is not known
@@ -532,12 +533,13 @@ export function awaitLineText(st, { t = tDevice, time = hhmmLocal } = {}) {
 export function deliveryLineText(rows, { t = tDevice, tc = tcDevice, time = hhmmLocal } = {}) {
   const list = Array.isArray(rows) ? rows.filter((r) => r && DELIVERY_STATES.includes(r.state)) : [];
   if (!list.length) return null;
-  const n = (state) => list.filter((r) => r.state === state).length;
-  const tone = n('waiting') || n('queued') ? 'waiting' : n('handed') ? 'handed' : 'none';
+  const has = (state) => list.some((r) => r.state === state);
+  const tone = has('waiting') || has('queued') || list.some((r) => r.answer && r.answer !== 'aside') ? 'waiting' : has('handed') ? 'handed' : 'none';
   if (list.length === 1) { const s = deliveryRowText(list[0], { t, time }); return { text: s, tone, title: s }; }
   // the counts are contextual keys (`delivery::…`): "{n} waiting" is also the stash strip's "{n} 条在等" — same
   // spelling, another meaning (§16: tc, never a re-add)
-  const parts = [];
+  // (row B-5418: whoever is started by the message, or owes an answer to it, is said by name, two at most; the counts are the others')
+  const named = list.filter((r) => r.start || r.answer).slice(0, 2), n = (state) => list.filter((r) => r.state === state && !named.includes(r)).length, parts = named.map((r) => deliveryRowText(r, { t, time }));
   if (n('waiting')) parts.push(tc('delivery', '{n} waiting', { n: n('waiting') }));
   if (n('queued')) parts.push(tc('delivery', '{n} waiting for a current turn', { n: n('queued') }));
   if (n('handed')) parts.push(tc('delivery', '{n} read', { n: n('handed') }));

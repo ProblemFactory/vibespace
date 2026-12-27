@@ -1975,7 +1975,7 @@ section('\n§7 verify r4: a hit during a flight; the copy that gives way; a cloc
 section('\n§W wiring pins');
 {
   const sj = fs.readFileSync(path.join(REPO, 'server.js'), 'utf-8');
-  ok(gateOf(/noteTurnEnd: noteTurnEndEngine,/.test(sj)) && gateOf(/const noteTurnEnd = \(s, m\) => \{ noteTurnEndEngine\(s, m\); try \{ deliver\.noteTurnEnd\(s\); \}/.test(sj)) && verdictOf(/modelsMatch, noteSessionProduced, noteTurnEnd, noteTurnStopped,/.test(sj)), 'server.js: the ONE noteTurnEnd the stdout consumers get forwards every turn end to the park (claude result / codex task_complete / ACP)');
+  ok(gateOf(/noteTurnEnd: noteTurnEndEngine,/.test(sj)) && gateOf(/const noteTurnEnd = \(s, m\) => \{ noteTurnEndEngine\(s, m\); try \{ deliver\.noteTurnEnd\(s, m\); \}/.test(sj)) && verdictOf(/modelsMatch, noteSessionProduced, noteTurnEnd, noteTurnStopped,/.test(sj)), 'server.js: the ONE noteTurnEnd the stdout consumers get forwards every turn end to the park (claude result / codex task_complete / ACP)');
   ok(gateOf(/deliver\.closeRetries\(\); m = deliver\.retryInFlightCount\(\);/.test(sj)) && gateOf(/require\('\.\/src\/server\/exit-settle\.js'\)\.settleInFlight\(\{ stashView, deliver, n, m \}\)\.finally\(shutdownNow\)/.test(sj)) && verdictOf(/deliver\.settleRetries\(maxMs\)/.test(fs.readFileSync(path.join(REPO, 'src/server/exit-settle.js'), 'utf-8'))), 'server.js: the shutdown shuts the park\'s door and waits for its posts in flight beside the hand-overs (exit-settle.js, verify r1)');
   const jw = fs.readFileSync(path.join(REPO, 'src/server/jobs-wiring.js'), 'utf-8');
   ok(verdictOf(/onRetry: \(fn\) => deliver\.onRetry\(fn\)/.test(jw)), 'jobs-wiring hands the engine the park\'s events');

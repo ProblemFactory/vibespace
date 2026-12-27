@@ -968,6 +968,7 @@ const PRINTS = {
     'j.target': 'judged:msgRefusalAnswer — the refused send\'s target, {conversationId, name} (stderr)', 't.name': 'judged:msgRefusalAnswer — the target\'s name through msgName (stderr)',
     't.conversationId': `${V}:the target's conversation id`, 'j.pairs': `${V}:a count (the owner conversation's open direct groups)`, 'named': `${V}:a flag (the target has a name of its own, not its id)`,
     'g.archived': `${V}:a flag`, 'g.id': `${V}:a group id`, 'g.notify': `${V}:the notify mode`, 'g.pair': `${V}:a flag`, 'g.unread': `${V}:a count`,
+    'g.team': `${V}:a flag (the room of a whole team: its Task Group's id, never printed)`, 'g.person': `${V}:a flag (is the person in it)`, 'g': 'judged:msgGroupsAnswer / msgGroupOpAnswer — the group row handed to personWords, which reads g.person alone',
     'g.members': 'judged:msgGroupsAnswer / msgGroupOpAnswer — the member rows (each name judged there)',
     'g.name': 'judged:msgGroupsAnswer (list) / msgGroupOpAnswer (the group-op echoes)',
     'm.live': `${V}:a flag`, 'm.notify': `${V}:the notify mode`, 'm.name': 'judged:msgGroupsAnswer (list members) / msgGroupOpAnswer (the create echo)',
