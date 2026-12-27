@@ -260,6 +260,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
         // `<root>/data`, derived from BUFFERS_DIR (`<root>/data/session-buffers`)
         // rather than added to the ws ctx contract, for the same ratchet reason.
         dataDir: require('path').dirname(BUFFERS_DIR),
+        ...(() => { try { return require('./server/mounts-plugins-wiring.js').browserEnvReads(); } catch { return {}; } })(),   // row B-f36a: the hub's file door for the project's folder
         serverSetting, serverNotice, telemetry: ctx.telemetry || null,
         // r3786 (LAW 4): the boot sweep judges the kept list by THE kept store's own verdict and facts (undefined: none in this process)
         keptKeys: () => { const ks = liveKeptStore(); return ks && typeof ks.keyVerdict === 'function' ? ks.keyVerdict() : undefined; },
@@ -1912,18 +1913,36 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             const prior = resumeAsk ? (keptOrder ? keptOrder.prior : be0.priorKeyFor(data.resumeId)) : '';
             // 主开发 r15104 (c): the conversation's own key while another live session uses it (a paired terminal whose program ended and which
             // runs another conversation now) is a FORK's case: a new key for this run, its pin copied, the conversation's binding untouched
-            const priorHolder = prior ? browserKeyMod.heldByAnother(activeSessions, prior, resumeAsk) : null;
-            spawnKeyBeside = !!priorHolder;
-            const beside = browserKeyMod.besideOf(activeSessions, resumeAsk, priorHolder);   // …and this run restarted meanwhile: the key it was given then, never a third one (r15142 (2))
-            const bk = browserProfiles.browserKeyFor({
-              prior: beside || prior, resume: !!(data.resume && data.resumeId), fork: !!data.fork || (!!priorHolder && !beside),
-              mint: browserKeyMod.mintKey, // THE mint (src/server/browser-key.js — a live session's first use mints through it too, B-f7ab; the fresh-key rule lives there, identity r4)
-            });
-            // `cwd` is the session's own directory — the one the CLI reads
-            // `./agent-browser.json` from (finding ① r3: a project-level fence
-            // was dropped whole by the generated config). For a remote session
-            // it is a path on the OTHER machine; the resolver never reads it
-            // here, the host's prelude does.
+            // row B-f36a (主开发 r18180 B): the key and its files are AWAITED (the disk, off the loop, by a bound). Whose key it is gets asked again behind
+            // that wait (a session that took it meanwhile is the same fork's case; one that ended meanwhile gives it back, asked once: a start ends on its own key only
+            // where nobody holds it by then), and what a person chooses is READ behind it: the
+            // pin, the groups' default, the cap, below. The program starts on what stands whole on the disk by then, never before
+            let priorHolder = null, beside = '', bk = null, be = { pairs: [], remotePrelude: '', variant: null };
+            for (let first = true; ; first = false) {
+              priorHolder = prior ? browserKeyMod.heldByAnother(activeSessions, prior, resumeAsk) : null;
+              spawnKeyBeside = !!priorHolder;
+              beside = browserKeyMod.besideOf(activeSessions, resumeAsk, priorHolder);   // …and this run restarted meanwhile: the key it was given then, never a third one (r15142 (2))
+              bk = browserProfiles.browserKeyFor({
+                prior: beside || prior, resume: !!(data.resume && data.resumeId), fork: !!data.fork || (!!priorHolder && !beside),
+                mint: browserKeyMod.mintKey, // THE mint (src/server/browser-key.js — a live session's first use mints through it too, B-f7ab; the fresh-key rule lives there, identity r4)
+              });
+              bk.key = await bk.key;   // (a minted one: its names are looked for on the disk)
+              // `cwd` is the session's own directory — the one the CLI reads
+              // `./agent-browser.json` from (finding ① r3: a project-level fence
+              // was dropped whole by the generated config). For a remote session
+              // it is a path on the OTHER machine; the resolver never reads it
+              // here, the host's prelude does.
+              // OWNER RULING A (2026-09-26): the pin is the conversation's DEFAULT ATTACHMENT, opened through the keeper by
+              // its first bare browser command (the profile's ONE browser, joined when another conversation runs it) —
+              // the spawn is NEVER handed the profile's directory (`pinnedDir: null` always). The study's path B: a pinned
+              // conversation's own browser launched a second Chrome on the directory the keeper's held — exit 21
+              // SingletonLock in the live view, then a silent fall-back to a temporary browser.
+              if (be0) be = await be0.envFor({
+                browserKey: bk.key, integrationOn, remote: !!data.hostId, cwd, pinnedDir: null,
+              });
+              const held = prior ? !!browserKeyMod.heldByAnother(activeSessions, prior, resumeAsk) : false;
+              if (held === !!priorHolder || (!held && !first)) break;
+            }
             // THE PROFILE PIN (P1, §3.2.5): explicit > this conversation's own
             // pin (a FORK copies its parent's, D15) > the Task Group default
             // (P1's second half hands it in) > the instance default > none.
@@ -1969,14 +1988,6 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                 else if (pin.refused) console.warn(`[browser] ${id}: its pin was refused (${pin.refusedCode || 'refused'}) — starting ephemeral`);   // r13013 (1): found beside the two: never the refusal's words
               }
             } catch (e) { console.warn('[browser] pin ladder unavailable — ' + (e && e.message)); }
-            // OWNER RULING A (2026-09-26): the pin is the conversation's DEFAULT ATTACHMENT, opened through the keeper by
-            // its first bare browser command (the profile's ONE browser, joined when another conversation runs it) —
-            // the spawn is NEVER handed the profile's directory (`pinnedDir: null` always). The study's path B: a pinned
-            // conversation's own browser launched a second Chrome on the directory the keeper's held — exit 21
-            // SingletonLock in the live view, then a silent fall-back to a temporary browser.
-            const be = be0 ? be0.envFor({
-              browserKey: bk.key, integrationOn, remote: !!data.hostId, cwd, pinnedDir: null,
-            }) : { pairs: [], remotePrelude: '', variant: null };
             if (!be.variant && pin.profileId && pin.origin !== 'conversation') {
               // no key today (the switch is off): the ladder's pick at THIS instant is the witness (its date = the start)
               spawnPinWitness = { profileId: pin.profileId, origin: pin.origin, at: Date.now(), by: 'user' };

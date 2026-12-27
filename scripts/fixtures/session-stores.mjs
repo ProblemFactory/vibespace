@@ -91,6 +91,7 @@ export const STORES = [
   ['src/server/boot-restore.js', 'metas alive remoteAlive programs unanswered reads', 'window', "one start of VibeSpace: what its look at each window's socket found"],
   ['src/server/boot-restore.js', 'late orphans convs whose left', 'window', "the same start: whose files are still being read, whose machine has not answered, the conversation and the run each of those records names, and which of them the look at the silent machines is done with", 'by hand'],
   ['src/server/browser-bindings.js', 'bySid', 'run', "the key of the browser the window's program was started with, as its record says it"],
+  ['src/server/browser-key.js', 'flights', 'run', "the late key of the browser its program is about to use, on its way: whose conversation it is, is asked again behind the wait"],
   ['src/server/browser-keeper.js', 'inputs', 'run', "a person's hand on the browser, by the browser's key: the browser stays with the program, and so does the hand on it", 'by hand'],
   ['src/server/usage-pool-engine.js', 'ids', 'released', "which windows wait for the reading of an account's limit: each of them is an armed continue", 'by hand'],
   ['src/server/usage-pool-engine.js', 'followers', 'chat', "a chat's press for a limit's early reset, waiting on another's"],

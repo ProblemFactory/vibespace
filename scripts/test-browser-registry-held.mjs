@@ -170,7 +170,7 @@ console.log('§4 WIRING: the route door, Housekeeping, a build\'s removal, the s
   ok(BB.includes("ctx.refuseIfHeld('removing a Chrome build')"), 'a Chrome build\'s removal refuses while held (no profile choosing it, no browser running it is known)');
   ok(MP.includes("if (r && r.held) { heldBoot = true;") && MP.includes('browserKeeper.onReadAgain?.(() => afterBoot())') && MP.includes('.then(() => { if (!heldBoot) return afterBoot(); });'),
     'the steps after the keeper\'s boot (pins, the pin heal, the recorder, the kept sweep) run once the registry reads');
-  ok(BK.includes("if (k && typeof k.held === 'function' && k.held()) return refused(session, f.id, { ok: false, code: 'store_unread'") && WC.includes('if (pin.held) {') && WC.includes("pin.origin !== 'conversation' && !pin.held"),
+  ok(BK.includes("if (k && typeof k.held === 'function' && k.held()) return done(refused(session, f.id, { ok: false, code: 'store_unread'") && WC.includes('if (pin.held) {') && WC.includes("pin.origin !== 'conversation' && !pin.held"),
     'the late key mints nothing while held; a create keeps the conversation\'s pin as it was (never «no longer exists», never re-pinned)');
   ok(BD.includes("catch (e) { if (e && e.code === 'store_unread') return { ok: false, code: 'store_unread', error: e.message }; st = null; }"), 'the live-fill verdict fails CLOSED on a held registry (it read «no fence»)');
   // its read r1: M1 — a create while held judges its pin ONCE THE REGISTRY READS (over its own facts); S1 — browser-env's own registry
@@ -711,7 +711,7 @@ console.log('§B-456e THE HUB HALF FOR A PAIRED MACHINE (主开发 r12253 ruling
     let agentWords = null; try { const l = ((k.statusFor(LKEY) || {}).leases || []).find((x) => x.profileId === PID); agentWords = l && l.browser && l.browser.held ? l.browser.held.words || null : null; } catch (e) { agentWords = `threw: ${e && e.message}`; }   // r12474 (2): what the leasing agent reads of the row
     const tr = TS.create({ dataDir: d, homeDir: H, keeper: k, log: quiet });
     RB.setup({ keeper: k, activeSessions: new Map(), browserEnv: () => null });
-    RT.setup({ keeper: k, trace: tr, activeSessions: new Map(), releaseProfile: (id, o) => RB.releaseProfile(id, o), unpinProfile: (id) => RB.unpinProfile(id), pinGuard: (id, unpin) => RB.pinGuardFor(id, unpin) });
+    RT.setup({ keeper: k, trace: tr, activeSessions: new Map(), releaseProfile: (id, o) => RB.releaseProfile(id, o), unpinProfile: (id) => RB.unpinProfile(id), pinFilesBack: (id) => RB.pinFilesBack(id), pinGuard: (id, unpin) => RB.pinGuardFor(id, unpin) });
     const app = express(); app.use(express.json()); app.use(RT.router);
     const srv = await new Promise((res) => { const s0 = app.listen(0, '127.0.0.1', () => res(s0)); });
     // 主开发 r12565 M4: THE PRESS STARTS WHERE A PERSON STARTS — the row built from the keeper's real view of that record, its menu read,

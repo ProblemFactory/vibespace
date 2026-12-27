@@ -236,6 +236,11 @@ function hubSocketBase() {
 /** 主开发 r9828 (B-1279): THE CONVERSATIONS' BROWSER ENVIRONMENT's PLACE, READ from the boot judgement — never a second judge, never a
  *  read of an environment: { socketDirBase } where the hub was handed a judged base, else {} (unset: the create is handed nothing and the
  *  release's place stands, byte for byte). src/ws-create.js reads it at a conversation's first browser use. */
+/** row B-f36a (主开发 r18180 A): the hub's FILE DOOR for the agent browser's look into a project's folder, handed to both instances of
+ *  src/server/browser-env.js: its workers' own threads (never the pool that all file work shares), and a folder that did not answer is remembered there. Its bound is SHORTER than the look's own (5 s), so its read is home by then.
+ *  ON AN IDLE WORKER ALONE: queued behind a person's long copy, its bound would end that copy's worker. None idle (or none there): the module's own read (`own`, awaited, off the loop; the look's bound and count are over it) */
+let hubFileDoor = () => null;
+function browserEnvReads() { const door = hubFileDoor(); return door ? { readText: async (p, own) => { try { return (await door.call('readText', { path: p, maxSize: 10 * 1024 * 1024 }, { timeoutMs: 4000, idleOnly: true })).content; } catch (e) { if (e && (e.code === 'no-idle-worker' || e.code === 'no-worker')) return own(p); throw e; } } } : {}; }
 function browserEnvSocketPlace() { const j = hubSocketBaseMemo; return j && j.base ? { socketDirBase: j.base, remoteSocketDirBase: require('../browser-profiles.js').SOCKET_DIR_BASE } : {}; }   // r9983 (g): a hub-local path never reaches a paired machine's shell
 /** UNIT A (主开发 r12441 / r12443, lane nl-mounts): may-use's STORED ROW of a conversation that is not live — the sessions route's KEPT
  *  facts of its last sweep (src/routes/sessions.js keptRow: a read, no sweep, no disk): listed ⇒ its row; in no row ⇒ null («not found»,
@@ -299,6 +304,7 @@ function create({ deliveryWakeDeps = () => ({}), app, server, rootDir, HOST, POR
   // lane agent-feedback: server.js's SyncStore table — the `feedback` mirror registers here (live to every client)
   syncStores = null }) {
   hubSocketBase();   // 主开发 r9828 (1): the name JUDGED ONCE, at the hub's boot — every reader after reads this answer
+  hubFileDoor = () => (app && app.locals && app.locals.safeFs) || null;   // row B-f36a
   const portForwards = mk(getPortForwards);
 // ── Mounts (rclone S3 mounts + share minting — collaboration P1) ──
 // ── Plugins (2.140.0, B-2d44): host-level capabilities with persistent state ──
@@ -1882,7 +1888,7 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
     // instance reads the same objects); B-f7ab's late key composes through it too
     const browserEnvFn = () => {
       if (browserEnvMemo !== undefined) return browserEnvMemo;
-      try { browserEnvMemo = require('./browser-env').create({ ...browserEnvSocketPlace(), dataDir: path.join(rootDir, 'data'), serverSetting, settingsHeld: () => (typeof persistenceRouter.settingsHeld === 'function' ? persistenceRouter.settingsHeld() : null), serverNotice: null, telemetry: null, keptKeys: () => (browserKept ? browserKept.keyVerdict() : undefined), keptNoted: () => (browserKept ? browserKept.notedKeys() : undefined), keptReady: () => (browserKept ? browserKept.reconciled() : Promise.resolve({ done: true, code: null })) }); }   // r3786 (LAW 4): the kept store's own verdict
+      try { browserEnvMemo = require('./browser-env').create({ ...browserEnvSocketPlace(), ...browserEnvReads(), dataDir: path.join(rootDir, 'data'), serverSetting, settingsHeld: () => (typeof persistenceRouter.settingsHeld === 'function' ? persistenceRouter.settingsHeld() : null), serverNotice: null, telemetry: null, keptKeys: () => (browserKept ? browserKept.keyVerdict() : undefined), keptNoted: () => (browserKept ? browserKept.notedKeys() : undefined), keptReady: () => (browserKept ? browserKept.reconciled() : Promise.resolve({ done: true, code: null })) }); }   // r3786 (LAW 4): the kept store's own verdict
       catch (e) { console.warn('[browser] pin re-point unavailable — ' + (e && e.message)); browserEnvMemo = null; }
       return browserEnvMemo;
     };
@@ -1911,29 +1917,27 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
           }
         }
         const remoteSession = !!(s && (s.hostId || s.host || s._browserVariant === B.VARIANTS.H));
-        let bk = s && B.isBrowserKey(s._browserKey) ? s._browserKey : '';
-        if (!bk && s && !remoteSession && browserKeys && typeof browserKeys.ensureBrowserKey === 'function') {
-          try {
-            const r = browserKeys.ensureBrowserKey(s, { sessionId: sid });
-            const k2 = r && typeof r === 'object' ? r.key : r;
-            if (B.isBrowserKey(k2)) bk = k2;
-          } catch { /* remote or unavailable */ }
-        }
-        let taskIds = [], groupsUnreadable = false;
-        if (s) {
-          try { taskIds = taskIdsFor(s, sid); if (taskIds.unread) groupsUnreadable = true; } catch { taskIds = []; groupsUnreadable = true; }
-        }
-        const cid = s ? addressableId(s) : (caller && caller.conversationId ? caller.conversationId : null);
-        const conversationKeys = [...new Set([...(cid ? [String(cid)] : []), ...(s && require('../window-standing.js').goneOn(s) ? [] : [...(sid ? [`webui:${sid}`] : []), ...(bk ? [String(bk)] : [])])])];
-        const subagent = !!(s && s._subNormalizers && s._subNormalizers.size > 0);
-        return browserKeeper.loginChannelFor({
-          browserKey: bk,
-          handle: String(handle || ''),
-          subagent,
-          remoteSession,
-          action: 'request',
-          agentFacts: { browserKey: bk, taskIds, groupsUnreadable, conversationKeys },
-        });
+        const answerFor = (bk) => {
+          let taskIds = [], groupsUnreadable = false;
+          if (s) {
+            try { taskIds = taskIdsFor(s, sid); if (taskIds.unread) groupsUnreadable = true; } catch { taskIds = []; groupsUnreadable = true; }
+          }
+          const cid = s ? addressableId(s) : (caller && caller.conversationId ? caller.conversationId : null);
+          const conversationKeys = [...new Set([...(cid ? [String(cid)] : []), ...(s && require('../window-standing.js').goneOn(s) ? [] : [...(sid ? [`webui:${sid}`] : []), ...(bk ? [String(bk)] : [])])])];
+          const subagent = !!(s && s._subNormalizers && s._subNormalizers.size > 0);
+          return browserKeeper.loginChannelFor({
+            browserKey: bk,
+            handle: String(handle || ''),
+            subagent,
+            remoteSession,
+            action: 'request',
+            agentFacts: { browserKey: bk, taskIds, groupsUnreadable, conversationKeys },
+          });
+        };
+        const bk = s && B.isBrowserKey(s._browserKey) ? s._browserKey : '';
+        // row B-f36a: a conversation with no browser key yet gets one here, and its files are waited for (the paste door takes the answer when it comes)
+        if (!bk && s && !remoteSession && browserKeys && typeof browserKeys.ensureBrowserKey === 'function') return browserKeys.ensureBrowserKey(s, { sessionId: sid }).then((r) => (r && B.isBrowserKey(r.key) ? r.key : ''), () => '' /* remote or unavailable */).then(answerFor);
+        return answerFor(bk);
       });
     }
     const { router: browserRouter, setup: setupBrowserRoutes } = require('../routes/browser');
@@ -2236,8 +2240,8 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
       const afterBoot = () => Promise.resolve()
         // owner ruling A: a live session pinned BEFORE the ruling still has its indirection naming the profile's directory —
         // put back on its own browser (the pin stays: it is the default attachment now, opened through the keeper)
-        .then(() => { try { const n = require('../routes/browser').convertPinnedDirs(); if (n) console.log(`[browser] boot: ${n} session(s) pinned before owner ruling A no longer hand their own browser the profile's directory`); } catch (e) { console.warn('[browser] pin conversion failed:', e && e.message); } })
-        .then(() => { try { const n = require('../routes/browser').healDanglingPins(); if (n) console.log(`[browser] boot: ${n} conversation pin(s) named a deleted profile — cleared`); } catch (e) { console.warn('[browser] dangling-pin heal failed:', e && e.message); } }) // lane S2: no conversation keeps a pin on a profile that is gone
+        .then(async () => { try { const n = await require('../routes/browser').convertPinnedDirs(); if (n) console.log(`[browser] boot: ${n} session(s) pinned before owner ruling A no longer hand their own browser the profile's directory`); } catch (e) { console.warn('[browser] pin conversion failed:', e && e.message); } })
+        .then(async () => { try { const n = await require('../routes/browser').healDanglingPins(); if (n) console.log(`[browser] boot: ${n} conversation pin(s) named a deleted profile — cleared`); } catch (e) { console.warn('[browser] dangling-pin heal failed:', e && e.message); } }) // lane S2: no conversation keeps a pin on a profile that is gone
         .then(() => { try { after?.(); } catch (e) { console.warn('[browser] post-boot step failed:', e && e.message); } }) // P5: the recorder taps only browsers the keeper has judged
         .then(() => { try { const ks = browserKeeper.keptStore?.(); if (ks) ks.boot(); } catch (e) { console.warn('[browser] kept-browser sweep failed:', e && e.message); } }); // lane browser-resume: the kept browsers' boot sweep (ends, the size bound) after every record is judged
       ;
@@ -2288,7 +2292,7 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
       // ONE implementation, in routes/browser.js beside the pin route), then set aside. Lane S2 (naive study 2, T7): "Set
       // aside" of a PINNED profile is refused `pinned` unless the user unpins (`pinGuard`)
       setupTraceRoutes({ keeper: browserKeeper, trace: browserTrace, activeSessions, bindings,
-        releaseProfile: (id, o) => require('../routes/browser').releaseProfile(id, o), unpinProfile: (id) => require('../routes/browser').unpinProfile(id),
+        releaseProfile: (id, o) => require('../routes/browser').releaseProfile(id, o), unpinProfile: (id) => require('../routes/browser').unpinProfile(id), pinFilesBack: (id) => require('../routes/browser').pinFilesBack(id),
         // "Who can use it": a picked live session → its conversation's browser key (routes/browser.js's ONE resolver)
         keyForPickedSession: (webuiId) => require('../routes/browser').keyForPickedSession(webuiId),
         exceptKeyForPicked: (webuiId) => require('../routes/browser').exceptKeyForPicked(webuiId),   // lane grants-unify: «除了» by conversation
@@ -2348,4 +2352,4 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
     // lane engine-distribution (P4, §5.4): THE FLEET'S ENGINE PLUGIN at boot — ONE job after the listen, never on the boot path
     bootEngineDistribution: () => { if (!engineDistribution) return; engineDistribution.bootFleet().then((r) => { const line = engineDistribution.bootLine(r); if (line) console.log(line); }, (e) => console.warn(`[plugins] the fleet's engine plugin boot job failed — ${e && e.message}`)); } };
 }
-module.exports = { create, storedRowOf, browserSocketBaseOf, hubSocketBase, browserEnvSocketPlace, BROWSER_SOCKET_BASE_ENV, ownerKeysOf, ownerStartGroups, keptOwnerRow, stoppedOwnerGroupIds, jobOwnerTasks, jobOwnerWhere, stoppedOwnerTasks, stoppedOwnerWhere, conversationKeysIn, keptPlaceIn, endedGroupsOf, rcloneConfImport };
+module.exports = { create, storedRowOf, browserSocketBaseOf, hubSocketBase, browserEnvSocketPlace, browserEnvReads, BROWSER_SOCKET_BASE_ENV, ownerKeysOf, ownerStartGroups, keptOwnerRow, stoppedOwnerGroupIds, jobOwnerTasks, jobOwnerWhere, stoppedOwnerTasks, stoppedOwnerWhere, conversationKeysIn, keptPlaceIn, endedGroupsOf, rcloneConfImport };

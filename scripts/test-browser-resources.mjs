@@ -637,8 +637,8 @@ const resolver = BE.create({
 // headed:false over the fixture user's headed:true, the paragraph above); with no display handed, a session that fell back to the
 // user's own config could open no window on anybody's screen.
 const LANG_SET = process.env.LANG ? { LANG: process.env.LANG } : {};
-function envFor(key) {
-  const r = resolver.envFor({ browserKey: key, integrationOn: true });
+async function envFor(key) {
+  const r = await resolver.envFor({ browserKey: key, integrationOn: true });
   const e = { PATH: process.env.PATH, HOME: USER_HOME, XDG_RUNTIME_DIR: XDG_OWN, TMPDIR: TMP_OWN, ...LANG_SET }; // the fixture user's HOME (its config.json), never the invoking user's; the run's own runtime and temp folders (r8251 (B) 7)
   for (const p of r.pairs) { const i = p.indexOf('='); e[p.slice(0, i)] = p.slice(i + 1); }
   // The tag keeps this run's session and namespace names its own (the socket-dir sweep reads it; the TAG paragraph says why it is short).
@@ -711,7 +711,7 @@ const page = (t) => `data:text/html,<title>${t}</title><h1>${t}</h1>`;
 // ═══ ⓐ zero interference, with a PRE-FIX control ═══════════════════════════
 console.log('\nⓐ two sessions, one machine (I1 + I2)');
 {
-  const A = envFor('bk-11110001'), Bv = envFor('bk-11110002');
+  const A = await envFor('bk-11110001'), Bv = await envFor('bk-11110002');
   ok(A.variant === 'D' && Bv.variant === 'D', `the resolver landed both on variant D (the ephemeral one) — got ${A.variant}/${Bv.variant}`);
   ok(A.env.AGENT_BROWSER_NAMESPACE !== Bv.env.AGENT_BROWSER_NAMESPACE, 'setup: two namespaces');
 
@@ -844,7 +844,7 @@ console.log('\nⓑ k = 1 / 4 / 12 concurrent isolated browsers (§12.10)');
   const PAGE_URL = (i) => `http://${PAGE_HOST}:${pageSrv.address().port}/k/${i}`;
   const t0 = Date.now();
   for (let i = 0; i < Math.max(...KS); i++) {
-    const { env } = envFor(`bk-2222${String(i).padStart(4, '0')}`);
+    const { env } = await envFor(`bk-2222${String(i).padStart(4, '0')}`);
     const r = await open(env, PAGE_URL(i));
     if (r.status !== 0) fails.push({ i, status: r.status, err: String(r.stderr || '').slice(0, 160) });
     else opened.push(env);
@@ -1128,18 +1128,18 @@ console.log('\nⓔ a project-level agent-browser.json fence survives the generat
   // ARM B — the product's resolver, handed the session's cwd
   const withPairs = (env, pairs) => { const e = { ...env }; for (const p of pairs) { const i = p.indexOf('='); const k = p.slice(0, i); if (k === 'AGENT_BROWSER_SESSION' || k === 'AGENT_BROWSER_NAMESPACE') continue; e[k] = p.slice(i + 1); } return e; };
   const resE = BE.create({ dataDir: DATA_E, homeDir: HOME_E, socketDirBase: path.join(HB, 'sb'), log: { warn() { }, log() { } } });
-  const rb = resE.envFor({ browserKey: 'bk-e0e0e001', integrationOn: true, cwd: PROJ_E });
+  const rb = await resE.envFor({ browserKey: 'bk-e0e0e001', integrationOn: true, cwd: PROJ_E });
   ok(rb.variant === 'D' && gateOf(rb.projectConfig) && rb.projectConfig.path === path.join(PROJ_E, 'agent-browser.json'), 'setup: the resolver landed on D and reports the project file it layered');
   const b = await openAt(withPairs(baseEnv('vs-arm-b'), rb.pairs));
   ok(verdictOf(REFUSED.test(b)), `ARM B (the product resolver at the same cwd): STILL refused — the fence rode into the generated config — "${b.trim().split('\n').pop().slice(0, 90)}"`);
   // PRE-FIX CONTROL — round 2's resolver, one replacement, same cwd, same files
   const pre = mutantBE([[
-    '    const eff = effectiveConfig(cwd);\n    const user = eff.config;',
-    '    const eff = { config: userConfig(), user: userConfig(), project: { path: null, keys: [], error: null } };\n    const user = eff.config;',
+    '    const eff = await layered(read, ask);\n    const user = eff.config;',
+    '    const eff = { config: await userConfig(ask), user: await userConfig(ask), project: { path: null, keys: [], error: null } };\n    const user = eff.config;',
   ]]);
   if (ok(!pre.err && pre.hits === 1, `PRE-FIX CONTROL: the layering call is exactly ONE site in the real module (the replacement hits once) ${pre.err || ''}`)) {
     const preR = pre.mod.create({ dataDir: path.join(ROOT, 'data-e-pre'), homeDir: HOME_E, socketDirBase: path.join(HB, 'sb'), log: { warn() { }, log() { } } });
-    const rp = preR.envFor({ browserKey: 'bk-e0e0e002', integrationOn: true, cwd: PROJ_E });
+    const rp = await preR.envFor({ browserKey: 'bk-e0e0e002', integrationOn: true, cwd: PROJ_E });
     const c = await openAt(withPairs(baseEnv('vs-arm-pre'), rp.pairs));
     ok(gateOf(/FENCE PROBE PAGE/.test(c)) && !REFUSED.test(c), `PRE-FIX CONTROL (round 2's user-only layering, same cwd): the navigation SUCCEEDS — the project fence was silently gone — "${c.trim().split('\n').pop().slice(0, 60)}"`);
     ok((rp.dropped || []).length === 0, '…and round 2 reported `dropped: []`, so nothing reached the journal about it');
@@ -1181,14 +1181,14 @@ console.log('\nⓖ a fenced session whose generated config cannot be written (r4
     return r.stdout + r.stderr;
   };
   const mkG = (mod, name) => mod.create({ ...socketPlaces(), dataDir: path.join(ROOT, name), homeDir: HOME_G, env: {}, socketDirBase: path.join(HB, 'sb'), writeJson: injected, log: { warn() { }, log() { } } });
-  const rg = mkG(BE, 'data-g').envFor({ browserKey: 'bk-e0e0e0f1', integrationOn: true });
+  const rg = await mkG(BE, 'data-g').envFor({ browserKey: 'bk-e0e0e0f1', integrationOn: true });
   ok(rg.variant === 'N' && !rg.pairs.some((p) => p.startsWith('AGENT_BROWSER_PROFILE=')), `THE FIX: generated config unwritable + a FENCED config ⇒ variant N, no PROFILE pair (got ${rg.variant})`);
   const g = await openWith(envOf(rg.pairs));
   ok(gateOf(/FENCE C PROBE/.test(g)) && !/not supported with --profile/.test(g), `THE FIX: the fenced session's browser WORKS on rung N — "${g.trim().split('\n').pop().slice(0, 70)}"`);
   // PRE-FIX CONTROL: round 3's resolver — the fence not an input of the C rung
   const pre = mutantBE([['    const fenced = !!fence;', '    const fenced = false;']]);
   if (ok(!pre.err && pre.hits === 1, `PRE-FIX CONTROL is a patched copy of the real module with exactly ONE replacement ${pre.err || ''}`)) {
-    const rp = mkG(pre.mod, 'data-g-pre').envFor({ browserKey: 'bk-e0e0e0f2', integrationOn: true });
+    const rp = await mkG(pre.mod, 'data-g-pre').envFor({ browserKey: 'bk-e0e0e0f2', integrationOn: true });
     ok(rp.variant === 'C' && verdictOf(rp.pairs.some((p) => p.startsWith('AGENT_BROWSER_PROFILE='))), 'PRE-FIX CONTROL: round 3 lands on C and exports AGENT_BROWSER_PROFILE beside the fence');
     const c = await openWith(envOf(rp.pairs));
     ok(verdictOf(/not supported with --profile/.test(c)), `PRE-FIX CONTROL: …and the CLI refuses the command — "${c.trim().split('\n').pop().slice(0, 100)}"`);
@@ -1212,7 +1212,7 @@ console.log('\nⓗ a mid-task pin: the next command relaunches the browser (r4)'
   fs.writeFileSync(path.join(HOME_H, '.agent-browser', 'config.json'), JSON.stringify({ args: driverArgs('--no-sandbox'), headed: false }));
   const resH = BE.create({ ...socketPlaces(), dataDir: path.join(ROOT, 'data-h'), homeDir: HOME_H, env: {}, socketDirBase: path.join(HB, 'sb'), log: { warn() { }, log() { } } });
   const arm = async (key, pinTo) => {
-    const r = resH.envFor({ browserKey: key, integrationOn: true });
+    const r = await resH.envFor({ browserKey: key, integrationOn: true });
     const env = { PATH: process.env.PATH, HOME: HOME_H, TMPDIR: TMP_OWN };
     for (const p of r.pairs) { const i = p.indexOf('='); env[p.slice(0, i)] = p.slice(i + 1); }
     env.AGENT_BROWSER_SESSION += '-' + TAG; env.AGENT_BROWSER_NAMESPACE += '-' + TAG;
@@ -1221,7 +1221,7 @@ console.log('\nⓗ a mid-task pin: the next command relaunches the browser (r4)'
     // only, so nothing reaches the driver between the pin and the next command
     const chromeBefore = chromeOf(env);
     let pr = null, chromeMid = null;
-    if (pinTo) { pr = resH.repointPin(key, pinTo); chromeMid = chromeOf(env); }
+    if (pinTo) { pr = await resH.repointPin(key, pinTo); chromeMid = chromeOf(env); }
     const url = String((await ab(env, ['get', 'url'])).stdout || '').trim();
     const title = String((await ab(env, ['get', 'title'])).stdout || '').trim();
     await look(env);
@@ -1277,13 +1277,13 @@ console.log('\nⓘ HOME 38 vs 39: the fifth variable launches where round 3 was 
   // the driver's own close of an arm's session, with that session's own env — its idle bound too (a client whose bound differs
   // restarts the daemon: src/browser-profiles.js, lane P verify r2 F2)
   const closeAll = (env) => closeSession({ AGENT_BROWSER_IDLE_TIMEOUT_MS: String(B.DEFAULT_IDLE_TIMEOUT_MS), ...env, TMPDIR: TMP_I }, `ⓘ's session on the ${String(env.HOME || '').length}-byte HOME`);
-  const r38 = mkR(H38).envFor({ browserKey: 'bk-e0e0e0b1', integrationOn: true });
+  const r38 = await mkR(H38).envFor({ browserKey: 'bk-e0e0e0b1', integrationOn: true });
   ok(r38.variant === 'D' && !r38.pairs.some((p) => p.startsWith('AGENT_BROWSER_SOCKET_DIR=')), 'a 38-char HOME gets four pairs — the CLI\'s own root fits at exactly 103 bytes');
   const e38 = envOf(H38, r38.pairs);
   const t38 = await tabList(e38);
   ok(t38.status === 0 && verdictOf(/\[t1\]/.test(t38.out)), `HOME 38: \`tab list\` launches and answers (${t38.out.split('\n').pop().slice(0, 50)})`);
   await closeAll(e38);
-  const r39 = mkR(H39).envFor({ browserKey: 'bk-e0e0e0b2', integrationOn: true });
+  const r39 = await mkR(H39).envFor({ browserKey: 'bk-e0e0e0b2', integrationOn: true });
   const p39 = Object.fromEntries(r39.pairs.map((p) => [p.slice(0, p.indexOf('=')), p.slice(p.indexOf('=') + 1)]));
   ok(p39.AGENT_BROWSER_SOCKET_DIR === sdir && gateOf(r39.socket) && r39.socket.bytes === 104, `a 39-char HOME gets the FIFTH pair (the CLI's own root would be ${r39.socket && r39.socket.bytes} bytes)`);
   const e39 = envOf(H39, r39.pairs);
@@ -1324,8 +1324,8 @@ console.log('\nⓕ two remote-shaped sessions on a host whose config names a pro
   hostCfg({ args: '--no-sandbox', headed: false, profile: path.join(HOME_F, 'shared-profile') });
   const page = (t) => `data:text/html,<title>${t}</title>`;
   const resF = BE.create({ dataDir: path.join(ROOT, 'data-f'), homeDir: HOME_F, socketDirBase: path.join(HB, 'sb'), log: { warn() { }, log() { } } });
-  const lineFor = (key, url, { fragment = true } = {}) => {
-    const r = resF.envFor({ browserKey: key, integrationOn: true, remote: true });
+  const lineFor = async (key, url, { fragment = true } = {}) => {
+    const r = await resF.envFor({ browserKey: key, integrationOn: true, remote: true });
     const pairs = r.pairs.map((p) => (p.startsWith('AGENT_BROWSER_SESSION=') || p.startsWith('AGENT_BROWSER_NAMESPACE=')) ? `${p}-${TAG}` : p);
     return { line: buildRemoteExec({ cwd: PROJ_F, shq, browser: fragment ? r.remotePrelude : '', parts: [...pairs.map(shq), 'agent-browser', shq('open'), shq(url)] }), pairs, variant: r.variant, prelude: r.remotePrelude };
   };
@@ -1339,7 +1339,7 @@ console.log('\nⓕ two remote-shaped sessions on a host whose config names a pro
   // the driver's own close of a line's session, with the env its agent-browser ran with (the pairs the line exports, over its own env)
   const closeAll = (pairs) => { const env = lineEnv(pairs); return closeSession(env, `ⓕ's session ${env.AGENT_BROWSER_SESSION || env.AGENT_BROWSER_NAMESPACE || '(default)'}`); };
   const KA = 'bk-f0f0f0a1', KB = 'bk-f0f0f0b2';
-  const A = lineFor(KA, page('REMOTE-A')), Bl = lineFor(KB, page('REMOTE-B'));
+  const A = await lineFor(KA, page('REMOTE-A')), Bl = await lineFor(KB, page('REMOTE-B'));
   ok(A.variant === 'H' && gateOf(A.prelude.includes('AGENT_BROWSER_PROFILE=')) && verdictOf(/-name 'vs-bk-\*'/.test(A.line)), 'setup: the resolver answered H and the real composition carries the host-decision fragment');
   const OWNEDbefore = new Set(DIRS);
   const ra = await runLine(A.line, A.pairs), rbb = await runLine(Bl.line, Bl.pairs);
@@ -1354,7 +1354,7 @@ console.log('\nⓕ two remote-shaped sessions on a host whose config names a pro
   ok(gateOf(fs.lstatSync(lockA).isSymbolicLink()) && !fs.existsSync(lockA), 'while a browser runs its SingletonLock is a DANGLING symlink — the shape the sweep tests with -L');
   await closeAll(A.pairs); await closeAll(Bl.pairs);
   // PRE-FIX CONTROL — round 2's line: the same composition with no fragment
-  const A0 = lineFor('bk-f0f0f0c3', page('R2-A'), { fragment: false }), B0 = lineFor('bk-f0f0f0d4', page('R2-B'), { fragment: false });
+  const A0 = await lineFor('bk-f0f0f0c3', page('R2-A'), { fragment: false }), B0 = await lineFor('bk-f0f0f0d4', page('R2-B'), { fragment: false });
   ok(!A0.line.includes('AGENT_BROWSER_PROFILE') && verdictOf(A0.line.includes('AGENT_BROWSER_NAMESPACE=')), 'PRE-FIX CONTROL: round 2\'s line — the three names, no host decision');
   const c1 = await runLine(A0.line, A0.pairs), c2 = await runLine(B0.line, B0.pairs);
   ok(c1.status === 0 && verdictOf(/R2-A/.test(c1.out)), `PRE-FIX CONTROL: the first session launches (${c1.out.split('\n').pop().slice(0, 60)})`);
@@ -1369,7 +1369,7 @@ console.log('\nⓕ two remote-shaped sessions on a host whose config names a pro
   await closeAll(['AGENT_BROWSER_NAMESPACE=vs-ctl2-' + TAG, 'AGENT_BROWSER_IDLE_TIMEOUT_MS=' + B.DEFAULT_IDLE_TIMEOUT_MS]);   // the session's own env, its idle bound too (a client whose bound differs restarts the daemon)
   // BOUND — a host that names NO profile: the fragment exports nothing, both launch ephemeral
   hostCfg({ args: '--no-sandbox', headed: false });
-  const N1 = lineFor('bk-f0f0f0e5', page('NOPROF-1')), N2 = lineFor('bk-f0f0f0e6', page('NOPROF-2'));
+  const N1 = await lineFor('bk-f0f0f0e5', page('NOPROF-1')), N2 = await lineFor('bk-f0f0f0e6', page('NOPROF-2'));
   const ownedN = new Set(DIRS);
   const n1 = await runLine(N1.line, N1.pairs), n2 = await runLine(N2.line, N2.pairs);
   const ephemeral = [...DIRS].filter((d) => !ownedN.has(d));

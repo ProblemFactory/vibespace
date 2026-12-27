@@ -437,15 +437,15 @@ const med = MED.create({ log: { log() { }, warn() { } } });
 const k = mkKeeper({ mediator: med, guardSampleMs: Number.MAX_SAFE_INTEGER });
 const be = BE.create({ dataDir: DATA, homeDir: HOME, serverNotice: null, telemetry: null, log: { warn() { }, log() { } }, env: { XDG_RUNTIME_DIR: XDG } });
 const tok = (c) => 'vsst_' + String(c).repeat(24);
-const mkSession = (id, bk, name, { rungD = false, host = null } = {}) => {
+const mkSession = async (id, bk, name, { rungD = false, host = null } = {}) => {
   const s = { agentToken: tok(id.slice(-1)), _browserKey: bk, _browserVariant: null, name, webuiName: name, mode: 'chat', createdAt: clock, claudeSessionId: 'e2e00000-0000-4000-8000-' + id.replace(/\W/g, '').padEnd(12, '0').slice(0, 12) };
   if (host) { s.hostId = host; s._browserVariant = B.VARIANTS.H; }
-  if (rungD) { const e = be.envFor({ browserKey: bk, integrationOn: true, remote: false, cwd: ROOT }); s._browserVariant = e.variant; s._browserEnv = e.pairs.slice(); }
+  if (rungD) { const e = await be.envFor({ browserKey: bk, integrationOn: true, remote: false, cwd: ROOT }); s._browserVariant = e.variant; s._browserEnv = e.pairs.slice(); }
   active.set(id, s); live.add(bk); facts[bk] = { turn: 'idle', name };
   return s;
 };
 const A = 'bk-0000aaa1', Bk = 'bk-0000bbb2', Rk = 'bk-0000eee9';
-const sA = mkSession('sess-a', A, 'Alpha chat', { rungD: true }), sB = mkSession('sess-b', Bk, 'Beta chat', { rungD: true }), sR = mkSession('sess-r', Rk, 'Remote chat', { host: 'h-remote' });
+const sA = await mkSession('sess-a', A, 'Alpha chat', { rungD: true }), sB = await mkSession('sess-b', Bk, 'Beta chat', { rungD: true }), sR = await mkSession('sess-r', Rk, 'Remote chat', { host: 'h-remote' });
 k.setCap(A, 6); k.setCap(Bk, 6);
 const ctxFor = (kk) => ({ keeper: kk, activeSessions: active, browserEnv: () => be, adoptRoots: { homeDir: HOME, dataDir: DATA }, notice: () => { }, persistPin: () => { }, tasksForSession: (s) => groupsOf.get(s && s._browserKey) || [] });
 const R = require('../src/routes/browser.js');
@@ -591,7 +591,7 @@ async function walkAs(jj, s, { eph = aEph && aEph.profileId, helper = helperKey 
   ok(ran === verbs.length && !cliLeaks.length, `the shipped CLI as B (${verbs.length} verbs, stdout + stderr): nothing of A printed`, cliLeaks);
   // CONTROL (h): the routes WITHOUT the belt + a raw route answering k.list() ⇒ the walk is RED on that route
   const rsrcAll = read('src/routes/browser.js');
-  const rawRoute = "\nrouter.get('/api/agent/browser/raw', (req, res) => { const f = agentFacts(req, res); if (!f) return; res.json({ ...ctx.keeper.list(), me: ctx.keeper.statusFor(f.browserKey), rows: ctx.keeper.switcherView(" + JSON.stringify(P.id) + ").rows }); });\n";
+  const rawRoute = "\nrouter.get('/api/agent/browser/raw', async (req, res) => { const f = await agentFacts(req, res); if (!f) return; res.json({ ...ctx.keeper.list(), me: ctx.keeper.statusFor(f.browserKey), rows: ctx.keeper.switcherView(" + JSON.stringify(P.id) + ").rows }); });\n";
   const noBelt = editAnchor(rsrcAll, 'router.use(AGENT_PREFIX, agentBelt);', '', "src/routes/browser.js") + rawRoute;
   ok(noBelt !== rsrcAll + rawRoute, 'CONTROL (h): the belt line was really removed from the copy');
   const Rn = M.load('src/routes/browser.js', noBelt, 'no-belt-raw-route'); Rn.setup(ctxFor(k));
@@ -786,7 +786,7 @@ console.log('— ⑥ THE FRESH-KEY RULE (r4): a browser key is 32 bits and carri
   // judges by key). Before the rule the mint was `mintBrowserKey(randomBytes(4))` with no check (the profile id, the grant
   // token and the blocked-claim id each loop for uniqueness; the key did not).
   const OLD = 'bk-0000dead';
-  ok(k.keyNamed(OLD) === false && be.keyNamed(OLD) === false, '⑥ a key nothing names is fresh on both sides');
+  ok(k.keyNamed(OLD) === false && await be.keyNamed(OLD) === false, '⑥ a key nothing names is fresh on both sides');
   // the keeper: each place a key may be named — the whole serialized registry is scanned, so every field counts
   const kn = (mut) => { let r; k.reshapeStore((reg) => { const snap = JSON.stringify(reg); mut(reg); r = k.keyNamed(OLD); Object.assign(reg, JSON.parse(snap)); for (const key of Object.keys(reg)) if (!(key in JSON.parse(snap))) delete reg[key]; }); return r; };
   const pk = plant({ kind: 'instance', id: null }, 'p-fresh');
@@ -806,18 +806,19 @@ console.log('— ⑥ THE FRESH-KEY RULE (r4): a browser key is 32 bits and carri
   ok(k.keyNamed(OLD) === false, '⑥ …and with every one of them undone the key is fresh again (the probe mutated a snapshot, not the store)');
   ok(kn((reg) => { reg.pins[OLD + '.2'] = { profileId: pk.id }; }) === true && k.keyNamed(OLD + '.7') === false && kn((reg) => { reg.pins['bk-0000dea0'] = { profileId: pk.id }; }) === false && kn((reg) => { reg.profiles.find((p) => p.id === pk.id).label = 'not bk-0000deadbeef'; }) === false, '⑥ the keeper: a child form names its parent; a neighbouring key, a longer hex run and a child of an unnamed key do not');
   // the env: the bindings, the directory entries, the scratch dir, the meta files
-  ok(be.keyNamed(OLD) === false, '⑥ the env: nothing names the key yet');
+  ok(await be.keyNamed(OLD) === false, '⑥ the env: nothing names the key yet');
   const ENV_DIR = path.join(DATA, 'browser-env'); fs.mkdirSync(ENV_DIR, { recursive: true });
-  for (const n of [OLD, OLD + '.json', OLD + '.profile', OLD + '.cwd']) { fs.writeFileSync(path.join(ENV_DIR, n), '{}'); ok(be.keyNamed(OLD) === true, `⑥ the env: a directory entry ${n} ⇒ named`); fs.unlinkSync(path.join(ENV_DIR, n)); }
-  { const h = path.join(ENV_DIR, OLD + '.3.json'); fs.writeFileSync(h, '{}'); ok(be.keyNamed(OLD) === false && kn((reg) => { reg.children[OLD + '.3'] = { parent: OLD, since: clock }; }) === true, '⑥ a helper\'s own file alone names nobody (asked by name, never by a listing — row B-fc0d; it is written anew at each helper\'s start): a helper that counts stands in the keeper\'s registry, and that names the key'); fs.unlinkSync(h); }
-  ok(be.keyNamed(OLD) === false, '⑥ the env: the entries removed ⇒ fresh');
-  fs.mkdirSync(path.join(DATA, 'browser-profiles', OLD), { recursive: true }); ok(be.keyNamed(OLD) === true, '⑥ the env: the scratch profile directory ⇒ named'); fs.rmdirSync(path.join(DATA, 'browser-profiles', OLD));
-  fs.mkdirSync(path.join(DATA, 'session-meta'), { recursive: true }); fs.writeFileSync(path.join(DATA, 'session-meta', 'sess-old.json'), JSON.stringify({ browserKey: OLD })); ok(be.keyNamed(OLD) === true, '⑥ the env: a session-meta file naming the key ⇒ named'); fs.unlinkSync(path.join(DATA, 'session-meta', 'sess-old.json'));
-  ok(be.bindings.record('e2e00000-0000-4000-8000-oldconv00000', OLD) === true && be.keyNamed(OLD) === true, '⑥ the env: a binding ⇒ named');
-  ok(be.keyNamed('bk-0000dea0') === false && be.keyNamed(OLD + '.4') === true && be.keyNamed('not-a-key') === false, '⑥ the env: a neighbour is fresh, a child form names its parent, a non-key is never named');
+  for (const n of [OLD, OLD + '.json', OLD + '.profile', OLD + '.cwd']) { fs.writeFileSync(path.join(ENV_DIR, n), '{}'); ok(await be.keyNamed(OLD) === true, `⑥ the env: a directory entry ${n} ⇒ named`); fs.unlinkSync(path.join(ENV_DIR, n)); }
+  { const h = path.join(ENV_DIR, OLD + '.3.json'); fs.writeFileSync(h, '{}'); ok(await be.keyNamed(OLD) === false && kn((reg) => { reg.children[OLD + '.3'] = { parent: OLD, since: clock }; }) === true, '⑥ a helper\'s own file alone names nobody (asked by name, never by a listing — row B-fc0d; it is written anew at each helper\'s start): a helper that counts stands in the keeper\'s registry, and that names the key'); fs.unlinkSync(h); }
+  ok(await be.keyNamed(OLD) === false, '⑥ the env: the entries removed ⇒ fresh');
+  fs.mkdirSync(path.join(DATA, 'browser-profiles', OLD), { recursive: true }); ok(await be.keyNamed(OLD) === true, '⑥ the env: the scratch profile directory ⇒ named'); fs.rmdirSync(path.join(DATA, 'browser-profiles', OLD));
+  fs.mkdirSync(path.join(DATA, 'session-meta'), { recursive: true }); fs.writeFileSync(path.join(DATA, 'session-meta', 'sess-old.json'), JSON.stringify({ browserKey: OLD })); ok(await be.keyNamed(OLD) === true, '⑥ the env: a session-meta file naming the key ⇒ named'); fs.unlinkSync(path.join(DATA, 'session-meta', 'sess-old.json'));
+  ok(be.bindings.record('e2e00000-0000-4000-8000-oldconv00000', OLD) === true && await be.keyNamed(OLD) === true, '⑥ the env: a binding ⇒ named');
+  ok(await be.keyNamed('bk-0000dea0') === false && await be.keyNamed(OLD + '.4') === true && await be.keyNamed('not-a-key') === false, '⑥ the env: a neighbour is fresh, a child form names its parent, a non-key is never named');
   // the PURE loop
   const seq = (arr) => { let i = 0; return () => arr[i++] || 'bk-0000cafe'; };
-  const named = (x) => k.keyNamed(x) || be.keyNamed(x);
+  const atEnv = new Set(); for (const x of [OLD, 'bk-0000beef', 'bk-0000cafe']) if (await be.keyNamed(x)) atEnv.add(x);   // the env's side is asked first (row B-f36a: its looks are awaited)
+  const named = (x) => k.keyNamed(x) || atEnv.has(x);
   const r1 = B.freshBrowserKey({ mint: seq([OLD, OLD, 'bk-0000beef']), named });
   ok(r1.key === 'bk-0000beef' && r1.retries === 2 && r1.exhausted === false, '⑥ freshBrowserKey skips the named candidates and says how many', r1);
   const r2 = B.freshBrowserKey({ mint: () => OLD, named: () => true, tries: 5 });
@@ -830,9 +831,9 @@ console.log('— ⑥ THE FRESH-KEY RULE (r4): a browser key is 32 bits and carri
   const bksrc = stripComments(read('src/server/browser-key.js'));
   const mintSites = bksrc.split('\n').map((l, i) => [i + 1, l]).filter(([, l]) => /mintBrowserKey\(/.test(l));
   ok(mintSites.length === 1 && verdictOf(/const rawMint = \(\) => B\.mintBrowserKey\(crypto\.randomBytes\(4\)/.test(mintSites[0][1])), '⑥ browser-key.js has ONE raw mint (`rawMint`) — the randomness in one place', mintSites);
-  ok(gateOf(/B\.freshBrowserKey\(\{ mint: rawMint, named: keyNamed \}\)/.test(bksrc)) && gateOf(/be0\.keyNamed\(k\)/.test(bksrc)) && gateOf(/kp0\.keyNamed\(k\)/.test(bksrc)) && gateOf(/for \(const \[, es\] of sessions\) if \(es && es\._browserKey && B\.parentKeyOf\(String\(es\._browserKey\)\) === k\) return true;/.test(bksrc)) && verdictOf(/mintFacts = \{ activeSessions, browserEnv: be, keeper: kp, log \};/.test(bksrc)), '⑥ browser-key.js: THE mint goes through the fresh rule over the live sessions + the env\'s + the keeper\'s rule, with the facts the wiring registers at create()');
+  ok(gateOf(/tried\.push\(\[k, await keyNamed\(k\)\]\)/.test(bksrc)) && gateOf(/B\.freshBrowserKey\(\{ mint: \(\) => tried\[\+\+i\]\[0\], named: \(\) => tried\[i\]\[1\] \}\)/.test(bksrc)) && gateOf(/await be0\.keyNamed\(k\)/.test(bksrc)) && gateOf(/kp0\.keyNamed\(k\)/.test(bksrc)) && gateOf(/for \(const \[, es\] of sessions\) if \(es && es\._browserKey && B\.parentKeyOf\(String\(es\._browserKey\)\) === k\) return true;/.test(bksrc)) && verdictOf(/mintFacts = \{ activeSessions, browserEnv: be, keeper: kp, log \};/.test(bksrc)), '⑥ browser-key.js: THE mint goes through the fresh rule over the live sessions + the env\'s + the keeper\'s rule, with the facts the wiring registers at create()');
   const wsrc = stripComments(read('src/ws-create.js'));
-  ok(gateOf(/browserKeyFor\(\{\s*prior: beside \|\| prior, resume: [^}]*fork: [^}]*\n\s*mint: browserKeyMod\.mintKey,[^\n]*\n\s*\}\)/.test(wsrc)) && verdictOf(/const bk = B\.browserKeyFor\(\{ prior: v\.reuse, resume: true, fork: false, mint: mintKey \}\);/.test(bksrc)), '⑥ the spawn (ws-create) and the late key (ensureBrowserKey) both hand THE mint to the ladder');
+  ok(gateOf(/browserKeyFor\(\{\s*prior: beside \|\| prior, resume: [^}]*fork: [^}]*\n\s*mint: browserKeyMod\.mintKey,[^\n]*\n\s*\}\)/.test(wsrc)) && gateOf(/const key = d\.v\.reuse \|\| \(spare = spare \|\| await mintKey\(\)\);/.test(bksrc)) && verdictOf(/const bk = B\.browserKeyFor\(\{ prior: v\.reuse, resume: true, fork: false, mint: \(\) => made\.key \}\);/.test(bksrc)), '⑥ the spawn (ws-create) and the late key (ensureBrowserKey) both hand THE mint to the ladder');
   const otherMints = ['src/ws-create.js', 'src/routes/browser.js', 'src/server/browser-keeper.js', 'src/server/browser-env.js', 'src/server/browser-bindings.js', 'server.js', 'src/ws-handler.js'].map((f) => [f, (stripComments(read(f)).match(/mintBrowserKey\(|freshBrowserKey\(/g) || []).length]).filter(([, n]) => n > 0);
   ok(otherMints.length === 0, '⑥ no other module mints a browser key or runs its own fresh rule (the census over the callers, ws-create included)', otherMints);
   // the runtime: THE mint with a registered fact naming the first candidates skips them (the rule is wired, not only spelled)
@@ -842,7 +843,7 @@ console.log('— ⑥ THE FRESH-KEY RULE (r4): a browser key is 32 bits and carri
     const Bprof = B; // the same module object browser-key.js reads `mintBrowserKey` off
     const realMint = Bprof.mintBrowserKey; let n = 0;
     Bprof.mintBrowserKey = (hex) => (n++ < 2 ? OLD : realMint(hex));
-    let got; try { got = BKm.mintKey({ activeSessions: liveOld, browserEnv: () => be, keeper: () => k, log: { warn() { } } }); } finally { Bprof.mintBrowserKey = realMint; }
+    let got; try { got = await BKm.mintKey({ activeSessions: liveOld, browserEnv: () => be, keeper: () => k, log: { warn() { } } }); } finally { Bprof.mintBrowserKey = realMint; }
     ok(got !== OLD && gateOf(B.isBrowserKey(got)) && n === 3, '⑥ runtime: THE mint skips a key a live session still holds (two named candidates, the third taken)', { got, n });
   }
   // CONTROLS: (l) the loop without its rule mints the named key; (l′) browser-key.js with the raw mint restored fails the wiring pin
@@ -852,9 +853,9 @@ console.log('— ⑥ THE FRESH-KEY RULE (r4): a browser key is 32 bits and carri
   const Bm = M.load('src/browser-profiles.js', editAnchor(bsrc, nl, "    if (true) return { key, retries, exhausted: false };", "src/browser-profiles.js"), 'no-fresh-rule');
   const rl = Bm.freshBrowserKey({ mint: seq([OLD, 'bk-0000beef']), named });
   ok(rl.key === OLD, 'CONTROL (l): the loop without its rule (a copy) hands out the key the store still names — RED', rl);
-  const bkRaw = read('src/server/browser-key.js').replace(/B\.freshBrowserKey\(\{ mint: rawMint, named: keyNamed \}\)/, '{ key: rawMint(), retries: 0, exhausted: false }');
+  const bkRaw = read('src/server/browser-key.js').replace(/B\.freshBrowserKey\(\{ mint: \(\) => tried\[\+\+i\]\[0\], named: \(\) => tried\[i\]\[1\] \}\)/, '{ key: rawMint(), retries: 0, exhausted: false }');
   const bkRawPath = M.write('src/server/browser-key.js', bkRaw, 'raw-mint');
-  ok(bkRaw !== read('src/server/browser-key.js') && !/B\.freshBrowserKey\(\{ mint: rawMint, named: keyNamed \}\)/.test(stripComments(fs.readFileSync(bkRawPath, 'utf8'))), 'CONTROL (l′): browser-key.js with the raw mint restored (a copy) fails the wiring pin — RED');
+  ok(bkRaw !== read('src/server/browser-key.js') && !/B\.freshBrowserKey\(\{ mint: \(\) => tried\[\+\+i\]\[0\], named: \(\) => tried\[i\]\[1\] \}\)/.test(stripComments(fs.readFileSync(bkRawPath, 'utf8'))), 'CONTROL (l′): browser-key.js with the raw mint restored (a copy) fails the wiring pin — RED');
   k.reshapeStore((reg) => { reg.profiles = reg.profiles.filter((p) => p.id !== pk.id); });
 }
 
@@ -866,8 +867,8 @@ console.log('— ⑦ A TASK GROUP CHANGE (r4): a conversation removed from the T
   // the group; only A's own next CLI verb (verb-time re-judge) ended them — an agent that sent no verb kept the browser
   const KT = 'bk-0000aa77', KS = 'bk-0000aa78';
   for (const b of Object.values(k.list().browsers)) if (B.isLiveBrowser(b)) { try { await k.stop(b.profileId, { why: 'user' }); } catch { /* fake */ } } // the earlier sections' browsers: this section needs the machine ceiling free
-  const sT = mkSession('sess-t', KT, 'Group chat', { rungD: true }); active.set('sess-t', sT); live.add(KT); facts[KT] = { turn: 'idle', name: 'Group chat' };
-  const sS = mkSession('sess-s2', KS, 'Stopped member', { rungD: true }); active.set('sess-s2', sS); live.add(KS); facts[KS] = { turn: 'idle', name: 'Stopped member' };
+  const sT = await mkSession('sess-t', KT, 'Group chat', { rungD: true }); active.set('sess-t', sT); live.add(KT); facts[KT] = { turn: 'idle', name: 'Group chat' };
+  const sS = await mkSession('sess-s2', KS, 'Stopped member', { rungD: true }); active.set('sess-s2', sS); live.add(KS); facts[KS] = { turn: 'idle', name: 'Stopped member' };
   groupsOf.set(KT, ['T-G']); groupsOf.set(KS, ['T-G']);
   const pg = plant({ kind: 'only', who: [{ kind: 'task', id: 'T-G' }] }, 'p-group-med', { sharing: 'instance' });
   let r = await j('POST', '/api/agent/browser/use', { profile: 'p-group-med' }, as(sT)); ok(r.status === 200, '⑦ T (in T-G) uses the kept mediated profile', r.json);

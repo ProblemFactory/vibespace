@@ -226,7 +226,10 @@ const RELEASE_HERE = !!releaseSrc && !releaseSrc.includes('neutralizeKeyHelper')
 let skipped = 0;
 const skip = (msg) => { skipped++; console.log(`  - SKIP ${msg} (the release ${RELEASE} is not in this clone's history)`); };
 // the release's own create where the clone has it; the flag cut out of THIS create is the red control either way (the release never passed it)
-const release = RELEASE_HERE ? M.load('src/ws-create.js', releaseSrc, 'release-create') : null;
+// one word of it is today's: the browser environment it asks is this tree's, whose answer is awaited since row B-f36a
+const BE_ASK = 'const be = be0 ? be0.envFor({';
+if (RELEASE_HERE) ok(releaseSrc.split(BE_ASK).length === 2, 'setup: the release\'s create asks for the browser environment in one place');
+const release = RELEASE_HERE ? M.load('src/ws-create.js', releaseSrc.replace(BE_ASK, 'const be = be0 ? await be0.envFor({'), 'release-create') : null;
 const flagless = M.load('src/ws-create.js', editAnchor(SRC, FLAG_LINE, '', "src/ws-create.js"), 'flag-cut');
 ok(SRC.split(FLAG_LINE).length === 2, 'setup: the create passes the flag on ONE line (the mutants below cut it)');
 

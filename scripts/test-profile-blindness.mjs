@@ -185,7 +185,7 @@ out({ success: false, error: 'fake: unknown ' + a }); process.exit(1);
   const k = K.create({ dataDir: DATA, homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, FAKE_AB_STATE: AB }), broadcast: () => { }, serverSetting: () => undefined, liveKeys: () => new Set([KEY]), limits: { ...LIMITS, CONCURRENT_CAP: 2 }, log: { log() { }, warn() { }, error() { } }, tickMs: 3600e3, install: false });
   await k._facts.probeVersion();
   const be = BE.create({ dataDir: DATA, homeDir: HOME, serverNotice: null, telemetry: null, log: { warn() { }, log() { } }, env: { XDG_RUNTIME_DIR: SHORT }, socketDirBase: path.join(ROOT, 'sock') });
-  const env0 = be.envFor({ browserKey: KEY, integrationOn: true, remote: false, cwd: ROOT });
+  const env0 = await be.envFor({ browserKey: KEY, integrationOn: true, remote: false, cwd: ROOT });
   const TOKEN = 'vsst_' + 'b'.repeat(24);
   const session = { agentToken: TOKEN, backend: 'claude', cwd: path.join(ROOT, 'work'), name: 't', _browserKey: KEY, _browserVariant: env0.variant, sockName: 'cw-9' };
   fs.mkdirSync(session.cwd, { recursive: true });
@@ -210,12 +210,12 @@ out({ success: false, error: 'fake: unknown ' + a }); process.exit(1);
   await k.attach({ profileId: pers.id, browserKey: KEY, sessionId: 'sess-9' });
   ok(verdictOf(k.resolveFor({ browserKey: KEY, handle: 'work' }).ok), 'the agent has issued a command (told: two attachments, no default)');
   const p0 = prompt(); // the FIRST prompt delivers the intro context; the second is the per-turn reminder — neither may carry a browser notice yet
-  ok(be.resolvedProfileDir(KEY) === be.scratchDirFor(KEY) && !/browser profile changed/.test(p0) && !/browser profile changed/.test(prompt()), 'before the pin: the config names only the conversation\'s own kept directory (lane browser-resume §3.9) and no prompt carries a browser notice');
+  ok(await be.resolvedProfileDir(KEY) === be.scratchDirFor(KEY) && !/browser profile changed/.test(p0) && !/browser profile changed/.test(prompt()), 'before the pin: the config names only the conversation\'s own kept directory (lane browser-resume §3.9) and no prompt carries a browser notice');
   const r = await j('POST', '/api/browser/pin', { sessionId: 'sess-9', profile: 'Work' });
   ok(r.status === 200 && r.json.pin.profileId === work.id && verdictOf(/applies/.test(r.json.appliesFrom)), 'the USER pins Work mid-task through the UI route');
   // OWNER RULING A (2026-09-26): the pin is the DEFAULT ATTACHMENT — the config is NOT re-pointed at Work's directory (a
   // second Chrome there dies on SingletonLock — the study's path B); the set's default is Work, reached through the keeper
-  ok(be.resolvedProfileDir(KEY) === be.scratchDirFor(KEY) && k.setFor(KEY).defaultId === work.id && session._browserProfileId === work.id && persisted[0].id === work.id, 'NO RESTART: the same browserKey\'s config names only its own kept directory (never the profile\'s), the set\'s default is Work, the live session is stamped, the meta write was asked');
+  ok(await be.resolvedProfileDir(KEY) === be.scratchDirFor(KEY) && k.setFor(KEY).defaultId === work.id && session._browserProfileId === work.id && persisted[0].id === work.id, 'NO RESTART: the same browserKey\'s config names only its own kept directory (never the profile\'s), the set\'s default is Work, the live session is stamped, the meta write was asked');
   ok(sessionStatus.pendingNotices(sessionStatusKey(session, 'sess-9')).length === 1 && sessionStatus.pendingNotices(sessionStatusKey(session, 'sess-9'))[0].kind === 'browser-pin', 'ONE typed browser-pin notice is queued in the REAL session-status store');
   const c = prompt();
   ok(gateOf(/browser profile changed: ephemeral \(no profile\) → Work \(by user\)/.test(c)) && gateOf(/Attached now: work, personal/.test(c)) && (c.match(/<system-reminder>/g) || []).length === 1, 'the user\'s next prompt carries the notice as one <system-reminder> naming the set — zero billed turns (it rides the user\'s own message)');

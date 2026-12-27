@@ -127,6 +127,8 @@ const express = require('express');
 const { sameToken } = require('../pairing-token.js'); // B-8dda
 const { agentTokenOf, windowNames, goneOn } = require('../window-standing.js');   // the one reader of the token a window's agent hands · what carries the window's name
 const router = express.Router();
+// row B-f36a: a handler that waits and throws outside its own `try` answers as one that throws at once does (Express 4 hears no promise's refusal: the request would hang)
+for (const m of ['get', 'post', 'put', 'patch', 'delete']) { const add = router[m]; router[m] = function (p, ...hs) { return add.call(this, p, ...hs.map((h) => function (req, res, next) { const r = h(req, res, next); if (r && typeof r.catch === 'function') r.catch(next); return r; })); }; }
 // row B-0e4a (主开发 r4319, L2): THE MARK LEAVES THE HUB IN NO VIEW — EVERY JSON reply of this router (an agent's status, a verb's
 // answer and its notes, the takeover requests, the trace, the replay, the kept tabs) passes the ONE door (browser-tabs markOut);
 // this router is mounted app-wide, so the door wraps its own paths only (every route of it is under /api/browser or /api/agent/browser)
@@ -470,21 +472,23 @@ async function keyForPickedSession(webuiId) {
 }
 /** B-f7ab: a live session with no browser key YET (it started before per-session browsers, or while they were off)
  *  gets one here, on its first browser use — THE engine function (src/server/browser-key.js `ensureBrowserKey`: the
- *  spawn's own mint, env composition and pin ladder; the binding rides the ONE meta choke point). Idempotent and
- *  synchronous; what it cannot mint is refused BY NAME (`no_browser_key` + `why` + the words a person can act on, or
+ *  spawn's own mint, env composition and pin ladder; the binding rides the ONE meta choke point). Idempotent, and
+ *  AWAITED (row B-f36a: its files are written off the hub's loop); a session with a key waits for nothing. What it cannot mint is refused BY NAME (`no_browser_key` + `why` + the words a person can act on, or
  *  `session-gone`), never the old "it predates the feature" dead end. `f.minted` rides to the resolve answer. */
-function needKey(res, f) {
+async function needKey(res, f) {
   if (!f) { res.status(404).json({ error: 'no such live session', code: 'not-found' }); return null; }
   if (!f.browserKey) {
     const B = require('../browser-profiles.js');
     let r = null;
-    try { r = typeof ctx?.ensureBrowserKey === 'function' ? ctx.ensureBrowserKey(f.session, { sessionId: f.sessionId }) : B.lateKeyRefusal('unavailable'); }
+    try { r = typeof ctx?.ensureBrowserKey === 'function' ? await ctx.ensureBrowserKey(f.session, { sessionId: f.sessionId }) : B.lateKeyRefusal('unavailable'); }
     catch (e) { console.warn(`[browser] ${f.sessionId}: the late browser key threw — ${e && e.message}`); r = B.lateKeyRefusal('unavailable'); }
     if (!r || !r.ok || !B.isBrowserKey(r.key)) {
       const v = r && !r.ok ? r : B.lateKeyRefusal('unavailable');
       res.status(STATUS[v.code] || 409).json({ error: v.error, code: v.code, why: v.why, remedy: v.remedy });
       return null;
     }
+    // row B-f36a: a person may have changed its Task Groups while the key's files were written: who is asking is read again behind the wait
+    { const now = sessionFacts(f.sessionId); if (now && now.session === f.session) Object.assign(f, now); }
     f.browserKey = r.key;
     if (Array.isArray(f.conversationKeys) && !f.conversationKeys.includes(String(r.key))) f.conversationKeys.push(String(r.key));
     if (r.minted) { f.minted = { key: r.key, origin: r.origin || 'new', variant: r.variant || null }; if (res && res.locals) res.locals.minted = f.minted; }
@@ -765,6 +769,7 @@ router.delete('/api/browser/profiles/:id', async (req, res) => {
   const unpin = req.query.unpin === '1' || req.query.unpin === 'true' || req.body?.unpin === true;
   try {
     if (typeof k.ready === 'function') await k.ready();   // 主开发 r11540 A1: a press waits for this start's proof reads before its verdict (a record not judged yet is acted on by nobody)
+    if (unpin) await pinFilesBack(req.params.id);   // row B-f36a: the files first; from the verdict to the removal below nothing waits
     const rv = typeof k.removeVerdict === 'function' ? k.removeVerdict(req.params.id) : { ok: true };
     if (!rv.ok) return res.status(STATUS[rv.code] || 409).json({ error: rv.error, code: rv.code, ...(rv.endable ? { endable: true } : {}) }); // leased / running first: never an unpin for a removal that cannot happen; r11604 F2: a folder's kept holder offers its End
     const g = pinGuardFor(req.params.id, unpin); if (g) return res.status(409).json(g);
@@ -983,7 +988,7 @@ router.delete('/api/browser/builds/:version', async (req, res) => {
 router.post('/api/browser/attach', async (req, res) => {
   if (refuseHost(req, res)) return;
   const k = keeperOr503(res); if (!k) return;
-  const f = needKey(res, sessionFacts(String(req.body?.sessionId || ''))); if (!f) return;
+  const f = await needKey(res, sessionFacts(String(req.body?.sessionId || ''))); if (!f) return;
   try {
     const was = spellSet(k.setFor(f.browserKey));
     // the USER's attach WRITES the list (§3.3): a profile kept to other conversations gets this one added, then attached
@@ -993,10 +998,10 @@ router.post('/api/browser/attach', async (req, res) => {
     const a = attachAnswer(r); res.json({ ...a, ...(a.browser ? { browser: browserFor(req, a.browser) } : {}), attachments: set.attachments, handles: set.handles, defaultId: set.defaultId });
   } catch (e) { fail(res, e); }
 });
-router.post('/api/browser/detach', (req, res) => {
+router.post('/api/browser/detach', async (req, res) => {
   if (refuseHost(req, res)) return;
   const k = keeperOr503(res); if (!k) return;
-  const f = needKey(res, sessionFacts(String(req.body?.sessionId || ''))); if (!f) return;
+  const f = await needKey(res, sessionFacts(String(req.body?.sessionId || ''))); if (!f) return;
   try {
     const was = spellSet(k.setFor(f.browserKey));
     const r = k.detach({ profile: req.body?.profile, browserKey: f.browserKey, by: 'user' }); // lane H verify r2 L8: the UI's detach is the USER's (it may end their own takeover)
@@ -1014,7 +1019,7 @@ router.post('/api/browser/detach', (req, res) => {
  *  directory since lane browser-resume, so the dialog's guess "empty" drew a browser / machine / build the keep dropped).
  *  → `{keep:true, variant, keptOwn}` (its own kept directory becomes the profile — Chromium, this computer, the build it
  *  ran) | `{keep:false, variant}` (an EMPTY profile — the dialog's browser, machine and build are the new profile's). */
-function adoptPlanOf(f) {
+async function adoptPlanOf(f) {
   const B = require('../browser-profiles.js');
   const variant = f.session._browserVariant || null;
   const be = ctx.browserEnv?.() || null;
@@ -1022,7 +1027,7 @@ function adoptPlanOf(f) {
   // lane browser-resume (§3.9): rung D KEEPS its directory now (the generated config names `data/browser-profiles/<key>`)
   // — adopted exactly like rung C's; only the conversation's OWN kept directory (named by its key), never a directory a
   // pin-era config still names (a registered profile's: clearPinnedDir's class)
-  const keptOwn = variant === B.VARIANTS.D && typeof be.scratchDirFor === 'function' ? (() => { let d = null; try { d = be.resolvedProfileDir(f.browserKey); } catch { d = null; } return d && B.sameDir(d, be.scratchDirFor(f.browserKey)) ? d : null; })() : null;
+  const keptOwn = variant === B.VARIANTS.D && typeof be.scratchDirFor === 'function' ? await (async () => { const d = await be.resolvedProfileDir(f.browserKey); return d && B.sameDir(d, be.scratchDirFor(f.browserKey)) ? d : null; })() : null;   // row B-f36a: a disk that does not answer throws: never «it keeps none»
   return { keep: variant === B.VARIANTS.C || !!keptOwn, variant, keptOwn };
 }
 /** verify r1 (F7): a kept directory is adopted AS IT IS — another browser / machine / port / build cannot be it (refused by
@@ -1038,13 +1043,15 @@ function adoptKeepRefusal(body) {
   if (!asks.length) return null;
   return { code: 'adopt_keeps_browser', asks, error: `this conversation's browser is kept with its logins, so the profile made from it is that browser as it is — Chromium on this computer, the build it ran (asked for another: ${asks.join(', ')}); create it without them and use Change build… afterwards, or make an empty profile from the Agent browser panel` };
 }
-router.get('/api/browser/adopt', (req, res) => {
+router.get('/api/browser/adopt', async (req, res) => {
   if (refuseHost(req, res)) return;
   if (refuseAgentBearer(req, res, ADOPT_IS_USERS)) return; // verify r3 (Y4): the dialog's door is the user's
   const f = sessionFacts(String(req.query?.sessionId || ''));
   if (!f) return res.status(404).json({ error: 'no such live session', code: 'not-found' });
-  const plan = f.browserKey ? adoptPlanOf(f) : { keep: false, variant: f.session._browserVariant || null }; // no key yet ⇒ no directory of its own
-  res.json({ keep: !!plan.keep, variant: plan.variant || null });
+  try {
+    const plan = f.browserKey ? await adoptPlanOf(f) : { keep: false, variant: f.session._browserVariant || null }; // no key yet ⇒ no directory of its own
+    res.json({ keep: !!plan.keep, variant: plan.variant || null });
+  } catch (e) { fail(res, e); }
 });
 router.post('/api/browser/adopt', async (req, res) => {
   // verify r3 (Y4): the WHOLE route is the user's — verify r1 (F6) refused an agent token only when the body carried a
@@ -1056,7 +1063,7 @@ router.post('/api/browser/adopt', async (req, res) => {
   // verify r1 (F7): the body's `host` is the NEW (empty) profile's machine — judged by the create's own verdict below; the
   // kept directory's adopt refuses it by name (never "browser profiles are local-only" for a machine that is paired)
   const k = keeperOr503(res); if (!k) return;
-  const f = needKey(res, sessionFacts(String(req.body?.sessionId || ''))); if (!f) return;
+  const f = await needKey(res, sessionFacts(String(req.body?.sessionId || ''))); if (!f) return;
   const B = require('../browser-profiles.js');
   try {
     // lane browser-admin: the picker's "New persistent profile…" rows open THE New profile… dialog — its "Who can use it"
@@ -1068,7 +1075,7 @@ router.post('/api/browser/adopt', async (req, res) => {
     const be = ctx.browserEnv?.() || null;
     let profile, adopted = false, note;
     const all = { owner: { kind: 'instance', id: null }, createdBy: f.browserKey };
-    const plan = adoptPlanOf(f), keptOwn = plan.keptOwn; // verify r1 (F7): THE plan the dialog's GET answered
+    const plan = await adoptPlanOf(f), keptOwn = plan.keptOwn; // verify r1 (F7): THE plan the dialog's GET answered
     // verify r2 (B4): …and still the plan the dialog DREW — the conversation's rung can change while the dialog is open (a
     // respawn, a pin from before owner ruling A put back): the form it names is re-judged here and a changed one refused by
     // name, nothing moved — never an empty profile for "keeps its logins", never the conversation's kept browser taken (its
@@ -1079,7 +1086,7 @@ router.post('/api/browser/adopt', async (req, res) => {
       const kr = adoptKeepRefusal(req.body); // verify r1 (F7): the dialog's browser / machine / build are never dropped in silence
       if (kr) return res.status(409).json({ error: kr.error, code: kr.code, asks: kr.asks });
       // the symlink's target IS the browserKey-named scratch directory (rung C); rung D's config names the same directory
-      const dir = keptOwn || be.resolvedProfileDir(f.browserKey);
+      const dir = keptOwn || await be.resolvedProfileDir(f.browserKey);
       if (!dir) throw Object.assign(new Error('this session\'s browser directory could not be read back off its indirection'), { code: 'adopt_failed' });
       if (typeof k.stopEphemeralOf === 'function') { try { await k.stopEphemeralOf(f.browserKey); } catch (e) { console.warn(`[browser] ${f.browserKey}: its own browser did not stop before the adopt — ${e && e.message}`); } }
       // lane lg-store-writes (the moved2 cure 2's hunt (4)): the folder moves and the kept entry ends once the new record is ON DISK
@@ -1094,7 +1101,7 @@ router.post('/api/browser/adopt', async (req, res) => {
       profile = k.createProfile({ ...fields, label: req.body?.label }, { ...all, ...useOpts });
       note = 'this session\'s browser had no directory of its own to adopt (rung ' + (variant || 'none') + '), so an EMPTY persistent profile was created — the login you just completed was NOT saved; the next browser command opens the new profile and you log in once more';
     }
-    const pin = pinAnswer(k, f, profile.id, { by: 'user' });
+    const pin = await pinAnswer(k, f, profile.id, { by: 'user' });
     // the answer waits a bounded time for the record and its pin to LAND (never «registered» for what is only queued): landed =
     // done (an adopt whose move failed at the landing is refused by name); not yet = said by its code — it finishes by itself
     const L = typeof k.whenLanded === 'function' ? await k.whenLanded({ timeoutMs: REPLY_LAND_MS }) : { landed: true };
@@ -1108,10 +1115,10 @@ router.post('/api/browser/adopt', async (req, res) => {
  *  own next message (the billed 'wake it now' path is a later, OFF-by-default
  *  producer under its own declared reason). Refused when there is nothing to
  *  remind about, so a click never queues an empty sentence. */
-router.post('/api/browser/nudge', (req, res) => {
+router.post('/api/browser/nudge', async (req, res) => {
   if (refuseHost(req, res)) return;
   const k = keeperOr503(res); if (!k) return;
-  const f = needKey(res, sessionFacts(String(req.body?.sessionId || ''))); if (!f) return;
+  const f = await needKey(res, sessionFacts(String(req.body?.sessionId || ''))); if (!f) return;
   try {
     const active = f.session._browserProfileActive === undefined ? null : f.session._browserProfileActive;
     const pinned = f.session._browserProfileId || '';
@@ -1123,10 +1130,10 @@ router.post('/api/browser/nudge', (req, res) => {
     res.json({ queued: true, was: label(active) || 'ephemeral (no profile)', now: label(pinned) || 'ephemeral (no profile)', rides: 'your next message (no billed turn)' });
   } catch (e) { fail(res, e); }
 });
-router.get('/api/browser/session/:sessionId', (req, res) => {
+router.get('/api/browser/session/:sessionId', async (req, res) => {
   if (refuseHost(req, res)) return;
   const k = keeperOr503(res); if (!k) return;
-  const f = needKey(res, sessionFacts(String(req.params.sessionId || ''))); if (!f) return;
+  const f = await needKey(res, sessionFacts(String(req.params.sessionId || ''))); if (!f) return;
   // MULTIVIEW §4: + the helpers' WITNESSED names (handle → its Task's description) — the strip's list is browser-stream.browserListFor over this one answer
   // lane jobs-browser: a job's window is listed as the conversation's helper row, named "Job: <name>" — the NAME read live
   // off the jobs store here (never persisted with the browsing; a cleared or gone job shows its id)
@@ -1192,7 +1199,7 @@ router.post('/api/browser/session/:sessionId/resume', async (req, res) => {
   if (refuseHost(req, res)) return;
   if (refuseAgentBearer(req, res, RESUME_IS_USERS)) return;
   const k = keeperOr503(res); if (!k) return;
-  const f = needKey(res, sessionFacts(String(req.params.sessionId || ''))); if (!f) return;
+  const f = await needKey(res, sessionFacts(String(req.params.sessionId || ''))); if (!f) return;
   try { res.json(await resumeRow(k, f, req.body?.ref, pressOfReq(req))); } catch (e) { fail(res, e); }
 });
 /** The Agent browser panel's kept row: its Resume names the KEY (the row is the kept entry) — resolved here to the ONE live
@@ -1207,7 +1214,7 @@ router.post('/api/browser/kept/:browserKey/resume', async (req, res) => {
   let sid = null;
   for (const [id, s] of (ctx?.activeSessions || new Map())) if (s && s._browserKey === bk && !(s.hostId || s.host)) { sid = id; break; }
   if (!sid) return res.status(409).json({ error: 'the conversation is not running — resume the conversation, then its browser', code: 'no_live_session' });
-  const f = needKey(res, sessionFacts(sid)); if (!f) return;
+  const f = await needKey(res, sessionFacts(sid)); if (!f) return;
   try { res.json({ ...(await resumeRow(k, f, require('../browser-stream.js').EPHEMERAL_REF)), sessionId: sid }); } catch (e) { fail(res, e); }
 });
 /** "Hand back and continue…": the user's one-line note + the tabs ride the conversation's NEXT turn (the stash; nothing is
@@ -1217,7 +1224,7 @@ router.post('/api/browser/session/:sessionId/hand-back', async (req, res) => {
   if (refuseHost(req, res)) return;
   if (refuseAgentBearer(req, res, HANDBACK_IS_USERS)) return;
   const k = keeperOr503(res); if (!k) return;
-  const f = needKey(res, sessionFacts(String(req.params.sessionId || ''))); if (!f) return;
+  const f = await needKey(res, sessionFacts(String(req.params.sessionId || ''))); if (!f) return;
   const S = require('../browser-stream.js');
   const ref = String(req.body?.ref || '').trim() || S.EPHEMERAL_REF;
   const note = typeof req.body?.note === 'string' ? req.body.note.slice(0, 4000) : '';
@@ -1238,10 +1245,10 @@ router.post('/api/browser/session/:sessionId/hand-back', async (req, res) => {
  *  (the strip's `own/cap` chip, Session Properties). `cap` 1..6, or null = back
  *  to the default (Task Group > instance setting > 3). Kept per conversation
  *  (a resume keeps it), copied to the session meta, re-published live. */
-router.post('/api/browser/cap', (req, res) => {
+router.post('/api/browser/cap', async (req, res) => {
   if (refuseHost(req, res)) return;
   const k = keeperOr503(res); if (!k) return;
-  const f = needKey(res, sessionFacts(String(req.body?.sessionId || ''))); if (!f) return;
+  const f = await needKey(res, sessionFacts(String(req.body?.sessionId || ''))); if (!f) return;
   try {
     const r = k.setCap(f.browserKey, req.body?.cap === undefined ? null : req.body.cap);
     f.session._browserCap = r.explicit;
@@ -1257,7 +1264,7 @@ router.post('/api/browser/cap', (req, res) => {
 router.post('/api/browser/session/:sessionId/stop', async (req, res) => {
   if (refuseHost(req, res)) return;
   const k = keeperOr503(res); if (!k) return;
-  const f = needKey(res, sessionFacts(String(req.params.sessionId || ''))); if (!f) return;
+  const f = await needKey(res, sessionFacts(String(req.params.sessionId || ''))); if (!f) return;
   const S = require('../browser-stream.js');
   const ref = String(req.body?.ref || '').trim();
   try {
@@ -1281,7 +1288,7 @@ router.post('/api/browser/session/:sessionId/restart', async (req, res) => {
   if (refuseHost(req, res)) return;
   if (refuseAgentBearer(req, res, RESTART_IS_USERS)) return; // verify r2: the user's act
   const k = keeperOr503(res); if (!k) return;
-  const f = needKey(res, sessionFacts(String(req.params.sessionId || ''))); if (!f) return;
+  const f = await needKey(res, sessionFacts(String(req.params.sessionId || ''))); if (!f) return;
   const S = require('../browser-stream.js');
   const ref = String(req.body?.ref || '').trim();
   try {
@@ -1305,11 +1312,11 @@ router.post('/api/browser/session/:sessionId/restart', async (req, res) => {
 /** P3 (§4.3): hand a taken-over browser back from OUTSIDE the live view — the
  *  card's "Hand back" / Session Properties. An EXPLICIT handback: the keeper
  *  flips the lease and the announcer delivers through the gated ladder. */
-router.post('/api/browser/handback', (req, res) => {
+router.post('/api/browser/handback', async (req, res) => {
   if (refuseHost(req, res)) return;
   if (refuseAgentBearer(req, res, HANDBACK_IS_USERS)) return;   // lane owner-press-attended: an attended door — every bearer refused
   const k = keeperOr503(res); if (!k) return;
-  const f = needKey(res, sessionFacts(String(req.body?.sessionId || ''))); if (!f) return;
+  const f = await needKey(res, sessionFacts(String(req.body?.sessionId || ''))); if (!f) return;
   try {
     let t = inputTargetFor(k, f, req.body?.profile);
     if (!t.ok) return failVerdict(res, t);
@@ -1365,7 +1372,7 @@ router.post('/api/browser/takeovers/:id/done', (req, res) => {
 router.post('/api/browser/confirm', async (req, res) => {
   if (refuseHost(req, res)) return;
   const k = keeperOr503(res); if (!k) return;
-  const f = needKey(res, sessionFacts(String(req.body?.sessionId || ''))); if (!f) return;
+  const f = await needKey(res, sessionFacts(String(req.body?.sessionId || ''))); if (!f) return;
   try {
     const t = inputTargetFor(k, f, req.body?.profile);
     if (!t.ok) return failVerdict(res, t);
@@ -1375,11 +1382,11 @@ router.post('/api/browser/confirm', async (req, res) => {
     res.json({ ok: true, id: r.id, decision: r.decision, pending: k.pendingAllFor(f.browserKey) });
   } catch (e) { fail(res, e); }
 });
-router.post('/api/browser/pin', (req, res) => {
+router.post('/api/browser/pin', async (req, res) => {
   if (refuseHost(req, res)) return;
   const k = keeperOr503(res); if (!k) return;
-  const f = needKey(res, sessionFacts(String(req.body?.sessionId || ''))); if (!f) return;
-  try { res.json(pinAnswer(k, f, req.body?.profile, { by: 'user' })); } catch (e) { fail(res, e); }
+  const f = await needKey(res, sessionFacts(String(req.body?.sessionId || ''))); if (!f) return;
+  try { res.json(await pinAnswer(k, f, req.body?.profile, { by: 'user' })); } catch (e) { fail(res, e); }
 });
 // ── P4 second half (§7.4): the live backend switch, blocked claims, per-site memory ──
 /** The profile a switch names: an id, a label, or (with a session) one of its handles. */
@@ -1563,17 +1570,18 @@ router.post('/api/browser/cli/install', async (req, res) => {
 /** OWNER RULING A: a pin never hands a directory. A session pinned BEFORE the ruling may still have its indirection (rung
  *  D's generated config / rung C's symlink) naming a registered profile's directory — the next launch of its OWN
  *  browser would open a second Chrome there (exit 21, the study's path B). That indirection is put back on the
- *  conversation's own (repointPin(key, null)) — only when it names a profile's directory; never otherwise. */
-function clearPinnedDir(k, f) {
+ *  conversation's own (repointPin(key, null)) — only when it names a profile's directory; never otherwise. Awaited (row
+ *  B-f36a), in the conversation's line: a start that is still writing ends first. */
+async function clearPinnedDir(k, f) {
   let be = null; try { be = ctx.browserEnv?.() || null; } catch { be = null; }
   if (!be || typeof be.resolvedProfileDir !== 'function' || typeof be.repointPin !== 'function') return null;
-  let dir = null; try { dir = be.resolvedProfileDir(f.browserKey); } catch { dir = null; }
+  let dir = null; try { dir = await be.resolvedProfileDir(f.browserKey); } catch (e) { if (e && e.pastBound) return { ok: false, why: e.message, pastBound: true }; dir = null; }
   if (!dir) return null;
   const B = require('../browser-profiles.js');
   let profiles = []; try { profiles = k.list().profiles || []; } catch { profiles = []; }
   const hit = profiles.find((x) => x && x.dir && B.sameDir(x.dir, dir));
   if (!hit) return null;
-  let r = null; try { r = be.repointPin(f.browserKey, null); } catch (e) { r = { ok: false, why: String(e && e.message) }; }
+  let r = null; try { r = await be.repointPin(f.browserKey, null); } catch (e) { r = { ok: false, why: String(e && e.message) }; }
   console.log(`[browser] ${f.browserKey}: its indirection named profile ${hit.id}'s directory (a pin from before owner ruling A) — ${r && r.ok ? 'put back on its own browser' : 'NOT put back: ' + (r && r.why)}`);
   return r;
 }
@@ -1587,8 +1595,14 @@ function clearPinnedDir(k, f) {
  *  bare command opens the profile through the keeper (joined when running);
  *  NOTHING is re-pointed at the profile's directory any more. A pin that MOVES
  *  (or an unpin) detaches exactly the lease the previous pin MADE (`via:'pin'`),
- *  never an attachment the agent made itself. */
-function pinAnswer(k, f, ref, { by = 'agent', quiet = false } = {}) { // lane browser-propose: `quiet` = a user pin whose telling rides the caller's own message (the approved proposal) — no second notice
+ *  never an attachment the agent made itself.
+ *  IN ONE TURN (`pinNow`), told in the order of the presses; the files behind it, awaited (row B-f36a: `clearPinnedDir` puts a session's
+ *  indirection from before ruling A back on its own browser — nothing the answer says of the pin rests on it). */
+async function pinAnswer(k, f, ref, o = {}) {
+  const { pin, ...rest } = pinNow(k, f, ref, o);
+  return { pin, repoint: await clearPinnedDir(k, f), ...rest };
+}
+function pinNow(k, f, ref, { by = 'agent', quiet = false } = {}) { // lane browser-propose: `quiet` = a user pin whose telling rides the caller's own message (the approved proposal) — no second notice
   const B = require('../browser-profiles.js');
   let p = null;
   if (ref !== null && ref !== undefined && ref !== '' && ref !== false) {
@@ -1614,7 +1628,6 @@ function pinAnswer(k, f, ref, { by = 'agent', quiet = false } = {}) { // lane br
     const l = k.leasesFor(f.browserKey).find((x) => x.profileId === prevPin.profileId && x.via === 'pin');
     if (l) { try { k.detach({ profileId: prevPin.profileId, browserKey: f.browserKey, by: by === 'user' ? 'user' : 'agent' }); detached = prevPin.profileId; } catch (e) { console.warn(`[browser] ${f.browserKey}: the lease the previous pin made on ${prevPin.profileId} stays — ${e && e.message}`); } }
   }
-  const repoint = clearPinnedDir(k, f);
   const liveBrowser = k.leasesFor(f.browserKey).length > 0 || !!(typeof k.ephemeralFor === 'function' && k.ephemeralFor(f.browserKey) && k.ephemeralFor(f.browserKey).live);
   const after = k.setFor(f.browserKey);
   // a USER pin that moved the pin says so, once; one that re-chose the current pin (the ticked row) moved nothing and says nothing
@@ -1625,7 +1638,7 @@ function pinAnswer(k, f, ref, { by = 'agent', quiet = false } = {}) { // lane br
   try { ctx.onPinChanged?.(f.sessionId, f.session, pin); } catch { /* optional */ }
   // row B-f7b2: a copy that waits is still left out where the conversation it was made from is, whatever is picked for the copy: the page says until when
   const waits = !!(by === 'user' && p && f.forkOf && B.exceptEntryOf(p, { forkOf: f.forkOf }));
-  return { pin, repoint, detached, appliesFrom: B.pinApplyNotice({ liveBrowser, label: p ? p.label : '' }), attachments: after.attachments, handles: after.handles, defaultId: after.defaultId, changedSet: before.fingerprint !== after.fingerprint, moved, ...(added ? { added } : {}), ...(waits ? { waits } : {}) };
+  return { pin, detached, appliesFrom: B.pinApplyNotice({ liveBrowser, label: p ? p.label : '' }), attachments: after.attachments, handles: after.handles, defaultId: after.defaultId, changedSet: before.fingerprint !== after.fingerprint, moved, ...(added ? { added } : {}), ...(waits ? { waits } : {}) };
 }
 /** OWNER RULING A: a pinned conversation's first bare command with NO attachment opens its pin THROUGH THE KEEPER (the
  *  profile's one browser, joined when another conversation runs it) — then it resolves again as that attachment (every
@@ -1668,13 +1681,15 @@ async function releaseProfile(profileId, { act = null } = {}) {
 }
 /** Owner ruling A — the boot conversion: every live session whose indirection still names a profile's directory (a pin
  *  from before the ruling) is put back on its own browser; the pin itself stays (it is the default attachment now). */
-function convertPinnedDirs() {
+async function convertPinnedDirs() {
   const k = ctx && ctx.keeper;
   if (!k) return 0;
   let n = 0;
+  // row B-f36a: awaited, ONE conversation after another (a start keeps the other place on the disk); a disk that does not answer ends the pass by one bound
   for (const [id, s] of (ctx.activeSessions || new Map())) {
     if (!s || !s._browserKey) continue;
-    const r = clearPinnedDir(k, { session: s, sessionId: id, browserKey: s._browserKey });
+    const r = await clearPinnedDir(k, { session: s, sessionId: id, browserKey: s._browserKey });
+    if (r && r.pastBound) { console.warn('[browser] boot: the disk did not answer in time — whether a session still hands its browser a profile\'s directory is looked at again at the next start'); break; }
     if (r) n++;
   }
   return n;
@@ -1708,7 +1723,20 @@ function pinGuardFor(profileId, unpin = false) {
  * (`pinAnswer(…, null, {by:'user'})` — its session record + meta, its browser-env indirection moved OFF the
  * directory (else the next launch would recreate an empty profile at the old path), the agent's zero-billed notice),
  * a stopped one in the keeper + its env; each entry keeps the cleared MARK the browser fact reads. Never throws.
+ * TWO HALVES (row B-f36a: the indirection is a file, awaited). `pinFilesBack` first: whatever file of a holder still names the directory is put back
+ * on its conversation's own browser — no pin is touched, so a removal refused behind it has changed nothing a person sees (the boot does the same).
+ * Then `unpinProfile` in ONE TURN with the verdict before it and the removal behind it: never an unpin for a removal that cannot happen.
  */
+async function pinFilesBack(profileId) {
+  const k = ctx && ctx.keeper;
+  if (!k) return;
+  const asked = new Set();
+  for (let left; (left = pinHoldersOf(profileId).filter((h) => !asked.has(h.browserKey))).length;) await Promise.all(left.map(async (h) => {
+    asked.add(h.browserKey);
+    try { if (h.sessionId) await clearPinnedDir(k, { browserKey: h.browserKey }); else await ctx.browserEnv?.()?.repointPin?.(h.browserKey, null); }
+    catch (e) { console.warn(`[browser] ${h.browserKey}: pin re-point off a deleted profile failed — ${e && e.message}`); }
+  }));
+}
 function unpinProfile(profileId) {
   const k = ctx && ctx.keeper;
   if (!k) return { cleared: 0, sessions: [] };
@@ -1718,8 +1746,7 @@ function unpinProfile(profileId) {
   for (const h of pinHoldersOf(profileId)) {
     try {
       const s = h.sessionId ? ctx.activeSessions.get(h.sessionId) : null;
-      if (s) { pinAnswer(k, { session: s, sessionId: h.sessionId, browserKey: h.browserKey, taskIds: [] }, null, { by: 'user' }); sessions.push(h.sessionId); }
-      else { try { ctx.browserEnv?.()?.repointPin?.(h.browserKey, null); } catch (e) { console.warn(`[browser] ${h.browserKey}: pin re-point off a deleted profile failed — ${e && e.message}`); } }
+      if (s) { pinNow(k, { session: s, sessionId: h.sessionId, browserKey: h.browserKey, taskIds: [] }, null, { by: 'user' }); sessions.push(h.sessionId); }
       k.clearPin(h.browserKey, { cleared: { id: profileId, label } });
       cleared++;
     } catch (e) { console.warn(`[browser] ${h.browserKey}: pin not cleared before deleting ${profileId} — ${e && e.message}`); }
@@ -1729,19 +1756,23 @@ function unpinProfile(profileId) {
 }
 /** A live session whose pin names a profile the registry no longer has (a delete before this fix, a hand-edited
  *  store): cleared at boot the same way, the MARK without a label ("a deleted profile"). */
-function healDanglingPins() {
+async function healDanglingPins() {
   const k = ctx && ctx.keeper;
   if (!k) return 0;
   if (typeof k.held === 'function' && k.held()) return 0;   // the B-f276 remainder: a held registry names no profile — never «deleted»
   let n = 0;
   for (const [id, s] of (ctx.activeSessions || new Map())) {
+    if (typeof k.held === 'function' && k.held()) break;   // (asked again behind each wait: row B-f36a)
     if (!s || !s._browserKey || !s._browserProfileId || k.profile(s._browserProfileId)) continue;
     const gone = s._browserProfileId;
     try {
-      pinAnswer(k, { session: s, sessionId: id, browserKey: s._browserKey, taskIds: [] }, null, { by: 'user' });
+      const f = { session: s, sessionId: id, browserKey: s._browserKey, taskIds: [] };
+      pinNow(k, f, null, { by: 'user' });
       k.clearPin(s._browserKey, { cleared: { id: gone, label: '' } });
       n++;
       console.log(`[browser] ${id}: its pin named ${gone}, a profile that no longer exists — cleared (the chip says so)`);
+      const back = await clearPinnedDir(k, f);
+      if (back && back.pastBound) break;   // the disk does not answer: the next start goes on (one bound, not one a conversation)
     } catch (e) { console.warn(`[browser] ${id}: dangling pin ${gone} not cleared — ${e && e.message}`); }
   }
   return n;
@@ -1867,7 +1898,7 @@ function agentBelt(req, res, next) {
   next();
 }
 router.use(AGENT_PREFIX, agentBelt);
-function agentFacts(req, res) {
+async function agentFacts(req, res) {
   const token = agentTokenOf(req);
   if (token && token.startsWith('jbt_')) return jobAgentFacts(req, res, token); // lane jobs-browser: as its owner conversation
   if (!token || !token.startsWith('vsst_')) { res.status(401).json({ error: 'missing session token', code: 'unauthorized' }); return null; }
@@ -1889,7 +1920,7 @@ function agentDigest(k, f) {
 const agentFactsOf = (f) => ({ browserKey: f.browserKey, taskIds: f.taskIds, inheritedTaskIds: f.inheritedTaskIds || [], groupsUnreadable: f.groupsUnreadable, ...(Array.isArray(f.conversationKeys) ? { conversationKeys: f.conversationKeys } : {}), ...(f.forkOf ? { forkOf: f.forkOf } : {}), ...(typeof f.nameOf === 'function' ? { nameOf: f.nameOf } : {}) });   // lane grants-unify: + the keys the store names it by
 router.get('/api/agent/browser/profiles', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
-  const f = agentFacts(req, res); if (!f) return;
+  const f = await agentFacts(req, res); if (!f) return;
   // row B-98ea lane B: a linked VibeSpace's profiles as POINTER rows — asked only at this verb, and only for a conversation's own
   // token (a job's or an automation's never makes this side ask the other one)
   let linked = null;
@@ -1900,7 +1931,7 @@ router.get('/api/agent/browser/profiles', async (req, res) => {
 });
 router.post('/api/agent/browser/use', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
-  const f = agentFacts(req, res); if (!f) return;
+  const f = await agentFacts(req, res); if (!f) return;
   try {
     const t0 = typeof k.clock === 'function' ? k.clock() : Date.now(); // lane headless-fallback: a launch at or after this is THIS use's
     const r = await k.attach({ profile: req.body?.profile, browserKey: f.browserKey, sessionId: f.sessionId, taskIds: f.taskIds, groupsUnreadable: f.groupsUnreadable, alias: req.body?.alias });
@@ -1920,12 +1951,12 @@ router.post('/api/agent/browser/use', async (req, res) => {
 /** The env a CHILD handle browses with (§3.7 / D23): on rung D the child gets its
  *  OWN generated config through browser-env (the parent's with `profile` deleted),
  *  so a pinned parent never hands its directory to a second namespace. */
-function childEnvOf(f, childKey) {
+async function childEnvOf(f, childKey) {
   const B = require('../browser-profiles.js');
   const variant = f.session._browserVariant || null;
   let cc = null;
   if (String(variant || '') === B.VARIANTS.D) {
-    try { cc = ctx.browserEnv?.()?.childConfigFor?.(childKey) || null; } catch (e) { cc = { path: null, namesProfile: null, why: String(e && e.message) }; }
+    try { cc = await ctx.browserEnv?.()?.childConfigFor?.(childKey) || null; } catch (e) { cc = { path: null, namesProfile: null, why: String(e && e.message) }; }
     if (cc && !cc.path) console.warn(`[browser] child ${childKey}: no config of its own (${cc.why}) — ${cc.namesProfile ? 'the parent\'s config is unset for it' : 'the parent\'s profile-less config is shared'}`);
   }
   return B.childEnvFor({ childKey, parentVariant: variant, childConfigPath: cc ? cc.path : null, parentNamesProfile: cc ? cc.namesProfile : null });
@@ -2043,7 +2074,7 @@ router.post('/api/agent/browser/peer-run', async (req, res) => {
 });
 router.post('/api/agent/browser/resolve', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
-  const f = agentFacts(req, res); if (!f) return;
+  const f = await agentFacts(req, res); if (!f) return;
   if (f.job) return resolveForJob(req, res, k, f); // lane jobs-browser: the owner's profile, the job's own lease + window
   const B = require('../browser-profiles.js');
   // B-f7ab: a key minted by THIS call (the session had none) is said in the answer — the CLI prints one note line
@@ -2110,7 +2141,7 @@ router.post('/api/agent/browser/resolve', async (req, res) => {
       return send({ ok: true, kind: 'none', shared, handle: null, env: [], ...envBasis(f, { k, pairs: f.session._browserEnv, ephemeral: !shared }), handles: v.handles, pinTab: false, at: resolvedAt });
     }
     if (v.kind === 'child') {
-      const env = childEnvOf(f, v.handle);
+      const env = await childEnvOf(f, v.handle);
       // takeover C3: a managed conversation's child handle gets its OWN
       // ephemeral record (reaped with the parent), under the pairs a child
       // command runs with (the parent's, minus the unset, plus the child's)
@@ -2177,7 +2208,7 @@ function keptAnswerOf(kept) {
  *  logins and is opened by any page verb), never a helper's. While the user drives it: `browser_paused` like any verb. */
 router.post('/api/agent/browser/resume', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
-  const f = agentFacts(req, res); if (!f) return;
+  const f = await agentFacts(req, res); if (!f) return;
   const B = require('../browser-profiles.js');
   const h = String(req.body?.handle || '').trim();
   try {
@@ -2201,7 +2232,7 @@ router.post('/api/agent/browser/resume', async (req, res) => {
  *  helper's, a mediated lease): the CLI runs the binary as before. Registered after the belt (every answer walked). */
 router.post('/api/agent/browser/tab', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
-  const f = agentFacts(req, res); if (!f) return;
+  const f = await agentFacts(req, res); if (!f) return;
   try {
     if (typeof k.agentTabAct !== 'function') return res.json({ ok: true, passthrough: true, why: 'this server has no tab fence' });
     // B-21cc (r2849 (2)): a tab act on the server's road (any but a list — a refused or a failed one too) moves the tab the
@@ -2229,14 +2260,14 @@ router.post('/api/agent/browser/tab', async (req, res) => {
     res.json(r);
   } catch (e) { fail(res, e); }
 });
-router.post('/api/agent/browser/new-child', (req, res) => {
+router.post('/api/agent/browser/new-child', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
-  const f = agentFacts(req, res); if (!f) return;
+  const f = await agentFacts(req, res); if (!f) return;
   const B = require('../browser-profiles.js');
   try {
     const c = k.newChild({ browserKey: f.browserKey, sessionId: f.sessionId });
     require('../server/browser-helpers.js').noteChild(f.session, c.handle); // MULTIVIEW §4: the mint half of the witness pairing
-    const env = childEnvOf(f, c.handle);
+    const env = await childEnvOf(f, c.handle);
     k.tell(f.browserKey);
     res.json({ ...c, env: env.pairs, unset: env.unset, handles: k.setFor(f.browserKey).handles });
   } catch (e) { fail(res, e); }
@@ -2246,7 +2277,7 @@ router.post('/api/agent/browser/new-child', (req, res) => {
 const HUB_RUN_VERBS = Object.freeze(['answer', 'surfaces', 'dialog', 'fill', 'passkey', 'permission', 'site-reset', 'stop', 'tab']);
 router.post('/api/agent/browser/audit', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
-  const f = agentFacts(req, res); if (!f) return;
+  const f = await agentFacts(req, res); if (!f) return;
   try {
     const ref = req.body?.profile;
     const p = ref ? (k.profileByRef(ref) || null) : null;
@@ -2591,7 +2622,7 @@ async function dialogAnswerFor(k, f, profileId, { arm = true, started = arm, out
  *  or `open: null` at `wait` (≤ 25 s — the CLI asks again while its verb still runs). */
 router.get('/api/agent/browser/dialog', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
-  const f = agentFacts(req, res); if (!f) return;
+  const f = await agentFacts(req, res); if (!f) return;
   const D = ctx.dialogs;
   if (!D) return res.status(409).json({ error: 'VibeSpace does not watch page dialogs on this server', code: 'not_watched' });
   const t = dialogTargetFor(k, f, req.query.profile);
@@ -2637,7 +2668,7 @@ function agentPasskeyFor(D, t, b) { return require('../browser-passkey.js').agen
 function passkeyStatusReply(v, L, at = undefined) { const PK = require('../browser-passkey.js'); const said = (x) => (at === undefined ? x : PK.agentPasskeyText(x, { tab: v.record && v.record.tab, tabs: v.tabs, verbTab: at.verbTab })); return ({ ok: true, passkey: at === undefined ? PK.passkeyBlock(v) : PK.agentPasskeyBlock(PK.passkeyBlock(v), at.verbTab), store: L && L.held ? { held: true } : L ? { keys: L.keys.length, agentsOff: L.agentsOff } : null, text: (v.state === PK.PASSKEY_OPEN_CODE || v.state === PK.PASSKEY_ASK_CODE ? said(v.text) : v.state === 'refused' ? v.text : v.state === 'unknown' ? (PK.passkeyBlock(v).text || PK.UNKNOWN_TEXT) : v.state === 'pending' ? `A passkey request (${PK.rpWord(v.record.rpId) || 'this site'}) started under ${Math.ceil(PK.PENDING_SAID_MS / 1000)} s ago — a present authenticator may still answer it.` : PK.NONE_TEXT) + (passkeyStoreLine(L) ? ' ' + passkeyStoreLine(L) : '') }); }
 router.post('/api/agent/browser/passkey', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
-  const f = agentFacts(req, res); if (!f) return;
+  const f = await agentFacts(req, res); if (!f) return;
   const D = ctx.dialogs;
   const PK = require('../browser-passkey.js');
   if (!D || typeof D.cancelPasskey !== 'function') return res.status(409).json({ error: 'VibeSpace does not watch passkey requests on this server', code: 'not_watched' });
@@ -2684,7 +2715,7 @@ router.post('/api/agent/browser/passkey', async (req, res) => {
  *  value (test-vault-law ⑫). While the user drives, the page is theirs. */
 router.post('/api/agent/browser/fill-vault', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
-  const f = agentFacts(req, res); if (!f) return;
+  const f = await agentFacts(req, res); if (!f) return;
   const D = ctx.dialogs;
   const BL = require('../browser-login.js');
   if (!D || typeof D.fillVaultField !== 'function') return res.status(409).json({ error: 'VibeSpace keeps no web logins on this server', code: 'not_watched' });
@@ -2819,7 +2850,7 @@ router.post('/api/agent/browser/fill-vault', async (req, res) => {
  *  by default). Recorded on the lease, the trace and the live view's line. While the user drives it is the user's page. */
 router.post('/api/agent/browser/permission', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
-  const f = agentFacts(req, res); if (!f) return;
+  const f = await agentFacts(req, res); if (!f) return;
   const D = ctx.dialogs;
   if (!D || typeof D.setPermission !== 'function') return res.status(409).json({ error: 'VibeSpace does not decide page permissions on this server', code: 'not_watched' });
   const t0 = dialogTargetFor(k, f, req.body?.profile);
@@ -2853,7 +2884,7 @@ async function fixedSizeAct(res, f, body, by = 'user') {
 const NOT_YOUR_WINDOW = 'an agent fixes the picture size of its OWN conversation\'s browser only — the user sets any conversation\'s from the live view\'s menu (Pin size…)';
 /** The agent's `vibespace-browser size <WxH|auto>` (and `open … --size WxH`): its own conversation's browser. */
 router.post('/api/agent/browser/size', async (req, res) => {
-  const f = agentFacts(req, res); if (!f) return;
+  const f = await agentFacts(req, res); if (!f) return;
   if (req.body && req.body.sessionId !== undefined && String(req.body.sessionId) !== String(f.sessionId)) return res.status(403).json({ error: NOT_YOUR_WINDOW, code: 'not_your_window' });
   if (f.job && !f.sessionId) return res.status(STATUS['session-gone'] || 410).json({ error: 'a Background Work job whose conversation is not running cannot fix the picture size — the picture is that conversation\'s live view; run the conversation, or set the size from its live view', code: 'session-gone' });   // 主开发 r9430 (F2): said by name, never a not-found that names no door
   try { await fixedSizeAct(res, f, req.body || {}, 'agent'); } catch (e) { fail(res, e); }
@@ -2866,7 +2897,7 @@ router.post('/api/browser/size', async (req, res) => {
   if (refuseHost(req, res)) return;
   if (refuseAgentBearer(req, res, SIZE_IS_USERS)) return;
   const sid = String(req.body?.sessionId || '');
-  const f = needKey(res, sessionFacts(sid)); if (!f) return;
+  const f = await needKey(res, sessionFacts(sid)); if (!f) return;
   try { await fixedSizeAct(res, f, req.body || {}); } catch (e) { fail(res, e); }
 });
 /** The agent's `dialog status | accept [text] | dismiss` — answered through the watch (the one client that saw the
@@ -2874,7 +2905,7 @@ router.post('/api/browser/size', async (req, res) => {
  *  the same for Page.handleJavaScriptDialog). `not_watched` ⇒ the CLI falls back to the browser CLI's own verb. */
 router.post('/api/agent/browser/dialog', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
-  const f = agentFacts(req, res); if (!f) return;
+  const f = await agentFacts(req, res); if (!f) return;
   const D = ctx.dialogs;
   const ST = require('../browser-stuck.js');
   if (!D) return res.status(409).json({ error: 'VibeSpace does not watch page dialogs on this server', code: 'not_watched' });
@@ -2925,7 +2956,7 @@ router.post('/api/agent/browser/dialog', async (req, res) => {
  *  A tab another conversation's (or the user's own) live view shows is never acted on (`not_your_tab`). */
 router.post('/api/agent/browser/direct', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
-  const f = agentFacts(req, res); if (!f) return;
+  const f = await agentFacts(req, res); if (!f) return;
   const D = ctx.dialogs;
   const ST = require('../browser-stuck.js');
   const action = String(req.body?.action || '');
@@ -2981,7 +3012,7 @@ router.post('/api/agent/browser/direct', async (req, res) => {
  *  `browser_answering` by name. No profile named ⇒ the one hung browser among its leases. */
 router.post('/api/agent/browser/restart', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
-  const f = agentFacts(req, res); if (!f) return;
+  const f = await agentFacts(req, res); if (!f) return;
   if (typeof k.restartProfile !== 'function') return res.status(503).json({ error: 'this server cannot restart a browser', code: 'unavailable' });
   try {
     const ref = String(req.body?.profile || '').trim().slice(0, 200);
@@ -2996,7 +3027,7 @@ router.post('/api/agent/browser/restart', async (req, res) => {
 });
 router.post('/api/agent/browser/site-reset', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
-  const f = agentFacts(req, res); if (!f) return;
+  const f = await agentFacts(req, res); if (!f) return;
   const D = ctx.dialogs;
   const ST = require('../browser-stuck.js');
   const B = require('../browser-profiles.js');
@@ -3035,7 +3066,7 @@ router.post('/api/agent/browser/site-reset', async (req, res) => {
  *  is refused before it asks for one. */
 router.get('/api/agent/browser/providers', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
-  const f = agentFacts(req, res); if (!f) return;
+  const f = await agentFacts(req, res); if (!f) return;
   const B = require('../browser-profiles.js');
   const host = hostOf(req);
   const h = LOCAL.has(host) ? null : host;
@@ -3049,9 +3080,9 @@ router.get('/api/agent/browser/providers', async (req, res) => {
   try { const c = typeof k.cliFacts === 'function' ? await k.cliFacts() : null; cli = c ? { table: c.table, mode: c.choice.mode, chosen: c.choice.version || null, inUse: c.inUse.version || null, inUsePinned: !!c.inUse.pinned, onPath: c.onPath.version || null, pinnedInstalled: c.pinned ? !!c.pinned.installed : null, drift: c.drift || null } : null; } catch { cli = null; }
   res.json({ providers: B.providerRows({ host: h, desktopConsent: typeof k.desktopConsent === 'function' ? k.desktopConsent() : undefined }), host: h, ...hostKnownView(k, h), builds, cli });   // the B-f276 remainder (H25): held = unknown, never «not paired»
 });
-router.post('/api/agent/browser/new', (req, res) => {
+router.post('/api/agent/browser/new', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
-  const f = agentFacts(req, res); if (!f) return;
+  const f = await agentFacts(req, res); if (!f) return;
   const B = require('../browser-profiles.js');
   // identity verify r3 (2026-09-28): the record an agent's `new` / `--adopt` answers rides as the AGENT's view (never
   // `owner` / `createdBy` raw — the adopt of a directory another conversation registered is refused by name before this)
@@ -3107,9 +3138,9 @@ async function openDesktopAppBrowser(req, res, dv) {
     res.json({ desktopApp: { handle: r.handle, label: r.app.label || dv.label, state: r.app.state || null, url: dv.url, keepProfile: dv.keepProfile, origin: r.origin, pin: r.app.pin || null }, lease: r.lease, mode: r.mode || null, modeWhy: r.modeWhy || null, next: r.next });
   } catch (e) { res.status(DESKTOP_APP_STATUS[e && e.code] || 500).json({ error: String((e && e.message) || e), code: (e && e.code) || null, ...(e && e.remedy ? { remedy: e.remedy } : {}) }); }
 }
-router.post('/api/agent/browser/detach', (req, res) => {
+router.post('/api/agent/browser/detach', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
-  const f = agentFacts(req, res); if (!f) return;
+  const f = await agentFacts(req, res); if (!f) return;
   try {
     const r = k.detach({ profile: req.body?.profile, browserKey: f.browserKey });
     const set = k.setFor(f.browserKey);
@@ -3119,7 +3150,7 @@ router.post('/api/agent/browser/detach', (req, res) => {
 });
 router.get('/api/agent/browser/status', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
-  const f = agentFacts(req, res); if (!f) return;
+  const f = await agentFacts(req, res); if (!f) return;
   const B = require('../browser-profiles.js');
   // `shared` (D7): the bare verbs of a session on the shared rung reach the machine's browser — status says so
   try {
@@ -3157,10 +3188,10 @@ async function statusNoDisplayOf(k, f, st) {
   if (typeof k.machineDisplay !== 'function') return '';
   try { return R.noDisplayLine({ display: await k.machineDisplay() }); } catch { return ''; }
 }
-router.post('/api/agent/browser/pin', (req, res) => {
+router.post('/api/agent/browser/pin', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
-  const f = agentFacts(req, res); if (!f) return;
-  try { res.json(pinAnswer(k, f, req.body?.profile, { by: 'agent' })); } catch (e) { fail(res, e); }
+  const f = await agentFacts(req, res); if (!f) return;
+  try { res.json(await pinAnswer(k, f, req.body?.profile, { by: 'agent' })); } catch (e) { fail(res, e); }
 });
 /** lane browser-propose step 3: what the agent is told when its claim filed (or found) a PROPOSAL — the ONE next step
  *  (tell the user in one sentence) and what it must not do (work around the refusal). lane engine-spi-egress L3 (D1 / D5):
@@ -3182,9 +3213,9 @@ function agentProfileFor(k, f, ref) {
   if (!t.profileId) throw Object.assign(new Error('your browser is the ephemeral one (no profile) — a backend is a property of a PROFILE: `vibespace-browser new <label>` then `use` it, and switch that'), { code: 'no_profile' });
   return k.profile(t.profileId);
 }
-router.get('/api/agent/browser/backend', (req, res) => {
+router.get('/api/agent/browser/backend', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
-  const f = agentFacts(req, res); if (!f) return;
+  const f = await agentFacts(req, res); if (!f) return;
   try {
     const p = agentProfileFor(k, f, req.query.profile);
     const v = k.switcherView(p.id, { forAgent: true }); // verify r1 (H1): the rows as if the user were not browsing it (his fact, never an agent's)
@@ -3201,7 +3232,7 @@ router.get('/api/agent/browser/backend', (req, res) => {
 });
 router.post('/api/agent/browser/backend', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
-  const f = agentFacts(req, res); if (!f) return;
+  const f = await agentFacts(req, res); if (!f) return;
   try {
     const p = agentProfileFor(k, f, req.body?.profile);
     const r = await k.switchBackend({ profileId: p.id, target: req.body?.provider, by: { kind: 'agent' }, browserKey: f.browserKey, sessionId: f.sessionId, confirmDowngrade: req.body?.confirmDowngrade === true, taskIds: f.taskIds, groupsUnreadable: f.groupsUnreadable });
@@ -3232,9 +3263,9 @@ function askTabOf(k, f, profileId) {
     return e ? { url: String(e.url || ''), title: String(e.title || ''), targetId: id } : none;
   } catch { return none; }
 }
-router.post('/api/agent/browser/takeover-request', (req, res) => {
+router.post('/api/agent/browser/takeover-request', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
-  const f = agentFacts(req, res); if (!f) return;
+  const f = await agentFacts(req, res); if (!f) return;
   const TQ = require('../browser-takeover-request.js');
   if (f.job) return res.status(409).json({ error: 'a Background Work job does not ask a person to take over its browser — its conversation can, or file `vibespace-ask`', code: 'job_ask' });
   if (f.remote) return res.status(409).json({ error: 'this conversation runs on another machine — the live view a person takes over runs on this one only', code: 'remote_session' });
@@ -3255,9 +3286,9 @@ router.post('/api/agent/browser/takeover-request', (req, res) => {
     res.json({ ok: true, request: TQ.agentRequestView(r.request, at), reasserted: !!r.reasserted, line: TQ.askAnswer(r.request, { reasserted: r.reasserted, cut: r.cut }) });
   } catch (e) { fail(res, e); }
 });
-router.get('/api/agent/browser/takeover-request', (req, res) => {
+router.get('/api/agent/browser/takeover-request', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
-  const f = agentFacts(req, res); if (!f) return;
+  const f = await agentFacts(req, res); if (!f) return;
   { let r0 = null; try { r0 = typeof k.takeoverRequest === 'function' ? k.takeoverRequest(String(req.query.id || '')) : null; } catch { r0 = null; } const jv = r0 && r0.profileId ? judgedLease(k, f, r0.profileId) : null; if (jv) return failVerdict(res, jv); }   // row B-a64a (r9250): the request's OWN lease through the one judge
   const TQ = require('../browser-takeover-request.js');
   const id = String(req.query.id || '');
@@ -3281,9 +3312,9 @@ router.get('/api/agent/browser/takeover-request', (req, res) => {
     req.on('close', () => { if (!done) { done = true; clearTimeout(timer); off(); } });
   } catch (e) { fail(res, e); }
 });
-router.post('/api/agent/browser/blocked', (req, res) => {
+router.post('/api/agent/browser/blocked', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
-  const f = agentFacts(req, res); if (!f) return;
+  const f = await agentFacts(req, res); if (!f) return;
   try {
     let profileId = null, named = null;
     try { named = profileRefFor(k, req.body?.profile, f); if (named) profileId = named.id; else { const t = inputTargetFor(k, f, ''); if (t.ok) profileId = t.profileId; } } catch { profileId = null; }
@@ -3308,10 +3339,10 @@ router.post('/api/agent/browser/blocked', (req, res) => {
     res.json({ ...rest, ...(proposal ? { proposal: { id: r.claim.id, state: proposal.state, plan: { kind: proposal.plan.kind, why: proposal.plan.why || null, label: proposal.plan.label || proposal.plan.profileLabel || null }, site: proposal.site } } : {}), remembered, next });
   } catch (e) { fail(res, e); }
 });
-router.post('/api/agent/browser/site-hint', (req, res) => {
+router.post('/api/agent/browser/site-hint', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
-  const f = agentFacts(req, res); if (!f) return;
+  const f = await agentFacts(req, res); if (!f) return;
   try { res.json({ hint: k.addSiteHint({ host: req.body?.site || req.body?.url, tier: req.body?.tier, backend: req.body?.backend, why: req.body?.why, by: 'agent' }) }); } catch (e) { fail(res, e); }
 });
 
-module.exports = { foldDriverEnv /* row B-4112: the one fold, read by its leg */, setPeerClient /* row B-98ea lane B */, passkeyStatusReply /* r3632 */, learnTabVerdict, noteLearntTab /* B-23e3 follow 5 */, router, setup, fail, AGENT_PATH_WORDS, setWindowEngine, unpinProfile, pinGuardFor, healDanglingPins, pinHoldersOf, releaseProfile, convertPinnedDirs, keyForPickedSession, exceptKeyForPicked, sessionFacts, pinAnswer, STATUS, foreignOf, dialogAnswerFor, dialogTargetFor, endVerb /* row B-98ea (主开发 r6996): lane A's in-process door reads the route's own helpers, never a copy */ }; // + "Who can use it": the ONE resolver of a picked live session (the trace routes' PATCH calls it) // lane S2: the delete's refuse-or-warn + the one unpin (+ the boot heal); owner ruling A: Delete…'s release; the boot conversion of pre-ruling pins
+module.exports = { foldDriverEnv /* row B-4112: the one fold, read by its leg */, setPeerClient /* row B-98ea lane B */, passkeyStatusReply /* r3632 */, learnTabVerdict, noteLearntTab /* B-23e3 follow 5 */, router, setup, fail, AGENT_PATH_WORDS, setWindowEngine, unpinProfile, pinFilesBack, pinGuardFor, healDanglingPins, pinHoldersOf, releaseProfile, convertPinnedDirs, keyForPickedSession, exceptKeyForPicked, sessionFacts, pinAnswer, STATUS, foreignOf, dialogAnswerFor, dialogTargetFor, endVerb /* row B-98ea (主开发 r6996): lane A's in-process door reads the route's own helpers, never a copy */ }; // + "Who can use it": the ONE resolver of a picked live session (the trace routes' PATCH calls it) // lane S2: the delete's refuse-or-warn + the one unpin (+ the boot heal); owner ruling A: Delete…'s release; the boot conversion of pre-ruling pins

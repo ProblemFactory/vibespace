@@ -180,15 +180,15 @@ console.log('B6 the spawn environment: a conversation started while held carries
   const idleOf = (r) => { const p = ((r && r.pairs) || []).find((s) => String(s).startsWith('AGENT_BROWSER_IDLE_TIMEOUT_MS=')); return p ? String(p).split('=')[1] : null; };
   // (a) held at a start, the instance src/ws-create.js builds (no door handed: the reader's own marker answers)
   const a = mk({ held: HELD, settings: PERSON, door: false });
-  const ra = a.be.envFor({ browserKey: 'bk-00006001' });
+  const ra = await a.be.envFor({ browserKey: 'bk-00006001' });
   ok(!!(idleOf(ra) === '0'), 'B6 — THE LAW (a start while held, nothing known): the spawn environment\'s idle clock is 0 (never) — the browser the conversation launches is not stopped by a default for its life — RED: 900000 (the default 15 minutes)', { idle: idleOf(ra), variant: ra && ra.variant });
   // (b) read, then held, through the hub's door
   const b = mk({ held: null, settings: PERSON, door: true });
-  const rb0 = b.be.envFor({ browserKey: 'bk-00006002' }); b.st.held = HELD;
-  const rb = b.be.envFor({ browserKey: 'bk-00006003' });
+  const rb0 = await b.be.envFor({ browserKey: 'bk-00006002' }); b.st.held = HELD;
+  const rb = await b.be.envFor({ browserKey: 'bk-00006003' });
   ok(!!(idleOf(rb0) === '600000' && idleOf(rb) === '600000'), 'B6 — THE LAW (held after a read): a conversation started while held carries the person\'s last known 10 minutes — RED: the default 15', { before: idleOf(rb0), held: idleOf(rb) });
   b.st.held = null; b.st.settings['browser.idleTimeoutMs'] = 300000;
-  const rl = b.be.envFor({ browserKey: 'bk-00006004' });
+  const rl = await b.be.envFor({ browserKey: 'bk-00006004' });
   ok(!!(idleOf(rl) === '300000'), 'B6 — the lift (no restart): the next start reads the file\'s value', { idle: idleOf(rl) });
 }
 

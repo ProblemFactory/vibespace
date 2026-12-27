@@ -1146,7 +1146,7 @@ await section('⑦', async () => {
       const shortE = path.join(SBE, `vs-ab-${uid7}`); fs.symlinkSync(elsewhereE, shortE);
       const DE = path.join(ROOT, 'data-b-ae3c-eph-' + tag); fs.mkdirSync(DE, { recursive: true });
       const be = BE7.create({ dataDir: DE, homeDir: HOME_L, serverSetting: (k) => settings[k], log, socketDirBase: SBE });
-      const env = be.envFor({ browserKey: key, cwd: HOME_L });
+      const env = await be.envFor({ browserKey: key, cwd: HOME_L });
       const k7 = mk7(Kmod, 'eph-' + tag, { home: HOME_L, base: SBE, keys: [key] });
       const out = { shortE };
       try {
@@ -1238,7 +1238,7 @@ await section('⑦', async () => {
     const guard7 = async (Kmod, tag) => {
       const SBH = path.join(SB, 'h' + tag), shortH = path.join(SBH, `vs-ab-${uid7}`); fs.mkdirSync(SBH, { recursive: true });
       const keyG = 'bk-0000ae4a', DG = path.join(ROOT, 'data-b-ae3c-guard-' + tag); fs.mkdirSync(DG, { recursive: true });
-      const envG = BE7.create({ dataDir: DG, homeDir: HOME_L, serverSetting: (k) => settings[k], log, socketDirBase: SBH }).envFor({ browserKey: keyG, cwd: HOME_L });
+      const envG = await BE7.create({ dataDir: DG, homeDir: HOME_L, serverSetting: (k) => settings[k], log, socketDirBase: SBH }).envFor({ browserKey: keyG, cwd: HOME_L });
       const k7 = mk7(Kmod, 'guard-' + tag, { home: HOME_L, base: SBH, keys: [keyG] }), out = { shortH };
       try {
         await k7._facts.probeVersion();
@@ -1329,8 +1329,8 @@ await section('⑧', async () => {
     const be1r = BEr8.create({ ...beOpts8('be1r'), ...place1 });
     // r9986 (1): WHAT A PAIRED MACHINE's SHELL IS HANDED, BY ITS BYTES — a conversation's remote prelude (envFor, remote: true): unset, exactly
     // the release's; set, the release's place too, never the hub-local folder. RED: the copy whose prelude reads the local base hands it
-    const RK8 = 'bk-0000c8b1', preOf8 = (be) => String(be.envFor({ browserKey: RK8, integrationOn: true, remote: true }).remotePrelude || '');
-    const preRel8 = B.remoteBrowserPrelude({ browserKey: RK8, socketDirBase: B.SOCKET_DIR_BASE }), pre0 = preOf8(be0), pre1 = preOf8(be1), pre1r = preOf8(be1r);
+    const RK8 = 'bk-0000c8b1', preOf8 = async (be) => String((await be.envFor({ browserKey: RK8, integrationOn: true, remote: true })).remotePrelude || '');
+    const preRel8 = B.remoteBrowserPrelude({ browserKey: RK8, socketDirBase: B.SOCKET_DIR_BASE }), pre0 = await preOf8(be0), pre1 = await preOf8(be1), pre1r = await preOf8(be1r);
     ok(reads8 && preRel8.includes(`${B.SOCKET_DIR_BASE}/vs-ab-`) && pre0 === preRel8 && pre1 === preRel8 && !pre1.includes(SB8) && pre1r !== preRel8 && pre1r.includes(`${SB8}/vs-ab-`),
       "⑧ 主开发 r9986 (1): what a paired machine's shell is handed, by its bytes — with the name unset, exactly the release's prelude; with it set, the release's place too, never the hub-local folder; RED: the copy whose prelude reads the local base hands that folder to the other machine",
       { pre0: pre0 === preRel8, pre1: pre1 === preRel8, redHandsLocal: pre1r.includes(SB8) });

@@ -154,8 +154,8 @@ else await (async () => {
   const k = K.create({ ...socketPlaces(), daemonTable: heldTable(held), ...taskDeps, dataDir: DATA, homeDir: KH, env: () => kenv, serverSetting: () => undefined, liveKeys: () => live, runtime: F.createBrowserRuntime({ env: kenv }), facts, log: quiet, install: false, conversationFacts: (bk) => conv[bk] || { turn: null, name: null } });
   keepers.add(k);   // B-1279: its registry names the conversations' leases (holdNow)
   const be = BE.create({ ...socketPlaces(), dataDir: DATA, homeDir: KH, serverNotice: null, telemetry: null, log: { warn() { }, log() { } }, env: { XDG_RUNTIME_DIR: KXD } });
-  const mkSession = (bk, name, n) => { const e = be.envFor({ browserKey: bk, integrationOn: true, remote: false, cwd: CWD }); return { agentToken: 'vsst_' + String(n).repeat(24), _browserKey: bk, _browserVariant: e.variant, _browserEnv: e.pairs.slice(), name, webuiName: name, mode: 'chat', createdAt: Date.now() }; };
-  const s1 = mkSession(KA, 'First chat', 1), s2 = mkSession(KB, 'Second chat', 2), s3 = mkSession(KC, 'Third chat', 3);
+  const mkSession = async (bk, name, n) => { const e = await be.envFor({ browserKey: bk, integrationOn: true, remote: false, cwd: CWD }); return { agentToken: 'vsst_' + String(n).repeat(24), _browserKey: bk, _browserVariant: e.variant, _browserEnv: e.pairs.slice(), name, webuiName: name, mode: 'chat', createdAt: Date.now() }; };
+  const s1 = await mkSession(KA, 'First chat', 1), s2 = await mkSession(KB, 'Second chat', 2), s3 = await mkSession(KC, 'Third chat', 3);
   for (const s of [s1, s2, s3]) conv[s._browserKey] = { turn: 'idle', name: s.name };
   const active = new Map([['sess-1', s1], ['sess-2', s2], ['sess-3', s3]]);
   const notices = [];
@@ -164,7 +164,7 @@ else await (async () => {
     tasksForSession: (s) => { if (unreadable.has(s && s._browserKey)) throw new Error('fake: the task store is unreadable'); return groupsOf.get(s && s._browserKey) || []; } });
   const TR = require('../src/routes/browser-trace.js');
   const trace = require('../src/server/browser-trace.js').create({ dataDir: DATA, homeDir: KH, keeper: k, bridge: null, serverSetting: () => undefined, broadcast: () => { }, log: quiet });
-  TR.setup({ keeper: k, trace, activeSessions: active, releaseProfile: (id) => R.releaseProfile(id), unpinProfile: (id) => R.unpinProfile(id), notice: (sid, s, nn) => notices.push({ sid, n: nn }), keyForPickedSession: (id) => R.keyForPickedSession(id) });
+  TR.setup({ keeper: k, trace, activeSessions: active, releaseProfile: (id) => R.releaseProfile(id), unpinProfile: (id) => R.unpinProfile(id), pinFilesBack: (id) => R.pinFilesBack(id), notice: (sid, s, nn) => notices.push({ sid, n: nn }), keyForPickedSession: (id) => R.keyForPickedSession(id) });
   const bridge = require('../src/server/browser-stream.js').create({ keeper: k, activeSessions: active, requestAuthed: () => true, log: quiet });
   const app = express(); app.use(express.json());
   // lane browser-resume (§3.9): a page that sets a PERSISTENT cookie, and one that shows the cookies it was sent (as its title)
@@ -195,7 +195,7 @@ else await (async () => {
     const tA = await run(s1, ['get', 'title']);
     ok(gateOf(c.ok) && gateOf(/WORKA/.test(titleOf(tA))) && chromesOn(work.dir) === 1, `① conversation 1 browses in work — its page "${titleOf(tA)}", ONE Chrome on the directory`, { c, tA });
     let r = await j('POST', '/api/browser/pin', { sessionId: 'sess-2', profile: 'work' });
-    ok(r.status === 200 && gateOf(r.json.pin) && r.json.pin.by === 'user' && be.resolvedProfileDir(KB) === be.scratchDirFor(KB), '① the USER pins work for conversation 2 (Session properties) — its own config is NOT re-pointed at the directory (it names only the conversation\'s own kept one — lane browser-resume §3.9)', r.json);
+    ok(r.status === 200 && gateOf(r.json.pin) && r.json.pin.by === 'user' && await be.resolvedProfileDir(KB) === be.scratchDirFor(KB), '① the USER pins work for conversation 2 (Session properties) — its own config is NOT re-pointed at the directory (it names only the conversation\'s own kept one — lane browser-resume §3.9)', r.json);
     c = await run(s2, ['open', PAGE('WORKB')]);
     const tB = await run(s2, ['get', 'title']);
     const tA2 = await run(s1, ['get', 'title']);
@@ -506,7 +506,7 @@ else await (async () => {
       const BB = require('../src/server/browser-bindings.js');
       const BF = require('../src/browser-fact.js');
       const K4 = 'bk-0000d004', CONV4 = 'c0f7ab00-late-4000-8000-00000000d004';
-      const s4 = mkSession(K4, 'Late chat', 4);
+      const s4 = await mkSession(K4, 'Late chat', 4);
       s4.claudeSessionId = CONV4; s4.sockName = 'cw-late'; s4.cwd = CWD;
       const metas = new Map([['cw-late', { webuiSessionId: 'sess-4', name: 'Late chat', cwd: CWD, claudeSessionId: CONV4 }]]);
       delete s4._browserKey; delete s4._browserVariant; delete s4._browserEnv; // what a session spawned before the feature carries
@@ -547,7 +547,7 @@ else await (async () => {
     //    CONTROL: the same steps with keeping OFF (the pre-lane rung D, the binary's throw-away directory) lose it ──
     {
       const cookieRun = async (bk, n, name, beX) => {
-        const e = beX.envFor({ browserKey: bk, integrationOn: true, remote: false, cwd: CWD });
+        const e = await beX.envFor({ browserKey: bk, integrationOn: true, remote: false, cwd: CWD });
         const sx = { agentToken: 'vsst_' + String(n).repeat(24), _browserKey: bk, _browserVariant: e.variant, _browserEnv: e.pairs.slice(), name, webuiName: name, mode: 'chat', createdAt: Date.now() };
         active.set('sess-' + n, sx); live.add(bk); conv[bk] = { turn: 'idle', name };
         const set = await run(sx, ['open', `${API}/cookie/set?v=${n}`]);
@@ -585,7 +585,7 @@ else await (async () => {
       const HOST = os.hostname();
       const OLD = 'vibespace-pod-a-5d6f7c8b9a-x1y2z', STRANGER = 'some-other-machine';
       const KR = 'bk-0000d00a';
-      const sR = mkSession(KR, 'Roll chat', 8); active.set('sess-8', sR); live.add(KR); conv[KR] = { turn: 'idle', name: 'Roll chat' };
+      const sR = await mkSession(KR, 'Roll chat', 8); active.set('sess-8', sR); live.add(KR); conv[KR] = { turn: 'idle', name: 'Roll chat' };
       const singletons = (dir) => ['SingletonLock', 'SingletonSocket', 'SingletonCookie'].filter((n) => { try { fs.lstatSync(path.join(dir, n)); return true; } catch { return false; } });
       const readLock = (dir) => { try { return fs.readlinkSync(path.join(dir, 'SingletonLock')); } catch { return null; } };
       /** The pod died: the daemon AND every Chrome process on the directory, SIGKILLed (no stop() ran) — then waited out. */

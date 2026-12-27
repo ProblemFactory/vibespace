@@ -36,6 +36,7 @@ const { execFile } = require('child_process');
 const K = require('../browser-kept.js');
 const SR = require('../store-read.js');
 const HOLD = require('../store-read-hold.js');   // r3585 (B-f276 family's leftover): the list under the store-read law
+const LINE = require('./browser-env-line.js');   // row B-f36a: a removal's rename in the line of the conversation's own starts
 const KN = require('./browser-kept-note.js');      // r3786: the note in each kept folder, its bounded child, its start gate's write
 const { markOutText } = require('../browser-tabs.js'); // row B-0e4a (r4339 follow): a lease's marked blank is kept out of the kept tabs at the WRITE
 
@@ -95,7 +96,7 @@ function create({ dataDir, keeper = null, liveKeys = () => new Set(), bindings =
   noteWriteMs = KN.NOTE_WRITE_MS, noteFs = null, listExec = null } = {}) {
   if (!dataDir) throw new Error('browser-kept: dataDir is required');
   const file = path.join(dataDir, K.KEPT_FILE);
-  const PROFILE_DIR = path.join(dataDir, 'browser-profiles');
+  const PROFILE_DIR = path.join(dataDir, 'browser-profiles'), FOLDER = path.resolve(dataDir);
   /** THE directory of a kept browser — derived from its key, never read from the store. */
   const dirOf = (bk) => path.join(PROFILE_DIR, String(bk));
   const kp = () => { try { return typeof keeper === 'function' ? keeper() : keeper; } catch { return null; } };
@@ -231,6 +232,7 @@ function create({ dataDir, keeper = null, liveKeys = () => new Set(), bindings =
   /** Does a LIVE SESSION carry this key right now (its conversation runs, even while its browser is stopped)? Asked at
    *  the act, never from a list read before an await (verify F2). Unknown ⇒ carried (nothing is removed on a guess). */
   function carriedNow(bk) {
+    if (LINE.taken(FOLDER, bk)) return true;   // row B-f36a: a start of it waits for the disk, not among the live ones yet
     try { const v = liveKeys(); return (v instanceof Set ? v : new Set(v || [])).has(bk); } catch { return true; }
   }
   /** A directory a REGISTERED (named) profile names — never removed through here. Unknown ⇒ treated registered. */
@@ -495,9 +497,9 @@ function create({ dataDir, keeper = null, liveKeys = () => new Set(), bindings =
   /** Rename `p` beside itself (`<p>.<tag>-<ms>`) → the new path; null when there was nothing there; false when it could
    *  not be moved (never removed in place). The name is never a browser key; browser-env's sweep knows the form
    *  (LEFT_ASIDE) and takes what a removal left under it at a later start, past its grace. */
-  async function moveAside(p, tag) {
+  async function moveAside(p, tag, ask = (f) => f()) {
     const to = `${p}.${tag}-${now()}-${crypto.randomBytes(2).toString('hex')}`;
-    try { await fs.promises.rename(p, to); return to; }
+    try { await ask(() => fs.promises.rename(p, to)); return to; }
     catch (e) { if (e && e.code === 'ENOENT') return null; log.warn?.(`[browser-kept] ${p} could not be moved aside: ${e && e.message}`); return false; }
   }
   /** Remove ONE entry and its directory (re-derived; a registered profile's directory stays). Never a live one; with
@@ -520,7 +522,8 @@ function create({ dataDir, keeper = null, liveKeys = () => new Set(), bindings =
     else {
       // RENAMED FIRST (atomic), then removed: a start that begins while a big directory is being walked lands on a FRESH
       // directory, never inside the half-deleted one
-      const aside = await moveAside(d, 'removing');
+      // row B-f36a: …and IN THE CONVERSATION's LINE, by a step's bound: a start that comes meanwhile waits for it, then makes the fresh one
+      const aside = await LINE.inLine(FOLDER, bk, () => LINE.step(FOLDER, (ask) => moveAside(d, 'removing', ask))).catch(() => false);
       if (aside === false) { dirKept = 'could not be moved aside — the entry stays'; log.warn?.(`[browser-kept] ${bk}: ${d} ${dirKept}`); return { removed: false, why: dirKept }; }
       if (aside) { try { await fs.promises.rm(aside, { recursive: true, force: true }); } catch (err) { log.warn?.(`[browser-kept] ${bk}: ${aside} could not be removed (${err && err.message}) — it is left beside the kept browsers, and a later start's sweep takes it`); } }
       dirGone = true;

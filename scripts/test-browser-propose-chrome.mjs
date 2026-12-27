@@ -469,7 +469,7 @@ if (realAb.ok) {
     const KEY = 'bk-0000b411', TOKEN6 = 'vsst_bprop_update', QUIET = { log() { }, warn() { }, error() { }, info() { } };
     const updEnv = { ...oneScrub(null, HUB_BASE_ENV, HUB_BASE_ENV.XDG_RUNTIME_DIR), ...VNC_ENV, PATH: HUB_PATH, HOME: fakeHome };   // what the suite's own hub is handed
     const places = socketPlaces();
-    const spawnOf = BE.create({ dataDir: UPD_DATA, homeDir: fakeHome, env: updEnv, serverSetting: () => undefined, log: QUIET, facts: { floor: async () => ({ state: 'ok' }) }, ...(places.socketDirBase ? { socketDirBase: places.socketDirBase } : {}) }).envFor({ browserKey: KEY });
+    const spawnOf = await BE.create({ dataDir: UPD_DATA, homeDir: fakeHome, env: updEnv, serverSetting: () => undefined, log: QUIET, facts: { floor: async () => ({ state: 'ok' }) }, ...(places.socketDirBase ? { socketDirBase: places.socketDirBase } : {}) }).envFor({ browserKey: KEY });
     const session = { agentToken: TOKEN6, _browserKey: KEY, _browserVariant: spawnOf.variant, _browserEnv: spawnOf.pairs, name: 'Update scene', cwd: CWD };
     const app = express(); app.use(express.json()); app.use(RT.router);
     updSrv = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });

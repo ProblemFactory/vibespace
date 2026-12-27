@@ -752,7 +752,7 @@ const deadClaim = async (id, D) => { const t = spawn('true'); await new Promise(
   const D = path.join(ROOT, `a-m6-${++seq}`); fs.mkdirSync(D, { recursive: true });
   const kA = mk(K, D, { liveKeys: () => new Set([KEYE]) }); await kA._facts.probeVersion();
   const envOf = (dataDir) => BE.create({ dataDir, homeDir: HOME, serverSetting: (k) => settings[k], log, socketDirBase: SB }).envFor({ browserKey: KEYE, cwd: HOME });
-  const envA = envOf(D);
+  const envA = await envOf(D);
   const pairEnv = (pairs) => Object.fromEntries((pairs || []).map((x) => { const t = String(x), i = t.indexOf('='); return [t.slice(0, i), t.slice(i + 1)]; }));
   const nsE = pairEnv(envA.pairs).AGENT_BROWSER_NAMESPACE || `vs-${KEYE}`;
   let eStart = null; try { await kA.ensureEphemeral({ browserKey: KEYE, sessionId: 'sess-m6', envPairs: envA.pairs, sessionName: 'm6', variant: envA.variant }); eStart = 'started'; } catch (e) { eStart = e && e.code; }
@@ -769,7 +769,7 @@ const deadClaim = async (id, D) => { const t = spawn('true'); await new Promise(
     const kB = mk(Kmod, DB); const out = {};
     try {
       await kB.boot();
-      const envB = envOf(DB);
+      const envB = await envOf(DB);
       try { await kB.ensureEphemeral({ browserKey: KEYE, sessionId: 'sess-m6-b', envPairs: envB.pairs, sessionName: 'm6 b', variant: envB.variant }); out.eph = 'started'; } catch (e) { out.eph = e && e.code; }
       out.calls = fake.calls().slice(c0).filter((c) => c.ns === nsE).map((c) => c.verb);
       out.ephAlive = !!(eRec && alive(eRec.pid)); out.attachAlive = alive(ach.pid);

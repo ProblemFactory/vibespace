@@ -104,7 +104,7 @@ const mintRun = async (BEm, how) => {
   fs.readFileSync = function (p, ...a) { if (how === 'refused' && path.resolve(String(p)) === file) throw Object.assign(new Error('EIO: i/o error, read'), { code: 'EIO' }); return realRead.call(this, p, ...a); };
   fs.readdirSync = function (p, ...a) { if (path.resolve(String(p)) === metaDir) walks++; return realDir.call(this, p, ...a); };
   let key;
-  try { key = BK.mintKey({ browserEnv: be, keeper: null, activeSessions: new Map(), log: { warn: (m) => warned.push(String(m)), log() { } } }); }
+  try { key = await BK.mintKey({ browserEnv: be, keeper: null, activeSessions: new Map(), log: { warn: (m) => warned.push(String(m)), log() { } } }); }
   finally { fs.readFileSync = realRead; fs.readdirSync = realDir; }
   return { how, key: /^bk-[0-9a-f]{8}$/.test(String(key)), walks, exhausted: warned.some((m) => /EXHAUSTED/.test(m)), retriesSaid: warned.length };
 };
@@ -997,17 +997,17 @@ console.log('㉝ r3961 (3): HOLD 3 AT EVERY DOOR — (a) a create waits for a re
     const active = new Map([['sess-made-up-1', session]]);
     const keys = BKm.create({ browserEnv: () => o.be, keeper: () => ({ keptStore: () => o.S }), activeSessions: active, log: quiet });
     o.S.reconciled();   // the start's reconcile, held at its listing
-    const during = keys.ensureBrowserKey(session, { sessionId: 'sess-made-up-1' });
+    const during = await keys.ensureBrowserKey(session, { sessionId: 'sess-made-up-1' });
     release();
     await o.S.reconciled();
     const s2 = { claudeSessionId: C, cwd: dir, name: 'made-up' }; active.set('sess-made-up-2', s2);
-    const after = BKm === BK0 ? keys.ensureBrowserKey(s2, { sessionId: 'sess-made-up-2' }) : null;
+    const after = BKm === BK0 ? await keys.ensureBrowserKey(s2, { sessionId: 'sess-made-up-2' }) : null;
     try { o.S.shutdown(); } catch { }
     return { during: during.ok ? (during.key === K ? 'its own' : 'a NEW key') : during.why, after: after ? (after.ok && after.key === K ? 'its own' : after.ok ? 'a NEW key' : after.why) : null };
   };
   const BK0 = require(path.join(REPO, 'src/server/browser-key.js'));
   const Bv = await bRun(BK0);
-  const Bx = await bRun(MUT.load('src/server/browser-key.js', anchored(BKS, '    if (order && order.done === false && order.waiting) return refused(session, f.id, KEPT_RECONCILING);\n', '', 'r3786 the late door asks nothing'), 'kept-sweep-late-door'));
+  const Bx = await bRun(MUT.load('src/server/browser-key.js', anchored(BKS, '    if (order && order.done === false && order.waiting) return done(refused(session, f.id, KEPT_RECONCILING));\n', '', 'r3786 the late door asks nothing'), 'kept-sweep-late-door'));
   ok(Bv.during === 'kept_reconciling' && Bv.after === 'its own' && Bx.during === 'a NEW key', '(b) THE LATE DOOR: while the reconcile runs its first browser command is refused by name (kept_reconciling, «ask again in a moment»); after it the conversation gets ITS OWN key back (the binding made again from the note) — RED (the door asks nothing): a NEW browser over its own kept one', { Bv, Bx });
   // (c) a reconcile that ended UNKNOWN is asked again by the next wait
   const cRun = async (KS) => {
@@ -1253,7 +1253,7 @@ console.log('㊴ r4099: PAST ITS BOUND A DOOR HANDS A BROWSER THAT IS NOT KEPT �
     const g = NEW ? await s.o.S.startGate(NEW) : null;
     if (NEW) { fs.mkdirSync(s.o.S.dirOf(NEW), { recursive: true }); if (g.kept) fs.writeFileSync(path.join(s.o.S.dirOf(NEW), 'Cookies'), 'a sign-in in the new one'); s.o.S.noteStart(NEW, { hasDir: !!g.kept }); s.o.S.noteStop(NEW, { why: 'idle', hasDir: !!g.kept }); }
     s.release(); await f0;
-    const afterFacts = after ? after() : null;   // r4145 (6): what the conversation does AFTER the reconcile, its not-kept browser still running
+    const afterFacts = after ? await after() : null;   // r4145 (6): what the conversation does AFTER the reconcile, its not-kept browser still running
     const boundTo = s.o.bb.lookup(s.C);
     s.clocks.wall += 3 * 3600e3;
     await s.o.S.sweep();
@@ -1271,12 +1271,12 @@ console.log('㊴ r4099: PAST ITS BOUND A DOOR HANDS A BROWSER THAT IS NOT KEPT �
     const persistMeta = (x, patch) => { recorded.push(patch.browserKey); s.o.bb.record(s.C, patch.browserKey); };
     const keys = BKm.create({ browserEnv: () => s.o.be, keeper: () => ({ keptStore: () => s.o.S }), activeSessions: new Map([['sess-made-up-1', session]]), persistMeta, readMeta: () => ({ webuiSessionId: 'sess-made-up-1', claudeSessionId: s.C }), log: quiet });
     const f0 = s.o.S.reconciled();   // the start's flight: its listing hangs
-    const inside = keys.ensureBrowserKey(session, { sessionId: 'sess-made-up-1' });
+    const inside = await keys.ensureBrowserKey(session, { sessionId: 'sess-made-up-1' });
     s.clocks.mono += 25_000;         // past the flight's bound
-    const past = keys.ensureBrowserKey(session, { sessionId: 'sess-made-up-1' });
+    const past = await keys.ensureBrowserKey(session, { sessionId: 'sess-made-up-1' });
     const NEW = past.ok && past.key !== s.OLD ? past.key : null;
     const told = NEW ? s.o.S.takeStartNote(NEW) : null, card = NEW ? s.o.S.brief(NEW) : null;
-    const after = () => { const v = keys.ensureBrowserKey(session, { sessionId: 'sess-made-up-1' }); return { verbKey: v.ok ? (v.key === NEW ? 'its running browser' : v.key === s.OLD ? 'its OLD folder' : 'another') : v.why, verbMinted: !!(v.ok && v.minted), forkPin: s.o.be.priorKeyFor(s.C) === s.OLD ? 'its own kept browser' : s.o.be.priorKeyFor(s.C) === NEW ? 'the not-kept one' : 'none' }; };
+    const after = async () => { const v = await keys.ensureBrowserKey(session, { sessionId: 'sess-made-up-1' }); return { verbKey: v.ok ? (v.key === NEW ? 'its running browser' : v.key === s.OLD ? 'its OLD folder' : 'another') : v.why, verbMinted: !!(v.ok && v.minted), forkPin: s.o.be.priorKeyFor(s.C) === s.OLD ? 'its own kept browser' : s.o.be.priorKeyFor(s.C) === NEW ? 'the not-kept one' : 'none' }; };
     return { inside: inside.ok ? 'handed' : inside.why, handed: !!NEW, recorded: recorded.length, told, card: card && card.kind, ...(await ending(s, NEW, f0, after)) };
   };
   const Lv = await lateRun(BKr);
@@ -1293,7 +1293,7 @@ console.log('㊴ r4099: PAST ITS BOUND A DOOR HANDS A BROWSER THAT IS NOT KEPT �
     const f0 = s.o.S.reconciled();
     s.clocks.mono += 25_000;
     const r = await be.startKeyOrder({ resumeId: s.C });
-    const bk = BPr.browserKeyFor({ prior: r.prior, resume: true, fork: false, mint: BKr.mintKey });
+    const bk = BPr.browserKeyFor({ prior: r.prior, resume: true, fork: false, mint: BKr.mintKey }); bk.key = await bk.key;   // as ws-create does (row B-f36a)
     if (!recordIt && bk.origin === 'resume-unknown' && r.code) s.o.S.noteStartCode(bk.key, r.code);   // ws-create's rule (its text below): told, NOT KEPT
     if (recordIt) s.o.bb.record(s.C, bk.key);   // the create before r4099: its key in the session's record (the choke point binds it), kept
     return { order: r.code, origin: bk.origin, ...(await ending(s, bk.key, f0)) };
@@ -1504,14 +1504,16 @@ console.log('㊶ B-fc0d (主开发 r17607): THE BOOT SWEEP IN STEPS — a turn o
   ok(A2x.most === 250, '(a) RED (no turn between the spared ones): all 250 in one', A2x);
 
   // (b) the world moves on while it walks: a conversation that takes the key after the pass began
-  const late = async (BEm, atRemoval, asked = 0) => { const s = strays(BEm, 1); const r = await s.be.sweep(() => (++asked > 1 ? atRemoval(s, asked) : new Set())); return { swept: r.swept, kept: r.kept, cfg: fs.existsSync(s.cfg(s.keys[0])), prof: fs.existsSync(path.join(s.prof(s.keys[0]), 'Default', 'Cookies')) }; };
-  const isLive = (s) => new Set(s.keys), isWritten = (s, nth) => { const t = Date.now() / 1000; fs.utimesSync(nth === 2 ? s.cfg(s.keys[0]) : s.prof(s.keys[0]), t, t); return new Set(); };   // each at its own removal
+  const late = async (BEm, atRemoval, asked = 0) => { const s = strays(BEm, 1); let r; const lstat = fs.promises.lstat; if (atRemoval === isWritten) fs.promises.lstat = writtenAfter(lstat); try { r = await s.be.sweep(() => (++asked > 1 ? atRemoval(s, asked) : new Set())); } finally { fs.promises.lstat = lstat; } return { swept: r.swept, kept: r.kept, cfg: fs.existsSync(s.cfg(s.keys[0])), prof: fs.existsSync(path.join(s.prof(s.keys[0]), 'Default', 'Cookies')) }; };
+  const isLive = (s) => new Set(s.keys), isWritten = () => new Set();
+  /** each entry written the moment after the pass's first look at it (the removal looks at its age again) */
+  function writtenAfter(lstat) { const met = new Set(); return async function (p, ...a) { const st = await lstat.call(this, p, ...a); if (!met.has(String(p))) { met.add(String(p)); const t = Date.now() / 1000; fs.utimesSync(p, t, t); } return st; }; }
   const B1 = await late(BE, isLive), B2 = await late(BE, isWritten);
   ok(B1.swept === 0 && B1.kept === 2 && B1.cfg && B1.prof, '(b) live since the pass began: asked again at the removal, its file and its folder stand', B1);
   ok(B2.swept === 0 && B2.cfg && B2.prof, '(b) written since the first look at its age (a start that took the key again): both stand', B2);
-  const B1x = await late(redEnv([["        const f = factsNow(isDir);\n", "        const f = first;\n"]], 'facts-once'), isLive);
+  const B1x = await late(redEnv([["      const f = factsNow(false); if (f.stop !== undefined) return { stop: f.stop };\n", "      const f = first;\n"], ["          const f = factsNow(true);\n", "          const f = first;\n"]], 'facts-once'), isLive);
   ok(B1x.swept === 2 && !B1x.cfg && !B1x.prof, '(b) RED (the rules asked once, at the pass\'s start): a live conversation\'s file and folder are removed', B1x);
-  const B2x = await late(redEnv([["        if (isYoung(name, st)) continue;   // written since the first look: a start that took this key again\n", ""]], 'age-once'), isWritten);
+  const B2x = await late(redEnv([["      if (isYoung(name, st)) return null;   // written since the first look: a start that took this key again\n", ""], ["          if (isYoung(name, st)) continue;   // written since the first look: a start that took this key again\n", ""]], 'age-once'), isWritten);
   ok(B2x.swept === 2 && !B2x.cfg && !B2x.prof, '(b) RED (its age looked at once): both are removed', B2x);
 
   // (c) renamed aside in the turn that judged it, deleted behind it: a start that makes the folder anew meanwhile keeps the new one
@@ -1523,33 +1525,33 @@ console.log('㊶ B-fc0d (主开发 r17607): THE BOOT SWEEP IN STEPS — a turn o
   };
   const C1 = await remade(BE);
   ok(C1.swept === 2 && C1.gone.length === 1 && /^bk-[0-9a-f]{8}\.removing-\d+-[0-9a-f]{4}$/.test(C1.gone[0]) && C1.fresh && C1.left === 1, '(c) the folder deleted is the one moved aside; the one a start made at that moment stands', C1);
-  const C1x = await remade(redEnv([["        try { fs.renameSync(p, aside); } catch (e) { notGone(e); continue; }\n", ""], ["await fs.promises.rm(aside, {", "await fs.promises.rm(p, {"]], 'in-place'));
+  const C1x = await remade(redEnv([["          try { fs.renameSync(p, aside); } catch (e) { notGone(e); continue; }\n", ""], ["await fs.promises.rm(aside, {", "await fs.promises.rm(p, {"]], 'in-place'));
   ok(!C1x.fresh, '(c) RED (deleted in its place): the new folder goes with the old one', C1x);
   const leftOf = async (BEm) => { const s = strays(BEm, 0), K = freshKey(), old = `${K}.removing-${Date.now() - 2 * 3600e3}-0a1b`, young = `${K}.removing-${Date.now()}-0a1c`, other = `${K}.removing-notes`; for (const n of [old, young, other]) fs.mkdirSync(path.join(s.P, n, 'Default'), { recursive: true }); await s.be.sweep(new Set()); const has = (n) => fs.existsSync(path.join(s.P, n)); return { old: has(old), young: has(young), other: has(other) }; };
-  const C2 = await leftOf(BE), C2x = await leftOf(redEnv([["if (left) { if (", "if (left) { if (false && "]], 'left-stays'));
+  const C2 = await leftOf(BE), C2x = await leftOf(redEnv([["if (sweptAt - from >= graceMs) {", "if (false) {"]], 'left-stays'));
   ok(!C2.old && C2.young && C2.other && C2x.old, '(c) what a hub that ended in the middle of a removal left goes at a later start, past the grace; a young one and a name of another form stand — RED: it stays for good', { C2, C2x });
 
   // (d) the records stop being readable in the middle of a pass
   const stops = async (BEm) => { let asked = 0; const s = strays(BEm, 2), r = await s.be.sweep(() => { if (++asked === 3) { fs.rmSync(s.md, { recursive: true }); fs.writeFileSync(s.md, 'not a folder'); } return new Set(); }); return { swept: r.swept, unread: r.metaUnreadable === true, why: !!r.why, stand: s.stand() }; };
-  const D1 = await stops(BE), D1x = await stops(redEnv([["        const f = factsNow(isDir);\n", "        let f = factsNow(isDir); if (f.stop !== undefined) f = first;\n"]], 'goes-on'));
+  const D1 = await stops(BE), D1x = await stops(redEnv([["      const f = factsNow(false); if (f.stop !== undefined) return { stop: f.stop };\n", "      let f = factsNow(false); if (f.stop !== undefined) f = first;\n"], ["          const f = factsNow(true);\n", "          let f = factsNow(true); if (f.stop !== undefined) f = first;\n"]], 'goes-on'));
   ok(D1.swept === 1 && D1.unread && D1.why && D1.stand === 2 && D1x.swept === 4, '(d) the conversations\' records cannot be read any more: the pass stops there and says so — RED (it goes on with what it knew): everything goes', { D1, D1x });
 
   // (e) the fresh-key rule asks for the names, never for the folder's list
-  const names = (BEm) => {
+  const names = async (BEm) => {
     const s = strays(BEm, 3), real = fs.readdirSync; let lists = 0; const seen = {};
     fs.readdirSync = function (p, ...a) { if (path.resolve(String(p)) === s.E) lists++; return real.call(this, p, ...a); };
     try {
-      for (const tail of ['', '.json', '.profile', '.cwd']) { const K = freshKey(); fs.writeFileSync(path.join(s.E, K + tail), '{}'); seen[tail || 'bare'] = s.be.keyNamed(K); }
-      seen.folder = s.be.keyNamed(s.keys[0]); seen.free = s.be.keyNamed(freshKey());
+      for (const tail of ['', '.json', '.profile', '.cwd']) { const K = freshKey(); fs.writeFileSync(path.join(s.E, K + tail), '{}'); seen[tail || 'bare'] = await s.be.keyNamed(K); }
+      seen.folder = await s.be.keyNamed(s.keys[0]); seen.free = await s.be.keyNamed(freshKey());
     } finally { fs.readdirSync = real; }
     return { lists, seen };
   };
-  const E1 = names(BE), E1x = names(redEnv([["    for (const p of [path.join(ENV_DIR, K), configPathFor(K),", "    fs.readdirSync(ENV_DIR);\n    for (const p of [path.join(ENV_DIR, K), configPathFor(K),"]], 'mint-lists'));
+  const E1 = await names(BE), E1x = await names(redEnv([["      for (const p of [path.join(ENV_DIR, K), configPathFor(K),", "      fs.readdirSync(ENV_DIR);\n      for (const p of [path.join(ENV_DIR, K), configPathFor(K),"]], 'mint-lists'));
   ok(E1.lists === 0 && ['bare', '.json', '.profile', '.cwd', 'folder'].every((k) => E1.seen[k] === true) && E1.seen.free === false && E1x.lists === 6, '(e) a new conversation\'s key: each of its files and its folder names it, the folder of all of them is never listed — RED: once a mint', { E1, E1x });
 
   // (f) 主开发 r17616: a file asks who is live, a folder asks everything; and a write of the profile registry that is still owed is never waited for on the loop
   const asks = async (BEm, count) => { let kept = 0; const s = strays(BEm, count, { keptKeys: () => { kept++; return new Set(); }, keptNoted: () => new Set() }), r = await s.be.sweep(new Set()); return { kept, swept: r.swept }; };
-  const F1 = await asks(BE, 12), F1x = await asks(redEnv([["        const f = factsNow(isDir);\n", "        const f = factsNow(true);\n"]], 'all-facts'), 12);
+  const F1 = await asks(BE, 12), F1x = await asks(redEnv([["      const f = factsNow(false); if (f.stop !== undefined) return { stop: f.stop };\n", "      const f = factsNow(true); if (f.stop !== undefined) return { stop: f.stop };\n"]], 'all-facts'), 12);
   ok(F1.swept === 24 && F1.kept === 13 && F1x.kept === 25, '(f) 12 files and 12 folders: the kept list is asked at the start and once a folder — RED: at every file as well', { F1, F1x });
   const SW = require(path.join(REPO, 'src/store-writer.js')).storeWriter();
   /** the registry's write is owed: from the start (`from` 0) or since the pass's first look (1); `lands`: the wait off the loop brings it to the disk */
@@ -1573,7 +1575,7 @@ console.log('㊶ B-fc0d (主开发 r17607): THE BOOT SWEEP IN STEPS — a turn o
     let r; try { r = await s.be.sweep(new Set()); } finally { fs.promises.lstat = real; }
     return { named, registered: fs.existsSync(path.join(s.prof(K1), 'Default', 'Cookies')), kept: fs.existsSync(path.join(s.prof(K2), 'Default', 'Cookies')), regSpared: r.registeredDirs, keptDirs: r.keptDirs };
   };
-  const G1 = await between(BE), G1x = await between(redEnv([["        const f = factsNow(isDir);\n", "        const f = first;\n"]], 'facts-at-start'));
+  const G1 = await between(BE), G1x = await between(redEnv([["          const f = factsNow(true);\n", "          const f = first;\n"]], 'facts-at-start'));
   ok(G1.named === 1 && G1.registered && G1.kept && G1.regSpared === 1 && G1.keptDirs === 1, '(g) registered as a profile, or kept, after the first look at it: both folders stand with their sign-ins', G1);
   ok(G1x.named === 1 && !G1x.registered && !G1x.kept, '(g) RED (the facts of the pass\'s start): both are removed', G1x);
 
@@ -1585,7 +1587,7 @@ console.log('㊶ B-fc0d (主开发 r17607): THE BOOT SWEEP IN STEPS — a turn o
     let r; try { r = await s.be.sweep(new Set()); } finally { fs.promises.rm = rm; fs.renameSync = rename; }
     return { swept: r.swept, codes: Object.keys(r.notRemoved || {}).sort().join(), said: said.filter((l) => /could not be removed \((?:EBUSY, EACCES|EACCES, EBUSY)\)/.test(l)).length, lines: said };
   };
-  const H1 = await refused(BE), H1x = await refused(redEnv([["        try { fs.renameSync(p, aside); } catch (e) { notGone(e); continue; }\n", "        try { fs.renameSync(p, aside); tally.swept++; } catch { continue; }\n"], ["try { await fs.promises.rm(aside, { recursive: true, force: true }); tally.swept++; } catch (e) { notGone(e); }", "try { await fs.promises.rm(aside, { recursive: true, force: true }); } catch { }"]], 'silent'));
+  const H1 = await refused(BE), H1x = await refused(redEnv([["          try { fs.renameSync(p, aside); } catch (e) { notGone(e); continue; }\n", "          try { fs.renameSync(p, aside); tally.swept++; } catch { continue; }\n"], ["          if (how !== 'aside') continue;\n", "          if (how !== 'aside') continue; tally.swept++;\n"], ["try { await fs.promises.rm(aside, { recursive: true, force: true }); tally.swept++; } catch (e) { notGone(e); }", "try { await fs.promises.rm(aside, { recursive: true, force: true }); } catch { }"]], 'silent'));
   ok(H1.swept === 2 && H1.codes === 'EACCES,EBUSY' && H1.said === 1, '(h) of two files and two folders the disk refuses both folders: two are swept, and one line names the two codes', H1);
   ok(H1x.swept === 3 && H1x.said === 0, '(h) RED (the first form): the one that could not be deleted counts as swept, and nothing is said', H1x);
 }

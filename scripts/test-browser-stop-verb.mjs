@@ -84,7 +84,7 @@ keeper = K.create({ dataDir: K_DATA, homeDir: HOME, env: () => rtEnv, serverSett
   limits: { ...LIMITS, CONCURRENT_CAP: 8 }, log: quiet, tickMs: 3600e3, install: false, kept, conversationFacts: (bk) => (turns.has(bk) ? { turn: turns.get(bk) } : {}),
   readTargets: async (url) => (cdpTargets.has(url) ? { ok: true, targets: cdpTargets.get(url) } : { ok: false, error: 'no fake target list for ' + url }) });
 keepers.push(keeper);
-const envA = beK.envFor({ browserKey: KEY_A, cwd: HOME });
+const envA = await beK.envFor({ browserKey: KEY_A, cwd: HOME });
 const start = () => keeper.ensureEphemeral({ browserKey: KEY_A, sessionId: 'sess-a', envPairs: envA.pairs, sessionName: 'Research', variant: envA.variant });
 const sessions = new Map([['sess-a', { backend: 'claude', mode: 'chat', backendSessionId: CID_A, name: 'Research' }], ['sess-b', { backend: 'claude', mode: 'chat', backendSessionId: CID_B, name: 'Other' }]]);
 const verbs = OPS.automationVerbs({ activeSessions: sessions, browsers: { rows: () => keeper.stopRows(), stop: (id) => keeper.managerStop(id) } });
@@ -199,7 +199,7 @@ cdpTargets.set('ws://127.0.0.1:1/devtools/browser/fake-vs-' + KEY_A, [{ targetId
 // ⑧ B-e799: a record whose machine CANNOT BE ASKED (this keeper has no access layer wired — as a machine whose link is down): the
 // keeper asks it for its outcome, cannot, and REFUSES host_unavailable by name — the record untouched, nothing stopped
 {
-  const envB = beK.envFor({ browserKey: KEY_B, cwd: HOME });
+  const envB = await beK.envFor({ browserKey: KEY_B, cwd: HOME });
   await keeper.ensureEphemeral({ browserKey: KEY_B, sessionId: 'sess-b', envPairs: envB.pairs, sessionName: 'Other', variant: envB.variant });
   const bid = keeper.ephemeralFor(KEY_B).profileId;
   keeper.reshapeStore((reg) => { reg.browsers[bid].hostId = 'machine-paired'; });   // as if it ran on a paired machine
@@ -329,7 +329,7 @@ console.log('— B-346d U2a\'s form: a daemon that is not the process the hub re
     const dataDir = path.join(ROOT, 'u2-' + tag); fs.mkdirSync(dataDir, { recursive: true });
     const key = 'bk-0000e' + (0x10 + nU2++).toString(16).padStart(3, '0');
     const be = BE.create({ dataDir, homeDir: HOME, serverSetting: (x) => settings[x], log: quiet, socketDirBase: path.join(ROOT, 'sock-u2-' + tag) });
-    const env = be.envFor({ browserKey: key, cwd: HOME });
+    const env = await be.envFor({ browserKey: key, cwd: HOME });
     const lines = [], log = { log: (l) => lines.push(String(l)), warn: (l) => lines.push(String(l)), error() { }, info() { } };
     const k = Km.create({ dataDir, homeDir: HOME, env: () => rtEnv, serverSetting: (x) => settings[x], liveKeys: () => new Set([key]), runtime: F.createBrowserRuntime({ env: rtEnv }), facts: F.createBrowserFacts({ env: rtEnv }), limits: { ...LIMITS, CONCURRENT_CAP: 8 }, log, tickMs: 3600e3, install: false });
     keepers.push(k);
@@ -366,7 +366,7 @@ console.log('— B-346d U2a\'s form: a daemon that is not the process the hub re
     const dataDir = path.join(ROOT, 'u2r-' + tag); fs.mkdirSync(dataDir, { recursive: true });
     const key = 'bk-0000f' + (0x10 + nU2++).toString(16).padStart(3, '0');
     const be = BE.create({ dataDir, homeDir: HOME, serverSetting: (x) => settings[x], log: quiet, socketDirBase: path.join(ROOT, 'sock-u2r-' + tag) });
-    const env = be.envFor({ browserKey: key, cwd: HOME });
+    const env = await be.envFor({ browserKey: key, cwd: HOME });
     const mk = (K0) => { const lines = [], log = { log: (l) => lines.push(String(l)), warn: (l) => lines.push(String(l)), error() { }, info() { } }; const k = K0.create({ dataDir, homeDir: HOME, env: () => rtEnv, serverSetting: (x) => settings[x], liveKeys: () => new Set([key]), runtime: F.createBrowserRuntime({ env: rtEnv }), facts: F.createBrowserFacts({ env: rtEnv }), limits: { ...LIMITS, CONCURRENT_CAP: 8 }, log, tickMs: 3600e3, install: false }); keepers.push(k); return { k, lines }; };
     const go = (k) => k.ensureEphemeral({ browserKey: key, sessionId: 'sess-u2r-' + tag, envPairs: env.pairs, sessionName: 'U2r ' + tag, variant: env.variant });
     const A = mk(K), e1 = await go(A.k), id = e1.profile.id, r1 = { ...A.k.browserOf(id) };

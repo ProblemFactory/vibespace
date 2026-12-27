@@ -372,7 +372,7 @@ const notSeamMet = new Map();   // «file name» → how many times the census m
  *  0-based) is judged — what it prints; a dedupe key beside it is never printed. Counted and pinned (exactly `calls` calls on its code lines)
  *  and PROVED: the file's local function hands its text parameter to a seam of the hub in its body. A row is read by 主开发. */
 const FILE_SEAMS = Object.freeze({
-  'src/server/browser-env.js': Object.freeze({ journalOnce: Object.freeze({ textArg: 1, calls: 12, why: "browser-env's journal of the browser's decisions, a line once a reason a while: journalOnce(reason, line) writes [browser] line through log.warn; the reason is its dedupe key, never printed" }) }),
+  'src/server/browser-env.js': Object.freeze({ journalOnce: Object.freeze({ textArg: 1, calls: 13 /* the thirteenth, row B-f36a: a project's folder that did not answer — the key and fixed words */, why: "browser-env's journal of the browser's decisions, a line once a reason a while: journalOnce(reason, line) writes [browser] line through log.warn; the reason is its dedupe key, never printed" }) }),
   'src/server/usage-pool-engine.js': Object.freeze({ sayNobody: Object.freeze({ textArg: 0, calls: 5, why: "the eviction's word for a conversation whose member no record can name, said once a link: sayNobody(line) puts its line inside the [pool] auth-failure line; three of the four calls it had then printed an account's given name and no rule read them (B-ae8c, lane bl-accounts, 主开发 r15041 / r15051); the fifth is fixed words, no value (B-b189)" }) }),
 });
 const fileSeamMet = new Map();   // «file name» → how many calls of the file's seam the census judged (filled by judgeText)

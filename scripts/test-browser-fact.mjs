@@ -277,7 +277,7 @@ console.log('— ④ the REAL keeper: factFor, the pinned delete, the unpin, the
   R.setup({ keeper: k, activeSessions: active, persistPin: (s, id, o) => persisted.push({ id, o }), notice: (sid, s, n) => notices.push(n), browserEnv: () => ({ repointPin: (bk, dir) => { repoints.push({ bk, dir }); return { ok: true }; } }) });
   const g = R.pinGuardFor(work.id, false);
   ok(gateOf(g) && g.code === 'pinned' && g.count === 1 && verdictOf(g.names.includes('Second chat')), '④ the route\'s guard counts the conversation and names it', JSON.stringify(g));
-  const u = R.unpinProfile(work.id);
+  await R.pinFilesBack(work.id); const u = R.unpinProfile(work.id);   // row B-f36a: the files first, then the pins in one turn with the removal
   ok(u.cleared === 1 && u.sessions[0] === 'sess-1' && s1._browserProfileId === null && s1._browserPinOrigin === 'harness', '④ unpin: the live session\'s own record is cleared', JSON.stringify({ u, pin: s1._browserProfileId }));
   // integration 2.369.192: under owner ruling A a live conversation's env never names a profile's directory (a pin is a
   // default ATTACHMENT), so the unpin re-points nothing ONTO a directory — any re-point there is is OFF one (dir null)
@@ -288,14 +288,14 @@ console.log('— ④ the REAL keeper: factFor, the pinned delete, the unpin, the
   // a stopped conversation's pin (no live session) is cleared in the keeper with the same mark
   const KEY_B = 'bk-0000000b';
   k.setPin(KEY_B, pers.id, { origin: 'chosen' });
-  R.unpinProfile(pers.id);
+  await R.pinFilesBack(pers.id); R.unpinProfile(pers.id);
   const markB = k._reg().pins[KEY_B];
   ok(gateOf(markB) && markB.profileId === null && gateOf(markB.cleared) && markB.cleared.label === 'Personal' && verdictOf(repoints.some((r) => r.bk === KEY_B && r.dir === null)), '④ a stopped conversation\'s pin: cleared in the keeper (with its mark) and its env re-pointed');
   // the boot heal: a live session whose pin names a profile that is gone
   const s2 = { _browserKey: 'bk-0000000c', _browserProfileId: 'bp-0000dead', _browserPinOrigin: 'chosen', _browserVariant: 'D', webuiName: 'Old chat' };
   active.set('sess-2', s2);
   const before = k.factFor(BF.sessionFactsOf(s2));
-  const n = R.healDanglingPins();
+  const n = await R.healDanglingPins();
   const after = k.factFor(BF.sessionFactsOf(s2));
   ok(before.differs === 'pin_gone' && n === 1 && s2._browserProfileId === null && after.differs === 'pin_cleared' && W(after).line === 'the pinned profile was deleted — its pin was cleared · running nothing', '④ the boot heal: a dangling pin (pin_gone) is cleared, the fact says so — no raw id, and (B-160d ⑤) never "a deleted profile was deleted"', JSON.stringify({ before: W(before).line, after: W(after).line }));
   // B-160d ⑤ CONTROL: the base's words (a labelless mark named "a deleted profile") say the word twice — the row above can go red

@@ -149,8 +149,8 @@ try {
     const EH = path.join(S, 'env-home'); fs.mkdirSync(path.join(EH, '.agent-browser'), { recursive: true }); fs.writeFileSync(path.join(EH, '.agent-browser', 'config.json'), JSON.stringify({ args: driverArgs('--no-sandbox') }));
     const be = ENVM.create({ ...socketPlaces(), dataDir: path.join(S, 'env-data'), homeDir: EH, serverSetting: () => undefined, log: { log() { }, warn() { }, error() { } }, env: {}, socketDirBase: path.join(S, 'env-sock'), facts: { floor: async () => ({ state: 'ok' }) } });
     const PK = 'bk-0000b789';
-    be.envFor({ browserKey: PK }); // the conversation's own spawn file (the parent the child's copies)
-    const cc = be.childConfigFor(PK + '.1');
+    await be.envFor({ browserKey: PK }); // the conversation's own spawn file (the parent the child's copies)
+    const cc = await be.childConfigFor(PK + '.1');
     const ccArgs = cc.path ? String((JSON.parse(fs.readFileSync(cc.path, 'utf8')) || {}).args || '') : '';
     ok(!!cc.path && verdictOf(BE.QUIET_LOG_ARGS.every((q) => ccArgs.split(/[,\n]/).map((x) => x.trim()).includes(q))), `the child's own config (browser-env childConfigFor) carries the quiet switches (${ccArgs})`, cc);
     const K = await launch('bspk' + process.pid, { AGENT_BROWSER_CONFIG: cc.path || '' });

@@ -34,10 +34,11 @@
  *     (the resume rung), unless another LIVE session holds it — `held_elsewhere`: one conversation, one browser;
  *     never a second key for a conversation.
  *
- * SINGLE-FLIGHT BY CONSTRUCTION. `ensureBrowserKey` is synchronous end to end (browser-env writes its files
- * synchronously, the keeper's pin/cap writes are synchronous, the meta write is), so two concurrent requests of one
- * session cannot interleave: the second finds `session._browserKey` and returns it (`minted: false`). Idempotent: a
- * session with a key is answered with it and nothing is touched. A refusal changes nothing.
+ * ONE FLIGHT A SESSION (row B-f36a: browser-env writes its files OFF the hub's loop, so this door waits for them). Two
+ * concurrent requests of one session join one flight, and the second is answered `minted: false`; the facts are asked AGAIN
+ * behind every wait (the session may have ended, its conversation become another, a second session have bound the key
+ * meanwhile), and from the last asking to the session's fields, the pin, the cap and the record nothing is awaited.
+ * Idempotent: a session with a key is answered with it and nothing is touched. A refusal changes nothing.
  *
  * Gates: test-browser-share-model ③ (the real routes + keeper + browser-env over a fake 0.38.1: a keyless session's
  * resolve mints, the binding names THAT conversation, a second resolve returns the same key, the refusals by name;
@@ -91,19 +92,24 @@ function owedWitness(k, w) {
   if (pin.profileId && pin.origin !== 'conversation') return { profileId: pin.profileId, origin: pin.origin, at, by: 'user', cap };
   return { profileId: '', origin: 'harness', at, by: 'user', cap };
 }
-function mintKey(facts) {
+async function mintKey(facts) {
   const f = { ...mintFacts, ...(facts && typeof facts === 'object' ? facts : {}) };
   const get = (fn) => { try { return typeof fn === 'function' ? fn() || null : fn || null; } catch { return null; } };
   const be0 = get(f.browserEnv);
   const kp0 = get(f.keeper);
   const sessions = f.activeSessions;
   const log = f.log || console;
-  const keyNamed = (k) => {
+  const keyNamed = async (k) => {
     if (sessions) for (const [, es] of sessions) if (es && es._browserKey && B.parentKeyOf(String(es._browserKey)) === k) return true;
-    return !!((be0 && typeof be0.keyNamed === 'function' && be0.keyNamed(k)) || (kp0 && typeof kp0.keyNamed === 'function' && kp0.keyNamed(k)));
+    return !!((kp0 && typeof kp0.keyNamed === 'function' && kp0.keyNamed(k)) || (be0 && typeof be0.keyNamed === 'function' && await be0.keyNamed(k)));
   };
   let r;
-  try { r = B.freshBrowserKey({ mint: rawMint, named: keyNamed }); }
+  try {
+    // row B-f36a: the env's looks are awaited: the candidates are judged first, one after another, and the PURE rule is asked over what was judged
+    const tried = []; let i = -1;
+    do { const k = rawMint(); tried.push([k, await keyNamed(k)]); } while (tried[tried.length - 1][1] && tried.length < B.FRESH_KEY_TRIES);
+    r = B.freshBrowserKey({ mint: () => tried[++i][0], named: () => tried[i][1] });
+  }
   catch (e) { try { log.warn?.(`[browser] the fresh-key check threw (${e && e.message}) — a key was minted unchecked`); } catch { } return rawMint(); }
   if (r.retries) { try { log.warn?.(`[browser] ${r.retries} minted key candidate(s) were still named by a store${r.exhausted ? ' — EXHAUSTED (the named check is broken): the last candidate is used' : ''}`); } catch { } }
   return r.key;
@@ -209,39 +215,70 @@ function create({ browserEnv = () => null, keeper = () => null, activeSessions =
   }
 
   /**
-   * THE late key. `session` = the live record; `sessionId` = its webui id (liveness is asked by identity). Returns
+   * THE late key. `session` = the live record; `sessionId` = its webui id (liveness is asked by identity). Resolves to
    * `{ok:true, key, minted:false}` when it already has one, `{ok:true, key, minted:true, origin:'new'|'conversation',
    * variant, conversationId}` when it got one now, else the named refusal (`B.lateKeyRefusal`).
    */
-  function ensureBrowserKey(session, { sessionId = null } = {}) {
+  const flights = new WeakMap();   // session → its flight (row B-f36a)
+  async function ensureBrowserKey(session, { sessionId = null } = {}) {
     if (session && B.isBrowserKey(session._browserKey)) return { ok: true, key: session._browserKey, minted: false };
     if (!session) return B.lateKeyRefusal('session_gone');
+    const out = flights.get(session);
+    if (out) { const r = await out; return r && r.ok ? { ok: true, key: r.key, minted: false } : r; }
+    const mine = lateKey(session, sessionId); flights.set(session, mine);
+    try { return await mine; } finally { flights.delete(session); }
+  }
+  async function lateKey(session, sessionId) {
+    let made = null, spare = '';   // made: what was composed, for which key; spare: the one key this flight minted
+    for (let tries = 0; ; tries++) {
+      const d = decide(session, sessionId, made); if (d.done) return d.done;
+      if (tries === 3) return refused(session, d.f.id, B.lateKeyRefusal('unavailable'));   // the facts moved at every try: the next browser command asks again
+      const key = d.v.reuse || (spare = spare || await mintKey());
+      // the spawn's env composition (owner ruling A: never a pinned directory — a pin is a default ATTACHMENT)
+      let env = null, cwd = typeof session.cwd === 'string' ? session.cwd : null;
+      try { env = await d.f.env.envFor({ browserKey: key, integrationOn: true, remote: false, cwd, pinnedDir: null }); }
+      catch (err) { env = null; try { log.warn?.(`[browser] ${d.f.id}: the browser environment could not be composed — ${err && err.message}`); } catch { } }
+      made = { key, env, cwd, fresh: !d.v.reuse, told: d.asked };
+    }
+  }
+  /** the facts, as they stand in this turn: a refusal, or (with what was composed for the key they name) the key given, all of it → { done } | { v, f }: compose first */
+  function decide(session, sessionId, made) {
+    const done = (r) => ({ done: r });
+    if (B.isBrowserKey(session._browserKey)) return done({ ok: true, key: session._browserKey, minted: false });   // given meanwhile by another road
     const f = factsFor(session, sessionId);
     const e = f.env;
     const v = B.lateKeyVerdict({ live: f.live, remote: f.remote, integrationOn: integrationOn(), isolationOn: isolationOn(e), envAvailable: !!(e && typeof e.envFor === 'function'),
       conversationId: f.conversationId, forkPending: f.forkPending, priorKey: f.priorKey, priorHolder: f.priorHolder });
-    if (!v.ok) return refused(session, f.id, v);
+    if (!v.ok) return done(refused(session, f.id, v));
     // r3961 / r4094 (hold 3 (b), THE LATE DOOR): no NEW browser is minted before the kept folders' reconcile has ended or its flight's bound
     // is over — asked AFTER the session's own refusals and only when this door would MINT (no key of its own found): while the flight runs
     // inside its bound the first browser command is refused by name, «ask again in a moment» (the re-ask is the same wait: the session is
     // the holder); past it the door goes on, and a key it MINTS is told by name (the kept store's start word)
     const ks0 = (() => { const kk = kp(); try { return kk && typeof kk.keptStore === 'function' ? kk.keptStore() : null; } catch { return null; } })();
-    let order = !v.reuse && ks0 && typeof ks0.startOrder === 'function' ? ks0.startOrder(session) : { done: true };
-    if (order && order.done === false && order.waiting) return refused(session, f.id, KEPT_RECONCILING);
+    // row B-f36a: each of the two is ASKED ONCE A FLIGHT, and its answer carried over the wait for the files: it remembers whom it sent away until it
+    // answers, so a second ask of the same flight would be sent away again, and the conversation with it, at every command
+    const told = !v.reuse && made && made.told && made.told.of === v.conversationId ? made.told : null;
+    let order = told ? told.order : !v.reuse && ks0 && typeof ks0.startOrder === 'function' ? ks0.startOrder(session) : { done: true };
+    if (order && order.done === false && order.waiting) return done(refused(session, f.id, KEPT_RECONCILING));
     // 主开发 r15710: …and the same for the conversations' RECORDS (the second place that names a conversation's key): while a record not read yet
     // may be this conversation's, «none found» is «not known» — refused while a look is out in its bound, past it handed NOT KEPT as above.
     // r15944 / r15980: once one was refused at a second look too, the key is KEPT as it always was, and told (record_unread)
-    const recs = (!v.reuse && typeof e.recordOrder === 'function' && e.recordOrder(v.conversationId, { late: true })) || { done: true };
-    if (recs.done === false && recs.waiting) return refused(session, f.id, RECORDS_READING);
+    const recs = told ? told.recs : (!v.reuse && typeof e.recordOrder === 'function' && e.recordOrder(v.conversationId, { late: true })) || { done: true };
+    if (recs.done === false && recs.waiting) return done(refused(session, f.id, RECORDS_READING));
+    const asked = v.reuse ? null : { of: v.conversationId, order, recs };
     if (recs.done === false && !(order && order.done === false)) order = recs;
-    // the spawn's own ladder: a conversation's key is kept (the resume rung), else minted
-    const bk = B.browserKeyFor({ prior: v.reuse, resume: true, fork: false, mint: mintKey });
-    // the spawn's pin ladder: the conversation's own pin (a kept key) > the Task Group default > the instance default
-    let pin = { profileId: '', dir: null, origin: 'harness' };
     const k = kp();
     // the B-f276 remainder (bl-jobs): a HELD profile registry mints NO key — its pin ladder would read the conversation's pick as
     // «no longer exists» and write the key without it (the person's logins lost to a temporary browser): refused by name, asked again
-    if (k && typeof k.held === 'function' && k.held()) return refused(session, f.id, { ok: false, code: 'store_unread', why: 'store_unread', error: k.heldWords() });
+    if (k && typeof k.held === 'function' && k.held()) return done(refused(session, f.id, { ok: false, code: 'store_unread', why: 'store_unread', error: k.heldWords() }));
+    // row B-f36a: the files first, awaited; what was composed counts only for the key these facts name, and for the folder it was read from
+    if (!made || (v.reuse ? made.key !== v.reuse : !made.fresh) || made.cwd !== (typeof session.cwd === 'string' ? session.cwd : null)) return { v, f, asked };
+    const env = made.env;
+    if (!env || !env.variant) return done(refused(session, f.id, B.lateKeyRefusal(isolationOn(e) ? 'unavailable' : 'isolation_off')));
+    // the spawn's own ladder: a conversation's key is kept (the resume rung), else minted
+    const bk = B.browserKeyFor({ prior: v.reuse, resume: true, fork: false, mint: () => made.key });
+    // the spawn's pin ladder, read BEHIND the wait: the conversation's own pin (a kept key) > the Task Group default > the instance default
+    let pin = { profileId: '', dir: null, origin: 'harness' };
     // row B-34bd: by its name too — whoever was taken out of the group it was started in gets no default of that group (its own id, or the live
     // session's while it has none: a fork that has none yet carries its source's)
     const ownId = f.forkPending ? null : f.conversationId, groupKey = ownId ? `${session.backend || 'claude'}:${ownId}` : `webui:${f.id}`;
@@ -270,11 +307,6 @@ function create({ browserEnv = () => null, keeper = () => null, activeSessions =
         pin = late.profileId ? { profileId: late.profileId, dir: p ? p.dir : null, origin: late.origin, label: p ? p.label : null } : { profileId: '', dir: null, origin: 'harness' };
       }
     } catch (err) { try { log.warn?.('[browser] pin ladder unavailable — ' + (err && err.message)); } catch { } pin = { profileId: '', dir: null, origin: 'harness' }; late = { profileId: '', origin: 'harness', at: null, by: null, source: 'none' }; }
-    // the spawn's env composition (owner ruling A: never a pinned directory — a pin is a default ATTACHMENT)
-    let env = null;
-    try { env = e.envFor({ browserKey: bk.key, integrationOn: true, remote: false, cwd: typeof session.cwd === 'string' ? session.cwd : null, pinnedDir: null }); }
-    catch (err) { env = null; try { log.warn?.(`[browser] ${f.id}: the browser environment could not be composed — ${err && err.message}`); } catch { } }
-    if (!env || !env.variant) return refused(session, f.id, B.lateKeyRefusal(isolationOn(e) ? 'unavailable' : 'isolation_off'));
     applyKey(session, { key: bk.key, env, pin });
     if (k) {
       // verify r2: a WITNESSED pick is restored as the spawn wrote it (`restorePin`: profile, origin, date, by — a fork's
@@ -314,7 +346,7 @@ function create({ browserEnv = () => null, keeper = () => null, activeSessions =
     if (notKeptNow && ks0 && typeof ks0.noteStartCode === 'function') { try { ks0.noteStartCode(bk.key, order.code); log.warn?.(`[browser] ${f.id}: ${order.code} — ${order.what || 'the kept browsers\' notes'} were not read to their end within their bound when this conversation got its browser key; ${bk.key} is a new one, NOT KEPT (no binding, no note: its own kept browser, if it has one, stays its own)`); } catch { /* the store says its own */ } }   // r3961 / r4099 (hold 3 (b)): not kept, told by name
     if (toldNow) { try { log.warn?.(`[browser] ${f.id}: ${toldNow.code} — ${toldNow.what}: a browser this conversation had before, if it had one, was not found; ${bk.key} is a new one, kept as any other`); ks0?.noteStartCode?.(bk.key, toldNow.code); } catch { /* the store says its own */ } }   // r15944
     try { onLiveFactsChanged?.(); } catch { /* optional */ }
-    return { ok: true, key: bk.key, minted: true, origin, variant: env.variant, conversationId: v.conversationId };
+    return done({ ok: true, key: bk.key, minted: true, origin, variant: env.variant, conversationId: v.conversationId });
   }
 
   /** The browser FACT of a live session with no key YET, from in-memory facts only (active-sessions calls this per

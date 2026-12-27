@@ -273,27 +273,27 @@ const ENV_DATA = path.join(ROOT, 'env-data'); fs.mkdirSync(ENV_DATA, { recursive
   const envLog = { log: (...a) => lines.push(a.join(' ')), warn: (...a) => lines.push('WARN ' + a.join(' ')), error() { } };
   const be = BE.create({ dataDir: ENV_DATA, homeDir: HOME, serverSetting: (k) => settings[k], log: envLog, socketDirBase: path.join(ROOT, 'sock') });
   fs.writeFileSync(path.join(HOME, '.agent-browser', 'config.json'), JSON.stringify({ args: '--no-sandbox' }));
-  const r = be.envFor({ browserKey: KEY_A, cwd: HOME });
+  const r = await be.envFor({ browserKey: KEY_A, cwd: HOME });
   const cfg = JSON.parse(fs.readFileSync(r.configPath, 'utf8'));
   ok(r.variant === B.VARIANTS.D && cfg.profile === be.scratchDirFor(KEY_A) && r.kept.dir === be.scratchDirFor(KEY_A) && (fs.statSync(r.kept.dir).mode & 0o777) === 0o700, 'rung D: the generated config names data/browser-profiles/<key>, made 0700 at spawn', { variant: r.variant, profile: cfg.profile, kept: r.kept });
   fs.writeFileSync(path.join(HOME, '.agent-browser', 'config.json'), JSON.stringify({ args: '--no-sandbox', allowedDomains: ['bank.test'] }));
-  const rf = be.envFor({ browserKey: KEY_B, cwd: HOME });
+  const rf = await be.envFor({ browserKey: KEY_B, cwd: HOME });
   const cfgB = JSON.parse(fs.readFileSync(rf.configPath, 'utf8'));
-  be.envFor({ browserKey: KEY_C, cwd: HOME });
+  await be.envFor({ browserKey: KEY_C, cwd: HOME });
   const fencedLines = lines.filter((l) => /keeps its tabs but not its logins/.test(l) && /allowed domains/.test(l));
   ok(!('profile' in cfgB) && rf.kept.dir === null && rf.kept.fenced === true && fencedLines.length === 1, 'a FENCED config keeps its tabs only — no profile, said once in the journal (not per session)', { cfgB, kept: rf.kept, fencedLines });
   fs.writeFileSync(path.join(HOME, '.agent-browser', 'config.json'), JSON.stringify({ args: '--no-sandbox' }));
   settings[KB.KEEP_SETTING] = false;
-  const ro = be.envFor({ browserKey: 'bk-0000d004', cwd: HOME });
+  const ro = await be.envFor({ browserKey: 'bk-0000d004', cwd: HOME });
   ok(!('profile' in JSON.parse(fs.readFileSync(ro.configPath, 'utf8'))) && ro.kept.dir === null && verdictOf(/off/.test(ro.kept.why)), 'the setting OFF: no kept directory (today\'s ephemerality)', ro.kept);
   delete settings[KB.KEEP_SETTING];
   // an unpin goes back to the kept directory
   const cfgA = JSON.parse(fs.readFileSync(r.configPath, 'utf8'));
   fs.writeFileSync(r.configPath, JSON.stringify({ ...cfgA, profile: '/somewhere/registered' }));
-  const up = be.repointPin(KEY_A, null);
-  ok(gateOf(up.ok) && JSON.parse(fs.readFileSync(r.configPath, 'utf8')).profile === be.scratchDirFor(KEY_A) && be.resolvedProfileDir(KEY_A) === be.scratchDirFor(KEY_A), 'repointPin(key, null) puts a session back on its OWN kept directory (never on "no profile" while keeping is on)', up);
+  const up = await be.repointPin(KEY_A, null);
+  ok(gateOf(up.ok) && JSON.parse(fs.readFileSync(r.configPath, 'utf8')).profile === be.scratchDirFor(KEY_A) && await be.resolvedProfileDir(KEY_A) === be.scratchDirFor(KEY_A), 'repointPin(key, null) puts a session back on its OWN kept directory (never on "no profile" while keeping is on)', up);
   fs.writeFileSync(rf.configPath, JSON.stringify({ ...cfgB, profile: '/x' }));
-  ok(gateOf(be.repointPin(KEY_B, null).ok) && !('profile' in JSON.parse(fs.readFileSync(rf.configPath, 'utf8'))), '…and a fenced config is put back on no profile (never the kept directory beside its fence)');
+  ok(gateOf((await be.repointPin(KEY_B, null)).ok) && !('profile' in JSON.parse(fs.readFileSync(rf.configPath, 'utf8'))), '…and a fenced config is put back on no profile (never the kept directory beside its fence)');
   // the sweep
   const kd = (k) => be.scratchDirFor(k);
   for (const k of [KEY_A, KEY_B, KEY_C]) fs.mkdirSync(kd(k), { recursive: true });
@@ -306,17 +306,17 @@ const ENV_DATA = path.join(ROOT, 'env-data'); fs.mkdirSync(ENV_DATA, { recursive
   const sw2 = await be.sweep(new Set(), { graceMs: 0 });
   ok(gateOf(fs.existsSync(kd(KEY_A))) && gateOf(fs.existsSync(kd(KEY_B))) && sw2.keptUnreadable === true, 'an UNREADABLE kept store spares every key-named directory (fail closed: a login is never deleted because a file could not be read)', sw2);
   fs.writeFileSync(path.join(ENV_DATA, KB.KEPT_FILE), JSON.stringify({ version: 1, entries: { 'bk-0000e005': { fenced: true, tabs: [{ url: 'https://e.test/' }] } } }));
-  ok(be.keyNamed('bk-0000e005') === true && be.keyNamed('bk-0000e006') === false, 'the fresh-key rule sees a tabs-only kept key (no directory to find) — a new conversation never lands on it');
+  ok(await be.keyNamed('bk-0000e005') === true && await be.keyNamed('bk-0000e006') === false, 'the fresh-key rule sees a tabs-only kept key (no directory to find) — a new conversation never lands on it');
   fs.writeFileSync(path.join(ENV_DATA, KB.KEPT_FILE), '{ not json');
   // r3023 (the coordinator's ruling; the follow 06f95c443): with a kept file that does NOT PARSE — (a) the fresh-key rule names NOTHING
   // for a key no other store names (a mint never exhausts its tries); (b) a kept browser WITH a folder is still named, by its folder;
   // (c) the boot sweep still spares every key-named folder (the leg above, unchanged)
-  ok(be.keyNamed('bk-0000e006') === false && gateOf(fs.existsSync(kd(KEY_A))) && be.keyNamed(KEY_A) === true, '…and an unreadable store names NO key no other store names (a mint never exhausts) — while a kept browser WITH a folder is still named, by its folder (r3023)');
+  ok(await be.keyNamed('bk-0000e006') === false && gateOf(fs.existsSync(kd(KEY_A))) && await be.keyNamed(KEY_A) === true, '…and an unreadable store names NO key no other store names (a mint never exhausts) — while a kept browser WITH a folder is still named, by its folder (r3023)');
   {
     const envSrc0 = fs.readFileSync(path.join(REPO, 'src/server/browser-env.js'), 'utf8');
     const BEo = mutantCopies('browser-kept-r3023', REPO).load('src/server/browser-env.js', anchored(envSrc0, '    const ks = keptKeySet(); if (ks && ks.has(K)) return true;\n', '    const ks = keptKeySet(); if (!ks || ks.has(K)) return true;\n', 'the fresh-key line before r3023'), 'r3023-old');
     const beO = BEo.create({ dataDir: ENV_DATA, homeDir: HOME, serverSetting: (k) => settings[k], log: envLog, socketDirBase: path.join(ROOT, 'sock') });
-    ok(beO.keyNamed('bk-0000e006') === true, 'RED CONTROL (the line before r3023: an unknown store names every key): a key nobody names is NAMED — every mint over a store that cannot be read exhausts its tries — red');
+    ok(await beO.keyNamed('bk-0000e006') === true, 'RED CONTROL (the line before r3023: an unknown store names every key): a key nobody names is NAMED — every mint over a store that cannot be read exhausts its tries — red');
   }
   fs.rmSync(path.join(ENV_DATA, KB.KEPT_FILE), { force: true });
 }
@@ -577,7 +577,7 @@ const cdpTargets = new Map(); // cdp url → targets (the injected Target.getTar
     limits: { ...LIMITS, CONCURRENT_CAP: 6 }, log: klog, tickMs: 3600e3, install: false, kept,
     readTargets: async (url) => (cdpTargets.has(url) ? { ok: true, targets: cdpTargets.get(url) } : { ok: false, error: 'no fake target list for ' + url }) });
   keepers.push(keeper);
-  const envA = beK.envFor({ browserKey: KEY_A, cwd: HOME });
+  const envA = await beK.envFor({ browserKey: KEY_A, cwd: HOME });
   const r1 = await keeper.ensureEphemeral({ browserKey: KEY_A, sessionId: 'sess-a', envPairs: envA.pairs, sessionName: 'Research', variant: envA.variant });
   const eA = keeper.ephemeralFor(KEY_A);
   ok(r1.browser.state === 'ready' && eA.dir === beK.scratchDirFor(KEY_A) && verdictOf(B.sameDir(eA.dir, kept.dirOf(KEY_A))), 'the conversation\'s record runs on its KEPT directory (proven off the config its pairs name)', eA);
@@ -620,8 +620,8 @@ const cdpTargets = new Map(); // cdp url → targets (the injected Target.getTar
   ok(keeper.keyNamed(KEY_A) === true, 'the fresh-key rule sees a kept key (the record is gone — the store still names it)');
   // a helper keeps nothing
   const child = keeper.newChild({ browserKey: KEY_B, sessionId: 'sess-b' });
-  const envB = beK.envFor({ browserKey: KEY_B, cwd: HOME });
-  const cc = beK.childConfigFor(child.handle);
+  const envB = await beK.envFor({ browserKey: KEY_B, cwd: HOME });
+  const cc = await beK.childConfigFor(child.handle);
   const childPairs = B.childPairsOver(envB.pairs, B.childEnvFor({ childKey: child.handle, parentVariant: envB.variant, childConfigPath: cc.path, parentNamesProfile: cc.namesProfile }));
   await keeper.ensureEphemeral({ browserKey: child.handle, sessionId: 'sess-b', envPairs: childPairs, sessionName: 'helper' });
   const eC = keeper.ephemeralFor(child.handle);
@@ -793,7 +793,7 @@ let announcer = null;
   keeperB = K.create({ ...socketPlaces(), dataDir: K2, homeDir: HOME, env: () => rtEnv, serverSetting: (k) => settings[k], liveKeys: () => liveB, runtime: F.createBrowserRuntime({ env: rtEnv }), facts: F.createBrowserFacts({ env: rtEnv }),
     limits: { ...LIMITS, CONCURRENT_CAP: 6 }, log: quiet, tickMs: 3600e3, install: false, kept: keptB, readTargets: readTargetsB });
   keepers.push(keeperB);
-  envR = beB.envFor({ browserKey: KR, cwd: HOME });
+  envR = await beB.envFor({ browserKey: KR, cwd: HOME });
   actB.get('sess-r')._browserEnv = envR.pairs; actB.get('sess-r')._browserVariant = envR.variant;
   const pe = Sx.pairsToEnv(envR.pairs);
   const run = (argv) => keeperB._runtime.exec(null, argv, { extraEnv: pe });
@@ -1037,7 +1037,7 @@ console.log('— ⑪ controls (lane B): each leg catches its broken copy');
   const ks3 = KS.create({ dataDir: K3, keeper: () => km, liveKeys: () => new Set([KC]), log: quiet, sweepEveryMs: 0 });
   km = Km.create({ ...socketPlaces(), dataDir: K3, homeDir: HOME, env: () => rtEnv3, liveKeys: () => new Set([KC]), runtime: F.createBrowserRuntime({ env: rtEnv3 }), facts: F.createBrowserFacts({ env: rtEnv3 }), limits: { ...LIMITS, CONCURRENT_CAP: 6 }, log: quiet, tickMs: 3600e3, install: false, kept: ks3 });
   keepers.push(km);
-  const envC = be3.envFor({ browserKey: KC, cwd: HOME });
+  const envC = await be3.envFor({ browserKey: KC, cwd: HOME });
   const ensC = () => km.ensureEphemeral({ browserKey: KC, sessionId: 'sess-c', envPairs: envC.pairs, sessionName: 'Race', variant: envC.variant });
   await ensC();
   const peC = Sx.pairsToEnv(envC.pairs);

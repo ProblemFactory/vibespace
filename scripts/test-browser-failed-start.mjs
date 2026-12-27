@@ -165,7 +165,7 @@ const ephFail = async (Kmod, tag) => {
   fresh(); setMode('open', 'fail-after-daemon');
   const kk = mk(Kmod, tag); await kk._facts.probeVersion();
   const be = BE.create({ dataDir: path.join(ROOT, 'env-' + tag), homeDir: HOME, serverSetting: () => undefined, log });
-  const env = be.envFor({ browserKey: KEY, cwd: HOME });
+  const env = await be.envFor({ browserKey: KEY, cwd: HOME });
   const n0 = launches().length;
   let thrown = null; try { await kk.ensureEphemeral({ browserKey: KEY, sessionId: 'sess-d62d-' + tag, envPairs: env.pairs, sessionName: 'd62d ' + tag, variant: env.variant }); } catch (e) { thrown = { code: e && e.code, message: String(e && e.message) }; }
   const l = launches().slice(n0)[0] || null; if (l) hold(l.pid);
@@ -348,7 +348,7 @@ const ephInactive = async (Kmod, tag) => {
   fresh(); setMode('open', 'ok'); setMode('info', 'inactive-once');
   const kk = mk(Kmod, tag); await kk._facts.probeVersion();
   const be = BE.create({ dataDir: path.join(ROOT, 'env-' + tag), homeDir: HOME, serverSetting: () => undefined, log });
-  const env = be.envFor({ browserKey: KEY, cwd: HOME });
+  const env = await be.envFor({ browserKey: KEY, cwd: HOME });
   const n0 = launches().length;
   let thrown = null; try { await kk.ensureEphemeral({ browserKey: KEY, sessionId: 'sess-d62d-' + tag, envPairs: env.pairs, sessionName: 'd62d ' + tag, variant: env.variant }); } catch (e) { thrown = { code: e && e.code, message: String(e && e.message) }; }
   const l = launches().slice(n0)[0] || null; if (l) hold(l.pid);
@@ -964,7 +964,7 @@ const goneFirstOwn = async (Kmod, tag) => {   // the same on a conversation's ow
     first = await goneNow(n0);
     return { ok: true, active: true, pid: first.pid, socketDir: first.runDir, raw: { code: 0, killed: false } };
   } }) }); await kk._facts.probeVersion();
-  const env = BE.create({ dataDir: path.join(ROOT, 'env-' + tag), homeDir: HOME, serverSetting: () => undefined, log }).envFor({ browserKey: KEY, cwd: HOME });
+  const env = await BE.create({ dataDir: path.join(ROOT, 'env-' + tag), homeDir: HOME, serverSetting: () => undefined, log }).envFor({ browserKey: KEY, cwd: HOME });
   let thrown = null; try { await kk.ensureEphemeral({ browserKey: KEY, sessionId: 'sess-d62d-' + tag, envPairs: env.pairs, sessionName: 'd62d ' + tag, variant: env.variant }); } catch (e) { thrown = e && e.code; }
   const rec = Object.values(kk._reg().browsers || {}).find((x) => x && x.state === 'failed') || {}, out = { thrown, driver: !!first, said: String(rec.lastError || ''), folder: rec.socketDir || null, moment: rec.starttime == null ? null : String(rec.starttime) };
   kk.shutdown(); return out;
@@ -1036,7 +1036,7 @@ const verb = async (Kmod, tag) => {
   fresh(); let gates = 0, open = null, asked = 0; const gate = new Promise((r) => { open = r; }), its = createHeld(), kept = path.join(ROOT, 'kept-' + tag), rt0 = BF.createBrowserRuntime({ env: { PATH: PATH_ENV, HOME, FAKE_AB_STATE: ST } });
   const kk = mk(Kmod, tag, { daemonTable: async () => [], kept: { startGate: async () => { gates++; return { kept: true }; }, dirOf: () => kept, get: () => null, has: () => false, brief: () => null, noteStart: () => { }, noteStop: () => { }, noteTabs: () => { }, latestOf: () => null },
     runtime: Object.assign(Object.create(rt0), { closeAll: async () => { asked++; await gate; await endHeld(its); return { ok: true, code: 0, stdout: '', stderr: '' }; } }) }); await kk._facts.probeVersion();
-  const env = BE.create({ dataDir: path.join(ROOT, 'env-' + tag), homeDir: HOME, serverSetting: () => undefined, log }).envFor({ browserKey: KEY, cwd: HOME }); fs.mkdirSync(kept, { recursive: true });
+  const env = await BE.create({ dataDir: path.join(ROOT, 'env-' + tag), homeDir: HOME, serverSetting: () => undefined, log }).envFor({ browserKey: KEY, cwd: HOME }); fs.mkdirSync(kept, { recursive: true });
   const pairs = [...env.pairs.filter((s) => !/^AGENT_BROWSER_(PROFILE|CONFIG)=/.test(s)), `AGENT_BROWSER_PROFILE=${kept}`];   // its browser runs in its conversation's own kept folder
   const run = async () => { try { return { id: (await kk.ensureEphemeral({ browserKey: KEY, sessionId: 'sess-' + tag, envPairs: pairs, sessionName: tag, variant: env.variant })).profile.id }; } catch (e) { return { code: (e && e.code) || String(e) }; } };
   const n0 = launches().length, a = await run(), first = launches().slice(n0)[0] || null; if (first) { hold(first.pid); its.add(its.proc.idOf(first.pid), 'the first driver', 'this run'); }

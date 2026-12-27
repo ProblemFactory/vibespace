@@ -188,7 +188,7 @@ async function bareArm(w) {
   try {
     factsEnvLeg(w);
     const be = composer(w);
-    const res = be.envFor({ browserKey: w.key, cwd: w.D });
+    const res = await be.envFor({ browserKey: w.key, cwd: w.D });
     r.variant = res.variant; r.pairs = res.pairs.slice();
     const pe = S.pairsToEnv(res.pairs);
     const sr = B.socketRootFor({ home: w.KH, xdgRuntimeDir: w.KXD, socketDir: typeof pe.AGENT_BROWSER_SOCKET_DIR === 'string' ? pe.AGENT_BROWSER_SOCKET_DIR : null });
@@ -321,7 +321,7 @@ async function wiredArm(w) {
   const r = w.r;
   try {
     const be = BE.create({ ...socketPlaces(), dataDir: DATA, serverSetting: (k) => w.SET[k], homeDir: KH, env: kenv, log: logOf('compose'), socketDirBase: path.join(HUB, 's'), facts: Ff.createBrowserFacts({ env: kenv, pinned: Ff.cliPinReader(DATA) }) });
-    const res = be.envFor({ browserKey: w.key, cwd: CWD });
+    const res = await be.envFor({ browserKey: w.key, cwd: CWD });
     r.variant = res.variant; r.pairs = res.pairs.slice();
     sessions.set(w.sid, { agentToken: w.token, _browserKey: w.key, _browserVariant: res.variant, _browserEnv: res.pairs, name: 'Chat ' + w.tag, cwd: CWD });
     w.tStart = Date.now();

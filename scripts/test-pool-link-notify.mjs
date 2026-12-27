@@ -192,7 +192,7 @@ console.log('§4 the writer census');
   const probeSrc = strip(fs.readFileSync(path.join(REPO, 'src/claude-oat-probe.js'), 'utf8'));
   ok((probeSrc.match(LABEL) || []).length === 4 && !/repointPoolSymlink\(/.test(callerText('src/claude-oat-probe.js', probeSrc)), 'the measurement names the primitive only in its FOUR change labels (strings) — no call', (probeSrc.match(LABEL) || []).length);
   ok(verdictOf(/repointPoolSymlink\(/.test(callerText('src/claude-oat-probe.js', probeSrc + "\nrepointPoolSymlink(link, B);\n"))), 'RED CONTROL: a real call planted in src/claude-oat-probe.js is a caller (the exemption is the label shape, never the file)');
-  const KNOWN = { 'src/accounts.js': 'THE store (judged above)', 'src/account-material.js': 'the primitive itself', 'src/agentd/agentd.js': 'the device reflex — recorded via noteDeviceRepoint', 'src/server/browser-env.js': 'browser config links, not pool links' };
+  const KNOWN = { 'src/accounts.js': 'THE store (judged above)', 'src/account-material.js': 'the primitive itself', 'src/agentd/agentd.js': 'the device reflex — recorded via noteDeviceRepoint' };
   ok(gateOf(callers.every((f) => KNOWN[f])) && verdictOf(callers.includes('src/accounts.js')), `the re-point census: ${callers.join(', ')} — a new caller must be judged here`, callers.filter((f) => !KNOWN[f]));
   const srv = strip(fs.readFileSync(path.join(REPO, 'server.js'), 'utf8'));
   const ctor = /new AccountManager\(\{[\s\S]*?\n\}\);/.exec(srv);

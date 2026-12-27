@@ -188,7 +188,7 @@ const ENGINE = require(path.join(REPO, ENGINE_REL));
 console.log('③ the route + keeper seams (source)');
 {
   const rs = read('src/routes/browser.js');
-  const newRoute = rs.slice(rs.indexOf("router.post('/api/agent/browser/new', (req, res) => {"));
+  const newRoute = rs.slice(rs.indexOf("router.post('/api/agent/browser/new', async (req, res) => {"));
   const iFacts = newRoute.indexOf('agentFacts(req, res)'), iDoor = newRoute.indexOf('B.desktopAppNewVerdict(req.body || {})'), iRemote = newRoute.indexOf('if (f.remote)');
   ok(iFacts > 0 && iRemote > iFacts && iDoor > iRemote && iDoor < newRoute.indexOf('k.createProfile('), 'the door sits in /api/agent/browser/new AFTER the belt\'s facts and the remote-session refusal, before createProfile');
   const res = rs.slice(rs.indexOf("router.post('/api/agent/browser/resolve'"));

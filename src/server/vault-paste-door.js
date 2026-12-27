@@ -293,7 +293,7 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
    * AN AGENT ASKS. `caller` = { conversationId (the stash's id), scope (the use law's conv), sessionKey, name, job? };
    * words / purpose / into / kind / name as the CLI sent them. → { ok: true, requestId, target, already? } | a refusal.
    */
-  function request({ caller = {}, words, purpose, into, kind, name, hosts, note, update, mayUse = null, entry, judged = null } = {}) {   // B-ab6c: update + mayUse (the route's own grant read, never the body's)   // entry: B-0830 U3b (`--decrypt <ref>`) · judged: decryptAsk's own target (never the route's)
+  function request({ caller = {}, words, purpose, into, kind, name, hosts, note, update, mayUse = null, entry, judged = null, channel = null } = {}) {   // B-ab6c: update + mayUse (the route's own grant read, never the body's)   // entry: B-0830 U3b (`--decrypt <ref>`) · judged: decryptAsk's own target (never the route's) · channel: the login channel's answer where it had to be waited for (row B-f36a: a conversation's first browser key)
     if (caller.job) return named('job_no_use');
     if (!caller.conversationId) return named('unauthorized');
     const v = P.requestVerdict({ words, purpose, into, kind, name, hosts, note, update, entry });   // note: lane vault-entry-description (`--note`)
@@ -304,7 +304,8 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
     if (userTodos.isHeldUnread?.()) return { ok: false, code: 'todos-unread', words: userTodos.unreadRefusal('a paste request') };   // B-44f3: no card can be filed, and the open ones are unread — refused by name
     if (v.target.kind === P.LOGIN_KIND && !(logins && typeof logins.addOwn === 'function')) return named('login_no_door');   // lane login-request-card
     if (v.target.kind === P.LOGIN_KIND && loginChannelFn) {
-      const ch = loginChannelFn({ caller, handle: (caller && caller.handle) || '' });
+      const ch = channel || loginChannelFn({ caller, handle: (caller && caller.handle) || '' });
+      if (ch && typeof ch.then === 'function') return ch.then((c) => request({ caller, words, purpose, into, kind, name, hosts, note, update, mayUse, entry, judged, channel: c || { ok: false } }));   // every rule asked again behind it
       if (!ch || !ch.ok) {
         const c = (ch && ch.code) || 'login_channel_unmediated';
         return { ok: false, code: c, words: (ch && (ch.error || ch.words)) || MORE_WORDS[c] || P.WORDS[c] || c };

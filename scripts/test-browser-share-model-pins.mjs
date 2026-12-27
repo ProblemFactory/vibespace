@@ -63,7 +63,7 @@ console.log('②c a key in another live session\'s use (主开发 r15104 (c)): t
     ok(BB.bindableIdOf(meta) === '' && BB.bindableIdOf({ ...meta, browserKeyFor: X }) === X && store.noteUnbound(meta, 'cw-1') === false && !said.length && store.noteUnbound({ ...meta, browserKeyFor: 'conv-w' }, 'cw-1') === true && said.length === 1,
       'a record whose key was decided for no conversation binds nothing and is not called an implicit fork; one decided for its conversation binds it, one decided for another is said, as before', said);
     const wsc = fs.readFileSync(path.join(REPO, 'src/ws-create.js'), 'utf8');
-    const want = [/const priorHolder = prior \? browserKeyMod\.heldByAnother\(activeSessions, prior, resumeAsk\) : null;\n\s*spawnKeyBeside = !!priorHolder;\n\s*const beside = browserKeyMod\.besideOf\(activeSessions, resumeAsk, priorHolder\);/,
+    const want = [/priorHolder = prior \? browserKeyMod\.heldByAnother\(activeSessions, prior, resumeAsk\) : null;\n\s*spawnKeyBeside = !!priorHolder;\n\s*beside = browserKeyMod\.besideOf\(activeSessions, resumeAsk, priorHolder\);/,
       /prior: beside \|\| prior, resume: !!\(data\.resume && data\.resumeId\), fork: !!data\.fork \|\| \(!!priorHolder && !beside\),\n\s*mint: browserKeyMod\.mintKey,/,
       /forkParentKey = priorHolder \? \(beside \|\| prior\) : /, /if \(priorHolder\) \{\n\s*browserKeyMod\.noteBeside\(resumeAsk, bk\.key\);/, /\(spawnKeyBeside \? require\('\.\/server\/browser-bindings\.js'\)\.KEY_FOR_NONE : String\(data\.resumeId\)\)/,
       /\} else if \(!be\.variant && pin\.profileId && \(data\.fork \|\| priorHolder\) && forkParentKey\) \{/];   // r15142 (4): the witness of a start with no key copies the same pin
@@ -92,7 +92,7 @@ console.log('③e ONE mint, ONE writer (wiring pins)');
   const svr = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8');
   ok(/mint: browserKeyMod\.mintKey,/.test(wsc) && /browserKeyMod\.applyKey\(session, \{ key: bk\.key, env: be, pin \}\);/.test(wsc) && !/mintBrowserKey\(/.test(wsc) && !/session\._browserKey = /.test(wsc),
     '③e WIRING PIN: ws-create\'s spawn mints through THE mint and writes the key\'s fields through THE writer (browser-key.js) — the late key calls the same two');
-  ok(/r = typeof ctx\?\.ensureBrowserKey === 'function' \? ctx\.ensureBrowserKey\(f\.session, \{ sessionId: f\.sessionId \}\)/.test(rts) && !/— it cannot hold a profile'/.test(rts) && (rts.match(/needKey\(res, /g) || []).length >= 12,
+  ok(/r = typeof ctx\?\.ensureBrowserKey === 'function' \? await ctx\.ensureBrowserKey\(f\.session, \{ sessionId: f\.sessionId \}\)/.test(rts) && !/— it cannot hold a profile'/.test(rts) && (rts.match(/needKey\(res, /g) || []).length >= 12,
     '③e WIRING PIN: needKey (every cookie route + agentFacts) asks ensureBrowserKey for a keyless session; the old dead-end sentence is gone');
   ok(/ensureBrowserKey: \(session, o\) => browserKeys\.ensureBrowserKey\(session, o\),/.test(wir) && /browserKeys = require\('\.\/browser-key'\)\.create\(\{/.test(wir) && /persistMeta: \(session, patch\) => \{ if \(persistSessionMeta && session\) persistSessionMeta\(session, patch\); \},/.test(wir)
     && /readSessionMetaOf: \(session\) => \(session\?\.sockName \? readSessionMeta\(session\.sockName\) : null\), integrationEnabled: \(\) => integrationEnabled\(\),/.test(svr),

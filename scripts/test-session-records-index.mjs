@@ -90,12 +90,12 @@ const hubOf = ({ SS = REAL.SS, BE = REAL.BE, BK = REAL.BK, CW = REAL.CW, left = 
   const fate = CW.livenessReader({ metaDir: META, transcriptDirs: () => [path.join(dir, 'transcripts')], findTranscript: () => false });
   return { dir, META, active, door, be, socks, persisted, index: () => SLOT.exports.recordsOf(META), file: (who) => path.join(META, socks[who] + '.json'), rowOf: (id) => SLOT.exports.recordsOf(META).read().rows.find((r) => r.conversationId === id) || null,
     cfg: (k) => fs.existsSync(path.join(dir, 'browser-env', k + '.json')), fate: (c) => { const v = fate(c); return v.why || v.state; }, land: () => SW.flushSync(fs.readdirSync(META).map((f) => path.join(META, f))),
-    late: (c) => { const s = { claudeSessionId: c, cwd: dir, name: 'made-up' }; active.set('sess-late', s); const r = keys.ensureBrowserKey(s, { sessionId: 'sess-late' }); active.delete('sess-late'); return r; } };
+    late: async (c) => { const s = { claudeSessionId: c, cwd: dir, name: 'made-up' }; active.set('sess-late', s); const r = await keys.ensureBrowserKey(s, { sessionId: 'sess-late' }); active.delete('sess-late'); return r; } };
 };
 
 console.log('① filled once after the start, off the loop: each asker answers from memory');
 {
-  const askAll = async (h) => ({ named: h.be.keyNamed(K(3)), free: h.be.keyNamed(K(7)), prior: h.be.priorKeyFor(C(1)), none: h.be.priorKeyFor(C(2)), here: h.fate(C(2)), away: h.fate(C(3)), nobody: h.fate(C(8)), swept: (await h.be.sweep(new Set())).swept, kept: h.cfg(K(1)), stray: h.cfg(STRAY) });
+  const askAll = async (h) => ({ named: await h.be.keyNamed(K(3)), free: await h.be.keyNamed(K(7)), prior: h.be.priorKeyFor(C(1)), none: h.be.priorKeyFor(C(2)), here: h.fate(C(2)), away: h.fate(C(3)), nobody: h.fate(C(8)), swept: (await h.be.sweep(new Set())).swept, kept: h.cfg(K(1)), stray: h.cfg(STRAY) });
   const right = (a) => a.named && !a.free && a.prior === K(1) && a.none === '' && a.here === 'gone' && a.away === 'remote' && a.nobody === 'unknown' && a.swept === 1 && a.kept && !a.stray;
   const h = hubOf(), f = await counted(h.META, () => h.index().whole());
   ok(f.r === true && f.sync.length === 0 && f.off === 1 + LEFT.length, `the fill: the folder's list and ${LEFT.length} records, all off the loop (${f.off} there, ${f.sync.length} synchronous)`, f);
@@ -195,7 +195,7 @@ console.log('③ not filled yet is «not known», never «none»');
   ok(w.prior === K(1) && w.code === null && wn.prior === '' && wn.code === null, 'a resume while the records are read waits, and gets its conversation\'s own browser key; one whose conversation had none is told «none»', { w, wn });
   ok(wr.prior === '' && !!wr.code, 'RED (it does not wait): its own key is not found', wr);
   // …past the bound
-  const past = async (mods = {}) => { const h = held(mods), o = await h.be.startKeyOrder({ resumeId: C(1) }), fresh = await h.be.startKeyOrder({}); await new Promise((r) => setTimeout(r, 5)); const l = h.late(C(1)); h.gate.release(); return { o, fresh, late: l, notKept: !!l.key && NOTE.isNotKept(l.key), written: h.persisted.length }; };
+  const past = async (mods = {}) => { const h = held(mods), o = await h.be.startKeyOrder({ resumeId: C(1) }), fresh = await h.be.startKeyOrder({}); await new Promise((r) => setTimeout(r, 5)); const l = await h.late(C(1)); h.gate.release(); return { o, fresh, late: l, notKept: !!l.key && NOTE.isNotKept(l.key), written: h.persisted.length }; };
   const p = await under(SHORT, () => past());
   ok(p.o.prior === '' && p.o.code === 'kept_records_unfinished' && p.o.kept === false && /records/.test(p.o.what) && p.fresh.code === null, 'past the bound a resume goes on «not known» (the code its new browser is told and not kept by: the records\', not the kept browsers\'), a fresh start goes on', p.o);
   const pr = await under(SHORT, () => past({ BE: red(ENV, '      if (o.code) { code = o.code; what = o.what; kept = o.done; }\n', '', 'past-is-none') }));
@@ -205,8 +205,8 @@ console.log('③ not filled yet is «not known», never «none»');
   const t2 = await under(SHORT, twice), t2r = await under(M.load(INDEX, anchored(anchored(text(INDEX), 'const READY_MS = 5000;', 'const READY_MS = 40;', 'short'), 'left = Math.min(end, f.since + READY_MS) - performance.now();', 'left = end - performance.now();', 'each'), 'each-start-waits'), twice);
   ok(t2.first === false && t2.ended === false && t2.next === false && t2r.first === false && t2r.next === null, 'many starts pay the bound once, counted from the fill\'s own start — RED (each start its own full wait): the second one still waits', { t2, t2r });
   // the late door: a live conversation's first browser command, which cannot wait
-  const late = async (mods = {}) => { const h = held(mods), during = h.late(C(1)), written = h.persisted.length; await opens(h, h.index().whole()); const after = h.late(C(1)); return { during: during.ok ? 'a new key' : during.why, after: after.key === K(1) ? 'its own' : after.why || 'a new key', written }; };
-  const l = await late(), lr = await late({ BK: red(KEY, "    const recs = (!v.reuse && typeof e.recordOrder === 'function' && e.recordOrder(v.conversationId, { late: true })) || { done: true };", '    const recs = { done: true };', 'late-door-asks-nothing') });
+  const late = async (mods = {}) => { const h = held(mods), during = await h.late(C(1)), written = h.persisted.length; await opens(h, h.index().whole()); const after = await h.late(C(1)); return { during: during.ok ? 'a new key' : during.why, after: after.key === K(1) ? 'its own' : after.why || 'a new key', written }; };
+  const l = await late(), lr = await late({ BK: red(KEY, "    const recs = told ? told.recs : (!v.reuse && typeof e.recordOrder === 'function' && e.recordOrder(v.conversationId, { late: true })) || { done: true };", '    const recs = { done: true };', 'late-door-asks-nothing') });
   ok(l.during === 'records_reading' && l.written === 0 && l.after === 'its own' && p.late.ok && p.notKept && p.written === 0, 'the late door: refused by name while the records are read, then the conversation\'s own key; past the bound a new key that is not kept (no kept store in this hub: the mark is the note module\'s) and written into no record', { l, past: p.late, notKept: p.notKept, written: p.written });
   const nm = await under(SHORT, () => past({ BK: red(KEY, "    if (notKeptNow) { try { require('./browser-kept-note.js').markNotKept(bk.key, order.code); }", '    if (false) { try { }', 'mark-by-the-store-only') }));
   ok(NOTE.notKeptCode(p.late.key) === 'kept_records_unfinished' && nm.late.ok && !nm.notKept, 'RED (the mark left to the kept store alone): with none the browser is started as a kept one', { code: NOTE.notKeptCode(p.late.key), nm: nm.notKept });
@@ -239,9 +239,9 @@ console.log('④ a record that does not read, a folder that does not list');
   const first = async (h, c, between = () => { }, after = null) => {
     const told = [];
     for (let i = 0; i < 3; i++) {
-      const l = h.late(c); told.push(l.ok ? (l.key === K(1) || l.key === K(6) ? 'its own' : NOTE.isNotKept(l.key) ? 'not kept' : 'kept') : l.why);
+      const l = await h.late(c); told.push(l.ok ? (l.key === K(1) || l.key === K(6) ? 'its own' : NOTE.isNotKept(l.key) ? 'not kept' : 'kept') : l.why);
       if (l.ok) break;
-      if (i === 0) between(h);
+      between(h);
       await h.index().whole(); if (h.index().look) await h.index().look();
       if (after) await after(i);
     }
@@ -277,7 +277,12 @@ console.log('④ a record that does not read, a folder that does not list');
   ok(dr.told === 'kept' && dn.told === 'records_reading, records_reading, records_reading', 'RED (an old short end taken for the answer): a new browser kept at once; RED (a look\'s end not remembered): sent away again and again', { dr, dn });
   // …and A LOOK GROWS OLD (r15995): asked again long after its refusal (these copies: 20 ms), one more is taken; that one is the answer, however late
   const YOUNG = 'const YOUNG_MS = 30000;', AGED = 'const YOUNG_MS = 20;', aged = (from, to, tag) => M.load(INDEX, anchored(anchored(soon(text(INDEX)), YOUNG, AGED, 'aged'), from, to, tag), tag);
-  const slowly = async (back) => { const h = hubOf(); REFUSED.add(h.META); await h.index().whole(); const told = await first(h, C(1), () => { }, async (i) => { await new Promise((r) => setTimeout(r, 40)); if (back && i === 0) REFUSED.delete(h.META); }); REFUSED.delete(h.META); return told.join(', '); };
+  // (the storage is well again, and its next reading stands until the second command has its answer: home sooner, the door's own second look at the facts, behind its files, finds the browser — row B-f36a)
+  const slowly = async (back) => {
+    const h = hubOf(); let q = null; REFUSED.add(h.META); await h.index().whole();
+    const told = await first(h, C(1), () => { if (q) q.release(); }, async (i) => { await new Promise((r) => setTimeout(r, 40)); if (back && i === 0) { REFUSED.delete(h.META); q = gate(h.META); } });
+    REFUSED.delete(h.META); if (q) q.release(); return told.join(', ');
+  };
   const AG = soonRed(YOUNG, AGED, 'a-look-grows-old'), s1 = await under(AG, () => slowly(true)), s2 = await under(AG, () => slowly(false));
   const sr = await under(aged(SENT, '      if (over) {', 'no-age'), () => slowly(true)), sn = await under(aged('old: over || (!!was && was.old) });', 'old: false });', 'slow-for-good'), () => slowly(false));
   ok(s1 === 'records_reading, records_reading, its own' && s2 === 'records_reading, records_reading, kept', 'the late door asked again long after the look it was sent away for was refused: one more look, its own browser; refused again: that is the answer of an agent that asks slowly, kept and told', { s1, s2 });
@@ -294,7 +299,7 @@ console.log('④ a record that does not read, a folder that does not list');
   ok(c.marked && c.told === 'its own' && cl.told === 'records_reading, its own', 'a record refused at the fill and readable before the resume: one more look, its own browser — the late door after one «ask again»', { c, cl });
   ok(cr.told === 'record_unread kept' && clr.told === 'kept', 'RED (the extra look taken out, at each door): a new browser kept on a mark of before', { cr, clr });
   // …and a second look that stands with its disk is «not yet»: not kept, past the bound
-  const stands = async () => { const h = hubOf({ left: [...LEFT, ['far', { claudeSessionId: C(6), browserKey: K(6) }]] }), file = h.file('far'); REFUSED.add(file); await h.index().whole(); REFUSED.delete(file); const q = gate(file), told = word(await h.be.startKeyOrder({ resumeId: C(6) })); await new Promise((r) => setTimeout(r, 40)); const late = h.late(C(6)); q.release(); await h.index().look(); SMV.clear(h.socks.far); return { told, late: late.ok && NOTE.isNotKept(late.key) }; };
+  const stands = async () => { const h = hubOf({ left: [...LEFT, ['far', { claudeSessionId: C(6), browserKey: K(6) }]] }), file = h.file('far'); REFUSED.add(file); await h.index().whole(); REFUSED.delete(file); const q = gate(file), told = word(await h.be.startKeyOrder({ resumeId: C(6) })); await new Promise((r) => setTimeout(r, 40)); const late = await h.late(C(6)); q.release(); await h.index().look(); SMV.clear(h.socks.far); return { told, late: late.ok && NOTE.isNotKept(late.key) }; };
   const st = await under(soonRed('const READY_MS = 5000;', 'const READY_MS = 60;', 'soon-and-short'), stands);
   const sc = await under(M.load(INDEX, anchored(anchored(soon(text(INDEX)), 'const READY_MS = 5000;', 'const READY_MS = 60;', 'short'), 'return { ended: await within(go(), from + READY_MS) };', 'await within(go(), from + READY_MS); return { ended: true };', 'clock'), 'the-clock-says-ended'), stands);
   ok(st.told === 'kept_records_unfinished NOT KEPT' && st.late, 'a second look the disk holds past the bound is «not yet»: neither door keeps the new browser', st);

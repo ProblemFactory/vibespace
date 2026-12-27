@@ -21,7 +21,7 @@ const { ok, report } = checker();
 // the browser environment a conversation of KEY_A is started with, for the scenes that go through the agent's route
 const K_DATA = path.join(ROOT, 'k-data'); fs.mkdirSync(K_DATA, { recursive: true });
 const beK = BE.create({ dataDir: K_DATA, homeDir: HOME, serverSetting: (k) => ({ 'browser.idleTimeoutMs': 600000 })[k], log: quiet, socketDirBase: path.join(ROOT, 'sock') });
-const envA = beK.envFor({ browserKey: KEY_A, cwd: HOME });
+const envA = await beK.envFor({ browserKey: KEY_A, cwd: HOME });
 
 // ── 主开发 r14990 / r14991 (E), THE OWNER's ANSWER: «unused for more than 24 hours, it stops by itself» — configurable; «an agent that has
 // interacted with a browser has used it» (+ r15006, r15012, and two readers' finds, r15032). A NAMED profile's browser that conversations

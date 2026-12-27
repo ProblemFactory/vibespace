@@ -182,7 +182,7 @@ async function keeperArm(w) {
   try {
     factsEnvLeg(w);
     const be = composer(w);
-    const res = be.envFor({ browserKey: w.key, cwd: w.D });
+    const res = await be.envFor({ browserKey: w.key, cwd: w.D });
     r.variant = res.variant; r.pairs = res.pairs.slice(); r.fallbacks = res.fallbacks || [];
     const kk = K.create({ ...socketPlaces(), dataDir: w.dataDir, homeDir: w.KH, env: () => w.env, serverSetting: w.setting, liveKeys: () => LIVE, log: w.log, install: false,
       runtime: tapRuntime(Ff.createBrowserRuntime({ env: driverEnv(w.env, { roots: [ROOT] }), log: w.log, pinned: () => null, tmpDir: tmpOnce(w) }), w.calls),
@@ -213,7 +213,7 @@ async function bareArm(w) {
   try {
     factsEnvLeg(w);
     const be = composer(w);
-    const res = be.envFor({ browserKey: w.key, cwd: w.D });
+    const res = await be.envFor({ browserKey: w.key, cwd: w.D });
     r.variant = res.variant; r.pairs = res.pairs.slice();
     const pe = S.pairsToEnv(res.pairs);
     const sr = B.socketRootFor({ home: w.KH, xdgRuntimeDir: w.KXD, socketDir: typeof pe.AGENT_BROWSER_SOCKET_DIR === 'string' ? pe.AGENT_BROWSER_SOCKET_DIR : null });

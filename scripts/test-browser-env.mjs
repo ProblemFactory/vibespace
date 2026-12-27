@@ -113,20 +113,20 @@ function mkEnv(settings, userCfg) {
 {
   const K1 = 'bk-00000e01';
   const { be } = mkEnv({}, { args: '--no-sandbox' });
-  const r = be.envFor({ browserKey: K1 });
+  const r = await be.envFor({ browserKey: K1 });
   const cfg = r.configPath ? JSON.parse(fs.readFileSync(r.configPath, 'utf8')) : null;
   ok(r.variant === B.VARIANTS.D && gateOf(cfg) && argList(cfg.args).join(' ') === `--no-sandbox ${FLAG} --disable-logging --log-level=3 --vibespace-keeper=${K1}` && r.automationFlag === 'added', 'DEFAULT (no setting stored): the spawn config carries the flag, the user\'s own args kept, the mark last', cfg);
-  const child = be.childConfigFor(K1 + '.1');
+  const child = await be.childConfigFor(K1 + '.1');
   const cc = child.path ? JSON.parse(fs.readFileSync(child.path, 'utf8')) : null;
   ok(gateOf(cc) && argList(cc.args).join(' ') === `--no-sandbox ${FLAG} --disable-logging --log-level=3 --vibespace-keeper=${K1}.1`, 'a sub-agent\'s own config inherits the flag, with ITS OWN mark last', cc);
   const { be: beOff } = mkEnv({ 'browser.automationFlag': false }, { args: '--no-sandbox' });
-  const rOff = beOff.envFor({ browserKey: 'bk-00000e02' });
+  const rOff = await beOff.envFor({ browserKey: 'bk-00000e02' });
   const cOff = JSON.parse(fs.readFileSync(rOff.configPath, 'utf8'));
   ok(!argList(cOff.args).includes(FLAG) && rOff.automationFlag === 'off', '`browser.automationFlag: false` ⇒ no flag (the user\'s choice)', cOff);
   const { be: beT, lines } = mkEnv({}, { args: '--no-sandbox,--disable-blink-features=Foo' });
-  const rT = beT.envFor({ browserKey: 'bk-00000e03' });
+  const rT = await beT.envFor({ browserKey: 'bk-00000e03' });
   const cT = JSON.parse(fs.readFileSync(rT.configPath, 'utf8'));
-  beT.envFor({ browserKey: 'bk-00000e04' });
+  await beT.envFor({ browserKey: 'bk-00000e04' });
   const said = lines.filter((l) => /does not add --disable-blink-features=AutomationControlled/.test(l));
   ok(argList(cT.args).join(' ') === '--no-sandbox --disable-blink-features=Foo --disable-logging --log-level=3 --vibespace-keeper=bk-00000e03' && said.length === 1 && verdictOf(/drop yours/.test(said[0])), 'a --disable-blink-features switch of the user\'s is theirs: never overridden, and the journal says why ONCE (two spawns, one line)', { cT, said });
 }
@@ -137,18 +137,18 @@ function mkEnv(settings, userCfg) {
 {
   const quietOf = (args) => argList(args).filter((x) => x === '--disable-logging' || x === '--log-level=3').length;
   const { be: beQ } = mkEnv({}, { args: '--no-sandbox,--v=1' });
-  const rQ = beQ.envFor({ browserKey: 'bk-00000e05' });
+  const rQ = await beQ.envFor({ browserKey: 'bk-00000e05' });
   const cQ = JSON.parse(fs.readFileSync(rQ.configPath, 'utf8'));
   ok(quietOf(cQ.args) === 0 && verdictOf(argList(cQ.args).includes('--v=1')), 'B-1789: a user\'s own logging switch (--v=1) is theirs — the spawn file adds no quiet switch beside it', cQ.args);
   // B-1789 cure (its readers: «the second fix has no leg» — a parent file written BEFORE the switches): a helper's copy of such a
   // parent still starts a quiet Chrome, its own mark last
   const KP = 'bk-00000e07';
   const { be: beP, d: dP } = mkEnv({}, { args: '--no-sandbox' });
-  const rP = beP.envFor({ browserKey: KP });
+  const rP = await beP.envFor({ browserKey: KP });
   const old = { ...JSON.parse(fs.readFileSync(rP.configPath, 'utf8')), args: `--no-sandbox,${FLAG},--vibespace-keeper=${KP}` }; // the release's spawn file
   fs.writeFileSync(rP.configPath, JSON.stringify(old, null, 2));
-  const childOf = (be0) => { const c = be0.childConfigFor(KP + '.1'); return c.path ? JSON.parse(fs.readFileSync(c.path, 'utf8')) : null; };
-  const cP = childOf(beP);
+  const childOf = async (be0) => { const c = await be0.childConfigFor(KP + '.1'); return c.path ? JSON.parse(fs.readFileSync(c.path, 'utf8')) : null; };
+  const cP = await childOf(beP);
   ok(gateOf(cP) && argList(cP.args).join(' ') === `--no-sandbox ${FLAG} --disable-logging --log-level=3 --vibespace-keeper=${KP}.1`, 'B-1789 cure: a helper of a conversation whose spawn file was written BEFORE the switches gets them in its own copy (its mark last)', cP && cP.args);
   // CONTROLS — the composer's tail without the switches (every road reads it: the spawn file is then loud), and the helper's
   // line put back to the release's (a mark only: the old parent's helper is then loud)
@@ -168,7 +168,7 @@ function mkEnv(settings, userCfg) {
   else {
     const BEc = MQ.load('src/server/browser-env.js', editAnchor(esrc, CANCH, '    out.args = B.withKeeperMark(out.args, childKey);', "src/server/browser-env.js"), 'b1789-child-mark-only'); // stale-pins: kept — the release's helper line
     const bc = BEc.create({ dataDir: path.join(dP, 'data'), homeDir: path.join(dP, 'home'), serverSetting: () => undefined, log: { log() {}, warn() {}, error() {} }, env: {}, socketDirBase: path.join(dP, 'sock'), facts: { floor: async () => ({ state: 'ok' }) } }); // the SAME data dir: it reads the old parent file above
-    const cc0 = childOf(bc);
+    const cc0 = await childOf(bc);
     ok(gateOf(cc0) && quietOf(cc0.args) === 0, 'CONTROL (B-1789 cure, the release\'s helper line): the old parent\'s helper launches with Chrome\'s logging on — the leg above is RED on it', cc0 && cc0.args);
   }
   for (const r of copiesCensus(MQ.files, MQ.dir, REPO, { label: 'B-1789 CONTROL: ' })) ok(verdictOf(r.pass), r.name, r.detail);
@@ -181,12 +181,12 @@ console.log('— ②b lane hooks-create H5: the window preference on a machine w
   // visible window on a desktop that logged in since. The keeper's launch config (the planned file every call names) is
   // where an unset preference becomes headed:true on a no-desktop + Xvfb machine.
   const { be: beU } = mkEnv({}, { args: '--no-sandbox' });
-  const rU = beU.envFor({ browserKey: 'bk-00000e51' });
+  const rU = await beU.envFor({ browserKey: 'bk-00000e51' });
   const cU = JSON.parse(fs.readFileSync(rU.configPath, 'utf8'));
   const { be: beY } = mkEnv({ 'browser.headed': 'yes' }, { args: '--no-sandbox' });
-  const cY = JSON.parse(fs.readFileSync(beY.envFor({ browserKey: 'bk-00000e52' }).configPath, 'utf8'));
+  const cY = JSON.parse(fs.readFileSync((await beY.envFor({ browserKey: 'bk-00000e52' })).configPath, 'utf8'));
   const { be: beN } = mkEnv({ 'browser.headed': 'no' }, { args: '--no-sandbox', headed: true });
-  const cN = JSON.parse(fs.readFileSync(beN.envFor({ browserKey: 'bk-00000e53' }).configPath, 'utf8'));
+  const cN = JSON.parse(fs.readFileSync((await beN.envFor({ browserKey: 'bk-00000e53' })).configPath, 'utf8'));
   ok(!('headed' in cU) && cY.headed === true && cN.headed === false, 'H5 rung D\'s spawn config: unset stays unset (no headed key), yes / no ride as stored', { cU, cY, cN });
   const D = require('../src/browser-display.js');
   const DC = require('../src/server/browser-display-config.js');
@@ -287,7 +287,7 @@ const M = mutantCopies('bprop-env', REPO);
   const BEm = M.load('src/server/browser-env.js', editAnchor(src, cut, ' });', "src/server/browser-env.js"), 'no-setting');
   const d = fs.mkdtempSync(path.join(ROOT, 'env-mut-'));
   const be = BEm.create({ dataDir: path.join(d, 'data'), homeDir: HOME, serverSetting: () => undefined, log: { log() {}, warn() {}, error() {} }, env: {}, socketDirBase: path.join(d, 'sock'), facts: { floor: async () => ({ state: 'ok' }) } });
-  const r = be.envFor({ browserKey: 'bk-00000e09' });
+  const r = await be.envFor({ browserKey: 'bk-00000e09' });
   ok(gateOf(r.configPath) && !argList(JSON.parse(fs.readFileSync(r.configPath, 'utf8')).args).includes(FLAG), 'CONTROL: a browser-env that never passes the setting spawns WITHOUT the flag — the DEFAULT row above would be red');
 }
 for (const c of copiesCensus(M.files, M.dir, REPO, { minCopies: 2 })) ok(verdictOf(c.pass), c.name, c.detail);
@@ -318,23 +318,23 @@ console.log('— ⑤ which HOME each child sees: the daemon the keeper\'s, the C
 // once), said once by name when it still does not read (the browser falls back as before). RED (anchored copy): one write, no second
 console.log('— B-574d browser-stores 7/8: a generated config read back, or written again once');
 {
-  const readBack = (BEmod, tag, tornWrites) => {
+  const readBack = async (BEmod, tag, tornWrites) => {
     const d = fs.mkdtempSync(path.join(ROOT, `bs7-${tag}-`)), h = path.join(d, 'home'); fs.mkdirSync(path.join(h, '.agent-browser'), { recursive: true });
     const lines = []; let n = 0;
     const writeJson = (f, o) => { n++; if (n <= tornWrites) fs.writeFileSync(f, '{ torn'); else fs.writeFileSync(f, JSON.stringify(o, null, 2)); };   // the first `tornWrites` writes land torn
     const be = BEmod.create({ dataDir: path.join(d, 'data'), homeDir: h, serverSetting: () => undefined, log: { log() {}, warn: (l) => lines.push(String(l)), error() {} }, env: {}, socketDirBase: path.join(d, 'sock'), facts: { floor: async () => ({ state: 'ok' }) }, writeJson });
-    const r = be.envFor({ browserKey: 'bk-0000b7b7', integrationOn: true });
+    const r = await be.envFor({ browserKey: 'bk-0000b7b7', integrationOn: true });
     const cfg = (r.pairs || []).find((p) => String(p).startsWith('AGENT_BROWSER_CONFIG='));
     return { tore: Math.min(n, tornWrites), variant: r.variant, named: !!cfg, writes: n, said: lines.filter((l) => l.includes('does not read back after two writes')).length };
   };
   // 主开发 r5135 law 1: judged only when the product wrote through the plant (a torn write made: its witness); else a NAMED SKIP
   const skip7 = (name) => console.log(`  SKIP ${name}: the product never wrote through the placed torn write — its plant was never read (主开发 r5135 law 1): not judged`);
-  const R1 = readBack(BE, 'once', 1), R2 = readBack(BE, 'always', 99);
+  const R1 = await readBack(BE, 'once', 1), R2 = await readBack(BE, 'always', 99);
   if (!R1.tore) skip7('7/8 (torn once)'); else ok(R1.variant === 'D' && gateOf(R1.named) && R1.writes === 2 && R1.said === 0, 'B-574d browser-stores 7/8: a generated config whose write tore ONCE is written again at once — the conversation keeps rung D, its config named, nothing said', R1);
   if (!R2.tore) skip7('7/8 (torn always)'); else ok(R2.variant === 'C' && !R2.named && R2.said === 1, '…one that still does not read after the second write falls back as before (rung C, never named) and is SAID once by name', R2);
   const esrc7 = fs.readFileSync(path.join(REPO, 'src/server/browser-env.js'), 'utf8');
-  const BE1 = mutantCopies('bs7-env', REPO).load('src/server/browser-env.js', editAnchor(esrc7, '    for (let i = 0; i < 2; i++) {\n      writeJson(p, obj);\n', '    for (let i = 0; i < 1; i++) {\n      writeJson(p, obj);\n', 'src/server/browser-env.js'), 'bs7-one-write');
-  const R1x = readBack(BE1, 'red', 1);
+  const BE1 = mutantCopies('bs7-env', REPO).load('src/server/browser-env.js', editAnchor(esrc7, '    for (let i = 0; i < 2; i++) {\n      await writeJson(p, obj, ask);\n', '    for (let i = 0; i < 1; i++) {\n      await writeJson(p, obj, ask);\n', 'src/server/browser-env.js'), 'bs7-one-write');
+  const R1x = await readBack(BE1, 'red', 1);
   if (!R1x.tore) skip7('7/8 RED'); else ok(R1x.variant === 'C', 'RED (anchored copy: one write, no second): the config that tore once drops the conversation to rung C — 7/8 goes red', R1x);
 }
 
@@ -478,7 +478,7 @@ console.log('— r9827: a conversation\'s own browser environment on the run\'s 
   const mkc = (tag, extra) => BE.create({ ...extra, dataDir: path.join(dc, 'data-' + tag), homeDir: hc, serverSetting: () => undefined, log: { log() {}, warn() {}, error() {} }, env: {}, facts: { floor: async () => ({ state: 'ok' }) } });
   const pc = KREc.socketPlaces(), basec = KREc.runSocketBaseMade();
   const MBc = scratch('env-mb'); fs.mkdirSync(MBc, { recursive: true, mode: 0o700 });   // the stand-in for the machine's base
-  const rc = mkc('own', pc).envFor({ browserKey: 'bk-0000c9a1' }), rr = mkc('stand-in', { socketDirBase: MBc }).envFor({ browserKey: 'bk-0000c9a2' });
+  const rc = await mkc('own', pc).envFor({ browserKey: 'bk-0000c9a1' }), rr = await mkc('stand-in', { socketDirBase: MBc }).envFor({ browserKey: 'bk-0000c9a2' });
   ok(/^\/tmp\/vs-sk-[A-Za-z0-9]{6}$/.test(basec || '') && rc.variant === B.VARIANTS.D && !!rc.socket && rc.socket.needed === true && rc.socketDir === `${basec}/vs-ab-${process.getuid()}` && fs.existsSync(rc.socketDir),
     `r9827: a conversation's own browser environment with the one export, on a home too long for the names, decides its socket folder under the run's OWN short socket folder (${basec}) — never the machine's shared one`, { socket: rc.socket, socketDir: rc.socketDir });
   ok(rr.socketDir === `${MBc}/vs-ab-${process.getuid()}`, 'r9827 RED (the same environment handed the stand-in for the machine\'s base) — its socket folder is that stand-in\'s short folder, as production\'s is the machine\'s; the leg above is red on it', rr.socketDir);
@@ -508,71 +508,71 @@ console.log('— r14847: a failure by its code, never its message — the journa
   // 571 + 572: the project file does not parse (a parse message quotes the person's file)
   const PJ = path.join(R21, PD, 'proj-torn'); fs.mkdirSync(PJ, { recursive: true }); fs.writeFileSync(path.join(PJ, 'agent-browser.json'), PW);
   let parseMsg = ''; try { JSON.parse(PW); } catch (x) { parseMsg = x.message; }
-  const a = runOf(); const ra = a.e.envFor({ browserKey: 'bk-21212101', integrationOn: true, cwd: PJ });
+  const a = runOf(); const ra = await a.e.envFor({ browserKey: 'bk-21212101', integrationOn: true, cwd: PJ });
   ok(!!parseMsg && !!ra.projectConfig && ra.projectConfig.error === 'SyntaxError' && a.l.some((x) => /could not be layered into the generated config — SyntaxError\./.test(x)) && NOT(a, parseMsg, PW, PD),
     '571: a project file that does not parse is said by its error\'s NAME (SyntaxError) — never the parse message, which quotes the person\'s file', a.l);
   ok(has(a.t, `browser-project-config-unreadable ${B.PROJECT_CONFIG_NAME}: SyntaxError`), '572 (r14847 (B)): its telemetry event carries the file by its code name and the error by its name', a.t);
   { const q = runOf(mutBE([['project.error = errWord(e);', 'project.error = String(e && e.message);'], ["telemetry?.event?.('browser-project-config-unreadable', `${B.PROJECT_CONFIG_NAME}: ${pc.error}`)", "telemetry?.event?.('browser-project-config-unreadable', pc.path)"]]));   // stale-pins: kept — a RED copy's text: the line as it stood, gone on purpose
-    q.e.envFor({ browserKey: 'bk-21212102', integrationOn: true, cwd: PJ });
+    await q.e.envFor({ browserKey: 'bk-21212102', integrationOn: true, cwd: PJ });
     ok(has(q.l, parseMsg) && has(q.t, PD), 'RED (a copy: 571 / 572 as they stood): the parse message — the file\'s own word — in the journal, the folder a person chose in the event', [q.l, q.t]); }
   // 602: a dropped key's line names the project file by its code name, never the folder a person chose
   const PJ2 = path.join(R21, PD, 'proj-ok'); fs.mkdirSync(PJ2, { recursive: true }); fs.writeFileSync(path.join(PJ2, 'agent-browser.json'), JSON.stringify({ confirmActions: 'navigate' }));
-  const b = runOf(); b.e.envFor({ browserKey: 'bk-21212103', integrationOn: true, cwd: PJ2 });
+  const b = runOf(); await b.e.envFor({ browserKey: 'bk-21212103', integrationOn: true, cwd: PJ2 });
   const db = b.l.filter((x) => /config drops `profile`/.test(x));
   ok(db.length === 1 && db[0].includes(`and the project's ${B.PROJECT_CONFIG_NAME} is carried across unchanged`) && NOT(b, PD), '602: a dropped key\'s line names the project file by its code name — no folder', b.l);
   { const q = runOf(mutBE([["? ` and the project's ${B.PROJECT_CONFIG_NAME}` : '')", "? ` and ${pc.path}` : '')"]]));   // stale-pins: kept — a RED copy's text: the line as it stood, gone on purpose
-    q.e.envFor({ browserKey: 'bk-21212104', integrationOn: true, cwd: PJ2 });
+    await q.e.envFor({ browserKey: 'bk-21212104', integrationOn: true, cwd: PJ2 });
     ok(has(q.l.filter((x) => /config drops `profile`/.test(x)), PJ2), 'RED (a copy: 602 as it stood): the folder a person chose in the line', q.l); }
   // 486 + 505 + 558 / 559: the generated config and the per-session folder each fail with a message naming a planted folder
   const D3 = path.join(R21, PD, 'data-3'), K3 = 'bk-21212105', K3R = 'bk-21212106';
   fs.mkdirSync(path.join(D3, 'browser-profiles'), { recursive: true });
   for (const k of [K3, K3R]) fs.writeFileSync(path.join(D3, 'browser-profiles', k), 'a file where the folder goes');
   const wErr = () => { throw Object.assign(new Error(`EACCES: permission denied, open '${path.join(R21, PD, 'cfg.json')}'`), { code: 'EACCES' }); };
-  const c = runOf(null, { dataDir: D3, writeJson: wErr }); const rc3 = c.e.envFor({ browserKey: K3, integrationOn: true });
+  const c = runOf(null, { dataDir: D3, writeJson: wErr }); const rc3 = await c.e.envFor({ browserKey: K3, integrationOn: true });
   const whys = (rc3.fallbacks || []).map((f) => f.why).join(' | ');
   ok(/generated config unusable \(EACCES\)/.test(whys) && /per-session profile directory unusable \(EEXIST\)/.test(whys) && !whys.includes(PD) && NOT(c, PD),
     `486 / 505 / 558: each fallback says its failure by its code (${whys.slice(0, 160)})`, c.l);
   ok(c.t.some((x) => /^browser-variant-fallback .*generated config unusable \(EACCES\)/.test(x)), '559 (r14847 (B)): the fallback\'s telemetry carries the same words', c.t);
   { const q = runOf(mutBE([['reasons[0] = `generated config unusable (${errWord(e)})`;', 'reasons[0] = `generated config unusable: ${e && e.message}`;'], ['reasons[1] = `per-session profile directory unusable (${errWord(e)})`;', 'reasons[1] = `per-session profile directory unusable: ${e && e.message}`;']]), { dataDir: D3, writeJson: wErr });   // stale-pins: kept — a RED copy's text: the line as it stood, gone on purpose
-    q.e.envFor({ browserKey: K3R, integrationOn: true });
+    await q.e.envFor({ browserKey: K3R, integrationOn: true });
     ok(has(q.l, PD) && has(q.t, PD), 'RED (a copy: 486 / 505 as they stood): the messages — the planted folder — in the journal and the telemetry', [q.l, q.t]); }
   // 459 + 614: the kept folder cannot be made (a file where it goes)
   const D4 = path.join(R21, PD, 'data-4'), K4 = 'bk-21212107', K4R = 'bk-21212108';
   fs.mkdirSync(path.join(D4, 'browser-profiles'), { recursive: true });
   for (const k of [K4, K4R]) fs.writeFileSync(path.join(D4, 'browser-profiles', k), 'a file where the kept folder goes');
-  const d = runOf(null, { dataDir: D4, keepOn: () => true }); const rd = d.e.envFor({ browserKey: K4, integrationOn: true });
+  const d = runOf(null, { dataDir: D4, keepOn: () => true }); const rd = await d.e.envFor({ browserKey: K4, integrationOn: true });
   ok(d.l.some((x) => /keeps its tabs but not its logins after it stops — its directory could not be made \(EEXIST\)/.test(x)) && NOT(d, PD),
     `459 / 614: the kept folder's failure by its code (${rd.kept && rd.kept.why})`, d.l);
   { const q = runOf(mutBE([['keptWhy = `its directory could not be made (${errWord(e)})`;', 'keptWhy = `its directory could not be made: ${e && e.message}`;']]), { dataDir: D4, keepOn: () => true });   // stale-pins: kept — a RED copy's text: the line as it stood, gone on purpose
-    q.e.envFor({ browserKey: K4R, integrationOn: true });
+    await q.e.envFor({ browserKey: K4R, integrationOn: true });
     ok(has(q.l, PD), 'RED (a copy: 459 as it stood): the mkdir\'s message — the planted folder — in the journal', q.l); }
   // 661 + 558 / 559: the resolver itself throws — said by the error's name
   const vl = B.variantLadder, boom = () => { throw new Error(`cannot read ${path.join(R21, PD, 'ladder')}`); };
-  const thrown = (mod, key) => { B.variantLadder = boom; try { const r = runOf(mod); r.r = r.e.envFor({ browserKey: key, integrationOn: true }); return r; } finally { B.variantLadder = vl; } };
-  const f6 = thrown(null, 'bk-21212109'), w6 = ((f6.r.fallbacks || [])[0] || {}).why || '';
+  const thrown = async (mod, key) => { B.variantLadder = boom; try { const r = runOf(mod); r.r = await r.e.envFor({ browserKey: key, integrationOn: true }); return r; } finally { B.variantLadder = vl; } };
+  const f6 = await thrown(null, 'bk-21212109'), w6 = ((f6.r.fallbacks || [])[0] || {}).why || '';
   ok(f6.r.variant === B.VARIANTS.NONE && /^resolver threw \(Error\) — /.test(w6) && f6.l.some((x) => /resolver threw \(Error\)/.test(x)) && f6.t.some((x) => /^browser-variant-fallback .*resolver threw \(Error\)/.test(x)) && NOT(f6, PD),
     `661 / 558 / 559: a resolver that throws is said by the error's name, in the journal and the telemetry (${w6.slice(0, 60)})`, [f6.l, f6.t]);
-  { const q = thrown(mutBE([['why: `resolver threw (${errWord(e)}) — with the config', 'why: `resolver threw: ${e && e.message} — with the config']]), 'bk-21212110');   // stale-pins: kept — a RED copy's text: the line as it stood, gone on purpose
+  { const q = await thrown(mutBE([['why: `resolver threw (${errWord(e)}) — with the config', 'why: `resolver threw: ${e && e.message} — with the config']]), 'bk-21212110');   // stale-pins: kept — a RED copy's text: the line as it stood, gone on purpose
     ok(has(q.l, PD) && has(q.t, PD), 'RED (a copy: 661 as it stood): the message — the planted folder — in the journal and the telemetry', [q.l, q.t]); }
   // 624 (r14847 (A)): the run's own short socket base stands for an operator's VIBESPACE_BROWSER_SOCKET_BASE (not the machine's place):
   // the line names the folder by its code name; 627 + 628: a short folder that cannot be made (its base a FILE) — refused by its KIND
   const pc = KRE.socketPlaces(), basec = KRE.runSocketBaseMade(), uid = process.getuid();
   const s = runOf(null, { ...pc, dataDir: path.join(R21, 'data-sock'), homeDir: HL21 });
-  const rs = s.e.envFor({ browserKey: 'bk-21212111', integrationOn: true }), s1 = s.l.filter((x) => /AGENT_BROWSER_SOCKET_DIR=/.test(x));
+  const rs = await s.e.envFor({ browserKey: 'bk-21212111', integrationOn: true }), s1 = s.l.filter((x) => /AGENT_BROWSER_SOCKET_DIR=/.test(x));
   ok(!!basec && rs.socketDir === `${basec}/vs-ab-${uid}` && s1.length === 1 && s1[0].includes(`AGENT_BROWSER_SOCKET_DIR=vs-ab-${uid} under the operator's VIBESPACE_BROWSER_SOCKET_BASE is set`) && NOT(s, basec),
     '624: a folder under a base that is not the machine\'s place is named by its code name in the line (the pair itself is the folder)', s.l);
   { const q = runOf(mutBE([['AGENT_BROWSER_SOCKET_DIR=${shownDir} is set', 'AGENT_BROWSER_SOCKET_DIR=${res.socketDir} is set']]), { ...pc, dataDir: path.join(R21, 'data-sock-r'), homeDir: HL21 });   // stale-pins: kept — a RED copy's text: the line as it stood, gone on purpose
-    q.e.envFor({ browserKey: 'bk-21212112', integrationOn: true });
+    await q.e.envFor({ browserKey: 'bk-21212112', integrationOn: true });
     ok(has(q.l, basec), 'RED (a copy: 624 as it stood): the folder itself in the line', q.l); }
   const FB = `${basec}/pf`; fs.writeFileSync(FB, 'a file where the socket base goes');
   try {
     const u = runOf(null, { dataDir: path.join(R21, 'data-sock-2'), homeDir: HL21, socketDirBase: FB });
-    const ru = u.e.envFor({ browserKey: 'bk-21212113', integrationOn: true });
+    const ru = await u.e.envFor({ browserKey: 'bk-21212113', integrationOn: true });
     ok(!!ru.socket && ru.socket.refusedKind === 'unwritable', `setup: a short folder under a FILE is refused, unwritable (${ru.socket && ru.socket.refusedKind})`, ru.socket);
     ok(u.l.some((x) => /the short socket directory could NOT be used — it could not be made or used \(unwritable\)\. Nothing is set/.test(x)) && NOT(u, FB) && has(u.t, 'browser-socket-dir-refused unwritable'),
       '627 / 628: the short folder\'s refusal by its KIND, in the journal and the telemetry — never the folder, never the stat\'s message', [u.l, u.t]);
     const q = runOf(mutBE([['socket.refused = SOCKET_REFUSED[r.kind] || `it could not be used (${socket.refusedKind})`;', 'socket.refused = r.why;'], ['and the short socket directory could NOT be used', 'and the short directory ${sk.dir} could NOT be used']]), { dataDir: path.join(R21, 'data-sock-2r'), homeDir: HL21, socketDirBase: FB });   // stale-pins: kept — a RED copy's text: the line as it stood, gone on purpose
-    q.e.envFor({ browserKey: 'bk-21212114', integrationOn: true });
+    await q.e.envFor({ browserKey: 'bk-21212114', integrationOn: true });
     ok(has(q.l, FB), 'RED (a copy: 627 as it stood): the folder and the stat\'s message in the line', q.l);
   } finally { fs.rmSync(FB, { force: true }); }
   for (const r of copiesCensus(M21.files, M21.dir, REPO, { label: 'r14847 CONTROL: ' })) ok(verdictOf(r.pass), r.name, r.detail);
@@ -735,7 +735,7 @@ const webmcpRun = async (Kmod, tag, userCfg, { bare = false } = {}) => {
   };
   /** ONE HUB LIFE that starts both browsers and ends, leaving them running */
   const hubStarts = async (Kmod, tag) => {
-    const key = wKey(), data = 'data-w-' + tag, env = wPairs(data, key), k = wKeeper(Kmod, data, key), c0 = fake.calls().length;
+    const key = wKey(), data = 'data-w-' + tag, env = await wPairs(data, key), k = wKeeper(Kmod, data, key), c0 = fake.calls().length;
     const w = { key, data, pairs: env.pairs, variant: env.variant, nsEph: 'vs-' + key, disk: {} };
     const e = await diskAtLaunch(k, w.nsEph, () => ensure(k, w)); w.eph = e.out.profile.id; w.disk.eph = e.disk;
     w.named = k.createProfile({ label: 'WebMCP ' + tag }, { owner: { kind: 'instance', id: null } }).id;
@@ -818,7 +818,7 @@ const webmcpRun = async (Kmod, tag, userCfg, { bare = false } = {}) => {
   // the start finds that one running and adopts it; true = its «is one running?» is not answered, and it launches over it. `stopped` = the
   // hub's own Stop ended the first one: its record says so already (no mark of a gone process is met, no watch is left)
   const replaced = async (Kmod, tag, refused = false, stopped = false) => {
-    const key = wKey(), data = 'data-w-' + tag, env = wPairs(data, key), k = wKeeper(Kmod, data, key), w = { key, pairs: env.pairs, variant: env.variant }, ns = 'vs-' + key;
+    const key = wKey(), data = 'data-w-' + tag, env = await wPairs(data, key), k = wKeeper(Kmod, data, key), w = { key, pairs: env.pairs, variant: env.variant }, ns = 'vs-' + key;
     const standing = () => { const s = fake.stateOf(ns) || {}; return { pid: s.pid ?? null, no: s.browserNo ?? null, off: s.webmcpOff ?? null }; };
     try {
       const id = (await ensure(k, w)).profile.id, rec = () => k._reg().browsers[id];
@@ -898,7 +898,7 @@ const webmcpRun = async (Kmod, tag, userCfg, { bare = false } = {}) => {
   // ⑩ round 379, AT THE LAUNCH: A SPAWN FILE NOBODY OF THIS HUB LIFE COMPOSED (a conversation from before a restart). Its own word is read
   // once, there; a file that cannot be read leaves the person's own verdict, seeded once; a verdict not known WITHHOLDS the pair
   const unkept = async (Kmod, tag, spawn, person) => {
-    const key = wKey(), data = 'data-w-' + tag, env = wPairs(data, key), file = path.join(ROOT, `spawn-of-an-earlier-hub-${tag}.json`);
+    const key = wKey(), data = 'data-w-' + tag, env = await wPairs(data, key), file = path.join(ROOT, `spawn-of-an-earlier-hub-${tag}.json`);
     fs.writeFileSync(file, typeof spawn === 'string' ? spawn : JSON.stringify(spawn));
     const w = { key, variant: env.variant, pairs: [...env.pairs.filter((x) => !x.startsWith('AGENT_BROWSER_CONFIG=')), `AGENT_BROWSER_CONFIG=${file}`] };
     personSays(person);
@@ -943,13 +943,13 @@ const webmcpRun = async (Kmod, tag, userCfg, { bare = false } = {}) => {
 {
   const KC = 'bk-00000c41';
   const { be } = mkEnv({}, { args: '--no-sandbox', noWebmcp: false });
-  const r = be.envFor({ browserKey: KC });
+  const r = await be.envFor({ browserKey: KC });
   const vS = r.configPath ? K.webmcpVerdictAt(r.configPath) : null;
-  const ch = be.childConfigFor(KC + '.1');
+  const ch = await be.childConfigFor(KC + '.1');
   const vC = ch && ch.path ? K.webmcpVerdictAt(ch.path) : null;
   ok(gateOf(!!r.configPath) && verdictOf(!!vS && vS.keys.includes('noWebmcp')) && gateOf(!!(ch && ch.path)) && verdictOf(!!vC && vC.keys.includes('noWebmcp')), 'B-4112 (c) browser-env keeps the verdict beside its SPAWN FILE (the person\'s key naming the feature) and beside a HELPER\'s copy (its parent\'s verdict carried) — the rule reads them by path, never the file', { spawn: vS, child: vC });
   const { be: be2 } = mkEnv({}, { args: '--no-sandbox' });
-  const r2 = be2.envFor({ browserKey: 'bk-00000c42' });
+  const r2 = await be2.envFor({ browserKey: 'bk-00000c42' });
   const v2 = r2.configPath ? K.webmcpVerdictAt(r2.configPath) : null;
   ok(gateOf(!!v2) && verdictOf(v2.keys.length === 0 && v2.switches.length === 0 && Object.keys(K.webmcpPairsFor({ named: v2 })).length === 1), 'B-4112 (c) …and a spawn file whose person names nothing keeps «none named» — the pair', v2);
 }

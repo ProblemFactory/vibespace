@@ -167,12 +167,12 @@ const k = mkKeeper(K, { limits: lim, openWindow: NO_WINDOW });
 const M = mutantCopies('browser-share-model', REPO);
 const be = BE.create({ ...socketPlaces(), dataDir: DATA, homeDir: HOME, serverNotice: null, telemetry: null, log: { warn() { }, log() { } }, env: { XDG_RUNTIME_DIR: XDG } });
 const tok = (c) => 'vsst_' + String(c).repeat(24);
-const mkSession = (id, bk, name, { rungD = false } = {}) => {
+const mkSession = async (id, bk, name, { rungD = false } = {}) => {
   const s = { agentToken: tok(id.slice(-1)), _browserKey: bk, _browserVariant: null, name, webuiName: name, mode: 'chat', createdAt: clock };
-  if (rungD) { const e = be.envFor({ browserKey: bk, integrationOn: true, remote: false, cwd: ROOT }); s._browserVariant = e.variant; s._browserEnv = e.pairs.slice(); s._cfg = e.configPath; }
+  if (rungD) { const e = await be.envFor({ browserKey: bk, integrationOn: true, remote: false, cwd: ROOT }); s._browserVariant = e.variant; s._browserEnv = e.pairs.slice(); s._cfg = e.configPath; }
   return s;
 };
-const sA = mkSession('sess-1', KA, 'First chat'), sB = mkSession('sess-2', KB, 'Second chat', { rungD: true }), sC = mkSession('sess-3', KC, 'Third chat'), sD = mkSession('sess-4', KD, 'Fourth chat'), sE = mkSession('sess-5', KE, 'Fifth chat (a fork)'), sF = mkSession('sess-6', KF, 'Sixth chat', { rungD: true });
+const sA = await mkSession('sess-1', KA, 'First chat'), sB = await mkSession('sess-2', KB, 'Second chat', { rungD: true }), sC = await mkSession('sess-3', KC, 'Third chat'), sD = await mkSession('sess-4', KD, 'Fourth chat'), sE = await mkSession('sess-5', KE, 'Fifth chat (a fork)'), sF = await mkSession('sess-6', KF, 'Sixth chat', { rungD: true });
 const active = new Map([['sess-1', sA], ['sess-2', sB], ['sess-3', sC], ['sess-4', sD], ['sess-6', sF]]);
 for (const [, s] of active) facts[s._browserKey] = { turn: 'idle', name: s.name };
 const notices = [];
@@ -183,7 +183,7 @@ const R = require('../src/routes/browser.js');
 R.setup(ctxFor(k));
 const TR = require('../src/routes/browser-trace.js');
 const trace = require('../src/server/browser-trace.js').create({ dataDir: DATA, homeDir: HOME, keeper: k, bridge: null, serverSetting: () => undefined, broadcast: () => { }, log: { log() { }, warn() { }, error() { } } });
-TR.setup({ keeper: k, trace, activeSessions: active, bindings, releaseProfile: (id, o) => R.releaseProfile(id, o), unpinProfile: (id) => R.unpinProfile(id), notice: (sid, s, n) => notices.push({ sid, n }), keyForPickedSession: (id) => R.keyForPickedSession(id) });
+TR.setup({ keeper: k, trace, activeSessions: active, bindings, releaseProfile: (id, o) => R.releaseProfile(id, o), unpinProfile: (id) => R.unpinProfile(id), pinFilesBack: (id) => R.pinFilesBack(id), notice: (sid, s, n) => notices.push({ sid, n }), keyForPickedSession: (id) => R.keyForPickedSession(id) });
 const serve = async (router, router2 = null) => { const app = express(); app.use(express.json()); app.use(router); if (router2) app.use(router2); return new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); }); };
 const srv = await serve(R.router, TR.router);
 const API = `http://127.0.0.1:${srv.address().port}`;
@@ -209,9 +209,9 @@ try {
   ok(cA.status === 0 && cD.status === 0 && logOf('launches.log').length === 1 && !logOf('refused.log').length && logOf('connects.log').length === 2, 'both conversations\' commands run over the CDP url — two connections, one browser, no SingletonLock');
 
   // ── path B: the USER pins work for conversation 2 (rung D) in Session properties while conversation 1 runs it ──
-  ok(sB._browserVariant === 'D' && be.resolvedProfileDir(KB) === be.scratchDirFor(KB), 'path B setup: conversation 2 spawned on rung D, its own config names only its OWN kept directory (lane browser-resume §3.9 — never a profile\'s)');
+  ok(sB._browserVariant === 'D' && await be.resolvedProfileDir(KB) === be.scratchDirFor(KB), 'path B setup: conversation 2 spawned on rung D, its own config names only its OWN kept directory (lane browser-resume §3.9 — never a profile\'s)');
   r = await j('POST', '/api/browser/pin', { sessionId: 'sess-2', profile: 'work' });
-  ok(r.status === 200 && gateOf(r.json.pin) && r.json.pin.profileId === work.id && r.json.pin.by === 'user' && be.resolvedProfileDir(KB) === be.scratchDirFor(KB) && verdictOf(/opens "work"/.test(r.json.appliesFrom)), 'path B: the user\'s pin names the profile and re-points NOTHING at its directory (the config still names only the conversation\'s own kept one)', r.json);
+  ok(r.status === 200 && gateOf(r.json.pin) && r.json.pin.profileId === work.id && r.json.pin.by === 'user' && await be.resolvedProfileDir(KB) === be.scratchDirFor(KB) && verdictOf(/opens "work"/.test(r.json.appliesFrom)), 'path B: the user\'s pin names the profile and re-points NOTHING at its directory (the config still names only the conversation\'s own kept one)', r.json);
   r = await j('POST', '/api/agent/browser/resolve', { argv: ['open', 'https://work.example/b'], wrapper: true }, as(sB));
   const envB = r.json && r.json.env;
   ok(r.status === 200 && r.json.kind === 'attachment' && gateOf(Array.isArray(envB)) && gateOf(envB.some((kv) => kv === `AGENT_BROWSER_CDP=ws://127.0.0.1:${DEAD_CDP}/devtools/browser/fake-vs-${work.id}`)) && logOf('launches.log').length === 1 && !k.ephemeralFor(KB), 'path B: conversation 2\'s first bare command opens its pin THROUGH THE KEEPER — kind attachment, the same browser\'s CDP url, NO second launch, no temporary browser started', r.json);
@@ -250,7 +250,7 @@ try {
   // CONTROL (scripts/mutant-copy.mjs): the PRE-RULING route — the pin re-points conversation 2's own config at the
   // directory and a bare command falls to its own browser ⇒ a second Chrome on work's directory: exit 21 SingletonLock
   const rsrc = fs.readFileSync(path.join(REPO, 'src/routes/browser.js'), 'utf8');
-  const preRepoint = editAnchor(editAnchor(rsrc, '  const repoint = clearPinnedDir(k, f);\n', "  let repoint = null;\n  try { repoint = ctx.browserEnv?.()?.repointPin?.(f.browserKey, p ? p.dir : null) || null; } catch (e) { repoint = { ok: false, why: String(e && e.message) }; }\n", "src/routes/browser.js"),
+  const preRepoint = editAnchor(editAnchor(rsrc, '  return { pin, repoint: await clearPinnedDir(k, f), ...rest };\n', "  const p = pin && pin.profileId ? k.profile(pin.profileId) : null; let repoint = null;\n  try { repoint = (await ctx.browserEnv?.()?.repointPin?.(f.browserKey, p ? p.dir : null)) || null; } catch (e) { repoint = { ok: false, why: String(e && e.message) }; }\n  return { pin, repoint, ...rest };\n", "src/routes/browser.js"),
     "    if (v.ok && v.kind === 'pin') v = await attachPin(k, f, v, verb);\n", "    if (v.ok && v.kind === 'pin') v = { ...v, kind: 'none' };\n", "src/routes/browser.js"); // integration 2.369.192: the route threads S2's refused verb through attachPin
   ok(preRepoint !== rsrc && gateOf(preRepoint.includes("repointPin?.(f.browserKey, p ? p.dir : null)")) && verdictOf(preRepoint.includes("v = { ...v, kind: 'none' };")), 'control: the patched copy carries both pre-ruling edits (the directory re-point, no pin branch)');
   {
@@ -260,15 +260,15 @@ try {
     const jp = jAt(`http://127.0.0.1:${s2.address().port}`);
     const L0 = logOf('launches.log').length;
     let rc = await jp('POST', '/api/browser/pin', { sessionId: 'sess-6', profile: 'work' });
-    const namesDir = be.resolvedProfileDir(KF) === work.dir;
+    const namesDir = await be.resolvedProfileDir(KF) === work.dir;
     rc = await jp('POST', '/api/agent/browser/resolve', { argv: ['open', 'https://work.example/f'], wrapper: true }, as(sF));
     const refused = logOf('refused.log');
     ok(gateOf(namesDir) && rc.status >= 400 && rc.json.code === 'launch_failed' && refused.length === 1 && refused[0].sess === 'vs-' + KF && refused[0].prof === work.dir && logOf('launches.log').length === L0, `CONTROL: the pre-ruling route re-points conversation 6's config at work's directory and its own browser dies on the lock (the binary: "Chrome exited early (exit code: 21) … SingletonLock: File exists"; the route: ${rc.json && rc.json.code}) — the path-B legs above can go red`, rc.json);
     await new Promise((res) => s2.close(res));
     // put conversation 6 back the way the ruling's boot conversion does (and prove it) for the legs below
     R.setup(ctxFor(k));
-    const n = R.convertPinnedDirs();
-    ok(n === 1 && be.resolvedProfileDir(KF) === be.scratchDirFor(KF) && gateOf(k.pinFor(KF)) && k.pinFor(KF).profileId === work.id, 'the boot conversion puts the pre-ruling pinned conversation back on its own browser (the pin stays — it is the default attachment now)');
+    const n = await R.convertPinnedDirs();
+    ok(n === 1 && await be.resolvedProfileDir(KF) === be.scratchDirFor(KF) && gateOf(k.pinFor(KF)) && k.pinFor(KF).profileId === work.id, 'the boot conversion puts the pre-ruling pinned conversation back on its own browser (the pin stays — it is the default attachment now)');
     await dropEphemeral(KF);
     await j('POST', '/api/browser/pin', { sessionId: 'sess-6', profile: null });
   }
@@ -441,8 +441,8 @@ try {
   ok(refusedCodes.join() === 'empty_list,unknown_task,unknown_conversation,session-gone' && B.whoMayUse(k.profile(work.id)).mode === 'all', 'refused BY NAME, nothing written: an empty list, a Task Group the store does not list, a key this profile never met, a picked session that is gone', refusedCodes);
   // THE ONE RESOLVER of a picked live session: a key-less one and one on another machine are refused BY NAME (never
   // silently dropped from a list the user saw) — and nothing of the list is written (one refusal, nothing saved)
-  active.set('sess-nokey', mkSession('sess-nokey', null, 'Keyless chat'));
-  active.set('sess-remote', { ...mkSession('sess-remote', 'bk-0000c0ee', 'Remote chat'), host: 'box' });
+  active.set('sess-nokey', await mkSession('sess-nokey', null, 'Keyless chat'));
+  active.set('sess-remote', { ...await mkSession('sess-remote', 'bk-0000c0ee', 'Remote chat'), host: 'box' });
   const rk = await j('PATCH', `/api/browser/profiles/${work.id}`, { use: { mode: 'only', who: [{ kind: 'session', session: 'sess-1' }, { kind: 'session', session: 'sess-nokey' }] }, base: u0.json.base });
   const rr = await j('PATCH', `/api/browser/profiles/${work.id}`, { use: { mode: 'only', who: [{ kind: 'session', session: 'sess-remote' }] }, base: u0.json.base });
   ok(rk.status === 409 && rk.json.code === 'no_browser_key' && rk.json.name === 'Keyless chat' && gateOf(/has no browser of its own yet — restart it \(Terminate → Resume\), then add it/.test(rk.json.error)) && rr.status === 409 && rr.json.code === 'no_browser_key' && rr.json.why === 'remote' && B.whoMayUse(k.profile(work.id)).mode === 'all', 'the resolver: a key-less live session ⇒ no_browser_key naming it ("restart it, then add it"), a session on another machine ⇒ no_browser_key why remote — and First chat, resolvable, was NOT written either (one refusal, nothing saved)', [rk.json, rr.json]);
@@ -549,7 +549,7 @@ try {
   const bkE = await j('GET', `/api/agent/browser/backend?profile=${work.id}`, undefined, as(sE));
   ok(bkE.status === 200 && gateOf(bkE.json.profile) && !('owner' in bkE.json.profile) && !('createdBy' in bkE.json.profile) && !('scopeAt' in bkE.json.profile) && gateOf(bkE.json.profile.use) && bkE.json.profile.use.you === false && bkE.json.profile.scope === 'only' && !JSON.stringify(bkE.json.profile).includes(KA), 'GET /api/agent/browser/backend?profile=work asked by the fork (not admitted): the profile is the agent\'s view — no owner / createdBy / scopeAt, no other conversation\'s key, use.you false', bkE.json && bkE.json.profile);
   // (3) a `key` row carried by a session on ANOTHER machine is refused like a picked one (the picker never offers it)
-  const KR = 'bk-0000dead', sR = mkSession('sess-9', KR, 'Remote chat'); sR.hostId = 'h1'; active.set('sess-9', sR); live.add(KR);
+  const KR = 'bk-0000dead', sR = await mkSession('sess-9', KR, 'Remote chat'); sR.hostId = 'h1'; active.set('sess-9', sR); live.add(KR);
   const u6 = await useOf();
   r = await j('PATCH', `/api/browser/profiles/${work.id}`, { use: { mode: 'only', who: [...u6.json.use.who.map((w) => (w.kind === 'session' ? { kind: 'session', key: w.key } : { kind: 'task', id: w.id })), { kind: 'session', key: KR }] }, base: u6.json.base });
   ok(r.status === 409 && r.json.code === 'no_browser_key' && r.json.why === 'remote' && gateOf(/"Remote chat" runs on another machine/.test(r.json.error)) && B.useStamp(k.profile(work.id)) === u6.json.base, 'a `key` row carried by a live session on another machine: refused no_browser_key / remote (the picked-session sentence) — nothing written', r.json);
@@ -588,7 +588,7 @@ try {
     const resA = await j('POST', '/api/agent/browser/resolve', { argv: ['snapshot'] }, as(sA));
     ok(useA.status === 200 && !('owner' in useA.json.profile) && !('createdBy' in useA.json.profile) && !('scopeAt' in useA.json.profile) && gateOf(useA.json.profile.use) && useA.json.profile.use.you === true && resA.status === 200 && resA.json.kind === 'attachment' && !('owner' in resA.json.profile) && !('createdBy' in resA.json.profile) && resA.json.profile.use.via === 'conversation', 'the ADMITTED agent\'s `use` and `resolve` answers carry the record as the agent\'s view (use.you / via, never the list or createdBy)', { use: useA.json.profile && Object.keys(useA.json.profile), res: resA.json.profile && Object.keys(resA.json.profile) });
     // an own ephemeral browser rides the OWN digest; another conversation's does not (its key, webui id, pid, dir)
-    const sX = mkSession('sess-8', 'bk-0000c0e8', 'Own browser chat', { rungD: true }); active.set('sess-8', sX); live.add('bk-0000c0e8'); facts['bk-0000c0e8'] = { turn: 'idle', name: sX.name };
+    const sX = await mkSession('sess-8', 'bk-0000c0e8', 'Own browser chat', { rungD: true }); active.set('sess-8', sX); live.add('bk-0000c0e8'); facts['bk-0000c0e8'] = { turn: 'idle', name: sX.name };
     const rx = await j('POST', '/api/agent/browser/resolve', { argv: ['open', 'https://x.example/'] }, as(sX));
     const dOwn = await j('GET', '/api/agent/browser/profiles', undefined, as(sX)), dOther = await j('GET', '/api/agent/browser/profiles', undefined, as(sE));
     ok(rx.status === 200 && rx.json.kind === 'ephemeral' && gateOf(dOwn.json.ephemerals.some((e) => e.browserKey === 'bk-0000c0e8')) && !dOther.json.ephemerals.some((e) => e.browserKey === 'bk-0000c0e8') && dOther.json.ephemeralsOthers >= 1 && !JSON.stringify(dOther.json.ephemerals).includes('sess-8'), 'a managed ephemeral browser is in its OWN conversation\'s digest and not in another\'s (a count of the others instead)', { own: dOwn.json.ephemerals.length, other: dOther.json.ephemerals.length, others: dOther.json.ephemeralsOthers });
@@ -732,29 +732,31 @@ console.log('— ③ the late key: a keyless live session\'s first browser use m
     && eng.keylessFactOf(sRm) === null && eng.keylessFactOf(sNo) === null, '③b a remote session is refused `remote` (its rung is decided on its host at spawn — restart), a session whose conversation is not known yet `conversation_unknown` — and neither publishes "no browser yet"', { rRm: rRm.json, rNo: rNo.json });
   const beOff = BE.create({ ...socketPlaces(), dataDir: DATA, homeDir: HOME, serverSetting: (key) => (key === 'browser.isolateSessions' ? false : undefined), log: { warn() { }, log() { } }, env: { XDG_RUNTIME_DIR: XDG } });
   const sOff = keyless('sess-off', 'Off chat', { conv: 'c0f7ab00-off0-4000-8000-000000000006' });
-  const vOff = BK.create({ browserEnv: () => beOff, keeper: () => k, activeSessions: active, readMeta: (s) => metas.get(s.sockName), persistMeta: persist, log: cap }).ensureBrowserKey(sOff, { sessionId: 'sess-off' });
-  const vInt = BK.create({ browserEnv: () => be, keeper: () => k, activeSessions: active, integrationEnabled: () => false, readMeta: (s) => metas.get(s.sockName), persistMeta: persist, log: cap }).ensureBrowserKey(sOff, { sessionId: 'sess-off' });
+  const vOff = await BK.create({ browserEnv: () => beOff, keeper: () => k, activeSessions: active, readMeta: (s) => metas.get(s.sockName), persistMeta: persist, log: cap }).ensureBrowserKey(sOff, { sessionId: 'sess-off' });
+  const vInt = await BK.create({ browserEnv: () => be, keeper: () => k, activeSessions: active, integrationEnabled: () => false, readMeta: (s) => metas.get(s.sockName), persistMeta: persist, log: cap }).ensureBrowserKey(sOff, { sessionId: 'sess-off' });
   const gone = { claudeSessionId: 'c0f7ab00-gone-4000-8000-000000000007', sockName: 'cw-gone' };
-  const vGone = eng.ensureBrowserKey(gone, { sessionId: 'sess-gone' });
+  const vGone = await eng.ensureBrowserKey(gone, { sessionId: 'sess-gone' });
   ok(vOff.why === 'isolation_off' && vInt.why === 'integration_off' && vGone.code === 'session-gone' && gateOf(R.router) && !sOff._browserKey && !gone._browserKey,
     '③b per-session browsers off ⇒ isolation_off, integration off ⇒ integration_off (each names its setting — a restart would not help), a session not running any more ⇒ session-gone', { vOff, vInt, vGone });
 
   // (c) CONTROL: an engine that forgets the session's key and decides as a NEW spawn every call mints a SECOND key
   const src = fs.readFileSync(path.join(REPO, 'src/server/browser-key.js'), 'utf8');
   const EARLY = "    if (session && B.isBrowserKey(session._browserKey)) return { ok: true, key: session._browserKey, minted: false };\n";
-  const LADDER = 'const bk = B.browserKeyFor({ prior: v.reuse, resume: true, fork: false, mint: mintKey });';
-  const twice = editAnchor(editAnchor(src, EARLY, '', "src/server/browser-key.js"), LADDER, 'const bk = B.browserKeyFor({ prior: v.reuse, resume: false, fork: false, mint: mintKey });', "src/server/browser-key.js");
+  const LADDER = 'const bk = B.browserKeyFor({ prior: v.reuse, resume: true, fork: false, mint: () => made.key });';
+  // …and what the ladder is fed (row B-f36a: the files are composed first, awaited): a key minted whatever the conversation has, counted whatever its facts name; and the flight's own look at the session
+  const OWN = '    if (B.isBrowserKey(session._browserKey)) return done({ ok: true, key: session._browserKey, minted: false });   // given meanwhile by another road\n', FED = 'const key = d.v.reuse || (spare = spare || await mintKey());', COUNTS = 'if (!made || (v.reuse ? made.key !== v.reuse : !made.fresh) || ';
+  const twice = [[EARLY, ''], [OWN, ''], [FED, 'const key = spare = spare || await mintKey();'], [COUNTS, 'if (!made || '], [LADDER, 'const bk = B.browserKeyFor({ prior: v.reuse, resume: false, fork: false, mint: () => made.key });']].reduce((s, [from, to]) => editAnchor(s, from, to, "src/server/browser-key.js"), src);
   // ONE judge for both engines: two calls for one keyless session — the second must answer the first's key, minting nothing
-  const idempotent = (engX, id, conv) => {
+  const idempotent = async (engX, id, conv) => {
     const s = keyless(id, 'Twice ' + id, { conv });
-    const a = engX.ensureBrowserKey(s, { sessionId: id }), b = engX.ensureBrowserKey(s, { sessionId: id });
+    const a = await engX.ensureBrowserKey(s, { sessionId: id }), b = await engX.ensureBrowserKey(s, { sessionId: id });
     return { pass: !!(a.ok && b.ok && a.minted === true && b.minted === false && a.key === b.key && s._browserKey === a.key && BB.create({ dataDir: DATA }).lookup(conv) === a.key), a: a.key, b: b.key };
   };
-  const real2 = idempotent(eng, 'sess-twice-real', 'c0f7ab00-twcr-4000-8000-000000000009');
-  ok(verdictOf(real2.pass), '③c the engine called twice for one session (two routes, two concurrent CLI commands — it is synchronous, so they cannot interleave) mints ONCE: the second answer is the first key, minted:false', real2);
+  const real2 = await idempotent(eng, 'sess-twice-real', 'c0f7ab00-twcr-4000-8000-000000000009');
+  ok(verdictOf(real2.pass), '③c the engine called twice for one session (two routes, one command after another; two AT ONCE join one flight: test-browser-start-disk) mints ONCE: the second answer is the first key, minted:false', real2);
   if (ok(twice !== src && !twice.includes(EARLY) && !twice.includes(LADDER), 'CONTROL ③c: the patched copy (no early return, the ladder asked as a NEW spawn) carries both edits')) {
     const engT = mkEngine(M.load('src/server/browser-key.js', twice, 'mints-twice'));
-    const t2 = idempotent(engT, 'sess-twice', 'c0f7ab00-twce-4000-8000-000000000008');
+    const t2 = await idempotent(engT, 'sess-twice', 'c0f7ab00-twce-4000-8000-000000000008');
     ok(!t2.pass && gateOf(t2.a) && gateOf(t2.b) && t2.a !== t2.b, 'CONTROL ③c: that copy mints a SECOND key on the second call — the same judge is RED on it (the session moves to another browser; the binding store refuses the move)', t2);
   }
   // (d) CONTROL: with the fork rule off, an older terminal fork (a bare forkRequested) gets the PARENT's key — two conversations on one browser
@@ -762,7 +764,7 @@ console.log('— ③ the late key: a keyless live session\'s first browser use m
   const noFork = editAnchor(src, FORK, '    const forkPending = false;\n', "src/server/browser-key.js");
   if (ok(noFork !== src, 'CONTROL ③d: the patched copy without the fork rule')) {
     const engF = mkEngine(M.load('src/server/browser-key.js', noFork, 'no-fork-rule'));
-    const vF = engF.ensureBrowserKey(sFk2, { sessionId: 'sess-fork2' });
+    const vF = await engF.ensureBrowserKey(sFk2, { sessionId: 'sess-fork2' });
     ok(gateOf(vF.ok) && sFk2._browserKey === KPARENT, 'CONTROL ③d: that copy hands the old terminal fork its PARENT\'s key (the r6 incident — two conversations on one browser); the fork_pending assert above is what refuses it', vF);
     delete sFk2._browserKey;
   }
@@ -827,13 +829,13 @@ console.log('— ③ the late key: a keyless live session\'s first browser use m
       return x;
     };
     /** THE SPAWN PATH at the keeper's clock, verbatim in shape (ws-create: browserKeyFor → pinForCreate → envFor → applyKey → setPin / copyPin → stampGroupCap) */
-    const spawn2 = (id, name, conv, { resumeId = null, fork = false, forkedFromId = null, explicit = '', taskId = null } = {}) => {
+    const spawn2 = async (id, name, conv, { resumeId = null, fork = false, forkedFromId = null, explicit = '', taskId = null } = {}) => {
       const x = late2(id, name, conv, clock, { taskId });
       const prior = (resumeId && !fork) ? be2.priorKeyFor(resumeId) : '';
-      const bk = B.browserKeyFor({ prior, resume: !!resumeId, fork, mint: BK.mintKey });
+      const bk = B.browserKeyFor({ prior, resume: !!resumeId, fork, mint: BK.mintKey }); bk.key = await bk.key;
       const forkParentKey = fork ? be2.priorKeyFor(forkedFromId || resumeId) : '';
       const pin = k2.pinForCreate({ explicit, priorKey: prior, forkParentKey, taskGroupDefault: k2.taskGroupDefaultFor({ cwd: ROOT, initialGroupId: taskId }), resume: !!resumeId, fork });
-      const e = be2.envFor({ browserKey: bk.key, integrationOn: true, remote: false, cwd: ROOT, pinnedDir: null });
+      const e = await be2.envFor({ browserKey: bk.key, integrationOn: true, remote: false, cwd: ROOT, pinnedDir: null });
       BK.applyKey(x, { key: bk.key, env: e, pin });
       if (pin.profileId && pin.origin !== 'conversation') k2.setPin(bk.key, pin.profileId, { origin: pin.origin });
       else if (pin.profileId && fork && forkParentKey && forkParentKey !== bk.key) k2.copyPin(forkParentKey, bk.key);
@@ -876,7 +878,7 @@ console.log('— ③ the late key: a keyless live session\'s first browser use m
     // ── A1: instance default Old at the start; Bank (kept to another conversation) becomes the default AFTER the start ──
     clock = T1; keepBankTo(KEPT);
     clock = T2; settings2['browser.defaultProfile'] = 'Old';
-    const keyedA1 = spawn2('sess-r2-a1-keyed', 'A1 keyed', 'c0f7ab00-r2a1-4000-8000-000000000001');
+    const keyedA1 = await spawn2('sess-r2-a1-keyed', 'A1 keyed', 'c0f7ab00-r2a1-4000-8000-000000000001');
     const lateA1 = late2('sess-r2-a1-late', 'A1 late (witnessed)', 'c0f7ab00-r2a1-4000-8000-000000000002', T2, { witness: witness2() });
     const legacyA1 = late2('sess-r2-a1-legacy', 'A1 late (no witness)', 'c0f7ab00-r2a1-4000-8000-000000000003', T2);
     clock = T3; settings2['browser.defaultProfile'] = 'Bank';
@@ -890,7 +892,7 @@ console.log('— ③ the late key: a keyless live session\'s first browser use m
     await retire(keyedA1, lateA1, legacyA1);
     // ── A2 + A3: the Task Group's default / cap set after the start ──
     clock = T2 + 20; settings2['browser.defaultProfile'] = '';
-    const keyedA2 = spawn2('sess-r2-a2-keyed', 'A2 keyed in T', 'c0f7ab00-r2a2-4000-8000-000000000001', { taskId: 'T-late' });
+    const keyedA2 = await spawn2('sess-r2-a2-keyed', 'A2 keyed in T', 'c0f7ab00-r2a2-4000-8000-000000000001', { taskId: 'T-late' });
     const lateA2 = late2('sess-r2-a2-late', 'A2 late in T (witnessed)', 'c0f7ab00-r2a2-4000-8000-000000000002', T2 + 20, { witness: witness2({ taskId: 'T-late' }), taskId: 'T-late' });
     const legacyA2 = late2('sess-r2-a2-legacy', 'A2 late in T (no witness)', 'c0f7ab00-r2a2-4000-8000-000000000003', T2 + 20, { taskId: 'T-late' });
     clock = T3 + 20; groups2[0].browserProfileId = PB; groups2[0].browserCap = 5;
@@ -903,10 +905,10 @@ console.log('— ③ the late key: a keyless live session\'s first browser use m
     groups2[0].browserProfileId = null; groups2[0].browserCap = null;
     // ── A4: an adopted FORK — the spawn copies the parent's pin verbatim; the fork is not in the list ──
     clock = T0 + 30; settings2['browser.defaultProfile'] = 'Bank';
-    const parentA4 = spawn2('sess-r2-a4-parent', 'A4 parent', 'c0f7ab00-r2a4-4000-8000-000000000001');
+    const parentA4 = await spawn2('sess-r2-a4-parent', 'A4 parent', 'c0f7ab00-r2a4-4000-8000-000000000001');
     k2.setPin(parentA4._browserKey, PB, { origin: 'chosen', by: 'user' }); // the user's own pick ADDS the parent to the list
     clock = T4 + 30;
-    const forkK = spawn2('sess-r2-a4-fork-keyed', 'A4 fork keyed', 'c0f7ab00-r2a4-4000-8000-000000000002', { fork: true, forkedFromId: 'c0f7ab00-r2a4-4000-8000-000000000001' });
+    const forkK = await spawn2('sess-r2-a4-fork-keyed', 'A4 fork keyed', 'c0f7ab00-r2a4-4000-8000-000000000002', { fork: true, forkedFromId: 'c0f7ab00-r2a4-4000-8000-000000000001' });
     const forkL = late2('sess-r2-a4-fork-late', 'A4 fork late (witnessed)', 'c0f7ab00-r2a4-4000-8000-000000000003', T4 + 30, { witness: witness2({ forkParentKey: parentA4._browserKey }), meta: { forkSourceId: 'c0f7ab00-r2a4-4000-8000-000000000001', forkedFrom: ['c0f7ab00-r2a4-4000-8000-000000000001'], forkRequested: false } });
     const ownersA4 = owners(k2);
     const a4K = await openIn(forkK), a4L = await openIn(forkL);
@@ -931,9 +933,9 @@ console.log('— ③ the late key: a keyless live session\'s first browser use m
         const narrowAt = clock + 50;
         const startAt = startBefore ? clock : narrowAt + 10;
         const narrow = () => { clock = narrowAt; if (scope === 'one:X') keepBankTo('bk-0000f9f9'); };
-        const start = () => { clock = startAt; const sp = spawn2(`sess-pt-${seq}-s`, `pt${seq} spawn`, `c0f7ab00-pt${String(seq).padStart(2, '0')}-4000-8000-000000000001`); const lt = late2(`sess-pt-${seq}-l`, `pt${seq} late`, `c0f7ab00-pt${String(seq).padStart(2, '0')}-4000-8000-000000000002`, startAt, { witness: witness2() }); return [sp, lt]; };
+        const start = async () => { clock = startAt; const sp = await spawn2(`sess-pt-${seq}-s`, `pt${seq} spawn`, `c0f7ab00-pt${String(seq).padStart(2, '0')}-4000-8000-000000000001`); const lt = late2(`sess-pt-${seq}-l`, `pt${seq} late`, `c0f7ab00-pt${String(seq).padStart(2, '0')}-4000-8000-000000000002`, startAt, { witness: witness2() }); return [sp, lt]; };
         let pair;
-        if (startBefore) { pair = start(); narrow(); } else { narrow(); pair = start(); }
+        if (startBefore) { pair = await start(); narrow(); } else { narrow(); pair = await start(); }
         if (!defaultBefore) { clock = Math.max(clock, startAt) + 20; settings2['browser.defaultProfile'] = 'Bank'; }
         clock = narrowAt + 1000;
         const vs = verdict(await openIn(pair[0]), pair[0], PB), vl = verdict(await openIn(pair[1]), pair[1], PB);
@@ -1190,7 +1192,7 @@ console.log('— the list\'s controls: each rule removed in a patched copy turns
   ok(verdictOf(gNeedle.test(rsrcG)), 'control (g) setup: the agent backend route\'s view is found');
   const Rg = M.load('src/routes/browser.js', editAnchor(rsrcG, gNeedle, 'profile: v.profile', "src/routes/browser.js"), 'backend-raw-record');
   const pG = k.createProfile({ label: 'Ctl G' }, { owner: { kind: 'only', who: [{ kind: 'session', id: KA }] } });
-  const sX = mkSession('sess-8', 'bk-0000c0e8', 'Outsider'); active.set('sess-8', sX); live.add('bk-0000c0e8');
+  const sX = await mkSession('sess-8', 'bk-0000c0e8', 'Outsider'); active.set('sess-8', sX); live.add('bk-0000c0e8');
   Rg.setup(ctxFor(k));
   const srvG = await serve(Rg.router);
   const jG = jAt(`http://127.0.0.1:${srvG.address().port}`);
@@ -1215,10 +1217,10 @@ console.log('— the list\'s controls: each rule removed in a patched copy turns
   const kH = mkKeeper(K, { dataDir: dH, remoteKeys: () => new Set() });
   const pH = kH.createProfile({ label: 'Ctl H' }, { owner: { kind: 'only', who: [{ kind: 'session', id: KA }] } });
   const TRreal = M.load('src/routes/browser-trace.js', tsrcH, 'remote-key-row-real', { same: true }); // the real module beside its patched twin, on purpose (B-0d3e)
-  for (const [mod, tag] of [[TRreal, 'real'], [TRh, 'mut']]) mod.setup({ keeper: kH, trace, activeSessions: active, bindings, releaseProfile: (id, o) => R.releaseProfile(id, o), unpinProfile: (id) => R.unpinProfile(id), notice: () => { }, keyForPickedSession: (id) => R.keyForPickedSession(id), tag });
+  for (const [mod, tag] of [[TRreal, 'real'], [TRh, 'mut']]) mod.setup({ keeper: kH, trace, activeSessions: active, bindings, releaseProfile: (id, o) => R.releaseProfile(id, o), unpinProfile: (id) => R.unpinProfile(id), pinFilesBack: (id) => R.pinFilesBack(id), notice: () => { }, keyForPickedSession: (id) => R.keyForPickedSession(id), tag });
   const srvHr = await serve(TRreal.router), srvH = await serve(TRh.router);
   const jHr = jAt(`http://127.0.0.1:${srvHr.address().port}`), jH = jAt(`http://127.0.0.1:${srvH.address().port}`);
-  const sRh = mkSession('sess-9', 'bk-0000dead', 'Remote chat'); sRh.hostId = 'h1'; active.set('sess-9', sRh); live.add('bk-0000dead');
+  const sRh = await mkSession('sess-9', 'bk-0000dead', 'Remote chat'); sRh.hostId = 'h1'; active.set('sess-9', sRh); live.add('bk-0000dead');
   const hReal = await jHr('PATCH', `/api/browser/profiles/${pH.id}`, { use: { mode: 'only', who: [{ kind: 'session', key: KA }, { kind: 'session', key: 'bk-0000dead' }] } });
   ok(hReal.status === 409 && hReal.json.code === 'no_browser_key' && hReal.json.why === 'remote' && !B.whoMayUse(kH.profile(pH.id)).who.some((w) => w.id === 'bk-0000dead'), 'the real route (over a keeper that knows no remote key): a remote session\'s key as a `key` row is refused by name, nothing written');
   const hMut = await jH('PATCH', `/api/browser/profiles/${pH.id}`, { use: { mode: 'only', who: [{ kind: 'session', key: KA }, { kind: 'session', key: 'bk-0000dead' }] }, base: B.useStamp(kH.profile(pH.id)) });
@@ -1230,7 +1232,7 @@ console.log('— the list\'s controls: each rule removed in a patched copy turns
   // admission takes the lease and launches this machine's browser for a session on another machine
   const iNeedle = "    if (isRemoteKey(browserKey)) {\n      const rr = B.remoteSessionRefusal({ label: p.label });\n";
   ok(ksrc.split(iNeedle).length === 2, 'control (i) setup: the attach fence is found exactly once');
-  const sRi = mkSession('sess-9', 'bk-0000dead', 'Remote chat'); sRi.hostId = 'h1'; active.set('sess-9', sRi); live.add('bk-0000dead');
+  const sRi = await mkSession('sess-9', 'bk-0000dead', 'Remote chat'); sRi.hostId = 'h1'; active.set('sess-9', sRi); live.add('bk-0000dead');
   const dI = path.join(ROOT, 'data-ctl-i'); fs.mkdirSync(dI, { recursive: true });
   const kIreal = mkKeeper(K, { dataDir: dI });
   const pI = kIreal.createProfile({ label: 'Ctl I' }, { owner: { kind: 'instance', id: null } });
@@ -1272,7 +1274,7 @@ console.log('— the list\'s controls: each rule removed in a patched copy turns
   Rk.setup(ctxFor(k));
   const srvK = await serve(Rk.router);
   const jK = jAt(`http://127.0.0.1:${srvK.address().port}`);
-  const sO = mkSession('sess-8', 'bk-0000c0e8', 'Outsider'); active.set('sess-8', sO); live.add('bk-0000c0e8');
+  const sO = await mkSession('sess-8', 'bk-0000c0e8', 'Outsider'); active.set('sess-8', sO); live.add('bk-0000c0e8');
   await k.attach({ profileId: pG.id, browserKey: KA, sessionId: 'sess-1' }).catch(() => { });
   const namesA = (o) => JSON.stringify(o).includes('"' + KA + '"') && JSON.stringify(o).includes('"sess-1"');
   const kReal5 = await j('GET', '/api/agent/browser/profiles', undefined, as(sO)), kMut5 = await jK('GET', '/api/agent/browser/profiles', undefined, as(sO));
@@ -2018,7 +2020,7 @@ console.log('— ④g verify r3: the ONE ordered lock verdict (+ the swap contro
     const beE = BE.create({ ...socketPlaces(), dataDir: DATA_E, homeDir: HOME, serverSetting: (x) => settings[x], log: quiet, socketDirBase: path.join(ROOT, 'sock-g'), env: { XDG_RUNTIME_DIR: XDG } });
     let kE = null; const keptE = KS.create({ dataDir: DATA_E, keeper: () => kE, liveKeys: () => live, serverSetting: (x) => settings[x], log: quiet, sweepEveryMs: 0 });
     kE = mkKeeper(K, { dataDir: DATA_E, kept: keptE, serverSetting: (x) => settings[x], log: klogG });
-    const envE = beE.envFor({ browserKey: KG, cwd: HOME });
+    const envE = await beE.envFor({ browserKey: KG, cwd: HOME });
     const ensure = (kk = kE) => kk.ensureEphemeral({ browserKey: KG, sessionId: 'sess-7', envPairs: envE.pairs, sessionName: 'Eph', variant: envE.variant });
     const r0 = await ensure(); const eph = kE.ephemeralFor(KG); const dir = eph && eph.dir;
     ok(r0.browser.state === 'ready' && gateOf(dir) && verdictOf(fs.existsSync(dir)), '④g ephemeral: the conversation\'s browser runs on its KEPT directory', { dir });
@@ -2060,7 +2062,7 @@ console.log('— ④g verify r3: the ONE ordered lock verdict (+ the swap contro
         ? editAnchor(editAnchor(ksrcG, MARK_CARRY, '      /* CONTROL: a refused ephemeral start carries nothing */\n', "src/server/browser-keeper.js"), LINEAGE_CARRY, '', "src/server/browser-keeper.js") : ksrcG;
       ok(noCarry !== ksrcG, '④g F5 control setup: the carry onto the new record is where the control cuts');
       const DATA_C5 = path.join(ROOT, 'data-g-eph-ctl'); fs.mkdirSync(DATA_C5, { recursive: true });
-      const beC = BE.create({ ...socketPlaces(), dataDir: DATA_C5, homeDir: HOME, serverSetting: (x) => settings[x], log: quiet, socketDirBase: path.join(ROOT, 'sock-g-ctl'), env: { XDG_RUNTIME_DIR: XDG } }); const envC = beC.envFor({ browserKey: KG, cwd: HOME });
+      const beC = BE.create({ ...socketPlaces(), dataDir: DATA_C5, homeDir: HOME, serverSetting: (x) => settings[x], log: quiet, socketDirBase: path.join(ROOT, 'sock-g-ctl'), env: { XDG_RUNTIME_DIR: XDG } }); const envC = await beC.envFor({ browserKey: KG, cwd: HOME });
       let kC = null; const keptC = KS.create({ dataDir: DATA_C5, keeper: () => kC, liveKeys: () => live, serverSetting: (x) => settings[x], log: quiet, sweepEveryMs: 0 });
       kC = mkKeeper(M.load('src/server/browser-keeper.js', noCarry, 'eph-refusal-carries-nothing'), { dataDir: DATA_C5, kept: keptC, serverSetting: (x) => settings[x], log: klogG });
       await kC.ensureEphemeral({ browserKey: KG, sessionId: 'sess-7', envPairs: envC.pairs, sessionName: 'Eph', variant: envC.variant }); const eC = kC.ephemeralFor(KG);
@@ -2177,7 +2179,7 @@ console.log('— ④h verify r4: the third judgement — userW\'s scenarios thro
     const DATA_H = path.join(ROOT, 'data-h-eph-' + tag); fs.mkdirSync(DATA_H, { recursive: true });
     const settings = { 'browser.idleTimeoutMs': 600000 }; const quiet = { log() { }, warn() { }, error() { } };
     const beH = BE.create({ ...socketPlaces(), dataDir: DATA_H, homeDir: HOME, serverSetting: (x) => settings[x], log: quiet, socketDirBase: path.join(ROOT, 'sock-h-' + tag), env: { XDG_RUNTIME_DIR: XDG } });
-    const envH = beH.envFor({ browserKey: KG, cwd: HOME }); const liveH = new Set([KG]);
+    const envH = await beH.envFor({ browserKey: KG, cwd: HOME }); const liveH = new Set([KG]);
     const mk = () => { let kp = null; const kept = KS.create({ dataDir: DATA_H, keeper: () => kp, liveKeys: () => liveH, serverSetting: (x) => settings[x], log: quiet, sweepEveryMs: 0 }); kp = mkKeeper(Kmod, { dataDir: DATA_H, kept, serverSetting: (x) => settings[x], liveKeys: () => liveH, log: klogH }); kp.__kept = kept; return kp; };
     const ensure = (kk) => () => kk.ensureEphemeral({ browserKey: KG, sessionId: 'sess-7', envPairs: envH.pairs, sessionName: 'D-Payments', variant: envH.variant });
     const regFile = path.join(DATA_H, 'browser-profiles.json'); const out = {};
@@ -2324,21 +2326,21 @@ console.log('— ④i verify r5: the fourth judgement — the directory lineage:
     const DATA1 = path.join(linkHome, 'vibespace', 'data'), DATA2 = path.join(realHome, 'vibespace', 'data'); fs.mkdirSync(DATA2, { recursive: true });
     const liveS = new Set([KG]);
     const mkE = (DATA, homeDir) => { const beI = BE.create({ dataDir: DATA, homeDir, serverSetting: (x) => settings[x], log: quiet, socketDirBase: path.join(ROOT, 'sock-i-' + tag), env: { XDG_RUNTIME_DIR: XDG } }); let kp = null; const kept = KSt.create({ dataDir: DATA, keeper: () => kp, liveKeys: () => liveS, serverSetting: (x) => settings[x], log: quiet, sweepEveryMs: 0 }); kp = mkKeeper(Kmod, { dataDir: DATA, homeDir, kept, serverSetting: (x) => settings[x], liveKeys: () => liveS, log: klogI }); kp.__be = beI; return kp; };
-    const ensureOf = (kk) => { const e = kk.__be.envFor({ browserKey: KG, cwd: HOME }); return () => kk.ensureEphemeral({ browserKey: KG, sessionId: 'sess-7', envPairs: e.pairs, sessionName: 'D-Payments', variant: e.variant }); };
+    const ensureOf = async (kk) => { const e = await kk.__be.envFor({ browserKey: KG, cwd: HOME }); return () => kk.ensureEphemeral({ browserKey: KG, sessionId: 'sess-7', envPairs: e.pairs, sessionName: 'D-Payments', variant: e.variant }); };
     const actE = async (kk, dir, fn, more = () => ({})) => { const l0 = linesI.length, L0 = logOf('launches.log').length; const e = await threw(fn); return { err: e ? e.code : null, msg: e ? e.message : '', journal: linesI.slice(l0).join('\n'), launched: logOf('launches.log').length - L0, left: singletonsI(dir).length, ...more(e) }; };
     const stopE = async (kk) => { const e2 = kk.ephemeralFor(KG); try { if (e2) await kk.stop(e2.profileId, { why: 'user' }); } catch { } };
-    let kk = mkE(DATA1, linkHome); await ensureOf(kk)(); const dir1 = kk.ephemeralFor(KG).dir; await stopE(kk); kk.shutdown(); await sleepI(150);
+    let kk = mkE(DATA1, linkHome); await (await ensureOf(kk))(); const dir1 = kk.ephemeralFor(KG).dir; await stopE(kk); kk.shutdown(); await sleepI(150);
     const rf = path.join(DATA2, 'browser-profiles.json'); const asOld = () => { const j = JSON.parse(fs.readFileSync(rf, 'utf8')); j.host = PREV; delete j.dirHosts; for (const rec of Object.values(j.browsers)) { rec.host = PREV; rec.hosts = [PREV]; } fs.writeFileSync(rf, JSON.stringify(j)); };
     asOld(); liveS.clear(); kk = mkE(DATA1, linkHome); await kk.boot(); const rememberedUnder = Object.keys(kk._reg().dirHosts); kk.shutdown(); await sleepI(150); // the roll's boot, still the old spelling: the record retired, the directory remembers
     { const k3 = mkE(DATA2, realHome); await k3.boot(); k3.shutdown(); await sleepI(150); } // the personalization: the first boot under the new spelling (an Update — the file's writer is this pod)
     const dir2 = path.join(DATA2, 'browser-profiles', KG); const real2 = fs.realpathSync(dir2); plantI(dir2, PREV, await deadPidI()); liveS.add(KG); kk = mkE(DATA2, realHome); await kk.boot();
-    out.S42 = await actE(kk, dir2, ensureOf(kk), () => ({ sameInode: fs.statSync(dir1).ino === fs.statSync(dir2).ino, rememberedUnder: rememberedUnder.map((x) => x.startsWith(linkHome + '/') ? 'LINK' : (x.startsWith(fs.realpathSync(realHome) + '/') ? 'REAL' : x)).join() }));
+    out.S42 = await actE(kk, dir2, await ensureOf(kk), () => ({ sameInode: fs.statSync(dir1).ino === fs.statSync(dir2).ino, rememberedUnder: rememberedUnder.map((x) => x.startsWith(linkHome + '/') ? 'LINK' : (x.startsWith(fs.realpathSync(realHome) + '/') ? 'REAL' : x)).join() }));
     unplantI(dir2); await stopE(kk); kk.shutdown(); await sleepI(150);
     { const j = JSON.parse(fs.readFileSync(rf, 'utf8')); j.host = PREV; const linkKey = path.join(DATA1, 'browser-profiles', KG); j.dirHosts = { [linkKey]: { hosts: [PREV], at: 5 } }; j.profiles = j.profiles.filter((p) => !p.ephemeral); for (const id of Object.keys(j.browsers)) delete j.browsers[id]; j.leases = []; fs.writeFileSync(rf, JSON.stringify(j));
       liveS.clear(); const k5 = mkE(DATA2, realHome); const l0 = linesI.length; await k5.boot(); const said = linesI.slice(l0).join('\n'); const keys = Object.keys(k5._reg().dirHosts); k5.shutdown(); await sleepI(150);
       { const k6 = mkE(DATA2, realHome); await k6.boot(); k6.shutdown(); await sleepI(150); }
       plantI(dir2, PREV, await deadPidI()); liveS.add(KG); const k7 = mkE(DATA2, realHome); await k7.boot();
-      out.S42b = { rekeyed: keys.length === 1 && keys[0] === real2 && !keys.includes(linkKey), said, ...(await actE(k7, dir2, ensureOf(k7))) }; unplantI(dir2); await stopE(k7); k7.shutdown(); await sleepI(150); }
+      out.S42b = { rekeyed: keys.length === 1 && keys[0] === real2 && !keys.includes(linkKey), said, ...(await actE(k7, dir2, await ensureOf(k7))) }; unplantI(dir2); await stopE(k7); k7.shutdown(); await sleepI(150); }
     return out;
   };
 
@@ -2495,7 +2497,7 @@ console.log('— ④i verify r5: the fourth judgement — the directory lineage:
       const want = (id) => !only || only.includes(id);
       const out = {}; const DI = path.join(ROOT, 'data-r7-' + tag); fs.mkdirSync(DI, { recursive: true }); const parent = path.join(IROOT, 'r7-' + tag); fs.mkdirSync(parent, { recursive: true, mode: 0o700 });
       const mkE7 = (DATA, homeDir, liveS) => { const beI = BE.create({ dataDir: DATA, homeDir, serverSetting: (x) => settings7[x], log: quiet7, socketDirBase: path.join(ROOT, 'sock-j-' + tag), env: { XDG_RUNTIME_DIR: XDG } }); let kp = null; const kept = KS7.create({ dataDir: DATA, keeper: () => kp, liveKeys: () => liveS, serverSetting: (x) => settings7[x], log: quiet7, sweepEveryMs: 0 }); kp = mkKeeper(Kmod, { dataDir: DATA, homeDir, kept, now: Date.now, /* verify r8: the legacy witness judges a KERNEL fact (the lock's ctime, the port file's mtime) against the record's own startedAt — these keepers run on the real clock, as the fleet does */ serverSetting: (x) => settings7[x], liveKeys: () => liveS, log: klogI }); kp.__be = beI; return kp; };
-      const ensureOf7 = (kk) => { const e = kk.__be.envFor({ browserKey: KG, cwd: HOME }); return () => kk.ensureEphemeral({ browserKey: KG, sessionId: 'sess-7', envPairs: e.pairs, sessionName: 'D-Payments', variant: e.variant }); };
+      const ensureOf7 = async (kk) => { const e = await kk.__be.envFor({ browserKey: KG, cwd: HOME }); return () => kk.ensureEphemeral({ browserKey: KG, sessionId: 'sess-7', envPairs: e.pairs, sessionName: 'D-Payments', variant: e.variant }); };
       const actE7 = async (kk, dir, fn) => { const l0 = linesI.length, L0 = logOf('launches.log').length; const e = await threw(fn); return { err: e ? e.code : null, launched: logOf('launches.log').length - L0, left: singletonsI(dir).length, journal: linesI.slice(l0).join('\n') }; };
       const stopE7 = async (kk) => { const e2 = kk.ephemeralFor(KG); try { if (e2) await kk.stop(e2.profileId, { why: 'user' }); } catch { } };
       // S56 / S56d / S56b / S56c — a copy beside its original
@@ -2526,14 +2528,14 @@ console.log('— ④i verify r5: the fourth judgement — the directory lineage:
         out.S58c = await actI(kk, p, attachI(kk, p), () => ({ saidCause: linesI.slice(l0).join('\n') })); unplantI(D); await stopI(kk, p); kk.shutdown(); await sleepI(150); }
       // S59a / S59b — userW's exact upgrade, both orders
       if (want('S59')) { const DATA = path.join(DI, 'd59'); fs.mkdirSync(DATA, { recursive: true }); const liveS = new Set([KG]); let kk = mkE7(DATA, HOME, liveS); const J = path.join(parent, 's59-jarvis'); fs.mkdirSync(J, { recursive: true, mode: 0o700 });
-        const pJ = kk.adoptDirectory({ label: 'jarvis-work', dir: J }).profile; await kk.attach({ profileId: pJ.id, browserKey: KA, sessionId: 'sess-1' }); await ensureOf7(kk)(); const E = kk.ephemeralFor(KG).dir; kk.shutdown(); await sleepI(150);
+        const pJ = kk.adoptDirectory({ label: 'jarvis-work', dir: J }).profile; await kk.attach({ profileId: pJ.id, browserKey: KA, sessionId: 'sess-1' }); await (await ensureOf7(kk))(); const E = kk.ephemeralFor(KG).dir; kk.shutdown(); await sleepI(150);
         endLogged('launches.log'); const chromeJ = await deadPidI(), chromeE = await deadPidI(), daemonJ = await deadPidI(), daemonE = await deadPidI(); // the roll: every process of the old pod is dead
         const toV199 = () => { const j = readReg7(DATA); delete j.host; delete j.dirHosts; for (const [id, rec] of Object.entries(j.browsers)) { delete rec.host; delete rec.hosts; rec.state = 'ready'; rec.endedAt = null; rec.pid = id === pJ.id ? daemonJ : daemonE; rec.starttime = 1; rec.browser = { pid: id === pJ.id ? chromeJ : chromeE, starttime: 1, dir: id === pJ.id ? J : E, devtoolsPort: 1 }; } writeReg7(DATA, j); for (const d of [J, E]) { try { fs.unlinkSync(path.join(d, MK)); } catch { } } plantI(J, PREV, chromeJ); plantI(E, PREV, chromeE); };
         toV199(); const v199 = readReg7(DATA); const shape = { noHost: !('host' in v199), noDirHosts: !('dirHosts' in v199), recordsLegacy: Object.values(v199.browsers).every((r) => !r.host && !r.hosts && r.browser && r.browser.pid), noMarker: !fs.existsSync(path.join(J, MK)) && !fs.existsSync(path.join(E, MK)) };
-        liveS.clear(); kk = mkE7(DATA, HOME, liveS); await kk.boot(); const pJ2 = kk.list().profiles.find((x) => x.id === pJ.id); out.S59a = { ...shape, ...(await actI(kk, pJ2, () => kk.attach({ profileId: pJ2.id, browserKey: KB, sessionId: 'sess-2' }))) }; liveS.add(KG); out.S59aEph = await actE7(kk, E, ensureOf7(kk));
+        liveS.clear(); kk = mkE7(DATA, HOME, liveS); await kk.boot(); const pJ2 = kk.list().profiles.find((x) => x.id === pJ.id); out.S59a = { ...shape, ...(await actI(kk, pJ2, () => kk.attach({ profileId: pJ2.id, browserKey: KB, sessionId: 'sess-2' }))) }; liveS.add(KG); out.S59aEph = await actE7(kk, E, await ensureOf7(kk));
         unplantI(J); unplantI(E); await stopI(kk, pJ2); await stopE7(kk); kk.shutdown(); await sleepI(150);
         toV199(); OSM.hostname = () => PREV; try { const live0 = new Set([KG]); const k0 = mkE7(DATA, HOME, live0); await k0.boot(); k0.shutdown(); await sleepI(150); } finally { OSM.hostname = realHostname; } // the Update on the OLD pod first: a boot + save under pod-old
-        const fileHostAfterUpdate = readReg7(DATA).host; liveS.clear(); kk = mkE7(DATA, HOME, liveS); await kk.boot(); const pJ3 = kk.list().profiles.find((x) => x.id === pJ.id); out.S59b = { fileHostAfterUpdate, ...(await actI(kk, pJ3, () => kk.attach({ profileId: pJ3.id, browserKey: KB, sessionId: 'sess-2' }))) }; liveS.add(KG); out.S59bEph = await actE7(kk, E, ensureOf7(kk));
+        const fileHostAfterUpdate = readReg7(DATA).host; liveS.clear(); kk = mkE7(DATA, HOME, liveS); await kk.boot(); const pJ3 = kk.list().profiles.find((x) => x.id === pJ.id); out.S59b = { fileHostAfterUpdate, ...(await actI(kk, pJ3, () => kk.attach({ profileId: pJ3.id, browserKey: KB, sessionId: 'sess-2' }))) }; liveS.add(KG); out.S59bEph = await actE7(kk, E, await ensureOf7(kk));
         unplantI(J); unplantI(E); await stopI(kk, pJ3); await stopE7(kk); kk.shutdown(); await sleepI(150); }
       // S61 — a stranger's directory carrying a copy of OUR marker
       if (want('S61')) { const kk = mkKeeper(Kmod, { dataDir: path.join(DI, 'd61'), log: klogI }); const O = await retiredDirI(kk, parent, 's61-orig'); const T = (entry7(kk, O) || {}).tok; const X = path.join(parent, 's61-theirs'); fs.mkdirSync(X, { mode: 0o700 }); fs.copyFileSync(path.join(O, MK), path.join(X, MK)); plantI(X, PREV, await deadPidI());

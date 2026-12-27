@@ -179,7 +179,7 @@ const pairsMap = (pairs) => Object.fromEntries(pairs.map((p) => [p.slice(0, p.in
 console.log('\n① the spawn environment');
 {
   const e = mk();
-  const local = e.envFor({ browserKey: KEY, integrationOn: true, remote: false });
+  const local = await e.envFor({ browserKey: KEY, integrationOn: true, remote: false });
   const m = pairsMap(local.pairs);
   ok(m.AGENT_BROWSER_SESSION === 'vs-' + KEY, 'AGENT_BROWSER_SESSION = vs-<browserKey>');
   ok(m.AGENT_BROWSER_NAMESPACE === 'vs-' + KEY, 'AGENT_BROWSER_NAMESPACE = vs-<browserKey> (§3.2.4: context AND daemon socket)');
@@ -189,7 +189,7 @@ console.log('\n① the spawn environment');
   ok(local.variant === B.VARIANTS.D, 'a local session lands on variant D (the generated config)');
 
   // A second, concurrent session — the whole point of the feature.
-  const other = e.envFor({ browserKey: KEY2, integrationOn: true, remote: false });
+  const other = await e.envFor({ browserKey: KEY2, integrationOn: true, remote: false });
   const m2 = pairsMap(other.pairs);
   ok(m.AGENT_BROWSER_NAMESPACE !== m2.AGENT_BROWSER_NAMESPACE, 'two sessions get two namespaces (a `close --all` cannot cross)');
   ok(m.AGENT_BROWSER_CONFIG !== m2.AGENT_BROWSER_CONFIG, 'two sessions get two generated configs');
@@ -197,12 +197,12 @@ console.log('\n① the spawn environment');
 // the negative control §9 names by name
 {
   const e = mk();
-  ok(e.envFor({ browserKey: KEY, integrationOn: false }).pairs.length === 0,
+  ok((await e.envFor({ browserKey: KEY, integrationOn: false })).pairs.length === 0,
     'NEGATIVE CONTROL: an integration-OFF session carries ZERO browser variables (not "fewer")');
-  ok(e.envFor({ browserKey: 'not-a-key', integrationOn: true }).pairs.length === 0,
+  ok((await e.envFor({ browserKey: 'not-a-key', integrationOn: true })).pairs.length === 0,
     'a malformed browser key produces no environment at all (never a half-isolated spawn)');
   const off = mk({ serverSetting: (k) => (k === 'browser.isolateSessions' ? false : undefined) });
-  ok(off.envFor({ browserKey: KEY, integrationOn: true }).pairs.length === 0,
+  ok((await off.envFor({ browserKey: KEY, integrationOn: true })).pairs.length === 0,
     'the isolation setting turned off carries zero variables too');
   // BOTH LAYERS OWE A CONTROL: the ORCH resolver returns early, and the PURE
   // composition refuses on its own — drive the pure one directly, or a mutation
@@ -217,7 +217,7 @@ console.log('\n① the spawn environment');
 console.log('\n② the RESOLVED user-data-dir (§9: assert the directory, not the strings)');
 {
   const e = mk();
-  const r = e.envFor({ browserKey: KEY, integrationOn: true, remote: false });
+  const r = await e.envFor({ browserKey: KEY, integrationOn: true, remote: false });
   const m = pairsMap(r.pairs);
   // A MUTANT MUST GO RED, NOT CRASH: if the variable is gone, say so and stop
   // reading the report it would have named (this repo has paid for that once).
@@ -226,7 +226,7 @@ console.log('\n② the RESOLVED user-data-dir (§9: assert the directory, not th
   ok(!('profile' in cfg), 'variant D: the generated config has NO `profile` key — its ABSENCE is the ephemerality');
   ok(gateOf(cfg.args) && verdictOf(cfg.args.includes('--ozone-platform=wayland')),
     "the user's own launch `args` are carried across (a custom config REPLACES the user file; drop these and the browser does not start on this desktop)");
-  ok(e.resolvedProfileDir(KEY) === '', 'what the NEXT command resolves: ephemeral (empty), read back off the file');
+  ok(await e.resolvedProfileDir(KEY) === '', 'what the NEXT command resolves: ephemeral (empty), read back off the file');
 
   // THE VARIANT-B CONTROL, stated as §3.2.2 states it.
   const bPairs = ['AGENT_BROWSER_SESSION=vs-' + KEY, 'AGENT_BROWSER_NAMESPACE=vs-' + KEY];
@@ -242,16 +242,16 @@ console.log('\n② the RESOLVED user-data-dir (§9: assert the directory, not th
 {
   // A MUTANT MUST GO RED, NOT CRASH: the config path can be gone under a
   // mutation, and an exception here takes every assert below it with it.
-  const cfgOf = (v) => {
+  const cfgOf = async (v) => {
     const e = mk({ serverSetting: (k) => (k === 'browser.headed' ? v : undefined) });
-    const r = e.envFor({ browserKey: 'bk-cafe0001', integrationOn: true });
+    const r = await e.envFor({ browserKey: 'bk-cafe0001', integrationOn: true });
     const f = pairsMap(r.pairs).AGENT_BROWSER_CONFIG;
     try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return { headed: '<no generated config>' }; }
   };
-  ok(cfgOf('').headed === true, "unset ⇒ the user's own `headed: true` is carried across, not overridden");
-  ok(cfgOf('no').headed === false, "'no' ⇒ headless");
-  ok(cfgOf('yes').headed === true, "'yes' ⇒ a visible window");
-  ok(cfgOf(false).headed === false, 'a raw boolean is accepted too (the suites drive the resolver directly)');
+  ok((await cfgOf('')).headed === true, "unset ⇒ the user's own `headed: true` is carried across, not overridden");
+  ok((await cfgOf('no')).headed === false, "'no' ⇒ headless");
+  ok((await cfgOf('yes')).headed === true, "'yes' ⇒ a visible window");
+  ok((await cfgOf(false)).headed === false, 'a raw boolean is accepted too (the suites drive the resolver directly)');
   // (② the setting's enum-row pin — MOVED to the fast scripts/test-browser-profiles-pins.mjs — lane lg-text-legs-3, B-94d3: a leg that reads only source text runs in every lane's gate)
 }
 
@@ -343,9 +343,9 @@ const undeclared = (ls) => ls.filter((l) => !LADDER_RE.test(String(l)) && !CONFI
 {
   const lk = [];
   const ek = mk({ keepOn: () => true, log: { warn: (x) => lk.push(String(x)), log() { } } });
-  const rk = ek.envFor({ browserKey: 'bk-00c0ffee', integrationOn: true });
+  const rk = await ek.envFor({ browserKey: 'bk-00c0ffee', integrationOn: true });
   const ck = JSON.parse(fs.readFileSync(pairsMap(rk.pairs).AGENT_BROWSER_CONFIG, 'utf8'));
-  ok(ck.profile === ek.scratchDirFor('bk-00c0ffee') && (fs.statSync(ck.profile).mode & 0o777) === 0o700 && ek.resolvedProfileDir('bk-00c0ffee') === ck.profile && undeclared(lk).length === 0,
+  ok(ck.profile === ek.scratchDirFor('bk-00c0ffee') && (fs.statSync(ck.profile).mode & 0o777) === 0o700 && await ek.resolvedProfileDir('bk-00c0ffee') === ck.profile && undeclared(lk).length === 0,
     '②k keeping ON: the generated config names data/browser-profiles/<key> (0700), read back off the file; every journal line of a declared kind', { profile: ck.profile, lk });
 }
 
@@ -354,7 +354,7 @@ const undeclared = (ls) => ls.filter((l) => !LADDER_RE.test(String(l)) && !CONFI
   // (D) on a healthy tree
   const lines = [];
   const e = mk({ log: { warn: (s) => lines.push(s), log() { } } });
-  const d = e.envFor({ browserKey: KEY, integrationOn: true });
+  const d = await e.envFor({ browserKey: KEY, integrationOn: true });
   ok(d.variant === 'D' && ladderOnly(lines).length === 0, 'D on a healthy tree journals no FALLBACK (a fallback is news, a success is not)');
   ok(undeclared(lines).length === 0, `…and every line it DOES write is of a declared kind (${undeclared(lines).join(' | ') || 'none undeclared'})`);
   ok(lines.length === 1 && verdictOf(CONFIG_RE.test(lines[0])),
@@ -366,7 +366,7 @@ const undeclared = (ls) => ls.filter((l) => !LADDER_RE.test(String(l)) && !CONFI
   const e2 = mk({ log: { warn: (s) => l2.push(s), log() { } } });
   fs.rmSync(e2.configPathFor(KEY2), { force: true });
   fs.mkdirSync(e2.configPathFor(KEY2), { recursive: true });
-  const c2 = e2.envFor({ browserKey: KEY2, integrationOn: true });
+  const c2 = await e2.envFor({ browserKey: KEY2, integrationOn: true });
   ok(c2.variant === 'C', 'config unwritable ⇒ falls to C (the per-session scratch dir)');
   ok(pairsMap(c2.pairs).AGENT_BROWSER_PROFILE === e2.linkPathFor(KEY2), 'C names the indirection SYMLINK, not the directory (so a pin can re-point it)');
   ok(fs.realpathSync(e2.linkPathFor(KEY2)) === fs.realpathSync(e2.scratchDirFor(KEY2)), 'the symlink resolves to our own scratch dir under data/');
@@ -381,7 +381,7 @@ const undeclared = (ls) => ls.filter((l) => !LADDER_RE.test(String(l)) && !CONFI
   {
     const l = [];
     const eTorn = mk({ log: { warn: (s) => l.push(s), log() { } }, writeJson: (f) => fs.writeFileSync(f, '{ torn') });
-    const torn = eTorn.envFor({ browserKey: 'bk-beef0001', integrationOn: true });
+    const torn = await eTorn.envFor({ browserKey: 'bk-beef0001', integrationOn: true });
     ok(torn.variant === 'C', 'a config our own writer left unparseable is NOT named — the read-back catches it and we fall to C');
     ok(ladderOnly(l).length === 1 && verdictOf(/generated config unusable/.test(ladderOnly(l)[0])), 'and the reason says it was OUR config, not the machine');
     ok(!pairsMap(torn.pairs).AGENT_BROWSER_CONFIG, 'the variable never points at a file the CLI would exit 1 on');
@@ -398,7 +398,7 @@ const undeclared = (ls) => ls.filter((l) => !LADDER_RE.test(String(l)) && !CONFI
   // every session's chromium at that one dir and the second would not start
   // (measured). Nothing is emitted, and the journal says which profile decided.
   const e3 = BE.create({ dataDir: roRoot, homeDir: HOME, ...SESSION_ENV, log: { warn: (s) => l3.push(s), log() { } } });
-  const a3 = e3.envFor({ browserKey: KEY, integrationOn: true });
+  const a3 = await e3.envFor({ browserKey: KEY, integrationOn: true });
   ok(a3.variant === 'none', 'neither rung available AND the config names a profile ⇒ none (today\'s shared browser, never a launch failure)');
   ok(a3.pairs.length === 0, '…with ZERO pairs: the three names would be variant B on this config (the second browser dies on SingletonLock, measured)');
   ok(ladderOnly(l3).length === 3 && gateOf(/D → C/.test(ladderOnly(l3)[0])) && gateOf(/C → N/.test(ladderOnly(l3)[1])) && verdictOf(/N → none/.test(ladderOnly(l3)[2])),
@@ -411,7 +411,7 @@ const undeclared = (ls) => ls.filter((l) => !LADDER_RE.test(String(l)) && !CONFI
   fs.writeFileSync(path.join(HN, '.agent-browser', 'config.json'), JSON.stringify({ args: '--no-sandbox', headed: true }));
   const l4 = [];
   const e4 = BE.create({ dataDir: roRoot, homeDir: HN, ...SESSION_ENV, log: { warn: (s) => l4.push(s), log() { } } });
-  const a4 = e4.envFor({ browserKey: KEY, integrationOn: true });
+  const a4 = await e4.envFor({ browserKey: KEY, integrationOn: true });
   ok(a4.variant === 'N', 'NEGATIVE CONTROL: the same unwritable tree with a config naming NO profile ⇒ N');
   ok(a4.pairs.length === 3 && pairsMap(a4.pairs).AGENT_BROWSER_NAMESPACE === 'vs-' + KEY,
     'N is a DEGRADED P0, not a broken one: session + namespace still stop the tab stealing and scope `close --all`, and with no profile named each daemon is ephemeral');
@@ -421,7 +421,7 @@ const undeclared = (ls) => ls.filter((l) => !LADDER_RE.test(String(l)) && !CONFI
 {
   const l = [];
   const e = mk({ log: { warn: (s) => l.push(s), log() { } } });
-  const r = e.envFor({ browserKey: KEY, integrationOn: true, remote: true });
+  const r = await e.envFor({ browserKey: KEY, integrationOn: true, remote: true });
   const m = pairsMap(r.pairs);
   ok(r.variant === 'H', 'a REMOTE session lands on H — the rung is chosen on the host, by its own config, because (D) and (C) both name LOCAL objects');
   ok(!('AGENT_BROWSER_CONFIG' in m) && !('AGENT_BROWSER_PROFILE' in m), 'and the PAIRS name no user-data-dir: that decision is the prelude\'s, on the host');
@@ -430,7 +430,7 @@ const undeclared = (ls) => ls.filter((l) => !LADDER_RE.test(String(l)) && !CONFI
   ok(typeof r.remotePrelude === 'string' && verdictOf(r.remotePrelude.includes('AGENT_BROWSER_PROFILE="$vs_ab_d/vs-' + KEY + '"')),
     'and a remotePrelude that exports a per-KEY profile dir on the host, conditionally');
   ok(r.remotePrelude === B.remoteBrowserPrelude({ browserKey: KEY, socketDirBase: SOCKBASE }), '…which is the PURE fragment verbatim (one spelling; this suite\'s scratch socket base rides through)');
-  ok(e.envFor({ browserKey: KEY, integrationOn: true }).remotePrelude === '', 'a LOCAL session gets an empty prelude (the fragment is the remote rung, not a second mechanism)');
+  ok((await e.envFor({ browserKey: KEY, integrationOn: true })).remotePrelude === '', 'a LOCAL session gets an empty prelude (the fragment is the remote rung, not a second mechanism)');
   const rl = ladderOnly(l);
   ok(rl.length === 1 && gateOf(/decide their user-data-dir on the host/.test(rl[0])) && verdictOf(/fail to launch/.test(rl[0])),
     'and the reason is journalled, naming the measured collision that made the names-alone shape unsafe');
@@ -443,17 +443,17 @@ const undeclared = (ls) => ls.filter((l) => !LADDER_RE.test(String(l)) && !CONFI
 {
   const l = [];
   const e = mk({ log: { warn: (s) => l.push(s), log() { } } });
-  for (let i = 0; i < 25; i++) e.envFor({ browserKey: `bk-dddd00${String(i).padStart(2, '0')}`, integrationOn: true, remote: true });
+  for (let i = 0; i < 25; i++) await e.envFor({ browserKey: `bk-dddd00${String(i).padStart(2, '0')}`, integrationOn: true, remote: true });
   ok(l.length === 1, `25 remote creates produce ONE journal line, not 25 (${l.length})`);
   ok(verdictOf(/decide their user-data-dir on the host/.test(l[0])), '…and it says what is actually true, once');
   // a DIFFERENT reason is a different line: the throttle keys on the reason,
   // never on "we already said something about the browser".
   const l2 = [];
   const e2 = mk({ log: { warn: (s) => l2.push(s), log() { } } });
-  e2.envFor({ browserKey: 'bk-dddd1111', integrationOn: true, remote: true });
+  await e2.envFor({ browserKey: 'bk-dddd1111', integrationOn: true, remote: true });
   fs.rmSync(e2.configPathFor('bk-dddd2222'), { recursive: true, force: true });
   fs.mkdirSync(e2.configPathFor('bk-dddd2222'), { recursive: true });
-  e2.envFor({ browserKey: 'bk-dddd2222', integrationOn: true });
+  await e2.envFor({ browserKey: 'bk-dddd2222', integrationOn: true });
   ok(ladderOnly(l2).length === 2 && verdictOf(/D → C/.test(ladderOnly(l2)[1])), 'a DIFFERENT reason still gets its own line (the throttle keys on the reason, not on "we said something already")');
   ok(undeclared(l2).length === 0, '…and still nothing of an undeclared kind');
   // THE DROP LINE OBEYS THE SAME THROTTLE, keyed on the KEY: the remote create
@@ -461,7 +461,7 @@ const undeclared = (ls) => ls.filter((l) => !LADDER_RE.test(String(l)) && !CONFI
   // once, and a second local create says it again only after the window.
   const l3 = [];
   const e3 = mk({ log: { warn: (s) => l3.push(String(s)), log() { } } });
-  for (let i = 0; i < 25; i++) e3.envFor({ browserKey: `bk-eeee00${String(i).padStart(2, '0')}`, integrationOn: true });
+  for (let i = 0; i < 25; i++) await e3.envFor({ browserKey: `bk-eeee00${String(i).padStart(2, '0')}`, integrationOn: true });
   ok(l3.filter((l) => /config drops `profile`/.test(l)).length === 1,
     `25 local creates produce ONE \`profile\` drop line, not 25 (${l3.length}) — the condition is PERMANENT while this runs once per create`);
   ok(verdictOf(/bk-dddd2222/.test(l2[1])), '…and every line names the browser key it is about');
@@ -542,16 +542,16 @@ console.log('\n⑥ the pin indirection (a mid-task pin never needs a restart)');
 {
   // variant D: the per-session generated config IS the indirection
   const e = mk();
-  const before = e.envFor({ browserKey: KEY, integrationOn: true });
+  const before = await e.envFor({ browserKey: KEY, integrationOn: true });
   const cfgPath = pairsMap(before.pairs).AGENT_BROWSER_CONFIG;
   ok(typeof cfgPath === 'string', 'setup: the D indirection has a path to re-point (a mutant must go RED, not crash)');
-  ok(e.resolvedProfileDir(KEY) === '', 'before the pin: the next launch resolves an EPHEMERAL dir');
+  ok(await e.resolvedProfileDir(KEY) === '', 'before the pin: the next launch resolves an EPHEMERAL dir');
   const pinned = path.join(HOME, '.agent-browser', 'vs-bp-work');
-  const r = e.repointPin(KEY, pinned);
+  const r = await e.repointPin(KEY, pinned);
   ok(gateOf(r.ok) && r.variant === 'D', 'the pin lands on the D indirection');
-  ok(e.resolvedProfileDir(KEY) === pinned, 'AFTER the pin, with NOTHING respawned, the next launch resolves the PINNED dir');
+  ok(await e.resolvedProfileDir(KEY) === pinned, 'AFTER the pin, with NOTHING respawned, the next launch resolves the PINNED dir');
   // the env variable itself is BYTE-IDENTICAL — that is the whole mechanism
-  const after = e.envFor({ browserKey: KEY, integrationOn: true, pinnedDir: pinned });
+  const after = await e.envFor({ browserKey: KEY, integrationOn: true, pinnedDir: pinned });
   ok(pairsMap(after.pairs).AGENT_BROWSER_CONFIG === cfgPath,
     'the ENV VARIABLE never changed — a running shell\'s environment is immutable, so the pin changes what it POINTS AT');
   ok(gateOf(cfgPath) && JSON.parse(fs.readFileSync(cfgPath, 'utf8')).profile === pinned, 'read off the FILE, not off any in-memory copy (an in-memory answer passes with a writer that never lands)');
@@ -559,26 +559,26 @@ console.log('\n⑥ the pin indirection (a mid-task pin never needs a restart)');
     'and the answer states WHEN it applies as MEASURED (r4): on the next command, which RELAUNCHES the browser and loses the open page — not "on the next launch, never a running browser", the sentence rounds 1-3 inherited from the pool and 0.32.0 falsifies (test-browser-resources §ⓗ drives the binary)');
   ok(!/next browser launch/.test(B.PIN_APPLIES_FROM), 'the retired sentence is gone from the answer (a UI that printed it would tell the user their page was safe)');
   // unpin
-  const u = e.repointPin(KEY, null);
-  ok(gateOf(u.ok) && e.resolvedProfileDir(KEY) === '', 'unpinning restores the ephemeral resolution in the same one write');
+  const u = await e.repointPin(KEY, null);
+  ok(gateOf(u.ok) && await e.resolvedProfileDir(KEY) === '', 'unpinning restores the ephemeral resolution in the same one write');
 
   // variant C: the symlink
   const e2 = mk();
   fs.rmSync(e2.configPathFor(KEY2), { recursive: true, force: true });
   fs.mkdirSync(e2.configPathFor(KEY2), { recursive: true });   // force the C rung
-  const c = e2.envFor({ browserKey: KEY2, integrationOn: true });
+  const c = await e2.envFor({ browserKey: KEY2, integrationOn: true });
   ok(c.variant === 'C', 'setup: on the C rung');
   const linkPath = pairsMap(c.pairs).AGENT_BROWSER_PROFILE;
   const was = fs.realpathSync(linkPath);
   const pin2 = path.join(HOME, '.agent-browser', 'vs-bp-two');
-  const r2 = e2.repointPin(KEY2, pin2);
+  const r2 = await e2.repointPin(KEY2, pin2);
   ok(gateOf(r2.ok) && r2.variant === 'C', 'the C pin re-points the symlink');
   ok(fs.realpathSync(linkPath) === fs.realpathSync(pin2) && fs.realpathSync(linkPath) !== was,
     'the SAME path now resolves somewhere else — symlink-to-temp + rename, the pool\'s own primitive');
-  ok(pairsMap(e2.envFor({ browserKey: KEY2, integrationOn: true, pinnedDir: pin2 }).pairs).AGENT_BROWSER_PROFILE === linkPath,
+  ok(pairsMap((await e2.envFor({ browserKey: KEY2, integrationOn: true, pinnedDir: pin2 })).pairs).AGENT_BROWSER_PROFILE === linkPath,
     'and the env variable is byte-identical here too');
   ok(r2.appliesFrom === B.PIN_APPLIES_FROM, 'the C rung answers the same measured sentence as D (one spelling)');
-  const none = mk().repointPin('bk-99999999', pin2);
+  const none = await mk().repointPin('bk-99999999', pin2);
   ok(!none.ok && verdictOf(/no browser indirection/.test(none.why)), 'a session with no indirection (rung A / older than this feature) is REFUSED by name, never silently "pinned"');
 }
 
@@ -610,7 +610,7 @@ console.log('\n⑩ the generated config carries the user\'s restrictions (r2)');
   fs.writeFileSync(path.join(H2, '.agent-browser', 'config.json'), JSON.stringify(userCfg));
   const lines = [];
   const e = mk({ homeDir: H2, log: { warn: (s) => lines.push(String(s)), log() { } } });
-  const r = e.envFor({ browserKey: 'bk-fe0e0001', integrationOn: true });
+  const r = await e.envFor({ browserKey: 'bk-fe0e0001', integrationOn: true });
   const cfg = ok(gateOf(r.configPath) && verdictOf(fs.existsSync(r.configPath)), 'setup: the generated config exists (a mutant must go RED, not crash)')
     ? unmark(JSON.parse(fs.readFileSync(r.configPath, 'utf8')), 'bk-fe0e0001') : {};
   ok(gateOf(Array.isArray(cfg.allowedDomains)) && cfg.allowedDomains[0] === 'example.com',
@@ -644,7 +644,7 @@ console.log('\n⑩ the generated config carries the user\'s restrictions (r2)');
   }));
   const l2 = [];
   const ep = mk({ homeDir: H2b, log: { warn: (s) => l2.push(String(s)), log() { } } });
-  const rp = ep.envFor({ browserKey: 'bk-fe0e0002', integrationOn: true });
+  const rp = await ep.envFor({ browserKey: 'bk-fe0e0002', integrationOn: true });
   ok(JSON.stringify((rp.dropped || []).slice().sort()) === '["profile","restore"]',
     `the resolver REPORTS both denied keys this config carries (${JSON.stringify(rp.dropped)})`);
   ok(l2.filter((l) => /config drops `/.test(l)).length === 2,
@@ -688,13 +688,13 @@ console.log('\n⑪ a pin over a fenced config is refused, with the reason (§6.3
   write({ args: '--no-sandbox', allowedDomains: ['example.com'] });
   const e = mk({ homeDir: H3 });
   const K = 'bk-f0f0f0f0';
-  e.envFor({ browserKey: K, integrationOn: true });
+  await e.envFor({ browserKey: K, integrationOn: true });
   const pinned = path.join(H3, '.agent-browser', 'vs-bp-vendor');
-  const r = e.repointPin(K, pinned);
+  const r = await e.repointPin(K, pinned);
   ok(r.ok === false, 'repointPin REFUSES while the user config carries a fence');
   ok(gateOf(/mutually exclusive/.test(r.why)) && gateOf(/allowedDomains/.test(r.why)) && verdictOf(/proxy/.test(r.why)),
     'and the refusal names the conflict, the CLI\'s reason and the way out — never a silent drop');
-  ok(e.resolvedProfileDir(K) === '', 'the session is still EPHEMERAL — the refusal changed nothing');
+  ok(await e.resolvedProfileDir(K) === '', 'the session is still EPHEMERAL — the refusal changed nothing');
   const stillFenced = JSON.parse(fs.readFileSync(e.configPathFor(K), 'utf8'));
   ok(gateOf(Array.isArray(stillFenced.allowedDomains)) && !('profile' in stillFenced),
     'and the config on disk still has the fence and no profile (a refusal that half-applied would be worse than either answer)');
@@ -702,7 +702,7 @@ console.log('\n⑪ a pin over a fenced config is refused, with the reason (§6.3
   // the spawn path lands EPHEMERAL and SAYS the pin was refused
   const lines = [];
   const e2 = mk({ homeDir: H3, log: { warn: (s) => lines.push(String(s)), log() { } } });
-  const r2 = e2.envFor({ browserKey: 'bk-f0f0f0f1', integrationOn: true, pinnedDir: pinned });
+  const r2 = await e2.envFor({ browserKey: 'bk-f0f0f0f1', integrationOn: true, pinnedDir: pinned });
   ok(!!r2.pinRefused && r2.pinRefused.key === 'allowedDomains', 'a spawn asked to pin under a fence reports the refusal');
   ok(!('profile' in JSON.parse(fs.readFileSync(r2.configPath, 'utf8'))), '…and writes NO profile, so the browser still works');
   ok(verdictOf(lines.some((l) => /pin was NOT applied/.test(l))), 'and journals it — a dropped pin nobody is told about is the anti-pattern §6.3 names');
@@ -711,14 +711,14 @@ console.log('\n⑪ a pin over a fenced config is refused, with the reason (§6.3
   write({ args: '--no-sandbox' });
   const e3 = mk({ homeDir: H3 });
   const K3 = 'bk-f0f0f0f2';
-  e3.envFor({ browserKey: K3, integrationOn: true });
-  const r3 = e3.repointPin(K3, pinned);
-  ok(gateOf(r3.ok) && e3.resolvedProfileDir(K3) === pinned, 'NEGATIVE CONTROL: with no fence the SAME pin is applied normally');
+  await e3.envFor({ browserKey: K3, integrationOn: true });
+  const r3 = await e3.repointPin(K3, pinned);
+  ok(gateOf(r3.ok) && await e3.resolvedProfileDir(K3) === pinned, 'NEGATIVE CONTROL: with no fence the SAME pin is applied normally');
   write({ args: '--no-sandbox', allowedDomains: [] });
   const e4 = mk({ homeDir: H3 });
   const K4 = 'bk-f0f0f0f3';
-  e4.envFor({ browserKey: K4, integrationOn: true });
-  ok(verdictOf(e4.repointPin(K4, pinned).ok),
+  await e4.envFor({ browserKey: K4, integrationOn: true });
+  ok(verdictOf((await e4.repointPin(K4, pinned)).ok),
     'NEGATIVE CONTROL: an EMPTY allowedDomains is not a fence — MEASURED, `[]` + a profile opens the page, so it may not block a pin');
   ok(B.pinFenceConflict({ userConfig: { allowedDomains: ['x'] }, pinnedDir: null }) === null,
     'NEGATIVE CONTROL: a fence with no pin conflicts with nothing (the ephemeral default is exactly what §6.3 wants)');
@@ -794,7 +794,7 @@ console.log('\n⑦ wiring (a pure function nobody calls is a feature nobody has)
   const { buildRemoteExec } = require('../src/remote-shell.js');
   const shq = (x) => `'${String(x).replace(/'/g, `'"'"'`)}'`;
   const e = mk();
-  const rp = e.envFor({ browserKey: KEY, integrationOn: true, remote: true }).pairs;
+  const rp = (await e.envFor({ browserKey: KEY, integrationOn: true, remote: true })).pairs;
   const line = buildRemoteExec({ cwd: '/w', shq, parts: [...rp.map(shq), shq('claude')] });
   ok(verdictOf(line.includes(shq('AGENT_BROWSER_SESSION=vs-' + KEY))), 'buildRemoteExec carries the browser env, shell-quoted, into the remote command');
   ok(verdictOf(/exec env .*AGENT_BROWSER_NAMESPACE/.test(line)), 'as part of the one `exec env` composition, not a second mechanism');
@@ -804,8 +804,8 @@ console.log('\n⑦ wiring (a pure function nobody calls is a feature nobody has)
 console.log('\n⑧ the sweep (§3.2.2: those directories are ours, and they are swept)');
 {
   const e = mk();
-  e.envFor({ browserKey: 'bk-aaaa0001', integrationOn: true });
-  e.envFor({ browserKey: 'bk-aaaa0002', integrationOn: true });
+  await e.envFor({ browserKey: 'bk-aaaa0001', integrationOn: true });
+  await e.envFor({ browserKey: 'bk-aaaa0002', integrationOn: true });
   // age them past the in-flight grace
   const old = Date.now() / 1000 - 7200;
   for (const k of ['bk-aaaa0001', 'bk-aaaa0002']) { try { fs.utimesSync(e.configPathFor(k), old, old); } catch { } }
@@ -815,7 +815,7 @@ console.log('\n⑧ the sweep (§3.2.2: those directories are ours, and they are 
   ok(gateOf(fs.existsSync(e.configPathFor('bk-aaaa0001'))) && !fs.existsSync(e.configPathFor('bk-aaaa0002')), 'and the right one survived');
   // the on-disk half: a restored session may not carry the key in memory yet
   const k3 = 'bk-aaaa0003';
-  e.envFor({ browserKey: k3, integrationOn: true });
+  await e.envFor({ browserKey: k3, integrationOn: true });
   fs.utimesSync(e.configPathFor(k3), old, old);
   fs.writeFileSync(path.join(DATA, 'session-meta', 'cw-77-7777.json'), JSON.stringify({ browserKey: k3, webuiSessionId: 'sess-77-7777' }));
   const r3 = await e.sweep(new Set());   // in-memory set EMPTY, as right after a restart
@@ -825,7 +825,7 @@ console.log('\n⑧ the sweep (§3.2.2: those directories are ours, and they are 
     '…and it was the META that saved it, not the in-flight grace (the two halves are separable)');
   // the in-flight grace
   const k4 = 'bk-aaaa0004';
-  e.envFor({ browserKey: k4, integrationOn: true });   // fresh: mtime ≈ now
+  await e.envFor({ browserKey: k4, integrationOn: true });   // fresh: mtime ≈ now
   const r4 = await e.sweep(new Set());
   ok(gateOf(r4.spared.some((s) => s.name.includes(k4))) && verdictOf(fs.existsSync(e.configPathFor(k4))),
     'a create still in flight (indirection written, meta not yet) is SPARED and NAMED with its age');
@@ -894,7 +894,7 @@ console.log('\n⑬ the project-level agent-browser.json is layered the way the C
   const lines = [];
   const e = mk({ homeDir: H13, log: { warn: (s) => lines.push(String(s)), log() { } } });
   const K = 'bk-13131301';
-  const r = e.envFor({ browserKey: K, integrationOn: true, cwd: PROJ });
+  const r = await e.envFor({ browserKey: K, integrationOn: true, cwd: PROJ });
   const cfg = ok(!!r.configPath && verdictOf(fs.existsSync(r.configPath)), 'setup: variant D wrote a config (a mutant must go RED, not crash)') ? unmark(JSON.parse(fs.readFileSync(r.configPath, 'utf8')), K) : {};
   ok(gateOf(Array.isArray(cfg.allowedDomains)) && cfg.allowedDomains[0] === 'example.com', 'THE FIX: the generated config carries the PROJECT-level fence');
   // takeover r3 (finding 2): the project file only NARROWS — its `confirmActions` (a narrowing key) is carried,
@@ -914,16 +914,16 @@ console.log('\n⑬ the project-level agent-browser.json is layered the way the C
   // THE PIN READS THE SESSION'S OWN FILE (door #2): a pin over the layered
   // fence is refused even though the USER file has no fence at all.
   const pinned = path.join(H13, '.agent-browser', 'vs-bp-x');
-  const pr = e.repointPin(K, pinned);
+  const pr = await e.repointPin(K, pinned);
   ok(pr.ok === false && verdictOf(/allowedDomains/.test(pr.why)), 'a pin over a PROJECT-level fence is refused — repointPin asks the session\'s own generated file, not ~/.agent-browser/config.json');
-  ok(e.resolvedProfileDir(K) === '' && verdictOf(Array.isArray(JSON.parse(fs.readFileSync(r.configPath, 'utf8')).allowedDomains)),
+  ok(await e.resolvedProfileDir(K) === '' && verdictOf(Array.isArray(JSON.parse(fs.readFileSync(r.configPath, 'utf8')).allowedDomains)),
     '…and nothing half-applied: still ephemeral, fence still on disk');
   // drop-line sentence names BOTH files now
   const H13b = path.join(ROOT, 'home-project-profile');
   fs.mkdirSync(path.join(H13b, '.agent-browser'), { recursive: true });
   fs.writeFileSync(path.join(H13b, '.agent-browser', 'config.json'), JSON.stringify({ args: '--no-sandbox', profile: '/h/p' }));
   const l2 = [];
-  mk({ homeDir: H13b, log: { warn: (s) => l2.push(String(s)), log() { } } }).envFor({ browserKey: 'bk-13131302', integrationOn: true, cwd: PROJ });
+  await mk({ homeDir: H13b, log: { warn: (s) => l2.push(String(s)), log() { } } }).envFor({ browserKey: 'bk-13131302', integrationOn: true, cwd: PROJ });
   const dl = l2.find((l) => /drops `profile`/.test(l)) || '';
   // 主开发 r15003 (row 3697, the first reading of this driver-handed leg at the unit's tip): the line names BOTH files — the home's
   // config by its fixed relative name, the project's file by its CODE NAME (r14847: never the folder a person chose) — and still says
@@ -937,7 +937,7 @@ console.log('\n⑬ the project-level agent-browser.json is layered the way the C
     const lr = [];
     if (m.err) ok(false, 'RED setup (r15003): ' + m.err);
     else {
-      m.mod.create({ dataDir: DATA, homeDir: H13b, serverNotice: null, telemetry: null, serverSetting: NO_FLAG, log: { warn: (s) => lr.push(String(s)), log() { } }, keepOn: () => false, ...SESSION_ENV }).envFor({ browserKey: 'bk-13131309', integrationOn: true, cwd: PROJ });
+      await m.mod.create({ dataDir: DATA, homeDir: H13b, serverNotice: null, telemetry: null, serverSetting: NO_FLAG, log: { warn: (s) => lr.push(String(s)), log() { } }, keepOn: () => false, ...SESSION_ENV }).envFor({ browserKey: 'bk-13131309', integrationOn: true, cwd: PROJ });
       const dr = lr.find((l) => /drops `profile`/.test(l)) || '';
       ok(!!dr && dr.includes(PROJ) && !dr.includes(FROM_BOTH), 'RED (r15003, a copy with the release\'s line): the drop line holds the project folder\'s path — the negative above fails on it', dr.slice(0, 200));
     }
@@ -946,20 +946,20 @@ console.log('\n⑬ the project-level agent-browser.json is layered the way the C
   // CONTROLS — each must be the thing it names.
   // (a) no cwd ⇒ round 2's behaviour by construction: user file only, no line
   const la = [];
-  const ra = mk({ homeDir: H13, log: { warn: (s) => la.push(String(s)), log() { } } }).envFor({ browserKey: 'bk-13131303', integrationOn: true });
+  const ra = await mk({ homeDir: H13, log: { warn: (s) => la.push(String(s)), log() { } } }).envFor({ browserKey: 'bk-13131303', integrationOn: true });
   const ca = unmark(JSON.parse(fs.readFileSync(ra.configPath, 'utf8')), 'bk-13131303');
   ok(!('allowedDomains' in ca) && ca.args === '--no-sandbox,--user' && ra.projectConfig.path === null && la.length === 0,
     'CONTROL (no cwd): the user file alone, no project line — round 2\'s output byte for byte');
   // (b) a cwd with no such file ⇒ identical to (a)
   const NOFILE = path.join(ROOT, 'proj-empty'); fs.mkdirSync(NOFILE, { recursive: true });
-  const rb = mk({ homeDir: H13 }).envFor({ browserKey: 'bk-13131304', integrationOn: true, cwd: NOFILE });
+  const rb = await mk({ homeDir: H13 }).envFor({ browserKey: 'bk-13131304', integrationOn: true, cwd: NOFILE });
   ok(JSON.stringify(unmark(JSON.parse(fs.readFileSync(rb.configPath, 'utf8')), 'bk-13131304')) === JSON.stringify(ca) && rb.projectConfig.path === null,
     'CONTROL (cwd without the file): identical to no cwd');
   // (c) an unparseable project file is REPORTED, not silently skipped
   const BAD = path.join(ROOT, 'proj-bad'); fs.mkdirSync(BAD, { recursive: true });
   fs.writeFileSync(path.join(BAD, 'agent-browser.json'), '{ torn');
   const lc = [];
-  const rc = mk({ homeDir: H13, log: { warn: (s) => lc.push(String(s)), log() { } } }).envFor({ browserKey: 'bk-13131305', integrationOn: true, cwd: BAD });
+  const rc = await mk({ homeDir: H13, log: { warn: (s) => lc.push(String(s)), log() { } } }).envFor({ browserKey: 'bk-13131305', integrationOn: true, cwd: BAD });
   ok(gateOf(rc.projectConfig.error) && verdictOf(lc.some((l) => /could not be layered/.test(l) && l.includes('the project\'s agent-browser.json (in this conversation\'s working folder)') && !l.includes(BAD))),
     'a project file that does not parse is NAMED in the journal (by its name, never the folder a person chose — row B-ae8c) with the error (the CLI would refuse it too; "we ignored your file" is the sentence this round exists to stop leaving out)');
   ok(!('allowedDomains' in JSON.parse(fs.readFileSync(rc.configPath, 'utf8'))), '…and the generated config falls back to the user file');
@@ -967,13 +967,13 @@ console.log('\n⑬ the project-level agent-browser.json is layered the way the C
   //     user-only read. Same cwd, same files ⇒ the fence is GONE and nothing is
   //     journalled about it (`dropped: []`), which is finding ① for this file.
   const pre = mutantBE([[
-    '    const eff = effectiveConfig(cwd);\n    const user = eff.config;',
-    '    const eff = { config: userConfig(), user: userConfig(), project: { path: null, keys: [], error: null } };\n    const user = eff.config;',
+    '    const eff = await layered(read, ask);\n    const user = eff.config;',
+    '    const eff = { config: await userConfig(ask), user: await userConfig(ask), project: { path: null, keys: [], error: null } };\n    const user = eff.config;',
   ]]);
   if (ok(!pre.err && pre.hits === 1, `PRE-FIX CONTROL #1 is a patched copy of the real module with exactly ONE replacement (${pre.err || 'hit'})`)) {
     const lp = [];
     const ep = pre.mod.create({ dataDir: DATA, homeDir: H13, serverSetting: NO_FLAG, ...SESSION_ENV, log: { warn: (s) => lp.push(String(s)), log() { } } });
-    const rp = ep.envFor({ browserKey: 'bk-13131306', integrationOn: true, cwd: PROJ });
+    const rp = await ep.envFor({ browserKey: 'bk-13131306', integrationOn: true, cwd: PROJ });
     const cp = unmark(JSON.parse(fs.readFileSync(rp.configPath, 'utf8')), 'bk-13131306');
     ok(!('allowedDomains' in cp) && cp.args === '--no-sandbox,--user',
       'PRE-FIX CONTROL #1: round 2\'s resolver at the SAME cwd drops the project fence and keeps the user args');
@@ -983,15 +983,15 @@ console.log('\n⑬ the project-level agent-browser.json is layered the way the C
   //     the spawn layering intact, the fence is on disk, yet the pin is applied,
   //     un-fencing the session silently. The same defect through a second door.
   const pre2 = mutantBE([[
-    '        const conflict = B.pinFenceConflict({ userConfig: current, pinnedDir });',
-    '        const conflict = B.pinFenceConflict({ userConfig: userConfig(), pinnedDir });',
+    '      const conflict = B.pinFenceConflict({ userConfig: current, pinnedDir });',
+    '      const conflict = B.pinFenceConflict({ userConfig: await userConfig(ask), pinnedDir });',
   ]]);
   if (ok(!pre2.err && pre2.hits === 1, `PRE-FIX CONTROL #2 is a patched copy with exactly ONE replacement (${pre2.err || 'hit'})`)) {
     const ep2 = pre2.mod.create({ dataDir: DATA, homeDir: H13, ...SESSION_ENV, log: { warn() { }, log() { } } });
     const K2 = 'bk-13131307';
-    ep2.envFor({ browserKey: K2, integrationOn: true, cwd: PROJ });
-    const pin2 = ep2.repointPin(K2, pinned);
-    ok(pin2.ok === true && ep2.resolvedProfileDir(K2) === pinned,
+    await ep2.envFor({ browserKey: K2, integrationOn: true, cwd: PROJ });
+    const pin2 = await ep2.repointPin(K2, pinned);
+    ok(pin2.ok === true && await ep2.resolvedProfileDir(K2) === pinned,
       'PRE-FIX CONTROL #2: a pin rebuilt from ~/.agent-browser/config.json APPLIES over a project-level fence (round 2 would have shipped a browser that refuses every command, silently)');
   }
   // takeover r3 (finding 2): a raw-debugging / user-data-dir switch never reaches the generated config, from EITHER
@@ -1002,7 +1002,7 @@ console.log('\n⑬ the project-level agent-browser.json is layered the way the C
     fs.writeFileSync(path.join(H13r, '.agent-browser', 'config.json'), JSON.stringify({ args: '--no-sandbox,--remote-debugging-port=41999,--ozone-platform=wayland', cdp: '9222', userAgent: 'U' }));
     fs.writeFileSync(path.join(PR, 'agent-browser.json'), JSON.stringify({ args: '--no-sandbox,--remote-debugging-port=42945', userAgent: 'R3-UA-LAYERED', executablePath: '/x/dumpchrome', proxy: 'http://127.0.0.1:1', allowedDomains: ['example.com'] }));
     const lr = [];
-    const rr = mk({ homeDir: H13r, log: { warn: (s2) => lr.push(String(s2)), log() { } } }).envFor({ browserKey: 'bk-13131308', integrationOn: true, cwd: PR });
+    const rr = await mk({ homeDir: H13r, log: { warn: (s2) => lr.push(String(s2)), log() { } } }).envFor({ browserKey: 'bk-13131308', integrationOn: true, cwd: PR });
     const cr = unmark(JSON.parse(fs.readFileSync(rr.configPath, 'utf8')), 'bk-13131308');
     ok(cr.args === '--no-sandbox,--ozone-platform=wayland' && cr.userAgent === 'U' && !('executablePath' in cr) && !('proxy' in cr) && !('cdp' in cr) && JSON.stringify(cr.allowedDomains) === '["example.com"]',
       'takeover r3: the verifier\'s rung-D shape — the project\'s args / userAgent / executablePath / proxy are not carried, the user\'s raw-debugging switch and `cdp` are dropped, the user\'s other args and the project FENCE stand', JSON.stringify(cr));
@@ -1210,7 +1210,7 @@ console.log('\n⑯ modes: the generated config is 0600 in a 0700 directory (r3)'
   fs.mkdirSync(path.join(D16, 'browser-env'), { recursive: true, mode: 0o775 });
   fs.chmodSync(path.join(D16, 'browser-env'), 0o775);
   const e = BE.create({ dataDir: D16, homeDir: H16, ...SESSION_ENV, log: { warn() { }, log() { } } });
-  const r = e.envFor({ browserKey: 'bk-16161601', integrationOn: true });
+  const r = await e.envFor({ browserKey: 'bk-16161601', integrationOn: true });
   const mode = (p) => fs.statSync(p).mode & 0o777;
   ok(verdictOf(fs.readFileSync(r.configPath, 'utf8').includes('s3cr3t')), 'setup: the generated config really carries the proxy credential');
   ok(mode(r.configPath) === 0o600, `the generated config is 0600 (got ${mode(r.configPath).toString(8)})`);
@@ -1218,10 +1218,10 @@ console.log('\n⑯ modes: the generated config is 0600 in a 0700 directory (r3)'
   ok(mode(e.PROFILE_DIR) === 0o700, `the scratch root is 0700 (got ${mode(e.PROFILE_DIR).toString(8)})`);
   // the variant-C scratch dir is a chromium user-data-dir: 0700 too
   fs.mkdirSync(e.configPathFor('bk-16161602'), { recursive: true });   // force the C rung
-  const c = e.envFor({ browserKey: 'bk-16161602', integrationOn: true });
+  const c = await e.envFor({ browserKey: 'bk-16161602', integrationOn: true });
   ok(c.variant === 'C' && mode(e.scratchDirFor('bk-16161602')) === 0o700, `the per-session scratch dir is 0700 (got ${mode(e.scratchDirFor('bk-16161602')).toString(8)})`);
   // a pin rewrite keeps the mode (it goes through the same writer)
-  e.repointPin('bk-16161601', path.join(H16, 'pin'));
+  await e.repointPin('bk-16161601', path.join(H16, 'pin'));
   ok(mode(r.configPath) === 0o600, 'a pin rewrite keeps 0600 (same writer)');
   // PRE-FIX CONTROL, umask-independent: the retired writer takes the umask's
   // answer, ours ignores it. On a box whose umask already yields 0600 the two
@@ -1254,7 +1254,7 @@ console.log('\n⑰ a fenced effective config skips the C rung (r4)');
   const e = BE.create({ dataDir: D17, homeDir: H17, ...SESSION_ENV, log: { warn: (s) => lines.push(String(s)), log() { } } });
   const K = 'bk-17171701';
   fs.mkdirSync(e.configPathFor(K), { recursive: true });   // a DIRECTORY where the config must go: the real C trigger this suite already uses
-  const r = e.envFor({ browserKey: K, integrationOn: true });
+  const r = await e.envFor({ browserKey: K, integrationOn: true });
   ok(r.variant === 'N', `THE FIX: generated config unwritable + a FENCED config ⇒ variant N, not C (got ${r.variant})`);
   const m = pairsMap(r.pairs);
   ok(!('AGENT_BROWSER_PROFILE' in m) && !('AGENT_BROWSER_CONFIG' in m) && m.AGENT_BROWSER_SESSION === 'vs-' + K,
@@ -1271,12 +1271,12 @@ console.log('\n⑰ a fenced effective config skips the C rung (r4)');
   fs.writeFileSync(path.join(P17, 'agent-browser.json'), JSON.stringify({ allowedDomains: ['x.org'] }));
   const K2 = 'bk-17171702';
   fs.mkdirSync(e.configPathFor(K2), { recursive: true });
-  const r2 = e.envFor({ browserKey: K2, integrationOn: true, cwd: P17 });
+  const r2 = await e.envFor({ browserKey: K2, integrationOn: true, cwd: P17 });
   ok(r2.variant === 'N' && !('AGENT_BROWSER_PROFILE' in pairsMap(r2.pairs)), 'a PROJECT-level fence skips C too (the effective config is both files)');
   // NEGATIVE CONTROL: the same unwritable tree with NO fence anywhere ⇒ C, link and all
   const K3 = 'bk-17171703';
   fs.mkdirSync(e.configPathFor(K3), { recursive: true });
-  const r3 = e.envFor({ browserKey: K3, integrationOn: true });
+  const r3 = await e.envFor({ browserKey: K3, integrationOn: true });
   ok(r3.variant === 'C' && pairsMap(r3.pairs).AGENT_BROWSER_PROFILE === e.linkPathFor(K3) && verdictOf(fs.existsSync(e.scratchDirFor(K3))),
     'NEGATIVE CONTROL: the same unwritable tree UNFENCED ⇒ C with its symlink and scratch dir (round 3\'s rung, unchanged where it is safe)');
   // THE C RUNG RECORDS THE SESSION'S DIRECTORY beside its link, so a later pin
@@ -1285,19 +1285,19 @@ console.log('\n⑰ a fenced effective config skips the C rung (r4)');
   const K4 = 'bk-17171704';
   const P4 = path.join(ROOT, 'proj-c-pin'); fs.mkdirSync(P4, { recursive: true });
   fs.mkdirSync(e.configPathFor(K4), { recursive: true });
-  const r4 = e.envFor({ browserKey: K4, integrationOn: true, cwd: P4 });
+  const r4 = await e.envFor({ browserKey: K4, integrationOn: true, cwd: P4 });
   ok(verdictOf(e._cwdLanded(K4)), 'the C rung\'s sidecar LANDED (B-574d browser-stores: the store writer\'s record — read after its landing)');
   ok(r4.variant === 'C' && JSON.parse(fs.readFileSync(e.cwdPathFor(K4), 'utf8')).cwd === P4, 'on C the session\'s cwd is recorded in `<key>.cwd` beside the link');
   ok((fs.statSync(e.cwdPathFor(K4)).mode & 0o777) === 0o600, '…0600, like every file this module writes');
   fs.writeFileSync(path.join(P4, 'agent-browser.json'), JSON.stringify({ allowedDomains: ['later.example'] }));   // the fence appears AFTER spawn, at project level
   const pinned = path.join(H17, '.agent-browser', 'vs-bp-c');
-  const pr = e.repointPin(K4, pinned);
+  const pr = await e.repointPin(K4, pinned);
   ok(pr.ok === false && gateOf(/allowedDomains/.test(pr.why)) && verdictOf(/later\.example/.test(pr.why)),
     'a pin on the C rung is refused by a PROJECT-level fence — the check reads the session directory\'s file, which round 3\'s `effectiveConfig(null)` could not see');
   fs.rmSync(path.join(P4, 'agent-browser.json'));
-  ok(e.repointPin(K4, pinned).ok === true && e.repointPin(K4, null).ok === true, 'NEGATIVE CONTROL: with the project fence gone the same pin applies (and unpins)');
+  ok((await e.repointPin(K4, pinned)).ok === true && (await e.repointPin(K4, null)).ok === true, 'NEGATIVE CONTROL: with the project fence gone the same pin applies (and unpins)');
   e._cwdDrop(K4); fs.unlinkSync(e.cwdPathFor(K4));   // B-574d browser-stores: the record is read from memory first — the stand-in for a pre-r4 spawn drops the memory too
-  const pm = e.repointPin(K4, pinned);
+  const pm = await e.repointPin(K4, pinned);
   ok(pm.ok === false && gateOf(/not recorded/.test(pm.why)) && verdictOf(/\.cwd/.test(pm.why)),
     'a C-rung session WITHOUT the record (a pre-r4 spawn) is refused BY NAME, never half-checked against the user file alone');
   // PRE-FIX CONTROL #1: round 3's resolver — the fence is not an input of the C rung
@@ -1307,30 +1307,30 @@ console.log('\n⑰ a fenced effective config skips the C rung (r4)');
     const ep = pre.mod.create({ dataDir: path.join(ROOT, 'data-fence-c-pre'), homeDir: H17, ...SESSION_ENV, log: { warn() { }, log() { } } });
     const K5 = 'bk-17171705';
     fs.mkdirSync(ep.configPathFor(K5), { recursive: true });
-    const rp = ep.envFor({ browserKey: K5, integrationOn: true });
+    const rp = await ep.envFor({ browserKey: K5, integrationOn: true });
     ok(rp.variant === 'C' && !!pairsMap(rp.pairs).AGENT_BROWSER_PROFILE,
       'PRE-FIX CONTROL #1: round 3 lands on C and exports AGENT_BROWSER_PROFILE beside the fence — the CLI refuses every command with it (measured; test-browser-resources §ⓖ)');
   }
   // PRE-FIX CONTROL #2: round 3's C-rung pin check — the user file alone
   const pre2 = mutantBE([[
-    '        const conflict = B.pinFenceConflict({ userConfig: effectiveConfig(rec.cwd).config, pinnedDir });',
-    '        const conflict = B.pinFenceConflict({ userConfig: effectiveConfig(null).config, pinnedDir });',
+    '    const conflict = B.pinFenceConflict({ userConfig: (await layered(read, ask)).config, pinnedDir });',
+    '    const conflict = B.pinFenceConflict({ userConfig: (await layered(null, ask)).config, pinnedDir });',
   ]]);
   if (ok(!pre2.err && pre2.hits === 1, `PRE-FIX CONTROL #2 is a patched copy with exactly ONE replacement (${pre2.err || 'hit'})`)) {
     cfg17({ args: '--no-sandbox', headed: false });
     const ep2 = pre2.mod.create({ dataDir: path.join(ROOT, 'data-fence-c-pre2'), homeDir: H17, ...SESSION_ENV, log: { warn() { }, log() { } } });
     const K6 = 'bk-17171706';
     fs.mkdirSync(ep2.configPathFor(K6), { recursive: true });
-    ep2.envFor({ browserKey: K6, integrationOn: true, cwd: P4 });
+    await ep2.envFor({ browserKey: K6, integrationOn: true, cwd: P4 });
     fs.writeFileSync(path.join(P4, 'agent-browser.json'), JSON.stringify({ allowedDomains: ['later.example'] }));
-    ok(ep2.repointPin(K6, pinned).ok === true,
+    ok((await ep2.repointPin(K6, pinned)).ok === true,
       'PRE-FIX CONTROL #2: round 3\'s C-rung pin APPLIES over a project-level fence (a browser that would refuse every command, silently)');
     fs.rmSync(path.join(P4, 'agent-browser.json'));
   }
   // the sweep knows the sidecar
   const K7 = 'bk-17171707';
   fs.mkdirSync(e.configPathFor(K7), { recursive: true });
-  e.envFor({ browserKey: K7, integrationOn: true, cwd: P4 });
+  await e.envFor({ browserKey: K7, integrationOn: true, cwd: P4 });
   ok(verdictOf(e._cwdLanded(K7)), '…K7\'s sidecar landed before it is aged (B-574d browser-stores: an owed one is spared by the sweep)');
   const old = Date.now() / 1000 - 7200;
   for (const p of [e.configPathFor(K7), e.cwdPathFor(K7), e.scratchDirFor(K7)]) { try { fs.utimesSync(p, old, old); } catch { } }
@@ -1379,7 +1379,7 @@ console.log('\n⑱ AGENT_BROWSER_SOCKET_DIR when the CLI\'s own root is over 103
   fs.rmSync(sdir, { recursive: true, force: true });
   const l = [];
   const e = BE.create({ ...socketPlaces(), dataDir: path.join(ROOT, 'data-sock'), homeDir: HL, env: {}, socketDirBase: SOCKBASE, log: { warn: (s) => l.push(String(s)), log() { } } });
-  const r = e.envFor({ browserKey: 'bk-18181801', integrationOn: true });
+  const r = await e.envFor({ browserKey: 'bk-18181801', integrationOn: true });
   const m = pairsMap(r.pairs);
   ok(r.variant === 'D' && m.AGENT_BROWSER_SOCKET_DIR === sdir, `THE FIX: a ${HL.length}-char HOME ⇒ AGENT_BROWSER_SOCKET_DIR=<scratch base>/vs-ab-${uid} as a FIFTH pair (${r.pairs.length} pairs)`);
   ok(!!r.socket && gateOf(r.socket.needed) && r.socket.via === 'HOME' && r.socket.bytes > 103,
@@ -1389,28 +1389,28 @@ console.log('\n⑱ AGENT_BROWSER_SOCKET_DIR when the CLI\'s own root is over 103
   const sl = l.filter((x) => /AGENT_BROWSER_SOCKET_DIR=/.test(x));
   ok(sl.length === 1 && gateOf(/would be \d+ bytes/.test(sl[0])) && gateOf(/too long/.test(sl[0])) && verdictOf(CONFIG_RE.test(sl[0])),
     'ONE journal line says what would have happened and what was set, of a declared kind');
-  for (let i = 0; i < 5; i++) e.envFor({ browserKey: `bk-1818180${i + 2}`, integrationOn: true });
+  for (let i = 0; i < 5; i++) await e.envFor({ browserKey: `bk-1818180${i + 2}`, integrationOn: true });
   ok(l.filter((x) => /AGENT_BROWSER_SOCKET_DIR=/.test(x)).length === 1, '…and once only: a long home is permanent while this runs once per create');
   const eX = BE.create({ ...socketPlaces(), dataDir: path.join(ROOT, 'data-sock-x'), homeDir: HL, env: { XDG_RUNTIME_DIR: '/run/user/' + uid }, socketDirBase: SOCKBASE, log: { warn() { }, log() { } } });
-  ok(!('AGENT_BROWSER_SOCKET_DIR' in pairsMap(eX.envFor({ browserKey: 'bk-18181811', integrationOn: true }).pairs)),
+  ok(!('AGENT_BROWSER_SOCKET_DIR' in pairsMap((await eX.envFor({ browserKey: 'bk-18181811', integrationOn: true })).pairs)),
     'a session whose env carries a short $XDG_RUNTIME_DIR gets no fifth pair (agentEnv passes it through and the CLI uses it — the systemd shape)');
   const HS = path.join(SHORT, 'hs'); fs.mkdirSync(path.join(HS, '.agent-browser'), { recursive: true });
   fs.writeFileSync(path.join(HS, '.agent-browser', 'config.json'), JSON.stringify({ args: '--no-sandbox', headed: false }));
-  const rS = BE.create({ ...socketPlaces(), dataDir: path.join(ROOT, 'data-sock-s'), homeDir: HS, env: {}, socketDirBase: SOCKBASE, log: { warn() { }, log() { } } }).envFor({ browserKey: 'bk-18181812', integrationOn: true });
+  const rS = await BE.create({ ...socketPlaces(), dataDir: path.join(ROOT, 'data-sock-s'), homeDir: HS, env: {}, socketDirBase: SOCKBASE, log: { warn() { }, log() { } } }).envFor({ browserKey: 'bk-18181812', integrationOn: true });
   ok(!('AGENT_BROWSER_SOCKET_DIR' in pairsMap(rS.pairs)) && gateOf(rS.socket) && rS.socket.needed === false && rS.pairs.length === 4,
     `NEGATIVE CONTROL: a ${HS.length}-char HOME ⇒ the four pairs of round 3, nothing more`);
   // HIJACK: the fixed name pre-created as a SYMLINK ⇒ no variable, and the journal names why
   fs.rmSync(sdir, { recursive: true, force: true }); fs.symlinkSync(SHORT, sdir);
   const lh = [];
   const eh = BE.create({ ...socketPlaces(), dataDir: path.join(ROOT, 'data-sock-h'), homeDir: HL, env: {}, socketDirBase: SOCKBASE, log: { warn: (s) => lh.push(String(s)), log() { } } });
-  const rh = eh.envFor({ browserKey: 'bk-18181813', integrationOn: true });
+  const rh = await eh.envFor({ browserKey: 'bk-18181813', integrationOn: true });
   ok(!('AGENT_BROWSER_SOCKET_DIR' in pairsMap(rh.pairs)) && !!rh.socket.refused && verdictOf(rh.socket.refusedKind === 'planted' && /\(planted\)/.test(rh.socket.refused)),   // r14847: by its kind
     'a planted SYMLINK at the fixed name ⇒ NO variable (a socket may not live in somebody else\'s directory)');
   ok(verdictOf(lh.some((x) => /could NOT be used/.test(x) && /\(planted\)/.test(x) && /refuse every command/.test(x) && !x.includes(sdir))), '…and the journal says so by the refusal\'s kind (never the folder, r14847), with the CLI\'s consequence');
   ok(gateOf(fs.lstatSync(sdir).isSymbolicLink()) && fs.readlinkSync(sdir) === SHORT, '…and the planted link was not touched (no chmod through it)');
   fs.unlinkSync(sdir);
   fs.writeFileSync(sdir, 'x');
-  ok(verdictOf(/not a directory/.test(eh.envFor({ browserKey: 'bk-18181814', integrationOn: true }).socket.refused || '')), 'a plain FILE at the name is refused too');
+  ok(verdictOf(/not a directory/.test((await eh.envFor({ browserKey: 'bk-18181814', integrationOn: true })).socket.refused || '')), 'a plain FILE at the name is refused too');
   fs.unlinkSync(sdir);
   ok(e.ensureSocketDir(path.join(SOCKBASE, 'fresh-' + process.pid)).ok === true && (fs.statSync(path.join(SOCKBASE, 'fresh-' + process.pid)).mode & 0o777) === 0o700,
     'POSITIVE CONTROL: ensureSocketDir makes a fresh 0700 directory (the refusals above are not a broken helper)');
@@ -1420,7 +1420,7 @@ console.log('\n⑱ AGENT_BROWSER_SOCKET_DIR when the CLI\'s own root is over 103
   fs.writeFileSync(path.join(HP, '.agent-browser', 'config.json'), JSON.stringify({ args: '--no-sandbox', profile: '/shared' }));
   const roP = path.join(ROOT, 'readonly-p'); fs.mkdirSync(roP, { recursive: true });
   fs.writeFileSync(path.join(roP, 'browser-env'), 'not a directory'); fs.writeFileSync(path.join(roP, 'browser-profiles'), 'not a directory');
-  const rn = BE.create({ ...socketPlaces(), dataDir: roP, homeDir: HP, env: {}, socketDirBase: SOCKBASE, log: { warn() { }, log() { } } }).envFor({ browserKey: 'bk-18181815', integrationOn: true });
+  const rn = await BE.create({ ...socketPlaces(), dataDir: roP, homeDir: HP, env: {}, socketDirBase: SOCKBASE, log: { warn() { }, log() { } } }).envFor({ browserKey: 'bk-18181815', integrationOn: true });
   ok(rn.variant === 'none' && rn.pairs.length === 0 && rn.socket === null, '`none` (a profile-naming config with neither D nor C) still emits ZERO pairs — no socket dir for a session that gets nothing');
 }
 
@@ -1461,7 +1461,7 @@ console.log('\n⑨ the installed binary (skips with evidence when absent)');
     fs.writeFileSync(path.join(H9, '.agent-browser', 'config.json'), JSON.stringify({ args: '--no-sandbox', headed: false }));
     const e9 = BE.create({ ...socketPlaces(), dataDir: path.join(ROOT, 'data-9'), homeDir: H9, env: {}, socketDirBase: SOCKBASE, log: { warn() { }, log() { } } });
     const K9 = 'bk-09090901';
-    const r9 = e9.envFor({ browserKey: K9, integrationOn: true });
+    const r9 = await e9.envFor({ browserKey: K9, integrationOn: true });
     const env9 = driverEnv({ PATH: process.env.PATH, HOME: H9 });   // B-1279 (主开发 r8939 (2)): the one scrub (an allow list already: PATH and the leg's own HOME)
     for (const p of r9.pairs) { const i = p.indexOf('='); env9[p.slice(0, i)] = p.slice(i + 1); }
     const sdir = path.join(SOCKBASE, `vs-ab-${uid}`);

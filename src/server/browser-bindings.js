@@ -102,7 +102,6 @@ const FILE_NAME = 'bindings.json';
 const DIR_REL = 'browser-env';           // the same directory browser-env.js owns (its ENV_DIR)
 const MAX_BINDINGS = 4096;
 const FILE_MODE = 0o600;
-const DIR_MODE = 0o700;
 const KEY_RE = /^bk-[0-9a-f]{8}$/;
 const REFUSAL_METRIC = 'browser-binding-move-refused';
 const SHARE_METRIC = 'browser-binding-share-refused';   // r7: a NEW conversation offered a key another one holds
@@ -127,7 +126,6 @@ const HELD = new Map();   // file → { hold, dataDir, rebuilding, recovered } �
 // lands later would have let the next record drop the last one (a lost update) and the refusals judge old bytes; the document is
 // what every reader and every refusal now judges. file → { state: 'ok' | 'absent', doc }
 const DOCS = new Map();
-const DIRS_MADE = new Set();   // the folder made (its mode checked) once a process, never at every write
 const writerOf = () => require('../store-writer.js').storeWriter();
 const LIFT_LISTENERS = new Map();   // r3786: file → Set of fns heard after the file's lift (read again, or rebuilt) — the kept store's reconcile
 /** r3786: hear `file`'s lifts → the function that stops hearing them */
@@ -147,9 +145,7 @@ const META_SRC = "const fs=require('fs'),p=require('path');const d=process.argv[
  *  memory and the writer retries (said once by the writer's own words). */
 function handWrite(file, obj, log = console) {
   DOCS.set(file, { state: 'ok', doc: obj });
-  const dir = path.dirname(file);
-  if (!DIRS_MADE.has(dir)) { fs.mkdirSync(dir, { recursive: true, mode: DIR_MODE }); try { if ((fs.statSync(dir).mode & 0o777) !== DIR_MODE) fs.chmodSync(dir, DIR_MODE); } catch { } DIRS_MADE.add(dir); }
-  const W = writerOf();
+  const W = writerOf();   // its folder: made 0700 on the writer's thread where it is missing (`makeDir`); one that stands is set to it by each start (browser-env's ensureDirs) — nothing on the loop (row B-f36a)
   W.dirty(file, { name: 'browser-bindings.write', rank: 0, mode: FILE_MODE, makeDir: true,
     produce: () => {
       const H = HELD.get(file); if (H && H.hold.held()) throw Object.assign(new Error(`${FILE_NAME} is held (its read failed) — nothing is written over it until it reads`), { code: 'EHELD' });
