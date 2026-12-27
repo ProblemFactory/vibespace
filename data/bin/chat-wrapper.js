@@ -464,12 +464,12 @@ function noteConvId(id, { cleared = false } = {}) {
 /** THE PROGRAM GOES ON WITH ANOTHER CONVERSATION (row B-3a40, 主开发 r18376: «the words of the old conversation stay with the old one»): a clear, a plan
  *  accepted with a fresh start (`conversation_reset`), or a later id of the same program. What was handed in the one that is left STAYS with it, in its
  *  file, with its pictures: opened from the list it draws them, and the window of the next one never does. Only a message still on its way into the living
- *  program goes along, handed or held here, for its fate is told here. EACH RECORD STANDS WITH ONE CONVERSATION (PLACES). The file of the one that is left is
+ *  program goes along, handed or held here, or one of which nobody knows whether it came (`doubts`, B-4f35), for its fate is told here. EACH RECORD STANDS WITH ONE CONVERSATION (PLACES). The file of the one that is left is
  *  told FIRST: what goes along stands open there, marked `crossed` (neither transcript's silence proves anything of it). Then its picture is named beside the
  *  next one (a sync, or a copy, of each: a wrapper killed meanwhile has told of the clear there), it is written there, and it ends in the file of the
  *  one before once that write stood. Where its picture finds no room beside the next one it stays with the one before, words and picture, and its fate is told
  *  there. What a file did not take is tried again at every later write and at this wrapper's end. */
-const onTheirWay = () => new Set([...startingCopies.map((msgId) => ({ msgId })), ...handed, ...promptQueue, writingJump, jumpAwait, jumpAct && jumpAct.entry, jumpRestart && jumpRestart.entry].filter(Boolean).map((x) => x.msgId));
+const onTheirWay = () => new Set([...startingCopies.map((msgId) => ({ msgId })), ...handed, ...promptQueue, writingJump, jumpAwait, jumpAct && jumpAct.entry, jumpRestart && jumpRestart.entry].filter(Boolean).map((x) => x.msgId).concat([...doubts.keys()]));
 function leaveRecords(next) {
   const left = recordsName(), from = picturesDirOf(left), to = picturesDirOf(next), going = onTheirWay(), along = [];
   handedDue = false;   // what a Stop still owed the one that is left goes with this write of its file
@@ -1018,7 +1018,7 @@ function doubtsSaid() {
 }
 /** the record of one that had opened a turn: a message handed into one has its own already */
 function keepDoubt(d, via) {
-  const c = copies.get(d.id), line = c ? c.line : copyLineOf(lineOf(d.line), d.id, new Date(d.at).toISOString(), d.uuid || null), { copy, note } = keptCopyOf(line);
+  const c = copies.get(d.id), line = c ? c.line : copyLineOf(lineOf(d.line), d.id, new Date(d.at).toISOString(), d.uuid || null), { copy, note } = keptCopyOf(line, d.id);
   if (note) log(`handed records: ${d.id}: ${note}`);
   if (!c) KC.dropFiles(KEPT_DIR, unnamedNow(KC.namesToDrop(line, [...copies.values()].filter((x) => !x.settled).map((x) => x.line))));
   HR.set(d.id, { msgId: d.id, cliUuid: d.uuid || null, copy, cli: null, state: 'handed', at: d.at, settledAt: 0, via });

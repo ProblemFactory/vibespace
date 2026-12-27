@@ -33,6 +33,8 @@
 //  ㉖ a goal set while a turn runs: that turn goes on over a drop, and what is held waits for its end · RED: it goes into it, in the middle of a long tool
 //  ㉗ that machine counts in time that it did not come: it goes again, and a tool result from before the drop makes it no «Steered» · RED
 //  ㉘ marked, then named by the answer to a Stop: that Stop kept it, and it is read with the next answered turn · RED: «Steered»
+//  ㉙ the conversation is cleared (row B-3a40): one in doubt goes along with its photo, before the mark and after it, and what becomes of it is told in the next one; so does the lost /clear itself · RED, each: it stays with the one before, for good
+//  ㉚ the disk has no room as the mark is written at the conversation's end: the last write behind it brings it · RED (that write before it): nothing in the history
 // A scene waits for what happened, never for a time; what must not come is given a moment (HOLD). One that does not form is one red line by that name.
 // Run: node scripts/test-wrapper-link-doubt.mjs
 import './scratch.mjs';
@@ -89,6 +91,11 @@ const RED_COUNTED = red('counted', [['  for (const d of doubts.values()) if (d.o
 const FIRST = "openers = [BEGUN];   // B-4f35: its first word", RED_FIRST = red('first', [[FIRST, ';']]), RED_HOOK = red('hook', [['  if (promptHooks.size) { armDoubts(); return; }\n', '']]), RED_STILL = red('still', [['|| Array.isArray(still);', ';']]);
 const NONAMES = '(!d.uuid || !initNamesSeen) && !handed.length', RED_NONAMES = red('no-names', [[NONAMES, '!d.uuid && !handed.length']]), RED_NONAMES2 = red('no-names-yet', [['if (d.uuid && initNamesSeen) d.opens = false;', 'if (d.uuid) d.opens = false;']], WAITS), RED_COMMAND = red('command', [['(isCommandFrame(lineOf(r.line)) ? null : unanswered(r, !mayRun))', 'unanswered(r, !mayRun)']]);
 const SLOWER = anchored(anchored(SRC, 'const delay = [1000, 2000, 5000, 10000, 30000]', 'const delay = [1500, 1500, 1500, 1500, 1500]', 'a pause between two links'), 'const DOUBT_MS = 2000,', 'const DOUBT_MS = 1000,', '…that is longer than the wait'), CW_SLOWER = copy(SLOWER, 'slower'), RED_DOWN = red('down', [['  clearTimeout(doubtsDue); doubtsDue = null;   // B-4f35: no link stands', '  // B-4f35: no link stands']], SLOWER);
+// a disk that does not take one write of the records' file: while the file `sick` is there, taken away with that write
+const once = "if (fs.existsSync(process.env.LD_DIR + '/sick')) { fs.unlinkSync(process.env.LD_DIR + '/sick'); throw Object.assign(new Error('no room'), { code: 'ENOSPC' }); } ", INTO = '  try { renameSynced(tmp, file, text,', NOROOM = [INTO, INTO.replace('try { ', `try { ${once}`)];
+const LAST = SRC.split('\n').find((l) => l.startsWith('  if (PLACES.size || ')) + '\n', ENDS = '  if (OFFSET_MODE) {   // …and those that went and that no word answered';
+const CW_FULL = red('full', [NOROOM]), RED_FIRST_WRITE = red('first-write', [NOROOM, [LAST, ''], [ENDS, LAST + ENDS]]);
+const STAYS = ['.map((x) => x.msgId).concat([...doubts.keys()]));', '.map((x) => x.msgId));'], RED_STAYS = red('stays', [STAYS]), RED_STAYS2 = red('stays-waits', [STAYS], WAITS);
 const RED_BACK = red('back', [["if (f.by === 'unread' || f.by === 'exit') for (const it of", 'if (false) for (const it of']]);
 
 // ── the stand-in link: `out` is the program's output (the leg writes it), `in` what the program was given, `eaten` what the link swallowed, `err` what the link says beside its own words. The n-th link: `up.n` it has begun (in it: the names it was
@@ -104,7 +111,7 @@ const t = setInterval(() => {
 }, 5);`;
 const LINK_FILE = path.join(T, 'link.cjs'); fs.writeFileSync(LINK_FILE, LINK);   // a file, never `-e`: the wrapper lays its own flags behind the command
 const AGENT = '[agentd-attach] attached sid=x pid=1 existing=true offset=0', KEEPER = '[keeper] attached sid=x', MUTE = '', HASTY = ['ServerAliveInterval=0.05'];   // `HASTY`: a link that says nothing is taken for one of an older VibeSpace after 0.3 s, not after 90 (SILENT_MS)
-const CONV = 'c0ffee00-0000-4000-8000-000000000001', U = (id) => 'e2e00000-0000-4000-8000-' + Buffer.from(id.padStart(6, '0')).toString('hex');
+const CONV = 'c0ffee00-0000-4000-8000-000000000001', NEXT_ID = 'c0ffee00-0000-4000-8000-000000000002', U = (id) => 'e2e00000-0000-4000-8000-' + Buffer.from(id.padStart(6, '0')).toString('hex');
 const said = (id, more = {}, text = 'the words of ' + id) => J({ uuid: U(id), type: 'user', message: { role: 'user', content: [{ type: 'text', text }] }, webui_msg_id: id, ...more }), steer = { webui_steer: true }, bare = { uuid: undefined };
 const state = (s) => ({ type: 'system', subtype: 'session_state_changed', state: s }), init = (...ids) => ({ type: 'system', subtype: 'init', session_id: CONV, ...(ids.length ? { user_message_uuids: ids.map(U) } : {}) });
 const RESULT = { type: 'result', subtype: 'success', is_error: false, session_id: CONV }, TOOL = { type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't1', content: 'done' }] } }, SPOKE = { type: 'assistant', message: { id: 'msg_1', role: 'assistant', model: 'm', content: [{ type: 'text', text: 'on it' }] } };
@@ -124,7 +131,7 @@ const scene = async (wrapper, word, run, more = []) => {
   w.stdout.on('data', (x) => { part += x; for (let i; (i = part.indexOf('\n')) >= 0; part = part.slice(i + 1)) { try { recs.push(JSON.parse(part.slice(0, i))); } catch { } } }); w.stderr.on('data', () => { }); w.stdin.on('error', () => { });
   const hand = () => recs.filter((r) => r.type === 'input_handover').map((r) => `${r.state} ${r.msg_ids.join('+')}${r.via && r.via !== 'enter' ? ' ' + r.via : ''}`), has = (file, id) => text(file).includes(`"${id}"`);
   const S = {
-    recs, hand, text, journal: () => text('chat-wrapper.log'), tells: (l) => fs.appendFileSync(at('err'), l + '\n'), mark: (n) => fs.writeFileSync(at(n), ''), clear: (n) => fs.unlinkSync(at(n)), ended: () => until(() => w.exitCode !== null),
+    recs, hand, text, journal: () => text('chat-wrapper.log'), tells: (l) => fs.appendFileSync(at('err'), l + '\n'), mark: (n) => fs.writeFileSync(at(n), ''), clear: (n) => fs.unlinkSync(at(n)), ended: () => until(() => w.exitCode !== null), healed: () => !fs.existsSync(at('sick')),
     type: (id, line) => { typed.push(id); w.stdin.write(line + '\n'); }, raw: (o) => w.stdin.write(J(o) + '\n'),
     /** given, and it came as far as the link: to the program, or swallowed */
     gives: async (id, line, eaten = false) => { S.type(id, line); return until(() => has(eaten ? 'eaten' : 'in', id)); },
@@ -139,13 +146,14 @@ const scene = async (wrapper, word, run, more = []) => {
   const mm = createMessageManager('claude', 'ld-' + seq), ops = []; mm.onOp((o) => ops.push(o)); for (const id of typed) if (id !== 'probe') mm.processLive(adapter.formatChatInput('the words of ' + id, id, {}).userMsg);
   for (const r of recs) if (!r.type.startsWith('_')) mm.processLive(r);   // (those are the hub's own, no part of a conversation)
   const bubble = (id) => { const m = mm.messages.find((x) => x.webuiMsgId === id); return m ? `${m.queueState || 'none'}${'doubt' in m ? ' ' + m.doubt : ''}` : null; };
-  await HANDED.warm([CONV], { dir: d }); const kept = HANDED.recordsFor([CONV], { dir: d });
-  const drawn = (opts) => HANDED.drawnFor(kept, opts).map(({ rec }) => { const m = createMessageManager('claude', 'ld-h'); m.convertHistory([rec]); const b = m.messages.find((x) => x.webuiMsgId === rec.msgId); return b ? `${rec.msgId} ${b.queueState}${b.doubt ? ' ' + b.doubt : ''}${J(b.content).includes('the words of ' + rec.msgId) ? '' : ' (no words)'}` : 'none'; }).join();
+  await HANDED.warm([CONV, NEXT_ID], { dir: d }); const kept = HANDED.recordsFor([CONV], { dir: d }), went = HANDED.recordsFor([NEXT_ID], { dir: d });   // …and of the conversation that began with a clear
+  const photo = (recs) => HANDED.drawnFor(recs).map(({ rec }) => (rec.message.content.find((b) => b.type === 'image') || { source: {} }).source.data || 'gone').join();
+  const drawn = (opts, recs = kept) => HANDED.drawnFor(recs, opts).map(({ rec }) => { const m = createMessageManager('claude', 'ld-h'); m.convertHistory([rec]); const b = m.messages.find((x) => x.webuiMsgId === rec.msgId); return b ? `${rec.msgId} ${b.queueState}${b.doubt ? ' ' + b.doubt : ''}${J(b.content).includes('the words of ' + rec.msgId) ? '' : ' (no words)'}` : 'none'; }).join();
   const ring = createMessageManager('claude', 'ld-b'); ring.convertHistory(text('s.buf').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return {}; } }).filter((r) => r.type && !r.type.startsWith('_'))); const inRing = (id) => { const m = ring.messages.find((x) => x.webuiMsgId === id); return m ? `${m.queueState || 'none'}${m.doubt ? ' ' + m.doubt : ''}` : null; };
   /** that copy as a hub that starts anew reads it: its picture's bytes, and how long its text is */
   const whole = async (id) => { const b = text('s.buf'), l = copyIn(b, id); return l ? KC.resolveRecord(JSON.parse(l), await KC.preload(d, 's', b)).message.content.map((x) => (x.type === 'image' ? x.source.data || 'gone' : x.text.length)).join() : 'no copy'; };
   const back = recs.filter((r) => r.type === 'queue_dropped').flatMap((r) => (r.items || []).map((x) => x.msgId)).join();
-  return { f, inRing, whole, early: S.early, back, idle: recs.filter((r) => r.webui_unsent === true).length, hand: hand().join(', '), got: [...text('in').matchAll(/"webui_msg_id":"(\w+)"/g)].map((m) => m[1]).join(), bubble, ops, kept, stopped: drawn({}), restarted: drawn({ liveSince: 1 }), tail: text('chat-wrapper.log').split('\n').filter((l) => /input |link|exited/.test(l)).slice(-6).map((l) => l.slice(25, 220)) };
+  return { f, inRing, whole, early: S.early, back, idle: recs.filter((r) => r.webui_unsent === true).length, hand: hand().join(', '), got: [...text('in').matchAll(/"webui_msg_id":"(\w+)"/g)].map((m) => m[1]).join(), bubble, ops, kept, stopped: drawn({}), restarted: drawn({ liveSince: 1 }), went: drawn({}, went), photos: [photo(kept), photo(went)], tail: text('chat-wrapper.log').split('\n').filter((l) => /input |link|exited/.test(l)).slice(-6).map((l) => l.slice(25, 220)) };
 };
 const MARKED = (id) => `unconfirmed ${id} link`;
 
@@ -216,6 +224,11 @@ const goesAgain = async (S) => {
 const stopNamed = async (S) => { S.raw(STOP); const stopped = await until(() => S.text('in').includes('"interrupt"')); return { stopped, named: await S.says(STILL, RESULT), follows: await S.says(state('running'), init('h1'), RESULT, state('idle')), next: await S.says(...ITSELF) }; };
 /** a command; the link drops, that nobody can count is known, and a message is handed over; then the compaction's word */
 const compactsLate = async (S) => { const f = { given: await S.gives('c1', C1) }; f.again = await S.drops(1); f.gone = await until(() => /counts as gone/.test(S.journal())); S.type('h1', said('h1', steer)); f.handed = await S.comes('handed h1'); f.on = await S.says(...COMPACTS, RESULT, state('running'), init('h1'), SPOKE, RESULT, state('idle')); f.over = await over(S, 2); return f; };
+/** a typed /clear and the next conversation's first line; there the program goes on (`words`) · the lost one is that /clear */
+const nextInit = (...ids) => ({ ...init(...ids), session_id: NEXT_ID }), CLEAR = [state('running'), { type: 'conversation_reset', session_id: CONV, new_conversation_id: NEXT_ID, trigger: 'clear' }, nextInit(), RESULT, state('idle')];
+const cleared = (...words) => async (S) => ({ over: await S.says(RESULT, state('idle')), clear: await S.gives('c1', said('c1', bare, '/clear')), next: await S.says(...CLEAR), ...(words.length ? { goesOn: await S.says(...words) } : {}) }), RUNS_THERE = [life('h1', 'queued'), state('running'), life('h1', 'started'), nextInit('h1'), SPOKE, RESULT, state('idle')];
+const clearLost = async (S) => ({ given: await S.gives('c1', said('c1', bare, '/clear')), again: await S.drops(1), marked: await S.comes(MARKED('c1')), next: await S.says(...CLEAR) });
+const sickly = (run) => async (S) => { S.mark('sick'); const f = await run(S); return { ...f, refused: await until(() => S.healed()) }; };
 const STILL = { type: 'control_response', response: { subtype: 'success', request_id: 'stop1', response: { still_queued: [U('h1')] } } };
 const COMPACTS = [{ type: 'system', subtype: 'status', status: 'compacting' }], ANSWERS = [init(), SPOKE], hook = (st) => ({ type: 'system', subtype: 'hook_' + st, hook_id: 'k1', hook_event: 'UserPromptSubmit' });
 const hooked = (ms) => async (S) => { const f = { given: await S.gives('a1', said('a1')) }; owes(S, hook('started')); f.again = await stands(S); await S.comes(MARKED('a1'), ms); f.runs = await S.says(hook('response'), state('running'), life('a1', 'queued'), init('a1'), SPOKE, RESULT, state('idle')); return f; };
@@ -247,6 +260,9 @@ const PLAN = Object.entries({
   s18: [CW, AGENT, lateWord(), HASTY], r18: [RED_ANSWER, AGENT, lateWord(false), HASTY], s19: [CW, AGENT, owedTurn()], r19: [RED_OWED, AGENT, owedTurn(LONG)],
   s20: [CW, AGENT, inTime(false)], r20: [RED_COUNTED, AGENT, inTime(false)], s20r: [CW, AGENT, inTime(true)], r20r: [RED_PHASE, AGENT, inTime(true)], s21: [CW, KEEPER, spoke('c1', C1, COMPACTS, HOLD)], r21: [RED_FIRST, KEEPER, spoke('c1', C1, COMPACTS, LONG)], s21a: [CW, KEEPER, spoke('a1', said('a1'), ANSWERS, HOLD)], r21a: [RED_FIRST, KEEPER, spoke('a1', said('a1'), ANSWERS, LONG)], s21c: [CW_WAITS, KEEPER, compactsLate], r21c: [RED_COMPACT, KEEPER, compactsLate],
   s22: [CW, KEEPER, hooked(HOLD)], r22: [RED_HOOK, KEEPER, hooked(LONG)], s22q: [CW, KEEPER, stopNames(HOLD)], r22q: [RED_STILL, KEEPER, stopNames(LONG)], s23: [CW_SLOWER, KEEPER, twice], r23: [RED_DOWN, KEEPER, twice], s24: [CW, AGENT, lateNone, HASTY], r24: [RED_BACK, AGENT, lateNone, HASTY],
+  s29: [CW_WAITS, KEEPER, handedIn({ eaten: true, mark: false, ms: 0, line: full('h1', steer) }, then(cleared(), (S) => over(S, 2).then((v) => ({ end: v }))))], r29: [RED_STAYS2, KEEPER, handedIn({ eaten: true, mark: false, ms: 0, line: full('h1', steer) }, then(cleared(), (S) => over(S, 2).then((v) => ({ end: v }))))],
+  s29m: [CW, KEEPER, handedIn({ eaten: true, line: full('h1', steer) }, cleared())], s29n: [CW, KEEPER, handedIn({}, cleared(...RUNS_THERE))], r29n: [RED_STAYS, KEEPER, handedIn({}, cleared(...RUNS_THERE))], s29c: [CW, KEEPER, clearLost], r29c: [RED_STAYS, KEEPER, clearLost],
+  s30: [CW_FULL, KEEPER, sickly(ends('a1', said('a1')))], r30: [RED_FIRST_WRITE, KEEPER, sickly(ends('a1', said('a1')))],
   s26: [CW, KEEPER, goalMid(HOLD)], r26: [RED_RUNS, KEEPER, goalMid(LONG)], s27: [CW, AGENT, goesAgain], r27: [RED_RODE_ON, AGENT, goesAgain], s28: [CW, KEEPER, handedIn({}, stopNamed)], r28: [RED_STOPS, KEEPER, handedIn({}, stopNamed)],
 });
 await Promise.all(Array.from({ length: 16 }, async () => { for (let next; (next = PLAN.shift());) { const [k, [w, word, run, more]] = next, t = Date.now(); X[k] = await scene(w, word, run, more); took[k] = Date.now() - t; } }));   // sixteen at a time
@@ -328,6 +344,14 @@ ok(is(X.s24, MARKED('a1'), '') && X.s24.back === 'a1' && X.s24.stopped === '' &&
 ok(is(X.s26, '', 'm0,b1') && X.s26.early === false && X.s26.idle === 0 && X.r26.early === true, '㉖ a goal set while a turn runs, then a drop: nothing goes before that turn is over, and nobody says that it is · RED: the held one goes into it', [X.s26.early, brief(X.s26), X.r26.early, brief(X.r26)]);
 ok(is(X.s27, 'handed h1', 'm0,h1') && is(X.r27, 'handed h1, landed h1', 'm0,h1'), '㉗ it did not come and goes again: a tool result from before the drop says nothing of it · RED: «Steered» at the next word', [brief(X.s27), brief(X.r27)]);
 ok(is(X.s28, `handed h1, ${MARKED('h1')}, kept h1 link, landed h1 after-stop`, 'm0,h1') && X.r28.hand === `handed h1, ${MARKED('h1')}, handed h1 link, landed h1`, "㉘ marked, then named by a Stop's answer: that Stop kept it, and the next answered turn has read it · RED: «Steered»", [brief(X.s28), brief(X.r28)]);
+const both = (r) => ({ ...brief(r), went: r.went, photos: r.photos.map((x) => x.slice(0, 40)) });
+ok(X.s29.hand === `handed h1, ${MARKED('h1')}` && X.s29.stopped === '' && X.s29.went === 'h1 unconfirmed link' && X.s29.photos[1] === PNG, '㉙ the conversation is cleared inside the two seconds, and ends: the message is «Not confirmed» in the one that began, with its photo, and not in the one before', both(X.s29));
+ok(X.r29.stopped === 'h1 unconfirmed' && X.r29.went === 'h1 unconfirmed link', 'RED ㉙ (it stays with the one before): it stands in both', both(X.r29));
+ok(X.s29m.stopped === '' && X.s29m.went === 'h1 unconfirmed link' && X.s29m.photos[1] === PNG, '㉙ …cleared behind the mark: the same', both(X.s29m));
+ok(X.s29n.hand === `handed h1, ${MARKED('h1')}, handed h1 link, own-turn h1` && X.s29n.stopped === '' && X.s29n.went === '' && X.s29n.bubble('h1') === 'none', '㉙ …and there the program names it and runs it: nothing of it is left in either', both(X.s29n));
+ok(X.r29n.stopped === 'h1 unconfirmed link' && X.r29n.went === '', 'RED ㉙ (it stays with the one before): «Not confirmed» there for good, and it ran', both(X.r29n));
+ok(X.s29c.hand === `${MARKED('c1')}, own-turn c1 link` && X.s29c.stopped === '' && X.s29c.went === '' && X.r29c.stopped.startsWith('c1 unconfirmed link'), '㉙ …the lost /clear itself, marked, and then it clears: nothing of it is left · RED: in the one before, for good', [both(X.s29c), both(X.r29c)]);
+ok(X.s30.stopped === 'a1 unconfirmed' && X.r30.hand === X.s30.hand && X.r30.stopped === '', '㉚ no room on the disk as the mark is written at the end: the last write behind it brings it · RED (that write before the mark): nothing of it in the history', [both(X.s30), both(X.r30)]);
 // ㉕ the last message that the agent has read, for a rewind
 const CUT = 'src/rewind-cut.js', { lastSeenIdOf } = require(path.join(REPO, CUT)), LIST = [{ role: 'user', uuid: 'u1' }, { role: 'user', uuid: 'u2', queueState: 'unconfirmed', doubt: 'link' }];
 const seenRed = MUT.load(CUT, anchored(fs.readFileSync(path.join(REPO, CUT), 'utf8'), " && m.queueState !== 'unconfirmed'", '', 'a marked one is not read'), 'seen').lastSeenIdOf(LIST);
