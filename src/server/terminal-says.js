@@ -196,7 +196,7 @@ function create({ activeSessions, standing = () => require('./window-standing.js
       if (k.says && k.says.since && k.goodAt) k.says.since = Math.max(k.says.since, k.goodAt); if (!k.torn) k.goodAt = asked;   // (a wait that was not there at the last answer began after it, whatever that machine's clock says: it may have been set, or lie)
       if (v && v.told === false) silent = true;
       if (state !== 'own' && state !== 'no-procfs') owed = true;
-      if (!k.torn) judge(id, s, { fresh: true, why: state === 'own' ? 'went-on' : 'ended' });
+      if (!k.torn) judge(id, s, { fresh: true, why: state === 'own' ? 'wait-over' : 'ended' });
     }
     m.tries = !owed ? 0 : pushed && m.tries ? m.tries : m.tries + 1; m.blind = blind ? hello : null;   // (its changes come as they come: they use up none of the few looks that nobody asked for)
     if (m.more) { m.more = false; askThere(host); }
