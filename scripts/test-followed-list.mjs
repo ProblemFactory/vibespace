@@ -13,6 +13,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { checker } from './lib/check.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
+import { handed } from './lib/followed-world.mjs';   // the records a reader hands on of made rows
 
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -20,7 +21,6 @@ const { ok, report } = checker();
 const read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8'), J = (x) => JSON.stringify(x);
 const M = mutantCopies('followed-list', REPO);
 const { MessageManager } = require(path.join(REPO, 'src/message-manager.js'));
-const ONCE = require(path.join(REPO, 'src/read-once.js'));
 
 // ── made-up rows, in the form the program writes them ──
 const T0 = Date.parse('2026-12-20T10:00:00.000Z');
@@ -157,13 +157,6 @@ const SCENES = {
 }
 
 // ── the two sides ──
-/** the records a reader hands on of these rows: each in its one place (src/read-once.js), as the store's reader does */
-function handed(rows) {
-  const at = new Map();
-  rows.forEach((r, i) => { if (r.uuid) { const v = at.get(r.uuid); if (v) v.push(i); else at.set(r.uuid, [i]); } });
-  const other = ONCE.otherPlaces(rows, [...at.values()].filter((v) => v.length > 1), { begin: 0 });
-  return other ? ONCE.listFacts(rows, other, { whole: true }) : rows;
-}
 const copy = (x) => JSON.parse(J(x));
 const listOf = (MM, rows, follow = false) => { const mm = new MM('fl'); if (follow) mm.followFile(); mm.convertHistory(handed(copy(rows))); return mm; };
 /** a page: the cards it was handed at first, and then the ops alone, each as it came over the wire */

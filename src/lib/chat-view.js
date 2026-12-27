@@ -1018,8 +1018,9 @@ class ChatView {
     // AbortController like every other window-scoped listener: a per-message
     // interval over a burst of fifty coalescing rows is fifty timers nobody
     // ever cancels. dispose() clears it too (a view can die while its window
-    // lives on — tab swap, view replacement).
-    if (pressSignal) pressSignal.addEventListener('abort', () => this._stopCollabTick(), { once: true });
+    // lives on — tab swap, view replacement), and takes this listener off the
+    // window's signal: left there it held each replaced view till the close.
+    if (pressSignal) pressSignal.addEventListener('abort', this._endWithWindow = () => this._stopCollabTick(), { once: true });
     this._messageList.addEventListener('keydown', (e) => {
       // NAVIGATION keys move the view — everything else is mere input.
       if (NAV_KEYS.includes(e.key)) this._notePositioning('key');
@@ -1337,7 +1338,7 @@ class ChatView {
       statusArea.className = 'chat-input-area';
       statusArea.style.padding = '4px 16px';
       statusArea.append(this._todoDisplay, this._streamStatus);
-      container.append(statusArea, ...(cards ? [] : [this._statusBar.element]));   // (the bar tells of a running chat or of a history; the cards of a terminal have a line of their own)
+      if (!cards) container.append(statusArea, this._statusBar.element);   // (they tell of a running chat or of a history; the cards of a terminal have a line of their own)
       container.tabIndex = -1;
       (cards ? cards.pane : winInfo.content).appendChild(container);
 
@@ -11316,6 +11317,7 @@ class ChatView {
     if (this._axSyncTimer) { clearTimeout(this._axSyncTimer); this._axSyncTimer = null; } // teardown removes no attribute — the list is gone with the view
     if (this._axSettleTimer) { clearTimeout(this._axSettleTimer); this._axSettleTimer = null; }
     this._stopCollabTick();
+    if (this._endWithWindow) { this.winInfo?._listenerCtl?.signal.removeEventListener('abort', this._endWithWindow); this._endWithWindow = null; }
     if (this._queueChipRaf && this._queueChipRaf !== -1) { try { cancelAnimationFrame(this._queueChipRaf); } catch { } this._queueChipRaf = 0; }
     this._clearResumeRetail();
     if (this._endPointerPress) {

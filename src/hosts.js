@@ -3302,7 +3302,7 @@ class HostManager {
    *  copy holds what the history takes of it (where Codex wrote no byte place, at every fetch: a find and a stat); one that could not be
    *  read is asked again at the next fetch, and the page says what is not here. A machine that did not answer named nothing: the latest
    *  copy kept here is the answer, its first file's or not. */
-  async fetchTranscript(id, backend, sessionId, { maxBytes = null, by, look = null } = {}) {   // `look` (row B-0577): told `held` = the refusal's name, where that machine's list held THIS look back and no other road answered it — thrown, or the kept copy handed back: nobody looked
+  async fetchTranscript(id, backend, sessionId, { maxBytes = null, by, look = null, near = false } = {}) {   // `near` (row B-1c52): a look that follows another one: at the path where the file was found, the search only where it is there no more · `look` (row B-0577, B-1c52): told `said` = what its flight says while it is out (`searched`: that machine is being searched), `unanswered` = the kept copy came back and its file was not read, and `held` = the refusal's name, where that machine's list held THIS look back and no other road answered it — thrown, or the kept copy handed back: nobody looked
     if (!/^[\w-]+$/.test(String(sessionId || ''))) throw new Error('bad session id');
     const h = require('./harnesses').get(backend || 'claude');
     if (!h.store || typeof h.store.remoteFind !== 'function') throw new Error(`${h.id} conversations cannot be fetched from a host (no remote transcript location)`);
@@ -3320,7 +3320,8 @@ class HostManager {
     await STANDS.readOnce(id, h.id, sessionId, () => this._standsOfRecords(of, rf));
     const fetchOf = (f, later = null) => {
       const slot = path.join(this.dataDir, 'remote-jsonl', id, f.cacheRel);
-      const flight = this._fetchRemoteByFind(id, f.findExpr, path.join(id, f.cacheRel), { maxBytes: maxBytes || rf.maxBytes || FETCH_CAP, root: rf.root, later, by, over: (done, first) => (first ? STANDS.joined(slot, of) : STANDS.landed(slot, done)) });
+      const flight = this._fetchRemoteByFind(id, f.findExpr, path.join(id, f.cacheRel), { maxBytes: maxBytes || rf.maxBytes || FETCH_CAP, root: rf.root, later, by, near, over: (done, first) => (first ? STANDS.joined(slot, of) : STANDS.landed(slot, done)) });
+      if (look) look.said = flight.said;
       const ended = () => {
         if (flight.said && flight.said.replaced && flight.said.landed && rf.replaced) rf.replaced(slot);   // another file under that name: its head is another one
         if (!(flight.said && flight.said.landed)) STANDS.notLanded(slot);   // step A3: its bytes were not written
@@ -3359,6 +3360,7 @@ class HostManager {
     const said = (flight && flight.said) || {};
     if (said.held && said.unanswered && !said.landed) { if (require('./device-acts.js').kindOf(by) === 'human' && !(look && look.again)) return this._heldLook(null, look, { id, backend, sessionId, maxBytes, by }); if (look) look.held = said.held; }
     if (!said.unanswered || said.landed || said.replaced) noteUn(null);   // a copy that landed is the machine's own answer, whatever rung handed it back; and one that saw another file was answered
+    if (look) look.unanswered = !!said.unanswered && !said.landed;
     noteCopy(r);
     if (names && r) await this._fetchFilesBefore(id, rf, names, r, fetchOf, noteCopy);
     if (h.spawn?.isLocalConversation) { try { this.convIndex.note(sessionId, id, { src: 'fetch' }); } catch { } } // conversation-location index (R3 tail)
@@ -3688,7 +3690,7 @@ class HostManager {
   // invariants live HERE: count-gated reads, never stamp meta for bytes not
   // received, cache-valid requires the FILE to hold meta.size bytes. Reached
   // ONLY through the single-flight wrapper above — one writer per slot.
-  async _fetchRemoteByFindOnce(id, findExpr, cacheRel, { maxBytes = FETCH_CAP, root = '"$HOME"/.claude/projects', said = {}, later = null, asker = {}, over = null } = {}) {
+  async _fetchRemoteByFindOnce(id, findExpr, cacheRel, { maxBytes = FETCH_CAP, root = '"$HOME"/.claude/projects', said = {}, later = null, asker = {}, over = null, near = false } = {}) {
     const h = this.get(id);
     // B-437e unit 1 B3: `later` = what marks the name of a file a take-back began. The find then hands back EVERY name of the conversation
     // (`said.names`: fetchTranscript's pick), and this slot takes the first that bears no such mark
@@ -4155,12 +4157,16 @@ class HostManager {
         // THE ONE ACT of this fetch, and whose it is (row B-1bcc): the person's who opened the conversation, else the hub's. A person who comes while the hub's own waits for that
         // machine's Hub automation list asks again, in that person's name (a read: twice is once): one flight a slot, one writer, whoever asked first
         const look = () => dm.runCmd('sh', ['-c', `find ${root} ${findExpr} 2>/dev/null | sort${later ? '' : ' | head -1'}`], { by: asker.by || 'system:transcript-fetch', ...(h.transport === 'dial' ? {} : { consent: true }) });   // reached by SSH, the conversation's file is read whatever the list says: decided (row B-0577), and said where the list is picked
-        const find = await (asker.by ? look() : new Promise((found, not) => { asker.joined = () => { asker.joined = null; look().then(found, not); }; look().then((r) => { asker.joined = null; found(r); }, (e) => { if (!asker.by) { asker.joined = null; not(e); } }); }));
+        // `near` (row B-1c52): the copy's record says where its file was found, and a stat there is a read, that leaves no line in the machine's record nor in the hub's. The search is an act of the hub: it is made only
+        // where that machine says there is nothing at that path any more. Any other fault is no such word: its storage hangs, the file may not be read, the link was lost. (Its own word, whatever it says, has no code: it answered)
+        const found = near && !later && meta && meta.remotePath ? await dm.fsStat(meta.remotePath).then((s) => (s && s.stat ? s : null), (e) => { if (!(e && e.code)) answered = Date.now(); if (/^(?:ENOENT|ENOTDIR)\b/.test(String(e && e.message))) return null; throw e; }) : null;
+        if (near && !found) said.searched = true;
+        const find = found ? { stdout: meta.remotePath } : await (asker.by ? look() : new Promise((found, not) => { asker.joined = () => { asker.joined = null; look().then(found, not); }; look().then((r) => { asker.joined = null; found(r); }, (e) => { if (!asker.by) { asker.joined = null; not(e); } }); }));
         answered = Date.now(); this._hostDownUntil?.delete(id);   // reachable again, by this road too
         if (later) said.names = find.stdout.split('\n').map((p) => p.trim()).filter(Boolean);
         const remotePath = later ? said.names.find((p) => !p.includes(later)) : find.stdout.trim();
         if (!remotePath) { said.gone = true; return fs.existsSync(cachePath) ? cachePath : null; }
-        const st = await dm.fsStat(remotePath);
+        const st = found || await dm.fsStat(remotePath);
         const size = st.stat.size, mtime = Math.floor(st.stat.mtimeMs / 1000), fid = fileIdOf(st.stat.ino, Number(st.stat.born) / 1000);   // r10899: the agent's identity, where it says one
         const told = async (word) => { const r = await word; answered = Date.now(); return r; };   // a word of the agent is an answer, however long it took: a look that ends behind it never sets the machine down as silent
         // r7308 (the short-read law, lane card-door-in-chat): an agent that does not COUNT its read (no `read-range-counted`: it pads a

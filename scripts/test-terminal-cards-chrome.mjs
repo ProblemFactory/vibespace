@@ -4,8 +4,8 @@
 // and writes down every byte it is typed and every size it is given. What it «says» this suite writes into its transcript, row by row, as the program does.
 //   ① 1280 px: the window opens as Terminal, with the switch in its title bar; a press shows the cards of the conversation
 //   ② a call stands as «no result yet»; its result lands ON THAT CARD while the reader is scrolled up, and what they read stays where it was
-//   ③ keys on the Cards face go nowhere; the press under the cards gives the terminal its keys; no change of face sent it a byte or a size
-//   ④ /clear inside the terminal: the cards of the new conversation, and no word of the old one
+//   ③ keys, a text by an input method and a paste on the Cards face go nowhere; the press under the cards gives the terminal its keys; no change of face sent it a byte or a size
+//   ④ /clear inside the terminal: the cards of the new conversation, and no word of the old one; nothing of the view that was replaced stays behind in the window
 //   ⑤ in a group of tabs its own switch is not drawn and its tab has the door; and the page loaded again: the window keeps its face
 //   ⑥ 390 px, a phone, in Chinese: the top bar has the door while the Terminal face is on show and the magnifier while the cards are; the line under the cards leads back; nothing runs off the screen
 //   ⑦ the program ends: the cards stay, and the window says that they are all
@@ -113,21 +113,22 @@ try {
   write(ONE, [t.user('Where does the harbour keep its lights?'), t.say('In `src/lights.js`. I read it next.'), t.call('toolu_first'), t.result('toolu_first', 'lights.js\npier.js\nquay.js'), t.say('Three files. The lights are in the first.')]);
   const attach = async () => { await evalJs(`window.__sid = ${J(sid)}; if (!${TERM}) app.attachSession(${J(sid)}, 'Harbour', ${J(CWD)}, { mode: 'terminal', backend: 'claude' }); true`); return waitFor(`!!${TERM}`); };
   const there = await attach(); await sleep(1500);
+  // who waits for this window's close, by its own signal (a view that is replaced waits no more)
+  await evalJs(`(() => { const s = ${TERM}.winInfo._listenerCtl.signal, held = window.__held = new Set(), add = s.addEventListener.bind(s), off = s.removeEventListener.bind(s); s.addEventListener = (k, f, o) => { held.add(f); if (o && o.signal) o.signal.addEventListener('abort', () => held.delete(f), { once: true }); add(k, f, o); }; s.removeEventListener = (k, f, o) => { held.delete(f); off(k, f, o); }; return true; })()`);
   const first = await seen(), sw = await evalJs(`(() => { const s = ${TERM}.winInfo.titleBar.querySelector('.term-face'), r = s && s.getBoundingClientRect(); return s && { h: Math.round(r.height), words: s.innerText, pressed: [...s.querySelectorAll('button')].map((b) => b.getAttribute('aria-pressed')).join() }; })()`);
   ok(there && first.face === 'terminal' && first.pane === null && !!sw && sw.h === 24 && /Cards[\s\S]*Terminal/.test(sw.words) && sw.pressed === 'false,true', 'its window opens as Terminal, with the switch in its title bar', { first, sw });
   await shot('terminal-1280');
   const typed0 = said('typed').length, sizes0 = said('sizes').length;
   const pressed = await press('.term-face-btn[data-face="cards"]', { scroll: 'nearest' }), drawn = await waitFor(`${C}.view && /The lights are in the first/.test(${C}.view._messageList.innerText)`), one = await seen();
   ok(pressed === true && drawn && /Where does the harbour keep its lights/.test(one.text) && one.line === 'These cards follow the conversation. You write in the terminal.' && one.note === '' && one.focus, 'a press: the messages, the answers and the tool card, with the line that says where to write', { pressed, drawn, one });
-  const strip = await evalJs(`${C}.view._todoDisplay.parentElement.offsetHeight`);
-  ok(!!one.pane && one.pane.l === one.content.l && one.pane.r === one.content.r && one.pane.b === one.content.b && one.pane.t === one.content.t && strip === 0, 'the cards fill the window\'s room, and with no to-dos no empty strip stands above the line', { pane: one.pane, content: one.content, strip });
+  ok(!!one.pane && one.pane.l === one.content.l && one.pane.r === one.content.r && one.pane.b === one.content.b && one.pane.t === one.content.t, 'the cards fill the window\'s room', { pane: one.pane, content: one.content });
   await shot('cards-1280');
 
   console.log('② a result lands on its card');
   const many = []; for (let i = 1; i <= 24; i++) many.push(t.user(`Question ${i}.`), t.say(`Answer ${i}: the lamp at pier ${i} is lit.\n\nIt was checked twice.`));
   write(ONE, [...many, t.call('toolu_open')]);
-  const open = await waitFor(`/no result yet/.test(${C}.view._messageList.innerText)`), spin = await evalJs(`${C}.view._messageList.querySelectorAll('.chat-spinner').length`);
-  ok(open && spin === 0, 'a call whose result is not written: «no result yet», and nothing spins', { open, spin });
+  const open = await waitFor(`/no result yet/.test(${C}.view._messageList.innerText)`), spin = await evalJs(`${C}.view._messageList.querySelectorAll('.chat-spinner').length`), onCard = await evalJs(`(() => { const c = ${C}.view._messageList.querySelector('.chat-msg[data-tool-id="toolu_open"] .chat-tool-output-pending'); return c && c.textContent.trim(); })()`);
+  ok(open && spin === 0 && onCard === 'no result yet', 'a call whose result is not written: «no result yet», on its own card too, and nothing spins', { open, spin, onCard });
   await shot('no-result-1280');
   // the reader goes up, by the wheel, and reads one card
   const at = await evalJs(`(() => { const r = ${C}.view._messageList.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
@@ -140,16 +141,20 @@ try {
   ok(await waitFor(`/All of it is lit/.test(${C}.view._messageList.innerText) && !/no result yet/.test(${C}.view._messageList.innerText)`), 'at the end of the list the call has its result and the answer stands below it', await evalJs(`${C}.view._messageList.innerText.slice(-400)`));
 
   console.log('③ the keys');
-  await typeKeys('abc'); const quiet = said('typed').length - typed0;
-  const back = await press('.term-cards-line .term-standing-btn:not(.secondary)', { scroll: 'nearest' }); await sleep(400); const term = await seen(); await typeKeys('xyz');
-  ok(quiet === 0 && back === true && term.face === 'terminal' && term.inTerminal && said('typed').slice(typed0).map((x) => JSON.parse(x)).join('') === 'xyz', 'keys on the Cards face go nowhere; after the press under the cards they are the terminal\'s', { quiet, back, inTerminal: term.inTerminal, typed: said('typed').slice(typed0) });
+  // keys, a text by an input method (composed, then put in), and a paste: whatever the pane has in hand takes them
+  await typeKeys('abc'); await cdp('Input.imeSetComposition', { text: 'に', selectionStart: 1, selectionEnd: 1 }); await cdp('Input.insertText', { text: '日本' });
+  const PASTE = `(() => { const d = new DataTransfer(); d.setData('text/plain', 'pasted'); document.activeElement.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); return true; })()`; await evalJs(PASTE); await sleep(400);
+  const quiet = said('typed').length - typed0, reached = await evalJs(`(() => { const x = ${TERM}.winInfo.content.querySelector('.xterm-helper-textarea'); x.focus(); return document.activeElement === x; })()`);   // (nothing beneath the pane can be given the keys: `inert`)
+  const back = await press('.term-cards-line .term-standing-btn:not(.secondary)', { scroll: 'nearest' }); await sleep(400); const term = await seen(); const came = () => said('typed').slice(typed0).map((x) => JSON.parse(x)).join(''); await typeKeys('xyz'); await until(() => came().length >= 3); const keys = came(); await cdp('Input.insertText', { text: 'ime' }); await until(() => came().includes('ime')); await evalJs(PASTE); await until(() => came().includes('pasted')); const all = came();
+  ok(quiet === 0 && reached === false && back === true && term.face === 'terminal' && term.inTerminal && keys === 'xyz' && all.includes('ime') && all.includes('pasted'), 'keys, a text by an input method and a paste on the Cards face go nowhere; after the press under the cards all three are the terminal\'s', { quiet, reached, back, inTerminal: term.inTerminal, typed: said('typed').slice(typed0) });
   ok(said('sizes').length === sizes0, 'and no change of face gave the program another size', said('sizes'));
 
   console.log('④ /clear inside the terminal');
-  await press('.term-face-btn[data-face="cards"]', { scroll: 'nearest' }); await waitFor(`${C}.view && ${C}.view._total > 40`);
+  await press('.term-face-btn[data-face="cards"]', { scroll: 'nearest' }); await waitFor(`${C}.view && ${C}.view._total > 40`); const heldOne = await evalJs('window.__held.size');
   write(TWO, [u.user('A new subject: the lighthouse.'), u.say('The lighthouse has its own file.')]); tell(TWO);
   const cleared = await waitFor(`${C}.view && /The lighthouse has its own file/.test(${C}.view._messageList.innerText)`, 40000), two = await seen();
   ok(cleared && !/harbour keep its lights|Answer \d/.test(two.text) && two.now === 'live' && await evalJs(`${TERM}.winInfo.content.querySelectorAll('.chat-view').length`) === 1, 'the cards are the new conversation\'s, and no word of the old one stands among them', { cleared, two, told: said('told') });
+  const heldTwo = await evalJs('window.__held.size'); ok(heldOne > 0 && heldTwo === heldOne, 'the view of the first is let go: nothing of it waits for the window\'s close', { heldOne, heldTwo });
   await shot('cleared-1280');
 
   console.log('⑤ in a group, and loaded again');

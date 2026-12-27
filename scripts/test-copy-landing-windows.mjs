@@ -106,7 +106,7 @@ console.log('— ⑧ the landing: another file comes over the copy, and the wind
   const away1 = await unseen(hub.WSH), keeps = await unseen(copyOf(SOCKET, 'if (hidden && (!session._historyNotLoaded || unlookedLetGo(session))) {', 'if (hidden && !session._historyNotLoaded) {', 'its cause kept as another page\'s'));
   ok(away1 === `attached let-go · no card not_shown undefined · ${NEW} string` && keeps === `attached let-go · ${run(1, 3)} transcript_reader_restarting undefined · ${NEW} string`, `one that is not on screen then: ${away1}; RED (its cause kept): the cards of the file that is gone stay, under no mark: ${keeps}`, { away1, keeps });
   // …AND THAT PERSON'S LOOK GOES OUT IN THE PERSON'S NAME, or it would be held back as the others are: no file would land
-  const unnamed = await nobody(hub.WSH, false, copyOf(HOSTS, 'root: rf.root, later, by, over: ', 'root: rf.root, later, over: ', 'the fetch without who asked').HostManager);
+  const unnamed = await nobody(hub.WSH, false, copyOf(HOSTS, 'root: rf.root, later, by, near, over: ', 'root: rf.root, later, near, over: ', 'the fetch without who asked').HostManager);
   ok(unnamed.first === held.first && unnamed.told === ' attached' && unnamed.then === `${run(1, 3)} not-looked attached attached`, `RED (the fetch does not say who asked): the person's look is held back too, nothing lands and nobody is told: ${unnamed.told}; then ${unnamed.then}`, unnamed);
   // …and one that is attached just as the bytes are written: what ran since is in no copy, so its history goes when they stand, and stays where they never do
   const during = async (WSH, stands) => {

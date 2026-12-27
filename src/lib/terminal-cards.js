@@ -45,10 +45,11 @@ export function faceWords(s, { host = '', time = '', cards = false, off = false,
     : s.why === 'agent-older' ? t('The VibeSpace agent on {host} is older than this version, so there are no cards here. Reconnect the machine to upgrade it.', { host })
     : s.why === 'not-held' ? t('The connection to {host} was interrupted, and VibeSpace no longer knows which conversation this terminal runs. A new terminal there shows its cards again.', { host })
     : s.why === 'not-yet' ? t('This terminal has no conversation yet. The cards begin with your first message.') : t('VibeSpace cannot tell now which conversation this terminal runs, so it shows no cards. They come back once it can.') };
-  const note = cards ? null : now === 'fault' || now === 'held' ? '' : t("No messages in this session's transcript yet.");
-  if (now === 'fault') return { line: t('VibeSpace could not read this conversation.'), again: true, note };
+  const note = cards ? null : ['fault', 'held', 'awaiting', 'away'].includes(now) ? '' : t("No messages in this session's transcript yet.");
+  if (now === 'fault') return { line: !cards ? t('VibeSpace could not read this conversation.') : s.why === 'apart' ? t('At each look VibeSpace found another file for this conversation, so these cards do not go on. They are from {time}.', { time }) : t('VibeSpace cannot read this conversation any more. These cards are from {time}.', { time }), again: true, note };
+  if (now === 'awaiting') return { line: cards ? t('To look at {host} by itself, VibeSpace waits for your yes in “For you”. These cards are from {time}.', { host, time }) : t('To look at {host} by itself, VibeSpace waits for your yes in “For you”.', { host }), again: true, note };
   if (now === 'held') return { line: cards ? t('VibeSpace does not look at {host} by itself now. These cards are from {time}.', { host, time }) : t('VibeSpace does not look at {host} by itself now.', { host }), again: true, note };
-  if (now === 'away') return { line: t('{host} does not answer. These cards are from {time}.', { host, time }), again: true, note };
+  if (now === 'away') return { line: cards ? t('{host} does not answer. These cards are from {time}.', { host, time }) : t('{host} does not answer.', { host }), again: true, note };
   if (now === 'read') return { line: t('Read from {host} at {time}. What happens there after that, a /clear too, is not seen from here.', { host, time }), again: true, note };
   if (s.blind) return { line: s.kind === 'paired' ? t('These cards come from {host} some seconds later. A /clear there is not seen from here.', { host }) : t('These cards follow this conversation. VibeSpace cannot see a /clear on this computer.'), note };
   return { line: s.kind === 'paired' ? t('These cards come from {host} some seconds later. You write in the terminal.', { host }) : t('These cards follow the conversation. You write in the terminal.'), note };
@@ -185,12 +186,13 @@ export class TerminalCards {
     }
   }
   _heard(m) {
+    if (m.conv && this.of && m.conv !== this.of.conv) { this._letGo(); this.of = { ...this.of, conv: m.conv }; }   // it speaks of another conversation than these cards: its own come with its list
     if (OF_A_LIST.has(m.now) && m.now !== 'fault' && !this.view) { this.ask(); return; }   // it speaks of cards this page does not have
     this._now({ ...m, kind: this.of?.kind, host: m.host || this.of?.host });
   }
   /** the hub's newest word. A machine that was not looked at because nobody opened this window: the person's first act in it looks (late-focus.js owe) */
   _now(state) {
-    const unlooked = () => this.state?.now === 'held' || !!this.state?.look;
+    const unlooked = () => this.state?.now === 'held' || this.state?.now === 'awaiting' || !!this.state?.look;
     this._mark(); this.state = state;
     if (this.itself && unlooked()) { this.itself = false; owe(this.winInfo, 'cards', () => { if (unlooked()) this.ask({ again: true }); }); }
     this._paint();

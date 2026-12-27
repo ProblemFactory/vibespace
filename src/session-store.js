@@ -1081,6 +1081,28 @@ async function warmOnce(claudeSessionId, cwd, opts = null) {
   } catch { return false; } finally { if (tasks) await tasks; }
 }
 
+/** row B-1c52 (主开发 r18471): THE TAIL OF THE FILE AT ONE PATH, as the warm reads it (the worker, in pages; what refuses it and what follows then are the warm's own rules), and never put as a conversation's entry:
+ *  whoever asks by a path wants that file, whatever a finder takes for the conversation's now → its entry · null: no such file. A refusal is thrown by name, with what a «not loaded» list says of it */
+async function tailAt(fp) {
+  const X = C(), hung = X.fileStorageHung(fp);
+  const refused = (more = {}) => Object.assign(new Error('the transcript was not read'), { code: NOT_LOADED, storageHung: X.fileStorageHung(fp), retryAt: X.nextReadAt(fp), readerGone: X.poolGone(), readerCause: X.readerCauseFor(fp) }, more);
+  if (hung) {   // the storage's: asked again once a gap, behind one small read
+    if (!X.storageRetryDue(fp, { claim: false })) throw refused();
+    const answers = X.poolGone() || await X.probeTranscriptAsync(fp).catch(() => false);
+    if (answers !== 'busy') X.storageRetryClaim(fp);
+    if (!answers || answers === 'busy') throw refused();
+  }
+  const t0 = performance.now(), taken = (r) => { _stampJsonlParse(r.bytes, performance.now() - (r.t0 || t0)); return r.entry; };
+  try { const r = await warmPaged(fp).p; if (r && r.entry) return taken(r); }
+  catch (e) {
+    if (e && e.code === 'ENOENT') return null;
+    if (!e || e.code !== NOT_LOADED) throw refused({ readerCause: 'unreadable' });   // the file's own answer: a mode that refuses, an I/O error
+  }
+  if (hung ? !X.poolGone() : !X.slicedRoadFor(fp).ok) throw refused();
+  try { const r = await X.readJsonlTailSliced(fp, { dropSubagent: true, storageRetry: hung }); if (r && r.entry) return taken(r); } catch (e) { if (e && e.code === 'ENOENT') return null; }
+  throw refused();
+}
+
 // r10899 / r10924 (b), B-1309 step A: A COPY THAT NO LONGER MIRRORS ITS FILE (src/copy-stands.js) is read as any copy is — LOADED; the
 // reader lays the line that says so behind its last record (_drawStands). As «not loaded» every older page under it was refused
 function parseSessionJsonl(claudeSessionId, cwd, host = '') {
@@ -1877,6 +1899,7 @@ class SessionMessages {
     this._handedRecs = null;    // the undelivered messages it put among the records (_drawHanded)
     this._startsIn = null;      // the entry its records came from (recordStartsOf)
     this._listEnd = null;       // the place in the file its records go to (listEnd)
+    this._oneFile = false;      // it reads the one file it was handed (rawOf)
   }
 
   _ensureParsed() {
@@ -1889,7 +1912,7 @@ class SessionMessages {
     // B-437e files tier (r1247): whether these records reach back to the transcript's FIRST byte — a transcript past the tail
     // bound is read from its tail only (src/adapters/codex.js readJsonlTail: the span's start); no transcript read: not known
     // r2195 (e): a tail handed to its reader (not admitted by the cache), read from the file's first byte, says so too
-    this._fromStart = spanFromStart(historySessionId ? (_jsonlCache.get(historySessionId) || _handoffGet(historySessionId)) : null, jsonl);
+    this._fromStart = spanFromStart(this._oneFile ? this._takenEntry : historySessionId ? (_jsonlCache.get(historySessionId) || _handoffGet(historySessionId)) : null, jsonl);
     this.notLoaded = (jsonl && jsonl.notLoaded) || null;   // row B-422c: the page says the history waits on the reader
     this.notLoadedStorage = !!(jsonl && jsonl.notLoaded && jsonl.storageHung);   // r1243 item 1: which door refused (the storage's: its own words)
     this.notLoadedRetryAt = (jsonl && jsonl.notLoaded && jsonl.retryAt) || null;   // r1243 item 2: when the page asks again by itself
@@ -2039,7 +2062,7 @@ class SessionMessages {
    *  found whichever of its places it is, and the line stands behind it where that place is then passed over. Laid afterwards it would stand in
    *  `_all` alone, and the window is drawn from the other one */
   _drawStands(jsonl, session, historySessionId) {
-    const fp = historySessionId ? _readFrom.get(jsonl) || _fpOf.get(historySessionId) : null;
+    const fp = historySessionId ? _readFrom.get(jsonl) || (this._oneFile ? null : _fpOf.get(historySessionId)) : null;
     if (!fp) return;
     STANDS.readBy(fp, { host: session.host, backend: session.backend, id: historySessionId }, { only: true });
     this._all = STANDS.withStands(this._all, jsonl, fp);
@@ -2199,6 +2222,21 @@ class SessionMessages {
     if (tip && !(records[tip.i] && records[tip.i].uuid === tip.id)) return false;
     if (records.length >= list.n) return true;
     return list.n > n && this.readOwn(list);   // fewer than were counted: no longer the list; but where a later window counted farther since this read began, it is read to there
+  }
+  /** row B-1c52 (主开发 r18471): THE RECORDS OF ONE FILE, by its path, in place of what the finder takes for this conversation's: whoever goes on reading a file (src/server/terminal-cards.js) has its first records from
+   *  that very one. A conversation can have several under its id: this computer's own, and each machine's copy. `fp` null: it has none, and no finder is asked; where its machine did not answer, that is said
+   *  → the records, or null: `wanted` says that nobody waits for them. A refusal: `notLoaded` with its cause, and no record */
+  async rawOf(fp, { wanted = null } = {}) {
+    const id = getHistorySessionId(this._session), away = fp ? null : hostUnansweredOf(id, this._session.host || '');
+    this._letFactsGo(); this._all = null; this._handed = null; this._display = null; this._oneFile = true;
+    const handed = HANDED.warm([id], this._buffersDir ? { dir: this._buffersDir } : {}).catch(() => null);
+    const refused = (e) => ({ messages: notLoadedList(e) }), entry = (away ? refused({ readerCause: away }) : fp && await tailAt(fp).catch(refused)) || { messages: [] };
+    if (fp) _readFrom.set(entry.messages, fp);
+    await handed; await posInSlices(entry.messages, null);
+    if (typeof wanted === 'function' && !wanted()) return null;
+    this._takenEntry = entry;
+    try { this._ensureParsed(); } finally { this._takenEntry = null; }
+    return this._handed || this._all;
   }
   /** THE HELPERS' TOOL_RESULTS (lane S1 verify r3): every sidechain `user` record's
    *  tool_result blocks, as `{toolUseId, text, isError, parentToolUseId}` — the

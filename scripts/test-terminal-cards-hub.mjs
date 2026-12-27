@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 // THE CARDS OF A LIVE TERMINAL BY THE HUB's OWN ROADS (row B-1c52, 主开发 r18332, r18337) — in-process + the real transcript pool's worker: the real socket (src/ws-handler.js), reader, follower, watch and
 // routes over a made-up transcript of 6.5 MB, of which a window is handed the end. The rules one by one, on a hand clock: scripts/test-terminal-cards.mjs.
-//   §1 a page's word on the socket: the end of the conversation, as a View History draws it; the file grows: the same cards, by edits, off a real watch; back after a while: what it missed; the socket closes: nothing is watched
+//   §1 a page's word on the socket: the end of the conversation, as a View History draws it; the file grows: the same cards, by edits, off a real watch; back after a while: the list it has, and behind it what the file gained; the socket closes: nothing is watched
 //   §2 what the page asks later is answered from that very list: its older positions, its map, its search, where its file's older lines end; and once the terminal runs another one, refused by name
+//   §3 the two lines of the hub that wire it: the session list's one notify point, and what the socket is made with
 import './scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
-import { ok, report, mod, J, X, CWD, LIVE, HUB, BIG, MORE, SHORT, world, grow, lineAt, faces, bare, same, listOf } from './lib/view-own-read-world.mjs';
+import { ok, report, mod, read, J, X, CWD, LIVE, HUB, BIG, MORE, SHORT, world, grow, lineAt, faces, bare, same, listOf } from './lib/view-own-read-world.mjs';
 import { page } from './lib/followed-page.mjs';
 
 const TC = mod('src/server/terminal-cards.js'), SS = mod('src/session-store.js');
@@ -28,8 +29,8 @@ await until(() => p.cards.length === n0 + more);
 ok(more > 100 && same(cardsOf(p.cards), TS.slice(-(n0 + more))) && p.given === 1 && !p.odd.length, `the file gained ${SEEN.length} rows: the page has their ${more} cards, by edits alone`, { cards: p.cards.length, want: n0 + more, odd: p.odd });
 ok(J(s) === was, 'the terminal\'s session is what it was');
 await ask('term-1', { on: false }); await until(() => TC.counts().watches === 0); grow(w, MISSED); const T2 = cardsOf((await listOf(w, k)).messages), since = p.since();
-await ask('term-1', { askId: 4, ...since }); await until(() => p.held !== null);
-ok(p.held > 0 && p.given === 1 && p.last.askId === 4 && p.last.messages === undefined && same(cardsOf(p.cards), T2.slice(-(n0 + T2.length - T1.length))) && T2.length > TS.length && !p.odd.length && TC.counts().watches === 1, 'it looks away and comes back, and names the last edit it has: it is sent what came after that, and is watched for again', { held: p.held, cards: p.cards.length, odd: p.odd });
+await ask('term-1', { askId: 4, ...since }); await until(() => p.held !== null && p.cards.length === n0 + T2.length - T1.length);
+ok(p.held === 0 && p.given === 1 && p.last.askId === 4 && p.last.messages === undefined && same(cardsOf(p.cards), T2.slice(-(n0 + T2.length - T1.length))) && T2.length > TS.length && !p.odd.length && TC.counts().watches === 1, 'it looks away and comes back, and names the last edit it has: it goes on from there with what the file gained, and is watched for again', { held: p.held, cards: p.cards.length, odd: p.odd });
 
 console.log('§2 WHAT THE PAGE ASKS LATER');
 {
@@ -46,6 +47,12 @@ console.log('§2 WHAT THE PAGE ASKS LATER');
   ok(p.given === 2 && p.conv === w2.conv && same(cardsOf(p.cards), want.slice(-p.cards.length)) && !p.odd.length && TC.counts().watches === 1, 'cleared in the terminal: the page is handed the other conversation\'s cards, and that file alone is watched', { given: p.given, cards: p.cards.length, want: want.length, odd: p.odd, counts: TC.counts() });
   const no = [await HUB.get('m', w, { offset: 0, limit: 5, sid: oldId, rs: old }), await HUB.get('m', w, { turnmap: 1, sid: oldId, rs: old }), await HUB.get('m', w, { search: 'short', sid: oldId, rs: old })].map((r) => r.refused);
   ok(J(no) === J(['resident-moved', 'resident-moved', 'resident-moved']), 'an ask that still names the list from before: refused by name, never answered from another one', no);
+}
+console.log('§3 THE TWO LINES THAT WIRE IT');
+{
+  const SRV = read('server.js'), WSH = read('src/ws-handler.js'), notify = SRV.slice(SRV.indexOf('function broadcastActiveSessions() {'), SRV.indexOf("type: 'active-sessions'", SRV.indexOf('function broadcastActiveSessions() {'))), deps = SRV.slice(SRV.indexOf('registerWsHandler(wss, {')), made = WSH.split('\n').filter((l) => l.includes('TERMINAL_CARDS = '));
+  ok(notify.length > 0 && notify.length < 4000 && notify.includes("try { require('./src/server/terminal-cards.js').recheck(); } catch { }"), 'server.js: each word of the session list judges anew which conversation a terminal runs', notify.length);
+  ok(made.length === 1 && ['install(', 'create({', 'activeSessions', 'broadcastToSession', 'createSessionMessages', 'hosts', 'wordOf: (id) => (sessionWordOf ? sessionWordOf(id) : null)'].every((x) => made[0].includes(x)) && /\n {2}dialBridge, roadOf, sessionWordOf,/.test(deps) && /\n {4}sessionWordOf = null,/.test(WSH), 'ws-handler.js: made once with the hub\'s own sessions, reader, machines and boot, whose word on a terminal that is still on its way server.js hands in', made);
 }
 door.shut(); await until(() => TC.counts().watches === 0);
 ok(TC.counts().watches === 0 && TC.counts().lists === 1, 'the page\'s socket closes: nothing is watched, and the list is kept a minute for one that comes back', TC.counts());

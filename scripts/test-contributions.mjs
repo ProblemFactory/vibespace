@@ -96,6 +96,11 @@ ok(listCommands().length === 0 && listMenus().length === 0 && listKeybindings().
   ok(!hasCommand('x.sig'), 'aborting the signal unregisters the command (plugin deactivate)');
   registerCommand({ id: 'x.dead', run() {}, signal: AbortSignal.abort() });
   ok(!hasCommand('x.dead'), 'an already-aborted signal registers nothing');
+  // a view that is replaced ends its registrations, and its window's signal lives on: nothing of it may wait there
+  const long = new AbortController().signal, waits = new Set(), add = long.addEventListener, off = long.removeEventListener;
+  long.addEventListener = function (type, fn, ...o) { waits.add(fn); return add.call(this, type, fn, ...o); }; long.removeEventListener = function (type, fn, ...o) { waits.delete(fn); return off.call(this, type, fn, ...o); };
+  const three = [registerCommand({ id: 'x.long', run() {}, signal: long }), registerMenuItem({ menu: 'x.long', label: 'long', run() {}, signal: long }), registerKeybinding({ key: 'ctrl+shift+y', command: 'x.long', when: () => false, signal: long })], held = waits.size; for (const end of three) end();
+  ok(gateOf(held === 3) && waits.size === 0 && !hasCommand('x.long') && !listKeybindings().some((b) => b.key === 'ctrl+shift+y'), 'a registration that is ended leaves the signal it was bound to');
 }
 
 // ── menus: ordering ──

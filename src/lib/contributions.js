@@ -76,11 +76,13 @@ const warnOnce = (key, msg) => {
   warned.add(key);
   try { console.warn('[contributions] ' + msg); } catch { }
 };
+/** → what ends a registration: it leaves the signal too, which can outlive it by far (a view that is replaced while its window stands open) */
 const onSignal = (signal, dispose) => {
-  if (!signal) return;
+  if (!signal) return dispose;
   if (typeof signal.addEventListener !== 'function') throw new Error('contributions: `signal` must be an AbortSignal');
-  if (signal.aborted) { dispose(); return; }
+  if (signal.aborted) { dispose(); return dispose; }
   signal.addEventListener('abort', dispose, { once: true });
+  return () => { signal.removeEventListener('abort', dispose); return dispose(); };
 };
 
 // ── commands ──
@@ -116,8 +118,7 @@ export function registerCommand({ id, title, run, when, icon, signal } = {}) {
   const rec = { id, title: title === undefined ? id : title, run, when: when || null, icon: icon || '', seq: ++seq };
   COMMANDS.set(id, rec);
   const dispose = () => { if (COMMANDS.get(id) === rec) COMMANDS.delete(id); };
-  onSignal(signal, dispose);
-  return dispose;
+  return onSignal(signal, dispose);
 }
 
 export function hasCommand(id) { return COMMANDS.has(id); }
@@ -259,8 +260,7 @@ export function registerMenuItem(spec = {}) {
   MENUS.get(menu).push(rec);
   MENU_IDS.set(id, menu);
   const dispose = () => unregisterMenuItem(id);
-  onSignal(signal, dispose);
-  return dispose;
+  return onSignal(signal, dispose);
 }
 
 export function unregisterMenuItem(id) {
@@ -482,8 +482,7 @@ export function registerKeybinding({ key, command, when, inTerminal = false, sig
   const rec = { id: 'kb-' + (++seq), spec, key: parsed, command, when: when || null, inTerminal: !!inTerminal };
   KEYBINDINGS.push(rec);
   const dispose = () => unregisterKeybinding(rec.id);
-  onSignal(signal, dispose);
-  return dispose;
+  return onSignal(signal, dispose);
 }
 export function unregisterKeybinding(id) {
   const i = KEYBINDINGS.findIndex((b) => b.id === id);

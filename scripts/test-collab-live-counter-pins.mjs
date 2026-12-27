@@ -28,7 +28,7 @@ console.log('— ④ wiring pins (a pure composer with an unstaged call site is 
     /if \(this\._collabTimer \|\| this\._disposed \|\| !this\._liveCollabId\(\)\) return;\s*\n\s*this\._collabTimer = setInterval[^\n]*\n\s*this\._tickCollab\(\);/.test(read('src/lib/chat-view.js')));
   check('ONE interval per ChatView, bound to the window AbortController + cleared in dispose (never one timer per message)',
     (cv.match(/setInterval\(\(\) => this\._tickCollab\(\), 1000\)/g) || []).length === 1
-    && /pressSignal\.addEventListener\('abort', \(\) => this\._stopCollabTick\(\), \{ once: true \}\)/.test(cv)
+    && /pressSignal\.addEventListener\('abort', this\._endWithWindow = \(\) => this\._stopCollabTick\(\), \{ once: true \}\)/.test(cv)
     && /this\._stopCollabTick\(\);/.test(cv.slice(cv.indexOf('  dispose() {'))));
   check('a hidden window is a NO-OP and resume repaints immediately (setSuspended)',
     /_tickCollab\(\) \{\s*\n\s*if \(this\._disposed\) return;\s*\n\s*if \(this\._suspended\) return;/.test(cv)

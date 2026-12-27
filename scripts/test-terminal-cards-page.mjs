@@ -4,7 +4,7 @@
 // place of the chat view one that holds what it was given (scripts/lib/followed-page.mjs). THE LAW at every step: what stands on the Cards face is what a history of that conversation makes now; nothing
 // but its asks for cards ever leaves the page; and no key reaches the terminal beneath the cards.
 //   §1 WHICH FACE: Terminal until a press; a press asks, and nothing is asked before it; each browser keeps the face of each terminal; the keys go to the face on show, and come back
-//   §2 WHILE IT CAN BE SEEN: a hidden window, a hidden page and a socket that is gone let the cards go; one that comes back is given what it missed, in the view that stood. A page that is still laying
+//   §2 WHILE IT CAN BE SEEN: a hidden window, a hidden page and a socket that is gone let the cards go; one that comes back goes on by the last edit it has, in the view that stood. A page that is still laying
 //      its windows out asks for none that ends up behind another
 //   §3 ANOTHER CONVERSATION is another view, and no word of the first comes into it; between the two the words say so
 //   §4 WHAT CAN GO WRONG: an answer to an ask that is over, an edit that is missing (also between two asks), a list drawn anew, a file that cannot be read, a machine held back, a slow page
@@ -115,8 +115,8 @@ function windowOf(T, w, id = 't1', { byItself = false, ready, backend } = {}) {
   return v;
 }
 const see = (state) => { document.visibilityState = state; for (const f of [...(ears.get('visibilitychange') || [])]) f(); };
-/** what a view did, however many edits it had missed */
-const did = (view, from = 0) => view.did.slice(from).map((x) => (/^[1-9]\d* missed$/.test(x) ? 'what it missed' : x));
+/** what a view did: `it goes on` = by the last edit it had, however many came since */
+const did = (view, from = 0) => view.did.slice(from).map((x) => (/^\d+ missed$/.test(x) ? 'it goes on' : x));
 const settle = async (w) => { await w.c.settle(); await turns(); await w.c.settle(); };
 /** what leaves a page is its asks for cards alone */
 const onlyAsks = (v) => v.ws.out.every((m) => m.type === 'terminal-cards' && m.terminal === 't1') && v.ws.bad.length === 0;
@@ -181,9 +181,9 @@ const away = async (T) => {
 {
   const r = await away(REAL), follow = 'These cards follow the conversation. You write in the terminal.';
   ok(r.on === 1 && J(r.hidden) === J([0, ['tab']]) && r.quiet === 5, 'its tab is put behind another: the cards are let go, and nothing is followed for them', r);
-  ok(J(r.back) === J([null, ['what it missed'], true, 1, 0]), 'in front again: what came meanwhile, in the view that stood, and no second read', r.back);
-  ok(r.page === 0 && J(r.seen) === J([null, ['what it missed']]), 'a page behind another page is the same', { page: r.page, seen: r.seen });
-  ok(J(r.gone) === J(['Not connected to VibeSpace. The cards go on once it is back.', 0]) && J(r.up) === J([null, ['what it missed'], follow, true]), 'the socket goes: the window says so; it is back: what was missed', { gone: r.gone, up: r.up });
+  ok(J(r.back) === J([null, ['it goes on'], true, 1, 0]), 'in front again: what came meanwhile, in the view that stood, and no second read', r.back);
+  ok(r.page === 0 && J(r.seen) === J([null, ['it goes on']]), 'a page behind another page is the same', { page: r.page, seen: r.seen });
+  ok(J(r.gone) === J(['Not connected to VibeSpace. The cards go on once it is back.', 0]) && J(r.up) === J([null, ['it goes on'], follow, true]), 'the socket goes: the window says so; it is back: what was missed', { gone: r.gone, up: r.up });
   ok(J(r.later) === J([null, ['drawn anew'], true, 2]), 'away for more than a minute: the hub has let its list go, and the newest part is drawn anew in the same view', r.later);
   ok(r.only && r.asks === '10101101010', 'on the Terminal face nothing is asked, whatever happens to the window', r.asks);
   ok(r.pass === 0 && r.asks0 === 1, 'one thing that hid it goes and another comes, in one pass: nothing is asked in between', { pass: r.pass, then: r.asks0 });
@@ -202,6 +202,16 @@ const away = async (T) => {
 }
 
 console.log('§3 ANOTHER CONVERSATION');
+/** a /clear, and the new conversation's disk gives no answer: the hub's word is of a list whose cards are not here yet */
+const wordFirst = async (T) => {
+  kept.clear(); const w = world(), C = conv(), D = conv(), s = w.term('t1', { conv: C }), v = windowOf(T, w), says = () => [!!v.view, v.line, v.note]; let free = null; begun(w, C); begun(w, D); v.face('cards'); await settle(w);
+  w.shut = new Promise((r) => { free = r; }); s.claudeSessionId = s.backendSessionId = D; w.one.recheck(); await settle(w); const r = [says()]; await w.c.go(16000); await settle(w); r.push(says()); w.shut = null; free(); await settle(w); await settle(w); r.push([w.odd(v.view.p, D), v.line]); v.close(); return r;
+};
+{
+  const wf = await wordFirst(REAL), wfRed = await wordFirst(await red('whose word it is', 'if (m.conv && this.of && m.conv !== this.of.conv) {', 'if (false) {'));
+  ok(J(wf) === J([[true, 'This terminal is changing its conversation…', ''], [false, 'VibeSpace could not read this conversation.', ''], [null, 'These cards follow the conversation. You write in the terminal.']]), 'a /clear, and the new conversation cannot be read: the old cards go with that word, and the new ones come once they can', wf);
+  ok(wfRed[1][0] === true && wfRed[1][1].startsWith('VibeSpace cannot read this conversation any more.'), 'RED (whose word it is, unasked): the cards of the old conversation, as those that cannot be read any more', wfRed[1]);
+}
 const clears = async (T) => {
   kept.clear();
   const w = world(), A = conv(), B = conv(), s = w.term('t1', { conv: A }), t = begun(w, A), u = begun(w, B), v = windowOf(T, w), r = {};
@@ -232,8 +242,8 @@ const wrong = async (T) => {
   const seq = v.view.p.seq; v.ws.held = []; await w.write(C, [t.user('Fourth.'), t.user('Fifth.')]); v.ws.held.shift(); v.ws.let(); await settle(w);
   r.hole = [v.view.p.odd.length > 0, seq > 0, w.odd({ ...v.view.p, odd: [] }, C), v.view.did.slice(1)];
   // two asks are out, and between their answers comes the newest edit: the first answer is over, so what it told is missing below that edit
-  v.view.p.odd.length = 0; const n0 = v.view.did.length; v.hide('tab', true); await settle(w); await w.write(C, [t.user('Sixth.')]); v.ws.held = []; v.hide('tab', false); await settle(w); await w.write(C, [t.user('Seventh.')]); v.ws.hear({ type: 'lagged', sessionId: v.view.sessionId }); await settle(w); v.ws.let(); await settle(w);
-  r.between = [w.odd({ ...v.view.p, odd: [] }, C), v.view.did.slice(n0).join()]; v.view.did.splice(n0);
+  v.view.p.odd.length = 0; const n0 = v.view.did.length, other = page('another page'); await w.look(other, 't1'); v.hide('tab', true); await settle(w); await w.write(C, [t.user('Sixth.')]); v.ws.held = []; v.hide('tab', false); await settle(w); await w.write(C, [t.user('Seventh.')]); v.ws.hear({ type: 'lagged', sessionId: v.view.sessionId }); await settle(w); v.ws.let(); await settle(w);
+  r.between = [w.odd({ ...v.view.p, odd: [] }, C), v.view.did.slice(n0).join()]; v.view.did.splice(n0); w.one.gone(other.ws);
   v.view.p.odd.length = 0; const at = v.view; fs.writeFileSync(w.file(C), fs.readFileSync(w.file(C), 'utf8').split('\n').slice(0, 3).join('\n') + '\n'); await w.stir(C, 'rename'); await w.c.go(12000); await settle(w);
   r.cut = [w.odd(v.view.p, C), v.view === at, v.view.did.slice(2).join()];
   v.ws.hear({ type: 'lagged', sessionId: v.view.sessionId }); await settle(w); r.slow = [w.odd(v.view.p, C), v.view.did.at(-1)];
@@ -241,13 +251,13 @@ const wrong = async (T) => {
 };
 {
   const r = await wrong(REAL);
-  ok(r.late[0] === null && r.late[2] === 1 && r.late[1] === 'drawn 6 of 6', 'the answer to an ask that is over is not taken: one view, with the newest ask\'s cards', r.late);
+  ok(r.late[0] === null && r.late[2] === 1 && r.late[1] === 'drawn 5 of 5', 'the answer to an ask that is over is not taken: one view, with the newest ask\'s cards', r.late);
   ok(J(r.hole) === J([true, true, null, ['drawn anew']]), 'an edit never came: the newest part is asked for and drawn anew', r.hole);
   ok(J(r.between) === '[null,"drawn anew"]', 'edits come between the answers of two asks: none is missing afterwards', r.between);
   ok(r.cut[0] === null && r.cut[1] && /^drawn anew/.test(r.cut[2]), 'the file was cut: the hub draws its list anew, and the page the same view from it', r.cut);
   ok(J(r.slow) === J([null, '0 missed']), 'a page the hub let go because it was slow asks again by what it has', r.slow);
   const over = await wrong(await red('every answer is taken', 'if (this.over || m.askId !== this.askId) return;', 'if (this.over) return;'));
-  ok(over.late[1] !== 'drawn 6 of 6', 'RED (whoever answers is heard): the cards of an ask that is over are drawn first', over.late);
+  ok(over.late[1] !== 'drawn 5 of 5', 'RED (whoever answers is heard): the cards of an ask that is over are drawn first', over.late);
   const hole = await wrong(await red('no edit is counted', 'if (!next) { this.gap = true; if (!this.asking) this.ask(); }', ''));
   ok(hole.hole[2] !== null, 'RED (nothing is counted): a card is missing from then on', hole.hole);
   const cross = await wrong(await red('a gap while an ask is out', '{ this.gap = true; if (!this.asking) this.ask(); }', '{ if (!this.asking) { this.gap = true; this.ask(); } }'));
@@ -266,7 +276,7 @@ const wrong = async (T) => {
   const said = [v.line, v.c.againBtn.hidden, !!v.view]; w.breaks = false; v.c.againBtn.press(); const waits = v.c.againBtn.disabled; await settle(w);
   ok(J(said.slice(0, 2)) === J(['VibeSpace could not read this conversation.', false]) && waits && w.odd(v.view.p, C) === null && v.c.againBtn.hidden && v.ws.out.at(-1).again === true, 'it could not be read: the window says so, with a press; the press reads it again', { said, line: v.line, odd: v.view && w.odd(v.view.p, C) });
   w.breaks = true; v.hide('tab', true); await w.c.go(61000); v.hide('tab', false); await settle(w); const stood = v.view.p.cards.length;
-  ok(stood === 5 && v.line === 'VibeSpace could not read this conversation.', 'it cannot be read a second time: the cards that stood are kept', { stood, line: v.line });
+  ok(stood === 5 && /^VibeSpace cannot read this conversation any more\. These cards are from .+\.$/.test(v.line), 'it cannot be read a second time: the cards that stood are kept', { stood, line: v.line });
   w.breaks = false; v.c.againBtn.press(); await settle(w); await w.write(C, [t.user('Third.')]); ok(w.odd(v.view.p, C) === null, 'and the next press draws all of it', w.odd(v.view.p, C)); v.close();
   {   // words the hub says without cards, and a machine that is held back
     kept.clear(); const q = world(), Q = conv(); begun(q, Q); q.term('t1', { conv: Q }); const z = windowOf(REAL, q), hub = (m) => z.ws.hear({ type: 'terminal-cards', terminal: 't1', askId: z.c.askId, ...m }), r = {};
@@ -292,12 +302,14 @@ const wrong = async (T) => {
     ok(/^This session has ended\. These cards are from 2026-01-0[12] \d\d:\d\d \S+\.$/.test(is), 'cards read on another day, the window left since, and a hub that knows no more: the line has the day and the time of the reading', is); ok(!/2026-01-0/.test(isRed), 'RED (the moment the person looked elsewhere): later than the cards are', isRed);
   }
   {   // a window nobody opened (a page that loads): that machine's list holds the look back, and the person's first act in the window looks
-    const { becomesPersons } = await import('../src/lib/late-focus.js'), acts = async (T) => {
-      kept.clear(); const q = world(), Q = conv(); begun(q, Q); q.term('t1', { conv: Q }); const z = windowOf(T, q, 't1', { byItself: true }); z.face('cards'); await settle(q); z.ws.hear({ type: 'terminal-cards', terminal: 't1', askId: z.c.askId, now: 'held' }); await settle(q);
+    const { becomesPersons } = await import('../src/lib/late-focus.js'), acts = async (T, now = 'held') => {
+      kept.clear(); const q = world(), Q = conv(); begun(q, Q); q.term('t1', { conv: Q }); const z = windowOf(T, q, 't1', { byItself: true }); z.face('cards'); await settle(q); z.ws.hear({ type: 'terminal-cards', terminal: 't1', askId: z.c.askId, now }); await settle(q);
       const n = z.ws.out.length; becomesPersons(z.winInfo); await new Promise((r) => setTimeout(r, 5)); await settle(q); const r = [n, z.ws.out.map((m) => [!!m.byItself, !!m.again]), z.c.state.now]; z.close(); return J(r);
     };
     const ac = await acts(REAL), acRed = await acts(await red('nothing is owed', 'if (this.itself && unlooked()) {', 'if (false) {'));
     ok(ac === '[1,[[true,false],[false,true]],"live"]', 'a look held back for a window nobody opened is asked again in the person\'s name at the first act in it, once', ac); ok(acRed === '[1,[[true,false]],"held"]', 'RED (nothing is owed): the act changes nothing, only the press does', acRed);
+    const aw = await acts(REAL, 'awaiting'), awRed = await acts(await red('a yes is waited for all the same', "this.state?.now === 'held' || this.state?.now === 'awaiting' ||", "this.state?.now === 'held' ||"), 'awaiting');
+    ok(aw === ac, 'and one that waits for a yes in For you: the person\'s act in the window needs none', aw); ok(awRed === '[1,[[true,false]],"awaiting"]', 'RED (a yes is waited for all the same): the window waits on', awRed);
   }
   // a conversation nobody has spoken in, and none at all
   const N = conv(), x = world(), z = windowOf(REAL, x); x.term('t1', { conv: N }); z.face('cards'); await settle(x); const none = [z.note, z.line]; const n = talk(); fs.writeFileSync(x.file(N), ''); await x.write(N, [n.user('The first word.')]); await x.c.go(20000); await settle(x);
@@ -311,7 +323,9 @@ console.log('§5 WHAT IS SAID');
   const T = [[null, 0, WRITE, false, 'Loading messages…'], [{ now: 'changing' }, 1, 'This terminal is changing its conversation…', false, null], [{ now: 'changing' }, 0, 'This terminal is changing its conversation…', false, 'Loading messages…'],
     [{ now: 'live' }, 1, `These cards follow the conversation. ${WRITE}`, false, null], [{ now: 'live', kind: 'paired' }, 1, `These cards come from Harbour some seconds later. ${WRITE}`, false, null], [{ now: 'live' }, 0, `These cards follow the conversation. ${WRITE}`, false, NONE],
     [{ now: 'read', kind: 'ssh' }, 1, 'Read from Harbour at 10:20. What happens there after that, a /clear too, is not seen from here.', true, null], [{ now: 'held', kind: 'paired' }, 1, 'VibeSpace does not look at Harbour by itself now. These cards are from 10:20.', true, null],
-    [{ now: 'away', kind: 'paired' }, 1, 'Harbour does not answer. These cards are from 10:20.', true, null], [{ now: 'fault' }, 1, 'VibeSpace could not read this conversation.', true, null], [{ now: 'fault' }, 0, 'VibeSpace could not read this conversation.', true, ''],
+    [{ now: 'awaiting', kind: 'paired' }, 1, 'To look at Harbour by itself, VibeSpace waits for your yes in “For you”. These cards are from 10:20.', true, null], [{ now: 'awaiting', kind: 'paired' }, 0, 'To look at Harbour by itself, VibeSpace waits for your yes in “For you”.', true, ''],
+    [{ now: 'fault', why: 'apart' }, 1, 'At each look VibeSpace found another file for this conversation, so these cards do not go on. They are from 10:20.', true, null], [{ now: 'fault', why: 'apart' }, 0, 'VibeSpace could not read this conversation.', true, ''],
+    [{ now: 'away', kind: 'paired' }, 1, 'Harbour does not answer. These cards are from 10:20.', true, null], [{ now: 'away', kind: 'paired' }, 0, 'Harbour does not answer.', true, ''], [{ now: 'fault' }, 1, 'VibeSpace cannot read this conversation any more. These cards are from 10:20.', true, null], [{ now: 'fault' }, 0, 'VibeSpace could not read this conversation.', true, ''],
     [{ now: 'none', why: 'gone' }, 1, 'This session has ended. The cards show this conversation to its end.', false, null], [{ now: 'none', why: 'gone' }, 0, '', false, 'This session has ended.'],
     [{ now: 'none', why: 'gone', unread: true }, 1, 'This session has ended. These cards are from 10:20.', false, null], [{ now: 'none', why: 'gone', unread: true, look: true }, 1, 'This session has ended. These cards are from 10:20.', true, null],
     [{ now: 'none', why: 'gone', unread: true, look: true }, 0, 'VibeSpace could not read this conversation.', true, 'This session has ended.'], [{ now: 'changing', why: 'starting' }, 0, WRITE, false, 'Loading messages…'], [{ now: 'changing', why: 'starting' }, 1, 'Loading messages…', false, null], [{ now: 'held', kind: 'paired' }, 0, 'VibeSpace does not look at Harbour by itself now.', true, ''],
@@ -324,7 +338,7 @@ console.log('§5 WHAT IS SAID');
   ok(bad.length === 0, `${T.length} words of the hub's, each with its line, its press and what stands where there is no card`, bad);
   const EDIT = 'An editor is open in the terminal, and the program waits for it.', OFF = 'Not connected to VibeSpace. The cards go on once it is back.', two = T.map(([s, cards, line, , note]) => { const x = W(s, { ...H, cards: !!cards, editor: true }), y = W(s, { ...H, cards: !!cards, editor: true, off: true }); return [line.includes(WRITE) || !!(s && s.blind) ? x.line === EDIT : x.line === line, (x.note || null) === (note || null), y.line === OFF]; });
   ok(two.every((x) => x.every(Boolean)), 'an editor open in the terminal is said where the line would only say where to write; an end, a fault, a machine that is away, a page that is not connected and every reason why there are no cards are said as before', two.map((x, i) => [x.join(), T[i][0]]).filter((x) => x[0].includes('false')));
-  const said = new Set([...read('src/server/terminal-cards.js').matchAll(/now: (?:[^,'{}]+=== 'ssh' \? '([a-z-]+)' : )?'([a-z-]+)'/g)].flatMap((m) => [m[1], m[2]]).filter(Boolean)), known = new Set(T.map(([s]) => s && s.now).filter(Boolean));
+  const said = new Set([...read('src/server/terminal-cards.js').matchAll(/now: (?:[^,'{}]+ \? '([a-z-]+)' : )?'([a-z-]+)'/g)].flatMap((m) => [m[1], m[2]]).filter(Boolean)), known = new Set(T.map(([s]) => s && s.now).filter(Boolean));
   ok([...said].every((x) => known.has(x)) && said.size === known.size, 'the hub says no word this table does not hold', { said: [...said], known: [...known] });
   const zh = read('src/lib/i18n-zh.js'), ja = read('src/lib/i18n-ja.js'), keys = [...SRC.matchAll(/\bt\((?:'((?:[^'\\]|\\.)*)'|"([^"]*)")/g)].map((m) => m[1] ?? m[2]), lost = keys.filter((k) => ![zh, ja].every((d) => d.includes(`${J(k)}: `)));
   ok(keys.length > 20 && lost.length === 0, `${keys.length} texts of the window, each in both languages`, lost);
