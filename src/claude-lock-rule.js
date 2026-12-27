@@ -307,10 +307,10 @@ async function saysThere(sids, { recOf, walk, mark = null, watched = () => false
     let t = null; await Promise.race([sought, new Promise((r) => { t = later(r, SEEK_WAIT_MS); })]); drop(t);
   }
   for (const { sid, rec } of all) {
-    const say = (state, more = {}) => rows.push({ sid, state, ...more }), p = rec && rec.prog; if (!rec) { say('not-held'); continue; }
-    if (!p) { const state = !rec.sought || rec.sought.state === 'own' ? 'unread' : rec.sought.state; say(state, rec.folders && state !== 'no-procfs' ? { told: rec.folders.every((d) => !!watched(d)) } : {}); continue; }
+    const put = (state, more = {}) => rows.push({ sid, state, ...more }), p = rec && rec.prog; if (!rec) { put('not-held'); continue; }
+    if (!p) { const state = !rec.sought || rec.sought.state === 'own' ? 'unread' : rec.sought.state; put(state, rec.folders && state !== 'no-procfs' ? { told: rec.folders.every((d) => !!watched(d)) } : {}); continue; }
     const told = !!watched(p.dir), l = await one(() => recordAt(p, fsp)), up = await still([p.pid, p.start]);
-    if (up === false) { ended(rec); say('none'); } else if (!l || !up) say('unread', { told }); else { rec.sought = null; say('own', { ...saysOf(l, { pid: p.pid, start: p.start.slice(1) }), told }); }   // (its file is gone, or half of it is there, and the program lives: not read, which is no end of a wait)
+    if (up === false) { ended(rec); put('none'); } else if (!l || !up) put('unread', { told }); else { rec.sought = null; put('own', { ...saysOf(l, { pid: p.pid, start: p.start.slice(1) }), told }); }   // (its file is gone, or half of it is there, and the program lives: not read, which is no end of a wait)
   }
   return rows;
 }
