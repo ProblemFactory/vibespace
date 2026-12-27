@@ -107,7 +107,7 @@ console.log('LAW 2 — «NOT YET HANDED» IS ASKED OF THE HUB\'S OWN RECORD AT T
   ok('the reading: the quiet message and the three frames law 1 queued behind the turn (the marker moved at once; the frames still hold them) — 4, the oldest the first message\'s own instant, all alpha\'s',
     r.groups.length === 1 && r.groups[0].n === 4 && r.groups[0].senders[A].n === 4 && r.groups[0].oldest === r.groups[0].senders[A].oldest && r.groups[0].atLeast === false, J(r));
   await W.eng.post({ group: gid, from: X, text: 'working on it — progress line', wake: false });
-  W.eng.read({ by: X, group: gid, limit: 50 });
+  await W.eng.readPage({ by: X, group: gid, limit: 50 });
   ok('NOT «answered», NOT «read by itself»: a progress post by the member and its own read of the group leave 4 not handed', sum(await W.r()) === 4);
   await W.drain(['q2', 'q3']);
   ok('a turn CARRIES the first frame (it held the quiet message too) ⇒ handed: 2 left', sum(await W.r()) === 2, J(await W.r()));
@@ -396,7 +396,7 @@ console.log('THE CARD · NO BILLED TURN · NOTHING REACHES A CLIENT · THE WORDS
   const m0 = J(W.money), f0 = W.frames.length;
   await W.at(61); await W.at(241); await W.at(246);
   ok('no billed turn: the sweeps that told the sender and filed the item asked the spend gate for nothing and wrote no frame', J(W.money) === m0 && W.frames.length === f0 && W.slot().length === 1 && W.open().length === 1);
-  const views = [J(W.eng.get(gid)), J(W.eng.read({ by: X, group: gid, limit: 50 }).group), J(W.eng.list ? W.eng.list() : null), ...W.sent.map((m) => J(m))];
+  const views = [J(W.eng.get(gid)), J((await W.eng.readPage({ by: X, group: gid, limit: 50 })).group), J(W.eng.list ? W.eng.list() : null), ...W.sent.map((m) => J(m))];
   ok('nothing of the reading reaches a client: no view, read answer or broadcast carries it (the item and the sender\'s entry are its only surfaces)', gateOf(views.every((v) => !/"senders"|"atLeast"|"waitsAt"|"waitTold"/.test(String(v)))) && W.sent.length > 0, J(views.filter((v) => /"senders"|"atLeast"/.test(String(v))).map((v) => v.slice(0, 120))));
   const src = read('src/server/wait-watch.js') + read('src/wait-words.js');
   ok('…the watch and its words name no spend door and no wake', !/authorize|noteSpend|releaseSpend|spendGuard|wake:\s*true|\.post\(/.test(src));

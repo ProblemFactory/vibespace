@@ -1897,9 +1897,9 @@ console.log('§5 agent-group messages');
   ok(verdictOf(lines.slice(0, lines0).some((x) => has(x.text))), 'THE ORIGINAL LINE STAYS ON DISK: a group log is never rolled or trimmed, so no compaction runs — every reader applies the replacement (documented, not hidden)');
   const gr = gStore.groups.live().groups[gid];
   ok(gateOf(gr.cleared) && gateOf(gr.cleared[m1.message.vendorId]) && gateOf(gr.cleared[m3.message.vendorId]) && gr.lastText === CT && gr.lastCleared === true && gr.lastAt === m3.message.at, 'groups.json: the cleared INDEX, lastText = the sentence (the newest was cleared), lastAt unmoved (a clear is not activity)');
-  const read = groups.read({ by: G.OWNER, group: gid, limit: 50 });
+  const read = await groups.readPage({ by: G.OWNER, group: gid, limit: 50 });
   ok(gateOf(read.ok) && !has(read.records) && read.records.filter((x) => x.clearedAt).length === 2 && !read.records.some((x) => x.raw && x.raw.kind === 'cleared') && J(read.records.map((x) => x.vendorId)) === J(lines.slice(0, lines0).map((x) => x.vendorId)), 'read (the owner\'s window, `vibespace-msg read`): the records cleared in place, the replacements never shown, the order kept');
-  const page = groups.read({ by: G.OWNER, group: gid, limit: 50, before: m3.message.at });
+  const page = await groups.readPage({ by: G.OWNER, group: gid, limit: 50, before: m3.message.at });
   ok(gateOf(page.ok) && !has(page.records) && verdictOf(page.records.find((x) => x.vendorId === m1.message.vendorId).clearedAt), 'a PAGE that does not reach the replacement records still shows the clear (the index)');
   const via = await AG.call('GET', '/api/agent/msg/read', { headers: asAgent('vsst_other'), query: { group: gid } });
   ok(via.status === 200 ? !has(via.body) : true, 'the agents\' read route carries no marker', via.status);
@@ -1922,7 +1922,7 @@ console.log('§5 agent-group messages');
   const bvids = [];
   for (let k = 0; k < 70; k++) { const p = await groups.post({ group: big.group.id, from: ME_CID, text: `m${k} ${MARK}` }); bvids.push(p.message.vendorId); }
   const r60 = await OWNER_APP.call('POST', '/api/records/clear-many', { body: { items: bvids.slice(10).map((v) => ({ kind: 'group-message', groupId: big.group.id, id: v })) } });
-  const p50 = groups.read({ by: G.OWNER, group: big.group.id, limit: 50 });
+  const p50 = await groups.readPage({ by: G.OWNER, group: big.group.id, limit: 50 });
   ok(r60.body.cleared === 60 && p50.records.length === 50 && gateOf(p50.records.every((x) => x.clearedAt)) && verdictOf(p50.records.every((x) => !x.raw || x.raw.kind !== 'cleared')), 'a batch of 60 in one request (the log read once), and the newest page is still FIFTY records, all cleared — no replacement ate a slot', { cleared: r60.body.cleared, n: p50.records.length });
 }
 

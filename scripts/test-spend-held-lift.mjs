@@ -500,7 +500,7 @@ async function realHeldAgain(Mod = WD) {   // held again at the lift
 { const W = await realHeldAgain();
   ok(!!(W.typed.length === 0 && !(W.pair in W.p1.pairs) && !(W.p1.senders[W.FROM] || []).length && W.D._owedCompactions.size === 1), 'held AGAIN at the lift: the real refund (attempted:false) gives back the pair AND the minute; still owed to that hold', JSON.stringify(W.p1)); W.close(); }
 { const RED = copyOfAll('src/server/worker-dispatch.js', [
-    ['    if (!(woke && woke.ok)) giveBack({ attempted: true }); else paced = false;', '    if (!(woke && woke.ok)) giveBack({ attempted: false }); else paced = false;'],
+    ['    if (!(woke && woke.ok && !woke.rides)) giveBack({ attempted: true }); else paced = false;', '    if (!(woke && woke.ok && !woke.rides)) giveBack({ attempted: false }); else paced = false;'],
     ['      if (SA.isHeldWhy(v.why)) { giveBack({ attempted: false }); owe(key, { ...o, why: v.why });', '      if (SA.isHeldWhy(v.why)) { giveBack({ attempted: true }); owe(key, { ...o, why: v.why });']], 'the owed road\'s refund flags swapped');
   ok(!!(!RED.err), 'RED CONTROL built (r4557): the owed road\'s two refund flags swapped', RED.err);
   if (!RED.err) { const A = await realWakeRefused(RED), Hh = await realHeldAgain(RED);

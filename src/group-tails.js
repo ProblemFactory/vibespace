@@ -11,7 +11,8 @@
  * here in the very step that moves the group's newest time (`tell`), so no reader meets a time whose line is not here.
  * A write that was refused may have left anything in the file: the group is let go (`forget`) and read again.
  * A read that was under way while a line landed takes that line in (`told`); one that was under way while a write was
- * refused is not taken at all.
+ * refused is not taken at all. A READ THAT FAILED is remembered for a few seconds (`failed`): who cannot wait is refused
+ * with its name, and does not open the same file on the hub's own thread right behind it.
  *
  * WHAT IT HOLDS. The records as the store serves them, in the store's order (time, then id), nothing folded and no id
  * followed: the engine does both at each ask. `whole` = the log holds nothing older. Bounded by `bytes` over all groups
@@ -22,6 +23,7 @@ const TAILS_BYTES = 48 * 1024 * 1024;
 const LANES = 4;          // reads nobody waits for, at a time: a hub's start asks many groups at once
 const LATE_MS = 1500;     // a read under way longer than this is `late`: it holds no lane, and nobody reads the same log beside it
 const SLACK = 256;        // so many records past what is needed before the oldest are dropped
+const FAILED_MS = 5000;   // so long a failed read stands for whoever cannot wait for another one
 
 /** the store's own order (channel-store cmpRecord): two records are the same one exactly where this says 0 */
 const order = (a, b) => (Number(a.at) || 0) - (Number(b.at) || 0) || (String(a.vendorId || '') < String(b.vendorId || '') ? -1 : String(a.vendorId || '') > String(b.vendorId || '') ? 1 : 0);
@@ -46,6 +48,7 @@ function create({ read, needOf, running = () => new Set(), bytes = TAILS_BYTES, 
   const loads = new Map();   // gid → {told, again, startedAt, p, begin}: the reads under way or in line
   const line = [];           // the loads that wait for a lane
   const held = new Map();    // gid → how many are waiting for it
+  const failures = new Map();   // gid → {e, at}: why its last read failed
   let total = 0, busy = 0, version = 0;
 
   const remove = (gid) => { const e = kept.get(gid); if (e) { kept.delete(gid); total -= e.weight; } };
@@ -60,7 +63,7 @@ function create({ read, needOf, running = () => new Set(), bytes = TAILS_BYTES, 
   }
   /** keep these records of `gid`, as read (in the store's order, the caller's own list) */
   function land(gid, recs, whole) {
-    remove(gid);
+    remove(gid); failures.delete(gid);
     const weight = recs.reduce((n, r) => n + weightOf(r), 0);
     kept.set(gid, { recs, whole: !!whole, weight, version: ++version });
     total += weight;
@@ -99,7 +102,7 @@ function create({ read, needOf, running = () => new Set(), bytes = TAILS_BYTES, 
         land(gid, r.records, r.whole);
         return;
       }
-    } finally { loads.delete(gid); }
+    } catch (e) { failures.set(gid, { e, at: clock() }); throw e; } finally { loads.delete(gid); }
   }
   const next = () => { while (busy < lanes && line.length) line[0].begin(true); };
   /** READ IT OFF THE LOOP: one read a group at a time, joined by whoever else asks. → a promise that settles when it is kept, or rejects with why it
@@ -131,13 +134,17 @@ function create({ read, needOf, running = () => new Set(), bytes = TAILS_BYTES, 
   const age = (gid) => { const l = loads.get(gid); return l && l.startedAt !== null ? clock() - l.startedAt : 0; };
   /** its read is under way and did not come back in time: a second one beside it, on the loop, would hold the hub as long */
   const late = (gid) => loads.has(gid) && age(gid) >= lateMs;
+  /** is a read of it under way, or in line? */
+  const reading = (gid) => loads.has(gid);
+  /** why its last read failed, a moment ago → the error | null */
+  const failed = (gid) => { const f = failures.get(gid); if (f && clock() - f.at < FAILED_MS) return f.e; failures.delete(gid); return null; };
   /** nobody of `gids` is let go until the answered function is called */
   function hold(gids) {
     for (const gid of gids) held.set(gid, (held.get(gid) || 0) + 1);
     let done = false;
     return () => { if (done) return; done = true; for (const gid of gids) { const n = held.get(gid) - 1; if (n) held.set(gid, n); else held.delete(gid); } fit(); };
   }
-  return { get, land, tell, forget, load, age, late, hold, stats: () => ({ groups: kept.size, bytes: total, reading: loads.size }) };
+  return { get, land, tell, forget, load, age, late, reading, failed, hold, stats: () => ({ groups: kept.size, bytes: total, reading: loads.size }) };
 }
 
 module.exports = { create, TAILS_BYTES, LATE_MS, weightOf };

@@ -215,14 +215,16 @@ function dispatchRecord({ target = null, verdict = null, compaction = null, char
   }
   const replay = steps.includes('replay');
   const woke = !!(wake && wake.woke);
-  const queuedW = !replay && !woke && wake && wake.queued ? wake.queued : null;   // lane queued-is-not-woke: in the worker's queue, its unit reserved
-  const paced = !replay && !woke && !queuedW && wake && wake.paced && (Number(wake.paced.retryInMs) > 0 || wake.paced.waitsLift === true) ? wake.paced : null;   // `waitsLift` (B-54e3 c3a): it waits for its account, with no instant to name
-  const delivered = replay ? 'already' : woke ? 'woken' : queuedW ? 'queued' : paced ? 'paced' : 'next-turn';
+  const riding = !replay && !woke && !!(wake && wake.riding);   // B-574d: on its way to the worker with another frame, no turn started for it
+  const queuedW = !replay && !woke && !riding && wake && wake.queued ? wake.queued : null;   // lane queued-is-not-woke: in the worker's queue, its unit reserved
+  const paced = !replay && !woke && !riding && !queuedW && wake && wake.paced && (Number(wake.paced.retryInMs) > 0 || wake.paced.waitsLift === true) ? wake.paced : null;   // `waitsLift` (B-54e3 c3a): it waits for its account, with no instant to name
+  const delivered = replay ? 'already' : woke ? 'woken' : riding ? 'riding' : queuedW ? 'queued' : paced ? 'paced' : 'next-turn';
   const w = { billed: woke, ...(queuedW ? { reserved: true, since: Number.isFinite(Number(queuedW.since)) ? Number(queuedW.since) : null } : {}), identity: woke && identity && identity.key ? { key: String(identity.key), name: String(identity.name || identity.key) } : null, delivered };
   if (paced && Number(paced.retryInMs) > 0) { w.retryInMs = Number(paced.retryInMs); if (Number.isFinite(Number(paced.retryAt))) w.retryAt = Number(paced.retryAt); }
+  if (paced && paced.late === true) w.late = true;
   if (!woke && wake && wake.reason) w.reason = String(wake.reason);
   // the verdict promised a parked wake and nothing parked it: the sentence says what happened, never «sent in N s»
-  if (steps.includes('park') && !paced && !woke) why = `${w.reason || 'the wake pace said no'} — not compacted`;
+  if (steps.includes('park') && !paced && !woke && !riding) why = `${w.reason || 'the wake pace said no'} — not compacted`;
   const replyMode = NOTIFY_SET.has(reply) ? reply : null;
   const out = { target: t, compacted, compactionCounted: !!(charge && charge.counted), why, wake: w };
   if (replyMode) out.reply = { notify: replyMode, words: replyWords(replyMode) };   // verify r2: how the worker's reply reaches the dispatcher

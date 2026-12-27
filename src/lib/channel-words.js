@@ -450,14 +450,16 @@ export function notifyModeText(mode) {
 export function wakeEchoText(r) {
   const w = wakeCount(r);
   const parts = [];
-  if (w.woke || (!w.into && !w.queued)) parts.push(w.woke ? t('woke {n} agent(s) = {n} billed turn(s)', { n: w.woke }) : t('woke nobody — no billed turn'));
+  if (w.woke || (!w.into && !w.queued && !w.riding)) parts.push(w.woke ? t('woke {n} agent(s) = {n} billed turn(s)', { n: w.woke }) : t('woke nobody — no billed turn'));
   // lane queued-is-not-woke: a hand-in to a running turn is billed; a queued one waits, its unit reserved — never «no billed turn»
   if (w.into) parts.push(t('{n} handed into a running turn = {n} billed turn(s)', { n: w.into }));
   if (w.queued) parts.push(t('{n} waiting behind a running turn — billed when a turn carries it', { n: w.queued }));
+  if (w.riding) parts.push(t('{n} on its way already with another message — no turn started for it', { n: w.riding }));
   if (w.refused) parts.push(t('{n} wake(s) not sent (not billed — they get it next turn)', { n: w.refused }));
   if (w.paced) parts.push(t('{n} wake(s) held by the wake pace — sent when the window ends', { n: w.paced }));
   if (w.asked) parts.push(t('{n} wake(s) kept — sent once VibeSpace knows which conversation runs in that terminal now', { n: w.asked }));
   if (w.account) parts.push(t('{n} wake(s) kept — sent once a turn nobody typed can start on the agent\'s account', { n: w.account }));
+  if (w.late) parts.push(t('{n} wake(s) held — sent once the group\'s messages can be read', { n: w.late }));
   if (w.later) parts.push(t('{n} will read it on their next turn', { n: w.later }));
   return parts.join(' · ');
 }
@@ -502,6 +504,7 @@ export function awaitLineText(st, { t = tDevice, time = hhmmLocal } = {}) {
       if (st.paced) return t('Reply held by the wake pace — sent when the window ends');
       if (st.asked) return t('Reply kept — sent once VibeSpace knows which conversation runs in the sender\'s terminal now');
       if (st.account) return t('Reply kept — sent once a turn nobody typed can start on the sender\'s account');
+      if (st.late) return t('Reply held — sent once the group\'s messages can be read');
       if (st.fell === 'paced-out') return t('Reply waiting — the wake could not land within its hour');
       if (st.fell === 'mode-changed') return t('Reply waiting — the sender\'s notify mode no longer asks for a wake');
       if (st.fell === 'left') return t('Reply will not reach the sender — it left the group');
@@ -512,6 +515,8 @@ export function awaitLineText(st, { t = tDevice, time = hhmmLocal } = {}) {
       if (st.fell === 'terminal') return t('Reply waiting — the sender is running in a terminal, where it takes no message mid-session');
       if (st.fell === 'predates') return t('Reply waiting — the sender\'s process predates live messages; a restart of the session reaches it at once');
       if (st.fell === 'moving') return t('Reply waiting — the sender is being moved to another account; it receives it once it runs there');   // r11718 U2 (L1)
+      if (st.fell === 'log-unread') return t('Reply waiting — the group\'s messages could not be read');
+      if (st.fell === 'archived') return t('Reply waiting — the group was archived meanwhile');
       if (st.fell === 'spend-cap') return t('Reply waiting — the spend ceiling refused the wake');
       return t('Reply waiting — the sender\'s wake cap reached');
     case 'expired': return t('Await expired');

@@ -133,7 +133,7 @@ await leg(74, async () => { // D4: a producer that throws
   R.close();
 });
 await leg(75, async () => { // D4: the real groups producer, its log unreadable
-  const R = rig('d4b', { engine: { tailsBytes: 1 } });   // the engine keeps ONE group's log in memory, the last asked
+  const R = rig('d4b', { engine: { tailsBytes: 1, tailsClock: () => R.c.now } });   // the engine keeps ONE group's log in memory, the last asked; a read that failed stands for five seconds of the rig's clock
   const g = await R.group('lane', A, [B]), side = await R.group('side', A, [C]);
   await R.at(100); await R.say(g, A, '@beta one');
   await R.at(5100); await R.say(g, A, '@beta two'); await R.say(side, A, 'a word elsewhere');
@@ -144,6 +144,7 @@ await leg(75, async () => { // D4: the real groups producer, its log unreadable
   ok(R.posts.length === 1 && R.owed(B).length === 0, 'D4: the groups producer\'s log unreadable for the hour: it falls');
   const notice = R.deliver.stashEntries(A).find((x) => /NOT sent/.test(x.text));
   ok(gateOf(notice) && gateOf(/beta/.test(notice.text)) && verdictOf(/paced-out/.test(notice.text)), 'D4: …said by the producer, in its own words', notice);
+  await R.at(5100 + 61 * 60_000 + 5_000);
   ok(verdictOf(/two/.test((await R.turn(B)).text)), 'D4: …the marker never moved: the next report carries it');
   R.close();
 });
@@ -335,7 +336,7 @@ await leg(90, async () => { // P9: one list
   for (const [extra, want] of [[{ why: 'mode-changed', kind: 'not-reachable' }, 'mode-changed'], [{ why: 'left', kind: 'not-reachable' }, 'left'], [{ why: 'paced-out', kind: 'not-reachable' }, 'paced-out'], [{ kind: 'not-running' }, 'not-running'], [{ kind: 'spend-cap', why: 'hour-cap' }, 'spend-cap'], [{ kind: 'not-reachable', maybeDelivered: true }, 'may-have-landed'], [{ kind: 'something new' }, 'not-reachable'], [{}, 'not-reachable']]) ok(G.owedOutcome(extra) === want && verdictOf(G.AWAIT_FELL.includes(G.owedOutcome(extra))), `P9: ${JSON.stringify(extra)} ⇒ ${want}, always a row of the ONE list`, G.owedOutcome(extra));
   const eng = fs.readFileSync(path.join(REPO, 'src/server/groups-engine.js'), 'utf-8');
   const fellBody = eng.slice(eng.indexOf('function owedFell('), eng.indexOf('function tellOwnerOwedFell('));
-  ok(gateOf(/const outcome = G\.owedOutcome\(extra\);/.test(fellBody)) && verdictOf(/patchAwaits\(gid, vids, \{ held: outcome \}\)/.test(fellBody)), 'THE LAW P9: owedFell writes only what the ONE list answers: a cause without a row cannot reach a record');
+  ok(gateOf(/const outcome = G\.owedOutcome\(extra\);/.test(fellBody)) && verdictOf(/patchAwaits\(gid, vids, \(a\) => \(\{ held: outcome, heldAt: [^}]+ \}\)\)/.test(fellBody)), 'THE LAW P9: owedFell writes only what the ONE list answers: a cause without a row cannot reach a record');
   const { pathToFileURL } = await import('node:url');
   const Wd = await import(pathToFileURL(path.join(REPO, 'src/lib/channel-words.js')).href);
   const words = (held) => Wd.awaitLineText(G.awaitState({ raw: { await: { until: T0 + 1 } } }, { heldAt: T0, held }, T0), { t: (k) => k });
@@ -560,7 +561,7 @@ await leg(106, async () => { // P15
   if (!src.includes(anchor)) throw new Error('control anchor moved: the fold');
   const CDm = Ms2.load('src/server/conversation-deliver.js', editAnchor(src, anchor, 'first.meta = e.meta;', "src/server/conversation-deliver.js"), 'no-merge-in-fold');
   const m = await awaitTwin('p15m', CDm);
-  ok(m.why !== 'await' && !/^\[await\]/.test(m.frame) && m.state !== 'woke', '(xvii) CONTROL: without the producer\'s merge the frame says «@mentioned» and the record stays «held»', m);
+  ok(m.why !== 'await' && !/^\[await\]/.test(m.frame) && m.vids === 0 && m.state === 'woke', '(xvii) CONTROL: without the producer\'s merge the frame says «@mentioned» and is nobody\'s awaited reply (the record reads «woke» by what that frame held: wokeWith)', m);
 });
 
 // ── §11 ROUND 6 ────────────────────────────────────────────────────────────────────────────────────────────────────────

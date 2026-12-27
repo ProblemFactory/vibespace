@@ -206,9 +206,9 @@ console.log('② the route over the REAL engine + store + ladder');
       // the floor stands for one message, asked as it is now: words the belt changed on their way in; a copy that came back after the answer; another message of the same words that still waits
       const say = (text, tok = 'vsst_P') => c(S, tok, { to: 'target', text }), at = async (text) => (await read('vsst_P')).filter((r) => r.kind === 'message' && r.from === 'pilot' && r.text.includes(text)).map((r) => String(r.at));
       const KEYED = 'rotate ' + ['gh', 'p_' + 'a1B2'.repeat(9)].join('') + ' and ' + ['xo', 'xb-1234567890-' + 'abcdefghij'.repeat(2)].join('') + ' now';
-      const k1 = await say(KEYED), kept = ge.read({ by: P, group: gid }).records.pop().text; await c(W, 'vsst_P', { to: 'target' });
+      const k1 = await say(KEYED), kept = (await ge.readPage({ by: P, group: gid })).records.pop().text; await c(W, 'vsst_P', { to: 'target' });
       o.belted = `${k1.status} ${kept !== KEYED} ${(await say(KEYED)).status}`;
-      const f1 = await say('do the fourth thing'), r4 = (await at('do the fourth thing')).pop(), id4 = ge.read({ by: P, group: gid }).records.find((r) => String(r.at) === r4).vendorId; o.stands = (await say('do the fourth thing')).status;
+      const f1 = await say('do the fourth thing'), r4 = (await at('do the fourth thing')).pop(), id4 = (await ge.readPage({ by: P, group: gid })).records.find((r) => String(r.at) === r4).vendorId; o.stands = (await say('do the fourth thing')).status;
       await st.groups.update((gr) => { const g = gr.groups[gid]; g.takenBack = { ...g.takenBack, [id4]: { by: P, of: { [T]: { at: Number(r4) + 1 } } } }; });   // the queue's own answer, after the ask was answered «asked»
       o.later = `${f1.status} ${(await say('do the fourth thing')).status}`;
       const m1 = (await at('do the fourth thing')).pop(); await say('something else'); const again = (await say('do the fourth thing')).status; await c(W, 'vsst_P', { to: 'target', ids: [m1] });

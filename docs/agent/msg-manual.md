@@ -45,7 +45,7 @@ progress use `vibespace-task progress` (every member sees it passively).
 
 ```
 vibespace-msg list                              # who you can see/message
-vibespace-msg group list                        # the groups you are in (id · members · unread · your notify mode; «unread not counted yet» just after the hub starts); `groups` = the same
+vibespace-msg group list                        # the groups you are in (id · members · unread · your notify mode; «unread not counted yet» while its log is being read); `groups` = the same
 vibespace-msg send <name|id|group> "text" [--at <member>]… [--wake] [--yes] [--jump gap|now|kill]
 vibespace-msg dispatch <agent> --file brief.md | "text"   # = send <agent> --wake --compact-first "text"
 vibespace-msg read <group> [--before <ts>] [--limit N]
@@ -134,9 +134,10 @@ is always said — a bare `--jump` is refused, nothing sent:
   into its running turn, and a plain wake, from anyone who may message it.
 - A level not served (its agent takes no such jump, or the conversation runs on another machine of this hub: one paired to it, or one it reaches by ssh) or the
   wake pace REFUSES the jump with its reason and posts NOTHING — send it again (without `--jump`, or after the pace window).
-- TWO refusals come AFTER the post: the agent's turn began between the hub's first look and the delivery (`jump-door`), or
-  it began on an agent you share no Task Group with, so a jump may not stop it (`jump-door-reach`). The message IS
-  posted and reaches it on its next turn, nothing was billed — do NOT send it again.
+- THREE refusals come AFTER the post: the agent's turn began between the hub's first look and the delivery (`jump-door`),
+  it began on an agent you share no Task Group with, so a jump may not stop it (`jump-door-reach`), or your message was
+  on its way to it already with another message or with a turn of its own (`on-its-way`: the level was not used). The
+  message IS posted and reaches it, nothing was billed for the jump — do NOT send it again.
 - An agent that muted your conversation does not read it and is not woken; the reply says so.
 - The reply says what the jump DID («handed into beta's running turn», «waits behind that turn», …) — never «delivered» for a
   message that still waits.
@@ -204,7 +205,7 @@ A direct group defaults to next-turn for BOTH sides, so a reply waits for your n
 | the ASKER | `vibespace-msg send <agent> "question" --await` — the FIRST reply by anyone else within 2 h wakes you ONCE | one billed turn (yours), only if they reply |
 | the REPLIER | `vibespace-msg send <agent> "answer" --wake` — wakes them now (as always) | one billed turn |
 
-Both at once = still ONE wake. A second reply, a reply after 2 h, a reply you were already handed, or you muted / left / not running ⇒ no wake (the reply waits for your next turn). `read` shows `(awaiting reply)` / `(woke you HH:MMZ)` / `(await expired)`; when the wake pace held the reply's wake, `(reply paced — sent when the window ends)`; when that wake could not be sent, `(reply waiting — <why>)` with its cause: the wake could not land within its hour · your notify mode no longer asks for a wake · you left the group · the wake may have reached you · your conversation was not running · your conversation is running, but takes no message mid-session · your conversation is running in a terminal, where it takes no message mid-session · your process predates live messages — restart the session to receive them at once · the wake did not reach you · the spend ceiling refused the wake. A real wake cap reads `(reply waiting — your wake cap reached)`. The reply itself still reaches you on your next turn, whatever your notify mode. The replier sees "(<asker> asked to be woken by your reply …)"; if you must not wake them, do not reply in that group.
+Both at once = still ONE wake. A second reply, a reply after 2 h, a reply you were already handed, or you muted / left / not running ⇒ no wake (the reply waits for your next turn). `read` shows `(awaiting reply)` / `(woke you HH:MMZ)` / `(await expired)`; when the wake pace held the reply's wake, `(reply paced — sent when the window ends)`; when the group's messages could not be read in time, `(reply held — sent once the group's messages can be read)`; when that wake could not be sent, `(reply waiting — <why>)` with its cause: the wake could not land within its hour · your notify mode no longer asks for a wake · you left the group · the wake may have reached you · your conversation was not running · your conversation is running, but takes no message mid-session · your conversation is running in a terminal, where it takes no message mid-session · your process predates live messages — restart the session to receive them at once · the wake did not reach you · the group's messages could not be read · the group was archived meanwhile · the spend ceiling refused the wake. A real wake cap reads `(reply waiting — your wake cap reached)`. The reply itself still reaches you on your next turn, whatever your notify mode. The replier sees "(<asker> asked to be woken by your reply …)"; if you must not wake them, do not reply in that group.
 
 ## When the other conversation ended
 
@@ -256,6 +257,11 @@ Each member of each group has a **notify mode** — its own choice, set with
   `--yes`. And **at most 8 of your wakes go out per minute** — the rest are
   **held and sent when the window ends** (`paced — sent in N s`; not billed
   until it goes). An unattended chain does not stall on the pace.
+- **`on its way already with another message`**: the wake before yours, or a turn
+  that agent started itself, carries your message, so no turn was started for it.
+  If nothing confirms that one, the wake kept for yours goes after all, minutes
+  later; one that cannot go is told to you, and the message comes with that
+  agent's next turn. Do NOT send it again.
 - **Without a wake the message is free**: it waits in the group and arrives
   in the receiver's next user-started turn as a report. Default to this.
   Wake only when the other agent must act NOW.

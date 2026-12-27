@@ -126,6 +126,12 @@ console.log('§2 the record, the facts, the journal line');
   ok(gateOf(nextT.reply) && nextT.reply.notify === 'next-turn' && gateOf(/next turn/.test(nextT.reply.words)) && !('reply' in noReply) && gateOf(M.replyWords('mute').includes('muted')) && M.replyWords('x') === M.replyWords('next-turn'), 'verify r2 T2 FIRST: a mutant that forgets the setNotify leaves the default ⇒ the record reads next-turn (the control); an unset reply is absent; replyWords covers every mode');
   const nt = rec(null, { woke: false, reason: 'hour cap' });
   ok(nt.wake.billed === false && nt.wake.identity === null && nt.wake.delivered === 'next-turn' && nt.wake.reason === 'hour cap', 'no wake ⇒ not billed, no identity, next-turn + the reason');
+  // B-574d: a wake that rides with another message started no turn; a wake late for the group's messages says so beside its pace
+  const ride = rec(null, { woke: false, riding: true });
+  ok(ride.wake.billed === false && ride.wake.identity === null && ride.wake.delivered === 'riding' && !('retryInMs' in ride.wake), 'a wake on its way with another message ⇒ delivered «riding», no billed turn and no identity', ride.wake);
+  const late = rec(null, { woke: false, reason: 'unread', paced: { retryInMs: 5000, retryAt: 1790000005000, late: true } });
+  const plainPaced = rec(null, { woke: false, reason: 'paced', paced: { retryInMs: 5000, retryAt: 1790000005000 } });
+  ok(late.wake.delivered === 'paced' && late.wake.late === true && late.wake.billed === false && plainPaced.wake.delivered === 'paced' && !('late' in plainPaced.wake), 'a wake late for the group\'s messages carries «late» beside its retry; one the pace holds does not', [late.wake, plainPaced.wake]);
   const F = M.targetFacts;
   ok(F({}).targetKind === 'gone' && F({ live: true, mode: 'terminal' }).targetKind === 'terminal' && F({ live: true, mode: 'chat' }).targetKind === 'gone', 'facts: not live ⇒ gone · terminal mode ⇒ terminal · a chat without a pty ⇒ gone');
   ok(F({ live: true, mode: 'chat', hasPty: true }).targetState === 'idle' && F({ live: true, mode: 'chat', hasPty: true, streaming: true }).targetState === 'busy' && F({ live: true, mode: 'chat', hasPty: true, turnState: 'requires_action' }).targetState === 'busy'

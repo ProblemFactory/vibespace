@@ -118,7 +118,7 @@ await leg('② a quiet message', async () => {
   const r = await W.eng.takeBack({ by: A, to: 'xray', ids: [s.message.vendorId] });
   ok(r.ok === true && statesOf(r) === 'xray:taken-back' && r.group.id === gid && r.group.pair === true && W.state(gid, s.message) === 'taken-back' && W.state(gid, s2.message) === 'waiting', 'one message named, taken back by the receiver\'s name; the other waits as it did', r);
   ok(before === 2 && W.eng.listFor(X).find((g) => g.id === gid).unread === 1 && W.eng.reportsForTurn(X, { preview: true }).pending.length === 1, 'it leaves the receiver\'s unread count and the list of what waits for it at once');
-  const mine = textsSeen(W, gid, A), theirs = textsSeen(W, gid, X), owners = textsSeen(W, gid, G.OWNER);
+  const mine = (await textsSeen(W, gid, A)), theirs = (await textsSeen(W, gid, X)), owners = (await textsSeen(W, gid, G.OWNER));
   ok(mine.includes('the first plan') && owners.includes('the first plan') && !theirs.includes('the first plan') && theirs.length === mine.length && theirs.filter((t) => /^\[taken back by alpha at \d\d-\d\dT\d\d:\d\dZ, before you read it\]$/.test(t)).length === 1, 'the log is append-only: the sender and the person read the words; the receiver reads who and when in the same place, never a hole', theirs);
   const W2 = world('quiet-2'), gid2 = await W2.pair(); await W2.turnOf(X);
   const q1 = await W2.post(gid2, A, 'one to go'); await W2.eng.takeBack({ by: A, to: gid2, ids: [q1.message.vendorId] });
@@ -145,7 +145,7 @@ await leg('② whose it is', async () => {
   await W.turnOf(B);
   const unnamed = await W.eng.takeBack({ by: A, to: gid }), stood = W.state(gid, s.message), r = await W.eng.takeBack({ by: A, to: gid, ids: [s.message.vendorId] });
   ok(unnamed.messages.length === 0 && unnamed.latest.text === 'from alpha' && stood === 'waiting', 'beta has read it: an ask that names no message leaves it where it is, and says where that is', unnamed);
-  ok(statesOf(r) === 'beta:too-late/read,xray:taken-back' && W.state(gid, s.message, B) === 'handed' && textsSeen(W, gid, B).includes('from alpha') && !textsSeen(W, gid, X).includes('from alpha') && W.state(gid, o.message) === 'waiting', 'in a group each receiver is judged alone: beta had read it — too late, by name — xray had not', statesOf(r));
+  ok(statesOf(r) === 'beta:too-late/read,xray:taken-back' && W.state(gid, s.message, B) === 'handed' && (await textsSeen(W, gid, B)).includes('from alpha') && !(await textsSeen(W, gid, X)).includes('from alpha') && W.state(gid, o.message) === 'waiting', 'in a group each receiver is judged alone: beta had read it — too late, by name — xray had not', statesOf(r));
   const again = await W.eng.takeBack({ by: A, to: gid, ids: [s.message.vendorId] });
   ok(statesOf(again) === 'beta:too-late/read,xray:too-late/already', 'asked twice: «already»', statesOf(again));
   const M = world('whose-cut', { GE: red('src/server/groups-engine.js', 'const own = records.filter((r) => G.spokenBy(r) === by);', 'const own = records.filter((r) => G.spokenBy(r) !== null);', 'whose it is is not asked') });
@@ -201,7 +201,7 @@ await leg('③ a report on its way', async () => {
   const st = W.state(gid, s.message), r = await W.eng.takeBack({ by: A, to: gid, ids: [s.message.vendorId] });
   ok(rep.text.includes('handed to a hook') && st === 'waiting' && statesOf(r) === 'xray:too-late/on-its-way' && W.state(gid, s.message) === 'waiting', 'a report composed for a turn and not confirmed yet: the page still says «waiting», its sender hears «too late — on its way»', statesOf(r));
   await W.eng.commitReports(X, rep.marks);
-  ok(statesOf(await W.eng.takeBack({ by: A, to: gid, ids: [s.message.vendorId] })) === 'xray:too-late/read' && textsSeen(W, gid, X).includes('handed to a hook'), '…the turn confirms it: read, and the words stay for the one that read them');
+  ok(statesOf(await W.eng.takeBack({ by: A, to: gid, ids: [s.message.vendorId] })) === 'xray:too-late/read' && (await textsSeen(W, gid, X)).includes('handed to a hook'), '…the turn confirms it: read, and the words stay for the one that read them');
   const s2 = await W.post(gid, A, 'composed, not sent'), rep2 = W.eng.reportsForTurn(X);
   W.eng.reportsNotSent(X, rep2.marks);
   ok(statesOf(await W.eng.takeBack({ by: A, to: gid, ids: [s2.message.vendorId] })) === 'xray:taken-back', 'a report that did not go gives its messages back to their senders');
@@ -210,7 +210,7 @@ await leg('③ a report on its way', async () => {
     const L = world('lost-' + tag, ge ? { GE: ge } : {}), gl = await L.pair(); await L.turnOf(X);
     const sl = await L.post(gl, A, 'in an answer nobody confirmed'); L.eng.reportsForTurn(X);
     const ask = async () => { const x = await L.eng.takeBack({ by: A, to: gl, ids: [sl.message.vendorId] }); return statesOf(x) + (x.messages[0].of[0].maybe ? '+maybe' : ''); };
-    L.c.now += CLAIM_MS - 1; const inTime = await ask(); L.c.now += 1; const after = await ask(), reads = textsSeen(L, gl, X).slice(-1)[0], row = L.row(gl, sl.message);
+    L.c.now += CLAIM_MS - 1; const inTime = await ask(); L.c.now += 1; const after = await ask(), reads = (await textsSeen(L, gl, X)).slice(-1)[0], row = L.row(gl, sl.message);
     L.close(); return { inTime, after, reads, maybe: !!(row && row.maybe) };
   };
   const l = await lost('head'), lx = await lost('cut', red('src/server/groups-engine.js', 'fresh = (x) => x.at === null || t - x.at < UNCONFIRMED_MS,', 'fresh = () => true,','an unconfirmed answer holds it for good'));
@@ -245,7 +245,7 @@ await leg('③ read by itself', async () => {
   const W = world('itself');
   const gid = await W.pair(); await W.turnOf(X);
   const s = await W.post(gid, A, 'read on purpose');
-  const st0 = textsSeen(W, gid, X).includes('read on purpose');
+  const st0 = (await textsSeen(W, gid, X)).includes('read on purpose');
   const r = await W.eng.takeBack({ by: A, to: gid, ids: [s.message.vendorId] });   // in the same step as that read: nothing of it is on disk yet
   ok(st0 && statesOf(r) === 'xray:too-late/read' && W.state(gid, s.message) === 'waiting', 'xray read it with its own «read», no report has: too late (the page goes on saying «waiting», as it did)', statesOf(r));
   await W.store.groups.update(() => { });
@@ -254,7 +254,7 @@ await leg('③ read by itself', async () => {
   ok(Array.isArray(kept) && kept.length === 1 && statesOf(await e2.takeBack({ by: A, to: gid, ids: [s.message.vendorId] })) === 'xray:too-late/read', 'the next process knows it too: it is on the member\'s row', kept);
   const NoSaw = red('src/server/groups-engine.js', '    if (by !== G.OWNER) noteReadByItself(g, by, records);\n', '', 'a read on purpose is not kept');
   const M = world('itself-cut', { GE: NoSaw }), gm = await M.pair(); await M.turnOf(X);
-  const sm = await M.post(gm, A, 'read on purpose'); textsSeen(M, gm, X);
+  const sm = await M.post(gm, A, 'read on purpose'); await textsSeen(M, gm, X);
   ok(statesOf(await M.eng.takeBack({ by: A, to: gm, ids: [sm.message.vendorId] })) === 'xray:taken-back', 'RED CONTROL (that read not kept): the sender is told «before xray read it», and it had');
   W.close(); M.close();
 });
@@ -266,7 +266,7 @@ await leg('③ a post in flight', async () => {
     if (!far) W.answers.push(wire);
     const p = W.post(gid, A, 'on the wire', { wake: true });
     await until(() => entered, 'the post reached the wire');
-    const rec = W.eng.read({ by: A, group: gid }).records.slice(-1)[0];
+    const rec = (await W.eng.readPage({ by: A, group: gid })).records.slice(-1)[0];
     const during = statesOf(await W.eng.takeBack({ by: A, to: gid, ids: [rec.vendorId] }));
     open(); await p; await turns();
     const after = statesOf(await W.eng.takeBack({ by: A, to: gid, ids: [rec.vendorId] })), state = W.state(gid, rec);
@@ -289,7 +289,7 @@ await leg('③ the count a send says, and what became of the newest one', async 
   const waiting = async (W, gid) => (await W.eng.ownUnread(gid, A)).n;
   const count = async (tag, ge = null) => {
     const W = world('count-' + tag, ge ? { GE: ge } : {}); W.c.now += 1000; const gid = await W.group('lane', A, [B, X]); await W.post(gid, A, 'one'); await W.post(gid, A, 'two');
-    const seen = [await waiting(W, gid)]; W.eng.read({ by: B, group: gid }); seen.push(await waiting(W, gid));   // beta reads them by itself, xray still waits for both
+    const seen = [await waiting(W, gid)]; await W.eng.readPage({ by: B, group: gid }); seen.push(await waiting(W, gid));   // beta reads them by itself, xray still waits for both
     const m = (await W.post(gid, A, 'three')).message; await W.post(gid, A, 'four'); seen.push(await waiting(W, gid));
     await W.store.groups.update((gr) => { gr.groups[gid].takenBack = { [m.vendorId]: { by: A, of: { [B]: { at: W.c.now, maybe: true } } } }; }); seen.push(await waiting(W, gid)); W.close(); return seen.join();
   };
@@ -366,7 +366,7 @@ await leg('③ the count a send says, and what became of the newest one', async 
   ok(my.join(' | ') === 'bc+1 | a+0 | +0 c' && mx[0].startsWith('bc+') && !mx.some((x) => x.startsWith('a')), 'more messages wait than one call takes: the newest go, how many older ones wait is said, and the next call takes them — RED CONTROL (the ones taken already keep their places): the older ones are never reached', { my, mx });
   const newest = async (tag, sees, ge = null) => {   // `out`: in a report that no turn confirmed within its bound
     const W = world('newest-' + tag, ge ? { GE: ge } : {}), gid = await W.pair(); if (sees === 'out') await W.turnOf(X); await W.post(gid, A, 'the newest');
-    if (sees === 'out') { W.eng.reportsForTurn(X); W.c.now += CLAIM_MS; } else if (sees) W.eng.read({ by: X, group: gid }); else { await W.eng.takeBack({ by: A, to: gid }); await W.store.groups.update((gr) => { for (const t of Object.values(gr.groups[gid].takenBack)) t.of[X].maybe = true; }); }
+    if (sees === 'out') { W.eng.reportsForTurn(X); W.c.now += CLAIM_MS; } else if (sees) await W.eng.readPage({ by: X, group: gid }); else { await W.eng.takeBack({ by: A, to: gid }); await W.store.groups.update((gr) => { for (const t of Object.values(gr.groups[gid].takenBack)) t.of[X].maybe = true; }); }
     const r = await W.eng.takeBack({ by: A, to: gid }); W.close(); return `${r.messages.length} ${r.latest && r.latest.text}: ${r.latest && r.latest.of.map((d) => d.state + (d.maybe ? '?' : '')).join()}`;
   };
   const OLD = red('src/server/groups-engine.js', 'rowsOf(newest, records).map(became)', 'rowsOf(newest, records).map((d) => ({ member: d.member, name: d.name, state: d.state, at: d.at }))', 'the bare state');
@@ -388,7 +388,7 @@ await leg('④ three frames, all the sender\'s', async () => {
   ok(ours.join() === 'true,true,true' && W.deliver.stashEntries(X).length === 0 && W.deliver.queuedEntries(X).length === 0 && (await (async () => { W.deliver.drainStash(X); return W.eng.reportsForTurn(X).text; })()) === '', 'the words that came back enter no stash and no report; the queue\'s record lets go once the groups file holds the mark');
   ok(W.charged() === 3 && W.returned() === 0, 'THE MONEY: the three units stay counted, none is given back');
   W.deliver.noteTurnEnded(X); W.deliver.noteTurnStarted(X); await turns();
-  ok(W.frames.length === peerFrames && W.charged() === 3 && W.returned() === 0 && sent.every((s) => W.state(gid, s) === 'taken-back') && textsSeen(W, gid, X).filter((t) => t.startsWith('[taken back by alpha')).length === 3, 'the running turn ends and the next one starts: nothing reaches xray, nothing is charged, the rows stay');
+  ok(W.frames.length === peerFrames && W.charged() === 3 && W.returned() === 0 && sent.every((s) => W.state(gid, s) === 'taken-back') && (await textsSeen(W, gid, X)).filter((t) => t.startsWith('[taken back by alpha')).length === 3, 'the running turn ends and the next one starts: nothing reaches xray, nothing is charged, the rows stay');
   W.close();
 });
 await leg('④ the pace gives nothing back', async () => {
@@ -430,7 +430,7 @@ await leg('④ one winner, by order', async () => {
     const s = await W.queued(gid, A, 'which came first?', 'p1');
     W.onRemove = () => setImmediate(() => onRemove(W));
     const r = await W.eng.takeBack({ by: A, to: gid, ids: [s.vendorId] }); await turns(6);
-    const out = { r: statesOf(r), state: W.state(gid, s), stash: W.deliver.stashEntries(X).length, charged: W.charged(), returned: W.returned(), held: W.deliver.queuedEntries(X).length, reads: textsSeen(W, gid, X).includes('which came first?') };
+    const out = { r: statesOf(r), state: W.state(gid, s), stash: W.deliver.stashEntries(X).length, charged: W.charged(), returned: W.returned(), held: W.deliver.queuedEntries(X).length, reads: (await textsSeen(W, gid, X)).includes('which came first?') };
     W.close(); return out;
   };
   const back = await scene('back', (W) => W.giveBack('p1', W.frames[0].text));
@@ -467,7 +467,8 @@ const forX = (r) => (r.messages || []).flatMap((m) => m.of).filter((x) => x.name
 await leg('④ two wakes made at one time', async () => {
   // both frames are composed before either post has answered (a paired machine that answers late), so each holds alpha's words
   const scene = async (tag, play, { reversed = false, ge = null } = {}) => {
-    const W = world('two-' + tag, { be: 'antigravity', ...(ge ? { GE: ge } : {}) }), gid = await W.group('trio', A, [B, X]); await W.turnOf(X);
+    const W = world('two-' + tag, { be: 'antigravity', engine: { wakeBehindMs: 0 }, ...(ge ? { GE: ge } : {}) }),   // (the first post takes longer than a second wake stands behind it)
+      gid = await W.group('trio', A, [B, X]); await W.turnOf(X);
     const send = W.deliver.deliverToConversation, opens = [];
     W.deliver.deliverToConversation = async (...a) => { const r = await send(...a); await new Promise((go) => opens.push(go)); return r; };
     const pa = W.post(gid, A, '@xray from alpha'); await until(() => W.frames.length === 1 && opens.length === 1, 'alpha\'s frame is written, its answer is not here');
@@ -502,20 +503,21 @@ await leg('④ an answer on its way beside a queued frame', async () => {
   const scene = async (tag, { confirm = false, wait = false, ge = null } = {}) => {
     const W = world('beside-' + tag, { be: 'antigravity', ...(ge ? { GE: ge } : {}) }), gid = await W.pair(); await W.turnOf(X);
     const s = (await W.post(gid, A, 'in an answer and in a frame')).message, rep = W.eng.reportsForTurn(X);   // composed for a turn's own answer, which no turn has confirmed
-    const w = await W.eng.wake(gid, X, s, 'mention'); W.left.push('h1'); W.list(); W.deliver.settleRpcDelivery(X, { ok: true, mode: 'queued' }); await turns();
+    const n = (await W.post(gid, A, 'and one behind it')).message, w = await W.eng.wake(gid, X, n, 'mention');   // the wake of a newer message holds that answer's words too
+    W.left.push('h1'); W.list(); W.deliver.settleRpcDelivery(X, { ok: true, mode: 'queued' }); await turns();
     W.onRemove = (id) => setImmediate(() => W.giveBack(id, W.frames[0].text));
     if (confirm) await W.eng.commitReports(X, rep.marks);
     if (wait) W.c.now += CLAIM_MS;
-    const out = { both: w.queued === true && [rep.text, W.frames[0].text].every((t) => t.includes('in an answer and in a frame')), page: W.state(gid, s), r: forX(await W.eng.takeBack({ by: A, to: gid, ids: [s.vendorId] })), asked: W.removes.length };
+    const out = { both: w.queued === true && [rep.text, W.frames[0].text].every((t) => t.includes('in an answer and in a frame')), page: W.state(gid, s), r: forX(await W.eng.takeBack({ by: A, to: gid, ids: [s.vendorId, n.vendorId] })), asked: W.removes.length };
     W.close(); return out;
   };
   const open = await scene('open'), conf = await scene('confirmed', { confirm: true }), late = await scene('late', { wait: true });
-  ok(open.both && open.page === 'queued' && open.r === 'too-late/on-its-way' && open.asked === 0, 'the queued frame moved the marker past a message the unconfirmed answer holds too: still on its way, the frame is not asked out', open);
-  ok(conf.r === 'too-late/read' && conf.asked === 0, '…its turn confirms that answer: read, though the page says «queued» for the frame that still holds it', conf);
-  ok(late.r === 'taken-back+maybe' && late.asked === 1, '…and nobody confirms it within its bound: the frame comes out, and the sender is told xray may have read it', late);
+  ok(open.both && open.page === 'queued' && open.r === 'too-late/on-its-way,too-late/shares-frame' && open.asked === 0, 'the queued frame moved the marker past a message the unconfirmed answer holds too: still on its way, the frame is not asked out', open);
+  ok(conf.r === 'too-late/read,taken-back' && conf.asked === 1, '…its turn confirms that answer: read, though the page says «queued» for the frame that still holds it; the newer message comes out with that frame', conf);
+  ok(late.r === 'taken-back+maybe,taken-back' && late.asked === 1, '…and nobody confirms it within its bound: the frame comes out, and the sender is told xray may have read it', late);
   const openX = await scene('open-cut', { ge: red('src/server/groups-engine.js', ' || G.frameMeets(m, x.from, x.upTo)', '', 'the marker ends every answer on its way') });
   const confX = await scene('confirmed-cut', { confirm: true, ge: red('src/server/groups-engine.js', '      G.readBeside(m, from, upTo);   // B-0ec4: read by this report, whatever frame still holds a copy\n', '', 'a confirmed answer says nothing of the frame') });
-  ok(openX.r === 'taken-back' && confX.r === 'taken-back', 'RED CONTROLS (the marker ends the answer; the confirmed answer says nothing of the frame): both times «before xray read it», and the words had gone out', { openX, confX });
+  ok(openX.r === 'taken-back,taken-back' && confX.r === 'taken-back,taken-back', 'RED CONTROLS (the marker ends the answer; the confirmed answer says nothing of the frame): both times «before xray read it», and the words had gone out', { openX, confX });
 });
 await leg('④ the index is full', async () => {
   const scene = async (tag, ge) => {

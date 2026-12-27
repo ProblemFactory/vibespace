@@ -1717,11 +1717,12 @@ console.log('②k group messages waiting for the next turn: the fact reads the e
   let reads = 0;
   const readTail0 = store.readTail.bind(store);
   store.readTail = (...a) => { reads++; return readTail0(...a); };
+  const readTailAsync0 = store.readTailAsync.bind(store); store.readTailAsync = (...a) => { reads++; return readTailAsync0(...a); };   // B-574d: off the loop counts like on it
   const published = [], cards = [];
   let view = null, pendingHits = 0;
   const deliver = CD.create({ dataDir: dir, activeSessions: sessions, serverSetting: () => undefined, peerMsg: { findPeer: () => null, postToPeer: async () => ({ ok: false }), postChannelEvent: async () => ({ ok: false }) },
     onStashChange: () => { view && view.changed(); }, emitPeerCard: (c, card) => cards.push(card), log: () => {} });
-  const ge = GE.create({ store, deliver, roster: () => roster, groupSetting: () => 'none', log: { info() {}, warn() {}, log() {} }, onPending: () => { pendingHits++; view && view.changed(); } });
+  const ge = GE.create({ store, deliver, roster: () => roster, groupSetting: () => 'none', log: { info() {}, warn() {}, log() {} }, onPending: () => { pendingHits++; view && view.changed(); }, tailsBytes: 1 });   // it keeps ONE group's log, the last asked
   view = SH.create({ activeSessions: sessions, getDeliver: () => deliver, getJobs: () => null, getGroups: () => ge, broadcastSessions: () => published.push(Date.now()), renderMsgStash, renderNotifStash, debounceMs: 20 });
   const made = await ge.create({ by: A, name: 'api lane', members: [B], quiet: true });
   const hits0 = pendingHits;
@@ -1735,8 +1736,11 @@ console.log('②k group messages waiting for the next turn: the fact reads the e
   ok(w.line === '1 notice is waiting for this agent’s next turn: a group message from alpha' && w.noButton === 'they ride the next turn' && gateOf(/^Group messages ride this agent’s next turn, whoever starts it — your message, a notification, a reply receipt — or at once when a member @mentions it$/.test(w.title)) && w.cost === null,
     'the words: "a group message from alpha", no button — "they ride the next turn", the title says how it arrives', w);
   const pv = ge.reportsForTurn(B, { preview: true });
-  const pv2 = ge.reportsForTurn(B, { preview: true });
+  // another group is asked: this one's log is in memory no more, so a strip that asked it anew would read
+  const side = await ge.create({ by: A, name: 'elsewhere', members: ['aaaaaaaa-1111-4000-8000-00000000057b'], quiet: true });
+  if (!side.ok) throw new Error('NOT FORMED: the other group ' + JSON.stringify(side).slice(0, 200));
   const reads0 = reads;
+  const pv2 = ge.reportsForTurn(B, { preview: true });
   view.summaryFor(sB); view.summaryFor(sB);
   ok(pv.marks.length === 0 && pv.preview === true && pv.pending.length === 1 && pv2 === pv && reads === reads0,
     'PREVIEW commits nothing (no marks handed out) and is memoised: the session list\'s re-publish reads no log twice', { marks: pv.marks.length, same: pv2 === pv, reads: reads - reads0 });

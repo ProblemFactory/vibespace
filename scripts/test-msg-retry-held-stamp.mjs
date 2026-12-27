@@ -252,8 +252,8 @@ console.log('⑯ B-574d (主开发 r15177), THE LOOP TURNS WHILE A STAMP IS WAIT
   const c = await run16(DELIVER0, clear, { after: again });
   judge(c, c.at.length === 1 && c.posts.length === 1 && c.posts[0].text.includes(NEW) && !c.posts[0].text.includes(OLD) && c.logs === 0, `⑯a a clear during the wait: the frame is made anew and posted at once, one time, with the cleared sentence (${c.at.length} of ${c.posts.length}), never called «on the wire» (${c.logs})`);
   judge(c, c.asked === 2 && c.given === 1 && c.charged === 1, `⑯a …and charged once: the hold of the frame that never left is given back (asked ${c.asked}, given back ${c.given}, charged ${c.charged})`);
-  const ONCE = "      if (putBackNow.delete(cid)) await runAttempt(cid, 'timer');";
-  const cb = await run16(cut(DSRC, ONCE, '      putBackNow.delete(cid);', 'a frame put back left to the belt', 'mr-stamp-belt'), clear, { after: again });
+  const ONCE = "    if (putBackNow.delete(cid)) await runAttempt(cid, 'timer');";
+  const cb = await run16(cut(DSRC, ONCE, '    putBackNow.delete(cid);', 'a frame put back left to the belt', 'mr-stamp-belt'), clear, { after: again });
   judge(cb, cb.posts.length === 0 && cb.left === 1, `⑯a RED CONTROL (put back and left to the sweep's belt): nothing is posted a millisecond later (${cb.posts.length}), the wake waits thirty seconds more`);
   const cx = await run16(without("cleared ? { at: clock.now(), why: 'cleared' } : ", '', 'clear-unread'), clear, { after: again });
   judge(cx, cx.posts.length >= 1 && cx.posts[0].text.includes(OLD), '⑯a RED CONTROL (the clear is not read again): the words before the clear are posted after it');

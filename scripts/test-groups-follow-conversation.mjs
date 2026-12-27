@@ -73,7 +73,7 @@ function world(tag, { ge = require(at(GE)), deliver: own = null, dir = null, hel
   const rows = (gid) => (store.groups.live().groups[gid] || { members: [] }).members;
   return { eng, store, deliver, ids, runs, posts, billed, cards, journal, run, out, dataDir, rows, row: (gid, cid) => rows(gid).find((m) => m.member === cid) || null,
     members: (gid) => rows(gid).map((m) => ({ [A]: 'A', [B]: 'B', [C]: 'C', [N]: 'N' }[m.member] || m.member)).join(' '),
-    heard: (cid) => eng.reportsForTurn(cid).text, owed: (cid) => deliver.endedEntries(cid).length, parked: (cid) => deliver.owedEntries(cid, 'groups').length, read: (gid) => eng.read({ by: C, group: gid }).records,
+    heard: (cid) => eng.reportsForTurn(cid).text, owed: (cid) => deliver.endedEntries(cid).length, parked: (cid) => deliver.owedEntries(cid, 'groups').length, read: async (gid) => (await eng.readPage({ by: C, group: gid })).records,
     turn: async (cid) => { const r = eng.reportsForTurn(cid); await eng.commitReports(cid, r.marks); return r.text; },
     logs: () => { const out = []; const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, e.name); if (e.isDirectory()) walk(f); else if (/\.(nd)?jsonl?$/.test(e.name) && !/^(groups|wake-pace|dispatch-ledger|index|poll-stamps|adapters)\./.test(e.name) && !/audit/.test(f)) out.push(fs.readFileSync(f, 'utf8')); } }; walk(path.join(dataDir, 'channels')); return out.join('\n'); },
     settled: () => store.groups.update(() => store.groups.unchanged), landed: () => sweepLanding(deliver, path.join(dataDir, 'msg-retry.json'), spellOpen, { what: 'the clock' }),
@@ -162,13 +162,13 @@ part('③ what goes');
   ok(was.logs.includes('its own question') && w.logs() === was.logs && w.posts.length === was.posts && w.billed.length === was.billed && w.owed(A) === 0 && w.owed(B) === 0, 'no line is written, nobody is woken, nothing is billed or owed', { posts: w.posts.length - was.posts, billed: w.billed.length - was.billed });
   ok(was.pace.includes('"C→A"') && JSON.stringify(s.pace()) === was.pace.replaceAll('A', 'B'), 'the pace\'s times go with it: whoever woke it a moment ago waits as long as before', { was: was.pace, now: s.pace() });
   const mode = w.heard(B); await w.eng.setNotify({ by: B, group: gid, notify: 'next-turn' }); await w.eng.setNotify({ by: B, group: pid, notify: 'next-turn' });
-  await say(w, gid, C, 'after the change'); const heard = w.heard(B), other = w.read(gid);
+  await say(w, gid, C, 'after the change'); const heard = w.heard(B), other = (await w.read(gid));
   ok(mode === '' && heard.includes('after the change') && !heard.includes('its own') && !heard.includes('heard long ago'), 'its next report hands over what is new alone: nothing it was handed before, and none of its own words', { mode, heard });
   ok(other.some((r) => r.text === 'its own question' && r.author.id === B) && !other.some((r) => r.author.id === A), 'and to the others its earlier messages are its own as before: the same member wrote them', other.map((r) => `${r.author.id} ${r.text}`));
   const back = await w.eng.takeBack({ by: B, to: pid });
   ok(back.ok === true && back.messages.length === 1 && back.messages[0].of.every((x) => x.state === 'taken-back') && !w.heard(C).includes('unread by gamma'), 'it can take back what it said under the id it had, while nobody has read it', back);
   w.close();
-  const plain = await scene('red-own-news', cut(GE, 'red-own-news', ['    return G.recordsNow(g, out);   // B-3a0a', '    return out;   // B-3a0a'], ['    return G.recordsNow(g, e.folded.list.slice(-n));\n', '    return e.folded.list.slice(-n);\n']));
+  const plain = await scene('red-own-news', cut(GE, 'red-own-news', ['    return G.recordsNow(g, out);   // B-3a0a', '    return out;   // B-3a0a'], ['ids, list: G.recordsNow(g, RC.foldClears(e.recs, g && g.cleared)) };', 'ids, list: RC.foldClears(e.recs, g && g.cleared) };']));
   await plain.w.eng.setNotify({ by: B, group: plain.gid, notify: 'next-turn' }); await say(plain.w, plain.gid, C, 'after the change'); await plain.w.eng.setNotify({ by: B, group: plain.pid, notify: 'next-turn' });
   ok(plain.w.heard(B).includes('its own words'), 'RED (the records read with the ids that stand in them): its own words come to it as another\'s', plain.w.heard(B)); plain.w.close();
   const floor = await scene('red-pace', cut(GE, 'red-pace', ['if (next) store.pace.set(next);', '']));
@@ -212,8 +212,8 @@ part('④ both ids in one group');
     const direct = await w.eng.sendToAgent({ from: A, to: B, text: 'to the other one' });
     await say(w, gid, C, 'm3'); if (!fresh) await w.turn(B); if (both) await w.turn(A); await w.eng.setNotify({ by: B, group: gid, notify: 'always' });
     w.runs.delete('w-beta'); const said = change(w); await w.settled();
-    const mode = w.row(gid, B).notify, drawn = w.eng.get(gid), of = (t) => { const r = w.read(gid).find((x) => x.text === t); return r ? require(at(PG)).deliveryOf(drawn, r).map((d) => d.state).join(' ') : null; };
-    const states = both ? null : ['m1', 'm2', 'm3'].map(of).join(', ');
+    const mode = w.row(gid, B).notify, drawn = w.eng.get(gid), of = async (t) => { const r = (await w.read(gid)).find((x) => x.text === t); return r ? require(at(PG)).deliveryOf(drawn, r).map((d) => d.state).join(' ') : null; };
+    const states = both ? null : (await Promise.all(['m1', 'm2', 'm3'].map(of))).join(', ');
     await w.eng.setNotify({ by: B, group: gid, notify: 'next-turn' }); await say(w, gid, C, 'm4'); const first = await w.turn(B), then = await w.turn(B), hears = (t) => ['m1', 'm2', 'm3', 'm4'].filter((x) => t.includes(x)).join(' ');
     const r = { members: w.members(gid), mode, states, first: hears(first), then: hears(then), direct: w.store.groups.live().groups[direct.group.id].archivedAt ? 'archived' : 'open', said: said[0], text: first }; w.close(); return r;
   };
@@ -245,7 +245,7 @@ part('④ both ids in one group');
   // …in a long group: what neither was handed waits, all of it, and the row keeps few stretches
   const long = async (tag, ge) => {
     const w = world(tag, { ge }); w.run(B, 'beta'); const gid = await group(w, [C, B]); await w.eng.setNotify({ by: A, group: gid, notify: 'mention' }); for (let i = 0; i < 53; i++) { await say(w, gid, C, 'a plain line'); await say(w, gid, C, '@alpha a word', { mayWake: slow }); }
-    await w.turn(A); const plain = w.read(gid).filter((r) => r.text === 'a plain line').map((r) => Number(r.at)); w.runs.delete('w-beta'); change(w); await w.settled(); const m = w.row(gid, B), o = { read: plain.length > 20, lost: plain.filter((t) => t <= m.reportedUpTo || require(at(PG)).hadAlready(m, t)).length, stretches: (m.had || []).length }; w.close(); return o;
+    await w.turn(A); const plain = (await w.read(gid)).filter((r) => r.text === 'a plain line').map((r) => Number(r.at)); w.runs.delete('w-beta'); change(w); await w.settled(); const m = w.row(gid, B), o = { read: plain.length > 20, lost: plain.filter((t) => t <= m.reportedUpTo || require(at(PG)).hadAlready(m, t)).length, stretches: (m.had || []).length }; w.close(); return o;
   };
   const many = await long('names-long'), manyRed = await long('red-names-long', cut(GE, 'red-names-long', ['while (out.length > 50) {', 'while (!out) {']));
   ok(many.read && many.lost === 0 && many.stretches === 50 && manyRed.lost === 0 && manyRed.stretches === 53, 'fifty stretches at most are kept on the row, and no message is lost by that (RED: the row grows with the group)', { many, manyRed });
@@ -292,7 +292,7 @@ part('⑥ a second change, a change back');
 {
   const l = ladder(), w = world('again', { deliver: l }), gid = await group(w); l.says = { ok: true, queued: true, since: T0 };
   const marks = []; for (const [id, next] of [[A, B], [B, N], [N, A], [A, null]]) { await say(w, gid, id, `said as ${marks.length + 1}`); await say(w, gid, C, '@alpha a wake'); marks.push([id, l.sent.at(-1).mark]); if (next) { change(w, { from: id, to: next }); await w.settled(); } }
-  const row = w.row(gid, A), said = w.read(gid).filter((r) => /^said as/.test(r.text));
+  const row = w.row(gid, A), said = (await w.read(gid)).filter((r) => /^said as/.test(r.text));
   ok(w.members(gid) === 'A C' && JSON.stringify(row.was) === JSON.stringify([A, B, N]) && row.wasAt.every((x, i) => i === 0 || x > row.wasAt[i - 1]), 'three changes, the last one back to the first id: one row, its earlier ids in order, each with the place it stood for', { members: w.members(gid), was: row.was, wasAt: row.wasAt });
   ok(said.length === 4 && said.every((r) => r.author.id === A), 'what it said in each stretch is its own', said.map((r) => r.author.id));
   const left = () => (w.row(gid, A).queued || []).filter((q) => q.state === 'queued').length, steps = [left()]; for (const [id, mark] of marks) { await l.on.Carried(id, { mark }); await w.settled(); steps.push(left()); }
@@ -358,7 +358,7 @@ part('⑧ a change while something is out');
     const w = world(tag, { ge }), gid = await group(w), append = w.store.appendRecords; let go; const gate = new Promise((r) => { go = r; });
     w.store.appendRecords = async (...a) => { w.store.appendRecords = append; await gate; return append(...a); };
     const first = say(w, gid, A, 'said just before'), said = change(w), own = say(w, gid, B, 'said just after'); go();
-    const r = { first: (await first).ok, own: (await own).code || 'taken', members: w.members(gid), by: w.read(gid).filter((x) => /^said just/.test(x.text)).map((x) => (x.author.id === B ? 'B' : 'A')).join(' '), said: said[0] }; w.close(); return r;
+    const r = { first: (await first).ok, own: (await own).code || 'taken', members: w.members(gid), by: (await w.read(gid)).filter((x) => /^said just/.test(x.text)).map((x) => (x.author.id === B ? 'B' : 'A')).join(' '), said: said[0] }; w.close(); return r;
   };
   const r = await scene('while-written'), red = await scene('red-no-wait', cut(GE, 'red-no-wait', ['{ while (moving) await moving; return fn(...a); };', '{ return fn(...a); };']));
   ok(r.first === true && r.own === 'taken' && r.members === 'B C' && r.by === 'B B', 'a message is being written when the id changes: it lands, the row goes on behind it, and what the conversation says next waits for that and is taken', r);
@@ -446,7 +446,7 @@ part('⑧ a change while something is out');
   ok(k === '2 wait; 1 sent, one word 1, and another 1; 1 told' && kRed.endsWith('0 told'), 'two wakes for it, the second after the first conversation left: one entry of its own, one turn with each message once, and the promise to the one that left is told for itself (RED: the second joins that promise, which nobody hears of any more)', { k, kRed });
   // …and what an older VibeSpace left waiting under the group's name alone is one entry with what comes behind it
   const older = async (tag, ge) => {
-    const w = world(tag, { ge, clock: hands() }), gid = await group(w); await say(w, gid, C, 'a word before'); const at1 = Number(w.read(gid).find((r) => r.text === 'a word before').at);
+    const w = world(tag, { ge, clock: hands() }), gid = await group(w); await say(w, gid, C, 'a word before'); const at1 = Number((await w.read(gid)).find((r) => r.text === 'a word before').at);
     w.deliver.parkOwedWake(A, { producer: 'groups', key: gid, retryInMs: 60e3, spendReason: 'peer-message', kind: 'peer', sender: C, reason: 'floor', text: 'a wake held back', meta: { gid, at: at1, fromAt: at1, why: 'mention', awaitAt: null, vids: [] } });
     const n = w.parked(A); await say(w, gid, C, '@alpha and another', { mayWake: slow }); const o = `${n} ${w.parked(A)}`; w.close(); return o;
   };
@@ -455,7 +455,7 @@ part('⑧ a change while something is out');
   // …and a row that was two was handed some of the words a wake waits with: they are carried no more, and nobody hears that they were not read
   const some = async (tag, by, had, ge, stopped = false) => {
     const clock = hands(), w = world(tag, { ge, clock }); w.run(N, 'delta'); const gid = await group(w, [C, N]), at2 = [];
-    for (const [i, from] of by.entries()) { await say(w, gid, from, `@alpha part ${i + 1}`, { mayWake: slow }); at2.push(Number(w.read(gid).find((r) => r.text.includes(`part ${i + 1}`)).at)); }
+    for (const [i, from] of by.entries()) { await say(w, gid, from, `@alpha part ${i + 1}`, { mayWake: slow }); at2.push(Number((await w.read(gid)).find((r) => r.text.includes(`part ${i + 1}`)).at)); }
     await w.store.groups.update((gr) => { gr.groups[gid].members.find((m) => m.member === A).had = had.map((i) => [at2[i - 1] - 1, at2[i - 1]]); });
     if (stopped) w.runs.delete('w-alpha'); await clock.to(61e3, w); const words = w.posts.map((x) => x.words).join('\n'), card = w.cards.find((c) => c && c.group);
     const o = `${at2.map((_, i) => i + 1).filter((i) => words.includes(`part ${i}`)).join(' ') || 'nothing'}, the card of ${card ? at2.indexOf(Number(card.group.at)) + 1 : 'none'}; told ${[C, N].map((id) => w.deliver.stashEntries(id).length).join(' ')}`; w.close(); return o;

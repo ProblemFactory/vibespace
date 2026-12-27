@@ -93,8 +93,8 @@ async function restRidesTheTurn(name, DELIVER = DELIVER0) {
 }
 
 /** P10's measured shape: a wake parked while its group's frame is on the wire, that post missing */
-async function twinLeg(name, DELIVER = DELIVER0) {
-  const R = rig(name, { DELIVER });
+async function twinLeg(name, DELIVER = DELIVER0, more = {}) {   // more: of the rig's options (another engine)
+  const R = rig(name, { DELIVER, ...more });
   const g = await R.group('lane', A, [B]);
   await R.at(100); await R.say(g, A, '@beta one');
   await R.at(5100); await R.say(g, A, '@beta UNIQUE-TWO');

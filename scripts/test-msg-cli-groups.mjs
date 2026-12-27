@@ -153,7 +153,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   override = (key) => (key === 'GET /api/agent/msg/groups' ? { status: 200, body: { groups: [{ id: 'g-0000abcd', name: 'api', pair: false, archived: false, unread: null, notify: 'mention', members: [{ name: 'alpha', notify: 'next-turn', live: true }] }] } } : null);
   const rn = await run(['group', 'list']);
   override = null;
-  ok(gateOf(/g-0000abcd  "api" — unread not counted yet \(the hub just started\) · your notify: mention/.test(rn.out)) && !/null/.test(rn.out), 'a count the hub has not made yet (null at its start) is said — never «null unread»', rn.out);
+  ok(gateOf(/g-0000abcd  "api" — unread not counted yet · your notify: mention/.test(rn.out)) && !/null/.test(rn.out), 'a count the hub has not made yet (null) is said, with no guess at why — never «null unread»', rn.out);
 
   r = await run(['read', 'api', '--before', '1700000000000', '--limit', '20']);
   ok(last().path === '/api/agent/msg/read' && verdictOf(same(last().query, { group: 'api', before: '1700000000000', limit: '20' })), 'read <group> --before <ts> --limit n ⇒ the query', JSON.stringify(last().query));
@@ -218,6 +218,17 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   override = (key) => (key === 'POST /api/agent/msg/dispatch' ? { status: 200, body: { posted: true, group: { id: 'g-00000002', name: 'pair', pair: true }, pairCreated: false, woke: [], refused: [PACED], nextTurn: [], dispatched: true, replay: false, attempt: null, record: { target: { cid: 'c', name: 'beta' }, compacted: 'skipped', compactionCounted: false, why: 'the wake pace said no: paced — sent in 25 s — not compacted', wake: { billed: false, identity: null, delivered: 'paced', retryInMs: 25000, reason: PACED.reason } } } } : null);
   r = await run(['dispatch', 'beta', 'the brief']);
   ok(r.code === 0 && gateOf(/held, not billed yet — paced — sent in 25 s/.test(r.out)) && !/the brief reaches it on its next turn/.test(r.out), 'dispatch prints «paced — sent in N s»', r.out);
+  // B-574d: a wake that rides with another message started no turn; one that waits for the group's messages is not the pace's
+  override = (key) => (key === 'POST /api/agent/msg/send' ? { status: 200, body: { posted: true, group: { id: 'g-00000001', name: 'api', pair: false }, pairCreated: false, woke: [], riding: ['beta'], refused: [], nextTurn: [], chars: 5 } } : null);
+  r = await run(['send', 'api', 'hello', '--wake']);
+  ok(r.code === 0 && gateOf(/on its way already with another message \(a turn for this one starts only if that one does not arrive\): beta/.test(r.out)) && !/woke 0 agents/.test(r.out), 'a wake on its way with another message is said as that: no «woke 0 agents», no billed turn', r.out);
+  const DISPATCHED = (wake) => ({ status: 200, body: { posted: true, group: { id: 'g-00000002', name: 'pair', pair: true }, pairCreated: false, woke: [], refused: [], nextTurn: [], dispatched: true, replay: false, attempt: null, record: { target: { cid: 'c', name: 'beta' }, compacted: 'skipped', compactionCounted: false, why: 'not compacted', wake } } });
+  override = (key) => (key === 'POST /api/agent/msg/dispatch' ? DISPATCHED({ billed: false, identity: null, delivered: 'riding' }) : null);
+  r = await run(['dispatch', 'beta', 'the brief']);
+  ok(r.code === 0 && gateOf(/on its way already with another message to beta \(a turn for this one starts only if that one does not arrive\)/.test(r.out)) && !/next turn/.test(r.out), 'dispatch says the same of a brief that rides', r.out);
+  override = (key) => (key === 'POST /api/agent/msg/dispatch' ? DISPATCHED({ billed: false, identity: null, delivered: 'paced', retryInMs: 5000, late: true, reason: 'the group\'s messages could not be read yet' }) : null);
+  r = await run(['dispatch', 'beta', 'the brief']);
+  ok(r.code === 0 && gateOf(/the wake goes once they can be read \(sooner, free/.test(r.out)) && !/when the window ends/.test(r.out), 'dispatch says a late log as a late log: «once they can be read», never «when the window ends»', r.out);
   override = (key) => (key === 'POST /api/agent/msg/send' ? { status: 429, body: { error: 'rate floor: one --wake per target per 30s' } } : null);
   r = await run(['send', 'api', 'again', '--wake']);
   ok(r.code === 1 && verdictOf(/refused \[rate-floor\] — rate floor/.test(r.err)), 'a code-less 429 is still a typed refusal ([rate-floor]), exit 1', r.err);

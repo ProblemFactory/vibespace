@@ -100,7 +100,7 @@ async function marksSettled(eng, what, { since = null, atLeast = 0 } = {}) {
   ok(tr.settled === tr.started && (by === null || by >= atLeast), `harness: ${what} — every report commit started has settled before the marks are judged: ${tr.started} started${by === null ? '' : ` (${by} by this step)`}, ${tr.settled} settled, ${polls} poll(s) of 1 ms (ceiling ${MARK_POLLS_MAX})`);
   return { started: tr.started, settled: tr.settled, polls };
 }
-function fixture(name, { refuse = new Set(), paceClock = undefined, log = { info() {}, warn() {}, log() {} }, onCleared = undefined, ge = GE, heldRetry = null, liveness = undefined } = {}) {
+function fixture(name, { refuse = new Set(), paceClock = undefined, log = { info() {}, warn() {}, log() {} }, onCleared = undefined, ge = GE, heldRetry = null, liveness = undefined, tailsBytes = undefined } = {}) {
   const dataDir = path.join(ROOT, name);
   fs.mkdirSync(dataDir, { recursive: true });
   const store = createChannelStore({ dir: path.join(dataDir, 'channels'), heldRetry });
@@ -122,7 +122,7 @@ function fixture(name, { refuse = new Set(), paceClock = undefined, log = { info
     noteSpend: () => {}, releaseSpend: () => {},
   });
   let t = T0;
-  const eng = ge.create({ store, deliver, broadcast: (m) => bcasts.push(m), now: () => (t += 1000), roster: () => roster, groupSetting: () => 'none', log, ...(paceClock ? { paceClock } : {}), ...(onCleared ? { onCleared } : {}), ...(liveness ? { liveness } : {}) });
+  const eng = ge.create({ store, deliver, broadcast: (m) => bcasts.push(m), now: () => (t += 1000), roster: () => roster, groupSetting: () => 'none', log, ...(paceClock ? { paceClock } : {}), ...(onCleared ? { onCleared } : {}), ...(liveness ? { liveness } : {}), ...(tailsBytes ? { tailsBytes } : {}) });
   trackCommits(eng);   // the marks' commits counted (r5502): marksSettled waits on them
   return { store, eng, deliver, sessions, auths, posts, cards, bcasts, dataDir, roster, close: () => { try { deliver.flush(); } catch {} store.close(); } };
 }
@@ -814,7 +814,8 @@ console.log('§2b a torn groups.json is HELD (damaged), never set aside at a sta
 
 console.log('§3g the owner\'s unread is NOT re-read from every log on every broadcast (r2 finding 5)');
 {
-  const f = fixture('e7');
+  // B-574d: the engine keeps ONE group's log (tailsBytes 1), or two hundred small ones all lie in memory and this law is never asked; a read off the loop counts like one on it
+  const f = fixture('e7', { tailsBytes: 1 });
   const ids = [];
   for (let i = 0; i < 200; i++) { const g = await f.eng.create({ by: A, name: `load ${i}`, members: [B], quiet: true }); ids.push(g.group.id); }
   // a few messages in some groups, the owner has read none
@@ -823,17 +824,18 @@ console.log('§3g the owner\'s unread is NOT re-read from every log on every bro
   const truth = (gid, who, since) => f.store.readTail('groups', gid, { limit: 5000 }).filter((r) => r.at > since && ((r.raw && r.raw.kind) || 'message') === 'message' && !(r.author && r.author.id === who)).length;
   f.eng.list(); f.eng.listFor(B);   // warm
   let reads = 0;
-  const real = f.store.readTail;
+  const real = f.store.readTail, realAsync = f.store.readTailAsync;
   f.store.readTail = (...a) => { reads++; return real.apply(f.store, a); };
+  f.store.readTailAsync = (...a) => { reads++; return realAsync.apply(f.store, a); };
   const t0 = process.hrtime.bigint();
   await f.eng.post({ group: ids[7], from: A, text: 'one more' });
   const ms = Number(process.hrtime.bigint() - t0) / 1e6;
-  ok(reads <= 2, `ONE post with 200 groups re-reads at most 2 logs (was one per unread group: 200) — ${reads} reads, ${ms.toFixed(1)} ms`);
+  ok(reads >= 1 && reads <= 2, `ONE post with 200 groups re-reads at most 2 logs (was one per unread group: 200) — ${reads} reads, ${ms.toFixed(1)} ms`);
   reads = 0;
   const lst = f.eng.list();
   const lf = f.eng.listFor(B);
   ok(reads === 0, `list() + listFor() after that post read NO log (${reads})`);
-  f.store.readTail = real;
+  f.store.readTail = real; f.store.readTailAsync = realAsync;
   const bad = [];
   for (const g of lst) { const want = truth(g.id, G.OWNER, 0); if (g.unread !== want) bad.push(`${g.id}:${g.unread}≠${want}`); }
   for (const g of lf) { const m = f.store.groups.live().groups[g.id].members.find((x) => x.member === B); const since = Number.isFinite(m.reportedUpTo) ? m.reportedUpTo : m.joinedAt - 1; const want = truth(g.id, B, since); if (g.unread !== want) bad.push(`B:${g.id}:${g.unread}≠${want}`); }

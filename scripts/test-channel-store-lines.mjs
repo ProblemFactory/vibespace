@@ -472,20 +472,22 @@ console.log('⑧ a group\'s line is counted once while it is being written; «en
   ok(s2r.ends === 'threw,threw' && s2r.me === 2 && s2r.third === 0 && !s2r.row, `RED CONTROL (one group's refusal ends the step): the first group is told ${s2r.me} times and the sweep never comes to the next conversation`, s2r);
   // r15646 (2): A SECOND WAKE of a member while the first one's audit line is still being written: it carries its own message alone — what the first
   // one handed is marked before that wait
-  const wakes = async (Gmod) => {
+  const wakes = async (Gmod, more = {}) => {   // more: of the engine's options
     const o = open(), app = gate(), sent = [], D0 = o.st.audit; let t = T, first = true;
     o.st.audit = function (l) { const p = D0.call(this, l); if (!first || l.kind !== 'group-wake') return p; first = false; app.came = true; return app.p.then(() => p); };
-    const ge = Gmod.create({ store: o.st, deliver: { registerStashJudge() { }, deliverToConversation: async (cid, text) => { sent.push(String(text)); return { ok: true, lane: 'test' }; } }, broadcast() { }, now: () => (t += 1000), roster: () => ROSTER, groupSetting: () => 'none', onCleared() { } });
+    const ge = Gmod.create({ ...more, store: o.st, deliver: { registerStashJudge() { }, deliverToConversation: async (cid, text) => { sent.push(String(text)); return { ok: true, lane: 'test' }; } }, broadcast() { }, now: () => (t += 1000), roster: () => ROSTER, groupSetting: () => 'none', onCleared() { } });
     const gid = (await ge.create({ by: G.OWNER, name: 'three', members: [ME, OTHER], quiet: true, consent: () => ({ ok: true }) })).group.id;
     const marked = () => { const g = o.st.groups.live().groups[gid]; return Number(G.memberOf(g, OTHER).reportedUpTo) >= Number(g.lastAt); };
     const p = ge.post({ group: gid, from: ME, text: 'tok-one', wake: true }), came = await turns(() => app.came); await turns(marked, 3000);
-    const q = ge.post({ group: gid, from: ME, text: 'tok-two', wake: true }); await turns(() => sent.length === 2);
+    const q = ge.post({ group: gid, from: ME, text: 'tok-two', wake: true }); await turns(() => sent.length === 2); const early = sent.length;
     app.go(); await p; await q; shut(o);
-    return { came, sent: sent.length, one: sent.map((x) => x.split('tok-one').length - 1).join(), two: sent.map((x) => x.split('tok-two').length - 1).join() };
+    return { came, early, sent: sent.length, one: sent.map((x) => x.split('tok-one').length - 1).join(), two: sent.map((x) => x.split('tok-two').length - 1).join() };
   };
   const w2 = await wakes(GE);
-  ok(w2.came && w2.sent === 2 && w2.one === '1,0' && w2.two === '0,1', '⑧ a member woken again while the first wake\'s line is still being written: each wake carries its own message, once', w2);
-  const w2r = await wakes(MB.load('src/server/groups-engine.js', anchored(GSRC, '    const told = r && r.ok ? store.audit(line) : null; if (!told) store.auditLater(line);', '    const told = r && r.ok ? store.audit(line) : null; if (!told) store.auditLater(line); await told;', 'the line waited for before the mark'), 'waits-before-the-mark'));
+  ok(w2.came && w2.early === 2 && w2.sent === 2 && w2.one === '1,0' && w2.two === '0,1', '⑧ a member woken again while the first wake\'s line is still being written: it does not wait for that line, and each wake carries its own message, once', w2);
+  const w2h = await wakes(MB.load('src/server/groups-engine.js', anchored(GSRC, '...(r.intoTurn ? { intoTurn: true } : {}) }; flight.over(); await told;', '...(r.intoTurn ? { intoTurn: true } : {}) }; await told;', 'a wake is over at its line alone'), 'over-at-the-line'));
+  ok(w2h.came && w2h.early === 1 && w2h.sent === 2, 'RED CONTROL (a wake is over at its line alone): the second one stands behind that line', w2h);
+  const w2r = await wakes(MB.load('src/server/groups-engine.js', anchored(GSRC, '    const told = r && r.ok ? store.audit(line) : null; if (!told) store.auditLater(line);', '    const told = r && r.ok ? store.audit(line) : null; if (!told) store.auditLater(line); await told;', 'the line waited for before the mark'), 'waits-before-the-mark'), { wakeBehindMs: 0 });   // (nobody stands behind the first one: the mark alone keeps them apart)
   ok(w2r.came && w2r.one === '1,1', 'RED CONTROL (the line waited for before the mark): the second wake carries the first one\'s message again', w2r);
 
   console.log('⑨ a wake that went is answered when its line is written, on every road; a mark the disk refuses lets the words go; a take-back\'s own line');
@@ -527,8 +529,8 @@ console.log('⑧ a group\'s line is counted once while it is being written; «en
   };
   const CUTS = [
     ['await told; return { ok: true, lane: r.lane || null, ...withJump }; }', 'return { ok: true, lane: r.lane || null, ...withJump }; }', 'the handed jump answers before its line'],
-    ['await told; return { ok: true, queued: true,', 'return { ok: true, queued: true,', 'the queued wake answers before its line'],
-    ['await told; return { ok: true, lane: r.lane || null, ...(r.intoTurn', 'return { ok: true, lane: r.lane || null, ...(r.intoTurn', 'the plain wake answers before its line'],
+    ['await told; return { ok: true, ...flight.went, ...withJump }; }   // law 1', 'return { ok: true, ...flight.went, ...withJump }; }   // law 1', 'the queued wake answers before its line'],
+    ['await told; return { ok: true, ...flight.went, ...withJump }; }\n', 'return { ok: true, ...flight.went, ...withJump }; }\n', 'the plain wake answers before its line'],
     ['        await told;\n      },\n      release:', '      },\n      release:', 'the paced landing ends before its line'],
   ];
   const HASTY = MB.load('src/server/groups-engine.js', CUTS.reduce((s, [a, b, why]) => anchored(s, a, b, why), GSRC), 'answers-before-the-line');

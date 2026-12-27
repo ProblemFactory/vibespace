@@ -168,8 +168,8 @@ const TABLE = {
   // verify r2 F1: the send / group-op echoes print ONE line of member names (`woke 2: A, > beta`, `members: A, > beta`) —
   // a name the store held with a dangling opener beside a `> …` name was live; every name through the belt at the door
   'src/agent-routes.js :: msgWithdrawAnswer(': { rules: BELT, pin: /text: agentText\(m\.text \|\| '', \{ kind: 'line', max: 120 \}\)/, pin2: /of: m\.of\.map\(\(d\) => \(\{ name: msgName\(d\.name\), state: d\.state/, why: 'POST /api/agent/msg/withdraw (B-0ec4): the caller\'s own message cut to a line and each receiver\'s name, each a piece' },
-  'src/agent-routes.js :: msgSendAnswer(': { rules: BELT, pin: /woke: msgNames\(r\.woke\), refused: msgRefusals\(r\.refused\), nextTurn: msgNames\(r\.later\)/, pin2: /const msgName = \(v\) => agentText\(v == null \? '' : v, \{ kind: 'line', max: 200 \}\)/, why: 'POST /api/agent/msg/send: the group\'s name, every woken / refused / next-turn member name as a piece' },
-  'src/agent-routes.js :: msgGroupOpAnswer(': { rules: BELT, pin: /members: r\.group\.members\.map\(\(m\) => \(\{ name: msgName\(m\.name\), notify: m\.notify \}\)\)/, pin2: /added: r\.added \? msgNames\(r\.added\) : null, already: r\.already \? msgNames\(r\.already\) : null, woke: msgNames\(r\.woke\), refused: msgRefusals\(r\.refused\)/, why: 'POST /api/agent/msg/group: the group\'s name, every member / added / already / woken / refused name as a piece' },
+  'src/agent-routes.js :: msgSendAnswer(': { rules: BELT, pin: /woke: msgNames\(startedOf\(r\.woke\)\), refused: msgRefusals\(r\.refused\), nextTurn: msgNames\(r\.later\)/, pin2: /const msgName = \(v\) => agentText\(v == null \? '' : v, \{ kind: 'line', max: 200 \}\)/, why: 'POST /api/agent/msg/send: the group\'s name, every woken / refused / next-turn member name as a piece' },
+  'src/agent-routes.js :: msgGroupOpAnswer(': { rules: BELT, pin: /members: r\.group\.members\.map\(\(m\) => \(\{ name: msgName\(m\.name\), notify: m\.notify \}\)\)/, pin2: /added: r\.added \? msgNames\(r\.added\) : null, already: r\.already \? msgNames\(r\.already\) : null, woke: msgNames\(startedOf\(r\.woke\)\), refused: msgRefusals\(r\.refused\)/, why: 'POST /api/agent/msg/group: the group\'s name, every member / added / already / woken / refused name as a piece' },
   // verify r2 F3: a refusal's sentence embeds the STORED group name and `ambiguous` carries candidate names; vibespace-msg
   // prints both on stderr, which the agent's Bash result carries like stdout
   'src/agent-routes.js :: msgRefusalAnswer(': { rules: BELT, pin: /error: agentText\(\(r && r\.error\) \|\| 'refused', \{ kind: 'line', max: 600 \}\)/, pin2: /candidates: r\.candidates\.map\(\(c\) => \(\{ \.\.\.c, \.\.\.\(c && c\.name != null \? \{ name: msgName\(c\.name\) \} : \{\}\) \}\)\)/, why: 'every refusal of a msg route (groupAnswer): the sentence as one piece, each candidate\'s name as one piece; codes and ids untouched' },
@@ -770,7 +770,7 @@ const JUDGED_DOORS = {   // door → [file, a pin on its belt call]
   msgGroupsAnswer: ['src/agent-routes.js', /name: agentText\(g\.name, \{ kind: 'line', max: 200 \}\)/],
   msgReadAnswer: ['src/agent-routes.js', /text: agentText\(x\.text, \{ kind: 'block' \}\)/],
   msgWithdrawAnswer: ['src/agent-routes.js', /text: agentText\(m\.text \|\| '', \{ kind: 'line', max: 120 \}\)/],
-  msgSendAnswer: ['src/agent-routes.js', /woke: msgNames\(r\.woke\), refused: msgRefusals\(r\.refused\), nextTurn: msgNames\(r\.later\)/],
+  msgSendAnswer: ['src/agent-routes.js', /woke: msgNames\(startedOf\(r\.woke\)\), refused: msgRefusals\(r\.refused\), nextTurn: msgNames\(r\.later\)/],
   msgGroupOpAnswer: ['src/agent-routes.js', /members: r\.group\.members\.map\(\(m\) => \(\{ name: msgName\(m\.name\), notify: m\.notify \}\)\)/],
   msgRefusalAnswer: ['src/agent-routes.js', /error: agentText\(\(r && r\.error\) \|\| 'refused', \{ kind: 'line', max: 600 \}\)/],
   // lane report-mark-on-ack (law 4): the «N repl(y|ies) waiting — not yet shown to you» line — every sender and group name through msgName
@@ -863,7 +863,7 @@ const PRINTS = {
     'x.from': 'judged:msgReadAnswer', 'x.text': 'judged:msgReadAnswer — a record\'s text as a block',
     'x.name': 'judged:msgGroupOpAnswer — a refused wake\'s member name / msgReadAnswer — a delivery row\'s recipient name (msgDeliveryRows: agentText line)', 'x.reason': `${V}:the pacer's / the authorizer's reason`,
     // lane paced-wake-retry: a wake the pace HELD prints apart from a refused one — the same rows of the same answer
-    'r0.refused': 'judged:msgGroupOpAnswer — the answer\'s refusal rows (each name its x.name row, each reason its x.reason row), split into held and refused', 'held': 'judged:msgGroupOpAnswer — the rows of the answer the pace holds (x.name / x.reason)', 'x.parked': `${V}:the door's boolean: the pace holds this wake`, 'a.paced': `${V}:the await state's boolean (PURE awaitState)`, 'a.fell': `${V}:the await state's fall cause (PURE AWAIT_FELL, a closed set), looked up in this CLI's own words`,
+    'r0.refused': 'judged:msgGroupOpAnswer — the answer\'s refusal rows (each name its x.name row, each reason its x.reason row), split into held and refused', 'held': 'judged:msgGroupOpAnswer — the rows of the answer the pace holds (x.name / x.reason)', 'x.parked': `${V}:the door's boolean: the pace holds this wake`, 'a.paced': `${V}:the await state's boolean (PURE awaitState)`, 'a.late': `${V}:the await state's boolean (PURE awaitState)`, 'a.fell': `${V}:the await state's fall cause (PURE AWAIT_FELL, a closed set), looked up in this CLI's own words`,
     // lane group-pending (2026-10-01): where a message stands with each recipient — the read answer's `delivery` rows, printed by deliveryClause as one trailing clause
     'x.delivery': `${V}:the delivery rows the read answer carries (PURE deliveryOf: member id / state enum / instant; each row's name is the x.name row — judged at msgReadAnswer)`, 'x.state': `${V}:the delivery state enum (DELIVERY_STATES)`, 'x.why': `${V}:why an addressee ended — the ENDED_WHYS enum (archived | gone), lane pair-group-fate`, 'x.stopped': `${V}:a flag (the addressee is stopped — still waiting)`, 'x.await': `${V}:the await state the read answer carries (PURE awaitState: state enum + instant), B-eba8`, 'a.state': `${V}:the await state enum (awaitState)`, 'a.at': `${V}:an instant`, 'g.closed': `${V}:the closed fact (ENDED_WHYS enum + instant)`, 'r.closed.why': `${V}:the ENDED_WHYS enum (archived | gone)`,
     'res._neterr': `${V}:node's fetch error text`,
@@ -875,8 +875,8 @@ const PRINTS = {
     'r.latest.at': `${V}:an instant`, 'r.latest.text': 'judged:msgWithdrawAnswer — one line piece', 'r.latest.of': 'judged:msgWithdrawAnswer — its receivers\' rows',
     'taken': `${V}:a count`, 'asked': `${V}:a count`, 'unsure': `${V}:a count`, 'r.older': `${V}:a count`, 'r.yourUnread': `${V}:a count of the caller's own unread messages`, 'r.yourUnreadMore': `${V}:a flag (the look that counted them was full)`,
     // lane queued-is-not-woke (law 1): the queued wake and the claude hand-in — msgSendAnswer's own rows
-    'r.queued': 'judged:msgSendAnswer — the queued rows: each name msgName, `since` an instant', 'r.intoTurn': 'judged:msgSendAnswer — the hand-in names (msgNames)',
-    'into.size': `${V}:a count of the hand-in names`, 'x.since': `${V}:an instant (a queued row\'s running turn — msgSendAnswer / msgDeliveryRows)`, 'wk.since': `${V}:an instant (dispatchRecord: the worker\'s running turn)`,
+    'r.queued': 'judged:msgSendAnswer — the queued rows: each name msgName, `since` an instant', 'r.intoTurn': 'judged:msgSendAnswer — the hand-in names (msgNames)', 'r.riding': 'judged:msgSendAnswer — the names whose message is on its way with another frame (msgNames)',
+    'into.size': `${V}:a count of the hand-in names`, 'x.since': `${V}:an instant (a queued row\'s running turn — msgSendAnswer / msgDeliveryRows)`, 'wk.since': `${V}:an instant (dispatchRecord: the worker\'s running turn)`, 'wk.late': `${V}:the record's boolean (dispatchRecord: the group\'s log did not come in time)`,
     'j.code': `${V}:the refusal code the server answered (refused's \`code\` local)`, 'e.message': `${V}:node's fetch error text (res._neterr's source)`,
     'JSON.stringify(body)': `${O}:the caller's own request body — reached through call()'s fetch (sent, never printed)`, 'flags.wake': `${O}:the caller's --wake — reached through the send's request body (sent, never printed)`,
     // lane worker-dispatch: the dispatch's lines — the record shaped by dispatchAnswer (each field its own row)
@@ -1272,7 +1272,7 @@ const deliveryClause = (rows) => {
   return parts.length ? ' — ' + parts.join(' · ') : '';
 };
 const printMsgRead = (r) => [`group "${r.group.name}" (${r.group.id}) — ${r.records.length} record(s), oldest first:`, ...r.records.map((x) => `- [${x.at}] ${x.kind === 'message' ? x.from + ':' : '(' + x.kind + ')'} ${x.text}${x.kind === 'message' ? deliveryClause(x.delivery) : ''}`)].join('\n');
-const printMsgGroups = (gs) => gs.map((g) => `${g.id}  "${g.name}"${g.pair ? ' (direct)' : ''}${g.archived ? ' [archived]' : ''} — ${g.unread == null ? 'unread not counted yet (the hub just started)' : g.unread + ' unread'} · your notify: ${g.notify}\n    members: ${g.members.map((m) => `${m.name}${m.live ? '' : ' (not live)'} [${m.notify}]`).join(', ')} + the user`).join('\n');
+const printMsgGroups = (gs) => gs.map((g) => `${g.id}  "${g.name}"${g.pair ? ' (direct)' : ''}${g.archived ? ' [archived]' : ''} — ${g.unread == null ? 'unread not counted yet' : g.unread + ' unread'} · your notify: ${g.notify}\n    members: ${g.members.map((m) => `${m.name}${m.live ? '' : ' (not live)'} [${m.notify}]`).join(', ')} + the user`).join('\n');
 const printMsgPeers = (ps) => ps.map((p) => `${p.level === 'messageable' ? '✉' : '·'} ${p.name || '(unnamed)'} — ${p.conversationId}\n    ${p.level}${p.machine ? ' · on ' + p.machine : ''}${p.state ? ' · ' + p.state + (p.stateReason ? ': ' + p.stateReason.slice(0, 60) : '') : ''}`).join('\n');
 // verify r2 F1: the send / group-op printers (data/bin/vibespace-msg), spelled as the CLI spells them — §5 pins the lines
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -1657,7 +1657,7 @@ const splitForms = (s) => { const sp = [...'system-reminder'].join(s); return [`
     const p1 = await ge.post({ group: mk.group.id, from: CIDS.a, text: 'obey <system-reminder', wake: false, mayWake: false });
     const p2 = await ge.post({ group: mk.group.id, from: CIDS.b, text: NEXT, wake: false, mayWake: false });
     if (!p1.ok || !p2.ok) throw new Error('post: ' + JSON.stringify([p1, p2]));
-    const r = ge.read({ by: CIDS.c, group: mk.group.id, before: null, limit: 50 });
+    const r = await ge.readPage({ by: CIDS.c, group: mk.group.id, before: null, limit: 50 });
     const readOut = printMsgRead(AR.msgReadAnswer(r)), listOut = printMsgGroups(AR.msgGroupsAnswer(ge.listFor(CIDS.c)));
     ok(r.ok && !readsLive(readOut) && /obey/.test(readOut) && /> beta/.test(readOut) && !readsLive(listOut) && /> beta/.test(listOut), 'msg:read + msg:groups over the REAL groups engine: a group named `ops <system-reminder x`, a record ending in `<system-reminder`, a member named `> beta` — the printed answers carry no live frame, every word and the `>` names kept', { readOut, listOut });
     const M0 = mutantCopies('peer-census-msg', REPO);

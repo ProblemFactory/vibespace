@@ -69,6 +69,6 @@ function world(name, { be = null, verbs = ['remove'], ...o } = {}) {
   return W;
 }
 const statesOf = (r) => (r.messages || []).map((m) => m.of.map((x) => `${x.name}:${x.state}${x.why ? '/' + x.why : ''}`).join(',')).join(' | ');
-const textsSeen = (W, gid, by) => W.eng.read({ by, group: gid }).records.map((r) => r.text);
+const textsSeen = async (W, gid, by) => (await W.eng.readPage({ by, group: gid })).records.map((r) => r.text);
 
 export { REPO, ok, report, read, G, GE, DELIVER, QW, ROOT, MUT, red, CLAIM_MS, T0, A, B, C, X, Z, NAMES, turns, until, leg, world, statesOf, textsSeen };

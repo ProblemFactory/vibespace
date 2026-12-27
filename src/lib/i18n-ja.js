@@ -354,6 +354,14 @@ export default {
   "{n} wake(s) kept — sent once a turn nobody typed can start on the agent's account": "{n} 回の起動は保留中 — そのエージェントのアカウントで、誰も入力していないターンを始められるようになりしだい、自動で送信します",   // B-54e3 c3a (M4): one at a time on one account
   "Reply kept — sent once a turn nobody typed can start on the sender's account": "返信は保留中 — 送信者のアカウントで、誰も入力していないターンを始められるようになりしだい、自動で送信します",   // B-54e3 c3a (M4): one at a time on one account
   "Reply kept — sent once VibeSpace knows which conversation runs in the sender's terminal now": "返信は保留中 — 送信者のターミナルで今どの会話が動いているか VibeSpace が確認できしだい、自動で送信します",
+  "{n} on its way already with another message — no turn started for it": "{n} 件は別のメッセージと一緒に届く途中です — このためのターンは始めていません",
+  "Reply waiting — the group was archived meanwhile": "返信は待機中 — その間にグループがアーカイブされました",
+  "its group was archived meanwhile": "その間にグループがアーカイブされました",
+  "{n} wake(s) held — sent once the group's messages can be read": "{n} 回の起動は保留中 — グループのメッセージを読み込めたら自動で送信します",
+  "Reply held — sent once the group's messages can be read": "返信は保留中 — グループのメッセージを読み込めたら自動で送信します",
+  "Reply waiting — the group's messages could not be read": "返信は待機中 — グループのメッセージを読み込めませんでした",
+  "the group's messages could not be read": "グループのメッセージを読み込めませんでした",
+  "{n} waited because the group's messages could not be read in time.": "{n} 件はグループのメッセージを時間内に読み込めなかったため待機しました。",
   "The agent is not woken yet — the wake pace sends it in {n} s (sooner if it starts a turn first)": "エージェントはまだ起動されていません — 間隔制限により {n} 秒後に自動で送信します（先にターンが始まれば、より早く伝わります）",
   "they were held for the wake pace — delivered now": "起動の間隔制限で保留されていました — 今お届けします",
   "The agent was not woken (paced: {why}) — it hears with its next message": "エージェントは起動されませんでした（間隔制限: {why}）—— 次のメッセージで伝わります",

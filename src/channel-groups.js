@@ -1212,7 +1212,7 @@ function awaitVerdict(group, rec, reply, { entry = null, liveness = null } = {})
  *  cap was reached. THE ONE LIST: `owedOutcome` is the only way the engine names a fall (acceptance r3, P9: a hand-kept
  *  list beside the engine's own strings let two new causes read «wake cap reached»), so a cause without a row cannot be written. */
 const LIVE_FALLS = Object.freeze(['no-mid-session', 'terminal', 'predates', 'moving']);   // r11718 U2: 'moving' — being moved to another account (held)   // RUNNING, and the lane cannot reach it mid-session: never «not running» (the agy-peer-wake invariant; acceptance r6, P23)
-const AWAIT_FELL = Object.freeze(['paced-out', 'mode-changed', 'left', 'may-have-landed', 'not-running', ...LIVE_FALLS, 'not-reachable', 'spend-cap']);
+const AWAIT_FELL = Object.freeze(['paced-out', 'mode-changed', 'left', 'may-have-landed', 'not-running', ...LIVE_FALLS, 'not-reachable', 'log-unread', 'archived', 'spend-cap']);   // B-574d: 'log-unread' = the group's messages could not be read, and nothing kept that wake; 'archived' = its group was, while the wake waited
 const i18nKey = (s) => s;   // marks a sentence the client says in its own language
 /** WHAT A CAUSE MEANS, as the owner reads it: the ONE table (acceptance r6, P23: the words follow the cause, on every road). */
 const FALL_WHY = Object.freeze({
@@ -1226,6 +1226,8 @@ const FALL_WHY = Object.freeze({
   predates: i18nKey('it is running, but its process predates live messages — a restart of the session reaches it at once'),
   moving: i18nKey('it is being moved to another account — it receives the message once it runs there'),   // r11718 U2 (L1): held while the move holds its doors
   'not-reachable': i18nKey('it did not reach the agent'),
+  'log-unread': i18nKey('the group\'s messages could not be read'),
+  archived: i18nKey('its group was archived meanwhile'),
   'spend-cap': i18nKey('the spend ceiling refused the wake'),
 });
 const fallWhy = (cause) => FALL_WHY[cause] || FALL_WHY['not-reachable'];
@@ -1243,7 +1245,7 @@ function awaitState(rec, entry, now) {
   if (!aw) return null;
   if (entry && Number.isFinite(entry.takenAt)) return { state: 'expired', at: entry.takenAt };   // B-0ec4: its message was taken back from everyone — no reply is awaited
   if (entry && Number.isFinite(entry.wokeAt)) return { state: 'woke', at: entry.wokeAt };
-  if (entry && Number.isFinite(entry.heldAt)) return { state: 'held', at: entry.heldAt, ...(entry.held === 'paced' ? { paced: true } : entry.held === 'asked' ? { asked: true } : entry.held === 'account' ? { account: true } : {}), ...(AWAIT_FELL.includes(entry.held) ? { fell: entry.held } : {}) };   // lane paced-wake-retry: `paced` = parked, sent when the window ends · `asked` = parked until it is known which conversation the asker's terminal runs (row B-8656) · `account` = parked until a turn nobody typed can start on the asker's account (B-54e3 c3a)
+  if (entry && Number.isFinite(entry.heldAt)) return { state: 'held', at: entry.heldAt, ...(entry.held === 'paced' ? { paced: true } : entry.held === 'log-late' ? { late: true } : entry.held === 'asked' ? { asked: true } : entry.held === 'account' ? { account: true } : {}), ...(AWAIT_FELL.includes(entry.held) ? { fell: entry.held } : {}) };   // lane paced-wake-retry: `paced` = parked, sent when the window ends · `asked` = parked until it is known which conversation the asker's terminal runs (row B-8656) · `account` = parked until a turn nobody typed can start on the asker's account (B-54e3 c3a)
   if (entry && Number.isFinite(entry.answeredAt)) return { state: 'answered', at: entry.answeredAt };
   return Number(now) > Number(aw.until) ? { state: 'expired', at: aw.until } : { state: 'awaiting', at: aw.until };
 }

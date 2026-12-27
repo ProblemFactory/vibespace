@@ -221,14 +221,14 @@ function create({ activeSessions, getGroups = () => null, getSendUserInput = () 
       if (o.lifted) { owedCompactions.delete(key); askOwedCompaction(key, o).catch((e) => log('[dispatch] the owed compaction failed: ' + (e && e.message))); }   // its hold lifted during the send
     }
     if (ledger && post.message && post.message.vendorId) { try { ledger.set(key, { vid: post.message.vendorId }); if (takenBackFrom(typeof ge.get === 'function' ? ge.get(post.group.id) : null, cid, post.message)) ledger.takenBack([post.message.vendorId]); } catch { } }   // B-0ec4: WHICH message it was — a brief its dispatcher takes back clears this row (groups-engine dispatchLedger.takenBack), also one taken back while its own wake was going out
-    const woke = (post.woke || []).some((w) => w.member === cid);
+    const hit = (post.woke || []).find((w) => w.member === cid), riding = !!(hit && hit.rides), woke = !!hit && !riding;   // `riding` (B-574d): the brief is on its way with another frame, no turn started for it
     const queuedW = (post.queued || []).find((w) => w.member === cid) || null;   // lane queued-is-not-woke: behind its running turn (reserved, billed by that unit)
     const ref = (post.refused || []).find((w) => w.member === cid) || null;
     const reply = post.group && post.group.id ? await armReplyWake(ge, from, post.group.id) : null;   // verify r2 T2 FIRST: the worker's reply wakes the coordinator
     const record = M.dispatchRecord({
       target: { cid, name }, verdict, compaction, charge, waitMs, reply,
       identity: charge && charge.identity ? charge.identity : null,   // the slot the compaction's authorization resolved for this worker — the ladder's wake lands on the same identityOf(session); unknown when nothing was compacted
-      wake: { woke, queued: queuedW ? { since: Number.isFinite(queuedW.since) ? queuedW.since : null } : null, paced: ref && ref.parked ? { retryInMs: ref.retryInMs, retryAt: ref.retryAt, ...(ref.refused === 'spend' ? { waitsLift: true } : {}) } : null, reason: woke ? null : queuedW ? 'the worker is in a turn — the brief waits in its queue behind it' : (ref ? ref.reason : (wakeNow ? 'the worker gets it on its next turn' : verdict.why)) },
+      wake: { woke, riding, queued: queuedW ? { since: Number.isFinite(queuedW.since) ? queuedW.since : null } : null, paced: ref && ref.parked ? { retryInMs: ref.retryInMs, retryAt: ref.retryAt, ...(ref.refused === 'spend' ? { waitsLift: true } : {}), ...(ref.refused === 'log-late' ? { late: true } : {}) } : null, reason: woke || riding ? null : queuedW ? 'the worker is in a turn — the brief waits in its queue behind it' : (ref ? ref.reason : (wakeNow ? 'the worker gets it on its next turn' : verdict.why)) },
     });
     log(M.journalLine({ from, record, charge }));
     return { ok: true, record, post, attempt: nonce || null };
@@ -262,11 +262,11 @@ function create({ activeSessions, getGroups = () => null, getSendUserInput = () 
     // THE WAKE OUTLIVES ITS COMPACTION (主开发 r18187): waiting for the turn before it on one account is an everyday wait (one sender briefs five workers of one account), so what ends the
     // compaction alone — that pace, a worker in a turn or in use — ends no wake: it goes, or is kept for the pace's instant, uncompacted, as the dispatch's own verdict has it (STEPS.wake, STEPS.park)
     const wakeFor = async (more) => { if (!(ge && typeof ge.wake === 'function' && o.gid && o.rec)) return null; try { return await ge.wake(o.gid, o.to, o.rec, 'dispatch', null, more); } catch (e) { return { ok: false, reason: e && e.message }; } };
-    const wakeWords = (w) => (w && w.ok ? (w.queued ? 'its brief waits behind the turn that runs' : 'the worker woken for its brief') : w && w.parked ? (w.retryAt ? 'its brief waits for the wake pace, and wakes it then' : 'its brief waits for the turn before it on its account, and wakes it then') : `not woken (${(w && w.reason) || 'no wake road'}) — the brief rides its next turn`);
+    const wakeWords = (w) => (w && w.ok ? (w.rides ? 'its brief is on its way already, no turn started for it' : w.queued ? 'its brief waits behind the turn that runs' : 'the worker woken for its brief') : w && w.parked ? (w.reason && !w.lift ? `its brief is kept for it (${w.reason}), and wakes it then` : w.retryAt ? 'its brief waits for the wake pace, and wakes it then' : 'its brief waits for the turn before it on its account, and wakes it then') : `not woken (${(w && w.reason) || 'no wake road'}) — the brief rides its next turn`);
     if (pace !== true) return end(`the wake pace said no (${(pace && (pace.rule || pace.reason)) || 'its floor'}) — not compacted; ${Number(pace && pace.retryInMs) > 0 ? wakeWords(await wakeFor({ pace })) : 'its brief rides its next turn (free)'}`);
     paced = !!pacer;
     const facts = M.targetFacts({ live: true, mode: s.mode, hasPty: !!s.pty, streaming: !!s._isStreaming, streamingKind: s._streamingKind, turnState: s._turnState, dispatching: inFlight.has(o.to), userInputAt: s._userInputAt, draftEditAt: s._draftEditAt, now: now() });   // the dispatch's own facts: a worker a person uses is never compacted
-    if (facts.targetState !== 'idle') { const w = await wakeFor(); if (w && w.ok) paced = false; return end(`the worker is ${facts.targetState} — not compacted; ${wakeWords(w)}`, { attempted: true }); }
+    if (facts.targetState !== 'idle') { const w = await wakeFor(); if (w && w.ok && !w.rides) paced = false; return end(`the worker is ${facts.targetState} — not compacted; ${wakeWords(w)}`, { attempted: true }); }
     let v = null;
     try { v = authorizeSpend ? authorizeSpend({ reason: 'peer-compact', session: s, cid: o.to }) : { ok: true }; }
     catch (e) { v = { ok: false, why: 'authorizer-failed', detail: 'spend authorizer failed: ' + (e && e.message) }; }
@@ -296,7 +296,7 @@ function create({ activeSessions, getGroups = () => null, getSendUserInput = () 
     } finally { inFlight.delete(o.to); }
     let woke = null;
     if (compaction && compaction.sent !== false) woke = await wakeFor();
-    if (!(woke && woke.ok)) giveBack({ attempted: true }); else paced = false;   // the grant spent by the wake, or given back
+    if (!(woke && woke.ok && !woke.rides)) giveBack({ attempted: true }); else paced = false;   // the grant spent by the wake, or given back
     end(`asked at the lift: ${compaction && compaction.sent === false ? 'the compaction was not sent' : 'compacted'}; ${wakeWords(woke)}`);
   }
   const offGateFree = require('./spend-guard.js').onGateFree(({ whys = [], places = null } = {}) => {   // r4410 (g): its off handle kept for close()

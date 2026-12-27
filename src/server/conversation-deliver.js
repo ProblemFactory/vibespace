@@ -1233,6 +1233,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   // refusal is the spend gate's, the owner's own dial: the guard files it in For you, the sender hears it on its next turn.
   // A frame that cannot land (a conversation gone, a CLI that never accepts) falls at the bound, said (`paced-out`).
   const isOwed = (e) => !!(e && e.held && e.held.why === 'paced');
+  const keptOther = (e) => isOwed(e) && !!e.meta && !!e.meta.keptFor;   // kept for another cause than its pace (groups-engine KEPT_FOR, whatever the word): nothing here says that the pace held it
   // THE WAKE OWED TO AN ENDED CONVERSATION (the manager design's piece 7, lane paced-wake-retry, 2026-11-17 — the owner: deliveries
   // resume an ended conversation by default). A job's result / a schedule's reminder to its owner, or a wake an agent sent to ONE
   // addressee, found the conversation ENDED: its words are stashed exactly as before (the producer's own store, durable) and the
@@ -1247,7 +1248,6 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
    *  nobody has looked yet. At the lift it goes as a first try goes, its local inbox first, else the WHOLE ladder, and what that finds is its producer's FIRST answer */
   const onlyHeld = (e) => !!e && !isOwed(e) && !isEnded(e) && Array.isArray(e.attempts) && e.attempts.length > 0 && e.attempts.every((a) => a && a.phase === 'spend');
   const neverTried = (e) => onlyHeld(e) && !mayHaveRead(e);
-  const keptOther = (e) => isOwed(e) && !!e.meta && !!e.meta.keptFor;   // kept for another cause than its pace (groups-engine KEPT_FOR, whatever the word): nothing here says that the pace held it
   const owedProducers = new Map();   // producer → {render(cid, e) → words|null, fell?(cid, e, extra) → true, cancelled?(cid, e)}
   let wakePacer = null;              // (sender, entry) → mayWake — the groups engine's persisted pacer, ONE ledger
   const parkBootAt = clock.now();    // the instant this process's park came up (`unready`'s own bound)
@@ -1736,16 +1736,17 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     if (n) handRetry();
     return n;
   }
+  const readsFirst = new Set();   // the conversations whose due wakes wait for what their producer reads first (runDueRetries): no timer is armed for them meanwhile, the end of that wait tries them
   /** schedule the one park timer at the earliest due attempt or hold release */
   function scheduleRetry() {
     if (parkTimer) { clock.clearTimeout(parkTimer); parkTimer = null; }
     if (retryClosed) return;
     repairClock();
     let due = Infinity;
-    for (const q of Object.values(retry)) for (const e of q) {
+    for (const [cid, q] of Object.entries(retry)) for (const e of q) {
       if (!e || e.inflight) continue;   // an in-flight entry arms nothing (its hold is the post's; a due hold on it re-armed the timer at 0 ms)
       if (holdDueAt(e) < due) due = holdDueAt(e);
-      if (!e.ho && !e.waitsReadopt && !e.waitsLift && !waitsStart(e) && Number(e.nextAt) < due) due = Number(e.nextAt);   // a wake waiting for the re-adoption arms no timer
+      if (!e.ho && !e.waitsReadopt && !e.waitsLift && !waitsStart(e) && !readsFirst.has(cid) && Number(e.nextAt) < due) due = Number(e.nextAt);   // a wake waiting for the re-adoption arms no timer
     }
     if (!Number.isFinite(due)) return;
     parkTimer = clock.setTimeout(() => { parkTimer = null; runDueRetries().catch((e) => log('[deliver] retry sweep failed:', e && e.message)); }, Math.max(0, due - clock.now()));
@@ -1757,26 +1758,41 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     for (const q of Object.values(retry)) for (const e of q) if (e && !e.inflight && holdDueAt(e) <= now) { releaseHoldOf(e); changed = true; }   // never an in-flight entry's (verify r1): the post's own outcome converts or keeps it within seconds
     if (changed) handRetry();
     const due = [];
-    for (const [cid, q] of Object.entries(retry)) if (q.some((e) => e && !e.inflight && !e.ho && !e.waitsReadopt && !e.waitsLift && !waitsStart(e) && Number(e.nextAt) <= now)) due.push(cid);
+    for (const [cid, q] of Object.entries(retry)) if (!readsFirst.has(cid) && q.some((e) => e && !e.inflight && !e.ho && !e.waitsReadopt && !e.waitsLift && !waitsStart(e) && Number(e.nextAt) <= now)) due.push(cid);
     const dueOf = (cid) => (retry[cid] || []).filter((e) => e && !e.inflight && !e.ho && !e.waitsReadopt && !e.waitsLift && !waitsStart(e) && Number(e.nextAt) <= clock.now());
     const wasDue = new Set(due.flatMap(dueOf));   // r16886: what the belt below judges — a wake that came to be owed INSIDE this sweep (its first try found the conversation ended) has had no pass yet: it goes on the next timer, never 30 s later
+    const belt = (cids) => {
+      let belted = 0;
+      for (const cid of cids) for (const e of (retry[cid] || [])) if (wasDue.has(e) && !e.inflight && !e.ho && !e.waitsReadopt && !e.waitsLift && !waitsStart(e) && Number(e.nextAt) <= clock.now()) { e.nextAt = clock.now() + RETRY_STEPS_MS[0]; belted++; }
+      if (belted) { handRetry(); log(`[deliver] ${belted} parked entr${belted === 1 ? 'y was' : 'ies were'} still due after the sweep — paced to ${RETRY_STEPS_MS[0] / 1000} s (a sweep that moves nothing must not re-arm at once)`); }
+    };
+    const tryDue = async (cid) => {
+      putBackNow.delete(cid);
+      await runAttempt(cid, 'timer');   // one frame per conversation: a due entry carries the not-yet-due ones along
+      if (putBackNow.delete(cid)) await runAttempt(cid, 'timer');   // B-574d (r15177): its ground moved while its stamp was waited for: judged again NOW, once a sweep (a second put-back is the belt's)
+      if (putBackNow.delete(cid)) for (const e of retry[cid] || []) wasDue.add(e);   // …of every wake in that frame, the ones it carried along too: put back at «now» by turns, two of them would ask again without a pause (主开发 r18187)
+    };
+    const apart = [];
     for (const cid of due) {
       // B-f276 1a (the fourth read's must): a conversation whose due wakes are ALL held is asked by THE DOOR ALONE — never a whole attempt
       // dragging its other wakes in once a minute (their pace asked, rows, writes, events, a force come early); a wake the door lifts is
       // due at once and runs in this conversation's attempt, here
       const d = dueOf(cid);
       if (d.length && d.every(aside)) { asideHeld(cid); if (!dueOf(cid).some((e) => !aside(e))) continue; }
-      putBackNow.delete(cid);
-      await runAttempt(cid, 'timer');   // one frame per conversation: a due entry carries the not-yet-due ones along
-      if (putBackNow.delete(cid)) await runAttempt(cid, 'timer');   // B-574d (r15177): its ground moved while its stamp was waited for: judged again NOW, once a sweep (a second put-back is the belt's)
-      if (putBackNow.delete(cid)) for (const e of retry[cid] || []) wasDue.add(e);   // …of every wake in that frame, the ones it carried along too: put back at «now» by turns, two of them would ask again without a pause (主开发 r18187)
+      // B-574d (r18035): a wake whose words are read first waits for that read ALONE: a slow log of one group holds back no other conversation's wake
+      const reads = owedReads(cid);
+      if (reads) {
+        readsFirst.add(cid);
+        const p = reads.then(() => tryDue(cid)).then(() => belt([cid]), (err) => { log(`[deliver] ${cid}: a due wake that waited for its words failed (${(err && err.code) || 'an error'}): it stays and is tried again`); belt([cid]); }).finally(() => { readsFirst.delete(cid); retryInFlight.delete(p); scheduleRetry(); });
+        retryInFlight.add(p); apart.push(p); continue;
+      }
+      await tryDue(cid);
     }
     // THE BELT (verify r1): an entry still due after its conversation's pass was not moved by anything above — it is
     // paced to the first step, never left to re-arm the timer at 0 ms (a hot loop is the one failure a park must not have)
-    let belted = 0;
-    for (const cid of due) for (const e of (retry[cid] || [])) if (wasDue.has(e) && !e.inflight && !e.ho && !e.waitsReadopt && !e.waitsLift && !waitsStart(e) && Number(e.nextAt) <= clock.now()) { e.nextAt = clock.now() + RETRY_STEPS_MS[0]; belted++; }
-    if (belted) { handRetry(); log(`[deliver] ${belted} parked entr${belted === 1 ? 'y was' : 'ies were'} still due after the sweep — paced to ${RETRY_STEPS_MS[0] / 1000} s (a sweep that moves nothing must not re-arm at once)`); }
+    belt(due.filter((cid) => !readsFirst.has(cid)));
     scheduleRetry();
+    if (apart.length) await Promise.all(apart);
   }
   /** `opts` = the ladder call's own (the relay of its caller's fromName / cardText / group / retry) */
   function parkRetry(cid, text, opts, { kind, spendReason, charged, attempt, waitsLift = null }) {

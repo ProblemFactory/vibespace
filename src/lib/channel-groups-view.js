@@ -209,10 +209,12 @@ export function wakeCount(r) {
   const n = (x) => (Array.isArray(x) ? x.length : 0);
   const refused = Array.isArray(r && r.refused) ? r.refused : [];
   // lane paced-wake-retry: a wake the pace held is PARKED — sent when the window ends, never counted as refused
-  const into = Array.isArray(r && r.woke) ? r.woke.filter((x) => x && x.intoTurn).length : 0;   // lane queued-is-not-woke: a claude hand-in is billed, never a wake
+  // B-574d: `riding` = on its way with another frame already (no turn started for it); `late` = kept because the group's messages did not come back in time, by no pace
+  const woke = Array.isArray(r && r.woke) ? r.woke : [], riding = woke.filter((x) => x && x.rides).length, into = woke.filter((x) => x && x.intoTurn && !x.rides).length;   // lane queued-is-not-woke: a claude hand-in is billed, never a wake
   const kept = refused.filter((x) => x && x.parked), asked = kept.filter((x) => x.refused === 'asking').length;   // row B-8656: `asked`, kept until that member's machine has said which conversation its terminal runs
   const account = kept.filter((x) => x.refused === 'spend').length;   // B-54e3 c3a: `account`, kept until a turn nobody typed can start on that member's account
-  return { woke: n(r && r.woke) - into, into, queued: n(r && r.queued), refused: refused.length - kept.length, paced: kept.length - asked - account, later: n(r && r.later), ...(asked ? { asked } : {}), ...(account ? { account } : {}) };
+  const late = kept.filter((x) => x.refused === 'log-late').length;
+  return { woke: woke.length - into - riding, into, queued: n(r && r.queued), refused: refused.length - kept.length, paced: kept.length - asked - account - late, later: n(r && r.later), ...(riding ? { riding } : {}), ...(late ? { late } : {}), ...(asked ? { asked } : {}), ...(account ? { account } : {}) };
 }
 
 /** The panel's secondary sections, persisted in user state

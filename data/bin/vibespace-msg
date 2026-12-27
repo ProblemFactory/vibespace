@@ -231,6 +231,7 @@ const JUMP_DID = {
   'not-woken': (n, j) => (j.code === 'mute' ? `${n} has muted this conversation and does not read it — no wake was sent` : `${n} was not woken${j.code ? ` (${j.code})` : ''} — ${j.handed ? `it reaches ${n} on its next turn` : 'no wake was sent, and it is not handed this message'}`),   // r12327 (3): no «(null)»
   refused: (n, j) => (j.code === 'jump-door' ? `by the time the jump reached ${n} it could not take that level — the message IS posted and reaches ${n} on its next turn; nothing was billed`
     : j.code === 'jump-door-reach' ? `by the time the jump reached ${n} its turn had begun, and a jump that stops a running turn is served only to a conversation in one of its Task Groups — the message IS posted and reaches ${n} on its next turn; nothing was billed`   // B-60a0 U2: the door's own fence (r12159 (1))
+    : j.code === 'on-its-way' ? `the message is on its way to ${n} already, with another one or with a turn of its own (the level was not used)`   // B-574d: nothing was started or stopped for it
     : j.code === 'group-gone' ? `its group is gone — the message reaches nobody there, and no next turn carries it` : `not woken (${j.code || 'refused'}) — the message is posted and reaches ${n} on its next turn`),   // r12327 (2): a gone group promises no next turn
 };
 const jumpLine = (j, to) => `jump (${j.level}): ${(JUMP_DID[j.outcome] || JUMP_DID.refused)(String(to), j)}`;
@@ -246,8 +247,10 @@ const wokeLine = (r0) => {
   // and one its wrapper QUEUED behind a running turn is waiting (not woke, not read, not billed until a turn carries it)
   const into = new Set(r.intoTurn || []);
   const plain = woke.filter((n) => !into.has(n));
-  if (plain.length || (!into.size && !(r.queued && r.queued.length))) bits.push(`${wakeCount(plain.length)}${plain.length ? ': ' + plain.join(', ') : ''}`);
+  const riding = r.riding || [];   // on its way with another frame already: no turn was started for it, and none is unless nothing confirms that one
+  if (plain.length || (!into.size && !riding.length && !(r.queued && r.queued.length))) bits.push(`${wakeCount(plain.length)}${plain.length ? ': ' + plain.join(', ') : ''}`);
   if (into.size) bits.push(`handed into ${[...into].map((n) => `${n}'s`).join(', ')} running turn${into.size === 1 ? '' : 's'} = ${plural(into.size, 'billed turn', 'billed turns')}`);
+  if (riding.length) bits.push(`on its way already with another message (a turn for this one starts only if that one does not arrive): ${riding.join(', ')}`);
   const hm = (ms) => (Number.isFinite(ms) ? new Date(ms).toISOString().slice(11, 16) + 'Z' : '');
   if (r.queued && r.queued.length) bits.push(`waiting (not billed yet): ${r.queued.map((x) => `${x.name}'s current turn${Number.isFinite(x.since) ? ` (running since ${hm(x.since)})` : ''}`).join(', ')} — read and billed when a turn carries it`);
   if (r.refused && r.refused.length) bits.push(`${plural(r.refused.length, 'wake', 'wakes')} refused (not billed) — ${r.refused.map((x) => `${x.name}: ${x.reason}`).join('; ')} — they get it on their next turn instead`);
@@ -256,11 +259,11 @@ const wokeLine = (r0) => {
   return bits.join(' · ');
 };
 /** B-eba8: an awaited record's trailing clause (the server's `await` state). A paced wake's fall names its own cause (lane paced-wake-retry): no cap was reached. */
-const AWAIT_FELL = { 'paced-out': 'the wake could not land within its hour', 'mode-changed': 'your notify mode no longer asks for a wake', 'left': 'you left the group', 'may-have-landed': 'the wake may have reached you', 'not-running': 'your conversation was not running', 'no-mid-session': 'your conversation is running, but takes no message mid-session', 'terminal': 'your conversation is running in a terminal, where it takes no message mid-session', 'predates': 'your process predates live messages — restart the session to receive them at once', 'moving': 'your conversation is being moved to another account — it receives it once it runs there', 'not-reachable': 'the wake did not reach you', 'spend-cap': 'the spend ceiling refused the wake' };
+const AWAIT_FELL = { 'paced-out': 'the wake could not land within its hour', 'mode-changed': 'your notify mode no longer asks for a wake', 'left': 'you left the group', 'may-have-landed': 'the wake may have reached you', 'log-unread': 'the group\'s messages could not be read', 'archived': 'the group was archived meanwhile', 'not-running': 'your conversation was not running', 'no-mid-session': 'your conversation is running, but takes no message mid-session', 'terminal': 'your conversation is running in a terminal, where it takes no message mid-session', 'predates': 'your process predates live messages — restart the session to receive them at once', 'moving': 'your conversation is being moved to another account — it receives it once it runs there', 'not-reachable': 'the wake did not reach you', 'spend-cap': 'the spend ceiling refused the wake' };
 const awaitClause = (a) => {
   if (!a || !a.state) return '';
   const hm = (ms) => (Number.isFinite(ms) ? new Date(ms).toISOString().slice(11, 16) + 'Z' : '');
-  return a.state === 'awaiting' ? ' (awaiting reply)' : a.state === 'woke' ? ` (woke you ${hm(a.at)})` : a.state === 'held' ? (a.paced ? ' (reply paced — sent when the window ends)' : a.asked ? ' (reply kept — sent once it is known which conversation your terminal runs)' : a.account ? ' (reply kept — sent once a turn nobody typed can start on your account)' : a.fell ? ` (reply waiting — ${AWAIT_FELL[a.fell] || 'the wake was not sent'})` : ' (reply waiting — your wake cap reached)') : a.state === 'answered' ? ' (answered — not woken)' : a.state === 'expired' ? ' (await expired)' : '';
+  return a.state === 'awaiting' ? ' (awaiting reply)' : a.state === 'woke' ? ` (woke you ${hm(a.at)})` : a.state === 'held' ? (a.paced ? ' (reply paced — sent when the window ends)' : a.asked ? ' (reply kept — sent once it is known which conversation your terminal runs)' : a.account ? ' (reply kept — sent once a turn nobody typed can start on your account)' : a.late ? ' (reply held — sent once the group\'s messages can be read)' : a.fell ? ` (reply waiting — ${AWAIT_FELL[a.fell] || 'the wake was not sent'})` : ' (reply waiting — your wake cap reached)') : a.state === 'answered' ? ' (answered — not woken)' : a.state === 'expired' ? ' (await expired)' : '';
 };
 const MEMBERSHIP_OPS = new Set(['create', 'invite', 'leave', 'kick', 'rename', 'archive', 'notify']);
 /** WHERE A MESSAGE STANDS with its recipients, as one trailing clause (the server's `delivery` rows — the same rule
@@ -322,7 +325,7 @@ const takenWord = (d, gid) => (d.state === 'taken-back' ? `taken back from ${d.n
     const r = await call('GET', '/api/agent/msg/groups');
     if (!r.groups || !r.groups.length) { console.log('you are in no group yet. vibespace-msg send <agent> "..." starts a direct one; vibespace-msg group create <name> <member…> a group.'); return; }
     for (const g of r.groups) {
-      console.log(`${g.id}  "${g.name}"${g.pair ? ' (direct)' : ''}${g.closed ? ' (closed)' : g.archived ? ' [archived]' : ''} — ${g.unread == null ? 'unread not counted yet (the hub just started)' : g.unread + ' unread'} · your notify: ${g.notify}`);
+      console.log(`${g.id}  "${g.name}"${g.pair ? ' (direct)' : ''}${g.closed ? ' (closed)' : g.archived ? ' [archived]' : ''} — ${g.unread == null ? 'unread not counted yet' : g.unread + ' unread'} · your notify: ${g.notify}`);
       console.log(`    members: ${g.members.map((m) => `${m.name}${m.live ? '' : ' (not live)'} [${m.notify}]`).join(', ')} + the user`);
     }
     return;
@@ -354,7 +357,8 @@ const takenWord = (d, gid) => (d.state === 'taken-back' ? `taken back from ${d.n
     if (r.replay) console.log(`  nothing re-sent, nobody woken (not billed)${wk.reason ? ' — ' + wk.reason : ''}`);
     else if (wk.billed) console.log(`  ${wakeCount(1)}${wk.identity ? ' (on ' + wk.identity.name + ')' : ''} — the brief is its next turn`);
     else if (wk.delivered === 'queued') console.log(`  waiting (not billed yet) for ${worker}'s current turn${Number.isFinite(wk.since) ? ` (running since ${new Date(wk.since).toISOString().slice(11, 16)}Z)` : ''} — the brief is in its queue; read and billed when a turn carries it`);   // lane queued-is-not-woke
-    else if (wk.delivered === 'paced') console.log(`  held, not billed yet — ${wk.reason || 'paced'}${wk.retryInMs ? ': the wake goes when the window ends' : ''} (sooner, free, only if the worker starts a turn first)`);
+    else if (wk.delivered === 'riding') console.log(`  on its way already with another message to ${worker} (a turn for this one starts only if that one does not arrive)`);
+    else if (wk.delivered === 'paced') console.log(`  held, not billed yet — ${wk.reason || 'paced'}${wk.late ? ': the wake goes once they can be read' : wk.retryInMs ? ': the wake goes when the window ends' : ''} (sooner, free, only if the worker starts a turn first)`);
     else console.log(`  not woken (not billed)${wk.reason ? ' — ' + wk.reason : ''} — the brief reaches it on its next turn`);
     if (rec.reply && rec.reply.notify) console.log(`  the worker's reply ${rec.reply.words}${r.group ? ` — change it with: vibespace-msg group notify ${r.group.id} <next-turn|mention|always|mute>` : ''}`);
     if (r.attempt) console.log(`  attempt ${r.attempt} — if this answer is lost, retry THIS exact attempt with: vibespace-msg dispatch ${to} --again=${r.attempt} …`);

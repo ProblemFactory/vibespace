@@ -565,7 +565,7 @@ console.log('§1f deliveryOf — where a record stands with each recipient (lane
   ok(f.bcasts.length === b0 + 1 && G.memberOf(f.eng.get(gid), B).reportedAt === clock1, 'CONTROL: a commit that moves no marker broadcasts NOTHING and moves no clock (an unchanged value is not a dirty signal)');
   const woke = await f.eng.post({ group: gid, from: A, text: 'now @beta', wake: true });
   ok(woke.woke.length === 1 && G.memberOf(f.eng.get(gid), B).reportedUpTo === woke.message.at && states(G.deliveryOf(f.eng.get(gid), woke.message, { log: f.store.readTail('groups', gid, { limit: 50 }) })) === 'beta:handed', 'a WAKE that went out stamps the marker too ⇒ handed (no receipt is kept — a wake and a report are not told apart here)');
-  const page = f.eng.read({ by: G.OWNER, group: gid });
+  const page = await f.eng.readPage({ by: G.OWNER, group: gid });
   ok(gateOf(page.ok) && page.group.members.find((m) => m.member === B).reportedUpTo === woke.message.at, 'the owner\'s page (`read`) carries the markers the window judges by');
   f.close();
 
@@ -706,9 +706,9 @@ console.log('§3c send <agent> = the two-member group');
   ok(f.store.readTail('groups', s1.group.id, { limit: 50 }).length >= 4, '…its log is kept');
   const s4 = await f.eng.sendToAgent({ from: A, to: 'beta', text: 'again' });
   ok(gateOf(s4.ok) && s4.group.id !== s1.group.id && verdictOf(s4.pairCreated), 'after an archive a new send starts a NEW direct group');
-  const rd = f.eng.read({ by: A, group: s1.group.id });
+  const rd = await f.eng.readPage({ by: A, group: s1.group.id });
   ok(gateOf(rd.ok) && rd.records.length >= 4, 'a member may still READ an archived group\'s log');
-  const rdOther = f.eng.read({ by: C, group: s1.group.id });
+  const rdOther = await f.eng.readPage({ by: C, group: s1.group.id });
   ok(rdOther.ok === false && rdOther.code === 'not-found', 'a non-member reads nothing (uniform not-found)');
   f.close();
 }
@@ -783,7 +783,7 @@ console.log('§3e a cut-short line is one read away (r2 finding 4)');
   const rep = f.eng.reportsForTurn(B, { budget: 4096 });
   const m = /vibespace-msg read (g-\w+) --before (\d+) --limit (\d+)/.exec(rep.text);
   ok(gateOf(m) && !rep.text.includes('MARKER-END'), 'the next-turn report names the read that reaches the rest of the cut line', rep.text);
-  const back = m ? f.eng.read({ by: B, group: m[1], before: Number(m[2]), limit: Number(m[3]) }) : null;
+  const back = m ? await f.eng.readPage({ by: B, group: m[1], before: Number(m[2]), limit: Number(m[3]) }) : null;
   ok(gateOf(back) && gateOf(back.ok) && back.records.length === 1 && back.records[0].text === BIG && back.records[0].at === p.message.at, '…and that exact read returns the WHOLE 6 KB text', back && JSON.stringify(back.records.map((r) => r.text.length)));
   f.close();
 }
@@ -2059,7 +2059,7 @@ console.log('§verify r1 — `later` names only who is handed it; the @ scan kee
   const gid = s1.group.id;
   const end = await f.eng.onConversationEnded(B, { why: 'archived' });
   const vw = f.eng.get(gid);
-  const recs = f.eng.read({ by: A, group: gid }).records;
+  const recs = (await f.eng.readPage({ by: A, group: gid })).records;
   const closedRec = recs.find((r) => r.raw && r.raw.kind === 'closed');
   ok(gateOf(end.closed.includes(gid)) && gateOf(vw.archivedAt) && vw.closed.why === 'archived' && gateOf(closedRec) && verdictOf(/your 2 messages were not delivered/.test(closedRec.text)), 'ENGINE: archiving the recipient CLOSES the pair (archivedAt + closed) with ONE closed record counting the 2 undelivered messages', closedRec && closedRec.text);
   ok(G.deliveryOf(vw, s2.message, { log: recs }).map((x) => x.state).join() === 'undeliverable', 'ENGINE: the record now reads undeliverable off the view (member.ended) — never "waiting" for ever');
@@ -2067,7 +2067,7 @@ console.log('§verify r1 — `later` names only who is handed it; the @ scan kee
   await f.eng.commitReports(A, repA.marks);
   ok(gateOf(/the group is closed/.test(repA.text)) && !/the group is closed/.test(f.eng.reportsForTurn(A).text || ''), 'ENGINE: the sender\'s next report carries the closed line ONCE');
   const again = await f.eng.onConversationEnded(B, { why: 'archived' });
-  const n0 = f.eng.read({ by: A, group: gid }).records.length;
+  const n0 = (await f.eng.readPage({ by: A, group: gid })).records.length;
   const s3 = await f.eng.sendToAgent({ from: A, to: B, text: 'third' });
   ok(again.closed.length === 0 && n0 === recs.length && s3.ok === false && s3.code === 'ended' && gateOf(/beta's conversation ended on \d{4}-\d\d-\d\d/.test(s3.error)) && verdictOf(f.eng.listFor(A).find((g) => g.id === gid).closed), 'ENGINE: idempotent (a second end re-logs nothing); send to it is REFUSED by name (`ended`); the closed group still lists, with closed', s3.error);
   // a STOPPED recipient still waits and a resume delivers it (0 lost)
@@ -2485,7 +2485,7 @@ console.log('§P B-f276 (lane bl-windows, 主开发 r487): a HELD groups.json pa
     r.send = await code(() => f.eng.sendToAgent({ from: A, to: B, text: 'while held' }));
     r.create = await code(() => f.eng.create({ by: A, name: 'held', members: [B] }));
     r.listFor = await code(() => f.eng.listFor(A));
-    r.read = await code(() => f.eng.read({ by: A, group: 'g-00000001' }));
+    r.read = await code(() => f.eng.readPage({ by: A, group: 'g-00000001' }));
     r.resolve = await code(() => f.eng.resolveTarget('g-00000001', A));
     r.pace = f.eng.pacerFor(A)(B);
     r.force = f.eng.pacerFor(A).force(B);   // B-f276 1c (its read r1 M1): the force at the bound — refused (ok:false), never a grant

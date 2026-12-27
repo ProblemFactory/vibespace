@@ -477,7 +477,7 @@ await leg(132, async () => { // THE REACHES CENSUS
   ok((geSrc13.match(/reachesReport/g) || []).length === 1 && /G\.reachesReport\(/.test(reachBody), 'THE CENSUS (reaches): B-a354\'s rule is named in ONE place, inside reachFor — by any spelling (a space, a bracket, an alias all name it)', (geSrc13.match(/reachesReport/g) || []).length);
   ok(!/answeredAwaitsOf|awaitedReply/.test(geSrc13), 'THE CENSUS (reaches): no second reading of the awaited-reply rule beside it');
   const calls = geSrc13.split('G.reportFor(').slice(1).map((s) => s.slice(0, s.indexOf('\n')));
-  ok(calls.length === 3 && calls.every((c) => /also: reachFor\(/.test(c)), 'THE CENSUS (reaches): every report the engine builds (the wake, the owed frame, the next turn) hands what reachFor hands', calls.map((c) => c.slice(-160)));
+  ok(calls.length === 3 && calls.every((c) => /also: reachFor\(/.test(c) || / also \}\);/.test(c)) && (geSrc13.match(/\balso = reachFor\(/g) || []).length === calls.filter((c) => / also \}\);/.test(c)).length, 'THE CENSUS (reaches): every report the engine builds (the wake, the owed frame, the next turn) hands what reachFor hands', calls.map((c) => c.slice(-160)));
   const bodyOf = (a) => between(geSrc13, a, '\n  }\n');
   const roads = { owedPastMarker: ['function owedPastMarker(', /sendersRide\(g, m, e\)/], owedWords: ['function owedWords(', /sendersRide\(g, m, e, /], sendersRide: ['function sendersRide(', /const reach = reachFor\(g, m\.member\)/], owedFell: ['function owedFell(', /const reach = reachFor\(g, cid\)/], pendingOf: ['function pendingOf(', /const reach = reachFor\(g, cid\)/], unreadFor: ['function unreadFor(', /const take = unreceivedFor\(g, who\)/], bumpUnread: ['function bumpUnread(', /unreceivedFor\(g, who\)\(rec\)/], unreceivedFor: ['function unreceivedFor(', /reachFor\(g, who\)/], wakeAll: ['async function wakeAll(', /reachFor\(g, m\)\(rec\)/], ended: ['async function onConversationEnded(', /const take = unreceivedFor\(g, cid\)/] };
   const missing = Object.entries(roads).filter(([, [a, re]]) => !re.test(bodyOf(a))).map(([k]) => k);
@@ -524,7 +524,7 @@ await leg(135, async () => { // the mutants: a planted second reading of «reach
   const gePath = 'src/server/groups-engine.js';
   const swap = (src, a, b) => { if (!src.includes(a)) throw new Error('control anchor moved: ' + a.slice(0, 60)); return editAnchor(src, a, b, "the text handed to swap()"); };
   { // the wake road reads its own await only (633ea88bc's line)
-    const GEm = Ms.load(gePath, swap(geSrc13, 'also: reachFor(g, member, awaitAt != null ? { from: awaitAt, to: rec.at } : null) });', 'also: awaitAt != null ? ((r) => Number(r.at) > Number(awaitAt) && Number(r.at) <= Number(rec.at)) : null });'), 'wake-own-reading');
+    const GEm = Ms.load(gePath, swap(geSrc13, 'const also = reachFor(g, member, awaitAt != null ? { from: awaitAt, to: rec.at } : null);', 'const also = awaitAt != null ? ((r) => Number(r.at) > Number(awaitAt) && Number(r.at) <= Number(rec.at)) : () => false;'), 'wake-own-reading');
     const o = await thirdSenderWake('m-reach1', GEm);
     ok(o.carried === 0 && o.answerPosts === 0 && o.owed === 0 && o.told.length === 0, '(xxiii) CONTROL: a wake road with its own reading of «reaches» loses the awaited reply with nobody told (the acceptance\'s measure)', o);
   }
@@ -617,7 +617,7 @@ const endedCount = async (name, mode, { awaited = false } = {}) => {
   for (let i = 0; i < 3; i++) { await R.at(2000 + i * 100); await say(A, i === 2 ? '@beta three' : `plain ${i}`); }
   const unread = (R.eng.listFor(B).find((x) => x.id === g) || {}).unread;
   await R.eng.onConversationEnded(B, { why: 'archived' });
-  const rec = (R.eng.read({ by: A, group: g }).records || []).find((r) => r.raw && (r.raw.kind === 'closed' || r.raw.kind === 'ended'));
+  const rec = ((await R.eng.readPage({ by: A, group: g })).records || []).find((r) => r.raw && (r.raw.kind === 'closed' || r.raw.kind === 'ended'));
   R.close();
   return { unread, lost: rec ? rec.raw.lost : null };
 };
@@ -641,7 +641,7 @@ await leg(143, async () => { // U1: the strip's memo keyed on the awaits
   armed = true;
   await R.at(2100); await R.say(g, B, 'THE-ANSWER for the strip');
   const after = R.eng.reportsForTurn(A, { budget: 4000, preview: true });
-  ok(during && !during.pending.some((p) => /THE-ANSWER/.test(p.text)), 'U1: the shape: the strip read during the reply\'s own post, before the await is stamped, has not the answer yet', during && during.pending);
+  ok(!!during && during.pending.some((p) => /THE-ANSWER/.test(p.text)), 'U1: a strip read during the reply\'s own post, before the await is stamped, has the answer already (r18035: a reply is known to its asker\'s reach from its post on)', during && during.pending);
   ok(after.pending.some((p) => /THE-ANSWER/.test(p.text)), 'THE LAW U1: once the await is stamped the strip lists the awaited reply (its memo keys on the awaited rows)', after.pending);
   ok((R.eng.listFor(A).find((x) => x.id === g) || {}).unread === 1, 'U2 (by behaviour): the unread count reads the one rule — the awaited reply counts', R.eng.listFor(A));
   R.close();
@@ -666,7 +666,7 @@ await leg(144, async () => { // U2: the acceptance's bypasses, planted in copies
     await R.eng.setNotify({ member: B, group: pair.group.id, by: B, notify: 'mute' });
     for (let i = 0; i < 3; i++) { await R.at(2000 + i * 100); await R.eng.post({ group: pair.group.id, from: A, text: `plain ${i}`, mayWake: noWake }); }
     await R.eng.onConversationEnded(B, { why: 'archived' });
-    const rec = (R.eng.read({ by: A, group: pair.group.id }).records || []).find((r) => r.raw && r.raw.kind === 'closed');
+    const rec = ((await R.eng.readPage({ by: A, group: pair.group.id })).records || []).find((r) => r.raw && r.raw.kind === 'closed');
     ok(!fence(src) && rec && rec.raw.lost === 3, '(xxix) CONTROL: the ended count through `G[\'reachesReport\']`: the fence names it (the muted count happens to agree: B-a354\'s rule hands a muted member everything)', { fence: fence(src), lost: rec && rec.raw.lost });
     R.close();
     const src2 = swap(geSrc14, "const take = unreceivedFor(g, cid);   // the unread count's rule", "const take = reachFor(g, cid);   // the unread count's rule");
@@ -677,7 +677,7 @@ await leg(144, async () => { // U2: the acceptance's bypasses, planted in copies
     await R2.eng.setNotify({ member: B, group: pair2.group.id, by: B, notify: 'mute' });
     for (let i = 0; i < 3; i++) { await R2.at(2000 + i * 100); await R2.eng.post({ group: pair2.group.id, from: A, text: `plain ${i}`, mayWake: noWake }); }
     await R2.eng.onConversationEnded(B, { why: 'archived' });
-    const rec2 = (R2.eng.read({ by: A, group: pair2.group.id }).records || []).find((r) => r.raw && r.raw.kind === 'closed');
+    const rec2 = ((await R2.eng.readPage({ by: A, group: pair2.group.id })).records || []).find((r) => r.raw && r.raw.kind === 'closed');
     ok(rec2 && rec2.raw.lost === 0, '(xxx) CONTROL: ae5944e24\'s ended count (reachFor alone) says 0 for a muted member — leg 142 is red on it', rec2 && rec2.raw.lost);
     R2.close();
   }
@@ -756,11 +756,11 @@ const endedWithRows = async (name, mode, { pair = true } = {}) => {
   const rn = await R.eng.rename({ by: A, group: g, name: 'renamed-x' });
   let inv = { ok: true };
   if (!pair) { await R.at(3100); inv = await R.eng.invite({ by: A, group: g, members: [C], quiet: true }); }
-  const kinds = (R.eng.read({ by: A, group: g }).records || []).map((r) => (r.raw && r.raw.kind) || 'message');
+  const kinds = ((await R.eng.readPage({ by: A, group: g })).records || []).map((r) => (r.raw && r.raw.kind) || 'message');
   const unread = (R.eng.listFor(B).find((x) => x.id === g) || {}).unread;
   const ownerUnread = (R.eng.list().find((x) => x.id === g) || {}).unread;
   await R.eng.onConversationEnded(B, { why: 'archived' });
-  const rec = (R.eng.read({ by: A, group: g }).records || []).find((r) => r.raw && (r.raw.kind === 'closed' || r.raw.kind === 'ended'));
+  const rec = ((await R.eng.readPage({ by: A, group: g })).records || []).find((r) => r.raw && (r.raw.kind === 'closed' || r.raw.kind === 'ended'));
   R.close();
   return { rows: !!(rn && rn.ok) && !!(inv && inv.ok), kinds: kinds.filter((k) => k !== 'message').join(','), unread, lost: rec ? rec.raw.lost : null, text: rec ? rec.text : '', ownerUnread };
 };
@@ -806,7 +806,7 @@ await leg(147, async () => { // the census by behaviour + the plants, in copies 
     await R.at(3000); await R.eng.rename({ by: A, group: g, name: 'renamed-x' });
     const unread = (R.eng.listFor(B).find((x) => x.id === g) || {}).unread;
     await R.eng.onConversationEnded(B, { why: 'archived' });
-    const rec = (R.eng.read({ by: A, group: g }).records || []).find((r) => r.raw && r.raw.kind === 'closed');
+    const rec = ((await R.eng.readPage({ by: A, group: g })).records || []).find((r) => r.raw && r.raw.kind === 'closed');
     ok(unread === 4 && rec && rec.raw.lost === 4, '(xxxvi) CONTROL: unreceivedFor with no record filter counts the rename on BOTH surfaces (4, «your 4 messages were not delivered» — a rename is no message): the filter is the one rule, its words included', { unread, lost: rec && rec.raw.lost });
     R.close();
   }
