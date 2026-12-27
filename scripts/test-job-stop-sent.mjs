@@ -553,7 +553,8 @@ async function roadsScene(JM, tag) {
     out.fire = { started, said: c.jm.events.filter((e) => e.jobId === cron.id && /a fire skipped: its run jb-\S+'s process could not be judged \(its entry in this machine's process table could not be read\)/.test(e.what)).length };
     const a = await L.make('archive', { kind: 'task', job: { state: 'done' } }), k = await L.make('collect', { kind: 'task', job: { state: 'done' } });
     for (const y of [a, k]) { Object.assign(y.run, { endedAt: Date.now() - 1000, exit: 0 }); L.unread(y); }
-    const sweepA = async () => { for (const q of [a.jm.archiveRead(), a.jm.archiveReady({ now: FAR })]) if (q) await q; const m = a.jm.archiveSweep({ now: FAR }); return m.failed || (m.handed || m.archived).length; };
+    // (made in one turn: before the engine's first turn is over nobody can wait for the archive, and its first read then runs beside the records' — whichever was home first decided whether the sweep was refused, r18373)
+    const sweepA = async () => { for (let i = 0; i < 1000 && !a.jm._turned; i++) await new Promise((r) => setImmediate(r)); for (const q of [a.jm.archiveRead(), a.jm.archiveReady({ now: FAR })]) if (q) await q; const m = a.jm.archiveSweep({ now: FAR }); return m.failed || (m.handed || m.archived).length; };
     out.archive = { unread: await sweepA() }; await k.jm._gc({ now: FAR }); out.gc = { unread: k.jm.jobs.has(k.job.id) };
     L.gone(a); L.gone(k); out.archive.gone = await sweepA(); await k.jm._gc({ now: FAR }); out.gc.gone = k.jm.jobs.has(k.job.id);
     return out;
