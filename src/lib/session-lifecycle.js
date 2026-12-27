@@ -1325,7 +1325,7 @@ export function installSessionLifecycle(App, ctx = {}) {
           : t('Restoring the terminal…'));
         return false; // not the reply — keep waiting
       }
-      if (msg.type === 'error' && msg.sessionId === serverId && msg.code === 'session-meta-unread' && !isChat && /^sess-/.test(serverId)) {   // row B-6cfa: a terminal's window that the page's load opened, by its own id: it waits here and opens by itself
+      if (msg.type === 'error' && msg.sessionId === serverId && msg.code === 'session-meta-unread' && /^sess-/.test(serverId)) {   // row B-6cfa: a window that the page's load opened, by its own id: it waits here and opens by itself
         acked = true; pending.set(unreadWords(msg.why));
         waitsRead ||= whenRead(this.ws, serverId, () => { if (!this._winIs(winInfo)) { waitsRead(); return; } this.ws.send({ type: 'attach', sessionId: serverId, ...itselfWord(asksByItself(winInfo, this)) }); });
         return false;

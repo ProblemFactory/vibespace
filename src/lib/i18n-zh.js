@@ -676,6 +676,8 @@ export default {
   "Auto (system)": "自动（跟随系统）",
   "Backend": "后端",
   "its files are still being read": "文件仍在读取", // lane hub-loop-stalls unit 2 of (g) (主开发 r6456): a survivor LISTED while its files are still read (a slow disk past the start's cap)
+  "VibeSpace has started again and is still reading this conversation. It keeps running. Your message waits here and can be sent once the conversation is read.": "VibeSpace 已重新启动，仍在读取这个对话。它还在运行。你的消息留在这里，读完后就可以发送。",
+  "VibeSpace has started again and could not read the record of this conversation. It keeps running, and this window goes on by itself after the next start that can read the record. Your message waits here until then.": "VibeSpace 已重新启动，但没能读取这个对话的记录。它还在运行；等下次启动能读到记录后，这个窗口会自动继续。在那之前，你的消息留在这里。",
   "VibeSpace has started again and is still reading this conversation. Its program keeps running. What you type here is not sent; the window goes on by itself once the conversation is read.": "VibeSpace 已重新启动，仍在读取这个对话。它的程序还在运行。你现在在这里输入的内容不会发送；读完后这个窗口会自动继续。",
   "VibeSpace has started again and could not read the record of this conversation. Its program keeps running. What you type here is not sent; the window goes on by itself after the next start that can read the record.": "VibeSpace 已重新启动，但没能读取这个对话的记录。它的程序还在运行。你现在在这里输入的内容不会发送；等下次启动能读到记录后，这个窗口会自动继续。",
   "This conversation keeps running. VibeSpace is still reading its files from the data folder, so it is not opened here yet; it opens by itself once its files are read. Stop ends it.": "这个对话仍在运行。VibeSpace 仍在从数据文件夹读取它的文件，所以这里还没有打开它；文件读完后会自动打开。「停止」会结束它。", // lane hub-loop-stalls unit 2 of (g) (主开发 r6456): a survivor LISTED while its files are still read (a slow disk past the start's cap)

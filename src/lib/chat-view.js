@@ -1,4 +1,4 @@
-import { isScopedRefusal } from './ws.js';   // 主开发 r11325 G2: the ONE test of a scoped refusal (re-exported below for the opening's waiter)
+import { isScopedRefusal, whenRead } from './ws.js';   // 主开发 r11325 G2: the ONE test of a scoped refusal (re-exported below for the opening's waiter)
 import { workflowNameFromAck, shortWorkflowName } from '../workflow-name.js';
 import { quietOpenVerdict, teachVerdict, TAUGHT_KEY } from './artifact-auto-open.js'; // lane artifacts-auto-open-quiet: the doc's automatic open is quiet
 import { agentUpdateDoor, agentUpdateAction, isAgentOld } from './agent-update-door.js';   // B-bd27: «Update its agent…» on the row that says a machine's agent is too old
@@ -9899,6 +9899,14 @@ class ChatView {
     this._attachHoldWords();
   }
 
+  /** row B-6cfa (主开发 r18540): THE SAME HOLD, FOR A REASON THE HUB GAVE: it has not read this conversation yet (`why`: 'files' = they are being read · else its record could
+   *  not be read). The composer is held, the bar says why, and the attach goes out again as soon as the list names the conversation, and every ten seconds */
+  _holdUnread(why) {
+    this._holdAttach(null, this._reattachGen, null, Date.now()); const H = this._attachHold; if (!H) return;
+    H.unread = why === 'files' ? 'files' : 'record'; this._attachHoldWords();
+    H.again ||= whenRead(this.ws, this.sessionId, () => this._reattach(true));
+  }
+
   /** B-a26e (主开发 r4875): THE BAR's WORDS WHILE HELD follow the hub's last sign of life. An acknowledgement of the live attach
    *  within ATTACH_ACK_FRESH_MS (the hub re-acks every 10 s while it reads or rebuilds for it) ⇒ «still working»; none ⇒ «waiting
    *  for the hub to answer»; no answer and no acknowledgement for ATTACH_HOLD_LONG_MS since the ask or the last acknowledgement ⇒
@@ -9907,6 +9915,11 @@ class ChatView {
   _attachHoldWords(longDue = false) {
     const H = this._attachHold;
     if (!H || this._disposed || this._readOnly) return;
+    if (H.unread) {   // row B-6cfa: the hub said why; how long it has said nothing is no news
+      clearTimeout(H.timer); H.timer = 0; const said = H.unread === 'files' ? t('VibeSpace has started again and is still reading this conversation. It keeps running. Your message waits here and can be sent once the conversation is read.')
+        : t('VibeSpace has started again and could not read the record of this conversation. It keeps running, and this window goes on by itself after the next start that can read the record. Your message waits here until then.');
+      if (H.note && H.note.textContent !== said) H.note.textContent = said; return;
+    }
     // TWO RULES, TWO CLOCKS (主开发 r5160): «still working» counts only an acknowledgement at or after the LATEST ask (a dropped
     // socket's last one is not the new ask's); the 15-minute clock counts ANY acknowledgement of THIS hold, on any socket (at or after
     // its first ask) — an earlier attach's, from before the hold, counts for neither
@@ -9932,7 +9945,7 @@ class ChatView {
     const H = this._attachHold;
     if (!H) return;
     this._attachHold = null;
-    clearTimeout(H.timer);
+    clearTimeout(H.timer); H.again?.();   // row B-6cfa: nothing asks any more
     try { H.off?.(); } catch { }   // the cycle's handler goes with the hold (the landing already removed it: a second off is harmless)
     try { this.app?._reconnectQueue?.cancel(this); } catch { }
     try { this.app?._reconnectQueue?.landed?.(this); } catch { }   // r4686: an ended hold's retry no longer counts toward the cap
@@ -10018,6 +10031,8 @@ class ChatView {
       try { track('event', msg.code === 'input-rejected' ? 'chat-input-rejected' : 'chat-action-refused', this._telemDetail(`${msg.code || 'action'}: ${msg.message || msg.error || ''}`)); } catch {}
       return;
     }
+    // row B-6cfa: the hub has not read this conversation yet after a start. It runs on: the window HOLDS with its words, and asks again by itself; no history view, no Resume bar
+    if (msg.code === 'session-meta-unread' && !this._readOnly && /^sess-/.test(this.sessionId)) { this._holdUnread(msg.why); return; }
     // Attach failed (e.g. stale serverId replayed from a saved layout, or
     // 'ended-during-attach': the session died while its history was loading).
     // If NOTHING is rendered yet and the identity is known, rescue into
