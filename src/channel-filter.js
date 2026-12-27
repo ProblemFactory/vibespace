@@ -1526,8 +1526,9 @@ function watchTold(w, access, facts = {}) {
   const p = w && !w.via && w.principal;
   if (!p || p.kind !== 'agent') return watchStands(w, access, facts);
   const { inherited = [], members = [], except = [], lives = null } = facts, keys = eligibleKeys({ access, inherited });
-  if (keys.has(principalKey(p)) || !keys.has(`everyone:${EVERYONE_ID}`)) return 'own';
-  const rows = [...(Array.isArray(access) ? access : []).map((row) => ({ principal: row.principal, except })), ...(Array.isArray(inherited) ? inherited : []).filter((r) => r && typeof r === 'object')];
+  const above = [...(inherited instanceof Set || Array.isArray(inherited) ? inherited : [])];   // (rows, or bare keys: All agents by its key alone leaves nobody out)
+  if (keys.has(principalKey(p)) || !keys.has(`everyone:${EVERYONE_ID}`) || above.some((r) => typeof r === 'string' && r.startsWith(`everyone:${EVERYONE_ID}`))) return 'own';
+  const rows = [...(Array.isArray(access) ? access : []).map((row) => ({ principal: row.principal, except })), ...above.filter((r) => r && typeof r === 'object')];
   const s = ofRoster(members, p.id);
   if (letsRead(rows, s)) return 'own';
   const ends = endsOf(s, rows.map(groupOfRow).filter(Boolean), rows.flatMap(outsOfRow), lives);
