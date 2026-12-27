@@ -302,7 +302,7 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
     let chars = 0, looked = 0;
     const full = () => looked >= livePortion.cards || chars >= livePortion.chars || turnClock() - t0 >= livePortion.ms;
     w.took = { out, outCards, rest: asks }; w.asideWas = w.aside;
-    const put = (m) => { if (m.beforeClear === true) return false;   // (row B-8656: a word said before the clear is the conversation's before; its own file is read for it)
+    const put = (m) => { if (m.beforeClear === true) return false;   // (row B-8656: a word said before the clear is the conversation's before; its own file is read for it. None is asked for either, below: this one's index has no row of it, and the answer would send it)
       const n = putRow(m, out, outCards); chars += n; return n > 0; };
     while (cur.again && cur.again.length && !(looked && full())) {   // S1: a card whose row's move failed, sent again under its present id (once, whatever the walk says)
       const m = cur.again.shift(); looked++;
@@ -316,7 +316,7 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
       // E8 cut (i) (主开发 r14499): the cursor is a POSITION in the epoch (the cards trimmed from the head count), read here as a list index
       const msgs = mm.messages || [], before = looked;
       const walk = M.liveWalk(msgs, Math.max(0, Math.min(idxOf(mm, w.at), msgs.length)), cur.sent, Array.isArray(mm._afloat) ? mm._afloat.length : 0, cur.walked,
-        { on: w.on, full: (n) => { looked = before + n; return full(); }, take: (m) => { if (cur.asks && mayStand(m)) asks.push(m); else put(m); cur.sent.add(m.id); } });
+        { on: w.on, full: (n) => { looked = before + n; return full(); }, take: (m) => { if (cur.asks && m.beforeClear !== true && mayStand(m)) asks.push(m); else put(m); cur.sent.add(m.id); } });
       for (const id of walk.passed) cur.walked.add(id);   // r4 m13: what a walk passed, sent or not (what becomes of a refused portion's: oweLive)
       for (const i of walk.open) { w.open.add(msgs[i].id); if (posOf(mm, i) < w.low) { w.low = posOf(mm, i); w.lowId = msgs[i].id; } }
       looked = before + walk.passed.length + walk.open.length;

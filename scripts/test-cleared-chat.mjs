@@ -351,6 +351,21 @@ console.log('— ⑦ THE LINE, AND WHAT STANDS ABOVE IT');
   ok(same(own, [...first, [...were, 'new', 'new', 'new']]), 'a search finds each word with the conversation it was said to, also one on a card kept for the older pages; one said in the moment before the clear is not the new one\'s (it is read from the file of the one before)', own);
   ok(same(asks0[1], [...were, 'new', 'new']), 'RED (the index asks no card whose it is): words of the conversation before are found in the new one', asks0);
   ok(same(counted, [...first, [...were, 'new', 'new']]), 'RED (the count of the kept cards goes on over a clear): a card the new conversation keeps for its older pages is not found', counted);
+  // …and THE CLEAR AS THE FIRST THING THE INDEX HEARS of a list drawn from its file (the hub has just started, the person opens the chat and types /clear): that first walk asks the index which cards stand there (row B-07ae), under the new one's name
+  const firstHeard = async (tag, SI = require('../src/server/search-index.js')) => {
+    const homeDir = path.join(ROOT, tag, 'home'), dataDir = path.join(ROOT, tag, 'data'); for (const d of [homeDir, dataDir]) fs.mkdirSync(d, { recursive: true });
+    const c = await spoken(tag), X = cid('x'), ix = SI.create({ dataDir, homeDir, workerFile, log: { log: stub, warn: stub, error: stub }, exitHook: false, bootDelayMs: 1e9, liveDebounceMs: 0 }), until = async (is) => { for (let i = 0; i < 1500; i++) { if (await is()) return true; await new Promise((r) => { setTimeout(r, 4); }); } return false; };
+    const hits = async (q) => ((await ix.search({ q })).hits || []).map((h) => (h.sid === X ? 'new' : h.sid === c.A ? 'before' : h.sid)), held = setInterval(() => { }, 1000);
+    try {
+      ix.start(); await quietly(() => N.rebuildHistory(c.s, 'sess-1', [{ ...asks(c.A, 'light the lantern'), timestamp: '2026-12-26T10:00:00.000Z' }, { ...says(c.A, 'the lantern is burning'), timestamp: '2026-12-26T10:00:05.000Z' }], { fromStart: true }));
+      const new_ = !c.s._searchIx, drawn = c.cards(); await c.feed(clear(c.A, X)); ix.noteLive(c.s); const walked = await until(() => !!c.s._searchIx && c.s._searchIx.walking === false);
+      await c.feed(asks(X, 'a lantern for the buoy'), says(X, 'it hangs'), ends(X, 5)); ix.noteLive(c.s); const came = await until(async () => (await hits('hangs')).length > 0);
+      return { new_, drawn: drawn.length, above: c.s._normalizer.messages.filter((m) => m.beforeClear === true).length, walked, came, hits: await hits('lantern') };
+    } finally { clearInterval(held); await ix.close({ final: true }); }
+  };
+  const heard1 = await firstHeard('search-first'), all1 = await firstHeard('search-first-red', cutOf(SEARCH, ' && m.beforeClear !== true && mayStand(m)', ' && mayStand(m)', 'asks-for-all')), scene1 = { new_: true, drawn: 2, above: 2, walked: true, came: true };
+  ok(same(heard1, { ...scene1, hits: ['new'] }), 'the clear is the first thing the index hears of a list drawn from its file: only what was said to the new conversation is found in it', heard1);
+  ok(same(all1, { ...scene1, hits: ['new', 'new', 'new'] }), 'RED (the first walk asks for every card): the index has none of those above the line under the new name, so all their words are written as the new conversation\'s', all1);
 }
 
 console.log('— ⑧ THE SAME LIST DRAWN ANEW');
