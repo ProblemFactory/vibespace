@@ -870,7 +870,10 @@ console.log('§10 lane C2 — desktop-access: the picker rows (no connect ladder
   const l8l = await launch(M, ['sh', '-c', 'echo never'], stL8, 'start', { env: envNoProc, killAfter: 3000, polls: true });
   l8l.exitRec = (() => { try { return fs.readFileSync(path.join(stL8, M.INSTALL_FILES.exit), 'utf8').trim().split(/\s+/)[0]; } catch { return null; } })();
   ok(l8l.code === 125 && l8l.exitRec === '125' && l8l.polls < PID_WAIT.cap && l8l.ms < AT_ONCE_MS && gateOf(/cannot read \/proc\/\d+\/stat/.test(l8l.out)) && !/never/.test(l8l.out) && verdictOf(lockFree(lockOf(stL8))), `(r3 L8) no readable starttime ⇒ the install is refused before it runs: exit 125 in ${l8l.ms} ms naming /proc, nothing run, the lock released — the pidfile wait left by the runner's recorded exit (125) after ${l8l.polls} of its ${PID_WAIT.cap} polls`, l8l);
-  /** The RUNNER run directly, fd 9 = `fd9` (an open descriptor on the lock file; the launcher hands its own). */
+  /** The RUNNER run directly, fd 9 = `fd9` (an open descriptor on the lock file; the launcher hands its own).
+   *  THE LOOK (r18430): while the install runs, its pidfile's text and what the machine reports of it are read ONCE, as a pair. The install
+   *  ends when the look is in (or after 5 s without one: `seen` null, the leg is red), and nothing is judged before it is. It slept 0.6 s:
+   *  on a busy machine it closed before installState had answered, and the text alone was judged. */
   const runner = (Mod, tag, { env = envNoProc, holdOther = false, seed = false } = {}) => new Promise((resolve) => {
     const st = path.join(root, `st-r-${tag}`); fs.mkdirSync(st, { recursive: true });
     const [P8, L8, X8] = ['pid', 'log', 'exit'].map((k) => path.join(st, M.INSTALL_FILES[k]));
@@ -880,11 +883,17 @@ console.log('§10 lane C2 — desktop-access: the picker rows (no connect ladder
     const holder = holdOther ? spawnR3(realBin('flock'), ['-n', K8, 'sleep', '5'], { stdio: 'ignore' }) : null;
     const go = () => {
       const fd9 = fs.openSync(K8, 'a');
-      let seen = null;
-      const c = spawnR3('sh', ['-c', Mod.INSTALL_RUNNER, 'vs-install-run', P8, L8, X8, K8, 'sh', '-c', `echo ran > '${marker}'; sleep 0.6`], { env: { ...env, LC_ALL: 'C' }, stdio: ['ignore', 'ignore', 'ignore', 'ignore', 'ignore', 'ignore', 'ignore', 'ignore', 'ignore', fd9] });
+      let seen = null, look = null;
+      const looked = `${marker}.looked`; if (seed) fs.writeFileSync(looked, '');   // a seeded pidfile is not this install's: no look to wait for
+      const c = spawnR3('sh', ['-c', Mod.INSTALL_RUNNER, 'vs-install-run', P8, L8, X8, K8, 'sh', '-c', `echo ran > '${marker}'; n=0; while [ ! -e '${looked}' ] && [ $n -lt 100 ]; do sleep 0.05; n=$((n+1)); done`], { env: { ...env, LC_ALL: 'C' }, stdio: ['ignore', 'ignore', 'ignore', 'ignore', 'ignore', 'ignore', 'ignore', 'ignore', 'ignore', fd9] });
       fs.closeSync(fd9);
-      const peek = setInterval(() => { if (seen === null && !seed && fs.existsSync(P8)) { seen = fs.readFileSync(P8, 'utf8'); D.installState(st).then((x) => { seen = { pidfile: seen, installing: x.installing }; }); } }, 20);
-      c.on('close', (code) => { clearInterval(peek); try { holder?.kill('SIGKILL'); } catch { } const rd = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return null; } }; resolve({ code, ran: fs.existsSync(marker), seen, exit: (rd(X8) || '').trim().split(' ')[0] || null, pidfile: rd(P8), exitfile: rd(X8), log: rd(L8) || '', pidLeft: fs.existsSync(P8) }); });
+      const peek = setInterval(() => {
+        if (look || seed) return;
+        let pidfile = ''; try { pidfile = fs.readFileSync(P8, 'utf8'); } catch { return; }
+        if (!pidfile.endsWith('\n')) return;   // made, its line not whole yet
+        look = D.installState(st).then((x) => { seen = { pidfile, installing: x.installing }; fs.writeFileSync(looked, ''); });
+      }, 20);
+      c.on('close', async (code) => { clearInterval(peek); await look; try { holder?.kill('SIGKILL'); } catch { } const rd = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return null; } }; resolve({ code, ran: fs.existsSync(marker), seen, exit: (rd(X8) || '').trim().split(' ')[0] || null, pidfile: rd(P8), exitfile: rd(X8), log: rd(L8) || '', pidLeft: fs.existsSync(P8) }); });
     };
     if (holder) { const t = Date.now(); const w = setInterval(() => { if (!lockFree(K8) || Date.now() - t > 3000) { clearInterval(w); go(); } }, 20); } else go();
   });
