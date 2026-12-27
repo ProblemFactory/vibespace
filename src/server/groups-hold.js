@@ -39,9 +39,9 @@ function ownerNow(job) {
 /** …of a whole list of jobs, in that order (row B-aaf5): what is kept in mind of the changes is gone through once, not once a job (task-groups-wiring ownerIn `all`) */
 function ownersOf(jobs) {
   if (!ownerFn || typeof ownerFn.all !== 'function') return jobs.map(ownerNow);
-  const { ownerConversationOf } = require('../browser-job-principal.js'), all = jobs.map((job) => ({ cid: ownerConversationOf(job), owner: job.owner })), asked = all.filter((x) => x.cid);
-  let now = null; try { now = ownerFn.all(asked); } catch { now = null; }
-  const by = new Map(asked.map((x, i) => [x, (now && now[i]) || null])); return all.map((x) => by.get(x) || null);
+  const { ownerConversationOf } = require('../browser-job-principal.js'), all = jobs.map((job) => ({ cid: ownerConversationOf(job), owner: job.owner }));
+  let now = null; try { now = ownerFn.all(all); } catch { now = null; }
+  return all.map((x, i) => (x.cid && now && now[i]) || null);
 }
 /** …and where what a job's owner is called now is NOT KNOWN: the store held unread, and the list of the changed ids cannot say it either; or the start's repair still learning the ids (task-groups-wiring ownerIn says which one is known then), or its
  *  answer threw (主开发 r16888). The ONE refusal of a door that needs it, one code, in the words of the cause: nothing is ever done under the id of the job's making in its place. null where it is

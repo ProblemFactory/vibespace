@@ -226,7 +226,7 @@ const PURE = new Set(['src/conversation-facts.js' /* row B-939e: a conversation'
   // registry + lease model and the keeper's verdicts — imports nothing (P0/P1); and the ONE
   // constants home every process keeper counts and bounds by (src/keeper-limits.js)
   'src/browser-profiles.js', 'src/keeper-limits.js',
-  'src/id-changes.js', // row B-f2a0 (主开发 r17366): the list of the conversations' changed ids — an entry, its number, what a store still owes, where one followed late goes; imports nothing
+  'src/id-changes.js', // row B-f2a0 (主开发 r17366): the list of the conversations' changed ids — an entry, its number, what a store still owes, where one followed late goes; row B-aaf5: what a conversation is called now, by the rule of src/task-membership.js, which is all it requires (PURE too)
   'src/card-search-text.js', // E5 unit 1 (lane bl-chat-c, 主开发 r9257 / r9267): a card's searchable text — the window's search and the disk search's ONE extractor (its two forms moved verbatim), the needles and a preview — imports nothing
   'src/fleet-accept-plan.js', // row B-079b K7 (lane bl-jobs, 主开发 r7760 (2)): the owner's acceptance kit's judgments — the read-first list, the proofs with their words, the token's one-cluster config, the three measures, the attention at stated rates, the report's lines
   'src/fleet-open-plan.js', // row B-079b K5's runners R2 (lane bl-jobs, 主开发 r7254 / r7422): the open, the close and the by-hand verbs — the record rows, the proofs judged by their own words, the target as one field of the presets, the flag as hostile input; requires the PURE stage plan, K4's renderer, the model and the wire

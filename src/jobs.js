@@ -1651,8 +1651,15 @@ class JobManager {
   /** what LANDED is the archive every reader sees (monotonic: an older answer never puts an older archive back) */
   _archiveLanded(arr, seq) {
     if (seq <= this._archiveLandedSeq) return;
-    this._archiveLandedSeq = seq; this.archive = arr;
+    this._archiveLandedSeq = seq; this.archive = this._archiveAs(arr);
     if (this._archivePending === arr) this._archivePending = null;
+  }
+  /** …WITH THE NAMES OF NOW (row B-aaf5): whom a record names is read of the archive handed last. So a change of an id is there for every reader at once, as of a live record, and a write that was on its
+   *  way then, and lands behind the change, does not bring the old name back. The rest of a record as it landed */
+  _archiveAs(arr) {
+    const out = this._archivePending; if (!out || out === arr) return arr;
+    const by = new Map(out.map((r) => [r.id, r]));
+    return arr.map((r) => { const p = by.get(r.id); return !p || (p.owner === r.owner && p.subscribers === r.subscribers) ? r : { ...r, owner: p.owner, ...(p.subscribers ? { subscribers: p.subscribers } : {}), ...(p.awayFail ? { awayFail: p.awayFail } : {}) }; });
   }
   /** the writer's own landing: the bytes that LANDED (the newest a coalesced write carried) are what every reader sees; a refusal is
    *  said ONCE until one lands (the writer writes it again: nothing left the store) */
@@ -3312,7 +3319,7 @@ class JobManager {
     live.forEach((job, i) => { if (news[i]) Object.assign(job, news[i]); });
     if (news.slice(0, live.length).some(Boolean)) { this._dirty = true; this._save({ storeOnly: true }); }
     let next = kept; if (news.slice(live.length).some(Boolean)) { next = kept.map((r, i) => (news[live.length + i] ? { ...r, ...news[live.length + i] } : r)); if (!this._writeArchive(next).ok) whole = false; }
-    if (next !== kept && this.archive && this._archivePending === next) { const by = new Map(kept.map((r, i) => [r.id, news[live.length + i]])); this.archive = this.archive.map((r) => (by.get(r.id) ? { ...r, ...by.get(r.id) } : r)); }   // row B-aaf5: every reader of the archive has the names of now at once, as of a live record; the rest of a record as it landed
+    if (next !== kept && this.archive) this.archive = this._archiveAs(this.archive);
     // the notices, once both lists of records are read: whose one is, its job says
     if (this._notifsUnread || !whole) whole = false;
     else {
@@ -7554,9 +7561,9 @@ class JobManager {
     return p;
   }
   /** who pressed a Start, each by the id its conversation has now (row B-aaf5): it may have another since the press, and is judged, and told, as who it is. By the time of its press, so the old id opened again by
-   *  then is not taken for it. All in one ask, the job's own names with them: where one of all these is not known just now, as it pressed, for the job's record says the ids of before too */
+   *  then is not taken for it. All in one ask, the job's owner with them, for who may be told goes by the owner the record names: where that one is not known just now, or the presser itself, as it pressed */
   _pressersNow(job, by) {
-    const at = (c) => (c && !c.isUser && c.conversationId && PRESSED_AT.get(c)) || 0, list = by || [], own = jobNames(job), asks = list.filter(at).map((c) => ({ id: c.conversationId, at: at(c) }));
+    const at = (c) => (c && !c.isUser && c.conversationId && PRESSED_AT.get(c)) || 0, list = by || [], own = jobNames({ owner: job.owner }), asks = list.filter(at).map((c) => ({ id: c.conversationId, at: at(c) }));
     let now = null; try { now = asks.length && this._namesNow ? this._namesNow([...own, ...asks]) : null; } catch { now = null; }
     const said = Array.isArray(now) && now.slice(0, own.length).every(Boolean); let k = own.length; return list.map((c) => { const to = at(c) && said ? now[k++] : null; return to && to.id && to.id !== c.conversationId ? { ...c, conversationId: to.id } : c; });
   }
