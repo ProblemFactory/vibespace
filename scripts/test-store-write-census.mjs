@@ -1700,6 +1700,7 @@ console.log('⑨ the Task Groups store: a store that could not be read is never 
           ["src/server/spend-guard.js", "{ reason, groups: [...byKey.values()], state, limi", 2, "other"],
           ["src/server/task-groups-wiring.js", "{ resources: [], groups: new Set() }", 1, "named"],   // row B-96a4: a delete's batch for one signal — the DELETED groups' ids beside the resources they left, never a caller
           ["src/server/team-acts.js", "{ ...caller, groups: [w.T], teamTitle: w.raw.title", 1, "afterHold"],   // row B-5418: the act of whoever may in its team, handed to the verbs: `where` has answered the hold by its name before, and the one group is that team
+          ["src/server/team-gives.js", "{ ...facts, groupIds: of(facts.groupIds), inherite", 1, "narrows"],   // row B-5418: a member's own facts less the marks of what is kept from it, for the one question whether it would have that thing at all; its fact goes on in `...facts`
           ["src/server/team-gives.js", "{ conversationKeys: [], groupIds: [], inheritedGro", 1, "other"],   // row B-5418: the one who was named is of the team no more, so nobody is asked about; a member's facts are the one builder's (team-facts.js), which throws while they are not read
           ["src/server/usage-pool-engine.js", "{ at: 0, groups: null, building: false }", 1, "other"],
           ["src/server/usage-pool-engine.js", "{ accounts: () => accounts, todos: () => getUserTo", 1, "other"],

@@ -134,9 +134,9 @@ for (const [type, D] of Object.entries(DOORS)) {
   ok(r.code === 'place_moved' && GM.principalKey(toOf(its)(WHO.lead).to) === POST, 'RED ②: a hub that does not ask where the asker stands refuses the very card that it drew', r);
 }
 {
-  // the item hidden in For you: the request stands in the chat's access window and on the card's own page, and both draw the team
-  const D = DOORS['channel-access-request']; lead('lead'); await D.clear(); const a = await D.ask('lead'), it = a.item(), drawn = () => { const q = (channels.requestView(it.action.id) || {}).team; return q ? q.place : null; }, open = drawn(); tray.setStatus(it.id, 'dismissed', 'user'); const hidden = [tray.teamOf(tray.get(it.id)), drawn()]; await a.end(); const over = drawn();
-  ok(same([open, hidden, over], [`${T}:lead`, [null, `${T}:lead`], null]), '② a request whose item was hidden says where its asker stands all the same, until it is answered', { open, hidden, over });
+  // the item is not in For you any more: the request stands in the chat's access window and on the card's own page, and both draw the team
+  const D = DOORS['channel-access-request']; lead('lead'); await D.clear(); const a = await D.ask('lead'), it = a.item(), drawn = () => { const q = (channels.requestView(it.action.id) || {}).team; return q ? q.place : null; }, open = drawn(), all = tray._state.items; tray._state.items = all.filter((i) => i.id !== it.id); const hidden = [tray.get(it.id) || null, drawn()]; tray._state.items = all; await a.end(); const over = drawn();
+  ok(same([open, hidden, over], [`${T}:lead`, [null, `${T}:lead`], null]), '② a request whose item is not in For you says where its asker stands all the same, until it is answered', { open, hidden, over });
 }
 
 console.log('④ an exception, and what one alone has');

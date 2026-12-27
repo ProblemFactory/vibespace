@@ -105,7 +105,9 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
   const listed = (w) => { const m = w.here.filter((k) => k !== w.team.lead); return m.length ? `its members are ${m.slice(0, 20).map((k) => `${called(k)} (${k})`).join(', ')}${m.length > 20 ? `, and ${m.length - 20} more` : ''}` : 'it has no members yet'; };
 
   // ── WHAT ONE LETS ANOTHER USE ──
-  const { uses, give, take } = GIVES.create({ ...shares, where, memberOf, called, belt });
+  const { uses, ...things } = GIVES.create({ ...shares, where, memberOf, called, belt });
+  /** …and the answer says so where a word of it stands in the team's record and is not on the disk yet («not for this one», «shares nothing», and either taken back) */
+  const landed = (verb) => async (...a) => { const r = await things[verb](...a); return !r.ok || r.notOnDisk || (await tasks().persisted()) ? r : { ...r, notOnDisk: true }; }, give = landed('give'), take = landed('take');
 
   // ── HOW MANY ──
   /** the conversations that were opened in this team and are not on its list yet: they have no id so far, and the hub owes them that place */

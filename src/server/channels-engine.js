@@ -15280,7 +15280,7 @@ function create(deps = {}) {
     setApiWindow: ['refused', 'async', 'refused while paused (no allow row): a conversation’s hour window on the raw-API grants, their own store — reads no conversation'],
     apiWindows: ['refused', 'sync', 'refused while paused (no allow row): the hour windows of the raw-API grants'],
     apiEntryOf: ['refused', 'sync', 'refused while paused (no allow row): one conversation’s raw-API entry (its windows)'],
-    apiPlaced: ['refused', 'sync', 'refused while paused (no allow row): whether a credential\'s list names a place in a team (the rows apiTierFor judges)'],
+    apiPlaced: ['refused', 'sync', 'refused while paused (no allow row): whether the list of a credential names a place in a team (the rows apiTierFor judges)'],
     apiTierFor: ['refused', 'sync', 'refused while paused (no allow row): ACL.effectiveApi over apiGrants channels-engine.js:9510'],
     apiCredential: ['refused', 'sync', 'refused while paused (no allow row): the raw API src/server/channel-api.js reads no conversation — see the line: its vendor call is the agent’s own act under its grant'],
     // B-3774 (b), lane lg-providers: the api door's streamed read — its bound (a setting), its keep and its sweep (the files door: refused
