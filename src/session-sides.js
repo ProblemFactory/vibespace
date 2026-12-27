@@ -47,7 +47,7 @@ const FIELDS = {
     _servedModelAt _servedViaFallback _codexResetTriedAt _resetCreditEvent _resetCreditOrigin _resetCreditUnwrittenFor _resetCreditKey _resetCreditStale _resetCreditAsked _resetCreditsSeen
     _turnWallSigs _turnReadingSlot _turnLaneDefer _turnBannerLane _turnWallRefuted _turnLedgerHeld _fiveHourSeen _turnWallRefile _lastReadingFp _readingShadowEndedAt _turnWorkAfterSig
     _wallProbeTimer _readsOffWall _gateDeferred _codexLastResetsAt _codexLastLane _codexLimitsWaiters _turnAsks _cliConfirmed _resumeLoad _undeliveredActs
-    _valuesNotKnown _browserEnv _browserVariant _toolPick _browserKey _browserKeyOwed _browserProfileId _browserPinOrigin _browserPinOwed _browserHelpers _browserProfileActive _browserCap
+    _valuesNotKnown _browserEnv _browserVariant _toolPick _browserKey _browserProfileId _browserPinOrigin _browserPinOwed _browserHelpers _browserProfileActive _browserCap
   `),
   turn: words(`
     _isStreaming _turnState _turnStateSeen _lastSendLocal _inProgressTools _turnLastError _turnPersonStop _turnJumpStop _turnOpenedAt _turnOpenSaidAt _promptStopReason _turnBy
@@ -59,7 +59,7 @@ const FIELDS = {
     _jobsEventsSeenTs _preambleSeen _toolsIntroSeen _mgrIntroSeen _groupSeenAt _ctxSig _groupSnap _sigStale _marksRestored _seenMarksKey
     _lastRequestAt _lastRequestMember _cacheFact _compactedAt _stampOnRecord _compactedBy _lastRequestOutAt _bornHere _forkSourceId _forkRequested _forkAdopted _cliSaidId _lockSaidId _wentOn _transcriptModel
     _goal _goalStatus _goalElapsed _goalTokensUsed _prevGoal _lastGoalStatusUuid _goalJsonlFetchAt _vcs _prLinks _cliTitle _todos _resumedBy _moveHold _draftEditAt _lastStopNudge _bookkeptAt
-    _savedAtStart _openedMode _poolPin _poolMark
+    _savedAtStart _openedMode _poolPin _poolMark _browserKeyOwed
   `),
   history: words(`
     _historyFloor _floorWordless _normalizer _acpLate _normEpoch _opRing _subNormalizers _helperRearm _historyLoaded _historyNotLoaded _ringChars _ringAt _headKeep _headChain _headCuts _headAt _headPend _headHoles

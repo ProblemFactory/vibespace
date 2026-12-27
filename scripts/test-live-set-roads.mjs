@@ -140,7 +140,7 @@ try {
     const fnOf = (src, re) => { const m = re.exec(src); return m ? m[1] : null; };
     const keeperKeys = fnOf(MPW, /\n      liveKeys: (\(\) => \{ const out = new Set\(\[\.\.\.activeSessions\.values\(\)\][^\n]*? return out; \}),\n/);
     const keptKeys = fnOf(MPW, /browserKept = require\('\.\/browser-kept'\)\.create\(\{[^\n]*?liveKeys: (\(\) => \{ const r = typeof openRoads[^\n]*? return out; \}) \/\*/);
-    const mk = (text) => new Function('activeSessions', 'openRoads', `return (${text});`);
+    const wired = createRequire(path.join(REPO, 'src/server/mounts-plugins-wiring.js')), mk = (text) => (live2, roads2) => new Function('activeSessions', 'openRoads', 'require', `return (${text});`)(live2, roads2, wired);
     const live = new Map([['sess-live', { _browserKey: 'bk-live' }], ['sess-owed', { _browserKey: null, _browserKeyOwed: 'bk-owed' }]]);
     const known = () => ({ done: true, ids: new Set(['sess-far']), keys: new Set(['bk-far']) }), notYet = () => ({ done: false, ids: new Set(), keys: new Set() });
     const kk = keeperKeys ? [...mk(keeperKeys)(live, known)()] : null;
@@ -149,9 +149,15 @@ try {
     ok(!kkR.includes('bk-far'), 'RED (the release\'s live keys): an open road\'s key carried by nobody — its lease dropped at the boot\'s reconcile', kkR);
     ok(!!kk && kk.includes('bk-owed') && !kkR.includes('bk-owed'), 'row B-d63b: …and the key a start owes its conversation (its disk did not answer) while that conversation lives; RED (the same copy): the leases of a resumed conversation\'s key are carried by nobody', { kk, kkR });
     let kt = null, ktThrew = null; try { kt = keptKeys ? [...mk(keptKeys)(live, known)()] : null; mk(keptKeys)(live, notYet)(); } catch (e2) { ktThrew = e2.message; }
-    ok(!!kt && kt.includes('bk-far') && /not known yet/.test(String(ktThrew)), `the kept browsers' sweep (F6): the open roads' keys carried; the roads not known yet ⇒ its live keys THROW — its own rule: a pass lacking a fact removes nothing («${ktThrew}»)`, { kt, ktThrew });
+    ok(!!kt && kt.includes('bk-far') && kt.includes('bk-owed') && /not known yet/.test(String(ktThrew)), `the kept browsers' sweep (F6): the open roads' keys and an owed one carried; the roads not known yet ⇒ its live keys THROW — its own rule: a pass lacking a fact removes nothing («${ktThrew}»)`, { kt, ktThrew });
     let ktR = null, ktRThrew = null; try { ktR = [...mk('() => new Set([...activeSessions.values()].map((s) => s && s._browserKey).filter(Boolean))')(live, notYet)()]; } catch (e2) { ktRThrew = e2.message; }
     ok(!ktRThrew && !ktR.includes('bk-far'), 'RED (this tip\'s kept sweep): the roads not known, its pass reads an empty live set — a late conversation\'s kept folder in the size bound\'s line', { ktR, ktRThrew });
+    // row B-d63b (主开发 r18325): a carried lease ends by its conversation's TURN, so a session that only owes its key answers for that turn; where another browses with it, that one does
+    const facts = fnOf(MPW, /\n      conversationFacts: (\(bk\) => \{[\s\S]*?\n      \}),\n/), idle = { _browserKeyOwed: 'bk-one', mode: 'chat', name: 'owes' }, works = { _browserKey: 'bk-one', mode: 'chat', name: 'browses', _isStreaming: true };
+    const turns = (text2, ...list) => { const a = mk(text2)(new Map(list.map((x, i) => [`s${i}`, x])), known)('bk-one'); return `${a.name} ${a.turn}`; }, asked = (text2) => [turns(text2, idle), turns(text2, idle, works), turns(text2, works, idle)].join(' · ');
+    const told = facts ? asked(facts) : null, blind = facts ? asked(editAnchor(facts, 'keyOf(x) === bk', 'x && x._browserKey === bk', 'the turn by a browsed key')) : null, last = facts ? asked(editAnchor(facts, ' if (x._browserKey === bk) break;', '', 'whoever comes last')) : null;
+    ok(told === 'owes idle · browses running · browses running', `the turn of a conversation whose key is only owed is known, so its earlier lease ends by the ordinary clock; one that browses with the key answers before one that owes it («${told}»)`, told);
+    ok(blind === 'null null · browses running · browses running' && last === 'owes idle · browses running · owes idle', `RED (a browsed key alone): its turn is never known, and the lease ends by nothing («${blind}»); RED (whoever comes last): a window that owes it ends the browser of the one at work («${last}»)`, { blind, last });
     // the keeper's own rule while the holders are not known: a lease nobody carries is KEPT (every lease carried); known: dropped
     const Kk = require(path.join(REPO, 'src/server/browser-keeper.js')), Fk = require(path.join(REPO, 'src/browser-facts.js')), Bk = require(path.join(REPO, 'src/browser-profiles.js'));
     const KBIN = path.join(DIR, 'keeper-bin'); fs.mkdirSync(KBIN, { recursive: true });

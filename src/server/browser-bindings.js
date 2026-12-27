@@ -316,6 +316,10 @@ function bindableIdOf(meta) {
   return sid;
 }
 
+/** THE KEY A RECORD NAMES (row B-d63b): the one its session browses with, or the one its start owes the conversation (a live session's: src/server/browser-key.js `keyOf`; the child's script above has its
+ *  own copy, for it loads nothing) */
+const keyOfRecord = (meta) => (meta && (meta.browserKey || meta.browserKeyOwed)) || null;
+
 /** The conversation a record's browser key was DECIDED for (r7): ws-create's
  *  origin write states it for a RESUME (`browserKeyFor` = resumeId) and every
  *  later write spreads it. '' when the record makes no statement — a new
@@ -426,7 +430,7 @@ function create({ dataDir, log = console, listMetas = null, execFileImpl = null 
     const k = String(tag || '') + '\0' + sid;
     if (announced.has(k)) return false;
     announced.add(k);
-    try { log.warn?.(`[browser] ${tag || 'session'}: the harness announced conversation ${sid.slice(0, 8)} while its browser key ${String(meta.browserKey || meta.browserKeyOwed || '')} was decided for ${decided.slice(0, 8)} (an implicit fork — the resumed conversation was locked elsewhere, so the harness minted a new one). ${sid.slice(0, 8)} is NOT bound to that key: this process keeps the browser it spawned with, and the next resume of ${sid.slice(0, 8)} mints its own`); } catch { }
+    try { log.warn?.(`[browser] ${tag || 'session'}: the harness announced conversation ${sid.slice(0, 8)} while its browser key ${String(keyOfRecord(meta) || '')} was decided for ${decided.slice(0, 8)} (an implicit fork — the resumed conversation was locked elsewhere, so the harness minted a new one). ${sid.slice(0, 8)} is NOT bound to that key: this process keeps the browser it spawned with, and the next resume of ${sid.slice(0, 8)} mints its own`); } catch { }
     try { global.__vsMetric?.(IMPLICIT_FORK_METRIC, 1); } catch { }
     return true;
   }
@@ -572,4 +576,4 @@ function create({ dataDir, log = console, listMetas = null, execFileImpl = null 
 function landedNow(file) { try { const W = writerOf(); if (!W.pending(file)) return true; const r = W.flushSync([file]); return !r.deferred && !r.left.some((x) => x.file === file); } catch { return false; } }
 /** a NEW PROCESS's view of `file` (suites: the next start after a kill) — the document forgotten, read again at its next call */
 function _forgetDocument(file) { DOCS.delete(file); JUDGES.delete(file); }   // …and the start's records read again
-module.exports = { create, onLift, landedNow, _forgetDocument, BINDINGS_SHAPE, conversationIdOf, bindableIdOf, keyDecidedFor, KEY_FOR_NONE, FILE_NAME, DIR_REL, MAX_BINDINGS, REFUSAL_METRIC, SHARE_METRIC, IMPLICIT_FORK_METRIC };
+module.exports = { create, onLift, landedNow, _forgetDocument, BINDINGS_SHAPE, conversationIdOf, bindableIdOf, keyOfRecord, keyDecidedFor, KEY_FOR_NONE, FILE_NAME, DIR_REL, MAX_BINDINGS, REFUSAL_METRIC, SHARE_METRIC, IMPLICIT_FORK_METRIC };

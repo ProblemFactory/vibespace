@@ -28,7 +28,7 @@ const { readPpid } = require('../cli-identity');
 const { restoreMarks } = require('../seen-marks.js'); // PURE (B-86d3, lane hook-seen-marks): the hook injection's seen marks come back with the session
 const { birthBindOwed, startBack } = require('../task-membership.js'); // PURE (主开发 r15104): the start's groups a session with no id of its own still owes
 const { standingBack } = require('../window-standing.js'), { startGaveOf } = require('../stated-picks.js'); // PURE (row B-0848): a window that was nobody comes back as nobody
-const { keyOf } = require('./browser-key.js'); // the browser key a live session stands for: its own, or the one its start owes it (row B-d63b)
+const { keyOf } = require('./browser-key.js'), { keyOfRecord } = require('./browser-bindings.js'); // the browser key a live session, or a record, stands for: its own, or the one its start owes it (row B-d63b)
 const BUILD_VERSION = (() => { try { return require('../../package.json').version; } catch { return ''; } })(); // the build an intro mark must name to count as seen
 
 const { mk } = require('./lazy.js');
@@ -2332,7 +2332,7 @@ const wentOnTo = (m) => (m.wentOn && typeof m.wentOn.id === 'string' && m.wentOn
 const awaited = (m, why = null) => { const conv = m && !m.endedThere && !restoredForkPending(m) ? wentOnTo(m) || m.claudeSessionId || m.backendSessionId : null; return conv ? { conv: String(conv), host: String(m.host || ''), run: keptChat(m) ? String(m.keeperSid) : '', cwd: String(m.cwd || ''), backend: String(m.backend || 'claude'), since: Number(m.orphanedAt) || 0, why } : null; };   // (`run` of a chat alone: whether a terminal's program lives is asked by src/server/dial-holds.js, in its own way)
 /** …one that is awaited, met again, by the start's pass or by a listing that came late: what its machine has said since stands, and an ask on its way answers for it */
 const await1 = (id, a) => { const r = roads.convs.get(id), same = !!r && r.run === a.run && r.host === a.host; roads.convs.set(id, same ? Object.assign(r, a, { why: r.why === 'runs' && a.why !== 'gone' ? 'runs' : a.why || r.why }) : a); };
-const openRoad = (road, id, m) => { const key = m && (m.browserKey || m.browserKeyOwed); road.set(id, (typeof key === 'string' && key) || null); if (m && road === roads.orphans && !keptChat(m)) roads.unkept.add(id); const a = awaited(m); if (a) await1(id, a); roads.whose.set(id, whoseOf(m)); };
+const openRoad = (road, id, m) => { const key = keyOfRecord(m); road.set(id, (typeof key === 'string' && key) || null); if (m && road === roads.orphans && !keptChat(m)) roads.unkept.add(id); const a = awaited(m); if (a) await1(id, a); roads.whose.set(id, whoseOf(m)); };
 /** the road of conversation `id` into the live set: null = closed (a remover may judge it) | 'restore' | 'files' | 'machine' */
 function roadOf(id) { return !roads.done ? 'restore' : roads.late.has(id) ? 'files' : roads.orphans.has(id) ? 'machine' : null; }
 /** → {done, ids, keys}: the conversations (and their browser keys) whose road is open; done false = not known yet (every road open) */

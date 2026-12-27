@@ -133,7 +133,7 @@ console.log('\n⑳ r5: the floor notice latches on DELIVERY · the conversation 
   const ss = read('src/server/session-stdout.js');
   const wsm = ss.slice(ss.indexOf('function writeSessionMeta('), ss.indexOf('function deleteSessionMeta('));
   ok(/FC\.renameSynced\(tmp, fp, text,[\s\S]*b\.record\(sid, key\)/.test(wsm), 'session-stdout.writeSessionMeta records the binding AFTER the meta write');   // law 9 (B-574d, r6516): the first record by the synced replace
-  ok(/const key = meta && \(meta\.browserKey \|\| meta\.browserKeyOwed\); if \(key\) \{[^\n]*const sid = b\.bindableIdOf\(meta\); if \(sid\) b\.record\(sid, key\)/.test(wsm) && !/b\.conversationIdOf\(meta\)/.test(wsm), 'r6: through the store\'s own bindableIdOf (the id a record may BIND), never conversationIdOf (the id it NAMES) — the round-5 shape');
+  ok(/const key = require\('\.\/browser-bindings\.js'\)\.keyOfRecord\(meta\); if \(key\) \{[^\n]*const sid = b\.bindableIdOf\(meta\); if \(sid\) b\.record\(sid, key\)/.test(wsm) && !/b\.conversationIdOf\(meta\)/.test(wsm), 'r6: through the store\'s own bindableIdOf (the id a record may BIND), never conversationIdOf (the id it NAMES) — the round-5 shape');
   ok(/browserBindings\(\)/.test(wsm) && /require\('\.\/browser-bindings\.js'\)\.create\(\{ dataDir: path\.dirname\(META_DIR\) \}\)/.test(ss), 'lazily, against the same data dir');
   // .396 seam (lane hub-loop-stalls, commit 2 — the store writer): the body grew past any fixed length (it names the file
   // once, drops the pending copies, has the writer FORGET the file, then unlinks it) — sliced by its END, not by 400 chars

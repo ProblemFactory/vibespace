@@ -157,10 +157,11 @@ function conversationIdOfSession(session, meta) {
 /** THE KEY A RESUME WOULD TAKE BACK IS IN USE (主开发 r15104 (c)): a live session holds browser key `key` and runs ANOTHER conversation than
  *  `conversationId` — or none yet. A paired terminal's process keeps the browser it started with; when its program ends and a new one
  *  starts there, a resume of the ended program's thread found the thread's key still in that terminal's use, and two live conversations
- *  drove one browser. A holder that runs the SAME conversation is its own restart and does not count. → the holder's session id, or null */
+ *  drove one browser. A holder that runs the SAME conversation is its own restart and does not count, and one that only OWES the key holds nothing: no browser of its runs under it, and where it runs
+ *  another conversation than the one the key was decided for (an implicit fork) it never will (主开发 r18325). → the holder's session id, or null */
 function heldByAnother(activeSessions, key, conversationId) {
   if (!activeSessions || !B.isBrowserKey(key)) return null;
-  for (const [id, s] of activeSessions) if (keyOf(s) === key && conversationIdOfSession(s, null) !== String(conversationId || '')) return String(id);
+  for (const [id, s] of activeSessions) if (s && s._browserKey === key && conversationIdOfSession(s, null) !== String(conversationId || '')) return String(id);
   return null;
 }
 

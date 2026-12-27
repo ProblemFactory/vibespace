@@ -29,7 +29,7 @@ function rowOf(sock, m) {
   const cw = /^cw-(\d+-(\d+))$/.exec(sock);
   return Object.freeze({ sock, key: cw ? 'sess-' + cw[1] : null, at: cw ? Number(cw[2]) || null : null,
     claudeSessionId: m.claudeSessionId || null, backendSessionId: m.backendSessionId || null, conversationId: m.claudeSessionId || m.backendSessionId || null,
-    backend: m.backend || 'claude', accountId: m.accountId || null, host: m.host || null, browserKey: m.browserKey || m.browserKeyOwed || null,
+    backend: m.backend || 'claude', accountId: m.accountId || null, host: m.host || null, browserKey: require('./browser-bindings.js').keyOfRecord(m),
     bindableId: require('./browser-bindings.js').bindableIdOf(m), ...Object.fromEntries(NAMED_TOO.filter((f) => m[f]).map((f) => [f, m[f]])) });
 }
 /** …and where a record names a conversation beside its own (row B-2484: src/server/gone-entries.js awaitedOf reads them, each where the record has it): the one its start began, those the window left, whom it owes or gave something, and

@@ -1746,7 +1746,7 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
     // directory + its tabs outlive the browser (src/server/browser-kept.js); the keeper is its one feeder, its shutdown
     // flushes it; `browser-kept-updated` re-loads the Agent browser panel on every client
     let browserKept = null;
-    try { browserKept = require('./browser-kept').create({ dataDir: path.join(rootDir, 'data'), keeper: () => browserKeeper, serverSetting, settingsHeld: () => (typeof persistenceRouter.settingsHeld === 'function' ? persistenceRouter.settingsHeld() : null), broadcast: (m) => bcastAll(m), liveKeys: () => { const r = typeof openRoads === 'function' ? openRoads() : null; if (r && !r.done) throw Object.assign(new Error('the roads into the live set are not known yet this start'), { code: 'roads-not-known' }); const out = new Set([...activeSessions.values()].map((s) => s && s._browserKey).filter(Boolean)); if (r) for (const k of r.keys) out.add(k); return out; } /* r11153 F6: the kept browsers' sweep on the roads — the open roads' keys carried; not known ⇒ its own rule: a pass lacking a fact removes nothing */, liveConversations: () => new Set([...activeSessions.values()].map((s) => s && require('./browser-bindings').conversationIdOf({ claudeSessionId: s.claudeSessionId, backendSessionId: s.backendSessionId })).filter(Boolean)), onChange: () => browserKeeper?.factsMoved?.() }); } // lane B: a kept change moves the browser fact (Resume)
+    try { browserKept = require('./browser-kept').create({ dataDir: path.join(rootDir, 'data'), keeper: () => browserKeeper, serverSetting, settingsHeld: () => (typeof persistenceRouter.settingsHeld === 'function' ? persistenceRouter.settingsHeld() : null), broadcast: (m) => bcastAll(m), liveKeys: () => { const r = typeof openRoads === 'function' ? openRoads() : null; if (r && !r.done) throw Object.assign(new Error('the roads into the live set are not known yet this start'), { code: 'roads-not-known' }); const out = new Set([...activeSessions.values()].map(require('./browser-key').keyOf).filter(Boolean)); if (r) for (const k of r.keys) out.add(k); return out; } /* r11153 F6: the kept browsers' sweep on the roads — the open roads' keys carried; not known ⇒ its own rule: a pass lacking a fact removes nothing */, liveConversations: () => new Set([...activeSessions.values()].map((s) => s && require('./browser-bindings').conversationIdOf({ claudeSessionId: s.claudeSessionId, backendSessionId: s.backendSessionId })).filter(Boolean)), onChange: () => browserKeeper?.factsMoved?.() }); } // lane B: a kept change moves the browser fact (Resume)
     catch (e) { browserKept = null; console.warn('[browser] kept browsers unavailable — a conversation\'s browser loses its logins and tabs when it stops: ' + (e && e.message)); }
     // lane grants-unify: the bindings reader the keeper maps a conversation ⇄ its browser key through (read per ask)
     let grantBindings = null; try { grantBindings = require('./browser-bindings').create({ dataDir: path.join(rootDir, 'data') }); } catch (e) { console.warn('[browser] the conversation ⇄ key reader is unavailable — a stopped conversation is judged by its key alone: ' + (e && e.message)); }
@@ -1775,7 +1775,7 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
       // 主开发 r10918 (lane hub-loop-stalls): a conversation whose road into the live set is still open carries its key too (judged by
       // nothing yet: a survivor listed under its socket's name, a paired machine's before its machine answered); not known at all ⇒ every
       // lease and handle the keeper holds is carried (`holdersKnown`) — nothing dropped on a live set that is not whole
-      liveKeys: () => { const out = new Set([...activeSessions.values()].map((s) => s && (s._browserKey || s._browserKeyOwed)).filter(Boolean)); try { if (typeof openRoads === 'function') for (const k of openRoads().keys) out.add(k); } catch { } return out; },
+      liveKeys: () => { const out = new Set([...activeSessions.values()].map(require('./browser-key').keyOf).filter(Boolean)); try { if (typeof openRoads === 'function') for (const k of openRoads().keys) out.add(k); } catch { } return out; },
       holdersKnown: () => { try { return typeof openRoads !== 'function' || !!openRoads().done; } catch { return false; } },
       // 主开发 r14958 (B): the live conversation carrying a browser key — its session id (a resume keeps the key under a new id);
       // r14986 C3: the NEWEST entry carrying it (two can, for a moment), so this reader and the attach road agree
@@ -1819,8 +1819,9 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
       // + the conversation's NAME (the keeper's journal lines and its own refusals; lane browser-windows retired the
       // `browser_busy` refusal that relayed it to another conversation)
       conversationFacts: (bk) => {
-        let s = null;
-        for (const x of activeSessions.values()) if (x && x._browserKey === bk) { s = x; break; }
+        // row B-d63b: a session that only OWES its conversation the key answers too (its earlier lease ends by the ordinary clock), behind one that browses with it
+        let s = null; const { keyOf } = require('./browser-key');
+        for (const x of activeSessions.values()) if (keyOf(x) === bk) { s = x; if (x._browserKey === bk) break; }
         if (!s) return { turn: null, name: null };
         const TF = require('./turn-facts.js');
         return { turn: TF.turnKnown(s) ? TF.turnOf(s) : null, name: String(s.webuiName || s.name || '') || null };
