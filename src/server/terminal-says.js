@@ -16,7 +16,7 @@
  * NOT READ IS NO END. Half a file, a record that is gone while its program lives, a storage that does not answer (READ_MS, `ask`): not known, asked again, and what stood stands.
  *
  * THE ITEM follows a chat's (src/server/main-asks.js): after WAIT_MS, one for a wait, taken back the moment the wait is over; one that the person hid stays hidden. The record is read once more before it is filed.
- * A window in front of the person files too (they may have walked away); a key typed into that terminal begins the minute anew. Its key names the window and the time that the program wrote, so a hub that starts anew
+ * A window in front of the person files too (they may have walked away); a key typed into that terminal begins the minute anew. Its key names the window, the time that the program wrote and for what it waits, so a hub that starts anew
  * finds what it filed, and nothing else is kept: a key typed before that start is forgotten, and an item that stands is taken as this wait's where the kind is the same (T.toldAs). At each reading whatever else stands
  * open for that window goes (one that a person opened again after its wait was over is such a one). A conversation that the window lets go
  * while it waits (a /clear) takes its item along, and the wait is not told again under the next one's name; while the hub finds out which one its program runs, nothing is filed and nothing goes.
@@ -99,7 +99,7 @@ function create({ activeSessions, standing = () => require('./window-standing.js
       if (wait && !mine && !k.met) { mine = open.find((it) => T.toldAs(wait, id, it) && (!it.action.cid || it.action.cid === W.heldIdOf(s))); if (mine) wait = T.toldAs(wait, id, mine); }   // (the first reading of this hub: one that lasts is told already)
       k.met = true; k.readAt = t; takeBack(open.filter((it) => it !== mine), why);
     }
-    k.wait = wait; drop(k.timer); k.timer = null; if (!wait) return;
+    k.wait = wait; k.readAt = Math.min(k.readAt, t); drop(k.timer); k.timer = null; if (!wait) return;   // (read later than now: the clock was set back)
     const look = (at) => { k.timer = timer(() => again(id, s), Math.min(Math.max(0, at - t), waitMs)); }, cid = W.heldIdOf(s);   // (never later than one minute on, wherever the clock was set)
     if (W.standsAt(s) === 'checking') { look(k.readAt + waitMs); return; }   // (its program runs another conversation than the window's, and which one is asked just now: the list moves once that is known)
     if (wait.told && !wait.over && wait.cid && wait.cid !== cid) { wait.over = true; takeBack(itemsOf(T.itemKeyOf(id, wait)), why); }
@@ -170,7 +170,8 @@ function create({ activeSessions, standing = () => require('./window-standing.js
     for (const [id, s] of fresh) { if (!stands(id, s)) continue; if (found.has(id)) await read(id, s); else { none.push([id, s]); if (unsure && !unsure.has(id) && !of(s).wait) judge(id, s, { fresh: true, why: 'ended' }); } }
     if (nth && unsure) none = none.filter(([id]) => unsure.has(id));
     if (!none.length || (unsure && nth >= LATER_MS.length)) return;   // (from then on a change of its record names it, or the next new terminal)
-    const later1 = second; second = { fresh: [...new Map([...(later1 ? later1.fresh : []), ...none])], timer: timer(() => { const l = second.fresh; second = null; inTurn(() => lookAll(l, nth + 1)); }, LATER_MS[Math.min(nth, LATER_MS.length - 1)]) }; if (later1) drop(later1.timer);
+    const was = second, step = was ? Math.min(nth, was.nth) : nth, wait = LATER_MS[Math.min(step, LATER_MS.length - 1)], due = Math.min(now() + wait, was ? was.due : Infinity); if (was) drop(was.timer);   // (one look for all of them, at the nearest moment: an old one that goes on puts off no new terminal's)
+    second = { fresh: [...new Map([...(was ? was.fresh : []), ...none])], nth: step, due, timer: timer(() => { const l = second.fresh; second = null; inTurn(() => lookAll(l, step + 1)); }, Math.max(0, due - now())) };
   }
   function listMoved() {
     const fresh = [];
@@ -178,7 +179,7 @@ function create({ activeSessions, standing = () => require('./window-standing.js
     if (fresh.length) { strangers.clear(); arm(); inTurn(() => lookAll(fresh)); }
     for (const it of itemsOf(T.KEY)) {   // whose window is gone; or whose window waits no more (a person opened it again after its end)
       const id = it.action && it.action.sessionId, s = activeSessions.get(id), k = s && KEPT.get(s); if (it.status !== 'open' || !id) continue;
-      if (!s ? known.has(id) || !young : k && k.met && !k.torn && !k.wait) takeBack([it], s ? 'went-on' : 'ended');
+      if (!activeSessions.has(id) ? known.has(id) || !young : k && k.met && !k.torn && !k.wait) takeBack([it], s ? 'went-on' : 'ended');
     }
     for (const id of known) if (!activeSessions.has(id)) known.delete(id);
   }

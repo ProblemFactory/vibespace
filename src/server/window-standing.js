@@ -40,6 +40,7 @@ const { wentOnIn } = require('../window-conversation.js');   // row B-8c35: a ch
 const { helperWaits } = require('../conversation-facts.js'), { waitingOf } = require('../notice-ring.js');   // row B-939e: a helper told as ended that only waits
 
 const LOCK_BYTES = 64 * 1024;   // a lock is some 400 bytes
+const FULL = new Set(['EMFILE', 'ENFILE', 'ENOMEM', 'EAGAIN']);   // this computer has no room for one more open file just now
 const LOOK_MS = 5000;                                     // a look of the chain that got no answer by then is one with none
 const LAND_MS = 2000;                                     // …and how long a look waits for the disk: well within its own bound, so that what is still owed then is noted by this very look
 const AWAY_AT = 3;                                        // a doubt whose machine is away, or does not hold the terminal again yet, is looked for by this step of the chain's looks (five seconds), and goes on from it once that is over
@@ -47,7 +48,7 @@ const INSIDE_MS = 60 * 1000;                              // a program inside a 
 const SEEN = ['_groupSeenAt', '_ctxSig', '_groupSnap', '_sigStale', '_listCuts', '_toolsIntroSeen', '_preambleSeen', '_mgrIntroSeen', '_marksRestored', '_seenMarksKey', '_jobsEventsSeenTs'];   // what a start call told on two facts alone moved
 
 /** nothing installed: every answer is the one of before */
-const NONE = Object.freeze({ begins: () => null, rings: () => { }, startHeld: () => null, paid: () => null, typedHeld: async () => null, owesYet: () => true, payAll: () => { }, grantsLanded: () => { }, heard: () => false, answers: () => 'own', word: () => { }, toldStart: () => false, scopeOf: (id) => id, early: () => { }, gate: (req, res, next) => next(), goesYet: () => false, askNow: async () => 'unread', askPrograms: async () => true, programsSeen: async () => new Set(), askAll: async () => null, ended: () => { }, wentPast: () => '', witnesses: () => [], programNow: async () => undefined, windowOver: async () => null, recordOf: async () => null, recordsHang: () => false, saysOnce: () => false, there: () => true, anew: () => { }, inDoubt: () => false, said: () => { }, stats: () => ({}) });
+const NONE = Object.freeze({ begins: () => null, rings: () => { }, startHeld: () => null, paid: () => null, typedHeld: async () => null, owesYet: () => true, payAll: () => { }, grantsLanded: () => { }, heard: () => false, answers: () => 'own', word: () => { }, toldStart: () => false, scopeOf: (id) => id, early: () => { }, gate: (req, res, next) => next(), goesYet: () => false, askNow: async () => 'unread', askPrograms: async () => true, programsSeen: async () => null, askAll: async () => null, ended: () => { }, wentPast: () => '', witnesses: () => [], programNow: async () => undefined, windowOver: async () => null, recordOf: async () => null, recordsHang: () => false, saysOnce: () => false, there: () => true, anew: () => { }, inDoubt: () => false, said: () => { }, stats: () => ({}) });
 let installed = NONE;
 const install = (one) => { installed = one || NONE; return installed; };
 const current = () => installed;
@@ -66,8 +67,9 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
   const LC = () => require('../claude-lock-capture.js'), browser = () => require('./browser-goes-on.js').current();
 
   // ── the reads: each one small, off the loop, and null where there is no answer ──
+  /** …null: no such process · undefined: the kernel's table could not be read now (no more files may be opened): that is no end of anybody */
   async function statOf(pid) {
-    try { const t = await fsp.readFile(`${procDir}/${pid}/stat`, 'utf8'), r = t.slice(t.lastIndexOf(')') + 2).split(' '); return { state: r[0], ppid: Number(r[1]), start: String(r[19] || '') }; } catch { return null; }
+    try { const t = await fsp.readFile(`${procDir}/${pid}/stat`, 'utf8'), r = t.slice(t.lastIndexOf(')') + 2).split(' '); return { state: r[0], ppid: Number(r[1]), start: String(r[19] || '') }; } catch (e) { return e && FULL.has(e.code) ? undefined : null; }
   }
   /** the lock file of that number → what it says · { pid, unreadable: true }: one is there and cannot be read whole (torn while its program writes it, refused) · null: none is there */
   async function lockOf(pid) {
@@ -102,9 +104,9 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
     if (hung(sessionsDir)) return null;
     try { names = (await fsp.readdir(sessionsDir)).filter((f) => /^\d{1,10}\.json$/.test(f)); } catch (e) { return e && e.code === 'ENOENT' ? out : null; }
     for (const f of names) {
-      const pid = Number(f.slice(0, -5)), st = await statOf(pid); if (!st || st.state === 'Z') continue;
+      const pid = Number(f.slice(0, -5)), st = await statOf(pid); if (st === undefined) return null; if (!st || st.state === 'Z') continue;
       let up = st.ppid, depth = 1, wid = null;
-      for (; up > 1 && depth <= W.PARENTS_MAX && !(wid = want.get(up)); depth++) { const p = await statOf(up); up = p ? p.ppid : 0; }
+      for (; up > 1 && depth <= W.PARENTS_MAX && !(wid = want.get(up)); depth++) { const p = await statOf(up); if (p === undefined) return null; up = p ? p.ppid : 0; }
       if (!wid || (out.has(wid) && out.get(wid).depth <= depth)) continue;
       const lock = await lockOf(pid); if (lock && lock.hung) return null;
       const by = lock && Number(lock.pid) === pid ? wroteBy(lock, { pid, start: st.start }) : ''; if (by) out.set(wid, { depth, by, at: { pid, start: st.start } });
@@ -765,7 +767,7 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
     const want = new Map(); let whole = true; for (const [id, s] of [...activeSessions]) { if (!isHere(s)) continue; const w = await wrapperOf(id, s); if (w) want.set(w, id); else if (!(now() - (Number(s.createdAt) || 0) > LOOK_MS)) whole = false; }
     let up = want.size ? await statOf(pid) : null;
     for (let i = 0; up && up.ppid > 1 && i < W.PARENTS_MAX; i++) { if (want.has(up.ppid)) return want.get(up.ppid); up = await statOf(up.ppid); }
-    return whole ? null : undefined;
+    return whole && up !== undefined ? null : undefined;
   }
   /** has the agent of this window heard the sentence of this standing already → true once */
   const saysOnce = (s, word) => { const n = W.nobodyOf(s), k = of(s), key = n ? `${n.since}:${n.named}:${word}` : ''; if (k.said === key) return false; k.said = key; return true; };
