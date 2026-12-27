@@ -288,6 +288,8 @@ function undeliveredRefusalWords(m) {
     case 'wrapper-old': return t('This conversation’s agent started before this update — resume the conversation to send it again or dismiss it');
     case 'not-live': return t('The conversation is not running — resume it first');
     case 'no-words': return t('It has no words to send again');
+    case 'picture-unread': return t('The picture could not be read just now, so nothing was sent');   // row B-3a40
+    case 'before-clear': return beforeClearWords();
     case 'send-refused': return m.i18n && m.i18n.key ? t(m.i18n.key, m.i18n.params || {}) : (m.error && String(m.error)) || t('Not sent again');   // r4682: the send road's own words, in the page's language
     case 'write-failed': return t('The conversation could not be reached — nothing was done');
     default: return t('That message is not waiting to be sent any more');

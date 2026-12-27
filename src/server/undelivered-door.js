@@ -16,8 +16,12 @@
  *    conversation's Enter door) — a turn in progress, a hold, a wall and the model lock meet it as they meet a message typed now; it
  *    is never a turn nobody typed (test-spend-paths' ALLOW row for this file). IT GOES WITH THE PICTURES ITS CARD HAS (row B-1e68,
  *    主开发 r18246): in front of the words, as the page sends them, each once, by one look at the message's id; what the card has no
- *    bytes of any more (the record keeps pictures only up to its bound) stays behind — the answer counts those and the page says so.
+ *    bytes of any more (it is no longer kept) stays behind — the answer counts those and the page says so.
+ *  - A PICTURE THAT COULD NOT BE READ AS THE CARD WAS DRAWN (row B-3a40, 主开发 r18376) is looked at once more before anything is sent; can it not be
+ *    read then either, nothing is sent and the answer says so (`picture-unread`): never without it, as if it were gone. An attach looks again too.
+ *  - NEITHER ACT ON A CARD ABOVE THE LINE OF A CLEAR (`before-clear`): it is the conversation's before, whose own record has it; this wrapper has none.
  */
+const HANDED = require('../handed-records.js');
 const PENDING = new WeakMap();   // conversation → Map(old msgId → the act count when the press went out)
 const pendingOf = (session) => PENDING.get(session) || PENDING.set(session, new Map()).get(session);
 const newMsgId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -35,17 +39,33 @@ function gate(session, sessionId, { by, msgId }) {
   const n = session._normalizer;
   const bubble = n && typeof n.undeliveredOf === 'function' ? n.undeliveredOf(msgId) : null;
   if (!bubble) return refused('gone');
+  if (bubble.before) return refused('before-clear');
   const pend = pendingOf(session);
   if (pend.has(msgId)) { if (pend.get(msgId) === bubble.acts) return refused('pending'); pend.delete(msgId); }   // its word came: judged by the chip below
   return { ok: true, bubble };
 }
 
+/** THE PICTURES THAT COULD NOT BE READ, looked at once more, off the loop and bounded (src/handed-records.js again): what is there comes into its card on every page.
+ *  Asked behind each attach, where nobody waits for it and a slow disk has its time, and by a press of «Send again», which waits as a read of the history does → a promise */
+const ATTACH_LOOK_MS = 30000;
+async function lookAgain(session, { only = null, dir, boundMs = only ? undefined : ATTACH_LOOK_MS, fsp } = {}) {
+  const n = session && session._normalizer, late = n && typeof n.latePictures === 'function' ? n.latePictures().filter((id) => !only || id === only) : [];
+  if (!late.length) return;
+  const ids = require('../session-store.js').handedIdsOf(session);
+  for (const msgId of ids ? late : []) { const blocks = await HANDED.again(ids, msgId, { dir, boundMs, fsp }); if (blocks !== undefined && session._normalizer === n) n.picturesRead(msgId, blocks); }
+}
+
 /** «Send again» → { ok, pictures: how many did NOT go with it } | a refusal (the send road's own refusal rides as `send-refused` with its
  *  code and words). More than 64 KB (any picture of a camera), or a big message of this conversation still landing before them (user-input.js landing) → a promise of the same answer. */
-function resend(session, sessionId, { by = null, msgId, sendUserInput }) {
+function resend(session, sessionId, { by = null, msgId, sendUserInput, dir }) {
   const g = gate(session, sessionId, { by, msgId });
   if (!g.ok) return g;
   if (g.bubble.state !== 'undelivered') return refused(endedWhy(g.bubble.state));
+  const late = () => !!session._normalizer.latePictures?.().includes(msgId);
+  if (late()) {   // looked at once more first; a second press meets this one, as it meets a sent one
+    const mine = pendingOf(session); mine.set(msgId, g.bubble.acts);
+    return lookAgain(session, { only: msgId, dir }).catch(() => { }).then(() => { mine.delete(msgId); return late() ? refused('picture-unread') : resend(session, sessionId, { by, msgId, sendUserInput, dir }); });
+  }
   const words = g.bubble.words.trim() ? [{ type: 'text', text: g.bubble.words }] : [];
   const pics = (session._normalizer.picturesOf?.(msgId) || []).map((p) => ({ type: 'image', source: { type: 'base64', media_type: p.mediaType || 'image/png', data: p.data } }));
   if (!words.length && !pics.length) return refused('no-words');
@@ -74,4 +94,4 @@ function dismiss(session, sessionId, { by = null, msgId }) {
   return { ok: true };
 }
 
-module.exports = { resend, dismiss };
+module.exports = { resend, dismiss, lookAgain };

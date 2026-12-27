@@ -11,6 +11,7 @@
 //  ⑥ the verdict — an unread record keeps all (never read here); a torn one keeps what its bytes name
 //  ⑦ a record this sweep cannot read keeps all                              ⑧ what is never touched (other names, a link, a folder)
 //  ⑨ the file looked at again before it goes                                ⑩ the wiring (server.js's boot sweep, its one cutoff)
+//  ⑬ the pictures beside the records (row B-3a40): they go with their record's file; one that no open record names, after a day; the bound over all
 import { anchored } from './scratch.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -258,18 +259,62 @@ const R_NOCONFIG = red('noconfig', [["  if (configDir && path.resolve(configDir)
   ok(!w3.has(x + '.json'), 'RED: a copy that never asks the configuration folder removes the file on the home folder\'s silence');
 }
 
+say('⑬ THE PICTURES BESIDE THE RECORDS (row B-3a40)');
+{
+  const hex = () => (++k).toString(16).padStart(32, 'a');
+  const naming = (...rows) => JSON.stringify({ v: 1, frames: rows.map(([state, sha], i) => ({ msgId: 'm' + i, cli: { pid: 4242, start: 'l100', boot: '' }, state, at: 1, copy: JSON.stringify({ message: { content: [{ type: 'image', source: { type: 'kept', media_type: 'image/jpeg', bytes: 5, sha, ext: 'jpg' } }] } }) })) });
+  /** a picture of a conversation: five bytes, `days` old */
+  const lay = (w, conv, name, days) => { const d = path.join(w.handed, conv + '.img'), p = path.join(d, name), t = (Date.now() - days * DAY) / 1000; fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(p, 'bytes'); fs.utimesSync(p, t, t); return name; };
+  const lies = (w, conv, name) => w.has(path.join(conv + '.img', name));
+  const pictures = async (w, mod = HS, opts = {}) => { const lines = []; return { ...await mod.sweepPictures({ buffersDir: w.buffers, log: (m) => lines.push(m), ...opts }), lines }; };
+  // with the record's file, by the same proof
+  const gone = uuid(++k), here = uuid(++k), a = hex() + '.jpg', w = world('pics');
+  for (const c of [gone, here]) { w.file(c + '.json', 9, naming(['undelivered', a.slice(0, 32)])); lay(w, c, a, 0); } w.tx(here);
+  const r = await w.run(); const wr = world('pics-red'); wr.file(gone + '.json', 9); lay(wr, gone, a, 0);
+  await wr.run(red('pictures-stay', [[" if (a.name === a.base + '.json') await dropPictures(dir, a.base, () => true);", '']]));
+  ok(!w.has(gone + '.json') && !w.has(gone + '.img') && w.has(here + '.json') && lies(w, here, a) && r.removed.length === 1 && !wr.has(gone + '.json') && lies(wr, gone, a), 'a conversation whose file goes takes its pictures and their folder along, a neighbour with a transcript keeps both; RED: a sweep of the file alone leaves the pictures lying', r);
+  // one that no open record names, a day old
+  const scene = (tag) => {
+    const x = world(tag), c = uuid(++k), live = uuid(++k), torn = uuid(++k), alone = uuid(++k), N = { open: hex(), unnamed: hex(), young: hex(), over: hex(), live: hex(), torn: hex(), alone: hex(), temp: hex() };
+    const f = Object.fromEntries(Object.entries(N).map(([n, s]) => [n, s + (n === 'temp' ? '.jpg.4242.tmp' : '.jpg')]));
+    x.file(c + '.json', 3, naming(['undelivered', N.open], ['landed', N.over])); for (const n of ['open', 'unnamed', 'over', 'temp']) lay(x, c, f[n], 3); lay(x, c, f.young, 0.5); lay(x, c, 'notes.txt', 9);
+    fs.symlinkSync(path.join(x.handed, c + '.json'), path.join(x.handed, c + '.img', hex() + '.jpg'));
+    x.file(live + '.json', 3, naming(['landed', N.live])); lay(x, live, f.live, 3); x.file(torn + '.json', 3, '{"v":1,"frames":[{"msgId":"x","cl'); lay(x, torn, f.torn, 3); lay(x, alone, f.alone, 3);
+    const at = { open: c, unnamed: c, young: c, over: c, temp: c, live, torn, alone };
+    return { x, live: new Map([['sess-1', { claudeSessionId: live }]]), left: () => Object.keys(N).filter((n) => lies(x, at[n], f[n])).sort().join(), others: () => fs.readdirSync(path.join(x.handed, c + '.img')).length, alone };
+  };
+  const s = scene('unnamed'), rs = await pictures(s.x, HS, { activeSessions: s.live });
+  ok(s.left() === 'live,open,torn,young' && rs.removed === 4 && s.others() === 4 && !s.x.has(s.alone + '.img') && rs.lines.length === 1 && /4 picture\(s\) beside the records removed/.test(rs.lines[0]),
+    'a day old and named by no open record: one no record names, one that only a message taken in names, a killed write\'s temp, one whose record file is gone; an open one, a young one, a live conversation\'s, one whose record file cannot be read all stay, and so does what is not the wrapper\'s own (another name, a link)', { ...rs, left: s.left(), others: s.others() });
+  const without = async (tag, from, to) => { const q = scene('un-' + tag); await pictures(q.x, red('pic-' + tag, [[from, to]]), { activeSessions: q.live }); return q.left(); };
+  const reds = { named: await without('named', '!text.includes(p.sha) && ', ''), age: await without('age', 'now - p.at > PICTURE_AGE_MS && ', ''), live: await without('live', 'const lives = (base) => liveNames(activeSessions).has(idOfName(base))', 'const lives = () => false'), torn: await without('torn', 'let text = null;   // what the open records', "let text = '';   // what the open records") };
+  ok(JSON.stringify(reds) === JSON.stringify({ named: 'live,torn,young', age: 'live,open,torn', live: 'open,torn,young', torn: 'live,open,young' }), 'RED each: a pass that does not ask the open records, the age, the live conversations, or takes a file it could not read for one that names nothing', reds);
+  // the bound over all conversations
+  const full = async (tag, mod) => { const x = world(tag), c = uuid(++k), live = uuid(++k), n = [hex(), hex(), hex(), hex()]; x.file(c + '.json', 3, naming(...n.slice(1).map((h) => ['undelivered', h]))); n.forEach((h, i) => lay(x, i ? c : live, h + '.jpg', 9 - i)); const got = await pictures(x, mod, { activeSessions: new Map([[live, {}]]), allMax: 12 }); return { left: n.map((h, i) => +lies(x, i ? c : live, h + '.jpg')).join(''), removed: got.removed, lines: got.lines }; };
+  const b = await full('bound', HS), br = await full('bound-red', red('pic-bound', [['if (sum <= allMax) break;', 'break;']]));
+  ok(b.left === '1001' && b.removed === 2 && /2 the oldest past/.test(b.lines[0] || '') && HS.PICTURES_ALL_MAX === 512 * 1024 * 1024 && br.left === '1111', 'past the bound over all conversations the oldest go first, never a live conversation\'s; RED: no bound', { b, br });
+}
+
+{   // …and never one beside a record file that could not be read
+  const x = (tag) => { const w = world(tag), torn = uuid(++k), c = uuid(++k), sha = [(++k).toString(16).padStart(32, 'a'), (++k).toString(16).padStart(32, 'a')], at = (conv, h, days) => { const d = path.join(w.handed, conv + '.img'), t = (Date.now() - days * DAY) / 1000; fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, h + '.jpg'), 'bytes'); fs.utimesSync(path.join(d, h + '.jpg'), t, t); };
+    w.file(torn + '.json', 3, '{"v":1,"frames":[{"msgId":"x","cl'); at(torn, sha[0], 9); at(c, sha[1], 0.5); return { w, left: () => [w.has(path.join(torn + '.img', sha[0] + '.jpg')), w.has(path.join(c + '.img', sha[1] + '.jpg'))].map(Number).join('') }; };
+  const real = x('unread'), red1 = x('unread-red'), run = (s, mod) => mod.sweepPictures({ buffersDir: s.w.buffers, log: () => { }, allMax: 7 });
+  await run(real, HS); await run(red1, red('pic-unread', [['if (text !== null) kept.push(...stays); else unread += stays.reduce((a, p) => a + p.size, 0);', 'kept.push(...stays);']]));
+  ok(real.left() === '10' && red1.left() === '01', 'past that bound a picture beside a record file that could not be read stays, though it is the oldest: it counts, and another goes; RED: taken as the oldest', { real: real.left(), red: red1.left() });
+}
+
 say('⑩ THE WIRING — server.js\'s boot sweep, its one cutoff');
 {
   const S = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
   const at = S.indexOf('const cutoff = Date.now() - 7 * 86400000;'), end = at < 0 ? -1 : S.indexOf('}, 30000);', at);
   const block = at < 0 || end < 0 ? '' : S.slice(at, end);
-  ok(block.includes('sweepAgedWrapperFiles(BUFFERS_DIR, { cutoff,') && block.includes("require('./src/server/handed-sweep.js').sweep({ buffersDir: BUFFERS_DIR, metaDir: META_DIR, cutoff, activeSessions })") && /\.catch\(/.test(block.slice(block.indexOf('handed-sweep.js'))),
+  ok(block.includes('sweepAgedWrapperFiles(BUFFERS_DIR, { cutoff,') && block.includes("require('./src/server/handed-sweep.js').sweep({ buffersDir: BUFFERS_DIR, metaDir: META_DIR, cutoff, activeSessions })") && block.includes(".sweepPictures({ buffersDir: BUFFERS_DIR, activeSessions })") && /\.catch\(/.test(block.slice(block.indexOf('handed-sweep.js'))),
     'the boot\'s 30 s sweep calls it over BUFFERS_DIR and META_DIR with the wrapper files\' own cutoff and the live sessions — a failure said, never thrown', { found: at >= 0 && end >= 0 });
   ok(!/\b(readFileSync|readdirSync|statSync|lstatSync|unlinkSync|rmSync|existsSync)\b/.test(SRC), 'the sweep runs off the loop: fs.promises only (no sync call in the module)');
   ok(!/\be && e\.message\b/.test(SRC) && block.includes("console.warn('[handed] the age sweep failed:', (e && e.code) || 'an error with no code')"), 'the journal carries an error\'s code or a fixed word, never its message (a message can carry a path) — the module and the boot\'s call');
 }
 
-for (const r of copiesCensus(M.files, M.dir, ROOT, { minCopies: 14, label: 'B-5a4d sweep ' })) ok(r.pass, r.name + (r.pass ? '' : ' — ' + r.detail));
+for (const r of copiesCensus(M.files, M.dir, ROOT, { minCopies: 20, label: 'B-5a4d sweep ' })) ok(r.pass, r.name + (r.pass ? '' : ' — ' + r.detail));
 WD.clear();
 say(`\n${failed ? failed + ' FAILED' : 'ALL PASS'} (${passed} passed, ${failed} failed)`);
 process.exit(failed ? 1 : 0);

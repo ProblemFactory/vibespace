@@ -1150,7 +1150,13 @@ impossible rather than a review promise.
   **Acceptance r5 (the same .363):** a picture sent mid-turn is KEPT by the
   wrapper beside its buffer and the restart copy names it (never inline bytes,
   never words alone), so after a restart it is drawn even while still held; a
-  picture no longer kept shows «Picture no longer kept». When Claude could not
+  picture no longer kept shows «Picture no longer kept». A photo of any size
+  stays with a message that never arrived, behind a Resume, a Restart, a change
+  of account or a restart of the machine (row B-3a40; up to 64 MB a
+  conversation and 512 MB in all: past that the oldest go, and their cards say
+  «Picture no longer kept»); one that could not be read at that moment says so,
+  and «Send again» sends nothing without it. After a clear such a card stays
+  with the conversation that was left. When Claude could not
   read a picture, its note is drawn beside it. Messages Claude ran together as
   one turn are drawn once each; the CLI's «[Image source: …]» note is a dim
   line, not yours. A message held while a stopped turn settles reads «Held —

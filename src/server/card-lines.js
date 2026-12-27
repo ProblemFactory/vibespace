@@ -159,6 +159,7 @@ const REKEY_HOLDERS = [
   row('mm', '_stampTs', 'cannot', 'the time of the last record that carried one'),
   row('mm', '_peerMsgIds', 'stable', 'peer notes\' own msg_ids, never a card id'),
   row('mm', '_queuedMsgIds', 'stable', 'webui msgIds (the bubbles wearing a queued chip)'),
+  row('mm', '_latePics', 'stable', 'webui msgIds (the bubbles with a picture that could not be read as they were drawn, row B-3a40)'),
   row('mm', '_cliPlaced', 'stable', 'webui msgIds the CLI\'s record placed'),
   row('mm', '_acts', 'stable', 'webui msgId → the count of acts on it'),
   row('mm', '_queue', 'stable', 'the wrapper\'s queue rows, by webui msgId'),

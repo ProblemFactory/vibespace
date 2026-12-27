@@ -1590,6 +1590,14 @@ function warmTaskEvents(id, fp, st) {
   return p;
 }
 
+/** the conversations whose handed records this one's history draws: its own and the ids it moved through — never a REQUESTED fork's parent (a fork takes none
+ *  of its parent's records). r3282: the live and restored session CARRY the fork's source (ws-create / boot-restore, through claude-lock-capture's one rule
+ *  each); a fork still borrowing its parent's id (its own not yet announced) draws nothing → null */
+function handedIdsOf(session, historySessionId = getHistorySessionId(session)) {
+  const forkSource = session._forkSourceId || session.forkSourceId || null;
+  if (!historySessionId || (forkSource && historySessionId === forkSource)) return null;
+  return [historySessionId, ...(Array.isArray(session.forkedFrom) ? session.forkedFrom.filter((x) => x && x !== forkSource) : [])];
+}
 function getHistorySessionId(session) {
   return session?.backendSessionId || session?.claudeSessionId || null;
 }
@@ -2071,12 +2079,8 @@ class SessionMessages {
   _drawHanded(session, historySessionId, other = null) {
     if (!historySessionId) return;
     if (this._ownList) { this._all = VL.withRecs(this._all, this._ownList.recs, other); this._display = this._all.filter(isDisplayMessage); return; }   // the ones its attach drew, where they stood: one that came since is the live window's to show
-    // the conversation's chain: the ids it moved through — never a REQUESTED fork's parent (a fork takes none of its parent's records).
-    // r3282: the live and restored session CARRY the fork's source (ws-create / boot-restore, through claude-lock-capture's one rule
-    // each); a fork still borrowing its parent's id (its own not yet announced) draws nothing
-    const forkSource = session._forkSourceId || session.forkSourceId || null;
-    if (forkSource && historySessionId === forkSource) return;
-    const ids = [historySessionId, ...(Array.isArray(session.forkedFrom) ? session.forkedFrom.filter((x) => x && x !== forkSource) : [])];
+    const ids = handedIdsOf(session, historySessionId);
+    if (!ids) return;
     let drawn = [];
     try { drawn = HANDED.drawnFor(HANDED.recordsFor(ids, this._buffersDir ? { dir: this._buffersDir } : {}), { liveSince: session.pty || session.socketPath ? Number(session.createdAt) || 0 : 0 }); } catch { drawn = []; }
     if (!drawn.length) return;
@@ -2889,7 +2893,7 @@ function dedupWebuiSockets(entries) {
   return { winners, retire };
 }
 
-module.exports = { knownPathOf, placesOf, notePlace: knowFp, residentStartOf, recordStartsOf, sameEnd, ringReadOf, setJsonlHeld, noteJsonlView, dropJsonlView, dropJsonlViews, jsonlCacheTrim, jsonlCacheTestPut, jsonlHas, claudeTranscriptIndex, transcriptBegunSince, stuckSaid,
+module.exports = { knownPathOf, placesOf, handedIdsOf, notePlace: knowFp, residentStartOf, recordStartsOf, sameEnd, ringReadOf, setJsonlHeld, noteJsonlView, dropJsonlView, dropJsonlViews, jsonlCacheTrim, jsonlCacheTestPut, jsonlHas, claudeTranscriptIndex, transcriptBegunSince, stuckSaid,
   letTailGo, setFactsStanding, setFactsFloor, trimFacts, factsStats, _tailFacts: { of: (id) => (_facts.get(String(id)) || {}).entry || null, FACTS_MAX_BYTES },   // B-54e3 unit 7
   warmSessionJsonlAsync, jsonlCacheClear, jsonlCacheCensus, onHistoryReadable, cachedCopyWins, warmHandoffStats, _warmHandoffTestSeam, warmLineStats,   // B-80cb cure
   taskLinesSince, warmTaskEvents, TASK_EVENT_CACHE_MAX, _setTaskLineBoundForTest: (n) => { taskLineBound = n == null ? LINE_BOUND : n; }, _taskEventCache, _mergeCounts, _taskScanCounts, _taskStateCensus: taskStateCensus, _spanFromStart: spanFromStart, _jsonlPosOf: jsonlPosOf, _userAtOrAfter: userAtOrAfter, _jsonlPosCensus: jsonlPosCensus, POS_KEY_BYTES, POS_ORD_BYTES,

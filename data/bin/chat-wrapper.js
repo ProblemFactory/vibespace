@@ -257,8 +257,8 @@ let lineBufB = Buffer.alloc(0); // accumulator for partial lines (Buffer — byt
 // `<buffers>/handed/<conversation id>.json` (0600 — a person's words, as the buffer; never a wrapper file kind), named by the id the CLI
 // resumes by (`--resume`, then the CLI's own `session_id` at its init — the record moves with it; before any id is known, the hub's own
 // id names it until the announcement). A FORK (`--fork-session`) is a new conversation: it starts under the hub's id and takes NO record
-// of its parent (no merge at its announcement). The record: its copy RESOLVED at the hand-over (long text and pictures inline — the
-// kept files go with this wrapper's folder at the exit; past RECORD_COPY_MAX the pictures stay out, said), THE IDENTITY OF THE CLI IT
+// of its parent (no merge at its announcement). The record: its copy RESOLVED at the hand-over (long text inline — the kept files go with
+// this wrapper's folder at the exit; a PICTURE by the name of its file, THE PICTURES OF THE RECORDS below), THE IDENTITY OF THE CLI IT
 // WAS HANDED TO (pid, birth, boot), its state (handed · landed · own-turn · kept · undelivered; an unknown word reads as handed), when.
 // record() writes every hand-over verdict into it (noteHandWord). EACH WRITE READS THE FILE, MERGES BY THE RECORD's OWN ID WITH STATES
 // THAT ONLY MOVE FORWARD, bounds it by count AND by bytes (the file never passes its own read bound), renames a temp into place; this
@@ -273,13 +273,15 @@ const HANDED_DIR = bufferFile ? path.join(path.dirname(String(bufferFile)), 'han
 const HUB_ID = bufferFile ? path.basename(String(bufferFile)).replace(/\.buf$/, '') : '';
 const HANDED_MAX = 50;                   // records a conversation keeps: the oldest FINISHED go first; an unfinished one only with a journal line
 const HANDED_FILE_MAX = 8 * 1024 * 1024; // its file's bound — the read refuses past it, so every WRITE keeps under it (by bytes, said)
-const RECORD_COPY_MAX = 2 * 1024 * 1024; // one record's resolved copy: past it its pictures stay out (the words kept), said
+const RECORD_COPY_MAX = 2 * 1024 * 1024; // one record's resolved copy: past it a picture that got no second name stays out (the words kept), said
+const PICTURE_YOUNG_MS = 60000;          // a picture given its name beside the records within this long stays, whatever they say: the record that will name it may be on its way
 const DEAD_TAIL_MAX = 4 * 1024 * 1024;   // the transcript's tail read
 const DEAD_READ_MS = 2000;               // that read's bound, from before its stat: past it nothing is settled, said once
 const RANK = { handed: 0, undelivered: 1, landed: 2, 'own-turn': 2, kept: 2, resent: 2, dismissed: 2 };   // r3282: what the CLI or the person said (landed / own-turn / kept) beats a proven absence
 const FINISHED = new Set(['landed', 'own-turn', 'kept', 'resent', 'dismissed']);   // unit 3: the person's two acts end a record too
 const IS_FORK = args.slice(0, args.length - typedText.length).includes('--fork-session');   // a requested fork: a new conversation — it takes none of its parent's records
 let convId = IS_FORK ? null : (argSettings(args, '--resume')[0] || null);   // the conversation's id (the CLI's); the CLI's init may move it
+let convSaid = false;                    // has the CLI that runs named its conversation: the first name moves the records, a later one leaves them (leaveRecords)
 let HR = new Map();                      // THIS wrapper's records: msgId → { msgId, cliUuid, copy, cli: {pid, start, boot} | null, state, at, settledAt, via }
 const hrSaid = new Set();
 let FG = null; try { FG = require(path.join(__dirname, '..', '..', 'src', 'fixture-guard.js')); } catch { FG = null; }
@@ -307,70 +309,198 @@ function readRecordsFile(file) {
   return { kind: 'ok', map: m };
 }
 const rankOf = (r) => (r && knownState(r.state) ? RANK[r.state] : 0);   // an unknown word: handed
-/** THE MERGE: by the record's own id; a state only moves forward (the higher rank wins; an equal one keeps what is there). */
-function mergeRecords(into, from) { for (const [id, r] of from) { const was = into.get(id); if (!was || rankOf(r) > rankOf(was)) into.set(id, r); } return into; }
-/** Write this wrapper's records into the conversation's file: read it, merge (forward only), bound by count and by bytes, temp + rename. */
+/** THE MERGE: by the record's own id; a state only moves forward (the higher rank wins; an equal one keeps what is there, but for a record that is still
+ *  open and was changed since by the wrapper that carries it: `rev`, counted up by an edit of its words and by a clear it crossed; that one takes the place
+ *  of an end by a clear too: the program came back to this conversation, and the message with it). */
+const laterWord = (r, was) => (rankOf(r) === rankOf(was) || (was.state === 'dismissed' && was.via === 'clear')) && !FINISHED.has(r.state) && (Number(r.rev) || 0) > (Number(was.rev) || 0);
+function mergeRecords(into, from) { for (const [id, r] of from) { const was = into.get(id); if (!was || rankOf(r) > rankOf(was) || laterWord(r, was)) into.set(id, r); } return into; }
+/** WHERE A RECORD STANDS, kept beside it (a record is made anew at many places, and this is none of its words): msgId → { home: the conversation whose file
+ *  has it, none = the one that runs · open: the other files it still stands open in · crossed, rev: written with it · here: it was handed to the program
+ *  behind the clear, so this conversation's transcript can prove its fate · leave: only its last write is left }.
+ *  Empty where nothing was cleared and nothing edited (row B-3a40, leaveRecords). */
+const PLACES = new Map();
+const placeOf = (id) => PLACES.get(id) || {}, setPlace = (id, more) => PLACES.set(id, { ...placeOf(id), ...more });
+const homeOf = (id) => placeOf(id).home || recordsName(), openOf = (id) => (placeOf(id).open || []).filter((n) => n !== homeOf(id)), revOf = (id) => placeOf(id).rev || Number((HR.get(id) || {}).rev) || 0;
+const asWritten = (r) => { const p = placeOf(r.msgId); return p.rev ? { ...r, crossed: p.crossed === true, rev: p.rev } : r; };
+/** the program gets that message NOW: the conversation it is in tells what becomes of it, whatever was cleared before */
+const reachesHere = (id) => { if (PLACES.has(id)) setPlace(id, { here: true, crossed: !!placeOf(id).home, rev: revOf(id) + 1 }); };
+/** Write this wrapper's records, each into the file of the conversation it stands with → has the running one's file taken them. A file a record still stands
+ *  open in says `crossed` of it, whatever came since, and ends it only behind the write of its own: one that came before that write is written once more. */
 function writeRecords() {
-  const file = recordsFileOf(recordsName());
-  if (!file || !HR.size) return false;
+  if (!HR.size) return false;
+  const now = recordsName(), ids = [...HR.keys()], wrote = new Map();
+  const write = (name) => {
+    const mine = new Map(), ends = [];
+    for (const [id, r] of HR) {
+      if (homeOf(id) === name) mine.set(id, asWritten(r));
+      else if (openOf(id).includes(name)) { const over = wrote.get(homeOf(id)) === true; if (over) ends.push(id); mine.set(id, over ? { ...asWritten(r), state: 'dismissed', settledAt: Date.now(), via: 'clear' } : { ...asWritten(r), crossed: true }); }
+    }
+    if (!mine.size) return;
+    wrote.set(name, writeFileOf(name, mine));
+    if (wrote.get(name)) for (const id of ends) setPlace(id, { open: openOf(id).filter((n) => n !== name) });
+  };
+  for (const name of new Set([now, ...ids.map(homeOf), ...ids.flatMap(openOf)])) write(name);
+  for (const name of new Set(ids.filter((id) => wrote.get(homeOf(id))).flatMap(openOf))) write(name);
+  for (const id of PLACES.keys()) {
+    const p = placeOf(id), r = HR.get(id);
+    if (r && !(p.home && wrote.get(p.home) && !openOf(id).length && (p.leave || FINISHED.has(r.state)))) continue;
+    HR.delete(id); PLACES.delete(id);   // the one that was left has its last word
+  }
+  return wrote.has(now) ? wrote.get(now) : ![...wrote.values()].includes(false);
+}
+/** …into one conversation's file: read it, merge (forward only), bound by count and by bytes, temp + rename. */
+function writeFileOf(name, mine) {
+  const file = recordsFileOf(name);
+  if (!file) return false;
   try { fs.mkdirSync(HANDED_DIR, { recursive: true, mode: 0o700 }); } catch { }
+  holdPictures(picturesDirOf(name), KEPT_DIR, mine.values());
   const got = readRecordsFile(file);
   if (got.kind === 'refused') { sayOnce('refused:' + file, `${path.basename(file)} could not be read (${got.why}) — nothing is written over it`); return false; }
   if (got.kind === 'torn') {
     try { fs.copyFileSync(file, file + '-torn', fs.constants.COPYFILE_EXCL); sayOnce('torn:' + file, `${path.basename(file)} was torn — kept aside as ${path.basename(file)}-torn; a new file starts`); }
     catch (e) { sayOnce('torn:' + file, `${path.basename(file)} is torn and ${e && e.code === 'EEXIST' ? 'a torn copy is already kept aside' : 'could not be kept aside'} — nothing is written over it`); return false; }
   }
-  const all = mergeRecords(new Map(got.kind === 'ok' ? got.map : []), HR);
+  const all = mergeRecords(new Map(got.kind === 'ok' ? got.map : []), mine), own = (id) => mine.has(id) && homeOf(id) === name;
   // r3330: a record whose words ALONE pass the file's bound loses its words FIRST (its head stays: id, state, times, its CLI); the
   // others are dropped below only if the file is still over the bound — never a small frame dropped to make room for one huge one
   for (const r of [...all.values()]) {
-    if (!r.copy || Buffer.byteLength(JSON.stringify({ v: 1, conv: recordsName(), frames: [r] })) <= HANDED_FILE_MAX) continue;
+    if (!r.copy || Buffer.byteLength(JSON.stringify({ v: 1, conv: name, frames: [r] })) <= HANDED_FILE_MAX) continue;
     const head = { ...r, copy: null, copyGone: `past the file's bound (${HANDED_FILE_MAX} bytes)` };
-    all.set(r.msgId, head); if (HR.has(r.msgId)) HR.set(r.msgId, head);
+    all.set(r.msgId, head); if (own(r.msgId)) HR.set(r.msgId, head);
     log(`handed records: ${r.msgId}: one record alone passes ${HANDED_FILE_MAX} bytes — its words are not kept, its head is (nothing of it is drawn: the journal is where it is said)`);
   }
-  const dropped = [];
+  const dropped = [], out = [];
   const order = () => [...all.values()].sort((x, y) => (x.settledAt || x.at || 0) - (y.settledAt || y.at || 0));
-  const drop = () => { const list = order(); const victim = list.find((r) => FINISHED.has(r.state)) || list[0]; all.delete(victim.msgId); if (!FINISHED.has(victim.state)) dropped.push(`${victim.msgId} (${victim.state})`); };
+  const drop = () => { const list = order(); const victim = list.find((r) => FINISHED.has(r.state)) || list[0]; all.delete(victim.msgId); out.push(victim); if (!FINISHED.has(victim.state)) dropped.push(`${victim.msgId} (${victim.state})`); };
   while (all.size > HANDED_MAX) drop();
-  let text = JSON.stringify({ v: 1, conv: recordsName(), frames: [...all.values()] });
-  while (Buffer.byteLength(text) > HANDED_FILE_MAX && all.size > 1) { drop(); text = JSON.stringify({ v: 1, conv: recordsName(), frames: [...all.values()] }); }
+  let text = JSON.stringify({ v: 1, conv: name, frames: [...all.values()] });
+  while (Buffer.byteLength(text) > HANDED_FILE_MAX && all.size > 1) { drop(); text = JSON.stringify({ v: 1, conv: name, frames: [...all.values()] }); }
   if (dropped.length) log(`handed records: past ${HANDED_MAX} records or ${HANDED_FILE_MAX} bytes — ${dropped.length} record(s) not finished left ${path.basename(file)}: ${dropped.join(', ')}`);
   if (Buffer.byteLength(text) > HANDED_FILE_MAX) { sayOnce('big:' + file, `one record alone passes ${HANDED_FILE_MAX} bytes — not written`); return false; }
   const tmp = `${file}.${process.pid}.tmp`;
   try { renameSynced(tmp, file, text, { mode: 0o600, where: 'the handed records', say: log }); }   // B-bcb8 unit B: synced before its name
   catch (e) { try { fs.unlinkSync(tmp); } catch { } sayOnce('write:' + file, `write of ${path.basename(file)} failed (${(e && e.code) || (e && e.message)})`); return false; }
-  for (const id of [...HR.keys()]) if (!all.has(id)) HR.delete(id);   // this wrapper's memory: what was written, never more
+  for (const id of mine.keys()) if (!all.has(id) && own(id)) HR.delete(id);   // this wrapper's memory: what was written, never more
+  sweepPictures(file, picturesDirOf(name), [...all.values()], out);
   return true;
+}
+/** THE PICTURES OF THE RECORDS (row B-3a40, 主开发 r18376). A person's photo is often larger than a record may be, and this run's kept files go with
+ *  its folder at the exit: the card then said «Picture no longer kept» while the bytes had lain there. So THE RECORD NAMES THE FILE, and in the step that
+ *  writes the record the file gets a SECOND NAME beside it, `<buffers>/handed/<conversation>.img/<sha>.<ext>`: a hard link (no byte is written; one
+ *  sync, as the record has), a copy where the folder takes no link. The name is given BEFORE the record is written, and the record names only what lies
+ *  there, at its length; a picture that got neither is kept as before (inline up to RECORD_COPY_MAX, else its words alone, said).
+ *  WHO TAKES IT AWAY. The write that finishes a record, for what that very write still says: a picture a finished record names and no unfinished one goes.
+ *  Never by a list from before, never for being named by nobody (another wrapper of this conversation may be about to write that record: the hub's sweep
+ *  takes those, src/server/handed-sweep.js), and never while it is young (PICTURE_YOUNG_MS: looked at again then). At most KC.CAP_BYTES a conversation,
+ *  the oldest first. Read by the hub alone, by this name and length (src/handed-records.js). */
+const picturesDirOf = (name) => (HANDED_DIR && name ? KC.keptDirOf(HANDED_DIR, safeName(name)) : null);
+const refsOf = (r) => { if (!r || typeof r.copy !== 'string' || !r.copy.includes('"type":"kept"')) return []; try { return JSON.parse(r.copy).message.content.map((b) => (b && b.type === 'image' ? KC.refOfBlock(b) : null)).filter((x) => KC.refOk(x)); } catch { return []; } };
+const liesThere = (dir, ref) => { try { const st = fs.lstatSync(path.join(dir, KC.nameOf(ref))); return st.isFile() && st.size === ref.bytes; } catch { return false; } };
+/** the file of `ref` in `from` gets its name in `dir` too → does it lie there now, whole */
+function nameBeside(ref, from, dir) {
+  const name = KC.nameOf(ref), to = path.join(dir, name), src = path.join(from, name);
+  try {
+    if (!liesThere(dir, ref)) {
+      if (!liesThere(from, ref)) return false;
+      fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+      try { fs.unlinkSync(to); } catch { }   // another length under this name: none of ours
+      try { fs.linkSync(src, to); syncPicture(to); }
+      catch (e) {
+        if (!(e && e.code === 'EEXIST')) {   // (there already: another wrapper gave the same name)
+          try { fs.unlinkSync(to); } catch { }   // a link whose bytes could not be synced is no second name
+          renameSynced(`${to}.${process.pid}.tmp`, to, fs.readFileSync(src), { mode: 0o600, where: 'a picture of the handed records', say: log });
+        }
+      }
+    }
+    const now = new Date(); fs.utimesSync(to, now, now);   // young from here on, for every wrapper's sweep
+  } catch (e) { sayOnce('picture:' + ((e && e.code) || 'error'), `a picture got no name beside the records (${(e && e.code) || (e && e.message)})`); }
+  return liesThere(dir, ref);
+}
+/** its bytes on the disk before a record names it (B-bcb8 unit B's law, for a file that is written already); a sync that FAILS is no second name */
+function syncPicture(file) {
+  const fd = fs.openSync(file, 'r');
+  try { fs.fsyncSync(fd); } catch (e) { if (!(FC && FC.syncUnsupportedLands(e, 'a picture of the handed records', log))) throw e; } finally { closeWritten(fd, 'a picture of the handed records', log); }
+}
+/** before a write: what this wrapper's own unfinished records name lies in their folder (the conversation's id moved; another writer lost it) — but one that
+ *  went for the folder's bound → is there none that got no name there */
+const evictedPictures = new Set();
+function holdPictures(dir, from, recs = HR.values()) { let all = true; if (dir && from) for (const r of recs) if (!FINISHED.has(r.state)) for (const ref of refsOf(r)) if (!liesThere(dir, ref) && !evictedPictures.has(KC.nameOf(ref)) && !nameBeside(ref, from, dir)) all = false; return all; }
+const lookAgain = new Set();
+function sweepPictures(file, dir, frames, out = []) {
+  const over = new Set(), keep = new Set(); let young = false;
+  for (const r of [...frames, ...[...HR.values()].filter((x) => picturesDirOf(homeOf(x.msgId)) === dir)]) for (const ref of refsOf(r)) (FINISHED.has(r.state) ? over : keep).add(KC.nameOf(ref));
+  for (const r of out) for (const ref of refsOf(r)) over.add(KC.nameOf(ref));
+  for (const n of over) {
+    if (keep.has(n)) continue;
+    try { if (Date.now() - fs.lstatSync(path.join(dir, n)).mtimeMs < PICTURE_YOUNG_MS) young = true; else fs.unlinkSync(path.join(dir, n)); } catch { }
+  }
+  if (!young || lookAgain.has(file)) return;
+  lookAgain.add(file);   // once more when it is no longer young, by what the file says THEN
+  const t = setTimeout(() => { lookAgain.delete(file); const got = readRecordsFile(file); if (got.kind === 'ok') sweepPictures(file, dir, [...got.map.values()]); }, PICTURE_YOUNG_MS + 1000);
+  if (t.unref) t.unref();
 }
 /** THE ID MOVES (r3160 (a)(1)): the CLI announced its conversation id — this wrapper's records go to that id's file, MERGED with what the
  *  earlier name's file holds (a dead wrapper's records under the earlier id travel with them); a FORK merges nothing of its parent. */
-function noteConvId(id) {
+function noteConvId(id, { cleared = false } = {}) {
   const next = typeof id === 'string' && id ? id : null;
-  if (!next || next === convId) return;
-  const was = recordsName();
+  if (!next) return;
+  const another = cleared || convSaid;
+  convSaid = true;
+  if (next === convId) return;
+  if (another) { leaveRecords(next); return; }
+  const was = recordsName(), wasDir = picturesDirOf(was);
   convId = next;
   const old = recordsFileOf(was);
   if (!IS_FORK && old && was !== recordsName()) { const got = readRecordsFile(old); if (got.kind === 'ok') mergeRecords(HR, got.map); }
-  if (writeRecords() && old && was === 'hub-' + HUB_ID) { try { fs.unlinkSync(old); } catch { } }   // this wrapper's own provisional file
+  const moved = holdPictures(picturesDirOf(recordsName()), wasDir);   // the pictures they name travel with them
+  if (writeRecords() && old && was === 'hub-' + HUB_ID) { try { if (moved) fs.rmSync(wasDir, { recursive: true, force: true }); fs.unlinkSync(old); } catch { } }   // this wrapper's own provisional file, and its pictures' folder (where one found no room, the hub's sweep takes it)
+}
+/** THE PROGRAM GOES ON WITH ANOTHER CONVERSATION (row B-3a40, 主开发 r18376: «the words of the old conversation stay with the old one»): a clear, a plan
+ *  accepted with a fresh start (`conversation_reset`), or a later id of the same program. What was handed in the one that is left STAYS with it, in its
+ *  file, with its pictures: opened from the list it draws them, and the window of the next one never does. Only a message still on its way into the living
+ *  program goes along, handed or held here, for its fate is told here. EACH RECORD STANDS WITH ONE CONVERSATION (PLACES): one that goes along has its picture
+ *  named beside the next one first, is written there, and ends in the file of the one before once that write stood; till then it is open there, marked
+ *  `crossed` (neither transcript's silence proves anything of it). Where its picture finds no room beside the next one it stays with the one before, words
+ *  and picture, and its fate is told there. What a file did not take is tried again at every later write and at this wrapper's end. */
+const onTheirWay = () => new Set([...startingCopies.map((msgId) => ({ msgId })), ...handed, ...promptQueue, writingJump, jumpAwait, jumpAct && jumpAct.entry, jumpRestart && jumpRestart.entry].filter(Boolean).map((x) => x.msgId));
+function leaveRecords(next) {
+  const left = recordsName(), from = picturesDirOf(left), to = picturesDirOf(next), going = onTheirWay();
+  handedDue = false;   // what a Stop still owed the one that is left goes with this write of its file
+  for (const [id, r] of HR) {
+    const p = placeOf(id), goes = going.has(id) && !FINISHED.has(r.state);
+    if (p.leave) continue;
+    if (!goes && !p.home) { setPlace(id, { home: left, leave: true }); continue; }
+    const along = !p.home && refsOf(r).every((ref) => nameBeside(ref, from, to) || !liesThere(from, ref));   // (one that stood with an earlier one goes on standing there)
+    if (!along && !p.home) log(`handed records: ${id} stays with ${left}: its picture found no room beside ${next}`);
+    setPlace(id, { crossed: true, here: false, leave: !goes, rev: revOf(id) + 1, ...(along ? { open: [...openOf(id), left] } : { home: p.home || left }) });
+  }
+  convId = next;
+  writeRecords();
 }
 const cliNow = () => (!OFFSET_MODE && meta.childPid ? { pid: Number(meta.childPid), start: String(meta.childStart || ''), boot: String(meta.childBoot || '') } : null);
-/** The copy as the record keeps it: its kept long text and pictures RESOLVED inline (they go with this wrapper's folder at the exit);
- *  past RECORD_COPY_MAX the pictures stay references (the words kept), said. → { copy, note } */
-function keptCopyOf(line) {
+/** The copy as the record keeps it: its kept long text RESOLVED inline (it goes with this wrapper's folder at the exit), each picture by the name of
+ *  its file, which has its second name beside the records by then (nameBeside). One that got none: inline, and past RECORD_COPY_MAX a reference
+ *  without its name (the words kept), said. → { copy, note } */
+function keptCopyOf(line, id = null) {
   let rec = null; try { rec = JSON.parse(line); } catch { return { copy: line, note: null }; }
   const content = rec && rec.message && Array.isArray(rec.message.content) ? rec.message.content : null;
   if (!content || !content.some((b) => KC.isKeptBlock(b))) return { copy: line, note: null };
-  const read = (only) => { const m = new Map(); for (const b of content) { const ref = KC.refOfBlock(b); if (!ref || !KC.refOk(ref) || (only && b.type !== only)) continue; try { m.set(KC.nameOf(ref), fs.readFileSync(path.join(KEPT_DIR, KC.nameOf(ref)))); } catch { } } return m; };
-  let copy = JSON.stringify(KC.resolveRecord(rec, read(null), log));
-  if (Buffer.byteLength(copy) <= RECORD_COPY_MAX) return { copy, note: null };
-  copy = JSON.stringify(KC.resolveRecord(rec, read('text'), log));
-  return { copy, note: 'its pictures pass the record\'s bound — the words are kept, the pictures not' };
+  const dir = picturesDirOf(homeOf(id)), beside = new Set(), refIn = (b) => { const ref = KC.refOfBlock(b); return ref && KC.refOk(ref) ? ref : null; };
+  for (const b of content) { const ref = b && b.type === 'image' && dir ? refIn(b) : null; if (ref && nameBeside(ref, KEPT_DIR, dir)) beside.add(KC.nameOf(ref)); }
+  for (const n of beside) evictedPictures.delete(n);   // sent again: it is needed again
+  const evicted = beside.size ? KC.capDir(dir) : [];
+  if (evicted.length) { for (const n of evicted) { beside.delete(n); evictedPictures.add(n); } log(`handed records: the pictures beside ${path.basename(dir, '.img')} passed ${KC.CAP_BYTES / 1048576} MB — the oldest ${evicted.length} went (their cards draw «no longer kept»)`); }
+  const named = (b) => { const ref = b && b.type === 'image' ? refIn(b) : null; return !!ref && beside.has(KC.nameOf(ref)); };
+  const read = (only) => { const m = new Map(); for (const b of content) { const ref = refIn(b); if (!ref || named(b) || (only && b.type !== only)) continue; try { m.set(KC.nameOf(ref), fs.readFileSync(path.join(KEPT_DIR, KC.nameOf(ref)))); } catch { } } return m; };
+  const kept = (map) => { const all = KC.resolveRecord(rec, map, log); return JSON.stringify({ ...all, message: { ...all.message, content: all.message.content.map((b, i) => (named(content[i]) ? content[i] : b)) } }); };
+  const inline = kept(read(null));
+  if (Buffer.byteLength(inline) <= RECORD_COPY_MAX || content.every((b) => !b || b.type !== 'image' || named(b))) return { copy: inline, note: null };
+  return { copy: kept(read('text')), note: 'its pictures pass the record\'s bound — the words are kept, the pictures not' };
 }
 /** B-5a4d root unit 3 (r4664): the record of ONE message — this wrapper's own, else the conversation's file (a record a dead wrapper
  *  settled «not delivered» at its exit is in the file, never in this wrapper's memory) → { rec, why } (rec null: `why` names it). */
 function recordOfMsg(id) {
-  if (HR.has(id)) return { rec: HR.get(id), why: null };
+  if (HR.has(id) && homeOf(id) === recordsName()) return { rec: HR.get(id), why: null };
   const file = recordsFileOf(recordsName());
   if (!file) return { rec: null, why: 'no-records' };
   const got = readRecordsFile(file);
@@ -455,7 +585,8 @@ function noteHandWord(type, f) {
       if (f.state === 'handed') {
         const c = copies.get(String(id));
         let copy = null, note = null;
-        if (c && c.line) ({ copy, note } = keptCopyOf(c.line));
+        reachesHere(String(id));
+        if (c && c.line) ({ copy, note } = keptCopyOf(c.line, String(id)));
         else note = 'a hand-over with no copy line — recorded with no copy (nothing can be drawn of it)';
         if (note) log(`handed records: ${String(id)}: ${note}`);
         HR.set(String(id), { msgId: String(id), cliUuid: (c && c.cliUuid) || null, copy, cli: cliNow(), state: 'handed', at: Date.now(), settledAt: 0, via: f.via || '' });
@@ -528,17 +659,19 @@ async function settleGone(open, via, label) {
   else if (stamped.length) {
     try {
       const { where, from, first, compactAt } = await readTailFor(stamped);
-      let unproven = 0, compacted = 0;
+      let unproven = 0, compacted = 0, crossed = 0;
       for (const d of stamped) {
         const w = where.get(d.msgId);
         if (w === 'steered') steered.push(d.msgId);
         else if (w === 'own') own.push(d.msgId);
         else if (compactAt && !(d.at && compactAt < d.at)) { left.push(d.msgId); compacted++; }
+        else if (asWritten(d).crossed && !placeOf(d.msgId).here) { left.push(d.msgId); crossed++; }   // B-3a40: on its way as the conversation was cleared — the other one may have it
         else if (from === 0 || (first !== null && d.at && first < d.at)) lost.push(d.msgId);
         else { left.push(d.msgId); unproven++; }
       }
       if (unproven) why.push(`${unproven} the last ${DEAD_TAIL_MAX} bytes of the transcript cannot prove either way`);
       if (compacted) why.push(`${compacted} the transcript was compacted at or after the send — its absence proves nothing`);
+      if (crossed) why.push(`${crossed} on the way as the conversation was cleared — this transcript's silence proves nothing: the other conversation may have it`);
     } catch (e) { left.push(...stamped.map((r) => r.msgId)); why.push(e && e.code === 'BOUND' ? `the transcript was ${e.message}` : `the transcript was not read (${(e && e.code) || (e && e.message)})`); }
   }
   if (steered.length) record('input_handover', { state: 'landed', msg_ids: steered, via });
@@ -549,7 +682,7 @@ async function settleGone(open, via, label) {
 /** AT THE CLI's EXIT: settle what this wrapper handed to THAT child (pid AND birth). Never holds the exit past the bound. */
 async function settleOnExit() {
   const childPid = Number(meta.childPid) || 0, childStart = String(meta.childStart || '');
-  const open = [...HR.values()].filter((r) => (r.state === 'handed' || !knownState(r.state)) && r.cli && childPid > 1 && Number(r.cli.pid) === childPid && String(r.cli.start || '') === childStart);
+  const open = [...HR.values()].filter((r) => (r.state === 'handed' || !knownState(r.state)) && !placeOf(r.msgId).leave && r.cli && childPid > 1 && Number(r.cli.pid) === childPid && String(r.cli.start || '') === childStart);
   await settleGone(open, 'exit', "handed at the CLI's exit");
 }
 /** AT THE START (unit 2): what a killed wrapper of this conversation left handed — each record judged by ITS OWN CLI, liveness FIRST. */
@@ -1216,7 +1349,7 @@ let boundUntil = null;            // when the armed backstop fires (epoch ms) �
 let settleSaid = '';              // the last `queue_settle` the wrapper said (said on a change only)
 const copies = new Map();         // msgId → {line, ts, cliUuid}: the history-buffer copy of a mid-turn frame (an edit rewrites it)
 let handSeq = 0;
-const startingCopies = [];        // msgIds of copied frames written to start a turn of their own: their init is the witness
+const startingCopies = [];        // msgIds of copied or recorded frames written to start a turn of their own: their init is the witness
 const queueVerbs = () => (stateProven ? CLAUDE_QUEUE_VERBS : CLAUDE_HOLD_VERBS);
 
 const frameBlocks = (o) => {
@@ -1300,8 +1433,9 @@ function forwardUser(line, o, buffered) {
   if (opensTurn(o) && /^\s*\/add-dir\b/.test(frameText(o))) relayed.addDirs++;   // B-60a0 U3 (r13950 (2)): a folder added here is not carried to a new process — its notice says so
   if (stopHold && personSpoke(o)) endStopHold("the person's message reached the CLI");
   const mid = o && typeof o.webui_msg_id === 'string' ? o.webui_msg_id : '';
-  if (mid && copies.has(mid)) { noteWritten(mid); startingCopies.push(mid); } // its own turn's user record is its witness (the init)
+  if (mid && (copies.has(mid) || HR.has(mid))) { noteWritten(mid); startingCopies.push(mid); } // its own turn's user record is its witness (the init); a «Send again» pressed while nothing runs has a record and no copy (B-3a40)
   if (!sendChild(line)) return false;   // r14967 C1: refused (said by its kind) — no history line for it
+  if (mid && placeOf(mid).crossed) { reachesHere(mid); writeRecords(); }   // B-3a40: a «Send again» that waited through a clear runs as a turn of its own
   if (buffered) { buffer += line + '\n'; schedulePersist(); }
   return true;
 }
@@ -2185,7 +2319,7 @@ function handleQueueOp(msg) {
     entry.line = JSON.stringify(o);
     entry.text = frameText(o); entry.preview = framePreview(o);
     rewriteCopy(entry.msgId, o);
-    { const hr = HR.get(entry.msgId), c = copies.get(entry.msgId); if (hr && hr.state === 'handed' && c) { hr.copy = keptCopyOf(c.line).copy; writeRecords(); } }   // unit 3: a held Send again EDITED — its record keeps the latest words
+    { const hr = HR.get(entry.msgId), c = copies.get(entry.msgId); if (hr && hr.state === 'handed' && c) { hr.copy = keptCopyOf(c.line, entry.msgId).copy; setPlace(entry.msgId, { rev: revOf(entry.msgId) + 1 }); writeRecords(); } }   // unit 3: a held Send again EDITED — its record keeps the latest words
     record('queue_op_result', { op, id, ok: true, msg_id: entry.msgId });
     publishQueue();
     return;
@@ -2467,6 +2601,8 @@ function processLine(line) {
   // A CLEAR (row B-8656; a plan accepted with a fresh start is one too): the next conversation has neither the goal nor the steps of the one before it. A goal
   // the CLI carries on is written in the new transcript, and the hub reads it there
   if (msg.type === 'conversation_reset') { Object.assign(meta, { goal: null, goalStatus: null, goalSetAt: null, goalElapsed: 0, goalTokensUsed: 0, todos: [], clearedAt: Date.now() }); scheduleMeta(); }
+  // …and the handed records stay with the one it leaves (row B-3a40), which the line itself names where this program had said no word before it
+  if (msg.type === 'conversation_reset' && typeof msg.new_conversation_id === 'string' && msg.new_conversation_id) { if (!convId && msg.session_id !== msg.new_conversation_id) noteConvId(msg.session_id); noteConvId(msg.new_conversation_id, { cleared: true }); }
 
   // Track todos: TodoWrite tool_use in assistant messages
   if (msg.type === 'assistant' && msg.message?.content) {
@@ -2549,6 +2685,7 @@ function sayLinkDown(again = LINK_AGAIN_MAX) {
 function startChild() {
   reconnectTimer = null;
   if (!OFFSET_MODE) initNamesSeen = false;   // B-fcd6 (its reader): a freshly spawned CLI proves its own names (an offset reconnect is the same keeper's CLI)
+  if (!OFFSET_MODE) convSaid = false;   // B-3a40: …and names its conversation anew
   // Remote reconnect: substitute the consumed-bytes offset so the keeper
   // replays exactly what we missed (__VS_OFFSET__ rides inside the ssh
   // inner-command string).
@@ -2715,6 +2852,7 @@ function finalize(exitCode, signal) {
   if (jumpAwait) { const q = jumpAwait; jumpAwait = null; jumpBack(q, 'its CLI ended before it ran', 'ended'); }   // r13983 N6: drained, but the CLI never began its turn
   for (const q of promptQueue.slice()) if (q.jump) jumpBack(q, 'its CLI ended before it ran', 'ended');   // B-60a0 U3: a waiting jump's words go back
   flushRefused();   // r14967 C4: the messages refused meanwhile, said ONCE before the end (the loop's next turn never comes)
+  if (PLACES.size || [...HR.values()].some((r) => !FINISHED.has(r.state))) writeRecords();   // B-3a40, once more before this run's own files go: what a file did not take, a picture that found no room
   shuttingDown = true;
   // Flush any remaining partial line
   const rest = lineBufB.toString('utf8').trim();

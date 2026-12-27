@@ -494,6 +494,12 @@ function claimedContent(copy, rec) {
   return out;
 }
 
+/** a picture of a message as its card holds it. One named by a kept file that is not there (lane claude-steer-inject r5, src/kept-copies.js) is a reference the
+ *  renderer draws as a placeholder that says so: no longer kept, or `late`: it could not be read just now (row B-3a40, src/handed-records.js) */
+const pictureBlock = (b) => (b.source?.type === 'kept'
+  ? { type: 'image', mediaType: b.source.media_type || 'image/png', data: '', gone: true, ...(b.source.late ? { late: true } : {}), ...(b.source.bytes ? { bytes: b.source.bytes } : {}) }
+  : { type: 'image', mediaType: b.source?.media_type || 'image/png', data: b.source?.data || '' });
+
 class MessageManager extends MessageWindow {
   // Injected by the server once the settings SyncStore exists (the normalizer
   // can't reach server state directly). null in tests → defaults apply.
@@ -525,6 +531,7 @@ class MessageManager extends MessageWindow {
     // THE WRAPPER'S QUEUE (2.369.354, lane claude-wrapper-queue): data/bin/chat-wrapper.js HOLDS a frame sent mid-turn
     // and says so on the acp/codex wire — queued_input / queue_changed / queue_op_result / queue_dropped, top-level lines
     this.userMessageIds = new Map();      // webui msgId → message id (the bubble a queue row belongs to)
+    this._latePics = new Set();           // the webui msgIds of the cards with a picture that could not be read as they were drawn (row B-3a40)
     this._webuiCopies = new Map();        // msgId → {cliUuid, id, ran}: a wrapper's copy of a mid-turn frame — claimed by the CLI's record of it (a batch by the first witness that names it, r9); ran = its hand-over order (0 = never handed)
     this._turnUuids = null;               // the last init's `user_message_uuids`: the stamped frames that turn consumed, in the CLI's order (r8)
     this._handOrder = 0;                  // the order the wrapper's `input_handover` records said frames reached the CLI (r9)
@@ -2601,14 +2608,35 @@ class MessageManager extends MessageWindow {
   }
 
   /** unit 3: the door's ONE read of a bubble (src/server/undelivered-door.js) — its chip state and its words → null | { state, words,
-   *  pictures } (words: its text blocks joined; pictures: how many other blocks it carries; the bytes of those its card still has: picturesOf). */
+   *  pictures } (words: its text blocks joined; pictures: how many other blocks it carries; the bytes of those its card still has: picturesOf;
+   *  before: it stands above the line of a clear, so it is another conversation's, row B-3a40). */
   undeliveredOf(msgId) {
     const id = this.userMessageIds.get(String(msgId || ''));
     const msg = id ? this.messageIndex.get(id) : null;
     if (!msg || msg.role !== 'user') return null;
     const blocks = Array.isArray(msg.content) ? msg.content : [{ type: 'text', text: String(msg.content || '') }];
     const words = blocks.filter((b) => b && b.type === 'text' && typeof b.text === 'string').map((b) => b.text).join('\n\n');
-    return { state: msg.queueState || null, words, pictures: blocks.filter((b) => b && b.type !== 'text').length, acts: this._acts ? this._acts.get(String(msgId)) || 0 : 0 };
+    return { state: msg.queueState || null, words, pictures: blocks.filter((b) => b && b.type !== 'text').length, before: msg.beforeClear === true, acts: this._acts ? this._acts.get(String(msgId)) || 0 : 0 };
+  }
+  /** row B-3a40: the cards with a picture that could not be read as they were drawn, by the id of their send. None above the line of a clear: its record is the conversation's before, and this one's silence says nothing of it */
+  latePictures() { return [...this._latePics].filter((k) => this.messageIndex.get(this.userMessageIds.get(k))?.beforeClear !== true); }
+  /** …and what a second look found (`blocks`: the content of the message's record; null: no record of it is open any more): each picture comes in at its place, and
+   *  every page is told of the card → how many of this card could not be read still */
+  picturesRead(msgId, blocks) {
+    const key = String(msgId || ''), id = this.userMessageIds.get(key), msg = id ? this.messageIndex.get(id) : null;
+    if (!msg || !Array.isArray(msg.content)) { this._latePics.delete(key); return 0; }
+    const now = (Array.isArray(blocks) ? blocks : []).filter((b) => b && b.type === 'image').map(pictureBlock);
+    let nth = 0, changed = false;
+    msg.content = msg.content.map((b) => {
+      if (!b || b.type !== 'image') return b;
+      const p = now[nth++]; if (!b.late || (p && p.late)) return b;
+      changed = true; if (p) return p;
+      const { late: _late, ...left } = b; return left;   // no record says anything of it any more: no longer kept
+    });
+    const still = msg.content.filter((b) => b && b.late).length;
+    if (!still) this._latePics.delete(key);
+    if (changed) this._emit({ op: 'edit', id: msg.id, fields: { content: msg.content, status: msg.status || 'complete' } });
+    return still;
   }
   /** unit 3: a word on one message's act came (its end state, or the wrapper's refusal) — the door's pending press is answered. */
   _noteAct(msgId) { const id = String(msgId || ''); if (!id) return; if (!this._acts) this._acts = new Map(); this._acts.set(id, (this._acts.get(id) || 0) + 1); }
@@ -2768,10 +2796,7 @@ class MessageManager extends MessageWindow {
 
       const normalizedContent = textBlocks.map(b => {
         if (b.type === 'text') return { type: 'text', text: b.text || '' };
-        // a copy's picture whose kept file is gone (lane claude-steer-inject r5, src/session-store.js resolveKept): a reference
-        // the renderer draws as a placeholder that says so
-        if (b.type === 'image' && b.source?.type === 'kept') return { type: 'image', mediaType: b.source.media_type || 'image/png', data: '', gone: true, ...(b.source.bytes ? { bytes: b.source.bytes } : {}) };
-        if (b.type === 'image') return { type: 'image', mediaType: b.source?.media_type || 'image/png', data: b.source?.data || '' };
+        if (b.type === 'image') return pictureBlock(b);
         return null;
       }).filter(Boolean);
 
@@ -2876,7 +2901,7 @@ class MessageManager extends MessageWindow {
       if (!msg.typed && shellSaid(u.text) !== null) msg.startsTurn = false;   // …nor for what a line in the terminal's shell said (the line is the turn)
       // THE BUBBLE'S IDENTITY (2.369.354): a frame the wrapper holds names this msgId in its queue row — stamped ON the
       // message (the client joins its chip by it; a server-only map is not an identity it can see), the acp/codex stamp
-      if (raw._fromWebui && raw.msgId) { msg.webuiMsgId = String(raw.msgId); this.userMessageIds.set(String(raw.msgId), msg.id); }
+      if (raw._fromWebui && raw.msgId) { msg.webuiMsgId = String(raw.msgId); this.userMessageIds.set(String(raw.msgId), msg.id); if (normalizedContent.some((b) => b.late)) this._latePics.add(String(raw.msgId)); }
       // B-5a4d's root: a copy the history read's drawer marked NOT DELIVERED (src/handed-records.js — from the conversation's handed
       // record, never from a buffer: the buffer carries no marked copy) is drawn with that chip at every rebuild
       if (raw.webui_copy && raw.undelivered && raw.msgId) this._stampQueueChip(String(raw.msgId), 'undelivered', false);

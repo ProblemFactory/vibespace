@@ -34,15 +34,24 @@
 // THE ONE WINDOW, said: between the second look (an lstat) and the removal (an unlink BY NAME) is one await; a rename into that name
 // in it would be removed. For a file that goes the transcript is already gone everywhere this machine looks, so no CLI here can
 // resume that conversation to write it again.
+// THE PICTURES BESIDE THE RECORDS (row B-3a40, 主开发 r18376): `<conversation id>.img/<sha>.<ext>`, which the records name (data/bin/chat-wrapper.js gives
+// the name and takes it away with the record that is finished). With a conversation's file its folder goes too. And one pass of their own, behind the first
+// (sweepPictures), takes what no wrapper came back for: a picture that no unfinished record of its file names, older than a day; and past PICTURES_ALL_MAX over all
+// conversations the oldest. Never one of a live session's conversation, never where the record's file could not be read (it may name any of them), never a
+// name that is not the wrapper's own, a link or a folder.
 // Off the loop: fs.promises only — ONE pass, 30 s after the start, beside the aged wrapper-files sweep (server.js).
 const fsp = require('fs').promises;
 const path = require('path');
 const os = require('os');
-const { DIRNAME, FILE_MAX } = require('../handed-records.js');
+const { DIRNAME, FILE_MAX, isOpen } = require('../handed-records.js');
 
 const AGE_MS = 7 * 86400000;                       // the wrapper files' age (server.js hands its own cutoff)
 const FILE_RE = /^(.+?)\.json(-torn|\.\d+\.tmp)?$/;  // the wrapper's own names: <id>.json, its torn copy, its temp
 const RECORD_RE = /^(.+)\.json(\.stopped|\.orphan)?$/;
+const PICTURES_RE = /^(.+)\.img$/;                  // a conversation's pictures' folder
+const PICTURE_RE = /^([0-9a-f]{32})\.(?:png|jpg|gif|webp|bin)(?:\.\d+\.tmp)?$/;   // …and the wrapper's own names in it: the picture, its temp
+const PICTURE_AGE_MS = 86400000;                   // younger than this one stays though nothing names it: its record may be on its way
+const PICTURES_ALL_MAX = 512 * 1024 * 1024;        // all of them together, as the pictures of the boxes have it (src/server/draft-pictures.js)
 const SAY_MAX = 12;                                 // the names said in one line
 
 /** what the live sessions name: each one's hub id, its conversation id, its fork chain */
@@ -137,7 +146,7 @@ async function sweep({ buffersDir, metaDir, cutoff = Date.now() - AGE_MS, config
     // looked at again just before it goes: the same file (no write since), its conversation still not live
     let now = null; try { now = await fsp.lstat(path.join(dir, a.name)); } catch { continue; }
     if (!same(a.st, now) || liveNames(activeSessions).has(a.id)) { out.kept++; continue; }
-    try { await fsp.unlink(path.join(dir, a.name)); out.removed.push(a.name); }
+    try { await fsp.unlink(path.join(dir, a.name)); out.removed.push(a.name); if (a.name === a.base + '.json') await dropPictures(dir, a.base, () => true); }
     catch (e) { out.kept++; if (!(e && e.code === 'ENOENT')) log(`the handed file of ${a.id} could not be removed (${(e && e.code) || 'an error with no code'})`); }
   }
   out.kept += aged.length - left.length;
@@ -145,4 +154,42 @@ async function sweep({ buffersDir, metaDir, cutoff = Date.now() - AGE_MS, config
   return out;
 }
 
-module.exports = { sweep, liveNames, AGE_MS, FILE_RE, RECORD_RE };
+/** the pictures of one conversation, by the wrapper's own names → [{ name, sha, size, at }] (the plain files alone; [] where there is no folder) */
+async function picturesOf(dir, base) {
+  const rows = []; let names = [];
+  try { if (!(await fsp.lstat(path.join(dir, base + '.img'))).isDirectory()) return rows; names = await fsp.readdir(path.join(dir, base + '.img')); } catch { return rows; }
+  for (const name of names) {
+    const m = PICTURE_RE.exec(name); if (!m) continue;
+    try { const st = await fsp.lstat(path.join(dir, base + '.img', name)); if (st.isFile()) rows.push({ base, name, sha: m[1], size: st.size, at: st.mtimeMs }); } catch { }
+  }
+  return rows;
+}
+const dropPicture = (dir, p) => fsp.unlink(path.join(dir, p.base + '.img', p.name)).then(() => true, () => false);
+/** …those `goes` says yes to are removed, and the folder where nothing is left in it → { went, stays } */
+async function dropPictures(dir, base, goes) {
+  const went = [], stays = [];
+  for (const p of await picturesOf(dir, base)) (goes(p) && await dropPicture(dir, p) ? went : stays).push(p);
+  if (!stays.length) await fsp.rmdir(path.join(dir, base + '.img')).catch(() => { });   // (one that holds anything else is refused, and stays)
+  return { went, stays };
+}
+/** THE PICTURES NOBODY CAME BACK FOR → { removed: n, bytes } */
+async function sweepPictures({ buffersDir, activeSessions = new Map(), now = Date.now(), allMax = PICTURES_ALL_MAX, log = (m) => console.log('[handed] ' + m) } = {}) {
+  const out = { removed: 0, bytes: 0 }, dir = path.join(buffersDir || '', DIRNAME), kept = []; let names = [], unread = 0;   // (unread: the bytes beside a file that could not be read: counted, never taken)
+  if (!buffersDir) return out;
+  try { names = await fsp.readdir(dir); } catch { return out; }
+  const lives = (base) => liveNames(activeSessions).has(idOfName(base)), count = (rows) => { for (const p of rows) { out.removed++; out.bytes += p.size; } };
+  for (const name of names) {
+    const base = (PICTURES_RE.exec(name) || [])[1]; if (!base) continue;
+    if (lives(base)) { kept.push(...await picturesOf(dir, base)); continue; }
+    let text = null;   // what the open records of its file say ('': there is no file); null = not known
+    try { const f = path.join(dir, base + '.json'), st = await fsp.lstat(f); if (st.isFile() && st.size <= FILE_MAX) text = JSON.parse(await fsp.readFile(f, 'utf8')).frames.filter((r) => r && isOpen(r)).map((r) => r.copy).join('\n'); } catch (e) { if (e && e.code === 'ENOENT') text = ''; }
+    const { went, stays } = await dropPictures(dir, base, (p) => text !== null && !text.includes(p.sha) && now - p.at > PICTURE_AGE_MS && !lives(base));
+    count(went); if (text !== null) kept.push(...stays); else unread += stays.reduce((a, p) => a + p.size, 0);
+  }
+  const unnamed = out.removed; let sum = kept.reduce((a, p) => a + p.size, unread);
+  for (const p of kept.sort((a, b) => a.at - b.at)) { if (sum <= allMax) break; if (lives(p.base) || !(await dropPicture(dir, p))) continue; sum -= p.size; count([p]); }
+  if (out.removed) log(`${out.removed} picture(s) beside the records removed (${Math.round(out.bytes / 1048576)} MB): ${unnamed} no record names${out.removed > unnamed ? `, ${out.removed - unnamed} the oldest past ${Math.round(allMax / 1048576)} MB over all conversations (their cards say «no longer kept»)` : ''}`);
+  return out;
+}
+
+module.exports = { sweep, sweepPictures, liveNames, AGE_MS, PICTURES_ALL_MAX, FILE_RE, RECORD_RE };

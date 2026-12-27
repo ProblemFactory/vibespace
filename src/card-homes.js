@@ -57,7 +57,7 @@ const STORES = Object.freeze({
   passkeys: store({ at: "the passkey watch's asks", by: 'src/server/browser-dialogs.js', keeps: 64, unit: 'asks of the whole hub, the closed ones dropped past it', restart: false }),
   lost: store({ at: 'data/writes-lost.json', by: 'src/server/writes-lost.js', keeps: 8, unit: 'records', restart: true }),
   cleared: store({ at: 'data/cleared-lines.json', by: 'src/server/cleared-line.js', keeps: 2000, unit: 'lines of the whole hub, one a conversation; those noted first dropped past it', restart: true }),
-  handed: store({ at: 'handed/<conversation>.json', by: 'data/bin/chat-wrapper.js', keeps: 50, unit: 'records, 8 MiB a file; one past 2 MiB keeps its words and loses its pictures', restart: true, ids: true }),
+  handed: store({ at: 'handed/<conversation>.json', by: 'data/bin/chat-wrapper.js', keeps: 50, unit: 'records, 8 MiB a file; their pictures beside it, 64 MiB a conversation, the oldest first (one that got no place there stays in its record up to 2 MiB)', restart: true, ids: true }),
 });
 
 const file = (kind, is, from, id, more = {}) => Object.freeze({ kind, is, home: 'file', from: Object.freeze(from), id, ...more });

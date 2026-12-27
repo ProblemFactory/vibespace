@@ -5052,6 +5052,8 @@ export default {
   "You removed this message — it was never delivered; it goes when the conversation is opened again": "你移除了这条消息 —— 它从未送达；再次打开对话时它会消失",
   "Send again": "重新发送",
   "undelivered::Dismiss": "移除",
+  "The picture could not be read just now": "这张图片刚才没能读出来",
+  "The picture could not be read just now, so nothing was sent": "这张图片刚才没能读出来，所以什么都没有发送",
   "Sent again, but without {n} picture(s) it carried: they are no longer kept. Attach them again": "已重新发送，但它带的 {n} 张图片没有一起发送：已经不再保留，请重新附上",
   "No answer yet — nothing is known to have happened; press again": "还没有回应 —— 不知道是否已执行；请再按一次",
   "Only a press on this page can do that": "只有在这个页面上按下才能执行",

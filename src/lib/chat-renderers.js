@@ -1255,7 +1255,7 @@ class ChatRenderers {
       // wrapper + zoom as the tool cards; the data: URL stays (small, no path on disk)
       // a picture the copy of a mid-turn message named whose kept file is gone (lane claude-steer-inject r5): the placeholder
       // SAYS so — never nothing, never a broken image
-      if (b.type === 'image' && b.gone) return `<div class="chat-media chat-media-gone">${UI_ICONS.image} <span>${escHtml(t('Picture no longer kept'))}</span>${b.bytes ? ` <span class="chat-media-meta">${escHtml(t('{n} KB', { n: Math.max(1, Math.round(b.bytes / 1024)) }))}</span>` : ''}</div>`;
+      if (b.type === 'image' && b.gone) return `<div class="chat-media chat-media-gone">${UI_ICONS.image} <span>${escHtml(b.late ? t('The picture could not be read just now') : t('Picture no longer kept'))}</span>${b.bytes ? ` <span class="chat-media-meta">${escHtml(t('{n} KB', { n: Math.max(1, Math.round(b.bytes / 1024)) }))}</span>` : ''}</div>`;
       if (b.type === 'image') return imageMediaHtml({ dataUrl: `data:${b.mediaType || 'image/png'};base64,${b.data}`, mediaType: b.mediaType || 'image/png', name: t('Image') });
       return '';
     }).join('');

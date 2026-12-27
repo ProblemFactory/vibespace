@@ -137,8 +137,9 @@ WD.section('㉗');
   ok(timesIn(capA, words('mU3-old')) === 1 && refA['mU3-new2'] === 'already-resent' && !recA.has('mU3-new2') && refA['mU3-new3'] === 'not-undelivered' && timesIn(capA, words('mU3-landed')) === 0,
     'ONCE: the words reached the CLI once — a second press is refused by the record («already-resent», nothing written, nothing sent), and a press for a record that is not «not delivered» is dropped, refused by name', { refA, cli: timesIn(capA, words('mU3-old')) });
   const lineA = capOf(capA).split('\n').find((l) => l.includes(words('mU3-old'))) || '';
-  ok(lineA.includes(PNG) && !lineA.includes('webui_resend_of') && String(recA.get('mU3-new')?.copy).includes(PNG),
-    'row B-1e68: the picture reaches the CLI in the same frame as its words, and the new message\'s own record carries it — a second end of the CLI loses neither', { cli: lineA.includes(PNG), copy: String(recA.get('mU3-new')?.copy).slice(0, 200) });
+  const refN = (() => { try { return JSON.parse(recA.get('mU3-new').copy).message.content.find((b) => b.type === 'image').source; } catch { return {}; } })(), besideA = (() => { try { return fs.readFileSync(path.join(cA.buffers, 'handed', cA.conv + '.img', `${refN.sha}.${refN.ext}`)).toString('base64'); } catch { return null; } })();   // row B-3a40: the record names its file, which lies beside it
+  ok(lineA.includes(PNG) && !lineA.includes('webui_resend_of') && refN.type === 'kept' && besideA === PNG,
+    'row B-1e68: the picture reaches the CLI in the same frame as its words, and the new message\'s own record has it — a second end of the CLI loses neither', { cli: lineA.includes(PNG), ref: refN, beside: besideA });
   await stop(wA);
 
   // (b) THE KILL HELD IN THE WINDOW between the one write and the hand-over (a scene copy: a FIFO read nobody writes — a hold, never a clock)

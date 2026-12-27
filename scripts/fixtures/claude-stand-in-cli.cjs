@@ -116,6 +116,10 @@
 //   ended CLI's pipe inside a kill's restart; `WALLED-`: an interrupt read while it runs finds the turn ALREADY ended on its own wall (its
 //   walled result first, then the interrupt's answer); $STAND_IN_DIE_ON_RESTART=1: a start after the first (its start log has one before
 //   it) ends on its first user frame, before any init — a new CLI that starts and ends at once
+//   $STAND_IN_RESET_FILE  (row B-3a40, scripts/test-record-pictures.mjs) a FILE: once it exists, holding {"id": <a conversation id>}, this program goes on
+//                       with that conversation, whatever runs: it says `conversation_reset` (as the real 2.1.358 does at a clear: the new id, the one
+//                       it leaves in session_id) and every line behind it speaks for the new one. {"id": …, "quiet": true}: no such line, the next
+//                       init alone names it (a build that says none). The file is taken away once it is read
 // Used by scripts/test-queue-putback.mjs §6, scripts/test-queue-steer.mjs ⑯, scripts/test-claude-steer.mjs §8, scripts/test-claude-steer-chrome.mjs and scripts/test-turn-carry.mjs.
 // Never a vendor call: no network at all.
 const fs = require('fs');
@@ -165,7 +169,7 @@ const ANSWER_CONTROLS = process.env.STAND_IN_ANSWER_CONTROLS === '1';
 const REFUSE_MODES = String(process.env.STAND_IN_REFUSE_MODES || '').split(',').filter(Boolean);
 const DEAF = process.env.STAND_IN_DEAF === '1';
 const argAfter = (flag) => { const i = argv.indexOf(flag); return i >= 0 && argv[i + 1] ? argv[i + 1] : null; };
-const SID = argAfter('--session-id') || argAfter('--resume') || '00000000-0000-4000-8000-00000000c0de';
+let SID = argAfter('--session-id') || argAfter('--resume') || '00000000-0000-4000-8000-00000000c0de';
 const out = (o) => process.stdout.write(JSON.stringify(o) + '\n');
 let busy = null;
 const queued = [];
@@ -359,6 +363,12 @@ function begin(f, { follow = false } = {}) {
   busy.timer = setTimeout(() => { if (!busy.answered) say('reply: ' + text); end('success'); }, follow ? FOLLOW_MS : (/LONG-/.test(text) ? LONG_MS : 5));
 }
 if (process.env.STAND_IN_BOOT_INIT === '1') out({ type: 'system', subtype: 'init', session_id: SID, model: 'claude-sonnet-4-5', cwd: process.cwd(), tools: [], permissionMode: 'default', claude_code_version: CLI_VERSION });
+const RESET_FILE = process.env.STAND_IN_RESET_FILE || '';
+if (RESET_FILE) setInterval(() => {
+  let to = null; try { to = JSON.parse(fs.readFileSync(RESET_FILE, 'utf8')); fs.unlinkSync(RESET_FILE); } catch { return; }
+  const from = SID; SID = to.id;
+  if (!to.quiet) out({ type: 'conversation_reset', new_conversation_id: to.id, trigger: 'clear', session_id: from, uuid: 'reset-stand-in-' + turnSeq, timestamp: new Date().toISOString() });
+}, 20).unref();
 let buf = '';
 process.stdin.setEncoding('utf8');
 process.stdin.on('data', (d) => { buf += d; readLines(); });
