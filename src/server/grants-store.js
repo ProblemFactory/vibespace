@@ -702,6 +702,16 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
     for (const x of kept) (changes.length && file ? (line) => owedLines.push({ line }) : audit)({ at, by: String(by || 'user'), op: 'kept', ...x, except: { added: [], removed: [] }, note: `it leaves group:${String(id)} out and is marked by the vault: left as it is`, why: WHY });
     return { ok: true, changed: changes.map((c) => ({ door: c.line.door, resource: c.line.resource })), kept };
   };
+  /** row B-5418: WHOEVER IS TAKEN OUT OF A TEAM leaves its shares behind (`keys`: conversations), every door in ONE write, by the PURE rule GM.withoutShares; each row that changed has its broadcast, its audit line and its
+   *  listeners' call, `why: 'left-team'`. → {ok:true, changed:[{door, resource}]} | a refusal (nothing written: they give nothing all the same while that one is out) */
+  api.dropShares = (team, keys, by = 'user') => {
+    if (owed) return owedRefusal();
+    if (unreadable) return { ok: false, code: 'store_unreadable', error: `${unreadable} — repair or move it aside first; nothing was written` };
+    const at = now(), changes = [], WHY = 'left-team';
+    for (const [k, r] of rows) { const next = GM.withoutShares(r, String(team), keys); if (next === r) continue; changes.push({ k, next, line: { at, by: String(by || 'user'), op: next ? 'set' : 'remove', door: r.door, resource: r.resource, to: { added: [], removed: diff(keysOf(r.to), keysOf(next && next.to)).removed.map((x) => redactSecrets(String(x)).text) }, except: { added: [], removed: [] }, why: WHY, group: String(team) } }); }
+    if (changes.length) land(changes);
+    return { ok: true, changed: changes.map((c) => ({ door: c.line.door, resource: c.line.resource })) };
+  };
   api.onChange = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
   api.flush = () => { api.landNow('grants.json, a flush'); };   // (at a stop the writer's own exit pass writes it: rank 0)
   api.sync = sync;

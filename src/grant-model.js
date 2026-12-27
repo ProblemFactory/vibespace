@@ -1071,6 +1071,13 @@ function withoutGroup(row, id, side, { at = 0 } = {}) {
   const holds = next.to.length || (next.except || []).length || next.rule || (next.blocks && next.blocks.length) || next.cleared;
   return { row: holds ? next : null, gone, kept: 0 };
 }
+/** row B-5418: WHOEVER WAS TAKEN OUT OF A TEAM (`keys`: conversations) LEAVES ITS SHARES BEHIND — `row` without what somebody of `team` lets one of them use, and what one of them lets somebody use; the same row where there is none.
+ *  It gave nothing from the moment that one was out; without this, coming back would bring back a right that nobody gives any more. A row of a key is its receiver's, never a share's alone */
+function withoutShares(row, team, keys) {
+  const n = normRow(row), out = new Set((keys || []).map(String)); if (!n.ok || !out.size) return row;
+  const is = (e) => !!e && e.kind === 'member' && e.team === team && (out.has(e.key) || out.has(e.from)); if (!Array.isArray(row.to) || !row.to.some(is)) return row;
+  const next = { ...row, to: row.to.filter((e) => !is(e)) }; return next.to.length || (next.except || []).length || next.rule || (next.blocks && next.blocks.length) || next.cleared ? next : null;
+}
 // ── a write that did not reach the disk ──────────────────────────────────────
 /** B-574d (主开发 r17398): HOW TWO SETTINGS OF ONE ENTRY MEET — every field of ENTRY_FIELDS, by what it lets the member do. `order`: from
  *  the narrowest up (`absent`: what no word means at its door) · `least`: the smaller number · 'both': what stands in both lists ·
@@ -1468,7 +1475,7 @@ const LEGACY = Object.freeze({
 module.exports = {
   LINEAGE_WORDS, KEPT_WORDS, KEPT_LINE, lineageWords, archivedWords, unreadWhy, readingWords, READING_WORDS,   // the chain's cure (B)
   COPY_WORDS, copyWords,   // row B-f7b2
-  markOut, markReading, markNot, notForThis, keptAny, keptUnder, channelThings, groupsAt, thingOf, holdsMark, splitGroups, livingOf, leaversOf, stillReading, settledOf, readEnds, groupsAsNow,   // B-96a4: an archived Task Group in a caller's lists
+  markOut, markReading, markNot, notForThis, keptAny, keptUnder, channelThings, groupsAt, thingOf, holdsMark, splitGroups, livingOf, leaversOf, withoutShares, stillReading, settledOf, readEnds, groupsAsNow,   // B-96a4: an archived Task Group in a caller's lists
   DOORS, PRINCIPAL_KINDS, TEAM_KINDS, TEAM_DOORS, ofTeam, placeOf, WORKED_WORDS, meetEntry, widestOf, saysOf, REFUSALS, WRITE_REFUSALS, LIST_MAX, ENTRY_FIELDS, GROUP_ID_RE, CONVERSATION_KEY_RE, PEER_LINK_RE, PEER_OF, RESOURCE_SHAPES, resourceShapeOk, HOST_TOKEN_RE, HOSTS_MAX, hostListOf, PUBLIC_SUFFIXES, COMMANDS_MAX, commandListOf, commandKeyOf, scopeListOf,
   rowFieldsOf, blobOf, BLOB_MAX,   // lane lg-group-parents B-526c: what a channel row carries
   API_WINDOW_CLASSES, apiWindowsOf,   // r5730 / r5731: a conversation's hour windows on a channel-api entry

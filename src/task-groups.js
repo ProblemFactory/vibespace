@@ -3732,6 +3732,7 @@ class TaskGroupManager {
     }
     if (patch.archived !== undefined) t.archived = !!patch.archived;
     if (patch.objective !== undefined) t.objective = String(patch.objective || '').slice(0, CAPS.objective);
+    const before = members && TR.isTeam(t) ? t.sessions || [] : [], out = before.filter((k) => !members.some((x) => sameConversation(x, k)));   // row B-5418: who leaves the team by this write
     if (members) { t.sessions = members; this._setLeft(t, membersLeft); this._archRebound(t.sessions); }
     // lane task-group-context: the table is written whole (`ctx`); the old fields still edit it, as the rows they mean
     // (folders = exactly these 自动发现会话 folders, contextDir = this 记笔记 folder / null = none)
@@ -3816,6 +3817,7 @@ class TaskGroupManager {
     if (ctxChanged) t.ctxUpdatedAt = t.updatedAt;
     this._save();
     const noticeIds = [...new Set([...touched, ...ancMoved, ...(patch.archived === false ? this._withAbove(t).slice(1) : [])])];
+    if (out.length) this._sharesEnd(id, out);
     this._notify(noticeIds.length ? [id, ...noticeIds] : id);   // the chain's cure (E, the U4 should + its read): every descendant touched, and the old and new ancestors, named in the notice
     return this._out(t);
   }
@@ -3939,6 +3941,13 @@ class TaskGroupManager {
     let why = null; try { const r = this._grants().dropGroup(String(id), 'except', 'user'); if (!r.ok) why = r.code || 'refused'; } catch (e) { why = (e && (e.code || e.name)) || 'an error'; }
     if (why) console.warn(`[tasks] ${id} is deleted; the places that leave it out still name it (${why}) — they leave out nobody`);
   }
+  /** row B-5418: whoever was taken out of a team leaves behind what was shared with it there, and what it shared: it gave nothing from then on, and comes back to nothing (one that the archive took out is only away). A store that cannot
+   *  take it now keeps them, and says so here: they give nothing while that one is out, and the page of the thing names each with its own press */
+  _sharesEnd(id, keys) {
+    const t = this._state.tasks[id], out = t && TR.isTeam(t) ? keys.map((k) => GM.keyFromSessionKey(String(k))).filter(Boolean) : []; if (!out.length) return;
+    let why = null; try { const g = this._grants(), r = g ? g.dropShares(String(id), out, 'user') : { ok: true }; if (!r.ok) why = r.code || 'refused'; } catch (e) { why = (e && (e.code || e.name)) || 'an error'; }
+    if (why) console.warn(`[tasks] ${id}: what was shared with ${out.length} that left it stays on the lists (${why}) — it gives nothing while they are out`);
+  }
   // Granular tag add/remove — atomic server-side so two clients binding
   // different sessions never clobber each other's sessions array.
   // row B-34bd: `by` says whose act it is — 'person' (the default), 'agent', and a START's own add, which lands once the conversation has
@@ -3998,7 +4007,7 @@ class TaskGroupManager {
       this._setLeft(t, left);
       t.updatedAt = at;
     }
-    if (changed.length && !dryRun) { this._save(); this._notify(changed); }
+    if (changed.length && !dryRun) { this._save(); if (by !== 'archive') for (const [g, out] of Object.entries(gone)) this._sharesEnd(g, out); this._notify(changed); }
     return { changed, gone };
   }
 

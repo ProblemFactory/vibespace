@@ -462,13 +462,14 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     audit({ keyId, subject, verb: 'key.undone', ok: false, code: 'not_landed', by: 'hub', note });
   }
   /** …the rows of a grant that did not reach grants.json, taken back there: the grant itself (it has no row of who may use it any more), or what was changed of one that stands, by the name of its act: the row that was
-   *  taken back held against the one that stands. (Whom a grant is for never changes: a use row whose «to» differs is one whose «this group only» does) */
+   *  taken back held against the one that stands. (Whom a grant is for never changes: a use row whose «to» differs is one whose «this group only» does, or one with a share more or less) */
   function rowsUndone(st, { door, resource, was, row }) {
     const g = db.grants.find((x) => x.id === resource); if (!g) return;
     const stands = st.rowsFor('automation-key-use', g.id).length > 0, use = door === 'automation-key-use';
     if (!stands) { undone(g.keyId, 'key.grant', { subject: g.subject, grant: g.id }); return; }
-    const of = (r, f) => ((r && r[f]) || []).map((e) => `${GM.principalKey(e)}${e.only === true ? ' only' : ''}`).sort().join('\n'), other = (f) => of(was, f) !== of(row, f);
-    if (other('to')) undone(g.keyId, use ? 'key.only' : 'key.reach', { subject: g.subject });
+    const of = (r, f, pick) => pick((r && r[f]) || []).map((e) => `${GM.principalKey(e)}${e.only === true ? ' only' : ''}`).sort().join('\n'), other = (f, pick = (l) => l) => of(was, f, pick) !== of(row, f, pick);
+    const shared = use && !other('to', (l) => l.filter((e) => !GM.ofTeam(e)));   // row B-5418: whoever is named stands as before: what was taken back is what somebody of a team lets another one use
+    if (other('to')) undone(g.keyId, use ? (shared ? 'key.share' : 'key.only') : 'key.reach', { subject: g.subject });
     if (!other('to') || (use && other('except'))) undone(g.keyId, 'key.except', { subject: g.subject });
   }
   function write(next, { quiet = false } = {}) {

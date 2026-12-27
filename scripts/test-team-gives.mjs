@@ -8,6 +8,7 @@
 //   ⑤ a member that lets nobody else use what it has
 //   ⑥ who takes back what: one's own shares, the lead all of them; a share goes with whoever gave it; a held browser goes at once
 //   ⑦ a write that does not reach the disk is answered as that
+//   ⑨ who is taken out of the team leaves its shares behind at every door, and comes back to none
 //   ⑧ PURE: who may share and who takes back (src/team-rights.js shares); the widest of several entries; the hosts of a vault's share
 // Run: node scripts/test-team-gives.mjs
 import { anchored } from './scratch.mjs';   // FIRST (B-ba47): the re-home before any of this suite's code
@@ -128,6 +129,20 @@ console.log('⑧ the rules by themselves');
   const S = (...l) => E({ scopes: l }), m = U.mergedScopes([S({ host: 'a.example', until: 500 }, { host: 'b.example', until: 90 }), S({ host: 'a.example' }, { kind: 'window', until: 900 }), S({ host: 'a.example', until: 700 })], 100).map((s) => [s.host, s.until]); ok(same(m, [['a.example', null]]), '⑧ of a vault entry each host once, by the one that ends last; what has ended and an hour of any run are not in it', m);
   // the vault's share says what the giver has, host by host
   const V = DOORS['vault-use'], END = Date.now() + 864e5; sealed.drop(SECRET); seals(conv('lead'), { hosts: [API] }); seals(conv('lead'), { hosts: [MORE], until: END }); must(await give('lead', 'one', wordAt(V)), 'a vault entry with two hosts'); const its = Object.fromEntries(U.scopesOf(real.rowsFor('vault-use', SECRET)[0].to.find((e) => e.kind === 'member')).map((s) => [s.host, s.until])); ok(same(its, { [API]: null, [MORE]: END }) && runs('one').ok && runs('one', MORE).ok, '⑧ a share of a vault entry has the hosts of whoever gives it, each with its own end, under the vault\'s mark', its);
+}
+console.log('⑨ who leaves the team');
+{
+  // what was shared with it and what it shared goes at every door, and it comes back to nothing; what the lead shares with another one stands
+  await none(); const ALL = [share('one', 'lead'), share('two', 'one'), share('two', 'lead')], STAYS = [GM.principalKey(share('two', 'lead'))], sharesAt = (d) => keysAt(d).filter((k) => k.startsWith('member:')), everywhere = () => Object.values(DOORS).map(sharesAt), whys = [], unhear = real.onChange((c) => whys.push(c.why));
+  const all = () => { for (const d of Object.values(DOORS)) put(d, [conv('lead'), ...ALL]); whys.length = 0; }, leaves = (w) => tasks.unbind(T, key(WHO[w])), comes = (w) => tasks.bind(T, key(WHO[w]));
+  all(); const first = await asked(B), stood = everywhere().every((l) => l.length === 3); leaves('one'); const gone = everywhere(), told = [...new Set(whys)], n = whys.length; comes('one'); const back = await asked(B);
+  ok(stood && same(first, is(IN, IN, IN)) && gone.every((l) => same(l, STAYS)) && same(told, ['left-team']) && n === Object.keys(DOORS).length && same(back, is(IN, NO, IN)), `⑨ a member that is taken out leaves its shares behind at all ${gone.length} doors, and put back it has none of them`, { gone, told, n, back });
+  all(); const it = tasks._sharesEnd; tasks._sharesEnd = () => { }; leaves('one'); const inert = await asked(B); comes('one'); const red = await asked(B); delete tasks._sharesEnd; ok(tasks._sharesEnd === it && same(inert, is(IN, NO, IN)) && same(red, is(IN, IN, IN)), '⑨ RED (they stay on the lists): nothing while it is out, and all of it again the day somebody puts it back', { inert, red });
+  all(); tasks.unbindKeys([key(WHO.two)], { by: 'archive' }); const away = [everywhere().every((l) => l.length === 3), await asked(B)]; comes('two'); ok(same(away, [true, is(IN, IN, NO)]) && same(await asked(B), is(IN, IN, IN)), '⑨ one that the archive takes out is only away: it finds what it had', away);
+  all(); tasks.update(T, { sessions: [key(WHO.lead), key(WHO.one)] }); const whole = everywhere(); comes('two'); ok(whole.every((l) => same(l, [GM.principalKey(share('one', 'lead'))])) && same(await asked(B), is(IN, IN, NO)), '⑨ …and so where the list of the team is written whole', whole);
+  // a store that takes nothing now: the member is out all the same, and what stays on the lists gives nothing
+  const drop = real.dropShares, said = [], warn = console.warn; all(); real.dropShares = () => ({ ok: false, code: 'store_unreadable' }); console.warn = (l) => said.push(l); try { leaves('one'); } finally { console.warn = warn; real.dropShares = drop; } const kept = [tasks.get(T).sessions.length, await asked(B), said.filter((l) => l.includes('store_unreadable') && l.includes('gives nothing')).length]; comes('one'); unhear();
+  ok(same(kept, [2, is(IN, NO, IN), 1]), '⑨ a store that takes nothing now: it is out, they give nothing, and the log says what stayed', kept); await none();
 }
 await finish();
 report();
