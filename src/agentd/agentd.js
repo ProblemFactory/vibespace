@@ -2803,8 +2803,8 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
       // ── row B-1c52: WHAT THE PROGRAMS OF THESE TERMINALS SAY OF THEMSELVES in that same file: working, waiting for the person, idle. One question for all that a hub shows, by their names alone; the answer (claude-lock-rule saysThere) a word, a kind and a time for each. A change is told by the push that
       // is there already (discovery-watch), and the hub asks. `saidAt`: this machine's clock as the answer goes out ──
       if (msg.op === 'claude-terminals-say') {
-        const LR = require('./../claude-lock-rule.js'), seen = path.join(os.homedir(), '.claude', 'sessions');
-        LR.saysThere(Array.isArray(msg.sids) ? msg.sids : [], { recOf: (sid) => OWN_ROOTS.heldFor(sid, linkHub), walk: claudeLocksWalk, mark: (name) => LR.markRoot(name, { home: process.env.HOME || os.homedir() }), watched: (dir) => !!this._discoWatch && dir === seen })
+        const LR = require('./../claude-lock-rule.js');
+        LR.saysThere(Array.isArray(msg.sids) ? msg.sids : [], { recOf: (sid) => OWN_ROOTS.heldFor(sid, linkHub), walk: claudeLocksWalk, mark: (name) => LR.markRoot(name, { home: process.env.HOME || os.homedir() }), watched: (dir) => !!(this._discoWatch && this._discoWatch.sees(dir)) })
           .catch(() => []).then((says) => mux.control({ op: 'claude-terminals-say-result', id: msg.id, saidAt: Date.now(), says }));
         return;
       }
@@ -2878,8 +2878,9 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
             const watches = [];
             // .codex/sessions joined in R4: rollout growth drives BOTH codex
             // discovery freshness and the push-triggered usage harvest
-            armWatches(WATCH, watches, [path.join(home, '.claude', 'sessions'), path.join(home, '.claude', 'projects'),   // every root at once: one budget, one walk
+            const [recordsWatch] = armWatches(WATCH, watches, [path.join(home, '.claude', 'sessions'), path.join(home, '.claude', 'projects'),   // every root at once: one budget, one walk
               path.join(process.env.CODEX_HOME || path.join(home, '.codex'), 'sessions')], kick, 'discovery-watch');
+            watches.sees = (dir) => dir === path.join(home, '.claude', 'sessions') && watches.includes(recordsWatch);   // row B-1c52: is a change there told by this? (That folder may not have been there yet as the link came up, or its watch was lost: the hub asks by itself then)
             watches.clearKick = () => { if (timer) { clearTimeout(timer); timer = null; } }; // its pending kick dies with the link (U1)
             this._discoWatch = watches;
           }

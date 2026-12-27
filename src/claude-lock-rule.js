@@ -192,10 +192,10 @@ function answersRead(v) {
   if (!Array.isArray(v)) return null;
   return new Map(v.filter((a) => a && Number.isInteger(a.pid) && TOKEN_RE.test(String(a.start))).map((a) => [`${a.pid} ${a.start}`, a]));
 }
-/** IS THAT PROGRAM STILL THERE, asked as the answer goes out (off the loop): the same number and the same start */
+/** IS THAT PROGRAM STILL THERE, asked as the answer goes out (off the loop): the same number and the same start → true · false · null: the kernel's table could not be read now (no more files may be opened), which is no end */
 async function stillThere(by, { readFile = (f) => require('fs').promises.readFile(f, 'utf8') } = {}) {
   if (!Array.isArray(by) || !Number.isInteger(by[0]) || !TOKEN_RE.test(String(by[1]))) return false;
-  try { const t = String(await readFile(`/proc/${by[0]}/stat`)), r = t.slice(t.lastIndexOf(')') + 2).split(' '); return 'l' + r[19] === by[1] && r[0] !== 'Z' && r[0] !== 'X'; } catch { return false; }
+  try { const t = String(await readFile(`/proc/${by[0]}/stat`)), r = t.slice(t.lastIndexOf(')') + 2).split(' '); return 'l' + r[19] === by[1] && r[0] !== 'Z' && r[0] !== 'X'; } catch (e) { return !e || !e.code || e.code === 'ENOENT' || e.code === 'ESRCH' ? false : null; }
 }
 /** WHAT CROSSES THE LINK, whatever stands behind it: { state, cid (that conversation: `id` is the request's own number there), since, began, bornAt?, why?, at?, readAt?, answered?, parent?, firstAt?, openedAt }. `state` 'own' · 'ambiguous' · 'unread' · 'none' · 'no-procfs' (nobody can tell on this machine) · 'not-held' (this agent opened no terminal of
  *  that name, or holds it no more); `since` = when its program went on with this id (a clear, a branch), null: it started with it; `began` = did that conversation begin in this terminal, null: not known (`why`); `bornAt` = when its file was
@@ -226,7 +226,8 @@ async function markRoot(sid, { home, readFile = readNow, madeAt = madeNow } = {}
   if (typeof p !== 'string') return { state: 'unread' };
   const [pid, start, then] = p.split('\n'), n = Number(pid), now = (boot || '').trim(); if (/^u./.test(start || '')) return { state: 'no-procfs' };
   if (!Number.isInteger(n) || n <= 1 || !TOKEN_RE.test(start || '')) return { state: 'unread' };
-  if ((then && now && then !== now) || !(await stillThere([n, start], { readFile }))) return { state: 'none' };
+  const up = await stillThere([n, start], { readFile }); if ((then && now && then !== now) || up === false) return { state: 'none' };
+  if (up === null) return { state: 'unread' };
   return made > 0 ? { root: { pid: n, start }, openedAt: Math.floor(made) - 1000 } : { state: 'unread' };
 }
 /** …and of any terminal in the agent's table: a way back (`kept`: the name of its holder's mark, an earlier window's where this one went back into its program) is looked up at each question until its mark told it, and has its birth from then on → { birth } · { state } */
@@ -263,7 +264,7 @@ async function answerFor(rec, { walk, mark = null, platform = process.platform, 
   const a = all && all.get(key);
   if (!a) return say({ state: 'unread' });
   if (a.state !== 'own') return say(a);
-  if (!(await still(a.by))) return say({ state: 'none' });
+  const up = await still(a.by); if (!up) return say({ state: up === null ? 'unread' : 'none' });
   const said = say(a); if (said.state === 'own' && typeof a.dir === 'string') rec.prog = { pid: a.by[0], start: a.by[1], dir: a.dir };   // (kept for saysThere: whose record is read there)
   return said;
 }
@@ -272,38 +273,44 @@ async function answerFor(rec, { walk, mark = null, platform = process.platform, 
  * WHAT THE PROGRAM OF EACH OF THESE TERMINALS SAYS OF ITSELF: it works, waits for the person, or stands idle (row B-1c52; the words and their table are src/terminal-says.js, on both sides of the link). `sids` = names of terminals, `recOf(sid)` = the agent's record of one that a link of the asking hub
  * opened → [{ sid, state, is?, kind?, at?, told? }], in the same order: `state` as in answerOf; `is`, `kind`, `at` = the word, for what it waits and when it was written, by this machine's clock (none of them: the program says nothing that is known); `told` = is that program's folder watched here, so that
  * the hub hears of its next change («something changed», discovery-watch): false = it asks by itself now and then. No path, no number, no conversation's id.
- *  · WHICH PROGRAM is a terminal's own is the walk's answer (answerFor), kept in its record for as long as that program lives: each question from then on reads that one small file and asks the kernel beside it whose it is, and no child is started. One that is not known is walked for by SEEK_MS.
- *  · A STORAGE THAT HANGS holds one read of this process and no more: until that one is home every answer is «unread».
+ *  · WHICH PROGRAM is a terminal's own is the walk's answer (answerFor), kept in its record for as long as that program lives: each question from then on reads that one small file and asks the kernel beside it whose it is, and no child is started. Those that are not known are walked for together, by
+ *    SEEK_MS, and the question waits for that walk SEEK_WAIT_MS at most: the others' words do not wait for it, and what it finds is said at the next question. Nobody has looked yet = «unread», never «none».
+ *  · A STORAGE THAT HANGS (the records' folder, or the marks of terminals that came back) holds one read of this process and no more: the question that waited for it READ_MS asks for no other, and until that read is home every answer is «unread».
  */
-const SAYS_MAX = 250, SEEK_MS = [5000, 5000, 10000, 30000, 60000], READ_MS = 3000;
-let out = null;   // the one read of a record that is under way
+const SAYS_MAX = 250, SEEK_MS = [5000, 5000, 10000, 30000, 60000], SEEK_WAIT_MS = 2000, READ_MS = 3000;
+let out = null;   // the one read that is under way
+/** one thing at a time → what `work` answers · undefined: not within READ_MS */
 async function readAlone(work, { later = setTimeout, drop = clearTimeout } = {}) {
   let t = null; const over = new Promise((r) => { t = later(() => r('over'), READ_MS); });
   try {
     while (out) if ((await Promise.race([out, over])) === 'over') return undefined;
-    const mine = out = Promise.resolve().then(work).catch(() => undefined).finally(() => { if (out === mine) out = null; }), v = await Promise.race([mine, over]);
+    const mine = out = Promise.resolve().then(work).catch(() => null).finally(() => { if (out === mine) out = null; }), v = await Promise.race([mine, over]);
     return v === 'over' ? undefined : v;
   } finally { drop(t); }
 }
 async function recordAt({ dir, pid }, fsp) {
   try { const fp = path.join(dir, `${pid}.json`), st = await fsp.stat(fp); return st.isFile() && st.size <= LOCK_BYTES ? JSON.parse(await fsp.readFile(fp, 'utf8')) : null; } catch { return null; }
 }
-async function saysThere(sids, { recOf, walk, mark = null, watched = () => false, platform = process.platform, still = stillThere, fsp = require('fs').promises, now = Date.now, later, drop } = {}) {
-  const { saysOf } = require('./terminal-says.js'), all = sids.filter((x) => typeof x === 'string').slice(0, SAYS_MAX), rows = [];
-  for (const sid of all) { const rec = recOf(sid); if (rec) rec.askedAt = now(); }   // (one walk for all that are asked about in one question)
-  for (const sid of all) {
-    const rec = recOf(sid), say = (state, more = {}) => rows.push({ sid, state, ...more }); if (!rec) { say('not-held'); continue; }
-    if (rec.prog && !(await still([rec.prog.pid, rec.prog.start]))) { rec.prog = null; rec.sought = null; }
-    if (!rec.prog) {
-      const n = rec.sought || (rec.sought = { n: 0, at: 0, state: 'none' });
-      if (!n.n || now() - n.at >= SEEK_MS[Math.min(n.n, SEEK_MS.length) - 1]) { n.n++; n.at = now(); n.state = (await answerFor(rec, { walk, mark, platform, still, now })).state; }
-      if (!rec.prog) { say(n.state === 'own' ? 'unread' : n.state); continue; }
-      rec.sought = null;
-    }
-    const p = rec.prog, told = !!watched(p.dir), l = await readAlone(() => recordAt(p, fsp), { later, drop });
-    if (!(await still([p.pid, p.start]))) say('none'); else if (l == null) say('unread', { told }); else say('own', { ...saysOf(l, { pid: p.pid, start: p.start.slice(1) }), told });   // (its file is gone, or half of it is there, and the program lives: not read, which is no end of a wait)
+async function saysThere(sids, { recOf, walk, mark = null, watched = () => false, platform = process.platform, still = stillThere, fsp = require('fs').promises, now = Date.now, later = setTimeout, drop = clearTimeout } = {}) {
+  const { saysOf } = require('./terminal-says.js'), all = [...new Set(sids.filter((x) => typeof x === 'string'))].slice(0, SAYS_MAX).map((sid) => ({ sid, rec: recOf(sid) })), mine = all.filter((x) => x.rec), rows = [];
+  let hangs = false; const one = async (work) => { const v = hangs ? undefined : await readAlone(work, { later, drop }); if (v === undefined) hangs = true; return v; };
+  const ended = (rec) => { rec.prog = null; rec.sought = { n: 0, at: 0, state: 'none', busy: false }; };
+  for (const { rec } of mine) if (rec.prog && (await still([rec.prog.pid, rec.prog.start])) === false) ended(rec);
+  // whose program is not known: one walk for all of them (its list is made of who was asked about, `askedAt`, and has a root by then)
+  const due = mine.map((x) => x.rec).filter((rec) => { if (rec.prog) return false; const n = rec.sought || (rec.sought = { n: 0, at: 0, state: 'unread', busy: false }), t = now(); return !n.busy && (!n.n || t < n.at || t - n.at >= SEEK_MS[Math.min(n.n, SEEK_MS.length) - 1]); });
+  if (due.length) {
+    for (const rec of due) { rec.askedAt = rec.sought.at = now(); rec.sought.n++; rec.sought.busy = true; }
+    const roots = Promise.all(due.map((rec) => (mark && rec.kept && !rec.birth ? one(() => mark(rec.kept)) : null)));
+    const sought = Promise.all(due.map(async (rec, i) => { const n = rec.sought; try { const m = (await roots)[i] || { state: 'unread' }; n.state = (await answerFor(rec, { walk, mark: mark && (async () => m), platform, still, now })).state; } catch { n.state = 'unread'; } finally { n.busy = false; } }));
+    let t = null; await Promise.race([sought, new Promise((r) => { t = later(r, SEEK_WAIT_MS); })]); drop(t);
+  }
+  for (const { sid, rec } of all) {
+    const say = (state, more = {}) => rows.push({ sid, state, ...more }), p = rec && rec.prog; if (!rec) { say('not-held'); continue; }
+    if (!p) { say(!rec.sought || rec.sought.state === 'own' ? 'unread' : rec.sought.state); continue; }
+    const told = !!watched(p.dir), l = await one(() => recordAt(p, fsp)), up = await still([p.pid, p.start]);
+    if (up === false) { ended(rec); say('none'); } else if (!l || !up) say('unread', { told }); else { rec.sought = null; say('own', { ...saysOf(l, { pid: p.pid, start: p.start.slice(1) }), told }); }   // (its file is gone, or half of it is there, and the program lives: not read, which is no end of a wait)
   }
   return rows;
 }
 
-module.exports = { pickClaudeLock, wrapperDepthOf, lockWrittenByItsPid, lockRowsOf, ownLockOf, answersOf, answersRead, agentWalk, answerOf, answerFor, saysThere, stillThere, headIn, markRoot, heldName, LOCKS_MAX, HOPS_MAX, HEAD_BYTES, BEGAN_MS, SAYS_MAX, SEEK_MS, READ_MS };
+module.exports = { pickClaudeLock, wrapperDepthOf, lockWrittenByItsPid, lockRowsOf, ownLockOf, answersOf, answersRead, agentWalk, answerOf, answerFor, saysThere, stillThere, headIn, markRoot, heldName, LOCKS_MAX, HOPS_MAX, HEAD_BYTES, BEGAN_MS, SAYS_MAX, SEEK_MS, SEEK_WAIT_MS, READ_MS };

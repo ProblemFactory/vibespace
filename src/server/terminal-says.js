@@ -171,38 +171,39 @@ function create({ activeSessions, standing = () => require('./window-standing.js
   // ── the terminals of a paired machine ──
   /** Its agent reads the records there, and says «something changed» without what (src/hosts.js onDeviceDirty: `moved`): one question then for all that this hub shows of that machine. One that is due to be told is asked about once more first, as a record is read here. An agent that does not know the question is
    *  never asked, and nothing is known over a link that is gone: the word goes with it, and no wait ends by that. */
-  const machines = new Map();   // host → { timer, due, at: the last question, air, more, lead, tries }
+  const machines = new Map();   // host → { timer, due, at: the last question, air, more, lead, tries, pushed: that machine said that something changed, blind: the link of an agent that can never tell }
   const linkOf = (host) => { try { return deviceOf(host) || null; } catch { return null; } }, helloOf = (host) => { const dm = linkOf(host); return (dm && typeof dm.helloInfo === 'function' && dm.helloInfo()) || null; };   // (one object for as long as that link stands)
   const knows = (hello) => !!hello && Array.isArray(hello.capabilities) && hello.capabilities.includes(OP);
   const allOf = (host) => [...activeSessions].filter(([, s]) => there(s) && s.host === host);
   function askThere(host, ms = 0) {
-    if (stopped || !knows(helloOf(host))) return;
-    let m = machines.get(host); if (!m) machines.set(host, m = { timer: null, due: 0, at: 0, air: false, more: false, lead: null, tries: 0 });
-    const due = Math.max(now() + ms, m.at + THERE_EVERY_MS); if (m.timer && m.due <= due) return;
+    const hello = helloOf(host); if (stopped || !knows(hello)) return;
+    let m = machines.get(host); if (m && m.blind === hello) return; if (!m) machines.set(host, m = { timer: null, due: 0, at: 0, air: false, more: false, lead: null, tries: 0, pushed: false, blind: null });
+    const due = Math.max(now() + ms, Math.min(m.at, now()) + THERE_EVERY_MS); if (m.timer && m.due <= due) return;
     drop(m.timer); m.due = due; m.timer = timer(() => { m.timer = null; lookThere(host, m).catch((e) => log.warn(`[says] a paired machine's terminals were not asked about (${(e && e.code) || 'an error'})`)); }, Math.max(0, due - now()));
   }
   async function lookThere(host, m) {
     if (m.air) { m.more = true; return; }
     const all = allOf(host), dm = linkOf(host), hello = helloOf(host); if (!all.length) { machines.delete(host); return; }
     if (!knows(hello)) return;
-    m.air = true; m.at = now(); let a = null; try { a = await dm.claudeTerminalsSay(all.map(([id]) => id)); } catch { a = null; } finally { m.air = false; }   // (a link that went meanwhile, a machine that did not answer in time: not known, and asked again)
+    const pushed = m.pushed, asked = now(); m.pushed = false; m.air = true; m.at = asked; let a = null; try { a = await dm.claudeTerminalsSay(all.map(([id]) => id)); } catch { a = null; } finally { m.air = false; }   // (a link that went meanwhile, a machine that did not answer in time: not known, and asked again)
     if (stopped) return;
     if (a && Number.isSafeInteger(a.saidAt) && a.saidAt > 0) { const lead = a.saidAt - now(); if (m.lead === null || lead > m.lead || m.lead - lead > LEAD_FALLS_MS) m.lead = lead; }   // (an answer is some ms old: the largest lead seen is the nearest)
     const by = new Map((a && Array.isArray(a.says) ? a.says : []).filter((v) => v && typeof v.sid === 'string').map((v) => [v.sid, v]));
-    let owed = false, silent = false;
+    let owed = false, silent = false, blind = true;
     for (const [id, s] of all) {
       if (!stands(id, s)) continue; const k = of(s), v = by.get(id), state = v && m.lead !== null ? v.state : 'unread'; k.link = hello;
-      k.says = state === 'own' ? T.saysFrom(v, m.lead) : null; k.torn = state === 'own' || state === 'none' ? 0 : 1;
+      k.says = state === 'own' ? T.saysFrom(v, m.lead) : null; k.torn = state === 'own' || state === 'none' ? 0 : 1; blind = blind && state === 'no-procfs';
+      if (k.says && k.says.since && k.goodAt) k.says.since = Math.max(k.says.since, k.goodAt); if (!k.torn) k.goodAt = asked;   // (a wait that was not there at the last answer began after it, whatever that machine's clock says: it may have been set, or lie)
       if (v && v.told === false) silent = true;
       if (state !== 'own' && state !== 'no-procfs') owed = true;
       if (!k.torn) judge(id, s, { fresh: true, why: state === 'own' ? 'went-on' : 'ended' });
     }
-    m.tries = owed ? m.tries + 1 : 0;
+    m.tries = !owed ? 0 : pushed && m.tries ? m.tries : m.tries + 1; m.blind = blind ? hello : null;   // (its changes come as they come: they use up none of the few looks that nobody asked for)
     if (m.more) { m.more = false; askThere(host); }
-    if (owed && (m.tries <= THERE_AGAIN_MS.length || all.some(([, s]) => of(s).wait))) askThere(host, THERE_AGAIN_MS[Math.min(m.tries, THERE_AGAIN_MS.length) - 1]);   // (a wait that stands is asked about until it is known again)
+    if (owed && (pushed || m.tries <= THERE_AGAIN_MS.length || all.some(([, s]) => of(s).wait))) askThere(host, THERE_AGAIN_MS[Math.min(m.tries, THERE_AGAIN_MS.length) - 1]);   // (behind a change there is one more look at least: its agent looks for an unknown program by its own pauses. A wait that stands is asked about until it is known again)
     if (silent) askThere(host, SLOW_MS);   // (its record stands in a folder that nobody watches there)
   }
-  const moved = (host) => { if (host && allOf(host).length) askThere(host, THERE_MS); };
+  const moved = (host) => { if (!host || !allOf(host).length) return; askThere(host, THERE_MS); const m = machines.get(host); if (m) m.pushed = true; };
 
   // ── the live list ──
   /** the terminals `fresh`, behind one look for the programs of all of them: a look for one alone goes over every record */
