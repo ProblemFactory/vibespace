@@ -23,6 +23,8 @@ const MOST = 12;                // words that stand at once, of all programs of 
 const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,39}$/;
 const FIELDS = new Set(['state', 'app', 'kind', 'id', 'msg']);
 const STRANGE = '?';            // a word of that program in a form that is not known (it cannot be said by a program: NAME_RE)
+const OVER = '-';               // a part that was cleared: it stands for nothing, and gives its time to the page behind it (nor can this)
+const PAGES_MS = 1000;          // the pages of one start come one behind the other (measured: 46 ms)
 
 /** The words of one stream of output, whatever pieces it comes in → { feed(piece) → [what stood between head and end] } */
 function reader() {
@@ -56,32 +58,39 @@ function wordOf(said) {
   return strange || !f.state ? { app: f.app, id: f.id || '', state: STRANGE, kind: '' } : { app: f.app || '', id: f.id || '', state: f.state, kind: f.kind || '' };
 }
 
-/** the words that stand, once `word` was said at `at` → a new list, or the same one: nothing changed (a word said again keeps the time it was said first) */
+const over = (x, until) => ({ ...x, state: OVER, until });
+/** the words that stand, once `word` was said at `at` → a new list, or the same one: nothing changed. A word said again keeps the time it was said first */
 function take(told, word, at) {
-  const list = Array.isArray(told) ? told : [], mine = (x) => x.id === word.id && (x.app === word.app || (!word.app && word.state === 'clear'));
-  if (word.state === 'clear') return list.some(mine) ? list.filter((x) => !mine(x)) : told;
-  const was = list.find(mine); if (was && was.state === word.state && was.kind === word.kind) return told;
-  return [...list.filter((x) => x !== was), { ...word, at }].slice(-MOST);
+  const list = Array.isArray(told) ? told : [], ofIt = (x) => x.id === word.id && (x.app === word.app || !word.app), group = (x) => x.id.split('/')[0];
+  if (word.state === 'clear') return !list.some((x) => ofIt(x) && x.state !== OVER) ? told : word.id ? list.map((x) => (ofIt(x) ? over(x, at) : x)) : list.filter((x) => !ofIt(x));
+  const was = list.find(ofIt), again = !!was && was.state === word.state && was.kind === word.kind;
+  // a main word comes once the last page of a start is answered: with it goes what was cleared, and a page that stood as the road was cut (its end was said to nobody)
+  const ends = (x) => !word.id && x !== was && x.app === word.app && (x.state === OVER || x.cut === true);
+  if (again && !was.cut && !list.some(ends)) return told;
+  // the pages of one start are one wait: a part that asks right behind another one's end has that one's time
+  const before = word.id && word.state === 'blocked' && !again ? list.find((x) => x.app === word.app && x.state === OVER && group(x) === group(word) && Math.abs(at - x.until) <= PAGES_MS) : null;
+  return [...list.filter((x) => x !== was && x !== before && !ends(x)), { ...word, at: again ? was.at : before ? before.at : at }].slice(-MOST);
 }
 /** …all that is said in `text` */
 const takeAll = (told, says, at) => says.map(wordOf).filter(Boolean).reduce((l, w) => take(l, w, at), told);
-/** …ONCE THE ROAD TO THE PROGRAM WAS CUT, `typedAt` = when a key went to it last. What it says meanwhile nobody hears, and it does not say it again. A wait goes on standing, for nobody answers without a key; one behind
- *  which a key was typed may be answered, and whatever else it said may be over: those are taken back, and the terminal is not known until its next word → the words that stand. `clearOf`: the line that says so of one */
-const cutOff = (told, typedAt) => told.filter((x) => x.state === 'blocked' && !(typedAt > x.at));
-const clearOf = (x) => `${HEAD}state=clear:app=${x.app}${x.id ? `:id=${x.id}` : ''}\x1b\\`;
-/** does the wrapper's record hold what was heard last of program `app` (`last`, with the moment it was heard, by the same clock), or something newer? */
-const holds = (told, last, app) => { if (!last) return true; const x = (Array.isArray(told) ? told : []).find((y) => y.app === app && y.id === last.id); return last.state === 'clear' ? !x || x.at > last.at : !!x && (x.at > last.at || (x.state === last.state && x.kind === last.kind)); };
+/** …ONCE THE ROAD TO THE PROGRAM WAS CUT → the words that stand. What it says meanwhile nobody hears, and it does not say it again. A question goes on standing: a key that went to it just then may have answered it, but far more often
+ *  none did, and one that is never told is worse than one that is told until the next word (the first letter typed there brings one). Whatever else it said may be over: that is taken back, and the terminal is not known until then */
+const cutOff = (told) => { const stands = told.filter((x) => x.state === 'blocked'); return stands.length === told.length && stands.every((x) => x.cut) ? told : stands.map((x) => ({ ...x, cut: true })); };
+/** the line that says such a word, or that it is over: the wrapper's own to whoever listens, where the record went on without a word of the program */
+const lineOf = (x) => `${HEAD}state=${x.state === OVER ? 'clear' : x.state}:app=${x.app}${x.kind && x.state !== OVER ? `:kind=${x.kind}` : ''}${x.id ? `:id=${x.id}` : ''}\x1b\\`;
+/** does the wrapper's record hold what was heard last of program `app` (`last`, with the moment it was heard, by the same clock), or something newer? (one that lies ahead of the clock `now` is no newer: the clock was set back) */
+const holds = (told, last, app, now) => { if (!last) return true; const x = (Array.isArray(told) ? told : []).find((y) => y.app === app && y.id === last.id), newer = !!x && x.at > last.at && x.at <= now; return newer || (last.state === 'clear' ? !x || x.state === OVER : !!x && x.state === last.state && x.kind === last.kind); };
 
 const STATE = Object.freeze({ working: 'working', blocked: 'waiting', idle: 'idle', done: 'idle', error: 'idle' });
 /** the kinds of src/terminal-says.js WAITS: a permission, an answer. A wait whose kind is not told, or not known, waits all the same */
 const KIND = Object.freeze({ permission: 'permission', question: 'input', auth: 'input' });
 const inTable = (table, word) => (typeof word === 'string' && Object.hasOwn(table, word) ? table[word] : null);
-/** WHAT PROGRAM `app` SAYS NOW, as src/terminal-says.js saysOf has it: { is, kind, at, part? } · null: it says nothing · undefined: it said something that nobody knows (what stood before is not over by that) */
+/** WHAT PROGRAM `app` SAYS NOW, as src/terminal-says.js saysOf has it: { is, kind, at } · null: it says nothing · undefined: it said something that nobody knows (what stood before is not over by that) */
 function saysIn(told, app) {
-  const mine = (Array.isArray(told) ? told : []).filter((x) => x && x.app === app), root = mine.find((x) => !x.id), at = (x) => (Number.isSafeInteger(x.at) && x.at > 0 ? x.at : null);
-  const waits = [root, ...mine].find((x) => x && x.state === 'blocked'); if (waits) return { is: 'waiting', kind: inTable(KIND, waits.kind), at: at(waits), ...(waits.id ? { part: waits.id.split('/')[0] } : {}) };   // (a question beside a program that rests; `part`: which one asks, «startup»)
+  const mine = (Array.isArray(told) ? told : []).filter((x) => x && x.app === app && x.state !== OVER), root = mine.find((x) => !x.id), at = (x) => (Number.isSafeInteger(x.at) && x.at > 0 ? x.at : null);
+  const waits = [root, ...mine].find((x) => x && x.state === 'blocked'); if (waits) return { is: 'waiting', kind: inTable(KIND, waits.kind), at: at(waits) };   // (a question beside a program that rests)
   if (mine.some((x) => !inTable(STATE, x.state))) return undefined;
   return root ? { is: STATE[root.state], kind: null, at: at(root) } : null;
 }
 
-module.exports = { LONGEST, MOST, STRANGE, reader, wordOf, take, takeAll, cutOff, clearOf, holds, saysIn };
+module.exports = { LONGEST, MOST, STRANGE, OVER, PAGES_MS, reader, wordOf, take, takeAll, cutOff, over, lineOf, holds, saysIn };

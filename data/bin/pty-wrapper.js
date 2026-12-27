@@ -111,7 +111,7 @@ function spawnChild() {
   // Update metadata with child PID — server reads this for direct PID matching
   meta.childPid = child.pid;
   { const b = birthOf(child.pid); meta.childStart = b ? b.start : ''; meta.childBoot = b ? b.boot : ''; if (b && b.unread) meta.childBirth = 'unread'; else delete meta.childBirth; }   // its child's birth, with the pid
-  try { fs.writeFileSync(metaFile, JSON.stringify(meta)); } catch {}
+  try { fs.writeFileSync(metaFile, JSON.stringify(meta)); } catch { if (meta.told) keepTold(); }   // (a later try, whose record holds what was said: it is written again)
   child.onData(onChildData);
   child.onExit(onChildExit);
 }
@@ -135,14 +135,14 @@ function persistBuffer() {
 // row B-1c52: a word that is said goes into the record BEFORE its bytes go out, so whoever hears it there finds it here. One write in TOLD_MS however
 // many are said (the hub waits for longer than that); one that failed is written again until it stands, or the next word is
 const TOLD_MS = 250, TOLD_AGAIN_MS = [5000, 5000, 5000, 60000];
-let ear = TW && TW.reader(), toldAt = 0, toldTimer = null, toldFails = 0, typedAt = 0;   // (`typedAt`: a key went to the program)
+let ear = TW && TW.reader(), toldAt = 0, toldTimer = null, toldFails = 0;
 function keepTold() {
   if (toldTimer) return;
   const wait = toldAt + TOLD_MS - Date.now();
   if (wait > 0 && wait <= TOLD_MS) { toldTimer = setTimeout(() => { toldTimer = null; keepTold(); }, wait); return; }
   toldAt = Date.now(); let why = '';
   try { if (!overwriteIfPresent(metaFile, JSON.stringify(meta), { pad: true })) why = 'it did not open'; } catch (e) { why = (e && e.code) || 'error'; }
-  if (!why) { toldFails = 0; return; }
+  if (!why) { if (toldFails) tellHub(meta.told || []); toldFails = 0; return; }   // (somebody may have read the old one meanwhile)
   if (!toldFails) log(`what the program says of itself was not written (${why}); it is written again`);
   toldTimer = setTimeout(() => { toldTimer = null; keepTold(); }, TOLD_AGAIN_MS[Math.min(toldFails++, TOLD_AGAIN_MS.length - 1)]);
 }
@@ -155,13 +155,14 @@ function hear(data) {
   try { const told = TW.takeAll(meta.told, ear.feed(data), Date.now()); if (told !== meta.told) toldNow(told); }
   catch (e) { ear = TW.reader(); log(`what the program says of itself was not read (${(e && e.message) || e})`); }   // (the terminal's output goes on)
 }
-/** The road to a program on another machine was cut (src/terminal-word.js cutOff): what is taken back by that is said in the output too, for whoever listens there */
+/** …and said once more in the output, which no terminal draws, where the record went on without a word of the program: whoever listens there reads it then */
+function tellHub(words) { if (words.length) try { process.stdout.write(words.map(TW.lineOf).join('')); } catch {} }
+/** The road to a program on another machine was cut (src/terminal-word.js cutOff) */
 function toldCut() {
   if (!TW) return;
-  ear = TW.reader();
-  const told = meta.told || [], stands = TW.cutOff(told, typedAt); if (stands.length === told.length) return;
+  const told = meta.told || [], stands = TW.cutOff(told); if (stands === told) return;
   toldNow(stands);
-  try { process.stdout.write(told.filter((x) => !stands.includes(x)).map(TW.clearOf).join('')); } catch {}
+  tellHub(told.filter((x) => !stands.some((y) => y.app === x.app && y.id === x.id)).map((x) => TW.over(x)));
 }
 
 // Child output → stdout (dtach PTY) + buffer file
@@ -180,7 +181,7 @@ function onChildData(data) {
 try {
   if (process.stdin.isTTY) process.stdin.setRawMode(true);
   process.stdin.resume();
-  process.stdin.on('data', (data) => { typedAt = Date.now(); try { child.write(data); } catch {} });
+  process.stdin.on('data', (data) => { try { child.write(data); } catch {} });
 } catch (err) {
   log(`stdin setup failed: ${err.message}`);
 }
