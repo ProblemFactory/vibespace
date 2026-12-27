@@ -948,6 +948,7 @@ class DeviceManager {
                 if (m.op === 'session-exit') { const h = sessions.get(m.chan); sessions.delete(m.chan); h?.onExit?.(m.code); return; }
                 if (m.op === 'session-error') { const h = sessions.get(m.chan); sessions.delete(m.chan); h?.onError?.(m.error); return; }
                 if (m.op === 'input-lost') { this._log(`[agentd] ${this._machineName() || 'the machine'}: what was sent to the conversation ${m.sid} did not reach its program after byte ${m.taken} (${m.code})`); try { sessions.get(m.chan)?.onInputLost?.(m); } catch { } return; } // B-4f35: what its program did not take, `over` where that program has ended (unsolicited push branch; the agent's hello says that it can say it: 'input-lost')
+                if (m.op === 'earlier-input-lost') { this._log(`[agentd] ${this._machineName() || 'the machine'}: what an earlier link had brought for the conversation ${m.sid} did not reach its program after byte ${m.taken} of ${m.arrived} (${m.code})`); try { sessions.get(m.chan)?.onEarlierLost?.(m); } catch { } return; } // B-4816: of an attach before this one, by its name (unsolicited push branch)
                 prevControl(m);
               };
               mux.onDead = (why) => {
@@ -1210,7 +1211,7 @@ class DeviceManager {
    * a byte offset; the {type:'_remote_exit'} sentinel line in the byte stream
    * means the child really ended. Omit cmd to attach-only.
    */
-  async openPipeSession({ sid, cmd, args, cwd, env, offset = 0, manualCredit = false }) {
+  async openPipeSession({ sid, cmd, args, cwd, env, offset = 0, manualCredit = false, input = null }) {   // `input` (B-4816): the attach's own name and those it asks for, handed on as they are; the answer's `inputs` too
     const conn = await this.connect();
     // B-5a4d (lane bl-keys-misc): offset 'end' (an ATTACH only) is asked only of a daemon that says `pipe-attach-end` — an older one
     // reads it as 0 and would replay the session's whole stdout; refused HERE, by name, nothing sent (the caller keeps its own road)
@@ -1228,7 +1229,7 @@ class DeviceManager {
     conn.sessions.set(chan, {
       manualCredit: manualCredit === true,   // opt-in, as openSession's (the dial bridge)
       onWritable: () => { if (drainThenClose) { const f = drainThenClose; drainThenClose = null; f(); return; } handle.onWritable?.(); },
-      onOpen: (m) => { handle.pid = m.pid; resolveReady({ pid: m.pid, existing: !!m.existing, exited: m.exited }); },
+      onOpen: (m) => { handle.pid = m.pid; resolveReady({ pid: m.pid, existing: !!m.existing, exited: m.exited, inputs: m.inputs }); },
       onError: (e) => rejectReady(new Error(e)),
       onData: (buf) => handle.onData?.(buf),
       // Pre-ready link death (2.271.0 T1-6, the pre-ready twin of the B-b87b
@@ -1239,6 +1240,7 @@ class DeviceManager {
       onExit: (code) => { if (!readySettled) rejectReady(new Error('device link lost before session opened')); else handle.onExit?.(code); },
       onClose: () => { if (!readySettled) rejectReady(new Error('device link lost before session opened')); },
       onInputLost: (m) => { inputOver = true; const f = drainThenClose; drainThenClose = null; if (f) f(); else handle.onInputLost?.(m); },
+      onEarlierLost: (m) => handle.onEarlierInputLost?.(m),
     });
     handle.write = (b) => conn.mux.data(chan, Buffer.isBuffer(b) ? b : Buffer.from(String(b), 'utf-8'));   // text or bytes; false = queued for the device's credit (onWritable follows)
     handle.credit = (n) => conn.mux.credit(chan, n);
@@ -1262,8 +1264,8 @@ class DeviceManager {
       return true;
     };
     conn.mux.control(cmd
-      ? { op: 'open-pipe-session', chan, sid, cmd, args, cwd, env, offset }
-      : { op: 'attach-pipe-session', chan, sid, offset });
+      ? { op: 'open-pipe-session', chan, sid, cmd, args, cwd, env, offset, ...(input ? { input } : {}) }
+      : { op: 'attach-pipe-session', chan, sid, offset, ...(input ? { input } : {}) });
     return handle;
   }
 

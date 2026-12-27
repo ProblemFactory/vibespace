@@ -44,6 +44,13 @@ const log = (m) => { lastSaid = m; try { process.stderr.write('[agentd-attach] '
 process.on('exit', () => { if (cfg && cfg.pty) return; const why = lastSaid; log(`took ${given - unsent()} bytes of its input`); if (why) log(why); });
 if (!configPath) { log('--config <file> required'); process.exit(2); }
 try { cfg = JSON.parse(fs.readFileSync(configPath, 'utf-8')); } catch (e) { log('bad config: ' + e.message); process.exit(2); }
+// ROW B-4816: THIS ATTACH's NAME AND THOSE BEFORE IT, as its wrapper gives them (VIBESPACE_INPUT_NAMES: its own first, then the ones asked for; data/bin/chat-wrapper.js
+// oldFeeds). They go with the open; what that machine knows of the asked ones is said on one line each, BEFORE the line that says that this attach stands: from
+// that line on the wrapper gives it input, and what did not arrive goes first. The same line comes once more where a program refuses later what was waiting
+// for it. A machine that knows none of them, or an older agent there, says nothing of them, and neither does this
+const INPUT_NAMES = String(process.env.VIBESPACE_INPUT_NAMES || '').split(' ').filter(Boolean);
+const inputNames = () => (INPUT_NAMES.length ? { input: { name: INPUT_NAMES[0], asks: INPUT_NAMES.slice(1) } } : {});
+const sayEarlier = (earlier) => { if (earlier && typeof earlier === 'object') log(`earlier input ${String(earlier.name).slice(0, 64)}: ${Number(earlier.arrived) || 0} bytes arrived, ${Number(earlier.taken) || 0} taken${earlier.code ? ` (${String(earlier.code).slice(0, 40)})` : ''}`); };
 const STDIN = require('./stdin-held.js').createStdinHold({ log });   // 主开发 r10041 line 8, r12140: the transport's stdin holds its error
 
 // ── THE LINK TOKEN (lane vault-e2e-password-fix-r2, design q-042 D1) — THE ONE ROAD: the config carries NO token (not in the
@@ -247,11 +254,12 @@ if (cfg.pty) {
       if (msg.op === 'hello-ack') {
         const spawnSpec = cfg.spawn || null;
         afterProof(mux, msg, () => mux.control(spawnSpec
-          ? { op: 'open-pipe-session', chan: CHAN, sid: cfg.sid, cmd: spawnSpec.cmd, args: spawnSpec.args, cwd: spawnSpec.cwd, env: spawnSpec.env, offset }
-          : { op: 'attach-pipe-session', chan: CHAN, sid: cfg.sid, offset }));
+          ? { op: 'open-pipe-session', chan: CHAN, sid: cfg.sid, cmd: spawnSpec.cmd, args: spawnSpec.args, cwd: spawnSpec.cwd, env: spawnSpec.env, offset, ...inputNames() }
+          : { op: 'attach-pipe-session', chan: CHAN, sid: cfg.sid, offset, ...inputNames() }));
         return;
       }
-      if (msg.op === 'pipe-session-open') { opened = true; const ended = msg.exited === undefined ? '' : ' exited=' + msg.exited; log(`attached sid=${cfg.sid} pid=${msg.pid} existing=${!!msg.existing} offset=${offset}${ended}`); if (msg.exited === undefined) takeInput(); return; }   // B-4f35: an ended conversation's last output is read; there is nobody to give anything to
+      if (msg.op === 'earlier-input-lost') { sayEarlier(msg); return; }   // B-4816: of an attach before this one; this one goes on
+      if (msg.op === 'pipe-session-open') { opened = true; for (const r of Array.isArray(msg.inputs) ? msg.inputs : []) sayEarlier(r); const ended = msg.exited === undefined ? '' : ' exited=' + msg.exited; log(`attached sid=${cfg.sid} pid=${msg.pid} existing=${!!msg.existing} offset=${offset}${ended}`); if (msg.exited === undefined) takeInput(); return; }   // B-4f35: an ended conversation's last output is read; there is nobody to give anything to
       if (msg.op === 'auth-fail') { log(msg.code ? `refused by the device (${msg.code}): ${String(msg.error || '').slice(0, 200)}` : 'auth failed — host token mismatch'); process.exit(4); }
       if (msg.op === 'proto-mismatch') { log('protocol mismatch'); process.exit(4); }
       if (msg.op === 'session-error') { log('session error: ' + msg.error); process.exit(6); }

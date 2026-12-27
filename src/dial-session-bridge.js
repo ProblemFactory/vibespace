@@ -337,7 +337,9 @@ class DialSessionBridge {
               args: msg.args, cwd: msg.cwd, env: msg.env,
               offset: msg.offset || 0,
               manualCredit: true,
+              ...(msg.input ? { input: msg.input } : {}),   // B-4816: the attach's name and those it asks for: the machine's to read, not the hub's
             });
+            handle.onEarlierInputLost = (m) => { try { mux.control({ op: 'earlier-input-lost', chan, sid: m.sid, name: m.name, arrived: m.arrived, taken: m.taken, code: m.code }); } catch { } };
             handle.onInputLost = (m) => { try { mux.control({ op: 'input-lost', chan, sid: m.sid, code: m.code, taken: m.taken, ...(m.over ? { over: true } : {}) }); } catch { } };   // B-4f35: said on, on the attach's own channel (its bytes went on one for one, so the count holds); from the start: it may come in one read with the answer to the open
             prewire(chan);   // B-beaf: an attach already gone is let go here; the bridge still awaits `ready` (a refusal is caught)
             const ready = await handle.ready;
@@ -350,7 +352,7 @@ class DialSessionBridge {
             // the loopback DOWN so the attach client dies and chat-wrapper's
             // backoff respawns it against a re-dialed device.
             handle.onExit = () => { try { mux.destroy?.(); } catch { } try { sock.destroy(); } catch { } };
-            mux.control({ op: 'pipe-session-open', chan, pid: ready.pid, existing: !!ready.existing, exited: ready.exited });
+            mux.control({ op: 'pipe-session-open', chan, pid: ready.pid, existing: !!ready.existing, exited: ready.exited, ...(ready.inputs ? { inputs: ready.inputs } : {}) });
             wire(chan);   // after the open: the kept bytes (a replay's first part) follow it, in order
           } catch (e) {
             mux.control({ op: 'session-error', chan, error: e.message });

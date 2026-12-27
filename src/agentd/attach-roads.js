@@ -15,6 +15,7 @@
  *                 answer ends the pass `held` (the pump reads nothing more until the channel is writable again).
  *   fileTail    — the device's pipe-session tail over its buffer FILE (the fd, the reads, the close) — what agentd.js runs.
  *   inputFeed   — the device's INPUT into one pipe conversation's program (B-4f35): a program that does not read holds nobody else.
+ *   inputRows   — how much of each attach's input arrived at the device, by the name that attach was given (B-4816).
  *   heldPump    — the device's pipe-session TAIL on one channel (src/agentd/agentd.js pipeSessions.attach): pass() on its
  *                 timer, wake() on the channel's writable — which reads again ONLY when the link had held it: the mux says
  *                 writable after EVERY flushed send, and a wake inside a pass would read the same bytes twice.
@@ -166,6 +167,45 @@ function inputFeed({ file, fs, idle = () => { }, say = () => { }, later = setTim
   };
 }
 
+/**
+ * WHAT ARRIVED OF AN ATTACH'S INPUT (row B-4816, 主开发 r18297). An attach that ends says how much of its input went on ITS link; what of that came as
+ * far as this machine only this machine knows, and a link that died says nothing. So whoever feeds a conversation gives each attach a name, and an open
+ * may ask for the attaches before it, by theirs (`input: { name, asks }` of the open's op, INPUT_ASKS at most). Here is a row a name, in this agent's memory:
+ *   arrived — the bytes of it that this agent took over for the program (one it refused at its bound is not among them)
+ *   taken   — how many of these the program's pipe has. What lies between the two waits here, and goes on by itself
+ *   code    — the rest of them never will: that program takes nothing more (its word), or it is over («over»)
+ * TO ASK CLOSES: what still comes of an attach that was asked for is read and dropped, so its count is the last one, and asked twice it is the same.
+ *   open(sid, input, tell) — an attach opens: → { row, said }: its own row (null: it gave no name), and what is known of those it asked for. A name
+ *                    nobody knows here (an agent started since) is left out: «not known», never «nothing arrived». Of the rows nobody asks for the oldest go
+ *                    past INPUT_ROWS, never at once: the open of a link that died may be heard behind a newer one's, and would take that one's row away
+ *   lost(row, code) — the program will never take the rest of it. Said to the last two that asked for it (`tell`: whichever stands; the later one heard may be the dead one),
+ *                    for the one that brought it is gone
+ *   drop(sid)      — the conversation is over here, or its name is another program's now
+ */
+const INPUT_ASKS = 4, INPUT_ROWS = 12;
+const INPUT_NAME = /^[\w-]{1,64}$/;
+function inputRows() {
+  const by = new Map();   // sid → Map(name → row)
+  const words = (r) => ({ name: r.name, arrived: r.arrived, taken: r.taken, ...(r.code ? { code: r.code } : {}) });
+  return {
+    open(sid, input, tell = () => { }) {
+      const named = (x) => typeof x === 'string' && INPUT_NAME.test(x);
+      if (!input || typeof input !== 'object' || !named(input.name)) return { row: null, said: [] };
+      const rows = by.get(sid) || new Map(), last = (r) => { rows.delete(r.name); rows.set(r.name, r); }, asked = new Set();
+      for (const name of (Array.isArray(input.asks) ? input.asks : []).slice(0, INPUT_ASKS)) {
+        const r = named(name) && name !== input.name ? rows.get(name) : null;
+        if (r && !asked.has(r)) { r.closed = true; r.tell = [tell, ...r.tell].slice(0, 2); asked.add(r); last(r); }
+      }
+      const row = { name: input.name, arrived: 0, taken: 0, code: null, closed: false, tell: [] };
+      last(row); by.set(sid, rows);
+      for (const name of rows.keys()) { if (rows.size <= INPUT_ROWS) break; rows.delete(name); }   // an asked one stands behind every other
+      return { row, said: [...asked].map(words) };
+    },
+    lost(row, code) { row.code = code; for (const tell of row.tell) tell(words(row)); },
+    drop(sid) { by.delete(sid); },
+  };
+}
+
 /** r7308 (主开发 r7297 / r7308 / r7322, lane card-door-in-chat — THE SHORT-READ LAW): `want` bytes of `fd` at `pos`, read to the
  *  length asked at the start (a file growing under it is read no further). → the bytes READ (a Buffer of exactly their count; a
  *  short count is a shorter buffer, never zeros), or null when nothing was read. A cursor moves by its length, never by `want`.
@@ -208,4 +248,4 @@ function endOf({ file, fs }) {
   }
 }
 
-module.exports = { heldSender, terminals, attachRoads, inputFeed, INPUT_WAITS, INPUT_MAX, pumpPass, heldPump, fileTail, endOf, readAt };
+module.exports = { heldSender, terminals, attachRoads, inputFeed, INPUT_WAITS, INPUT_MAX, inputRows, INPUT_ASKS, INPUT_ROWS, pumpPass, heldPump, fileTail, endOf, readAt };

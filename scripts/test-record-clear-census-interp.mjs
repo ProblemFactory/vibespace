@@ -724,6 +724,7 @@ const I_RECV = {
   'src/ws-handler.js|w': ['words', 'the withheld-signal sentence (B-5ee1, proc-identity withheldWords): the killed session\'s name or its machine, a pid number and a start minute — never a record\'s words'],
   'src/ws-handler.js|tn': ['words', 'the stop\'s notice to the person (B-c134 cure, PURE proc-identity treeNotice): the ended conversation\'s own name and the kernel\'s process names (comm), counted — never a record\'s words'],
   // ── verify r8 ③: the journal's receivers (every server console / log line rides the incident ring) ──
+  'src/agentd/attach-cli.js|earlier': ['harness', 'B-4816: what an earlier attach is called: twelve hex digits and a number that its own wrapper made, never a person\'s word'],
   'data/bin/codex-chat-wrapper.js|r': ['harness', 'an app-server answer\'s reason / detail (an RPC refusal)'], 'data/bin/codex-chat-wrapper.js|st': ['harness', 'a steer answer\'s reason / detail (an RPC refusal)'],
   // lane pool-provider-latents (q-055 M2): a pool default a deletion left UNPLACED — its deleted member's name and provider label (the store's own refusal of a spawn that would read it)
   'src/lib/provider-roster.js|p': ['account', 'a third-party model provider\'s own label (the owner named it) in the roster\'s rename / new-key / remove dialogs — lane lg-providers U5'],

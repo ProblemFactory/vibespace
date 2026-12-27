@@ -1818,7 +1818,7 @@ const pipeSessions = {
       return { pid: m.childPid, existing: true, exited: 143 };
     }
     // fresh spawn: setsid-detached, stdout→file fd, stdin←O_RDWR fifo
-    this._feeds.get(sid)?.end();   // B-4f35: what still waited was another program's
+    this._feeds.get(sid)?.end(); this._inputs.drop(sid);   // B-4f35: what still waited was another program's; B-4816: and so was what is counted
     try { fs.unlinkSync(P2.fifo); } catch { }
     const mk = require('child_process').spawnSync('mkfifo', ['-m', '600', P2.fifo]);
     if (mk.status !== 0) throw new Error('mkfifo unavailable');
@@ -1878,7 +1878,13 @@ const pipeSessions = {
     log(`pipe-session ${sid} spawned pid=${child.pid}`);
     return { pid: child.pid, existing: false };
   },
-  attach(sid, chan, mux, offset) {
+  /** ROW B-4816: an attach opens, and may name itself and ask for the ones before it (src/agentd/attach-roads.js inputRows) → { row, said }. The way to
+   *  tell it of a later loss is its own channel, as long as that one stands */
+  inputOf(msg, mux) {
+    const { sid, chan } = msg, o = this._inputs.open(sid, msg.input, (r) => { if (this._tails.get(mux)?.get(chan)?.input === o.row) mux.control({ op: 'earlier-input-lost', chan, sid, ...r }); });
+    return o;
+  },
+  attach(sid, chan, mux, offset, input = null) {
     const P2 = this._paths(sid), m = this._meta(sid);
     if (m && m.childPid && m.exited === undefined) this._adopt(sid, m);   // B-4f35: a way back into a program an EARLIER agent started asks for no start, so nobody watched it here: its end was never said, and what was sent to it afterwards had no answer
     // B-beaf: the tail under credit (src/agentd/attach-roads.js fileTail → heldPump) — a held link stops the reading until the
@@ -1889,7 +1895,7 @@ const pipeSessions = {
     tail.pass();
     let tails = this._tails.get(mux);
     if (!tails) { tails = new Map(); this._tails.set(mux, tails); }
-    tails.set(chan, { sid, timer, get fd() { return tail.fd; }, wake: tail.wake, close: tail.close });
+    tails.set(chan, { sid, timer, input, get fd() { return tail.fd; }, wake: tail.wake, close: tail.close });
   },
   /** B-beaf: the channel's queue drained — a held pump reads again. */
   writable(mux, chan) { const t = this._tails.get(mux)?.get(chan); if (t && t.wake) t.wake(); },
@@ -1903,19 +1909,25 @@ const pipeSessions = {
     try { mux.forget(chan); } catch { }   // what it still queued for the gone consumer goes too
     return true;
   },
+  _inputs: AR.inputRows(),   // B-4816: how much of each attach's input arrived here, by its name (this agent's memory: one started later knows none)
   _feeds: new Map(),   // sid → what waits for a program that has not read yet (src/agentd/attach-roads.js inputFeed); no row = nothing waits, and its pipe ends with a whole line
   /** One frame of a conversation's input → is this channel a conversation's. ROW B-4f35: nothing here waits for the program, and what it did not
    *  take is never answered as taken. The channel is given back what the program's pipe took, as it takes it. A program that is OVER is
    *  written nothing: its own last line says it, and what came for it is given back at once, so the channel can still end. One that LIVES and can
    *  be handed nothing more: no credit. Both are told in one word on the link with how many bytes of this channel it did take (`input-lost`, `over`
    *  for a program that is; a hub or an attach that does not know the word passes it by). From that word on nothing of this channel is handed on: it would stand behind a hole.
-   *  A frame refused at the feed's bound is that word too, said once what THIS channel had waiting before it has gone: the count is whole then */
+   *  A frame refused at the feed's bound is that word too, said once what THIS channel had waiting before it has gone: the count is whole then.
+   *  ROW B-4816: `t.input` = the row of an attach that has a name. Once a later attach has asked for it, nothing more of this channel is anybody's: read,
+   *  given back, dropped. What the program will never take of it is said to the one that asked */
   writeStdin(mux, chan, buf) {
     const t = this._tails.get(mux)?.get(chan);
     if (!t) return false;
     const { sid } = t, mine = () => this._tails.get(mux)?.get(chan) === t, back = (n) => { if (n && mine()) mux.credit(chan, n); };
+    const row = t.input;
+    if (row && row.closed) { back(buf.length); return true; }
     const say = (code, over) => {
       t.lost = over ? 'over' : 'lives';
+      if (row && code !== 'input-full') this._inputs.lost(row, over ? 'over' : code);   // …`input-full`: what was refused never arrived, and what arrived goes on
       log(`pipe-session ${sid}: its input did not arrive (${code})${over ? ': its program is over' : ' while its program lives'}`);
       if (mine()) mux.control({ op: 'input-lost', chan, sid, code, taken: t.taken || 0, ...(over ? { over: true } : {}) });
       if (over) { back(t.owed); t.owed = 0; }
@@ -1927,11 +1939,13 @@ const pipeSessions = {
       this._feeds.set(sid, AR.inputFeed({ file: this._paths(sid).fifo, fs, idle: () => this._feeds.delete(sid), say: (words) => log(`pipe-session ${sid}: ${words}`) }));
     }
     t.waits = (t.waits || 0) + 1;
+    if (row) row.arrived += buf.length;
     this._feeds.get(sid).put(buf, (code, n = 0) => {
       t.waits--;
       if (!t.lost) {
         t.taken = (t.taken || 0) + (code ? n : buf.length);
-        if (code === 'input-full') t.full = true;
+        if (row) row.taken = t.taken;
+        if (code === 'input-full') { t.full = true; if (row) row.arrived -= buf.length; }   // refused where it stood: it never arrived
         else if (code) { const m = this._meta(sid); say(code, !!m && (m.exited !== undefined || ['gone', 'zombie', 'pid-recycled'].includes(this._birthVerdict(m)))); }   // judged once a channel: a Mac runs one `ps` for it
         if (t.full && !t.lost && !t.waits) say('input-full', false);
       }
@@ -1982,7 +1996,7 @@ const pipeSessions = {
     return out;
   },
   _gcFiles(sid) {
-    this._feeds.get(sid)?.end();   // B-4f35
+    this._feeds.get(sid)?.end(); this._inputs.drop(sid);   // B-4f35, B-4816
     const P2 = this._paths(sid);
     for (const f of [P2.out, P2.err, P2.fifo, P2.meta]) { try { fs.unlinkSync(f); } catch { } }
     const w = this._adoptWatch.get(sid);
@@ -2670,9 +2684,9 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
       // restarts (state/sessions/<sid>.json). ──
       if (msg.op === 'open-pipe-session') {
         try {
-          const r = pipeSessions.open(msg);
-          mux.control({ op: 'pipe-session-open', chan: msg.chan, sid: msg.sid, pid: r.pid, existing: r.existing, exited: r.exited });
-          pipeSessions.attach(msg.sid, msg.chan, mux, Number(msg.offset) || 0);
+          const r = pipeSessions.open(msg), input = pipeSessions.inputOf(msg, mux);
+          mux.control({ op: 'pipe-session-open', chan: msg.chan, sid: msg.sid, pid: r.pid, existing: r.existing, exited: r.exited, ...(input.said.length ? { inputs: input.said } : {}) });
+          pipeSessions.attach(msg.sid, msg.chan, mux, Number(msg.offset) || 0, input.row);
         } catch (e) { mux.control({ op: 'session-error', chan: msg.chan, error: e.message }); }
         return;
       }
@@ -2682,8 +2696,9 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
           // B-5a4d follow (主开发 r5757): an attach at 'end' reads its file's END HERE, BEFORE the open is said (attach-roads endOf) — a read
           // that fails refuses the attach by name (session-error), never an open handle with no tail and no word
           const at = msg.offset === 'end' ? AR.endOf({ file: pipeSessions._paths(msg.sid).out, fs }) : (Number(msg.offset) || 0);
-          mux.control({ op: 'pipe-session-open', chan: msg.chan, sid: msg.sid, pid: st.pid, existing: true, exited: st.exited });
-          pipeSessions.attach(msg.sid, msg.chan, mux, at);
+          const input = pipeSessions.inputOf(msg, mux);
+          mux.control({ op: 'pipe-session-open', chan: msg.chan, sid: msg.sid, pid: st.pid, existing: true, exited: st.exited, ...(input.said.length ? { inputs: input.said } : {}) });
+          pipeSessions.attach(msg.sid, msg.chan, mux, at, input.row);
         } catch (e) { mux.control({ op: 'session-error', chan: msg.chan, error: e.message }); }
         return;
       }
