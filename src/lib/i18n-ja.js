@@ -5937,6 +5937,7 @@ export default {
   "Outbox: working-hours time zone (empty = the off-hours guard is off)": "送信箱: 勤務時間のタイムゾーン(空欄 = 時間外ガードはオフ)",
   "Outbox…": "送信箱…",
   "Pick an agent or a group.": "エージェントまたはグループを選んでください。",
+  "{name} is not in the list any more: nothing was granted. Pick again.": "{name} はもう一覧にありません。何も付与していません。選び直してください。",
   "Policy saved": "ポリシーを保存しました",
   "Policy: direct — your reply is sent at once unless a guard (link, attachment, off-hours) sends it to the outbox for approval.": "ポリシー: 直接送信 — ガード(リンク、添付、時間外)が承認のため送信箱に回さない限り、返信はすぐに送られます。",
   "Policy: review — your reply waits in the outbox for your approval.": "ポリシー: 承認 — 返信は送信箱であなたの承認を待ちます。",

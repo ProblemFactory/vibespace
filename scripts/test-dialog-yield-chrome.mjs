@@ -41,6 +41,7 @@
 // so · ㉘ Browse… over a 2.5 s listing ⇒ its sheet on top, again ⇒ raised · ㉙ a system form 1403 ms after a press in New Session
 // ⇒ behind · ㉚ typing, then a system form ⇒ behind, «abcdef» · ㉛ an iframe and a scroller re-hosted ⇒ loaded once, still at 150 ·
 // ㉜ the keyboard up ⇒ Save above it · ㉝ Reach & policy re-opened ⇒ handlers +0. On c3ed5f0a ㉑–㉝ are RED.
+// ㉝ b–h (主开发 r18451): what the person set in Reach & policy stands over a push — whom, the level, a refused policy; the release's as the red copy.
 // Round 4 (acceptance r3): ㉞ Set up box2 asked again beside a running box1 ⇒ box2's RAISED (two set-ups, handlers +0) · ㉟ a
 // QUEUED «Models — B» (the real dialog) ⇒ Discard ⇒ drawn, its caller answered · ㊱ two mount forms' «mount point» fields (one
 // field id) ⇒ two pickers, the second's pick in its own field · ㊲ Remove gimp then Remove inkscape ⇒ the inkscape plan · ㊳ New Session (the static sheet) on the phone with
@@ -73,7 +74,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { freePort, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, realClicker, fontLegs, runnerFontEnv, boxSans, relayBroadcastJs, CHROME_QUIET } from './scratch.mjs';
+import { freePort, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, realClicker, fontLegs, runnerFontEnv, boxSans, relayBroadcastJs, CHROME_QUIET, anchored } from './scratch.mjs';
 import { armWatchdog } from './suite-watchdog.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 third slice (主开发 r11039, lane lg-vault-file): THE ONE SCRUB of this suite's hub and browser starts
@@ -147,7 +148,22 @@ fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
 fs.writeFileSync(path.join(wt, 'src/lib/build-version.js'), `export const BUILD_VERSION = ${J(require(path.join(repo, 'package.json')).version)};\n`);
 execSync('npx esbuild src/client.js --bundle --outfile=public/bundle.js --format=iife --platform=browser --target=es2020 --loader:.css=css', { cwd: wt, stdio: 'ignore' });
 execSync('npx esbuild src/doc-editor-entry.js --bundle --outfile=public/doc-editor.js --format=esm --platform=browser --target=es2020', { cwd: wt, stdio: 'ignore' });   // r6: the Link form lives in the doc editor's lazy bundle — the tree's own, never a stale build
-execSync('npx esbuild --bundle --format=iife --global-name=__dyProbe --platform=browser --target=es2020 --outfile=public/dy-probe.js', { cwd: wt, stdio: ['pipe', 'ignore', 'ignore'], input: "export { showConfirmDialog } from './src/lib/utils.js'; export { showTokenOnce, showPairCodeOnce } from './src/lib/channel-webhook.js'; export { showReachDialog } from './src/lib/channel-reach-editor.js'; export { openAccountModelsDialog } from './src/lib/account-models.js'; export { pathField } from './src/lib/path-field.js'; export { showInstallDialog } from './src/lib/desktop-app-launcher.js'; export { openAgentHelp } from './src/lib/app-install-dialog.js';" }); // (r3: the real webhook token / code dialogs and Reach & policy — sheets of the probe's own shell; r4: the real Models dialog, path field and install form; r5: the helper form)
+{ // r18451: the Reach & policy dialog of the release, as a copy beside the tree's own: every part made anew at each broadcast, the grant's row with them
+  const RED = [
+    ['const add = addRow();', 'let add = addRow();'],
+    ['  function draw() {\n', '  function draw() {\n    { const made = addRow(); add.replaceWith(made); add = made; }\n'],
+    ['    if (was && was.says === now) return;\n', ''],
+    ["if (!p || (p.kind !== 'everyone' && !rosterFromApp(app).some((x) => x.key === k)))", 'if (!p)'],
+    ["showToast(t('{name} is not in the list any more: nothing was granted. Pick again.', { name: who.nameOf(k) }), { type: 'error' }); who.setSelected([]);", "showToast(t('Pick an agent or a group.'), { type: 'error' });"],
+    ['if (who.selected()[0] === k) who.setSelected([]);', 'who.setSelected([]);'],
+    ["if (r) showToast(t('Policy saved')); else draw();", "if (r) showToast(t('Policy saved'));"],
+    [' && live() && n > landed)', ' && live())'],
+  ];
+  let old = fs.readFileSync(path.join(wt, 'src/lib/channel-reach-editor.js'), 'utf8');
+  for (const [from, to] of RED) old = anchored(old, from, to, 'the release\'s Reach & policy');
+  fs.writeFileSync(path.join(wt, 'src/lib/channel-reach-release.js'), old);
+}
+execSync('npx esbuild --bundle --format=iife --global-name=__dyProbe --platform=browser --target=es2020 --outfile=public/dy-probe.js', { cwd: wt, stdio: ['pipe', 'ignore', 'ignore'], input: "export { showConfirmDialog } from './src/lib/utils.js'; export { showTokenOnce, showPairCodeOnce } from './src/lib/channel-webhook.js'; export { showReachDialog } from './src/lib/channel-reach-editor.js'; export { showReachDialog as showReachRelease } from './src/lib/channel-reach-release.js'; export { openAccountModelsDialog } from './src/lib/account-models.js'; export { pathField } from './src/lib/path-field.js'; export { showInstallDialog } from './src/lib/desktop-app-launcher.js'; export { openAgentHelp } from './src/lib/app-install-dialog.js';" }); // (r3: the real webhook token / code dialogs and Reach & policy — sheets of the probe's own shell; r4: the real Models dialog, path field and install form; r5: the helper form)
 
 const port = await freePort();
 const home = scratchHome('dialog-yield-home', fs); homes.push(home);
@@ -935,6 +951,91 @@ await step('㉝', async () => {
   const h3 = await evalJs(HANDLERS);
   check('㉝ Reach & policy re-opened for the same conversation ⇒ RAISED (one dialog) and the broadcast handlers +0; closed ⇒ back to where they were (c3ed5f0a: +1 per re-open, re-fetching into a detached body)', h1 > h0 && h2 === h1 && roots === 1 && h3 === h0, { h0, h1, h2, h3, roots });
   await evalJs(`(() => { window.fetch = window.__dyReFetch; delete window.__dyReFetch; return true; })()`);
+});
+
+// ── ㉝ b–h (主开发 r18451) WHAT THE PERSON SET IN Reach & policy STANDS OVER A PUSH, by real presses and keys; the release's dialog beside each as the red copy ──
+await step('㉝ b–h', async () => {
+  // the page's own world for this dialog: its conversation, its roster, its socket (the hub's broadcasts would write over a planted roster)
+  await evalJs(`(() => {
+    const json = (o) => new Response(JSON.stringify(o), { headers: { 'Content-Type': 'application/json' } });
+    const rp = window.__rp = { real: window.fetch, H: [] };
+    rp.reset = () => {
+      Object.assign(rp, { H: [], asked: 0, answered: 0, sent: [], refuse: false, holdGet: 0, holdPut: false, held: [] });
+      rp.conv = { adapterId: 'lark', id: 'c-rp', title: 'ops', policy: { mode: 'review', source: 'conversation', declared: 'review', inherits: { mode: 'review', source: 'account' } }, reach: { entries: [], requests: [] } };
+      rp.app = { settings: app.settings, ws: { onGlobal: (h) => rp.H.push(h), offGlobal: (h) => { rp.H = rp.H.filter((x) => x !== h); } },
+        sidebar: { _webuiSessions: [{ id: 'w1', backendSessionId: 'dy-ann', name: 'Ann', cwd: '/x/a', backend: 'claude' }, { id: 'w2', backendSessionId: 'dy-bo', name: 'Bo', cwd: '/x/b', backend: 'claude' }], _tasks: [{ id: 'dy-g1', title: 'Ops team' }] } };
+      document.querySelectorAll('#global-toasts .global-toast').forEach((x) => x.remove());
+    };
+    rp.say = (m) => { for (const h of [...rp.H]) h(m); };
+    rp.push = () => rp.say({ type: 'channels-updated', partial: true, changedKeys: ['lark/c-rp'] });
+    rp.entry = (id, name) => ({ id: 'e-' + id, principal: { kind: 'agent', id, name }, level: 'visible', origin: 'user' });
+    rp.toasts = () => [...document.querySelectorAll('#global-toasts .global-toast-body')].map((x) => x.textContent);
+    rp.read = () => { const d = document.getElementById('chan-reach-dialog'); const q = (s) => d && d.querySelector(s); return d && {
+      who: q('.chan-reach-add .pp-trigger-name')?.textContent, level: q('.chan-reach-add select')?.value, policy: q('.chan-policy-pick')?.value, rows: [...d.querySelectorAll('.chan-reach-row')].map((x) => x.dataset.grant),
+      stays: { add: q('.chan-reach-add')?.dataset.dyWas === '1', policy: q('.chan-policy-pick')?.dataset.dyWas === '1', row: q('.chan-reach-row')?.dataset.dyWas === '1' }, asked: rp.asked, answered: rp.answered, sent: rp.sent.slice(), toasts: rp.toasts() }; };
+    rp.mark = () => { for (const s of ['.chan-reach-add', '.chan-policy-pick', '.chan-reach-row']) { const e = document.querySelector('#chan-reach-dialog ' + s); if (e) e.dataset.dyWas = '1'; } return true; };
+    window.fetch = (u, o) => {
+      const p = String((u && u.url) || u), m = (o && o.method) || 'GET';
+      if (!p.includes('/api/channels/lark/c-rp')) return rp.real(u, o);
+      if (m === 'GET') {
+        rp.asked++;
+        const text = JSON.stringify({ conversation: rp.conv });
+        const answer = () => { rp.answered++; return new Response(text, { headers: { 'Content-Type': 'application/json' } }); };
+        return rp.holdGet > 0 && rp.holdGet-- ? new Promise((res) => rp.held.push(() => res(answer()))) : Promise.resolve(answer());
+      }
+      rp.sent.push({ to: p.split('c-rp')[1], ...JSON.parse(o.body) });
+      const said = json(rp.refuse ? { error: 'refused by the scene', code: 'scene' } : { ok: true });
+      return rp.holdPut ? new Promise((res) => rp.held.push(() => res(said))) : Promise.resolve(said);
+    };
+    return true; })()`);
+  const D = '#chan-reach-dialog ', read = () => evalJs('__rp.read()'), push = async (change = '') => { const n = await evalJs(`(() => { const c = __rp.conv; ${change} const was = __rp.answered; __rp.push(); return was; })()`); await waitFor(`__rp.answered > ${n}`, 5000); await sleep(250); };
+  // a press that did not land, or an answer that was not held, is said by name with the form's own line; the scene goes on
+  let missed = []; const press = async (sel) => { const hit = await realClick(sel); if (!hit) missed.push(`${sel}: ${(realClick.lastMiss && realClick.lastMiss.why) || 'no such element'}`); return hit; };
+  const pick = async (k) => (await press(`${D}.chan-reach-add .pp-trigger`)) && (await waitFor(`!!document.querySelector('.pp-pop .pp-row[data-key="${k}"]')`, 5000)) && await press(`.pp-pop .pp-row[data-key="${k}"]`);
+  const letGo = async () => { const was = await evalJs('(() => { const a = __rp.held.shift(); if (a) a(); return !!a; })()'); if (!was) missed.push('nothing was held'); return was; };
+  const down = async (s) => { await evalJs(`(() => { document.querySelector(${J(D + s)}).focus(); return true; })()`); await key('ArrowDown', 'ArrowDown', 40); };
+  const grant = async () => { const hit = await press(`${D}.chan-reach-add .mounts-btn-primary`); await sleep(250); return hit; };
+  const seen = {};
+  for (const form of ['showReachRelease', 'showReachDialog']) {
+    const s = seen[form] = {}; missed = s.missed = [];
+    const open = async () => { await evalJs(`(() => { document.querySelector('${D}.dialog-close')?.click(); return true; })()`); await closeForms(); await evalJs(`(() => { __rp.reset(); __dyProbe.${form}(__rp.app, { adapterId: 'lark', id: 'c-rp', title: 'ops' }); return true; })()`); await waitFor(`!!document.querySelector('${D}.chan-reach-add .pp-trigger')`, 8000); await sleep(500); };
+    // b: whom and the level, a push that changes the list, Grant
+    await open(); s.bPicked = await pick('agent:dy-ann'); await down('.chan-reach-add select'); s.b0 = await read(); await evalJs('__rp.mark()');
+    await push(`c.reach.entries = [__rp.entry('dy-cy', 'Cy')];`); s.b1 = await read(); s.bGrant = await grant(); s.b2 = await read();
+    if (form === 'showReachDialog') await shot('33b-reach-pick-stands');
+    // c: a push that says nothing new leaves every part where it is
+    await evalJs('__rp.mark()'); await push(); s.c = await read();
+    // d: the picked group has left the list
+    await open(); s.dPicked = await pick('group:dy-g1'); s.d0 = await read(); await evalJs(`(() => { __rp.app.sidebar._tasks = [{ id: 'dy-g1', title: 'Ops team', archived: true }]; __rp.say({ type: 'active-sessions' }); return true; })()`); await sleep(300); s.d1 = await read(); s.dGrant = await grant(); s.d2 = await read();
+    s.dOffers = (await press(`${D}.chan-reach-add .pp-trigger`)) && (await waitFor(`!!document.querySelector('.pp-pop .pp-row')`, 5000)) && await evalJs(`[...document.querySelectorAll('.pp-pop .pp-row')].map((x) => x.dataset.key)`);
+    // d too: the picked agent's conversation has ended
+    await open(); s.d3Picked = await pick('agent:dy-ann'); await evalJs(`(() => { __rp.app.sidebar._webuiSessions = __rp.app.sidebar._webuiSessions.filter((x) => x.name !== 'Ann'); __rp.say({ type: 'active-sessions' }); return true; })()`); await sleep(300); s.d3 = await read(); await grant(); s.d4 = await read();
+    // e: somebody else picked while a grant is on its way
+    await open(); await pick('agent:dy-ann'); await evalJs('(() => { __rp.holdPut = true; return true; })()'); await grant(); s.ePicked = await pick('agent:dy-bo'); s.e0 = await read(); await letGo(); await waitFor(`__rp.toasts().includes('Reach granted')`, 5000); await sleep(200); s.e1 = await read();
+    // f: a policy the hub refuses
+    await open(); await evalJs('(() => { __rp.refuse = true; return true; })()'); s.f0 = await read(); await down('.chan-policy-pick'); await waitFor('__rp.toasts().length > 0', 5000); await sleep(250); s.f1 = await read();
+    // g: two answers, the older one last
+    await open(); await evalJs(`(() => { __rp.holdGet = 1; __rp.conv.reach.entries = [__rp.entry('dy-cy', 'Cy')]; __rp.push(); return true; })()`); await push(`c.reach.entries = [];`); s.g0 = await read(); await letGo(); await sleep(400); s.g1 = await read();
+    // h: a policy saved, its news here before its answer; then a push that says nothing new
+    await open(); await evalJs('(() => { __rp.holdPut = true; return true; })()'); await down('.chan-policy-pick'); await push(`c.policy = { ...c.policy, mode: 'direct', declared: 'direct' };`); await letGo(); await waitFor(`__rp.toasts().includes('Policy saved')`, 5000); await sleep(200); await evalJs('__rp.mark()'); await push(); s.h = await read();
+    console.log(`  ㉝ b–h ${form}: ` + J(s));
+  }
+  check('㉝ b–h premise, both forms: every press landed and every answer the scene held was held', [seen.showReachDialog, seen.showReachRelease].every((s) => s.missed.length === 0), { N: seen.showReachDialog.missed, O: seen.showReachRelease.missed });
+  const N = seen.showReachDialog, O = seen.showReachRelease, ann = (x, level) => x.length === 1 && x[0].to === '/reach' && x[0].principal.kind === 'agent' && x[0].principal.id === 'dy-ann' && x[0].level === level;
+  check('㉝b premise, both forms: Ann picked and «may request» set by the person, then a push that changes the list (one row more), then Grant pressed', [N, O].every((s) => verdictOf(s.bPicked) && verdictOf(s.bGrant) && s.b0.who === 'Ann' && s.b0.level === 'requestable' && s.b0.rows.length === 0 && J(s.b1.rows) === J(['e-dy-cy']) && s.b2.sent.length === 1), { N: [N.b0, N.b1, N.b2], O: [O.b0, O.b1, O.b2] });
+  check('㉝b whom and the level stand over the push, and Grant sends them as they stood', N.b1.who === 'Ann' && N.b1.level === 'requestable' && gateOf(N.b1.stays.add) && ann(N.b2.sent, 'requestable'), { read: N.b1, sent: N.b2.sent });
+  check('㉝b RED, the release\'s dialog: the level the person set is gone after the push, and Grant sends the other one', O.b1.who === 'Ann' && O.b1.level === 'visible' && !O.b1.stays.add && ann(O.b2.sent, 'visible'), { read: O.b1, sent: O.b2.sent });
+  check('㉝b granted ⇒ the picker is empty again and the level stays as set', N.b2.who === 'Grant reach to…' && N.b2.level === 'requestable' && N.b2.toasts.includes('Reach granted'), N.b2);
+  check('㉝c a push that says nothing new (it was read and answered) leaves the policy, the list and the grant\'s row where they are; RED: the release makes all three anew', [N, O].every((s) => s.c.answered > s.b2.answered) && [N.c.stays.add, N.c.stays.policy, N.c.stays.row].every((x) => x === true) && [O.c.stays.add, O.c.stays.policy, O.c.stays.row].every((x) => x === false), { N: N.c, O: O.c });
+  check('㉝d whoever was picked and has left the list since: still named on the button, Grant sends nothing and says so by name, and the pick is empty', gateOf(N.dPicked) && gateOf(N.dGrant) && N.d0.who === 'Ops team' && N.d1.who === 'Ops team' && N.d2.sent.length === 0 && N.d2.toasts.some((x) => x.includes('Ops team is not in the list any more')) && N.d2.who === 'Grant reach to…' && [N, O].every((s) => Array.isArray(s.dOffers) && s.dOffers.includes('agent:dy-ann') && !s.dOffers.includes('group:dy-g1')), { d1: N.d1, d2: N.d2, offers: N.dOffers });
+  check('㉝d an agent picked whose conversation has ended since: named, nothing sent, the pick empty (as the release\'s dialog, whose words name nobody)', [N, O].every((s) => verdictOf(s.d3Picked) && s.d4.sent.length === 0 && s.d4.toasts.length === 1) && N.d3.who === 'Ann' && N.d4.toasts[0].includes('Ann is not in the list any more') && N.d4.who === 'Grant reach to…' && !O.d4.toasts[0].includes('Ann'), { N: [N.d3, N.d4], O: [O.d3, O.d4] });
+  check('㉝d RED, the release\'s dialog: the grant goes out to a group the list no longer has', O.d2.sent.length === 1 && O.d2.sent[0].principal.id === 'dy-g1', O.d2.sent);
+  check('㉝e somebody picked while a grant is on its way stands when its answer comes; RED: the release empties the pick', gateOf(N.ePicked) && N.e0.who === 'Bo' && [N, O].every((s) => !s.e0.toasts.includes('Reach granted') && s.e1.toasts.includes('Reach granted')) && N.e1.who === 'Bo' && ann(N.e1.sent, 'visible') && gateOf(O.ePicked) && O.e0.who === 'Bo' && O.e1.who === 'Grant reach to…', { N: [N.e0.who, N.e1.who], O: [O.e0.who, O.e1.who], sent: N.e1.sent });
+  check('㉝f a policy the hub refused is not left standing in its box; RED: the release leaves it', [N, O].every((s) => s.f0.policy === 'review' && s.f1.sent.length === 1 && s.f1.sent[0].mode === 'direct') && N.f1.policy === 'review' && O.f1.policy === 'direct', { N: N.f1, O: O.f1 });
+  check('㉝g an answer that comes after a newer one is not drawn over it; RED: the release draws the older list', [N, O].every((s) => s.g0.rows.length === 0 && s.g1.answered === s.g0.answered + 1) && N.g1.rows.length === 0 && J(O.g1.rows) === J(['e-dy-cy']), { N: N.g1, O: O.g1 });
+  check('㉝h a policy whose news came before its answer is drawn once: the push after it leaves the row where it is; RED: the release makes it anew', [N, O].every((s) => s.h.policy === 'direct' && s.h.sent.length === 1 && s.h.toasts.includes('Policy saved')) && gateOf(N.h.stays.policy) && O.h.stays.policy === false, { N: N.h, O: O.h });
+  await evalJs(`(() => { document.querySelector('${D}.dialog-close')?.click(); return true; })()`); await closeForms(); await sleep(300);
+  await evalJs(`(() => { window.fetch = __rp.real; delete window.__rp; return true; })()`);
 });
 
 // ── ㉞ (r4) a form opened BESIDE an undismissable one is found by its key: Set up box1 running, Set up box2 beside it, Set up box2 again ⇒ box2's RAISED (two set-ups, handlers +0) ──

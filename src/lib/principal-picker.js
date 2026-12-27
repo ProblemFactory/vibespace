@@ -223,7 +223,7 @@ export function principalPicker({ items = [], app = null, multi = false, compact
     chips.style.display = out.length ? '' : 'none';
     if (trigger) {
       trigger.textContent = '';
-      const r = m.get(sel[0]);
+      const r = m.get(sel[0]) || known.get(sel[0]);   // a pick that has left the list keeps its name, as on a chip
       trigger.appendChild(el('span', 'pp-trigger-name', r ? r.name : (placeholder || t('Search sessions and groups…'))));
       trigger.classList.toggle('pp-trigger-empty', !r);
       trigger.appendChild(icon('chevronDown', 10));

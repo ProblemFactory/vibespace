@@ -1274,6 +1274,7 @@
 - (2026-12-24) A READER WAS THROWN TO THE END WHEN THEIR WINDOW WAS DRAWN AGAIN (主开发 r16897, row B-54e3): a hub begun again, a list made anew, a file replaced. 不变量 = who draws a window again writes the reader's own card first and lands on it, or says once that it could not ⇒ «KEEPS THEIR PLACE»
 - (2026-12-24) THE NEWEST MESSAGES CAME WHILE THE PAGE A PERSON READ WAS STILL TO BE HAD (主开发 r16897 / r16940, row B-54e3). 不变量 = a window drawn anew under a reader shows its old cards until their page is home; both are laid in one task ⇒ «THE OLD CARDS STAY»
 - (2026-12-24) A CHAT AT ITS END LOST ITS LAST LINES WHILE THE PERSON TYPED (B-7b3d) — 不变量 = who stands at the end stands there when the list's box shrinks or a line of the page's own comes, in the same frame; who reads or scrolls is not moved (kb-bugfix-invariants)
+- (2026-12-27) WHAT A PERSON SET IN A DIALOG WAS DRAWN OVER BY A PUSH: «Reach & policy» (r18451, by reading). 不变量 = what a person set stands over a push and is what is sent; only the parts beside it are drawn anew; a pick gone from its list is said by name, nothing is sent ⇒ «DRAWN OVER BY A PUSH»
 - (2026-12-26) A TICK THAT NEVER CAME (row B-604a, the hosted run of 2.369.460): a list drawn anew between a press and its release puts another box there, and no click comes. 不变量 = rows drawn anew whole wait for the press in them ⇒ «A TICK THAT NEVER CAME»
 - (2026-12-25) A FORM LEFT OPEN SAVED WHAT IT HAD READ (row B-acf4, by reading): a key's form saves the whole value, so what was changed on another device meanwhile was undone unseen. 不变量 = a list saved whole says which list it was read from; else it may only take away ⇒ «WHAT IT HAD READ»
 - (2026-12-25) …AND SO DID «WHO MAY USE IT» (row B-708a, by reading): a list of who may use a thing, saved from an older page, gave back what was taken away. 不变量 = no stamp takes away only; what gives is asked of the grant model, never read off the lists ⇒ «WHAT IT HAD READ»
@@ -14774,6 +14775,13 @@ CURE: the hub judges where the file would really land (src/server/channel-downlo
 - A test that presses a box looks whether it is ticked before it goes on: else the next step is judged for it.
 
 GATE: test-new-session-form ⑪ (the hold over a made page, with its red copies; the three surfaces ask it) and its B-a858 leg; the heavy test-new-session-dialog ⓛ (the real form, the real answer between a real press and its release, with the red control; «Give it» in Session Properties the same way); test-window-drag §5 (its listeners, named).
+
+## DRAWN OVER BY A PUSH: WHAT A PERSON SET IN A DIALOG (主开发 r18451, lane bl-tests-a, 2026-12-27; found by reading, no case of it known)
+
+- 不变量: WHAT A PERSON SET STANDS OVER A PUSH AND OVER A LATE ANSWER, and a press sends what stands on the screen then. A broadcast draws anew only the parts beside it, and of those only one that says something else now.
+- «Reach & policy» (src/lib/channel-reach-editor.js `showReachDialog`): the row that gives a grant (whom, the level, the button) is made ONCE and never moves; `part` compares what each other part was drawn from. Whoever was picked and has left the list since is said by name and nothing is sent; a pick made while a grant is on its way stands; a policy the hub refused goes back to the one that holds; an answer that comes after a newer one is not drawn over it. src/lib/principal-picker.js: a compact picker's button keeps the name of a pick that has left the list, as a chip does.
+- READ WITH THE SAME EYE: Grant access…, Notify… and the account's Reach & policy… are drawn from one read and no push draws them anew; a list that moved meanwhile is refused by its stamp.
+- GATE: test-dialog-yield-chrome ㉝ b–h, by real presses with the push between the pick and Grant; the release's dialog as the red copy.
 
 ## THE LIST MOVED UNDER THE READER: AN OLDER PAGE, AND A HINT THAT WENT (row B-9506, 主开发 r18150, lane bl-tests-a, 2026-12-26)
 

@@ -210,119 +210,149 @@ export async function showReachDialog(app, conv0) {
   const { body, close, raised, live } = createModalShell({ id: 'chan-reach-dialog', key: `${conv0.adapterId}/${conv0.id}`, title: t('Reach & policy — {title}', { title: conv.title || conv.id }), dialogClass: 'chan-dialog chan-reach', bodyClass: 'chan-flow-body', escapeToClose: true, onClose: () => { if (who) who.close(); off(); }, kind: 'form' });
   if (raised) return;   // raised: the same subject's form, as it was
   let current = conv;
-  // "Grant reach to…": ONE picker for the dialog's life (a repaint re-appends it — never re-created, a
-  // popover the person has open survives a broadcast); its rows are the live roster, re-read on its broadcasts
+  // "Grant reach to…": ONE picker for the dialog's life (never re-created, never moved: a popover the person
+  // has open survives a broadcast); its rows are the live roster, re-read on its broadcasts
   who = principalPicker({ items: () => rosterFromApp(app), app, compact: true, placeholder: t('Grant reach to…'), label: t('Grant reach to…'), everyone: { key: 'everyone:*' } });
   who.el.classList.add('chan-reach-who-pick');
 
-  function draw() {
-    body.textContent = '';
-    // ── POLICY ── (lane account-policy-door: the SAME row as the account's door; its source said — "inherits the
-    // account (direct)" — and "Use the account's" = PUT null)
-    body.appendChild(policyRowEl(app, { grain: 'conversation', policy: current.policy, onPick: async (mode) => { const r = await api(`${base}/policy`, { mode }); if (r) showToast(t('Policy saved')); } }));
+  // WHAT THE PERSON SET STANDS OVER A PUSH: whom to grant, and the level, are made ONCE for the dialog's life and stay where they are. The
+  // broadcast draws anew only the parts beside them, and of those only one that says something else now: a button under a press, an open
+  // list of choices, is never taken away by news that changes nothing on it.
+  const add = addRow();
+  const actions = el('div', 'chan-flow-actions');
+  actions.appendChild(btn(t('Close'), close));
+  body.append(add, actions);
+  const parts = {};   // each part: what it was drawn from, and its nodes
+  function part(name, before, says, make) {
+    const now = JSON.stringify(says), was = parts[name];
+    if (was && was.says === now) return;
+    const into = document.createDocumentFragment();
+    make(into);
+    const nodes = [...into.childNodes];
+    body.insertBefore(into, was && was.nodes.length ? was.nodes[0] : before);
+    if (was) for (const n of was.nodes) n.remove();
+    parts[name] = { says: now, nodes };
+  }
 
-    // ── REACH ──
-    body.appendChild(el('div', 'chan-opt-label', t('Who can see this conversation')));
-    const entries = (current.reach && current.reach.entries) || [];
-    const roster = principals(app);
-    // a grant an ASSIGNMENT wrote carries only {kind, id}: the name is the
-    // roster's (a Task Group's `title`), never the id on screen (a1 A5)
-    const nameOf = (pr) => (pr.kind === 'everyone' ? t('All agents') : pr.name || (roster.find((x) => x.kind === pr.kind && x.id === pr.id) || {}).name || pr.id);
-    if (!entries.length) body.appendChild(el('div', 'chan-flow-note', t('Nobody yet — every agent is hidden from it by default.')));
-    else {
-      const listEl = el('div', 'chan-reach-list');
-      // ALL AGENTS first (the cards put the All chip first)
-      for (const g of [...entries.filter((x) => x.principal && x.principal.kind === 'everyone'), ...entries.filter((x) => !(x.principal && x.principal.kind === 'everyone'))]) {
-        const row = el('div', 'chan-reach-row');
-        row.dataset.grant = g.id;
-        const who = el('span', 'chan-reach-who');
-        if (g.principal.kind !== 'everyone') who.appendChild(el('span', 'chan-reach-kind', g.principal.kind === 'group' ? t('group') : t('agent')));   // "All agents" names itself
-        who.appendChild(el('span', '', nameOf(g.principal)));
-        // the chain's cure (B1 + C): a Task Group row says what it admits; the owner's own row switches «仅本组» (one PUT, level kept)
-        if (g.principal.kind === 'group') {
-          const on = g.principal.only === true;
-          if (g.origin === 'user' && !(g.scope && g.scope.kind === 'adapter')) {   // its read: the switch narrows the conversation's own row only (an account row is the account's)
-            const sw = document.createElement('button'); sw.type = 'button'; sw.className = 'pp-chip-only chan-reach-only' + (on ? ' on' : '');
-            sw.textContent = on ? t('this group only') : t('and its child groups'); sw.setAttribute('aria-label', t('this group only')); sw.setAttribute('aria-pressed', on ? 'true' : 'false');
-            sw.title = on ? t('Only conversations in this group itself — its child groups are not included (press to include them)') : t('This group and every child group under it (press for this group only)');
-            sw.onclick = async () => { sw.disabled = true; const r = await api(`${base}/reach`, { principal: { ...g.principal, only: !on }, level: g.level }); if (!r) sw.disabled = false; };
-            who.appendChild(sw);
-          } else who.appendChild(el('span', 'pp-chip-reach', on ? t('this group only') : t('and its child groups')));
-        }
-        const lv = el('span', `chan-reach-level chan-reach-level-${g.level}`, levelLabel(g.level));
-        // WHERE the row lives (§8, 2026-09-26): the whole account, a rule, or this conversation
-        const org = el('span', 'chan-reach-origin', g.scope && g.scope.kind === 'adapter' ? `${originLabel(g.origin)} · ${t('the whole account')}` : g.pattern ? `${originLabel(g.origin)} · ${t('by a rule')}` : originLabel(g.origin));
-        row.append(who, lv, org);
-        if (g.origin === 'user') {
-          const rm = document.createElement('button');
-          rm.type = 'button';
-          rm.className = 'icon-btn chan-reach-rm';
-          rm.title = t('Remove');
-          rm.appendChild(icon('close', 12));
-          rm.onclick = async () => { rm.disabled = true; const r = await api(`${base}/reach`, { principal: g.principal, level: null }); if (!r) rm.disabled = false; };
-          row.appendChild(rm);
-        } else {
-          const n = el('span', 'chan-reach-note', g.origin === 'access' || g.origin === 'assignment' ? (g.pattern ? t('removed with the rule\'s access') : g.scope && g.scope.kind === 'adapter' ? t('removed with the account\'s access (Grant access…)') : t('removed with its access (Grant access…)')) : t('a request you approved'));
-          row.appendChild(n);
-        }
-        listEl.appendChild(row);
-      }
-      body.appendChild(listEl);
-      // verify r1 T2 ⑥: reach is the MAX over the rows naming the agent — a requestable row beside a VISIBLE All row
-      // changes nothing, and the owner who added it wanting less is told so
-      const allVisible = entries.some((g) => g.principal && g.principal.kind === 'everyone' && g.level === 'visible');
-      const moot = allVisible ? entries.filter((g) => g.principal && g.principal.kind !== 'everyone' && g.level !== 'visible').map((g) => nameOf(g.principal)) : [];
-      if (moot.length) body.appendChild(el('div', 'chan-flow-note chan-reach-moot', t('All agents is visible here, so a requestable row beside it changes nothing: {names} can already see it (remove the All agents row to narrow).', { names: moot.join(', ') })));
-    }
-    // add a grant
-    const add = el('div', 'chan-reach-add');
+  // add a grant: a press sends what stands on the screen then, the pick and the level as the person set them
+  function addRow() {
+    const row = el('div', 'chan-reach-add');
     const lvSel = el('select', 'chan-opt-input');
     for (const o of [{ value: 'visible', label: t('visible') }, { value: 'requestable', label: t('may request') }]) { const op = el('option', '', o.label); op.value = o.value; lvSel.appendChild(op); }
     const go = btn(t('Grant'), null, 'mounts-btn-primary');
     go.onclick = async () => {
       // the picker's key IS the old option value (`agent:<cid>` / `group:<id>`) — the wire is unchanged
       const k = who.selected()[0];
+      if (!k) { showToast(t('Pick an agent or a group.'), { type: 'error' }); return; }
       const p = principals(app).find((x) => `${x.kind}:${x.id}` === k);
-      if (!p) { showToast(t('Pick an agent or a group.'), { type: 'error' }); return; }
+      // whoever was picked and has left the list since: said by name, and nothing is sent
+      if (!p || (p.kind !== 'everyone' && !rosterFromApp(app).some((x) => x.key === k))) { showToast(t('{name} is not in the list any more: nothing was granted. Pick again.', { name: who.nameOf(k) }), { type: 'error' }); who.setSelected([]); return; }
       go.disabled = true;
       const r = await api(`${base}/reach`, { principal: { kind: p.kind, id: p.id, name: p.kind === 'everyone' ? null : p.name }, level: lvSel.value });
       go.disabled = false;
-      if (r) { showToast(t('Reach granted')); who.setSelected([]); }
+      if (r) { showToast(t('Reach granted')); if (who.selected()[0] === k) who.setSelected([]); }   // (someone picked meanwhile stands)
     };
-    add.append(who.el, lvSel, go);
-    body.appendChild(add);
+    row.append(who.el, lvSel, go);
+    return row;
+  }
+
+  function draw() {
+    // ── POLICY ── (lane account-policy-door: the SAME row as the account's door; its source said — "inherits the
+    // account (direct)" — and "Use the account's" = PUT null)
+    part('policy', add, current.policy, (into) => into.appendChild(policyRowEl(app, { grain: 'conversation', policy: current.policy, onPick: async (mode) => {
+      const drawn = parts.policy.says, r = await api(`${base}/policy`, { mode });
+      if (parts.policy.says === drawn) parts.policy.says = null;   // the select was moved by hand: the next answer draws it, whatever it says (drawn since: it stands)
+      if (r) showToast(t('Policy saved')); else draw();   // refused: back to the policy that holds
+    } })));
+
+    // ── REACH ──
+    const entries = (current.reach && current.reach.entries) || [];
+    const roster = principals(app);
+    // a grant an ASSIGNMENT wrote carries only {kind, id}: the name is the
+    // roster's (a Task Group's `title`), never the id on screen (a1 A5)
+    const nameOf = (pr) => (pr.kind === 'everyone' ? t('All agents') : pr.name || (roster.find((x) => x.kind === pr.kind && x.id === pr.id) || {}).name || pr.id);
+    part('reach', add, [entries, entries.map((g) => nameOf(g.principal))], (into) => {
+      into.appendChild(el('div', 'chan-opt-label', t('Who can see this conversation')));
+      if (!entries.length) into.appendChild(el('div', 'chan-flow-note', t('Nobody yet — every agent is hidden from it by default.')));
+      else {
+        const listEl = el('div', 'chan-reach-list');
+        // ALL AGENTS first (the cards put the All chip first)
+        for (const g of [...entries.filter((x) => x.principal && x.principal.kind === 'everyone'), ...entries.filter((x) => !(x.principal && x.principal.kind === 'everyone'))]) {
+          const row = el('div', 'chan-reach-row');
+          row.dataset.grant = g.id;
+          const who = el('span', 'chan-reach-who');
+          if (g.principal.kind !== 'everyone') who.appendChild(el('span', 'chan-reach-kind', g.principal.kind === 'group' ? t('group') : t('agent')));   // "All agents" names itself
+          who.appendChild(el('span', '', nameOf(g.principal)));
+          // the chain's cure (B1 + C): a Task Group row says what it admits; the owner's own row switches «仅本组» (one PUT, level kept)
+          if (g.principal.kind === 'group') {
+            const on = g.principal.only === true;
+            if (g.origin === 'user' && !(g.scope && g.scope.kind === 'adapter')) {   // its read: the switch narrows the conversation's own row only (an account row is the account's)
+              const sw = document.createElement('button'); sw.type = 'button'; sw.className = 'pp-chip-only chan-reach-only' + (on ? ' on' : '');
+              sw.textContent = on ? t('this group only') : t('and its child groups'); sw.setAttribute('aria-label', t('this group only')); sw.setAttribute('aria-pressed', on ? 'true' : 'false');
+              sw.title = on ? t('Only conversations in this group itself — its child groups are not included (press to include them)') : t('This group and every child group under it (press for this group only)');
+              sw.onclick = async () => { sw.disabled = true; const r = await api(`${base}/reach`, { principal: { ...g.principal, only: !on }, level: g.level }); if (!r) sw.disabled = false; };
+              who.appendChild(sw);
+            } else who.appendChild(el('span', 'pp-chip-reach', on ? t('this group only') : t('and its child groups')));
+          }
+          const lv = el('span', `chan-reach-level chan-reach-level-${g.level}`, levelLabel(g.level));
+          // WHERE the row lives (§8, 2026-09-26): the whole account, a rule, or this conversation
+          const org = el('span', 'chan-reach-origin', g.scope && g.scope.kind === 'adapter' ? `${originLabel(g.origin)} · ${t('the whole account')}` : g.pattern ? `${originLabel(g.origin)} · ${t('by a rule')}` : originLabel(g.origin));
+          row.append(who, lv, org);
+          if (g.origin === 'user') {
+            const rm = document.createElement('button');
+            rm.type = 'button';
+            rm.className = 'icon-btn chan-reach-rm';
+            rm.title = t('Remove');
+            rm.appendChild(icon('close', 12));
+            rm.onclick = async () => { rm.disabled = true; await api(`${base}/reach`, { principal: g.principal, level: null }); rm.disabled = false; };   // (its row goes with the next answer; one that stays can be pressed again)
+            row.appendChild(rm);
+          } else {
+            const n = el('span', 'chan-reach-note', g.origin === 'access' || g.origin === 'assignment' ? (g.pattern ? t('removed with the rule\'s access') : g.scope && g.scope.kind === 'adapter' ? t('removed with the account\'s access (Grant access…)') : t('removed with its access (Grant access…)')) : t('a request you approved'));
+            row.appendChild(n);
+          }
+          listEl.appendChild(row);
+        }
+        into.appendChild(listEl);
+        // verify r1 T2 ⑥: reach is the MAX over the rows naming the agent — a requestable row beside a VISIBLE All row
+        // changes nothing, and the owner who added it wanting less is told so
+        const allVisible = entries.some((g) => g.principal && g.principal.kind === 'everyone' && g.level === 'visible');
+        const moot = allVisible ? entries.filter((g) => g.principal && g.principal.kind !== 'everyone' && g.level !== 'visible').map((g) => nameOf(g.principal)) : [];
+        if (moot.length) into.appendChild(el('div', 'chan-flow-note chan-reach-moot', t('All agents is visible here, so a requestable row beside it changes nothing: {names} can already see it (remove the All agents row to narrow).', { names: moot.join(', ') })));
+      }
+    });
 
     // ── REQUESTS ──
     const reqs = ((current.reach && current.reach.requests) || []).filter((r) => r.status === 'open');
-    if (reqs.length) {
-      body.appendChild(el('div', 'chan-opt-label', t('Access requests')));
-      for (const rq of reqs) {
-        const row = el('div', 'chan-reach-req');
-        row.dataset.request = rq.id;
-        row.appendChild(el('div', 'chan-reach-who', t('{who} asks: {why}', { who: nameOf(rq.principal), why: rq.why || '' })));
-        const acts = el('div', 'chan-flow-actions');
-        const no = btn(t('Deny'), null);
-        no.onclick = async () => { no.disabled = true; const r = await api(`/api/channels/reach-requests/${encodeURIComponent(rq.id)}/deny`, {}, 'POST'); if (!r) no.disabled = false; };
-        const ok = btn(t('Approve (this session, this conversation)'), null, 'mounts-btn-primary');
-        ok.onclick = async () => { ok.disabled = true; const r = await api(`/api/channels/reach-requests/${encodeURIComponent(rq.id)}/approve`, {}, 'POST'); if (!r) ok.disabled = false; else showToast(t('Approved')); };
-        acts.append(no, ok);
-        row.appendChild(acts);
-        body.appendChild(row);
+    part('requests', actions, [reqs, reqs.map((rq) => nameOf(rq.principal))], (into) => {
+      if (reqs.length) {
+        into.appendChild(el('div', 'chan-opt-label', t('Access requests')));
+        for (const rq of reqs) {
+          const row = el('div', 'chan-reach-req');
+          row.dataset.request = rq.id;
+          row.appendChild(el('div', 'chan-reach-who', t('{who} asks: {why}', { who: nameOf(rq.principal), why: rq.why || '' })));
+          const acts = el('div', 'chan-flow-actions');
+          const no = btn(t('Deny'), null);
+          no.onclick = async () => { no.disabled = true; const r = await api(`/api/channels/reach-requests/${encodeURIComponent(rq.id)}/deny`, {}, 'POST'); if (!r) no.disabled = false; };
+          const ok = btn(t('Approve (this session, this conversation)'), null, 'mounts-btn-primary');
+          ok.onclick = async () => { ok.disabled = true; const r = await api(`/api/channels/reach-requests/${encodeURIComponent(rq.id)}/approve`, {}, 'POST'); if (!r) ok.disabled = false; else showToast(t('Approved')); };
+          acts.append(no, ok);
+          row.appendChild(acts);
+          into.appendChild(row);
+        }
       }
-    }
-    const actions = el('div', 'chan-flow-actions');
-    actions.appendChild(btn(t('Close'), close));
-    body.appendChild(actions);
+    });
   }
   draw();
   // repaint when the broadcast names THIS conversation (or is a whole
   // digest): re-read its FULL view — the list's rows carry no reach
   const key = `${conv.adapterId}/${conv.id}`;
+  let asked = 0, landed = 0;   // an answer that comes after a newer one is not drawn over it
   const onBroadcast = (msg) => {
     if (msg.type !== 'channels-updated') return;
     if (!live()) { off(); return; }   // r4: THE liveness predicate — a queued form's body is detached, not closed (it unsubscribed itself and opened deaf)
     if (msg.partial && !(Array.isArray(msg.changedKeys) && msg.changedKeys.includes(key))) return;
-    fetchJson(base).then((r) => { if (r && !r.error && r.conversation && live()) { current = r.conversation; draw(); } }).catch(() => {});
+    const n = ++asked;
+    fetchJson(base).then((r) => { if (r && !r.error && r.conversation && live() && n > landed) { landed = n; current = r.conversation; draw(); } }).catch(() => {});
   };
   app.ws.onGlobal(onBroadcast);
   off = () => { off = () => {}; try { app.ws.offGlobal(onBroadcast); } catch { /* the socket is gone */ } };
