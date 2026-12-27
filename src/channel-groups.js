@@ -365,6 +365,7 @@ function validateGroup(g) {
   if (!Number.isFinite(g.createdAt) || g.createdAt <= 0) return err('bad-request', 'createdAt is an epoch ms');
   if (!(g.team === undefined || g.team === null || (typeof g.team === 'string' && g.team && !g.pair))) return err('bad-request', 'team is the id of a Task Group, and no direct group has one');
   if (!(g.person === undefined || (typeof g.person === 'boolean' && !g.team))) return err('bad-request', 'person says whether the user is in a group that a team made among itself');
+  if (!(g.of === undefined || (typeof g.of === 'string' && g.of && typeof g.person === 'boolean'))) return err('bad-request', 'of is the id of the Task Group whose members made this group among themselves');
   if (!(g.alone === undefined || (typeof g.alone === 'string' && g.alone && !g.team && !g.pair && g.person === undefined && Array.isArray(g.members) && g.members.length === 1 && Number.isFinite(g.since)))) return err('bad-request', 'alone is the id of a Task Group, one member alone is in such a group, and since says from when on');
   if (!Array.isArray(g.members) || (g.members.length > MEMBER_MAX && !g.team)) return err('too-many-members', `a group holds at most ${MEMBER_MAX} members`);
   const seen = new Set();
@@ -1205,10 +1206,10 @@ function takenBackText(name, tb) {
   return `[taken back by ${piece(name || 'its sender', 200)}${Number.isFinite(tb && tb.at) ? ` at ${stamp(tb.at)}` : ''}${tb && tb.maybe ? '; you may have read it' : ', before you read it'}]`;
 }
 /** The take-back as a member that joined AFTER the record reads it: it was never handed the words and is not on the row — its sender took
- *  them back from the ones who were there, so a newcomer's page does not hold them either. */
+ *  them back from the ones who were there, so a newcomer's page does not hold them either; nor does the page of whoever leads their team and is not in the group (row B-5418). */
 function takenBeforeJoin(group, member, rec) {
   const m = memberOf(group, member), at = Number(rec && rec.at);
-  if (!m || !group.takenBack || !rec || !rec.vendorId || !(Number(m.joinedAt) > at) || (rec.author && rec.author.id === member)) return null;
+  if (member === OWNER || !group.takenBack || !rec || !rec.vendorId || (m && !(Number(m.joinedAt) > at)) || (rec.author && rec.author.id === member)) return null;
   const t = Object.prototype.hasOwnProperty.call(group.takenBack, rec.vendorId) ? group.takenBack[rec.vendorId] : null;
   const first = t && t.of && typeof t.of === 'object' ? Object.values(t.of).map((x) => Number(x && x.at)).filter(Number.isFinite) : [];
   return first.length ? { at: Math.min(...first), by: t.by || null, maybe: false } : null;

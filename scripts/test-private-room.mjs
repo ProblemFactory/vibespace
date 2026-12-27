@@ -4,6 +4,7 @@
 // Stood in for: the records of the small group (the message groups' own, and the hub's wiring: test-team-room ⑬), a machine that does not answer.
 //   ① what of a chat is talk, and which words answer it: the list, and the same from the file · ② a page, and the ones before it · ③ a chat that runs: its list, and the file above it · ④ a chat that was cleared
 //   ⑤ what the member reported there · ⑥ what cannot be read is said · ⑦ a program that gives a list alone is asked for pieces of it · ⑧ from when on, and how long a line may be
+//   ⑨ read by a conversation of the team
 // Run: node scripts/test-private-room.mjs
 import { scratchHome, anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47)
 import { mutantCopies } from './mutant-copy.mjs';
@@ -160,5 +161,15 @@ say('⑧ from when on, and how long a line may be');
   const id = newId(); claude.file(id, long(5)); const o = { ids: [id], since: when(30) }; ok(same(lines(await read(o)), talk(3, 5)) && !(await read(o)).more && same(lines(await read({ ...o, live: running(id, listOf('claude', long(5), id)) })), talk(3, 5)), 'what was said to it before it came into the team is not shown, from the file nor from the list', lines(await read(o)));
   const open = lines(await read({ ...o, R: cut(RF, 'since: room.since, before: top', 'since: 0, before: top', 'from-its-beginning') })); ok(same(open, talk(1, 5)), 'RED (it is not asked since when): the team reads what the person said to it before', open.length);
   const id2 = newId(); claude.file(id2, [claude.typed(1, 'quay '.repeat(100)), claude.says(2, 'crane '.repeat(100))]); const p = await read({ ids: [id2], textMax: 200 }); ok(p.records.length === 2 && p.records.every((r) => r.raw.cut === true && r.text.length < 200) && (await read({ ids: [id2] })).records.every((r) => !r.raw.cut), 'a line that is too long is cut and says so; its chat has the whole of it', p.records.map((r) => r.text.length));
+}
+
+say('⑨ read by a conversation of the team');
+{
+  const id = newId(); claude.file(id, long(6)); const R = 'g-0000000a', o = { ids: [id], reports: [rep(5, 'We are three.')] }, small = { id: R, what: 'user', of: id }, asks = [], who = { rooms: [small] }, S = { ...svc, gapInfo: async (ref, q) => { asks.push(ref.by); if (who.meanwhile) who.rooms = []; return svc.gapInfo(ref, q); } };
+  const made2 = (M2 = READS) => { who.rooms = [small]; return room({ ...o, S, R: { create: (deps) => M2.create({ ...deps, roomsFor: () => ({ ok: true, rooms: who.rooms }), roomPage: ({ room: g, limit }) => (who.rooms.some((r) => r.id === g) ? { ok: true, theirs: limit } : { ok: false, code: 'no-room' }) }) } }); };
+  const p = await made2().pageFor({ by: 'c-lead', room: R, limit: 4 }), q = await made2().pageFor({ by: 'c-lead', room: R, limit: 4, before: p.next }); ok(p.ok && p.room === small && same([...lines(q), ...lines(p)], talk(3, 6)) && p.more && asks.length > 0 && asks.every((b) => b === 'agent:c-lead'), 'a page of so many lines, and the one before it; the machine it is on is asked in the name of whoever reads', { p: lines(p), q: lines(q), asks });
+  const few = await made2().pageFor({ by: 'c-lead', room: R, limit: 40, most: 300 }), rest = await made2().pageFor({ by: 'c-lead', room: R, limit: 40, before: few.next }); ok(few.records.length < 4 && few.more && same([...lines(rest), ...lines(few)], lines(await read(o))), 'of long lines as many as fit; the next page goes on where it ended', { few: lines(few) });
+  const other = await made2().pageFor({ by: 'c-lead', room: 'g-0000000b', limit: 7 }); who.meanwhile = true; const gone = await made2().pageFor({ by: 'c-lead', room: R }); ok(other.code === 'no-room' && gone.code === 'no-room', 'any other room is the groups\' to answer; the right went while the record was read: nothing is handed over', { other, gone });
+  const late = await made2(cut(RF, 'now = roomsFor(by); if (!now.ok) return now;', 'now = r;', 'asked-once')).pageFor({ by: 'c-lead', room: R }); ok(late.ok && late.records.length > 0, 'RED (asked before the wait alone): another one leads by then, and the one before reads it all');
 }
 report();

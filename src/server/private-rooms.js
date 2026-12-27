@@ -6,9 +6,11 @@
  * the map of its turns (the transcript pool's, off this loop, kept and extended), then the one line of each turn and the last lines before its end. A program that keeps no file here is asked for its list, as a window of such a chat is, and so is a machine whose agent
  * calls the file short (it gives no map of it then): from its end, a piece at a time, until the page is full. Never a whole list for one page.
  * THE EARLIER CONVERSATIONS of a chat that was cleared belong to it (`ids`, the newest first): one is read only up to where the window went on without it (it may have been taken up again since, as a conversation of its own), and below the oldest line the newer ones hold, for a program may have taken what was said before along into the new file.
+ * READ BY WHOM. The person, by its group (`read`). And the team's own conversations (`pageFor`): the lead each of them, a member its own, which is the message groups' word (src/server/groups-engine.js roomsFor), asked again when the page is read, for a chat's record takes a while.
  * WHAT CANNOT BE READ IS SAID (`unread`): 'machine' = the machine it is on does not answer, 'not-looked' = nobody pressed and that machine's Hub automation holds such looks back (row B-0577), 'no-file' = its record is not there any more, 'unreadable'. What else is at hand, a copy that may be old among it, is shown beside it.
  */
 const ROOM = require('../private-room.js');
+const { fits } = require('../team-room.js');
 const { clipped } = require('../room-owed.js');
 const { bornHere } = require('./card-lines.js');
 const { OWNER } = require('../channel-groups.js');
@@ -18,10 +20,10 @@ const LOOKED_MAX = 3;          // rows of the map read for each turn that is ask
 const AT_ONCE = 6;             // …so many of them at a time: over a link one after the other is a wait a person sees
 const PIECE = 400;             // cards of a list asked for at a time
 
+/** a read that brought nothing: did nobody look, or could it not be read? */
 const causeOf = (x) => ([x, x.refused].some((y) => y && (y.readerCause === NOT_LOOKED || y.hostFetchCause === NOT_LOOKED)) ? NOT_LOOKED : 'unreadable');
-const no = (code, error, i18n = null) => ({ ok: false, code, error, ...(i18n ? { i18n } : {}) });
-/** `aloneAt(ref)` → { id, backend, member, name, since, ids: [[conversation id, until], …] the newest first } | null and `read(…)`: the message groups' (src/server/groups-engine.js) · `sessions()`: the live ones · `placeOf(backend, conversation id)` → { cwd, host } | null, of one that ended */
-function create({ aloneAt, readGroup, transcripts, sessions, placeOf = async () => null, textMax = 16 * 1024, warn = () => {} } = {}) {
+/** `aloneAt(ref)` → { id, backend, member, name, since, ids: [[conversation id, until], …] the newest first } | null and `read(…)`: the message groups' (src/server/groups-engine.js), `roomsFor(by)` and `roomPage(…)` too · `sessions()`: the live ones · `placeOf(backend, conversation id)` → { cwd, host } | null, of one that ended */
+function create({ aloneAt, readGroup, roomsFor = null, roomPage = null, transcripts, sessions, placeOf = async () => null, textMax = 16 * 1024, warn = () => {} } = {}) {
   const liveOf = (backend, cid) => { for (const s of sessions().values()) if (s && (s.backend || 'claude') === backend && (s.backendSessionId || s.claudeSessionId) === cid) return s; return null; };
   const failed = (cid, e) => { warn(`[private-room] what was said in ${String(cid).slice(0, 8)} could not be read (${(e && (e.code || e.name)) || 'an error'})`); return { turns: [], first: Infinity, floor: -Infinity, unread: 'unreadable' }; };
   const oldest = (list) => list.reduce((a, x) => { const at = Number(x && x.ts); return at > 0 && at < a ? at : a; }, Infinity);
@@ -80,7 +82,13 @@ function create({ aloneAt, readGroup, transcripts, sessions, placeOf = async () 
     const p = ROOM.page({ turns: { list: turns.map(cut), floor }, reports: { list: r.records, floor: r.records.length >= n ? r.records[0].at : -Infinity }, before: top, person: { id: OWNER, name: 'User', isSelf: true, isBot: false }, member: { id: room.member, name: room.name, isSelf: false, isBot: false } });
     return { ok: true, group: r.group, ...p, ...(unread.size ? { unread: [...unread][0] } : {}) };
   }
-  return { read };
+  /** A PAGE OF ANY ROOM OF A TEAM for the conversation `by` of it, `limit` lines at most and as many as `most` characters hold → { ok, room, records, more, next, unread? } | a refusal */
+  async function pageFor({ by, room, before = null, limit = 50, most = Infinity } = {}) {
+    const r = roomsFor(by), x = r.ok ? r.rooms.find((y) => y.id === room) : null; if (!x || x.what !== 'user') return roomPage({ by, room, before, limit, most });
+    const p = await read({ group: room, before, limit, by: `agent:${by}` }), now = roomsFor(by); if (!now.ok) return now; if (!p || !p.ok || !now.rooms.some((y) => y.id === room)) return p && !p.ok ? p : roomPage({ by, room, before, limit, most });
+    const records = fits(p.records.slice(-Math.max(1, limit)), most), less = records.length < p.records.length; return { ok: true, room: x, records, more: p.more || less, next: less ? records[0].at : p.next, ...(p.unread ? { unread: p.unread } : {}) };
+  }
+  return { read, pageFor };
 }
 
 /** where a chat that ended worked last: by its kept record, else by the hub's list of conversations */

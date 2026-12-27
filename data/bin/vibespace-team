@@ -5,6 +5,7 @@
 //   vibespace-team open "<name>" --for "<one line>" …      a new member; --say "<text>" sends it its first task
 //   vibespace-team set | stop | resume | archive <member> …
 //   vibespace-team report team | user | <group> "<text>"   something for the person, said where the person reads
+//   vibespace-team history [team | user | <member> | <group>]   what was said in the team, read back
 // THE FIRST TASK IS A MESSAGE LIKE ANY OTHER: sent behind the opening through the door of `vibespace-msg send --wake`, so its pace and the spend ceiling hold for it. The member stands also where that message does not go out, and both
 // are said.
 const CC = (() => {
@@ -24,6 +25,9 @@ const USAGE = `usage: this conversation's team (the person says who leads it; vi
   vibespace-team archive <member> [--force]           ends it and puts it away
   vibespace-team report team | user | <group> "<text>" [--file <path>]…   says it to the user: in the room of the whole team, to the user alone, or in a group of its members
         --text-file <path>: its words stand in a file · --file: a file for the user, named by its path; nobody here reads it
+  vibespace-team history [team | user | <member> | <group>] [--before <time>] [--limit <lines>] [--json]
+        what was said, read back: in the room of the whole team, alone between the user and you (user) or a member, in a group; with no room it names them.
+        Whoever leads the team reads every room, a member those it is in
   <member>: its name, its id or the beginning of its id
   its other messages: vibespace-msg send <its id> "…"`;
 
@@ -36,6 +40,7 @@ const VERBS = Object.freeze({
   resume: { words: ['member'], need: 1, flags: {} },
   archive: { words: ['member'], need: 1, flags: { force: 'yes' } },
   report: { words: ['to', 'text'], need: 1, flags: { 'text-file': 'file', file: 'path' } },
+  history: { words: ['room'], need: 0, flags: { before: 'text', limit: 'text', json: 'yes' } },
 });
 /** a command line → { verb, args, say, json } | { error } | { help: true }: nothing was sent before this is whole */
 function parse(argv, { read = (p) => require('node:fs').readFileSync(p, 'utf8'), there = (p) => require('node:fs').existsSync(p) } = {}) {
@@ -88,6 +93,14 @@ const doneWords = {
   archive: (r) => `archived ${r.sessionKey || r.target || ''}`,
   report: (r) => `said to the user ${r.group.alone ? 'alone' : r.group.team ? 'in the room of the whole team' : `in "${r.group.name}" (${r.group.id})`}${r.files ? `, with ${r.files} file${r.files === 1 ? '' : 's'}` : ''}${r.brought ? '; the user was brought into that group' : ''}${r.masked ? `; ${r.masked} place${r.masked === 1 ? '' : 's'} in it looked like a secret and did not go out` : ''}`,
 };
+/** what `history` answers: the rooms, or a page of one. A line of somebody's words begins at the edge with its time and who said it; every further line of the same words is set in, so nobody writes a line that looks like another's */
+function historyWords(r) {
+  const nameOf = (x) => (x.what === 'team' ? 'the room of the whole team' : x.what === 'user' ? (x.own ? 'the user and you, alone' : `the user and "${x.name}", alone`) : `${x.what === 'pair' ? 'two of the team' : `"${x.name}"`}: ${list(x.members).map((m) => `"${m}"`).join(', ')}`), min = (at) => `${String(at).slice(0, 16)}Z`, inside = (t) => String(t).split('\n').join('\n      ');
+  if (r.rooms) return [r.every ? 'what was said in this team; you lead it, so you may read every room:' : 'what was said in this team, in the rooms you are in:', ...list(r.rooms).map((x) => `  ${x.id}  ${nameOf(x)}${x.last ? ` · the last line ${min(x.last)}` : ''}${x.archived ? ' · put away' : ''}`), r.more ? `  and ${r.more} older ones` : null, list(r.rooms).length ? 'one of them: vibespace-team history <its id>' : '  none yet'].filter((l) => l !== null).join('\n');
+  const WHY = { machine: 'the machine it is on does not answer', 'not-looked': 'the machine it is on does not let VibeSpace look by itself', 'no-file': 'its record is not there any more', unreadable: 'its record could not be read' }, x = r.room, older = r.more && r.next ? `older: vibespace-team history ${x.id} --before ${r.next}` : null;
+  const lines = list(r.lines).map((l) => (l.kind ? `- [${min(l.at)}] (${l.kind}) ${inside(l.text)}` : `- [${min(l.at)}] ${l.user ? 'the user' : `"${l.from}"`}${l.said === 'last-words' ? ' [the last words of a turn, no report]' : l.said === 'to-user' ? ' [to the user]' : ''}: ${l.quote ? `[to the question: ${inside(l.quote)}] ` : ''}${inside(l.text)}${[l.pictures && ` [${l.pictures} picture${l.pictures === 1 ? '' : 's'}]`, l.cut && ' [cut: the whole of it stands in its chat]', l.stopped && ' [the turn was stopped]', list(l.files).length && ` [files: ${l.files.join(' · ')}]`].filter(Boolean).join('')}`));
+  return [`${nameOf(x)} (${x.id})${x.archived ? ', put away' : ''}, the oldest line first:`, older, ...(lines.length ? lines : [r.more ? '  nothing on this page' : '  nothing was said there']), r.unread ? `NOT ALL OF IT: what was said in the chat itself could not be read (${WHY[r.unread] || r.unread})` : null].filter(Boolean).join('\n');
+}
 /** what became of the first task: the answer of the message door, in one line */
 function sayWords(r) {
   const why = list(r.refused).map((x) => x.reason).filter(Boolean).join('; ');
@@ -100,10 +113,10 @@ function sayWords(r) {
 /** THE WHOLE RUN. `call(method, route, body, opts)` → { ok, data } | { ok: false, unanswered } ; → the exit code */
 async function run(argv, { call, out, err, read, there }) {
   const c = parse(argv, { ...(read ? { read } : {}), ...(there ? { there } : {}) }); if (c.help) { out(USAGE); return argv.length ? 0 : 1; } if (c.error) { err(`${TOOL}: ${c.error}; nothing was sent\n${USAGE}`); return 2; }
-  const slow = ['open', 'resume', 'stop', 'archive'].includes(c.verb), r = await call('POST', `/api/agent/team/${c.verb}`, c.args, slow ? { cls: 'wake' } : {});
-  if (r.unanswered) { err(`${TOOL}: the hub did not answer (${r.unanswered}); ${c.verb === 'show' ? 'ask again' : c.verb === 'report' ? 'whether it was said is not known: look with vibespace-msg read <the group> before you say it again' : 'whether it was done is not known: look with vibespace-team show before you ask again'}`); return r.expired ? 124 : 3; }
+  const slow = ['open', 'resume', 'stop', 'archive'].includes(c.verb), r = await call('POST', `/api/agent/team/${c.verb}`, c.args, slow ? { cls: 'wake' } : c.verb === 'history' ? { cls: 'read', ms: 30000 } : {});
+  if (r.unanswered) { err(`${TOOL}: the hub did not answer (${r.unanswered}); ${['show', 'history'].includes(c.verb) ? 'ask again' : c.verb === 'report' ? 'whether it was said is not known: look with vibespace-msg read <the group> before you say it again' : 'whether it was done is not known: look with vibespace-team show before you ask again'}`); return r.expired ? 124 : 3; }
   const d = r.data || {}; if (!d.ok) { err(`${TOOL}: refused [${d.code || 'failed'}]: ${d.error || 'no reason was given'}${d.did ? `\n  done before that: ${Object.entries(d.did).map(([k, v]) => `${k} ${v}`).join('; ')}` : ''}`); return 1; }
-  if (c.verb === 'show') { out(c.json ? JSON.stringify(d, null, 2) : showWords(d)); return 0; }
+  if (['show', 'history'].includes(c.verb)) { out(c.json ? JSON.stringify(d, null, 2) : c.verb === 'show' ? showWords(d) : historyWords(d)); return 0; }
   out(doneWords[c.verb](d)); if (d.notOnDisk) out('  it stands, and is not on the disk yet: VibeSpace writes it by itself');
   if (c.verb !== 'open') return 0;
   if (c.say === null) { out(`  it waits for its first task: vibespace-msg send ${d.sessionKey ? idOf(d.sessionKey) : `"${d.name}"`} "…" --wake`); return 0; }
@@ -128,4 +141,4 @@ if (require.main === module) {
   };
   run(process.argv.slice(2), { call, out: (t) => console.log(t), err: (t) => console.error(t) }).then((code) => process.exit(code), (e) => { console.error(`${TOOL}: ${(e && e.message) || e}`); process.exit(1); });
 }
-module.exports = { parse, run, showWords, sayWords, VERBS, USAGE };
+module.exports = { parse, run, showWords, historyWords, sayWords, VERBS, USAGE };

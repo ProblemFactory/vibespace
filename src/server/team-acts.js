@@ -22,6 +22,7 @@ const { sameConversation, conversationOf } = require('../task-membership.js');
 const { toolAllowlistCaps } = require('../backend-caps.js');
 const { PLAN } = require('../saved-mode.js');
 const { handOwed } = require('../stated-picks.js');
+const { OWNER } = require('../channel-groups.js');
 const { onItsWay, handOnItsWay } = require('./input-road.js');
 
 const no = (code, why, more = {}) => ({ ok: false, code, why, ...more });
@@ -31,6 +32,8 @@ const ID_PIECE = 6;
 /** a folder that is not there, by what the disk says; anything else is no answer about it */
 const GONE = ['ENOENT', 'ENOTDIR'];
 const LEAD_IN_TERMINAL = 'this team is led by a conversation in a terminal, and VibeSpace does not hear in which permission mode it is there, so nothing is opened, changed or ended by it. The person opens it as a chat, or lets a chat lead';
+/** a page of `history`: how many lines where none are said, how many at most, and how many characters of them; and how many rooms its list names */
+const LINES = Object.freeze({ usual: 30, most: 100, size: 40000 }), ROOMS_MAX = 60;
 /** how often a mode that was pressed is looked for (`took`) */
 const TOOK_STEP_MS = 100;
 
@@ -53,10 +56,12 @@ const TOOK_STEP_MS = 100;
  * @param {(what: object) => object} o.ask   the person is asked for a folder, or for the settings in one (src/server/team-asks.js) → a refusal that says how that stands
  * @param {string} o.dataDir   where the hub keeps its data: the words of an agent are masked before they are kept, by the secrets it knows (src/agent-output-belt.js)
  * @param {(what: object) => Promise<object>} o.say   a line to the person in a group of the team (src/server/groups-engine.js report), which asks for the right in the very write
+ * @param {() => object|null} o.rooms   what was said in the team: { roomsFor(by), pageFor({ by, room, before, limit, most }) } (src/server/groups-engine.js, src/server/private-rooms.js), null while they are not up
+ * @param {(text: string) => string} o.block    …and what somebody said, in its own lines
  * @param {(text: string, max: number) => string} o.belt    a word of the person's or of another agent, as an agent may be told it
  * @param {number} o.tookMs   how long a running program may take to answer that it runs in another mode now (`took`)
  */
-function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = async () => false, kept = async () => null, picks = () => ({}), nameOf = () => null, rowOf = () => null, press = async () => no('not_ready', 'the hub is still starting: nothing was changed'), modelOf = (s) => s._pickedModel || s._spawnModel || null, lineOf = async () => null, talk = () => null, dataDir = undefined, say = async () => no('not_ready', 'the message groups are not up yet: nothing was sent'), ask = () => no('not_ready', 'the hub is still starting: nothing was done'), belt = (t) => String(t), tookMs = 4000, log = () => { } } = {}) {
+function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = async () => false, kept = async () => null, picks = () => ({}), nameOf = () => null, rowOf = () => null, press = async () => no('not_ready', 'the hub is still starting: nothing was changed'), modelOf = (s) => s._pickedModel || s._spawnModel || null, lineOf = async () => null, talk = () => null, dataDir = undefined, say = async () => no('not_ready', 'the message groups are not up yet: nothing was sent'), ask = () => no('not_ready', 'the hub is still starting: nothing was done'), rooms = () => null, belt = (t) => String(t), block = (t) => String(t), tookMs = 4000, log = () => { } } = {}) {
   const mask = (text) => require('../agent-output-belt.js').maskForSink(text, { dataDir, message: true });   // agent-output-sinks: BEFORE it lands
   let fenced = false;   // (the machine's answer, read again before each time the steps are)
   const askFence = async () => { fenced = (await fence()) === true; };
@@ -272,8 +277,30 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
     const w = where(caller); if (!w.ok) return w;
     if (!String(to || '').trim()) return no('bad_args', 'say where: "team" is the room of the whole team, "user" the user alone, or a group of its members by its id or its name (vibespace-msg groups)');
     if (!String(text).trim()) return no('bad_args', 'the report has no words in it: nothing was sent');
-    const hit = liveOf(w.me), r = await say({ from: conversationOf(w.me), to, text, files, host: (hit && hit.s.hostId) || null }) || {};
-    return r.ok ? { ok: true, group: { id: r.group.id, name: belt(r.group.name, 200), ...(r.group.team ? { team: true } : r.group.alone ? { alone: true } : {}) }, at: r.message.at, ...(r.brought ? { brought: true } : {}), ...(files.length ? { files: files.length } : {}), ...((r.masked || []).length ? { masked: r.masked.length } : {}) } : no(String(r.code || 'failed').replace(/-/g, '_'), belt(r.error || 'the message groups gave no reason', 700));
+    const hit = liveOf(w.me), r = await theirs(() => say({ from: conversationOf(w.me), to, text, files, host: (hit && hit.s.hostId) || null }));
+    return r.ok ? { ok: true, group: { id: r.group.id, name: belt(r.group.name, 200), ...(r.group.team ? { team: true } : r.group.alone ? { alone: true } : {}) }, at: r.message.at, ...(r.brought ? { brought: true } : {}), ...(files.length ? { files: files.length } : {}), ...((r.masked || []).length ? { masked: r.masked.length } : {}) } : theirNo(r);
+  }
+  /** …asked of them: while a file of theirs is not read they throw that by name, and it is a refusal like any other */
+  const theirs = async (ask) => { try { return (await ask()) || {}; } catch (e) { if (e && e.paused) return { ok: false, code: e.code, error: e.message }; throw e; } };
+  /** a refusal of the message groups, as this door says one */
+  const theirNo = (r) => no(String(r.code || 'failed').replace(/-/g, '_'), belt(r.error || 'the message groups gave no reason', 700));
+
+  /** WHAT WAS SAID IN THE TEAM, READ BACK: whoever leads reads every room of it, a member those it is in (src/team-room.js readable). Without `room` the rooms are named; with one, a page of it, the newest or the one before `before`. A room is "team", "user" (what the user and whoever asks say alone), a member (what the user and
+   *  that one say alone), or a group by its id or name */
+  async function history({ room = null, before = null, limit = null } = {}, caller) {
+    const w = where(caller); if (!w.ok) return w; const by = conversationOf(w.me), doors = rooms(), word = String(room || '').trim(); if (!doors) return no('not_ready', 'the message groups are not up yet: nothing was read, ask again in a moment');
+    const n = limit === null ? LINES.usual : /^\d{1,3}$/.test(limit) ? Number(limit) : 0; if (n < 1 || n > LINES.most) return no('bad_args', `limit is a number from 1 to ${LINES.most}: nothing was read`);
+    const top = before === null ? null : /^\d{12,14}$/.test(before) ? Number(before) : Date.parse(before); if (top !== null && !(top > 0)) return no('bad_args', 'before is the time that the page behind it names (2026-12-27T06:30:00.000Z): nothing was read');
+    const all = await theirs(() => doors.roomsFor(by)); if (!all.ok) return theirNo(all); const said = (r) => ({ id: r.id, what: r.what, name: belt(r.name, 200), ...(r.of === by ? { own: true } : {}), ...(['pair', 'group'].includes(r.what) ? { members: r.members.map((m) => belt(m, 80)) } : {}), ...(r.archived ? { archived: true } : {}), ...(r.what === 'user' ? {} : { last: new Date(r.last).toISOString() }) });
+    if (!word) return top !== null || limit !== null ? no('bad_args', 'say which room: nothing was read') : { ok: true, every: all.leads, rooms: all.rooms.slice(0, ROOMS_MAX).map(said), ...(all.rooms.length > ROOMS_MAX ? { more: all.rooms.length - ROOMS_MAX } : {}) };
+    const low = word.toLowerCase(), id = low.slice(low.indexOf(':') + 1), named = all.rooms.filter((r) => String(r.name).trim().toLowerCase() === low || (r.of && (r.of === id || (id.length >= ID_PIECE && r.of.startsWith(id)))));
+    const one = all.rooms.find((r) => r.id === low || (low === 'team' ? r.what === 'team' : low === 'user' && r.of === by)), hits = one ? [one] : named.filter((r) => !r.archived).length ? named.filter((r) => !r.archived) : named;
+    if (!hits.length) return no('no_room', `there is no room "${belt(word, 80)}" that you may read: ${all.leads ? '' : 'whoever leads the team reads every one, a member those it is in. '}vibespace-team history names them`);
+    if (hits.length > 1) return no('room_unclear', `"${belt(word, 80)}" means ${hits.length} rooms (${hits.map((r) => `${r.id}: ${r.what === 'user' ? 'with the user alone' : `a ${r.what}`}`).join(', ')}): name one by its id`);
+    const p = await theirs(() => doors.pageFor({ by, room: hits[0].id, before: top, limit: n, most: LINES.size })), now = where(caller, w.T); if (!now.ok) return now; if (!p.ok) return theirNo(p);   // (a chat's record is read over a wait: whoever asks may be out of the team by then)
+    const line = (r) => { const raw = r.raw || {}, person = !!r.author && r.author.id === OWNER; return { at: new Date(r.at).toISOString(), ...(person ? { user: true } : { from: belt((r.author && (r.author.name || r.author.id)) || 'unknown', 200) }), ...((raw.kind || 'message') === 'message' ? {} : { kind: raw.kind }), ...(raw.words ? { said: 'last-words' } : raw.report ? { said: 'to-user' } : {}), text: block(r.text || ''),
+      ...(raw.quote ? { quote: block(String(raw.quote)) } : {}), ...(raw.pictures ? { pictures: raw.pictures } : {}), ...((raw.filePaths || []).length ? { files: raw.filePaths.map((f) => belt(f, 1100)) } : {}), ...(raw.cut ? { cut: true } : {}), ...(raw.stopped ? { stopped: true } : {}) }; };
+    return { ok: true, room: said(p.room), lines: p.records.map(line), more: !!p.more, ...(p.more && p.next ? { next: new Date(p.next).toISOString() } : {}), ...(p.unread ? { unread: p.unread } : {}) };
   }
 
   /** HOW MUCH THEY WROTE TO EACH OTHER in the last seven days (src/team-talk.js), for whoever may see the counts: the lead of everybody, another of the members its right is over, each with all whom that one wrote to → { talk: [{ a, b,
@@ -399,7 +426,7 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
     return !ofTeam || saved ? null : typeof ranIn === 'string' ? { ok: true, mode: ranIn } : no('mode_not_known', 'it was opened in a team, and the mode it ran in is not known');
   }
 
-  return { show, open, set, stop, resume, archive, report, told, atStart, wider, beside, tighten, picked, stepsNow, taken: (T) => { const tk = tasks(), raw = tk.get(T); return taken({ T, raw, here: Array.isArray(raw.sessions) ? raw.sessions : [] }); } };
+  return { show, open, set, stop, resume, archive, report, history, told, atStart, wider, beside, tighten, picked, stepsNow, taken: (T) => { const tk = tasks(), raw = tk.get(T); return taken({ T, raw, here: Array.isArray(raw.sessions) ? raw.sessions : [] }); } };
 }
 
 /** WHAT IS KNOWN OF AN AGENT PROGRAM, as the limits ask it → (agent) => { chat, model, rows, takesOf(model), fixedOf(model), accountId, accountType(id): awaited } | null: no such program. `defaults(agent)`: what an opening

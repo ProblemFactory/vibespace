@@ -56,4 +56,19 @@ function due(groups, teams, { at, nameOf } = {}) {
     .map((x) => ({ ...x, room: x.room ? x.room.id : null }));
 }
 
-module.exports = { roomOf, aloneOf, nameFor, settled, settledAlone, due };
+/** WHICH ROOMS OF A TEAM `by` MAY READ BACK (the owner's words, 12-27: whoever leads looks at every talk there is, the person's with one member alone among them; a member at those it is in), the team's own first, then the talks with one member, then the rest, the newest first. `here`: who is of the team now
+ *  A group is of the team that made it (`of`), or whose room it is; and so is one of two or more of whom everybody is of the team by now, for two that wrote to each other before there was a team go on in the same group. Of such a one whoever leads reads from the moment the last of them came into the
+ *  team, as the team's room has it (`from`): what was said before is none of the team's. Whoever is in it reads it whole, as it may anyway → [{ group, what: 'team' | 'user' | 'pair' | 'group', of: whose talk with the person it is | null, from }] */
+function readable(groups, team, { by, leads = false, here = [] } = {}) {
+  const room = roomOf(groups, team), came = (g) => Math.max(...g.members.map((m) => { const row = memberOf(room, m.member); return row ? row.joinedAt : Infinity; }));
+  const own = (g) => [g.team, g.alone, g.of].includes(team), since = (g) => !g.team && !g.alone && !g.of && g.members.length > 1 && g.members.every((m) => here.includes(m.member));
+  const rows = (team ? Object.values(groups || {}) : []).filter((g) => g && (own(g) || since(g)) && (leads || memberOf(g, by))).map((g) => ({ group: g, what: g.team ? 'team' : g.alone ? 'user' : g.pair ? 'pair' : 'group', of: g.alone ? g.members[0].member : null, from: own(g) || memberOf(g, by) ? 0 : came(g) }));
+  const place = (r) => ({ team: 0, user: 1 })[r.what] ?? 2; return rows.sort((a, b) => place(a) - place(b) || (Number(b.group.lastAt) || 0) - (Number(a.group.lastAt) || 0));
+}
+/** as many lines of a page, from its newest back, as `most` characters hold; one at least */
+function fits(records, most = Infinity) {
+  let size = 0, i = records.length; while (i > 0) { const r = records[i - 1]; size += String(r.text || '').length + ((r.raw && r.raw.filePaths) || []).join(' ').length + 100; if (size > most && i < records.length) break; i--; }
+  return records.slice(i);
+}
+
+module.exports = { roomOf, aloneOf, nameFor, settled, settledAlone, due, readable, fits };

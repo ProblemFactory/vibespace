@@ -712,6 +712,7 @@ const I_RECV = {
   'src/server/helper-asks.js|session': ['session', 'a session\'s name'], 'src/server/integration-store.js|row': ['integration', 'an integration row label'], 'src/server/login-expiry-watch.js|a': ['account', 'an account'],
   'src/server/mounts-plugins-wiring.js|session': ['session', 'a session\'s name'], 'src/server/path-mounts.js|p': ['mount', 'a path mount\'s name'], 'src/server/plugin-install.js|a': ['plugin', 'a release asset'], 'src/server/plugin-install.js|asset': ['plugin', 'a release asset'],
   // B-574d (主开发 r15568 (2)): the spend ledger's own refusal — the first held turn's conversation in the episode's one For-you item, and the auto-resume's re-ask at the landing
+  'src/server/team-acts.js|r': ['words', 'row B-5418: which kind of room a word means (`what`: team, user, pair, group), one of the hub\'s own four words, in the refusal that asks for its id; never a word of a message'],
   'src/server/team-asks.js|a': ['words', 'row B-5418: what a team\'s card asks for (`what`), one of the two words «folder» and «settings» that the hub itself wrote on it, compared and never printed; the journal line names the team by its id'],
   'src/server/spend-guard.js|a': ['session', 'the conversation whose turn waits for the spend ledger\'s write — its own name in the one For-you item of the episode, as every other refusal of the guard names it'],
   // B-54e3 c3a: the one For-you item while what the hub knows of who pays is too old — the turn that has waited longest, and its refusal

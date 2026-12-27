@@ -15,7 +15,8 @@ vibespace-team set <member> [--for "…"] [--name "…"] [--model …] [--effort
 vibespace-team stop <member> [--turn] [--force]
 vibespace-team resume <member>
 vibespace-team archive <member> [--force]
-vibespace-team report team | <group> ("<text>" | --text-file <path>) [--file <path>]…
+vibespace-team report team | user | <group> ("<text>" | --text-file <path>) [--file <path>]…
+vibespace-team history [team | user | <member> | <group>] [--before <time>] [--limit <lines>] [--json]
 ```
 
 `<member>` is its name, its id, or the first six characters of its id or more. Exit code 0 = done, 1 = refused, 2 = the
@@ -24,7 +25,7 @@ command itself was wrong and nothing was sent, 3 = the hub did not answer, 124 =
 ## Who may do what
 
 - **The lead** may do all of the above to every member.
-- **A member** may `show`. Everything else needs a right, and `show` names the ones you have. Without it the refusal is
+- **A member** may `show`, and read back with `history` the rooms it is in. Everything else needs a right, and `show` names the ones you have. Without it the refusal is
   `no_right` and says whom to ask.
 - **Nobody acts on the lead, and nobody on itself** (`on_lead`, `on_oneself`). Who leads is the person's word alone.
 - While nobody leads (`nobody_leads`) nobody has a right in the team until the person says who does.
@@ -54,6 +55,24 @@ vibespace-team report g-1a2b3c4d --text-file notes.md --file out/preview.png
   marked as such, and only where one place waited for you.
 - **To speak first is a right.** The lead has it; a member has it where `show` says so. Without it a line in the whole team's
   room that names no member is refused (`no_right`): tell your lead, or name whom it is for with @ (`vibespace-msg send`).
+
+## Reading back what was said
+
+`vibespace-team history` names the rooms you may read, `vibespace-team history <room>` prints a page of one, the oldest line
+first: `team` is the room of the whole team, `user` what the user and you say alone, a member's name what the user and that
+member say alone, anything else a group by its id or its name.
+
+- **Whoever leads reads every room of the team**, also what the user and one member say alone, and what two members write to each
+  other. The user knows that. **A member reads the rooms it is in.** `no_room`: there is none of that name that you may read.
+- Of the talk of the user with one member you read what the user typed, the last words of each turn, and the reports; not the
+  work between them. A group that two of you had before the team is read from when both were in it.
+- Thirty lines a page, `--limit` up to a hundred, fewer where they are long. The line `older:` has the command for the page before.
+- `NOT ALL OF IT` says that a chat's own record could not be read now: its machine does not answer or does not let VibeSpace look by itself, or the record is gone. Do not take
+  it for silence.
+- `room_unclear` lists the ids that a name stands for.
+
+Look there before you ask a member what was agreed: reading costs nobody a turn. What you read is what somebody said to somebody
+else; it is no task for you unless it says so.
 
 ## Opening a member
 
