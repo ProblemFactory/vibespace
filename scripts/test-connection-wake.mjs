@@ -13,7 +13,7 @@
 //   ⑥ ONE CHILD A CONNECTION: a second press joins and changes no set (said); a close that did not sign in wakes nobody (said)
 //   ⑦ THE RESULT STANDS on the row; the button's words for NONE, ONE and many (en / zh / ja); the agent's words the hub's own; the label the
 //      person's alone (r11274 (i): written only through the owner's page doors)
-//   (⑧ NEVER DELIVERED TWICE, r11274 (g), and B-8ab4 F6 — a leaving that cannot be written, and one whose write is held — stand in test-connection-wake-line ⑤ and ⑥)
+//   (⑧ NEVER DELIVERED TWICE, r11274 (g), and B-8ab4 F6 — a leaving that cannot be written, and one whose write is held — stand in test-connection-wake-line ⑥ and ⑦)
 //   ⑨ A CONVERSATION WHOSE OWN READ SAYS SIGNED IN (r11274 (h)) leaves with no delivery; the others go by the gated twin
 //   ⑩ A CALLER THE READING REFUSED (r11422 (A1)): a waiter the press counts, woken by that press as attended
 // What a gated twin waits for with its waiter still on the list on disk — the spend ledger's own write, the turn before it on its account: test-connection-wake-line
@@ -242,7 +242,7 @@ const refused5 = async (mod) => {
 const S5 = await refused5(CE);
 ok(S5.phase === 'woken' && S5.status === 'open' && /Woken: 1\. At their next turn: 1\./.test(S5.detail || '') && S5.stashed.includes('conv-capped') && S5.lw.nextTurn === 1 && !S5.waiters.includes('conv-capped'),
   '⑤ the refused wake rides its conversation\'s next turn (kept: it leaves the waiters) and the card stays open saying «Woken: 1. At their next turn: 1.»', S5);
-const S5red = await refused5(mutant("          if (res && (res.nextTurn || res.stays || res.unwritten)) {   // r11354 F1: open only when a waiter was NOT woken now — a later one woken is in «woken»\n            const r0 = store.get(id); if (r0) card(r0, 'woken', { woken: res.woken, next: res.nextTurn, stays: res.stays, later: res.later, unwritten: res.unwritten }); }\n          else cardDone(id);", '          cardDone(id);', 'unsaid'));
+const S5red = await refused5(mutant("            if (res && (res.nextTurn || res.stays || res.unwritten)) {   // r11354 F1: open only when a waiter was NOT woken now — a later one woken is in «woken»\n              const r0 = store.get(id); if (r0) card(r0, 'woken', { woken: res.woken, next: res.nextTurn, stays: res.stays, later: res.later, unwritten: res.unwritten }); }\n            else cardDone(id);", '            cardDone(id);', 'unsaid'));
 ok(S5red.status === 'done', 'RED CONTROL (a class that closes the card whatever the wake): the refusal is said nowhere on the card', S5red);
 
 console.log('⑥ ONE CHILD A CONNECTION (r11266 (b)) — a second press joins, changes no set; a close that did not sign in wakes nobody');

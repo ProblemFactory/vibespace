@@ -237,7 +237,7 @@ const swap = (src, from, to) => { if (!src.includes(from)) throw new Error('cont
   let s = eng;
   // the wake's own line (its comment makes the anchor unique: lane channel-agent-watch's next-turn wake spells the same ladder)
   s = swap(s, "    const title = humanNameOf(rec, en) || convId;   // B-c127 THE NAME LADDER: the id only", "    const title = en.title || convId;   // B-c127 THE NAME LADDER: the id only");
-  s = swap(s, "spendReason: 'channel-message', fromName, cardText, channel, owesLift: true }); }", "spendReason: 'channel-message', fromName, cardText, owesLift: true }); }");
+  s = swap(s, "spendReason: 'channel-message', fromName, cardText, channel, owesLift: true, ...heldPress(pressed) }); }", "spendReason: 'channel-message', fromName, cardText, owesLift: true, ...heldPress(pressed) }); }");
   s = swap(s, "adapterLabel: rec.label || rec.id, title: humanNameOf(rec, en, self), kind: en.kind,", "adapterLabel: rec.label || rec.id, title: titleOf(c, en.title) || dmTitleOf(rec, en), kind: en.kind,");   // lane hub-loop-stalls (r14753): the row's line hands the walk's `self`
   s = swap(s, "      const title = String((rec && humanNameOf(rec, en)) || en.id).slice(0, 120);", "      const title = String(en.title || en.id).slice(0, 120);");
   s = swap(s, ", action: { type: 'open-channel', adapterId: en.adapterId, convId: en.id, key: en.key } });   // B-c127: a click opens the conversation; verify r1 F2: `key` = the item's identity", " });");

@@ -929,16 +929,17 @@ export function openChannelWindow(app, adapterId, convId, opts = {}) {
     // since 2026-09-26, so every one can wake somebody); inherited from the
     // account or a rule it is dim and says so; it opens the editor.
     {
-      const held = !!(c.stats && c.stats.lastWake && c.stats.lastWake.ok === false);
+      const held = !!(c.stats && c.stats.lastWake && c.stats.lastWake.ok === false), waits = held && c.stats.lastWake.waits === true;
       const inherited = !!(c.assignment && c.assignment.source && c.assignment.source !== 'conversation');
       const chipEl = document.createElement('button');
       chipEl.type = 'button';
-      chipEl.className = 'chan-assign-chip' + (c.assignment ? (held ? ' chan-warn' : '') : ' chan-assign-none') + (inherited ? ' chan-assign-inherited' : '');
+      chipEl.className = 'chan-assign-chip' + (c.assignment ? (held && !waits ? ' chan-warn' : '') : ' chan-assign-none') + (inherited ? ' chan-assign-inherited' : '');
       chipEl.dataset.channelAssign = '1';
       chipEl.appendChild(icon(c.assignment ? 'filter' : 'plus', 10));
       // unassigned: the chip is the VERB (short); the fact rides its tooltip
-      chipEl.appendChild(el('span', '', c.assignment ? assignmentSummary(c) + (held ? ' · ' + t('last wake held') : '') : t('Grant access…')));
-      chipEl.title = held ? t('Last wake was held or stashed: {why}', { why: chanCaps.wakeRefusalText(c.stats.lastWake.refused, { t }) || c.stats.lastWake.why || '' }) : (c.assignment ? `${assignmentSummary(c)} — ${t('Grant access… / Notify…')}` : t('No agent has access here — nobody sees it, nobody is woken.'));
+      chipEl.appendChild(el('span', '', c.assignment ? assignmentSummary(c) + (held ? ' · ' + (waits ? t('last wake waits, goes by itself') : t('last wake held')) : '') : t('Grant access…')));
+      const why = held ? { why: chanCaps.wakeRefusalText(c.stats.lastWake.refused, { t }) || c.stats.lastWake.why || '' } : null;
+      chipEl.title = held ? (waits ? t('Last wake waits and goes by itself: {why}', why) : t('Last wake was held or stashed: {why}', why)) : (c.assignment ? `${assignmentSummary(c)} — ${t('Grant access… / Notify…')}` : t('No agent has access here — nobody sees it, nobody is woken.'));
       chipEl.onclick = () => showAssignFilterDialog(app, c);
       if (!c.assignment) chipEl.setAttribute('aria-label', t('Grant access…'));
       // aligned on the title row, before ⋯ (the title keeps its share; the chip ellipsizes, its whole text in the tooltip)

@@ -1813,6 +1813,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     const mine = { a, ...asFired, anew: true, lift: 'picture-old', places: null };
     ledgerWaits.set(id, mine); setImmediate(() => { if (ledgerWaits.get(id) === mine) askHeld([[id, mine]]); });
   }
+  const endsUnsent = (id, f) => log(`[auto-resume] ${id}: the conversation ended while its continue was held (${f.lift}): the continue ends with it, nothing was sent`);
   const owedToLanding = (id) => { const w = ledgerWaits.get(id); return !!w && w.a === armed.get(id) && { why: w.lift, places: w.places }; };   // → false, or the hold it waits for
   function ledgerLanded({ whys = [], places = null } = {}) {
     askHeld([...ledgerWaits].filter(([, f]) => whys.includes(f.lift) && require('../spend-authorizer.js').liftCovers(places, f.places)));
@@ -1821,6 +1822,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     for (const [id] of held) ledgerWaits.delete(id);
     for (const [id, f] of held) {
       const session = activeSessions.get(id), a = armed.get(id);
+      if (!session && a && a === f.a) endsUnsent(id, f);
       if (!session || !a || a !== f.a || a.fired || !enabledFor(session) || session._isStreaming) continue;
       if (session._arFiring && !f.behind) { const next = { ...f, behind: true }; ledgerWaits.set(id, next); setImmediate(() => { if (ledgerWaits.get(id) === next) askHeld([[id, next]]); }); continue; }   // the ask that was refused is still being put away in this turn of the loop: behind it, once
       try { if (f.requeue) f.requeue(); else attemptFire(id, session, a, f.kind, f.why, f.cause, f.origin, { ...(f.whyJournal ? { whyJournal: f.whyJournal } : {}), ...(f.anew ? { anew: true } : {}) }); } catch (e) { log(`[auto-resume] ${id}: the continue asked at the lift of its hold threw: ${(e && (e.code || e.name)) || 'error'}`); }
@@ -2254,7 +2256,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
       // B-9a24 (主开发 r3434 (8)): «not live» is «gone» only once the boot's restore has SETTLED — a conversation restored LATE (a
       // remote orphan re-adopted after hosts.json read, a pipe re-opened) whose reset passed while the hub was down is due at the
       // first tick, before it is back: its arm is KEPT (not continuing yet is the safe mistake) and fires once it is live again
-      if (!session) { let settled = true; try { settled = restoreSettled() !== false; } catch { } if (!settled) continue; armed.delete(id); ledgerWaits.delete(id); save(); continue; }   // gone: nothing to continue
+      if (!session) { let settled = true; try { settled = restoreSettled() !== false; } catch { } if (!settled) continue; const f = ledgerWaits.get(id); if (f && f.a === a) endsUnsent(id, f); armed.delete(id); ledgerWaits.delete(id); save(); continue; }   // gone: nothing to continue
       // the feature was turned off under a live arm: drop the wait, KEEP the
       // breaker (worked:false) — nothing was produced, and a toggle off/on
       // must not hand the loop a fresh budget any more than a deploy may

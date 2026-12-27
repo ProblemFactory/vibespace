@@ -10,24 +10,20 @@
 //   ⑥ words filed for a lift while another hand-over of their conversation is on its way are no part of it: the lift hands them over
 //   ⑦ what the page, a channel's card and the agent's own notices say of such a wait: one turn at a time on one account, in three languages, never a code
 // Every account, sign-in, link, reading, room and message is made up; the guard's timers are in the leg's hand. Run: node scripts/test-spend-looks-owed.mjs
-import { anchored, scratch } from './scratch.mjs';   // FIRST of the lib imports (B-ba47): the suite runs on a temp home of its own
+import { anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47): the suite runs on a temp home of its own
 import { checker } from './lib/check.mjs';
 import { REPO, read, sleep, until, quietly, GUARD, AR, SH, scene, guardOf, timedRig, wakeRig, diskBack } from './lib/payer-world.mjs';   // the world of the who-pays suites
 import { talks, MU, guardWith, engineOf, ENGINE, engText, AR_REL, NEVER, awake, handed, restarts, later, now } from './lib/looks-world.mjs';   // …and the ONE world of the suites of the look
+import { soon, shortly, panel, busy, ENGF } from './lib/looks-panel.mjs';   // …and the channels engine over it
 import { engineSource } from './channels-engine-src.mjs';
-import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 const require = createRequire(import.meta.url);
 const { ok, report } = checker();
-const ROOT = scratch('spend-looks-owed'), J = (x) => JSON.stringify(x);
-const DL = 'src/server/conversation-deliver.js', ENGF = 'src/server/channels-engine.js', ESRC = engineSource(REPO);
+const DL = 'src/server/conversation-deliver.js', ESRC = engineSource(REPO);
 const deliverWith = (from, to, tag) => MU.load(DL, anchored(read(DL), from, to, tag), tag.replace(/\W+/g, '-'));
 const engineWith = (from, to, tag) => MU.load(ENGF, anchored(ESRC, from, to, tag), tag.replace(/\W+/g, '-'));
-/** what `p` came to within `n` short waits: { v }, or null while it still waits (a delivery that waits for an account holds its call ten seconds: LEDGER_WAIT_MS) */
-const soon = async (p, n = 1500) => { let got = null; p.then((v) => { got = { v }; }, (e) => { got = { v: { threw: String((e && e.message) || e) } }; }); for (let i = 0; i < n && !got; i++) await sleep(2); return got; };
-const shortly = async (fn) => { const was = GUARD.LEDGER_WAIT_MS; GUARD.LEDGER_WAIT_MS = 25; try { return await fn(); } finally { GUARD.LEDGER_WAIT_MS = was; } };
 
 console.log('① the word «press» presses nothing');
 {
@@ -46,35 +42,6 @@ console.log('① the word «press» presses nothing');
 }
 
 console.log('② who is not held by somebody else\'s turn');
-/** one made-up account, its rooms in the leg's hand, watched by the conversation of the rig; the real channels engine over the rig's own deliverer */
-let folders = 0;
-async function panel(R, { ENGM = require(path.join(REPO, ENGF)), cap = 1, perHour = 0 } = {}) {
-  const CH = require(path.join(REPO, 'src/channels/index.js')), REC = require(path.join(REPO, 'src/channel-record.js')), fake = require(path.join(REPO, 'src/channels/fake.js')), F = require(path.join(REPO, 'src/channel-filter.js'));
-  const dataDir = path.join(ROOT, `w${++folders}`), quiet = { info() { }, log() { }, debug() { }, error() { }, warn() { } }, W = { clock: Date.now(), n: 0, lines: [] };
-  const recs = [{ vendorId: 'room-m0', at: W.clock - 60e3, author: { id: 'u1', name: 'Ada', isSelf: false, isBot: false }, text: 'hello' }];
-  fs.mkdirSync(path.join(dataDir, 'channels'), { recursive: true });
-  fs.writeFileSync(path.join(dataDir, 'channels', 'adapters.json'), J({ v: 1, adapters: [{ id: 'im', kind: 'im', label: 'im', enabled: true, auth: { tokenEnc: null, expiresAt: null, scopes: [] }, lastPass: null, consecutiveFailures: 0, push: { enabled: false, claimedExclusive: 'unknown', state: null, lastEventAt: null, missRate: 0, demotedAt: null, demotedWhy: null }, scan: null }] }));
-  const registry = CH.createChannelRegistry(), rec = (m) => REC.makeRecord({ adapterId: 'im', convId: 'room', vendorId: m.vendorId, at: m.at, author: m.author, text: m.text, attachments: [], threadKey: null, replyTo: null, root: null, raw: {} });
-  registry.register({ kind: 'im', caps: { ...fake.fakePoll.caps, receive: 'poll', olderHistory: 'page', budget: { unit: 'request', default: 100000, settingKey: null, metered: true } }, create: () => ({
-    auth: { async state() { return { state: 'connected', expiresAt: null, scopes: ['x'], why: null }; } },
-    async listConversations() { return { conversations: [REC.makeConversation({ id: 'room', title: 'A made-up room', kind: 'group', lastAt: recs[recs.length - 1].at })], cursor: null, complete: true }; },
-    async convCaps() { return { read: 'yes', sendAs: [], why: 'read-only-mailbox', at: Date.now() }; },
-    async history(id, { anchor = null, limit = 50 } = {}) { const from = anchor ? recs.findIndex((m) => m.vendorId === anchor) + 1 : 0, page = recs.slice(from, from + limit); return { records: page.map(rec), anchor: page.length ? page[page.length - 1].vendorId : anchor, reachedAnchor: from + limit >= recs.length, complete: from + limit >= recs.length }; },
-    async older() { return { records: [], exhausted: true }; },
-  }) });
-  const eng = ENGM.create({ dataDir, registry, env: {}, now: () => W.clock, broadcast: () => { }, serverSetting: () => undefined, liveSessions: () => [{ cid: R.cid, name: 'Worker', groups: [] }], deliver: R.deliver, log: { ...quiet, log: (...a) => W.lines.push(a.join(' ')) } });
-  await eng.pass('im', { force: true });
-  const principal = { kind: 'agent', id: R.cid, name: 'Worker' }, set = await eng.setGrain('im', { kind: 'conversation', convId: 'room' }, { access: [{ principal, authority: 'draft' }], watchers: [{ principal, mode: 'all', delivery: 'wake', notify: 'wake', dailyWakeCap: cap }] });
-  if (!set.ok) throw new Error(`FIXTURE: the room is not watched — ${J(set)}`);
-  const entry = () => eng.store.index.entry('im', 'room', { create: false });
-  if (perHour) await eng.store.index.update(() => { const e = entry(); e.options = { ...(e.options || {}), wakesPerHour: perHour }; });
-  /** a message arrives in the room, `ms` after the last one → the engine's pass over it, its wakes ended */
-  const news = async (ms = 61e3) => { W.clock += ms; W.n++; recs.push({ vendorId: `room-n${W.n}`, at: W.clock - 500, author: { id: 'u2', name: 'Brook', isSelf: false, isBot: false }, text: `made-up news ${W.n}` }); await eng.refresh('im', 'room'); await eng.settleWakes(); };
-  const rows = () => { const e = entry(), w = (e.watchers || [])[0]; return ((w && w.stats && w.stats.wakes) || []); }, written = async () => { await eng.store.index.update(() => { }); await sleep(1); };
-  return { eng, W, news, rows, written, counts: () => rows().filter(F.wakeCounts).length, of: () => (((entry().stats || {}).wakes) || []).filter(F.wakeCounts).length, stop: async () => { try { await eng.stop(); } catch { } } };
-}
-/** `b` has a turn out on the account that `a`, the watcher, is billed to */
-async function busy({ Dl = null, Sh = null } = {}) { const t = await talks(2), [a, b] = t.all, at = { eng: null }, R = wakeRig(a, t.H, { live: true, channels: () => at.eng, ...(Dl ? { Dl } : {}), ...(Sh ? { Sh } : {}) }); t.yes(b); return { t, a, b, R, at, lift: async () => { await t.spoke(b); await t.again(); }, handed: async (n) => { for (let i = 0; i < 60 && R.posts.length < n; i++) { await R.run(50); await sleep(2); } await R.run(50); } }; }
 {
   const receipt = async (Dl, opts, n) => {
     const s = await busy({ Dl }), p = s.R.deliver.deliverToConversation(s.R.cid, 'your draft was turned down', { kind: 'notification', fromName: 'Channels', ...opts }), got = await soon(p, n); await s.lift(); if (!got) await p; s.t.h.off();
@@ -87,7 +54,7 @@ async function busy({ Dl = null, Sh = null } = {}) { const t = await talks(2), [
 }
 {
   const chain = async (ENGM, n) => { const s = await busy(), P = await panel(s.R, { ...(ENGM ? { ENGM } : {}), cap: 50 }), p = P.news(), got = await soon(p, n), rows = P.rows().map((r) => `${r.lane} ${r.ok} ${!!r.owed}`).join(), lines = P.W.lines.filter((l) => /handed over by itself once/.test(l)).length; await s.lift(); if (!got) await p; await s.handed(1); s.t.h.off(); await P.stop(); return { over: !!got, rows, lines, posts: s.R.posts.length }; };
-  const g = await chain(null), x = await chain(engineWith('cardText, channel, owesLift: true }); }', 'cardText, channel }); }', 'a wake that waits on the chain'), 60);
+  const g = await chain(null), x = await chain(engineWith('cardText, channel, owesLift: true, ...heldPress(pressed) }); }', 'cardText, channel, ...heldPress(pressed) }); }', 'a wake that waits on the chain'), 60);
   ok(g.over && g.rows === 'stash false true' && g.lines === 1 && g.posts === 1, 'a channel\'s message for a watcher whose account another turn is out on: its conversation\'s one chain is free at once, its words are owed to that lift, which hands them over by itself', g);
   ok(!x.over, 'RED (the wake waits on the chain): the other watchers of that conversation, and a person\'s press on its Outbox, stand behind it', x);
   const src = read('src/server/channels-outbound.js'), at = src.indexOf("spendReason: 'channel-receipt' }), fromName, cardText"); ok(at > 0 && src.slice(at, at + 160).includes('owesLift: true'), 'the receipt of a person\'s press is sent the same way', { at });

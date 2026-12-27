@@ -2241,8 +2241,8 @@ async function reholdLeg16(ENGM, name) {
 // THE MUTANT «re-hold after the block» (beb0cc795: the press's re-hold written once the block had let go of its chains)
 function lateReholdMutant16() {
   const src = engineSource(REPO);
-  const A16 = 'delivery = await deliverHeld(rec, req0, plan, settle, sending);';   // lane bl-msg B-84b4: the press hands its stamp too
-  return { src, cut: cutOrFail(src, A16, 'delivery = await deliverHeld(rec, req0, plan, null, sending);', 'late re-hold (A16)') };
+  const A16 = 'delivery = await deliverHeld(rec, req0, plan, settle, sending, pressed);';   // lane bl-msg B-84b4: the press hands its stamp too
+  return { src, cut: cutOrFail(src, A16, 'delivery = await deliverHeld(rec, req0, plan, null, sending, pressed);', 'late re-hold (A16)') };
 }
 try {
   const g = await reholdLeg16(ENG, 'e16-rehold');

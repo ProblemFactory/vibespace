@@ -1625,9 +1625,10 @@ router.post('/api/channels/reach-requests/:id/:verdict', async (req, res) => {
     forHost(req);
     const who = personVerdict(req);
     if (!who.ok) return bad(res, 403, DECIDE_REFUSED[who.code] || DECIDE_REFUSED.cross_site, { code: who.code });
+    const press = pressOf(req);   // a held digest's Deliver is a turn a person asked for: it rides this press (SPEND_REASONS held-deliver)
     const v = req.params.verdict;
     if (v !== 'approve' && v !== 'deny') return bad(res, 400, 'verdict must be approve or deny', { code: 'bad-request' });
-    answer3(res, await engine().decideRequest(req.params.id, v === 'approve', 'user', { person: true }));   // r2: the record carries the verdict's mark (decidedBy 'person')
+    answer3(res, await engine().decideRequest(req.params.id, v === 'approve', 'user', { person: true, pressed: press }));   // r2: the record carries the verdict's mark (decidedBy 'person')
   } catch (e) { fail(res, e); }
 });
 

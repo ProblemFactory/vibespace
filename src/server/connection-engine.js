@@ -301,10 +301,11 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
         if (l.after.length === steps.length && l.after.every((a) => a.exitCode === 0)) {
           l.phase = 'signed-in'; l.why = null; l.whyCode = null; show(id);
           // U5 (r11266 (b)): THE SIGN-IN READ AS DONE after this press's own child closed — only now its set is woken
-          const res = await wakeAfter(id, l, pressed, readers);
-          if (res && (res.nextTurn || res.stays || res.unwritten)) {   // r11354 F1: open only when a waiter was NOT woken now — a later one woken is in «woken»
-            const r0 = store.get(id); if (r0) card(r0, 'woken', { woken: res.woken, next: res.nextTurn, stays: res.stays, later: res.later, unwritten: res.unwritten }); }
-          else cardDone(id);
+          await wakeAfter(id, l, pressed, readers, (res) => {
+            if (res && (res.nextTurn || res.stays || res.unwritten)) {   // r11354 F1: open only when a waiter was NOT woken now — a later one woken is in «woken»
+              const r0 = store.get(id); if (r0) card(r0, 'woken', { woken: res.woken, next: res.nextTurn, stays: res.stays, later: res.later, unwritten: res.unwritten }); }
+            else cardDone(id);
+          });
           return;
         }
         const bad = l.after.find((a) => a.exitCode !== 0);
@@ -481,9 +482,9 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
     for (const r of all) if (r) tally(res, r);
   }
   /** the press's own wake: its set (fixed at the press) as it stands now, attended; the rest of the waiters by the gated twin */
-  async function wakeAfter(id, l, pressed, readers = null) {
+  async function wakeAfter(id, l, pressed, readers = null, told = () => { }) {   // `told`: the card's own end, from the result as it stands
     const row = store.get(id);
-    if (!row) return null;
+    if (!row) { told(null); return null; }
     const res = freshResult(false), asNow = () => { l.wakeSet = [...new Set((l.wakeSet || []).map((c) => isNow(c, l.wakeMark)))]; l.wakeMark = markNow(); return l.wakeMark; }, m0 = asNow();   // row B-f271: the set is one of conversations, not of ids
     const set = (l.wakeSet || []).filter((c) => row.waiters.includes(c));   // r11266 (a): at the delivery, those of them still waiting
     res.dropped = l.droppedAtPress || 0;
@@ -491,9 +492,9 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
     // r11263 (1): a conversation that began to wait after the press (or one the button did not show) is never woken as attended
     const now0 = store.get(id), m1 = asNow();
     const later = now0 ? now0.waiters.filter((c) => !(l.wakeSet || []).includes(c)) : [];
-    res.later = later.length;
-    await wakeBeside(now0, later, m1, readers, res);
-    try { store.noteWake(id, res); } catch (e) { log.warn(`[connections] the wake's result could not be kept: ${e && e.message}`); }
+    const keep = () => { try { store.noteWake(id, res); } catch (e) { log.warn(`[connections] the wake's result could not be kept: ${(e && (e.code || e.name)) || 'error'}`); } };
+    res.later = later.length; keep(); told(res);   // the person's own press has its result, and its card its end, before anybody waits for the later ones: each of those waits for its account, 75 seconds at most (主开发 r18241)
+    if (later.length) { await wakeBeside(now0, later, m1, readers, res); if (still(id, l)) { keep(); told(res); } }   // (another press meanwhile: the result and the card are that one's)
     return res;
   }
   /** a reading said signed in by another road (a Check now, an agent's read, a sign-in from the person's own terminal, the first read

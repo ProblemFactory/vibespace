@@ -245,7 +245,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     for (const [cid, q] of Object.entries(obj)) {
       if (!isConvName(cid) || !Array.isArray(q)) { delete obj[cid]; continue; }
       const ids = new Set();
-      for (const e of q) if (e && e.ho) { ids.add(e.ho); delete e.ho; if (e.ref) e.wentOut = true; }   // wentOut (B-0ec4): it may have been read — its sender is told so
+      for (const e of q) if (e && e.ho) { const wake = e.ho !== 'carry' && !!e.about && e.about.wake === true; ids.add(e.ho); delete e.ho; if (e.ref || wake) e.wentOut = true; }   // wentOut (B-0ec4): it may have been read — its sender is told so; a channel's wake in a hand-over's post counts as sent (settleOwed)
       if (ids.size) out.push({ cid, ids: [...ids], n: q.length });
     }
     return out;

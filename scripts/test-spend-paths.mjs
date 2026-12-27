@@ -479,7 +479,7 @@ const ALLOW = [
   // own message (spendReason 'peer-message'); the adapter adds nothing beside
   // the ladder's own authorizer and reports its refusal as a typed failure.
   { file: 'src/channels/agents.js', prim: 'deliver-ladder', why: "the built-in Agents adapter sends through the gated ladder (spendReason 'peer-message' — an approved outbox message is the user's own); a refusal is a typed transport failure the outbox records, never a second attempt" },
-  { file: 'src/server/channels-engine.js', prim: 'deliver-ladder', why: "the channels engine calls the gated ladder with spendReason 'channel-message' and stashes what it refuses (its per-assignment daily wake cap and the push coalescing window are pacing, not money)" },
+  { file: 'src/server/channels-engine.js', prim: 'deliver-ladder', why: "the channels engine calls the gated ladder with spendReason 'channel-message' (a person's Deliver of a held digest: 'held-deliver') and stashes what it refuses (its per-assignment daily wake cap and the push coalescing window are pacing, not money)" },
   { file: 'src/server/channels-outbound.js', prim: 'deliver-ladder', why: "the channels engine's outbound family (lane dc-channels-seams: moved verbatim out of the engine) hands a decided proposal's receipt to the gated ladder with spendReason 'channel-receipt' (noWake unless the decider chose wake-now) and stashes what it refuses" },
   // B-2198 (int212): the raw-API receipt — the agent's NEXT turn, never a wake (noWake), forwarded to the gated ladder
   { file: 'src/server/channel-api-cards.js', prim: 'deliver-ladder', why: "the raw-API receipt FORWARDS to the gated ladder with noWake (spendReason 'channel-receipt' — it rides the agent's next turn, never opens one); a refusal is stashed, nothing beside the ladder" },
@@ -598,9 +598,9 @@ function fileGranularGated(root, f) {
 }
 /** lane owner-press-attended r2 — a DEFERRED attended reason: declared in SPEND_REASONS before its ONE site exists (a
  *  census row, never prose). §2 lets it have no producer; §2b goes red the day its site exists while the row stands. */
-const DEFERRED_ATTENDED = [
-  { reason: 'held-deliver', door: 'POST /api/channels/reach-requests/:id/:verdict (decideRequest → decideHeld → flushScope / flushPending → wakeNow; a person door under personVerdict there)', wiredIn: 'wake-approve-card r10' },
-];
+const DEFERRED_ATTENDED = [];   // none today: `held-deliver` was the last, wired by 主开发 r18241 (its row: `{ reason, door, wiredIn }`)
+/** One site and no deferred row, or none and one. */
+const placedRight = (sites, deferred) => sites === (deferred ? 0 : 1);
 const WO = require(path.join(REPO, 'src/write-origin.js'));
 // §2c THE GUARD IS WIRED WHERE THE HUB BUILDS IT (B-02a3 cure, 主开发 12:19Z). §2 judges a site by the SHAPE of its gate call
 // (`spendGuard.authorize(` in scope) — never by whether the guard that call reaches was ever handed in. The B-02a3 door at
@@ -788,7 +788,7 @@ function trackedServerSource() {
     const undeclared = [...passed].filter((r) => !A.SPEND_REASONS[r]);
     ok('§2 every spend reason a producer passes is DECLARED', undeclared.length === 0, undeclared.join(', '));
     const unused = Object.keys(A.SPEND_REASONS).filter((r) => !passed.has(r) && !DEFERRED_ATTENDED.some((d) => d.reason === r));
-    ok('§2 …and every DECLARED reason has a producer — or a DEFERRED census row naming the lane that wires it (' + [...passed].sort().join(', ') + '; deferred: ' + DEFERRED_ATTENDED.map((d) => `${d.reason} → ${d.wiredIn}`).join(', ') + ')', unused.length === 0, 'declared with no producer: ' + unused.join(', '));
+    ok('§2 …and every DECLARED reason has a producer — or a DEFERRED census row naming the lane that wires it (' + [...passed].sort().join(', ') + '; deferred: ' + (DEFERRED_ATTENDED.map((d) => `${d.reason} → ${d.wiredIn}`).join(', ') || 'none') + ')', unused.length === 0, 'declared with no producer: ' + unused.join(', '));
     const stash334 = hits.find((h) => h.file === 'src/server/stash-handover.js' && /spendReason: 'stash-retry'/.test(read(h.file).split('\n')[h.line - 1] || ''));
     const stash335 = hits.find((h) => h.file === 'src/server/stash-handover.js' && /spendReason: 'stash-handover'/.test(read(h.file).split('\n')[h.line - 1] || ''));
     ok('§2 the attended column is PER SITE: the hand-over file\'s gated stash-retry site prints no attended reason, its press site prints stash-handover; the groups site reads its `const paid` line', !!stash334 && !!stash335 && attendedAt(stash334).length === 0 && attendedAt(stash335).join() === 'stash-handover'
@@ -1064,6 +1064,7 @@ const CONTROL_DOORS = [
   ['src/server/account-usage-routes.js', "app.post('/api/accounts/pool-cross/asks/:askId'"],   // fence (a)
   ['src/server/account-usage-routes.js', "app.post('/api/accounts/:poolId/pin'"],   // fence (b): keeps what it admits
   ['src/server/account-usage-routes.js', "app.patch('/api/accounts/pool/:id'"],   // fence (b)
+  ['src/routes/channels.js', "router.post('/api/channels/reach-requests/:id/:verdict'"],   // fence (a): a held digest's Deliver (主开发 r18241)
 ];
 // B-ca30 (主开发 r13566 (6), r13569 (b)) THE DOORS THAT KEEP WHAT THEY ADMIT: a door that refuses only an agent's and a job's token and keeps
 // every other caller it admits today mints its press by pressOf(req) ALONE — and pressOf answers null for any bearer (src/write-origin.js,
@@ -1392,10 +1393,10 @@ function pressCensus(override = {}) {
       const mintsOwnReq = d.at.every((m) => m.type !== 'CallExpression' || (m.arguments.length === 1 && m.arguments[0].type === 'Identifier' && m.arguments[0].name === 'req'));
       ok0 = !!first && first.type === 'IfStatement' && returns(first.consequent) && (/^if \((?:require\('[^']+'\)\.)?pressBearer\(req\.headers\)\)/.test(t) || (viaHelper && anyBearerHelper(src))) && d.at.every((m) => m.start > first.end) && mintsOwnReq;
       // B-ca30 (主开发 r13569 (a)): A DOOR WHOSE FIRST ACT IS THE TREE's ONE PERSON VERDICT — `const who = require('../routes/vault.js')
-      // .personVerdict(req);` then `if (!who.ok) return …` — refuses every bearer; the check is that verdict's OWN first line (personVerdictRefusesAny)
+      // .personVerdict(req);` (or that name taken from it at the file's head) then `if (!who.ok) return …` — refuses every bearer; the check is that verdict's OWN first line (personVerdictRefusesAny)
       const second = body[j + 1], t2 = second ? src.slice(second.start, second.end) : '';
       const vsrc = srcOf['src/routes/vault.js'] !== undefined ? srcOf['src/routes/vault.js'] : read('src/routes/vault.js');
-      const viaPerson = !ok0 && !!first && /^const who = require\('\.\.\/routes\/vault\.js'\)\.personVerdict\(req\);/.test(t) && !!second && second.type === 'IfStatement' && /^if \(!who\.ok\)/.test(t2) && returns(second.consequent) && personVerdictRefusesAny(vsrc) && d.at.every((m) => m.start > second.end) && mintsOwnReq;
+      const viaPerson = !ok0 && !!first && (/^const who = require\('\.\.\/routes\/vault\.js'\)\.personVerdict\(req\);/.test(t) || (/^const who = personVerdict\(req\);/.test(t) && /^const \{ personVerdict \} = require\('\.\/vault\.js'\);/m.test(src))) && !!second && second.type === 'IfStatement' && /^if \(!who\.ok\)/.test(t2) && returns(second.consequent) && personVerdictRefusesAny(vsrc) && d.at.every((m) => m.start > second.end) && mintsOwnReq;
       // B-ca30 (主开发 r13566 (6), r13569 (b)): A DOOR THAT KEEPS WHAT IT ADMITS (a KEEPS_BEARERS row) — its press is pressOf(req) alone, and
       // pressOf answers null for any bearer (its OWN first act, pressOfNullsBearers): a program's call carries no press
       const wsrc = srcOf['src/write-origin.js'] !== undefined ? srcOf['src/write-origin.js'] : read('src/write-origin.js');
@@ -1444,7 +1445,7 @@ function pressCensus(override = {}) {
   for (const d of PC.doors) console.log(`      ${d.ok ? 'refused first' : 'NOT REFUSED  '}  ${doorWord(d)} (${d.f})${d.ok ? '' : ' — ' + d.why}`);
   ok('§2b the census reads its files (none unparsed) and finds the attended sites', PC.bad.length === 0 && PC.sites.length >= 6, JSON.stringify(PC.bad));
   ok('§2b every attended reason is spelled at exactly ONE site — or has NONE and a DEFERRED census row naming the lane that wires it (' + attended.map((r) => `${r}${(bySite[r] || []).length ? '@' + bySite[r].map((s) => s.f.split('/').pop() + ':' + s.line).join('+') : deferred.has(r) ? ' deferred→' + deferred.get(r).wiredIn : ' NONE'}`).join(' · ') + ')',
-    gateOf(attended.every((r) => ((bySite[r] || []).length === 1 && !deferred.has(r)) || (!(bySite[r] || []).length && deferred.has(r)))) && verdictOf(DEFERRED_ATTENDED.every((d) => attended.includes(d.reason))), JSON.stringify(Object.fromEntries(attended.map((r) => [r, (bySite[r] || []).length]))));
+    gateOf(attended.every((r) => placedRight((bySite[r] || []).length, deferred.has(r)))) && verdictOf(DEFERRED_ATTENDED.every((d) => attended.includes(d.reason))), JSON.stringify(Object.fromEntries(attended.map((r) => [r, (bySite[r] || []).length]))));
   ok('§2b every attended site is SELECTED on the press — its attended branch unreachable without isPress(pressed)', PC.fenced.length > 0 && verdictOf(PC.fenced.every((s) => s.how)), JSON.stringify(PC.fenced.filter((s) => !s.how).map((s) => `${s.reason}@${s.f}:${s.line}`)));
   ok('§2b TAINT: every `pressed` anywhere is minted by a door (pressOf) or handed on — never built from a body, a record or a literal', PC.taint.length === 0, PC.taint.join(' | '));
   ok('§2b r3 THE PRESS IS NEVER KEPT: every press rides a call\'s argument down ONE request\'s chain — no record, viewer or table holds one, no `.pressed =`', PC.kept.length === 0, PC.kept.join(' | '));
@@ -1482,7 +1483,7 @@ function pressCensus(override = {}) {
   ok('§2b CONTROL: an AGENT route that mints a press from a forged request (`pressOf({headers: …})`) is a door that is NOT REFUSED', verdictOf(m3b.doors.some((d) => /zz-forge/.test(d.name) && !d.ok)), JSON.stringify(m3b.doors.filter((d) => /zz-forge/.test(d.name))));
   const m4 = pressCensus({ 'src/server/zz-held-deliver.js': "function deliverHeld(cid, { pressed = null } = {}) { return deliver.deliverToConversation(cid, 't', isPress(pressed) ? { spendReason: 'held-deliver' } : { spendReason: 'channel-message' }); }\nmodule.exports = { deliverHeld };\n" });
   const m4n = m4.sites.filter((s) => s.reason === 'held-deliver').length;
-  ok('§2b CONTROL: the day a `held-deliver` site exists, its DEFERRED row is RED until retired (one site AND a deferred row)', m4n === 1 && gateOf(deferred.has('held-deliver')) && !(m4n === 0 && deferred.has('held-deliver')));
+  ok('§2b CONTROL: a SECOND site of one attended reason is red (`held-deliver`, planted beside the channels engine\'s own), and so is a site beside a DEFERRED row', (bySite['held-deliver'] || []).length === 1 && m4n === 2 && !placedRight(m4n, false) && !placedRight(1, true) && placedRight(0, true) && placedRight(1, false), String(m4n));
   const ch = read('src/routes/channels.js');
   const cut = ch.replace("router.post('/api/channel-groups/:id/:verb', async (req, res) => {\n  try {\n    if (refuseAgentBearer(req, res, PRESS_IS_OWNERS)) return;\n", "router.post('/api/channel-groups/:id/:verb', async (req, res) => {\n  try {\n");
   const m5 = pressCensus({ 'src/routes/channels.js': cut });
@@ -1498,8 +1499,8 @@ function pressCensus(override = {}) {
     const vCut = vlt.replace("function personVerdict(req) {\n  if (isAnyBearer(req)) return { ok: false, code: 'human_only' };\n", "function personVerdict(req) {\n");
     const m7 = pressCensus({ 'src/routes/vault.js': vCut });
     const byName = (doors, re, want) => doors.some((d) => re.test(d.name) && d.ok === want);
-    ok('§2b B-ca30 (r13569 (a)): the terminal press and the cross card open with the tree\'s person verdict and are doors of the table — RED: the verdict\'s own first line cut in a copy, both read NOT refused',
-      vCut !== vlt && verdictOf(byName(PC.doors, /pool-terminal\/move/, true) && byName(PC.doors, /pool-cross\/asks/, true)) && gateOf(byName(m7.doors, /pool-terminal\/move/, false) && byName(m7.doors, /pool-cross\/asks/, false)), JSON.stringify(m7.doors.filter((d) => /pool-terminal|pool-cross/.test(d.name))));
+    ok('§2b B-ca30 (r13569 (a)): the terminal press, the cross card and a held digest\'s Deliver open with the tree\'s person verdict and are doors of the table — RED: the verdict\'s own first line cut in a copy, all three read NOT refused',
+      vCut !== vlt && verdictOf(byName(PC.doors, /pool-terminal\/move/, true) && byName(PC.doors, /pool-cross\/asks/, true) && byName(PC.doors, /reach-requests/, true)) && gateOf(byName(m7.doors, /pool-terminal\/move/, false) && byName(m7.doors, /pool-cross\/asks/, false) && byName(m7.doors, /reach-requests/, false)), JSON.stringify(m7.doors.filter((d) => /pool-terminal|pool-cross|reach-requests/.test(d.name))));
     // (b) a door that keeps what it admits mints its press by pressOf(req) alone, and pressOf answers null for any bearer — RED: a copy whose
     // pin mints the press another way; and pressOf with its bearer line cut
     const aur = read('src/server/account-usage-routes.js');

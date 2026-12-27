@@ -1047,7 +1047,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
     {
       if (r && (r.ok || r.unanswered || (r.phase === 'write' && r.reason === 'timeout'))) stillLeft(nowOf(cid, prep.at), prep.passed || [], id);   // written and never answered: it may have landed, as the wake chain's own rule says; a socket that closed mid-write left nothing
       if (!r || !r.ok) {
-        if (r && (r.unanswered || r.phase === 'write')) for (const e of shownStashed) if (e.ref) e.wentOut = true;   // B-0ec4: it may have landed — a sender that takes the words back later is told so (written with the claim's release)
+        if (r && (r.unanswered || r.phase === 'write')) for (const e of shownStashed) if (e.ref || (e.about && e.about.wake === true && sentUnanswered(r))) e.wentOut = true;   // B-0ec4: it may have landed — a sender that takes the words back later is told so (written with the claim's release), and a channel's wake owed to its lift counts for good (settleOwed)
         if (r && r.refused === 'spend') return withPlaces(r.places, { ok: false, code: 'spend_refused', id, error: r.reason || 'the spend ceiling refused this turn', why: r.why || null, retryAfter: r.retryAfter || 0, identity: r.identity || null, cap: r.cap == null ? null : r.cap, ...(r.capUnset ? { capUnset: true } : {}), ...(r.pool ? { pool: String(r.pool).slice(0, 80) } : {}) });
         if (r && (r.refused === 'wrapper-no-steer' || r.refused === 'no-wake')) return { ok: false, code: 'held_for_next_turn', id, error: r.reason || 'held for the conversation’s next prompt' };
         if (r && r.code === 'inbox_not_open') return { ok: false, code: 'inbox_not_open', id, error: r.reason || 'its inbox did not open on its machine' };

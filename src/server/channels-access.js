@@ -174,7 +174,7 @@ function create(engineCtx) {
       msgs7d: F.countSince(s.msgs, t, 7),
       wakes24h: okWakes.filter((w) => Number(w.at) > t - 86400e3).length,
       wakes7d: okWakes.filter((w) => Number(w.at) > t - 7 * 86400e3).length,
-      lastWake: last ? { at: last.at, n: last.n, ok: last.ok !== false, lane: last.lane || null, why: last.why || null, cid: last.cid || null, refused: last.refused || null } : null,
+      lastWake: last ? { at: last.at, n: last.n, ok: last.ok !== false || !!last.handedOverAt, ...(last.ok === false && !last.handedOverAt && typeof last.owed === 'string' ? { waits: true } : {}), lane: last.lane || null, why: last.why || null, cid: last.cid || null, refused: last.refused || null } : null,   // one handed over since is held no more; `waits`: it goes by itself (the engine's wakeHeld, wakeWaits)
       pending: (Array.isArray(en && en.pending) ? en.pending.length : 0) + elidedTotal(en),
       lastRefusal: s.lastRefusal || null,
     };
@@ -1441,13 +1441,13 @@ function create(engineCtx) {
     return { kind: 'watch', id: w.id, status: w.status, principal: principal(w.principal), why: w.why || '', at: w.at || null, expiresAt: askEndOf(w), decidedAt: w.decidedAt || null, decidedBy: w.decidedBy || null, todoId: w.todoId || null, where: whereOf(w.adapterId, convId), watch: w.watch ? { ...w.watch } : null, lines };
   }
   const approving = new Set();   // B-574d: the requests whose approval is on its way to the disk
-  async function decideRequest(requestId, approve, by = 'user', { person = false } = {}) {
+  async function decideRequest(requestId, approve, by = 'user', { person = false, pressed = null } = {}) {
     // B-f32b: the scan reads the live rows; only the row holding the request is copied
     const live = store.index.live();
     let hit = null;
     for (const k in live) { const x = live[k]; if (x && (x.reachRequests || []).some((r) => r.id === requestId)) { hit = k; break; } }
     const en = hit ? store.index.peek(hit) : null;
-    if (!en && (store.index.table('watchRequests') || []).some((r) => r && r.id === requestId)) return decideWatchRequest(requestId, approve, by, { person });
+    if (!en && (store.index.table('watchRequests') || []).some((r) => r && r.id === requestId)) return decideWatchRequest(requestId, approve, by, { person, pressed });
     if (!en) { settleItems(openItemsOf(requestId), 'gone'); return { ok: false, code: 'not-found', error: 'No such request' }; }   // r8831 (3): its item leaves, said «the request is gone»
     const req = en.reachRequests.find((r) => r.id === requestId);
     if (req.status !== 'open') { settleItems([req.todoId], req.status === 'approved' ? 'allowed' : 'denied'); return { ok: false, code: 'bad-state', error: `request already ${req.status}` }; }   // r8831 (3): decided elsewhere — its item takes that decision and leaves
@@ -1765,7 +1765,7 @@ function create(engineCtx) {
    *  «this request expired on <date> — the agent can ask again») and the English `error` for a CLI. */
   const expiredRefusal = (r) => { const end = askEndOf(r); return { ok: false, code: 'expired', expiredAt: end, error: `this request expired on ${OF.when(end)} — the agent can ask again` }; };
   /** Approve = EXACTLY the frozen row, written through `setGrain` (the access rule re-judged now); deny = nothing. */
-  async function decideWatchRequest(requestId, approve, by = 'user', { person = false } = {}) {
+  async function decideWatchRequest(requestId, approve, by = 'user', { person = false, pressed = null } = {}) {
     const req0 = (store.index.table('watchRequests') || []).find((r) => r && r.id === requestId);
     if (!req0) return { ok: false, code: 'not-found', error: 'No such request' };
     if (req0.status === 'expired') return expiredRefusal(req0);   // r4: after the sweep — the same answer as before it
@@ -1773,7 +1773,7 @@ function create(engineCtx) {
     const t = now();
     // r3: an ask past its end is over even before the sweep wrote it — expired now, never approved late
     if (askEndOf(req0) <= t) { await expireWatchRequests(t); return expiredRefusal(req0); }
-    if (req0.kind === 'held') return decideHeldMarked(req0, approve, by, { person });   // r6: a held digest — deliver / discard
+    if (req0.kind === 'held') return decideHeldMarked(req0, approve, by, { person, pressed });   // r6: a held digest — deliver / discard
     deciding.set(requestId, t);   // lane bl-msg B-ae13 r2: the asker's withdraw waits out a decision in flight (its watcher write awaits below)
     try { return await decideOpenWatch(requestId, req0, approve, by, person, t); } finally { deciding.delete(requestId); }   // the cure (主开发 09:24Z): the mark is released on EVERY exit (an early return held a withdraw off for 30 s)
   }
@@ -2012,8 +2012,8 @@ function create(engineCtx) {
   // B-44f3: the presses THIS process has in flight — the boot reconcile can run LATE (at For you's read, when it was held unread): a
   // press of this process then carries `held.inFlight` while it runs, and is never «a press a stop cut short»
   const pressing = new Set();
-  async function decideHeldMarked(req0, approve, by, opts = {}) { pressing.add(req0.id); try { return await decideHeld(req0, approve, by, opts); } finally { pressing.delete(req0.id); } }
-  async function decideHeld(req0, approve, by, { person = false } = {}) {
+  async function decideHeldMarked(req0, approve, by, { person = false, pressed = null } = {}) { pressing.add(req0.id); try { return await decideHeld(req0, approve, by, { person, pressed }); } finally { pressing.delete(req0.id); } }
+  async function decideHeld(req0, approve, by, { person = false, pressed = null } = {}) {
     const reqNow = () => (store.index.table('watchRequests') || []).find((r) => r && r.id === req0.id) || req0;
     if (approve) {
       // r10 — Deliver delivers only what CAN be: a rule that is GONE ends the decision as the prune would (said); a rule that
@@ -2103,7 +2103,7 @@ function create(engineCtx) {
       }, { durable: true });
     };
     let delivery = null;
-    if (approve && touched && rec) { try { delivery = await deliverHeld(rec, req0, plan, settle, sending); } catch (e) { delivery = { ok: false, why: (e && e.message) || String(e) }; } }
+    if (approve && touched && rec) { try { delivery = await deliverHeld(rec, req0, plan, settle, sending, pressed); } catch (e) { delivery = { ok: false, why: (e && e.message) || String(e) }; } }
     if (approve && !settled) { try { await settle(delivery); } catch (e) { log.warn(`[channels] ${req0.id}: the press's re-hold could not be written (${(e && e.message) || e}) — the next boot reconciles it`); } }
     const went = touched - back;
     if (approve) {
@@ -2122,7 +2122,7 @@ function create(engineCtx) {
     if (!approve) return { ...out, discarded: touched };
     if (!touched && !reopened) return { ...out, delivered: false, n: 0, why: 'nothing-left', note: 'nothing was left to deliver — its conversations are gone' };
     const carried = delivery && delivery.ok && Number(delivery.n) > went ? { carried: Number(delivery.n) } : {};   // the same block took the watcher's newer hits too — said, never folded into «n»
-    const refused = !delivery || delivery.ok ? {} : delivery.stashed ? { why: String(delivery.why || 'refused'), stashed: true, note: 'not delivered now — kept for its next turn' } : { why: String(delivery.why || 'refused'), note: 'not delivered now — the messages stay held on the card' };
+    const refused = !delivery || delivery.ok ? {} : delivery.stashed ? { why: String(delivery.why || 'refused'), stashed: true, ...(delivery.byItself ? { byItself: true, note: 'not delivered yet — it goes by itself once what it waits for is over' } : { note: 'not delivered now — kept for its next turn' }) } : { why: String(delivery.why || 'refused'), note: 'not delivered now — the messages stay held on the card' };
     const doubtSaid = doubtWas && delivery && delivery.ok ? { inDoubt: doubtWas, doubtNote: `${doubtWas} of them may already have reached ${heldWho({ principal: req0.principal || {} })} before VibeSpace restarted — sent again as you chose` } : {};   // lane bl-msg B-84b4
     return { ...out, delivered: !!(delivery && delivery.ok) && went > 0, n: went, ...carried, ...refused, ...(reopened ? { stillHeld: still, stillHeldConvs: stillConvs } : {}), ...doubtSaid };
   }
@@ -2210,11 +2210,11 @@ function create(engineCtx) {
     const k = items.findIndex(Boolean);   // r15: no scope road — ONE conversation per press, the rest stay on the card
     return k < 0 ? { carry: [], rest: convs, via: null } : { carry: [convs[k]], rest: convs.filter((_, i) => i !== k), via: null };
   }
-  async function deliverHeld(rec, r, plan, settle = null, sending = null) {
+  async function deliverHeld(rec, r, plan, settle = null, sending = null, pressed = null) {
     const h = r.held || {};
     if (!plan || !plan.carry.length) return { ok: false, why: 'nothing-pending' };
-    if (plan.via) return flushScope(rec, plan.via.source, plan.via.patternId, h.pk, { also: new Set(plan.carry.map((c) => c.key)), settle, sending });   // r15: the block holds every road it reads (the engine's billedWake `roads`); r16: `settle` runs under that hold; bl-msg B-84b4: `sending` = the stamp before its send
-    return flushPending(rec, plan.carry[0].id, { kind: 'boot', pk: h.pk, settle, sending });
+    if (plan.via) return flushScope(rec, plan.via.source, plan.via.patternId, h.pk, { also: new Set(plan.carry.map((c) => c.key)), settle, sending, pressed });   // r15: the block holds every road it reads (the engine's billedWake `roads`); r16: `settle` runs under that hold; bl-msg B-84b4: `sending` = the stamp before its send
+    return flushPending(rec, plan.carry[0].id, { kind: 'boot', pk: h.pk, settle, sending, pressed });
   }
   // THE ITEM AND THE REQUEST ARE ONE STATE (lane wake-approve-card — exit-proxy verify-r2 ask-b's law, which the hub-act,
   // automation and vault asks keep). Acceptance round 2: a wake request's item is a DECISION ROW — the store lets it leave

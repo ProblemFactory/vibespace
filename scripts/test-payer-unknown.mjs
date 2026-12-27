@@ -160,12 +160,13 @@ const T0 = Date.now();
   }
 }
 
+let LANGS = null;   // §5's three dictionaries, for §8
 console.log('§5 A PERSON\'S PRESS: refused in words, with the ways on, in three languages; the others of a bulk press go');
 {
   const dictOf = (m) => m.default || m.ZH || m.JA || m.dict || m;
   const zh = dictOf(await import(pathToFileURL(path.join(REPO, 'src/lib/i18n-zh.js')).href)), ja = dictOf(await import(pathToFileURL(path.join(REPO, 'src/lib/i18n-ja.js')).href));
   const tr = (d) => (k, p) => { let x = d && typeof d[k] === 'string' ? d[k] : k; for (const [a, b] of Object.entries(p || {})) x = x.split('{' + a + '}').join(String(b)); return x; };
-  const T = { en: tr(null), zh: tr(zh), ja: tr(ja) };
+  const T = LANGS = { en: tr(null), zh: tr(zh), ja: tr(ja) };
   const SS = require(path.join(REPO, 'src/stash-summary.js')), SB = require(path.join(REPO, 'src/stopped-by.js')), AW = await import(pathToFileURL(path.join(REPO, 'src/lib/account-wall-words.js')).href);
   // the press itself: the real hand-over, refused by the real guard — its answer is what the page words
   const sc = await scene('own-error'), G = guardOf(sc), R = wakeRig(sc, G, { live: true }); R.keep('a kept notice');
@@ -184,13 +185,13 @@ console.log('§5 A PERSON\'S PRESS: refused in words, with the ways on, in three
     && engText.includes("rec.refused.why === 'payer-unknown' ? 'payer-unknown' : 'spend'") && engText.includes("'payer-unknown': 'payer-unknown'") && AW.claimTestWords({ code: 'refused', why: 'payer-unknown' }, { t: T.en }) === 'Nothing was sent: it could not be authorized right now.',
     '§5 a reset mark whose one try is refused so says it was not tried, and why, in the three languages; «refused» has no sentence of its own for it: no press produces one', tried);
   // (r16772 (C4)) WHAT BECOMES OF EACH TURN, SAID AS IT IS: every declared reason has its row, and its words are true for its producer
-  const reasons = Object.keys(SA.SPEND_REASONS), rowsOf = Object.keys(SA.PAYER_WAITS), KEPT_PRESSES = ['connection-approved', 'outbox-wake-now', 'owner-group-wake', 'browser-handback', 'window-share-request'];
+  const reasons = Object.keys(SA.SPEND_REASONS), rowsOf = Object.keys(SA.PAYER_WAITS), KEPT_PRESSES = ['connection-approved', 'outbox-wake-now', 'owner-group-wake', 'browser-handback', 'window-share-request', 'held-deliver'];
   ok(reasons.every((x) => rowsOf.includes(x)) && rowsOf.every((x) => reasons.includes(x)) && rowsOf.every((x) => Object.keys(SA.PAYER_WAIT_WORDS).includes(SA.PAYER_WAITS[x])) && rowsOf.filter((x) => (SA.PAYER_WAITS[x] === 'press') !== (SA.SPEND_REASONS[x].attended === true)).join() === KEPT_PRESSES.join(),
-    `§5 every declared reason (${reasons.length}) says what becomes of its turn; «do it again» is said to a press alone, and to each but the five whose words are kept for the next turn: done again, they would go twice`, { none: reasons.filter((x) => !rowsOf.includes(x)), gone: rowsOf.filter((x) => !reasons.includes(x)), press: rowsOf.filter((x) => (SA.PAYER_WAITS[x] === 'press') !== (SA.SPEND_REASONS[x].attended === true)) });
-  // …the five as their own producers keep them: the words of a refused wake wait in the stash, a group's in its log
-  const KEEPS = { 'connection-approved': ['src/server/connection-engine.js', 'deliver.stashFor(', 1], 'outbox-wake-now': ['src/server/channels-outbound.js', "deliver.stashFor(cid, { source: 'channel-receipt'", 1], 'owner-group-wake': ['src/server/groups-engine.js', "it rides that member's next report", 1], 'browser-handback': ['src/server/browser-handback.js', "deliver.stashFor(cid, { source: 'agent', kind: 'notification', fromName: FROM_NAME, text })", 1], 'window-share-request': ['src/server/window-request.js', '// a refusal loses nothing: the words ride the next turn, and the answer says why it did not wake\n    stash();', 1] };
+    `§5 every declared reason (${reasons.length}) says what becomes of its turn; «do it again» is said to a press alone, and to each but the six whose words are kept for the next turn: done again, they would go twice`, { none: reasons.filter((x) => !rowsOf.includes(x)), gone: rowsOf.filter((x) => !reasons.includes(x)), press: rowsOf.filter((x) => (SA.PAYER_WAITS[x] === 'press') !== (SA.SPEND_REASONS[x].attended === true)) });
+  // …the six as their own producers keep them: the words of a refused wake wait in the stash, a group's in its log
+  const KEEPS = { 'connection-approved': ['src/server/connection-engine.js', 'deliver.stashFor(', 1], 'outbox-wake-now': ['src/server/channels-outbound.js', "deliver.stashFor(cid, { source: 'channel-receipt'", 1], 'owner-group-wake': ['src/server/groups-engine.js', "it rides that member's next report", 1], 'browser-handback': ['src/server/browser-handback.js', "deliver.stashFor(cid, { source: 'agent', kind: 'notification', fromName: FROM_NAME, text })", 1], 'window-share-request': ['src/server/window-request.js', '// a refusal loses nothing: the words ride the next turn, and the answer says why it did not wake\n    stash();', 1], 'held-deliver': ['src/server/channels-engine.js', 'cid: target.cid, wake: true }) }); stashed = true;', 2] };
   const loses = KEPT_PRESSES.filter((x) => { const [f, piece, n] = KEEPS[x], text = read(f); return !text.includes(x) || text.split(piece).length - 1 < n; });
-  ok(loses.length === 0, '§5 …each of the five keeps its words itself where it is refused', loses);
+  ok(loses.length === 0, '§5 …each of the six keeps its words itself where it is refused', loses);
   ok(SA.payerWaits('peer-message', 'press') === 'press' && SA.payerWaits('auto-resume', 'no such word') === 'turn' && SA.payerWaits('peer-message', true) === 'lift' && SA.payerWaits('codex-reset-credit') === 'skipped'
     && read('src/channels/agents.js').includes("{ kind: 'peer', ...paid, heldMeans: 'press',") && engText.includes("owed: origin === 'user' ? 'press' : false, byHand: origin === 'user' });"), '§5 a sender whose turn ends otherwise than its reason\'s row says so at the ask: a proposal, whose words nothing keeps for the conversation, a reset credit a person pressed for');
   const TRUE_FOR = {
@@ -199,7 +200,7 @@ console.log('§5 A PERSON\'S PRESS: refused in words, with the ways on, in three
     turn: { en: /not started later by itself: what it carried goes with that conversation’s next turn/, zh: /不会自己开始：它带来的内容随/, ja: /自動では始まりません/ },
     press: { en: /Nothing was started: .*do it again/, zh: /什么都没有开始：.*再做一次/, ja: /何も開始していません。.*もう一度行ってください/ }, skipped: { en: /skipped .* not kept: it comes up again when that conversation next stops/, zh: /跳过了.*不会留着/, ja: /見送りました.*残しません/ },
   };
-  const itemOf = (reason, owed, name, cause = 'unread') => { const v = SA.authorizeUnattendedSpend({ reason, identity: null, state: null, payerUnknown: { cause, pool: 'pool-made-up', waits: SA.payerWaits(reason, owed) }, now: Date.now() }), x = SA.refusalI18n(v, { sessionName: name }).text; return Object.fromEntries(Object.entries(T).map(([l, t]) => [l, t(x.key, { ...x.params, producer: t(x.params.producer.key) })])); };
+  const itemOf = (reason, owed, name, cause = 'unread') => { const v = SA.authorizeUnattendedSpend({ reason, identity: null, state: null, payerUnknown: { cause, pool: 'pool-made-up', waits: SA.payerWaits(reason, owed, cause) }, now: Date.now() }), x = SA.refusalI18n(v, { sessionName: name }).text; return Object.fromEntries(Object.entries(T).map(([l, t]) => [l, t(x.key, { ...x.params, producer: t(x.params.producer.key) })])); };
   const wrong = [];
   for (const cause of ['unread', 'absent', 'nobody']) for (const reason of reasons) for (const owed of [false, true]) for (const name of ['Made Up Talk', null]) {
     const kind = SA.PAYER_WAITS[reason] === 'turn' && owed ? 'lift' : SA.PAYER_WAITS[reason], x = itemOf(reason, owed, name, cause);
@@ -209,7 +210,7 @@ console.log('§5 A PERSON\'S PRESS: refused in words, with the ways on, in three
   ok(wrong.length === 0, '§5 the item of each says that and nothing else, where the link did not read and where it names nobody (there with the way on, an account for it), with a name and without, in the three languages', wrong.slice(0, 4));
   { // …and where nobody can say what its running program holds: a restart is the way on, and nothing is promised that a new process does not keep
     const RESTART = { en: /restart (the|that) conversation/i, zh: /重启[这那]个对话/, ja: /(この|その|)会話を再起動/ }, bad = [], own = SA.DOOR_WORDS.payerheld;
-    for (const reason of reasons) for (const owed of [false, true]) for (const name of ['Made Up Talk', null]) { const x = itemOf(reason, owed, name, 'held'), lift = SA.payerWaits(reason, owed) === 'lift'; for (const l of ['en', 'zh', 'ja']) if (!RESTART[l].test(x[l]) || !/pool-made-up/.test(x[l]) || (name && !x[l].includes(name)) || /\{\w+\}/.test(x[l]) || (l !== 'en' && x[l] === x.en) || { en: /goes on by itself/, zh: /会自己继续/, ja: /自動で続きます/ }[l].test(x[l]) !== lift) bad.push([reason, owed, l, x[l]]); }
+    for (const reason of reasons) for (const owed of [false, true]) for (const name of ['Made Up Talk', null]) { const x = itemOf(reason, owed, name, 'held'), lift = SA.payerWaits(reason, owed) === 'lift' && reason !== 'auto-resume'; for (const l of ['en', 'zh', 'ja']) if (!RESTART[l].test(x[l]) || !/pool-made-up/.test(x[l]) || (name && !x[l].includes(name)) || /\{\w+\}/.test(x[l]) || (l !== 'en' && x[l] === x.en) || { en: /goes on by itself/, zh: /会自己继续/, ja: /自動で続きます/ }[l].test(x[l]) !== lift) bad.push([reason, owed, l, x[l]]); }
     ok(bad.length === 0 && Object.entries(T).every(([l, t]) => RESTART[l].test(t(own, { pool: r.pool })) && (l === 'en' || t(own, { pool: r.pool }) !== T.en(own, { pool: r.pool }))), '§5 the item of a conversation whose running program holds nobody knows what: it names the conversation and the pool, says that automatic messages wait and that a restart ends it, in the three languages', bad.slice(0, 3));
   }
   { // …and through the real roads: the stop reminder is skipped; a job's notice with no park of its own goes with the next turn, a parked one is asked again
@@ -440,15 +441,21 @@ console.log('§8 A RUNNING PROGRAM KEEPS THE SIGN-IN IT STARTED ON, AND NOBODY W
     const s = restarted(sc); await G.look(); await until(() => G.open() === 0, 100); for (let i = 0; i < 40 && R.posts.length < 2; i++) { await R.run(1500); await sleep(2); }   // (half a minute lies between two posts)
     ok(R.posts.length === 2 && /a made-up wake/.test(R.posts[1].text) && G.open() === 0 && G.looks().length === 0 && words(G.charged()) === words({ B: 1 }) && sc.eng.payerUnknownOf(s, { holder: true }) === null, '§8 its next process ends the wait: the message goes once, counted on the account that process was started on, and the item is closed', { posts: R.posts.length, open: G.open(), looks: G.looks().length, charged: G.charged(), asked: R.asked });
   }
-  { // a timed continue asks once, not at each beat of its clock, and goes at the lift
-    const waited = async (ARm) => {
-      const sc = await old(); sc.s.claudeSessionId = sc.s.backendSessionId = 'conv-timed'; const G = guardOf(sc), T8 = timedRig(sc, G, { ARm }), own = G.g.authorize; let asks = 0; G.g.authorize = (o) => { asks++; return own(o); };
+  { // a timed continue asks once, not at each beat of its clock, and ends with the program it waited for: its item says to do it again, never that it goes on by itself (主开发 r18241)
+    const waited = async (ARm, Gm = null, swept = false) => {
+      const lines = [], sc = await old(); sc.s.claudeSessionId = sc.s.backendSessionId = 'conv-timed'; const G = guardOf(sc, Gm ? { G: Gm } : {}), T8 = timedRig(sc, G, { ARm, more: { log: (l) => lines.push(String(l)) } }), own = G.g.authorize; let asks = 0; G.g.authorize = (o) => { asks++; return own(o); };
       T8.arm(); await T8.fire(); const first = asks; for (let i = 1; i < 5; i++) { quietly(() => T8.ar.tick(Date.now() + 60e3 + AR.GRACE_MS + i * 30e3)); await tick(); }
-      const beats = asks - first, on = () => (T8.ar.statusFor(sc.sid) || {}).armed === true, armed = on(); restarted(sc); await G.look(); await until(() => G.open() === 0, 100); quietly(() => T8.ar.tick(Date.now() + 60e3 + AR.GRACE_MS + 5 * 30e3)); await tick();
-      const o = { first, beats, armed, after: on(), sent: T8.sent.length, asks: asks - first - beats, open: G.open() }; if (typeof T8.ar.stop === 'function') T8.ar.stop(); return o;
+      const x = G.todos.open()[0].i18n.text, item = Object.fromEntries(Object.entries(LANGS).map(([l, t]) => [l, t(x.key, { ...x.params, producer: t(x.params.producer.key) })]));
+      const beats = asks - first, on = () => (T8.ar.statusFor(sc.sid) || {}).armed === true, armed = on(); restarted(sc); if (swept) quietly(() => T8.ar.tick(Date.now() + 60e3 + AR.GRACE_MS + 4.5 * 30e3)); await G.look(); await until(() => G.open() === 0, 100); quietly(() => T8.ar.tick(Date.now() + 60e3 + AR.GRACE_MS + 5 * 30e3)); await tick();
+      const o = { first, beats, armed, after: on(), sent: T8.sent.length, asks: asks - first - beats, open: G.open(), item, ended: lines.filter((l) => /ended while its continue was held \(payer-unknown\): the continue ends with it, nothing was sent$/.test(l)).length }; if (typeof T8.ar.stop === 'function') T8.ar.stop(); return o;
     };
     const w = await waited(AR), wx = await waited(M.load('src/server/auto-resume.js', anchored(read('src/server/auto-resume.js'), " || (lift === 'payer-unknown' && asked.unsaid === 'held')", '', 'a continue that asks at each beat'), 'asks-each-beat'));
     ok(w.first === 1 && w.beats === 0 && w.armed && w.after === false && w.sent === 0 && w.asks === 0 && w.open === 0, '§8 a timed continue of it is refused once: the next beats of its clock ask nothing while that program runs; the conversation is started again, and what waited for the old program ends with it: nothing sent, no item left', w);
+    const AGAIN = { en: /Nothing was started: restart the conversation, then do it again/, zh: /什么都没有开始：请先重启这个对话，然后再做一次/, ja: /もう一度/ }, SELF = { en: /by itself/, zh: /会自己继续/, ja: /自動で続きます/ }, again = (o) => ['en', 'zh', 'ja'].map((l) => (AGAIN[l].test(o.item[l]) && !SELF[l].test(o.item[l]) ? 'again' : SELF[l].test(o.item[l]) ? 'by itself' : '?')).join();
+    ok(again(w) === 'again,again,again' && w.ended === 1, '§8 …its item says so in the three languages, restart it and do it again; the journal has one line where it ended', { item: w.item, ended: w.ended });
+    const swept = await waited(AR, null, true); ok(swept.ended === 1 && swept.after === false && swept.sent === 0, '§8 …and one line where its clock finds the conversation gone before the lift does', swept);
+    const wp = await waited(AR, M.load('src/server/spend-guard.js', anchored(read('src/server/spend-guard.js'), 'if (pu) pu.waits = A.payerWaits(reason, owed, pu.cause);', 'if (pu) pu.waits = A.payerWaits(reason, owed);', 'an ending that knows no cause'), 'ending-no-cause'));
+    ok(again(wp) === 'by itself,by itself,by itself' && wp.sent === 0, '§8 RED (the ending does not hear the cause): the item promises that it goes on by itself after the restart, and nothing goes', { item: wp.item, sent: wp.sent });
     ok(wx.beats === 4, '§8 RED (kept for no lift): asked and refused again at each beat, half a minute apart, for as long as that program runs', wx);
   }
   { // it ends and nobody resumes it

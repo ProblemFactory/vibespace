@@ -591,7 +591,7 @@ await leg('④ words that left and nobody confirmed', async () => {
     if (await require(path.join(REPO, 'src/store-writer.js')).storeWriter().durable(path.join(W.dataDir, 'msg-queued.json')) !== true) throw new Error('NOT FORMED: the frame is not on disk'); W.close();   // its own file is written a while after
     const V = world('went-start-' + tag, { be: 'antigravity', dir: W.dataDir, shared: { now: W.c.now, timers: [] }, ...(dm ? { DELIVER: dm } : {}) }), r = await ask(V, gid), left = V.deliver.stashEntries(X).length; V.close(); return `${r}:${left}`;
   };
-  const st = await stopped('head'), stX = await stopped('cut', red('src/server/conversation-deliver.js', 'delete e.ho; if (e.ref) e.wentOut = true; }', 'delete e.ho; }', 'an answer of before the stop is forgotten'));
+  const st = await stopped('head'), stX = await stopped('cut', red('src/server/conversation-deliver.js', 'delete e.ho; if (e.ref || wake) e.wentOut = true; }', 'delete e.ho; }', 'an answer of before the stop is forgotten'));
   ok(st === 'taken-back+maybe:0' && stX === 'taken-back:0', 'the hub stops while an answer that told the words is out: the next process takes them back as «may have been read» — RED CONTROL (that answer forgotten at the start): «before xray read it»', { st, stX });
   // a hand-over's post nobody answered
   const unsaid = async (tag, sh, answer) => {
@@ -601,7 +601,7 @@ await leg('④ words that left and nobody confirmed', async () => {
     const h = await view.handOver('w-xray', { pressed: PRESS }), out = `${h.code}:${await ask(W, gid)}`; W.close(); return out;
   };
   const NOWORD = { ok: false, unanswered: true, reason: 'no answer' }, un = await unsaid('head', SH, NOWORD), no = await unsaid('refused', SH, { ok: false, phase: 'connect', reason: 'nobody listens' });
-  const unX = await unsaid('cut', red('src/server/stash-handover.js', "if (r && (r.unanswered || r.phase === 'write')) for (const e of shownStashed) if (e.ref) e.wentOut = true;", '', 'a post with no answer is forgotten'), NOWORD);
+  const unX = await unsaid('cut', red('src/server/stash-handover.js', "if (r && (r.unanswered || r.phase === 'write')) for (const e of shownStashed) if (e.ref || (e.about && e.about.wake === true && sentUnanswered(r))) e.wentOut = true;", '', 'a post with no answer is forgotten'), NOWORD);
   ok(un === 'unreachable:taken-back+maybe' && no === 'unreachable:taken-back' && unX === 'unreachable:taken-back', 'a hand-over\'s post that ended with no word may have landed: «may have been read»; one that never left did not — RED CONTROL (it says nothing of itself): the sender is told xray never read them', { un, no, unX });
 });
 

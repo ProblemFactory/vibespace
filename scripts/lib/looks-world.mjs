@@ -17,7 +17,7 @@ const MU = mutantCopies('spend-looks', REPO), engText = read(ENG), GUARD_REL = '
 const CONTINUE_KEPT = "lift === 'ledger-unwritten' || picture ? armed.get(id) : null";
 const guardWith = (from, to, tag) => askedCopy(MU.load(GUARD_REL, anchored(read(GUARD_REL), from, to, tag), tag.replace(/\W+/g, '-')));
 /** the engine, or a copy of it, that tells the facts its own guard is handed */
-const engineOf = (src, tag) => MU.load(ENG, anchored(src, '    noMemberOf: noMemberNow, sessionBillingMember, wallKeyFor', '    payerAnswers, creditAsk, poolWaitsNow, readRawReading, noMemberOf: noMemberNow, sessionBillingMember, wallKeyFor', 'the engine\'s export list'), tag);
+const engineOf = (src, tag) => MU.load(ENG, anchored(src, '    noMemberOf: noMemberNow, sessionBillingMember, wallKeyFor', '    payerAnswers, creditAsk, poolWaitsNow, readRawReading, readPictureAgain, noMemberOf: noMemberNow, sessionBillingMember, wallKeyFor', 'the engine\'s export list'), tag);
 const ENGINE = engineOf(engText, 'facts');
 
 /** every call of the runtime that asks a disk on the loop while `fn` runs */

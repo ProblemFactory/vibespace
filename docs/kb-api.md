@@ -1081,7 +1081,8 @@ question about another machine is the failure the rule exists to stop.
   went adds **`convs`** (m) and its `n` counts the part dropped before. Deliver sends each conversation on the road that wakes it now.
   **r13:** ONE Deliver press = ONE block (one billed turn): the held scope's, or the first account / rule grain that wakes one of its
   conversations now, carrying every one of them. The 200 adds **`pending`** (this watcher's rows still in the decision's conversations
-  after the block — only when there are any) and, for a block the ladder refused, **`stashed: true`** («kept for its next turn») or
+  after the block — only when there are any) and, for a block the ladder refused, **`stashed: true`** («kept for its next turn»; beside
+  it **`byItself: true`** where it is handed over once what it waits for is over) or
   **`held: true`** (still pending). A conversation dropped earlier that a later boot re-holds is live again (`dropped` is a row fact).
   The 409 `not-in-effect` `error` ends with the dropped part («· the rule no longer covers 1 of 2 conversations — 30 held messages dropped»).
   **r15:** the block HOLDS every chain it reads (each of its conversations' own chain, then every scope chain its conversations are
@@ -1327,7 +1328,8 @@ question about another machine is the failure the rule exists to stop.
     sampled, truncated}}`.
   - The digest (`GET /api/channels` / `channels-updated`) carries per
     conversation `assignment` (as it reads), `filter`, `stats` `{hits7d,
-    msgs7d, wakes24h, wakes7d, lastWake:{at, n, ok, lane, why, whys, cid},
+    msgs7d, wakes24h, wakes7d, lastWake:{at, n, ok, lane, why, whys, cid, waits?}
+    (`waits`: refused for now, it goes by itself; the row's own `waits` beside `held`),
     pending, lastRefusal}`, `authorityCaps` `{offersSend, sendWhy,
     policyRequiresReview}` and `wakeLatency` `{lane:'push'|'poll'|'scan'|
     'reconcile', seconds, coalesceSeconds, kick?, source?, why?}` — STRUCTURE;

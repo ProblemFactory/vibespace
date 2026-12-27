@@ -634,7 +634,7 @@ console.log('③ the scenes — a migration waits for the read, a clear is refus
     ['src/server/spend-guard.js', "    if (ut0 && typeof ut0.isHeldUnread === 'function' && ut0.isHeldUnread() && typeof ut0.whenRead === 'function') ut0.whenRead(close, what); else close();"],   // B-ef83 r1648 (d)
     ['src/server/spend-guard.js', "    if (!ut || (typeof ut.isHeldUnread === 'function' && ut.isHeldUnread())) return false;"],   // B-ef83 r1801 (4): the owed close skips a held store (the beat asks again)
     ['src/server/spend-guard.js', "    const waitItemStands = !!(wait && wait.key) && waitItemOpen(wait.key);"],
-    ['src/server/channels-access.js', "  async function decideHeldMarked(req0, approve, by, opts = {}) { pressing.add(req0.id); try { return await decideHeld(req0, approve, by, opts); } finally { pressing.delete(req0.id); } }"],
+    ['src/server/channels-access.js', "  async function decideHeldMarked(req0, approve, by, { person = false, pressed = null } = {}) { pressing.add(req0.id); try { return await decideHeld(req0, approve, by, { person, pressed }); } finally { pressing.delete(req0.id); } }"],
     ['src/server/channels-access.js', "(r.status === 'approved' || r.status === 'denied') && !pressing.has(r.id)).map((r) => r.id));"],
   ];
   const missing = PASSES.filter(([f, line]) => read(f).split(line).length !== 2).map(([f, line]) => `${f} «${line.slice(0, 70)}»`);

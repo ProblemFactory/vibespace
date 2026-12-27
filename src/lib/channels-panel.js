@@ -2734,16 +2734,16 @@ export function renderChannelsPanel(app, c) {
     el.appendChild(sub);
     // line 3 (P2 → lane channels-list-polish): the assignment ONLY where it DIFFERS from the account's (the conversation's
     // own grain), worded as that difference; a held/stashed last wake says so in amber on any row
-    const held = !!conv.held;
+    const held = !!conv.held, waits = held && conv.waits === true;   // `waits`: it goes by itself, nothing for a person to look at
     if (conv.assignment && (m.grainLine || held)) {
       const asg = document.createElement('div');
-      asg.className = 'chan-row-assign' + (held ? ' chan-warn' : '');
+      asg.className = 'chan-row-assign' + (held && !waits ? ' chan-warn' : '');
       asg.dataset.grain = conv.assignment.source || 'conversation';
       asg.appendChild(icon('filter', 10));   // the glyph is an SVG (§17) — the sentence used to start with a '→'
       const asgText = document.createElement('span');
-      asgText.textContent = (m.grainLine ? t('Unlike the account: {grant}', { grant: assignmentSummary(conv) }) : '') + (held ? (m.grainLine ? ' · ' : '') + t('last wake held') : '');
+      asgText.textContent = (m.grainLine ? t('Unlike the account: {grant}', { grant: assignmentSummary(conv) }) : '') + (held ? (m.grainLine ? ' · ' : '') + (waits ? t('last wake waits, goes by itself') : t('last wake held')) : '');
       asg.appendChild(asgText);
-      asg.title = held ? t('Last wake was held or stashed — open the conversation\'s Assign & filter for the reason') : assignmentSummary(conv);
+      asg.title = waits ? t('The last wake waits and goes by itself — open the conversation\'s Assign & filter for the reason') : held ? t('Last wake was held or stashed — open the conversation\'s Assign & filter for the reason') : assignmentSummary(conv);
       el.appendChild(asg);
     }
     el.onclick = () => { const x = cur(); app.openChannel(x.adapterId, x.id); };

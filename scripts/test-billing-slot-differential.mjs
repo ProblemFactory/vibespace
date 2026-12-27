@@ -431,7 +431,7 @@ console.log('(A) FOLLOW (主开发 r6464): the doors, the batch, the held member
     const gated = w.eng.spendGuard.authorizeBatch({ reason: 'auto-resume', items }) || {}, press = w.eng.spendGuard.authorizeBatch({ reason: PRESS, items }) || {};
     return { gated: { ok: gated.ok, why: gated.why }, pressOk: press.ok, skipped: (press.skipped || []).map((x) => x.why), held: (press.holds || []).length }; };
   const now = await run(engX);
-  const SGold = M.write('src/server/spend-guard.js', anchored(sgText, "return { ...it, nm, pu: pu && { ...pu, waits: A.payerWaits(reason) }, identity: nm || pu ? null : identityFor(it.session || null, it.identity || null) }; });", "return { ...it, nm: it.identity ? null : nm, pu: it.identity ? null : pu, identity: it.identity ? identityFor(it.session || null, it.identity) : (nm || pu ? null : identityFor(it.session || null, null)) }; });", 'the fact asked only for the unnamed'), 'batch-base');
+  const SGold = M.write('src/server/spend-guard.js', anchored(sgText, "return { ...it, nm, pu: pu && { ...pu, waits: A.payerWaits(reason, false, pu.cause) }, identity: nm || pu ? null : identityFor(it.session || null, it.identity || null) }; });", "return { ...it, nm: it.identity ? null : nm, pu: it.identity ? null : pu, identity: it.identity ? identityFor(it.session || null, it.identity) : (nm || pu ? null : identityFor(it.session || null, null)) }; });", 'the fact asked only for the unnamed'), 'batch-base');
   askedCopy(require(SGold));
   const engOld = M.load(ENG_REL, withExports(engText.split("require('./spend-guard.js')").join(`require(${JSON.stringify(SGold)})`)), 'batch-base-eng');
   const red = await run(engOld);

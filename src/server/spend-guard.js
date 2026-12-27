@@ -1049,7 +1049,7 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
     // B-b189: asked before the identity (an earlier one handed in is not passed under a link that cannot be told now) — but for the pool's
     // restart, judged under the member it HANDS, as below
     const pu = (reason === 'pool-restart' || reason === 'pool-restart-press') && identityHint && identityHint.key ? null : payerUnknownFact(session, reason, byHand);
-    if (pu) pu.waits = A.payerWaits(reason, owed);   // …and what becomes of it (r16772 (C4)): `owed` = its sender parks it for the lift
+    if (pu) pu.waits = A.payerWaits(reason, owed, pu.cause);   // …and what becomes of it (r16772 (C4)): `owed` = its sender parks it for the lift
     const identity = pu ? null : identityFor(session, identityHint), key = identity && identity.key;
     return { pu, identity, key, overage: overageFor(key), credential: credentialFor(key), spendControl: spendControlFor(key),
       noMember: (reason === 'pool-restart' || reason === 'pool-restart-press') && identityHint && identityHint.key ? null : noMemberFact(session),   // B-ca30 (r13566): the pressed restart is the same restart — the same exception. B-87fd (3) (A): refused by name before any identity is asked — EXCEPT the pool's restart, judged under the member it HANDS: the landing member of that moment (r6716 / r6721: the move's target, else the conversation's live link; its resume is carried there). Nothing lands ⇒ the restart is never asked here: it waits by name before the guard (r6742)
@@ -1367,7 +1367,7 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
     const list = Array.isArray(items) ? items.filter(Boolean) : [];
     // B-87fd (3) (A) follow (主开发 r6464 2.): THE FACT FOR EVERY ITEM, before the named and unnamed split — an item that arrives with an
     // earlier identity (a bulk resume's re-ask falls back to its press-time identity) is never passed under a member its conversation has lost
-    const resolved = list.map((it) => { const nm = noMemberFact(it.session || null), pu = nm ? null : payerUnknownFact(it.session || null, reason); return { ...it, nm, pu: pu && { ...pu, waits: A.payerWaits(reason) }, identity: nm || pu ? null : identityFor(it.session || null, it.identity || null) }; });   // B-b189: who pays cannot be told — the same rule
+    const resolved = list.map((it) => { const nm = noMemberFact(it.session || null), pu = nm ? null : payerUnknownFact(it.session || null, reason); return { ...it, nm, pu: pu && { ...pu, waits: A.payerWaits(reason, false, pu.cause) }, identity: nm || pu ? null : identityFor(it.session || null, it.identity || null) }; });   // B-b189: who pays cannot be told — the same rule
     const unnamed = resolved.find((it) => !(it.identity && it.identity.key));
     // A CONVERSATION WITH NO BILLING SLOT never refuses the whole PRESS (the cure's should): an attended batch skips it by
     // name and goes on with the named ones; a gated batch (the twin) still fails closed whole

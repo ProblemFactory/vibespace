@@ -136,8 +136,7 @@ const SPEND_REASONS = Object.freeze({
   'stash-reachable': { turn: true, what: 'the waiting notices posted once the conversation could take them' },
   // lane owner-press-attended r2 (the acceptance's seam with wake-approve-card): a person's «Deliver» on a HELD channel
   // digest (the decide door — already a person door there, personVerdict) is attended; the boot and timer flushes stay
-  // `channel-message`. Declared HERE first; its ONE site is wired by wake-approve-card — test-spend-paths §2b's DEFERRED
-  // census row names that lane, and goes red the day the site exists without the row being retired.
+  // `channel-message`. Its ONE site: `heldPress` (src/server/channels-engine.js, 主开发 r18241), selected on the door's press.
   'held-deliver': { turn: true, attended: true, what: 'a held channel digest the user chose to deliver now' },
   // lane auto-resume-bulk (.349, a fleet power user): «恢复所有因用量/过载停止的会话» — ONE press for N continues. THE
   // OWNER'S RULING 2026-11-18 (B): that press IS THE PERSON'S OWN ACT — ATTENDED: none of the N is counted against the
@@ -764,12 +763,13 @@ function spendControlState(cache, { now = Date.now(), staleMs = OVERAGE_STALE_MS
 const PAYER_WAITS = Object.freeze({
   'auto-resume': 'lift', 'peer-compact': 'lift', 'stash-retry': 'live', 'stash-reachable': 'live', 'pool-restart': 'lift',
   'job-notification': 'turn', 'peer-message': 'turn', 'channel-message': 'turn', 'channel-receipt': 'turn', 'browser-handback-idle': 'turn', 'connection-approved-auto': 'turn',
-  'connection-approved': 'turn', 'outbox-wake-now': 'turn', 'owner-group-wake': 'turn', 'browser-handback': 'turn', 'window-share-request': 'turn',   // a press whose words are kept for the next turn: pressed again, it would send them twice
-  'pool-restart-press': 'press', 'owner-channel-send': 'press', 'stash-handover': 'press', 'group-handover': 'press', 'held-deliver': 'press', 'bulk-resume': 'press',
+  'connection-approved': 'turn', 'outbox-wake-now': 'turn', 'owner-group-wake': 'turn', 'browser-handback': 'turn', 'window-share-request': 'turn', 'held-deliver': 'turn',   // a press whose words are kept for the next turn: pressed again, it would send them twice
+  'pool-restart-press': 'press', 'owner-channel-send': 'press', 'stash-handover': 'press', 'group-handover': 'press', 'bulk-resume': 'press',
   'stop-nudge': 'skipped', 'codex-reset-credit': 'skipped', 'automation-open': 'skipped',
 });
-/** PURE. → 'lift' | 'live' | 'turn' | 'press' | 'skipped' (a reason with no row: 'turn', which promises no start) */
-function payerWaits(reason, owed = false) { if (typeof owed === 'string') return Object.keys(PAYER_WAIT_WORDS).includes(owed) ? owed : 'turn'; const w = Object.prototype.hasOwnProperty.call(PAYER_WAITS, reason) ? PAYER_WAITS[reason] : 'turn'; return w === 'turn' && owed === true ? 'lift' : w; }
+/** PURE. → 'lift' | 'live' | 'turn' | 'press' | 'skipped' (a reason with no row: 'turn', which promises no start). `cause` 'held': nobody can say which account its running
+ *  program holds, and only its next process ends that. A timed continue is kept for the conversation that hit the limit and ends with that process: it is done again, not promised (主开发 r18241) */
+function payerWaits(reason, owed = false, cause = null) { if (cause === 'held' && reason === 'auto-resume') return 'press'; if (typeof owed === 'string') return Object.keys(PAYER_WAIT_WORDS).includes(owed) ? owed : 'turn'; const w = Object.prototype.hasOwnProperty.call(PAYER_WAITS, reason) ? PAYER_WAITS[reason] : 'turn'; return w === 'turn' && owed === true ? 'lift' : w; }
 const PAYER_WAIT_WORDS = Object.freeze({ lift: 'it goes on by itself once the link reads again', live: 'it goes on by itself once the link reads again; if the conversation has ended or VibeSpace was restarted by then, what it carried goes with the next turn', turn: 'what it carried goes with the conversation\'s next turn', press: 'do it again once the link reads', skipped: 'it was skipped, and comes up again when the conversation next stops' });
 /** …and where the link names nobody: the way on is an account for it */
 const PAYER_NONE_WORDS = Object.freeze({ ...PAYER_WAIT_WORDS, lift: 'it goes on by itself once the conversation has an account', live: 'it goes on by itself once the conversation has an account; if the conversation has ended or VibeSpace was restarted by then, what it carried goes with the next turn', press: 'do it again once the conversation has an account' });

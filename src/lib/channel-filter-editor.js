@@ -1166,7 +1166,8 @@ export async function showNotifyDialog(app, target, { over = null, stands: fresh
   const lw = st.stats && st.stats.lastWake;
   if (lw) body.appendChild(noteEl(lw.ok
     ? t('Last wake: {n} message(s) delivered via {lane} — {why}', { n: lw.n, lane: chanCaps.deliveryLaneText(lw.lane || 'message', { t }), why: lw.whys ? lw.whys.map((w) => wakeWhyText(w)).join(', ') : '' })
-    : t('Last wake was held or stashed: {why}', { why: chanCaps.wakeRefusalText(lw.refused, { t }) || lw.why || '' }), !lw.ok));
+    : lw.waits ? t('Last wake waits and goes by itself: {why}', { why: chanCaps.wakeRefusalText(lw.refused, { t }) || lw.why || '' })
+    : t('Last wake was held or stashed: {why}', { why: chanCaps.wakeRefusalText(lw.refused, { t }) || lw.why || '' }), !lw.ok && !lw.waits));
   if (st.stats && st.stats.pending) body.appendChild(noteEl(t('{n} matched message(s) are waiting for the next window or turn', { n: st.stats.pending })));
   const list = el('div', 'chan-watch-list');
   body.appendChild(list);

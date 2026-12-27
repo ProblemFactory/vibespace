@@ -290,16 +290,16 @@ function create({ activeSessions, getGroups = () => null, getSendUserInput = () 
       let sent;
       try { sent = await typeCompact(wid, (told) => (typeof sendUserInput === 'function' ? sendUserInput(wid, '/compact', { origin: 'dispatch', by, told }) : { ok: false, error: 'the typing path is not wired' })); }
       catch (e) { sent = { ok: false, error: 'the typing path threw: ' + ((e && e.message) || e) }; }   // the round's should: its hold and its pace grant go back like any frame that did not leave
-      if (!sent || !sent.ok) { compaction = { sent: false }; if (v && v.hold && releaseSpend) { try { releaseSpend({ hold: v.hold }); } catch { } } giveBack({ attempted: false }); }
+      if (!sent || !sent.ok) { compaction = { sent: false, why: 'the typing path did not take it' }; if (v && v.hold && releaseSpend) { try { releaseSpend({ hold: v.hold }); } catch { } } giveBack({ attempted: false }); }
       else {
         if (noteSpend) { try { noteSpend({ reason: 'peer-compact', identity: v && v.identity, session: s, hold: v && v.hold }); } catch (e) { log('[dispatch] spend accounting for the owed compaction failed: ' + e.message); } }
-        compaction = await sent.end || { sent: false };   // a Stop took it back (`typeCompact`): its brief rides the worker's next turn, nobody is woken for it
+        compaction = await sent.end || { sent: false, why: 'a Stop took it back' };   // a Stop took it back (`typeCompact`): its brief rides the worker's next turn, nobody is woken for it
       }
     } finally { inFlight.delete(o.to); }
     let woke = null;
     if (compaction && compaction.sent !== false) woke = await wakeFor();
     if (!(woke && woke.ok && !woke.rides)) giveBack({ attempted: true }); else paced = false;   // the grant spent by the wake, or given back
-    end(`asked at the lift: ${compaction && compaction.sent === false ? 'the compaction was not sent' : 'compacted'}; ${wakeWords(woke)}`);
+    end(`asked at the lift: ${compaction && compaction.sent === false ? `not compacted (${compaction.why || 'it was not sent'}) — its brief rides its next turn (free)` : `compacted; ${wakeWords(woke)}`}`);   // with no compaction nobody was asked to wake it
   }
   const offGateFree = require('./spend-guard.js').onGateFree(({ whys = [], places = null } = {}) => {   // r4410 (g): its off handle kept for close()
     for (const [key, o] of [...owedCompactions]) {

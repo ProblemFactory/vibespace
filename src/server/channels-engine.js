@@ -103,6 +103,7 @@ const { clientSwapStep } = require('../client-swap-step.js');   // B-166e part 2
 const { createChannelRegistry, ChannelError } = require('../channels/index.js');
 const { identityOf, identityMismatch, heldIdentity, mismatchSentence, namelessSentence, cancelledSentence, stampIdentity } = require('../channel-identity.js');   // verify r5: whose account a consent may land on; r6: the held identity read off the token it holds, a nameless consent; r7: a cancelled consent; lane slack-grid-identity: the one stamp rule
 const caps = require('../channel-caps.js');
+const { isPress } = require('../write-origin.js');   // a held digest's Deliver rides its door's press (heldPress)
 const { wakeRefusedCode } = require('../spend-words.js');   // B-b189: the spend gate's «who pays cannot be told» keeps its own code
 const LoopBlame = require('./loop-blame.js');   // lane lark-refresh-stall r2: what held the loop — the slow sync fs calls it timed (a stall's words name only that)
 const { turn: loopTurn } = require('./loop-turns.js');   // B-f37d A2: one job a loop turn (the boot's queue) — each account's boot re-judge a turn of its own
@@ -5455,7 +5456,7 @@ function create(deps = {}) {
       // R4: WHO HAS ACCESS and WHO IS WOKEN, each principal once (its finest grain) — each principal's authority judged from ITS OWN row
       access: eff ? eff.access.map((x) => ({ principal: { kind: x.row.principal.kind, id: x.row.principal.id, name: x.row.principal.name || null }, authority: F.effectiveAuthority(x.row, capsNow).authority, source: x.source })) : [],
       watchers: eff ? eff.watchers.map((x) => ({ principal: { kind: x.watcher.principal.kind, id: x.watcher.principal.id, name: x.watcher.principal.name || null }, notify: x.watcher.notify, mode: x.watcher.mode, digestMinutes: x.watcher.digestMinutes, source: x.source, ...(x.watcher.delivery ? { delivery: F.deliveryModeOf(x.watcher) } : {}), ...(goneHere(en, x, ctx.gone) ? { viaGone: true } : {}) })) : [],   // row B-ea06: + how it is told (one told on its next turn is free, never «wake»), and that no wake reaches it now
-      held: wakeHeld(lw),
+      held: wakeHeld(lw), ...(wakeWaits(lw) ? { waits: true } : {}),
       outbox: { awaiting: ob.awaiting, unknown: ob.unknown },
       // R3 (§23, the owner 2026-09-26: "开头不要把所有消息都放进来 … 只放重要消息/conversation"): the FACTS the
       // first screen's attention list is decided from (PURE src/lib/channel-focus.js) — present only on a row
@@ -5485,19 +5486,24 @@ function create(deps = {}) {
    *  not at the rule's next successful wake. The wake row itself stays what happened (no row is added: a hand-over is not
    *  a rule's wake, and the per-rule daily cap counts wake rows). */
   function wakeHeld(lw) { return !!(lw && lw.ok === false && !lw.handedOverAt); }
+  /** …and held for a lift that starts it (`owed` = its stash entry, settleOwed): a person is told that it goes by itself, never «held» */
+  function wakeWaits(lw) { return wakeHeld(lw) && typeof lw.owed === 'string'; }
   /** WHAT BECAME OF A WAKE A LIFT OWED (主开发 r18187, F.wakeCounts): refused for the account it waited for, its block filed for that lift, its rows say `owed`
-   *  (the stash entry's id) and count against the owner's caps. `sent`: a hand-over delivered it, a turn nobody typed: it counts for good. Else a prompt took
-   *  it, whose turn is somebody's, or it left the stash unsent: it was no wake, and the mark goes. Its rows stand in the conversation's own history and in the
+   *  (the stash entry's id) and count against the owner's caps. `sent`: a hand-over delivered it, a turn nobody typed: it counts for good. So does one whose hand-over went and was never answered.
+   *  Else a prompt took it, whose turn is somebody's, or it left the stash unsent: it was no wake, and the mark goes. Its rows stand in the conversation's own history and in the
    *  ledger of the watcher it was for — the conversation's, its account's or a rule's (an All row: each target's) */
   const owedKeys = (e) => (e && e.sid && e.source === 'channel' && e.about && e.about.wake === true && Array.isArray(e.about.keys) ? e.about.keys.filter((k) => typeof k === 'string' && k.includes('/')) : []);
   const stashedFor = (wk) => (wk.owed ? 'stashed, and handed over by itself once what it waits for is over' : 'stashed for the next turn');   // the journal's words
   const ledgersOf = (holder) => (holder && Array.isArray(holder.watchers) ? holder.watchers : []).flatMap((w) => (w && w.stats ? [w.stats, ...Object.values(w.stats.fan || {})] : []));
   function settleOwed(ix, entries, sent) {
+    const ends = new Map(), accounts = new Set(), convs = [];   // the ids that end here → does it count for good; ONE walk over the ledgers they may stand in (a digest names fifty conversations of one account)
     for (const e of entries || []) for (const k of owedKeys(e)) {
-      const at = k.indexOf('/'), aid = k.slice(0, at), e2 = store.index.entry(aid, k.slice(at + 1), { create: false });
-      if (!e2) continue;
-      for (const l of [e2.stats, ...ledgersOf(e2), ...ledgersOf((ix.accountAssignments || {})[aid]), ...Object.values(ix.patternAssignments || {}).flatMap(ledgersOf)]) for (const w of (l && Array.isArray(l.wakes) ? l.wakes : [])) if (w && w.owed === e.sid) { if (sent) w.owed = true; else delete w.owed; }
+      ends.set(e.sid, sent || e.wentOut === true);   // `wentOut`: a hand-over of it went and no answer came back — it may have been that turn, and its account was charged for it
+      const at = k.indexOf('/'); accounts.add(k.slice(0, at)); convs.push(store.index.entry(k.slice(0, at), k.slice(at + 1), { create: false }));
     }
+    if (!ends.size) return;
+    const holders = [...new Set(convs), ...[...accounts].map((aid) => (ix.accountAssignments || {})[aid]), ...Object.values(ix.patternAssignments || {})];
+    for (const l of [...convs.map((c) => c && c.stats), ...holders.flatMap(ledgersOf)]) for (const w of (l && Array.isArray(l.wakes) ? l.wakes : [])) if (w && ends.has(w.owed)) { if (ends.get(w.owed)) w.owed = true; else delete w.owed; }
   }
   /** A hand-over (src/server/stash-handover.js) delivered these stash entries into `cid`: every channel block among them
    *  (`source: 'channel'`, its `about.keys` = `<adapter>/<conversation>`) whose conversation's LAST wake was refused gets
@@ -13800,7 +13806,7 @@ function create(deps = {}) {
    *  a held decision's Deliver is ONE block, one billed turn): conversation keys that ride THIS block whatever grain wakes their
    *  watcher now (a held digest's conversation the account still wakes after its rule was narrowed); this scope's watcher
    *  paces, targets and books it. */
-  async function flushScopeNow(rec, source, patternId, pk, sKey, { startedAt = null, also = null, holds = null, sending = null, mind = false } = {}) {
+  async function flushScopeNow(rec, source, patternId, pk, sKey, { startedAt = null, also = null, holds = null, sending = null, mind = false, pressed = null } = {}) {
     {
       if (stopped) return { ok: false, why: 'stopped', held: true };   // the hits are pending already; the next boot delivers them
       const t = now();
@@ -13892,7 +13898,7 @@ function create(deps = {}) {
       if (typeof sending === 'function' && deliver && typeof deliver.deliverToConversation === 'function') { try { await sending(); } catch (err) { r = { ok: false, reason: `the press could not record its send: ${(err && err.message) || err}`, refused: 'error' }; } }   // lane bl-msg B-84b4: the held press's stamp, BEFORE the send (see wakeNow)
       if (r) { /* held */ } else if (!deliver || typeof deliver.deliverToConversation !== 'function') r = { ok: false, reason: 'no delivery ladder wired', refused: 'unwired' };
       else {
-        try { r = await deliver.deliverToConversation(target.cid, text, { kind: 'notification', spendReason: 'channel-message', fromName, cardText, owesLift: true }); }   // (see wakeNow)
+        try { r = await deliver.deliverToConversation(target.cid, text, { kind: 'notification', spendReason: 'channel-message', fromName, cardText, owesLift: true, ...heldPress(pressed) }); }   // (see wakeNow)
         catch (err) { r = { ok: false, reason: `ladder threw: ${(err && err.message) || err}`, refused: 'error' }; }
       }
       const ok = !!(r && r.ok);
@@ -13934,7 +13940,7 @@ function create(deps = {}) {
       if (targetGone) for (const h of held) holdFlush(h.key, pk, mind);
       notify(held.map((h) => h.key));
       if (stashed && !stashKept && await doorAtLanding(stashSt, `scope digest ${sKey}`, () => { for (const h of held) { const e2 = store.index.entry(rec.id, h.id, { create: false }); if (!e2) continue; healP2(e2); noteDoor(e2, h.carried.hits, target.cid, t, pk); clearKept(e2, take, h.id); clearForReceiver(e2, target.cid, h.carried.hits, pk); } })) notify(held.map((h) => h.key));
-      return { ok, stashed, cid: target.cid, n, conversations: groups.length };
+      return { ok, stashed, ...(typeof wk.owed === 'string' ? { byItself: true } : {}), cid: target.cid, n, conversations: groups.length };
       } finally { giveBack(take); }   // B-1ca5: a digest that did not take gives its takes back, by name
     }
   }
@@ -13942,7 +13948,7 @@ function create(deps = {}) {
    *  — or, without `pk`, for every watcher holding pending hits — as ONE
    *  wake each (a digest block for a digest window or a boot leftover; a
    *  wake block that says "N in this window" for a coalesced burst). */
-  async function flushPending(rec, convId, { kind = 'coalesce', startedAt = null, pk = null, settle = null, sending = null, mind = false } = {}) {
+  async function flushPending(rec, convId, { kind = 'coalesce', startedAt = null, pk = null, settle = null, sending = null, mind = false, pressed = null } = {}) {
     if (stopped) return { ok: false, why: 'stopped' };
     // the read of `pending` happens INSIDE the conversation's serial section
     // (see serialWake): a flush queued behind a direct wake sees what that
@@ -13967,7 +13973,7 @@ function create(deps = {}) {
         const n = pend.hits.length + pend.elided;
         const seconds = startedAt ? (now() - startedAt) / 1000 : 0;
         results.push(await billedWake({ scopeOf: () => scopeFor(rec, convId, p), settle: once }, () => wakeNow(rec, convId, pend.hits, {
-          elided: pend.elided, fromPending: pend, pk: p, sending, mind,   // lane bl-msg B-84b4: the held press's stamp before its send
+          elided: pend.elided, fromPending: pend, pk: p, sending, mind, pressed,   // lane bl-msg B-84b4: the held press's stamp before its send
           digest: kind === 'digest' || kind === 'boot',
           windowMinutes: kind === 'digest' ? (item.watcher.digestMinutes || F.DEFAULT_DIGEST_MINUTES) : Math.max(1, Math.round(seconds / 60)),
           since: kind === 'boot' ? heldSpanOf(pend.oldest, null) : startedAt ? heldSpanOf(pend.oldest, startedAt) : null,   // r6: a boot's leftovers (no window) or hits older than this window say since when
@@ -14181,17 +14187,20 @@ function create(deps = {}) {
     : still.targetGone ? { why: `the group member woken left the group while the ${unit} was in flight — held for the next ${unit}`, refused: 'member-gone' }
       : { why: String((r && r.reason) || 'refused').slice(0, 200), refused: wakeRefusedCode(r) });
 
+  /** A PERSON'S «Deliver» ON A HELD DIGEST (主开发 r18241): the decide route's press, handed down its own request to the ladder call, is a turn a person
+   *  asked for by name: it waits for nobody else's turn, and none of the spend guard's caps refuses or counts it (its watcher's own daily cap does). No press (a timer's flush, a start's): a channel's message as ever */
+  const heldPress = (pressed) => (isPress(pressed) ? { spendReason: 'held-deliver' } : null);
   /**
    * THE WAKE — one delivery for one batch of hits, for ONE watcher (`pk`).
    * Says why (the rule strings ride the block and the log), is paced by THAT
    * watcher's daily cap, goes through the ladder with
-   * `spendReason:'channel-message'` (the authorizer inside it charges the
+   * `spendReason:'channel-message'` (a person's Deliver: `heldPress`; the authorizer inside it charges the
    * slot it authorized), and stashes what the ladder refuses. Records the
    * attempt on the conversation's history and the watcher's ledger either
    * way. Reached ONLY through `wake()` / `flushPending()` (the serial
    * section — the conversation's, and for an inherited grain its scope's).
    */
-  async function wakeNow(rec, convId, freshHits, { origin = null, coalesced = null, elided = 0, digest = false, windowMinutes = null, since = null, fromPending = null, pk = null, batch = null, sending = null, mind = origin === 'unread' } = {}) {
+  async function wakeNow(rec, convId, freshHits, { origin = null, coalesced = null, elided = 0, digest = false, windowMinutes = null, since = null, fromPending = null, pk = null, batch = null, sending = null, mind = origin === 'unread', pressed = null } = {}) {
     const t = now();
     const en = store.index.peek(`${rec.id}/${convId}`);
     const eff = wakeEffOf(en);
@@ -14347,7 +14356,7 @@ function create(deps = {}) {
       // releases its hold in its own finally; nothing is added beside it. `owesLift` (主开发 r18187): this section holds the conversation's one
       // chain (its other watchers, on other accounts, and a person's press on its Outbox), so a turn to wait for is not waited for here: the
       // block is stashed at once and owed to that lift
-      try { r = await deliver.deliverToConversation(target.cid, text, { kind: 'notification', spendReason: 'channel-message', fromName, cardText, channel, owesLift: true }); }
+      try { r = await deliver.deliverToConversation(target.cid, text, { kind: 'notification', spendReason: 'channel-message', fromName, cardText, channel, owesLift: true, ...heldPress(pressed) }); }
       catch (err) { r = { ok: false, reason: `ladder threw: ${(err && err.message) || err}`, refused: 'error' }; }
     }
     const ok = !!(r && r.ok);
@@ -14409,7 +14418,7 @@ function create(deps = {}) {
     if (targetGone) holdFlush(`${rec.id}/${convId}`, pk, mind);
     notify([convId]);
     if (stashed && !stashKept && await doorAtLanding(stashSt, `${rec.id}/${convId}`, () => { const e2 = store.index.entry(rec.id, convId, { create: false }); if (!e2) return; healP2(e2); noteDoor(e2, hits, target.cid, t, pk); clearKept(e2, take, convId); clearForReceiver(e2, target.cid, hits, pk); })) notify([convId]);
-    return { ok, stashed, cid: target.cid, n, why: ok ? null : ((r && r.reason) || 'refused'), refused: ok ? null : refusalWords(still, r, 'wake').refused, held: targetGone || undefined };
+    return { ok, stashed, ...(typeof wk.owed === 'string' ? { byItself: true } : {}), cid: target.cid, n, why: ok ? null : ((r && r.reason) || 'refused'), refused: ok ? null : refusalWords(still, r, 'wake').refused, held: targetGone || undefined };
     } finally { giveBack(take); }   // B-1ca5: a start that did not take gives its takes back, by name (one that took is done already)
   }
   async function noteRefusal(rec, convId, why, t, item = null) {

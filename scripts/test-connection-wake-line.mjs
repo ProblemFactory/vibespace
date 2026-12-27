@@ -6,9 +6,10 @@
 //   ① another turn is out on a waiter's account: it stays on the list on disk until its own comes, and is woken once; a hub that is told to stop in that wait takes nobody off
 //   ② three waiters on two accounts: the one whose account is free waits behind nobody; two of one account go one after the other, each behind the turn before it
 //   ③ the bound of that wait: past it the wake goes to the ladder, which keeps its words for the lift
-//   ④ the spend ledger's own write is waited for the same way (B-574d, 主开发 r16329): its waiter still on the list on disk, also where the hub is told to stop
-//   ⑤ never delivered twice (r11274 (g)): a leaving that cannot be written delivers nothing and is counted with that cause (⑧ of test-connection-wake until it stood at ten seconds; so is ⑥)
-//   ⑥ a leaving whose write is held past its bound: the conversation waits again, and the file holds it (B-8ab4 F6, 主开发 r12573 / r12712)
+//   ④ a person's own press: its result is written and its card closed before anybody waits for one who began to wait after it (主开发 r18241)
+//   ⑤ the spend ledger's own write is waited for the same way (B-574d, 主开发 r16329): its waiter still on the list on disk, also where the hub is told to stop
+//   ⑥ never delivered twice (r11274 (g)): a leaving that cannot be written delivers nothing and is counted with that cause (⑧ of test-connection-wake until it stood at ten seconds; so is ⑦)
+//   ⑦ a leaving whose write is held past its bound: the conversation waits again, and the file holds it (B-8ab4 F6, 主开发 r12573 / r12712)
 // Run: node scripts/test-connection-wake-line.mjs
 import { anchored, scratch } from './scratch.mjs';   // FIRST of the lib imports
 import { mutantCopies } from './mutant-copy.mjs';
@@ -16,10 +17,11 @@ import { checker } from './lib/check.mjs';
 import { ledgerHold } from './lib/ledger-hold.mjs';   // a real guard of its own (the hub's stop is said to it)
 import fs from 'node:fs';
 import path from 'node:path';
+import { EventEmitter } from 'node:events';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname), CEF = 'src/server/connection-engine.js';
-const CS = require('../src/server/connections-store.js'), CE = require('../src/server/connection-engine.js'), SG = require('../src/server/spend-guard.js');
+const CS = require('../src/server/connections-store.js'), CE = require('../src/server/connection-engine.js'), SG = require('../src/server/spend-guard.js'), WO = require('../src/write-origin.js');
 const { ok, report } = checker(), ROOT = scratch('connection-wake-line'), M = mutantCopies('connection-wake-line', REPO), J = JSON.stringify;
 const ENGINE0 = fs.readFileSync(path.join(REPO, CEF), 'utf8'), copyOf = (edits, tag) => M.load(CEF, edits.reduce((t, [from, to]) => anchored(t, from, to, tag), ENGINE0), tag);
 const DATA = path.join(ROOT, 'data'); fs.mkdirSync(DATA, { recursive: true });
@@ -39,10 +41,11 @@ const waitOn = (cs) => { for (const c of [...store.get(id).waiters]) store.takeW
 const onDisk = () => (((JSON.parse(fs.readFileSync(path.join(DATA, 'connections.json'), 'utf8')).connections || []).find((x) => x.id === id) || {}).waiters || []).join();
 // what follows a reading or a lift is promises and synchronous writes alone, so a scene looks after some turns of the loop, not after a time; each RED CONTROL looks through the same window
 const turns = async () => { for (let i = 0; i < 30; i++) await new Promise((r) => setImmediate(r)); };
-const engine = (mod, L) => mod.create({ store, userTodos: { items: [], add: () => ({ id: 'ut1' }), redrawItem: () => ({ ok: false }), idsWhere: () => [], get: () => null, setStatus: () => ({ ok: false }), whenRead: (fn) => fn() }, getDeliver: () => L, getAdmits: () => () => true, serverSetting: (k) => (k === 'connections.cliLogins' ? true : undefined), env: {}, log: quiet, graceMs: 300, ask: async () => FOUND, starter: () => ({ run: () => run() }), childProcess: { spawn: () => { throw new Error('no child is started here'); } } });
+const engine = (mod, L, more = {}) => mod.create({ store, userTodos: { items: [], add: () => ({ id: 'ut1' }), redrawItem: () => ({ ok: false }), idsWhere: () => [], get: () => null, setStatus: () => ({ ok: false }), whenRead: (fn) => fn() }, getDeliver: () => L, getAdmits: () => () => true, serverSetting: (k) => (k === 'connections.cliLogins' ? true : undefined), env: {}, log: quiet, graceMs: 300, ask: async () => FOUND, starter: () => ({ run: () => run() }), childProcess: { spawn: () => { throw new Error('no child is started here'); } }, ...more });
 let folders = 0;
-/** a reading says signed in while `cs` wait. `on`: which account each is on; `out`: the accounts a turn is out on. A delivery is a turn out on its account until `lift` says it is over */
-async function scene(mod, { cs, on = () => 'x', out = ['x'] }) {
+/** a reading says signed in while `cs` wait. `on`: which account each is on; `out`: the accounts a turn is out on. A delivery is a turn out on its account until `lift` says it is over.
+ *  `shown`: it is a person's own sign-in instead, those are what its button counted — pressed at the door's own mint, in a chain of its own, its program a stand-in that ends well */
+async function scene(mod, { cs, on = () => 'x', out = ['x'], shown = null, more = {} }) {
   waitOn(cs);
   const H = ledgerHold(path.join(ROOT, `l${++folders}`)), busy = new Set(out), calls = [], asked = [], stashed = []; let waits = [];
   const L = {
@@ -50,7 +53,10 @@ async function scene(mod, { cs, on = () => 'x', out = ['x'] }) {
     deliverToConversation: async (cid, text, o) => { calls.push(`${cid} ${o.spendReason}`); if (busy.has(on(cid))) return { ok: false, refused: 'spend', why: 'picture-next' }; busy.add(on(cid)); return { ok: true, lane: 'stand-in' }; },
     stashFor: (cid) => { stashed.push(cid); return { stored: true }; },
   };
-  await engine(mod, L).read(id, 'person'); await turns();
+  const E = engine(mod, L, more);
+  if (!shown) await E.read(id, 'person');
+  else await new Promise((done, failed) => { setImmediate(() => { (async () => { const pressed = WO.pressOf({ headers: { 'sec-fetch-site': 'same-origin' } }), r = await E.signIn(id, { pressed, shown }); if (!r.started) throw new Error(`FIXTURE: ${J(r)}`); more.child.emit('close', 0, null); })().then(done, failed); }); });
+  await turns(); if (shown) await turns();
   const lift = async (a = 'x') => { busy.delete(a); const w = waits; waits = []; for (const f of w) f(); await turns(); };
   return { H, calls, asked, stashed, lift, went: () => calls.map((c) => c.split(' ')[0]).join(), stops: async () => { H.guard.endLandingWaits(); const w = waits; waits = []; for (const f of w) f(); await turns(); }, waiting: () => [...store.get(id).waiters].join(), result: () => store.get(id).lastWake };
 }
@@ -85,7 +91,22 @@ console.log('③ the bound');
   const was = SG.NEXT_WAIT_MS; SG.NEXT_WAIT_MS = 0; let s; try { s = await scene(CE, { cs: ['conv-a', 'conv-b'] }); } finally { SG.NEXT_WAIT_MS = was; }
   ok(s.went() === 'conv-a,conv-b' && s.stashed.join() === 'conv-a,conv-b' && s.waiting() === '' && (s.result() || {}).nextTurn === 2, 'past the bound each goes to the ladder all the same: refused there, its words are kept for that lift, and it is counted so', { went: s.went(), result: s.result() });
 }
-console.log('④ the spend ledger\'s own write (B-574d, 主开发 r16329): the gated twin waits for it before its waiter leaves the list on disk — a hub that ends in the wait loses no wake');
+console.log('④ the person\'s own press beside one who began to wait after it (主开发 r18241)');
+{
+  /** conv-a is what the button counted and its account is free; conv-b came later, another turn is out on its account → what the person sees while conv-b still waits, and after */
+  const pressed = async (mod) => {
+    const items = [], tray = { items, add: (k, it) => { const r = { ...it, id: `ut${items.length + 1}`, status: 'open' }; items.push(r); return r; }, redrawItem: (is, f) => { const it = items.find(is); if (it) Object.assign(it, f); return { ok: !!it }; }, idsWhere: (is) => items.filter(is).map((i) => i.id), get: (i) => items.find((x) => x.id === i) || null, setStatus: (i, st) => { const it = items.find((x) => x.id === i); if (it) it.status = st; return { ok: !!it }; }, whenRead: (fn) => fn() };
+    const was = J(store.get(id).lastWake || null), child = Object.assign(new EventEmitter(), { stdout: null, stderr: null, kill() { } });
+    const s = await scene(mod, { cs: ['conv-a', 'conv-b'], on: (c) => (c === 'conv-a' ? 'y' : 'x'), shown: ['conv-a'], more: { child, userTodos: tray, childProcess: { spawn: () => child } } });
+    const says = () => { const lw = store.get(id).lastWake || null; return `${J(lw) === was ? 'no result' : `woken ${lw.woken} later ${lw.later}`}, card ${items.map((i) => i.status).join()}`; }, o = { calls: s.calls.join(), waits: s.waiting(), now: says() };
+    await s.lift(); return { ...o, then: says(), all: s.calls.join() };
+  };
+  const g = await pressed(CE), x = await pressed(copyOf([['res.later = later.length; keep(); told(res);', 'res.later = later.length; if (!later.length) { keep(); told(res); }']], 'the-result-last'));
+  ok(g.calls === 'conv-a connection-approved' && g.waits === 'conv-b' && g.now === 'woken 1 later 1, card done', 'its result is written and its card is closed while the later one still waits for its account', g);
+  ok(g.then === 'woken 2 later 1, card done' && g.all === 'conv-a connection-approved,conv-b connection-approved-auto', 'that one is woken at its own turn, by the gated twin, and is counted then', g);
+  ok(x.now === 'no result, card open' && x.then === 'woken 2 later 1, card done', 'RED (the result comes last): somebody else\'s turn holds the person\'s card open, and nothing says what became of the press', x);
+}
+console.log('⑤ the spend ledger\'s own write (B-574d, 主开发 r16329): the gated twin waits for it before its waiter leaves the list on disk — a hub that ends in the wait loses no wake');
 {
   const until = async (f, ms) => { for (const t0 = Date.now(); !f() && Date.now() - t0 < ms;) await new Promise((r) => setTimeout(r, 5)); };
   /** a reading says signed in while every booked turn is used and the ledger's write is on its way: what a hub KILLED there would find on disk; then `end`.
@@ -114,7 +135,7 @@ console.log('④ the spend ledger\'s own write (B-574d, 主开发 r16329): the g
   ok(z.free > 0 && z.waits === 'conv-a' && z.after === 'conv-a' && z.calls === '', 'the stop has begun while turns may still be let go: nobody is taken off the list either', z);
   ok(zx.waits === '', 'RED (the stop asked only behind a wait that ended): with room left the waiter is taken off the list of a hub that is ending', zx);
 }
-console.log('⑤ A WAITER IS NEVER DELIVERED TWICE (r11274 (g)): its leaving is written BEFORE the delivery; not written, nothing is delivered, and it is counted with that cause');
+console.log('⑥ A WAITER IS NEVER DELIVERED TWICE (r11274 (g)): its leaving is written BEFORE the delivery; not written, nothing is delivered, and it is counted with that cause');
 {
   const twice = async (mod) => {
     waitOn(['conv-a']); ledgerHold(path.join(ROOT, `l${++folders}`));
@@ -131,7 +152,7 @@ console.log('⑤ A WAITER IS NEVER DELIVERED TWICE (r11274 (g)): its leaving is 
   const x = await twice(copyOf([["    if (!left || left.ok !== true) return left && left.why === 'not_waiting' ? { done: 'gone' } : { done: 'stays', why: 'not_written' };", "    if (left && left.why === 'not_waiting') return { done: 'gone' };"]], 'delivered-unwritten'));
   ok(x.calls.length >= 2, 'RED (whatever the store answers, it delivers): the waiter whose leaving was not written is delivered again at the next reading', x);
 }
-console.log('⑥ a leaving whose write is HELD past its bound (B-8ab4 F6): the waiter is owed again, in memory and on the file');
+console.log('⑦ a leaving whose write is HELD past its bound (B-8ab4 F6): the waiter is owed again, in memory and on the file');
 // B-8ab4 F6 (主开发 r12569 / r12573): A WAITER PUT BACK AT THE BOUND IS OWED AGAIN. The real writer over the stand-in thread HOLDS the
 // leaving's write in flight past durable()'s bound (300 ms): takeWaiter answers not_written and puts the conversation back in memory.
 // Once every job owed has landed, the FILE holds it, and a store opened again from that file finds it waiting (a restart's read).
