@@ -323,10 +323,10 @@ const clockNow = () => realNow() + skew + (quickFrom ? (realNow() - quickFrom) *
   // the page's own ask: a turn's figures end the press's rule, not the half hour
   skew = 0; const p = world(); p.chat(null); p.setStore(store(T - 10 * MIN, ...V)); p.reply = body(...V, { list: false }); p.week('__global__'); p.passive('__global__', T - 3 * MIN, 50, 45);
   await p.press('__global__'); skew = 3 * MIN; p.passive('__global__', T + 2 * MIN, 51, 45);
-  const q1 = await p.press('__global__', { silent: true }); const asked1 = p.chats; skew = 5 * MIN; const q2 = await p.press('__global__'), asked2 = p.chats;
+  const q1 = await p.press('__global__', { silent: true }); const asked1 = p.chats; skew = 5 * MIN; const q2 = await p.press('__global__'), asked2 = p.chats, ran2 = p.panels();
   skew = 40 * MIN; const q3 = await p.press('__global__', { silent: true });
   ok(q1.throttled === true && q1.reason === 'old-answer' && asked1 === 1, '④ after a turn the page’s own ask still waits its half hour', q1);
-  ok(q2.code === 'old-answer' && q2.rung === 'control' && asked2 === 2 && p.panels() === 0, '④ …where the person’s next press asks the running chat again: the row holds a figure told since', { q2, asked2, panels: p.panels() });
+  ok(q2.code === 'old-answer' && q2.rung === 'control' && asked2 === 2 && ran2 === 0, '④ …where the person’s next press asks the running chat again: the row holds a figure told since', { q2, asked2, ran2 });
   ok(!q3.throttled && p.chats + p.panels() === 3, '④ …and past the half hour the page may ask by itself once more', { q3, chats: p.chats, panels: p.panels() });
 
   // a named account: the chat's old answer is told in its record as what it is, and paces the automatic read
@@ -360,7 +360,7 @@ const clockNow = () => realNow() + skew + (quickFrom ? (realNow() - quickFrom) *
 
   // a turn's figures end the rule of the press, a cap that nobody can date beside them or not
   skew = 0; const c = world(), CAP = quotaModel.laneOfBucket({ scopedWeekly: [{ name: 'Fable', utilization: 0.6, resetsAt: sec(R7) }] }, 'scoped', 'Fable'), capAt = T - 50 * MIN;
-  c.chat(null); c.setStore(store(T - 10 * MIN, ...V)); c.reply = body(...V, { list: false }); c.week('__global__'); c.passive('__global__', T - 3 * MIN, 50, 45, { scopedWeekly: [{ name: 'Fable', utilization: 0.6, resetsAt: sec(R7), status: 'allowed' }], scopedFetchedAt: capAt, undatedAt: { [CAP]: capAt } });
+  c.chat(null); c.setStore(store(T - 10 * MIN, ...V)); c.reply = body(...V, { list: false }); c.week('__global__'); c.passive('__global__', capAt, 20, 38, { scopedWeekly: [{ name: 'Fable', utilization: 0.6, resetsAt: sec(R7), status: 'allowed' }], scopedFetchedAt: capAt, undatedAt: { [CAP]: capAt } }); c.passive('__global__', T - 3 * MIN, 50, 45);
   const c1 = await c.press('__global__'); skew = 3 * MIN; c.passive('__global__', T + 2 * MIN, 51, 45); const cf = c.file('__global__'), c2 = await c.press('__global__');
   ok(quotaModel.undatedLanes(cf).join() === CAP && c1.old.kind === 'known' && c1.old.at === T - 3 * MIN && c2.rung === 'control' && c2.old.at === T + 2 * MIN && c.panels() === 0, '④ a model cap nobody can date hides neither the time of the plan’s figure nor a turn’s news: the next press asks the chat', { undated: quotaModel.undatedLanes(cf), c1, c2, panels: c.panels() });
 
@@ -385,7 +385,7 @@ const clockNow = () => realNow() + skew + (quickFrom ? (realNow() - quickFrom) *
   // the reds: each road with its judge's word unread, and each rule of the press taken out
   skew = 0;
   const RT = read('src/usage-routes.js'), routesWith = (from, to, tag) => M.write('src/usage-routes.js', anchored(RT, from, to, '④ ' + tag), tag);
-  const red = async (o, prep) => { const r = world(o); r.week('__global__'); r.setStore(store(T - 10 * MIN, ...V)); r.reply = body(...V, { list: false }); if (prep) prep(r); const j = await r.press('__global__'); const f = r.file('__global__'); return { j, age: f ? realNow() - f.fetchedAt : null }; };
+  const red = async (o, prep) => { const r = world(o); r.week('__global__'); r.passive('__global__', T - 40 * MIN, 20, 38); r.setStore(store(T - 10 * MIN, ...V)); r.reply = body(...V, { list: false }); if (prep) prep(r); const j = await r.press('__global__'); const f = r.file('__global__'); return { j, age: f ? realNow() - f.fetchedAt : null }; };
   const ENG = M.write('src/server/usage-pool-engine.js', anchored(read('src/server/usage-pool-engine.js'), "      if (told.kind !== 'vendor') {   // AN OLD ANSWER", "      told.kind = 'vendor'; told.at = 0; if (false) {   // AN OLD ANSWER", '④ the chat rung without the law'), 'eng-now');
   const RTS = routesWith("  if (told.kind !== 'vendor') {\n", "  told.kind = 'vendor'; told.at = 0; if (false) {\n", 'routes-now');
   const r1 = await red({ engine: ENG }, (r) => r.chat(null)), r2 = await red({ routes: RTS }), g1 = await red({}, (r) => r.chat(null)), g2 = await red({});
@@ -500,9 +500,9 @@ Date.now = realNow;
     const report = (s) => { eng.recordRateLimitEvent(s, { type: 'rate_limit_event', rate_limit_info: { status: 'allowed', rateLimitType: 'five_hour', utilization: (52 + told++) / 100, resetsAt: sec(R5) } }); const f = usageWrite.readCacheObject(cacheDir, 'sub-r'); return f ? Math.round((Date.now() - f.fetchedAt) / MIN) : null; };
     return { eng, report, session: (host, more = {}) => ({ backend: 'claude', mode: 'chat', host, _webuiId: 'late-1', _accountId: 'sub-r', ...more }) };
   };
-  const drive = (host, file) => { const e = engineOf(file), s = e.session(host, { _recordClock: feed([[realNow() - 60 * MIN, realNow() - 60 * MIN], [realNow() - 12 * MIN, realNow()]]) }), age = e.report(s); return { age, heard: s._usageHeard || null }; };
-  const far = drive('host-1'), here = drive(null);
-  ok(far.age === 12 && here.age === 0, '⑦ through the engine: the paired machine’s report that came 12 minutes late is dated 12 minutes ago; this machine’s is dated now', { far, here });
+  const drive = (host, file, late = 12 * MIN) => { const e = engineOf(file), s = e.session(host, { _recordClock: feed([[realNow() - 60 * MIN, realNow() - 60 * MIN], [realNow() - late, realNow()]]) }), age = e.report(s); return { age, heard: s._usageHeard || null }; };
+  const far = drive('host-1'), here = drive(null, undefined, L.LATE_MS - 1000);
+  ok(far.age === 12 && here.age === 0, '⑦ through the engine: the paired machine’s report that came 12 minutes late is dated 12 minutes ago; this machine’s, as late as its bound lets it be, is dated now', { far, here });
   const arrival = drive('host-1', M.write('src/server/usage-pool-engine.js', anchored(read('src/server/usage-pool-engine.js'), 'recordLateness.lateBy(clockOf(session), msg, Date.now(), { ahead: session._peekStamp })', '0', '⑦ dated by its arrival'), 'eng-arrival'));
   ok(arrival.age === 0, '⑦ RED: without its own time the same report is dated now', arrival);
   ok(!!far.heard && !!far.heard['5h'] && far.heard['5h'].key === 'sub-r' && far.heard['5h'].u === 0.52, '⑦ …and the conversation keeps what it heard, on which row', far.heard);
