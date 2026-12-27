@@ -1417,6 +1417,7 @@ class ChatView {
       },
       onInterrupt: () => this.ws.send({ type: 'interrupt', sessionId: this.sessionId }),
       onLogin: () => this._onSlashLogin(), // lane signin-card-real-screen: «/login» opens the sign-in card
+      onClear: () => this._noClearHere(), // «/clear» in a chat whose program has none (chat-cleared.js)
       // lane door-healthy-chat: PageUp / PageDown in the message box page the CONVERSATION — a positioning act like the list's own keys
       onPageKey: (dir) => { this._notePositioning('key'); this._handGoes(dir); this._messageList.scrollBy({ top: dir * Math.max(40, Math.round(this._messageList.clientHeight * 0.9)) }); },
       getCwd: () => this._getSessionIds().cwd,

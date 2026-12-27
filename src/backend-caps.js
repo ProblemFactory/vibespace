@@ -637,6 +637,9 @@ const BACKEND_CAPS = {
     teamStart: CODEX_TEAM_START, // the mode a team's worker starts with (essay at CODEX_TEAM_START)
     toolAllowlist: CODEX_TOOL_ALLOWLIST, // --sandbox + --ask-for-approval over the permission mode's default
     modeReach: CODEX_MODE_REACH,
+    // DECLARED (主开发 r18488): a typed «/clear» is no command in a chat of this program. Its wrapper serves the commands of its own closed list (SLASH_COMMANDS, data/bin/codex-chat-wrapper.js) and hands every other line on as a
+    // message, so a turn is paid and nothing is cleared. The page catches the word before it is sent (src/lib/chat-cleared.js _noClearHere). Carried only where the code proves it: a missing key = nothing is said of that program
+    chatClear: 'text',
     modeOrder: 'read-only < default < safe-yolo < yolo', // each half of src/codex-permission-table.js goes no looser along it, but for read-only's «never»: nothing is written, so nothing is asked
     modeArgs: { skip: ['--dangerously-bypass-approvals-and-sandbox', '--yolo', '--approve-for-me', '--not-so-yolo', '--full-auto'], skipIs: { '--dangerously-bypass-approvals-and-sandbox': 'yolo', '--yolo': 'yolo' }, flags: ['--sandbox', '-s', '--ask-for-approval', '-a'], halves: { '--sandbox': 'sandbox', '-s': 'sandbox', '--ask-for-approval': 'approval', '-a': 'approval' }, wins: false, none: 'default', asks: 'default', terminal: true },
     terminalOnly: false, oauthUsage: false, globalUsageKey: '__global_codex__',
@@ -769,6 +772,7 @@ const BACKEND_CAPS = {
     teamStart: AGY_TEAM_START, // the mode a team's worker starts with (essay at CODEX_TEAM_START)
     toolAllowlist: null, // agy has no per-session tool flag
     modeReach: AGY_MODE_REACH,
+    chatClear: 'text',   // as codex's row: «/clear» is not in its closed list (AGY_SLASH_COMMANDS, src/harnesses/antigravity-slash.js), so its wrapper hands the word on as a message
     // THE ORDER of its permission modes (row B-4492, 主开发 r16957 (4)), each step by what the program's own pages say (antigravity.google/docs/cli/modes and /docs/permissions, read 24 December 2026):
     //   plan < default          plan reads and writes an outline, it edits no file; default makes an edit or runs a command once a person said yes
     //   default < accept-edits  an edit inside the workspace is made with nobody asked; a command is asked about in both

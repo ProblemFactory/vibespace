@@ -2,7 +2,7 @@
 // A CHAT THAT WAS CLEARED, THE PAGE's HALF (row B-8656; the hub's: scripts/test-cleared-chat.mjs). The window goes on with a new conversation: a quiet line says so and names the one before, and a
 // press on that name opens it. What stands above the line stays to be read, and is another conversation's: no fork and no rewind starts there, and at the top the line is the word.
 // In-process: the REAL methods of the page (src/lib/chat-view.js, chat-cleared.js, chat-renderers.js, internal-link-ui.js, internal-link-door.js) over the stand-in window of ./lib/chat-window-stand.mjs.
-//   ① the line's words   ② its press   ③ it comes live   ④ which conversation the window asks for   ⑤ no road from above it   ⑥ at the top   ⑦ while the window cannot hold the new one yet   ⑧ what still waits for the one before
+//   ① the line's words   ② its press   ③ it comes live   ④ which conversation the window asks for   ⑤ no road from above it   ⑥ at the top, and a typed /clear where the program has none   ⑦ while the window cannot hold the new one yet   ⑧ what still waits for the one before
 // REDS: one cure taken out of a copy by a string-exact edit, judged on the witness its own leg names.
 import { anchored } from './scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
 import fs from 'node:fs';
@@ -164,6 +164,35 @@ console.log('— ⑥ at the top: the line is the word there');
   ok(first.length === 0 && J(over) === J([CLEARED.beforeClearWords()]) && J(plain) === J(['No earlier messages']), 'the line stands first: nothing is said under it; cards from before the clear: whose they are; any other conversation: that there is nothing earlier', { first, over, plain });
   const Deaf = await viewWithout('top', [['    if (lineStands || this._clearedAtTop()) return;', '    if (lineStands) return;']]), red = [await top(Deaf, drawnLine(windowed(Deaf, { msgs: [lineOf(), ...talk(4)] }))), await top(Deaf, drawnLine(await windowed(Deaf).comes(lineOf())))];
   ok(J(red) === J([['No earlier messages'], ['No earlier messages']]), 'RED (not asked): «No earlier messages», over a line that opens some', red);
+}
+
+console.log('— ⑥ …and a typed /clear where the program has none (主开发 r18488): it is said, and nothing is sent');
+{
+  const INPUT = 'src/lib/chat-input.js', { ChatInput } = await load(INPUT), CAPS = require('../src/backend-caps.js'), asked = globalThis.__clearedAsks = [];
+  const ASKS = [["import { escHtml, showConfirmDialog, stripCwdHostLabel } from './utils.js';", "import { escHtml, stripCwdHostLabel } from './utils.js'; const showConfirmDialog = (o) => new Promise((yes) => { globalThis.__clearedAsks.push({ ...o, yes }); });"]];
+  const Own = await copyOf(LINE, 'asks', ASKS);
+  /** a chat of `backend` on another machine, its real composer and its real page half; `word` stands in the box and is sent */
+  const typed = async (backend, word, { Line = Own, Input = ChatInput, commands = [], picture = false, press = null, meanwhile = null, twice = false } = {}) => {
+    const sent = [], forms = [], ids = { backend, cwd: 'mac: /w/p', host: 'h1' }, row = { webuiId: SID, backend, host: 'h1' }; asked.length = 0; class Page { } Line.installChatCleared(Page);
+    const sidebar = { _allSessions: [{ webuiId: 'web-9', backend }, row], _getSessionTaskGroups: (s) => (s === row ? [{ id: 'g1' }, { id: 'g2' }] : [{ id: 'g9' }]) }, page = Object.assign(new Page(), { sessionId: SID, _getSessionIds: () => ids, app: { sidebar, showNewSessionDialog: (o) => forms.push(o) } });
+    const box = page._chatInput = Object.assign(Object.create(Input.prototype), { _sessionId: SID, _textarea: { value: word, style: {} }, _attachments: picture ? [{ mediaType: 'image/png', base64: 'AA' }] : [], _renderAttachments() { }, _slashCommands: commands, _queueCaps: {}, _disconnected: false,
+      _editingQueueId: null, _heldDraft: null, _judgeHeldDraft() { }, _expanded: false, _isStreaming: false, _onSend() { }, showTyping() { }, _onClear: () => page._noClearHere(), _ws: { send: (f) => sent.push(f.type) } });
+    const said = [box._send()]; if (twice) said.push(box._send()); const asks = asked.map((a) => a.title); if (meanwhile !== null) box._textarea.value = meanwhile; if (press !== null) { asked[0].yes(press); await soon(); }
+    return { sent, asks, left: box._textarea.value, forms, said: said.map((x) => typeof x === 'string' ? 'sent' : x) };
+  };
+  const form = (backend) => ({ cwd: '/w/p', backend, hostId: 'h1', taskIds: ['g1', 'g2'] });
+  const cx = await typed('codex', '/clear', { twice: true }), ag = await typed('antigravity', ' /CLEAR ');
+  ok(J([cx.sent, ag.sent, cx.forms]) === '[[],[],[]]' && J(cx.said) === '[false,false]' && J(cx.asks) === J(['Codex has no /clear in a chat']) && J(ag.asks) === J(['Antigravity CLI has no /clear in a chat']) && cx.left === '/clear' && ag.left === ' /CLEAR ', 'Codex and Antigravity: nothing is sent, the word stays in the box, and one question says why, however often it is sent', { cx, ag });
+  const yes = await typed('codex', '/clear', { press: true }), no = await typed('codex', '/clear', { press: false }), wrote = await typed('codex', '/clear', { press: true, meanwhile: 'and the pier' });
+  ok(J(yes.forms) === J([form('codex')]) && yes.left === '' && J([no.forms, no.left]) === '[[],"/clear"]' && J([wrote.forms.length, wrote.left]) === '[1,"and the pier"]' && J([yes.sent, no.sent, wrote.sent]) === '[[],[],[]]', 'its press opens the New Session form with this chat\'s program, machine, folder and Task Groups, and the box is empty; Cancel leaves all as it is, and what was typed meanwhile stays', { yes, no, wrote });
+  const cl = await typed('claude', '/clear'), oc = await typed('opencode', '/clear'), more = await typed('codex', '/clear the pier'), pic = await typed('codex', '/clear', { picture: true }), has = await typed('codex', '/clear', { commands: ['/compact', '/clear'] });
+  ok([cl, oc, more, pic, has].every((x) => J([x.sent, x.asks, x.said]) === '[["chat-input"],[],["sent"]]'), 'it goes out as ever where it is a command (Claude), where nothing here proves what the program does with it (OpenCode), with more words or a picture beside it, and where the program names it among its commands', { cl, oc, more, pic, has });
+  const wrapper = /const SLASH_COMMANDS = \[([^\]]*)\];/.exec(read('data/bin/codex-chat-wrapper.js')), agy = require('../src/harnesses/antigravity-slash.js');
+  ok(!!wrapper && wrapper[1].includes("'compact'") && !wrapper[1].includes("'clear'") && agy.agySlashCommand('/model') === '/model' && agy.agySlashCommand('/clear') === null && J(Object.keys(CAPS.BACKEND_CAPS).filter((k) => CAPS.capsOf(k).chatClear === 'text')) === J(['codex', 'antigravity']) && read(VIEW).includes('onClear: () => this._noClearHere()'), 'the rows say what those two wrappers do: neither has it in its own list, so it goes on as a message; and the chat hands its composer the question', { codex: wrapper && wrapper[1] });
+  const Mute = (await copyOf(INPUT, 'sends-it', [["    if (/^\\/clear$/i.test(text) && !hasAttachments && this._onClear && this._onClear() === true) return false;\n", '']])).ChatInput, r1 = await typed('codex', '/clear', { Input: Mute });
+  ok(J([r1.sent, r1.asks, r1.left]) === '[["chat-input"],[],""]', 'RED (the composer asks nobody): the word goes out as a message', r1);
+  const Every = await copyOf(LINE, 'asks-every', [...ASKS, ["capsOf(backend).chatClear !== 'text' || ", '']]), r2 = await typed('claude', '/clear', { Line: Every });
+  ok(J(r2.sent) === '[]' && r2.asks.length === 1, 'RED (the program\'s row is not asked): Claude\'s own /clear never leaves the box', r2);
 }
 
 console.log('— ⑦ while what the one before was left out of is not saved for the new one: the window is nobody, says why, and is not restarted');

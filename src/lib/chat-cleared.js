@@ -2,8 +2,11 @@
 // The window goes on with a new conversation, in the list there are two, and one line in the window opens the one before. The messages above that line stay to be read till the window is drawn
 // anew: each says so itself (`beforeClear`, src/message-manager.js), and no rewind and no fork starts from one, for this window's program holds none of them. Drawn anew it begins with the line.
 // Installed on ChatView.prototype at chat-view.js's module tail, as chat-view-seek.js is.
+// …AND A CHAT WHOSE PROGRAM HAS NO CLEAR (主开发 r18488): the typed word is caught before it is sent, and a new session is offered (`_noClearHere`).
 import { t } from './i18n.js';
-import { escHtml } from './utils.js';
+import { escHtml, showConfirmDialog, stripCwdHostLabel } from './utils.js';
+import { getBackendMeta } from './agent-meta.js';
+import { capsOf } from '../backend-caps.js';
 import { vsLinkHtml, linkTargetOf } from './internal-link-door.js';
 
 export const CLEARED_LINE_CLASS = 'chat-cleared-line';
@@ -21,6 +24,21 @@ export function clearedLineHtml(params, backend = 'claude') {
 
 export function installChatCleared(ChatView) {
   Object.assign(ChatView.prototype, {
+    /** A TYPED «/clear» WHERE THIS PROGRAM'S CHAT HAS NONE, by its caps row (`chatClear: 'text'`: its wrapper hands the word on as a message, so a turn is paid and nothing is cleared). Nothing is sent, the word stays in
+     *  the box, and the press opens the New Session form with this chat's program, machine, folder and Task Groups; who pays, the model and the permissions are the form's, picked there before anything starts. A program
+     *  whose own list of commands names it has it, and one whose row says nothing is not spoken for → true: taken here */
+    _noClearHere() {
+      const ids = this._getSessionIds(), backend = ids.backend || 'claude'; if (capsOf(backend).chatClear !== 'text' || (this._chatInput?._slashCommands || []).some((c) => String(c).toLowerCase() === '/clear')) return false;
+      if (this._noClearAsks) return true;   // (its question stands already)
+      this._noClearAsks = true;
+      showConfirmDialog({ title: t('{program} has no /clear in a chat', { program: getBackendMeta(backend).label }), message: t('Nothing was sent: the word would go out as a message, its answer would use a turn, and nothing would be cleared. For an empty conversation, start a new session. The form opens with this chat’s agent, machine, folder and Task Groups filled in; you pick the account, the model and the permissions there.'), confirmText: t('New session…') }).then((yes) => {
+        this._noClearAsks = false; if (!yes) return;
+        this._chatInput?.dropWord(/^\/clear$/i);
+        const sb = this.app.sidebar, row = (sb?._allSessions || []).find((s) => s.webuiId === this.sessionId) || null;
+        this.app.showNewSessionDialog({ cwd: stripCwdHostLabel(ids.cwd || ''), backend, hostId: ids.host || undefined, taskIds: row ? (sb._getSessionTaskGroups?.(row) || []).map((g) => g.id) : [] });
+      });
+      return true;
+    },
     /** THE LINE CAME LIVE. From here on this window is the new one's: its older pages, its map, its forks and its search are asked under that one's id (`_clearedTo`, before the list of conversations says it), and
      *  what it knew of the other one's file goes, by the road of a window whose list is another one: its whole answer, laid where the reader stands */
     _clearedHere(msg) {

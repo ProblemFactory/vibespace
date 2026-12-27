@@ -112,10 +112,11 @@ export class ChatInput {
    * @param {function} opts.getStateSync - returns StateSync instance
    * @param {function} opts.onInterrupt - called when user clicks Stop
    */
-  constructor(ws, sessionId, { onSend, onInterrupt, getCwd, getHost, getVoiceFacts, openPlugins, getUploadDir, isTouch, getBackend, getTouchEnterSends, getEnterSends, onQueueOp, onSteerChord, onHoldChord, onSteerSend, onPageKey, onLogin, getWindowSignal = null }) {
+  constructor(ws, sessionId, { onSend, onInterrupt, getCwd, getHost, getVoiceFacts, openPlugins, getUploadDir, isTouch, getBackend, getTouchEnterSends, getEnterSends, onQueueOp, onSteerChord, onHoldChord, onSteerSend, onPageKey, onLogin, onClear, getWindowSignal = null }) {
     this._ws = ws;
     this._getWindowSignal = getWindowSignal; // B-bf17 (r8047 (3)): the window's own abort signal, read at each upload — an upload line's tick stops at the window's close
     this._onLogin = onLogin || null; // lane signin-card-real-screen: a typed «/login» opens the sign-in card (the CLI answers «isn't available»)
+    this._onClear = onClear || null; // a typed «/clear» where the program's chat has none: said, never sent (row B-8656's follow)
     this._onPageKey = onPageKey || null; // lane door-healthy-chat: PageUp / PageDown page the conversation
     this._sessionId = sessionId;
     this._onSend = onSend;
@@ -1304,6 +1305,13 @@ export class ChatInput {
     this._slashCommands = slashCompletionList(cmds, terminal);
   }
 
+  /** the box is emptied of a word that was taken here (`re`, the whole of it), its draft with it; whatever else stands there by now stays */
+  dropWord(re) {
+    if (!this._textarea || !re.test(this._textarea.value.trim())) return;
+    clearTimeout(this._draftTimer); this._draftTimer = null;
+    this._textarea.value = ''; this._textarea.style.height = ''; saveDraft('chat', this._sessionId, '');
+  }
+
   setReadOnly() {
     // row B-cf46: nobody types here from now on, so what the autosave still owes is saved NOW: a Resume takes what the hub holds
     if (this._draftTimer && this._textarea) { clearTimeout(this._draftTimer); this._draftTimer = null; saveDraft('chat', this._sessionId, this._textarea.value); }
@@ -1978,6 +1986,10 @@ export class ChatInput {
       this._textarea.style.height = '';
       return true;
     }
+
+    // …and a /clear alone, where this program's chat has none (chat-cleared.js _noClearHere, 主开发 r18488): it would go out as words and a turn would be
+    // paid with nothing cleared. Nothing is sent and the word stays in the box; every other program's /clear goes on as it did
+    if (/^\/clear$/i.test(text) && !hasAttachments && this._onClear && this._onClear() === true) return false;
 
     // Intercept /goal command — handled by wrapper, not sent as chat message
     const goalMatch = text.match(/^\/goal(?:\s+(.*))?$/s);
