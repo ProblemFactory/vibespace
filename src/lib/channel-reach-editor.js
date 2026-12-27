@@ -32,12 +32,13 @@ import { routeErrorText, policyModeText, groupTitle } from './channel-words.js';
 import { principalPicker, rosterFromApp } from './principal-picker.js';
 // lane account-policy-door: the ONE policy row model, and the account door's section 2 = the Grant access body itself
 import * as P from '../channel-policy.js';
+import { wordsOf as teamWordsOf, saidWith, SAYS as PLACE_SAYS } from '../team-answer.js';   // PURE (CJS, row B-5418): one of a team asks — whom «Allow» lets see it, «Only the lead» / «Only this one» beside it
 import { grainState, grantAccessBody, showNotifyDialog } from './channel-filter-editor.js';
 
 const JSON_HDR = { 'Content-Type': 'application/json' };
 async function api(pathname, body, method = 'PUT') {
   const r = await fetchJson(pathname, { method, headers: JSON_HDR, body: JSON.stringify(body || {}) });
-  if (!r || r.error) { showToast(routeErrorText(r), { type: 'error' }); return null; }
+  if (!r || r.error) { showToast(r && PLACE_SAYS[r.code] ? t(PLACE_SAYS[r.code]) : routeErrorText(r), { type: 'error' }); return null; }
   return r;
 }
 function originLabel(o) {
@@ -341,9 +342,12 @@ export async function showReachDialog(app, conv0) {
           const acts = el('div', 'chan-flow-actions');
           const no = btn(t('Deny'), null);
           no.onclick = async () => { no.disabled = true; const r = await api(`/api/channels/reach-requests/${encodeURIComponent(rq.id)}/deny`, {}, 'POST'); if (!r) no.disabled = false; };
-          const ok = btn(t('Approve (this session, this conversation)'), null, 'mounts-btn-primary');
-          ok.onclick = async () => { ok.disabled = true; const r = await api(`/api/channels/reach-requests/${encodeURIComponent(rq.id)}/approve`, {}, 'POST'); if (!r) ok.disabled = false; else showToast(t('Approved')); };
-          acts.append(no, ok);
+          // row B-5418: one of a team asks — the first answer is «Allow», «Only the lead» / «Only this one» stands before it, and a line says what the first of the two opens. One whose team moved since is refused, and drawn anew
+          const ask = { status: 'open', action: { type: 'channel-access-request', id: rq.id }, team: rq.team || null }, w = teamWordsOf(ask);
+          const allow = (label, alone) => { const b = btn(label, null, alone ? undefined : 'mounts-btn-primary'); b.onclick = async () => { b.disabled = true; const r = await api(`/api/channels/reach-requests/${encodeURIComponent(rq.id)}/approve`, saidWith(ask, 'approve', alone), 'POST'); if (r) showToast(t('Approved')); else { b.disabled = false; reread(); } }; return b; };
+          const ok = allow(w ? t(w.allow.key, w.allow.params) : t('Approve (this session, this conversation)'), false), only = w ? allow(t(w.alone.key), true) : null;
+          if (only) { only.title = t(w.hint.key); row.appendChild(el('div', 'chan-flow-note', t(w.line.key))); }
+          acts.append(no, ...(only ? [only] : []), ok);
           row.appendChild(acts);
           into.appendChild(row);
         }
@@ -355,12 +359,12 @@ export async function showReachDialog(app, conv0) {
   // digest): re-read its FULL view — the list's rows carry no reach
   const key = `${conv.adapterId}/${conv.id}`;
   let asked = 0, landed = 0;   // an answer that comes after a newer one is not drawn over it
+  const reread = () => { const n = ++asked; fetchJson(base).then((r) => { if (r && !r.error && r.conversation && live() && n > landed) { landed = n; current = r.conversation; draw(); } }).catch(() => {}); };
   const onBroadcast = (msg) => {
     if (msg.type !== 'channels-updated') return;
     if (!live()) { off(); return; }   // r4: THE liveness predicate — a queued form's body is detached, not closed (it unsubscribed itself and opened deaf)
     if (msg.partial && !(Array.isArray(msg.changedKeys) && msg.changedKeys.includes(key))) return;
-    const n = ++asked;
-    fetchJson(base).then((r) => { if (r && !r.error && r.conversation && live() && n > landed) { landed = n; current = r.conversation; draw(); } }).catch(() => {});
+    reread();
   };
   app.ws.onGlobal(onBroadcast);
   off = () => { off = () => {}; try { app.ws.offGlobal(onBroadcast); } catch { /* the socket is gone */ } };

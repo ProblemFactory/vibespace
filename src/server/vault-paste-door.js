@@ -65,6 +65,7 @@ const VB = require('../vault-blocked.js');   // PURE: a caller's name in words; 
 const SS = require('../secret-shapes.js');   // B-a14b's last remainder (r2175 (5)): the request's words belted at the record's WRITE, as their readers do
 const URL_ = require('url');   // lane login-request-card: a site's Unicode form beside its punycode one (P.siteWords takes the function)
 const VF = require('../vault-file.js');   // PURE (lane lg-vault-file, B-0830): a FILE entry's name, cap and words
+const TA = require('../team-answer.js');   // row B-5418: PURE — whom the login's tick lets sign in, where the one who asked is of a team
 const SB = require('./stored-by.js');   // row B-0b2c: who a conversation is called now that asked under an id it had then
 
 const FROM_NAME = 'Vault';
@@ -512,6 +513,9 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
    *  only). With «Let it sign in» ticked (`allow`): ONE standing grant row through the grants store's ONE writer (logins.grant
    *  — `session:<the asking conversation>` on this account of this site, nothing wider); a grant that cannot be written leaves
    *  the login stored and says so (the receipt names no user). Every refusal keeps the item open — the box keeps its fields. */
+  /** row B-5418: WHOM THE TICK LETS SIGN IN (src/team-answer.js): whoever leads, where the lead of a team asked. null: it was not ticked, or nobody can say who asked */
+  const whomOf = (q, l) => { const asker = l.allow === true ? askerNow(q) : null; return asker && asker.id ? (l.to || ((key) => TA.given({ key })))(asker.id) : null; };
+  const holderOf = (whom, asker, by) => [whom && whom.to.kind === 'post' ? `post:${whom.to.team}` : `session:${asker.id}`, { by: String(by).slice(0, 40), ...(whom && whom.to.keeps ? { keeps: true } : {}), ...(whom ? { lifts: whom.for } : {}) }];
   function answerLogin(q, id, l, { by, mark }) {
     if (!logins || typeof logins.addOwn !== 'function') return named('login_no_door');
     const st = vault.state();
@@ -520,6 +524,7 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
     const v = P.loginAnswerOf(l);
     if (!v.ok) return v;
     if (v.totpName) { let names = []; try { names = vault.secretNames() || []; } catch { names = []; } if (!names.some((s) => s && s.name === `totp:${v.totpName}`)) return named('login_totp_unknown'); }
+    const whom = whomOf(q, l); if (whom && !whom.ok) return whom;   // (before anything is stored)
     let r = null;
     try { r = logins.addOwn(q.target.update ? { origin: q.target.origin, username: q.target.user, password: v.password, totpName: v.totpName, expect: 'update' } : { origin: q.target.origin, username: v.username, password: v.password, totpName: v.totpName, expect: l.expect === 'update' ? 'update' : 'new' }, { who: String(by).slice(0, 40) }); }   // B-ab6c: an update ask saves over the login it named (site and user from the ASK), never a new one   // B-ab6c: never a silent overwrite — the card says it first
     catch (e) { log(`${q.requestId}: the website login could not be saved (${(e && e.code) || 'error'})`); return named('store_failed'); }
@@ -527,7 +532,7 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
     const entry = String(r.name), user = P.loginUserOf(entry);
     const asker = askerNow(q);   // row B-0b2c: a standing right, for the conversation that asked and no other one
     if (l.allow === true && !asker.id) notGiven(q, asker);
-    const give = () => { try { const g = logins.grant(entry, 'this-account', `session:${asker.id}`, { by: String(by).slice(0, 40) }); if (!(g && g.ok)) log(`${q.requestId}: the sign-in grant was not written (${(g && g.code) || 'error'}) — the login is stored`); return g; }   // the request's id only — never the entry's name (its user)
+    const give = () => { try { const g = logins.grant(entry, 'this-account', ...holderOf(whom, asker, by)); if (!(g && g.ok)) log(`${q.requestId}: the sign-in grant was not written (${(g && g.code) || 'error'}) — the login is stored`); return g; }   // the request's id only — never the entry's name (its user)
       catch (e) { log(`${q.requestId}: the sign-in grant was not written (${(e && e.code) || 'error'}) — the login is stored`); return null; } };
     try { vault.contentsChanged && vault.contentsChanged('paste'); } catch { }   // every open Vault window re-reads (its Web logins)
     // THE USE LAW FOR A LOGIN (r3, law A — the user name reaches the asker ONLY with the grant, on every road it can read):
@@ -556,6 +561,7 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
   function answerUseLogin(q, id, l, { by, mark }) {
     if (typeof logins.addSite !== 'function') return named('login_no_door');
     const name = String(l.useLogin).slice(0, 600);
+    const whom = whomOf(q, l); if (whom && !whom.ok) return whom;
     let r = null;
     try { r = logins.addSite(name, { site: q.target.origin, user: typeof l.username === 'string' ? l.username : '' }, { who: String(by).slice(0, 40) }); }
     catch (e) { log(`${q.requestId}: the site could not be added to the login (${(e && e.code) || 'error'})`); return named('store_failed'); }
@@ -576,7 +582,7 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
     const user = String((r && r.ok && r.user) || there || P.loginUserOf(name));
     const asker = askerNow(q);
     if (l.allow === true && !asker.id) notGiven(q, asker);
-    const give = () => { try { const g = logins.grant(name, 'this-account', `session:${asker.id}`, { by: String(by).slice(0, 40) }); if (!(g && g.ok)) log(`${q.requestId}: the sign-in grant was not written (${(g && g.code) || 'error'}) — the site is on the login`); return g; }
+    const give = () => { try { const g = logins.grant(name, 'this-account', ...holderOf(whom, asker, by)); if (!(g && g.ok)) log(`${q.requestId}: the sign-in grant was not written (${(g && g.code) || 'error'}) — the site is on the login`); return g; }
       catch (e) { log(`${q.requestId}: the sign-in grant was not written (${(e && e.code) || 'error'}) — the site is on the login`); return null; } };
     try { vault.contentsChanged && vault.contentsChanged('paste'); } catch { }
     mark();

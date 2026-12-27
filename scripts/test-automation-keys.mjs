@@ -370,7 +370,7 @@ const hitsIn = (dir, needles) => { const out = []; const walk = (d) => { for (co
   const ESRC = fs.readFileSync(path.join(ROOT, 'src/server/automation-engine.js'), 'utf8');
   const needle = 'const pairOf = (keyId, subject, verb) => `${keyId}|${subject}|${verb}`;';
   ok(ESRC.split(needle).length === 2, 'ANCHOR: the card\'s pair is spelled once');
-  const MX = M.load('src/server/automation-engine.js', editAnchor(editAnchor(ESRC, needle, 'const pairOf = (keyId, subject) => `${keyId}|${subject}`;', "src/server/automation-engine.js"), "grant(q.keyId, [q.subject], { by: answeredBy, mode: a === 'always' ? 'always' : 'once', fromAsk: true", "grant(q.keyId, [q.subject], { by: answeredBy, mode: a === 'always' ? 'always' : 'once'", "src/server/automation-engine.js"), 'one-card');
+  const MX = M.load('src/server/automation-engine.js', editAnchor(editAnchor(ESRC, needle, 'const pairOf = (keyId, subject) => `${keyId}|${subject}`;', "src/server/automation-engine.js"), "grant(q.keyId, [subject], { by: answeredBy, mode: a === 'always' ? 'always' : 'once', fromAsk: true", "grant(q.keyId, [subject], { by: answeredBy, mode: a === 'always' ? 'always' : 'once'", "src/server/automation-engine.js"), 'one-card');
   const ranX = [];
   const wx = await mkWorld('ask-one-card', { verbs: { 'conversations.rename': () => { ranX.push('rename'); return { ok: true }; }, 'conversations.open': () => { ranX.push('open'); return { ok: true }; } } });
   const ex = MX.create({ dataDir: wx.dir, vault: wx.vault, userTodos: wx.userTodos, now: wx.now, verbs: { 'conversations.rename': () => { ranX.push('rename'); return { ok: true }; }, 'conversations.open': () => { ranX.push('open'); return { ok: true }; } } });

@@ -164,7 +164,7 @@ function scopedMember(e, scopes = scopesOf(e)) {
   if (!b) return null;
   // the chain's cure (C): a group member keeps the «仅本组» it SAYS (true, or false = switched off) — a member rebuilt silent on it
   // would be refused only_unnamed by the ONE writer (its mark covers the flag) or read wider
-  return { ...b, ...(b.kind === 'group' && typeof e.only === 'boolean' ? { only: e.only } : {}), ...(typeof e.name === 'string' && e.name ? { name: e.name } : {}), ...(typeof e.by === 'string' && e.by ? { by: e.by } : {}), scopes: scopes.map(storedScope), ...(typeof e.mac === 'string' ? { mac: e.mac } : {}) };
+  return { ...b, ...(b.kind === 'group' && typeof e.only === 'boolean' ? { only: e.only } : {}), ...(e.keeps === true ? { keeps: true } : {}), ...(typeof e.name === 'string' && e.name ? { name: e.name } : {}), ...(typeof e.by === 'string' && e.by ? { by: e.by } : {}), scopes: scopes.map(storedScope), ...(typeof e.mac === 'string' ? { mac: e.mac } : {}) };
 }
 /** Derived views a page / the CLI / a test read off the scopes (all — live or ended): the hosts, the per-host tools, the
  *  command tokens. `span` = until when ANY of `list` is usable: null when one has no end, else the latest end. */
@@ -181,7 +181,8 @@ const latestOf = (list) => list.reduce((a, s) => (s.at && (!a || s.at > a.at) ? 
 function canonOf(id, e, xc, gen) {
   // lane lg-group-parents: a «仅本组» member's principal is spelled with `#only` in the canon (a member without the flag keeps its
   // bytes, so every stored mac holds) — a flag deleted on disk breaks the mark and the member is dropped (narrower, never wider)
-  const pk = (GM.principalKey(GM.bareOf(e)) || '') + (e && e.only === true ? '#only' : ''), name = typeof (e && e.name) === 'string' ? e.name : null, x = Array.isArray(xc) ? xc : [], g = Number(gen) || 0;
+  // row B-5418: «only this one» (`keeps`) likewise: with the flag gone from the disk the others of its team could be let in
+  const pk = (GM.principalKey(GM.bareOf(e)) || '') + (e && e.only === true ? '#only' : '') + (e && e.keeps === true ? '#keeps' : ''), name = typeof (e && e.name) === 'string' ? e.name : null, x = Array.isArray(xc) ? xc : [], g = Number(gen) || 0;
   if (!Array.isArray(e && e.scopes)) {
     const cs = Array.isArray(e.commands) ? e.commands.map((c) => GM.commandKeyOf(c)).sort() : [];
     const extra = cs.length || e.source ? [{ c: cs, s: e.source || null, a: e.source && Number(e.at) > 0 ? Math.floor(Number(e.at)) : null }] : [];
@@ -224,7 +225,7 @@ function mergedScopes(entries, now = 0) {
   return [...by.values()];
 }
 /** what a member may do, as one text: its scopes with their ends and tools, and whether each opens another conversation's entry */
-const saysMember = (e) => JSON.stringify([GM.principalKey(GM.bareOf(e)), e.only === true, scopesOf(e).map((s) => JSON.stringify([s.kind, s.key, s.until, s.tool, sharedScope(s)])).sort()]);
+const saysMember = (e) => JSON.stringify([GM.principalKey(GM.bareOf(e)), e.only === true, ...(e.keeps === true ? ['keeps'] : []), scopesOf(e).map((s) => JSON.stringify([s.kind, s.key, s.until, s.tool, sharedScope(s)])).sort()]);
 /** lane vault-standing-request: do these scopes hold the run's EXACT command token? (null token ⇒ never) */
 const commandIn = (list, command) => { if (!command) return false; const c = GM.commandListOf([command]); if (!c) return false; const k = GM.commandKeyOf(c[0]); return list.some((s) => s.kind === 'command' && s.key === k); };
 const commandHeld = (e, command) => commandIn(scopesOf(e), command);
@@ -298,11 +299,14 @@ const rowLists = (row) => { const p = row ? GM.publicRow(row) : { to: [], except
  *    [scope], kept: [scope], pruned: [scope]} } (a `scope` = {kind, key, host | command}) | { ok: false, code } (`unknown_shape`,
  *    `bad_principal`, `hosts_required`, `command_unreadable`, `too_many_hosts`, `too_many_commands`, `window_end_required`,
  *    `window_too_long`, `window_excepted`). */
+/** the exceptions that a member's coming lifts: its own, and (row B-5418) that of the conversation which asked, where the right goes to its place in a team (`for`, src/team-answer.js) */
+const liftedBy = (principal) => { const b = GM.bareOf(principal); return [...new Set([b && GM.principalKey(b), principal && principal.for ? GM.principalKey({ kind: 'conversation', key: String(principal.for) }) : null].filter(Boolean))]; };
 function withMember(row, principal, { hosts = [], until = null, tool = null, commands = null, source = null, at = null, now = 0, carry = false, window = null } = {}) {
   const cur = rowLists(row);
   if (!cur) return { ok: false, code: 'unknown_shape' };
   const b = GM.bareOf(principal), key = b && GM.principalKey(b);
   if (!key) return { ok: false, code: 'bad_principal' };
+  const lifts = liftedBy(principal);
   const wantCmds = Array.isArray(commands) && commands.length > 0;
   const cmds = wantCmds ? GM.commandListOf(commands) : null;
   if (wantCmds && !cmds) return { ok: false, code: 'command_unreadable' };
@@ -354,15 +358,15 @@ function withMember(row, principal, { hosts = [], until = null, tool = null, com
   const moved = changes.added.length + changes.replaced.length + changes.pruned.length > 0;
   const to = cur.to.slice();
   if (was) {
-    const m = scopedMember({ ...was, ...(principal.name && !was.name ? { name: String(principal.name) } : {}) }, next);
+    const m = scopedMember({ ...was, ...(principal.keeps === true ? { keeps: true } : {}), ...(principal.name && !was.name ? { name: String(principal.name) } : {}) }, next);   // (a member that was given to one alone stays so: a later press without that word shares nothing that an earlier one kept)
     delete m.mac;
     to[i] = m;   // r3: the member keeps its place (its id is the principal's)
   } else {
-    to.push({ ...b, ...(principal.name ? { name: String(principal.name) } : {}), scopes: next.map(storedScope) });
+    to.push({ ...b, ...(principal.keeps === true ? { keeps: true } : {}), ...(principal.name ? { name: String(principal.name) } : {}), scopes: next.map(storedScope) });
   }
   const sw = withoutEndedWindows(to.filter((e) => GM.principalKey(e) !== key), nowN), kept = new Map(sw.to.map((e) => [GM.principalKey(e), e]));   // r8: every OTHER member's ended windows go too (the order kept)
   const rowTo = to.filter((e) => GM.principalKey(e) === key || kept.has(GM.principalKey(e))).map((e) => (GM.principalKey(e) === key ? e : kept.get(GM.principalKey(e))));
-  return { ok: true, to: rowTo, except: cur.except.filter((x) => GM.principalKey(x) !== key), widened: moved, added: i < 0, swept: sw.swept, changes };
+  return { ok: true, to: rowTo, except: cur.except.filter((x) => !lifts.includes(GM.principalKey(x))), widened: moved, added: i < 0, swept: sw.swept, changes };
 }
 /** r8 (the r7 acceptance MINOR 5): A ROW'S ENDED WINDOWS PRUNED — every member's window past `now` goes (it admits nothing);
  *  a member left with no scope goes too (the store holds no member without one). The writer applies it at every write of the
@@ -527,4 +531,4 @@ function standingLines(verdicts, { always = false, nameOf = null } = {}) {
 const baseOf = (p) => String(p == null ? '' : p).replace(/\/+$/, '').split('/').pop();
 const commandWords = (c) => (c && c.program ? [baseOf(c.program), ...(Array.isArray(c.pre) ? c.pre : []), c.arg == null ? '' : String(c.arg)[0] === '/' ? baseOf(c.arg) : String(c.arg)].filter(Boolean).join(' ') : '');   // r2: + the options it pins before the script
 
-module.exports = { DOOR, ENTRY_HOSTS, ID_RE, CODES, SOURCES, WINDOW_MS, WINDOW_READ_MAX, commandWords, grantIdOf, hostCovers, sharedScope, toolOfHost, legacyWildOf, runHostsOf, effectiveHosts, useVerdict, holds, withMember, withoutMember, withoutWindow, withoutEndedWindows, withWildTools, alwaysCarry, publicGrants, standingLines, scopesOf, scopedMember, scopedRowOf, canonOf, spanOf, meetMember, meetShare, mergedScopes, saysMember };
+module.exports = { DOOR, ENTRY_HOSTS, ID_RE, CODES, SOURCES, WINDOW_MS, WINDOW_READ_MAX, commandWords, grantIdOf, hostCovers, sharedScope, toolOfHost, legacyWildOf, runHostsOf, effectiveHosts, useVerdict, holds, withMember, liftedBy, withoutMember, withoutWindow, withoutEndedWindows, withWildTools, alwaysCarry, publicGrants, standingLines, scopesOf, scopedMember, scopedRowOf, canonOf, spanOf, meetMember, meetShare, mergedScopes, saysMember };

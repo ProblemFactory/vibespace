@@ -33,6 +33,7 @@ const belt = require('./agent-output-belt.js'); // lane agent-output-sinks: the 
 const { clip, sameWords } = require('./inbox-reply-text.js'); // PURE: THE cut mark (r6) — every cap of an item's words cuts through it (r7: the facts' strings too — one surrogate-safe cut)
 const { keysOf } = require('./id-changes.js'); // PURE (row B-f2a0): the two names of a conversation whose id changed
 const SR = require('./store-read.js'); // PURE: THE STORE READ (B-f276) — what one read answers: data / missing / unreadable / corrupt (B-44f3)
+const TA = require('./team-answer.js'); // PURE (row B-5418): which asks have an answer that lasts, and whose they are
 const { applyClear } = require('./record-clear.js'); // PURE: "Clear content…" (2026-09-28) — what a clear replaces; this store holds the door (clearItems)
 
 /** lane lark-refresh-stall: the params a WORDS param may carry (each a string or a finite number) — more is refused by name. */
@@ -465,6 +466,8 @@ function openOrder(a, b) {
   const hasOpts = (i) => (Array.isArray(i.options) && i.options.length ? 1 : 0);
   return (rank(b.urgency) - rank(a.urgency)) || (hasOpts(b) - hasOpts(a)) || (b.createdAt - a.createdAt);
 }
+/** the teams that a list of items names, as one string: is it what the pages were told last (teamsMoved) */
+const teamsSaidOf = (items) => items.filter((i) => i.team).map((i) => JSON.stringify([i.id, i.team.team, i.team.lead, i.team.title])).sort().join('\n');
 class UserTodoManager {
   /** @param expirySweepMs how often expireDue() runs (0 = never on a timer —
    *  a migration or a suite that builds a private manager must not leave one)
@@ -958,7 +961,8 @@ class UserTodoManager {
     // item (taken before a resolved one's preview cut): the row keeps it at its paint and every press carries it back (src/ask-shown.js)
     if (!this._rowShown) this._rowShown = require('./ask-shown.js').rowShownMemo();   // as setStatus reads its judge; the hash per item only when it moved
     const rowOf = (i) => ({ ...i, rowShown: this._rowShown(i) });
-    const open = this._state.items.filter((i) => i.status === 'open').sort(openOrder).map(rowOf);
+    const open = this._state.items.filter((i) => i.status === 'open').sort(openOrder).map((i) => { const team = this.teamOf(i); return team ? { ...rowOf(i), team } : rowOf(i); });
+    this._teamsSaid = teamsSaidOf(open);
     // The resolved tail: the newest 15 (the popup's "Recently resolved" shows 6)
     // PLUS everything resolved in the last hour, ≤ 250 (chunk 4): an OPEN popup
     // keeps a row resolved while it was open in its slot only while the row is
@@ -990,6 +994,11 @@ class UserTodoManager {
    *  `sig` (what it was made under); `setFacts([[id, facts]…])` — the engine's pass writes each item's current facts
    *  into `judged.facts` (a `{group: null, v: 0}` stand-in before any verdict), only what changed, ONE broadcast. */
   setGrouping(fn) { this._grouping = typeof fn === 'function' ? fn : null; }
+  /** row B-5418: WHERE IN ITS TEAM THE ONE WHO ASKS STANDS, beside an open ask whose answer may last (src/team-answer.js): the card says whom «Allow» lets use the thing. It is worked out for each page as it is sent and never
+   *  stored, for another may lead by then. `setTeams(fn)`: (a conversation) → { team, title, lead } | null | undefined (src/server/team-facts.js askerPlaceOver) · `teamsMoved()`: the Task Groups changed; the open pages hear of it where a card would say another thing */
+  setTeams(fn) { this._teamAt = typeof fn === 'function' ? fn : null; }
+  teamOf(item) { if (!this._teamAt || !item || item.status !== 'open' || !TA.lastingOf(item)) return null; const key = TA.askerOf(item); return (key && this._teamAt(key)) || null; }
+  teamsMoved() { if (this._teamsSaid !== undefined && teamsSaidOf(this._state.items.map((i) => ({ id: i.id, team: this.teamOf(i) }))) !== this._teamsSaid) this._notify(); }
   openItems() { return this._state.items.filter((i) => i.status === 'open').map((i) => ({ ...i })); }
   setJudged(id, judged) {
     this._refuseUnread('recording a judgment');   // B-44f3

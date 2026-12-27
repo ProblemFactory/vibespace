@@ -46,6 +46,7 @@ import { loadTotp, totpExtras, showTotpAddDialog } from './vault-totp-row.js'; /
 import { totpNote } from './vault-totp-row.js';   // r3275 (4): the two-step grants list's ONE note (its own line: test-vault-kinds-census cuts the line above by its text)
 import { fileExtras, showFileAddDialog, keptLineWords, removeKeptFiles } from './vault-file-row.js'; // lane lg-vault-file (B-0830): a FILE's row — its name, size, kind, the passphrase it needs + Download; 文件…
 import { addOrderOf, familyOf } from '../vault-kinds.js'; // PURE: THE KIND REGISTRY (lane vault-entry-description: familyOf — which kinds carry a name and a description) — which 添加… doors must exist, in its order (scripts/test-vault-kinds-census.mjs)
+import { wordsOf as teamWordsOf } from '../team-answer.js'; // PURE (CJS, row B-5418): one of a team asks — whom «Always» gives the use to
 import { buttonsOf, savingWords } from '../foryou-actions.js'; // B-ef1b: a band item's DECLARED buttons (the registry's words; runAction runs them)
 import { movedLine, controlKey } from './user-todos-row.js'; // r10866: a press refused because its item moved — the row's one line; r10911: a press in flight
 import { inboxModel } from './user-todos-actions.js'; // lane vault-window-v2: 「需要你」 = For you's own items (one store, one set of answers)
@@ -748,7 +749,7 @@ export function openVaultWindow(app, { syncId, focus = null } = {}) {
     }
     const upd = !!(item && item.action && item.action.update);   // B-ab6c (主开发 r5287 must 3): an UPDATE ask says the card's own words — one ask, one set of words
     const label = door === 'paste' && item && item.action && item.action.kind === 'file' ? t('Choose a file…')   // lane lg-vault-file (B-0830 U2): a FILE ask's door
-      : { allow: t('Allow'), once: t('Allow once'), always: t('Always for this conversation'), deny: upd ? t('It still works') : t('Deny'), unlock: t('Unlock…'), renew: t('Renew…'), ack: t('Got it'), open: t('Open the row'), paste: upd ? t('Change password') : t('Paste and save…') }[door];
+      : { allow: t('Allow'), once: t('Allow once'), always: (() => { const w = teamWordsOf(item); return w && w.allow ? t(w.allow.key, w.allow.params) : t('Always for this conversation'); })(), deny: upd ? t('It still works') : t('Deny'), unlock: t('Unlock…'), renew: t('Renew…'), ack: t('Got it'), open: t('Open the row'), paste: upd ? t('Change password') : t('Paste and save…') }[door];
     const b = btnEl(label, `vw-band-${door}${door === 'once' || door === 'allow' || door === 'unlock' || door === 'paste' ? ' vw-primary' : ''}${door === 'deny' ? ' vw-del' : ''}`);
     b.dataset.door = door;
     const press = async () => {
@@ -770,7 +771,7 @@ export function openVaultWindow(app, { syncId, focus = null } = {}) {
     bandN.textContent = String(total);
     const want = [];
     for (const it of items) {
-      const sigB = JSON.stringify([it.id, it.text, it.i18n, it.action, it.urgency, it.rowShown || null]);   // r10866: the row is rebuilt from the copy it presses with — whatever moved in it
+      const sigB = JSON.stringify([it.id, it.text, it.i18n, it.action, it.urgency, it.rowShown || null, it.team || null]);   // r10866: the row is rebuilt from the copy it presses with — whatever moved in it
       let r = bandEls.get(it.id);
       if (!r || r.sig !== sigB) {
         const el = vwEl('div', 'vw-band-row');

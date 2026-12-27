@@ -423,7 +423,7 @@ function create({ grants = () => GS.store(), vault = null, now = () => Date.now(
     if (!v.ok) return v;
     const g = writing();
     const gen = nextGen();
-    const w = g.set(U.DOOR, String(id), { to: stamp(id, plan.to, plan.except, gen), except: plan.except, removeExcept: [GM.principalKey(GM.bareOf(principal))], removePlaces: goneFrom(id, plan.to) }, by, { note: { gen } });   // lane held-except-doors: a member added by name is no longer left out — named
+    const w = g.set(U.DOOR, String(id), { to: stamp(id, plan.to, plan.except, gen), except: plan.except, removeExcept: U.liftedBy(principal), removePlaces: goneFrom(id, plan.to) }, by, { note: { gen } });   // lane held-except-doors: a member added by name is no longer left out — named
     if (w && w.ok) commitGen(id, gen, w);
     return landed(w, { id: String(id), grant: U.grantIdOf(String(id), GM.principalKey(GM.bareOf(principal))), widened: plan.widened, added: plan.added, changes: plan.changes });
   }

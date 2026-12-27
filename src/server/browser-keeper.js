@@ -4001,6 +4001,29 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
    *  opt-in, D7), `label` (validated like a create: free text, unique, never a
    *  path) and `notes`. Anything else is refused by name. */
   /** The whole write is ONE commit (its narrowing's detaches included) — `batched`. */
+  /** row B-5418: AN ASK FOR THIS PROFILE, ANSWERED IN FOR YOU: whoever asked (`browserKey`), or the place it has in its team, goes on the list (`whom`, the route's: src/server/team-facts.js answerTo). Nobody else's line moves, so nothing was read that could have changed → { profile, already, detached } */
+  function letAsker(id, browserKey, whom) {
+    return batched(() => {
+      ensureLoaded();
+      const p = profile(id);
+      if (!p) throw namedError('not-found', `no profile ${id}`);
+      if (isEph(p) || p.legacy) throw namedError('not_editable', `"${p.label}" has no "Who can use it"`);
+      if (B.whoMayUse(p).mode === 'unknown') throw namedError('store_unread', `who can use "${p.label}" cannot be read right now: nothing was changed`);
+      const ck = conversationOfKey(browserKey);
+      if (!ck) throw namedError('unknown_conversation', `${browserKey} names no conversation this release can find: nothing was changed`);
+      const w = whom(ck);
+      if (!w.ok) throw namedError(w.code, w.error);
+      const row = B.rowWithEntry(p, w.to, ck);
+      if (!row) return { profile: pview(p), already: true, detached: [] };
+      writeUseRow(p, row, 'user', [`conversation:${ck}`]);
+      p.scopeAt = now();
+      const { detached } = rejudgeLeases(id, 'narrowed');   // («only this one» ends what the others of its team had by it)
+      commitSync();
+      log.log?.(`[browser] ${GM.principalKey(w.to)} added to who can use ${p.id}: the user answered an ask of ${ck} (now ${whoWords(p)})`);
+      notify();
+      return { profile: pview(p), already: false, detached };
+    });
+  }
   function updateProfile(id, patch = {}, opts = {}) { return batched(() => updateProfileNow(id, patch, opts)); }
   function updateProfileNow(id, patch = {}, opts = {}) {
     ensureLoaded();
@@ -14296,7 +14319,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     // §7.4 failure form (1): the install action (verdict = PURE over the proof record; the act spawns npm ONLY on ok)
     installDir, retiredInstall: () => installs.slot.retiredAtBoot(), egressFor, egressRefusals, egressEngineOf, // lane engine-spi-egress: a wrapped engine's proxy per profile (L3: the names lost the anti-bot backend's word); the install rows' api in ...installs.api
     // P5 (§4.5 / D7 / D35): the lease seam the recorder and the screencast hang on, the digest hook, the editable fields
-    onLease, addDigest, updateProfile, moveProxyPassword, // + B-8b87: «Move the password to the vault»
+    onLease, addDigest, updateProfile, letAsker, moveProxyPassword, // + B-8b87: «Move the password to the vault»
     exitCheck, keepEgress, // + the exit check (a person's press; the person's confirm)
     serverExit, spawnEnvArgs,   // row B-1c15
     setEnvironment, // B-9584 U3: the profile's environment — the person's save in its «Environment…» dialog

@@ -55,6 +55,7 @@ import { postSecretAnswer, answerJobSecrets } from './vault-paste-box.js'; // la
 import { refusalText as pictureRefusalText } from './image-attach.js'; // B-51dd: a picture the route refused — the picture door's own words
 import { dropSentPictures } from './reply-pictures.js'; // B-51dd: a sent reply removes exactly the pictures it carried, and every box showing the item redraws
 import { noteHubClock, settingCardOf, noteSettingPresent, untilClock, proposalTicksOf, PROPOSAL_TICKS, paintWorking } from './user-todos-row.js'; // lane wake-approve-card r8: THE hub clock a card's countdown counts by (every snapshot — the broadcast, the GETs — carries the server's `now`; setTodos notes it)
+import { placeOf as teamPlaceOf, saidWith, doneOf, tFor, SAYS as PLACE_SAYS } from '../team-answer.js'; // PURE (CJS, row B-5418): one of a team asked — what a press says of the place its card drew, and who has it then
 import { isPointer, clockWords, headWordOf, doorOf, arrivalWords, onScreen } from '../foryou-actions.js'; // PURE (lane wake-approve-card r3): a pointer hides — its ✕ is «Hide», no Undo; r4: an expired ask's end in words; lane ui-needs-a-button pick 6: the door a row declares
 import { PROPOSABLE, isSettingChange } from '../ask-setting.js';
 import { clockOf } from './page-time.js'; // lane ui-language: THE one formatter of a time a person reads — the agent's reply says the owner's clock through it (lane setting-doors pick 2) // PURE (CJS, lane setting-doors pick 2): a held row's default (a hold's `before` null)
@@ -165,7 +166,7 @@ export function inboxModel(app) {
   // lane vault-key-row-compact: a param may be WORDS (`{key}` — a verb's own words): said in this language before the sentence is filled
   // lane owner-press-attended: a param may be an INSTANT (`{at}` — an epoch): said in this device's zone, never the hub's;
   // r2: or an INSTANT CLAUSE (`{at, key, gone}`) said «… now» once it has passed — ONE renderer, user-todos-layout saidLine
-  const said = (l) => saidLine(l, t);
+  const said = (l) => saidLine(l, t), saidOf = (i) => (l) => saidLine(l, tFor(i, t));   // saidOf (row B-5418): the lines of a card whose answer goes to a place in a team (src/team-answer.js LINES)
   // B-99f7: `{ arrival: true }` — what an ARRIVAL says (the toast, its re-word, the announce card): a run ask's own card headline and
   // where it sends (foryou-actions arrivalWords), else the item's words as everywhere; a cleared item: its sentence first
   const wordsOf = (i, o) => (isCleared(i) ? clearedText() : (o && o.arrival && arrivalWords(i, { t })) || (i && i.card && i.card.kind === 'api-call' && i.card.head ? titleWords(i.card.head, { t, lang: resolveLang() }) : itemTextOf(i, said)));
@@ -175,13 +176,13 @@ export function inboxModel(app) {
   // language. Every OTHER item's plain detail passes through UNtouched: r6 ran t() over every item's every line, which
   // translated bare words like "Yes"/"Cancel" and (before t() was hardened) rendered "constructor" as the Object constructor.
   // The gate is a REGISTRY read (ROW_OF keyed by the action type), not a type-literal branch (§78's id-branch ratchet).
-  const tLine = (i, l) => (l && i && i.action && FORYOU_ROW_OF[i.action.type] && FORYOU_ROW_OF[i.action.type].localizeDetail ? t(l) : l);
-  const detailLinesOf = (i) => (isCleared(i) ? [] : i && i.i18n && Array.isArray(i.i18n.detail) && i.i18n.detail.length ? itemDetailLinesOf(i, said) : itemDetailLinesOf(i, said).map((l) => tLine(i, l)));   // int361: owner-press-attended's ONE line reader + vault-use-grants r7's registry-gated t()
+  const tLine = (i, l) => (l && i && i.action && FORYOU_ROW_OF[i.action.type] && FORYOU_ROW_OF[i.action.type].localizeDetail ? tFor(i, t)(l) : l);
+  const detailLinesOf = (i) => (isCleared(i) ? [] : i && i.i18n && Array.isArray(i.i18n.detail) && i.i18n.detail.length ? itemDetailLinesOf(i, saidOf(i)) : itemDetailLinesOf(i, said).map((l) => tLine(i, l)));   // int361: owner-press-attended's ONE line reader + vault-use-grants r7's registry-gated t()
   const detailOf = (i) => (isCleared(i) ? '' : i && i.i18n && Array.isArray(i.i18n.detail) && i.i18n.detail.length ? detailLinesOf(i).join('\n') : String((i && i.detail) || '').split('\n').map((l) => tLine(i, l)).join('\n'));
   /** lane owner-press-attended r3: the detail as the RECORD a Copy says — a fold («And 6 more producers.») said as the rows it
    *  folds (the fold is for the eye, not the record) */
   const foldOf = (i) => (isCleared(i) ? [] : itemFoldLinesOf(i, said));   // lane ui-plain-words: the item's mechanics, drawn under ONE «技术细节» fold
-  const recordOf = (i) => (isCleared(i) ? '' : i && i.i18n && Array.isArray(i.i18n.detail) && i.i18n.detail.length ? itemRecordLinesOf(i, said).join('\n') : (i && i.detail) || '');
+  const recordOf = (i) => (isCleared(i) ? '' : i && i.i18n && Array.isArray(i.i18n.detail) && i.i18n.detail.length ? itemRecordLinesOf(i, saidOf(i)).join('\n') : (i && i.detail) || '');
   const nameFor = (key, items) => {
     const s = sessionFor(key);
     const spoken = items.find((i) => i.i18n && i.i18n.source && i.i18n.source.key);
@@ -495,7 +496,11 @@ export function inboxModel(app) {
    *  主开发 r10869 (A PRESS SAYS WHAT IT SAW — the heaviest allowing press): THE ORDER TURNED — the item's own door is asked FIRST
    *  with what the row drew (GET /api/user-todos/:id?shown=, judged, nothing written); only on its yes the profile write, then
    *  the closing reply on the same drawn copy. A moved item: nothing written, its row redrawn with the one line. */
-  const grantBrowser = async (rec, { itemShown = null } = {}) => {
+  /** row B-5418: what a press said of the place its card drew was not so any more, or could not be read: nothing was given → its words | null (another refusal) */
+  const placeWhy = (r) => (r && PLACE_SAYS[r.code] ? t(PLACE_SAYS[r.code]) : null);
+  /** …and who has it, once it was given → its words | null (no team: the door's own) */
+  const placeDone = (rec, answer, extra) => { const w = doneOf(rec, answer, !!(extra && extra.alone)); return w ? t(w.key, w.params) : null; };
+  const grantBrowser = async (rec, { itemShown = null, alone = false } = {}) => {
     const pid = String(rec.action.profileId || ''), label = String(rec.action.label || pid);
     pressed(rec.id);
     if (itemShown) {
@@ -506,7 +511,12 @@ export function inboxModel(app) {
     const live = sessionFor(rec.sessionKey);
     const sid = live && live.webuiId ? String(live.webuiId) : '';
     let plan = null;
-    for (let attempt = 0; attempt < 2; attempt++) {   // a list another window changed between the read and the write (409 list-changed): read it again, once
+    if (teamPlaceOf(rec)) {   // row B-5418: one of a team asked: the hub puts its place, or this one, on the list; no list of this page's own goes there
+      if (!sid) { showToast(t('The conversation that asked is not running — open it, then press again'), { type: 'error', duration: 9000 }); return false; }
+      const r = await fetchJson(`/api/browser/profiles/${encodeURIComponent(pid)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ asked: sid, ...saidWith(rec, 'grant', alone) }) });
+      if (!r || r.error) { showToast(placeWhy(r) || (t('Could not change who can use it') + ' — ' + ((r && r.error) || t('server unreachable'))), { type: 'error', duration: 9000 }); return false; }
+      plan = { already: r.already };
+    } else for (let attempt = 0; attempt < 2; attempt++) {   // a list another window changed between the read and the write (409 list-changed): read it again, once
       const view = sid ? await fetchJson(`/api/browser/profiles/${encodeURIComponent(pid)}/use`) : null;
       if (sid && (!view || view.error)) { showToast(t('Could not change who can use it') + ' — ' + ((view && view.error) || t('server unreachable')), { type: 'error', duration: 9000 }); return false; }
       plan = grantUseBody(view, sid);
@@ -524,7 +534,7 @@ export function inboxModel(app) {
     return postReply(rec.id, grantReplyText({ label, profileId: pid, already: !!plan.already }), {
       shown: itemShown,   // r10866: the closing reply judged on the same drawn copy
       movedSaid: (why) => t('{label}: this conversation may use it now — but the agent could not be told: {why}', { label, why }),   // r10866: the grant DID land: said with it
-      sentToast: plan.already ? t('{label} was already open to this conversation — the agent was told', { label }) : t('{label}: this conversation may use it now — the agent was told', { label }),
+      sentToast: plan.already ? t('{label} was already open to this conversation — the agent was told', { label }) : placeDone(rec, 'grant', { alone }) || t('{label}: this conversation may use it now — the agent was told', { label }),
     });
   };
   /** lane setting-doors pick 2 — A PROPOSED CHANGE, TAKEN IN ONE PRESS: the owner's page POSTs the change the item carries (its key,
@@ -732,10 +742,10 @@ export function inboxModel(app) {
       // any bearer is refused human_only) — once (this call) / always (the key granted to that conversation) / deny.
       // lane key-instance-scope: + the grant's REACH the card offered (opened / groups / instance; absent = opened)
       const reach = extra && typeof extra.reach === 'string' && extra.reach ? extra.reach : null;
-      const r = await fetchJson(`/api/automation/asks/${encodeURIComponent(rec.action.askId)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ answer, ...(reach ? { reach } : {}) }) });
-      if (r && r.ok) { showToast(r.state === 'always' ? (reach === 'instance' ? t('Granted — the key now reaches every conversation here from that conversation (the Vault window lists it)') : t('Granted — the key is listed with this conversation in the Vault window')) : r.state === 'allowed' ? t('allowed') : t('denied')); return true; }
+      const r = await fetchJson(`/api/automation/asks/${encodeURIComponent(rec.action.askId)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ answer, ...(reach ? { reach } : {}), ...saidWith(rec, answer, extra.alone) }) });
+      if (r && r.ok) { showToast(r.state === 'always' ? placeDone(rec, answer, extra) || (reach === 'instance' ? t('Granted — the key now reaches every conversation here from that conversation (the Vault window lists it)') : t('Granted — the key is listed with this conversation in the Vault window')) : r.state === 'allowed' ? t('allowed') : t('denied')); return true; }
       const code = r && r.code;
-      showToast(code === 'not_written' ? t('Not saved: the storage did not write your answer, so nothing ran. The agent can ask again.') : code === 'ask_settled' ? t('Already answered') : code === 'ask_expired' ? t('Too late — it was refused after 60 s') : code === 'ask_unknown' ? t('That request is gone') : (r && r.error) || t('server unreachable'), { type: 'error' });
+      showToast(placeWhy(r) ? placeWhy(r) : code === 'not_written' ? t('Not saved: the storage did not write your answer, so nothing ran. The agent can ask again.') : code === 'ask_settled' ? t('Already answered') : code === 'ask_expired' ? t('Too late — it was refused after 60 s') : code === 'ask_unknown' ? t('That request is gone') : (r && r.error) || t('server unreachable'), { type: 'error' });
       return false;
     }
     if (rec && rec.action && rec.action.type === 'vault-run-ask') {
@@ -744,12 +754,12 @@ export function inboxModel(app) {
       // second password again — 验证是你 opens FIRST, in the press's own task, never a round trip late) / deny.
       // r7 (lane vault-standing-request): «Allow for 1 hour» (`window`) writes a standing grant too — 验证是你 first, the same way
       if ((answer === 'always' || answer === 'window') && !revealLeftMs() && !(await askRevealPassword())) return false;
-      const r = await fetchJson(`/api/vault/run/asks/${encodeURIComponent(rec.action.askId)}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(answer === 'always' || answer === 'window' ? revealHeaders() : {}) }, body: JSON.stringify({ answer }) });
+      const r = await fetchJson(`/api/vault/run/asks/${encodeURIComponent(rec.action.askId)}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(answer === 'always' || answer === 'window' ? revealHeaders() : {}) }, body: JSON.stringify({ answer, ...saidWith(rec, answer, extra.alone) }) });
       if (r && r.ok && r.notKept) { showToast(r.notKept === 'window' ? t('Allowed this time. The 1-hour permission could not be saved, so you will be asked again next time.') : t('Allowed this time. The standing permission could not be saved, so you will be asked again next time.'), { type: 'warn', duration: 12000 }); return true; }   // B-574d (主开发 r17816): the run went at the press; its standing half did not reach the disk
-      if (r && r.ok) { showToast(r.outcome === 'window' ? t('Allowed this conversation for 1 hour — each use shows a notice; take it back in the Vault window') : r.outcome === 'always' && r.command ? t('A standing approval for this command — the Vault window lists it; a changed program or script asks again') : r.outcome === 'always' ? t('A standing approval: this conversation may use it for these hosts for 30 days — the Vault window lists it') : r.outcome === 'allowed' ? t('allowed') : r.outcome === 'late-allowed' ? t('let through once · waiting for it to run again') : r.outcome === 'denied' ? t('denied') : `${t('outcome unknown')} · ${String(r.outcome || '')}`); return true; }   // `outcome` (the vault door lays its facts' `state` over an answer) — lane vault-use-grants: «Always» = a vault-use grant — r8: a LATE Allow (r20b's 'late-allowed') is never read as «denied»; an outcome these words do not know is said as one
+      if (r && r.ok) { showToast(r.outcome === 'window' ? t('Allowed this conversation for 1 hour — each use shows a notice; take it back in the Vault window') : r.outcome === 'always' && placeDone(rec, answer, extra) ? placeDone(rec, answer, extra) : r.outcome === 'always' && r.command ? t('A standing approval for this command — the Vault window lists it; a changed program or script asks again') : r.outcome === 'always' ? t('A standing approval: this conversation may use it for these hosts for 30 days — the Vault window lists it') : r.outcome === 'allowed' ? t('allowed') : r.outcome === 'late-allowed' ? t('let through once · waiting for it to run again') : r.outcome === 'denied' ? t('denied') : `${t('outcome unknown')} · ${String(r.outcome || '')}`); return true; }   // `outcome` (the vault door lays its facts' `state` over an answer) — lane vault-use-grants: «Always» = a vault-use grant — r8: a LATE Allow (r20b's 'late-allowed') is never read as «denied»; an outcome these words do not know is said as one
       const code = r && r.code;
       if (code === 'reveal_needs_password') forgetReveal();
-      showToast(code === 'store_held' || code === 'vault_use_marks_unread' ? heldPressWords(r) : code === 'ask_settled' ? t('Already answered') : code === 'ask_expired' ? t('Too late — it was refused after 60 s') : code === 'ask_unknown' ? t('That request is gone')
+      showToast(placeWhy(r) ? placeWhy(r) : code === 'store_held' || code === 'vault_use_marks_unread' ? heldPressWords(r) : code === 'ask_settled' ? t('Already answered') : code === 'ask_expired' ? t('Too late — it was refused after 60 s') : code === 'ask_unknown' ? t('That request is gone')
         : code === 'ask_changed' ? t('The request changed after it was shown — nothing ran') : code === 'ask_redrawn' ? t('What this card writes changed since you saw it — read it again and answer again') : (r && r.error) || t('server unreachable'), { type: 'error' });   // lane vault-standing-request r4 (B): the card is drawn again in place
       return false;
     }
@@ -820,11 +830,11 @@ export function inboxModel(app) {
       // never outlives 8 hours nor a lock, and each new kind of command still shows its own card. A grant opens the entry the
       // way the row's switch does, so Allow asks 验证是你 FIRST, in the press's own task (Deny is a click).
       if (answer !== 'deny' && !revealLeftMs() && !(await askRevealPassword())) return false;
-      const r = await fetchJson(`/api/vault/request/asks/${encodeURIComponent(rec.action.askId)}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(answer !== 'deny' ? revealHeaders() : {}) }, body: JSON.stringify({ answer }) });
-      if (r && r.ok) { const f = r.grantedFor || (r.outcome === 'granted-once' ? 'once' : r.outcome === 'granted' ? '8h' : null); showToast(f === 'standing' ? t('Allowed until you take it back — its row in the Vault window lists it') : f === '8h' ? t('Granted for 8 hours — a lock ends it') : f === 'once' ? t('Granted for its next run') : t('denied')); return true; }   // lane vault-standing-request: + a standing Allow   // r6: `grantedFor` (additive; an answer without it reads its `outcome` as the production client does)   // `outcome` (the vault door lays its facts' `state` over an answer)
+      const r = await fetchJson(`/api/vault/request/asks/${encodeURIComponent(rec.action.askId)}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(answer !== 'deny' ? revealHeaders() : {}) }, body: JSON.stringify({ answer, ...saidWith(rec, answer, extra.alone) }) });
+      if (r && r.ok) { const f = r.grantedFor || (r.outcome === 'granted-once' ? 'once' : r.outcome === 'granted' ? '8h' : null); showToast(f === 'standing' ? placeDone(rec, answer, extra) || t('Allowed until you take it back — its row in the Vault window lists it') : f === '8h' ? t('Granted for 8 hours — a lock ends it') : f === 'once' ? t('Granted for its next run') : t('denied')); return true; }   // lane vault-standing-request: + a standing Allow   // r6: `grantedFor` (additive; an answer without it reads its `outcome` as the production client does)   // `outcome` (the vault door lays its facts' `state` over an answer)
       const code = r && r.code;
       if (code === 'reveal_needs_password') forgetReveal();
-      showToast(code === 'store_held' || code === 'vault_use_marks_unread' ? heldPressWords(r) : code === 'ask_settled' ? t('Already answered') : code === 'ask_saving' ? t('Your answer is being saved. One moment.') : code === 'ask_unknown' ? t('That request is gone')
+      showToast(placeWhy(r) ? placeWhy(r) : code === 'store_held' || code === 'vault_use_marks_unread' ? heldPressWords(r) : code === 'ask_settled' ? t('Already answered') : code === 'ask_saving' ? t('Your answer is being saved. One moment.') : code === 'ask_unknown' ? t('That request is gone')
         : code === 'ask_changed' ? t('The request changed after it was shown — nothing ran') : code === 'ask_redrawn' ? t('What this card writes changed since you saw it — read it again and answer again') : (r && r.error) || t('server unreachable'), { type: 'error' });   // r4 (B)
       return false;
     }
@@ -842,19 +852,19 @@ export function inboxModel(app) {
       // says, through the access request's own decide route (the one door; never a second approval surface). r6: a held
       // digest (hits a boot found older than their window × 24) is decided on the same route — Deliver / Discard
       const held = rec.action.type === 'channel-held-digest';
-      const r = await fetchJson(`/api/channels/reach-requests/${encodeURIComponent(rec.action.id)}/${answer === 'reject' ? 'deny' : 'approve'}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      const r = await fetchJson(`/api/channels/reach-requests/${encodeURIComponent(rec.action.id)}/${answer === 'reject' ? 'deny' : 'approve'}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(saidWith(rec, answer, extra.alone)) });
       const dd = held && r && r.dropped && typeof r.dropped === 'object' && Number(r.dropped.k) > 0 ? { k: Number(r.dropped.k), m: Number(r.dropped.of) || 0, d: Number(r.dropped.n) || 0, agent: String(r.dropped.agent || '') } : null;
       const droppedWords = dd ? ' · ' + (r.dropped.why === 'not-covered' ? t('the rule no longer covers {k} of {m} conversations — {d} held messages dropped', dd) : t('{k} of {m} conversations no longer wake {agent} — {d} held messages dropped', dd)) : '';   // r12: the part dropped before the press (its watcher no longer woken by those conversations) — what it could not deliver, said; r13: in the not-in-effect toast too
       if (r && r.ok && held) { const skippedWords = Number(r.skipped) > 0 ? ' · ' + t('{n} unreadable rows skipped', { n: Number(r.skipped) }) : '';   // r9: a row that was not a record, said
         const still = Number(r.stillHeld) || 0;   // r15: what this press did not get to the agent stays in the request — its card stays open with it (never «delivered» for a row still pending)
         const stillWords = still > 0 && r.delivered ? ' · ' + t('{n} held messages stay on the card — Deliver again, or Discard them', { n: still }) : '';
         showToast((answer === 'reject' ? t('Discarded {n} messages — nothing was sent', { n: Number(r.discarded) || 0 }) : r.delivered ? (Number(r.carried) > Number(r.n) ? t('Delivered {n} held messages with {m} newer ones — one turn for the agent', { n: Number(r.n) || 0, m: Number(r.carried) - Number(r.n) }) : t('Delivered {n} messages — one turn for the agent', { n: Number(r.n) || 0 })) : r.why === 'nothing-left' ? t('Nothing was left to deliver — its conversations are gone') : still > 0 && !r.stashed ? t('Not delivered now ({why}) — the {n} messages stay held: Deliver again, or Discard them', { why: r.why || t('refused'), n: still }) : r.byItself ? t('Not delivered yet ({why}) — they go by themselves as soon as that is over', { why: r.why || t('refused') }) : t('Not delivered now ({why}) — they go with its next delivery', { why: r.why || t('refused') })) + droppedWords + stillWords + skippedWords, r.delivered === false && answer !== 'reject' ? { type: 'error' } : undefined); return true; }   // r8: the count the press touched (the decision's own store — exactly the card's); r15: «n» = what went
-      if (r && r.ok) { showToast(answer === 'reject' ? t('Denied — nothing changed') : access ? t('Approved — that agent conversation can see this conversation now') : t('Approved — the agent is woken by it from now on')); return true; }
+      if (r && r.ok) { showToast(answer === 'reject' ? t('Denied — nothing changed') : access ? placeDone(rec, answer, extra) || t('Approved — that agent conversation can see this conversation now') : t('Approved — the agent is woken by it from now on')); return true; }
       // r10: a held Deliver the rule cannot take now (its watcher not running / not woken by it) — the rows stay held, said; or its rule is gone — ended, said
       if (held && r && r.code === 'not-in-effect') { showToast((r.why === 'not-running' ? t('{agent} is not running — the {n} messages stay held: Deliver once it runs, or Discard them', { agent: r.agent || '', n: Number(r.n) || 0 }) : t('{agent} is not woken by this rule now (not in its group, or left out of it) — the {n} messages stay held: Deliver once it is, or Discard them', { agent: r.agent || '', n: Number(r.n) || 0 })) + droppedWords, { type: 'error' }); return false; }   // r13: + the part the press dropped
       if (held && r && r.code === 'rule-gone') { showToast(r.why === 'access-removed' ? t('the access they were held under was removed — {n} messages discarded', { n: Number(r.n) || 0 }) : r.why === 'not-covered' ? (Number(r.convs) > 1 ? t('the rule no longer covers its {m} conversations — {n} messages discarded', { m: Number(r.convs), n: Number(r.n) || 0 }) : t('the rule no longer covers this conversation — {n} messages discarded', { n: Number(r.n) || 0 })) : t('the rule they were held for was removed — {n} messages discarded', { n: Number(r.n) || 0 }), { type: 'error' }); return false; }
       // r4: past its end (either side of the minute sweep) ⇒ ONE 409 `expired` with its end — said in the owner's language
-      showToast((r && r.code === 'expired') ? t('This request expired on {date} — the agent can ask again', { date: clockWords(r.expiredAt) }) : (r && r.code === 'bad-state') ? t('That request was already decided') : (r && r.code === 'not-found') ? t('That request is gone') : (r && (r.code === 'grants-unread' || r.code === 'watcher-needs-access')) ? routeErrorText(r) : (r && r.error) || t('server unreachable'), { type: 'error' });
+      showToast(placeWhy(r) ? placeWhy(r) : (r && r.code === 'expired') ? t('This request expired on {date} — the agent can ask again', { date: clockWords(r.expiredAt) }) : (r && r.code === 'bad-state') ? t('That request was already decided') : (r && r.code === 'not-found') ? t('That request is gone') : (r && (r.code === 'grants-unread' || r.code === 'watcher-needs-access')) ? routeErrorText(r) : (r && r.error) || t('server unreachable'), { type: 'error' });
       return false;
     }
     if (rec && rec.action && rec.action.type === 'channel-api-proposal') {

@@ -382,7 +382,7 @@ export function installUserTodos(app) {
   };
   const armExitButtons = (root = document) => {
     const now = performance.now();
-    for (const b of root.querySelectorAll('.ut-action-endprop, .ut-action-exit.ut-exit-allow, .ut-action-proposal.ut-proposal-approve, .ut-action-app.ut-app-install, .ut-action-grant, .ut-action-setting, .ut-secret-save')) {   // lane login-request-card (piece 3b): + the proposal card's two // lane browser-propose: an Approve is armed the same way; design 009: so is a card's one-click Install; lane setting-doors pick 2: so is a proposed change's one button
+    for (const b of root.querySelectorAll('.ut-action-endprop, .ut-action-exit.ut-exit-allow, .ut-action-proposal.ut-proposal-approve, .ut-team-alone, .ut-action-app.ut-app-install, .ut-action-grant, .ut-action-setting, .ut-secret-save')) {   // lane login-request-card (piece 3b): + the proposal card's two // lane browser-propose: an Approve is armed the same way; design 009: so is a card's one-click Install; lane setting-doors pick 2: so is a proposed change's one button
       stampArm(b, now);
       armed.add(b);
     }
@@ -1201,7 +1201,7 @@ export function installUserTodos(app) {
       const pv = pressVerdict({ since: grantBtn._armSince ?? null, now: performance.now() });
       if (!pv.ok) { showToast(t('That button moved under the pointer just now — read it, then press it again'), { type: 'warn' }); return; }
       grantBtn.disabled = true;
-      Promise.resolve(track(model.runAction(drawn, 'grant', { itemShown: shown }))).finally(() => { grantBtn.disabled = false; });   // r10869: the item's door asked first
+      Promise.resolve(track(model.runAction(drawn, 'grant', { itemShown: shown, alone: grantBtn.dataset.alone === '1' }))).finally(() => { grantBtn.disabled = false; });   // r10869: the item's door asked first
       return;
     }
     const propBtn = e.target.closest('.ut-action-proposal');
@@ -1219,11 +1219,11 @@ export function installUserTodos(app) {
         if (!pv.ok) { showToast(t('That Approve moved under the pointer just now — read it, then press it again'), { type: 'warn' }); return; }
       }
       propBtn.disabled = true;
-      Promise.resolve(track(model.runAction(drawn, propBtn.dataset.answer))).finally(() => { propBtn.disabled = false; });   // r10866: the proposal THIS row drew (its own shown)
+      Promise.resolve(track(model.runAction(drawn, propBtn.dataset.answer, { alone: propBtn.dataset.alone === '1' }))).finally(() => { propBtn.disabled = false; });   // row B-5418: `alone`, «only the lead» / «only this one» · r10866: the proposal THIS row drew (its own shown)
       return;
     }
     const exitBtn = e.target.closest('.ut-action-exit');
-    if (exitBtn && (exitBtn.dataset.answer === 'allow' || exitBtn.classList.contains('ut-exit-allow'))) { // lane hub-act-ask: Allow once / Always too
+    if (exitBtn && (exitBtn.dataset.answer === 'allow' || exitBtn.classList.contains('ut-exit-allow') || exitBtn.dataset.alone === '1')) { // lane hub-act-ask: Allow once / Always too
       // verify-r6 V1: an Allow that appeared or moved under the pointer a moment ago is not the one the user read
       armExitButtons();
       const pv = pressVerdict({ since: exitBtn._armSince ?? null, now: performance.now() });
@@ -1236,7 +1236,7 @@ export function installUserTodos(app) {
       // r12: a copy with no pick (the dock) shows these same words beside its answers — a press point never sends a scope it does not show
       const rec = drawn, reach = reachFor(rec);   // r10866: the ask THIS row drew (its askId)
       exitBtn.disabled = true;
-      Promise.resolve(track(model.runAction(rec, exitBtn.dataset.answer, reach ? { reach } : {}))).finally(() => { exitBtn.disabled = false; });
+      Promise.resolve(track(model.runAction(rec, exitBtn.dataset.answer, { ...(reach ? { reach } : {}), alone: exitBtn.dataset.alone === '1' }))).finally(() => { exitBtn.disabled = false; });
       return;
     }
     if (e.target.closest('.ut-done')) track(model.resolveOne(id, 'done', { shown })); // lane foryou-honest (P3-2): ONE toast with Undo for 6 s (the ↺ road)

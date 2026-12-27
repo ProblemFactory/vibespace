@@ -792,7 +792,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
    *  key-grant-everyone: every conversation here, the ones started later included) — `always` unless a card's once (a once
    *  grant to All agents is spent by the FIRST use, whoever makes it: one use, not one per conversation).
    *  `reach` (lane key-instance-scope): 'opened' (the default) | 'instance' | {taskGroups: [ids]} — PURE reachOf, refused by name. */
-  function grant(keyId, subjects, { by = 'user', mode = 'always', fromAsk = false, reach = 'opened', except = [], only = [] } = {}) {
+  function grant(keyId, subjects, { by = 'user', mode = 'always', fromAsk = false, reach = 'opened', except = [], only = [], keeps = false } = {}) {   // `keeps` (row B-5418): whoever is named may use it, and nobody of its team by it
     if (db.bad) return named('failed', unreadWords());   // r3074 (3)   // the chain's cure (C): + only (the Task Group subjects marked «仅本组»)
     const k = keyById(keyId);
     if (!k) return named('not_found');
@@ -819,7 +819,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
       // grant names no members — none ride it)
       const use0 = A.useRowForSubject(s), use1 = use0 && (/^group:/.test(s) || s === A.EVERYONE_SUBJECT) ? { ...use0, except } : use0, reachRow = A.reachRowFor(rch);
       const use = use1 && /^group:/.test(s) && Array.isArray(only) && only.map(String).includes(s) ? { ...use1, to: use1.to.map((e) => (e.kind === 'group' ? { ...e, only: true } : e)) } : use1;   // the chain's cure (C)
-      if (use) use.to = GM.toAs(use.to, by);   // (row B-2484: what a start gave says so on its entry)
+      if (use) use.to = GM.toAs(keeps ? use.to.map((e) => ({ ...e, keeps: true })) : use.to, by);   // (row B-2484: what a start gave says so on its entry)
       rows.push({ door: 'automation-key-use', resource: id, ...use });
       if (reachRow) rows.push({ door: 'automation-key-reach', resource: id, ...reachRow });
       const g = A.grantOf({ id, keyId: k.id, mode, at: t, by: String(by).slice(0, 60), spentAt: null, use: { door: 'automation-key-use', resource: id, ...use }, today: todayOf(id, k.id), reachRow: reachRow ? { door: 'automation-key-reach', resource: id, ...reachRow } : null });
@@ -1118,7 +1118,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
   /** A PERSON's answer (the cookie route): once ⇒ a once-grant spent by the waiting call(s) · always ⇒ an always-grant to
    *  the conversation · deny. `reach` (lane key-instance-scope): 'opened' (the default) | 'groups' (the caller's Task Groups
    *  — the card named them) | 'instance'. → { ok, state } | a named refusal (ask_unknown / ask_settled / ask_expired). */
-  function answer(askId, { answer: a, answeredBy = 'user', reach = 'opened' } = {}) {
+  function answer(askId, { answer: a, answeredBy = 'user', reach = 'opened', to = null } = {}) {   // `to` (row B-5418): (the conversation that asked) => whom «Always» gives the key to (src/server/team-facts.js answerTo)
     const id = String(askId || '');
     const q = asks.get(id);
     if (!q) return named(settled.get(id) === 'expired' ? 'ask_expired' : settled.has(id) ? 'ask_settled' : 'ask_unknown');
@@ -1133,13 +1133,15 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     if (rk === 'groups' && at.unreadable) return named('groups_unreadable', 'the Task Groups cannot be read right now, so the reach «its Task Groups» cannot be written — nothing was granted; the card stays');
     if (rk === 'groups' && !standing.length) return named('bad_args', 'that conversation is in no Task Group — the reach is opened or instance');
     if (vaultState() !== 'unlocked') { settle(q, 'vault_locked', { answeredBy }); return named('vault_locked'); }
-    const given = GS.answering(grantsOf(), () => grant(q.keyId, [q.subject], { by: answeredBy, mode: a === 'always' ? 'always' : 'once', fromAsk: true, reach: rk === 'groups' ? { taskGroups: standing } : rk }), { own: true }), g = given.value;
+    const whom = a === 'always' && to ? to(q.subject.slice('session:'.length), q.who) : null; if (whom && !whom.ok) return whom;   // (once is that one call's)
+    const subject = whom && whom.to.kind === 'post' ? `post:${whom.to.team}` : q.subject;
+    const given = GS.answering(grantsOf(), () => grant(q.keyId, [subject], { by: answeredBy, mode: a === 'always' ? 'always' : 'once', fromAsk: true, keeps: !!whom && whom.to.keeps === true, reach: rk === 'groups' ? { taskGroups: standing } : rk }), { own: true }), g = given.value;
     if (!g.ok) { settle(q, 'denied', { answeredBy, why: g.code }); return g; }
     const as = a === 'always' ? 'always' : 'allowed', said = { ok: true, state: as };
     settle(q, as, { answeredBy, why: 'answered', card: given.none });   // THIS card only (verify M3: another verb's card waits for its own answer)
     if (given.none) return said;
     // B-574d (主开发 r17844): the call waits for the disk (`use`, below), and its card with it, without buttons, and ends by what came of it. Not on the disk: the grant is taken back, the call is refused, nothing ran, and the card says so
-    return endsBehind(q, { as, key: q.keyId, subject: q.subject, ...((g.added || [])[0] ? { grant: g.added[0].id } : {}) }, given.landed())
+    return endsBehind(q, { as, key: q.keyId, subject, ...((g.added || [])[0] ? { grant: g.added[0].id } : {}) }, given.landed())
       .then((r) => (r.ok ? said : named('not_written', 'the storage did not write your answer (it is slow or failing), so nothing ran; the agent can ask again', { grantHalf: 'given' })));
   }
   /** the card of `q`, whose key is on its way to the disk: without buttons till then, and it ends by what came of that → `landed`'s own answer */

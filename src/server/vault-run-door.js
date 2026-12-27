@@ -165,6 +165,7 @@ const { landing, unasked } = GS;   // B-574d: a step behind the grants' landing;
 const VUG = require('../vault-use-grant.js');   // lane vault-use-grants: PURE — a standing approval's verdict and the card's words
 const SB = require('./stored-by.js');   // row B-f2ad: the one ask of the ids conversations have had, for all that an agent stores
 const PW = require('../vault-paste.js');   // lane vault-entry-description: PURE — an entry's words toward an agent (agentEntryWords: the belt)
+const TA = require('../team-answer.js');   // row B-5418: PURE — whom a lasting answer lets use an entry, where the one who asked is of a team
 const GM = require('../grant-model.js');   // lane vault-standing-request: PURE — a command token's one spelling (commandListOf / commandKeyOf)
 const DM = require('../decision-model.js');   // lane vault-use-grants (R4): PURE — the policy's spelling, its question, the threshold
 
@@ -462,6 +463,7 @@ function lowerRun(pid, by) {
   if (process.platform === 'linux') fs.readdir(`/proc/${pid}/task`, (e, tids) => { if (e) return; for (const t of tids) { const tid = Number(t); if (tid > 0 && tid !== pid) { try { os.setPriority(tid, n); } catch { } } } });
 }
 function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () => ({ ...process.env }), instanceKind = () => 'local', policy = () => null,
+  placeOf = () => null,   // row B-5418: (a conversation) → where it stands in its team (src/server/team-facts.js askerPlaceOver)
   liveOf = () => true, windows = null, runRoot = () => process.env.XDG_RUNTIME_DIR || os.tmpdir(), home = os.homedir(), tmpDir = os.tmpdir(),
   now = () => Date.now(), log = () => {}, spawnImpl = spawn, killGraceMs = KILL_GRACE_MS, pipeGraceMs = PIPE_GRACE_MS,
   scrubWorkerFile = SCRUB_WORKER_FILE, scrubSteps = null, scrubSilenceMs = SCRUB_SILENCE_MS,   // THE SCAN OFF THE LOOP: the worker, its planted figures and its silence bound (a suite's seams — the product keeps the file, the module's figures and 10 s)
@@ -1921,7 +1923,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     });
   }
   /** A PERSON's answer (src/routes/vault.js: people only; «always» needs this page's 验证是你 window — `reauthed`). */
-  function answer(askId, { answer: a, ttl = VR.ALWAYS_DEFAULT, reauthed = false, by = 'user', person = false } = {}) {
+  function answer(askId, { answer: a, ttl = VR.ALWAYS_DEFAULT, reauthed = false, by = 'user', person = false, to = null } = {}) {   // `to` (row B-5418): (the conversation that asked) => whom «Always» lets use it (src/server/team-facts.js answerTo)
     const id = String(askId || '');
     const q = asks.get(id);
     const mark = () => (person ? { decidedBy: 'person', decidedAt: now() } : null);   // r3: the person verdict's mark (the route's `person`)
@@ -1954,11 +1956,12 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
       // partial failure (standOpen). lane vault-standing-request: «Always (this command)» writes the COMMAND SHAPE (no host can
       // be read) with no end; either way the member says it came from a card.
       const write = byCommand ? { commands: [q.command], until: null, source: 'card' } : { hosts: q.hosts, until, tool: q.tool, source: 'card' };
+      const whom = whomOf(q.conv, q.who, to); if (!whom.ok) return whom;   // who leads its team moved since the card was drawn: nothing is written, the card stays
       // r4 (B — the acceptance P1: two live cards drawn while nothing was held, both «Always» ⇒ the second replaced the first
       // unnamed): THE CARD SAYS WHAT THE ROW WILL BE, AT THE PRESS — this very write's change NOW (every entry) against the words
       // the card was drawn with; another ⇒ nothing is written, the card is drawn again and the owner answers again
-      if (q.plan && q.plan.sig != null) { const nowChanges = changesOf(q.conv, q.entries, write); if (changeSigOf(nowChanges) !== q.plan.sig) return redrawRun(q, { always: nowChanges, ms: byCommand ? null : ms == null ? null : ms }); }
-      so = standOpen(q.entries, { kind: 'conversation', key: q.conv, name: q.who }, write, by);   // r4: each scope it names is added, or replaced when held with another end / ended (the card said so) — no other scope moves
+      if (q.plan && q.plan.sig != null) { const nowChanges = changesOf(q.conv, q.entries, write, whom); if (changeSigOf(nowChanges) !== q.plan.sig) return redrawRun(q, { always: nowChanges, ms: byCommand ? null : ms == null ? null : ms }); }
+      so = standOpen(q.entries, holderOf(whom), write, by);   // r4: each scope it names is added, or replaced when held with another end / ended (the card said so) — no other scope moves
       if (!so.ok && so.judged) { settle(q, 'denied', so.why); return so.judged; }
       { const h = heldIn(so); if (h) return h; }   // 主开发 r3147 (2): the hold, by code or cause ⇒ the card stays open to press again (never «denied»)
       if (!so.ok) { settle(q, 'denied', so.code); return { ok: false, code: so.code, ...(so.failed ? { failed: so.failed } : {}) }; }
@@ -2443,9 +2446,9 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
   // very write it makes — another signature ⇒ nothing is written, the card is drawn again with the words of now (redrawRun /
   // redrawRequest: `ask_redrawn`) and the owner answers again (what you approve is what runs).
   // → [{id, kind, key, scope, was, expired}] (one per replaced scope, every entry).
-  function changesOf(conv, ids, write) {
+  function changesOf(conv, ids, write, whom = null) {   // `whom`: whom this press gives it to, else what a card drawn now would
     if (!useGrants || !conv || !write) return [];
-    const principal = { kind: 'conversation', key: String(conv) };
+    const principal = write.window ? { kind: 'conversation', key: String(conv) } : holderOf(whom || whomOf(conv));   // (an hour is that conversation's own)
     const out = [];
     for (const id of ids) {
       let j = null;
@@ -2455,6 +2458,9 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     }
     return out.sort((x, y) => (`${x.id}\n${x.key}` < `${y.id}\n${y.key}` ? -1 : 1));
   }
+  /** row B-5418: WHOM A LASTING ANSWER LETS USE AN ENTRY (src/team-answer.js given): whoever leads, where the lead of a team asked; the conversation itself anywhere else. `for`: that conversation, whose exception the press lifts */
+  const whomOf = (conv, who = null, to = null) => (typeof to === 'function' ? to(String(conv), who) : TA.given({ key: conv, name: who, now: placeOf(String(conv)) }));
+  const holderOf = (whom) => ({ ...whom.to, for: whom.for });
   const changeSigOf = (list) => JSON.stringify((list || []).map((c) => [c.id, c.kind, c.key, c.was, !!c.expired]));
   /** r4 (D): the audit line's record of what a write DID (standOpen's per-entry `changes` from the ONE writer): per entry, the
    *  scopes it added (+ their end), replaced (+ the old end, the new end, whether the old one had ended) and pruned — scope
@@ -2616,7 +2622,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     }
     if (!gh.length && !token) return named('scope_required');
     const who = String(VB.actorName(caller.name, 'a conversation')).slice(0, 80);
-    const principal = { kind: 'conversation', key: caller.conversationId, name: who };
+    const principal = holderOf(whomOf(caller.conversationId, who));
     const grant = { hosts: gh, commands: token ? [token] : null, until: null, tool: tl, source: 'request' };   // r3/r3b: it replaces a member with an end — never widens it
     // r2 (MAJOR 1): THE OWNER'S ROW RULES — the ONE validator setRow / addMember read (useGrants.judgeMember) judges the row this
     // Allow would write BEFORE the card is filed: a row the owner could not save is never asked for, never written
@@ -2674,7 +2680,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
    *  closed entry for a conversation — the per-row switch's job — so it needs the switch's 验证是你 (`reauthed`: this page's
    *  window, the second password again; the review: a click alone is a header a local process can forge on a hub with no
    *  sign-in); Deny stays a click. */
-  function answerRequest(askId, { answer: a, reauthed = false, by = 'user', person = false } = {}) {
+  function answerRequest(askId, { answer: a, reauthed = false, by = 'user', person = false, to = null } = {}) {   // `to` (row B-5418): as `answer`'s
     const id = String(askId || '');
     const q = requests.get(id);
     if (!q) return { ok: false, code: settled.has(id) ? 'ask_settled' : 'ask_unknown' };
@@ -2703,13 +2709,14 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
       // r4 (B — the acceptance P2: a standing card filed while nothing was held, a 30-day «Always» landed, the Allow then dropped
       // it unnamed): THE CARD SAYS WHAT THE ROW WILL BE, AT THE PRESS — the change this very write makes NOW against the words
       // the card was drawn with; another ⇒ nothing is written, the card is drawn again with the words of now
-      const nowChanges = changesOf(q.conv, [q.id], grant);
+      const whom = whomOf(q.conv, q.who, to); if (!whom.ok) return whom;
+      const nowChanges = changesOf(q.conv, [q.id], grant, whom);
       if (changeSigOf(nowChanges) !== q.changeSig) return redrawRequest(q, nowChanges);
-      const so = standOpen([q.id], { kind: 'conversation', key: q.conv, name: q.who }, grant, said.by, () => requests.get(q.askId) === q);
+      const so = standOpen([q.id], holderOf(whom), grant, said.by, () => requests.get(q.askId) === q);
       if (!so.ok && so.judged) { settleRequest(q, 'denied', so.why); return so.judged; }
       { const h = heldIn(so); if (h) return h; }   // 主开发 r3147 (2): held, by code or cause ⇒ the request stays open to press again after the lift (the agent is never told «denied»)
       if (!so.ok) { settleRequest(q, 'denied', so.code); return { ok: false, code: so.code, ...(so.failed ? { failed: so.failed } : {}) }; }
-      const pk = GM.principalKey(GM.bareOf({ kind: 'conversation', key: q.conv })), end = () => {
+      const pk = GM.principalKey(GM.bareOf(whom.to)), end = () => {
       try { alwaysTakenBack(String(q.id), 'revoked', pk); } catch { }   // (r1834's third read) a standing Allow may move a card's end on its hosts: that card says «replaced»
       audit('vault-grant', { ...said, answer: 'standing', grants: so.grants, ...(q.hosts.length ? { hosts: q.hosts } : {}), ...(q.commandWords ? { command: q.commandWords } : {}), changes: auditChangesOf(so.changes) });   // r4 (D): what the write added, replaced and ended — the write's own result, never the card's guess
       endInFlight(q.scope, q.id);

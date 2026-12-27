@@ -66,7 +66,7 @@ function askPageView(item, { vaultState = null } = {}) {
 // refusal, its row redrawn with the longer words.
 // the files a row's draw reads an item in (the census's list — test-inbox-reply §12)
 const ROW_SHOWN_DRAWS = Object.freeze(['src/lib/user-todos-row.js', 'src/lib/user-todos-panel.js', 'src/lib/user-todos-actions.js', 'src/lib/user-todos-layout.js', 'src/lib/inbox-window.js',
-  'src/lib/inbox-window-layout.js', 'src/lib/chat-needs-card.js', 'src/lib/vault-window.js', 'src/foryou-actions.js', 'src/ask-options.js', 'src/attention-model.js']);
+  'src/lib/inbox-window-layout.js', 'src/lib/chat-needs-card.js', 'src/lib/vault-window.js', 'src/foryou-actions.js', 'src/ask-options.js', 'src/attention-model.js', 'src/team-answer.js']);
 const ROW_SHOWN_FIELDS = Object.freeze(['id', 'status', 'createdAt', 'text', 'detail', 'i18n', 'options', 'action', 'card', 'facts', 'artifacts', 'kind', 'open', 'clearedAt', 'about', 'cwd', 'hostId']);
 const ROW_SHOWN_OUTSIDE = Object.freeze({
   reasks: 'the same words asked again: the question did not move (r10866 bound)',
@@ -74,6 +74,7 @@ const ROW_SHOWN_OUTSIDE = Object.freeze({
   urgency: 'where the row stands in the tray, not what it says (r10866 bound)',
   expiresAt: 'its end time; an item that ended is its status (r10866 bound)',
   judged: 'the judge\'s rank: the order of the rows, not their words',
+  team: 'where in its team the one who asks stands (row B-5418): worked out as the list is sent, never the item\'s own; a press carries what the card said of it, and the hub refuses it by name where that moved (src/team-answer.js place_moved)',
   sessionKey: 'the conversation it belongs to: an item never moves to another under its id (the store files by it)',
   sessionName: 'the conversation\'s name frozen at file time: a re-file never moves it',   // ui-words: not a head — the census's reason a field is outside the digest
   origin: 'its producer: kept on a re-file (the store sets it only when absent)',

@@ -26,6 +26,7 @@ const OAUTH_DOORS = require('../server/oauth-doors.js'); // lane voice-p1-oauth-
 const express = require('express');
 const { contentDisposition } = require('../file-disposition.js');   // lane-raw-filename: THE Content-Disposition builder
 const { fileReader } = require('../server/file-reply.js');   // r11123: THE train's one reader of a file into a reply — a refusal carries no header of the body it did not send
+const { answerTo } = require('../server/team-facts.js');   // row B-5418: whom an answer gives the right to, where the one who asked is of a team
 const { personVerdict } = require('./vault.js');   // lane wake-approve-card: THE person verdict (a request is decided by a click)
 const { pressOfReq } = require('./vault.js');   // row B-1bcc: whose act a page's request is on another machine
 const { deliveryModeOf, grainStamp } = require('../channel-filter.js');   // lane wake-approve-card r2: THE one reader of a watcher row's delivery
@@ -1463,6 +1464,7 @@ function answer3Status(r) {
   return code === 'not-found' ? 404
     : code === 'send-not-available' || code === 'bad-state' || code === 'rest-not-sent' || code === 'rest-already' || code === 'rest-nothing-left' || code === 'rest-files-gone' || code === 'reconcile-not-available' || code === 'wake-count-mismatch' || code === 'changed-since-shown' || code === 'page-outdated' || code === 'mentions-changed' || code === 'topic-forbidden' || code === 'not-in-effect' || code === 'rule-gone' || code === 'except_conflicts' || code === 'except_unnamed' || code === 'expired' || code === 'placement-not-offered' ? 409   // r4: `expired` = a wake ask past its end (its `expiredAt` rides the answer); lane held-except-doors r2: an Approve's grant refused by the ONE writer — by name, never a 500 (r12: these two sit BEFORE `expired` — test-wake-approve-card pins the text from `expired` to the 409 as ONE literal, exactly once, and its RED control cuts it; test-channel-placement pins the last code)
     : code === 'rate-floor' ? 429
+    : code === 'place_moved' ? 409 : code === 'place_unread' ? 503   // row B-5418: an answer to one of a team (src/team-answer.js)
     : code === 'saved-messages-unread' || code === 'grants-unread' ? 503   // row B-88b4: an Approve while who may use what cannot be read   // B-54e3: a send whose answered message could not be read — nothing was created or sent, the next press asks again
     : code === 'bad-proposal' || code === 'bad-policy' || code === 'bad-grant' || code === 'bad-request' || code === 'watcher-needs-access' ? 400   // row B-88b4: an Approve of a watch whose agent has no access there now (it was 500)
     : code === 'failed' || code === 'unknown' ? 502 : 500;
@@ -1629,7 +1631,7 @@ router.post('/api/channels/reach-requests/:id/:verdict', async (req, res) => {
     const press = pressOf(req);   // a held digest's Deliver is a turn a person asked for: it rides this press (SPEND_REASONS held-deliver)
     const v = req.params.verdict;
     if (v !== 'approve' && v !== 'deny') return bad(res, 400, 'verdict must be approve or deny', { code: 'bad-request' });
-    answer3(res, await engine().decideRequest(req.params.id, v === 'approve', 'user', { person: true, pressed: press }));   // r2: the record carries the verdict's mark (decidedBy 'person')
+    answer3(res, await engine().decideRequest(req.params.id, v === 'approve', 'user', { person: true, pressed: press, to: answerTo(req) }));   // r2: the record carries the verdict's mark (decidedBy 'person')
   } catch (e) { fail(res, e); }
 });
 

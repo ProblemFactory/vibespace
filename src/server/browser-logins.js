@@ -1206,7 +1206,7 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
   function resourceFor(name, scope) { const p = BL.parseName(name); if (scope === 'any-site') return '*'; if (!p) return null; return scope === 'any-account' ? `${p.origin}#*` : `${p.origin}#${p.user}`; }
   /** ONE subject given by name; `except`, where it is sent, is the row's whole list of exceptions: saved over the one its page read (row B-708a: `base`, that row's stamp; the answer's `stamp` is
    *  the next one's base). A body that says no base may add an exception and drops none but the subject it names. */
-  function grant(name, scope, subject, { by = 'user', except = undefined, base = undefined } = {}) {
+  function grant(name, scope, subject, { by = 'user', except = undefined, base = undefined, keeps = false, lifts = null } = {}) {   // row B-5418: `keeps`, whoever is named may use it and nobody of its team by it · `lifts`, the conversation that asked, where its place in a team gets it
     const resource = resourceFor(name, scope);
     if (!resource || !BL.resourceOk(resource)) return named('bad_resource', 'a login and a scope: this-account, any-account or any-site');
     const p = subject === 'everyone' ? { kind: 'everyone' } : GM.fromSubject(subject);
@@ -1224,18 +1224,19 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
     const [row] = g.rowsFor(BL.DOOR, resource);
     const cur = row ? GM.publicRow(row) : { to: [], except: [] };
     if (cur.unknown) return named('unknown_shape', cur.why || 'that grant row could not be read');
-    const key = GM.principalKey(p);
-    const has = (cur.to || []).some((e) => GM.principalKey(e) === key);
-    const over = LS.baseVerdict({ base, now: rowStamp(row), gives: () => (exceptList ? (cur.except || []).map((e) => GM.principalKey(e)).filter((k) => k !== key && !exceptList.some((e) => GM.principalKey(e) === k)) : []) });
+    if (keeps) p.keeps = true;
+    const key = GM.principalKey(p), comes = [key, ...(lifts ? [GM.principalKey({ kind: 'conversation', key: String(lifts) })] : [])];
+    const stands = (cur.to || []).find((e) => GM.principalKey(e) === key), has = !!stands && !(keeps && !stands.keeps);   // (what was let to one alone stays so: another answer of that kind does not open it to its team)
+    const over = LS.baseVerdict({ base, now: rowStamp(row), gives: () => (exceptList ? (cur.except || []).map((e) => GM.principalKey(e)).filter((k) => !comes.includes(k) && !exceptList.some((e) => GM.principalKey(e) === k)) : []) });
     if (!over.ok) { const { ok, code, ...facts } = over; return named(code, LS.WORDS[code], facts); }
-    if (has && !exceptList) { g.asItStands?.(BL.DOOR, resource); return { ok: true, resource, already: true, stamp: rowStamp(row) }; }   // (B-574d: its coming may be on its way to the disk yet: whoever asks hears of that)
-    const nextExcept = exceptList ? exceptList.filter((e) => GM.principalKey(e) !== key) : (cur.except || []).filter((e) => GM.principalKey(e) !== key);
+    if (has && !exceptList && !(cur.except || []).some((e) => comes.includes(GM.principalKey(e)))) { g.asItStands?.(BL.DOOR, resource); return { ok: true, resource, already: true, stamp: rowStamp(row) }; }   // (B-574d: its coming may be on its way to the disk yet: whoever asks hears of that)
+    const nextExcept = exceptList ? exceptList.filter((e) => GM.principalKey(e) !== key) : (cur.except || []).filter((e) => !comes.includes(GM.principalKey(e)));
     // whoever is left out from now on has no line of their own beside it (row B-708a): «Everyone, and X» saved as «Everyone except X» is one write, and the store refuses a row that names X in both
     // the store MERGES `except` on a write: what leaves the list is named (`removeExcept`) — the new principal itself, and every exception
     // the person took out of «除了»
     const nextKeys = new Set(nextExcept.map((e) => GM.principalKey(e)));
-    const removeExcept = [...new Set([...(has ? [] : [key]), ...(cur.except || []).map((e) => GM.principalKey(e)).filter((k) => !nextKeys.has(k))])];
-    const w = g.set(BL.DOOR, resource, { to: [...(cur.to || []), ...(has ? [] : [p])].filter((e) => !nextKeys.has(GM.principalKey(e))), except: nextExcept, ...(removeExcept.length ? { removeExcept } : {}) }, by);
+    const removeExcept = [...new Set([...(has ? [] : comes), ...(cur.except || []).map((e) => GM.principalKey(e)).filter((k) => !nextKeys.has(k))])];
+    const w = g.set(BL.DOOR, resource, { to: [...(cur.to || []).filter((e) => has || e !== stands), ...(has ? [] : [p])].filter((e) => !nextKeys.has(GM.principalKey(e))), except: nextExcept, ...(removeExcept.length ? { removeExcept } : {}) }, by);
     return w && w.ok ? { ok: true, resource, stamp: rowStamp(w.row) } : named((w && w.code) || 'not_written', (w && w.error) || 'not written');
   }
   /** how many rows of the logins of this site name that principal (a start asks it of a press whose grant was on its way to the disk) → a number | null: the grants cannot be read, so nothing says it */

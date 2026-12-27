@@ -326,8 +326,8 @@ function create({ grants = null, dataDir = null, now = () => Date.now() } = {}) 
     if (!p) return null;
     return { ...p, authority: r.authority === 'send' ? 'send' : 'draft', ...(Number(r.createdAt) ? { at: Number(r.createdAt) } : {}), ...(typeof r.createdBy === 'string' && r.createdBy ? { by: r.createdBy.slice(0, 64) } : {}) };
   };
-  const entryOfLevel = (g) => {
-    const p = GM.fromChannelPrincipal(g && g.principal);
+  const entryOfLevel = (g, whom = null) => {   // `whom`: a principal in the grants' own words, where the channels have none for it (a place in a team, row B-5418)
+    const p = whom || GM.fromChannelPrincipal(g && g.principal);
     if (!p || !['visible', 'requestable'].includes(g.level)) return null;
     return { ...p, level: g.level, ...(Number(g.at) ? { at: Number(g.at) } : {}), ...(typeof g.by === 'string' && g.by ? { by: g.by.slice(0, 64) } : {}) };
   };
@@ -512,16 +512,16 @@ function create({ grants = null, dataDir = null, now = () => Date.now() } = {}) 
     return { ok: true, changed: [], refused };
   }
   /** One principal's row in a conversation's `#user` / `#request` row (null level ⇒ removed). */
-  function setLevel(res, principal, level, { at = null, by = 'user' } = {}) {
+  function setLevel(res, principal, level, { at = null, by = 'user', whom = null } = {}) {   // `whom` (row B-5418): who gets it, where that is the place in a team of the conversation `principal` that asked
     const s = S();
     if (!s) return { ok: false, code: 'store_unreadable', error: 'the grants store is not available — nothing was written' };
     const r = rowOf(DOORS.reach, res);
     if (r.unreadable || r.unknown) return { ok: false, code: 'store_unreadable', error: 'this conversation\'s reach rows cannot be read — nothing was written' };
-    const k = pkOf(principal);
+    const own = pkOf(principal), k = whom ? GM.principalKey(whom) : own;
     const rest = r.to.filter((e) => GM.principalKey(e) !== k);
-    const add = level ? entryOfLevel({ principal, level, at, by }) : null;
-    const up = add ? r.except.filter((e) => GM.principalKey(e) === k) : [];   // lane held-except-doors r2: granted by itself ⇒ its own exception lifted, by name
-    return s.set(DOORS.reach, res, { to: add ? [...rest, add] : rest, except: r.except.filter((e) => !up.includes(e)), removeExcept: up.map((e) => GM.principalKey(e)) }, by);
+    const add = level ? entryOfLevel({ principal, level, at, by }, whom) : null;
+    const up = add ? r.except.filter((e) => [k, own].includes(GM.principalKey(e))) : [];   // lane held-except-doors r2: granted by itself ⇒ its own exception lifted, by name
+    return s.set(DOORS.reach, res, { to: add ? [...rest, add] : rest, except: r.except.filter((e) => !up.includes(e)), removeExcept: up.map((e) => GM.principalKey(e)), ...(whom && !add ? { removePlaces: [k] } : {}) }, by);
   }
   /** A credential's whole tier list (`rows` in channel-acl's api shape). lane held-except-doors: the exceptions are kept with
    *  no Task Group / All agents left (they hold again when one is given back); `removeExcept` names the ones the Save takes away. */

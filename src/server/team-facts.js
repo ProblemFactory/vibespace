@@ -4,7 +4,8 @@
  * copied. HELD UNREAD, the answer is that nobody can say, never «no team»: a key would else end a team's member in that minute.
  * A team is told by its id alone: whoever asks here is in most cases not of it, and a group's title is told to its own members.
  */
-const { conversationOf } = require('../task-membership.js');
+const { conversationOf, sameConversation } = require('../task-membership.js');
+const TA = require('../team-answer.js');
 const RIGHTS = require('../team-rights.js');
 const { mayShare } = require('../team-record.js');
 const CF = require('../caller-facts.js');
@@ -56,4 +57,14 @@ function placesOver({ tasks, sessions, statusKey, ended = require('./mounts-plug
     };
   };
 }
-module.exports = { teamOfOver, teamsOver, placesOver };
+/** …AND WHERE IN ITS TEAM STANDS THE ONE WHO ASKS THE PERSON FOR A RIGHT (src/team-answer.js) → (its session key or id) => { team, title, lead } | null: it is in none | undefined: the Task Groups are not read, so nobody can say */
+function askerPlaceOver(getTasks) {
+  return (key) => {
+    const tk = getTasks(); if (!tk || tk.isHeldUnread()) return undefined;
+    const team = tk.teamsWith(key)[0]; if (!team) return null;
+    const { lead } = tk.ledOf(team); return { team, title: String(tk.get(team).title || ''), lead: !!lead && sameConversation(lead, key) };
+  };
+}
+/** WHOM A PERSON'S ANSWER GIVES A RIGHT TO, as a route hands it to the door that writes it → (key, name) => src/team-answer.js given, by what the page said and where the one who asked stands now (`app.locals.teamPlace`) */
+const answerTo = (req) => { const at = req.app && req.app.locals ? req.app.locals.teamPlace : null, said = TA.saidIn(req.body); return (key, name = null) => TA.given({ key, name, now: typeof at === 'function' ? at(key) : undefined, ...said }); };
+module.exports = { teamOfOver, teamsOver, placesOver, askerPlaceOver, answerTo };

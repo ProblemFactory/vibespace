@@ -6130,6 +6130,7 @@ label.mounts-conf-row { display: flex; flex-direction: row; align-items: center;
   :is(#user-todos-popup, .ut-mini-popover, .cn-card, #phone-home) .ut-item .ut-opt, .iw .iw-opt { max-width: 100%; padding: 10px 14px; font-size: 15px !important; line-height: 1.35; white-space: normal; overflow-wrap: break-word; text-align: left; border-radius: 14px; } /* THE OPTIONS LAW: whole, never clamped */
   :is(#user-todos-popup, .ut-mini-popover, .cn-card, #phone-home) .ut-item .ut-actions { order: 2; float: none; width: 100%; margin: 8px 0 0; display: flex; gap: 6px; opacity: 1; }
   :is(#user-todos-popup, .ut-mini-popover, .cn-card, #phone-home) .ut-item .ut-reply { order: 3; }
+  :is(#user-todos-popup, .ut-mini-popover, .cn-card, #phone-home) .ut-item .ut-team-line { font-size: 14px; }
   :is(#user-todos-popup, .ut-mini-popover, .cn-card, #phone-home) .ut-item .ut-actions > .ut-act, .chat-attn-dock .ut-item .ut-actions > .ut-act { flex: 1 1 0; width: auto; height: auto; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 4px 2px; font-size: 16px !important; line-height: 1; }
   :is(#user-todos-popup, .ut-mini-popover, .cn-card, #phone-home) .ut-item .ut-actions > .ut-act[data-label]::after, .chat-attn-dock .ut-item .ut-actions > .ut-act[data-label]::after { content: attr(data-label); font-size: 14px; line-height: 1.2; white-space: nowrap; }
   /* row B-1c52 (a phone's picture, ja): a closer that says a whole sentence, «Stop reminding (the conversation stays paused)», wraps inside its button; on one line it ran out of the screen */
@@ -9863,7 +9864,12 @@ button.mounts-exit-door.mounts-exit-door-open { border-color: var(--accent); }
 .ut-decide-ico { display: inline-flex; flex: none; }
 .ut-decide-ico svg { width: 12px; height: 12px; display: block; }
 .ut-action-grant { width: auto; padding: 0 8px; font-size: 11px; font-weight: 600; border-radius: var(--radius-sm); } /* lane controls-that-lie: the GRANT an ask names — a WORDED button on the 24 px .ut-act icon box, its own width (the exit ask's rule); a long profile label wraps */
-.ut-grant-answer .ut-action-grant { height: auto; min-height: 24px; min-width: 64px; white-space: normal; overflow-wrap: anywhere; text-align: start; background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+/* row B-5418: one of a team asks — beside the answer that lasts the same one for nobody else of its team (.ut-team-alone, no accent), and under the answers one line of what the first of the two opens */
+.ut-exit-answer:has(> .ut-team-line) { flex-wrap: wrap; }
+.ut-team-line { flex: 1 1 100%; min-width: 0; font-size: 11px; line-height: 1.4; color: var(--text-secondary); overflow-wrap: anywhere; }
+.iw-actions .ut-team-line { font-size: 12px; }
+.ut-exit-answer .ut-act.ut-team-alone { color: var(--text); background: transparent; border: 1px solid var(--border); }
+.ut-grant-answer .ut-action-grant:not(.ut-team-alone) { height: auto; min-height: 24px; min-width: 64px; white-space: normal; overflow-wrap: anywhere; text-align: start; background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
 /* lane setting-doors pick 2: AN ASK THAT PROPOSES ONE CHANGE OF ONE SETTING — one box: the row's label and its door, the value NOW
    (a value that moved since the ask in the warning accent), the proposal with its «until», a standing hold, the ask's age, then
    ONE worded press (the grant's shape) or why there is none. Theme vars only. */

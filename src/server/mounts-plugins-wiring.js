@@ -424,10 +424,14 @@ const signInNotice = require('./sign-in-notice.js').create({ userTodos, grants: 
 require('../routes/sign-in-notice.js').register(app, { engine: signInNotice, activeSessions, log: (m) => console.log(m),
   machineOf: (s) => require('./sign-in-notice.js').machineNameOf(vaultHostOf(s && s.host) || (s && s._dialDeviceId ? vaultHostOf('dial-' + s._dialDeviceId) : null)) });   // B-1bdf unit 2a: a paired conversation's machine, by its NAME (never its address: r9243 (6))
 // row B-0b2c: the windows that run now and the conversation each shows (null: a fork that waits for its first message has none of its own; a tmux view is none), each window by the name its own asks carry (once its chat was cleared it has another) — for whom an answer of the owner's is, at the two doors that ask
+// row B-5418: where in its team the one who asks the person for a right stands: whom an answer that lasts gives it to (src/team-answer.js), at each of the doors
+app.locals.teamPlace = require('./team-facts.js').askerPlaceOver(() => getTasks && getTasks());
+if (userTodos && typeof userTodos.setTeams === 'function') userTodos.setTeams(app.locals.teamPlace);
 const windowsNow = () => [...activeSessions].filter(([, s]) => s && !s.isTmuxView).map(([id, s]) => ({ scope: require('../window-standing.js').windowScope(s, String(s._webuiId || id)), conv: require('../claude-lock-capture.js').addressableId(s), program: s.backend || 'claude' }));
 const vaultRun = require('./vault-run-door.js').create({ dataDir: path.join(rootDir, 'data'), vault, sources: vaultSources, userTodos, log: (m) => console.log(`[vault-run] ${m}`),
   spawnPriority: () => require('./spawn-priority.js').priorityFor({ serverSetting, local: true, log: console }),   // B-7f18: a run's command starts below the hub, as a conversation does (the setting read per run)
   namesNow: (list) => openedNamesNow.owners(list),   // row B-c902: whose an agent's entry is by now (asked at a run, long after this start)
+  placeOf: (key) => app.locals.teamPlace(key),   // row B-5418: the lead of a team asks for its place
   useGrants: vaultUseGrants, useFacts: vaultUseFacts, groupNameOf: (id) => { const tk = getTasks && getTasks(); return tk ? tk.lineageNameOf(id) : null; },
   notice: (key, text, o) => (typeof serverNotice === 'function' ? serverNotice(key, text, o) : 0),   // lane vault-standing-request r7: a run the 1-hour window let through pops ONE notice on every open client (never filed in For you)
   // lane vault-use-grants (R4, default OFF): the policy judge = the ONE decisions caller (decision-engine judge, use vault-use-policy —

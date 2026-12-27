@@ -36,6 +36,7 @@ import { movedLine, controlKey, paintWorking } from './user-todos-row.js'; // r1
 import { reconcileKeyed, agoText, expiresText, statusWords, resolvedByText, endCodeOf, appCardHtml, askChipEls, linkifyInto, plainOf, grantAskOf, proposalCardOf, proposalCardEls, optionWords, wordsHtml, runFactsHtml, apiMoreHtml, armDeadlines, hubNow, hubClock, settingCardOf, settingCardEls, patchSettingVolatile } from './user-todos-row.js'; // THE keyed reconciler + the row words (r7: the run card's facts, its deadline's ticker)
 import { apiTechInItem } from './channel-api-card-view.js'; // row B-46db: a raw-API item's fold draws the call's own card when it is opened
 import { TABS, nextSelection, holdSelection, paneMode, scopeRows, rowPreview, itemView, readOnSight, NOTICE_READ_MS } from './inbox-window-layout.js'; // PURE: the window's rules (test-inbox-window-model)
+import { wordsOf as teamWordsOf } from '../team-answer.js'; // PURE (CJS, row B-5418): one of a team asks — whom its lasting answer gives the right to
 import { closersOf, doorOf, isDecisionRow, runCardOf, deadlineOf, factsDroppedWords, CHECK_AGAIN_TYPES, ROW_OF as FY_ROW, isParkedAsk, verbsOf, savingWords } from '../foryou-actions.js';
 import { needLine } from './need-line.js'; // lane ui-needs-a-button: a sentence that says something is needed carries its door on its line // PURE (lane wake-approve-card r2): a decision row's two verbs, no generic closer; r3: a pointer's one closer, Hide
 import { fyLinkMenu } from './internal-link-door.js'; // lane login-request-card piece 1: a link of the scheme in an item's words — «Go» · «Copy link»
@@ -442,7 +443,16 @@ export function openInboxWindow(app, { itemId = null, sessionKey = null, scope: 
     more: () => actBtn('more', null, '⋯', t('More')),
     'app-reject': () => actBtn('app-reject', UI_ICONS.close, t('Not now'), t('Not now'), 'iw-act-exit'),
   };
-  const viewOf = (it, e) => itemView(it, { buttonsOf,   // lane queued-is-not-woke: a row's declared buttons (the layout imports nothing)
+  const LASTING_ACTS = ['browser-grant', 'auto-always', 'shape-always', 'grant-standing', 'proposal-approve'];
+  /** row B-5418: AN ACT AS IT STANDS WHERE ONE OF A TEAM ASKS: the answer that lasts is named for whoever gets it, and `<act>-alone` is «Only the lead» / «Only this one» (the layout puts it there) */
+  const actEl = (a, it) => {
+    const w = teamWordsOf(it);
+    if (a.endsWith('-alone')) return actBtn(a, null, t(w.alone.key), t(w.hint.key), 'iw-act-exit');
+    const b = (ACT[a] || ((x) => btnAct(a, x)))(it);
+    if (w && w.allow && LASTING_ACTS.includes(a)) { b.querySelector('.iw-act-label').textContent = t(w.allow.key, w.allow.params); b.title = t(w.line.key); }
+    return b;
+  };
+  const viewOf = (it, e) => itemView(it, { buttonsOf, team: teamWordsOf(it),   // lane queued-is-not-woke: a row's declared buttons (the layout imports nothing)
     settingAsk: (() => { const sc = settingCardOf(it, t); return sc ? { press: !!sc.button } : null; })(),   // lane setting-doors pick 2: the press only while THE verdict against the value NOW allows it
     proposalAsk: (() => { const pc = proposalCardOf(it, t); return pc ? { end: pc.end } : null; })(),   // lane login-request-card (piece 3b): the card's kind
     t, words: it.card && it.action && it.action.type === 'app-install' ? cardWords(it.card, t, resolveLang()).title : (runCardOf(it, { t }) || { headline: model.wordsOf(it) }).headline, detail: model.detailOf(it), options: model.optionsFor(it), replyOpen: st.replyOpen === it.id, name: model.nameFor(it.sessionKey, [it]),
@@ -577,7 +587,7 @@ export function openInboxWindow(app, { itemId = null, sessionKey = null, scope: 
     const run = card ? null : runCardOf(it, { t }); // r7: the run card's FACTS (a record without them: its prose, as before)
     const dropped = card || run ? null : factsDroppedWords(it, { t }); // r9: facts the store dropped — one line above the text
     const more = card || run ? '' : apiMoreHtml(it, t); // row B-60d4: a storage's command — what is cut, by number, and its lines
-    const detailSig = card ? 'card\u0000' + (v.resolved ? 'r' : 'o') + JSON.stringify(card) : run ? 'run\u0000' + (v.resolved ? 'r' : 'o') + (it.action && it.action.late ? 'l' : '') + JSON.stringify(it.facts) : (plain ? 'cmd\u0000' : 'txt\u0000') + v.detail + (dropped ? '\u0000' + dropped : '') + (more ? '\u0000' + more : '');
+    const detailSig = card ? 'card\u0000' + (v.resolved ? 'r' : 'o') + JSON.stringify(card) : run ? 'run\u0000' + (v.resolved ? 'r' : 'o') + (it.action && it.action.late ? 'l' : '') + JSON.stringify(it.facts) + JSON.stringify(teamWordsOf(it)) : (plain ? 'cmd\u0000' : 'txt\u0000') + v.detail + (dropped ? '\u0000' + dropped : '') + (more ? '\u0000' + more : '');
     if (run && c.sig.detail !== detailSig) { c.detail.innerHTML = runFactsHtml(it, t, { buttons: false }); c.detail.style.display = ''; c.sig.detail = detailSig; } // r7: its answers are this pane's action row; the masking sentence is in its fold
     if (c.sig.detail !== detailSig) {
       if (card) { c.detail.innerHTML = appCardHtml(it, t, { lang: resolveLang(), resolved: v.resolved, buttons: false }); c.detail.style.display = ''; }
@@ -631,14 +641,15 @@ export function openInboxWindow(app, { itemId = null, sessionKey = null, scope: 
     // r7: beside a run card's missing «Always», why it is not offered (the model's words, in the answers' row)
     const hint = run && !v.resolved && acts.includes('hub-once') && (!acts.includes('shape-always') || (it && it.action && it.action.command)) ? run.always.hint : null;   // lane vault-standing-request: «Always (this command)» keeps its plain words
     const whint = run && !v.resolved && acts.includes('shape-window') && run.window && run.window.hint ? run.window.hint : run && !v.resolved && run.window && run.window.excepted ? run.window.excepted : null;   // r7: «Allow for 1 hour»'s own words; r8: or why it is not offered (除了)
-    const actSig = acts.join(',') + '\u0000' + JSON.stringify(hint) + '\u0000' + JSON.stringify(whint) + '\u0000' + scSig + '\u0000' + savingWords(it, t);   // lane setting-doors pick 2: the press's words follow the value NOW
+    const actSig = acts.join(',') + '\u0000' + JSON.stringify(hint) + '\u0000' + JSON.stringify(whint) + '\u0000' + scSig + '\u0000' + savingWords(it, t) + '\u0000' + JSON.stringify(teamWordsOf(it));   // lane setting-doors pick 2: the press's words follow the value NOW
     if (c.sig.actions !== actSig) {
-      c.actions.replaceChildren(...acts.map((a) => (ACT[a] || ((x) => btnAct(a, x)))(it)));
+      c.actions.replaceChildren(...acts.map((a) => actEl(a, it)));
       if (!v.resolved && savingWords(it, t)) c.actions.prepend(mk('span', 'ut-run-hint ut-saving', savingWords(it, t)));   // B-574d: the answer that was pressed is on its way to the disk
       const deny = hint && c.actions.querySelector('[data-act="hub-deny"]');
       if (deny) { const h = mk('span', 'ut-run-hint'); h.append(...hint.map((x) => (x.code != null ? mk('code', 'ut-run-code', x.code) : x.mono != null ? mk('span', 'ut-run-mono', x.mono) : document.createTextNode(x.text || '')))); deny.after(h); } // TEXT nodes
       const denyW = whint && c.actions.querySelector('[data-act="hub-deny"]');
       if (denyW) { const h = mk('span', `ut-run-hint ${acts.includes('shape-window') ? 'ut-run-hint-window' : 'ut-run-hint-window-off'}`); h.append(...whint.map((x) => document.createTextNode(x.text || ''))); (c.actions.querySelector('.ut-run-hint') || denyW).after(h); } // r7: TEXT nodes
+      { const last = [...c.actions.querySelectorAll('.iw-act-exit')].pop(); if (last && acts.some((a) => a.endsWith('-alone'))) last.after(mk('span', 'ut-team-line', t(teamWordsOf(it).line.key))); }   // …and under the answers, what the first of the two opens
       c.sig.actions = actSig;
     }
     // the verdict's sentence sits under the box — or, with no box, where the box would be
@@ -828,7 +839,8 @@ export function openInboxWindow(app, { itemId = null, sessionKey = null, scope: 
     patchLivePane();
     if (ok && wasOpen) advance(c.id);
   };
-  const act = async (a, id, drawnRow = null) => {
+  const act = async (act0, id, drawnRow = null) => {
+    const alone = act0.endsWith('-alone'), a = alone ? act0.slice(0, -6) : act0;   // row B-5418: the same answer, for nobody else of its team
     // r10866 (A PRESS SAYS WHAT IT SAW): a press acts on the copy its row or pane DREW and carries its digest — never the list read again
     const d = drawnRow || (st.cur && st.cur.id === id ? { item: st.cur.drawn, shown: st.cur.el.dataset.shown || null } : null);
     const it = d && d.item ? d.item : null, shown = d ? d.shown : null;
@@ -885,7 +897,7 @@ export function openInboxWindow(app, { itemId = null, sessionKey = null, scope: 
       // lane controls-that-lie: the grant an ask names, performed — a pane shown a moment ago is not a press on what the user read
       const pv = pressVerdict({ since: st.armId === id ? st.armAt : null, now: performance.now() });
       if (!pv.ok) { showToast(t('That button moved under the pointer just now — read it, then press it again')); return; }
-      if (await model.runAction(it, 'grant', { itemShown: shown })) advance(id);   // r10869: the item's door asked first
+      if (await model.runAction(it, 'grant', { itemShown: shown, alone })) advance(id);   // r10869: the item's door asked first
       return;
     }
     if (a === 'setting-press') {
@@ -904,14 +916,14 @@ export function openInboxWindow(app, { itemId = null, sessionKey = null, scope: 
     if (a === 'proposal-approve' || a === 'proposal-reject') {
       // lane browser-propose: an Approve on a pane shown a moment ago is not a press on what the user read (the exit ask's V1 rule)
       if (a === 'proposal-approve') { const pv = pressVerdict({ since: st.armId === id ? st.armAt : null, now: performance.now() }); if (!pv.ok) { showToast(t('That Approve moved under the pointer just now — read it, then press it again')); return; } }
-      if (await model.runAction(it, a === 'proposal-approve' ? 'approve' : 'reject')) advance(id);
+      if (await model.runAction(it, a === 'proposal-approve' ? 'approve' : 'reject', { alone })) advance(id);
       return;
     }
       if (a === 'hub-once' || a === 'hub-always' || a === 'hub-deny' || a === 'auto-always' || a === 'pool-always' || a === 'pool-bound-always' || a === 'shape-always' || a === 'shape-window' || a === 'grant-8h' || a === 'grant-standing' || a === 'words-allow' || a === 'job-allow' || a === 'team-allow') {
       // lane hub-act-ask: the same arm as every Allow (a pane shown ARM_MS ago or less is not the one the user read)
       if (a !== 'hub-deny') { const pv = pressVerdict({ since: st.armId === id ? st.armAt : null, now: performance.now() }); if (!pv.ok) { showToast(t('That Allow moved under the pointer just now — read it, then press it again')); return; } }
         const reachPick = st.cur && st.cur.id === id ? st.cur.reach.querySelector('input:checked') : null;   // lane key-instance-scope: the pane's picked reach rides an automation answer
-        if (await model.runAction(it, a === 'auto-always' || a === 'pool-always' || a === 'pool-bound-always' || a === 'shape-always' ? 'always' : a === 'shape-window' ? 'window' : a === 'grant-8h' ? '8h' : a === 'grant-standing' ? 'standing' : a === 'words-allow' || a === 'job-allow' || a === 'team-allow' ? 'allow' : a.slice(4), reachPick ? { reach: reachPick.value } : {})) advance(id);
+        if (await model.runAction(it, a === 'auto-always' || a === 'pool-always' || a === 'pool-bound-always' || a === 'shape-always' ? 'always' : a === 'shape-window' ? 'window' : a === 'grant-8h' ? '8h' : a === 'grant-standing' ? 'standing' : a === 'words-allow' || a === 'job-allow' || a === 'team-allow' ? 'allow' : a.slice(4), { ...(reachPick ? { reach: reachPick.value } : {}), alone })) advance(id);
       return;
     }
     if (a === 'secret-paste') { showSecretPasteDialog(model, it, { words: model.wordsOf(it), detail: model.detailOf(it) }); return; }   // lane vault-paste-request: the box as a dialog (the store resolves the item — the pane follows)

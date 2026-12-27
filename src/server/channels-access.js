@@ -19,6 +19,7 @@ const WS = require('../channel-watch-spec.js');   // lane agent-watch-parity: th
 const P = require('../channel-policy.js');
 const ACL = require('../channel-acl.js');
 const GM = require('../grant-model.js');   // row B-5418: is this a place in a team?
+const TA = require('../team-answer.js');   // …and whom an answer gives a chat to
 const { tailReadAt, keptReads } = require('../channel-focus.js');   // B-574d's read mark
 const { toAgentText: agentText } = require('../peer-text.js');
 const { searchRowOf } = require('../channels/index.js');
@@ -1389,11 +1390,14 @@ function create(engineCtx) {
     await told;
     return out;
   }
+  /** row B-5418: where in its team the one who asks for access stands, as its For-you item says it → { team, title, lead, place: the word a press says back } | null: in none, or not open */
+  const teamOfAsk = (r) => { const p = r.status === 'open' && r.todoId && userTodos && typeof userTodos.teamOf === 'function' ? userTodos.teamOf(userTodos.get(r.todoId)) : null; return p ? { ...p, place: TA.wordOf(p) } : null; };
+  const withTeam = (r) => { const team = teamOfAsk(r); return team ? { ...r, team } : { ...r }; };
   function reachView(en) {
     if (!en) return null;
     const target = { key: en.key, adapterId: en.adapterId };
     // every row from all three homes, WITH its origin (and a derived row's pattern)
-    return { entries: grantsOfConversation(en, target).map((g) => ({ ...g, id: ACL.grantId(g) })), requests: (en.reachRequests || []).map((r) => ({ ...r })) };
+    return { entries: grantsOfConversation(en, target).map((g) => ({ ...g, id: ACL.grantId(g) })), requests: (en.reachRequests || []).map(withTeam) };
   }
   /** An agent's REQUEST for access to a `requestable` conversation (§8): one
    *  "For you" item with the stated reason; approving writes EXACTLY ONE
@@ -1479,7 +1483,8 @@ function create(engineCtx) {
     const hit = direct || viaItem.find(({ r }) => r.status === 'open') || viaItem[viaItem.length - 1];
     if (hit) {
       const { r, x } = hit;
-      return { kind: 'reach', id: r.id, status: r.status, principal: principal(r.principal), why: r.why || '', at: r.at || null, decidedAt: r.decidedAt || null, decidedBy: r.decidedBy || null, todoId: r.todoId || null, where: whereOf(x.adapterId, x.id) };
+      const team = teamOfAsk(r);
+      return { kind: 'reach', ...(team ? { team } : {}), id: r.id, status: r.status, principal: principal(r.principal), why: r.why || '', at: r.at || null, decidedAt: r.decidedAt || null, decidedBy: r.decidedBy || null, todoId: r.todoId || null, where: whereOf(x.adapterId, x.id) };
     }
     const w = (store.index.table('watchRequests') || []).find((q) => q && (q.id === key || q.todoId === key));
     if (!w) return null;
@@ -1490,7 +1495,7 @@ function create(engineCtx) {
     return { kind: 'watch', id: w.id, status: w.status, principal: principal(w.principal), why: w.why || '', at: w.at || null, expiresAt: askEndOf(w), decidedAt: w.decidedAt || null, decidedBy: w.decidedBy || null, todoId: w.todoId || null, where: whereOf(w.adapterId, convId), watch: w.watch ? { ...w.watch } : null, lines };
   }
   const approving = new Set();   // B-574d: the requests whose approval is on its way to the disk
-  async function decideRequest(requestId, approve, by = 'user', { person = false, pressed = null } = {}) {
+  async function decideRequest(requestId, approve, by = 'user', { person = false, pressed = null, to = null } = {}) {   // `to` (row B-5418): (the conversation that asked) => whom the right goes to (src/server/team-facts.js answerTo)
     // B-f32b: the scan reads the live rows; only the row holding the request is copied
     const live = store.index.live();
     let hit = null;
@@ -1502,6 +1507,7 @@ function create(engineCtx) {
     if (req.status !== 'open') { settleItems([req.todoId], req.status === 'approved' ? 'allowed' : 'denied'); return { ok: false, code: 'bad-state', error: `request already ${req.status}` }; }   // r8831 (3): decided elsewhere — its item takes that decision and leaves
     const t = now();
     let grant = null, applied = false, given = false;
+    const whom = approve ? (to || ((key, name) => TA.given({ key, name })))(req.principal.id, req.principal.name) : null; if (whom && !whom.ok) return whom;   // …asked before anything is written: who leads its team moved since the card was drawn
     // lane grants-unify: the approval is ONE `visible` entry in the conversation's `#request` row of the grants store, written by its ONE
     // writer. B-574d: it is on disk BEFORE the request says «approved» (refused, or not on disk ⇒ the request stays open, to be answered
     // again); a second answer to the same request that comes meanwhile is told so (`approving`)
@@ -1510,7 +1516,7 @@ function create(engineCtx) {
     try {
     if (approve) {
       const v = ACL.validateGrant({ principal: req.principal, scope: req.scope, level: 'visible', origin: 'request', at: t, by });
-      const w = v.ok ? await CG.landing(() => CG.setLevel(CG.RES.request(en.key), v.grant.principal, 'visible', { at: t, by })) : { ok: false, code: 'bad-grant', error: v.error };
+      const w = v.ok ? await CG.landing(() => CG.setLevel(CG.RES.request(en.key), v.grant.principal, 'visible', { at: t, by, whom: whom.to })) : { ok: false, code: 'bad-grant', error: v.error };
       if (!w.ok) return { ok: false, code: w.code, error: w.error, ...(w.half ? { grantHalf: w.half } : {}) };
       grant = v.grant; given = w.changed === true;
     }
@@ -1528,7 +1534,7 @@ function create(engineCtx) {
     }, { durable: true });
     } finally { approving.delete(requestId); }
     if (!applied) {   // it went meanwhile (its conversation did, or newer requests put it off its list; a second answer is told so above): what this answer gave goes back, and its item leaves, said gone (主开发 r17882)
-      if (given) CG.setLevel(CG.RES.request(en.key), grant.principal, null, { by });
+      if (given) CG.setLevel(CG.RES.request(en.key), grant.principal, null, { by, whom: whom.to });
       settleItems([req.todoId], 'gone');
       return { ok: false, code: 'not-found', error: 'No such request' };
     }

@@ -25,6 +25,7 @@ import { whoMayUseWords, fileRefusalWords } from './vault-file-words.js';   // B
 import { showTotpAddDialog, totpFields } from './vault-totp-row.js';   // lane login-request-card: «Two-step code…» = THE 两步验证… dialog · lane totp-request-card: its field set (THE two-step card)
 import { filePickEl } from './vault-file-row.js';   // lane lg-vault-file: THE file box (the 文件… door's own); its refusals' words come from ./vault-file-words.js (B-0830 U3b: the words' own module, re-exported by vault-file-row)
 import { notSignIn } from './person-input.js';
+import { wordsOf as teamWordsOf, placeOf as teamPlaceOf, wordOf as placeWord, saidWith, SAYS as PLACE_SAYS } from '../team-answer.js';   // PURE (CJS, row B-5418): one of a team asked — whom the login's tick lets sign in
 
 export const SECRET_ACTION = 'secret-request';
 /** Is this For-you item an agent's request for a secret (still answerable — it names its request)? */
@@ -246,6 +247,10 @@ function loginBoxEl(item) {
   const allowLab = mk('label', 'ut-login-allow dialog-check-row'); // the house check row: the box, then its words (lane ui-phone-and-fit M6)
   const allowText = mk('span', null, t('Let {who} sign in to {site} with it', { who, site }));
   allowLab.append(allow, allowText);
+  // row B-5418: one of a team asked: a second tick keeps it to whoever the first one names, and a line says what comes with the first alone
+  const only = mk('input', 'ut-login-alone-box'); only.type = 'checkbox';
+  const onlyLab = mk('label', 'ut-login-allow ut-login-alone dialog-check-row'), onlyText = mk('span'), teamSays = mk('div', 'ut-secret-note ut-login-team');
+  onlyLab.append(only, onlyText);
   const allowSays = mk('div', 'ut-secret-note ut-login-says');
   const allowFence = mk('div', 'ut-secret-note ut-login-fence');
   const row = mk('div', 'ut-secret-row');
@@ -256,13 +261,17 @@ function loginBoxEl(item) {
       : allow.checked ? t('{who} can sign in as you on {site} with it until you remove it in Vault ▸ Web logins ▸ Use for… — there is no time limit.', { who, site }) : t('{who} cannot sign in with it until you allow it in Vault ▸ Web logins ▸ Use for….', { who });
     allowFence.textContent = allow.checked ? t('VibeSpace never hands the password to the agent and types it only on {site} into a password or code field; our fence stops accidental reads and wrong sites, and we do not promise to stop an agent that deliberately digs into a page it controls.', { site }) : '';
     allowFence.style.display = allowFence.textContent ? '' : 'none';
+    const w = allow.checked ? teamWordsOf(box._teamItem) : null;
+    onlyLab.style.display = teamSays.style.display = w ? '' : 'none';
+    onlyText.textContent = w ? t(w.alone.key) : ''; teamSays.textContent = w ? t(only.checked ? w.hint.key : w.line.key) : '';
     save.textContent = using ? (allow.checked ? t('Add the site and allow') : t('Add the site only')) : (allow.checked ? t('Save and allow') : t('Save only'));
   };
-  allow.addEventListener('change', sayAllow); sayAllow();
+  allow.addEventListener('change', sayAllow); only.addEventListener('change', sayAllow);
+  box._sayTeam = (i) => { box._teamItem = i; sayAllow(); }; box._sayTeam(item);
   row.append(save, deny);
   const note = mk('div', 'ut-secret-note', t('Wrong site? Refuse — the agent can ask again with the right one.'));
   const use = useSavedLoginEl({ box, site, who, origin: String(item.action.hosts || ''), user: f.user, typed: [f.fields[2], otpRow, f.otpList, f.hint], allowText, sayAllow });
-  box.append(f.fields[0], use.button, use.pane, f.fields[1], kept, f.fields[2], otpRow, f.otpList, f.hint, allowLab, allowSays, allowFence, row, note, stateEl());
+  box.append(f.fields[0], use.button, use.pane, f.fields[1], kept, f.fields[2], otpRow, f.otpList, f.hint, allowLab, onlyLab, teamSays, allowSays, allowFence, row, note, stateEl());
   applySecretBox(box);
   return box;
 }
@@ -503,13 +512,20 @@ function loginWouldUpdate(box, user) {
   if (sb) sb.textContent = t('Change its password');
   user.addEventListener('input', () => { if (user.value.trim() !== box.dataset.expectUser) { delete box.dataset.expect; if (sb && box.dataset.saveWords) sb.textContent = box.dataset.saveWords; } }, { once: true });
 }
+/** row B-5418: a box a person types in is kept through every redraw of its row, so what it says of a team follows by itself: another leads by now, or this one is of a team no more → did it move? */
+export function loginBoxTeam(box, item) {
+  if (!box || !box._sayTeam || !item || item.status !== 'open' || placeWord(teamPlaceOf(item)) === placeWord(teamPlaceOf(box._teamItem))) return false;
+  box._sayTeam(item); return true;
+}
 async function submitLoginBox(model, item, box, answer) {
   const q = (s) => box.querySelector(s);
+  if (answer === 'store' && loginBoxTeam(box, typeof model.byId === 'function' ? model.byId(item.id) : null)) { applySecretBox(box, { error: t(PLACE_SAYS.place_moved), code: 'place_moved' }); return false; }
+  const only = q('input.ut-login-alone-box'), ticked = q('input.ut-login-allow-box'), team = ticked && ticked.checked && box._teamItem ? saidWith(box._teamItem, 'store', !!(only && only.checked)) : {};
   const user = q('input.vault-login-user'), pw = q('input.vault-login-pass'), otp = q('input.vault-login-otp'), allow = q('input.ut-login-allow-box');
   const using = box.dataset.use || '';   // one login, several sites: the picked login — no password on this road
-  const login = answer !== 'store' ? null : using ? { useLogin: using, username: user ? user.value.trim() : '', allow: !!(allow && allow.checked) }
-    : { username: user ? user.value.trim() : '', loginPassword: pw ? pw.value : '', ...(otp && otp.value.trim() ? { totpName: otp.value.trim() } : {}), allow: !!(allow && allow.checked), expect: box.dataset.expect === 'update' && box.dataset.expectUser === (user ? user.value.trim() : '') ? 'update' : 'new' };   // B-ab6c: the card says it before it saves over a login already here
-  const say = loginSay;
+  const login = answer !== 'store' ? null : using ? { useLogin: using, username: user ? user.value.trim() : '', allow: !!(allow && allow.checked), ...team }
+    : { username: user ? user.value.trim() : '', loginPassword: pw ? pw.value : '', ...(otp && otp.value.trim() ? { totpName: otp.value.trim() } : {}), allow: !!(allow && allow.checked), ...team, expect: box.dataset.expect === 'update' && box.dataset.expectUser === (user ? user.value.trim() : '') ? 'update' : 'new' };   // B-ab6c: the card says it before it saves over a login already here
+  const say = (code, r) => (PLACE_SAYS[code] ? t(PLACE_SAYS[code]) : loginSay(code, r));
   box.dataset.busy = '1';
   box.querySelectorAll('button').forEach((b) => { b.disabled = true; });
   let done = false;

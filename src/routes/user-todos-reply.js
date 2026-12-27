@@ -282,7 +282,8 @@ function registerItemReadRoute(app, { userTodos }) {
     const item = userTodos.get(String(req.params.id));
     if (!item) return res.status(404).json({ error: 'item not found', code: 'not_found' });
     const q = req.query && typeof req.query.shown === 'string' && req.query.shown ? req.query.shown : null;
-    res.json({ item, ...askPageView(item, { vaultState: req.app && req.app.locals && req.app.locals.vaultState }), rowShown: rowShownDigest(item), ...(q ? { holds: judgedShown(userTodos, item, q) } : {}) });   // B-3dc8 U1 (r6400 items 9 to 11): + shown (the digest a press carries back), chips (the app's own), page (ask | door) — U3 r6531 D: the owner's read says whether the vault is locked
+    const team = typeof userTodos.teamOf === 'function' ? userTodos.teamOf(item) : null;   // row B-5418: where in its team the one who asks stands, as the list says it
+    res.json({ item: team ? { ...item, team } : item, ...askPageView(item, { vaultState: req.app && req.app.locals && req.app.locals.vaultState }), rowShown: rowShownDigest(item), ...(q ? { holds: judgedShown(userTodos, item, q) } : {}) });   // B-3dc8 U1 (r6400 items 9 to 11): + shown (the digest a press carries back), chips (the app's own), page (ask | door) — U3 r6531 D: the owner's read says whether the vault is locked
   });
 }
 

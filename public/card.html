@@ -152,6 +152,13 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
     "{who} asks: {why}": { en: "{who} asks: {why}", zh: "{who} 请求：{why}", ja: "{who} の要求: {why}" },
     r_bound: { en: 'The grant binds this one conversation: {key}.', zh: '授权只绑定这一个会话：{key}。', ja: '許可はこの 1 つの会話だけに結び付きます: {key}。' },
     r_grants: { en: 'Approving grants that ONE session visibility on that ONE conversation; group defaults are untouched. It starts no turn.', zh: '批准只让发出请求的这个 agent 看到这一个会话；群组默认设置不变。不会启动任何回合。', ja: '承認すると、その 1 つのセッションにその 1 つの会話が見えるようになります。グループの既定は変わりません。ターンは始まりません。' },
+    r_grantsLead: { en: 'Once you allow it, the lead can give it to its members and does not ask you again. Group defaults are untouched. It starts no turn.', zh: '允许以后，组长可以把它分给组员，不会再来问你。群组默认设置不变。不会启动任何回合。', ja: '許可すると、リーダーはメンバーにも使わせることができ、もう確認は来ません。グループの既定は変わりません。ターンは始まりません。' },
+    r_grantsMember: { en: 'Once you allow it, it can let the others of its team use it too. Group defaults are untouched. It starts no turn.', zh: '允许以后，它也可以让同组的其他成员用。群组默认设置不变。不会启动任何回合。', ja: '許可すると、同じチームのほかのメンバーにも使わせることができます。グループの既定は変わりません。ターンは始まりません。' },
+    r_allow: { en: 'Allow', zh: '允许', ja: '許可' },
+    r_onlyLead: { en: 'Only the lead', zh: '只给组长', ja: 'リーダーだけ' },
+    r_onlyThis: { en: 'Only this one', zh: '只给它', ja: 'このメンバーだけ' },
+    place_moved: { en: 'Nothing was given: who leads that team, or who is in it, has changed. The card says how it is now, so answer again.', zh: '什么都没有给出去：那个小组的组长或成员已经变了。卡片现在写的是最新情况，请重新回答。', ja: '何も許可されていません: そのチームのリーダーかメンバーが変わりました。カードは今の状態を示しています。もう一度答えてください。' },
+    place_unread: { en: 'Nothing was given: VibeSpace cannot read right now who leads that team. Answer again in a moment.', zh: '什么都没有给出去：VibeSpace 现在读不到那个小组的组长是谁。请稍后再回答。', ja: '何も許可されていません: VibeSpace は今、そのチームのリーダーが誰かを読み取れません。少ししてからもう一度答えてください。' },
     r_heldDoor: { en: 'A held digest — its Deliver starts a billed turn: decide it in VibeSpace.', zh: '一份暂存的摘要 — 投递它会启动一次计费回合：请在 VibeSpace 中决定。', ja: '保留中のダイジェスト — 配信すると課金ターンが始まります: VibeSpace で決めてください。' },
     r_manyDoor: { en: 'More than one request waits on this item — decide them in VibeSpace.', zh: '这一项上有不止一个请求在等待 — 请在 VibeSpace 中逐个决定。', ja: 'この項目には複数のリクエストが待っています — VibeSpace で決めてください。' },
     r_wordsDoor: { en: 'This request is decided in VibeSpace.', zh: '这个请求要在 VibeSpace 中决定。', ja: 'このリクエストは VibeSpace で決めます。' },
@@ -419,7 +426,7 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
   // with its route line in test-one-card); only those are followed by «not sent» and a live button: every other answer is THE HOLD
   const STOOD = {
     foryou: ['agent_forbidden', 'todos-unread', 'not_found', 'changed_since_shown', 'reply_in_flight', 'bad_image', 'empty', 'too_long', 'no_live_session', 'not_chat', 'send_failed', 'resume_failed', 'decision_row', 'decision_final', 'too_large', 'input_rejected', 'stopped_first', 'not_stored'],
-    request: ['human_only', 'cross_site', 'bad-request', 'host-not-served', 'not-found', 'bad-state', 'expired', 'bad-grant'],   // U2: the decide route's
+    request: ['human_only', 'cross_site', 'bad-request', 'host-not-served', 'not-found', 'bad-state', 'expired', 'bad-grant', 'place_moved', 'place_unread'],   // U2: the decide route's (row B-5418: + one of a team asked, and its place moved or cannot be read)
     frontend: ['owner_only', 'no_press', 'request_ended', 'bad_limit', 'too_many'],   // P2 U2b
     outbox: ['not-found', 'bad-state', 'page-outdated', 'changed-since-shown', 'bad-proposal', 'wake-count-mismatch', 'rate-floor', 'mentions-changed', 'send-not-available', 'placement-not-offered', 'attachments-not-sendable', 'bad-request', 'host-not-served', 'unavailable'],
   };
@@ -852,7 +859,7 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
       const h1 = el('h1'); revealInto(h1, w('{agent} requests access to {title}', { agent: p.name || p.id || '', title: wh.title || wh.convId || '' }));   // r6663 (7): the asker BY NAME, the main line — no id a person cannot read
       parts.push(h1, marked('who', (wh.adapterLabel || wh.adapterId || '') + ' · ' + (wh.title || wh.convId || '')));
       if (q.why) parts.push(el('p', 'detail', w('Reason: {reason}', { reason: q.why })));
-      if (open) parts.push(el('p', 'note', w('r_bound', { key: wh.key || '' })), el('p', 'note', w('r_grants')));   // r6663 (5): a closed card draws no line that no longer applies
+      if (open) parts.push(el('p', 'note', w('r_bound', { key: wh.key || '' })), el('p', 'note', w(!q.team ? 'r_grants' : q.team.lead ? 'r_grantsLead' : 'r_grantsMember')));   // r6663 (5): a closed card draws no line that no longer applies
     } else if (q.kind === 'watch') {   // the item's own lines (one item per request: the app's card draws exactly these) — the billed turn said before the press
       const L = q.lines || {}, ls = [L.text, ...(Array.isArray(L.detail) ? L.detail : [])].filter(Boolean).filter((l) => open || (!R_OPEN_ONLY.includes(l.key) && (q.status === 'approved' || !R_APPROVED_ONLY.includes(l.key)))), said = ls.map((l) => lineOf(wordedR(l, q)));   // r6663 (5)(8)
       if (!ls.length || said.some((x) => x === null)) { parts.push(el('p', 'note', w('r_wordsDoor')), door()); return draw(...parts); }   // a key the table lacks: the door (item 6)
@@ -861,21 +868,21 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
     if (!open) { parts.push(door()); return draw(...parts); }   // its end stands first (above); the facts under it
     if (hold || extra) { const rrow = el('div', 'row act'); if (note) rrow.append(el('p', 'note', note)); rrow.append(hold ? btn(w('readAgain'), () => loadR(), 'main') : extra); parts.push(rrow); return draw(...parts); }   // r6635 S8: the hold's «Read it again», or the sign-in alone, ONE sticky row with its sentence
     const row = el('div', 'row act');   // r6635 S8 / r6581: the action row in view
-    row.append(btn(w('Deny'), (ev) => pressR('deny', ev)), btn(w('Approve'), (ev) => pressR('approve', ev), 'main'));
+    row.append(btn(w('Deny'), (ev) => pressR('deny', ev)), ...(q.team ? [btn(w(q.team.lead ? 'r_onlyLead' : 'r_onlyThis'), (ev) => pressR('approve', ev, true))] : []), btn(w(q.team ? 'r_allow' : 'Approve'), (ev) => pressR('approve', ev), 'main'));   // row B-5418: one of a team asks: the same answer, for nobody else of its team
     if (note) row.append(el('p', 'note', note));
     parts.push(row);
     draw(...parts);
   }
-  async function pressR(v, ev) {
+  async function pressR(v, ev, alone = false) {
     if (busy || !curR) return;
     if (!armed(ev)) return say(w('arming'), 'note armnote');
     busy = true;
-    const r = await api('/api/channels/reach-requests/' + encodeURIComponent(curR.id) + '/' + v, {});   // the app's own route and body
+    const r = await api('/api/channels/reach-requests/' + encodeURIComponent(curR.id) + '/' + v, v === 'approve' && curR.team ? { place: curR.team.place, ...(alone ? { alone: true } : {}) } : {});   // the app's own route and body
     busy = false;
     if (r.ok) return loadR(v === 'approve' ? (curR.kind === 'watch' ? w('Approved — the agent is woken by it from now on') : w('Approved')) : w('Denied — nothing changed'));
     if (r.status === 401) return renderR(w('signedOutBare'), signInLink());
     if (r.d.code === 'bad-state') { elsewhereR = true; return loadR(null); }   // r6663 (6): decided elsewhere — the page's own words for the end the read finds
-    if (stood(r) && r.status < 500) return loadR(named(r));   // a refusal the hub named before any effect: read again, as it stands
+    if (stood(r) && (r.status < 500 || r.d.code === 'place_unread')) return loadR(named(r));   // a refusal the hub named before any effect: read again, as it stands
     return recheckR(r);   // a fate the page cannot know: the hold
   }
   async function recheckR(r0) {

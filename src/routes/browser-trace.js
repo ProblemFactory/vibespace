@@ -67,6 +67,7 @@ const BS = require('../browser-sessions.js'); // 2026-09-27: the session ids and
 const ENTRIES_MAX = 1000;
 const B = require('../browser-profiles.js');
 const GM = require('../grant-model.js'); // row B-96a4: a list of a holder's Task Groups for the page names living ones alone
+const { answerTo } = require('../server/team-facts.js');   // row B-5418: whom an answer in For you lets use a profile, where the one who asked is of a team
 const HM = require('../browser-human.js'); // BROWSE YOURSELF (B-6ae8): the user's own key (`hu-<hex>`) names his recorded sessions
 const { partsOf } = require('../server/browser-goes-on.js');
 /** WHAT IS ASKED FOR → { browserKey, keyFrom, whose, of }, `whose` = the conversation it is (null: a browser named outright), `of` for the recorder's readers: a window's or a stopped conversation's own parts of the browsers' records (row B-8656: up to a clear the one's before, from there on the
@@ -128,6 +129,7 @@ const STATUS = {
   // P6 (§6.2): `sharing` edits through PATCH — refused by the verdict (no proxy / paired machine / unknown value)
   sharing_refused: 400, pinned: 409, not_editable: 409,
   // "Who can use it" is a LIST (2026-09-27): the whole-list rule + the write's refusals + the resolver's
+  place_moved: 409, place_unread: 503,   // row B-5418 (src/team-answer.js)
   'list-changed': 409, base_needed: 409, empty_list: 400, too_many: 400, unknown_task: 400, unknown_conversation: 400, no_browser_key: 409, 'session-gone': 410,
   except_unnamed: 409,   // lane held-except-doors: a Save that leaves a «除了» out without naming it (the ONE writer's refusal)
   // recording (D7)
@@ -420,7 +422,7 @@ router.patch('/api/browser/profiles/:id', async (req, res) => {
   if (!PROFILE_ID_RE.test(req.params.id)) return res.status(400).json({ error: 'bad id', code: 'bad-request' });
   if (typeof k.updateProfile !== 'function') return res.status(503).json({ error: 'this keeper cannot edit a profile', code: 'unavailable' });
   const { host, ...patch } = req.body || {};
-  if (patch.use !== undefined && isAgentBearer(req)) return res.status(403).json({ error: USE_IS_USERS, code: 'agent_forbidden' }); // verify r1 (F6)
+  if ((patch.use !== undefined || patch.asked !== undefined) && isAgentBearer(req)) return res.status(403).json({ error: USE_IS_USERS, code: 'agent_forbidden' }); // verify r1 (F6)
   if ((patch.proxy !== undefined || patch.proxyCredential !== undefined) && isAgentBearer(req)) return res.status(403).json({ error: 'an agent may give a proxy address when it creates a profile, but never edits an existing profile\'s proxy or its login — the person sets them on the profile\'s card (Proxy…) (B-8b87)', code: 'agent_forbidden' });
   try {
     // "Who can use it" (§6.2): shape → base → resolve the picked live sessions (the ONE resolver, routes/browser.js — one
@@ -447,7 +449,14 @@ router.patch('/api/browser/profiles/:id', async (req, res) => {
       knownKeys.push(...wr.knownKeys);
       patch.use = wr.use;
     }
-    const r = k.updateProfile(req.params.id, patch, { knownKeys });
+    // row B-5418: «Allow» on an ask of For you: the window whose conversation asked, and what its card said of its place in a team
+    let asker = null;
+    if (patch.asked !== undefined) {
+      if (typeof patch.asked !== 'string' || Object.keys(patch).some((f) => !['asked', 'place', 'alone'].includes(f))) return res.status(400).json({ error: '`asked` (the window that asked) goes with `place` and `alone` alone', code: 'bad-request' });
+      asker = await ctx.keyForPickedSession(patch.asked);
+      if (!asker.ok) return res.status(STATUS[asker.code] || 409).json({ error: asker.error, code: asker.code });
+    }
+    const r = asker ? k.letAsker(req.params.id, asker.key, answerTo(req)) : k.updateProfile(req.params.id, patch, { knownKeys });
     // a narrowing's detached conversations each hear it on their next message (layer ②, zero billed turns)
     for (const d of r.detached || []) {
       const s = d.sessionId ? ctx?.activeSessions?.get?.(d.sessionId) : null;

@@ -2454,7 +2454,9 @@ function usePatchVerdict({ profile, use, knownTask = () => false, knownKey = () 
  *  plus that conversation (and, lane grants-unify, without it among the exceptions — the user's own pick lifts it), or
  *  null when nothing needs writing (every conversation may, it is already listed, the record has no list / an unreadable
  *  one). */
-function rowWithConversation(profile, conversationKey) {
+function rowWithConversation(profile, conversationKey) { return rowWithEntry(profile, { kind: 'conversation', key: String(conversationKey || '') }, conversationKey); }
+/** …with `entry` on it: that conversation, or (row B-5418, an ask answered in For you) the place in a team by which it gets the profile; its exception is lifted in both cases */
+function rowWithEntry(profile, entry, conversationKey) {
   const U = whoMayUse(profile);
   if (!U || U.ephemeral || profile.legacy || U.mode === 'unknown') return null;
   const K = String(conversationKey || '');
@@ -2463,8 +2465,9 @@ function rowWithConversation(profile, conversationKey) {
   if (!row) return null;
   const excepted = row.except.some((e) => e.kind === 'conversation' && e.key === K);
   if (U.mode === 'all' && !excepted) return null;
-  if (!excepted && row.to.some((e) => e.kind === 'conversation' && e.key === K)) return null;
-  return { to: row.to.some((e) => e.kind === 'conversation' && e.key === K) ? row.to : [...row.to, { kind: 'conversation', key: K }], except: row.except.filter((e) => !(e.kind === 'conversation' && e.key === K)) };
+  const key = GM.principalKey(entry), of = (l) => (l || []).find((e) => GM.principalKey(e) === key), stands = of(profile.grantUse.to) || of(profile.grantUse.places), has = !!stands && !(entry.keeps && !stands.keeps);
+  if (!excepted && has) return null;
+  return { to: has && of(row.to) ? row.to : [...row.to.filter((e) => GM.principalKey(e) !== key), entry], except: row.except.filter((e) => !(e.kind === 'conversation' && e.key === K)) };
 }
 /** The `owner` field a NEW record still carries (lane grants-unify: the record's pre-unify field — kept so a downgrade
  *  reads something sane; never read by this release): `instance`, or a non-empty list handed in, normalized. The grant
@@ -4124,7 +4127,7 @@ module.exports = {
   remoteSessionRefusal, ownRow, agentLeaseRow, agentDigestView, // identity verify r2 (2026-09-28): a remote session never uses a profile; the agent's digest
   freshBrowserKey, FRESH_KEY_TRIES, // identity verify r4 (2026-09-28): the fresh-key rule — a key the store still names is never minted again
   agentBrowserView, agentAnswerView, echoesOf, BELT_EXCEPTIONS, MASKED_KEY, MASKED_ID, KEY_IN_TEXT_RE, BELT_MAX_DEPTH, // identity verify r3 (2026-09-28): the browser record's view + THE SERVER BELT every agent answer passes
-  useStamp, useBaseVerdict, useShapeVerdict, usePatchVerdict, rowWithConversation, rowForCreate, ownerForWrite, migrateWhoList,
+  useStamp, useBaseVerdict, useShapeVerdict, usePatchVerdict, rowWithConversation, rowWithEntry, rowForCreate, ownerForWrite, migrateWhoList,
   useOfRows, whoOfEntry, grantRowOf, judgedRowsOf, exceptEntryOf, exceptedRefusal, isUseKey,   // lane grants-unify; exceptEntryOf: unit what-it-may-use
   ownsLiveBrowser, conversationOwnCount, ephemeralHolderRefusal,
 };
