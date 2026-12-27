@@ -158,7 +158,7 @@ const scene = async (A, { wrapper = CW, waits = false, direct = false, loop = fa
   }
   const cfg = path.join(d, 'attach.json'); fs.writeFileSync(cfg, JSON.stringify({ tcp: { port }, hub: { port: hub.address().port }, sid, version: VERSION, spawn: { cmd: process.execPath, args: ['-e', PROG], cwd: HOMEN, env: { IA_DIR: d, ...(waits ? { IA_WAITS: '1' } : {}) } } }), { mode: 0o600 });
   const w = spawn(process.execPath, [wrapper, path.join(d, 's.buf'), path.join(d, 's.json'), process.execPath, ATTACH, '--config', cfg, '--offset', '__VS_OFFSET__'], { env: { ...CLEAN, VIBESPACE_REMOTE_SID: sid, VIBESPACE_SESSION_TOKEN: 'fixture' }, stdio: ['pipe', 'pipe', 'pipe'] });
-  kids.push(w); const recs = []; let part = ''; w.stdout.on('data', (x) => { part += x; for (let i; (i = part.indexOf('\n')) >= 0; part = part.slice(i + 1)) { try { recs.push(JSON.parse(part.slice(0, i))); } catch { } } }); w.stderr.on('data', () => { }); w.stdin.on('error', () => { });
+  kids.push(w); const recs = [], closed = new Promise((r) => w.on('close', r)); let part = ''; w.stdout.on('data', (x) => { part += x; for (let i; (i = part.indexOf('\n')) >= 0; part = part.slice(i + 1)) { try { recs.push(JSON.parse(part.slice(0, i))); } catch { } } }); w.stderr.on('data', () => { }); w.stdin.on('error', () => { });
   const S = {
     W, mark, recs, note: {}, endsLoop: () => way.destroy(), queued: (ch) => dm._conn.mux.queued(ch), read: (line) => text('in').includes(Buffer.from(line.slice(1) + '\n').toString('latin1')),   // to the byte; the wrapper lays its stamp in front of a person's line (stampFrame)
     /** that agent has written down that the program will not take what waits for it */
@@ -175,7 +175,8 @@ const scene = async (A, { wrapper = CW, waits = false, direct = false, loop = fa
   };
   f.up = !!(await until(() => recs.some((r) => r.type === 'system' && r.subtype === 'session_state_changed'))) && !!(await S.stands(1));
   Object.assign(f, await run(S, W));
-  const out = { f, note: S.note, got: S.got().join(), box: S.box().join(), tail: S.journal().split('\n').filter((l) => /input |interrupt|reconnect|exited/.test(l)).slice(-9).map((l) => l.slice(25, 200)) };
+  const got = S.got().join(); S.type(asks('zz')); f.all = !!(await until(() => S.ended() || recs.some((r) => r.type === '_stdin_ack' && r.msg_id === 'zz'))); if (S.ended()) await Promise.race([closed, sleep(LONG)]);   // that program's lines are read from a file, what the wrapper says from its output: behind this receipt, or its end, all that it said before has been read too
+  const out = { f, note: S.note, got, box: S.box().join(), tail: S.journal().split('\n').filter((l) => /input |interrupt|reconnect|exited/.test(l)).slice(-9).map((l) => l.slice(25, 200)) };
   for (const m of S.journal().matchAll(/attached sid=\S+ pid=(\d+)/g)) { const id = idOf(Number(m[1])); if (id && !started.some((x) => x.pid === id.pid)) started.push(id); }
   if (w.exitCode === null) w.kill('SIGKILL'); mark('over'); try { bridge?.close(sid); } catch { } try { dm?.stop?.(); } catch { } if (front) { way?.destroy(); front.close(); } await W.close();
   return out;

@@ -867,7 +867,8 @@ function neverReached(o, via) {
   return { id: '', msgId: mid, ts: Date.now(), text: frameText(o), attachments: frameAttachments(o) };
 }
 /** STOP, WHILE THE LINK TO ITS MACHINE IS DOWN (row B-a134): the person's messages that wait for it (inputQueue, and what an attach that ended without
- *  a word had been given: neverStood) go back into the box with the held ones, each at the place where it was typed; everything else that waits stays,
+ *  a word had been given: neverStood) go back into the box with the held ones, each at the place where it was typed; an Allow, and a line of VibeSpace's
+ *  own that nobody pressed, are taken off, as in goAgain (主开发 r18329, r18359): it would begin a billed turn only to be stopped. Everything else that waits stays,
  *  the end that a line on that machine still lacks (endOwed) too. Where one of them had opened the turn, no CLI will say that turn's end: it is said
  *  here, as the CLI says a stopped one's: its `result`, then the state word (dropHeldForStop) */
 function takeWaitingBack() {
@@ -876,7 +877,7 @@ function takeWaitingBack() {
   let opened = false;
   for (const line of inputQueue.splice(0, inputQueue.length)) {
     let o = null; try { o = JSON.parse(line); } catch { }
-    if (!isPersons(o)) { if (isAllow(o) && remoteExited === null && !feed.again.some((r) => r.line === line)) refuseLine(line, 'unread'); else stays.push(line); continue; }   // (an Allow that has not gone is taken off, as in goAgain; of one whose write failed that is not known yet)
+    if (!isPersons(o)) { if ((isAllow(o) || isNobodys(o)) && remoteExited === null && !feed.again.some((r) => r.line === line)) { opened = takeOpeningBack(line) || opened; refuseLine(line, 'unread'); } else stays.push(line); continue; }   // (of one whose write failed it is not known yet whether it went)
     const at = feed.again.findIndex((r) => r.line === line), failed = at < 0 ? null : feed.again.splice(at, 1)[0];   // in the box now: what the attach still says of its bytes is not for this one
     const known = feed.lostAfter !== null ? feed.lostAfter : feed.took;
     if (failed && known === null && !feed.heard) { askLast(feed, { ...failed, id: o.webui_msg_id }); continue; }   // B-fd49: whether it went is not known yet

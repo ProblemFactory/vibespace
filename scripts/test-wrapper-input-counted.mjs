@@ -11,7 +11,8 @@
 //  alone goes with the next attach, whether the one it was given to stood or not · ⑪ that machine's first output is heard before its answer · ⑫ its answer comes behind the silence for which the link was given what
 //  waits: the box · ⑬ a continue with a Stop behind it is dropped, and the person's next message reaches the program · ⑭ …with a held command behind it: that one goes, before what is typed later · ⑮ …with a
 //  message behind it, by both counts: that message goes again and opens the turn, so a held command waits for its end · ⑯ …with a rewind, or a pressed continue, behind it · ⑰ a line's end alone that did not
-//  arrive, told behind that silence: the line is not in the box, and gets its end · ⑱ a line in the box is there once, whatever becomes of its end · a RED each
+//  arrive, told behind that silence: the line is not in the box, and gets its end · ⑱ a line in the box is there once, whatever becomes of its end · ⑲ a continue that waits for the next link when a Stop comes is dropped too,
+//  and that turn is said to be over · a RED each
 // Every step waits for what happened, never for a time. A scene that does not form is one red line by that name.
 // Run: node scripts/test-wrapper-input-counted.mjs
 import './scratch.mjs';
@@ -90,7 +91,7 @@ const RED_GOON = red('goon', '  if (late.length) goOn();\n', '', 'what waited be
 const RED_BLIND = red('blind', MOVED, '(isNobodys(o) && stopped)', 'the person has gone on'), RED_REWOUND = red('rewound', 'const goesOn = (o) => isRewind(o) || ', 'const goesOn = (o) => ', '…by a rewind too');
 const LATE_END = "if (r.line) refuseLine(r.line, 'unread'); else if (!feed.at) sendChild(r.line); }", RED_LATE_END = red('late-end', LATE_END, "refuseLine(r.line, 'unread'); }", 'an end alone is no line');
 const RED_LATE_NONE = red('late-none', LATE_END, "if (r.line) refuseLine(r.line, 'unread'); }", 'that end given where nothing else was'), RED_LATE_TWICE = red('late-twice', '{ dropEnd(r.line); if (r.line)', '{ if (r.line)', 'its end goes with it');
-const RED_TYPED = red('typed', 'if (isAllow(o) && remoteExited === null &&', 'if (false &&', 'an Allow that waits taken off by a Stop');
+const RED_TYPED = red('typed', 'if ((isAllow(o) || isNobodys(o)) && remoteExited === null &&', 'if (false &&', 'an Allow that waits taken off by a Stop'), RED_WAITS_ON = red('waits-on', 'if ((isAllow(o) || isNobodys(o)) && remoteExited', 'if (isAllow(o) && remoteExited', '…and a continue of our own');
 const RED_FIRST = red('first', 'if (feed.asks.size) setImmediate(() => { if (me === child) openFeed(); }); else openFeed();', 'openFeed();', 'the answer read before anything is given');
 const SILENT = 'if (!silent) { notKnown(', RED_SILENT = red('silent', SILENT, '{ notKnown(', 'a link that said nothing'), RED_INTIME = red('in-time', '(f.silent ? countLate : countArrived)(f, arrived);', 'countArrived(f, arrived);', 'a late answer told from one in time');
 
@@ -148,7 +149,8 @@ const scene = async (plan, lines, { wrapper = CW, stop = false, then = false, la
   if (shut) { const closed = () => /closed the Stop window/.test(journal()); if (red) await until(closed, 600); else f.closed = await came(closed); }   // (in a red copy it never closes: twelve times that bound)
   if (later) { type(steers(later), asks('p2')); f.probe2 = await came(() => names(text('in')).includes('p2')); }
   if (plan.late) { f.heard = await came(() => /earlier input/.test(journal())); type(asks('p2')); f.probe2 = await came(() => names(text('in')).includes('p2')); }
-  const r = { f, got: names(text('in')).filter((x) => !/^w\d$/.test(x)).join(), failed: recs.filter((x) => x.type === 'control_response' && x.response.subtype === 'error').map((x) => x.response.request_id).join(), acts: box().reduce((n, x) => n + (x.acts || 0), 0), own: times(/a auto-resume user line not written/g), idle: recs.filter((x) => x.webui_unsent).length, held: recs.filter((x) => x.type === 'queued_input').map((x) => x.msg_id).join(), box: box().flatMap((x) => (x.items || []).map((it) => `${it.msgId} ${x.by}`)).join(), tail: journal().split('\n').filter((l) => /input |interrupt|reconnect|exited|stderr/.test(l)).slice(-9).map((l) => l.slice(25, 200)) };
+  type(asks('w8')); f.all = await came(() => recs.some((r) => r.type === '_stdin_ack' && r.msg_id === 'w8'));   // what the link was given is read from a file, what the wrapper says from its output: behind this receipt all that it said before has been read too
+  const r = { f, got: names(text('in')).filter((x) => !/^w\d$/.test(x)).join(), failed: recs.filter((x) => x.type === 'control_response' && x.response.subtype === 'error').map((x) => x.response.request_id).join(), acts: box().reduce((n, x) => n + (x.acts || 0), 0), own: times(/a auto-resume user line not written/g), idle: recs.filter((x) => x.webui_unsent).length, ended: recs.filter((x) => x.type === 'result').length, held: recs.filter((x) => x.type === 'queued_input').map((x) => x.msg_id).join(), box: box().flatMap((x) => (x.items || []).map((it) => `${it.msgId} ${x.by}`)).join(), tail: journal().split('\n').filter((l) => /input |interrupt|reconnect|exited|stderr/.test(l)).slice(-9).map((l) => l.slice(25, 200)) };
   if (w.exitCode === null) w.kill('SIGKILL'); return r;
 };
 const still = (pid) => { try { return fs.readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ').pop()[0] === 'T'; } catch { return !fs.existsSync('/proc/self/stat'); } };
@@ -166,6 +168,7 @@ const PLANS = {
   fifteen: [{ reads: 2 }, [ours('own'), steers('m1'), command('c1')], {}, RED_BLIND], fifteenB: [{ reads: 2, lacks: 'all' }, [ours('own'), steers('m1'), command('c1')], {}, RED_OPENS], fifteenC: [{ reads: 2 }, [ours('own'), steers('m1')], {}, RED_OPENS],
   sixteen: [{ reads: 2 }, [ours('own'), asks('r1', 'rewind_files')], {}, RED_REWOUND], sixteenB: [{ reads: 1 }, [ours('own'), PRESSED], { counted: true }, RED_PRESSED],
   seventeen: [{ reads: 1, lacks: 1, came: true, two: 'ends', late: true }, [M], {}, RED_LATE_END], seventeenB: [{ reads: 1, lacks: 1, came: true, two: 'ends', waits: true, quiet: true }, [M], {}, RED_LATE_NONE], eighteen: [{ reads: 1, lacks: 1, two: 'loses' }, [M], {}, RED_LATE_TWICE],
+  nineteen: [{ reads: 1, lacks: 'all', waits: true }, [ours('own')], { then: true, later: 'm2', counted: false }, RED_WAITS_ON],
 };
 const X = {}, R = {};
 await Promise.all(Object.entries(PLANS).flatMap(([k, [plan, lines, o, wrapper]]) => [scene(plan, lines, o).then((r) => { X[k] = r; }), scene(plan, lines, { ...o, wrapper, red: true }).then((r) => { R[k] = r; })]));
@@ -216,4 +219,6 @@ ok(is(X.seventeenB, 'end,p1', ''), '⑰ …and where nothing was given since, th
 ok(is(R.seventeenB, 'p1', ''), 'RED ⑰ (not given): the message waits there without its end, until something else is typed', R.seventeenB);
 ok(is(X.eighteen, 'p1', 'm1 unread'), '⑱ a line is in the box behind that silence, and its end is not taken either: it is there once', X.eighteen);
 ok(is(R.eighteen, 'p1', 'm1 unread,m1 unread'), 'RED ⑱ (its end still owed): it is there twice', R.eighteen);
+ok(is(X.nineteen, 'stop,p1,m2,p2', '') && X.nineteen.own === 1 && X.nineteen.ended === 1 && X.nineteen.idle === 1, "⑲ a continue of VibeSpace's own that waits for the next link when a Stop comes is dropped: the Stop goes, the turn is said to be over, once, and the person's next message goes at once", X.nineteen);
+ok(is(R.nineteen, 'own,stop,p1,p2', '') && R.nineteen.own === 0 && R.nineteen.ended === 0, 'RED ⑲ (it waits on): it goes in front of the Stop, a turn begun only to be stopped', R.nineteen);
 report();
