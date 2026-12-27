@@ -80,9 +80,10 @@ export function commentSentText(r) {
   return t('Comment sent to the agent');
 }
 
+const CHECK_BOUND_MS = 10000; // the publish dialog's question «was this design published before»: past it, no answer
 /** The publish dialog (the explorer's twin): title + public → POST /api/design/publish → the link. Also the chip's door. */
 export function openDesignPublishDialog(app, { host = '', dir = '', title = '' } = {}) {
-  const { body, close, raised } = createModalShell({ id: 'design-publish-dialog', key: `${host}:${dir}`, beside: true, title: t('Publish design'), escapeToClose: true, minWidth: '380px', dialogClass: 'design-publish-dialog', kind: 'form' });   // not the subject: title — the page title it starts with (one publish form per design folder; asked again it is raised, what was typed kept)
+  const { body, close, live, raised } = createModalShell({ id: 'design-publish-dialog', key: `${host}:${dir}`, beside: true, title: t('Publish design'), escapeToClose: true, minWidth: '380px', dialogClass: 'design-publish-dialog', kind: 'form' });   // not the subject: title — the page title it starts with (one publish form per design folder; asked again it is raised, what was typed kept)
   if (raised) return;   // raised: the same subject's form, as it was
   const nameLab = mk('label', 'design-publish-field');
   nameLab.append(document.createTextNode(t('Page title')));
@@ -108,8 +109,13 @@ export function openDesignPublishDialog(app, { host = '', dir = '', title = '' }
   // THE PAGE AS IT IS (L4 B⑤): a republish keeps the URL AND the visibility the user left it with — the box pre-fills
   // from the existing page and `public` rides only when the user changed it (an untouched box = the hub keeps the rest;
   // before this the box always started unticked and a republish from the window turned a public page private, unsaid)
-  let page = null, known = false;
-  const info = fetchJson('/api/designs').then((r) => {
+  // THE BOX IS CLOSED UNTIL THAT ANSWER (r18399): it sets the box, so a tick made before it was set back unsaid (the line beside it says what is waited
+  // for). No answer in CHECK_BOUND_MS = none. A Publish pressed meanwhile waits; with no answer it is not sent: the words «the box decides» come first
+  let page = null, known = false, checking = true;
+  pub.disabled = true;
+  const stop = new AbortController(), bound = setTimeout(() => stop.abort(), CHECK_BOUND_MS);
+  const info = fetchJson('/api/designs', { signal: stop.signal }).then((r) => {
+    clearTimeout(bound); checking = false; pub.disabled = false;
     const rows = r && Array.isArray(r.designs) ? r.designs : null;
     const row = rows && rows.find((x) => hostKey(x.host) === hostKey(host) && foldPath(String(x.dir || '')) === foldPath(dir));
     const w = publishStateWords(r, row, t);   // r3170 (4): the words from src/lib/design-publish-words.js (a leg executes them)
@@ -121,7 +127,10 @@ export function openDesignPublishDialog(app, { host = '', dir = '', title = '' }
     if (busy) return;
     busy = true;
     go.textContent = t('Publishing…');
+    const waited = checking;
     await info;
+    if (!live()) return;   // closed while it was checking: nothing goes out behind it
+    if (waited && !known) { busy = false; go.textContent = t('Publish'); return; }
     const wantPublic = (!page || !known || pub.checked !== !!page.public) ? pub.checked : undefined;   // untouched = kept as it is
     const r = await fetchJson('/api/design/publish', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ host: hostKey(host), dir, title: name.value.trim(), ...(wantPublic === undefined ? {} : { public: wantPublic }) }) });
     busy = false;

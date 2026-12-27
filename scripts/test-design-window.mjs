@@ -1053,6 +1053,89 @@ try {
   ok(gateOf(bundle.ok) && Object.keys(bundle.doc.files).sort().join(',') === 'About.html,Main.html' && bundle.doc.title === 'Design window' && verdictOf(bundle.doc.files['Main.html'].includes('REPAINT-MARK-1')), 'the state block reads back (readBundle: v1, the title, both artboards as on disk)', bundle.ok ? Object.keys(bundle.doc.files) : bundle);
   evidence.page = { path: pathP, csp, bytes: raw.length };
 
+  // ── r18399: what a person sets or presses while the dialog still checks ──
+  section('A⑤c while the dialog checks: the box is closed, a press waits, and one the check never answered is not sent');
+  {
+    // the page's own fetch: the check a dialog asks is held until the scene lets it go, a publish is written down and refused (nothing here reaches the hub)
+    await ev(`const of = window.fetch; window.__pd = { of, armed: false, ask: null, posts: [] };
+      window.fetch = function (u, o) {
+        const url = String((u && u.url) || u), P = window.__pd;
+        if (P.armed && url === '/api/designs') { P.armed = false; const a = P.ask = { signal: !!(o && o.signal), t0: performance.now(), stoppedMs: null }; return new Promise((res, rej) => { a.answer = async () => { const p = of.call(window, u); res(p.then((r) => r.clone())); await (await p).text(); }; a.fail = () => rej(new TypeError('Failed to fetch')); if (o && o.signal) o.signal.addEventListener('abort', () => { a.stoppedMs = Math.round(performance.now() - a.t0); rej(o.signal.reason); }); }); }
+        if (url === '/api/design/publish') { P.posts.push(JSON.parse(o.body)); return Promise.resolve(new Response(JSON.stringify({ error: 'refused by the suite' }), { status: 503, headers: { 'Content-Type': 'application/json' } })); }
+        return of.apply(this, arguments);
+      }; return true;`);
+    // RED: the release's dialog, a copy — its box open while it checks, no bound, the waiting press sent whatever came and whoever closed it
+    const DWF = path.join(WT, 'src/lib/design-window.js'), REDF = path.join(WT, 'src/lib/design-window-red.js');
+    const cut = (text, from, to, what) => { const n = text.split(from).length - 1; if (n !== 1) ok(false, `ANCHOR (${what}): found ${n} times, one meant: the copy is not the control it says`); return text.replace(from, () => to); };
+    let redSrc = fs.readFileSync(DWF, 'utf8');
+    redSrc = cut(redSrc, "  pub.disabled = true;\n", '', 'the closed box');
+    redSrc = cut(redSrc, "fetchJson('/api/designs', { signal: stop.signal })", "fetchJson('/api/designs')", 'the bound');
+    redSrc = cut(redSrc, "    if (!live()) return;   // closed while it was checking: nothing goes out behind it\n", '', 'the closed dialog');
+    redSrc = cut(redSrc, "    if (waited && !known) { busy = false; go.textContent = t('Publish'); return; }\n", '', 'the unanswered check');
+    fs.writeFileSync(REDF, redSrc);
+    execFileSync(path.join(WT, 'node_modules/.bin/esbuild'), [REDF, '--bundle', `--outfile=${path.join(WT, 'public/design-window-red.js')}`, '--format=esm', '--platform=browser', '--target=es2020', '--loader:.css=css'], { cwd: WT, stdio: ['ignore', 'ignore', 'pipe'] });
+    ok(verdictOf(await ev(`window.__pdRed = await import('/design-window-red.js'); return typeof window.__pdRed.openDesignPublishDialog === 'function';`)), 'the release\'s dialog stands beside the page\'s own, a copy');
+    const pd = () => ev(`const d = document.querySelector('.design-publish-dialog'), P = window.__pd; const at = (e) => { const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }; if (!d) return { open: false, posts: P.posts }; const cb = d.querySelector('input[type=checkbox]'), go = d.querySelector('.btn-create'); return { open: true, box: cb.checked, closed: cb.disabled, words: d.querySelector('.design-publish-state').textContent, go: go.textContent, atBox: at(cb), atGo: at(go), atCancel: at(d.querySelector('.btn-cancel')), signal: P.ask && P.ask.signal, stoppedMs: P.ask && P.ask.stoppedMs, posts: P.posts };`);
+    const opened = async (red) => {
+      await ev(`const P = window.__pd; P.posts = []; P.ask = null; P.armed = true; const what = { host: '', dir: ${S(DIR)}, title: 'Design window' }; if (${red}) window.__pdRed.openDesignPublishDialog(app, what); else app.publishDesign(what); P.armed = false; return !!P.ask;`);
+      let last = null;   // where it stands: the same place twice
+      return until(async () => { const s = await pd(), at = s.open ? S([s.atBox, s.atGo]) : null, same = at !== null && at === last; last = at; return same ? s : null; }, 8000, 100);
+    };
+    const checked = () => until(async () => { const s = await pd(); return s.open && !/^Checking /.test(s.words) ? s : null; }, 20000, 100);
+    const shut = async () => { const s = await pd(); if (s.open) await click(s.atCancel); return until(async () => !(await pd()).open, 5000, 100); };
+    // ① the box pressed twice while it checks (ticked and unticked), the answer, then the person's own word and Publish
+    const boxLeg = async (red) => {
+      const s0 = await opened(red);
+      await click(s0.atBox); const s1 = await pd(); await click(s0.atBox); const s2 = await pd();
+      await ev(`await window.__pd.ask.answer(); return true;`);
+      const s3 = await checked();
+      if (!red) await click(s3.atBox);   // the box is open now, and what the person sets stands
+      await click(s3.atGo);
+      const s4 = await until(async () => { const s = await pd(); return s.posts.length ? s : null; }, 8000, 100);
+      await shut();
+      return { words0: s0.words, closed: [s0, s1, s2].map((s) => s.closed), box: [s0, s1, s2, s3].map((s) => s.box), closedAfter: s3.closed, words3: s3.words, sent: s4 && s4.posts };
+    };
+    const b = await boxLeg(false), bR = await boxLeg(true);
+    ok(b.closed.every((x) => x === true) && b.box.join() === 'false,false,false,true' && verdictOf(/^Checking /.test(b.words0)) && b.closedAfter === false && verdictOf(/public page/.test(b.words3)), 'while it checks the box takes no press, and the line beside it says what is waited for; the answer sets the box and opens it', b);
+    ok(!!b.sent && b.sent.length === 1 && b.sent[0].public === false, '…then the person unticks it and publishes: «not public» goes out', b.sent);
+    ok(bR.closed.every((x) => x === false) && bR.box.join() === 'false,true,false,true' && !!bR.sent && bR.sent.length === 1 && !('public' in bR.sent[0]), 'RED (the release\'s dialog, a copy): ticked and unticked while it checks, the box is set back by the answer, and the page stays public over the person\'s word', bR);
+    // ② Publish pressed while it checks, and the check gets no answer: not sent; the words stand; the next press goes by the box
+    const silentLeg = async (red, end) => {
+      const s0 = await opened(red);
+      await click(s0.atGo); const s1 = await pd();
+      if (end) await ev(`window.__pd.ask.${end}(); return true;`);
+      const s2 = await checked(), sent2 = s2.posts.length;
+      if (red) await until(async () => (await pd()).posts.length, 8000, 100); else await sleep(300);
+      const s3 = await pd(), sent3 = s3.posts.length;
+      if (!red) await click(s3.atGo);
+      const s4 = red ? s3 : await until(async () => { const s = await pd(); return s.posts.length ? s : null; }, 8000, 100);
+      await shut();
+      return { waiting: s1.go, early: s1.posts.length, signal: s0.signal, stoppedMs: s2.stoppedMs, words: s2.words, sent: [sent2, sent3], go: s3.go, box: [s3.box, s3.closed], last: s4 && s4.posts };
+    };
+    const n = await silentLeg(false, 'fail'), nR = await silentLeg(true, 'fail');
+    ok(n.waiting === 'Publishing…' && n.early === 0 && verdictOf(/^Could not check .* the box decides$/.test(n.words)) && n.sent.join() === '0,0' && n.go === 'Publish' && n.box.join() === 'false,false' && !!n.last && n.last.length === 1 && n.last[0].public === false, 'pressed while it checks, and the check fails: nothing goes out, the words say that the box decides, and the next press goes by it', n);
+    ok(nR.early === 0 && nR.sent[1] === 1 && nR.last[0].public === false, 'RED (the release\'s dialog, a copy): that press goes out as «not public» over a page that is public, before any word said so', nR);
+    // ③ the same where the check never ends: it has a bound, and then counts as no answer
+    const v = await silentLeg(false, null);
+    ok(v.signal === true && v.stoppedMs >= 9900 && verdictOf(/^Could not check .* the box decides$/.test(v.words)) && v.sent.join() === '0,0' && !!v.last && v.last.length === 1, `a check that never ends is given up after ${v.stoppedMs} ms and counts as no answer: nothing went out, and the next press does`, v);
+    ok(nR.signal === false, 'RED (the release\'s dialog, a copy): its check is asked with no bound at all', nR.signal);
+    // ④ closed while it checks: nothing goes out behind it. And left open, the same press goes out and keeps the page as it is
+    const goneLeg = async (red, close) => {
+      const s0 = await opened(red);
+      await click(s0.atGo); if (close) await click((await pd()).atCancel);
+      const s1 = await pd();
+      await ev(`await window.__pd.ask.answer(); return true;`);
+      if (close && !red) await sleep(300); else await until(async () => (await pd()).posts.length, 8000, 100);
+      const s2 = await pd(); await shut();
+      return { open: s1.open, posts: s2.posts };
+    };
+    const g = await goneLeg(false, true), gR = await goneLeg(true, true), w = await goneLeg(false, false);
+    ok(g.open === false && g.posts.length === 0, 'closed while it checks: nothing goes out behind it', g);
+    ok(gR.open === false && gR.posts.length === 1, 'RED (the release\'s dialog, a copy): cancelled, and the publish goes out all the same', gR);
+    ok(w.open === true && w.posts.length === 1 && !('public' in w.posts[0]), 'left open, the press that waited goes out once the check has answered, and leaves the page\'s visibility as it is', w);
+    await ev(`window.fetch = window.__pd.of; return true;`);
+  }
+
   // ── accept-fixes F2: a design + its publication = ONE row in the chat's design popover ──
   section('A⑤d accept-fixes F2: one published design is ONE row (the design, its publication, the page acts)');
   {
