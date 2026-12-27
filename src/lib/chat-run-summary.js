@@ -267,11 +267,11 @@ export function runSummaryParts(byKind, mcpServers, t, notes = []) {
  * module, its POSITION belongs to this one composer, so the header, the
  * floating run bar and the run footer can never read different orders. This
  * module stays import-free by taking the string, not the module.
- * @param {{byKind:object, mcpServers?:Iterable<string>, files?:string[], nErr?:number, running?:boolean, collabPart?:string, notes?:string[]}} run
+ * @param {{byKind:object, mcpServers?:Iterable<string>, files?:string[], nErr?:number, running?:boolean, noResult?:boolean, collabPart?:string, notes?:string[]}} run
  *   notes = the `what` of every note member (assistantNoteOf), in render order
  *   files = display names in render order (writes already prefixed '✎ '), deduped by the caller
  */
-export function runSummaryLabel({ byKind, mcpServers, files = [], nErr = 0, running = false, collabPart = '', notes = [], machinePart = '', machineTime = '', linked = 0, proposals = null }, t) {
+export function runSummaryLabel({ byKind, mcpServers, files = [], nErr = 0, running = false, noResult = false, collabPart = '', notes = [], machinePart = '', machineTime = '', linked = 0, proposals = null }, t) {
   const kindParts = runSummaryParts(byKind, mcpServers, t, notes);
   if (machinePart) kindParts.unshift(machinePart); // lane machine-card-fold: the machine part (machineRunPart) leads — it names what the run is
   if (collabPart) kindParts.push(collabPart);
@@ -295,6 +295,7 @@ export function runSummaryLabel({ byKind, mcpServers, files = [], nErr = 0, runn
   else if (pn) label += ' · ' + (pn === 1 ? t('1 proposal') : t('{n} proposals', { n: pn }));
   // live state on the fold: a running member shows through the header
   if (running && !machinePart) label += ' · ' + t('running…'); // a machine part already says "still running"
+  if (noResult) label += ' · ' + t('no result yet');   // the cards of a terminal's file: it does not say whether the call runs (row B-1c52)
   if (machineTime) label += ' · ' + machineTime; // lane machine-card-compact: a machine run's time span closes the label
   return label;
 }

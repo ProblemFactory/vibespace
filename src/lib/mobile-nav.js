@@ -152,6 +152,8 @@ export class MobileNav {
     // it (no row of NAV_FOLD_ORDER), the title gives up its room first; the regular class's ladder folds it into ⋯ once the head yields
     const searchBtn = document.getElementById('mobile-nav-search');
     if (searchBtn) { searchBtn.innerHTML = UI_ICONS.search; searchBtn.title = t('Search this conversation'); searchBtn.setAttribute('aria-label', searchBtn.title); searchBtn.onclick = (e) => { e.stopPropagation(); this._shownChat()?._search?.open?.(); }; }
+    const faceBtn = document.getElementById('mobile-nav-face');   // a Claude terminal's other face (row B-1c52)
+    if (faceBtn) { faceBtn.innerHTML = UI_ICONS.chat; faceBtn.onclick = (e) => { e.stopPropagation(); this._shownFaces()?.show('cards', { press: true }); }; }
     this._setupGestures();
     this.split = installPhoneSplit(app); // lane phone-six: the switcher's «Split» — two windows side by side where they fit
     try { new ResizeObserver(() => this._paintHead()).observe(document.getElementById('mobile-nav')); } catch { } // the column's width moved (☰, a fold): the name re-fits
@@ -683,6 +685,8 @@ export class MobileNav {
     // FIRST rung without it (a very short name, under 44 px to spare) took the door's 44 px when it appeared: the bar's last button
     // stood past its right edge until the next change (box row 716 at 735 × 867: 770.3 of 735; at 669 no first rung has room at all)
     { const sb = document.getElementById('mobile-nav-search'); if (sb) sb.classList.toggle('on', !this.app.phoneHome?.shown?.() && !!this._shownChat()?._search); }
+    // …and the door to a Claude terminal's cards, while it shows its Terminal face. On the Cards face the magnifier stands in its place and the line under the cards leads back: one door the more, the title's room is left as a chat's
+    { const fb = document.getElementById('mobile-nav-face'); if (fb) fb.classList.toggle('on', !this.app.phoneHome?.shown?.() && this._shownFaces()?.face === 'terminal'); }
     this._paintHead();
     this._titleEl.classList.toggle('arrived', [...wm.windows.values()].some((w) => w.element.classList.contains('window-arrived'))); // an agent placed a window (never shown in front of this one)
     this.bar?.update?.();
@@ -767,11 +771,14 @@ export class MobileNav {
     return here(s) ? s : null;
   }
 
-  /** The conversation on show (its chat view), or null — the search's door asks it. */
+  /** Cards and Terminal of the terminal on show (src/lib/terminal-cards.js), or null */
+  _shownFaces() { return this.app.sessions?.get?.(this.app.wm?.activeWindowId)?.cards || null; }
+
+  /** The conversation on show (its chat view; a Claude terminal's cards while they are its face), or null — the search's door asks it. */
   _shownChat() {
     const id = this.app.wm?.activeWindowId;
     if (id == null) return null;
-    for (const v of (this.app.sessions?.values?.() || [])) if (v && v.winInfo && v.winInfo.id === id && v._messageList) return v;
+    for (const v of (this.app.sessions?.values?.() || [])) if (v && v.winInfo && v.winInfo.id === id) { const c = v._messageList ? v : v.cards?.shown?.(); if (c) return c; }
     return null;
   }
 

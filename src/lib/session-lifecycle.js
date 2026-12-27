@@ -11,6 +11,8 @@ import { settingsDoor } from './need-line.js'; // lane ui-needs-a-button pick 5:
 import { registerWindowType, replayOpenSpec as replayOpenSpecViaRegistry, svgIcon16 } from './window-types.js';
 import { LAYOUT_ROWS } from './window-layout-rows.js';   // B-cfe6 slice 2: the terminal's and the chat's layout rows
 import { TerminalSession } from './terminal.js';
+import { giveFaces } from './terminal-cards.js';   // a Claude terminal's window: Cards and Terminal
+import { capsOf } from '../backend-caps.js';   // …which programs keep their conversation in a file it can follow: their caps row, never an id
 import { agentUpdateAction } from './agent-update-door.js';   // B-55ac: «Update its agent…» beside a Terminate its machine's agent is too old for
 import { noticeWords } from './notice-words.js';
 import { api, askInit, copyText, escHtml, estDisplayPair, fetchJson, hostStateChip, showConfirmDialog, showContextMenu, showToast, stripCwdHostLabel } from './utils.js';
@@ -904,6 +906,7 @@ export function installSessionLifecycle(App, ctx = {}) {
         if (hostId || backendFeatureCaps(backend).accounts) this._terminalResume(term, { backend, backendSessionId, hostId }, go); else go();
       };
     }
+    if (killOnClose && !ephemeral && capsOf(backend).terminalGoesOn === true) giveFaces(term, this);   // Cards and Terminal (row B-1c52); a tmux pane and an automation helper's own terminal have the one face
   },
 
   /** A TERMINAL WINDOW'S OWN RESUME: nothing picked, and on another machine the default is not used there (row B-a69b, 主开发 r16701 (A)), or the account its last run was on

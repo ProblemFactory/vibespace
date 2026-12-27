@@ -365,7 +365,7 @@ export function createCardTraceLoader(view) {
   function askParams() {
     const q = new URLSearchParams();
     const sid = String(view.sessionId || '');
-    if (sid && !sid.startsWith('view-')) q.set('sessionId', sid);
+    if (sid && !sid.startsWith('view-') && !view._cards) q.set('sessionId', sid);   // (`_cards`: a terminal's Cards face, under an id that is no session's)
     let ids = null; try { ids = view._getSessionIds ? view._getSessionIds() : null; } catch { ids = null; }
     const conv = ids && (ids.claudeId || ids.backendSessionId || ids.claudeSessionId);
     if (conv) q.set('conversation', String(conv));

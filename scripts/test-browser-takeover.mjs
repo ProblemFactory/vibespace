@@ -1224,7 +1224,7 @@ console.log('— ⑦ lane J r2: keyboard ownership, the key routes, text records
   // ── the focus guards sit where every attach / reconnect / window focus converges ──
   const src = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
   const focusBody = (file, head) => { const s = src(file); const i = s.indexOf(head); return i < 0 ? '' : s.slice(i, i + 400); };
-  ok(gateOf(/if \(keyboardOwned\(\)\) return;/.test(focusBody('src/lib/chat-input.js', '  focus() {'))) && verdictOf(/if \(!keyboardOwned\(\)\) this\.terminal\.focus\(\)/.test(focusBody('src/lib/terminal.js', '  focus() {'))),
+  ok(gateOf(/if \(keyboardOwned\(\)\) return;/.test(focusBody('src/lib/chat-input.js', '  focus() {'))) && verdictOf(/if \(!keyboardOwned\(\)\) \(this\.cards\?\.face === 'cards' \? this\.cards : this\.terminal\)\.focus\(\);/.test(focusBody('src/lib/terminal.js', '  focus() {'))),
     'ChatInput.focus (the attach path: ChatView.focus → here) and TerminalSession.focus stand down while a takeover owns the keyboard');
   // lane mirror-green-228 · B-c87d: the answer sites call THE late-focus door `lateFocus(chatView, { win, since })` (src/lib/late-focus.js —
   // it stands down for an open app dialog or for the person's act elsewhere); its body must still end in `view.focus()` (ChatView.focus →

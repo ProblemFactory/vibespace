@@ -469,12 +469,13 @@ const REKEY_PAGE = [
 ];
 
 class ChatView {
-  constructor(winInfo, wsManager, sessionId, app, { readOnly = false, subagentView = false } = {}) {
+  constructor(winInfo, wsManager, sessionId, app, { readOnly = false, subagentView = false, cards = null } = {}) {
     this.winInfo = winInfo;
     this.ws = wsManager;
     this.sessionId = sessionId;
     this.app = app;
     this._readOnly = readOnly;
+    this._cards = cards;   // the Cards face of a live terminal (src/lib/terminal-cards.js; always read-only): { pane: where it is drawn, ids(): whose cards they are, again(): the hub is asked for them again }
     // agent browser P5 (§4.5 / D35): ONE batched loader fills every browser-driving tool card's trace strip
     this._browserTrace = createCardTraceLoader(this);
     // §26 (B-099e): the channel WITNESS's rows — ONE per ChatView (one ring fetch, the broadcast upserts, keyed rows)
@@ -789,6 +790,7 @@ class ChatView {
       ws: wsManager,
       sessionId,
       app,
+      fromFile: !!cards,
       backend: winInfo.backend || winInfo.titleMeta?.backend || 'claude',
       compact: this._compact,
       messageList: this._messageList,
@@ -1335,9 +1337,9 @@ class ChatView {
       statusArea.className = 'chat-input-area';
       statusArea.style.padding = '4px 16px';
       statusArea.append(this._todoDisplay, this._streamStatus);
-      container.append(statusArea, this._statusBar.element);
+      container.append(statusArea, ...(cards ? [] : [this._statusBar.element]));   // (the bar tells of a running chat or of a history; the cards of a terminal have a line of their own)
       container.tabIndex = -1;
-      winInfo.content.appendChild(container);
+      (cards ? cards.pane : winInfo.content).appendChild(container);
 
       this._messageList.addEventListener('click', (e) => {
         if (e.target.tagName === 'IMG' && e.target.classList.contains('chat-img')) {
@@ -1380,7 +1382,7 @@ class ChatView {
       this.ws.onStateChange(this._stateHandler);
       this._startReadOnlyPolling();
       // Show Resume button for view-only history (skip subagent viewers)
-      this._showResumeBar();
+      if (!cards) this._showResumeBar();
       return;
     }
 
@@ -3629,6 +3631,7 @@ class ChatView {
   }
 
   _getSessionIds() {
+    if (this._cards) return this._cards.ids();
     const allSess = this.app.sidebar?._allSessions || [];
     // Remote sessions: every history consumer (initial load, pagination,
     // turnmap, search) must carry the host so /api/session-messages can pull
@@ -3710,6 +3713,7 @@ class ChatView {
     if (askedWith !== (this._residentMark || null)) return;   // 主开发 r12649: A LATE ANSWER — asked under a mark the view no longer holds (a redraw since re-asked): it moves nothing, redraws nothing, says nothing
     this._windowGen = (this._windowGen || 0) + 1;
     this._residentGen = (this._residentGen || 0) + 1;   // r12651 b2: a jump out across this move drops its answer (the jumps compare THIS count, never the window's: another jump's redraw is their stale checks')
+    if (this._cards) { this._cards.again(); return; }   // the list of a terminal's cards was drawn anew, and that drawing is on its way or is asked for now
     // B-1309 step A3: of a paired machine's conversation the mark says ANOTHER FILE landed over the copy this window was drawn from: every ask
     // still out is of the old one, and the window is drawn again as one whose copy moved (a live one by the road its hub's let-go takes)
     const paired = !!this._getSessionIds?.()?.host;
@@ -5259,11 +5263,12 @@ class ChatView {
     return state;
   }
   /** the view request of this window: a view-only window's own; a live window whose session ENDED meanwhile asks its conversation's */
-  _viewSpecNow() { return this._readOnly ? (this._viewAttachSpec || (this._viewAttachSpec = this._viewSpecOfIds())) : null; }
+  _viewSpecNow() { return this._readOnly && !this._cards ? (this._viewAttachSpec || (this._viewAttachSpec = this._viewSpecOfIds())) : null; }
   /** THE CHEAP ASK (r1461 (3)): `history-ask` — the hub reads again and rebuilds NOTHING; «not loaded» again ⇒ only the time in the
    *  line's words changes; `history-ready` ⇒ the reload. ITS OWN answer only (one socket carries every window's frames) */
   _askHistory() {
     if (this._disposed || !this.ws?.request) return;
+    if (this._cards) { this._cards.again(); return; }
     // THE LAW (主开发 r8028 (2)): A WINDOW NOT ON SCREEN ASKS THE HUB NOTHING THAT READS A TRANSCRIPT, WHATEVER CAUSE STANDS (the cheap ask
     // reads it; the reload re-attaches hidden and meets the same stale cause): its re-ask ENDS here, and ITS SHOW ASKS ONCE, AT ONCE
     // (_applySuspend → _showHistoryNow for «not shown», else this ask) — a shown window never waits for a tick under a stale cause
@@ -5297,6 +5302,7 @@ class ChatView {
    *  re-sends its view request and replaces its slab */
   _reloadHistory({ press = false } = {}) {
     if (this._disposed) return;
+    if (this._cards) { this._cards.again(); return; }
     if (!this._readOnly) { this._reattach(false, { press }); return; }
     const spec = this._viewSpecNow();
     if (!spec || !this.ws?.request) return;
@@ -8688,6 +8694,7 @@ class ChatView {
     const st = card?.taskInfo?.status;
     const helperLive = !!parentToolUseId && (!st || st === 'running');
     const virtualId = agentId && !helperLive ? `sub-agent-${agentId}` : `sub-${parentToolUseId}`;
+    const parentSessionId = this._cards ? viewIdFor(backend, backendSessionId) : this.sessionId;   // (from a terminal's cards it opens as from View History)
 
     // Reuse existing viewer window if still open
     if (!this._subagentViewers) this._subagentViewers = new Map();
@@ -8701,7 +8708,7 @@ class ChatView {
     const openSpec = {
       action: 'viewSubagent',
       virtualId,
-      parentSessionId: this.sessionId,
+      parentSessionId,
       backend,
       backendSessionId,
       claudeSessionId: claudeId,
@@ -8728,7 +8735,7 @@ class ChatView {
     this.ws.send({
       type: 'attach',
       sessionId: virtualId,
-      parentSessionId: this.sessionId,
+      parentSessionId,
       backend,
       backendSessionId,
       claudeSessionId: claudeId,
@@ -10919,7 +10926,7 @@ class ChatView {
             });
           }
           const nErr = members.filter((el, i) => isCallError(el._rawMsg) && !machineCards[i]).length; // lane exit-calls-in-history: a failed machine call is counted by the machine part ("N failed"), never twice; B-1b6a: a skipped or stopped call is no error
-          const running = members.some((el) => el._rawMsg?.status === 'pending' || el._rawMsg?.status === 'streaming');
+          const open = members.some((el) => el._rawMsg?.status === 'pending' || el._rawMsg?.status === 'streaming'), running = open && !this._cards;   // (the file does not say whether a call runs or waits)
           // LIVE SUB-AGENT TRAFFIC (2026-09-07): the run's whole traffic — how
           // many agents, how many events, and while the burst is still growing
           // how long ago the last one arrived. Composed by the PURE collab
@@ -10939,7 +10946,7 @@ class ChatView {
           const proposals = { n: 0, awaiting: 0 };
           for (const el of members) { const pb = el.querySelector('.chat-chan-props'); if (pb) { proposals.n += Number(pb.dataset.n) || 0; proposals.awaiting += Number(pb.dataset.awaiting) || 0; } }
           const mkLabel = ({ now = Date.now(), live = false, time = true } = {}) => runSummaryLabel({
-            byKind, mcpServers, files, nErr, running, notes, machinePart: machinePart ? machinePart.text : '',
+            byKind, mcpServers, files, nErr, running, notes, noResult: open && !running, machinePart: machinePart ? machinePart.text : '',
             linked: linked.size, // lane run-fold-channel-compact: "· 4 条带会话入口" — what the closed fold keeps on screen
             proposals, // lane chat-proposal-card: "· 1 条提案待批准" — the cards its calls filed (channel-outbox chatProposalCards)
             machineTime: time && machinePart ? machinePart.time : '', // lane machine-card-compact: the span closes the label (the head draws it apart)

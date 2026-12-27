@@ -2,7 +2,7 @@
 // THE CARDS OF A LIVE TERMINAL (src/server/terminal-cards.js, row B-1c52, 主开发 r18332, r18337) — in-process: made files, the real follower and the real list, a clock, a watch and a socket of this suite's
 // own. A page here holds what a window holds: the cards it was handed and the numbered edits, each as it came over the wire. THE LAW at every step: they are the cards a history of that file makes now, and
 // no edit of another conversation's list ever came to it.
-//   §1 WHO LOOKS: the first page begins the watch, the last ends it; one that comes back within a minute goes on where the file is, later it is read again
+//   §1 WHO LOOKS: the first page begins the watch, the last ends it; one that comes back within a minute goes on where the file is, later it is read again; one that names the last edit it has is sent what came after it
 //   §2 THE FILE: a row half written, a rewind, a stretch written twice, a file cut or put in another's place, more at once than is read here: drawn anew where no edit can say it, once in five seconds
 //   §3 WHICH CONVERSATION: while it is asked nothing is told; another one is another list; the same one again goes on; one that ended is read to its end; and what has no cards says why
 //   §4 a conversation nobody has spoken in: its file comes later
@@ -18,86 +18,15 @@ import { fileURLToPath } from 'node:url';
 import { checker } from './lib/check.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { page } from './lib/followed-page.mjs';
+import { conv, lines, talk, begun, worldIn } from './lib/followed-world.mjs';
 
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { ok, report } = checker();
 const mod = (rel) => require(path.join(REPO, rel)), J = (x) => JSON.stringify(x), copy = (x) => JSON.parse(J(x));
 const REL = 'src/server/terminal-cards.js', SRC = fs.readFileSync(path.join(REPO, REL), 'utf8'), REAL = mod(REL), M = mutantCopies('terminal-cards', REPO);
-const { MessageManager } = mod('src/message-manager.js'), { createSessionBroadcast } = mod('src/server/session-broadcast.js'), { tailOf } = mod('src/server/transcript-tail.js'), ONCE = mod('src/read-once.js');
-const DIR = scratchDir('terminal-cards');
-
-// ── made-up rows, each hanging on the one before it ──
-const T0 = Date.parse('2026-12-27T08:00:00.000Z'), ZEROS = '00000000-0000-0000-0000-000000000000';
-let nId = 0, nW = 0;
-const uid = () => `7c120000-0000-4000-8000-${String(1000 + ++nId).padStart(12, '0')}`, conv = () => `7c120000-0000-4000-9000-${String(1000 + ++nId).padStart(12, '0')}`;
-function talk() {
-  let tip = null, n = 0;
-  const row = (r) => { const u = uid(), out = { parentUuid: tip, isSidechain: false, sessionId: 'made-up', version: '2.1.358', ...r, uuid: u, timestamp: new Date(T0 + ++n * 1000).toISOString() }; tip = u; return out; };
-  const said = (blocks) => row({ type: 'assistant', message: { id: `msg_${uid().slice(-6)}`, type: 'message', role: 'assistant', model: 'claude-made-up-1', content: blocks, stop_reason: null, usage: { input_tokens: 1, output_tokens: 1 } } });
-  return {
-    user: (text) => row({ type: 'user', message: { role: 'user', content: text } }), say: (text) => said([{ type: 'text', text }]),
-    call: (id) => said([{ type: 'tool_use', id, name: 'Bash', input: { command: 'ls', description: 'List' } }]), result: (id, text) => row({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: text }] }, toolUseResult: text }),
-    /** Esc twice: the next row hangs on `leaf`, and behind it stands the row that names nothing */
-    backTo(leaf) { tip = leaf; }, zeros: () => ({ type: 'last-prompt', lastPrompt: '', explicit: true, leafUuid: ZEROS, sessionId: 'made-up' }), leaf: () => tip,
-  };
-}
-const lines = (rows) => rows.map((r) => J(r) + '\n').join('');
-/** the records a reader hands on of these rows: each in its one place, as the store's reader does */
-function handed(rows) {
-  const at = new Map();
-  rows.forEach((r, i) => { if (r.uuid) { const v = at.get(r.uuid); if (v) v.push(i); else at.set(r.uuid, [i]); } });
-  const other = ONCE.otherPlaces(rows, [...at.values()].filter((v) => v.length > 1), { begin: 0 });
-  return other ? ONCE.listFacts(rows, other, { whole: true }) : rows;
-}
-
-// ── the clock, by hand: `go` runs what falls due, each at its moment ──
-function clock() {
-  let t = 1000000, n = 0, due = [];
-  const c = { settle: async () => { }, now: () => t, later: (fn, ms) => { const x = { at: t + Math.max(0, ms), n: ++n, fn }; due.push(x); return x; }, drop: (x) => { due = due.filter((y) => y !== x); }, waits: () => due.length,
-    async go(ms) { const till = t + ms; await c.settle(); for (;;) { const x = due.filter((y) => y.at <= till).sort((a, b) => a.at - b.at || a.n - b.n)[0]; if (!x) break; due = due.filter((y) => y !== x); t = Math.max(t, x.at); x.fn(); await c.settle(); } t = till; } };
-  return c;
-}
-
-/** One hub: its terminals (`live`), its files, what was read (`opens`), watched, asked of a machine (`asked`) */
-function world(T = REAL, { limitBytes = 1 << 20, hosts = null } = {}) {
-  const dir = path.join(DIR, `w${++nW}`), c = clock(), live = new Map(), pend = [], w = { c, live, dir, opens: [], watches: [], stamps: [], logs: [], hold: null, breaks: false, hungNow: false, here: null };
-  fs.mkdirSync(dir, { recursive: true });
-  const track = (p) => { pend.push(Promise.resolve(p).catch(() => { })); return p; };
-  c.settle = async () => { for (let calm = 0; calm < 6;) { if (pend.length) { calm = 0; await Promise.all(pend.splice(0)); } else { calm++; await new Promise((r) => setImmediate(r)); } } };
-  w.file = (id) => path.join(dir, `${id}.jsonl`);
-  const rowsOf = (fp) => { let text = ''; try { text = fs.readFileSync(fp, 'utf8'); } catch { return { rows: [], offset: 0, ino: null }; } const end = text.lastIndexOf('\n') + 1; return { rows: text.slice(0, end).split('\n').filter(Boolean).map((l) => JSON.parse(l)), offset: Buffer.byteLength(text.slice(0, end)), ino: fs.statSync(fp).ino }; };
-  const listOf = (id, rows, follow = false) => { const mm = new MessageManager(id); if (follow) mm.followFile(); mm.convertHistory(handed(rows)); return mm; };
-  const open = (a, { wanted }) => track((async () => {
-    w.opens.push(a.conv);
-    if (w.hold) await w.hold;
-    if (!wanted()) return null;
-    if (w.breaks) throw Object.assign(new Error('made up'), { code: 'EIO' });
-    const fp = w.here ? w.here(a) : w.file(a.conv), { rows, offset, ino } = rowsOf(fp);
-    return { mm: listOf(a.id, rows, true), file: fp, at: rows.length ? { ino, offset } : null, empty: !rows.length, stamp: { ino, byte: 0 }, facts: { chatStatus: null, historyNotLoaded: null } };
-  })());
-  const real = (file, o) => { const t = tailOf(file, o), p = Object.create(t); p.read = () => track(t.read()); return p; };
-  const { broadcastToSession } = createSessionBroadcast({ limitBytes, event: () => { }, log: { warn: () => { } } });
-  w.one = T.create({ activeSessions: live, broadcastToSession, hosts: hosts ? hosts(w, track) : null, open, find: (f) => track((async () => (fs.existsSync(w.file(f.conv)) ? w.file(f.conv) : null))()), noteStamp: (...a) => w.stamps.push(a), tailOf: real,
-    watch: (file, _o, fn) => { const x = { file, fn, open: true, close() { x.open = false; } }; w.watches.push(x); return x; }, hung: () => w.hungNow, now: c.now, later: c.later, drop: c.drop, log: { warn: (l) => w.logs.push(l) } });
-  w.watched = () => w.watches.filter((x) => x.open).map((x) => path.basename(x.file, '.jsonl'));
-  /** the file changed: whoever watches it hears it */
-  w.stir = async (id, event = 'change') => { for (const x of w.watches.filter((y) => y.open && y.file === w.file(id))) x.fn(event); await c.settle(); };
-  w.write = async (id, rows) => { fs.appendFileSync(w.file(id), typeof rows === 'string' ? rows : lines(rows)); await w.stir(id); };
-  w.look = async (p, id, more = {}, by = 'human:1') => { const l = w.one.look(p.ws, { type: 'terminal-cards', terminal: id, on: true, askId: 1, caps: ['op-seq'], ...more }, { by }); await c.settle(); await l; await c.settle(); };
-  w.term = (id, over = {}) => { const s = { mode: 'terminal', backend: 'claude', claudeSessionId: over.conv || null, backendSessionId: over.conv || null, cwd: dir, host: null, ...over }; delete s.conv; live.set(id, s); return s; };
-  /** THE LAW → null, or where the page is another list than a history of that file */
-  w.odd = (p, id) => {
-    if (p.odd.length) return p.odd.slice(0, 3);
-    if (p.conv !== id || !p.cards) return `it holds ${p.conv ? 'another conversation' : 'nothing'}`;
-    const want = listOf(p.sid, rowsOf(w.file(id)).rows).messages.map(J), have = p.cards.map(J), k = want.findIndex((x, i) => x !== have[i]);
-    return have.length !== want.length || k >= 0 ? { have: have.length, want: want.length, first: k, is: (have[k] || '').slice(0, 300), should: (want[k] || '').slice(0, 300) } : null;
-  };
-  return w;
-}
+const world = worldIn(scratchDir('terminal-cards'));
 const red = (what, from, to) => M.load(REL, anchored(SRC, from, to, what), what.replace(/\W+/g, '-').slice(0, 40));
-/** a conversation begun: two turns, one of them with a call and its result */
-function begun(w, id) { const t = talk(); fs.writeFileSync(w.file(id), lines([t.user('First.'), t.say('Answer one.'), t.user('Second.'), t.call(`toolu_${id.slice(-4)}`), t.result(`toolu_${id.slice(-4)}`, 'list.txt'), t.say('Answer two.')])); return t; }
 
 console.log('§1 WHO LOOKS');
 const comes = async (T) => {
@@ -117,6 +46,18 @@ const comes = async (T) => {
   r.same = J(s) === before; w.one.gone(a.ws); r.logs = w.logs;
   return r;
 };
+/** a page that comes back by the last edit it has: within the minute, on a new socket, and when its list is gone and another page's stands */
+const returns = async (T) => {
+  const w = world(T), C = conv(), t = begun(w, C), a = page('a'), b = page('b'), r = {}; w.term('t1', { conv: C });
+  await w.look(a, 't1'); const leaf = t.leaf(); await w.write(C, [t.user('Third.'), t.call('toolu_y')]); await w.look(a, 't1', { on: false });
+  await w.write(C, [t.result('toolu_y', 'two files'), t.user('Taken back.')]); t.backTo(leaf); await w.write(C, [t.zeros(), t.user('Another third.')]);
+  const had = a.given; await w.look(a, 't1', a.since()); r.held = [w.odd(a, C), a.held > 2, a.given - had, a.cards.filter((m) => m.rewound).length > 0];
+  await w.look(a, 't1', a.since()); r.nothing = [w.odd(a, C), a.held];
+  const far = a.since(); await w.look(a, 't1', { on: false }); await w.c.go(61000); await w.look(b, 't1');
+  for (let i = 0; i <= far.sinceSeq; i++) await w.write(C, [t.say(`More ${i}.`)]);
+  await w.look(a, 't1', far); r.gone = [w.odd(a, C), a.held, a.epoch !== far.sinceEpoch, a.epoch === b.epoch];
+  return r;
+};
 {
   const r = await comes(REAL);
   ok(J(r.none) === '[0,0,0]', 'a terminal nobody looks at with the Cards face: no read, no watch, no clock', r.none);
@@ -129,6 +70,11 @@ const comes = async (T) => {
   ok(r.same && !r.logs.length, 'the session is what it was, a terminal, in every field', r.logs);
   const left = await comes(red('the watch left open', '    still(f); timer(f, \'keep\'', '    timer(f, \'keep\''));
   ok(left.noneLeft === 1, 'RED (the watch left open behind the last page): it stands', left.noneLeft);
+  const c = await returns(REAL);
+  ok(J(c.held) === '[null,true,0,true]' && J(c.nothing) === '[null,0]', 'a page that names the last edit it has is sent what came after it, a message taken back meanwhile too, and no card again; asked twice: nothing', c);
+  ok(J(c.gone) === '[null,null,true,true]', 'its list is gone and another page has a fresh one: it is handed that one whole', c.gone);
+  const byList = await returns(red('drawings counted in each list', 'f._normEpoch = drawings = Math.max(now(), drawings + 1);', 'f._normEpoch++;'));
+  ok(byList.gone[0] !== null, 'RED (drawings counted in each list by itself): the fresh list passes for the old one, and what the page never had is missing', byList.gone);
   const old = await comes(red('handed as it was left', '    if (!f.waits) await read(f);\n', ''));
   ok(old.back[3] === false, 'RED (a list handed as it was left): what was said meanwhile is not in it yet', old.back);
 }

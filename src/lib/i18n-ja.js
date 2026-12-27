@@ -20205,4 +20205,26 @@ export default {
   "Not known since when": "いつの時点か不明",   // lane bl-accounts, a refresh that brought an old figure (主开发 r18193)
   "The last read brought no new figure: Claude Code answered with one it already had.": "前回の読み取りでは新しい使用量が得られませんでした：Claude Code は既に持っていた数字を返しました。",   // lane bl-accounts, a refresh that brought an old figure (主开发 r18193)
   "The last read brought no figure that is certainly new.": "前回の読み取りでは、確実に新しいと言える使用量は得られませんでした。",   // lane bl-accounts, a refresh that brought an old figure (主开发 r18193)
+  // row B-1c52: a Claude terminal's window has two faces, Cards and Terminal (src/lib/terminal-cards.js)
+  "Cards": "カード",
+  "What this window shows": "このウィンドウの表示",
+  "Show the cards": "カードを表示",
+  "Show the terminal": "ターミナルを表示",
+  "Look again": "もう一度見る",
+  "Go to the terminal": "ターミナルへ",
+  "no result yet": "結果はまだありません",
+  "Not connected to VibeSpace. The cards go on once it is back.": "VibeSpace に接続していません。つながりしだい、カードの更新を続けます。",
+  "You write in the terminal.": "入力はターミナルで行います。",
+  "This terminal is changing its conversation…": "このターミナルは会話を切り替えています…",
+  "This session has ended. These are its cards to the end.": "このセッションは終了しました。カードは終了までの内容です。",
+  "This session has ended.": "このセッションは終了しました。",
+  "VibeSpace cannot ask {host} which conversation a terminal runs, so there are no cards here. Pair the machine to get them.": "ターミナルでどの会話が動いているかを VibeSpace から {host} に確認できないため、ここにカードはありません。そのマシンをペアリングすると表示されます。",
+  "This terminal has no conversation yet. The cards begin with your first message.": "このターミナルにはまだ会話がありません。最初のメッセージを送るとカードが表示されます。",
+  "VibeSpace cannot tell which conversation this terminal runs now, so it shows no cards. They come back once it can.": "このターミナルで今どの会話が動いているか VibeSpace には分からないため、カードを表示していません。分かりしだい、また表示します。",
+  "VibeSpace could not read this conversation.": "VibeSpace はこの会話を読み取れませんでした。",
+  "VibeSpace does not look at {host} by itself now. These cards are from {time}.": "VibeSpace は今、{host} を自動では見に行きません。このカードは {time} の内容です。",
+  "{host} does not answer. These cards are from {time}.": "{host} が応答しません。このカードは {time} の内容です。",
+  "Read from {host} at {time}. What happens there after that, a /clear too, is not seen from here.": "{time} に {host} から読み取った内容です。その後の出来事は、/clear も含めて、ここからは見えません。",
+  "These cards come from {host} some seconds later. You write in the terminal.": "このカードは {host} から数秒遅れて届きます。入力はターミナルで行います。",
+  "These cards follow the conversation. You write in the terminal.": "カードは会話に合わせて更新されます。入力はターミナルで行います。",
 };

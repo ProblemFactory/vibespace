@@ -20206,4 +20206,26 @@ export default {
   "Not known since when": "不确定是什么时候的",   // lane bl-accounts, a refresh that brought an old figure (主开发 r18193)
   "The last read brought no new figure: Claude Code answered with one it already had.": "上次读取没有拿到新的用量：Claude Code 给的是它已有的数字。",   // lane bl-accounts, a refresh that brought an old figure (主开发 r18193)
   "The last read brought no figure that is certainly new.": "上次读取没有拿到能确定是新的用量。",   // lane bl-accounts, a refresh that brought an old figure (主开发 r18193)
+  // row B-1c52: a Claude terminal's window has two faces, Cards and Terminal (src/lib/terminal-cards.js)
+  "Cards": "卡片",
+  "What this window shows": "这个窗口显示什么",
+  "Show the cards": "显示卡片",
+  "Show the terminal": "显示终端",
+  "Look again": "再看一次",
+  "Go to the terminal": "回到终端",
+  "no result yet": "还没有结果",
+  "Not connected to VibeSpace. The cards go on once it is back.": "没有连上 VibeSpace。连上后卡片会继续更新。",
+  "You write in the terminal.": "要写内容，请到终端里写。",
+  "This terminal is changing its conversation…": "这个终端正在换对话…",
+  "This session has ended. These are its cards to the end.": "这个会话已经结束。卡片显示到它结束为止。",
+  "This session has ended.": "这个会话已经结束。",
+  "VibeSpace cannot ask {host} which conversation a terminal runs, so there are no cards here. Pair the machine to get them.": "VibeSpace 没法向 {host} 询问终端里运行的是哪个对话，所以这里没有卡片。把那台机器配对后就有了。",
+  "This terminal has no conversation yet. The cards begin with your first message.": "这个终端里还没有对话。你发出第一条消息后，卡片就会出现。",
+  "VibeSpace cannot tell which conversation this terminal runs now, so it shows no cards. They come back once it can.": "VibeSpace 现在说不出这个终端运行的是哪个对话，所以不显示卡片。弄清后卡片会回来。",
+  "VibeSpace could not read this conversation.": "VibeSpace 没能读取这个对话。",
+  "VibeSpace does not look at {host} by itself now. These cards are from {time}.": "VibeSpace 现在不会自己去看 {host}。这些卡片是 {time} 的。",
+  "{host} does not answer. These cards are from {time}.": "{host} 没有回应。这些卡片是 {time} 的。",
+  "Read from {host} at {time}. What happens there after that, a /clear too, is not seen from here.": "这是 {time} 从 {host} 读来的。之后那边发生的事，包括 /clear，这里看不到。",
+  "These cards come from {host} some seconds later. You write in the terminal.": "这些卡片来自 {host}，会晚几秒。要写内容，请到终端里写。",
+  "These cards follow the conversation. You write in the terminal.": "卡片会跟着对话更新。要写内容，请到终端里写。",
 };

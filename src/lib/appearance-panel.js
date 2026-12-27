@@ -79,6 +79,7 @@ export function buildAppearancePanel(app, pop) {
         // (visual px × UI scale; a raw options.fontSize write is 1/scale too small)
         session.applyOverride('fontSize', null);
       }
+      session.cards?.setFontSize(app._fontSize);   // a Claude terminal's Cards face
     }
   };
   sizeDown.onclick = () => { if (app._fontSize > 8) { app._fontSize--; applyFontSize(); } };

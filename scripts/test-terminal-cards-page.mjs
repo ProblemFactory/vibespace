@@ -1,0 +1,274 @@
+#!/usr/bin/env node
+// CARDS AND TERMINAL, THE TWO FACES OF A CLAUDE TERMINAL'S WINDOW: THE PAGE'S HALF (src/lib/terminal-cards.js, row B-1c52, 主开发 r18332, r18337) — in-process: the real module of the page against the real
+// module of the hub (scripts/lib/followed-world.mjs: made files, a clock let go by hand), over a socket of this suite's own. The page is a stand-in: elements that take the focus as a browser's do, and in the
+// place of the chat view one that holds what it was given (scripts/lib/followed-page.mjs). THE LAW at every step: what stands on the Cards face is what a history of that conversation makes now; nothing
+// but its asks for cards ever leaves the page; and no key reaches the terminal beneath the cards.
+//   §1 WHICH FACE: Terminal until a press; a press asks, and nothing is asked before it; each browser keeps the face of each terminal; the keys go to the face on show, and come back
+//   §2 WHILE IT CAN BE SEEN: a hidden window, a hidden page and a socket that is gone let the cards go; one that comes back is given what it missed, in the view that stood
+//   §3 ANOTHER CONVERSATION is another view, and no word of the first comes into it; between the two the words say so
+//   §4 WHAT CAN GO WRONG: an answer to an ask that is over, an edit that is missing, a list drawn anew, a file that cannot be read, a slow page
+//   §5 WHAT IS SAID, every word of the hub's in a table; and its end: nothing of it stays behind
+//   §6 THE TREE AROUND IT: every door of the chat view it uses is there; which terminals have the two faces; the phone's top bar; a call without a result
+// REDS: each cure taken out of a copy by a string-exact edit.
+import { anchored, scratchDir } from './scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { checker } from './lib/check.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
+import { page } from './lib/followed-page.mjs';
+import { conv, talk, begun, worldIn } from './lib/followed-world.mjs';
+
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), require = createRequire(import.meta.url);
+const { ok, report } = checker();
+const read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8'), J = (x) => JSON.stringify(x), turns = async (n = 14) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); };
+const REL = 'src/lib/terminal-cards.js', SRC = read(REL), M = mutantCopies('terminal-cards-page', REPO), world = worldIn(scratchDir('terminal-cards-page'));
+
+// ── the page: elements that hold each other, and the focus as a browser keeps it (nothing inert, hidden or gone has it) ──
+const inside = (el, test) => { for (let x = el; x; x = x.up) if (test(x)) return true; return false; };
+const settleFocus = () => { const a = document.activeElement; if (a !== document.body && (!inside(a, (x) => x === document.body) || inside(a, (x) => x.inert || x.hidden))) document.activeElement = document.body; };
+class El {
+  constructor(tag) {
+    const on = new Set(); this.tag = tag; this.up = null; this.children = []; this.dataset = {}; this.style = {}; this.said = {}; this.textContent = ''; this.innerHTML = ''; this._on = on; this._inert = this._hidden = false;
+    this.classList = { add: (c) => on.add(c), remove: (c) => on.delete(c), contains: (c) => on.has(c), toggle: (c, v = !on.has(c)) => (v ? on.add(c) : on.delete(c)) };
+  }
+  get className() { return [...this._on].join(' '); } set className(v) { this._on.clear(); for (const c of String(v).split(' ')) if (c) this._on.add(c); }
+  get inert() { return this._inert; } set inert(v) { this._inert = v; settleFocus(); }
+  get hidden() { return this._hidden; } set hidden(v) { this._hidden = v; settleFocus(); }
+  get isConnected() { return inside(this, (x) => x === document.body); }
+  get offsetHeight() { return this.h || 0; }
+  _put(els, at) { for (const e of els) { e.remove(); e.up = this; } this.children.splice(at, 0, ...els); for (const f of document.kids) f(this); }
+  append(...els) { this._put(els, this.children.length); } prepend(...els) { this._put(els, 0); }
+  remove() { if (!this.up) return; const up = this.up; up.children.splice(up.children.indexOf(this), 1); this.up = null; settleFocus(); for (const f of document.kids) f(up); }
+  contains(x) { return inside(x, (y) => y === this); }
+  matches(sel) { return sel.split(', ').some((s) => this._on.has(s.slice(1))); }
+  all() { return this.children.flatMap((c) => [c, ...c.all()]); }
+  querySelector(sel) { return this.all().find((c) => c.matches(sel)) || null; }
+  setAttribute(k, v) { this.said[k] = v; } getAttribute(k) { return this.said[k] ?? null; }
+  focus() { if (this.isConnected && !inside(this, (x) => x.inert || x.hidden)) document.activeElement = this; }
+  press() { this.onclick({ stopPropagation() { } }); }
+}
+const ears = new Map(), kept = new Map();
+globalThis.document = { visibilityState: 'visible', kids: new Set(), body: null, activeElement: null, createElement: (tag) => new El(tag), addEventListener(type, f, o) { if (!ears.has(type)) ears.set(type, new Set()); ears.get(type).add(f); o?.signal?.addEventListener('abort', () => ears.get(type).delete(f)); }, removeEventListener() { }, querySelector: () => null, querySelectorAll: () => [], getElementById: () => null, documentElement: new El('html') };
+document.body = document.activeElement = new El('body');
+globalThis.window = globalThis.window || globalThis;
+globalThis.localStorage = { getItem: (k) => (kept.has(k) ? kept.get(k) : null), setItem: (k, v) => { kept.set(k, String(v)); }, removeItem: (k) => { kept.delete(k); } };
+globalThis.ResizeObserver = class { observe() { } unobserve() { } disconnect() { } };
+globalThis.MutationObserver = class { constructor(f) { this.f = f; } observe(el) { this.on = (up) => { if (up === el) this.f(); }; document.kids.add(this.on); } disconnect() { document.kids.delete(this.on); } };
+
+/** in the chat view's place: what it was given, and by which of its doors */
+const views = [];
+class View {
+  constructor(winInfo, ws, sid, app, { readOnly, cards }) {
+    Object.assign(this, { sessionId: sid, ws, readOnly, cards, hid: new Set(), did: [], p: page(), over: false, _total: 0, _container: new El('div'), _messageList: new El('div'), _seqPoisoned: false });
+    this._container.append(this._messageList); cards.pane.append(this._container); Object.assign(this.p, { sid, conv: sid.replace(/^cards-t\d+-/, '') }); views.push(this);
+    this.h = (m) => { if (m.type === 'msg' && m.sessionId === sid) { this.p.ws.send(J(m)); this._total = this.p.cards.length; } }; ws.onGlobal(this.h);
+  }
+  _fill(list, seq, epoch) { Object.assign(this.p, { cards: list.map((x) => ({ ...x })), seq, epoch }); this._total = list.length; }
+  loadHistory(list, total, streaming, { opSeq, normEpoch }) { this.did.push(`drawn ${list.length} of ${total}${streaming ? ', running' : ''}`); this._fill(list, opSeq, normEpoch); }
+  _reloadViewSlab(m) { this.did.push(this._reopenForce ? 'drawn anew' : 'left as it is'); this._reopenForce = false; this._fill(m.messages, m.opSeq, m.normEpoch); }
+  _applyHeldResume(m) { this.did.push(`${m.replay.length} missed`); this.p.ws.send(J(m)); this._total = this.p.cards.length; }
+  _applyLiveMeta(f) { Object.assign(this.p, { cards: this.p.cards || [], seq: f.opSeq, epoch: f.normEpoch }); }
+  _noteResidentMark() { } _historyLoadedNow() { this.refused = null; } _sayHistoryNotLoaded(code) { this.refused = code; }
+  _applyFontSize(px) { this.px = px; }
+  setHidden(r, on) { if (on) this.hid.add(r); else this.hid.delete(r); }
+  dispose() { this.over = true; this.ws.offGlobal(this.h); }
+}
+globalThis.StandInView = View; globalThis.MENU = {};
+const HERE = [["import { ChatView } from './chat-view.js';", 'const ChatView = globalThis.StandInView;'], ["import { registerCommand, registerMenuItem } from './contributions.js';", 'const registerCommand = (c) => { globalThis.MENU.command = c; }, registerMenuItem = (r) => { globalThis.MENU.row = r; };']];
+const made = async (what, ...edits) => { let s = SRC; for (const [a, b] of [...HERE, ...edits]) s = anchored(s, a, b, what); return import(pathToFileURL(M.write(REL, s, what.replace(/\W+/g, '-').slice(0, 40))).href); };
+const REAL = await made('as it is'), MENU = { ...globalThis.MENU };
+const red = (what, from, to) => made(what, [from, to]);
+
+/** the page's end of the socket: what it says goes to the hub, what the hub sends is heard by whoever listens. `hold`: the hub's answers wait */
+function socket(w) {
+  const s = { connected: true, out: [], ears: [], ups: [], held: null, bad: [] };
+  const far = () => (s.far = { readyState: 1, bufferedAmount: 0, send(text) { const m = JSON.parse(text); if (s.held) s.held.push(m); else s.hear(m); } });
+  Object.assign(s, {
+    onGlobal(h) { s.ears.push(h); return () => s.offGlobal(h); }, offGlobal(h) { const i = s.ears.indexOf(h); if (i >= 0) s.ears.splice(i, 1); }, onStateChange(h) { s.ups.push(h); }, offStateChange(h) { s.ups = s.ups.filter((x) => x !== h); },
+    hear(m) { for (const h of [...s.ears]) h(m); }, let() { const q = s.held; s.held = null; for (const m of q) s.hear(m); },
+    send(m) { s.out.push(m); w.one.look(s.far, JSON.parse(J(m)), { by: m.byItself ? null : 'human:1' }).catch((e) => { s.bad.push(String(e)); }); },
+    drop() { s.connected = false; w.one.gone(s.far); for (const h of [...s.ups]) h(false); }, back() { far(); s.connected = true; for (const h of [...s.ups]) h(true); },
+  });
+  far(); return s;
+}
+/** `focus()` and `setHidden()` of the real terminal (src/lib/terminal.js) */
+const TERM = read('src/lib/terminal.js'), own = (name) => { const m = new RegExp(`^  ${name}\\(.*\\) \\{.*\\}`, 'm').exec(TERM); if (!m) throw new Error(`terminal.js has no one-line ${name}()`); return m[0]; };
+const terminalOf = new Function('keyboardOwned', `return { ${own('focus').replace(/\s*\/\/.*$/, '')}, ${own('setHidden').replace(/\s*\/\/.*$/, '')} };`)(() => false);
+
+/** a window with a terminal in it, on a page of this module */
+function windowOf(T, w, id = 't1', { byItself = false } = {}) {
+  const ws = socket(w), element = new El('div'), titleBar = new El('div'), controls = new El('div'), content = new El('div'), screen = new El('div'), keys = new El('textarea'); controls.className = 'window-controls';
+  titleBar.append(controls); screen.append(keys); content.append(screen); element.append(titleBar, content); document.body.append(element);
+  const hides = {}, winInfo = { id: 'w1', element, titleBar, content, _byItself: byItself, _openSpec: { cwd: '/home/u/shop' } }, app = { sessions: new Map(), _hostLabel: (x) => (x ? 'Harbour' : ''), told: 0 };
+  const term = { ...terminalOf, ws, winInfo, sessionId: id, terminal: { focus: () => keys.focus() }, _setBell() { }, _setWaiting() { } };
+  app.sessions.set('w1', term); app.wm = { syncHiddenViews: () => { for (const [r, on] of Object.entries(hides)) term.setHidden(r, on); } }; app._mobileNav = { updateTitle: () => { app.told++; } };
+  T.giveFaces(term, app);
+  const v = { ws, term, app, content, screen, keys, titleBar, winInfo, get c() { return term.cards; }, get view() { return term.cards.view; }, get line() { return v.c.words.textContent; }, get note() { return v.c.note.textContent; },
+    face: (name) => controls.all().find((b) => b.dataset.face === name).press(), hide: (r, on) => { hides[r] = on; term.setHidden(r, on); }, close: () => { v.c.dispose(); element.remove(); } };
+  return v;
+}
+const see = (state) => { document.visibilityState = state; for (const f of [...(ears.get('visibilitychange') || [])]) f(); };
+/** what a view did, however many edits it had missed */
+const did = (view, from = 0) => view.did.slice(from).map((x) => (/^[1-9]\d* missed$/.test(x) ? 'what it missed' : x));
+const settle = async (w) => { await w.c.settle(); await turns(); await w.c.settle(); };
+/** what leaves a page is its asks for cards alone */
+const onlyAsks = (v) => v.ws.out.every((m) => m.type === 'terminal-cards' && m.terminal === 't1') && v.ws.bad.length === 0;
+
+console.log('§1 WHICH FACE');
+{
+  kept.clear();
+  const w = world(), C = conv(), t = begun(w, C), s = w.term('t1', { conv: C }), was = J(s), v = windowOf(REAL, w), r = {};
+  v.term.focus(); await settle(w);
+  ok(v.c.face === 'terminal' && v.ws.out.length === 0 && w.opens.length === 0 && v.content.children.length === 1 && document.activeElement === v.keys && kept.size === 0, 'a window opens as Terminal: no pane, nothing asked, nothing read, and the terminal has the keys');
+  v.face('cards'); r.before = [v.c.words.textContent, v.c.note.textContent]; await settle(w);
+  ok(w.odd(v.view.p, C) === null && v.view.did.join() === 'drawn 5 of 5' && v.view.readOnly === true && J(v.c._ids()) === J({ backend: 'claude', backendSessionId: C, claudeId: C, cwd: '/home/u/shop', host: null }), 'a press on Cards: the cards of its conversation, in a view that only reads, which knows whose they are', { odd: w.odd(v.view.p, C), did: v.view.did, ids: v.c._ids() });
+  ok(J(r.before) === J(['You write in the terminal.', 'Loading messages…']) && v.line === 'These cards follow the conversation. You write in the terminal.' && v.note === '' && v.c.againBtn.hidden, 'until they are here it says that they are loading; then one line under them says where to write', { before: r.before, line: v.line, note: v.note });
+  ok(document.activeElement === v.view._messageList && v.screen.inert === true, 'the cards have the keys, and the terminal beneath takes none', { on: document.activeElement.tag, inert: v.screen.inert });
+  v.keys.focus(); v.term.terminal.focus(); const late = new El('div'), bar = new El('div'), fill = new El('div'); bar.className = 'term-standing-bar'; bar.h = 31; fill.className = 'window-fill-panel'; v.content.append(late, bar, fill); v.term._standingEl = bar; v.c._place();
+  ok(document.activeElement === v.view._messageList && late.inert && !bar.inert && !fill.inert && v.c.pane.style.top === '31px', 'nor does what comes into the window later; its line about the conversation stays above the cards, and a panel beside them, both to be pressed');
+  await w.write(C, [t.user('Third.'), t.call('toolu_p')]); await w.write(C, [t.result('toolu_p', 'three files')]);
+  ok(w.odd(v.view.p, C) === null && v.view.did.length === 1, 'the conversation goes on: each card and each result comes as an edit', { odd: w.odd(v.view.p, C), did: v.view.did });
+  const pressed = v.titleBar.all().filter((b) => b.dataset.face).map((b) => [b.dataset.face, b.getAttribute('aria-pressed')]);
+  v.c.goBtn.press();
+  ok(v.c.face === 'terminal' && document.activeElement === v.keys && !v.screen.inert && !late.inert && v.c.pane.hidden && J(pressed) === J([['cards', 'true'], ['terminal', 'false']]), 'the press under the cards goes to the terminal, which has the keys again', { on: document.activeElement.tag, pressed });
+  await settle(w); ok(onlyAsks(v) && J(v.ws.out.map((m) => m.on)) === '[true,false]' && w.watched().length === 0 && J(s) === was && v.ws.out[0].byItself === undefined, 'all that left the page: one ask for the cards and one word that they are let go; the terminal\'s own record is untouched, and nothing is followed', v.ws.out);
+  // the window's menu, a tab's door
+  const ctx = { app: v.app, id: 'w1' }, name = MENU.command.title(ctx); MENU.command.run(ctx); const door = v.winInfo._tabDoor(), to = door.title; door.press();
+  ok(name === 'Show the cards' && to === 'Show the terminal' && v.c.face === 'terminal' && MENU.row.when(ctx) && !MENU.row.when({ app: v.app, id: 'w2' }) && MENU.row.when({ app: { sessions: new Map([['w9', v.term]]) }, id: 'w1', group: true, win: { _tabChain: { tabs: ['w1', 'w9'], active: 1 } } }), 'the window\'s menu and a tab have the other face too, by its name; a group\'s menu means the tab on show', { name, to });
+  // kept by this browser
+  v.face('cards'); await settle(w); v.close(); const again = windowOf(REAL, w), other = windowOf(REAL, w, 't2'); await settle(w);
+  ok(again.c.face === 'cards' && w.odd(again.view.p, C) === null && other.c.face === 'terminal' && other.ws.out.length === 0, 'opened again in this browser it shows the face it had; another terminal has its own', { face: again.c.face });
+  again.face('terminal'); ok(kept.get('vibespace.terminalFace') === '[]', 'and one put back to Terminal is forgotten', [...kept]);
+  for (let i = 0; i < 140; i++) REAL.keepFace(`t-${i}`, 'cards');
+  ok(JSON.parse(kept.get('vibespace.terminalFace')).length === 100 && REAL.keptFace('t-139') === 'cards' && REAL.keptFace('t-3') === 'terminal', 'a hundred of them are kept, the newest');
+  kept.set('vibespace.terminalFace', '{"no":"list"}'); ok(REAL.keptFace('t1') === 'terminal', 'a store that holds something else is no face'); kept.clear(); again.close(); other.close();
+  const N = await red('nothing beneath is covered', "if (this.face === 'cards') this._cover(); this._place();", 'this._place();'), n = windowOf(N, w); n.face('cards'); await settle(w); const come = new El('div'); n.content.append(come);
+  ok(come.inert === false, 'RED (only what stood at the press is covered): what comes later takes the keys'); n.close();
+}
+
+console.log('§2 WHILE IT CAN BE SEEN');
+const away = async (T) => {
+  kept.clear();
+  const w = world(), C = conv(), t = begun(w, C), v = windowOf(T, w), r = {}; w.term('t1', { conv: C });
+  v.face('cards'); await settle(w); const first = v.view; r.on = w.watched().length;
+  v.hide('tab', true); await settle(w); r.hidden = [w.watched().length, [...first.hid]];
+  await w.write(C, [t.user('Third.'), t.say('Answer three.')]); r.quiet = first.p.cards.length;
+  v.hide('tab', false); await settle(w); r.back = [w.odd(first.p, C), did(first, 1), v.view === first, w.opens.length, first.hid.size];
+  see('hidden'); await settle(w); r.page = w.watched().length; await w.write(C, [t.user('Fourth.')]); see('visible'); await settle(w); r.seen = [w.odd(first.p, C), did(first, 2)];
+  v.ws.drop(); await settle(w); r.gone = [v.line, w.watched().length]; await w.write(C, [t.user('Fifth.')]); v.ws.back(); await settle(w); r.up = [w.odd(first.p, C), did(first, 3), v.line, v.view === first];
+  v.hide('desktop', true); await w.c.go(61000); await w.write(C, [t.user('Sixth.')]); v.hide('desktop', false); await settle(w); r.later = [w.odd(first.p, C), did(first, 4), v.view === first, w.opens.length];
+  v.face('terminal'); v.hide('stage', true); v.hide('stage', false); r.asks = v.ws.out.map((m) => (m.on ? 1 : 0)).join(''); r.only = onlyAsks(v); v.close(); return r;
+};
+{
+  const r = await away(REAL), follow = 'These cards follow the conversation. You write in the terminal.';
+  ok(r.on === 1 && J(r.hidden) === J([0, ['tab']]) && r.quiet === 5, 'its tab is put behind another: the cards are let go, and nothing is followed for them', r);
+  ok(J(r.back) === J([null, ['what it missed'], true, 1, 0]), 'in front again: what came meanwhile, in the view that stood, and no second read', r.back);
+  ok(r.page === 0 && J(r.seen) === J([null, ['what it missed']]), 'a page behind another page is the same', { page: r.page, seen: r.seen });
+  ok(J(r.gone) === J(['Not connected to VibeSpace. The cards go on once it is back.', 0]) && J(r.up) === J([null, ['what it missed'], follow, true]), 'the socket goes: the window says so; it is back: what was missed', { gone: r.gone, up: r.up });
+  ok(J(r.later) === J([null, ['drawn anew'], true, 2]), 'away for more than a minute: the hub has let its list go, and the newest part is drawn anew in the same view', r.later);
+  ok(r.only && r.asks === '101011010', 'on the Terminal face nothing is asked, whatever happens to the window', r.asks);
+  const bad = await away(await red('followed behind the others', "&& !this.hidden.size && document", '&& document'));
+  ok(bad.hidden[0] === 1, 'RED (asked for whether it can be seen or not): a file is followed for a tab nobody sees', bad.hidden);
+  const whole = await away(await red('all of it again', 'const v = this.view, has = !again && !whole && !!v &&', 'const v = this.view, has = false && !!v &&'));
+  ok(whole.back[1].join() === 'drawn anew', 'RED (it never says what it has): every return draws the cards anew, and the reader\'s place is to be found again', whole.back);
+}
+
+console.log('§3 ANOTHER CONVERSATION');
+const clears = async (T) => {
+  kept.clear();
+  const w = world(), A = conv(), B = conv(), s = w.term('t1', { conv: A }), t = begun(w, A), u = begun(w, B), v = windowOf(T, w), r = {};
+  v.face('cards'); await settle(w); const first = v.view;
+  s.claudeSessionId = s.backendSessionId = null; s._nobody = { was: A, named: null, left: false, why: null }; w.one.recheck(); await settle(w);
+  r.between = [v.line, v.c.pane.dataset.now, v.view === first, v.note];
+  s._nobody = null; s.claudeSessionId = s.backendSessionId = B; w.one.recheck(); await settle(w);
+  r.next = [w.odd(v.view.p, B), v.view !== first, first.over, first._container.up === null, v.line, v.c._ids().claudeId === B, v.view.did.join()];
+  await w.write(A, [t.say('Words of the first one.')]); await w.write(B, [u.user('Words of the second.')]); r.apart = [w.odd(v.view.p, B), v.ws.ears.length];
+  v.close(); return r;
+};
+{
+  const r = await clears(REAL);
+  ok(J(r.between) === J(['This terminal is changing its conversation…', 'changing', true, '']), 'while the hub asks which conversation runs, the window says so, over the cards that stood', r.between);
+  ok(J(r.next) === J([null, true, true, true, 'These cards follow the conversation. You write in the terminal.', true, 'drawn 5 of 5']) && J(r.apart) === '[null,2]', 'then another view, of the other conversation alone; the first is gone from the page and hears nothing more', r);
+  const bad = await clears(await red('one view for all', 'if (this.view && this.view.sessionId !== m.sessionId) this._letGo();', ''));
+  ok(bad.next[1] === false && bad.apart[0] !== null, 'RED (the view that stood is kept): the cards of the second under the first one\'s name, and nothing that is said there comes', bad);
+}
+
+console.log('§4 WHAT CAN GO WRONG');
+const wrong = async (T) => {
+  kept.clear();
+  const w = world(), C = conv(), t = begun(w, C), v = windowOf(T, w), r = {}; w.term('t1', { conv: C });
+  v.face('cards'); v.ws.held = []; await settle(w); v.hide('tab', true); await settle(w); await w.write(C, [t.user('Third.')]); v.hide('tab', false); await settle(w);   // two asks are out: the first one's cards come late
+  v.ws.let(); await settle(w); r.late = [w.odd(v.view.p, C), v.view.did.join(), views.filter((x) => x.p.conv === C).length];
+  const seq = v.view.p.seq; v.ws.held = []; await w.write(C, [t.user('Fourth.'), t.user('Fifth.')]); v.ws.held.shift(); v.ws.let(); await settle(w);
+  r.hole = [v.view.p.odd.length > 0, seq > 0, w.odd({ ...v.view.p, odd: [] }, C), v.view.did.slice(1)];
+  v.view.p.odd.length = 0; const at = v.view; fs.writeFileSync(w.file(C), fs.readFileSync(w.file(C), 'utf8').split('\n').slice(0, 3).join('\n') + '\n'); await w.stir(C, 'rename'); await w.c.go(12000); await settle(w);
+  r.cut = [w.odd(v.view.p, C), v.view === at, v.view.did.slice(2).join()];
+  v.ws.hear({ type: 'lagged', sessionId: v.view.sessionId }); await settle(w); r.slow = [w.odd(v.view.p, C), v.view.did.at(-1)];
+  v.close(); return r;
+};
+{
+  const r = await wrong(REAL);
+  ok(r.late[0] === null && r.late[2] === 1 && r.late[1] === 'drawn 6 of 6', 'the answer to an ask that is over is not taken: one view, with the newest ask\'s cards', r.late);
+  ok(J(r.hole) === J([true, true, null, ['drawn anew']]), 'an edit never came: the newest part is asked for and drawn anew', r.hole);
+  ok(r.cut[0] === null && r.cut[1] && /^drawn anew/.test(r.cut[2]), 'the file was cut: the hub draws its list anew, and the page the same view from it', r.cut);
+  ok(J(r.slow) === J([null, '0 missed']), 'a page the hub let go because it was slow asks again by what it has', r.slow);
+  const over = await wrong(await red('every answer is taken', 'if (this.over || m.askId !== this.askId) return;', 'if (this.over) return;'));
+  ok(over.late[1] !== 'drawn 6 of 6', 'RED (whoever answers is heard): the cards of an ask that is over are drawn first', over.late);
+  const hole = await wrong(await red('no edit is counted', 'if (!next && !this.asking) this.ask({ whole: true });', ''));
+  ok(hole.hole[2] !== null, 'RED (nothing is counted): a card is missing from then on', hole.hole);
+
+  kept.clear(); const w = world(), C = conv(), t = begun(w, C), v = windowOf(REAL, w); w.term('t1', { conv: C }); w.breaks = true; v.face('cards'); await settle(w);
+  const said = [v.line, v.c.againBtn.hidden, !!v.view]; w.breaks = false; v.c.againBtn.press(); const waits = v.c.againBtn.disabled; await settle(w);
+  ok(J(said.slice(0, 2)) === J(['VibeSpace could not read this conversation.', false]) && waits && w.odd(v.view.p, C) === null && v.c.againBtn.hidden && v.ws.out.at(-1).again === true, 'it could not be read: the window says so, with a press; the press reads it again', { said, line: v.line, odd: v.view && w.odd(v.view.p, C) });
+  w.breaks = true; v.hide('tab', true); await w.c.go(61000); v.hide('tab', false); await settle(w); const stood = v.view.p.cards.length;
+  ok(stood === 5 && v.line === 'VibeSpace could not read this conversation.', 'it cannot be read a second time: the cards that stood are kept', { stood, line: v.line });
+  w.breaks = false; v.c.againBtn.press(); await settle(w); await w.write(C, [t.user('Third.')]); ok(w.odd(v.view.p, C) === null, 'and the next press draws all of it', w.odd(v.view.p, C)); v.close();
+  // a conversation nobody has spoken in, and none at all
+  const N = conv(), x = world(), z = windowOf(REAL, x); x.term('t1', { conv: N }); z.face('cards'); await settle(x); const none = [z.note, z.line]; const n = talk(); fs.writeFileSync(x.file(N), ''); await x.write(N, [n.user('The first word.')]); await x.c.go(20000); await settle(x);
+  ok(J(none) === J(["No messages in this session's transcript yet.", 'These cards follow the conversation. You write in the terminal.']) && x.odd(z.view.p, N) === null && z.note === '', 'nobody has spoken yet: it says so until the first card comes', { none, note: z.note, odd: x.odd(z.view.p, N) });
+  x.live.delete('t1'); x.one.recheck(); await settle(x); await x.c.go(3000); ok(z.line === 'This session has ended. These are its cards to the end.' && z.view.p.cards.length === 1 && !z.c.pane.classList.contains('term-cards-none'), 'the session ends: its cards stay, and it says that they are all', z.line); z.close();
+}
+
+console.log('§5 WHAT IS SAID');
+{
+  const W = REAL.faceWords, H = { host: 'Harbour', time: '10:20' }, WRITE = 'You write in the terminal.', NONE = "No messages in this session's transcript yet.";
+  const T = [[null, 0, WRITE, false, 'Loading messages…'], [{ now: 'changing' }, 1, 'This terminal is changing its conversation…', false, null], [{ now: 'changing' }, 0, 'This terminal is changing its conversation…', false, 'Loading messages…'],
+    [{ now: 'live' }, 1, `These cards follow the conversation. ${WRITE}`, false, null], [{ now: 'live', kind: 'paired' }, 1, `These cards come from Harbour some seconds later. ${WRITE}`, false, null], [{ now: 'live' }, 0, `These cards follow the conversation. ${WRITE}`, false, NONE],
+    [{ now: 'read', kind: 'ssh' }, 1, 'Read from Harbour at 10:20. What happens there after that, a /clear too, is not seen from here.', true, null], [{ now: 'held', kind: 'paired' }, 1, 'VibeSpace does not look at Harbour by itself now. These cards are from 10:20.', true, null],
+    [{ now: 'away', kind: 'paired' }, 1, 'Harbour does not answer. These cards are from 10:20.', true, null], [{ now: 'fault' }, 1, 'VibeSpace could not read this conversation.', true, null], [{ now: 'fault' }, 0, 'VibeSpace could not read this conversation.', true, ''],
+    [{ now: 'none', why: 'gone' }, 1, 'This session has ended. These are its cards to the end.', false, null], [{ now: 'none', why: 'gone' }, 0, '', false, 'This session has ended.'],
+    [{ now: 'none', why: 'ssh' }, 0, WRITE, false, 'VibeSpace cannot ask Harbour which conversation a terminal runs, so there are no cards here. Pair the machine to get them.'], [{ now: 'none', why: 'not-yet' }, 0, WRITE, false, 'This terminal has no conversation yet. The cards begin with your first message.'],
+    [{ now: 'none', why: 'unknown' }, 1, WRITE, false, 'VibeSpace cannot tell which conversation this terminal runs now, so it shows no cards. They come back once it can.']];
+  const bad = T.filter(([s, cards, line, again, note]) => { const x = W(s, { ...H, cards: !!cards }); return x.line !== line || !!x.again !== again || (x.note || null) !== (note || null); }).map(([s, c]) => [s, c, W(s, { ...H, cards: !!c })]);
+  ok(bad.length === 0, `${T.length} words of the hub's, each with its line, its press and what stands where there is no card`, bad);
+  const said = new Set([...read('src/server/terminal-cards.js').matchAll(/now: (?:[^,'{}]+=== 'ssh' \? '([a-z-]+)' : )?'([a-z-]+)'/g)].flatMap((m) => [m[1], m[2]]).filter(Boolean)), known = new Set(T.map(([s]) => s && s.now).filter(Boolean));
+  ok([...said].every((x) => known.has(x)) && said.size === known.size, 'the hub says no word this table does not hold', { said: [...said], known: [...known] });
+  const zh = read('src/lib/i18n-zh.js'), ja = read('src/lib/i18n-ja.js'), keys = [...SRC.matchAll(/\bt\((?:'((?:[^'\\]|\\.)*)'|"([^"]*)")/g)].map((m) => m[1] ?? m[2]), lost = keys.filter((k) => ![zh, ja].every((d) => d.includes(`${J(k)}: `)));
+  ok(keys.length > 20 && lost.length === 0, `${keys.length} texts of the window, each in both languages`, lost);
+  // its end
+  kept.clear(); const w = world(), C = conv(); begun(w, C); w.term('t1', { conv: C }); const had = (ears.get('visibilitychange') || new Set()).size, v = windowOf(REAL, w); v.face('cards'); await settle(w); const view = v.view; v.c.setFontSize(17); v.c.dispose(); v.c.dispose(); await settle(w);
+  ok(view.px === 17 && view.over && v.ws.ears.length === 0 && v.ws.ups.length === 0 && document.kids.size === 0 && ears.get('visibilitychange').size === had && v.content.children.length === 1 && !v.screen.inert && v.titleBar.all().length === 1 && v.winInfo._tabDoor === null && v.ws.out.at(-1).on === false && w.watched().length === 0, 'the window is closed: the hub is told, and nothing of it hears, stands or covers any more', { ears: v.ws.ears.length, ups: v.ws.ups.length, last: v.ws.out.at(-1) });
+}
+
+console.log('§6 THE TREE AROUND IT');
+{
+  const CV = ['src/lib/chat-view.js', 'src/lib/chat-view-seek.js', 'src/lib/chat-place.js', 'src/lib/chat-picture.js', 'src/lib/chat-floor.js'].filter((f) => fs.existsSync(path.join(REPO, f))).map(read).join('\n');
+  const uses = [...new Set([...SRC.matchAll(/(?:\bv|this\.view\??)\.(_?[a-z]\w*)\??\.?\(/g)].map((m) => m[1]))], gone = uses.filter((n) => !new RegExp(`^  ${n}\\(|this\\.${n} = \\(`, 'm').test(CV));
+  ok(uses.length >= 9 && gone.length === 0 && uses.every((n) => typeof View.prototype[n] === 'function'), `${uses.length} doors of the chat view it goes through, each there under that name, and in this suite's stand-in`, { uses, gone });
+  // which terminals have the two faces: the line of the wiring itself
+  const line = /if \((.*)\) giveFaces\(term, this\);/.exec(read('src/lib/session-lifecycle.js')), { capsOf } = require(path.join(REPO, 'src/backend-caps.js'));
+  const has = new Function('killOnClose', 'ephemeral', 'capsOf', 'backend', `return ${line[1]};`), rows = [[true, false, 'claude'], [true, true, 'claude'], [false, false, 'claude'], [true, false, 'codex'], [true, false, 'shell']].map(([k, e, b]) => has(k, e, capsOf, b));
+  ok(J(rows) === '[true,false,false,false,false]', 'a Claude terminal has the two faces; an automation helper\'s own, a tmux pane, another program\'s and a shell have the one', rows);
+  // the phone's top bar: the door to the cards while the terminal is on show, the magnifier while the cards are
+  const NAV = read('src/lib/mobile-nav.js'), method = (n) => { const a = NAV.indexOf(`\n  ${n}() {`), one = /^.*\}$/.test(NAV.slice(a + 1, NAV.indexOf('\n', a + 1))); return a < 0 ? '' : one ? NAV.slice(a + 1, NAV.indexOf('\n', a + 1)) : NAV.slice(a + 1, NAV.indexOf('\n  }', a) + 4); };
+  const marks = [...NAV.matchAll(/^    \{ const (?:sb|fb) = document\.getElementById\('mobile-nav-(?:search|face)'\).*$/gm)].map((m) => m[0]), bar = { search: new El('button'), face: new El('button') };
+  const nav = new Function('document', `return { ${method('_shownFaces')},\n${method('_shownChat')},\nmark() { ${marks.join('\n')} } };`)({ getElementById: (id) => bar[id.slice('mobile-nav-'.length)] });
+  const on = (sessions, home = false) => { nav.app = { sessions: new Map(sessions.map((x, i) => [`w${i + 1}`, Object.assign(x, { winInfo: { id: `w${i + 1}` } })])), wm: { activeWindowId: 'w1' }, phoneHome: { shown: () => home } }; nav.mark(); return `${bar.face.classList.contains('on') ? 'cards ' : ''}${bar.search.classList.contains('on') ? 'search' : ''}`.trim(); };
+  const chat = { _messageList: {}, _search: {} }, terminal = () => ({ cards: { face: 'terminal', shown: () => null } }), cards = () => ({ cards: { face: 'cards', shown: () => chat } }), got = [on([terminal()]), on([cards()]), on([{ ...chat }]), on([{}]), on([{}, terminal()]), on([terminal()], true)];
+  ok(marks.length === 2 && J(got) === J(['cards', 'search', 'search', '', '', '']), 'on a phone the top bar has the door to the cards, and on the cards the magnifier in its place: never both, and none for another window', { got, marks: marks.length });
+  const { runSummaryLabel } = await import('../src/lib/chat-run-summary.js'), en = (s, p = {}) => s.replace(/\{(\w+)\}/g, (_, k) => p[k]), of = (o) => runSummaryLabel({ byKind: { Bash: 2 }, ...o }, en);
+  ok(of({ noResult: true }) === `${of({})} · no result yet` && of({ running: true }) === `${of({})} · running…`, 'a call without a result, folded: the file does not say that it runs, so its head does not either', [of({ noResult: true }), of({ running: true })]);
+}
+report();

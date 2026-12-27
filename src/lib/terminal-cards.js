@@ -1,0 +1,222 @@
+// THE TWO FACES OF A CLAUDE TERMINAL'S WINDOW: CARDS AND TERMINAL (row B-1c52, 主开发 r18332 / r18337) ⇒ kb-file-structure «THE CARDS OF A LIVE TERMINAL: THE WINDOW's HALF».
+//
+// The window's one session stays its TerminalSession (`app.sessions`): whoever asks the window for a chat finds none. This is held BY that session (`term.cards`) and is in no list. The cards are a
+// read-only ChatView in a pane over the terminal; the terminal stays laid out beneath it, so a change of face sends no size, no key and no word to the program.
+//   · WHICH FACE: a press, or the window's menu. Each browser keeps the face of each terminal by itself (`vibespace.terminalFace`); one never chosen is Terminal.
+//   · WHAT THE PANE HOLDS is the hub's (src/server/terminal-cards.js). It is asked for while the Cards face can be seen: this face, this window on show, this tab in front, a socket. Each ask has a
+//     number and only the newest one's answers count. One that comes back names the last edit it has and is sent what came after it, so its reader stays where they read.
+//   · ANOTHER CONVERSATION (/clear, a branch, /resume inside) comes as another list under another id: another ChatView. While the hub asks which one runs, the old cards are dimmed.
+//   · THE KEYS: on the Cards face everything beneath the pane is `inert`: no key, no paste and no press reaches the terminal, and none of it is read out. Back on Terminal it has the keys again.
+import { t } from './i18n.js';
+import { UI_ICONS } from './icons.js';
+import { ATTACH_CAPS } from './ws.js';
+import { ChatView } from './chat-view.js';
+import { timeOn } from './owner-facts.js';
+import { asksByItself, itselfWord } from './late-focus.js';
+import { stripCwdHostLabel } from './utils.js';
+import { registerCommand, registerMenuItem } from './contributions.js';
+
+const KEPT = 'vibespace.terminalFace', KEPT_MAX = 100;
+const keptIds = () => { try { const ids = JSON.parse(localStorage.getItem(KEPT) || '[]'); return Array.isArray(ids) ? ids.filter((x) => typeof x === 'string') : []; } catch { return []; } };
+export const keptFace = (id) => (keptIds().includes(id) ? 'cards' : 'terminal');
+/** the terminals this browser shows as Cards, the newest last: one put back to Terminal leaves the list */
+export function keepFace(id, face) { const ids = keptIds().filter((x) => x !== id); if (face === 'cards') ids.push(id); try { localStorage.setItem(KEPT, JSON.stringify(ids.slice(-KEPT_MAX))); } catch { /* no store here: the face lasts as long as the page */ } }
+
+/** the hub's words that speak of a list this page holds */
+const OF_A_LIST = new Set(['live', 'held', 'away', 'read', 'fault']);
+/** WHAT IS SAID, in the hub's word `s` → { line: under the cards, again: with a press that looks again, note: in the pane's middle where no cards stand }. PURE.
+ *  `host`: the machine's name · `time`: when the cards were read · `cards`: are there any · `off`: this page has no connection */
+export function faceWords(s, { host = '', time = '', cards = false, off = false } = {}) {
+  const now = s && s.now;
+  if (off) return { line: t('Not connected to VibeSpace. The cards go on once it is back.') };
+  if (!now) return { line: t('You write in the terminal.'), note: t('Loading messages…') };
+  if (now === 'changing') return { line: t('This terminal is changing its conversation…'), note: cards ? null : t('Loading messages…') };
+  if (now === 'none' && s.why === 'gone') return cards ? { line: t('This session has ended. These are its cards to the end.') } : { line: '', note: t('This session has ended.') };
+  if (now === 'none') return { line: t('You write in the terminal.'), note: s.why === 'ssh' ? t('VibeSpace cannot ask {host} which conversation a terminal runs, so there are no cards here. Pair the machine to get them.', { host })
+    : s.why === 'not-yet' ? t('This terminal has no conversation yet. The cards begin with your first message.') : t('VibeSpace cannot tell which conversation this terminal runs now, so it shows no cards. They come back once it can.') };
+  const note = cards ? null : now === 'fault' ? '' : t("No messages in this session's transcript yet.");
+  if (now === 'fault') return { line: t('VibeSpace could not read this conversation.'), again: true, note };
+  if (now === 'held') return { line: t('VibeSpace does not look at {host} by itself now. These cards are from {time}.', { host, time }), again: true, note };
+  if (now === 'away') return { line: t('{host} does not answer. These cards are from {time}.', { host, time }), again: true, note };
+  if (now === 'read') return { line: t('Read from {host} at {time}. What happens there after that, a /clear too, is not seen from here.', { host, time }), again: true, note };
+  return { line: s.kind === 'paired' ? t('These cards come from {host} some seconds later. You write in the terminal.', { host }) : t('These cards follow the conversation. You write in the terminal.'), note };
+}
+
+const el = (tag, cls, more = {}) => Object.assign(document.createElement(tag), { className: cls }, more);
+let asks = 0;   // this page's rising count of asks
+
+export class TerminalCards {
+  constructor(term, app) {
+    this.term = term; this.app = app; this.ws = term.ws; this.winInfo = term.winInfo; this.id = term.sessionId;
+    this.face = 'terminal';
+    this.hidden = new Set();   // what hides the window (src/lib/view-visibility.js), told by the window manager
+    this.looking = false; this.askId = null; this.asking = false;
+    this.view = null; this.of = null; this.state = null;   // the cards · whose they are { conv, host, kind } · the hub's last word
+    this.seq = null; this.epoch = null;   // the last edit this page has, and of which drawing
+    this._doors = new Set(); this._inert = new Set();
+    this._ctl = new AbortController();
+    this._hear = (m) => this._frame(m); this._link = () => { this._sync(); this._paint(); };
+    this.ws.onGlobal(this._hear); this.ws.onStateChange(this._link);
+    document.addEventListener('visibilitychange', () => this._sync(), { signal: this._ctl.signal });
+    this.winInfo.titleBar?.querySelector('.window-controls')?.prepend(this._switch());
+    this.winInfo._tabDoor = () => this.door();   // in a group its own title bar is not drawn: its tab has the door (tab-group.js)
+    if (this.winInfo._tabChain) app.wm?._renderTabBar?.(this.winInfo._tabChain);
+  }
+
+  // ── the face ──
+  /** a press, or what this browser kept */
+  show(face, { press = false } = {}) {
+    if (this.over || face === this.face || (face !== 'cards' && face !== 'terminal')) return;
+    this.face = face; if (press) keepFace(this.id, face);
+    if (face === 'cards') { this.app.wm?.syncHiddenViews?.(); if (!this.pane) this._build(); this.pane.hidden = false; this._cover(); this.view?.setHidden('face', false); }
+    else { this.view?.setHidden('face', true); this.pane.hidden = true; this._uncover(); }
+    this._sync(); this._paint();
+    if (press) this.term.focus();
+    this.app._mobileNav?.updateTitle?.();
+  }
+  toggle() { this.show(this.face === 'cards' ? 'terminal' : 'cards', { press: true }); }
+  /** the cards on show (the phone's magnifier searches in them), or null */
+  shown() { return this.face === 'cards' ? this.view : null; }
+  /** the title bar's two halves */
+  _switch() {
+    const box = this._seg = el('div', 'term-face'); box.setAttribute('role', 'group'); box.setAttribute('aria-label', t('What this window shows'));
+    for (const [face, icon, word] of [['cards', UI_ICONS.chat, t('Cards')], ['terminal', UI_ICONS.terminal, t('Terminal')]]) {
+      const b = el('button', 'term-face-btn', { type: 'button', innerHTML: icon, title: word }); b.dataset.face = face; b.append(el('span', '', { textContent: word }));
+      b.onclick = (e) => { e.stopPropagation(); this.show(face, { press: true }); };
+      box.append(b); this._doors.add(b);
+    }
+    this._paintDoors();
+    return box;
+  }
+  /** one button that goes to the other face: a tab's (its press never switches, drags or maximizes the group) */
+  door() {
+    const b = el('button', 'tab-door term-face-door', { type: 'button' }); b.dataset.face = 'other';
+    b.onmousedown = b.ondblclick = (e) => e.stopPropagation();
+    b.onclick = (e) => { e.stopPropagation(); this.toggle(); };
+    for (const x of this._doors) if (!x.isConnected && x.dataset.face === 'other') this._doors.delete(x);
+    this._doors.add(b); this._paintDoors(); return b;
+  }
+  _paintDoors() {
+    for (const b of this._doors) {
+      if (b.dataset.face === 'other') this.wear(b); else b.setAttribute('aria-pressed', String(b.dataset.face === this.face));
+    }
+  }
+  /** a button that goes to the other face says which one that is */
+  wear(b) { const cards = this.face === 'cards', word = cards ? t('Show the terminal') : t('Show the cards'); b.innerHTML = cards ? UI_ICONS.terminal : UI_ICONS.chat; b.title = word; b.setAttribute('aria-label', word); }
+
+  // ── the pane ──
+  _build() {
+    const pane = this.pane = el('div', 'term-cards', { tabIndex: -1, hidden: true }); pane.setAttribute('role', 'region'); pane.setAttribute('aria-label', t('Cards'));
+    this.body = el('div', 'term-cards-body');
+    this.note = el('div', 'term-cards-note'); this.body.append(this.note);
+    this.line = el('div', 'term-cards-line'); this.words = el('span', 'term-cards-words'); this.words.setAttribute('role', 'status');
+    this.againBtn = el('button', 'term-standing-btn secondary', { type: 'button', textContent: t('Look again') }); this.againBtn.onclick = () => { this.ask({ again: true }); };
+    this.goBtn = el('button', 'term-standing-btn', { type: 'button', textContent: t('Go to the terminal') }); this.goBtn.onclick = () => this.show('terminal', { press: true });
+    this.line.append(this.words, this.againBtn, this.goBtn);
+    pane.append(this.body, this.line);
+    this.winInfo.content.append(pane);
+    // it covers the terminal and what stands in it, and begins below the window's own line about its conversation (window-standing-view.js)
+    this._ro = new ResizeObserver(() => this._place()); this._mo = new MutationObserver(() => { if (this.face === 'cards') this._cover(); this._place(); });
+    this._mo.observe(this.winInfo.content, { childList: true });
+  }
+  _place() {
+    const bar = this.term._standingEl || null;
+    if (bar !== this._bar) { if (this._bar) this._ro.unobserve(this._bar); this._bar = bar; if (bar) this._ro.observe(bar); }
+    const top = `${bar?.offsetHeight || 0}px`; if (this.pane.style.top !== top) this.pane.style.top = top;
+  }
+  /** everything beneath the pane takes no key, no press and no paste, whatever comes into the window later */
+  _cover() { for (const x of this.winInfo.content.children) if (x !== this.pane && !x.inert && !x.matches('.term-standing-bar, .window-fill-panel')) { x.inert = true; this._inert.add(x); } }
+  _uncover() { for (const x of this._inert) x.inert = false; this._inert.clear(); }
+  /** the pane has the keys: they move the cards (and Ctrl+F searches in them) */
+  focus() { if (this.pane && !this.pane.contains(document.activeElement)) (this.view?._messageList || this.pane).focus({ preventScroll: true }); }
+  setHidden(reason, on) { if (on) this.hidden.add(reason); else this.hidden.delete(reason); this.view?.setHidden(reason, on); this._sync(); }
+  setFontSize(px) { this.view?._applyFontSize?.(px); }
+
+  // ── what it asks the hub for ──
+  /** asked for while it can be seen, and let go when it cannot */
+  _sync() {
+    const on = !this.over && this.face === 'cards' && !this.hidden.size && document.visibilityState !== 'hidden' && this.ws.connected === true;
+    if (on === this.looking) return;
+    this.looking = on;
+    if (on) this.ask(); else { this.asking = false; if (this.ws.connected) this.ws.send({ type: 'terminal-cards', terminal: this.id, on: false }); }
+  }
+  /** `again`: the file is to be read anew, by a press · `whole`: the newest part, whatever this page holds */
+  ask({ again = false, whole = false } = {}) {
+    if (!this.looking) return;
+    const v = this.view, has = !again && !whole && !!v && !v._seqPoisoned && this.epoch != null && this.seq != null;
+    this.askId = ++asks; this.asking = true;
+    this.ws.send({ type: 'terminal-cards', terminal: this.id, on: true, askId: this.askId, caps: ATTACH_CAPS, ...(again ? { again: true } : {}), ...(has ? { sinceSeq: this.seq, sinceEpoch: this.epoch } : {}), ...itselfWord(!again && asksByItself(this.winInfo, this.app)) });
+    if (again) this._paint();
+  }
+  _frame(m) {
+    if (m.terminal === this.id && (m.type === 'attached' || m.type === 'terminal-cards')) {
+      if (this.over || m.askId !== this.askId) return;   // of an ask that is over
+      this.asking = false;
+      if (m.type === 'attached') this._take(m); else this._heard(m);
+    } else if (this.view && m.sessionId === this.view.sessionId) {
+      if (m.type === 'lagged') this.ask();
+      else if (m.type === 'msg') {   // (the view draws it by its own handler)
+        const next = m.seq === this.seq + 1; this.seq = m.seq;
+        if (!next && !this.asking) this.ask({ whole: true });   // one is missing: the newest part again
+        if (this.note.textContent) queueMicrotask(() => this._paint());   // the first card came
+      }
+    }
+  }
+  _heard(m) {
+    if (OF_A_LIST.has(m.now) && !this.view) { this.ask(); return; }   // it speaks of cards this page does not have
+    this.state = { ...m, kind: this.of?.kind, host: m.host || this.of?.host }; this._paint();
+  }
+  /** THE CARDS: the first time, those of another conversation, the same ones drawn anew, or what came while this page was away */
+  _take(m) {
+    const held = m.slab === 'held' && Array.isArray(m.replay);
+    if (this.view && this.view.sessionId !== m.sessionId) this._letGo();
+    if (held && !this.view) { this.ask({ whole: true }); return; }
+    this.of = { conv: m.conv, host: m.host || null, kind: m.kind }; this.seq = m.opSeq; this.epoch = m.normEpoch;
+    const v = this.view, list = m.messages || [], unread = !!m.historyNotLoaded || m.state?.now === 'fault';
+    if (held) v._applyHeldResume(m);
+    else if (!v) this._draw(m, list);
+    else if (list.length || !unread) { v._reopenForce = true; v._reloadViewSlab(m); v._normEpoch = m.normEpoch; v._applyLiveMeta({ opSeq: m.opSeq, normEpoch: m.normEpoch }); }
+    else this.epoch = null;   // it could not be read again: the cards that stand are kept, and the next ask is for all of it
+    if (!held) { if (m.historyNotLoaded) this.view._sayHistoryNotLoaded(m.historyNotLoaded, { info: m.historyNotLoadedInfo || null }); else this.view._historyLoadedNow(m); this.view._residentMovedFor = null; }
+    this.state = { ...m.state, ...(m.historyNotLoaded ? { now: 'fault' } : {}), kind: m.kind, host: m.host }; this._paint();
+  }
+  _draw(m, list) {
+    const v = this.view = new ChatView(this.winInfo, this.ws, m.sessionId, this.app, { readOnly: true, cards: { pane: this.body, ids: () => this._ids(), again: () => this.ask() } });
+    for (const r of this.hidden) v.setHidden(r, true);
+    if (this.face !== 'cards') v.setHidden('face', true);
+    v._noteResidentMark(m);
+    if (list.length) v.loadHistory(list, m.totalCount, false, { chatStatus: m.chatStatus, opSeq: m.opSeq, normEpoch: m.normEpoch }); else { v._normEpoch = m.normEpoch; v._applyLiveMeta({ opSeq: m.opSeq, normEpoch: m.normEpoch }); }
+    if (document.activeElement === this.pane) v._messageList.focus({ preventScroll: true });
+    this.app._mobileNav?.updateTitle?.();
+  }
+  _letGo() { const v = this.view; this.view = null; this.seq = this.epoch = null; if (v) { v.dispose(); v._container.remove(); } }
+  /** whose cards they are: a View History window's ids, of the conversation the hub says */
+  _ids() { const { conv = null, host = null } = this.of || {}; return { backend: 'claude', backendSessionId: conv, claudeId: conv, cwd: stripCwdHostLabel(this.winInfo._openSpec?.cwd || this.winInfo.cwd || ''), host }; }
+
+  // ── what it says ──
+  _paint() {
+    this._paintDoors();
+    if (!this.pane) return;
+    const s = this.state, host = s?.host ? this.app._hostLabel?.(s.host) || s.host : '', bare = s?.now === 'none' && s.why !== 'gone', cards = !!this.view?._total;
+    const w = faceWords(s, { host, time: s?.at ? timeOn(this.app, s.at) : '', cards, off: this.ws.connected !== true });
+    this.pane.dataset.now = s?.now || 'asking'; this.pane.classList.toggle('term-cards-none', bare);   // none of a conversation that is not known to run here
+    if (this.words.textContent !== w.line) this.words.textContent = w.line;
+    this.againBtn.hidden = !w.again; this.againBtn.disabled = this.asking;
+    const note = bare || !cards ? w.note || '' : ''; if (this.note.textContent !== note) this.note.textContent = note;
+    this._place();
+  }
+
+  dispose() {
+    if (this.over) return;
+    this.over = true; this._sync(); this._ctl.abort(); this.ws.offGlobal(this._hear); this.ws.offStateChange(this._link);
+    this._ro?.disconnect(); this._mo?.disconnect(); this._letGo(); this._uncover(); this.pane?.remove(); this._seg.remove(); this._doors.clear(); this.winInfo._tabDoor = null;
+  }
+}
+
+/** THE FACES OF A TERMINAL WHOSE PROGRAM KEEPS ITS CONVERSATION IN A FILE (src/lib/session-lifecycle.js _wireTerminalWindow): given once it is the window's session */
+export function giveFaces(term, app) { term.cards = new TerminalCards(term, app); if (keptFace(term.sessionId) === 'cards') term.cards.show('cards'); app._mobileNav?.updateTitle?.(); }
+
+/** the two faces of the window a menu is of (of a group's own menu: the tab on show), or null */
+const facesOf = (c) => { const ch = c.group ? c.win?._tabChain : null; return c.app?.sessions?.get(ch ? ch.tabs[ch.active] : c.id)?.cards || null; };
+registerCommand({ id: 'window.terminalFace', title: (c) => (facesOf(c)?.face === 'cards' ? t('Show the terminal') : t('Show the cards')), run: (c) => facesOf(c)?.toggle() });
+registerMenuItem({ menu: 'window', group: '1_window', order: 25, id: 'window/terminal-face', command: 'window.terminalFace', kind: 'face', when: (c) => !!facesOf(c) });

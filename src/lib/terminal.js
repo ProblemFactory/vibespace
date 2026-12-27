@@ -1118,8 +1118,11 @@ class TerminalSession {
     if (bar) this._exitOverlayEl?.querySelector('.term-exit-resume')?.replaceWith(bar);
   }
 
-  focus() { if (!keyboardOwned()) this.terminal.focus(); this._setBell(false); this._setWaiting(false, { seen: true }); } // lane J r2: a driven live view owns the keyboard — never steal it into a shell
+  focus() { if (!keyboardOwned()) (this.cards?.face === 'cards' ? this.cards : this.terminal).focus(); this._setBell(false); this._setWaiting(false, { seen: true }); } // lane J r2: a driven live view owns the keyboard — never steal it into a shell
+  /** what hides the window (src/lib/view-visibility.js), told by the window manager: its Cards face is followed only while it can be seen */
+  setHidden(reason, on) { this.cards?.setHidden(reason, on); }
   dispose() {
+    this.cards?.dispose();
     if (this._fitTimer) { clearTimeout(this._fitTimer); this._fitTimer = null; }
     if (this._fontPollTimer) { clearInterval(this._fontPollTimer); this._fontPollTimer = null; }
     this._fontLoadingDoneCleanup?.();

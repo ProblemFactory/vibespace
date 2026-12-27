@@ -24,6 +24,18 @@ Open the same WebUI from multiple browsers or devices:
 
 When clients have different window sizes, the PTY is sized to the **smallest** client (so every client sees a complete frame). The larger clients hatch the unused region tmux-style and show a badge — "80×20 — limited by a smaller client" — so the size cap is visible instead of the terminal just looking small. Closing or enlarging the smaller client restores the full size automatically — or click **Use my size** on the badge to take over: the terminal resizes to *this* window, and the smaller client's view is blocked behind a **Resume here** overlay (one click takes the size back). Handy when a small window at home stays attached while you work from a bigger screen. The override follows your window as you resize it and releases automatically when you disconnect (or via the badge's **Release** button). A freshly attached client always gets a forced TUI repaint, so a page refresh lands on a clean frame.
 
+## Cards and Terminal
+
+The window of a terminal that runs Claude has two faces. **Terminal** is the program as it is. **Cards** are the same conversation as a chat window draws it: your messages, the answers, tool cards with their results and diffs, helpers, todos and compactions.
+
+- Change the face with the switch in the title bar, in the window's menu, or with the button in the top bar of a phone. Nothing starts, nothing ends and nothing is sent: the program keeps running underneath
+- The cards follow the conversation while it runs. You write in the terminal; the line under the cards takes you there
+- A window opens as Terminal. Each browser keeps the face you chose for each terminal, so a phone can stay on Cards while your desk shows the terminal
+- After a `/clear`, a branch or a `/resume` in the terminal the cards are those of the new conversation
+- A card that says **no result yet** either still runs or waits for your answer in the terminal
+- After you go back in the terminal (Esc twice), the part you took back stands on the cards until you send the next message
+- On a paired machine the cards come some seconds later. On a machine reached by SSH alone they are read when you open them and when you press **Look again**
+
 ## WebSocket Auto-Reconnect
 
 If the connection to the server is lost (network interruption, server restart):

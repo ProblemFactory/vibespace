@@ -7,6 +7,7 @@
  *   · WHICH CONVERSATION (`convOf`): what the hub knows of the window (src/window-standing.js), never what a file says. Judged at each ask and at each word of the session list (`recheck`). While it is being
  *     asked, nothing more is told; the same one again goes on where it was, another one is another list under another id. Every frame bears its list's id, so the words of one never stand among those of the other.
  *   · ONE LIST A CONVERSATION (`f`), however many pages look: its clients and its numbered edits are a session's own (src/server/session-broadcast.js), so a slow page is cut and told, and asks again.
+ *   · ONE THAT COMES BACK (another desktop, the other face, a new socket) names the last edit it has: it is sent what came after, and what it shows stays where its reader stands; else the newest part.
  *   · DRAWN ANEW: where no edit can say what the file says now (a stretch written twice by a compaction, a file cut or replaced, a line or a gap too large for this road), the list is read again, one time in
  *     ANEW_MS at most, and every page is given it.
  *   · A MACHINE: a paired one's file is copied here by the road that exists (hosts.fetchTranscript: what it grew by), looked at every FAR_MS while it grows and FAR_QUIET_MS when it is quiet, under that machine's
@@ -16,7 +17,7 @@ const fs = require('fs');
 const path = require('path');
 const { nobodyOf, heldIdOf } = require('../window-standing.js');
 const { capsOf } = require('../backend-caps.js');
-const { armResume, clientCaps, opRingOf, WS_OPEN } = require('./session-broadcast.js');
+const { armResume, clientCaps, opRingOf, resumeFor, attachedFrameText, WS_OPEN } = require('./session-broadcast.js');
 const { attachWindowOpts } = require('../text-window.js');
 const TAIL = require('./transcript-tail.js');
 const WD = require('../watch-door.js');
@@ -42,7 +43,7 @@ function convOf(s) {
   if (!held) return { none: kindOf(s) === 'ssh' ? 'ssh' : 'not-yet' };
   return require('../claude-lock-capture.js').liveForkPending(s) ? { none: 'not-yet' } : { conv: held };   // (a copy that waits for its first message shows the id it was made of)
 }
-const markOf = (f) => `${MARK}${f.born}.${f._normEpoch}`;
+const markOf = (f) => `${MARK}${f._normEpoch}`;   // (one of its own for each drawing of each list)
 
 /** THE NEWEST PART OF A CONVERSATION, read and drawn as a View History window's is (src/ws-handler.js attach, `viewOnly`), in a list that is told more rows later → null: nobody waits for it any more; else
  *  { mm, file, at: { ino, offset } | null = where its rows end, empty, stamp, facts = what the frame says beside the cards } */
@@ -76,7 +77,7 @@ function create({ activeSessions, broadcastToSession, createSessionMessages = nu
   now = Date.now, later = (fn, ms) => { const t = setTimeout(fn, ms); if (t.unref) t.unref(); return t; }, drop = clearTimeout, log = console } = {}) {
   const terms = new Map();     // a terminal's id → { id, lookers: Map(socket → what it asked), key: what it was told last, f: its list }
   const lists = new Map();     // a list's id → the list
-  let born = 0;
+  let drawings = 0;            // the newest drawing's own number: never one twice, not of two lists and not over a start of the hub
 
   const send = (ws, m) => { if (ws.readyState === WS_OPEN) { try { ws.send(JSON.stringify(m)); } catch { } } };
   const say = (t, l, m) => send(l.ws, { type: 'terminal-cards', terminal: t.id, ...(l.askId != null ? { askId: l.askId } : {}), ...m });
@@ -84,7 +85,7 @@ function create({ activeSessions, broadcastToSession, createSessionMessages = nu
 
   // ── a list ──
   function begin(t, s, conv) {
-    const f = { id: `cards-${t.id}-${conv}`, t, conv, cwd: s.cwd || '', host: s.host || null, kind: kindOf(s), born: `${now().toString(36)}${(++born).toString(36)}`, clients: new Map(), _normEpoch: 0, _opRing: null, mm: null, facts: null, file: null, tail: null, rows: [], drawn: 0, drawnAt: 0, over: false, paused: false, pumping: false, anewWhy: null, faults: 0, bad: null, state: null, timers: new Map(), watcher: null };
+    const f = { id: `cards-${t.id}-${conv}`, t, conv, cwd: s.cwd || '', host: s.host || null, kind: kindOf(s), clients: new Map(), _normEpoch: 0, _opRing: null, mm: null, facts: null, file: null, tail: null, rows: [], drawn: 0, drawnAt: 0, over: false, paused: false, pumping: false, anewWhy: null, faults: 0, bad: null, state: null, timers: new Map(), watcher: null };
     lists.set(f.id, f);
     return f;
   }
@@ -110,7 +111,7 @@ function create({ activeSessions, broadcastToSession, createSessionMessages = nu
     if (f.host) { copy = await fetch(f, by); if (!wanted()) return false; }
     try { got = await open({ id: f.id, conv: f.conv, cwd: f.cwd, host: f.host, held: !!(copy && copy.held) }, { createSessionMessages, wanted }); } catch (e) { log.warn(`[terminal-cards] ${f.id}: its history could not be drawn (${(e && (e.code || e.name)) || 'an error'})`); }
     if (!wanted()) return false;
-    f.drawnAt = now(); f._normEpoch++; f._opRing = null;
+    f.drawnAt = now(); f._normEpoch = drawings = Math.max(now(), drawings + 1); f._opRing = null;
     if (!got) { f.mm = null; f.facts = null; f.state = { now: 'fault' }; return true; }
     const mm = f.mm = got.mm; f.facts = got.facts; f.file = (copy && copy.file) || got.file; f.state = stateOf(f, copy);
     mm.onOp((op) => { if (f.mm === mm && (op.op !== 'meta' || op.subtype === 'rewound')) broadcastToSession(f, f.id, { type: 'msg', sessionId: f.id, ...op }); });   // (of what a chat is told beside its cards, that a message was taken back alone is a card's)
@@ -220,9 +221,13 @@ function create({ activeSessions, broadcastToSession, createSessionMessages = nu
   function give(f, l) {
     l.given = markOf(f);
     f.clients.set(l.ws, { caps: l.caps, resumeArmed: false, lagged: null });
-    const mm = f.mm;
-    send(l.ws, { type: 'attached', sessionId: f.id, terminal: f.t.id, ...(l.askId != null ? { askId: l.askId } : {}), conv: f.conv, mode: 'chat', viewOnly: true, isStreaming: false, messages: mm ? mm.tailWindow(attachWindowOpts(l.slab)) : [], totalCount: mm ? mm.total : 0,
-      opSeq: opRingOf(f).seq, normEpoch: f._normEpoch, residentMark: markOf(f), ...(f.facts || {}), host: f.host, kind: f.kind, state: { ...f.state, at: f.drawnAt } });
+    const mm = f.mm, resume = resumeFor(f, l); l.sinceSeq = l.sinceEpoch = undefined;   // (what this ask named, once)
+    if (l.ws.readyState === WS_OPEN) {
+      try {
+        l.ws.send(attachedFrameText({ type: 'attached', sessionId: f.id, terminal: f.t.id, ...(l.askId != null ? { askId: l.askId } : {}), conv: f.conv, mode: 'chat', viewOnly: true, isStreaming: false, totalCount: mm ? mm.total : 0,
+          normEpoch: f._normEpoch, residentMark: markOf(f), host: f.host, kind: f.kind, state: { ...f.state, at: f.drawnAt } }, resume, () => ({ messages: mm ? mm.tailWindow(attachWindowOpts(l.slab)) : [], ...(f.facts || {}) })));
+      } catch { }
+    }
     armResume(f, l.ws);
   }
   function giveAll(f) { if (f.t.f === f && !f.over && !f.paused) for (const l of f.t.lookers.values()) give(f, l); }
@@ -277,7 +282,7 @@ function create({ activeSessions, broadcastToSession, createSessionMessages = nu
     if (!id) return;
     if (data.on !== true) { unlook(ws, id); return; }
     let t = terms.get(id); if (!t) terms.set(id, t = { id, lookers: new Map(), key: null, f: null });
-    const l = { ws, askId: Number.isSafeInteger(data.askId) ? data.askId : null, caps: clientCaps(data), slab: data.slab, again: data.again === true, by };
+    const l = { ws, askId: Number.isSafeInteger(data.askId) ? data.askId : null, caps: clientCaps(data), slab: data.slab, again: data.again === true, by, sinceSeq: data.sinceSeq, sinceEpoch: data.sinceEpoch };
     t.lookers.set(ws, l);
     if (t.f) noTimer(t.f, 'keep');
     await judge(t, l).catch((e) => { log.warn(`[terminal-cards] ${id}: a page's ask broke (${(e && (e.code || e.name)) || 'an error'})`); say(t, l, { now: 'fault' }); });

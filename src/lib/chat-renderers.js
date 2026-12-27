@@ -1065,7 +1065,7 @@ class ChatRenderers {
    * @param {HTMLElement} opts.messageList - Message list DOM element
    * @param {Function} [opts.onPermissionResolve] - Called when a permission is resolved (allow/deny)
    */
-  constructor({ ws, sessionId, app, backend = 'claude', compact, messageList, ownLine, onPermissionResolve, onFork, onRewind, canRewind, onMsgMenu, getSessionCtx, onSendText, onOpenModelPicker, onQueueChipClick, getQueueCaps, isCollabLive, getPublishedFiles, onOpenArtifact = null, getWorkflowVerdict, getSourceWinId, peerFold, subagentKnown = null, getPermissionPromptCount = null, undeliveredActsOf = null, queueChipFor = null, resumeCancelWords = null }) {
+  constructor({ ws, sessionId, app, backend = 'claude', compact, messageList, ownLine, onPermissionResolve, onFork, onRewind, canRewind, onMsgMenu, getSessionCtx, onSendText, onOpenModelPicker, onQueueChipClick, getQueueCaps, isCollabLive, getPublishedFiles, onOpenArtifact = null, getWorkflowVerdict, getSourceWinId, peerFold, subagentKnown = null, getPermissionPromptCount = null, undeliveredActsOf = null, queueChipFor = null, resumeCancelWords = null, fromFile = false }) {
     // Is THIS collab card the one the next row would coalesce into, on a turn
     // that is still streaming? Only the VIEW knows (it owns the streaming flag
     // and the message list), and the answer decides live age vs frozen span.
@@ -1082,6 +1082,7 @@ class ChatRenderers {
     this._getQueueCaps = getQueueCaps || null; // the VIEW's queue capability (harness row ∧ running wrapper); absent = view-only ⇒ inert chip
     this._undeliveredActsOf = undeliveredActsOf || null; // B-5a4d root unit 3 (r4682 M2): the VIEW's answer — what a «not delivered» chip offers (src/lib/undelivered-acts.js)
     this._queueChipFor = queueChipFor || null; // B-f3d9 U2's follow 2 (r10469 (1)): the VIEW's answer for a queue chip {steer, words} — the redraw road's own
+    this._fromFile = fromFile;   // row B-1c52: the cards follow a program's FILE, which does not say whether a call without a result runs or waits for the person
     this.ws = ws;
     this.sessionId = sessionId;
     this.app = app;
@@ -2125,13 +2126,14 @@ class ChatRenderers {
       // generic spinner and read as a hang. The row carries its own deadline
       // (this card's ts + the item's duration) in a data attribute; ChatView's
       // one-second ticker rewrites the text and NOTHING re-renders the card.
-      if (isPending && String(block.toolName || '').toLowerCase() === 'sleep') {
+      if (isPending && !this._fromFile && String(block.toolName || '').toLowerCase() === 'sleep') {
         const ms = Number(block.input?.durationMs) || 0;
         const until = (Number(msg.ts) || Date.now()) + ms;
         html = `<div class="chat-tool-pending"><span class="chat-tool-label">${UI_ICONS.hourglass} ${escHtml(t('Sleeping'))} <span class="chat-sleep-remaining" data-sleep-until="${escHtml(String(until))}">${escHtml(formatSleepRemaining(until - Date.now()))}</span> ${escHtml(t('remaining'))}</span><span class="chat-spinner" aria-hidden="true"></span></div>`;
         this.wrapMsg(el, 'tool', UI_ICONS.hourglass, html);
         return el;
       }
+      const waits = this._fromFile ? escHtml(t('no result yet')) : '<span class="chat-spinner" aria-hidden="true"></span>';
       if (isPending && isFileOp) {
         // localized VERB, matching the completed cards (Edit completes as
         // t('Update'), Write as t('Write') — a raw English toolName next to
@@ -2141,13 +2143,13 @@ class ChatRenderers {
           ? (block.toolName === 'Read' ? t('Memory read') : t('Memory update'))
           : block.toolName === 'Edit' ? t('Update') : block.toolName === 'Write' ? t('Write') : t('Read');
         const label = `${UI_ICONS.hourglass} ${escHtml(verb)} ${this.clickablePath(fp, mb)}`;
-        html = `<div class="chat-tool-pending"><span class="chat-tool-label">${label}</span><span class="chat-spinner" aria-hidden="true"></span></div>`;
+        html = `<div class="chat-tool-pending"><span class="chat-tool-label">${label}</span>${waits}</div>`;
       } else {
         const ac = isAgent ? null : agentCommandOf(block.input); // lane L: a browser-only call wears the browser's face
         const desc = isAgent && block.input?.description ? `${icon} Agent: ${escHtml(block.input.description)}${agentModelChip(block.input?.model)}` : ac?.browser ? agentBrowserHeadHtml(ac) : `${icon} ${toolHeaderHtml(block.toolName)}${searchQueryChipHtml(block, msg)}${toolSummaryChipHtml(block)}`;
         const inputStr = revealHidden(stripAnsi(typeof block.input === 'string' ? block.input : JSON.stringify(block.input, null, 2))); // r6 F7: a hidden character shows as ⟦U+XXXX⟧
         const statusHtml = neverRan ? '' : isPending
-          ? `<div class="chat-tool-output-pending"><span class="chat-spinner" aria-hidden="true"></span> ${t('running...')}</div>`
+          ? `<div class="chat-tool-output-pending">${waits}${this._fromFile ? '' : ` ${t('running...')}`}</div>`
           : `<details class="chat-diff" open><summary class="chat-diff-summary chat-tool-error-label">\u2717 ${t('Interrupted')}</summary></details>`;
         html = `<div class="chat-tool-use"><span class="chat-tool-label">${desc}</span><details class="chat-diff"><summary class="chat-diff-summary">${t('Input')}</summary><pre>${this.linkifyText(inputStr)}</pre></details>${statusHtml}${browserTraceHolderHtml(block, msg)}${channelTouchHolderHtml(block)}</div>`;
       }

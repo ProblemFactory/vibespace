@@ -153,7 +153,7 @@ function callBackground(cardEl) {
 
 export function createChannelTouchView(view) {
   const sid = String(view.sessionId || '');
-  const live = !!sid && !sid.startsWith('view-') && !sid.startsWith('sub-');
+  const live = !!sid && !sid.startsWith('view-') && !sid.startsWith('sub-') && !view._cards;   // (`_cards`: a terminal's Cards face, under an id that is no session's)
   const st = { touches: [], loaded: !live, loading: null, turnAtServer: 0, turnAtLocal: 0, timer: null, refetch: null, disposed: false, chipKey: '', lastByCall: {} };
 
   async function load() {

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // THE CARDS OF A LIVE TERMINAL BY THE HUB's OWN ROADS (row B-1c52, 主开发 r18332, r18337) — in-process + the real transcript pool's worker: the real socket (src/ws-handler.js), reader, follower, watch and
 // routes over a made-up transcript of 6.5 MB, of which a window is handed the end. The rules one by one, on a hand clock: scripts/test-terminal-cards.mjs.
-//   §1 a page's word on the socket: the end of the conversation, as a View History draws it; the file grows: the same cards, by edits, off a real watch; the socket closes: nothing is watched
+//   §1 a page's word on the socket: the end of the conversation, as a View History draws it; the file grows: the same cards, by edits, off a real watch; back after a while: what it missed; the socket closes: nothing is watched
 //   §2 what the page asks later is answered from that very list: its older positions, its map, its search, where its file's older lines end; and once the terminal runs another one, refused by name
 import './scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
 import { ok, report, mod, J, X, CWD, LIVE, HUB, BIG, MORE, SHORT, world, grow, lineAt, faces, bare, same, listOf } from './lib/view-own-read-world.mjs';
@@ -23,10 +23,13 @@ await ask('term-1'); await until(() => p.given);
 const byte = (SS.viewStampOf(p.sid, w.conv, null) || { stamp: {} }).stamp.byte, k = lineAt(w, byte), T1 = cardsOf((await listOf(w, k)).messages);
 ok(p.given === 1 && p.sid === `cards-term-1-${w.conv}` && p.conv === w.conv && p.last.askId === 3 && k > 0 && p.last.totalCount === T1.length && same(cardsOf(p.cards), T1.slice(-p.cards.length)) && p.cards.length > 0, `the page is handed the last ${p.cards ? p.cards.length : 0} of the ${T1.length} cards that stand from the file's line ${k} on, as a View History draws them`, { given: p.given, states: p.states, sid: p.sid, k, total: p.last && p.last.totalCount, want: T1.length });
 ok(J(p.states) === '["live"]' && p.last.kind === 'here' && TC.counts().watches === 1, 'it says that they go on, and one watch stands', { states: p.states, counts: TC.counts() });
-const n0 = p.cards.length; grow(w, MORE); const T2 = cardsOf((await listOf(w, k)).messages), more = T2.length - T1.length;
+const n0 = p.cards.length, SEEN = MORE.slice(0, -4), MISSED = MORE.slice(-4); grow(w, SEEN); const TS = cardsOf((await listOf(w, k)).messages), more = TS.length - T1.length;
 await until(() => p.cards.length === n0 + more);
-ok(more > 100 && same(cardsOf(p.cards), T2.slice(-(n0 + more))) && p.given === 1 && !p.odd.length, `the file gained ${MORE.length} rows: the page has their ${more} cards, by edits alone`, { cards: p.cards.length, want: n0 + more, odd: p.odd });
+ok(more > 100 && same(cardsOf(p.cards), TS.slice(-(n0 + more))) && p.given === 1 && !p.odd.length, `the file gained ${SEEN.length} rows: the page has their ${more} cards, by edits alone`, { cards: p.cards.length, want: n0 + more, odd: p.odd });
 ok(J(s) === was, 'the terminal\'s session is what it was');
+await ask('term-1', { on: false }); await until(() => TC.counts().watches === 0); grow(w, MISSED); const T2 = cardsOf((await listOf(w, k)).messages), since = p.since();
+await ask('term-1', { askId: 4, ...since }); await until(() => p.held !== null);
+ok(p.held > 0 && p.given === 1 && p.last.askId === 4 && p.last.messages === undefined && same(cardsOf(p.cards), T2.slice(-(n0 + T2.length - T1.length))) && T2.length > TS.length && !p.odd.length && TC.counts().watches === 1, 'it looks away and comes back, and names the last edit it has: it is sent what came after that, and is watched for again', { held: p.held, cards: p.cards.length, odd: p.odd });
 
 console.log('§2 WHAT THE PAGE ASKS LATER');
 {

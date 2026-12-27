@@ -1369,6 +1369,28 @@ body.wm-dragging .window iframe, body.wm-dragging .window canvas, body.wm-draggi
 .term-waits-more { color: var(--text-dim); }
 .term-standing-btn:hover { background: var(--bg-hover); }
 @media (max-width: 768px), (pointer: coarse) and (max-width: 1023px) { .term-standing-btn { min-height: 44px; padding: 0 12px; } }
+/* CARDS AND TERMINAL, the two faces of a Claude terminal's window (row B-1c52, src/lib/terminal-cards.js). The switch: a title bar's button height, its words step aside in a narrow bar */
+.term-face { display: inline-flex; flex: none; height: 24px; margin-right: 4px; border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
+.term-face-btn { display: inline-flex; align-items: center; gap: 4px; padding: 0 8px; border: none; background: transparent; color: var(--text-secondary); font: inherit; font-size: calc(11px * var(--ui-font-scale, 1)); cursor: pointer; white-space: nowrap; }
+.term-face-btn + .term-face-btn { border-left: 1px solid var(--border); }
+.term-face-btn:hover { background: var(--hover-overlay); color: var(--text); }
+.term-face-btn[aria-pressed="true"] { background: var(--accent-dim); color: var(--accent); }
+.term-face-btn svg { width: 13px; height: 13px; display: block; flex: none; }
+.window-titlebar.titlebar-narrow .term-face-btn { padding: 0 6px; }
+.window-titlebar.titlebar-narrow .term-face-btn > span { display: none; }
+/* the cards' pane lies over the terminal, which keeps its size beneath it, and begins below the window's own line about its conversation (its `top` is that line's height) */
+.term-cards { position: absolute; inset: 0; z-index: 21; display: flex; flex-direction: column; background: var(--bg-window); outline: none; }
+.term-cards[hidden] { display: none; }
+.window-content.window-fill-open.fill-side > .term-cards { right: var(--fill-room, 360px); }
+.window-content.window-fill-open.fill-below > .term-cards { bottom: var(--fill-room, 300px); }
+.term-cards-body { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.term-cards-none .term-cards-body > .chat-view { visibility: hidden; }
+.term-cards[data-now="changing"] .term-cards-body > .chat-view { opacity: 0.55; }
+.term-cards-note { position: absolute; inset: 0; z-index: 1; display: flex; align-items: center; justify-content: center; padding: 16px; text-align: center; color: var(--text-secondary); font-size: calc(13px * var(--ui-font-scale, 1)); line-height: 1.5; overflow-wrap: anywhere; pointer-events: none; }
+.term-cards-note:empty { display: none; }
+.term-cards-line { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 10px; background: var(--bg-titlebar); border-top: 1px solid var(--border); font-size: calc(12px * var(--ui-font-scale, 1)); line-height: 1.45; color: var(--text-secondary); }
+.term-cards-words { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+.term-cards-line [hidden] { display: none; }
 /* Full takeover overlay on the smaller client while a larger one owns the size */
 .term-blocked-overlay {
   position: absolute; inset: 0; z-index: 7;
@@ -2807,6 +2829,11 @@ html[data-vc="compact"] #mobile-nav-search.on { display: flex; }
    search there through the bar's ﹀): the same magnifier on that class's top bar, a 44 px door (order 3: after the title) */
 html[data-vc="regular"] #mobile-nav-search.on { display: inline-flex; width: 44px; height: 44px; min-width: 44px; min-height: 44px; order: 3; }
 #mobile-nav-search svg { width: 18px; height: 18px; display: block; }
+/* a Claude terminal's cards, one press away (row B-1c52): a 44 px door in the magnifier's place while the Terminal face is on show (mobile-nav.js updateTitle: one of the two stands, never both) */
+#mobile-nav-face { display: none; background: none; border: none; color: var(--text-secondary); cursor: pointer; flex-shrink: 0; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding: 0; }
+html[data-vc="compact"] #mobile-nav-face.on { display: flex; }
+html[data-vc="regular"] #mobile-nav-face.on { display: inline-flex; order: 3; }
+#mobile-nav-face svg { width: 18px; height: 18px; display: block; }
 #mobile-nav-todos.ut-has-items { color: var(--text); }
 #mobile-nav-todos svg { width: 18px; height: 18px; }
 #mobile-nav-todos.ut-blink { animation: ut-blink 0.9s ease 2; }
@@ -3441,6 +3468,7 @@ html[data-vc="regular"] #all-sessions-list { overflow: visible !important; flex:
   /* the conversation's search door yields with them — but, as ⚙, only into a ⋯ that STANDS (its row «Search this conversation»,
      trailing-bar.js window/bar-search; a view-only window whose ⋯ holds nothing keeps its search on the bar) */
   html[data-vc="regular"] #mobile-nav[data-yield]:has(#mobile-nav-more.on) #mobile-nav-search { display: none !important; }
+  html[data-vc="regular"] #mobile-nav[data-yield]:has(#mobile-nav-more.on) #mobile-nav-face { display: none !important; }   /* (its row in ⋯: window/terminal-face) */
   html[data-vc="regular"] #mobile-nav:is([data-yield="gear"], [data-yield="icon"]):has(#mobile-nav-more.on) #mobile-nav-gear:not(.vault-locked) { display: none !important; }
   html[data-vc="regular"] #mobile-nav[data-yield="icon"] #mobile-nav-title { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
   html[data-vc="regular"] #mobile-nav[data-yield="icon"] .mnav-state { display: none; }
@@ -10767,6 +10795,7 @@ html[data-vc] #mobile-nav > :is(#mobile-nav-menu, #mobile-nav-todos, #mobile-nav
 @media (orientation: landscape) {
   html[data-vc="regular"][data-sidecol] #mobile-nav { z-index: 95000; }
   html[data-vc="regular"][data-sidecol] #mobile-nav :is(#mobile-nav-artifacts, #mobile-nav-live, #mobile-nav-search, #mobile-nav-dest-browser, #mobile-nav-dest-jobs) { display: none !important; }
+  html[data-vc="regular"][data-sidecol] #mobile-nav #mobile-nav-face { display: none !important; }   /* (its row in ⋯) */
   html[data-vc="regular"][data-sidecol] #mobile-nav #mobile-nav-todos { order: 11; }
   html[data-vc="regular"][data-sidecol] #mobile-nav-dest-tasks { order: 12; }
   html[data-vc="regular"][data-sidecol] #mobile-nav-files { order: 13; }
@@ -10805,6 +10834,7 @@ html[data-vc="compact"][data-sidecol] #mobile-nav-dest-channels { order: 6; }
 html[data-vc="compact"][data-sidecol] #mobile-nav-desktops { order: 7; }
 html[data-vc="compact"][data-sidecol] #mobile-nav .mnav-gap { display: block; order: 19; flex: 1 1 auto; min-height: 8px; align-self: stretch; }
 html[data-vc="compact"][data-sidecol] #mobile-nav-gear { order: 20; }
+html[data-vc="compact"][data-sidecol] #mobile-nav #mobile-nav-face { display: none !important; }
 html[data-vc="compact"][data-sidecol] #mobile-nav :is(#mobile-nav-title, #mobile-nav-state, #mobile-nav-search, #mobile-nav-close, #mobile-nav-overflow, #mobile-nav-usage, #mobile-nav-vault, #mobile-nav-artifacts, #mobile-nav-live, #mobile-nav-dest-browser, #mobile-nav-dest-jobs) { display: none !important; }
 html[data-vc="compact"][data-sidecol] #mobile-nav :is(#mobile-nav-viewer-close, #mobile-nav-more).on {
   display: inline-flex; align-items: center; justify-content: center; position: fixed; top: env(safe-area-inset-top, 0px); right: max(56px, env(safe-area-inset-right, 0px)); width: 44px; height: 44px; padding: 0;
