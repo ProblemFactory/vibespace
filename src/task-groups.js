@@ -228,6 +228,12 @@ const WALK_CAP = 400;
 const SIG_BOUND_MS = 1000;
 const SIG_READ_MS = 10000;
 const sigEsc = (p) => p.replace(/%/g, '%25').replace(/\|/g, '%7C');
+// 主开发 r18286: the entry of a folder or file that was LATE when its group was told without it: its list is owed (diffChanges tells the row again once it was read)
+const LATE_MARK = '?late:';
+const sigEntries = (sig) => String(sig || '').split('|').filter(Boolean);
+/** two signatures that hold the same are one: `held`, in its own order */
+const sameSig = (held, sig) => { const a = new Set(sigEntries(held)), b = sigEntries(sig); return held != null && new Set(b).size === a.size && b.every((e) => a.has(e)) ? held : sig; };
+const lateIn = (sig) => new Set(sigEntries(sig).filter((e) => e.startsWith(LATE_MARK)).map((e) => e.slice(LATE_MARK.length).replace(/%7C/g, '|').replace(/%25/g, '%')));
 // a told file is read up to this many bytes (a bigger one never fits a budget whole — it steps down)
 const READ_CAP = 64 * 1024;
 // the four depths in the agent's words (a stepped row's line names both)
@@ -1357,12 +1363,18 @@ class TaskGroupManager {
     return `- ${where} — ${r.note ? agentLine(r.note) : '(no note yet)'}${verbs.length ? ` (${verbs.join(' · ')})` : ''}${state}${told}`;
   }
 
+  /** is this row one whose files are late this turn (`late`: the paths)? A row told 只说明 lists none, so it owes none */
+  _isLate(r, x, late) { return !!late && !!x && late.has(x.abs) && TC.chosenTell(r, x.kind) !== 'note'; }
+
   // the lines of ONE row at ONE level → { lines, bytes } (bytes = Infinity when the level cannot be told whole: a
   // listing past WALK_CAP, a file past READ_CAP, a contents walk past `cap` bytes — the planner then steps down)
-  _rowAt(r, x, level, { cap = Infinity, shown = null, from = null } = {}) {
+  _rowAt(r, x, level, { cap = Infinity, shown = null, from = null, late = null } = {}) {
     const head = this._rowHead(r, x, { shown, from });
     const B = (ls) => Buffer.byteLength(ls.join('\n'), 'utf-8') + 1;
     const ok = x && (x.kind === 'dir' || x.kind === 'file');
+    // 主开发 r18286: LATE THIS TURN, and never asked of here (a listing would hold the loop for as long as the folder is slow). Said of a late one alone: one
+    // that is there and empty has «0 files below», one that is gone «not there now». The same words at every depth: a table with no room left says them too
+    if (ok && this._isLate(r, x, late)) { const l = `${head} — ${x.kind === 'dir' ? 'its files' : 'it'} could not be read in time: a later message has ${x.kind === 'dir' ? 'them' : 'it'}, once read`; return { lines: [l], bytes: B([l]) }; }
     if (level === 'note' || !ok) return { lines: [head], bytes: B([head]) };
     const kb = (n) => (n < 1024 ? n + ' B' : (n / 1024).toFixed(1).replace(/\.0$/, '') + ' KB');
     const quote = (text) => agentBlock(text.replace(/\s+$/, '')).split('\n').map((l) => '  > ' + l);
@@ -1420,7 +1432,7 @@ class TaskGroupManager {
    * does not fit; a stepped row's line says what it needed and what it is told instead. → { lines, used, rows: [{ row,
    * x, from, level, chosen, need, left, files }] } — the preview and the injection read the same plan.
    */
-  _ctxPlan(t, budget, { ctxBase = null, gid = '', only = null, skipFrom = null } = {}) {
+  _ctxPlan(t, budget, { ctxBase = null, gid = '', only = null, skipFrom = null, late = null } = {}) {
     const told = this._toldRows(t, { skipFrom }).filter((it) => !only || only.has(it.k));
     const notesAbs = this.contextDirOf(t);
     const kb = (n) => (n < 1024 ? n + ' B' : (n / 1024).toFixed(1).replace(/\.0$/, '') + ' KB');
@@ -1432,10 +1444,10 @@ class TaskGroupManager {
         return { it, kind: 'ref', chosen: 'note', shown: null, cache: new Map([['note', { lines: [line], bytes: Buffer.byteLength(line, 'utf-8') + 1 }]]) };
       }
       const shown = this._shown(it.x, ctxBase, notesAbs);
-      return { it, kind: it.x && it.x.kind, chosen: TC.chosenTell(it.row, it.x && it.x.kind), shown, cache: new Map() };
+      return { it, kind: it.x && it.x.kind, chosen: TC.chosenTell(it.row, it.x && it.x.kind), shown, cache: new Map(), late: this._isLate(it.row, it.x, late) };
     });
     const at = (m, lvl, cap) => {
-      if (!m.cache.has(lvl)) m.cache.set(lvl, this._rowAt(m.it.row, m.it.x, lvl, { cap, shown: m.shown, from: m.it.from }));
+      if (!m.cache.has(lvl)) m.cache.set(lvl, this._rowAt(m.it.row, m.it.x, lvl, { cap, shown: m.shown, from: m.it.from, late }));
       return m.cache.get(lvl);
     };
     const bare = (r) => (Number.isFinite(r.bytes) ? r.bytes : r.need != null ? r.need : Infinity);
@@ -1449,7 +1461,7 @@ class TaskGroupManager {
     const withSaid = (lines, said) => [lines[0].replace(/:$/, '') + said + (lines.length > 1 ? ':' : ''), ...lines.slice(1)];
     const cost = (m) => (lvl, left) => {
       const r = at(m, lvl, left), b = bare(r);
-      if (!Number.isFinite(b) || lvl === m.chosen || !(m.kind === 'dir' || m.kind === 'file') || !Array.isArray(r.lines) || !r.lines.length) return b;
+      if (!Number.isFinite(b) || lvl === m.chosen || m.late || !(m.kind === 'dir' || m.kind === 'file') || !Array.isArray(r.lines) || !r.lines.length) return b;
       const n = bare(at(m, m.chosen, left));   // planRows' own `need` (the chosen level's cost, at the same bytes left)
       const said = stepSaid(m, m.chosen, lvl, Number.isFinite(n) ? n : null, left);
       return b + Buffer.byteLength(withSaid(r.lines, said)[0], 'utf-8') - Buffer.byteLength(r.lines[0], 'utf-8');   // the step-down note, CHARGED
@@ -1461,18 +1473,18 @@ class TaskGroupManager {
       const { row, x, from } = m.it;
       const r = at(m, p.level, p.left);
       let lines = r.lines;
-      if (p.from && (m.kind === 'dir' || m.kind === 'file')) lines = withSaid(lines, stepSaid(m, p.from, p.level, p.need, p.left));
+      if (p.from && !m.late && (m.kind === 'dir' || m.kind === 'file')) lines = withSaid(lines, stepSaid(m, p.from, p.level, p.need, p.left));
       out.push(...lines);
-      rowsOut.push({ row, x, from, level: p.level, chosen: m.chosen, need: p.need, left: p.left, files: r.files == null ? null : r.files, bytes: Buffer.byteLength(lines.join('\n'), 'utf-8') + 1, ...(m.kind === 'ref' ? { ref: true } : {}) });
+      rowsOut.push({ row, x, from, level: m.late ? m.chosen : p.level, chosen: m.chosen, need: p.need, left: p.left, files: r.files == null ? null : r.files, bytes: Buffer.byteLength(lines.join('\n'), 'utf-8') + 1, lines, ...(m.kind === 'ref' ? { ref: true } : {}) });
     });
     const used = rowsOut.reduce((n, r) => n + r.bytes, 0);
     return { lines: out, used, rows: rowsOut };
   }
 
   /** The Context block as the injection prints it (heading + plan lines), or [] (no rows). */
-  _ctxBlock(t, budget, { ctxBase = null, gid = '', heading = '## Context' } = {}) {
+  _ctxBlock(t, budget, { ctxBase = null, gid = '', heading = '## Context', late = null } = {}) {
     if (!this._hasTold(t)) return { lines: [], plan: null };   // lane lg-group-parents (the U4 read, 1): a parent's rows count
-    const plan = this._ctxPlan(t, budget, { ctxBase, gid });
+    const plan = this._ctxPlan(t, budget, { ctxBase, gid, late });
     return { lines: ['', `${heading} (each row: path — note (what it is for); told at the depth the group chose, within ${(budget / 1024).toFixed(1).replace(/\.0$/, '')} KB)`, '', ...plan.lines], plan };
   }
 
@@ -1509,13 +1521,13 @@ class TaskGroupManager {
     this._sigCache.set(key, e);
   }
 
-  /** what the signature reads: every told row's file / folder in table order ([{ kind, abs }]; a row told 只说明 is not read) */
+  /** what the signature reads: every told row's file / folder in table order ([{ kind, abs, k: the row }]; a row told 只说明 is not read) */
   _sigJobs(t) {
     const jobs = [];
     for (const it of this._toldRows(t)) {
       if (it.head || it.gone || !it.x) continue;
       if (TC.chosenTell(it.row, it.x.kind) === 'note') continue;
-      if (it.x.kind === 'file' || it.x.kind === 'dir') jobs.push({ kind: it.x.kind, abs: it.x.abs });
+      if (it.x.kind === 'file' || it.x.kind === 'dir') jobs.push({ kind: it.x.kind, abs: it.x.abs, k: it.k });
     }
     return jobs;
   }
@@ -1542,35 +1554,86 @@ class TaskGroupManager {
     if (!this._sigReader()) { const sg = this._syncSig(t, key); return sg == null ? { sig: hit ? hit.sig : '', stale: true } : { sig: sg, stale: false }; }   // B-422c: a fact not read now defers, as the off-thread road does
     return { sig: hit ? hit.sig : '', stale: true };
   }
+  /**
+   * WHAT IS KNOWN WHERE THE READ IS LATE AGAIN (主开发 r18286) → { sig, whole, late, stale: false }, for the second turn in a row that a group's read misses: it is told
+   * without what is late, `late` (the paths; null = nothing is, by now). Every folder and file stands for itself: what this read answered, or one that landed after the
+   * mark `after`, is as good as ever. `whole` = the signature of a group told whole now: a late one has an entry that says its list is owed. `sig` = of a group the
+   * session was told of: a late one keeps the entries it had in `held` (nothing is known of a change, and nothing is gone), and where its row is new or changed since (`snap`) it is told now
+   * and its list is owed beside them
+   */
+  lateFact(tOrId, { after = null, held = null, snap = null } = {}) {
+    const t = this._groupOf(tOrId), jobs = this._sigJobs(t), had = sigEntries(held), pathOf = (e) => e.replace(/:[^:]*:[^:]*$/, '');
+    const got = this._sigReader() ? (this._sigGot && this._sigGot.get(this._sigKey(t))) || { parts: new Map() } : null, rows = (keys) => new Map(keys.map((r) => [r.k, r.h]));
+    const read = jobs.map((j) => {
+      const p = got ? got.parts.get(j.abs) : this._syncPart(j);
+      if (!p || (got && p.read !== got.read && !(after != null && p.gen > after))) return null;
+      const { parts, w } = this._sigPartOf(j, p.fact);
+      if (got && w) { if (!this._walkCache) this._walkCache = new Map(); this._walkCache.set(j.abs, { w, at: Date.now() }); this._keepGood(j.abs, w, p.at); }   // the render lists what this answer saw
+      return parts;
+    });
+    const was = snap && Array.isArray(snap.ctxRows) && snap.ctxHash !== this._ctxHash(t) ? rows(snap.ctxRows) : null, now = was && rows(this._ctxKeys(t));
+    const seen = new Map(read.flatMap((parts) => parts || []).map((e) => [pathOf(e), e])), late = new Set(), whole = [], told = [];   // (a file may stand under two rows: what one of them saw is so for both)
+    jobs.forEach((j, i) => {
+      if (read[i]) { whole.push(...read[i]); told.push(...read[i]); return; }
+      const at = sigEsc(j.abs), owed = LATE_MARK + at;
+      late.add(j.abs); whole.push(owed);
+      const old = had.filter((e) => e === owed || (!e.startsWith(LATE_MARK) && (j.kind === 'file' ? pathOf(e) === at : e.startsWith(at + '/')))).map((e) => seen.get(pathOf(e)) || e);
+      told.push(...new Set([...(held == null || (was && was.get(j.k) !== now.get(j.k)) ? [owed] : []), ...old]));
+    });
+    return { sig: sameSig(held, told.join('|')), whole: whole.join('|'), late: late.size ? late : null, stale: false };
+  }
+  /** a list that is owed (`held`: what the session was told) stays owed while its row's storage answers nobody, a blocked mount (the door is asked here too: a table resolved a moment ago still
+   *  says «dir») or one whose first answer has not landed: no read was made of it → `sig`, with it. A row that is there, empty or gone was read, and is told so; one told 只说明 by now owes no list */
+  keepOwed(tOrId, held, sig) {
+    const owes = lateIn(held); if (!owes.size) return sig;
+    const rows = this._toldRows(this._groupOf(tOrId)).filter((it) => !it.head && !it.gone && it.x && owes.has(it.x.abs) && TC.chosenTell(it.row, it.x.kind) !== 'note' && (it.x.kind === 'blocked' || it.x.kind === 'reading' || !!DOOR.blocked(it.x.abs)));
+    return rows.length ? sameSig(held, this.owing(sig, rows.map((it) => it.x.abs))) : sig;
+  }
+  /** the paths whose lists `held` owes and `sig` does not: read by now */
+  owedRead(held, sig) { const still = lateIn(sig); return [...lateIn(held)].filter((p) => !still.has(p)); }
+  /** `sig` with the lists of `paths` owed */
+  owing(sig, paths) { return [...new Set([...sigEntries(sig), ...paths.map((p) => LATE_MARK + sigEsc(p))])].join('|'); }
+  /** one folder or file as the synchronous road reads it (no off-thread reader) → { fact }, null = not read now */
+  _syncPart(j) {
+    if (j.kind === 'file') { const st = this._stat(j.abs); return !st && this._notReadOf(j.abs) ? null : { fact: st }; }
+    const w = this._walk(j.abs); return w.notRead ? null : { fact: w.files };
+  }
+  /** one folder's or file's part of the signature, from what its read answered (a file: its stat; a folder: its list; nothing there: neither) → { parts, w: the folder's listing } */
+  _sigPartOf(j, fact) {
+    if (j.kind === 'file') return { parts: fact ? [`${sigEsc(j.abs)}:${fact.size}:${Math.round(fact.mtimeMs || 0)}`] : [], w: null };
+    const files = Array.isArray(fact) ? fact : [], w = { files: files.slice(0, WALK_CAP), over: files.length > WALK_CAP };
+    return { parts: w.files.map((f) => `${sigEsc(j.abs + '/' + f.path)}:${f.size}:${Math.round(f.mtime || 0)}`), w };
+  }
+
   /** the landing count a stale mark records (signatureFact `after`) */
   sigGen() { return this._sigGen || 0; }
 
   /** ONE group's signature read OFF the main thread (a SafeFs `contextFiles` per told folder — the same walk as
    *  _listContextFiles, scripts/test-sync-fs-census ④ — and a `stat` per told file), joined while one is in flight. A
    *  missing / unreadable path reads as the sync walk reads it (nothing); a worker that does not answer (its deadline, a
-   *  blocked mount at the pool's door) fails the read — never a fact. */
+   *  blocked mount at the pool's door) fails the read — never a fact. What each path answered last is kept as it lands
+   *  (`_sigGot`, for lateFact), and the read waits for them all: one that fails takes no other along. */
   _readSig(t, sf) {
     const key = this._sigKey(t);
     if (!this._sigReads) this._sigReads = new Map();
     if (this._sigReads.has(key)) return this._sigReads.get(key);
     const at = Date.now();
     const jobs = this._sigJobs(t);
+    if (!this._sigGot) this._sigGot = new Map();
+    if (!this._sigGot.has(key) && this._sigGot.size >= 256) this._sigGot.clear();
+    const got = this._sigGot.get(key) || { read: 0, parts: new Map() }, read = ++got.read;
+    this._sigGot.set(key, got);
+    const landed = () => (this._sigGen = (this._sigGen || 0) + 1);
     const one = (j) => {
       if (DOOR.blocked(j.abs)) return Promise.resolve(j.kind === 'dir' ? [] : null);   // B-afc4: the walk's own answer for a blocked mount
       const call = j.kind === 'dir' ? sf.call('contextFiles', { path: j.abs, cap: WALK_CAP + 1 }, { timeoutMs: SIG_READ_MS }) : sf.call('stat', { path: j.abs }, { timeoutMs: SIG_READ_MS });
       return call.then((r) => r, (e) => { if (e && (e.safeFsTimeout || e.status === 503)) throw e; return j.kind === 'dir' ? [] : null; });
     };
-    const p = Promise.all(jobs.map(one)).then((facts) => {
+    const p = Promise.allSettled(jobs.map((j) => one(j).then((fact) => { got.parts.set(j.abs, { fact, at, read, gen: landed() }); return fact; }))).then((all) => {
+      const bad = all.find((r) => r.status === 'rejected'); if (bad) throw bad.reason;
       const parts = [], walks = new Map();
-      jobs.forEach((j, i) => {
-        if (j.kind === 'file') { const st = facts[i]; if (st) parts.push(`${sigEsc(j.abs)}:${st.size}:${Math.round(st.mtimeMs || 0)}`); return; }
-        const files = Array.isArray(facts[i]) ? facts[i] : [];
-        const w = { files: files.slice(0, WALK_CAP), over: files.length > WALK_CAP };
-        walks.set(j.abs, w);
-        for (const f of w.files) parts.push(`${sigEsc(j.abs + '/' + f.path)}:${f.size}:${Math.round(f.mtime || 0)}`);
-      });
-      this._sigGen = (this._sigGen || 0) + 1;
-      this._sigPut(key, { sig: parts.join('|'), at, gen: this._sigGen, walks });
+      jobs.forEach((j, i) => { const p1 = this._sigPartOf(j, all[i].value); parts.push(...p1.parts); if (p1.w) walks.set(j.abs, p1.w); });
+      this._sigPut(key, { sig: parts.join('|'), at, gen: landed(), walks });
       if (!this._walkCache) this._walkCache = new Map();
       if (this._walkCache.size > 256) this._walkCache.clear();
       for (const [dir, w] of walks) { const h = this._walkCache.get(dir); if (!h || h.at <= at) { this._walkCache.set(dir, { w, at }); this._keepGood(dir, w, at); } }
@@ -1925,10 +1988,11 @@ class TaskGroupManager {
   }
 
   // the head of a single-group injection, up to and including the tools section (everything the table rides after)
-  _contextHead(t, { multi = false, now = Date.now(), skipTools = false, sessionKey = null, tools = null, isLiveClaim = null, fileTools = undefined } = {}) {
+  _contextHead(t, { multi = false, of = 0, now = Date.now(), skipTools = false, sessionKey = null, tools = null, isLiveClaim = null, fileTools = undefined } = {}) {
     const parts = [
       `<vibespace-task-context>`,
-      `This session belongs to VibeSpace Task Group "${agentLine(t.title)}" (${t.id}). The state below is shared across ALL sessions of this group. ${OF.zoneSentence(now)}`,
+      of > 1 ? `This session belongs to ${of} VibeSpace Task Groups (岗位); one of them is told here: "${agentLine(t.title)}" (${t.id}). The state below is shared across ALL sessions of that group. ${OF.zoneSentence(now)}`
+        : `This session belongs to VibeSpace Task Group "${agentLine(t.title)}" (${t.id}). The state below is shared across ALL sessions of this group. ${OF.zoneSentence(now)}`,
       this._persistRescueLine(),
       '',
       // cap=0: meta/objective only — the log is appended LAST below.
@@ -1946,16 +2010,18 @@ class TaskGroupManager {
     return parts;
   }
 
-  renderContext(id, { multi = false, ctxBase = null, logBudget = 8000, skipTools = false, sessionKey = null, tools = null, isLiveClaim = null, fileTools = undefined, now: nowAt = null, cap = 0 } = {}) {
+  renderContext(id, { multi = false, of = 0, ctxBase = null, logBudget = 8000, skipTools = false, sessionKey = null, tools = null, isLiveClaim = null, fileTools = undefined, now: nowAt = null, cap = 0, late = null, onRows = null } = {}) {
     const t = this.get(id);
     const now = nowAt || Date.now();   // B-7960: ONE instant for the zone sentence and every dateless time below it
-    const parts = this._contextHead(t, { multi, now, skipTools, sessionKey, tools, isLiveClaim, fileTools });
+    const parts = this._contextHead(t, { multi, of, now, skipTools, sessionKey, tools, isLiveClaim, fileTools });
     // ── THE CONTEXT TABLE (lane task-group-context): AFTER the rules and the tools (the injection-budget law), every row
     // at its chosen depth within the table's budget AND the room the hook carries — INJECT_ROOM less what came before,
     // the notes teaching below it and the activity log's floor — so a row steps down and SAYS so, never cut silently
     const notesAbs = this.contextDirOf(t);
     const teach = notesAbs ? this._notesTeaching(ctxBase, notesAbs) : [];
-    parts.push(...this._ctxBlock(t, this._budgetFor(parts, teach), { ctxBase, gid: multi ? `--group ${t.id} ` : '' }).lines);
+    const table = this._ctxBlock(t, this._budgetFor(parts, teach), { ctxBase, gid: multi ? `--group ${t.id} ` : '', late });
+    parts.push(...table.lines);
+    if (onRows && table.plan) onRows(table.plan.rows);   // the table as told (the prompt route looks whether a list that was owed got into its text)
     parts.push(...teach);
     // Activity log LAST — the one section that can safely lose lines to a cut.
     // Newest entries win the byte budget (≥3, ≤12), printed oldest → newest.
@@ -2054,7 +2120,7 @@ class TaskGroupManager {
   // review-caught); removed rows are named. Line order mirrors
   // renderContext (identity → objective → folder → activity LAST)
   // so tail-first truncation drops the safest section first.
-  diffChanges(id, snap, { gid = '', ctxBase = null, oldSig = '', newSig = '', sessionKey = null, sessionName = '' } = {}) {
+  diffChanges(id, snap, { gid = '', ctxBase = null, oldSig = '', newSig = '', sessionKey = null, sessionName = '', late = null } = {}) {
     const t = this.get(id);
     if (!snap || typeof snap !== 'object' || typeof snap.objHash !== 'string') return null;
     // lane task-group-context: a snapshot from before the Context table cannot be diffed against it; a restored LITE one
@@ -2157,6 +2223,9 @@ class TaskGroupManager {
     }
     // ── the Context table (lane task-group-context): rows removed are named; rows added or changed are re-told at their
     // depths within a slice of the update's room (the same plan the full context prints)
+    const retold = new Set(), landed = [];
+    // 主开发 r18286: what was owed and is read now, by its path, and the lines that tell it (`landed`)
+    const owed = this.owedRead(oldSig, newSig), tells = (plan) => { for (const r of plan.rows) if (r.x && owed.includes(r.x.abs)) landed.push({ path: r.x.abs, text: r.lines.map((l) => '  ' + l).join('\n') }); };
     if (rowsChanged) {
       const keys = this._ctxKeys(t);
       const was = new Map(snap.ctxRows.map((r) => [r.k, r]));
@@ -2170,7 +2239,10 @@ class TaskGroupManager {
       }
       const touched = keys.filter((r) => !was.has(r.k) || was.get(r.k).h !== r.h);
       if (touched.length) {
-        const plan = this._ctxPlan(t, 2400, { ctxBase, gid, only: new Set(touched.map((r) => r.k)) });
+        for (const r of touched) retold.add(r.k);
+        const plan = this._ctxPlan(t, 2400, { ctxBase, gid, only: new Set(touched.map((r) => r.k)), late });
+        if (plan.rows.some((r) => r.level !== r.chosen && r.x && owed.includes(r.x.abs))) return null;   // (as below: its list was owed)
+        tells(plan);
         ch.push(`- Context row${touched.length > 1 ? 's' : ''} ${touched.every((r) => !was.has(r.k)) ? 'ADDED' : 'ADDED or CHANGED'} — as told now:`, ...plan.lines.map((l) => '  ' + l));
       }
       bits.push('context table changed');
@@ -2181,8 +2253,8 @@ class TaskGroupManager {
       // so paths containing ':' stay intact, then unescape the path.
       const parseSig = (s) => {
         const m = new Map();
-        for (const e of String(s || '').split('|')) {
-          if (!e) continue;
+        for (const e of sigEntries(s)) {
+          if (e.startsWith(LATE_MARK)) continue;
           const i = e.lastIndexOf(':'); if (i < 0) continue;
           const j = e.lastIndexOf(':', i - 1); if (j < 0) continue;
           m.set(e.slice(0, j).replace(/%7C/g, '|').replace(/%25/g, '%'), e.slice(j));
@@ -2192,8 +2264,19 @@ class TaskGroupManager {
       const a = parseSig(oldSig), b = parseSig(newSig);
       const notesAbs = this.contextDirOf(t);
       const abs = (p) => (p.startsWith('/') ? p : notesAbs ? notesAbs + '/' + p : p);
+      // 主开发 r18286: a row that was told without its files, read since: told again as it is now (its list, or that it is empty, or gone), once. Where it would
+      // step down in the room of an update, the full delivery has the room its table had
+      const rows = this._toldRows(t);
+      const came = new Set(rows.filter((it) => !it.head && !it.gone && it.x && owed.includes(it.x.abs) && !retold.has(it.k)).map((it) => it.k));
+      if (came.size) {
+        const plan = this._ctxPlan(t, 2400, { ctxBase, gid, only: came, late });
+        if (plan.rows.some((r) => r.level !== r.chosen)) return null;
+        tells(plan);
+        ch.push(`- Context row${came.size > 1 ? 's' : ''} told before without what could not be read in time — as read now:`, ...plan.lines.map((l) => '  ' + l));
+        bits.push('late files read');
+      }
       const changed = new Map();   // told item → { upd, add, del } (paths relative to the row)
-      const told = this._toldRows(t).filter((it) => !it.head && !it.gone && it.x && it.x.abs && (it.x.kind === 'dir' || it.x.kind === 'file'));
+      const told = rows.filter((it) => !it.head && !it.gone && it.x && it.x.abs && !owed.includes(it.x.abs) && (it.x.kind === 'dir' || it.x.kind === 'file') && !(retold.has(it.k) && TC.chosenTell(it.row, it.x.kind) === 'note'));   // (a list that was owed is told whole, above: no file of it is new; of a row that is told 只说明 from now on none is gone)
       // a path may sit under several rows (a folder row and a file row inside it) — each row hears it at its own depth
       const itemsOf = (p) => told.filter((it) => (it.x.kind === 'file' ? p === it.x.abs : p.startsWith(it.x.abs + '/')));
       const note = (p, kind) => {
@@ -2242,6 +2325,7 @@ class TaskGroupManager {
     // the activity section's RE-PICK (F1) rides the result unenumerated: a block over its cap shrinks it by a smaller room
     // (renderDiffBlock / renderContextDiffMulti) — the result's shape stays { lines, bits }
     if (act) Object.defineProperty(out, 'act', { value: act });
+    if (landed.length) Object.defineProperty(out, 'landed', { value: landed });   // …and the lists that were owed: a text cut before their end has not told them (the route asks)
     return out;
   }
 
@@ -2875,11 +2959,13 @@ class TaskGroupManager {
   // to the baseline tools intro). 1 → the normal single-group context. N → each
   // group's context, prefaced so the agent knows it spans multiple 岗位 and must
   // use `--group <id>` to act on a specific one.
-  renderMultiContext(groupIds, { ctxBaseFor = null, sessionKey = null, tools = null, isLiveClaim = null, fileTools = undefined, cap = 0 } = {}) {
+  // `lateOf(id)`: what of a group's table is late (lateFact) · `of`: the session's groups are that many, and these are not all of them (主开发 r18286: a
+  // start gives the groups that were read; the others are named in renderWaitsNote's line) — the text then says how many of how many it tells, also where that is one
+  renderMultiContext(groupIds, { ctxBaseFor = null, sessionKey = null, tools = null, isLiveClaim = null, fileTools = undefined, cap = 0, lateOf = null, of = 0 } = {}) {
     const ids = (groupIds || []).filter((id) => this._state.tasks[id] && !this._state.tasks[id].archived);
     if (!ids.length) return '';
-    const baseOf = (id) => (ctxBaseFor ? ctxBaseFor(id) : null);
-    if (ids.length === 1) return this.renderContext(ids[0], { ctxBase: baseOf(ids[0]), sessionKey, tools, isLiveClaim, fileTools, cap });
+    const baseOf = (id) => (ctxBaseFor ? ctxBaseFor(id) : null), late = (id) => (lateOf ? lateOf(id) : null), part = of > ids.length;
+    if (ids.length === 1) return this.renderContext(ids[0], { multi: part, of: part ? of : 0, ctxBase: baseOf(ids[0]), sessionKey, tools, isLiveClaim, fileTools, cap, late: late(ids[0]) });
     // LAYERED, not per-group blocks (user directive): tools → ALL identities →
     // ALL shared folders → ALL activity logs. Truncation then degrades by
     // LAYER — the first group's bulk can no longer erase the very EXISTENCE of
@@ -2889,7 +2975,7 @@ class TaskGroupManager {
     const now = Date.now();   // B-7960: the zone sentence ONCE, every dateless time below it against the same day
     const head = [
       `<vibespace-task-context>`,
-      `This session belongs to ${ids.length} VibeSpace Task Groups (岗位): ${titles}. Their shared state follows in LAYERS (all groups' identities → their Context tables → recent activity)${(!tools || tools.task !== false) ? '; use \`vibespace-task --group <id> …\` to act on a specific group' : ''}. ${OF.zoneSentence(now)}`,
+      `This session belongs to ${part ? of : ids.length} VibeSpace Task Groups (岗位)${part ? `; ${ids.length} of them are told here` : ''}: ${titles}. Their shared state follows in LAYERS (all groups' identities → their Context tables → recent activity)${(!tools || tools.task !== false) ? '; use \`vibespace-task --group <id> …\` to act on a specific group' : ''}. ${OF.zoneSentence(now)}`,
       this._persistRescueLine(),
     ];
     head.push(...this._toolsSectionParts('--group <id> ', true, tools, fileTools));
@@ -2934,7 +3020,7 @@ class TaskGroupManager {
       withRows.forEach((id, i) => {
         // the logs keep ~600 B a group (≥ 3 lines each, _pickLogLines)
         const budget = this._budgetFor(head, teach, { share: withRows.length - i, reserve: Math.max(LOG_RESERVE, 600 * ids.filter((g) => (ts[g].progress || []).length).length) });
-        const plan = this._ctxPlan(ts[id], budget, { ctxBase: baseOf(id), gid: `--group ${id} `, skipFrom: own });
+        const plan = this._ctxPlan(ts[id], budget, { ctxBase: baseOf(id), gid: `--group ${id} `, skipFrom: own, late: late(id) });
         head.push('', `### "${agentLine(ts[id].title)}"`, ...plan.lines);   // its id is in the identities layer above
       });
     }

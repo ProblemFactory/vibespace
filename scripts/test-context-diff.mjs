@@ -402,7 +402,7 @@ console.log('— relevance first, existence always, a cut drops the oldest (lane
 
   console.log('  · the route passes the session\'s name');
   const routes = fs.readFileSync(new URL('../src/agent-routes.js', import.meta.url), 'utf-8');
-  check('PIN: prompt-context hands diffChanges the session\'s name', verdictOf(/tasks\.diffChanges\(g\.id, snap, \{ gid: .*, sessionKey: key, sessionName: s\.name \}\)/.test(routes)), '');
+  check('PIN: prompt-context hands diffChanges the session\'s name', verdictOf(/tasks\.diffChanges\(g\.id, snap, \{ gid: .*, sessionKey: key, sessionName: s\.name, late: fact\.late \}\)/.test(routes)), '');
   fs.rmSync(tmpR, { recursive: true, force: true });
 }
 

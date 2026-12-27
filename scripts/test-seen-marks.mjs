@@ -18,6 +18,7 @@
 //      deliveries; the stale path (a read past its bound tells nothing new and moves no mark; the next turn tells all)
 //   §6b 主开发 r18255: a start that goes without its groups (a compaction, a fork, one group late, the hub started again) or
 //      whose answer never came through — the first prompt tells them whole; the one line to the agent; what is taught once
+//   §6c 主开发 r18286: a folder that is late twice in a row — its group is told without it, and its list follows as a change
 // Run: node scripts/test-seen-marks.mjs
 import './scratch.mjs';   // FIRST (B-ba47): handed a home outside every temp root, this suite runs on a temp home of its own before any of its code
 import { createRequire } from 'node:module';
@@ -592,33 +593,31 @@ console.log('§6 the Context read off the main thread (lane task-group-fanout): 
   for (const rig of [rigC, rigN]) rig.activeSessions.set('L', mkSession('L', work6));
   const look = await walk(STEPS.slice(0, 3), 'L', (name) => (name === 'nothing changed' ? counted : slow));
   const groupsIn = (x) => /<vibespace-task-(?:context|update)>/.test(x);
-  ok(verdictOf(look.diffs.map((d) => d.step).join() === 'SessionStart,nothing changed') && look.diffs.map((d) => `${groupsIn(d.control)} ${groupsIn(d.road)}`).join() === 'true false,false true',
-    'CONTROL (the start and the first prompt both without their read, as in the second hosted look of 2.369.462): the same comparison is red at the same two turns — no group at the start, both told whole at the third', look.diffs);
+  ok(verdictOf(look.diffs.map((d) => d.step).join() === 'SessionStart,the first prompt') && look.diffs.map((d) => `${groupsIn(d.control)} ${groupsIn(d.road)}`).join() === 'true false,false true',
+    'CONTROL (the start and the first prompt both without their read, as in the second hosted look of 2.369.462): the same comparison is red at those two turns — no group at the start, both told at the first prompt, by what had landed behind the start (§6c)', look.diffs);
   fs.readdirSync = realReaddir;
   pool.close();
 }
 
-// ════════ §6b WHAT A START GIVES COUNTS AS NOT TOLD UNTIL ITS ANSWER WAS CARRIED (主开发 r18255) ════════
-// A compaction takes every injected text out of a conversation, and its start is the one call that gives the groups back whole. Where a
-// folder came too late for that start (or its answer never came through), the marks of before the compaction stood, and no later prompt
-// said the groups again: for good. The reads here are the suite's own: a folder in `late` is held until land(), any other answers in the
-// very step it is asked, so the 1 ms bound is missed by the held ones and by no other, whatever the machine does.
-console.log('§6b a start that goes without its groups, or whose answer never came through: the first prompt tells them whole');
-{
-  const TC = require('../src/turn-carry.js');
+// THE WORLD OF §6b AND §6c: a store whose folder and file reads are the suite's own. A path in `late` is held until land() (or fail(): the reader gave up on it), one
+// in `refused` is refused at once, any other answers in the very step it is asked: the 1 ms bound is missed by the held ones and by no other, whatever the machine does
+const lateWorld = async (name, Manager = TaskGroupManager) => {
   const { SafeFs } = require('../src/safe-fs.js');
-  const pool = new SafeFs({ poolSize: 1, name: 'seenmarks-late' });
-  const root = path.join(fs.realpathSync(tmp), 'f6b'), cwd = path.join(root, 'work'), dirA = path.join(root, 'notes'), dirB = path.join(root, 'handbook'), dataDir = path.join(root, 'data');
-  for (const d of [cwd, dirA, dirB, dataDir]) fs.mkdirSync(d, { recursive: true });
-  fs.writeFileSync(path.join(dirA, 'one.md'), textOf(200, 1)); fs.writeFileSync(path.join(dirB, 'two.md'), textOf(300, 2));
-  const late = new Set(), heldReads = [];
-  const listed = (q) => tasks._listContextFiles(q.path, q.cap);
-  const reader = { call: (op, q, o) => (op !== 'contextFiles' ? pool.call(op, q, o) : late.has(q.path) ? new Promise((r) => heldReads.push(() => r(listed(q)))) : Promise.resolve(listed(q))) };
-  const tasks = new TaskGroupManager({ dataDir, onChange: () => {}, getSetting: () => undefined, mirrorFs: () => reader, sigBoundMs: 1 });
-  const gA = tasks.create({ title: 'Late notes', objective: 'the first standing rule', ctx: [{ path: cwd, tags: ['discover'], tell: 'note' }, { path: dirA, tell: 'names' }] }).id;
-  const gB = tasks.create({ title: 'Late handbook', objective: 'the second standing rule', ctx: [{ path: cwd, tags: ['discover'], tell: 'note' }, { path: dirB, tell: 'names' }] }).id;
+  const pool = new SafeFs({ poolSize: 1, name }), root = path.join(fs.realpathSync(tmp), name), cwd = path.join(root, 'work'), dataDir = path.join(root, 'data');
+  for (const d of [cwd, dataDir]) fs.mkdirSync(d, { recursive: true });
+  const late = new Set(), refused = new Set(), held = [], lists = []; let answering = false;
+  const answer = (op, q) => { answering = true; try { if (op !== 'stat') return tasks._listContextFiles(q.path, q.cap); const st = fs.statSync(q.path); return { isDirectory: st.isDirectory(), isFile: st.isFile(), size: st.size, mtimeMs: st.mtimeMs }; } finally { answering = false; } };
+  const reader = { call: (op, q, o) => (op === 'stat' || op === 'contextFiles' ? (async () => {
+    if (refused.has(q.path)) throw Object.assign(new Error('refused'), { status: 503 });
+    if (late.has(q.path)) await new Promise((go, no) => held.push({ path: q.path, go, no }));
+    return answer(op, q);
+  })() : pool.call(op, q, o)) };
+  const tasks = new Manager({ dataDir, onChange: () => {}, getSetting: () => undefined, mirrorFs: () => reader, sigBoundMs: 1 });
+  { const list = tasks._listContextFiles; tasks._listContextFiles = function (d, cap) { if (!answering) lists.push(d); return list.call(this, d, cap); }; }   // `lists`: the folders the MAIN thread listed on its own
   await warmMembership(tasks, [cwd]);
-  const land = async () => { late.clear(); while (heldReads.length) heldReads.shift()(); await new Promise((r) => setImmediate(r)); };
+  const settle = async (how, only) => { const now = held.splice(0); for (const h of now) if (!only.length || only.includes(h.path)) how(h); else held.push(h); await new Promise((r) => setImmediate(r)); };
+  const land = async (...only) => { for (const p of only.length ? only : [...late]) late.delete(p); await settle((h) => h.go(), only); };
+  const fail = (...only) => settle((h) => h.no(Object.assign(new Error('timed out'), { safeFsTimeout: true })), only);
   const START = 'task-context', PROMPT = 'prompt-context';
   const ask = (rig, route, id, { source = '', confirm = false } = {}) => new Promise((resolve) => {
     for (const c of [tasks._sigCache, tasks._walkCache, tasks._resCache]) if (c) c.clear();   // every call reads (the 4 s TTL is not the subject)
@@ -632,6 +631,22 @@ console.log('§6b a start that goes without its groups, or whose answer never ca
   const whole = (x, ...gs) => /<vibespace-task-context>/.test(x) && gs.every((g) => x.includes(g) && x.includes(tasks.get(g).objective));
   const none = (x) => !/<vibespace-task-(?:context|update|unchanged)>/.test(x);
   const waitsLine = (x) => (x.match(/<vibespace-task-waits>.*?<\/vibespace-task-waits>/g) || []);
+  return { root, cwd, tasks, late, refused, lists, held, land, fail, ask, join, whole, none, waitsLine, START, PROMPT, close: () => pool.close() };
+};
+
+// ════════ §6b WHAT A START GIVES COUNTS AS NOT TOLD UNTIL ITS ANSWER WAS CARRIED (主开发 r18255) ════════
+// A compaction takes every injected text out of a conversation, and its start is the one call that gives the groups back whole. Where a
+// folder came too late for that start (or its answer never came through), the marks of before the compaction stood, and no later prompt
+// said the groups again: for good.
+console.log('§6b a start that goes without its groups, or whose answer never came through: the first prompt tells them whole');
+{
+  const TC = require('../src/turn-carry.js');
+  const { root, cwd, tasks, late, held: heldReads, land, ask, join, whole, none, waitsLine, START, PROMPT, close } = await lateWorld('f6b');
+  const dirA = path.join(root, 'notes'), dirB = path.join(root, 'handbook');
+  for (const d of [dirA, dirB]) fs.mkdirSync(d, { recursive: true });
+  fs.writeFileSync(path.join(dirA, 'one.md'), textOf(200, 1)); fs.writeFileSync(path.join(dirB, 'two.md'), textOf(300, 2));
+  const gA = tasks.create({ title: 'Late notes', objective: 'the first standing rule', ctx: [{ path: cwd, tags: ['discover'], tell: 'note' }, { path: dirA, tell: 'names' }] }).id;
+  const gB = tasks.create({ title: 'Late handbook', objective: 'the second standing rule', ctx: [{ path: cwd, tags: ['discover'], tell: 'note' }, { path: dirB, tell: 'names' }] }).id;
   const marked = (s) => Object.keys(s._groupSeenAt || {}).length + Object.keys(s._ctxSig || {}).length + Object.keys(s._groupSnap || {}).length;
   const CAME = 'startCameIn(req, ...hit);', WRITE = 'taught: gone })) persistSeenMarks(s, sessionStatusKey(s, id));', HELD = 'if (SEEN.forget(s, ids.filter((gid) => stood[gid] !== undefined && now[gid] === stood[gid]))) persistSeenMarks(s, key);';
   const NoForget = loadPatched('src/agent-routes.js', [[CAME, ''], [HELD, '']]);
@@ -683,27 +698,26 @@ console.log('§6b a start that goes without its groups, or whose answer never ca
   ok(gateOf(whole(uA.back, gA, gB)) && whole(uA.first, gA, gB) && !uA.first.includes('<vibespace-task-unchanged>'), '…and lost with the hub that made it: the next hub finds the saved marks gone, its first prompt tells both whole', uA.first.slice(0, 200));
   ok(gateOf(whole(uW.back, gA, gB)) && !whole(uW.first, gA, gB) && uW.first.includes('<vibespace-task-unchanged>'), 'CONTROL (forgotten in memory alone): that next hub calls both unchanged and does not repeat them', uW.first.slice(0, 200));
 
-  // ── two groups, one late: at the start neither is told (one text states the whole membership); at a prompt each stands for itself ──
+  // ── two groups, one late: the start tells the one that was read and names the other as still to come; the first prompt tells that one, late or not (§6c) ──
   const oneLate = async (routesMod, settings = {}) => {
-    const meta = mkMeta(), rig = mkRig({ tasks, meta, routesMod, settings }), s = join(rig, meta, 'T');
-    late.add(dirA);
-    const begin = (await ask(rig, START, 'T', { source: 'startup' })).context, n0 = routeLog.length;
-    const first = (await ask(rig, PROMPT, 'T')).context, said = routeLog.slice(n0), again = (await ask(rig, PROMPT, 'T')).context;
+    const meta = mkMeta(), rig = mkRig({ tasks, meta, routesMod, settings }); join(rig, meta, 'T');
+    late.add(dirA); const n0 = routeLog.length, turn = async (route, o) => (await ask(rig, route, 'T', o)).context;
+    const begin = await turn(START, { source: 'startup' }), first = await turn(PROMPT), said = routeLog.slice(n0), again = await turn(PROMPT);
     await land();
-    const second = (await ask(rig, PROMPT, 'T')).context;
-    late.add(dirB);   // …and later, told of both: a read that is late again keeps back its news alone
-    const n1 = routeLog.length, third = (await ask(rig, PROMPT, 'T')).context, said3 = routeLog.slice(n1);
+    const second = await turn(PROMPT), n1 = routeLog.length;
+    late.add(dirB);   // …and later, told of both: a read that is late once keeps back that group's news alone
+    const third = await turn(PROMPT), said3 = routeLog.slice(n1);
     await land();
-    return { begin, first, said, again, second, third, said3, s };
+    return { begin, first, said, again, second, third, said3 };
   };
   const o = await oneLate(ROUTES, { 'agents.injectPreamble': textOf(4000, 5) });
-  ok(none(o.begin) && waitsLine(o.begin).length === 1 && o.begin.includes(gA) && o.begin.includes(gB), 'two groups, one late at the start: neither told, both named as waiting', o.begin.slice(-400));
-  ok(whole(o.first, gB) && !o.first.includes('the first standing rule') && !waitsLine(o.first).length && B(o.first) <= 9600,
-    `…at the first prompt, still late: the group that was read is told whole, under the cap (${B(o.first)} B), and that the other is to come is not said a second time`, o.first.slice(0, 400));
-  ok(none(o.again) && !waitsLine(o.again).length && o.again.includes('<vibespace-reminder>'), '…nor at the prompt after that, which has the short reminder of our tools as any quiet prompt has', o.again.slice(0, 300));
-  ok(o.said.filter((l) => l.includes(gA) && !l.includes(gB) && l.endsWith('did not land in time — the group waits for the next prompt')).length === 1, '…and the journal has the prompt\'s line as it has the start\'s', o.said);
-  ok(whole(o.second, gA) && !o.second.includes('the second standing rule') && !waitsLine(o.second).length, '…read at last: told whole with the next prompt, the other not again', o.second.slice(0, 300));
-  ok(none(o.third) && !waitsLine(o.third).length && o.said3.some((l) => l.includes(gB) && l.endsWith('the group waits for the next prompt')), 'a group the agent has, late at a prompt: the journal\'s line, and no word to the agent (only its news waits)', { third: o.third.slice(0, 200), said: o.said3 });
+  ok(whole(o.begin, gB) && !o.begin.includes('the first standing rule') && o.begin.includes(`This session belongs to 2 VibeSpace Task Groups (岗位); one of them is told here: "Late handbook" (${gB}).`) && waitsLine(o.begin).length === 1 && waitsLine(o.begin)[0].includes(gA) && !waitsLine(o.begin)[0].includes(gB) && B(o.begin) <= 9600,
+    `two groups, one late at the start: the one that was read is told whole, as one of two, and the other named as waiting (${B(o.begin)} B, under the cap)`, o.begin.slice(0, 600));
+  ok(whole(o.first, gA) && !o.first.includes('the second standing rule') && !waitsLine(o.first).length && B(o.first) <= 9600, `…at the first prompt, still late: the other is told too (${B(o.first)} B), and nobody is told of it as waiting any more`, o.first.slice(0, 400));
+  ok(none(o.again) && !waitsLine(o.again).length && o.again.includes('<vibespace-reminder>'), '…and the prompt after that is quiet, with the short reminder of our tools as any quiet prompt has', o.again.slice(0, 300));
+  ok(o.said.filter((l) => l.includes(gA) && !l.includes(gB) && l.endsWith('did not land in time — the group waits for the first prompt')).length === 1 && o.said.filter((l) => l.includes(gA) && !l.includes(gB) && l.endsWith('did not land in time again — told without what is late')).length === 1, '…and the journal says both, one line each', o.said);
+  ok(/<vibespace-task-update>/.test(o.second) && o.second.includes('one.md') && !o.second.includes('two.md') && !waitsLine(o.second).length, '…read at last: its list comes with the next prompt', o.second.slice(0, 300));
+  ok(none(o.third) && !waitsLine(o.third).length && o.said3.some((l) => l.includes(gB) && l.endsWith('the group waits for the next prompt')), 'a group the agent has, late once at a prompt: the journal\'s line, and no word to the agent (only its news waits)', { third: o.third.slice(0, 200), said: o.said3 });
   // …and a conversation whose first word of it is a prompt's: there the prompt says it, once
   const unstarted = async (routesMod, settings = {}) => {
     const meta = mkMeta(), rig = mkRig({ tasks, meta, routesMod, settings }); join(rig, meta, 'N');
@@ -712,32 +726,14 @@ console.log('§6b a start that goes without its groups, or whose answer never ca
     await land(); got.push((await ask(rig, PROMPT, 'N')).context);
     return got;
   };
-  const w = await unstarted(ROUTES), wR = await unstarted(loadPatched('src/agent-routes.js', [['=== undefined && !said.has(gid));', '=== undefined);']]));
-  ok(whole(w[0], gB) && waitsLine(w[0]).length === 1 && waitsLine(w[0])[0] === `<vibespace-task-waits>Your Task Group "Late notes" (${gA}) is not told here yet: a folder it names could not be read in time. It comes with a later message; \`vibespace-task --group <id> show\` prints it now.</vibespace-task-waits>` && none(w[1]) && !waitsLine(w[1]).length && whole(w[2], gA),
-    'a prompt that is the first to go without a group says so, once; it comes when its folder is read', w.map((x) => x.slice(0, 200)));
-  ok(gateOf(waitsLine(wR[0]).length === 1) && waitsLine(wR[1]).length === 1 && !wR[1].includes('<vibespace-reminder>'), 'CONTROL (said at every prompt): a folder that stays slow brings the line for good, and takes the place of the reminder of our tools', wR[1].slice(0, 300));
-  const Mute = loadPatched('src/agent-routes.js', [["if (waits && fitsHere(waits)) { context = context ? context + '\\n\\n' + waits : waits; carry.stage('task-waits', waitsTold(s, owed)); }", ''], ['if (lateGroups.length) {', 'if (false) {']]);
+  const w = await unstarted(ROUTES);
+  ok(whole(w[0], gB) && waitsLine(w[0]).length === 1 && waitsLine(w[0])[0] === `<vibespace-task-waits>Your Task Group "Late notes" (${gA}) is not told here yet: a folder it names could not be read in time. It comes with a later message; \`vibespace-task --group <id> show\` prints it now.</vibespace-task-waits>` && whole(w[1], gA) && !waitsLine(w[1]).length && w[2].includes('one.md'),
+    'a prompt that is the first to go without a group says so, once: the next one tells it', w.map((x) => x.slice(0, 200)));
+  const Mute = loadPatched('src/agent-routes.js', [["if (waits && fitsHere(waits)) context = context ? context + '\\n\\n' + waits : waits;", ''], ['if (waits && fits(waits)) parts.push(waits);', ''], ['if (waits.length) console.log(', 'if (false) console.log(']]);
   const m = await oneLate(Mute);
-  ok(!waitsLine(m.begin + m.first).length && !m.said.some((l) => l.includes('did not land in time')), 'CONTROL (neither line): the start and the prompt go without a group and nobody says so', { begin: m.begin.slice(0, 200), said: m.said });
+  ok(!waitsLine(m.begin + m.first).length && !m.said.some((l) => /did not land in time — /.test(l)), 'CONTROL (neither line): the start goes without a group and nobody says so', { begin: m.begin.slice(0, 200), said: m.said });
   const off = [(await oneLate(ROUTES, { 'agents.toolTask': false })).begin, (await unstarted(ROUTES, { 'agents.toolTask': false }))[0]].map(waitsLine);
   ok(off.every((x) => x.length === 1 && x[0].endsWith(' with a later message.</vibespace-task-waits>')), 'the task tool off: neither line, a start\'s or a prompt\'s, names a command the agent does not have', off);
-
-  // …and the line counts as said once its answer was carried, and until the next start: a second look at the same folder, still slow
-  const unsaid = async (routesMod, { carried = false, before = false } = {}) => {
-    const meta = mkMeta(), rig = mkRig({ tasks, meta, routesMod }); join(rig, meta, 'V');
-    if (before) { late.add(dirA); await ask(rig, START, 'V', { source: 'startup' }); await land(); }   // (the line was said once before, long ago; the group came)
-    else late.add(dirA);
-    const start = await ask(rig, START, 'V', { source: before ? 'compact' : 'startup', confirm: true });
-    if (carried) hush(() => rig.routes[`POST ${TC.CONFIRM_ROUTE}`]({ headers: { authorization: 'Bearer vsst_V' }, query: {}, body: { delivery: start.delivery } }, { json: () => {}, status() { return this; } }));
-    late.add(dirA); const first = (await ask(rig, PROMPT, 'V')).context; await land();
-    return { start: start.context, first };
-  };
-  const AtOnce = loadPatched('src/agent-routes.js', [["carry.stage('task-waits', waitsTold(s, owed));", 'waitsTold(s, owed)();']]), Kept = loadPatched('src/agent-routes.js', [["  if (who !== 'other') waitsSaid.delete(s);\n", '']]);
-  const v1 = await unsaid(ROUTES), v2 = await unsaid(ROUTES, { carried: true }), v3 = await unsaid(ROUTES, { before: true }), v1R = await unsaid(AtOnce), v3R = await unsaid(Kept, { before: true });
-  ok(gateOf(waitsLine(v1.start).length === 1) && waitsLine(v1.first).length === 1 && v1.first.includes(gA), 'a start\'s line whose answer never came through: the next prompt, as late, says it', v1.first.slice(0, 300));
-  ok(gateOf(waitsLine(v2.start).length === 1) && !waitsLine(v2.first).length, '…and carried: not said again', v2.first.slice(0, 300));
-  ok(gateOf(whole(v3.start, gA, gB)) && waitsLine(v3.first).length === 1, '…and a line of long ago, from before a compaction, does not count: behind it a late prompt says it anew', v3.first.slice(0, 300));
-  ok(gateOf(waitsLine(v1R.start).length === 1) && !waitsLine(v1R.first).length && gateOf(whole(v3R.start, gA, gB)) && !waitsLine(v3R.first).length, 'CONTROLS (said as it is composed; kept over a start): in either the agent has neither the group nor a word of it', { atOnce: v1R.first.slice(0, 200), kept: v3R.first.slice(0, 200) });
 
   // ── whose start it is: another program's, one of a window in doubt, one of a harness that throws a start's answer away ──
   const standingMod = require('../src/server/window-standing.js'), stood0 = standingMod.current();
@@ -783,7 +779,7 @@ console.log('§6b a start that goes without its groups, or whose answer never ca
     return { prompt, back, second: (await ask(rig, PROMPT, 'W')).context };
   };
   const EachEntry = loadPatched('src/agent-routes.js', [["  if (startBegan.has(req)) return;\n", '']]);   // (the route is entered again behind each of its waits)
-  const b1 = await between(ROUTES), b2 = await between(ROUTES, { slow: true }), bR = await between(EachEntry), bN = await between(loadPatched('src/agent-routes.js', [['tasks.renderWaitsNote(owed, {', 'tasks.renderWaitsNote(ids, {']]), { slow: true });
+  const b1 = await between(ROUTES), b2 = await between(ROUTES, { slow: true }), bR = await between(EachEntry), bN = await between(loadPatched('src/agent-routes.js', [['tasks.renderWaitsNote(ids.filter((gid) => now[gid] === undefined), {', 'tasks.renderWaitsNote(ids, {']]), { slow: true });
   ok(gateOf(whole(b1.prompt, gA, gB)) && gateOf(whole(b1.back, gA, gB)) && !whole(b1.second, gA) && !whole(b1.second, gB), 'a prompt that is answered while the start of a compaction still waits tells both whole, and they stay told, though that start\'s own answer comes to nobody', { back: b1.back.slice(0, 160), second: b1.second.slice(0, 200) });
   ok(gateOf(whole(b2.prompt, gA, gB)) && gateOf(none(b2.back)) && !waitsLine(b2.back).length && !whole(b2.second, gA) && !whole(b2.second, gB), '…also where that start then finds its folders late, and it does not say of them that they are still to come', { back: b2.back.slice(0, 160), second: b2.second.slice(0, 200) });
   ok(gateOf(whole(bN.prompt, gA, gB)) && waitsLine(bN.back).length === 1 && !whole(bN.second, gA), 'CONTROL (the line names every group of the start): it says of both that they come later, and they were told a moment ago', bN.back.slice(0, 300));
@@ -824,7 +820,249 @@ console.log('§6b a start that goes without its groups, or whose answer never ca
   ok(t3 === '111 000 000 000', '…and not again by a start that brings the whole conversation back (a resume)', t3);
   ok(t5 === '111 000 111 000', '…and by the start behind a clear in a chat, which leaves an empty conversation', t5);
   ok(t4 === '111 000 000 000' && t6 === t4, 'CONTROL (the start does not ask what it is the start of): a compaction and a clear take all three for good', [t4, t6]);
-  pool.close();
+  close();
+}
+
+// ════════ §6c A FOLDER THAT IS LATE TWICE IN A ROW KEEPS BACK NOTHING BUT ITS OWN LIST (主开发 r18286) ════════
+// One that never answered had kept its whole group from the agent, at every prompt and for good. Now the second turn in a row that a read misses tells the group without
+// what is late, says so in that folder's row, and holds the list as owed: read at last, it follows as a change, once.
+console.log('§6c a folder that is late twice in a row: its group is told without it, the list follows once it is read');
+{
+  const LATE = ' could not be read in time: a later message has ', RULE = 'the standing rule of this group';
+  /** one world with folders of its own; `group(cwd, …rows)` → a group of the conversations started in `cwd` */
+  const worlds = [], world = async (name, cuts = null) => {
+    const W = await lateWorld(name, cuts ? loadPatched('src/task-groups.js', cuts).TaskGroupManager : TaskGroupManager), at = (n) => path.join(W.root, n);
+    worlds.push(W);
+    const dir = (n, ...files) => { fs.mkdirSync(at(n), { recursive: true }); for (const f of files) fs.writeFileSync(path.join(at(n), f), textOf(200, 3)); return at(n); };
+    const place = async (n) => { const c = dir(n); await warmMembership(W.tasks, [c]); return c; };
+    const group = (title, cwd, ...rows) => W.tasks.create({ title, objective: `${RULE}, ${title}`, ctx: [{ path: cwd, tags: ['discover'], tell: 'note' }, ...rows.map((r) => (typeof r === 'string' ? { path: r, tell: 'names' } : r))] }).id;
+    /** a conversation in `cwd`: start(source), prompt(), again() = the hub started again under it */
+    const talk = (cwd, routesMod = ROUTES, settings = {}) => {
+      const meta = mkMeta(); let rig = mkRig({ tasks: W.tasks, meta, routesMod, settings }); W.join(rig, meta, 'K', cwd);
+      return { start: async (source = 'startup') => (await W.ask(rig, W.START, 'K', { source })).context, prompt: async (o) => (await W.ask(rig, W.PROMPT, 'K', o)).context, again: () => { rig = restart(rig, meta, ['K'], { tasks: W.tasks, routesMod, settings }); } };
+    };
+    return { ...W, at, dir, place, group, talk };
+  };
+  const row = (x, p) => { const l = x.split('\n').map((y) => y.trim()).filter((y) => y.startsWith(`- ${p}/ — `) || y.startsWith(`- ${p} — `)); return l.length === 1 ? l[0] : `${l.length} rows`; };
+  const isUpdate = (x) => /<vibespace-task-update>/.test(x) && !/<vibespace-task-context>/.test(x), short = (xs) => xs.map((x) => x.replace(/[\s\S]*?(?=<vibespace-task-(?:update|waits)|- \/)/, '').slice(0, 220));
+  const W = await world('f6c'), { tasks, late, land, whole, none, waitsLine } = W;
+
+  // ── two slow folders in one group, read one after the other ──
+  const at2 = await W.place('two'), C = W.dir('slow', 'c-one.md'), D = W.dir('other', 'd-one.md'), g2 = W.group('Two folders', at2, C, D);
+  {
+    const k = W.talk(at2), x = []; late.add(C).add(D);
+    x.push(await k.start(), await k.prompt(), await k.prompt()); await land(D); x.push(await k.prompt(), await k.prompt()); await land(C); x.push(await k.prompt(), await k.prompt());
+    ok(none(x[0]) && waitsLine(x[0]).length === 1 && whole(x[1], g2) && row(x[1], C).endsWith(`its files${LATE}them, once read`) && row(x[1], D).endsWith(`its files${LATE}them, once read`) && !/c-one|d-one/.test(x[1]) && !waitsLine(x[1]).length && none(x[2]),
+      'two slow folders in one group, late at the start and at the first prompt: that prompt tells the group whole but for the two lists, each row says so, and the next prompt is quiet', short(x.slice(0, 3)));
+    ok(isUpdate(x[3]) && x[3].includes('d-one.md') && !x[3].includes('c-one.md') && none(x[4]) && isUpdate(x[5]) && x[5].includes('c-one.md') && !x[5].includes('d-one.md') && none(x[6]),
+      '…each list follows as a change when its own folder is read, once, and not when the other is', short(x.slice(3)));
+  }
+  // ── one that never answers: the group, its news and the other folder's files go on ──
+  const never = async (routesMod) => {   // (`fail`: the reader gives up on it, as it does after ten seconds; the next turn reads anew)
+    const k = W.talk(at2, routesMod), x = []; late.add(C);
+    x.push(await k.start(), await k.prompt(), await k.prompt());
+    tasks.addProgress(g2, { note: 'a peer went on', session: 'claude:P1' }); x.push(await k.prompt());
+    await W.fail(); fs.writeFileSync(path.join(D, 'd-two.md'), textOf(210, 4)); x.push(await k.prompt(), await k.prompt());
+    await land(); x.push(await k.prompt(), await k.prompt()); fs.rmSync(path.join(D, 'd-two.md'));
+    return x;
+  };
+  const n = await never(ROUTES);
+  ok(none(n[0]) && whole(n[1], g2) && n[1].includes('d-one.md') && !n[1].includes('c-one.md') && row(n[1], C).includes(LATE) && none(n[2]) && isUpdate(n[3]) && n[3].includes('a peer went on') && !/c-one|d-one/.test(n[3]) && isUpdate(n[4]) && n[4].includes('d-two.md') && !n[4].includes('c-one.md') && none(n[5]),
+    'one folder that never answers: the group is told at the second turn with the other folder\'s list; the group\'s news and a file added in the other folder come as ever, and nothing twice', short(n));
+  ok(isUpdate(n[6]) && n[6].includes('c-one.md') && !/d-one|d-two|a peer went on/.test(n[6]) && none(n[7]), '…and should it answer after all, its list alone, once', short(n.slice(6)));
+  const Forever = loadPatched('src/agent-routes.js', [['if (f.stale && mark != null) {', 'if (false) {'], ['s._sigStale = s._sigStale || {}; s._sigStale[g.id] = ', 's._sigStale = s._sigStale || {}; if (mark == null) s._sigStale[g.id] = ']]);
+  const nR = await never(Forever);
+  ok(nR.slice(0, 6).every((x) => none(x) && !x.includes('a peer went on')) && whole(nR[6], g2), 'CONTROL (every late turn defers, however many there were): the agent has nothing of that group for as long as the folder is slow', short(nR));
+
+  // ── one that lands between the first miss and the second; and a hub started again there ──
+  {
+    const k = W.talk(at2); late.add(C); const x = [await k.start()]; await land(); x.push(await k.prompt(), await k.prompt());
+    ok(none(x[0]) && whole(x[1], g2) && x[1].includes('c-one.md') && x[1].includes('d-one.md') && !x[1].includes(LATE) && none(x[2]), 'late at the start, read by the first prompt: told whole, every list in it', short(x));
+    const h = W.talk(at2), y = []; late.add(C); y.push(await h.start()); h.again(); y.push(await h.prompt(), await h.prompt()); await land(); y.push(await h.prompt());
+    ok(none(y[1]) && waitsLine(y[1]).length === 1 && whole(y[2], g2) && row(y[2], C).includes(LATE) && isUpdate(y[3]) && y[3].includes('c-one.md'), 'the hub started again between the two: it begins to count at none, says that the group is to come, and tells it with the next', short(y));
+  }
+  // ── the hub started again behind it: what the saved marks hold of a folder cannot be told folder by folder ──
+  const restarted = async (lateFirst) => {
+    const k = W.talk(at2), x = []; if (lateFirst) late.add(C); await k.start(); x.push(await k.prompt()); late.add(C); k.again();
+    x.push(await k.prompt(), await k.prompt()); tasks.addProgress(g2, { note: 'said meanwhile', session: 'claude:P1' }); x.push(await k.prompt()); await land(); x.push(await k.prompt(), await k.prompt());
+    return x;
+  };
+  const r1 = await restarted(true), r2 = await restarted(false);
+  ok(whole(r1[0], g2) && none(r1[1]) && none(r1[2]) && isUpdate(r1[3]) && r1[3].includes('said meanwhile') && !/c-one|d-one/.test(r1[3]) && whole(r1[4], g2) && r1[4].includes('c-one.md') && !r1[4].includes(LATE) && none(r1[5]),
+    'told without a list, the hub started again, the folder as slow: quiet, the news goes on, and the list comes with the group, once', short(r1));
+  ok(none(r2[0]) && none(r2[1]) && none(r2[2]) && isUpdate(r2[3]) && r2[3].includes('said meanwhile') && !/c-one|d-one/.test(r2[3]) && none(r2[4]) && none(r2[5]), '…and where it had the list, and nothing moved in it: nothing of the folder at all, only the news', short(r2));
+
+  // ── late, empty and gone are three things ──
+  const three = async (V, name) => {
+    const cwd = await V.place(name), E = V.dir(`${name}-empty`), S = V.dir(`${name}-slow`, 's-one.md'), G = V.at(`${name}-gone`), H = V.dir(`${name}-going`, 'h-one.md'), g = V.group(`Three things ${name}`, cwd, S, E, G, H);
+    const k = V.talk(cwd), x = []; V.late.add(S); x.push(await k.start(), await k.prompt());
+    const q = V.talk(cwd); V.late.add(E).add(H); await V.land(S); x.push(await q.start(), await q.prompt()); fs.rmSync(H, { recursive: true }); await V.land(); x.push(await q.prompt(), await q.prompt());
+    return { x, E, S, G, H, g };
+  };
+  const e = await three(W, 'three');
+  ok(whole(e.x[1], e.g) && row(e.x[1], e.S).includes(LATE) && row(e.x[1], e.E).includes(' — 0 files below') && row(e.x[1], e.G).includes(' — not there now') && e.x[1].split(LATE).length === 2, 'a folder that is late, one that is empty and one that is gone, side by side: only the late one could not be read', [e.S, e.E, e.G].map((p) => row(e.x[1], p)));
+  ok(row(e.x[3], e.E).includes(LATE) && row(e.x[3], e.H).includes(LATE) && isUpdate(e.x[4]) && row(e.x[4], e.E).includes(' — 0 files below') && row(e.x[4], e.H).includes(' — not there now') && !e.x[4].includes(LATE) && none(e.x[5]), 'a late one that turns out to be empty, and one that is gone by then: the row is told again as that, once', short(e.x.slice(3)));
+  const V1 = await world('f6c-unowed', [['late.add(j.abs); whole.push(owed);', 'late.add(j.abs);']]), eR = await three(V1, 'three');
+  ok(row(eR.x[3], eR.E).includes(LATE) && none(eR.x[4]) && none(eR.x[5]), 'CONTROL (the list not held as owed): the empty one is never spoken of again, and the agent goes on waiting for its files', short(eR.x.slice(3)));
+
+  // ── several groups at a start, one of them late ──
+  const some = async (routesMod) => {
+    late.add(C); const k = W.talk(at3, routesMod), x = [await k.start(), await k.prompt(), await k.prompt()]; await land(); x.push(await k.prompt()); return x;
+  };
+  const at3 = await W.place('several'), a1 = W.group('Several slow', at3, C), a2 = W.group('Several read', at3, D), a3 = W.group('Several plain', at3);
+  const s3 = await some(ROUTES), s3R = await some(loadPatched('src/agent-routes.js', [['{ of: injectGroups.length, lateOf', '{ lateOf']]));
+  ok(whole(s3[0], a2, a3) && s3[0].includes(`This session belongs to 3 VibeSpace Task Groups (岗位); 2 of them are told here: "Several read" (${a2}), "Several plain" (${a3}).`) && waitsLine(s3[0]).length === 1 && waitsLine(s3[0])[0].includes(a1) && !s3[0].includes(tasks.get(a1).objective),
+    'three groups at a start, one late: the two that were read are told, as two of three, and the third is named as still to come', s3[0].slice(0, 700));
+  ok(whole(s3[1], a1) && row(s3[1], C).includes(LATE) && !s3[1].includes(tasks.get(a2).objective) && none(s3[2]) && isUpdate(s3[3]) && s3[3].includes('c-one.md'), '…the first prompt tells that one, late as it is, and none of the others again', short(s3.slice(1)));
+  ok(/This session belongs to 2 VibeSpace Task Groups/.test(s3R[0]), 'CONTROL (the text not told that they are not all): the agent hears that it is in two groups', s3R[0].slice(0, 400));
+
+  // ── a file told by its contents; a list too long for the room of an update ──
+  {
+    const cwd = await W.place('longer'), F = path.join(W.dir('brief', 'brief.md'), 'brief.md'), L = W.dir('long', ...Array.from({ length: 50 }, (_, i) => `page-${String(i).padStart(2, '0')}-${'n'.repeat(28)}.md`)), g = W.group('Longer', cwd, { path: F, tell: 'contents' }, L);
+    const k = W.talk(cwd), x = []; late.add(F).add(L); x.push(await k.start(), await k.prompt()); await land(F); x.push(await k.prompt()); await land(L); x.push(await k.prompt(), await k.prompt());
+    const said = fs.readFileSync(F, 'utf8').slice(0, 60);
+    ok(whole(x[1], g) && row(x[1], F).endsWith(` — it${LATE}it, once read`) && !x[1].includes(said) && isUpdate(x[2]) && x[2].includes(said) && !x[2].includes('page-00'), 'a file that is told by its contents: late, its row says so; read, the contents follow', short(x.slice(1, 3)));
+    ok(whole(x[3], g) && x[3].includes('was UPDATED since you last saw it') && x[3].includes('page-00-') && x[3].includes('page-49-') && !x[3].includes('[over the injection budget') && none(x[4]), '…and a list that has no room in an update comes with the group told whole, every name of it, once', short(x.slice(3)));
+  }
+  // ── each folder for itself: one refused at once takes none along, and one that always lands behind the bound is told a turn late ──
+  const apart = async (V) => {
+    const cwd = await V.place('apart'), S = V.dir('apart-refused', 'r-one.md'), O = V.dir('apart-other', 'o-one.md'), g = V.group('Apart', cwd, S, O), k = V.talk(cwd), x = [];
+    V.late.add(S).add(O); x.push(await k.start()); await V.fail(); V.refused.add(S); V.tasks._sigBoundMs = 60000;   // (the second turn waits for what there is to wait for)
+    const p = k.prompt(); while (!V.held.length) await new Promise((r) => setImmediate(r)); await new Promise((r) => setImmediate(r)); await V.land(O); x.push(await p);
+    V.tasks._sigBoundMs = 1; V.refused.clear();
+    const q = V.talk(cwd); V.late.add(S).add(O); x.push(await q.start()); await V.land(O); V.late.add(O); await V.fail(S); x.push(await q.prompt()); await V.land();
+    return { x, S, O, g };
+  };
+  const p1 = await apart(W);
+  ok(whole(p1.x[1], p1.g) && row(p1.x[1], p1.S).includes(LATE) && p1.x[1].includes('o-one.md'), 'a folder whose read is refused at once does not take the other along: that one is waited for, and told', short(p1.x.slice(0, 2)));
+  ok(whole(p1.x[3], p1.g) && row(p1.x[3], p1.S).includes(LATE) && p1.x[3].includes('o-one.md'), 'a folder that lands behind the bound every time, beside one that never does: what it answered after the turn it missed is told at the next', short(p1.x.slice(2)));
+  const V2 = await world('f6c-together', [['const p = Promise.allSettled(', 'const p = Promise.all(']]), V3 = await world('f6c-thisread', [['(got && p.read !== got.read && !(after != null && p.gen > after))', '(got && p.read !== got.read)']]);
+  const p2 = await apart(V2), p3 = await apart(V3);
+  ok(row(p2.x[1], p2.O).includes(LATE) && p3.x[3].includes(LATE) && row(p3.x[3], p3.O).includes(LATE), 'CONTROLS (the read over with its first refusal; only this turn\'s own answers count): the other folder is late with the one that is', { together: short(p2.x), thisRead: short(p3.x) });
+
+  // ── a late folder is never listed on the main thread ──
+  const asked = async (V) => { const cwd = await V.place('main'), S = V.dir('main-slow', 'm-one.md'); V.group('Main thread', cwd, S); const k = V.talk(cwd); V.late.add(S); V.lists.length = 0; const x = [await k.start(), await k.prompt(), await k.prompt()], seen = V.lists.filter((d) => d === S).length; await V.land(); return { x, S, seen }; };
+  const m1 = await asked(W), m2 = await asked(await world('f6c-main', [['if (ok && this._isLate(r, x, late)) {', 'if (false) {']]));
+  ok(row(m1.x[1], m1.S).includes(LATE) && m1.seen === 0, 'while a folder is late, its list is never asked for on the main thread', m1.seen);
+  ok(m2.seen > 0 && m2.x[1].includes('m-one.md'), 'CONTROL (its row told like any other): the main thread lists the very folder that is slow', m2.seen);
+
+  // ── a compaction meanwhile; an answer that was lost; a row that is new while its folder is late ──
+  {
+    const k = W.talk(at2), x = []; x.push(await k.start(), await k.prompt()); late.add(C); x.push(await k.start('compact'), await k.prompt(), await k.start('compact'), await k.prompt()); await land(); x.push(await k.prompt(), await k.prompt());
+    ok(whole(x[0], g2) && none(x[1]) && none(x[2]) && waitsLine(x[2]).length === 1 && whole(x[3], g2) && row(x[3], C).includes(LATE), 'a compaction whose start and first prompt are both late: that prompt gives the group back', short(x.slice(0, 4)));
+    ok(whole(x[4], g2) && row(x[4], C).includes(LATE) && none(x[5]) && isUpdate(x[6]) && x[6].includes('c-one.md') && none(x[7]), '…and a second one while the folder is as slow: its start gives it back at once', short(x.slice(4)));
+    const l = W.talk(at2), y = []; late.add(C); y.push(await l.start(), await l.prompt({ confirm: true }), await l.prompt({ confirm: true })); await land();
+    ok(whole(y[1], g2) && whole(y[2], g2) && y[2].includes('sent again'), 'what the second turn composed and nobody carried is told again by the third', short(y));
+    const cwd = await W.place('newrow'), g = W.group('New row', cwd, C), N = W.dir('new-row', 'n-one.md'), h = W.talk(cwd), z = [await h.start()]; late.add(C).add(N);
+    tasks.update(g, { ctx: [...tasks.get(g).ctx, { path: N, tell: 'names' }] }); z.push(await h.prompt(), await h.prompt(), await h.prompt()); await land(); z.push(await h.prompt(), await h.prompt());
+    ok(whole(z[0], g) && none(z[1]) && isUpdate(z[2]) && row(z[2], N).includes(LATE) && !z[2].includes(`${C}/`) && none(z[3]) && isUpdate(z[4]) && z[4].includes('n-one.md') && !z[4].includes('c-one.md') && none(z[5]),
+      'a row that is added while its folder is late, in a group the agent has: told as a change without the list, which follows; the late folder it had the list of is not spoken of', short(z));
+  }
+
+  // ── its row edited while the folder is late: told now, its list owed, and no file of it called gone ──
+  const NAMES = Array.from({ length: 12 }, (_, i) => `leaf-${String(i).padStart(2, '0')}.md`), allOf = (x, names) => names.every((n) => x.split(n).length === 2);
+  const reword = (V, g, p, note) => V.tasks.update(g, { ctx: V.tasks.get(g).ctx.map((r) => (r.path === p ? { ...r, note } : r)) });
+  const edited = async (V) => {
+    const cwd = await V.place('edited'), S = V.dir('edited-slow', ...NAMES), g = V.group('Edited', cwd, S), k = V.talk(cwd), x = [await k.start(), await k.prompt()];
+    V.late.add(S); reword(V, g, S, 'read these first'); x.push(await k.prompt(), await k.prompt(), await k.prompt()); await V.land(); x.push(await k.prompt(), await k.prompt());
+    return { x, S, g };
+  };
+  const d1 = await edited(W), d2 = await edited(await world('f6c-edited', [['[...(held == null || (was && was.get(j.k) !== now.get(j.k)) ? [owed] : []), ...old]', 'held == null || (was && was.get(j.k) !== now.get(j.k)) ? [owed] : old']]));
+  ok(whole(d1.x[0], d1.g) && allOf(d1.x[0], NAMES) && none(d1.x[1]) && none(d1.x[2]) && isUpdate(d1.x[3]) && row(d1.x[3], d1.S).includes('read these first') && row(d1.x[3], d1.S).includes(LATE) && !/ — removed |leaf-/.test(d1.x[3]) && none(d1.x[4]) && isUpdate(d1.x[5]) && allOf(d1.x[5], NAMES) && none(d1.x[6]),
+    'a row that is edited while its folder is late: the new words come, the row says that its files could not be read, none of them is called removed, and the list follows once', short(d1.x.slice(2)));
+  ok(isUpdate(d2.x[3]) && /removed [^\n]*leaf-00\.md/.test(d2.x[3]), 'CONTROL (the files it had let go with the row): the agent hears that they were removed, and nobody had looked', short(d2.x.slice(3, 4)));
+
+  // ── edited, and its folder read by the very next turn: the list once, and no file of it as new ──
+  const both = async (V) => {
+    const cwd = await V.place('both'), S = V.dir('both-slow', ...NAMES), g = V.group('Both', cwd, S), k = V.talk(cwd); V.late.add(S); const x = [await k.start(), await k.prompt()];
+    reword(V, g, S, 'read these first'); await V.land(); x.push(await k.prompt(), await k.prompt());
+    return { x, S, g };
+  };
+  const b1 = await both(W), b2 = await both(await world('f6c-both', [['it.x.abs && !owed.includes(it.x.abs) && (', 'it.x.abs && (']]));
+  ok(whole(b1.x[1], b1.g) && row(b1.x[1], b1.S).includes(LATE) && isUpdate(b1.x[2]) && row(b1.x[2], b1.S).includes('read these first') && allOf(b1.x[2], NAMES) && none(b1.x[3]), 'a row that is edited in the turn its folder is read at last: its words and its list, once', short(b1.x.slice(1)));
+  ok(isUpdate(b2.x[2]) && b2.x[2].split('leaf-00.md').length === 3, 'CONTROL (the list also compared file by file): the same files come twice, the second time as new', short(b2.x.slice(2, 3)));
+
+  // ── its mount gives no answer before the list was told: nothing was read, so the list is owed as before ──
+  const shut = async (V) => {
+    const cwd = await V.place('shut'), S = V.dir('shut-slow', ...NAMES), g = V.group('Shut', cwd, S), k = V.talk(cwd), kindOf = V.tasks._kindOf; V.late.add(S); const x = [await k.start(), await k.prompt()];
+    V.tasks._kindOf = function (p) { return p === S ? 'blocked' : kindOf.call(this, p); }; await V.land(); x.push(await k.prompt(), await k.prompt());
+    V.tasks._kindOf = kindOf; x.push(await k.prompt(), await k.prompt());
+    return { x, S, g };
+  };
+  const q1 = await shut(W), q2 = await shut(await world('f6c-shut', [['if (!owes.size) return sig;', 'return sig;']]));
+  ok(whole(q1.x[1], q1.g) && row(q1.x[1], q1.S).includes(LATE) && none(q1.x[2]) && none(q1.x[3]) && isUpdate(q1.x[4]) && allOf(q1.x[4], NAMES) && none(q1.x[5]), 'a folder that was late and whose mount then gives no answer: quiet meanwhile, and the whole list once it is read', short(q1.x.slice(1)));
+  ok(!none(q2.x[2]) && !allOf(q2.x[2], NAMES) && !allOf(q2.x[4], NAMES), 'CONTROL (the debt ended by a mount nobody could ask): the list is never told whole', short(q2.x.slice(2)));
+
+  // ── a list that was owed and did not get into the text that went out is owed still: four in one update, edited rows, groups told whole, a text with no room left ──
+  const NoKeep = loadPatched('src/agent-routes.js', [['for (const x of cut) x.mark.as = tasks.owing(x.mark.as, [x.path]);', '']]), pages = (tag, n) => Array.from({ length: n }, (_, j) => `${tag}-${String(j).padStart(2, '0')}-${'n'.repeat(28)}.md`);
+  const many = async (name, routesMod, { groups = 4, files = 36, edit = false } = {}) => {
+    const at4 = await W.place(name), lists = Array.from({ length: groups }, (_, i) => pages(`p${i}`, files)), S = lists.map((l, i) => W.dir(`${name}-${i}`, ...l)), g = S.map((d, i) => W.group(`Many ${name} ${i}`, at4, d));
+    const k = W.talk(at4, routesMod); for (const d of S) late.add(d); const x = [await k.start(), await k.prompt()];
+    if (edit) S.forEach((d, i) => reword(W, g[i], d, `words of ${i}`));
+    await land(); for (let i = 0; i < 4; i++) x.push(await k.prompt());
+    return { x, g, told: x.map((y) => lists.map((_, i) => i).filter((i) => allOf(y, lists[i]))), some: x.map((y) => lists.map((_, i) => i).filter((i) => y.includes(`p${i}-00-`))) };
+  };
+  const once = (f, n) => !f.told[0].length && !f.told[1].length && f.told[2].length > 0 && f.told[2].length < n && f.told.flat().sort().join() === [...Array(n).keys()].join() && none(f.x[5]), lostOne = (f, n) => f.told[2].length < n && !f.told.slice(3).flat().length && none(f.x[3]);
+  const f1 = await many('four', ROUTES), f2 = await many('four-cut', NoKeep);
+  ok(once(f1, 4) && f1.x.slice(2).every((y) => none(y) || isUpdate(y)), 'four groups whose lists land in one turn and have no room together: every list comes whole, once, over the next turns', { told: f1.told, x: short(f1.x.slice(2)) });
+  ok(lostOne(f2, 4), 'CONTROL (the mark moved past what the text had no room for): the lists that were cut never come', f2.told);
+  const e1 = await many('four-edited', ROUTES, { edit: true }), e2 = await many('four-edited-cut', NoKeep, { edit: true });
+  ok(once(e1, 4) && [0, 1, 2, 3].every((i) => e1.x[2].includes(e1.g[i])) && e1.x.slice(2).join('').split('words of ').length >= 5, 'the same with each of those rows edited in that turn: every list whole, once', { told: e1.told, x: short(e1.x.slice(2)) });
+  ok(lostOne(e2, 4), 'CONTROL (the same cut): the lists that were cut never come', e2.told);
+  const w1 = await many('whole', ROUTES, { groups: 2, files: 50 }), w2 = await many('whole-cut', NoKeep, { groups: 2, files: 50 });
+  ok(once(w1, 2) && whole(w1.x[2], w1.g[w1.told[2][0]]) && whole(w1.x[3], w1.g[w1.told[3][0]]), 'two groups whose lists have no room in an update, so that both are told whole, and no room together: the second comes whole with the next turn', { told: w1.told, some: w1.some });
+  ok(lostOne(w2, 2), 'CONTROL (the same cut): its list never comes', w2.told);
+  const beside = async (name, routesMod, turns) => {   // new standing instructions, which come once, take the room of the list; `turns` of them, one a turn
+    const cwd = await W.place(name), l = pages('p0', 36), S = W.dir(`${name}-slow`, ...l), settings = {}; W.group(`Beside ${name}`, cwd, S);
+    const k = W.talk(cwd, routesMod, settings); late.add(S); const x = [await k.start(), await k.prompt()]; await land();
+    for (let i = 0; i < turns; i++) { settings['agents.injectPreamble'] = '规'.repeat(2600) + i; x.push(await k.prompt()); }
+    x.push(await k.prompt(), await k.prompt()); return { x: x.slice(2), l };
+  };
+  const o1 = await beside('beside', ROUTES, 1), o2 = await beside('beside-cut', NoKeep, 1), o5 = await beside('beside-long', ROUTES, 5);
+  ok(o1.x[0].includes('<vibespace-user-instructions>') && !none(o1.x[0]) && !allOf(o1.x[0], o1.l) && isUpdate(o1.x[1]) && allOf(o1.x[1], o1.l) && none(o1.x[2]), 'one list, and new standing instructions that take its room in that turn: it comes whole with the next', short(o1.x));
+  ok(!none(o2.x[0]) && !allOf(o2.x[0], o2.l) && none(o2.x[1]), 'CONTROL (the same cut): it never comes', short(o2.x));
+  ok(o5.x.map((y) => (none(y) ? 0 : 1)).join('') === '1110000' && o5.x.slice(0, 3).every((y) => /more lines — `vibespace-task show --full`|\[context trimmed to stay inline — run `vibespace-task show --full`/.test(y)) && !o5.x.some((y) => allOf(y, o5.l)), 'no room for it in three turns in a row: the third ends it, and where the list breaks off each of them names the command that prints it', o5.x.map((y) => (none(y) ? 0 : 1)).join(''));
+  const anew = async (name, routesMod) => {   // two such turns, a compaction, and a list that is late behind it
+    const cwd = await W.place(name), l = pages('p0', 36), S = W.dir(`${name}-slow`, ...l), settings = {}, big = (i) => { settings['agents.injectPreamble'] = '规'.repeat(2600) + i; }; W.group(`Anew ${name}`, cwd, S);
+    const k = W.talk(cwd, routesMod, settings); late.add(S); const x = [await k.start(), await k.prompt()]; await land(); for (const i of [0, 1]) { big(i); x.push(await k.prompt()); }
+    delete settings['agents.injectPreamble']; x.push(await k.start('compact'), await k.prompt()); late.add(S); x.push(await k.start('compact'), await k.prompt()); await land(); big(2); x.push(await k.prompt(), await k.prompt(), await k.prompt());
+    return { x, l };
+  };
+  const a5 = await anew('anew', ROUTES), a6 = await anew('anew-kept', loadPatched('src/agent-routes.js', [['if (!lists.length) { s._listCuts = 0; return; }', 'if (!lists.length) return;']]));
+  ok([2, 3].every((i) => !none(a5.x[i]) && !allOf(a5.x[i], a5.l)) && allOf(a5.x[4], a5.l) && none(a5.x[5]) && none(a5.x[6]) && !none(a5.x[7]) && !a5.x[7].includes('p0-00-') && !none(a5.x[8]) && !allOf(a5.x[8], a5.l) && isUpdate(a5.x[9]) && allOf(a5.x[9], a5.l) && none(a5.x[10]),
+    'two turns without room for a list, a compaction, and a list that is owed behind it: the three turns begin anew, and that list comes whole', short(a5.x.slice(2)));
+  ok(!none(a6.x[8]) && !allOf(a6.x[8], a6.l) && none(a6.x[9]), 'CONTROL (the count carried over): the first turn without room for it ends it', short(a6.x.slice(7)));
+
+  // ── a row set to its words alone (只说明): it lists nothing from then on, and nothing of it is gone or owed ──
+  const noteOnly = async (V) => {
+    const cwd = await V.place('noted'), S = V.dir('noted-known', ...NAMES), O = V.dir('noted-owed', ...NAMES), g = V.group('Noted', cwd, S), h = V.group('Noted and owed', cwd, O), k = V.talk(cwd), kindOf = V.tasks._kindOf, only = (id, p) => V.tasks.update(id, { ctx: V.tasks.get(id).ctx.map((r) => (r.path === p ? { ...r, tell: 'note' } : r)) });
+    V.late.add(O); const x = [await k.start(), await k.prompt()]; V.late.add(S); only(g, S);
+    V.tasks._kindOf = function (p) { return p === O ? 'blocked' : kindOf.call(this, p); }; only(h, O); x.push(await k.prompt(), await k.prompt());
+    V.tasks._kindOf = kindOf; await V.land(); x.push(await k.prompt(), await k.prompt()); return { x, g, h, S, O };
+  };
+  const n1 = await noteOnly(W), n2 = await noteOnly(await world('f6c-noted', [[" && !(retold.has(it.k) && TC.chosenTell(it.row, it.x.kind) === 'note')", ''], [" && TC.chosenTell(it.row, it.x.kind) !== 'note' && (it.x.kind === 'blocked'", " && (it.x.kind === 'blocked'"]]));
+  ok(allOf(n1.x[0], NAMES) && whole(n1.x[1], n1.h) && isUpdate(n1.x[2]) && [n1.g, n1.h].every((q) => n1.x[2].includes(q)) && n1.x.slice(2).every((y) => !/ — removed |told before without|leaf-/.test(y)) && n1.x.slice(3).every(none), 'a row that is set to its words alone while its folder is late, and one whose list was owed: each is told so, no file of it is called removed, and no list follows', short(n1.x.slice(1)));
+  ok(/ — removed [^\n]*leaf-00\.md/.test(n2.x[2]) && n2.x.slice(3).some((y) => y.includes('told before without')), 'CONTROL (compared file by file, and owed as before): its files are said to be removed, and a list that nobody will be told is announced', short(n2.x.slice(2)));
+
+  // ── its mount closed a moment ago, when the table still says «dir»: the walk's empty answer is no reading of it ──
+  const DOORS = require('../src/mount-door.js');
+  const justShut = async (V) => {
+    const cwd = await V.place('door'), S = V.dir('door-slow', ...NAMES), k = (V.group('Door', cwd, S), V.talk(cwd)), kindOf = V.tasks._kindOf; V.late.add(S); const x = [await k.start(), await k.prompt()];
+    try { DOORS.register({ pathBlocked: (p) => (p === S || p.startsWith(S + '/') ? S : false) }); V.tasks._kindOf = function (p) { return p === S ? 'dir' : kindOf.call(this, p); }; await V.land(); x.push(await k.prompt()); } finally { DOORS.register(null); V.tasks._kindOf = kindOf; }
+    x.push(await k.prompt(), await k.prompt()); return { x, S };
+  };
+  const j1 = await justShut(W), j2 = await justShut(await world('f6c-door', [[" || !!DOOR.blocked(it.x.abs)));", '));']]));
+  ok(row(j1.x[1], j1.S).includes(LATE) && none(j1.x[2]) && isUpdate(j1.x[3]) && allOf(j1.x[3], NAMES) && none(j1.x[4]), 'the same mount in the moment it closes: quiet, and the whole list once it is read', short(j1.x.slice(1)));
+  ok(isUpdate(j2.x[2]) && row(j2.x[2], j2.S).includes(' — 0 files below'), 'CONTROL (the door not asked): the agent hears that the folder is empty', short(j2.x.slice(2)));
+
+  // ── a table with no room left: a late row says that it is late, and nothing of a budget ──
+  {
+    const cwd = await W.place('tight'), S = W.dir('tight-slow', ...NAMES), g = W.group('Tight', cwd, S), V = await world('f6c-tight', [['late: this._isLate(it.row, it.x, late) };', 'late: false };']]);
+    const plan = (T, l) => row(T._ctxPlan(tasks.get(g), 40, { late: l }).lines.join('\n'), S), t1 = plan(tasks, new Set([S])), t2 = plan(tasks, null), t3 = plan(V.tasks, new Set([S])), OVER = 'over the injection budget';
+    ok(t1.includes(LATE) && !t1.includes(OVER) && t2.includes(OVER) && !t2.includes(LATE), 'a table with no room left: the late row says that its files could not be read, not that they had no room', { late: t1, read: t2 });
+    ok(t3.includes(LATE) && t3.includes(OVER), 'CONTROL (planned like any other): it says both, and the second is not so', t3);
+  }
+  for (const V of worlds) V.close();
 }
 
 // ════════ §7 confirm, then mark (lane report-mark-on-ack) ════════
@@ -840,7 +1078,7 @@ console.log('§7 confirm, then mark (lane report-mark-on-ack): the census, the d
   const NOT_TOLD = [
     [/s\._(groupSeenAt|ctxSig|groupSnap) = s\._\1 \|\| \{\};/g, 'an empty map made before it is read'],
     [/s\._ctxSig\[g\.id\] = SEEN\.liveSig\(/g, 'a restored mark turned into the live signature (B-86d3) — the same mark, read'],
-    [/else if \(!hadSig\) \{[\s\S]{0,260}?s\._ctxSig\[g\.id\] = sig;/g, 'the baseline set WITHOUT injecting — nothing told'],
+    [/else if \(!hadSig && !fact\.late\) \{[\s\S]{0,260}?s\._ctxSig\[g\.id\] = sig;/g, 'the baseline set WITHOUT injecting — nothing told'],
     [/if \(!u\.text\) s\._jobsEventsSeenTs = u\.lastTs;/g, 'the jobs marker with nothing to say'],
     [/else s\._marksRestored = false;   \/\/ nothing told/g, 'the restart flag when no unchanged line rides'],
     [/for \(const k of \[sessionStatusKey\(s0, id0\), `webui:\$\{id0\}`\]\) sessionStatus\.consumeNotices\(k\);/g, 'integration OFF: consumed AND dropped by design (a stale notice is never injected)'],
@@ -1088,7 +1326,7 @@ console.log('§7b acceptance r1: by identity, a repeat is always said, the told 
   ok(gateOf(st.d1) && verdictOf(st.d2Told), 'THE TOLD SNAPSHOT (a delta): a second edit between a delta\'s stage and its confirm is told next turn', st);
   {
     const M2c = loadPatched('src/agent-routes.js', [['              s._groupSeenAt[g.id] = g.at;\n              s._ctxSig[g.id] = g.sig;   // lane task-group-fanout: as read this turn\n              s._groupSnap[g.id] = g.snap;', '              s._groupSeenAt[g.id] = Date.now() + 1e9; s._ctxSig[g.id] = g.sig; s._groupSnap[g.id] = tasks.snapshotForDiff(g.id);']]);
-    const M2a = loadPatched('src/agent-routes.js', [['() => { if (Number(s._groupSeenAt[g.id]) > contentAt) return; s._groupSeenAt[g.id] = contentAt; s._ctxSig[g.id] = sig; s._groupSnap[g.id] = snap; }', '() => { s._groupSeenAt[g.id] = Date.now() + 1e9; s._ctxSig[g.id] = sig; s._groupSnap[g.id] = tasks.snapshotForDiff(g.id); }']]);
+    const M2a = loadPatched('src/agent-routes.js', [['() => { if (Number(s._groupSeenAt[g.id]) > contentAt) return; s._groupSeenAt[g.id] = contentAt; s._ctxSig[g.id] = mark.as; s._groupSnap[g.id] = snap; }', '() => { s._groupSeenAt[g.id] = Date.now() + 1e9; s._ctxSig[g.id] = mark.as; s._groupSnap[g.id] = tasks.snapshotForDiff(g.id); }']]);
     const rc = told(mk(M2c), 'NC'), ra = told(mk(M2a), 'ND');
     ok(!rc.editTold, 'RED CONTROL (M2c) the first context\'s marks taken at the CONFIRM: the edit made after the stage is never told', rc);
     ok(!ra.d2Told, 'RED CONTROL (M2a) a delta\'s marks taken at the CONFIRM: the second edit is never told', ra);

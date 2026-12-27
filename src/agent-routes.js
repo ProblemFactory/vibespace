@@ -645,17 +645,40 @@ function claimOwedFirst(req, res, route, s, id) {
   });
   return true;
 }
-/** one group's signature for THIS turn → { sig, stale }. A stale one (its read missed the bound) is marked on the session
+/** one group's signature for THIS turn → { sig, whole, stale }. A stale one (its read missed the bound) is marked on the session
  *  and the caller DEFERS the group whole — nothing told, no seen mark moved (a change is never «seen» before it was read);
- *  the next turn re-reads it and only a read that landed after the mark answers. */
+ *  the next turn re-reads it and only a read that landed after the mark answers.
+ *  THE SECOND TURN IN A ROW DEFERS IT NO MORE (主开发 r18286): the group is told without what is late (tasks.lateFact: `late`, the paths; `whole`, what is held of
+ *  a group told whole, else the same as `sig`), and that follows as a change once it was read. A folder that never answers had kept its group back for good. The mark is the count: it stands
+ *  from the first miss to the read that lands, and in memory alone, so a hub started again begins at none. A start and the first prompt, a second behind it, are two
+ *  turns, and that is meant: nothing is lost by it, the list comes later either way */
 function turnSig(s, g) {
-  if (typeof tasks.signatureFact !== 'function') return { sig: tasks.contextSignature(g), stale: false };
   const mark = s._sigStale && Object.prototype.hasOwnProperty.call(s._sigStale, g.id) ? s._sigStale[g.id] : null;
-  const f = tasks.signatureFact(g, { after: mark });
-  if (f.stale) { s._sigStale = s._sigStale || {}; if (mark == null) s._sigStale[g.id] = typeof tasks.sigGen === 'function' ? tasks.sigGen() : 0; }
+  const f = typeof tasks.signatureFact === 'function' ? tasks.signatureFact(g, { after: mark }) : { sig: tasks.contextSignature(g), stale: false };
+  const held = (s._ctxSig || {})[g.id], owes = (x) => (typeof tasks.keepOwed === 'function' ? tasks.keepOwed(g, held, x) : x);   // (what is owed of a row nobody could ask stays owed)
+  if (f.stale && mark != null) {
+    const l = tasks.lateFact(g, { after: mark, held, snap: (s._groupSnap || {})[g.id] });
+    return l.late && SEEN.isSigDigest(held) ? { ...l, sig: held } : { ...l, sig: owes(l.sig), whole: owes(l.whole) };   // (a mark a restart gave back says nothing folder by folder: it stands until the whole read lands)
+  }
+  if (f.stale) { s._sigStale = s._sigStale || {}; s._sigStale[g.id] = typeof tasks.sigGen === 'function' ? tasks.sigGen() : 0; }
   else if (mark != null) { delete s._sigStale[g.id]; if (!Object.keys(s._sigStale).length) s._sigStale = null; }
-  return f;
+  const sig = owes(f.sig); return { ...f, sig, whole: sig };
 }
+/** 主开发 r18286: A LIST THAT WAS OWED AND IS NOT WHOLE IN THE TEXT THAT GOES OUT (`lists`: { mark, path, text }) stays owed, and the next turn has it: the lists of several groups can come at once, and
+ *  what comes once (new standing instructions, a report of a group) can take the room of one. At the third answer in a row that has room for none of them the mark moves: the text's end says what prints the rest. An answer that tells no such list begins the count anew */
+function keepCut(s, lists, text) {
+  if (!lists.length) { s._listCuts = 0; return; }
+  const cut = lists.filter((x) => !text.includes(x.text));
+  s._listCuts = cut.length === lists.length ? (s._listCuts || 0) + 1 : 0;
+  if (s._listCuts > 2) { s._listCuts = 0; return; }
+  for (const x of cut) x.mark.as = tasks.owing(x.mark.as, [x.path]);
+}
+/** the journal's line for the groups a turn went without (`then` = until when), or told without what was late */
+const sayLate = (key, facts, then) => {
+  const waits = facts.filter(([, f]) => f.stale).map(([gid]) => gid), without = facts.filter(([, f]) => f.late).map(([gid]) => gid);
+  if (waits.length) console.log(`[inject] ${key}: the Context read of ${waits.join(', ')} did not land in time — the group${waits.length > 1 ? 's wait' : ' waits'} for the ${then}`);
+  if (without.length) console.log(`[inject] ${key}: the Context read of ${without.join(', ')} did not land in time again — told without what is late`);
+};
 /** who each answer is for, as the door that let the call in found it (agentSession, msgCaller): the word beside an answer looks no token up a second time */
 const askedBy = new WeakMap();
 /** row B-96a4 (主开发 r16057): «not found, or not visible to you» while a Task Group the CALLER may be in is still being read is no «no», and says so beside the
@@ -849,14 +872,11 @@ function pendingPreambleBytes(sessionObj) {
  *  window in doubt is another's but for the conversation it was in: its marks speak of that one. (A chat is not asked whose call it is: a program its agent runs may make it tell its groups once more.)
  *  `stood`: the groups' marks as the call came in */
 const startBegan = new WeakMap();
-const waitsSaid = new WeakMap();   // the groups a conversation's agent was told are to come (renderWaitsNote): once a group, and a start says it anew
-const waitsTold = (s, ids) => () => waitsSaid.set(s, new Set([...(waitsSaid.get(s) || []), ...ids]));
 function startCameIn(req, s, id) {
   if (startBegan.has(req)) return;
   const call = WS.callOf(req.headers) || {}, src = call.source, gone = src === 'compact' || src === 'clear', who = standing().answers(req, s), n = WS.nobodyOf(s);
   const own = who === 'own' || (gone && !!n && n.was === call.id);
   if ((gone || !src) && own && honoursSessionStart(s) && SEEN.forget(s, null, { taught: gone })) persistSeenMarks(s, sessionStatusKey(s, id));
-  if (who !== 'other') waitsSaid.delete(s);
   startBegan.set(req, { ...(s._groupSeenAt || {}) });
 }
 
@@ -913,30 +933,32 @@ app.get('/api/agent/task-context', function taskContextRoute(req, res) {
     // r7: a once-per-session teaching rides only when it fits WHOLE beside what is committed (the pending preamble
     // rides above it) — else it waits for the first prompt-context and is NOT stamped seen
     const fitsHere = (text) => B(context) + (context ? 2 : 0) + B(text) + pendingPreambleBytes(s) + carry.againBytes + dlRoom <= INLINE_CAP - INLINE_TAIL_MARGIN;
-    // lane task-group-fanout: a group whose Context read did not land in time is not delivered at SessionStart — every
-    // group waits whole for the first prompt (renderMultiContext states the WHOLE membership; nothing is marked seen)
-    const turnFacts = new Map(injectGroups.map((g) => [g.id, turnSig(s, g)]));
-    if (injectGroups.length && [...turnFacts.values()].some((f) => f.stale)) {
-      console.log(`[inject] ${key}: the Context read of ${[...turnFacts].filter(([, f]) => f.stale).map(([gid]) => gid).join(', ')} did not land in time — the groups wait for the first prompt`);
+    // lane task-group-fanout: a group whose Context read did not land in time is not delivered at SessionStart: it waits whole for the first
+    // prompt (nothing of it marked seen), and the text of the others says how many of how many it tells, also where it tells one (主开发 r18286)
+    const turnFacts = new Map(injectGroups.map((g) => [g.id, turnSig(s, g)])), lateHere = injectGroups.filter((g) => turnFacts.get(g.id).stale), told = injectGroups.filter((g) => !lateHere.includes(g));
+    sayLate(key, [...turnFacts], 'first prompt');
+    if (lateHere.length) {
       // 主开发 r18255: …and so they do: what this start would have given counts as not told, but for what a prompt has told since it came in
-      const stood = startBegan.get(req) || {}, ids = injectGroups.map((g) => g.id), now = s._groupSeenAt || {};
+      const stood = startBegan.get(req) || {}, ids = lateHere.map((g) => g.id), now = s._groupSeenAt || {};
       if (SEEN.forget(s, ids.filter((gid) => stood[gid] !== undefined && now[gid] === stood[gid]))) persistSeenMarks(s, key);
-      const owed = ids.filter((gid) => now[gid] === undefined), waits = tasks.renderWaitsNote(owed, { multi: groups.length > 1, show: enabledTools().task });   // the agent is told so, in one line
-      if (waits && fitsHere(waits)) { context = context ? context + '\n\n' + waits : waits; carry.stage('task-waits', waitsTold(s, owed)); }
-    } else if (injectGroups.length) {
+      const waits = tasks.renderWaitsNote(ids.filter((gid) => now[gid] === undefined), { multi: groups.length > 1, show: enabledTools().task });   // the agent is told so, in one line
+      if (waits && fitsHere(waits)) context = context ? context + '\n\n' + waits : waits;
+    }
+    if (told.length) {
       // Remote sessions read the auto-synced copy — translate file paths
-      context = tasks.renderMultiContext(injectGroups.map((g) => g.id), { ctxBaseFor: remoteCtxBaseFor(s, id), sessionKey: key, tools: toolsFor(s, id, { fresh: true }), isLiveClaim: liveClaimPredicate(), fileTools: fileToolsOf(s), cap: Math.max(1, INLINE_CAP - INLINE_TAIL_MARGIN - pendingPreambleBytes(s) - carry.againBytes - dlRoom) });   // lane channels-teach: + the session's channel reach (asked fresh)
+      const full = tasks.renderMultiContext(told.map((g) => g.id), { of: injectGroups.length, lateOf: (gid) => turnFacts.get(gid).late, ctxBaseFor: remoteCtxBaseFor(s, id), sessionKey: key, tools: toolsFor(s, id, { fresh: true }), isLiveClaim: liveClaimPredicate(), fileTools: fileToolsOf(s), cap: Math.max(1, INLINE_CAP - INLINE_TAIL_MARGIN - pendingPreambleBytes(s) - carry.againBytes - dlRoom - (context ? B(context) + 2 : 0)) });   // lane channels-teach: + the session's channel reach (asked fresh)
+      if (full) context = context ? context + '\n\n' + full : full;
       // Only Claude injects the SessionStart output; codex runs the command but
       // ignores it, so don't mark groups "seen" for codex (that would starve its
       // UserPromptSubmit delivery).
-      if (context && honoursSessionStart(s)) {
+      if (full && honoursSessionStart(s)) {
         // what was told, captured NOW (lane report-mark-on-ack): the marks move to exactly this when the turn carried it
-        const told = injectGroups.map((g) => ({ id: g.id, at: tasks.contentAtOf(g), sig: turnFacts.get(g.id).sig, snap: tasks.snapshotForDiff(g.id) }));
+        const marks = told.map((g) => ({ id: g.id, at: tasks.contentAtOf(g), sig: turnFacts.get(g.id).whole, snap: tasks.snapshotForDiff(g.id) }));
         carry.stage('task-full', () => {
           s._groupSeenAt = s._groupSeenAt || {};
           s._ctxSig = s._ctxSig || {};
           s._groupSnap = s._groupSnap || {};
-          for (const g of told) {
+          for (const g of marks) {
             if (Number(s._groupSeenAt[g.id]) > g.at) continue;   // lane report-mark-on-ack r2: only forward (a later delivery's confirm landed first)
             s._groupSeenAt[g.id] = g.at;   // lane task-group-context: + a referenced group's table instant
             s._ctxSig[g.id] = g.sig;   // every told row's files (the Context table), '' = none — as read this turn
@@ -947,7 +969,8 @@ app.get('/api/agent/task-context', function taskContextRoute(req, res) {
           s._marksRestored = false;   // B-86d3: this delivery carried every group whole — nothing left to name as unrepeated
         });
       }
-    } else if (honoursSessionStart(s) && !s._toolsIntroSeen) {
+    }
+    if (!injectGroups.length && honoursSessionStart(s) && !s._toolsIntroSeen) {
       // No INJECTABLE group (none at all, or every belonged group has
       // injectContext off): still teach vibespace-status once — the baseline
       // intro carries no group content, and an agent that never learns the
@@ -1139,6 +1162,7 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) {
         else if (room < 400) console.log(`[groups] ${key}: the next-turn group reports wait for the next prompt — ${room} B left under the inline cap`);
       }
     } catch (e) { rep = null; console.warn('[groups] next-turn report skipped:', e && e.message); }
+    const owedLists = [];   // 主开发 r18286: the lists that were owed and are told in this text (keepCut)
     if (injectGroups.length) {
       s._groupSeenAt = s._groupSeenAt || {};
       s._ctxSig = s._ctxSig || {};
@@ -1151,19 +1175,20 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) {
       const restoredSame = [];  // B-86d3: groups the restored seen marks say are unchanged — named once, not repeated
       const lateGroups = [];    // lane task-group-fanout: not read in time this turn
       const turnFacts = new Map();   // lane task-group-fanout: each group's signature as read THIS turn
+      const owedFulls = new Map();   // 主开发 r18286: a group told whole again, with a list that was owed (keepCut)
       for (const g of injectGroups) {
         const seenAt = s._groupSeenAt[g.id];
         // User-written files under the Context table's rows don't bump updatedAt — a signature diff
         // (path/size/mtime of every told row's files) is how we notice them.
         const fact = turnSig(s, g);
+        turnFacts.set(g.id, fact);
         if (fact.stale) { lateGroups.push(g); continue; }   // lane task-group-fanout: not read in time — DEFERRED whole (nothing told, no mark moved; the next turn)
         const sig = fact.sig;
-        turnFacts.set(g.id, fact);
         // B-86d3: RESTORED marks — a held folder digest becomes the live signature when the folder is unchanged; a restored
         // LITE snapshot serves the diff unless the folder changed (the file diff needs the old signature itself) or it was
         // cut for another key — then that group is re-sent whole, as a session without a snapshot always was
         if (SEEN.isSigDigest(s._ctxSig[g.id])) s._ctxSig[g.id] = SEEN.liveSig(s._ctxSig[g.id], sig);
-        if (s._groupSnap[g.id] && s._groupSnap[g.id].of !== undefined && (s._groupSnap[g.id].of !== key || SEEN.isSigDigest(s._ctxSig[g.id]))) delete s._groupSnap[g.id];
+        if (s._groupSnap[g.id] && s._groupSnap[g.id].of !== undefined && (s._groupSnap[g.id].of !== key || (SEEN.isSigDigest(s._ctxSig[g.id]) && !fact.late))) delete s._groupSnap[g.id];
         const hadSig = s._ctxSig[g.id] !== undefined;
         const ctxChanged = hadSig && s._ctxSig[g.id] !== sig;
         // Gate on CONTENT changes only (title/objective/activity/
@@ -1187,31 +1212,34 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) {
           const snap = s._groupSnap[g.id];
           const ctxBase = ctxBaseFor ? ctxBaseFor(g.id) : null;
           const changes = (injectDiffsEnabled() && snap)
-            ? tasks.diffChanges(g.id, snap, { gid: multi ? `--group ${g.id} ` : '', ctxBase, oldSig: s._ctxSig[g.id] || '', newSig: sig, sessionKey: key, sessionName: s.name })
+            ? tasks.diffChanges(g.id, snap, { gid: multi ? `--group ${g.id} ` : '', ctxBase, oldSig: s._ctxSig[g.id] || '', newSig: sig, sessionKey: key, sessionName: s.name, late: fact.late })
             : null;
+          const mark = { as: changes ? sig : fact.whole };
           if (changes) {
             // empty lines = a no-op edit (nothing the injection renders
             // changed) — say nothing, just advance the markers below.
             if (changes.lines.length) changedDiffs.push({ g, changes, ctxBase });
+            for (const x of changes.landed || []) owedLists.push({ mark, ...x });
           } else {
             updatedFulls.push(g);
+            const owed = typeof tasks.owedRead === 'function' ? tasks.owedRead(s._ctxSig[g.id], mark.as) : [];
+            if (owed.length) owedFulls.set(g.id, { mark, owed, lists: [] });
           }
-          { const snap = tasks.snapshotForDiff(g.id); carry.stage(changes ? 'task-delta' : 'task-full', () => { if (Number(s._groupSeenAt[g.id]) > contentAt) return; s._groupSeenAt[g.id] = contentAt; s._ctxSig[g.id] = sig; s._groupSnap[g.id] = snap; }); }   // lane report-mark-on-ack: the snapshot as told
-        } else if (!hadSig) {
+          { const now = tasks.snapshotForDiff(g.id), snap = SEEN.isSigDigest(mark.as) ? SEEN.liteSnap(now, key) || undefined : now; carry.stage(changes ? 'task-delta' : 'task-full', () => { if (Number(s._groupSeenAt[g.id]) > contentAt) return; s._groupSeenAt[g.id] = contentAt; s._ctxSig[g.id] = mark.as; s._groupSnap[g.id] = snap; }); }   // lane report-mark-on-ack: the snapshot as told (LITE beside a digest, as the restart gave it)
+        } else if (!hadSig && !fact.late) {
           // Meta already seen (e.g. claude's SessionStart set _groupSeenAt) but
           // no contextDir baseline recorded yet — set it now WITHOUT re-injecting.
           s._ctxSig[g.id] = sig;
         }
-        if (s._marksRestored && !metaChanged && !ctxChanged) restoredSame.push(g);
+        if (s._marksRestored && !metaChanged && !ctxChanged && !fact.late) restoredSame.push(g);
         // Seen but no snapshot yet (session predates 2.113.0 in memory): leave
         // _groupSnap unset — the next change falls back to full delivery once,
         // which records the snapshot.
       }
-      if (lateGroups.length) {   // 主开发 r18255: said as at a start: in the journal, and to the agent where it was told neither that group nor that it is to come (one it has is late with its news alone)
-        console.log(`[inject] ${key}: the Context read of ${lateGroups.map((g) => g.id).join(', ')} did not land in time — ${lateGroups.length > 1 ? 'the groups wait' : 'the group waits'} for the next prompt`);
-        const said = waitsSaid.get(s) || new Set(), ids = lateGroups.map((g) => g.id).filter((gid) => s._groupSeenAt[gid] === undefined && !said.has(gid));
-        const waits = tasks.renderWaitsNote(ids, { multi: groups.length > 1, show: toolFlags.task });
-        if (waits && fits(waits)) { parts.push(waits); carry.stage('task-waits', waitsTold(s, ids)); }
+      sayLate(key, [...turnFacts], 'next prompt');
+      if (lateGroups.length) {   // 主开发 r18255: said as at a start, to the agent where it was not told that group (one it has is late with its news alone); once, for the next turn tells it
+        const waits = tasks.renderWaitsNote(lateGroups.map((g) => g.id).filter((gid) => s._groupSeenAt[gid] === undefined), { multi: groups.length > 1, show: toolFlags.task });
+        if (waits && fits(waits)) parts.push(waits);
       }
       // ── Assemble the delivery: [manifest?] + ONE diff block + full blocks ──
       // N changed groups collapse into ONE combined <vibespace-task-update>
@@ -1228,7 +1256,8 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) {
       const fullBlocks = [], fullFits = [];
       const UPDATED_HEAD = 'The Task Group below was UPDATED since you last saw it — this is the current state (supersedes any earlier copy).\n\n';
       for (const g of updatedFulls) {
-        const fit = (cap) => tasks.renderContext(g.id, { multi, ctxBase: ctxBaseFor ? ctxBaseFor(g.id) : null, sessionKey: key, tools: toolFlags, isLiveClaim: liveClaimPredicate(), fileTools: fileToolsOf(s), ...(cap ? { cap: Math.max(1, cap - B(UPDATED_HEAD)) } : {}) });
+        const of = owedFulls.get(g.id), onRows = of ? (rows) => { of.lists = rows.filter((r) => r.x && of.owed.includes(r.x.abs)).map((r) => ({ mark: of.mark, path: r.x.abs, text: r.lines.join('\n') })); } : null;
+        const fit = (cap) => tasks.renderContext(g.id, { multi, onRows, late: turnFacts.get(g.id).late, ctxBase: ctxBaseFor ? ctxBaseFor(g.id) : null, sessionKey: key, tools: toolFlags, isLiveClaim: liveClaimPredicate(), fileTools: fileToolsOf(s), ...(cap ? { cap: Math.max(1, cap - B(UPDATED_HEAD)) } : {}) });
         const ctx = fit(0);
         if (ctx) { fullBlocks.push(UPDATED_HEAD + ctx); fullFits.push((cap) => UPDATED_HEAD + fit(cap)); fullCovered.add(g.id); }
       }
@@ -1244,15 +1273,15 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) {
         // count-free multi phrasing instead.
         const allNew = firstGroups.length === injectGroups.length;
         const fits1 = (firstGroups.length > 1 && allNew)
-          ? [(cap) => tasks.renderMultiContext(firstGroups.map((g) => g.id), { ctxBaseFor, sessionKey: key, tools: toolFlags, isLiveClaim: liveClaimPredicate(), fileTools: fileToolsOf(s), ...(cap ? { cap } : {}) })]
-          : firstGroups.map((g) => (cap) => tasks.renderContext(g.id, { multi, ctxBase: ctxBaseFor ? ctxBaseFor(g.id) : null, sessionKey: key, tools: toolFlags, isLiveClaim: liveClaimPredicate(), fileTools: fileToolsOf(s), ...(cap ? { cap } : {}) }));
+          ? [(cap) => tasks.renderMultiContext(firstGroups.map((g) => g.id), { lateOf: (gid) => turnFacts.get(gid).late, ctxBaseFor, sessionKey: key, tools: toolFlags, isLiveClaim: liveClaimPredicate(), fileTools: fileToolsOf(s), ...(cap ? { cap } : {}) })]
+          : firstGroups.map((g) => (cap) => tasks.renderContext(g.id, { multi, late: turnFacts.get(g.id).late, ctxBase: ctxBaseFor ? ctxBaseFor(g.id) : null, sessionKey: key, tools: toolFlags, isLiveClaim: liveClaimPredicate(), fileTools: fileToolsOf(s), ...(cap ? { cap } : {}) }));
         const fulls = [];
         for (const fit of fits1) { const ctx = fit(0); if (ctx) { fulls.push(ctx); fullFits.push(fit); } }
         if (fulls.length) {
           fullBlocks.push(...fulls);
           newFullGroups = firstGroups;
           for (const g of firstGroups) fullCovered.add(g.id);
-          const told = firstGroups.map((g) => ({ id: g.id, at: tasks.contentAtOf(g), sig: turnFacts.get(g.id).sig, snap: tasks.snapshotForDiff(g.id) }));
+          const told = firstGroups.map((g) => ({ id: g.id, at: tasks.contentAtOf(g), sig: turnFacts.get(g.id).whole, snap: tasks.snapshotForDiff(g.id) }));
           carry.stage('task-full', () => {
             for (const g of told) {
               if (Number(s._groupSeenAt[g.id]) > g.at) continue;   // only forward (lane report-mark-on-ack r2)
@@ -1296,6 +1325,7 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) {
       // the report's held room (B-c198): a re-delivery that still would take it gives up its tail here, never the report
       if (rep && rep.text && blocks.length && blocksOver() > 0) parts.push(capInline(blocks.join('\n\n'), multi, Math.max(CUT_PTR_MAX, blockCap)));
       else parts.push(...blocks);
+      for (const f of owedFulls.values()) owedLists.push(...f.lists);
     } else if (!s._toolsIntroSeen && !waitingOnly) {
       // No injectable group → baseline tools intro once (see task-context note).
       // In no group: deliver the baseline tools intro on the FIRST prompt (covers
@@ -1471,6 +1501,7 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) {
     } catch (e) { console.warn('[groups] next-turn report skipped:', e && e.message); }
     // Stay INLINE — capInline (module scope; the one cap both hook payloads use)
     const ctx = capInline(carry.wrap(outParts.join('\n\n')), injectGroups.length > 1);
+    if (injectGroups.length) keepCut(s, owedLists, ctx);   // before a mark moves
     const delivery = carry.close(ctx, () => persistSeenMarks(s, key));   // B-86d3 + lane report-mark-on-ack: the marks persisted once they MOVED (at the confirm; at once for a legacy caller)
     res.json({ success: true, context: ctx, ...(delivery ? { delivery } : {}) });
   } catch (e) { if (reportUnsent && !res.headersSent) reportUnsent(); res.json({ success: true, context: '' }); }

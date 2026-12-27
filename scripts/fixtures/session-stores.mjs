@@ -80,7 +80,6 @@ export const STORES = [
   ['src/ws-handler.js', 'attachedSessions', 'window', 'what one page shows'],
   ['server.js', 'activeSessions', 'window', 'the list of the live sessions itself'],
   ['src/agent-routes.js', 'preambleToldOf', 'window', 'the order in which it was told its first lines: it only grows, so what the next conversation is told counts after it'],
-  ['src/agent-routes.js', 'waitsSaid', 'begun-again', 'the Task Groups its agent was told are still to come: any start of the window lets it go, the next conversation\'s own too'],
   ['src/dial-session-bridge.js', '_bridges', 'window', "a paired machine's terminal: the link to its program"],
   ['src/discovery-facts.js', 't', 'window', "a paired machine's own table of its terminals' first programs"],
   ['src/exit-proxy.js', 'endedS', 'window', 'the ended windows of one question'],

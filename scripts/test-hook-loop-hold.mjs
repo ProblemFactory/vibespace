@@ -192,11 +192,11 @@ console.log('④p PLACED — leg ④\'s two clocks, made wrong at will by holds 
   const sD = rigQ.activeSessions.get('D');
   await sleep(FILES * SLOWER_MS * 1.6);   // the leg's old span, replayed under the hold: what the next turn reads is the hold's doing, not the clock's
   const oldAfter = await rigQ.prompt('D');
-  const oldTold = toldIn(oldAfter) && !sD._sigStale;
+  const oldTold = toldIn(oldAfter) && !sD._sigStale, listed = (x) => x.includes(' below (paths relative to it)');   // (the second turn in a row tells the group without what is late, 主开发 r18286)
   fs.rmSync(hold2, { force: true });
   await untilFact(() => landedFor(sD), 'the held read LANDED once let go (scene 2)');
   const newAfter = await rigQ.prompt('D');
-  ok(!toldIn(lateQ) && !oldTold && gateOf(toldIn(newAfter)) && !sD._sigStale, 'PLACED (r4456) (2): the read HELD — the old fixed span then the next turn reads the group NOT told (red with nothing wrong); let go, the wait on its landing, then the next turn tells it', { deferredFirst: !toldIn(lateQ), oldTold, newTold: toldIn(newAfter) });
+  ok(!toldIn(lateQ) && !oldTold && !listed(oldAfter) && gateOf(toldIn(newAfter)) && gateOf(listed(newAfter)) && !sD._sigStale, 'PLACED (r4456) (2): the read HELD — the old fixed span then the next turn reads the group told without that folder\'s files (red with nothing wrong); let go, the wait on its landing, then the next turn has them', { deferredFirst: !toldIn(lateQ), oldTold, held: oldAfter.slice(0, 200), newTold: toldIn(newAfter), listed: listed(newAfter) });
   held2.close();
 }
 

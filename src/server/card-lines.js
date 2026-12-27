@@ -416,6 +416,7 @@ const SESSION_NO_CARD = [
   ["_openedThere", "a time in ms"],
   ["_copyOwn", "a yes or no"],
   ["_letGoThreads", "conversation ids of programs that ended"],
+  ["_listCuts", "a count"],
   ["_loadedAt", "a time in ms"],
   ["_lockedContext", "a context word"],
   ["_lockedModel", "a model name"],
