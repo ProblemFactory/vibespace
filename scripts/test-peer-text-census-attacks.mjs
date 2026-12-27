@@ -1272,7 +1272,8 @@ const deliveryClause = (rows) => {
   return parts.length ? ' — ' + parts.join(' · ') : '';
 };
 const printMsgRead = (r) => [`group "${r.group.name}" (${r.group.id}) — ${r.records.length} record(s), oldest first:`, ...r.records.map((x) => `- [${x.at}] ${x.kind === 'message' ? x.from + ':' : '(' + x.kind + ')'} ${x.text}${x.kind === 'message' ? deliveryClause(x.delivery) : ''}`)].join('\n');
-const printMsgGroups = (gs) => gs.map((g) => `${g.id}  "${g.name}"${g.pair ? ' (direct)' : ''}${g.archived ? ' [archived]' : ''} — ${g.unread == null ? 'unread not counted yet' : g.unread + ' unread'} · your notify: ${g.notify}\n    members: ${g.members.map((m) => `${m.name}${m.live ? '' : ' (not live)'} [${m.notify}]`).join(', ')} + the user`).join('\n');
+const personWords = (g) => (g.person === false ? '; the user is not in it (they may read it, and are told nothing of it)' : ' + the user');   // row B-5418, as the CLI has it
+const printMsgGroups = (gs) => gs.map((g) => `${g.id}  "${g.name}"${g.pair ? ' (direct)' : ''}${g.archived ? ' [archived]' : ''} — ${g.unread == null ? 'unread not counted yet' : g.unread + ' unread'} · your notify: ${g.notify}\n    members: ${g.members.map((m) => `${m.name}${m.live ? '' : ' (not live)'} [${m.notify}]`).join(', ')}${personWords(g)}`).join('\n');
 const printMsgPeers = (ps) => ps.map((p) => `${p.level === 'messageable' ? '✉' : '·'} ${p.name || '(unnamed)'} — ${p.conversationId}\n    ${p.level}${p.machine ? ' · on ' + p.machine : ''}${p.state ? ' · ' + p.state + (p.stateReason ? ': ' + p.stateReason.slice(0, 60) : '') : ''}`).join('\n');
 // verify r2 F1: the send / group-op printers (data/bin/vibespace-msg), spelled as the CLI spells them — §5 pins the lines
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -1288,7 +1289,7 @@ const wokeLine = (r) => {
 const printMsgSend = (r) => [`posted to ${r.group.pair ? 'your direct group' : 'group'} "${r.group.name}" (${r.group.id})${r.pairCreated ? ' — created just now' : ''}`, '  ' + wokeLine(r), '  replies arrive in this conversation (a report on your next turn, or now if they @name you and you are not muted)'].join('\n');
 const printMsgGroupOp = (op, r) => {
   const g = r.group, out = [];
-  if (op === 'create') out.push(`created group "${g.name}" (${g.id}) — members: ${g.members.map((m) => m.name).join(', ')} + the user`);
+  if (op === 'create') out.push(`created group "${g.name}" (${g.id}) — members: ${g.members.map((m) => m.name).join(', ')}${personWords(g)}`);
   else if (op === 'invite') {
     if (r.added && r.added.length) out.push(`added to "${g.name}": ${r.added.join(', ')}`);
     if (r.already && r.already.length) out.push(`already members (nothing done): ${r.already.join(', ')}`);

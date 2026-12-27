@@ -237,6 +237,8 @@ const JUMP_DID = {
 };
 const jumpLine = (j, to) => `jump (${j.level}): ${(JUMP_DID[j.outcome] || JUMP_DID.refused)(String(to), j)}`;
 /** THE wake echo: every wake is a billed turn, so the count is always said. */
+/** row B-5418: is the user in that group? In every one, but those that the members of one team made among themselves */
+const personWords = (g) => (g.person === false ? '; the user is not in it (they may read it, and are told nothing of it)' : ' + the user');
 const wakeCount = (n, who = 'agent') => `woke ${plural(n, who, who + 's')} = ${plural(n, 'billed turn', 'billed turns')}`;
 /** …and those whose member does not get the message on its next turn either (`never`: it left, or muted the group): the cause alone, no «next turn» */
 const neverLine = (xs) => `${plural(xs.length, 'wake', 'wakes')} refused (not billed) — ${xs.map((x) => `${x.name}: ${x.reason}`).join('; ')}`;
@@ -329,8 +331,8 @@ const takenWord = (d, gid) => (d.state === 'taken-back' ? `taken back from ${d.n
     const r = await call('GET', '/api/agent/msg/groups');
     if (!r.groups || !r.groups.length) { console.log('you are in no group yet. vibespace-msg send <agent> "..." starts a direct one; vibespace-msg group create <name> <member…> a group.'); return; }
     for (const g of r.groups) {
-      console.log(`${g.id}  "${g.name}"${g.pair ? ' (direct)' : ''}${g.closed ? ' (closed)' : g.archived ? ' [archived]' : ''} — ${g.unread == null ? 'unread not counted yet' : g.unread + ' unread'} · your notify: ${g.notify}`);
-      console.log(`    members: ${g.members.map((m) => `${m.name}${m.live ? '' : ' (not live)'} [${m.notify}]`).join(', ')} + the user`);
+      console.log(`${g.id}  "${g.name}"${g.pair ? ' (direct)' : g.team ? ' (your team)' : ''}${g.closed ? ' (closed)' : g.archived ? ' [archived]' : ''} — ${g.unread == null ? 'unread not counted yet' : g.unread + ' unread'} · your notify: ${g.notify}`);
+      console.log(`    members: ${g.members.map((m) => `${m.name}${m.live ? '' : ' (not live)'} [${m.notify}]`).join(', ')}${personWords(g)}`);
     }
     return;
   }
@@ -479,7 +481,7 @@ const takenWord = (d, gid) => (d.state === 'taken-back' ? `taken back from ${d.n
     if (flags.yes && (op === 'create' || op === 'invite')) body.yes = true;
     const r = await call('POST', '/api/agent/msg/group', body, op === 'create' || op === 'invite' ? { cls: 'wake' } : {});
     const g = r.group;
-    if (op === 'create') console.log(`created group "${g.name}" (${g.id}) — members: ${g.members.map((m) => m.name).join(', ')} + the user`);
+    if (op === 'create') console.log(`created group "${g.name}" (${g.id}) — members: ${g.members.map((m) => m.name).join(', ')}${personWords(g)}`);
     else if (op === 'invite') {
       if (r.added && r.added.length) console.log(`added to "${g.name}": ${r.added.join(', ')}`);
       if (r.already && r.already.length) console.log(`already members (nothing done): ${r.already.join(', ')}`);

@@ -78,7 +78,9 @@ const msgPeerRow = (ep, st, lv) => ({
   groups: GM.livingOf(ep.groups), state: st.state || null, stateReason: st.reason ? agentText(st.reason, { kind: 'line', max: 300 }) : null,
   machine: ep.t.host || null, mode: ep.t.mode || null,
 });
-const msgGroupsAnswer = (groups) => groups.map((g) => ({ id: g.id, name: agentText(g.name, { kind: 'line', max: 200 }), pair: !!g.pair, archived: !!g.archivedAt, ...(g.closed ? { closed: { why: g.closed.why, at: g.closed.at } } : {}), unread: g.unread, notify: g.notify, members: g.members.map((m) => ({ name: agentText(m.name || m.member, { kind: 'line', max: 200 }), conversationId: m.member, notify: m.notify, live: m.live })) }));
+/** row B-5418: what an agent hears of a group beside its name: it is its team's own room (`team`), the user is not in it (`person: false`) */
+const msgStanding = (g) => ({ ...(g.team ? { team: true } : {}), ...(typeof g.person === 'boolean' ? { person: g.person } : {}) });
+const msgGroupsAnswer = (groups) => groups.map((g) => ({ id: g.id, name: agentText(g.name, { kind: 'line', max: 200 }), pair: !!g.pair, ...msgStanding(g), archived: !!g.archivedAt, ...(g.closed ? { closed: { why: g.closed.why, at: g.closed.at } } : {}), unread: g.unread, notify: g.notify, members: g.members.map((m) => ({ name: agentText(m.name || m.member, { kind: 'line', max: 200 }), conversationId: m.member, notify: m.notify, live: m.live })) }));
 // lane group-pending (2026-10-01): WHERE EACH MESSAGE STANDS with its recipients rides the read answer — `delivery`
 // = the model's ONE rule (PURE channel-groups deliveryOf over the group's markers + the page's departures), the
 // same rows the owner's window words under the message; the CLI prints them as one trailing clause. Names through
@@ -168,7 +170,7 @@ const dispatchAnswer = (r) => ({
   ...(r.post ? msgSendAnswer(r.post) : { posted: false, group: null, pairCreated: false, woke: [], refused: [], nextTurn: [] }), dispatched: true, replay: r.replay === true, attempt: r.attempt || null,   // verify r1 ②: a replay posted nothing; r2 ②: the attempt nonce (for a retry) rides back
   record: { ...r.record, why: agentText(r.record.why || '', { kind: 'line', max: 600 }), target: r.record.target ? { cid: r.record.target.cid, name: msgName(r.record.target.name || '') || null } : null, wake: { ...r.record.wake, ...(r.record.wake && r.record.wake.reason ? { reason: msgName(r.record.wake.reason) } : {}), ...(r.record.wake && r.record.wake.identity ? { identity: { key: r.record.wake.identity.key, name: msgName(r.record.wake.identity.name) } } : {}) } },
 });
-const msgGroupOpAnswer = (op, r) => ({ ok: true, op, group: { id: r.group.id, name: msgName(r.group.name), archived: !!r.group.archivedAt, members: r.group.members.map((m) => ({ name: msgName(m.name), notify: m.notify })) }, added: r.added ? msgNames(r.added) : null, already: r.already ? msgNames(r.already) : null, woke: msgNames(startedOf(r.woke)), refused: msgRefusals(r.refused), quiet: !!r.quiet, archived: !!r.archived, noop: r.noop || null, notify: r.notify || null });
+const msgGroupOpAnswer = (op, r) => ({ ok: true, op, group: { id: r.group.id, name: msgName(r.group.name), ...msgStanding(r.group), archived: !!r.group.archivedAt, members: r.group.members.map((m) => ({ name: msgName(m.name), notify: m.notify })) }, added: r.added ? msgNames(r.added) : null, already: r.already ? msgNames(r.already) : null, woke: msgNames(startedOf(r.woke)), refused: msgRefusals(r.refused), quiet: !!r.quiet, archived: !!r.archived, noop: r.noop || null, notify: r.notify || null });
 // verify r2 (lane peer-census): a REFUSAL is a door too — the engine's sentence embeds the STORED group name (`"x" is not
 // a member of "<name>"`) and `ambiguous` carries the candidates' names; vibespace-msg prints both on stderr, which the
 // agent's Bash result carries like stdout. The sentence as one piece, every candidate's name as one piece; the codes

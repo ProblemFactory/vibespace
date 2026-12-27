@@ -356,7 +356,7 @@ function create({
     return {
       // verify r1 F3 (lane peer-census): the name leaves the store through the belt — a group named before the line
       // rule (or by any writer that skipped cleanName) is judged on its way out, like every member name (displayName)
-      id: g.id, name: agentText(g.name, { kind: 'line', max: G.NAME_MAX * 4 }), ...(g.team ? { team: g.team } : {}), pair: g.pair ? g.pair.slice() : null, createdBy: g.createdBy, createdAt: g.createdAt,
+      id: g.id, name: agentText(g.name, { kind: 'line', max: G.NAME_MAX * 4 }), ...(g.team ? { team: g.team } : {}), ...(typeof g.person === 'boolean' ? { person: g.person } : {}), pair: g.pair ? g.pair.slice() : null, createdBy: g.createdBy, createdAt: g.createdAt,
       archivedAt: g.archivedAt || null, lastAt: g.lastAt || g.createdAt, lastText: g.lastText || '', lastRaw: g.lastRaw || null, lastCleared: !!g.lastCleared, // lastCleared: the last line IS the cleared sentence (a client words it)
       // lane group-pending (2026-10-01): the member's report MARKER rides the view — the window's line under every
       // message ("waiting for beta's next turn" / "read by beta") and the CLI's trailing clause are judged off it
@@ -437,9 +437,11 @@ function create({
     }
   }
   const memberSince = (m) => (Number.isFinite(m.reportedUpTo) ? m.reportedUpTo : m.joinedAt - 1);
-  const ownerUnread = (g) => unreadFor(g, G.OWNER, ownerReadOf(g.id));
+  const ownerUnread = (g) => (G.personIn(g) ? unreadFor(g, G.OWNER, ownerReadOf(g.id)) : 0);   // row B-5418: a group the person is not in counts nothing for the person
   /** The OWNER's list (the panel, every broadcast): every group + its unread
    *  count for the owner. Agents read `listFor` (their own counts). */
+  /** row B-5418: are these conversations all of one living team? What they make among themselves is theirs (the model's `person`); nobody can say: no, and the person is in it as in every group */
+  const amongTeam = (ids) => { let t = null; try { t = ids.length > 1 ? teamOf(ids[0]) : null; return !!t && ids.every((c) => teamOf(c) === t); } catch { return false; } };
   const list = () => inPass(() => Object.values(all()).map((g) => ({ ...view(g), unread: ownerUnread(g) })).sort((a, b) => (b.lastAt || 0) - (a.lastAt || 0)));
   const pendingChanged = () => { try { onPending(); } catch (e) { log.warn && log.warn('[groups] pending hook failed:', e && e.message); } };
   // the .197 integration (redact × group-report-card): ONE options shape carries both lanes' third parameters — the
@@ -513,7 +515,7 @@ function create({
     g.lastText = String(rec.text).replace(/\s+/g, ' ').slice(0, LAST_TEXT_MAX);
     // a SYSTEM line's structure beside its agent-facing English — the page words it in the reader's language (lane ui-language,
     // the walk's channels-groups-outbox-3: the list's preview read «User added Sessio…» in a Chinese interface)
-    g.lastRaw = raw && raw.kind && raw.kind !== 'message' ? { kind: raw.kind, by: displayName(g, raw.by || author), member: raw.member ? (displayName(g, raw.member) || raw.name || '') : '', from: raw.from || '', archived: !!raw.archived } : null;
+    g.lastRaw = raw && raw.kind && raw.kind !== 'message' ? { kind: raw.kind, by: displayName(g, raw.by || author), member: raw.member ? (displayName(g, raw.member) || raw.name || '') : '', from: raw.from || '', archived: !!raw.archived, ...(raw.kind === 'person' ? { in: raw.in === true, own: raw.own === true } : {}) } : null;
     delete g.lastCleared;
     return rec;
   }
@@ -1576,7 +1578,7 @@ function create({
       let id; do { id = G.newGroupId(rand()); } while (gr.groups[id]);
       const made = G.makeGroup({ id, name, createdBy: by, at: now(), members: resolved.map((r) => r.cid), names });
       if (!made.group) return made;
-      const g = made.group;
+      const g = made.group; if (by !== G.OWNER && amongTeam(g.members.map((m) => m.member))) g.person = false;
       const refusal = consentOf(consent, quiet ? 0 : resolved.filter((r) => G.wakeVerdict(g, r.cid, { author: { id: by }, raw: { kind: 'invite', member: r.cid, wake: true } }).wake).length);
       if (refusal) return refusal;
       recs.push(await appendIn(g, { author: by, text: `${displayName(g, by)} created the group "${g.name}"`, raw: { kind: 'create', by } }));
@@ -1623,6 +1625,7 @@ function create({
       }
       const refusal = consentOf(consent, quiet ? 0 : joined.filter((cid) => G.wakeVerdict(g, cid, { author: { id: by }, raw: { kind: 'invite', member: cid, wake: true } }).wake).length);
       if (refusal) return { ...refusal, group: view(gr.groups[rg.group.id]) };
+      if (joined.length && typeof g.person === 'boolean' && !amongTeam(g.members.map((m) => m.member))) delete g.person;   // somebody from outside is in it: it is no team's own any more, and the person is in it as in every group
       for (const cid of joined) recs.push(await appendIn(g, { author: by, text: inviteText(g, by, cid, ctx), raw: { kind: 'invite', by, member: cid, name: displayName(g, cid), context: ctx, wake: !quiet } }));
       gr.groups[g.id] = g;
       if (by === G.OWNER) ownerSaw(gr, g);
@@ -1688,6 +1691,24 @@ function create({
       if (t.noop) return { ok: true, group: t.group, noop: t.noop };
       rec = await appendIn(t.group, { author: by, text: `${displayName(t.group, by)} archived the group (the log is kept)`, raw: { kind: 'archive', by } });
       gr.groups[t.group.id] = t.group;
+      return { ok: true, group: t.group };
+    });
+    if (!res.ok) return res;
+    if (rec) announce([res.group.id], [rec]);
+    return { ok: true, group: view(res.group), noop: res.noop || null };
+  }
+
+  /** ROW B-5418: THE PERSON JOINS A GROUP THAT A TEAM MADE AMONG ITSELF, or leaves it again; or a member brings the person in (`by`; its right is asked where it asks). The log says so. What was said before the
+   *  person came in counts as read: from that line on, not from the first one ever written there */
+  async function setPerson({ by, group: ref, into } = {}) {
+    const rg = resolveGroup(ref, by); if (!rg.ok) return rg;
+    let rec = null;
+    const res = await store.groups.update(async (gr) => {
+      const t = G.setPerson(gr.groups[rg.group.id], { into, by }); if (t.ok === false) return t;
+      if (t.noop) return { ok: true, group: t.group, noop: t.noop };
+      const mine = by === G.OWNER; if (!mine) ownerSaw(gr, t.group);
+      rec = await appendIn(t.group, { author: by, text: into ? (mine ? 'User joined the group' : `${displayName(t.group, by)} brought the user in`) : 'User left the group', raw: { kind: 'person', by, in: into, own: mine } });
+      gr.groups[t.group.id] = t.group; if (mine) ownerSaw(gr, t.group);
       return { ok: true, group: t.group };
     });
     if (!res.ok) return res;
@@ -1783,7 +1804,7 @@ function create({
       rec = await appendIn(g, { author: from, text: words, mentions, raw: asks ? (at) => ({ kind: 'message', await: { by: from, at, until: at + G.AWAIT_MS } }) : { kind: 'message' } });
       if (asks) { g.awaits = pruneAwaits(g.awaits, rec.at); g.awaits[rec.vendorId] = { ...rec.raw.await }; }
       countTalk(g, rec, mentions, handed);
-      if (from === G.OWNER) ownerSaw(gr, g);
+      if (from === G.OWNER) { ownerSaw(gr, g); if (!G.personIn(g)) g.person = true; }   // whoever writes in it is in it
       for (const [by, [vid, e]] of openAwaits(g, from, rec.at)) if (rec.at <= Number(e.until)) answers.push({ gid: g.id, by, from: Number(e.at), to: rec.at, vid });
       for (const a of answers) answering.add(a);
       return { ok: true, group: g };
@@ -1982,7 +2003,7 @@ function create({
   }
   let moving = null, leaving = [];   // `leaving`: the changes whose step stands next, for who asks in the very turn of the hook (row B-8893's mover)
   const behindMove = (fn) => async (...a) => { while (moving) await moving; return fn(...a); };
-  const BEHIND_MOVE = ['create', 'invite', 'leave', 'kick', 'rename', 'archive', 'setNotify', 'post', 'sendToAgent', 'findOrCreatePair', 'wake', 'takeBack', 'ownUnread', 'settleRooms'];
+  const BEHIND_MOVE = ['create', 'invite', 'leave', 'kick', 'rename', 'archive', 'setNotify', 'post', 'sendToAgent', 'findOrCreatePair', 'wake', 'takeBack', 'ownUnread', 'settleRooms', 'setPerson'];
   /** ROW B-3a0a (主开发 r16993): A CONVERSATION GOES ON UNDER ANOTHER ID — a resume brought it back so — AND ITS PLACE IN EVERY GROUP GOES WITH IT, at the change, told by the
    *  one id-change hook after its one verdict (src/server/task-groups-wiring.js followIdChange). One body, one step, one write: the rows of every group, an archived one's too
    *  (the model's memberGoesOn), the pace's times as sender and as target, and what this process holds by the id: what is on its way, what waits for a turn, the counts.
@@ -2178,6 +2199,7 @@ function create({
       const names = { [a]: (sessionOf(a) || {}).name || null, [b]: bName || (sessionOf(b) || {}).name || null };
       const made = G.makeGroup({ id, name: '', createdBy: a, at: now(), members: [b], names, pair: true });
       if (!made.group) return made;
+      if (amongTeam([a, b])) made.group.person = false;
       rec = await appendIn(made.group, { author: a, text: `${displayName(made.group, a)} started a direct conversation with ${displayName(made.group, b)}`, raw: { kind: 'create', by: a } });
       gr.groups[id] = made.group;
       return { ok: true, group: made.group, created: true, place: place(made.group) };
@@ -2961,7 +2983,7 @@ function create({
   // cleared index unchanged) — else the next reader counts it, as before the warm-up reached it. A turn between groups.
   (function warm() {
     const turn = () => new Promise((r) => { const h = setImmediate(r); if (h && h.unref) h.unref(); });
-    const whos = (g) => [[G.OWNER, ownerReadOf(g.id)], ...g.members.map((m) => [m.member, memberSince(m)])];
+    const whos = (g) => [...(G.personIn(g) ? [[G.OWNER, ownerReadOf(g.id)]] : []), ...g.members.map((m) => [m.member, memberSince(m)])];
     const clearedN = (g) => (g.cleared && typeof g.cleared === 'object' ? Object.keys(g.cleared).length : 0);
     // a group is counted from its read only if nothing landed in it during the read (its lastAt and cleared index unchanged)
     const countFrom = (id, records, lastAt, cl) => { const now2 = getGroup(id); if (!now2 || (Number(now2.lastAt) || 0) !== lastAt || clearedN(now2) !== cl) return false; for (const [who, since] of whos(now2)) unreadFor(now2, who, since, G.recordsNow(now2, records)); return true; };
@@ -3037,6 +3059,7 @@ function create({
     kick: ['refused', 'async', 'a member removed: a groups.json write'],
     rename: ['refused', 'async', 'a groups.json write'],
     archive: ['refused', 'async', 'a groups.json write'],
+    setPerson: ['refused', 'async', 'the person joins or leaves a group of a team: a groups.json write'],
     setNotify: ['refused', 'async', 'a member’s notify mode: a groups.json write'],
     post: ['refused', 'async', 'a group message: a log append, a groups.json write and wakes'],
     sendToAgent: ['refused', 'async', 'a direct message: a pair found or made, a post and a wake'],
@@ -3068,7 +3091,7 @@ function create({
     list, listFor, markRead, liveRoster, pacerFor, noteRoster, get: (id) => { const g = getGroup(id); return g ? view(g, null) : null; }, resolveGroup, resolveMember, resolveTarget, reach,
     sharesGroup, dispatchLedger,   // lane worker-dispatch verify r1 ④ / ②
     create: createGroup, invite, leave: (o) => remove({ ...o, kick: false }), kick: (o) => remove({ ...o, kick: true }),
-    rename: renameGroup, archive: archiveGroup, setNotify, post, sendToAgent, findPair, findOrCreatePair, wake: wakeOrPark, readPage, logsReady, takeBack, ownUnread, takenBackWhole, talkIn, clearMessages, clearedCopies, clearedCopiesAsync,
+    rename: renameGroup, archive: archiveGroup, setPerson, setNotify, post, sendToAgent, findPair, findOrCreatePair, wake: wakeOrPark, readPage, logsReady, takeBack, ownUnread, takenBackWhole, talkIn, clearMessages, clearedCopies, clearedCopiesAsync,
     reportsForTurn, reportsNotSent, reportStarts, turnBegan, commitReports,
     WAKE_BUDGET, TURN_BUDGET, MIN_REPORT_ROOM,
   }, GROUP_HELD_DOORS, { held: groupsPaused, error: groupsPausedError, answer: groupsPausedAnswer, say: sayPausedDoor });

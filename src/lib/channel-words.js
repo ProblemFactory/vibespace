@@ -688,6 +688,7 @@ export function groupSysWords(raw, by, member) {
     case 'kick': return raw.archived ? t('{by} removed {member} — the group is archived', { by, member }) : t('{by} removed {member}', { by, member });
     case 'rename': return raw.from ? t('{by} renamed the group (was "{from}")', { by, from: raw.from }) : t('{by} renamed the group', { by });
     case 'archive': return t('{by} archived the group — the log is kept', { by });
+    case 'person': return !raw.in ? t('{by} left the group', { by }) : raw.own ? t('{by} joined the group', { by }) : t('{by} brought you into the group', { by });   // row B-5418
     default: return null;
   }
 }

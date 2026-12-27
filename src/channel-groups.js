@@ -14,7 +14,10 @@
  * `pairKey`, so the same pair is always the same group). There is NO group per
  * Task Group (the owner's spam ruling). Members are keyed by CONVERSATION id
  * (a resume keeps the identity); the owner is an IMPLICIT member, never stored
- * — `OWNER` is how the owner is spelled as an actor.
+ * — `OWNER` is how the owner is spelled as an actor. ONE KIND OF GROUP IS NOT THE
+ * OWNER'S BY ITSELF (row B-5418, `person`): what the members of one team made among
+ * themselves. It counts nothing for the owner until the owner joins, or a member that
+ * may report brings the owner in; it can be read all the same (`setPerson`).
  *
  * WHO IS WOKEN (D2): every (group, member) row carries `notify`:
  *   next-turn (DEFAULT) — new messages are batched into ONE report delivered as
@@ -358,6 +361,7 @@ function validateGroup(g) {
   if (typeof g.createdBy !== 'string' || !(g.createdBy === OWNER || isCid(g.createdBy))) return err('bad-request', 'createdBy is the owner or a conversation id');
   if (!Number.isFinite(g.createdAt) || g.createdAt <= 0) return err('bad-request', 'createdAt is an epoch ms');
   if (!(g.team === undefined || g.team === null || (typeof g.team === 'string' && g.team && !g.pair))) return err('bad-request', 'team is the id of a Task Group, and no direct group has one');
+  if (!(g.person === undefined || (typeof g.person === 'boolean' && !g.team))) return err('bad-request', 'person says whether the user is in a group that a team made among itself');
   if (!Array.isArray(g.members) || (g.members.length > MEMBER_MAX && !g.team)) return err('too-many-members', `a group holds at most ${MEMBER_MAX} members`);
   const seen = new Set();
   for (const m of g.members) {
@@ -456,6 +460,22 @@ function removeMember(group, { member, by, at, kick = false } = {}) {
   const archived = !!(g.pair || g.members.length === 0);
   if (archived) g.archivedAt = at;
   return { group: g, event: { kind: kick ? 'kick' : 'leave', member, by, archived } };
+}
+
+/** ROW B-5418 (主开发 r18281): IS THE PERSON IN IT? `person` absent = as in every group: yes, and no leaving. `false` = the members of one team made it among themselves (the engine's amongTeam): the person is told
+ *  nothing of it, may read it, and may join. `true` = joined, and may leave again. The person moves only the person; a member may bring the person in (whether it has that right is asked before: `report`), never out */
+const personIn = (group) => !!group && group.person !== false;
+function setPerson(group, { into, by } = {}) {
+  if (!group) return err('not-found', 'no such group');
+  if (group.archivedAt) return err('archived', `group "${group.name}" is archived`);
+  if (!canAct(group, by)) return err('not-member', 'only a member of this group can bring the user in');
+  if (typeof into !== 'boolean') return err('bad-request', 'say whether the user is to be in it');
+  if (!into && by !== OWNER) return err('not-allowed', 'the user leaves a group by the user\'s own hand alone');
+  if (typeof group.person !== 'boolean') return into ? { group, event: null, noop: 'already-in' } : err('not-allowed', group.team ? 'the user is always in the room of the whole team' : 'the user is in every group but those that the members of a team made among themselves');
+  if (group.person === into) return { group, event: null, noop: 'unchanged' };
+  const g = clone(group);
+  g.person = into;
+  return { group: g, event: { kind: 'person', in: into, by } };
 }
 
 /** A member sets its OWN mode; the owner may set anyone's. */
@@ -1283,6 +1303,6 @@ module.exports = {
   WAKE_CONFIRM_ABOVE, WAKE_FLOOR_MS, SENDER_WAKES, SENDER_WINDOW_MS, PACE_SKEW_MS, JUMP_LEVELS,
   newGroupId, pairKey, cleanName, cleanText, isCid, isGroupId, memberOf, memberRow, validateGroup, makeGroup,
   TAKEN_MAX, TAKE_BACK_NO, SAW_MAX, spokenBy, sawRecord, sawAdd, frameMeets, readBeside, takenBackFrom, takenBackOf, takenBackJoin, takeBackVerdict, frameOthers, takenBackText, recordFor,   // B-0ec4: a message its sender took back
-  addMember, removeMember, setNotify, rename, archive, mentionsIn, scanAts, atRefusal, codeSpans, foldCase, reachesReport, wakeVerdict, wakesPlanned, consentVerdict, reportFor, deliveryOf, reportWords,
+  addMember, removeMember, setPerson, personIn, setNotify, rename, archive, mentionsIn, scanAts, atRefusal, codeSpans, foldCase, reachesReport, wakeVerdict, wakesPlanned, consentVerdict, reportFor, deliveryOf, reportWords,
   emptyPace, prunePace, paceFuture, paceVerdict, paceGrant, paceRefund, paceGoesOn, WAS_MAX, wasOf, memberNow, hadAlready, recordsNow, memberGoesOn, othersAgain,   // the last seven: row B-3a0a, a conversation goes on under another id
 };

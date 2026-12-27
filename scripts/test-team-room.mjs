@@ -2,6 +2,7 @@
 // test-team-room — THE ROOM OF A TEAM (row B-5418, 主开发 r18281 / r18284, lane bl-design; src/team-room.js, src/channel-groups.js, src/server/groups-engine.js settleRooms, src/server/team-facts.js, src/server/channels-wiring.js).
 // In this process, the product's own: the rule, the Task Group store and the channel store on disks of their own, the message groups' engine over them, the hub's wiring. Stood in for: the delivery ladder (it writes down whom it was asked to wake), the clock.
 //   ① who is in it is who is in the team · ② what each member keeps, and what one who left leaves behind · ③ the doors that say no · ④ the end of a team, and its return · ⑤ behind every change, and at the start
+//   ⑥ what the members make among themselves is without the person, until the person joins
 // Run: node scripts/test-team-room.mjs
 import { scratchDir, scratchHome, anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47)
 import { mutantCopies } from './mutant-copy.mjs';
@@ -10,6 +11,7 @@ import { REPO, J } from './layout-dup-world.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 const require = createRequire(import.meta.url), at = (f) => path.join(REPO, f), load = (f) => require(at(f)), text = (f) => fs.readFileSync(at(f), 'utf8');
 const { ok, report } = checker({ log: console.log.bind(console), err: console.error.bind(console) }), say = console.log.bind(console), same = (a, b) => J(a) === J(b);
 process.env.HOME = scratchHome('troom-home');
@@ -44,7 +46,7 @@ const ladder = () => { const sent = [], l = { sent, emitPeerCard() { }, queuedEn
 async function hub({ E = GE, F = FACTS, wired = null, dir = scratchDir(`troom-${++made}`), team = true, held = null } = {}) {
   let wiring = null; const tg = new TaskGroupManager({ dataDir: dir, homeDir: path.join(dir, 'home'), onChange: () => { if (wiring) wiring.rosterChanged(); } });
   const active = new Map(), chat = (cid) => ({ agentToken: `vsst_${cid}`, backend: 'claude', mode: 'chat', claudeSessionId: cid, backendSessionId: cid, name: `name-${cid[0]}`, cwd: dir, clients: new Map(), sockName: `cw-${cid}`, pty: { write() { } } }); for (const c of [LEAD, ONE, TWO, OUT]) active.set(`w-${c[0]}`, chat(c));
-  const open = () => { const T = tg.createTeam({ title: 'Harbour works' }).id; for (const k of [key(LEAD), key(ONE), 'webui:w-9']) tg.bind(T, k); tg.setTeamLead(T, key(LEAD)); return T; };
+  const open = () => { const T = tg.createTeam({ title: 'Harbour works' }).id; for (const k of [key(LEAD), key(ONE), 'webui:w-9']) tg.bind(T, k); tg.setTeamLead(T, key(LEAD)); const W = tg.create({ title: 'Work' }).id; for (const c of [LEAD, ONE, TWO, OUT]) tg.bind(W, key(c)); return T; };
   const x = { dir, tg, active, T: team ? open() : (tg.teams({ all: true })[0] || null), open, lines: [], casts: [], clock: { now: NOON }, unread: false }, log = (...a) => x.lines.push(a.join(' '));
   const keyOf = (s) => { const c = LOCK.addressableId(s); return c ? `${s.backend}:${c}` : null; }, R = ROSTER.sessionRoster({ sessions: () => active, tasks: () => tg, addressableId: LOCK.addressableId, statusKey: keyOf });
   const teamsNow = F.teamsOver(() => (x.unread ? null : tg)), common = { teamOf: R.teamOf, teamsNow, now: () => (x.clock.now += 1000), deliver: ladder() }; x.ladder = common.deliver;
@@ -101,7 +103,7 @@ say('④ its end, and its return');
   const x = await hub(); await x.settle(); await x.post(OWNER, 'the quay is flooded'); await x.told(LEAD); const gid = x.room().id, mark = x.row(LEAD).reportedUpTo;
   x.tg.update(x.T, { title: 'Pier works' }); await x.settle(); ok(x.room().name === 'Pier works' && x.log().length === 1, 'the team gets another name: so does its room, and no line says so', x.log());
   x.tg.update(x.T, { archived: true }); await x.settle(); const shut = await x.post(OWNER, 'anybody?'), read = x.eng.read({ by: OWNER, group: gid });
-  ok(x.room().archivedAt && !x.eng.listFor(LEAD).groups.some((g) => g.id === gid) && !shut.ok && read.ok && read.records.length === 1, 'the team is put away: its room is, nobody is told of it any more or writes there, and the person still reads it', { shut, at: x.room().archivedAt });
+  ok(x.room().archivedAt && !x.eng.listFor(LEAD).some((g) => g.id === gid) && !shut.ok && read.ok && read.records.length === 1, 'the team is put away: its room is, nobody is told of it any more or writes there, and the person still reads it', { shut, at: x.room().archivedAt });
   x.tg.update(x.T, { archived: false }); await x.settle(); ok(!x.room().archivedAt && x.room().id === gid && x.row(LEAD).reportedUpTo === mark && x.who() === 'ab', 'it comes back: the same room, and everybody in it has the place it had', x.room());
   x.tg.remove(x.T); await x.settle(); ok(x.room().archivedAt && x.eng.read({ by: OWNER, group: gid }).records.length === 1, 'the team is deleted: the room is put away with what was said in it'); x.store.close();
   const y = await hub(); await y.settle(); y.unread = true; const r = await y.settle(); ok(!r.rooms.length && !y.room().archivedAt, 'while the Task Groups are not read no room is touched');
@@ -128,5 +130,22 @@ say('⑤ behind every change, and at the start');
   // the groups' file cannot be read at the start (a folder stands in its place), and the team changes meanwhile
   const file = path.join(x.dir, 'channels', 'groups.json'), z = await hub({ dir: x.dir, team: false, held: () => { fs.renameSync(file, `${file}.kept`); fs.mkdirSync(file); } }), shut = await z.settle(); z.tg.bind(z.T, key(TWO)); await z.settle();
   const before = shut.paused === true && fs.statSync(file).isDirectory(); fs.rmdirSync(file); fs.renameSync(`${file}.kept`, file); const after = await turns(() => z.who() === 'abc'); ok(before && after && z.row(LEAD).reportedUpTo === JSON.parse(was).members[0].reportedUpTo, 'the groups\' file cannot be read: nothing is opened in its place, and what changed meanwhile follows once it reads', { shut, who: z.who() }); z.store.close();
+}
+say('⑥ a group the person is not in');
+{
+  const x = await hub(), E = x.eng, W = await import(pathToFileURL(at('src/lib/channel-words.js')).href), seen = (gid) => E.list().find((g) => g.id === gid); x.tg.bind(x.T, key(TWO));
+  const own = await E.create({ name: 'fields', by: ONE, members: [TWO] }), gid = own.group.id, pair = await E.sendToAgent({ from: LEAD, to: ONE, text: 'the pumps, please' }); await E.post({ group: gid, from: ONE, text: 'nine or ten?' });
+  const read = E.read({ by: OWNER, group: gid }); ok(own.group.person === false && seen(gid).unread === 0 && seen(pair.group.id).person === false && seen(pair.group.id).unread === 0 && read.ok && read.records.some((r) => r.text === 'nine or ten?'), 'what the members of one team make among themselves, a direct talk too, counts nothing for the person, who may read it', { own: own.group, pair: seen(pair.group.id) });
+  const AR = load('src/agent-routes.js'), told = AR.msgGroupsAnswer(E.listFor(ONE)).find((g) => g.id === gid), made2 = AR.msgGroupOpAnswer('create', own); ok(told.person === false && made2.group.person === false && /personWords\(g\)/.test(text('data/bin/vibespace-msg')), 'an agent hears that the person is not in it, where it makes one and where it lists its own', { told, made2: made2.group });
+  const mixed = await E.create({ name: 'quay', by: LEAD, members: [OUT] }), mine = await E.create({ name: 'pier', by: OWNER, members: [ONE, TWO] }); ok(!('person' in mixed.group) && seen(mixed.group.id).unread > 0 && !('person' in mine.group), 'with somebody from outside, or made by the person: a group like any other', { mixed: mixed.group, mine: mine.group });
+  const inn = await E.setPerson({ by: OWNER, group: gid, into: true }); await E.post({ group: gid, from: TWO, text: 'ten' }); ok(inn.ok && seen(gid).person === true && seen(gid).unread === 1, 'the person joins: what was said before counts as read, and what comes is counted', seen(gid));
+  const out = await E.setPerson({ by: OWNER, group: gid, into: false }); ok(out.ok && seen(gid).unread === 0 && seen(gid).person === false, '…and leaves again'); await E.post({ group: gid, from: OWNER, text: 'make it nine' }); ok(seen(gid).person === true, 'whoever writes in it is in it');
+  await E.setPerson({ by: OWNER, group: gid, into: false }); await E.post({ group: gid, from: ONE, text: 'nine it is' }); const brought = await E.setPerson({ by: ONE, group: gid, into: true }); ok(brought.ok && seen(gid).unread === 1, 'a member brings the person in: the one line that says so is new, not all that was said before', seen(gid));
+  const no = { out: await E.setPerson({ by: ONE, group: gid, into: false }), stranger: await E.setPerson({ by: OUT, group: gid, into: true }), any: await E.setPerson({ by: OWNER, group: mine.group.id, into: false }), again: await E.setPerson({ by: OWNER, group: gid, into: true }) }; await x.settle(); no.room = await E.setPerson({ by: OWNER, group: x.room().id, into: false });
+  ok(no.out.code === 'not-allowed' && no.stranger.code === 'not-found' && no.any.code === 'not-allowed' && no.again.noop === 'unchanged' && no.room.code === 'not-allowed' && /always in the room/.test(no.room.error), 'no agent puts the person out; nobody leaves the team\'s room or any other group; a second time is nothing', no);
+  await E.setPerson({ by: OWNER, group: gid, into: false }); x.tg.unbind(x.T, key(TWO)); const guest = await E.invite({ by: OWNER, group: gid, members: [OUT] }); ok(guest.ok && !('person' in guest.group), 'somebody from outside comes in: the person is in it as in every group', guest.group);
+  const words = [{ kind: 'person', in: true, own: true }, { kind: 'person', in: false, own: true }, { kind: 'person', in: true }].map((r) => W.groupSysWords(r, 'name-b', '')); ok(same(words, ['name-b joined the group', 'name-b left the group', 'name-b brought you into the group']) && E.read({ by: OWNER, group: gid }).records.filter((r) => r.raw && r.raw.kind === 'person').map((r) => W.groupSysWords(r.raw, 'x', '')).filter(Boolean).length === 6, 'each of these lines has its words on the page', words);
+  const loud = await hub({ E: cut(GF, 'const ownerUnread = (g) => (G.personIn(g) ? unreadFor(g, G.OWNER, ownerReadOf(g.id)) : 0);', 'const ownerUnread = (g) => unreadFor(g, G.OWNER, ownerReadOf(g.id));', 'counted-all-the-same') }), lg = await loud.eng.sendToAgent({ from: LEAD, to: ONE, text: 'the pumps, please' }); ok(loud.eng.list().find((g) => g.id === lg.group.id).unread > 0, 'RED (it is not asked who is in it): what two members say to each other counts as unread for the person');
+  const deaf = await hub({ E: cut(GF, 'if (!mine) ownerSaw(gr, t.group);', '', 'all-of-it-is-new') }); const dg = await deaf.eng.sendToAgent({ from: LEAD, to: ONE, text: 'the pumps, please' }); await deaf.eng.setPerson({ by: ONE, group: dg.group.id, into: true }); ok(deaf.eng.list().find((g) => g.id === dg.group.id).unread > 1, 'RED (nothing counts as read at the coming in): the person finds every old line as new'); for (const h of [x, loud, deaf]) h.store.close();
 }
 report();

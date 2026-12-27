@@ -1724,6 +1724,7 @@ router.post('/api/channel-groups/:id/:verb', async (req, res) => {
       case 'kick': r = await ge.kick({ by: OWNER, group, member: b.member }); break;
       case 'rename': r = await ge.rename({ by: OWNER, group, name: b.name }); break;
       case 'archive': r = await ge.archive({ by: OWNER, group }); break;
+      case 'person': r = await ge.setPerson({ by: OWNER, group, into: b.in }); break;   // row B-5418: join a group that a team made among itself, or leave it again
       case 'notify': r = await ge.setNotify({ by: OWNER, group, member: b.member, notify: b.notify }); break;   // the owner may set ANY member's mode
       case 'read': r = await ge.markRead({ group }); break;   // g3: the owner opened/touched the group's window — a USER act, never a repaint
       default: return bad(res, 404, `no group verb "${req.params.verb}"`, { code: 'bad-request' });
