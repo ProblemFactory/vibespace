@@ -122,7 +122,7 @@ const PRINCIPAL_KINDS = Object.freeze(['everyone', 'group', 'conversation']);
  *  Nobody is let in by one of them as it stands here (`judgePrepared`). WHO THAT IS TODAY is worked out by src/grant-held.js, for the judges alone: a door on TEAM_DOORS is one whose judge asks that reading. On any other door
  *  a write of one is refused and a read drops it, and a release before this one drops both everywhere: it reads less, never more */
 const TEAM_KINDS = Object.freeze(['post', 'member']), ofTeam = (e) => !!e && TEAM_KINDS.includes(e.kind);
-const TEAM_DOORS = Object.freeze(['connection']);
+const TEAM_DOORS = Object.freeze(['connection', 'exit', 'window']);
 /** Every code `admits` answers a refusal with — CLOSED. */
 const REFUSALS = Object.freeze(['not_granted', 'excepted', 'groups_unreadable', 'unknown_shape', 'fork_pending']);
 /** Every code the write validator answers — CLOSED. */
@@ -625,6 +625,13 @@ function exceptUnnamed(was, except, removeExcept) {
   return null;
 }
 const EXCEPT_UNNAMED_WORDS = 'this Save leaves out a conversation or Task Group you excluded (除了) without naming it — nothing was written; open the dialog again to see who is left out';
+/** A PLACE IN A TEAM LEAVES A ROW BY ITS NAME ONLY (row B-5418): whoever writes a list that names none of those the stored row has (a page that does not draw them, a door that maps the row into its own words) keeps them. `named` = the
+ *  principal keys this write takes away. A LIST THAT IS EMPTIED IS EMPTIED WHOLE: «nobody» is nobody. → the list to store, the very same where nothing is carried */
+function placesCarried(was, to, named = []) {
+  const held = was && Array.isArray(was.to) && Array.isArray(to) && to.length ? was.to.filter(ofTeam) : []; if (!held.length) return to;
+  const said = new Set([...to.filter((e) => e && typeof e === 'object').map(principalKey), ...(Array.isArray(named) ? named.map(String) : [])]), kept = held.filter((e) => !said.has(principalKey(e)));
+  return kept.length ? [...to, ...kept] : to;
+}
 /**
  * «仅本组» LEAVES BY NAME ONLY (lane lg-group-parents — the U1 read, MAJOR 2: a dialog or a verb that never knew the flag would
  * re-save a «仅本组» entry as «含子组», WIDER, with no word). The ONE writer asks this before it validates: a group entry the
@@ -1419,7 +1426,7 @@ module.exports = {
   DOORS, PRINCIPAL_KINDS, TEAM_KINDS, TEAM_DOORS, ofTeam, WORKED_WORDS, meetEntry, saysOf, REFUSALS, WRITE_REFUSALS, LIST_MAX, ENTRY_FIELDS, GROUP_ID_RE, CONVERSATION_KEY_RE, PEER_LINK_RE, PEER_OF, RESOURCE_SHAPES, resourceShapeOk, HOST_TOKEN_RE, HOSTS_MAX, hostListOf, PUBLIC_SUFFIXES, COMMANDS_MAX, commandListOf, commandKeyOf, scopeListOf,
   rowFieldsOf, blobOf, BLOB_MAX,   // lane lg-group-parents B-526c: what a channel row carries
   API_WINDOW_CLASSES, apiWindowsOf,   // r5730 / r5731: a conversation's hour windows on a channel-api entry
-  principalKey, bareOf, normEntry, normExcept, normRow, validateWrite, exceptUnnamed, EXCEPT_UNNAMED_WORDS, onlyCarried, ONLY_UNNAMED_WORDS, factsOf, admits, prepareRow, prepareFacts, hitsOf, sharesGroup, names, namesNow, specificityOf,
+  principalKey, bareOf, normEntry, normExcept, normRow, validateWrite, exceptUnnamed, EXCEPT_UNNAMED_WORDS, placesCarried, onlyCarried, ONLY_UNNAMED_WORDS, factsOf, admits, prepareRow, prepareFacts, hitsOf, sharesGroup, names, namesNow, specificityOf,
   publicRow, rowKey, conversationKeyOf, conversationKeysOf, keyFromSessionKey, keyFromSubject, moveConversationKey, leaveOutAlong, startedBy, toAs, marksAfter, asSaved, laidIn, afterLook, LOOKS_APART_MS, withoutGroup, narrower, MEET,
   fromSessionPrincipal, fromExitGrant, fromHostExit, browserKeyResolver, fromBrowserOwner, fromWindowRecord, fromSubject, fromAutomationGrant,
   fromAutomationReach, fromChannelPrincipal, toChannelPrincipal, fromChannelAccess, fromChannelRows, fromChannelApiRows,

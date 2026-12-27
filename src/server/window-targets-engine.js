@@ -324,7 +324,7 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
         const rec = liveRecord(h);
         if (!rec || l.origin === 'desktop' || !sessionLive(l.sessionId)) continue;
         let v = null;
-        try { v = R.reachFor(reachRecord(rec.id), ctxOf({ sessionId: l.sessionId, session: sessionsMap().get(l.sessionId) })); } catch { v = null; }
+        try { v = R.reachFor(heldRecord(rec.id), ctxOf({ sessionId: l.sessionId, session: sessionsMap().get(l.sessionId) })); } catch { v = null; }
         if (!v || v.level === 'exposed' || v.unreadable || v.unknown) continue;   // only a share READ that says «not reached» ends a lease
         dropLease(rec.id, 'its share no longer reaches it when the window leases read again (a revoke made while they could not be read)', { by: 'held-revoke' }); ended++;
       }
@@ -491,6 +491,8 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
     }
     return R.emptyRecord(h);
   }
+  /** …AS IT HOLDS TODAY, for a verdict and for nothing else (row B-5418): whoever leads a team, and whoever another member lets use the window too, by name. A page and a write read the one above */
+  function heldRecord(handle) { const rec = reachRecord(handle); return rec.places ? R.recordOfRows(rec.windowId, rec.mode, grantsOf().heldRows('window', rec.windowId)) : rec; }
   function reachView(h) {
     const rec = reachRecord(h);
     const res = rec.mode === 'auto' ? (resolutions.get(h) || null) : R.resolveMode({ mode: rec.mode });
@@ -511,7 +513,7 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
     } });
     return { sessionKeys: c.sessionKeys, conversationKeys: c.conversationKeys, groupIds: c.groupIds, inheritedGroupIds: c.inheritedGroupIds, ...(c.groupsUnreadable ? { unreadable: true } : {}), ...(c.forkOf ? { forkOf: c.forkOf } : {}), ...(c.nobody ? { nobody: true } : {}) };   // row B-0848: a window that is nobody is reached by no row
   }
-  const reachOfFacts = (rec, facts) => R.reachFor(reachRecord(rec.id), ctxOf(facts));
+  const reachOfFacts = (rec, facts) => R.reachFor(heldRecord(rec.id), ctxOf(facts));
   /** B-a64a: the holder `l`'s clock on a verdict NOT READ — started at the first one (a verb's or the tick's), kept while its holder
    *  holds; → true once UNREAD_BOUND_MS has passed (its audit line said ONCE, by:store) */
   function unreadBoundPassed(rec, l) {
@@ -979,12 +981,12 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
   function sharedRows(facts, a11yApps) {
     const ctx = facts ? ctxOf(facts) : { sessionKeys: [], groupIds: [] };
     const apps = (keeper.listApps() || []).filter((rec) => rec && rec.origin !== 'desktop');
-    const shared = apps.filter((rec) => R.reachFor(reachRecord(rec.id), ctx).level === 'exposed');
-    const reachUnreadable = ctx.unreadable || [ctx.groupIds, ctx.inheritedGroupIds].some(GM.stillReading) ? apps.filter((rec) => R.reachFor(reachRecord(rec.id), ctx).unreadable).length : 0;
+    const shared = apps.filter((rec) => R.reachFor(heldRecord(rec.id), ctx).level === 'exposed');
+    const reachUnreadable = ctx.unreadable || [ctx.groupIds, ctx.inheritedGroupIds].some(GM.stillReading) ? apps.filter((rec) => R.reachFor(heldRecord(rec.id), ctx).unreadable).length : 0;
     const rows = wt.targetRows(shared, { a11yApps, sessionPids: (rec) => pidsOf(rec) }).map((r) => {
       const l = leases.get(r.handle);
       const rec = shared.find((x) => x.id === r.handle);
-      const rv = R.reachFor(reachRecord(r.handle), ctx), via = rv.via;
+      const rv = R.reachFor(heldRecord(r.handle), ctx), via = rv.via;
       const viaWords = R.lineageOfReach(rv, groupNameOf);   // the chain's cure (B): «through its parent Task Group X»
       const mi = modeInfo(r.handle);
       // auto not probed yet: a window absent from the accessibility bus will resolve to pixels — said, never guessed as tree
@@ -1542,7 +1544,7 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
         const rec = liveRecord(h);
         if (!rec) continue;
         let v = null;
-        try { v = R.reachFor(reachRecord(rec.id), ctxOf({ sessionId: l.sessionId, session: sessionsMap().get(l.sessionId) })); } catch { v = null; }
+        try { v = R.reachFor(heldRecord(rec.id), ctxOf({ sessionId: l.sessionId, session: sessionsMap().get(l.sessionId) })); } catch { v = null; }
         if (!v || v.unknown) continue;
         judged++;
         if (v.unreadable) { unreadBoundPassed(rec, l); continue; }
@@ -2060,7 +2062,7 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
     const l = leases.get(rec.id);
     if (!l || l.origin === 'desktop') return false;
     const s = sessionsMap().get(l.sessionId);
-    const v = R.reachFor(reachRecord(rec.id), ctxOf({ sessionId: l.sessionId, session: s }));
+    const v = R.reachFor(heldRecord(rec.id), ctxOf({ sessionId: l.sessionId, session: s }));
     if (v.level === 'exposed') return false;
     // lane E verify r2 (L4): the holder's group membership could not be read — a revoke of ANOTHER principal must not end
     // a lease the holder may still have through its group; the holder's next verb decides (reach_unreadable until then)
@@ -2182,7 +2184,7 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
     const out = [];
     for (const rec of (keeper.listApps() || [])) {
       if (!rec || rec.origin === 'desktop') continue;
-      const r = R.reachFor(reachRecord(rec.id), ctx);
+      const r = R.reachFor(heldRecord(rec.id), ctx);
       const base = { door: 'window', resource: String(rec.id), name: String(rec.label || rec.id), ...(rec.origin ? { detail: { origin: String(rec.origin) } } : {}) };
       if (r.level === 'exposed') {
         const p = r.row && r.row.principal;

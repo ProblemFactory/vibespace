@@ -202,7 +202,7 @@ class ExitProxyManager {
    *  can stand for it: a verdict after the judge asks it again iff the lists it reads NOW name a group; otherwise the judge's walk
    *  stands. The session's own facts (its keys, a pending fork) are read fresh every time — no walk. → a ctx */
   _ctxAgain(session, sessionId, judged, grantNow) {
-    const namesGroup = !!grantNow && [...(Array.isArray(grantNow.who) ? grantNow.who : []), ...(Array.isArray(grantNow.except) ? grantNow.except : [])].some((e) => e && e.kind === 'group');
+    const namesGroup = !!grantNow && [...(Array.isArray(grantNow.who) ? grantNow.who : []), ...(Array.isArray(grantNow.except) ? grantNow.except : []), ...(grantNow.places || [])].some((e) => e && (e.kind === 'group' || GM.ofTeam(e)));
     if (namesGroup) return this.ctxFor(session, sessionId);
     return { ...this.ctxFor(session, sessionId, { groups: false }), groupIds: (judged && judged.groupIds) || [], inheritedGroupIds: (judged && Array.isArray(judged.inheritedGroupIds)) ? judged.inheritedGroupIds : [], ...(judged && judged.unreadable ? { unreadable: true } : {}), ...(judged && judged.unread ? { unread: true } : {}) };   // lane lg-group-parents: the judged lineage kept
   }
@@ -215,7 +215,7 @@ class ExitProxyManager {
     const out = [];
     for (const h of this._hosts()) {
       if (!h || h.id == null) continue;
-      const access = this.accessOf(this._raw(h.id) || h);
+      const access = this.lentOf(this._raw(h.id) || h);
       for (const grant of E.GRANTS) {
         const v = E.exitVerdict(access, grant, ctx);
         const base = { door: 'exit', resource: `${h.id}:${grant}`, name: String(h.name || h.label || h.id), detail: { grant, mode: access && access[grant] ? access[grant].mode : null } };
@@ -286,6 +286,15 @@ class ExitProxyManager {
     if (!g || hostId == null) return { use: [], run: [] };
     return { use: g.rowsFor('exit', `${hostId}:use`), run: g.rowsFor('exit', `${hostId}:run`) };
   }
+  /** …AS THEY HOLD TODAY (row B-5418): whoever leads a team, and whoever another member lets use it too, by name. For a verdict alone (`lent`); a page and a Save read the two above */
+  _heldOf(hostId) {
+    const g = this._grants();
+    if (!g || hostId == null) return { use: [], run: [] };
+    return { use: g.heldRows('exit', `${hostId}:use`), run: g.heldRows('exit', `${hostId}:run`) };
+  }
+  /** WHOM THE MACHINE IS LENT TO NOW, for every verdict: at a verb, behind each wait and at the re-judge */
+  lent(hostId) { return this.lentOf(this._raw(hostId)); }
+  lentOf(h) { return E.exitAccessOf(h, h && h.id != null ? this._heldOf(h.id) : {}); }
   /** THE access of a host record (its lists from the store, the rest from the record). A machine that has no record
    *  any more lends to nobody, whatever rows are left of it (the store's rows of a removed machine are pruned —
    *  `pruneLists` — and never read meanwhile). */
@@ -595,7 +604,7 @@ class ExitProxyManager {
       const endedJ = new Set((goneJobs || []).filter((x) => x != null && x !== '').map(String));
       for (const [hostId, live] of [...this._live]) {
         const hostGone = endedH.has(hostId);
-        const now = hostGone ? null : this.access(hostId);
+        const now = hostGone ? null : this.lent(hostId);
         for (const sid of new Set([...live.users, ...(live.bySession ? live.bySession.keys() : [])])) {
           // B-36d1: a JOB's holder (job:<id>) is judged by its OWNER's live session — and ends with its job
           const jobId = String(sid).startsWith('job:') ? String(sid).slice(4) : null;
@@ -630,7 +639,7 @@ class ExitProxyManager {
       }
       for (const k of [...this._asks.values()]) {
         const s = liveSession(k.sessionId);
-        const kwhy = !s ? 'conversation-gone' : (endedH.has(k.hostId) || (() => { const c = this.ctxFor(s, k.sessionId); return this._endsOn(E.exitVerdict(this.access(k.hostId), 'run', c), c); })()) ? 'revoked' : null;
+        const kwhy = !s ? 'conversation-gone' : (endedH.has(k.hostId) || (() => { const c = this.ctxFor(s, k.sessionId); return this._endsOn(E.exitVerdict(this.lent(k.hostId), 'run', c), c); })()) ? 'revoked' : null;
         if (kwhy) { this._settleAsk(k, 'denied', kwhy); out.settled.push(k.askId); out.asks.push({ askId: k.askId, hostId: k.hostId, why: kwhy }); }
       }
       for (const e of ended) this._sayFolderUnread(e);
@@ -684,8 +693,8 @@ class ExitProxyManager {
     const ctx = this.ctxFor(session, sessionId);
     const out = [];
     for (const h of this._hosts()) {
-      const v = E.agentView(this.accessOf(this._raw(h.id) || h), ctx);
-      const acc = this.accessOf(this._raw(h.id) || h);
+      const v = E.agentView(this.lentOf(this._raw(h.id) || h), ctx);
+      const acc = this.lentOf(this._raw(h.id) || h);
       if (!v.use.you && !v.run.you) { const why = this._undecided(acc, ctx); if (why && !out.unread) Object.defineProperty(out, 'unread', { value: why, enumerable: false }); continue; }   // row B-96a4: a machine left out for want of a read is said beside the list (no name)
       const through = [E.exitVerdict(acc, 'use', ctx), E.exitVerdict(acc, 'run', ctx)].map((x) => (x && x.ok ? E.lineageOfVerdict(x, this.groupNameOf) : '')).find(Boolean) || null;   // the chain's cure (B): «through its parent Task Group X» — an ADMIT's words only (its read)
       out.push({ id: h.id, name: h.name || h.id, transport: h.transport || 'ssh', online: this._online(h), active: this._live.has(h.id), localPort: this._live.get(h.id)?.localPort || null, grants: { use: v.use.you, run: v.run.you, runAsk: v.run.ask }, ...(through ? { through } : {}) });
@@ -700,13 +709,13 @@ class ExitProxyManager {
     if (this.hosts && typeof this.hosts.held === 'function' && this.hosts.held()) return { refusal: { code: 'hosts-unread', error: this.hosts.unreadWords() } };
     const ctx = this.ctxFor(session, sessionId);
     const all = this._hosts();
-    const pool = (ref == null || ref === '') ? all.filter((h) => E.exitVerdict(this.accessOf(this._raw(h.id) || h), grant, ctx).ok) : all;
+    const pool = (ref == null || ref === '') ? all.filter((h) => E.exitVerdict(this.lentOf(this._raw(h.id) || h), grant, ctx).ok) : all;
     const m = E.resolveMachine(ref, pool);
     // row B-96a4: «none is open to you» is no «no» while a machine could not be judged (no machine is named: which one it is, is not the caller's yet)
-    const waits = !m.ok && m.code === 'no_exits' ? all.map((h) => this._undecided(this.accessOf(this._raw(h.id) || h), ctx, [grant])).find(Boolean) : '';
+    const waits = !m.ok && m.code === 'no_exits' ? all.map((h) => this._undecided(this.lentOf(this._raw(h.id) || h), ctx, [grant])).find(Boolean) : '';
     if (!m.ok) return { refusal: waits ? { code: 'groups_unreadable', lineage: waits } : { code: m.code, error: m.error } };
     const h = m.host;
-    const access = this.accessOf(this._raw(h.id) || h);
+    const access = this.lentOf(this._raw(h.id) || h);
     const verdict = E.exitVerdict(access, grant, ctx);
     const other = grant === 'use' ? 'run' : 'use';
     const has = { [other]: !!E.exitVerdict(access, other, ctx).ok };
@@ -740,7 +749,7 @@ class ExitProxyManager {
     // 主开发 r5918 (3), J1's «again after each await»: the verdict is asked AGAIN once the forward answered, before a holder is added or
     // a pair minted — for a conversation and a job alike. A revoke (or the caller's end) that landed inside the await is a refusal and
     // no pair; a forward that nobody holds then closes (the re-judge's own rule)
-    const accU = this.access(h.id), againU = E.exitVerdict(accU, 'use', this._ctxAgain(session, sessionId, j.ctx, accU.use));
+    const accU = this.lent(h.id), againU = E.exitVerdict(accU, 'use', this._ctxAgain(session, sessionId, j.ctx, accU.use));
     const goneU = !this._stillLive(session, sessionId, as);
     if (!againU.ok || goneU) {
       const lv = this._live.get(h.id);
@@ -788,7 +797,7 @@ class ExitProxyManager {
     const c = live && live.creds && live.creds.get(user);
     if (!c || !safeEq(c.pass, pass)) return false;
     const s = this.sessionsMap().get(c.sessionId), holder = c.holder || c.sessionId, jobGone = !!c.job && (!this._jobLive(c.job) || (!!s && !this._ownerStill(c.job, s)));
-    if (!s || jobGone || (() => { const x = this.ctxFor(s, c.sessionId); return this._endsOn(E.exitVerdict(this.access(hostId), 'use', x), x); })()) {   // B-36d1: a job's pair also needs the job running
+    if (!s || jobGone || (() => { const x = this.ctxFor(s, c.sessionId); return this._endsOn(E.exitVerdict(this.lent(hostId), 'use', x), x); })()) {   // B-36d1: a job's pair also needs the job running
       this.log(`exit ${hostId}: a connection with ${!s ? 'a dead conversation\'s' : jobGone ? 'an ended job\'s' : 'a revoked conversation\'s'} credentials refused — its pair dropped`);
       this._dropCred(live, holder); live.users.delete(holder);
       return false;
@@ -912,7 +921,7 @@ class ExitProxyManager {
     if (!this._stillLive(session, sessionId, as)) throw this._refused(session, sessionId, { as, code: 'conversation_gone', grant: 'run', h, cmd });
     // B-48a4 U3 + (B): the lists are read fresh at every verdict; the Task Group membership is asked again only when they name a
     // group (the one way it can decide a verdict — _ctxAgain), else the judge's walk stands and the session's own facts are re-read
-    const accNow = this.access(h.id);
+    const accNow = this.lent(h.id);
     const ctxNow = this._ctxAgain(session, sessionId, j.ctx, accNow.run);
     const again = E.exitVerdict(accNow, 'run', ctxNow);
     if (!again.ok) { if (again.code !== 'groups_unreadable') card({ outcome: 'not_granted', cmd }); throw this._refused(session, sessionId, { as, code: again.code, grant: 'run', h, has: j.has, cmd, lineage: E.lineageOfVerdict(again, this.groupNameOf) }); }
@@ -970,7 +979,7 @@ class ExitProxyManager {
       throw namedError('device_agent_outdated', E.refusalText('device_agent_outdated', { machine, cmd, agentVersion }), { grant: 'run', platform, agentVersion, needVersion: XS.RUN_SHELL_SINCE });
     }
     // a revoke DURING the daemon's run cannot stop the command (no cancel op; ≤ 30 s) — it is recorded as such
-    const accAfter = this.access(h.id);
+    const accAfter = this.lent(h.id);
     const ctxAfter = this._ctxAgain(session, sessionId, ctxNow, accAfter.run);   // B-48a4 (B): a group removal during the run is recorded, whatever moved it
     // B-55dc ⋈ B-48a4: the context B-48a4 asks again, judged by B-55dc's law — a refusal only because that membership is still
     // being READ is no revocation (the holder is re-judged at the store's signal)
@@ -1107,14 +1116,14 @@ class ExitProxyManager {
       if (named) throw refusedNamed(named, answer === 'revoked' ? 'not_granted' : answer);
     }
     if (!this._stillLive(session, sessionId, as)) throw this._refused(session, sessionId, { as, code: 'conversation_gone', grant: 'run', h, cmd: line0(), verb, line: { path: remote, localPath: local } });
-    const again = E.exitVerdict(this.access(h.id), 'run', this.ctxFor(session, sessionId));
+    const again = E.exitVerdict(this.lent(h.id), 'run', this.ctxFor(session, sessionId));
     if (!again.ok) throw refusedNamed(again.code, again.code === 'groups_unreadable' ? null : 'not_granted', again);
     t0 = this.now();
     // between windows: the caller, the conversation, the grant — asked AGAIN (a revoke stops the transfer, nothing kept)
     const stillOn = async () => {
       if (o.signal && o.signal.aborted) throw Object.assign(new Error('the vibespace-exit call ended'), { code: 'caller_gone' });
       if (!this._stillLive(session, sessionId, as)) throw Object.assign(new Error('the conversation ended'), { code: 'conversation_gone' });
-      if ((() => { const c = this.ctxFor(session, sessionId); return this._endsOn(E.exitVerdict(this.access(h.id), 'run', c), c); })()) throw Object.assign(new Error('access was removed during the transfer'), { code: 'not_granted' });
+      if ((() => { const c = this.ctxFor(session, sessionId); return this._endsOn(E.exitVerdict(this.lent(h.id), 'run', c), c); })()) throw Object.assign(new Error('access was removed during the transfer'), { code: 'not_granted' });
     };
     const named = (e) => e && e.code === 'not_granted' ? fail('not_granted', {}, 'not_granted') : e && e.code === 'conversation_gone' ? this._refused(session, sessionId, { as, code: 'conversation_gone', grant: 'run', h, cmd: line0(), verb, line: { path: remote, localPath: local } }) : null;
     let dm, caps = [], platform = null, info = {};

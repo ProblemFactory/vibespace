@@ -9,6 +9,7 @@
 //   ⑦ the real thing: the Task Group store, the live conversations, the grants store, a door's own judge
 //   ⑧ the row beside it: an id that changes, a team that is deleted, «only this one» leaves by name only, a release before this one reads less
 //   ⑨ who asks this reading: the judges, and nobody who writes
+//   ⑩ A PLACE LEAVES A ROW BY ITS NAME ONLY: a Save that is silent on the team loses none of it, and is not held up by what came and went there
 // Run: node scripts/test-grant-held.mjs
 import { scratchDir, anchored } from './scratch.mjs';   // FIRST (B-ba47): the re-home before any of this suite's code
 import fs from 'node:fs';
@@ -63,8 +64,8 @@ console.log('② a share and its giver');
   ok(same(inn(cases[8][1], world(), R), [A, B]) && same(inn(cases[7][1], world(), R), [A, B]), 'RED (it is not asked whether the giver has it): a circle holds itself up, and what was taken from the giver stays', inn(cases[8][1], world(), R));
 }
 
-// a door with settings of its own: none asks this reading yet, so the two copies open one
-const DOORS_LINE = "const TEAM_DOORS = Object.freeze(['connection']);", OPEN = MK.write(MF, anchored(text(MF), DOORS_LINE, "const TEAM_DOORS = Object.freeze(['connection', 'channel-api', 'channel-reach']);", 'a door with settings'), 'open'), GMO = require(OPEN);
+// a door with a level of its own in each entry: none of those asks this reading yet, so the two copies open two
+const DOORS_LINE = "const TEAM_DOORS = Object.freeze(['connection', 'exit', 'window']);", OPEN = MK.write(MF, anchored(text(MF), DOORS_LINE, "const TEAM_DOORS = Object.freeze(['connection', 'exit', 'window', 'channel-api', 'channel-reach']);", 'a door with settings'), 'open'), GMO = require(OPEN);
 const heldOver = (file, ...pairs) => MK.load(HF, pairs.reduce((s, [a, b, n]) => anchored(s, a, b, n), anchored(text(HF), "require('./grant-model.js')", `require(${J(file)})`, 'the model it asks')), 'held-over');
 console.log('③ the settings along a share');
 {
@@ -151,7 +152,7 @@ console.log('⑧ what happens to the row');
   const gone = GM.withoutGroup(row([post(), share(A, L), conv(C), { kind: 'post', team: 'T-2' }]), 'T', 'to'); ok(same(gone.row.to, [conv(C), { kind: 'post', team: 'T-2' }]) && gone.gone === 2 && GM.withoutGroup(row([post()]), 'T', 'to').row === null, 'a team that is deleted takes its places along', gone);
   const st = GS.create({ memory: true }), to = () => st.rowsFor('connection', RES)[0].to[0]; st.set('connection', RES, { to: [conv(C, { keeps: true })], except: [] }); st.set('connection', RES, { to: [conv(C), conv(A)], except: [] }); const kept = to().keeps; st.set('connection', RES, { to: [conv(C, { keeps: false }), conv(A)], except: [] });
   ok(kept === true && to().keeps === undefined, '«only this one» stays where a Save does not say it, and goes where it says so');
-  const v = (door, e, except = []) => GM.validateWrite(door, door === 'connection' ? RES : 'x', { to: [e], except }); ok(['exit', 'window', 'group-visibility'].every((d) => v(d, post()).code === 'bad_principal' && v(d, conv(A, { keeps: true })).code === 'bad_principal') && v('connection', group('T', { keeps: true })).code === 'bad_principal' && v('connection', share(A, A)).code === 'bad_principal' && v('connection', conv(C), [post()]).code === 'bad_except', 'refused by name: on a door whose judge does not ask this reading, of a whole group, a share with oneself, a place that is left out');
+  const v = (door, e, except = []) => GM.validateWrite(door, door === 'connection' ? RES : 'x', { to: [e], except }); ok(['channel-watch', 'automation-key-reach', 'group-visibility'].every((d) => v(d, post()).code === 'bad_principal' && v(d, conv(A, { keeps: true })).code === 'bad_principal') && v('connection', group('T', { keeps: true })).code === 'bad_principal' && v('connection', share(A, A)).code === 'bad_principal' && v('connection', conv(C), [post()]).code === 'bad_except', 'refused by name: on a door whose judge does not ask this reading, of a whole group, a share with oneself, a place that is left out');
   const seen = GM.namesNow([post(), share(A, L)], { sessions: [{ id: 'w', name: 'One', claudeSessionId: A }, { id: 'v', name: 'First', claudeSessionId: L }], groups: [{ id: 'T', title: 'Harbour works' }] }); ok(seen[0].name === 'Harbour works' && seen[1].name === 'One' && seen[1].fromName === 'First' && !seen.some((p) => p.absent), 'for a page: the team by its name, the member and the one who shares it by theirs', seen);
   const before = path.join(REPO, 'scripts/fixtures/grain-act-durable/release-a3f329c05/src/grant-model.js.frozen'), OLD = MK.load(MF, fs.readFileSync(before, 'utf8'), 'a-release-before'), old = OLD.normRow(row([post(), share(A, L), conv(C, { keeps: true })], [], 'exit', 'h:use'));
   ok(old.ok && same(old.row.to, [conv(C)]), 'a release before this one reads neither place, so it lets in less, never more', old);
@@ -160,10 +161,25 @@ console.log('⑧ what happens to the row');
 console.log('⑨ who asks this reading');
 {
   // file → how often it asks. A file on this list judges with what it is handed; one that also writes rows (`set(`, `setMany(` of the grants store) has its reason here
-  const ASKS = { 'src/server/connection-door.js': 1 }, HOME = SF, files = trackedFiles(REPO, 'src', 'server.js').filter((f) => f.endsWith('.js') && f !== HOME);
+  const ASKS = { 'src/exit-proxy.js': 2, 'src/server/connection-door.js': 1, 'src/server/window-targets-engine.js': 1 }, HOME = SF, files = trackedFiles(REPO, 'src', 'server.js').filter((f) => f.endsWith('.js') && f !== HOME);
   const seen = (textOf = text) => Object.fromEntries(files.map((f) => [f, (textOf(f).match(/\.(?:heldRows|heldOfDoor)\(/g) || []).length]).filter(([f, n]) => n && f !== HF));
   ok(same(seen(), ASKS), 'the doors that judge, each counted, and nobody else', seen());
   const plus = seen((f) => (f === 'src/routes/connections.js' ? `${text(f)}\nconst [now] = grants.heldRows('connection', id);\n` : text(f))); ok(!same(plus, ASKS) && plus['src/routes/connections.js'] === 1, 'RED (the page that saves the list asks it): it stands here by name', plus);
-  ok(same([...GM.TEAM_DOORS], ['connection']), 'a door is on the list of those that may name a place only when its judge asks this reading: one so far');
+  ok(same([...GM.TEAM_DOORS], ['connection', 'exit', 'window']), 'a door is on the list of those that may name a place only when its judge asks this reading: three so far (each asked by its own verdict: test-team-rights-doors)');
+}
+
+console.log('⑩ a place leaves a row by its name only');
+{
+  const RS = require('../src/grant-save.js'), PO = GM.principalKey(post()), SH = GM.principalKey(share(A, L)), KC = GM.principalKey(conv(C)), KO = GM.principalKey(conv(OUT));
+  /** one row with both places in it, saved over by the writes of `list` in turn → the names in it after each */
+  const after = (Store, list) => { const st = Store.create({ memory: true }), put = (w) => { const r = st.set('connection', RES, { except: [], ...w }, 'user'); if (!r.ok) throw new Error(`refused: ${r.code} ${r.error}`); return st.rowsFor('connection', RES).flatMap((r2) => r2.to).map(GM.principalKey); }; put({ to: [post(), conv(C), share(A, L)] }); return list.map(put); };
+  const silent = [{ to: [conv(C), conv(OUT)] }, { to: [conv(OUT)], removePlaces: [SH] }, { to: [conv(OUT), share(A, L)] }, { to: [conv(C)], removePlaces: [PO, SH] }], want = [[KC, KO, PO, SH], [KO, PO], [KO, SH, PO], [KC]];
+  ok(same(after(GS, silent), want), 'a Save that says nothing of the team keeps both; one goes by its name, one that is written again stands there once, and both named leave none', after(GS, silent));
+  ok(same(after(GS, [{ to: [] }]), [[]]), 'a list that is emptied is empty: «nobody» is nobody');
+  const drops = MK.write(MF, anchored(text(MF), '  return kept.length ? [...to, ...kept] : to;', '  return to;', 'a silent Save'), 'drops'), RD = MK.load(SF, anchored(text(SF), "require('../grant-model.js')", `require(${J(drops)})`, 'its model'), 'store-drops');
+  ok(same(after(RD, silent.slice(0, 1)), [[KC, KO]]), 'RED (what a Save is silent on goes): a page that never drew the team takes it out of the row', after(RD, silent.slice(0, 1)));
+  const page = row([conv(C)]), now = row([conv(C), post(), share(A, L)]), one = row([conv(C), conv(OUT)]), RR = MK.load('src/grant-save.js', anchored(text('src/grant-save.js'), ' && !GM.ofTeam(e)', '', 'every line is stamped'), 'stamps');
+  ok(RS.rowStamp(page) === RS.rowStamp(now) && RS.rowStamp(page) !== RS.rowStamp(one), 'a page that read the list before a member was let in may save it: what comes and goes in the team is under nobody\'s form; another person in it is');
+  ok(RR.rowStamp(page) !== RR.rowStamp(now), 'RED (the places are stamped with the rest): the lead shares a thing, and the person\'s open page is told that somebody changed the list');
 }
 report();

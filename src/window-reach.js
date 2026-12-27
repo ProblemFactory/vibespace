@@ -210,7 +210,8 @@ const principalKey = (p) => `${p.kind}\u0000${p.id}`;
 // ── the record + its transitions (every one returns a NEW record) ───────────
 function emptyRecord(windowId) { return { windowId: String(windowId || ''), mode: 'auto', rows: [], except: [] }; }
 /** A record read back tolerantly (the transitions' input — `recordOfRows` builds the live one): unknown kinds / origins /
- *  modes are dropped or defaulted, never trusted; `except` kept (a malformed one makes the record `unknown` — never read wider). */
+ *  modes are dropped or defaulted, never trusted; `except` kept (a malformed one makes the record `unknown` — never read wider). `places` (row B-5418) = what the row says of a place in a team (whoever leads it, a share), as it is:
+ *  carried through each transition, a line of none; `worked` = the row as it holds today (recordOfRows), which no write takes */
 function normRecord(r, windowId) {
   const out = emptyRecord(windowId != null ? windowId : r && r.windowId);
   if (!r || typeof r !== 'object') return out;
@@ -223,6 +224,7 @@ function normRecord(r, windowId) {
     seen.add(principalKey(p));
     out.rows.push({ principal: p, grantedAt: Number(row.grantedAt) || 0, by: GRANT_ORIGINS.includes(row.by) ? row.by : 'user' });
   }
+  const places = (Array.isArray(r.places) ? r.places : []).filter((e) => GM.ofTeam(e) && GM.bareOf(e)); if (places.length) out.places = places; if (r.worked === true) out.worked = true;
   for (const x of Array.isArray(r.except) ? r.except : []) {
     const p = normPrincipal(x);
     if (!p || p.kind === 'everyone') { out.unknown = true; continue; }
@@ -231,7 +233,7 @@ function normRecord(r, windowId) {
   return out;
 }
 /** THE LIVE RECORD (lane grants-unify): the share mode (data/window-reach.json) + the window's grant row (`rows` =
- *  `grants.rowsFor('window', windowId)`). A row the model cannot read ⇒ `unknown` (every caller refused by name). */
+ *  `grants.rowsFor('window', windowId)`, or for a verdict `heldRows`: row B-5418, the same as it holds today, in one row or more). A row the model cannot read ⇒ `unknown` (every caller refused by name). */
 function recordOfRows(windowId, mode, rows) {
   const out = emptyRecord(windowId);
   if (MODES.includes(mode)) out.mode = mode;
@@ -239,7 +241,9 @@ function recordOfRows(windowId, mode, rows) {
   if (!list.length) return out;
   const n = GM.normRow(list[0]);
   if (!n.ok || n.row.door !== 'window') return { ...out, unknown: true };
-  for (const e of n.row.to) {
+  const to = n.row.worked ? list.flatMap((r) => GM.normRow(r).row.to) : n.row.to, places = to.filter(GM.ofTeam); if (places.length) out.places = places; if (n.row.worked) out.worked = true;
+  for (const e of to) {
+    if (GM.ofTeam(e)) continue;
     const p = normPrincipal({ ...fromGrantPrincipal(e), name: e.name });
     if (!p || out.rows.some((r) => principalKey(r.principal) === principalKey(p))) continue;
     out.rows.push({ principal: p, grantedAt: Number(e.at) || 0, by: GRANT_ORIGINS.includes(e.origin) ? e.origin : 'user' });
@@ -259,7 +263,8 @@ function recordOfRows(windowId, mode, rows) {
 /** The record's row for the ONE writer: `{door:'window', resource, to, except}` (each entry its origin, at, name). */
 function rowOfRecord(record) {
   const rec = normRecord(record);
-  return { door: 'window', resource: rec.windowId || '-', to: rec.rows.map((r) => ({ ...toGrantPrincipal(r.principal), ...(r.principal.name ? { name: r.principal.name } : {}), ...(r.grantedAt ? { at: r.grantedAt } : {}), origin: r.by })), except: rec.except.map(exceptPrincipal) };
+  const as = (l) => (rec.worked ? l.map((e) => ({ ...e, worked: true })) : l);
+  return { door: 'window', resource: rec.windowId || '-', to: as([...rec.rows.map((r) => ({ ...toGrantPrincipal(r.principal), ...(r.principal.name ? { name: r.principal.name } : {}), ...(r.grantedAt ? { at: r.grantedAt } : {}), origin: r.by })), ...(rec.places || [])]), except: as(rec.except.map(exceptPrincipal)) };
 }
 /** «除了»: the members left OUT of the share's Task Groups / All agents. A principal the share names itself cannot be left
  *  out (`except_conflicts`); everyone never is (`bad_principal`). */

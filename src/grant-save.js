@@ -2,7 +2,7 @@
 /**
  * A ROW OF THE GRANTS STORE SAVED OVER WHAT ITS PAGE READ (row B-708a) — PURE (page and hub). The law and its words: src/list-stamp.js. Here is what the law asks of a grant row of any door:
  *  · its STAMP: whom the row names, each with the door's own settings, and whom it leaves out. Not its times, not a name as shown, not an hour window (the window's own door alone writes one,
- *    and it ends by the clock);
+ *    and it ends by the clock); nor a place in a team (row B-5418: the one writer keeps those a save is silent on, so what comes and goes among them is under nobody's form);
  *  · what a save would GIVE: asked of the model's own verdict, never read off the lists. For each entry of the new row, the smallest asker it names (that conversation, a member of that
  *    group and of no other, a member of a group below it, a conversation nobody names) is judged under both rows; and where an exception goes, that asker is judged once more as one of
  *    those who were left out. A conversation the new row names by itself is judged as a member of every Task Group the standing row leaves out, too: whether it is one, a list cannot tell.
@@ -23,7 +23,7 @@ function rowFacts(row) {
   if (!row) return [];
   const n = GM.normRow(row); if (row.unknown === true || !n.ok) return [[NOT_READ]];
   const { door, to, except } = n.row;
-  return [...to.filter((e) => !windowAlone(door, e)).map((e) => ['to', GM.principalKey(e), ...(e.only === true ? ['only'] : []), ...settingsOf(door, e).map((s) => JSON.stringify(s))]), ...except.map((e) => ['except', GM.principalKey(e)])];
+  return [...to.filter((e) => !windowAlone(door, e) && !GM.ofTeam(e)).map((e) => ['to', GM.principalKey(e), ...(e.only === true ? ['only'] : []), ...settingsOf(door, e).map((s) => JSON.stringify(s))]), ...except.map((e) => ['except', GM.principalKey(e)])];
 }
 const rowStamp = (row) => stampOf(rowFacts(row));
 const NOBODY = 'a-conversation-no-row-names', NO_GROUP = 'a-task-group-no-row-names';

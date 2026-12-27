@@ -26,6 +26,8 @@
  *    nothing written — never a dialog's silent drop, never a door's. Every writer inherits it: a door's code that takes an
  *    exception away (a row whose resource is gone, a config import that replaces it, a member the owner picked itself)
  *    names it; `remove` (the resource is gone) names the whole row by its call.
+ *  · SO DOES A PLACE IN A TEAM (row B-5418, GM.placesCarried): whoever leads it, and a share between two members. A write that names none of those the row holds keeps them, `removePlaces` (principal keys) takes one away,
+ *    and a list that is emptied is emptied whole. Every Save inherits it: a page that does not draw them, and a door that maps a row into its own words.
  *  · A PAGE'S SAVE IS OVER THE ROW IT READ (row B-708a, PURE src/grant-save.js): a door that hands on what a page sent says `base`, the stamp that page was given with the row (`stampOf`);
  *    null: the page says none, and such a save may only take away. Judged against the row as it stands, in the same turn as the write. A writer of the hub's own says no `base` at all.
  *  · FAIL CLOSED: an unreadable grants.json (not missing — unparsable / unreadable) makes every `rowsFor` answer ONE
@@ -354,7 +356,7 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
   /** r5982 (b): the STANDING windows (still live) a write leaves out — {conv, cls, until} each — so its writer's page can say the hour ended */
   const endedWindows = (was, row, t) => { const kept = new Set(windowsOfRow(row)); return ((was && Array.isArray(was.to)) ? was.to : []).flatMap((e) => (e && Array.isArray(e.windows) ? e.windows.filter((w) => Number(w.until) > t && !kept.has(JSON.stringify([GM.principalKey(e), w]))).map((w) => ({ conv: e.key, cls: w.cls, until: w.until })) : [])); };
   const addsWindow = (was, row) => { const stored = new Set(windowsOfRow(was)); return windowsOfRow(row).some((w) => !stored.has(w)); };
-  function plan(door, resource, { to = [], except = [], removeExcept = [], rule = undefined, blocks = undefined, cleared = undefined, base = undefined } = {}, by, at, { named = true, windowDoor = false, judge = undefined, laid = false, goesOnAs = null } = {}) {   // lane lg-group-parents B-526c: + what a channel row carries (GM.rowFieldsOf)
+  function plan(door, resource, { to = [], except = [], removeExcept = [], removePlaces = [], rule = undefined, blocks = undefined, cleared = undefined, base = undefined } = {}, by, at, { named = true, windowDoor = false, judge = undefined, laid = false, goesOnAs = null } = {}) {   // lane lg-group-parents B-526c: + what a channel row carries (GM.rowFieldsOf)
     // row B-98ea lane A (主开发 r7041): the links that STAND, read AT THIS WRITE (never an earlier one) — CLOSED BY DEFAULT: no getter, a
     // getter that throws or answers nothing ⇒ no link stands ⇒ no peer entry is admitted (refused by name, as the release)
     const standingLinks = (() => { try { const l = typeof standingLinksOf === 'function' ? standingLinksOf() : null; return l instanceof Set || Array.isArray(l) ? l : []; } catch { return []; } })();
@@ -368,7 +370,7 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
     // standing request, an agent's ask never write one. r5931 M5: a write that only ENDS windows (leaves them out) is any writer's
     if (door === 'channel-api' && !windowDoor && addsWindow(was, v.row)) return { ok: false, code: 'window_one_door', error: 'an hour window is written by its own door only (a card\'s «Allow for 1 hour», its revoke) — nothing was written' };
     // lane lg-group-parents: «仅本组» leaves by name only (GM.onlyCarried) — a write silent on the flag keeps it; a marked entry ⇒ only_unnamed
-    const co = GM.onlyCarried(was, to);
+    const co = GM.onlyCarried(was, GM.placesCarried(was, to, removePlaces));   // (and row B-5418: a place in a team leaves it by its name only, too)
     if (co.refused) return { ok: false, code: 'only_unnamed', error: GM.ONLY_UNNAMED_WORDS, principal: co.refused };
     if (co.to !== to) { v = GM.validateWrite(door, resource, { to: co.to, except, rule, blocks, cleared }, { at, by, standingLinks }); if (!v.ok) return v; }
     if (base !== undefined) { const { ok, ...no } = GS.saveVerdict({ base, was, next: v.row, judge }); if (!ok) return { ok, ...no, error: OVER_WORDS[no.code] }; }   // row B-708a

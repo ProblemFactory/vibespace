@@ -534,7 +534,7 @@ console.log('③ control (a patched copy)');
   const M = mutantCopies('exitrejudge', REPO);
   const src = read('src/exit-proxy.js');
   const patched = editAnchor(editAnchor(src, "        for (const sid of new Set([...live.users, ...(live.bySession ? live.bySession.keys() : [])])) {", '        for (const sid of []) {', "src/exit-proxy.js"),
-    "        const kwhy = !s ? 'conversation-gone' : (endedH.has(k.hostId) || (() => { const c = this.ctxFor(s, k.sessionId); return this._endsOn(E.exitVerdict(this.access(k.hostId), 'run', c), c); })()) ? 'revoked' : null;", '        const kwhy = null;', "src/exit-proxy.js");
+    "        const kwhy = !s ? 'conversation-gone' : (endedH.has(k.hostId) || (() => { const c = this.ctxFor(s, k.sessionId); return this._endsOn(E.exitVerdict(this.lent(k.hostId), 'run', c), c); })()) ? 'revoked' : null;", '        const kwhy = null;', "src/exit-proxy.js");
   ok(patched !== src && patched.split('for (const sid of [])').length === 2 && verdictOf(patched.includes('const kwhy = null;')), '(the control patch applies: a re-judge that judges nobody)');
   const { ExitProxyManager: Dead } = M.load('src/exit-proxy.js', patched, 'judgesnobody');
   const picks = EVENTS.filter(([n]) => /cwd moves|codex thread change|Import config narrowing|Task Group DELETE/.test(n));

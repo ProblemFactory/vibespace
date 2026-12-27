@@ -180,18 +180,20 @@ function normWho(list) {
   return out;
 }
 /** A grant's view out of its row (`rows` = `grants.rowsFor('exit', '<hostId>:<grant>')`): no row ⇒ nobody; an
- *  `everyone` entry ⇒ everyone (the other entries kept); else only. null = a row the model cannot read. */
+ *  `everyone` entry ⇒ everyone (the other entries kept); else only. null = a row the model cannot read. `places` (row B-5418) = what of it names a place in a team, as it is: nobody's own line, carried through
+ *  a Save, and for the judge «not known now». `worked` = the row as it holds today (grants-store heldRows, every row of it), which no write takes */
 function grantOfRows(rows) {
   const list = Array.isArray(rows) ? rows : [];
   if (!list.length) return { mode: 'nobody', who: [], except: [] };
   const n = GM.normRow(list[0]);
   if (!n.ok || n.row.door !== 'exit') return null;
+  const to = list.length > 1 && n.row.worked ? list.flatMap((r) => GM.normRow(r).row.to).filter((e, i, l) => l.findIndex((x) => GM.principalKey(x) === GM.principalKey(e)) === i) : n.row.to, places = to.filter(GM.ofTeam);
   // lane lg-group-parents (the U3a read, BLOCKER 1): «仅本组» (`only`) rides the row read — a bare principal would read a
   // «仅本组» group grant as «含子组» and let the child's conversation in
   const keepOnly = (p) => { const b = GM.bareOf(p); return b && b.kind === 'group' && p.only === true ? { ...b, only: true } : b; };
-  const who = n.row.to.filter((p) => p.kind !== 'everyone').map(keepOnly).slice(0, WHO_MAX);
-  const mode = n.row.to.some((p) => p.kind === 'everyone') ? 'everyone' : who.length ? 'only' : 'nobody';
-  return { mode, who, except: n.row.except.map(GM.bareOf) };
+  const who = to.filter((p) => p.kind !== 'everyone' && !GM.ofTeam(p)).map(keepOnly).slice(0, n.row.worked ? to.length : WHO_MAX);
+  const mode = to.some((p) => p.kind === 'everyone') ? 'everyone' : who.length || places.length ? 'only' : 'nobody';
+  return { mode, who, except: n.row.except.map(GM.bareOf), ...(places.length ? { places } : {}), ...(n.row.worked ? { worked: true } : {}) };
 }
 /** A daemon's `spawnError` (the child never started) normalized to its two fields, or null (no code ⇒ nothing). */
 function spawnErrorOf(x) {
@@ -238,7 +240,7 @@ function accessOfView(v) {
 }
 const isUnknown = (a) => !a || a.mode === 'unknown';
 /** One grant of an access as the row the model judges (`everyone` mode = an `everyone` entry; its kept rows beside it). */
-const rowOfGrant = (g) => ({ door: 'exit', resource: '-', to: [...(g.mode === 'everyone' ? [{ kind: 'everyone' }] : []), ...(g.mode === 'nobody' ? [] : g.who || [])], except: g.except || [] });
+const rowOfGrant = (g) => { const as = g.worked ? (l) => l.map((e) => ({ ...e, worked: true })) : (l) => l; return { door: 'exit', resource: '-', to: as([...(g.mode === 'everyone' ? [{ kind: 'everyone' }] : []), ...(g.mode === 'nobody' ? [] : [...(g.who || []), ...(g.places || [])])]), except: as(g.except || []) }; };
 /** The caller's facts as the model reads them: its keys in the ONE spelling (window-reach's `<backend>:<cid>` keys
  *  mapped — `ctx.conversationKeys` when the caller already has them), its live groups, the two fault flags. */
 function factsOf(ctx = {}) {
@@ -375,7 +377,7 @@ function patchVerdict(current, body, { now = Date.now(), by = 'user' } = {}) {
         who.push(p);
       }
       if (who.length > WHO_MAX) return refuse('too_many', { grant, error: `at most ${WHO_MAX} conversations and Task Groups per list` });
-      if (!who.length && g.mode === 'only') return refuse('empty_list', { grant, error: `${grant}: "only these" with nobody picked — choose nobody instead` });
+      if (!who.length && g.mode === 'only' && !(was && was.places)) return refuse('empty_list', { grant, error: `${grant}: "only these" with nobody picked — choose nobody instead` });
       // lane grants-unify — «除了»: members left OUT of the Task Groups (or of All agents) this list gives it to
       if (g.except != null && !Array.isArray(g.except)) return refuse('bad_principal', { grant, error: `${grant}.except must be a list` });
       const seenX = new Set();
@@ -402,7 +404,7 @@ function patchVerdict(current, body, { now = Date.now(), by = 'user' } = {}) {
       }
       if (except.length > WHO_MAX) return refuse('too_many', { grant, error: `at most ${WHO_MAX} exceptions per list` });
     }
-    const out = { mode: g.mode, who, except };
+    const out = { mode: g.mode, who, except, ...(was && was.places && g.mode !== 'nobody' ? { places: was.places } : {}) };   // row B-5418: whoever leads a team, and the shares in it, stay in a list that a Save is silent on; «nobody» is nobody
     if (grant === 'run') {
       if (g.ask !== undefined && typeof g.ask !== 'boolean') return refuse('bad_grant', { grant, error: 'run.ask must be true or false' });
       out.ask = g.ask !== undefined ? g.ask : !!(was && was.ask);

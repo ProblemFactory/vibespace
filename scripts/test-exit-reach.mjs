@@ -908,7 +908,7 @@ console.log('controls (patched copies)');
   ok(verdictOf(table(B).some((x) => x.includes('B∈G'))), 'CONTROL (b): exitVerdict ignoring group rows turns the B∈G cells red');
   const C = patch('groupsUnreadable: !!ctx.unreadable', 'groupsUnreadable: false', 'fold');
   ok(verdictOf(table(C).some((x) => x.includes('unreadable'))), 'CONTROL (c): unreadable folded into not_granted turns the unreadable cells red');
-  const U = patch("except: g.except || [] });", 'except: [] });', 'noexcept');
+  const U = patch('except: as(g.except || []) }); };', 'except: [] }); };', 'noexcept');
   ok(verdictOf(xtable(U).some((x) => x.includes('excepted'))), 'CONTROL (u): the door dropping its exceptions turns the «除了» cells red');
   const D = patch('const bv = exitBaseVerdict(cur, body.base);\n  if (!bv.ok) return bv;', 'const bv = { ok: true };', 'nobase');
   ok(D.patchVerdict(legacyAccess({ exit: { use: { mode: 'nobody' }, run: { mode: 'nobody' } } }), { use: { mode: 'everyone' }, base: 'stale' }).ok === true, 'CONTROL (d): a PATCH ignoring base lets the stale write through (the 409 leg goes red)');
@@ -935,7 +935,7 @@ console.log('controls (patched copies)');
   const msrc = fs.readFileSync(path.join(REPO, 'src/exit-proxy.js'), 'utf8');
   const ms = editAnchor(editAnchor(editAnchor(msrc, "if (answer === 'revoked') { card({ outcome: 'not_granted', cmd }); throw this._refused(session, sessionId, { as, code: 'not_granted', grant: 'run', h, has: j.has, cmd }); }", '', "src/exit-proxy.js"),
     "const again = E.exitVerdict(accNow, 'run', ctxNow);", "const again = { ok: true, via: 'session' };", "src/exit-proxy.js"),   // B-48a4 U3 + (B): run's stillGranted line
-    "        const kwhy = !s ? 'conversation-gone' : (endedH.has(k.hostId) || (() => { const c = this.ctxFor(s, k.sessionId); return this._endsOn(E.exitVerdict(this.access(k.hostId), 'run', c), c); })()) ? 'revoked' : null;", "        const kwhy = !s ? 'conversation-gone' : null;", "src/exit-proxy.js"); // verify-r3: setAccess re-judges through THE ONE rejudgeAll — its ask branch is what a revoke settles
+    "        const kwhy = !s ? 'conversation-gone' : (endedH.has(k.hostId) || (() => { const c = this.ctxFor(s, k.sessionId); return this._endsOn(E.exitVerdict(this.lent(k.hostId), 'run', c), c); })()) ? 'revoked' : null;", "        const kwhy = !s ? 'conversation-gone' : null;", "src/exit-proxy.js"); // verify-r3: setAccess re-judges through THE ONE rejudgeAll — its ask branch is what a revoke settles
   ok(ms !== msrc && !ms.includes("? 'revoked' : null;") && verdictOf(ms.includes("const again = { ok: true, via: 'session' };")), '(f) the patch applies (all three edits — run\'s stillGranted line among them: the plant proves itself first)');
   const MF = M.load('src/exit-proxy.js', ms, 'nostill').ExitProxyManager;
   const w = world({ Mgr: MF });
@@ -981,7 +981,7 @@ console.log('controls (patched copies)');
   const rj = await pj;
   ok(still === 1 && gateOf(aj.v) && aj.v.state === 'allowed' && gateOf(rj.v) && rj.v.code === 0 && wj.runs.length === 1, 'CONTROL (j): without the subscription the item is done while the ask still waits and is then ALLOWED — the ask-b legs go red');
   // (k) verify-r2 (the open connection): the re-judge without its ask loop — B left G, its waiting ask still stands
-  const mk2 = editAnchor(msrc, "        const kwhy = !s ? 'conversation-gone' : (endedH.has(k.hostId) || (() => { const c = this.ctxFor(s, k.sessionId); return this._endsOn(E.exitVerdict(this.access(k.hostId), 'run', c), c); })()) ? 'revoked' : null;", "        const kwhy = !s ? 'conversation-gone' : null;", "src/exit-proxy.js"); // verify-r3: the ask branch of THE ONE re-judge
+  const mk2 = editAnchor(msrc, "        const kwhy = !s ? 'conversation-gone' : (endedH.has(k.hostId) || (() => { const c = this.ctxFor(s, k.sessionId); return this._endsOn(E.exitVerdict(this.lent(k.hostId), 'run', c), c); })()) ? 'revoked' : null;", "        const kwhy = !s ? 'conversation-gone' : null;", "src/exit-proxy.js"); // verify-r3: the ask branch of THE ONE re-judge
   ok(mk2 !== msrc, '(k) the patch applies');
   const MK = M.load('src/exit-proxy.js', mk2, 'norejudgeask').ExitProxyManager;
   const wk = world({ Mgr: MK });
