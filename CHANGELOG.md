@@ -2,6 +2,43 @@
 
 What changed for you, newest first. Engineers' notes: docs/changelog-engineering.md.
 
+## 2.369.462 — 2026-12-27
+
+### Changed
+- Paired Linux machines, once their agent is updated: Claude terminals follow /clear to the new conversation; an older one resumed inside has no VibeSpace tools.
+- Claude chats: a tool call that was skipped or stopped is no longer a red error: its card says how it ended, such as "Not run", and error counts leave it out.
+- The setting "Draw older messages as the whole conversation does" is gone: long Claude chats on VibeSpace's own machine now always work that way.
+- Turns nobody typed, such as agent messages, job results or watched channels, now start one at a time per account; one that waits says so and goes by itself.
+
+### Fixed
+- Claude accounts: usage of 1% no longer reads as used up, and an idle terminal no longer brings back an older figure; both could mislead an account pool.
+- Claude: after a conversation is compacted, its agent gets your agent instructions again, and its Task Groups even if a folder of theirs was slow to read.
+- Claude and Codex: another agent's message, an automation or a restart after a crash no longer ends a conversation you run outside VibeSpace; the message waits.
+- Chats: Stop now works at once even if a message you sent is still held until a mode you picked has gone through; that message returns to the input box.
+- Chats: the line above the input box that says what the agent is doing, and "Interrupted" after a Stop, are now in your language.
+- After VibeSpace restarts, opening very long chats no longer makes every page pause again and again while search reads them.
+- Paired Linux machines, once their agent is updated: a new Claude terminal shows its conversation, gets your New Session ticks and can message other agents.
+- Claude chats: a helper that ended while VibeSpace restarted no longer shows as running, nor a paused workflow or a still-running command as completed.
+- Claude Code 2.1.354 to 2.1.358: an idle chat that never ran background tasks no longer counts as busy; agents may end it and cluster updates won't wait for it.
+- Sidebar: a list that updates no longer undoes your scrolling; in Channels, “Accounts” no longer folds by itself, and further down the rows in view stay put.
+- Channels: if you scroll back down while older messages load, you are no longer pulled back up when they arrive; the same in threads and agent groups.
+- On a slow disk, preparing browsers for many conversations started or resumed at once no longer freezes VibeSpace; one not ready in time is set up at first use.
+- On a slow disk, VibeSpace no longer freezes while it looks for new usage to count, or when it notes that a vault entry was used.
+- For you: when you allow a vault or automation-key request, its card now stays open until the permission is saved; if it cannot be saved, you are told.
+- Long Claude chats on VibeSpace's own machine: once the history is read, ended background subagents and workflows in older messages no longer show as running.
+- Antigravity chats opened or resumed after this update: notes on a Stop and a skipped tool's card are in your language; the card says what each "Allow" does.
+- Codex chats opened or resumed after this update: while your message waits, a goal paused in another app stays paused; one resumed there no longer blocks it.
+- On a phone, a long line above the input box, such as while the context is being compacted, no longer pushes its Stop button off the screen.
+- Slack: the hourly check now finds new replies in recent threads that nobody has open; a search result deep in a long thread says what is missing above it.
+- Slack: in very large channels, an @name that fits two known people is refused instead of notifying one; a person not looked up is now marked so.
+- Agent browser on VibeSpace's own machine: Stop no longer ends a browser that another VibeSpace there started; the row names its process and how to end it.
+- Agent groups: two messages that name the same agent within a moment start one turn, not two; scrolling back in a long log now reaches its first message.
+- Code editor: Format no longer freezes VibeSpace while it runs on Python, shell, Go or Rust files, and no longer cuts off a file larger than 1 MB.
+
+### Security
+- Channels' raw API: an "always allow" now stays with its conversation, also under a new ID; a fork gets neither it nor the files that conversation's calls kept.
+- A fork no longer counts as the conversation it was copied from: what you allowed only that conversation stays closed to the fork.
+
 ## 2.369.461 — 2026-12-26
 
 ### Added
