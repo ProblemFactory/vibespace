@@ -92,7 +92,18 @@ function readCacheObject(cacheDir, key) {
  *  first. Each throws exactly as the raw call it replaces did (a caller keeps its own try). */
 // `via` (U6.2): a reader with run-reads' shape — readText(file) / readdir(dir) — the hub's pool passes src/run-reads.js (B-403e:
 // one ask per file per synchronous run); the module never requires it (it is bundled into the device agent)
-function readCacheJson(file, { via = null } = {}) { const t = aheadOf(file); return JSON.parse(t != null ? t : via ? via.readText(file) : fs.readFileSync(file, 'utf-8')); }
+// ONE TEXT FOR EVERY LOOK (B-574d U2a, 主开发 r18497): where the hub holds the readings, what a look finds in the file is judged by what is held, as a
+// write's look is: a status line that replaced the file with what it had read before the hub's last word takes that word from no decision, and a file that
+// is gone takes nothing. A look on what the hub knows (RR.onPicture) is handed the held text itself, or names its files only
+function readCacheJson(file, { via = null } = {}) {
+  const h = holderOf(file), ahead = h ? h.ahead() : null;
+  if (ahead != null) return JSON.parse(ahead);
+  let text = null, gone = null;
+  try { text = via ? via.readText(file) : fs.readFileSync(file, 'utf-8'); } catch (e) { if (!h || !e || e.code !== 'ENOENT') throw e; gone = e; }
+  if (h && !RR.onPicture()) text = h.told(text);
+  if (typeof text !== 'string') throw gone;
+  return JSON.parse(text);
+}
 function listCacheDir(dir, { via = null } = {}) {
   const h = holderOf(path.join(dir, '-')), more = h ? h.unlanded() : [];
   let names; try { names = via ? via.readdir(dir) : fs.readdirSync(dir); } catch (e) { if (!more.length) throw e; names = []; }
@@ -102,7 +113,7 @@ function listCacheDir(dir, { via = null } = {}) {
  *  reader (src/usage-cache-folder.js) and the file is its copy: a write the disk refuses changes what the hub knows all the same, and is
  *  tried again. A machine's agent, a one-shot and a tool have no holder: there the file is the text, as ever. A holder answers for one file:
  *  stand(state, text) the text a write stands on, given what the disk has now (null = the disk's own) · ahead() the text held that the disk
- *  has not (null = the disk has it) · refused(text, code) it keeps a text the disk refused · mayMake() may the folder be made ·
+ *  has not (null = the disk has it) · told(text) what a look goes by, given what the file says · refused(text, code) it keeps a text the disk refused · mayMake() may the folder be made ·
  *  elsewhere() another folder stands at the path · unlanded() the names of the folder that are in no file yet */
 const _holders = new Set();
 function heldBy(fn) { if (typeof fn === 'function') _holders.add(fn); return () => _holders.delete(fn); }

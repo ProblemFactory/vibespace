@@ -4,7 +4,8 @@
 //   ① every synchronous call on the folder while the REAL roads run over a throwaway one: a turn's limit report, a limit that is met and its banner (the REAL
 //     engine), the same report for an account with two files, a wall in an agent's stream, a Codex report. EXACT: a call more is red, a call less is
 //     told here. RED: the folder asked for before each write, and a producer that reads the file for its base, as both were until 2.369.463
-//   ② every place in src/ that hands a reading to the writer, asks the file for what stands in it, or writes a window's file, a row a module: the numbers only fall
+//   ② every place in src/ that hands a reading to the writer, takes its base from the writer's look, asks the file for what stands in it, looks at it once a run or
+//     writes a window's file: a row a module, exact, with why. No producer asks the file for its base. RED: one more place
 // Run: node scripts/test-usage-writer-sites.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -125,7 +126,7 @@ ok(Object.entries(ROADS).every(([k, [n]]) => looked[k].length > n), '① RED: a 
 }
 
 // ── ② THE PLACES ──
-const DOORS = { 'hands a reading over': /\b(?:writeCacheObject|writeReading)\(/g, 'asks the file': /\b(?:readCacheObject|readStored)\(/g, 'writes a window file': /\bwriteSidecar\(/g, 'replaces a file': /\batomicWrite\(/g };
+const DOORS = { 'hands a reading over': /\b(?:writeCacheObject|writeReading)\(/g, 'asks the file': /\b(?:readCacheObject|readStored)\(/g, 'takes its base': /\busageWrite\.baseOf\(/g, 'looks once a run': /\bvia: RR\b/g, 'writes a window file': /\bwriteSidecar\(/g, 'replaces a file': /\batomicWrite\(/g };
 const callEnd = (t, i) => { let d = 0; for (; i < t.length; i++) { if (t[i] === '(') d++; else if (t[i] === ')' && !--d) return i; } return t.length; };
 /** the places of one text, a number a door; a plain read (`readCacheJson`) counts where it names no kept copy (`via`) */
 function placesOf(text) {
@@ -137,6 +138,26 @@ function placesOf(text) {
 const files = (dir) => fs.readdirSync(path.join(REPO, dir), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? (e.name === 'lib' && dir === 'src' ? [] : files(`${dir}/${e.name}`)) : e.name.endsWith('.js') ? [`${dir}/${e.name}`] : []));
 const found = {}; for (const f of files('src')) { const p = placesOf(read(f)); if (Object.keys(p).length) found[f] = p; }
 for (const [f, p] of Object.entries(found)) console.log(`  [places] ${f}: ${JSON.stringify(p)}`);
-ok(Object.keys(found).length > 0, '② every door has a place');
+// a module → its places, and why each ASK of the file is no producer's base (a base is its write's own look, `baseOf`)
+const ENGINE = 'src/server/usage-pool-engine.js', PLACES = {
+  'src/usage-cache-write.js': [{ 'hands a reading over': 4, 'asks the file': 5, 'writes a window file': 1, 'replaces a file': 5 }, 'the doors themselves; the asks: the one look of a write, and the person\'s set-aside, which looks once more'],
+  [ENGINE]: [{ 'hands a reading over': 5, 'takes its base': 6, 'asks the file': 1, 'looks once a run': 4, 'writes a window file': 6 }, 'the ask: a held row\'s own facts, for its door; the looks decide and write nothing'],
+  'src/usage-routes.js': [{ 'hands a reading over': 9, 'takes its base': 2, 'asks the file': 1 }, 'the ask: where no engine hands in what a page shows (a stand-in)'],
+  'src/rate-limit-capture.js': [{ 'hands a reading over': 2, 'takes its base': 3 }, 'a turn\'s limit report'],
+  'src/server/stream-wall.js': [{ 'hands a reading over': 1, 'takes its base': 1, 'asks the file': 1 }, 'the ask: where no engine hands in what a page shows'],
+  'src/server/cli-usage-door.js': [{ 'hands a reading over': 1 }, 'a whole statement: it has no base'],
+  'src/reading-repair.js': [{ 'hands a reading over': 1, 'asks the file': 1 }, 'the identity repair replaces; its ask must throw inside a one-shot, which a write\'s look does not'],
+  'src/quota-model-migrate.js': [{ 'hands a reading over': 1, 'asks the file': 1 }, 'a one-shot: it stamps what the file says'],
+  'src/weekly-lanes-unfold.js': [{ 'asks the file': 2 }, 'a one-shot: which accounts, and what it left'],
+  'src/door-reads.js': [{ 'asks the file': 1 }, 'when an account was read last'],
+  'src/server/after-turn-read.js': [{ 'asks the file': 1 }, 'the same, where no engine hands in what a page shows'],
+  'src/server/auto-cli-loop.js': [{ 'looks once a run': 1 }, 'which account is due for a read'],
+  'src/window-stamp.js': [{ 'writes a window file': 1 }, 'an account\'s window'],
+};
+const sorted = (o) => JSON.stringify(Object.entries(o || {}).sort(([a], [b]) => (a < b ? -1 : 1)));
+const differs = (now) => [...new Set([...Object.keys(now), ...Object.keys(PLACES)])].filter((f) => sorted(now[f]) !== sorted(PLACES[f] && PLACES[f][0])).map((f) => `${f}: ${JSON.stringify(now[f] || {})}, its row ${JSON.stringify((PLACES[f] || [{}])[0])}`);
+ok(!differs(found).length, `② the places of the readings stand as their rows say (${Object.keys(PLACES).length} modules); one more is a row to be argued`, differs(found));
+const more = (line) => differs({ ...found, [ENGINE]: placesOf(`${read(ENGINE)}\n${line}\n`) });
+ok(more('function made(key) { const prev = usageWrite.readCacheObject(USAGE_CACHE_DIR, key) || {}; return prev; }').length === 1 && more('function made(key) { return usageWrite.readCacheJson(usageWrite.cacheFileFor(USAGE_CACHE_DIR, key)); }').length === 1 && !more('// usageWrite.readCacheObject(USAGE_CACHE_DIR, key)').length, '② RED: a producer that asks the file for its base is one place more; a sentence about one is none');
 diskBack();
 report();

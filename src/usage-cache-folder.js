@@ -124,21 +124,23 @@ function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, lo
     if (a.windowChangeUnsaid && !b.windowChangeUnsaid) t.said = a.windowChangeUnsaid;
     told.set(n, t);
   }
+  /** a text of the disk beside the held one → { text: the account's reading, owes: the disk does not say all of it } */
+  function weigh(n, found) {
+    const held = textOf(n), h = held === null || found === held ? null : parsed(held);
+    if (!h) return { text: found, owes: false };
+    const t = parsed(found);
+    if (!t) return { text: held, owes: true };   // torn bytes: kept aside at the landing, which puts ours in their place
+    const r = OTHER.enter(h, t, { ...(told.get(n) || {}), now: now() });
+    return r.whole ? { text: found, owes: false } : { text: OTHER.same(r.obj, h) ? held : JSON.stringify(r.obj), owes: true };
+  }
   /** a text of the disk, met by a pass or by the look of a write → the text held from now on */
   function meet(n, found) {
-    const held = textOf(n), o = owing.get(n);
-    if (held === null || !isReading(n)) return found;
-    if (found === held) { owing.delete(n); return found; }
-    if (o && found === o.disk) return held;   // the text the disk had before it refused ours
-    const h = parsed(held), t = parsed(found);
-    if (!h) return found;
-    const since = o ? o.since : now();
-    if (!t) { owing.set(n, { text: held, disk: found, since, code: null }); return held; }   // torn bytes: kept aside at the landing, which puts ours in their place
-    const r = OTHER.enter(h, t, { ...(told.get(n) || {}), now: now() });
-    if (r.whole) { owing.delete(n); return found; }
-    const text = OTHER.same(r.obj, h) ? held : JSON.stringify(r.obj);
-    owing.set(n, { text, disk: found, since, code: null });
-    return text;
+    if (!isReading(n)) return found;
+    const o = owing.get(n);
+    if (o && found === o.disk && found !== o.text) return o.text;   // the text the disk had before it refused ours
+    const w = weigh(n, found);
+    if (w.owes) owing.set(n, { text: w.text, disk: found, since: o ? o.since : now(), code: null }); else owing.delete(n);
+    return w.text;
   }
   /** what a write, and who asks the disk, is told of one file (usage-cache-write.js heldBy) */
   function holder(n) {
@@ -147,6 +149,12 @@ function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, lo
         if (!isReading(n)) return null;
         if (state !== 'data') { const own0 = textOf(n); return parsed(own0) ? own0 : null; }
         const t = meet(n, text); hold(n, t); return t === text ? null : t;
+      },
+      /** what one who looks at the file goes by: what it says (null: it is not there) judged by what is held, and nothing is entered: a write or a pass does that · null: nothing is known of it */
+      told(text) {
+        if (!isReading(n)) return text;
+        if (typeof text === 'string' && !elsewhere()) return weigh(n, text).text;
+        return !skipped.has(n) && !unreadable.has(n) && parsed(textOf(n)) ? textOf(n) : null;
       },
       ahead: () => (owing.has(n) && !skipped.has(n) ? owing.get(n).text : null),   // a file that cannot be read: its account is not known now, whatever is held
       refused(text, code) {

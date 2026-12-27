@@ -4,7 +4,8 @@
 // writer, the REAL status line tool (data/bin/vibespace-usage); the disk's refusals are placed.
 //   ① the tool and the hub in order: its text is taken whole, byte for byte, and the hub writes nothing after it
 //   ② the tool replaces the file with what it read BEFORE the hub's last word: the hub's word stands, the tool's own figure enters, the file has both —
-//     at the look of the hub's next write, and at a pass; a wall that was taken back stays gone. RED: its text taken whole; a removal forgotten
+//     at the look of the hub's next write, at a pass, and for everyone who looks at the file before either; a wall that was taken back stays gone.
+//     RED: its text taken whole; a removal forgotten
 //   ③ a disk that refuses: the reading is known, every reader is handed it, it is said once and written at the pass after; RED: nobody holds it
 //   ④ a name leaves at the second pass without it; one that never landed stays; a folder that is gone, or another mounted in its place, takes nothing
 //     and is not written; the same share mounted again (another device) is the same folder. The mounts are PLACED: a device number and the mount table
@@ -103,8 +104,12 @@ const bothStand = (o) => inUse(o) && lane(o, 'plan:5h') === 44 && lane(o, 'plan:
   const p = await race(); await p.pass();
   ok(bothStand(p.held()) && bothStand(p.onDisk()) && p.text() === p.heldText(), '② a pass finds it: the same, and the hub\'s word is written again', p.onDisk());
   const before = p.text(); await p.pass(); ok(p.text() === before, '② …once: the next pass writes nothing');
+  const l = await race(), T0 = l.heldText(), F0 = l.text(), RR = require(path.join(REPO, 'src/run-reads.js')), looks = (x) => ({ file: W.readCacheJson(x.file), object: W.readCacheObject(x.dir, KEY), door: W.readReading(x.file, KEY), run: W.readReading(x.file, KEY, { via: RR }) });
+  const all = looks(l); ok(Object.values(all).every(bothStand) && l.text() === F0 && l.heldText() === T0, '② whoever looks at the file before any write or pass is told the same, and the look changes nothing', all);
+  fs.unlinkSync(l.file); const none = looks(l); real.writeFileSync(l.file, '{"torn": 1'); const torn = looks(l);
+  ok([none, torn].every((x) => Object.values(x).every((o) => inUse(o) && lane(o, 'plan:5h') === 20)) && W.readingUnread(KEY) === null, '② …a file that is gone or torn takes nothing from a look, and marks nobody', { none: none.door, torn: torn.door });
   const enter = OW.enter; OW.enter = () => ({ whole: true });
-  try { const r = await race(); await r.pass(); ok(!inUse(r.held()), '② RED: with the other writer\'s text taken whole «paid overage in use» is lost', r.held()); } finally { OW.enter = enter; }
+  try { const q = await race(); ok(Object.values(looks(q)).every((o) => !inUse(o)), '② RED: …and every look misses it'); const r = await race(); await r.pass(); ok(!inUse(r.held()), '② RED: with the other writer\'s text taken whole «paid overage in use» is lost', r.held()); } finally { OW.enter = enter; }
 }
 /** a wall, read by the tool, taken back by the hub; then the tool replaces the file */
 async function takenBack() {
