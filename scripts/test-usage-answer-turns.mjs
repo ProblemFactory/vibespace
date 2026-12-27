@@ -2,7 +2,8 @@
 // A PRESS OF ⟳ IS ONE ASK OF THE VENDOR, ALSO BESIDE A SILENT NEIGHBOUR (lane bl-accounts, 主开发 r18256, round 873), through the real refresh
 // route, the real engine and the real panel road (scripts/usage-answer-world.mjs):
 //   ① «refresh all» over three rows whose first chat never answers: the turn over the program's one store cannot be had, so the other two are
-//     read by their own panels, one ask each, and nobody is told «not certain» for a neighbour's silence
+//     read by their own panels, one ask each, and nobody is told «not certain» for a neighbour's silence; a row whose panel cannot be asked, or
+//     has failed, has its chat asked all the same. Where every chat answers, a chat that hands on its neighbour's figure costs no second ask
 //   ② where there is no road of the row's own (the machine's sign-in), a figure nobody can place ends the press: nothing written, no second
 //     ask, and never «not recorded»; a row without a week of its own is not refused for another row's
 //   ③ what reaches the file: the store's own time on both roads, what the chat last heard, a row of another program left out
@@ -65,8 +66,29 @@ const fresh = (o) => { skew = 0; road.sends = 0; road.answer = null; return worl
   ok(a.skipped.slice(1).every((x) => /another account's check is still open/.test(x)), '① …and the answer says why no chat was asked', a.skipped);
   const late = a.w.later; a.w.chat(late, { id: 'chat-4' }); const l = await a.w.press(late);
   ok(l.success === true && l.rung === 'panel' && !a.w.asked.includes('chat-4') && a.w.panels(late) === 1, '① a row pressed after the silent ask was given up, while the program may still write the store: its panel too, at once', l);
-  const s = await all({}, (w) => w.panelSilent());
-  ok(asks(s) === '1,1' && s.sends === 1 && s.rows.slice(1).every((x) => x.code === 'old-answer'), '① …a panel that brings no figure ends such a press: the vendor is not asked by the token road behind it (the one request is the silent row’s own)', { rows: s.rows, sends: s.sends });
+  // one row beside such an ask: what its panel does, and what the next press begins at
+  const beside = async (o, prep) => { const w = fresh(o), id = w.named('Beside'); w.chat(id); w.week(id); w.reply = body(...V); w.setStore(store(Date.now() + 200e3, ...V)); if (prep) await prep(w, id); w.lostAsk();
+    const j = await w.press(id); return { w, id, j, code: j.code || null, rung: j.rung || null, ok: j.success === true, chats: w.chats, panels: w.panels(id), sends: road.sends, five: five(w, id), why: (j.skipped || []).map((x) => x.why).join(' · ') }; };
+  const brief = ({ w, id, j, ...r }) => r, again = async (r) => { skew += 80e3; r.w.lostAsk(); await r.w.press(r.id); return `${r.w.chats},${r.w.panels(r.id)}`; };
+  const s = await beside({}, (w) => w.panelSilent());
+  ok(s.code === 'old-answer' && s.chats === 0 && s.panels === 1 && s.sends === 0, '① …a panel that brings no figure ends such a press: the vendor is not asked by the token road behind it', brief(s));
+  const bare = async () => { const w = fresh({}), id = w.am.createSubscription({ name: 'No sign-in' }).id; w.reply = body(...V); w.setStore(store(Date.now() + 30e3, ...V)); w.chat(id, { id: 'chat-9' }); w.week(id); w.lostAsk(); const j = await w.press(id); return { ok: j.success === true, rung: j.rung, five: five(w, id), panels: w.panels(id), why: (j.skipped || []).length }; };
+  const un = await bare();
+  ok(un.ok && un.rung === 'control' && un.five === 30 && un.panels === 0 && un.why === 0, '① a row its panel cannot read has no road of its own: its chat is asked beside the open ask, and its week places the answer', un);
+  const ends = await beside({}, (w) => w.panelNoLogin()), LATE = '  if (noTurn && notAsked && await askChat(true)) return;\n', endsRed = await beside({ routes: copyOf(ROUTES, [[LATE, '']], 'routes-no-late-chat') }, (w) => w.panelNoLogin());
+  ok(ends.ok && ends.rung === 'control' && ends.chats === 1 && ends.panels === 1 && ends.sends === 0 && ends.five === 30, '① a panel that finds the sign-in ended has asked nobody: the chat is asked after all, one ask', brief(ends));
+  ok(!endsRed.ok && endsRed.chats === 0 && endsRed.five === null, '① RED: without that the row gets no figure, beside a chat that has it', brief(endsRed));
+  const broke = await beside({}, (w) => w.panelFails()), brokeNext = await again(broke), brokeRed = await again(await beside({ routes: copyOf(ROUTES, [['noPanel ? { noPanel: true } : { blank: true });', '{ blank: true });']], 'routes-panel-again') }, (w) => w.panelFails()));
+  ok(broke.code === 'old-answer' && /broken/.test(broke.j.why) && broke.chats === 0 && broke.panels === 1 && brokeNext === '1,1' && brokeRed === '0,2', '① a panel that failed ends that press with its own reason, and the next one asks the chat, a neighbour silent or not; RED: with that not remembered it is run again at every press', { first: brief(broke), next: brokeNext, red: brokeRed });
+  const known = async (o) => { const r = await beside(o, async (w, id) => { w.panelFails(); w.reply = body(36, 42, { own: true }); w.setStore(store(T - 10 * MIN, ...V)); await w.press(id); skew = 80e3; await w.press(id); skew = 160e3; }); return `${r.chats},${r.panels}`; };
+  const kn = await known({}), knr = await known({ routes: copyOf(ROUTES, [["!(standing && standing.noPanel) && await ownPanel() });", "await ownPanel() });"]], 'routes-failed-panel') });
+  ok(kn === '2,1' && knr === '1,2', '① a row whose panel has failed since its last old answer is not sent back to it for want of a turn; RED: it is', { product: kn, red: knr });
+  // every chat answers: the first one asks the vendor, the others hand on what it left in the program's one store
+  const plain = async (o) => { const w = fresh(o), ids = ['One', 'Two', 'Three'].map((n) => w.named(n)); ids.forEach((id, i) => w.chat(id, { id: 'chat-' + (i + 1) })); w.setStore(store(T - 10 * MIN, 11, 12)); w.reply = body(...V); w.onAsk = (c) => { if (c === 'chat-1') w.setStore(store(Date.now(), ...V)); };
+    const js = await w.all(ids); return { rows: ids.map((id, i) => ({ code: js[i].code || null, rung: js[i].rung || null, ok: js[i].success === true, panels: w.panels(id), five: five(w, id), why: (js[i].skipped || []).map((x) => x.why).join(' · ') })), chats: w.chats, sends: road.sends }; };
+  const pl = await plain({}), plr = await plain({ engine: copyOf(ENGINE, [["(!told.ours && !told.at)) {", "!told.ours) {"]], 'eng-handed-on') });
+  ok(pl.rows[0].ok && pl.rows[0].rung === 'control' && pl.rows[0].panels === 0 && pl.rows.slice(1).every((x) => x.ok && x.rung === 'panel' && x.panels === 1 && x.five === 30 && /not read for this account/.test(x.why)) && pl.chats === 3 && pl.sends === 0, '① «refresh all» where every chat answers: the first one’s figure, handed on by the next row’s chat out of the program’s store, is not filed there; that press goes on to the row’s own panel, the one ask of it', pl);
+  ok(plr.rows.slice(1).every((x) => x.code === 'old-answer' && x.five === null), '① RED: ended there, every row behind the first one gets no figure', plr.rows);
   // reds: the chats asked out of turn; and with the end of the press gone too, what stood before this cure
   const out = await all({ engine: copyOf(ENGINE, [NOT_ASKED], 'eng-asked-out-of-turn') });
   ok(out.rows.slice(1).every((x) => x.code === 'old-answer' && x.chats === 1 && x.five === null), '① RED: asked out of turn, both are told «not certain» for their neighbour’s silence', out.rows);
@@ -76,14 +98,21 @@ const fresh = (o) => { skew = 0; road.sends = 0; road.answer = null; return worl
 
 // ── ② a figure nobody can place ─────────────────────────────────────────────
 {
-  const both = async (o) => { const w = fresh(o), id = w.named('Silent'); w.chat(id, { silent: true }); w.reply = body(...V); w.setStore(store(Date.now() + 30e3, ...V)); await w.press(id); return w; };
+  const both = async (o) => { const w = fresh(o); w.reply = body(...V); w.setStore(store(Date.now() + 30e3, ...V)); w.lostAsk(); return w; };
   const w = await both({}); w.chat(null, { id: 'chat-2' }); const p0 = w.panels();
   const g1 = await w.press('__global__');
   ok(g1.code === 'old-answer' && g1.old.kind === 'unsure' && g1.rung === 'control' && w.asked.filter((x) => x === 'chat-2').length === 1 && w.panels() === p0 && road.sends === 0 && w.file('__global__') === null, '② the machine’s own sign-in beside a silent ask: its chat is asked, the answer cannot be placed, and the press ends there, nothing written', { g1, chats: w.asked, panels: w.panels() - p0, sends: road.sends });
-  skew = 80e3; w.setStore(store(Date.now() + 30e3, ...V)); const g2 = await w.press('__global__');
-  ok(g2.code === 'old-answer' && g2.rung === 'panel' && w.panels() === p0 + 1 && road.sends === 0 && w.file('__global__') === null, '② …its next press, at the panel: still not to be placed, and never «not recorded»', { g2, panels: w.panels() - p0 });
+  skew = 80e3; w.lostAsk(); w.setStore(store(Date.now() + 30e3, ...V)); const g2 = await w.press('__global__');
+  ok(g2.code === 'old-answer' && g2.rung === 'panel' && w.panels() === p0 + 1 && road.sends === 0 && w.file('__global__') === null, '② …its next press, at the panel, beside another silent ask: still not to be placed, and never «not recorded»', { g2, panels: w.panels() - p0 });
   const r = await both({ routes: copyOf(ROUTES, [["  if (told.kind !== 'vendor' || !told.ours) {\n", "  if (told.kind !== 'vendor') {\n"]], 'routes-placed-anyway') }), rg = await r.press('__global__');
   ok(rg.success === true && five(r, '__global__') === 30, '② RED: a panel road that does not ask whose it is files it here', rg);
+  // an ask that is over: a program that has ended, a reply that states no figure. Nothing will be written for it, and the next row's turn is had
+  const after = async (o, first) => { const w = fresh(o), id = w.named('Next'); w.chat(id, { id: 'chat-2' }); await first(w); w.reply = body(...V); w.panel(30, 40); w.setStore(store(Date.now() + 200e3, ...V)); const j = await w.press(id); return `${j.rung} ${j.success === true} ${w.asked.filter((x) => x === 'chat-2').length},${w.panels(id)}`; };
+  const noLogin = async (w) => { w.panelNoLogin(); await w.press('__global__'); }, noFigure = async (w) => { w.chat(null); w.reply = null; await w.press('__global__'); };
+  const e1 = await after({}, noLogin), e2 = await after({}, noFigure);
+  ok(e1 === 'control true 1,0' && e2 === 'control true 1,0', '② a panel that has ended without a figure, and a chat that answered without one, hold up nobody: the next row’s chat is asked, and its answer is its own', { panel: e1, chat: e2 });
+  const e1r = await after({ routes: copyOf(ROUTES, [['usageAsks().ended(ask);', 'usageAsks().lost(ask);']], 'routes-ended-lost') }, noLogin), e2r = await after({ engine: copyOf(ENGINE, [['if (silent) usageAsks.lost(ask); else usageAsks.ended(ask);', 'usageAsks.lost(ask);']], 'eng-ended-lost') }, noFigure);
+  ok(e1r === 'panel true 0,1' && e2r === 'panel true 0,1', '② RED: taken for silent ones, they keep the next row from its chat for a minute', { panel: e1r, chat: e2r });
   // a row without a week of its own, another row on the week of the answer
   const n = fresh({ before: (x) => { x.other = x.named('Other'); x.week(x.other); } }), nid = n.named('New'); n.chat(nid); n.reply = body(...V); n.setStore(store(Date.now() + 30e3, ...V)); const nj = await n.press(nid);
   ok(nj.success === true && nj.rung === 'control' && n.chats === 1 && n.panels() === 0 && five(n, nid) === 30, '② a row without a week of its own keeps the true answer to its own ask, whoever else stands on that week', nj);
@@ -92,9 +121,9 @@ const fresh = (o) => { skew = 0; road.sends = 0; road.answer = null; return worl
 // ── ③ what reaches the file ─────────────────────────────────────────────────
 {
   // the program answers out of a store half a minute old, unasked: true to the minute, and dated as stored, on either road
-  const half = async (o, chat) => { const w = fresh(o), at = realNow() - 30e3; w.week('__global__'); w.passive('__global__', T - 40 * MIN, 20, 38); if (chat) w.chat(null); w.reply = body(...V); w.setStore(store(at, ...V)); const j = await w.press('__global__'), f = w.file('__global__'); return { ok: j.success === true, rung: j.rung, late: f ? f.fetchedAt - at : null }; };
+  const half = async (o, chat) => { const w = fresh(o), at = realNow() - 30e3; w.week('__global__'); w.passive('__global__', T - 40 * MIN, 20, 38); if (chat) w.chat(null); w.reply = { ...body(...V), model_scoped: [{ display_name: 'Fable', utilization: 60, resets_at: iso(R7) }] }; w.setStore({ at, utilization: w.reply }); const j = await w.press('__global__'), f = w.file('__global__'); return { ok: j.success === true, rung: j.rung, late: f ? f.fetchedAt - at : null, caps: f ? f.scopedFetchedAt - at : null }; };
   const c = await half({}, true), p = await half({}, false);
-  ok(c.ok && c.rung === 'control' && c.late === 0 && p.ok && p.rung === 'panel' && p.late === 0, '③ a figure out of a store half a minute old is filed with the store’s time, from the chat and from the panel', { chat: c, panel: p });
+  ok(c.ok && c.rung === 'control' && c.late === 0 && c.caps === 0 && p.ok && p.rung === 'panel' && p.late === 0 && p.caps === 0, '③ a figure out of a store half a minute old is filed with the store’s time, the models’ limits too, from the chat and from the panel', { chat: c, panel: p });
   const cr = await half({ engine: copyOf(ENGINE, [["      if (told.at) { parsed.fetchedAt = told.at;", "      if (false) { parsed.fetchedAt = told.at;"]], 'eng-store-time') }, true);
   const pr = await half({ routes: copyOf(ROUTES, [["  if (told.at) cliPanel.fetchedAt = told.at;\n", ""], ["  if (told.at) u.scopedFetchedAt = told.at;\n", ""]], 'routes-store-time') }, false);
   ok(cr.ok && cr.late > 20e3 && pr.ok && pr.late > 20e3, '③ RED: with that time left out on either road the same figure is dated by its arrival', { chat: cr, panel: pr });
@@ -114,10 +143,10 @@ const fresh = (o) => { skew = 0; road.sends = 0; road.answer = null; return worl
 // ── ④ the marks, and the end of the old sentence ────────────────────────────
 {
   const hub = async (o) => { const w = fresh(o); w.chat(null); w.week('__global__'); w.passive('__global__', T - 3 * MIN, 50, 45); w.setStore(store(T - 10 * MIN, ...V)); w.reply = body(...V, { list: false });
-    const read1 = await w.usage.refreshViaCliPanel('__global__'); skew = 20e3; const soon = await w.press('__global__'); skew = 25e3; const own = await w.press('__global__', { silent: true }); skew = 100e3; const next = await w.press('__global__');
-    return { read1, soon: soon.code || soon.reason, own: own.code || own.reason, rung: next.rung, chats: w.chats, panels: w.panels() }; };
+    const read1 = await w.usage.refreshViaCliPanel('__global__'); skew = 20e3; const soon = await w.press('__global__'); skew = 25e3; const own = await w.press('__global__', { silent: true }), held = w.chats + w.panels(); skew = 100e3; const next = await w.press('__global__');
+    return { read1, soon: soon.code || soon.reason, own: own.throttled === true && own.reason === 'old-answer' && held === 1, rung: next.rung, chats: w.chats, panels: w.panels() }; };
   const m = await hub({});
-  ok(m.read1 === false && m.soon === 'old-answer' && m.rung === 'panel' && m.chats === 0 && m.panels === 2, '④ the hub’s own read brought an old answer: a person’s press right behind it is told so, and the next one begins at the panel', m);
+  ok(m.read1 === false && m.soon === 'old-answer' && m.own && m.rung === 'panel' && m.chats === 0 && m.panels === 2, '④ the hub’s own read brought an old answer: a person’s press right behind it is told so, the page’s own ask is held, and the next press begins at the panel', m);
   const mr = await hub({ routes: copyOf(ROUTES, [["    noteOld(key, { kind: old.kind, rung: 'panel', why });", ""]], 'routes-unmarked') });
   ok(mr.soon === 'paced' && mr.chats === 1, '④ RED: without those marks the person is told that it was read less than a minute ago, and the chat is asked next', mr);
   // a true figure by the token road: the row's «no new figure» is over

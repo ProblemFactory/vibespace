@@ -70,7 +70,7 @@ export const worldsOf = ({ name, quick }) => {
     /** a running chat on `acct` (null = the machine's own sign-in) that answers `w.reply`; a `silent` one never answers: its ask ends after eight seconds */
     w.chat = (acct, { id = 'chat-1', silent = false } = {}) => { const s = { backend: 'claude', mode: 'chat', host: null, _webuiId: id, _accountId: acct || undefined, pty: { write(line) {
       let req = null; try { req = JSON.parse(line); } catch { } const pend = req && eng._vsuPending.get(req.request_id); if (!pend) return;
-      w.chats++; w.asked.push(id); const over = () => { eng._vsuPending.delete(req.request_id); clearTimeout(pend.timer); };
+      w.chats++; w.asked.push(id); if (w.onAsk) w.onAsk(id); const over = () => { eng._vsuPending.delete(req.request_id); clearTimeout(pend.timer); };
       if (silent) { setTimeout(() => { over(); pend.resolve(null); }, 800); return; }
       const answer = () => { over(); pend.raw = { rate_limits: w.reply }; pend.resolve(ClaudeCodeAdapter.parseGetUsageResponse(pend.raw)); };
       if (w.hold) w.held = answer; else answer(); } } }; sessions.set(id, s); return s; };
@@ -79,6 +79,8 @@ export const worldsOf = ({ name, quick }) => {
     /** «refresh all»: the rows pressed one and a half seconds apart (the page's own pace), and all their answers */
     w.all = async (keys) => { process.env.HOME = home; quick(true); try { return await Promise.all(keys.map(async (k, i) => { await new Promise((r) => setTimeout(r, i * 150)); return ask(k); })); } finally { quick(false); } };
     w.file = (key) => usageWrite.readCacheObject(cacheDir, key);
+    /** another row's chat got no reply a moment ago (the ledger's own word for it, without the eight seconds) */
+    w.lostAsk = () => { process.env.HOME = home; const l = app.locals.usageAsks; l.lost(l.begin('a-neighbour')); };
     return w;
   };
 };

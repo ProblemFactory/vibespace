@@ -112,8 +112,12 @@ const heardOf = (b, key, at) => A.heardAfter(null, parsed(b), key, at);
   // the real reader of that file: one parse for one state of it
   const { programUsageStore } = require(path.join(REPO, 'src/server/usage-probe-log.js')), dir = scratchDir('usage-answer-store'), put = (o) => fs.writeFileSync(path.join(dir, '.claude.json'), JSON.stringify(o));
   const none = await programUsageStore(dir); put({ made: 1 }); const empty = await programUsageStore(dir);
-  put({ cachedUsageUtilization: { fetchedAtMs: T, utilization: body(...V) } }); const one = await programUsageStore(dir, empty), again = await programUsageStore(dir, one);
+  put({ cachedUsageUtilization: { fetchedAtMs: T, utilization: body(...V) } }); fs.utimesSync(path.join(dir, '.claude.json'), sec(T), sec(T)); const one = await programUsageStore(dir, empty), again = await programUsageStore(dir, one);
+  const still = await programUsageStore(dir, one, true); fs.copyFileSync(path.join(dir, '.claude.json'), path.join(dir, 'next')); fs.utimesSync(path.join(dir, 'next'), sec(T), sec(T)); fs.renameSync(path.join(dir, 'next'), path.join(dir, '.claude.json')); const moved = await programUsageStore(dir, one, true);
+  ok(still === one && moved && moved.moved === true && moved.utilization === undefined, '① a glance reads nothing: the same file is answered by the look before, another one, of the same size and time too, says that it moved', { same: still === one, moved });
   put({ cachedUsageUtilization: { fetchedAtMs: T + 5000, utilization: body(...N) }, more: 1 }); const two = await programUsageStore(dir, one);
+  { const osM = require('os'), keep = [osM.homedir, process.env.HOME, process.env.CLAUDE_CONFIG_DIR]; osM.homedir = () => dir; delete process.env.HOME; delete process.env.CLAUDE_CONFIG_DIR; let at = null; try { at = await programUsageStore(); } finally { osM.homedir = keep[0]; if (keep[1] !== undefined) process.env.HOME = keep[1]; if (keep[2] !== undefined) process.env.CLAUDE_CONFIG_DIR = keep[2]; }
+    ok(!!at && at.at === T + 5000, '① …and the home is the system’s, also where no variable names it', at); }
   fs.writeFileSync(path.join(dir, '.claude.json'), '{"cachedUsage'); const half = await programUsageStore(dir, two); fs.rmSync(path.join(dir, '.claude.json')); fs.mkdirSync(path.join(dir, '.claude.json')); const unread = await programUsageStore(dir, two);
   ok(half === null && unread === null, '① …one that is torn, or cannot be read, is «not known», never «none»', { half, unread });
   let looks = 0; const bare = A.createUsageAsks({ look: async () => { looks++; return none; } }), ba = bare.begin('a'); await ba.before; const bt = await bare.tell(ba, { reading: parsed(body(...V, { list: false })), raw: { rate_limits: body(...V, { list: false }) } });
@@ -171,6 +175,11 @@ const heardOf = (b, key, at) => A.heardAfter(null, parsed(b), key, at);
   ok(!!waits && own === null && held && gone && had === true && zt.ours === true && z.asks.turn('a') === null, '② …so the second waits for the first one’s answer, which is that row’s (its own second ask waits for nothing)', { waits: !!waits, own, held, gone, had, zt });
   z.asks.lost(z.asks.begin('b')); const slow = A.createUsageAsks({ look: async () => null, turnMs: 10 }); slow.begin('b');
   const none = z.asks.turn('a'); let at0 = null; if (none) none.then((h) => { at0 = h; }); await Promise.resolve(); await Promise.resolve();
+  // …one that is over holds up nobody, nor does one of the same account; one that got no reply beside one still open: not waited for either
+  z.asks.ended(z.asks.begin('b')); const over = z.asks.turn('a'), hold = A.createUsageAsks({ look: async () => null, ownIds: (k) => (k === 'a' || k === 'a2' ? ['a', 'a2'] : [k]) }); hold.lost(hold.begin('a2')); const twin = hold.turn('a'), twinAlone = hold.begin('a').alone, beside = hold.begin('c').alone, t1 = Date.now(), had2 = await hold.turn('c'), spent = Date.now() - t1;
+  ok(over === null && twin === null && twinAlone === true && beside === false && had2 === false && spent < 1000, '② …one that is over, or is of the same account, holds up nobody; beside one that got no reply nothing is waited for', { over, twin, alone: [twinAlone, beside], had2, spent });
+  const same = world(); same.asks = A.createUsageAsks({ look: async () => same.store, windows: () => ({}), ownIds: (k) => (k === 'a' || k === 'a2' ? ['a', 'a2'] : [k]), now: () => same.clock, lookMs: 0 }); same.asks.lost(same.asks.begin('a2')); const sa = await same.ask('a', b, store(T + 100, ...V));
+  ok(sa.kind === 'vendor' && sa.ours === true, '② …and what this ask left in the store is its own beside a lost one of the same account: the same figures', sa);
   ok(at0 === false && await slow.turn('a') === false, '② …an ask that got no reply is not waited for, one that hangs no longer than its bound; and the turn is not had: the program may still write the store', { at0 });
   // a conversation that was moved: its program still holds the figures of the row it left
   const own36 = body(36, 42, { own: true }), y = world(); y.store = store(T - 5 * MIN, ...V);
@@ -335,14 +344,12 @@ const clockNow = () => realNow() + skew + (quickFrom ? (realNow() - quickFrom) *
   ok(quotaModel.undatedLanes(cf).join() === CAP && c1.old.kind === 'known' && c1.old.at === T - 3 * MIN && c2.rung === 'control' && c2.old.at === T + 2 * MIN && c.panels() === 0, '④ a model cap nobody can date hides neither the time of the plan’s figure nor a turn’s news: the next press asks the chat', { undated: quotaModel.undatedLanes(cf), c1, c2, panels: c.panels() });
 
   // two rows pressed at once: the second waits for the first one's answer, on either road
-  const turns = async (o, look = 30) => {   // in real time: the wait for one's turn ends after five seconds
+  const turns = async (o, look) => {   // in real time: the wait for one's turn ends after five seconds
     skew = 0; const a = world(o), aid = a.named('Fifth'), until = async (f, n = 400) => { for (let i = 0; i < n && !f(); i++) await new Promise((r) => setTimeout(r, 10)); }, now1 = () => store(Date.now() + 1000, ...V); a.chat(aid); a.setStore(now1()); a.reply = body(...V); a.hold = true;
-    const p1 = a.press(aid, {}, false); await until(() => a.held); const p2 = a.press('__global__', {}, false); await until(() => a.panels(), look); const early = a.panels(); a.hold = false; a.held(); await Promise.all([p1, p2]);
-    const b = world(o), bid = b.named('Sixth'); b.chat(bid); b.setStore(now1()); b.reply = body(...V); b.panelHeld(); const q1 = b.press('__global__', {}, false); await until(() => b.panels()); const q2 = b.press(bid, {}, false); await until(() => b.chats, look); const soon = b.chats; b.go(); await Promise.all([q1, q2]);
-    return { early, panels: a.panels(), soon, chats: b.chats };
+    const p1 = a.press(aid, {}, false); await until(() => a.held); const p2 = a.press('__global__', {}, false); let ms = performance.now(); await until(() => a.panels(), look); const early = a.panels(), msA = performance.now() - ms; a.hold = false; a.held(); await Promise.all([p1, p2]);
+    const b = world(o), bid = b.named('Sixth'); b.chat(bid); b.setStore(now1()); b.reply = body(...V); b.panelHeld(); const q1 = b.press('__global__', {}, false); await until(() => b.panels()); const q2 = b.press(bid, {}, false); ms = performance.now(); await until(() => b.chats, look); const soon = b.chats, msB = performance.now() - ms; b.go(); await Promise.all([q1, q2]);
+    return { early, panels: a.panels(), soon, chats: b.chats, ms: Math.max(msA, msB) };
   };
-  const inTurn = await turns({});
-  ok(inTurn.early === 0 && inTurn.panels === 1 && inTurn.soon === 0 && inTurn.chats === 1, '④ two rows pressed at once: a panel waits for the chat’s answer, a chat’s ask for the panel’s — the store holds one row’s figures at a time', inTurn);
 
   // one login in two rows: the time that is told is the shown figure's, and the twin's news ends the rule too
   skew = 0; let twin = null; const org = { orgUuid: 'made-org-1' };
@@ -367,13 +374,17 @@ const clockNow = () => realNow() + skew + (quickFrom ? (realNow() - quickFrom) *
     if (turn) r.passive(rid, Date.now() - 5e3, 37, 42); const j = await r.press(rid, turn ? { silent: true } : {}); return { code: j.code || null, throttled: j.throttled === true, chats: r.chats, panels: r.panels(), sends }; };
   const p0 = await two({}), p1 = await two({ routes: routesWith('  let panelFirst = !!standing &&', '  let panelFirst = false && !!standing &&', 'no-panel-first') }), p2 = await two({ routes: routesWith("  if (panelFirst && !notAsked) return", "  if (false) return", 'ladder-goes-on') });
   ok(p0.chats === 1 && p0.panels === 1 && p0.sends === 0 && p1.chats === 2 && p1.panels === 0 && p2.sends === 1, '④ RED: without the panel first the same chat is asked again; without the end of that press the vendor is asked a second time', { product: p0, chatAgain: p1, ladder: p2 });
-  const s0 = await two({}, { turn: true }), s1 = await two({ routes: routesWith('silentTo = (_oldSeen.get(key) || 0) + SILENT_AFTER_OLD_MS', 'silentTo = (standing ? standing.at : 0) + SILENT_AFTER_OLD_MS', 'silent-by-standing') }, { turn: true });
+  const s0 = await two({}, { turn: true }), s1 = await two({ routes: routesWith('silentTo = (_oldSeen.get(key) || 0) + SILENT_AFTER_OLD_MS', 'silentTo = ((standingOf(key) || {}).at || 0) + SILENT_AFTER_OLD_MS', 'silent-by-standing') }, { turn: true });
   ok(s0.throttled && s0.chats === 1 && !s1.throttled && s1.chats === 2, '④ RED: paced by the press’s rule alone, the page asks by itself right after the next turn', { product: s0, byRule: s1 });
-  const failing = async (o) => { skew = 0; const r = world(o), rid = r.named('Stuck'); r.chat(rid); r.setStore(store(T - 10 * MIN, ...V)); r.reply = body(36, 42, { own: true }); r.panelFails(); for (let i = 0; i < 4; i++) { await r.press(rid); wait(); } return [r.chats, r.panels()]; };
+  const failing = async (o, blank = false) => { skew = 0; const r = world(o), rid = r.named('Stuck'); r.chat(rid); r.setStore(store(T - 10 * MIN, ...V)); r.reply = body(36, 42, { own: true }); if (blank) r.panelSilent(); else r.panelFails(); for (let i = 0; i < 4; i++) { await r.press(rid); wait(); } return [r.chats, r.panels()]; };
   const f0 = await failing({}), f1r = await failing({ routes: routesWith('  const noPanel = panelFirst &&', '  const noPanel = false && panelFirst &&', 'panel-stays-first') });
   ok(f0.join() === '3,1' && f1r.join() === '1,3', '④ a panel that failed is not first again, however often the chat gives an old answer after it; RED: one that stays first is run again at every press, and the chat never', { product: f0, red: f1r });
+  const f2 = await failing({}, true), f2r = await failing({ routes: routesWith('(!blank || !!(standing && standing.blank))', '!blank', 'panel-blank-for-good') }, true);
+  ok(f2.join() === '2,2' && f2r.join() === '1,3', '④ a panel that prints no figure twice running is not first again either: the press after it asks the chat; RED: the chat never again', { product: f2, red: f2r });
   const loose = await turns({ engine: M.write('src/server/usage-pool-engine.js', anchored(read('src/server/usage-pool-engine.js'), 'const wait = opts && opts.waited ? null : usageAsks.turn(key);', 'const wait = null;', '④ the chat’s ask out of turn'), 'eng-out-of-turn'), routes: routesWith('if (!probeConfigDir) await usageAsks().turn(key);', '', 'panel-out-of-turn') }, 400);
   ok(loose.early === 1 && loose.soon === 1, '④ RED: out of turn, both rows ask over the one store at once', loose);
+  const inTurn = await turns({}, Math.min(200, Math.ceil(loose.ms * 3 / 10) + 5));   // looked at three times as long as the road out of turn took here, on this machine
+  ok(inTurn.early === 0 && inTurn.panels === 1 && inTurn.soon === 0 && inTurn.chats === 1, '④ two rows pressed at once: a panel waits for the chat’s answer, a chat’s ask for the panel’s — the store holds one row’s figures at a time', inTurn);
   https.request = request0; skew = 0;
 }
 Date.now = realNow;

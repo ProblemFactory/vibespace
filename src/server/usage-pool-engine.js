@@ -1755,14 +1755,14 @@ function writeUsageCacheForKey(key, parsed, { producer = null } = {}) {
   } catch { return false; }
 }
 // Ask a LIVE LOCAL claude chat session's CLI for usage over its control
-// channel. Returns parsed cache shape or null. Caller is the human-gated ⟳.
-function probeUsageViaSession(session, timeoutMs = 8000) {
+// channel. Returns parsed cache shape or null. Caller is the human-gated ⟳. `onSilent` () = no reply came in time.
+function probeUsageViaSession(session, timeoutMs = 8000, onSilent = null) {
   return new Promise((resolve) => {
     try {
       if (!session?.pty || !cliUsageRung(session.backend) || session.mode !== 'chat' || session.host) return resolve(null);
       const req = ClaudeCodeAdapter.buildGetUsage();
       const pend = { resolve: null, timer: null, raw: null };
-      pend.timer = setTimeout(() => { _vsuPending.delete(req.request_id); logControlProbe(session, resolveUsageKey(session), null, null, 'timeout', { timeoutMs }); resolve(null); }, timeoutMs);
+      pend.timer = setTimeout(() => { _vsuPending.delete(req.request_id); logControlProbe(session, resolveUsageKey(session), null, null, 'timeout', { timeoutMs }); if (onSilent) onSilent(); resolve(null); }, timeoutMs);
       // the parse is what callers get; its verbatim reply is reachable through
       // _vsuRawOf so the ONE log line per probe can carry both (2.369.109)
       pend.resolve = (parsed) => { if (parsed && typeof parsed === 'object') _vsuRawOf.set(parsed, pend.raw); else logControlProbe(session, resolveUsageKey(session), null, pend.raw, 'unparsed'); resolve(parsed); };
@@ -1806,8 +1806,9 @@ function usageIdentityAccountIds(key) {
 // where a number LANDS (guard ② still does) — they decide whom we ASK.
 // `opts.detailed` answers `{parsed, sessionId, target, identityVerified, why,
 // skipped}` for the route; the bare call keeps its parsed|null shape.
-// `opts.ownRoad` () → can this row be read by a road that is its own (its panel): then, where the turn over the program's one store cannot be
-// had, its chat is not asked (`noTurn`): the answer could not be placed, and the figure would cost a second ask (主开发 r18256 (1)).
+// `opts.ownRoad` () → (a promise of) can this row be read by a road that is its own (its panel): then, where the turn over the program's one
+// store cannot be had, its chat is not asked (`noTurn`): the answer could not be placed, and the figure would cost a second ask (主开发 r18256
+// (1)). `wrote` = was the figure filed on this very row.
 function probeUsageForAccountKey(key, opts = {}) {
   const ids = new Set(usageIdentityAccountIds(key));
   const skipped = [];
@@ -1818,14 +1819,16 @@ function probeUsageForAccountKey(key, opts = {}) {
     const sh = inLagShadow(s);
     if (sh) { skipped.push({ sessionId: s._webuiId || null, why: sh.held ? 'the slot ledger (slot-transitions.jsonl) could not be read — no move is read from it until it reads again — no reading is asked' : `re-pointed ${nameOf(sh.from)} → ${nameOf(sh.to)} ${Math.round(sh.ageMs / 1000)}s ago and no reading has ended the lag shadow yet` }); continue; }
     const wait = opts && opts.waited ? null : usageAsks.turn(key);   // one row's ask at a time over the program's one store; who is asked is looked up again after it
-    if (wait) return wait.then((had) => (had || !(opts && opts.ownRoad && opts.ownRoad()) ? probeUsageForAccountKey(key, { ...opts, waited: true })
-      : detail(null, { sessionId: null, target: null, identityVerified: false, noTurn: true, why: 'another account\'s check is still open, and the answer could not be told from that one\'s' })));
-    const ask = usageAsks.begin(key);
-    return probeUsageViaSession(s).then(async (parsed) => {
+    if (wait) return wait.then(async (had) => {
+      if (had || !(opts && opts.ownRoad && await opts.ownRoad())) return probeUsageForAccountKey(key, { ...opts, waited: true });
+      return detail(null, { sessionId: null, target: null, identityVerified: false, noTurn: true, why: 'another account\'s check is still open, and the answer could not be told from that one\'s' });
+    });
+    const ask = usageAsks.begin(key); let silent = false;   // no reply in time: that chat alone may still write the store
+    return probeUsageViaSession(s, 8000, () => { silent = true; }).then(async (parsed) => {
       // the ANSWER comes from a live session's CLI, so it is the credentials
       // that session holds that produced it — the ⟳ target is only who we
       // ASKED about (guard ② decides who it is written for)
-      if (!parsed) { usageAsks.lost(ask); return detail(null, { sessionId: s._webuiId || null, target: null, identityVerified: false, why: 'the session did not answer' }); }
+      if (!parsed) { if (silent) usageAsks.lost(ask); else usageAsks.ended(ask); return detail(null, { sessionId: s._webuiId || null, target: null, identityVerified: false, why: 'the session did not answer' }); }
       const win = readingLag.windowOf(parsed), raw = _vsuRawOf.get(parsed) || null;
       const told = await usageAsks.tell(ask, { reading: parsed, raw: raw || {}, heard: s._usageHeard || null, rows: rowOwnAccountIds(key) });
       const target = told.ours ? guardReadingTarget(key, win, { session: s, what: 'control:get_usage', entry: parsed }) : null;
@@ -1835,7 +1838,7 @@ function probeUsageForAccountKey(key, opts = {}) {
         return detail(null, { sessionId: s._webuiId || null, target: null, old, identityVerified: false, why: usageAnswer.OLD_ANSWER_WHY[old.kind] });
       }
       if (told.at) { parsed.fetchedAt = told.at; if (parsed.scopedFetchedAt) parsed.scopedFetchedAt = told.at; }   // out of the program's store, true to the minute: dated as stored
-      if (target && writeUsageCacheForKey(target, parsed, { producer: s._webuiId ? 'ev:' + s._webuiId : null }) && target === key) usageAsks.note(ask, told); // the same process as its stream records (no-5h-window r5)
+      const wrote = !!target && writeUsageCacheForKey(target, parsed, { producer: s._webuiId ? 'ev:' + s._webuiId : null }) && target === key; if (wrote) usageAsks.note(ask, told); // the same process as its stream records (no-5h-window r5)
       if (!told.ours) logControlProbe(s, key, parsed, raw, 'another-row', { target: null, window: win, told });
       else logControlProbe(s, key, parsed, _vsuRawOf.get(parsed) || null, target ? 'written' : 'refused-by-window-guard', { target: target || null, window: win, told });
       // verified = the answer's weekly window agrees with the account's own
@@ -1847,7 +1850,7 @@ function probeUsageForAccountKey(key, opts = {}) {
         : target !== key ? 'the window is not this account\'s — archived, never filed under another row (B, 主开发 r5534)'
         : cmp === 'agree' ? `answered by session ${s._webuiId || '?'}; weekly window matches ${nameOf(key)}'s established window`
         : `answered by session ${s._webuiId || '?'}; no established window to compare against`;
-      return detail(parsed, { sessionId: s._webuiId || null, target: target || null, identityVerified, why, ...(told.ours ? {} : { unplaced: true }) });
+      return detail(parsed, { sessionId: s._webuiId || null, target: target || null, wrote, identityVerified, why, ...(told.ours ? {} : { unplaced: true }) });
     });
   }
   return Promise.resolve(detail(null, { sessionId: null, target: null, identityVerified: false, why: skipped.length ? 'every live session was skipped' : 'no live session bills this account' }));

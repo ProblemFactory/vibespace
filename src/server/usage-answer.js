@@ -115,22 +115,26 @@ function createUsageAsks({ look, windows = () => ({}), ownIds = (k) => [k], now 
     let t = null;
     try { return (await Promise.race([look(dir, was, glance), new Promise((r) => { t = setTimeout(() => r(null), oneLookMs); })])) || null; } catch { return null; } finally { clearTimeout(t); }
   }
-  /** ONE ROW'S ASK AT A TIME over the shared store, so that what it was left with is that row's beyond doubt («refresh all» starts its rows
-   *  1.5 s apart): a wait before the ask, never one ask more. → null = go now | Promise<true> once the turn is had | Promise<false> where it is
-   *  not: another row's ask is still open after `turnMs`, or got no reply and may still write the store (that is not waited for). An answer to
+  /** the asks of other accounts that are still open: a row of the same account asks for the same figures */
+  function othersOf(key) { let mine = [key]; try { mine = [key, ...ownIds(key)]; } catch { } return () => [...open].filter((o) => !mine.includes(o.key)); }
+  /** ONE ACCOUNT'S ASK AT A TIME over the shared store, so that what it was left with is that account's beyond doubt («refresh all» starts its
+   *  rows 1.5 s apart): a wait before the ask, never one ask more. → null = go now | Promise<true> once the turn is had | Promise<false> where it
+   *  is not: another's ask is still open after `turnMs`, or got no reply and may still write the store (that is not waited for). An answer to
    *  an ask put then can be nobody's: a row with a road of its own takes that one (主开发 r18256 (1)) */
   function turn(key) {
-    const others = () => [...open].filter((o) => o.key !== key), until = now() + turnMs;
-    return others().length ? (async () => { while (others().some((o) => !o.lost) && now() < until) await pause(stepMs); return !others().length; })() : null;
+    const others = othersOf(key), until = now() + turnMs;
+    return others().length ? (async () => { while (others().length && !others().some((o) => o.lost) && now() < until) await pause(stepMs); return !others().length; })() : null;
   }
   /** in the same turn the question is put; `dir` = a folder of the row's own (the panel's), whose store nobody else writes */
   function begin(key, { dir = null } = {}) {
     const ask = { key, dir, t0: now(), before: lookSafe(dir, dir ? null : last), alone: true };
-    if (!dir) { for (const o of open) if (o.key !== key) { o.alone = false; ask.alone = false; } open.add(ask); }
+    if (!dir) { for (const o of othersOf(key)()) { o.alone = false; ask.alone = false; } open.add(ask); }
     return ask;
   }
-  /** no reply came: whoever asks next is not alone with the store until the program has surely ended */
+  /** no reply came in time: the chat may still write the store, so whoever asks next is not alone with it until its program has surely ended */
   function lost(ask) { ask.lost = true; const t = setTimeout(() => open.delete(ask), stillOpenMs); if (t && t.unref) t.unref(); }
+  /** it is over without a figure (a program that has ended, a reply that states none, a question never put): nothing will be written for it */
+  function ended(ask) { open.delete(ask); }
   let stood = false;   // has a look ever found the shared settings file: one that is gone since then is a home that fails, not a program without a store
   /** the store after the reply → { read: is it known what the store holds, seen: …from a file that is there, hit: the store holding these figures |
    *  null }: stored since the ask, or else, when the look ends, as it stands or as it stood before the ask. A chat goes on, and may still write
@@ -196,7 +200,7 @@ function createUsageAsks({ look, windows = () => ({}), ownIds = (k) => [k], now 
     notes.set(told.store, ask.key);
     if (notes.size > NOTES_MAX) notes.delete(notes.keys().next().value);
   }
-  return { turn, begin, lost, tell, note };
+  return { turn, begin, lost, ended, tell, note };
 }
 const limitsIn = (raw) => !!(raw && raw.rate_limits && Array.isArray(raw.rate_limits.limits));
 

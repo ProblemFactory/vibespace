@@ -52,7 +52,7 @@ const answerLaw = require('./server/usage-answer.js'); // when an answer was tol
 const { archiveReading, archiveMove } = require('./archive-roll.js'); // the refused readings' and the replaced stamps' ONE appender (B-574d), the pool engine's too
 const { usageBearerOk, usageBearerRefusal } = require('./login-expiry.js'); // PURE: THE USAGE BEARER LAW — the CLI's own login token (a refresh token beside it), never a long-lived one (acceptance r3/r4)
 const { unplaceableText, wallDoor, journalWordOf } = require('./account-pool-auto.js'); // PURE: the roster's words — ⟳ says the SAME sentence for the same fact (acceptance r3)
-const { probeFailWhy, probeWhyText, probeEligibility, isUnprobeable, notProbedWords, panelAnswerClass, OAT_FOLDER_NO_PANEL, SIGNIN_UNKNOWN } = require('./auto-cli-model.js'); // PURE: may the probe PROVE this row, a failed probe's reason + THE ONE scrub (lane auto-cli-oat-unprobeable)
+const { probeFailWhy, probeWhyText, probeEligibility, isUnprobeable, notProbedWords, panelAnswerClass, OAT_FOLDER_NO_PANEL, SIGNIN_UNKNOWN, PROBEABLE } = require('./auto-cli-model.js'); // PURE: may the probe PROVE this row, a failed probe's reason + THE ONE scrub (lane auto-cli-oat-unprobeable)
 // THE PANEL PROBE'S ARGV (B-9b40): `/usage` and no MCP server at all. Measured on
 // the claude 2.1.288 binary: print mode loads the account's claude.ai connectors
 // unless the MCP config is strict (`headlessSyncsClaudeAiConnectors: !strictConfig
@@ -953,7 +953,7 @@ async function refreshViaCliPanel(key) {
       });
     } catch (e) { probeRec.why = 'spawn threw: ' + (e && e.message); resolve(null); }
   });
-  if (!(cliPanel && (cliPanel.fiveHour || cliPanel.sevenDay))) usageAsks().lost(ask);
+  if (!(cliPanel && (cliPanel.fiveHour || cliPanel.sevenDay))) usageAsks().ended(ask);   // its program has ended
   if (probeRec.refused) { panelSays(key, { at: Date.now(), outcome: 'not-probed', code: probeRec.refused, identityVerified: false, why: probeRec.refusedWhy || 'nothing was started', rung: 'panel' }); return false; }   // B-5279: nothing booked
   if (!(cliPanel && (cliPanel.fiveHour || cliPanel.sevenDay))) {
     // A LAPSED SUBSCRIPTION answers this probe with the CLI's lapse sentence (2026-10-08): handed to the engine, whose
@@ -1240,11 +1240,11 @@ const standingOf = (key) => {
   return _oldAnswer.get(key) || null;
 };
 /** an old answer is remembered, by whichever road: the pause of a minute says it again, the next press begins at the panel (never where a panel
- *  that was first has failed since, `noPanel`), the page's own ask waits */
+ *  that was first has failed since, `noPanel`, until one answers again), the page's own ask waits */
 const noteOld = (key, { kind, rung, why, ...more }) => {
   const at = Date.now(), had = standingOf(key);
   _onDemandUsageAt[key] = at; _onDemandUsageBy[key] = rung; _oldSeen.set(key, at);
-  _oldAnswer.set(key, { at, kind, rung, why, ...(had && had.noPanel ? { noPanel: true } : {}), ...more });
+  _oldAnswer.set(key, { at, kind, rung, why, ...(had && had.noPanel && rung === 'control' ? { noPanel: true } : {}), ...more });
   return at;
 };
 /** a true figure came by a road that writes no record of its own (a chat, the token's): «the last read brought no new figure» is over */
@@ -1445,6 +1445,8 @@ app.post('/api/usage/refresh', async (req, res) => {
   }
   { const until = backoffFor(key); if (Date.now() < until) return res.json({ throttled: true, reason: 'backoff', retryAt: until }); }   // r6978: THIS account's backoff only
   // the pause after an old answer says that answer again (主开发 r18193 (4)): nothing was read, so «read less than a minute ago» would be false
+  const silentTo = (_oldSeen.get(key) || 0) + SILENT_AFTER_OLD_MS;
+  if (req.body?.silent === true && Date.now() < silentTo) return res.json({ throttled: true, reason: 'old-answer', retryAt: silentTo });   // the page's own ask (its popup opened): no sooner than after a true answer
   const paced = Date.now() - (_onDemandUsageAt[key] || 0) < 60000, last = _oldAnswer.get(key);
   if (paced && last && last.at >= _onDemandUsageAt[key]) return res.json({ error: 'no new figure — asked less than a minute ago', code: 'old-answer', old: oldTold(key, last.kind), rung: last.rung, identityVerified: false, why: last.why, retryAt: _onDemandUsageAt[key] + 60000 });
   if (paced) return res.json({ throttled: true, reason: 'paced', retryAt: (_onDemandUsageAt[key] || 0) + 60000, lastBy: _onDemandUsageBy[key] || null });   // r6978: said with its reason; r6988: the road that read last
@@ -1462,8 +1464,7 @@ app.post('/api/usage/refresh', async (req, res) => {
   // AN OLD ANSWER ENDS THE PRESS, AND THE NEXT ONE BEGINS AT THE PANEL (主开发 r18193 (4)): the likeliest cause is the vendor's wait, which the
   // program keeps in its own memory — a second program would ask straight into it. One ask a press, as ever. It stands until the row holds a
   // figure told after that answer (any road's), or a restart; a row the panel cannot read asks its chat again
-  const standing = standingOf(key), silentTo = (_oldSeen.get(key) || 0) + SILENT_AFTER_OLD_MS;
-  if (req.body?.silent === true && Date.now() < silentTo) return res.json({ throttled: true, reason: 'old-answer', retryAt: silentTo });   // the page's own ask (its popup opened): no sooner than after a true answer
+  const standing = standingOf(key);
   const oldAnswer = (kind, rung, why, more = null) => {
     const at = noteOld(key, { kind, rung, why, ...more });
     // the row's record says what the read brought (the panel's own: panelSays), and the automatic read waits from it as from a true one. The
@@ -1471,16 +1472,18 @@ app.post('/api/usage/refresh', async (req, res) => {
     if (rung === 'control' && key !== '__global__') { try { if (!accounts.probeOf?.(key)?.door) accounts.noteProbe?.(key, { at, ok: false, old: kind, oldAt: at, why }); } catch { } }
     return res.json({ error: `no new figure — ${why}`, code: 'old-answer', old: oldTold(key, kind), rung, identityVerified: false, why, skipped });
   };
-  const ownPanel = () => { try { const row = (accounts.list().accounts || []).find((x) => x.id === key); return !!row && !isUnprobeable(probeEligibility(row)); } catch { return false; } };   // a named row's: a folder of its own, written new
-  let panelFirst = !!standing && !standing.noPanel && (key === '__global__' || ownPanel());
+  // a named row's panel runs in a folder of its own, written new. Its sign-in is read now, as the panel's door reads it: one not known is no road
+  const ownPanel = async () => { try { const { since } = await accounts.signinFactsNow([key]); return probeEligibility(accounts.decisionRowOf(key, { since })) === PROBEABLE; } catch { return false; } };
+  let panelFirst = !!standing && !standing.noPanel && (key === '__global__' || await ownPanel()), noTurn = false;
   if (panelFirst) skipped.push({ sessionId: null, why: 'the last answer was one the program already held — the panel first' });
-  if (probeUsageForAccountKey && !panelFirst) {
+  /** the chat's rung → did it answer the press. `late` = asked behind a panel that could ask nobody: the turn is not looked for again */
+  const askChat = async (late = false) => {
     try {
-      const viaSession = await probeUsageForAccountKey(key, { detailed: true, ownRoad: () => key !== '__global__' && !(standing && standing.noPanel) && ownPanel() });
-      if (viaSession && Array.isArray(viaSession.skipped)) skipped = viaSession.skipped;
-      if (viaSession && viaSession.old) return oldAnswer(viaSession.old.kind, 'control', viaSession.why);
+      const viaSession = await probeUsageForAccountKey(key, { detailed: true, ownRoad: async () => !late && key !== '__global__' && !(standing && standing.noPanel) && await ownPanel() });
+      if (viaSession && Array.isArray(viaSession.skipped)) skipped = [...skipped, ...viaSession.skipped];
+      if (viaSession && viaSession.old) { oldAnswer(viaSession.old.kind, 'control', viaSession.why, late ? { noPanel: true } : null); return true; }
       // THE TURN COULD NOT BE HAD (主开发 r18256 (1)): the chat was not asked, and the press begins at the panel, by the same rules
-      if (viaSession && viaSession.noTurn) { panelFirst = true; skipped.push({ sessionId: null, why: viaSession.why }); }
+      if (viaSession && viaSession.noTurn) { panelFirst = noTurn = true; skipped.push({ sessionId: null, why: viaSession.why }); }
       const parsedVia = viaSession && typeof viaSession === 'object' && ('parsed' in viaSession) ? viaSession.parsed : viaSession;
       // AN ANSWER THE GUARD ARCHIVED IS NOT A REFRESH (inc-mu6djxxt-8166, owner:
       // "5h限额刷新不出来了"): the session answered, the window guard refused to
@@ -1491,13 +1494,16 @@ app.post('/api/usage/refresh', async (req, res) => {
       const viaWritten = parsedVia && !(viaSession && typeof viaSession === 'object' && 'target' in viaSession && !viaSession.target);
       if (viaWritten) {
         _onDemandUsageAt[key] = Date.now(); _onDemandUsageBy[key] = 'control';
-        endOldWord(key);
+        if (viaSession.wrote !== false) endOldWord(key);
         wakePool(key, 'manual refresh (session)');
-        return res.json({ success: true, via: 'session', rung: 'control', identityVerified: !!viaSession.identityVerified, why: viaSession.why || null, sessionId: viaSession.sessionId || null, skipped });
+        res.json({ success: true, via: 'session', rung: 'control', identityVerified: !!viaSession.identityVerified, why: viaSession.why || null, sessionId: viaSession.sessionId || null, skipped });
+        return true;
       }
       if (parsedVia) skipped.push({ sessionId: (viaSession && viaSession.sessionId) || null, why: `answered, but ${viaSession && viaSession.unplaced ? viaSession.why : `the window guard archived the reading (${(viaSession && viaSession.why) || 'window mismatch'})`} — falling to the isolated panel` });
     } catch { /* fall through to the bare call */ }
-  }
+    return false;
+  };
+  if (probeUsageForAccountKey && !panelFirst && await askChat()) return;
   const isGlobal = key === '__global__';
   let acctMeta = null;
   if (!isGlobal) {
@@ -1520,10 +1526,16 @@ app.post('/api/usage/refresh', async (req, res) => {
   // NOTHING here (acceptance r2): the token ladder below — the same-account and identity-group fallbacks 90c995a3 reached
   // for both — is tried first, and the refusal is said by name only when it has no token either (below the ladder)
   if (!cliOk && pv && pv.at >= t0 && pv.code === 'old-answer') return oldAnswer(pv.old.kind, 'panel', pv.why);
-  // a panel first that did not get as far as a figure or none (no sign-in, a program that failed, another account's window) is not first again:
-  // the presses after it ask the chat, whatever this one goes on to say
-  const noPanel = panelFirst && !cliOk && !(pv && pv.at >= t0 && pv.code === 'parse'); if (noPanel && standing) standing.noPanel = true;
+  // a panel first that did not get as far as a figure or none (no sign-in, a program that failed, another account's window) is not first again,
+  // nor is one that printed no figure twice running (a login whose panel states none): the presses after it ask the chat, whatever this one
+  // goes on to say
+  const blank = panelFirst && !cliOk && !!pv && pv.at >= t0 && pv.code === 'parse';
+  const noPanel = panelFirst && !cliOk && (!blank || !!(standing && standing.blank)); if (noPanel && standing) standing.noPanel = true;
   const refusedByName = !cliOk && pv && pv.at >= t0 && (pv.code === 'login' || pv.code === 'unprobeable' || pv.code === 'sign-in-unknown') ? pv : null;
+  const notAsked = !!refusedByName || !!(!cliOk && pv && pv.at >= t0 && (pv.code === 'folder-token' || pv.code === 'spawn'));   // nobody was asked by it
+  // THE PANEL TAKEN FOR WANT OF A TURN COULD ASK NOBODY (a sign-in that has ended since, a folder that could not be prepared): the chat is asked
+  // after all, the one ask of this press, as before there were turns
+  if (noTurn && notAsked && await askChat(true)) return;
   // the refusal BY NAME: what was refused and its remedy — the row's own state (a folder token, a locked vault: no re-login)
   // …and the answer carries the cause as a CODE (`wall`: the pool's verdict) — the client says it in the person's language,
   // ONE sentence with its count and its door; the English `error` stays for the journal and an older bundle
@@ -1566,8 +1578,7 @@ app.post('/api/usage/refresh', async (req, res) => {
   // A PANEL FIRST THAT BROUGHT NO FIGURE ENDS THE PRESS (主开发 r18193 (4)): a named row's folder is written new, so the program has none to
   // print when the vendor refuses, and the ladder below would ask the vendor a second time, into the same wait. Where the panel could not ask
   // at all (no sign-in, a folder token, a folder that could not be prepared), the ladder goes on, and names it
-  const notAsked = !!refusedByName || !!(pv && pv.at >= t0 && (pv.code === 'folder-token' || pv.code === 'spawn'));
-  if (panelFirst && !notAsked) return oldAnswer('unsure', 'panel', answerLaw.OLD_ANSWER_WHY.unsure, noPanel ? { noPanel: true } : null);
+  if (panelFirst && !notAsked) return oldAnswer('unsure', 'panel', !blank && pv && pv.at >= t0 && pv.why ? pv.why : answerLaw.OLD_ANSWER_WHY.unsure, noPanel ? { noPanel: true } : { blank: true });
   // THE USAGE BEARER LAW (acceptance r3, login-expiry usageBearerOk — kb-design-lessons §9): every rung of this ladder hands
   // only the CLI's own login token, never a long-lived one (ours or planted without our mark) — a usage read is never made with one
   let token = isGlobal ? getOAuthToken() : accounts.usageToken(key);
