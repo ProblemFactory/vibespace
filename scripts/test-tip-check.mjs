@@ -22,6 +22,9 @@
 //   ⑪ RUN FIRST is a hint: the page stays CLEAN and the exit 0; a suite with a row of the table is judged, not hinted at
 //   ⑫ THE GATE ROW OF THIS SUITE (r15650 / r15657): a suite of the table that changes brings this one into the gate; a suite that reads
 //     scripts/ci.mjs is not walked through this row into the suites of the table, nor chosen for a change in what they load
+//   ⑬ AN ANSWER THAT COMES LATER NOW (r18323, scripts/lib/late-replies.mjs): a function of src/ became async and a call reads its answer in place:
+//     each way to read it is a find in its own words, each way to wait for it and each other function of that name says nothing, what the text
+//     cannot tell is for the eye; on the page a find is exit 1, an eye's row is none, a reading that failed is NOT READ
 // Run: node scripts/test-tip-check.mjs
 import { scratchDir } from './scratch.mjs';
 import fs from 'node:fs';
@@ -30,7 +33,8 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { checker } from './lib/check.mjs';
 import { gitEnvFrom } from './git-env.mjs';
-import { tipCheck, pageOf, exitOf, stalePins, secretsOf, NEVER, TABLES } from './tip-check.mjs';
+import { tipCheck, pageOf, exitOf, stalePins, secretsOf, lateOf, NEVER, TABLES } from './tip-check.mjs';
+import { lateReplies } from './lib/late-replies.mjs';
 import { readOnlyWorld } from './lib/suite-slice.mjs';
 import { SUITES, suiteInputs, affectedSuites } from './ci.mjs';
 
@@ -248,6 +252,78 @@ console.log('⑫ the gate row of this suite');
   const now = walked('walk-now', text), red = walked('walk-red', written), all = MINE.length - elsewhere.length;
   ok(now.ci && now.into === 0 && now.chosen === 0, `⑫ a suite that reads scripts/ci.mjs is walked into it, through this row into no suite of the table (${now.into} of ${all}; ${elsewhere.length} more are written by another row), and not chosen for a change in a file they load (${now.chosen})`, now);
   ok(written !== text && red.ci && red.into === all && red.chosen === 1, `⑫ RED: with the suites written in the row as paths, as it stood, it is walked into all of them (${red.into} of ${all}) and chosen for that change (${red.chosen})`, { edited: written !== text, ...red });
+}
+
+console.log('⑬ an answer that comes later now, and who reads it in place');
+{
+  const READY = [
+    "const fs = require('fs');", 'function ready(dir) { return { ok: fs.existsSync(dir) }; }', 'function told(dir) { return ready(dir); }', 'function maybe(x) { return { x }; }',
+    'class Box { get(k) { return { k }; } #rows() { return []; } size() { return this.#rows().length; } }', 'const make = () => ({ ready, seat: (d) => ready(d) });',
+    'async function slow() { return { a: 1 }; }', "function pick(k) { switch (k) { case 'none': break; case 'far': return { k }; default: return { k: 1 }; } }", 'function index() { return new Map(); }', 'function get(id) { return { id }; }',
+    'module.exports = { ready, told, maybe, Box, make, slow, pick, index, get };', ''].join('\n');
+  const LATER = READY.replace('function ready(', 'async function ready(').replace('{ return { x }; }', '{ if (!x) return; return Promise.resolve({ x }); }').replace('{ get(k)', '{ async get(k)').replace('#rows() {', 'async #rows() {').replace('{ a: 1 }', '{ a: 2 }').replace('return { k }; default: return { k: 1 };', 'return Promise.resolve({ k }); default: return Promise.resolve({ k: 1 });').replace('function get(', 'async function get(');
+  const HEAD = "import * as R from '../src/ready.js';\nimport { ready, told, maybe, Box, make, slow, pick, index, ready as asked } from '../src/ready.js';\nconst ok = (c) => { if (!c) process.exitCode = 1; };\n";
+  const FOUND = {   // a line of a suite → the words of its find
+    member: ["ok(ready('/x').ok);", '.ok'], index: ["ok([1][ready('/x')]);", 'an index'], pattern: ["const { ok: fine } = ready('/x'); ok(fine);", 'taken apart'], test: ["if (ready('/x')) ok(1);", 'a test'], and: ["if (process.argv[9] && ready('/x')) ok(1);", 'a test'],
+    or: ["ok((ready('/x') || {}).ok);", 'a test'], orKept: ["const r = ready('/x') || {}; ok(r.ok);", 'kept in «r», read as .ok'], not: ["const no = !ready('/x'); ok(no);", '!'], compare: ["const same = ready('/x') === 1; ok(same);", '==='], sum: ["let n = 1; n += ready('/x'); ok(n);", '+='], spread: ["const l = [...ready('/x')]; ok(l);", '...'],
+    text: ["ok(`${ready('/x')}`);", 'in a text'], loop: ["for (const x of ready('/x')) ok(x);", 'for … of'], sw: ["switch (ready('/x')) { default: ok(1); }", 'a switch'], check: ["ok(ready('/x'));", "a check's own ok(…)"], json: ["ok(JSON.stringify(ready('/x')) === '{}');", 'handed to JSON.stringify'],
+    filter: ["ok(['/x'].filter((d) => ready(d)).length);", 'the answer of a .filter'], name: ["const r = ready('/x');\nok(r.ok);", 'kept in «r», read as .ok'], part: ["const r = ready('/x');\nconst { ok: a } = r; ok(a);", 'kept in «r», read as taken apart'], late: ["let r = null; try { r = ready('/x'); } catch { }\nok(r.ok);", 'kept in «r», read as .ok'],
+    after: ["const r = ready('/x'); ok(r.ok);\nawait r;", 'kept in «r», read as .ok'], hands: ["ok(told('/x').ok);", '.ok'], alias: ["ok(asked('/x').ok);", '.ok'], space: ["ok(R.ready('/x').ok);", '.ok'], call: ["ok(ready.call(null, '/x').ok);", '.ok'], made: ["ok(make().seat('/x').ok);", '.ok'],
+    box: ["ok(new Box().get('k').k);", '.k'], given: ["export const f = (eng) => ok(eng.told('/x').ok);", '.ok'], helper: ["const h = (d) => ready(d);\nok(h('/x').ok);", '.ok'], twin: ["{ const ready = (d) => R.ready(d);\nok(ready('/x').ok); }", '.ok'], loaded: ["const { ready: got } = (await import('../src/ready.js'));\nok(got('/x').ok);", '.ok'],
+  };
+  const NOTHING = {
+    waits: "ok((await ready('/x')).ok);", then: "ready('/x').then((r) => ok(r.ok), () => ok(0));", all: "const [a, b] = await Promise.all([ready('/x'), told('/y')]); ok(a.ok && b.ok);", each: "const l = await Promise.all(['/x'].map((d) => ready(d))); ok(l[0].ok);", kept: "const r = ready('/x'); ok(1); ok((await r).ok);",
+    asks: "const r = process.argv[9] ? ready('/x') : null; if (r) await r;", either: "const r = ready('/x') || null; if (r) await r;", over: "let r = ready('/x'); r = await r; ok(r.ok);", scope: "{ const r = ready('/x'); await r; }\n{ const r = { ok: 1 }; ok(r.ok); }", shade: "const r = ready('/x'); await r; ok([{ ok: 1 }].every((r) => r.ok));", stamp: "const r = ready('/x'); r.at = 1; await r; ok(r.at);",
+    other: "{ const { ready } = await import('../src/other.js'); ok(ready().ok); }\n{ const { ready } = await import('../src/ready.js'); ok((await ready('/x')).ok); }", own: "{ const ready = () => ({ ok: 1 }); ok(ready().ok); }", held: "const door = { ready: () => ({ ok: 1 }) }; ok(door.ready().ok);", lib: "import path from 'node:path'; ok(path.told('/x').ok);",
+    marked: "ok(ready('/x') !== null); // late-replies: kept", put: "const o = {}; o.r = ready('/x'); ok(o);", old: "ok(slow().a);", swap: "let a = ready('/x'), b = ready('/y');\n[a, b] = await Promise.all([a, b]); ok(a.ok && b.ok);", table: "const m = index(); ok(m.get('a') === undefined);", back: "export const f = () => ready('/x');",
+  };
+  const EYE = { times: ["ok(maybe(1).x);", 'times'], two: ["export const f = (eng) => ok(eng.ready('/x').ok);", 'two'], word: ["export const f = (eng) => ok(eng.get('k').k);", 'own'], cases: ["ok(pick('far').k);", 'times'], standIn: ["const eng = R.default; eng.told = () => ({ ok: 1 });\nok(eng.told('/x').ok);", 'two'] };
+  const suites = Object.fromEntries([...Object.entries(FOUND), ...Object.entries(EYE)].map(([k, [t]]) => [k, t]).concat(Object.entries(NOTHING)).map(([k, t]) => [`scripts/test-fx-${k}.mjs`, `${HEAD}${t}\n`]));
+  const REST = { 'src/other.js': 'const ready = () => ({ ok: true });\nmodule.exports = { ready };\n', 'src/uses.js': "const { ready } = require('./ready.js');\nmodule.exports = async (d) => (await ready(d)).ok;\n", 'src/gives.js': "const R = require('./ready.js');\nmodule.exports = { given: (d) => R.told(d) };\n",
+    'scripts/test-fx-far.mjs': "import { given } from '../src/gives.js';\nif (!given('/x').ok) process.exitCode = 1;\n", 'scripts/test-fx-bare.mjs': "const words = 'ready', told = (d) => ({ ok: d });\nexport const f = (eng) => eng.items(words).ok && told(1).ok;\n" };
+  const asks = (tip, was) => lateReplies({ names: Object.keys(tip), changed: Object.keys(tip).filter((f) => tip[f] !== was[f]), now: (f) => tip[f] || '', was: (f) => was[f] || '' });
+  const BEFORE = { 'src/ready.js': READY, ...REST, ...suites }, R = asks({ ...BEFORE, 'src/ready.js': LATER }, BEFORE), of = (l) => { const m = {}; for (const x of l) { const k = x.file.replace(/^scripts\/test-fx-|\.mjs$/g, ''); m[k] = [...(m[k] || []), x]; } return m; }, red = of(R.red), eye = of(R.eye);
+  const missed = Object.entries(FOUND).filter(([k, [, words]]) => !(red[k] && red[k].length === 1 && red[k][0].kind === words)).map(([k]) => `${k}: ${(red[k] || eye[k] || []).map((x) => x.kind + (x.why || '')).join() || 'nothing'}`);
+  ok(missed.length === 0, `⑬ each of ${Object.keys(FOUND).length} ways to read the answer in place is a find in its own words: a member, a pattern, a test behind an &&, a loop, a check that is handed it, a name it is kept in, a function that hands it on, a renamed import, a method, a handle nobody names`, missed);
+  const false_ = Object.keys(NOTHING).filter((k) => red[k] || eye[k]).map((k) => `${k}: ${[...(red[k] || []), ...(eye[k] || [])].map((x) => x.kind).join()}`);
+  ok(false_.length === 0 && !red.bare && !eye.bare, `⑬ each of ${Object.keys(NOTHING).length} lines that wait for it, hand it on, or mean another function of that name says nothing: another block's name, another module's, the suite's own, a package's, a line that says it keeps the promise`, false_);
+  ok(Object.entries(EYE).every(([k, [, why]]) => !red[k] && eye[k] && eye[k].length === 1 && eye[k][0].why === why), '⑬ for the eye, no find: a function that answers later only at times (a bare return beside a promise), a name another function has that answers at once, a name the language has', { red, eye });
+  ok(red['src/ready.js'].length === 1 && red['src/ready.js'][0].name === '#rows' && red.far.length === 1 && red.far[0].by === 'told' && red.far[0].of === 'src/gives.js' && R.red.length === Object.keys(FOUND).length + 2, `⑬ the product too: a private method read in place by its own class; and a suite two steps away, that knows only the file which hands the answer on: ${[...red['src/ready.js'], ...red.far].map((x) => `${x.file}:${x.line} ${x.name} ${x.kind}`).join(' | ')}`, R.red.length);
+  // the roads between two files, in suites that spell neither the function's file nor its name as the file's
+  const SHELF = "const R = 1;\nfunction items() { return [R]; }\nfunction rows() { const out = items(); return out; }\nlet kept = null;\nconst once = () => kept || (kept = items());\nmodule.exports = Object.freeze({ items, rows, once });\n", OK = 'const ok = (c) => { if (!c) process.exitCode = 1; };\n';
+  const ROADS = {
+    'src/shelf.js': SHELF, 'src/hall.js': "const { rows } = require('./shelf.js');\nmodule.exports = { rows };\n", 'src/lib/barrel.js': "export { rows as lines } from '../shelf.js';\n", 'src/lib/all.js': "export * from '../shelf.js';\n", 'src/plugs/index.js': "module.exports = require('../shelf.js');\n",
+    'src/alias.js': "const { items: check } = require('./shelf.js');\nmodule.exports = { count: (d) => check(d) };\n", 'src/door.js': "const S = require('./shelf.js');\nmodule.exports = { door: (deps) => ({ items: (d) => deps.shelf.items(d), S }) };\n",
+    'src/disk.js': "const fs = require('fs'), fsp = fs.promises;\nfunction words(f) { return fs.readFileSync(f, 'utf8'); }\nmodule.exports = { words, fsp };\n", 'src/net.js': 'function answerOf(u) { return { u }; }\nmodule.exports = { answerOf };\n',
+    'src/names.js': "function list() { return [1]; }\nmodule.exports = { listed: list };\n",
+    'src/base.js': 'class Base { seats() { return [1]; } }\nmodule.exports = { Base };\n', 'src/view.js': "const { Base } = require('./base.js');\nfunction seats() { return []; }\nclass View extends Base { all() { return { n: this.seats().length }; } }\nmodule.exports = { View, seats };\n",
+    'scripts/lib/fx-world.mjs': "import * as S from '../../src/shelf.js';\nexport const world = () => S;\n",
+  };
+  const ROAD_SUITES = {   // a name → [its text, the words of its find]
+    rows: ["import { rows } from '../src/shelf.js';", 'ok(rows().length);', '.length'], once: ["import { once } from '../src/shelf.js';", 'ok(once().length);', '.length'], hall: ["import { rows } from '../src/hall.js';", 'ok(rows().length);', '.length'], barrel: ["import { lines } from '../src/lib/barrel.js';", 'ok(lines().length);', '.length'],
+    all: ["import { rows } from '../src/lib/all.js';", 'ok(rows().length);', '.length'], folder: ["import { createRequire } from 'node:module';", "const P = createRequire(import.meta.url)('../src/plugs'); ok(P.rows().length);", '.length'], alias: ["import { count } from '../src/alias.js';", 'ok(count().length);', '.length'],
+    door: ["import { door } from '../src/door.js';", 'const d = door({}); ok(d.items().length);', '.length'], disk: ["import { words } from '../src/disk.js';", "ok(words('/x').length);", '.length'], net: ["import { answerOf } from '../src/net.js';", "ok(answerOf('/x').u);", '.u'], names: ["import { listed } from '../src/names.js';", 'ok(listed().length);', '.length'],
+    world: ["import { world } from './lib/fx-world.mjs';", 'world(); export const f = (eng) => ok(eng.rows().length);', '.length'],
+  };
+  const roadsWas = { ...ROADS, ...Object.fromEntries(Object.entries(ROAD_SUITES).map(([k, [head, line]]) => [`scripts/test-fx-${k}.mjs`, `${head}\n${OK}${line}\n`])) };
+  const roads = asks({ ...roadsWas, 'src/shelf.js': SHELF.replace('function items(', 'async function items('), 'src/disk.js': ROADS['src/disk.js'].replace("fs.readFileSync(f, 'utf8')", "fsp.readFile(f, 'utf8')"), 'src/net.js': ROADS['src/net.js'].replace('return { u }', 'return fetch(u)'), 'src/names.js': ROADS['src/names.js'].replace('function list(', 'async function list('), 'src/view.js': ROADS['src/view.js'].replace('function seats(', 'async function seats(') }, roadsWas), roadRed = of(roads.red);
+  const lost = Object.entries(ROAD_SUITES).filter(([k, [, , words]]) => !(roadRed[k] && roadRed[k].length === 1 && roadRed[k][0].kind === words)).map(([k]) => `${k}: ${[...(roadRed[k] || []), ...(of(roads.eye)[k] || [])].map((x) => x.kind + (x.why || '')).join() || 'nothing'}`);
+  ok(lost.length === 0 && roads.red.length === Object.keys(ROAD_SUITES).length && roads.eye.every((x) => x.file === 'src/view.js' && x.why === 'two'), `⑬ over ${Object.keys(ROAD_SUITES).length} roads between two files: an unchanged function that keeps the answer in a name before it returns it, one that keeps it for good, a file that gives another's functions on (by a list, a barrel, export *, a folder's index), a renamed require, a function given out under another name, a delegate of the same name, a promise of the disk's or the net's, a world in scripts/lib/; a base class's method of the name is for the eye`, { lost, red: roads.red.length, eye: roads.eye });
+  const NEAR = "export const from = './test-fx-a.mjs', f = (eng) => eng.make(1).n;\n";
+  const none = asks({ ...BEFORE, 'src/ready.js': `${READY}// another word\n` }, BEFORE), own = asks({ 'scripts/test-fx-a.mjs': "const make = async (n) => ({ n });\nif (make(1).n !== 1) process.exitCode = 1;\n", 'scripts/test-fx-b.mjs': NEAR }, { 'scripts/test-fx-a.mjs': "const make = (n) => ({ n });\nif (make(1).n !== 1) process.exitCode = 1;\n", 'scripts/test-fx-b.mjs': NEAR });
+  const gone = asks({ 'src/new.js': LATER, 'src/ready.js': "module.exports = require('./new.js');\n", 'scripts/test-fx-m.mjs': `${HEAD}ok(ready('/x').ok);\n` }, { 'src/ready.js': READY, 'scripts/test-fx-m.mjs': `${HEAD}ok(ready('/x').ok);\n` });
+  ok(!none.late.length && !none.red.length && !none.eye.length && own.red.map((x) => `${x.file}:${x.line}`).join() === 'scripts/test-fx-a.mjs:2' && !own.eye.length && gone.red.filter((x) => /^scripts/.test(x.file)).map((x) => `${x.name} ${x.of}`).join() === 'ready src/new.js',
+    "⑬ GREEN: with the functions as they were nothing is named; a suite's own helper that became async is asked for in that suite alone; a function that moved to another file as it became async is still the one its callers read", { none, own, gone });
+
+  const late = made('late', { 'src/ready.js': READY, 'src/other.js': REST['src/other.js'], 'data/bin/fx-tool': "#!/usr/bin/env node\nconst { ready } = require('../../src/ready.js');\nif (!ready('/x').ok) process.exitCode = 1;\n", 'scripts/test-fx-hands.mjs': suites['scripts/test-fx-hands.mjs'], 'scripts/test-fx-two.mjs': suites['scripts/test-fx-two.mjs'], 'scripts/test-fx-waits.mjs': suites['scripts/test-fx-waits.mjs'] });
+  const now = await late.with({ 'src/ready.js': LATER }), page = pageOf(now), still = await late.with({ 'src/ready.js': `${READY}// another word\n` });
+  ok(exitOf(now) === 1 && !/CLEAN/.test(page) && now.late.red.length === 3 && page.includes('3 answer(s) read before they come') && page.includes('\nD · ANSWERS READ BEFORE THEY COME') && page.includes('\n  scripts/test-fx-hands.mjs:4 told(…) .ok — src/ready.js, which hands on ready\n') && page.includes('\n  data/bin/fx-tool:3 ready(…) .ok — src/ready.js\n') && /^BY EYE \(a hint, no verdict; [^\n]*ready of src\/ready\.js \(another function of that name answers at once\) at scripts\/test-fx-two\.mjs:4 \.ok$/m.test(page),
+    `⑬ on the page: the finds with their line and whose function it is, a program of data/bin/ among them, what is for the eye in one line; exit ${exitOf(now)}`, page);
+  ok(exitOf(still) === 0 && still.late.names.length === 0 && /· CLEAN ·/.test(pageOf(still)) && !/BY EYE/.test(pageOf(still)), `⑬ GREEN: the same tree with the function as it was: CLEAN, exit ${exitOf(still)}`, pageOf(still));
+  const eyeOnly = await late.with({ 'src/ready.js': READY.replace('function ready(', 'async function ready('), 'scripts/test-fx-hands.mjs': `${HEAD}ok((await told('/x')).ok);\n`, 'data/bin/fx-tool': '#!/usr/bin/env node\n' });
+  ok(exitOf(eyeOnly) === 0 && /· CLEAN ·/.test(pageOf(eyeOnly)) && /BY EYE/.test(pageOf(eyeOnly)), `⑬ what is only for the eye leaves the page CLEAN and the exit ${exitOf(eyeOnly)}`, pageOf(eyeOnly));
+  const failed = lateOf({ world: { root: late.dir, textOf: () => LATER, git: () => ({ status: 0 }) }, base: late.base, changed: ['src/ready.js'] }), blind = { ...still, late: failed }, dumb = await late.with({ 'src/ready.js': `${LATER}const = ;\n` });
+  ok(typeof failed.error === 'string' && exitOf(blind) === 3 && !/CLEAN/.test(pageOf(blind)) && last(blind).startsWith('NOT READ: 1 — the answers that come later now (') && dumb.late.dumb.join() === 'src/ready.js' && exitOf(dumb) === 3 && !/CLEAN/.test(pageOf(dumb)) && last(dumb).includes('the answers in 1 file(s) no parser reads (src/ready.js)'), `⑬ a reading that failed, or a changed file no parser reads, is NOT READ (exit ${exitOf(blind)} / ${exitOf(dumb)}), never clean: ${last(dumb).slice(0, 90)}`, [failed, pageOf(blind), pageOf(dumb)]);
 }
 
 report();

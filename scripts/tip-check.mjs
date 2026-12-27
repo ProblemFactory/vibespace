@@ -6,16 +6,19 @@
 //   … --whole                                               every check over the whole tree (slower; the small world's own control)
 //   … --most=<seconds>                                      its bound (450), in its own processor time: a busy machine cuts nothing. The pins
 //                                                           are read first, then the checks, the widest last; what is left is named
+//                                                           (part D is read whole between the two and is not counted in it)
 //
 // Why: in four days 491 tips were gated; of 185 with a red, 101 had a census or a pin red — a row or a quoted line that had not moved
 // with the code — and 35 had nothing else. Each of those is a certain red that a reading of the diff can name before the gate is asked.
-// Three parts, one page:
+// Five parts, one page:
 //   A  THE TABLES: the suites' own checks (TABLES below, each named by its words), read by scripts/lib/suite-slice.mjs — the suite's own
 //      lines over the tree, in a read-only world; no suite runs, no rule is written twice; what a line says is what the gate would say
 //   B  THE PINS: every text and every regular expression a suite holds that the diff takes out of the file it names — gone, or standing
 //      another number of times where the suite counts it (a split's length, a match's length, an anchor that must stand once)
 //   S  THE SECRETS: the push guard's own reading (scripts/secret-scan.mjs, scanRange) of every commit of the range and of what is not
 //      committed yet: a shape in the first commit is published with it, whatever the tip holds (r15432)
+//   D  THE ANSWERS THAT COME LATER NOW (scripts/lib/late-replies.mjs): a function of the range began to answer with a promise, and a call of it,
+//      in a suite, a script or a product file, goes on reading the answer in place: the suites that run on one machine alone are read too (r18323)
 //   C  NOT READ, by name: a check whose reading needs what the read-only world refuses, and what this script never reads
 // A suite names a product file itself, or by a constant it imports from a module of scripts/ (ROAD of lib/bridge-world.mjs): that one step is
 // followed (r15460: an anchor of test-answer-road stood twice, and nobody asked that suite).
@@ -31,6 +34,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { readOnlyWorld, UNSAID } from './lib/suite-slice.mjs';
 import { scanRange, scanText, allowRulesFrom, ALLOW_FILE, FIXTURE_RULE } from './secret-scan.mjs';
+import { lateReplies } from './lib/late-replies.mjs';
 
 const acorn = createRequire(import.meta.url)('acorn');
 const HERE = fs.realpathSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'));
@@ -381,6 +385,20 @@ export function runFirst({ world, base, changed, tables = TABLES }) {
   return out;
 }
 
+// ── D: the answers that come later now ──────────────────────────────────────────────────────────────────────────────────────────────
+const JS = /\.[mc]?js$/, TREE = ['src', 'server.js', 'data/bin', 'scripts'], NODE_BIN = /^data\/bin\/[\w-]+$/;
+/** What lateReplies says of the range, its texts read here: the changed files as they were and as they are, every other script as it is. A program of
+ *  data/bin/ without an ending is one where its first line says node. */
+export function lateOf({ world, base, changed }) {
+  const text = (f) => { try { return world.textOf(path.join(world.root, f)); } catch { return ''; } }, was = (f) => { const w = world.git(['show', `${base}:${f}`], { encoding: 'utf8' }); return w.status === 0 ? w.stdout : ''; };
+  const script = (f) => JS.test(f) || (NODE_BIN.test(f) && /^#!.*\bnode\b/.test(text(f))), none = { names: [], red: [], eye: [], dumb: [], error: null };
+  try {
+    const mine = changed.filter((f) => TREE.some((d) => f === d || f.startsWith(`${d}/`)) && script(f)); if (!mine.length) return none;
+    const { late, red, eye, dumb } = lateReplies({ names: world.git(['ls-files', '-z', '--', ...TREE], { encoding: 'utf8' }).stdout.split('\0').filter((f) => f && script(f)), changed: mine, now: text, was });
+    return { ...none, names: late.map((x) => x.name), red, eye, dumb };
+  } catch (e) { return { ...none, error: String(e && e.message) }; }
+}
+
 // ── A: the tables, and the page ─────────────────────────────────────────────────────────────────────────────────────────────────────
 /** The rows a diff can move: by their own scope, or because the suite, or a script or fixture it names, is itself in the diff. */
 export function rowsFor(changed, textOf, tables = TABLES) {
@@ -391,14 +409,14 @@ export function rowsFor(changed, textOf, tables = TABLES) {
 const TOGETHER = 14;
 const LATE = 'the bound was reached before it', NO_SUITE = 'no such suite in this tree';
 export async function tipCheck({ root, base, tables = TABLES, whole = false, most = 450, pinsMost = most * 0.4 }) {
-  const t0 = Date.now(), c0 = process.cpuUsage(), spent = () => { const c = process.cpuUsage(c0); return (c.user + c.system) / 1000; }, world = Object.assign(readOnlyWorld(root), { root }), lines = (a) => a.split('\0').filter(Boolean); world.forget();
+  let free = 0; const t0 = Date.now(), c0 = process.cpuUsage(), spent = () => { const c = process.cpuUsage(c0); return (c.user + c.system) / 1000 - free; }, world = Object.assign(readOnlyWorld(root), { root }), lines = (a) => a.split('\0').filter(Boolean); world.forget();
   const ask = (args) => { const r = world.git(args, { encoding: 'utf8' }); if (r.status !== 0) throw new Error(`git ${args.join(' ')}: ${String(r.stderr).trim().slice(0, 200)}`); return r.stdout; };
   const from = ask(['rev-parse', '--verify', `${base}^{commit}`]).trim(), at = ask(['rev-parse', 'HEAD']).trim();
   const changed = lines(ask(['diff', '--name-only', '-z', '--no-renames', from])), scripts = lines(ask(['ls-files', '-z', '--', 'scripts'])).filter((f) => /\.mjs$/.test(f));
   const unheld = lines(ask(['ls-files', '-z', '--others', '--exclude-standard', '--', 'src', 'scripts', 'docs', 'data/bin']));
   const secrets = secretsOf({ root, from, at, loose: () => ask(['diff', '-U0', '--no-color', '--no-ext-diff', '--no-textconv', 'HEAD']) }), step = byOneStep({ textOf: (s) => world.textOf(path.join(root, s)), changed, scripts });
   const out = { from, at, changed, unheld, most, secrets, tables: [], pins: stalePins({ world, base: from, changed, scripts, budgetMs: pinsMost * 1000, step }), rows: [], ms: {} };   // the pins first: what they find no table says
-  out.ms.pins = Date.now() - t0; out.first = runFirst({ world, base: from, changed, tables }); out.ms.first = Date.now() - t0 - out.ms.pins;
+  out.ms.pins = Date.now() - t0; out.first = runFirst({ world, base: from, changed, tables }); out.ms.first = Date.now() - t0 - out.ms.pins; const c1 = spent(); out.late = lateOf({ world, base: from, changed }); free = spent() - c1; out.ms.late = Date.now() - t0 - out.ms.pins - out.ms.first;
   const rows = rowsFor(changed, (f) => world.textOf(path.join(root, f)), tables);
   // each row's checks are first asked twice in a small world — the changed files alone, as they were and as they are: when all they came
   // to hold there is the same, the diff moved nothing they read; else (or when they do not stand there) the whole tree is read
@@ -438,32 +456,39 @@ export async function tipCheck({ root, base, tables = TABLES, whole = false, mos
   }
   // this table's own words: a check reworded in the tree the table stands in leaves its row dead (test-tip-check ⑥ is red then)
   if (root === HERE) for (const x of out.tables) if (x.why === UNSAID) Object.assign(x, { said: '✗', line: `✗ TABLES names a check «${x.words}» that ${x.suite} does not say — move the words (scripts/tip-check.mjs)`, suite: 'test-tip-check', why: undefined });
-  out.ms.all = Date.now() - t0; out.ms.cpu = Math.round(spent());
+  out.ms.all = Date.now() - t0; out.ms.cpu = Math.round(spent() + free);
   return out;
 }
+const EYE = { times: 'it answers later only at times', two: 'another function of that name answers at once', own: 'a name the language or nearly every handle has too' };
 const clip = (s, n) => { const t = String(s).replace(/\s+/g, ' '); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
 /** What of this diff was not read, by name: a cut at the bound, a refusal, a pattern without an end, a file git does not hold yet. A check the
  *  tree does not have (an older base) is no part of it: there is nothing to read. */
 export function unreadOf(r) {
   const checks = r.tables.filter((x) => !x.said && x.why !== UNSAID && x.why !== NO_SUITE), P = r.pins, few = (a) => `${a.slice(0, 4).join(', ')}${a.length > 4 ? ', …' : ''}`, short = (f) => path.basename(f, '.mjs');
   const parts = [[P.left, (a) => `the pins of ${a.length} script(s), cut at the time bound (${few(a.map(short))})`], [checks, (a) => `${a.length} check(s) (${few(a.map((x) => `${x.suite} «${clip(x.words, 40)}»`))})`],
-    [r.secrets.error ? [r.secrets.error] : [], (a) => `the secret scan of the range (${clip(a[0], 160)})`], [P.slow, (a) => `${a.length} pattern(s) without an end in ${RE_MS * 25} ms (${few(a.map((x) => x.replace(/^scripts\//, '')))})`], [r.unheld, (a) => `${a.length} file(s) git does not hold yet (${few(a)})`]].filter(([a]) => a.length);
+    [r.secrets.error ? [r.secrets.error] : [], (a) => `the secret scan of the range (${clip(a[0], 160)})`], [r.late.error ? [r.late.error] : [], (a) => `the answers that come later now (${clip(a[0], 160)})`], [r.late.dumb, (a) => `the answers in ${a.length} file(s) no parser reads (${few(a)})`], [P.slow, (a) => `${a.length} pattern(s) without an end in ${RE_MS * 25} ms (${few(a.map((x) => x.replace(/^scripts\//, '')))})`], [r.unheld, (a) => `${a.length} file(s) git does not hold yet (${few(a)})`]].filter(([a]) => a.length);
   return { n: parts.reduce((k, [a]) => k + a.length, 0), said: parts.map(([a, say]) => say(a)).join('; ') };
 }
 const redOf = (r) => r.tables.filter((x) => x.said === '✗');
 /** 1: finds. 3: no find, but a part was not read (never «clean»). 0: clean, and read whole. */
-export const exitOf = (r) => (redOf(r).length || r.pins.finds.length || r.secrets.finds.length ? 1 : unreadOf(r).n ? 3 : 0);
+export const exitOf = (r) => (redOf(r).length || r.pins.finds.length || r.secrets.finds.length || r.late.red.length ? 1 : unreadOf(r).n ? 3 : 0);
 export function pageOf(r, { most = 40 } = {}) {
-  const red = redOf(r), green = r.tables.filter((x) => x.said === '✓'), same = r.tables.filter((x) => x.said === '='), unread = r.tables.filter((x) => !x.said), P = r.pins, L = [], not = unreadOf(r), S = r.secrets.finds;
-  L.push(`tip-check ${r.at.slice(0, 9)} against ${r.from.slice(0, 9)}: ${r.changed.length} changed files · ${red.length + P.finds.length + S.length ? `${red.length} table(s) and ${P.finds.length} pin(s) stale${S.length ? `, ${S.length} secret-shaped text(s)` : ''}` : not.n ? 'no find, but NOT READ WHOLE (the last line)' : 'CLEAN'} · ${(r.ms.all / 1000).toFixed(1)} s`);
+  const red = redOf(r), green = r.tables.filter((x) => x.said === '✓'), same = r.tables.filter((x) => x.said === '='), unread = r.tables.filter((x) => !x.said), P = r.pins, L = [], not = unreadOf(r), S = r.secrets.finds, D = r.late.red;
+  L.push(`tip-check ${r.at.slice(0, 9)} against ${r.from.slice(0, 9)}: ${r.changed.length} changed files · ${red.length + P.finds.length + S.length + D.length ? `${red.length} table(s) and ${P.finds.length} pin(s) stale${S.length ? `, ${S.length} secret-shaped text(s)` : ''}${D.length ? `, ${D.length} answer(s) read before they come` : ''}` : not.n ? 'no find, but NOT READ WHOLE (the last line)' : 'CLEAN'} · ${(r.ms.all / 1000).toFixed(1)} s`);
   L.push(`never read here, so no gate: ${NEVER}`);
   if (red.length) L.push('A · THE TABLES (the suite\'s own line):', ...red.flatMap((x) => [x.line, ...(x.more || [])].slice(0, 12).map((l) => `  ${x.suite} ${clip(l, 520)}`)));
   if (P.finds.length) L.push('B · THE PINS (a text or a pattern a suite holds of a changed file):', ...P.finds.slice(0, most).map((x) => `  ${x.suite}:${x.line} holds ${clip(x.what, 150)} — ${x.file}: ${x.was} → ${x.now}${x.now ? (typeof x.use === 'object' ? ` (it counts them: ${x.use.op} ${x.use.n - x.use.plus})` : ' (it must stand once)') : ''}`), ...(P.finds.length > most ? [`  … and ${P.finds.length - most} more`] : []));
   if (S.length) L.push(`S · THE SECRETS (what the push guard refuses; the first commit that holds one is where it is taken out; ${FIXTURE_RULE}):`, ...S.slice(0, most).map((x) => `  ${x.rule} ${x.file}:${x.line}${x.commit ? ` (commit ${x.commit.slice(0, 9)})` : ''} ${x.d} → ${x.snippet}`), ...(S.length > most ? [`  … and ${S.length - most} more`] : []));
+  const later = (x) => `${x.file}:${x.line} ${x.name}(…) ${clip(x.kind, 60)}`, whose = (x) => `${x.of}${x.by && x.by !== x.name ? `, which hands on ${x.by}` : ''}`;
+  if (D.length) L.push('D · ANSWERS READ BEFORE THEY COME (the function answers later since this range, and the call reads its answer in place: an await; a line that holds the promise on purpose says «// late-replies: kept»):', ...D.slice(0, most).map((x) => `  ${later(x)} — ${whose(x)}`), ...(D.length > most ? [`  … and ${D.length - most} more`] : []));
   const absent = unread.filter((x) => x.why === UNSAID || x.why === NO_SUITE), dumb = unread.filter((x) => !absent.includes(x));
   if (dumb.length) L.push('C · CHECKS WITHOUT A READING:', ...dumb.map((x) => `  ${x.suite} «${clip(x.words, 60)}»: ${clip(x.why, 200)}`));
   if (absent.length) L.push(clip(`not in that tree (it is older than this table): ${absent.map((x) => `${x.suite} «${x.words}»`).join(', ')}`, 400));
   if (r.first.length) L.push(`RUN FIRST (a hint, no verdict): ${r.first.slice(0, 8).map((x) => `${x.suite} («${clip(x.word, 40)}», ${x.file})`).join(', ')}${r.first.length > 8 ? `, and ${r.first.length - 8} more` : ''} — each searches the source for a word this diff brings into that file or takes out of it`);
+  if (r.late.eye.length) {
+    const g = new Map(); for (const x of r.late.eye) { const k = `${x.name} of ${x.of} (${EYE[x.why]})`; g.set(k, [...(g.get(k) || []), `${x.file}:${x.line} ${clip(x.kind, 40)}`]); }
+    L.push(`BY EYE (a hint, no verdict; read in place, and a function of that name answers later since this range): ${[...g].slice(0, 5).map(([k, at]) => `${k} at ${at.slice(0, 3).join(', ')}${at.length > 3 ? ` and ${at.length - 3} more` : ''}`).join('; ')}${g.size > 5 ? `; and ${g.size - 5} more name(s)` : ''}`);
+  }
   L.push(`read: the pins of ${P.read} scripts on ${P.files} changed files, ${green.length + red.length + same.length} checks of ${new Set(r.tables.filter((x) => x.said).map((x) => x.suite)).size} suites (${same.length} hold the same over the changed files as at the base, ${green.length + red.length} read over the whole tree)${not.n ? '' : ' · no gate: what the second line names is not read here, nor what only two units together break (a table, a count or a name both of them touch: that shows where they are joined)'}`);
   if (not.n) L.push(`NOT READ: ${not.n} — ${not.said}${P.left.length || unread.some((x) => x.why === LATE) ? ` — a longer bound reads them: --most=${Math.max(900, r.most * 3)}` : ''}`);
   return L.join('\n');
