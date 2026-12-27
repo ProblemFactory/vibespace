@@ -178,8 +178,8 @@ function create({ activeSessions, standing = () => require('./window-standing.js
     for (const [id, s] of activeSessions) { if (!here(s)) continue; known.add(id); const k = of(s); if (!k.seen) { k.seen = true; fresh.push([id, s]); } else if (k.wait && !k.torn) judge(id, s); }
     if (fresh.length) { strangers.clear(); arm(); inTurn(() => lookAll(fresh)); }
     for (const it of itemsOf(T.KEY)) {   // whose window is gone; or whose window waits no more (a person opened it again after its end)
-      const id = it.action && it.action.sessionId, s = activeSessions.get(id), k = s && KEPT.get(s); if (it.status !== 'open' || !id) continue;
-      if (!activeSessions.has(id) ? known.has(id) || !young : k && k.met && !k.torn && !k.wait) takeBack([it], s ? 'went-on' : 'ended');
+      const sid = it.action && it.action.sessionId, s = activeSessions.get(sid), k = s && KEPT.get(s); if (it.status !== 'open' || !sid) continue;
+      if (!activeSessions.has(sid) ? known.has(sid) || !young : k && k.met && !k.torn && !k.wait) takeBack([it], s ? 'went-on' : 'ended');
     }
     for (const id of known) if (!activeSessions.has(id)) known.delete(id);
   }
