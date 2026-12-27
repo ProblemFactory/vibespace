@@ -127,7 +127,7 @@ function livenessReader({ liveSessions = () => [], readUserState = () => ({}), c
   return reader;
 }
 
-function create({ indexSteps = false, app, dataDir, lineageOf = null, groupsNow = null, bcastAll = () => {}, now = () => Date.now(), env = process.env, integrations = null, userTodos = null, deliver = null, serverSetting = () => undefined, liveSessions = () => [], rosterFingerprint = null, rosterRead = null, teamOf = () => null, teamsNow = () => [], sweepGapMs = 5000, transcriptIndex = null, readUserState = () => ({}), convIndex = () => null, groupSetting = () => 'none', authEnabled = () => false, publicUrl = () => null, getMounts = () => null, sessions = () => null, sessionMeta = () => null, onGroupsPending = () => {}, decisionEngine = null, serverNotice = null, bootStep = null } = {}) {   // serverNotice: r5809 — a call under the hour is shown
+function create({ indexSteps = false, app, dataDir, lineageOf = null, groupsNow = null, bcastAll = () => {}, now = () => Date.now(), env = process.env, integrations = null, userTodos = null, deliver = null, serverSetting = () => undefined, liveSessions = () => [], rosterFingerprint = null, rosterRead = null, teamOf = () => null, teamsNow = () => [], leadNow = () => null, memberKey = () => null, startMember = null, sweepGapMs = 5000, transcriptIndex = null, readUserState = () => ({}), convIndex = () => null, groupSetting = () => 'none', authEnabled = () => false, publicUrl = () => null, getMounts = () => null, sessions = () => null, sessionMeta = () => null, onGroupsPending = () => {}, decisionEngine = null, serverNotice = null, bootStep = null } = {}) {   // serverNotice: r5809 — a call under the hour is shown
   if (!app) throw new Error('channels-wiring: app is required');
   if (!dataDir) throw new Error('channels-wiring: dataDir is required');
   // lane roster-per-pass: THE live roster, built ONCE per pass for every reader below — the channels engine (access,
@@ -196,7 +196,8 @@ function create({ indexSteps = false, app, dataDir, lineageOf = null, groupsNow 
     for (const s of live.values()) { try { N.redactGroupCards(s, keys, RCm.CLEARED_TEXT); } catch (e) { console.warn('[groups] a group card was not re-worded:', e && e.message); } }
   };
   const liveness = livenessReader({ liveSessions, readUserState, convIndex, metaDir: require('path').join(dataDir, 'session-meta'), transcriptIndex });   // transcriptIndex: a drill's own trees (null = the hub's)
-  const groups = createGroups({ store: channels.store, dataDir, deliver, idChanges: require('./id-changes-store.js').installed(), broadcast: (msg) => bcastAll(msg), now, roster: liveSessions, groupSetting, teamOf, teamsNow, onPending: onGroupsPending, onCleared: onGroupCardsCleared, liveness, userTodos });
+  const savedName = (cid) => { const k = memberKey(cid); if (!k) return null; try { const l = (readUserState() || {}).customNames || {}; return l[k] || l[cid] || null; } catch { return null; } };   // row B-5418
+  const groups = createGroups({ store: channels.store, dataDir, deliver, idChanges: require('./id-changes-store.js').installed(), broadcast: (msg) => bcastAll(msg), now, roster: liveSessions, groupSetting, teamOf, teamsNow, leadNow, memberKey, savedName, startMember, onPending: onGroupsPending, onCleared: onGroupCardsCleared, liveness, userTodos });
   SEARCH.setClearedSource((gid, o) => groups.clearedCopies(gid, o), () => groups.clearedCopiesAsync());   // B-b291: what a starting index worker is handed (store-backed: the log + the cleared index; at a start, read off the loop)
   // the archive / boot door: ONE sweep at a time, a write during a sweep re-runs it once after — and (lane roster-per-pass)
   // WRITES DO NOT QUEUE SWEEPS: a sweep starts no sooner than `sweepGapMs` (5 s) after the last one ENDED. A write after a
@@ -282,7 +283,7 @@ function create({ indexSteps = false, app, dataDir, lineageOf = null, groupsNow 
   // row B-5418: THE ROOMS OF THE TEAMS follow behind each change of a Task Group, and at the start: once for all that changed in one turn, and in the next one, so whatever else hangs on that change (a
   // conversation that goes on under another id) has been told first
   let roomsAsked = false;
-  const roomsFollow = () => { if (roomsAsked) return; roomsAsked = true; setImmediate(() => { roomsAsked = false; Promise.resolve().then(() => groups.settleRooms()).catch((e) => console.warn(`[groups] the teams' rooms were not settled (${(e && (e.code || e.name)) || 'error'})`)); }); };
+  const roomsFollow = () => { if (roomsAsked) return; roomsAsked = true; setImmediate(() => { roomsAsked = false; Promise.resolve().then(() => groups.settleRooms()).then(() => groups.noteRoster()).catch((e) => console.warn(`[groups] the teams' rooms were not settled (${(e && (e.code || e.name)) || 'error'})`)); }); };
   roomsFollow();
   // B-43bc cure: rosterChanged (the Task Groups' change signal — a read that landed among them) also re-judges the channels
   // engine's KEPT deliveries (membershipChanged → heldPass), and the words the stash's gate kept (row B-96a4: rejudgeKept — the strip is drawn again)

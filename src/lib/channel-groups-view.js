@@ -214,7 +214,7 @@ export function wakeCount(r) {
   const kept = refused.filter((x) => x && x.parked), asked = kept.filter((x) => x.refused === 'asking').length;   // row B-8656: `asked`, kept until that member's machine has said which conversation its terminal runs
   const account = kept.filter((x) => x.refused === 'spend').length;   // B-54e3 c3a: `account`, kept until a turn nobody typed can start on that member's account
   const late = kept.filter((x) => x.refused === 'log-late').length, lost = refused.filter((x) => x && !x.parked && x.never).length;   // `lost`: that member's next turn does not get it either (it left, or muted the group)
-  return { woke: woke.length - into - riding, into, queued: n(r && r.queued), refused: refused.length - kept.length - lost, paced: kept.length - asked - account - late, later: n(r && r.later), ...(riding ? { riding } : {}), ...(late ? { late } : {}), ...(lost ? { lost } : {}), ...(asked ? { asked } : {}), ...(account ? { account } : {}) };
+  return { woke: woke.length - into - riding, into, queued: n(r && r.queued), refused: refused.length - kept.length - lost, paced: kept.length - asked - account - late, later: n(r && r.later), ...(riding ? { riding } : {}), ...(late ? { late } : {}), ...(lost ? { lost } : {}), ...(asked ? { asked } : {}), ...(account ? { account } : {}), ...(n(r && r.starting) ? { starting: n(r.starting) } : {}) };   // `starting`: a stopped member of a team, started by it (row B-5418)
 }
 
 /** The panel's secondary sections, persisted in user state
@@ -320,7 +320,8 @@ export function accountsPartFold({ held = null, folds = [], stands = true } = {}
  * Who a message the OWNER is about to send would wake — the D2 table the
  * engine's `wakeVerdict` applies to a message record, asked of the draft:
  * mute → never; an @mention → yes; notify `always` → yes; next-turn / mention
- * without the @ → no (the next report). The mention rule is the model's own
+ * without the @ → no (the next report); in a group of a team, where nobody is named, whoever takes it (the view's
+ * `taker`: the model's takerOf, asked by the hub, which knows who leads) → yes. The mention rule is the model's own
  * `mentionsIn` over the members' display names, so the preview and the server
  * cannot disagree about what an @ is. Returns `[{member, name, why}]`.
  */
@@ -328,10 +329,11 @@ export function wakePreview(group, text, { picked = [] } = {}) {
   if (!group || group.archivedAt || !String(text || '').trim()) return [];
   const members = (group.members || []).map((m) => ({ member: m.member, name: m.name || null, notify: m.notify }));
   const named = new Set(scanAts(text, members, { explicit: picked }).mentions.map((x) => x.id));
-  const out = [];
+  const taker = named.size ? null : group.taker || null, out = [];
   for (const m of members) {
     if (m.member === OWNER || m.notify === 'mute') continue;
     if (named.has(m.member)) out.push({ member: m.member, name: m.name || m.member, why: 'mention' });
+    else if (m.member === taker) out.push({ member: m.member, name: m.name || m.member, why: 'taker' });
     else if (m.notify === 'always') out.push({ member: m.member, name: m.name || m.member, why: 'always' });
   }
   return out;

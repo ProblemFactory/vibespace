@@ -24,6 +24,7 @@ import * as chanCaps from '../channel-caps.js';
 import * as P from '../channel-policy.js';
 import * as F from '../channel-filter.js';
 import { wakeCount, DELIVERY_STATES } from './channel-groups-view.js';
+import { noticeWords } from './notice-words.js';
 
 // THE VALIDATOR'S REFUSALS IN WORDS (hotfix 2026-09-26 — the owner's toast
 // "请求被拒绝: mode 'filtered' needs a filterId"): an assignment / filter /
@@ -452,11 +453,12 @@ export function notifyModeText(mode) {
 export function wakeEchoText(r) {
   const w = wakeCount(r);
   const parts = [];
-  if (w.woke || (!w.into && !w.queued && !w.riding)) parts.push(w.woke ? t('woke {n} agent(s) = {n} billed turn(s)', { n: w.woke }) : t('woke nobody — no billed turn'));
+  if (w.woke || (!w.into && !w.queued && !w.riding && !w.starting)) parts.push(w.woke ? t('woke {n} agent(s) = {n} billed turn(s)', { n: w.woke }) : t('woke nobody — no billed turn'));
   // lane queued-is-not-woke: a hand-in to a running turn is billed; a queued one waits, its unit reserved — never «no billed turn»
   if (w.into) parts.push(t('{n} handed into a running turn = {n} billed turn(s)', { n: w.into }));
   if (w.queued) parts.push(t('{n} waiting behind a running turn — billed when a turn carries it', { n: w.queued }));
   if (w.riding) parts.push(t('{n} on its way already with another message — no turn started for it', { n: w.riding }));
+  if (w.starting) parts.push(t('{n} being started — the message goes to them as soon as they run', { n: w.starting }));   // row B-5418
   if (w.refused) parts.push(t('{n} wake(s) not sent (not billed — they get it next turn)', { n: w.refused }));
   if (w.lost) parts.push(t('{n} wake(s) not sent (not billed — the message does not reach them)', { n: w.lost }));
   if (w.paced) parts.push(t('{n} wake(s) held by the wake pace — sent when the window ends', { n: w.paced }));
@@ -481,7 +483,8 @@ export function deliveryRowText(row, { t = tDevice, time = hhmmLocal } = {}) {
   const name = String(row.name || '');
   switch (row.state) {
     // lane pair-group-fate: a stopped addressee still waits (a resume delivers it); an ended one is said, never "waiting"
-    case 'waiting': return row.stopped ? t('{name} is stopped — delivered when it resumes', { name }) : t('Waiting for {name}\'s next turn', { name });
+    case 'waiting': if (row.start) return row.start.state === 'starting' ? t('Starting {name}…', { name }) : noticeWords({ i18n: row.start.say, text: '' }, t);   // row B-5418: what the person wrote starts it, or did not (src/server/room-starts.js)
+      return row.stopped ? t('{name} is stopped — delivered when it resumes', { name }) : t('Waiting for {name}\'s next turn', { name });
     // lane queued-is-not-woke (law 1): its wake waits in the addressee's queue behind a RUNNING turn — never «read» before a turn carries it
     case 'queued': return Number.isFinite(row.since) ? t('Waiting for {name}\'s current turn (running since {time})', { name, time: time(row.since) }) : t('Waiting for {name}\'s current turn', { name });
     case 'undeliverable': return row.why === 'dropped' && row.maybe ? t('Not known whether {name} read it: it was lost sight of on the way. It is not sent again by itself', { name }) : row.why === 'dropped' ? t('Not delivered — the copy for {name} was dropped before a turn read it; send it again', { name }) : row.why === 'gone' ? t('Not delivered — {name}\'s conversation is gone', { name }) : Number.isFinite(row.at) ? t('Not delivered — {name}\'s conversation was archived {when}', { name, when: dateOf(row.at, { words: true }) }) : t('Not delivered — {name}\'s conversation was archived', { name });

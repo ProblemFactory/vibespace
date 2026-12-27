@@ -73,6 +73,7 @@ const crypto = require('crypto');
 const { isPress } = require('../write-origin.js');   // lane owner-press-attended r2: the owner's wake is attended only on its door's press
 const OF = require('./owner-facts.js'); // lane agent-context-owner-facts (B-7960): a time the owner or an agent reads is in the owner's zone, named
 const G = require('../channel-groups.js');
+const STARTS = require('./room-starts.js');   // row B-5418: a stopped member is started by what the person writes to it in a group of its team
 const ROOM = require('../team-room.js');   // PURE (row B-5418): the room of a team, whose members are the team's
 const TALK = require('../team-talk.js');   // PURE (row B-5418): how much the members of a team write to each other
 const GC = require('../group-card.js');
@@ -175,6 +176,10 @@ function create({
   userTodos = null,
   idChanges = null,   // row B-f2a0: the list of the conversations' changed ids (src/server/id-changes-store.js)
   teamsNow = () => [],   // row B-5418: every team there is, for their rooms → [{ id, title, away, members: [conversation id] }] | null while the Task Groups are not read
+  leadNow = () => null,   // row B-5418: (team) → the conversation that leads it | null; memberKey: (conversation id) → its session key in its team | null (src/server/team-facts.js)
+  memberKey = () => null,
+  savedName = () => null,   // row B-5418: (conversation id) → what the person called that member of a team | null; asked for one that is stopped
+  startMember = null,   // row B-5418: (session key, name) → started, and its agent takes messages (src/server/room-starts.js roadOver); null: nobody is started
   teamOf = () => null,   // row B-5418: the living team a conversation is of (the Task Groups' store), for the counts of who writes to whom in it (src/team-talk.js)
 } = {}) {
   if (!store || !store.groups) throw new Error('groups-engine: a channel store with the groups family is required');
@@ -286,6 +291,7 @@ function create({
     const r = String(ref || '').trim();
     if (!r) return { ok: false, code: 'bad-member', error: 'an empty member reference' };
     const hits = live().filter((s) => s.cid === r || (s.name && s.name === r));
+    if (!hits.length && by === G.OWNER && G.isCid(r) && teamAt(r)) return { ok: true, cid: r, name: calledNow(r) || null };   // row B-5418: the person takes a stopped member of a team into a group too; what is written there starts it
     const ok = hits.filter((s) => s.cid !== by && msgAcl.canMessage(reach(by, s.cid)));
     if (hits.some((s) => s.cid === by) && !ok.length) return { ok: false, code: 'self', error: 'that is this session' };
     if (!ok.length) return uniform(r);
@@ -356,12 +362,12 @@ function create({
     return {
       // verify r1 F3 (lane peer-census): the name leaves the store through the belt — a group named before the line
       // rule (or by any writer that skipped cleanName) is judged on its way out, like every member name (displayName)
-      id: g.id, name: agentText(g.name, { kind: 'line', max: G.NAME_MAX * 4 }), ...(g.team ? { team: g.team } : {}), ...(typeof g.person === 'boolean' ? { person: g.person } : {}), pair: g.pair ? g.pair.slice() : null, createdBy: g.createdBy, createdAt: g.createdAt,
+      id: g.id, name: agentText(g.name, { kind: 'line', max: G.NAME_MAX * 4 }), ...(g.team ? { team: g.team } : {}), ...(typeof g.person === 'boolean' ? { person: g.person } : {}), ...(G.ofOneTeam(g) ? { taker: takerIn(g) } : {}), pair: g.pair ? g.pair.slice() : null, createdBy: g.createdBy, createdAt: g.createdAt,
       archivedAt: g.archivedAt || null, lastAt: g.lastAt || g.createdAt, lastText: g.lastText || '', lastRaw: g.lastRaw || null, lastCleared: !!g.lastCleared, // lastCleared: the last line IS the cleared sentence (a client words it)
       // lane group-pending (2026-10-01): the member's report MARKER rides the view — the window's line under every
       // message ("waiting for beta's next turn" / "read by beta") and the CLI's trailing clause are judged off it
       // (PURE G.deliveryOf); it was a private fact before, so a message handed over looked exactly like one waiting
-      members: g.members.map((m) => ({ member: m.member, name: displayName(g, m.member), notify: m.notify, joinedAt: m.joinedAt, invitedBy: m.invitedBy, live: !!sessionOf(m.member), ended: endedOf(m.member), ...(G.wasOf(m).length ? { was: m.was.slice(), wasAt: m.wasAt.slice() } : {}), ...(m.had ? { had: m.had.map((x) => x.slice()) } : {}), ...(Array.isArray(m.queued) && m.queued.length ? { queued: m.queued.map((q) => ({ ...q })) } : {}), reportedUpTo: Number.isFinite(m.reportedUpTo) ? m.reportedUpTo : null, reportedAt: Number.isFinite(m.reportedAt) ? m.reportedAt : null })),
+      members: g.members.map((m) => ({ member: m.member, name: displayName(g, m.member), notify: m.notify, joinedAt: m.joinedAt, invitedBy: m.invitedBy, live: !!sessionOf(m.member), ended: endedOf(m.member), ...(G.wasOf(m).length ? { was: m.was.slice(), wasAt: m.wasAt.slice() } : {}), ...(m.had ? { had: m.had.map((x) => x.slice()) } : {}), ...(Array.isArray(m.queued) && m.queued.length ? { queued: m.queued.map((q) => ({ ...q })) } : {}), reportedUpTo: Number.isFinite(m.reportedUpTo) ? m.reportedUpTo : null, reportedAt: Number.isFinite(m.reportedAt) ? m.reportedAt : null, ...startOf(g, m.member) })),
       // lane pair-group-fate: a pair closed because its other member ended; B-eba8: the awaits' states (read's clause, the window's line)
       closed: g.closed ? { member: g.closed.member, why: g.closed.why, at: g.closed.at } : null,
       awaits: g.awaits && typeof g.awaits === 'object' ? JSON.parse(JSON.stringify(g.awaits)) : {},
@@ -442,6 +448,11 @@ function create({
    *  count for the owner. Agents read `listFor` (their own counts). */
   /** row B-5418: are these conversations all of one living team? What they make among themselves is theirs (the model's `person`); nobody can say: no, and the person is in it as in every group */
   const amongTeam = (ids) => { let t = null; try { t = ids.length > 1 ? teamOf(ids[0]) : null; return !!t && ids.every((c) => teamOf(c) === t); } catch { return false; } };
+  /** …and who takes what the person writes in this one naming nobody (the model's takerOf), as its team stands now */
+  const takerIn = (g) => { if (!G.ofOneTeam(g)) return null; let lead = null; try { lead = leadNow(g.team || teamOf(((g.members || [])[0] || {}).member)); } catch { /* nobody can say who leads: whoever made it takes it, or nobody */ } return G.takerOf(g, lead); };
+  const roomStarts = STARTS.create({ startMember, changed: (gid) => announce([gid], null, null, { pending: false }), notice: (m) => broadcast(m), now, log: (m) => (log.info || log.log || (() => {})).call(log, m) });
+  /** what stands of such a start, on the member's row: told while it is not running, or runs and was not told */
+  const startOf = (g, cid) => { const s = roomStarts.of(g.id, cid); return s && (s.state === 'starting' || s.started || !sessionOf(cid)) ? { start: s } : {}; };
   const list = () => inPass(() => Object.values(all()).map((g) => ({ ...view(g), unread: ownerUnread(g) })).sort((a, b) => (b.lastAt || 0) - (a.lastAt || 0)));
   const pendingChanged = () => { try { onPending(); } catch (e) { log.warn && log.warn('[groups] pending hook failed:', e && e.message); } };
   // the .197 integration (redact × group-report-card): ONE options shape carries both lanes' third parameters — the
@@ -471,7 +482,7 @@ function create({
    *  signature moved (one dirty signal, one computation; nothing moved ⇒
    *  nothing sent). */
   const rosterSig = new Map();   // gid → "cid=name:live|…" as last announced
-  const sigOfView = (v) => (v.members || []).map((m) => `${m.member}=${m.name}:${m.live ? 1 : 0}`).join('|');
+  const sigOfView = (v) => (v.members || []).map((m) => `${m.member}=${m.name}:${m.live ? 1 : 0}`).join('|') + (v.taker === undefined ? '' : `>${v.taker || ''}`);
   function noteRoster() { return inPass(() => noteRosterNow()); }
   function noteRosterNow() {
     const names = new Map(live().map((s) => [s.cid, s]));
@@ -481,7 +492,7 @@ function create({
         const s = names.get(m.member);
         const name = s && s.name ? (G.cleanName(s.name) || m.member.slice(0, 8)) : ((m.name) || m.member.slice(0, 8));
         return `${m.member}=${name}:${s ? 1 : 0}`;
-      }).join('|');
+      }).join('|') + (G.ofOneTeam(g) ? `>${takerIn(g) || ''}` : '');   // row B-5418: another leads, so another takes what the person writes there
       if (rosterSig.get(g.id) !== sig) changed.push(g.id);
     }
     if (changed.length) announce(changed, null, null, { pending: false });   // names / liveness only: nothing waiting moved (and this runs FROM the session list's broadcast — never a re-publish loop)
@@ -776,6 +787,7 @@ function create({
     mention: 'You were @mentioned',
     always: 'Your notify mode in this group is "always"',
     invite: 'You were just added to this group',
+    taker: 'The user wrote here and named nobody: it is yours to take',
   };
   /** WHAT A WAKE'S CARD SAYS (lane peer-card-sender, B-9fd6): the message that woke it — and when the report carried
    *  SEVERAL messages, every one the agent was shown, each sender named in the head (≤ 3 + "and N more", PURE
@@ -1495,7 +1507,7 @@ function create({
    *  end (lane paced-wake-retry, `parkPaced`); only a refusal that names no wait
    *  leaves the message to that member's next report. */
   async function wakeAll(gid, rec, candidates, mayWake = null, { pressed = null, jump = null, jumpFor = null, since = tails.now() } = {}) {
-    const woke = [], refused = [], later = [], queued = [];
+    const woke = [], refused = [], later = [], queued = [], starting = [];
     let jumped = null;   // B-60a0: the ONE target's jump outcome (a jump names one agent: sendToAgent's own `to`)
     const waitsWhy = new Map();   // a refused stopped member → why its wake only waits (piece 7)
     const g0 = getGroup(gid);
@@ -1510,6 +1522,7 @@ function create({
         if (handed) later.push({ member: m, name });
         continue;
       }   // verify r1 D3: never promise a `mention` member a next turn it is not handed (B-a354)
+      if (startsFor(gid, m, rec, v.why, { pressed, joins: true })) { starting.push({ member: m, name, why: v.why }); continue; }   // row B-5418: it is being started already, for the message before
       const pace = typeof mayWake === 'function' ? mayWake(m) : true;   // reserves the pace slot when it grants
       if (pace !== true && jump && m === jumpFor) {   // B-60a0: the route reserved this slot before its post — a jump is never parked as a plain wake
         jumped = { level: jump, outcome: 'refused', code: 'paced' };
@@ -1532,6 +1545,7 @@ function create({
       if (r.ok && r.queued && !r.rides) queued.push({ member: m, name, why: v.why, lane: r.lane, since: r.since });   // law 1: behind its running turn
       else if (r.ok) woke.push({ member: m, name, why: v.why, lane: r.lane, ...(r.intoTurn ? { intoTurn: true } : {}), ...(r.rides ? { rides: r.rides } : {}), ...(r.unsure ? { unsure: true } : {}) });   // `rides`: on its way with another frame already, no turn of its own (`unsure`: with no answer yet)
       else {
+        if (r.notRunning && startsFor(gid, m, rec, v.why, { pressed })) { starting.push({ member: m, name, why: v.why }); continue; }   // (its pace slot stays: the turn is on its way)
         // piece 7: a stopped member a wake names alone is OWED a resume — its pace slot is KEPT (the owed wake is the billed
         // turn) and the sender holds «being resumed» (`parked`: the CLI's «held (not billed yet)» line)
         const kept = jump && m === jumpFor ? null : parkAsking(gid, m, rec, v.why, r);   // (a jump is never kept as a plain wake)
@@ -1553,7 +1567,13 @@ function create({
     // ended; it rides their next turn»)
     const fanned = [...waitsWhy].filter(([, c]) => c === 'fan_out').length;
     for (const [x, c] of waitsWhy) if (c === 'fan_out') x.reason = `${x.reason} — ${DW.senderWords(c, { count: fanned })}`;
-    return { woke, refused, later, queued, ...(jumped ? { jump: jumped } : {}) };
+    return { woke, refused, later, queued, ...(starting.length ? { starting } : {}), ...(jumped ? { jump: jumped } : {}) };
+  }
+  /** ROW B-5418: WHO IS STOPPED IS STARTED BY WHAT THE PERSON WRITES TO IT in a group of its team (src/server/room-starts.js) → true: its start is under way, and this message goes to it then. A message alone: whoever is taken into a group is not started
+   *  by it. An archived one is not, nor one whose conversation is gone. `joins`: only where a start of it is under way in this group */
+  function startsFor(gid, member, rec, why, { pressed = null, joins = false } = {}) {
+    const g = getGroup(gid); if (!G.ofOneTeam(g) || !isMessage(rec) || !(rec.author && rec.author.id === G.OWNER) || !isPress(pressed) || (joins ? !roomStarts.starting(gid, member) : livenessNow(member).state !== 'stopped')) return false;
+    return roomStarts.ask({ gid, member, key: memberKey(member), name: displayName(g, member) }, async () => { const is = getGroup(gid), m = G.memberNow(is, member, rec.at), row = G.deliveryOf(is, rec, { liveness: livenessNow }).find((d) => d.member === m); if (!row || row.state !== 'waiting') return { ok: true }; const r = await wakeOrPark(gid, m, rec, why, null, { pressed }); return r.parked ? { ok: true } : r; });   // (carried by the turn of the one before, or it left: nothing is owed; kept for a moment, as any wake may be: it is on its way)
   }
 
   // ── the verbs ────────────────────────────────────────────────────────────
@@ -1792,7 +1812,8 @@ function create({
       }
       if (wakeEveryone) for (const m of named) if (m.member !== from && !mentions.some((x) => x.id === m.member)) mentions.push({ id: m.member, name: m.name });
       mentions = mentions.filter((x) => x.id !== from);
-      const refusal = consentOf(consent, G.wakesPlanned(g, { author: { id: from }, mentions, raw: { kind: 'message' } }, g.members.map((m) => m.member).filter((m) => m !== from)));
+      const taker = from === G.OWNER && !mentions.length ? takerIn(g) : null, said = { kind: 'message', ...(taker ? { for: taker } : {}) };   // row B-5418: the person named nobody, in a group of a team
+      const refusal = consentOf(consent, G.wakesPlanned(g, { author: { id: from }, mentions, raw: said }, g.members.map((m) => m.member).filter((m) => m !== from)));
       // r3: the refusal CARRIES the view the count was made against (live
       // names), so the panel repaints before its next click instead of
       // counting against the names it drew (a renamed member = 409 for ever)
@@ -1801,7 +1822,7 @@ function create({
       if (cur) cur.name = displayName(g, from);   // refresh the snapshot the report prints when the session is gone
       // B-eba8: an AGENT asks to be woken by the first reply (the owner is woken by nothing — never an await)
       const asks = !!awaits && from !== G.OWNER;
-      rec = await appendIn(g, { author: from, text: words, mentions, raw: asks ? (at) => ({ kind: 'message', await: { by: from, at, until: at + G.AWAIT_MS } }) : { kind: 'message' } });
+      rec = await appendIn(g, { author: from, text: words, mentions, raw: asks ? (at) => ({ kind: 'message', await: { by: from, at, until: at + G.AWAIT_MS } }) : said });
       if (asks) { g.awaits = pruneAwaits(g.awaits, rec.at); g.awaits[rec.vendorId] = { ...rec.raw.await }; }
       countTalk(g, rec, mentions, handed);
       if (from === G.OWNER) { ownerSaw(gr, g); if (!G.personIn(g)) g.person = true; }   // whoever writes in it is in it
@@ -1818,7 +1839,7 @@ function create({
       w = await wakeAll(res.group.id, rec, others, mayWake, { pressed, since, ...(jump ? { jump, jumpFor } : {}) });
       aw = await awaitWakes(res.group.id, rec, w, mayWake, !!wakeEveryone, { pressed, since });
     } finally { for (const a of answers) answering.delete(a); }
-    return { ok: true, group: view(getGroup(res.group.id)), message: rec, masked, scrubbed, woke: w.woke, refused: w.refused, later: w.later, queued: w.queued, awaited: aw, ...(w.jump ? { jump: w.jump } : {}) };
+    return { ok: true, group: view(getGroup(res.group.id)), message: rec, masked, scrubbed, woke: w.woke, refused: w.refused, later: w.later, queued: w.queued, ...(w.starting ? { starting: w.starting } : {}), awaited: aw, ...(w.jump ? { jump: w.jump } : {}) };
   }
   /** row B-5418: one more of its kind between two of a team, in the group's own record and in this very write. A count that fails takes no message with it */
   function countTalk(g, rec, mentions, handed) {
@@ -1957,12 +1978,13 @@ function create({
    *  as its team has it. The teams are read in the turn that asks for the write: a conversation that went on under another id by then is moved first in that same write (followIds), so its row goes along and is
    *  neither closed nor opened anew. WHO LEFT IS SAID IN THE LOG, for a message's line reads there that somebody was gone (the model's departuresAfter); not twice: an archived one's end is said already.
    *  A member that came in is said nowhere, and nobody is woken by any of it */
+  const calledNow = (cid) => { const s = sessionOf(cid); return s ? s.name || null : savedName(cid); };
   async function settleRooms() {
-    const teams = teamsNow(); if (!teams || !ROOM.due(all(), teams, { at: now() }).length) return { rooms: [] };
+    const teams = teamsNow(); if (!teams || !inPass(() => ROOM.due(all(), teams, { at: now(), nameOf: calledNow })).length) return { rooms: [] };
     const rooms = [], recs = [];
     await store.groups.update(async (gr) => {
-      for (const x of ROOM.due(gr.groups, teams, { at: now() })) {
-        const s = ROOM.settled(x.room ? gr.groups[x.room] : null, x.to, { at: now(), make: () => { let id; do { id = G.newGroupId(rand()); } while (gr.groups[id]); return id; } }), g = s.group, was = gr.groups[g.id];
+      for (const x of ROOM.due(gr.groups, teams, { at: now(), nameOf: calledNow })) {
+        const s = ROOM.settled(x.room ? gr.groups[x.room] : null, x.to, { at: now(), nameOf: calledNow, make: () => { let id; do { id = G.newGroupId(rand()); } while (gr.groups[id]); return id; } }), g = s.group, was = gr.groups[g.id];
         gr.groups[g.id] = g; rooms.push(g.id); if (!was) ownerSaw(gr, g);
         for (const cid of s.left) {
           if (endedOf(cid)) continue;

@@ -309,7 +309,7 @@ function recordsNow(group, recs) {
     const now = (id) => (typeof id === 'string' ? nowIn(ids, id, r.at) : id), raw = r.raw && typeof r.raw === 'object' ? r.raw : null, out = {};
     if (r.author && now(r.author.id) !== r.author.id) out.author = { ...r.author, id: now(r.author.id) };
     if (Array.isArray(r.mentions) && r.mentions.some((x) => x && now(x.id) !== x.id)) out.mentions = r.mentions.map((x) => (x ? { ...x, id: now(x.id) } : x));
-    if (raw && (now(raw.by) !== raw.by || now(raw.member) !== raw.member || (raw.await && now(raw.await.by) !== raw.await.by))) out.raw = { ...raw, ...(raw.by === undefined ? {} : { by: now(raw.by) }), ...(raw.member === undefined ? {} : { member: now(raw.member) }), ...(raw.await ? { await: { ...raw.await, by: now(raw.await.by) } } : {}) };
+    if (raw && (now(raw.by) !== raw.by || now(raw.member) !== raw.member || now(raw.for) !== raw.for || (raw.await && now(raw.await.by) !== raw.await.by))) out.raw = { ...raw, ...(raw.by === undefined ? {} : { by: now(raw.by) }), ...(raw.member === undefined ? {} : { member: now(raw.member) }), ...(raw.for === undefined ? {} : { for: now(raw.for) }), ...(raw.await ? { await: { ...raw.await, by: now(raw.await.by) } } : {}) };
     return Object.keys(out).length ? { ...r, ...out } : r;
   });
 }
@@ -684,7 +684,16 @@ function reachesReport(group, member, rec) {
   if (m.notify !== 'mention') return true;
   const raw = rec.raw || {};
   if (raw.kind === 'invite' && raw.member === member) return true;
-  return mentionsMember(rec, member);
+  return mentionsMember(rec, member) || raw.for === member;   // (row B-5418: `for`, who takes it)
+}
+/** ROW B-5418: is it a group of ONE TEAM: the whole team's room, or one its members made among themselves */
+const ofOneTeam = (group) => !!group && (!!group.team || typeof group.person === 'boolean');
+/** …AND WHO TAKES WHAT THE PERSON WRITES THERE NAMING NOBODY (the owner's word, 主开发 r18284): in the whole team's room its lead; in one of its members' own whoever made it, else the lead if that one is in it. A muted member is woken by nothing, so it takes
+ *  nothing either. → a member | null: nobody is woken but whom every message wakes. It is written into the record (`raw.for`), for by the time somebody reads it another may lead */
+function takerOf(group, lead = null) {
+  if (!ofOneTeam(group)) return null;
+  const may = (id) => { const m = id ? memberOf(group, id) : null; return m && m.notify !== 'mute' ? m.member : null; };
+  return (group.team ? null : may(group.createdBy)) || may(lead);
 }
 
 /**
@@ -693,6 +702,7 @@ function reachesReport(group, member, rec) {
  *   the member's OWN invite record           → yes, unless the invite was quiet
  *   any other system record                  → no (it rides the next report)
  *   an @mention of the member                → yes (every mode but mute)
+ *   the person's, naming nobody, for it      → yes (every mode but mute; row B-5418: a team's groups alone, takerOf)
  *   notify always                            → yes
  *   notify next-turn / mention (unnamed)     → no
  * `why` names the rule, for the wake's lead line and the journal.
@@ -711,6 +721,7 @@ function wakeVerdict(group, member, msg) {
     return { wake: false, why: 'system' };
   }
   if ((msg.mentions || []).some((x) => x && x.id === member)) return { wake: true, why: 'mention' };
+  if (raw.for === member) return { wake: true, why: 'taker' };
   if (m.notify === 'always') return { wake: true, why: 'always' };
   return { wake: false, why: m.notify };
 }
@@ -863,7 +874,8 @@ function linePrefix(r, member = null, group = null) {
  *  never left to match a name in the words. Others by the group's current name (a rename shows the new one), at most
  *  three, then the count. '' when the message mentions nobody. */
 function mentionField(r, member, group) {
-  const ms = (r && Array.isArray(r.mentions) ? r.mentions : []).filter((x) => x && x.id);
+  const ms = (r && Array.isArray(r.mentions) ? r.mentions : []).filter((x) => x && x.id), taker = r && r.raw && r.raw.for;
+  if (!ms.length && taker) { const m = group && memberOf(group, taker); return taker === member ? ' [names nobody: yours to take]' : ` [names nobody: for ${piece((m && m.name) || taker, 80)}]`; }   // row B-5418: whoever else reads it knows that it is taken
   if (!ms.length) return '';
   const nm = (x) => { const m = group && memberOf(group, x.id); return piece((m && m.name) || x.name || x.id, 80); };
   const mine = member ? ms.filter((x) => x.id === member) : [];
@@ -1101,6 +1113,7 @@ function deliveryOf(group, rec, { log = [], liveness = null } = {}) {
     else if (dropped) { row.why = 'dropped'; row.at = Number.isFinite(q.droppedAt) ? q.droppedAt : null; if (q.maybe) row.maybe = true; }   // `maybe` (r18712): a jump of which nobody can say whether it ran
     if (state === 'queued') { row.at = Number.isFinite(q.at) ? q.at : null; row.since = Number.isFinite(q.since) ? q.since : null; }
     if (state === 'waiting' && lv && lv.state === 'stopped') row.stopped = true;
+    if (state === 'waiting' && m.start) row.start = m.start;   // row B-5418: what the person wrote there starts it (src/server/room-starts.js)
     out.push(row);
   }
   const departed = departuresAfter(recs, at, author);
@@ -1303,6 +1316,6 @@ module.exports = {
   WAKE_CONFIRM_ABOVE, WAKE_FLOOR_MS, SENDER_WAKES, SENDER_WINDOW_MS, PACE_SKEW_MS, JUMP_LEVELS,
   newGroupId, pairKey, cleanName, cleanText, isCid, isGroupId, memberOf, memberRow, validateGroup, makeGroup,
   TAKEN_MAX, TAKE_BACK_NO, SAW_MAX, spokenBy, sawRecord, sawAdd, frameMeets, readBeside, takenBackFrom, takenBackOf, takenBackJoin, takeBackVerdict, frameOthers, takenBackText, recordFor,   // B-0ec4: a message its sender took back
-  addMember, removeMember, setPerson, personIn, setNotify, rename, archive, mentionsIn, scanAts, atRefusal, codeSpans, foldCase, reachesReport, wakeVerdict, wakesPlanned, consentVerdict, reportFor, deliveryOf, reportWords,
+  addMember, removeMember, setPerson, personIn, setNotify, rename, archive, mentionsIn, scanAts, atRefusal, codeSpans, foldCase, reachesReport, ofOneTeam, takerOf, wakeVerdict, wakesPlanned, consentVerdict, reportFor, deliveryOf, reportWords,
   emptyPace, prunePace, paceFuture, paceVerdict, paceGrant, paceRefund, paceGoesOn, WAS_MAX, wasOf, memberNow, hadAlready, recordsNow, memberGoesOn, othersAgain,   // the last seven: row B-3a0a, a conversation goes on under another id
 };

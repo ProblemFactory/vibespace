@@ -650,6 +650,8 @@ const deliveryWake = require('./delivery-wake.js').create({ resumeLine, seams: d
   isPoolScope: (id) => { try { const a = getAccounts() && getAccounts().get(id); return !!(a && a.type === 'pooled'); } catch { return false; } },
   log: (m) => console.log(m) });
 if (deliver && typeof deliver.registerEndedWake === 'function') deliver.registerEndedWake(Object.assign((cid, entry) => deliveryWake.onEndedWake(cid, entry), { caseOf: (cid) => deliveryWake.owedCaseOf(cid), awayYet: (cid, on) => !!deliveryWakeSeams.runsAway(cid, on || null) }));
+// row B-5418: what the person writes to a stopped member of a team starts it, by a For-you reply's road and with this one's wait for its agent; never through the line above
+const startMember = require('./room-starts.js').roadOver({ reopen: (item, o) => deliveryWakeSeams.reopen(item, o), inboxOf: deliveryWakeSeams.inboxOf, factsOf: (key) => resumeFactsOf(key), log: (m) => console.log(m) });
 const endedGoesOn = require('./delivery-wake.js').wentOnOver(deliveryWakeSeams, (m) => console.log(m));
 require('./conversation-ops.js').provide({ endedGoesOn, runsAway: deliveryWakeSeams.runsAway, askAway: deliveryWakeSeams.askAway });   // (row B-7c5e: the last two for a person's press, src/ws-create.js) row B-f271: the same question, for the pool's own start (server.js getRestartRoad)
 // lane conversation-facts (majordomo piece 2): conversations.list's ONE builder — hoisted (lane login-request-card, majordomo piece
@@ -2398,7 +2400,7 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
       return browserLogins.mayUseFor(doorFacts).some((x) => x && x.ok === true && x.resource === String(name));
     };
   } catch (e) { console.warn('[may-use] the route could not be mounted — ' + (e && e.message)); }
-  return { rowName: (at) => rowNameFn(at), vault, vaultTotp, resumeRoad, endProposals, resumeLine, deliveryWakeSeams, settingHolds, decisionEngine, feedback, mounts, plugins, dialBridge, graduateHostToDial, createSessionMessages, pluginLoader, browserKeeper, bootBrowserKeeper: () => { bootBrowserKeeper(bootBrowserTrace); }, browserStream, browserHandback, browserTrace, browserKeys, browserDialogs,
+  return { rowName: (at) => rowNameFn(at), vault, vaultTotp, resumeRoad, endProposals, resumeLine, startMember, deliveryWakeSeams, settingHolds, decisionEngine, feedback, mounts, plugins, dialBridge, graduateHostToDial, createSessionMessages, pluginLoader, browserKeeper, bootBrowserKeeper: () => { bootBrowserKeeper(bootBrowserTrace); }, browserStream, browserHandback, browserTrace, browserKeys, browserDialogs,
     // lane engine-distribution (P4, §5.4): THE FLEET'S ENGINE PLUGIN at boot — ONE job after the listen, never on the boot path
     bootEngineDistribution: () => { if (!engineDistribution) return; engineDistribution.bootFleet().then((r) => { const line = engineDistribution.bootLine(r); if (line) console.log(line); }, (e) => console.warn(`[plugins] the fleet's engine plugin boot job failed — ${e && e.message}`)); } };
 }

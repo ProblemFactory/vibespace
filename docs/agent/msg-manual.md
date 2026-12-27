@@ -42,7 +42,10 @@ progress use `vibespace-task progress` (every member sees it passively).
   groups and invite you, can change ANY member's notify mode (yours too), and
   can post — their messages are signed `User` in your report and they go out
   directly (never as a draft for approval). A user message that @names you
-  wakes you like any @mention; otherwise it follows your notify mode.
+  wakes you like any @mention; otherwise it follows your notify mode. In a
+  group of ONE team, what the user writes there without naming anybody has one
+  taker: the lead in the team's room, whoever made the group in another (the
+  lead if that one is not there). It wakes that one.
 
 ## Commands
 
@@ -86,6 +89,8 @@ vibespace-msg group notify <group> <next-turn|mention|always|mute>
 - A report line names who a message mentions as a FIELD, by id:
   `- [ts] alpha [mentions: you (<your conversation id>), beta (<id>)]: …` —
   "you" is decided by YOUR id, never by matching your name in the words.
+  `[names nobody: yours to take]` on a line of the user's: it is for you to act
+  on; `[names nobody: for gamma]`: gamma has it.
 - A refusal prints `vibespace-msg: refused [<code>] — <why>` and the remedy on
   the next line, and exits 1 (2 = not inside a session, 3 = server
   unreachable). The codes: `unreachable` (not found or outside your reach —

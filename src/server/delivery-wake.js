@@ -36,6 +36,24 @@ const { itemsOf } = require('./delivery-wake-line.js');
 const SG = require('./spend-guard.js');   // the ledger's landing (B-574d)
 const BY = 'system:deliveries';   // the resume's actor in the activity log: «VibeSpace, by itself» (device-acts-dialog whoText) — never a person
 
+/** THE RESUMED SESSION'S INBOX, waited for before the hand-over (place-8, 主开发 2026-11-20 03:35Z): the reopen answers at
+ *  «created» — only the wrapper is spawned then — and a CLI answers to its inbox once it has STARTED (claude: its registry record
+ *  and socket). Asked through `inboxOf` (inboxOfOver: the ladder's own reachability) at a doubling step up to 1 s, bounded
+ *  by INBOX_WAIT_MS of steps waited. → {ok:true} | {ok:false, code, why}: `inbox_gone` (that session ended first), `no_mid_session`
+ *  (it runs, but its agent takes no message mid-session — the ladder's own words), `inbox_not_open` (the bound passed) */
+const openedOver = ({ inboxOf, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), log = () => { } }) => async (cid, sessionId) => {
+  let waited = 0, step = 100, unread = null;
+  for (;;) {
+    let v = null;
+    try { v = inboxOf(cid, sessionId); } catch (e) { v = null; if (!unread) { unread = String((e && e.message) || e).slice(0, 120); log(`[delivery-wake] ${cid}: its inbox could not be looked up (${unread}) — asked again until the bound`); } }
+    if (v && v.open) return { ok: true, waited, remote: v.remote === true };
+    if (v && v.gone) return { ok: false, code: 'inbox_gone', why: 'it ended before its agent opened its inbox' };
+    if (v && v.never) return { ok: false, code: 'no_mid_session', why: String(v.why || 'its agent takes no message mid-session') };
+    if (waited >= INBOX_WAIT_MS) return { ok: false, code: 'inbox_not_open', why: `its agent did not open its inbox within ${INBOX_WAIT_MS / 1000} s${unread ? ` (its inbox could not be looked up: ${unread})` : ''}` };
+    await sleep(step); waited += step; step = Math.min(step * 2, 1000);
+  }
+};   // (row B-5418: …and what the person writes to a stopped member of a team waits the same way, src/server/room-starts.js)
+
 function create({ resumeLine, seams, getStashHandover, spendGuard = null, identityOf = null, quotaVerdictFor = null, quotaVerdictAhead = null, usageCacheKeyFor = null, isPoolScope = () => false, jobGrantOf = () => false, noMemberOf = null, payerUnknownOf = null, now = () => Date.now(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), caseWaitMs = CASE_WAIT_MS, log = () => { } } = {}) {
   /** The facts object the guard and the pool engine read for an ENDED conversation: the fields a RESTORED session carries
    *  (boot-restore: `_accountId: meta.accountId`, `host`, `backend`) — read off the KEPT RECORD's meta, nothing invented. */
@@ -59,23 +77,7 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
 
   // the owed wakes whose start passed the line's bound (resume-line's code start_bound): their late rest records its own end
   const late = new WeakSet();
-  /** THE RESUMED SESSION'S INBOX, waited for before the hand-over (place-8, 主开发 2026-11-20 03:35Z): the reopen answers at
-   *  «created» — only the wrapper is spawned then — and a CLI answers to its inbox once it has STARTED (claude: its registry record
-   *  and socket). Asked through `seams.inboxOf` (inboxOfOver: the ladder's own reachability) at a doubling step up to 1 s, bounded
-   *  by INBOX_WAIT_MS of steps waited. → {ok:true} | {ok:false, code, why}: `inbox_gone` (that session ended first), `no_mid_session`
-   *  (it runs, but its agent takes no message mid-session — the ladder's own words), `inbox_not_open` (the bound passed) */
-  async function inboxOpened(cid, sessionId) {
-    let waited = 0, step = 100, unread = null;
-    for (;;) {
-      let v = null;
-      try { v = seams.inboxOf(cid, sessionId); } catch (e) { v = null; if (!unread) { unread = String((e && e.message) || e).slice(0, 120); log(`[delivery-wake] ${cid}: its inbox could not be looked up (${unread}) — asked again until the bound`); } }
-      if (v && v.open) return { ok: true, waited, remote: v.remote === true };
-      if (v && v.gone) return { ok: false, code: 'inbox_gone', why: 'it ended before its agent opened its inbox' };
-      if (v && v.never) return { ok: false, code: 'no_mid_session', why: String(v.why || 'its agent takes no message mid-session') };
-      if (waited >= INBOX_WAIT_MS) return { ok: false, code: 'inbox_not_open', why: `its agent did not open its inbox within ${INBOX_WAIT_MS / 1000} s${unread ? ` (its inbox could not be looked up: ${unread})` : ''}` };
-      await sleep(step); waited += step; step = Math.min(step * 2, 1000);
-    }
-  }
+  const inboxOpened = openedOver({ inboxOf: (...a) => seams.inboxOf(...a), sleep, log });
 
   /** THE CLAIM's answers that end a start before anything is posted — the line's start and the again road's (r10846), ONE text
    *  → null: claimed */
@@ -612,4 +614,4 @@ function carrierOver({ activeSessions = null, addressableId = null } = {}) {
     return null;
   };
 }
-module.exports = { create, automationVerbs, inboxOfOver, sessionStandsOver, goesOnHereOver, carrierOver, wentOnOver, sharedRegistryIds, INBOX_WAIT_MS };
+module.exports = { create, openedOver, automationVerbs, inboxOfOver, sessionStandsOver, goesOnHereOver, carrierOver, wentOnOver, sharedRegistryIds, INBOX_WAIT_MS };
