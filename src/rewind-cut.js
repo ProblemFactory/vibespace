@@ -179,35 +179,38 @@ function pressesAmong(records, known, { tail = false } = {}) {
 }
 
 // ── A REWIND MADE IN THE PROGRAM's OWN TERMINAL (row B-1c52) ──
-// WHAT IT LEAVES IN THE FILE (主开发 r18337, r18339, r18344, r18371: Claude Code 2.1.319 to 2.1.358, made-up conversations): at the press, nothing. The first row written after it, of whatever kind, hangs
-// (`parentUuid`) on the row before the message that was taken back, and right behind those first rows stands one row `last-prompt` with `explicit: true` and a leaf of zeros. Back to the VERY FIRST message: the
-// first row hangs on nothing at all; but in the program that wrote the conversation itself it hangs on the last row like any other, and the message says that it is the first turn again (`turnPosition.turnIndex`
-// 1, a count that goes on through a compaction, a resume and from a chat into a terminal; `promptIndex` does not: a chat counts none, so the first one typed behind it says 1). In a conversation written by one
-// program no other row hangs on another than the last one, but for the results of calls made side by side and the first row behind a rewind of ours; and nowhere else do the zeros stand: none behind a rewind of ours,
-// none behind a message sent while a turn runs.
-// SO IT IS A REWIND: a row on an older one than the last, with a message of the person's behind that one, or one on nothing or a message of the first turn with older messages above it; AND the zeros right behind.
-// By the first half alone none is: two programs that write one conversation (a terminal opened on it beside its window) hang on older rows too, and nobody took a word back; a compaction begins with a row on nothing.
-// WHERE TWO PROGRAMS WROTE INTO THE STRETCH, NOTHING IS STRUCK (主开发 r18375): which of the two took what back no row says. THE LAST row on an older one is the first one behind the press, whatever hung on an older one
-// before it. Each of those, with no zeros behind it, is the mark of a second program, and so is an answer that hangs above a message of the person's, and one on nothing that still waited when a row on an older one
-// came (two presses at one moment): one such between the kept row and the press, and both parts stand. So they do where the message taken back does not hang on the row that was kept.
-// NAMED: a program that goes back over rows behind which the other one wrote in a straight line leaves no mark, so that part is struck too; a list that begins in the middle knows the marks it was fed; back to the
-// very first message, in the program that wrote it, and then a command (no row of it counts) or a shell line (its output's row does, and is not asked): nothing forks and both parts stand, but where the other program
-// wrote behind this one's last row, that part is struck in their place; a rewind of a release that wrote no zeros is a mark like any other.
+// WHAT IT LEAVES IN THE FILE (主开发 r18337, r18339, r18344, r18371, r18411: Claude Code 2.1.319 to 2.1.358, made-up conversations): at the press, nothing. The first row written after it, of whatever kind, hangs
+// (`parentUuid`) on the row before the message that was taken back, and right behind those first rows stands one row `last-prompt` with `explicit: true` and a leaf of zeros. Back to the VERY FIRST message it
+// is the same where a row stands above that one, and in a conversation VibeSpace begins two do, the hook's of its start. Where none does, the first row hangs on nothing at all; but in the program that wrote
+// the conversation itself it hangs on the last row like any other. Each time the message says that it is the first turn again (`turnPosition.turnIndex` 1, a count that goes on through a compaction, a resume
+// and from a chat into a terminal; `promptIndex` does not: a chat counts none, so the first one typed behind it says 1). In a conversation written by one program no other row hangs on another than the last
+// one, but for the results of calls made side by side and the first row behind a rewind of ours; and nowhere else do the zeros stand: none behind a rewind of ours, none behind a message sent while a turn runs.
+// SO IT IS A REWIND: a row on an older one than the last, with a message of the person's behind that one, or one on nothing or a message of the first turn with older messages above it; AND the zeros right
+// behind. By the first half alone none is: two programs that write one conversation (a terminal opened on it beside its window) hang on older rows too, and nobody took a word back; a compaction begins with a
+// row on nothing.
+// WHERE TWO PROGRAMS WROTE INTO THE STRETCH, NOTHING IS STRUCK (主开发 r18375): which of the two took what back no row says. THE LAST row on an older one is the first one behind the press, whatever hung on an
+// older one before it. Each of those, with no zeros behind it, is the mark of a second program, and so is an answer that hangs above a message of the person's, and one on nothing that still waited when a row
+// on an older one came (two presses at one moment): one such between the kept row and the press, and both parts stand. So they do where the message taken back does not hang on the row that was kept, or says
+// that it is of a later turn and the first turn is what begins again.
+// NAMED: a program that goes back over rows behind which the other one wrote in a straight line leaves no mark, so that part is struck too; a list that begins in the middle knows the marks it was fed, and
+// shows no rewind to a first message that a row stood above; back to the very first message, no row above it, in the program that wrote it, and then a command (no row of it counts) or a shell line (its
+// output's row does, and is not asked): nothing forks and both parts stand, but where the other program wrote behind this one's last row, that part is struck in their place; a rewind of a release that wrote no
+// zeros is a mark like any other.
 const NO_LEAF = '00000000-0000-0000-0000-000000000000';
 const saysNoLeaf = (r) => !!r && r.type === 'last-prompt' && r.explicit === true && r.rewound !== true && r.leafUuid === NO_LEAF;
 /** what a user row may hold that no person said there: a command's or a shell line's output, a task's word, the mark of a Stop */
 const NOT_SAID = /^\s*(?:<(?:local-command-(?:stdout|stderr|caveat)|bash-(?:stdout|stderr)|task-notification)\b|\[Request interrupted by user)/;
-/** A RECORD AS A ROW OF THE CONVERSATION's CHAIN → { uuid, parent, answer: an answer's or a tool result's, said: a message, a command or a shell line of the person's, first: it begins the conversation (it hangs on
- *  nothing and is no compaction's, or it is a message that says it is of the first turn) },
+/** A RECORD AS A ROW OF THE CONVERSATION's CHAIN → { uuid, parent, answer: an answer's or a tool result's, said: a message, a command or a shell line of the person's, turn: the turn such a one says it is of (0: it
+ *  says none, as a shell line, a command and what an older release wrote), first: it begins the conversation (it hangs on nothing and is no compaction's, or it says that it is of the first turn) },
  *  or null: it has no id or no word of a parent (the output stream's have none), or it is a helper's */
 function chainRow(r) {
   if (!r || typeof r.uuid !== 'string' || !r.uuid || r.parentUuid === undefined || r.isSidechain || r.parent_tool_use_id) return null;
   const c = r.type === 'user' && r.message ? r.message.content : null, blocks = typeof c === 'string' ? [{ type: 'text', text: c }] : Array.isArray(c) ? c.filter(Boolean) : [];
   const result = blocks.some((b) => b.type === 'tool_result'), text = blocks.filter((b) => b.type === 'text').map((b) => b.text || '').join('');
   const said = r.type === 'user' && !result && !r.isMeta && !r.isSynthetic && !r.isCompactSummary && !r.isVisibleInTranscriptOnly && !r.wakeupSource && !(r.origin && r.origin.kind && r.origin.kind !== 'human')
-    && (text.trim() !== '' || blocks.some((b) => b.type === 'image')) && !NOT_SAID.test(text);
-  const parent = typeof r.parentUuid === 'string' && r.parentUuid ? r.parentUuid : null, turn = r.turnPosition;
-  return { uuid: r.uuid, parent, answer: r.type === 'assistant' || result, said, first: parent === null ? r.subtype !== 'compact_boundary' : said && !!turn && (turn.turnIndex ?? turn.promptIndex) === 1 };
+    && (text.trim() !== '' || blocks.some((b) => b.type === 'image' || b.type === 'document')) && !NOT_SAID.test(text);
+  const parent = typeof r.parentUuid === 'string' && r.parentUuid ? r.parentUuid : null, at = r.turnPosition, turn = (said && at && (at.turnIndex ?? at.promptIndex)) || 0;
+  return { uuid: r.uuid, parent, answer: r.type === 'assistant' || result, said, turn, first: parent === null ? r.subtype !== 'compact_boundary' : turn === 1 };
 }
 /** a cut of the chain's → the row our own rewind would have written. `behind` = the first row written after the press: by it alone the notice is named (src/message-manager.js recordKey), for what else a reader knows
  *  of the cut hangs on where it began to read */
@@ -249,31 +252,31 @@ class Chain {
     if (!at) this.above = tail && !(r.first && r.parent === null);
     if (!again) this._look(r, at);
     this._add(r.uuid);
-    if (r.said) this.said.push({ at, uuid: r.uuid, parent: r.parent, first: r.first });
+    if (r.said) this.said.push({ at, uuid: r.uuid, parent: r.parent, turn: r.turn });
     if (r.answer) this.wait = null;
     return null;
   }
   /** may this row be the first one written after a press? Then it waits for the zeros. Does it hang on an older one than the last? Then it is a second program's mark, until the zeros say otherwise */
   _look(r, at) {
     const from = this.above && !this._taken(0) ? null : -1;   // null: the conversation goes on above what was read, and no rewind took that part back yet
+    const root = this.wait ? this.wait.root : -1;             // the last row on nothing that waited till now: the other program's own press
     if (r.parent === null || r.parent === this.tip) {
-      if (!r.answer && r.first && at && (from === null || this.said.length) && this._find(r.uuid) < 0) this.wait = { row: r.uuid, at, from, kept: null };
+      if (!r.answer && r.first && (from === null || this.said.length) && this._find(r.uuid) < 0) this.wait = { row: r.uuid, at, from, kept: null, root: r.parent === null ? at : root };
       return;
     }
     const i = this._find(r.parent);   // -1: it hangs on a row above what was read. With the zeros behind it, all that was read above it went
-    if (i < 0 && !(at && this.above)) return;
+    if (i < 0 && !this.above) return;
     if (r.answer && !this._behind(i)) return;   // the result of a call made beside others
     if (this._standsLast(i) || this._find(r.uuid) >= 0) return;
     this.marks.push(at);
-    const w = this.wait, root = !w ? -1 : w.kept === null ? w.at : w.root;   // (`root`: one on nothing that waited till now, the other program's own press)
-    if (!r.answer) this.wait = i >= 0 && this._taken(i) ? null : { row: r.uuid, at, from: i < 0 ? from : i, kept: r.parent, first: r.first, root };
+    if (!r.answer) this.wait = { row: r.uuid, at, from: i < 0 ? from : i, kept: r.parent, first: r.first, root };
   }
   _proven() {
     const w = this.wait, first = w && w.from !== null ? this._behind(w.from) : null, i = w && w.from !== null ? w.from : -1;
     this.wait = null;
     if (!w || (w.from !== null && (!first || first.at >= w.at))) return null;
-    if (w.root > i || this.marks.some((m) => m > i && m < w.at)) { if (w.kept === null) this.marks.push(w.at); return null; }   // two programs wrote into the stretch, and this one is a mark of it too
-    if ((i >= 0 && first.parent !== w.kept) || (w.first && !(first && first.first))) return null;   // …or what stands behind the kept row is not what was taken back (a message of the first turn takes back the first one alone)
+    if ((w.kept !== null && w.root > i) || this.marks.some((m) => m > i && m < w.at)) { if (w.kept === null) this.marks.push(w.at); return null; }   // two programs wrote into the stretch, and this one is a mark of it too
+    if ((i >= 0 && first.parent !== w.kept) || (w.first && !(first && first.turn < 2))) return null;   // …or what stands behind the kept row is not what was taken back (a message of the first turn takes back none that says it is of a later one)
     this.marks = this.marks.filter((m) => m !== w.at);
     this.gone.push([i + 1, w.at]); this.said = this.said.filter((x) => x.at <= i || x.at >= w.at);
     return { target: first ? first.uuid : null, kept: w.kept, row: w.row };

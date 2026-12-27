@@ -1333,6 +1333,7 @@ class MessageManager extends MessageWindow {
   // fork hand-off — name none of it)
   _namesThePendingCut(leafUuid) {
     if (typeof leafUuid !== 'string' || !leafUuid) return false;
+    if (leafUuid === this._pendingRowCut.targetUuid) return true;   // the very message the cut takes back, though it drew no card (a document without a word)
     if (leafUuid === this._tipUuid || leafUuid === this._tipTurnUuid) return true;   // the tip itself, often a tool result's record, which draws no card: whatever the cut takes, it takes
     if (this._leftRows) { const held = this._leftRows.over(this.messages), c = held.cut(this._pendingRowCut); if (c.row >= 0 && this._leftAt(leafUuid) >= c.row) return true; }   // a card that left lies inside it
     const c = cutOf(this._cutCards({ ...this._pendingRowCut, alsoUuid: leafUuid }), this._pendingRowCut);   // under a pass's ledger the heal's leaf may be a row: named, so its uuid is read

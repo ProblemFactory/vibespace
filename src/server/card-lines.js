@@ -766,7 +766,8 @@ async function takenBack({ fp, backend = 'claude', from = 0, to = 0, cards = [],
     else if (facts) return { ...(facts.rows.length || facts.passed || cards.some(offChain) ? strikeBy(facts, from, to, cards, once, came) : { cards }), said: facts.doubt ? 'unread' : null };
   } catch (e) { why = (e && e.code) || 'failed'; } finally { clearTimeout(timer); }
   onceAMinute('an older page was not checked for messages taken back later', why);
-  return { cards, said: 'unread' };
+  // …and a line the page read off its own rows (offChain) is no surer than what was not read: it goes, and with it the marks of the page's rewinds. A mark too few the page's words say, one too many no word does
+  return { cards: cards.some(offChain) ? cards.filter((m) => m && !offChain(m)).map(({ rewound, ...m }) => (rewound && rewound !== 'rollback' ? { ...m, rewound } : m)) : cards, said: 'unread' };
 }
 /** what the file says of its cuts → { rows: the ones that can touch the page, in the file's order, a rewind's with `heal` (none: nothing from line
  *  `from` on takes anything back), `turn` and `card` and `notice` (below), lines: uuid → its record's lines, bare: the last messages kept above `from` whose
@@ -898,7 +899,7 @@ function countAgain(was, now, took = null) {
 }
 /** the line of a rewind that was read off the file's chain, by a page's own conversion or here. THE PAGE KNOWS ITS OWN LINES ALONE: what says that nothing was taken back (a second program's rows: src/rewind-cut.js
  *  Chain) may stand above it, so a line of the page's own that the file's reader has no row for goes, and its marks with it */
-const offChain = (m) => m.noticeKind === 'rewound' && !!m.content && !!m.content[0] && !!m.content[0].rewindData && m.content[0].rewindData.files === 'unknown';
+const offChain = (m) => !!m && m.noticeKind === 'rewound' && !!m.content && !!m.content[0] && !!m.content[0].rewindData && m.content[0].rewindData.files === 'unknown';
 /** the marks of the lines [from, to), laid anew over copies of its cards (PURE); `came` = the cards that come in beside them, by the page's own records (src/read-once.js readApart)
  *  → { cards, took: a notice's id → the ids of the cards it took } */
 function strikeBy({ rows, lines, bare }, from, to, cards, once = null, came = null) {

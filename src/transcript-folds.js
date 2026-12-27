@@ -406,7 +406,7 @@ function create({ budget = null, bound = BOUND, heapOf = null, collectOf = null 
         const r = at(x.k++, false);
         if (!r || !r.uuid) continue;
         if (r.parent !== null && r.parent !== x.prev) {
-          const beside = x.near.find(([u]) => u === r.parent), l = beside ? beside[1] : placeOf(r.parent, r.line);
+          const beside = x.near.findLast(([u]) => u === r.parent), l = beside ? beside[1] : placeOf(r.parent, r.line);
           if (l >= 0 && (!r.answer || l < from || x.said > l) && !again(r)) x.out.push([r.line, l, r.answer]);
         }
         x.prev = r.uuid; x.near.push([r.uuid, r.line]); if (x.near.length > NEAR_ROWS) x.near.shift();
@@ -433,18 +433,18 @@ function create({ budget = null, bound = BOUND, heapOf = null, collectOf = null 
         // the proof of a rewind: the rows since the last answer or the last proof, and the one above them, read as the chain reads them
         const near = []; let w = null, i = 0;
         for (let k = e.line - 1, last = false; k >= 0 && e.line - k <= BACK_LINES; k--) { if (zeros.has(k)) { last = true; continue; } const r = at(k); if (r && r.uuid) near.unshift(r); if (r && (r.answer || (last && r.uuid))) break; }
-        /** may near[n] be the first row after the press → the wait it begins (`lost`: it hangs on a row that was taken back), or null */
+        /** may near[n] be the first row after the press → the wait it begins, or null */
         const waits = (n) => {
           const r = near[n], next = !r.parent || r.parent === near[n - 1].uuid;
           if (r.answer || over(r.line) || (next && !r.first)) return null;
-          const l = next ? -1 : placeOf(r.parent, r.line), lost = l >= 0 && !!over(l), first = lost || (!next && l < 0) ? null : behind(l, r.line);
+          const l = next ? -1 : placeOf(r.parent, r.line), first = !next && l < 0 ? null : behind(l, r.line);
           if ((next ? !first : l < 0 || standsLast(l, r.line)) || again(r)) return null;
-          return { r, l, lost, kept: next ? null : r.parent, first: first && (next || (first.parent === r.parent && (!r.first || first.first))) ? first : null };
+          return { r, l, kept: next ? null : r.parent, first: first && (next || (first.parent === r.parent && (!r.first || first.turn < 2))) ? first : null };
         };
         for (i = near.length - 1; i > 0 && !w; i--) w = waits(i);   // (the newest one)
         if (!w || !w.first) continue;
         let two = false;   // one on nothing that waited till then: the other program's own press
-        if (w.kept !== null) for (let n = near.indexOf(w.r) - 1; n > 0; n--) { const x = waits(n); if (x && x.lost) break; if (x && x.kept === null) { two = x.r.line > w.l; break; } }
+        if (w.kept !== null) for (let n = near.indexOf(w.r) - 1; n > 0; n--) { const x = waits(n); if (x && x.r.parent === null) { two = x.r.line > w.l; break; } }
         if (two || twoWrote(w.l, w.r.line)) { if (w.kept === null) marks.add(w.r.line); continue; }   // (one on an older row is among the forks as it is)
         proven.add(w.r.line);
         const { type, behind: row, ...f } = rowOfChain({ target: w.first.uuid, kept: w.kept, row: w.r.uuid });

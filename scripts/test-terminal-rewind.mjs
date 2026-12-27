@@ -1,16 +1,17 @@
 #!/usr/bin/env node
-// A REWIND MADE IN CLAUDE CODE's OWN TERMINAL, READ FROM THE FILE (row B-1c52, 主开发 r18337, r18339, r18344, r18371, r18375) — in-process, over what the program itself wrote. No row of the file says that it was
+// A REWIND MADE IN CLAUDE CODE's OWN TERMINAL, READ FROM THE FILE (row B-1c52, 主开发 r18337, r18339, r18344, r18371, r18375, r18411) — in-process, over what the program itself wrote. No row of the file says that it was
 // rewound: the rows say it by what they hang on, and a row of zeros behind them proves it (src/rewind-cut.js Chain). THE SCENES (scripts/fixtures/claude-cli/2.1.358-terminal-rewinds.json) were played
-// on the real program offline: ten, each three messages and their answers and then its own end, and five with a beginning of their own (a chat opened in a terminal; one killed while a call ran and resumed; r18371, r18385); the words and the ids in them are made up.
+// on the real program offline: ten, each three messages and their answers and then its own end, and eight with a beginning of their own (a chat opened in a terminal; one killed while a call ran and resumed; three whose start a hook answers with words, as each one VibeSpace begins; r18371, r18385, r18411); the words and the ids in them are made up.
 //   §1 WHAT EACH SCENE SAYS: the message taken back, the row it hung on, the first row written after the press. An unanswered message, a resume and the two summaries say nothing
 //   §2 THE LIST: struck and said as a rewind of VibeSpace's own is, card for card, read at once and in steps; without the row of zeros nothing is a rewind, so two programs that write one conversation are none
 //   §3 THE OLDER PAGES, at every two edges about the rewind: the range's cards, and the page the hub drew by itself with the file's marks laid on it, are the list's
 //   §4 A LIST THAT BEGINS IN THE MIDDLE, and a page of older lines: what it was never fed was taken back too, and it says so; a view that is read here is told where it begins
 //   §5 TWO READERS OF ONE RULE, over made files: the one that is told every row, and the one that reads a file by lines, answer the same, and what was made
 //   §6 A WINDOW's OWN LIST that was answered between the first row and the zeros: what it counted keeps its place
-//   §7 TWO PROGRAMS WROTE INTO THE STRETCH: nothing is struck and nothing is said, in the whole list, in one that begins in the middle, on every page and by lines; and the one case that no row tells from one program's
+//   §7 TWO PROGRAMS WROTE INTO THE STRETCH: nothing is struck and nothing is said, in the whole list, in one that begins in the middle, on every page and by lines; and the one case that no row tells from one program's.
+//     And what looks like it in a conversation of one: that is struck. A page whose look at the file came too late says no rewind by its own rows
 //   §8 THE WORDS: of the files a line of such a rewind says nothing, one of VibeSpace's own that they stand; in the list, on a page, and in the window's own language
-//   §9 WHAT IT COSTS: no chain where no row of zeros stands; a conversation twice as long costs about twice as much, by either reader
+//   §9 WHAT IT COSTS: no chain where no row of zeros stands; a conversation of one program twice as long costs about twice as much, by either reader
 // REDS: each cure taken out of a copy by a string-exact edit.
 import { anchored, scratchDir } from './scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
 import fs from 'node:fs';
@@ -32,19 +33,20 @@ const PASS = require(path.join(REPO, 'src/history-pass.js'));
 const FOLDS = require(path.join(REPO, 'src/transcript-folds.js'));
 const CL = require(path.join(REPO, 'src/server/card-lines.js'));
 const VL = require(path.join(REPO, 'src/view-list.js'));
-const pool = require(path.join(REPO, 'src/adapters/codex.js')).transcriptPool();
+const CX = require(path.join(REPO, 'src/adapters/codex.js')), pool = CX.transcriptPool();
 
-const F = JSON.parse(read('scripts/fixtures/claude-cli/2.1.358-terminal-rewinds.json')), SCENES = [...Object.keys(F.scenes), 'chat', 'chattyped', 'queued', 'killed'];
+const F = JSON.parse(read('scripts/fixtures/claude-cli/2.1.358-terminal-rewinds.json')), SCENES = [...Object.keys(F.scenes), 'chat', 'chattyped', 'queued', 'killed', 'hooks', 'hooksresume', 'day'];
 /** a scene's records as a reader hands them on: each with its line */
 const lined = (recs, at = 0) => recs.map((r, i) => PASS.withLine(JSON.parse(J(r)), at + i));
 const NO_LEAF = '00000000-0000-0000-0000-000000000000', isZeros = (r) => r.type === 'last-prompt' && r.explicit === true && r.leafUuid === NO_LEAF;
 /** ROWS BY HAND, each [what, the line it hangs on (null: on nothing), its turn]: u a message, a an answer, c a call, r the result of the call it hangs on, s a command's row, m a row of the program's own, e and o an
- *  /exit and its output, z the zeros */
+ *  /exit and its output, b and p a shell line and its output, z the zeros, w a rewind of VibeSpace's own (of the message at that line) */
 const written = (rows) => rows.map(([what, on = null, turn = 0], k) => {
   if (what === 'z') return { type: 'last-prompt', leafUuid: NO_LEAF, explicit: true, sessionId: 's' };
-  const uuid = (l) => `6eed0000-0000-4000-8000-${String(l).padStart(12, '0')}`, user = (content, x = {}) => ({ type: 'user', message: { role: 'user', content }, ...x }), says = (b) => ({ type: 'assistant', message: { id: `msg_by_hand_${k}`, role: 'assistant', content: [b] } });
+  const uuid = (l) => `6eed0000-0000-4000-8000-${String(l).padStart(12, '0')}`; if (what === 'w') return { type: 'last-prompt', cutUuid: uuid(on), leafUuid: uuid(rows[on][1]), explicit: true, rewound: true, sessionId: 's' };
+  const user = (content, x = {}) => ({ type: 'user', message: { role: 'user', content }, ...x }), says = (b) => ({ type: 'assistant', message: { id: `msg_by_hand_${k}`, role: 'assistant', content: [b] } });
   const row = { u: () => user(`words ${k}`, { origin: { kind: 'human' } }), a: () => says({ type: 'text', text: `answer ${k}` }), c: () => says({ type: 'tool_use', id: `toolu_by_hand_${k}`, name: 'Bash', input: { command: 'ls' } }), r: () => user([{ type: 'tool_result', tool_use_id: `toolu_by_hand_${on}`, content: 'a' }]),
-    s: () => ({ type: 'system', subtype: 'local_command', content: '<command-name>/context</command-name>' }), m: () => user('<local-command-caveat>words of the program</local-command-caveat>', { isMeta: true }), e: () => user('<command-name>/exit</command-name>'), o: () => user('<local-command-stdout>Bye</local-command-stdout>') }[what]();
+    s: () => ({ type: 'system', subtype: 'local_command', content: '<command-name>/context</command-name>' }), m: () => user('<local-command-caveat>words of the program</local-command-caveat>', { isMeta: true }), e: () => user('<command-name>/exit</command-name>'), o: () => user('<local-command-stdout>Bye</local-command-stdout>'), b: () => user('<bash-input>ls</bash-input>'), p: () => user('<bash-stdout>a</bash-stdout><bash-stderr></bash-stderr>') }[what]();
   return { parentUuid: on === null ? null : uuid(on), isSidechain: false, ...row, ...(turn ? { turnPosition: { promptIndex: turn, turnIndex: turn } } : {}), uuid: uuid(k), timestamp: new Date(Date.UTC(2026, 11, 27, 9) + k * 1000).toISOString() };
 });
 /** TWO PROGRAMS, W and T, on one conversation (主开发 r18375), both begun at line 1; what each file is, and its rows */
@@ -62,13 +64,20 @@ const BOTH = {
   again: ['a second row of zeros stands right behind the first', [['u'], ['a', 0], ['u', 1], ['a', 2], ['u'], ['s', 4], ['u', 5], ['u', 5], ['z'], ['z']]],
   after: ['T takes back its newest message, W had written before that one', [['u'], ['a', 0], ['u', 1], ['a', 2], ['u', 1], ['a', 4], ['u', 5], ['a', 6], ['u', 5], ['z'], ['a', 8]]],
   straight: ['W wrote straight behind the row of T that goes', [['u'], ['a', 0], ['u', 1], ['a', 2], ['u', 3], ['a', 4], ['u', 1], ['z'], ['a', 6]]],
-}, HAND = Object.fromEntries(Object.entries(BOTH).map(([n, [, rows]]) => [n, written(rows)]));
+};
+/** ONE PROGRAM, and rows that could be taken for two's (主开发 r18411) */
+const LIKE_TWO = {
+  shellfirst: ['the first entry is a shell line, which says no turn, behind a hook\'s row; back to it, and a message', [['s'], ['b', 0], ['p', 1, 1], ['a', 2], ['u', 3, 2], ['a', 4], ['u', 0, 1], ['z'], ['a', 6], ['u', 8, 2], ['a', 9]]],
+  above: ['a command stands above the first message; that one is taken back before its answer came', [['e'], ['o', 0], ['u', 1, 1], ['u', 1, 1], ['z'], ['a', 3], ['u', 5, 2], ['a', 6], ['u', 7, 3], ['a', 8]]],
+};
+const HAND = Object.fromEntries([...Object.entries({ ...BOTH, ...LIKE_TWO }).map(([n, [, rows]]) => [n, written(rows)]),
+  ['held', written([['u'], ['a', 0], ['u', 1], ['a', 2], ['w', 2], ['u', 3], ['u', 3], ['z'], ['a', 6]])]]);   // a terminal that still holds what a rewind of VibeSpace's own took back types behind it, and takes that back
 const scene = (name) => HAND[name] || F.whole[name] || [...F.head, ...F.scenes[name]];
 /** WHAT WAS DONE, by line: [the message taken back, the row before it (null: none), the first row written after the press] */
 const DONE = {
   terminal: [[30, 28, 40]], twice: [[35, 33, 40], [40, 33, 51]], esc: [[40, 38, 42]], command: [[30, 28, 39]], shell: [[30, 28, 40]], resume: [[30, 28, 41]], first: [[4, null, 40]],
-  control: [], sumfrom: [], sumto: [], chat: [[0, null, 37]], chattyped: [[25, 23, 37]], queued: [], killed: [[30, 28, 46]],
-  one: [], deeper: [], exit: [], waits: [], late: [], nothing: [], then: [], turn: [], byhand: [], race: [], again: [[6, 5, 7]], after: [[6, 5, 8]], straight: [[2, 1, 6]],
+  control: [], sumfrom: [], sumto: [], chat: [[0, null, 37]], chattyped: [[25, 23, 37]], queued: [], killed: [[30, 28, 46]], hooks: [[7, 5, 51]], hooksresume: [[7, 5, 52]], day: [[97, 95, 103]],
+  one: [], deeper: [], exit: [], waits: [], late: [], nothing: [], then: [], turn: [], byhand: [], race: [], again: [[6, 5, 7]], after: [[6, 5, 8]], straight: [[2, 1, 6]], shellfirst: [[1, 0, 6]], above: [[2, 1, 3]],
 };
 const REWOUND = SCENES.filter((n) => DONE[n].length);
 
@@ -95,10 +104,13 @@ try {
   console.log('§1 WHAT EACH SCENE SAYS');
   for (const n of SCENES) { const got = cutsBy(Chain, scene(n)); ok(J(got) === J(DONE[n]), `${n}: ${DONE[n].length ? DONE[n].map(([t, k, r]) => `line ${t} is taken back, line ${r} hangs on ${k === null ? (n === 'chat' ? 'nothing at all' : 'the last row, and is the first message again') : `line ${k}`}`).join('; ') : 'nothing is taken back'}`, got); }
   {
-    const zeros = SCENES.map((n) => scene(n).filter(isZeros).length), forks = SCENES.filter((n) => { let tip = null, f = 0; for (const r of scene(n)) { const c = chainRow(r); if (!c) continue; if (c.parent && tip && c.parent !== tip) f++; tip = c.uuid; } return f > 0; });
-    ok(J(zeros) === J([1, 2, 1, 1, 1, 1, 1, 0, 0, 0, 1, 1, 0, 1]) && J(forks) === J(['terminal', 'twice', 'esc', 'command', 'shell', 'resume', 'chattyped', 'killed']), 'a premise: each rewind has its row of zeros and nothing else has one; a row hangs on another than the last one in eight scenes, by a rewind each time (a resume gives a call that was cut off its result), and in none of the six others', { zeros, forks });
+    const zeros = SCENES.map((n) => scene(n).filter(isZeros).length), forks = SCENES.filter((n) => { let tip = null, f = 0; for (const r of scene(n)) { const c = chainRow(r); if (!c) continue; if (c.parent && tip && c.parent !== tip && !c.answer) f++; tip = c.uuid; } return f > 0; });
+    ok(J(zeros) === J([1, 2, 1, 1, 1, 1, 1, 0, 0, 0, 1, 1, 0, 1, 1, 1, 1]) && J(forks) === J(['terminal', 'twice', 'esc', 'command', 'shell', 'resume', 'chattyped', 'killed', 'hooks', 'hooksresume', 'day']), 'a premise: each rewind has its row of zeros and nothing else has one; a row that is no call\'s result hangs on another than the last one in eleven scenes, by a rewind each time (a resume gives a call that was cut off its result), and in none of the six others', { zeros, forks });
     const count = scene('chat').filter((r) => r.type === 'user').map((r) => `${r.turnPosition.promptIndex}/${r.turnPosition.turnIndex}`).join(' ');
     ok(count === '0/1 0/2 0/3 1/4 2/5 1/1', 'a premise: a chat counts no typed message, so the first one typed behind it says 1 with nothing taken back; its turns are counted on, and only a rewind to the very first one makes that count 1 again', count);
+    // the day before its last press: a resume, a compaction, calls made side by side
+    const c = new Chain(), day = scene('day').slice(0, DONE.day[0][2]), cuts = day.map((r) => c.read(r)).filter(Boolean).length, has = (t) => day.filter((r) => r.subtype === t || (r.attachment && r.attachment.type === t)).length;
+    ok(!cuts && !c.marks.length && has('compact_boundary') === 1 && has('hook_success') === 2, 'a day of one program, with a resume, a compaction, calls made side by side and the words of a hook at each message: nothing of it is struck, and no row of it is the mark of a second program', { cuts, marks: c.marks });
   }
 
   console.log('§2 THE LIST');
@@ -107,7 +119,7 @@ try {
     const recs = scene(n).map((r) => { const { parentUuid, ...rest } = r; return rest; }), uuid = (l) => (l === null ? null : recs[l].uuid), rows = new Map(DONE[n].map(([t, k, r]) => [r, { type: 'last-prompt', explicit: true, rewound: true, cutUuid: uuid(t), leafUuid: uuid(k) }]));
     return recs.flatMap((r, i) => (isZeros(r) ? [] : rows.has(i) ? [rows.get(i), r] : [r]));
   };
-  const LISTS = new Map([...SCENES, ...Object.keys(BOTH)].map((n) => [n, listOf(scene(n))]));
+  const LISTS = new Map([...SCENES, ...Object.keys(HAND)].map((n) => [n, listOf(scene(n))]));
   for (const n of SCENES) {
     const list = LISTS.get(n), want = listOf(ours(n)), odd = firstOdd(list.map(seen), want.map(seen)), notes = list.filter(isNotice), struck = list.filter((m) => m.rewound).length;
     ok(odd === null && notes.length === DONE[n].length && (struck > 0) === (DONE[n].length > 0), DONE[n].length ? `${n}: ${struck} cards are struck and ${notes.length} line${notes.length > 1 ? 's say' : ' says'} so, card for card as a rewind of VibeSpace's own` : `${n}: nothing is struck, no line`, { odd, notes: notes.map(textOf) });
@@ -131,7 +143,7 @@ try {
     // …and as the program itself wrote it: one row at our press, the next message on the older row, and no zeros
     const mine = listOf(F.whole.own), took = mine.filter((m) => m.rewound && !isNotice(m)).map((m) => m.srcLine);
     ok(!F.whole.own.some(isZeros) && mine.filter(isNotice).length === 1 && Math.min(...took) === 18 && Math.max(...took) < 24 && !mine.some((m) => m.srcLine > 24 && m.rewound && !isNotice(m)), 'a rewind of our own as the program writes it: struck once, said once', mine.map(marks));
-    const OLD = withRule("parent === null ? r.subtype !== 'compact_boundary' : said", 'parent !== null && said', 'a row that hangs on nothing passed over', 'no-root');
+    const OLD = withRule("parent === null ? r.subtype !== 'compact_boundary' : turn", 'parent !== null && turn', 'a row that hangs on nothing passed over', 'no-root');
     ok(!listOf(scene('chat'), { MM: OLD }).some((m) => m.rewound || isNotice(m)), 'RED (a row that hangs on nothing passed over): back to the very first message behind a resume, both parts stand');
     // a compaction begins with a row on nothing too: the zeros of a later press are not its proof
     const s1 = scene('control'), end = s1.length, u = (k) => `3333000${k}-0000-4000-8000-000000000001`, packed = [...s1, { type: 'system', subtype: 'compact_boundary', parentUuid: null, isSidechain: false, content: 'Conversation compacted', uuid: u(1), timestamp: '2026-12-27T12:00:01.000Z' }, { type: 'user', isCompactSummary: true, parentUuid: u(1), isSidechain: false, message: { role: 'user', content: 'What was said.' }, uuid: u(2), timestamp: '2026-12-27T12:00:02.000Z' },
@@ -144,7 +156,7 @@ try {
 
   console.log('§3 THE OLDER PAGES');
   const entries = (recs) => { let at = 0; return recs.map((r, i) => { const start = at; at += Buffer.byteLength(J(r)) + 1; return { line: i, start, rec: JSON.parse(J(r)) }; }); };
-  const EDGES = (n) => { if (HAND[n]) return Array.from({ length: scene(n).length + 1 }, (_, i) => i); const [a, b, c] = F.whole[n] ? [18, 25, 31] : [30, 36, 39]; return [0, a, b, ...Array.from({ length: scene(n).length - c + 1 }, (_, i) => c + i)]; };
+  const EDGES = (n) => { if (HAND[n]) return Array.from({ length: scene(n).length + 1 }, (_, i) => i); const end = scene(n).length, [a, b, c, d = end] = n === 'day' ? [31, 63, 93] : /^hooks/.test(n) ? [8, 18, 48, 66] : F.whole[n] ? [18, 25, 31] : [30, 36, 39]; return [...new Set([0, a, b, ...Array.from({ length: d - c + 1 }, (_, i) => c + i), end])]; };
   const pagesOf = (P, n, every) => {
     const E = entries(scene(n)), pass = P.createPass({ backend: 'claude', prefix: 'rw', every }).feed(E).finish(), list = LISTS.get(n), edges = EDGES(n), odd = [];
     let pages = 0;
@@ -192,6 +204,9 @@ try {
       const r = DONE[n][0][2], bad = cut(n).filter(([, l]) => { const above = l.filter((m) => m.srcLine < r), notes = l.filter(isNotice); return !(above.length ? above.every((m) => m.rewound === 'rollback') && notes.length === 1 && /before this view/.test(textOf(notes[0])) && l.indexOf(notes[0]) === above.length : !notes.length) || l.some((m) => m.srcLine >= r && m.rewound); });
       ok(!bad.length, `${n}: begun at any line of the part that was taken back, the list strikes all of it and says that more went above; so does a page of older lines by itself`, bad.slice(0, 2).map(([f, l]) => [f, l.map(marks)]));
     }
+    // where a row stands above the first message, the new one hangs on that, says that it is of the first turn, and the list was fed neither: nothing in view says that no other turn is what goes (NAMED; its older pages, read by the file, strike it)
+    const begun = (n, from) => [{ tail: true }, { below: true }].filter((by) => own(listOf(scene(n).slice(from), { at: from, ...by })).some((m) => m.rewound || isNotice(m))).length, hooks = ['hooks', 'hooksresume'].map((n) => { const [, k, r] = DONE[n][0]; return [k, ...Array.from({ length: r - k }, (_, i) => k + i).filter((from) => begun(n, from))]; });
+    ok(hooks.every(([k, ...shown]) => J(shown) === J([k])), 'back to the very first message of a conversation a hook\'s words begin: a list that begins at the row it hung on shows the rewind, one that begins any later shows none (a named limit)', hooks);
     const l2 = own(listOf(scene('twice').slice(36), { at: 36, tail: true })), w2 = l2.filter(isNotice);
     ok(w2.length === 2 && /before this view/.test(textOf(w2[0])) && /^Rewound to before your message/.test(textOf(w2[1])) && l2.filter((m) => m.srcLine < 51 && !isNotice(m)).every((m) => m.rewound) && l2.filter((m) => m.srcLine >= 51).every((m) => !m.rewound || isNotice(m)), 'rewound twice to a row above the list: the second takes back what came since the first, and says that', { notes: w2.map(textOf), marks: l2.map(marks) });
     const bare = REWOUND.filter((n) => listOf(scene(n).slice(36).filter((r) => !isZeros(r)), { at: 36, tail: true }).some((m) => m.srcLine < DONE[n][0][2] && m.rewound));
@@ -225,7 +240,7 @@ try {
       const rnd = (k) => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return (s >>> 8) % k; }, recs = [], done = [];
       const id = () => `5eed${String(seed).padStart(4, '0')}-0000-4000-8000-${String(1000 + ++n).padStart(12, '0')}`, ts = () => new Date(Date.UTC(2026, 11, 27, 6) + recs.length * 1000).toISOString();
       const put = (o, parent = tip) => { const r = { parentUuid: parent, isSidechain: false, ...o, uuid: id(), timestamp: ts() }; recs.push(r); tip = r.uuid; return recs.length - 1; };
-      const said = (t) => [t, t, t, [{ type: 'text', text: t }], [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AA' } }, { type: 'text', text: t }], [{ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: 'AA' } }, { type: 'text', text: t }], [{ text: t, type: 'text' }]][rnd(7)];
+      const said = (t) => [t, t, t, [{ type: 'text', text: t }], [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AA' } }, { type: 'text', text: t }], [{ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: 'AA' } }], [{ text: t, type: 'text' }]][rnd(7)];   // (one is a document without a word)
       const msg = (t, x = {}) => put({ type: 'user', message: { role: 'user', content: said(t) }, origin: { kind: 'human' }, turnPosition: { promptIndex: ++count, turnIndex: count }, ...x });
       const say = (o) => { const parent = tip, i = msg(o); stands.push({ i, parent, count }); return i; };
       const answer = () => {
@@ -238,6 +253,7 @@ try {
       const between = () => { for (let i = rnd(3); i > 0; i--) put({ type: 'attachment', attachment: { type: 'made', content: 'x' } }); };   // rows of the program's between the first one and the zeros
       const zeros = () => recs.push({ type: 'last-prompt', leafUuid: NO_LEAF, explicit: true, sessionId: 's' });
       const helper = () => recs.push({ parentUuid: null, isSidechain: true, type: 'user', message: { role: 'user', content: 'a helper is asked' }, uuid: id(), timestamp: ts() });
+      const hooked = seed % 3 === 0; if (hooked) for (const type of ['hook_success', 'hook_additional_context']) put({ type: 'attachment', attachment: { type, hookName: 'SessionStart', hookEvent: 'SessionStart', content: ['words of the hook'] } });   // in every third one a hook's rows stand above the first message, so that one is taken back like any other
       say('begin'); answer();
       for (let k = 0; k < 14; k++) {
         const what = rnd(10), to = stands[rnd(stands.length)];
@@ -249,7 +265,7 @@ try {
           if (rnd(2)) for (const r of recs.slice(from, end).filter((x) => x.uuid && !x.isSidechain)) { recs.push(on ? { ...r, parentUuid: on } : { ...r }); if (on) for (const x of stands) if (recs[x.i].uuid === r.uuid) x.parent = on; on = null; tip = r.uuid; }
           floor = recs.length; continue;
         }
-        const first = to === stands[0], kept = to.parent;
+        const first = to === stands[0] && !hooked, kept = to.parent;
         const place = (u) => { const all = recs.map((r, i) => i).filter((i) => recs[i].uuid === u), stand = all.filter((i) => !gone.some(([a, b]) => i >= a && i < b)); return (stand.length ? stand : all).pop(); };
         /** the press: `from` = the row that was kept, `apart` = it goes back to the first message in the program that wrote it, with another program's words behind that one's last row */
         const drop = (row, from = kept, apart = false) => {
@@ -286,25 +302,33 @@ try {
     /** what the list of a conversation cut off its chain, by ids */
     const byList = (recs, MM = MessageManager) => { const mm = new MM('rw'), out = [], take = mm._takeBack; mm._takeBack = function (cut, ...x) { out.push([cut.target, cut.kept, cut.row]); return take.call(this, cut, ...x); }; mm.convertHistory(lined(recs)); return out; };
     const byLines = (FO, name, recs) => FO.create().cuts(fileOf(name, recs)).filter((r) => r.behind).map((r) => [r.cutUuid, r.leafUuid, r.behind, r.line]);
-    const run = (FO, MM) => {
+    const asIs = { list: [], lines: [] };   // what the two readers as they are answer, read once: a red changes one of the two
+    const SEEDS = [...Array.from({ length: 60 }, (_, i) => i + 1), 110];   // (the 110th: a rewind of ours over what a compaction wrote twice, and one of the terminal's behind it)
+    const run = (FO, MM, seeds = SEEDS) => {
       const bad = []; let cuts = 0, over = 0;
-      for (let seed = 1; seed <= 60; seed++) {
-        const { recs, done, refused } = make(seed), list = byList(recs, MM), lines = byLines(FO, `made-${seed}`, recs); cuts += done.length; over += refused;
+      for (const seed of seeds) {
+        const { recs, done, refused } = make(seed), list = MM ? byList(recs, MM) : (asIs.list[seed] ||= byList(recs)), asked = () => byLines(FO, `made-${seed}`, recs), lines = FO === FOLDS ? (asIs.lines[seed] ||= asked()) : asked(); cuts += done.length; over += refused;
         const place = lines.every(([, , row, l]) => recs[l].uuid === row);
         if (J(list) !== J(done) || J(lines.map((x) => x.slice(0, 3))) !== J(done) || !place) bad.push({ seed, done: done.length, list: firstOdd(done.map(J), list.map(J)), lines: firstOdd(done.map(J), lines.map((x) => J(x.slice(0, 3)))), place });
       }
       return { bad, cuts, refused: over };
     };
     const good = run(FOLDS);
-    ok(good.cuts > 120 && good.refused > 80 && !good.bad.length, `sixty made conversations with ${good.cuts + good.refused} rewinds in the terminal, ${good.refused} of them over a mark of another program: the reader that is told every row and the one that reads by lines both strike the other ${good.cuts}, as the file's own maker reckoned (what the other program wrote in a straight line leaves no mark and goes with them, the named limit)`, good.bad.slice(0, 3));
+    ok(good.cuts > 120 && good.refused > 80 && !good.bad.length, `sixty-one made conversations with ${good.cuts + good.refused} rewinds in the terminal, ${good.refused} of them over a mark of another program: the reader that is told every row and the one that reads by lines both strike the other ${good.cuts}, as the file's own maker reckoned (what the other program wrote in a straight line leaves no mark and goes with them, the named limit)`, good.bad.slice(0, 3));
     const scenes = SCENES.filter((n) => { const recs = scene(n), uuid = (l) => (l === null ? null : recs[l].uuid); return J(byLines(FOLDS, `s-${n}`, recs)) !== J(DONE[n].map(([t, k, r]) => [uuid(t), uuid(k), uuid(r), r])); });
     ok(!scenes.length, 'and in the scenes the program wrote: the message taken back, the row it hung on, the first row behind the press', scenes);
     const FT = read('src/transcript-folds.js'), TWICE = M.load('src/transcript-folds.js', anchored(FT, 'if (g) { k = g[1] - 1; continue; } const r = at(k);', 'const r = at(k);', 'what an earlier rewind took read again'), 'gone-read'), UNREAD = M.load('src/transcript-folds.js', anchored(FT, 'if (r && (r.answer || (last && r.uuid))) break; }', 'if (r) break; }', 'one row above the proof'), 'one-row');
     const reds = [run(TWICE).bad.length, run(UNREAD).bad.length];
+    const FIRSTCOPY = M.load('src/transcript-folds.js', anchored(FT, 'x.near.findLast(', 'x.near.find(', 'the first copy of a row written twice'), 'first-copy'), copied = run(FIRSTCOPY, undefined, [110]).bad;
+    ok(copied.length === 1 && !copied[0].list, 'RED (the first copy of a row written twice taken for the one that stands): the calls of such a stretch look like a second program, and the reader by lines misses a rewind', copied.map((x) => x.seed));
     ok(reds[0] > 3 && reds[1] > 10, 'RED (what an earlier rewind took back read once more; of the rows above a proof the last one alone): the reader by lines names another message, or misses the rewind', reds);
-    const EARLY = M.load('src/transcript-folds.js', anchored(FT, 'for (i = near.length - 1; i > 0 && !w; i--) w = waits(i);', 'for (i = 1; i < near.length && !w; i++) w = waits(i);', 'the first row that could be it, by lines'), 'first-could-be'), FIRST = withRule('if (!r.answer) this.wait = i >= 0', 'if (!r.answer && !this.wait) this.wait = i >= 0', 'the first row that could be it', 'first-waits');
+    const EARLY = M.load('src/transcript-folds.js', anchored(FT, 'for (i = near.length - 1; i > 0 && !w; i--) w = waits(i);', 'for (i = 1; i < near.length && !w; i++) w = waits(i);', 'the first row that could be it, by lines'), 'first-could-be'), FIRST = withRule('if (!r.answer) this.wait = {', 'if (!r.answer && !this.wait) this.wait = {', 'the first row that could be it', 'first-waits');
     const stray = [run(EARLY).bad.length, run(FOLDS, FIRST).bad.length];
     ok(stray.every((x) => x > 3), 'RED (the first row that could be it, not the newest): what another program said before the press is taken for the press, by either reader', stray);
+    const mute = run(FOLDS, withRule("b.type === 'image' || b.type === 'document'", "b.type === 'image'", 'a document alone taken for no message', 'document-unsaid')).bad.length;
+    ok(mute > 5, 'RED (a message that is a document without a word taken for none): a rewind to it is not found, and a later one names another message', mute);
+    const HEARS = M.load('src/message-manager.js', anchored(read('src/message-manager.js'), "    if (leafUuid === this._pendingRowCut.targetUuid) return true;", '', 'a heal known by a card alone'), 'heal-by-card'), unheard = run(FOLDS, HEARS.MessageManager, [44, 51]).bad;
+    ok(unheard.length === 2 && unheard.every((x) => x.list && !x.lines), 'RED (the program\'s word that a rewind of ours was not made, known by a card alone): where the message is a document without a word the list makes the cut, and reads the rewinds behind it wrong', unheard.map((x) => x.seed));
     const grown = [];
     for (let seed = 1; seed <= 20; seed++) {   // asked, the file grown by the rest of its lines, asked again
       const { recs, done } = make(seed), fo = FOLDS.create(), at = 1 + (seed * 37) % (recs.length - 2), fp = fileOf(`grown-${seed}`, recs.slice(0, at)); fo.cuts(fp); fs.appendFileSync(fp, recs.slice(at).map(J).join('\n') + '\n');
@@ -361,10 +385,10 @@ try {
   const byLine = (FO, n, name = n) => { const recs = scene(n), at = (u) => (u === null ? null : recs.findIndex((r) => r.uuid === u)); return FO.create().cuts(fileOf(`both-${name}`, recs)).filter((r) => r.behind).map((r) => [at(r.cutUuid), at(r.leafUuid), at(r.behind)]); };
   {
     const struck = (l) => l.filter((m) => m.rewound || isNotice(m)).map(marks);
-    for (const n of Object.keys(BOTH)) {
+    for (const n of [...Object.keys(BOTH), ...Object.keys(LIKE_TWO)]) {
       const list = LISTS.get(n), took = list.filter((m) => m.rewound && !isNotice(m)).map((m) => m.srcLine), want = DONE[n].flatMap(([t, , r]) => list.filter((m) => m.srcLine >= t && m.srcLine < r).map((m) => m.srcLine));
       const got = [cutsBy(Chain, scene(n)), byLine(FOLDS, n)], near = pagesOf(PASS, n, 1), far = pagesOf(PASS, n, 1e9), hub = await ownPages(CL, n);
-      ok(got.every((x) => J(x) === J(DONE[n])) && J(took) === J(want) && list.filter(isNotice).length === DONE[n].length, `${BOTH[n][0]}: ${DONE[n].length ? `lines ${DONE[n][0][0]} to ${DONE[n][0][2] - 1} are struck${{ straight: ', what W wrote too: row for row it is what one program writes (a named limit)', again: ', and nothing for the second one' }[n] || ', what W wrote stands'}` : 'nothing is struck, no line'}`, { got, struck: struck(list) });
+      ok(got.every((x) => J(x) === J(DONE[n])) && J(took) === J(want) && list.filter(isNotice).length === DONE[n].length, `${(BOTH[n] || LIKE_TWO[n])[0]}: ${DONE[n].length ? `lines ${DONE[n][0][0]} to ${DONE[n][0][2] - 1} are struck${{ straight: ', what W wrote too: row for row it is what one program writes (a named limit)', again: ', and nothing for the second one', shellfirst: '', above: ', and the command stands' }[n] ?? ', what W wrote stands'}` : 'nothing is struck, no line'}`, { got, struck: struck(list) });
       ok(near.pages > 25 && hub.pages > 15 && ![near, far, hub].some((x) => x.odd.length), `${n}: ${near.pages} pages of the pass and ${hub.pages} the hub drew by itself hold the list's own marks`, { near: near.odd.slice(0, 2), far: far.odd.slice(0, 2), hub: hub.odd.slice(0, 2) });
     }
     // (not «byhand»: that the message there hangs on a row that stood above the list, or on one in it, such a list cannot tell apart; the handbook names it)
@@ -372,22 +396,45 @@ try {
     ok(!fed.length, 'begun right behind the row both programs held, the list strikes nothing either; so does a page of older lines by itself', fed);
     const REDS = [
       ['the marks of a second program not asked', 'one', ' || this.marks.some((m) => m > i && m < w.at)', '', 'if (two || twoWrote(w.l, w.r.line)) {', 'if (two) {'],
-      ['the first row that could be it, not the last', 'exit', 'if (!r.answer) this.wait = i >= 0', 'if (!r.answer && !this.wait) this.wait = i >= 0', 'for (i = near.length - 1; i > 0 && !w; i--) w = waits(i);', 'for (i = 1; i < near.length && !w; i++) w = waits(i);'],
+      ['the first row that could be it, not the last', 'exit', 'if (!r.answer) this.wait = {', 'if (!r.answer && !this.wait) this.wait = {', 'for (i = near.length - 1; i > 0 && !w; i--) w = waits(i);', 'for (i = 1; i < near.length && !w; i++) w = waits(i);'],
       ['an answer above a message taken for no mark', 'late', 'if (r.answer && !this._behind(i)) return;', 'if (r.answer) return;', '(answer ? !!behind(l, k) : !standsLast(l, k))', '(!answer && !standsLast(l, k))'],
       ['a press that struck nothing taken for no mark', 'then', 'if (w.kept === null) this.marks.push(w.at); ', '', 'if (w.kept === null) marks.add(w.r.line); ', ''],
-      ['a message of the first turn taking back a later one', 'turn', ' || (w.first && !(first && first.first))', '', ' && (!r.first || first.first)', ''],
+      ['a message of the first turn taking back a later one', 'turn', ' || (w.first && !(first && first.turn < 2))', '', ' && (!r.first || first.turn < 2)', ''],
       ['what the message taken back hangs on not asked', 'byhand', '(i >= 0 && first.parent !== w.kept) || ', '', 'first.parent === r.parent && ', ''],
-      ['a press on nothing that waited still, not asked', 'race', 'w.root > i || ', '', 'two || ', ''],
+      ['a press on nothing that waited still, not asked', 'race', '(w.kept !== null && w.root > i) || ', '', 'two || ', ''],
     ];
     for (const [name, n, a, b, c, d] of REDS) {
       const C = M.load('src/rewind-cut.js', anchored(CUT, a, b, name), `both-${n}`).Chain, FO = M.load('src/transcript-folds.js', anchored(FT, c, d, `${name}, by lines`), `both-${n}-lines`);
       const got = { whole: cutsBy(C, scene(n)), lines: byLine(FO, n, `${n}-red`), ...(['one', 'exit', 'late', 'turn', 'race'].includes(n) ? { middle: cutsBy(C, scene(n).slice(2), true) } : {}) };
       ok(Object.values(got).every((x) => x.length > 0), `RED (${name}): ${BOTH[n][0]}, and messages nobody took back are struck, by ${got.middle ? 'the whole list, the one begun in the middle and the reader by lines' : 'either reader'}`, got);
     }
+    const STANDS = [
+      ['a first message that says no turn refused', 'shellfirst', 'first.turn < 2', 'first.turn === 1', '(!r.first || first.turn < 2)', '(!r.first || first.turn === 1)'],
+      ['a first message that hangs on the last row taken for a press on nothing', 'above', 'root: r.parent === null ? at : root', 'root: at', 'if (x && x.r.parent === null) {', 'if (x && x.kept === null) {'],
+    ];
+    for (const [name, n, a, b, c, d] of STANDS) {
+      const got = [cutsBy(M.load('src/rewind-cut.js', anchored(CUT, a, b, name), `alone-${n}`).Chain, scene(n)), byLine(M.load('src/transcript-folds.js', anchored(FT, c, d, `${name}, by lines`), `alone-${n}-lines`), n, `${n}-red`)];
+      ok(got.every((x) => !x.length), `RED (${name}): ${LIKE_TWO[n][0]}: nothing is struck, by either reader`, got);
+    }
+    const lines = (l) => l.filter((m) => m.rewound && !isNotice(m)).map((m) => m.srcLine), held = [LISTS.get('held'), listOf(scene('held'), { MM: withRule('if (!r.answer) this.wait = {', 'if (!r.answer) this.wait = i >= 0 && this._taken(i) ? null : {', 'a row on one that went let go', 'kept-gone') })], heldBy = [byLine(FOLDS, 'held'), byLine(M.load('src/transcript-folds.js', anchored(FT, 'first = !next && l < 0 ? null', 'first = (l >= 0 && over(l)) || (!next && l < 0) ? null', 'a row on one that went let go, by lines'), 'kept-gone-lines'), 'held', 'held-red')];
+    ok(J(lines(held[0])) === J([2, 3, 5]) && held[0].filter(isNotice).length === 2 && J(heldBy[0]) === J([[5, 3, 6]]), 'a terminal that still holds what a rewind of VibeSpace\'s own took back types behind it, and takes that back: that message is struck too, and each rewind has its line', { lines: lines(held[0]), by: heldBy[0] });
+    ok(J(lines(held[1])) === J([2, 3]) && !heldBy[1].length, 'RED (a row that hangs on one that went let go): the message stands, by either reader', { lines: lines(held[1]), by: heldBy[1] });
     const PAST = M.load('src/transcript-folds.js', anchored(FT, 'if (zeros.has(k)) { last = true; continue; } ', '', 'read past the last proof'), 'past-the-proof'), past = byLine(PAST, 'again', 'again-red');
     ok(past.length > 1, 'RED (the reader by lines reads up past the last row of zeros): what was proven or let go there is proven again, and four more rows are struck', past);
     const ALONE = M.load('src/server/card-lines.js', anchored(read('src/server/card-lines.js'), '  for (const m of list) if (offChain(m) && !rows.some((r) => r.behind && r.line === m.srcLine)) gone.add(m);\n', '', 'the line a page read off its own rows kept'), 'page-alone');
     ok((await ownPages(ALONE, 'one')).odd.length > 0, 'RED (the line a page read off its own rows kept): a page that begins behind what W wrote knows of no second program, and says a rewind that the list does not');
+    /** such a page, and the file's reader does not answer within its time */
+    const unasked = async (L, n, a, recs = scene(n)) => {
+      const go = CX.transcriptFoldsAsync, warn = console.warn, cards = own(listOf(recs.slice(a), { at: a, below: a > 0 })); let open; const gate = new Promise((r) => { open = r; });
+      CX.transcriptFoldsAsync = async (...x) => { await gate; return go(...x); }; console.warn = () => { };
+      try { const back = await L.takenBack({ fp: fileOf(`late-${n}`, recs), backend: 'claude', from: a, to: recs.length, cards }, { waitMs: 20 }); return [back.said, back.cards.filter(isNotice).length, lines(back.cards).length, cards.length - back.cards.length]; } finally { CX.transcriptFoldsAsync = go; console.warn = warn; open(); }
+    };
+    const KEPT = M.load('src/server/card-lines.js', anchored(read('src/server/card-lines.js'), "return { cards: cards.some(offChain) ? cards.filter((m) => m && !offChain(m)).map(({ rewound, ...m }) => (rewound && rewound !== 'rollback' ? { ...m, rewound } : m)) : cards, said: 'unread' };", "return { cards, said: 'unread' };", 'what a page read off its own rows kept unasked'), 'page-unasked');
+    const late = [await unasked(CL, 'one', 4), await unasked(CL, 'own', 0), await unasked(KEPT, 'one', 4)];
+    ok(J(late[0]) === J(['unread', 0, 0, 1]) && late[1][0] === 'unread' && late[1][1] === 1 && late[1][2] > 0 && late[1][3] === 0, 'the file not read in time: the page says so, and no rewind by its own rows; one that a row tells keeps its marks', late.slice(0, 2));
+    const [t, k, r] = DONE.terminal[0], both = scene('terminal'), oursToo = [...both, { type: 'last-prompt', explicit: true, rewound: true, cutUuid: both[r].uuid, leafUuid: both[k].uuid }, { ...both[t], uuid: 'b1c52000-0000-4000-8000-00000000ffff', parentUuid: both[k].uuid }], mixed = await unasked(CL, 'terminal-ours', 0, oursToo), whole2 = listOf(oursToo).filter(isNotice).length;
+    ok(whole2 === 2 && J(mixed) === J(['unread', 1, 0, 1]), 'where one of our own stands on such a page beside it, its line stays and the marks of both go (a named limit)', { whole2, mixed });
+    ok(late[2][1] === 1 && late[2][2] > 0, 'RED (kept): a message nobody took back is struck there, and no word says that it may stand', late[2]);
   }
 
   console.log('§8 THE WORDS');
@@ -396,6 +443,9 @@ try {
     const page = await CL.takenBack({ fp: fileOf('own-words', ours), backend: 'claude', from: 20, to: ours.length, cards: own(listOf(ours.slice(20), { at: 20, below: true })) }, { waitMs: 60000 }), there = page.cards.filter(isNotice);
     ok(lines.length === REWOUND.length + 1 && lines.every((m) => !/files/.test(textOf(m)) && m.content[0].rewindData.files === 'unknown'), 'a rewind made in the terminal may have put the files back too, and no row says so: its line says nothing of them', lines.map(textOf));
     ok(mine.length === 1 && there.length === 1 && [...mine, ...there].every((m) => /taken back \(files unchanged\)$/.test(textOf(m)) && !('files' in m.content[0].rewindData)), 'a rewind of our own leaves them, and says it, in the list and on a page', [...mine, ...there].map(textOf));
+    const SAID = M.load('src/message-manager.js', anchored(read('src/message-manager.js'), "files = chain ? 'unknown' : null", 'files = null', 'the files said to stand'), 'files-said').MessageManager, DROPS = M.load('src/server/card-lines.js', anchored(read('src/server/card-lines.js'), "left = was.files ? '' : ' (files unchanged)'", "left = ' (files unchanged)'", 'the files said to stand, on a page'), 'files-said-page');
+    const claims = [listOf(scene('terminal'), { MM: SAID }).filter(isNotice).map(textOf), (await ownPages(DROPS, 'terminal')).odd.filter(([, , o]) => Array.isArray(o) && o[0] === 'the words').length];
+    ok(claims[0].length === 1 && /files unchanged/.test(claims[0][0]) && claims[1] > 0, 'RED (the word about the files dropped, in the list or on a page): the line says that they stand, and nobody knows', claims);
     const { ChatRenderers } = await import(pathToFileURL(path.join(REPO, 'src/lib/chat-renderers.js')).href), DICTS = await Promise.all(['zh', 'ja'].map(async (l) => (await import(pathToFileURL(path.join(REPO, `src/lib/i18n-${l}.js`)).href)).default));
     const cr = new ChatRenderers({ ws: null, sessionId: 'rw', app: null, messageList: { addEventListener() {} }, getSessionCtx: () => ({ cwd: '/w', host: null }) }), had = 'document' in globalThis, was = globalThis.document;
     globalThis.document = { createElement: () => ({ className: '', innerHTML: '' }) };
@@ -416,7 +466,7 @@ try {
     const turns = (k) => written(Array.from({ length: k }, (_, t) => { const b = 6 * t; return [['u', b ? b - 1 : null], ['c', b], ['c', b + 1], ['r', b + 1], ['r', b + 2], ['a', b + 4]]; }).flat());
     const steps = (C, recs) => { let n = 0; class Counted extends C { _find(u) { const i = super._find(u); n += i < 0 ? this.n : this.n - i; return i; } } const c = new Counted(); for (const r of recs) c.read(r); return n; };
     const grows = (C) => steps(C, turns(400)) / steps(C, turns(200)), ASKS = M.load('src/rewind-cut.js', anchored(CUT, '    if (r.parent === null || r.parent === this.tip) {\n', '    if (this._find(r.uuid) >= 0) return;\n    if (r.parent === null || r.parent === this.tip) {\n', 'each row looked for'), 'each-row-looked-for').Chain, by = [grows(Chain), grows(ASKS)];
-    ok(by[0] < 2.5, 'twice as many turns: about twice as many rows looked at', by);
+    ok(by[0] < 2.5, 'one program, twice as many turns: about twice as many rows looked at', by);
     ok(by[1] > 3.5, 'RED (each row looked for among all above it): four times as many', by);
     // one message taken back again and again: the part that went is read once
     const often = (k) => written([['u'], ['a', 0], ...Array.from({ length: k }, (_, j) => { const b = 2 + 7 * j; return [['u', 1], j ? ['z'] : ['s', b], ['a', j ? b : b + 1], ['a', b + 2], ['a', b + 3], ['a', b + 4], ['a', b + 5]]; }).flat()]);
