@@ -330,6 +330,7 @@ try {
     'src/server/design-engine.js': [1, 'a design asset\'s conversation resolved by its id — a lookup, no remover'],
     'src/server/doc-engine.js': [2, 'a doc verb\'s asker and owner resolved — a verb path, no remover'],
     'src/server/end-proposals.js': [1, 'the end proposals\' sweep resolves a card ONLY on the fact that every conversation on it ended (a stopped record) — never on a miss in the live set'],
+    'src/server/history-trim.js': [1, 'the hourly rehearsal of the trim (主开发 r18227): the conversations it did not reach in the last hour come first, and one that is not live any more is left out of the round — it only looks and counts, no remover'],
     'src/server/inbox-reopen.js': [1, 'a reopen that finds its conversation already live — a lookup'],
     'src/server/memory-pressure-watch.js': [1, 'the note about a conversation\'s own Chrome processes asks whether THAT conversation is live before it is told: a miss tells nobody at this look and is asked again at the next — no remover (B-0bb2)'],
     'src/server/mounts-plugins-wiring.js': [2, 'a plugin caller\'s scope looked up; the facts digest\'s own memory trimmed (the process\'s memory, empty after any restart)'],

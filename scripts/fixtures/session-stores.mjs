@@ -40,6 +40,7 @@ export const STORES = [
   ['src/server/feedback-store.js', 'lastPost', 'window', 'the pace of its reports'],
   ['src/server/goal-sync.js', 'looks', 'begun-again', "the goal's look at a transcript: another id is another file"],
   ['src/server/helper-asks.js', 'syncAtRead perSession forgotten ends waited restored onTheWay', 'chat', "a chat's helpers' questions"],
+  ['src/server/history-trim.js', 'slowAt faults looked', 'chat', "a chat's long list, by the look that asks what could go: when a step of its was slow, when its file did not give an older page, the cards looked for in this hour's round"],
   ['src/server/hooks-late.js', 'told', 'window', 'a program that started before the hooks were there is told once', 'by hand'],
   ['src/server/input-road.js', 'owed presses ackers busy switched typedOf', 'chat', "a chat's lines on their way to its wrapper"],
   ['src/server/left-behind-door.js', 'SAID PRESSING', 'window', "what a Stop left running under the window's program"],

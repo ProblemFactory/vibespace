@@ -241,7 +241,7 @@ function factsOf(s) {
   } catch { }
   return { hold: holdOf(s, live), live, flagged: said && turn === false, unsaid: said && turn === null, label, lines: !!mm.constructor && mm.constructor.CARD_UUID === true, paired: !!s.host,
     oldPage: yes(() => require('./old-page.js').holds(s)), wordlessAt: (() => { try { return require('./history-floor.js').wordlessSince(s, now()); } catch { return null; } })(), rewind: yes(() => require('./rewind-requests.js').rewindOut(s)), afloat: Array.isArray(mm._afloat) && mm._afloat.length > 0,
-    away: !SHOWN.shownNow(s), tail, parsed };
+    away: !SHOWN.shownNow(s), tail, parsed, kept: [...(mm.olderDues || new Map()).values()].filter((d) => d.c.type === require('../normalizers.js').KEPT_CARD).map((d) => d.c.card) };
 }
 /** what is known of the file line of a card that says none (src/server/card-lines.js, the one reader of the ids; src/card-homes.js): 'beside' (its record's is known, the card stands elsewhere) | 'lost' (the file has its
  *  record, and no line can come any more: a cut stops at it, src/server/history-floor.js keeper) | 'hub' (no record's) | 'typed' (its line comes with the re-key alone) | 'file' */

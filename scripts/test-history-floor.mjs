@@ -9,6 +9,7 @@
 //   §3 WHAT COMES AFTER A CUT: a card told now stands at the end; a push to a pull request whose card left draws nothing; a proposal that left is told on its page
 //   §4 A FLOOR ENDS WITH ITS LIST: a load anew, a let-go
 //   §5 EVERY REFUSAL BY NAME, the conversation's whole state compared field by field after each; how long one cut of the largest size holds the loop in a list of a hundred thousand cards (printed)
+//   §5b A REHEARSAL OF THE STEP: asked with a `trial` it goes through all of its making, a second one behind the first in thought, and nothing of the conversation is written
 //   §6 WHO HOLDS A CARD's ID: every holder has its word, and after a cut none names a card that left but those whose word is to keep it
 //   §7 WHO MAY SET ONE: the callers of the step (the trim alone) and the writers of what it writes, with a planted control
 //   §8 THE PAGES THAT CANNOT READ ABOUT A FLOOR: the mark and its reader (the real attach: test-attach-rebuild; the real create: test-billing-pick)
@@ -28,8 +29,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checker } from './lib/check.mjs';
-import { J, mod, HOME, SS, N, FL, LINES, HP, HAT, pool, LIVE, MUT, read, changed, routes, HUB, patient, through, ask, ROADS, older, upward, MIN, when, uid, stampOf, typed, agent, said, call, result, chat, LONG,
-  PROPOSALS, put, proposal, KINDS, NAMES, COUNTED, counted, kindOf, momentsOf, bytesTo, file, loaded, lineAll, born, say, lineOf, sigs, cardAt, askFor, cut } from './lib/floor-hub.mjs';   // the hub's half made by hand: its lists, its routes, the step's call
+import { J, photo, differ, mod, HOME, SS, N, FL, LINES, HP, HAT, pool, LIVE, MUT, read, changed, routes, HUB, patient, through, ask, ROADS, older, upward, MIN, when, uid, stampOf, typed, agent, said, call, result, chat, LONG,
+  PROPOSALS, put, proposal, KINDS, NAMES, KEPT_BY_NONE, COUNTED, counted, kindOf, momentsOf, bytesTo, file, loaded, lineAll, born, say, lineOf, sigs, cardAt, askFor, cut } from './lib/floor-hub.mjs';   // the hub's half made by hand: its lists, its routes, the step's call
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { ok, report } = checker(), HOMES = mod('src/card-homes.js');
@@ -52,23 +53,6 @@ const seam = async (w, W, at, { count = 10, roads = ROADS } = {}) => {
   }
   return bad;
 };
-/** a conversation's whole state, as text: every field of the session and of its list, maps and sets in their order, an object met before by its number */
-const photo = (session) => {
-  const ids = new Map();
-  const walk = (v) => {
-    if (typeof v === 'function') return 'a function';
-    if (!v || typeof v !== 'object') return v === undefined ? 'undefined' : v;
-    if (ids.has(v)) return `#${ids.get(v)}`;
-    ids.set(v, ids.size);
-    if (v instanceof Map) return ['a map', ...[...v].map(([k, x]) => [walk(k), walk(x)])];
-    if (v instanceof Set) return ['a set', ...[...v].map(walk)];
-    return Array.isArray(v) ? v.map(walk) : Object.fromEntries(Object.keys(v).map((k) => [k, walk(v[k])]));
-  };
-  return J(walk(session));
-};
-/** the fields of two photos that differ, for a failing leg's words */
-const differ = (a, b) => { const x = JSON.parse(a), y = JSON.parse(b), of = (p) => Object.fromEntries([...Object.entries(p), ...Object.entries((p && p._normalizer) || {}).map(([k, v]) => [`list.${k}`, v])]); const p = of(x), q = of(y); return Object.keys({ ...p, ...q }).filter((k) => k !== '_normalizer' && J(p[k]) !== J(q[k])).slice(0, 6); };
-
 /** another agent's message, whose record (60) opens the turn, and a cut at `line`: → does its card stand behind that of record 64 (the stream tells it with its turn's
  *  result) or of record 61 (`early`: the hub's look for it answered when the turn had begun), the step's word, and (refused) is that card named and nothing changed,
  *  (cut) does it stay. `lead`: the turn's first record is a line of the system's own. A turn's end gives such a card the line of its record, beside it (60, a premise); it is taken from it again
@@ -248,10 +232,11 @@ try {
     const own = (k) => L().slice(0, L().indexOf(at(AT))).find((m) => kindOf(m) === k);
     const set = (o, k, v) => { const had = Object.prototype.hasOwnProperty.call(o, k), was = o[k]; o[k] = v; return () => { if (had) o[k] = was; else delete o[k]; }; };
     const all = (...undo) => () => undo.reverse().forEach((f) => f());
-    const words = {}, wrong = [], moved = [];
+    const words = {}, wrong = [], moved = [], tried = [], nobody = () => ({ past: 0, rows: null, older: null });   // `tried`: what a rehearsal of the same step answered otherwise (主开发 r18227)
     /** `make()` puts one fact wrong (→ its undo); `over`: another word in the ask; `card`: the card the answer names */
     const refuse = (word, name, make, { over = {}, line = AT, card = undefined } = {}) => {
-      const q = { ...askFor(w, line), ...over }, undo = make() || (() => { }), named = typeof card === 'function' ? card() : card, before = photo(s), n = w.ops.length, r = FL.cutHead(s, q), after = photo(s);
+      const q = { ...askFor(w, line), ...over }, undo = make() || (() => { }), named = typeof card === 'function' ? card() : card, before = photo(s), n = w.ops.length, r = FL.cutHead(s, q), trial = nobody(), t = FL.cutHead(s, q, trial), after = photo(s);
+      if (J(t) !== J(r) || J(trial) !== J(nobody())) tried.push({ word, name, got: t, trial: Object.keys(trial).filter((k) => trial[k]) });
       (words[word] = words[word] || []).push(name);
       if (r.refused !== word || (named !== undefined && r.card !== named) || r.ok) wrong.push({ word, name, got: r, named });
       if (before !== after || w.ops.length !== n) moved.push({ word, name, fields: differ(before, after), ops: w.ops.length - n });
@@ -329,6 +314,7 @@ try {
 
     ok(wrong.length === 0, `each fact alone wrong is refused by its own name, with the card that made it so (${Object.values(words).flat().length} scenes)`, wrong);
     ok(moved.length === 0, '…and after each the session and its list are, field by field, what they were, and no page was told', moved);
+    ok(tried.length === 0, '…and a rehearsal of the step is refused each time by the same word, and has let nothing go in thought', tried);
     const src = read('src/server/history-floor.js'), step = src.slice(src.indexOf('function cutHead('), src.indexOf('// ── THE PAGES THAT COULD NOT'));
     // no write stands before a refusal: the step's first assignment to the list or the session comes after its last verdict
     const firstWrite = step.search(/^ {2}(?:left\.commit\(\);|(?:mm|session)\.\w+ = )/m), lastNo = step.lastIndexOf('return no(');
@@ -404,6 +390,25 @@ try {
     ok(rd.ok === true && dot.list()[0].toolCallId === 'toolu_dot.5', 'a call whose own id ends like a number is the first of its name', rd);
   });
 
+  console.log('§5b A REHEARSAL OF THE STEP: all of its making, and nothing written');
+  await section(async () => {
+    const tell = (i, w) => { tellAt(i, w); if (i === 36 || i === 63) KEPT_BY_NONE['a record no table knows'](w, i); };   // two that nothing gives back: they would stand beside the list, one behind each floor
+    const twice = async (F = FL) => {
+      const w = await born(chat(LONG), { at: tell }), s = w.session, asks = [AT, AGAIN].map((line) => askFor(w, line)), was = photo(s), n = w.ops.length, trial = { past: 0, rows: null, older: null };
+      const tried = asks.map((q) => F.cutHead(s, q, trial)), still = photo(s), ops = w.ops.length - n, thought = photo({ rows: trial.rows, older: trial.older });
+      const real = still === was ? asks.map((q) => FL.cutHead(s, q)) : [];
+      return { tried, real, moved: still === was ? [] : differ(was, still), ops, past: trial.past, gone: real.reduce((k, r) => k + (r.gone || 0), 0), same: thought === photo({ rows: w.mm()._leftRows, older: w.mm().olderDues }), beside: [...trial.older.values()].filter((d) => d.c.type === N.KEPT_CARD).length, named: trial.named };
+    };
+    const got = await twice();
+    ok(got.tried.every((r) => r.ok) && got.moved.length === 0 && got.ops === 0, 'two steps rehearsed one behind the other: the conversation and its list are, field by field, what they were, and no page was told', got);
+    ok(J(got.real) === J(got.tried) && got.past === got.gone && got.same && got.beside > 0 && got.named > 0, '…and the same two steps, taken, let the same cards go: the rows and the cards beside the list are those the rehearsal made', got);
+    const floorWith = (tag, edits) => MUT.load('src/server/history-floor.js', changed('src/server/history-floor.js', edits, tag), tag);
+    const writes = await twice(floorWith('trial-writes', [['  if (trial) {   // …and here a rehearsal ends.', '  if (false) {   // …and here a rehearsal ends.']])).catch((e) => ({ moved: [String(e)] }));
+    ok(writes.moved.length > 0, 'RED (it goes on into the writes): the list is shorter', writes.moved);
+    const forgot = await twice(floorWith('trial-forgets', [['past = trial ? trial.past : 0;', 'past = 0;']]));
+    ok(J(forgot.real) !== J(forgot.tried) || !forgot.same, 'RED (what it let go in thought forgotten): its second step takes the first one\'s cards again', forgot);
+  });
+
   console.log('§6 WHO HOLDS A CARD\'s ID');
   await section(async () => {
     const ITSELF = { messages: 'the list itself',
@@ -417,7 +422,7 @@ try {
     // …AND EVERY OTHER FIELD OF THE LIST IS NAMED HERE AS ONE THAT HOLDS NO CARD OF IT: a field added tomorrow is in none of these places till a person has asked what a cut does to it
     const NO_CARD = ('_outcomeDriftStash _asksSig _unknownCarded _initFrame _lastInitPrint _currentRk _currentUuid _tipUuid _tipTurnUuid _currentLine _currentTs _stampTs _peerMsgIds _queuedMsgIds _cliPlaced _acts _queue _putbackToasted _askedAt _askStash '
       + '_helperOrphans _rewindAnswers _rewindPresses _rewindMoments _writesLostSeen _fedUuids _turnUuids _pendingRowCut _harnessTasks _pendingTaskCreates _addedKinds _bgTasks _ledger _noteFold _place recordsFromStart derivedArtifacts artifactSlab olderDues _goalState _cost _costSeek '
-      + '_settling _queueVerbs _queueModeFrom _lastServedModel _listFacts listeners recordTable _refusalOf sessionId harnessLabel _placeTx seq turnIndex fedChars _floatSeqN _handOrder _asksVer _asksLetGo _replayAt _permOps _headCut _live _subView _farResults _queuePublished _turnLive _turnStartPending').split(' ');
+      + '_settling _queueVerbs _queueModeFrom _lastServedModel _listFacts listeners recordTable _refusalOf sessionId harnessLabel _placeTx seq turnIndex fedChars leftChars _floatSeqN _handOrder _asksVer _asksLetGo _replayAt _permOps _headCut _live _subView _farResults _queuePublished _turnLive _turnStartPending').split(' ');
     const placed = new Set([...beside.keys(), ...carried.keys(), ...Object.keys(ITSELF), ...NO_CARD]), wordless = [...rows].filter((n) => !placed.has(n)), stale = NO_CARD.filter((n) => !rows.has(n) || beside.has(n) || carried.has(n));
     ok(wordless.length === 0 && stale.length === 0, 'every field of the list the re-key\'s census knows has its word here: in one of the two lists, the list itself, or among those that hold no card of it', { wordless, stale });
 
@@ -483,12 +488,13 @@ try {
 
   console.log('§8 THE PAGES THAT CANNOT READ ABOUT A FLOOR');
   const marks = (F) => {
-    const W0 = [HAT.HISTORY_AT, HAT.HISTORY_FLOOR], ws = {}, head = { _headless: true }, o = {}, T = 5000;
+    const W0 = [HAT.HISTORY_AT, HAT.HISTORY_FLOOR, HAT.FLOOR_REWIND], ws = {}, head = { _headless: true }, o = {}, T = 5000;
     const s = (more = {}) => ({ clients: new Map(), _normEpoch: 7, ...more });
     const a = s(); o.first = [F.markWordless(a, [HAT.HISTORY_AT], ws, T), F.markWordless(a, null, ws, T + 9), a._floorWordless, F.wordlessSince(a, T + 50)];
     a._normEpoch = 8; o.epoch = F.wordlessSince(a, T + 60); a.clients.set(ws, { caps: null }); o.stayed = F.wordlessSince(a, T + 65); a.clients.clear(); F.markWordless(a, [], ws, T + 70); o.anew = F.wordlessSince(a, T + 80);
     const f = s(); F.markWordless(f, [], ws, T); f.clients.set(ws, { caps: null }); f._normEpoch = 8; F.markWordless(f, [], {}, T + 70); o.another = F.wordlessSince(f, T + 80);
     const b = s(); o.word = [F.markWordless(b, W0, ws, T), b._floorWordless === undefined, F.wordlessSince(b, T)];
+    const g = s(); o.firstAlone = [F.markWordless(g, W0.slice(0, 2), ws, T), F.wordlessSince(g, T)];
     const c = s(); o.headless = [F.markWordless(c, [], head, T), F.wordlessSince(c, T)]; c.clients.set(head, { caps: null }); o.headless.push(F.wordlessSince(c, T));
     const d = s(); d.clients.set(ws, { caps: ['op-seq'], pending: true }); o.pending = F.wordlessSince(d, T + 1);
     const e = s(); e.clients.set(ws, { caps: W0 }); e.clients.set({}, { viewerOnly: true, caps: null }); o.reads = F.wordlessSince(e, T);
@@ -499,7 +505,8 @@ try {
     const o = marks(FL);
     ok(J(o.first) === J([true, true, { epoch: 7, at: 5000 }, 5000]), 'a page without the word marks the conversation, from the first one\'s moment', o.first);
     ok(o.epoch === null && o.anew === 5070 && o.stayed === 5000 && o.another === 5000, 'the mark ends with the epoch, and the next epoch\'s first one counts from its own moment; a page that stayed over the change holds the conversation since it came, when another comes too', [o.epoch, o.anew, o.stayed, o.another]);
-    ok(J(o.word) === J([false, true, null]) && o.reads === null, 'a page that says the word marks nothing, nor does one that only looks on', [o.word, o.reads]);
+    ok(J(o.word) === J([false, true, null]) && o.reads === null, 'a page that says both words marks nothing, nor does one that only looks on', [o.word, o.reads]);
+    ok(J(o.firstAlone) === J([true, 5000]), 'one that says the first of them alone (2.369.461: it leaves unmarked what a rewind took back above the floor) marks it as a page without a word does', o.firstAlone);
     ok(J(o.headless) === J([false, null, null]), 'a conversation no page opened (a headless creator) is not held by its own creator', o.headless);
     ok(o.pending === 5001, 'a page whose attach has not been answered yet holds the conversation already', o.pending);
     ok(J(o.none) === J([null, null, false]), 'nobody there: nothing', o.none);
@@ -821,7 +828,7 @@ try {
     const once = await fresh(FL), twice = await fresh(FL, pagesBy('fact-twice', [["    if (c) gone.add(c);\n", '']]));
     ok(twice.one.ok === true && twice.all.length === whole.length && J([once.at, twice.at, lost.at]) === J([[0, 1], [1, 2], [1, 1]]), 'RED (what the page draws itself not asked): the hook and the record stand twice', [twice.all.length, once.at, twice.at, lost.at]);
     const W0 = await born(recs, { at: tell });
-    const heaped = await (async () => { const x = await born(recs, { at: tell }), one = cut(x, AT, floorWith('own-heaped', [['...stands.get(m), seat: mm.posOf(i), told: true', 'after: -1, pos: line, seat: mm.posOf(i), told: true']])); return one.ok ? seam(x, W0, AT, { roads: [true] }) : [one]; })(), one0 = heaped.find((b) => b.road === 'by id');
+    const heaped = await (async () => { const x = await born(recs, { at: tell }), one = cut(x, AT, floorWith('own-heaped', [['...stands.get(m), seat: mm.posOf(past + i), told: true', 'after: -1, pos: line, seat: mm.posOf(i), told: true']])); return one.ok ? seam(x, W0, AT, { roads: [true] }) : [one]; })(), one0 = heaped.find((b) => b.road === 'by id');
     ok(!!one0 && one0.n[0] === one0.n[1] && !one0.twice && J([one0.missing, one0.more]) === '[[],[]]', 'RED (each laid right above the floor): they stand there all, far from what they were said beside', heaped);
     const LINELESS = MUT.write('src/card-homes.js', changed('src/card-homes.js', [['const at = own.has(list[i]) ? lineOf(list[i]) : lines[i];', 'const at = lines[i];']], 'own-lineless'), 'own-lineless', { esm: false });
     const over = await (async () => { const x = await born(recs, { at: tell }), one = cut(x, AT, floorWith('own-lineless', [["const HOMES = require('../card-homes.js');", `const HOMES = require(${J(LINELESS)});`]])); return one.ok ? seam(x, W0, AT, { roads: [true] }) : [one]; })(), over0 = over.find((b) => b.road === 'by id');

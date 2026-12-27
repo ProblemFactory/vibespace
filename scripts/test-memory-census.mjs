@@ -499,6 +499,14 @@ console.log('§8 what stands above a window of the newest cards: the characters 
   const lostLine = HC.linesOf(HC.rowOf(lost1), 0)[2];
   ok(lostLine.includes('held back today by: a card nobody can place in the file 2 M in 1;') && lostLine.endsWith('; nobody can place it in the file, so a cut stops there: peer-message 1 (1 M)'), '(a) …and the journal says both', lostLine);
 
+  // (a) A CARD FROM ABOVE THE PLACE ITS LIST BEGINS AT (`saidAbove`; 主开发 r18227, b): it knows a line, and the rows of the cards that leave have no place for it, so a cut stops there all the same
+  const earlyOf = (r) => ['no-row', 'no-line'].map((k) => r.causes[k]).concat(r.before, r.clear).map((x) => `${x.count}:${x.chars / MB}`), above1 = { saidAbove: true }, early1 = one(nine({ 1: above1 })), early2 = one(nine({ 1: above1, 3: peerCard }));
+  ok(J([earlyOf(early1), earlyOf(early2)]) === '[["1:3","0:0","1:1","0:0"],["1:3","1:1","1:1","0:0"]]', '(a) a card from above the place its list begins at holds back what stands from it on, by a word of its own, and beside a card nobody can place', [earlyOf(early1), earlyOf(early2)]);
+  ok(HC.linesOf(HC.rowOf(early1), 0)[2].includes('held back today by: a card from above the place its list begins at 3 M in 1;'), '(a) …and the journal says it', HC.linesOf(HC.rowOf(early1), 0)[2]);
+  const UNSAID = require(M8.write('src/history-census.js', editAnchor(read('src/history-census.js'), '    if (m.saidAbove === true) { one.early++; one.before = pair(); one.rowed = pair(); }\n', '', 'src/history-census.js'), 'unsaid-early'));
+  const red1 = drive(UNSAID.walk([{ _normalizer: { fedChars: 1, messages: nine({ 1: above1 }) } }], { facts: plainFacts(), weigh: (m) => m.w || 0, home })).r;
+  ok(J(earlyOf(red1)) === '["0:0","0:0","4:4","1:4"]', 'RED (not looked at, as it was): the reading says a cut would let all of it go', earlyOf(red1));
+
   // (b) WHAT A CARD IS OWED FOR: one word a card, the first that is true; its settled twin none; every chip state on one of the two lists
   const { QUEUE_STATES } = require('../src/queue-chips.js');
   const prop = (state) => card({ role: 'system', noticeKind: 'browser-proposal', content: [{ type: 'browser_proposal', id: 'bl-0a0b0c0d', state }] });
@@ -555,13 +563,15 @@ console.log('§8 what stands above a window of the newest cards: the characters 
   const cardsOf = (n, planted = {}, lines = true) => Array.from({ length: n }, (_, i) => card({ id: 'v:u:' + i, ...(lines ? { srcLine: i } : {}), ...(planted[i] || {}) }));
   const conv = (messages, x = {}, mm = {}, Kind = Mm) => ({ mode: 'chat', name: TITLE, _historyLoaded: true, clients: new Map(), _shown: away(60), _normalizer: new Kind(messages, mm), ...x });
   const nowhere = { srcLine: null };
+  // …and of the cards that left a list by a floor, those nothing gives back stand beside it: one here, beside a store's due, which is none of them
+  const leftBeside = () => new Map([['v:s1', { id: 'v:s1', c: { type: require('../src/normalizers.js').KEPT_CARD, card: card({ id: 'v:s1', role: 'system' }) } }], ['gm:1', { id: 'gm:1', c: { type: 'group', card: card({}) } }]]);
   const scene = () => new Map([
     [SECRET, conv(cardsOf(14, { 0: { ...nowhere, role: 'system', status: 'error', content: [{ type: 'system_info', text: 'Error' }] }, 1: { ...nowhere, id: 'v:s5', role: 'user', queueState: 'undelivered' }, 2: nowhere, 3: { permission: { requestId: 'q' } }, 5: nowhere, 7: { ...nowhere, id: 'v:h:0a1b', uuid: '0a0b0c0d-0000-4000-8000-00000000c0de', role: 'user' } }), { _shown: { by: new Set(['a page']), endAt: 0, startAt: T } })],
     ['c-running', conv(cardsOf(8, { 2: { role: 'user', turnStart: true } }), { _isStreaming: true, _olderPageEpoch: 0, _floorWordless: { epoch: 0, at: T - 120 * MIN } }, { _turnLive: true })],
     ['c-asking', conv(cardsOf(6, { 3: { role: 'user', turnStart: true } }), { _isStreaming: true }, { _turnLive: true, pendingAsks: () => [{ id: 'q' }], _afloat: [{ id: 'x' }] })],
     ['c-recent', conv(cardsOf(5), { backend: 'codex', host: 'm1', _shown: away(1), _rewindOut: { id: 'r', at: Number.MAX_SAFE_INTEGER } }, {}, Bare)],
     ['c-flag', conv(cardsOf(9, { 0: { role: 'tool', taskInfo: { status: 'finished', closedBy: 'level' } } }, false), { _isStreaming: true }, { _turnLive: false })],
-    ['c-free', conv(cardsOf(20), { _floorWordless: { epoch: 7, at: T - 900 * MIN } /* another epoch's: over */, claudeSessionId: 'cen-tail-free', buffer: 'b'.repeat(2 * MB), _opRing: { bytes: 3 * MB }, _subNormalizers: new Map([['toolu_h', { messages: cardsOf(3) }]]), subagentBuffers: new Map([['toolu_h', [{ w: MB }, { w: MB }]]]) })],
+    ['c-free', conv(cardsOf(20), { _floorWordless: { epoch: 7, at: T - 900 * MIN } /* another epoch's: over */, claudeSessionId: 'cen-tail-free', buffer: 'b'.repeat(2 * MB), _opRing: { bytes: 3 * MB }, _subNormalizers: new Map([['toolu_h', { messages: cardsOf(3) }]]), subagentBuffers: new Map([['toolu_h', [{ w: MB }, { w: MB }]]]) }, { olderDues: leftBeside() })],
     ['c-other', conv(cardsOf(5), { backend: 'opencode' }, {}, Bare)],
     ['c-small', conv(cardsOf(2), { backendSessionId: 'cen-tail-small', _isStreaming: true })],
     ['c-rebuild', conv(cardsOf(3), { _rebuildPromise: Promise.resolve() })],
@@ -571,11 +581,11 @@ console.log('§8 what stands above a window of the newest cards: the characters 
   const HAND = { at: T, ms: 0, turns: 1, slice: 0, count: 8, left: 0, moved: 1, trimAt: 8 * MB, keep: KEEP, marks: [{ keep: 2 * MB, ...two(7, 53) }, { keep: 4 * MB, ...two(7, 39) }, { keep: 8 * MB, ...two(3, 19) }, { keep: 16 * MB, ...two(1, 4) }],
     fed: 138 * MB, held: 69 * MB, cards: 69, pictures: none, above: { ...two(7, 39), cards: 39 }, due: two(3, 31), holds: { shown: two(1, 10), running: two(1, 4), asking: two(1, 2), recent: two(1, 1), flag: two(1, 5), free: two(1, 16), other: two(1, 1) },
     flagged: two(1, 9), flagOnly: two(1, 9), unsaid: two(1, 2), turn: two(1, 2), owed: { ask: 1, task: 1, queue: 1, offer: 0, open: 0, chars: 3 * MB, presumed: 1 }, before: two(25, 25),
-    causes: { agent: two(2, 2), paired: two(1, 1), 'old-page': two(1, 4), rewind: two(1, 1), afloat: two(1, 2), waits: two(2, 14), turn: two(1, 2), 'no-line': none }, clear: two(1, 16), wordless: two(1, 4), wordlessAt: T - 120 * MIN,
+    causes: { agent: two(2, 2), paired: two(1, 1), 'old-page': two(1, 4), rewind: two(1, 1), afloat: two(1, 2), waits: two(2, 14), turn: two(1, 2), 'no-line': none, 'no-row': none }, clear: two(1, 16), wordless: two(1, 4), wordlessAt: T - 120 * MIN,
     noHome: [{ kind: 'result-line', ...two(1, 1) }, { kind: 'user/undelivered', ...two(1, 1) }], noHomeAll: two(2, 2), unplaced: [{ kind: 'assistant/text', ...two(1, 1) }], unplacedAll: two(1, 1),
     unasked: [{ kind: 'assistant/text', ...two(5, 5) }, { kind: 'tool', ...two(1, 1) }, { kind: 'user/text', ...two(1, 1) }], unaskedAll: two(7, 7), lost: [], lostAll: none,
     by: [{ label: 'Claude Code', count: 6, fed: 118 * MB, held: 59 * MB, above: 37 * MB }, { label: 'Codex', count: 1, fed: 10 * MB, held: 5 * MB, above: 1 * MB }, { label: 'OpenCode', count: 1, fed: 10 * MB, held: 5 * MB, above: 1 * MB }],
-    views: two(1, 3), records: two(1, 2), tails: two(2, 15), tailsAbove: two(1, 10), frames: two(1, 3), framesAway: two(1, 3), rings: two(1, 2), parsed: none };
+    views: two(1, 3), records: two(1, 2), tails: two(2, 15), tailsAbove: two(1, 10), frames: two(1, 3), framesAway: two(1, 3), rings: two(1, 2), parsed: none, kept: two(1, 1) };
   const still = { clock: () => 0, weigh: (m) => (m && m.w) || 0 };
   const wired = (HR) => { HR.setNow(() => T); HR.wire({ harnessOf: (b) => HARN[b], serverSetting: () => undefined }); return HR; };
   const differ = (got, want) => Object.keys({ ...got, ...want }).filter((k) => !alike(got[k], want[k])).map((k) => `${k}: ${J(got[k])} for ${J(want[k])}`).join(' · ');
@@ -652,7 +662,7 @@ console.log('§8 what stands above a window of the newest cards: the characters 
     const WANT = ['[memory] cards: 8 conversations hold 69 M characters in 69 cards (138 M were fed to them; 0 M in 0 cards with a person\'s picture); Claude Code 59 M held, 118 M fed, 37 M above the window; Codex 5 M held, 10 M fed, 1 M above the window; OpenCode 5 M held, 10 M fed, 1 M above the window; whole conversations whose running word stands though the turn is over: 9 M in 1, of them held by nothing else: 9 M in 1; whose turn\'s end was never read: 2 M in 1; counted 3 min before in 1 loop turn, the longest 0 ms; not counted: 0 left, 1 moved',
       '[memory] above a window of the newest 4 M: 39 M in 7 conversations, 39 cards; shown 10 M in 1, asking 2 M in 1, a turn running 4 M in 1, just left or never shown 1 M in 1, held by the running word alone though the turn is over 5 M in 1, may go now 16 M in 1, held otherwise 1 M in 1; past 8 M held: 31 M in 3; in a running turn: 2 M in 1; other windows: 2 M leaves 53 M in 7, 4 M leaves 39 M in 7, 8 M leaves 19 M in 3, 16 M leaves 4 M in 1',
       '[memory] a cut there stops at the oldest card something waits on, 3 such cards (ask 1, task 1, queue 1, offer 0, open 0; 1 presumed ended; 3 M), and would let go 25 M; held back today by: its agent keeps no file lines 2 M in 2, on a paired machine 1 M in 1, an older page 4 M in 1, a rewind out 1 M in 1, an unread message 2 M in 1, a card something waits on 14 M in 2, the running turn itself 2 M in 1; for none of these: 16 M in 1; held by a page that cannot read about a floor: 4 M in 1, the oldest for 123 min; cards no file line can come for: result-line 1 (1 M), user/undelivered 1 (1 M); between cards that have a line, none placed, the file may hold it: assistant/text 1 (1 M); no line asked for yet, the file may hold it: assistant/text 5 (5 M), tool 1 (1 M), user/text 1 (1 M)',
-      '[memory] beside the cards: parsed file tails 15 MB in 2 (10 MB in 1 above the window); sent frames 3 M in 1 (3 M in 1 on no page); output rings of the chats 2 M in 1, their parsed copies of 0 M in 0; helpers\' views 3 M in 1, their records 2 M in 1'];
+      '[memory] beside the cards: parsed file tails 15 MB in 2 (10 MB in 1 above the window); sent frames 3 M in 1 (3 M in 1 on no page); output rings of the chats 2 M in 1, their parsed copies of 0 M in 0; helpers\' views 3 M in 1, their records 2 M in 1; cards that left a list and that nothing gives back 1 M in 1'];
     const words = HC.linesOf(HC.rowOf(HAND), T + 3 * MIN), off = words.findIndex((l, i) => l !== WANT[i]);
     ok(words.length === 4 && off < 0, `(f) the journal's four lines, word for word${off < 0 ? '' : ` — line ${off + 1}: «${words[off]}»`}`);
     const hours = lines.filter((l) => /census, up/.test(l)), cardLines = lines.filter((l) => l.startsWith('[memory] cards: '));

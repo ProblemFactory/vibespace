@@ -20,27 +20,15 @@ import path from 'node:path';
 import v8 from 'node:v8';
 import vm from 'node:vm';
 import { checker } from './lib/check.mjs';
-import { J, mod, read, CWD, SS, N, FL, LINES, pool, MUT, changed, upward, when, uid, typed, said, call, result, chat, LONG, bytesTo, loaded, born, say, sigs, cardAt } from './lib/floor-hub.mjs';
+import { J, mod, read, CWD, SS, N, FL, LINES, pool, KEPT_BY_NONE, MUT, changed, upward, when, uid, typed, said, call, result, chat, LONG, bytesTo, loaded, born, say, sigs, cardAt } from './lib/floor-hub.mjs';
+import { T, MUTE, hub, deps, trimFacts, weightOf, marksFor, closeTo, floorsOf, uncut } from './lib/trim-hub.mjs';
 
-const { ok, report } = checker(), TRIM = 'src/server/history-trim.js', T = mod(TRIM), HW = mod('src/history-weight.js'), SEARCH = mod('src/server/search-index.js'), HC = mod('src/history-census.js');
+const { ok, report } = checker(), HW = mod('src/history-weight.js'), HC = mod('src/history-census.js');
 const section = async (fn) => { try { await fn(); } catch (e) { ok(false, `the section threw, its later legs did not run: ${e && e.stack}`); } };
 
-// ── the hub round it: the live set, the switch, the search index that has been sent everything, the kept reading ──
-const hub = { on: true, live: new Map(), sent: () => Infinity, owes: [], facts: [], lines: [] };
-const deps = { activeSessions: hub.live, serverSetting: (k) => (k === 'history.trimWindow' ? hub.on : undefined) };
-SEARCH.use({ sentTo: (s) => hub.sent(s), noteLive: (s) => { hub.owes.push(s); } });
-const trimFacts = SS.trimFacts;   // the real one: §6
-SS.trimFacts = async (id) => { hub.facts.push(id); };
-T.wire(deps);
-const weightOf = (cards) => cards.reduce((n, m) => n + HW.recordWeight(m), 0);
-/** marks by which the newest `stay` cards of this list are kept, and it holds more than it may */
-const marksFor = (w, stay) => ({ keep: weightOf(w.list().slice(-stay)), trimAt: Math.round(weightOf(w.list()) * 0.8) });
-/** …and marks that stand close: it holds more than it may as soon as some forty cards stand above those, and as many are worth a cut */
-const closeTo = (w, stay) => { const keep = weightOf(w.list().slice(-stay)); return { keep, trimAt: keep + weightOf(w.list().slice(-stay - 40, -stay)) }; };
 /** one pass over this conversation alone, by these marks → the word that ended it */
 const trim = async (w, { stay = 150, of = T, marks = marksFor(w, stay), ...seams } = {}) => { hub.owes.length = hub.facts.length = hub.lines.length = 0; of.seams({ window: marks, journal: (l) => hub.lines.push(l), ...seams }); return of.trim(w.session, w.sid); };
-const N6 = 600, floorsOf = (w) => w.ops.filter((o) => o.op === 'historyFloor').map((o) => o.historyFloor);
-const begins = (w) => w.list()[0].srcLine, uncut = (w, n) => w.list().length === n && !w.session._historyFloor && floorsOf(w).length === 0;
+const N6 = 600, begins = (w) => w.list()[0].srcLine;
 /** what is wrong with the older pages and then the list, against the conversation that was never cut */
 const seamOf = async (w, W) => { const pages = await upward(w, w.session._historyFloor.line, 60, true), got = sigs(w, [...pages.flatMap((r) => r.messages || []), ...w.list()]), want = sigs(W, W.list()); return J(got) === J(want) ? [] : [got.length, want.length, want.find((s, i) => s !== got[i])]; };
 
@@ -89,6 +77,14 @@ try {
       const again = await trim(w, { marks });
       ok(again === 'under' && w.list().length === n - left && hub.lines.length === 0, `${name}: asked again, it holds what it may`, again);
     }
+    // THE BUDGET BY WHICH A HUB LETS WHOLE HISTORIES GO weighs a list by what it was fed, which never falls: it hears of a cut, and what the list is told later counts on top (主开发 r18227, c)
+    const budget = async (of = T) => { const w = await loaded(chat(N6), { from: 20 }), weigh = () => HW.historyCensus([w.session]).chars, was = weigh(); await trim(w, { of }); const now = weigh(), held = weightOf(w.list()); say(w, said(when(N6 + 1), 'msg_more', 'y'.repeat(5000))); return { was, now, held, more: weigh() - now }; };
+    const heard = await budget(), deaf = await budget(MUTE('budget-deaf', [['  mm.leftChars = Math.max(0, fed - holds - beside);\n', '']]));
+    ok(heard.now === heard.held && heard.now < heard.was && heard.more >= 5000 && heard.more < 6000, 'behind a cut the budget of the loaded histories counts what the list still holds, and what is told later on top', heard);
+    // …with what was kept beside the list, for that is in memory as well
+    const told = await born(chat(N6), { at: (i, x) => { if (i % 50 === 13) KEPT_BY_NONE['a record no table knows'](x, i); } }); await trim(told); const beside = [...told.mm().olderDues.values()].filter((d) => d.c.type === N.KEPT_CARD).map((d) => d.c.card);
+    ok(beside.length > 3 && HW.historyCensus([told.session]).chars === weightOf(told.list()) + weightOf(beside), 'the cards kept beside the list count with it', { n: beside.length, now: HW.historyCensus([told.session]).chars, list: weightOf(told.list()), beside: weightOf(beside) });
+    ok(deaf.now === deaf.was && deaf.was > deaf.held, 'RED (not said beside the list): it counts all that was ever fed, and other conversations are let go for it', deaf);
     // by the minute's own road, over all that live
     const recs = chat(N6), a = await loaded(recs, { from: 20 }), b = await born(chat(N6)), small = await loaded(chat(LONG), { from: 20 });
     hub.live.clear(); for (const x of [a, small, b]) hub.live.set(x.sid, x.session);
@@ -114,8 +110,8 @@ try {
     const red = await steps(MUTE('fixed', [['portion = Math.max(PORTION.least, Math.floor(portion / 2));', ';']]), { portion: 400, clock: () => (t += 40) });
     ok(red.sizes[1] > 300, 'RED (the portion left as it is): the next step is as large', red);
     // over the bound, and no nearer place to be had: the pass ends there, and it is counted
-    const over = await steps(T, { portion: 60, clock: () => (t += 60) }), counted = T.stats().slow, on = await steps(MUTE('heedless', [['if (ms > HOLD_MS && k === 0)', 'if (false)']]), { portion: 60, clock: () => (t += 60) });
-    ok(over.why === 'slow' && over.sizes.length <= 2 && counted === 1, 'a step over the bound with no nearer place ends the pass, and is counted', { over, counted });
+    const over = await steps(T, { portion: 60, clock: () => (t += 60) }), counted = T.stats().slow, on = await steps(MUTE('heedless', [['if (ms > HOLD_MS && k === 0)', 'if (false)']]), { portion: 60, clock: () => (t += 60), slowMost: Infinity });
+    ok(over.why === 'slow' && over.sizes.length <= 2 && counted === over.sizes.length, 'a step over the bound with no nearer place ends the pass, and each over it is counted', { over, counted });
     ok(on.sizes.length > 3, 'RED (the bound not asked): step upon step holds the loop as long', on);
     // THE LOOP over a hundred thousand cards: ten lines' cards over and over, each with names of its own. Their places are said by hand: no file holds them
     const wide = await loaded(chat(LONG), { from: 20 }), block = wide.list().filter((m) => m.srcLine >= 60 && m.srcLine < 70), many = [], m9 = wide.mm();
@@ -124,10 +120,33 @@ try {
     const real = LINES.recordsAt; LINES.recordsAt = async (s, ids) => ids.map((id) => ({ line: m9.messageIndex.get(id).srcLine, byte: bytesTo(wide.recs, 20), ino: wide.st.ino, dev: wide.st.dev }));
     // on a busy machine a step may pass the bound: the pass ends there, and the next minute's goes on; the mark stands close above what stays, so that no such pass leaves the list under it half-way
     const near = { ...marksFor(wide, 25000), trimAt: weightOf(many.slice(-26000)) };
-    let why; try { why = await trim(wide, { marks: near }); for (let n = 0; why === 'slow' && n < 400; n++) why = await T.trim(wide.session, wide.sid); } finally { LINES.recordsAt = real; }
+    // THE REHEARSAL of the same trim before it, by its own road (the switch off, the minutes of an hour): how long it holds the loop, beside the trim. `slowMost`: a loaded machine's slow steps would end both
+    const ms1 = (n) => Math.round(n * 10) / 10; let tried;
+    hub.live.clear(); hub.live.set(wide.sid, wide.session); hub.on = false; T.seams({ window: near, journal: () => { }, slowMost: Infinity });
+    try { for (let n = 1; n < T.BEGIN; n++) T.tick(); await T.tick(); tried = T.stats().round; } finally { hub.on = true; hub.live.clear(); }
+    ok(tried.asked === 1 && tried.steps > 0 && tried.left.length === 0 && m9.messages.length === many.length && m9.messageIndex.size === many.length && !m9._leftRows && uncut(wide, many.length), 'a list of a hundred thousand cards, rehearsed: it stands as it was', { tried, stay: m9.messages.length });
+    let why; try { why = await trim(wide, { marks: near, slowMost: Infinity }); for (let n = 0; why === 'slow' && n < 400; n++) why = await T.trim(wide.session, wide.sid); } finally { LINES.recordsAt = real; }
     const st = T.stats();
-    console.log(`  · ${st.cards} of 100000 cards left in ${st.steps} steps: the longest held the loop ${Math.round(st.longest * 10) / 10} ms (bound ${T.HOLD_MS}; the portion ended at ${st.portion})`);
+    console.log(`  · ${st.cards} of 100000 cards left in ${st.steps} steps: the longest held the loop ${ms1(st.longest)} ms (bound ${T.HOLD_MS}; the portion ended at ${st.portion}). Its rehearsal: ${tried.cards} cards in ${tried.steps} steps, the longest ${ms1(tried.longest)} ms, ${tried.slow} past the bound; the longest turn of its reading ${ms1(tried.turn)} ms`);
     ok(st.steps > 3 && m9.messages.length >= 25000 && m9.messages.length < 30000 && m9.messageIndex.size === m9.messages.length && wide.session._historyFloor.at === st.cards, 'a list of a hundred thousand cards is cut to its newest quarter, step by step (its time is printed, not judged)', { why, st, stay: m9.messages.length });
+  });
+
+  await section(async () => {
+    // AN OLDER PAGE ABOVE SUCH A FLOOR, with cards laid on it that nothing gives back (a hook the stream told): «had the list that card?» goes through every row that left, so it is asked last, of the few the cheap questions leave (主开发 r18227, a)
+    const ROWS = 25000, CARDS = 60, DUES = 40, END = 90, w = await loaded(chat(LONG), { from: 20 }), mm = w.mm(), rows = new (mod('src/history-rows.js').HistoryRows)({ lead: `${w.sid}:` });
+    for (let i = 0; i < ROWS; i++) rows.stage({ id: `${w.sid}:u:f3000000-0000-4000-8000-${String(i).padStart(12, '0')}`, role: 'assistant', uuid: null }, 100 + i);
+    rows.commit(); mm._leftRows = rows; mm.olderDues = new N.Dues();
+    const hook = (id, i, more) => ({ id: `${w.sid}:${id}${i}`, role: 'system', ts: when(i), content: [{ type: 'system_info', text: 'a hook', hookData: { name: 'SessionStart', output: `the tide of ${i}` } }], ...more });
+    for (let i = 0; i < DUES; i++) mm.olderDues.set(`${w.sid}:s${i}`, { id: `${w.sid}:s${i}`, c: { type: N.KEPT_CARD, card: hook('s', i) }, at: when(i), came: when(i), after: i, pos: i + 1, seat: i, told: true });
+    // the page: sixty hooks of the file's own, an hour later each than those, but for the last three, which are three of them
+    const page = Array.from({ length: CARDS }, (_, i) => hook('u:', i, { srcLine: i, ts: i < CARDS - 3 ? when(i + 1000) : when(i - CARDS + 3) }));
+    const asked = (L) => { const find = rows.findId; let n = 0; rows.findId = function (...a) { n++; return find.apply(this, a); }; try { const t0 = performance.now(), r = L.ownCards(mm, page, { from: 0, to: CARDS, end: END }); return { n: n - DUES, cards: r.messages.length, ms: performance.now() - t0 }; } finally { delete rows.findId; } };   // one a due: was it taken back since
+    const homes = MUT.write('src/card-homes.js', changed('src/card-homes.js', [['saysCut(c) && lineOf(c) === at : (cut ?', 'saysCut(c) && lineOf(c) === at : !knows(c.id) && (cut ?']], 'knows-first'), 'knows-first', { esm: false });   // stale-pins: kept — the red copy's own line, the order as it was
+    const first = MUT.load('src/server/card-lines.js', changed('src/server/card-lines.js', [["const HOMES = require('../card-homes.js');", `const HOMES = require(${J(homes)});`]], 'knows-first'), 'knows-first');
+    const last = asked(LINES), red = asked(first);
+    console.log(`  · a page of ${CARDS} cards with ${DUES} kept beside the list, over ${ROWS} rows that left: ${last.n} of its cards were looked for among them, ${Math.round(last.ms * 10) / 10} ms; asked before the cheap questions, as it was: ${red.n}, ${Math.round(red.ms * 10) / 10} ms`);
+    ok(last.n === 3 && last.cards === red.cards && last.cards === CARDS + DUES - 3, 'an older page looks for the few cards among the rows that left which could be one of its own', { last, red });
+    ok(red.n > 1000, 'RED (asked first, as it was): for each card of the page and each one it lays', red);
   });
 
   console.log('§4 WHAT ENDS IT ABOVE THAT');
@@ -153,7 +172,7 @@ try {
     ok(J(none) === '["little",true,1]' && J(part) === '[null,true]' && J(rest) === '[null,true]', 'what the search index was not sent yet stays: it is asked to take it, and the next pass goes on', { none, part, rest });
     // RED COPIES of these
     const bySearch = async (of) => { const w = await loaded(chat(N6), { from: 20 }); hub.sent = () => w.mm().posOf(130); try { await trim(w, { of, marks: closeTo(w, 150) }); return (w.session._historyFloor || { at: 0 }).at; } finally { hub.sent = () => Infinity; } };
-    const reds = [await inTurn(MUTE('into-turn', [['lastTurn(mm.messages), ', '']])), await bySearch(T), await bySearch(MUTE('unsent', [[', mm.idxOf(sent));', ');'], ['    const sent = SEARCH.sentTo(session); left = left.filter((p) => p.pos <= sent);\n', '']]))];
+    const reds = [await inTurn(MUTE('into-turn', [['lastTurn(mm.messages), ', '']])), await bySearch(T), await bySearch(MUTE('unsent', [[', mm.idxOf(sent));', ');'], ['    const sent = trial ? Infinity : SEARCH.sentTo(session); left = left.filter((p) => p.pos <= sent);\n', '']]))];
     ok(reds[0][1] > 250, 'RED (the last turn not looked for): the list begins inside it', reds[0]);
     ok(reds[1] > 0 && reds[1] <= 130 && reds[2] > 200, 'RED (the search index not asked): cards leave that it was never sent', reds.slice(1));
     // A PLACE NEVER HANGS TOGETHER WITH THE CARD ABOVE IT. A long turn: words and a call of one message on two lines, its result, over and over
@@ -164,10 +183,15 @@ try {
     ok(free.inTurn >= 3 && free.hang === 0, 'no place is asked for whose card hangs together with the one above it', free);
     ok(hung.hang > 0, 'RED (not looked at): a place is asked for that the step can only refuse', hung);
     // MORE CARDS WITHOUT A LINE THAN ONE ASK TAKES: they are asked for in rounds, in the same pass
-    const rounds = async (of = T) => { const w = await born(chat(1800), { lines: false }), ask = LINES.linesLeft; let k = 0; LINES.linesLeft = (s) => { k++; return ask(s); }; try { return [await trim(w, { of, marks: closeTo(w, 100) }), k, begins(w)]; } finally { LINES.linesLeft = ask; } };
+    const rounds = async (of = T) => { const w = await born(chat(1800), { lines: false }), ask = LINES.linesLeft; let k = 0; LINES.linesLeft = (...a) => { k++; return ask(...a); }; try { return [await trim(w, { of, marks: closeTo(w, 100) }), k, begins(w)]; } finally { LINES.linesLeft = ask; } };
     const all = await rounds(), oneRound = await rounds(MUTE('one-round', [['const LINE_ROUNDS = 16;', 'const LINE_ROUNDS = 1;']]));
     ok(all[0] === null && all[1] === 2 && all[2] > 1600, 'fourteen hundred cards told live, none with a line: two asks, and it is cut to its newest part in the one pass', all);
     ok(oneRound[1] === 1 && oneRound[2] < 1300, 'RED (one ask a pass): it is cut only so far as that one reached', oneRound);
+    // …the topmost of them has no record in the file: looked for once in the pass, and no other round goes for lines that move nothing. And one round that is not read: its cards are asked for again, by name or in the next one
+    const FOLD = mod('src/adapters/codex.js'), folds = FOLD.transcriptFoldsAsync, walked = async (at, { miss = () => false, of = T } = {}) => { const w = await born(chat(1800), { lines: false, at }), ask = LINES.linesLeft; let k = 0, n = 0; FOLD.transcriptFoldsAsync = (fp, b, q, ...a) => (q && q.kind === 'keysAt' && miss(++n) ? Promise.reject(new Error('not read')) : folds(fp, b, q, ...a)); LINES.linesLeft = (...a) => { k++; return ask(...a); }; try { return [await trim(w, { of, marks: closeTo(w, 100) }), k, w.list().filter((m) => !Number.isInteger(m.srcLine)).length, begins(w)]; } finally { LINES.linesLeft = ask; FOLD.transcriptFoldsAsync = folds; } };
+    const nobody = (i, w) => { if (i === 3) say(w, said(when(i), 'msg_nowhere', 'an answer its file has not')); }, one = await walked(nobody), many = await walked(nobody, { of: MUTE('goes-on', [[' && !looked.has(stop.card)', '']]) }), gap = await walked(() => { }, { miss: (n) => n === 2 });
+    ok(one[0] === 'not-in-file' && one[1] === 1 && many[1] === 2, 'the card in the way is in no line of the file: one asking and no more; RED (not looked at): another one, for lines that move nothing', { one, many });
+    ok(gap[0] === null && gap[3] > 1600, 'a walk that was not read counts for nothing: its cards are asked for again in the same pass, and it is cut to its newest part', gap);
   });
 
   console.log('§5 WHAT CHANGES MEANWHILE');
@@ -184,7 +208,7 @@ try {
     ok(J([swapped, unread].map((x) => x.slice(0, 2))) === J([['changed', 0], ['not-read', 0]]) && !swapped[2].session._historyFloor, 'a list replaced while the file is read, and a file that is not read: nothing is cut', [swapped, unread].map((x) => x.slice(0, 2)));
     // the index refuses a batch while the file is read: its cards are owed, and stay
     const refused = async (of = T) => { const w = await loaded(chat(N6), { from: 20 }), n = w.list().length, far = w.mm().posOf(130); LINES.recordsAt = async (s, ids) => { const r = await real(s, ids); hub.sent = () => far; return r; }; try { return [await trim(w, { of }), n - w.list().length]; } finally { LINES.recordsAt = real; hub.sent = () => Infinity; } };
-    const owes = await refused(), took = await refused(MUTE('sent-once', [['    const sent = SEARCH.sentTo(session); left = left.filter((p) => p.pos <= sent);\n', '']]));
+    const owes = await refused(), took = await refused(MUTE('sent-once', [['    const sent = trial ? Infinity : SEARCH.sentTo(session); left = left.filter((p) => p.pos <= sent);\n', '']]));
     ok(owes[1] <= 130 && owes[1] > 0 && took[1] > 130, 'what the search index was handed is asked again at the step: a batch refused while the file was read has its cards stay; RED (asked once): they leave, and nobody sends them', { owes, took });
     const whole = await reading((w, r) => r), lame = await reading((w, r) => r.map((x, i) => (i === r.length - 1 ? { said: 'twice' } : x)));
     ok(whole[0] === null && lame[0] === null && lame[1] < whole[1] && lame[1] > whole[1] - 120, 'a place the file does not know is passed over: the list begins at the one above', [whole[1], lame[1]]);
@@ -211,9 +235,14 @@ try {
     const each = await passes(MUTE('each-minute', [['resting.set(mm, {', 'void ({']])), long = await passes(MUTE('for-good', [['  resting.delete(mm);\n', '']]));
     ok(each.first.every((x) => x === R), 'RED (not counted): its file is read each minute', each.first);
     ok(J(long.then) !== J(got.then), 'RED (a cut does not end it): the next look comes later', long.then);
+    // A TURN's OWN PLACING IS OUT, which asks for these very lines: no read to no end, and a minute later it has them
+    const ends = async (of = T) => { const w = await born(chat(N6), { lines: false }), marks = closeTo(w, 150), ask = LINES.linesLeft, out = []; LINES.linesLeft = async () => ({ placed: 0, rekeyed: 0, said: 'busy' }); try { for (let i = 0; i < 3; i++) out.push(await trim(w, { of, marks })); } finally { LINES.linesLeft = ask; } return [...out, await trim(w, { of, marks })]; };
+    const out = await ends(), rests = await ends(MUTE('busy-rests', [["busy ? 'busy' : read ?", 'busy || read ?']]));
+    ok(J(out) === '["busy","busy","busy",null]', 'while a turn\'s end places its cards, the trim asks again each minute, and cuts when it is through', out);
+    ok(rests[1] === 'resting', 'RED (taken for a file read to no end): the conversation is left alone', rests);
     // ONE THAT THROWS takes nobody's turn
     const minute = async (of = T) => { const w = await loaded(chat(N6), { from: 20 }); hub.live.clear(); hub.live.set('bad', { get _normalizer() { throw new Error('a store'); } }); hub.live.set(w.sid, w.session); of.seams({ window: marksFor(w, 150), journal: () => { } }); await of.tick(); hub.live.clear(); return [!!w.session._historyFloor, of.stats().stops.threw || 0]; };
-    const both = await minute(), alone = await minute(MUTE('one-for-all', [[".catch(() => 'threw')", '']]));
+    const both = await minute(), alone = await minute(MUTE('one-for-all', [["trim(session, sid).catch(() => 'threw')", 'trim(session, sid)']]));
     ok(J(both) === '[true,1]', 'a conversation that throws is counted, and the next one is cut', both);
     ok(alone[0] === false, 'RED (its throw not caught): the next one is not reached', alone);
     // SOMEBODY WAITS FOR A CONVERSATION TO BE READ, or the hub stops: the minute ends before it began
@@ -258,6 +287,3 @@ try {
   });
 } catch (e) { ok(false, `the suite threw: ${e && e.stack}`); } finally { try { pool.close(); } catch { } }
 report();
-
-/** a copy of the trim with these edits, wired as the hub's own */
-function MUTE(tag, edits) { const C = MUT.load(TRIM, changed(TRIM, edits, tag), tag); C.wire(deps); return C; }

@@ -27,9 +27,10 @@ const HOLDS = Object.freeze(['shown', 'asking', 'running', 'recent', 'flag', 'fr
 /** WHY A CUT WOULD BE REFUSED TODAY — every one that is true of a conversation, so the rows overlap: its agent's cards carry no record id ·
  *  a paired machine's · an older page in this epoch · a rewind out · a message no turn has read · a card above that something still waits
  *  on: a cut goes no further than the oldest one (the characters from it on) · the running turn reaches above the window (its own
- *  characters) · a card whose record the file has at a line nobody can say ('lost', below): the cut goes no further than that one either. A card the file does not have is no cause: it leaves beside
+ *  characters) · a card whose record the file has at a line nobody can say ('lost', below): the cut goes no further than that one either · a card of the part from above the list's begin (`saidAbove`), which has no place in the
+ *  order of the rows ('no-row'): nor than that one, though it knows its line. A card the file does not have is no cause: it leaves beside
  *  the list (src/server/history-floor.js), and one whose line may still be learnt is asked for before a cut. */
-const CAUSES = Object.freeze(['agent', 'paired', 'old-page', 'rewind', 'afloat', 'waits', 'turn', 'no-line']);
+const CAUSES = Object.freeze(['agent', 'paired', 'old-page', 'rewind', 'afloat', 'waits', 'turn', 'no-line', 'no-row']);
 
 /** The chip states (src/queue-chips.js) of a message whose fate is still open; every other state of that table is settled (the suite holds
  *  each state to one of the two lists). */
@@ -89,7 +90,7 @@ const pictured = (m) => Array.isArray(m.content) && m.content.some((b) => !!b &&
 
 /** One conversation's figures as its cards are walked, newest first. */
 const oneNew = (inTurn) => ({ held: 0, cards: 0, above: pair(), marks: MARKS.map(() => 0), pictures: pair(), inTurn: inTurn === true, turnAbove: 0, owed: Object.fromEntries(OWED.map((w) => [w, 0])), owedChars: 0, presumed: 0,
-  lineSeen: false, noHome: new Map(), unplaced: new Map(), unasked: new Map(), lost: new Map(), between: new Map(), before: pair(), unowed: pair(), placed: pair() });
+  lineSeen: false, noHome: new Map(), unplaced: new Map(), unasked: new Map(), lost: new Map(), between: new Map(), before: pair(), unowed: pair(), placed: pair(), early: 0, rowed: pair() });
 const pour = (from, to) => { for (const [k, p] of from) addKind(to, k, p.chars, p.count); from.clear(); };
 /** ONE CARD (`prev` = the one before it in the list, `w` = its own characters) into its conversation's figures. `home(m)` = what its id
  *  says of a file line: 'file' (a record's id: one may come) | 'typed' (one comes only with a re-key) | 'hub' (none can) | 'beside' (it is known, and the card does not stand there) | 'lost' (above); `lines` = its
@@ -101,7 +102,7 @@ function cardStep(one, m, prev, w, { keep = WINDOW.keep, home = () => 'hub', lin
   if (pictured(m)) add(one.pictures, w);
   if (line && one.between.size) pour(one.between, one.unplaced);   // an older card has a line: the ones since the last such card stand between the two
   if (!inside) {
-    add(one.above, w); for (const p of [one.before, one.unowed, one.placed]) add(p, w);   // what is older than the oldest that stops a cut: of both kinds, of each
+    add(one.above, w); for (const p of [one.before, one.unowed, one.placed, one.rowed]) add(p, w);   // what is older than the oldest that stops a cut: of any kind, of each
     if (one.inTurn) one.turnAbove += w;
     const o = owedOf(m);
     if (o) {
@@ -109,6 +110,7 @@ function cardStep(one, m, prev, w, { keep = WINDOW.keep, home = () => 'hub', lin
       if (presumed(m)) one.presumed++;
       one.before = pair(); one.unowed = pair();   // a cut stops at the oldest of them and lets go what is older than it alone
     }
+    if (m.saidAbove === true) { one.early++; one.before = pair(); one.rowed = pair(); }
     if (lines && !line) {
       const k = kindOf(m), at = home(m);
       if (at === 'lost') { one.before = pair(); one.placed = pair(); }
@@ -133,7 +135,8 @@ const table = (map) => {
  *  turn, the caller's to give; its return value is the row's figures. The caller hands `facts(s)` (what it knows of one conversation,
  *  below), `weigh(v)` (the characters of a value's strings), `home(card)` (cardStep's), `clock()` in ms and `at` (the moment said in the
  *  row).
- *  facts → { hold, live, flagged, unsaid, label, lines, paired, oldPage, wordlessAt, rewind, afloat, away, tail, parsed }
+ *  facts → { hold, live, flagged, unsaid, label, lines, paired, oldPage, wordlessAt, rewind, afloat, away, tail, parsed, kept }
+ *  `kept`: the cards that stand beside its list because nothing gives them back (they left it by a floor), told with their own number and characters.
  *  `wordlessAt`: since when a page that cannot read about a floor holds it (src/server/history-floor.js) | null. TOLD BESIDE THE CAUSES, never among them: no
  *  page of a release before unit 12 says that word, so as a cause it would hold every conversation such a page opened, and `clear` would say nothing there.
  *  Past `maxMs` the walk stops: the conversations it did not finish, its helpers' records with it, are `left`. One whose history is being rebuilt (its list is not whole
@@ -145,7 +148,7 @@ function* walk(sessions, { facts, weigh, home = () => 'hub', clock = () => 0, at
   const r = { at, turns: 1, slice: 0, count: 0, left: 0, moved: 0, trimAt: window.trimAt, keep: window.keep, marks: MARKS.map((keep) => ({ keep, ...pair() })), fed: 0, held: 0, cards: 0, pictures: pair(),
     above: { ...pair(), cards: 0 }, due: pair(), holds: Object.fromEntries(HOLDS.map((w) => [w, pair()])), flagged: pair(), flagOnly: pair(), unsaid: pair(), turn: pair(),
     owed: { ...Object.fromEntries(OWED.map((w) => [w, 0])), chars: 0, presumed: 0 }, before: pair(), causes: Object.fromEntries(CAUSES.map((w) => [w, pair()])), clear: pair(), wordless: pair(), wordlessAt: 0,
-    views: pair(), records: pair(), tails: pair(), tailsAbove: pair(), frames: pair(), framesAway: pair(), rings: pair(), parsed: pair() };
+    views: pair(), records: pair(), tails: pair(), tailsAbove: pair(), frames: pair(), framesAway: pair(), rings: pair(), parsed: pair(), kept: pair() };
   const noHome = new Map(), unplaced = new Map(), unasked = new Map(), lost = new Map(), by = new Map();
   const out = () => clock() - t0 >= maxMs;
   const full = () => room <= 0 || clock() - from >= sliceMs;
@@ -173,17 +176,17 @@ function* walk(sessions, { facts, weigh, home = () => 'hub', clock = () => 0, at
     if (end !== 'done') { r[end]++; if (full()) { closed(); yield; opened(); } continue; }
     oneEnd(one);
     // what its helpers' views and records hold (a helper that ended meanwhile takes its list with it: nothing to count)
-    const held = { views: pair(), records: pair() }, valuesOf = (x) => (x && typeof x.values === 'function' ? [...x.values()] : []);
-    const lists = [...valuesOf(s._subNormalizers).map((v) => ['views', v && v.messages]), ...valuesOf(s.subagentBuffers).map((b) => ['records', b])].filter(([, l]) => Array.isArray(l));
+    const held = { views: pair(), records: pair(), kept: pair() }, valuesOf = (x) => (x && typeof x.values === 'function' ? [...x.values()] : []);
+    const lists = [...valuesOf(s._subNormalizers).map((v) => ['views', v && v.messages]), ...valuesOf(s.subagentBuffers).map((b) => ['records', b]), ['kept', f.kept]].filter(([, l]) => Array.isArray(l));
     let cut = false;
     for (const [what, l] of lists) {
       let c = 0;
       if ((yield* each(l, () => true, (m) => { c += weigh(m); })) === 'left') { cut = true; break; }
-      add(held[what], c);
+      add(held[what], c, what === 'kept' ? l.length : 1);
     }
     if (cut) { r.left++; continue; }   // its time ran out inside a helper: not finished, so not counted
     if (s._taskRecords && typeof s._taskRecords === 'object') { const c = weigh(s._taskRecords); if (c > 0) add(held.records, c); }
-    for (const what of ['views', 'records']) add(r[what], held[what].chars, held[what].count);
+    for (const what of ['views', 'records', 'kept']) add(r[what], held[what].chars, held[what].count);
     const fed = fedOf(mm), above = one.above.chars;
     r.count++; r.fed += fed; r.held += one.held; r.cards += one.cards;
     r.marks.forEach((k, i) => { if (one.marks[i] > 0) add(k, one.marks[i]); });
@@ -210,9 +213,9 @@ function* walk(sessions, { facts, weigh, home = () => 'hub', clock = () => 0, at
       for (const [k, p] of one.unasked) addKind(unasked, k, p.chars, p.count);
       for (const [k, p] of one.lost) addKind(lost, k, p.chars, p.count);
       if (one.turnAbove > 0) add(r.turn, one.turnAbove);
-      const why = { agent: !f.lines, paired: f.paired, 'old-page': f.oldPage, rewind: f.rewind, afloat: f.afloat, waits: OWED.some((w) => one.owed[w] > 0), turn: one.turnAbove > 0, 'no-line': one.lost.size > 0 };
+      const why = { agent: !f.lines, paired: f.paired, 'old-page': f.oldPage, rewind: f.rewind, afloat: f.afloat, waits: OWED.some((w) => one.owed[w] > 0), turn: one.turnAbove > 0, 'no-line': one.lost.size > 0, 'no-row': one.early > 0 };
       let any = false;
-      for (const w of CAUSES) if (why[w]) { any = true; add(r.causes[w], w === 'turn' ? one.turnAbove : w === 'waits' ? above - one.unowed.chars : w === 'no-line' ? above - one.placed.chars : above); }
+      for (const w of CAUSES) if (why[w]) { any = true; add(r.causes[w], w === 'turn' ? one.turnAbove : w === 'waits' ? above - one.unowed.chars : w === 'no-line' ? above - one.placed.chars : w === 'no-row' ? above - one.rowed.chars : above); }
       if (!any) add(r.clear, above);
       if (Number.isFinite(f.wordlessAt)) { add(r.wordless, above); r.wordlessAt = r.wordlessAt ? Math.min(r.wordlessAt, f.wordlessAt) : f.wordlessAt; }
     }
@@ -226,7 +229,7 @@ function* walk(sessions, { facts, weigh, home = () => 'hub', clock = () => 0, at
 }
 
 const num = (v) => (Number.isFinite(v) && v > 0 ? v : 0);
-const PAIRS = Object.freeze(['due', 'flagged', 'flagOnly', 'unsaid', 'turn', 'before', 'clear', 'wordless', 'views', 'records', 'tails', 'tailsAbove', 'frames', 'framesAway', 'rings', 'parsed', 'pictures', 'noHomeAll', 'unplacedAll', 'unaskedAll', 'lostAll']);
+const PAIRS = Object.freeze(['due', 'flagged', 'flagOnly', 'unsaid', 'turn', 'before', 'clear', 'wordless', 'views', 'records', 'tails', 'tailsAbove', 'frames', 'framesAway', 'rings', 'parsed', 'pictures', 'noHomeAll', 'unplacedAll', 'unaskedAll', 'lostAll', 'kept']);
 /** THE ROW the memory census carries (its `histories.window`): this file's figures alone, under its own words. Whatever else a producer
  *  hands is not carried; the one free text is an agent's label (at most eight). null when no reading was made yet. */
 function rowOf(w) {
@@ -242,7 +245,7 @@ function rowOf(w) {
 }
 
 const HOLD_WORDS = Object.freeze({ shown: 'shown', asking: 'asking', running: 'a turn running', recent: 'just left or never shown', flag: 'held by the running word alone though the turn is over', free: 'may go now', other: 'held otherwise' });
-const CAUSE_WORDS = Object.freeze({ agent: 'its agent keeps no file lines', paired: 'on a paired machine', 'old-page': 'an older page', rewind: 'a rewind out', afloat: 'an unread message', waits: 'a card something waits on', turn: 'the running turn itself', 'no-line': 'a card nobody can place in the file' });
+const CAUSE_WORDS = Object.freeze({ agent: 'its agent keeps no file lines', paired: 'on a paired machine', 'old-page': 'an older page', rewind: 'a rewind out', afloat: 'an unread message', waits: 'a card something waits on', turn: 'the running turn itself', 'no-line': 'a card nobody can place in the file', 'no-row': 'a card from above the place its list begins at' });
 /** THE JOURNAL's LINES, one reading in four: the cards (whole conversations, long or short), what stands above the window and holds it,
  *  what a cut would meet, what stands beside the cards. M = 2^20 characters (MB: bytes on disk); `now` = the census's moment. [] when
  *  there is no row. */
@@ -256,7 +259,7 @@ function linesOf(w, now) {
     `[memory] cards: ${n(w.count, 'conversation')} hold ${m(w.held)} characters in ${n(w.cards, 'card')} (${m(w.fed)} were fed to them; ${m(w.pictures.chars)} in ${n(w.pictures.count, 'card')} with a person's picture)${w.by.length ? `; ${w.by.map((x) => `${x.label} ${m(x.held)} held, ${m(x.fed)} fed, ${m(x.above)} above the window`).join('; ')}` : ''}; whole conversations whose running word stands though the turn is over: ${cc(w.flagged)}, of them held by nothing else: ${cc(w.flagOnly)}; whose turn's end was never read: ${cc(w.unsaid)}; counted ${Math.max(0, Math.round((num(now) - w.at) / 60000))} min before in ${n(w.turns, 'loop turn')}, the longest ${Math.round(w.slice)} ms${w.left || w.moved ? `; not counted: ${w.left} left, ${w.moved} moved` : ''}`,
     `[memory] above a window of the newest ${m(w.keep)}: ${m(w.above.chars)} in ${n(w.above.count, 'conversation')}, ${n(w.above.cards, 'card')}; ${said(HOLD_WORDS, w.holds)}; past ${m(w.trimAt)} held: ${cc(w.due)}; in a running turn: ${cc(w.turn)}; other windows: ${w.marks.map((x) => `${m(x.keep)} leaves ${cc(x)}`).join(', ')}`,
     `[memory] a cut there stops at the oldest card something waits on, ${n(owed, 'such card')} (${OWED.map((k) => `${k} ${w.owed[k]}`).join(', ')}; ${w.owed.presumed} presumed ended; ${m(w.owed.chars)}), and would let go ${m(w.before.chars)}; held back today by: ${said(CAUSE_WORDS, w.causes)}; for none of these: ${cc(w.clear)}${w.wordless.count ? `; held by a page that cannot read about a floor: ${cc(w.wordless)}, the oldest for ${Math.max(0, Math.round((now - w.wordlessAt) / 60000))} min` : ''}; cards no file line can come for: ${list(w.noHome)}; between cards that have a line, none placed, the file may hold it: ${list(w.unplaced)}; no line asked for yet, the file may hold it: ${list(w.unasked)}${w.lost.length ? `; nobody can place it in the file, so a cut stops there: ${list(w.lost)}` : ''}`,
-    `[memory] beside the cards: parsed file tails ${Math.round(w.tails.chars / MI)} MB in ${w.tails.count} (${Math.round(w.tailsAbove.chars / MI)} MB in ${w.tailsAbove.count} above the window); sent frames ${cc(w.frames)} (${cc(w.framesAway)} on no page); output rings of the chats ${cc(w.rings)}, their parsed copies of ${cc(w.parsed)}; helpers' views ${cc(w.views)}, their records ${cc(w.records)}`,
+    `[memory] beside the cards: parsed file tails ${Math.round(w.tails.chars / MI)} MB in ${w.tails.count} (${Math.round(w.tailsAbove.chars / MI)} MB in ${w.tailsAbove.count} above the window); sent frames ${cc(w.frames)} (${cc(w.framesAway)} on no page); output rings of the chats ${cc(w.rings)}, their parsed copies of ${cc(w.parsed)}; helpers' views ${cc(w.views)}, their records ${cc(w.records)}${w.kept.count ? `; cards that left a list and that nothing gives back ${cc(w.kept)}` : ''}`,
   ];
 }
 

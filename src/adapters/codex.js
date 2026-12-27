@@ -1570,14 +1570,14 @@ let lookMs = LOOK_MS;   // tests only (_lookForTest)
 const _lookHeld = new Map();   // fp → when its look ran out its bound (keepBounded)
 let _lookTurn = Promise.resolve(), _lookOut = null;   // the looks' own queue; the one look out: { fp, answered } — `answered`: a person's read of that file was, meanwhile
 const readAnswered = (fp) => { if (!fp) return; _lookHeld.delete(fp); if (_lookOut && _lookOut.fp === fp) _lookOut.answered = true; };
-async function backgroundRead(op, payload) {
+async function backgroundRead(op, payload, holds) {
   const before = _lookTurn;
   let done;
   _lookTurn = new Promise((r) => { done = r; });
   await before;
-  try { return await lookOnce(op, payload); } finally { _lookOut = null; done(); }
+  try { return await lookOnce(op, payload, holds); } finally { _lookOut = null; done(); }
 }
-async function lookOnce(op, payload) {
+async function lookOnce(op, payload, holds = true) {   // `holds` false (`opts.holds`): one that only a rehearsal wants (src/server/history-trim.js). Where it runs out its bound, the next look at this file is sent all the same
   const fp = payload && payload.fp, pool = _transcriptPoolGet();
   const notSent = (code, words) => Object.assign(new Error(words), { code, background: true });
   if (!pool) throw notSent('look_no_pool', 'no transcript pool on this process — the look was not sent');
@@ -1593,10 +1593,10 @@ async function lookOnce(op, payload) {
     catch (e) { if (e && e.deadline === true) late = e; throw e; }
   } };
   try { return FOLDS.FOLD_OPS.has(op) ? await foldedCall(via, op, payload) : await via.call(op, payload); }
-  finally { if (late && fp && !pool.inPlace && !out.answered) keepBounded(_lookHeld, fp, Date.now()); }
+  finally { if (holds && late && fp && !pool.inPlace && !out.answered) keepBounded(_lookHeld, fp, Date.now()); }
 }
 async function poolRead(op, payload, opts) {
-  if (opts && opts.background === true) return backgroundRead(op, payload);
+  if (opts && opts.background === true) return backgroundRead(op, payload, opts.holds);
   const fp = payload && payload.fp;   // unit 2: the FILE's state — a refusal notes it, any answer for it (a result, or the op's own error) forgives it
   const pool = _transcriptPoolGet();
   if (!pool) { const r = readerRefusal(null); notePoolRefusing(r); noteFileRefusal(fp, r, { history: HISTORY_OPS.has(op) }); r.retryAt = nextReadAt(fp); r.readerGone = poolGone(); throw r; }

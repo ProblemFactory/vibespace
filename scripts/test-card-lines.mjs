@@ -1131,7 +1131,7 @@ try {
       return { after, right: cards.every((c, i) => !Number.isFinite(c.srcLine) || c.srcLine === line10(i)), oldest: cards.findIndex((c) => Number.isFinite(c.srcLine)), ops: h.ops, asked: walks.map((w) => w.keys.length), froms: walks.map((w) => w.from), turns: walks.map((w) => w.turn) };
     };
     const t400 = await turnOf(CL, 400, 1), t400Red = await turnOf(RELEASE, 400, 2), t1200 = await turnOf(CL, 1200, 2);
-    const SAMETURN = copy10([['    if (n) await new Promise((r) => setImmediate(r));\n', '', 'the portions without a turn of the loop between them']], 'same-turn');
+    const SAMETURN = copy10([['    if (n) await over(new Promise((r) => setImmediate(r)));\n', '', 'the portions without a turn of the loop between them']], 'same-turn');
     const sameTurn = await turnOf(SAMETURN, 400, 1);
     ok(J(t400.after) === J([400]) && t400.right && J(t400.asked) === J([256, 144]) && J(t400.ops) === J([256, 144]) && J(t400.froms) === J([null, null]) && J(t1200.froms) === J([null, null, line10(255), line10(511), line10(767)])
        && J(t400Red.after) === J([256, 256]) && t400Red.right && t400Red.oldest === 144 && t400Red.froms[1] === line10(400),

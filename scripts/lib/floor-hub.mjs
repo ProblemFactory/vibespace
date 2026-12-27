@@ -100,6 +100,17 @@ export const KINDS = {
   'a deliverable': { fill: (s, at, word) => { madeOf(s, at, word); }, tell: (s, at, word) => { const had = new Set(Object.keys(s._artifacts || {})), rows = madeOf(s, at, word); for (const [k, r] of Object.entries(rows)) if (!had.has(k)) N.placeArtifactCard(s._normalizer, AF.cardBlock(r), { emit: true }); } },
 };
 export const NAMES = Object.keys(KINDS), COUNTED = 'the counted line';
+/** WHAT THE STREAM ALONE TELLS (src/card-homes.js, the rows that stay): neither the file nor a store gives such a card back, so a cut lays it beside the list as it is. kind → (w, i) tells one, twenty seconds behind record i */
+const LINES_ONCE = (n, word) => Array.from({ length: n }, (_, k) => `${word}-${k}-of-the-harbour`), FRAME = { tools: LINES_ONCE(60, 'tool'), slash_commands: LINES_ONCE(90, 'command'), skills: LINES_ONCE(40, 'skill'), agents: LINES_ONCE(12, 'agent') };
+const streams = (make) => (w, i) => { const t = when(i) + 20000; for (const r of [].concat(make(i, t, { uuid: uid(), ...stampOf(t) }))) w.mm().processLive(r); };
+export const KEPT_BY_NONE = {
+  'the program\'s first record, said again each turn': streams((i, t, more) => ({ type: 'system', subtype: 'init', model: 'claude-x', permissionMode: 'default', cwd: CWD, ...FRAME, ...more })),
+  'a hook that said something': streams((i, t, more) => ({ type: 'system', subtype: 'hook_response', hook_name: 'UserPromptSubmit', hook_event: 'UserPromptSubmit', outcome: 'success', exit_code: 0, output: `the tide of ${i}, `.repeat(20), ...more })),
+  'a turn that ended in an error': streams((i, t, more) => ({ type: 'result', subtype: 'error_max_turns', is_error: true, result: `the lamp of ${i} went out`, ...more })),
+  'an ask that was answered by itself': streams((i, t, more) => ({ type: 'system', subtype: 'vs_auto_allow', request_id: `ask-${i}`, tool: 'Bash', head: 'ls shed', reason_type: 'other', reason: 'a script', ...more })),
+  'a message taken back before it was read': streams((i, t) => [{ type: 'user', message: { role: 'user', content: `never mind the lamp of ${i}` }, msgId: `w-own-${i}`, ...stampOf(t), _fromWebui: true }, { type: 'queue_op_result', op: 'remove', ok: true, msg_id: `w-own-${i}`, ...stampOf(t + 1000) }]),
+  'a record no table knows': streams((i, t, more) => ({ type: `zz_beacon_${i}`, oil: `seen on the stream alone, ${i}`, ...more })),
+};
 export const counted = (s, at) => { const r = s._noticeCards || (s._noticeCards = { list: [], dropped: 0, bytes: 0, droppedAt: 0, droppedSeq: 0, seq: 0 }); r.dropped = 3; r.droppedAt = at; r.droppedSeq = 0; };
 /** which of them a card is, or null: a card of a record */
 export const kindOf = (m) => (m.peerGroup ? NAMES[0] : m.ownNotice ? NAMES[1] : m.noticeKind === 'notices-dropped' ? COUNTED : m.noticeKind === 'browser-session' ? NAMES[2] : m.noticeKind === 'browser-proposal' ? NAMES[3]
@@ -161,6 +172,23 @@ export const lineOf = (w, m) => {
 /** what a card is, compared across two conversations: a record's by its line, a store's by its moment and words */
 export const sig = (w, m) => { const k = kindOf(m), l = k ? -1 : lineOf(w, m); return J(k ? [k, m.ts, m.content, m.rewound || null] : [l < 0 ? m.noticeKind || m.role : l, m.rewound || null]); };
 export const sigs = (w, cards) => (cards || []).map((m) => sig(w, m));
+
+/** a conversation's whole state, as text: every field of the session and of its list, maps and sets in their order, an object met before by its number */
+export const photo = (session) => {
+  const ids = new Map();
+  const walk = (v) => {
+    if (typeof v === 'function') return 'a function';
+    if (!v || typeof v !== 'object') return v === undefined ? 'undefined' : v;
+    if (ids.has(v)) return `#${ids.get(v)}`;
+    ids.set(v, ids.size);
+    if (v instanceof Map) return ['a map', ...[...v].map(([k, x]) => [walk(k), walk(x)])];
+    if (v instanceof Set) return ['a set', ...[...v].map(walk)];
+    return Array.isArray(v) ? v.map(walk) : Object.fromEntries(Object.keys(v).map((k) => [k, walk(v[k])]));
+  };
+  return J(walk(session));
+};
+/** the fields of two photos that differ, for a failing leg's words */
+export const differ = (a, b) => { const x = JSON.parse(a), y = JSON.parse(b), of = (p) => Object.fromEntries([...Object.entries(p), ...Object.entries((p && p._normalizer) || {}).map(([k, v]) => [`list.${k}`, v])]); const p = of(x), q = of(y); return Object.keys({ ...p, ...q }).filter((k) => k !== '_normalizer' && J(p[k]) !== J(q[k])).slice(0, 6); };
 
 // ── THE STEP, as the trim calls it: the card at a line, that line, its byte, the file it was read from ──
 export const cardAt = (w, line) => w.list().find((m) => !kindOf(m) && m.srcLine === line) || null;

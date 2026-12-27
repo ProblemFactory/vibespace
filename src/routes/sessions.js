@@ -164,6 +164,9 @@ function setup(ctx) {
     const listOf = () => { const s = seamOf().by === 'live' ? activeSessions.get(req.query.sid) : null; return (s && s._normalizer) || null; };   // the list the hub holds of THIS conversation, judged at each reading; null: none
     /** whose ask this is, for what is missing (主开发 r16333): the session, while it holds this conversation; `gone` = the id of one that ended, or that took another conversation since */
     const whose = () => (seamOf().by === 'live' ? { session: activeSessions.get(req.query.sid), gone: '' } : { session: null, gone: req.query.sid });
+    /** AN ASK FOR A PAGE OF CARDS FROM THE FILE IS COUNTED AT ITS ANSWER, and how it was answered (主开发 r18227; src/server/history-trim.js paged: the hour's line, and the trim's own stop where the file of a list that was cut does not give what left it) */
+    const paged = (how = null) => { if (!pageAsk && !req.query.info && !req.query.walk && !req.query.fullturnmap) require('../server/history-trim.js').paged(whose().session, how); };
+    const nothing = () => { paged('none'); return res.json({ gap: null }); };
     // E7 STEP TWO (主开发 r9479, law 1 — A POSITION NAMES ITS FILE): a line ask carries back the MARK of the file its line belongs to (`file`,
     // the hub's own short hash, src/transcript-service.js fileMark). It is told to a page that says it reads it (`mark=1`: one of before .462 goes on as it did), and only where a page that is
     // refused can go on by a record: a harness whose cards name theirs, in a file of this machine. (Codex's are read through copies and over several files, whose marks change where no line did)
@@ -186,14 +189,14 @@ function setup(ctx) {
       if (hostFetchCause === 'unreadable') return res.status(503).json({ error: 'transcript-unreadable', code: 'transcript-unreadable' });
       if (hostFetchCause === 'agent-old' && !pageAsk) return res.status(503).json({ error: 'device-agent-old', code: 'device-agent-old' });   // …a search goes on: that agent's own card list answers it below, or is refused there by the same name
       if (hostFetchCause !== 'agent-old') return res.status(503).json({ error: 'device-unreachable', code: 'device-unreachable' }); }
-    if (!fp && !refused && !unreadable && !pageAsk) return res.json({ gap: null });   // E5: a conversation with no file here still has its cards (the page ask's old way)   // r15241: «no file» only when the worker's search said so — a search refused is a cause (below), never «no gap»
-    if (unreadable) return res.status(503).json({ error: unreadable.code, code: unreadable.code });   // E1: an unreadable transcript is not «no gap»
+    if (!fp && !refused && !unreadable && !pageAsk) return nothing();   // E5: a conversation with no file here still has its cards (the page ask's old way)   // r15241: «no file» only when the worker's search said so — a search refused is a cause (below), never «no gap»
+    if (unreadable) { paged('refused'); return res.status(503).json({ error: unreadable.code, code: unreadable.code }); }   // E1: an unreadable transcript is not «no gap»
     // row B-422c (主开发 r1006): the transcript reader REFUSED (a pool failure) — said by name, never «no gap» (the page: a toast)
     const readerRefused = (e) => { const a = readerRefusedAnswer(e); return res.status(a.status).set('Retry-After', a.retryAfter).json(a.body); };
     // E1 (r7081 (b)): a cause is a CODE WORD (the page words it in its own sentence); the raw error words went to the journal
     const SEAM_CAUSES = new Set(['device-unreachable', 'transcript-unreadable', 'range-not-ready']);   // range-not-ready: an older page's calls' results still being read (主开发 r10571)
     const causeOf = (e) => (e && SEAM_CAUSES.has(e.code) ? e.code : null);   // r1243 / r1461: which door refused, when again (the pure answer below)
-    if (refused) return readerRefused(refused);
+    if (refused) { paged('busy'); return readerRefused(refused); }
     // 主开发 r16180: TWO PLACES OF THE FILE ARE TWO CARDS. The line the asking window's own list begins at, where a stamp says it: a card, or a hit, of a line
     // above it is none of that list's, though it wears the same name (a program started again writes a stretch of its conversation once more). Asked at
     // the reply, of the stamp as it stands: a list loaded anew meanwhile begins elsewhere, one that holds cards from above its stamp (`ahead`) at no line
@@ -232,9 +235,10 @@ function setup(ctx) {
       if (page && Array.isArray(page.hits) && seam.by === 'view' && listFrom() !== null) page.windowFrom = listFrom();   // …a view's list is not held here: the page is told the line, and judges its own cards by it
       return res.json(gap && gap.file && page && Array.isArray(page.hits) ? { ...page, file: gap.file } : page);   // E5: never the query (ruling (5)); 主开发 r10742 (2): the page names the file it was read from (its mark)
     }
-    if (!gap) return res.json({ gap: null });
+    if (!gap) return nothing();
     if (req.query.info) return res.json({ gap });
     // law 1: a line of ANOTHER file is never read as this one's — refused BY NAME before any read, with the present file's mark and start
+    if (fileQ && gap.file && fileQ !== gap.file) paged('moved');
     if (fileQ && gap.file && fileQ !== gap.file) return res.json({ refused: 'file-moved', file: gap.file, tailStartLine: gap.tailStartLine, totalLines: gap.totalLines });
     // E4 line 6 (主开发 r9600): A PERSON's FIRST TURN TOWARD OLDER HISTORY (the page's `walk=1`, once a load: the view within two viewports
     // of its first card) walks the conversation's pass — a walk in flight is joined, never a second (law b); no history answers it
@@ -262,15 +266,15 @@ function setup(ctx) {
     const checked = async (page, by, came) => (page.cards === 'range' || ref.host ? { cards: page.messages, said: null } : HELD.takenBack({ fp, backend: ref.backend, from: page.fromLine, to: page.toLine, cards: page.messages, once: by, came }));
     // …AND WHAT NO FILE GIVES BACK STANDS IN ITS PLACE AMONG THEM (主开发 r16001): `dueLines` learns the lines off the loop, `withOwn` lays the cards in the reply
     const OWN = { fp, backend: ref.backend, end: gap.tailStartLine }, worn = async (page, by, came) => (await Promise.all([checked(page, by, came), HELD.dueLines(listOf(), OWN)]))[0];
-    const withOwn = (cards, page) => HELD.ownCards(listOf(), cards, { ...OWN, from: page.fromLine, to: page.toLine, ...whose() });
+    let bare = false; const withOwn = (cards, page) => { const laid = HELD.ownCards(listOf(), cards, { ...OWN, from: page.fromLine, to: page.toLine, ...whose() }); bare = laid.ownCards === 'unread'; return laid; };   // `bare`: they are not laid, and the page says so
 
     // THE FILE MOVED UNDER THE PAGES DRAWN (E7 step two, 主开发 r9479): a line of the old one says nothing here, so the next older page is asked BY ID, by the topmost card drawn (`before`, and some
     // that follow it): it ends with that card's own line in the file as it stands. Ids this file does not hold are said by name, never a guessed line (r9141 (7)); no road ends unanswered (r9361)
     let endLine = parseInt(req.query.endLine), missing = 0;
     if (typeof req.query.before === 'string') {
       let at; try { at = gap.parts ? { unplaced: 'unread' } : await transcripts.lineOfRecord(ref, fp, req.query.before, places && places.known ? places.list.own : null); }
-      catch (e) { if (e && e.code === 'transcript_reader_restarting') return readerRefused(e); const code = causeOf(e) || 'transcript-unreadable'; return res.status(503).json({ error: code, code }); }
-      if (at.unplaced) return res.json({ anchor: 'unplaced', cause: at.unplaced, tailStartLine: gap.tailStartLine, totalLines: gap.totalLines, ...(gap.file ? { file: gap.file } : {}) });
+      catch (e) { if (e && e.code === 'transcript_reader_restarting') { paged('busy'); return readerRefused(e); } paged('refused'); const code = causeOf(e) || 'transcript-unreadable'; return res.status(503).json({ error: code, code }); }
+      if (at.unplaced) { paged(at.gone ? 'lost' : 'refused'); return res.json({ anchor: 'unplaced', cause: at.unplaced, tailStartLine: gap.tailStartLine, totalLines: gap.totalLines, ...(gap.file ? { file: gap.file } : {}) }); }
       endLine = at.line + 1; missing = at.missing || 0;
     }
     const count = Math.min(parseInt(req.query.count) || 2000, 8000);
@@ -300,9 +304,10 @@ function setup(ctx) {
       return !once ? slab : Object.assign(slab, down ? { fromLine: slab.fromLine > lines.from ? slab.fromLine : at } : { toLine: at });   // the lines passed over at its ends are covered too
     };
     try { back = await FILE.pageOf(once, read, worn, down ? { down, end: ceil } : {}); }
-    catch (e) { if (e && e.code === 'transcript_reader_restarting') return readerRefused(e); const why = causeOf(e), code = why || 'transcript-unreadable'; if (!why) console.error(`[history] an older page could not be made: ${(e && e.code) || 'no code'}`); return res.status(503).json({ error: code, code }); }
+    catch (e) { if (e && e.code === 'transcript_reader_restarting') { paged('busy'); return readerRefused(e); } paged(causeOf(e) === 'range-not-ready' ? 'busy' : 'refused'); const why = causeOf(e), code = why || 'transcript-unreadable'; if (!why) console.error(`[history] an older page could not be made: ${(e && e.code) || 'no code'}`); return res.status(503).json({ error: code, code }); }
     const slab = back.page;
     res.json({ ...withOwn(asHeld(back.cards), slab), ...(back.said ? { takenBack: back.said } : {}), fromLine: slab.fromLine, toLine: slab.toLine, ...(landed === null ? {} : { landed }), ...(missing ? { missing } : {}), tailStartLine: gap.tailStartLine, totalLines: gap.totalLines, ...(gap.file ? { file: gap.file } : {}), ...(gap.ceiling ? { ceiling: gap.ceiling } : {}), ...(slab.runCut ? { runCut: slab.runCut } : {}), ...(slab.cards ? { cards: slab.cards } : {}) });
+    paged(missing ? 'deeper' : bare ? 'bare' : slab.cards === 'late' ? 'late' : null);   // behind the answer: one that could not be made is none
   });
 
   // The SUB-AGENT ROSTER of a conversation (B-7473) — the click-through

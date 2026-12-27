@@ -16,8 +16,10 @@
  * hook the stream told, a rewind's notice, a store's card past its bound) goes beside the list AS IT IS, with the line it stands before, and the older pages lay it there (`olderDues`; src/card-homes.js standsBetween, ownOn). THE LOOP: one turn, and it grows with the
  * list, the cards that stay among it. ONE ROW OF EACH STAYS (src/history-rows.js, on the manager: `_leftRows`), for a rewind goes back to a message above the floor as to any other (主开发 r17699). CUT_MAX cards leave at a time, at most (`too-many`): who has more to let go does it in portions, a turn of the loop each. WHAT NOTHING HERE CAN CHECK is the byte: the offsets live with the reader of the file (and, for a list born here that no load
  * stamped, which file that is). The trim takes both from src/server/card-lines.js recordsAt.
+ * A REHEARSAL (`trial`, the trim's while its switch is off; 主开发 r18227): the same step, every verdict and all of the making, and NO WRITE: what would be written goes into the trial's own rows and pile, and the
+ * conversation's stand as they were. `trial.past` = how many of the list's first cards it has let go in thought: the next step begins behind them.
  */
-const { HISTORY_FLOOR, anchorable } = require('../history-at.js');
+const { HISTORY_FLOOR, FLOOR_REWIND, anchorable } = require('../history-at.js');
 const HOMES = require('../card-homes.js');
 const { owedOf } = require('../history-census.js');
 const { HistoryRows } = require('../history-rows.js');
@@ -142,7 +144,7 @@ function openedAbove(stay, m, landed) {
 }
 
 /** THE STEP (above). Its verdicts, in the order they are read */
-function cutHead(session, { id, line, byte, ino, dev } = {}) {
+function cutHead(session, { id, line, byte, ino, dev } = {}, trial = null) {
   const no = (refused, card = null) => ({ refused, ...(card ? { card: card.id } : {}) });
   const mm = session && session._normalizer;
   if (session && (session._rebuildPromise || session._rebuildQueue)) return no('rebuilding');
@@ -159,10 +161,10 @@ function cutHead(session, { id, line, byte, ino, dev } = {}) {
   if (n < 0) return no('not-held');
   const unread = (mm._afloat || []).find((m) => list.indexOf(m) <= n);
   if (unread) return no('unread-block', unread);
-  const last = session._historyFloor || null;
-  if (n === 0 || (last && !(line > last.line))) return no('not-past-the-last');
-  if (n > CUT_MAX) return no('too-many');
-  const above = list.slice(0, n), stay = list.slice(n);
+  const last = session._historyFloor || null, past = trial ? trial.past : 0;
+  if (n <= past || (last && !(line > last.line))) return no('not-past-the-last');
+  if (n - past > CUT_MAX) return no('too-many');
+  const above = list.slice(past, n), stay = list.slice(n);
   if (!recordStart(card, above, stay, stamp.runCut)) return no('not-a-record-start', card);
   if (lineOf(card) === null) return no('floor-no-line', card);
   if (lineOf(card) !== line) return no('other-line', card);
@@ -181,16 +183,16 @@ function cutHead(session, { id, line, byte, ino, dev } = {}) {
   for (const m of beside) dues.delete(m);   // a store that was not shown to give its card back: the card itself stays
   const stands = HOMES.standsBetween(above, beside, line);
   // …and the last one: a row of each. Written here, behind the rows of the cards that left before, and nobody's until the writes below show them all at once
-  const left = mm._leftRows || new HistoryRows({ lead: `${mm.sessionId}:` });
+  const left = (trial ? trial.rows : mm._leftRows) || new HistoryRows({ lead: `${mm.sessionId}:` });
   left.unstage();   // what a step that threw may have left behind
   const bare = above.find((m) => !left.stage(m, lineOf(m), { record: fileLine(m) }));
   if (bare) { left.unstage(); return no('no-row', bare); }
 
   // what will be written, made whole before the first write
   const gone = new Set(above.map((m) => m.id)), at = mm.posOf(n), conv = session.claudeSessionId || session.backendSessionId;
-  const older = new Dues(mm.olderDues);
+  const older = new Dues((trial && trial.older) || mm.olderDues);
   for (const d of dues.values()) older.set(d.key, { id: d.id, c: d.c, at: d.at, came: d.came });   // each moves the pile's count: the search index sends it once more, under the same id
-  above.forEach((m, i) => { if (beside.has(m)) older.set(m.id, { id: m.id, c: { type: KEPT_CARD, card: m }, at: Number(m.ts) || 0, came: Number(m.ts) || 0, ...stands.get(m), seat: mm.posOf(i), told: true }); });   // `seat`: its place in the list, which its clock may not say
+  above.forEach((m, i) => { if (beside.has(m)) older.set(m.id, { id: m.id, c: { type: KEPT_CARD, card: m }, at: Number(m.ts) || 0, came: Number(m.ts) || 0, ...stands.get(m), seat: mm.posOf(past + i), told: true }); });   // `seat`: its place in the list, which its clock may not say
   const border = mm.artifactSlab || {};   // of what the pages lay: a store's card that just left is below it, whatever its clock said, and it never moves down (a clock set back), or what the pages hold already would be drawn in the list too
   const slab = { slabFirstAt: Math.max(Number(border.slabFirstAt) || 0, Number(card.ts) || 0, ...[...dues.values()].map((d) => d.at)), slabLastAt: border.slabLastAt || 0 };
   const holders = LEAVES.filter((name) => name !== 'messageIndex' && mm[name] != null).map((name) => [name, without(mm[name], gone)]).filter(([name, v]) => v !== mm[name]).map(([name, v]) => [name, name === '_askIds' && v && !v.size ? null : v]);   // an empty set of asks reads «nothing waits» while a helper's may stand with no card
@@ -198,6 +200,12 @@ function cutHead(session, { id, line, byte, ino, dev } = {}) {
   const rowed = Object.entries(ROWED).map(([name, goes]) => { const v = mm[name]; return v instanceof Map && v.size ? [v, goes(v, above, (x) => gone.has(x) || left.findId(x) >= 0, `${mm.sessionId}:`)] : null; }).filter(Boolean);
   const start = { ...stamp, byte, began: Number.isFinite(stamp.began) ? stamp.began : stamp.byte, skipped: 0, runCut: null, held: false };   // `began`: the byte the list was loaded from, whatever its floor: which cards that left are its own (the older pages ask it). The rest as it was: `load` and `records` (which bytes the records were read from, and how many, do not move with a floor), `ahead` (nothing here proves it may go), `ring` (names)
   const floor = Object.freeze({ at, line, file: require('../transcript-service.js').fileMark(conv, start.dev, start.ino), epoch: epochOf(session) });   // the epoch its position counts in: the op, the attach and a page's answer all carry this object, and a window holds the number against the one it is drawn from
+  if (trial) {   // …and here a rehearsal ends. The names' own walk, the one long part of the writes, is walked too, and takes none
+    let named = 0;
+    mm.messageIndex.forEach((m, k) => { if (gone.has(k) || gone.has(idOf(m))) named++; });
+    left.commit(); Object.assign(trial, { past: n, rows: left, older, named });
+    return { ok: true, at, gone: n - past };
+  }
 
   left.commit();
   mm._leftRows = left;
@@ -228,6 +236,7 @@ function keeper(mm) {
     const waits = owes === 'open' && m.status === 'streaming' && m !== mm._openText ? null : owes;
     if (owed.has(m.id) || calls.has(m.id) || waits) return 'still-open';
     if (row === HOMES.UNKNOWN) return 'homeless';   // a kind no row knows: whether something draws it a second time is not known
+    if (m.saidAbove === true) return 'no-row';   // one of the part from above the list's begin (src/message-window.js): it has no place in the order of the rows (src/history-rows.js stage refuses it)
     // a card's own line is the proof that the file has its record, whatever was seen of its kind. The mark of a rewind is no word of its record's: its row wears it, and so does the page
     return row.home === 'file' && row.kind !== 'rewound' && fileLine(m) === null ? 'not-in-file' : null;
   };
@@ -238,7 +247,8 @@ function keeper(mm) {
 // src/server/old-page.js for its own word (why the mark outlives the socket, and why it is the conversation's and not a tab's: there), on a field of its
 // own: { epoch, at (when this epoch's first one came) }. It ends when the epoch moves. No journal line: it is told with the let-go's figures.
 const epochOf = (session) => Number(session && session._normEpoch) || 0;
-const says = (caps) => Array.isArray(caps) && caps.includes(HISTORY_FLOOR);
+// Since the release after 2.369.462 a page has to say `history-floor-rewind` as well: one of 2.369.461 that was not loaded anew would leave unmarked what a rewind took back above the floor.
+const says = (caps) => Array.isArray(caps) && caps.includes(HISTORY_FLOOR) && caps.includes(FLOOR_REWIND);
 /** is there a page here without the word (`but`: the one that is asking does not count)? A headless creator and a page that only looks on are none */
 const heldBy = (session, but = null) => { const cl = session && session.clients; return !!cl && typeof cl.entries === 'function' && [...cl.entries()].some(([ws, c]) => ws !== but && !(ws && ws._headless === true) && !(c && c.viewerOnly === true) && !says(c && c.caps)); };
 /** at the attach's answer and at the create (`ws`: a headless creator's sink is no page) → true when marked. Where another page without the word stayed over the epoch's end, the

@@ -3623,7 +3623,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
       // held from the page's arrival on (its answer still waits for the read: no mark yet), marked at the answer; a page that says the word marks
       // nothing. And the floor stands in the answer, the whole one and the one that replays; with none set the answer names none
       {
-        const FLOOR = require(path.join(REPO, 'src/server/history-floor.js')), WORD = require(path.join(REPO, 'src/history-at.js')).HISTORY_FLOOR;
+        const FLOOR = require(path.join(REPO, 'src/server/history-floor.js')), { HISTORY_FLOOR, FLOOR_REWIND } = require(path.join(REPO, 'src/history-at.js'));
         LLQ.resetLoadLine(); LLQ.setLoadLineBound(2);
         const R = rigS(WSH, 'floor'), A = R.connect(), g = R.gateRead(), o = {};
         const a1 = R.attach(A), entered = await until(() => g.entered), S = R.session;
@@ -3638,10 +3638,10 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
         const a3 = R.attach(A, { since: { seq: f2.opSeq, epoch: f2.normEpoch } }); await until(() => !!R.answer(A, a3)); const f3 = R.answer(A, a3) || {};
         o.floor = [f2.slab || null, f2.historyFloor || null, f3.slab || null, f3.historyFloor || null];
         const R2 = rigS(WSH, 'floor-word'), B = R2.connect();
-        B.h.message(JSON.stringify({ type: 'attach', sessionId: R2.sid, attachId: 900, caps: [...SHOW_CAPS, WORD] })); await until(() => !!R2.answer(B, 900)); await R2.settled();
+        B.h.message(JSON.stringify({ type: 'attach', sessionId: R2.sid, attachId: 900, caps: [...SHOW_CAPS, HISTORY_FLOOR, FLOOR_REWIND] })); await until(() => !!R2.answer(B, 900)); await R2.settled();
         o.word = [!!R2.answer(B, 900), !!R2.session._floorWordless, FLOOR.wordlessSince(R2.session)];
         ok(JSON.stringify(o.waiting) === '[true,false,false,true]' && o.marked[0] && o.gone, 'E8 cut (ii) unit 11, the real attach: a page without the word holds the conversation while its answer still waits, marks it at the answer, and the mark outlives its socket', JSON.stringify(o));
-        ok(JSON.stringify(o.word) === '[true,false,null]', '…a page that says the word marks nothing and holds nothing', JSON.stringify(o.word));
+        ok(JSON.stringify(o.word) === '[true,false,null]', '…a page that says both words marks nothing and holds nothing', JSON.stringify(o.word));
         ok(o.marked[1] === false && JSON.stringify(o.floor) === JSON.stringify([null, floor, 'held', floor]), '…the answer names the floor where one stands, the whole one and the one that replays, and names none where none was set', JSON.stringify([o.marked, o.floor]));
       }
       const g1 = await m1(WSH, 'm1'), r1 = await m1(a3f, 'm1-a3f');
@@ -4362,7 +4362,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
   const letGoFn = (cvSrc.match(/\n  _onHistoryLetGo\(msg = null\) \{\n[\s\S]*?\n  \}\n/) || [''])[0];
   ok(/session\._historyLoaded = false;[^\n]*\n  session\._loadedAt = 0;\n  const done = deps\.rebuildHistory\(session, sid, sm\.raw\(\), \{[^\n]*notLoaded: 'not_shown'/.test(hrSrc) && !/drafts|uploads|saveDraft|stateSync|getSyncStore/i.test(hrSrc.replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, ''))
     && /if \(hidden && \(!session\._historyNotLoaded \|\| unlookedLetGo\(session\)\)\) \{/.test(wsSrc) && /const unlookedLetGo = \(s\) => !!s\.host && !s\._copyMark && notLooked\(s\._historyNotLoadedInfo\);/.test(wsSrc) && wsSrc.includes("require('./server/history-release.js').wire({ activeSessions, createSessionMessages, harnessOf, rebuildHistory, serverSetting, hosts });")
-    && wsjs.includes("const ATTACH_CAPS = ['op-seq', 'history-on-show', 'history-let-go', 'history-at', 'history-floor'];") && wsjs.includes("(d.type === 'attach' || d.type === 'create') && !d.caps ? { ...d, caps: ATTACH_CAPS }") && fs.readFileSync(path.join(REPO, 'src/ws-create.js'), 'utf8').includes('{ const c0 = session.clients.get(ws); if (c0) c0.caps = clientCaps(data); }') && /this\._seqPoisoned = true;\n    try \{ this\._reattach\(\); \} catch \{ \}/.test(letGoFn) && !/_chatInput|clearDraft|saveDraft|_upload/.test(letGoFn),
+    && wsjs.includes("const ATTACH_CAPS = ['op-seq', 'history-on-show', 'history-let-go', 'history-at', 'history-floor', 'history-floor-rewind'];") && wsjs.includes("(d.type === 'attach' || d.type === 'create') && !d.caps ? { ...d, caps: ATTACH_CAPS }") && fs.readFileSync(path.join(REPO, 'src/ws-create.js'), 'utf8').includes('{ const c0 = session.clients.get(ws); if (c0) c0.caps = clientCaps(data); }') && /this\._seqPoisoned = true;\n    try \{ this\._reattach\(\); \} catch \{ \}/.test(letGoFn) && !/_chatInput|clearDraft|saveDraft|_upload/.test(letGoFn),
     'C3: ONE act (history-release.js clears «loaded» in the turn it rebuilds from the ring as not_shown) wired once by the ws-handler; it touches no page store (the typed words live in the drafts store and the box, an upload in the box); the page says the caps word on its attach AND its create (the creating page\'s client entry keeps it) and, at the frame, re-attaches by the reorder heal\'s road — its box untouched', JSON.stringify({ letGoFn: letGoFn.length }));
 }
 

@@ -191,6 +191,11 @@ try {
     const CXSRC = read('src/adapters/codex.js');
     const DEAF = MC.load('src/adapters/codex.js', anchored(CXSRC, ' && !pool.inPlace && !out.answered) keepBounded(_lookHeld', ' && !pool.inPlace) keepBounded(_lookHeld', 'an answer met meanwhile not read'), 'deaf');
     const EASY = MC.load('src/adapters/codex.js', anchored(CXSRC, ' && !(e && STORAGE_FAIL_CODES.has(e.code))) readAnswered(fp);', ') readAnswered(fp);', 'a failed read counted as given'), 'easy');
+    // a look that only the trim's rehearsal wants (`holds: false`; src/server/history-trim.js, 主开发 r18227) runs out its bound: the turn's end behind it looks all the same. It does not go into a file that is held either
+    const dry = async (s) => { const p = s.ask({ background: true, holds: false }); (await s.take('ready', true)).res(true); (await s.take('folds', true)).rej(DEAD()); const r = await p, free = !s.held(), l = await look2(s); l.call.rej(DEAD()); await l.p; const shut = await s.ask({ background: true, holds: false }); return { said: !!r.e, free, shut: shut.e && shut.e.code }; };
+    const HOLDS = MC.load('src/adapters/codex.js', anchored(CXSRC, 'finally { if (holds && late && fp', 'finally { if (late && fp', 'a rehearsal\'s look holds the file as any'), 'holds');   // stale-pins: kept — the red copy's own line, as it was before `holds`
+    const dry1 = await scene('/scratch/dry.jsonl', dry), dryRed = await scene('/scratch/dry.jsonl', async (s) => { const p = s.ask({ background: true, holds: false }); (await s.take('ready', true)).res(true); (await s.take('folds', true)).rej(DEAD()); await p; return s.held(); }, HOLDS);
+    ok(J(dry1) === J({ said: true, free: true, shut: 'look_held' }) && dryRed === true, 'a look that only a rehearsal wants holds no file for the turn\'s ends, and is sent into none that is held; RED (as any other): the file is held', { dry1, dryRed });
     const m1Red = await scene('/scratch/meanwhile.jsonl', meanwhile, DEAF), f1Red = await scene('/scratch/failed.jsonl', failed, EASY);
     ok(m1Red === true && f1Red.had === true && f1Red.afterEio === false, `RED (the answer met meanwhile not read): the file is held though it had just answered; RED (a failed read counted as given): the look is sent into a failing storage again (${J(f1Red)})`, { m1Red, f1Red });
   }

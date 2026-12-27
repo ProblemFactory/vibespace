@@ -197,7 +197,7 @@ const REKEY_HOLDERS = [
   row('mm', 'sessionId', 'cannot', 'the conversation\'s own id (every card\'s prefix)'),
   row('mm', 'harnessLabel', 'cannot', 'the harness\'s words'),
   row('mm', '_placeTx', 'cannot', 'the conversation\'s thread id'),
-  ...['seq', 'turnIndex', 'fedChars', '_floatSeqN', '_handOrder', '_asksVer', '_asksLetGo', '_replayAt', '_permOps', '_headCut'].map((n) => row('mm', n, 'cannot', NUM)),   // _headCut: E8 cut (i), the cards trimmed from the head (a count)
+  ...['seq', 'turnIndex', 'fedChars', '_floatSeqN', '_handOrder', '_asksVer', '_asksLetGo', '_replayAt', '_permOps', '_headCut', 'leftChars'].map((n) => row('mm', n, 'cannot', NUM)),   // _headCut: E8 cut (i), the cards trimmed from the head (a count) · leftChars: of the characters fed, those its cards hold no more (src/server/history-trim.js)
   row('mm', '_leftRows', 'cannot', 'one row of each card that left the list (src/history-rows.js): a re-key is of a card the list holds'),
   ...['_live', '_subView', '_farResults', '_queuePublished', '_turnLive', '_turnStartPending'].map((n) => row('mm', n, 'cannot', BOOL)),
   // ── the hub's session ──
@@ -1074,7 +1074,7 @@ function turnTop(cards, i) { let n = i; while (n > 0 && cards[n].turnStart !== t
  *  not sent again until a person's read of that file was answered; the cards it left are asked at a later turn's end. `run`: place's own, one
  *  a turn's end — which cards it asked (none yet ⇒ this landing takes the NEWEST KEYS_MAX, unless it is an ask for the lines still `left`), the last card it may ask, whether more wait.
  *  → { placed, rekeyed, said } — `said` names why nothing was placed */
-async function landing(session, { ids = null, prefix = null, background = false, run = null } = {}) {
+async function landing(session, { ids = null, prefix = null, background = false, run = null, over = (p) => p, holds = true } = {}) {
   const seat = seatOf(session), { mm, born, stamp, fp } = seat;
   if (seat.said) return { placed: 0, rekeyed: 0, said: seat.said };
   const owed = owedIds(mm), want = ids ? new Set(ids) : null, asks = [], rekeyGo = rekeyMay(session);
@@ -1106,7 +1106,8 @@ async function landing(session, { ids = null, prefix = null, background = false,
   const from = want ? null : startLine(mm.messages, Math.min(first, above - 1));   // `above` itself says no line here: that record may stand right before its own
   if (from !== null) q.from = from; else q.fromByte = stamp.byte;
   let ans = null;
-  try { ans = await require('../adapters/codex.js').transcriptFoldsAsync(fp, 'claude', q, null, background ? { background: true } : undefined); } catch { ans = null; }
+  try { ans = await over(require('../adapters/codex.js').transcriptFoldsAsync(fp, 'claude', q, null, background ? { background: true, holds } : undefined)); } catch { ans = null; }
+  if (run && (!ans || ans.moved)) for (const { id } of asks) run.asked.delete(mm.messageIndex && mm.messageIndex.get(id));   // looked for nowhere: a later asking of the same pass may
   if (!ans) return { placed: 0, rekeyed: 0, said: 'not-read' };
   if (ans.moved) return { placed: 0, rekeyed: 0, said: 'file-moved' };
   if (!seatHolds(session, seat)) return { placed: 0, rekeyed: 0, said: 'none-held' };   // replaced while the file was read: these cards are no list's any more
@@ -1155,15 +1156,15 @@ const bornStamp = (session, fid) => { if (fid && fid.ino != null && bornHere(ses
  *  walk's start at its place; a typed message at MISSES_TYPED, its record is written when its queue comes to it. NAMED: a card whose record
  *  stands before the record of a card drawn above it and placed at an earlier landing is behind the walk's start: asked by name, it is
  *  looked for from the stamp. THE LINES STILL MISSING (`left`, linesLeft below): the same portions, the OLDEST first; `more`: cards wait beyond them */
-async function place(session, { ids = null, prefix = null, background = false, left = false } = {}) {
+async function place(session, { ids = null, prefix = null, background = false, left = false, over = (p) => p, looked = null, holds = true } = {}) {
   if (ids) return landing(session, { ids, prefix, background });
   const mm = session && session._normalizer;
-  const run = { left, asked: new Set(), more: false, last: (mm && typeof mm._lastPlaced === 'function' && mm._lastPlaced()) || null };
+  const run = { left, asked: looked || new Set(), more: false, last: (mm && typeof mm._lastPlaced === 'function' && mm._lastPlaced()) || null };
   let all = null;
   for (let n = 0; n < PORTIONS_MAX; n++) {
-    if (n) await new Promise((r) => setImmediate(r));
+    if (n) await over(new Promise((r) => setImmediate(r)));
     run.more = false;
-    const r = await landing(session, { prefix, background, run });
+    const r = await landing(session, { prefix, background, run, over, holds });
     all = all ? { placed: all.placed + r.placed, rekeyed: all.rekeyed + r.rekeyed, said: all.placed + r.placed ? null : r.said, lines: { ...all.lines, ...r.lines }, rekeys: [...(all.rekeys || []), ...(r.rekeys || [])] } : r;
     if (!run.more || r.said === 'not-read' || r.said === 'file-moved') break;
   }
@@ -1184,16 +1185,18 @@ const placingOver = (session) => { inFlight.delete(session); if (endedMeanwhile.
 // ── WHAT A CUT OF THE LIST ASKS OF THE FILE (E8 cut (ii); 主开发 r17699, r17826): src/server/history-trim.js asks both ──
 /** THE LINES STILL MISSING, the oldest cards first: every card above a cut has to know its line, and a turn's end begins at the other end. After a hub's start, and behind a
  *  turn longer than one turn's end asks for, cards stand without one, and no later turn need ever come. → place's answer (`more`: ask again, at your own pace), or { said: 'busy' }: a placing is out, and it asks some of
- *  these very cards. One the file does not hold is counted as at a turn's end, and is asked no more after its last count: it stands without a line then */
-async function linesLeft(session) {
+ *  these very cards. One the file does not hold is counted as at a turn's end, and is asked no more after its last count: it stands without a line then. `over` (here and below): the caller's own way to wait, by which it knows how long what
+ *  stands between two waits held the loop. `looked`: the cards looked for before in the same pass, of several askings: none is asked, or counted, twice in it (one whose walk gave no answer was not looked for). `holds` false (here and below): a look that nobody but a
+ *  rehearsal wants; where a storage lets it run out its bound, a turn's end may ask for its own lines all the same (src/adapters/codex.js lookOnce) */
+async function linesLeft(session, over = (p) => p, { looked = null, holds = true } = {}) {
   if (!session || inFlight.has(session)) return { placed: 0, rekeyed: 0, said: session ? 'busy' : 'no-cards' };
   inFlight.add(session);
-  try { return await place(session, { background: true, left: true }); } finally { placingOver(session); }
+  try { return await place(session, { background: true, left: true, over, looked, holds }); } finally { placingOver(session); }
 }
 /** WHERE THE RECORDS OF SOME CARDS BEGIN (KEYS_MAX at most, in ONE walk): each its line and its BYTE, and the file both are of — what the step that sets a floor is handed (src/server/history-floor.js cutHead) and
  *  no card holds. READ BACK NOW, by the card's own key, from the lowest line they know to the file's end (a record written again below is found at the line the card knows): two records of one key, one that moved, a file that another took the place of, each is a word and no
  *  place. A look nobody waits on, as at a turn's end. → one answer a name, in the order asked: { line, byte, ino, dev } or { said }; { said } alone: none of them could be asked for */
-async function recordsAt(session, ids) {
+async function recordsAt(session, ids, over = (p) => p, { holds = true } = {}) {
   const seat = seatOf(session);
   if (seat.said) return { said: seat.said };
   const held = (id) => (seat.mm.messageIndex ? seat.mm.messageIndex.get(id) : undefined), keys = [], from = [];
@@ -1206,7 +1209,7 @@ async function recordsAt(session, ids) {
   });
   if (!keys.length) return asks;
   let ans = null;
-  try { ans = await require('../adapters/codex.js').transcriptFoldsAsync(seat.fp, 'claude', { kind: 'keysAt', ino: seat.stamp.ino, from: Math.min(...from), keys }, null, { background: true }); } catch { ans = null; }
+  try { ans = await over(require('../adapters/codex.js').transcriptFoldsAsync(seat.fp, 'claude', { kind: 'keysAt', ino: seat.stamp.ino, from: Math.min(...from), keys }, null, { background: true, holds })); } catch { ans = null; }
   if (!ans) return { said: 'not-read' };
   if (ans.moved) return { said: 'file-moved' };
   if (!seatHolds(session, seat)) return { said: 'not-held' };

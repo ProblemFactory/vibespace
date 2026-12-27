@@ -58,7 +58,7 @@ console.log('§1 PURE (src/history-at.js)');
   const absent = async (names) => (await HAT.placeAmong(names.split(' '), async (n) => HAT.placeOf(n === 'long' ? { lines: [], long: [{ line: 7 }] } : { lines: AT[n] }))).missing ?? 0, lack = [];
   for (const w of ['gone b old', 'gone gone late', 'b gone late', 'a b c', 'long late', 'late gone', 'long gone late', 'gone long late']) lack.push(await absent(w));
   ok(J(lack) === '[1,2,0,0,0,0,0,1]', 'how many of the topmost this file does not hold is said with the place (none where the first of them stands, nor behind one it could not judge): a copy that begins later than the window', lack);
-  ok(Object.keys(HAT).sort().join() === 'HISTORY_AT,HISTORY_FLOOR,NAMES,anchorable,placeAmong,placeOf', `nothing of the road by record id is left in the file (主开发 r17789): ${Object.keys(HAT).join(', ')}`);
+  ok(Object.keys(HAT).sort().join() === 'FLOOR_REWIND,HISTORY_AT,HISTORY_FLOOR,NAMES,anchorable,placeAmong,placeOf', `nothing of the road by record id is left in the file (主开发 r17789): ${Object.keys(HAT).join(', ')}`);
 }
 
 // ── a made-up claude transcript: user prompts, assistant records of ONE line drawing TWO cards (text + tool_use), tool results ──
@@ -274,7 +274,7 @@ console.log('§5 THE WIRING');
   ok([old, oldLine, oldInfo].every((r) => r.refused === 'history-at-off' && r.why === 'one-road' && r.status === 200 && r.reads.length === 0),
     `a page of 2.369.459 and before that asks by the road that is gone (\`at=1\`): each ask refused by the name it knows («${old.refused}», ${old.why}), before any read (${[old, oldLine, oldInfo].map((r) => r.reads.length).join(' / ')}); it goes on by the hub's list`, J([old, oldLine, oldInfo]));
   const AT = /[?&]at=1|historyAt\b|_historyAtOn|_atGoBack|rangeCardsOn|history\.rangeCards/;
-  ok(!AT.test(CV + SK + CS) && !AT.test(WS) && !AT.test(RT) && WJ.includes("const ATTACH_CAPS = ['op-seq', 'history-on-show', 'history-let-go', 'history-at', 'history-floor'];")
+  ok(!AT.test(CV + SK + CS) && !AT.test(WS) && !AT.test(RT) && WJ.includes("const ATTACH_CAPS = ['op-seq', 'history-on-show', 'history-let-go', 'history-at', 'history-floor', 'history-floor-rewind'];")
     && SK.includes('        before = this._olderByRecord();\n        if (!before) markerEl._gapCursor = tailStartLine;\n') && /`&before=\$\{encodeURIComponent\(before\)\}`/.test(SK),
     'no attach answer names a road, no ask of the page carries `at=1` and no one reads a setting; the page still says both words of its caps, and names a record only where no line of the file that stands is known to be the one its list begins at');
 }

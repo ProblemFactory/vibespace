@@ -13,7 +13,9 @@
 //  · it is kept TRUE by construction: a rebuild swaps in a fresh manager (src/normalizers.js rebuildHistory), which counts its
 //    own conversion from 0 — the old count goes with the old manager, an ended conversation's with its session. Between
 //    rebuilds the live feed only adds (an edit or a streamed record adds what it was handed; a rewind's cut subtracts
-//    nothing), so the live part can stand above what is held, never below what was fed. No per-card weight is kept.
+//    nothing), so the live part can stand above what is held, never below what was fed. No per-card weight is kept;
+//  · BUT FOR A LIST WHOSE OLDEST CARDS LEFT IT (src/server/history-trim.js): behind the last cut what neither it nor the pile beside it holds is
+//    weighed once and taken off (`leftChars`, fedOf), and what is fed from then on counts on top.
 
 // THE WALK's depth bound: a record is depth 0; a container at this depth is not entered (counted in `cut`). A claude tool
 // result's text is a string 6 deep (record → message → content[] → tool_result → content[] → {text}); 8 leaves room, and the
@@ -51,7 +53,8 @@ function recordWeight(record, out = null) {
   return n;
 }
 
-const fedOf = (mm) => (mm && Number.isFinite(mm.fedChars) && mm.fedChars > 0 ? mm.fedChars : 0);
+/** what a list was fed, less what left it (`leftChars`: src/server/history-trim.js says it behind the last cut of a trim; a list never cut has none) */
+const fedOf = (mm) => (mm && Number.isFinite(mm.fedChars) && mm.fedChars > 0 ? Math.max(0, mm.fedChars - (mm.leftChars > 0 ? mm.leftChars : 0)) : 0);
 
 /** THE ROW over the live conversations (an iterable of session objects — the hub hands activeSessions.values()): each
  *  conversation's weight = its manager's count + its helper views' managers' (`_subNormalizers`); `loaded` = the ones whose
@@ -75,7 +78,7 @@ function historyCensus(sessions) {
       if (largest.length > LARGEST_N) largest.pop();
     }
   }
-  return { name: 'loaded histories', unit: 'characters fed', basis: 'characters fed, not heap bytes', conversations, loaded, chars, loadedChars, largest,
+  return { name: 'loaded histories', unit: 'characters fed', basis: 'characters fed less what a cut let go, not heap bytes', conversations, loaded, chars, loadedChars, largest,
     ceiling: HISTORY_LOADED_PROPOSED_CHARS, proposed: false, enforced: { by: ['src/server/history-release.js#releaseHistory'], when: 'past the budget, by the memory census tick: the least recently shown history off every page for ten minutes is drawn from its output ring until shown (C3, lane bl-chat-a, 主开发 r8894: VIBESPACE_HISTORY_BUDGET sets it; 0 = off)' } };
 }
 

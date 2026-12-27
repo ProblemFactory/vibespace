@@ -241,7 +241,7 @@ function ownOn(cards, dues, { to = Infinity, lays = (pos) => pos <= to, knows = 
   for (const d of dues) {
     if (!d.own || !twofold(d.card)) continue;
     const cut = saysCut(d.card), at = cut ? lineOf(d.card) : null;   // `at`: a notice drawn from the file's own row, which says its line
-    const same = (c) => c.id === d.card.id || (at !== null ? saysCut(c) && lineOf(c) === at : !knows(c.id) && (cut ? saysCut(c) && between(lineOf(c), d) : sameFact(c, d.card) && (lays(d.pos) || between(lineOf(c), d))));
+    const same = (c) => c.id === d.card.id || (at !== null ? saysCut(c) && lineOf(c) === at : (cut ? saysCut(c) && between(lineOf(c), d) : sameFact(c, d.card) && (lays(d.pos) || between(lineOf(c), d))) && !knows(c.id));   // `knows` LAST, of the few the cheap questions leave: it may look through every row that left (75 000 of them), and stood before them it was asked of each card of the page for each due
     const c = cards.find((x) => !gone.has(x) && same(x));
     if (c) gone.add(c);
   }

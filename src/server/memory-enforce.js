@@ -8,7 +8,7 @@
 // whatever its last read; a history window still open is held by session-store itself (noteJsonlView at its view-only
 // attach, dropJsonlView at the page's `view-close`, dropJsonlViews at its socket's close — r1374).
 // C3: the tick also STARTS the release of loaded histories over their budget (src/server/history-release.js) — never awaited here;
-// and the trim of long conversations' oldest cards (src/server/history-trim.js, behind history.trimWindow), the same way: where the
+// and the trim of long conversations' oldest cards (src/server/history-trim.js, behind history.trimWindow; while that is off, its rehearsal), the same way: where the
 // list of one begins since (its floor) is told to the kept reading here, beside the ids whose facts stand.
 // Called by src/server/memory-sampler.js's `enforce` hook (server.js hands it in, beside the census's owners).
 const ss = require('../session-store.js');
@@ -61,7 +61,7 @@ function tick({ activeSessions = null, usageEstimator = null, now = Date.now() }
   let lines = null;
   try { lines = usageEstimator && typeof usageEstimator.lineCacheTrim === 'function' ? usageEstimator.lineCacheTrim(now) : null; } catch { lines = null; }
   try { historyRelease.tick(); } catch { }   // C3: a pass of its own (single-flight, its own turns); what it did is its stats, not this tick's
-  try { historyTrim.tick(); } catch { }   // …and the trim's, behind its own switch
+  try { historyTrim.tick(); } catch { }   // …and the trim's, or with its switch off its rehearsal's
   return { tails, lines };
 }
 
