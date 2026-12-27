@@ -117,6 +117,7 @@ const KNOWN_KEEPER = {
   attach: { why: 'THE admission: the remote fence first, then the list (decideAttach → mayAttach), then the lease', order: ['isRemoteKey(browserKey)', 'B.remoteSessionRefusal(', 'B.decideAttach(', 'reg.leases.push(d.lease)', 'mediator.grantFor('] },
   // lane lg-group-parents U3b: the keeper judges through its ONE helper mayAttachL (B.mayAttach + the lineage of the ids it judges)
   addConversation: { why: 'THE add: the remote fence, then the list judged, then the conversation written through the ONE writer', order: ['isRemoteKey(browserKey, remote)', 'mayAttachL(', 'B.rowWithConversation(', 'writeUseRow(p, row'] },
+  giveConversation: { why: 'row B-8656 (主开发 r18328 a): what a person picked for a window, given to the next conversation begun there (src/server/start-ticks.js has asked whether a person took it back or left that one out): the remote fence, then its name through the ONE writer', order: ['isRemoteKey(bkOfConversation(cid))', 'B.rowWithConversation(p, cid)', 'writeUseRow(p, row, by, '], never: ['reg.leases', 'reg.pins['] },
   setPin: { why: 'a USER pick writes the list through addConversation before the pin; an AGENT pin is judged by mayAttach', order: ["by === 'agent'", 'mayAttachL(', 'addConversation(p, browserKey, facts, { remote })', 'reg.pins[browserKey] = '], never: ['B.rowWithConversation(', 'writeUseRow(', 'p.owner ='] },
   copyPin: { why: 'a fork\'s COPY of a pin: a preference carried, never an authorization', order: ['reg.pins[toKey] = '], never: ['B.rowWithConversation(', 'writeUseRow(', 'p.owner =', 'reg.leases'] },
   // the .196 integration (lane-browser-key's late key): the spawn's WITNESSED pick restored under a late key — a preference
@@ -205,6 +206,7 @@ const KNOWN_CALLERS = [
   ['setPin', 'src/server/browser-key.js', "late.source === 'landing'", 'the late key — the current default as a landing (a default origin: setPin adds nothing to the list)'],
   ['setPin', 'src/server/browser-key.js', 'origin: pin.origin, land: false', 'oweKey (row B-d63b) — what a start whose disk did not answer picked, under the key it owes its conversation: ws create\'s own setPin, never a paired machine\'s (its caller asks)'],
   ['copyPin', 'src/server/browser-key.js', 'land: false', 'oweKey — such a start\'s fork: ws create\'s own copy'],
+  ['copyPin', 'src/server/browser-key.js', 'copyPin(left, bk.key)', 'the late key of a conversation whose browser went along with the one begun in its window (row B-8656): its own pick, as it stood then'],
   ['ensureEphemeral', 'src/routes/browser.js', 'browserKey: f.browserKey', 'resolve — the conversation\'s OWN managed browser'],
   ['ensureEphemeral', 'src/routes/browser.js', 'browserKey: v.handle', 'resolve — a helper\'s own managed browser'],
   ['updateProfile', 'src/routes/browser-trace.js', 'knownKeys', 'PATCH /api/browser/profiles/:id — the who-list write (the keeper judges, a remote key never known)'],
@@ -214,7 +216,7 @@ const KNOWN_CALLERS = [
   const sites = CALLER_FILES.filter((f) => fs.existsSync(path.join(REPO, f))).flatMap((f) => callerSites(f, read(f)));
   const unknown = sites.filter((s) => !KNOWN_CALLERS.some(([prim, file, needle]) => prim === s.prim && file === s.file && (!needle || s.text.includes(needle))));
   const missing = KNOWN_CALLERS.filter(([prim, file, needle]) => file !== 'src/server/browser-keeper.js' && !sites.some((s) => s.prim === prim && s.file === file && s.text.includes(needle)));
-  ok(sites.length >= 10 && !unknown.length, `every caller of a lease / pin / list primitive across ${CALLER_FILES.length} files (${sites.length} calls) is KNOWN (attach ×5, setPin ×4, copyPin ×2, restorePin, ensureEphemeral ×2, updateProfile)`, unknown.map((s) => `${s.file}:${s.line} ${s.prim}( ${s.text}`));
+  ok(sites.length >= 10 && !unknown.length, `every caller of a lease / pin / list primitive across ${CALLER_FILES.length} files (${sites.length} calls) is KNOWN (attach ×5, setPin ×4, copyPin ×3, restorePin, ensureEphemeral ×2, updateProfile)`, unknown.map((s) => `${s.file}:${s.line} ${s.prim}( ${s.text}`));
   ok(!missing.length, '…and every known caller is still there (a moved door is a door to re-judge)', missing);
   // the raw doors: reshapeStore / _reg are never called outside the keeper, the migrations and the suites
   const rawCallers = [];

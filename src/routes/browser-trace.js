@@ -68,6 +68,15 @@ const ENTRIES_MAX = 1000;
 const B = require('../browser-profiles.js');
 const GM = require('../grant-model.js'); // row B-96a4: a list of a holder's Task Groups for the page names living ones alone
 const HM = require('../browser-human.js'); // BROWSE YOURSELF (B-6ae8): the user's own key (`hu-<hex>`) names his recorded sessions
+const { partsOf } = require('../server/browser-goes-on.js');
+/** WHAT IS ASKED FOR → { browserKey, keyFrom, whose, of }, `whose` = the conversation it is (null: a browser named outright), `of` for the recorder's readers: a window's or a stopped conversation's own parts of the browsers' records (row B-8656: up to a clear the one's before, from there on the
+ *  next one's), else all that was done in the browser named outright. A window's id speaks for the steps of other browsers, as long as only one conversation has run in it. */
+function askedOf({ sessionId, conversation, givenKey }) {
+  const live = sessionId ? (ctx?.activeSessions?.get?.(sessionId) || null) : null;
+  const { key, keyFrom, parts, conversationId: whose } = partsOf({ session: live, conversationId: conversation || null, bindings: ctx?.bindings || null });
+  const by = live && Array.isArray(live._letGoThreads) && live._letGoThreads.length ? null : sessionId || null;
+  return key ? { browserKey: key, keyFrom, whose, of: { parts, sessionId: by } } : givenKey ? { browserKey: givenKey, keyFrom: 'given', whose: null, of: { browserKey: givenKey, sessionId: by } } : { browserKey: null, keyFrom: null, whose: null, of: { sessionId: by } };
+}
 /** verify r1 (H1): the user's recorded browsing (his sessions, his acts, their frames) is answered to HIS cookie only — an
  *  agent's session / job token (an auth-off instance answers every cookie route) is refused `agent_forbidden` for his
  *  key / entry and never sees a `holder:'user'` row in a listing. */
@@ -185,16 +194,12 @@ router.get('/api/browser/actions', (req, res) => {
   if (agent && HM.isHumanKey(givenKey)) return res.status(403).json(AGENT_FORBIDDEN);
   const sc = scopeOf(req.query.profile);
   if (!sc.ok) return res.status(400).json({ error: sc.error, code: 'bad-request' });
-  const live = sessionId ? (ctx?.activeSessions?.get?.(sessionId) || null) : null;
   // the key: the live session's, else the bindings store's for the conversation (read off the file — a stopped conversation has no live record), else the one given
-  let browserKey = live && live._browserKey ? String(live._browserKey) : null;
-  let keyFrom = browserKey ? 'session' : null;
-  if (!browserKey && conversation && ctx?.bindings?.lookup) { try { const k = ctx.bindings.lookup(conversation); if (k) { browserKey = k; keyFrom = 'conversation'; } } catch { /* the store is optional */ } }
-  if (!browserKey && givenKey) { browserKey = givenKey; keyFrom = 'given'; }
+  const { browserKey, keyFrom, of } = askedOf({ sessionId, conversation, givenKey });
   // nothing to match by (a conversation the store never bound, no live session) ⇒ an honest EMPTY answer, never "every entry"
-  if (!sessionId && !browserKey) return res.json({ sessionId: null, conversation: conversation || null, browserKey: null, keyFrom: null, traceOn: tr.enabled(), ...heldOf(tr), entries: [] });
+  if (!of.sessionId && !browserKey) return res.json({ sessionId: null, conversation: conversation || null, browserKey: null, keyFrom: null, traceOn: tr.enabled(), ...heldOf(tr), entries: [] });
   try {
-    const entries = tr.list({ sessionId: sessionId || null, browserKey, anyOf: true, profileId: sc.profileId, from: Number(req.query.from) || 0, to: req.query.to != null && req.query.to !== '' ? Number(req.query.to) : Infinity, limit: Number(req.query.limit) || 200 }).filter((e) => !(agent && e && e.holder === 'user'));
+    const entries = tr.list({ ...of, anyOf: true, profileId: sc.profileId, from: Number(req.query.from) || 0, to: req.query.to != null && req.query.to !== '' ? Number(req.query.to) : Infinity, limit: Number(req.query.limit) || 200 }).filter((e) => !(agent && e && e.holder === 'user'));
     { const un = entries.length ? null : unreadOf(tr, { profileId: sc.profileId, browserKey, sessionId, marks: false }); if (un) return fail(res, un); }
     // lane trace-fits: `summary` = the agent's actions (`n`, `failed`) with the live view's page-size changes beside (`fits`)
     res.json({ sessionId: sessionId || null, conversation: conversation || null, browserKey, keyFrom, traceOn: tr.enabled(), ...heldOf(tr), entries, summary: T.traceSummary(entries) });
@@ -214,20 +219,16 @@ router.get('/api/browser/sessions', (req, res) => {
   const sc = scopeOf(req.query.profile);
   if (!sc.ok) return res.status(400).json({ error: sc.error, code: 'bad-request' });
   if (!sessionId && !conversation && !givenKey && sc.profileId === undefined) return res.status(400).json({ error: 'one of sessionId, conversation, browserKey or profile is required', code: 'bad-request' });
-  const live = sessionId ? (ctx?.activeSessions?.get?.(sessionId) || null) : null;
-  let browserKey = live && B.isBrowserKey(live._browserKey) ? String(live._browserKey) : null;
-  let keyFrom = browserKey ? 'session' : null;
-  if (!browserKey && conversation && ctx?.bindings?.lookup) { try { const k = ctx.bindings.lookup(conversation); if (k) { browserKey = k; keyFrom = 'conversation'; } } catch { /* the store is optional */ } }
-  if (!browserKey && givenKey) { browserKey = givenKey; keyFrom = 'given'; }
+  const { browserKey, keyFrom, whose, of } = askedOf({ sessionId, conversation, givenKey });
   const limit = typeof tr.bytesLimit === 'function' ? tr.bytesLimit() : T.TRACE_BYTES_PER_PROFILE;
   // a conversation this server cannot name (no live key, never bound) ⇒ an honest EMPTY list, never every session
   const conversationAsked = !!(sessionId || conversation || givenKey);
-  if (conversationAsked && !browserKey && !sessionId) return res.json({ traceOn: tr.enabled(), ...heldOf(tr), limit, browserKey: null, keyFrom: null, sessions: [] });
+  if (conversationAsked && !browserKey && !of.sessionId) return res.json({ traceOn: tr.enabled(), ...heldOf(tr), limit, browserKey: null, keyFrom: null, sessions: [] });
   try {
-    const list = tr.sessions({ browserKey, sessionId: conversationAsked ? sessionId || null : null, profileId: sc.profileId }).filter((x) => !(agent && x && x.holder === 'user'));
+    const list = tr.sessions({ ...of, profileId: sc.profileId }).filter((x) => !(agent && x && x.holder === 'user'));
     const covers = { profileId: sc.profileId, browserKey, sessionId };
     { const un = list.length ? null : unreadOf(tr, covers); if (un) return fail(res, un); }
-    const out = { traceOn: tr.enabled(), ...heldOf(tr), limit, browserKey, keyFrom, sessions: list };
+    const out = { traceOn: tr.enabled(), ...heldOf(tr), limit, browserKey, keyFrom, conversation: whose, sessions: list };   // (`conversation`: whose list it is, for the button that opens the same one again)
     if (asked) {
       const s = list.find((x) => x.id === asked);
       // the LAST `ENTRIES_MAX` actions ride the answer; a cut is NAMED (`entriesTotal` > `entries.length`) — the window

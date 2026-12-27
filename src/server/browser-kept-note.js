@@ -203,6 +203,25 @@ function join(profileDir, key, conversation, { fsp = fs.promises } = {}) {
     return w;
   }).catch(() => null);
 }
+/** THE BROWSER WENT ALONG with the conversation begun in its window (row B-8656): the start of its folder asks for that one from here on (`decided`), and a true note that names one of the
+ *  steps' conversations gets the last of them, in the folder's own turn. No note, or one that names somebody else, is left as it is. One that could not be written is written at the next
+ *  start of the hub, by the same steps; till then the binding says whose it is. → { ok, wrote } | null: nothing to do */
+function goesOn(profileDir, key, steps, { fsp = fs.promises } = {}) {
+  const k = String(key || ''), went = require('../browser-goes-on.js').wentOf(steps).filter((w) => w.key === k); if (!went.length || notKept.has(k)) return Promise.resolve(null);
+  const to = went[went.length - 1].to, before = new Set(went.flatMap((w) => [w.from, w.to])); before.delete(to);
+  decided.delete(k); decided.set(k, to); for (const x of before) joined.delete(k + '\0' + x); quiet.delete(k);
+  if (!convOf(to)) return Promise.resolve(null);
+  const dir = path.join(profileDir, k);
+  return serial(k, async (hold) => {
+    if (decided.get(k) !== to) return { ok: true, wrote: false };   // (it has gone on once more since: that step writes)
+    const r = await bounded(readNote(dir, { fsp }), NOTE_WRITE_MS, { state: 'cut' });
+    if (r.state === 'cut' || r.state === 'unreadable') return { ok: false, code: 'kept_note_unreadable', why: r.why || 'no answer in time' };
+    if (r.state !== 'true' || !before.has(r.doc.conversation)) return { ok: true, wrote: false };
+    const w = await writeNote(dir, noteDoc(k, to, r.doc.firstAt), { fsp, takeBack: false, ended: hold });
+    if (w.ok) joined.add(k + '\0' + to);
+    return w.ok ? { ok: true, wrote: true } : w;
+  }).catch((e) => ({ ok: false, code: 'kept_note_unwritten', why: (e && e.code) || 'an error' }));
+}
 const conversationDecided = (key) => decided.get(String(key || '')) || '';
 // r4099: THE KEYS A DOOR HANDED PAST THE KEPT RECONCILE's BOUND (this process) — NOT KEPT: no note names the conversation in their folder
 // (the store's startGate), and NO BINDING: the choke point (src/server/session-stdout.js) records none for them, the doors write them into no
@@ -299,4 +318,4 @@ async function unkeepConfig(configPath, keptDir, { fsp = fs.promises } = {}) {
   } catch (e) { return { ok: false, why: String((e && e.code) || (e && e.message) || 'failed') }; }
 }
 
-module.exports = { NOTE_NAME, NOTE_WRITE_MS, LIST_TIMEOUT_MS, NOT_KEPT_MAX, ensureNote, join, conversationDecided, markNotKept, isNotKept, notKeptCode, noteExisting, listFolders, unkeepConfig };
+module.exports = { NOTE_NAME, NOTE_WRITE_MS, LIST_TIMEOUT_MS, NOT_KEPT_MAX, ensureNote, join, goesOn, conversationDecided, markNotKept, isNotKept, notKeptCode, noteExisting, listFolders, unkeepConfig };

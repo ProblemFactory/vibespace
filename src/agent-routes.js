@@ -1072,7 +1072,7 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) { inT
   // whenever the switch is re-enabled.
   if (!integrationOnMaster()) {
     try {
-      const [s0, id0] = hit; if (s0._nextWaits && !peerAskOf(req) && standing().answers(req, s0) === 'own') require('./server/conversation-ops.js').firstPrompt(id0, s0);   // row B-0848: what the window's start gave is its next conversation's with the switch off too
+      const [s0, id0] = hit; if (!peerAskOf(req) && standing().answers(req, s0) === 'own') standing().word(id0, s0);   // rows B-0848, B-8656: what the window's start gave is its next conversation's with the switch off too, and so is the browser that stands in it
       for (const k of [sessionStatusKey(s0, id0), `webui:${id0}`]) sessionStatus.consumeNotices(k);
     } catch {}
     return res.json({ success: true, context: '' });
@@ -1086,7 +1086,7 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) { inT
     const who = standing().answers(req, s);
     if (who === 'other') return res.json({ success: true, context: '' });
     if (who !== 'own') { const w = WS.standsAt(s); return res.json({ success: true, context: w && standing().saysOnce(s, w) ? standingWords(s, w) : '' }); }
-    if (s._nextWaits && !waitingOnly) { firstOfNext.add(req); require('./server/conversation-ops.js').firstPrompt(id, s); }
+    if (!waitingOnly) { if (s._nextWaits) firstOfNext.add(req); standing().word(id, s); }   // (row B-8656: and a browser that waited for that word is its own now)
     askGroupLogs(req, s);
     if (readMembership(req, res, promptContextRoute, s, id)) return;   // B-55dc: who is a member FIRST (the deciding door), then again
     // lane task-group-fanout: the Context read FIRST (off the loop, bounded) — the route is entered again once it settled,
@@ -1548,7 +1548,7 @@ app.get('/api/agent/stop-check', async function stopCheckRoute(req, res) {
     // r12010 F3: a conversation a MOVE's press holds (src/server/conversation-move.js: its doors held, session._moveHold) is never nudged — the
     // wrapper's own turn opens no pty write, so neither the hold nor the stamp would see it (an answer already on its way stays: the kb)
     if (standing().answers(req, hit[0]) !== 'own') return res.json({ block: false, why: 'not-this-window' });   // row B-0848: a program inside it, or a window that is nobody: its status tool is off
-    if (hit[0]._nextWaits) require('./server/conversation-ops.js').firstPrompt(hit[1], hit[0]);   // …and the program itself says that a turn has ended there: this next conversation has been spoken to, though no prompt was heard
+    standing().word(hit[1], hit[0]);   // …and the program itself says that a turn has ended there: this next conversation has been spoken to, though no prompt was heard (row B-8656: and its browser is its own with it)
     if (hit[0] && hit[0]._moveHold) return res.json({ block: false, why: 'moving' });
     if (!integrationOnMaster() || !stopNudgeEnabled()) return res.json({ block: false });
     // The arbiter is keyed on STATUS staleness — with vibespace-status

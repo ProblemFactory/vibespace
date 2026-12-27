@@ -430,7 +430,7 @@ function navHint(status) {
 // card shows and exactly what Approve runs (by id + the digest of those fields — never re-derived from text). Every
 // decision is here; the ORCH half (src/server/browser-propose.js) only acts on it.
 const i18nKey = (s) => s; // extraction marker (scripts/i18n-extract.mjs) — the client words it through t()
-const PROPOSAL_STATES = Object.freeze(['open', 'approved', 'rejected', 'done', 'failed', 'unavailable']);
+const PROPOSAL_STATES = Object.freeze(['open', 'approved', 'rejected', 'done', 'failed', 'unavailable', 'over']);   // `over`: its conversation was left before a person answered (row B-8656)
 // lane engine-spi-egress L3 (主开发's D1): the plan kinds that switched a conversation's browser to the anti-bot BACKEND —
 // install it, add the site to its list, switch in place, open a new profile on it — left the core with that backend. A
 // tier-2 claim still files ONE proposal (its card, its For-you row, the agent's `blocked` verb, the 409 on an Approve):
@@ -485,7 +485,7 @@ function proposalFor({ claim, plan, at = 0 } = {}) {
 function claimVerdict({ existing = null, tier = 2 } = {}) {
   if (Number(tier) !== 2) return 'claim-only';
   const p = existing && existing.proposal;
-  if (!p) return 'new';
+  if (!p || p.left) return 'new';   // (row B-8656: one of the conversation before this one is no card of its own)
   // verify r1 V2: a run refused because the world no longer matches the card (`proposal_stale`) is not the card to keep —
   // the next claim makes a new one that says how things stand
   if (p.state === 'failed' && p.outcome && p.outcome.code === 'proposal_stale') return 'new';
@@ -501,12 +501,16 @@ function claimVerdict({ existing = null, tier = 2 } = {}) {
  *   done      approved       → done       (the runner's outcome)
  *   fail      approved       → failed     (the step + the error, by name; Approve again runs the same frozen fields)
  *   told      rejected       → rejected   (`told: true` — the agent heard the rejection once)
+ *   left      any that is not at its end, once → over, from open | failed; else the state stays (`left`: when — row B-8656: its conversation was
+ *             left in its window, and the browser went on with the next one: nobody is told of it any more, and nothing is offered. A run that
+ *             fails behind that stays `failed`, and is neither approved again nor turned down)
  */
 function proposalStep(p, { event, by = null, at = 0, shown = null, outcome = null, progress = null } = {}) {
   if (!p) return { ok: false, code: 'not-found', error: 'no such proposal' };
   const refuse = (code, error) => ({ ok: false, code, error });
   const human = event === 'approve' || event === 'reject';
   if (human && by !== 'user') return refuse('agent_forbidden', 'approving or rejecting a proposal is the user\'s act — an agent cannot decide its own proposal');
+  if (human && p.left) return refuse('proposal_state', 'the window of the conversation that asked this went on with another one — there is nothing to decide any more');
   if (event === 'approve') {
     if (p.state === 'unavailable') return refuse('proposal_unavailable', 'this proposal offers nothing to approve on this machine');
     if (!['open', 'failed'].includes(p.state)) return refuse('proposal_state', `this proposal is ${p.state} — there is nothing to approve`);
@@ -533,6 +537,10 @@ function proposalStep(p, { event, by = null, at = 0, shown = null, outcome = nul
     if (p.state !== 'rejected') return refuse('proposal_state', `told on a ${p.state} proposal`);
     return { ok: true, next: { ...p, told: true } };
   }
+  if (event === 'left') {
+    if (p.left || p.state === 'done' || (p.state === 'rejected' && p.told)) return refuse('proposal_state', 'nothing of it is open to its conversation any more');
+    return { ok: true, next: { ...p, left: Number(at) || 1, ...(['open', 'failed'].includes(p.state) ? { state: 'over', progress: null, outcome: { code: 'left', at: Number(at) || 0 } } : {}) } };
+  }
   return refuse('bad-request', `unknown proposal event ${JSON.stringify(event)}`);
 }
 /**
@@ -544,10 +552,12 @@ function proposalStep(p, { event, by = null, at = 0, shown = null, outcome = nul
  * one (approved — 4) only when nothing else is left — oldest first within a rank. `{keep, dropped}`, `list`'s order kept.
  */
 const BLOCKED_KEEP_MAX = 50;
+/** May a person still decide the proposal of this card (its block, or its record)? What Approve and Reject are shown by */
+const mayDecide = (b) => !!b && (b.state === 'open' || b.state === 'failed') && !b.left;
 function blockedRank(e) {
   const p = e && e.proposal;
   if (!p) return 0;
-  if (p.state === 'done' || p.state === 'unavailable' || (p.state === 'rejected' && p.told)) return 1;
+  if (['done', 'unavailable', 'over'].includes(p.state) || (p.state === 'rejected' && p.told) || (p.left && p.state !== 'approved')) return 1;
   if (p.state === 'failed') return 2;
   return p.state === 'approved' ? 4 : 3;
 }
@@ -595,7 +605,7 @@ function proposalCardBlock(entry) {
     state: p.state, decided: p.decided ? { action: p.decided.action, at: Number(p.decided.at) || 0 } : null,
     progress: p.progress ? { step: s(p.progress.step, 40), percent: Number.isFinite(p.progress.percent) ? p.progress.percent : null, stalledSec: Number.isFinite(p.progress.stalledSec) ? p.progress.stalledSec : null } : null,
     outcome: p.outcome ? { code: s(p.outcome.code, 40) || null, step: s(p.outcome.step, 40) || null, error: s(p.outcome.error, 400) || null, label: s(p.outcome.label, 120) || null, told: s(p.outcome.told, 20) || null, at: Number(p.outcome.at) || 0 } : null,
-    told: !!p.told, digest: String(p.digest || ''),
+    told: !!p.told, digest: String(p.digest || ''), ...(p.left ? { left: true } : {}),   // (`left`, row B-8656: nothing of it is for a person to decide)
   };
 }
 /** A `{key, params}` line in English (the For-you item's `detail` beside its structure; the agent never reads it). */
@@ -682,7 +692,7 @@ function siteResetProposalFor({ id, host, url = '', profileId, profileLabel = ''
  *  told yet is told now; a told rejection, a finished run or a stale one opens a new card. */
 function siteResetClaimVerdict({ existing = null } = {}) {
   const p = existing && existing.proposal;
-  if (!p) return 'new';
+  if (!p || p.left) return 'new';
   if (p.state === 'failed' && p.outcome && p.outcome.code === 'proposal_stale') return 'new';
   if (['open', 'approved', 'failed'].includes(p.state)) return 'same';
   if (p.state === 'rejected' && !p.told) return 'rejected';
@@ -700,7 +710,7 @@ function siteResetCardBlock(entry) {
     state: p.state, decided: p.decided ? { action: p.decided.action, at: Number(p.decided.at) || 0 } : null,
     progress: p.progress ? { step: s(p.progress.step, 40), percent: null, stalledSec: null } : null,
     outcome: p.outcome ? { code: s(p.outcome.code, 40) || null, step: s(p.outcome.step, 40) || null, error: s(p.outcome.error, 400) || null, cookies: Math.max(0, Number(p.outcome.cookies) || 0), told: s(p.outcome.told, 20) || null, at: Number(p.outcome.at) || 0 } : null,
-    told: !!p.told, digest: String(p.digest || ''),
+    told: !!p.told, digest: String(p.digest || ''), ...(p.left ? { left: true } : {}),   // (`left`, row B-8656: nothing of it is for a person to decide)
   };
 }
 /** THE WORDS (the owner's sentence, line for line): what the agent proposes, who is signed out, that nothing else is
@@ -994,7 +1004,7 @@ module.exports = {
   testHostFor, hostOfUrl, testRequestFor,
   HINT_BY, TIERS, normalizeHost, siteHintVerdict, siteHintFor, blockedClaim, blockedText, navHint, SIGNIN_REFUSAL_ROWS, signinRefusalOf,
   egressRefusedText, // verify r1 V1: a refused site told to the agent
-  PROPOSAL_STATES, PROPOSAL_PLANS, proposalPlan, proposalDigest, proposalUrlOf, proposalFor, claimVerdict, proposalStep,
+  PROPOSAL_STATES, PROPOSAL_PLANS, proposalPlan, proposalDigest, proposalUrlOf, proposalFor, claimVerdict, proposalStep, mayDecide,
   PROPOSAL_ID_RE, SITE_RESET_ID_RE, siteResetDigest, siteResetProposalFor, siteResetClaimVerdict, siteResetCardBlock, siteResetLines, siteResetInboxItem, siteResetProposalNext, // lane site-reset step 3
   BLOCKED_KEEP_MAX, blockedRank, blockedKeep, // verify r1: the claim store's bound drops the entries nobody waits on first
   rejectionText, approvedText, proposalCardBlock, proposalLines, lineText, NO_SWITCH_WORDS, proposalInboxItem,

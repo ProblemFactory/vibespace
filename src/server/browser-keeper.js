@@ -123,6 +123,7 @@ const RG = require('../runaway-guard.js'); // the ONE resource verdict + per-pro
 const O = require('../browser-orphans.js'); // lane daemon-orphan-end: a daemon nobody holds — THE verdict (PURE)
 const PIJ = require('../proc-identity.js'); // row B-a2fc C6: the identity module's own three-state read of a recorded browser (judge)
 const HM = require('../browser-human.js'); // BROWSE YOURSELF (B-6ae8): the user as one more holder on his own tab
+const GO = require('../browser-goes-on.js'); // row B-8656 (PURE): how a start names a conversation whose browser went along
 const DSP = require('../browser-display.js'); // lane headless-fallback: headed is a preference, the display is a fact (PURE)
 const HC = require('../hidden-chars.js'); // lane browser-propose: a proposal card's words carry no character that is not drawn (THE one set)
 const KB = require('../browser-kept.js'); // lane browser-resume (§3.9): the conversation's KEPT browser — tabs, D2's restore kind (PURE)
@@ -421,6 +422,13 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
   // a conversation to its browser key for the panel (`browserKeyForConversation(cid)` → bk | null). Absent ⇒ a key is its
   // own caller only (every conversation may ⇒ it may; a named conversation never matches).
   grants = null, conversationKeysForKey = null, browserKeyForConversation = null,
+  // row B-8656 (主开发 r18328 a, d; src/server/start-ticks.js): `onPicked({ profileId, label, browserKey, conversation })`: a person's pick named that conversation in a profile's list, or found it there by name ·
+  // `useOwed(browserKey, profileId)` → does the window of that key owe its conversation of now the use of that profile still? Then no re-judge says No to it yet
+  onPicked = null, useOwed = null,
+  // row B-8656 (主开发 r18415): (conversation id) → what a person had picked for one whose browser went along with the conversation begun in its window, as it stood then ({ key, pick?, cap? }: browser-bindings leftPick), or null
+  leftPickOf = null,
+  // `lastSpoken(browserKey)` → whose that browser is while the window that has it in hand shows a conversation begun there that nobody has spoken to yet (the last one that somebody did), or '' (src/server/browser-goes-on.js)
+  lastSpoken = null,
   // BROWSE YOURSELF verify r1 (H6): the browser's page targets with their OPENER (CDP Target.getTargets over the keeper
   // browser's own endpoint) — what the user's own tabs are derived from; injectable for the gate (a fake has no CDP)
   readTargets = null,
@@ -792,10 +800,14 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     try { const r = taskIdsForKey(B.parentKeyOf(String(browserKey || ''))) || {}; return { ids: Array.isArray(r.ids) ? r.ids.map(String) : [], unreadable: !!r.unreadable, live: r.live !== false, keys, keysUnread }; }
     catch (e) { log.warn?.(`[browser] the Task Group list could not be read for ${browserKey} — ${e && e.message}`); return { ids: [], unreadable: true, live: true, keys, keysUnread }; }
   };
+  /** …and those a LEASE is judged by. While nobody has spoken to the conversation its window shows, it is the last one's too (row B-8656, 主开发 r18431), which runs nowhere now: its name as well, and its Task Groups as a stopped one's */
+  const leaseFactsOf = (browserKey) => { let x = ''; try { x = (typeof lastSpoken === 'function' && lastSpoken(B.parentKeyOf(String(browserKey || '')))) || ''; } catch { } if (!x) return groupsOfKey(browserKey); const { keys, unread } = keysReadOf(browserKey); return { ids: [], unreadable: false, live: false, keys: [String(x), ...keys], keysUnread: unread }; };
   // lane lg-group-parents U3b: THE BROWSER DOOR TAKES THE LINEAGE — every judgement of a caller's Task Groups here asks the ONE
   // reader for the ancestors of the ids it judges (a child uses what its parents may; a parent's «除了» leaves it out); a lineage
   // read that throws is UNREADABLE, never «no parents». ONE helper, so no judgement can skip it (test-grants-store ⑪ pins it)
   let lineHint = null;   // row B-a64a (r9250): the re-judge's one lineage read, handed to the judge it asks for THE SAME ids (one read a lease a tick)
+  /** row B-8656: does the window that browses with this key owe its conversation of now the use of that profile still (src/server/start-ticks.js owesUse)? */
+  const owedUse = (browserKey, profileId) => typeof useOwed === 'function' && useOwed(B.parentKeyOf(String(browserKey || '')), profileId) === true;
   const lineOf = (ids) => {
     if (lineHint && lineHint.ids === ids) return lineHint.line;
     if (typeof groupLineageOf !== 'function') return { inherited: [], unreadable: false };
@@ -3936,9 +3948,18 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
   }
 
   // ── the pin (§3.2.5): browserKey → profile ──
+  /** row B-8656 (主开发 r18415): THE PICK OF A CONVERSATION THAT WAS LEFT. Its key is the next one's by now, and may have another pick; so a start names the conversation itself where a fork names its parent's key
+   *  (GO.leftRef), and is answered by what stood as it was left. What the step could not say (the profiles were not read then) is asked of the key as it stands */
+  const leftOf = (ref) => { const cid = GO.leftIn(ref); if (!cid || typeof leftPickOf !== 'function') return null; try { return leftPickOf(cid) || null; } catch { return null; } };
+  const pinRow = (ref) => { const k = String(ref || ''), l = leftOf(k); return l ? (l.pick === undefined ? reg.pins[l.key] : l.pick) || null : reg.pins[k]; };
+  /** …the pick and a person's own number of its browsers, as `bk` has them now (what a step says of the one before) → { pick, cap }, or null: the profiles cannot be read now */
+  function pickedOf(bk) {
+    ensureLoaded(); if (heldReg || !B.isBrowserKey(bk)) return null; const v = reg.pins[bk];
+    return { pick: v && v.profileId ? { profileId: v.profileId, origin: v.origin || 'chosen', at: v.at || 0, by: v.by === 'agent' ? 'agent' : 'user' } : null, cap: capOf(bk) };
+  }
   function pinFor(browserKey) {
     ensureLoaded();
-    const v = reg.pins[String(browserKey || '')];
+    const v = pinRow(browserKey);
     if (!v || !v.profileId) return null;
     const p = profile(v.profileId);
     if (!p || isEph(p)) return null;
@@ -4126,7 +4147,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       // undecided (no session of this VibeSpace carries it, so live facts never come): admitted ⇒ kept, else detached below (the ONE detach)
       const peerRoad = !!l.peer;
       const lp = peerRoad ? B.leasePeerOf(l) : null;
-      const g = peerRoad ? {} : (facts || groupsOfKey(l.browserKey));
+      const g = peerRoad ? {} : (facts || leaseFactsOf(l.browserKey));
       // a holder whose Task Groups cannot be read NOW — the store threw, or NO running session carries its key (a
       // stopped conversation) — is judged by its key alone; with a Task Group row on the list it is UNDECIDED and kept:
       // its next command asks with live facts (verify 2026-09-28: "stopped" read as "in no group" let a WIDENING detach
@@ -4138,6 +4159,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       if (may.ok) { clearUnread(profileId, l.browserKey); continue; }   // row B-a64a: a readable judgement clears the lease's unread clock
       // row B-a64a (r9250 (5)): A THROW IS «NOT READ», NEVER «NO» — a judgement whose keys read threw is marked and kept, never ended
       if (g.keysUnread) { markUnread(p, l.browserKey, l.sessionId || null); out.undecided.push(l.browserKey); continue; }
+      if (!peerRoad && may.code === 'not_owner' && owedUse(l.browserKey, profileId)) { out.undecided.push(l.browserKey); continue; }   // row B-8656: its window owes it that profile still (`judgeKey` once that is settled)
       if (may.code === 'groups_unreadable' && (g.unreadable || (lineRead && lineRead.unreadable) || GM.stillReading(g.ids))) markUnread(p, l.browserKey, l.sessionId || null);   // row B-a64a: its unread clock starts — a folder unread or a lineage read that threw (r9197 (4)); a stopped holder's undecided is neither · row B-96a4: an archived group's folder unread too
       if (may.code === 'groups_unreadable') { out.undecided.push(l.browserKey); if (!quietUndecided) log.log?.(`[browser] ${profileId}: ${l.browserKey} kept (${why}) — ${g.live === false && !g.unreadable ? 'no running session carries it, so its Task Groups are judged at its next command' : 'its Task Groups could not be read'}; whether the list still admits it is undecided`); continue; }
       const gone = peerRoad ? null : archivedNamedBy(p, g.ids, lineRead && lineRead.inherited, why, changed);
@@ -4216,7 +4238,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     if (isRemoteKey(browserKey, remote)) { log.log?.(`[browser] ${B.parentKeyOf(browserKey)} NOT added to who can use ${p.id} — it runs on another machine`); return null; }
     const g = facts || groupsOfKey(browserKey);
     const may = mayAttachL(p, { browserKey, conversationKeys: g.keys || keysOfKey(browserKey), taskIds: g.ids, groupsUnreadable: !!g.unreadable });
-    if (may.ok) return null;
+    if (may.ok) { if (may.via === 'conversation') pickNoted(p, browserKey, conversationOfKey(browserKey)); return null; }
     // lane grants-unify: the user's pick names the CONVERSATION in the ONE store (and lifts an exception that left it out)
     const ck = conversationOfKey(browserKey);
     const row = ck ? B.rowWithConversation(p, ck) : null;
@@ -4224,7 +4246,61 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     try { writeUseRow(p, row, 'user', [`conversation:${ck}`]); } catch (e) { log.warn?.(`[browser] ${B.parentKeyOf(browserKey)} NOT added to who can use ${p.id} — ${e && e.message}`); return null; }
     p.scopeAt = now();
     log.log?.(`[browser] ${B.parentKeyOf(browserKey)} added to who can use ${p.id} — the user picked it for that conversation (now ${whoWords(p)})`);
+    pickNoted(p, browserKey, ck);
     return { profileId: p.id, label: p.label };
+  }
+  /** row B-8656 (主开发 r18328 a): …AND THE WINDOW NOTES IT (`onPicked`): each conversation that begins there has that profile too, till a person takes it back from one of them. Only where the list names the conversation: whom a Task Group or «all agents» admits, the next one is admitted by the same or not at all */
+  function pickNoted(p, browserKey, conversation) {
+    if (!conversation || typeof onPicked !== 'function') return;
+    try { onPicked({ profileId: p.id, label: p.label, browserKey: B.parentKeyOf(String(browserKey || '')), conversation }); } catch (e) { const cause = errWord(e); log.warn?.(`[browser] ${p.id}: that a person picked it is not noted with its window (${cause}); a next conversation there asks for it anew`); }
+  }
+  /** …HOW EACH OF THESE CONVERSATIONS STANDS with a named profile, by one reading of its list → [{ given: by name or with everybody, named, left: a person left that one out }], or null: the profiles, or that list, cannot be read now */
+  function conversationStands(profileId, cids) {
+    ensureLoaded(); if (heldReg) return null;
+    const p = profile(String(profileId || '')); if (!p || isEph(p)) return cids.map(() => ({ given: false, named: false, left: false }));
+    if (p.legacy) return cids.map(() => ({ given: true, named: false, left: false }));
+    const row = B.grantRowOf(hydrateUse(p)); if (!row) return null;
+    const is = (list, c) => list.some((e) => e.kind === 'conversation' && e.key === String(c)), all = row.to.some((e) => e.kind === 'everyone');
+    return cids.map((c) => { const named = is(row.to, c), left = is(row.except, c); return { given: !left && (all || named), named, left }; });
+  }
+  /** …and GIVEN to one of them: its name alone more in that list (`by`: whose word it is). The caller has asked whether a person left it out; one that runs on another machine uses none → { ok } | { ok: false, code, error } */
+  function giveConversation(profileId, cid, { by = 'user' } = {}) {
+    ensureLoaded(); if (heldReg) return { ok: false, code: 'store_unread', error: heldWords() };
+    const p = profile(String(profileId || '')); if (!p || isEph(p)) return { ok: false, code: 'not-found', error: `no profile ${profileId}` };
+    if (isRemoteKey(bkOfConversation(cid))) return { ok: false, code: 'remote', error: 'it runs on another machine' };
+    const row = B.rowWithConversation(p, cid); if (!row) return p.legacy || B.grantRowOf(p) ? { ok: true, already: true } : { ok: false, code: 'store_unread', error: 'its list of who can use it cannot be read by this release' };
+    try { writeUseRow(p, row, by, [`conversation:${cid}`]); } catch (e) { return { ok: false, code: (e && e.code) || 'failed', error: (e && e.message) || '' }; }
+    p.scopeAt = now(); commit();
+    log.log?.(`[browser] conversation ${String(cid).slice(0, 8)} added to who can use ${p.id} — picked for its window (now ${whoWords(p)})`);
+    return { ok: true };
+  }
+  /**
+   * THE KEY'S BROWSER IS THE NEXT CONVERSATION'S (row B-8656, 主开发 r18314 / r18328 d; src/server/browser-goes-on.js `moved`: whose it is stands on the disk). `first` = whose it was before. In that moment:
+   * a list that names the one before by the browser's key alone, from before a key was known by its conversation, names that one by its id: it would count for the next one. The lists show each conversation by the
+   * browser it has now. What the key's agent was told of its profiles was told to the one before. And each lease is judged for the conversation of now (`judgeKey`): one that nothing admits ends, and its browser runs on.
+   * A list that leaves that one out by the browser's key leaves the next one out too: a person's narrower word goes along (主开发 r18415).
+   * `again`: at a start of the hub, where only what may not have been done is done (`at`: when it went along. What was told before that was told to the one before) · `quiet`: the pages are told by the caller, once for all (`tellPages`)
+   */
+  const goneOnOwed = new Map();   // key → { first, to, at, again }, while the profiles cannot be read
+  heldLifts.add(() => { for (const [bk, how] of [...goneOnOwed]) { goneOnOwed.delete(bk); wentOn(bk, how); } });
+  function wentOn(browserKey, { first = '', to = '', at = 0, again = false, quiet = false } = {}) {
+    ensureLoaded(); const bk = B.parentKeyOf(String(browserKey || '')); if (!B.isBrowserKey(bk)) return;
+    if (heldReg) { const o = goneOnOwed.get(bk) || {}; goneOnOwed.set(bk, { first: o.first || first, to, at: Math.max(o.at || 0, at), again: o.again !== false && again }); return; }
+    const g = grantsOf();
+    if (g && first && !(typeof g.whenMade === 'function' && g.whenMade(() => wentOn(bk, { first, to, at, again: true })))) {
+      const o = to && to !== first ? g.leaveOutAlong(bk, String(to), 'window-went-on') : { ok: true }, out = o.ok || o.code === 'not_landed';
+      if (!out) log.warn?.(`[browser] ${bk}: conversation ${String(to).slice(0, 8)} is not left out where a list leaves that browser out (${o.code}); that list goes on naming the browser, which leaves out whoever browses with it, and the next start of the hub asks again`);
+      const r = out ? g.moveConversation(bk, String(first), 'window-went-on') : o; if (out && !r.ok) log.warn?.(`[browser] ${bk}: a list that names it stays as it is (${r.code}); the next start of the hub asks again`);
+    }
+    if (reg.told[bk] && (!again || reg.told[bk].at < at)) { delete reg.told[bk]; save(); }
+    judgeKey(bk); if (!quiet) tellPages();
+  }
+  /** …each list by the browser its conversations have now, and the pages told */
+  function tellPages() { ensureLoaded(); hydrateAllUse(); notify(); }
+  /** …the leases of ONE key (`only`: on one profile), judged now: at that moment, and once what its window owed is settled (src/server/start-ticks.js) */
+  function judgeKey(browserKey, only = null) {
+    ensureLoaded(); const bk = B.parentKeyOf(String(browserKey || '')); if (!bk || heldReg) return;
+    for (const id of new Set(reg.leases.filter((l) => !l.peer && B.parentKeyOf(l.browserKey) === bk && (!only || l.profileId === only)).map((l) => l.profileId))) rejudgeLeases(id, 'went-on', { onlyKey: bk, quietUndecided: true });
   }
   /**
    * THE NEW SESSION FORM'S ADMISSION (lane new-session-form): may a conversation that does not exist yet use profile `id`
@@ -4251,7 +4327,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       const base = { door: 'browser-profile', resource: String(p.id), name: String(p.label || p.id) };
       if (v.ok) { out.push({ ...base, ok: true, via: v.via, ...(v.taskId ? { groupId: String(v.taskId) } : {}) }); continue; }
       if (v.code === 'excepted') {
-        const e = B.exceptEntryOf(p, { conversationKeys, taskIds, inheritedTaskIds: lineOf(taskIds).inherited, groupsUnreadable, forkOf: forkOf || forkOfKey(browserKey) });
+        const e = B.exceptEntryOf(p, { browserKey, conversationKeys, taskIds, inheritedTaskIds: lineOf(taskIds).inherited, groupsUnreadable, forkOf: forkOf || forkOfKey(browserKey) });
         out.push({ ...base, ok: false, code: 'excepted', ...(e ? { except: e } : {}) });
       } else if (v.code === 'groups_unreadable') out.push({ ...base, ok: false, code: 'groups_unreadable' });
       else if (v.code === 'not_owner' && (v.unknown || !B.grantRowOf(p))) out.push({ ...base, ok: false, code: 'unknown_shape' });   // B-e630: a row this release cannot read is said as that, never «not open»
@@ -4321,8 +4397,8 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
    */
   function copyPin(fromKey, toKey, { land = true } = {}) {
     ensureLoaded();
-    if (!B.isBrowserKey(fromKey) || !B.isBrowserKey(toKey) || fromKey === toKey) return null;
-    const v = reg.pins[fromKey];
+    if (!(B.isBrowserKey(fromKey) || GO.leftIn(fromKey)) || !B.isBrowserKey(toKey) || fromKey === toKey) return null;   // (or a conversation that was left: `leftOf`)
+    const v = pinRow(fromKey);
     if (!v || !v.profileId) return null;
     const p = profile(v.profileId);
     if (!p || isEph(p)) return null;
@@ -4332,6 +4408,15 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     log.log?.(`[browser] ${toKey}: inherits the pin of ${fromKey} (${p.id}, ${reg.pins[toKey].by}'s) — a fork's copy`);
     return pinFor(toKey);
   }
+  /** …and the number of browsers a person had set for a conversation that was left, under the key it has from here on: asked before its group's number is stamped there → that number, or null */
+  function copyLeftCap(ref, toKey, { land = true } = {}) {
+    ensureLoaded(); const l = heldReg || !B.isBrowserKey(toKey) ? null : leftOf(ref); if (!l) return null;
+    const cap = l.cap === undefined ? capOf(l.key) : l.cap, v = reg.caps[toKey] || null; if (!Number.isInteger(cap) || (v && Number.isInteger(v.cap))) return null;
+    reg.caps[toKey] = { ...(v || { group: null }), cap, at: now() };
+    if (land) commitSync(); else commit();
+    return cap;
+  }
+
   // owner ruling A (5): a pin that did not OPEN is said — to the agent in its refusal (typed, `pinned:true`, never a
   // silent fall-back to a temporary browser: the study's path B), and here for the conversation's facts (the chip,
   // Session properties). browserKey → {profileId, label, code, error, at}; in memory (the next verb re-asks).
@@ -4451,6 +4536,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     // session, which would clear its record: the pick lost for good)
     if (pin.held) { owedPins.set(browserKey, owed); return { owed: true, kept: owed }; }
     const res = { pin: out, refused: out ? null : (pin.refused || null), refusedCode: out ? null : (pin.refusedCode || (pin.refused ? 'refused' : null)), formRefused: pin.formRefused || null };
+    if (f.own) copyLeftCap(f.forkParentKey, browserKey);   // (row B-8656: a conversation whose browser went along, itself, not a fork of it)
     try { if (owed && owed.groupFacts && typeof owed.groupFacts === 'object') stampGroupCap(browserKey, owed.groupFacts, owed.cap !== undefined ? { value: owed.cap } : {}); } catch (e) { log.warn?.(`[browser] ${browserKey}: the Task Group's cap after the read was not stamped — ${e && e.message}`); }   // S4
     res.cap = capOf(browserKey);
     log.log?.(`[browser] ${browserKey}: the pin its create owed to the registry's read — ${res.pin ? `${res.pin.profileId} (${res.pin.origin})` : `none${res.refusedCode ? ` (${res.refusedCode})` : ''}`}`);
@@ -10736,6 +10822,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       tqDamaged = !v && f && f.setAside ? { copy: String(f.setAside), at: now() } : tqDamagedOf(v);
       if (!v && tqDamaged) saveRequests();   // the new empty queue carries the damaged mark at once (a restart still says it)
       try { broadcast?.({ type: 'browser-takeovers-updated', requests: takeoverRequests(), ...(tqDamaged ? { damaged: { ...tqDamaged } } : {}) }); } catch (e) { log.warn?.(`[browser] takeover requests not broadcast at their read: ${e && e.message}`); }
+      leftAgain();
     },
   });
   /** the hold's refusal BY NAME — every writer's answer while the requests are unread */
@@ -10957,6 +11044,29 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     return out;
   }
   function sweepPending() { for (const k of [...pending.keys()]) { const bar = k.indexOf('|'); const pid = k.slice(bar + 1); pendingFor(k.slice(0, bar), pid === 'ephemeral' ? null : pid); } }
+  /**
+   * row B-8656 (主开发 r18314): THE CONVERSATION THAT BROWSED WITH THIS KEY WAS LEFT in its window, and the browser goes on with the one begun there. What it had asked a person by `before` is over,
+   * by name, and is never the next one's to hear of: a request to take over, an action that waits to be confirmed (nobody waits for its result: the browser denies it by itself after its minute),
+   * a proposal nobody had answered; and nobody is told to run its operations again. THE PERSON'S HOLD STANDS: no input, lease or browser is touched here.
+   * A store that cannot be read now: the same again as it reads (`leftAgain`). → how many were over
+   */
+  const leftOwed = new Map();   // parent key → before
+  function conversationLeft(browserKey, { before = 0 } = {}) {
+    const bk = B.parentKeyOf(String(browserKey || '')), at = Number(before) || now(), of = (k) => B.parentKeyOf(String(k || '')) === bk;
+    if (!bk) return 0;
+    ensureLoaded(); loadRequests(); let n = 0;
+    const each = (what, fn) => { try { if (fn() !== false) n++; } catch (e) { log.warn?.(`[browser] ${bk}: ${what} of the conversation before was not ended — ${(e && e.code) || 'an error'}`); } };
+    if (heldReg || tqHold.held()) leftOwed.set(bk, Math.max(at, leftOwed.get(bk) || 0)); else leftOwed.delete(bk);
+    if (!tqHold.held()) for (const r of [...requests.values()]) if (TQ.isOpen(r) && of(r.browserKey) && r.askedAt <= at) each('a takeover request', () => moveRequest(r, 'left').ok);
+    for (const [k, m] of [...pending]) { const bar = k.indexOf('|'), key = k.slice(0, bar), pid = k.slice(bar + 1); if (of(key)) for (const [id, c] of [...m]) if (!(Number(c.at) > at)) each('a confirmation', () => resolvePending({ browserKey: key, profileId: pid === 'ephemeral' ? null : pid, id, decision: 'left' })); }
+    for (const [k, c] of [...cycles]) if (of(k.slice(0, k.indexOf('|'))) && !(Number(c && c.openedAt) > at)) cycles.set(k, INT.leaveInterruption(c));
+    // ALL OF THEM IN MEMORY FIRST, ONE WRITE BESIDE THE LOOP, ONE TELLING (主开发 r18415): this is asked in the turn a program says that its window went on, and no step of a person waits for the disk here. Their cards follow the landing
+    const over = []; for (const e of [...reg.blocked, ...reg.siteResets]) if (e.proposal && of(e.browserKey) && (Number(e.at) || 0) <= at) each('a proposal', () => { const v = SW.proposalStep(e.proposal, { event: 'left', at: now() }); if (v.ok) { e.proposal = v.next; over.push(e); } return v.ok; });
+    if (over.length) { commit(); rideLanding(() => { for (const e of over) emitProposal(e); }, { what: 'the proposals of a conversation that was left', timeoutMs: null }); }
+    return n;
+  }
+  function leftAgain() { for (const [bk, before] of [...leftOwed]) conversationLeft(bk, { before }); }
+  heldLifts.add(leftAgain);
   /**
    * Answer a pending confirmation with upstream's OWN `confirm <id>` / `deny
    * <id>` (never a second mechanism), under the lease's session in the
@@ -13598,7 +13708,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     // row B-a64a: a held lease's Task Groups unread past the bound → the closed refusal (the act routes' one judge), else null;
     // the re-read a tick runs (a suite's seam)
     unreadBoundFor: ({ profileId, browserKey, sessionId = null } = {}) => { ensureLoaded(); return unreadBoundOf(profile(profileId), String(browserKey || ''), sessionId); }, _rereadUnread: () => rereadUnread(), judgeHeldAct, unreadStateFor: ({ profileId, browserKey } = {}) => unreadStateOf(String(profileId || ''), String(browserKey || '')),
-    rejudgeLeases, rejudgeAll, takeGroupEnded: () => groupEnded.splice(0), addConversation, knownKeysOf, keyNamed, auditPeer, namedIds: () => { ensureLoaded(); return named().map((p) => p.id); },   // row B-98ea lane A (r7319 M1): the named profiles' ids, for the linked door
+    conversationLeft, conversationStands, giveConversation, wentOn, tellPages, pickedOf, copyLeftCap, judgeKey, rejudgeLeases, rejudgeAll, takeGroupEnded: () => groupEnded.splice(0), addConversation, knownKeysOf, keyNamed, auditPeer, namedIds: () => { ensureLoaded(); return named().map((p) => p.id); },   // row B-98ea lane A (r7319 M1): the named profiles' ids, for the linked door
     taskIdsForKey: (bk) => groupsOfKey(bk), taskInfo: (id) => taskFacts(id), taskGroupReadFor,
     copyPin, notePinFailure, pinFailureOf, clearPinFailure, releaseAll, stopEphemeralOf,
     start, stop, attach: attachTimed, detach, statusFor,

@@ -455,6 +455,9 @@ function create({ dataDir, keeper = null, liveKeys = () => new Set(), bindings =
     save(); changed();
     return e.restore ? { ...e.restore } : null;
   }
+  /** Row B-8656: this browser went along with the conversation begun in its window. Whose it is the binding says, and every reader asks that. What ends here is the word that it is a new one, for the browser of the one BEFORE it went along
+   *  (WENT_ALONG): that was told to the conversation it came from */
+  function wentOn(bk) { const k = String(bk || ''), sn = startNotes.get(k); if (!sn || sn.code !== K.WENT_ALONG) return false; startNotes.delete(k); changed(); return true; }
   /** The agent's command was told (or the start reopened the tabs): the restore is gone. → the record it held, or null. */
   function consumeRestore(bk) {
     const s = load(); const e = s.entries[String(bk || '')];
@@ -994,7 +997,7 @@ function create({ dataDir, keeper = null, liveKeys = () => new Set(), bindings =
   return { noteStart, noteTabs, noteStop, noteDeliberate, latestOf, has, keys, get, brief, list, limits, forget, adopted, sweep, checkThere /* B-7a30 r2: the acts' door */, recheckAll /* B-7a30 r2: the tick's pass */, boot, shutdown, dirOf, file, lastSweep: () => lastSweep, _load: load, _measure: measure,
     heldFacts, heldWords, recoveredFacts, bindingsHeld, bindingsRecovered, _hold: hold, _rebuild: rebuildFromFolders,   // r3585
     reconcile, reconciled, startOrder, startGate, takeStartNote, noteStartCode, noteRules, startWord, startRefused, keyVerdict, notedKeys, _reconcileState: () => recState,   // r3786 / r3961
-    setRestore, consumeRestore, afterReopen, whenWritten /* B-0248 unit 2: the list on disk */ }; // lane B
+    setRestore, consumeRestore, wentOn, afterReopen, whenWritten /* B-0248 unit 2: the list on disk */ }; // lane B
 }
 
 module.exports = { create, SWEEP_EVERY_MS, PERSIST_TABS_MS, KEPT_SHAPE };

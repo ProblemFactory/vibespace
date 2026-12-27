@@ -55,6 +55,7 @@ const PRINCIPAL_ROWS = [
   ['a job whose owner conversation never had a browser key', { job: job(), ownerKey: '' }, 'no_browser_key'],
   ['a CHILD key is never an owner key (a helper\'s handle cannot own a job\'s browsing)', { job: job(), ownerKey: OWNER + '.3' }, 'no_browser_key'],
   ['a malformed key', { job: job(), ownerKey: 'bk-XYZ' }, 'no_browser_key'],
+  ['a job whose conversation\'s browser went along with the one begun in its window (row B-8656)', { job: job(), ownerKey: OWNER, went: true }, 'no_browser_key'],
 ];
 function principalTable(M) {
   return PRINCIPAL_ROWS.map(([name, facts, want]) => {
@@ -305,6 +306,15 @@ let BORN;
     ok(whose === `groups ${NOW},where ${NOW}` && swallowed === `where ${NOW}`, '…and which groups that stopped conversation is in, and on which machine it was, are asked by the id its record has now (RED: a reader that throws is swallowed there, and the job is in no group)', { whose, swallowed });
     const silent = await seen(MB.load('src/routes/browser.js', anchored(BRS, '  if (unread) return { refusal: unread };\n', '', 'a door that says nothing'), 'a-door-that-says-nothing'));
     ok(isNow === '409 no_browser_key in use | 409 no_browser_key in use | 200 bank | 200 bank | 503 unavailable' && red === '200 bank | 200 bank | 200 bank | 200 bank | 503 unavailable', 'row B-34bd: a stopped owner\'s bound browser is lent to its job only while no other conversation runs with it (RED, the binding taken as it is: the job browses in another conversation\'s browser)', { isNow, red });
+    // row B-8656 (主开发 r18328 e): the owner's window was cleared, and its browser went along with the conversation begun there: the job is refused by name, with the way out; also while the bindings do not say it yet (the step stands in the window's record)
+    { const LOOK = RCTX.bindingsLookup, WAY = /went along with the new conversation .* start the job again from the new conversation/, step = { key: KA, from: 'conv-userW-1', to: 'conv-next', at: 5 };
+      const ask = async (route) => { const app3 = express(); app3.use(route.router); route.setup(RCTX); const s3 = await new Promise((r) => { const s = app3.listen(0, '127.0.0.1', () => r(s)); });
+        const say = async (gone, live) => { sessions.clear(); for (const [id, x] of live) sessions.set(id, { ...owner, ...x }); RCTX.bindingsLookup = gone ? () => '' : LOOK; RCTX.bindingsGaveAway = (c) => gone && c === 'conv-userW-1'; const rs = await fetch(`http://127.0.0.1:${s3.address().port}/api/agent/browser/status`, { headers: { Authorization: 'Bearer jbt_aaaa' } }), j = await rs.json(); return `${rs.status} ${j.code || 'bank'}${WAY.test(j.error || '') ? ' the way out' : ''}`; };
+        const next = ['w-owner', { claudeSessionId: 'conv-next', _browserWent: [step] }], anew = ['w-again', { claudeSessionId: 'conv-userW-1', _browserKey: 'bk-00000077' }], bare = ['w-again', { claudeSessionId: 'conv-userW-1', _browserKey: null }];
+        try { return [await say(false, [next]), await say(true, [next]), await say(true, []), await say(true, [next, bare]), await say(true, [next, anew])].join(' | '); } finally { RCTX.bindingsLookup = LOOK; delete RCTX.bindingsGaveAway; sessions.clear(); for (const [kk, v] of keep) sessions.set(kk, v); const C = k._reg().children; for (const h of Object.keys(C)) if (C[h].parent === 'bk-00000077') delete C[h]; s3.close(); } };   // (the job's handle under that made-up key goes with it)
+      const told = await ask(R), mute = await ask(MB.load('src/routes/browser.js', anchored(BRS, 'labelOf: nameOf, went });', 'labelOf: nameOf });', 'nobody says where it went'), 'nobody-says-where-it-went'));
+      const OUT = '409 no_browser_key the way out';
+      ok(told.startsWith([OUT, OUT, OUT, OUT].join(' | ') + ' | ') && !told.endsWith('the way out') && !mute.includes('the way out') && mute.startsWith('409 no_browser_key | 409 no_browser_key | '), 'row B-8656: a job of the conversation that was left is refused the browser that went along, and told how to go on: at the clear, behind it, with that conversation closed or open without a browser; one of its own is that job\'s again (RED: told nothing of it)', { told, mute }); }
     ok(isNow.endsWith(' | 503 unavailable') && silent.startsWith('409 no_browser_key in use |') && !silent.endsWith('503 unavailable'), 'row B-34bd: while the Task Groups cannot be read, a job whose conversation is not known just now is told so, not that it has no browser (RED: a door that says nothing)', { isNow, silent }); }
   const r1 = await call('/api/agent/browser/resolve', 'jbt_aaaa', { argv: ['open', 'https://bank.test'] });
   const H = handleOf('jb-0000aaaa');

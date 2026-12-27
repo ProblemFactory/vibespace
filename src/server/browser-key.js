@@ -128,6 +128,7 @@ function applyKey(session, { key, env, pin }) {
   session._browserEnv = Array.isArray(env.pairs) && env.pairs.length ? env.pairs.slice() : null;
   // row B-f36a: whether this run's files stand without the project's own browser rules (its folder did not answer): told where the browser is used
   try { mintFacts.keeper()?.keptStore?.()?.noteRules?.(key, !!(env.projectConfig && env.projectConfig.unread)); } catch { /* the journal said it */ }
+  require('./browser-goes-on.js').current().taken(session, key);   // row B-8656: one that waited for this browser without having it in hand waits no more
   return session;
 }
 
@@ -168,7 +169,8 @@ function heldByAnother(activeSessions, key, conversationId) {
 /** …AND THE KEY THAT RUN GOT (主开发 r15130 (3) / r15142 (2)): restarted while the other session still holds the conversation's own key, it
  *  comes back to the browser it was given, never to a third one. conversation id → the key minted beside last, in memory: a hub restarted
  *  in between mints once more. `holder` = who holds the conversation's own key now (heldByAnother): nobody ⇒ it takes that one back and
- *  the one beside is forgotten. → the key, or '' (none yet, or a session of another conversation uses it) */
+ *  the one beside is forgotten. (Asked too as the conversation's own browser goes along with one begun in its window, row B-8656: the one beside
+ *  is its own then, src/server/browser-goes-on.js.) → the key, or '' (none yet, or a session of another conversation uses it) */
 const BESIDE = new Map();
 function besideOf(activeSessions, conversationId, holder) {
   if (!holder) { BESIDE.delete(conversationId); return ''; }
@@ -300,7 +302,7 @@ function create({ browserEnv = () => null, keeper = () => null, activeSessions =
     // 主开发 r15710: …and the same for the conversations' RECORDS (the second place that names a conversation's key): while a record not read yet
     // may be this conversation's, «none found» is «not known» — refused while a look is out in its bound, past it handed NOT KEPT as above.
     // r15944 / r15980: once one was refused at a second look too, the key is KEPT as it always was, and told (record_unread)
-    const recs = told ? told.recs : (!v.reuse && typeof e.recordOrder === 'function' && e.recordOrder(v.conversationId, { late: true })) || { done: true };
+    const recs = told ? told.recs : (!v.reuse && (e.wentAlong?.(v.conversationId) || (typeof e.recordOrder === 'function' && e.recordOrder(v.conversationId, { late: true })))) || { done: true };
     if (recs.done === false && recs.waiting) return done(refused(session, f.id, RECORDS_READING));
     const asked = v.reuse ? null : { of: v.conversationId, order, recs };
     if (recs.done === false && !(order && order.done === false)) order = recs;
@@ -333,10 +335,12 @@ function create({ browserEnv = () => null, keeper = () => null, activeSessions =
     // have judged it: the start's pick, a fork's parent row verbatim — never the default the person has by now
     if (witness && typeof witness === 'object' && witness.owed && k) witness = owedWitness(k, witness);
     let late = { profileId: '', origin: 'harness', at: null, by: null, source: 'none' };
+    // row B-8656 (主开发 r18415): its browser went along with the conversation begun in its window: what a person had picked for it is its own still, under this new key
+    let left = ''; if (!v.reuse) { try { left = (typeof e.leftRef === 'function' && e.leftRef(v.conversationId)) || ''; } catch { left = ''; } }
     try {
       if (k && typeof k.pinForCreate === 'function') {
         const taskGroupDefault = typeof k.taskGroupDefaultFor === 'function' ? k.taskGroupDefaultFor(groupFacts) : '';
-        const ladder = k.pinForCreate({ explicit: '', priorKey: v.reuse, forkParentKey: '', taskGroupDefault, resume: !!v.reuse, fork: false });
+        const ladder = k.pinForCreate({ explicit: '', priorKey: v.reuse, forkParentKey: left, taskGroupDefault, resume: !!v.reuse, fork: !!left });
         late = B.lateDefaultPin({ witness, ladder: ladder.refused ? { profileId: '', origin: 'harness' } : ladder });
         if (late.refused) { try { log.warn?.(`[browser] ${f.id}: ${late.refused} — starting ephemeral`); } catch { } }
         const p = late.profileId && typeof k.profile === 'function' ? k.profile(late.profileId) : null;
@@ -355,6 +359,8 @@ function create({ browserEnv = () => null, keeper = () => null, activeSessions =
       try {
         if (late.source === 'witness' && late.profileId) k.restorePin(bk.key, { profileId: late.profileId, origin: late.origin, at: late.at, by: late.by });
         else if (late.source === 'landing' && late.profileId) k.setPin(bk.key, late.profileId, { origin: late.origin, by: 'user' });
+        else if (late.source === 'conversation' && left) k.copyPin(left, bk.key);
+        if (left && typeof k.copyLeftCap === 'function') k.copyLeftCap(left, bk.key);
       } catch { /* the pin row stays the session's copy */ }
       // the group cap: the witness's value (null = none was in force at the start), never the group's live value
       try { if (typeof k.stampGroupCap === 'function') k.stampGroupCap(bk.key, groupFacts, { value: B.witnessCap(witness) }); session._browserCap = typeof k.capOf === 'function' ? k.capOf(bk.key) : null; } catch { session._browserCap = null; }

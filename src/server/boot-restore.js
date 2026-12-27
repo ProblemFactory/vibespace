@@ -477,7 +477,7 @@ function sessionFromMeta(meta, transportFacts) {
     // amendment 1) and a compaction's reset still standing survive a restart beside the stamp (the three paths' own lines)
     _cacheFact: meta.cacheFact && typeof meta.cacheFact === 'object' && !Array.isArray(meta.cacheFact) ? meta.cacheFact : null,
     _compactedAt: Number(meta.compactedAt) > 0 ? Number(meta.compactedAt) : null,
-    _browserKey: meta.browserKey || null, _browserKeyOwed: (!meta.browserKey && meta.browserKeyOwed) || null, _browserVariant: meta.browserVariant || null, _browserProfileId: meta.browserProfileId || null, _browserPinOrigin: meta.browserPinOrigin || null, _browserPinOwed: meta.browserPinOwed && typeof meta.browserPinOwed === 'object' && !Array.isArray(meta.browserPinOwed) ? meta.browserPinOwed : null, _browserEnv: Array.isArray(meta.browserEnv) ? meta.browserEnv : null, _browserProfileActive: typeof meta.browserProfileActive === 'string' ? meta.browserProfileActive : null, _browserCap: Number.isInteger(meta.browserCap) ? meta.browserCap : null, _channelTouches: Array.isArray(meta.channelTouches) ? meta.channelTouches : null, _groupCards: Array.isArray(meta.groupCards) ? meta.groupCards : null,
+    _browserWent: Array.isArray(meta.browserWent) && meta.browserWent.length ? meta.browserWent : null, _browserKey: meta.browserKey || null, _browserKeyOwed: (!meta.browserKey && meta.browserKeyOwed) || null, _browserVariant: meta.browserVariant || null, _browserProfileId: meta.browserProfileId || null, _browserPinOrigin: meta.browserPinOrigin || null, _browserPinOwed: meta.browserPinOwed && typeof meta.browserPinOwed === 'object' && !Array.isArray(meta.browserPinOwed) ? meta.browserPinOwed : null, _browserEnv: Array.isArray(meta.browserEnv) ? meta.browserEnv : null, _browserProfileActive: typeof meta.browserProfileActive === 'string' ? meta.browserProfileActive : null, _browserCap: Number.isInteger(meta.browserCap) ? meta.browserCap : null, _channelTouches: Array.isArray(meta.channelTouches) ? meta.channelTouches : null, _groupCards: Array.isArray(meta.groupCards) ? meta.groupCards : null,
     ...restoreMarks(meta.seenMarks, BUILD_VERSION), // B-86d3: the seen marks (groups' instants + folder digests + lite diff snapshots, the preamble hash, the intros' build) — a restart re-sends only what changed
     ...transportFacts,
   };
@@ -1087,6 +1087,7 @@ function retireDeadSocket(sockFile, socketPath, facts = undefined, runKept = und
     // r3137 (2): an UNREAD record is a LIVE conversation to every sweep — its dead socket's record is KEPT as it is (never deleted,
     // never written over as stopped from nothing): its read answers off the loop, and the next start judges it whole
     if (require('./session-meta-verdict.js').isUnread(dm)) { deadTally.kept.push(sockFile); console.log(`    ↳ ${sockFile}: its record could not be read — kept as it is (nothing removed or written over)`); return; }
+    require('./browser-goes-on.js').current().followed(dm);   // row B-8656: whose browser is whose by now, by the steps its record names (a hub that ended between that write and the bindings')
     // B-b79a: what waited with its wrapper goes into its box, on each of the roads below (a paired machine's too: its wrapper ran here); the next run of its conversation takes that box over (B-cf46)
     const f = facts !== undefined ? facts : (deadFactsNow && deadFactsNow.has(sockFile) ? deadFactsNow.get(sockFile) : (widOf(dm) ? { unread: 'not read by the probe' } : { missing: true }));
     // …unless they were given back while the hub ran (the run's own record says so, src/server/session-stdout.js endGone): they stand by now where that conversation went on
@@ -2047,7 +2048,7 @@ const loadLeaves = (s, id) => {
 };
 const unadopt = (id, s) => {
   if (activeSessions.get(id) !== s) return;
-  try { require('./window-standing.js').current().ended(id, s); } catch { }   // row B-0848: a conversation it was not proven to have left is let go first
+  try { require('./window-standing.js').current().ended(id, s, { mayReturn: true }); } catch { }   // row B-0848: a conversation it was not proven to have left is let go first (row B-8656: its record stands, and says whose its browser is, till it is listed again or found dead)
   try { require('./journal-head.js').endLife(s); } catch { }   // B-54e3 round 395 R7: its kept head's life ends with it (the stop walks live conversations alone)
   try { exitProxyRef.onSessionEnd?.(s, id); } catch { } // its exit pairs + waiting asks end with it (the exit path's rule)
   activeSessions.delete(id); restoredSidecars.delete(id); broadcastActiveSessions();

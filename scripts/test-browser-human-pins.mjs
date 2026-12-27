@@ -72,6 +72,7 @@ console.log('— ③ THE HOLDER CENSUS');
     requestLeaseHeld: 1, // lane browser-takeover-queue: does the conversation that asked still hold that browser (its own lease — their row is no request's)
     releaseJobHandle: 1, // lane jobs-browser (the 2.369.202 integration): a job's handle lets go of the leases IT holds — a job is a conversation's child, never their row
     rereadUnread: 1, judgeHeldAct: 1, // row B-a64a: the unread clock's own re-read and the act routes' judge read a CONVERSATION's leases (a linked holder is skipped)
+    judgeKey: 1, // row B-8656: the leases of ONE conversation's key, judged for the conversation it is now (the person's own row has no such key)
     rejudgeAll: 1, // the .197 integration: identity r4's Task Group re-judge asks "does a CONVERSATION lease this profile" (their row belongs to no Task Group)
     // lane browser-propose: a proposal's plan counts the OTHER conversations on the profile it would switch; the approved
     // new profile's page opens in THIS conversation's own lease (their row is no conversation's)

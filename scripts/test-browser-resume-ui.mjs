@@ -42,6 +42,12 @@
 //   ⑦ (lane live-watch-polish, design 006 G1–G4) zh at 360 px: a FOLDED tab watched from the ▾+N menu ("查看 — …", no greyed
 //      row), the line names both tabs, the watched chip kept on the row, the agent's tab untouched; the view's socket dropped ⇒
 //      the watch re-sent (one truth). A fake CDP page endpoint (cdp.json → the fake's cdp-url) answers the capture.
+//   ⑫ (row B-8656, 主开发 r18314 / r18328 / r18431) a /clear typed in the chat: the browser goes along to the new conversation, the
+//      same process with the same tabs, neither closed nor started again; the open live view stays, its list of steps begins anew
+//      and its title says the window's name of now; at the first word it is that one's for good; started again, the new conversation
+//      has it with those tabs, and so has one that nobody had written to yet; the first one, opened again, has a browser of its own
+//      with nothing in it, and is told why. Its red copies stand in the fast suites
+//      (test-browser-goes-on, test-browser-sessions ⑧)
 // SKIPs with evidence without chrome / dtach. Free ports, scratch dirs only; ZERO vendor calls (a stub CLI).
 import fs from 'node:fs';
 import path from 'node:path';
@@ -156,7 +162,7 @@ async function fakeUpstream(stateDir, ns, { fps = 4 } = {}) {
     for (const c of clients) if (c.readyState === 1) { c.send(JSON.stringify({ ...FRAME, metadata: { ...FRAME.metadata, timestamp: Date.now() } })); if (t && sig !== lastTabs) c.send(tabsRec(t)); }
     lastTabs = sig;
   }, 1000 / fps);
-  return { port, inputs, get connections() { return connections; }, drop() { for (const c of clients) { try { c.terminate(); } catch { } } }, close() { clearInterval(timer); for (const c of clients) { try { c.terminate(); } catch { } } return new Promise((r) => wss.close(() => r())); } };
+  return { port, inputs, say(rec) { for (const c of clients) if (c.readyState === 1) c.send(JSON.stringify(rec)); }, get connections() { return connections; }, drop() { for (const c of clients) { try { c.terminate(); } catch { } } }, close() { clearInterval(timer); for (const c of clients) { try { c.terminate(); } catch { } } return new Promise((r) => wss.close(() => r())); } };
 }
 
 const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((p) => fs.existsSync(p));
@@ -173,10 +179,14 @@ else await (async () => {
   const AB = path.join(ROOT, 'ab-state'); fs.mkdirSync(AB, { recursive: true });
   fs.writeFileSync(path.join(AB, 'ports.json'), '{}');
   const SIDC = crypto.randomUUID();
-  const hookLine = JSON.stringify({ type: 'system', subtype: 'hook_started', session_id: SIDC, hook_name: 'SessionStart' });
-  const initLine = JSON.stringify({ type: 'system', subtype: 'init', session_id: SIDC, cwd: ROOT, model: 'claude-fable-5', apiKeySource: 'none', tools: [], mcp_servers: [] });
-  // the fake claude: the real CLI's first two lines, then its ENV to a file (the suite runs the agent's CLI with it)
-  fs.writeFileSync(path.join(BIN, 'claude'), `#!/bin/sh\ncase " $* " in *" --version "*) echo '2.1.281 (Claude Code)'; exit 0;; esac\ncase " $* " in *" --output-format "*) sleep 1; printf '%s\\n%s\\n' '${hookLine}' '${initLine}';; esac\n${envWriteLine('$FAKE_AB_STATE', 'claude-env-$$')}\nexec sleep 600\n`, { mode: 0o755 });
+  const hookLine = JSON.stringify({ type: 'system', subtype: 'hook_started', session_id: '%s', hook_name: 'SessionStart' });
+  const initLine = JSON.stringify({ type: 'system', subtype: 'init', session_id: '%s', cwd: ROOT, model: 'claude-fable-5', apiKeySource: 'none', tools: [], mcp_servers: [] });
+  // ⑫: what a /clear prints (Claude Code 2.1.358, measured): the clear's own line under the id that was left, then the first lines of the conversation begun, and a result of no turn
+  const resetLine = JSON.stringify({ type: 'conversation_reset', session_id: '%s', new_conversation_id: '%s', trigger: 'clear', uuid: '%s', timestamp: '%s' });
+  const noTurnLine = JSON.stringify({ type: 'result', subtype: 'success', session_id: '%s', is_error: false, num_turns: 0, result: '', total_cost_usd: 0 });
+  const answerLine = JSON.stringify({ type: 'assistant', session_id: '%s', message: { id: 'msg_12', type: 'message', role: 'assistant', model: 'claude-fable-5', content: [{ type: 'text', text: 'yes' }], usage: { input_tokens: 1, output_tokens: 1 } } });
+  // the fake claude: the real CLI's first two lines, then its ENV to a file (the suite runs the agent's CLI with it); it runs the conversation it is asked for (--resume), else SIDC, and in a chat a typed /clear begins a new one; it answers «word-12»
+  fs.writeFileSync(path.join(BIN, 'claude'), `#!/bin/sh\ncase " $* " in *" --version "*) echo '2.1.281 (Claude Code)'; exit 0;; esac\nID='${SIDC}'; P=; CHAT=\nfor x in "$@"; do [ "$P" = --resume ] && ID="$x"; [ "$x" = --output-format ] && CHAT=1; P="$x"; done\n[ -z "$CHAT" ] || { sleep 1; printf '${hookLine}\\n${initLine}\\n' "$ID" "$ID"; }\n${envWriteLine('$FAKE_AB_STATE', 'claude-env-$$')}\n[ -n "$CHAT" ] || exec sleep 600\nwhile IFS= read -r l; do case "$l" in *'"/clear"'*) N=$(cat /proc/sys/kernel/random/uuid); printf '${resetLine}\\n${hookLine}\\n${initLine}\\n${noTurnLine}\\n' "$ID" "$N" "$(cat /proc/sys/kernel/random/uuid)" "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" "$N" "$N" "$N"; ID="$N";; *word-12*) printf '${answerLine}\\n${noTurnLine}\\n' "$ID" "$ID";; esac; done\n`, { mode: 0o755 });
   fs.writeFileSync(path.join(BIN, 'agent-browser'), FAKE_AB(), { mode: 0o755 });
   const PORT = await freePort(), CDP = await freePort();
   execFileSync('git', ['-C', repo, 'worktree', 'add', '--detach', wt, 'HEAD'], { stdio: 'ignore' }); worktrees.add(wt);
@@ -209,8 +219,8 @@ else await (async () => {
     const bk = agentEnv.AGENT_BROWSER_SESSION.slice(3), ns = agentEnv.AGENT_BROWSER_NAMESPACE || ('vs-' + bk);
     const up = await fakeUpstream(AB, ns); ups.push(up);
     fs.writeFileSync(path.join(AB, 'ports.json'), JSON.stringify({ [ns]: up.port }));
-    const cli = (args) => new Promise((resolve) => execFile(process.execPath, [path.join(wt, 'data/bin/vibespace-browser'), ...args], { env: agentEnv, cwd: ROOT, encoding: 'utf8', timeout: 60000 }, (err, stdout, stderr) => resolve({ code: err ? (typeof err.code === 'number' ? err.code : 1) : 0, stdout: String(stdout || ''), stderr: String(stderr || '') })));
-    const tabsOf = () => { try { return JSON.parse(fs.readFileSync(path.join(AB, ns + '.json'), 'utf8')).tabs || []; } catch { return []; } };
+    const cli = (args, of = agentEnv) => new Promise((resolve) => execFile(process.execPath, [path.join(wt, 'data/bin/vibespace-browser'), ...args], { env: of, cwd: ROOT, encoding: 'utf8', timeout: 60000 }, (err, stdout, stderr) => resolve({ code: err ? (typeof err.code === 'number' ? err.code : 1) : 0, stdout: String(stdout || ''), stderr: String(stderr || '') })));
+    const tabsOf = (n = ns) => { try { return JSON.parse(fs.readFileSync(path.join(AB, n + '.json'), 'utf8')).tabs || []; } catch { return []; } };
     const cmds = () => { try { return fs.readFileSync(path.join(AB, 'cmds.log'), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((c) => c.ns === ns).map((c) => c.argv.join(' ')); } catch { return []; } };
 
     // ── ① the agent opens three pages through the SHIPPED CLI ──
@@ -902,6 +912,59 @@ else await (async () => {
       await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
     }
     await send('Runtime.evaluate', { expression: `localStorage.removeItem('vibespace.lang'); true` });
+
+    // ── ⑫ row B-8656 (主开发 r18314 / r18328): a /clear in the chat, and the browser goes along ──
+    console.log('— ⑫ B-8656: the chat is cleared, and its browser goes along: its tabs, the open live view, a restart; the conversation before it, opened again, starts with an empty one');
+    if (ok(verdictOf(await boot()), '⑫ the app booted again')) {
+      const list = (n = ns) => tabsOf(n).map((t) => t.url).join(), pidOf = () => { try { return JSON.parse(fs.readFileSync(path.join(AB, ns + '.json'), 'utf8')).pid; } catch { return null; } };
+      const holders = () => { try { const by = JSON.parse(fs.readFileSync(path.join(wt, 'data/browser-env/bindings.json'), 'utf8')).byConversation || {}; return Object.keys(by).filter((c) => by[c].key === bk).join(); } catch { return ''; } };
+      const rowOf = (id) => { const a = msgs.filter((m) => m.type === 'active-sessions').pop(); return (a && a.sessions.find((s) => s.id === id)) || null; };
+      const steps = async (conversation) => (((await j('GET', `/api/browser/actions?conversation=${conversation}`)).json || {}).entries || []).length;
+      const step = (id) => { up.say({ type: 'command', id, action: 'click', params: { action: 'click', id, x: 5, y: 6 }, timestamp: Date.now() }); up.say({ type: 'result', id, action: 'click', success: true, data: {}, timestamp: Date.now() }); };
+      /** a start that goes on with a conversation, as the page asks it → its window, its program's own names, its browser's key */
+      const goesOn = async (reqId, conversation) => {
+        wsMain.send(S({ type: 'create', backend: 'claude', mode: 'chat', cwd: ROOT, cols: 80, rows: 24, reqId, resume: true, resumeId: conversation, ignoreNoConvo: true }));
+        await until(() => msgs.some((m) => (m.type === 'created' || m.type === 'error') && m.reqId === reqId), 20000);
+        const id = msgs.find((m) => m.type === 'created' && m.reqId === reqId)?.sessionId || null, its = () => ownEnvLook(AB, id, { match: (f) => f.startsWith('claude-env-'), names: [...OWN_NAMES, 'AGENT_BROWSER_SESSION'] });
+        await until(() => !!id && its().file !== null, 15000, 100); const e = (id && its().env) || {}; return { id, env: e, key: String(e.AGENT_BROWSER_SESSION || '').slice(3) };
+      };
+      await ev(`await app.refreshBrowserProfiles(); if (!chatWin()) app.attachSession(${S(SID)}, 'Resume chat', ${S(ROOT)}, { mode: 'chat', backend: 'claude' }); if (!live()) app.openBrowserLive({ sessionId: ${S(SID)} }); return true;`);
+      const o1 = await cli(['open', 'https://kept.test/']), o2 = await cli(['tab', 'new', 'https://kept-too.test/']), had = list(), pid = pidOf();
+      const shown = await until(() => ev(`const l = L(); return !!(l && l.state().connected && l.state().tabs.length === ${tabsOf().length});`), 30000, 150);
+      step('b8656-before'); const one = await until(() => ev('return L().state().trace.n >= 1;'), 10000, 150), didA = await steps(SIDC);
+      if (ok(o1.code === 0 && o2.code === 0 && gateOf(had.endsWith('https://kept.test/,https://kept-too.test/') || had.includes('https://kept-too.test/')) && gateOf(shown) && gateOf(one) && didA >= 1 && holders() === SIDC && !!pid, '⑫ before the clear: the chat\'s browser runs with its tabs, the live view shows it, and a step of the agent stands in its pane', S({ had, didA, holders: holders(), err: [o1, o2].map((c) => c.stderr.slice(0, 200)), st: await ev('const s = L().state(); return { c: s.connected, n: s.tabs.length, trace: s.trace.n, error: s.error };') }))) {
+        const viewId = await ev('return live().id;');
+        /** a /clear typed in that window → the conversation it shows then · `speaks`: a word there, which its program answers → whose the browser is */
+        const clears = async (id, was) => { wsMain.send(S({ type: 'chat-input', sessionId: id, text: '/clear', msgId: `clear-${was.slice(0, 8)}` })); const of = () => (rowOf(id) || {}).backendSessionId || ''; await until(() => /^[0-9a-f-]{36}$/.test(of()) && of() !== was, 20000, 100); return of(); };
+        const speaks = async (id, now) => { wsMain.send(S({ type: 'chat-input', sessionId: id, text: 'word-12', msgId: `word-${now.slice(0, 8)}` })); await until(() => holders() === now, 20000, 100); return holders(); };
+        const NEXT = await clears(SID, SIDC);
+        ok(verdictOf(/^[0-9a-f-]{36}$/.test(NEXT) && NEXT !== SIDC) && list() === had && pidOf() === pid && holders() === SIDC, '⑫ /clear: the window shows the new conversation, and its browser was neither closed nor started again: the same process, the same tabs; it is the first one\'s until somebody writes', S({ NEXT, holders: holders(), tabs: list(), pid: [pid, pidOf()], journal: journal.split('\n').filter((l) => /browser|standing/.test(l)).slice(-6) }));
+        const anew = await until(() => ev('const w = live(); return !!w && L().state().connected && L().state().trace.n === 0;'), 10000, 100);
+        wsMain.send(S({ type: 'rename-session', webuiId: SID, backendSessionId: NEXT, name: 'After the clear' })); const named = await until(() => ev('return String(live().title || "").includes("After the clear");'), 10000, 100);
+        const its = await speaks(SID, NEXT); ok(verdictOf(its === NEXT) && list() === had && pidOf() === pid, '⑫ at the first word there the browser is the new conversation\'s and the old one\'s no more, the same process and the same tabs', S({ its, NEXT, tabs: list(), pid: [pid, pidOf()] }));
+        step('b8656-after'); const own = await until(() => ev('return L().state().trace.n === 1;'), 10000, 150), did = [await steps(SIDC), await steps(NEXT)];
+        ok(gateOf(anew) && gateOf(own) && did[0] === didA && did[1] === 1 && (await ev('return live().id;')) === viewId, '⑫ the live view stays open on it: its list of steps begins anew at the clear and has the new conversation\'s own, and the old conversation keeps its', S({ did, didA, st: await ev('const s = L().state(); return { c: s.connected, trace: s.trace };') }));
+        ok(verdictOf(named), '⑫ …and its title says the window\'s name of now in the same moment', S(await ev('return { title: live().title, row: row() && (row().webuiName || row().name) };')));
+        const next = await cli(['tab', 'list']); ok(next.code === 0 && verdictOf(next.stdout.includes('https://kept-too.test/')), '⑫ the program\'s next browser command, with the names it was started with, reaches the same browser', S(next).slice(0, 400));
+        // a Restart of the window: the new conversation's own end and start
+        wsMain.send(S({ type: 'kill', sessionId: SID })); await until(() => msgs.some((m) => m.type === 'killed' && m.sessionId === SID), 15000);
+        const again = await goesOn('r12-next', NEXT); if (list() !== had) await j('POST', `/api/browser/session/${again.id}/resume`, {});
+        const back = await until(() => list() === had, 20000, 150);
+        ok(again.key === bk && gateOf(back) && holders() === NEXT, '⑫ started again, the new conversation has that browser again, with the tabs from before the clear', S({ key: again.key, bk, tabs: list(), had, holders: holders() }));
+        // cleared once more, and started again before anybody has written there
+        const third = await clears(again.id, NEXT); wsMain.send(S({ type: 'kill', sessionId: again.id })); await until(() => msgs.some((m) => m.type === 'killed' && m.sessionId === again.id), 15000);
+        const early = await goesOn('r12-early', third); if (list() !== had) await j('POST', `/api/browser/session/${early.id}/resume`, {});
+        const kept = await until(() => list() === had, 20000, 150), whose = holders(), then = await speaks(early.id, third);
+        ok(third !== NEXT && early.key === bk && gateOf(kept) && whose === NEXT && verdictOf(then === third), '⑫ cleared once more and started again before a word: the window has that browser with its tabs still, and at the first word it is that conversation\'s', S({ key: early.key, bk, tabs: list(), had, whose, then, third }));
+        // the first one, opened again
+        const first = await goesOn('r12-first', SIDC), nsF = first.env.AGENT_BROWSER_NAMESPACE || 'vs-' + first.key; const upF = await fakeUpstream(AB, nsF); ups.push(upF);
+        fs.writeFileSync(path.join(AB, 'ports.json'), S({ [ns]: up.port, [nsF]: upF.port }));
+        const f1 = await cli(['open', 'https://fresh.test/'], first.env); const why = await until(() => { const r12 = rowOf(first.id); return !!(r12 && r12.browserFact && r12.browserFact.own && r12.browserFact.own.startNote === 'went-along'); }, 15000, 150);
+        ok(gateOf(/^bk-[0-9a-f]{8}$/.test(first.key)) && first.key !== bk && f1.code === 0 && list(nsF) === 'https://fresh.test/' && list() === had, '⑫ the conversation before the clear, opened again, has a browser of its own with nothing in it; the other\'s tabs stand', S({ key: first.key, bk, its: list(nsF), other: list(), err: f1.stderr.slice(0, 300) }));
+        ok(f1.stderr.includes('[browser_went_along]') && verdictOf(why), '⑫ …and it is said why: to the agent with that first command, and to the person in what the pages are told of it', S({ err: f1.stderr.slice(0, 500), own: rowOf(first.id)?.browserFact?.own }));
+        for (const id of [early.id, first.id]) if (id) wsMain.send(S({ type: 'kill', sessionId: id }));
+      }
+    }
   } finally {
     try { cdp?.close?.(); } catch { }
     for (const u of ups) { try { await u.close(); } catch { } }

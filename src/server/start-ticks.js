@@ -22,14 +22,15 @@ const inDoubt = (s) => !!s.host && require('./window-standing.js').current().inD
 const errWord = (e) => (e && e.code) || 'an error';
 const OPEN_FAMILY = /^(store-blocked|store_unread|store_unreadable|automation_unread)$/;   // a list that is held unread: neither a no nor a failed write
 
-/** THE THREE STORES, each { nameOf(id), stand(row, [at]) → how each of them stands with it, by ONE reading: [{ given: true | false | null (not to be told now), left: did a person leave that one out of it, beside what it has }], or null: it cannot
- *  be read now, give(row, at) → { ok } | { ok: false, code, error, gone? | full? | refused? | held? } }; `at` = { cid, key, by, over }. `answering` = the grants store's own (src/server/grants-store.js): a step that changes grants, and whether that is on the disk */
-function storesOver({ automation = () => null, channels = () => null, savePicks = () => null, configOf = () => null, picksLanded = async () => true, answering = (fn) => ({ value: fn(), landed: async () => ({ ok: true }) }) } = {}) {
+/** THE FOUR STORES, each { nameOf(id), stand(row, [at]) → how each of them stands with it, by ONE reading: [{ given: true | false | null (not to be told now), left: did a person leave that one out of it, beside what it has }], or null: it cannot
+ *  be read now, give(row, at) → { ok } | { ok: false, code, error, gone? | full? | refused? | held? } }; `at` = { cid, key, by, over }; `after(row, s)`, where there is one: what window `s` owed of it is settled, given or not. `answering` = the grants store's own (src/server/grants-store.js): a step that changes grants, and whether that is on the disk */
+function storesOver({ automation = () => null, channels = () => null, browsers = () => null, savePicks = () => null, configOf = () => null, picksLanded = async () => true, answering = (fn) => ({ value: fn(), landed: async () => ({ ok: true }) }) } = {}) {
   const no = (r, extra) => ({ ok: false, code: (r && r.code) || 'failed', error: (r && (r.error || r.why)) || '', ...extra });
   const LEFT = Object.freeze({ code: 'left_out', error: 'a person left this conversation out of it' }), PUT_AWAY = Object.freeze({ code: 'card_put_away', error: 'the card of its own ask to use it was put away' });
   /** …of one channel account, for several conversations → null: not to be told now. A list of the grants that is held unread refuses its doors by throwing */
   const ofAccount = (id, cids) => { const c = channels(); try { return (c && c.accountStands(id, cids)) || null; } catch (e) { if (errWord(e) === 'store-blocked') return null; throw e; } };
   const ofKey = (id, cids) => { const a = automation(); return (a && a.keyStands(id, cids)) || null; };
+  const ofProfile = (id, cids) => { const k = browsers(); return (k && k.conversationStands(id, cids)) || null; };
   /** `is()` = how they stand in memory. A yes waits for the disk, and all are asked again: what did not get there stands no more; what is on its way still is not to be told now */
   const onDisk = async (is) => { const q = answering(is), a = q.value; if (!a || !a.some((x) => x.given)) return a; const l = await q.landed(), b = is(); return b && !l.ok ? b.map((x) => (x.given ? { ...x, given: null } : x)) : b; };
   /** …and of the settings of the conversations, whose list is written behind the act: is what it took on the disk? */
@@ -56,6 +57,18 @@ function storesOver({ automation = () => null, channels = () => null, savePicks 
         const r = await given(() => a.grant(row.id, [`session:${cid}`], { by, reach: 'opened' })); if (r && r.ok) return { ok: true };   // (the narrowest reach, as the form's own words have it: what that key opened)
         return no(r, ofKey(row.id, [cid]) === null ? { held: true } : r && /^(not_found|key_revoked)$/.test(r.code) ? { gone: true } : r && /^(failed|not_written)$/.test(r.code) ? {} : { refused: true });
       },
+    },
+    /** …a named browser profile (row B-8656), by its one list of who may use it (src/server/browser-keeper.js). Whoever holds it by a lease meanwhile is judged once that is settled (`after`): till then a lease of the window's browser is «undecided» */
+    browser: {
+      nameOf: (id) => { const k = browsers(), p = k && k.profile(id); return p ? p.label : ''; },
+      stand: (row, ats) => onDisk(() => ofProfile(row.id, ats.map((x) => x.cid))),
+      give: async (row, { cid, by, over = false }) => {
+        const [is] = ofProfile(row.id, [cid]) || []; if (!is) return no({ code: 'store_unread' }, { held: true });
+        if (is.left && !over) return no(LEFT, { refused: true });
+        const r = await given(() => browsers().giveConversation(row.id, cid, { by })); if (r && r.ok) return { ok: true };
+        return no(r, ofProfile(row.id, [cid]) === null ? { held: true } : r && r.code === 'not-found' ? { gone: true } : r && r.code === 'too_many' ? { full: true } : r && /^(failed|not_written)$/.test(r.code) ? {} : { refused: true });
+      },
+      after: (row, s) => setImmediate(() => { const k = browsers(); if (k && s._browserKey) k.judgeKey(s._browserKey, row.id); }),   // (behind the turn it was settled in: a person's own change of that list judges its leases itself, and says who was let go)
     },
     /** …the tools: a setting of the conversation, which its next start hands the program again. Where one stands it stays, but for a person's own press on this one (`over`) */
     tools: {
@@ -133,6 +146,9 @@ function create({ activeSessions = () => new Map(), keyOf = () => '', stores = {
     return (w && T.offeredAfter(is, w)) || T.offeredBack(is);
   }
 
+  /** what a window owed of these is settled: the store that has something to do then */
+  const after = (s, rows) => { for (const r of rows) { const st = stores[r.kind]; if (st && typeof st.after === 'function') try { st.after(r, s); } catch (e) { const cause = errWord(e); log.warn(`[ticks] what follows on ${T.countsOf([r])} was not done (${cause})`); } } };
+
   /** NOT GIVEN: offered with the conversation, and owed no more */
   function offer(id, s, rows, why, key = keyOf(s)) {
     if (!key || !rows.length) return;
@@ -140,10 +156,11 @@ function create({ activeSessions = () => new Map(), keyOf = () => '', stores = {
     for (const r of rows) { s._ticked = T.without(s._ticked, r); s._ticksHere = T.hereHad(s._ticksHere, r, cid, 'offered'); }
     log.log(`[ticks] ${id}: ${T.countsOf(rows)} ticked for it not given (${why}); offered with the conversation`);
     if (!offers(key, { add: rows.map((r) => T.offerOf(r, why, now())) }, () => { c.landing = c.landing.filter((r) => !rows.includes(r)); keep(id, s); })) told(id, key);
+    after(s, rows);
   }
   /** given, or somebody did it by hand: owed no more, and offered no more */
   function strike(id, s, r) {
-    s._ticked = T.without(s._ticked, r);
+    s._ticked = T.without(s._ticked, r); after(s, [r]);
     const key = keyOf(s); told(id, key); if (key && (offered(key) || []).some((x) => T.same(x, r))) offers(key, { drop: [r] });
     return keep(id, s);
   }
@@ -256,6 +273,18 @@ function create({ activeSessions = () => new Map(), keyOf = () => '', stores = {
     for (const [id, s] of activeSessions().entries()) { const here = s ? T.hereMoved(s._ticksHere, from, to) : null; if (!s || here === s._ticksHere) continue; s._ticksHere = here; keep(id, s); }
   }
 
+  /** A PERSON PICKED IT for the conversation `cid` of a window (row B-8656, 主开发 r18328 a: a named browser profile, by the browser's key too), and `cid` stands on its list by that: it is the window's, as a tick is, whatever conversation the window shows: an
+   *  older one's browser goes along with the next one as well. A pick on a window that has what it picked says nothing new */
+  function picked(kind, tid, cid, { name = '', browserKey = '' } = {}) {
+    for (const [id, s] of activeSessions().entries()) {
+      if (!s || over.has(s) || (addressableId(s) !== cid && !(browserKey && s._browserKey === browserKey))) continue;
+      const here = T.hereWith(s._ticksHere, { kind, id: String(tid), name }, cid); if (here === (s._ticksHere || null)) continue;
+      s._ticksHere = here; keep(id, s);
+    }
+  }
+  /** …does the window that browses with `browserKey` owe its conversation of now that profile still? No judge of a lease says No before that is settled (`after`) */
+  const owesUse = (browserKey, tid) => { for (const s of activeSessions().values()) if (s && s._browserKey === browserKey) return !!holds(s, { kind: 'browser', id: String(tid) }); return false; };
+
   /** what a person is shown: of a live window (`s`), of a conversation by its key, or both */
   function shown({ s = null, key = '' } = {}) {
     const list = key ? offered(key) : [], held = (r) => !!s && clockOf(s).held.some((x) => T.same(x, r));
@@ -289,7 +318,7 @@ function create({ activeSessions = () => new Map(), keyOf = () => '', stores = {
     }
     return null;
   }
-  return { nameOf, settle, ended, wentOn, owesNext, unspoken, kept, goesOn, touched, takesBack, moved, shown, act, oldForm, refuses };
+  return { nameOf, settle, ended, wentOn, owesNext, unspoken, kept, goesOn, touched, takesBack, moved, picked, owesUse, shown, act, oldForm, refuses };
 }
 
 /** WHAT THE GRANTS STORE SAYS OF EACH CHANGE (its `onChange`), as `touched(kind, id, conversation, { person, taken })`: `person` by the name it was written under, `taken`: its entry went, or it was left out. Of a conversation named by
@@ -300,13 +329,14 @@ function hears(store, { keyOfGrant, touched, takesBack = null, onNo = null, log 
   if (onNo) onNo((key, cid) => touched('key', key, cid, { person: true, taken: true }), takesBack && ((key, cid) => takesBack('key', key, cid)));
   const names = (row) => ['to', 'except'].flatMap((side) => ((row && row[side]) || []).filter((p) => p && p.kind === 'conversation').map((p) => `${side} ${p.key}`));
   return store.onChange(({ door, resource, row, was, by, why = '' }) => {
-    if (!['channel-reach', 'automation-key-use'].includes(door)) return;
+    if (!['channel-reach', 'automation-key-use', 'browser-profile'].includes(door)) return;
     const a = names(was), b = names(row), gone = a.filter((x) => !b.includes(x)), came = b.filter((x) => !a.includes(x)), who = (x) => x.slice(x.indexOf(' ') + 1), res = String(resource), person = /^user\b/.test(String(by)) && why !== 'not-landed';
     const taken = new Set([...gone.filter((x) => x.startsWith('to ')), ...came.filter((x) => x.startsWith('except '))].map(who)), moved = [...new Set([...gone, ...came].map(who))];
     if (!moved.length || by === 'id-change') return;   // (what an id has goes on under its next one: nobody's giving, and no taking back. The window follows by `moved`; one that did not hear of it asks the earlier id, and gives nothing)
     // (one that cannot be looked at now does not keep the others from being heard; it is asked again before a next giving)
     const moves = (kind, tid) => { for (const cid of moved) try { touched(kind, tid, cid, { person, taken: taken.has(cid) }); } catch (e) { const cause = errWord(e); log.warn(`[ticks] a change in who may use one ${kind} could not be followed for one conversation (${cause})`); } };
     if (door === 'channel-reach') { const m = /^account:([^#]+)$/.exec(res); if (m) moves('channel', m[1]); return; }
+    if (door === 'browser-profile') { moves('browser', res); return; }
     const tell = () => { const key = keyOfGrant(res); if (key) moves('key', key); return !!key; };
     if (!tell()) setImmediate(tell);
   });

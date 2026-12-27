@@ -152,6 +152,12 @@ function closeInterruption(cycle, { at = 0 } = {}) {
   if (!cycle || typeof cycle !== 'object') return null;
   return { ...cycle, closedAt: num(at) || 1 };
 }
+/** THE CONVERSATION WHOSE OPERATIONS THESE WERE IS LEFT in its window (row B-8656), and the person still drives: the next one hears of the handback, and is told to run nothing of
+ *  another conversation again. What was counted stays counted (`seen`). A closed cycle is over already */
+function leaveInterruption(cycle) {
+  if (!cycle || typeof cycle !== 'object' || cycle.closedAt) return cycle || null;
+  return { ...cycle, inFlight: [], aborted: [], refused: [], seen: (cycle.seen || []).concat(cycle.inFlight.map((x) => x.id)).slice(-SEEN_CAP) };
+}
 /** What was INTERRUPTED at the takeover: the trace's operations (by id), else — no trace of this browser — the
  *  CDP methods the mediator aborted. → { n, verbs } */
 function operationsOf(cycle) {
@@ -231,7 +237,7 @@ function rerunSentence(verbs) {
 
 module.exports = {
   INTERRUPTED_CODE, INTERRUPTED_TEXT, interruptedText, SCRIPT_METHODS, NOT_AN_OPERATION, VERB_OF_ACTION, verbOfAction, isOperation, IN_FLIGHT_MAX_MS, SEEN_CAP,
-  noteRecord, inFlightAt, openInterruption, noteRefused, closeInterruption, operationsOf, interruptedVerbs, interruptionView,
+  noteRecord, inFlightAt, openInterruption, noteRefused, closeInterruption, leaveInterruption, operationsOf, interruptedVerbs, interruptionView,
   USER_ACT_KINDS, USER_ACTS_CAP, noteUserAct, dropUserAct, // lane browser-resume C: the user's tab acts while he drove
   takeoverText, rerunSentence, relaunchText, // lane browser-admin 2a: Change build… restarts a browser — said like a takeover
 };

@@ -36,6 +36,7 @@ export function endReasonText(reason) {
     case 'switched': return t('the browser was switched');
     case 'restart': return t('VibeSpace restarted');
     case 'left': return t('you closed your browsing window'); // BROWSE YOURSELF (B-6ae8): the user's own session, its away clock ran out
+    case 'went-on': return t('its window went on with another conversation'); // row B-8656: a /clear, a plan accepted with a fresh start, a branch in a terminal, an older one brought back there: said as the one before is let go, when it is not known yet with whom the browser stays
     default: return '';
   }
 }

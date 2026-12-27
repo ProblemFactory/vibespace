@@ -288,7 +288,7 @@ function create({ deliveryWakeDeps = () => ({}), app, server, rootDir, HOST, POR
   autoCliRow = () => null,   // B-574d (主开发 r5143): the /usage pacing state's unknown wait — the loop's held row, asked lazily (the loop is made after this)
   // agent browser P1 second half (§3.2.5 / §3.8): the Task-Group default rung, the
   // zero-billed notice queue and the session-meta writer the pin persists through
-  getTasks = null, sessionStatusKey = null, getSessionStatus = null, persistSessionMeta = null, rebindSessionMeta = null,
+  getTasks = null, sessionStatusKey = null, getSessionStatus = null, persistSessionMeta = null, rebindSessionMeta = null, patchSessionMeta = null,
   // lane jobs-browser (B-dbc1): the Background Work engine — a job browses as its owner conversation while its run is alive
   getJobs = null,
   // unit what-it-may-use: the doors built AFTER this wiring (server.js — the channels engine, the exit manager, the window engine), asked at each read
@@ -752,7 +752,7 @@ const startTicks = (() => {
   const TK = require('./start-ticks.js'), OPS = require('./conversation-ops.js'), cidOf = require('../claude-lock-capture.js').addressableId, parts = () => OPS.provide({});   // (read at each call: more of them are provided later)
   const saved = () => ((persistenceRouter.readUserStatePending || persistenceRouter.readUserState)() || {}).sessionConfigs || {};   // (a list that is held unread throws: asked again)
   const made = TK.create({ activeSessions: () => activeSessions, keyOf: (s) => { const c = cidOf(s); return c ? `${s.backend || 'claude'}:${c}` : ''; },
-    stores: TK.storesOver({ automation: () => automation, channels: () => (mayUseDoors ? mayUseDoors() || {} : {}).channels || null, savePicks: (rows) => parts().savePicks(rows), configOf: (key) => saved()[key], picksLanded: () => parts().picksLanded(), answering: (fn) => require('./grants-store.js').store().answering(fn) }),
+    stores: TK.storesOver({ automation: () => automation, channels: () => (mayUseDoors ? mayUseDoors() || {} : {}).channels || null, browsers: () => browserKeeper, savePicks: (rows) => parts().savePicks(rows), configOf: (key) => saved()[key], picksLanded: () => parts().picksLanded(), answering: (fn) => require('./grants-store.js').store().answering(fn) }),
     keepRecord: (s, ticked, id, here) => parts().keepTicked(s, ticked, id, here), saveOffers: (key, offers) => parts().savePicks([{ key, config: {}, over: [], offers, waited: true }]), offersOf: (key) => (saved()[key] || {}).offered,
     keysOf: (cid) => Object.keys(saved()).filter((k) => k.slice(k.indexOf(':') + 1) === cid), offersLanded: () => parts().picksLanded(), unproven: (s) => OPS.typedRun.unproven(s), knowsNone: (s) => OPS.typedRun.none(s), ask: (id, s) => OPS.settleBegun(id, s),
     tell: ({ id, key }) => bcastAll({ type: 'start-ticks', sessionId: id, key }) });   // (which conversation alone: the page asks /api/may-use)
@@ -1868,7 +1868,11 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
       // lane grants-unify: "Who can use it" names a conversation by its CONVERSATION id in the ONE grants store — a browser
       // key → the keys its conversation answers to (the live session carrying it: its own id, a pending fork's webui key;
       // stopped: the id its binding holds), and a conversation → its browser key (the panel speaks keys)
+      // row B-8656 (主开发 r18328 a): a profile that a person picks for a window's conversation is that window's, as what was ticked at its start is; and while it is owed to the one of now no lease is told No
+      onPicked: ({ profileId, label, browserKey, conversation }) => startTicks.picked('browser', profileId, conversation, { name: label, browserKey }), useOwed: (bk, profileId) => startTicks.owesUse(bk, profileId),
       conversationKeysForKey: conversationKeysIn(activeSessions, grantBindings),
+      leftPickOf: (cid) => require('./browser-goes-on.js').current().leaving(cid) || (grantBindings ? grantBindings.leftPick(cid) : null),   // (row B-8656: …and what a person had picked for one whose browser went along, or waits to)
+      lastSpoken: (bk) => require('./browser-goes-on.js').current().holderOf(bk),   // (…and whose it is while its window shows one that nobody has spoken to yet)
       browserKeyForConversation: (cid) => {
         for (const [id, x] of activeSessions) { if (!x || !x._browserKey) continue; const own = require('../claude-lock-capture.js').addressableId(x); if ((own && String(own) === cid) || require('../window-standing.js').windowNames(x, id, { browser: false }).includes(cid)) return x._browserKey; }
         try { return grantBindings ? grantBindings.lookup(cid) || null : null; } catch { return null; }
@@ -2026,6 +2030,7 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
       logins: browserLogins, // lane browser-login: the owner's save-login card's door
       getJobs: () => (getJobs ? getJobs() : null),
       bindingsLookup: (cid) => (jobBindings ? jobBindings.lookup(cid) : ''),
+      bindingsGaveAway: (cid) => !!jobBindings && jobBindings.gaveAway(cid),   // row B-8656: has its browser gone along with a conversation begun in its window, and has it none since
       // row B-6596: …and one that this start has not brought back among the live ones yet is no stopped one: its road is open (boot-restore openRoads), and the browser's key, which it keeps, says so
       tasksForConversation: (cid, owner = null, key = '') => jobOwnerTasks(getTasks && getTasks(), cid, owner, { mayRun: roadOpenFor(key) }),
       ownerWhereOf: (cid, owner = null) => jobOwnerWhere(cid, owner),   // UNIT B (r12441 B2): the machine a stopped owner's folder source names — another machine's is refused as the live road refuses it   // (a HELD store: the list above says `unread`, lane bl-windows)
@@ -2188,7 +2193,7 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
       browserProposals = require('./browser-propose').create({
         keeper: browserKeeper, activeSessions, userTodos, serverSetting,
         sessionKeyFor: (s, id) => (sessionStatusKey ? sessionStatusKey(s, id) : null),
-        feedCard: (session, block) => N.feedProposalCard(session, block),
+        feedCard: (session, block, how) => N.feedProposalCard(session, block, how),
         tell: ({ sessionId, browserKey, text, pressed }) => (browserHandback ? browserHandback.tellProposal({ sessionId, browserKey, text, pressed }) : { told: 'failed' }),   // lane owner-press-attended r3: + the Approve's press
         pinConversation: ({ sessionId, profileId }) => {
           const RB = require('../routes/browser');
@@ -2200,6 +2205,7 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
         // lane site-reset: the Approve of a site-reset proposal clears through the dialog watch's own socket — the profile's
         // browser started first when it does not run (a profile's cookies live in its running Chrome's store)
         clearSite: require('./browser-propose').siteResetClearer({ dialogs: browserDialogs, keeper: browserKeeper }),
+        notice: (key, text, o) => (typeof serverNotice === 'function' ? serverNotice(key, text, o) : 0),   // row B-8656: one that was approved and fails behind the clear of its conversation
       });
       // the chat's card source: a rebuild / a view-only history places each proposal card by time (the bindings name a
       // stopped conversation's key)
@@ -2281,19 +2287,17 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
       const cardOfMarker = (m) => (m.phase === 'start'
         ? { id: `bs:${m.id}:start`, phase: 'start', at: m.at, session: m.id, browserKey: m.browserKey, profileId: m.profileId || null, label: m.label || null }
         : { id: `bs:${m.id}:end`, phase: 'end', at: m.at, session: m.id, browserKey: m.browserKey, profileId: m.profileId || null, label: m.label || null, durationMs: m.durationMs, count: m.count, reason: m.reason, framesRemoved: false });
-      const onSession = (m, how) => { for (const [, s] of activeSessions) { if (s && s._browserKey === m.browserKey) { try { N.feedBrowserCard(s, cardOfMarker(m), how); } catch (e) { console.warn('[browser-trace] session card not shown — ' + (e && e.message)); } } } };
+      // the bindings READER: a stopped conversation's trace is found through the key its CLI id was bound to (P0 r5/r7's store, read off the file per ask — a human's click)
+      let bindings = null; try { bindings = require('./browser-bindings').create({ dataDir: path.join(rootDir, 'data') }); } catch (e) { console.warn('[browser-trace] bindings reader unavailable — ' + (e && e.message)); }
+      const { partsOf } = require('./browser-goes-on.js');   // row B-8656: a mark of the one before (its browser went along) is no card of the conversation begun in its window
+      const onSession = (m, how) => { for (const [, s] of activeSessions) { if (s && s._browserKey === m.browserKey) { try { if (require('../browser-goes-on.js').inParts(partsOf({ session: s, bindings }).parts, m.browserKey, m.at)) N.feedBrowserCard(s, cardOfMarker(m), how); } catch (e) { console.warn('[browser-trace] session card not shown — ' + (e && e.message)); } } } };
       browserTrace = require('./browser-trace').create({ dataDir: path.join(rootDir, 'data'), keeper: browserKeeper, bridge: browserStream, serverSetting, broadcast: (m) => bcastAll(m), onSession });
       browserTrace.install();
       browserTrace.readRecord();   // 主开发 r15273 (4): every browser's list and session marks, read off the loop from here on (its own errors said by itself)
       const { router: traceRouter, setup: setupTraceRoutes } = require('../routes/browser-trace');
-      // the bindings READER: a stopped conversation's trace is found through the key its CLI id was bound to (P0 r5/r7's store, read off the file per ask — a human's click)
-      let bindings = null; try { bindings = require('./browser-bindings').create({ dataDir: path.join(rootDir, 'data') }); } catch (e) { console.warn('[browser-trace] bindings reader unavailable — ' + (e && e.message)); }
       let cardsWait = null;   // ONE bounded wait for every history drawn while the record is read (the rebuilds run one after another)
       N.setBrowserCardSource(({ session = null, conversationId = null } = {}) => {
-        let key = session && /^bk-[0-9a-f]{8}$/.test(String(session._browserKey || '')) ? session._browserKey : null;
-        const cid = conversationId || (session && (session.claudeSessionId || session.backendSessionId)) || null;
-        if (!key && cid && bindings && typeof bindings.lookup === 'function') { try { key = bindings.lookup(cid) || null; } catch { key = null; } }
-        return key ? browserTrace.chatCardsFor(key) : [];
+        return partsOf({ session, conversationId, bindings }).parts.flatMap((p) => browserTrace.chatCardsFor(p.key, p));   // (row B-8656: up to the clear the one before's, from there on the next one's)
       }, { home: () => (browserTrace.reading() ? (cardsWait = cardsWait || browserTrace.recordWithin()) : null), whole: () => (browserTrace.reading() ? browserTrace.readRecord() : null) });
       // owner ruling A (6): the row's Delete… = release every lease + stop, clear every pin (lane S2's `unpinProfile` —
       // ONE implementation, in routes/browser.js beside the pin route), then set aside. Lane S2 (naive study 2, T7): "Set
@@ -2309,6 +2313,12 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
       app.use(traceRouter);
     }
   } catch (e) { browserTrace = null; console.warn('[browser-trace] recorder unavailable — ' + (e && e.message)); }
+  // row B-8656: a window's browser goes along with the conversation begun in it (a clear, a plan accepted with a fresh start, a branch); src/server/window-standing.js says when
+  { const GOES = require('./browser-goes-on.js'); GOES.install(GOES.create({ dataDir: path.join(rootDir, 'data'), activeSessions, patchMeta: patchSessionMeta, keptStore: () => (browserKeeper && browserKeeper.keptStore ? browserKeeper.keptStore() : null),
+    left: ({ key, before, again = false }) => { browserKeeper?.conversationLeft?.(key, { before }); if (!again) browserDialogs?.conversationLeft?.(key); browserTrace?.wentOn?.(key, before); },   // (a card for a passkey lives in memory: none is left at a start of the hub)
+    moved: ({ key, first, to, at, again, quiet }) => { browserKeeper?.wentOn?.(key, { first, to, at, again, quiet }); },   // (who may use what, by the conversation of now)
+    picked: (key) => browserKeeper?.pickedOf?.(key) || null,   // (…and what a person has picked for it stays with the one that is left, 主开发 r18415)
+    changed: ({ start = false } = {}) => { if (start) browserKeeper?.tellPages?.(); broadcastActiveSessions?.(); bcastAll({ type: 'browser-kept-updated' }); } })); }
   // B-50e7 follow (主开发 r3941 (2)): WHAT THE SETTINGS' HOLD TURNED OFF COMES BACK AT THE LIFT — no restart, no launch. ONE hook for both:
   // the plugins tell their watchers (the tailnet door follows its road again through its ONE follow: a person on the switch's default has
   // no STORED row the lift's write hook would see moved), and the trace arms the taps of the browsers already running (held at a start,

@@ -736,7 +736,7 @@ console.log('⑨ unit 2c: the holder tap — a linked holder\'s acts recorded in
     '(d) r9069 (c): a holder step\'s box probe runs on the holder\'s OWN session over its scoped road (leaseCliOpts(profile, holderKey), the target\'s namespace) — never the default session over the raw address', { cliAsks: hs.cliAsks, execs: hs.execs });
   ok(BS.includes('holderKey: target.holderKey, browserKey: target.browserKey, ns: target.ns, sessionName: target.sessionName } };'), '(d) the bridge\'s tapHolder carries the keeper\'s target whole (ns, sessionName) — the recorder\'s probe reads them');
   ok(BS.includes('  async function tapHolder(holderKey, profileId, fn) {') && BS.includes('tap, tapHuman, tapHolder, broadcastTo')
-    && TSRC.includes("      if (!tp.childKey && !tp.holder) { try { bridge?.broadcastTo?.(tp.sessionId, tp.profileId,")
+    && TSRC.includes("      if (!tp.childKey && !tp.holder && !(bs && bs.until)) { try { bridge?.broadcastTo?.(tp.sessionId, tp.profileId,")
     && LW8.includes('createTraceTimeline(app, { sessionId, browserKey: H ? H.key : LK ? LK.key : null, reload: () => syncTrace() })'),
     '(b) the bridge\'s tapHolder (the person\'s tap\'s shape, by the keeper\'s holderTargetFor); a holder\'s step never rides the profile-wide sessionless send; the holder window\'s Actions pane reads that holder\'s steps by its key');
 }

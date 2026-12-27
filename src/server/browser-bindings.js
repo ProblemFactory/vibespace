@@ -98,6 +98,7 @@ const path = require('path');
 
 const SR = require('../store-read.js');
 const HOLD = require('../store-read-hold.js');   // r3585 (B-f276 family's leftover): a failed or torn read engages the family's hold
+const GO = require('../browser-goes-on.js');   // PURE (row B-8656): a browser that goes along with the conversation begun in its window
 const FILE_NAME = 'bindings.json';
 const DIR_REL = 'browser-env';           // the same directory browser-env.js owns (its ENV_DIR)
 const MAX_BINDINGS = 4096;
@@ -127,6 +128,25 @@ const HELD = new Map();   // file → { hold, dataDir, rebuilding, recovered } �
 // what every reader and every refusal now judges. file → { state: 'ok' | 'absent', doc }
 const DOCS = new Map();
 const writerOf = () => require('../store-writer.js').storeWriter();
+// Row B-8656 (主开发 r18314 / r18328): THE ONE LAWFUL MOVE. The belts below refuse a key that has a holder, and a conversation that has a key. A conversation BEGUN in a window takes the
+// window's browser along, and says so in the window's own record, step by step (src/browser-goes-on.js): `goesOn` follows those steps, after the record is on the disk, and again at a start of
+// the hub. The start's judge and the rebuild from the records follow the same steps. file → { gone: followed in this run (the judge's list may be older), owed: not followed yet, the file is unread }
+const STEPS = new Map();
+const stepsOf = (file) => { let s = STEPS.get(file); if (!s) STEPS.set(file, s = { gone: [], owed: [] }); return s; };
+const STEPS_MAX = 1024;
+/** the steps that the records of a start name, the windows' among each other in the order they were taken */
+const stepsIn = (rows) => rows.flatMap((row) => (Array.isArray(row) ? GO.dueOf(row[6]) : [])).sort((a, b) => a.at - b.at);
+/** …and which conversation the key of such a row is bound to: the one its record names, or, while nobody has spoken to that one yet, the one its browser has not left (row B-8656) → { key, sid } */
+function rowBinds(row) {
+  const key = String(row[0] || ''), open = GO.openOf(row[6]);
+  return { key, sid: open && open.key === key ? open.from : bindableIdOf({ browserKey: row[0], claudeSessionId: row[1] || undefined, backendSessionId: row[2] || undefined, forkSourceId: row[3] || undefined, browserKeyFor: row[4] || undefined }) };
+}
+/** the steps that `r` says stand now, whatever hung on them before (`had`) */
+const stood = (went, r) => went.filter((w) => r.keys.some((k) => k.key === w.key && (k.is === 'moved' || k.is === 'stands'))).map(({ had: _had, ...w }) => w);
+/** the document with those steps followed (it is changed in place: every instance reads the one) → GO.follow's answer */
+function followIn(doc, went) { const r = GO.follow(doc, went); if (r.changed) { doc.byConversation = r.byConversation; if (Object.keys(r.before).length) doc.before = r.before; else delete doc.before; } return r; }
+/** …and the start's judge, by the same steps: what the records said before them is over */
+function followJudge(J, went) { for (const k of GO.follow({ byConversation: {} }, went).keys) { if (k.is !== 'moved') continue; for (const w of went) if (w.key === k.key && J.bySid.get(w.from) === k.key) J.bySid.delete(w.from); J.byKey.set(k.key, k.to); J.bySid.set(k.to, k.key); } }
 const LIFT_LISTENERS = new Map();   // r3786: file → Set of fns heard after the file's lift (read again, or rebuilt) — the kept store's reconcile
 /** r3786: hear `file`'s lifts → the function that stops hearing them */
 function onLift(file, fn) {
@@ -137,8 +157,9 @@ function onLift(file, fn) {
 }
 const liftHeard = (file) => { for (const fn of [...(LIFT_LISTENERS.get(file) || [])]) { try { fn(); } catch { } } };
 const META_TIMEOUT_MS = 30 * 1000;
-/** the child's script: every data/session-meta/*.json's binding facts → [[browserKey, claudeSessionId, backendSessionId, forkSourceId, browserKeyFor, mtimeMs]] */
-const META_SRC = "const fs=require('fs'),p=require('path');const d=process.argv[1];let n=[];try{n=fs.readdirSync(d)}catch(e){if(e&&e.code==='ENOENT'){process.stdout.write('[]');process.exit(0)}process.stderr.write(String((e&&e.code)||'unreadable'));process.exit(3)}const o=[];const s=(v)=>typeof v==='string'?v.slice(0,200):'';for(const x of n){if(!x.endsWith('.json'))continue;try{const f=p.join(d,x);const m=JSON.parse(fs.readFileSync(f,'utf8'));const k=m&&(m.browserKey||m.browserKeyOwed);if(typeof k==='string')o.push([s(k),s(m.claudeSessionId),s(m.backendSessionId),s(m.forkSourceId),s(m.browserKeyFor),fs.statSync(f).mtimeMs])}catch(e){}}process.stdout.write(JSON.stringify(o))";
+/** the child's script: every data/session-meta/*.json's binding facts → [[browserKey, claudeSessionId, backendSessionId, forkSourceId, browserKeyFor, mtimeMs, the steps its browser took]]. One whose window has no
+ *  browser in hand, and that says where one went, is listed too, with no key (row B-8656) */
+const META_SRC = "const fs=require('fs'),p=require('path');const d=process.argv[1];let n=[];try{n=fs.readdirSync(d)}catch(e){if(e&&e.code==='ENOENT'){process.stdout.write('[]');process.exit(0)}process.stderr.write(String((e&&e.code)||'unreadable'));process.exit(3)}const o=[];const s=(v)=>typeof v==='string'?v.slice(0,200):'';for(const x of n){if(!x.endsWith('.json'))continue;try{const f=p.join(d,x);const m=JSON.parse(fs.readFileSync(f,'utf8'));const k=m&&(m.browserKey||m.browserKeyOwed),q=v=>v&&typeof v==='object'?{profileId:s(v.profileId),origin:s(v.origin),at:v.at,by:s(v.by)}:v;if(typeof k==='string'||(m&&Array.isArray(m.browserWent)&&m.browserWent.length))o.push([s(k),s(m.claudeSessionId),s(m.backendSessionId),s(m.forkSourceId),s(m.browserKeyFor),fs.statSync(f).mtimeMs,(Array.isArray(m.browserWent)?m.browserWent:[]).slice(-32).map(w=>({key:s(w&&w.key),from:s(w&&w.from),to:s(w&&w.to),at:w&&w.at,had:w&&w.had,waits:!!w&&w.waits===true,pick:q(w&&w.pick),cap:w&&w.cap}))])}catch(e){}}process.stdout.write(JSON.stringify(o))";
 /** THE ONE WRITER of the file (every instance's record, and the rebuild): its folder 0700, the file 0600, tmp + rename */
 /** the document handed to the store writer (its bytes made AT the write: a burst of records is one write) → its landing (true / false).
  *  Never over a HELD file (EHELD: nothing is written over a file that could not be read). A failed landing keeps the document in
@@ -167,10 +188,17 @@ function heldOf(file, { dataDir, log, listMetas, execFileImpl }) {
     file, valid: BINDINGS_SHAPE, code: 'bindings_unread', aside: (mark) => file + '.corrupt-' + mark,
     words: (h) => `VibeSpace cannot read which browser belongs to which conversation right now (${h.code}); it reads it again by itself every few minutes. Nothing ends and nothing is written over it until it reads`,
     log: (s) => { try { log.warn?.('[browser] ' + s); } catch { } },
-    onLift: (v, facts) => { if (!v) Promise.resolve(rebuildBindings(file, H, (facts && facts.setAside) || null)).then((ok) => { if (ok) liftHeard(file); }, () => { }); else { DOCS.set(file, { state: 'ok', doc: v }); liftHeard(file); } },   // r3786: the kept store reconciles from the notes after a lift; browser-stores: the document read again
+    onLift: (v, facts) => { if (!v) Promise.resolve(rebuildBindings(file, H, (facts && facts.setAside) || null)).then((ok) => { if (ok) { payOwed(file, log); liftHeard(file); } }, () => { }); else { DOCS.set(file, { state: 'ok', doc: v }); payOwed(file, log); liftHeard(file); } },   // r3786: the kept store reconciles from the notes after a lift; browser-stores: the document read again
   });
   HELD.set(file, H);
   return H;
+}
+/** the steps that waited for the file, followed now that it reads (row B-8656): before anybody else hears that it does */
+function payOwed(file, log) {
+  const S = stepsOf(file), d = DOCS.get(file); if (!S.owed.length || !d) return;
+  const went = S.owed.splice(0), all = went.flatMap((x) => x.went), r = followIn(d.doc, all); S.gone = [...S.gone, ...stood(all, r)].slice(-STEPS_MAX);
+  if (r.changed) { const H = HELD.get(file); if (H) H.gen++; handWrite(file, d.doc, log).catch(() => { }); }
+  for (const x of went) for (const key of new Set(x.went.map((w) => w.key))) { const k = r.keys.find((y) => y.key === key); if (k && x.heard) { try { x.heard(k); } catch { } } }
 }
 function listMetaFacts(H) {
   const dir = path.join(H.dataDir, 'session-meta');
@@ -206,8 +234,7 @@ function rebuildBindings(file, H, copy) {
     const at = Date.now(), byKey = new Map();
     for (const row of r.rows) {
       if (!Array.isArray(row)) continue;
-      const meta = { browserKey: row[0], claudeSessionId: row[1] || undefined, backendSessionId: row[2] || undefined, forkSourceId: row[3] || undefined, browserKeyFor: row[4] || undefined };
-      const key = String(meta.browserKey || ''), sid = bindableIdOf(meta), t = Math.round(Number(row[5])) || at;
+      const { key, sid } = rowBinds(row), t = Math.round(Number(row[5])) || at;
       if (!sid || !KEY_RE.test(key)) continue;
       const prev = byKey.get(key);
       if (!prev || t < prev.at) byKey.set(key, { sid, at: t });   // r3717: the FIRST holder keeps a key (record()'s rule)
@@ -215,6 +242,7 @@ function rebuildBindings(file, H, copy) {
     const byConversation = {};
     for (const [key, v] of byKey) if (!byConversation[v.sid] || v.at < byConversation[v.sid].at) byConversation[v.sid] = { key, at: v.at };   // a conversation keeps its first key
     const doc = { v: 1, byConversation };
+    followIn(doc, stepsIn(r.rows));   // row B-8656: a browser that went along is the last conversation's, whichever record is the older one
     pruneDoc(doc);   // bounded as record() bounds it
     // browser-stores: the rebuilt document is the store's from now on; ITS LANDING is waited for — a rebuild that did not land holds the
     // file again (never «rebuilt» over bytes still torn on disk)
@@ -253,13 +281,13 @@ function judgeOf(file, opts) {
     const firstAt = new Map();
     for (const row of r.rows) {
       if (!Array.isArray(row)) continue;
-      const meta = { browserKey: row[0], claudeSessionId: row[1] || undefined, backendSessionId: row[2] || undefined, forkSourceId: row[3] || undefined, browserKeyFor: row[4] || undefined };
-      const key = String(meta.browserKey || ''), sid = bindableIdOf(meta), t = Number(row[5]) || 0;
+      const { key, sid } = rowBinds(row), t = Number(row[5]) || 0;
       if (!sid || !KEY_RE.test(key)) continue;
       if (!J.byKey.has(key) || t < firstAt.get(key)) { J.byKey.set(key, sid); firstAt.set(key, t); }   // the FIRST holder keeps a key (the rebuild's rule)
       if (!J.bySid.has(sid)) J.bySid.set(sid, key);
     }
     J.state = 'ok';
+    followJudge(J, [...stepsIn(r.rows), ...stepsOf(file).gone]);   // row B-8656: by the records' own steps, and those of this run (this list may be of before them)
     judgeEarly(file, J, log);
     return true;
   }, () => { J.state = 'failed'; J.at = Date.now(); retryJudge(file, opts); return false; });
@@ -350,6 +378,7 @@ function create({ dataDir, log = console, listMetas = null, execFileImpl = null 
   // re-written dozens of times per turn and says the same thing each time.
   const announced = new Set();
   let knownGen = 0;   // r3717: the file's generation `known` was filled at
+  const notKept = (key) => { try { return require('./browser-kept-note.js').isNotKept(key); } catch { return false; /* the module says its own */ } };
   const opts = { dataDir, log, listMetas, execFileImpl };   // r3585: the hold's and the rebuild's (shared per file)
 
   // r3054 (主开发 — the kept browsers' second door): UNKNOWN IS NOT EMPTY. The file's read in three states: 'ok' (its rows),
@@ -426,7 +455,7 @@ function create({ dataDir, log = console, listMetas = null, execFileImpl = null 
   function noteUnbound(meta, tag) {
     const sid = conversationIdOf(meta);
     const decided = keyDecidedFor(meta);
-    if (!sid || !decided || decided === sid || decided === KEY_FOR_NONE) return false;   // no conversation: said at the create (ws-create), never an implicit fork
+    if (!sid || !decided || decided === sid || decided === KEY_FOR_NONE || GO.openOf(meta && meta.browserWent)) return false;   // no conversation: said at the create (ws-create), never an implicit fork · nor is one that its window's browser waits to go along with (row B-8656)
     const k = String(tag || '') + '\0' + sid;
     if (announced.has(k)) return false;
     announced.add(k);
@@ -448,7 +477,7 @@ function create({ dataDir, log = console, listMetas = null, execFileImpl = null 
     if (!sid || !KEY_RE.test(String(key || ''))) return false;
     // r4099: a key a door handed PAST the kept reconcile's bound is NOT KEPT — it takes no binding (the conversation's place stays empty for
     // its own folder's note); the note module holds the list (this process)
-    try { if (require('./browser-kept-note.js').isNotKept(key)) return false; } catch { /* the module says its own */ }
+    if (notKept(key)) return false;
     { const H0 = HELD.get(file), g = H0 ? H0.gen : 0; if (g !== knownGen) { known.clear(); knownGen = g; } }   // r3717: a rebuild / a lift's write clears it
     if (known.get(sid) === key) return false;
     try {
@@ -482,6 +511,33 @@ function create({ dataDir, log = console, listMetas = null, execFileImpl = null 
       return false;
     }
   }
+
+  /**
+   * THE STEPS OF A WINDOW'S RECORD FOLLOWED (row B-8656): the browser goes along to the conversation begun in its window, and the one before keeps none. Asked once that record is on the disk,
+   * and at a start of the hub for every record that names a step; asked again it changes nothing. `heard(row)`: told what became of a step that has to wait, for the file is unread.
+   * → GO.follow's rows, one a key ({ key, is: 'moved' | 'stands' | 'anothers' | 'has-own' | 'new', to, holder }), or [{ …, is: 'unread' }]
+   */
+  function goesOn(steps, { heard = null } = {}) {
+    const went = GO.stepsOf(steps).filter((w) => !notKept(w.key)); if (!went.length) return [];   // (of one window, or of all the windows of a start)
+    const rs = readState(), S = stepsOf(file);
+    if (rs.state === 'unknown') { sayUnknown(rs.kind); S.owed = [...S.owed, { went, heard }].slice(-STEPS_MAX); return GO.follow({}, went).keys.map((k) => ({ ...k, is: 'unread', holder: '' })); }
+    const r = followIn(rs.all, went), done = stood(went, r);
+    S.gone = [...S.gone, ...done].slice(-STEPS_MAX); const J = JUDGES.get(file); if (J && J.state === 'ok') followJudge(J, done);
+    if (r.changed) { for (const w of went) { known.delete(w.from); known.delete(w.to); if (J) { J.early.delete(w.from); } } const H = HELD.get(file); if (H) H.gen++; rs.all.byConversation = prune(rs.all.byConversation); writeAll(rs.all); }
+    for (const k of r.keys) if (k.is === 'moved') { try { log.log?.(`[browser] ${k.key} goes along with its window: it is the browser of conversation ${k.to.slice(0, 8)} now${k.holder ? `, no more of ${k.holder.slice(0, 8)}` : ''}`); } catch { } }
+    return r.keys;
+  }
+  /** `key` goes along to this conversation by the steps `went` of the record that names both, and has not been moved yet: the choke point offers no binding for it and writes no note (`goesOn` moves it once that record is on the disk) */
+  function onItsWay(conversationId, key, went) {
+    const l = GO.wentOf(went).filter((w) => w.key === key), holder = l.length ? conversationOf(key) : '';
+    return l.length > 0 && l[l.length - 1].to === conversationId && holder !== conversationId && (!holder || GO.onItsWay(went, key, holder, conversationId));
+  }
+  /** the parts of the browsers' records that are this conversation's (GO.spansOf): the browsers it has or had, each from when and until when */
+  const spansOf = (conversationId) => GO.spansOf(readAll(), String(conversationId || ''));
+  /** has this conversation given its browser to one begun in its window, and has none since? */
+  const gaveAway = (conversationId) => { const l = spansOf(conversationId); return l.length > 0 && l.every((x) => x.until !== null); };
+  /** …and what a person had picked for it, as that stood when it was left (GO.leftPick) → { key, pick?, cap? } | null */
+  const leftPick = (conversationId) => GO.leftPick(readAll(), String(conversationId || ''));
 
   /** The bound key for a conversation, or '' — read off the ONE DOCUMENT every
    *  instance shares (browser-stores: memory-authoritative; the file is its copy on disk). */
@@ -567,7 +623,7 @@ function create({ dataDir, log = console, listMetas = null, execFileImpl = null 
   /** How many (session, conversation) implicit-fork announcements were journalled (r7). */
   function implicitForks() { return announced.size; }
 
-  return { record, lookup, conversationOf, bindingOf, conversationsByKey, keys, boundKeys, state, refusals, implicitForks, noteUnbound, conversationIdOf, bindableIdOf, keyDecidedFor, file, dir, MAX_BINDINGS,
+  return { record, goesOn, onItsWay, spansOf, gaveAway, leftPick, lookup, conversationOf, bindingOf, conversationsByKey, keys, boundKeys, state, refusals, implicitForks, noteUnbound, conversationIdOf, bindableIdOf, keyDecidedFor, file, dir, MAX_BINDINGS,
     restoreFromNotes, heldFacts, recoveredFacts, landed: () => landedNow(file), judged: () => { const J = JUDGES.get(file); return J && J.done ? J.done : Promise.resolve(null); }, _hold: () => (HELD.get(file) || {}).hold || null, _rebuild: () => { const H = HELD.get(file); return H ? rebuildBindings(file, H, null) : Promise.resolve(false); } };   // r3585
 }
 
@@ -575,5 +631,5 @@ function create({ dataDir, log = console, listMetas = null, execFileImpl = null 
  *  true: on disk (or nothing owed); false: not landed */
 function landedNow(file) { try { const W = writerOf(); if (!W.pending(file)) return true; const r = W.flushSync([file]); return !r.deferred && !r.left.some((x) => x.file === file); } catch { return false; } }
 /** a NEW PROCESS's view of `file` (suites: the next start after a kill) — the document forgotten, read again at its next call */
-function _forgetDocument(file) { DOCS.delete(file); JUDGES.delete(file); }   // …and the start's records read again
+function _forgetDocument(file) { DOCS.delete(file); JUDGES.delete(file); STEPS.delete(file); }   // …and the start's records read again
 module.exports = { create, onLift, landedNow, _forgetDocument, BINDINGS_SHAPE, conversationIdOf, bindableIdOf, keyOfRecord, keyDecidedFor, KEY_FOR_NONE, FILE_NAME, DIR_REL, MAX_BINDINGS, REFUSAL_METRIC, SHARE_METRIC, IMPLICIT_FORK_METRIC };

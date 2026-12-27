@@ -72,6 +72,7 @@ const B = require('../browser-profiles.js');
 const S = require('../browser-stream.js');
 const SR = require('../store-read.js');
 const HOLD = require('../store-read-hold.js');   // r3008 (主开发): the forgotten ledger under the store-read law — the tree's ONE hold
+const GO = require('../browser-goes-on.js'); // PURE (row B-8656): which part of a browser's record is whose, where it went along with the conversation begun in its window
 const HM = require('../browser-human.js'); // BROWSE YOURSELF (B-6ae8): the user's own browsing — his session markers, his recorded acts
 
 const SWEEP_EVERY_MS = 60 * 60 * 1000;
@@ -700,15 +701,24 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
     ensureOpenLoaded();
     const scope = profileId || T.EPHEMERAL_SCOPE;
     const k = BS.sessionKey(browserKey, scope);
-    const o = openSessions.get(k);
+    const o = openSessions.get(k); gone.delete(k);
     if (!o) { endNotRecorded(scope, browserKey, reason); return null; }
     openSessions.delete(k);
     return endOpen(scope, o, reason, o.count, at || clock());
   }
-  /** The open session an entry of this tap belongs to — an action with none opens one (it is its own session). */
-  function sessionForTap(tp) {
+  /** row B-8656 (主开发 r18328 b): THE BROWSER OF `key` GOES ALONG with the conversation begun in its window; the one before was let go `at`. Its sessions end there, its helpers' too, and what the next one does opens one of its own.
+   *  A step that was on its way then is still the one's before (`gone`). Said while that conversation stands in its window, so the card of the end is drawn in its chat. */
+  const gone = new Map();   // sessionKey → the session that ended so
+  function wentOn(key, at) {
+    if (reading()) { hold(() => wentOn(key, at)); return; }
+    ensureOpenLoaded();
+    for (const [k, o] of [...openSessions]) if (!o.holder && o.at <= at && B.parentKeyOf(String(o.browserKey || '')) === key) { endSession({ browserKey: o.browserKey, profileId: o.profileId || null, reason: 'went-on', at }); gone.set(k, { ...o, until: at }); if (gone.size > 256) gone.delete(gone.keys().next().value); }
+  }
+  /** The open session an entry of this tap belongs to — an action with none opens one (it is its own session). `at`: when it began */
+  function sessionForTap(tp, at = Infinity) {
     const bk = tp.browserKey || tp.wantKey || null;
     if (!bk) return null;
+    { const g = gone.get(BS.sessionKey(bk, tp.profileId || T.EPHEMERAL_SCOPE)); if (g && at <= g.until) return g; }
     if (tp.human) return startSession({ browserKey: bk, profileId: tp.profileId || null, why: 'action', holder: 'user', recorded: true }); // BROWSE YOURSELF: his own session
     return startSession({ browserKey: bk, profileId: tp.profileId || null, webuiSessionId: tp.sessionId || null, why: 'action' });
   }
@@ -815,10 +825,10 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
       return { file, bytes: buf.length, ...rec.meta, at: rec.at };
     };
     const position = T.positionOf({ kind: p.kind, params: p.command.params, box: p.box, boxWhy: p.boxWhy });
-    const bs = sessionForTap(tp); // 2026-09-27: the browser session this action belongs to (an action with none opens one)
+    const bs = sessionForTap(tp, p.at); // 2026-09-27: the browser session this action belongs to (an action with none opens one)
     const isFit = String(p.command.action || '').toLowerCase() === T.FIT_ACTION;
     const said = (entry, replaced) => {
-      if (!tp.childKey && !tp.holder) { try { bridge?.broadcastTo?.(tp.sessionId, tp.profileId, { type: 'trace', entry, ...(replaced ? { replaced: true } : {}) }); } catch { /* optional */ } } // a sub-agent's browser has no live view of its own; row B-98ea unit 2c: a holder's step never rides the profile-wide sessionless send
+      if (!tp.childKey && !tp.holder && !(bs && bs.until)) { try { bridge?.broadcastTo?.(tp.sessionId, tp.profileId, { type: 'trace', entry, ...(replaced ? { replaced: true } : {}) }); } catch { /* optional */ } } // a sub-agent's browser has no live view of its own; row B-98ea unit 2c: a holder's step never rides the profile-wide sessionless send
       bc({ type: 'browser-trace-appended', sessionId: tp.sessionId, profileId: tp.profileId, browserKey: tp.browserKey, entry: { id: entry.id, at: entry.at, action: entry.action, kind: entry.kind, text: entry.text, ok: entry.ok, scope, browserSession: entry.browserSession, ...(isFit ? { n: entry.n, lastAt: entry.lastAt } : {}), ...(replaced ? { replaced: true } : {}) } });
     };
     const nowOf = (e) => { const h = byId.get(e.id); return h ? h.entry : e; };   // the step as it stands now (a later re-fit may have taken the run's place)
@@ -1161,15 +1171,20 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
   // ── reading ──
   /** `anyOf`: an entry matches when it carries the session id OR the browser
    *  key (a resume re-carries the key while the webui id churns — the tool
-   *  card of a resumed conversation still finds its actions); default = both. */
-  function list({ sessionId = null, profileId = undefined, browserKey = null, anyOf = false, from = 0, to = Infinity, limit = 200 } = {}) {
+   *  card of a resumed conversation still finds its actions); default = both.
+   *  `parts` (row B-8656; src/server/browser-goes-on.js partsOf) in the place of
+   *  the key: what was done in one of those browsers is judged by its time, for a
+   *  browser goes along with the conversation begun in its window; the window's
+   *  id speaks for the others alone. */
+  function list({ sessionId = null, profileId = undefined, browserKey = null, parts = null, anyOf = false, from = 0, to = Infinity, limit = 200 } = {}) {
     const names = profileId ? [String(profileId)] : (profileId === null ? [T.EPHEMERAL_SCOPE] : scopes());
     let all = [];
     for (const sc of names) { if (!SCOPE_RE.test(sc)) continue; all = all.concat(loadIndex(sc)); }
     let hits = T.entriesInWindow(all, { sessionId: anyOf ? null : sessionId, from: Number(from) || 0, to: Number.isFinite(Number(to)) && to !== Infinity ? Number(to) : Infinity });
     // naive study 2 (finding 4): a conversation's key also finds its SUB-AGENTS' browsers (`bk-<key>.<n>`) — the helpers' actions stay findable after it stops
     const keyHit = (e) => e.browserKey === browserKey || (B.isChildKey(e.browserKey) && B.parentKeyOf(e.browserKey) === browserKey);
-    if (anyOf && (sessionId || browserKey)) hits = hits.filter((e) => (sessionId && e.sessionId === sessionId) || (browserKey && keyHit(e)));
+    if (parts) hits = hits.filter((e) => GO.inParts(parts, e.browserKey, e.at) ?? !!(sessionId && e.sessionId === sessionId));
+    else if (anyOf && (sessionId || browserKey)) hits = hits.filter((e) => (sessionId && e.sessionId === sessionId) || (browserKey && keyHit(e)));
     else if (browserKey) hits = hits.filter(keyHit);
     hits.sort((a, b) => a.at - b.at);
     const n = Math.max(1, Math.min(1000, Number(limit) || 200));
@@ -1178,8 +1193,9 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
   function entry(id) { if (!T.isEntryId(id)) return null; if (!byId.has(id)) for (const sc of scopes()) { loadIndex(sc); if (byId.has(id)) break; } const h = byId.get(id); return h ? h.entry : null; }
   /** 2026-09-27: every scope's sessions (PURE pairing over markers + entries), filtered — newest first. `browserKey`
    *  = a conversation's own key (its helpers' child keys included), `profileId` = one scope (null = the ephemeral one),
-   *  `sessionId` = a live webui id (matched with the key, a resume churns the id). */
-  function sessions({ browserKey = null, profileId = undefined, sessionId = null } = {}) {
+   *  `sessionId` = a live webui id (matched with the key, a resume churns the id), `parts` as `list` takes them: a
+   *  session is the conversation's in whose part it started. */
+  function sessions({ browserKey = null, profileId = undefined, sessionId = null, parts = null } = {}) {
     ensureOpenLoaded();
     const names = profileId ? [String(profileId)] : (profileId === null ? [T.EPHEMERAL_SCOPE] : scopes());
     let out = [];
@@ -1187,7 +1203,8 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
       if (!SCOPE_RE.test(sc)) continue;
       out = out.concat(BS.pairSessions({ markers: loadMarkers(sc), entries: loadIndex(sc), now: now() }).map((x) => ({ ...x, scope: sc })));
     }
-    if (browserKey || sessionId) {
+    if (parts) out = out.filter((x) => GO.inParts(parts, x.browserKey, x.startAt) ?? !!(sessionId && x.webuiSessionId === sessionId));
+    else if (browserKey || sessionId) {
       const byKey = browserKey ? new Set(BS.sessionsOfKey(out, browserKey).map((x) => x.id)) : new Set();
       out = out.filter((x) => byKey.has(x.id) || (sessionId && x.webuiSessionId === sessionId));
     }
@@ -1208,11 +1225,11 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
     }
     return [];
   }
-  /** The chat cards of ONE conversation (its browser key): start + end per session, stable ids, oldest first. */
-  function chatCardsFor(browserKey) {
+  /** The chat cards of ONE conversation (its browser key; `part` = the part of that browser's record that is its own): start + end per session, stable ids, oldest first. */
+  function chatCardsFor(browserKey, part = null) {
     if (!B.isBrowserKey(browserKey)) return [];
     if (reading()) return [];   // the wiring's card source waited (recordWithin) before this ask
-    try { return BS.chatCardsFor(sessions({ browserKey }), browserKey, { limit: bytesLimit() }); } catch (e) { log.warn?.(`[browser-trace] chat cards for ${browserKey} not derived: ${e && e.message}`); return []; }
+    try { return BS.chatCardsFor(sessions(part ? { parts: [part] } : { browserKey }), browserKey, { limit: bytesLimit() }); } catch (e) { log.warn?.(`[browser-trace] chat cards for ${browserKey} not derived: ${e && e.message}`); return []; }
   }
   function framePath(id, which) {
     const e = entry(id);
@@ -1709,7 +1726,7 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
   }
 
   return {
-    enabled, traceHeld /* r3941 (3) */, readRecord, reading, recordWithin, recordUnread /* 主开发 r15273 (4): the first read, off the loop */, settingsLifted /* r3941 (2) */, watch, unwatch, watchHuman, unwatchHuman, watchHolder, unwatchHolder, list, entry, framePath, frameInHand /* B-574d: a picture not on disk yet, its bytes */, whenWritten /* B-574d: a suite that reads the FILES waits for the lane */, sweep, housekeeping, sessions, sessionEntries, chatCardsFor, startSession, endSession, usageOf, bytesLimit, orphans, forgetProfile, forgetOrphan, deleteForgotten, adoptOrphan,
+    wentOn, enabled, traceHeld /* r3941 (3) */, readRecord, reading, recordWithin, recordUnread /* 主开发 r15273 (4): the first read, off the loop */, settingsLifted /* r3941 (2) */, watch, unwatch, watchHuman, unwatchHuman, watchHolder, unwatchHolder, list, entry, framePath, frameInHand /* B-574d: a picture not on disk yet, its bytes */, whenWritten /* B-574d: a suite that reads the FILES waits for the lane */, sweep, housekeeping, sessions, sessionEntries, chatCardsFor, startSession, endSession, usageOf, bytesLimit, orphans, forgetProfile, forgetOrphan, deleteForgotten, adoptOrphan,
     maybeStartRecording, stopRecording, recordingsOf, recordingPath, digest, boot, install, shutdown, inFlightFor,
     traceRoot, recRoot, forgottenFile, abBase, sweepRunningSince, sweepPressBound /* r4703: the sweep-now route's «still running» */, _replaceIndex: replaceIndex /* r4739: the suite's seam for a replace */, _appendIndex: appendIndex /* r4522 (B-360d): the suite's seam — an action's own append road (appendIndex), asked while a sweep is held */, _forgottenHold: fgHold /* r3008: a suite asks its read again (the ladder's try, never a clock) */, _taps: taps, _recordings: recordings, _onRecord: onRecord, _lastSweep: () => lastSweep, _openSessions: openSessions,
   };

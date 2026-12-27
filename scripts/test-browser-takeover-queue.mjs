@@ -302,6 +302,25 @@ console.log('— lane browser-takeover-queue: ask-human — one request per leas
   ok(c5.status === 0 && !/human_asked/.test(c5.stderr), 'CLI: …and the next verb runs at once');
   const c6 = await runCli(['help']);
   ok(gateOf(/ask-human "<what you need>"/.test(c6.stdout)) && verdictOf(/your next page verb WAITS until they hand back/.test(c6.stdout)), 'CLI: the verb is in the usage');
+  // row B-8656 (主开发 r18314): THE CONVERSATION THAT ASKED IS LEFT in its window (a clear), and the browser goes on with the next one: what it had asked a person is over, and nobody is told or woken; the person's hold stands
+  {
+    const pD = k12.createProfile({ label: 'Mail' }, { owner: { kind: 'session', id: KEY_D } }); await k12.attach({ profileId: pD.id, browserKey: KEY_D, sessionId: 'sess-d' });
+    const asked = (bk, text) => k12.requestTakeover({ browserKey: bk, profileId: bk === KEY_C ? p.id : pD.id, sessionId: bk === KEY_C ? 'sess-c' : 'sess-d', text }).request.id, state = (x) => { const q = k12.takeoverRequest(x); return `${q.state} ${q.how}`; };
+    const itemOf = (x) => items().find((i) => i.action.requestId === x), heard = [], off = k12.onConfirmation((ev) => { heard.push(`${ev.kind} ${ev.decision || ''}`); });
+    const other = asked(KEY_D, 'Approve the sign-in'), first = asked(KEY_C, 'Log in once more'), told0 = delivered.length;
+    k12.notePending({ browserKey: KEY_C, profileId: p.id, sessionId: 'sess-c', confirmation: { id: 'c_left', action: 'click', at: clock12, expiresAt: clock12 + 60000 } });
+    const early = k12.conversationLeft(KEY_C, { before: clock12 - 1 }), stood = [state(first), k12.pendingFor(KEY_C, p.id).length];
+    ok(early === 0 && stood[0] === 'waiting null' && stood[1] === 1, 'a conversation left before the ask was made: the ask is the next one\'s, and stands', { early, stood });
+    const n = k12.conversationLeft(KEY_C); await settle();
+    ok(n === 2 && state(first) === 'withdrawn left' && itemOf(first).status === 'done' && itemOf(first).resolvedBy === 'went-on' && k12.pendingFor(KEY_C, p.id).length === 0 && heard.join() === 'pending ,resolved left' && delivered.length === told0, 'the conversation that asked is left: its request and the act that waited for a yes are over, each by its own end, and nobody is told', { n, first: state(first), item: itemOf(first).resolvedBy, heard, told: delivered.length - told0 });
+    ok(state(other) === 'waiting null' && itemOf(other).status === 'open' && k12.conversationLeft(KEY_C) === 0, '…another conversation\'s stands, and there is nothing to end a second time');
+    // the person is driving at that moment
+    clock12 += 1000; k12.setInFlightReader(() => [{ id: 'c1', verb: 'fill', at: clock12 }]);
+    const second = asked(KEY_C, 'And once more'); k12.takeover({ browserKey: KEY_C, profileId: p.id, viewerId: 66, sessionId: 'sess-c' });
+    const verbs = () => (k12.interruptionOf(KEY_C, p.id) || { verbs: null }).verbs, was = JSON.stringify(verbs()); clock12 += 1000; k12.conversationLeft(KEY_C);
+    ok(was === '["fill"]' && JSON.stringify(verbs()) === '[]' && state(second) === 'withdrawn left' && k12.inputStateFor(KEY_C, p.id).input === 'user' && k12.leasesFor(KEY_C).some((l) => l.profileId === p.id), 'a person who drives at that moment goes on driving, over the same browser; what was cut off then is nobody\'s to run again', { was, now: verbs(), state: state(second), input: k12.inputStateFor(KEY_C, p.id).input });
+    k12.setInFlightReader(null); k12.handback({ browserKey: KEY_C, profileId: p.id, cause: 'viewer-left' }); off(); k12.detach({ profileId: pD.id, browserKey: KEY_D, by: 'user' }); await settle();
+  }
   // the lease ending withdraws it; a restart is a handback (taken ⇒ waiting)
   const a8 = await call('POST', '/api/agent/browser/takeover-request', { text: 'Last one' }, asC);
   k12.takeover({ browserKey: KEY_C, profileId: p.id, viewerId: 65, sessionId: 'sess-c' });

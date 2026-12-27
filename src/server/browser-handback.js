@@ -172,7 +172,8 @@ function create({ keeper = null, deliver = null, serverSetting = () => undefined
       return out;
     }
     let r = null;
-    try { r = await viaLadder(cid, text, { idle: verdict.reason === T.IDLE_SPEND_REASON, pressed: ev && ev.pressed }); } catch (e) { r = { ok: false, reason: 'delivery threw: ' + (e && e.message) }; }
+    const noWake = !win && (sess.s._nextWaits === true || require('./browser-goes-on.js').waits(sess.s));   // row B-8656 (主开发 r18328 c): a conversation begun by a clear that nobody has spoken to yet knows of no takeover: it is told with its first message, and none is begun for it
+    try { r = await viaLadder(cid, text, { noWake, idle: verdict.reason === T.IDLE_SPEND_REASON, pressed: ev && ev.pressed }); } catch (e) { r = { ok: false, reason: 'delivery threw: ' + (e && e.message) }; }
     if (r && r.ok) {
       out.delivered = true;
       log.log?.(`[browser] handback (${cause}) for ${sess.id}: announced into the conversation (${r.via || r.mode || 'delivered'})`);

@@ -41,7 +41,7 @@ const PLAY_STEP_MS = 1000;
 const IDLE_STOPS = Object.freeze(['idle', 'turn-idle']);
 /** Why a session ended — a closed set the chat card and the list say in words. BROWSE YOURSELF (B-6ae8): `left` = the
  *  user's own browsing ended because its window closed / its connection dropped and the away clock ran out. */
-const END_REASONS = Object.freeze(['released', 'dropped', 'stopped', 'switched', 'restart', 'left']);
+const END_REASONS = Object.freeze(['released', 'dropped', 'stopped', 'switched', 'restart', 'left', 'went-on']);   // `went-on` (row B-8656): its window goes on with another conversation, a new one that the browser goes along with, or an older one brought back
 /** BROWSE YOURSELF: the only holder a marker names besides a conversation (absent = a conversation's session). */
 const HOLDERS = Object.freeze(['user']);
 

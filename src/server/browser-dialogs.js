@@ -2791,7 +2791,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     const stands = () => { // r11 (acceptance r10 MINOR 2): the job's check tells the three cases apart → null (go) | the refusal's reason
       if (!taken) return null;
       const x = pkAnswered.get(gk);
-      if (x && x !== taken) return 'answered-again'; // a NEWER answer stands («no», or a newer «once»)
+      if (x && x !== taken) return x.choice === 'left' ? 'left' : 'answered-again'; // a NEWER answer stands («no», or a newer «once»)
       return x && now() <= taken.expiresAt ? null : 'expired-waiting'; // the entry GONE (pruned past its 10 min — by an answer anywhere) or past them now: the owner's 10 minutes are the law, never a newer answer
     };
     const outranked = async (why) => { // r10: a newer answer stands («no», or a newer «once») — nothing of the vault for this ceremony: no load, no release with the grant; the taken grant is DROPPED (never given back). r11: or the grant's 10 minutes ran out while it waited (`why`)
@@ -3184,13 +3184,30 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     Object.assign(a, { w, e, rec }); rec.ask = a.id;
     a.beat = setInterval(() => {
       if (rec.outcome !== 'pending' || w.state !== 'open') return pkClose(a, 'withdrawn');
-      if (rec.by === 'agent' && pkTakeover(w, e)) { pkClose(a, 'withdrawn'); rec.ask = null; rec.refused = true; rec.why = 'withdrawn'; pkTrace(w, e, rec, 'refused', { why: 'withdrawn' }); pkCtl(w, e, rec, 'refuse'); passkeyChanged(w, e); return; }
+      if (rec.by === 'agent' && pkTakeover(w, e)) return pkAskOver(a, 'withdrawn');
       if (now() > a.card.expiresAt) { pkClose(a, 'expired'); rec.ask = null; rec.answer = 'expired'; pkGate(w, e, rec).catch((err) => pkFailed(w, e, rec, err)); return; }
       pkCtl(w, e, rec, 'wait');
     }, 1000);
     if (a.beat.unref) a.beat.unref();
     pkCtl(w, e, rec, 'wait'); passkeyChanged(w, e);
     return { verdict: 'ask', id: a.id };
+  }
+  /** an open card is over with no answer, and a sign-in that waits on it is refused on its page, `why` by name */
+  function pkAskOver(a, why) {
+    const { w, e, rec } = a; pkClose(a, 'withdrawn'); if (!rec || rec.outcome !== 'pending') return;
+    rec.ask = null; rec.refused = true; rec.why = why; pkTrace(w, e, rec, 'refused', { why }); pkCtl(w, e, rec, 'refuse'); passkeyChanged(w, e);
+  }
+  /** row B-8656: THE CONVERSATION THAT USED THIS BROWSER WAS LEFT in its window, and the browser goes on with the next one. What it asked a person is over, by name: an open card, and an «Allow once» it had not used.
+   *  What a person said for good of a key («Always», «Never») is the key's, and stands → how many were over */
+  function conversationLeft(browserKey) {
+    const bk = parentKey(browserKey), t = now(); let n = 0; if (!bk) return 0;
+    for (const a of [...pkAsks.values()]) if (a.state === 'open' && parentKey(a.browserKey) === bk && !(a.rec && a.rec.by === 'human')) { n++; pkAskOver(a, 'left'); }   // (a sign-in of the person who drives is the person's)
+    for (const [gk, g] of [...pkAnswered]) {
+      if (!gk.endsWith(' ' + bk) || g.choice === 'left' || g.expiresAt <= t) continue;
+      pkGrants.delete(gk); pkAnswered.set(gk, { choice: 'left', at: t, expiresAt: t + PS.GRANT_MS });   // (a registration that took it and waits its turn finds that it stands no more: `stands`)
+      const a = g.used ? null : pkGrantAsk.get(g); if (a) { n++; pkGrantWithdrawn(a, t, 'went-on'); }
+    }
+    return n;
   }
   function pkNewAsk({ kind, profileId, rpId, user = null, rows = [], browserKey = null, sessionId = null }) {
     let label = null; try { label = labelOf ? labelOf(profileId) : null; } catch { label = null; }
@@ -3214,10 +3231,10 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
   /** r10 (acceptance r9 MINOR 1): a later answer took back this card's «Allow once» before it was used — the card says so («withdrawn
    *  by your later answer at HH:MM»: `withdrawnAt` on the card the chat, the live banner and a rebuild draw) and its For-you item's
    *  record carries the end (`ended` = the store's noteFact: {endedAt, endedBy 'later-answer'}; the tray row words it). */
-  function pkGrantWithdrawn(a, t) {
+  function pkGrantWithdrawn(a, t, by = 'later-answer') {
     if (a.card.withdrawnAt) return;
-    a.card.withdrawnAt = t;
-    if (a.itemId && forYou) { try { forYou.ended?.(a.itemId, { endedAt: t, endedBy: 'later-answer' }); } catch { /* the tray's own failure */ } }
+    a.card.withdrawnAt = t; if (by !== 'later-answer') a.card.withdrawnBy = by;   // (row B-8656: 'went-on', nobody's answer)
+    if (a.itemId && forYou) { try { forYou.ended?.(a.itemId, { endedAt: t, endedBy: by }); } catch { /* the tray's own failure */ } }
     emit({ kind: 'passkey-proposal', profileId: a.profileId, card: a.card, browserKey: a.browserKey, sessionId: a.sessionId, block: PS.cardBlock(a.card, a.at) });
   }
   /** THE OWNER's answer (the approve / reject routes for a `pk-` id): register ⇒ a ONE-TIME grant (10 min); sign-in ⇒ the
@@ -6920,7 +6937,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     ownTabs, clearSite, // lane site-reset step 2: one site's stored login, cleared
     passkeyIn, cancelPasskey, // lane browser-passkey: a page waiting for a passkey, named and cancellable
     passkeyVaultRows, passkeyVaultReveal, // lane vault-contents-window: the Vault window's masked rows + its one-value reveal
-    answerPasskey, passkeyRegister, passkeyList, passkeyForget, passkeyPolicy, passkeySwitch, dropPasskeys, passkeyCounts, passkeyCards, // lane passkey-ui: + the counts // int258: + the chat cards a rebuild draws // lane passkey-store-core: the store, its cards, its grants
+    conversationLeft, answerPasskey, passkeyRegister, passkeyList, passkeyForget, passkeyPolicy, passkeySwitch, dropPasskeys, passkeyCounts, passkeyCards, // lane passkey-ui: + the counts // int258: + the chat cards a rebuild draws // lane passkey-store-core: the store, its cards, its grants
     passkeysHeld: () => { if (pks) pkRead(); return pkHeldFacts(); }, _passkeyHold: pkStoreHold, // r3261: the store's hold, asked by the keeper (a profile's removal) and the digest; the suite's read again
     paintFacts, freezePaint, thawPaint, // lane browser-swiftshader-cpu: a browser nobody watches and nobody drives paints nothing
     setTabWatch, // 主开发 r4689: the kernel draws a watched tab that is not in front (asked only by the keeper, only where stated AND measured)

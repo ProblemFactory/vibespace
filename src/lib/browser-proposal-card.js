@@ -53,6 +53,7 @@ export function proposalStateText(b, tt = t) {
   const x = b || {};
   const o = x.outcome || {};
   if (x.state === 'open' || x.state === 'unavailable') return null;
+  if (x.state === 'over') return tt(i18nKey('Over — its window went on with another conversation before you answered.'));   // row B-8656: a clear, say
   if (x.kind === 'site-reset') return siteResetStateText(x, tt); // lane site-reset: the same card, its own state words
   // lane engine-spi-egress L3: a backend-switch proposal is `unavailable` from birth in this version — these lines are for one
   // decided before the update (its steps' words left with the backend they ran)
@@ -75,7 +76,7 @@ function siteResetStateText(x, tt) {
   }
   if (x.state === 'done') {
     const head = tt(i18nKey('Done — {host}\'s login was cleared in "{profile}" ({n} cookies).'), { host: x.site, profile, n: Number(o.cookies) || 0 });
-    const told = o.told === 'steered' ? tt(i18nKey('The agent was told in its running turn.')) : o.told === 'stashed' || o.told === 'noticed' ? tt(i18nKey('The agent hears it with your next message.')) : tt(i18nKey('The agent could not be told — tell it yourself that the site\'s login was cleared.'));
+    const told = o.told === 'steered' ? tt(i18nKey('The agent was told in its running turn.')) : o.told === 'stashed' || o.told === 'noticed' ? tt(i18nKey('The agent hears it with your next message.')) : o.told === 'left' ? tt(i18nKey('The conversation that asked is no longer in this window, so no agent was told.')) : tt(i18nKey('The agent could not be told — tell it yourself that the site\'s login was cleared.'));
     return `${head} ${told}`;
   }
   if (x.state === 'failed') {
@@ -160,7 +161,8 @@ export function listenProposalUpdates(app) {
   listening = true;
   app.ws.onGlobal((m) => {
     if (!m || m.type !== 'browser-proposal-updated' || !pressed.has(m.id)) return;
-    if (m.state === 'failed') { pressed.delete(m.id); const why = startText(m.outcome && m.outcome.error, t) || t('no reason was given'); showToast(String(m.id).startsWith('sr-') ? t('Clearing the site\'s login failed: {error}', { error: why }) : t('The proposal failed: {error}', { error: why }), { type: 'error' }); } // lane site-reset: its own words
+    if (m.state === 'failed' && m.left) pressed.delete(m.id);   // (row B-8656: its conversation was left meanwhile, and every page is told by a notice of the hub)
+    else if (m.state === 'failed') { pressed.delete(m.id); const why = startText(m.outcome && m.outcome.error, t) || t('no reason was given'); showToast(String(m.id).startsWith('sr-') ? t('Clearing the site\'s login failed: {error}', { error: why }) : t('The proposal failed: {error}', { error: why }), { type: 'error' }); } // lane site-reset: its own words
     else if (m.state === 'done') pressed.delete(m.id);
   });
 }
@@ -235,7 +237,7 @@ export function patchProposalCard(el0, msg) {
   const st = el0.querySelector('.chat-browser-proposal-state');
   if (st) st.dataset.state = String(b.state || '');
   // ONE primary (Approve) + a quiet Reject — shown only while they work; "Approve again" after a failed run
-  const decidable = b.state === 'open' || b.state === 'failed';
+  const decidable = SW.mayDecide(b);   // (not where its conversation was left meanwhile, row B-8656)
   const row = el0.querySelector('.chat-browser-proposal-actions');
   if (row) row.style.display = decidable ? '' : 'none';
   const ap = el0.querySelector('.chat-browser-proposal-approve');

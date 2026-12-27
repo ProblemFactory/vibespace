@@ -2260,6 +2260,23 @@ console.log('⑨r2 acceptance r1: the person\'s watch observes; the view\'s fact
     ok(gateOf(R11y.y11) && gateOf(oth11) && R11y.rel62 === 0 && R11y.ref62 === 1 && R11y.why62 === 'expired-waiting' && R11y.why63 === 'no-grant' && !R11y.told,
       '⑨r11 MINOR 2 (the same, with an unrelated answer): another site\'s card answered while #62 waits past its grant\'s 10 minutes (its prune drops the expired entry) — #62 refused expired-waiting, the SAME honest reason, never answered-again (2b3cc419f: answered-again — a missing entry read as «the owner answered a newer card»)', R11y);
     fail9(62, 63); fail9(63, 7, true); await until8(() => !draining7(X), 300);
+    // row B-8656 — the conversation that browses with this key is left in its window (a clear), and the browser goes on with the next one
+    console.log('⑨ row B-8656: the conversation that asked is left in its window: its open card is over, an «Allow once» it had not used is gone, and what the person said for good stands');
+    const open12 = (await X.D.passkeyRegister({ profileId: PID, browserKey: CK, rpId: 'example.test', user: 'alice' })).proposal, other12 = (await X.D.passkeyRegister({ profileId: PID, browserKey: 'bk-0000e1e1', rpId: 'example.test', user: 'bob' })).proposal;
+    const m12 = X.world.ended.length, was12 = [open12.state, other12.state], n12 = X.D.conversationLeft(CK), press12 = X.D.answerPasskey(open12.id, { choice: 'once', shown: open12.shown });
+    ok(was12.join() === 'open,open' && n12 === 1 && open12.state === 'withdrawn' && other12.state === 'open' && press12.ok === false && X.world.ended.length === m12, 'its open card is over, and a press on it does nothing; another conversation\'s stands', { was12, n12, now: [open12.state, other12.state], press12 });
+    X.D.answerPasskey(other12.id, { choice: 'no', shown: other12.shown });
+    const g12 = await card10('once'), i12 = X.world.ended.length, e12 = X.events.length, k12 = X.D.conversationLeft(CK); create8(64, 7, true); await until8(() => gone8(64, 'T2'), 300);
+    const R12 = { k12, rel: v8(64, 'release', 'T2'), why: why8(64, 'T2'), by: g12 && g12.withdrawnBy, at: !!(g12 && g12.withdrawnAt === X.now()), end: X.world.ended.slice(i12).map((x) => x.fact.endedBy), events: X.events.slice(e12).filter((ev) => ev.kind === 'passkey-proposal' && ev.card && g12 && ev.card.id === g12.id).length, words: g12 ? PK.passkeyCardWords(g12, null).outcome : '' };
+    ok(k12 === 1 && R12.rel === 0 && R12.why === 'no-grant' && R12.by === 'went-on' && R12.at && R12.end.join() === 'went-on' && R12.events === 1 && R12.words === 'Allowed once — not used before its window went on with another conversation; nothing was registered with it.', 'an «Allow once» of a moment before is not the next one\'s: its registration is asked about anew, and the first card says what became of it', R12);
+    fail9(64, 7, true); await until8(() => !draining7(X), 300);
+    // one that took the grant and waits its turn: refused at its turn, by that name; and a second word on it says nothing more
+    const w12 = await card10('once'); await queue8(65, 66, [[67, 68]]); const j12 = X.D.conversationLeft(CK), again12 = X.D.conversationLeft(CK); await settle8([[66, 67]]); await until8(() => v8(67, 'refuse') === 1, 300);
+    const W12 = { w12: !!w12, j12, again12, rel: v8(67, 'release'), ref: v8(67, 'refuse'), why: why8(67), said: PK.refusedText('left', 'example.test') };
+    ok(!!w12 && again12 === 0 && W12.rel === 0 && W12.ref === 1 && W12.why === 'left' && /The conversation before this one asked for the passkey on example\.test/.test(W12.said), 'a registration that took it and waits behind another: refused at its turn, by that name, and never made', W12);
+    fail9(67, 68); await until8(() => !draining7(X), 300);
+    // for good is for good
+    const cen12 = await card10('no', 'third.test'), a12 = X.D.conversationLeft(CK); ok(!!cen12 && a12 === 0 && !cen12.withdrawnAt, 'a «no» stands as it was answered: there is nothing of it to take back', { a12, at: cen12 && cen12.withdrawnAt });
     X.D.shutdown();
   }
 }

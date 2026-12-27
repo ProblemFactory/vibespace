@@ -60,10 +60,13 @@ function targetOf(o) {
   const profileId = /^bp-[0-9a-f]{8}$/.test(String(o.profileId || '')) ? String(o.profileId) : null;
   return { browserKey, conversation, profileId, id: browserKey || conversation || (profileId ? 'profile:' + profileId : null) };
 }
+/** Do both name the same one? Two conversations are two, though the one's browser went along to the other (row B-8656: a clear); where one side names none, the browser decides. */
+const sameTarget = (a, b) => (a.conversation && b.conversation ? a.conversation === b.conversation : a.id === b.id);
 /** The name in the title: the conversation's (the sidebar row carrying its key / id), else the profile's label. */
 function nameOf(app, tg) {
   const rows = (app.sidebar && app.sidebar._allSessions) || [];
-  const r = rows.find((s) => (tg.browserKey && s.browserKey === tg.browserKey) || (tg.conversation && (s.sessionId === tg.conversation || s.backendSessionId === tg.conversation || s.claudeSessionId === tg.conversation)));
+  const itself = tg.conversation && rows.find((s) => s.sessionId === tg.conversation || s.backendSessionId === tg.conversation || s.claudeSessionId === tg.conversation);
+  const r = itself || (tg.browserKey && rows.find((s) => s.browserKey === tg.browserKey && !(tg.conversation && (s.backendSessionId || s.claudeSessionId))));   // (a row of another conversation that has the browser now is not this one's name)
   if (r) return (app.sidebar.getCustomName && app.sidebar.getCustomName(r)) || r.webuiName || r.name || '';
   if (tg.browserKey && tg.browserKey.startsWith('hu-')) { const pid = 'bp-' + tg.browserKey.slice(3); const p = ((app._browserProfiles && app._browserProfiles.profiles) || []).find((x) => x.id === pid); return p ? t('{label} · you', { label: String(p.label || '') }) : ''; }
   if (tg.profileId) { const p = ((app._browserProfiles && app._browserProfiles.profiles) || []).find((x) => x.id === tg.profileId); return p ? String(p.label || '') : ''; }
@@ -76,7 +79,7 @@ export function openBrowserReplayWindow(app, opts = {}) {
   const at = Number(opts.at) > 0 ? Number(opts.at) : null;
   if (!tg.id) { showToast(t('No conversation to replay'), { type: 'error' }); return null; }
   for (const [, w] of app.wm.windows) {
-    if (w.type === TYPE && w._browserReplay && w._browserReplay.target().id === tg.id) {
+    if (w.type === TYPE && w._browserReplay && sameTarget(w._browserReplay.target(), tg)) {
       if (!opts.syncId) { app.goToWinId?.(w.id); if (session || at) w._browserReplay.select(session, at); }
       return w;
     }
@@ -348,7 +351,7 @@ export function openBrowserReplayWindow(app, opts = {}) {
     if (!r || r.error) { st.error = recordText(r) || (r && r.error) || t('server unreachable'); renderSessions(); renderActions(); renderPicture(); return; }
     st.error = null;
     st.traceOn = r.traceOn !== false; st.traceHeld = r.traceUnread || null; st.limit = Number(r.limit) || 0;
-    if (r.browserKey && !st.tg.browserKey) st.tg = { ...st.tg, browserKey: r.browserKey };
+    if (r.browserKey && (st.tg.conversation || !st.tg.browserKey)) st.tg = { ...st.tg, browserKey: r.browserKey };
     st.sessions = Array.isArray(r.sessions) ? r.sessions : [];
     const pick = pickSession(st.sessions, st.chosen, st.pendingAt);
     if (pick && pick.id !== st.chosen) { st.chosen = pick.id; return load(); } // the list named a session this answer did not carry — ask for its actions

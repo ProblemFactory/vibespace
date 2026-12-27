@@ -23,12 +23,15 @@
  * views told in one line (`browser-site-reset`), the agent told for free — and nothing else.
  */
 const SW = require('../browser-switch.js');
+const GO = require('../browser-goes-on.js');
+const { partsOf } = require('./browser-goes-on.js');
 
 function create({ keeper, feedCard = null, userTodos = null, sessionKeyFor = null, activeSessions = null,
   tell = null, broadcast = null,
   // lane site-reset: clear ONE site's stored login in a profile's browser (the wiring: the dialog watch's clearSite, the
   // browser started first when it does not run — `onStart` is said on the card) → {ok, cookies, cookieDomains, origins}
   clearSite = null,
+  notice = null,   // (key, text, { level, i18n }) → one line on every open page (row B-8656, `lost`)
   log = console, now = () => Date.now() } = {}) {
   if (!keeper) throw new Error('browser-propose: keeper is required');
   /** The live session carrying this claim (its webui id first, else its conversation key). */
@@ -48,9 +51,17 @@ function create({ keeper, feedCard = null, userTodos = null, sessionKeyFor = nul
     const block = SW.proposalCardBlock(entry);
     if (!block) return;
     const sess = sessionFor(entry);
-    if (sess && typeof feedCard === 'function') { try { feedCard(sess.s, block); } catch (e) { log.warn?.(`[browser-propose] card not shown — ${e && e.message}`); } }
+    if (sess && typeof feedCard === 'function') { try { feedCard(sess.s, block, { place: !entry.proposal.left }); } catch (e) { log.warn?.(`[browser-propose] card not shown — ${e && e.message}`); } }
     followItem(entry, sess);
-    if (typeof broadcast === 'function') { try { broadcast({ type: 'browser-proposal-updated', id: entry.id, state: block.state, outcome: block.outcome, site: block.site }); } catch { /* optional */ } }
+    if (typeof broadcast === 'function') { try { broadcast({ type: 'browser-proposal-updated', id: entry.id, state: block.state, outcome: block.outcome, site: block.site, ...(block.left ? { left: true } : {}) }); } catch { /* optional */ } }
+    lost(entry);
+  }
+  /** row B-8656: approved, its conversation left meanwhile, and it failed: no card of it stands in the window any more, and its For-you item stays answered. Every open page is told, once */
+  const lostSaid = new Set();
+  function lost({ id, proposal: p }) {
+    if (p.state !== 'failed' || !p.left || lostSaid.has(id) || typeof notice !== 'function') return; lostSaid.add(id);
+    const key = p.kind === 'site-reset' ? "Clearing the site's login failed: {error}" : 'The proposal failed: {error}', error = String((p.outcome && p.outcome.error) || 'failed');
+    try { notice(`browser-proposal-failed:${id}`, key.replace('{error}', () => error), { level: 'warn', i18n: { key, params: { error } } }); } catch (e) { const cause = (e && e.code) || 'an error'; log.warn?.(`[browser-propose] ${id}: its failure was not told to the pages (${cause})`); }
   }
   function followItem(entry, sess) {
     const p = entry.proposal;
@@ -67,9 +78,10 @@ function create({ keeper, feedCard = null, userTodos = null, sessionKeyFor = nul
       }
       const it = typeof userTodos.get === 'function' ? userTodos.get(p.itemId) : null;
       if (!it) return;
-      // decided ⇒ the item is answered (by the user — the press was theirs); a FAILED run re-opens it (Approve again)
+      // decided ⇒ the item is answered (by the user — the press was theirs); a FAILED run re-opens it (Approve again), but where its conversation was left meanwhile (`lost` says so)
       if ((p.state === 'approved' || p.state === 'rejected' || p.state === 'done') && it.status === 'open') userTodos.setStatus(p.itemId, 'done', 'user');
-      else if (p.state === 'failed' && it.status !== 'open') userTodos.setStatus(p.itemId, 'open', 'user');
+      else if (p.state === 'over') { if (it.status === 'open') userTodos.setStatus(p.itemId, 'done', 'went-on'); }   // row B-8656: its conversation was left before a person answered
+      else if (p.state === 'failed' && !p.left && it.status !== 'open') userTodos.setStatus(p.itemId, 'open', 'user');
     } catch (e) { log.warn?.(`[browser-propose] For-you item not kept in step — ${e && e.message}`); }
   }
   const unsub = typeof keeper.onProposal === 'function' ? keeper.onProposal((entry) => show(entry)) : null;
@@ -84,7 +96,7 @@ function create({ keeper, feedCard = null, userTodos = null, sessionKeyFor = nul
     if (!st.ok) return st;
     // lane lg-store-writes, the census cure ((b)): the run (it clears a site — it cannot be undone) starts over an approval ON DISK —
     // not landed at the bound ⇒ it waits for the landing (bounded); still not on disk ⇒ the proposal fails by name, nothing cleared
-    const notYet = () => keeper.stepProposal(id, { event: 'fail', outcome: { code: 'not-on-disk', step: 'starting', error: 'the approval is not on disk yet (the storage has not written it) — nothing was cleared; approve again once it answers' } });
+    const notYet = () => keeper.stepProposal(id, { event: 'fail', outcome: { code: 'not-on-disk', step: 'starting', error: `the approval is not on disk yet (the storage has not written it) — nothing was cleared${((keeper.proposalEntry?.(id) || {}).proposal || {}).left ? '' : '; approve again once it answers'}` } });
     const go = st.landed === false
       ? (typeof keeper.whenLanded === 'function' ? keeper.whenLanded({ timeoutMs: APPROVE_LAND_MS }) : Promise.resolve({ landed: false })).then((L) => (L && L.landed ? run(st.entry, { pressed, act }) : notYet()))
       : run(st.entry, { pressed, act });   // landed: the run starts in this run, as before
@@ -132,8 +144,9 @@ function create({ keeper, feedCard = null, userTodos = null, sessionKeyFor = nul
       progress('tell');
       const outcome = { code: 'cleared', cookies: Number(r.cookies) || 0 };
       let told = 'failed';
-      const text = SW.approvedText({ ...p, outcome });
-      if (typeof tell === 'function' && sessionFor(entry)) { try { const t = await tell({ sessionId: entry.sessionId, browserKey: entry.browserKey, text, pressed }); told = (t && t.told) || 'failed'; } catch (e) { log.warn?.(`[browser-propose] ${id}: the agent was not told — ${e && e.message}`); } }
+      const text = SW.approvedText({ ...p, outcome }), left = !!((keeper.proposalEntry(id) || {}).proposal || {}).left;   // (row B-8656: the conversation that asked was left meanwhile: the next one never asked, and is told nothing)
+      if (left) told = 'left';
+      else if (typeof tell === 'function' && sessionFor(entry)) { try { const t = await tell({ sessionId: entry.sessionId, browserKey: entry.browserKey, text, pressed }); told = (t && t.told) || 'failed'; } catch (e) { log.warn?.(`[browser-propose] ${id}: the agent was not told — ${e && e.message}`); } }
       const done = keeper.stepProposal(id, { event: 'done', outcome: { ...outcome, told } });
       log.log?.(`[browser-propose] ${id}: done — a site's stored login cleared in ${p.profileId} (${outcome.cookies} cookie(s), storage of ${(r.origins || []).length} origin(s)), the agent ${told}`);
       return done;
@@ -144,7 +157,7 @@ function create({ keeper, feedCard = null, userTodos = null, sessionKeyFor = nul
   function rejectionFor({ browserKey, host }) {
     const h = SW.normalizeHost(host);
     if (!h || !browserKey || typeof keeper.proposalsFor !== 'function') return null;
-    const hit = keeper.proposalsFor(browserKey).reverse().find((e) => e.proposal.state === 'rejected' && !e.proposal.told && e.proposal.site === h);
+    const hit = keeper.proposalsFor(browserKey).reverse().find((e) => e.proposal.state === 'rejected' && !e.proposal.told && !e.proposal.left && e.proposal.site === h);
     if (!hit) return null;
     const st = keeper.stepProposal(hit.id, { event: 'told' });
     return st.ok ? { id: hit.id, site: h, text: SW.rejectionText(hit.proposal) } : null;
@@ -190,13 +203,8 @@ function siteResetClearer({ dialogs, keeper }) {
  *  conversation's browser key; the bindings name a stopped conversation's key. */
 function cardSource({ proposals = null, dialogs = null, bindings = null } = {}) {
   return ({ session = null, conversationId = null } = {}) => {
-    let key = session && /^bk-[0-9a-f]{8}$/.test(String(session._browserKey || '')) ? session._browserKey : null;
-    const cid = conversationId || (session && (session.claudeSessionId || session.backendSessionId)) || null;
-    if (!key && cid && bindings && typeof bindings.lookup === 'function') { try { key = bindings.lookup(cid) || null; } catch { key = null; } }
-    if (!key) return [];
-    const out = proposals && typeof proposals.cardsFor === 'function' ? proposals.cardsFor(key) : [];
-    if (dialogs && typeof dialogs.passkeyCards === 'function') out.push(...dialogs.passkeyCards(key));
-    return out;
+    const { parts } = partsOf({ session, conversationId, bindings });   // (row B-8656: what the one before this one in the window was asked is in that one's chat)
+    return parts.flatMap((p) => [...(proposals && typeof proposals.cardsFor === 'function' ? proposals.cardsFor(p.key) : []), ...(dialogs && typeof dialogs.passkeyCards === 'function' ? dialogs.passkeyCards(p.key) : [])].filter((c) => GO.inParts([p], p.key, Number(c.at) || 0)));
   };
 }
 

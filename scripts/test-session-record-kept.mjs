@@ -276,6 +276,18 @@ console.log('⑦ a storage that answers no read: a patch, a refusal, a stop');
   const pc = await paced(REAL, 15000), rP = await paced(red('  else if (keptMeta.has(fp)) base = JSON.parse(keptMeta.get(fp));   // r15710', '  // (not from memory)   //', 'paced-waits-for-the-stop'), 700);
   ok(pc.dropped === false && pc.landed && pc.name === 'as it was', 'an owed OFF before any stop: written from memory at the writer\'s own pace, nothing else of the record changed', pc);
   ok(rP.dropped === false && !rP.landed, 'RED (not from memory): it waits for the stop', rP);
+
+  // «IS IT STILL ON ITS WAY» (`waits`, row B-8656: a browser that goes along waits for a slow disk, and stays where the disk refuses): a write that is queued, a read that is not answered, a write that failed
+  const heldBack = (file) => { const { dirty, durable } = SW, owed = []; SW.dirty = (f, o) => (f === file ? void owed.push(o) : dirty(f, o)); SW.durable = (f, ...a) => (f === file ? new Promise(() => { }) : durable(f, ...a)); return () => { SW.dirty = dirty; SW.durable = durable; SW.dirty(file, owed.pop()); }; };
+  const STEP = { browserWent: [{ key: 'bk-00000001', from: 'made-up-a', to: 'made-up-b', at: 5 }] }, onTheWay = async (mod) => {
+    const q1 = hubOf(mod, { clock: CLOCK }), word = (h) => h.SS.patchSessionMeta.waits(h.sock), step = (h) => h.SS.patchSessionMeta(h.sock, STEP, { owner: h.id, durable: true }), out = {};
+    q1.left(); q1.live(); q1.SS.readSessionMeta(q1.sock); out.before = word(q1); const go = heldBack(q1.file); out.queued = [await step(q1), word(q1)]; go(); q1.land(); out.landed = [word(q1), ((q1.onDisk() || {}).browserWent || []).length];
+    const r1 = hubOf(mod, { clock: CLOCK }); r1.left(); r1.live(); STALLED.add(r1.file); out.unread = [await step(r1), word(r1)]; r1.SS.readSessionMeta(r1.sock); out.read = word(r1);
+    const f1 = hubOf(mod, { clock: CLOCK }); f1.left(); f1.live(); f1.SS.readSessionMeta(f1.sock); const free = blocked(f1.file), ok1 = await step(f1); out.said = await waitFact(() => (SW.whyNotDurable(f1.file) || {}).why === 'failed', 'the disk\'s refusal'); out.refused = [ok1, word(f1)]; free(); f1.land(); return out;
+  };
+  const w1 = await onTheWay(REAL), rN = await onTheWay(red("return !(why && why.why === 'failed');", 'return true;', 'refused-is-slow')), rU = await onTheWay(red('  if (!pendingMeta.has(fp)) return stalledMeta.has(fp) && !keptMeta.has(fp);', '  if (!pendingMeta.has(fp)) return stalledMeta.has(fp);', 'read-long-ago'));
+  ok(w1.before === false && w1.queued.join() === 'false,true' && w1.landed.join() === 'false,1' && w1.unread.join() === 'false,true' && w1.read === false && w1.said && w1.refused.join() === 'false,false', 'a change of the record that its bound gave up on: still on its way while its write is queued and while its read is not answered, over as it lands, and no longer where the disk refused it', w1);
+  ok(rN.said && rN.refused[1] === true && rU.landed[0] === true, 'RED (a refusal is taken for a slow disk; a read that was over long ago counts): whoever waits for it waits for good', { rN, rU });
 }
 
 console.log('⑧ WHO ELSE WRITES THESE FILES — every product file that names the folder, and every change it makes there');

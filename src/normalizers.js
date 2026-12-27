@@ -395,13 +395,14 @@ function patchProposalCard(mm, block) {
   return true;
 }
 /** The live card (the runner's every change): through the same gate as every live writer — held in the rebuild's queue
- *  while one runs; before the first attach nothing is written (that attach's rebuild places it from the source). */
-function feedProposalCard(session, block) {
+ *  while one runs; before the first attach nothing is written (that attach's rebuild places it from the source).
+ *  `place` false (row B-8656): the card of a conversation that this window has left — the one drawn is kept in step, and none is drawn anew */
+function feedProposalCard(session, block, { place = true } = {}) {
   const mm = session && session._normalizer;
   if (!mm || !isProposalBlock(block)) return false;
-  if (session._rebuildQueue) { session._rebuildQueue.push({ kind: 'pcard', card: block }); return true; }
+  if (session._rebuildQueue) { session._rebuildQueue.push({ kind: 'pcard', card: block, place }); return true; }
   if (!rebuiltView(session)) return false;
-  return patchProposalCard(mm, block) || !!placeProposalCard(mm, block, { emit: true });
+  return patchProposalCard(mm, block) || (place && !!placeProposalCard(mm, block, { emit: true }));
 }
 // ── DELIVERABLE CARDS (lane artifacts-model) — ONE card per deliverable row (src/artifacts.js cardBlock), placed where
 // AF.cardPlacement says (lane artifacts-settle-position: a live birth at the tail; a rebuild's card at its own instant
@@ -918,7 +919,7 @@ function drainQueue(session, mm, ctx = null) {
       else if (e.kind === 'gclear') clearGroupCards(mm, e.keys, e.text);
       else if (e.kind === 'gcard') placeGroupCard(mm, e.card, { emit: true }); // lane group-report-card: the ring's card is the same id — never twice
       else if (e.kind === 'acard') { if (!patchArtifactCard(mm, e.card)) placeArtifactCard(mm, e.card, { emit: true, rebuilt: true }); } // lane artifacts-model: the rebuild's card is the same id — patched, never twice
-      else if (e.kind === 'pcard') { if (!patchProposalCard(mm, e.card)) placeProposalCard(mm, e.card, { emit: true }); } // lane browser-propose: the rebuild's card is the same id — patched, never twice
+      else if (e.kind === 'pcard') { if (!patchProposalCard(mm, e.card) && e.place !== false) placeProposalCard(mm, e.card, { emit: true }); } // lane browser-propose: the rebuild's card is the same id — patched, never twice
       else if (e.kind === 'perm-stale') applyPermissionStale(mm, e.requestId, e.staleBy);
       else if (e.kind === 'ask-redraw') redrawInViews(session, mm, e.requestId);
       else if (e.kind === 'helper-result') applyHelperResults(session, mm, e.msg);

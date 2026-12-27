@@ -4941,6 +4941,13 @@ export default {
   "{what} is not given: VibeSpace cannot tell whether this conversation began in the window it was ticked for.": "{what}没有给：VibeSpace 无法确认这个对话是不是在勾选时打开的窗口里开始的。",
   "{what} is not given: it was refused. This conversation may be left out of it.": "{what}没有给：被拒绝了。这个对话可能被排除在外。",
   "{what} is not given: the list of who may use it is full. Make room in the Channels window, then press “Give it”.": "{what}没有给：可以使用它的名单已满。请在频道窗口里腾出位置，然后按“给它”。",
+  "Browser profile “{name}”": "浏览器配置“{name}”",
+  "{what} is not given: this conversation is older than the window it was picked for.": "{what}没有给：这个对话比选它时的窗口更早。",
+  "{what} is not given: VibeSpace cannot tell whether this conversation began in the window it was picked for.": "{what}没有给：VibeSpace 无法确认这个对话是不是在选它时的窗口里开始的。",
+  "{what} is not given: the list of who may use it is full. Make room in the Agent browser panel, then press “Give it”.": "{what}没有给：可以使用它的名单已满。请在“Agent 浏览器”面板里腾出位置，然后按“给它”。",
+  "Ticked or picked for this window": "为这个窗口勾选或选定的",
+  "Ticked or picked for its window, not given: {n}": "为它的窗口勾选或选定、还没给的：{n}",
+  "the list of who may use it is full. Make room in the Agent browser panel, then press again": "可以使用它的名单已满。请在“Agent 浏览器”面板里腾出位置，然后再按一次",
   "{what} is not given: it is not there any more.": "{what}没有给：它已经不存在了。",
   "{what} is not given: it could not be saved.": "{what}没有给：没能保存。",
   "{what} is not given: VibeSpace was restarted at that moment.": "{what}没有给：当时 VibeSpace 正好重启。",
@@ -8346,6 +8353,7 @@ export default {
   "replay::{i} of {n}": "第 {i} / {n} 步",
   "the conversation stopped using this browser": "对话不再使用这个浏览器",
   "the conversation stopped": "对话已停止",
+  "its window went on with another conversation": "它的窗口换到了另一个对话",   // row B-8656
   "the browser was stopped": "浏览器被停止了",
   "the browser was switched": "换了浏览器",
   "VibeSpace restarted": "VibeSpace 重启了",
@@ -8575,6 +8583,7 @@ export default {
   "denied": "已拒绝",
   "access removed": "权限已撤销",
   "the conversation ended before you answered": "在你回答之前该对话已结束",
+  "its window went on with another conversation before you answered": "在你回答之前，它的窗口已经换到了另一个对话",   // row B-8656
   "VibeSpace restarted before it was answered": "回答之前 VibeSpace 已重启",
   "running again": "已重新运行",
   "running again (resumed {time})": "已重新运行（{time} 恢复）",
@@ -9185,7 +9194,9 @@ export default {
   "Allowed once — this sign-in went through; the policy stays: ask each time.": "已允许一次——这次登录已放行；策略仍是：每次问。", // lane passkey-ui
   "Not now — nothing was registered.": "暂不——什么都没有注册。", // lane passkey-ui
   "Allowed once — withdrawn by your later answer at {time}; nothing was registered with it.": "已允许一次——已被你 {time} 的后一个回答撤回；没有用它注册任何东西。", // lane passkey-browse-yourself r10
+  "Allowed once — not used before its window went on with another conversation; nothing was registered with it.": "已允许一次——还没用上，它的窗口就换到了另一个对话；没有用它注册任何东西。",   // row B-8656
   "allowed once · withdrawn by your later answer at {time}": "已允许一次 · 已被你 {time} 的后一个回答撤回", // lane passkey-browse-yourself r10
+  "allowed once · not used before its window went on with another conversation": "已允许一次 · 还没用上，它的窗口就换到了另一个对话",   // row B-8656
   "Not now — this sign-in was refused; the policy stays: ask each time.": "暂不——这次登录被拒绝；策略仍是：每次问。", // lane passkey-ui
   "Expired — nobody answered in time; nothing was allowed.": "已过期——没有人及时回答；什么都没有允许。", // lane passkey-ui
   "Withdrawn — the request ended before an answer; nothing was allowed.": "已撤回——请求在回答前就结束了；什么都没有允许。", // lane passkey-ui
@@ -9314,6 +9325,8 @@ export default {
   "Failed while {step}: {error}": "{step}时失败：{error}",
   "no reason was given": "没有给出原因",
   "Rejected — the agent was told.": "已拒绝——已告诉 agent。",
+  "Over — its window went on with another conversation before you answered.": "已失效——在你回答之前，它的窗口已经换到了另一个对话。",   // row B-8656
+  "The conversation that asked is no longer in this window, so no agent was told.": "提出请求的对话已经不在这个窗口里，所以没有告诉任何 agent。",   // row B-8656
   "Rejected — the agent is told the next time it opens {host}.": "已拒绝——agent 下次打开 {host} 时会得知。",
   "That card changed after it was shown — nothing ran; read it again": "这张卡片显示之后又变了——什么都没执行；请重新看一遍",
   "That proposal was already decided": "这个提议已经决定过了",
@@ -11659,6 +11672,7 @@ export default {
   "Not kept: its sign-ins end with it — VibeSpace had not finished reading its conversations' records when it was handed": "未保留：登录状态会随它一起结束——交给它时，VibeSpace 还没读完对话的记录",
   "Not started: VibeSpace had not finished reading its conversations' records, and here this browser cannot run without its kept folder — the conversation's next resume gets its own browser": "未启动：VibeSpace 还没读完对话的记录，而在这里这个浏览器离不开它的保留文件夹——这个对话下次恢复时会用回它自己的浏览器",
   "This project's browser rules (allowed sites and the like), if it has any, could not be read when this browser was prepared — they do not apply until the conversation is started again": "准备这个浏览器时没能读到这个项目的浏览器规则（允许访问的网站等，如果有的话）——在这个对话重新启动之前，这些规则不起作用",
+  "This browser is new and empty: the one this conversation had went along with the new conversation that began in its window": "这是一个新的空浏览器：这个对话原来的浏览器，已经跟着它窗口里开始的新对话过去了",   // row B-8656
   "A new browser: a conversation's record could not be read, so the browser this conversation had before, if it had one, was not found": "这是新的浏览器：有一条对话记录读不出来，所以没有找到这个对话以前的浏览器（如果有的话）",
   "Its parent's browser profile was not known when it was forked — choose it with «Agent browser profile…» if it should use it": "分叉时还不知道父对话用的浏览器配置——如果要用它，请在「Agent 浏览器配置…」里选择",
   "not measured since {ago}": "自 {ago}起未测量",

@@ -1816,7 +1816,9 @@ function jobFactsOf(token, { mint = true } = {}) {
   // one's by now, or the one that went on from it runs with that browser. Then the job is lent none, and told so below
   if (!ownerKey && cid && typeof ctx.bindingsLookup === 'function') { try { ownerKey = String([cid, ...ids].map((x) => ctx.bindingsLookup(x)).find(Boolean) || ''); } catch { ownerKey = ''; } inUse = !!ownerKey && [...(ctx.activeSessions || new Map()).values()].some((t) => t && t !== s && t._browserKey === ownerKey); }
   const nameOf = require('../job-model.js').labelVia(jm);   // the NAME through the engine's ONE accessor (lane job-notify-user r5)
-  const v = J.jobPrincipalOf({ job, ownerKey, labelOf: nameOf });
+  // row B-8656: …nor the one that went along with the conversation begun in its window: said by the window's own record while the bindings do not say it yet
+  let went = false; if (cid && !(s && ownerKey)) { try { went = ownerKey ? [...(ctx.activeSessions || new Map()).values()].some((t) => t && require('../browser-goes-on.js').onItsWay(t._browserWent, ownerKey, cid, addressableId(t))) : !!ctx.bindingsGaveAway?.(cid); } catch { went = false; } }
+  const v = J.jobPrincipalOf({ job, ownerKey, labelOf: nameOf, went });
   if (!v.ok) return { refusal: { status: v.code === 'unauthorized' ? 401 : (STATUS[v.code] || 409), code: v.code, error: v.error } };
   const { onOtherMachine } = require('../task-membership.js');   // 主开发 r12505: the house's ONE «another machine» predicate, on both roads
   if (s && ([s.hostId, s.host].some(onOtherMachine) || s._browserVariant === B.VARIANTS.H)) return { refusal: { status: 409, code: 'remote_session', error: 'this job\'s conversation runs on another machine — its browser is that machine\'s; VibeSpace cannot act on its pages from here' } };

@@ -75,8 +75,10 @@ console.log('② the state machine');
   ok(gateOf(R.transition(r, 'release', {}).ok) && !R.transition(r, 'release', {}).changed, 'a release of a waiting request changes nothing');
   eq([R.transition(r, 'done', { at: 9 }).to, R.transition(r, 'done', { at: 9 }).rec.how], ['done', 'done'], 'waiting ─done (the person\'s Done, no takeover)→ done');
   eq([R.transition(r, 'withdraw', {}).to, R.transition(tk.rec, 'withdraw', {}).to, R.transition(tk.rec, 'lease-gone', {}).rec.how], ['withdrawn', 'withdrawn', 'lease-gone'], 'waiting | taken ─withdraw / lease-gone→ withdrawn (how says which)');
-  const closed = hb.rec;
-  ok(verdictOf(['take', 'handback', 'release', 'done', 'withdraw', 'lease-gone'].every((h) => R.transition(closed, h, {}).code === 'closed')), 'CONTROL: a Done on a request already done is refused closed — and so is every other move (a closed request never moves)');
+  const gone = R.transition(tk.rec, 'left', { at: T0 + 6000 }), closed = hb.rec;
+  eq([R.transition(r, 'left', {}).to, gone.to, gone.rec.how, gone.rec.doneAt, gone.rec.takenBy, R.resolvedByOf(gone.rec)], ['withdrawn', 'withdrawn', 'left', T0 + 6000, null, 'went-on'], 'waiting | taken ─left (row B-8656: the conversation that asked was left in its window)→ withdrawn, and its item is resolved by that');
+  ok(/is over: the conversation that made it was left/.test(R.endedLine(gone.rec)), '…and its words say so', R.endedLine(gone.rec));
+  ok(verdictOf(['take', 'handback', 'release', 'done', 'withdraw', 'lease-gone', 'left'].every((h) => R.transition(closed, h, {}).code === 'closed')), 'CONTROL: a Done on a request already done is refused closed — and so is every other move (a closed request never moves)');
   ok(R.transition(r, 'resolve', {}).code === 'bad_how', 'an unknown move is refused bad_how');
   eq(['explicit', 'continue', 'idle', 'viewer-left', 'stop', 'detach', 'whatever'].map(R.howOfHandback), ['handback', 'handback', 'release', 'release', 'release', 'release', 'release'], 'a handback the person CHOSE (Hand back, Hand back with a note) ends the request; every other cause releases it');
 }

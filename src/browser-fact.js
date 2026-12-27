@@ -158,7 +158,7 @@ function browserFactFor(session, view) {
   // is told (`startWord`): a new one because a record does not read · a fork whose parent's profile was not known (until one is chosen)
   const before = { kept_reconcile_unfinished: 'reconcile', kept_records_unfinished: 'records' }[kv && kv.notKept] || null, word = managed ? v.startWord : null;
   const startNote = managed && kv && kv.notKept ? (before ? (kv.unstarted === true ? 'not-started-' : 'not-kept-') + before : 'not-kept')
-    : word === 'record_unread' ? 'new-record-unread' : word === 'fork_profile_unread' && !pinned ? 'fork-profile-unread' : word === 'project_rules_unread' && !pinned ? 'project-rules-unread' : null;
+    : word === 'record_unread' ? 'new-record-unread' : word === 'fork_profile_unread' && !pinned ? 'fork-profile-unread' : word === 'project_rules_unread' && !pinned ? 'project-rules-unread' : word === 'browser_went_along' && !pinned ? 'went-along' : null;   // (row B-8656: with a named profile both ways are the same: its sign-ins are the profile's, and nothing of it is empty)
   const own = managed ? { label: pinned && PIN_RUNGS.includes(variant) && !atts.some((a) => str(a.profileId) === pinned.id) ? pinned.label : null, state: stateOf(v.own).state, ...(kept ? { kept } : {}), ...(startNote ? { startNote } : {}) } : null;
   const fact = { v: 1, key: bk, pinned, pinGone, pinCleared, using, own, lastUsed, differs, input, live: !!liveRef, liveRef: liveRef || null };
   // lane browser-stuck (2026-09-28): the page is held by a dialog / not responding — the dialog watch's fact, carried as
@@ -306,6 +306,7 @@ function startNoteWords(fact, tIn) {
   if (n === 'not-started-records') return t("Not started: VibeSpace had not finished reading its conversations' records, and here this browser cannot run without its kept folder — the conversation's next resume gets its own browser");
   if (n === 'new-record-unread') return t("A new browser: a conversation's record could not be read, so the browser this conversation had before, if it had one, was not found");
   if (n === 'fork-profile-unread') return t("Its parent's browser profile was not known when it was forked — choose it with «Agent browser profile…» if it should use it");
+  if (n === 'went-along') return t('This browser is new and empty: the one this conversation had went along with the new conversation that began in its window');
   if (n === 'project-rules-unread') return t("This project's browser rules (allowed sites and the like), if it has any, could not be read when this browser was prepared — they do not apply until the conversation is started again");
   return '';
 }

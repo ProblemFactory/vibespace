@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-IEZQEYFhdLGfM+PjSf36Xou8nXcl2d+ipxFcpTFrZqA='; style-src 'sha256-Gnyk/+oRxVTPcW6QIkXNK4cEr72whbDx//TRiLTasaY='; connect-src 'self'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-VXtP5kWPLdCouyHy56uU1C4OsfoE8JQyBnFqHUn+fkQ='; style-src 'sha256-Gnyk/+oRxVTPcW6QIkXNK4cEr72whbDx//TRiLTasaY='; connect-src 'self'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">
 <link rel="icon" href="data:,"><title>VibeSpace</title>
 <style>:root{--err:#f87171;color-scheme:dark;--bg:#0f1115;--card:#161a21;--ink:#e2e5ea;--muted:#8a93a3;--line:#262c37;--plain:#3b4252;--accent:#2dd4bf;--on-accent:#042f2a;font:16px/1.45 -apple-system,'Segoe UI',Roboto,system-ui,sans-serif}
@@ -334,6 +334,7 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
     "The conversation that asked may use it, but every command still shows you its card (it named no hosts); a vault lock ends it. To let it be used without a card, turn on «Usable by agent runs» on its row in the Vault window.": { zh: "发起请求的对话可以使用它，但每条命令仍会给你看卡片（它未写明主机）；锁定保险库即结束。要无需卡片地使用，请在保险库窗口里该条目的行上打开「可供 agent 运行使用」。", ja: "依頼した会話は使えますが、どのコマンドでも引き続きカードが表示されます（ホストを指定していません）。保管庫をロックすると終了します。カードなしで使わせるには、保管庫ウィンドウのその行で「エージェントの実行で使用可」をオンにしてください。" },
     "That is too long to be a secret (at most 8192 characters)": { zh: "太长了，不像是一个密钥（最多 8192 个字符）", ja: "シークレットとしては長すぎます（最大 8192 文字）" },
     "the conversation ended before you answered": { zh: "在你回答之前该对话已结束", ja: "回答する前に会話が終了しました" },
+    "its window went on with another conversation before you answered": { zh: "在你回答之前，它的窗口已经换到了另一个对话", ja: "回答する前に、そのウィンドウは別の会話に移りました" },
     "VibeSpace restarted before it was answered": { zh: "回答之前 VibeSpace 已重启", ja: "回答される前に VibeSpace が再起動しました" },
     "handed back": { zh: "已交还", ja: "戻されました" },
     "{who} wants to run a command with a stored secret": { zh: "{who} 想用保险库里的密钥运行一条命令", ja: "{who} が保管庫のシークレットを使ってコマンドを実行しようとしています" },
@@ -455,7 +456,7 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
   const endKnown = (it) => { const b = cur.end !== undefined ? cur.end : it.resolvedBy;   // the view's end: its record's ruled word (src/foryou-actions.js endOf)
     return b === 'stored' ? w('va_saved') : b === 'denied' ? (cur.page === 'vault' ? w('va_refused') : w('refusedEnd')) : b === 'vault_locked' ? vw({ key: 'the vault locked before it was answered' })
       : b === 'ask-over' ? vw({ key: 'this request is over — the agent can ask again' }) : ['expired', 'ask-expired', 'no-longer-asked'].includes(b) ? w('expired') : b === 'agent' ? w('endAgent')   // r6578 (8): every end a paste can meet
-      : b === 'conversation-gone' ? vw({ key: 'the conversation ended before you answered' }) : b === 'hub-restart' ? vw({ key: 'VibeSpace restarted before it was answered' }) : b === 'handed-back' ? vw({ key: 'handed back' }) : ['allowed', 'always', 'granted', 'late-allowed'].includes(b) ? w('allowedEnd') : ''; };
+      : b === 'conversation-gone' ? vw({ key: 'the conversation ended before you answered' }) : b === 'went-on' ? vw({ key: 'its window went on with another conversation before you answered' }) : b === 'hub-restart' ? vw({ key: 'VibeSpace restarted before it was answered' }) : b === 'handed-back' ? vw({ key: 'handed back' }) : ['allowed', 'always', 'granted', 'late-allowed'].includes(b) ? w('allowedEnd') : ''; };
   const endWord = (it) => endKnown(it) || (it.resolvedBy === 'reply' ? w('answered') : it.status === 'dismissed' ? w('dismissed') : it.status === 'done' ? w('markedDone') : w('answered'));
   function render(note, extra, hold = false, out = false) {
     if (cur.page === 'vault' || vlast) return renderVault(note, extra, hold);   // B-3dc8 U3 — the vault block below

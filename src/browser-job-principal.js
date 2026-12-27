@@ -79,12 +79,14 @@ function jobLabelOf(job, labelOf = null) {
 /**
  * → {ok:true, principal:{kind:'job', jobId, ownerConversationId, ownerKey}} | {ok:false, code, error}.
  * `ownerKey` = the owner conversation's browser key (its live session's, else its recorded binding), '' when none.
+ * `went` (row B-8656, 主开发 r18328 e): the browser it had went along with the conversation begun in its window, and it has none since.
  */
-function jobPrincipalOf({ job = null, ownerKey = '', labelOf = null } = {}) {
+function jobPrincipalOf({ job = null, ownerKey = '', labelOf = null, went = false } = {}) {
   if (!job || typeof job !== 'object' || !job.id) return { ok: false, code: 'unauthorized', error: 'unknown job token' };
   if (!isRunningJob(job)) return { ok: false, code: 'job_not_running', error: `${jobLabelOf(job, labelOf)} is not running — a job uses the browser only while its run is alive` };
   const cid = ownerConversationOf(job);
   if (!cid) return { ok: false, code: 'job_no_owner', error: 'this job has no owner conversation — a job uses the browser as the conversation that created it; run vibespace-browser from a conversation' };
+  if (went) return { ok: false, code: 'no_browser_key', error: 'the browser of this job\'s conversation went along with the new conversation that began in its window (a /clear, for one), and this job does not go on in it — start the job again from the new conversation; or open the job\'s own conversation again and use vibespace-browser once from there (it starts with an empty browser), then this job can use that one' };
   if (!B.isBrowserKey(ownerKey)) {
     return { ok: false, code: 'no_browser_key', error: 'this job\'s conversation has no browser of its own yet — use vibespace-browser once from that conversation (pin the profile the job needs), then the job can use it' };
   }

@@ -292,6 +292,7 @@ const SESSION_NO_CARD = [
   ["_browserProfileActive", "a browser profile id"],
   ["_browserProfileId", "a browser profile id"],
   ["_browserVariant", "a rung letter"],
+  ["_browserWent", "browser keys, conversation ids, times in ms, a browser profile id and a number"],
   ["_bulkRead", "a yes or no mark"],
   ["_cacheFact", "a cache TTL, a word and token counts"],
   ["_captureReservedThreadId", "a codex thread id"],

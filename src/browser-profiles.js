@@ -1880,10 +1880,16 @@ function grantRowOf(p) {
 }
 /** WHICH 「除了」 took this caller out of `p`'s list (unit what-it-may-use — mayAttach's `excepted` refusal names no entry): the
  *  exception THE model decided by, over the same row and the same facts mayAttach judged with → a bare principal | null. */
-function exceptEntryOf(p, { conversationKeys = [], taskIds = [], inheritedTaskIds = [], groupsUnreadable = false, forkOf = null } = {}) {   // lane lg-group-parents: + the lineage (a parent's 「除了」 covers its children)
+function exceptEntryOf(p, { browserKey = '', conversationKeys = [], taskIds = [], inheritedTaskIds = [], groupsUnreadable = false, forkOf = null } = {}) {   // lane lg-group-parents: + the lineage (a parent's 「除了」 covers its children)
   const row = grantRowOf(p);
-  const v = row ? GM.admits([row], { conversationKeys, groupIds: Array.isArray(taskIds) ? taskIds : [], inheritedGroupIds: Array.isArray(inheritedTaskIds) ? inheritedTaskIds.map(String) : [], groupsUnreadable: !!groupsUnreadable, forkOf }) : null;
+  const v = row ? leftOutByKey(row, browserKey, conversationKeys) || GM.admits([row], { conversationKeys, groupIds: Array.isArray(taskIds) ? taskIds : [], inheritedGroupIds: Array.isArray(inheritedTaskIds) ? inheritedTaskIds.map(String) : [], groupsUnreadable: !!groupsUnreadable, forkOf }) : null;
   return v && v.code === 'excepted' && v.entry ? GM.bareOf(v.entry) : null;
+}
+/** row B-8656 (主开发 r18454): AN EXCEPTION THAT NAMES THE BROWSER ITSELF, by its key alone (from before a key was known by its conversation), leaves out whoever browses with it: also the next conversation of a window that has gone on, whose names
+ *  are its own id alone, where its list was full and could not name that one. For `to` such a key is nobody's name there → THE model's refusal by it, or null (none; or that key is one of the caller's names, and was asked with them) */
+function leftOutByKey(row, browserKey, conversationKeys = []) {
+  const K = parentKeyOf(String(browserKey || '')); if (!isBrowserKey(K) || (conversationKeys || []).includes(K)) return null;
+  const v = GM.admits([row], { conversationKeys: [K] }); return v.code === 'excepted' ? v : null;
 }
 /** The closed set of words the digest's `scope` speaks (derived from `owner`, never stored twice). */
 const SCOPES = Object.freeze(['all', 'only']);
@@ -2018,7 +2024,7 @@ function mayAttach(profile, { browserKey, conversationKeys = null, taskIds = [],
   // maps its browser key to them; one it cannot map is judged by its browser key itself (every conversation may ⇒ it may) —
   // and its live Task Groups, minus the members the user left out
   const keys = (Array.isArray(conversationKeys) ? conversationKeys : []).filter(Boolean).map(String);
-  const v = GM.admits([row], linked ? { peer, conversationKeys: keys } : { conversationKeys: keys.length ? keys : [K || 'unknown-caller'], groupIds: Array.isArray(taskIds) ? taskIds : [], inheritedGroupIds: Array.isArray(inheritedTaskIds) ? inheritedTaskIds : [], groupsUnreadable: !!groupsUnreadable, forkOf });
+  const v = (linked ? null : leftOutByKey(row, K, keys)) || GM.admits([row], linked ? { peer, conversationKeys: keys } : { conversationKeys: keys.length ? keys : [K || 'unknown-caller'], groupIds: Array.isArray(taskIds) ? taskIds : [], inheritedGroupIds: Array.isArray(inheritedTaskIds) ? inheritedTaskIds : [], groupsUnreadable: !!groupsUnreadable, forkOf });
   if (v.ok) return v.via === 'peer' ? { ok: true, via: 'peer' } : v.via === 'everyone' ? { ok: true, via: 'all' } : v.via === 'conversation' ? { ok: true, via: 'conversation' } : { ok: true, via: 'task', taskId: v.entry.id, ...(v.inherited ? { inherited: true, through: GM.lineageWords(v, nameOf) } : {}) };   // the chain's cure (B): «through its parent Task Group X»
   if (v.code === 'groups_unreadable') return groupsUnreadableRefusal({ label: profile.label, cause: typeof groupsUnreadable === 'string' ? groupsUnreadable : null, why: GM.unreadWhy(v) || undefined });   // UNIT B (r12441 B4): the cause the route marked
   // the chain's cure (B): a refusal the lineage decided says so — an exception reached through a parent, a «仅本组» entry that held a child out

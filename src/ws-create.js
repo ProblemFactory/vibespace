@@ -1907,6 +1907,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // changes AFTER this session started never reaches it (a default reaches a conversation only at its start)
           let spawnPinWitness = null;
           let spawnKeyNotKept = false;   // r4099: a key handed past the kept reconcile's bound — NOT KEPT: written into no record of this session (no binding)
+          let spawnPicked = null;        // row B-8656 (主开发 r18328 a): the named browser profile that a person picked for this very start, the window's as a tick is
           let spawnKeyBeside = false;    // 主开发 r15104 (c): a key minted beside the conversation's own one, which another live session uses — decided for no conversation
           {
             const be0 = browserEnvOf();
@@ -1916,7 +1917,10 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // r3961: the wait and the prior key's read are ONE door of browser-env (startKeyOrder) — the reconcile in flight, whoever began it
             let keptOrder = null;
             const resumeAsk = (be0 && data.resume && data.resumeId && !data.fork) ? String(data.resumeId) : '';
+            // row B-8656 (主开发 r18431): begun by a clear, and its window ended before anybody spoke to it: started once more (a Restart), its window has the browser that stood there in hand again, which waits on for that word
+            const goes = resumeAsk && integrationOn ? require('./server/browser-goes-on.js').current().opens(resumeAsk) : null;
             if (be0 && integrationOn && typeof be0.startKeyOrder === 'function') { try { keptOrder = await be0.startKeyOrder({ resumeId: resumeAsk }); } catch { keptOrder = null; } }
+            if (goes) keptOrder = { prior: goes.key };
             const prior = resumeAsk ? (keptOrder ? keptOrder.prior : be0.priorKeyFor(data.resumeId)) : '';
             // 主开发 r15104 (c): the conversation's own key while another live session uses it (a paired terminal whose program ended and which
             // runs another conversation now) is a FORK's case: a new key for this run, its pin copied, the conversation's binding untouched
@@ -1951,6 +1955,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               const held = prior ? !!browserKeyMod.heldByAnother(activeSessions, prior, resumeAsk) : false;
               if (held === !!priorHolder || (!held && !first)) break;
             }
+            if (goes && bk.key === goes.key) session._browserWent = [goes];
             // THE PROFILE PIN (P1, §3.2.5): explicit > this conversation's own
             // pin (a FORK copies its parent's, D15) > the Task Group default
             // (P1's second half hands it in) > the instance default > none.
@@ -1958,6 +1963,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // ORIGIN is stated by the ladder and recorded beside the value.
             let pin = { profileId: '', dir: null, origin: 'harness' };
             let forkParentKey = ''; // VERIFY S5: the fork's copy of the parent's pin needs the parent's KEY below
+            let left = '';          // row B-8656 (主开发 r18415): …or, where its browser went along with the conversation begun in its window, or waits there for the first word to that one (r18454), that conversation by name: what a person had picked for it stays its own, and a fork of it has it as of any parent
             let pinOwed = null; // the B-f276 remainder, its read r2 (M3): the facts a create the held registry could not judge owes to its read
             try {
               const kp = require('./server/browser-keeper.js').keeper();
@@ -1966,6 +1972,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               if (kp && integrationOn && typeof kp.taskGroupReadFor === 'function') { const rp = kp.taskGroupReadFor({ ...groupName, cwd, hostId: data.hostId || null, initialGroupId: spawnGroups[0] || null, initialGroupIds: spawnGroups }); if (rp) await rp; }
               if (kp && integrationOn) {
                 forkParentKey = priorHolder ? (beside || prior) : (data.fork && be0) ? be0.priorKeyFor(data.forkedFromId || data.resumeId) : '';
+                if (!beside && be0 && typeof be0.leftRef === 'function') { left = be0.leftRef(data.fork ? data.forkedFromId || data.resumeId : resumeAsk); forkParentKey = left || forkParentKey; }
                 // 主开发 r15710: past the records' bound (startKeyOrder waited above), or where one does not read, a parent no store names is «not
                 // known» — the fork starts without its parent's profile, and is told (r15944: the journal, its first start's word, its card)
                 if (data.fork && be0 && !forkParentKey && !priorHolder && !data.browserProfileId && typeof be0.recordOrder === 'function' && be0.recordOrder(data.forkedFromId || data.resumeId).code) { console.warn(`[browser] ${id}: fork_profile_unread — the conversations' records were not all read when this conversation was forked: whether its parent has a browser profile is not known; it starts without one`); try { liveKeptStore()?.noteStartCode?.(bk.key, 'fork_profile_unread'); } catch { } }
@@ -1977,7 +1984,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                 // DOWNGRADE the ladder's own 'chosen' to that rung; then lane new-session-form — the two-column form (it sends
                 // `taskIds`) lists ONLY the profiles its groups admit, and a pick it sends is judged by the SAME verdict here
                 // (mayAttach over those groups), never added to the profile's "Who can use it" at create
-                const pinFacts = { explicit: data.browserProfileId || '', priorKey: prior, forkParentKey, taskGroupDefault, resume: !!(data.resume && data.resumeId), fork: !!data.fork || !!priorHolder };
+                const pinFacts = { explicit: data.browserProfileId || '', priorKey: prior, forkParentKey, taskGroupDefault, resume: !!(data.resume && data.resumeId), fork: !!data.fork || !!priorHolder || !!left, ...(left && !data.fork ? { own: true } : {}) };   // (`own`: that conversation itself, so its number of browsers is its own too)
                 const hint = data.spawnOriginHint && typeof data.spawnOriginHint === 'object' ? data.spawnOriginHint.browserProfile : null;
                 const formGroups = Array.isArray(data.taskIds) ? spawnGroups : null;
                 pin = kp.pinVerdictForCreate({ facts: pinFacts, hint, formGroups });
@@ -1996,10 +2003,11 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                 else if (pin.refused) console.warn(`[browser] ${id}: its pin was refused (${pin.refusedCode || 'refused'}) — starting ephemeral`);   // r13013 (1): found beside the two: never the refusal's words
               }
             } catch (e) { console.warn('[browser] pin ladder unavailable — ' + (e && e.message)); }
+            if (pin.profileId && pin.origin === 'chosen') spawnPicked = { kind: 'browser', id: pin.profileId, name: pin.label || '' };
             if (!be.variant && pin.profileId && pin.origin !== 'conversation') {
               // no key today (the switch is off): the ladder's pick at THIS instant is the witness (its date = the start)
               spawnPinWitness = { profileId: pin.profileId, origin: pin.origin, at: Date.now(), by: 'user' };
-            } else if (!be.variant && pin.profileId && (data.fork || priorHolder) && forkParentKey) {
+            } else if (!be.variant && pin.profileId && (data.fork || priorHolder || left) && forkParentKey) {
               // a keyless FORK: the copy the spawn would have made (the parent's row verbatim — never laundered)
               try { const pp = require('./server/browser-keeper.js').keeper()?.pinFor(forkParentKey); if (pp && pp.profileId) spawnPinWitness = { profileId: pp.profileId, origin: 'conversation', at: Number(pp.at) || 0, by: pp.by === 'agent' ? 'agent' : 'user' }; } catch { spawnPinWitness = null; }
             }
@@ -2035,7 +2043,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                 // identity verify r2 (2026-09-28): a REMOTE spawn's explicit pick never writes the conversation into "Who can use
                 // it" — a session on another machine never reaches this machine's browser (the pin itself stays a preference)
                 try { require('./server/browser-keeper.js').keeper()?.setPin(bk.key, pin.profileId, { origin: pin.origin, remote: !!data.hostId }); } catch { }
-              } else if (pin.profileId && (data.fork || priorHolder) && forkParentKey && forkParentKey !== bk.key && !pin.held) {
+              } else if (pin.profileId && (data.fork || priorHolder || left) && forkParentKey && forkParentKey !== bk.key && !pin.held) {
                 // VERIFY S5 (2026-09-26) MAJOR: a FORK's key is NEW and the 'conversation' rung above is the PARENT's pin —
                 // copied into the keeper under the fork's key (the parent's `by`/`at` verbatim: no laundering), else the
                 // fork's Session properties say "Pinned: work" while its bare commands open a temporary browser (the pin
@@ -2049,6 +2057,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               // (once — a conversation that has its stamp keeps it), never read live off the group afterwards
               try {
                 const kc = require('./server/browser-keeper.js').keeper();
+                if (left && !data.fork) kc?.copyLeftCap?.(left, bk.key);   // (row B-8656: …and the number of browsers that a person had set for it, before its group's is stamped)
                 if (kc && typeof kc.stampGroupCap === 'function') kc.stampGroupCap(bk.key, { ...groupName, cwd, hostId: data.hostId || null, initialGroupId: spawnGroups[0] || null, initialGroupIds: spawnGroups });
                 session._browserCap = kc && typeof kc.capOf === 'function' ? kc.capOf(bk.key) : null;
               } catch { session._browserCap = null; }
@@ -2060,7 +2069,9 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               // it is SAID rather than inferred later from orphaned dirs.
               if (priorHolder) {
                 browserKeyMod.noteBeside(resumeAsk, bk.key);
-                console.log(`[browser] ${id}: resuming ${resumeAsk.slice(0, 8)}, whose browser ${prior} is in use by session ${priorHolder} — ${beside ? `back on ${bk.key}, the one it was given beside it` : `minted ${bk.key} for this run`}; ${prior} stays that conversation's own and comes back at its next resume after that session has ended`);
+                if (left) { try { liveKeptStore()?.noteStartCode?.(bk.key, 'browser_went_along'); } catch { } }   // row B-8656 (主开发 r18454): an empty browser beside its own one, which goes along with the conversation begun behind it: told why, now. At the first word there this one is its own, and nobody would say it any more
+                const waits = require('./server/browser-goes-on.js').current().holderOf(prior) === resumeAsk;
+                console.log(`[browser] ${id}: resuming ${resumeAsk.slice(0, 8)}, whose browser ${prior} is in use by session ${priorHolder} — ${beside ? `back on ${bk.key}, the one it was given beside it` : `minted ${bk.key} for this run`}; ${waits ? `${prior} waits there for the first word to the conversation begun behind this one, and goes along with that one then: ${bk.key} is this conversation's own from there on. Where that session ends before it, ${prior} comes back at this one's next resume` : `${prior} stays that conversation's own and comes back at its next resume after that session has ended`}`);
               }
               if (bk.origin === 'resume-unknown') {
                 console.warn(`[browser] ${id}: resuming ${String(data.resumeId).slice(0, 8)} but no previous browser key was recorded — minted ${bk.key} (this conversation's earlier browser, if any, is not reused)`);
@@ -2074,7 +2085,8 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             const notKept = bk.origin === 'resume-unknown' && !!keptOrder && !!keptOrder.code && !keptOrder.kept;
             if (!be.variant && be.unanswered && !data.hostId && !priorHolder && !notKept) {
               let kq = null; try { kq = require('./server/browser-keeper.js').keeper(); } catch { }
-              browserKeyMod.oweKey(session, { key: bk.key, pin, pinOwed, parentKey: data.fork ? forkParentKey : '', keeper: kq });
+              browserKeyMod.oweKey(session, { key: bk.key, pin, pinOwed, parentKey: data.fork || left ? forkParentKey : '', keeper: kq });
+              try { if (kq && left && !data.fork) kq.copyLeftCap?.(left, bk.key, { land: false }); } catch { }
               try { if (kq) kq.stampGroupCap(bk.key, { ...groupName, cwd, hostId: data.hostId || null, initialGroupId: spawnGroups[0] || null, initialGroupIds: spawnGroups }); } catch { }   // the group's cap, as above
               if (bk.origin === 'resume-unknown' && keptOrder && keptOrder.code) { try { liveKeptStore()?.noteStartCode?.(bk.key, keptOrder.code); } catch { } }   // its first browser command finds a key, and asks nobody why there was none before
               console.log(`[browser] ${id}: its disk did not answer: ${bk.key} is kept for its first browser command${pin.profileId ? `, with profile ${pin.profileId}` : ''}`);
@@ -2216,6 +2228,8 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // …and all of it is the WINDOW'S (主开发 r17635): each conversation that its own program begins there is owed it anew. A restart is that window: of the conversation it showed (the run the restart names), or as nobody, whose new one has it from the first
           session._ticksHere = ticks.said ? TICKS.hereOf(session._ticked) : over ? over.ticksHere : (ended && ended.ticksHere && ended.ids.includes(String(data.resumeId)) && ended.ticksHere) || null;
           if (over && over.ticksHere) session._ticked = TICKS.nextOf(over.ticksHere);
+          // row B-8656 (主开发 r18328 a): …and a browser profile picked for this start goes along too, where the pick has put the conversation it opens on that profile's list, or it stood there (a new one has no id yet: no list names it, its Task Groups or everybody admit it)
+          if (spawnPicked && data.resume && data.resumeId && !data.fork && !data.hostId) { const is = require('./server/browser-keeper.js').keeper()?.conversationStands?.(spawnPicked.id, [String(data.resumeId)]); if (is && is[0].named) session._ticksHere = TICKS.hereWith(session._ticksHere, spawnPicked, String(data.resumeId)); }
           if (!ticks.said && !over && Array.isArray(data.taskIds) && (data._typedHere === true || !(data.resume && data.resumeId))) OPS.oldForm(session);   // (the form's create that says nothing of any tick: a page from before this release, which writes them itself; also one that became a Resume by a flag typed there. A start over a window's old program is no form's: it goes on with that window's own ticks and groups)
           if (data.autoResume !== undefined && data.autoResume !== null) session._autoResume = !!data.autoResume;
           session._cwdRecreated = cwdRecreated; // B-7812: prompt-context tells the agent once
@@ -2655,7 +2669,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // guards the parent) and a new session states nothing (its first
             // announced id is the one). Spread forward by every later write.
             // …and a key minted beside one in another live session's use (主开发 r15104 (c)) is decided for NO conversation: nothing binds it, at the comeback on it too (r15162).
-            browserKeyFor: (browserKeyMod.keyOf(session) && data.resume && data.resumeId && !data.fork) ? (spawnKeyBeside ? require('./server/browser-bindings.js').KEY_FOR_NONE : String(data.resumeId)) : undefined,
+            browserKeyFor: (browserKeyMod.keyOf(session) && data.resume && data.resumeId && !data.fork) ? (spawnKeyBeside ? require('./server/browser-bindings.js').KEY_FOR_NONE : session._browserWent && session._browserWent[0].waits ? session._browserWent[0].from : String(data.resumeId)) : undefined,   // (…or, where that browser waits for the first word: the one that has it till then, row B-8656)
             // B-f7ab verify r2: a keyless spawn's WITNESS of its pin ladder's pick (+ the group cap) at the start — the late
             // key restores exactly this, never the default the user has by then (browser-key.js; PURE lateDefaultPin)
             browserPinAtStart: (!session._browserKey && spawnPinWitness) ? spawnPinWitness : undefined,
@@ -2706,6 +2720,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // sentence is chosen by this rung) can say which rung this session
             // landed on without re-deriving it.
             browserKey: session._browserKey || undefined, browserKeyOwed: session._browserKeyOwed || undefined,   // (…Owed: row B-d63b)
+            browserWent: session._browserWent || undefined,   // (row B-8656: a browser that waits for the first word)
             browserVariant: session._browserVariant || undefined,
             browserProfileId: session._browserProfileId || undefined, // P1 §3.2.5: the pin + its origin survive a restart
             browserPinOrigin: session._browserPinOrigin || undefined,

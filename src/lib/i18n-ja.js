@@ -4941,6 +4941,13 @@ export default {
   "{what} is not given: VibeSpace cannot tell whether this conversation began in the window it was ticked for.": "{what}は渡していません：この会話が、チェックしたときに開いたウィンドウで始まったものか、VibeSpace には確認できません。",
   "{what} is not given: it was refused. This conversation may be left out of it.": "{what}は渡していません：拒否されました。この会話は対象から外されている可能性があります。",
   "{what} is not given: the list of who may use it is full. Make room in the Channels window, then press “Give it”.": "{what}は渡していません：使える相手の一覧がいっぱいです。チャンネルウィンドウで空きを作ってから、“渡す”を押してください。",
+  "Browser profile “{name}”": "ブラウザプロファイル“{name}”",
+  "{what} is not given: this conversation is older than the window it was picked for.": "{what}は渡していません：この会話は、選んだときのウィンドウより前のものです。",
+  "{what} is not given: VibeSpace cannot tell whether this conversation began in the window it was picked for.": "{what}は渡していません：この会話が、選んだときのウィンドウで始まったものか、VibeSpace には確認できません。",
+  "{what} is not given: the list of who may use it is full. Make room in the Agent browser panel, then press “Give it”.": "{what}は渡していません：使える相手の一覧がいっぱいです。「エージェントブラウザ」パネルで空きを作ってから、“渡す”を押してください。",
+  "Ticked or picked for this window": "このウィンドウ用にチェックまたは選んだもの",
+  "Ticked or picked for its window, not given: {n}": "ウィンドウ用にチェックまたは選び、まだ渡していないもの：{n}",
+  "the list of who may use it is full. Make room in the Agent browser panel, then press again": "使える相手の一覧がいっぱいです。「エージェントブラウザ」パネルで空きを作ってから、もう一度押してください",
   "{what} is not given: it is not there any more.": "{what}は渡していません：もう存在しません。",
   "{what} is not given: it could not be saved.": "{what}は渡していません：保存できませんでした。",
   "{what} is not given: VibeSpace was restarted at that moment.": "{what}は渡していません：ちょうどそのとき VibeSpace が再起動しました。",
@@ -8345,6 +8352,7 @@ export default {
   "replay::{i} of {n}": "{n} 件中 {i} 件目",
   "the conversation stopped using this browser": "会話がこのブラウザを使わなくなりました",
   "the conversation stopped": "会話が停止しました",
+  "its window went on with another conversation": "そのウィンドウは別の会話に移りました",   // row B-8656
   "the browser was stopped": "ブラウザが停止されました",
   "the browser was switched": "ブラウザが切り替えられました",
   "VibeSpace restarted": "VibeSpace が再起動しました",
@@ -8574,6 +8582,7 @@ export default {
   "denied": "拒否済み",
   "access removed": "アクセスが取り消されました",
   "the conversation ended before you answered": "回答する前に会話が終了しました",
+  "its window went on with another conversation before you answered": "回答する前に、そのウィンドウは別の会話に移りました",   // row B-8656
   "VibeSpace restarted before it was answered": "回答される前に VibeSpace が再起動しました",
   "running again": "再び実行中",
   "running again (resumed {time})": "再び実行中（{time} に再開）",
@@ -9184,7 +9193,9 @@ export default {
   "Allowed once — this sign-in went through; the policy stays: ask each time.": "1 回だけ許可しました — このログインは通りました。ポリシーは「毎回確認」のままです。", // lane passkey-ui
   "Not now — nothing was registered.": "今はしない — 何も登録されていません。", // lane passkey-ui
   "Allowed once — withdrawn by your later answer at {time}; nothing was registered with it.": "1 回だけ許可しました — {time} のあなたの後の回答で取り消されました。これで登録されたものはありません。", // lane passkey-browse-yourself r10
+  "Allowed once — not used before its window went on with another conversation; nothing was registered with it.": "1 回だけ許可しました — 使われる前に、そのウィンドウは別の会話に移りました。これで登録されたものはありません。",   // row B-8656
   "allowed once · withdrawn by your later answer at {time}": "1 回だけ許可 · {time} のあなたの後の回答で取り消し", // lane passkey-browse-yourself r10
+  "allowed once · not used before its window went on with another conversation": "1 回だけ許可 · 使われる前に、そのウィンドウは別の会話に移りました",   // row B-8656
   "Not now — this sign-in was refused; the policy stays: ask each time.": "今はしない — このログインは拒否されました。ポリシーは「毎回確認」のままです。", // lane passkey-ui
   "Expired — nobody answered in time; nothing was allowed.": "期限切れ — 時間内に回答がなく、何も許可されていません。", // lane passkey-ui
   "Withdrawn — the request ended before an answer; nothing was allowed.": "取り下げ — 回答前にリクエストが終了し、何も許可されていません。", // lane passkey-ui
@@ -9313,6 +9324,8 @@ export default {
   "Failed while {step}: {error}": "{step}中に失敗しました: {error}",
   "no reason was given": "理由は示されませんでした",
   "Rejected — the agent was told.": "却下しました——エージェントに伝えました。",
+  "Over — its window went on with another conversation before you answered.": "終了しました——回答する前に、そのウィンドウは別の会話に移りました。",   // row B-8656
+  "The conversation that asked is no longer in this window, so no agent was told.": "依頼した会話はもうこのウィンドウにないため、どのエージェントにも伝えていません。",   // row B-8656
   "Rejected — the agent is told the next time it opens {host}.": "却下しました——エージェントが次に {host} を開くときに伝わります。",
   "That card changed after it was shown — nothing ran; read it again": "このカードは表示された後に変わりました——何も実行していません。もう一度読んでください",
   "That proposal was already decided": "この提案はすでに決定済みです",
@@ -11658,6 +11671,7 @@ export default {
   "Not kept: its sign-ins end with it — VibeSpace had not finished reading its conversations' records when it was handed": "保持されません：サインインはこのブラウザと共に消えます — 渡されたとき、VibeSpace は会話の記録をまだ読み終えていませんでした",
   "Not started: VibeSpace had not finished reading its conversations' records, and here this browser cannot run without its kept folder — the conversation's next resume gets its own browser": "起動していません：VibeSpace は会話の記録をまだ読み終えておらず、ここではこのブラウザは保持フォルダなしでは動けません — 会話を次に再開すると、その会話自身のブラウザが使われます",
   "This project's browser rules (allowed sites and the like), if it has any, could not be read when this browser was prepared — they do not apply until the conversation is started again": "このブラウザの準備時に、このプロジェクトのブラウザルール（許可サイトなど、ある場合）を読めませんでした — 会話を再開始するまで適用されません",
+  "This browser is new and empty: the one this conversation had went along with the new conversation that began in its window": "これは新しい空のブラウザです。この会話が使っていたブラウザは、同じウィンドウで始まった新しい会話に移りました",   // row B-8656
   "A new browser: a conversation's record could not be read, so the browser this conversation had before, if it had one, was not found": "新しいブラウザです：会話の記録の一つを読めなかったため、この会話が以前使っていたブラウザは（あったとしても）見つかりませんでした",
   "Its parent's browser profile was not known when it was forked — choose it with «Agent browser profile…» if it should use it": "フォークしたとき、親の会話のブラウザプロファイルは分かっていませんでした — 使う場合は「エージェントブラウザのプロファイル…」で選んでください",
   "not measured since {ago}": "{ago}から未計測",

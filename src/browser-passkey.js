@@ -186,6 +186,7 @@ function refusedText(why, rpId) {
     case 'passkeys_unread': return `The passkeys of this browser could not be read right now, so no passkey was offered to ${rp} and none was registered — nothing was lost: VibeSpace reads them again by itself every few minutes. Do not register a new passkey or give up this account: try again in a few minutes (\`vibespace-browser passkey status\` says when they read).`;
     case 'rp-mismatch': return `The page asked for a passkey of ${rp}, which its own address may not use — refused.`;
     case 'withdrawn': return `The user took over the browser — your passkey request on ${rp} was withdrawn.`;
+    case 'left': return `The conversation before this one asked for the passkey on ${rp}; that request is over and the page was told it was not allowed. If you need it, press the page's button again.`;   // row B-8656
     case 'expired-waiting': return `The owner's permission to register a passkey on ${rp} ran out (its 10 minutes) while this registration waited its turn — nothing was registered and the page was told it was not allowed; ask again (\`vibespace-browser passkey register ${rp}\`), then press the page's button again.`; // r11
     case 'answered-again': return `While this registration on ${rp} waited its turn, the owner answered a newer card for it — that answer stands, so nothing was registered and the page was told it was not allowed; \`vibespace-browser passkey status\` says whether a registration is allowed now.`; // r10
     // lane passkey-sink: a kernel with `webauthn` — VibeSpace answers the ceremony itself
@@ -436,7 +437,7 @@ function passkeyCardWords(card, tIn) {
     const a = card.answer;
     outcome = a === 'always' ? t('Always allowed — the policy for this passkey is now: allow.')
       : a === 'never' ? t('Never — the policy for this passkey is now: never.')
-      : a === 'once' ? (reg ? (card.withdrawnAt ? t('Allowed once — withdrawn by your later answer at {time}; nothing was registered with it.', { time: clockOf(card.withdrawnAt) }) : t('Allowed once — the agent may register the passkey now (for 10 minutes).')) : t('Allowed once — this sign-in went through; the policy stays: ask each time.'))
+      : a === 'once' ? (reg ? (card.withdrawnBy === 'went-on' ? t('Allowed once — not used before its window went on with another conversation; nothing was registered with it.') : card.withdrawnAt ? t('Allowed once — withdrawn by your later answer at {time}; nothing was registered with it.', { time: clockOf(card.withdrawnAt) }) : t('Allowed once — the agent may register the passkey now (for 10 minutes).')) : t('Allowed once — this sign-in went through; the policy stays: ask each time.'))
       : (reg ? t('Not now — nothing was registered.') : t('Not now — this sign-in was refused; the policy stays: ask each time.'));
   } else if (card.state === 'expired') outcome = t('Expired — nobody answered in time; nothing was allowed.');
   else if (card.state === 'withdrawn') outcome = t('Withdrawn — the request ended before an answer; nothing was allowed.');

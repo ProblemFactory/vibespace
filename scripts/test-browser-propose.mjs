@@ -110,10 +110,12 @@ const deliver = {
   stashFor() { return { stored: true, why: null }; },
 };
 const hb = HB.create({ keeper, deliver, activeSessions: active, userTodos: todos, sessionKeyFor: (s) => sessionKeyFor(s), log: quiet });
-const broadcasts = [];
+const broadcasts = [], tells = [], notices = [];
+let clears = async () => ({ ok: true, cookies: 3, origins: [] });   // (⑧c: one site's stored login, cleared)
 const runner = PR.create({
   keeper, activeSessions: active, userTodos: todos, sessionKeyFor: (s) => sessionKeyFor(s),
-  feedCard: (session, block) => N.feedProposalCard(session, block), tell: (o) => hb.tellProposal(o), broadcast: (m) => broadcasts.push(m), log: quiet,
+  feedCard: (session, block, how) => N.feedProposalCard(session, block, how), tell: (o) => { tells.push(o); return hb.tellProposal(o); }, broadcast: (m) => broadcasts.push(m), log: quiet,
+  clearSite: (...a) => clears(...a), notice: (...a) => { notices.push(a); },
 });
 N.setProposalCardSource(({ session = null } = {}) => (session && session._browserKey ? runner.cardsFor(session._browserKey) : []));
 const app = express(); app.use(express.json());
@@ -237,6 +239,51 @@ console.log('— ⑧b a conversation\'s 50 cheap claims never evict ANOTHER conv
   ok(gateOf(eY) && eY.proposal.state === 'rejected' && eY.proposal.told === false && verdictOf(runner.cardsFor(sY._browserKey).some((c) => c.id === idY)), 'after 60 tier-1 claims by another conversation the untold rejection is still there: its card, the agent still to be told', eY && eY.proposal.state);
   const x = await j('GET', `/api/browser/proposals/${idY}`);
   ok(x.status === 200, '…and it can still be read (no 404)', x);
+}
+
+// ═══ ⑧c row B-8656: the conversation that asked is left ════════════════════════════════
+console.log('— ⑧c the conversation that asked is left in its window (a clear), and the browser goes on with the next one: a card nobody had answered is over, nobody is told of it, and the next one never meets it');
+{
+  const K1 = 'bk-0000a8a8', K2 = 'bk-0000b8b8', s1 = mkSession('sess-one', K1, 'Bank'), s2 = mkSession('sess-two', K2, 'Mail'), pS = keeper.createProfile({ label: 'Shared bank' }, { owner: { kind: 'instance', id: null } });
+  const sid = (k) => (k === K1 ? 'sess-one' : 'sess-two'), asks = (host, k = K1) => keeper.proposeSiteReset({ profileId: pS.id, host, browserKey: k, sessionId: sid(k) }), P = (id) => keeper.proposalEntry(id).proposal, item = (id) => todos.get(P(id).itemId), last = (k, id) => { const o = cardOps(sid(k), id).at(-1); return o && (o.message || { content: o.fields.content }).content[0]; };
+  const until = async (is) => { const end = Date.now() + 60000; while (!is() && Date.now() < end) await new Promise((z) => { setTimeout(z, 3); }); return !!is(); };
+  const open = asks('bank.example').entry.id, theirs = asks('bank.example', K2).entry.id;
+  const running = asks('shop.example').entry.id; let ends = null; clears = () => new Promise((z) => { ends = z; }); runner.approve(running, { shown: P(running).digest }); await until(() => !!ends);
+  const no = asks('news.example').entry.id; runner.reject(no); const claimed = (await j('POST', '/api/agent/browser/blocked', { url: 'https://wall.example/', why: 'captcha', tier: 2 }, as(s1))).json.claim.id;
+  ok(P(open).state === 'open' && item(open).status === 'open' && P(running).state === 'approved' && P(no).state === 'rejected' && P(claimed).state === 'unavailable' && last(K1, open).state === 'open', 'PREMISE: one that waits for an answer, one that runs, one that was turned down (the agent not told yet), one that offers nothing');
+  const early = keeper.conversationLeft(K1, { before: 5 }), n = keeper.conversationLeft(K1), atOnce = P(open).state; await until(() => item(open).status === 'done' && last(K1, open).state === 'over');   // (over at once; the card and the item are told behind the landing of that one write)
+  ok(early === 0 && n === 4 && atOnce === 'over' && item(open).status === 'done' && item(open).resolvedBy === 'went-on' && last(K1, open).state === 'over', 'the one that waited is over, its card in the chat says so, and the For-you item with it', { n, p: P(open), item: item(open).resolvedBy, card: last(K1, open) });
+  ok(runner.approve(open, { shown: P(open).digest }).code === 'proposal_state' && P(theirs).state === 'open' && item(theirs).status === 'open', 'a press of Approve on it is refused, and another conversation\'s card waits on', P(theirs).state);
+  const t0 = tells.length; ends({ ok: true, cookies: 2, origins: [] }); await until(() => P(running).state === 'done');
+  ok(P(running).outcome.told === 'left' && tells.length === t0, 'what the person had approved goes on to its end, and no agent is told: the next one never asked', { outcome: P(running).outcome, tells: tells.slice(t0) });
+  ok(runner.rejectionFor({ browserKey: K1, host: 'news.example' }) === null, 'the next one is not told that something it never asked for was turned down');
+  const again = asks('bank.example'), anew = await j('POST', '/api/agent/browser/blocked', { url: 'https://wall.example/', why: 'captcha', tier: 2 }, as(s1));
+  ok(!again.duplicate && again.entry.id !== open && !anew.json.duplicate && anew.json.claim.id !== claimed, 'and what it asks itself is a card of its own', { again: again.entry.id, anew: anew.json.claim && anew.json.claim.id });
+  // approved before the clear, and it fails behind it: nobody approves it again (`S`, `PRM`: a copy that does not ask the mark)
+  const others = [], said = (list, id) => list.filter((x) => x[0] === `browser-proposal-failed:${id}`);
+  const fails = async (host, S = SW, PRM = null, stays = false) => {
+    const by = PRM ? PRM.create({ keeper, activeSessions: active, userTodos: todos, sessionKeyFor: (s) => sessionKeyFor(s), log: quiet, notice: (...a) => { others.push(a); } }) : null;
+    try {
+      const id = asks(host).entry.id; let over = null; clears = () => new Promise((z) => { over = z; }); runner.approve(id, { shown: P(id).digest }); await until(() => !!over);
+      if (!stays) keeper.conversationLeft(K1); const runs = P(id).state; over({ ok: false, error: 'the browser did not answer' }); await until(() => P(id).state === 'failed'); const block = SW.proposalCardBlock(keeper.proposalEntry(id));
+      const press = ['approve', 'reject'].map((event) => S.proposalStep(P(id), { event, by: 'user', shown: P(id).digest }).ok); return Object.assign([runs, item(id).status, S.mayDecide(block), ...press, broadcasts.some((m) => m.type === 'browser-proposal-updated' && m.id === id && m.state === 'failed' && !!m.left === !stays)], { id });
+    } finally { by?.shutdown(); }
+  };
+  const swSrc = fs.readFileSync(path.join(REPO, 'src/browser-switch.js'), 'utf8'), prSrc = fs.readFileSync(path.join(REPO, 'src/server/browser-propose.js'), 'utf8'), LM = mutantCopies('bprop-left-fails', REPO);
+  const failed = await fails('lost.example'), asBefore = LM.load('src/browser-switch.js', editAnchor(editAnchor(swSrc, '  if (human && p.left) return refuse(', '  if (false) return refuse(', 'src/browser-switch.js'), "b.state === 'failed') && !b.left;", "b.state === 'failed');", 'src/browser-switch.js'), 'left-decides');
+  const reopens = LM.load('src/server/browser-propose.js', editAnchor(prSrc, "p.state === 'failed' && !p.left && it.status", "p.state === 'failed' && it.status", 'src/server/browser-propose.js'), 'left-reopens');
+  ok(same(failed, ['approved', 'done', false, false, false, true]), 'one that was approved before the clear and fails behind it: the page that pressed hears so, its item in For you stays answered, no button stands on its card, and neither press does anything', failed);
+  const red2 = await fails('lost2.example', asBefore), red3 = await fails('lost3.example', SW, reopens); ok(same(red2, ['approved', 'done', true, true, true, true]) && red3[1] === 'open', 'RED (the mark not asked by the step and the card; by the item): it can be approved again for a conversation that is gone from the window, and For you asks for that', { red2, red3 });
+  // …and the person hears of it, wherever it was pressed (a For-you row, a phone): its item stays answered, so nothing else would say it
+  const heard = said(notices, failed.id), silent = await fails('lost4.example', SW, LM.load('src/server/browser-propose.js', editAnchor(prSrc, '    lost(entry);\n', '', 'src/server/browser-propose.js'), 'left-silent')), here = await fails('here.example', SW, null, true);
+  ok(heard.length === 1 && heard[0][1] === "Clearing the site's login failed: the browser did not answer" && same(heard[0][2], { level: 'warn', i18n: { key: "Clearing the site's login failed: {error}", params: { error: 'the browser did not answer' } } }) && said(others, red3.id).length === 1 && said(others, silent.id).length === 0, 'every open page is told once that it failed, and why (RED, not told: nobody hears that the login still stands)', { heard, silent: said(others, silent.id) });
+  ok(same(here, ['approved', 'open', true, true, true, true]) && said(notices, here.id).length === 0, 'one whose conversation still stands is told as before: its item in For you asks again, and no notice', { here, said: said(notices, here.id) });
+  ok(fs.readFileSync(path.join(REPO, 'src/lib/browser-proposal-card.js'), 'utf8').includes("    if (m.state === 'failed' && m.left) pressed.delete(m.id);") && fs.readFileSync(path.join(REPO, 'src/server/mounts-plugins-wiring.js'), 'utf8').includes("notice: (key, text, o) => (typeof serverNotice === 'function' ? serverNotice(key, text, o) : 0),   // row B-8656"), 'WIRING: the hub tells it, and the page that pressed does not say it a second time');
+  // the window's list is the next one's by now: a later word on a card of the one before draws none there
+  const late = asks('late.example').entry.id; opsOf.get('sess-one').length = 0; s1._normalizer.messageIndex.delete(`sess-one:bp:${late}`); keeper.conversationLeft(K1); const drawn = cardOps('sess-one', late).length;
+  const placed = N.feedProposalCard(s1, SW.proposalCardBlock(keeper.proposalEntry(late))), red = cardOps('sess-one', late).length; ok(P(late).state === 'over' && drawn === 0 && placed === true && red === 1, 'a card that is not in the list is not laid into it by that (RED, as any other card is fed: it stands in the next one\'s chat)', { drawn, placed, red });
+  const bare = mutantCopies('bprop-left', REPO).load('src/browser-switch.js', editAnchor(editAnchor(fs.readFileSync(path.join(REPO, 'src/browser-switch.js'), 'utf8'), "  if (!p || p.left) return 'new';\n", "  if (!p) return 'new';\n", 'src/browser-switch.js'), "  if (!p || p.left) return 'new';   //", "  if (!p) return 'new';   //", 'src/browser-switch.js'), 'left-not-asked'), e = keeper.proposalEntry(claimed);
+  ok(SW.claimVerdict({ existing: e, tier: 2 }) === 'new' && bare.claimVerdict({ existing: e, tier: 2 }) === 'same' && SW.siteResetClaimVerdict({ existing: { proposal: { state: 'approved', left: 5 } } }) === 'new' && bare.siteResetClaimVerdict({ existing: { proposal: { state: 'approved', left: 5 } } }) === 'same', 'RED (its mark not asked): the next one\'s ask is answered with a card of the one before, which stands in no chat it can show');
 }
 
 // ═══ ⑨ a rebuild places the card ═══════════════════════════════════════════════

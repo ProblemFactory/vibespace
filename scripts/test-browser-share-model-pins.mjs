@@ -25,7 +25,7 @@ const ok = (c, n, extra) => { if (typeof n !== 'string') throw new TypeError('ok
 console.log('②a the fork\'s pin (wiring pin)');
 {
     const wsc = fs.readFileSync(path.join(REPO, 'src/ws-create.js'), 'utf8');
-    const COPY = /\(data\.fork \|\| priorHolder\) && forkParentKey && forkParentKey !== bk\.key(?: && !pin\.held)?\) \{[\s\S]{0,900}copyPin\(forkParentKey, bk\.key\)/;
+    const COPY = /\(data\.fork \|\| priorHolder \|\| left\) && forkParentKey && forkParentKey !== bk\.key(?: && !pin\.held)?\) \{[\s\S]{0,900}copyPin\(forkParentKey, bk\.key\)/;
     ok(COPY.test(wsc), 'WIRING PIN: ws-create copies the parent\'s pin onto a fork\'s new key on the fork branch — and the conversation\'s own onto a key minted beside one in another live session\'s use (主开发 r15104 (c))');
 }
 
@@ -66,8 +66,8 @@ console.log('②c a key in another live session\'s use (主开发 r15104 (c)): t
     const wsc = fs.readFileSync(path.join(REPO, 'src/ws-create.js'), 'utf8');
     const want = [/priorHolder = prior \? browserKeyMod\.heldByAnother\(activeSessions, prior, resumeAsk\) : null;\n\s*spawnKeyBeside = !!priorHolder;\n\s*beside = browserKeyMod\.besideOf\(activeSessions, resumeAsk, priorHolder\);/,
       /prior: beside \|\| prior, resume: !!\(data\.resume && data\.resumeId\), fork: !!data\.fork \|\| \(!!priorHolder && !beside\),\n\s*mint: browserKeyMod\.mintKey,/,
-      /forkParentKey = priorHolder \? \(beside \|\| prior\) : /, /if \(priorHolder\) \{\n\s*browserKeyMod\.noteBeside\(resumeAsk, bk\.key\);/, /\(spawnKeyBeside \? require\('\.\/server\/browser-bindings\.js'\)\.KEY_FOR_NONE : String\(data\.resumeId\)\)/,
-      /\} else if \(!be\.variant && pin\.profileId && \(data\.fork \|\| priorHolder\) && forkParentKey\) \{/];   // r15142 (4): the witness of a start with no key copies the same pin
+      /forkParentKey = priorHolder \? \(beside \|\| prior\) : /, /if \(priorHolder\) \{\n\s*browserKeyMod\.noteBeside\(resumeAsk, bk\.key\);/, /\(spawnKeyBeside \? require\('\.\/server\/browser-bindings\.js'\)\.KEY_FOR_NONE : session\._browserWent && session\._browserWent\[0\]\.waits \? session\._browserWent\[0\]\.from : String\(data\.resumeId\)\)/,
+      /\} else if \(!be\.variant && pin\.profileId && \(data\.fork \|\| priorHolder \|\| left\) && forkParentKey\) \{/];   // r15142 (4): the witness of a start with no key copies the same pin
     ok(want.every((re) => re.test(wsc)), 'WIRING PIN: ws-create asks it of the resume\'s own key, mints beside a held one through THE mint — once: a restart gets that key back — copies the pin from it (a start with no key: its witness) and writes the key as decided for no conversation', want.map((re) => re.test(wsc)));
 }
 

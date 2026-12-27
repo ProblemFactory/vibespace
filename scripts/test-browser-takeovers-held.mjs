@@ -125,6 +125,12 @@ for (const pl of placements) {
     const gate2 = codeOf(() => k.resolveFor({ browserKey: KEY_C }));
     ok(gate2.code === 'human_asked', `${pl.name}: …and the asked browser's page verb is refused human_asked again (the request is known)`, gate2);
     k.shutdown?.();
+    // row B-8656: the conversation that asked is left in its window while the file cannot be read: its request is over once it reads, and nobody else's
+    k._recordsLanded?.(); pl.place(file, good); const k3 = W.mk(), h3 = k3._takeoverHold || null, n3 = k3.conversationLeft(KEY_C), under = heldCode(codeOf(() => k3.takeoverRequest(id1)));
+    pl.lift(file); if (h3) await h3.again(); await until(() => !h3 || !h3.held());
+    const end3 = [k3.takeoverRequest(id1), k3.takeoverRequest(id2)].map((r) => r && [r.state, r.how]);
+    ok(under && n3 === 0 && JSON.stringify(end3) === '[["withdrawn","left"],["waiting",null]]', `${pl.name}: the conversation that asked is left in its window meanwhile: as the store reads, its request is over and the other one waits on`, { under, n3, end3 });
+    k3.shutdown?.();
   } else {
     await until(() => !hold || !hold.held());
     const copies = fs.readdirSync(W.data).filter((n) => n.startsWith('browser-takeovers.json.corrupt-'));

@@ -22,7 +22,10 @@
 //   ⑤ the route GET /api/browser/sessions in-process (by live session, by conversation through the bindings, by a key
 //      given, by profile, `session=` adds its actions, bad ids 400, an unknown conversation EMPTY);
 //   ⑥ the replay model (keys, the 1 s play that stops at the last action, the picks, the named empty states);
-//   ⑦ the words: en through the real module, zh + ja for every key in the dictionaries with the owner's words.
+//   ⑦ the words: en through the real module, zh + ja for every key in the dictionaries with the owner's words;
+//   ⑧ row B-8656 (主开发 r18328 b): a clear in the window, and the browser goes along to the new conversation — the one that was left shows what was
+//      done up to the clear (a step under way in that moment too), the new one what came after: in the lists, the cards and both routes; a hub that
+//      ended before the end was written finds it again. The real bindings and recorder; a red copy for each half.
 // ~2 s, port 0, scratch dirs only, no browser, no vendor call.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -87,7 +90,7 @@ console.log('— ① sessions: pairing, open, restart, the implicit ones, the ca
   // restart end + a start at boot
   const rs = BS.pairSessions({ markers: [m('start', 'bs-00000009', t0), m('end', 'bs-00000009', t0 + 3 * MIN, { reason: 'restart', count: 4, durationMs: 3 * MIN })], entries: [] });
   ok(rs[0].reason === 'restart' && rs[0].count === 4 && rs[0].open === false, 'an end written at boot says `restart` and keeps the count its marker carried');
-  ok(BS.markerFor({ phase: 'end', id: 'bs-00000001', browserKey: KA, at: 5, reason: 'weird' }).reason === 'stopped' && BS.END_REASONS.join() === 'released,dropped,stopped,switched,restart,left', 'an end reason is from the closed set (browse yourself: + left)');
+  ok(BS.markerFor({ phase: 'end', id: 'bs-00000001', browserKey: KA, at: 5, reason: 'weird' }).reason === 'stopped' && BS.END_REASONS.join() === 'released,dropped,stopped,switched,restart,left,went-on', 'an end reason is from the closed set (browse yourself: + left; row B-8656: + went-on)');
   // the keeper's stops: idle never ends a session
   ok(BS.endReasonFor({ kind: 'browser-stopped', why: 'idle' }) === null && BS.endReasonFor({ kind: 'browser-stopped', why: 'turn-idle' }) === null && BS.endReasonFor({ kind: 'browser-stopped', why: 'user' }) === 'stopped' && BS.endReasonFor({ kind: 'browser-stopped', why: 'switch' }) === 'switched' && BS.endReasonFor({ kind: 'detach' }) === 'released' && BS.endReasonFor({ kind: 'lease-dropped' }) === 'dropped' && BS.endReasonFor({ kind: 'attach' }) === null, 'IDLE is not an end (idle, turn-idle); a person\'s stop, a switch, a detach and a dropped lease are');
   // the chat's cards: this conversation's own key only
@@ -554,6 +557,75 @@ console.log('— ⑤ GET /api/browser/sessions');
   ok(gateOf(/if \(p\.startsWith\('\/api\/agent\/'\)\) return next\(\);/.test(auth)) && !fs.readFileSync(path.join(REPO, 'src/routes/browser.js'), 'utf8').includes('/api/agent/browser/sessions'), 'cookie only: the route is not under /api/agent/ (the only prefix the bearer tokens pass) and the agent routes got nothing new');
 }
 
+// ═══ ⑧ a clear in the window: whose part of the record is whose ═════════════════
+console.log('— ⑧ a clear: the browser goes along, and its record is split at that moment');
+{
+  const GO = require('../src/browser-goes-on.js'), GOES = require('../src/server/browser-goes-on.js'), Bd = require('../src/server/browser-bindings.js'), RT = require('../src/routes/browser-trace.js');
+  const recorderOf = (RR, w, onSession) => RR.create({ dataDir: w.DATA, homeDir: path.join(ROOT, 'home'), keeper: w.keeper, bridge: w.bridge, serverSetting: (k) => settings[k], broadcast: () => { }, log: quiet, now, sweepEveryMs: 0, onSession });
+  /** A clicks once, a second click is under way as the window is cleared, B clicks once. `fed` = the cards the window was given while it stood there, each with who stood in it */
+  const scene = async (name, { RR = R, GG = GOES, RTT = RT, PP = require('../src/server/browser-propose.js'), crash = false } = {}) => {
+    const w = world(name), s = { _browserKey: KA, claudeSessionId: 'conv-a', _letGoThreads: [] }, bindings = Bd.create({ dataDir: w.DATA, log: quiet }), fed = [];
+    const feed = (m) => { if (GO.inParts(GG.partsOf({ session: s, bindings }).parts, m.browserKey, m.at)) fed.push(`${s.claudeSessionId || (s._nobody.left ? 'nobody' : 'conv-a')}:${m.phase}`); };
+    bindings.record('conv-a', KA, { at: clock - DAY }); w.reg.leases.push({ profileId: P1, browserKey: KA, sessionId: 's-a' });
+    let tr = recorderOf(RR, w, feed); tr.install(); await tr.readRecord();
+    await w.emit({ kind: 'attach', browserKey: KA, profileId: P1, sessionId: 's-a' }); const tap = `s-a|${P1}`;
+    await click(w, tap, 'a1'); clock += MIN;
+    w.push(tap, { type: 'command', id: 'a2', action: 'click', params: { x: 7, y: 8 } }); clock += 10;
+    const at = clock, step = { key: KA, from: 'conv-a', to: 'conv-b', at };
+    s._nobody = { was: 'conv-a', since: at, left: false }; s.claudeSessionId = null;
+    if (!crash) tr.wentOn(KA, at);
+    s._nobody.left = true; s._letGoThreads = ['conv-a']; const between = GG.partsOf({ session: s, bindings });
+    s._browserWent = GO.withStep([], step); s.claudeSessionId = 'conv-b'; s._nobody = null; const early = GG.partsOf({ session: s, bindings });
+    bindings.goesOn([step]);
+    clock += 20; w.push(tap, { type: 'result', id: 'a2', action: 'click', data: {} }); clock += 500; w.push(tap, { type: 'frame', seq: 3, data: jpeg('a2a'), metadata: { deviceWidth: 800, deviceHeight: 600 } });
+    if (crash) { await tr.whenWritten(); tr.shutdown(); fed.length = 0; clock += MIN; tr = recorderOf(RR, w, feed); await tr.readRecord(); tr.wentOn(KA, at); }
+    else { clock += MIN; await click(w, tap, 'b1'); }
+    await tr.whenWritten();
+    const parts = (conversationId) => GG.partsOf({ conversationId, bindings }).parts, acts = (p) => tr.list({ parts: p }).map((e) => e.at <= at ? 'a' : 'b').join('');
+    RTT.setup({ keeper: w.keeper, trace: tr, activeSessions: new Map([['s-a', s]]), bindings });
+    const app = express(); app.use(RTT.router); const srv = http.createServer(app); servers.push(srv); await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+    const get = async (p) => (await fetch(`http://127.0.0.1:${srv.address().port}/api/browser/${p}`)).json();
+    const seen = async (q) => { const x = await get(`actions?${q}`), y = await get(`sessions?${q}`); return `${x.keyFrom}/${y.keyFrom} ${x.entries.map((e) => e.at <= at ? 'a' : 'b').join('')} ${y.sessions.map((z) => (z.startAt <= at ? 'A' : 'B') + (z.reason ? ':' + z.reason : '')).join()}`; };
+    const out = { at, fed: fed.join(), between, early, a: acts(parts('conv-a')), b: acts(parts('conv-b')), cardsA: tr.sessions({ parts: parts('conv-a') }).map((x) => `${x.reason}@${x.endAt - at}`).join(), cardsB: tr.sessions({ parts: parts('conv-b') }).map((x) => `${x.reason}`).join(),
+      window: await seen('sessionId=s-a'), left: await seen('conversation=conv-a'), next: await seen('conversation=conv-b'), whole: await seen(`browserKey=${KA}`),
+      chat: (c) => GG.partsOf({ conversationId: c, bindings }).parts.flatMap((p) => tr.chatCardsFor(p.key, p)).map((x) => x.phase + (x.reason ? ':' + x.reason : '')).join() };
+    { const began = new Map(tr.sessions({ browserKey: KA }).map((x) => [x.id, x.startAt])); out.steps = tr.list({ browserKey: KA }).map((e) => (began.get(e.browserSession) <= at ? 'A' : 'B')).join(''); }   // which session each step is in
+    out.chatA = out.chat('conv-a'); out.chatB = out.chat('conv-b'); delete out.chat;
+    out.whose = (await Promise.all(['sessionId=s-a', 'conversation=conv-a', 'conversation=conv-b', `browserKey=${KA}`].map((q) => get(`sessions?${q}`)))).map((y) => `${y.conversation}`).join();
+    { const two = (x) => (k) => (k === KA ? [{ id: x + '-before', at: at - 5 }, { id: x + '-after', at: at + 5 }] : []), src = PP.cardSource({ proposals: { cardsFor: two('ask') }, dialogs: { passkeyCards: two('key') }, bindings }), ids = (o) => src(o).map((c) => c.id).join();   // what a person was asked over this browser, once before the clear and once after it
+      out.asked = [ids({ conversationId: 'conv-a' }), ids({ conversationId: 'conv-b' }), ids({ session: s })].join(' / '); }
+    srv.close(); tr.shutdown(); return out;
+  };
+  const r = await scene('w-clear');
+  ok(r.a === 'aa' && r.b === 'b' && r.steps === 'AAB', 'the steps: the one that was left has its two, the step under way at the clear among them, and the new one what came after', r);
+  ok(r.cardsA === 'went-on@0' && r.cardsB === 'null', 'the browser\'s session ends at that very moment, saying why, and the next step opens one of the new conversation\'s own', r);
+  ok(r.chatA === 'start,end:went-on' && r.chatB === 'start', 'the cards drawn in each chat: the one before begins and ends there, the new one begins', r);
+  ok(r.fed === 'conv-a:start,conv-a:end,conv-b:start', 'the cards as they come: the end is told in the chat that was left, before the window lets it go', r);
+  ok(r.window === 'session/session b B' && r.next === 'session/session b B'.replaceAll('session', 'conversation') && r.left === 'conversation/conversation aa A:went-on', 'both routes: the window and the new conversation show what came after, the one that was left what was done till then', r);
+  ok(r.whole === 'given/given aab B,A:went-on', 'a browser asked for by its own key shows its whole record', r);
+  ok(r.whose === 'conv-b,conv-a,conv-b,null', 'the list says whose it is, so that the button of one of its sessions asks for the same conversation again; a browser asked for by its key names nobody', r);
+  ok(r.asked === 'ask-before,key-before / ask-after,key-after / ask-after,key-after', 'the cards a person was asked with: those of before the clear stand in the chat that was left, those of after it in the new one, none in both', r);
+  { const wires = fs.readFileSync(path.join(REPO, 'src/server/mounts-plugins-wiring.js'), 'utf8');
+    ok(wires.includes('N.setProposalCardSource(require(\'./browser-propose\').cardSource({ proposals: browserProposals, dialogs: browserDialogs, bindings: pBindings }));') && wires.includes('return partsOf({ session, conversationId, bindings }).parts.flatMap((p) => browserTrace.chatCardsFor(p.key, p));') && gateOf(/inParts\(partsOf\(\{ session: s, bindings \}\)\.parts, m\.browserKey, m\.at\)\) N\.feedBrowserCard\(s, cardOfMarker\(m\), how\)/.test(wires)), 'WIRING: the hub draws both kinds of cards by these parts, the ones of a chat built again and the ones that come while its window is open'); }
+  ok(r.between.parts.length === 1 && r.between.parts[0].from === r.at && r.early.parts.length === 1 && r.early.parts[0].from === r.at && r.early.parts[0].until === null, 'while nobody stands in the window, and while the bindings do not name the new one yet, its record begins at the clear', r);
+  const c = await scene('w-clear-crash', { crash: true });
+  ok(c.cardsA === 'went-on@0' && c.cardsB === '' && c.fed === '' && c.a === 'aa', 'a hub that ended before it wrote that end: the next start finds the browser\'s session open and ends it at the clear, with no card in the chat of the new one', c);
+  const copy = async (rel, from, to, tag, as) => scene(`w-clear-${tag}`, { [as]: M.load(rel, editAnchor(fs.readFileSync(path.join(REPO, rel), 'utf8'), from, to, rel), tag) });
+  const TR = 'src/server/browser-trace.js', GR = 'src/server/browser-goes-on.js', RR_ = 'src/routes/browser-trace.js';
+  const r1 = await copy(TR, "=== key) { endSession({ browserKey: o.browserKey,", "=== key && false) { endSession({ browserKey: o.browserKey,", 'no-end', 'RR');
+  ok(r1.cardsA === 'null@' + -r1.at && r1.cardsB === '' && r1.chatB === '', 'RED (a recorder that does not hear it): the session goes on, and what the new one does is told in the chat that was left', r1);
+  const r2 = await copy(TR, 'if (g && at <= g.until) return g;', '', 'under-way', 'RR');
+  ok(r2.steps === 'ABB', 'RED (a step under way counted as the next one\'s): it opens a session before the new conversation did anything', r2);
+  const r3 = await copy(GR, "parts = bindings.spansOf(cid); else", "parts = bindings.spansOf(cid).map((p) => ({ ...p, from: 0, until: null })); else", 'whole', 'GG');
+  ok(r3.a === 'aab' && r3.b === 'aab' && r3.chatB === 'start,end:went-on,start', 'RED (the parts without their times): each of the two shows all of it', r3);
+  const r5 = await copy('src/server/browser-propose.js', '.filter((c) => GO.inParts([p], p.key, Number(c.at) || 0))', '', 'all-cards', 'PP');
+  ok(r5.asked.startsWith('ask-before,ask-after,key-before,key-after / '), 'RED (the cards of a browser without the times of the parts): each chat shows what the other one was asked', r5);
+  const r6 = await copy(RR_, 'keyFrom, conversation: whose, sessions: list', 'keyFrom, sessions: list', 'nobody-s', 'RTT');
+  ok(r6.whose === 'undefined,undefined,undefined,undefined', 'RED (a list that does not say whose it is): the button could only ask by the browser', r6);
+  const r4 = await copy(RR_, 'of: { parts, sessionId: by }', 'of: { browserKey: key, sessionId: by }', 'by-key', 'RTT');
+  ok(r4.window === 'session/session aab B,A:went-on' && r4.left === 'conversation/conversation aab B,A:went-on', 'RED (routes that ask by the browser alone): the window shows the steps of the conversation it was cleared of', r4);
+}
+
 // ═══ ⑥ the replay model ═══════════════════════════════════════════════════════
 console.log('— ⑥ the replay model');
 {
@@ -589,7 +661,7 @@ console.log('— ⑦ the words (en through the module; zh + ja in the dictionari
   ok(W.sizeText(1024 * MB) === '1 GB' && W.sizeText(64 * MB) === '64 MB' && W.sizeText(1536 * MB) === '1.5 GB', 'sizes: 1 GB · 64 MB · 1.5 GB');
   ok(gateOf(/^Browser session started · work · /.test(W.startCardText({ label: 'work', at: Date.now() }))) && verdictOf(/^Browser session started · a browser of its own · /.test(W.startCardText({ at: Date.now() }))), 'the start card: "Browser session started · {profile} · {time}", an ephemeral one "a browser of its own"');
   // the end card says WHY it ended (the naive-user verifier, 2026-09-28), one word per END_REASONS entry; Replay only with actions
-  const REASONS = { released: 'the conversation stopped using this browser', dropped: 'the conversation stopped', stopped: 'the browser was stopped', switched: 'the browser was switched', restart: 'VibeSpace restarted', left: 'you closed your browsing window' };
+  const REASONS = { released: 'the conversation stopped using this browser', dropped: 'the conversation stopped', stopped: 'the browser was stopped', switched: 'the browser was switched', restart: 'VibeSpace restarted', left: 'you closed your browsing window', 'went-on': 'its window went on with another conversation' };
   ok(gateOf(BS.END_REASONS.every((r) => W.endReasonText(r) === REASONS[r])) && Object.keys(REASONS).length === BS.END_REASONS.length && W.endReasonText('zz') === '' && W.endCardText({ durationMs: 125000, count: 4, reason: 'switched' }) === 'Browser session ended · 2 min · 4 actions · the browser was switched',
     'the end card names why the session ended — every reason of the closed set has its words, an unknown one says nothing');
   ok(W.endCardReplays({ count: 3 }) === true && W.endCardReplays({ count: 0 }) === false && W.endCardReplays({}) === false, 'an end card offers Replay only when the agent acted (a 0-action replay could only say "the agent did not act")');

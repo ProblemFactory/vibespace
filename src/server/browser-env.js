@@ -138,6 +138,7 @@ const { createBrowserFacts, dirIdentity, makeBrowserTmpDir } = require('../brows
 const { renameSyncedAsync } = require('../fd-close.js');
 const LINE = require('./browser-env-line.js');   // row B-f36a: one line a conversation, the steps on the disk and their bound, the look into a project's folder
 const browserBindings = require('./browser-bindings.js');
+const GO = require('../browser-goes-on.js');   // row B-8656 (PURE): how a start names a conversation whose browser went along
 const KB = require('../browser-kept.js');
 
 /** tmp+rename, like every other store in this tree. A bare writeFileSync here
@@ -991,8 +992,8 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
       let names = []; try { names = await fs.promises.readdir(dir); } catch { continue; }
       for (const name of names) {
         const p = path.join(dir, name), left = LEFT_ASIDE.exec(name), cut = !left && !isDir && CUT_SHORT.test(name);
-        // what a hub that ended in the middle of a removal left: judged then, moved aside, never emptied (this sweep's, the kept store's); or in the middle of a write (its temp, by its own age)
-        if (left || cut) { let from = left ? Number(left[1]) : NaN; if (cut) { try { from = (await fs.promises.lstat(p)).mtimeMs; } catch { /* gone */ } } if (sweptAt - from >= graceMs) { try { await fs.promises.rm(p, { recursive: true, force: true }); tally.swept++; } catch (e) { notGone(e); } } continue; }
+        // what a hub that ended in the middle of a removal left: judged then, moved aside, never emptied (this sweep's, the kept store's); or in the middle of a write (its temp, by its own age: at zero where the file says the same millisecond, as in isYoung)
+        if (left || cut) { let from = left ? Number(left[1]) : NaN; if (cut) { try { from = (await fs.promises.lstat(p)).mtimeMs; } catch { /* gone */ } } if (Math.max(0, sweptAt - from) >= graceMs) { try { await fs.promises.rm(p, { recursive: true, force: true }); tally.swept++; } catch (e) { notGone(e); } } continue; }
         // `.cwd` is the C rung's sidecar (r4) — swept with its link, or it is
         // one more thing under data/ that nothing owns.
         // A child's config (`<key>.<n>.json`, rung D's sub-agent) is OWNED by its
@@ -1144,12 +1145,25 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
     if (typeof keptReady === 'function') { try { const r = await keptReady(); if (r && r.done === false) code = r.code || 'kept_reconcile_unfinished'; } catch { code = 'kept_reconcile_unfinished'; } }
     const read = await recordsRead;
     let prior = id ? priorKeyFor(id) : '';
-    if (!code && id && !prior) {
+    const went = !code && id && !prior ? wentAlong(id) : null;
+    if (went) ({ code, what, done: kept } = went);
+    else if (!code && id && !prior) {
       let o = recordOrder(id, { ended: !!(read && read.ended) });
       if (o.code && o.done) { const look = await records().look(from); prior = priorKeyFor(id); o = prior ? { done: true } : recordOrder(id, { ended: look.ended }); }
       if (o.code) { code = o.code; what = o.what; kept = o.done; }
     }
     return { prior, code, what, kept };
+  }
+  /** row B-8656: has the browser of this conversation gone along with one begun in its window (a clear), and has it none since → what the start of its new one is told (as `recordOrder` says it), or null */
+  function wentAlong(conversationId) {
+    let gone = false; try { gone = bindings.gaveAway(String(conversationId || '')); } catch { /* not read: nothing is known of it */ }
+    return gone ? { done: true, code: 'browser_went_along', what: 'the one it had went along with the conversation begun in its window' } : null;
+  }
+  /** …and what a person had picked for it stays its own (主开发 r18415): its next key gets that as a fork's gets its parent's → the name a start gives the keeper where a fork names its parent's key, or ''.
+   *  So it is while that browser still waits in the window for the first word to the next one, and only is about to go (主开发 r18454) */
+  function leftRef(conversationId) {
+    const id = String(conversationId || ''), waits = id ? require('./browser-goes-on.js').current().leaving(id) : null; if (!id || (!waits && priorKeyFor(id))) return '';
+    try { return waits || bindings.leftPick(id) ? GO.leftRef(id) : ''; } catch { return ''; /* not read: nothing is known of it */ }
   }
   /** may the record of this conversation (which no store names) be one that was not read? → { done: true }: no
    *  · { done: false, waiting, code, what }: one NOT READ YET may (`waiting`: a look is out inside its bound — a door that cannot wait asks
@@ -1179,12 +1193,13 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
     // implicit fork naming an id its key was not decided for) may not answer
     // for it here either.
     const id = String(conversationId);
-    const mine = records().read().rows.filter((r) => r.key && r.conversationId === id && r.bindableId === id && B.isBrowserKey(r.browserKey));
+    const gave = new Set(bindings.spansOf(id).filter((x) => x.until !== null).map((x) => x.key));   // row B-8656: a browser that went along with the conversation begun in its window is that one's, whatever an older record of this one says
+    const mine = records().read().rows.filter((r) => r.key && r.conversationId === id && r.bindableId === id && B.isBrowserKey(r.browserKey) && !gave.has(r.browserKey));
     return mine.length ? String(mine.sort((a, b) => (b.at || 0) - (a.at || 0))[0].browserKey) : '';
   }
 
   return {
-    envFor, checkFloor, floorState, repointPin, resolvedProfileDir, sweep, recordsRead: () => records().whole() /* r15710: the fill's end — the boot sweep waits for it */, priorKeyFor, startKeyOrder /* r3961 */, recordOrder, liveKeysFromMeta, keyNamed, bindings, childConfigFor,
+    envFor, checkFloor, floorState, repointPin, resolvedProfileDir, sweep, recordsRead: () => records().whole() /* r15710: the fill's end — the boot sweep waits for it */, priorKeyFor, startKeyOrder /* r3961 */, recordOrder, wentAlong, leftRef, liveKeysFromMeta, keyNamed, bindings, childConfigFor,
     // lane browser-resume (§3.9): is keeping on, and the keys the kept store names (the routes' adopt + the suites)
     keepOn: () => keeping(), keptKeys: () => keptKeySet(),
     // B-f7ab: the late key (src/server/browser-key.js) names WHY `envFor` gave nothing — this switch off, before it asks

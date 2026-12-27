@@ -38,7 +38,7 @@ const FIELDS = {
     _pendingEditor _inputAt _reattachAttempts _ladder _droppedLines _cwdRecreated _resumeSwept _resumeWarning _remoteState _metaUnread _vaultWait _remotePort _noticeThere _agentdSession
     _agentdCfgFile _agentPressAt _dialDeviceId _dialReversePort _bridgePort _bareRemote _sizeOwnerWs _childPid _childIdentity _restoreAgentTasks _sbSeen _codexThreadBaseline _captureReservedThreadId
     _codexPicking _codexCaptureEnded _ownWrapper _codexWitness _idThere _startAskedAt _openedThere _copyOwn _letGoThreads _letGoOlder _letGoAt _begunId _begunNot _birthBind _ticked _ticksHere _initialGroupId _initialGroupIds
-    _nobody _startGave _nextWaits _startAs _outOwed _outDone _startedByKey _pressedBy _purpose _picks _resumeSpawn _sawFirstId _recordClock _lateBurst _heldLate _peekStamp _streamingLabel _streamingKind
+    _browserWent _nobody _startGave _nextWaits _startAs _outOwed _outDone _startedByKey _pressedBy _purpose _picks _resumeSpawn _sawFirstId _recordClock _lateBurst _heldLate _peekStamp _streamingLabel _streamingKind
   `),
   run: words(`
     _accountId _authAtSpawn _billingHow _oatRoad _oatGen _oatFileGen _heldPoolMember _heldPoolOrigin _heldRestartAskedAt _heldLinkSaid _poolPick _poolFallback _poolFallbackDwell _apiKeySource _markProofStart
@@ -96,6 +96,7 @@ const NEXT = {
   _letGoThreads: ['anew', 'the id that was left, the newest last'],
   _letGoAt: ['anew', 'the moment it was left'],
   _letGoOlder: ['anew', 'whether the one that was left was older than the window'],
+  _browserWent: ['anew', "one step more, where a browser stands in the window: it goes along with the conversation begun here, from the first word to that one on (row B-8656, src/browser-goes-on.js). The browser's own fields are the run's, and stay"],
   // the turn's
   _carry: ['released', 'deliveries staged for the conversation that was left: put back to its queue, or its confirmation would mark them read and its key would follow the window'],
   // the conversation's: ended by name, never left running on the next one
@@ -151,7 +152,7 @@ const RECORD = {
   remotePort: '_remotePort', backend: 'backend', backendSessionId: 'backendSessionId', claudeSessionId: 'claudeSessionId', sourceKind: 'sourceKind', agentKind: 'agentKind', agentRole: 'agentRole',
   agentNickname: 'agentNickname', parentThreadId: 'parentThreadId', permissionMode: '_permissionMode', modeSaid: '_modeSaid', argsLeftOut: '_argsLeftOut', openedMode: '_openedMode', effort: '_effort', modelOrigin: '_modelOrigin',
   effortOrigin: '_effortOrigin', valuesNotKnown: '_valuesNotKnown', startedByKey: '_startedByKey', savedAtStart: '_savedAtStart', beforePlan: '_beforePlan', picks: '_picks', outputStyle: '_outputStyle', fileCheckpoints: '_fileCheckpointsFacts',
-  browserKey: '_browserKey', browserKeyOwed: '_browserKeyOwed', browserVariant: '_browserVariant', browserProfileId: '_browserProfileId', browserPinOrigin: '_browserPinOrigin', browserEnv: '_browserEnv', browserCap: '_browserCap',
+  browserWent: '_browserWent', browserKey: '_browserKey', browserKeyOwed: '_browserKeyOwed', browserVariant: '_browserVariant', browserProfileId: '_browserProfileId', browserPinOrigin: '_browserPinOrigin', browserEnv: '_browserEnv', browserCap: '_browserCap',
   browserProfileActive: '_browserProfileActive', worktree: '_worktree', worktreePath: '_worktreePath', modelLocked: '_modelLocked', lockedModel: '_lockedModel', lockedContext: '_lockedContext',
   spawnContext: '_spawnContext', settingsFileGoverns: '_settingsFileGoverns', agentToken: 'agentToken', taskId: '_initialGroupId', taskIds: '_initialGroupIds', startOwes: '_birthBind', ticked: '_ticked', ticksHere: '_ticksHere',
   begunNot: '_begunNot', begunId: '_begunId', openedThere: '_openedThere', copyOwn: '_copyOwn', toolPick: '_toolPick', accountId: '_accountId', billingHow: '_billingHow', oatRoad: '_oatRoad', oatGen: '_oatGen',
@@ -169,7 +170,7 @@ const RECORD_ONLY = {
   seenMarks: ['conversation', 'empty', 'what it was told, nine live fields in one (src/seen-marks.js): the next one is told its own, whole, once'],
   costKept: ['conversation', 'empty', "the sum it cost, a chat's alone"],
   mainAskedAt: ['conversation', 'empty', "since when its main program's questions wait (src/server/main-asks.js)"],
-  browserKeyFor: ['conversation', 'stays', 'FOR WHICH conversation the browser key was decided: left as it is, it is the fence that keeps the next one from being bound to that browser (src/server/browser-bindings.js)'],
+  browserKeyFor: ['conversation', 'anew', "FOR WHICH conversation the browser key was decided: the next one, where the browser goes along with it and somebody has spoken to it; else left as it is, the fence that keeps the next one from being bound to that browser (src/server/browser-bindings.js)"],
   browserPinAtStart: ['run', 'stays', "what the start's ladder picked for a run with no browser key yet"],
   orphanedAt: ['window', 'stays', 'when its socket was found with no window'], endedThere: ['window', 'stays', 'when its machine said that this run has ended'], readoptedAt: ['window', 'stays', 'when a window took it again'],
   stopReason: ['window', 'stays', "why the program ended, read off the ended window's record"], afterError: ['window', 'stays', "the end's own word"], deadFacts: ['window', 'stays', "the end's own facts"],

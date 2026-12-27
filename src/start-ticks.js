@@ -19,9 +19,12 @@
  *   brought back there, or not proven to have begun there     nothing: such a one is offered nothing by a next one's debt either
  * Both grants are ticked at the narrowest their store has (an account: drafts alone; a key: what that key opened), so «the narrower of the two» is whether it still stands. The tools are a setting: how the one before is
  * saved to run goes along by itself (src/stated-picks.js), narrowed or cleared, so the tick is spent with the first conversation that has them.
+ *
+ * A NAMED BROWSER PROFILE IS THE FOURTH (row B-8656, 主开发 r18328 a). No form ticks it: a person PICKS it for a conversation (its start, Session Properties, the card), and where that puts the conversation on the list of who may use
+ * the profile, or finds it there by name, the pick is noted here as the window's (`hereWith`), and goes along by the same four edges. A pick from before this release is noted nowhere: the next conversation is refused by name.
  */
 const i18nKey = (s) => s;   // extraction marker (scripts/i18n-extract.mjs): the page words a refusal through t()
-const KINDS = Object.freeze(['channel', 'key', 'tools']);
+const KINDS = Object.freeze(['channel', 'key', 'tools', 'browser']);
 const TICKS_MAX = 64, ID_MAX = 200, NAME_MAX = 120, OFFERED_MAX = 64, PICK_CHARS = 4000, HAD_MAX = 64;
 /** after a try the store could not take: the next one, and after the last of these none */
 const STEPS_MS = Object.freeze([5000, 30000, 120000, 600000]);
@@ -77,6 +80,12 @@ function hereBack(raw) {
   return rows.length ? { rows } : null;
 }
 const hereRow = (here, r) => ((here && here.rows) || []).find((x) => same(x, r)) || null;
+/** …ONE MORE, that a person picked in it and that `cid` has by that pick → the window's rows, or the same object: they have it, or take no more */
+function hereWith(here, r, cid) {
+  if (!rowOk(r) || !isId(cid)) return here || null;
+  const is = hereRow(here, r), rows = (here && here.rows) || []; if (is) return is.had.includes(cid) ? here : hereHad(here, r, cid);
+  return rows.length > TICKS_MAX ? here : { rows: [...rows, { ...bareRow(r), had: [cid] }] };
+}
 /** …taken back, or spent */
 const hereWithout = (here, r) => { const rows = ((here && here.rows) || []).filter((x) => !same(x, r)); return rows.length ? { rows } : null; };
 /** …conversation `cid` has it, or is OFFERED it (`is` 'offered': a person's No there, or a taking back after a Give, is one for the window, however long after its end; false: it has it no more, and nobody took it back). The tools are spent with
@@ -152,7 +161,7 @@ function shownOf(ticked, offered, { held = () => false, toolsOn = false } = {}) 
   return { owed, offered: offeredBack(offered).filter((x) => !owed.some((y) => same(x, y))).map((x) => ({ ...bare(x), why: x.why })) };
 }
 /** the journal's words: the kinds and how many, never a name or an id */
-const WORDS = Object.freeze({ channel: 'channel account(s)', key: 'automation key(s)', tools: 'choice of tools' });
+const WORDS = Object.freeze({ channel: 'channel account(s)', key: 'automation key(s)', tools: 'choice of tools', browser: 'browser profile(s)' });
 const countsOf = (rows) => KINDS.map((k) => [k, rows.filter((r) => r.kind === k).length]).filter(([, n]) => n).map(([k, n]) => `${n} ${WORDS[k]}`).join(', ');
 
-module.exports = { KINDS, TICKS_MAX, OFFERED_MAX, HAD_MAX, STEPS_MS, HELD_MS, WHYS, same, toolsRow, askedOf, tickedBack, owes, without, withRow, hereOf, hereBack, hereRow, hereWithout, hereHad, hereMoved, endsHere, nextOf, carriedOf, goesOn, beforeTick, SHOWN_IN_TERMINAL, verdictOf, afterTry, offerOf, offeredBack, offeredAfter, shownOf, countsOf };
+module.exports = { KINDS, TICKS_MAX, OFFERED_MAX, HAD_MAX, STEPS_MS, HELD_MS, WHYS, same, toolsRow, askedOf, tickedBack, owes, without, withRow, hereOf, hereBack, hereRow, hereWith, hereWithout, hereHad, hereMoved, endsHere, nextOf, carriedOf, goesOn, beforeTick, SHOWN_IN_TERMINAL, verdictOf, afterTry, offerOf, offeredBack, offeredAfter, shownOf, countsOf };

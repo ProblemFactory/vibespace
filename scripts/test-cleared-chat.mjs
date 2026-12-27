@@ -214,12 +214,14 @@ console.log('— ⑤ LINES THAT COME LATE');
 
 console.log('— ⑥ A START OF THE HUB');
 {
-  const starts = async (tag, { lock = true, answered = false, went = null, HUBS } = {}) => {
-    const c = await spoken(tag, HUBS ? { HUBS } : {}), X = cid('x'); c.s.cwd = CWD; c.w.pc.talk(X, { at: c.w.clk.now(), more: answered ? J({ type: 'assistant', message: { role: 'assistant' } }) + '\n' : '' }); if (went) c.w.parts.savePicks([{ key: 'claude:' + X, config: { model: 'haiku' } }]);
+  const starts = async (tag, { lock = true, answered = false, went = null, file = true, HUBS } = {}) => {
+    const c = await spoken(tag, HUBS ? { HUBS } : {}), X = cid('x'); c.s.cwd = CWD; if (file) c.w.pc.talk(X, { at: c.w.clk.now(), more: answered ? J({ type: 'assistant', message: { role: 'assistant' } }) + '\n' : '' }); if (went) c.w.parts.savePicks([{ key: 'claude:' + X, config: { model: 'haiku' } }]);
     const t = hubAgain(c.w, 'sess-1'); if (lock) t._lockSaidId = X; if (went) t._wentOn = { id: X, saved: true }; t._cliSaidId = null;
     await quietly(async () => { const p = SW.current().askAll(); await c.w.clk.pass(5000); await p; }); return { c, X, t, now: [idOf(t) === X, t._nextWaits === true, c.w.listed(X)] }; };
   const quiet = await starts('boot'), worked = await starts('boot-worked', { answered: true }), before = await starts('boot-before', { lock: false, went: true });
   ok(same(quiet.now, [true, true, []]) && same(worked.now, [true, false, ['Harbour', 'Lighthouse']]), 'cleared while no hub listened: its program\'s own lock says so, and the window takes the step now; whether it was spoken to its own file says', { quiet: quiet.now, worked: worked.now });
+  const blank = await starts('boot-blank', { file: false }), blankRed = await starts('boot-blank-red', { file: false, HUBS: cutOf(STAND, 'spoken: head ? head.answered : !(f && f.gone),', 'spoken: !head || head.answered,', 'no-file-is-a-word') });
+  ok(same(blank.now, [true, true, []]) && blankRed.now[1] === false, 'one that surely has no file yet has not a word in it: it waits for the first one (RED: it counts as spoken to, and is paid what is owed to a conversation that nobody can open)', { blank: blank.now, red: blankRed.now });
   ok(before.now[0] === true && (before.c.w.state().sessionConfigs['claude:' + before.X] || {}).model === 'haiku', 'cleared under the release before, whose record says so beside the id it held: the same step, once, and what was saved with the new one since stands', { now: before.now, saved: before.c.w.state().sessionConfigs['claude:' + before.X] });
   const line = quiet.c.store.cards({ conversationId: quiet.X })[0]; ok(!!line && line.record.before.id === quiet.c.A && line.record.before.name === 'The pier', 'and the line is kept for it too: its window begins with it', line || null);
   // A PRESS BEFORE THAT STEP IS TAKEN: the hub listens, and has it from the program's lock already, or from a late line, that it runs another one. `late`: how long before the press that line was read · `held`: another window holds that one

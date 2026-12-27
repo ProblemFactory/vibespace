@@ -19,7 +19,7 @@
  *       waiting ──take──▶ taken ──handback (explicit: the live view's Hand back, the queue's Done / Hand back)──▶ done
  *       taken ──release (a handback nobody chose: idle, the view closed, the browser stopped)──▶ waiting (it still stands)
  *       waiting ──done (the person's Done without taking over)──▶ done
- *       waiting | taken ──withdraw (the agent) / lease-gone (its lease ended)──▶ withdrawn
+ *       waiting | taken ──withdraw (the agent) / lease-gone (its lease ended) / left (its window went on with another conversation: row B-8656)──▶ withdrawn
  *     A closed request (done / withdrawn) never moves again; a new ask on that lease is a NEW request.
  *   · WHO MAY SEE IT (`seeVerdict`) — exactly the live view's rule: the owner (cookie) while the conversation still holds
  *     that browser (a lease on the named profile, or its own managed browser) — the live view's target needs the same; an
@@ -34,7 +34,7 @@ const HC = require('./hidden-chars.js'); // THE one set: the agent's words a per
 
 const STATES = Object.freeze(['waiting', 'taken', 'done', 'withdrawn']);
 const OPEN_STATES = Object.freeze(['waiting', 'taken']);
-const HOWS = Object.freeze(['take', 'handback', 'release', 'done', 'withdraw', 'lease-gone']);
+const HOWS = Object.freeze(['take', 'handback', 'release', 'done', 'withdraw', 'lease-gone', 'left']);
 /** THE BOUNDS: the agent's words (one line in a row), the tab's title and url, how many records the store keeps. */
 const LIMITS = Object.freeze({ textChars: 300, titleChars: 200, urlChars: 2048, openMax: 64, closedKept: 100 });
 /** How long ONE CLI verb waits for the human before it says so and ends (under the agent harness's own 2-min tool cap). */
@@ -127,7 +127,7 @@ function transition(rec, how, { at = 0, viewerId = null } = {}) {
     return { ok: true, rec: { ...rec, state: 'waiting', takenBy: null }, changed: true, from, to: 'waiting' };
   }
   if (how === 'handback' || how === 'done') return close('done');
-  return close('withdrawn'); // withdraw / lease-gone
+  return close('withdrawn'); // withdraw / lease-gone / left
 }
 
 /** WHO MAY SEE IT (the live view's own rule). viewer = {kind:'owner'} (the cookie) | {kind:'agent', browserKey} (a
@@ -206,7 +206,7 @@ function humanAskedRefusal(rec, { handles = [], now = 0, waitMs = WAIT_MS } = {}
 /** What the wait answers when the request is over: the next verb runs. */
 function endedLine(rec) {
   if (!rec) return 'the request is gone — your command runs now';
-  if (rec.state === 'withdrawn') return rec.how === 'lease-gone' ? `request ${rec.id} ended with your lease on this browser — your command runs now` : `request ${rec.id} was withdrawn — your command runs now`;
+  if (rec.state === 'withdrawn') return rec.how === 'lease-gone' ? `request ${rec.id} ended with your lease on this browser — your command runs now` : rec.how === 'left' ? `request ${rec.id} is over: the conversation that made it was left in its window — your command runs now` : `request ${rec.id} was withdrawn — your command runs now`;
   return `the person is done (request ${rec.id}${rec.how === 'done' ? ', marked done without taking over here' : ', handed back'}) — re-read the page first; your command runs now`;
 }
 /** The sentence the HANDBACK's delivery carries for the request it ends (src/server/browser-handback.js appends it). */
@@ -234,7 +234,7 @@ function itemOf(rec) {
   };
 }
 /** Who resolved the item, by how the request ended (src/lib/user-todos-row.js resolvedByText words them). */
-const resolvedByOf = (rec) => (!rec ? 'system' : rec.how === 'handback' ? 'handed-back' : rec.how === 'done' ? 'user' : rec.how === 'lease-gone' ? 'conversation-gone' : 'agent');
+const resolvedByOf = (rec) => (!rec ? 'system' : rec.how === 'handback' ? 'handed-back' : rec.how === 'done' ? 'user' : rec.how === 'lease-gone' ? 'conversation-gone' : rec.how === 'left' ? 'went-on' : 'agent');
 
 module.exports = {
   STATES, OPEN_STATES, HOWS, LIMITS, WAIT_MS, POLL_MS, ID_RE, ACTION_TYPE, CODE,

@@ -698,7 +698,7 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     try { deliverRef?.noteLoadGone?.(session); } catch { }   // r13238 (2): the frames that load held are given back now, once
     const left = giveBackLeft(wrapperMeta && typeof wrapperMeta === 'object' ? leftWaitingOf(wrapperMeta) : settle.torn ? { unread: 'it did not read whole' } : null);   // B-b79a: as above, before the note and what lets a conversation go: the words go back to the one this window is of now
     noteRun(activeSessions, id, session);   // 主开发 r15027: what this run had, for the respawn (or the restart) that names it
-    try { require('./window-standing.js').current().ended(id, session); } catch { }   // row B-0848: a conversation this window was not proven to have left is let go (behind the note, as above)
+    try { require('./window-standing.js').current().ended(id, session, { mayReturn: !!mayRunMark }); } catch { }   // row B-0848: a conversation this window was not proven to have left is let go (behind the note, as above)
     broadcastToSession(session, id, { type: 'exited', sessionId: id, reason: exitReason, detail: death?.detail, ...(facts.signal ? { signal: facts.signal } : {}), ...left, ...(byItself ? { ended: byItself } : {}), ...(over ? { over } : {}), ...(mayRunMark ? { mayRun: { pid: Number.isSafeInteger(mayRunMark.pid) && mayRunMark.pid > 0 ? mayRunMark.pid : null, why: mayRunMark.why === 'unread' ? 'unread' : 'no-birth', machine: session.hostName || session.host || null } } : {}) });
     try { require('./helper-asks').forget(session); } catch { } // lane S1 verify r1: a dead parent's helper asks wait for nobody — timers cleared, For-you items resolved
     try { require('./main-asks').forget(session); } catch { } // lane parked-ask-inbox: a dead conversation's own asks wait for nobody
@@ -1052,6 +1052,13 @@ function patchSessionMeta(sockName, patch, { owner = null } = {}) {
   p.then(() => { if (metaPatchChain.get(fp) === p) metaPatchChain.delete(fp); }, () => { if (metaPatchChain.get(fp) === p) metaPatchChain.delete(fp); });
   return p;
 }
+/** row B-8656: is what was last asked of that record still on its way: the record not read yet, that read unanswered, or its write queued or under way. Not where the disk refused the write: that one is kept and tried again, and is no answer
+ *  to wait for. A property of the one door, as writeSessionMeta's (src/server/browser-goes-on.js) */
+patchSessionMeta.waits = (sockName) => {
+  const fp = path.join(META_DIR, sockName + '.json'); if (waitingMeta.has(fp)) return true;
+  if (!pendingMeta.has(fp)) return stalledMeta.has(fp) && !keptMeta.has(fp);
+  let why = null; try { why = storeWriter().whyNotDurable(fp); } catch { } return !(why && why.why === 'failed');
+};
 // the fields a patch may carry WITHOUT the identity work a meta write does (the usage attribution, the browser binding): a
 // flag the person or the engine sets — it changes neither the conversation, the account nor the browser the record names
 const META_FLAG_KEYS = new Set(['autoResume', 'stoppedBy', 'waitedBack']);
@@ -1173,7 +1180,7 @@ function liveExtrasOf(sockName) {
   if (!s) return {};
   const pick = { host: s.host, hostName: s.hostName, keeperSid: s.keeperSid, dialDeviceId: s._dialDeviceId, bridgePort: s._bridgePort, dialReversePort: s._dialReversePort,
     modelLocked: s._modelLocked || undefined, lockedModel: s._lockedModel, lockedContext: s._lockedContext, spawnContext: s._spawnContext, agentToken: s.agentToken,
-    taskId: s._initialGroupId, taskIds: s._initialGroupIds && s._initialGroupIds.length ? s._initialGroupIds : undefined, letGoThreads: s._letGoThreads, letGoAt: s._letGoAt, letGoOlder: s._letGoOlder || undefined, startOwes: s._birthBind, begunNot: s._begunNot, begunId: s._begunId, openedThere: s._openedThere, copyOwn: s._copyOwn || undefined, ticked: s._ticked, ticksHere: s._ticksHere, nobody: s._nobody, nextWaits: s._nextWaits || undefined, outOwed: require('../window-standing.js').outOwedKept(s._outOwed) || undefined, outDone: s._outDone || undefined, startGave: s._startGave, startAs: s._startAs, accountId: s._accountId,
+    taskId: s._initialGroupId, taskIds: s._initialGroupIds && s._initialGroupIds.length ? s._initialGroupIds : undefined, letGoThreads: s._letGoThreads, letGoAt: s._letGoAt, letGoOlder: s._letGoOlder || undefined, startOwes: s._birthBind, begunNot: s._begunNot, begunId: s._begunId, openedThere: s._openedThere, copyOwn: s._copyOwn || undefined, ticked: s._ticked, ticksHere: s._ticksHere, nobody: s._nobody, nextWaits: s._nextWaits || undefined, outOwed: require('../window-standing.js').outOwedKept(s._outOwed) || undefined, outDone: s._outDone || undefined, browserWent: s._browserWent || undefined, startGave: s._startGave, startAs: s._startAs, accountId: s._accountId,
     billingHow: s._billingHow, oatRoad: s._oatRoad, oatGen: s._oatGen, heldPoolMember: s._heldPoolMember, poolPin: s._poolPin, worktree: s._worktree, worktreePath: s._worktreePath,
     valuesNotKnown: s._valuesNotKnown || undefined, wentOn: s._wentOn || undefined, argsLeftOut: s._argsLeftOut, modelLeft: s._modelLeft, startedByKey: s._startedByKey, savedAtStart: s._savedAtStart, beforePlan: s._beforePlan || undefined };   // r16359 / B-4492 / r15096 / B-a69b / B-4e07: what a restart of it reads
   return Object.fromEntries(Object.entries(pick).filter(([, v]) => v !== undefined && v !== null && v !== ''));
@@ -1367,7 +1374,8 @@ function writeSessionMeta(sockName, meta, { durable = false, sync = false, prev 
   // consumer) — that one is SAID once per (session, id), because the running
   // process keeps the browser it spawned with and nothing else would tell.
   // row B-d63b: …and the key a start owes its conversation (its disk did not answer) is bound the same; its folder's note goes with the browser it gets
-  try { const key = require('./browser-bindings.js').keyOfRecord(meta); if (key) { const b = browserBindings(); const sid = b.bindableIdOf(meta); if (sid) b.record(sid, key); else b.noteUnbound(meta, sockName); if (sid && meta.browserKey) keptNoteJoin(key, sid); } } catch (e) { console.warn('[browser] binding record failed: ' + (e && e.message)); }
+  // row B-8656: a key that goes along with the conversation begun in its window (`browserWent`) is moved behind this write, once it is on the disk, and its folder's note with it (src/server/browser-goes-on.js)
+  try { const key = require('./browser-bindings.js').keyOfRecord(meta); if (key) { const b = browserBindings(); if (!b.onItsWay(b.bindableIdOf(meta), key, meta.browserWent)) { const sid = b.bindableIdOf(meta); if (sid) b.record(sid, key); else b.noteUnbound(meta, sockName); if (sid && meta.browserKey) keptNoteJoin(key, sid); } } } catch (e) { console.warn('[browser] binding record failed: ' + (e && e.message)); }
   return done;
 }
 function deleteSessionMeta(sockName) {

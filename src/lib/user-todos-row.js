@@ -119,6 +119,7 @@ function resolvedByTextOf(by, t, item = null) {
   // lane passkey-browse-yourself r10: a passkey registration card's «Allow once» taken back by a later answer before it was used — read off the record's
   // FACT (browser-dialogs is the one writer of endedBy 'later-answer'), never a literal action id (test-architecture §78's ratchet)
   const pkEnd = item && item.resolvedFact && item.resolvedFact.endedBy === 'later-answer' ? Number(item.resolvedFact.endedAt) : 0;
+  if (item && item.resolvedFact && item.resolvedFact.endedBy === 'went-on') return t('allowed once · not used before its window went on with another conversation');   // row B-8656: an «Allow once» of a conversation that was left in its window
   if (pkEnd > 0) { const d = new Date(pkEnd); return t('allowed once · withdrawn by your later answer at {time}', { time: stampAt(d.getTime(), { words: true }) }); }
   if (by === 'agent') return t('by the agent');
   if (by === 'system') return t('automatically');
@@ -136,6 +137,7 @@ function resolvedByTextOf(by, t, item = null) {
   if (by === 'ask-over') return item && item.resolvedFact && item.resolvedFact.notKept ? '' : t('this request is over — the agent can ask again');   /* B-574d: an answer that was not saved: statusWords says it all */ // verify-r6 W2: a reopened ask that is over
   if (by === 'hidden') return ''; // r3: a hidden pointer's status word says it all (statusWords) — nothing was decided
   if (by === 'conversation-gone') return t('the conversation ended before you answered');
+  if (by === 'went-on') return t('its window went on with another conversation before you answered');   // row B-8656: a clear, say
   if (by === 'hub-restart') return t('VibeSpace restarted before it was answered'); // B-ebb7: a past hub life's sign-in ask (browser-dialogs' sweep)
   if (by === 'stored') return t('saved to the vault'); // lane vault-paste-request: a paste request answered by its paste
   if (by === 'delivered') return t('delivered') + heldDropTail(item, t); // r6: a held digest the owner released (Deliver) — r12: the part dropped before, said

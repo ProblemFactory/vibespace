@@ -455,7 +455,7 @@ console.log('⑨ 主开发 r6578: the locked card\'s own words, the action row i
 }
 {
   // (8) a word for every end a paste request can meet (its row's, and the store's own: withdrawn by the agent, the conversation gone, a restart, handed back)
-  const more = [['agent', W_('endAgent')], ['conversation-gone', 'the conversation ended before you answered'], ['hub-restart', 'VibeSpace restarted before it was answered'], ['handed-back', 'handed back']];
+  const more = [['agent', W_('endAgent')], ['conversation-gone', 'the conversation ended before you answered'], ['went-on', 'its window went on with another conversation before you answered'], ['hub-restart', 'VibeSpace restarted before it was answered'], ['handed-back', 'handed back']];
   for (const [end, word] of more) {
     const P = await page({ answers: () => readOf(pasteItem({ status: 'done', resolvedBy: end })) });
     ok(JSON.stringify(P.first()) === JSON.stringify(['note end', word]), `r6578 (8): closed «${end}» — its own word first («${word}»), never «Marked done»`, P.first());

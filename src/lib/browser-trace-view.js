@@ -551,7 +551,7 @@ export function createTraceTimeline(app, { sessionId, browserKey: ownKey = null,
   const listEl = el('div', 'browser-live-trace-list');
   const empty = el('div', 'browser-live-trace-empty chat-status-dim', '');
   root.append(sessBox, head, listEl, empty);
-  const st = { entries: [], ids: new Set(), scope: undefined, off: false, loading: false, error: null, record: null, known: false, seq: 0, sessions: [], ordinals: new Map(), browserKey: ownKey || null, lastSid: undefined, sessTimer: null, rows: new Map(), sessRows: new Map(), folds: new Map(), divs: new Map(), showFits: showFitsPref() };
+  const st = { entries: [], ids: new Set(), scope: undefined, off: false, loading: false, error: null, record: null, known: false, seq: 0, sessions: [], ordinals: new Map(), browserKey: ownKey || null, conversation: null, lastSid: undefined, sessTimer: null, rows: new Map(), sessRows: new Map(), folds: new Map(), divs: new Map(), showFits: showFitsPref() };
   function scopeQuery() { if (st.scope === undefined) return ''; return st.scope === null ? EPHEMERAL_SCOPE : String(st.scope); }
   const agentCount = () => st.entries.filter((e) => !isFitEntry(e)).length;
   const fitTotal = () => st.entries.reduce((n, e) => n + fitCount(e), 0);
@@ -639,7 +639,7 @@ export function createTraceTimeline(app, { sessionId, browserKey: ownKey = null,
       if (!r) {
         r = el('div', 'browser-live-session'); r.dataset.session = x.id;
         const txt = el('span', 'browser-live-session-text');
-        const b = btn(t('Replay'), () => app.openBrowserReplay?.({ browserKey: st.browserKey || x.browserKey || null, session: x.id }), 'browser-live-session-replay');
+        const b = btn(t('Replay'), () => app.openBrowserReplay?.({ browserKey: st.browserKey || x.browserKey || null, conversation: st.conversation, session: x.id }), 'browser-live-session-replay');
         b.title = t('Watch this browser session again, action by action');
         r.append(txt, b);
         st.sessRows.set(x.id, r);
@@ -669,7 +669,7 @@ export function createTraceTimeline(app, { sessionId, browserKey: ownKey = null,
     if (!r || r.error) return; // the actions still show; the list is an addition, its absence says nothing false
     noteTraceLimit(r.limit);
     st.sessions = Array.isArray(r.sessions) ? r.sessions : [];
-    st.browserKey = r.browserKey || st.browserKey;
+    st.browserKey = r.browserKey || st.browserKey; st.conversation = r.conversation || null;   // (whose list it is: the browser may have been another conversation's before, row B-8656)
     st.ordinals = sessionOrdinals(st.sessions);
     renderSessions(); renderList();
   }

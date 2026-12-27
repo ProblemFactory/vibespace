@@ -717,6 +717,33 @@
   "stops": "the switch: an unlanded first stamp is taken back, no switch"
  },
  {
+  "key": "browser-keeper · src/server/browser-keeper.js · create > giveConversation · commit()",
+  "verdict": "none",
+  "why": "local record; nothing asked there"
+ },
+ {
+  "key": "browser-keeper · src/server/browser-keeper.js · create > wentOn · save()",
+  "verdict": "none",
+  "why": "a told note; a start repeats"
+ },
+ {
+  "key": "browser-keeper · src/server/browser-keeper.js · create > copyLeftCap · commit()",
+  "verdict": "none",
+  "why": "its start waits for no disk"
+ },
+ {
+  "key": "browser-keeper · src/server/browser-keeper.js · create > copyLeftCap · commitSync()",
+  "verdict": "sync-last",
+  "why": "its act's last step: the release's own synchronous save"
+ },
+ {
+  "key": "browser-keeper · src/server/browser-keeper.js · create > conversationLeft · commit()",
+  "verdict": "rides",
+  "why": "the cards of what is over with the conversation that was left are shown once the record is on disk (主开发 r18415: no step of a clear waits for it)",
+  "crash": "a start says it again from the window's own step",
+  "readers": "memory answers them, and all is over there at once"
+ },
+ {
   "key": "browser-keeper · src/server/browser-keeper.js · create > remoteGone · commit()",
   "verdict": "none",
   "why": "local record; nothing asked there"
