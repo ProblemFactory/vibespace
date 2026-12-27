@@ -58,6 +58,11 @@ console.log('§1 PURE (src/history-at.js)');
   const absent = async (names) => (await HAT.placeAmong(names.split(' '), async (n) => HAT.placeOf(n === 'long' ? { lines: [], long: [{ line: 7 }] } : { lines: AT[n] }))).missing ?? 0, lack = [];
   for (const w of ['gone b old', 'gone gone late', 'b gone late', 'a b c', 'long late', 'late gone', 'long gone late', 'gone long late']) lack.push(await absent(w));
   ok(J(lack) === '[1,2,0,0,0,0,0,1]', 'how many of the topmost this file does not hold is said with the place (none where the first of them stands, nor behind one it could not judge): a copy that begins later than the window', lack);
+  // `gone` = each name was looked for and is in no line: above a cut that stops the trims for good, so it is never said behind a name nobody could look for, or judge (src/server/history-trim.js paged)
+  const whole = async (H, names) => J(await H.placeAmong(names.split(' '), async (n) => H.placeOf(n === 'long' ? { lines: [], long: [{ line: 7 }] } : n === 'unread' ? { unavailable: 'no-file' } : { lines: AT[n] })));
+  const SAYS = MC.load('src/history-at.js', anchored(read('src/history-at.js'), '...(top ? { gone: true } : {})', 'gone: true', 'always-gone'), 'always-gone'), goneOf = [], goneRed = [];
+  for (const w of ['gone', 'gone gone', 'long gone', 'gone long', 'unread', 'gone unread']) { goneOf.push(await whole(HAT, w)); goneRed.push((await whole(SAYS, w)).includes('gone')); }
+  ok(J(goneOf) === J(['{"unplaced":"none","gone":true}', '{"unplaced":"none","gone":true}', '{"unplaced":"unjudged"}', '{"unplaced":"none"}', '{"unplaced":"unread"}', '{"unplaced":"none"}']) && goneRed.every(Boolean), 'that none of a window\'s cards is in the file is said where each was looked for, and not where one could not be judged or read; RED (always said)', { goneOf, goneRed });
   ok(Object.keys(HAT).sort().join() === 'FLOOR_REWIND,HISTORY_AT,HISTORY_FLOOR,NAMES,anchorable,placeAmong,placeOf', `nothing of the road by record id is left in the file (主开发 r17789): ${Object.keys(HAT).join(', ')}`);
 }
 
@@ -240,7 +245,7 @@ try {
       `the paired road's answer passes on WITHOUT the machine's raw numbers (${JSON.stringify(dev && dev.gap)}) and with no mark — its road is closed (r9822 (e))`, dev);
     ok(!!devRed && !!devRed.gap && !!devRed.gap.fid && devRed.gap.fid.ino === 9191, `RED CONTROL (the strip left out): the machine's device and inode ride to the page (${JSON.stringify(devRed && devRed.gap && devRed.gap.fid)})`, devRed);
     const RTm = read('src/routes/sessions.js');
-    ok(/if \(fileQ && gap\.file && fileQ !== gap\.file\) return res\.json\(\{ refused: 'file-moved', file: gap\.file, tailStartLine: gap\.tailStartLine, totalLines: gap\.totalLines \}\);/.test(RTm)
+    ok(/if \(fileQ && gap\.file && fileQ !== gap\.file\) \{ paged\('moved'\); return res\.json\(\{ refused: 'file-moved', file: gap\.file, tailStartLine: gap\.tailStartLine, totalLines: gap\.totalLines \}\); \}/.test(RTm)
        && /mark: \(req\.query\.mark === '1' && !ref\.host && namesRecords\(ref\.backend\)\) \|\| !!fileQ \|\| pageAsk \}\);/.test(RTm) && /\.\.\.\(gap\.file \? \{ file: gap\.file \} : \{\}\), \.\.\.\(gap\.ceiling/.test(RTm),
       'the route: a line ask that carries another file\'s mark is refused BY NAME before any read (`file-moved`, with the present mark and start); every answer names it to a page that says it reads it (below); the page\'s scenes and reds are test-history-at-chrome\'s (K, T, D and its table)');
     ok(/    if \(pageAsk && fileQ && gap && gap\.file && fileQ !== gap\.file\) return res\.json\(\{ refused: 'file-moved', file: gap\.file \}\);\n    if \(pageAsk\) \{/.test(RTm),

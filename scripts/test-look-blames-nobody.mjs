@@ -172,8 +172,8 @@ try {
       M._setTranscriptPoolForTest({ call: (op, p, o) => new Promise((res, rej) => open.push({ op, look: !!(o && o.lane === 'look'), res, rej })) });
       const take = async (op, look) => { for (let i = 0; i < 200; i++) { const at = open.findIndex((x) => x.op === op && x.look === look); if (at >= 0) return open.splice(at, 1)[0]; await settle(); } throw new Error(`no ${op} was asked`); };
       const ask = (opts) => (M === CX ? realAsk : M.transcriptFoldsAsync)(fp, 'claude', Q, null, opts).then((v) => ({ v }), (e) => ({ e }));
-      try { return await steps({ take, ask, held: () => M._lookForTest().held.has(fp) }); }
-      finally { M._setTranscriptPoolForTest(M === CX ? pool : null); M._lookForTest().held.delete(fp); }
+      try { return await steps({ take, ask, held: () => M._lookForTest().held.has(fp), trial: () => M._lookForTest().trial.has(fp) }); }
+      finally { M._setTranscriptPoolForTest(M === CX ? pool : null); M._lookForTest().held.delete(fp); M._lookForTest().trial.delete(fp); }
     };
     const look2 = async (s) => { const p = s.ask({ background: true }); (await s.take('ready', true)).res(true); return { p, call: await s.take('folds', true) }; };
     const meanwhile = async (s) => { const l = await look2(s), per = s.ask(); (await s.take('folds', false)).res({ lines: [] }); await per; l.call.rej(DEAD()); await l.p; return s.held(); };
@@ -189,13 +189,24 @@ try {
     ok(m1 === false && J(f1) === J({ had: true, afterEio: true, afterAnswer: false }), `a person's read answered while the look was out leaves no hold; a read the storage failed lifts none, the next one answered does (${J(f1)})`, { m1, f1 });
     ok(waited.said && !waited.held && noThread.said && !noThread.held, 'a look that ran out its WAIT, or whose thread never came up, holds nothing: the file was never asked', { waited, noThread });
     const CXSRC = read('src/adapters/codex.js');
-    const DEAF = MC.load('src/adapters/codex.js', anchored(CXSRC, ' && !pool.inPlace && !out.answered) keepBounded(_lookHeld', ' && !pool.inPlace) keepBounded(_lookHeld', 'an answer met meanwhile not read'), 'deaf');
+    const DEAF = MC.load('src/adapters/codex.js', anchored(CXSRC, ' && !pool.inPlace && !out.answered) { late.silent', ' && !pool.inPlace) { late.silent', 'an answer met meanwhile not read'), 'deaf');
     const EASY = MC.load('src/adapters/codex.js', anchored(CXSRC, ' && !(e && STORAGE_FAIL_CODES.has(e.code))) readAnswered(fp);', ') readAnswered(fp);', 'a failed read counted as given'), 'easy');
     // a look that only the trim's rehearsal wants (`holds: false`; src/server/history-trim.js, 主开发 r18227) runs out its bound: the turn's end behind it looks all the same. It does not go into a file that is held either
-    const dry = async (s) => { const p = s.ask({ background: true, holds: false }); (await s.take('ready', true)).res(true); (await s.take('folds', true)).rej(DEAD()); const r = await p, free = !s.held(), l = await look2(s); l.call.rej(DEAD()); await l.p; const shut = await s.ask({ background: true, holds: false }); return { said: !!r.e, free, shut: shut.e && shut.e.code }; };
-    const HOLDS = MC.load('src/adapters/codex.js', anchored(CXSRC, 'finally { if (holds && late && fp', 'finally { if (late && fp', 'a rehearsal\'s look holds the file as any'), 'holds');   // stale-pins: kept — the red copy's own line, as it was before `holds`
-    const dry1 = await scene('/scratch/dry.jsonl', dry), dryRed = await scene('/scratch/dry.jsonl', async (s) => { const p = s.ask({ background: true, holds: false }); (await s.take('ready', true)).res(true); (await s.take('folds', true)).rej(DEAD()); await p; return s.held(); }, HOLDS);
-    ok(J(dry1) === J({ said: true, free: true, shut: 'look_held' }) && dryRed === true, 'a look that only a rehearsal wants holds no file for the turn\'s ends, and is sent into none that is held; RED (as any other): the file is held', { dry1, dryRed });
+    const trialLook = async (s, call) => { const p = s.ask({ background: true, holds: false }); (await s.take('ready', true)).res(true); call(await s.take('folds', true)); return (await p).e || null; }, dead = (c) => c.rej(DEAD());
+    const dry = async (s) => { const one = await trialLook(s, dead), free = !s.held(), l = await look2(s); l.call.rej(DEAD()); const end = (await l.p).e, shut = await s.ask({ background: true, holds: false }); return { silent: [one.silent, end.silent], free, held: s.held(), shut: shut.e && shut.e.code }; };
+    const HOLDS = MC.load('src/adapters/codex.js', anchored(CXSRC, 'keepBounded(holds ? _lookHeld : _trialHeld, fp', 'keepBounded(_lookHeld, fp', 'a rehearsal\'s look holds the file as any'), 'holds');
+    const dry1 = await scene('/scratch/dry.jsonl', dry), dryRed = await scene('/scratch/dry.jsonl', async (s) => { await trialLook(s, dead); return s.held(); }, HOLDS);
+    // …nor into one a TURN's END holds, which no rehearsal looked into before
+    const shutBy = async (s) => { const one = await look2(s); one.call.rej(DEAD()); await one.p; const p = s.ask({ background: true, holds: false }), up = s.take('ready', true).then((c) => { c.res(true); return true; }, () => false), sent = await up; if (sent) dead(await s.take('folds', true)); const r = await p; return [sent, r.e && r.e.code]; };
+    const APART = MC.load('src/adapters/codex.js', anchored(CXSRC, '(_lookHeld.has(fp) || (!holds', '((holds && _lookHeld.has(fp)) || (!holds', 'a rehearsal does not ask what a turn\'s end holds'), 'apart'), ends = [await scene('/scratch/ended.jsonl', shutBy), await scene('/scratch/ended.jsonl', shutBy, APART)];
+    ok(J(ends[0]) === '[false,"look_held"]' && ends[1][0] === true, 'a file that a turn\'s end met silent is not looked into for a rehearsal; RED (each asks its own memory): it is', ends);
+    ok(J(dry1) === J({ silent: [true, true], free: true, held: true, shut: 'look_held' }) && dryRed === true, 'a look that only a rehearsal wants holds no file for the turn\'s ends, and is sent into none that is held; either says that the file was silent. RED (as any other): the file is held', { dry1, dryRed });
+    // …and the next hour's is not sent into it: each would park one more thread there (主开发 r18274). A read of it that is answered lifts that, a person's or a turn's end's; one the storage failed does not
+    const next = async (s) => { const p = s.ask({ background: true, holds: false }), up = s.take('ready', true).then((c) => { c.res(true); return 'sent'; }, () => null); if (await up) dead(await s.take('folds', true)); const r = await p; return (await up) || (r.e && r.e.code) || 'answered'; };
+    const nights = async (s) => { await trialLook(s, dead); const two = [await next(s), await next(s)], one = s.ask(); (await s.take('folds', false)).rej(EIO()); await one; const failed = s.trial(), per = s.ask(); (await s.take('folds', false)).res({ lines: [] }); await per; const read = s.trial(); await trialLook(s, dead); const again = s.trial(), l = await look2(s); l.call.res({ lines: [] }); await l.p; return { two, failed, read, again, end: s.trial() }; };
+    const PARKS = MC.load('src/adapters/codex.js', anchored(CXSRC, ' || (!holds && _trialHeld.has(fp))', '', 'a rehearsal remembers no silent file'), 'parks');
+    const night = await scene('/scratch/night.jsonl', nights), nightRed = await scene('/scratch/night.jsonl', async (s) => { await trialLook(s, dead); return [await next(s), await next(s)]; }, PARKS);
+    ok(J(night) === J({ two: ['look_held', 'look_held'], failed: true, read: false, again: true, end: false }) && J(nightRed) === '["sent","sent"]', 'the rehearsals after it send none, till a read of that file was answered; RED (nobody remembers it): one more each hour', { night, nightRed });
     const m1Red = await scene('/scratch/meanwhile.jsonl', meanwhile, DEAF), f1Red = await scene('/scratch/failed.jsonl', failed, EASY);
     ok(m1Red === true && f1Red.had === true && f1Red.afterEio === false, `RED (the answer met meanwhile not read): the file is held though it had just answered; RED (a failed read counted as given): the look is sent into a failing storage again (${J(f1Red)})`, { m1Red, f1Red });
   }

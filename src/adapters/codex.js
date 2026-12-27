@@ -1568,8 +1568,9 @@ function poolRefusalNoted(e, fp, op) { const r = readerRefusal(e, fp, { ownCall:
 const LOOK_MS = 5000, LOOK_WAIT_MS = 30000;
 let lookMs = LOOK_MS;   // tests only (_lookForTest)
 const _lookHeld = new Map();   // fp → when its look ran out its bound (keepBounded)
+const _trialHeld = new Map();  // …and one that only a rehearsal wanted: it refuses those alone, till a read of that file is answered (readAnswered; no hour lifts it. 主开发 r18274: a silent storage was handed one more thread a file each hour)
 let _lookTurn = Promise.resolve(), _lookOut = null;   // the looks' own queue; the one look out: { fp, answered } — `answered`: a person's read of that file was, meanwhile
-const readAnswered = (fp) => { if (!fp) return; _lookHeld.delete(fp); if (_lookOut && _lookOut.fp === fp) _lookOut.answered = true; };
+const readAnswered = (fp) => { if (!fp) return; _lookHeld.delete(fp); _trialHeld.delete(fp); if (_lookOut && _lookOut.fp === fp) _lookOut.answered = true; };
 async function backgroundRead(op, payload, holds) {
   const before = _lookTurn;
   let done;
@@ -1577,12 +1578,12 @@ async function backgroundRead(op, payload, holds) {
   await before;
   try { return await lookOnce(op, payload, holds); } finally { _lookOut = null; done(); }
 }
-async function lookOnce(op, payload, holds = true) {   // `holds` false (`opts.holds`): one that only a rehearsal wants (src/server/history-trim.js). Where it runs out its bound, the next look at this file is sent all the same
+async function lookOnce(op, payload, holds = true) {   // `holds` false (`opts.holds`): one that only a rehearsal wants (src/server/history-trim.js). Where it runs out its bound, a turn's end may look at this file all the same; the next rehearsal may not (_trialHeld). The error of a look that ran it out says `silent`
   const fp = payload && payload.fp, pool = _transcriptPoolGet();
   const notSent = (code, words) => Object.assign(new Error(words), { code, background: true });
   if (!pool) throw notSent('look_no_pool', 'no transcript pool on this process — the look was not sent');
-  if (!pool.inPlace && (_lookHeld.has(fp) || fileStorageHung(fp))) throw notSent('look_held', 'a look at this transcript ran out its bound, or its storage is held as hung — not sent until a person\'s read of it was answered');
-  if (!pool.inPlace) await pool.call('ready', {}, { lane: 'look', timeoutMs: LOOK_WAIT_MS, waitMs: LOOK_WAIT_MS });   // no file named: a thread that never came up holds nobody's file
+  if (!pool.inPlace && (_lookHeld.has(fp) || (!holds && _trialHeld.has(fp)) || fileStorageHung(fp))) throw notSent('look_held', 'a look at this transcript ran out its bound, or its storage is held as hung — not sent until a person\'s read of it was answered');
+  if (!pool.inPlace) await pool.call('ready', {}, { lane: 'look', timeoutMs: LOOK_WAIT_MS, waitMs: LOOK_WAIT_MS }).catch((e) => { if (e && e.deadline === true) e.silent = true; throw e; });   // no file named: a thread that never came up holds nobody's file; but it is parked as well, and says so (`silent`)
   const out = _lookOut = { fp, answered: false };   // from here the file is read: what a person's read answered while the thread came up says nothing of a stall after it
   // every call of the look — its pages, and a long line's judge the driver asks — goes in ITS lane under ITS bound; once one ran it out
   // nothing more of this look is sent (its OWN deadline: the lane runs one call at a time; a wait that ran out says nothing of the file)
@@ -1592,8 +1593,8 @@ async function lookOnce(op, payload, holds = true) {   // `holds` false (`opts.h
     try { return await pool.call(what, p, { ...(o || {}), lane: 'look', timeoutMs: lookMs, waitMs: LOOK_WAIT_MS }); }
     catch (e) { if (e && e.deadline === true) late = e; throw e; }
   } };
-  try { return FOLDS.FOLD_OPS.has(op) ? await foldedCall(via, op, payload) : await via.call(op, payload); }
-  finally { if (holds && late && fp && !pool.inPlace && !out.answered) keepBounded(_lookHeld, fp, Date.now()); }
+  try { const r = FOLDS.FOLD_OPS.has(op) ? await foldedCall(via, op, payload) : await via.call(op, payload); _trialHeld.delete(fp); return r; }
+  finally { if (late && fp && !pool.inPlace && !out.answered) { late.silent = true; keepBounded(holds ? _lookHeld : _trialHeld, fp, Date.now()); } }
 }
 async function poolRead(op, payload, opts) {
   if (opts && opts.background === true) return backgroundRead(op, payload, opts.holds);
@@ -2999,7 +3000,7 @@ module.exports = { codexTranscriptIndex, transcriptPool: _transcriptPoolGet, kno
   pagedReadStats, codexParsesOnLoop, _setHistoryHeapMbForTest, _setWholePagesForTest, WHOLE_MAX_BYTES, WHOLE_MAX_RECORDS, codexHistoryMergedPagedAsync, mergedReadStats, unpackForRead, // B-f3f9
   _setTranscriptPoolForTest, // row B-422c's legs
   _partTurnForTest: () => _partTurn,   // what the part reads' queue holds: nothing
-  _lookForTest: ({ ms } = {}) => { if (ms !== undefined) lookMs = ms || LOOK_MS; return { held: _lookHeld, bound: lookMs }; },   // B-54e3 unit 4: the look's bound handed small (null restores), the files held
+  _lookForTest: ({ ms } = {}) => { if (ms !== undefined) lookMs = ms || LOOK_MS; return { held: _lookHeld, trial: _trialHeld, bound: lookMs }; },   // B-54e3 unit 4: the look's bound handed small (null restores), the files held, and those held for a rehearsal alone
   transcriptConvert, transcriptConvertAsync, convertCounted, transcriptSearch, transcriptSearchAsync, // E5 unit 1 (lane bl-chat-c): the search op, inert
   _passesForTest: (budget, every) => { if (budget !== undefined) passBudget = budget === null ? PASS_BUDGET : budget; if (every !== undefined) passEvery = every || null; return PASSES; }, _overForTest: () => OVER, _walksForTest: () => WALKS.n, LINE_BOUND, _setLineBoundForTest: (n) => { lineBound = n == null ? LINE_BOUND : n; }, _parsesForTest: () => PARSES,
   transcriptFolds, transcriptFoldsAsync, foldLineJudged, pagedOp, _foldsForTest: () => _folds, _setPageForTest, // E3 (lane lg-store-writes, 主开发 r7106): the folds

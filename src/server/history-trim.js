@@ -22,6 +22,8 @@
  *   for stand on their cards, or beside them, and the open pages are told them; a typed message may take its record's name; a list born here learns which file it is of; a card its file has no record of is counted as looked for
  *   once more. Of the list itself, its pile and its floor: nothing.
  *   IT SAYS WHAT A TRIM WOULD COME TO, and asks nobody for it: that the search index was handed a list's cards is taken as given, and of how many it was not so is said (`unsent`; a trim asks the index, and cuts later).
+ *   A FILE THAT DOES NOT ANSWER (主开发 r18274): a rehearsal is over at its first look that was not read, no rehearsal looks at that file again till a read of it was answered (src/adapters/codex.js lookOnce), and the second
+ *   such file in a row ends the hour's rehearsal: each parks a thread of the reader for as long as the storage is silent.
  * THE HOUR's LINE: one, in figures, naming no conversation: what the rehearsal found, what the trims did and what ended them, how many pages of older cards were asked for and how (`paged`, told by src/routes/sessions.js).
  * IT STOPS BY ITSELF, till the hub starts again (`quit`), cuts and rehearsals: a step that throws, one whose word a page did not hear, the third step within a day that holds the loop past HOLD_MS, a page above a cut
  *   that its file does not give. The rehearsal's own slow steps end the rehearsal alone, at the third conversation within a day that had one: nothing leaves a rehearsed list, so the same step would be slow each hour, and
@@ -48,6 +50,7 @@ const WORTH = 1048576;        // characters: a cut that lets less go is not wort
 const REST_MAX = 32;          // passes a conversation is left alone at most, after its file was read and nothing could go
 const HOUR = 60;              // of the census's minutes: one line an hour
 const BEGIN = 10;             // …and so many of them into the hour its rehearsal begins: what a start of the hub loads is loaded by then
+const SILENT_MOST = 2;        // files in a row that did not answer a rehearsal's look: the hour's is over
 const SLOW_MOST = 3, DAY_MS = 86400000;   // so many steps past HOLD_MS within a day are the last
 const AGAIN_MS = 60000, FORGOT_MS = 3600000;   // a page above a cut that was not given for a cause that may pass is a fault of the cut's when it is asked for again so much later, and is not given again; after an hour it is a new one
 
@@ -55,13 +58,14 @@ let deps = null, window = WINDOW;
 let inPass = null, stopped = false, portion = PORTION.first;
 const CLOCK = () => performance.now(), JOURNAL = (line) => { try { console.log(line); } catch { } };
 let clock = CLOCK, journal = JOURNAL;
-/** the figures of an hour: `slow` = steps past HOLD_MS · `turn` = the longest stretch the reading held the loop, beside the steps · `short` = what a cut stopped at above the part that is to stay, `stops` = what let nothing go: each by its word */
+/** the figures of an hour: `slow` = steps past HOLD_MS · `turn` = the longest stretch the reading held the loop, beside the steps · `short` = what a cut that let something go stopped at, above the part that is to stay, `stops` = what let nothing go: each by its word, a conversation in one of the two */
 const fresh = () => ({ passes: 0, trims: 0, steps: 0, cards: 0, longest: 0, slow: 0, turn: 0, stops: {}, short: {} });
 let st = fresh();
 const none = () => ({ asked: 0, late: 0, busy: 0, moved: 0, deeper: 0, bare: 0, refused: 0 });
 let minutes = 0, pages = none(), round = null, unreached = [];   // round: this hour's rehearsal, `left` = the conversations not asked yet; `unreached`: those of the hour before, the first ones of the next
 let off = null, still = false, slows = { cut: [], tried: [] }, slowMost = SLOW_MOST;   // `off` = no step any more, by its word; `still` = no rehearsal any more
 let dry = PORTION.first;      // the rehearsal's own portion, from one minute to the next: the trims' is not moved by it
+let silent = 0;               // files in a row that did not answer a rehearsal's look, over the hours
 /** sessions: when a rehearsed step of theirs was slow · when a page above their cut was not given, for a cause that may pass */
 let slowAt = new WeakMap(), faults = new WeakMap();
 /** what a list held when it was last weighed to its end, and what it had been fed by then: it is weighed again once twice what it was fed since could bring it over the mark (a card holds its record's words and names
@@ -237,21 +241,23 @@ async function trim(session, sid = null, trial = null) {
   /** its file was read, and nothing went: the word, and the list is left alone for a while */
   const toNoEnd = (word) => { if (trial) return word; const n = (rest ? rest.n : 0) + 1; resting.set(mm, { n, left: Math.min(2 ** (n - 1), REST_MAX) }); return word; };
   let stop = await upTo(mm, far(), goes), read = false, busy = false, r = { more: true };
-  const unread = () => r.said === 'not-read' || r.said === 'file-moved', looked = (trial && trial.looked) || new WeakSet();   // `looked`: a card is looked for once in one pass, in however many rounds
+  const unread = () => (r.silent ? 'not-read' : LINES.UNREAD.includes(r.said) ? r.said : null), looked = (trial && trial.looked) || new WeakSet();   // `looked`: a card is looked for once in one pass, in however many rounds
   for (let n = 0; stop && stop.why === 'not-in-file' && !looked.has(stop.card) && LINES.mayLearn(stop.card) && r.more && !unread() && n < LINE_ROUNDS; n++) {   // the card in the way was looked for: more lines move nothing
     if (trial && n) return 'unfinished';   // one asking a minute
     r = await LINES.linesLeft(session, over, { looked, holds: !trial });
-    if (r.said === 'busy') busy = true; else { read = true; if (trial) trial.read = true; }
+    if (r.said === 'busy') busy = true; else { read = true; if (trial) { trial.read = true; trial.silent = !!r.silent; trial.answered = heard(r); } }
     stop = goes() ? await upTo(mm, far(), goes) : null;
   }
   if (!stop) return 'changed';
+  if (trial && unread()) return unread();   // …and is not asked for the places either
   if (!stop.worth) {
-    if (stop.why) return busy ? 'busy' : read ? toNoEnd(unread() ? r.said : stop.why) : stop.why;   // busy: a turn's end is asking for these very lines. A minute later it has them
-    if (!trial && sent < mm.posOf(mm.messages.length)) SEARCH.noteLive(session);   // asked to send what it owes: a minute later it has
+    if (stop.why) return busy ? 'busy' : read ? toNoEnd(unread() || stop.why) : stop.why;   // busy: a turn's end is asking for these very lines. A minute later it has them
+    if (sent < mm.posOf(mm.messages.length)) SEARCH.noteLive(session);   // asked to send what it owes: a minute later it has
     return 'little';
   }
   if (trial) trial.read = true;
   const places = placesUpTo(mm, stop.end), found = await LINES.recordsAt(session, places.map((p) => p.id), over, { holds: !trial });
+  if (trial) { trial.silent = !!found.silent; trial.answered = trial.answered || heard(found); }
   if (!goes()) return 'changed';
   if (found.said) return toNoEnd(found.said);
   const known = places.map((p, i) => ({ ...p, ...found[i] })).filter((p) => p.said === undefined);
@@ -262,7 +268,7 @@ async function trim(session, sid = null, trial = null) {
   if (!done.steps) return done.why === 'changed' || done.why === 'unsent' ? done.why : toNoEnd(done.why);
   resting.delete(mm);
   st.trims++; st.steps += done.steps; st.cards += done.cards;
-  if (stop.why) add(st.short, stop.why);
+  if (!done.why && stop.why) add(st.short, stop.why);   // …its last refusal's word: pass
   for (const id of new Set([session.claudeSessionId, session.backendSessionId])) if (id) require('../session-store.js').trimFacts(String(id)).catch(() => { });   // the kept reading of what left goes with it
   SEARCH.noteLive(session);   // …and the search index's names of it, at its next flush
   journal(`[history-trim] ${sid || 'a conversation'}: its oldest ${done.cards} messages are read from its file from now on (${done.steps} steps, the longest ${Math.round(done.longest)} ms; ${mm.messages.length} stay)`);
@@ -271,9 +277,10 @@ async function trim(session, sid = null, trial = null) {
 }
 
 // ── THE REHEARSAL ──
-/** one conversation's: `past`, `rows`, `older` are the step's (src/server/history-floor.js cutHead); `asked` = it holds more than the mark, `read` = its file was read, `unsent` = the search index was not handed the cards that
+/** one conversation's: `past`, `rows`, `older` are the step's (src/server/history-floor.js cutHead); `asked` = it holds more than the mark, `read` = its file was asked, `silent` = and did not answer, `unsent` = the search index was not handed the cards that
  *  would go, `looked` = the cards looked for in its file in this rehearsal, which may take several minutes */
-const trialOf = (looked = null) => ({ past: 0, rows: null, older: null, looked, asked: false, read: false, unsent: false, steps: 0, cards: 0, longest: 0, slow: 0, chars: 0, beside: 0, besideChars: 0, short: null });
+const heard = (r) => !r.said || r.said === 'none-held' || r.said === 'file-moved';   // its file gave an answer
+const trialOf = (looked = null) => ({ past: 0, rows: null, older: null, looked, asked: false, read: false, answered: false, silent: false, unsent: false, steps: 0, cards: 0, longest: 0, slow: 0, chars: 0, beside: 0, besideChars: 0, short: null });
 /** …what would have gone, weighed, and what of it would stand beside the list → the word that ended it, as trim's */
 async function tried(mm, trial, done, short, goes) {
   const list = mm.messages, slice = slices(goes), had = mm.olderDues;
@@ -283,7 +290,7 @@ async function tried(mm, trial, done, short, goes) {
   for (const d of (trial.older || new Map()).values()) if (d.c.type === KEPT_CARD && !(had && had.has(d.id))) { trial.beside++; trial.besideChars += HW.recordWeight(d.c.card); if (!await slice()) return 'changed'; }
   return done.why;
 }
-const roundOf = () => ({ ...fresh(), left: [...new Set([...unreached.filter((sid) => deps.activeSessions.has(sid)), ...deps.activeSessions.keys()])], asked: 0, could: 0, unsent: 0, rested: 0, chars: 0, beside: 0, besideChars: 0, putOff: 0, looked: new Map() });
+const roundOf = () => ({ ...fresh(), left: [...new Set([...unreached.filter((sid) => deps.activeSessions.has(sid)), ...deps.activeSessions.keys()])], asked: 0, could: 0, unsent: 0, rested: 0, chars: 0, beside: 0, besideChars: 0, putOff: 0, ended: false, looked: new Map() });
 /** ONE MINUTE OF THE HOUR's REHEARSAL: the conversations one behind another, up to the first whose file was read. Somebody's load ends it, and so does a list with more cards to look for: the one it was at is asked anew a
  *  minute later. One that changed meanwhile, or whose turn's end asks for the very lines, is asked again behind the others */
 async function rehearse() {
@@ -302,14 +309,16 @@ async function rehearse() {
       const why = session ? await trim(session, sid, trial).catch(() => 'threw') : 'under';
       held();
       r.turn = Math.max(r.turn, turn.longest); r.longest = Math.max(r.longest, trial.longest); r.slow += trial.slow;
+      if (trial.slow) slowAt.set(session, clock());   // before any return: asked three times, it is one
+      silent = trial.silent ? silent + 1 : trial.answered ? 0 : silent;   // one whose file nobody read (it is held, or has no place to look) says nothing of the storage
+      r.ended = trial.silent && silent >= SILENT_MOST;
       if (why === 'changed' && loadBusy()) { r.putOff++; return; }
       if (why === 'unfinished') return;
       r.left.shift();
       if (why === 'changed' || why === 'busy') { r.left.push(sid); return; }
-      if (trial.slow) slowAt.set(session, clock());
       if (trial.asked) { r.asked++; if (trial.unsent) r.unsent++; }
-      if (trial.steps) { r.could++; for (const k of ['steps', 'cards', 'chars', 'beside', 'besideChars']) r[k] += trial[k]; if (trial.short) add(r.short, trial.short); }
-      if (why && (trial.asked || why === 'threw')) add(r.stops, why);
+      if (trial.steps) { r.could++; for (const k of ['steps', 'cards', 'chars', 'beside', 'besideChars']) r[k] += trial[k]; if (why || trial.short) add(r.short, why || trial.short); }
+      else if (why && (trial.asked || why === 'threw')) add(r.stops, why);
       if (trial.read) return;
     }
   } finally { dry = portion; portion = was; }
@@ -322,15 +331,15 @@ async function pass() {
     await yieldTurn();
     if (stopped || off || !isOn() || loadBusy()) break;
     begun();
-    const why = await trim(session, sid).catch(() => 'threw');
+    const cuts = st.trims, why = await trim(session, sid).catch(() => 'threw');
     held(); st.turn = Math.max(st.turn, turn.longest);
-    if (why && why !== 'under') add(st.stops, why);
+    if (why && why !== 'under') add(st.trims === cuts ? st.stops : st.short, why);
   }
 }
 
 /** A PAGE OF OLDER CARDS WAS ASKED FOR (src/routes/sessions.js, at its answer: the next one up, one read downward, a jump's), of this live conversation or of none. `how`: null = its file gave it · 'late' = by the short road,
- *  for the file was not read in time · 'busy' = the reader starts again, asked anew by the page · 'moved' = the line it named is another file's, asked anew by a card · 'deeper' = given, from below the topmost cards it
- *  named: this file has not those · 'bare' = given, but for the cards kept beside the list · 'refused' = the file could not be read · 'none' = the hub knows of no file, or of nothing above the list · 'lost' = the file has
+ *  for the file was not read in time · 'busy' = the reader starts again or has no turn free, asked anew by the page · 'moved' = the line it named is another file's, asked anew by a card · 'deeper' = given, from below the topmost cards it
+ *  named: this file has not those · 'bare' = given, but for the cards kept beside the list · 'refused' = the file could not be read (its storage did not answer, its machine did not) · 'none' = the hub knows of no file, or of nothing above the list · 'lost' = the file has
  *  none of the cards the page named, whatever let them go. Of two that are true of one page the first is said. ABOVE A CUT the last is a fault of the cut's; the two before it may pass (a storage that did not answer; a fork whose file is not written yet), and are one when the same
  *  conversation meets them again AGAIN_MS later with no page given in between */
 function paged(session, how = null) {
@@ -344,13 +353,17 @@ function paged(session, how = null) {
   const now = clock(), since = faults.has(session) ? now - faults.get(session) : FORGOT_MS;
   if (since >= FORGOT_MS) faults.set(session, now); else if (since >= AGAIN_MS) quit('page');
 }
-const PAGES = Object.freeze({ late: 'by the short road (their file was not read in time)', busy: 'while the reader was starting', moved: 'by a line of another file', deeper: 'whose topmost cards the file has not', bare: 'without the cards kept beside the list', refused: 'refused' });
+const PAGES = Object.freeze({ late: 'by the short road (their file was not read in time)', busy: 'while the reader was starting or busy', moved: 'by a line of another file', deeper: 'whose topmost cards the file has not', bare: 'without the cards kept beside the list', refused: 'refused' });
 const millions = (n) => `${Math.round(n / 104857.6) / 10} M`, ms1 = (n) => Math.round(n * 10) / 10;
-const said = (words) => Object.entries(words).sort((a, b) => b[1] - a[1]).map(([w, n]) => `${w} ${n}`).join(', ') || 'nothing';
+/** a word of `stops` or `short` as the line says it, for one who does not know the code; one that is not here is a refusal of the step's own (src/server/history-floor.js), said as it is */
+const WHY = Object.freeze({ 'other-machine': "another machine's conversation", 'no-record-ids': 'an agent whose records have no ids', 'rewind-out': 'a rewind on its way', 'page-without-the-word': 'open in a page of an older version', 'no-list': 'its messages are not loaded', 'no-stamp': 'where it begins in its file is not known', 'no-file': 'its file is not known',
+  'still-open': 'a message something still waits on', homeless: 'a message of an unknown kind', 'not-in-file': 'a message its file has no record of', 'no-row': 'a message from above the loaded part', 'unread-block': 'a message not read yet', 'other-line': 'a message that stands elsewhere in its file', 'not-read': 'its file was not read in time', 'look-held': 'its file did not answer before, and is not asked again until a read of it was answered', 'file-moved': 'its file was replaced',
+  'no-place': 'no place to begin the list at', little: 'too little would go', busy: 'the end of a turn asks for the same lines', slow: 'a step was slow and none smaller could be made', unsent: 'the search index has not its messages yet', resting: 'tried in vain a while ago', changed: 'it changed meanwhile', threw: 'an error' });
+const said = (words) => Object.entries(words).sort((a, b) => b[1] - a[1]).map(([w, n]) => `${WHY[w] || w} (${n})`).join(', ') || 'nothing';
 /** THE HOUR's LINE (M = 2^20 characters), or null: nothing to say. No conversation is named in it */
 function hourLine() {
-  const out = [], r = round, steps = (t) => `${t.steps} steps, the longest ${ms1(t.longest)} ms, ${t.slow} past ${HOLD_MS}; the longest turn of the reading ${ms1(t.turn)} ms`;
-  if (r && (r.asked || r.rested || r.putOff || Object.keys(r.stops).length)) out.push(`rehearsed, nothing was let go: ${r.asked} conversations hold more than ${millions(window.trimAt)}, ${r.could} could be cut: ${r.cards} messages, ${millions(r.chars)}, in ${steps(r)}; ${r.beside} of the cards (${millions(r.besideChars)}) would stand beside the lists;${r.unsent ? ` of ${r.unsent} the search index has first to be handed the cards;` : ''} cut less far for: ${said(r.short)}; not cut for: ${said(r.stops)};${r.rested ? ` ${r.rested} left alone for a day behind a slow step;` : ''} ${r.left.length} not reached, put off ${r.putOff} times for a load`);
+  const out = [], r = round, steps = (t) => `${t.steps} steps, the longest ${ms1(t.longest)} ms, ${t.slow} past ${HOLD_MS} ms; the reading beside them held the hub ${ms1(t.turn)} ms at most`;
+  if (r && (r.asked || r.rested || r.putOff || r.ended || Object.keys(r.stops).length)) out.push(`rehearsed, nothing was let go: ${r.asked} conversations hold more than ${millions(window.trimAt)} characters, ${r.could} could be cut: ${r.cards} messages, ${millions(r.chars)}, in ${steps(r)}; ${r.beside} of them (${millions(r.besideChars)}) would stay in memory all the same;${r.unsent ? ` of ${r.unsent} the search index has first to be handed the messages;` : ''} cut less far for: ${said(r.short)}; not cut for: ${said(r.stops)};${r.rested ? ` ${r.rested} left alone for a day behind a slow step;` : ''}${r.ended ? ` it ended early, for ${SILENT_MOST} files in a row did not answer (counted over the hours);` : ''} ${r.left.length} not reached, put off ${r.putOff} times for a load`);
   if (st.trims || Object.keys(st.stops).length) out.push(`${st.trims} trims let ${st.cards} messages go in ${steps(st)}; cut less far for: ${said(st.short)}; not cut for, one a conversation and a minute: ${said(st.stops)}`);
   if (pages.asked) out.push(`pages of older cards: ${pages.asked} asked${Object.entries(PAGES).filter(([k]) => pages[k]).map(([k, w]) => `, ${pages[k]} ${w}`).join('')}`);
   if (off) out.push(`it stopped by itself: ${QUITS[off]}`); else if (still) out.push(STILL);
@@ -365,7 +378,7 @@ function tick() {
   if (minutes >= HOUR) hourOver();
   const on = isOn();
   if (!on && !off && !still && !round && minutes >= BEGIN) round = roundOf();
-  const go = off ? null : on ? pass : !still && round && round.left.length ? rehearse : null;
+  const go = off ? null : on ? pass : !still && round && !round.ended && round.left.length ? rehearse : null;
   if (!go) return null;
   inPass = go().catch((e) => { journal(`[history-trim] a pass failed: ${(e && e.code) || 'an error'}`); }).finally(() => { inPass = null; });
   return inPass;
@@ -377,7 +390,7 @@ const stats = () => ({ ...st, stops: { ...st.stops }, portion, off, still, pages
 /** the suites' own: other marks than the hub's, another clock, a journal they read, a first portion, how many steps past the bound are the last; what is not named is the hub's own again, and the figures begin anew */
 function seams({ window: w, clock: c, journal: j, portion: p, slowMost: s } = {}) {
   window = w || WINDOW; clock = c || CLOCK; journal = j || JOURNAL; portion = p || PORTION.first; slowMost = s || SLOW_MOST;
-  st = fresh(); stopped = false; off = null; still = false; slows = { cut: [], tried: [] }; minutes = 0; pages = none(); round = null; unreached = []; dry = p || PORTION.first; slowAt = new WeakMap(); faults = new WeakMap();
+  st = fresh(); stopped = false; off = null; still = false; slows = { cut: [], tried: [] }; minutes = 0; pages = none(); round = null; unreached = []; dry = p || PORTION.first; silent = 0; slowAt = new WeakMap(); faults = new WeakMap();
 }
 
 module.exports = { wire, isOn, tick, trim, trialOf, stop, paged, stats, seams, HOLD_MS, PORTION, PLACES, WORTH, REST_MAX, HOUR, BEGIN, AGAIN_MS };

@@ -38,7 +38,7 @@ try {
     const recs = chat(N6), w = await loaded(recs, { from: 20 }), n = w.list().length, words = {};
     hub.live.clear(); hub.live.set(w.sid, w.session);
     hub.on = false; T.seams({ window: marksFor(w, 150) });
-    ok(T.isOn() === false && T.tick() === null && uncut(w, n), 'the switch off, as it ships: a minute asks nothing');
+    ok(T.isOn() === false && T.tick() === null && uncut(w, n), 'the switch off, as it ships: the first minutes of an hour ask nothing (from the tenth on: test-history-rehearsal)');
     hub.on = undefined; ok(T.isOn() === false, '…and where nobody ever set it');
     hub.on = true;
     w.session.host = 'machine-b'; words['other-machine'] = await trim(w); delete w.session.host;
@@ -182,6 +182,12 @@ try {
     const free = await placed(), hung = await placed(MUTE('tied', [[' || FLOOR.tied(list[i], list[i - 1])', '']]));
     ok(free.inTurn >= 3 && free.hang === 0, 'no place is asked for whose card hangs together with the one above it', free);
     ok(hung.hang > 0, 'RED (not looked at): a place is asked for that the step can only refuse', hung);
+    // …nor any below a card that stays wherever it stands, by the keeper's own word: one of the part above the list's begin, which has no place in the order of the rows
+    const stood = async (F = FL) => { const w = await loaded(chat(N6), { from: 20 }), at = 260, m = w.list()[at], keeper = FL.keeper, asked = []; m.saidAbove = true; FL.keeper = F.keeper; LINES.recordsAt = async (s, ids, ...a) => { asked.push(...ids.map((id) => w.list().findIndex((x) => x.id === id))); return look(s, ids, ...a); };
+      try { const why = await trim(w), st = T.stats(); return [why, J(st.short), w.list().includes(m), Math.max(...asked) <= at]; } finally { LINES.recordsAt = look; FL.keeper = keeper; } };
+    const stays = await stood(), low = await stood(MUT.load('src/server/history-floor.js', changed('src/server/history-floor.js', [["    if (m.saidAbove === true) return 'no-row';", "    if (false) return 'no-row';"]], 'keeps-not'), 'keeps-not'));
+    ok(J(stays) === J([null, '{"no-row":1}', true, true]), 'a card that has no place in the order of the rows: the list is cut as far as it, by that word, and no place below it is asked of the file', stays);
+    ok(low[2] === true && low[3] === false, 'RED (the keeper does not know it): the file is asked for places that the step can only refuse', low);
     // MORE CARDS WITHOUT A LINE THAN ONE ASK TAKES: they are asked for in rounds, in the same pass
     const rounds = async (of = T) => { const w = await born(chat(1800), { lines: false }), ask = LINES.linesLeft; let k = 0; LINES.linesLeft = (...a) => { k++; return ask(...a); }; try { return [await trim(w, { of, marks: closeTo(w, 100) }), k, begins(w)]; } finally { LINES.linesLeft = ask; } };
     const all = await rounds(), oneRound = await rounds(MUTE('one-round', [['const LINE_ROUNDS = 16;', 'const LINE_ROUNDS = 1;']]));

@@ -1155,7 +1155,7 @@ try {
       CX.transcriptFoldsAsync = async (...a) => (++n === 2 ? null : was(...a));
       try { const r = await M.place(h.session); return { walks: n, placed: r.placed }; } finally { CX.transcriptFoldsAsync = was; }
     };
-    const ur = await unread(CL), urRed = await unread(copy10([["    if (!run.more || r.said === 'not-read' || r.said === 'file-moved') break;", '    if (!run.more) break;', 'the portion\'s word unread']], 'word-unread'));
+    const ur = await unread(CL), urRed = await unread(copy10([["    if (!run.more || UNREAD.includes(r.said)) break;", '    if (!run.more) break;', 'the portion\'s word unread']], 'word-unread'));
     ok(ur.walks === 2 && ur.placed === 256 && urRed.walks === 4, `the second walk not read: no third is sent (${ur.walks} walks, ${ur.placed} placed); RED (its word unread): ${urRed.walks}`, { ur, urRed });
     // (c) a card whose record the first walk did not find (not written yet) while the ones after it are placed: the next turn's end reaches it. RED
     // (past the highest line known): never. (主开发 r15902: a call that waits for a person is no such card any more: it learns its line)
@@ -1235,12 +1235,12 @@ try {
     // …one that is out: another ask is told so, and a turn that ends meanwhile is asked behind it. RED (that turn's end dropped, as before): its card learns no line till another turn ends
     const beside = async (M) => {
       const h = hub10(); for (let i = 0; i < 300; i++) h.tool(i);
-      const one = M.linesLeft(h.session), two = await M.linesLeft(h.session), late = h.tool(700); M.turnEnded(h.session); await one;
+      const one = M.linesLeft(h.session), two = await M.linesLeft(h.session), late = h.tool(700); M.turnEnded(h.session); const left = await one;
       for (let k = 0; k < 50 && !Number.isFinite(late.srcLine); k++) await new Promise((r) => setImmediate(r));
-      return [two.said, late.srcLine === line10(700)];
+      return [two.said, late.srcLine === line10(700), left.placed, left.more];
     };
-    const bs = await beside(CL), bsRed = await beside(copy10([['if (inFlight.has(session)) { endedMeanwhile.add(session); return; }', 'if (inFlight.has(session)) return;', 'a turn that ends meanwhile dropped']], 'end-dropped'));
-    ok(J(bs) === '["busy",true]' && bsRed[1] === false, 'while one placing is out another ask of the same conversation is told so, and the turn that ends meanwhile is asked behind it; RED (its end dropped): its card stands without a line', { bs, bsRed });
+    const bs = await beside(CL), bsWaits = await beside(copy10([['    if (n && left && endedMeanwhile.has(session)) break;', '    if (false) break;', 'a turn\'s end waits for all the portions']], 'end-waits')), bsRed = await beside(copy10([['if (inFlight.has(session)) { endedMeanwhile.add(session); return; }', 'if (inFlight.has(session)) return;', 'a turn that ends meanwhile dropped']], 'end-dropped'));
+    ok(J(bs) === '["busy",true,256,true]' && bsWaits[2] === 300 && bsRed[1] === false, 'while one placing is out another ask of the same conversation is told so, and the turn that ends meanwhile is asked behind the walk that is out, and what that one had still to ask waits for its next asking; RED (it goes on to its end): all its walks first; RED (its end dropped): its card stands without a line', { bs, bsWaits, bsRed });
     // …a card whose record is nowhere is asked three times, and then stands without a line: nothing waits for it
     const gl = hub10(); gl.tool(0); gl.mm.processLive({ type: 'assistant', uuid: PH, message: { id: 'msg_ghost2', role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_ghost2', name: 'Bash', input: { command: 'ls cellar' } }] } }); gl.tool(1);
     const glSaid = [], glWalks = await walks10(async () => { for (let i = 0; i < 5; i++) { const r = await CL.linesLeft(gl.session); glSaid.push([r.placed, r.more, r.said]); } });
