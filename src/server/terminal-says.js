@@ -84,7 +84,7 @@ function create({ activeSessions, standing = () => require('./window-standing.js
   function file(id, s, wait) {
     const ut = getUserTodos(), key = sessionKeyOf ? sessionKeyOf(s, id) : null; if (!ut || !key || held(ut)) return false;
     const had = itemsOf(T.itemKeyOf(id, wait)).find((it) => it.itemKey === T.itemKeyOf(id, wait));
-    if (had && had.status === 'open' && had.action && had.action.cid && had.action.cid !== wait.cid) { takeBack([had], 'went-on'); return true; }   // (told of the conversation before, by a hub before this one)
+    if (had && had.status === 'open' && had.action && had.action.cid && had.action.cid !== wait.cid) { takeBack([had], 'wait-over'); return true; }   // (told of the conversation before, by a hub before this one)
     if (had && (had.status === 'open' || had.resolvedBy !== 'ended')) return true;   // («ended» is this file's own word for a window it had not found: that one is back)
     try {
       ut.add(key, { ...T.itemFor(id, wait, { name: s.name, cid: wait.cid }), origin: 'agent', by: 'agent', kind: 'action', urgency: 'high', sessionName: s.name || null });
@@ -92,7 +92,7 @@ function create({ activeSessions, standing = () => require('./window-standing.js
     } catch (e) { if (!wait.said) log.warn(`[says] ${id}: the item was not filed (${(e && e.code) || 'an error'}); it is tried again while the terminal waits`); wait.said = true; return false; }
   }
   /** what stands now, and what follows from it. `fresh`: its record was read just now; an item is filed on nothing older */
-  function judge(id, s, { fresh = false, why = 'went-on' } = {}) {
+  function judge(id, s, { fresh = false, why = 'wait-over' } = {}) {
     const k = of(s), t = now(), key = Number(s._userInputAt) || 0, typed = key > t ? 0 : key; let wait = T.waitOf(k.wait, k.says, t, typed);   // (a key typed before this computer's clock was set back: nothing tells when)
     if (fresh) {   // what stands open for this window and is not this wait's goes: the wait before it, one that ended while no hub ran, one that a person opened again after its end
       const open = itemsOf(`${T.KEY}${id}:`).filter((it) => it.status === 'open'); let mine = wait && !wait.over ? open.find((it) => it.itemKey === T.itemKeyOf(id, wait)) : null;
@@ -120,7 +120,7 @@ function create({ activeSessions, standing = () => require('./window-standing.js
     if (prog === undefined || (prog && (!rec || rec.unreadable))) {   // not known now, and no end of a wait either: it is asked again
       drop(k.timer); k.timer = timer(() => again(id, s), TORN_MS[Math.min(k.torn, TORN_MS.length - 1)]); k.torn++; return;
     }
-    k.torn = 0; judge(id, s, { fresh: true, why: prog ? 'went-on' : 'ended' });
+    k.torn = 0; judge(id, s, { fresh: true, why: prog ? 'wait-over' : 'ended' });
   }
   /** the record of number `pid` changed: whose is it? */
   async function changed(pid, owner) {
@@ -179,7 +179,7 @@ function create({ activeSessions, standing = () => require('./window-standing.js
     if (fresh.length) { strangers.clear(); arm(); inTurn(() => lookAll(fresh)); }
     for (const it of itemsOf(T.KEY)) {   // whose window is gone; or whose window waits no more (a person opened it again after its end)
       const sid = it.action && it.action.sessionId, s = activeSessions.get(sid), k = s && KEPT.get(s); if (it.status !== 'open' || !sid) continue;
-      if (!activeSessions.has(sid) ? known.has(sid) || !young : k && k.met && !k.torn && !k.wait) takeBack([it], s ? 'went-on' : 'ended');
+      if (!activeSessions.has(sid) ? known.has(sid) || !young : k && k.met && !k.torn && !k.wait) takeBack([it], s ? 'wait-over' : 'ended');
     }
     for (const id of known) if (!activeSessions.has(id)) known.delete(id);
   }

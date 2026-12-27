@@ -304,7 +304,7 @@ const ROWS = Object.freeze([
   // opens the terminal, its one closer stops the reminding, and it ends by itself. What is asked is not known here: the item says the kind alone
   { type: 'terminal-waits', identity: 'sessionId', producer: 'src/server/terminal-says.js', builtIn: 'src/terminal-says.js', waits: true, answer: 'buttons', card: 'row', handled: true, chat: false, owner: 'the terminal itself, where the program asks (src/lib/terminal.js): no chat draws it', on: 'the screen of this terminal', kind: 'check', scope: 'conversation', closer: 'hide', onScreen: true,
     buttons: Object.freeze([Object.freeze({ answer: 'open', label: i18nKey('Open the terminal'), title: i18nKey('Open the terminal and answer there'), door: 'jump' })]),
-    endWords: Object.freeze({ 'went-on': i18nKey('it went on'), ended: i18nKey('its program ended') }) },
+    endWords: Object.freeze({ 'wait-over': i18nKey('it went on'), ended: i18nKey('its program ended') }) },   // (a word of its own: «went-on» is what is said of a window that goes on with another conversation)
   // ── an app on the desktop ──
   { type: 'desktop-app-notify', identity: null, producer: 'src/server/desktop-app-keeper.js', waits: false, answer: 'reply', card: 'inbox-window', handled: true, chat: true, kind: 'check', scope: 'group' },
   // B-47aa U1: an agent asked the person to type into a shared app window from the vault — its door opens that window's live

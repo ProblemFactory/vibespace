@@ -226,7 +226,7 @@ else await (async () => {
     console.log('⑤ it goes on');
     say('harbor', 'busy'); const s5 = await shows(D, 'harbor', 'working', 'working');
     const gone = await until(async () => { const i = (await items()).find((x) => x.id === item.id); return i && i.status !== 'open' ? i : null; }, 10000);
-    ok(s5.ok && !!gone && gone.resolvedBy === 'went-on' && (await openItems()).length === 0, 'the item goes by itself, and the list says that it works', { shown: s5.last, gone: gone && [gone.status, gone.resolvedBy] });
+    ok(s5.ok && !!gone && gone.resolvedBy === 'wait-over' && (await openItems()).length === 0, 'the item goes by itself, and the list says that it works', { shown: s5.last, gone: gone && [gone.status, gone.resolvedBy] });
 
     console.log('⑥ a menu that the person opened, and a key typed into a terminal that waits');
     say('harbor', 'waiting', { waitingFor: 'dialog open', ago: 300000 }); const s6 = await shows(D, 'harbor', 'waits for you', 'waiting');
