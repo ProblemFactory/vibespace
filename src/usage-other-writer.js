@@ -10,6 +10,8 @@
  *  - else only what it STATED enters: a window with its own stamp newer than the hub's last word on it, and its own bookkeeping.
  *    Overage, spend, credits, an identity and every other field are the hub's own words, whatever that text carries.
  * A REMOVAL AND A LOWERING BY THE HUB ARE WORDS TOO (`wordsAfter`): a wall that was taken back does not return with an older text.
+ * ANY OTHER HAND'S TEXT (a person's, another program's: `byStatusLine` says no) IS BELIEVED WHOLE, as ever: nothing is known of what it had read. But where
+ * the hub's own text still waits for the disk (`waits`), nobody can have read it there, and that text too is judged as an event.
  */
 const QM = require('./quota-model.js');
 
@@ -42,6 +44,14 @@ function wordsAfter(words, prev, next, now) {
   return out;
 }
 
+/** did the status line leave this text? What a render states it dates by `asOf` alone (a window the hub wrote carries `measuredAt`), it names itself where its text
+ *  is the later one, and a render that states no window leaves its bookkeeping */
+function byStatusLine(held, text) {
+  const its = (b) => isObj(b) && pos(b.asOf) > 0 && !pos(b.measuredAt);
+  return text.source === 'passive' || its(text.fiveHour) || its(text.sevenDay) || (Array.isArray(text.scopedWeekly) && text.scopedWeekly.some(its))
+    || ['heldFiveHour', 'fiveHourAbsentWitnesses', 'windowChangeUnsaid'].some((k) => isObj(text[k]) && !same(text[k], held[k]));
+}
+
 /** what the hub holds and `text` does not say → the names of it, [] = `text` says it all */
 function missingIn(held, text, { words = null, said = null } = {}) {
   const out = [], h = lanesOf(held), t = lanesOf(text), w = words || new Map();
@@ -53,7 +63,7 @@ function missingIn(held, text, { words = null, said = null } = {}) {
     const x = t.get(lane);
     if (!x) { if (!(lane === FIVE && absentT > lastFive)) out.push(lane); } else if (pos(x.at) < pos(l.at) || (pos(x.at) === pos(l.at) && !sameFigure(x, l))) out.push(lane);
   }
-  for (const [lane, x] of t) if (pos(w.get(lane)) >= pos(x.at) || (lane === FIVE && absentH && absentH >= pos(x.at))) out.push(lane);   // taken back since, or known to have no such window
+  for (const [lane, x] of t) if ((w.has(lane) && pos(w.get(lane)) >= pos(x.at)) || (lane === FIVE && absentH && absentH >= pos(x.at))) out.push(lane);   // taken back since, or known to have no such window
   if (absentH && !absentT && !(t.has(FIVE) && pos(t.get(FIVE).at) > absentH)) out.push('fiveHourAbsent');
   if (pos(held.fetchedAt) > pos(text.fetchedAt)) out.push('fetchedAt');
   if (isObj(text.windowChangeUnsaid) && said && same(text.windowChangeUnsaid, said)) out.push('windowChangeUnsaid');
@@ -101,11 +111,33 @@ function laidOver(held, text, { words = null, said = null, now = Date.now() } = 
 }
 
 /** ONE TEXT OF ANOTHER WRITER, MET. `held` = what the hub holds (parsed), `text` = what the disk has (parsed), `words` = wordsAfter's, `said` = the last
- *  unsaid change that was said → { whole: true } it says all the hub holds: take it as it is · { whole: false, obj, took, missing } what the hub holds from now on */
+ *  unsaid change that was said, `waits` = what the hub holds is not in the file yet → { whole: true } it says all the hub holds: take it as it is · { whole: false, obj, took, missing } what the hub holds from now on */
 function enter(held, text, opts = {}) {
-  if (!isObj(held) || !isObj(text)) return { whole: true };
+  if (!isObj(held) || !isObj(text) || !(opts.waits || byStatusLine(held, text))) return { whole: true };
   const missing = missingIn(held, text, opts);
   return missing.length ? { whole: false, missing, ...laidOver(held, text, opts) } : { whole: true };
 }
 
-module.exports = { enter, missingIn, laidOver, wordsAfter, same, ITS_OWN };
+/** A FILE NOBODY HERE HAD READ WHEN THE HUB MADE ITS FIRST READING OF THAT ACCOUNT (a folder that came later, and refused the write before): the file is the BASE,
+ *  whole, and the reading that waited is laid over it: every word of the hub's stands, of a window the later of the two (never one the hub took back since) */
+function onBase(base, said, { words = null } = {}) {
+  const b = lanesOf(base), s = lanesOf(said), w = words || new Map(), out = { ...base, ...said };
+  const atOf = (lanes, o, lane) => (lanes.has(lane) ? pos(lanes.get(lane).at) || pos(o.fetchedAt) : 0);   // a harness whose figures carry no time of their own: its text's
+  const stands = (lane) => atOf(b, base, lane) > Math.max(atOf(s, said, lane), pos(w.get(lane)), lane === FIVE ? pos(said.fiveHourAbsent) : 0);
+  const dated = (row, lane) => (pos(row.measuredAt) || pos(row.asOf) || !pos(b.get(lane).at) ? row : { ...row, measuredAt: b.get(lane).at });   // it keeps its own time once the file's moves
+  for (const [field, lane] of [['fiveHour', FIVE], ['sevenDay', WEEK]]) if (stands(lane) && isObj(base[field])) out[field] = dated(base[field], lane); else if (!isObj(said[field])) delete out[field];
+  // «no five-hour limit» and a five-hour figure: the later of the two
+  const none = Math.max(pos(base.fiveHourAbsent), pos(said.fiveHourAbsent)), off = none > 0 && none >= (isObj(out.fiveHour) ? Math.max(atOf(s, said, FIVE), stands(FIVE) ? atOf(b, base, FIVE) : 0) : 0);
+  if (off) { delete out.fiveHour; out.fiveHourAbsent = none; } else delete out.fiveHourAbsent;
+  const caps = (o, keep) => (Array.isArray(o.scopedWeekly) ? o.scopedWeekly : []).map((r) => [r, QM.laneOfBucket(o, 'scoped', r && r.name)]).filter(([r, lane]) => r && keep(lane));
+  if (Array.isArray(base.scopedWeekly) || Array.isArray(said.scopedWeekly)) out.scopedWeekly = [...caps(base, stands).map(([r, lane]) => dated(r, lane)), ...caps(said, (lane) => !stands(lane)).map(([r]) => r)];
+  // the typed limits, all of them, where the hub wrote both; the status line leaves the measured ones to the figures above
+  const byHub = (o) => Array.isArray(o.limits) && !byStatusLine({}, o);
+  const typed = byHub(base) && byHub(said) ? [QM.withoutLanes({ limits: base.limits }, [...b.keys()].filter((l) => !stands(l))), { limits: said.limits }] : [{ limits: others(base) }, { limits: others(said) }];
+  if (Array.isArray(base.limits) || Array.isArray(said.limits)) { const m = QM.mergeLimitSets(...typed); out.limits = (off ? QM.withoutLanes(m, [FIVE]) : m).limits; }
+  for (const k of ['undatedAt', 'fellAt']) if (isObj(base[k]) && isObj(said[k])) out[k] = { ...base[k], ...said[k] };   // by lane, and each ends with its own figure
+  if (pos(base.fetchedAt) > pos(said.fetchedAt)) { out.fetchedAt = base.fetchedAt; if (base.source !== undefined) out.source = base.source; }
+  return out;
+}
+
+module.exports = { enter, missingIn, laidOver, wordsAfter, onBase, same, ITS_OWN };

@@ -883,14 +883,14 @@ console.log('⑱ THE POOL\'S OWN ROUNDS: the 30-second pass, an owed kick and th
 const engCopy = (edits, tag) => { const F = 'src/server/usage-pool-engine.js', most = edits.slice(0, -1).reduce((s, [a, b]) => editAnchor(s, a, b, F), ENG_SRC); return { AccountManager, engMod: require(copyOf(F, most, ...edits[edits.length - 1], tag)) }; };
 /** the asks on the loop and the asks off it, over the whole of `fn` (turns of the loop in it) */
 const overLoop = async (root, fn) => {
-  const real = {}; let off = 0;
-  for (const k of ['readFile', 'readlink', 'stat', 'readdir', 'open']) { real[k] = fs.promises[k]; fs.promises[k] = function (p, ...r) { if (typeof p === 'string' && path.resolve(p).startsWith(root + path.sep)) off++; return real[k].call(this, p, ...r); }; }
+  const real = {}, offs = []; let off = 0;
+  for (const k of ['readFile', 'readlink', 'stat', 'readdir', 'open']) { real[k] = fs.promises[k]; fs.promises[k] = function (p, ...r) { if (typeof p === 'string' && path.resolve(p).startsWith(root + path.sep)) { off++; offs.push(`${k} ${path.relative(root, p)}`); } return real[k].call(this, p, ...r); }; }
   counting = { root, epoch: 0, by: new Map(), writes: [] };
   const o = console.log, wa = console.warn; console.log = console.warn = () => { };
   try { await fn(); } finally { console.log = o; console.warn = wa; Object.assign(fs.promises, real); }
   const c = counting; counting = null;
   const rows = [...c.by].map(([k, m]) => [path.relative(root, k.slice(k.indexOf('\0') + 1)), [...m].map(([q, n]) => q + '×' + n).join('+')]);
-  return { on: rows.length, off, rows: rows.slice(0, 8), under: (re) => rows.filter((r) => re.test(r[0])) };
+  return { on: rows.length, off, offs: offs.slice(0, 8), rows: rows.slice(0, 8), under: (re) => rows.filter((r) => re.test(r[0])) };
 };
 const over = (w, fn) => overLoop(w.root, fn);
 const fresh = (E) => { E._poolAutoLast.clear(); E._poolEvalAt.clear(); };
@@ -1171,7 +1171,7 @@ console.log('㉕ WHAT A PAGE SHOWS OF AN ACCOUNT\'S READING COMES FROM THE FOLDE
   const real = Date.now; Date.now = () => real() + 60e3; try { at(B); await quietly(() => E._shownReadsSettled()); } finally { Date.now = real; }   // marked AFTER the next refresh began
   put(B, t2); await quietly(() => folder.fresh());
   let held; const own = await overLoop(w.root, async () => { held = at(B); await E._shownReadsSettled(); });
-  ok(held === null && own.off === 1 && !UW.readingUnread(B) && at(B) === t2, '…a mark younger than the refresh is not ended by it: the account stays unshown until its own look, off the loop, and is shown after it', { held, off: own.off, unread: UW.readingUnread(B), at: at(B) });
+  ok(held === null && own.off === 1 && !UW.readingUnread(B) && at(B) === t2, '…a mark younger than the refresh is not ended by it: the account stays unshown until its own look, off the loop, and is shown after it', { held, off: own.off, offs: own.offs, unread: UW.readingUnread(B), at: at(B) });
   { // round 553 (b): a file the folder's reply could not read, readable again: the look that reads it hands the folder what it read — shown at once, no refresh waited for
     const back = async (v, { answered = true } = {}) => {
       const id = v.ids[2], f = path.join(v.cacheDir, id + '.json'), fw = UF.forDir(v.cacheDir), t3 = Date.now() - 3000, now = () => { const r = v.eng.shownUsageCache(id); return r && r.fetchedAt; };
@@ -1228,7 +1228,7 @@ console.log('㉕ WHAT A PAGE SHOWS OF AN ACCOUNT\'S READING COMES FROM THE FOLDE
   { // THE USAGE ANSWER AND THE CLAIM over an account not read now (round 553 (d) and (e)), through the REAL routes
     const RT = 'src/usage-routes.js', RTS = fs.readFileSync(path.join(REPO, RT), 'utf8');
     const answers = async (routesMod) => {
-      const x = world({ S: 1, M: 2 }), X = x.eng, fx = UF.forDir(x.cacheDir), routes = {}, SI = globalThis.setInterval, now0 = Date.now, mv = fs.renameSync, fileIn = (k) => path.join(x.cacheDir, k + '.json'), T = Date.now(), live = new Map();
+      const x = world({ S: 1, M: 2 }), X = x.eng, fx = UF.forDir(x.cacheDir), routes = {}, SI = globalThis.setInterval, now0 = Date.now, fileIn = (k) => path.join(x.cacheDir, k + '.json'), T = Date.now(), live = new Map();
       const five = (u, t) => ({ fetchedAt: t, source: 'on-demand', fiveHour: { utilization: u, resetsAt: Math.floor(T / 1000) + 3600 } }), write = (k, u, t, backend) => quiet(() => UW.writeCacheObject({ cacheDir: x.cacheDir, key: k, obj: five(u, t), source: 'on-demand', backend }));
       const app = { get: (p, ...h) => { routes['GET ' + p] = h[h.length - 1]; }, post: (p, ...h) => { routes['POST ' + p] = h[h.length - 1]; }, put() { }, delete() { }, use() { }, locals: {} };
       const own = { codexGlobalStatus: () => ({ loggedIn: false, email: null }), subscriptionStatus: () => ({ loggedIn: false, email: null }), subCredsPath: () => path.join(x.root, 'none', '.credentials.json'), usageToken: () => null };   // never the machine's own logins
@@ -1243,21 +1243,22 @@ console.log('㉕ WHAT A PAGE SHOWS OF AN ACCOUNT\'S READING COMES FROM THE FOLDE
       const cxTorn = 'cxs-' + 'ba9876543210', side = path.join(x.dataDir, 'buffers', 'leg-codex.json'); fs.mkdirSync(path.dirname(side), { recursive: true });
       fs.writeFileSync(side, JSON.stringify({ rateLimits: { limitId: 'codex', primary: { usedPercent: 30, windowDurationMins: 300, resetsAt: Math.floor(T / 1000) + 3600 } }, rateLimitsFetchedAt: T })); fs.writeFileSync(fileIn(cxTorn), '{torn');
       live.set('leg-codex', { backend: 'codex', mode: 'chat', _accountId: cxTorn, createdAt: T - 1000 }); await require(path.join(REPO, 'src/server/side-facts.js')).loadSideFile(side);
-      const side3 = path.join(x.dataDir, 'buffers', 'leg-codex-3.json'); write(cxOld, 0.9, T + 5000, 'codex'); newer = fs.readFileSync(fileIn(cxOld), 'utf8'); fs.rmSync(fileIn(cxOld)); write(cxOld, 0.1, T - 9000, 'codex');
+      const side3 = path.join(x.dataDir, 'buffers', 'leg-codex-3.json'); const cxAt = 'cxs-' + '00112233aabc'; write(cxAt, 0.9, T + 5000, 'codex'); newer = fs.readFileSync(fileIn(cxAt), 'utf8'); fs.rmSync(fileIn(cxAt)); write(cxOld, 0.1, T - 9000, 'codex');
       fs.writeFileSync(side3, JSON.stringify({ rateLimits: { limitId: 'codex', primary: { usedPercent: 20, windowDurationMins: 300, resetsAt: Math.floor(T / 1000) + 3600 } }, rateLimitsFetchedAt: T - 1000 }));
       live.set('leg-codex-3', { backend: 'codex', mode: 'chat', _accountId: cxOld, createdAt: T - 1000 }); await require(path.join(REPO, 'src/server/side-facts.js')).loadSideFile(side3);
       const [none, torn, waits] = ['none', 'torn', 'waits'].map((n) => x.am.createSubscription({ name: 'Late ' + n }).id);
       fs.writeFileSync(fileIn(torn), '{torn'); await quietly(() => fx.fresh());
       write(waits, 0.5, T); fs.rmSync(fileIn(waits)); fs.mkdirSync(fileIn(waits)); write(waits, 0.6, T + 1);   // a reading the reply holds, and a newer one that waits
       const claims = [await claim(none), await claim(torn), await claim(waits)];
-      // the write-through: an account whose file reads and cannot be written, one reading of it waiting — three answers, half a minute apart
-      const cx = 'cxs-' + '0123456789ab'; write(cx, 0.4, T, 'codex'); const text = fs.readFileSync(fileIn(cx), 'utf8'); fs.rmSync(fileIn(cx)); fs.mkdirSync(fileIn(cx)); write(cx, 0.6, T + 2, 'codex'); fs.rmdirSync(fileIn(cx)); fs.writeFileSync(fileIn(cx), text);
+      // the write-through: an account whose file cannot be read, one reading of it waiting — three answers, half a minute apart (one that reads and cannot be
+      // written waits for nobody any more, B-574d U2a: the hub holds the reading, test-usage-held-text ③)
+      const cx = 'cxs-' + '0123456789ab'; write(cx, 0.4, T, 'codex'); const text = fs.readFileSync(fileIn(cx), 'utf8'); fs.rmSync(fileIn(cx)); fs.mkdirSync(fileIn(cx)); write(cx, 0.6, T + 2, 'codex');
       // …and its live conversation holds one newer than the file's: the look that passes over a file as new already (B-54e3 H2, `seededAt`) does not answer here, the waiting one does
       const side2 = path.join(x.dataDir, 'buffers', 'leg-codex-2.json'); fs.writeFileSync(side2, JSON.stringify({ rateLimits: { limitId: 'codex', primary: { usedPercent: 50, windowDurationMins: 300, resetsAt: Math.floor(T / 1000) + 3600 } }, rateLimitsFetchedAt: T + 1 }));
       live.set('leg-codex-2', { backend: 'codex', mode: 'chat', _accountId: cx, createdAt: T - 1000 }); await require(path.join(REPO, 'src/server/side-facts.js')).loadSideFile(side2);
       const owed = [], count = () => (UW.readingUnread(cx) || { owed: 0 }).owed; owed.push(count());
-      fs.renameSync = function (a, b) { if (path.resolve(String(b)) === fileIn(cx)) throw Object.assign(new Error('no space'), { code: 'ENOSPC' }); return mv.apply(this, arguments); };
-      try { for (let i = 1; i <= 3; i++) { Date.now = () => now0() + i * 31000; await call('GET /api/usage'); await quietly(() => X._shownReadsSettled()); owed.push(count()); } } finally { fs.renameSync = mv; Date.now = now0; }
+      try { for (let i = 1; i <= 3; i++) { Date.now = () => now0() + i * 31000; await call('GET /api/usage'); await quietly(() => X._shownReadsSettled()); owed.push(count()); } } finally { Date.now = now0; }
+      fs.rmdirSync(fileIn(cx)); fs.writeFileSync(fileIn(cx), text);
       await quietly(() => fx.fresh()); X.shownUsageCache(cx); await quietly(() => X._shownReadsSettled()); const end = X.shownUsageCache(cx);
       const mended = (() => { try { return JSON.parse(fs.readFileSync(fileIn(cxTorn), 'utf8')).fetchedAt === T; } catch { return false; } })();
       const stood = (() => { const j = JSON.parse(fs.readFileSync(fileIn(cxOld), 'utf8')); return !!moved && j.fetchedAt === T + 5000 && j.fiveHour.utilization === 0.9 && inode() === moved; })();
@@ -1266,7 +1267,7 @@ console.log('㉕ WHAT A PAGE SHOWS OF AN ACCOUNT\'S READING COMES FROM THE FOLDE
     const red = (from, to, tag) => answers(require(copyOf(RT, RTS, from, to, tag)));
     const a1 = await answers(require(path.join(REPO, RT)));
     ok(a1.claims.join() === '409 no-reading,409 reading-not-read,marked', 'a claim on an account with no reading, on one not read just now, and on one whose newer reading waits: told apart by name, and the third is judged by the reading its file held', a1.claims);
-    ok(a1.owed.join() === '1,1,1,1' && a1.landed, `an account whose file cannot be written, one reading of it waiting: three usage answers later ${a1.owed[3]} waits (nothing is laid behind it), and it is written once the file takes writes`, a1);
+    ok(a1.owed.join() === '1,1,1,1' && a1.landed, `an account whose file cannot be read, one reading of it waiting: three usage answers later ${a1.owed[3]} waits (nothing is laid behind it), and it is written once the file reads`, a1);
     const OWED = '    if (usageWrite.readingsWait(key)) continue;', r4 = await red(OWED, '    if (cur === usageWrite.UNREAD_READING) continue;', 'torn-stays');
     ok(a1.mended && !r4.mended && r4.owed.join() === '1,1,1,1', 'a Codex reading file that does not parse, nothing waiting for it: the usage answer writes the live conversation\'s reading, which starts the file again; RED CONTROL: a copy that passes over every account not read leaves it torn', { mended: a1.mended, red: r4 });
     const r5 = await red(", backend: 'codex', onlyNewer: true,", ", backend: 'codex',", 'shown-decides');
@@ -1327,7 +1328,7 @@ console.log('㉖ AN ACCOUNT\'S TWO WINDOW FILES ARE READ ONCE AND THEN HELD — 
       const UF = require(path.join(REPO, 'src/usage-cache-folder.js')), hush = async (fn) => { const o = console.log, wa = console.warn; console.log = console.warn = () => { }; try { return await fn(); } finally { console.log = o; console.warn = wa; } };
       const known = async (mods) => { const v = world({ S: 1, M: 2, ...(mods ? { mods } : {}) }), fv = UF.forDir(v.cacheDir), g = path.join(v.cacheDir, '__global__.json'), has = () => { ahead += 6000; return !!v.eng.establishedWindows().__global__; };
         fs.writeFileSync(g, '{"fetchedAt":1}'); fs.writeFileSync(path.join(v.cacheDir, RL.windowSidecarName('__global__')), stampOf(wk)); await hush(() => fv.fresh()); const out = [has()];
-        fs.rmSync(g); fs.mkdirSync(g); await hush(() => fv.fresh()); out.push(has()); fs.rmdirSync(g); await hush(() => fv.fresh()); out.push(has()); return out.join(); };
+        fs.rmSync(g); fs.mkdirSync(g); await hush(() => fv.fresh()); out.push(has()); fs.rmdirSync(g); await hush(() => fv.fresh()); await hush(() => fv.fresh()); out.push(has()); return out.join(); };   // (gone: at the second pass without it, B-574d U2a)
       const k1 = await known(), k2 = await known({ AccountManager, engMod: require(copyOf('src/server/usage-pool-engine.js', ENG_SRC, 'usageFolder.names() :', 'usageFolder.via.readdir(USAGE_CACHE_DIR) :', 'names-only-read')) });
       ok(k1 === 'true,true,false' && k2 === 'true,false,false', 'a reading the folder could not read keeps its name, and its account its window; a file that is gone does not; RED CONTROL: a copy that takes the names from what was read loses the window meanwhile', { k1, k2 });
     }

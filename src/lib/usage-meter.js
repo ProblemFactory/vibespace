@@ -206,7 +206,7 @@ export function installUsageMeter(App, ctx = {}) {
       else if (rr.throttled && rr.reason === 'backoff') showToast(t('{name} was not read now: the vendor asked to wait until {time}', { name, time: rr.retryAt ? clockOf(rr.retryAt) : '?' }), { duration: 9000 });
       else if (rr.throttled) showToast(t('{name} was not read now: it was read less than a minute ago — read it again in {s} s', { name, s: rr.retryAt ? Math.max(1, Math.ceil((rr.retryAt - Date.now()) / 1000)) : 60 }), { duration: 9000 });
       if (rr && rr.error) { const w = refreshAnswerWords(rr, { t, name, doorWords: usageDoorWords }); showToast(w.text, { ...(w.type ? { type: w.type } : {}), duration: 9000, ...(w.door ? { action: this._wallDoorAction(w.door, key) } : {}) }); }   // r5; 主开发 r8244 (3): the route's code in the page's words, never its English: the refresh's own reason, said
-      { const u = refreshUnsavedWords(rr, { t, name }); if (u) showToast(u.text, { type: u.type, duration: 9000 }); }   // read, and not saved yet (B-574d U2a)
+      { const w = refreshUnsavedWords(rr, { t, name }); if (w) showToast(w.text, { type: w.type, duration: 9000 }); }   // read, and not saved yet (B-574d U2a)
     }
     const data = await fetchJson('/api/usage');
     if (data) { this._applyUsage(data); this._renderUsage(); }
@@ -270,6 +270,7 @@ export function installUsageMeter(App, ctx = {}) {
     const fmt = (sec) => when(Number(sec) * 1000, { full: true });
     const toast = codexRefreshToast(r, { t, fmtTime: fmt });
     showToast(toast.text, toast.error ? { type: 'error' } : undefined);
+    { const w = refreshUnsavedWords(r, { t, name: r && r.name && !/^__global/.test(r.name) ? r.name : t('CLI login') }); if (w) showToast(w.text, { type: w.type, duration: 9000 }); }   // read, and not saved yet (B-574d U2a)
     if (r) { clearTimeout(fallback); this.refreshUsage?.(); } // the round trip landed: repaint now (popup + roster ride _renderUsage)
   },
 
@@ -300,7 +301,7 @@ export function installUsageMeter(App, ctx = {}) {
     else if (r?.success && !silent && r.rung && r.identityVerified === false && r.why) {
       showToast(t('Quota refreshed via {rung} — identity not verified: {why}', { rung: r.rung === 'control' ? t('a live session') : t('this account\u2019s own /usage panel'), why: r.why }), { duration: 9000 });
     }
-    { const u = silent ? null : refreshUnsavedWords(r, { t, name: this._usageKeyName(target) }); if (u) showToast(u.text, { type: u.type, duration: 9000 }); }   // read, and not saved yet (B-574d U2a); a refresh nobody pressed leaves it to the popup's own line
+    { const w = silent ? null : refreshUnsavedWords(r, { t, name: this._usageKeyName(target) }); if (w) showToast(w.text, { type: w.type, duration: 9000 }); }   // read, and not saved yet (B-574d U2a); a refresh nobody pressed leaves it to the popup's own line
     const data = await fetchJson('/api/usage');
     if (data) { this._applyUsage(data); this._renderUsage(); }
   },

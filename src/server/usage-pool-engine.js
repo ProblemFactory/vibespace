@@ -5771,7 +5771,8 @@ async function refreshCodexForPerson({ key = null, sessionId = null, timeoutMs =
   // the toast then says "starts on first use", never a reset instant that is not one
   const win = (b) => (b && typeof b === 'object' ? { usedPercent: Number.isFinite(Number(b.usedPercent)) ? Number(b.usedPercent) : (Number.isFinite(Number(b.utilization)) ? Math.round(Number(b.utilization) * 1000) / 10 : null), resetsAt: quotaModel.bucketCounts(b) && Number(b.resetsAt) > 0 ? Number(b.resetsAt) : null, notStarted: b.state === 'empty', windowMinutes: Number(b.windowMinutes) > 0 ? Number(b.windowMinutes) : null } : null);
   const n = c && c.resetCredits && Number.isFinite(Number(c.resetCredits.availableCount)) ? Number(c.resetCredits.availableCount) : null;
-  return { ok: true, key: k, name: nameOf(k), sessionId: s._webuiId, reading: { fiveHour: win(c && c.fiveHour), sevenDay: win(c && c.sevenDay), fetchedAt: (c && Number(c.fetchedAt)) || null, source: (c && c.source) || null }, resetCredits: n };
+  const no = usageFolder.unsaved().get(usageWrite.cacheFileName(k));   // read, and the disk refused it (B-574d U2a): the page says so beside the reading
+  return { ok: true, ...(no ? { unsaved: no.code } : {}), key: k, name: nameOf(k), sessionId: s._webuiId, reading: { fiveHour: win(c && c.fiveHour), sevenDay: win(c && c.sevenDay), fetchedAt: (c && Number(c.fetchedAt)) || null, source: (c && c.source) || null }, resetCredits: n };
 }
 
 // Probe ladder (owner-set): immediate, then 30min → 1h → 2h, then give up

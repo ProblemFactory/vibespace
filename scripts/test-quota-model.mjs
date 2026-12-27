@@ -433,6 +433,7 @@ console.log('\n⑨ backend shape detection is by FIELDS, never by key name');
     const TABLE = new Map([
       ['src/quota-model.js', ['model', '']],
       ['src/usage-cache-write.js', ['model', '']],
+      ['src/usage-other-writer.js', ['model', 'what of the status line\'s text enters a held reading: which windows, by each one\'s own time; it judges no figure']],
       ['src/harnesses/claude-quota.js', ['parser', 'the three claude reading shapes']],
       ['src/harnesses/codex-quota.js', ['parser', 'the codex rate_limits shapes']],
       ['src/adapters/claude-code.js', ['parser', 'parseGetUsageResponse — the get_usage control payload']],
@@ -2867,6 +2868,7 @@ console.log('\n㉑ a plan WITHOUT a 5-hour window (lane no-5h-window)');
       const ABSENCE = new Map([
         ['src/quota-model.js', 'THE model: a plan may hold no 5h window; `flags.absent` + settleAbsence; the view says `fiveHourAbsent`; WINDOW_MINUTES names the kind'],
         ['src/usage-cache-write.js', 'markPlanAbsent / windowChangeOf; DERIVED_KEYS owns `fiveHourAbsent`; the codex shape test asks `obj.fiveHour &&`'],
+        ['src/usage-other-writer.js', '«no 5h limit» enters by its own time and leaves with a later 5h window; a text without the window takes it from nobody'],
         ['src/harnesses/claude-quota.js', 'the panel / OAuth parsers OMIT a 5h bucket the payload lacks and mark the enumeration; toLimitSet / limitSetFromEvent lay the tombstone'],
         ['src/adapters/claude-code.js', 'parseGetUsageResponse omits a missing five_hour (no 0 % allowed window); parseLimitBanner marks its 5h default `guessed`'],
         ['src/rate-limit-capture.js', 'parse: `absentWindows` from unifiedWindows; capture: a 5h lane only when stated, never a sibling\'s bucket onto a tombstoned file; the dead-mark 5h guess only for a fiveHour lane'],

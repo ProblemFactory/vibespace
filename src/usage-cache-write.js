@@ -94,14 +94,13 @@ function readCacheObject(cacheDir, key) {
 // one ask per file per synchronous run); the module never requires it (it is bundled into the device agent)
 // ONE TEXT FOR EVERY LOOK (B-574d U2a, 主开发 r18497): where the hub holds the readings, what a look finds in the file is judged by what is held, as a
 // write's look is: a status line that replaced the file with what it had read before the hub's last word takes that word from no decision, and a file that
-// is gone takes nothing. A look on what the hub knows (RR.onPicture) is handed the held text itself, or names its files only
+// is gone takes nothing. So is one of a text the disk refused: what somebody wrote there since is seen at once. A look on what the hub knows (RR.onPicture) is handed the held text itself, or names its files only
 function readCacheJson(file, { via = null } = {}) {
-  const h = holderOf(file), ahead = h ? h.ahead() : null;
-  if (ahead != null) return JSON.parse(ahead);
+  const h = holderOf(file);
   let text = null, gone = null;
   try { text = via ? via.readText(file) : fs.readFileSync(file, 'utf-8'); } catch (e) { if (!h || !e || e.code !== 'ENOENT') throw e; gone = e; }
   if (h && !RR.onPicture()) text = h.told(text);
-  if (typeof text !== 'string') throw gone;
+  if (typeof text !== 'string') throw gone || Object.assign(new Error('not the folder the hub read'), { code: 'EFOLDER' });
   return JSON.parse(text);
 }
 function listCacheDir(dir, { via = null } = {}) {
@@ -605,7 +604,8 @@ function landHeld(file) {
  *  from what the file holds, and the writer reads the file again before it replaces it: two reads of one text in one step of the hub's loop, each a wait of every
  *  page on a slow folder. Now the producer asks `baseOf`, and the write that follows IN THE SAME RUN of the loop stands on that very look: nobody else of this
  *  process can have written between them, and another process's text comes between them no more easily than between the writer's own read and its rename.
- *  A look is good for one write of its file, and never past its run. It has no effect: the write marks an account whose file cannot be read, as before */
+ *  A look is good for one write of its file, and never past its run. It writes nothing and marks nobody (the write marks an account whose file cannot be read, as
+ *  before); another writer's text it meets is entered, as a pass would, and where that text does not say all that is held the next pass writes it */
 const _looks = new Map();   // the file → its look in this run, until a write of it
 function lookFor(file) {
   const f = path.resolve(file), had = _looks.get(f);

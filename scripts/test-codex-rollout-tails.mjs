@@ -226,12 +226,13 @@ console.log('⑤ the usage answer');
   // the mark «its reading file could not be read» of an account in no pool: nobody else asks its file (src/usage-cache-folder.js endMarks)
   const W = require(at('src/usage-cache-write.js')), FOLDER = 'src/usage-cache-folder.js', KEY = 'cxs-0123abcd';
   const marks = async (F) => {
-    const d = path.join(ROOT, 'cache-' + (++nth)), f = path.join(d, W.cacheFileName(KEY)), o = {}, quietly = async (act) => { const was = console.warn; console.warn = () => { }; try { return await act(); } finally { console.warn = was; } };
-    fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(f, JSON.stringify({ fetchedAt: NOW, sevenDay: { usedPercent: 12 } }));
-    const r = F.create(d, { log() { } }), mark = () => W.readReading(f, KEY, { via: { readText() { throw Object.assign(new Error('EIO: the suite\'s placed refusal'), { code: 'EIO' }); } } }), past = () => new Promise((z) => setTimeout(z, 5));
+    let d, f, r; const place = (text) => { if (r) r.stop(); d = path.join(ROOT, 'cache-' + (++nth)); f = path.join(d, W.cacheFileName(KEY)); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(f, text); r = F.create(d, { log() { } }); };
+    const o = {}, quietly = async (act) => { const was = console.warn; console.warn = () => { }; try { return await act(); } finally { console.warn = was; } };
+    place(JSON.stringify({ fetchedAt: NOW, sevenDay: { usedPercent: 12 } }));
+    const mark = () => W.readReading(f, KEY, { via: { readText() { throw Object.assign(new Error('EIO: the suite\'s placed refusal'), { code: 'EIO' }); } } }), past = () => new Promise((z) => setTimeout(z, 5));
     await quietly(async () => {
       mark(); o.marked = !!W.readingUnread(KEY); await past(); await r.refresh(); o.read = !W.readingUnread(KEY);
-      fs.writeFileSync(f, '{"fetchedAt":'); mark(); await past(); await r.refresh(); o.torn = !!W.readingUnread(KEY);
+      place('{"fetchedAt":'); mark(); await past(); await r.refresh(); o.torn = !!W.readingUnread(KEY);
       fs.unlinkSync(f); await past(); await r.refresh(); o.gone = !!W.readingUnread(KEY);
       fs.writeFileSync(f, JSON.stringify({ fetchedAt: NOW })); await past(); await r.refresh(); o.back = !W.readingUnread(KEY);
       fs.unlinkSync(f); fs.mkdirSync(f); W.writeCacheObject({ cacheDir: d, key: KEY, obj: normalize({ primary: { used_percent: 20, window_minutes: 10080, resets_at: Math.floor(NOW / 1000) + 3 * 86400 }, secondary: null }, NOW + 1), source: 'codex-rollout', backend: 'codex' });   // a file that does not read: the write is refused, its reading waits
@@ -242,7 +243,7 @@ console.log('⑤ the usage answer');
   };
   const m = await marks(require(at(FOLDER))), mr = await marks(red(FOLDER, '    endMarks(at);\n', '', 'nobody-asks'));
   ok(m.marked && m.read, 'an account marked «its file could not be read»: the folder\'s next read, which has the file whole, ends the mark', m);
-  ok(m.torn && m.gone && m.back, 'torn bytes and a file that is not there end nothing; the file whole again does', m);
+  ok(m.torn && m.gone && m.back, 'torn bytes of an account the hub holds nothing of (what it holds it goes by: test-usage-held-text ⑤) and a file that is not there end nothing; the file whole again does', m);
   ok(mr.marked && !mr.read, 'RED (the folder\'s read ends no mark): the warning stays on an account in no pool, though its file reads', mr);
   const mw = await marks(red(FOLDER, 'if (u && !u.owed && u.at < at', 'if (u && u.at < at', 'writes-too'));
   ok(m.owed === 1, 'a reading refused before waits for the file: the folder\'s read ends nothing and writes nothing (its replay does)', m);

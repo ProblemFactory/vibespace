@@ -356,7 +356,7 @@ for (const leg of ['one-order', 'file-stamp', 'reverse', 'field', 'money', 'refu
 {
   WD.section('③ G (the real engine)');
   const w = engineWorld(REPO, { def: 'B', fableA: 0.5 }), key = w.id.A, k = kitOf(REPO);
-  fs.rmSync(path.join(w.cacheDir, key + '.json'), { force: true });
+  fs.rmSync(path.join(w.cacheDir, key + '.json'), { force: true }); await w.eng.usageFolder.refresh(); await w.eng.usageFolder.refresh();   // gone for the hub too (B-574d U2a: at the second pass without it)
   await panel(k, w.cacheDir, key, NOW - 14 * H);
   const sl = statusline(k, w.cacheDir, key);
   const before = pageAges(k, w.cacheDir, key);

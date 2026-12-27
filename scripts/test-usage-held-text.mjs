@@ -6,19 +6,24 @@
 //   ② the tool replaces the file with what it read BEFORE the hub's last word: the hub's word stands, the tool's own figure enters, the file has both —
 //     at the look of the hub's next write, at a pass, and for everyone who looks at the file before either; a wall that was taken back stays gone.
 //     RED: its text taken whole; a removal forgotten
-//   ③ a disk that refuses: the reading is known, every reader is handed it, it is said once and written at the pass after; RED: nobody holds it
+//   ③ a disk that refuses: the reading is known, every reader is handed it, it is said once and written at the pass after; what the tool writes there meanwhile
+//     is seen at once; a repair it refused is not done; RED: nobody holds it; the held text answers without a look
 //   ④ a name leaves at the second pass without it; one that never landed stays; a folder that is gone, or another mounted in its place, takes nothing
-//     and is not written; the same share mounted again (another device) is the same folder. The mounts are PLACED: a device number and the mount table
+//     and is not written; the same share mounted again (another device) is the same folder. The mounts are PLACED: a device number and the mount table.
+//     A file nobody had read when the hub made its first reading is the base (RED: taken for the tool's event); a file whose read does not come back
+//     takes nothing from a write of the hub (RED)
 //   ⑤ torn bytes are kept aside and the held text goes in their place; a file that cannot be read is not written over
 //   ⑥ the two window files
 //   ⑦ PURE: what of a text enters (src/usage-other-writer.js)
 //   ⑧ what a person is told while a disk refuses: the REAL routes (src/usage-routes.js) with a made-up machine: each press's answer, its journal line and
 //     GET /api/usage say «not saved», the page has the words; a press looks at the file once a write. RED: a base read of its own
 // Run: node scripts/test-usage-held-text.mjs
-import { scratch } from './scratch.mjs';
+import { scratch, anchored } from './scratch.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { EventEmitter } from 'node:events';
 import { createRequire } from 'node:module';
 import { checker } from './lib/check.mjs';
 import { answered } from './lib/status-line-answer.mjs';
@@ -29,7 +34,7 @@ process.on('exit', () => { try { fs.rmSync(ROOT, { recursive: true, force: true 
 const W = require(path.join(REPO, 'src/usage-cache-write.js')), F = require(path.join(REPO, 'src/usage-cache-folder.js')), OW = require(path.join(REPO, 'src/usage-other-writer.js')), QM = require(path.join(REPO, 'src/quota-model.js'));
 const TOOL = path.join(REPO, 'data/bin/vibespace-usage'), { ok, report } = checker();
 const NOW_S = Math.floor(Date.now() / 1000), FIVE = NOW_S + 7200, WEEK = NOW_S + 4 * 86400, KEY = 'sub-aaaa1111', J = JSON.stringify;
-const quiet = (fn) => { const o = [console.log, console.warn, console.error]; console.log = console.warn = console.error = () => { }; try { return fn(); } finally { [console.log, console.warn, console.error] = o; } };
+const M = mutantCopies('usage-held-text', REPO), quiet = (fn) => { const o = [console.log, console.warn, console.error]; console.log = console.warn = console.error = () => { }; try { return fn(); } finally { [console.log, console.warn, console.error] = o; } };
 
 // ── THE DISK, IN A LEG'S HAND ──
 const disk = { refuse: null };   // the code every write under `at` is refused with
@@ -46,14 +51,14 @@ const heals = () => { disk.refuse = null; };
 
 let worlds = 0;
 /** one folder with one account's reading, as the hub wrote it, and the folder's reader over it */
-function world({ first = true, folder = true, share = null } = {}) {
+function world({ first = true, folder = true, share = null, by = F, more = {} } = {}) {
   const dir = path.join(ROOT, `w${++worlds}`, 'usage-cache'), lines = [], file = path.join(dir, `${KEY}.json`);
   fs.mkdirSync(folder ? dir : path.dirname(dir), { recursive: true }); if (share) mount = { at: path.dirname(dir), ...share };
   const w = { dir, file, lines };
-  w.write = (o, more = {}) => quiet(() => W.writeCacheObject({ cacheDir: dir, key: more.key || KEY, obj: { ...(W.baseOf(dir, more.key || KEY) || {}), ...o }, source: 'on-demand', backend: 'claude', ...more, ...(more.key ? { key: more.key } : {}) }));
+  w.write = (o, more = {}) => quiet(() => { const obj = { ...(W.baseOf(dir, KEY) || {}), ...o }; delete obj.limits; return W.writeCacheObject({ cacheDir: dir, key: KEY, obj, source: 'on-demand', backend: 'claude', ...more }); });   // as each producer: it spreads its base, and the typed limits are built anew from its figures
   if (first) w.write({ fetchedAt: Date.now() - 90e3, orgUuid: 'org-made-up', fiveHour: { utilization: 0.2, resetsAt: FIVE }, sevenDay: { utilization: 0.3, resetsAt: WEEK }, scopedWeekly: [{ name: 'Made Up', utilization: 0.1, resetsAt: WEEK }], overage: { status: 'rejected', isUsingOverage: false } });
   w.text = () => fs.readFileSync(file, 'utf8'); w.onDisk = () => JSON.parse(w.text());
-  w.reader = F.forDir(dir, { log: (l) => lines.push(l) });
+  w.reader = by.forDir(dir, { log: (l) => lines.push(l), ...more });
   w.pass = async () => { await w.reader.refresh(); for (let i = 0; i < 4; i++) await new Promise((r) => setImmediate(r)); };
   w.held = () => { const k = w.reader.kept(`${KEY}.json`); return typeof k.text === 'string' ? JSON.parse(k.text) : k; };
   w.heldText = () => w.reader.kept(`${KEY}.json`).text;
@@ -72,11 +77,13 @@ function toolOver(text, rl) {
 const five = (p) => ({ five_hour: { used_percentage: p, resets_at: FIVE } }), week = (p) => ({ seven_day: { used_percentage: p, resets_at: WEEK } });
 const lane = (o, l) => { const x = QM.lanesOfReading(o).find((r) => r.lane === l); return x ? Math.round(x.usedPct) : null; };
 const inUse = (o) => !!(o && o.overage && o.overage.isUsingOverage);
+/** what each who looks at an account's file goes by */
+const RR = require(path.join(REPO, 'src/run-reads.js')), RP = require(path.join(REPO, 'src/reading-repair.js')), looks = (x) => ({ file: W.readCacheJson(x.file), object: W.readCacheObject(x.dir, KEY), door: W.readReading(x.file, KEY), run: W.readReading(x.file, KEY, { via: RR }) });
 
 // ── ① IN ORDER ──
 {
   const w = world(), seen = []; await w.pass(); await run();
-  const start = w.held(); ok(lane(start, 'plan:5h') === 20 && lane(start, 'model:made up') === 10 && !inUse(start), '① the folder\'s reader holds the account\'s reading', start);
+  const start = w.held(); ok(lane(start, 'plan:5h') === 20 && lane(start, 'model:made-up') === 10 && !inUse(start), '① the folder\'s reader holds the account\'s reading', start);
   let p = 21;
   for (const rl of [{ ...five(p), ...week(31) }, five(p + 1), week(32), { ...five(p + 2), ...week(33) }]) {
     const t = toolOver(w.text(), rl); real.writeFileSync(w.file, t); await w.pass(); await run();
@@ -96,7 +103,7 @@ async function race() {
   real.writeFileSync(w.file, late); await run();
   return w;
 }
-const bothStand = (o) => inUse(o) && lane(o, 'plan:5h') === 44 && lane(o, 'plan:7d') === 30 && lane(o, 'model:made up') === 10 && o.orgUuid === 'org-made-up';
+const bothStand = (o) => inUse(o) && lane(o, 'plan:5h') === 44 && lane(o, 'plan:7d') === 30 && lane(o, 'model:made-up') === 10 && o.orgUuid === 'org-made-up';
 {
   const w = await race(); ok(!inUse(w.onDisk()) && lane(w.onDisk(), 'plan:5h') === 44, '② the scene: the file has the tool\'s figure and has lost the hub\'s word', w.onDisk());
   w.write({ fetchedAt: Date.now(), sevenDay: { utilization: 0.31, resetsAt: WEEK } }); await run();
@@ -104,7 +111,7 @@ const bothStand = (o) => inUse(o) && lane(o, 'plan:5h') === 44 && lane(o, 'plan:
   const p = await race(); await p.pass();
   ok(bothStand(p.held()) && bothStand(p.onDisk()) && p.text() === p.heldText(), '② a pass finds it: the same, and the hub\'s word is written again', p.onDisk());
   const before = p.text(); await p.pass(); ok(p.text() === before, '② …once: the next pass writes nothing');
-  const l = await race(), T0 = l.heldText(), F0 = l.text(), RR = require(path.join(REPO, 'src/run-reads.js')), looks = (x) => ({ file: W.readCacheJson(x.file), object: W.readCacheObject(x.dir, KEY), door: W.readReading(x.file, KEY), run: W.readReading(x.file, KEY, { via: RR }) });
+  const l = await race(), T0 = l.heldText(), F0 = l.text();
   const all = looks(l); ok(Object.values(all).every(bothStand) && l.text() === F0 && l.heldText() === T0, '② whoever looks at the file before any write or pass is told the same, and the look changes nothing', all);
   fs.unlinkSync(l.file); const none = looks(l); real.writeFileSync(l.file, '{"torn": 1'); const torn = looks(l);
   ok([none, torn].every((x) => Object.values(x).every((o) => inUse(o) && lane(o, 'plan:5h') === 20)) && W.readingUnread(KEY) === null, '② …a file that is gone or torn takes nothing from a look, and marks nobody', { none: none.door, torn: torn.door });
@@ -115,11 +122,11 @@ const bothStand = (o) => inUse(o) && lane(o, 'plan:5h') === 44 && lane(o, 'plan:
 async function takenBack() {
   const w = world({ first: false }); w.write({ fetchedAt: Date.now() - 60e3, sevenDay: { utilization: 0.3, resetsAt: WEEK }, scopedWeekly: [{ name: 'Made Up', utilization: 0.1, resetsAt: WEEK }], overage: { status: 'rejected', isUsingOverage: false } }); await w.pass(); await run();
   const clear = w.held();
-  w.write({ fetchedAt: Date.now() - 5000, scopedWeekly: [{ name: 'Made Up', utilization: 1, resetsAt: WEEK }] }, { refused: ['model:made up'], stated: ['model:made up'] }); await run();
-  const walled = lane(w.onDisk(), 'model:made up'), late = toolOver(w.text(), week(33));
+  w.write({ fetchedAt: Date.now() - 5000, scopedWeekly: [{ name: 'Made Up', utilization: 1, resetsAt: WEEK }] }, { refused: ['model:made-up'], stated: ['model:made-up'] }); await run();
+  const walled = lane(w.onDisk(), 'model:made-up'), late = toolOver(w.text(), week(33));
   quiet(() => W.writeCacheObject({ cacheDir: w.dir, key: KEY, obj: { ...clear }, replace: true, source: 'wall-take-back', backend: 'claude' })); await run();
-  const back = lane(w.onDisk(), 'model:made up'); real.writeFileSync(w.file, late); await w.pass();
-  return { w, walled, back, after: lane(w.held(), 'model:made up'), file: lane(w.onDisk(), 'model:made up'), week: lane(w.held(), 'plan:7d') };
+  const back = lane(w.onDisk(), 'model:made-up'); real.writeFileSync(w.file, late); await w.pass();
+  return { w, walled, back, after: lane(w.held(), 'model:made-up'), file: lane(w.onDisk(), 'model:made-up'), week: lane(w.held(), 'plan:7d') };
 }
 {
   const t = await takenBack(); ok(t.walled === 100 && t.back === 10 && t.after === 10 && t.file === 10 && t.week === 33, '② a wall that was taken back does not return with an older text; the week it stated enters', { ...t, w: undefined });
@@ -145,6 +152,16 @@ async function takenBack() {
   const x = world(); await x.pass(); await run(); refusing(x, 'ENOSPC'); x.write({ fetchedAt: Date.now(), overage: { status: 'allowed', isUsingOverage: true } }); await run();
   real.writeFileSync(x.file, toolOver(x.text(), five(47))); heals(); await x.pass();
   ok(inUse(x.onDisk()) && lane(x.onDisk(), 'plan:5h') === 47 && x.text() === x.heldText(), '③ the tool wrote while the hub could not: both are in the file', x.onDisk());
+  // …and is asked for before any write or pass of the hub
+  const y = world(); await y.pass(); await run(); refusing(y, 'ENOSPC'); y.write({ fetchedAt: Date.now(), overage: { status: 'allowed', isUsingOverage: true } }); await run();
+  real.writeFileSync(y.file, toolOver(y.text(), five(100))); const F1 = y.text(), seen = looks(y), waits = y.reader.unsaved().size;
+  ok(Object.values(seen).every((o) => inUse(o) && lane(o, 'plan:5h') === 100) && y.text() === F1 && waits === 1, '③ a limit the tool wrote there meanwhile is seen by the first who looks, beside the hub\'s own word; the look writes nothing', seen.door);
+  const holder = y.reader.holder; y.reader.holder = (n) => { const h = holder(n); return { ...h, told: () => h.ahead() }; };
+  ok(Object.values(looks(y)).every((o) => lane(o, 'plan:5h') === 20), '③ RED: where the held text answers without a look at the file, nobody sees that limit before the next pass'); y.reader.holder = holder; heals(); await y.pass();
+  // …and a one-shot's repair
+  const z = world(); await z.pass(); await run(); const fix = () => quiet(() => RP._writeCacheAtomic(z.dir, KEY, { fetchedAt: Date.now(), source: 'repair', sevenDay: { utilization: 0.11, resetsAt: WEEK } })); refusing(z, 'EROFS');
+  let threw = null; try { fix(); } catch (e) { threw = e; } await run(); const knows = lane(z.held(), 'plan:7d'), file0 = lane(z.onDisk(), 'plan:7d'); heals();
+  ok(!!threw && threw.code === 'EROFS' && knows === 11 && file0 === 30 && fix() === true && lane(z.onDisk(), 'plan:7d') === 11, '③ a repair the disk refused is not done: the hub goes by it, and its one-shot is told, so that it is made again', { threw: threw && threw.code, knows, file0 });
   const lone = path.join(ROOT, 'nobody-holds'); fs.mkdirSync(lone, { recursive: true }); disk.at = lone; disk.refuse = 'EROFS';
   const no = quiet(() => W.writeCacheObject({ cacheDir: lone, key: KEY, obj: { fetchedAt: Date.now(), sevenDay: { utilization: 0.1, resetsAt: WEEK } }, backend: 'claude' })); heals();
   ok(no.ok === false && no.writeFailed === true && no.code === 'EROFS', '③ RED: where nobody holds the folder\'s texts (a machine\'s agent) the write has failed, as ever', no);
@@ -168,7 +185,8 @@ async function takenBack() {
   const wall = (x) => x.write({ fetchedAt: Date.now(), fiveHour: { utilization: 1, resetsAt: FIVE }, overage: { status: 'allowed', isUsingOverage: true } }, { refused: ['plan:5h'], stated: ['plan:5h'] });
   const b = wall(g); await run();
   ok(b.unsaved === 'ENOENT' && !fs.existsSync(g.dir), '④ …a write does not make a folder below it: held, not saved', { unsaved: b.unsaved });
-  fs.mkdirSync(g.dir); await g.pass(); await g.pass(); const c = g.write({ fetchedAt: Date.now(), sevenDay: { utilization: 0.36, resetsAt: WEEK } }); await run();
+  fs.mkdirSync(g.dir); real.writeFileSync(path.join(g.dir, 'sub-cccc3333.json'), '{"fetchedAt": 1}'); await g.pass(); await g.pass(); let no = null; try { W.readCacheJson(path.join(g.dir, 'sub-cccc3333.json')); } catch (e) { no = e && e.code; }
+  ok(no === 'EFOLDER', '④ …a file of that other folder is no reading of an account the hub knows nothing of: it is told by its code, never as «no reading»', no); fs.unlinkSync(path.join(g.dir, 'sub-cccc3333.json')); const c = g.write({ fetchedAt: Date.now(), sevenDay: { utilization: 0.36, resetsAt: WEEK } }); await run();
   ok(lane(g.held(), 'plan:5h') === 100 && lane(g.held(), 'plan:7d') === 36 && g.reader.state().error === 'another-folder' && c.unsaved === 'EFOLDER' && fs.readdirSync(g.dir).length === 0, '④ another folder stands there: nothing leaves, and nothing is written into it', { state: g.reader.state(), unsaved: c.unsaved, there: fs.readdirSync(g.dir) });
   fs.rmSync(g.dir, { recursive: true }); fs.renameSync(away, g.dir); mount.dev = 72; mount.source = SHARE; await g.pass();
   ok(lane(g.onDisk(), 'plan:5h') === 100 && lane(g.onDisk(), 'plan:7d') === 36 && inUse(g.onDisk()) && g.reader.state().held === false && g.text() === g.heldText(), '④ the share is back, with its older text and another device number: it is the same folder; the wall and «overage in use» stand, and are written', { state: g.reader.state(), disk: g.onDisk() });
@@ -178,6 +196,43 @@ async function takenBack() {
   ok(mid === 'folder-gone' && y.ok === true && !y.unsaved && lane(m.onDisk(), 'plan:5h') === 100 && lane(m.onDisk(), 'plan:7d') === 30 && m.reader.state().held === false, '④ a folder that was removed from its own disk is made by the next write, with all the hub holds of that account', { mid, unsaved: y.unsaved });
   const n = world({ first: false, folder: false }); n.write({ fetchedAt: Date.now(), sevenDay: { utilization: 0.2, resetsAt: WEEK } }); await run(); await n.pass();
   ok(lane(n.onDisk(), 'plan:7d') === 20 && lane(n.held(), 'plan:7d') === 20 && n.reader.state().held === false, '④ a first start, no folder yet: the first reading makes it', n.reader.state());
+  // the folder was not there at the start and its place took no write; then it is there, with what the hub had written in the life before
+  const before = world(); before.write({ fetchedAt: Date.now() - 80e3, overage: { status: 'allowed', isUsingOverage: true } }); const old = before.text();
+  const late = async () => {
+    const x = world({ first: false, folder: false }); refusing(x, 'EACCES'); const r = x.write({ fetchedAt: Date.now(), fiveHour: { utilization: 1, resetsAt: FIVE } }, { refused: ['plan:5h'], stated: ['plan:5h'] }); await run(); const alone = x.held();
+    heals(); fs.mkdirSync(x.dir); real.writeFileSync(x.file, old); const met = looks(x), was = x.text() === old; await x.pass(); return { r, alone, met, was, held: x.held(), disk: x.onDisk() };
+  };
+  const all = (o) => inUse(o) && lane(o, 'plan:5h') === 100 && lane(o, 'plan:7d') === 30 && lane(o, 'model:made-up') === 10 && o.orgUuid === 'org-made-up' && QM.lanesOfReading(o).find((q) => q.lane === 'plan:5h').refusedAt > 0;
+  const la = await late(); ok(la.r.unsaved === 'EACCES' && lane(la.alone, 'plan:5h') === 100 && lane(la.alone, 'plan:7d') === null && all(la.held) && all(la.disk) && Object.values(la.met).every(all) && la.was, '④ a file nobody had read when the hub made its first reading of that account is the base, whole: «overage in use», the week, the cap and the identity stand, the limit that waited is laid over them', la);
+  const base = OW.onBase; OW.onBase = (b, s) => OW.enter(s, b, { now: Date.now(), waits: true }).obj; try { const r = await late(); ok(lane(r.held, 'plan:5h') === 100 && !inUse(r.held), '④ RED: that file taken for an event of the tool: «overage in use» is lost', r.held); } finally { OW.onBase = base; }
+  // one file whose read does not come back, and a write of the hub while the other files are read
+  const F_SRC = fs.readFileSync(path.join(REPO, 'src/usage-cache-folder.js'), 'utf8'), plain = fs.promises.readFile;
+  const stuck = async (by) => {
+    const x = world({ by, more: { callMs: 20 } }), two = path.join(x.dir, 'sub-bbbb2222.json'); real.writeFileSync(two, x.text()); await x.pass(); await run();
+    let back = null, go = null, later = false; fs.promises.readFile = function (p, ...a) { if (String(p) === x.file) return new Promise((r) => { back = r; }); if (String(p) === two && later) return new Promise((r) => { go = () => r(plain.call(this, p, ...a)); }); return plain.call(this, p, ...a); };
+    try {
+      await x.pass(); later = true; const p = x.reader.refresh(); for (let i = 0; i < 200 && !go; i++) await run();   // its read stays out; the second file is read now, in a pass that has passed over the first
+      x.write({ fetchedAt: Date.now(), overage: { status: 'allowed', isUsingOverage: true } }); const wrote = inUse(x.onDisk()); go(); await p; const held = x.held(), asks = W.readReading(x.file, KEY); await run();
+      return { wrote, held: inUse(held), asks: inUse(asks) };
+    } finally { fs.promises.readFile = plain; if (back) back(x.text()); }
+  };
+  const alive = setInterval(() => { }, 20);   // a read that never comes back holds no process: nothing else would, while its bound (unref'd) runs
+  // …and one with a text that waits for the disk: the retry does not ask it on the loop
+  const hung = async (by) => {
+    const x = world({ by, more: { callMs: 20 } }); await x.pass(); await run(); refusing(x, 'EROFS'); x.write({ fetchedAt: Date.now(), overage: { status: 'allowed', isUsingOverage: true } }); await run(); heals();
+    let back = null, asked = 0; const sync = fs.readFileSync; fs.promises.readFile = function (p, ...a) { return String(p) === x.file && !back ? new Promise((r) => { back = r; }) : plain.call(this, p, ...a); };
+    try { fs.readFileSync = function (p, ...a) { if (String(p) === x.file) asked++; return sync.call(this, p, ...a); }; await x.pass(); await x.pass(); } finally { fs.readFileSync = sync; }
+    const waits = x.reader.unsaved().size, before = inUse(x.onDisk()); back(x.text()); fs.promises.readFile = plain; await run(); await x.pass(); return { asked, waits, before, after: inUse(x.onDisk()) };
+  };
+  const hu = await hung(F); ok(hu.asked === 0 && hu.waits === 1 && !hu.before && hu.after, '④ a text that waits, in a file whose read does not come back: no pass asks that file on the loop; it is written at the pass that read it', hu);
+  const hr = await hung(M.load('src/usage-cache-folder.js', anchored(F_SRC, 'if (owing.has(n) && !out.has(n)) {', 'if (owing.has(n)) {', 'the retry asks whatever is out'), 'asks-hung')); ok(hr.asked > 0, '④ RED: a retry that does not look whether the read is out asks it there', hr);
+  const soon = async (by) => { const x = world({ by, share: { dev: 81, source: SHARE } }); for (let i = 0; i < 3; i++) await run(); mount.dev = 82; await x.pass(); const s = x.reader.state(); mount = null; return s.error; };
+  const so = await soon(F), sr = await soon(M.load('src/usage-cache-folder.js', anchored(F_SRC, 'identity().then((id) => { if (read.id === undefined) read.id = id; });', '', 'the folder is not asked who it is'), 'who-later'));
+  ok(so === null && sr === 'another-folder', '④ the share mounted again before the first pass is the same folder; RED: not asked at the start, it is another one until a restart', { so, sr });
+  const st1 = await stuck(F); ok(st1.wrote && st1.held && st1.asks, '④ a file whose read does not come back: what the hub writes there during a later pass stands behind it', st1);
+  const st2 = await stuck(M.load('src/usage-cache-folder.js', anchored(F_SRC, 'if (older.has(n)) { texts.set(n, textOf(n)); continue; }', 'if (older.has(n)) continue;', 'the pass lays what it had taken before the write'), 'older'));
+  ok(st2.wrote && !st2.held, '④ RED: with the pass laying what it had taken before that write, the hub\'s word is undone in what every page is shown', st2);   // (who asks the file finds the hub's own text there, and believes it)
+  clearInterval(alive);
 }
 
 // ── ⑤ TORN, AND NOT TO BE READ ──
@@ -192,6 +247,7 @@ async function takenBack() {
   const u = world(); await u.pass(); await run(); fs.unlinkSync(u.file); fs.mkdirSync(u.file); const r = u.write({ fetchedAt: Date.now(), sevenDay: { utilization: 0.9, resetsAt: WEEK } });
   ok(r.ok === false && r.unread === true && fs.statSync(u.file).isDirectory() && W.readingUnread(KEY) !== null, '⑤ a file that cannot be read is not written over, and its account is not known', r);
   fs.rmdirSync(u.file); await run(); quiet(() => W.readReading(u.file, KEY)); await u.pass();
+  ok(lane(u.onDisk(), 'plan:7d') === 90 && lane(u.onDisk(), 'plan:5h') === 20 && W.readingUnread(KEY) === null, '⑤ …the file can be written again: the reading that waited is in it, with all that was held', u.onDisk());
   // …and when it reads again, with what the tool left there from before the hub's last word, it is judged like any other text
   const v = await race(), late = v.text(); fs.unlinkSync(v.file); fs.mkdirSync(v.file); await v.pass(); await v.pass(); const dark = v.held();
   fs.rmdirSync(v.file); real.writeFileSync(v.file, late); await v.pass();
@@ -203,21 +259,31 @@ async function takenBack() {
   const w = world(), side = `.apiwin-${KEY}`, f = path.join(w.dir, side); await w.pass(); W.writeSidecar(w.dir, side, { at: 1 }); refusing(w, 'EROFS');
   const yes = W.writeSidecar(w.dir, side, { at: 2 }), other = W.writeSidecar(w.dir, '.slot-made-up', { at: 1 });
   ok(yes === true && W.readSidecar(f).at === 2 && W.readSidecar(f, { fresh: true }).at === 2 && JSON.parse(fs.readFileSync(f, 'utf8')).at === 1 && other === false, '⑥ a window file the disk refused is held, for one that asks the disk as well; another small file is not', { yes, other });
+  ok(w.reader.unsaved().size === 0 && w.reader.state().unsaved === null, '⑥ …and it is not counted among the readings a person is told of', w.reader.state());
   heals(); await w.pass(); ok(JSON.parse(fs.readFileSync(f, 'utf8')).at === 2 && W.readSidecar(f, { fresh: true }).at === 2, '⑥ …and written at the pass after');
 }
 
 // ── ⑦ PURE ──
 {
   const t0 = Date.now() - 60e3, held = { fetchedAt: t0, source: 'on-demand', sevenDay: { utilization: 0.5, resetsAt: WEEK, measuredAt: t0 }, scopedWeekly: [], spend: { made: 1 } }, now = Date.now();
-  const say = (o, more = {}) => OW.enter(held, { ...held, ...o }, { now, ...more });
+  const say = (o, more = {}) => OW.enter(held, { ...held, source: 'passive', ...o }, { now, ...more });
   ok(say({}).whole === true && say({ fetchedAt: now, sevenDay: { utilization: 0.6, resetsAt: WEEK, asOf: now } }).whole === true, '⑦ a text that says all the hub holds is taken as it is');
   const s = say({ spend: { made: 2 }, fetchedAt: now, sevenDay: { utilization: 0.6, resetsAt: WEEK, asOf: now } });
   ok(s.whole === false && J(s.missing) === J(['spend']) && s.obj.spend.made === 1 && s.obj.sevenDay.utilization === 0.6 && s.obj.fetchedAt === now, '⑦ a field the tool does not state is the hub\'s, whatever the text carries', s);
   const old = say({ fetchedAt: t0 - 5e6, sevenDay: { utilization: 0.1, resetsAt: WEEK, measuredAt: t0 - 5e6 } });
-  ok(old.whole === false && old.took.length === 0 && OW.same(old.obj, held), '⑦ an older file laid there again changes nothing of what is held', old);
+  ok(old.whole === false && old.took.length === 0 && OW.same(old.obj, held), '⑦ an older text of the tool\'s changes nothing of what is held', old);
+  const hand = { ...held, spend: { made: 5 }, sevenDay: { utilization: 0.1, resetsAt: WEEK, measuredAt: t0 - 5e6 } }, its = [{ sevenDay: { utilization: 0.1, resetsAt: WEEK, asOf: t0 + 1 } }, { fiveHourAbsentWitnesses: { one: { at: now } } }];
+  ok(OW.enter(held, hand, { now }).whole === true && its.every((o) => OW.enter(held, { ...hand, ...o }, { now }).whole === false) && OW.enter(held, hand, { now, waits: true }).whole === false, '⑦ another hand\'s text is believed whole; one the tool left is known by the window it dates itself, or by its bookkeeping; where the hub\'s own text still waits for the disk each is judged');
   const ahead = say({ spend: null, sevenDay: { utilization: 0.9, resetsAt: WEEK, asOf: now + 9e5 } }); ok(ahead.whole === false && ahead.obj.sevenDay.utilization === 0.5, '⑦ a stamp ahead of the clock is no word', ahead);
   const behind = say({ spend: { made: 3 }, fetchedAt: t0 - 1000, sevenDay: { utilization: 0.7, resetsAt: WEEK, asOf: t0 + 1000 } });
   ok(behind.obj.fetchedAt === t0 + 1 && behind.obj.source === 'on-demand', '⑦ a window that moved in a text with an older time moves the held time by one ms, its producer stays', behind.obj);
+  // a file nobody had read, of a harness whose figures carry no time of their own (Codex), and «no five-hour limit» against a figure
+  const win = (kind, p, at) => ({ kind, minutes: kind === '5h' ? 300 : 10080, usedPct: p, resetsAt: kind === '5h' ? FIVE : WEEK, measuredAt: at }), cx = (at, w5, w7, caps = []) => ({ fetchedAt: at, source: 'codex-live', ...(w5 != null ? { fiveHour: { usedPercent: w5, resetsAt: FIVE } } : {}), ...(w7 != null ? { sevenDay: { usedPercent: w7, resetsAt: WEEK } } : {}), limits: [{ limitId: 'codex', scope: 'plan', windows: [...(w5 != null ? [win('5h', w5, at)] : []), ...(w7 != null ? [win('7d', w7, at)] : [])], flags: {}, source: 'codex-live', fetchedAt: at }, ...caps] });
+  const cap = { limitId: 'made-up-cap', name: 'Made Up', scope: 'model', windows: [win('5h', 100, t0)], flags: {}, source: 'codex-live', fetchedAt: t0 }, laid = OW.onBase(cx(t0, 10, 40, [cap]), cx(now, 30, null)), of = (id) => laid.limits.find((l) => l.limitId === id), pct = (l) => J(((l && l.windows) || []).map((x) => [x.kind, x.usedPct]).sort());
+  ok(laid.fiveHour.usedPercent === 30 && laid.sevenDay.usedPercent === 40 && pct(of('codex')) === J([['5h', 30], ['7d', 40]]) && pct(of('made-up-cap')) === J([['5h', 100]]) && laid.fetchedAt === now, '⑦ over a Codex file that nobody had read: the later figure of a window, and every limit the waiting reading does not name stays, a spent cap among them', laid);
+  const off = (a, f) => OW.onBase({ ...held, fiveHourAbsent: a }, { fetchedAt: now, source: 'on-demand', fiveHour: { utilization: 0.2, resetsAt: FIVE, measuredAt: f } }), o1 = off(t0 + 20, t0 + 10), o2 = off(t0 + 10, t0 + 20);
+  ok(!o1.fiveHour && o1.fiveHourAbsent === t0 + 20 && o2.fiveHour.utilization === 0.2 && !('fiveHourAbsent' in o2), '⑦ «no five-hour limit» in that file and a five-hour figure: the later of the two', { o1, o2 });
+  const bare = { fetchedAt: t0, source: 'passive', sevenDay: { utilization: 0.5, resetsAt: WEEK }, scopedWeekly: [] }; ok(OW.missingIn(bare, { ...bare }).length === 0, '⑦ a window without a time of its own is no window that was taken back', OW.missingIn(bare, { ...bare }));
   const mark = { kind: '5h', change: 'removed', at: t0 + 10, key: KEY }, gone = { ...held, spend: { made: 4 }, fiveHourAbsent: t0 + 10, windowChangeUnsaid: mark }, h5 = { ...held, fiveHour: { utilization: 0.2, resetsAt: FIVE, measuredAt: t0 } };
   const first = OW.enter(h5, gone, { now }), again = OW.enter({ ...h5 }, gone, { now, said: { ...mark } });
   ok(!first.obj.fiveHour && first.obj.fiveHourAbsent === t0 + 10 && OW.same(first.obj.windowChangeUnsaid, mark) && !again.obj.windowChangeUnsaid, '⑦ «no five-hour limit» enters by its own time, and a change that was said is not said again', { first: first.obj, again: again.obj });
@@ -225,6 +291,7 @@ async function takenBack() {
 
 // ── ⑧ WHAT A PERSON IS TOLD ──
 {
+  const text = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
   const w = world({ first: false }), data = path.dirname(w.dir), am = new (require(path.join(REPO, 'src/accounts.js')).AccountManager)({ dataDir: data }), id = am.createSubscription({ name: 'acct-made-up' }).id, at = {}, lines = [];
   const app = { locals: {}, put() { }, delete() { }, use() { }, get: (p, ...h) => { at['GET ' + p] = h.pop(); }, post: (p, ...h) => { at['POST ' + p] = h.pop(); } };
   const usage = (p) => ({ status: 200, body: J({ five_hour: { utilization: p, resets_at: new Date(FIVE * 1000).toISOString() }, seven_day: { utilization: 30, resets_at: new Date(WEEK * 1000).toISOString() } }) });
@@ -239,24 +306,31 @@ async function takenBack() {
   } finally { globalThis.setInterval = timer; }
   const ask = (road, body) => said(lines, () => new Promise((r) => { const res = { status() { return res; }, set() { return res; }, setHeader() { }, json(b) { r(b); return res; } }; at[road]({ headers: {}, params: {}, query: {}, body, ip: '127.0.0.1', socket: {} }, res); }));
   const press = (body) => ask('POST /api/usage/refresh', body), page = async () => (await ask('GET /api/usage')).usageFolder;
-  const clear = await page(); refusing(w, 'EROFS');
+  const clear = await page(), began = Date.now(); refusing(w, 'EROFS');
   const a = { 'a machine\'s own sign-in': await press({ host: 'h1' }), 'an account held on it': await press({ host: 'h1', account: id }), 'an account of this hub': await press({ account: id }) };
   ok(Object.values(a).every((r) => r.success === true && r.unsaved === 'EROFS'), '⑧ each press on a disk that refuses is answered: read, and not saved, by its code', a);
   const line = lines.filter((l) => /⟳/.test(l)); ok(line.length === 1 && /5h 42 %.*— not saved yet \(EROFS\)$/.test(line[0]) && !line[0].includes(ROOT), '⑧ …and the press\'s journal line says it', line);
-  const st = await page(); ok(clear.unsaved === null && st.unsaved && st.unsaved.count === 3 && st.unsaved.code === 'EROFS' && Date.now() - st.unsaved.since < 60e3 && st.held === false, '⑧ GET /api/usage says how many and since when', { clear, st });
+  const st = await page(); ok(clear.unsaved === null && st.unsaved && st.unsaved.count === 3 && st.unsaved.code === 'EROFS' && st.unsaved.since >= began && st.unsaved.since <= Date.now() && st.held === false, '⑧ GET /api/usage says how many and since when', { clear, st });
   heals(); await said(lines, () => w.pass()); const back = await page(), h2 = await press({ host: 'h2' });
   ok(back.unsaved === null && h2.success === true && !('unsaved' in h2) && fs.existsSync(path.join(w.dir, 'host-h1.json')) && fs.existsSync(path.join(w.dir, `host-h1-${id}.json`)), '⑧ the disk is back: they are written, and the next press says nothing of it', { back, h2 });
   // what a press asks of the folder: a machine's own tool heard something newer (one write), and the press's own answer (another)
   const counts = async (host) => { const seen = {}, was = {}; for (const n of ['readFileSync', 'writeFileSync', 'renameSync', 'mkdirSync', 'statSync', 'existsSync', 'readdirSync']) { was[n] = fs[n]; fs[n] = function (p, ...x) { if (String(p).startsWith(w.dir)) seen[n] = (seen[n] || 0) + 1; return was[n].call(this, p, ...x); }; } try { await press({ host }); } finally { Object.assign(fs, was); } return seen; };
   const one = await counts('h3'); ok(J(one) === J({ readFileSync: 2, writeFileSync: 2, renameSync: 2 }), '⑧ a press on a machine whose own tool heard something newer: two writes, one look each, and the folder is not asked for', one);
   const base = W.baseOf; W.baseOf = (d, k) => W.readCacheObject(d, k); try { const two = await counts('h4'); ok(two.readFileSync === 3, '⑧ RED: with a base read of its own the press looks once more', two); } finally { W.baseOf = base; }
+  // the two presses that a harness's own program answers: Antigravity's command, and a Codex conversation's
+  const AGY = require(path.join(REPO, 'src/harnesses/antigravity.js')), answer = JSON.parse(fs.readFileSync(path.join(REPO, 'scripts/fixtures/antigravity-usage-1.4.3.json'), 'utf8')).envelope;
+  const door = require(path.join(REPO, 'src/server/cli-usage-door.js')).createCliUsageDoor({ accounts: { get: (a) => ({ id: a, backend: 'antigravity' }), resolveForSpawn: async () => ({ localEnv: { HOME: ROOT } }) }, harnessOf: () => AGY, cacheDir: w.dir, cliCmds: { check: async () => '/made-up/agy' }, agentEnv: () => ({}), log() { }, movingOf: () => false,
+    countWriter: () => ({ dirty() { }, durable: async () => true }), spawnImpl: () => { const c = new EventEmitter(); c.stdout = new EventEmitter(); c.stderr = new EventEmitter(); c.stdin = { end() { } }; c.kill = () => { }; setImmediate(() => { c.stdout.emit('data', J(answer) + '\n'); c.emit('close', 0, null); }); return c; } });
+  refusing(w, 'EROFS'); const g1 = await door.read('agy-0000000a', { person: true }); heals(); const g2 = await door.read('agy-0000000b', { person: true });
+  ok(g1.ok === true && g1.unsaved === 'EROFS' && g2.ok === true && !('unsaved' in g2), '⑧ Antigravity\'s Re-check on a disk that refuses says it too, and nothing where it was written', { g1, g2 }); await said(lines, () => w.pass());
+  ok(text('src/server/usage-pool-engine.js').includes('const no = usageFolder.unsaved().get(usageWrite.cacheFileName(k));') && text('src/server/usage-pool-engine.js').includes('return { ok: true, ...(no ? { unsaved: no.code } : {}), key: k,'), '⑧ PIN: a Codex press answers with the folder\'s word');
   // the page's words
-  const { refreshUnsavedWords } = await import(path.join(REPO, 'src/lib/account-wall-words.js')), text = (f) => fs.readFileSync(path.join(REPO, f), 'utf8'), UM = text('src/lib/usage-meter.js'), MA = text('src/lib/manage-agents.js');
-  const word = refreshUnsavedWords({ success: true, unsaved: 'EROFS' }, { name: 'Home' }), none = [{ success: true }, { error: 'x', unsaved: 'EROFS' }, { throttled: true }, null].map((r) => refreshUnsavedWords(r, { name: 'Home' }));
-  ok(!!word && /not saved yet/.test(word.text) && word.type === 'error' && none.every((x) => x === null), '⑧ the page\'s words for such an answer, and none for any other', { word, none });
+  const { refreshUnsavedWords } = await import(path.join(REPO, 'src/lib/account-wall-words.js')), UM = text('src/lib/usage-meter.js'), MA = text('src/lib/manage-agents.js');
+  const word = refreshUnsavedWords({ success: true, unsaved: 'EROFS' }, { name: 'Home' }), same = refreshUnsavedWords({ ok: true, unsaved: 'EROFS' }, { name: 'Home' }), none = [{ success: true }, { ok: false, unsaved: 'EROFS' }, { error: 'x', unsaved: 'EROFS' }, { throttled: true }, null].map((r) => refreshUnsavedWords(r, { name: 'Home' }));
+  ok(!!word && /not saved yet/.test(word.text) && word.type === 'error' && J(same) === J(word) && none.every((x) => x === null), '⑧ the page\'s words for such an answer, and none for any other', { word, none });
   const keys = [UM, text('src/lib/account-wall-words.js')].map((s) => /t\('([^']*not saved yet[^']*)'/.exec(s)?.[1]), dicts = await Promise.all(['zh', 'ja'].map(async (l) => (await import(path.join(REPO, `src/lib/i18n-${l}.js`))).default)), holes = (s) => (String(s).match(/\{\w+\}/g) || []).sort().join();
   ok(keys.every((k) => k && dicts.every((d) => typeof d[k] === 'string' && d[k] !== k && holes(d[k]) === holes(k))), '⑧ …in the page\'s other languages, with the same places to fill', keys);
-  ok((UM.match(/refreshUnsavedWords\(/g) || []).length === 2 && (MA.match(/refreshUnsavedWords\(/g) || []).length === 3 && UM.includes('this._usageFolder && this._usageFolder.unsaved ?'), '⑧ PIN: the five presses say it, and the usage popup has its line');
+  ok((UM.match(/refreshUnsavedWords\(/g) || []).length === 3 && (MA.match(/refreshUnsavedWords\(/g) || []).length === 4 && MA.includes('else if (unsaved) notSaved.push(unsaved.text);') && !/unreported\.push\(unsaved/.test(MA) && UM.includes('this._usageFolder && this._usageFolder.unsaved ?'), '⑧ PIN: the seven presses say it, a refresh of all never among those that failed, and the usage popup has its line');
 }
 heals(); Object.assign(fs, real, { statSync }); Object.assign(fs.promises, P);
 report();

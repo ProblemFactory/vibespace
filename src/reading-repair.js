@@ -97,6 +97,9 @@ function _writeCacheAtomic(cacheDir, key, obj, ownTomb = null, phaseOf = null) {
   // this object malformed, no cache folder, or its own write failing) —
   // it writes the legacy shape and is NOT bound by the keep rule (a stated refusal is not carried here; said in the turn-wall line)
   if (!r.ok) { const f = _usageWrite.cacheFileFor(cacheDir, key), text = JSON.stringify(obj); _writeAtomic(f, text); _usageWrite.noteWritten(f, text, { replace: true }); } // a repair that cannot write is worse than one that writes a legacy shape (B-360d U3: the folder's kept reply takes it at once)
+  // B-574d U2a: A REPAIR THE DISK REFUSED IS NOT DONE. The hub goes by it and writes it when it can, but the ledger of a one-shot must not say «done» for a
+  // file that still holds another account's figures after a kill: it throws, as the raw write above always did on such a disk, and is made again at the next start
+  if (r.unsaved) throw Object.assign(new Error('the repaired reading is not on the disk yet'), { code: r.unsaved });
   return r.ok;
 }
 function _appendArchive(archiveDir, name, rows) {

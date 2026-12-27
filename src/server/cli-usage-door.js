@@ -149,7 +149,7 @@ function createCliUsageDoor({ accounts, harnessOf, cliCmds, cacheDir, usageWrite
     noteAnswer(id, true, at);   // law 3: an answer understood clears the mark
     // r5868 (1): A GOOD READ LIFTS THE STOP IT PROVES WRONG — the «not understood» stop only (a turn's stop stands), said once
     if (stopped.get(id) === UNREAD_WHY) { stopped.delete(id); saidStop.delete(id); log(`[cli-usage] ${be} ${id}: a usage answer was understood — the automatic reads of this account resume`); }
-    return { ok: true, status: 200, key: id, shape: j.shape, fetchedAt: set.fetchedAt, limits: set.limits.length, ...(stopped.has(id) ? { stopped: true } : {}) };
+    return { ok: true, status: 200, key: id, shape: j.shape, fetchedAt: set.fetchedAt, limits: set.limits.length, ...(w.unsaved ? { unsaved: w.unsaved } : {}), ...(stopped.has(id) ? { stopped: true } : {}) };
   }
   return {
     PACE_MS: paceMs,

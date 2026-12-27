@@ -2699,7 +2699,7 @@ export function installManageAgents(App, ctx = {}) {
       // sections at all; a COLLAPSED accordion's section holds no rows) used to
       // be dropped entirely — the Anthropic call was made, the click "worked",
       // and the user saw zero evidence anything failed.
-      const unreported = [], oldTold = [];
+      const unreported = [], oldTold = [], notSaved = [];
       // lane account-reset-door: refusals the POOL names (a code) — ONE sentence per cause, its count, its door
       const walled = [];
       const labelOf = (tg) => {
@@ -2723,7 +2723,7 @@ export function installManageAgents(App, ctx = {}) {
           const m = msgOf();
           if (m && broughtNothingNew(r)) oldTold.push(m);   // no failure: said as it is
           else if (m && !r?.wall) unreported.push(`${labelOf(tg)}: ${m}`);
-          else if (unsaved) unreported.push(unsaved.text);
+          else if (unsaved) notSaved.push(unsaved.text);   // it was read: never among those that failed
           return;
         }
         row.querySelector('.acct-refresh-err')?.remove();
@@ -2778,6 +2778,7 @@ export function installManageAgents(App, ctx = {}) {
       await Promise.allSettled(jobs);
       for (const g of groupWalls(walled, { t })) showToast(g.text, { type: 'error', duration: 10000, action: this._wallDoorAction?.(g.door) });
       if (oldTold.length) showToast(oldTold.slice(0, 4).join(' · ') + (oldTold.length > 4 ? ' …' : ''), { duration: 9000 });
+      if (notSaved.length) showToast(notSaved.slice(0, 2).join(' · ') + (notSaved.length > 2 ? ' …' : ''), { type: 'error', duration: 10000 });
       if (unreported.length) {
         showToast(t('Quota refresh failed for {n} target(s): {details}', { n: unreported.length, details: unreported.slice(0, 4).join(' · ') + (unreported.length > 4 ? ' …' : '') }), { type: 'error', duration: 10000 });
       }
@@ -3131,6 +3132,7 @@ export function installManageAgents(App, ctx = {}) {
           : u?.ok ? t('✓ Signed in as {name} — usage read', { name }) + (u.stopped ? ' · ' + stopWords('turn-started') : '')
           : u && !u.throttled && u.code !== 'no-reading' ? t('✓ Signed in as {name} — usage not read: {reason}', { name, reason: usageNotReadReason(u) || t('server unreachable') })   // r5868 (2): the row's own words for that cause
           : t('✓ Signed in as {name}', { name }), { type: !r?.loggedIn ? 'error' : undefined });
+        { const w = refreshUnsavedWords(u, { t, name }); if (w) showToast(w.text, { type: w.type, duration: 9000 }); }   // read, and not saved yet (B-574d U2a)
         refresh();
       };
       const doRename = async () => {
@@ -4623,7 +4625,7 @@ export function installManageAgents(App, ctx = {}) {
             const r = await fetchJson('/api/usage/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ host: selectedHost }) });
             if (r?.error) { const w = refreshAnswerWords(r, { t, name: hostLabel, doorWords: usageDoorWords }); showToast(w.text, { ...(w.type ? { type: w.type } : {}), duration: 6000 }); }   // 主开发 r8244 (3)
             else if (r?.throttled) showToast(t('Refreshed less than a minute ago — try again shortly'), { type: 'error' });
-            else { const u = refreshUnsavedWords(r, { t, name: hostLabel }); if (u) showToast(u.text, { type: u.type, duration: 9000 }); }   // read, and not saved yet (B-574d U2a)
+            else { const w = refreshUnsavedWords(r, { t, name: hostLabel }); if (w) showToast(w.text, { type: w.type, duration: 9000 }); }   // read, and not saved yet (B-574d U2a)
           } catch { showToast(t('Refresh failed'), { type: 'error' }); }
           refresh();
         };
@@ -4773,7 +4775,7 @@ export function installManageAgents(App, ctx = {}) {
         fetchJson('/api/usage/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ account: target }) })
           .catch(() => null)
           .then((r) => {
-            if (r && r.success) { showToast(inPools ? t('{name} answered — it is back in its pools', { name }) : t('{name} answered — its subscription is active again', { name })); const u = refreshUnsavedWords(r, { t, name }); if (u) showToast(u.text, { type: u.type, duration: 9000 }); }   // …and not saved yet (B-574d U2a)
+            if (r && r.success) { showToast(inPools ? t('{name} answered — it is back in its pools', { name }) : t('{name} answered — its subscription is active again', { name })); const w = refreshUnsavedWords(r, { t, name }); if (w) showToast(w.text, { type: w.type, duration: 9000 }); }   // …and not saved yet (B-574d U2a)
             else if (r && r.refused) showToast(inPools ? t('{name} answered, but the reading was refused as another account’s window — the pool keeps skipping it', { name }) : t('{name} answered, but the reading was refused as another account’s window — it stays inactive', { name }), { type: 'error' });
             else if (r && r.error && !r.lapsed) { const w = refreshAnswerWords(r, { t, name, doorWords: usageDoorWords }); showToast(w.text, w.type ? { type: w.type } : {}); }   // the ROUTE's own refusal (e.g. the refresh is Off in Settings — verify r2 ②), never a vendor's; 主开发 r8244 (3): in the page's words
             else showToast(inPools ? t('{name} still does not answer — the pool keeps skipping it', { name }) : t('{name} still does not answer — its subscription stays inactive', { name }), { type: 'error' });

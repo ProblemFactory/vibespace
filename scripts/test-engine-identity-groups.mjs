@@ -482,10 +482,14 @@ for (const [mod, red] of [[null, false], ...(RStandIn.err ? [] : [[RStandIn, tru
   writeCache(W.cacheDir, X, { ago: 0, u5: 1, orgId: O });   // the row's last reading: spent
   await e.usageFolder.fresh();   // the folder's reply: the memo is built again over the spent reading
   const before = usableOf(e, X);
-  fs.rmSync(path.join(W.cacheDir, X + '.json'));   // its own file GONE; the memo still holds its last reading
+  const holder = e.usageFolder.holder; fs.rmSync(path.join(W.cacheDir, X + '.json')); e.usageFolder.holder = () => null;   // its own file GONE, and the folder's reader holds its text no more (B-574d U2a: at the second pass without it); the memo still holds its last reading
   let after = null; try { after = e.quotaVerdictFor(X); } catch (err) { after = { threw: err.message }; }
   if (!red) ok(before === false && !!after && after.usable !== false && !after.readingUnread, '11. the row\'s OWN file gone while the memo holds its last (spent) reading: the live read decides — «no usage data», never the memo\'s copy standing in', JSON.stringify({ before, after: after && { usable: after.usable, reason: after.reason } }));
   else ok(!!after && after.usable === false, 'RED: the stand-in as it was — the memo\'s copy of the deleted file\'s spent reading still holds the row', JSON.stringify({ after: after && { usable: after.usable } }));
+  if (!red) {
+    e.usageFolder.holder = holder; const meanwhile = usableOf(e, X); await e.usageFolder.refresh(); const once = usableOf(e, X); await e.usageFolder.refresh(); const gone = e.quotaVerdictFor(X);
+    ok(meanwhile === false && once === false && !!gone && gone.usable !== false && !gone.readingUnread, '11. …and with the folder\'s reader holding it (as the hub does): the spent reading decides until a second pass does not find the file, then there is no usage data', JSON.stringify({ meanwhile, once, gone: gone && { usable: gone.usable, reason: gone.reason } }));
+  }
   await W.close(); }
 { const O = org(), acct = { address: 'pair@example.invalid', orgId: O }, W = await world([{ as: acct, cache: { ago: 120, u5: 0.1, orgId: O } }, { as: acct, cache: { ago: 10, u5: 1, orgId: O } }], { copies: RNoSibling.err ? {} : { m: RNoSibling } });
   const [X, Y] = W.ids;
@@ -500,7 +504,7 @@ for (const [mod, red] of [[null, false], ...(RByAccount.err ? [] : [[RByAccount,
   writeCache(W.cacheDir, G, { ago: 0, u5: 1 });   // the machine login's last reading: spent
   await e.usageFolder.fresh();
   const before = usableOf(e, G);
-  fs.rmSync(path.join(W.cacheDir, G + '.json'));
+  fs.rmSync(path.join(W.cacheDir, G + '.json')); e.usageFolder.holder = () => null;   // …as above
   let after = null; try { after = e.quotaVerdictFor(G); } catch (err) { after = { threw: err.message }; }
   if (!red) ok(before === false && !!after && after.usable !== false && !after.readingUnread, '11. the MACHINE LOGIN\'s own file gone while the memo holds its last (spent) reading: «no usage data» — the owner compared by its member id (its pseudo id)', JSON.stringify({ before, after: after && { usable: after.usable, reason: after.reason } }));
   else ok(!!after && after.usable === false, 'RED: the owner compared by its ACCOUNT id (empty for a machine login): its own stale copy still stands in for its missing file', JSON.stringify({ after: after && { usable: after.usable } }));

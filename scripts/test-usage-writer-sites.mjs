@@ -146,6 +146,7 @@ const ENGINE = 'src/server/usage-pool-engine.js', PLACES = {
   'src/rate-limit-capture.js': [{ 'hands a reading over': 2, 'takes its base': 3 }, 'a turn\'s limit report'],
   'src/server/stream-wall.js': [{ 'hands a reading over': 1, 'takes its base': 1, 'asks the file': 1 }, 'the ask: where no engine hands in what a page shows'],
   'src/server/cli-usage-door.js': [{ 'hands a reading over': 1 }, 'a whole statement: it has no base'],
+  'src/server/usage-answer.js': [{ 'hands a reading over': 1, 'takes its base': 1 }, 'an answer the program already had: each window over nothing newer'],
   'src/reading-repair.js': [{ 'hands a reading over': 1, 'asks the file': 1 }, 'the identity repair replaces; its ask must throw inside a one-shot, which a write\'s look does not'],
   'src/quota-model-migrate.js': [{ 'hands a reading over': 1, 'asks the file': 1 }, 'a one-shot: it stamps what the file says'],
   'src/weekly-lanes-unfold.js': [{ 'asks the file': 2 }, 'a one-shot: which accounts, and what it left'],

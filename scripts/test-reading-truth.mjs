@@ -887,7 +887,7 @@ console.log('B-6a92 — a conversation in NO pool whose login answers as ANOTHER
         eng._poolSwitchAt.set(P + ':' + sid, Date.now() - 5000);   // it moved 5 s ago: inside the 180 s dwell belt
         const heldAtStart = !!(eng.poolReadCache(P)(H) || {}).held;
         if (wall) quiet(() => eng.demoteWalledAccount(sx, [{ key: H, bucket: 'fiveHour', slot: true, resetsAtMs: (nS + 3600) * 1000, at: Date.now() }]));
-        if (unread === 'after') { const fH = path.join(cacheDir, H + '.json'), later = new Date(Date.now() + 2000); fs.writeFileSync(fH, '{"fetchedAt": 1, "fiveHour": {'); fs.utimesSync(fH, later, later); }   // r3630: torn after the wall (a later mtime: no reader keeps the wall's bytes)
+        if (unread === 'after') { const fH = path.join(cacheDir, H + '.json'); fs.rmSync(fH); fs.mkdirSync(fH); }   // r3630: not to be read after the wall (torn bytes are no such file any more, B-574d U2a: what the hub holds goes in their place)
         const heldAtMove = !!(eng.poolReadCache(P)(H) || {}).held || !!(eng.poolReadCache(P)(H) || {}).startedAgain;
         const walled = eng._sessionWalls.get(sid);
         quiet(() => eng.maybePoolAutoSwitchForPool(P, { force: true }));
@@ -903,7 +903,7 @@ console.log('B-6a92 — a conversation in NO pool whose login answers as ANOTHER
         const noteOf = (w) => (w && w.notices.find((t) => /answered it with a limit while its own numbers are unknown/.test(t))) || null;
         const unreadNote = noteOf(PU), startedNote = noteOf(PS), unreadNoteX = noteOf(PUx);
         const SAME = /another account's weekly instant/;
-        ok('B-6a92 r3630 THE NOTICE NAMES THE CAUSE IT HAS (a file that cannot be read): Hale, held only because its usage file is torn AFTER its wall, moves the conversation to Mira, and the notice says its usage reading could not be read, never «another account\'s weekly instant»',
+        ok('B-6a92 r3630 THE NOTICE NAMES THE CAUSE IT HAS (a file that cannot be read): Hale, held only because its usage file cannot be read AFTER its wall, moves the conversation to Mira, and the notice says its usage reading could not be read, never «another account\'s weekly instant»',
           !!PU && gateOf(PU.heldAtMove) && gateOf(PU.walledH) && PU.on === PU.M && !!unreadNote && gateOf(/its usage reading could not be read/.test(unreadNote)) && !SAME.test(unreadNote), {  notices: PU && PU.notices.slice(-3) });
         ok('B-6a92 r3630 …AND (a file started again): Hale\'s file torn BEFORE its wall: the wall\'s own write starts it again with its caps unstated, the move goes to Mira and the notice says no whole usage reading has come since, never another account\'s instant',
           !!PS && gateOf(PS.heldAtStart) && gateOf(PS.walledH) && PS.on === PS.M && !!startedNote && gateOf(/no whole usage reading has come since its reading file started again/.test(startedNote)) && !SAME.test(startedNote), { on: PS && (PS.on === PS.M ? 'Mira' : PS.on === PS.H ? 'Hale' : PS.on), startedNote });
