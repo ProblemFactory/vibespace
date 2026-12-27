@@ -168,6 +168,7 @@ execSync('npx esbuild src/doc-editor-entry.js --bundle --outfile=public/doc-edit
 // r18451, the four editors after it: each file of the release as a copy beside the tree's own — a push or a late answer draws over what is typed
 for (const [file, copy, RED] of [
   ['jobs-panel.js', 'jobs-panel-release.js', [
+    ["import { registerWindowType } from './window-types.js';\n", 'const registerWindowType = () => {};\n'],   // the tree's own file has named the two window types: a second one of a name is refused, and the whole probe with it
     ["  for (const j of jobs || []) if (ANSWERS.has(j.id) && ANSWERS.get(j.id).cleared !== clearOf(j)) ANSWERS.delete(j.id);\n", "  { root.textContent = ''; make(root, null); return; }\n"],
     ['  ANSWERS.set(jobId, { version, set, asked, cleared });\n', ''],
     ['  memIn.oninput = () => { BOUNDS.set(job.id, memIn.value); };\n', ''],
@@ -280,7 +281,7 @@ const load = async () => {
   await sleep(900);
   await evalJs(PROBES);
   await evalJs(`(() => { const s = document.createElement('script'); s.src = '/dy-probe.js'; document.head.appendChild(s); return true; })()`);
-  await waitFor('!!window.__dyProbe', 10000);
+  if (!(await waitFor('!!window.__dyProbe', 10000))) check('the probe bundle comes up (else every leg over it falls)', false, pageErrors.slice(-2));
 };
 
 // ── the live conversation (the real spawn path: the stub CLI behind the real chat-wrapper) ──
@@ -1153,8 +1154,8 @@ await step('㉝ i–l', async () => {
     await push(); s.mIn = await press(MEM); await key('End', 'End', 35); await evalJs(`(() => { document.querySelector(${J(MEM)}).select(); return true; })()`); await typeText('8G'); await evalJs('(() => { document.activeElement.blur(); return true; })()'); await push(); s.mWords = await val(MEM);
     s.mGo = await press(BOX + '.jobs-memory .jobs-btn'); await sleep(400); s.mSent = await evalJs('__ty.sent.splice(0)');
     // …no hub behind the press: it is said, and what was typed stands
-    await push(); await press(IN); await typeText('kept'); await evalJs(`(() => { __ty.dead = true; document.querySelectorAll('#global-toasts .global-toast').forEach((x) => x.remove()); return true; })()`);
-    s.xGo = await press(GO); await sleep(500); s.x = { words: await val(IN), toasts: await evalJs('__ty.toasts()'), submitted: await evalJs(`document.querySelector('#dy-ty-rail').textContent.includes('Submitted')`) };
+    await push(); await press(IN); await typeText('kept'); await evalJs(`(() => { __ty.dead = true; document.querySelectorAll('#global-toasts .global-toast').forEach((x) => x.remove()); const c = document.getElementById('dy-ty-rail'); __ty.saw = false; new MutationObserver(() => { if (c.textContent.includes('Submitted')) __ty.saw = true; }).observe(c, { childList: true, subtree: true }); return true; })()`);
+    s.xGo = await press(GO); await sleep(500); s.x = { words: await val(IN), toasts: await evalJs('__ty.toasts()'), submitted: await evalJs('__ty.saw') };   // (said for a moment: the list is drawn anew behind it)
     if (N) { await press(MEM); await evalJs(`(() => { document.querySelectorAll('#global-toasts .global-toast').forEach((x) => x.remove()); document.querySelector(${J(MEM)}).select(); return true; })()`); await typeText('6G'); s.xSet = await press(BOX + '.jobs-memory .jobs-btn'); await sleep(500); await evalJs('(() => { document.activeElement.blur(); return true; })()'); await push(); s.xMem = { bound: await val(MEM), words: await val(IN), toasts: await evalJs('__ty.toasts()') }; }
     await evalJs(`(() => { __ty.dead = false; document.querySelectorAll('#global-toasts .global-toast').forEach((x) => x.remove()); return true; })()`);
     // …a job whose content was cleared once, and that asks again: its answer stands over a push as any other's
@@ -1243,7 +1244,7 @@ await step('㉝ i–l', async () => {
   check('㉝i RED, the release: the box is another one, empty, and Go sends no words', O.iSame === false && O.iFocus === false && O.iWords === '' && answered(O.iSent).where === undefined, { words: O.iWords, sent: O.iSent });
   check('㉝i a typed memory bound stands over a push and is what Set sends; RED: the release puts the stored one back and Set sends nothing', both((s) => gateOf(s.mIn) && gateOf(s.mGo)) && N.mWords === '8G' && N.mSent.length === 1 && N.mSent[0].value === '8G' && O.mWords !== '8G' && O.mSent.length === 0, { N: [N.mWords, N.mSent], O: [O.mWords, O.mSent] });
   check('㉝i a job cleared once that asks again keeps what is typed over a push as well', both((s) => gateOf(s.oIn) && gateOf(s.oPush)) && gateOf(N.oFocus) && N.oWords === 'after the clear' && O.oFocus === false && O.oWords === '', { N: [N.oFocus, N.oWords], O: [O.oFocus, O.oWords] });
-  check('㉝i no hub behind the press: it is said and the words stand; RED: the release says «Submitted» and they are gone', both((s) => gateOf(s.xGo)) && N.x.words === 'kept' && N.x.submitted === false && N.x.toasts.includes('server unreachable') && O.x.words === null && O.x.submitted === true, { N: N.x, O: O.x });
+  check('㉝i no hub behind the press: it is said and the words stand; RED: the release says «Submitted» and they are gone', both((s) => gateOf(s.xGo)) && N.x.words === 'kept' && N.x.submitted === false && N.x.toasts.includes('server unreachable') && O.x.words === '' && O.x.submitted === true && !O.x.toasts.includes('server unreachable'), { N: N.x, O: O.x });
   check('㉝i …a memory bound as well, over the next push', gateOf(N.xSet) && N.xMem.bound === '6G' && N.xMem.words === 'kept' && N.xMem.toasts.includes('server unreachable'), N.xMem);
   check('㉝i a job cleared once more, with no new words in its record: what was typed goes with it', both((s) => gateOf(s.o2Push) && s.o2 === ''), { N: N.o2, O: O.o2 });
   check('㉝i a clear takes a job\'s words off the page before the list has answered, as the release did', both((s) => s.clearedBefore.panel === true && s.clearedNow.ask === false && s.clearedNow.panel === false && s.clearedNow.cards === 0), { N: [N.clearedBefore, N.clearedNow], O: [O.clearedBefore, O.clearedNow] });
