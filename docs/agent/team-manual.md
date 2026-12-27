@@ -72,7 +72,7 @@ that member lets nobody else use what it has; `give <member> --sharing` lifts th
 | `kept_from` | «not for this one» stands, and the answer says whose word it is |
 | `no_sharing` | somebody said that you share nothing: ask your lead |
 | `nothing_to_take` | you gave the member nothing of that; the answer says by whom it has it |
-| `vault_locked` | the vault is locked, and nothing changes about what is in it until the user unlocks it |
+| `vault_locked` | the vault is locked, and nothing changes about what is in it until the user unlocks it; the user has been told, so do not ask for it |
 
 **Never shared:** taking over a browser or a desktop, a passkey, a two-step code, one command that was allowed. A member that needs one of
 them asks the user itself. Who may do what to whom in the team is no such thing either (`manage_by_user`): the user says that on the

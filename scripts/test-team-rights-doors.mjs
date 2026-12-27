@@ -19,7 +19,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { checker } from './lib/check.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
-import { REPO, src, flags, finish, GM, key, WHO, IDS, real, tasks, T, post, share, conv, TEAM, keeps, lets, IN, NO, WAIT, said, ends, PROFILE, bk, keeperOf, keeper, SITE, login, logins, loginAsk, FEED, OPS, NEWS, channels, asker, reads, automation, minted, given, caller, uses, SECRET, API, MORE, U, sealed, facts, runs, seals, saves, DOORS, asked, is, put, places, BOTH } from './team-doors-world.mjs';
+import { REPO, src, flags, finish, GM, key, WHO, IDS, real, tasks, T, post, share, conv, TEAM, keeps, lets, IN, NO, WAIT, said, ends, PROFILE, bk, keeperOf, keeper, SITE, login, logins, loginAsk, FEED, OPS, NEWS, channels, asker, reads, automation, minted, given, caller, uses, SECRET, API, MORE, U, sealed, facts, runs, seals, saves, DOORS, asked, is, lays, put, places, BOTH } from './team-doors-world.mjs';
 const { ok, report } = checker(), J = JSON.stringify, same = (a, b) => J(a) === J(b);
 
 console.log('① the table');
@@ -65,7 +65,7 @@ console.log('⑦ a browser that is held');
 }
 console.log('⑧ one login of a site');
 {
-  const setAt = (res, to) => { const r = real.set('browser-login', res, { to, except: [], removePlaces: (real.rowsFor('browser-login', res)[0] || { to: [] }).to.map(GM.principalKey) }); if (!r.ok) throw new Error(`${res}: ${r.code}`); }, users = (w) => ['alice', 'bob'].map((u) => loginAsk(w, u)).join(' ');
+  const setAt = (res, to) => lays('browser-login', res, to), users = (w) => ['alice', 'bob'].map((u) => loginAsk(w, u)).join(' ');
   setAt(`${SITE}#*`, [conv('lead')]); setAt(`${SITE}#alice`, [share('one', 'lead')]);
   const shared = [users('lead'), users('one')], first = real.heldRows; let near; real.heldRows = (d, r) => first(d, r); try { near = users('one'); } finally { real.heldRows = first; }
   setAt(`${SITE}#*`, [conv('out')]); const taken = users('one');
@@ -75,7 +75,7 @@ console.log('⑧ one login of a site');
 }
 console.log('⑨ one chat of an account');
 {
-  const at = (res, to) => { const r = real.set('channel-reach', res, { to: to.map((e) => ({ level: 'visible', authority: 'draft', ...e })), except: [] }); if (!r.ok) throw new Error(`${res}: ${r.code} ${r.error}`); }, ACCOUNT = `account:${FEED}`, CHAT = `conversation:${FEED}/${OPS}`, both = async (w) => `${await reads(w)} ${await reads(w, NEWS)}`;
+  const at = (res, to) => lays('channel-reach', res, to.map((e) => ({ level: 'visible', authority: 'draft', ...e }))), ACCOUNT = `account:${FEED}`, CHAT = `conversation:${FEED}/${OPS}`, both = async (w) => `${await reads(w)} ${await reads(w, NEWS)}`;
   const send = { authority: 'send' }, how = (w) => { const c = channels.listFor(asker(w)).conversations.find((x) => x.key === `${FEED}/${OPS}`); return c ? c.authority : NO; }, sent = async (w) => { const r = await channels.propose(asker(w), FEED, OPS, { text: `a word of ${w}`, why: 'x' }); return r.proposal ? r.proposal.state : `? ${r.code}`; };
   const direct = await channels.setAccountPolicy(FEED, 'direct'); if (!direct.ok) throw new Error(`NOT FORMED: the account that sends at once: ${J(direct)}`);
   at(ACCOUNT, [{ ...conv('lead'), ...send }]); at(CHAT, [{ ...share('one', 'lead'), ...send }]);

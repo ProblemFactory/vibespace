@@ -52,7 +52,7 @@ const releaseI18n = (s, englishVerbs) => {
   return { text: { key: VH.BLOCKED_TEXT, params: { who } }, detail: all.slice(0, 11).map((r) => ({ key: VH.ROW_LINE, params: { who: name(r), what: `${what(r)} · ${r.n}×` } })) };
 };
 /** the release's English words for a kind (the doors' strings of 1509228d5) */
-const RELEASE_VERB = { 'store-accounts': 'the accounts store', 'secret-weblogin': 'a website login', 'secret-host': 'a device link token', 'secret-provider': "a model provider's key", 'sealed-file': (t) => `the sealed file ${t}`, 'relay-token': 'set its token', 'relay-start': 'start', 'relay-publish': 'publish a public URL', link: (t) => `its link to ${t}`, 'link-any': 'its link to a paired machine', 'device-link': 'device link', 'channel-signin': 'its sign-in', api: 'vibespace-api conversations.rename', 'vault-request': 'vibespace-vault request', 'vault-run': 'vibespace-vault run', 'job-start': 'start', 'web-login': (t) => `a website login (${t})`, 'web-login-any': 'a website login (web-login)' };
+const RELEASE_VERB = { 'store-accounts': 'the accounts store', 'secret-weblogin': 'a website login', 'secret-host': 'a device link token', 'secret-provider': "a model provider's key", 'sealed-file': (t) => `the sealed file ${t}`, 'relay-token': 'set its token', 'relay-start': 'start', 'relay-publish': 'publish a public URL', link: (t) => `its link to ${t}`, 'link-any': 'its link to a paired machine', 'device-link': 'device link', 'channel-signin': 'its sign-in', api: 'vibespace-api conversations.rename', 'vault-request': 'vibespace-vault request', 'vault-run': 'vibespace-vault run', 'job-start': 'start', 'web-login': (t) => `a website login (${t})`, 'web-login-any': 'a website login (web-login)', 'team-share': 'its team\'s shares' };
 const RELEASE_WHO = { relay: 'the relay', conversation: 'a conversation', machine: 'a paired machine', channel: 'a channel account', job: 'Background job' };
 const englishVerbs = { verb: (v) => { const e = RELEASE_VERB[v.wait]; return typeof e === 'function' ? e(v.thing) : e; }, actorOf: (r) => RELEASE_WHO[r.cls] || 'an unnamed caller' };
 const src = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
@@ -87,6 +87,9 @@ const FAMILIES = [
   { n: 9, name: 'a website sign-in with a stored web login (src/server/browser-logins.js — B-627b follow 2)', notes: [[A('Lane W'), W('web-login', 'shop.example.test')], [A(''), W('web-login-any')]],
     english: ['a website login', 'An agent', 'sign in', 'web login'], names: ['Lane W', 'shop.example.test'],
     pins: [['src/server/browser-logins.js', /vault\.blocked\?\.\(VB\.actorOf\(actor\), host \? VB\.wait\('web-login', host\) : VB\.wait\('web-login-any'\)\)/, 1], ['src/server/browser-logins.js', /'An agent'|`a website login \(/, 0]] },
+  { n: 10, name: 'what one of a team lets another use (src/server/team-gives.js: give, take — row B-5418)', notes: [[A('Lane T'), W('team-share')], [A(''), W('team-share')]],
+    english: ['a conversation', 'waits to change', 'team', 'shares'], names: ['Lane T'],
+    pins: [['src/server/team-gives.js', /v\.blocked\(VB\.actorOf\(nameNow\(w\.me\)\), VB\.wait\('team-share'\)\)/, 1], ['src/server/mounts-plugins-wiring.js', /grants: \(\) => require\('\.\/grants-store\.js'\)\.store\(\), vault: \(\) => vault, teams:/, 1]] },
 ];
 const judge = (lang, i18n, f) => { const lines = draw(lang, i18n), all = lines.join('\n'); return { left: f.english.filter((p) => all.includes(p)), missing: f.names.filter((n) => !all.includes(n)), lines }; };
 const flat = (i18n) => [i18n.text, ...i18n.detail].every((l) => !l.params || Object.values(l.params).every((v) => typeof v === 'string' || (typeof v === 'number' && Number.isFinite(v))));
@@ -106,7 +109,7 @@ for (const f of FAMILIES) {
 
 console.log('② THE CENSUS — the kinds the doors pass are exactly the table\'s rows');
 {
-  const doors = ['src/server/browser-logins.js', 'src/server/vault-engine.js', 'src/server/sealed-json.js', 'src/plugins/frp.js', 'src/server/host-tokens.js', 'src/server/channels-engine.js', 'src/server/automation-engine.js', 'src/server/vault-run-door.js', 'src/server/vault-job-door.js'];
+  const doors = ['src/server/browser-logins.js', 'src/server/vault-engine.js', 'src/server/sealed-json.js', 'src/plugins/frp.js', 'src/server/host-tokens.js', 'src/server/channels-engine.js', 'src/server/automation-engine.js', 'src/server/vault-run-door.js', 'src/server/vault-job-door.js', 'src/server/team-gives.js'];
   // B-627b follow 2: THE DOORS ARE READ FROM THE TREE — every file that calls the lock's helper (vault.blocked / v.blocked, the engine's
   // own reads aside) is one of the doors above; a door the list misses is red BY NAME (the ninth, browser-logins.js, was missed)
   const HELPER = /\b(?:vault|v)\.blocked\??\.?\(/;

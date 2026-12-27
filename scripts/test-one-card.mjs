@@ -496,6 +496,7 @@ const typedInFlight = async (script) => {   // words typed while the Send was in
     ["el('p', 'note', r.net ? w('readOffline') : named(r)), btn(w('retry'), () => loadR(note))", "a READ's own words: the request read answers human_only, cross_site, not-found — none says «not sent»"],
     ["w(q.kind === 'held' ? 'r_heldDoor' : 'r_manyDoor')", "draws none: the two doors"],
     ["if (stood(r) && r.status < 500) return loadR(named(r));", "(ii) a code on the request card's closed list: the request read again, as it stands"],
+    ["if (stood(r) && r.d.code === 'place_unread') return loadR(w('place_unread'));", "(ii) on the same closed list, behind a 503: the hub names it before it gives anything (row B-5418)"],
     ["return renderR(r0.net ? w('offlineStatus') : w('serverStatus', { why: W[r0.d.code] ? w(r0.d.code)", "draws none: the hold's «may or may not», the hub's own words inside"],
     ["const why = elsewhereR ? w(q.status === 'approved' ? 'r_alreadyApproved'", "draws none of «not sent» (r6663 (6)): the page's own words for a request decided elsewhere — already approved, denied or ended"],
     // P2 U2b, the frontend's pairing card
@@ -1378,6 +1379,18 @@ const readR = (q) => ({ status: 200, body: { request: q } });
   ok(co[0] === 'Denied — nothing changed' && P_H1(co), 'r6532 on the request card: a closed request says ITS END first, then the facts', co.slice(0, 3));
   const coR = await closedOrder(anchored(SCRIPT, '    if (!open && q.status) {   // r6532', '    if (false) {   // r6532', 'the end said after the facts (the tip)'));
   ok(coR[0] !== 'Denied — nothing changed', 'RED (the end after the facts, the tip): the closed request opens with its facts', coR.slice(0, 2));
+  // row B-5418: ONE OF A TEAM ASKS: the third button, what the press says of the place that was drawn, and a place that has moved
+  const LEADS = { team: 'T-1', title: 'Harbour works', lead: true, place: 'T-1:lead' }, ofTeam = async (label, { team = LEADS, script = SCRIPT, reply = null, then = team } = {}) => {
+    let end = 'open', now = team; const Q = await page({ hash: '#request/rq-1', script, answers: (pth, o) => { if (o.method !== 'POST') return readR(REACH({ status: end, team: now })); if (reply) { now = then; return reply; } end = 'approved'; return { status: 200, body: { ok: true } }; } });
+    const labels = Q.buttons().map((b) => b.textContent), text = Q.text(); await Q.wait(); await Q.click(Q.button(label)); return { labels, text, sent: Q.posts().map((c) => c.body), after: Q.text(), left: Q.buttons().map((b) => b.textContent) };
+  }, S = JSON.stringify;
+  const whole = await ofTeam('Allow'), only = await ofTeam('Only the lead'), member = await ofTeam('Only this one', { team: { ...LEADS, lead: false, place: 'T-1:member' } });
+  ok(S(whole.labels) === S(['Deny', 'Only the lead', 'Allow']) && /the lead can give it to its members and does not ask you again/.test(whole.text) && S(whole.sent) === S([{ place: 'T-1:lead' }]) && /Approved/.test(whole.after) && S(only.sent) === S([{ place: 'T-1:lead', alone: true }]) && S(member.labels) === S(['Deny', 'Only this one', 'Allow']) && S(member.sent) === S([{ place: 'T-1:member', alone: true }]),
+    'row B-5418 a team\'s request: «Allow» and «Only the lead» (of a member, «Only this one»), each press with the place that the card drew', { whole, only, member });
+  const onlyR = await ofTeam('Only the lead', { script: anchored(SCRIPT, "{ place: curR.team.place, ...(alone ? { alone: true } : {}) }", '{ place: curR.team.place }', 'which button it was is not said') });
+  ok(S(onlyR.sent) === S(whole.sent), 'RED (which button it was is not said): «Only the lead» gives what «Allow» gives', onlyR.sent);
+  const moved = await ofTeam('Allow', { reply: { status: 409, body: { code: 'place_moved', error: 'moved' } }, then: { ...LEADS, lead: false, place: 'T-1:member' } }), unread = await ofTeam('Allow', { reply: { status: 503, body: { code: 'place_unread', error: 'unread' } } });
+  ok(/Nothing was given: who leads that team/.test(moved.after) && moved.left.includes('Only this one') && !moved.left.includes('Only the lead') && /cannot read right now who leads that team/.test(unread.after) && unread.left.includes('Allow'), 'row B-5418 another leads by then, or nobody can say who does: nothing was given, by name, and the card as it stands now, to be answered again', { moved, unread });
   // the refusals: signed out; decided elsewhere (a code on the closed list) read again; a code off the list: the hold
   const O = await page({ hash: '#request/rq-1', answers: (pth, o) => (o.method === 'POST' ? { status: 401, body: {} } : readR(REACH())) });
   await O.wait(); await O.click(O.button('Deny'));

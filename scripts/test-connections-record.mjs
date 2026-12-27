@@ -263,6 +263,7 @@ try {
     'src/lib/connection-sign-in.js connections': { kind: 'reads', n: 1, pin: "read = (await ss?.init?.('connections')) === true;", why: 'U2\'s open: «no longer declared» only of a store that was read; a failed read says so (U4\'s second follow)' },
     'src/lib/may-use-section.js grants': { kind: 'trigger', n: 1, why: 'the section is GET /api/may-use (the hub judges each door); the mirror only asks a repaint' },
     'src/lib/new-session-form.js grants': { kind: 'trigger', n: 1, why: 'the form re-reads its own GETs (reread); no pick is built from the mirror' },
+    'src/lib/team-uses.js grants': { kind: 'trigger', n: 1, why: 'the list is GET /api/teams/:id/uses (the hub judges each door), what could not be read said there; the mirror only asks for it again' },
     'src/lib/frontends-dialog.js frontends': { kind: 'trigger', n: 1, why: 'the list is GET /api/frontends; the mirror only asks a refresh' },
     'src/lib/browser-peer-links.js peer-link-copies': { kind: 'trigger', n: 1, why: 'the list is GET /api/browser/peer-links (its unread said); the mirror only asks a refresh' },
     'src/lib/doc-window-ui.js drafts': { kind: 'reads', n: 1, pin: "if (!sync || !(await sync.init('drafts')) || signal.aborted) return;", why: 'the Doc window leaves the browser\'s old copy alone on false' },

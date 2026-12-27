@@ -882,7 +882,8 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
     if (r.ok) return loadR(v === 'approve' ? (curR.kind === 'watch' ? w('Approved — the agent is woken by it from now on') : w('Approved')) : w('Denied — nothing changed'));
     if (r.status === 401) return renderR(w('signedOutBare'), signInLink());
     if (r.d.code === 'bad-state') { elsewhereR = true; return loadR(null); }   // r6663 (6): decided elsewhere — the page's own words for the end the read finds
-    if (stood(r) && (r.status < 500 || r.d.code === 'place_unread')) return loadR(named(r));   // a refusal the hub named before any effect: read again, as it stands
+    if (stood(r) && r.status < 500) return loadR(named(r));   // a refusal the hub named before any effect: read again, as it stands
+    if (stood(r) && r.d.code === 'place_unread') return loadR(w('place_unread'));   // (…and this one it names behind a 503)
     return recheckR(r);   // a fate the page cannot know: the hold
   }
   async function recheckR(r0) {

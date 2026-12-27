@@ -62,6 +62,7 @@ const WAITS = Object.freeze({
   'web-login': { cls: 'conversation', named: i18nKey('Conversation “{who}” waits to sign in to {thing} with a stored web login'), anon: i18nKey('A conversation waits to sign in to {thing} with a stored web login'), thing: true },   // B-627b follow 2: src/server/browser-logins.js (the site's host)
   'web-login-any': { cls: 'conversation', named: i18nKey('Conversation “{who}” waits to sign in to a website with a stored web login'), anon: i18nKey('A conversation waits to sign in to a website with a stored web login') },
   'vault-run': { cls: 'conversation', named: i18nKey('Conversation “{who}” waits to run a command with its secrets'), anon: i18nKey('A conversation waits to run a command with its secrets') },
+  'team-share': { cls: 'conversation', named: i18nKey('Conversation “{who}” waits to change who in its team may use what is in the vault'), anon: i18nKey('A conversation waits to change who in its team may use what is in the vault') },   // row B-5418
   'device-link': { cls: 'machine', named: i18nKey('Machine “{who}” waits for its device link'), anon: i18nKey('A paired machine waits for its device link') },
   'channel-signin': { cls: 'channel', named: i18nKey('Channel account “{who}” waits to sign in'), anon: i18nKey('A channel account waits to sign in') },
   'job-start': { cls: 'job', named: i18nKey('Background job “{who}” waits to start'), anon: i18nKey('A background job waits to start') },

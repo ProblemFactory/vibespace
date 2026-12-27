@@ -113,7 +113,9 @@ const DOORS = {
   },
 };
 const asked = async (d) => { const out = {}; for (const w of IDS) out[w] = await d.ask(w); return out; }, is = (lead, one, two, out = NO) => ({ lead, one, two, out });
-const put = (d, to) => { if (d.put) return d.put(to); const [door, res, more] = d.row, r = real.set(door, res, { to: to.map((e) => ({ ...e, ...(more || {}) })), except: [] }); if (!r.ok) throw new Error(`the row of ${door} is refused: ${r.code} ${r.error}`); };
+/** a row as a scene wants it, whole: a place in a team that it held before leaves by its name, as no other write takes one away */
+const lays = (door, res, to) => { const r = real.set(door, res, { to, except: [], removePlaces: (real.rowsFor(door, res)[0] || { to: [] }).to.map(GM.principalKey) }); if (!r.ok) throw new Error(`the row of ${door} ${res} is refused: ${r.code} ${r.error}`); };
+const put = (d, to) => { if (d.put) return d.put(to); const [door, res, more] = d.row; lays(door, res, to.map((e) => ({ ...e, ...(more || {}) }))); };
 const places = (d) => (real.rowsFor(d.row[0], d.row[1])[0] || { to: [] }).to.filter(GM.ofTeam).map(GM.principalKey), BOTH = [post, share('one', 'lead')].map(GM.principalKey);
 const finish = async () => { for (const e of ends) await e(); };
-export { REPO, src, quiet, flags, finish, ROOT, sub, GM, TR, cid, key, WHO, IDS, live, real, grants, tasks, store, teamsNow, T, statusKey, groupsOf, lineageOf, post, share, conv, TEAM, keeps, lets, IN, NO, WAIT, said, ends, exit, windows, LINK, connections, PROFILE, bk, keeperOf, keeper, SITE, login, logins, loginAsk, FEED, OPS, NEWS, channels, asker, reads, keyVault, automation, minted, given, caller, uses, KEY, HELD_BY, SECRET, API, MORE, U, sealed, facts, runs, seals, saves, DOORS, asked, is, put, places, BOTH };
+export { REPO, src, quiet, flags, finish, ROOT, sub, GM, TR, cid, key, WHO, IDS, live, real, grants, tasks, store, teamsNow, T, statusKey, groupsOf, lineageOf, post, share, conv, TEAM, keeps, lets, IN, NO, WAIT, said, ends, exit, windows, LINK, connections, PROFILE, bk, keeperOf, keeper, SITE, login, logins, loginAsk, FEED, OPS, NEWS, channels, asker, reads, keyVault, automation, minted, given, caller, uses, KEY, HELD_BY, SECRET, API, MORE, U, sealed, facts, runs, seals, saves, DOORS, asked, is, lays, put, places, BOTH };

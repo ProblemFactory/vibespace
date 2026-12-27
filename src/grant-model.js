@@ -1467,7 +1467,7 @@ const LEGACY = Object.freeze({
 module.exports = {
   LINEAGE_WORDS, KEPT_WORDS, KEPT_LINE, lineageWords, archivedWords, unreadWhy, readingWords, READING_WORDS,   // the chain's cure (B)
   COPY_WORDS, copyWords,   // row B-f7b2
-  markOut, markReading, markNot, notForThis, keptAny, keptUnder, channelThings, groupsAt, holdsMark, splitGroups, livingOf, leaversOf, stillReading, settledOf, readEnds, groupsAsNow,   // B-96a4: an archived Task Group in a caller's lists
+  markOut, markReading, markNot, notForThis, keptAny, keptUnder, channelThings, groupsAt, thingOf, holdsMark, splitGroups, livingOf, leaversOf, stillReading, settledOf, readEnds, groupsAsNow,   // B-96a4: an archived Task Group in a caller's lists
   DOORS, PRINCIPAL_KINDS, TEAM_KINDS, TEAM_DOORS, ofTeam, placeOf, WORKED_WORDS, meetEntry, widestOf, saysOf, REFUSALS, WRITE_REFUSALS, LIST_MAX, ENTRY_FIELDS, GROUP_ID_RE, CONVERSATION_KEY_RE, PEER_LINK_RE, PEER_OF, RESOURCE_SHAPES, resourceShapeOk, HOST_TOKEN_RE, HOSTS_MAX, hostListOf, PUBLIC_SUFFIXES, COMMANDS_MAX, commandListOf, commandKeyOf, scopeListOf,
   rowFieldsOf, blobOf, BLOB_MAX,   // lane lg-group-parents B-526c: what a channel row carries
   API_WINDOW_CLASSES, apiWindowsOf,   // r5730 / r5731: a conversation's hour windows on a channel-api entry

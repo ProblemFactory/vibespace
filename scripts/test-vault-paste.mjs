@@ -2233,6 +2233,29 @@ console.log('⑬b LAW B(3) — ONE submittable card: the surface a card left red
     ['«Paste and save…» pressed again while the form is open raises THE form — no second form, no box', r.reopen],
     ['the form closed unanswered ⇒ «Show it» draws the box again where it stood — ONE submittable box (that new one)', r.again && r.afterClose === 1],
   ];
+  /** row B-5418: ONE OF A TEAM ASKED for the login: the second tick, its line, what the Save says of the place, and a place that moves while a person types */
+  const teamScene = async (M) => {
+    const D = fakeDom(), prev = globalThis.document, sent = [], r = {}; globalThis.document = D.document; globalThis.__b3 = { shell: () => null, totp: () => { } };
+    try {
+      const LEAD = { team: 'T-1', title: 'Harbour works', lead: true }, card = (team) => ({ id: 'ut-b5', status: 'open', text: 'asks', detail: '', ...(team ? { team } : {}), action: { type: 'secret-request', requestId: `sr-${'5'.repeat(12)}`, kind: 'login', hosts: 'https://b3.example.test', grant: true }, i18n: { text: { params: { who: 'Odd jobs', site: 'b3.example.test' } } } });
+      let now = card(LEAD); const model = { byId: () => now, runAction: async (_i, _a, { login }) => { sent.push(login && { allow: login.allow, place: login.place, alone: login.alone }); return true; } }, turn = (e, on) => { e.checked = on; for (const fn of e.listeners.change || []) fn({}); };
+      const made = (team) => { const box = M.secretBoxEl(card(team)), at = (s) => box.querySelector(s); D.body.append(box); at('input.vault-login-user').value = 'b5-user'; at('input.vault-login-pass').value = 'b5-pw'; return { box, at, only: at('input.ut-login-alone-box'), allow: at('input.ut-login-allow-box'), says: () => (at('.ut-login-alone').style.display === 'none' ? null : [at('.ut-login-alone').textContent, at('.ut-login-team').textContent]) }; };
+      const a = made(LEAD); r.first = a.says(); await M.submitSecretBox(model, card(LEAD), a.box, 'store'); turn(a.only, true); r.ticked = a.says(); a.at('input.vault-login-pass').value = 'b5-pw'; await M.submitSecretBox(model, card(LEAD), a.box, 'store');
+      turn(a.allow, false); r.off = a.says(); await M.submitSecretBox(model, card(LEAD), a.box, 'store'); r.sent = sent.splice(0);
+      const b = made(LEAD); now = card({ ...LEAD, lead: false }); r.stopped = await M.submitSecretBox(model, card(LEAD), b.box, 'store'); r.movedSent = sent.length; r.words = b.at('.ut-secret-words').textContent; r.now = b.says(); r.typed = b.at('input.vault-login-pass').value; await M.submitSecretBox(model, now, b.box, 'store'); r.again = sent.splice(0);
+      now = card(null); const c = made(null); r.none = c.says(); await M.submitSecretBox(model, now, c.box, 'store'); r.plain = sent.splice(0);
+    } catch (e) { r.threw = String((e && e.stack) || e).slice(0, 400); }
+    finally { if (prev === undefined) delete globalThis.document; else globalThis.document = prev; delete globalThis.__b3; }
+    return r;
+  };
+  {
+    const S = JSON.stringify, t1 = await teamScene(await bundleBox(null)), red = await teamScene(await bundleBox((s) => s.replace("  if (answer === 'store' && loginBoxTeam(box, ", "  if (false && loginBoxTeam(box, ")));
+    ok(!t1.threw && S(t1.first) === S(['Only the lead', 'Once you allow it, the lead can give it to its members and does not ask you again.']) && S(t1.ticked) === S(['Only the lead', 'Whoever leads the team may use it, and cannot give it to a member.']) && t1.off === null && S(t1.sent) === S([{ allow: true, place: 'T-1:lead' }, { allow: true, place: 'T-1:lead', alone: true }, { allow: false }]),
+      'row B-5418 a team\'s lead asked for a login: a second tick beside «Let it sign in», a line that says what goes along, and the Save says the place that was drawn; with nobody allowed, neither', t1);
+    ok(t1.stopped === false && t1.movedSent === 0 && /who leads that team/.test(t1.words) && S(t1.now) === S(['Only this one', 'Once you allow it, it can let the others of its team use it too.']) && t1.typed === 'b5-pw' && S(t1.again) === S([{ allow: true, place: 'T-1:member' }]) && t1.none === null && S(t1.plain) === S([{ allow: true }]),
+      'row B-5418 another leads while a person types: nothing is sent, the box says so with what was typed kept, and says how it is now; one of no team is asked nothing more', t1);
+    ok(red.movedSent === 1, 'RED (the box does not look again): the password goes out for a place that was another when the card was drawn', red);
+  }
   let real, mut;
   try { real = scene(await bundleBox(null)); } catch (e) { real = { threw: String((e && e.message) || e) }; }
   for (const [n, c] of b3Checks(real)) ok(verdictOf(c), n, real);

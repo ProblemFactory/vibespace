@@ -22,6 +22,7 @@ const AK = require('../automation-keys.js');
 const U = require('../vault-use-grant.js');
 const GS = require('./grants-store.js');
 const { sameConversation, conversationOf } = require('../task-membership.js');
+const VB = require('../vault-blocked.js');
 
 const REACH = 'channel-reach', LOGIN = 'browser-login', KEY = 'automation-key-use', VAULT = 'vault-use';
 /** the most things that one answer lists */
@@ -43,9 +44,10 @@ const NEVER = 'Taking over a browser or a desktop, a passkey, a two-step code an
  * @param {(facts: object) => { answers: object[], accounts: object[] }} o.answers   what every door says of a conversation (src/server/may-use.js answersOf)
  * @param {(id: string) => string} [o.groupName]
  * @param {boolean} [o.person]   it is the person's own page that asks: `where` answers for the team that is named, its `me` the member whose list is wanted, or null
+ * @param {() => object|null} [o.vault]   the vault's engine: it tells the user what waits for it
  * @param {object} o.doors   { channels(): { thingNow(resource) }, vault(): { rowsOf(id), share(id, place, entries), revoke(id, principal) }, connections(): { get(id) }, keyOfGrant(grantId) }
  */
-function create({ where, memberOf, called, belt = (t) => String(t), grants = () => null, teams, answers = () => ({ answers: [], accounts: [] }), groupName = () => '', doors = {}, person = false, now = () => Date.now() } = {}) {
+function create({ where, memberOf, called, belt = (t) => String(t), grants = () => null, teams, answers = () => ({ answers: [], accounts: [] }), groupName = () => '', doors = {}, vault = () => null, person = false, now = () => Date.now() } = {}) {
   const RULE = person ? THE_PERSON : RIGHTS;
   const door = (name) => { const d = typeof doors[name] === 'function' ? doors[name]() : null; if (!d) throw Object.assign(new Error('the hub is still starting: nothing was done, ask again in a moment'), { paused: true }); return d; };
   /** what a door says while a file of its own is not read (it throws that by name), and while nobody can say who is in what: a refusal like any other */
@@ -65,7 +67,7 @@ function create({ where, memberOf, called, belt = (t) => String(t), grants = () 
 
   // ── A THING, AND THE ROWS IT STANDS IN ──
   /** the vault's row of an entry, its marks looked at; while they cannot be, nobody can say who may use it */
-  const vaultRows = (id) => { const rows = door('vault').rowsOf(id), shut = rows.find((r) => r.unverifiedLocked || r.unverifiedMarks); if (shut) throw Object.assign(new Error(shut.unverifiedLocked ? 'the vault is locked: who may use what is in it is known once the user unlocks it' : 'who may use what is in the vault cannot be read right now: ask again in a moment'), { paused: true, ...(shut.unverifiedLocked ? { code: 'vault_locked' } : {}) }); return rows; };
+  const vaultRows = (id) => { const rows = door('vault').rowsOf(id), shut = rows.find((r) => r.unverifiedLocked || r.unverifiedMarks); if (shut) throw Object.assign(new Error(shut.unverifiedLocked ? 'who may use what is in the vault is known once it is open' : 'who may use what is in the vault cannot be read right now: ask again in a moment'), { paused: true, ...(shut.unverifiedLocked ? { code: 'vault_locked' } : {}) }); return rows; };
   const keyRows = (keyId) => grants().rowsOfDoor(KEY).map((r) => String(r.resource)).filter((id) => doors.keyOfGrant(id) === keyId);
   /** → { homes: the rows by which one may have it, the nearest first (`apart`: no one of them lies in the next), things: the names under which it is kept from a member }, or null: there is no such thing */
   function partsOf(x) {
@@ -249,7 +251,15 @@ function create({ where, memberOf, called, belt = (t) => String(t), grants = () 
     return landed(() => { let last = { ok: true }; for (const id of rows) { last = without(d, id, place); if (!last.ok) break; } return last; }, () => ({ ok: true }), 'it was not taken back');
   });
 
-  return { uses, give, take, places, cutPlace, waysOf };
+  /** A SHUT VAULT, TOWARD AN AGENT: the user is told who waits for it, and the agent that the user knows (src/vault-blocked.js). Where the user could not be told, the door's own words stand. The person's page words it by the code */
+  const lockTold = (r, caller) => {
+    if (person || !r || r.code !== 'vault_locked') return r;
+    try { const v = vault(), w = where(caller); v.blocked(VB.actorOf(nameNow(w.me)), VB.wait('team-share')); } catch { return r; }
+    return { ...r, why: VB.agentWords('nothing was changed: who may use what is in it changes after a person unlocks it on this instance\'s page') };
+  };
+  const told = (fn) => (ask, caller) => { const r = fn(ask, caller); return r && typeof r.then === 'function' ? r.then((v) => lockTold(v, caller)) : lockTold(r, caller); };
+
+  return { uses, give: told(give), take: told(take), places, cutPlace, waysOf };
 }
 
 module.exports = { create, LIST_MAX };

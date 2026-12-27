@@ -18824,6 +18824,8 @@ export default {
   "A conversation waits to sign in to a website with a stored web login": "ある会話が保存済みのウェブログインでウェブサイトへのサインインを待っています", // B-627b follow 2: the vault's locked notice, one line a waiter
   "Conversation “{who}” waits to run a command with its secrets": "会話「{who}」がシークレットを使ってコマンドを実行するのを待っています", // B-627b (r6629): the vault's locked notice, one line a waiter
   "A conversation waits to run a command with its secrets": "ある会話がシークレットを使ってコマンドを実行するのを待っています", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "Conversation “{who}” waits to change who in its team may use what is in the vault": "会話「{who}」が、保管庫の中のものをチームの誰が使えるか変えるのを待っています", // row B-5418
+  "A conversation waits to change who in its team may use what is in the vault": "ある会話が、保管庫の中のものをチームの誰が使えるか変えるのを待っています", // row B-5418
   "Machine “{who}” waits for its device link": "マシン「{who}」がデバイスリンクを待っています", // B-627b (r6629): the vault's locked notice, one line a waiter
   "A paired machine waits for its device link": "ペアリング済みのマシンがデバイスリンクを待っています", // B-627b (r6629): the vault's locked notice, one line a waiter
   "Channel account “{who}” waits to sign in": "チャネルのアカウント「{who}」がサインインを待っています", // B-627b (r6629): the vault's locked notice, one line a waiter

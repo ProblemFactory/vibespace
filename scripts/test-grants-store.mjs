@@ -586,6 +586,7 @@ console.log('⑪ lane lg-group-parents: every wired door — a parent\'s grant a
     ['src/automation-keys.js', 'const callerSubjects = (conversationId, groupIds = []) =>', 'the legacy subject list (session:<cid> + group:<gid>) — exported for GM.LEGACY\'s migration probes, no door calls it'],
     ['src/server/window-targets-engine.js', "const ctx = facts ? ctxOf(facts) : { sessionKeys: [], groupIds: [] };", 'no caller: nothing to inherit'],
     ['src/server/window-targets-engine.js', 'const c = needGroups ? ctxOf({ sessionId: id, session: s })', 'a row that needs groups (a group row, or a Task Group left out) asks ctxOf (which carries it); the rest ask no groups (the train\'s follow-owed should 4)'],
+    ['src/server/team-gives.js', '{ conversationKeys: [], groupIds: [], inheritedGroupIds: [] }', 'nobody is asked about: the one who was named is of the team no more (row B-5418)'],
     ['src/lib/login-grant-model.js', "kind: 'group', id: m[1]", 'a Task Group\'s own row in the picker of who may use a login: it is no caller and is in no group (row B-96a4: the picker\'s draft asks the model now)'],
     ['src/server/conversation-ops.js', 's._birthBind = { ...s._birthBind, groupIds: [...new Set(', 'the Task Groups a window\'s start still owes an add (row B-16eb): a debt, no caller — nobody is judged by it'],
     ['src/grant-save.js', 'groupIds: [...(a.groupIds || []), ...left]', 'an asker made up of the entries of a row that is saved (row B-708a), no caller: a member of the groups an exception names; the lineage of the entry asked rides in `...a`'],

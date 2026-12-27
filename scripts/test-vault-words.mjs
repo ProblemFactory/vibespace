@@ -143,6 +143,11 @@ const ROWS = {
   ],
   'data/bin/vibespace-vault': [['LOCKED — every stored credential stays sealed', 'agent', 'THE CLI EXIT TEXT (place 3): `vibespace-vault status` while locked']],
   'data/bin/vibespace-api': [['the vault locked ⇒ every call answers vault_locked', 'agent', 'THE CLI EXIT TEXT (place 3): vibespace-api\'s usage on exit 3']],
+  // row B-5418: what one of a team may use, and what the person sees of it — a list names what cannot be told now; the refusal of a give or a take is agentWords (src/server/team-gives.js)
+  'data/bin/vibespace-team': [['the vault is locked', 'label', '`show --use`, a list that is read: the reason in brackets why the things of one door are not on it now; nothing was asked for and nothing was refused']],
+  'src/server/team-gives.js': [['the vault is locked', 'label', 'the same reason in brackets, behind «no such thing»: which doors could not be asked for a thing of that name; a give or a take that the lock itself stopped answers with agentWords']],
+  'src/lib/team-uses.js': [['the vault is locked', 'label', 'the team\'s page, a member\'s list that is read: the reason why what is in the vault is not on it now; the strip at the top of the page has the press']],
+  'src/lib/team-words.js': [['The vault is locked. Unlock it first.', 'label', 'the answer to the person\'s own press on the team\'s page (take a share away), in its toast: a field verdict while the person is at the door, not a background refusal']],
   'data/bin/pty-wrapper.js': [['waiting for the vault to be unlocked — retrying in', 'both', 'THE PTY-WRAPPER WAIT (place 4): a remote conversation\'s terminal while its link waits for the vault']],
   'src/lib/chat-status-bar.js': [
     ['This session waits for the vault', 'person', 'THE DEVICE CARD (place 5): a remote session\'s status chip tip'],

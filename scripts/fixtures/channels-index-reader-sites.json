@@ -918,6 +918,10 @@
     "n": 1,
     "kind": "paused-road"
    },
+   "thingNow": {
+    "n": 1,
+    "kind": "paused-road"
+   },
    "watchTargetOf": {
     "n": 3,
     "kind": "paused-road"
