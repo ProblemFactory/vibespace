@@ -1061,8 +1061,10 @@ console.log('\n§8 half ② fires only the conversations nothing could move (r2)
 
   // (c) COLD pool — the pool RESTARTS such a conversation through the client
   {
-    const w = await walled({ hot: false });
-    for (let k = 0; k < 400 && !(w.linkOf(w.A._webuiId) === w.NEW && w.coldRestarts() >= 1); k++) await tick(20);   // until the setup stands, never a fixed 20 ms: the restart waits where the record of unattended turns is not on disk yet («ledger-unwritten»), and is asked once it is (red on a slow disk, 12-24: moved, not asked yet)
+    // until the setup stands, never a fixed 20 ms: the restart waits where the record of unattended turns is not on disk yet («ledger-unwritten»), and is asked once it is (red on a slow disk, 12-24: moved, not asked
+    // yet; and 12-27 at load 77 in the copy below, which had no such wait: one continue decided, none delivered in 400 looks)
+    const restartAsked = async (x) => { for (let k = 0; k < 400 && !(x.linkOf(x.A._webuiId) === x.NEW && x.coldRestarts() >= 1); k++) await tick(20); return x; };
+    const w = await restartAsked(await walled({ hot: false }));
     ok('control setup: a COLD pool moved the conversation onto the newcomer and broadcast the client restart',
       w.linkOf(w.A._webuiId) === w.NEW && w.coldRestarts() >= 1, `onNew=${w.linkOf(w.A._webuiId) === w.NEW} restarts=${w.coldRestarts()}`);
     const restarts = w.coldRestarts();
@@ -1078,7 +1080,7 @@ console.log('\n§8 half ② fires only the conversations nothing could move (r2)
       [" : cold ? 'its pool is cold now — its wait and its timed continue stand' : null;", " : null; // PRE-FIX: no cold test at the queue's turn (B-9a24 U2b-2)"],
     ]);
     ok('control setup: the no-cold-gate copy applied its replacements (the wake\'s and the queue\'s turn)', mut.hits === 2, JSON.stringify(mut));
-    const w2 = await walled({ hot: false }, mut.mod);
+    const w2 = await restartAsked(await walled({ hot: false }, mut.mod));
     const r2 = w2.eng.onMemberReadingFresh(w2.NEW, 'manual refresh (cli-panel)');
     await landed(w2, r2.fired, 'the no-cold-gate copy');
     ok('NEGATIVE CONTROL (no cold gate): the same world spends a continue into a CLI the pool just told the client to replace',
