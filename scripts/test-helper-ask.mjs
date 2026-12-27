@@ -2178,10 +2178,10 @@ async function jsonlLeg(consumer) {
   check('㉒ setup: the watcher\'s first read gives the whole first line only (the line being written is not one)', a.first.join() === 'jl-1', a);
   check('㉒ …the rest of that line arrives: the whole second line is read, its words intact (the cut was inside a character too), then the third', a.all.join() === 'jl-1,jl-2,jl-3' && a.text2 === '第二行：日本語もここに', a);
   const MJ = mutantCopies('helper-ask-jsonl', REPO);
-  const csSrc = read('src/server/stdout/claude-stream-json.js');
-  const pre = anchored(csSrc, /          const from = offset \+ heldLen;\n[\s\S]*?\n          for \(const line of whole\.toString\('utf-8'\)\.split\('\\n'\)\) \{\n/,
-    "          if (stat.size <= offset) return;\n          const buf = Buffer.alloc(stat.size - offset);\n          const fd = fs.openSync(watchFile, 'r');\n          fs.readSync(fd, buf, 0, buf.length, offset);\n          fs.closeSync(fd);\n          offset = stat.size;\n          for (const line of buf.toString('utf-8').split('\\n')) {\n", 'jsonl-whole-buffer'); // stale-pins: kept — the control plants the release's read
-  const b = await jsonlLeg(MJ.load('src/server/stdout/claude-stream-json.js', pre, 'jsonl-whole-buffer'));
+  const csSrc = read('src/server/stdout/claude-stream-json.js'), tailSrc = read('src/server/transcript-tail.js');   // the watch's own way of reading (row B-1c52)
+  const pre = anchored(tailSrc, /      const from = offset \+ heldLen;\n      if \(stat[\s\S]*?\n      for \(const l of whole\.toString\('utf-8'\)\.split\('\\n'\)\) \{\n/,
+    "      if (stat.size <= offset) return;\n      const buf = Buffer.alloc(stat.size - offset);\n      const fd = fs.openSync(file, 'r');\n      fs.readSync(fd, buf, 0, buf.length, offset);\n      fs.closeSync(fd);\n      offset = stat.size;\n      for (const l of buf.toString('utf-8').split('\\n')) {\n", 'jsonl-whole-buffer'); // stale-pins: kept — the control plants the release's read
+  const b = await jsonlLeg(MJ.load('src/server/stdout/claude-stream-json.js', anchored(csSrc, "require('../transcript-tail.js')", `require(${JSON.stringify(MJ.write('src/server/transcript-tail.js', pre, 'jsonl-whole-buffer-tail', { esm: false }))})`, 'jsonl-whole-buffer: the reader'), 'jsonl-whole-buffer'));
   check('㉒ CONTROL (the release\'s read: the whole buffer, the offset at the file\'s end): the line read mid-write is DROPPED — RED', gateOf(b.all.includes('jl-1')) && gateOf(b.all.includes('jl-3')) && !b.all.includes('jl-2'), b);
 }
 
@@ -2290,8 +2290,8 @@ async function jsonlNextLeg(consumer, { lateWait = 100, refuseWatch = false } = 
   const f = await jsonlNextLeg(MJN.load('src/server/stdout/claude-stream-json.js', phAsked, 'jsonl-placeholder-asked'));
   check('㉓ CONTROL (the placeholder uuid asked and marked like a record\'s): the second placeholder record is swallowed — RED', f.ph === '1,0', f);
   check('㉓ the placeholder rule is the normalizer\'s own (src/message-manager.js recordKey)', verdictOf(read('src/message-manager.js').includes("if (u && !/-0{11,}1?$/.test(u)) return 'u:' + u;")));
-  const markFirst = anchored(csSrc, "              if (msg.type !== 'user' && msg.type !== 'assistant' && msg.type !== 'result') continue;\n",
-    "              if (msg.uuid) emitted.add(msg.uuid);\n              if (msg.type !== 'user' && msg.type !== 'assistant' && msg.type !== 'result') continue;\n", 'jsonl-mark-before-filter');   // stale-pins: kept — the control plants the release's order (the mark before the filter)
+  const markFirst = anchored(csSrc, "          if (msg.type !== 'user' && msg.type !== 'assistant' && msg.type !== 'result') return;\n",
+    "          if (msg.uuid) emitted.add(msg.uuid);\n          if (msg.type !== 'user' && msg.type !== 'assistant' && msg.type !== 'result') return;\n", 'jsonl-mark-before-filter');   // stale-pins: kept — the control plants the release's order (the mark before the filter)
   const d = await jsonlNextLeg(MJN.load('src/server/stdout/claude-stream-json.js', markFirst, 'jsonl-mark-before-filter'));
   check('㉓ CONTROL (the file reader marking what it passes over, as released, under the two-way dedupe): the stream\'s record is swallowed — RED', d.sys === 0 && d.two === 1, d);
 }

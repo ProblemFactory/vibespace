@@ -446,11 +446,12 @@ console.log('⑨ THE CUT (主开发 r2874 (1)) — a transcript cut and written 
   ok(J(r.said) === J(want(90)) && SYNC.length === 0, `every record ONCE, in order, across a cut (placed between two looks), a file renamed over the name and a cut grown past the old size — ${r.said.length} told of 90 (first gap: ${firstGap}), ${SYNC.length} synchronous file calls`);
   ok(r.byWatch, 'a record written after the replacement is told by the watch armed again on the new file (no look by hand)');
   // RED: the release's read — synchronous, and from the old offset whatever the file became — planted in a copy
-  const red = MUT.load('src/server/stdout/claude-stream-json.js', anchored(anchored(CS,
-    "          fh = await fs.promises.open(watchFile, 'r');\n",
-    "          fh = { stat: async () => fs.statSync(watchFile), read: async (b, o, l, p) => { const fd = fs.openSync(watchFile, 'r'); try { return { bytesRead: fs.readSync(fd, b, o, l, p) }; } finally { fs.closeSync(fd); } }, close: async () => { } };\n",   // stale-pins: kept — the release's synchronous read, planted as ⑨'s RED control
+  const redTail = MUT.write('src/server/transcript-tail.js', anchored(anchored(fs.readFileSync(path.join(REPO, 'src/server/transcript-tail.js'), 'utf8'),
+    "      fh = await fs.promises.open(file, 'r');\n",
+    "      fh = { stat: async () => fs.statSync(file), read: async (b, o, l, p) => { const fd = fs.openSync(file, 'r'); try { return { bytesRead: fs.readSync(fd, b, o, l, p) }; } finally { fs.closeSync(fd); } }, close: async () => { } };\n",   // stale-pins: kept — the release's synchronous read, planted as ⑨'s RED control
     'the read off the loop'),
-    '          if (await cutUnder(fh, stat)) {\n', '          if (false) {\n', 'the cut'), 'release-read');
+    '      if (await cutUnder(fh, stat)) {\n', '      if (false) {\n', 'the cut'), 'release-read-tail', { esm: false });
+  const red = MUT.load('src/server/stdout/claude-stream-json.js', anchored(CS, "require('../transcript-tail.js')", `require(${JSON.stringify(redTail)})`, 'the watch\'s reader'), 'release-read');
   fs.rmSync(fp, { force: true });
   const HR = harness(red);
   let rr;

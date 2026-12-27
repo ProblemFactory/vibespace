@@ -28,6 +28,7 @@ const { notifyCompactionEnd } = require('../../server/compaction-watch.js');
 const { liveWallOf } = require('../../signin-model.js'); // PURE (lane signin-card-real-screen): the CLI's live login refusal, a table row   // lane worker-dispatch: endCompaction notifies the ONE observer (spelled from src/ like every require here — patched copies rebase '../../')
 const fs = require('fs');
 const { readExact, readWhole } = require('../../read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
+const TAIL = require('../transcript-tail.js');   // row B-1c52: a file followed as it grows, the helpers' watch's own way of reading
 const WF = require('../../server/wrapper-files.js');   // (f) r6410: the held caps renewed on the wrapper's own verbs publication
 const { trimRing } = require('../../chat-ring.js');   // B-5a4d: THE ONE TRIM of a claude chat's ring (a held message's copy + its queue records are carried while owed)
 const WD = require('../../watch-door.js');   // 主开发 2026-11-19: every file watch through the one door (a refused watch is a poll, never a throw)
@@ -79,7 +80,6 @@ function noteJumpRecords(session, id, msg, deliverRef, { refreshPids = () => req
   if (msg.type === 'jump_notice' && msg.jump && Array.isArray(msg.jump.back) && msg.jump.back.includes('goal')) { try { require('../sent-record.js').noteFor(session, { text: '/goal clear', kind: 'peer' }); } catch (e) { console.warn(`[claude] ${id}: the goal clearing's sent record failed: ${e.message}`); } }
 }
 const toldUuid = (u) => typeof u === 'string' && u !== '' && !/-0{11,}1?$/.test(u);
-const SUBAGENT_TAIL_BYTES = 64;   // r2874 (1): the bytes just before a watcher's offset, kept to know the file is still the one read
 // THE HELPER WATCH (incident hotfix H3, 主开发 r6977 / r6980): a watch the RESTORE re-arms starts at its transcript's END. Its earlier
 // records are never read into the heap, never told, never kept: they are COUNTED here, off the loop, in slices, nothing kept, ONE
 // helper at a time hub-wide, and that count is told in ONE frame before the helper's first live record. Past COUNT_MAX_BYTES (or on
@@ -534,26 +534,10 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
       }
       if (!session.subagentEmittedUuids.has(toolUseId)) session.subagentEmittedUuids.set(toolUseId, new Set());
       const emitted = session.subagentEmittedUuids.get(toolUseId);
-      let offset = 0, held = [], heldLen = 0;   // held: the bytes of a line still being written — read ONCE and kept until its newline
-      let startAtSize = false;   // H3: a re-arm whose look failed starts at the size its first read finds (never from the file's start)
+      // THE FILE FOLLOWED (src/server/transcript-tail.js; row B-1c52: lifted out of here): whole lines alone, off the loop, one read at a time, a file cut or replaced under it read again from its start —
+      // the records already told are passed over by their uuids (`emitted`): nothing is doubled, and nothing written after the cut is lost.
       // H3: a restore's re-arm (opts.fromEnd) reads NOTHING until its end is found and its earlier records' count is told
       const fromEnd = helperRearm && !!(opts && opts.fromEnd);   // THE SEAM off: the release's re-arm
-      let armed = !fromEnd;
-      // OFF THE LOOP (主开发 r2874 (2)): every read of new lines goes through fs.promises — the helper's transcript is the CLI's file in
-      // the home, and a home on a mount that hangs must not hold the hub. ONE read at a time a watcher: a change while it reads asks once more.
-      // THE CUT (r2874 (1)): a read never starts from an offset the file no longer has. The file is known by its inode and by the
-      // SUBAGENT_TAIL_BYTES just before the offset: a file shorter than the offset, another file under the name, or other bytes there (cut
-      // and written again past the old size) START OVER from its beginning — once, said in the journal. The records already told are
-      // passed over by their uuids (`emitted`): nothing is doubled, and nothing written after the cut is lost.
-      let ino = null, tail = Buffer.alloc(0), reading = null, again = false;
-      const cutUnder = async (fh, stat) => {
-        const from = offset + heldLen;
-        if ((ino !== null && stat.ino !== ino) || stat.size < from) return true;
-        if (!tail.length) return false;
-        const probe = Buffer.allocUnsafe(tail.length);
-        const bytesRead = await readExact(fh, probe, 0, tail.length, from - tail.length);   // r7700: the counted reader — short ⇒ the guard's bytes differ: cut
-        return bytesRead !== tail.length || !probe.equals(tail);
-      };
       // another file under the name: the watch followed the old one — armed again on the name (only while this watcher still holds its entry)
       const rearm = () => {
         const e = session.subagentWatchers.get(toolUseId);
@@ -561,73 +545,44 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
         try { if (e.watcher) e.watcher.close(); } catch { }
         e.watcher = WD.watch(watchFile, () => { const x = session.subagentWatchers.get(toolUseId); if (x) x.lastActivity = Date.now(); readNewLines(); });
       };
-      const readOnce = async () => {
-        if (!armed) return;   // H3: the earlier count is told first — no live record of this helper reaches a page before it
-        let fh = null;
-        try {
-          fh = await fs.promises.open(watchFile, 'r');
-          const stat = await fh.stat();
-          const replaced = ino !== null && stat.ino !== ino;
-          if (await cutUnder(fh, stat)) {
-            console.warn(`[stream] a helper's transcript was cut or replaced under its watch (${toolUseId}): read again from its start; what was told stays, nothing twice`);
-            offset = 0; held = []; heldLen = 0; tail = Buffer.alloc(0);
-            if (replaced) rearm();
-          }
-          ino = stat.ino;
-          if (startAtSize) { startAtSize = false; offset = stat.size; held = []; heldLen = 0; return; }
-          const from = offset + heldLen;
-          if (stat.size <= from) return;
-          const buf = Buffer.allocUnsafe(stat.size - from);
-          const got = await readExact(fh, buf, 0, buf.length, from);   // r7700: the hub's one counted reader — the offset moves by the count: short ⇒ read again from it
-          tail = Buffer.from(got >= SUBAGENT_TAIL_BYTES ? buf.subarray(got - SUBAGENT_TAIL_BYTES, got) : Buffer.concat([tail, buf.subarray(0, got)]).subarray(-SUBAGENT_TAIL_BYTES));
-          // ONLY WHOLE LINES (B-b968's edge): a line the CLI is still writing is HELD until its newline — it was dropped whole
-          // before (the offset moved past it and its rest never parsed). Each byte is read once (a long line written in many
-          // chunks is held, never read again) and only the new bytes are searched. A newline byte never sits inside a UTF-8
-          // character, so no character is cut either.
-          const chunk = buf.subarray(0, got), nl = chunk.lastIndexOf(0x0a);
-          if (nl < 0) { if (got) { held.push(chunk); heldLen += got; } return; }
-          const whole = Buffer.concat([...held, chunk.subarray(0, nl + 1)]), rest = chunk.subarray(nl + 1);
-          offset += whole.length; held = rest.length ? [rest] : []; heldLen = rest.length;
-          for (const line of whole.toString('utf-8').split('\n')) {
-            const trimmed = line.trim();
-            if (!trimmed) continue;
-            try {
-              const msg = JSON.parse(trimmed);
-              noteInFile(session, toolUseId, msg.uuid);   // r13944 (a): a record the parent's stream told first is in the file now
-              if (toldUuid(msg.uuid) && emitted.has(msg.uuid)) continue; // already sent via stream-json
-              if (msg.type !== 'user' && msg.type !== 'assistant' && msg.type !== 'result') continue;
-              browserHelpers.observe(session, msg, toolUseId); // MULTIVIEW §4: the sub-agent's own JSONL carries its `new-child` call too
-              // Buffer + broadcast
-              if (!session.subagentBuffers.has(toolUseId)) session.subagentBuffers.set(toolUseId, []);
-              session.subagentBuffers.get(toolUseId).push(msg);
-              // H3, law 3: a re-armed helper keeps at most REARM_KEEP_RECORDS records and REARM_KEEP_BYTES of their text (keepRearmed)
-              const rq = keepRearmed(session, toolUseId, trimmed.length, msg.uuid);   // B-54e3 unit 2: every marked helper (re-armed or watched from its start)
-              noteHelperResults(session, msg); // verify r3: the helper's tool_result for an ASKED call settles the parent's ask (the table's result rows)
-              broadcastToSession(session, id, { type: 'subagent-message', sessionId: id, parentToolUseId: toolUseId, message: msg, ...totalOf(rq) });
-              if (toldUuid(msg.uuid)) emitted.add(msg.uuid);   // marked once TOLD: a record passed over here, or one whose telling threw, is still the stream's
-              // Normalize for subagent viewers
-              if (!session._subNormalizers) session._subNormalizers = new Map();
-              if (!session._subNormalizers.has(toolUseId)) {
-                // H3: a RE-ARMED helper's view is built only when a viewer opens it (its earlier part read from disk there) — never here;
-                // B-54e3 unit 2: so is every marked helper's (one watched from its start)
-                if (fromEnd || rq) continue;
-                const subMM = new MessageManager(`sub-${toolUseId}`);
-                subMM.onOp((op) => broadcastToSession(session, id, { type: 'msg', sessionId: `sub-${toolUseId}`, ...op }));
-                session._subNormalizers.set(toolUseId, subMM);
-                session._subNormalizers.get(toolUseId).processLive(msg);
-                seedHelperView(session, toolUseId, subMM); // lane S1: an ask the parent already holds (a restart re-armed this watcher) — after the record that may carry its tool card
-              } else feedStoredHelperView(session._subNormalizers.get(toolUseId), msg);
-            } catch {}
-          }
-        } catch {} finally { if (fh) await fh.close().catch(() => { }); }
-      };
-      const readNewLines = () => {
-        if (reading) { again = true; return reading; }
-        reading = (async () => { try { do { again = false; await readOnce(); } while (again); } catch { } finally { reading = null; } })();
-        return reading;
-      };
+      const tail = TAIL.tailOf(watchFile, {
+        armed: !fromEnd,   // H3: the earlier count is told first — no live record of this helper reaches a page before it
+        cut: (replaced) => {
+          console.warn(`[stream] a helper's transcript was cut or replaced under its watch (${toolUseId}): read again from its start; what was told stays, nothing twice`);
+          if (replaced) rearm();
+        },
+        line: (trimmed) => {
+          const msg = JSON.parse(trimmed);
+          noteInFile(session, toolUseId, msg.uuid);   // r13944 (a): a record the parent's stream told first is in the file now
+          if (toldUuid(msg.uuid) && emitted.has(msg.uuid)) return; // already sent via stream-json
+          if (msg.type !== 'user' && msg.type !== 'assistant' && msg.type !== 'result') return;
+          browserHelpers.observe(session, msg, toolUseId); // MULTIVIEW §4: the sub-agent's own JSONL carries its `new-child` call too
+          // Buffer + broadcast
+          if (!session.subagentBuffers.has(toolUseId)) session.subagentBuffers.set(toolUseId, []);
+          session.subagentBuffers.get(toolUseId).push(msg);
+          // H3, law 3: a re-armed helper keeps at most REARM_KEEP_RECORDS records and REARM_KEEP_BYTES of their text (keepRearmed)
+          const rq = keepRearmed(session, toolUseId, trimmed.length, msg.uuid);   // B-54e3 unit 2: every marked helper (re-armed or watched from its start)
+          noteHelperResults(session, msg); // verify r3: the helper's tool_result for an ASKED call settles the parent's ask (the table's result rows)
+          broadcastToSession(session, id, { type: 'subagent-message', sessionId: id, parentToolUseId: toolUseId, message: msg, ...totalOf(rq) });
+          if (toldUuid(msg.uuid)) emitted.add(msg.uuid);   // marked once TOLD: a record passed over here, or one whose telling threw, is still the stream's
+          // Normalize for subagent viewers
+          if (!session._subNormalizers) session._subNormalizers = new Map();
+          if (!session._subNormalizers.has(toolUseId)) {
+            // H3: a RE-ARMED helper's view is built only when a viewer opens it (its earlier part read from disk there) — never here;
+            // B-54e3 unit 2: so is every marked helper's (one watched from its start)
+            if (fromEnd || rq) return;
+            const subMM = new MessageManager(`sub-${toolUseId}`);
+            subMM.onOp((op) => broadcastToSession(session, id, { type: 'msg', sessionId: `sub-${toolUseId}`, ...op }));
+            session._subNormalizers.set(toolUseId, subMM);
+            session._subNormalizers.get(toolUseId).processLive(msg);
+            seedHelperView(session, toolUseId, subMM); // lane S1: an ask the parent already holds (a restart re-armed this watcher) — after the record that may carry its tool card
+          } else feedStoredHelperView(session._subNormalizers.get(toolUseId), msg);
+        },
+      });
+      const readNewLines = tail.read;
       // H3: A RESTORE's RE-ARM STARTS AT THE END — one async look finds the last whole line; the records before it are counted (off the
       // loop, one helper at a time) and that count told in ONE frame; only then does this watch read, from there on
+      let ino = null;   // the file its look saw
       const armFromEnd = async () => {
         let ah = null, end = 0, part = null, look = Buffer.alloc(0), fromLine = false, longCut = false, lookFailed = false;   // its own handle (ah): the look at the end, closed here
         try {
@@ -665,13 +620,13 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
         if (lookFailed) {
           // the round's should: a look that failed (a full file table) never reads the file from its start (the release's door): the
           // watch starts at the size its first read finds, the earlier records said not counted (partial)
-          startAtSize = true; tail = Buffer.alloc(0);
-        } else if (fromLine) { offset = end; held = []; heldLen = 0; tail = Buffer.alloc(0); }
-        else { offset = end; held = part ? [part] : []; heldLen = part ? part.length : 0; tail = Buffer.from(look.subarray(Math.max(0, look.length - SUBAGENT_TAIL_BYTES))); }
+          tail.startAtSize(ino);
+        } else if (fromLine) tail.startAt({ ino, offset: end });
+        else tail.startAt({ ino, offset: end, part, before: look });
         // THE MARK FILLED IN, never replaced: what it kept and told while pending stays; the frame's number is every record so far
         rq.earlier = c.count; rq.partial = !!c.partial || longCut || lookFailed; rq.pending = false; rq.toldUuids = null;
         try { broadcastToSession(session, id, { type: 'subagent-count', sessionId: id, parentToolUseId: toolUseId, earlier: c.count + (rq.told || 0), partial: rq.partial }); } catch { }
-        armed = true;
+        tail.arm();
         readNewLines();
       };
       if (fromEnd) armFromEnd().catch((e) => {
@@ -679,7 +634,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
         console.warn(`[stream] a re-armed helper's watch could not start at its end (${toolUseId}): ${(e && e.message) || e}`);
         const rq = session._helperRearm?.get(toolUseId);
         if (rq) { rq.pending = false; rq.partial = true; rq.toldUuids = null; }
-        startAtSize = true; armed = true; readNewLines();
+        tail.startAtSize(ino); tail.arm(); readNewLines();
       });
       else readNewLines(); // read any existing content
       // THE ONE DOOR (src/watch-door.js): a watch the system refuses (ENOSPC — the machine's limit of watches) is followed by a
