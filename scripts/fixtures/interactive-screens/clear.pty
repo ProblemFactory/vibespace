@@ -1,0 +1,462 @@
+[Screen Reader Mode: on via env]
+7[r8[?25h[?2004h[?2031h[?1004h]0;Claude CodeClaude Code v2.1.358
+Sonnet 5.6 · API Usage Billing
+/made/world/proj
+manual mode on
+effort: medium · /effort
+$[2G]0;✳ Claude Code[>0q[?u]7501;?[c]7501;state=idle:app=claude-code]0;Claude Code[2G  h[5G[5Gel[7G[7Gl[8G[8Go[9G]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[Gyou: hello
+Working…   ( running UserPromptSubmit hook )
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[1A[2K[GWorking…
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G[3A[9G   ( running Stop hook )[2G[3B[2K[1A[2K[1A[2K[1A[2K[Gclaude: ok 1
+Working…   ( running Stop hook )
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G]133;C]133;D]7501;state=done:app=claude-code[2K[1A[2K[1A[2K[1A[2K[GBaked for 0s · done 1:29 AM
+manual mode on
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[G
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+$  /[5G[5Gcl[7G[7Ge[8G[8Ga[9G[9Gr[10G]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[Gyou: /clear
+Working…   ( running SessionEnd hook )
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G]133;A;redraw=0]133;C]133;D]7501;state=idle:app=claude-code[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[Gmanual mode on
+effort: medium · /effort
+$[2G[2G  h[5G[5Ge[6G[6Gl[7G[7Gl[8G[8Go[9G[9G [10G[10Ga[11G[11Gg[12G[12Ga[13G[13Gi[14G[14Gn[15G]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[Gyou: hello again
+Working…   ( running UserPromptSubmit hook )
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[1A[2K[GWorking…
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G]0;A made title[3A[9G   ( running Stop hook )[2G[3B[2K[1A[2K[1A[2K[1A[2K[Gclaude: ok 2
+Working…   ( running Stop hook )
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G]133;C]133;D]7501;state=done:app=claude-code[2K[1A[2K[1A[2K[1A[2K[GWorked for 0s · done 1:29 AM
+manual mode on
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[G
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+$  /[5G[5Gco[7G[7Gm[8G[8Gp[9G[9Ga[10G[10Gc[11G[11Gt[12G]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[Gyou: /compact
+Running PreCompact hooks…   ( running PreCompact hook )
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[1A[2K[GCompacting conversation…
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[1A[2K[GRunning SessionStart hooks…   ( running SessionStart hook )
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[1A[2K[GRunning PostCompact hooks…   ( running PostCompact hook )
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G]133;C]133;D]7501;state=done:app=claude-code[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[GConversation compacted (ctrl+o to see the summary)
+Earlier messages are saved in /made/world/cfg/projects/-made-world-proj/00000000-0000-4000-8000-000000000001.jsonl
+you: /compact
+Compacted (ctrl+o to see full summary)
+PreCompact [our-call PreCompact] completed successfully
+PostCompact [our-call PostCompact] completed successfully
+manual mode on
+effort: medium · /effort
+$[2G

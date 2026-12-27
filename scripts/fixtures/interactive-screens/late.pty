@@ -1,0 +1,92 @@
+[Screen Reader Mode: on via env]
+7[r8[?25h[?2004h[?2031h[?1004h]0;Claude CodeClaude Code v2.1.358
+Sonnet 5.6 · API Usage Billing
+/made/world/proj
+manual mode on
+effort: medium · /effort
+$[2G]0;✳ Claude Code[>0q[?u]7501;?[c]7501;state=idle:app=claude-code]0;Claude Code[2G  g[5G[5Go[6G[6G [7G[7GY[8G]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[Gyou: go Y
+Working…   ( running UserPromptSubmit hook )
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[1A[2K[GWorking…
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[1A[2K[Gtool: Bash (touch tY.txt && echo ran-Y)
+Waiting…
+Working…   ( running PreToolUse hook )
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G]7501;state=blocked:app=claude-code:kind=permission:msg=YXBwcm92ZSBCYXNoOiB0b3VjaCB0WS50eHQgJiYgZWNobyByYW4tWQ==[2K[1A[2K[1A[2K[1A[2K[GWaiting for permission…
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[1A[2K[GPermission Required: Bash command
+> Make it
+> touch tY.txt && echo ran-Y
+Do you want to proceed?
+1. Yes
+2. Yes, and always allow access to /made/world/proj from this project
+3. Yes, and switch to auto mode — · auto mode handles these prompts for you
+4. No
+Select with numbers [1-4]. Then Enter to submit or Escape to cancel:
+tab to amend · esc to cancel[70G[1A[69G 1[71G]7501;state=working:app=claude-code[1B[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[GRunning…
+Working…   ( running PermissionRequest hook )
+manual mode on  ·  esc to interrupt
+$[2G[2K[1A[2K[1A[2K[GWorking…   ( running PostToolUse hook )
+manual mode on  ·  esc to interrupt
+$[2G[2K[1A[2K[1A[2K[1A[2K[Gran-Y
+Working…   ( running PermissionRequest hook )
+manual mode on  ·  esc to interrupt
+$[2G[2K[1A[2K[1A[2K[GWorking…   ( running Stop hook )
+manual mode on  ·  esc to interrupt
+$[2G[2K[1A[2K[1A[2K[Gclaude: fine
+Working…   ( running Stop hook )
+manual mode on  ·  esc to interrupt
+$[2G]133;C]133;D]7501;state=done:app=claude-code[2K[1A[2K[1A[2K[GCrunched for 0s · done 1:55 AM
+manual mode on
+$[2G[2G  g[5G[5Go[6G[6G N[8G]7501;state=working:app=claude-code[2K[1A[2K[Gyou: go N
+Working…   ( running UserPromptSubmit hook )
+manual mode on  ·  esc to interrupt
+$[2G]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[GWorking…   ( running PermissionRequest hook )
+manual mode on  ·  esc to interrupt
+$[2G[2K[1A[2K[1A[2K[Gtool: Bash (touch tN.txt && echo ran-N)
+Waiting…
+Working…   ( running PreToolUse hook )
+manual mode on  ·  esc to interrupt
+$[2G]7501;state=blocked:app=claude-code:kind=permission:msg=YXBwcm92ZSBCYXNoOiB0b3VjaCB0Ti50eHQgJiYgZWNobyByYW4tTg==[2K[1A[2K[1A[2K[GWaiting for permission…
+manual mode on  ·  esc to interrupt
+$[2G[2K[1A[2K[1A[2K[GPermission Required: Bash command
+> Make it
+> touch tN.txt && echo ran-N
+Do you want to proceed?
+1. Yes
+2. Yes, and always allow access to /made/world/proj from this project
+3. Yes, and switch to auto mode — · auto mode handles these prompts for you
+4. No
+Select with numbers [1-4]. Then Enter to submit or Escape to cancel:
+tab to amend · esc to cancel[70G[1A[69G 4[71G]133;C]133;D]7501;state=idle:app=claude-code[1B[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[Gtool error: Bash (touch tN.txt && echo ran-N)
+Interrupted · What should Claude do instead?
+manual mode on
+$[2G[2G  g[5G[5Go[6G[6G [7G[7GE[8G]7501;state=working:app=claude-code[2K[1A[2K[Gyou: go E
+Working…   ( running UserPromptSubmit hook )
+manual mode on  ·  esc to interrupt
+$[2G]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[GWorking…   ( running PermissionRequest hook )
+manual mode on  ·  esc to interrupt
+$[2G[2K[1A[2K[1A[2K[Gtool: Bash (touch tE.txt && echo ran-E)
+Waiting…
+Working…   ( running PreToolUse hook )
+manual mode on  ·  esc to interrupt
+$[2G]7501;state=blocked:app=claude-code:kind=permission:msg=YXBwcm92ZSBCYXNoOiB0b3VjaCB0RS50eHQgJiYgZWNobyByYW4tRQ==[2K[1A[2K[1A[2K[GWaiting for permission…
+manual mode on  ·  esc to interrupt
+$[2G[2K[1A[2K[1A[2K[GPermission Required: Bash command
+> Make it
+> touch tE.txt && echo ran-E
+Do you want to proceed?
+1. Yes
+2. Yes, and always allow access to /made/world/proj from this project
+3. Yes, and switch to auto mode — · auto mode handles these prompts for you
+4. No
+Select with numbers [1-4]. Then Enter to submit or Escape to cancel:
+tab to amend · esc to cancel[70G[1A]133;C]133;D]7501;state=idle:app=claude-code[1B[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[Gtool error: Bash (touch tE.txt && echo ran-E)
+Interrupted · What should Claude do instead?
+manual mode on
+$[2G

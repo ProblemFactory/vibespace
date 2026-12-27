@@ -1,0 +1,290 @@
+[Screen Reader Mode: on via env]
+7[r8[?25h[?2004h[?2031h[?1004h]0;Claude CodeClaude Code v2.1.358
+Sonnet 5.6 · API Usage Billing
+/made/world/proj
+manual mode on
+effort: medium · /effort
+$[2G]0;✳ Claude Code[>0q[?u]7501;?[c]7501;state=idle:app=claude-code]0;Claude Code[2G  f[5G[5Gir[7G[7Gs[8G[8Gt[9G[9G [10G[10Gw[11G[11Go[12G[12Gr[13G[13Gd[14G[14Gs[15G]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[Gyou: first words
+Working…   ( running UserPromptSubmit hook )
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[1A[2K[GWorking…
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G]0;A made title[3A[9G   ( running Stop hook )[2G[3B[2K[1A[2K[1A[2K[1A[2K[Gclaude: reply to nder>
+Working…   ( running Stop hook )
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G]133;C]133;D[2K[1A[2K[1A[2K[1A[2K[G ¦ first words
+Working…   ( running Stop hook )
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G]7501;state=done:app=claude-code[2K[1A[2K[1A[2K[1A[2K[GSautéed for 0s · done 2:00 AM
+manual mode on
+effort: medium · /effort
+$[2G[2G  s[5G[5Ge[6G[6Gc[7G[7Go[8G[8Gn[9G[9Gd[10G[10G [11G[11Gw[12G[12Go[13G[13Gr[14G[14Gd[15G[15Gs[16G]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[Gyou: second words
+Working…   ( running UserPromptSubmit hook )
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[1A[2K[GWorking…
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G[3A[9G   ( running Stop hook )[2G[3B[2K[1A[2K[1A[2K[1A[2K[Gclaude: reply to second words
+Working…   ( running Stop hook )
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G]133;C]133;D]7501;state=done:app=claude-code[2K[1A[2K[1A[2K[1A[2K[GBaked for 0s · done 2:00 AM
+manual mode on
+effort: medium · /effort
+$[2G[2G  t[5G[5Gh[6G[6Gi[7G[7Gr[8G[8Gd[9G[9G [10G[10Gw[11G[11Go[12G[12Gr[13G[13Gd[14G[14Gs[15G]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[Gyou: third words
+Working…   ( running UserPromptSubmit hook )
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[1A[2K[GWorking…
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G[3A[9G   ( running Stop hook )[2G[3B[2K[1A[2K[1A[2K[1A[2K[Gclaude: reply to third words
+Working…   ( running Stop hook )
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G]133;C]133;D]7501;state=done:app=claude-code[2K[1A[2K[1A[2K[1A[2K[GSautéed for 0s · done 2:00 AM
+manual mode on
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[G
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+$  /[5G[5Gre[7G[7Gw[8G[8Gi[9G[9Gn[10G[10Gd[11G[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[GRewind
+Restore the code and/or conversation to the point before…
+1. first words
+2. second words
+3. third words
+4. (current)
+Select with numbers [1-4]. Then Enter to submit:
+esc to cancel[50G[1A[1B[2K[1A[2K[1A[2K[1A[2K[1A[2K[GNo code changes
+2. second words
+No code changes
+3. third words
+No code changes
+4. (current)
+Select with numbers [1-4]. Then Enter to submit:
+esc to cancel[50G[1A[49G 2[51G[1B[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[GRestore to the point before you sent this message:
+second words
+(2s ago)
+The conversation goes back to before this message.
+The code will be unchanged.
+1. Restore conversation
+2. Summarize from here
+3. Summarize up to here
+4. Never mind
+Select with numbers [1-4]. Then Enter to submit or Escape to cancel:
+enter to confirm · esc to go back[70G[1A[69G 1[71G[1B[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[GRestoring…[11G[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[Gmanual mode on
+$  second words[16G[2K[1A[2K[Gctrl+c again to exit
+$[2G[2G  f[5G[5Go[6G[6Gur[8G[8Gt[9G[9Gh[10G[10G,[11G[11G [12G[12Ga[13G[13Gn[14G[14Go[15G[15Gt[16G[16Gh[17G[17Ge[18G[18Gr[19G[19G [20G[20Gw[21G[21Ga[22G[22Gy[23G]7501;state=working:app=claude-code[2K[1A[2K[Gyou: fourth, another way
+Working…   ( running UserPromptSubmit hook )
+ctrl+c again to exit
+$[2G[2K[1A[2K[Gmanual mode on  ·  esc to interrupt
+$[2G]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[GWorking…
+manual mode on  ·  esc to interrupt
+$[2G[2A[9G   ( running Stop hook )[2G[2B[2K[1A[2K[1A[2K[Gclaude: reply to fourth, another way
+Working…   ( running Stop hook )
+manual mode on  ·  esc to interrupt
+$[2G]133;C]133;D]7501;state=done:app=claude-code[2K[1A[2K[1A[2K[GCooked for 0s · done 2:00 AM
+manual mode on
+$[2G

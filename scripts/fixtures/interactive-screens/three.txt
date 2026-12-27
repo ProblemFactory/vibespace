@@ -1,0 +1,198 @@
+# three · Claude Code 2.1.358, its plain form · 240 x 400 · recorded 2026-12-27; made-up names and folders; cut behind the last screen, where the bench ended it
+word 7501 state=idle:app=claude-code
+record idle
+call SessionStart {"source":"startup"}
+word 7501 state=working:app=claude-code
+record busy
+call UserPromptSubmit {"permission_mode":"default","prompt":"go"}
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+call PreToolUse {"tool_name":"Bash","tool_input":{"command":"touch one.txt && echo one","description":"One"}}
+file user text
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve Bash: touch one.txt && echo one)
+record waiting · permission prompt
+file assistant tool_use
+file assistant tool_use
+file assistant tool_use
+call PermissionRequest {"tool_name":"Bash","tool_input":{"command":"touch one.txt && echo one","description":"One"},"permission_suggestions":[{"type":"addDirectories","directories":["/made/world/proj"],"destination":"session"},{"type":"setMode","mode":"acceptEdits","destination":"session"}]}
+screen serial-1 cursor=69,18
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go
+|tool: Bash (touch one.txt && echo one)
+|Waiting…
+|tool: Bash (touch one.txt && echo one)
+|Waiting…
+|tool: Write (w.txt)
+|Permission Required: Bash command
+|> One
+|> touch one.txt && echo one
+|Do you want to proceed?
+|1. Yes
+|2. Yes, and always allow access to /made/world/proj from this project
+|3. Yes, and switch to auto mode — · auto mode handles these prompts for you
+|4. No
+|Select with numbers [1-4]. Then Enter to submit or Escape to cancel:
+|tab to amend · esc to cancel
+word 7501 state=working:app=claude-code
+record busy
+call PostToolUse {"tool_name":"Bash"}
+call PreToolUse {"tool_name":"Bash","tool_input":{"command":"touch one.txt && echo one","description":"One"}}
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve Bash: touch one.txt && echo one)
+record waiting · permission prompt
+file user tool_result
+call PermissionRequest {"tool_name":"Bash","tool_input":{"command":"touch one.txt && echo one","description":"One"},"permission_suggestions":[{"type":"addDirectories","directories":["/made/world/proj"],"destination":"session"},{"type":"setMode","mode":"acceptEdits","destination":"session"}]}
+word 7501 state=working:app=claude-code
+record busy
+call PostToolUse {"tool_name":"Bash"}
+call PreToolUse {"tool_name":"Write","tool_input":{"file_path":"/made/world/proj/w.txt","content":"w\n"}}
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve Write: /made/world/proj/w.txt)
+record waiting · permission prompt
+call PermissionRequest {"tool_name":"Write","tool_input":{"file_path":"/made/world/proj/w.txt","content":"w\n"},"permission_suggestions":[{"type":"setMode","mode":"acceptEdits","destination":"session"}]}
+word 7501 state=working:app=claude-code
+record busy
+file user tool_result
+call PostToolUse {"tool_name":"Write"}
+call PreToolUse {"tool_name":"Agent","tool_input":{"description":"help X","prompt":"HELPER TASK X","subagent_type":"general-purpose"}}
+call PreToolUse {"tool_name":"Agent","tool_input":{"description":"help Y","prompt":"HELPER TASK Y","subagent_type":"general-purpose"}}
+call PreToolUse {"tool_name":"Agent","tool_input":{"description":"help Z","prompt":"HELPER TASK Z","subagent_type":"general-purpose"}}
+file user tool_result
+file assistant tool_use
+file assistant tool_use
+file assistant tool_use
+word 7501 state=working:app=claude-code:id=a0000000000000001:title=(help X)
+word 7501 state=working:app=claude-code:id=a0000000000000002:title=(help Z)
+word 7501 state=working:app=claude-code:id=a0000000000000003:title=(help Y)
+call PostToolUse {"tool_name":"Agent"}
+call SubagentStart {"helper":true}
+call PostToolUse {"tool_name":"Agent"}
+call SubagentStart {"helper":true}
+call PostToolUse {"tool_name":"Agent"}
+call SubagentStart {"helper":true}
+file user tool_result
+file user tool_result
+file user tool_result
+file assistant text
+call PreToolUse {"tool_name":"Bash","tool_input":{"command":"touch same.txt && echo same","description":"Make a file"},"helper":true}
+call PreToolUse {"tool_name":"Bash","tool_input":{"command":"touch same.txt && echo same","description":"Make a file"},"helper":true}
+call PreToolUse {"tool_name":"Bash","tool_input":{"command":"touch other.txt && echo other","description":"Make a file"},"helper":true}
+call MessageDisplay {"delta":"fine"}
+call Stop {"last_assistant_message":"fine"}
+word 133 C
+word 133 D
+call PermissionRequest {"tool_name":"Bash","tool_input":{"command":"touch same.txt && echo same","description":"Make a file"},"permission_suggestions":[{"type":"addDirectories","directories":["/made/world/proj"],"destination":"session"},{"type":"setMode","mode":"acceptEdits","destination":"session"}],"helper":true}
+call PermissionRequest {"tool_name":"Bash","tool_input":{"command":"touch same.txt && echo same","description":"Make a file"},"permission_suggestions":[{"type":"addDirectories","directories":["/made/world/proj"],"destination":"session"},{"type":"setMode","mode":"acceptEdits","destination":"session"}],"helper":true}
+call PermissionRequest {"tool_name":"Bash","tool_input":{"command":"touch other.txt && echo other","description":"Make a file"},"permission_suggestions":[{"type":"addDirectories","directories":["/made/world/proj"],"destination":"session"},{"type":"setMode","mode":"acceptEdits","destination":"session"}],"helper":true}
+file system stop_hook_summary
+file system turn_duration
+screen helpers-held cursor=1,27
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go
+|tool: Bash (touch one.txt && echo one)
+|one
+|tool: Bash (touch one.txt && echo one)
+|one
+|tool: Write (w.txt)
+|Wrote 1 line to w.txt
+|w
+|
+|Allowed by PermissionRequest hook
+|Allowed by PermissionRequest hook
+|Allowed by PermissionRequest hook
+|tool: 3 background agents launched (↓ to manage)
+|help X
+|help Y
+|help Z
+|claude: fine
+|Waiting for 3 background agents to finish
+|manual mode on  ·  ↓ to manage
+|● main
+|◯  general-purpose help X running
+|◯  general-purpose help Y running
+|◯  general-purpose help Z running
+|$
+call PostToolUse {"tool_name":"Bash","helper":true}
+call SubagentStop {"last_assistant_message":"helper Z done","helper":true}
+word 7501 state=clear:id=a0000000000000002
+call UserPromptSubmit {"permission_mode":"default","prompt":"(the end of a helper)"}
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+word 7501 state=working:app=claude-code:id=a0000000000000001:title=(help X)
+word 7501 state=working:app=claude-code:id=a0000000000000003:title=(help Y)
+file queue-operation enqueue
+file queue-operation dequeue
+file user text
+file assistant text
+call MessageDisplay {"delta":"fine"}
+call Stop {"last_assistant_message":"fine"}
+word 133 C
+word 133 D
+file system stop_hook_summary
+file system turn_duration
+screen other-answered cursor=1,29
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go
+|tool: Bash (touch one.txt && echo one)
+|one
+|tool: Bash (touch one.txt && echo one)
+|one
+|tool: Write (w.txt)
+|Wrote 1 line to w.txt
+|w
+|
+|Allowed by PermissionRequest hook
+|Allowed by PermissionRequest hook
+|Allowed by PermissionRequest hook
+|tool: 3 background agents launched (↓ to manage)
+|help X
+|help Y
+|help Z
+|claude: fine
+|Waiting for 3 background agents to finish
+|Agent "help Z" finished · 1s
+|claude: fine
+|Waiting for 2 background agents to finish
+|manual mode on  ·  ↓ to manage
+|● main
+|◯  general-purpose help X running
+|◯  general-purpose help Y running
+|$
+screen end cursor=1,29
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go
+|tool: Bash (touch one.txt && echo one)
+|one
+|tool: Bash (touch one.txt && echo one)
+|one
+|tool: Write (w.txt)
+|Wrote 1 line to w.txt
+|w
+|
+|Allowed by PermissionRequest hook
+|Allowed by PermissionRequest hook
+|Allowed by PermissionRequest hook
+|tool: 3 background agents launched (↓ to manage)
+|help X
+|help Y
+|help Z
+|claude: fine
+|Waiting for 3 background agents to finish
+|Agent "help Z" finished · 1s
+|claude: fine
+|Waiting for 2 background agents to finish
+|manual mode on  ·  ↓ to manage
+|● main
+|◯  general-purpose help X running
+|◯  general-purpose help Y running
+|$

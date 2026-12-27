@@ -1,0 +1,153 @@
+[Screen Reader Mode: on via env]
+7[r8[?25h[?2004h[?2031h[?1004h]0;Claude CodeClaude Code v2.1.358
+Sonnet 5.6 · API Usage Billing
+/made/world/proj
+manual mode on
+effort: medium · /effort
+$[2G]0;✳ Claude Code[>0q[?u]7501;?[c]7501;state=idle:app=claude-code]0;Claude Code[2G  g[5G[5Go [7G[7GA[8G]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[Gyou: go A
+Working…   ( running UserPromptSubmit hook )
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[1A[2K[GWorking…
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[1A[2K[Gtool: Agent (help A)
+Working…   ( running PreToolUse hook )
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[1A[2K[1A[2K[Gclaude: A helper does it.
+tool: Agent (help A)
+Working…   ( running PreToolUse hook )
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G]7501;state=working:app=claude-code:id=a0000000000000001:title=aGVscCBB[2K[1A[2K[1A[2K[1A[2K[GInitializing…
+Working…   ( running PostToolUse hook )
+manual mode on  ·  esc to interrupt · ↓ to manage
+effort: medium · /effort
+● main
+◯  general-purpose help A running
+$[2G[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[GBackgrounded agent (↓ to manage · ctrl+o to expand)
+Working…   ( running SubagentStart hook )
+manual mode on  ·  esc to interrupt · ↓ to manage
+effort: medium · /effort
+● main
+◯  general-purpose help A running
+$[2G[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[GWorking…
+manual mode on  ·  esc to interrupt · ↓ to manage
+effort: medium · /effort
+● main
+◯  general-purpose help A running
+$[2G[5A[9G   ( running Stop hook )[2G[5B[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[Gclaude: fine
+Working…   ( running Stop hook )
+manual mode on  ·  esc to interrupt · ↓ to manage
+effort: medium · /effort
+● main
+◯  general-purpose help A running
+$[2G]133;C]133;D[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[GWaiting for 1 background agent to finish
+manual mode on  ·  ↓ to manage
+effort: medium · /effort
+● main
+◯  general-purpose help A running
+$[2G]7501;state=clear:id=a0000000000000001[2K[1A[2K[1A[2K[1A[2K[1A[2K[GWorking…
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G[3A[9G   ( running UserPromptSubmit hook )[2G[3B]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[1A[2K[GAgent "help A" finished · 6s
+Working…
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G[3A[9G   ( running Stop hook )[2G[3B[2K[1A[2K[1A[2K[1A[2K[Gclaude: fine
+Working…   ( running Stop hook )
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G]133;C]133;D]7501;state=done:app=claude-code[2K[1A[2K[1A[2K[1A[2K[GChurned for 6s · done 1:55 AM
+manual mode on
+effort: medium · /effort
+$[2G(B[?2004h[2G  g[5G[5Go[6G[6G [7G[7GB[8G]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[Gyou: go B
+Working…   ( running UserPromptSubmit hook )
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[1A[2K[GWorking…
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[1A[2K[Gtool: Agent (help B)
+Working…   ( running PreToolUse hook )
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G]7501;state=working:app=claude-code:id=a0000000000000002:title=aGVscCBC[2K[1A[2K[1A[2K[1A[2K[GInitializing…
+Working…   ( running PostToolUse hook )
+manual mode on  ·  esc to interrupt · ↓ to manage
+effort: medium · /effort
+● main
+◯  general-purpose help B running
+$[2G[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[Gclaude: A helper does it.
+tool: Agent (help B)
+Initializing…
+Working…   ( running PostToolUse hook )
+manual mode on  ·  esc to interrupt · ↓ to manage
+effort: medium · /effort
+● main
+◯  general-purpose help B running
+$[2G[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[GBackgrounded agent (↓ to manage · ctrl+o to expand)
+Working…
+manual mode on  ·  esc to interrupt · ↓ to manage
+effort: medium · /effort
+● main
+◯  general-purpose help B running
+$[2G[5A[9G   ( running Stop hook )[2G[5B[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[Gclaude: fine
+Working…   ( running Stop hook )
+manual mode on  ·  esc to interrupt · ↓ to manage
+effort: medium · /effort
+● main
+◯  general-purpose help B running
+$[2G]133;C]133;D[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[GWaiting for 1 background agent to finish
+manual mode on  ·  ↓ to manage
+effort: medium · /effort
+● main
+◯  general-purpose help B running
+$[2G[2K[1A[2K[1A[2K[1A[2K[G● main
+◯  general-purpose help B running
+$[2G]7501;state=clear:id=a0000000000000002[2K[1A[2K[1A[2K[1A[2K[GWorking…
+manual mode on  ·  esc to interrupt
+$[2G[2A[9G   ( running UserPromptSubmit hook )[2G[2B]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[GAgent "help B" finished · 6s
+Working…
+manual mode on  ·  esc to interrupt
+$[2G[2A[9G   ( running Stop hook )[2G[2B[2K[1A[2K[1A[2K[Gclaude: fine
+Working…   ( running Stop hook )
+manual mode on  ·  esc to interrupt
+$[2G]133;C]133;D]7501;state=done:app=claude-code[2K[1A[2K[1A[2K[GCogitated for 6s · done 1:55 AM
+manual mode on
+$[2G(B[?2004h[2G  g[5G[5Go[6G[6G [7G[7GC[8G]7501;state=working:app=claude-code[2K[1A[2K[Gyou: go C
+Working…   ( running UserPromptSubmit hook )
+manual mode on  ·  esc to interrupt
+$[2G]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[GWorking…
+manual mode on  ·  esc to interrupt
+$[2G[2K[1A[2K[1A[2K[Gtool: Agent (help C)
+Working…   ( running PreToolUse hook )
+manual mode on  ·  esc to interrupt
+$[2G]7501;state=working:app=claude-code:id=a0000000000000003:title=aGVscCBD[2K[1A[2K[1A[2K[1A[2K[Gclaude: A helper does it.
+tool: Agent (help C)
+Initializing…
+Working…   ( running PostToolUse hook )
+manual mode on  ·  esc to interrupt · ↓ to manage
+● main
+◯  general-purpose help C running
+$[2G[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[GBackgrounded agent (↓ to manage · ctrl+o to expand)
+Working…
+manual mode on  ·  esc to interrupt · ↓ to manage
+● main
+◯  general-purpose help C running
+$[2G[4A[9G   ( running Stop hook )[2G[4B]133;C]133;D[2K[1A[2K[1A[2K[1A[2K[1A[2K[Gclaude: fine
+Waiting for 1 background agent to finish
+manual mode on  ·  ↓ to manage
+● main
+◯  general-purpose help C running
+$[2G]7501;state=blocked:app=claude-code:kind=permission:msg=YXBwcm92ZSBCYXNoOiB0b3VjaCBoQy50eHQgJiYgZWNobyBtYWRlLUM=[2K[1A[2K[1A[2K[1A[2K[GPermission Required: Bash command · from the general-purpose agent
+> Make a file
+> touch hC.txt && echo made-C
+Do you want to proceed?
+1. Yes
+2. Yes, and always allow access to /made/world/proj from this project
+3. Yes, and switch to auto mode — · auto mode handles these prompts for you
+4. No
+Select with numbers [1-4]. Then Enter to submit or Escape to cancel:
+tab to amend · ctrl+x ctrl+k twice to stop background agents · esc to cancel[70G[1A

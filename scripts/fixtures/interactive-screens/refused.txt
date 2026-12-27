@@ -1,0 +1,33 @@
+# refused · Claude Code 2.1.358, its plain form · 240 x 400 · recorded 2026-12-27; made-up names and folders
+screen start cursor=49,12
+|[Screen Reader Mode: on via env]
+|Settings Error
+|/made/world/tmp/claude-1000/claude-settings-0123456789abcdef.json
+|permissions.defaultMode: Invalid value. Expected one of: "acceptEdits", "auto", "bypassPermissions", "default", "dontAsk", "plan"
+|teammateMode: "teammateMode" must be one of "auto", "tmux", "iterm2", "in-process"; received number. This value is ignored and teammates use the mode from your other settings or the default ("in-process"); change it to one of the values
+|above.
+|Valid modes: "acceptEdits" (auto-accept file edits), "plan" (analysis only), "bypassPermissions" (auto-accept all), or "default" (standard behavior)
+|Learn more: https://code.claude.com/docs/en/iam#permission-modes
+|Files with errors are skipped entirely, not just the invalid settings.
+|1. Fix with Claude
+|2. Exit and fix manually
+|3. Continue without these settings
+|Select with numbers [1-3]. Then Enter to submit:
+|enter to confirm · esc to cancel
+screen hello cursor=49,13
+|[Screen Reader Mode: on via env]
+|Settings Error
+|/made/world/tmp/claude-1000/claude-settings-0123456789abcdef.json
+|permissions.defaultMode: Invalid value. Expected one of: "acceptEdits", "auto", "bypassPermissions", "default", "dontAsk", "plan"
+|teammateMode: "teammateMode" must be one of "auto", "tmux", "iterm2", "in-process"; received number. This value is ignored and teammates use the mode from your other settings or the default ("in-process"); change it to one of the values
+|above.
+|Valid modes: "acceptEdits" (auto-accept file edits), "plan" (analysis only), "bypassPermissions" (auto-accept all), or "default" (standard behavior)
+|Learn more: https://code.claude.com/docs/en/iam#permission-modes
+|Files with errors are skipped entirely, not just the invalid settings.
+|1. Fix with Claude
+|2. Exit and fix manually
+|3. Continue without these settings
+|Nothing was chosen. Enter a number between 1 and 3.
+|Select with numbers [1-3]. Then Enter to submit:
+|enter to confirm · esc to cancel
+exit {"exitCode":0,"signal":9}

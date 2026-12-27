@@ -1,0 +1,162 @@
+[Screen Reader Mode: on via env]
+7[r8[?25h[?2004h[?2031h[?1004h]0;Claude CodeClaude Code v2.1.358
+Sonnet 5.6 · API Usage Billing
+/made/world/proj
+manual mode on
+effort: medium · /effort
+$[2G]0;✳ Claude Code[>0q[?u]7501;?[c]7501;state=idle:app=claude-code]0;Claude Code[2G  g[5G[5Go[6G[6G [7G]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[Gyou: go P
+Working…   ( running UserPromptSubmit hook )
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[1A[2K[GWorking…
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[1A[2K[Gtool: Bash (touch p.txt && echo ran-p)
+Waiting…
+Working…   ( running PreToolUse hook )
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G]7501;state=blocked:app=claude-code:kind=permission:msg=YXBwcm92ZSBCYXNoOiB0b3VjaCBwLnR4dCAmJiBlY2hvIHJhbi1w[2K[1A[2K[1A[2K[1A[2K[GWaiting for permission…
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[1A[2K[GPermission Required: Bash command
+> Make it
+> touch p.txt && echo ran-p
+Do you want to proceed?
+1. Yes
+2. Yes, and always allow access to /made/world/proj from this project
+3. Yes, and switch to auto mode — · auto mode handles these prompts for you
+4. No
+Select with numbers [1-4]. Then Enter to submit or Escape to cancel:
+tab to amend · esc to cancel[70G[1A]133;C]133;D]7501;state=idle:app=claude-code[1B[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[Gtool error: Bash (touch p.txt && echo ran-p)
+Interrupted · What should Claude do instead?
+manual mode on
+ctrl+x cancelled · no next key within 3s
+$[2G[2K[1A[2K[1A[2K[Gctrl+c again to exit
+ctrl+x cancelled · no next key within 3s
+$[2G[2G  g[5G[5Go [7G[7GQ[8G]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[Gyou: go Q
+Working…   ( running UserPromptSubmit hook )
+ctrl+c again to exit
+ctrl+x cancelled · no next key within 3s
+$[2G]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[1A[2K[GWorking…
+ctrl+c again to exit
+ctrl+x cancelled · no next key within 3s
+$[2G[3A[9G   ( running PreToolUse hook )[2G[3B]7501;state=blocked:app=claude-code:kind=question:msg=YW5zd2VyOiBXaGljaCBjb2xvdXI/IChSZWQgwrcgQmx1ZSk=[2K[1A[2K[1A[2K[1A[2K[GWaiting for permission…
+ctrl+c again to exit
+ctrl+x cancelled · no next key within 3s
+$[2G[2K[1A[2K[1A[2K[Gmanual mode on  ·  esc to interrupt
+ctrl+x cancelled · no next key within 3s
+$[2G[2K[1A[2K[1A[2K[1A[2K[GQuestion: Colour
+> Which colour?
+1. Red — fire
+2. Blue — sea
+3. Other
+Select with numbers [1-3]. Then Enter to submit or Escape to cancel:[70G]133;C]133;D]7501;state=idle:app=claude-code[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[GDeclined to answer Claude's questions:
+· Which colour? (Red / Blue)
+manual mode on
+ctrl+x cancelled · no next key within 3s
+$[2G[2K[1A[2K[1A[2K[Gctrl+c again to exit
+ctrl+x cancelled · no next key within 3s
+$[2G[2G  g[5G[5Go[6G[6G [7G[7GE[8G]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[Gyou: go E
+Working…   ( running UserPromptSubmit hook )
+ctrl+c again to exit
+ctrl+x cancelled · no next key within 3s
+$[2G]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[1A[2K[GWorking…
+ctrl+c again to exit
+ctrl+x cancelled · no next key within 3s
+$[2G[3A[9G   ( running PreToolUse hook )[2G[3B[2K[1A[2K[1A[2K[1A[2K[GWorking…   ( running PostToolUse hook )
+ctrl+c again to exit
+ctrl+x cancelled · no next key within 3s
+$[2G[2K[1A[2K[1A[2K[1A[2K[GEntered plan mode
+Claude is exploring and planning an approach.
+Working…
+ctrl+c again to exit
+ctrl+x cancelled · no next key within 3s
+$[2G[3A[9G   ( running PreToolUse hook )[2G[3B]7501;state=blocked:app=claude-code:kind=permission:msg=YXBwcm92ZSBwbGFu[2K[1A[2K[1A[2K[1A[2K[GWaiting for permission…
+ctrl+c again to exit
+ctrl+x cancelled · no next key within 3s
+$[2G[2K[1A[2K[1A[2K[Gplan mode on (shift+tab to cycle)  ·  esc to interrupt
+ctrl+x cancelled · no next key within 3s
+$[2G[2K[1A[2K[1A[2K[1A[2K[GPermission Required: Exit plan mode?
+Claude wants to exit plan mode
+1. Yes, and switch to default (ask each time) for this session
+2. No
+Select with numbers [1-2]. Then Enter to submit or Escape to cancel:[70G]133;C]133;D]7501;state=idle:app=claude-code[2K[1A[2K[1A[2K[1A[2K[1A[2K[GRejected Claude's plan:
+No plan found
+plan mode on (shift+tab to cycle)
+ctrl+x cancelled · no next key within 3s
+$[2G[2K[1A[2K[1A[2K[Gctrl+c again to exit
+ctrl+x cancelled · no next key within 3s
+$[2G[2G  o[5G[5Gn[6G[6Ge[7G[7G [8G[8Gs[9G[9Gl[10G[10Go[11G[11Gw[12G]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[Gyou: one slow
+Working…   ( running UserPromptSubmit hook )
+ctrl+c again to exit
+ctrl+x cancelled · no next key within 3s
+$[2G]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[1A[2K[GWorking…
+ctrl+c again to exit
+ctrl+x cancelled · no next key within 3s
+$[2G[2K[1A[2K[1A[2K[Gplan mode on (shift+tab to cycle)  ·  esc to interrupt
+ctrl+x cancelled · no next key within 3s
+$[2G[2K[1A[2K[1A[2K[Gplan mode on (shift+tab to cycle)
+ctrl+x cancelled · no next key within 3s
+$  w[5G[5Gh[6G[6Gi[7G[7Gl[8G[8Ge[9G[9G [10G[10Gi[11G[11Gt[12G[12G [13G[13Gr[14G[14Gu[15G[15Gn[16G[16Gs[17G[17G [18G[18GA[19G[2K[1A[2K[1A[2K[1A[2K[Gyou: while it runs A
+Working…
+plan mode on (shift+tab to cycle)  ·  esc to interrupt
+ctrl+x cancelled · no next key within 3s
+$[2G[3A[9G   ( running UserPromptSubmit hook )[2G[3B[2K[1A[2K[1A[2K[1A[2K[GQueued  ·  ctrl+x ctrl+s to send now
+Working…
+plan mode on (shift+tab to cycle)  ·  esc to interrupt
+ctrl+x cancelled · no next key within 3s
+$[2G[2K[1A[2K[G$[2G[2A[9G   ( running Stop hook )[2G[2B[2K[1A[2K[1A[2K[1A[2K[1A[2K[Gclaude: a b c
+you: while it runs A
+Queued  ·  ctrl+x ctrl+s to send now
+Working…   ( running Stop hook )
+plan mode on (shift+tab to cycle)  ·  esc to interrupt
+$[2G]133;C]133;D]133;A;redraw=0[2K[1A[2K[1A[2K[1A[2K[1A[2K[GChurned for 3s · done 1:57 AM
+you: while it runs A
+Working…
+plan mode on (shift+tab to cycle)  ·  esc to interrupt
+$[2G]7501;state=working:app=claude-code]0;A made title[2A[9G   ( running Stop hook )[2G[2B[2K[1A[2K[1A[2K[Gclaude: fine 6
+Working…   ( running Stop hook )
+plan mode on (shift+tab to cycle)  ·  esc to interrupt
+$[2G]133;C]133;D]7501;state=done:app=claude-code[2K[1A[2K[1A[2K[GCooked for 0s · done 1:57 AM
+plan mode on (shift+tab to cycle)
+$[2G[2G  a[5G[5Gt[6G[6G [7G[7Gr[8G[8Ge[9G[9Gs[10G[10Gt[11G]7501;state=working:app=claude-code[2K[1A[2K[Gyou: at rest
+Working…
+plan mode on (shift+tab to cycle)  ·  esc to interrupt
+$[2G[2A[9G   ( running UserPromptSubmit hook )[2G[2B]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[GWorking…
+plan mode on (shift+tab to cycle)  ·  esc to interrupt
+$[2G[2A[9G   ( running Stop hook )[2G[2B[2K[1A[2K[1A[2K[Gclaude: fine 7
+Working…   ( running Stop hook )
+plan mode on (shift+tab to cycle)  ·  esc to interrupt
+$[2G]133;C]133;D]7501;state=done:app=claude-code[2K[1A[2K[1A[2K[GCooked for 0s · done 1:57 AM
+plan mode on (shift+tab to cycle)
+$[2G[2G  a[5G[5Gt [7G[7Gr[8G[8Ge[9G[9Gs[10G[10Gt[11G[11G [12G[12Gt[13G[13Gw[14G[14Go[15G]7501;state=working:app=claude-code[2K[1A[2K[Gyou: at rest two
+Working…
+plan mode on (shift+tab to cycle)  ·  esc to interrupt
+$[2G[2A[9G   ( running UserPromptSubmit hook )[2G[2B]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[GWorking…
+plan mode on (shift+tab to cycle)  ·  esc to interrupt
+$[2G[2A[9G   ( running Stop hook )[2G[2B[2K[1A[2K[1A[2K[Gclaude: fine 8
+Working…   ( running Stop hook )
+plan mode on (shift+tab to cycle)  ·  esc to interrupt
+$[2G]133;C]133;D]7501;state=done:app=claude-code[2K[1A[2K[1A[2K[GCogitated for 0s · done 1:57 AM
+plan mode on (shift+tab to cycle)
+$[2G[2G  o[5G[5Gne[7G[7G [8G[8Gs[9G[9Gl[10G[10Go[11G[11Gw[12G]7501;state=working:app=claude-code[2K[1A[2K[Gyou: one slow
+Working…   ( running UserPromptSubmit hook )
+plan mode on (shift+tab to cycle)  ·  esc to interrupt
+$[2G]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[GWorking…
+plan mode on (shift+tab to cycle)  ·  esc to interrupt
+$[2G[2K[1A[2K[Gplan mode on (shift+tab to cycle)
+$  s[5G[5Ge[6G[6Gn[7G[7Gt[8G[8G [9G[9Gn[10G[10Go[11G[11Gw[12G[12G [13G[13GB[14G[2K[1A[2K[1A[2K[Gyou: sent now B
+Working…
+plan mode on (shift+tab to cycle)  ·  esc to interrupt
+$[2G[2A[9G   ( running UserPromptSubmit hook )[2G[2B[2K[1A[2K[1A[2K[GQueued  ·  ctrl+x ctrl+s to send now
+Working…
+plan mode on (shift+tab to cycle)  ·  esc to interrupt
+$[2G]133;C]133;D[2K[1A[2K[1A[2K[1A[2K[GWorking…
+plan mode on (shift+tab to cycle)  ·  esc to interrupt
+$[2G]133;A;redraw=0]7501;state=working:app=claude-code[2A[9G   ( running Stop hook )[2G[2B[2K[1A[2K[1A[2K[Gclaude: fine 10
+Working…   ( running Stop hook )
+plan mode on (shift+tab to cycle)  ·  esc to interrupt
+$[2G]133;C]133;D]7501;state=done:app=claude-code[2K[1A[2K[1A[2K[GSautéed for 0s · done 1:57 AM
+plan mode on (shift+tab to cycle)
+$[2G

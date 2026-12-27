@@ -1,0 +1,16 @@
+[Screen Reader Mode: on via env]
+7[r8[?25h[?2004h[?2031h[?1004hSettings Error
+/made/world/tmp/claude-1000/claude-settings-0123456789abcdef.json
+permissions.defaultMode: Invalid value. Expected one of: "acceptEdits", "auto", "bypassPermissions", "default", "dontAsk", "plan"
+teammateMode: "teammateMode" must be one of "auto", "tmux", "iterm2", "in-process"; received number. This value is ignored and teammates use the mode from your other settings or the default ("in-process"); change it to one of the values
+above.
+Valid modes: "acceptEdits" (auto-accept file edits), "plan" (analysis only), "bypassPermissions" (auto-accept all), or "default" (standard behavior)
+Learn more: https://code.claude.com/docs/en/iam#permission-modes
+Files with errors are skipped entirely, not just the invalid settings.
+1. Fix with Claude
+2. Exit and fix manually
+3. Continue without these settings
+Select with numbers [1-3]. Then Enter to submit:
+enter to confirm · esc to cancel[50G[1A[>0q[?u]7501;?[c[49G [text][56G[1B[2K[1A[2K[GNothing was chosen. Enter a number between 1 and 3.
+Select with numbers [1-3]. Then Enter to submit:
+enter to confirm · esc to cancel[50G[1A

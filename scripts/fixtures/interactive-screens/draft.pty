@@ -1,0 +1,76 @@
+[Screen Reader Mode: on via env]
+7[r8[?25h[?2004h[?2031h[?1004h]0;Claude CodeClaude Code v2.1.358
+Sonnet 5.6 · API Usage Billing
+/made/world/proj
+manual mode on
+effort: medium · /effort
+$[2G]0;✳ Claude Code[>0q[?u]7501;?[c]7501;state=idle:app=claude-code]0;Claude Code[2G  g[5G[5Go[6G]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[Gyou: go
+Working…   ( running UserPromptSubmit hook )
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[1A[2K[GWorking…
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[Gmanual mode on
+effort: medium · /effort
+$  m[5G[5Gy[6G[6G [7G[7Gu[8G[8Gn[9G[9Gs[10G[10Ge[11G[11Gn[12G[12Gt[13G[13G [14G[14Gw[15G[15Go[16G[16Gr[17G[17Gd[18G[18Gs[19G[2K[1A[2K[1A[2K[1A[2K[Gtool: Bash (touch d.txt && echo ran-d)
+Waiting…
+Working…   ( running PreToolUse hook )
+manual mode on
+effort: medium · /effort
+$  my unsent words[19G]7501;state=blocked:app=claude-code:kind=permission:msg=YXBwcm92ZSBCYXNoOiB0b3VjaCBkLnR4dCAmJiBlY2hvIHJhbi1k[2K[1A[2K[1A[2K[1A[2K[GPermission Required: Bash command
+> Make it
+> touch d.txt && echo ran-d
+Do you want to proceed?
+1. Yes
+2. Yes, and always allow access to /made/world/proj from this project
+3. Yes, and switch to auto mode — · auto mode handles these prompts for you
+4. No
+Send or clear your message to answer · ctrl+s to stash
+manual mode on
+effort: medium · /effort
+$  my unsent words[19G]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[GWorking…
+manual mode on
+effort: medium · /effort
+$  my unsent words[19G[2K[1A[2K[1A[2K[1A[2K[1A[2K[GRunning…
+Working…
+manual mode on
+effort: medium · /effort
+$  my unsent words[19G[3A[9G   ( running PostToolUse hook )[19G[3B[2K[1A[2K[1A[2K[1A[2K[1A[2K[Gran-d
+Allowed by PermissionRequest hook
+Working…
+manual mode on
+effort: medium · /effort
+$  my unsent words[19G[3A[9G   ( running PreToolUse hook )[19G[3B]7501;state=blocked:app=claude-code:kind=question:msg=YW5zd2VyOiBXaGljaCBjb2xvdXI/IChSZWQgwrcgQmx1ZSk=[2K[1A[2K[1A[2K[1A[2K[GQuestion: Colour
+> Which colour?
+1. Red — fire
+2. Blue — sea
+3. Other
+Send or clear your message to answer · ctrl+s to stash
+manual mode on
+effort: medium · /effort
+$  my unsent words[19G]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[GWorking…   ( running PostToolUse hook )
+manual mode on
+effort: medium · /effort
+$  my unsent words[19G[2K[1A[2K[1A[2K[1A[2K[GAnswered Claude's questions:
+· Which colour? → Blue
+Allowed by PermissionRequest hook
+Working…
+manual mode on
+effort: medium · /effort
+$  my unsent words[19G[3A[9G   ( running PreToolUse hook )[19G[3B[2K[1A[2K[1A[2K[1A[2K[GWorking…   ( running PostToolUse hook )
+plan mode on (shift+tab to cycle)
+effort: medium · /effort
+$  my unsent words[19G[2K[1A[2K[1A[2K[1A[2K[GEntered plan mode
+Claude is exploring and planning an approach.
+Working…
+plan mode on (shift+tab to cycle)
+effort: medium · /effort
+$  my unsent words[19G[3A[9G   ( running PreToolUse hook )[19G[3B]7501;state=blocked:app=claude-code:kind=permission:msg=YXBwcm92ZSBwbGFu[2K[1A[2K[1A[2K[1A[2K[GPermission Required: Exit plan mode?
+Claude wants to exit plan mode
+1. Yes, and switch to default (ask each time) for this session
+2. No
+Send or clear your message to answer · ctrl+s to stash
+plan mode on (shift+tab to cycle)
+effort: medium · /effort
+$  my unsent words[19G[2K[1A[2K[G$  my unsent words[19G

@@ -1,0 +1,79 @@
+[Screen Reader Mode: on via env]
+7[r8[?25h[?2004h[?2031h[?1004h]0;Claude CodeClaude Code v2.1.358
+Sonnet 5.6 · API Usage Billing
+/made/world/proj
+manual mode on
+effort: medium · /effort
+$[2G]0;✳ Claude Code[>0q[?u]7501;?[c]7501;state=idle:app=claude-code]0;Claude Code[2G  g[5G]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[Gyou: go
+Working…
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G[3A[9G   ( running UserPromptSubmit hook )[2G[3B]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[1A[2K[GWorking…
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[Gmanual mode on
+effort: medium · /effort
+$  t[5G[5Gh[6G[6Gi[7G[7Gs[8G[8G [9G[9Gm[10G[10Ge[11G[11Gs[12G[12Gs[13G[13Ga[14G[14Gg[15G[15Ge[16G[16G [17G[17Gi[18G[18Gs[19G[19G [20G[20Gt[21G[21Gy[22G[22Gp[23G[23Ge[24G[24Gd[25G[25G [26G[26Gs[27G[27Gl[28G[28Go[29G[29Gw[30G[30Gl[31G[31Gy[32G[32G [33G[33Gw[34G[34Gh[35G[35Gi[36G[36Gl[37G[2K[1A[2K[1A[2K[1A[2K[Gtool: Bash (touch guard.txt && echo done)
+Waiting…
+Working…   ( running PreToolUse hook )
+manual mode on
+effort: medium · /effort
+$  this message is typed slowly whil[37G[37Ge[38G[38G [39G]7501;state=blocked:app=claude-code:kind=permission:msg=YXBwcm92ZSBCYXNoOiB0b3VjaCBndWFyZC50eHQgJiYgZWNobyBkb25l[2K[1A[2K[1A[2K[1A[2K[GPermission Required: Bash command
+> Make a file
+> touch guard.txt && echo done
+Do you want to proceed?
+1. Yes
+2. Yes, and always allow access to /made/world/proj from this project
+3. Yes, and switch to auto mode — · auto mode handles these prompts for you
+4. No
+Send or clear your message to answer · ctrl+s to stash
+manual mode on
+effort: medium · /effort
+$  this message is typed slowly while [39G[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[Gclaude: I will write.
+tool: Bash (touch guard.txt && echo done)
+Waiting…
+Permission Required: Bash command
+> Make a file
+> touch guard.txt && echo done
+Do you want to proceed?
+1. Yes
+2. Yes, and always allow access to /made/world/proj from this project
+3. Yes, and switch to auto mode — · auto mode handles these prompts for you
+4. No
+Send or clear your message to answer · ctrl+s to stash
+manual mode on
+effort: medium · /effort
+$  this message is typed slowly while t[40G[40Gh[41G[41Ge[42G[42G [43G[43Gq[44G[44Gu[45G[45Ge[46G[46Gs[47G[47Gt[48G[48Gi[49G[49Go[50G[50Gn[51G[51G [52G[52Go[53G[53Gp[54G[54Ge[55G[55Gn[56G[56Gs[57G[57G [58G[58Ga[59G[59Gn[60G[60Gd[61G[61G [62G[62Gi[63G[63Gt[64G[64G [65G[65Gg[66G[66Go[67G[67Ge[68G[68Gs[69G[69G [70G[70Go[71G[71Gn[72G[72G [73G[73Gf[74G[74Go[75G[75Gr[76G[76G [77G[77Ga[78G[78G [79G[79Gw[80G[80Gh[81G[81Gi[82G[82Gl[83G[83Ge[84G[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[Gyou: this message is typed slowly while the question opens and it goes on for a while
+Permission Required: Bash command
+> Make a file
+> touch guard.txt && echo done
+Do you want to proceed?
+1. Yes
+2. Yes, and always allow access to /made/world/proj from this project
+3. Yes, and switch to auto mode — · auto mode handles these prompts for you
+4. No
+You can answer in a moment
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[GQueued  ·  ctrl+x ctrl+s to send now
+Permission Required: Bash command
+> Make a file
+> touch guard.txt && echo done
+Do you want to proceed?
+1. Yes
+2. Yes, and always allow access to /made/world/proj from this project
+3. Yes, and switch to auto mode — · auto mode handles these prompts for you
+4. No
+You can answer in a moment
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[GPermission Required: Bash command
+> Make a file
+> touch guard.txt && echo done
+Do you want to proceed?
+1. Yes
+2. Yes, and always allow access to /made/world/proj from this project
+3. Yes, and switch to auto mode — · auto mode handles these prompts for you
+4. No
+Select with numbers [1-4]. Then Enter to submit or Escape to cancel:
+tab to amend · esc to cancel[70G[1A

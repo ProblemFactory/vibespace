@@ -1,0 +1,282 @@
+# keys · Claude Code 2.1.358, its plain form · 240 x 400 · recorded 2026-12-27; made-up names and folders
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+word 7501 state=working:app=claude-code
+record busy
+call UserPromptSubmit {"permission_mode":"default","prompt":"go P"}
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+call PreToolUse {"tool_name":"Bash","tool_input":{"command":"touch p.txt && echo ran-p","description":"Make it"}}
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve Bash: touch p.txt && echo ran-p)
+record waiting · permission prompt
+file user text
+file assistant tool_use
+call PermissionRequest {"tool_name":"Bash","tool_input":{"command":"touch p.txt && echo ran-p","description":"Make it"},"permission_suggestions":[{"type":"addDirectories","directories":["/made/world/proj"],"destination":"session"},{"type":"setMode","mode":"acceptEdits","destination":"session"}]}
+screen dialog-P cursor=69,15
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go P
+|tool: Bash (touch p.txt && echo ran-p)
+|Waiting…
+|Permission Required: Bash command
+|> Make it
+|> touch p.txt && echo ran-p
+|Do you want to proceed?
+|1. Yes
+|2. Yes, and always allow access to /made/world/proj from this project
+|3. Yes, and switch to auto mode — · auto mode handles these prompts for you
+|4. No
+|Select with numbers [1-4]. Then Enter to submit or Escape to cancel:
+|tab to amend · esc to cancel
+word 133 C
+word 133 D
+word 7501 state=idle:app=claude-code
+record idle
+call Interrupt {"source":"user","reason":"permission_denied","via":"terminal"}
+file user tool_result
+file user text
+word 7501 state=working:app=claude-code
+record busy
+call UserPromptSubmit {"permission_mode":"default","prompt":"go Q"}
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+call PreToolUse {"tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":"Which colour?","header":"Colour","options":[{"label":"Red","description":"fire"},{"label":"Blue","description":"sea"}],"multiSelect":false}]}}
+word 7501 state=blocked:app=claude-code:kind=question:msg=(answer: Which colour? (Red · Blue))
+record waiting · input needed
+call PermissionRequest {"tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":"Which colour?","header":"Colour","options":[{"label":"Red","description":"fire"},{"label":"Blue","description":"sea"}],"multiSelect":false}]}}
+file user text
+file assistant tool_use
+screen dialog-Q cursor=69,13
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go P
+|tool error: Bash (touch p.txt && echo ran-p)
+|Interrupted · What should Claude do instead?
+|you: go Q
+|Question: Colour
+|> Which colour?
+|1. Red — fire
+|2. Blue — sea
+|3. Other
+|Select with numbers [1-3]. Then Enter to submit or Escape to cancel:
+word 133 C
+word 133 D
+word 7501 state=idle:app=claude-code
+record idle
+call Interrupt {"source":"user","reason":"permission_denied","via":"terminal"}
+file user tool_result
+file user text
+word 7501 state=working:app=claude-code
+record busy
+call UserPromptSubmit {"permission_mode":"default","prompt":"go E"}
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+call PreToolUse {"tool_name":"EnterPlanMode","tool_input":{}}
+file user text
+file assistant tool_use
+call PostToolUse {"tool_name":"EnterPlanMode"}
+call PreToolUse {"tool_name":"ExitPlanMode","tool_input":{}}
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve plan)
+record waiting · permission prompt
+call PermissionRequest {"tool_name":"ExitPlanMode","tool_input":{}}
+file user tool_result
+file assistant tool_use
+screen dialog-E cursor=69,17
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go P
+|tool error: Bash (touch p.txt && echo ran-p)
+|Interrupted · What should Claude do instead?
+|you: go Q
+|Declined to answer Claude's questions:
+|· Which colour? (Red / Blue)
+|you: go E
+|Entered plan mode
+|Claude is exploring and planning an approach.
+|Permission Required: Exit plan mode?
+|Claude wants to exit plan mode
+|1. Yes, and switch to default (ask each time) for this session
+|2. No
+|Select with numbers [1-2]. Then Enter to submit or Escape to cancel:
+word 133 C
+word 133 D
+word 7501 state=idle:app=claude-code
+call Interrupt {"source":"user","reason":"permission_denied","via":"terminal"}
+record idle
+file user tool_result
+file user text
+word 7501 state=working:app=claude-code
+record busy
+call UserPromptSubmit {"permission_mode":"plan","prompt":"one slow"}
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+file user text
+call UserPromptSubmit {"permission_mode":"plan","prompt":"while it runs A"}
+file queue-operation enqueue
+screen turn-cxe cursor=1,20
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go P
+|tool error: Bash (touch p.txt && echo ran-p)
+|Interrupted · What should Claude do instead?
+|you: go Q
+|Declined to answer Claude's questions:
+|· Which colour? (Red / Blue)
+|you: go E
+|Entered plan mode
+|Claude is exploring and planning an approach.
+|Rejected Claude's plan:
+|No plan found
+|you: one slow
+|you: while it runs A
+|Queued  ·  ctrl+x ctrl+s to send now
+|Working…
+|plan mode on (shift+tab to cycle)  ·  esc to interrupt
+|$
+call MessageDisplay {"delta":"a b c "}
+call Stop {"last_assistant_message":"a b c"}
+word 133 C
+word 133 D
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+file assistant text
+file queue-operation dequeue
+file system stop_hook_summary
+file system turn_duration
+file user text
+file assistant text
+call MessageDisplay {"delta":"fine 6"}
+call Stop {"last_assistant_message":"fine 6"}
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+record idle
+file system stop_hook_summary
+file system turn_duration
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {"permission_mode":"plan","prompt":"at rest"}
+word 133 A;redraw=0
+record busy
+word 7501 state=working:app=claude-code
+file user text
+file assistant text
+call MessageDisplay {"delta":"fine 7"}
+call Stop {"last_assistant_message":"fine 7"}
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+record idle
+file system stop_hook_summary
+file system turn_duration
+screen rest-cxe cursor=1,25
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go P
+|tool error: Bash (touch p.txt && echo ran-p)
+|Interrupted · What should Claude do instead?
+|you: go Q
+|Declined to answer Claude's questions:
+|· Which colour? (Red / Blue)
+|you: go E
+|Entered plan mode
+|Claude is exploring and planning an approach.
+|Rejected Claude's plan:
+|No plan found
+|you: one slow
+|claude: a b c
+|Churned for 3s · done 1:57 AM
+|you: while it runs A
+|claude: fine 6
+|Cooked for 0s · done 1:57 AM
+|you: at rest
+|claude: fine 7
+|Cooked for 0s · done 1:57 AM
+|plan mode on (shift+tab to cycle)
+|$
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {"permission_mode":"plan","prompt":"at rest two"}
+record busy
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+file user text
+file assistant text
+call MessageDisplay {"delta":"fine 8"}
+call Stop {"last_assistant_message":"fine 8"}
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+record idle
+file system stop_hook_summary
+file system turn_duration
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {"permission_mode":"plan","prompt":"one slow"}
+word 133 A;redraw=0
+record busy
+word 7501 state=working:app=claude-code
+file user text
+call UserPromptSubmit {"permission_mode":"plan","prompt":"sent now B"}
+word 133 C
+word 133 D
+word 133 A;redraw=0
+record idle
+word 7501 state=working:app=claude-code
+record busy
+file queue-operation enqueue
+file queue-operation dequeue
+file assistant text
+file user text
+file assistant text
+call MessageDisplay {"delta":"fine 10"}
+call Stop {"last_assistant_message":"fine 10"}
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+record idle
+file system stop_hook_summary
+file system turn_duration
+screen turn-cxcs cursor=1,32
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go P
+|tool error: Bash (touch p.txt && echo ran-p)
+|Interrupted · What should Claude do instead?
+|you: go Q
+|Declined to answer Claude's questions:
+|· Which colour? (Red / Blue)
+|you: go E
+|Entered plan mode
+|Claude is exploring and planning an approach.
+|Rejected Claude's plan:
+|No plan found
+|you: one slow
+|claude: a b c
+|Churned for 3s · done 1:57 AM
+|you: while it runs A
+|claude: fine 6
+|Cooked for 0s · done 1:57 AM
+|you: at rest
+|claude: fine 7
+|Cooked for 0s · done 1:57 AM
+|you: at rest two
+|claude: fine 8
+|Cogitated for 0s · done 1:57 AM
+|you: one slow
+|you: sent now B
+|claude: fine 10
+|Sautéed for 0s · done 1:57 AM
+|plan mode on (shift+tab to cycle)
+|$
+exit {"exitCode":0,"signal":9}

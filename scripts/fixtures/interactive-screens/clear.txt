@@ -1,0 +1,84 @@
+# clear · Claude Code 2.1.358, its plain form · 240 x 400 · recorded 2026-12-27; made-up names and folders
+record idle
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+word 7501 state=working:app=claude-code
+record busy
+call UserPromptSubmit {"permission_mode":"default","prompt":"hello"}
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+file user text
+file assistant text
+call MessageDisplay {"delta":"ok 1"}
+call Stop {"last_assistant_message":"ok 1"}
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+record idle
+file system stop_hook_summary
+file system turn_duration
+word 7501 state=working:app=claude-code
+record busy
+call SessionEnd {"reason":"clear"}
+word 133 A;redraw=0
+word 133 C
+word 133 D
+word 7501 state=idle:app=claude-code
+record idle
+call SessionStart {"source":"clear"}
+file user text
+file system local_command
+screen clear cursor=1,6
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|manual mode on
+|effort: medium · /effort
+|$
+word 7501 state=working:app=claude-code
+record busy
+call UserPromptSubmit {"permission_mode":"default","prompt":"hello again"}
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+file user text
+file assistant text
+call MessageDisplay {"delta":"ok 2"}
+call Stop {"last_assistant_message":"ok 2"}
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+record idle
+file system stop_hook_summary
+file system turn_duration
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+record busy
+call PreCompact {"trigger":"manual"}
+call SubagentStop {"last_assistant_message":"ok 3","helper":true}
+call SubagentStop {"last_assistant_message":"ok 4","helper":true}
+call SessionStart {"source":"compact"}
+call PostCompact {"trigger":"manual"}
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+record idle
+file system compact_boundary
+file user text
+file user text
+file user text
+screen compact cursor=1,12
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|Conversation compacted (ctrl+o to see the summary)
+|Earlier messages are saved in /made/world/cfg/projects/-made-world-proj/00000000-0000-4000-8000-000000000001.jsonl
+|you: /compact
+|Compacted (ctrl+o to see full summary)
+|PreCompact [our-call PreCompact] completed successfully
+|PostCompact [our-call PostCompact] completed successfully
+|manual mode on
+|effort: medium · /effort
+|$
+exit {"exitCode":0,"signal":9}

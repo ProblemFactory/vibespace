@@ -1,0 +1,119 @@
+# draft · Claude Code 2.1.358, its plain form · 240 x 400 · recorded 2026-12-27; made-up names and folders
+word 7501 state=idle:app=claude-code
+record idle
+call SessionStart {"source":"startup"}
+word 7501 state=working:app=claude-code
+record busy
+call UserPromptSubmit {"permission_mode":"default","prompt":"go"}
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+file user text
+call PreToolUse {"tool_name":"Bash","tool_input":{"command":"touch d.txt && echo ran-d","description":"Make it"}}
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve Bash: touch d.txt && echo ran-d)
+record waiting · permission prompt
+call PermissionRequest {"tool_name":"Bash","tool_input":{"command":"touch d.txt && echo ran-d","description":"Make it"},"permission_suggestions":[{"type":"addDirectories","directories":["/made/world/proj"],"destination":"session"},{"type":"setMode","mode":"acceptEdits","destination":"session"}]}
+file assistant tool_use
+screen draft-1 cursor=18,18
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go
+|tool: Bash (touch d.txt && echo ran-d)
+|Waiting…
+|Permission Required: Bash command
+|> Make it
+|> touch d.txt && echo ran-d
+|Do you want to proceed?
+|1. Yes
+|2. Yes, and always allow access to /made/world/proj from this project
+|3. Yes, and switch to auto mode — · auto mode handles these prompts for you
+|4. No
+|Send or clear your message to answer · ctrl+s to stash
+|manual mode on
+|effort: medium · /effort
+|$  my unsent words
+word 7501 state=working:app=claude-code
+record busy
+call PostToolUse {"tool_name":"Bash"}
+file user tool_result
+call PreToolUse {"tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":"Which colour?","header":"Colour","options":[{"label":"Red","description":"fire"},{"label":"Blue","description":"sea"}],"multiSelect":false}]}}
+word 7501 state=blocked:app=claude-code:kind=question:msg=(answer: Which colour? (Red · Blue))
+record waiting · input needed
+call PermissionRequest {"tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":"Which colour?","header":"Colour","options":[{"label":"Red","description":"fire"},{"label":"Blue","description":"sea"}],"multiSelect":false}]}}
+file assistant tool_use
+screen draft-2 cursor=18,16
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go
+|tool: Bash (touch d.txt && echo ran-d)
+|ran-d
+|Allowed by PermissionRequest hook
+|Question: Colour
+|> Which colour?
+|1. Red — fire
+|2. Blue — sea
+|3. Other
+|Send or clear your message to answer · ctrl+s to stash
+|manual mode on
+|effort: medium · /effort
+|$  my unsent words
+word 7501 state=working:app=claude-code
+record busy
+call PostToolUse {"tool_name":"AskUserQuestion"}
+file user tool_result
+call PreToolUse {"tool_name":"EnterPlanMode","tool_input":{}}
+call PostToolUse {"tool_name":"EnterPlanMode"}
+file assistant tool_use
+file user tool_result
+call PreToolUse {"tool_name":"ExitPlanMode","tool_input":{}}
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve plan)
+record waiting · permission prompt
+call PermissionRequest {"tool_name":"ExitPlanMode","tool_input":{}}
+file assistant tool_use
+screen draft-3 cursor=18,20
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go
+|tool: Bash (touch d.txt && echo ran-d)
+|ran-d
+|Allowed by PermissionRequest hook
+|Answered Claude's questions:
+|· Which colour? → Blue
+|Allowed by PermissionRequest hook
+|Entered plan mode
+|Claude is exploring and planning an approach.
+|Permission Required: Exit plan mode?
+|Claude wants to exit plan mode
+|1. Yes, and switch to default (ask each time) for this session
+|2. No
+|Send or clear your message to answer · ctrl+s to stash
+|plan mode on (shift+tab to cycle)
+|effort: medium · /effort
+|$  my unsent words
+screen end cursor=18,19
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go
+|tool: Bash (touch d.txt && echo ran-d)
+|ran-d
+|Allowed by PermissionRequest hook
+|Answered Claude's questions:
+|· Which colour? → Blue
+|Allowed by PermissionRequest hook
+|Entered plan mode
+|Claude is exploring and planning an approach.
+|Permission Required: Exit plan mode?
+|Claude wants to exit plan mode
+|1. Yes, and switch to default (ask each time) for this session
+|2. No
+|Send or clear your message to answer · ctrl+s to stash
+|plan mode on (shift+tab to cycle)
+|$  my unsent words
+exit {"exitCode":0,"signal":9}

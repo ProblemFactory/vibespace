@@ -1,0 +1,104 @@
+# guard · Claude Code 2.1.358, its plain form · 240 x 400 · recorded 2026-12-27; made-up names and folders
+word 7501 state=idle:app=claude-code
+record idle
+call SessionStart {"source":"startup"}
+word 7501 state=working:app=claude-code
+record busy
+call UserPromptSubmit {"permission_mode":"default","prompt":"go"}
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+file user text
+call PreToolUse {"tool_name":"Bash","tool_input":{"command":"touch guard.txt && echo done","description":"Make a file"}}
+call MessageDisplay {"delta":"I will write."}
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve Bash: touch guard.txt && echo done)
+record waiting · permission prompt
+file assistant text
+file assistant tool_use
+call PermissionRequest {"tool_name":"Bash","tool_input":{"command":"touch guard.txt && echo done","description":"Make a file"},"permission_suggestions":[{"type":"addDirectories","directories":["/made/world/proj"],"destination":"session"},{"type":"setMode","mode":"acceptEdits","destination":"session"}]}
+screen typed cursor=83,19
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go
+|claude: I will write.
+|tool: Bash (touch guard.txt && echo done)
+|Waiting…
+|Permission Required: Bash command
+|> Make a file
+|> touch guard.txt && echo done
+|Do you want to proceed?
+|1. Yes
+|2. Yes, and always allow access to /made/world/proj from this project
+|3. Yes, and switch to auto mode — · auto mode handles these prompts for you
+|4. No
+|Send or clear your message to answer · ctrl+s to stash
+|manual mode on
+|effort: medium · /effort
+|$  this message is typed slowly while the question opens and it goes on for a while
+call UserPromptSubmit {"permission_mode":"default","prompt":"this message is typed slowly while the question opens and it goes on for a while"}
+file queue-operation enqueue
+screen enter1 cursor=1,21
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go
+|claude: I will write.
+|tool: Bash (touch guard.txt && echo done)
+|Waiting…
+|you: this message is typed slowly while the question opens and it goes on for a while
+|Queued  ·  ctrl+x ctrl+s to send now
+|Permission Required: Bash command
+|> Make a file
+|> touch guard.txt && echo done
+|Do you want to proceed?
+|1. Yes
+|2. Yes, and always allow access to /made/world/proj from this project
+|3. Yes, and switch to auto mode — · auto mode handles these prompts for you
+|4. No
+|You can answer in a moment
+|manual mode on  ·  esc to interrupt
+|effort: medium · /effort
+|$
+screen enter1-later cursor=69,17
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go
+|claude: I will write.
+|tool: Bash (touch guard.txt && echo done)
+|Waiting…
+|you: this message is typed slowly while the question opens and it goes on for a while
+|Permission Required: Bash command
+|> Make a file
+|> touch guard.txt && echo done
+|Do you want to proceed?
+|1. Yes
+|2. Yes, and always allow access to /made/world/proj from this project
+|3. Yes, and switch to auto mode — · auto mode handles these prompts for you
+|4. No
+|Select with numbers [1-4]. Then Enter to submit or Escape to cancel:
+|tab to amend · esc to cancel
+screen end cursor=69,17
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go
+|claude: I will write.
+|tool: Bash (touch guard.txt && echo done)
+|Waiting…
+|you: this message is typed slowly while the question opens and it goes on for a while
+|Permission Required: Bash command
+|> Make a file
+|> touch guard.txt && echo done
+|Do you want to proceed?
+|1. Yes
+|2. Yes, and always allow access to /made/world/proj from this project
+|3. Yes, and switch to auto mode — · auto mode handles these prompts for you
+|4. No
+|Select with numbers [1-4]. Then Enter to submit or Escape to cancel:
+|tab to amend · esc to cancel
+exit {"exitCode":0,"signal":9}

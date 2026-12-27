@@ -1,0 +1,61 @@
+[Screen Reader Mode: on via env]
+7[r8[?25h[?2004h[?2031h[?1004h]0;Claude CodeClaude Code v2.1.358
+Sonnet 5.6 · API Usage Billing
+/made/world/proj
+manual mode on
+effort: medium · /effort
+$[2G]0;✳ Claude Code[>0q[?u]7501;?[c]7501;state=idle:app=claude-code]0;Claude Code[2G  f[5G[5Gir[7G[7Gs[8G[8Gt[9G]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[Gyou: first
+Working…   ( running UserPromptSubmit hook )
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[1A[2K[GWorking…
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[Gmanual mode on
+effort: medium · /effort
+$  s[5G[5Ge[6G[6Gc[7G[7Go[8G[8Gn[9G[9Gd[10G[10G,[11G[11G [12G[12Gi[13G[13Gn[14G[14G [15G[15Gt[16G[16Gh[17G[17Ge[18G[18G [19G[19Gm[20G[20Gi[21G[21Gd[22G[22Gd[23G[23Gl[24G[24Ge[25G[2K[1A[2K[1A[2K[1A[2K[Gyou: second, in the middle
+Working…   ( running UserPromptSubmit hook )
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[1A[2K[GQueued  ·  ctrl+x ctrl+s to send now
+Working…
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G[3A[9G   ( running Stop hook )[2G[3B[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[Gclaude: One. Two.
+you: second, in the middle
+Queued  ·  ctrl+x ctrl+s to send now
+Working…   ( running Stop hook )
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[GThree.
+you: second, in the middle
+Queued  ·  ctrl+x ctrl+s to send now
+Working…   ( running Stop hook )
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G]133;C]133;D[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[GSautéed for 3s · done 1:24 AM
+you: second, in the middle
+Working…
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G]133;A;redraw=0]7501;state=working:app=claude-code]0;A made title]133;C]133;D]7501;state=idle:app=claude-code[2K[1A[2K[1A[2K[1A[2K[1A[2K[Gmanual mode on
+effort: medium · /effort
+$  second, in the middle[25G[2K[1A[2K[1A[2K[Gctrl+c again to exit
+effort: medium · /effort
+$[2G[2G  by[6G[6G [7G[7Gt[8G[8Gh[9G[9Ge[10G[10G [11G[11Gs[12G[12Ge[13G[13Gn[14G[14Gd[15G[15Gi[16G[16Gng[18G[18G [19G[19Gk[20G[20Ge[21G[21Gy[22G]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[Gyou: by the sending key
+Working…
+ctrl+c again to exit
+effort: medium · /effort
+$[2G[3A[9G   ( running UserPromptSubmit hook )[2G[3B]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[1A[2K[GWorking…
+ctrl+c again to exit
+effort: medium · /effort
+$[2G[3A[9G   ( running Stop hook )[2G[3B[2K[1A[2K[1A[2K[1A[2K[Gclaude: ok 3
+Working…   ( running Stop hook )
+ctrl+c again to exit
+effort: medium · /effort
+$[2G]133;C]133;D]7501;state=done:app=claude-code[2K[1A[2K[1A[2K[1A[2K[GCogitated for 0s · done 1:24 AM
+ctrl+c again to exit
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[Gmanual mode on
+effort: medium · /effort
+$[2G

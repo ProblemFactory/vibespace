@@ -1,0 +1,19 @@
+# ends-hup · Claude Code 2.1.358, its plain form · 240 x 400 · recorded 2026-12-27; made-up names and folders
+call SessionStart {"source":"startup"}
+word 7501 state=idle:app=claude-code
+record idle
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {"permission_mode":"default","prompt":"go"}
+record busy
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+call PreToolUse {"tool_name":"Bash","tool_input":{"command":"touch e.txt && echo ran-e","description":"Make it"}}
+file user text
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve Bash: touch e.txt && echo ran-e)
+file assistant tool_use
+call PermissionRequest {"tool_name":"Bash","tool_input":{"command":"touch e.txt && echo ran-e","description":"Make it"},"permission_suggestions":[{"type":"addDirectories","directories":["/made/world/proj"],"destination":"session"},{"type":"setMode","mode":"acceptEdits","destination":"session"}]}
+record waiting · permission prompt
+word 7501 state=clear
+end PermissionRequest by the program
+call SessionEnd {"reason":"other"}
+exit {"exitCode":129,"signal":0}

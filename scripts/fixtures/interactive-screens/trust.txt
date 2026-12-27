@@ -1,0 +1,25 @@
+# trust · Claude Code 2.1.358, its plain form · 240 x 400 · recorded 2026-12-27; made-up names and folders
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(trust this folder)
+screen trust cursor=11,7
+|[Screen Reader Mode: on via env]
+|Permission Required: Trust this folder?
+|> /made/world/proj
+|Files here can run code without asking.
+|Learn more: https://code.claude.com/docs/en/permissions
+|y. Yes, I trust this folder
+|n. No, exit
+|Enter y/n:
+|enter to confirm · esc to cancel
+screen after cursor=11,8
+|[Screen Reader Mode: on via env]
+|Permission Required: Trust this folder?
+|> /made/world/proj
+|Files here can run code without asking.
+|Learn more: https://code.claude.com/docs/en/permissions
+|y. Yes, I trust this folder
+|n. No, exit
+|Answer y or n.
+|Enter y/n:
+|enter to confirm · esc to cancel
+word 7501 state=clear
+exit {"exitCode":0,"signal":0}

@@ -1,0 +1,255 @@
+# wall · Claude Code 2.1.358, its plain form · 240 x 400 · recorded 2026-12-27; made-up names and folders
+word 7501 state=idle:app=claude-code
+record idle
+call SessionStart {"source":"startup"}
+word 7501 state=working:app=claude-code
+record busy
+call UserPromptSubmit {"permission_mode":"default","prompt":"write a lot"}
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+file user text
+call MessageDisplay {"delta":"word0 and some more text word1 and some more text word2 and some more text word3 and some more text word4 and some more text word5 and some more text word6 and some more text word7 and some more text …+10556"}
+call Stop {"last_assistant_message":"word0 and some more text word1 and some more text word2 and some more text word3 and some more text word4 and some more text word5 and some more text word6 and some more text word7 and some more text …+10555"}
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+record idle
+file assistant text
+file system stop_hook_summary
+file system turn_duration
+screen long cursor=1,108
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: write a lot
+|claude: word0 and some more text word1 and some more text word2 and some more text word3 and some more text word4 and some more text word5 and some more text word6 and some more text word7 and some more text word8 and some more text word9
+|and some more text word10 and some more text word11 and some more text
+|
+|word12 and some more text word13 and some more text word14 and some more text word15 and some more text word16 and some more text word17 and some more text word18 and some more text word19 and some more text word20 and some more text word21
+| and some more text word22 and some more text word23 and some more text
+|
+|word24 and some more text word25 and some more text word26 and some more text word27 and some more text word28 and some more text word29 and some more text word30 and some more text word31 and some more text word32 and some more text word33
+| and some more text word34 and some more text word35 and some more text
+|
+|word36 and some more text word37 and some more text word38 and some more text word39 and some more text word40 and some more text word41 and some more text word42 and some more text word43 and some more text word44 and some more text word45
+| and some more text word46 and some more text word47 and some more text
+|
+|word48 and some more text word49 and some more text word50 and some more text word51 and some more text word52 and some more text word53 and some more text word54 and some more text word55 and some more text word56 and some more text word57
+| and some more text word58 and some more text word59 and some more text
+|
+|word60 and some more text word61 and some more text word62 and some more text word63 and some more text word64 and some more text word65 and some more text word66 and some more text word67 and some more text word68 and some more text word69
+| and some more text word70 and some more text word71 and some more text
+|
+|word72 and some more text word73 and some more text word74 and some more text word75 and some more text word76 and some more text word77 and some more text word78 and some more text word79 and some more text word80 and some more text word81
+| and some more text word82 and some more text word83 and some more text
+|
+|word84 and some more text word85 and some more text word86 and some more text word87 and some more text word88 and some more text word89 and some more text word90 and some more text word91 and some more text word92 and some more text word93
+| and some more text word94 and some more text word95 and some more text
+|
+|word96 and some more text word97 and some more text word98 and some more text word99 and some more text word100 and some more text word101 and some more text word102 and some more text word103 and some more text word104 and some more text
+|word105 and some more text word106 and some more text word107 and some more text
+|
+|word108 and some more text word109 and some more text word110 and some more text word111 and some more text word112 and some more text word113 and some more text word114 and some more text word115 and some more text word116 and some more
+|text word117 and some more text word118 and some more text word119 and some more text
+|
+|word120 and some more text word121 and some more text word122 and some more text word123 and some more text word124 and some more text word125 and some more text word126 and some more text word127 and some more text word128 and some more
+|text word129 and some more text word130 and some more text word131 and some more text
+|
+|word132 and some more text word133 and some more text word134 and some more text word135 and some more text word136 and some more text word137 and some more text word138 and some more text word139 and some more text word140 and some more
+|text word141 and some more text word142 and some more text word143 and some more text
+|
+|word144 and some more text word145 and some more text word146 and some more text word147 and some more text word148 and some more text word149 and some more text word150 and some more text word151 and some more text word152 and some more
+|text word153 and some more text word154 and some more text word155 and some more text
+|
+|word156 and some more text word157 and some more text word158 and some more text word159 and some more text word160 and some more text word161 and some more text word162 and some more text word163 and some more text word164 and some more
+|text word165 and some more text word166 and some more text word167 and some more text
+|
+|word168 and some more text word169 and some more text word170 and some more text word171 and some more text word172 and some more text word173 and some more text word174 and some more text word175 and some more text word176 and some more
+|text word177 and some more text word178 and some more text word179 and some more text
+|
+|word180 and some more text word181 and some more text word182 and some more text word183 and some more text word184 and some more text word185 and some more text word186 and some more text word187 and some more text word188 and some more
+|text word189 and some more text word190 and some more text word191 and some more text
+|
+|word192 and some more text word193 and some more text word194 and some more text word195 and some more text word196 and some more text word197 and some more text word198 and some more text word199 and some more text word200 and some more
+|text word201 and some more text word202 and some more text word203 and some more text
+|
+|word204 and some more text word205 and some more text word206 and some more text word207 and some more text word208 and some more text word209 and some more text word210 and some more text word211 and some more text word212 and some more
+|text word213 and some more text word214 and some more text word215 and some more text
+|
+|word216 and some more text word217 and some more text word218 and some more text word219 and some more text word220 and some more text word221 and some more text word222 and some more text word223 and some more text word224 and some more
+|text word225 and some more text word226 and some more text word227 and some more text
+|
+|word228 and some more text word229 and some more text word230 and some more text word231 and some more text word232 and some more text word233 and some more text word234 and some more text word235 and some more text word236 and some more
+|text word237 and some more text word238 and some more text word239 and some more text
+|
+|word240 and some more text word241 and some more text word242 and some more text word243 and some more text word244 and some more text word245 and some more text word246 and some more text word247 and some more text word248 and some more
+|text word249 and some more text word250 and some more text word251 and some more text
+|
+|word252 and some more text word253 and some more text word254 and some more text word255 and some more text word256 and some more text word257 and some more text word258 and some more text word259 and some more text word260 and some more
+|text word261 and some more text word262 and some more text word263 and some more text
+|
+|word264 and some more text word265 and some more text word266 and some more text word267 and some more text word268 and some more text word269 and some more text word270 and some more text word271 and some more text word272 and some more
+|text word273 and some more text word274 and some more text word275 and some more text
+|
+|word276 and some more text word277 and some more text word278 and some more text word279 and some more text word280 and some more text word281 and some more text word282 and some more text word283 and some more text word284 and some more
+|text word285 and some more text word286 and some more text word287 and some more text
+|
+|word288 and some more text word289 and some more text word290 and some more text word291 and some more text word292 and some more text word293 and some more text word294 and some more text word295 and some more text word296 and some more
+|text word297 and some more text word298 and some more text word299 and some more text
+|
+|word300 and some more text word301 and some more text word302 and some more text word303 and some more text word304 and some more text word305 and some more text word306 and some more text word307 and some more text word308 and some more
+|text word309 and some more text word310 and some more text word311 and some more text
+|
+|word312 and some more text word313 and some more text word314 and some more text word315 and some more text word316 and some more text word317 and some more text word318 and some more text word319 and some more text word320 and some more
+|text word321 and some more text word322 and some more text word323 and some more text
+|
+|word324 and some more text word325 and some more text word326 and some more text word327 and some more text word328 and some more text word329 and some more text word330 and some more text word331 and some more text word332 and some more
+|text word333 and some more text word334 and some more text word335 and some more text
+|
+|word336 and some more text word337 and some more text word338 and some more text word339 and some more text word340 and some more text word341 and some more text word342 and some more text word343 and some more text word344 and some more
+|text word345 and some more text word346 and some more text word347 and some more text
+|
+|word348 and some more text word349 and some more text word350 and some more text word351 and some more text word352 and some more text word353 and some more text word354 and some more text word355 and some more text word356 and some more
+|text word357 and some more text word358 and some more text word359 and some more text
+|
+|word360 and some more text word361 and some more text word362 and some more text word363 and some more text word364 and some more text word365 and some more text word366 and some more text word367 and some more text word368 and some more
+|text word369 and some more text word370 and some more text word371 and some more text
+|
+|word372 and some more text word373 and some more text word374 and some more text word375 and some more text word376 and some more text word377 and some more text word378 and some more text word379 and some more text word380 and some more
+|text word381 and some more text word382 and some more text word383 and some more text
+|
+|word384 and some more text word385 and some more text word386 and some more text word387 and some more text word388 and some more text word389 and some more text word390 and some more text word391 and some more text word392 and some more
+|text word393 and some more text word394 and some more text word395 and some more text
+|
+|word396 and some more text word397 and some more text word398 and some more text word399 and some more text
+|Crunched for 8s · done 1:25 AM
+|manual mode on
+|effort: medium · /effort
+|$
+word 7501 state=working:app=claude-code
+record busy
+call UserPromptSubmit {"permission_mode":"default","prompt":"and more"}
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+word 133 C
+word 133 D
+word 7501 state=error:app=claude-code:msg=(API Error: Request rejected (429) · made limit)
+call StopFailure {"error":"rate_limit","last_assistant_message":"API Error: Request rejected (429) · made limit"}
+record idle
+file user text
+file assistant text
+screen wall cursor=1,111
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: write a lot
+|claude: word0 and some more text word1 and some more text word2 and some more text word3 and some more text word4 and some more text word5 and some more text word6 and some more text word7 and some more text word8 and some more text word9
+|and some more text word10 and some more text word11 and some more text
+|
+|word12 and some more text word13 and some more text word14 and some more text word15 and some more text word16 and some more text word17 and some more text word18 and some more text word19 and some more text word20 and some more text word21
+| and some more text word22 and some more text word23 and some more text
+|
+|word24 and some more text word25 and some more text word26 and some more text word27 and some more text word28 and some more text word29 and some more text word30 and some more text word31 and some more text word32 and some more text word33
+| and some more text word34 and some more text word35 and some more text
+|
+|word36 and some more text word37 and some more text word38 and some more text word39 and some more text word40 and some more text word41 and some more text word42 and some more text word43 and some more text word44 and some more text word45
+| and some more text word46 and some more text word47 and some more text
+|
+|word48 and some more text word49 and some more text word50 and some more text word51 and some more text word52 and some more text word53 and some more text word54 and some more text word55 and some more text word56 and some more text word57
+| and some more text word58 and some more text word59 and some more text
+|
+|word60 and some more text word61 and some more text word62 and some more text word63 and some more text word64 and some more text word65 and some more text word66 and some more text word67 and some more text word68 and some more text word69
+| and some more text word70 and some more text word71 and some more text
+|
+|word72 and some more text word73 and some more text word74 and some more text word75 and some more text word76 and some more text word77 and some more text word78 and some more text word79 and some more text word80 and some more text word81
+| and some more text word82 and some more text word83 and some more text
+|
+|word84 and some more text word85 and some more text word86 and some more text word87 and some more text word88 and some more text word89 and some more text word90 and some more text word91 and some more text word92 and some more text word93
+| and some more text word94 and some more text word95 and some more text
+|
+|word96 and some more text word97 and some more text word98 and some more text word99 and some more text word100 and some more text word101 and some more text word102 and some more text word103 and some more text word104 and some more text
+|word105 and some more text word106 and some more text word107 and some more text
+|
+|word108 and some more text word109 and some more text word110 and some more text word111 and some more text word112 and some more text word113 and some more text word114 and some more text word115 and some more text word116 and some more
+|text word117 and some more text word118 and some more text word119 and some more text
+|
+|word120 and some more text word121 and some more text word122 and some more text word123 and some more text word124 and some more text word125 and some more text word126 and some more text word127 and some more text word128 and some more
+|text word129 and some more text word130 and some more text word131 and some more text
+|
+|word132 and some more text word133 and some more text word134 and some more text word135 and some more text word136 and some more text word137 and some more text word138 and some more text word139 and some more text word140 and some more
+|text word141 and some more text word142 and some more text word143 and some more text
+|
+|word144 and some more text word145 and some more text word146 and some more text word147 and some more text word148 and some more text word149 and some more text word150 and some more text word151 and some more text word152 and some more
+|text word153 and some more text word154 and some more text word155 and some more text
+|
+|word156 and some more text word157 and some more text word158 and some more text word159 and some more text word160 and some more text word161 and some more text word162 and some more text word163 and some more text word164 and some more
+|text word165 and some more text word166 and some more text word167 and some more text
+|
+|word168 and some more text word169 and some more text word170 and some more text word171 and some more text word172 and some more text word173 and some more text word174 and some more text word175 and some more text word176 and some more
+|text word177 and some more text word178 and some more text word179 and some more text
+|
+|word180 and some more text word181 and some more text word182 and some more text word183 and some more text word184 and some more text word185 and some more text word186 and some more text word187 and some more text word188 and some more
+|text word189 and some more text word190 and some more text word191 and some more text
+|
+|word192 and some more text word193 and some more text word194 and some more text word195 and some more text word196 and some more text word197 and some more text word198 and some more text word199 and some more text word200 and some more
+|text word201 and some more text word202 and some more text word203 and some more text
+|
+|word204 and some more text word205 and some more text word206 and some more text word207 and some more text word208 and some more text word209 and some more text word210 and some more text word211 and some more text word212 and some more
+|text word213 and some more text word214 and some more text word215 and some more text
+|
+|word216 and some more text word217 and some more text word218 and some more text word219 and some more text word220 and some more text word221 and some more text word222 and some more text word223 and some more text word224 and some more
+|text word225 and some more text word226 and some more text word227 and some more text
+|
+|word228 and some more text word229 and some more text word230 and some more text word231 and some more text word232 and some more text word233 and some more text word234 and some more text word235 and some more text word236 and some more
+|text word237 and some more text word238 and some more text word239 and some more text
+|
+|word240 and some more text word241 and some more text word242 and some more text word243 and some more text word244 and some more text word245 and some more text word246 and some more text word247 and some more text word248 and some more
+|text word249 and some more text word250 and some more text word251 and some more text
+|
+|word252 and some more text word253 and some more text word254 and some more text word255 and some more text word256 and some more text word257 and some more text word258 and some more text word259 and some more text word260 and some more
+|text word261 and some more text word262 and some more text word263 and some more text
+|
+|word264 and some more text word265 and some more text word266 and some more text word267 and some more text word268 and some more text word269 and some more text word270 and some more text word271 and some more text word272 and some more
+|text word273 and some more text word274 and some more text word275 and some more text
+|
+|word276 and some more text word277 and some more text word278 and some more text word279 and some more text word280 and some more text word281 and some more text word282 and some more text word283 and some more text word284 and some more
+|text word285 and some more text word286 and some more text word287 and some more text
+|
+|word288 and some more text word289 and some more text word290 and some more text word291 and some more text word292 and some more text word293 and some more text word294 and some more text word295 and some more text word296 and some more
+|text word297 and some more text word298 and some more text word299 and some more text
+|
+|word300 and some more text word301 and some more text word302 and some more text word303 and some more text word304 and some more text word305 and some more text word306 and some more text word307 and some more text word308 and some more
+|text word309 and some more text word310 and some more text word311 and some more text
+|
+|word312 and some more text word313 and some more text word314 and some more text word315 and some more text word316 and some more text word317 and some more text word318 and some more text word319 and some more text word320 and some more
+|text word321 and some more text word322 and some more text word323 and some more text
+|
+|word324 and some more text word325 and some more text word326 and some more text word327 and some more text word328 and some more text word329 and some more text word330 and some more text word331 and some more text word332 and some more
+|text word333 and some more text word334 and some more text word335 and some more text
+|
+|word336 and some more text word337 and some more text word338 and some more text word339 and some more text word340 and some more text word341 and some more text word342 and some more text word343 and some more text word344 and some more
+|text word345 and some more text word346 and some more text word347 and some more text
+|
+|word348 and some more text word349 and some more text word350 and some more text word351 and some more text word352 and some more text word353 and some more text word354 and some more text word355 and some more text word356 and some more
+|text word357 and some more text word358 and some more text word359 and some more text
+|
+|word360 and some more text word361 and some more text word362 and some more text word363 and some more text word364 and some more text word365 and some more text word366 and some more text word367 and some more text word368 and some more
+|text word369 and some more text word370 and some more text word371 and some more text
+|
+|word372 and some more text word373 and some more text word374 and some more text word375 and some more text word376 and some more text word377 and some more text word378 and some more text word379 and some more text word380 and some more
+|text word381 and some more text word382 and some more text word383 and some more text
+|
+|word384 and some more text word385 and some more text word386 and some more text word387 and some more text word388 and some more text word389 and some more text word390 and some more text word391 and some more text word392 and some more
+|text word393 and some more text word394 and some more text word395 and some more text
+|
+|word396 and some more text word397 and some more text word398 and some more text word399 and some more text
+|Crunched for 8s · done 1:25 AM
+|you: and more
+|error: API Error: Request rejected (429) · made limit
+|manual mode on
+|effort: medium · /effort
+|Send a message to try again
+|$
+exit {"exitCode":0,"signal":9}

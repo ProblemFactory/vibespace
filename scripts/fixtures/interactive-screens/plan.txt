@@ -1,0 +1,187 @@
+# plan · Claude Code 2.1.358, its plain form · 240 x 400 · recorded 2026-12-27; made-up names and folders
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+word 7501 state=working:app=claude-code
+record busy
+call UserPromptSubmit {"permission_mode":"default","prompt":"plan A"}
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+call PreToolUse {"tool_name":"EnterPlanMode","tool_input":{}}
+file user text
+file assistant tool_use
+call PostToolUse {"tool_name":"EnterPlanMode"}
+call PreToolUse {"tool_name":"Write","tool_input":{"file_path":"/made/world/cfg/plans/quiet-walking-teapot.md","content":"# Plan 1\n\n1. do this\n"}}
+file user tool_result
+file assistant tool_use
+call PostToolUse {"tool_name":"Write"}
+call PreToolUse {"tool_name":"ExitPlanMode","tool_input":{"plan":"# Plan 1\n\n1. do this\n","planFilePath":"/made/world/cfg/plans/quiet-walking-teapot.md"}}
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve plan)
+record waiting · permission prompt
+call PermissionRequest {"tool_name":"ExitPlanMode","tool_input":{"plan":"# Plan 1\n\n1. do this\n","planFilePath":"/made/world/cfg/plans/quiet-walking-teapot.md"}}
+file user tool_result
+file assistant tool_use
+word 7501 state=working:app=claude-code
+record busy
+file user tool_result
+file assistant text
+call MessageDisplay {"delta":"I will make it shorter."}
+call Stop {"last_assistant_message":"I will make it shorter."}
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+record idle
+file system stop_hook_summary
+file system turn_duration
+screen plan-A cursor=1,14
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: plan A
+|Entered plan mode
+|Claude is exploring and planning an approach.
+|tool: Updated plan
+|/plan to preview
+|Error: keep planning, shorter
+|Denied by PermissionRequest hook
+|claude: I will make it shorter.
+|Brewed for 0s · done 1:58 AM
+|plan mode on (shift+tab to cycle)
+|$
+word 7501 state=working:app=claude-code
+record busy
+call UserPromptSubmit {"permission_mode":"auto","prompt":"plan B"}
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+call PreToolUse {"tool_name":"EnterPlanMode","tool_input":{}}
+call PostToolUse {"tool_name":"EnterPlanMode"}
+file user text
+file assistant tool_use
+call PreToolUse {"tool_name":"Write","tool_input":{"file_path":"/made/world/cfg/plans/quiet-walking-teapot.md","content":"# Plan 2\n\n1. do this\n"}}
+call PostToolUse {"tool_name":"Write"}
+file user tool_result
+file assistant tool_use
+call PreToolUse {"tool_name":"ExitPlanMode","tool_input":{"plan":"# Plan 2\n\n1. do this\n","planFilePath":"/made/world/cfg/plans/quiet-walking-teapot.md"}}
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve plan)
+record waiting · permission prompt
+call PermissionRequest {"tool_name":"ExitPlanMode","tool_input":{"plan":"# Plan 2\n\n1. do this\n","planFilePath":"/made/world/cfg/plans/quiet-walking-teapot.md"}}
+file user tool_result
+file assistant tool_use
+word 7501 state=working:app=claude-code
+record busy
+call PostToolUse {"tool_name":"ExitPlanMode"}
+file user tool_result
+file assistant text
+call MessageDisplay {"delta":"fine"}
+call Stop {"last_assistant_message":"fine"}
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+record idle
+file system stop_hook_summary
+file system turn_duration
+screen plan-B cursor=1,27
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: plan A
+|Entered plan mode
+|Claude is exploring and planning an approach.
+|tool: Updated plan
+|/plan to preview
+|Error: keep planning, shorter
+|Denied by PermissionRequest hook
+|claude: I will make it shorter.
+|Brewed for 0s · done 1:58 AM
+|you: plan B
+|Entered plan mode
+|Claude is exploring and planning an approach.
+|tool: Updated plan
+|/plan to preview
+|Approved Claude's plan
+|Plan saved to: /made/world/cfg/plans/quiet-walking-teapot.md · /plan to edit
+|heading level 1: Plan 2
+|
+|1. do this
+|Allowed by PermissionRequest hook
+|claude: fine
+|Cogitated for 0s · done 1:58 AM
+|auto mode on (shift+tab to cycle)
+|$
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {"permission_mode":"auto","prompt":"plan C"}
+word 133 A;redraw=0
+record busy
+word 7501 state=working:app=claude-code
+call PreToolUse {"tool_name":"EnterPlanMode","tool_input":{}}
+call PostToolUse {"tool_name":"EnterPlanMode"}
+file user text
+file assistant tool_use
+file user tool_result
+call PreToolUse {"tool_name":"Write","tool_input":{"file_path":"/made/world/cfg/plans/quiet-walking-teapot.md","content":"# Plan 3\n\n1. do this\n"}}
+call PostToolUse {"tool_name":"Write"}
+file assistant tool_use
+call PreToolUse {"tool_name":"ExitPlanMode","tool_input":{"plan":"# Plan 3\n\n1. do this\n","planFilePath":"/made/world/cfg/plans/quiet-walking-teapot.md"}}
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve plan)
+record waiting · permission prompt
+call PermissionRequest {"tool_name":"ExitPlanMode","tool_input":{"plan":"# Plan 3\n\n1. do this\n","planFilePath":"/made/world/cfg/plans/quiet-walking-teapot.md"}}
+file user tool_result
+file assistant tool_use
+word 7501 state=working:app=claude-code
+record busy
+call PostToolUse {"tool_name":"ExitPlanMode"}
+file user tool_result
+file assistant text
+call MessageDisplay {"delta":"fine"}
+call Stop {"last_assistant_message":"fine"}
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+record idle
+file system stop_hook_summary
+file system turn_duration
+screen plan-C cursor=1,40
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: plan A
+|Entered plan mode
+|Claude is exploring and planning an approach.
+|tool: Updated plan
+|/plan to preview
+|Error: keep planning, shorter
+|Denied by PermissionRequest hook
+|claude: I will make it shorter.
+|Brewed for 0s · done 1:58 AM
+|you: plan B
+|Entered plan mode
+|Claude is exploring and planning an approach.
+|tool: Updated plan
+|/plan to preview
+|Approved Claude's plan
+|Plan saved to: /made/world/cfg/plans/quiet-walking-teapot.md · /plan to edit
+|heading level 1: Plan 2
+|
+|1. do this
+|Allowed by PermissionRequest hook
+|claude: fine
+|Cogitated for 0s · done 1:58 AM
+|you: plan C
+|Entered plan mode
+|Claude is exploring and planning an approach.
+|tool: Updated plan
+|/plan to preview
+|Approved Claude's plan
+|Plan saved to: /made/world/cfg/plans/quiet-walking-teapot.md · /plan to edit
+|heading level 1: Plan 3
+|
+|1. do this
+|Allowed by PermissionRequest hook
+|claude: fine
+|Crunched for 0s · done 1:58 AM
+|accept edits on (shift+tab to cycle)
+|$
+exit {"exitCode":0,"signal":9}

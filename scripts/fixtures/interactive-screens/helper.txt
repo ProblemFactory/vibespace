@@ -1,0 +1,266 @@
+# helper · Claude Code 2.1.358, its plain form · 240 x 400 · recorded 2026-12-27; made-up names and folders
+record idle
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {"permission_mode":"default","prompt":"go A"}
+record busy
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+call PreToolUse {"tool_name":"Agent","tool_input":{"description":"help A","prompt":"HELPER TASK A","subagent_type":"general-purpose"}}
+call MessageDisplay {"delta":"A helper does it."}
+file user text
+file assistant text
+file assistant tool_use
+word 7501 state=working:app=claude-code:id=a0000000000000001:title=(help A)
+call PostToolUse {"tool_name":"Agent"}
+call SubagentStart {"helper":true}
+file user tool_result
+file assistant text
+call MessageDisplay {"delta":"fine"}
+call PreToolUse {"tool_name":"Bash","tool_input":{"command":"touch hA.txt && echo made-A","description":"Make a file"},"helper":true}
+call Stop {"last_assistant_message":"fine"}
+word 133 C
+word 133 D
+file system stop_hook_summary
+file system turn_duration
+call PermissionRequest {"tool_name":"Bash","tool_input":{"command":"touch hA.txt && echo made-A","description":"Make a file"},"permission_suggestions":[{"type":"addDirectories","directories":["/made/world/proj"],"destination":"session"},{"type":"setMode","mode":"acceptEdits","destination":"session"}],"helper":true}
+screen held-A cursor=1,14
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go A
+|claude: A helper does it.
+|tool: Agent (help A)
+|Backgrounded agent (↓ to manage · ctrl+o to expand)
+|claude: fine
+|Waiting for 1 background agent to finish
+|manual mode on  ·  ↓ to manage
+|effort: medium · /effort
+|● main
+|◯  general-purpose help A running
+|$
+call PostToolUse {"tool_name":"Bash","helper":true}
+call SubagentStop {"last_assistant_message":"helper A is done","helper":true}
+word 7501 state=clear:id=a0000000000000001
+call UserPromptSubmit {"permission_mode":"default","prompt":"(the end of a helper)"}
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+file queue-operation enqueue
+file queue-operation dequeue
+file user text
+file assistant text
+call MessageDisplay {"delta":"fine"}
+call Stop {"last_assistant_message":"fine"}
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+record idle
+file system stop_hook_summary
+file system turn_duration
+screen after-A cursor=1,15
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go A
+|claude: A helper does it.
+|tool: Agent (help A)
+|Backgrounded agent (↓ to manage · ctrl+o to expand)
+|claude: fine
+|Waiting for 1 background agent to finish
+|Agent "help A" finished · 6s
+|claude: fine
+|Churned for 6s · done 1:55 AM
+|manual mode on
+|effort: medium · /effort
+|$
+word 7501 state=working:app=claude-code
+record busy
+call UserPromptSubmit {"permission_mode":"default","prompt":"go B"}
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+call PreToolUse {"tool_name":"Agent","tool_input":{"description":"help B","prompt":"HELPER TASK B","subagent_type":"general-purpose"}}
+call MessageDisplay {"delta":"A helper does it."}
+word 7501 state=working:app=claude-code:id=a0000000000000002:title=(help B)
+call SubagentStart {"helper":true}
+call PostToolUse {"tool_name":"Agent"}
+file user text
+file assistant text
+file assistant tool_use
+call MessageDisplay {"delta":"fine"}
+call PreToolUse {"tool_name":"Bash","tool_input":{"command":"touch hB.txt && echo made-B","description":"Make a file"},"helper":true}
+file user tool_result
+file assistant text
+call Stop {"last_assistant_message":"fine"}
+word 133 C
+word 133 D
+call PermissionRequest {"tool_name":"Bash","tool_input":{"command":"touch hB.txt && echo made-B","description":"Make a file"},"permission_suggestions":[{"type":"addDirectories","directories":["/made/world/proj"],"destination":"session"},{"type":"setMode","mode":"acceptEdits","destination":"session"}],"helper":true}
+file system stop_hook_summary
+file system turn_duration
+screen held-B cursor=1,23
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go A
+|claude: A helper does it.
+|tool: Agent (help A)
+|Backgrounded agent (↓ to manage · ctrl+o to expand)
+|claude: fine
+|Waiting for 1 background agent to finish
+|Agent "help A" finished · 6s
+|claude: fine
+|Churned for 6s · done 1:55 AM
+|you: go B
+|claude: A helper does it.
+|tool: Agent (help B)
+|Backgrounded agent (↓ to manage · ctrl+o to expand)
+|claude: fine
+|Waiting for 1 background agent to finish
+|manual mode on  ·  ↓ to manage
+|effort: medium · /effort
+|● main
+|◯  general-purpose help B running
+|$
+call SubagentStop {"last_assistant_message":"helper B is done","helper":true}
+word 7501 state=clear:id=a0000000000000002
+call UserPromptSubmit {"permission_mode":"default","prompt":"(the end of a helper)"}
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+file queue-operation enqueue
+file queue-operation dequeue
+file user text
+file assistant text
+call MessageDisplay {"delta":"fine"}
+call Stop {"last_assistant_message":"fine"}
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+record idle
+file system stop_hook_summary
+file system turn_duration
+screen after-B cursor=1,23
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go A
+|claude: A helper does it.
+|tool: Agent (help A)
+|Backgrounded agent (↓ to manage · ctrl+o to expand)
+|claude: fine
+|Waiting for 1 background agent to finish
+|Agent "help A" finished · 6s
+|claude: fine
+|Churned for 6s · done 1:55 AM
+|you: go B
+|claude: A helper does it.
+|tool: Agent (help B)
+|Backgrounded agent (↓ to manage · ctrl+o to expand)
+|claude: fine
+|Waiting for 1 background agent to finish
+|Agent "help B" finished · 6s
+|claude: fine
+|Cogitated for 6s · done 1:55 AM
+|manual mode on
+|$
+word 7501 state=working:app=claude-code
+record busy
+call UserPromptSubmit {"permission_mode":"default","prompt":"go C"}
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+call MessageDisplay {"delta":"A helper does it."}
+call PreToolUse {"tool_name":"Agent","tool_input":{"description":"help C","prompt":"HELPER TASK C","subagent_type":"general-purpose"}}
+word 7501 state=working:app=claude-code:id=a0000000000000003:title=(help C)
+call SubagentStart {"helper":true}
+call PostToolUse {"tool_name":"Agent"}
+file user text
+file assistant text
+file assistant tool_use
+file user tool_result
+file assistant text
+call PreToolUse {"tool_name":"Bash","tool_input":{"command":"touch hC.txt && echo made-C","description":"Make a file"},"helper":true}
+call MessageDisplay {"delta":"fine"}
+call Stop {"last_assistant_message":"fine"}
+word 133 C
+word 133 D
+call PermissionRequest {"tool_name":"Bash","tool_input":{"command":"touch hC.txt && echo made-C","description":"Make a file"},"permission_suggestions":[{"type":"addDirectories","directories":["/made/world/proj"],"destination":"session"},{"type":"setMode","mode":"acceptEdits","destination":"session"}],"helper":true}
+file system stop_hook_summary
+file system turn_duration
+screen held-C cursor=1,31
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go A
+|claude: A helper does it.
+|tool: Agent (help A)
+|Backgrounded agent (↓ to manage · ctrl+o to expand)
+|claude: fine
+|Waiting for 1 background agent to finish
+|Agent "help A" finished · 6s
+|claude: fine
+|Churned for 6s · done 1:55 AM
+|you: go B
+|claude: A helper does it.
+|tool: Agent (help B)
+|Backgrounded agent (↓ to manage · ctrl+o to expand)
+|claude: fine
+|Waiting for 1 background agent to finish
+|Agent "help B" finished · 6s
+|claude: fine
+|Cogitated for 6s · done 1:55 AM
+|you: go C
+|claude: A helper does it.
+|tool: Agent (help C)
+|Backgrounded agent (↓ to manage · ctrl+o to expand)
+|claude: fine
+|Waiting for 1 background agent to finish
+|manual mode on  ·  ↓ to manage
+|● main
+|◯  general-purpose help C running
+|$
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve Bash: touch hC.txt && echo made-C)
+record waiting · permission prompt
+screen after-C cursor=69,36
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go A
+|claude: A helper does it.
+|tool: Agent (help A)
+|Backgrounded agent (↓ to manage · ctrl+o to expand)
+|claude: fine
+|Waiting for 1 background agent to finish
+|Agent "help A" finished · 6s
+|claude: fine
+|Churned for 6s · done 1:55 AM
+|you: go B
+|claude: A helper does it.
+|tool: Agent (help B)
+|Backgrounded agent (↓ to manage · ctrl+o to expand)
+|claude: fine
+|Waiting for 1 background agent to finish
+|Agent "help B" finished · 6s
+|claude: fine
+|Cogitated for 6s · done 1:55 AM
+|you: go C
+|claude: A helper does it.
+|tool: Agent (help C)
+|Backgrounded agent (↓ to manage · ctrl+o to expand)
+|claude: fine
+|Waiting for 1 background agent to finish
+|Permission Required: Bash command · from the general-purpose agent
+|> Make a file
+|> touch hC.txt && echo made-C
+|Do you want to proceed?
+|1. Yes
+|2. Yes, and always allow access to /made/world/proj from this project
+|3. Yes, and switch to auto mode — · auto mode handles these prompts for you
+|4. No
+|Select with numbers [1-4]. Then Enter to submit or Escape to cancel:
+|tab to amend · ctrl+x ctrl+k twice to stop background agents · esc to cancel
+exit {"exitCode":0,"signal":9}

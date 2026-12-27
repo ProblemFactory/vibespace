@@ -1,0 +1,71 @@
+[Screen Reader Mode: on via env]
+7[r8[?25h[?2004h[?2031h[?1004h]0;Claude CodeClaude Code v2.1.358
+Sonnet 5.6 · API Usage Billing
+/made/world/proj
+accept edits on
+effort: medium · /effort
+$[2G]0;✳ Claude Code[2A[16G (shift+tab to cycle)[2G[2B[>0q[?u]7501;?[c]7501;state=idle:app=claude-code]0;Claude Code(B[?2004h[2G  g[5G[5Go[6G]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[Gyou: go
+Perambulating…   ( running UserPromptSubmit hook )
+accept edits on (shift+tab to cycle)  ·  esc to interrupt
+effort: medium · /effort
+$[2G]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[1A[2K[GPerambulating…
+accept edits on (shift+tab to cycle)  ·  esc to interrupt
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[1A[2K[Gtool: Thinking for 1s… (ctrl+o to expand)
+Perambulating…
+accept edits on (shift+tab to cycle)  ·  esc to interrupt
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[1A[2K[1A[2K[GThought for 1s (ctrl+o to expand)
+claude: heading level 1: Head
+Words strong and code.
+accept edits on (shift+tab to cycle)  ·  esc to interrupt
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[1A[2K[G
+Words strong and code.
+const a = "one"; // two
+accept edits on (shift+tab to cycle)  ·  esc to interrupt
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[1A[2K[G
+const a = "one"; // two
+h1: a. h2: b.
+accept edits on (shift+tab to cycle)  ·  esc to interrupt
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[Gtool: Write (a.js)
+Perambulating…   ( running PreToolUse hook )
+accept edits on (shift+tab to cycle)  ·  esc to interrupt
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[1A[2K[GPerambulating…
+accept edits on (shift+tab to cycle)  ·  esc to interrupt
+effort: medium · /effort
+$[2G[3A[15G   ( running PostToolUse hook )[2G[3B[2K[1A[2K[1A[2K[1A[2K[GPerambulating…
+accept edits on (shift+tab to cycle)  ·  esc to interrupt
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[1A[2K[GWrote 2 lines to a.js
+ 1 const a = 1;
+ 2 function f() { return "x"; }
+Perambulating…
+accept edits on (shift+tab to cycle)  ·  esc to interrupt
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[1A[2K[Gtool: Update (a.js)
+Perambulating…   ( running PreToolUse hook )
+accept edits on (shift+tab to cycle)  ·  esc to interrupt
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[1A[2K[GPerambulating…
+accept edits on (shift+tab to cycle)  ·  esc to interrupt
+effort: medium · /effort
+$[2G[3A[15G   ( running PostToolUse hook )[2G[3B[2K[1A[2K[1A[2K[1A[2K[GPerambulating…
+accept edits on (shift+tab to cycle)  ·  esc to interrupt
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[1A[2K[GAdded 1 line, removed 1 line
+ 1 - const a = 1;
+ 1 + const a = 2; // changed
+ 2   function f() { return "x"; }
+Perambulating…
+accept edits on (shift+tab to cycle)  ·  esc to interrupt
+effort: medium · /effort
+$[2G[2K[1A[2K[G$[2G[2A[15G   ( running Stop hook )[2G[2B]133;C]133;D]7501;state=done:app=claude-code[2K[1A[2K[1A[2K[GCogitated for 12s · done 2:11 AM
+accept edits on (shift+tab to cycle)
+$[2G[2K[1A[2K[1A[2K[Gclaude: late
+Cogitated for 12s · done 2:11 AM
+accept edits on (shift+tab to cycle)
+$[2G

@@ -1,0 +1,146 @@
+[Screen Reader Mode: on via env]
+7[r8[?25h[?2004h[?2031h[?1004h]0;Claude CodeClaude Code v2.1.358
+Sonnet 5.6 · API Usage Billing
+/made/world/proj
+manual mode on
+effort: medium · /effort
+$[2G]0;✳ Claude Code[>0q[?u]7501;?[c]7501;state=idle:app=claude-code]0;Claude Code[2G  p[5G[5Gl[6G[6Gan[8G[8G [9G[9GA[10G]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[Gyou: plan A
+Working…   ( running UserPromptSubmit hook )
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[1A[2K[GWorking…
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G[3A[9G   ( running PreToolUse hook )[2G[3B[2K[1A[2K[1A[2K[1A[2K[GWorking…   ( running PostToolUse hook )
+plan mode on (shift+tab to cycle)  ·  esc to interrupt
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[1A[2K[GEntered plan mode
+Claude is exploring and planning an approach.
+Working…
+plan mode on (shift+tab to cycle)  ·  esc to interrupt
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[1A[2K[Gtool: Updated plan
+Working…   ( running PreToolUse hook )
+plan mode on (shift+tab to cycle)  ·  esc to interrupt
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[1A[2K[GWorking…
+plan mode on (shift+tab to cycle)  ·  esc to interrupt
+effort: medium · /effort
+$[2G[3A[9G   ( running PostToolUse hook )[2G[3B[2K[1A[2K[1A[2K[1A[2K[GWorking…
+plan mode on (shift+tab to cycle)  ·  esc to interrupt
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[1A[2K[G/plan to preview
+Working…
+plan mode on (shift+tab to cycle)  ·  esc to interrupt
+effort: medium · /effort
+$[2G[3A[9G   ( running PreToolUse hook )[2G[3B]7501;state=blocked:app=claude-code:kind=permission:msg=YXBwcm92ZSBwbGFu[2K[1A[2K[1A[2K[1A[2K[GWaiting for permission…
+plan mode on (shift+tab to cycle)  ·  esc to interrupt
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[1A[2K[GPermission Required: Ready to code?
+Here is Claude's plan:
+heading level 1: Plan 1
+
+1. do this
+Would you like to proceed?
+1. Yes, and use auto mode
+2. Yes, manually approve edits
+3. No, keep planning — shift+tab to approve with this feedback
+Select with numbers [1-3]. Then Enter to submit or Escape to cancel:[70G]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[GError: keep planning, shorter
+Denied by PermissionRequest hook
+Working…
+plan mode on (shift+tab to cycle)  ·  esc to interrupt
+$[2G[2A[9G   ( running Stop hook )[2G[2B[2K[1A[2K[1A[2K[Gclaude: I will make it shorter.
+Working…   ( running Stop hook )
+plan mode on (shift+tab to cycle)  ·  esc to interrupt
+$[2G]133;C]133;D]7501;state=done:app=claude-code[2K[1A[2K[1A[2K[GBrewed for 0s · done 1:58 AM
+plan mode on (shift+tab to cycle)
+$[2G[2K[1A[2K[Gauto mode on (shift+tab to cycle)
+$
+[auto mode on][15G[2K[G[1A[2G[2G  p[5G[5Gl[6G[6Ga[7G[7Gn [9G[9GB[10G]7501;state=working:app=claude-code[2K[1A[2K[Gyou: plan B
+Working…   ( running UserPromptSubmit hook )
+auto mode on (shift+tab to cycle)  ·  esc to interrupt
+$[2G]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[GWorking…
+auto mode on (shift+tab to cycle)  ·  esc to interrupt
+$[2G[2A[9G   ( running PreToolUse hook )[2G[2B[2K[1A[2K[1A[2K[GWorking…   ( running PostToolUse hook )
+plan mode on (shift+tab to cycle)  ·  esc to interrupt
+$[2G[2K[1A[2K[1A[2K[GEntered plan mode
+Claude is exploring and planning an approach.
+Working…
+plan mode on (shift+tab to cycle)  ·  esc to interrupt
+$[2G[2K[1A[2K[1A[2K[Gtool: Updated plan
+Working…   ( running PreToolUse hook )
+plan mode on (shift+tab to cycle)  ·  esc to interrupt
+$[2G[2K[1A[2K[1A[2K[GWorking…
+plan mode on (shift+tab to cycle)  ·  esc to interrupt
+$[2G[2A[9G   ( running PostToolUse hook )[2G[2B[2K[1A[2K[1A[2K[GWorking…
+plan mode on (shift+tab to cycle)  ·  esc to interrupt
+$[2G[2K[1A[2K[1A[2K[G/plan to preview
+Working…
+plan mode on (shift+tab to cycle)  ·  esc to interrupt
+$[2G[2A[9G   ( running PreToolUse hook )[2G[2B]7501;state=blocked:app=claude-code:kind=permission:msg=YXBwcm92ZSBwbGFu[2K[1A[2K[1A[2K[GWaiting for permission…
+plan mode on (shift+tab to cycle)  ·  esc to interrupt
+$[2G]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[GWorking…
+plan mode on (shift+tab to cycle)  ·  esc to interrupt
+$[2G[2K[1A[2K[1A[2K[GWorking…   ( running PostToolUse hook )
+auto mode on (shift+tab to cycle)  ·  esc to interrupt
+$[2G[2K[1A[2K[1A[2K[GApproved Claude's plan
+Plan saved to: /made/world/cfg/plans/quiet-walking-teapot.md · /plan to edit
+heading level 1: Plan 2
+
+1. do this
+Allowed by PermissionRequest hook
+Working…
+auto mode on (shift+tab to cycle)  ·  esc to interrupt
+$[2G[2A[9G   ( running Stop hook )[2G[2B[2K[1A[2K[1A[2K[Gclaude: fine
+Working…   ( running Stop hook )
+auto mode on (shift+tab to cycle)  ·  esc to interrupt
+$[2G]133;C]133;D]7501;state=done:app=claude-code[2K[1A[2K[1A[2K[GCogitated for 0s · done 1:58 AM
+auto mode on (shift+tab to cycle)
+$[2G[2G  p[5G[5Gl[6G[6Ga[7G[7Gn[8G[8G [9G[9GC[10G]7501;state=working:app=claude-code[2K[1A[2K[Gyou: plan C
+Working…   ( running UserPromptSubmit hook )
+auto mode on (shift+tab to cycle)  ·  esc to interrupt
+$[2G]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[GWorking…
+auto mode on (shift+tab to cycle)  ·  esc to interrupt
+$[2G[2A[9G   ( running PreToolUse hook )[2G[2B[2K[1A[2K[1A[2K[GWorking…   ( running PostToolUse hook )
+plan mode on (shift+tab to cycle)  ·  esc to interrupt
+$[2G[2K[1A[2K[1A[2K[GEntered plan mode
+Claude is exploring and planning an approach.
+Working…
+plan mode on (shift+tab to cycle)  ·  esc to interrupt
+$[2G[2K[1A[2K[1A[2K[Gtool: Updated plan
+Working…   ( running PreToolUse hook )
+plan mode on (shift+tab to cycle)  ·  esc to interrupt
+$[2G[2K[1A[2K[1A[2K[GWorking…
+plan mode on (shift+tab to cycle)  ·  esc to interrupt
+$[2G[2A[9G   ( running PostToolUse hook )[2G[2B[2K[1A[2K[1A[2K[GWorking…
+plan mode on (shift+tab to cycle)  ·  esc to interrupt
+$[2G[2K[1A[2K[1A[2K[G/plan to preview
+Working…
+plan mode on (shift+tab to cycle)  ·  esc to interrupt
+$[2G[2A[9G   ( running PreToolUse hook )[2G[2B]7501;state=blocked:app=claude-code:kind=permission:msg=YXBwcm92ZSBwbGFu[2K[1A[2K[1A[2K[GWaiting for permission…
+plan mode on (shift+tab to cycle)  ·  esc to interrupt
+$[2G[2K[1A[2K[1A[2K[GPermission Required: Ready to code?
+Here is Claude's plan:
+heading level 1: Plan 3
+
+1. do this
+Would you like to proceed?
+1. Yes, and use auto mode
+2. Yes, manually approve edits
+3. No, keep planning — shift+tab to approve with this feedback
+Select with numbers [1-3]. Then Enter to submit or Escape to cancel:[70G]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[GWorking…   ( running PostToolUse hook )
+accept edits on (shift+tab to cycle)  ·  esc to interrupt
+$[2G[2K[1A[2K[1A[2K[GApproved Claude's plan
+Plan saved to: /made/world/cfg/plans/quiet-walking-teapot.md · /plan to edit
+heading level 1: Plan 3
+
+1. do this
+Allowed by PermissionRequest hook
+Working…
+accept edits on (shift+tab to cycle)  ·  esc to interrupt
+$[2G[2A[9G   ( running Stop hook )[2G[2B[2K[1A[2K[1A[2K[Gclaude: fine
+Working…   ( running Stop hook )
+accept edits on (shift+tab to cycle)  ·  esc to interrupt
+$[2G]133;C]133;D]7501;state=done:app=claude-code[2K[1A[2K[1A[2K[GCrunched for 0s · done 1:58 AM
+accept edits on (shift+tab to cycle)
+$[2G

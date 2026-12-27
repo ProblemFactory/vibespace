@@ -1,0 +1,2607 @@
+[Screen Reader Mode: on via env]
+7[r8[?25h[?2004h[?2031h[?1004h]0;Claude CodeClaude Code v2.1.358
+Sonnet 5.6 · API Usage Billing
+/made/world/proj
+manual mode on
+effort: medium · /effort
+$[2G]0;✳ Claude Code[>0q[?u]7501;?[c]7501;state=idle:app=claude-code]0;Claude Code[2G  g[5G[5Go [7G[7GW[8G]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[Gyou: go W
+Working…   ( running UserPromptSubmit hook )
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[1A[2K[GWorking…
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[1A[2K[Gtool: Write (w.js)
+Working…   ( running PreToolUse hook )
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[1A[2K[GWorking…
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G]7501;state=blocked:app=claude-code:kind=permission:msg=YXBwcm92ZSBXcml0ZTogL21hZGUvd29ybGQvcHJvai93Lmpz[2K[1A[2K[1A[2K[1A[2K[GWaiting for permission…
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[1A[2K[GPermission Required: Create file
+w.js
+line 1 some code here();
+line 2 some code here();
+line 3 some code here();
+line 4 some code here();
+line 5 some code here();
+line 6 some code here();
+line 7 some code here();
+line 8 some code here();
+line 9 some code here();
+line 10 some code here();
+line 11 some code here();
+line 12 some code here();
+line 13 some code here();
+line 14 some code here();
+line 15 some code here();
+line 16 some code here();
+line 17 some code here();
+line 18 some code here();
+line 19 some code here();
+line 20 some code here();
+line 21 some code here();
+line 22 some code here();
+line 23 some code here();
+line 24 some code here();
+line 25 some code here();
+line 26 some code here();
+line 27 some code here();
+line 28 some code here();
+line 29 some code here();
+line 30 some code here();
+line 31 some code here();
+line 32 some code here();
+line 33 some code here();
+line 34 some code here();
+line 35 some code here();
+line 36 some code here();
+line 37 some code here();
+line 38 some code here();
+line 39 some code here();
+line 40 some code here();
+line 41 some code here();
+line 42 some code here();
+line 43 some code here();
+line 44 some code here();
+line 45 some code here();
+line 46 some code here();
+line 47 some code here();
+line 48 some code here();
+line 49 some code here();
+line 50 some code here();
+line 51 some code here();
+line 52 some code here();
+line 53 some code here();
+line 54 some code here();
+line 55 some code here();
+line 56 some code here();
+line 57 some code here();
+line 58 some code here();
+line 59 some code here();
+line 60 some code here();
+line 61 some code here();
+line 62 some code here();
+line 63 some code here();
+line 64 some code here();
+line 65 some code here();
+line 66 some code here();
+line 67 some code here();
+line 68 some code here();
+line 69 some code here();
+line 70 some code here();
+line 71 some code here();
+line 72 some code here();
+line 73 some code here();
+line 74 some code here();
+line 75 some code here();
+line 76 some code here();
+line 77 some code here();
+line 78 some code here();
+line 79 some code here();
+line 80 some code here();
+line 81 some code here();
+line 82 some code here();
+line 83 some code here();
+line 84 some code here();
+line 85 some code here();
+line 86 some code here();
+line 87 some code here();
+line 88 some code here();
+line 89 some code here();
+line 90 some code here();
+line 91 some code here();
+line 92 some code here();
+line 93 some code here();
+line 94 some code here();
+line 95 some code here();
+line 96 some code here();
+line 97 some code here();
+line 98 some code here();
+line 99 some code here();
+line 100 some code here();
+line 101 some code here();
+line 102 some code here();
+line 103 some code here();
+line 104 some code here();
+line 105 some code here();
+line 106 some code here();
+line 107 some code here();
+line 108 some code here();
+line 109 some code here();
+line 110 some code here();
+line 111 some code here();
+line 112 some code here();
+line 113 some code here();
+line 114 some code here();
+line 115 some code here();
+line 116 some code here();
+line 117 some code here();
+line 118 some code here();
+line 119 some code here();
+line 120 some code here();
+line 121 some code here();
+line 122 some code here();
+line 123 some code here();
+line 124 some code here();
+line 125 some code here();
+line 126 some code here();
+line 127 some code here();
+line 128 some code here();
+line 129 some code here();
+line 130 some code here();
+line 131 some code here();
+line 132 some code here();
+line 133 some code here();
+line 134 some code here();
+line 135 some code here();
+line 136 some code here();
+line 137 some code here();
+line 138 some code here();
+line 139 some code here();
+line 140 some code here();
+line 141 some code here();
+line 142 some code here();
+line 143 some code here();
+line 144 some code here();
+line 145 some code here();
+line 146 some code here();
+line 147 some code here();
+line 148 some code here();
+line 149 some code here();
+line 150 some code here();
+line 151 some code here();
+line 152 some code here();
+line 153 some code here();
+line 154 some code here();
+line 155 some code here();
+line 156 some code here();
+line 157 some code here();
+line 158 some code here();
+line 159 some code here();
+line 160 some code here();
+line 161 some code here();
+line 162 some code here();
+line 163 some code here();
+line 164 some code here();
+line 165 some code here();
+line 166 some code here();
+line 167 some code here();
+line 168 some code here();
+line 169 some code here();
+line 170 some code here();
+line 171 some code here();
+line 172 some code here();
+line 173 some code here();
+line 174 some code here();
+line 175 some code here();
+line 176 some code here();
+line 177 some code here();
+line 178 some code here();
+line 179 some code here();
+line 180 some code here();
+line 181 some code here();
+line 182 some code here();
+line 183 some code here();
+line 184 some code here();
+line 185 some code here();
+line 186 some code here();
+line 187 some code here();
+line 188 some code here();
+line 189 some code here();
+line 190 some code here();
+line 191 some code here();
+line 192 some code here();
+line 193 some code here();
+line 194 some code here();
+line 195 some code here();
+line 196 some code here();
+line 197 some code here();
+line 198 some code here();
+line 199 some code here();
+line 200 some code here();
+line 201 some code here();
+line 202 some code here();
+line 203 some code here();
+line 204 some code here();
+line 205 some code here();
+line 206 some code here();
+line 207 some code here();
+line 208 some code here();
+line 209 some code here();
+line 210 some code here();
+line 211 some code here();
+line 212 some code here();
+line 213 some code here();
+line 214 some code here();
+line 215 some code here();
+line 216 some code here();
+line 217 some code here();
+line 218 some code here();
+line 219 some code here();
+line 220 some code here();
+line 221 some code here();
+line 222 some code here();
+line 223 some code here();
+line 224 some code here();
+line 225 some code here();
+line 226 some code here();
+line 227 some code here();
+line 228 some code here();
+line 229 some code here();
+line 230 some code here();
+line 231 some code here();
+line 232 some code here();
+line 233 some code here();
+line 234 some code here();
+line 235 some code here();
+line 236 some code here();
+line 237 some code here();
+line 238 some code here();
+line 239 some code here();
+line 240 some code here();
+line 241 some code here();
+line 242 some code here();
+line 243 some code here();
+line 244 some code here();
+line 245 some code here();
+line 246 some code here();
+line 247 some code here();
+line 248 some code here();
+line 249 some code here();
+line 250 some code here();
+line 251 some code here();
+line 252 some code here();
+line 253 some code here();
+line 254 some code here();
+line 255 some code here();
+line 256 some code here();
+line 257 some code here();
+line 258 some code here();
+line 259 some code here();
+line 260 some code here();
+line 261 some code here();
+line 262 some code here();
+line 263 some code here();
+line 264 some code here();
+line 265 some code here();
+line 266 some code here();
+line 267 some code here();
+line 268 some code here();
+line 269 some code here();
+line 270 some code here();
+line 271 some code here();
+line 272 some code here();
+line 273 some code here();
+line 274 some code here();
+line 275 some code here();
+line 276 some code here();
+line 277 some code here();
+line 278 some code here();
+line 279 some code here();
+line 280 some code here();
+line 281 some code here();
+line 282 some code here();
+line 283 some code here();
+line 284 some code here();
+line 285 some code here();
+line 286 some code here();
+line 287 some code here();
+line 288 some code here();
+line 289 some code here();
+line 290 some code here();
+line 291 some code here();
+line 292 some code here();
+line 293 some code here();
+line 294 some code here();
+line 295 some code here();
+line 296 some code here();
+line 297 some code here();
+line 298 some code here();
+line 299 some code here();
+line 300 some code here();
+line 301 some code here();
+line 302 some code here();
+line 303 some code here();
+line 304 some code here();
+line 305 some code here();
+line 306 some code here();
+line 307 some code here();
+line 308 some code here();
+line 309 some code here();
+line 310 some code here();
+line 311 some code here();
+line 312 some code here();
+line 313 some code here();
+line 314 some code here();
+line 315 some code here();
+line 316 some code here();
+line 317 some code here();
+line 318 some code here();
+line 319 some code here();
+line 320 some code here();
+line 321 some code here();
+line 322 some code here();
+line 323 some code here();
+line 324 some code here();
+line 325 some code here();
+line 326 some code here();
+line 327 some code here();
+line 328 some code here();
+line 329 some code here();
+line 330 some code here();
+line 331 some code here();
+line 332 some code here();
+line 333 some code here();
+line 334 some code here();
+line 335 some code here();
+line 336 some code here();
+line 337 some code here();
+line 338 some code here();
+line 339 some code here();
+line 340 some code here();
+line 341 some code here();
+line 342 some code here();
+line 343 some code here();
+line 344 some code here();
+line 345 some code here();
+line 346 some code here();
+line 347 some code here();
+line 348 some code here();
+line 349 some code here();
+line 350 some code here();
+line 351 some code here();
+line 352 some code here();
+line 353 some code here();
+line 354 some code here();
+line 355 some code here();
+line 356 some code here();
+line 357 some code here();
+line 358 some code here();
+line 359 some code here();
+line 360 some code here();
+line 361 some code here();
+line 362 some code here();
+line 363 some code here();
+line 364 some code here();
+line 365 some code here();
+line 366 some code here();
+line 367 some code here();
+line 368 some code here();
+line 369 some code here();
+line 370 some code here();
+line 371 some code here();
+line 372 some code here();
+line 373 some code here();
+line 374 some code here();
+line 375 some code here();
+line 376 some code here();
+line 377 some code here();
+line 378 some code here();
+line 379 some code here();
+line 380 some code here();
+line 381 some code here();
+line 382 some code here();
+line 383 some code here();
+line 384 some code here();
+line 385 some code here();
+line 386 some code here();
+line 387 some code here();
+line 388 some code here();
+line 389 some code here();
+line 390 some code here();
+line 391 some code here();
+line 392 some code here();
+line 393 some code here();
+line 394 some code here();
+line 395 some code here();
+line 396 some code here();
+line 397 some code here();
+line 398 some code here();
+line 399 some code here();
+line 400 some code here();
+line 401 some code here();
+line 402 some code here();
+line 403 some code here();
+line 404 some code here();
+line 405 some code here();
+line 406 some code here();
+line 407 some code here();
+line 408 some code here();
+line 409 some code here();
+line 410 some code here();
+line 411 some code here();
+line 412 some code here();
+line 413 some code here();
+line 414 some code here();
+line 415 some code here();
+line 416 some code here();
+line 417 some code here();
+line 418 some code here();
+line 419 some code here();
+line 420 some code here();
+line 421 some code here();
+line 422 some code here();
+line 423 some code here();
+line 424 some code here();
+line 425 some code here();
+line 426 some code here();
+line 427 some code here();
+line 428 some code here();
+line 429 some code here();
+line 430 some code here();
+line 431 some code here();
+line 432 some code here();
+line 433 some code here();
+line 434 some code here();
+line 435 some code here();
+line 436 some code here();
+line 437 some code here();
+line 438 some code here();
+line 439 some code here();
+line 440 some code here();
+line 441 some code here();
+line 442 some code here();
+line 443 some code here();
+line 444 some code here();
+line 445 some code here();
+line 446 some code here();
+line 447 some code here();
+line 448 some code here();
+line 449 some code here();
+line 450 some code here();
+line 451 some code here();
+line 452 some code here();
+line 453 some code here();
+line 454 some code here();
+line 455 some code here();
+line 456 some code here();
+line 457 some code here();
+line 458 some code here();
+line 459 some code here();
+line 460 some code here();
+line 461 some code here();
+line 462 some code here();
+line 463 some code here();
+line 464 some code here();
+line 465 some code here();
+line 466 some code here();
+line 467 some code here();
+line 468 some code here();
+line 469 some code here();
+line 470 some code here();
+line 471 some code here();
+line 472 some code here();
+line 473 some code here();
+line 474 some code here();
+line 475 some code here();
+line 476 some code here();
+line 477 some code here();
+line 478 some code here();
+line 479 some code here();
+line 480 some code here();
+line 481 some code here();
+line 482 some code here();
+line 483 some code here();
+line 484 some code here();
+line 485 some code here();
+line 486 some code here();
+line 487 some code here();
+line 488 some code here();
+line 489 some code here();
+line 490 some code here();
+line 491 some code here();
+line 492 some code here();
+line 493 some code here();
+line 494 some code here();
+line 495 some code here();
+line 496 some code here();
+line 497 some code here();
+line 498 some code here();
+line 499 some code here();
+line 500 some code here();
+line 501 some code here();
+line 502 some code here();
+line 503 some code here();
+line 504 some code here();
+line 505 some code here();
+line 506 some code here();
+line 507 some code here();
+line 508 some code here();
+line 509 some code here();
+line 510 some code here();
+line 511 some code here();
+line 512 some code here();
+line 513 some code here();
+line 514 some code here();
+line 515 some code here();
+line 516 some code here();
+line 517 some code here();
+line 518 some code here();
+line 519 some code here();
+line 520 some code here();
+line 521 some code here();
+line 522 some code here();
+line 523 some code here();
+line 524 some code here();
+line 525 some code here();
+line 526 some code here();
+line 527 some code here();
+line 528 some code here();
+line 529 some code here();
+line 530 some code here();
+line 531 some code here();
+line 532 some code here();
+line 533 some code here();
+line 534 some code here();
+line 535 some code here();
+line 536 some code here();
+line 537 some code here();
+line 538 some code here();
+line 539 some code here();
+line 540 some code here();
+line 541 some code here();
+line 542 some code here();
+line 543 some code here();
+line 544 some code here();
+line 545 some code here();
+line 546 some code here();
+line 547 some code here();
+line 548 some code here();
+line 549 some code here();
+line 550 some code here();
+line 551 some code here();
+line 552 some code here();
+line 553 some code here();
+line 554 some code here();
+line 555 some code here();
+line 556 some code here();
+line 557 some code here();
+line 558 some code here();
+line 559 some code here();
+line 560 some code here();
+line 561 some code here();
+line 562 some code here();
+line 563 some code here();
+line 564 some code here();
+line 565 some code here();
+line 566 some code here();
+line 567 some code here();
+line 568 some code here();
+line 569 some code here();
+line 570 some code here();
+line 571 some code here();
+line 572 some code here();
+line 573 some code here();
+line 574 some code here();
+line 575 some code here();
+line 576 some code here();
+line 577 some code here();
+line 578 some code here();
+line 579 some code here();
+line 580 some code here();
+line 581 some code here();
+line 582 some code here();
+line 583 some code here();
+line 584 some code here();
+line 585 some code here();
+line 586 some code here();
+line 587 some code here();
+line 588 some code here();
+line 589 some code here();
+line 590 some code here();
+line 591 some code here();
+line 592 some code here();
+line 593 some code here();
+line 594 some code here();
+line 595 some code here();
+line 596 some code here();
+line 597 some code here();
+line 598 some code here();
+line 599 some code here();
+line 600 some code here();
+
+Do you want to create w.js?
+1. Yes
+2. Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session (shift+tab)
+3. No
+Select with numbers [1-3]. Then Enter to submit or Escape to cancel:
+tab to amend · esc to cancel[70G[1A]133;C]133;D]7501;state=idle:app=claude-code[1B[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[Gtool error: Write (w.js)
+Rejected write to  w.js
+line 1 some code here();
+line 2 some code here();
+line 3 some code here();
+line 4 some code here();
+line 5 some code here();
+line 6 some code here();
+line 7 some code here();
+line 8 some code here();
+line 9 some code here();
+line 10 some code here();
+… +590 lines (ctrl+o to expand)
+manual mode on
+$[2G[2K[1A[2K[Gctrl+c again to exit
+$[2G[2G  g[5G[5Go[6G[6G [7G[7GB[8G]7501;state=working:app=claude-code[2K[1A[2K[Gyou: go B
+Working…   ( running UserPromptSubmit hook )
+ctrl+c again to exit
+$[2G]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[GWorking…
+ctrl+c again to exit
+$[2G[2K[1A[2K[1A[2K[Gtool: Bash (cat <<EOF > b.txt
+row 1 some code here();…)
+Waiting…
+Working…   ( running PreToolUse hook )
+ctrl+c again to exit
+$[2G]7501;state=blocked:app=claude-code:kind=permission:msg=cGVybWlzc2lvbiBwcm9tcHQ=[2K[1A[2K[1A[2K[GWaiting for permission…
+ctrl+c again to exit
+$[2G[2K[1A[2K[Gmanual mode on  ·  esc to interrupt
+$[2G[2K[1A[2K[1A[2K[GPermission Required: Bash command
+> Long command
+> cat <<EOF > b.txt
+> row 1 some code here();
+> row 2 some code here();
+> row 3 some code here();
+> row 4 some code here();
+> row 5 some code here();
+> row 6 some code here();
+> row 7 some code here();
+> row 8 some code here();
+> row 9 some code here();
+> row 10 some code here();
+> row 11 some code here();
+> row 12 some code here();
+> row 13 some code here();
+> row 14 some code here();
+> row 15 some code here();
+> row 16 some code here();
+> row 17 some code here();
+> row 18 some code here();
+> row 19 some code here();
+> row 20 some code here();
+> row 21 some code here();
+> row 22 some code here();
+> row 23 some code here();
+> row 24 some code here();
+> row 25 some code here();
+> row 26 some code here();
+> row 27 some code here();
+> row 28 some code here();
+> row 29 some code here();
+> row 30 some code here();
+> row 31 some code here();
+> row 32 some code here();
+> row 33 some code here();
+> row 34 some code here();
+> row 35 some code here();
+> row 36 some code here();
+> row 37 some code here();
+> row 38 some code here();
+> row 39 some code here();
+> row 40 some code here();
+> row 41 some code here();
+> row 42 some code here();
+> row 43 some code here();
+> row 44 some code here();
+> row 45 some code here();
+> row 46 some code here();
+> row 47 some code here();
+> row 48 some code here();
+> row 49 some code here();
+> row 50 some code here();
+> row 51 some code here();
+> row 52 some code here();
+> row 53 some code here();
+> row 54 some code here();
+> row 55 some code here();
+> row 56 some code here();
+> row 57 some code here();
+> row 58 some code here();
+> row 59 some code here();
+> row 60 some code here();
+> row 61 some code here();
+> row 62 some code here();
+> row 63 some code here();
+> row 64 some code here();
+> row 65 some code here();
+> row 66 some code here();
+> row 67 some code here();
+> row 68 some code here();
+> row 69 some code here();
+> row 70 some code here();
+> row 71 some code here();
+> row 72 some code here();
+> row 73 some code here();
+> row 74 some code here();
+> row 75 some code here();
+> row 76 some code here();
+> row 77 some code here();
+> row 78 some code here();
+> row 79 some code here();
+> row 80 some code here();
+> row 81 some code here();
+> row 82 some code here();
+> row 83 some code here();
+> row 84 some code here();
+> row 85 some code here();
+> row 86 some code here();
+> row 87 some code here();
+> row 88 some code here();
+> row 89 some code here();
+> row 90 some code here();
+> row 91 some code here();
+> row 92 some code here();
+> row 93 some code here();
+> row 94 some code here();
+> row 95 some code here();
+> row 96 some code here();
+> row 97 some code here();
+> row 98 some code here();
+> row 99 some code here();
+> row 100 some code here();
+> row 101 some code here();
+> row 102 some code here();
+> row 103 some code here();
+> row 104 some code here();
+> row 105 some code here();
+> row 106 some code here();
+> row 107 some code here();
+> row 108 some code here();
+> row 109 some code here();
+> row 110 some code here();
+> row 111 some code here();
+> row 112 some code here();
+> row 113 some code here();
+> row 114 some code here();
+> row 115 some code here();
+> row 116 some code here();
+> row 117 some code here();
+> row 118 some code here();
+> row 119 some code here();
+> row 120 some code here();
+> row 121 some code here();
+> row 122 some code here();
+> row 123 some code here();
+> row 124 some code here();
+> row 125 some code here();
+> row 126 some code here();
+> row 127 some code here();
+> row 128 some code here();
+> row 129 some code here();
+> row 130 some code here();
+> row 131 some code here();
+> row 132 some code here();
+> row 133 some code here();
+> row 134 some code here();
+> row 135 some code here();
+> row 136 some code here();
+> row 137 some code here();
+> row 138 some code here();
+> row 139 some code here();
+> row 140 some code here();
+> row 141 some code here();
+> row 142 some code here();
+> row 143 some code here();
+> row 144 some code here();
+> row 145 some code here();
+> row 146 some code here();
+> row 147 some code here();
+> row 148 some code here();
+> row 149 some code here();
+> row 150 some code here();
+> row 151 some code here();
+> row 152 some code here();
+> row 153 some code here();
+> row 154 some code here();
+> row 155 some code here();
+> row 156 some code here();
+> row 157 some code here();
+> row 158 some code here();
+> row 159 some code here();
+> row 160 some code here();
+> row 161 some code here();
+> row 162 some code here();
+> row 163 some code here();
+> row 164 some code here();
+> row 165 some code here();
+> row 166 some code here();
+> row 167 some code here();
+> row 168 some code here();
+> row 169 some code here();
+> row 170 some code here();
+> row 171 some code here();
+> row 172 some code here();
+> row 173 some code here();
+> row 174 some code here();
+> row 175 some code here();
+> row 176 some code here();
+> row 177 some code here();
+> row 178 some code here();
+> row 179 some code here();
+> row 180 some code here();
+> row 181 some code here();
+> row 182 some code here();
+> row 183 some code here();
+> row 184 some code here();
+> row 185 some code here();
+> row 186 some code here();
+> row 187 some code here();
+> row 188 some code here();
+> row 189 some code here();
+> row 190 some code here();
+> row 191 some code here();
+> row 192 some code here();
+> row 193 some code here();
+> row 194 some code here();
+> row 195 some code here();
+> row 196 some code here();
+> row 197 some code here();
+> row 198 some code here();
+> row 199 some code here();
+> row 200 some code here();
+> row 201 some code here();
+> row 202 some code here();
+> row 203 some code here();
+> row 204 some code here();
+> row 205 some code here();
+> row 206 some code here();
+> row 207 some code here();
+> row 208 some code here();
+> row 209 some code here();
+> row 210 some code here();
+> row 211 some code here();
+> row 212 some code here();
+> row 213 some code here();
+> row 214 some code here();
+> row 215 some code here();
+> row 216 some code here();
+> row 217 some code here();
+> row 218 some code here();
+> row 219 some code here();
+> row 220 some code here();
+> row 221 some code here();
+> row 222 some code here();
+> row 223 some code here();
+> row 224 some code here();
+> row 225 some code here();
+> row 226 some code here();
+> row 227 some code here();
+> row 228 some code here();
+> row 229 some code here();
+> row 230 some code here();
+> row 231 some code here();
+> row 232 some code here();
+> row 233 some code here();
+> row 234 some code here();
+> row 235 some code here();
+> row 236 some code here();
+> row 237 some code here();
+> row 238 some code here();
+> row 239 some code here();
+> row 240 some code here();
+> row 241 some code here();
+> row 242 some code here();
+> row 243 some code here();
+> row 244 some code here();
+> row 245 some code here();
+> row 246 some code here();
+> row 247 some code here();
+> row 248 some code here();
+> row 249 some code here();
+> row 250 some code here();
+> row 251 some code here();
+> row 252 some code here();
+> row 253 some code here();
+> row 254 some code here();
+> row 255 some code here();
+> row 256 some code here();
+> row 257 some code here();
+> row 258 some code here();
+> row 259 some code here();
+> row 260 some code here();
+> row 261 some code here();
+> row 262 some code here();
+> row 263 some code here();
+> row 264 some code here();
+> row 265 some code here();
+> row 266 some code here();
+> row 267 some code here();
+> row 268 some code here();
+> row 269 some code here();
+> row 270 some code here();
+> row 271 some code here();
+> row 272 some code here();
+> row 273 some code here();
+> row 274 some code here();
+> row 275 some code here();
+> row 276 some code here();
+> row 277 some code here();
+> row 278 some code here();
+> row 279 some code here();
+> row 280 some code here();
+> row 281 some code here();
+> row 282 some code here();
+> row 283 some code here();
+> row 284 some code here();
+> row 285 some code here();
+> row 286 some code here();
+> row 287 some code here();
+> row 288 some code here();
+> row 289 some code here();
+> row 290 some code here();
+> row 291 some code here();
+> row 292 some code here();
+> row 293 some code here();
+> row 294 some code here();
+> row 295 some code here();
+> row 296 some code here();
+> row 297 some code here();
+> row 298 some code here();
+> row 299 some code here();
+> row 300 some code here();
+> row 301 some code here();
+> row 302 some code here();
+> row 303 some code here();
+> row 304 some code here();
+> row 305 some code here();
+> row 306 some code here();
+> row 307 some code here();
+> row 308 some code here();
+> row 309 some code here();
+> row 310 some code here();
+> row 311 some code here();
+> row 312 some code here();
+> row 313 some code here();
+> row 314 some code here();
+> row 315 some code here();
+> row 316 some code here();
+> row 317 some code here();
+> row 318 some code here();
+> row 319 some code here();
+> row 320 some code here();
+> row 321 some code here();
+> row 322 some code here();
+> row 323 some code here();
+> row 324 some code here();
+> row 325 some code here();
+> row 326 some code here();
+> row 327 some code here();
+> row 328 some code here();
+> row 329 some code here();
+> row 330 some code here();
+> row 331 some code here();
+> row 332 some code here();
+> row 333 some code here();
+> row 334 some code here();
+> row 335 some code here();
+> row 336 some code here();
+> row 337 some code here();
+> row 338 some code here();
+> row 339 some code here();
+> row 340 some code here();
+> row 341 some code here();
+> row 342 some code here();
+> row 343 some code here();
+> row 344 some code here();
+> row 345 some code here();
+> row 346 some code here();
+> row 347 some code here();
+> row 348 some code here();
+> row 349 some code here();
+> row 350 some code here();
+> row 351 some code here();
+> row 352 some code here();
+> row 353 some code here();
+> row 354 some code here();
+> row 355 some code here();
+> row 356 some code here();
+> row 357 some code here();
+> row 358 some code here();
+> row 359 some code here();
+> row 360 some code here();
+> row 361 some code here();
+> row 362 some code here();
+> row 363 some code here();
+> row 364 some code here();
+> row 365 some code here();
+> row 366 some code here();
+> row 367 some code here();
+> row 368 some code here();
+> row 369 some code here();
+> row 370 some code here();
+> row 371 some code here();
+> row 372 some code here();
+> row 373 some code here();
+> row 374 some code here();
+> row 375 some code here();
+> row 376 some code here();
+> row 377 some code here();
+> row 378 some code here();
+> row 379 some code here();
+> row 380 some code here();
+> row 381 some code here();
+> row 382 some code here();
+> row 383 some code here();
+> row 384 some code here();
+> row 385 some code here();
+> row 386 some code here();
+> row 387 some code here();
+> row 388 some code here();
+> row 389 some code here();
+> row 390 some code here();
+> row 391 some code here();
+> row 392 some code here();
+> row 393 some code here();
+> row 394 some code here();
+> row 395 some code here();
+> row 396 some code here();
+> row 397 some code here();
+> row 398 some code here();
+> row 399 some code here();
+> row 400 some code here();
+> row 401 some code here();
+> row 402 some code here();
+> row 403 some code here();
+> row 404 some code here();
+> row 405 some code here();
+> row 406 some code here();
+> row 407 some code here();
+> row 408 some code here();
+> row 409 some code here();
+> row 410 some code here();
+> row 411 some code here();
+> row 412 some code here();
+> row 413 some code here();
+> row 414 some code here();
+> row 415 some code here();
+> row 416 some code here();
+> row 417 some code here();
+> row 418 some code here();
+> row 419 some code here();
+> row 420 some code here();
+> row 421 some code here();
+> row 422 some code here();
+> row 423 some code here();
+> row 424 some code here();
+> row 425 some code here();
+> row 426 some code here();
+> row 427 some code here();
+> row 428 some code here();
+> row 429 some code here();
+> row 430 some code here();
+> row 431 some code here();
+> row 432 some code here();
+> row 433 some code here();
+> row 434 some code here();
+> row 435 some code here();
+> row 436 some code here();
+> row 437 some code here();
+> row 438 some code here();
+> row 439 some code here();
+> row 440 some code here();
+> row 441 some code here();
+> row 442 some code here();
+> row 443 some code here();
+> row 444 some code here();
+> row 445 some code here();
+> row 446 some code here();
+> row 447 some code here();
+> row 448 some code here();
+> row 449 some code here();
+> row 450 some code here();
+> row 451 some code here();
+> row 452 some code here();
+> row 453 some code here();
+> row 454 some code here();
+> row 455 some code here();
+> row 456 some code here();
+> row 457 some code here();
+> row 458 some code here();
+> row 459 some code here();
+> row 460 some code here();
+> row 461 some code here();
+> row 462 some code here();
+> row 463 some code here();
+> row 464 some code here();
+> row 465 some code here();
+> row 466 some code here();
+> row 467 some code here();
+> row 468 some code here();
+> row 469 some code here();
+> row 470 some code here();
+> row 471 some code here();
+> row 472 some code here();
+> row 473 some code here();
+> row 474 some code here();
+> row 475 some code here();
+> row 476 some code here();
+> row 477 some code here();
+> row 478 some code here();
+> row 479 some code here();
+> row 480 some code here();
+> row 481 some code here();
+> row 482 some code here();
+> row 483 some code here();
+> row 484 some code here();
+> row 485 some code here();
+> row 486 some code here();
+> row 487 some code here();
+> row 488 some code here();
+> row 489 some code here();
+> row 490 some code here();
+> row 491 some code here();
+> row 492 some code here();
+> row 493 some code here();
+> row 494 some code here();
+> row 495 some code here();
+> row 496 some code here();
+> row 497 some code here();
+> row 498 some code here();
+> row 499 some code here();
+> row 500 some code here();
+> row 501 some code here();
+> row 502 some code here();
+> row 503 some code here();
+> row 504 some code here();
+> row 505 some code here();
+> row 506 some code here();
+> row 507 some code here();
+> row 508 some code here();
+> row 509 some code here();
+> row 510 some code here();
+> row 511 some code here();
+> row 512 some code here();
+> row 513 some code here();
+> row 514 some code here();
+> row 515 some code here();
+> row 516 some code here();
+> row 517 some code here();
+> row 518 some code here();
+> row 519 some code here();
+> row 520 some code here();
+> row 521 some code here();
+> row 522 some code here();
+> row 523 some code here();
+> row 524 some code here();
+> row 525 some code here();
+> row 526 some code here();
+> row 527 some code here();
+> row 528 some code here();
+> row 529 some code here();
+> row 530 some code here();
+> row 531 some code here();
+> row 532 some code here();
+> row 533 some code here();
+> row 534 some code here();
+> row 535 some code here();
+> row 536 some code here();
+> row 537 some code here();
+> row 538 some code here();
+> row 539 some code here();
+> row 540 some code here();
+> row 541 some code here();
+> row 542 some code here();
+> row 543 some code here();
+> row 544 some code here();
+> row 545 some code here();
+> row 546 some code here();
+> row 547 some code here();
+> row 548 some code here();
+> row 549 some code here();
+> row 550 some code here();
+> row 551 some code here();
+> row 552 some code here();
+> row 553 some code here();
+> row 554 some code here();
+> row 555 some code here();
+> row 556 some code here();
+> row 557 some code here();
+> row 558 some code here();
+> row 559 some code here();
+> row 560 some code here();
+> row 561 some code here();
+> row 562 some code here();
+> row 563 some code here();
+> row 564 some code here();
+> row 565 some code here();
+> row 566 some code here();
+> row 567 some code here();
+> row 568 some code here();
+> row 569 some code here();
+> row 570 some code here();
+> row 571 some code here();
+> row 572 some code here();
+> row 573 some code here();
+> row 574 some code here();
+> row 575 some code here();
+> row 576 some code here();
+> row 577 some code here();
+> row 578 some code here();
+> row 579 some code here();
+> row 580 some code here();
+> row 581 some code here();
+> row 582 some code here();
+> row 583 some code here();
+> row 584 some code here();
+> row 585 some code here();
+> row 586 some code here();
+> row 587 some code here();
+> row 588 some code here();
+> row 589 some code here();
+> row 590 some code here();
+> row 591 some code here();
+> row 592 some code here();
+> row 593 some code here();
+> row 594 some code here();
+> row 595 some code here();
+> row 596 some code here();
+> row 597 some code here();
+> row 598 some code here();
+> row 599 some code here();
+> row 600 some code here();
+> EOF
+> Parser aborted (timeout, resource limit, or over-length)
+Do you want to proceed?
+1. Yes
+2. Yes, and switch to auto mode — · auto mode handles these prompts for you
+3. No
+Select with numbers [1-3]. Then Enter to submit or Escape to cancel:
+tab to amend · esc to cancel[70G[1A]133;C]133;D]7501;state=idle:app=claude-code[1B[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[Gtool error: Bash (cat <<EOF > b.txt
+row 1 some code here();…)
+Interrupted · What should Claude do instead?
+manual mode on
+$[2G[2K[1A[2K[Gctrl+c again to exit
+$[2G[2G  g[5G[5Go[6G[6G [7G[7GL[8G]7501;state=working:app=claude-code[2K[1A[2K[Gyou: go L
+Working…   ( running UserPromptSubmit hook )
+ctrl+c again to exit
+$[2G]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[GWorking…
+ctrl+c again to exit
+$[2G[2K[1A[2K[1A[2K[GWorking…   ( running Stop hook )
+ctrl+c again to exit
+$[2G[2K[1A[2K[1A[2K[Gclaude: - point 1
+Working…   ( running Stop hook )
+ctrl+c again to exit
+$[2G]133;C]133;D]7501;state=done:app=claude-code[2K[1A[2K[1A[2K[G- point 2
+- point 3
+- point 4
+- point 5
+- point 6
+- point 7
+- point 8
+- point 9
+- point 10
+- point 11
+- point 12
+- point 13
+- point 14
+- point 15
+- point 16
+- point 17
+- point 18
+- point 19
+- point 20
+- point 21
+- point 22
+- point 23
+- point 24
+- point 25
+- point 26
+- point 27
+- point 28
+- point 29
+- point 30
+- point 31
+- point 32
+- point 33
+- point 34
+- point 35
+- point 36
+- point 37
+- point 38
+- point 39
+- point 40
+- point 41
+- point 42
+- point 43
+- point 44
+- point 45
+- point 46
+- point 47
+- point 48
+- point 49
+- point 50
+- point 51
+- point 52
+- point 53
+- point 54
+- point 55
+- point 56
+- point 57
+- point 58
+- point 59
+- point 60
+- point 61
+- point 62
+- point 63
+- point 64
+- point 65
+- point 66
+- point 67
+- point 68
+- point 69
+- point 70
+- point 71
+- point 72
+- point 73
+- point 74
+- point 75
+- point 76
+- point 77
+- point 78
+- point 79
+- point 80
+- point 81
+- point 82
+- point 83
+- point 84
+- point 85
+- point 86
+- point 87
+- point 88
+- point 89
+- point 90
+- point 91
+- point 92
+- point 93
+- point 94
+- point 95
+- point 96
+- point 97
+- point 98
+- point 99
+- point 100
+- point 101
+- point 102
+- point 103
+- point 104
+- point 105
+- point 106
+- point 107
+- point 108
+- point 109
+- point 110
+- point 111
+- point 112
+- point 113
+- point 114
+- point 115
+- point 116
+- point 117
+- point 118
+- point 119
+- point 120
+- point 121
+- point 122
+- point 123
+- point 124
+- point 125
+- point 126
+- point 127
+- point 128
+- point 129
+- point 130
+- point 131
+- point 132
+- point 133
+- point 134
+- point 135
+- point 136
+- point 137
+- point 138
+- point 139
+- point 140
+- point 141
+- point 142
+- point 143
+- point 144
+- point 145
+- point 146
+- point 147
+- point 148
+- point 149
+- point 150
+- point 151
+- point 152
+- point 153
+- point 154
+- point 155
+- point 156
+- point 157
+- point 158
+- point 159
+- point 160
+- point 161
+- point 162
+- point 163
+- point 164
+- point 165
+- point 166
+- point 167
+- point 168
+- point 169
+- point 170
+- point 171
+- point 172
+- point 173
+- point 174
+- point 175
+- point 176
+- point 177
+- point 178
+- point 179
+- point 180
+- point 181
+- point 182
+- point 183
+- point 184
+- point 185
+- point 186
+- point 187
+- point 188
+- point 189
+- point 190
+- point 191
+- point 192
+- point 193
+- point 194
+- point 195
+- point 196
+- point 197
+- point 198
+- point 199
+- point 200
+- point 201
+- point 202
+- point 203
+- point 204
+- point 205
+- point 206
+- point 207
+- point 208
+- point 209
+- point 210
+- point 211
+- point 212
+- point 213
+- point 214
+- point 215
+- point 216
+- point 217
+- point 218
+- point 219
+- point 220
+- point 221
+- point 222
+- point 223
+- point 224
+- point 225
+- point 226
+- point 227
+- point 228
+- point 229
+- point 230
+- point 231
+- point 232
+- point 233
+- point 234
+- point 235
+- point 236
+- point 237
+- point 238
+- point 239
+- point 240
+- point 241
+- point 242
+- point 243
+- point 244
+- point 245
+- point 246
+- point 247
+- point 248
+- point 249
+- point 250
+- point 251
+- point 252
+- point 253
+- point 254
+- point 255
+- point 256
+- point 257
+- point 258
+- point 259
+- point 260
+- point 261
+- point 262
+- point 263
+- point 264
+- point 265
+- point 266
+- point 267
+- point 268
+- point 269
+- point 270
+- point 271
+- point 272
+- point 273
+- point 274
+- point 275
+- point 276
+- point 277
+- point 278
+- point 279
+- point 280
+- point 281
+- point 282
+- point 283
+- point 284
+- point 285
+- point 286
+- point 287
+- point 288
+- point 289
+- point 290
+- point 291
+- point 292
+- point 293
+- point 294
+- point 295
+- point 296
+- point 297
+- point 298
+- point 299
+- point 300
+- point 301
+- point 302
+- point 303
+- point 304
+- point 305
+- point 306
+- point 307
+- point 308
+- point 309
+- point 310
+- point 311
+- point 312
+- point 313
+- point 314
+- point 315
+- point 316
+- point 317
+- point 318
+- point 319
+- point 320
+- point 321
+- point 322
+- point 323
+- point 324
+- point 325
+- point 326
+- point 327
+- point 328
+- point 329
+- point 330
+- point 331
+- point 332
+- point 333
+- point 334
+- point 335
+- point 336
+- point 337
+- point 338
+- point 339
+- point 340
+- point 341
+- point 342
+- point 343
+- point 344
+- point 345
+- point 346
+- point 347
+- point 348
+- point 349
+- point 350
+- point 351
+- point 352
+- point 353
+- point 354
+- point 355
+- point 356
+- point 357
+- point 358
+- point 359
+- point 360
+- point 361
+- point 362
+- point 363
+- point 364
+- point 365
+- point 366
+- point 367
+- point 368
+- point 369
+- point 370
+- point 371
+- point 372
+- point 373
+- point 374
+- point 375
+- point 376
+- point 377
+- point 378
+- point 379
+- point 380
+- point 381
+- point 382
+- point 383
+- point 384
+- point 385
+- point 386
+- point 387
+- point 388
+- point 389
+- point 390
+- point 391
+- point 392
+- point 393
+- point 394
+- point 395
+- point 396
+- point 397
+- point 398
+- point 399
+- point 400
+- point 401
+- point 402
+- point 403
+- point 404
+- point 405
+- point 406
+- point 407
+- point 408
+- point 409
+- point 410
+- point 411
+- point 412
+- point 413
+- point 414
+- point 415
+- point 416
+- point 417
+- point 418
+- point 419
+- point 420
+- point 421
+- point 422
+- point 423
+- point 424
+- point 425
+- point 426
+- point 427
+- point 428
+- point 429
+- point 430
+- point 431
+- point 432
+- point 433
+- point 434
+- point 435
+- point 436
+- point 437
+- point 438
+- point 439
+- point 440
+- point 441
+- point 442
+- point 443
+- point 444
+- point 445
+- point 446
+- point 447
+- point 448
+- point 449
+- point 450
+- point 451
+- point 452
+- point 453
+- point 454
+- point 455
+- point 456
+- point 457
+- point 458
+- point 459
+- point 460
+- point 461
+- point 462
+- point 463
+- point 464
+- point 465
+- point 466
+- point 467
+- point 468
+- point 469
+- point 470
+- point 471
+- point 472
+- point 473
+- point 474
+- point 475
+- point 476
+- point 477
+- point 478
+- point 479
+- point 480
+- point 481
+- point 482
+- point 483
+- point 484
+- point 485
+- point 486
+- point 487
+- point 488
+- point 489
+- point 490
+- point 491
+- point 492
+- point 493
+- point 494
+- point 495
+- point 496
+- point 497
+- point 498
+- point 499
+- point 500
+- point 501
+- point 502
+- point 503
+- point 504
+- point 505
+- point 506
+- point 507
+- point 508
+- point 509
+- point 510
+- point 511
+- point 512
+- point 513
+- point 514
+- point 515
+- point 516
+- point 517
+- point 518
+- point 519
+- point 520
+- point 521
+- point 522
+- point 523
+- point 524
+- point 525
+- point 526
+- point 527
+- point 528
+- point 529
+- point 530
+- point 531
+- point 532
+- point 533
+- point 534
+- point 535
+- point 536
+- point 537
+- point 538
+- point 539
+- point 540
+- point 541
+- point 542
+- point 543
+- point 544
+- point 545
+- point 546
+- point 547
+- point 548
+- point 549
+- point 550
+- point 551
+- point 552
+- point 553
+- point 554
+- point 555
+- point 556
+- point 557
+- point 558
+- point 559
+- point 560
+- point 561
+- point 562
+- point 563
+- point 564
+- point 565
+- point 566
+- point 567
+- point 568
+- point 569
+- point 570
+- point 571
+- point 572
+- point 573
+- point 574
+- point 575
+- point 576
+- point 577
+- point 578
+- point 579
+- point 580
+- point 581
+- point 582
+- point 583
+- point 584
+- point 585
+- point 586
+- point 587
+- point 588
+- point 589
+- point 590
+- point 591
+- point 592
+- point 593
+- point 594
+- point 595
+- point 596
+- point 597
+- point 598
+- point 599
+- point 600
+- point 601
+- point 602
+- point 603
+- point 604
+- point 605
+- point 606
+- point 607
+- point 608
+- point 609
+- point 610
+- point 611
+- point 612
+- point 613
+- point 614
+- point 615
+- point 616
+- point 617
+- point 618
+- point 619
+- point 620
+- point 621
+- point 622
+- point 623
+- point 624
+- point 625
+- point 626
+- point 627
+- point 628
+- point 629
+- point 630
+- point 631
+- point 632
+- point 633
+- point 634
+- point 635
+- point 636
+- point 637
+- point 638
+- point 639
+- point 640
+- point 641
+- point 642
+- point 643
+- point 644
+- point 645
+- point 646
+- point 647
+- point 648
+- point 649
+- point 650
+- point 651
+- point 652
+- point 653
+- point 654
+- point 655
+- point 656
+- point 657
+- point 658
+- point 659
+- point 660
+- point 661
+- point 662
+- point 663
+- point 664
+- point 665
+- point 666
+- point 667
+- point 668
+- point 669
+- point 670
+- point 671
+- point 672
+- point 673
+- point 674
+- point 675
+- point 676
+- point 677
+- point 678
+- point 679
+- point 680
+- point 681
+- point 682
+- point 683
+- point 684
+- point 685
+- point 686
+- point 687
+- point 688
+- point 689
+- point 690
+- point 691
+- point 692
+- point 693
+- point 694
+- point 695
+- point 696
+- point 697
+- point 698
+- point 699
+- point 700
+Crunched for 0s · done 1:58 AM
+ctrl+c again to exit
+$[2G[2K[1A[2K[Gmanual mode on
+$[2G[2G  g[5G[5Go[6G[6G [7G[7GW[8G]7501;state=working:app=claude-code[2K[1A[2K[Gyou: go W
+Working…   ( running UserPromptSubmit hook )
+manual mode on  ·  esc to interrupt
+$[2G]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[GWorking…
+manual mode on  ·  esc to interrupt
+$[2G[2K[1A[2K[1A[2K[Gtool: Write (w.js)
+Working…   ( running PreToolUse hook )
+manual mode on  ·  esc to interrupt
+$[2G[2K[1A[2K[1A[2K[GWorking…
+manual mode on  ·  esc to interrupt
+$[2G]7501;state=blocked:app=claude-code:kind=permission:msg=YXBwcm92ZSBXcml0ZTogL21hZGUvd29ybGQvcHJvai93Lmpz[2K[1A[2K[1A[2K[GWaiting for permission…
+manual mode on  ·  esc to interrupt
+$[2G[2K[1A[2K[1A[2K[GPermission Required: Create file
+w.js
+line 1 some code here();
+line 2 some code here();
+line 3 some code here();
+line 4 some code here();
+line 5 some code here();
+line 6 some code here();
+line 7 some code here();
+line 8 some code here();
+line 9 some code here();
+line 10 some code here();
+line 11 some code here();
+line 12 some code here();
+line 13 some code here();
+line 14 some code here();
+line 15 some code here();
+line 16 some code here();
+line 17 some code here();
+line 18 some code here();
+line 19 some code here();
+line 20 some code here();
+line 21 some code here();
+line 22 some code here();
+line 23 some code here();
+line 24 some code here();
+line 25 some code here();
+line 26 some code here();
+line 27 some code here();
+line 28 some code here();
+line 29 some code here();
+line 30 some code here();
+line 31 some code here();
+line 32 some code here();
+line 33 some code here();
+line 34 some code here();
+line 35 some code here();
+line 36 some code here();
+line 37 some code here();
+line 38 some code here();
+line 39 some code here();
+line 40 some code here();
+line 41 some code here();
+line 42 some code here();
+line 43 some code here();
+line 44 some code here();
+line 45 some code here();
+line 46 some code here();
+line 47 some code here();
+line 48 some code here();
+line 49 some code here();
+line 50 some code here();
+line 51 some code here();
+line 52 some code here();
+line 53 some code here();
+line 54 some code here();
+line 55 some code here();
+line 56 some code here();
+line 57 some code here();
+line 58 some code here();
+line 59 some code here();
+line 60 some code here();
+line 61 some code here();
+line 62 some code here();
+line 63 some code here();
+line 64 some code here();
+line 65 some code here();
+line 66 some code here();
+line 67 some code here();
+line 68 some code here();
+line 69 some code here();
+line 70 some code here();
+line 71 some code here();
+line 72 some code here();
+line 73 some code here();
+line 74 some code here();
+line 75 some code here();
+line 76 some code here();
+line 77 some code here();
+line 78 some code here();
+line 79 some code here();
+line 80 some code here();
+line 81 some code here();
+line 82 some code here();
+line 83 some code here();
+line 84 some code here();
+line 85 some code here();
+line 86 some code here();
+line 87 some code here();
+line 88 some code here();
+line 89 some code here();
+line 90 some code here();
+line 91 some code here();
+line 92 some code here();
+line 93 some code here();
+line 94 some code here();
+line 95 some code here();
+line 96 some code here();
+line 97 some code here();
+line 98 some code here();
+line 99 some code here();
+line 100 some code here();
+line 101 some code here();
+line 102 some code here();
+line 103 some code here();
+line 104 some code here();
+line 105 some code here();
+line 106 some code here();
+line 107 some code here();
+line 108 some code here();
+line 109 some code here();
+line 110 some code here();
+line 111 some code here();
+line 112 some code here();
+line 113 some code here();
+line 114 some code here();
+line 115 some code here();
+line 116 some code here();
+line 117 some code here();
+line 118 some code here();
+line 119 some code here();
+line 120 some code here();
+line 121 some code here();
+line 122 some code here();
+line 123 some code here();
+line 124 some code here();
+line 125 some code here();
+line 126 some code here();
+line 127 some code here();
+line 128 some code here();
+line 129 some code here();
+line 130 some code here();
+line 131 some code here();
+line 132 some code here();
+line 133 some code here();
+line 134 some code here();
+line 135 some code here();
+line 136 some code here();
+line 137 some code here();
+line 138 some code here();
+line 139 some code here();
+line 140 some code here();
+line 141 some code here();
+line 142 some code here();
+line 143 some code here();
+line 144 some code here();
+line 145 some code here();
+line 146 some code here();
+line 147 some code here();
+line 148 some code here();
+line 149 some code here();
+line 150 some code here();
+line 151 some code here();
+line 152 some code here();
+line 153 some code here();
+line 154 some code here();
+line 155 some code here();
+line 156 some code here();
+line 157 some code here();
+line 158 some code here();
+line 159 some code here();
+line 160 some code here();
+line 161 some code here();
+line 162 some code here();
+line 163 some code here();
+line 164 some code here();
+line 165 some code here();
+line 166 some code here();
+line 167 some code here();
+line 168 some code here();
+line 169 some code here();
+line 170 some code here();
+line 171 some code here();
+line 172 some code here();
+line 173 some code here();
+line 174 some code here();
+line 175 some code here();
+line 176 some code here();
+line 177 some code here();
+line 178 some code here();
+line 179 some code here();
+line 180 some code here();
+line 181 some code here();
+line 182 some code here();
+line 183 some code here();
+line 184 some code here();
+line 185 some code here();
+line 186 some code here();
+line 187 some code here();
+line 188 some code here();
+line 189 some code here();
+line 190 some code here();
+line 191 some code here();
+line 192 some code here();
+line 193 some code here();
+line 194 some code here();
+line 195 some code here();
+line 196 some code here();
+line 197 some code here();
+line 198 some code here();
+line 199 some code here();
+line 200 some code here();
+line 201 some code here();
+line 202 some code here();
+line 203 some code here();
+line 204 some code here();
+line 205 some code here();
+line 206 some code here();
+line 207 some code here();
+line 208 some code here();
+line 209 some code here();
+line 210 some code here();
+line 211 some code here();
+line 212 some code here();
+line 213 some code here();
+line 214 some code here();
+line 215 some code here();
+line 216 some code here();
+line 217 some code here();
+line 218 some code here();
+line 219 some code here();
+line 220 some code here();
+line 221 some code here();
+line 222 some code here();
+line 223 some code here();
+line 224 some code here();
+line 225 some code here();
+line 226 some code here();
+line 227 some code here();
+line 228 some code here();
+line 229 some code here();
+line 230 some code here();
+line 231 some code here();
+line 232 some code here();
+line 233 some code here();
+line 234 some code here();
+line 235 some code here();
+line 236 some code here();
+line 237 some code here();
+line 238 some code here();
+line 239 some code here();
+line 240 some code here();
+line 241 some code here();
+line 242 some code here();
+line 243 some code here();
+line 244 some code here();
+line 245 some code here();
+line 246 some code here();
+line 247 some code here();
+line 248 some code here();
+line 249 some code here();
+line 250 some code here();
+line 251 some code here();
+line 252 some code here();
+line 253 some code here();
+line 254 some code here();
+line 255 some code here();
+line 256 some code here();
+line 257 some code here();
+line 258 some code here();
+line 259 some code here();
+line 260 some code here();
+line 261 some code here();
+line 262 some code here();
+line 263 some code here();
+line 264 some code here();
+line 265 some code here();
+line 266 some code here();
+line 267 some code here();
+line 268 some code here();
+line 269 some code here();
+line 270 some code here();
+line 271 some code here();
+line 272 some code here();
+line 273 some code here();
+line 274 some code here();
+line 275 some code here();
+line 276 some code here();
+line 277 some code here();
+line 278 some code here();
+line 279 some code here();
+line 280 some code here();
+line 281 some code here();
+line 282 some code here();
+line 283 some code here();
+line 284 some code here();
+line 285 some code here();
+line 286 some code here();
+line 287 some code here();
+line 288 some code here();
+line 289 some code here();
+line 290 some code here();
+line 291 some code here();
+line 292 some code here();
+line 293 some code here();
+line 294 some code here();
+line 295 some code here();
+line 296 some code here();
+line 297 some code here();
+line 298 some code here();
+line 299 some code here();
+line 300 some code here();
+line 301 some code here();
+line 302 some code here();
+line 303 some code here();
+line 304 some code here();
+line 305 some code here();
+line 306 some code here();
+line 307 some code here();
+line 308 some code here();
+line 309 some code here();
+line 310 some code here();
+line 311 some code here();
+line 312 some code here();
+line 313 some code here();
+line 314 some code here();
+line 315 some code here();
+line 316 some code here();
+line 317 some code here();
+line 318 some code here();
+line 319 some code here();
+line 320 some code here();
+line 321 some code here();
+line 322 some code here();
+line 323 some code here();
+line 324 some code here();
+line 325 some code here();
+line 326 some code here();
+line 327 some code here();
+line 328 some code here();
+line 329 some code here();
+line 330 some code here();
+line 331 some code here();
+line 332 some code here();
+line 333 some code here();
+line 334 some code here();
+line 335 some code here();
+line 336 some code here();
+line 337 some code here();
+line 338 some code here();
+line 339 some code here();
+line 340 some code here();
+line 341 some code here();
+line 342 some code here();
+line 343 some code here();
+line 344 some code here();
+line 345 some code here();
+line 346 some code here();
+line 347 some code here();
+line 348 some code here();
+line 349 some code here();
+line 350 some code here();
+line 351 some code here();
+line 352 some code here();
+line 353 some code here();
+line 354 some code here();
+line 355 some code here();
+line 356 some code here();
+line 357 some code here();
+line 358 some code here();
+line 359 some code here();
+line 360 some code here();
+line 361 some code here();
+line 362 some code here();
+line 363 some code here();
+line 364 some code here();
+line 365 some code here();
+line 366 some code here();
+line 367 some code here();
+line 368 some code here();
+line 369 some code here();
+line 370 some code here();
+line 371 some code here();
+line 372 some code here();
+line 373 some code here();
+line 374 some code here();
+line 375 some code here();
+line 376 some code here();
+line 377 some code here();
+line 378 some code here();
+line 379 some code here();
+line 380 some code here();
+line 381 some code here();
+line 382 some code here();
+line 383 some code here();
+line 384 some code here();
+line 385 some code here();
+line 386 some code here();
+line 387 some code here();
+line 388 some code here();
+line 389 some code here();
+line 390 some code here();
+line 391 some code here();
+line 392 some code here();
+line 393 some code here();
+line 394 some code here();
+line 395 some code here();
+line 396 some code here();
+line 397 some code here();
+line 398 some code here();
+line 399 some code here();
+line 400 some code here();
+line 401 some code here();
+line 402 some code here();
+line 403 some code here();
+line 404 some code here();
+line 405 some code here();
+line 406 some code here();
+line 407 some code here();
+line 408 some code here();
+line 409 some code here();
+line 410 some code here();
+line 411 some code here();
+line 412 some code here();
+line 413 some code here();
+line 414 some code here();
+line 415 some code here();
+line 416 some code here();
+line 417 some code here();
+line 418 some code here();
+line 419 some code here();
+line 420 some code here();
+line 421 some code here();
+line 422 some code here();
+line 423 some code here();
+line 424 some code here();
+line 425 some code here();
+line 426 some code here();
+line 427 some code here();
+line 428 some code here();
+line 429 some code here();
+line 430 some code here();
+line 431 some code here();
+line 432 some code here();
+line 433 some code here();
+line 434 some code here();
+line 435 some code here();
+line 436 some code here();
+line 437 some code here();
+line 438 some code here();
+line 439 some code here();
+line 440 some code here();
+line 441 some code here();
+line 442 some code here();
+line 443 some code here();
+line 444 some code here();
+line 445 some code here();
+line 446 some code here();
+line 447 some code here();
+line 448 some code here();
+line 449 some code here();
+line 450 some code here();
+line 451 some code here();
+line 452 some code here();
+line 453 some code here();
+line 454 some code here();
+line 455 some code here();
+line 456 some code here();
+line 457 some code here();
+line 458 some code here();
+line 459 some code here();
+line 460 some code here();
+line 461 some code here();
+line 462 some code here();
+line 463 some code here();
+line 464 some code here();
+line 465 some code here();
+line 466 some code here();
+line 467 some code here();
+line 468 some code here();
+line 469 some code here();
+line 470 some code here();
+line 471 some code here();
+line 472 some code here();
+line 473 some code here();
+line 474 some code here();
+line 475 some code here();
+line 476 some code here();
+line 477 some code here();
+line 478 some code here();
+line 479 some code here();
+line 480 some code here();
+line 481 some code here();
+line 482 some code here();
+line 483 some code here();
+line 484 some code here();
+line 485 some code here();
+line 486 some code here();
+line 487 some code here();
+line 488 some code here();
+line 489 some code here();
+line 490 some code here();
+line 491 some code here();
+line 492 some code here();
+line 493 some code here();
+line 494 some code here();
+line 495 some code here();
+line 496 some code here();
+line 497 some code here();
+line 498 some code here();
+line 499 some code here();
+line 500 some code here();
+line 501 some code here();
+line 502 some code here();
+line 503 some code here();
+line 504 some code here();
+line 505 some code here();
+line 506 some code here();
+line 507 some code here();
+line 508 some code here();
+line 509 some code here();
+line 510 some code here();
+line 511 some code here();
+line 512 some code here();
+line 513 some code here();
+line 514 some code here();
+line 515 some code here();
+line 516 some code here();
+line 517 some code here();
+line 518 some code here();
+line 519 some code here();
+line 520 some code here();
+line 521 some code here();
+line 522 some code here();
+line 523 some code here();
+line 524 some code here();
+line 525 some code here();
+line 526 some code here();
+line 527 some code here();
+line 528 some code here();
+line 529 some code here();
+line 530 some code here();
+line 531 some code here();
+line 532 some code here();
+line 533 some code here();
+line 534 some code here();
+line 535 some code here();
+line 536 some code here();
+line 537 some code here();
+line 538 some code here();
+line 539 some code here();
+line 540 some code here();
+line 541 some code here();
+line 542 some code here();
+line 543 some code here();
+line 544 some code here();
+line 545 some code here();
+line 546 some code here();
+line 547 some code here();
+line 548 some code here();
+line 549 some code here();
+line 550 some code here();
+line 551 some code here();
+line 552 some code here();
+line 553 some code here();
+line 554 some code here();
+line 555 some code here();
+line 556 some code here();
+line 557 some code here();
+line 558 some code here();
+line 559 some code here();
+line 560 some code here();
+line 561 some code here();
+line 562 some code here();
+line 563 some code here();
+line 564 some code here();
+line 565 some code here();
+line 566 some code here();
+line 567 some code here();
+line 568 some code here();
+line 569 some code here();
+line 570 some code here();
+line 571 some code here();
+line 572 some code here();
+line 573 some code here();
+line 574 some code here();
+line 575 some code here();
+line 576 some code here();
+line 577 some code here();
+line 578 some code here();
+line 579 some code here();
+line 580 some code here();
+line 581 some code here();
+line 582 some code here();
+line 583 some code here();
+line 584 some code here();
+line 585 some code here();
+line 586 some code here();
+line 587 some code here();
+line 588 some code here();
+line 589 some code here();
+line 590 some code here();
+line 591 some code here();
+line 592 some code here();
+line 593 some code here();
+line 594 some code here();
+line 595 some code here();
+line 596 some code here();
+line 597 some code here();
+line 598 some code here();
+line 599 some code here();
+line 600 some code here();
+
+Do you want to create w.js?
+1. Yes
+2. Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session (shift+tab)
+3. No
+Select with numbers [1-3]. Then Enter to submit or Escape to cancel:
+tab to amend · esc to cancel[70G[1A

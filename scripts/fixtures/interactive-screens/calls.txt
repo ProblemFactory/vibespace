@@ -1,0 +1,551 @@
+# calls · Claude Code 2.1.358, its plain form · 240 x 400 · recorded 2026-12-27; made-up names and folders; cut behind the last screen, where the bench ended it
+record idle
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {"permission_mode":"default","prompt":"go Y"}
+record busy
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+call PreToolUse {"tool_name":"Bash","tool_input":{"command":"touch tY.txt && echo ran-Y","description":"Make it"}}
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve Bash: touch tY.txt && echo ran-Y)
+call PermissionRequest {"tool_name":"Bash","tool_input":{"command":"touch tY.txt && echo ran-Y","description":"Make it"}}
+record waiting · permission prompt
+file user text
+file assistant tool_use
+screen dialog-Y cursor=69,15
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go Y
+|tool: Bash (touch tY.txt && echo ran-Y)
+|Waiting…
+|Permission Required: Bash command
+|> Make it
+|> touch tY.txt && echo ran-Y
+|Do you want to proceed?
+|1. Yes
+|2. Yes, and always allow access to /made/world/proj from this project
+|3. Yes, and switch to auto mode — · auto mode handles these prompts for you
+|4. No
+|Select with numbers [1-4]. Then Enter to submit or Escape to cancel:
+|tab to amend · esc to cancel
+word 7501 state=working:app=claude-code
+record busy
+call PostToolUse {"tool_name":"Bash"}
+file user tool_result
+call MessageDisplay {"delta":"fine"}
+file assistant text
+call Stop {"last_assistant_message":"fine"}
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+record idle
+file system stop_hook_summary
+file system turn_duration
+screen after-Y cursor=1,10
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go Y
+|tool: Bash (touch tY.txt && echo ran-Y)
+|ran-Y
+|claude: fine
+|Churned for 0s · done 2:11 AM
+|manual mode on
+|$
+word 7501 state=working:app=claude-code
+record busy
+call UserPromptSubmit {"permission_mode":"default","prompt":"go N"}
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+call PreToolUse {"tool_name":"Bash","tool_input":{"command":"touch tN.txt && echo ran-N","description":"Make it"}}
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve Bash: touch tN.txt && echo ran-N)
+call PermissionRequest {"tool_name":"Bash","tool_input":{"command":"touch tN.txt && echo ran-N","description":"Make it"}}
+record waiting · permission prompt
+file user text
+file assistant tool_use
+screen dialog-N cursor=69,20
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go Y
+|tool: Bash (touch tY.txt && echo ran-Y)
+|ran-Y
+|claude: fine
+|Churned for 0s · done 2:11 AM
+|you: go N
+|tool: Bash (touch tN.txt && echo ran-N)
+|Waiting…
+|Permission Required: Bash command
+|> Make it
+|> touch tN.txt && echo ran-N
+|Do you want to proceed?
+|1. Yes
+|2. Yes, and always allow access to /made/world/proj from this project
+|3. Yes, and switch to auto mode — · auto mode handles these prompts for you
+|4. No
+|Select with numbers [1-4]. Then Enter to submit or Escape to cancel:
+|tab to amend · esc to cancel
+end PermissionRequest by the program
+word 133 C
+word 133 D
+word 7501 state=idle:app=claude-code
+call Interrupt {"source":"user","reason":"permission_denied","via":"terminal"}
+record idle
+file user tool_result
+file user text
+screen after-N cursor=1,13
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go Y
+|tool: Bash (touch tY.txt && echo ran-Y)
+|ran-Y
+|claude: fine
+|Churned for 0s · done 2:11 AM
+|you: go N
+|tool error: Bash (touch tN.txt && echo ran-N)
+|Interrupted · What should Claude do instead?
+|manual mode on
+|$
+word 7501 state=working:app=claude-code
+record busy
+call UserPromptSubmit {"permission_mode":"default","prompt":"go E"}
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+call PreToolUse {"tool_name":"Bash","tool_input":{"command":"touch tE.txt && echo ran-E","description":"Make it"}}
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve Bash: touch tE.txt && echo ran-E)
+call PermissionRequest {"tool_name":"Bash","tool_input":{"command":"touch tE.txt && echo ran-E","description":"Make it"}}
+record waiting · permission prompt
+file user text
+file assistant tool_use
+screen dialog-E cursor=69,23
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go Y
+|tool: Bash (touch tY.txt && echo ran-Y)
+|ran-Y
+|claude: fine
+|Churned for 0s · done 2:11 AM
+|you: go N
+|tool error: Bash (touch tN.txt && echo ran-N)
+|Interrupted · What should Claude do instead?
+|you: go E
+|tool: Bash (touch tE.txt && echo ran-E)
+|Waiting…
+|Permission Required: Bash command
+|> Make it
+|> touch tE.txt && echo ran-E
+|Do you want to proceed?
+|1. Yes
+|2. Yes, and always allow access to /made/world/proj from this project
+|3. Yes, and switch to auto mode — · auto mode handles these prompts for you
+|4. No
+|Select with numbers [1-4]. Then Enter to submit or Escape to cancel:
+|tab to amend · esc to cancel
+end PermissionRequest by the program
+word 133 C
+word 133 D
+word 7501 state=idle:app=claude-code
+record idle
+call Interrupt {"source":"user","reason":"permission_denied","via":"terminal"}
+file user tool_result
+file user text
+screen after-E cursor=1,16
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go Y
+|tool: Bash (touch tY.txt && echo ran-Y)
+|ran-Y
+|claude: fine
+|Churned for 0s · done 2:11 AM
+|you: go N
+|tool error: Bash (touch tN.txt && echo ran-N)
+|Interrupted · What should Claude do instead?
+|you: go E
+|tool error: Bash (touch tE.txt && echo ran-E)
+|Interrupted · What should Claude do instead?
+|manual mode on
+|$
+word 7501 state=working:app=claude-code
+record busy
+call UserPromptSubmit {"permission_mode":"default","prompt":"go A"}
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+call PreToolUse {"tool_name":"Bash","tool_input":{"command":"touch tA.txt && echo ran-A","description":"Make it"}}
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve Bash: touch tA.txt && echo ran-A)
+call PermissionRequest {"tool_name":"Bash","tool_input":{"command":"touch tA.txt && echo ran-A","description":"Make it"}}
+record waiting · permission prompt
+file user text
+file assistant tool_use
+screen dialog-A cursor=69,26
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go Y
+|tool: Bash (touch tY.txt && echo ran-Y)
+|ran-Y
+|claude: fine
+|Churned for 0s · done 2:11 AM
+|you: go N
+|tool error: Bash (touch tN.txt && echo ran-N)
+|Interrupted · What should Claude do instead?
+|you: go E
+|tool error: Bash (touch tE.txt && echo ran-E)
+|Interrupted · What should Claude do instead?
+|you: go A
+|tool: Bash (touch tA.txt && echo ran-A)
+|Waiting…
+|Permission Required: Bash command
+|> Make it
+|> touch tA.txt && echo ran-A
+|Do you want to proceed?
+|1. Yes
+|2. Yes, and always allow access to /made/world/proj from this project
+|3. Yes, and switch to auto mode — · auto mode handles these prompts for you
+|4. No
+|Select with numbers [1-4]. Then Enter to submit or Escape to cancel:
+|tab to amend · esc to cancel
+word 7501 state=working:app=claude-code
+record busy
+call PostToolUse {"tool_name":"Bash"}
+file user tool_result
+file assistant text
+call MessageDisplay {"delta":"fine"}
+call Stop {"last_assistant_message":"fine"}
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+record idle
+file system stop_hook_summary
+file system turn_duration
+screen after-A cursor=1,22
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go Y
+|tool: Bash (touch tY.txt && echo ran-Y)
+|ran-Y
+|claude: fine
+|Churned for 0s · done 2:11 AM
+|you: go N
+|tool error: Bash (touch tN.txt && echo ran-N)
+|Interrupted · What should Claude do instead?
+|you: go E
+|tool error: Bash (touch tE.txt && echo ran-E)
+|Interrupted · What should Claude do instead?
+|you: go A
+|tool: Bash (touch tA.txt && echo ran-A)
+|ran-A
+|Allowed by PermissionRequest hook
+|claude: fine
+|Worked for 0s · done 2:11 AM
+|manual mode on
+|$
+word 7501 state=working:app=claude-code
+record busy
+call UserPromptSubmit {"permission_mode":"default","prompt":"go F"}
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+call PreToolUse {"tool_name":"Bash","tool_input":{"command":"touch tF.txt && echo ran-F","description":"Make it"}}
+call PermissionRequest {"tool_name":"Bash","tool_input":{"command":"touch tF.txt && echo ran-F","description":"Make it"}}
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve Bash: touch tF.txt && echo ran-F)
+record waiting · permission prompt
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(PermissionRequest hook failed: HTTP 401 from our-call PermissionRequest · approve Bash: touch tF.txt && echo ran-F)
+file user text
+file assistant tool_use
+screen dialog-F cursor=69,32
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go Y
+|tool: Bash (touch tY.txt && echo ran-Y)
+|ran-Y
+|claude: fine
+|Churned for 0s · done 2:11 AM
+|you: go N
+|tool error: Bash (touch tN.txt && echo ran-N)
+|Interrupted · What should Claude do instead?
+|you: go E
+|tool error: Bash (touch tE.txt && echo ran-E)
+|Interrupted · What should Claude do instead?
+|you: go A
+|tool: Bash (touch tA.txt && echo ran-A)
+|ran-A
+|Allowed by PermissionRequest hook
+|claude: fine
+|Worked for 0s · done 2:11 AM
+|you: go F
+|tool: Bash (touch tF.txt && echo ran-F)
+|Waiting…
+|Permission Required: Bash command
+|> Make it
+|> touch tF.txt && echo ran-F
+|Do you want to proceed?
+|1. Yes
+|2. Yes, and always allow access to /made/world/proj from this project
+|3. Yes, and switch to auto mode — · auto mode handles these prompts for you
+|4. No
+|Select with numbers [1-4]. Then Enter to submit or Escape to cancel:
+|tab to amend · esc to cancel
+word 7501 state=working:app=claude-code
+record busy
+call PostToolUse {"tool_name":"Bash"}
+file user tool_result
+file assistant text
+call MessageDisplay {"delta":"fine"}
+call Stop {"last_assistant_message":"fine"}
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+record idle
+file system stop_hook_summary
+file system turn_duration
+screen after-F cursor=1,27
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go Y
+|tool: Bash (touch tY.txt && echo ran-Y)
+|ran-Y
+|claude: fine
+|Churned for 0s · done 2:11 AM
+|you: go N
+|tool error: Bash (touch tN.txt && echo ran-N)
+|Interrupted · What should Claude do instead?
+|you: go E
+|tool error: Bash (touch tE.txt && echo ran-E)
+|Interrupted · What should Claude do instead?
+|you: go A
+|tool: Bash (touch tA.txt && echo ran-A)
+|ran-A
+|Allowed by PermissionRequest hook
+|claude: fine
+|Worked for 0s · done 2:11 AM
+|you: go F
+|tool: Bash (touch tF.txt && echo ran-F)
+|ran-F
+|claude: fine
+|Worked for 0s · done 2:11 AM
+|manual mode on
+|$
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {"permission_mode":"default","prompt":"go D"}
+record busy
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+call PreToolUse {"tool_name":"Bash","tool_input":{"command":"touch tD.txt && echo ran-D","description":"Make it"}}
+call PermissionRequest {"tool_name":"Bash","tool_input":{"command":"touch tD.txt && echo ran-D","description":"Make it"}}
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve Bash: touch tD.txt && echo ran-D)
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(PermissionRequest hook failed: socket hang up · approve Bash: touch tD.txt && echo ran-D)
+record waiting · permission prompt
+file user text
+file assistant tool_use
+screen dialog-D cursor=69,37
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go Y
+|tool: Bash (touch tY.txt && echo ran-Y)
+|ran-Y
+|claude: fine
+|Churned for 0s · done 2:11 AM
+|you: go N
+|tool error: Bash (touch tN.txt && echo ran-N)
+|Interrupted · What should Claude do instead?
+|you: go E
+|tool error: Bash (touch tE.txt && echo ran-E)
+|Interrupted · What should Claude do instead?
+|you: go A
+|tool: Bash (touch tA.txt && echo ran-A)
+|ran-A
+|Allowed by PermissionRequest hook
+|claude: fine
+|Worked for 0s · done 2:11 AM
+|you: go F
+|tool: Bash (touch tF.txt && echo ran-F)
+|ran-F
+|claude: fine
+|Worked for 0s · done 2:11 AM
+|you: go D
+|tool: Bash (touch tD.txt && echo ran-D)
+|Waiting…
+|Permission Required: Bash command
+|> Make it
+|> touch tD.txt && echo ran-D
+|Do you want to proceed?
+|1. Yes
+|2. Yes, and always allow access to /made/world/proj from this project
+|3. Yes, and switch to auto mode — · auto mode handles these prompts for you
+|4. No
+|Select with numbers [1-4]. Then Enter to submit or Escape to cancel:
+|tab to amend · esc to cancel
+word 7501 state=working:app=claude-code
+record busy
+call PostToolUse {"tool_name":"Bash"}
+file user tool_result
+file assistant text
+call MessageDisplay {"delta":"fine"}
+call Stop {"last_assistant_message":"fine"}
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+record idle
+file system stop_hook_summary
+file system turn_duration
+screen after-D cursor=1,32
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go Y
+|tool: Bash (touch tY.txt && echo ran-Y)
+|ran-Y
+|claude: fine
+|Churned for 0s · done 2:11 AM
+|you: go N
+|tool error: Bash (touch tN.txt && echo ran-N)
+|Interrupted · What should Claude do instead?
+|you: go E
+|tool error: Bash (touch tE.txt && echo ran-E)
+|Interrupted · What should Claude do instead?
+|you: go A
+|tool: Bash (touch tA.txt && echo ran-A)
+|ran-A
+|Allowed by PermissionRequest hook
+|claude: fine
+|Worked for 0s · done 2:11 AM
+|you: go F
+|tool: Bash (touch tF.txt && echo ran-F)
+|ran-F
+|claude: fine
+|Worked for 0s · done 2:11 AM
+|you: go D
+|tool: Bash (touch tD.txt && echo ran-D)
+|ran-D
+|claude: fine
+|Cooked for 0s · done 2:11 AM
+|manual mode on
+|$
+word 7501 state=working:app=claude-code
+record busy
+call UserPromptSubmit {"permission_mode":"default","prompt":"go O"}
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+call PreToolUse {"tool_name":"Bash","tool_input":{"command":"touch tO.txt && echo ran-O","description":"Make it"}}
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve Bash: touch tO.txt && echo ran-O)
+call PermissionRequest {"tool_name":"Bash","tool_input":{"command":"touch tO.txt && echo ran-O","description":"Make it"}}
+record waiting · permission prompt
+file user text
+file assistant tool_use
+screen dialog-O cursor=69,42
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go Y
+|tool: Bash (touch tY.txt && echo ran-Y)
+|ran-Y
+|claude: fine
+|Churned for 0s · done 2:11 AM
+|you: go N
+|tool error: Bash (touch tN.txt && echo ran-N)
+|Interrupted · What should Claude do instead?
+|you: go E
+|tool error: Bash (touch tE.txt && echo ran-E)
+|Interrupted · What should Claude do instead?
+|you: go A
+|tool: Bash (touch tA.txt && echo ran-A)
+|ran-A
+|Allowed by PermissionRequest hook
+|claude: fine
+|Worked for 0s · done 2:11 AM
+|you: go F
+|tool: Bash (touch tF.txt && echo ran-F)
+|ran-F
+|claude: fine
+|Worked for 0s · done 2:11 AM
+|you: go D
+|tool: Bash (touch tD.txt && echo ran-D)
+|ran-D
+|claude: fine
+|Cooked for 0s · done 2:11 AM
+|you: go O
+|tool: Bash (touch tO.txt && echo ran-O)
+|Waiting…
+|Permission Required: Bash command
+|> Make it
+|> touch tO.txt && echo ran-O
+|Do you want to proceed?
+|1. Yes
+|2. Yes, and always allow access to /made/world/proj from this project
+|3. Yes, and switch to auto mode — · auto mode handles these prompts for you
+|4. No
+|Select with numbers [1-4]. Then Enter to submit or Escape to cancel:
+|tab to amend · esc to cancel
+word 7501 state=working:app=claude-code
+record busy
+call PostToolUse {"tool_name":"Bash"}
+call MessageDisplay {"delta":"fine"}
+call Stop {"last_assistant_message":"fine"}
+file user tool_result
+file assistant text
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+record idle
+file system stop_hook_summary
+file system turn_duration
+screen after-O cursor=1,37
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go Y
+|tool: Bash (touch tY.txt && echo ran-Y)
+|ran-Y
+|claude: fine
+|Churned for 0s · done 2:11 AM
+|you: go N
+|tool error: Bash (touch tN.txt && echo ran-N)
+|Interrupted · What should Claude do instead?
+|you: go E
+|tool error: Bash (touch tE.txt && echo ran-E)
+|Interrupted · What should Claude do instead?
+|you: go A
+|tool: Bash (touch tA.txt && echo ran-A)
+|ran-A
+|Allowed by PermissionRequest hook
+|claude: fine
+|Worked for 0s · done 2:11 AM
+|you: go F
+|tool: Bash (touch tF.txt && echo ran-F)
+|ran-F
+|claude: fine
+|Worked for 0s · done 2:11 AM
+|you: go D
+|tool: Bash (touch tD.txt && echo ran-D)
+|ran-D
+|claude: fine
+|Cooked for 0s · done 2:11 AM
+|you: go O
+|tool: Bash (touch tO.txt && echo ran-O)
+|ran-O
+|claude: fine
+|Crunched for 0s · done 2:11 AM
+|manual mode on
+|$

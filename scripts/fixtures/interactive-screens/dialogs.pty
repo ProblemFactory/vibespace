@@ -1,0 +1,82 @@
+[Screen Reader Mode: on via env]
+7[r8[?25h[?2004h[?2031h[?1004h]0;Claude CodeClaude Code v2.1.358
+Sonnet 5.6 · API Usage Billing
+/made/world/proj
+manual mode on
+effort: medium · /effort
+$[2G]0;✳ Claude Code[>0q[?u]7501;?[c]7501;state=idle:app=claude-code]0;Claude Code[2G  m[5G[5Gak[7G[7Ge[8G[8G [9G[9Ga[10G[10G [11G[11Gf[12G[12Gi[13G[13Gl[14G[14Ge[15G]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[Gyou: make a file
+Working…   ( running UserPromptSubmit hook )
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[1A[2K[GWorking…
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G]0;A made title[3A[9G   ( running PreToolUse hook )[2G[3B[2K[1A[2K[1A[2K[1A[2K[Gtool: Bash (touch made.txt && echo done)
+Waiting…
+Working…   ( running PreToolUse hook )
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[Gclaude: I will write a file.
+tool: Bash (touch made.txt && echo done)
+Waiting…
+Working…   ( running PreToolUse hook )
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G]7501;state=blocked:app=claude-code:kind=permission:msg=YXBwcm92ZSBCYXNoOiB0b3VjaCBtYWRlLnR4dCAmJiBlY2hvIGRvbmU=[2K[1A[2K[1A[2K[1A[2K[GWaiting for permission…
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[1A[2K[GPermission Required: Bash command
+> Make a file
+> touch made.txt && echo done
+Do you want to proceed?
+1. Yes
+2. Yes, and always allow access to /made/world/proj from this project
+3. Yes, and switch to auto mode — · auto mode handles these prompts for you
+4. No
+Select with numbers [1-4]. Then Enter to submit or Escape to cancel:
+tab to amend · esc to cancel[70G[1A[69G 1[71G]7501;state=working:app=claude-code[1B[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[GRunning…
+Working…
+manual mode on  ·  esc to interrupt
+$[2G[2A[9G   ( running PostToolUse hook )[2G[2B[2K[1A[2K[1A[2K[1A[2K[GWaiting…
+Working…
+manual mode on  ·  esc to interrupt
+$[2G[2K[1A[2K[1A[2K[1A[2K[Gdone
+Working…   ( running PreToolUse hook )
+manual mode on  ·  esc to interrupt
+$[2G]7501;state=blocked:app=claude-code:kind=question:msg=YW5zd2VyOiBXaGljaCBjb2xvdXIgZG8geW91IGxpa2U/IChSZWQgwrcgQmx1ZSk=[2K[1A[2K[1A[2K[GQuestions: Colour, Fruits
+> Which colour do you like?
+1. Red — like fire
+2. Blue — like the sea
+3. Other
+Select with numbers [1-3]. Then Enter to submit or Escape to cancel:[70G[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[Gclaude: The file is made. Now a question.
+Questions: Colour, Fruits
+> Which colour do you like?
+1. Red — like fire
+2. Blue — like the sea
+3. Other
+Select with numbers [1-3]. Then Enter to submit or Escape to cancel:[70G[69G 2[71G[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[GQuestions: Colour (answered), Fruits
+> Which fruits?
+1. Apple — round
+2. Pear — not round
+3. Fig — small
+4. Other
+Select with numbers [1-4] (comma- or space-separated for several). Then Enter to Next or Escape to cancel: [108G[108G1[109G[109G,[110G[110G3[111G[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[GQuestions: Colour (answered), Fruits (answered)
+> Which fruits?
+1. (selected) Apple — round
+2. Pear — not round
+3. (selected) Fig — small
+4. Other
+Select with numbers [1-4] (comma- or space-separated for several). Then Enter to Next, bare Enter for defaults, or Escape to cancel: [134G[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[GColour: Blue
+Fruits: Apple, Fig
+y. Submit answers
+n. Cancel
+Enter y/n:
+esc to cancel[12G[1A[1B[2K[1A[2K[GAnswer y or n.
+Enter y/n:
+esc to cancel[12G[1A[1B[2K[1A[2K[1A[2K[GEnter y/n: 1
+esc to cancel[13G[1A[1B[2K[1A[2K[GAnswer y or n.
+Enter y/n:
+esc to cancel[12G[1A(B[?2004h[1B[2K[1A[2K[1A[2K[GEnter y/n: 1
+esc to cancel[13G[1A[1B[2K[1A[2K[GAnswer y or n.
+Enter y/n:
+esc to cancel[12G[1A

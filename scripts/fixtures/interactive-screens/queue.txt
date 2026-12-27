@@ -1,0 +1,107 @@
+# queue · Claude Code 2.1.358, its plain form · 240 x 400 · recorded 2026-12-27; made-up names and folders
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+word 7501 state=working:app=claude-code
+record busy
+call UserPromptSubmit {"permission_mode":"default","prompt":"first"}
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+file user text
+screen mid-box cursor=24,8
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: first
+|Working…
+|manual mode on
+|effort: medium · /effort
+|$  second, in the middle
+call UserPromptSubmit {"permission_mode":"default","prompt":"second, in the middle"}
+file queue-operation enqueue
+screen mid-queued cursor=1,10
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: first
+|you: second, in the middle
+|Queued  ·  ctrl+x ctrl+s to send now
+|Working…
+|manual mode on  ·  esc to interrupt
+|effort: medium · /effort
+|$
+call MessageDisplay {"delta":"One. Two.\nThree."}
+call Stop {"last_assistant_message":"One. Two.\nThree."}
+word 133 C
+word 133 D
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+file assistant text
+file queue-operation dequeue
+file system stop_hook_summary
+file system turn_duration
+file user text
+screen before-esc cursor=1,12
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: first
+|claude: One. Two.
+|Three.
+|Sautéed for 3s · done 1:24 AM
+|you: second, in the middle
+|Working…
+|manual mode on  ·  esc to interrupt
+|effort: medium · /effort
+|$
+word 133 C
+word 133 D
+word 7501 state=idle:app=claude-code
+record idle
+call Interrupt {"source":"user","reason":"stop","via":"terminal"}
+screen after-esc cursor=24,10
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: first
+|claude: One. Two.
+|Three.
+|Sautéed for 3s · done 1:24 AM
+|manual mode on
+|effort: medium · /effort
+|$  second, in the middle
+word 7501 state=working:app=claude-code
+record busy
+call UserPromptSubmit {"permission_mode":"default","prompt":"by the sending key"}
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+file user text
+call MessageDisplay {"delta":"ok 3"}
+call Stop {"last_assistant_message":"ok 3"}
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+record idle
+file assistant text
+file system stop_hook_summary
+file system turn_duration
+screen cxcs cursor=1,13
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: first
+|claude: One. Two.
+|Three.
+|Sautéed for 3s · done 1:24 AM
+|you: by the sending key
+|claude: ok 3
+|Cogitated for 0s · done 1:24 AM
+|manual mode on
+|effort: medium · /effort
+|$
+exit {"exitCode":0,"signal":9}

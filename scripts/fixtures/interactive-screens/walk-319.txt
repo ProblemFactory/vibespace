@@ -1,0 +1,202 @@
+# walk-319 · Claude Code 2.1.319, its plain form · 240 x 400 · recorded 2026-12-27; made-up names and folders
+call SessionStart {"source":"startup"}
+record idle
+word 7501 state=idle:app=claude-code
+verdict OK start: our calls come
+verdict OK form line
+verdict OK box row
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {"permission_mode":"default","prompt":"go yes"}
+word 133 A;redraw=0
+record busy
+word 7501 state=working:app=claude-code
+call PreToolUse {"tool_name":"Bash","tool_input":{"command":"touch y.txt && echo ran-yes","description":"Make it"}}
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve Bash: touch y.txt && echo ran-yes)
+file user text
+file assistant tool_use
+call PermissionRequest {"tool_name":"Bash","tool_input":{"command":"touch y.txt && echo ran-yes","description":"Make it"},"permission_suggestions":[{"type":"addDirectories","directories":["/made/world/proj"],"destination":"session"},{"type":"setMode","mode":"acceptEdits","destination":"session"}]}
+record waiting · permission prompt
+verdict OK permission: the dialog stands beside the held call
+word 7501 state=working:app=claude-code
+record busy
+verdict OK permission: yes by the call
+call Stop {"last_assistant_message":"fine"}
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+record idle
+file user tool_result
+file assistant text
+file system stop_hook_summary
+file system turn_duration
+word 7501 state=working:app=claude-code
+record busy
+call UserPromptSubmit {"permission_mode":"default","prompt":"go no"}
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+call PreToolUse {"tool_name":"Bash","tool_input":{"command":"touch n.txt && echo ran-no","description":"Make it"}}
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve Bash: touch n.txt && echo ran-no)
+file user text
+file assistant tool_use
+call PermissionRequest {"tool_name":"Bash","tool_input":{"command":"touch n.txt && echo ran-no","description":"Make it"},"permission_suggestions":[{"type":"addDirectories","directories":["/made/world/proj"],"destination":"session"},{"type":"setMode","mode":"acceptEdits","destination":"session"}]}
+record waiting · permission prompt
+word 7501 state=working:app=claude-code
+record busy
+verdict OK permission: no with words by the call
+call Stop {"last_assistant_message":"fine"}
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+record idle
+file user tool_result
+file assistant text
+file system stop_hook_summary
+file system turn_duration
+word 7501 state=working:app=claude-code
+record busy
+call UserPromptSubmit {"permission_mode":"default","prompt":"go keys"}
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+call PreToolUse {"tool_name":"Bash","tool_input":{"command":"touch k.txt && echo ran-keys","description":"Make it"}}
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve Bash: touch k.txt && echo ran-keys)
+record waiting · permission prompt
+file user text
+file assistant tool_use
+call PermissionRequest {"tool_name":"Bash","tool_input":{"command":"touch k.txt && echo ran-keys","description":"Make it"},"permission_suggestions":[{"type":"addDirectories","directories":["/made/world/proj"],"destination":"session"},{"type":"setMode","mode":"acceptEdits","destination":"session"}]}
+verdict OK sending keys do nothing in a dialog
+verdict OK number is read back before Enter
+word 7501 state=working:app=claude-code
+record busy
+verdict OK permission: number and Enter
+call Stop {"last_assistant_message":"fine"}
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+record idle
+file user tool_result
+file assistant text
+file system stop_hook_summary
+file system turn_duration
+word 7501 state=working:app=claude-code
+record busy
+call UserPromptSubmit {"permission_mode":"default","prompt":"go ask"}
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+call PreToolUse {"tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":"Which one?","header":"Colour","options":[{"label":"Red","description":"fire"},{"label":"Blue","description":"sea"}],"multiSelect":false}]}}
+word 7501 state=blocked:app=claude-code:kind=question:msg=(answer: Which one? (Red · Blue))
+record waiting · input needed
+file user text
+file assistant tool_use
+call PermissionRequest {"tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":"Which one?","header":"Colour","options":[{"label":"Red","description":"fire"},{"label":"Blue","description":"sea"}],"multiSelect":false}]}}
+word 7501 state=working:app=claude-code
+record busy
+call Stop {"last_assistant_message":"fine"}
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+record idle
+file user tool_result
+file assistant text
+file system stop_hook_summary
+file system turn_duration
+verdict OK question by PermissionRequest
+word 7501 state=working:app=claude-code
+record busy
+call UserPromptSubmit {"permission_mode":"default","prompt":"go plan"}
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+call PreToolUse {"tool_name":"EnterPlanMode","tool_input":{}}
+file user text
+file assistant tool_use
+file user tool_result
+call PreToolUse {"tool_name":"Write","tool_input":{"file_path":"/made/world/cfg/plans/quiet-walking-teapot.md","content":"# The plan\n\n1. do\n"}}
+file assistant tool_use
+file user tool_result
+call PreToolUse {"tool_name":"ExitPlanMode","tool_input":{"plan":"# The plan\n\n1. do\n","planFilePath":"/made/world/cfg/plans/quiet-walking-teapot.md"}}
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve plan)
+record waiting · permission prompt
+call PermissionRequest {"tool_name":"ExitPlanMode","tool_input":{"plan":"# The plan\n\n1. do\n","planFilePath":"/made/world/cfg/plans/quiet-walking-teapot.md"}}
+file assistant tool_use
+word 7501 state=working:app=claude-code
+verdict OK plan by the call
+record busy
+call Stop {"last_assistant_message":"fine"}
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+record idle
+file user tool_result
+file assistant text
+file system stop_hook_summary
+file system turn_duration
+verdict OK mode after the plan is the named one
+word 7501 state=working:app=claude-code
+record busy
+call UserPromptSubmit {"permission_mode":"default","prompt":"go slow"}
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+file user text
+call UserPromptSubmit {"permission_mode":"default","prompt":"second words"}
+file queue-operation enqueue
+verdict RED in a turn Ctrl+X Enter queues
+call Stop {"last_assistant_message":"one two three four"}
+word 133 C
+word 133 D
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+verdict OK the queued one is asked after the turn
+call Stop {"last_assistant_message":"fine"}
+file assistant text
+file queue-operation dequeue
+file system stop_hook_summary
+file system turn_duration
+file user text
+file assistant text
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+record idle
+file system stop_hook_summary
+file system turn_duration
+word 7501 state=working:app=claude-code
+record busy
+call UserPromptSubmit {"permission_mode":"default","prompt":"first line of it\n  a second, (b) \"c\" <d>\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx end"}
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+verdict OK text letter for letter, unmarked, sent by Ctrl+X Ctrl+S
+call Stop {"last_assistant_message":"fine"}
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+record idle
+file user text
+file assistant text
+file system stop_hook_summary
+file system turn_duration
+word 7501 state=working:app=claude-code
+record busy
+call UserPromptSubmit {"permission_mode":"default","prompt":"go stop"}
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+file user text
+word 133 C
+word 133 D
+word 7501 state=idle:app=claude-code
+record idle
+verdict RED Stop: the Interrupt call
+verdict OK the record says idle after it
+word 7501 state=working:app=claude-code
+record busy
+call SessionEnd {"reason":"clear"}
+word 133 A;redraw=0
+word 133 C
+word 133 D
+word 7501 state=idle:app=claude-code
+record idle
+call SessionStart {"source":"clear"}
+verdict OK /clear: SessionStart with a new id
+file user text
+file system local_command
+verdict OK /model is a numbered list
+record waiting · dialog open
+exit {"exitCode":0,"signal":9}

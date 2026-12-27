@@ -1,0 +1,108 @@
+# start · Claude Code 2.1.358, its plain form · 240 x 400 · recorded 2026-12-27; made-up names and folders
+word 7501 state=idle:app=claude-code
+record idle
+call SessionStart {"source":"startup"}
+word 7501 state=working:app=claude-code
+record busy
+call UserPromptSubmit {"permission_mode":"acceptEdits","prompt":"go"}
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+file user text
+call MessageDisplay {"delta":"# Head\n\nWords **strong** and `code`.\n\n```js\nconst a = \"one\"; // two\n```\n\n| h1 | h2 |\n|---|---|\n| a | b |\n"}
+call PreToolUse {"tool_name":"Write","tool_input":{"file_path":"/made/world/proj/a.js","content":"const a = 1;\nfunction f() { return \"x\"; }\n"}}
+file assistant thinking
+file assistant text
+file assistant tool_use
+call PostToolUse {"tool_name":"Write"}
+call PreToolUse {"tool_name":"Edit","tool_input":{"file_path":"/made/world/proj/a.js","old_string":"const a = 1;","new_string":"const a = 2; // changed","replace_all":false}}
+call PostToolUse {"tool_name":"Edit"}
+file user tool_result
+file assistant tool_use
+file user tool_result
+screen work cursor=1,24
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go
+|Thought for 1s (ctrl+o to expand)
+|claude: heading level 1: Head
+|
+|Words strong and code.
+|
+|const a = "one"; // two
+|h1: a. h2: b.
+|tool: Write (a.js)
+|Wrote 2 lines to a.js
+| 1 const a = 1;
+| 2 function f() { return "x"; }
+|tool: Update (a.js)
+|Added 1 line, removed 1 line
+| 1 - const a = 1;
+| 1 + const a = 2; // changed
+| 2   function f() { return "x"; }
+|Perambulating…
+|accept edits on (shift+tab to cycle)  ·  esc to interrupt
+|effort: medium · /effort
+|$
+screen work-later cursor=1,23
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go
+|Thought for 1s (ctrl+o to expand)
+|claude: heading level 1: Head
+|
+|Words strong and code.
+|
+|const a = "one"; // two
+|h1: a. h2: b.
+|tool: Write (a.js)
+|Wrote 2 lines to a.js
+| 1 const a = 1;
+| 2 function f() { return "x"; }
+|tool: Update (a.js)
+|Added 1 line, removed 1 line
+| 1 - const a = 1;
+| 1 + const a = 2; // changed
+| 2   function f() { return "x"; }
+|Perambulating…
+|accept edits on (shift+tab to cycle)  ·  esc to interrupt
+|$
+call Stop {"last_assistant_message":"late"}
+call MessageDisplay {"delta":"late"}
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+record idle
+file assistant text
+file system stop_hook_summary
+file system turn_duration
+screen end cursor=1,24
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go
+|Thought for 1s (ctrl+o to expand)
+|claude: heading level 1: Head
+|
+|Words strong and code.
+|
+|const a = "one"; // two
+|h1: a. h2: b.
+|tool: Write (a.js)
+|Wrote 2 lines to a.js
+| 1 const a = 1;
+| 2 function f() { return "x"; }
+|tool: Update (a.js)
+|Added 1 line, removed 1 line
+| 1 - const a = 1;
+| 1 + const a = 2; // changed
+| 2   function f() { return "x"; }
+|claude: late
+|Cogitated for 12s · done 2:11 AM
+|accept edits on (shift+tab to cycle)
+|$
+exit {"exitCode":0,"signal":9}
