@@ -2151,15 +2151,16 @@ class WindowManager {
   _placeSays(win) {
     if (!win) return;
     const own = win.titleBar.querySelector(':scope > .win-says'), says = win._says, chained = !!win._tabChain;
+    const put = (box, name) => (box?.querySelector(':scope > .win-auth-badge') || box?.querySelector(':scope > ' + name))?.insertAdjacentElement('afterend', saysMark(says));   // behind the billing chip, whichever of the two came first
     if (chained) {
       own?.remove();
       const tab = this.windows.get(win._tabChain.tabs[0])?.titleBar.querySelector(`.tab-item[data-win-id="${win.id}"]`);
-      const had = tab?.querySelector(':scope > .win-says'); had?.remove(); if (says) tab?.querySelector(':scope > .tab-label')?.insertAdjacentElement('afterend', saysMark(says));
+      const had = tab?.querySelector(':scope > .win-says'); had?.remove(); if (says) put(tab, '.tab-label');
       if (!had !== !says) this._fitChipsSoon(win);   // (a dot more, or less, beside its label)
       return;
     }
     if (!says && !own) return;
-    if (!says) own.remove(); else if (own) own.replaceWith(saysMark(says)); else win.titleSpan.insertAdjacentElement('afterend', saysMark(says));
+    if (!says) own.remove(); else if (own) own.replaceWith(saysMark(says)); else put(win.titleBar, '.window-title');
     this._fitChipsSoon(win); // the title and the billing chip share what is left
   }
 

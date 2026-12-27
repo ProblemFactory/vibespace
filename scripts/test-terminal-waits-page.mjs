@@ -7,10 +7,11 @@
 // file for each folder it is started in, and puts them into `$HOME/.claude/sessions/<its number>.json` as the real one does, with the start time that the kernel gives it.
 //
 //   ⓪ its first record says nothing: the card says «running», the title bar says nothing
-//   ① idle, then working: the chip of the card and the mark in the title bar say so, and the card is the same element (the list was not drawn anew)
+//   ① idle, then working, and once more: the chip of the card and the mark in the title bar say so, and the card is the same element (the list was not drawn anew)
 //   ② it asks for a permission: both say «waits for you»; no item yet. RED CONTROL: a page whose live list carries no such word says «running», as this suite's own trap makes it
 //   ③ a wait whose time in the record lies 50 seconds back is told ten seconds later, not a minute later, and once; a restart of the hub alone tells nothing twice
-//   ④ the item in the tray, its exact words, and a real press on it brings the window back that was put away; on a phone too, in Chinese and in Japanese, and nothing is wider than the phone
+//   ④ the item in the tray, its exact words, and a real press on its button brings the window back that was put away; on a phone too, in Chinese (the door of the folded row) and in Japanese
+//     (the row opened first, its words whole), and nothing is wider than the phone
 //   ⑤ it goes on: the item goes by itself
 //   ⑥ a menu that the person opened: the list says it, and no item comes. A key typed into a terminal that waits begins its minute anew
 //   ⑦ two terminals in one window: the tab of the one behind carries its dot
@@ -141,7 +142,7 @@ else await (async () => {
     const winOf = (who) => `[...app.wm.windows.values()].find((w) => { const v = app.sessions.get(w.id); return v && v.sessionId === ${J(PEOPLE[who].sid)}; })`;
     const seen = (who) => `(() => { const box = (e) => { if (!e) return null; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 ? { l: Math.round(r.left), r: Math.round(r.right), t: Math.round(r.top), b: Math.round(r.bottom) } : null; };
       const c = ${cardOf(who)}, chip = c && c.querySelector('.session-card-row .sess-state-chip'), w = ${winOf(who)}, m = w && (w.titleBar.querySelector(':scope > .win-says') || document.querySelector('.tab-item[data-win-id="' + w.id + '"] > .win-says')), word = m && m.querySelector('.win-says-word');
-      return { chip: chip ? chip.textContent.trim() : null, tip: chip ? chip.dataset.tip || '' : '', chipAt: box(chip), cardAt: box(c), mark: m ? m.dataset.says : null, word: word && box(word) ? word.textContent : null, markAt: box(m), barAt: w ? box(w.titleBar) : null, title: m ? m.title : null, onTab: !!(m && m.closest('.tab-item')) }; })()`;
+      return { chip: chip ? chip.textContent.trim() : null, tip: chip ? chip.dataset.tip || '' : '', chipAt: box(chip), cardAt: box(c), mark: m ? m.dataset.says : null, word: word && box(word) ? word.textContent : null, markAt: box(m), barAt: w ? box(w.titleBar) : null, row: w ? [...w.titleBar.children].map((e) => e.classList[0]).filter((x) => x === 'win-auth-badge' || x === 'win-says').join(' ') : null, title: m ? m.title : null, onTab: !!(m && m.closest('.tab-item')) }; })()`;
     const shows = async (X, who, chip, mark, ms = 12000) => { let last = null; const at = await until(async () => { last = await X.ev(seen(who)); return last.chip === chip && last.mark === mark; }, ms); return { ok: !!at, last }; };
     const inside = (a, b) => !!a && !!b && a.l >= b.l - 1 && a.r <= b.r + 1 && a.t >= b.t - 1 && a.b <= b.b + 1;
 
@@ -158,10 +159,13 @@ else await (async () => {
     console.log('① idle, then working');
     say('harbor', 'idle'); const s1 = await shows(D, 'harbor', 'idle', 'idle');
     ok(s1.ok && inside(s1.last.chipAt, s1.last.cardAt) && inside(s1.last.markAt, s1.last.barAt) && s1.last.word === 'idle', 'idle: the chip of its card and the mark in its title bar, each inside its own frame', s1.last);
-    await D.ev(`(window.__card = ${cardOf('harbor')}, true)`);
+    // (a page that is new still learns this and that of its two rows: first the list stands still for longer than one look of the page, 5 s)
+    const same = `window.__card === ${cardOf('harbor')} && window.__card.isConnected`;
+    for (let i = 0; i < 6; i++) { await D.ev(`(window.__card = ${cardOf('harbor')}, window.__told = app.sidebar._sessionDigest, true)`); await sleep(6000); if (await D.ev(same)) break; }
     say('harbor', 'busy'); const s2 = await shows(D, 'harbor', 'working', 'working');
     ok(s2.ok && s2.last.word === 'working', 'working: both follow', s2.last);
-    ok(await D.ev(`window.__card === ${cardOf('harbor')} && window.__card.isConnected`), '…and the card is the very element of before: a turn that begins or ends draws no list anew');
+    say('harbor', 'idle'); const s2b = await shows(D, 'harbor', 'idle', 'idle'); say('harbor', 'busy'); const s2c = await shows(D, 'harbor', 'working', 'working');
+    ok(s2b.ok && s2c.ok && await D.ev(same), '…and after three turns the card is the very element of before: a turn that begins or ends draws no list anew', await D.ev(`(() => { const a = JSON.parse(window.__told || '[]'), b = JSON.parse(app.sidebar._sessionDigest || '[]'); return { was: a.filter((x) => !b.includes(x)), is: b.filter((x) => !a.includes(x)) }; })()`));
 
     console.log('② it asks for a permission');
     const at2 = say('harbor', 'waiting', { waitingFor: 'permission prompt' }); const s3 = await shows(D, 'harbor', 'waits for you', 'waiting');
@@ -182,27 +186,35 @@ else await (async () => {
     ok(!!(await ready(hub)) && !!(await until(() => D.ev('app.ws.connected === true'), 30000, 250)), 'the hub alone starts anew, the terminals run on, and the page is back on it', hub.log().slice(-600));
     say('pier', 'busy'); const s4p = await shows(D, 'pier', 'working', 'working', 30000), s4 = await shows(D, 'harbor', 'waits for you', 'waiting', 30000); await sleep(4000);
     ok(s4p.ok && s4.ok, 'the new hub reads both records: a word that the one writes now, and the wait of the other', { pier: s4p.last, harbor: s4.last });
+    ok(s4.last.row === 'win-auth-badge win-says' && s4p.last.row === s4.last.row, 'in both title bars the word stands behind the billing chip, whichever of the two came first', [s4.last.row, s4p.last.row]);
     const after = (await items()).filter((i) => i.createdAt >= at3);   // (the wait of ② may have had its own by now, on a slow machine)
     ok(after.length === 1 && after[0].id === item.id && after[0].status === 'open' && after[0].createdAt === item.createdAt && !after[0].resolvedAt, '…it finds the same wait again: the one item stands as it was filed, and nothing is told twice', after.map((i) => [i.id, i.status, i.resolvedBy, i.createdAt - item.createdAt]));
 
     console.log('④ the item, and the press that opens its window');
-    const rowSel = (box) => `${box} .ut-item[data-id="${item.id}"] .ut-text`;
+    const inRow = (box, what) => `${box} .ut-item[data-id="${item.id}"]${what}`, rowSel = (box) => inRow(box, ' .ut-text');
     await D.ev(`(app.wm.minimize((${winOf('harbor')}).id), true)`);
     ok(await D.ev(`(${winOf('harbor')}).isMinimized === true`), 'its window is put away');
     const tray = await D.press('#taskbar-user-todos') && !!(await until(() => D.ev(`!!document.querySelector(${J(rowSel('#user-todos-popup'))})`), 5000));
     ok(tray && (await D.ev(`document.querySelector(${J(rowSel('#user-todos-popup'))}).textContent`)).trim() === item.text, 'the tray holds it, in these words');
     await D.shot('en-1280-tray');
-    const pressed = await D.press(rowSel('#user-todos-popup'));
-    ok(pressed && !!(await until(() => D.ev(`(() => { const w = ${winOf('harbor')}; return !!w && !w.isMinimized && app.wm.activeWindowId === w.id && w.element.getClientRects().length > 0; })()`), 8000)), 'a real press on it: the window is back, in front', D.press.lastMiss);
+    const pressed = await D.press(inRow('#user-todos-popup', ' .ut-row-buttons .ut-action-exit'));
+    ok(pressed && !!(await until(() => D.ev(`(() => { const w = ${winOf('harbor')}; return !!w && !w.isMinimized && app.wm.activeWindowId === w.id && w.element.getClientRects().length > 0; })()`), 8000)), 'a real press on its «Open the terminal»: the window is back, in front', D.press.lastMiss);
     ok((await openItems()).length === 1, '…and the item stands: it was opened, not answered');
     for (const [lang, chip, text] of [['zh', '等你操作', 'Harbor notes 在等你：终端里有一个权限要你决定'], ['ja', 'あなた待ち', 'Harbor notes があなたを待っています：ターミナルが許可を求めています']]) {
       const M = await newPage({ phone: true, lang }); if (!ok(await M.boot(), `a phone, 390 wide (${lang})`)) continue;
       const home = !!(await until(() => M.ev(`!!document.querySelector(${J(rowSel('#phone-home'))})`), 15000)) || (await M.ev(`(app.phoneHome.show(), !!document.querySelector(${J(rowSel('#phone-home'))}))`));
-      const words = home ? await M.ev(`(() => { const e = document.querySelector(${J(rowSel('#phone-home'))}), r = e.getBoundingClientRect(); return { text: e.textContent.trim(), l: r.left, r: r.right, cut: e.scrollWidth > e.clientWidth + 1 }; })()`) : null;
-      ok(!!words && words.text === text && words.l >= 0 && words.r <= 390 && !words.cut, `its first screen holds the item in the page's language, whole and within the phone (${lang})`, words);
+      const words = home ? await M.ev(`(() => { const e = document.querySelector(${J(rowSel('#phone-home'))}), r = e.getBoundingClientRect(); return { text: e.textContent.trim(), l: r.left, r: r.right }; })()`) : null;
+      ok(!!words && words.text === text && words.l >= 0 && words.r <= 390, `its first screen holds the item in the page's language, within the phone (${lang})`, words);
       await M.shot(`${lang}-390-home`);
-      const go = home && await M.press(rowSel('#phone-home'));
-      ok(!!go && !!(await until(() => M.ev(`(() => { const w = ${winOf('harbor')}; return !!w && app.wm.activeWindowId === w.id && w.element.getClientRects().length > 0 && document.getElementById('phone-home').classList.contains('hidden'); })()`), 15000)), `a press on it shows that terminal on the phone (${lang})`, M.press.lastMiss);
+      // a folded row is one line of its words: the one phone opens it first and presses its button, the other presses the door that the folded row has
+      let go = home;
+      if (home && lang === 'ja') {
+        const open = await M.press(inRow('#phone-home', '')) && !!(await until(() => M.ev(`!!document.querySelector(${J(inRow('#phone-home', '.ut-open'))})`), 5000));
+        const whole = await M.ev(`(() => { const e = document.querySelector(${J(rowSel('#phone-home'))}), r = e.getBoundingClientRect(); return { l: r.left, r: r.right, wide: e.scrollWidth - e.clientWidth, tall: e.scrollHeight - e.clientHeight }; })()`);
+        ok(open && whole.l >= 0 && whole.r <= 390 && whole.wide <= 1 && whole.tall <= 1, 'a press on the row opens it in its place, and its words stand whole', { open, whole, miss: M.press.lastMiss }); await M.shot('ja-390-open');
+      }
+      go = go && await M.press(inRow('#phone-home', lang === 'ja' ? ' .ut-row-buttons .ut-action-exit' : ' .ut-go'));
+      ok(!!go && !!(await until(() => M.ev(`(() => { const w = ${winOf('harbor')}; return !!w && app.wm.activeWindowId === w.id && w.element.getClientRects().length > 0 && document.getElementById('phone-home').classList.contains('hidden'); })()`), 15000)), `a press on its button shows that terminal on the phone (${lang})`, M.press.lastMiss);
       await list(M); const c = await shows(M, 'harbor', chip, 'waiting');
       ok(c.ok && inside(c.last.chipAt, c.last.cardAt) && c.last.cardAt.r <= 390, `its card says ${chip}, and nothing of it is wider than the phone`, c.last);
       await sleep(400); await M.shot(`${lang}-390-list`); await M.close();
