@@ -51,6 +51,9 @@ const require = createRequire(import.meta.url);
 const { waitEverySave } = require('./lib/accounts-landed.cjs');   // B-574d unit 1 (a): accounts.json is the store writer's — each save waited for (the suite's thread)
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const ROOT = scratchDir('rct-held');
+// a new codex account is seeded from the shared folder CODEX_HOME names: this suite's own, for the whole run. It was set for one part of a world and then put back where it had never been set, which writes the WORD
+// «undefined»; the second account of a world was made behind that, and its folder «undefined» stood in the checkout (12-27: eleven slow suites beside it refused, their tree was dirty)
+const SHARED = path.join(ROOT, 'shared-codex'), STRAY = path.resolve('undefined'), strayBefore = fs.existsSync(STRAY); process.env.CODEX_HOME = SHARED;
 const { ok, report } = checker();
 const quietly = async (fn) => { const l = console.log, w = console.warn; console.log = () => { }; console.warn = () => { }; try { return await fn(); } finally { console.log = l; console.warn = w; } };
 const quiet = (fn) => { const l = console.log, w = console.warn; console.log = () => { }; console.warn = () => { }; try { return fn(); } finally { console.log = l; console.warn = w; } };
@@ -70,8 +73,6 @@ let wn = 0;
 function world({ engine = engMod, root: root0 = null, todos = null, session = false, mode = 'off', warm = false, cards = null, helper = null, hour = 100, readsFirst = true, pool = false, arms = null, keyed = true, twin = 0, page = null } = {}) {   // `page` (r15989): the page of a person — {open, wss}; while it is not open a notice reaches nobody (0, as the hub's own says)
   const root = root0 || path.join(ROOT, `w${++wn}`);
   fs.mkdirSync(path.join(root, 'data'), { recursive: true });
-  const prevHome = process.env.CODEX_HOME;
-  process.env.CODEX_HOME = path.join(root, 'shared-codex');
   const wam = new AccountManager({ dataDir: path.join(root, 'data') });
   const A = root0 ? wam.list().accounts.find((a) => a.name === 'Cx Held').id : wam.createCodexSubscription({ name: 'Cx Held' }).id;
   // `twin` (r15968 (f)): a SECOND account record signed in as the same person — one credit store at the vendor; its number = the window's reset both state
@@ -84,7 +85,6 @@ function world({ engine = engMod, root: root0 = null, todos = null, session = fa
     wam.createPool({ name: 'Cx Pool', backend: 'codex' });
     P = wam.list().accounts.find((a) => a.type === 'pooled').id; wam.setPoolTarget(P, A); wam.updatePool(P, { auto: true });
   }
-  process.env.CODEX_HOME = prevHome;
   const cacheDir = path.join(root, 'data', 'usage-cache'); fs.mkdirSync(cacheDir, { recursive: true });
   let T = null;
   if (twin) {
@@ -1206,4 +1206,5 @@ ok(!p31.inside.past && p31.inside.goes === 'true', '…and before that limit res
 const x31 = await pastRun(MUT.load(ENG, anchored(ESRC, LIMIT, '  if (false) {', 'the limit not asked for'), 'rct-31-limit'));
 ok(x31.past && x31.goes === 'true', 'RED CONTROL (the limit not asked for, as before): a credit goes out on the next limit, which nobody was shown — red', x31);
 
+ok(process.env.CODEX_HOME === SHARED && fs.existsSync(path.join(SHARED, 'config.toml')) && (strayBefore || !fs.existsSync(STRAY)), 'every codex account of this suite was seeded from the suite\'s own folder, and none beside the checkout\'s files', { shared: fs.existsSync(path.join(SHARED, 'config.toml')), stray: fs.existsSync(STRAY), strayBefore });
 report();
