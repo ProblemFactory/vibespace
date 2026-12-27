@@ -73,10 +73,15 @@ const FROM = 'alpha · crew';
 const frame = (level, text = 'please look at the build output', jumpId = 'agent-groups:g-00000001:gm-1') => ({ type: 'peer-message', text, fromName: FROM, cardText: null, kind: 'peer', jump: level, jumpId });
 const pr = (w) => w.rec((r) => r.kind === 'peer_result' && r.jump);
 const jnotice = (w) => w.rec((r) => r.kind === 'notice' && r.noticeKind === 'jump');
-/** r13239 (9): THE FENCE — a resync asked now is answered after every record the wrapper wrote before it (its stdout keeps the order) */
-const fence = async (w) => { const n = w.recs.filter((r) => r.kind === 'queue_changed').length; w.send({ type: 'queue-resync' }); await until(() => w.recs.filter((r) => r.kind === 'queue_changed').length > n, 3000); };
+/** r13239 (9): THE FENCE — what is asked now is answered after every record the wrapper wrote before it (its stdout keeps the order). The answer carries the question's own number (主开发 r18231): a list of the queue
+ *  that was on its way already looks like the answer to a resync, and the scene then read what it was there to wait for too early. `read-permission-rules`: answered at once, on the same road, and it moves nothing */
+let fences = 0;
+const fence = async (w) => { const requestId = `fence-${++fences}`; w.send({ type: 'read-permission-rules', requestId }); if (!await until(() => w.recs.some((r) => r.kind === 'permission_rules' && r.requestId === requestId), 8000)) throw new Error(`NOT FORMED: the wrapper did not answer ${requestId}`); };
 const toolOpen = (r) => r.kind === 'update' && r.update && r.update.sessionUpdate === 'tool_call';
 const results = (w) => w.recs.filter((r) => r.kind === 'jump_result');
+/** …and its control, laid out without a wrapper: a list of the queue lands as the fence is asked, then the notice, then the answer. `by`: the fence → was the notice read? */
+const laidOut = async (by) => { const recs = [], w = { recs, rec: (p) => recs.find(p), send: (o) => { recs.push({ kind: 'queue_changed' }); setTimeout(() => recs.push({ kind: 'notice', noticeKind: 'jump' }, { kind: 'permission_rules', requestId: o.requestId }), 40); } }; await by(w); return !!jnotice(w); };
+const byCount = async (w) => { const lists = () => w.recs.filter((r) => r.kind === 'queue_changed').length, n = lists(); w.send({ type: 'queue-resync' }); await until(() => lists() > n, 3000); };   // (as it was)
 const HEAD = (level) => `[jump · ${level} · from ${FROM}: your running turn was stopped; what it did stays]`;
 const AGYSRC = read('data/bin/agy-wrapper.js');
 const mut = (from, to, tag) => M.write('data/bin/agy-wrapper.js', editAnchor(AGYSRC, from, to, 'data/bin/agy-wrapper.js'), tag);
@@ -109,7 +114,8 @@ async function legGapOpen(tag, knob, script, full = true) {
   await w.end();
   return facts;
 }
-/** a gap while only a SUB CARD of the turn is open (a spawn row still looked for: no store here), nothing of the stream open */
+/** a gap while only a SUB CARD of the turn is open (a spawn row still looked for: no store here), nothing of the stream open. The notice and the jump_result are TWO records: the scene waits for each (主开发 r18231:
+ *  it read the second the moment it had the first, and was red under load); `resultAtNotice` = the second was there already */
 async function legGapSub(tag, script) {
   const w = start(tag, { script, env: { AGY_WEBUI_SUB_LOOK_MS: '1000', AGY_WEBUI_SUB_TAIL_MS: '200' } }); await w.ready();
   w.send({ type: 'chat-input', text: 'please start a subagent and then pause between parts', msgId: 'u-1' });
@@ -118,7 +124,9 @@ async function legGapSub(tag, script) {
   await until(() => !!pr(w), 5000);
   const answer = pr(w) && pr(w).jump, noticeAtAnswer = !!jnotice(w);
   await until(() => !!jnotice(w), 6000);   // the spawn's look ends (1 s): the sub tail's tick asks the waiting gap again
-  const facts = { answer, noticeAtAnswer, notice: jnotice(w) && jnotice(w).jump, result: w.rec((r) => r.kind === 'jump_result') };
+  const resultAtNotice = results(w).length > 0; fs.writeFileSync(path.join(w.d, 'late'), '');   // (a copy holds its second record back until now)
+  if (answer && answer.did === 'waits') await until(() => results(w).length > 0, 6000);   // (a gap that never waited has none: its answer said it)
+  const facts = { answer, noticeAtAnswer, resultAtNotice, notice: jnotice(w) && jnotice(w).jump, result: results(w)[0] };
   w.gate(); await w.end();
   return facts;
 }
@@ -144,7 +152,7 @@ async function legGapOverlap(tag, script) {
   const done = () => w.recs.filter((r) => r.kind === 'update' && r.update && r.update.sessionUpdate === 'tool_call_update' && r.update.status === 'completed').length;
   w.gate();
   await until(() => done() >= 1, 5000);
-  await fence(w);   // r13239 (9): every record of the first close's own handler comes before the answer to a resync asked after it (the green and its red alike)
+  await fence(w);   // r13239 (9): every record of the first close's own handler comes before the answer to what is asked after it (the green and its red alike)
   const afterFirst = { notice: !!jnotice(w), procs: w.procs().length };
   w.holdChild();
   w.gate('.2');
@@ -232,7 +240,7 @@ async function legNow(tag, script) {
   await until(() => !!pr(w), 5000);
   await until(() => w.procs().length >= 2 && w.procs()[1].stdin.length >= 1, 8000);
   await until(() => w.recs.filter((r) => r.kind === 'prompt_end').length >= 2, 5000);   // the stopped turn's end, then the jump's own
-  await until(() => w.procs()[1].stdin.length >= 2, 1500);
+  await until(() => w.procs()[1].stdin.length >= 2, 4000);
   const facts = { answer: pr(w) && pr(w).jump, eof: fs.existsSync(path.join(w.d, 'eof')), dropped: !!w.rec((r) => r.kind === 'queue_dropped'), notice: jnotice(w) && jnotice(w).jump, procs: w.procs().map((p) => ({ argv: p.argv.join(' '), stdin: p.stdin.map((s) => s.slice(0, 200)) })) };
   w.gate(); await w.end();
   return facts;
@@ -267,7 +275,7 @@ async function legIdle(tag, script) {
   const w = start(tag, { script }); await w.ready();
   w.send(frame('now', 'a quick question'));
   await until(() => !!pr(w), 5000);
-  await until(() => (w.procs()[0] || { stdin: [] }).stdin.length >= 1, 2000);
+  await until(() => (w.procs()[0] || { stdin: [] }).stdin.length >= 1, 4000);
   const facts = { answer: pr(w) && pr(w).jump, mode: pr(w) && pr(w).mode, procs: w.procs().map((p) => ({ stdin: p.stdin.map((s) => s.slice(0, 200)) })), notice: !!jnotice(w) };
   await w.end();
   return facts;
@@ -284,6 +292,7 @@ async function legWaits(tag, script) {
   w.send(frame('now'));
   await until(() => !!pr(w), 4000);
   await until(() => (w.procs()[0] || { stdin: [] }).stdin.length >= 2, 5000);
+  await fence(w);   // what the stand-in read stands in its file, what the wrapper said comes by its stdout: two roads
   const facts = { startedBefore, answer: pr(w) && pr(w).jump, mode: pr(w) && pr(w).mode, stdin: ((w.procs()[0] || {}).stdin || []).map((s) => s.slice(0, 160)), steeredOver: w.recs.filter((r) => r.kind === 'not_written' && r.why === 'steered-over').length, notice: !!jnotice(w) };
   await w.end();
   return facts;
@@ -314,6 +323,7 @@ try {
     atOnce: mut('    if (waitingGaps.length || open.length || subsN) {', '    if (false) {', 'gap-at-once'),
     toolsOnly: mut("  if (st === 'ACTIVE') { if (!openSteps.has(key) && !closedSteps.has(key)) openSteps.set(key, { kind, since: Date.now() }); return null; }",
       "  if (st === 'ACTIVE') { if (kind === 'tool' && !openSteps.has(key) && !closedSteps.has(key)) openSteps.set(key, { kind, since: Date.now() }); return null; }", 'ledger-tools-only'),
+    apart: mut("  for (const g of how === 'close' || how === 'sub' ? [pj, ...served] : served) record('jump_result',", "  for (const g of how === 'close' || how === 'sub' ? [pj, ...served] : served) (function late(...a) { if (fs.existsSync('late')) record(...a); else setTimeout(late, 20, ...a); })('jump_result',", 'result-behind-the-notice'),
     subBlind: mut('    const open = [...openSteps.values()].sort((a, b) => a.since - b.since), subsN = subCardsOpen(mine.id);', '    const open = [...openSteps.values()].sort((a, b) => a.since - b.since), subsN = 0;', 'gap-sub-blind'),
     waitsForNothing: mut("    actJump(pj, 'once');\n    answer('queued', { did: 'stopped' });", "    waitingGaps.push(pj);\n    answer('queued', { did: 'waits', step: null });", 'gap-waits-for-nothing'),
     anyClose: mut('  if (!mine || !mine.dispatched || restarting || openSteps.size || subCardsOpen(mine.id)) return;', '  if (!mine || !mine.dispatched || restarting) return;', 'gap-any-close'),
@@ -334,11 +344,11 @@ try {
     gapUnserved: mut('  const r = actJump(pj, level, { served });', '  const r = actJump(pj, level, { served: [] });', 'gap-unserved-by-now'),
     laterFirst: mut('    placeJump(entry);   // r13239 (7)', '    placeJump(entry, true);   // r13239 (7)', 'later-jump-first'),
   };
-  const [adv, advR, tool, toolR, text, textR, sub, subR, betw, betwR, over, overR, now, nowR, kill, killR1, killR2, rerunR, idle, idleR, subsC, subsCR, waits, waitsR, ran, ranR, lStop, lStopR, lExit, lExitR, gNow, gNowR, two, twoR] = await Promise.all([
+  const [adv, advR, tool, toolR, text, textR, sub, subR, subA, betw, betwR, over, overR, now, nowR, kill, killR1, killR2, rerunR, idle, idleR, subsC, subsCR, waits, waitsR, ran, ranR, lStop, lStopR, lExit, lExitR, gNow, gNowR, two, twoR] = await Promise.all([
     legAdvert('advert', WRAPPER), legAdvert('advert-r', R.noAdvert),
     legGapOpen('gap-tool', 'gatetool', WRAPPER), legGapOpen('gap-tool-r', 'gatetool', R.atOnce, false),
     legGapOpen('gap-text', 'gatetext', WRAPPER), legGapOpen('gap-text-r', 'gatetext', R.toolsOnly, false),
-    legGapSub('gap-sub', WRAPPER), legGapSub('gap-sub-r', R.subBlind),
+    legGapSub('gap-sub', WRAPPER), legGapSub('gap-sub-r', R.subBlind), legGapSub('gap-sub-apart', R.apart),
     legGapBetween('gap-between', WRAPPER), legGapBetween('gap-between-r', R.waitsForNothing),
     legGapOverlap('gap-overlap', WRAPPER), legGapOverlap('gap-overlap-r', R.anyClose),
     legNow('now', WRAPPER), legNow('now-r', R.stopClear),
@@ -374,6 +384,9 @@ try {
   ok(!!sub.answer && sub.answer.did === 'waits' && sub.answer.step && sub.answer.step.kind === 'sub-agent' && sub.noticeAtAnswer === false, 'B4 a sub card of the turn open, nothing of the stream: the gap WAITS, the open thing named «sub-agent»', sub);
   ok(!!sub.notice && sub.notice.level === 'gap' && !!sub.result && sub.result.did === 'stopped', 'B4 …and acts once the card\'s look ended (the sub tail\'s tick), one jump_result «stopped»', sub);
   ok(!!subR.answer && subR.answer.did === 'stopped' && !!subR.notice && subR.notice.once === true, 'B4 RED: a ledger blind to sub cards stops at once with the card open', subR);
+  ok(!!subA.notice && subA.resultAtNotice === false && !!subA.result && subA.result.did === 'stopped', 'B4 a jump_result that comes well behind its notice is waited for (RED in the same run: read at the notice, it is not there)', subA);
+  const own = await laidOut(fence), counted = await laidOut(byCount);
+  ok(own === true && counted === false, 'the fence of these scenes ends with its own answer, so what stood before that is read (RED: one that counts the lists of the queue ends with a list that was on its way)', { own, counted });
 
   console.log('B5 NOTHING OPEN — at once, and the notice says the stream shows no thinking');
   ok(!!betw.answer && betw.answer.did === 'stopped' && !!betw.notice && betw.notice.once === true, 'B5 nothing open when the gap arrives: stopped at once, the notice carries the clause (once)', betw);
