@@ -731,6 +731,7 @@ async function convertWithCards(mm, records, cards, opts = {}) {
   const again = (raw) => {
     first();
     if (view.flushAt.has(i) && mm._pendingRowCut) mm._flushRowCut(false);   // the list ended here once, on a rewind's row: its notice was drawn, and stands
+    if (view.flushAt.has(i) && mm._backAt) mm._backAt.stays = true;   // …or between the first row written after a rewind in the terminal and its proof: what was counted keeps its place, the notice comes behind it
     while (kept.length && kept[0].j <= i) lay(kept.shift().c);
     if (i >= view.n) return false;
     freeCut(raw);
@@ -755,7 +756,7 @@ async function convertWithCards(mm, records, cards, opts = {}) {
   if (view) {
     for (const x of laid) if (isArtifactBlock(x.c)) { const m = mm.messageIndex.get(x.key); if (m) x.c = m.content[0]; }   // …as the records behind it left it
     const end = records[records.length - 1];
-    view.out = { n: records.length, laid, state: derive ? derive.state() : null, firsts, flushEnd: !!end && end.type === 'last-prompt' && end.rewound === true };
+    view.out = { n: records.length, laid, state: derive ? derive.state() : null, firsts, flushEnd: (!!end && end.type === 'last-prompt' && end.rewound === true) || !!mm._backAt };
   }
   return mm.messages;
 }

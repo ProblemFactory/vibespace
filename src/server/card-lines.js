@@ -33,7 +33,7 @@
  * with no record uuid, the fixed ids of the hub's own makers) — and test-card-lines holds every minting site to a row.
  */
 const { isDeepStrictEqual } = require('node:util');
-const { cutOf, isPersonPrompt, isSummary, startsATurn } = require('../rewind-cut.js');
+const { cutOf, isPersonPrompt, isSummary, startsATurn, rowOfChain } = require('../rewind-cut.js');
 const HOMES = require('../card-homes.js');
 const { RECORD_KEY } = require('../message-manager.js');
 const { placeId } = require('../history-seam.js');
@@ -176,6 +176,8 @@ const REKEY_HOLDERS = [
   row('mm', '_turnUuids', 'stable', 'record uuids (the init\'s user_message_uuids)'),
   row('mm', '_farCuts', 'stable', 'far cuts by their anchor record'),
   row('mm', '_pendingRowCut', 'stable', 'a rewind cut by its record uuids'),
+  row('mm', '_chain', 'stable', 'the chain of the file\'s rows, by record uuids, only while a conversion runs (src/rewind-cut.js Chain)'),
+  row('mm', '_backAt', 'moved', 'the last card above the first row written after a rewind in the terminal ({lastId}), until the file proves it: its id moves', FIELD('lastId')),
   row('mm', '_harnessTasks', 'stable', 'harness tasks by their task id'),
   row('mm', '_pendingTaskCreates', 'stable', 'TaskCreate calls by their tool_use id'),
   row('mm', '_addedKinds', 'stable', 'record kinds → a count'),
@@ -184,6 +186,7 @@ const REKEY_HOLDERS = [
   row('mm', '_noteFold', 'cannot', 'the pass\'s fold note: a function (its folds are hook, safety-stop and page-picture cards)'),
   row('mm', '_place', 'cannot', 'a page of the pass watches the one door every card is laid by: a function (src/history-pass.js rangeIn)'),
   row('mm', 'recordsFromStart', 'cannot', BOOL),
+  row('mm', 'belowStart', 'cannot', BOOL),
   row('mm', 'derivedArtifacts', 'cannot', 'a rebuild\'s artifact rows (tool ops)'),
   row('mm', 'artifactSlab', 'cannot', 'a rebuild\'s slab bounds (lines)'),
   row('mm', 'olderDues', 'cannot', 'the stores\' cards the older pages lay, by their own ids (a group\'s, a notice\'s, a deliverable\'s…), and the cards nothing gives back, as they are: of the typed messages only one that never ran, which no record will ever name'),
@@ -731,7 +734,8 @@ function sameBlock(a, b) {
  *  on in the worker, so the next page finds it read; a message on a line too long for the reader is said so each time. ONE LOOK IN FLIGHT A FILE
  *  (`oneLook`): a page asked meanwhile waits for it within its own bound, and past it asks for nothing. → { cards, said, took: strikeBy's } —
  *  copies, `cards` untouched. NAMED: a paired machine's page (the caller asks for none), a harness whose cards carry no record uuid; a heal is
- *  known by its message's line, not by its card. A row that names only the last message KEPT (the CLI names both, unless a vendor switch is off)
+ *  known by its message's line, not by its card. A REWIND MADE IN THE TERMINAL (row B-1c52) has no row: the reader hands one all the same (`behind`, src/transcript-folds.js backsOf), at the line of the
+ *  first record written after it, whose own cards stand and are laid behind its notice. A row that names only the last message KEPT (the CLI names both, unless a vendor switch is off)
  *  or, for a rewind to the very start, nobody, is a twin or a cut by whether a TURN begins above the page that no earlier cut took: the lines there are
  *  drawn and asked by the same rule. Taken above the page and no turn (a hook's card before the first message) is not counted in a notice's words */
 const CUTS_WAIT_MS = 2000, HEAL_NEAR = 64, STRIKE_MAX = 1000000, TURN_LINES = 1024;   // HEAL_NEAR: a heal follows its row at once; the lines between them are read back. STRIKE_MAX: rows times cards of one page. TURN_LINES: how far a turn above the page is looked for (none in them and none on the page: the row is read as a twin; the page says it was not checked)
@@ -775,6 +779,7 @@ async function cutFactsOf(fp, backend, from, to, cards, once) {
   /** the heal's message, when the conversation's next record is the heal's own plain row (a helper's records between them are none of its) */
   const healOf = async (i) => {
     const r = all[i], n = all[i + 1];
+    if (r.behind) return null;
     if (!n || n.kind !== 'last-prompt' || !n.explicit || n.rewound || n.line - r.line > HEAL_NEAR) return null;
     const between = n.line === r.line + 1 ? [] : await CX.readJsonlLineRangeAsync(fp, r.line + 1, n.line);
     return between.every((x) => x && (x.parent_tool_use_id || x.isSidechain)) ? n.leafUuid : null;
@@ -840,11 +845,12 @@ async function cutFactsOf(fp, backend, from, to, cards, once) {
   }
   // A REWIND TO THE CONVERSATION's VERY START names no message: on a page with no person's message above its row the slab took the row for a twin, and
   // struck what stood there without a word. Its notice's card, for strikeBy to lay in its own words where the row is no twin. So too a row the slab MISREAD (cutStart)
-  const drawn = new Set(cards.filter((c) => c.noticeKind === 'rewound').map((c) => c.srcLine)), mute = rows.filter((r) => r.rewound && ((from > 0 && r.hasLeaf && !r.leafUuid && !r.cutUuid) || r.misread) && r.line >= from && r.line < to && !drawn.has(r.line));
+  const drawn = new Set(cards.filter((c) => c.noticeKind === 'rewound').map((c) => c.srcLine)), mute = rows.filter((r) => r.rewound && ((from > 0 && r.hasLeaf && !r.leafUuid && !r.cutUuid) || r.misread || r.behind) && r.line >= from && r.line < to && !drawn.has(r.line));
   if (mute.length > KEYS_MAX) throw Object.assign(new Error('more rewinds than one look asks'), { code: 'too-many-rewinds' });
   await Promise.all(mute.map(async (r) => {
     const mm = require('../normalizers.js').createMessageManager(backend, 'cut');
-    mm.convertHistory([{ type: 'user', message: { role: 'user', content: 'what stood above' } }, ...(await CX.readJsonlLineRangeAsync(fp, r.line, r.line + 1))]);
+    const said = r.behind ? [Object.defineProperty(rowOfChain({ target: r.cutUuid, kept: r.leafUuid, row: r.behind }), '__line', { value: r.line, enumerable: false })] : await CX.readJsonlLineRangeAsync(fp, r.line, r.line + 1);
+    mm.convertHistory([{ type: 'user', ...(r.behind ? { uuid: r.cutUuid } : {}), message: { role: 'user', content: 'what stood above' } }, ...said]);
     r.notice = mm.messages.find((m) => m.noticeKind === 'rewound') || null;
   }));
   return { rows, lines, bare, doubt, passed: passed.length > 0 };
@@ -898,7 +904,7 @@ function strikeBy({ rows, lines, bare }, from, to, cards, once = null, came = nu
   const strike = (ids, kind) => { const want = new Set(ids); for (const m of list) if (want.has(m.id) && !m.rewound) m.rewound = kind; };
   rows.forEach((r) => {
     const here = r.line >= from && r.line < to; let said = here ? list.findIndex((m) => m.noticeKind === 'rewound' && m.srcLine === r.line) : -1;
-    const below = said >= 0 ? said : here ? list.findIndex((m) => m.srcLine > r.line) : -1, above = r.line < from ? [] : below < 0 ? list : list.slice(0, below);
+    const below = said >= 0 ? said : here ? list.findIndex((m) => (r.behind ? m.srcLine >= r.line : m.srcLine > r.line)) : -1, above = r.line < from ? [] : below < 0 ? list : list.slice(0, below);
     if (r.kind === 'tombstone') { strike(rewoundByRecord(above, { uuid: r.uuid, messageId: r.messageId }), 'superseded'); return; }
     const { name, at, start, healed } = cutStart(r, lines, taken, once);
     if (once ? r.healed : healed) { if (said >= 0) gone.add(list[said]); return; }   // `r.healed`: judged with every cut before it, those too that begin below the page
@@ -913,7 +919,7 @@ function strikeBy({ rows, lines, bare }, from, to, cards, once = null, came = nu
     const own = came && !r.cutUuid && name && !stand.some((m) => m.uuid === name) ? [...came.values()].find((m) => m.uuid === name && m.srcLine === at[0]) : null;
     if (own) { const i = stand.findIndex((m) => m.srcLine > own.srcLine); stand.splice(i < 0 ? stand.length : i, 0, { role: own.role, uuid: name, srcLine: own.srcLine }); }
     const c = cutOf([...head, ...stand], { targetUuid: r.cutUuid, leafUuid: r.cutUuid || !r.hasLeaf ? undefined : r.leafUuid });
-    const mayBe = (id) => !!id && (said >= 0 || !here || r.misread || was.has(id)), ids = c.ids.filter(mayBe);   // a row on the page the slab drew no notice for is a twin it read itself: its own marks bound it
+    const mayBe = (id) => !!id && (said >= 0 || !here || r.misread || !!r.behind || was.has(id)), ids = c.ids.filter(mayBe);   // a row on the page the slab drew no notice for is a twin it read itself: its own marks bound it
     if (!c.placed) return;
     if (c.already && r.cutUuid) { if (said >= 0) gone.add(list[said]); return; }   // the message it names is taken back already: its twin, which takes nothing
     const n = ids.length, all = [...ids, ...again.filter((m) => !m.rewound && mayBe(m.id)).map((m) => m.id)], prompts = list.filter((m) => all.includes(m.id) && isPersonPrompt(m)).length, laid = said < 0 && here && !!r.notice;
@@ -923,7 +929,7 @@ function strikeBy({ rows, lines, bare }, from, to, cards, once = null, came = nu
     if (c.already || copies || (!r.cutUuid && !over && !n)) { if (said >= 0) gone.add(list[said]); return; }   // no turn to take, above or here: a twin, as the pass has it
     if (laid) {
       const by = list[above.length - 1] || list[above.length];
-      said = above.length; list.splice(said, 0, { ...r.notice, id: String(cards[0].id).split(':')[0] + r.notice.id.slice(3), ts: by.ts, turnIndex: by.turnIndex });
+      said = above.length; list.splice(said, 0, { ...r.notice, id: String(cards[0].id).split(':')[0] + r.notice.id.slice(3), ts: (r.behind && Date.parse(r.ts)) || by.ts, turnIndex: by.turnIndex });
     }
     if (said >= 0) list[said] = sayTaken(list[said], all.length, prompts, over);   // by what the page holds
     if (said >= 0) took.set(list[said].id, new Set(all));

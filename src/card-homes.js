@@ -101,7 +101,7 @@ const ROWS = Object.freeze([
   file('safety-stop', notice('safety-stop'), ['system/informational', 'user'], 'own'),
   file('away-summary', notice('away-summary'), ['system/away_summary'], 'own'),
   file('code-change', notice('code-change-published'), ['system/code_change_published', 'pr-link'], 'other', { unseen: Object.freeze(['system/code_change_published']), less: Object.freeze(['provider', 'action', 'branch']) }),   // the stream's record or the file's pointer: one fact, the pointer says less of it
-  file('rewound', notice('rewound'), ['last-prompt'], 'other', { unproved: NOT_SEEN }),   // a last-prompt row that says a rewind; live: the CLI's answer to the press; the file: its anchor row. A page that holds none of what was taken back says so, without the count
+  file('rewound', notice('rewound'), ['last-prompt'], 'other', { unproved: NOT_SEEN }),   // a last-prompt row that says a rewind; live: the CLI's answer to the press; the file: its anchor row; one made in the terminal: the first row written after it (src/rewind-cut.js Chain). A page that holds none of what was taken back says so, without the count
   file('hook', (m, b) => !!b.hookData && HOOK_FILE.includes(b.hookData.outcome), ['attachment/hook_success', 'attachment/hook_additional_context'], 'own'),
   file('hook-summary', hookCount, ['system/stop_hook_summary'], 'own'),
 

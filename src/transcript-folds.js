@@ -8,7 +8,8 @@
 //  · THE TURN FOLD — the release's own scan (codex.js scanJsonlUserTurns: its needle, then its judges on those lines alone), kept
 //    with the lines that passed the record test before provenance (`cand`): a new `sent` signature re-judges those lines alone
 //  · THE CUTS — the rows that rewind or compact a conversation (claude last-prompt, compaction, tombstone; codex thread_rolled_back),
-//    found by raw needles, their own facts by line (what a cut strikes stays the normalizer's rule, cutOf / applyRewound: E4's)
+//    found by raw needles, their own facts by line (what a cut strikes stays the normalizer's rule, cutOf / applyRewound: E4's); beside them the rewinds made in Claude Code's own
+//    terminal, which no row names (backsOf, row B-1c52)
 //  · THE ID COLUMN (E4, 主开发 r8146 / r8154; its first reader E4's ranges, then E6's find): every `"uuid":"<36>"` a line's bytes
 //    carry, as (u32 hash, line), by a raw byte scan — no decode, no parse; a lookup VERIFIES each candidate by its line's TOP-LEVEL uuid
 //  · THE SECOND PLACES (row B-54e3, 主开发 r16307; repeats): the lines whose record stands further up already, each with its first line — told from the id
@@ -28,6 +29,7 @@
 const fs = require('fs');
 const { isMainThread } = require('worker_threads');
 const { sameRecord, runsOf } = require('./read-once.js');   // PURE: when two lines are one record, for the loaded list and for a file alike
+const { chainRow, rowOfChain, saysNoLeaf } = require('./rewind-cut.js');   // PURE: a rewind made in the terminal, by what the file's rows hang on (backsOf)
 
 const MiB = 1048576;
 const PAGE = Object.freeze({ bytes: 64 * MiB, ms: 1000 });        // a fold op in a fold lane's worker
@@ -43,6 +45,8 @@ const FOLD_OPS = new Set(['gapInfo', 'lineRange', 'userTurns', 'folds']);   // t
 const MORE = 'fold_more';
 const UNJUDGED = 'line-unjudged';   // the code word: a line no road could judge (the map's reader is told)
 const CUT_NEEDLES = ['"type":"last-prompt"', '"subtype":"compact_boundary"', '"type":"tombstone"', '"thread_rolled_back"'];
+const BACK_LINES = 256;   // how far above its proof the first row written after a rewind is looked for (it stands among the rows since the last answer: a dozen)
+const AHEAD_LINES = 1024;   // …and how far behind the row that was kept the message taken back is (it hung on that row, so it stands right behind it, but for rows that are none of the conversation)
 
 // 主开发 r9142 / r9225: THE LINE BOUND — a transcript record longer than this is NEVER handed to a parse (the walk, the slab, the turn map's
 // long-line judge in src/adapters/codex.js, and the id column's verify here): its length off the line index, its bytes never read
@@ -144,7 +148,7 @@ function create({ budget = null, bound = BOUND, heapOf = null, collectOf = null 
 
   const countOf = (s) => HEAD + 512 + (s.off ? s.off.byteLength : 0)
     + (s.turns ? s.turns.list.length * 200 + s.turns.cands.byteLength + s.turns.longs.size * 48 + (s.turns.pend.length + s.turns.unjudged.size + s.turns.later.size) * 64 : 0)
-    + (s.cuts ? s.cuts.rows.length * 160 + (s.cuts.pend.length + s.cuts.unjudged.size + s.cuts.later.size) * 64 : 0)
+    + (s.cuts ? (s.cuts.rows.length + (s.cuts.backs ? s.cuts.backs.rows.length : 0)) * 160 + (s.cuts.pend.length + s.cuts.unjudged.size + s.cuts.later.size) * 64 : 0)
     + (s.ids ? s.ids.hash.byteLength + s.ids.line.byteLength + 64 : 0)   // E4: the id column's two arrays, exactly
     + (s.res ? s.res.hash.byteLength + s.res.line.byteLength + 64 + (s.res.pre ? s.res.pre.hash.byteLength + s.res.pre.line.byteLength + 64 : 0) : 0)   // the result column's two arrays, exactly (主开发 r10571), and the stretch before it while scanned (r10747)
     + (s.rep ? s.rep.pairs.byteLength + (s.rep.todo ? s.rep.todo.length * 160 : 0) + 64 : 0);   // the second places: two numbers each
@@ -366,11 +370,59 @@ function create({ budget = null, bound = BOUND, heapOf = null, collectOf = null 
     return out;
   }
 
+  /** THE REWINDS MADE IN CLAUDE CODE's OWN TERMINAL (row B-1c52), each as the row our own rewind would have written: { …a last-prompt row's facts, line = the first row's written after the press, behind = its id }.
+   *  THE TWIN of src/rewind-cut.js Chain, whose words say the rule: that one is told every row; here a few lines are read about each row of zeros, by the id column (test-terminal-rewind holds the two against
+   *  each other). A FILE WITH NO SUCH ROW COSTS NOTHING MORE than its cuts. A line past the long bound is none of a chain: about such a one a rewind is not found here */
+  function backsOf(s, ent, c) {
+    const rows = c.rows.filter((r) => !r.side), events = rows.map((r, i) => ({ ...r, next: rows[i + 1] })).filter((r) => r.rewound || saysNoLeaf({ ...r, type: r.kind })), key = `${ent.totalLines}:${c.rows.length}`;
+    if (events.every((r) => r.rewound)) return [];
+    if (c.backs && c.backs.key === key) return c.backs.rows;
+    const ids = idScan(s, ent), out = [], gone = [], read = new Map(), offs = ent.offsets, fd = fs.openSync(s.fp, 'r');
+    /** a line as a row of the chain ({ …, line, ts }), or { side }: a helper's; null: no row of it */
+    const at = (k) => {
+      if (read.has(k)) return read.get(k);
+      const len = (k + 1 < ent.totalLines ? offs[k + 1] : ent.size) - offs[k]; let rec = null;
+      if (len <= longBound() && len <= _seam.line) { const t = lineText(fd, ent, k, null, 0); try { rec = t === null ? null : JSON.parse(t.trim()); } catch { } }
+      const r = chainRow(rec), x = r ? { ...r, line: k, ts: typeof rec.timestamp === 'string' ? rec.timestamp : null } : rec && (rec.isSidechain || rec.parent_tool_use_id) ? { side: true } : null;
+      read.set(k, x); return x;
+    };
+    /** the lines above `to` whose record has this id, ascending */
+    const linesOf = (uuid, to) => { const h = hash32(uuid), all = []; for (let i = 0, n = upper(ids.line, to - 1, 0, ids.n); i < n; i++) if (ids.hash[i] === h && (at(ids.line[i]) || {}).uuid === uuid) all.push(ids.line[i]); return all; };
+    const last = (list) => (list.length ? list[list.length - 1] : -1), over = (l) => gone.find(([from, to]) => l >= from && l < to);
+    /** the first message of the person's behind line `l` and above `to`, of those that stand */
+    const behind = (l, to) => { for (let k = l + 1, n = 0; k < to && n < AHEAD_LINES; k++) { const g = over(k); if (g) { k = g[1] - 1; continue; } n++; const r = at(k); if (r && r.said) return r; } return null; };
+    /** is the row behind this rewind of ours the program's word that it was not made (src/message-manager.js _namesThePendingCut)? Only a helper's rows stand between the two */
+    const healed = (e, from) => { const n = e.next; if (!n || n.kind !== 'last-prompt' || !n.explicit || n.rewound || !n.leafUuid || n.line - e.line > BACK_LINES) return false; for (let k = e.line + 1; k < n.line; k++) if (!(at(k) || {}).side) return false; return last(linesOf(n.leafUuid, e.line)) >= from; };
+    try {
+      for (const e of events) {
+        if (e.rewound) {   // a rewind of ours: what it took back is no part of the chain. Not where it was not made, nor of its twin
+          const all = e.cutUuid || e.leafUuid ? linesOf(e.cutUuid || e.leafUuid, e.line) : [], from = e.cutUuid ? all.find((l) => !over(l)) ?? last(all) : e.leafUuid ? (all.length ? last(all) + 1 : -1) : e.hasLeaf ? 0 : -1;
+          if (from >= 0 && !over(from) && behind(from - 1, e.line) && !healed(e, from)) gone.push([from, e.line]);
+          continue;
+        }
+        // the proof of a rewind: the rows since the last answer, read as the chain reads them
+        const near = []; let w = null;
+        for (let k = e.line - 1; k >= 0 && e.line - k <= BACK_LINES; k--) { const r = at(k); if (r && r.uuid) near.unshift(r); if (r && r.answer) break; }
+        for (let i = 1; i < near.length && !w; i++) {
+          const r = near[i], next = r.parent === near[i - 1].uuid;
+          if (r.answer || !r.parent || (next && !(r.said && r.first))) continue;
+          const l = next ? -1 : last(linesOf(r.parent, r.line)), first = (next || (l >= 0 && !over(l))) && !linesOf(r.uuid, r.line).length ? behind(l, r.line) : null;   // (…and one written a second time is no row written after a press)
+          if (first) w = { r, l, kept: next ? null : r.parent, first };
+        }
+        if (!w) continue;
+        const { type, behind: row, ...f } = rowOfChain({ target: w.first.uuid, kept: w.kept, row: w.r.uuid });
+        out.push({ line: w.r.line, kind: type, rewound: true, explicit: false, cutUuid: f.cutUuid, hasLeaf: true, leafUuid: f.leafUuid, side: false, ts: w.r.ts, behind: row });
+        gone.push([w.l + 1, w.r.line]);
+      }
+    } finally { fs.closeSync(fd); }
+    c.backs = { key, rows: out };
+    return out;
+  }
   /** THE CUTS (new): every row of the cut kinds, its own facts by line, in line order — or FOLD_MORE under a page */
   function cuts(fp) {
     fp = keyOf(fp);
     const ent = index(fp), s = sets.get(fp);
-    const c = s.cuts || (s.cuts = { to: 0, rows: [], pend: [], unjudged: new Set(), later: new Map(), retried: new Set(), call: null });
+    const c = s.cuts || (s.cuts = { to: 0, rows: [], backs: null, pend: [], unjudged: new Set(), later: new Map(), retried: new Set(), call: null });
     againAtNewCall(c, ent);
     const handle = (k, text) => {
       if (text === null) { c.unjudged.add(k); return; }
@@ -381,7 +433,7 @@ function create({ budget = null, bound = BOUND, heapOf = null, collectOf = null 
     drainInline(s, ent, c, handle);
     account(s);
     if (c.pend.length) throw more(ent.size, ent.size, c.pend.slice());
-    const out = c.rows.slice();
+    const out = [...c.rows, ...backsOf(s, ent, c)].sort((x, y) => x.line - y.line);
     if (c.unjudged.size) out.unjudged = { code: UNJUDGED, lines: [...c.unjudged].sort((x, y) => x - y) };
     return out;
   }

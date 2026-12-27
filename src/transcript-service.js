@@ -923,6 +923,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     if (typeof sm.prepare === 'function') await sm.prepare(); // S9: a serve-backed reader (opencode stopped conversation) loads here — LOUD on failure, a user opened it
     if (copyFailed) await sayThere(sm, r, copyFailed);   // B-574d
     const mm = createMessageManager(r.backend, 'api', { threadId: r.sessionId }); // the rendered conversation's id (codex ledger key)
+    if (sm.fromStart === false) mm.recordsFromStart = false;   // as rebuildHistory says it: what a rewind took back may lie above these records
     await gateRun(r, () => mm.convertHistoryAsync(sm.raw()));   // a paired machine's transcript read here: the device road's gate
     // row B-422c: a history the transcript reader refused (its kept copy, or the live buffer alone) is SAID in every answer built on
     // it — `notLoaded`, the page's «not loaded yet» — never a short history passed off as the whole one
@@ -968,7 +969,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     if (!list) { try { list = await listAgain(r, rs, sid); } catch (e) { return unread(e); } }
     if (!list || list.id !== sid || !!list.hide !== !!hideEmptyHooksNow()) return MOVED;
     if (!(await sm.readOwn(list))) { ST.dropViewList(kept); return MOVED; }   // …and it never is again: a window drawn anew of the file as it is now is not handed this list for the same first bytes
-    if (!kept && !sm.notLoaded && sm.raw().some((x) => x && x.type === 'last-prompt' && x.rewound === true)) return MOVED;   // listAgain's last sentence
+    if (!kept && !sm.notLoaded && sm.raw().some((x) => x && x.type === 'last-prompt' && (x.rewound === true || x.explicit === true))) return MOVED;   // listAgain's last sentence (`explicit`: the row that proves a rewind made in the terminal)
     if (sm.notLoaded) return refusedBy(sm);
     { const home = N.browserCardsReady(); if (home) await home; }
     for (;;) {
@@ -980,6 +981,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
         continue;
       }
       const mm = fresh(), made = VL.draft(list), was = list.rev;
+      if (sm.fromStart === false) mm.recordsFromStart = false;   // …as its attach said it
       await N.convertWithCards(mm, sm.raw(), N.browserCardsFor({ conversationId: r.sessionId }), { artifacts: N.artifactDeriveOpts({ backend: r.backend, cwd: list.cwd }), view: made });   // the list's own folder (its first window's; found again after a restart, the one its page says): another one in the ask would give a file its second card
       try { if (typeof mm.endLateAllows === 'function') mm.endLateAllows(false); } catch { }   // as its attach did: the agent never said
       if (kept ? ST.viewListOf(r.sessionId, rs) !== list : (made.out.laid.length || N.browserCardsOwed())) return MOVED;   // let go meanwhile; or a list found again that is laid cards now: whether they stood in it before, nothing says
@@ -1291,7 +1293,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     try { records = await linesOf(ref, fp, fromLine, toLine, parts); } catch (e) { if (e && e.code === 'transcript_reader_restarting') throw e; }   // row B-422c: the refusal reaches the route
     records = records.filter((rec) => !isSubagentMessage(rec));
     const r = norm(ref);
-    const mm = createMessageManager(r.backend, 'gap', { threadId: r.sessionId }); // a slab carries no session_meta — only the reader knows the file
+    const mm = slabManager(r, 'gap', fromLine); // a slab carries no session_meta — only the reader knows the file
     gateRun(r, () => mm.convertHistory(records));   // a paired machine's slab read here: the device road's gate
     return mm.tail(mm.total);
   }
@@ -1363,10 +1365,12 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
       return { messages: sl.messages, fromLine: sl.fromLine, toLine: sl.toLine, runCut: sl.runCut };
     } catch (e) { if (!named) throw e; return namedRefusal(e); }
   }
+  /** the converter of a page of older lines: one that begins below the file's first line says so (src/message-manager.js _readChain: what a rewind in the terminal took back may lie above it) */
+  const slabManager = (r, prefix, from) => { const mm = createMessageManager(r.backend, prefix, { threadId: r.sessionId }); if (from > 0) mm.belowStart = true; return mm; };
   async function gapSlabAt(ref, fp, fromLine, toLine, { prefix = 'gap', snapEnd = false, follows = false, totalLines = Infinity, cutKey = null, ranges = false, meets = null, jump = false, stamp = null, rangeWaitMs = null, ceilLine = null, results = false, resultsSince = null, parts, once = null, bytes = null, since = null } = {}) {   // `since`: when the ask this page is read for began (one may read up to four, src/server/read-once-file.js pageOf): the wait is the ask's, not each page's
     // A RECORD IS READ ONCE (row B-54e3, unit B): `once` = the places of the asking window (src/read-once.js placesFor). The page is drawn whole all the same, for what a rewind took back is
     // told by the cards it was said behind; with it goes `apart`, what its own records say by themselves, by which the caller lays each at its one place (src/read-once.js onePlace). Never in an answer
-    const cardsOf = async (list) => { const r = norm(ref); await new Promise((res) => setImmediate(res)); const mm = createMessageManager(r.backend, prefix, { threadId: r.sessionId }); gateRun(r, () => mm.convertHistory(list)); return mm.tail(mm.total); };   // the loop turns between two conversions
+    const cardsOf = async (list) => { const r = norm(ref); await new Promise((res) => setImmediate(res)); const mm = slabManager(r, prefix, list.length ? list[0].__line : 0); gateRun(r, () => mm.convertHistory(list)); return mm.tail(mm.total); };   // the loop turns between two conversions
     /** `all` = the cards of every one of `records` (null: converted here); `tail` = those past the page's end are answers alone, of its calls (slabResults) */
     const withApart = async (page, records, all = null, tail = false) => {
       if (!once) return page;
@@ -1445,7 +1449,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     // wait, never past DEVICE_WAIT_MAX less what the ask has spent so far
     if (open.length) records = records.concat(await slabResults(ref, fp, open, to, Number.isFinite(resultsSince) ? agentWaitOf(rangeWaitMs, Date.now() - resultsSince) : rangeWaitMs ?? RANGE_WAIT_MS));
     const r = norm(ref);
-    const mm = createMessageManager(r.backend, prefix, { threadId: r.sessionId }); // a slab carries no session_meta — only the reader knows the file
+    const mm = slabManager(r, prefix, from); // a slab carries no session_meta — only the reader knows the file
     gateRun(r, () => mm.convertHistory(records));   // a paired machine's slab read here: the device road's gate
     let messages = mm.tail(mm.total);
     const own = messages;   // as the page's own lines have them: what the edge lines complete, or take away, is none of what its records are read apart for (withApart)

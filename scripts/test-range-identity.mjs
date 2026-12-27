@@ -573,7 +573,7 @@ console.log('§5 the replicated slab is E1\'s own (src/transcript-service.js gap
     'if (!above) Object.assign(lead, { n: 0, whole: false });',
     'if (lead.whole) runCut = { key: lead.key, line: fromLine };',
     'else if (lead.n) { records = records.slice(lead.n); from = lineOf(records[0], fromLine); }',
-    'const mm = createMessageManager(r.backend, prefix, { threadId: r.sessionId });',
+    'const mm = slabManager(r, prefix, from);',
     'let messages = mm.tail(mm.total);',
     'for (const x of exits) id = SEAM.exitId(id, prefix, x.key, x.line);',
   ];
@@ -689,8 +689,8 @@ console.log('§10c THE EDGES OF A PAGE OVER A LIST THAT KNOWS NOTHING ABOVE IT (
       return { list: [cut(P1, 0, at0, { ceil: at0 }), hub(at0, m)], hubBelow: [cut(P1, 0, at0, { ceil: D, apartBelow: true }), hub(at0, D)], hubAbove: [hub(0, at0), cut(P1, at0, D, { ceil: D, apartAbove: true })], walkBoth: [cut(P1, 0, at0, { ceil: D }), cut(P1, at0, D, { ceil: D })], fileEnd: [cut(P0, 0, at0, {}), []] };
     };
     const n = (o) => Object.values(o).map(([up, down]) => `${notices(up)}+${notices(down)}`).join(' '), now2 = roads(PASS, SC), asIt = loadHP(anchored(anchored(HPs, '  settleRow(a);\n', ''), '  settleRow(b);\n', '')), was = roads(asIt, SC);
-    ok(n(now2) === '1+0 1+0 1+0 1+0 1+0' && compare(wholeIn(SC.W, 0, D), now2.walkBoth.flat()).length === 0 && Object.values(now2).every(([up], i) => i === 2 || marked(up) > 0) && n(was) === '0+0 0+0 1+1 0+1 0+0',
-      `A REWIND's NOTICE, the edge right behind its row, above the list, above a page the hub drew, below one, between two pages of the walk, at the file's end: ${n(now2)}, on the page that holds the row, whose cards wear its mark; RED (left to the record behind it): ${n(was)}, nowhere, or twice`, { now2: n(now2), was: n(was), whole: compare(wholeIn(SC.W, 0, D), now2.walkBoth.flat()).slice(0, 3) });
+    ok(n(now2) === '1+0 1+0 1+0 1+0 1+0' && compare(wholeIn(SC.W, 0, D), now2.walkBoth.flat()).length === 0 && Object.values(now2).every(([up], i) => i === 2 || marked(up) > 0) && n(was) === '0+0 0+0 1+0 0+0 0+0',
+      `A REWIND's NOTICE, the edge right behind its row, above the list, above a page the hub drew, below one, between two pages of the walk, at the file's end: ${n(now2)}, on the page that holds the row, whose cards wear its mark; RED (left to the record behind it): ${n(was)}, nowhere but where the hub drew the page of the row`, { now2: n(now2), was: n(was), whole: compare(wholeIn(SC.W, 0, D), now2.walkBoth.flat()).slice(0, 3) });
     const kept = roads(PASS, SH), blindly = roads(loadHP(anchored(HPs, "if (next && next.type === 'last-prompt' && mm._healsThePendingCut(next)) mm._pendingRowCut = null; else mm._flushRowCut(false);", 'mm._flushRowCut(false);')), SH), walkOnly = (o) => ['list', 'hubBelow', 'walkBoth'].map((x) => [notices(o[x][0]), marked(o[x][0])]);
     ok(walkOnly(kept).every((x) => J(x) === '[0,0]') && walkOnly(blindly).every(([a, b], i) => a === 1 && (i === 2 || b > 0)), 'a rewind that the record behind its row took back again is no rewind on such a page either; RED (that record not asked): its notice stands, and cards the CLI kept are struck (but beside a page of the walk, where the pass\'s own copies are drawn)', { kept: walkOnly(kept), blindly: walkOnly(blindly) });
   }
@@ -1201,7 +1201,7 @@ console.log('§24 STAGE 2a FOLLOW (主开发 r9364 (1), (5)): no live road makes
   const MMs = read('src/message-manager.js');
   // stage 2a's tip (67747b417) as it was: no strike before the resident, the heal read through the cut's ids only
   const TIP = copyOfSrc('src/message-manager.js', anchored(anchored(MMs,
-    /^ {4}if \(!c\.placed && this\.recordsFromStart === false && unseen\) \{\n(?:[^\n]*\n){5}/m, '', "§24 the tip's cut (5)"),
+    /^ {4}if \(!c\.placed && \(over \|\| \(this\.recordsFromStart === false && unseen\)\)\) \{\n(?:[^\n]*\n){5}/m, '', "§24 the tip's cut (5)"),
     /^ {4}if \(!c\.placed && this\.recordsFromStart === false\) return [^\n]*\n/m, '', "§24 the tip's heal read (5)"));
   const t0 = D.mark.deep10, cut = D.mark.cut, recs = (from, to) => D.L.slice(from, to).map((l) => JSON.parse(l)).filter((r) => !isSubagentMessage(r));
   // the hub's resident: D from ask 10 (its records do not reach the start: rebuildHistory's word), the cut's row back to ask 3, then the rest

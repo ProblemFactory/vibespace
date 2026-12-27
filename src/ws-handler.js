@@ -2939,6 +2939,7 @@ function registerWsHandler(wss, ctx) {
             if (copyFailed) await compressedSaid(sm, data, copyFailed);   // B-574d (主开发 r15562 line 7): a paired machine's compressed record that neither machine shows is SAID, never an empty view
             if (look.held) require('./transcript-service').markNotLooked(sm);   // row B-0577: nor a history nobody looked at drawn as the whole of it
             const mm = createMessageManager(data.backend || 'claude', data.sessionId || 'view', { threadId: backendSessionId }); // the rendered conversation's id (codex ledger key)
+            if (sm.fromStart === false) mm.recordsFromStart = false;   // as rebuildHistory says it for a live window: what a rewind took back may lie above these records
             const viewStamp = sm._residentStart || null;
             { const home = require('./normalizers').browserCardsReady(); if (home) { await home; if (ws.readyState !== WS_OPEN) break; } }   // 主开发 r15273 (4): the browser record's first read — its cards are placed by time, so the view waits for them (bounded)
             const cardsOwed = browserCardsOwed();

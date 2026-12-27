@@ -8,7 +8,8 @@
 //              grows only at its end (BUT FOR ONE: a message of the person's that still waits, unanswered, at the list's end stands below what is written before its answer); from there on the cards are derived anew, and what they lay is kept with the answer that counted them;
 //   · `state`  what the deliverables' derivation knew there (their rows, the helpers started and not yet ended), so it goes on from `n` and is never walked again;
 //   · `rev`    one more each time cards were given to it between two answers (late, below) or a later window's attach took it on (goneOn): an answer under way begins anew;
-//   · `flushAt` the ends at which a rewind's row stood last: its notice was drawn there, though the row of the next answer might have taken it back;
+//   · `flushAt` the ends at which a rewind's row stood last: its notice was drawn there, though the row of the next answer might have taken it back; or the first rows written after a rewind in
+//              the terminal, not proven yet: they were counted, and its notice comes behind them;
 //   · `end`    the place in the file the whole lines of the farthest answer went to, and a hash of the bytes before it: a line taken out above it (the CLI removes a message in place) moves them;
 //   · `ends`   how far the file was read when an answer counted so many cards: [cards, place], ascending. A window may hold an older count than the list has (`heldBy`).
 // THE MARK NAMES THE LIST, NOT ITS PLACE ALONE: a hash of the file's numbers, the byte and what stands there, and all of the above as the attach laid it. It is made ONCE, never

@@ -420,7 +420,7 @@ const ok = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: i
   const wsh = fs.readFileSync(REPO + '/src/ws-handler.js', 'utf8');
   ok('the view-only (dead session) attach pins the thread id', verdictOf(/createMessageManager\(data\.backend \|\| 'claude', data\.sessionId \|\| 'view', \{ threadId: backendSessionId \}\)/.test(wsh)));
   const tsv = fs.readFileSync(REPO + '/src/transcript-service.js', 'utf8');
-  ok('transcript-service view() + gapSlab() pin the thread id (gap slabs carry no session_meta)', gateOf(/createMessageManager\(r\.backend, 'api', \{ threadId: r\.sessionId \}\)/.test(tsv)) && verdictOf(/createMessageManager\(r\.backend, 'gap', \{ threadId: r\.sessionId \}\)/.test(tsv)));
+  ok('transcript-service view() + gapSlab() pin the thread id (gap slabs carry no session_meta)', gateOf(/createMessageManager\(r\.backend, 'api', \{ threadId: r\.sessionId \}\)/.test(tsv)) && verdictOf(/slabManager = \(r, prefix, from\) => \{ const mm = createMessageManager\(r\.backend, prefix, \{ threadId: r\.sessionId \}\)/.test(tsv) && /slabManager\(r, 'gap', fromLine\)/.test(tsv)));
 }
 
 // ── DUPLICATE token_count (verifier, real data: 394/8513 = 4.6% across 79

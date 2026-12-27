@@ -22,7 +22,7 @@ const { createMessageManager } = require('./normalizers');
 const { PEER_RECORDED, MessageManager } = require('./message-manager');
 const SP = require('./sent-provenance.js');
 const SEAM = require('./history-seam.js');
-const { isSummary } = require('./rewind-cut.js');   // a cut leaves a compaction's summary standing (主开发 r16544): a row holds no words, so it says so
+const { isSummary, Chain } = require('./rewind-cut.js');   // a cut leaves a compaction's summary standing (主开发 r16544): a row holds no words, so it says so
 const { rewoundByRecord } = require('./rewind-ops.js');   // E4 stage 2b: a row's far mark is drawn only on the card whose own id the record names
 
 /** THE CONVERSION's INPUTS (the plan check's finds 17 / 29): the conversation's SENT ROWS (VibeSpace's own record, B-9a2e — they class
@@ -44,7 +44,7 @@ const WIRING = new Set(['listeners', 'recordTable']);
 // let go (主开发 r8358): its one reader needs fields only the hub's own buffer copies carry — a transcript record never does
 const LET_GO = new Set(['_cliUserUuids']);
 // global to the pass, never copied into a checkpoint (read «as of» its line)
-const GLOBAL = new Set(['_rkCounts', '_ledger']);
+const GLOBAL = new Set(['_rkCounts', '_ledger', '_chain']);
 
 // ── THE MINT TABLE (主开发 r8352 / r8358): the converter's per-key card counts (`_rkCounts`: a key's cards are numbered `.1`, `.2`, … in
 // the order the file mints them) are CUMULATIVE over the whole conversation and never deleted — one table a pass, GLOBAL, never copied
@@ -86,6 +86,17 @@ class MintTable {
 const liveCounts = (table, mm) => ({ get: (k) => table.countBefore(k) || undefined, set(k, n) { table.mint(k, Number.isFinite(mm._currentLine) ? mm._currentLine : -1); return this; }, has: (k) => table.countBefore(k) > 0 });
 /** a restored manager's `_rkCounts`: the pass's mints before its checkpoint's line, then its own */
 const countsAt = (table, L) => { const own = new Map(); return { get: (k) => (own.has(k) ? own.get(k) : (table.countBefore(k, L) || undefined)), set(k, n) { own.set(k, n); return this; }, has: (k) => own.has(k) || table.countBefore(k, L) > 0 }; };
+/** THE CHAIN OF THE FILE's ROWS (row B-1c52: src/rewind-cut.js Chain) is the pass's own, and in no checkpoint. What it said of a rewind made in the terminal is kept by line (`backs`): the first row written after the
+ *  press ({ by: the line that proved it, null: none did; ord: its notice's place in the mint order }), and the row at which the cut was made ({ cut }). A page's manager is told the same at the same lines */
+const chainOf = (chain, backs, line) => {
+  let first = -1;
+  return { get wait() { return chain.wait; }, cut: (by) => chain.cut(by), read(raw, o) {
+    const waited = chain.wait, cut = chain.read(raw, o), at = line();
+    if (cut) { backs.set(at, { cut }); backs.get(first).by = at; } else if (chain.wait && chain.wait !== waited) { first = at; backs.set(at, { by: null }); }
+    return cut;
+  } };
+};
+const chainAt = (backs) => { let wait = null; return { get wait() { return wait; }, cut() { }, read(raw) { const b = backs.get(raw.__line); wait = b && !b.cut ? b : b ? null : wait; return (b && b.cut) || null; } }; };
 // let go (r8358): `_cliUserUuids` — its one reader needs fields only the hub's own buffer copies carry
 const LET_GO_MAP = Object.freeze({ get: () => undefined, has: () => false, set() { return this; }, size: 0 });
 
@@ -300,12 +311,13 @@ function snapshot(mm) {
   return { blob: v8.serialize(data), peers, stamps };
 }
 /** a fresh manager carrying a checkpoint's data (its wiring its own) */
-function restore(cp, { backend, prefix, threadId, mints, ledger }) {
+function restore(cp, { backend, prefix, threadId, mints, ledger, backs }) {
   const mm = createMessageManager(backend, prefix, threadId ? { threadId } : undefined);
   Object.assign(mm, v8.deserialize(cp.blob));
   mm._live = false;
   mm._rkCounts = countsAt(mints, cp.line);
   mm._cliUserUuids = LET_GO_MAP;
+  mm._chain = chainAt(backs);
   if (ledger) mm._ledger = ledgerView(ledger, cp.line, () => -1);
   if (cp.stamps && cp.stamps.length) { const byId = new Map(cp.stamps.map(([id, o, l]) => [id, [o, l]])); for (const m of mm.messages || []) { const s = byId.get(m.id); if (s) { Object.defineProperty(m, '__ord', { value: s[0], enumerable: false, configurable: true, writable: true }); Object.defineProperty(m, '__mline', { value: s[1], enumerable: false, configurable: true, writable: true }); } } }
   if (cp.peers.length) {
@@ -336,11 +348,13 @@ function createPass({ backend = 'claude', prefix = 'gap', threadId = null, every
   // card takes them past its end, as the whole does — a page of the pass below draws nothing for them
   const folds = new Map();
   mm._noteFold = (card) => { if (!card || typeof card.id !== 'string') return; let a = folds.get(card.id); if (!a) folds.set(card.id, (a = [])); if (a.length < FOLD_LINES_MAX && a[a.length - 1] !== liveLine) a.push(liveLine); };
+  const chain = new Chain(), backs = new Map();
+  mm._chain = chainOf(chain, backs, () => liveLine);
   let lastCp = -Infinity, prevKey, fed = 0, done = false, lastLine = -1;
   const pass = {
-    backend, prefix, threadId, every, checkpoints, results, mm, mints, ledger, inputs, sig: inputsSig(inputs), marks, folds,
-    /** the fold lines' bytes, counted in the pass's bound (codex.js passBytes) */
-    foldBytes() { let n = 0; for (const a of folds.values()) n += 64 + 8 * a.length; return n; },
+    backend, prefix, threadId, every, checkpoints, results, mm, mints, ledger, inputs, sig: inputsSig(inputs), marks, folds, backs,
+    /** the fold lines' bytes and the chain's, counted in the pass's bound (codex.js passBytes) */
+    foldBytes() { let n = chain.bytes() + 256 * backs.size; for (const a of folds.values()) n += 64 + 8 * a.length; return n; },
     get fed() { return fed; },
     get done() { return done; },
     get lastLine() { return lastLine; },
@@ -374,7 +388,9 @@ function createPass({ backend = 'claude', prefix = 'gap', threadId = null, every
       for (const id of resultIdsOf(rec)) if (!results.has(id)) results.set(id, e.line);
       liveLine = e.line;
       feedOne(mm, withLine(rec, e.line));
+      const ord = st.ord;
       if (ledger) stampAndTrim(mm, ledger, st, e.line, windowSize);
+      if (st.ord > ord && backs.has(e.line)) for (const b of backs.values()) if (b.by === e.line) b.ord = ord;
       prevKey = key; fed++; lastLine = e.line;
     }
   }
@@ -448,7 +464,9 @@ function rangeIn(pass, entryAt, a, b, { ceil = null, own = null, apartBelow = fa
   const before = new Set(mm.messageIndex.keys());
   for (let k = a; k < b; k++) { const r = fresh(entryAt(k)); if (r) feedS(mm, r); }
   settleRow(b);
-  const inRange = new Set([...mm.messageIndex.keys()].filter((id) => !before.has(id)));
+  // …AND A REWIND MADE IN THE TERMINAL, proven a few rows behind the first one written after it (src/rewind-cut.js Chain): ITS NOTICE STANDS ON THE PAGE THAT HOLDS THAT FIRST ROW, right before it, whichever page holds the proof
+  { const back = mm._backAt, w = back && back.line >= a ? pass.backs.get(back.line) : null; if (w && w.by !== null && w.by >= b) { made = []; mm._takeBack(pass.backs.get(w.by).cut, back, false); for (const m of made) if (Number.isFinite(w.ord)) Object.defineProperty(m, '__ord', { value: w.ord, enumerable: false, configurable: true, writable: true }); made = []; } }
+  const inRange = new Set([...mm.messageIndex.keys()].filter((id) => !before.has(id) && !(mm.messageIndex.get(id).noticeKind === 'rewound' && mm.messageIndex.get(id).srcLine < a)));
   // THE STEPS AFTER b, as the whole takes them: a range's card stays OPEN to the records after it while it streams: the next text record
   // may write into it (the stream), and the next text, call or message closes it, whatever card was laid behind it (B-4fba: _openText, src/message-manager.js).
   // Those records are fed, their own cards not answered, until the range's cards are FROZEN as the whole

@@ -178,6 +178,87 @@ function pressesAmong(records, known, { tail = false } = {}) {
   return { presses, moments, cuts: [...makes.values()].sort((a, b) => a.i - b.i).map((x) => ({ record: x.record, at: x.press.at })) };
 }
 
-module.exports = { REWIND_REQUEST_PREFIX, REWIND_FILES_PREFIX, REWIND_LIFE_MS, isPersonPrompt, startsATurn, ofNoRecord, inSaidOrder, isSummary, wasRead, cutOf, withPress, pressesAmong };
+// ── A REWIND MADE IN THE PROGRAM's OWN TERMINAL (row B-1c52) ──
+// WHAT IT LEAVES IN THE FILE (主开发 r18337, r18339, r18344: Claude Code 2.1.358, made-up conversations): at the press, nothing. The first row written after it, of whatever kind, hangs (`parentUuid`)
+// on the row before the message that was taken back, and right behind those first rows stands one row `last-prompt` with `explicit: true` and a leaf of zeros. Back to the VERY FIRST message: the new one
+// hangs on the last row like any other, and says that it is the conversation's first again (`turnPosition.promptIndex` 1, a count that goes on through a compaction and a resume). Nowhere else does a row of
+// the conversation hang on another than the last one, but for the results of calls made side by side, and nowhere else do the zeros stand. A message taken back by Esc before an answer came is the same.
+// SO IT IS A REWIND: a row on an older one than the last, with a message of the person's behind that one, or a message that says it is the first with older ones above it; AND the zeros right behind. By the
+// parent alone none is: two programs that write one conversation (a terminal opened on it beside its window) hang on older rows too, and nobody took a word back. NAMED: back to the very first message and then a
+// command or a shell line: nothing forks and nothing counts, both parts stand; so they do where an older release wrote no zeros (measured is 2.1.358).
+const NO_LEAF = '00000000-0000-0000-0000-000000000000';
+const saysNoLeaf = (r) => !!r && r.type === 'last-prompt' && r.explicit === true && r.rewound !== true && r.leafUuid === NO_LEAF;
+/** what a user row may hold that no person said there: a command's or a shell line's output, a task's word, the mark of a Stop */
+const NOT_SAID = /^\s*(?:<(?:local-command-(?:stdout|stderr|caveat)|bash-(?:stdout|stderr)|task-notification)\b|\[Request interrupted by user)/;
+/** A RECORD AS A ROW OF THE CONVERSATION's CHAIN → { uuid, parent, answer: an answer's or a tool result's, said: a message, a command or a shell line of the person's, first: it says it is the first one },
+ *  or null: it has no id or no word of a parent (the output stream's have none), or it is a helper's */
+function chainRow(r) {
+  if (!r || typeof r.uuid !== 'string' || !r.uuid || r.parentUuid === undefined || r.isSidechain || r.parent_tool_use_id) return null;
+  const c = r.type === 'user' && r.message ? r.message.content : null, blocks = typeof c === 'string' ? [{ type: 'text', text: c }] : Array.isArray(c) ? c.filter(Boolean) : [];
+  const result = blocks.some((b) => b.type === 'tool_result'), text = blocks.filter((b) => b.type === 'text').map((b) => b.text || '').join('');
+  const said = r.type === 'user' && !result && !r.isMeta && !r.isSynthetic && !r.isCompactSummary && !r.isVisibleInTranscriptOnly && !r.wakeupSource && !(r.origin && r.origin.kind && r.origin.kind !== 'human')
+    && (text.trim() !== '' || blocks.some((b) => b.type === 'image')) && !NOT_SAID.test(text);
+  return { uuid: r.uuid, parent: typeof r.parentUuid === 'string' && r.parentUuid ? r.parentUuid : null, answer: r.type === 'assistant' || result, said, first: !!r.turnPosition && r.turnPosition.promptIndex === 1 };
+}
+/** a cut of the chain's → the row our own rewind would have written. `behind` = the first row written after the press: by it alone the notice is named (src/message-manager.js recordKey), for what else a reader knows
+ *  of the cut hangs on where it began to read */
+const rowOfChain = ({ target, kept, row }) => ({ type: 'last-prompt', rewound: true, cutUuid: target, leafUuid: kept, behind: row });
+const idHash = (s) => { let a = 0x811c9dc5, b = 0x9e3779b1; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 0x01000193); b = Math.imul(b ^ c, 0x85ebca6b) ^ (b >>> 15); } return [a >>> 0, b >>> 0]; };
+/** THE CHAIN, read row by row in the file's order (its twin over a file nobody parses whole: src/transcript-folds.js backsOf; test-terminal-rewind holds the two against each other). It keeps eight bytes a
+ *  row and the person's messages that stand. A record written again (a compaction's stretch) stands at its last place, and is no message said anew. */
+class Chain {
+  constructor() { this.n = 0; this.ids = new Uint32Array(1024); this.tip = null; this.said = []; this.gone = []; this.wait = null; }   // gone: the stretches taken back, [from, to); wait: the first row after a press, until the zeros prove it or an answer comes
+  bytes() { return this.ids.byteLength + this.said.length * 160 + this.gone.length * 64; }
+  _add(uuid) {
+    if (2 * this.n === this.ids.length) { const g = new Uint32Array(2 * Math.ceil(this.n * 1.25)); g.set(this.ids); this.ids = g; }
+    [this.ids[2 * this.n], this.ids[2 * this.n + 1]] = idHash(uuid); this.n++; this.tip = uuid;
+  }
+  /** the last place of a row, or -1 */
+  _find(uuid) { const [a, b] = idHash(uuid); for (let i = this.n - 1; i >= 0; i--) if (this.ids[2 * i] === a && this.ids[2 * i + 1] === b) return i; return -1; }
+  /** the first message of the person's behind a row, of those that stand */
+  _behind(i) { return this.said.find((x) => x.at > i) || null; }
+  /** A record → null, or, where it is the zeros, the rewind they prove: { target = the message taken back (null: it lies above what was read), kept = the row it hung on (null: the very start), row = the first
+   *  row written after the press }. `again` = a second place the list passes over; `tail` = these records do not reach the file's start */
+  read(rec, { tail = false, again = false } = {}) {
+    if (saysNoLeaf(rec)) return this._proven();
+    const r = chainRow(rec);
+    if (!r) return null;
+    const at = this.n;
+    if (!again) this._look(r, at, tail);
+    this._add(r.uuid);
+    if (r.said) this.said.push({ at, uuid: r.uuid });
+    if (r.answer) this.wait = null;
+    return null;
+  }
+  /** may this row be the first one written after a press? Then it waits for the zeros */
+  _look(r, at, tail) {
+    if (this.wait || r.answer || r.parent === null) return;
+    const from = tail && !this.gone.some(([g]) => g === 0) ? null : -1;   // null: the conversation goes on above what was read, and no rewind took that part back yet
+    let w = null;
+    if (r.parent === this.tip) { if (r.said && r.first && (from === null || this.said.length)) w = { from, kept: null }; } else {
+      const i = this._find(r.parent);
+      if (i < 0) { if (at && tail) w = { from, kept: r.parent }; }   // it hangs on a row above what was read: with the zeros behind it, all that was read above it went
+      else if (!this.gone.some(([g, to]) => i >= g && i < to) && this._behind(i)) w = { from: i, kept: r.parent };
+    }
+    if (w && this._find(r.uuid) < 0) this.wait = { row: r.uuid, at, ...w };
+  }
+  _proven() {
+    const w = this.wait, first = w && w.from !== null ? this._behind(w.from) : null;
+    this.wait = null;
+    if (!w || (w.from !== null && (!first || first.at >= w.at))) return null;
+    const i = w.from === null ? -1 : w.from;
+    this.gone.push([i + 1, w.at]); this.said = this.said.filter((x) => x.at <= i || x.at >= w.at);
+    return { target: first ? first.uuid : null, kept: w.kept, row: w.row };
+  }
+  /** A rewind told by a row of its own (ours): what it took back stands no more. `tail`: it may name a row above what was read, then all that was read went */
+  cut({ targetUuid = null, leafUuid = undefined, tail = false } = {}) {
+    const name = targetUuid || leafUuid, i = !name ? -1 : targetUuid ? (this.said.find((x) => x.uuid === name) || { at: this._find(name) }).at : this._find(name);
+    const from = !name ? (leafUuid === null ? 0 : -1) : i >= 0 ? i + (targetUuid ? 0 : 1) : tail ? 0 : -1;
+    if (from < 0 || from >= this.n) return;
+    this.gone.push([from, this.n]); this.said = this.said.filter((x) => x.at < from);
+  }
+}
+
+module.exports = { REWIND_REQUEST_PREFIX, REWIND_FILES_PREFIX, REWIND_LIFE_MS, isPersonPrompt, startsATurn, ofNoRecord, inSaidOrder, isSummary, wasRead, cutOf, withPress, pressesAmong, Chain, chainRow, rowOfChain, saysNoLeaf };
 module.exports.lastSeenIdOf = lastSeenIdOf;
 module.exports.newestShown = newestShown;

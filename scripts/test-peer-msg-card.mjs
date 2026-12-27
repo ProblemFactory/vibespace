@@ -702,8 +702,8 @@ const userRec = (n, text, extra = {}) => ({ timestamp: T(n), type: 'response_ite
       ['the counted line is made in the record before it', { NZ: copy('src/normalizers.js', "    if (typeof mm._leaveRecord === 'function') mm._leaveRecord();", '', 'line-in-a-record') }, CHATS.map((h) => `${h.id}:the-counted-line-is-of-no-record`)],
       ['the drift card is made in the last record read', copy('src/message-manager.js', "    if (!emit) this._leaveRecord(MessageWindow.hashKey('outcome:' + head));", '', 'drift-in-a-record'), ['rebuild:the-drift-card-is-of-no-record', 'rebuild:the-drift-card-keeps-its-id']],
       ['the row that names only the last message kept takes the notice with it', copy('src/message-manager.js', "require('./rewind-cut.js')", `require(${JSON.stringify(cut)})`, 'leaf-cut'), ['rewind:names-only-the-last-one-kept', 'rewind:names-only-the-last-one-kept-and-its-answer']],
-      ['a rewind said late wears what the card before it left', copy('src/message-manager.js', '    this._leaveRecord(c.rk); this._currentLine = c.line; this._currentTs = c.ts;\n', '', 'late-in-a-cards-place'), ['rewind-row:the-rewind-is-said-once-and-is-its-rows']],
-      ['a rewind said late leaves the record being read under its own row', copy('src/message-manager.js', '    this._currentRk = rk; this._currentUuid = uuid; this._currentLine = line; this._currentTs = ts;\n', '', 'late-and-not-given-back'), ['rewind-row:two-side-by-side-each-its-own']],
+      ['a rewind said late wears what the card before it left', copy('src/message-manager.js', '    this._leaveRecord(rk); this._currentLine = line; this._currentTs = ts;\n', '', 'late-in-a-cards-place'), ['rewind-row:the-rewind-is-said-once-and-is-its-rows']],
+      ['a rewind said late leaves the record being read under its own row', copy('src/message-manager.js', '    [this._currentRk, this._currentUuid, this._currentLine, this._currentTs] = now;\n', '', 'late-and-not-given-back'), ['rewind-row:two-side-by-side-each-its-own']],
     ];
     for (const [name, over, names] of REDS) {
       const bad = await laws(over), missed = names.filter((n) => !bad.some((b) => b === n || b.startsWith(n + ' (')));

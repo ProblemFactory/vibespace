@@ -383,6 +383,13 @@ class MessageWindow {
     if (b >= 0) this.messages.splice(b, 0, msg); else this.messages.push(msg);
     if (this._live) this._emit({ op: 'move', id: msg.id, before: b >= 0 ? beforeId : null, from: this.posOf(a), to: this.posOf(b >= 0 ? b : this.messages.length - 1), message: msg });   // E8 cut (i): positions
   }
+  /** Lay a card just drawn right behind another one → the place its `create` op says ({}: it stands at the end already) */
+  _standBehind(msg, card) {
+    const i = this._indexNearEnd(msg), j = this._indexNearEnd(card) + 1;
+    if (j < 1 || j >= i) return {};
+    this.messages.splice(i, 1); this.messages.splice(j, 0, msg);
+    return { before: this.messages[j + 1].id, at: this.posOf(j) };   // E8 cut (i): a position
+  }
   _indexNearEnd(msg) {
     if (!msg) return -1;
     for (let i = this.messages.length - 1; i >= 0; i--) if (this.messages[i] === msg) return i;
