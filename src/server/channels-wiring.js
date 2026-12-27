@@ -177,8 +177,8 @@ function create({ indexSteps = false, app, dataDir, lineageOf = null, groupsNow 
   channels.rawApi = createChannelApi({ dataDir, engine: channels, conversations: apiKnowledge, getMounts, downloadPlace: downloads.judge, now, notice: typeof serverNotice === 'function' ? serverNotice : null, broadcast: (msg) => { bcastAll(msg); if (channels.apiCards) channels.apiCards.onUpdate(msg); } });
   require('./conversation-ops.js').provide({ apiAskerKnown: (page, id, first) => channels.rawApi.askerKnown(page, id, first) });   // row B-f7b2: src/server/window-standing.js copyKnown
   // r14146 (B-1e09): an access ended by ANY writer of the grants store (a tier save, a revoke, a removal, an import) ends that
-  // conversation's direct storage runs as a lock does — hooked on the store's ONE change entry point
-  try { require('./grants-store.js').store().onChange((c) => { if (c && c.door === 'channel-api' && channels.rawApi && typeof channels.rawApi.directAccessChanged === 'function') setImmediate(() => { try { channels.rawApi.directAccessChanged(); } catch { } }); }); } catch { /* no store: the tier is asked again after the run */ }
+  // conversation's direct storage runs as a lock does — hooked on the store's ONE change entry point; row B-5418: with the change itself, for a share that ends takes the «always allow» of whoever had it along
+  try { require('./grants-store.js').store().onChange((c) => { if (c && c.door === 'channel-api' && channels.rawApi && typeof channels.rawApi.directAccessChanged === 'function') setImmediate(() => { try { channels.rawApi.directAccessChanged(c); } catch { } }); }); } catch { /* no store: the tier is asked again after the run */ }
   // B-2198 part 2: ONE card per proposal in the chat, the Outbox and For you; the next-turn receipt; the 24 h expiry + withdrawal
   channels.apiCards = createApiCards({ dataDir, api: () => channels.rawApi, userTodos, deliver, now, names: (adapterId, convId) => channels.conversationName(adapterId, convId), grantsUnread: () => (typeof channels.grantsUnread === 'function' ? channels.grantsUnread() : false) });
   // AGENT GROUPS (design §22): the SAME store (groups.json + the group logs

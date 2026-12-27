@@ -78,6 +78,8 @@ console.log('②b a share of less than its giver has');
     ['only the giver may have the wider one', row([share(A, L)]), wide([conv(L, { keeps: true })]), world(), []],
     ['this one leaves the giver out, and it has the wider one all the same', row([share(A, L)], [conv(L)]), wide([conv(L)]), world(), [A]],
     ['this one leaves out whom it is for', row([share(A, L)], [conv(A)]), wide([conv(L)]), world(), []],
+    ['the wider one leaves out whom it is for: no part of it comes to that one by another member', row([share(A, L)]), wide([conv(L)], [conv(A)]), world(), []],
+    ['…and by the person\'s own word here it does, which it may pass on', row([conv(A), share(A, L), share(B, A)]), wide([conv(L)], [conv(A)]), world(), [A, B]],
     ['a giver that is nobody now', row([share(A, L)]), wide([conv(L)]), (() => { const w = world(); return { ...w, facts: (id, m) => ({ ...w.facts(id, m), ...(m.key === L ? { nobody: true } : {}) }) }; })(), []],
   ];
   const by = (r, wider, w, held = H) => { const rows = held.heldRows(r, w, { wider }); return ALL.filter((k) => GM.admits(rows, w.ask(k)).ok); };
@@ -85,6 +87,7 @@ console.log('②b a share of less than its giver has');
   const dim = world({ dark: [L] }), rows = H.heldRows(row([share(A, L)]), dim, { wider: wide([group('G')]) }); ok(GM.admits(rows, { ...dim.ask(A), groupsUnreadable: true }).code === 'groups_unreadable' && GM.admits(rows, dim.ask(A)).code === 'groups_unreadable', 'whether the giver has the wider one cannot be read now: «not known»', rows);
   const both = [row([share(A, C), share(C, L)], [conv(C)]), wide([conv(L), conv(C)]), world()]; ok(same(by(...both), [A]), 'one that this row leaves out, and that has the wider one: it shares what it has, and no share lets it in here', by(...both));
   const R = without('above.length ? GM.admits(above, facts, things) : { ok: false }', '{ ok: false }', 'this row alone'); ok(!by(cases[0][1], cases[0][2], world(), R).length && !by(cases[6][1], cases[6][2], world(), R).length, 'RED (this row alone is asked whether the giver has it): nothing narrower can be shared');
+  { const at = cases.findIndex(([what]) => what.startsWith('the wider one leaves out whom')), RS = without(' && !has(x.m).shut', '', 'the wider list is not asked whom it leaves out'), red = by(cases[at][1], cases[at][2], world(), RS); ok(same(red, [A]), 'RED (nobody asks whom the wider list leaves out): the person left that one out of the account, and another member lets it into a chat of it', red); }
   // what the lists say of one and the same in both is what the nearer says
   const reach = (to, resource) => row(to, [], 'channel-reach', resource), chat = 'conversation:lark-1/c1', acct = 'account:lark-1', may = (r, wider, held = H) => { const v = GM.admits(held.heldRows(r, world(), { wider: [wider] }), world().ask(A)); return v.ok ? v.hits.map((h) => h.entry.authority || null) : v.code; };
   const send = { level: 'visible', authority: 'send' }, draft = { level: 'visible', authority: 'draft' }, here = reach([conv(L, draft), share(A, L, send)], chat), there = reach([conv(L, send)], acct);
@@ -267,6 +270,15 @@ console.log('⑪ not for this one');
   const wide = [acct], near = row([share(A, L, SEEN)], [], 'channel-reach', 'conversation:lark-1/c1'), by = (thing, H2 = H) => { const w = keep(thing), rows = H2.heldRows(near, w, { wider: wide, parts: wide.map((r) => r.resource) }); return GM.admits(rows, w.ask(A), things('lark-1/c1')).ok; };
   ok(!by(CHAT) && !by(ACCT) && by(OTHER), 'the lead\'s own share of one chat, by the account it has: nothing for the one that this chat, or the account, is kept from');
   ok(same(GM.groupsAt(['T', 'G', GM.markNot('T', CHAT)], things('lark-1/c1')), ['G', GM.markOut('T')]) && same(GM.groupsAt(['T', GM.markNot('T', CHAT)], things('lark-1/c2')), ['T', GM.markNot('T', CHAT)]), 'a list for a judge that cannot be told the thing: that group gives nothing and leaves out all the same; asked about another thing it is the list as it was');
+  // A SHARE OF THE WIDER THING, asked about a part of it: the store hands the part to every row of the chain
+  { const wideRow = 'account:lark-1', C1 = CHAT.resource, ask = (Store, to, near, who, about, key) => { const st = Store.create({ memory: true }); for (const [res, list] of [[wideRow, to], [C1, near]]) if (list.length) { const r = st.set('channel-reach', res, { to: list, except: [] }, 'user'); if (!r.ok) throw new Error(`the row is refused: ${r.code} ${r.error}`); } const w = keep(CHAT, who); st.setTeams(() => w); const rows = about ? [...st.heldRows('channel-reach', C1, [wideRow]), ...st.heldRows('channel-reach', wideRow, [], things('lark-1/c1'))] : st.heldRows('channel-reach', wideRow, [], things('lark-1/c2')); return GM.admits(rows, w.ask(key), things(about ? 'lark-1/c1' : 'lark-1/c2')).ok; };
+    const S = (key, from) => share(key, from, SEEN), three = (Store) => [
+      ask(Store, [conv(L, SEEN), S(A, L)], [], A, true, A), ask(Store, [conv(L, SEEN), S(A, L)], [], A, false, A),   // the member it is kept from: this chat, another one
+      ask(Store, [conv(L, SEEN), S(A, L), S(B, A)], [], A, true, B), ask(Store, [conv(L, SEEN), S(A, L), S(B, A)], [], A, false, B),   // whoever has the account from that one
+      ask(Store, [conv(L, SEEN), S(A, L)], [S(B, A)], A, true, B)];   // and whom that one hands this very chat
+    const RC = MK.load(SF, anchored(text(SF), 'undefined, all)); return done.get(i); };', 'undefined, chain.slice(i))); return done.get(i); };', 'a wider row is asked for itself alone'), 'chain-unnamed');
+    ok(same(three(GS), [false, true, false, true, false]), 'a share of the account gives no chat that is kept from whom it is for, and none that is kept from its giver; the other chats it gives', three(GS));
+    ok(same(three(RC), [true, true, true, true, true]), 'RED (the account\'s row is worked out without the chat that is asked about): each of them is let in', three(RC)); }
   // …red
   const RM = MK.load(MF, anchored(text(MF), "if (nots.some((ids) => ids.has(e.id))) kept = kept || e; else hits.push(e);", 'hits.push(e);', 'the mark is not read'), 'mark-unread'), loose = ALL.filter((k) => RM.admits(cases[0][1], cases[0][2].ask(k)).ok);
   ok(same(loose, [L, A, B, C]), 'RED (the judge does not read the mark): the member has it as the others do', loose);

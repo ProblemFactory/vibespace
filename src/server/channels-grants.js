@@ -163,23 +163,33 @@ function create({ grants = null, dataDir = null, now = () => Date.now() } = {}) 
   const placedOf = (door) => { const ix = doorIndex(door); return ix.placed || (ix.placed = new Set([...ix.rows].filter(([, r]) => r.to.some(GM.ofTeam)).map(([res]) => res))); };
   /** is there a row of this door that names a place in a team (`res`: this one)? None, and nothing below is asked */
   const anyPlace = (door = DOORS.reach, res = null) => (res === null ? placedOf(door).size > 0 : placedOf(door).has(String(res)));
-  let heldNow = null;
+  let heldNow = null; const KEPT = Symbol('kept');
+  const inRun = () => { if (!heldNow) { const mine = heldNow = new Map(); queueMicrotask(() => { if (heldNow === mine) heldNow = null; }); } return heldNow; };
   const teamsMoved = () => { heldNow = null; };
+  /** WHAT SOME TEAM'S LEAD KEEPS FROM ONE OF IT, as the store says it, read once a run. Where nobody shares anything there is nothing to ask */
+  const keptNow = () => { const m = inRun(); if (!m.has(KEPT)) { const s = S(); m.set(KEPT, s && typeof s.keptInTeams === 'function' ? s.keptInTeams() : new Set()); } return m.get(KEPT); };
+  /** …this chat? For one that is, the account's one answer is not its own: a share of the account is judged for it by its name */
+  const keptChat = (key) => anyPlace() && keptNow().has(GM.thingOf(DOORS.reach, RES.conversation(key)));
+  /** …the chats of one account */
+  const keptChats = (adapterId) => { const at = GM.thingOf(DOORS.reach, RES.conversation(`${adapterId}/`)), head = at.length - `${adapterId}/`.length; return anyPlace() ? [...keptNow()].filter((x) => x.startsWith(at)).map((x) => x.slice(head)) : []; };
   /** …the entries that stand in row `res` today by such a place, each by name. One that nobody can work out now stays a place: the channel's judge says «not known now» of it. `wider` = the grains this one lies in, the nearest
-   *  first (a rule's, the account's): whoever shares one chat may have it by one of them */
-  function inTeams(door, res, wider = []) {
+   *  first (a rule's, the account's): whoever shares one chat may have it by one of them. `things` = WHAT IS ASKED ABOUT (GM.channelThings: the chat and its account): a share of the account gives a member no chat that is kept from
+   *  it, and none that is kept from whoever shares it. Only those that somebody is kept from count, so a walk over every chat asks a row once */
+  function inTeams(door, res, wider = [], things = []) {
     if (!anyPlace(door, res)) return NO_GRANTS;
-    if (!heldNow) { const mine = heldNow = new Map(); queueMicrotask(() => { if (heldNow === mine) heldNow = null; }); }
-    const k = [door, res, ...wider].join('\u0000'); let v = heldNow.get(k);
-    if (!v) heldNow.set(k, v = S().heldRows(door, String(res), wider).flatMap((r) => r.to).filter((e) => GM.ofTeam(e) || (e.worked && e.worked.team)).map((e) => ({ e, principal: GM.toChannelPrincipal(e) || GM.bareOf(e) })));
+    const m = inRun(), its = things.length && keptNow().size ? things.filter((x) => keptNow().has(GM.thingOf(x.door, x.resource))) : [];
+    const k = [door, res, ...wider, '', ...its.map((x) => x.resource)].join('\u0000'); let v = m.get(k);
+    if (!v) m.set(k, v = S().heldRows(door, String(res), wider, its).flatMap((r) => r.to).filter((e) => GM.ofTeam(e) || (e.worked && e.worked.team)).map((e) => ({ e, principal: GM.toChannelPrincipal(e) || GM.bareOf(e) })));
     return v;
   }
   /** …as reach grants of `scope`, in the shape of grantsOf (`origin` 'team': no line of a list, so nothing that replaces or removes a line touches it) */
-  const teamGrants = (res, scope, wider) => inTeams(DOORS.reach, res, wider).map(({ e, principal }) => ({ principal, scope, level: e.level === 'requestable' ? 'requestable' : 'visible', origin: 'team', at: e.at || null, by: e.by || null, except: [] }));
+  const teamGrants = (res, scope, wider, things) => inTeams(DOORS.reach, res, wider, things).map(({ e, principal }) => ({ principal, scope, level: e.level === 'requestable' ? 'requestable' : 'visible', origin: 'team', at: e.at || null, by: e.by || null, except: [] }));
   /** …as access rows, in the shape of accessOf: may it send with nobody asked */
-  const teamAccess = (res, wider) => inTeams(DOORS.reach, res, wider).map(({ e, principal }) => ({ principal, authority: e.authority === 'send' ? 'send' : 'draft', createdAt: e.at || null, updatedAt: e.at || null, createdBy: e.by || null, except: [] }));
-  /** …as the raw-API rows of one credential, in the shape of apiGrants */
-  const teamApi = (cred) => inTeams(DOORS.api, cred).filter(({ e }) => e.tier).map(({ e, principal }) => ({ principal, scope: { kind: 'adapter', id: String(cred) }, level: 'hidden', origin: 'team', api: e.tier, ...(e.perDay ? { perDay: e.perDay } : {}), at: e.at || null, by: e.by || null, except: [] }));
+  const teamAccess = (res, wider, things) => inTeams(DOORS.reach, res, wider, things).map(({ e, principal }) => ({ principal, authority: e.authority === 'send' ? 'send' : 'draft', createdAt: e.at || null, updatedAt: e.at || null, createdBy: e.by || null, except: [] }));
+  /** …as the raw-API rows of one credential, in the shape of apiGrants: whoever is kept from the account gets no raw road to it by a share either */
+  const teamApi = (cred) => inTeams(DOORS.api, cred, [], GM.channelThings({ adapterId: String(cred) })).filter(({ e }) => e.tier).map(({ e, principal }) => ({ principal, scope: { kind: 'adapter', id: String(cred) }, level: 'hidden', origin: 'team', api: e.tier, ...(e.perDay ? { perDay: e.perDay } : {}), at: e.at || null, by: e.by || null, except: [] }));
+  /** …does the credential's list name a place in a team, one of these tiers (none said: any)? Then who may do what there changes with the team, and what was allowed for good by it is judged with every change of one */
+  const apiPlaced = (cred, tiers = null) => rowOf(DOORS.api, cred).to.some((e) => GM.ofTeam(e) && (!tiers || tiers.includes(e.tier)));
   /** every raw-API row a verdict asks: the lists', and what the teams hand on (one credential's, or all) */
   const judgedApi = (cred = null) => [...apiGrants(), ...(cred === null ? [...placedOf(DOORS.api)] : [String(cred)]).flatMap(teamApi)];
 
@@ -622,7 +632,7 @@ function create({ grants = null, dataDir = null, now = () => Date.now() } = {}) 
   }
 
   return {
-    DOORS, RES, grainResource, rowOf, resourcesOf, refusalOf, watchAdmitsFor, exceptBare, generation, plainGeneration, hasConversationRows, ruleIdsWithRows, ownConversationKeys, accessOf, exceptOf, conversationGrants, accountGrants, ruleGrants, apiGrants, anyPlace, teamsMoved, teamGrants, teamAccess, judgedApi, apiStampOf, watchOf,
+    DOORS, RES, grainResource, rowOf, resourcesOf, refusalOf, watchAdmitsFor, exceptBare, generation, plainGeneration, hasConversationRows, ruleIdsWithRows, ownConversationKeys, accessOf, exceptOf, conversationGrants, accountGrants, ruleGrants, apiGrants, anyPlace, teamsMoved, keptChat, keptChats, apiPlaced, teamGrants, teamAccess, judgedApi, apiStampOf, watchOf,
     watchLists, wakeAdmits, anyReachExcept, hasAnyExcept, groupsGiven, groupsLeftOut, accessAfter, grainChanges, grainGives, setGrainRows, setLevel, setApiRows, setApiWindow, apiWindows, apiEntryOf, removeAccount, removeRule, store: S, landing: (fn, then, how) => GS.landing(S(), fn, then, how), onNotSaved: (fn) => { notSaved = fn; },
     notGiven: () => ({ ok: false, code: 'not_written', error: GS.NOT_SAVED.given, grantHalf: 'given' }),   // B-574d: what a door answers for a right that the disk did not take and that is taken back already
     close: () => { if (bound && typeof bound.landNow === 'function') bound.landNow('grants.json, the channels engine stops'); },   // B-574d: a stopped engine leaves no row of its doors in the air (its own files land in its store's close)

@@ -536,9 +536,11 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
   }
   /** r14146: an access changed (a tier save, a revoke, a removal, a Task Group's change — any writer): every direct run whose
    *  conversation no longer holds the storage is ended as a lock ends one (its own stop, code access-ended) */
-  function directAccessChanged() {
+  function directAccessChanged(change = null) {
     // r14162: a tier that cannot be READ now (Task Groups held, a group's answer unknown) is never «taken away» — the re-ask after the run holds
     for (const e of [...directRuns]) { let none = false; try { const t = tierNow(e.ctx, e.cred); none = t.tier === 'none' && t.unknown !== true && !heldTierUnknown(e.ctx, e.cred); } catch { none = false; } if (none) { try { e.ac.abort(Object.assign(new Error('the access ended'), { code: 'access-ended' })); } catch { } } }
+    // row B-5418: …and a list that names a place in a team, or did until this change, had others on it than it names: their «always allow» is judged as at a change of the Task Groups (a Save of the person's judges those whom it names itself: setTiers)
+    if (change && [change.row, change.was].some((r) => r && Array.isArray(r.to) && r.to.some(GM.ofTeam))) { placesMoved.add(String(change.resource)); if (!groupsHeldNow()) judgeByGroups(); }
   }
   /** the fate code a direct run's log line carries (r14146 R4: it RAN — exit-N, or ended:<why>; never «refused») */
   const rcloneFateCode = (r) => (r && r.started ? (r.ended ? `ended:${r.ended}` : `exit-${r.exitCode}`) : ((r && r.code) || null));
@@ -1316,7 +1318,8 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
   const judgedCtx = (pr) => ({ kind: pr.kind, id: pr.id, name: pr.name, groups: pr.groups || [], inheritedGroups: pr.inheritedGroups === null ? null : (pr.inheritedGroups || []), ...markOf(pr), ...require('./groups-hold.js').fact() });   // lane lg-group-parents U3c: + the recorded lineage
   // the unknown DECIDES when any row of the credential is a Task Group's or leaves a Task Group out (the delta read: access that comes
   // THROUGH a group reads the held [] as a known «none» — «no longer holds» there was false too)
-  const groupDecides = (cred, tiers = null) => { const e = eng(); return (e && typeof e.apiGrants === 'function' ? e.apiGrants() : []).some((g) => g && g.scope && g.scope.id === cred && (!tiers || tiers.includes(g.api)) && ((g.principal && g.principal.kind === 'group') || (Array.isArray(g.except) && g.except.some((x) => x && x.kind === 'group')))); };
+  // (row B-5418: …and access by a place in a team, which is another one's by the next change of it)
+  const groupDecides = (cred, tiers = null) => { const e = eng(); return !!(e && typeof e.apiPlaced === 'function' && e.apiPlaced(cred, tiers)) || (e && typeof e.apiGrants === 'function' ? e.apiGrants() : []).some((g) => g && g.scope && g.scope.id === cred && (!tiers || tiers.includes(g.api)) && ((g.principal && g.principal.kind === 'group') || (Array.isArray(g.except) && g.except.some((x) => x && x.kind === 'group')))); };
   // row B-96a4: …and so does a row that waits on one group's folder (the engine's tier judge says so: `unknown` beside `reading`)
   const heldTierUnknown = (ctx, cred) => (ctx.groupsUnreadable === true && groupDecides(cred)) || waitsOn(tierNow(ctx, cred));
   /** the tier rule a kept «always allow» shape answers — setTiers' prune and the lift's (r3005). Row B-0b74: judged by the id its conversation has now (`mark.holders`: holdersNow). Not known just now: nothing ends on it;
@@ -1732,16 +1735,19 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
   const offShapeLift = require('./groups-hold.js').onStoreChange(() => {
     if (groupsHeldNow()) return;
     unreadSince.clear();
+    directAccessChanged();   // row B-5418: a command that runs by what a team hands on, or a Task Group has, ends with that
     settleWords(); judgeByGroups();
   });
+  /** row B-5418: the credentials whose list lost, or got, a place in a team since the last judging: the one that is gone is named by no row any more */
+  const placesMoved = new Set();
   function judgeByGroups() {
     const e = eng();
     if (!e || typeof e.apiTierFor !== 'function') return;
-    const KEEP = ['write-ask', 'write-auto', 'write-all']; let holders; try { holders = holdersNow(state.shapes.filter((s) => groupDecides(s.cred))); } catch { return; }
+    const KEEP = ['write-ask', 'write-auto', 'write-all']; const decides = (cred) => placesMoved.has(String(cred)) || groupDecides(cred); let holders; try { holders = holdersNow(state.shapes.filter((s) => decides(s.cred))); } catch { return; }
     const stands = (s) => {
       if (s.revoked) return true;
       if (s.keptHeld === true) return false;   // the delta read: a shape kept on an unknown ends at the store's read
-      if (!groupDecides(s.cred)) return true;
+      if (!decides(s.cred)) return true;
       const who = holders.get(s); if (!who.id && !who.unread) return true;   // row B-0b74: judged by the id its conversation has now, never ended on one that is not known (below)
       const sc = shapeCtx(who.id ? underNow(s, who) : s);
       if (sc.groupsUnreadable === true || sc.inheritedGroups === null) return true;
@@ -1750,6 +1756,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
       return !t || mayStand(t, KEEP);
     };
     let kept; try { kept = state.shapes.filter(stands); } catch { return; }
+    placesMoved.clear();
     if (kept.length === state.shapes.length) return;
     state.shapes = kept;
     save(); notifyOwner([]);

@@ -257,7 +257,9 @@ function loginBoxEl(item) {
   const save = btn('', 'ut-act ut-secret-save'), deny = btn(t('Refuse'), 'ut-act ut-secret-deny');
   const sayAllow = () => {
     const using = !!box.dataset.use;   // one login, several sites: the grant follows the LOGIN — every site of it
-    allowSays.textContent = allow.checked && using ? t('{who} can sign in with it on every site of this login until you remove it in Vault ▸ Web logins ▸ Use for… — there is no time limit.', { who })
+    const place = allow.checked ? teamPlaceOf(box._teamItem) : null, team = place && place.lead ? place.title || place.team : null;   // row B-5418: a lead's login goes to whoever leads, not to the one that asked
+    allowSays.textContent = team ? (using ? t('Whoever leads “{team}” can sign in with it on every site of this login until you remove it in Vault ▸ Web logins ▸ Use for… — there is no time limit.', { team }) : t('Whoever leads “{team}” can sign in as you on {site} with it until you remove it in Vault ▸ Web logins ▸ Use for… — there is no time limit.', { team, site }))
+      : allow.checked && using ? t('{who} can sign in with it on every site of this login until you remove it in Vault ▸ Web logins ▸ Use for… — there is no time limit.', { who })
       : allow.checked ? t('{who} can sign in as you on {site} with it until you remove it in Vault ▸ Web logins ▸ Use for… — there is no time limit.', { who, site }) : t('{who} cannot sign in with it until you allow it in Vault ▸ Web logins ▸ Use for….', { who });
     allowFence.textContent = allow.checked ? t('VibeSpace never hands the password to the agent and types it only on {site} into a password or code field; our fence stops accidental reads and wrong sites, and we do not promise to stop an agent that deliberately digs into a page it controls.', { site }) : '';
     allowFence.style.display = allowFence.textContent ? '' : 'none';
@@ -529,7 +531,8 @@ async function submitLoginBox(model, item, box, answer) {
   box.dataset.busy = '1';
   box.querySelectorAll('button').forEach((b) => { b.disabled = true; });
   let done = false;
-  try { done = await model.runAction(item, answer, { login, onRefusal: (code, r) => { if (code === 'login_would_update' && user) loginWouldUpdate(box, user); applySecretBox(box, { error: say(code, r), code }); } }); }   // B-ab6c: the second press is the update
+  try { done = await model.runAction(item, answer, { login, onRefusal: (code, r) => { if (code === 'login_would_update' && user) loginWouldUpdate(box, user); if (code === 'place_moved' && r && 'team' in r) loginBoxTeam(box, { ...item, status: 'open', team: r.team });   // (a card in a window of its own is on no list that is drawn anew: the refusal says who leads now)
+      applySecretBox(box, { error: say(code, r), code }); } }); }   // B-ab6c: the second press is the update
   finally { delete box.dataset.busy; box.querySelectorAll('button').forEach((b) => { b.disabled = false; }); }
   if ((done || answer === 'deny') && pw) pw.value = '';
   return !!done;

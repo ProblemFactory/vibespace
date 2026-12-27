@@ -754,7 +754,7 @@ function create(engineCtx) {
     }
     const target = { key: en.key, adapterId: en.adapterId };
     const gen = CG.plainGeneration(en.key);   // ONE door call per conversation: -1 = a row of its own decides it
-    if ((gen >= 0 || (gen === -2 && !CG.hasConversationRows(en.key) && !derivesFromRule(en))) && !ACL.keptHere(ctx, en.key)) return accountReachOf(ctx, en.adapterId, gen >= 0 ? gen : CG.generation());
+    if ((gen >= 0 || (gen === -2 && !CG.hasConversationRows(en.key) && !derivesFromRule(en))) && !ACL.keptHere(ctx, en.key) && !CG.keptChat(en.key)) return accountReachOf(ctx, en.adapterId, gen >= 0 ? gen : CG.generation());
     return ACL.effective(ctx, target, judgedGrantsOf(en, target));
   }
   // A CONVERSATION'S REACH IS A LOOKUP (lane grants-read-is-a-lookup, 主开发 2026-11-16 — the prompt hook's reach count walked
@@ -808,7 +808,7 @@ function create(engineCtx) {
       if (g !== gen) { gen = g; own = CG.ownConversationKeys(); ruleIds = CG.ruleIdsWithRows(); ruled = null; acct.clear(); }
       let m = msgAcl.get(rec.id);
       if (m === undefined) { m = msgAclAdapter(rec); msgAcl.set(rec.id, m); }
-      if (m || own.has(en.key) || ACL.keptHere(ctx, en.key)) return reachFor(ctx, rec, en);
+      if (m || own.has(en.key) || ACL.keptHere(ctx, en.key) || CG.keptChat(en.key)) return reachFor(ctx, rec, en);
       if (ruleIds.size) {
         const ps = ruledOf(en.adapterId);
         if (ps.length) { const facts = convFacts(en); for (const pa of ps) if (F.matchConversation(pa.pattern, facts).hit) return reachFor(ctx, rec, en); }
@@ -846,12 +846,14 @@ function create(engineCtx) {
           }
         }
         v = applies ? null : accountReachOf(ctx, rec.id, gen);
-        if (v && v.level !== 'hidden' && ACL.keptKeys(ctx, rec.id).length) v = null;   // row B-5418: a chat its team's lead keeps from it is no row of the account's one answer
+        if (v && v.level !== 'hidden' && (ACL.keptKeys(ctx, rec.id).length || (CG.keptChats(rec.id).length && byShare(ctx, rec.id, v.level)))) v = null;   // row B-5418: a chat its team's lead keeps from it, or from whoever shares the account with it, is no row of the account's one answer
       }
       by.set(rec.id, v);
       return v;
     };
   }
+  /** …is it more than the person's own lines of that account give it? Then a share of the account does, or its place in a team */
+  const byShare = (ctx, adapterId, level) => { const target = { key: '', adapterId }; return ACL.effective(ctx, target, ACL.grantsForConversation(target, { accountGrants: accountScopeGrants(adapterId) })).level !== level; };
   /** A directory that lists any kind of this account's conversations (channel-acl directoryListable: a dm by `singles`, the rest
    *  by `groups`) */
   function directoryListsAny(rec) {
@@ -946,11 +948,11 @@ function create(engineCtx) {
     const ids = CG.ruleIdsWithRows(), rules = ids.size ? rankedPatternsOf(en.adapterId).filter((pa) => pa && pa.pattern && ids.has(String(pa.id)) && F.matchConversation(pa.pattern, convFacts(en)).hit).map((pa) => CG.RES.rule(pa.id)) : [];
     return [CG.RES.conversation(en.key), CG.RES.user(en.key), CG.RES.request(en.key), ...rules, ...aboveOf(en.adapterId)];
   }
-  const grantsIn = (homes, key, adapterId) => homes.flatMap((res, i) => CG.teamGrants(res, /^account:/.test(res) ? inAccount(adapterId) : { kind: 'conversation', id: key }, homes.slice(i + 1)));
+  const grantsIn = (homes, key, adapterId) => homes.flatMap((res, i) => CG.teamGrants(res, /^account:/.test(res) ? inAccount(adapterId) : { kind: 'conversation', id: key }, homes.slice(i + 1), GM.channelThings({ key, adapterId })));
   const teamGrantsOf = (en) => (CG.anyPlace() ? grantsIn(homesOf(en), en.key, en.adapterId) : NOTHING), teamGrantsAt = (adapterId) => (CG.anyPlace() ? grantsIn(aboveOf(adapterId), '', adapterId) : NOTHING);
   /** …every grant a VERDICT asks: of one conversation, of an account, of a rule on a conversation it matches, of a key whose line is not read */
   const judgedGrantsOf = (en, target, opts) => [...grantsOfConversation(en, target, opts), ...teamGrantsOf(en)], judgedAccountGrants = (adapterId) => [...accountScopeGrants(adapterId), ...teamGrantsAt(adapterId)];
-  const judgedRuleGrants = (pa, key) => [...CG.ruleGrants(pa.id, key), ...CG.teamGrants(CG.RES.rule(pa.id), { kind: 'conversation', id: key }, aboveOf(pa.adapterId))];
+  const judgedRuleGrants = (pa, key) => [...CG.ruleGrants(pa.id, key), ...CG.teamGrants(CG.RES.rule(pa.id), { kind: 'conversation', id: key }, aboveOf(pa.adapterId), GM.channelThings({ key, adapterId: pa.adapterId }))];
   const judgedKeyGrants = (key, adapterId) => [...CG.conversationGrants(key), ...grantsIn([CG.RES.conversation(key), CG.RES.user(key), CG.RES.request(key), ...aboveOf(adapterId)], key, adapterId).filter((g) => g.scope.kind === 'conversation')];
   /** MAY THIS ASKER SEND HERE WITH NOBODY ASKED: by a row of the lists in effect (`eff`, the finest grain's per principal) that names it, clamped by `caps` (none: as the row says). Else by what a team hands on, of the nearest grain
    *  that hands it anything; a line of its own by name in the lists stands before that, wider or narrower. `at`: the conversation, or the account of one not yet begun ({ adapterId }) */
@@ -962,7 +964,7 @@ function create(engineCtx) {
   /** …the access rows a team hands this asker here: those of the nearest grain that hands it anything */
   function teamRowsFor(ctx, at) {
     const homes = !CG.anyPlace() ? [] : at.key ? homesOf(at) : aboveOf(at.adapterId);
-    for (let i = 0; i < homes.length; i++) { const its = CG.teamAccess(homes[i], homes.slice(i + 1)).filter((r) => F.rowNames(r, ctx, at)); if (its.length) return its; }
+    for (let i = 0; i < homes.length; i++) { const its = CG.teamAccess(homes[i], homes.slice(i + 1), GM.channelThings(at)).filter((r) => F.rowNames(r, ctx, at)); if (its.length) return its; }
     return [];
   }
   /** The ACCOUNT grain alone, as `effectiveGrants` answers it (a NEW
@@ -1390,8 +1392,9 @@ function create(engineCtx) {
     await told;
     return out;
   }
-  /** row B-5418: where in its team the one who asks for access stands, as its For-you item says it → { team, title, lead, place: the word a press says back } | null: in none, or not open */
-  const teamOfAsk = (r) => { const p = r.status === 'open' && r.todoId && userTodos && typeof userTodos.teamOf === 'function' ? userTodos.teamOf(userTodos.get(r.todoId)) : null; return p ? { ...p, place: TA.wordOf(p) } : null; };
+  /** row B-5418: where in its team the one who asks for access stands → { team, title, lead, place: the word a press says back } | null: in none, or not open. Asked of the request itself: a person may have hidden its item in For
+   *  you, and the request stands all the same in the chat's access window and on the card's own page */
+  const teamOfAsk = (r) => { const p = r.status === 'open' && r.principal && r.principal.kind === 'agent' && userTodos && typeof userTodos.teamAt === 'function' ? userTodos.teamAt(r.principal.id) : null; return p ? { ...p, place: TA.wordOf(p) } : null; };
   const withTeam = (r) => { const team = teamOfAsk(r); return team ? { ...r, team } : { ...r }; };
   function reachView(en) {
     if (!en) return null;
@@ -1507,7 +1510,7 @@ function create(engineCtx) {
     if (req.status !== 'open') { settleItems([req.todoId], req.status === 'approved' ? 'allowed' : 'denied'); return { ok: false, code: 'bad-state', error: `request already ${req.status}` }; }   // r8831 (3): decided elsewhere — its item takes that decision and leaves
     const t = now();
     let grant = null, applied = false, given = false;
-    const whom = approve ? (to || ((key, name) => TA.given({ key, name })))(req.principal.id, req.principal.name) : null; if (whom && !whom.ok) return whom;   // …asked before anything is written: who leads its team moved since the card was drawn
+    const whom = approve ? (to || ((key, name) => TA.given({ key, name, now: null })))(req.principal.id, req.principal.name) : null; if (whom && !whom.ok) return whom;   // …asked before anything is written: who leads its team moved since the card was drawn
     // lane grants-unify: the approval is ONE `visible` entry in the conversation's `#request` row of the grants store, written by its ONE
     // writer. B-574d: it is on disk BEFORE the request says «approved» (refused, or not on disk ⇒ the request stays open, to be answered
     // again); a second answer to the same request that comes meanwhile is told so (`approving`)
@@ -2912,7 +2915,7 @@ function create(engineCtx) {
           // live in the archive (the store's memory: no read), is not in the number — it counts only what the agent may see
           if (!own) own = ownKeysGrouped();   // C5 unit C: the own keys grouped by account once an ask
           let withheld = 0;
-          for (const key of new Set([...(own.get(rec.id) || []), ...ACL.keptKeys(ctx, rec.id)])) {
+          for (const key of new Set([...(own.get(rec.id) || []), ...ACL.keptKeys(ctx, rec.id), ...CG.keptChats(rec.id)])) {
             if (typeof key !== 'string' || !key.startsWith(rec.id + '/')) continue;
             const id = key.slice(rec.id.length + 1), pr = store.cold.probe(rec.id, id);
             if (pr && pr.live && !ACL.canSee(reachFor(ctx, rec, { key, adapterId: rec.id, id }).level)) withheld++;
@@ -4367,7 +4370,7 @@ function create(engineCtx) {
           out.push({ adapterId: rec.id, adapter: label, grain, ...extra, via: r.principal.kind, ...(viaParent ? { inherited: true } : {}), as: { kind: r.principal.kind, id: r.principal.id, name: r.principal.name || null }, authority: r.authority, watched: w ? { notify: w.notify, mode: w.mode, digestMinutes: w.digestMinutes, dailyWakeCap: w.dailyWakeCap, receiptWake: !!w.receiptWake, ...(w.delivery ? { delivery: F.deliveryModeOf(w) } : {}), wakes24h: ledgerView(w.stats, t).wakes24h } : null });   // row B-ea06: + how it is told
         }
       };
-      const team = (grain, homes, g, extra = {}, key = '') => { const rows = CG.anyPlace(CG.DOORS.reach, homes[0]) ? CG.teamAccess(homes[0], homes.slice(1)) : []; if (rows.length) push(grain, { access: rows, watchers: g ? g.watchers : [] }, { ...extra, team: true }, key); };   // row B-5418: …and what its team hands on there
+      const team = (grain, homes, g, extra = {}, key = '') => { const rows = CG.anyPlace(CG.DOORS.reach, homes[0]) ? CG.teamAccess(homes[0], homes.slice(1), GM.channelThings({ key, adapterId: rec.id })) : []; if (rows.length) push(grain, { access: rows, watchers: g ? g.watchers : [] }, { ...extra, team: true }, key); };   // row B-5418: …and what its team hands on there
       const acct = accountGrainOf(rec.id);
       if (acct) push('account', heldRead(acct));
       team('account', aboveOf(rec.id), acct && heldRead(acct));
@@ -4655,7 +4658,7 @@ function create(engineCtx) {
     const refusal = (v) => (v.code === 'excepted' ? { ok: false, code: 'excepted', ...(v.entry ? { except: v.entry } : {}) } : { ok: false, code: v.code });
     const listed = (v) => v.ok || v.code === 'excepted' || v.code === 'groups_unreadable' || v.code === 'unknown_shape';
     /** an access list (account / rule / one conversation): its rows the door names this conversation by */
-    const accessNamed = (res, at, wider = null) => (cid ? [...CG.accessOf(res), ...(wider ? CG.teamAccess(res, wider) : [])].filter((r) => F.rowNames(r, ctx, at)) : []);
+    const accessNamed = (res, at, wider = null) => (cid ? [...CG.accessOf(res), ...(wider ? CG.teamAccess(res, wider, GM.channelThings(at)) : [])].filter((r) => F.rowNames(r, ctx, at)) : []);
     const authorityOf = (rows) => (rows.some((r) => r.authority === 'send') ? 'send' : 'draft');
     const declOf = (a) => { try { return registry.get(a.kind); } catch { return null; } };   // the module's DECLARED facts (adapterView's)
     const recs = (adapterRecords().adapters || []).filter((a) => a && a.id);

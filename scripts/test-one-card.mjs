@@ -605,7 +605,7 @@ const typedInFlight = async (script) => {   // words typed while the Send was in
     ['request', 'bad-state', 'src/server/channels-access.js', "if (req.status !== 'open') { settleItems([req.todoId], req.status === 'approved' ? 'allowed' : 'denied'); return { ok: false, code: 'bad-state', error: `request already ${req.status}` }; }"],   // r8831 (3): no request moved; its item takes the decision it had
     ['request', 'expired', 'src/server/channels-access.js', "const expiredRefusal = (r) => { const end = askEndOf(r); return { ok: false, code: 'expired'"],
     ['request', 'bad-grant', 'src/server/channels-access.js', "{ ok: false, code: 'bad-grant', error: v.error }"],
-    ['request', 'place_moved', 'src/team-answer.js', "if (wordOf(now) !== place) return no('place_moved'); }"],   // row B-5418: judged before the grant is made
+    ['request', 'place_moved', 'src/team-answer.js', "if (wordOf(now) !== place) return no('place_moved', { team: now }); }"],   // row B-5418: judged before the grant is made
     ['request', 'place_unread', 'src/team-answer.js', "if (now === undefined) return no('place_unread');"],
     ['outbox', 'not-found', 'src/server/channels-outbound.js', "if (!p0) return { ok: false, code: 'not-found', error: 'no such proposal' };"],
     ['outbox', 'bad-state', 'src/server/channels-outbound.js', "code: 'bad-state', error: `proposal is ${p0.state}, not awaiting approval`"],

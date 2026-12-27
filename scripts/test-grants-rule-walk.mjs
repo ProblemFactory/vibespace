@@ -182,7 +182,7 @@ ok(e3.key !== null && e3.same && e3.seen && e3.before !== e3.after, `③ «${e3.
 // ═══ ④ RED CONTROLS — each proves its plant first ══════════════════════════════════════════════════════════════════════
 console.log('\n— ④ red controls');
 const M4 = mutantCopies('grants-rule-walk', REPO);
-const CURE_TEST = '      if (m || own.has(en.key) || ACL.keptHere(ctx, en.key)) return reachFor(ctx, rec, en);\n      if (ruleIds.size) {\n';
+const CURE_TEST = '      if (m || own.has(en.key) || ACL.keptHere(ctx, en.key) || CG.keptChat(en.key)) return reachFor(ctx, rec, en);\n      if (ruleIds.size) {\n';
 const withAccess = async (src, tag, fn) => {
   const Mut = M4.load('src/server/channels-access.js', src, tag);
   const c0 = CA.create; CA.create = Mut.create;

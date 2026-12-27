@@ -143,6 +143,11 @@ function create({ where, memberOf, called, belt = (t) => String(t), grants = () 
     return (a) => { try { const x = thingOf(a), p = !x || x.own ? null : x.rule ? { homes: [x.id], things: [] } : partsOf(x); return p ? sourcesOf(x, p, facts, r).sort((m, n) => first.indexOf(m.by) - first.indexOf(n.by))[0] || null : null; } catch (e) { if (waits(e)) return null; throw e; } };
   };
 
+  /** the facts of one of the team without the words that keep things from it */
+  const bare = (facts) => { const of = (l) => { const g = GM.splitGroups(l); return [...g.living, ...g.out.map(GM.markOut), ...g.reading.map(GM.markReading)]; }; return { ...facts, groupIds: of(facts.groupIds), inheritedGroupIds: of(facts.inheritedGroupIds) }; };
+  /** WOULD IT HAVE THAT, were it not kept from it: by a Task Group, or by a share that stands on the list for it? Its own list names what is kept from it only then. What else there is it is not told by this road */
+  const wouldHave = (x, facts, shares, who) => { try { const p = partsOf(x); return !!p && (shares.some(({ x: y, e }) => y.door === x.door && [...p.homes, x.id].includes(y.id) && !!who && who.keys.includes(e.key)) || has(x, p, facts).ok); } catch (e) { if (waits(e)) return false; throw e; } };
+
   // ── THE THREE VERBS ──
   /** WHAT ONE MAY USE, AND FROM WHOM IT HAS THAT. Oneself, or a member that whoever asks may give rights to; the lead: everybody */
   const uses = ({ member = null } = {}, caller) => guarded(() => {
@@ -153,7 +158,7 @@ function create({ where, memberOf, called, belt = (t) => String(t), grants = () 
       const p = x.own ? null : x.rule ? { homes: [x.id], things: [] } : partsOf(x), h = p ? has(x, p, facts) : {}, from = p ? sourcesOf(x, p, facts, r, h) : [];
       return { what: belt(wordOf(x), 700), name: belt(x.name || x.id, 200), ...(x.own ? { own: true } : { from }), ...(x.sends ? { sends: true } : {}), ...(x.until ? { until: new Date(x.until).toISOString() } : {}), ...(x.rule ? { rule: true } : from.length && !from.some((s) => s.by === 'everyone') && !passes(x, h.entries, r.leads(r.of(m.key))).length ? { alone: true } : {}) };
     });
-    const kept = w.team.notFor.filter((n) => n.shares === undefined && sameConversation(n.key, m.key)).map((n) => ({ ...(n.all ? { all: true } : { what: belt(`${n.door}:${n.resource}`, 700) }), by: byWhom(w, n.by), ...(person ? { key: n.by } : {}) })), who = r.of(m.key);
+    const mine = person || m.key === w.team.lead || w.me !== m.key ? null : bare(facts), kept = w.team.notFor.filter((n) => n.shares === undefined && sameConversation(n.key, m.key) && (!mine || n.all || wouldHave({ door: n.door, id: n.resource }, mine, gave, r.of(m.key)))).map((n) => ({ ...(n.all ? { all: true } : { what: belt(`${n.door}:${n.resource}`, 700) }), by: byWhom(w, n.by), ...(person ? { key: n.by } : {}) })), who = r.of(m.key);
     return { ok: true, member: { key: m.key, name: nameNow(m.key), ...(m.key === w.me ? { you: true } : {}), role: m.key === w.team.lead ? 'lead' : 'member' }, things, ...(l.things.length > LIST_MAX ? { more: l.things.length - LIST_MAX } : {}), kept, shares: !who || who.shares !== false,
       gave: gave.filter(({ e }) => who && who.keys.includes(e.from)).map(({ x, e }) => ({ what: belt(wordOf(x), 700), ...nameFor(x), to: r.keyOf(e.key) || e.key, toName: nameNow(r.keyOf(e.key) || e.key) })), unknown: l.dark };
   });
@@ -211,9 +216,10 @@ function create({ where, memberOf, called, belt = (t) => String(t), grants = () 
     const v = RULE.shares(w.team, w.here, { by: w.me, on: m.key }); if (!v.ok) return v;
     if (not) { const a = RULE.may(w.team, w.here, { act: 'give', by: w.me, on: m.key }); if (!a.ok) return a; }
     const r = roster(w), to = r.of(m.key), me = r.of(w.me), its = r.factsOf(m.key), mine = [...sharesOf(w.T).filter(({ e }) => to.keys.includes(e.key) && (v.all || me.keys.includes(e.from))), ...(person && m.key === w.team.lead ? sharesOf(w.T, 'post') : [])];
-    // the things a word may mean: what it was given here; and, for whoever may keep things from it, all that it has or the asker has
-    const list = new Map(); for (const x of [...(v.all ? [...listOf(its).things, ...(person ? [] : listOf(r.factsOf(w.me)).things)] : []), ...mine.map((s) => s.x)]) if (!list.has(wordOf(x))) list.set(wordOf(x), x);
-    const hit = meant(what, [...list.values()]), nothing = () => no('nothing_to_take', `you gave ${called(m.key)} no "${belt(String(what).trim(), 200)}": one takes back what it gave itself, and the lead anything`, { ask: w.team.lead }); if (!hit.ok) return hit.code === 'no_such_thing' && !v.all ? nothing() : hit;
+    // the things a word may mean: what it was given here; and, for whoever may keep things from it, all that it has or the asker has. What one gave is known to it by name: as its own list has it, or as the thing is called where it has that no more itself
+    const own = person ? { things: [], dark: [] } : listOf(r.factsOf(w.me)), names = new Map(own.things.map((x) => [wordOf(x), x.name])), called1 = (x) => names.get(wordOf(x)) || (x.door === REACH ? (partsOf(x) || {}).name : x.door === 'connection' ? (door('connections').get(x.id) || {}).label : null);
+    const list = new Map(); for (const x of [...(v.all ? [...listOf(its).things, ...own.things] : []), ...mine.map((s) => { const n = called1(s.x); return n ? { ...s.x, name: n } : s.x; })]) if (!list.has(wordOf(x))) list.set(wordOf(x), x);
+    const hit = meant(what, [...list.values()]), nothing = () => no('nothing_to_take', `you gave ${called(m.key)} no "${belt(String(what).trim(), 200)}": one takes back what it gave itself, and the lead anything${own.dark.length && mine.length ? `. ${darkWords(own.dark)}: name it by its word, as vibespace-team show --use says what you let use` : ''}`, { ask: w.team.lead }); if (!hit.ok) return hit.code === 'no_such_thing' && !v.all ? nothing() : hit;
     let { x } = hit; if (x.rule) return no('not_shared', `${nameOf(x)} is a rule by which the user gives many chats: name one chat (<account>/<chat>), or the account`);
     const there = partsOf(x), p = there || { homes: [x.id], things: [{ door: x.door, resource: x.id }] };
     if (x.asked) { if (!v.all) return nothing(); if (!there || (!has(x, p, its).ok && (person || !has(x, p, r.factsOf(w.me)).ok))) return none(what); x = { ...x, name: p.name }; }
@@ -223,7 +229,7 @@ function create({ where, memberOf, called, belt = (t) => String(t), grants = () 
       const wrote = w.tk.writeLed(w.T, 'what a member may use', (led) => TR.withNot(led, m.key, { door: x.door, resource: x.id }, { by, at })); return done({ not: true, ...(wrote ? {} : { already: true }) });
     }
     const gone = mine.filter((s) => wordOf(s.x) === wordOf(x));
-    if (!gone.length) { const from = sourcesOf(x, p, its, r); return no('nothing_to_take', from.length ? `${called(m.key)} may use ${nameOf(x)}, and no share gives it that: ${fromWords(from)}. take --not keeps from it what the team has` : `${called(m.key)} may not use ${nameOf(x)}: there is nothing to take`, { from }); }
+    if (!gone.length) { const from = sourcesOf(x, p, its, r), wide = sharesOf(w.T).find((s) => s.x.door === x.door && s.x.id !== x.id && p.homes.includes(s.row) && to.keys.includes(s.e.key)); return no('nothing_to_take', from.length && wide && from.some((s) => s.by === 'member') ? `${called(m.key)} may use ${nameOf(x)} as a part of ${belt(wordOf(wide.x), 300)}, which ${fromWords(from)}: take that back, or take --not keeps this one from it` : from.length ? `${called(m.key)} may use ${nameOf(x)}, and no share gives it that: ${fromWords(from)}. take --not keeps from it what the team has` : `${called(m.key)} may not use ${nameOf(x)}: there is nothing to take`, { from }); }
     return landed(() => { let last = { ok: true }; for (const s of gone) { last = without(x.door, s.row, GM.principalKey(s.e)); if (!last.ok) break; } return last; }, () => done({ took: gone.filter(({ e }) => e.from).map(({ e }) => r.keyOf(e.from) || e.from).map((k) => ({ key: k, name: nameNow(k) })) }), `${nameOf(x)} was not taken back`);
   });
   /** one place out of one row, by its name */
@@ -243,9 +249,9 @@ function create({ where, memberOf, called, belt = (t) => String(t), grants = () 
     const x = { door: d, id: resource }, rows = rowsOf(d, resource).flatMap((id) => grants().rowsFor(d, id)), out = [];
     for (const e of rows.flatMap((r) => (Array.isArray(r.to) ? r.to : [])).filter(GM.ofTeam)) if (!out.some((o) => o.place === GM.principalKey(e))) out.push({ place: GM.principalKey(e), team: e.team, ...(e.kind === 'post' ? { lead: true, ...(e.keeps ? { alone: true } : {}) } : { to: e.key, from: e.from }) });
     if (!out.length) return { ok: true, places: [] };
-    // a share holds while both are of the team and whoever gave it has the thing: null, nobody can say now
-    const p = partsOf(x) || { homes: [resource], things: [{ door: d, resource }] }, holds = (o) => {
-      try { const r = roster({ T: o.team, here: [] }), from = r.of(o.from); if (!from || from.shares === false || !r.of(o.to) || (GM.BY_LEAD.includes(d) && !r.leads(from))) return false; const v = has(x, p, r.factsOf(o.from)); return v.ok ? true : v.code === 'groups_unreadable' ? null : false; } catch (e) { if (waits(e)) return null; throw e; }
+    // A SHARE HOLDS WHILE IT STANDS IN THE LIST OF TODAY, as every judge reads it: both of the team, its giver has the thing and may pass it on, and nobody keeps it from whom it is for. null: nobody can say now, for it stands there undecided
+    let held = null; const p = partsOf(x) || { homes: [resource], things: [{ door: d, resource }] }, now1 = () => held || (held = today(x, p).flatMap((r) => (Array.isArray(r.to) ? r.to : []))), holds = (o) => {
+      try { const r = roster({ T: o.team, here: [] }), from = r.of(o.from), to = r.of(o.to); if (!from || !to) return false; const its = now1().filter((e) => to.keys.includes(e.key)); return its.some((e) => e.worked && e.worked.team === o.team && from.keys.includes(e.worked.from) && opens(x, e)) ? true : its.some((e) => e.kind === 'member' && e.team === o.team && from.keys.includes(e.from)) ? null : false; } catch (e) { if (waits(e)) return null; throw e; }
     };
     return { ok: true, places: out.map((o) => (o.lead ? o : { ...o, holds: holds(o) })) };
   });

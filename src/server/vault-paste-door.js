@@ -514,7 +514,7 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
    *  — `session:<the asking conversation>` on this account of this site, nothing wider); a grant that cannot be written leaves
    *  the login stored and says so (the receipt names no user). Every refusal keeps the item open — the box keeps its fields. */
   /** row B-5418: WHOM THE TICK LETS SIGN IN (src/team-answer.js): whoever leads, where the lead of a team asked. null: it was not ticked, or nobody can say who asked */
-  const whomOf = (q, l) => { const asker = l.allow === true ? askerNow(q) : null; return asker && asker.id ? (l.to || ((key) => TA.given({ key })))(asker.id) : null; };
+  const whomOf = (q, l) => { const asker = l.allow === true ? askerNow(q) : null; return asker && asker.id ? (l.to || ((key) => TA.given({ key, now: null })))(asker.id) : null; };
   const holderOf = (whom, asker, by) => [whom && whom.to.kind === 'post' ? `post:${whom.to.team}` : `session:${asker.id}`, { by: String(by).slice(0, 40), ...(whom && whom.to.keeps ? { keeps: true } : {}), ...(whom ? { lifts: whom.for } : {}) }];
   function answerLogin(q, id, l, { by, mark }) {
     if (!logins || typeof logins.addOwn !== 'function') return named('login_no_door');

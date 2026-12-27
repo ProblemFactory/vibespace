@@ -1,9 +1,10 @@
 // WHO HAS A THING THROUGH A TEAM, ON THE PAGE OF THAT THING (row B-5418; 主开发 r18278, lane bl-design). Whoever leads a team may have it, and two members may share it. Neither is a line of the list that the page saves (written
 // back from there it would be the person's own word for one conversation), so they stand under that list by themselves, each with the press that takes it back: GET / DELETE /api/teams/places (src/server/team-gives.js `places`,
-// `cutPlace`). Where no team has the thing nothing is drawn; what could not be read is said. Read again when a list of who may use what changes, for as long as the page stands.
+// `cutPlace`). Where no team has the thing nothing is drawn; what could not be read is said. Read again when a list of who may use what changes, and when a team that stands here does (another leads, a member goes), for as long as the page stands.
 import { fetchJson, showToast, getStateSync } from './utils.js';
 import { t } from './i18n.js';
 import { teamNo } from './team-words.js';
+import { touches } from '../task-delta.js';
 
 const LATER_MS = 300, URL = '/api/teams/places';
 const el = (tag, cls, text = '') => { const n = document.createElement(tag); n.className = cls; if (text) n.textContent = text; return n; };
@@ -54,8 +55,10 @@ export function teamPlaces(things, { live = () => true, hint = 'save', on = null
     try { const r = await fetchJson(URL, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ door, resource, place }) }); if (!r || !r.ok) showToast(teamNo(r), { type: 'error' }); } finally { busy.delete(key); }
     await read();
   }
-  const sync = getStateSync(), heard = () => { if (!live()) { try { sync.off('grants', '*', heard); } catch { /* none */ } return; } if (!timer) timer = setTimeout(() => { timer = null; if (live()) read(); }, LATER_MS); };
+  const sync = getStateSync(), ws = (sync && sync.ws) || null, ends = () => { try { sync.off('grants', '*', heard); } catch { /* none */ } if (ws) ws.offGlobal(ofTeams); }, heard = () => { if (!live()) { ends(); return; } if (!timer) timer = setTimeout(() => { timer = null; if (live()) read(); }, LATER_MS); };
   if (sync) { try { sync.init('grants'); sync.on('grants', '*', heard); } catch { /* no mirror: a press and the next opening read it */ } }
+  const ofTeams = (msg) => { if (msg.type !== 'tasks-updated') return; if (!live()) ends(); else if ((rows || []).some((r) => touches(msg, r.team))) heard(); };
+  if (ws) ws.onGlobal(ofTeams);
   read();
   return { node, again: read, any: () => (rows ? rows.length > 0 : null) };
 }

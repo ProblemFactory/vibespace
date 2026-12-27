@@ -6,8 +6,9 @@
  *     same place, and there it stays (`keeps`).
  *   A MEMBER ASKS FOR ITSELF. «Allow» gives it by the member's name, and the member may share it like all that it has; «Only this one» is that without the sharing.
  *   ONLY AN ANSWER THAT LASTS HAS THE THIRD BUTTON (`lasts` of its row in src/foryou-actions.js): it is one entry of the grants, and that is what a team shares. Once, for one hour, for eight hours: that is one conversation's, for that time, and nobody hands it on.
- *   THE PAGE SAYS WHICH PLACE IT DREW (`wordOf`), and nothing is given where the one who asked stands somewhere else by then (`place_moved`): what a person allows is what the card said. A page that says none (a card
- *     drawn by an older one, a door outside For you) is answered by the place of now: it is one ask, and it is answered in one way.
+ *   THE PAGE SAYS WHICH PLACE IT DREW (`wordOf`), and nothing is given where the one who asked stands somewhere else by then (`place_moved`): what a person allows is what the card said.
+ *   A PAGE THAT SAYS NONE DREW NO TEAM (a card of an older page, a door outside For you), so its answer is about the one conversation that asked: it is given by its name and kept there (`keeps`). No place in a team, and no other
+ *     member, gets a right by a press that never spoke of a team.
  */
 /** `i18nKey` = the extractor's marker for a declared human-visible string */
 const i18nKey = (s) => s;
@@ -21,8 +22,8 @@ const lastingOf = (item) => (rowOf(item) || {}).answer || null;
 
 /** a place as the page says it back: the team, and whether it is its lead */
 const wordOf = (place) => (place && place.team ? `${place.team}:${place.lead ? 'lead' : 'member'}` : null);
-/** where the one who asks stands, as the hub put it on the item (`team`), where an answer of this item lasts; null: in no team, or nothing here lasts */
-const placeOf = (item) => { const p = item && item.team; return p && typeof p === 'object' && p.team && rowOf(item) ? { team: String(p.team), title: String(p.title || ''), lead: p.lead === true } : null; };
+/** where the one who asks stands, as the hub put it on the item (`team`), where an answer of this item lasts; null: in no team, or nothing here lasts, or a member asks for what whoever leads alone can hand on (an automation key) */
+const placeOf = (item) => { const p = item && item.team, l = rowOf(item); return p && typeof p === 'object' && p.team && l && (p.lead === true || !l.byLead) ? { team: String(p.team), title: String(p.title || ''), lead: p.lead === true } : null; };
 
 /** WHAT THE CARD SAYS FOR IT → null, or { place, line, allow: the lasting answer's own word where it names somebody else today, alone: the third button's, hint: what that one leaves out }, each { key, params } */
 function wordsOf(item) {
@@ -73,20 +74,20 @@ const SAYS = Object.freeze({
   place_moved: i18nKey('Nothing was given: who leads that team, or who is in it, has changed. The card says how it is now, so answer again.'),
   place_unread: i18nKey('Nothing was given: VibeSpace cannot read right now who leads that team. Answer again in a moment.'),
 });
-const no = (code) => ({ ok: false, code, error: WHY[code] });
+const no = (code, more = {}) => ({ ok: false, code, error: WHY[code], ...more });
 /**
- * WHOM AN ANSWER GIVES THE RIGHT TO → { ok: true, to: the entry's «who», for: the conversation that asked } | { ok: false, code, error }. An exception that leaves the asker out is lifted by the same press, so `for` names it also where its place gets the right.
+ * WHOM AN ANSWER GIVES THE RIGHT TO → { ok: true, to: the entry's «who», for: the conversation that asked } | { ok: false, code, error, team: where it stands now, for a card that no list keeps up to date }. An exception that leaves the asker out is lifted by the same press, so `for` names it also where its place gets the right.
  * @param {object} o
  * @param {string} o.key         the conversation that asked
  * @param {string|null} [o.name]
- * @param {{ team: string, lead: boolean }|null|undefined} o.now   where it stands now: null, in no team; undefined, nobody can say
- * @param {string} [o.place]     what the page drew (`wordOf`)
+ * @param {{ team: string, lead: boolean }|null|undefined} o.now   where it stands now: null, in no team (or there are none here); undefined, nobody can say
+ * @param {string} [o.place]     what the page drew (`wordOf`); absent, it drew no team
  * @param {boolean} [o.alone]    the third button
  */
 function given({ key, name = null, now, place, alone = false }) {
-  if (place !== undefined && place !== null) { if (now === undefined) return no('place_unread'); if (wordOf(now) !== place) return no('place_moved'); }
-  const who = now && now.lead ? { kind: 'post', team: now.team } : { kind: 'conversation', key: String(key), ...(name ? { name: String(name) } : {}) };
-  return { ok: true, to: { ...who, ...(now && alone ? { keeps: true } : {}) }, for: String(key) };
+  if (place !== undefined && place !== null) { if (now === undefined) return no('place_unread'); if (wordOf(now) !== place) return no('place_moved', { team: now }); }
+  const drew = place !== undefined && place !== null, who = drew && now && now.lead ? { kind: 'post', team: now.team } : { kind: 'conversation', key: String(key), ...(name ? { name: String(name) } : {}) };
+  return { ok: true, to: { ...who, ...((drew ? alone : now !== null) ? { keeps: true } : {}) }, for: String(key) };
 }
 /** …of a page's body: only what it may say of it */
 const saidIn = (body) => { const b = body && typeof body === 'object' ? body : {}; return { ...(typeof b.place === 'string' && b.place.length <= 200 ? { place: b.place } : {}), alone: b.alone === true }; };

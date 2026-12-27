@@ -15032,6 +15032,7 @@ function create(deps = {}) {
   function apiGrants() { return CG.apiGrants(); }
   /** …with what a team hands on (row B-5418): for a verdict, never a list that is saved */
   function apiJudged() { return CG.judgedApi(); }
+  function apiPlaced(cred, tiers = null) { return CG.apiPlaced(cred, tiers); }   // row B-5418: is it had by a place in a team
   /** The members left out of one credential's tier row. */
   function apiExceptOf(cred) { return [...CG.rowOf(CG.DOORS.api, String(cred || '')).except]; }
   /** …and the stamp of that row, which a page hands back with its Save (row B-708a). */
@@ -15279,6 +15280,7 @@ function create(deps = {}) {
     setApiWindow: ['refused', 'async', 'refused while paused (no allow row): a conversation’s hour window on the raw-API grants, their own store — reads no conversation'],
     apiWindows: ['refused', 'sync', 'refused while paused (no allow row): the hour windows of the raw-API grants'],
     apiEntryOf: ['refused', 'sync', 'refused while paused (no allow row): one conversation’s raw-API entry (its windows)'],
+    apiPlaced: ['refused', 'sync', 'refused while paused (no allow row): whether a credential\'s list names a place in a team (the rows apiTierFor judges)'],
     apiTierFor: ['refused', 'sync', 'refused while paused (no allow row): ACL.effectiveApi over apiGrants channels-engine.js:9510'],
     apiCredential: ['refused', 'sync', 'refused while paused (no allow row): the raw API src/server/channel-api.js reads no conversation — see the line: its vendor call is the agent’s own act under its grant'],
     // B-3774 (b), lane lg-providers: the api door's streamed read — its bound (a setting), its keep and its sweep (the files door: refused
@@ -15520,7 +15522,7 @@ function create(deps = {}) {
     setAssignment, setFilter, estimateFilter, settleWakes, coalesceSeconds,
     previewRule,   // lane notify-rules-r2: the Notify… dialog's local preview of ONE keyword / regex rule
     // B-2198: the raw API's engine side (src/server/channel-api.js is its orchestrator)
-    apiGrants, apiJudged, apiExceptOf, apiStampOf, setApiGrants, setApiWindow, apiWindows, apiEntryOf, apiTierFor, apiCredential, apiAccounts,
+    apiGrants, apiJudged, apiPlaced, apiExceptOf, apiStampOf, setApiGrants, setApiWindow, apiWindows, apiEntryOf, apiTierFor, apiCredential, apiAccounts,
     // P3: outbox / policy / reach + the agent-facing reads (§9, §8, §11)
     composeEach,   // lane webhook-l1-server: compose --caller ⇒ one proposal per caller (its own line: test-channel-outbox anchors the next)
     propose, approve: (id, o) => onProposal(id, () => approve(id, o)), reject: (id, o) => onProposal(id, () => reject(id, o)), outboxView, expireSweep, pointerSync, receipt,

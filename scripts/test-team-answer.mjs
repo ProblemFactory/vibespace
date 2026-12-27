@@ -83,7 +83,8 @@ const HERE = { team: T, title: 'Harbour works', lead: true }, THERE = { ...HERE,
 console.log('① the rule by itself');
 {
   const w = Object.keys(LASTS).map((type) => { const l = TA.wordsOf({ ...CARD(type), team: HERE }), m = TA.wordsOf({ ...CARD(type), team: THERE }); return [type, TA.lastingOf(CARD(type)), l && l.alone.key, m && m.alone.key, TA.wordsOf(CARD(type))]; });
-  ok(same(w, Object.entries(LASTS).map(([type, a]) => [type, a, a === 'always' ? 'Always, only the lead' : 'Only the lead', a === 'always' ? 'Always, only this one' : 'Only this one', null])), '① six kinds of ask have an answer that lasts, with a third button for one of a team, and none for the others', w);
+  ok(same(w, Object.entries(LASTS).map(([type, a]) => [type, a, a === 'always' ? 'Always, only the lead' : 'Only the lead', type === 'automation-ask' ? null : a === 'always' ? 'Always, only this one' : 'Only this one', null])), '① six kinds of ask have an answer that lasts, with a third button for one of a team, and none for the others; a member that asks for an automation key could hand it to nobody, so its card says nothing of a team', w);
+  { const open = M.load('src/team-answer.js', anchored(text('src/team-answer.js'), '(p.lead === true || !l.byLead)', 'true', 'who can hand a key on'), 'key-card'), red = open.wordsOf({ ...CARD('automation-ask'), team: THERE }), rows = src('foryou-actions.js').ROWS.filter((r) => r.lasts && r.lasts.byLead).map((r) => r.type); ok(!!red && /can let the others of its team use it/.test(red.line.key) && same(rows, ['automation-ask']) && same([...GM.BY_LEAD], ['automation-key-use']), 'RED ①: without that its card promises the member that it can let the others use the key', { red, rows }); }
   { const all = src('foryou-actions.js').ROWS.filter((r) => r.lasts).map((r) => r.type); ok(same(all.sort(), Object.keys(LASTS).sort()), '① …and no other kind has one: a new one is put on this list with its door', all); }
   const none = [CARD('vault-run-ask', { always: false }), CARD('vault-run-ask', { late: true }), CARD('vault-grant-ask', { standing: false }), CARD('secret-request', { kind: 'text' }), CARD('secret-request', { update: 'web-login:x' }), CARD('hub-act-ask'), { ...CARD('automation-ask'), clearedAt: 1 }].map((i) => TA.wordsOf({ ...i, team: HERE }));
   ok(none.every((x) => x === null), '① where a card offers nothing that lasts (a run whose hosts nobody knows, a late one, a leave for eight hours, a value, a login put right, a cleared one) nothing of the team is on it', none);
@@ -93,9 +94,10 @@ console.log('① the rule by itself');
   const g = (o) => TA.given({ key: WHO.one, name: 'One', ...o }), who = (r) => (r.ok ? GM.principalKey(r.to) + (r.to.keeps ? ' alone' : '') + ` for ${r.for === WHO.one}` : r.code), at = (l) => ({ team: T, lead: l }), ONE = `conversation:${WHO.one}`;
   const table = (Mod) => { const f = (o) => who(Mod.given({ key: WHO.one, name: 'One', ...o })); return [f({ now: at(true), place: `${T}:lead` }), f({ now: at(true), place: `${T}:lead`, alone: true }), f({ now: at(false), place: `${T}:member` }), f({ now: at(false), place: `${T}:member`, alone: true }), f({ now: null }), f({ now: null, alone: true }),
     f({ now: at(true) }), f({ now: undefined }), f({ now: at(false), place: `${T}:lead` }), f({ now: null, place: `${T}:member` }), f({ now: undefined, place: `${T}:lead` })]; };
-  const want = [`${POST} for true`, `${POST} alone for true`, `${ONE} for true`, `${ONE} alone for true`, `${ONE} for true`, `${ONE} for true`, `${POST} for true`, `${ONE} for true`, 'place_moved', 'place_moved', 'place_unread'];
-  ok(same(table(TA), want) && g({ now: at(false) }).to.name === 'One', '① whom it gives it to: the lead\'s place, a member by its name, one of no team by its name whatever a page says; a place that is another by now, or cannot be read, is refused', table(TA));
-  const blind = M.load('src/team-answer.js', anchored(text('src/team-answer.js'), "if (wordOf(now) !== place) return no('place_moved');", '', 'the comparison with what the card drew'), 'no-compare'), got = table(blind);
+  const want = [`${POST} for true`, `${POST} alone for true`, `${ONE} for true`, `${ONE} alone for true`, `${ONE} for true`, `${ONE} for true`, `${ONE} alone for true`, `${ONE} alone for true`, 'place_moved', 'place_moved', 'place_unread'];
+  ok(same(table(TA), want) && g({ now: at(false) }).to.name === 'One', '① whom it gives it to: the lead\'s place, a member by its name, one of no team by its name whatever a page says; where the page drew no team, whoever asked, and that one alone; a place that is another by now, or cannot be read, is refused', table(TA));
+  { const old = M.load('src/team-answer.js', anchored(text('src/team-answer.js'), 'drew && now && now.lead', 'now && now.lead', 'did the page draw a team'), 'undrawn'), red = table(old)[6]; ok(red.startsWith(POST), 'RED ①: a press on a page that never named a team gives the right to whoever leads one', red); }
+  const blind = M.load('src/team-answer.js', anchored(text('src/team-answer.js'), "if (wordOf(now) !== place) return no('place_moved', { team: now });", '', 'the comparison with what the card drew'), 'no-compare'), got = table(blind);
   ok(got[8] === `${ONE} for true` && got[9] === `${ONE} for true` && same(got.slice(0, 8), want.slice(0, 8)), 'RED ①: without the comparison an answer to «the lead asks» gives a member the right by its name, and says nothing', got);
   ok(same([{ place: 'x', alone: true }, { place: 3, alone: 'yes' }, null, { place: 'y'.repeat(201) }].map(TA.saidIn), [{ place: 'x', alone: true }, { alone: false }, { alone: false }, { alone: false }]), '① of a page\'s body only these two words are read, each in its own form');
 }
@@ -113,9 +115,9 @@ for (const [type, D] of Object.entries(DOORS)) {
   ok(c.r.ok === true && same(c.row, [`conversation:${WHO.one}`]) && same(its, is(NO, IN, key1 ? NO : IN)), `② ${type}: a member asked: it is given by its name, and it may ${key1 ? 'use it, and pass a key on to nobody' : 'let another one use it'}`, { its, row: c.row, r: c.r });
   await D.clear(); const d = await press('one', { place: SAID.one, alone: true }); D.add(share('two', 'one')); const alone = await D.all();
   ok(d.r.ok === true && same(d.row, [`conversation:${WHO.one} alone`]) && same(alone, is(NO, IN, NO)), `② ${type}: «Only this one» keeps it there`, { d, alone });
-  await D.clear(); const e = await press('out', { alone: true }), other = await D.all(); await D.clear(); const f = await press('lead', {});
+  await D.clear(); const e = await press('out', { alone: true }), other = await D.all(); await D.clear(); const f = await press('lead', {}); D.add(share('one', 'lead')); const bare = await D.all();
   ok(e.r.ok === true && same(e.row, [`conversation:${WHO.out}`]) && tray.teamOf({ ...e.item, status: 'open' }) === null && same(other, is(NO, NO, NO, IN)), `② ${type}: one of no team asked: as it always was, by its name`, { e, other });
-  ok(f.r.ok === true && same(f.row, [POST]), `② ${type}: a page that says no place is answered by the place of now`, f);
+  ok(f.r.ok === true && same(f.row, [`conversation:${WHO.lead} alone`]) && same(bare, is(IN, NO, NO)), `② ${type}: a page that says no place drew no team: the right is that conversation's alone, though it leads one`, { f, bare });
   await D.clear();
 }
 
@@ -128,8 +130,13 @@ for (const [type, D] of Object.entries(DOORS)) {
   await D.clear();
 }
 {
-  const byName = M.load('src/server/team-facts.js', anchored(text('src/server/team-facts.js'), "now: typeof at === 'function' ? at(key) : undefined", 'now: null', 'where the asker stands'), 'no-place'), r = toOf({}, byName)(WHO.lead, 'Lead');
-  ok(r.ok && GM.principalKey(r.to) === `conversation:${WHO.lead}` && GM.principalKey(toOf({})(WHO.lead).to) === POST, 'RED ②: a hub that does not ask where the asker stands gives the lead\'s right to the conversation, and the next lead has nothing', r);
+  const byName = M.load('src/server/team-facts.js', anchored(text('src/server/team-facts.js'), "now: typeof at === 'function' ? at(key) : null", 'now: null', 'where the asker stands'), 'no-place'), its = { place: `${T}:lead` }, r = toOf(its, byName)(WHO.lead, 'Lead');
+  ok(r.code === 'place_moved' && GM.principalKey(toOf(its)(WHO.lead).to) === POST, 'RED ②: a hub that does not ask where the asker stands refuses the very card that it drew', r);
+}
+{
+  // the item hidden in For you: the request stands in the chat's access window and on the card's own page, and both draw the team
+  const D = DOORS['channel-access-request']; lead('lead'); await D.clear(); const a = await D.ask('lead'), it = a.item(), drawn = () => { const q = (channels.requestView(it.action.id) || {}).team; return q ? q.place : null; }, open = drawn(); tray.setStatus(it.id, 'dismissed', 'user'); const hidden = [tray.teamOf(tray.get(it.id)), drawn()]; await a.end(); const over = drawn();
+  ok(same([open, hidden, over], [`${T}:lead`, [null, `${T}:lead`], null]), '② a request whose item was hidden says where its asker stands all the same, until it is answered', { open, hidden, over });
 }
 
 console.log('④ an exception, and what one alone has');
@@ -157,12 +164,13 @@ for (const [type, D] of Object.entries(DOORS)) {
 
 console.log('⑤ For you');
 {
+  for (const i of openOf('browser-grant')) tray.setStatus(i.id, 'dismissed', 'user');   // (what the legs above asked)
   lead('lead'); const D = DOORS['browser-grant'], one = await D.ask('one'), out = await D.ask('out'), seen = () => Object.fromEntries(tray.snapshot().open.filter((i) => i.action && i.action.type === 'browser-grant').map((i) => [i.sessionKey, i.team ? TA.wordOf(i.team) : null]));
   const start = seen(); let n = frames; tray.teamsMoved(); const quietly = frames - n; tasks.update(T, { objective: 'the north berth' }); tray.teamsMoved(); const same0 = frames - n; lead('one'); tray.teamsMoved(); const heard = frames - n, then = seen(); lead('lead'); tray.teamsMoved(); seen();
   ok(same(start, { [key(WHO.one)]: `${T}:member`, [key(WHO.out)]: null }) && quietly === 0 && same0 === 0 && heard === 1 && then[key(WHO.one)] === `${T}:lead` && !J(tray.get(one.item().id)).includes('"team"'), '⑤ a card says where its asker stands, as the list is sent and never on the item; the pages hear of it when somebody else leads, and of nothing else', { start, then, quietly, same0, heard });
   const deaf = M.load('src/user-todos.js', anchored(text('src/user-todos.js'), "if (this._teamsSaid !== undefined && teamsSaidOf(", 'if (false && teamsSaidOf(', 'the look at what the pages were told'), 'deaf'); let heardBy = 0; const t2 = new deaf.UserTodoManager({ dataDir: sub('deaf'), expirySweepMs: 3600e3, onChange: () => { heardBy++; } });
   t2.setTeams(place); t2.add(key(WHO.one), { text: 'May I?', kind: 'action', by: 'agent', origin: 'agent', action: { type: 'browser-grant', profileId: PROFILE, label: 'Team browser' } }); t2.snapshot(); const m = heardBy; lead('one'); t2.teamsMoved(); ok(heardBy === m, 'RED ⑤: a tray that does not look keeps the old words on every page'); lead('lead');
-  ok(/onChange[\s\S]{0,400}?teamsMoved\(\)/.test(text('src/server/task-groups-wiring.js')), '⑤ …and the Task Groups\' own change is what makes it look');
+  const W = text('src/server/task-groups-wiring.js'), on = W.indexOf('onChange: (ch) => {'); ok(on > 0 && W.slice(on, W.indexOf('\n    },\n', on)).includes('teamsMoved()'), '⑤ …and the Task Groups\' own change is what makes it look');
   await one.end(); await out.end(); t2.stop();
 }
 
@@ -178,8 +186,8 @@ console.log('⑥ the pages');
   const FACTS = { v: 1, who: 'Lane', cmd: 'curl https://api.example.com/x', entries: [{ label: 'Harbour API', ref: REF }], hosts: { known: true, list: [API] } };
   const drawn = (type, team, d = null) => R.renderRow({ item: { ...CARD(type), id: 'ut-1', text: 'asks', ...(type.startsWith('vault') ? { facts: FACTS } : {}), createdAt: Date.now(), ...(team ? { team } : {}) } }, ctx(d)).innerHTML;
   const buttons = (html) => [...html.matchAll(/<button[^>]*data-answer="([\w-]+)"([^>]*)>([\s\S]*?)<\/button>/g)].map(([, a, rest, w]) => `${a}${rest.includes('data-alone="1"') ? ' alone' : ''}: ${w.replace(/<svg[\s\S]*?<\/svg>|<[^>]+>/g, '').trim()}`), line = (html) => (/<span class="ut-team-line">([^<]*)</.exec(html) || [])[1] || null;
-  const table = Object.keys(LASTS).filter((t) => t !== 'secret-request').map((type) => { const no = drawn(type, null), l = drawn(type, HERE), m = drawn(type, THERE), a = LASTS[type], bs = buttons(l), i = bs.findIndex((x) => x.startsWith(`${a}: `)); return { type, none: !buttons(no).some((x) => x.includes(' alone')) && line(no) === null, next: i >= 0 && (bs[i + 1] || '').startsWith(`${a} alone: `) && bs[i + 1].endsWith('nly the lead'), one: buttons(m).some((x) => x.startsWith(`${a} alone: `) && x.endsWith('nly this one')), line: line(l), its: line(m), lead: bs }; });
-  ok(table.length === 5 && table.every((r) => r.none && r.next && r.one && r.line === 'Once you allow it, the lead can give it to its members and does not ask you again.' && r.its === 'Once you allow it, it can let the others of its team use it too.'), '⑥ each card of a lead has the third button right behind the answer that lasts, and one line under them; a member\'s has its own; one of no team has neither', table);
+  const table = Object.keys(LASTS).filter((t) => t !== 'secret-request').map((type) => { const no = drawn(type, null), l = drawn(type, HERE), m = drawn(type, THERE), a = LASTS[type], bs = buttons(l), i = bs.findIndex((x) => x.startsWith(`${a}: `)); return { type, none: !buttons(no).some((x) => x.includes(' alone')) && line(no) === null, next: i >= 0 && (bs[i + 1] || '').startsWith(`${a} alone: `) && bs[i + 1].endsWith('nly the lead'), one: buttons(m).some((x) => x.startsWith(`${a} alone: `) && x.endsWith('nly this one')), key: type === 'automation-ask', line: line(l), its: line(m), lead: bs }; });
+  ok(table.length === 5 && table.every((r) => r.none && r.next && r.line === 'Once you allow it, the lead can give it to its members and does not ask you again.' && (r.key ? !r.one && r.its === null : r.one && r.its === 'Once you allow it, it can let the others of its team use it too.')), '⑥ each card of a lead has the third button right behind the answer that lasts, and one line under them; a member\'s has its own, but for an automation key, which it can hand to nobody; one of no team has neither', table);
   ok(table.every((r) => !r.lead.some((x) => /this conversation|\(these hosts\)$/i.test(x) && !/^always: Always \(these hosts\)$/.test(x))), '⑥ …and no answer on it speaks of one conversation', table.map((r) => r.lead));
   ok(line(drawn('browser-grant', HERE, ZH)) === '允许以后，组长可以把它分给组员，不会再来问你。' && buttons(drawn('channel-access-request', HERE, ZH)).some((x) => x === 'approve alone: 只给组长'), '⑥ …in Chinese in the words of the owner\'s page', [line(drawn('browser-grant', HERE, ZH)), buttons(drawn('channel-access-request', HERE, ZH))]);
   const pane = (type, team) => L.itemView({ ...CARD(type), text: 'asks' }, { t: tt(null), team: team ? TA.wordsOf({ ...CARD(type), team }) : null }).actions, aloneOf = (l) => l.filter((a, i) => a.endsWith('-alone') && l[i - 1] === a.slice(0, -6)).length;

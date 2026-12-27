@@ -995,9 +995,11 @@ class UserTodoManager {
    *  into `judged.facts` (a `{group: null, v: 0}` stand-in before any verdict), only what changed, ONE broadcast. */
   setGrouping(fn) { this._grouping = typeof fn === 'function' ? fn : null; }
   /** row B-5418: WHERE IN ITS TEAM THE ONE WHO ASKS STANDS, beside an open ask whose answer may last (src/team-answer.js): the card says whom «Allow» lets use the thing. It is worked out for each page as it is sent and never
-   *  stored, for another may lead by then. `setTeams(fn)`: (a conversation) → { team, title, lead } | null | undefined (src/server/team-facts.js askerPlaceOver) · `teamsMoved()`: the Task Groups changed; the open pages hear of it where a card would say another thing */
+   *  stored, for another may lead by then. `setTeams(fn)`: (a conversation) → { team, title, lead } | null | undefined (src/server/team-facts.js askerPlaceOver) · `teamsMoved()`: the Task Groups changed; the open pages hear of it where a card would say another thing
+   *  `teamAt(key)`: the same of a conversation, for an ask that is drawn outside this tray */
   setTeams(fn) { this._teamAt = typeof fn === 'function' ? fn : null; }
-  teamOf(item) { if (!this._teamAt || !item || item.status !== 'open' || !TA.lastingOf(item)) return null; const key = TA.askerOf(item); return (key && this._teamAt(key)) || null; }
+  teamAt(key) { return (this._teamAt && key && this._teamAt(String(key))) || null; }
+  teamOf(item) { if (!this._teamAt || !item || item.status !== 'open' || !TA.lastingOf(item)) return null; return this.teamAt(TA.askerOf(item)); }
   teamsMoved() { if (this._teamsSaid !== undefined && teamsSaidOf(this._state.items.map((i) => ({ id: i.id, team: this.teamOf(i) }))) !== this._teamsSaid) this._notify(); }
   openItems() { return this._state.items.filter((i) => i.status === 'open').map((i) => ({ ...i })); }
   setJudged(id, judged) {

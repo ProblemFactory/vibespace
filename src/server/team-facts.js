@@ -9,7 +9,7 @@ const TA = require('../team-answer.js');
 const RIGHTS = require('../team-rights.js');
 const { mayShare } = require('../team-record.js');
 const CF = require('../caller-facts.js');
-const { keyFromSessionKey } = require('../grant-model.js');
+const { keyFromSessionKey, thingOf } = require('../grant-model.js');
 
 /** `getTasks` = the hub's Task Group store (src/task-groups.js), null while it is not up → ({ group } | { conversationId, webuiId, groups }) => null: of none | { team } | { unread: why } */
 function teamOfOver(getTasks) {
@@ -38,7 +38,7 @@ function teamsOver(getTasks) {
     speaksFirst: (team, cid) => { const tk = read(), led = tk && team ? tk.ledOf(team) : null; if (!led) return null; const here = tk.get(team).sessions || [], k = here.find((x) => own(x) && conversationOf(x) === cid); return !!k && !!RIGHTS.standing(led, here).has(k, 'report'); },
   };
 }
-/** …AND WHO IS OF A TEAM, AND WHAT IT IS, for the rights that go along in one (src/grant-held.js; the grants store asks it once a reading) → () => { of(team), facts(team, member) }. It throws while the Task Groups are not read: nobody can say then.
+/** …AND WHO IS OF A TEAM, AND WHAT IT IS, for the rights that go along in one (src/grant-held.js; the grants store asks it once a reading) → () => { of(team), facts(team, member), kept() → the things that whoever leads a team keeps from one of it }. It throws while the Task Groups are not read: nobody can say then.
  *  `sessions` = the live ones, `statusKey` = a live one's name on a group's list, `ended` = the groups of one that does not run (mounts-plugins-wiring endedGroupsOf): a member that is stopped keeps what it may use, and so does whoever it let use it */
 function placesOver({ tasks, sessions, statusKey, ended }) {
   return () => {
@@ -54,6 +54,7 @@ function placesOver({ tasks, sessions, statusKey, ended }) {
         if (on) return CF.callerFacts(on.s, on.id, { groupsOf: (s, id) => tk.groupIdsForGrant({ sessionKey: statusKey(s, id), cwd: s.cwd, hostId: s.host || null, initialGroupId: s._initialGroupId, initialGroupIds: s._initialGroupIds }, 'team'), lineageOf: (ids) => tk.grantGroupsOf(ids).inherited });
         const g = ended(tk, key); return { conversationKeys: keys, groupIds: g.groups, inheritedGroupIds: g.inherited || [], groupsUnreadable: !!g.groupsUnreadable || !g.inherited };
       },
+      kept: () => new Set(tk.teams().flatMap((id) => (tk.ledOf(id).notFor || []).filter((n) => n.door).map((n) => thingOf(n.door, n.resource)))),
     };
   };
 }
@@ -66,5 +67,5 @@ function askerPlaceOver(getTasks) {
   };
 }
 /** WHOM A PERSON'S ANSWER GIVES A RIGHT TO, as a route hands it to the door that writes it → (key, name) => src/team-answer.js given, by what the page said and where the one who asked stands now (`app.locals.teamPlace`) */
-const answerTo = (req) => { const at = req.app && req.app.locals ? req.app.locals.teamPlace : null, said = TA.saidIn(req.body); return (key, name = null) => TA.given({ key, name, now: typeof at === 'function' ? at(key) : undefined, ...said }); };
+const answerTo = (req) => { const at = req.app && req.app.locals ? req.app.locals.teamPlace : null, said = TA.saidIn(req.body); return (key, name = null) => TA.given({ key, name, now: typeof at === 'function' ? at(key) : null, ...said }); };
 module.exports = { teamOfOver, teamsOver, placesOver, askerPlaceOver, answerTo };

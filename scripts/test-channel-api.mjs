@@ -1003,6 +1003,19 @@ module.exports = { ...adapter, consent: Object.freeze({ mode: 'ephemeral', landi
         return o;
       };
       out.stopped = await stoppedScene(ORCH, 'stopped');
+      // row B-5418: HAD BY A PLACE IN A TEAM. The list names whoever leads one and a share of that one's; who that is changes with no write of the list, and a share that is taken back is named by no row any more
+      const teamScene = async (Orch, tag, { told = true } = {}) => {
+        heldNow = false; const w = await world({ Orch, tag }), G = require(path.join(REPO, 'src/server/grants-store.js')).forDir(w.d), GMod = require(path.join(REPO, 'src/grant-model.js')), at = { lead: 'conv-A' }, here = ['conv-A', 'conv-B', 'conv-C'], TIER = { tier: 'write-ask' };
+        w.W.roster = here.map((cid) => ({ cid, name: cid, groups: [], inherited: [] })); G.setTeams(() => ({ of: (t) => (t === 'T-Z' ? { lead: at.lead, members: here.map((k) => ({ key: k, keys: [k] })) } : null), facts: (_t, m) => ({ conversationKeys: [m.key], groupIds: [], inheritedGroupIds: [] }), kept: () => new Set() }));
+        const off = told ? G.onChange((c) => { if (c.door === 'channel-api') w.api.directAccessChanged(c); }) : () => {}, post = { kind: 'post', team: 'T-Z', ...TIER }, own = { kind: 'conversation', key: 'conv-A', ...TIER }, share = { kind: 'member', team: 'T-Z', key: 'conv-C', from: 'conv-A', ...TIER };
+        const lay = (to, gone = []) => { const r = G.set('channel-api', 'acme-1', { to, except: [], removePlaces: gone.map((e) => GMod.principalKey(e)) }, 'user'); if (!r.ok) throw new Error(`the list is refused: ${r.code} ${r.error}`); w.eng.membershipChanged(); }, o = {};
+        lay([post, share], [post, share]); o.made = [await always(w, 'conv-A', 'acme-1'), await always(w, 'conv-C', 'acme-1')]; GH.noteChange(); const both = () => [shapes(w, 'conv-A'), shapes(w, 'conv-C')]; o.stands = both();
+        at.lead = 'conv-B'; w.eng.membershipChanged(); GH.noteChange(); o.another = both(); at.lead = 'conv-A'; w.eng.membershipChanged(); GH.noteChange(); o.again = (await write(w, 'conv-C')).code || 'ran';
+        lay([own, share], [post, share]); o.madeAnew = [await always(w, 'conv-A', 'acme-1'), await always(w, 'conv-C', 'acme-1')]; o.before = both(); lay([own], [share]); o.taken = both(); lay([own, share]); o.back = (await write(w, 'conv-C')).code || 'ran'; off(); G.setTeams(null); return o;
+      };
+      out.team = await teamScene(ORCH, 'team');
+      out.redTeam = await teamScene(MUT.load('src/server/channel-api.js', mutate(OSRC0, "!!(e && typeof e.apiPlaced === 'function' && e.apiPlaced(cred, tiers)) || ", ''), 'team-no-place'), 'red-team');
+      out.redTold = await teamScene(ORCH, 'red-told', { told: false });
       // r9318 (3): the roster's groups read that THROWS is UNREAD, never «in no group»
       const RP = require(path.join(REPO, 'src/server/roster-pass.js'));
       const rosterOf = (M) => M.sessionRoster({ sessions: () => [['w1', { name: 'one', cwd: '/w' }]], tasks: () => ({ groupsForSession: () => { throw new Error('the store'); }, grantGroupsOf: () => ({ inherited: [] }), rev: () => 1 }), addressableId: () => 'conv-A', statusKey: () => 'k' }).build();
@@ -1031,7 +1044,7 @@ module.exports = { ...adapter, consent: Object.freeze({ mode: 'ephemeral', landi
       out.redStopped = await stoppedScene(RedStopped, 'red-stopped');
       const RedRoster = MUT.load('src/server/roster-pass.js', mutate(textOf('src/server/roster-pass.js'), 'if (ids.asking) into = reachedIn(ids); } catch { unread = true; }', 'if (ids.asking) into = reachedIn(ids); } catch { }'), 'a64a-roster-throw-none');
       out.redRoster = JSON.stringify(rosterOf(RedRoster).map((x) => ({ groups: x.groups, unread: x.groupsUnread === true })));
-      const RedNoGroupTouched = MUT.load('src/server/channel-api.js', mutate(OSRC0, '      if (!groupDecides(s.cred)) return true;', '      if (!groupDecides(s.cred)) return false;'), 'a64a-prune-touches-no-group');
+      const RedNoGroupTouched = MUT.load('src/server/channel-api.js', mutate(OSRC0, '      if (!decides(s.cred)) return true;', '      if (!decides(s.cred)) return false;'), 'a64a-prune-touches-no-group');
       out.redNoGroup = await pruneScene(RedNoGroupTouched, 'red-nogroup');
       const RedCards = MUT.load('src/server/channel-api.js', mutate(OSRC0, '    state.shapes = kept;\n', "    state.shapes = kept;\n    for (const p of Object.values(state.proposals)) if (p && p.status === 'pending') p.status = 'rejected';\n"), 'a64a-prune-takes-cards');
       out.redCards = await pruneScene(RedCards, 'red-cards');
@@ -1065,6 +1078,11 @@ module.exports = { ...adapter, consent: Object.freeze({ mode: 'ephemeral', landi
     ok(/nothing ran/.test(out.redRanCall || '') && /nothing ran/.test(out.redRanFetch || ''), 'RED CONTROL: a door whose re-ask after the run, and one whose re-ask after the fetch, answer the plain unread words — «nothing ran» for a call that ran; the leg above would go red', { call: out.redRanCall, fetch: out.redRanFetch });
     const SP = out.stopped || {};
     ok(SP.made === 'ran' && SP.afterRemoval === 1 && SP.call === 'api_not_granted' && SP.afterCall === 0 && SP.reAdd === 'api_pending', 'B-a64a follow (2): a STOPPED conversation taken out of its group — the store read cannot see it (its shape stands on the recorded groups); resumed, its own call reads a known not-member and ENDS its shape; re-added, its next write ASKS', SP);
+    const TS = out.team || {}, J3 = JSON.stringify;
+    ok(J3([TS.made, TS.stands, TS.another, TS.again]) === J3([['ran', 'ran'], [1, 1], [0, 0], 'api_pending']), 'row B-5418: another leads, and the «always allow» of whoever led, and of the member that one shared it with, end there; the first one leads again: the next write asks', TS);
+    ok(J3([TS.madeAnew, TS.before, TS.taken, TS.back]) === J3([['ran', 'ran'], [1, 1], [1, 0], 'api_pending']), 'row B-5418: the last share on a list is taken back: what was allowed for good by it ends, though no row names a team any more, and the giver\'s own stays; shared anew, it asks', TS);
+    ok(!!out.redTeam && J3(out.redTeam.another) === J3([1, 1]) && out.redTeam.again === 'ran', 'RED CONTROL (only a Task Group\'s row is judged with a change of the groups): both outlive the change of the lead, and the write runs with nobody asked', out.redTeam);
+    ok(!!out.redTold && J3(out.redTold.taken) === J3([1, 1]) && out.redTold.back === 'ran', 'RED CONTROL (the door is not told of the change of the list): the share is gone, and its «always allow» waits for the next one', out.redTold);
     ok(!!out.redStopped && out.redStopped.afterCall === 1 && out.redStopped.reAdd === 'ran', 'RED CONTROL: a door whose call ends nothing keeps the shape through the removal, and a re-add runs the write with no ask — the leg above would go red', out.redStopped);
     ok(out.rosterThrew === '[{"groups":[],"unread":true}]' && out.redRoster === '[{"groups":[],"unread":false}]', `B-a64a follow (3): the roster's groups read that throws is UNREAD (${out.rosterThrew}); RED CONTROL: the catch as before answers «in no group» (${out.redRoster}) — the prune would end on it`);
     ok(!!out.redNoGroup && !!out.redNoGroup.after && out.redNoGroup.after.c === 0, 'RED CONTROL (ii): a prune that judges a credential no Task Group row touches ends the All-agents shape — leg (ii) would go red', out.redNoGroup && out.redNoGroup.after);
