@@ -377,8 +377,9 @@ function clearAwaitAppend(src, file) {
   return hits;
 }
 // THE FROZEN LEDGER (2026-11-13, 935960b7e less the Ports panel): each a render that can draw twice when two calls overlap —
-// not in the walk's list; a site that moves onto latestRender LOWERS its row (the ledger only shrinks)
-const LEDGER = { 'src/lib/app-install-dialog.js': 1, 'src/lib/browser-build-dialog.js': 1, 'src/lib/channel-window.js': 2, 'src/lib/jobs-panel.js': 2, 'src/lib/manage-agents.js': 1, 'src/lib/sidebar-mounts.js': 1 };
+// not in the walk's list; a site that moves onto latestRender LOWERS its row (the ledger only shrinks). r18451: the jobs panel's two and the
+// agents dialog's one are gone — each asks whether it is still the newest after every one of its reads, and draws nothing more when it is not
+const LEDGER = { 'src/lib/app-install-dialog.js': 1, 'src/lib/browser-build-dialog.js': 1, 'src/lib/channel-window.js': 2, 'src/lib/sidebar-mounts.js': 1 };
 console.log('④ ONE LATEST RENDER — no async render empties, awaits, then appends (the ledger only shrinks)');
 const per = {}; const allHits = [];
 for (const f of LIB) { let h = []; try { h = clearAwaitAppend(read(f), f); } catch {} if (h.length) { per[f] = h.length; allHits.push(...h); } }

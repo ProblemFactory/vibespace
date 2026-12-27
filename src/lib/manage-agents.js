@@ -3880,6 +3880,7 @@ export function installManageAgents(App, ctx = {}) {
         // lane desktop-vnc-remember: which machines have their desktop sign-in REMEMBERED (one read — the rows' state, never a secret)
         let signins = {};
         try { const si = await fetchJson('/api/desktop/machine-desktop/signins'); if (si && si.signins && typeof si.signins === 'object' && !stale()) signins = si.signins; } catch {}
+        if (stale() || surface.signal.aborted) return;   // a newer pass (another tab, a push) has drawn meanwhile: this one adds nothing under it
         for (const h of hostsList) {
           const det = document.createElement('details');
           det.className = 'agents-mach-acc';

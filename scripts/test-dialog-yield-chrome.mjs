@@ -177,6 +177,7 @@ for (const [file, copy, RED] of [
   ['manage-agents.js', 'manage-agents-release.js', [
     ["const stays = tab === 'instructions' && adv.form && adv.form.parentNode === body ? adv.form : null;", 'const stays = null;'],
     ["      if (tab === 'instructions' && adv.form) { adv.follow(); if (!stays) body.appendChild(adv.form); }\n      else if (tab === 'instructions') {", "      if (tab === 'instructions') {"],
+    ["        if (stale() || surface.signal.aborted) return;   // a newer pass (another tab, a push) has drawn meanwhile: this one adds nothing under it\n", ''],
   ]],
   ['desktop-app-launcher.js', 'desktop-app-launcher-release.js', [
     ['if (!labelIn.value) labelIn.value =', 'labelIn.value ='],
@@ -1085,7 +1086,7 @@ await step('㉝ i–l', async () => {
   await evalJs(`(() => {
     const ty = window.__ty = { real: window.fetch };
     ty.reset = () => {
-      Object.assign(ty, { H: [], sent: [], asked: {}, answered: {}, hold: null, held: [], dead: false });
+      Object.assign(ty, { H: [], sent: [], asked: {}, answered: {}, hold: null, late: null, held: [], dead: false });
       ty.app = { settings: app.settings, wm: app.wm, isMobile: false, ws: { onGlobal: (h) => { ty.H.push(h); return () => {}; }, offGlobal: (h) => { ty.H = ty.H.filter((x) => x !== h); } }, sidebar: { _tasks: [], _webuiSessions: [], _allSessions: [] } };
       ty.job = { id: 'job-ty1', kind: 'service', name: 'deploy', state: 'awaiting-user', createdAt: Date.now() - 60000, owner: { groups: [] }, access: { view: 'all', control: 'all' }, memoryMb: 4096, memorySource: 'default', context: { payload: 'the words of the ask' }, ports: [],
         interaction: { pending: { version: 1, panel: { title: 'Where to', blocks: [{ type: 'input', id: 'where', label: 'Which machine' }, { type: 'choice', id: 'how', label: 'How', options: ['slow', 'fast'] }, { type: 'checkbox', id: 'sure', label: 'Really' }, { type: 'buttons', options: [{ id: 'go', label: 'Go', style: 'primary' }] }] } } } };
@@ -1114,6 +1115,7 @@ await step('㉝ i–l', async () => {
       if (ty.dead && m !== 'GET') return Promise.reject(new TypeError('the scene: no hub'));
       if (ty.on && m !== 'GET' && /^\\/api\\/(jobs|browser|desktop|user-state)/.test(p)) { ty.sent.push({ to: p, ...JSON.parse(o.body || '{}') }); return Promise.resolve(new Response(JSON.stringify(/\\/profiles$/.test(p) ? { error: 'refused by the scene', code: 'scene' } : { ok: true, memoryMb: 8192 }), { headers: { 'Content-Type': 'application/json' } })); }
       if (ty.refuse && m === 'POST' && p === '/api/settings') return Promise.resolve(new Response('{}', { status: 500, headers: { 'Content-Type': 'application/json' } }));
+      if (ty.late === p) return new Promise((res) => ty.held.push(() => res(ty.real(u, o))));   // the hub's own answer, later
       if (!a) return ty.real(u, o);
       ty.asked[p] = (ty.asked[p] || 0) + 1;
       const text = JSON.stringify(a), answer = () => { ty.answered[p] = (ty.answered[p] || 0) + 1; return new Response(text, { headers: { 'Content-Type': 'application/json' } }); };
@@ -1184,6 +1186,9 @@ await step('㉝ i–l', async () => {
     s.jOther = await evalJs(`[...document.querySelectorAll(${J(TA)})].map((x) => x.value)`);
     if (N) await shot('33j-instructions-stand');
     s.jAway = await again(`document.querySelectorAll('#agents-dialog-overlay .agents-tab')[0].click()`); s.jBack = await again(`document.querySelectorAll('#agents-dialog-overlay .agents-tab')[2].click()`); s.jWords2 = await val(TA);
+    // …a look at Machines whose read answers only when the instructions are on the page again: nothing of it lands under them
+    await evalJs(`(() => { __ty.late = '/api/usage'; return true; })()`); s.jMach = await again(`document.querySelectorAll('#agents-dialog-overlay .agents-tab')[1].click()`); s.jMachBack = await again(`document.querySelectorAll('#agents-dialog-overlay .agents-tab')[2].click()`);
+    s.jLate = await evalJs(`(() => { __ty.late = null; const n = __ty.held.length; for (const f of __ty.held.splice(0)) f(); return n; })()`); await sleep(1500); s.jUnder = await evalJs(`[...document.querySelectorAll('#agents-dialog-overlay .agents-foot, #agents-dialog-overlay .agents-mach-acc')].length`); s.jWords4 = await val(TA);
     if (N) {
       // …a Save the hub did not take, then a reconnect's read of the settings: the words stand; closing asks, from another tab too
       const D = '#agents-dialog-overlay ', adv = (k) => `app.settings.${k}('agents.injectPreamble')`, asked = () => evalJs(`!!document.querySelector('${D}.dialog-unsaved')`);
@@ -1247,6 +1252,7 @@ await step('㉝ i–l', async () => {
   check('㉝i a job that asks anew takes over the words typed under the same label, never a tick', gateOf(N.wTick) && gateOf(N.wAnew) && N.w2.words === 'the one upstairs' && N.w2.tick === false, N.w2);
   check('㉝j the agents\' instructions stand over an accounts push, still in use, and a box nobody touched takes what was saved elsewhere', both((s) => gateOf(s.jOpen) && gateOf(s.jIn) && gateOf(s.jPush)) && gateOf(N.jFocus) && N.jWords === 'Always answer in one line' && N.jOther[2] === 'said elsewhere', { N: [N.jFocus, N.jWords, N.jOther] });
   check('㉝j …and over a look at another tab; RED: the release loses them at the push', both((s) => gateOf(s.jAway) && gateOf(s.jBack)) && N.jWords2 === 'Always answer in one line' && O.jFocus === false && O.jWords === '' && O.jWords2 === '', { N: N.jWords2, O: [O.jFocus, O.jWords, O.jWords2] });
+  check('㉝j a look at Machines whose read answers late draws nothing under the instructions; RED: the release puts the machines\' foot there', both((s) => gateOf(s.jMach) && gateOf(s.jMachBack) && s.jLate >= 1) && N.jUnder === 0 && N.jWords4 === 'Always answer in one line' && O.jUnder >= 1, { N: [N.jMach, N.jMachBack, N.jLate, N.jUnder, N.jWords4], O: [O.jMach, O.jMachBack, O.jLate, O.jUnder] });
   check('㉝j a Save the hub did not take leaves the words the person\'s: they stand over a reconnect\'s read and a look at another tab, and closing from there asks', gateOf(N.jSave) && gateOf(N.jRefused) && gateOf(N.jAway2) && gateOf(N.jBack2) && N.jServer === '' && N.jWords3 === 'Always answer in one line' && gateOf(N.jAsks) && gateOf(N.jGone), { refused: N.jRefused, server: N.jServer, words: N.jWords3, asks: N.jAsks, gone: N.jGone });
   check('㉝j a form made anew from words the hub refused, a reconnect\'s read behind it, then Save: the hub gets the words, never the older ones with «Saved»', gateOf(N.jAnew) && N.jAnew0 === 'Once more' && N.jAnew1 === '' && gateOf(N.jAnewGo) && gateOf(N.jAnewSaved) && N.jAnew2.box === 'Once more' && N.jAnew2.hub === 'Once more', [N.jAnew0, N.jAnew1, N.jAnewSaved, N.jAnew2]);
   check('㉝j instructions nobody touched, changed elsewhere meanwhile: closing from another tab asks nothing and writes nothing back', gateOf(N.jOpen2) && N.jQuiet.asked === false && N.jQuiet.open === false && N.jQuiet.stored === 'newer elsewhere', N.jQuiet);
