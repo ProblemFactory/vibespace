@@ -908,7 +908,7 @@ console.log('controls (patched copies)');
   ok(verdictOf(table(B).some((x) => x.includes('B∈G'))), 'CONTROL (b): exitVerdict ignoring group rows turns the B∈G cells red');
   const C = patch('groupsUnreadable: !!ctx.unreadable', 'groupsUnreadable: false', 'fold');
   ok(verdictOf(table(C).some((x) => x.includes('unreadable'))), 'CONTROL (c): unreadable folded into not_granted turns the unreadable cells red');
-  const U = patch('except: as(g.except || []) }); };', 'except: [] }); };', 'noexcept');
+  const U = patch('except: as(g.except || []) }; };', 'except: [] }; };', 'noexcept');
   ok(verdictOf(xtable(U).some((x) => x.includes('excepted'))), 'CONTROL (u): the door dropping its exceptions turns the «除了» cells red');
   const D = patch('const bv = exitBaseVerdict(cur, body.base);\n  if (!bv.ok) return bv;', 'const bv = { ok: true };', 'nobase');
   ok(D.patchVerdict(legacyAccess({ exit: { use: { mode: 'nobody' }, run: { mode: 'nobody' } } }), { use: { mode: 'everyone' }, base: 'stale' }).ok === true, 'CONTROL (d): a PATCH ignoring base lets the stale write through (the 409 leg goes red)');

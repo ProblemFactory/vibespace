@@ -2811,6 +2811,7 @@ export const WALKS = Object.freeze({
   'test-fleet-open-plan': ['src/'],
   'test-fork-flag': ['src/'],
   'test-foryou-fit': ['public/'],
+  'test-grant-held': ['src/'],
   'test-group-left': ['src/'],
   'test-harness-contract': ['data/bin/', 'src/'],
   'test-harness-settings': ['src/'],

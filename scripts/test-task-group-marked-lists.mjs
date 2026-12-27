@@ -35,6 +35,10 @@ const MAKERS = {
     groupIdsFor: [2, 'facts', 'the message list\'s rows and the caller\'s own groups: who shares a group asks the model'],
     grantGroupsOf: [2, 'facts', 'the groups above: the caller\'s, and a message\'s target\'s'],
   },
+  'src/server/team-facts.js': {
+    groupIdsForGrant: [1, 'facts', 'a member of a team that shared a thing: its own groups, for the judge of whether it may use the thing itself'],
+    grantGroupsOf: [1, 'facts', 'the groups above, for the same judge'],
+  },
   'src/server/roster-pass.js': {
     memberIds: [1, 'facts', 'the one reader behind the roster'],
     groupIdsFor: [1, 'facts', 'the roster\'s rows, that the channels and the messages judge by'],
@@ -132,6 +136,9 @@ const USES = {
     'gr.groups.find': [1, 'other', 'the message groups'],
     'gr.groups.filter': [2, 'other', 'the message groups a conversation goes on in under another id, and the talks with one member of a team alone'],
     'out.groups.length': [1, 'other', 'the message groups a write of the rooms\' answers changed: none, and nothing is written'],
+  },
+  'src/server/team-facts.js': {
+    'groups.find': [1, 'living', 'which team a conversation is in: the store is asked of each whether it is a team at work'],
   },
   'src/server/mounts-plugins-wiring.js': {
     'groups.find': [4, 'living', 'the living groups as the store names them: a default profile, a browser cap'],

@@ -517,7 +517,7 @@ console.log('— ⑯ B-48a4: the exit lister answers as the door does — the sa
   const ER = require(path.join(REPO, 'src/exit-reach.js'));
   const access16 = { use: { mode: 'only', who: [{ kind: 'group', id: 'g8' }], except: [] }, run: { mode: 'only', who: [{ kind: 'group', id: 'g7' }], except: [] } };
   const host16 = { id: 'm16', name: 'Build box' };
-  const self16 = { _hosts: () => [host16], _raw: () => host16, accessOf: () => access16, groupsOf: () => ['g7'], log: () => { } };
+  const self16 = { _hosts: () => [host16], _raw: () => host16, accessOf: () => access16, lentOf: () => access16, groupsOf: () => ['g7'], log: () => { } };
   self16.ctxFor = (...a) => XPM.prototype.ctxFor.apply(self16, a);   // _ctxAgain asks the door's own ctxFor
   const sess16 = { cwd: '/w' };
   const ctx = XPM.prototype.ctxFor.call(self16, sess16, 'sess-16');

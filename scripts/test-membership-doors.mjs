@@ -389,7 +389,7 @@ fs.realpathSync.native = real.native;
     // server.js's wiring (tasks.memberIds), and the RED form: the same answer's ids mapped plainly (the flag gone)
     const groupsOf = withFlag ? (s) => st.tg.memberIds(facts(s)) : (s) => st.tg.groupsForSession(facts(s)).map((g) => g.id);
     const ex = new ExitProxyManager({ hosts: { list: () => [] }, log: () => { }, sessionsMap: () => sessions, groupsOf, grants: () => null });
-    ex.access = () => ACCESS; ex.stop = async () => { }; ex._dropCred = () => { };
+    ex.lent = () => ACCESS; ex.stop = async () => { }; ex._dropCred = () => { };
     ex._live.set('h1', { users: new Set(['w-held']), creds: new Map(), bySession: new Map(), sockets: new Set() });
     const during = ex.rejudgeAll('task-groups');
     const keptDuring = !!ex._live.get('h1') && ex._live.get('h1').users.has('w-held');

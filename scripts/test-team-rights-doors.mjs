@@ -3,7 +3,7 @@
 // The reading itself, and its laws, are test-grant-held's; here is that a door asks it, at every verdict, and that its own Save loses nothing.
 //   ① the table names every door whose rows may name a place in a team (grant-model TEAM_DOORS), each asked by its own verdict
 //   ② whoever leads now, and whom it shares with; another leads, one leaves, the team is put away: the same row, no write of it
-//   ③ RED, every door: over a store that answers the row as stored instead, nobody of the team is let in
+//   ③ RED, every door: over a store that answers the row as stored instead, nobody of the team is let in: a place is no name, and a share that nobody worked out is «not known»
 //   ④ a Save by the door's own road, silent on the team, loses none of it; «nobody» takes it all; one goes by its name
 //   ⑤ a list as it holds today, handed to a door's own Save, is refused by the writer
 //   ⑥ while who is in what cannot be read, a door says so, and does not say «no»
@@ -47,7 +47,7 @@ ends.push(async () => { await windows.auditWritten(); windows.shutdown(); });
 const LINK = 'cn-0123456789ab', connections = src('server/connection-door.js').create({ activeSessions: live, getStore: () => ({ readable: () => true, get: (id) => ({ id, label: 'Gate', lastReading: null }) }), getGrants: () => grants, serverSetting: (k) => k === 'connections.cliLogins', env: {}, log: quiet, groupsOf, lineageOf });
 const B = src('browser-profiles.js'), PROFILE = 'bp-0000a001', bk = (w) => live.get(`w-${w}`)._browserKey, byKey = (k) => [...live].find(([, s]) => s._browserKey === k);
 const keeperOf = (Mod, dir) => { const k = Mod.create({ dataDir: sub(dir), homeDir: sub('home'), env: () => ({ PATH: '/nonexistent', HOME: sub('home') }), log: quiet, tickMs: 3600e3, install: false, grants, groupNameOf: () => 'Harbour works', groupLineageOf: lineageOf,
-  taskIdsForKey: (k) => { const hit = byKey(k); try { return { ids: hit ? groupsOf(hit[1], hit[0]) : [], unreadable: false }; } catch { return { ids: [], unreadable: true }; } }, conversationKeysForKey: (k) => { const hit = byKey(k); return hit ? [hit[1].claudeSessionId] : []; }, browserKeyForConversation: (c) => { const s = [...live.values()].find((x) => x.claudeSessionId === c); return s ? s._browserKey : null; } });
+  taskIdsForKey: (k) => { const hit = byKey(k); try { return { ids: hit ? groupsOf(hit[1], hit[0]) : [], unreadable: false }; } catch { return { ids: [], unreadable: true }; } }, conversationKeysForKey: (k) => { const hit = byKey(k); return { keys: hit ? [hit[1].claudeSessionId] : [], live: !!hit }; }, browserKeyForConversation: (c) => { const s = [...live.values()].find((x) => x.claudeSessionId === c); return s ? s._browserKey : null; } });
   ends.push(() => k.shutdown()); k.createProfile({ label: 'Team browser' }, { id: PROFILE }); return k; }, keeper = keeperOf(src('server/browser-keeper.js'), 'browser');
 const SITE = 'https://shop.example.test', login = (u) => `web-login:${SITE}#${u}`, kept = new Map(), vault = { state: () => 'unlocked', onLock() { }, contentsChanged() { }, secretNames: () => ['alice', 'bob'].map((u) => ({ name: login(u), kind: 'owner' })),
   secretPut: (n, v) => { kept.set(n, String(v)); return { ok: true }; }, secretGet: (n) => (kept.has(n) ? { ok: true, value: Buffer.from(kept.get(n)) } : { ok: false, code: 'not_found' }), secretDrop: (n) => { kept.delete(n); return { ok: true }; } };
@@ -97,7 +97,7 @@ for (const [name, d] of Object.entries(DOORS)) {
   tasks.setTeamLead(T, key(WHO.lead)); tasks.unbind(T, key(WHO.one), { by: 'person' }); await step('the member left', is(IN, NO, NO)); tasks.bind(T, key(WHO.one), { by: 'person' });
   tasks.update(T, { archived: true }); await step('the team is put away', is(NO, NO, NO)); tasks.update(T, { archived: false }); await step('and brought back', is(IN, IN, NO));
   ok(same(got, want) && J(real.rowsFor(d.row[0], d.row[1])) === stored, `② ${name}: whoever leads now and the one it shares with, five times over one row that nobody wrote again`, got.filter((g, i) => !same(g, want[i])));
-  blind = true; const dark = await asked(d); blind = false; ok(same(dark, is(NO, NO, NO)), `③ RED, ${name} (it judges the row as it is stored): the lead and the member are let in by nothing`, dark);
+  blind = true; const dark = await asked(d); blind = false; ok(same(dark, is(NO, WAIT, NO)), `③ RED, ${name} (it judges the row as it is stored): the lead is let in by nothing, and of the member it cannot say`, dark);
   if (d.also) ok(d.also(), `${name}: its page reads the row as stored, and no line of it is a person of the team`);
   const s = await d.save(), after = places(d); ok((!s || s.ok !== false) && same(after.sort(), [...BOTH].sort()) && same(await asked(d), is(IN, IN, NO, IN)), `④ ${name}: a Save that adds one and says nothing of the team keeps both, and all three are let in`, { s, after, now: await asked(d) });
   const h = await d.held(); ok(h && h.ok === false && h.code === 'worked_out', `⑤ ${name}: today's list handed to its own Save is refused by the writer`, h);

@@ -1887,7 +1887,7 @@ function grantRowOf(p) {
 }
 /** …AND AS THE MODEL JUDGES IT, at this moment → rows | null (unreadable). Where it names a place in a team, whoever that is now stands in it by name; one that nobody can work out now lets nobody in by it */
 function judgedRowsOf(p) {
-  const row = grantRowOf(p), u = p && p.grantUse; if (!row || !u.places) return row && [row];
+  const row = grantRowOf(p), u = p && p.grantUse; if (!row || !u || !u.places) return row && [row];
   let now = null; try { now = u.today ? u.today() : null; } catch { now = null; }
   return Array.isArray(now) && now.length ? now : [{ ...row, to: [...row.to, ...u.places] }];
 }
