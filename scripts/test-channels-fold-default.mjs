@@ -13,11 +13,11 @@
 // a FOLDED head with a long account name beside a two-digit «need attention» count: the count stays whole (the name gives way) or its words'
 // cut is shown (an ellipsis) — its digits never; at 260, 180 and 140 px (under 160 px of panel the digits stand alone), on the desk; RED: the
 // release's markup and rule clip it silently. Pictures fold-<px>-<lang>.png.
-// ⑧ row B-adb0 (主开发 r18075, lane bl-tests-a): THE ACCOUNTS PART stands as it stood when the page opened: the last open section folded by the person, a word of the
+// ⑧ row B-adb0 (主开发 r18075, r18200, lane bl-tests-a): THE ACCOUNTS PART, once open, folds by the person's hand alone: the last open section folded by the person, a word of the
 // hub (and the echo of the fold) behind it — the part stays open, every head in sight; a page opened with every section folded has the part folded, a filter's
-// match opens it while it is typed, and another page's open section does not.
+// match opens it while it is typed, and so does a section that comes to stand open in it: one the person opened on another page, an account connected elsewhere whose sign-in is dead.
 // ⑨ a page opened while the hub still reads its list (a start: the accounts there, no row yet): nothing is held then; the list lands and Slack, handed to an agent, opens.
-// CONTROLS (the bundle rebuilt): the person's choice ignored ⇒ ③ red; the default not held ⇒ ② red; the part's default not held, or held over a list that does not stand ⇒ ⑧ (and ⑨) red.
+// CONTROLS (the bundle rebuilt): the person's choice ignored ⇒ ③ red; the default not held ⇒ ② red; the part's default not held, a folded part that stays folded whatever opens in it, or a default held over a list that does not stand ⇒ ⑧ (and ⑨) red.
 // FDF_TREE=<dir> bundles another tree (a base checkout: the suite is red there); FDF_SHOTS=<dir> writes desk.png
 // (1100 px), phone.png (390 px) and desk-filter.png.
 import { spawn } from 'node:child_process';
@@ -63,6 +63,7 @@ await bundle('after.js');
 await bundle('nomemory.js', { from: 'const choice = FOLDS ? FOLDS[accountFoldKey(a.id)] : null;', to: 'const choice = null;' }).catch((e) => ok(false, 'CONTROL bundle (no memory)', e.message));
 await bundle('foldrelease.js', [{ from: `const [sepEl, nEl, wEl] = need.childNodes;`, to: `const sepEl = { textContent: '' }, nEl = need, wEl = { textContent: '' };` }, { from: `const sepText = needN ? '· ' : '', nText = needN ? whole.slice(0, cut) : '', wText = needN ? whole.slice(cut) : '';`, to: `const sepText = '', nText = needN ? '· ' + whole : '', wText = '';` }, { from: "need.append(chanEl('span', 'chan-sec-fold-sep'), chanEl('span', 'chan-sec-fold-n'), chanEl('span', 'chan-sec-fold-w')); ", to: '' }]).catch((e) => { RED_WHY = RED_WHY || 'the release bundle: ' + e.message; });   // ⑦'s RED: the count's digits and words in ONE span again
 await bundle('partanew.js', { from: 'held: ACCOUNTS_FOLD, folds: ', to: 'held: null, folds: ' }).catch((e) => ok(false, 'CONTROL bundle (the part\'s default not held)', e.message));
+await bundle('heldshut.js', { from: 'ACCOUNTS_FOLD = partFold.held;', to: 'if (ACCOUNTS_FOLD === true) partFold.folded = ![...curFolds.values()].some((f) => f.virtual); else ACCOUNTS_FOLD = partFold.held;' }).catch((e) => ok(false, 'CONTROL bundle (a folded part stays folded)', e.message));
 await bundle('heldearly.js', { from: 'listNow = !!store.wholeGen && channelsListStands(d);', to: 'listNow = true;' }).catch((e) => ok(false, 'CONTROL bundle (held over a list that does not stand)', e.message));
 await bundle('heldword.js', { from: 'listNow = !!store.wholeGen && channelsListStands(d);', to: 'listNow = channelsListStands(d);' }).catch((e) => ok(false, 'CONTROL bundle (a partial word read as the list)', e.message));
 await bundle('notheld.js', { from: 'if (!DEFAULT_FOLD.has(a.id) && listNow) DEFAULT_FOLD.set(', to: 'DEFAULT_FOLD.set(' }).catch((e) => ok(false, 'CONTROL bundle (default not held)', e.message));
@@ -250,7 +251,7 @@ if (fs.existsSync(path.join(dir, 'notheld.js'))) {
   c2.close();
 }
 
-console.log('§8 row B-adb0: the Accounts part stands as it stood when the page opened');
+console.log('§8 row B-adb0: the Accounts part, once open, folds by the person\'s hand alone');
 // the person folds the last open section (Slack); then the hub speaks: a word of its own, or the echo of the fold. What stands of the part, and of the heads in it
 const LASTFOLD = (road) => `(async () => {
   const sec = (id) => document.querySelector('.chan-account[data-adapter="' + id + '"]'), frame = () => new Promise((r) => requestAnimationFrame(() => r()));
@@ -278,7 +279,9 @@ for (const road of ['word', 'echo']) {
     const other = await p8.ev(SECS);
     ok(all.accountsFolded === true && typed.accountsFolded === false && typed.secs['gmail:a'].rows.length === 1 && cleared.accountsFolded === true && patches === n0,
       '⑧ a page opened with every section folded has the part folded; the filter\'s match is in sight while it is typed; cleared, the part is folded again and nothing was written', J8({ all: all.accountsFolded, typed: typed.accountsFolded, rows: typed.secs['gmail:a'].rows, cleared: cleared.accountsFolded, patches: patches - n0 }));
-    ok(other.accountsFolded === true && other.secs['lark:a'].folded === false, '⑧ …and a section another page opened stands open in it, the part as it was', J8({ part: other.accountsFolded, lark: other.secs['lark:a'].folded }));
+    ok(other.accountsFolded === false && other.secs['lark:a'].folded === false && other.secs['lark:a'].rows.length > 0, '⑧ …and a section another page opened is in sight here too: the part opens with it', J8({ part: other.accountsFolded, lark: other.secs['lark:a'].folded, rows: other.secs['lark:a'].rows.length }));
+    await p8.ev(`(() => { window.__fire({ type: 'user-state-updated', state: { channelsPanelFolds: { 'acct:slack:a': true, 'acct:lark:a': true } } }); return 1; })()`);
+    const again = await p8.ev(SECS); ok(again.accountsFolded === false && again.secs['lark:a'].folded === true, '⑧ …it is folded there again: the section folds, the part stays open', J8({ part: again.accountsFolded, lark: again.secs['lark:a'].folded }));
   }
   p8.close();
   if (fs.existsSync(path.join(dir, 'partanew.js'))) {
@@ -289,6 +292,20 @@ for (const road of ['word', 'echo']) {
     r8.close();
   }
 }
+// 主开发 r18200: the page stands with every section folded and the part with them; on another device an account is connected whose sign-in is dead (the hub's whole word says it). The account, its red line and
+// Reconnect are in sight here, at the desk's width and at a phone's; and so they are for who opens the page afterwards
+const DEAD = { ...acct('gmail:b', 'gmail', 'Gmail 2'), authState: 'expired', authSince: NOW - H }, digestDead = digestOf([...adapters, DEAD], convs);
+const REDLINE = `(() => { const s = document.querySelector('.chan-account[data-adapter="gmail:b"]'), box = (x) => { const r = x && x.getBoundingClientRect(); return !!r && r.width > 0 && r.height > 0 && r.left >= 0 && r.right <= innerWidth + 1; }; return { part: document.querySelector('.chan-part[data-part="accounts"]').classList.contains('chan-part-collapsed') ? 'folded' : 'open', open: s ? !s.classList.contains('chan-collapsed') : null, head: box(s && s.querySelector('.chan-sec-head')), line: box(s && s.querySelector('.chan-sec-reauth')), button: box(s && s.querySelector('.chan-sec-reauth-btn')) }; })()`;
+for (const [w, h, where, q] of [[1100, 900, 'desk', ''], [390, 844, 'phone', '&w=100%25']]) for (const [b, own] of [['after.js', true], ['heldshut.js', false]]) if (fs.existsSync(path.join(dir, b))) {
+  US = { channelsPanelFolds: { 'acct:slack:a': true } };
+  const pd = await page(w, h, `b=${b}${q}`), before = await pd.ev(REDLINE);
+  await pd.ev(`(async () => { window.__fire(${J8({ type: 'channels-updated', digest: digestDead })}); for (let i = 0; i < 3; i++) await new Promise((r) => requestAnimationFrame(() => r())); return 1; })()`);
+  const x = await pd.ev(REDLINE), formed = before.part === 'folded' && before.open === null && x.open === true;
+  if (own) ok(formed && x.part === 'open' && x.head && x.line && x.button, `⑧ ${where}: an account connected on another device needs its sign-in: the part opens with it, its red line and Reconnect in sight`, J8({ before, x }));
+  else ok(formed && x.part === 'folded' && !x.head && !x.line && !x.button, `RED (d3b8514ec, a folded part stays folded), ${where}: the account stands open in it and nobody sees it`, J8({ before, x }));
+  pd.close();
+}
+US = {};
 // a draw before the hub's first answer (another page's fold came in, the person typed): no account stands in it, and it decides nothing
 for (const [b, own] of [['after.js', true], ['heldearly.js', false]]) if (fs.existsSync(path.join(dir, b))) {
   US = { channelsPanelFolds: { 'acct:slack:a': true } }; EARLY = [];

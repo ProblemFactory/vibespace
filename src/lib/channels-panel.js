@@ -1383,8 +1383,8 @@ const NEEDS_OPEN = new Set();
  *  (a row that comes to need the person later never opens a list under their hand — the folded head's count and dot
  *  rise instead). The person's own open / close is user state (`channelsPanelFolds['acct:<id>']`) and wins. */
 const DEFAULT_FOLD = new Map();
-/** row B-adb0: the ACCOUNTS PART's own default, decided at the first draw of a list that stands and HELD like the sections' (null = not
- *  decided yet): a part that folds at a later draw takes every head away under the hand. The person's own choice (`accounts`) wins. */
+/** row B-adb0: the ACCOUNTS PART's own default (null = not decided yet, true = folded so far, false = it stood open, and stays so): a part
+ *  that folds at a later draw takes every head away under the hand. The person's own choice (`accounts`) wins. */
 let ACCOUNTS_FOLD = null;
 /** The accounts of the last draw — the fold map written back keeps only theirs (it never outlives an account). */
 let LIVE_ACCOUNTS = null;
@@ -2041,7 +2041,7 @@ export function renderChannelsPanel(app, c) {
     const ordinal = new Map();
     for (const a of adapters) { const n = (siblings.get(a.kind) || 0) + 1; siblings.set(a.kind, n); ordinal.set(a.id, n); }
     const kinds = (d && Array.isArray(d.kinds)) ? d.kinds : [];
-    // lane channels-fold-default: every account section's fold this draw — Accounts itself folds by default when all do, held for the page (B-adb0)
+    // lane channels-fold-default: every account section's fold this draw — Accounts itself opens folded when all are, and once open never folds by itself (B-adb0)
     LIVE_ACCOUNTS = new Set(adapters.map((a) => a.id));
     curFolds = new Map(accounts.map((a) => [a.id, foldOf(a, listRows(store, accountList(a.id)), q, now)]));
     const partFold = accountsPartFold({ held: ACCOUNTS_FOLD, folds: accounts.map((a) => curFolds.get(a.id)), stands: FOLDS_READ && listNow });

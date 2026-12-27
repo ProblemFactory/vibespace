@@ -36,7 +36,7 @@
 //   foldsFrom       — the panel's secondary sections' persisted folds.
 //   accountFold / accountFoldDefault / needsYou / foldsToWrite (lane channels-fold-default) — every account section
 //                     starts folded unless something in it needs the person; the person's open / close wins.
-//   accountsPartFold / channelsListStands (B-adb0) — the Accounts part's own default, held for the page once the list stands.
+//   accountsPartFold / channelsListStands (B-adb0) — the Accounts part's own default: once it stood open it folds by the person's hand alone; it opens with a section that stands open in it.
 //   focusRows / statusTag / firstScreen (R3, 2026-09-26, re-exported from the
 //                     PURE src/lib/channel-focus.js) — the first screen is the
 //                     ATTENTION list: what matters, one tag per row, the full
@@ -299,15 +299,17 @@ export function channelsListStands(d) {
   const files = d.paused && Array.isArray(d.paused.files) ? d.paused.files : [];
   return !files.includes('index.json') && !files.includes('adapters.json');
 }
-/** THE ACCOUNTS PART's fold where the person chose none (`folds` = its sections' folds this draw): folded when every section in it is,
- *  decided at the first draw of a list that stands (`stands`) and then HELD for the page, as each section's own default is (row B-adb0).
- *  Worked out anew at every draw it moved under the hand: the person folded the last open section, and the hub's next word folded the
- *  whole part, the heads and their counts with it. A filter that opens a section opens the part too (never held); a part with no account
- *  in it is open. → `{folded, held}`: `held` = what the caller keeps for the next draw (null = not decided yet). */
+/** THE ACCOUNTS PART's fold where the person chose none (`folds` = its sections' folds this draw): folded when every section in it is, at the
+ *  draws of a list that stands (`stands`), and ONCE IT STOOD OPEN IT FOLDS BY THE PERSON'S HAND ALONE (row B-adb0): worked out anew at every
+ *  draw it moved under the hand, for the person folded the last open section, and the hub's next word folded the whole part, the heads and
+ *  their counts with it. The other way it goes on moving: a section that comes to stand open in a folded part (an account connected on
+ *  another device that must sign in, one the person opened there) opens the part, or nobody would see it. A filter that opens a section opens
+ *  the part too (never held); a part with no account in it is open. → `{folded, held}`: `held` = what the caller keeps for the next draw
+ *  (false = it stood open; true = folded so far; null = not decided yet). */
 export function accountsPartFold({ held = null, folds = [], stands = true } = {}) {
   if (folds.some((f) => f.virtual)) return { folded: false, held };
   const now = folds.length > 0 && folds.every((f) => f.folded);
-  const kept = typeof held === 'boolean' ? held : stands ? now : null;
+  const kept = held === false ? false : stands ? now : held;
   return { folded: folds.length > 0 && (kept === null ? now : kept), held: kept };
 }
 
