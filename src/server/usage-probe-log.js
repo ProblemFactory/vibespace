@@ -45,7 +45,8 @@ function machineOauthAccount(home = process.env.HOME || '') {
 /** THE PROGRAM'S OWN STORE OF THE VENDOR'S LAST ANSWER (主开发 r18190 / r18193, src/server/usage-answer.js): Claude Code keeps it with its
  *  time in the settings file it runs with (`cachedUsageUtilization`), and answers a usage question out of it. Read off the loop, that one
  *  field alone. `dir` = the folder of that file; none = where a program of this machine keeps it. → {at: ms, utilization: the vendor's own
- *  body}, at 0 = the file holds none | null = the file was not read (not there, torn): nothing is known of it. `was` = the answer before: a
+ *  body}, at 0 = the file holds none (`none` = there is no such file) | null = the file was not read (torn, a home that fails): nothing is
+ *  known of it. `was` = the answer before: a
  *  file of the same size and time is answered by it (the settings file is large, and is looked at some times in a second) */
 async function programUsageStore(dir = null, was = null) {
   try {
@@ -53,7 +54,7 @@ async function programUsageStore(dir = null, was = null) {
     if (was && was.seen === seen) return was;
     const s = JSON.parse(await fs.promises.readFile(file, 'utf8')).cachedUsageUtilization;
     return s && Number(s.fetchedAtMs) > 0 && s.utilization && typeof s.utilization === 'object' ? { at: Number(s.fetchedAtMs), utilization: s.utilization, seen } : { at: 0, utilization: null, seen };
-  } catch { return null; }
+  } catch (e) { return e && e.code === 'ENOENT' ? { at: 0, utilization: null, none: true } : null; }
 }
 
 /** THE RING's ONE QUEUE (B-574d, lane bl-accounts, 主开发 r15071): a record is QUEUED, in order, and the store writer's thread appends

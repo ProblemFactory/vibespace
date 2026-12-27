@@ -365,18 +365,25 @@ const markOf = (obj, field, lane) => { const m = obj && obj[field]; return m && 
 const undatedLanes = (obj) => (obj && obj.undatedAt ? lanesOfReading(obj).filter((x) => x.at != null && markOf(obj, 'undatedAt', x.lane) === x.at).map((x) => x.lane) : []);
 /** does nobody know since when this figure stands: one lane's, or any the reading shows */
 function isUndated(obj, lane) { const l = undatedLanes(obj); return lane === undefined ? l.length > 0 : l.includes(lane); }
-/** the marks of the object about to be written: its own, its file's (`prevObj`) and what this write saw fall (`fell`, resetsSeen's rows) */
-function keepWindowMarks(out, prevObj, fell = []) {
-  const und = {}, down = {};
+/** the marks of the object about to be written: its own, its file's (`was`) and what this write saw fall (`fell`, resetsSeen's rows).
+ *  `replace` = a repair, which may give a window it leaves alone another time: the same figure stays one nobody can date */
+function keepWindowMarks(out, was, fell = [], { replace = false } = {}) {
+  const und = {}, down = {}, lanes = undatedLanes(was), stood = replace && lanes.length ? lanesOfReading(was).filter((x) => lanes.includes(x.lane)) : [];
   for (const x of lanesOfReading(out)) {
-    const u = [out, prevObj].map((o) => markOf(o, 'undatedAt', x.lane)).find((at) => at != null && at === x.at);
-    const now = fell.find((f) => f.lane === x.lane), r = now ? now.resetsAt : markOf(prevObj, 'fellAt', x.lane);
+    const u = [out, was].map((o) => markOf(o, 'undatedAt', x.lane)).find((at) => at != null && at === x.at)
+      || (stood.some((s) => s.lane === x.lane && s.usedPct === x.usedPct && s.resetsAt === x.resetsAt) ? x.at : null);
+    const now = fell.find((f) => f.lane === x.lane), r = now ? now.resetsAt : markOf(was, 'fellAt', x.lane);
     if (u) und[x.lane] = u;
     if (r && x.resetsAt != null && Math.abs(x.resetsAt - r) <= RESET_SEEN_SAME_S) down[x.lane] = r;
   }
   if (Object.keys(und).length) out.undatedAt = und; else delete out.undatedAt;
   if (Object.keys(down).length) out.fellAt = down; else delete out.fellAt;
   return out;
+}
+/** a limit set without the windows of `lanes` */
+function withoutLanes(set, lanes) {
+  const { cap } = laneNamer(set), laneOf = (l, w) => (l.scope === 'model' ? cap(String(l.limitId), l.name, laneResetSec(w)) : laneOfLimit(l.limitId, w.kind));
+  return { ...set, limits: limitsOf(set).map((l) => ({ ...l, windows: windowsOf(l).filter((w) => w && !lanes.includes(laneOf(l, w))) })) };
 }
 function lanesOfReading(obj) {
   if (!obj || typeof obj !== 'object') return [];
@@ -2121,7 +2128,7 @@ module.exports = {
   // windows
   windowState, windowRemaining, minutesOf,
   // the display verdict + the proving spawn's question (lane reset-unproven)
-  windowDisplay, memberProofState, withResetClaim, lanesOfReading, bucketInstant, isUndated, undatedLanes, keepWindowMarks, laterInstant, lanesMeasured, laneOfBucket, laneOfLimit, statedLanesOf, markRefused, markGuessed, keepRefusals, putBackLanes, markStated, carryStamps, laneText, isLaneKey, resetsSeen, resetsSeenLanes, RESET_SEEN_MIN_DROP,
+  windowDisplay, memberProofState, withResetClaim, lanesOfReading, bucketInstant, isUndated, undatedLanes, keepWindowMarks, withoutLanes, laterInstant, lanesMeasured, laneOfBucket, laneOfLimit, statedLanesOf, markRefused, markGuessed, keepRefusals, putBackLanes, markStated, carryStamps, laneText, isLaneKey, resetsSeen, resetsSeenLanes, RESET_SEEN_MIN_DROP,
   // accessors
   limitsOf, windowsOf, windowOfKind, planLimit, limitFor, applicableLimits, limitNamesModel,
   remaining, deadline, bucketReport, countingWindows, isBudgetKind, bucketCounts,

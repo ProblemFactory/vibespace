@@ -1280,13 +1280,13 @@ console.log('㉕ WHAT A PAGE SHOWS OF AN ACCOUNT\'S READING COMES FROM THE FOLDE
   const ASKERS = [
     ['src/server/usage-pool-engine.js', /\bshownUsageCache\((?!id, \{ orUnread = false)/, 3, 'a wall\'s word (is the window unknown), its room line, the on-demand Codex answer'],
     ['src/server/usage-pool-engine.js', /read: shownUsageCache\b/, 1, 'the session list\'s cache facts'],
-    ['src/usage-routes.js', /\bshownOf\(/, 3, 'is this reading newer, the claim\'s fallback answer, the on-demand rows'],
+    ['src/usage-routes.js', /\bshownOf\(/, 4, 'is this reading newer, the claim\'s fallback answer, the on-demand rows, since when the figure on the page stands (a press that got an old answer)'],
     ['src/server/stream-wall.js', /\bshown\(/, 2, 'has a read been made since this wall, its room line'],
     ['src/server/after-turn-read.js', /\bshown\(/, 1, 'when an account with no door record was last read: the floor\'s base'],
     ['server.js', /\bshownUsageCache\(/, 1, 'the bulk resume\'s cost, as its dialog shows it']];
   // …AND NO FILE BUT THESE NAMES IT AT ALL: the tree is walked (src and server.js, comments aside), every mention counted
   // (the door, what it is made of — `shownReading` over the folder's `kept` — and, in the files it is handed to, the name it has there)
-  const NAMED = { 'server.js': 6, 'src/server/usage-pool-engine.js': 11, 'src/server/account-usage-routes.js': 5, 'src/usage-routes.js': 9, 'src/usage-cache-write.js': 2, 'src/server/stream-wall.js': 3, 'src/server/after-turn-read.js': 3 };
+  const NAMED = { 'server.js': 6, 'src/server/usage-pool-engine.js': 11, 'src/server/account-usage-routes.js': 5, 'src/usage-routes.js': 10, 'src/usage-cache-write.js': 2, 'src/server/stream-wall.js': 3, 'src/server/after-turn-read.js': 3 };
   const HANDED = new Set(['src/server/account-usage-routes.js', 'src/usage-routes.js', 'src/server/stream-wall.js', 'src/server/after-turn-read.js']);   // `shownOf` here; other files use that word for other things
   const mentions = (t, f) => t.split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).map((l) => l.replace(/\s\/\/\s.*$/, '')).join('\n').match(HANDED.has(f) ? /\b(?:shownUsageCache|shownCacheFactsOf|shownReading|shownOf)\b|\busageFolder\.kept\(/g : /\b(?:shownUsageCache|shownCacheFactsOf|shownReading)\b|\busageFolder\.kept\(/g) || [];
   const jsUnder = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? jsUnder(path.join(d, e.name)) : e.name.endsWith('.js') ? [path.join(d, e.name)] : []));

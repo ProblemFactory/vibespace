@@ -24,7 +24,7 @@
 const fs = require('fs');
 const RR = require('./run-reads.js'); // B-403e: one ask per file of the mount per synchronous run
 const path = require('path');
-const { resetLanded, withOwnAbsence, isUndated, undatedLanes, laneOfBucket } = require('./quota-model.js');
+const { resetLanded, withOwnAbsence, undatedLanes, laneOfBucket } = require('./quota-model.js');
 const UP = require('./usage-predict.js');   // whether a source's projection may be drawn / read by the pool (usage-predict)
 const { evictIdle, cacheRow, ESTIMATOR_LINES_MAX_BYTES, ESTIMATOR_LINES_IDLE_MS, ESTIMATOR_LIVE_MAX_BYTES } = require('./cache-bounds.js'); // PURE (B-9428)
 
@@ -1528,19 +1528,19 @@ class UsageEstimator {
         const meta = rates0 ? this._metaOf(ident.identityKey) : null;
         if (meta && meta.last) anchor = meta.last;
         if (rawCache?.fetchedAt && (!anchor || rawCache.fetchedAt > anchor.fetchedAt)) {
-          const undated = undatedLanes(rawCache);   // nobody knows since when (主开发 r18190): no spend is added to such a figure, it stands as it is
           anchor = {
             fetchedAt: rawCache.fetchedAt,
             buckets: {
-              fiveHour: rawCache.fiveHour && !undated.includes('plan:5h') ? { u: rawCache.fiveHour.utilization, resetsAt: rawCache.fiveHour.resetsAt } : null,
-              sevenDay: rawCache.sevenDay && !undated.includes('plan:7d') ? { u: rawCache.sevenDay.utilization, resetsAt: rawCache.sevenDay.resetsAt } : null,
+              fiveHour: rawCache.fiveHour ? { u: rawCache.fiveHour.utilization, resetsAt: rawCache.fiveHour.resetsAt } : null,
+              sevenDay: rawCache.sevenDay ? { u: rawCache.sevenDay.utilization, resetsAt: rawCache.sevenDay.resetsAt } : null,
               // the reading's clock: the newer of the entry's own stamp and the file's (usage-anchors' rule, r2)
-              scopedWeekly: (rawCache.scopedWeekly || []).filter((s) => !undated.length || !undated.includes(laneOfBucket(rawCache, 'scoped', s && s.name))).map((s) => ({ name: s.name, u: s.utilization, resetsAt: s.resetsAt, asOf: Math.max(Number(s.asOf) || 0, Number(rawCache.scopedFetchedAt) || 0) || undefined })),
+              scopedWeekly: (rawCache.scopedWeekly || []).map((s) => ({ name: s.name, u: s.utilization, resetsAt: s.resetsAt, asOf: Math.max(Number(s.asOf) || 0, Number(rawCache.scopedFetchedAt) || 0) || undefined })),
             },
           };
         }
         if (anchor) {
           baseFetchedAt = anchor.fetchedAt; rv = this._ratesVerOf(ik); // a fold that landed inside this ask: its version
+          anchor = { ...anchor, buckets: datedOnly(anchor.buckets, rawCache) };
           anchor = claimRebase(anchor, rawCache);   // lane account-reset-door: the claim's view of the anchor (baseFetchedAt stays the pre-claim anchor's)
           if (rates0) {
             const accountIds = ids = this.accountIdsFor(ident.identityKey, [accountId || '__global__']); est = estimateBuckets({ anchor, rates: rates0, costFn: this._costFn(accountIds), nowMs, lagS: this.lagS });
@@ -1631,6 +1631,13 @@ function calibMetricRows(calib, { account } = {}) {
 // Returns { fresh, recorded, metrics } (the rows it emitted).
 /** ONE GROUP'S «IS THERE A NEW READING» — the step's own rule, asked by the engine's sweep too (B-360d U1: a group with a
  *  fresh reading has its estimator view read off the loop first) → { fresh, cache, prev } */
+/** the windows of a reading (or of an anchor) that `reading` does not mark «not known since when» (主开发 r18190): no spend is added to such a
+ *  figure, nor to the one it stands over — it is shown as it was told */
+function datedOnly(buckets, reading) {
+  const lanes = buckets ? undatedLanes(reading) : [];
+  return !lanes.length ? buckets : { ...buckets, fiveHour: lanes.includes('plan:5h') ? null : buckets.fiveHour, sevenDay: lanes.includes('plan:7d') ? null : buckets.sevenDay,
+    scopedWeekly: (buckets.scopedWeekly || []).filter((s) => s && !lanes.includes(laneOfBucket(reading, 'scoped', s.name))) };
+}
 function anchorGroupFresh({ identityKey, group, anchors }) {
   // «no 5h limit» is the identity's to keep (lane no-5h-window r5): its freshest file may be a SIBLING still holding a
   // 5h window, and an anchor carrying it is estimated back onto the member whose own file tombstoned it — `tomb5h` is
@@ -1641,9 +1648,10 @@ function anchorGroupFresh({ identityKey, group, anchors }) {
   // the same snapshot re-seen (statusline rewrites it every 8 s) or an older
   // sibling cache — there is nothing to compare against, so no cost walk, no
   // calibration, no metric.
-  // …and one with a window nobody can date is no truth to compare with, nor one to count on from (主开发 r18190)
-  const fresh = !!cache?.fetchedAt && (!prev || Number(cache.fetchedAt) > (Number(prev.fetchedAt) || 0)) && !isUndated(cache);
-  return { fresh, cache, prev };
+  // …and one whose newest figure nobody can date is no truth to compare with, nor one to count on from (主开发 r18190); beside newer ones such a
+  // window is left out of the record
+  const fresh = !!cache?.fetchedAt && (!prev || Number(cache.fetchedAt) > (Number(prev.fetchedAt) || 0)) && !Object.values(cache.undatedAt || {}).includes(cache.fetchedAt);
+  return { fresh, cache: datedOnly(cache, cache), prev };
 }
 function sweepAnchorGroup({ identityKey, group, anchors, estimator, costBetween, darkHosts, metric, pricesHeld = () => false }) {
   const { fresh, cache, prev } = anchorGroupFresh({ identityKey, group, anchors });

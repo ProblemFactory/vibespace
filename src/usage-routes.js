@@ -48,7 +48,7 @@ const claudeCatalog = require('./claude-model-catalog.js'); // PURE: withServed 
 const { authoritativeScopesOf } = quotaModel;
 
 const probeLog = require('./server/usage-probe-log.js'); // the raw /usage probe ring (2.369.109)
-const usageAnswer = require('./server/usage-answer.js'); // when an answer was told, and whose it is (主开发 r18190)
+const answerLaw = require('./server/usage-answer.js'); // when an answer was told, and whose it is (主开发 r18190)
 const { archiveReading, archiveMove } = require('./archive-roll.js'); // the refused readings' and the replaced stamps' ONE appender (B-574d), the pool engine's too
 const { usageBearerOk, usageBearerRefusal } = require('./login-expiry.js'); // PURE: THE USAGE BEARER LAW — the CLI's own login token (a refresh token beside it), never a long-lived one (acceptance r3/r4)
 const { unplaceableText, wallDoor, journalWordOf } = require('./account-pool-auto.js'); // PURE: the roster's words — ⟳ says the SAME sentence for the same fact (acceptance r3)
@@ -998,9 +998,9 @@ async function refreshViaCliPanel(key) {
   const told = await usageAsks().tell(ask, { reading: cliPanel });
   probeRec.told = told;
   if (told.kind !== 'vendor') {
-    const old = usageAnswer.writeOldAnswer({ cacheDir: USAGE_CACHE_DIR, key, reading: told.ours ? { ...cliPanel, source: 'on-demand' } : null, at: told.at, unsure: told.unsure });
+    const old = answerLaw.writeOldAnswer({ cacheDir: USAGE_CACHE_DIR, key, reading: told.ours ? { ...cliPanel, source: 'on-demand' } : null, at: told.at, unsure: told.unsure });
     logProbe('old-answer', { old });
-    panelSays(key, { at: Date.now(), outcome: 'old-answer', code: 'old-answer', old, identityVerified: false, why: usageAnswer.OLD_ANSWER_WHY[old.kind], rung: 'panel' });
+    panelSays(key, { at: Date.now(), outcome: 'old-answer', code: 'old-answer', old, identityVerified: false, why: answerLaw.OLD_ANSWER_WHY[old.kind], rung: 'panel' });
     try { ingestPassiveUsage(); } catch { }
     return false;
   }
@@ -1197,7 +1197,7 @@ async function refreshViaCliPanel(key) {
 }
 /** the hub's one ledger of its asks over the program's store (the engine's, shared with the chat rung); its own where no engine stands */
 let _ownAsks = null;
-const usageAsks = () => app.locals.usageAsks || (_ownAsks ||= usageAnswer.createUsageAsks({ look: probeLog.programUsageStore,
+const usageAsks = () => app.locals.usageAsks || (_ownAsks ||= answerLaw.createUsageAsks({ look: probeLog.programUsageStore,
   windows: () => (typeof establishedWindows === 'function' ? establishedWindows() : {}) }));
 /** The last panel probe's verdict for a key — what the ⟳ route answers with. */
 function panelVerdictFor(key) { return _panelVerdict[key] || null; }
@@ -1229,13 +1229,13 @@ const _oldAnswer = new Map();   // row → { at, kind, rung, why }: its last pre
 const SILENT_AFTER_OLD_MS = 30 * 60e3;   // usage-meter _maybeAutoRefreshQuota's own age, from the row's last old answer (_oldSeen: a turn's figures end the press's rule above, not this)
 const _oldSeen = new Map();
 /** the reading the page shows for a row: its own, or that of the other row of one login when it is fresher (the same-account merge of ingestPassiveUsage) */
-const shownReading = (key) => {
+const pageReading = (key) => {
   const g = _usageGlobalLink.accountId, twin = !g ? null : key === '__global__' ? g : key === g ? '__global__' : null, of = (k) => { try { return shownOf(k) || null; } catch { return null; } };
   const own = of(key), other = twin ? of(twin) : null;
   return other && (Number(other.fetchedAt) || 0) > (Number(own && own.fetchedAt) || 0) ? other : own;
 };
 /** what a person is told of an old answer: its kind, and since when the figure SHOWN stands (0 = not known, or none) */
-const oldTold = (key, kind) => { const r = shownReading(key), undated = quotaModel.isUndated(r); return { kind: undated ? 'unknown' : kind === 'unknown' ? 'unsure' : kind, at: undated ? 0 : Number(r && r.fetchedAt) || 0 }; };
+const oldTold = (key, kind) => { const r = pageReading(key), undated = quotaModel.isUndated(r); return { kind: undated ? 'unknown' : kind === 'unknown' ? 'unsure' : kind, at: undated ? 0 : Number(r && r.fetchedAt) || 0 }; };
 const wakePool = (key, why) => {
   try { if (key && key !== '__global__' && onMemberReadingFresh) onMemberReadingFresh(key, why); }
   catch (e) { console.warn('[usage] pool wake after refresh failed:', ((e && (e.code || e.name)) || 'error')); }   // B-ae8c unit 5 (主开发 r12537) / unit 6 (r12575): the journal prints an error's code, else its class name (fixed by code), never its message (a file op's names a path)
@@ -1449,7 +1449,7 @@ app.post('/api/usage/refresh', async (req, res) => {
   // AN OLD ANSWER ENDS THE PRESS, AND THE NEXT ONE BEGINS AT THE PANEL (主开发 r18193 (4)): the likeliest cause is the vendor's wait, which the
   // program keeps in its own memory — a second program would ask straight into it. One ask a press, as ever. It stands until the row holds a
   // figure told after that answer (any road's), or a restart; a row the panel cannot read asks its chat again
-  if (last) { const now = shownReading(key); if (now && Number(now.fetchedAt) > last.at && !quotaModel.isUndated(now)) _oldAnswer.delete(key); }
+  if (last) { const now = pageReading(key); if (now && Number(now.fetchedAt) > last.at && !quotaModel.isUndated(now)) _oldAnswer.delete(key); }
   const standing = _oldAnswer.get(key) || null, silentTo = (_oldSeen.get(key) || 0) + SILENT_AFTER_OLD_MS;
   if (req.body?.silent === true && Date.now() < silentTo) return res.json({ throttled: true, reason: 'old-answer', retryAt: silentTo });   // the page's own ask (its popup opened): no sooner than after a true answer
   const oldAnswer = (kind, rung, why, more = null) => {
@@ -1505,6 +1505,9 @@ app.post('/api/usage/refresh', async (req, res) => {
   // NOTHING here (acceptance r2): the token ladder below — the same-account and identity-group fallbacks 90c995a3 reached
   // for both — is tried first, and the refusal is said by name only when it has no token either (below the ladder)
   if (!cliOk && pv && pv.at >= t0 && pv.code === 'old-answer') return oldAnswer(pv.old.kind, 'panel', pv.why);
+  // a panel first that did not get as far as a figure or none (no sign-in, a program that failed, another account's window) is not first again:
+  // the next press asks the chat, whatever this one goes on to say
+  if (panelFirst && !cliOk && !(pv && pv.at >= t0 && pv.code === 'parse')) standing.noPanel = true;
   const refusedByName = !cliOk && pv && pv.at >= t0 && (pv.code === 'login' || pv.code === 'unprobeable' || pv.code === 'sign-in-unknown') ? pv : null;
   // the refusal BY NAME: what was refused and its remedy — the row's own state (a folder token, a locked vault: no re-login)
   // …and the answer carries the cause as a CODE (`wall`: the pool's verdict) — the client says it in the person's language,
@@ -1546,9 +1549,9 @@ app.post('/api/usage/refresh', async (req, res) => {
   if (!isGlobal) { const lh = (() => { try { return typeof accounts.held === 'function' ? (accounts.held() || null) : null; } catch { return { code: 'held-unknown' }; } })(); if (lh) return res.status(503).json({ error: 'the accounts list could not be read — try again once it reads', code: 'accounts_unread' }); }   // r3044 (5): the list UNREAD is not «unknown account»
   if (!isGlobal && !(accounts.list().accounts || []).some((x) => x.id === key)) return res.status(404).json({ error: 'that account was removed while its usage was being read', code: 'account-removed' });
   // A PANEL FIRST THAT BROUGHT NO FIGURE ENDS THE PRESS (主开发 r18193 (4)): a named row's folder is written new, so the program has none to
-  // print when the vendor refuses, and the ladder below would ask the vendor a second time, into the same wait. One that cannot read this
-  // row at all is not first again
-  if (panelFirst) return oldAnswer('unsure', 'panel', usageAnswer.OLD_ANSWER_WHY.unsure, { noPanel: !!refusedByName || !!(pv && pv.at >= t0 && pv.code === 'folder-token') });
+  // print when the vendor refuses, and the ladder below would ask the vendor a second time, into the same wait. Where the panel could not ask
+  // at all (no sign-in, a folder token), the ladder goes on and names it
+  if (panelFirst && !refusedByName && !(pv && pv.at >= t0 && pv.code === 'folder-token')) return oldAnswer('unsure', 'panel', answerLaw.OLD_ANSWER_WHY.unsure, { noPanel: standing.noPanel === true });
   // THE USAGE BEARER LAW (acceptance r3, login-expiry usageBearerOk — kb-design-lessons §9): every rung of this ladder hands
   // only the CLI's own login token, never a long-lived one (ours or planted without our mark) — a usage read is never made with one
   let token = isGlobal ? getOAuthToken() : accounts.usageToken(key);

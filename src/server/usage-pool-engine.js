@@ -1807,8 +1807,6 @@ function usageIdentityAccountIds(key) {
 // `opts.detailed` answers `{parsed, sessionId, target, identityVerified, why,
 // skipped}` for the route; the bare call keeps its parsed|null shape.
 function probeUsageForAccountKey(key, opts = {}) {
-  const wait = opts && opts.waited ? null : usageAsks.turn(key);   // one row's ask at a time over the program's one store
-  if (wait) return wait.then(() => probeUsageForAccountKey(key, { ...opts, waited: true }));
   const ids = new Set(usageIdentityAccountIds(key));
   const skipped = [];
   const detail = (parsed, extra) => (opts && opts.detailed) ? { parsed: parsed || null, rung: 'control', skipped, ...(extra || {}) } : (parsed || null);
@@ -1817,6 +1815,8 @@ function probeUsageForAccountKey(key, opts = {}) {
     if (!ids.has(resolveUsageKey(s))) continue;
     const sh = inLagShadow(s);
     if (sh) { skipped.push({ sessionId: s._webuiId || null, why: sh.held ? 'the slot ledger (slot-transitions.jsonl) could not be read — no move is read from it until it reads again — no reading is asked' : `re-pointed ${nameOf(sh.from)} → ${nameOf(sh.to)} ${Math.round(sh.ageMs / 1000)}s ago and no reading has ended the lag shadow yet` }); continue; }
+    const wait = opts && opts.waited ? null : usageAsks.turn(key);   // one row's ask at a time over the program's one store; who is asked is looked up again after it
+    if (wait) return wait.then(() => probeUsageForAccountKey(key, { ...opts, waited: true }));
     const ask = usageAsks.begin(key);
     return probeUsageViaSession(s).then(async (parsed) => {
       // the ANSWER comes from a live session's CLI, so it is the credentials
@@ -3609,12 +3609,15 @@ function noteWallSignal(session, sig = {}) {
 // its stamped error record), and runs as live when there is none — exactly the
 // behaviour before this rule, so a harness that stamps nothing is unchanged.
 const recordLateness = require('../record-lateness.js');
+const _machineClock = new Map();   // a paired machine → how far its clock is behind this one (ms), as its streams have shown (record-lateness offsetAfter)
 function noteStreamRecord(session, msg) {
   if (!session || !msg || typeof msg !== 'object') return;
   const now = Date.now();
   const remote = !!session.host;
-  const o = recordLateness.observe(session._recordClock, msg, now, { remote });
+  const known = remote && !session._recordClock ? _machineClock.get(session.host) : null;   // a new conversation starts from what the machine's others have shown
+  const o = recordLateness.observe(session._recordClock || (known == null ? null : { off: { ms: known } }), msg, now, { remote });
   if (!o.stamped) return;
+  if (remote && o.clock.off && Number.isFinite(o.clock.off.ms)) _machineClock.set(session.host, o.clock.off.ms);
   session._recordClock = o.clock;
   // A SYSTEMATIC OFFSET IS A CLOCK, NOT A BACKLOG (lane reset-path verify r6, reproduced): a CLI whose machine's clock
   // runs behind this server's stamped every record late by the same amount, and every reading / wall / ⟳ of that

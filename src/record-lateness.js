@@ -123,13 +123,13 @@ function offsetAfter(off, raw, now) {
   if (!c || Math.abs(c.ms - raw) > SKEW_JITTER_MS) return { ms, cand: { at: now, ms: raw } };
   return now - c.at >= SKEW_SPAN_MS ? { ms: Math.min(c.ms, raw) } : { ms, cand: { at: c.at, ms: Math.min(c.ms, raw) } };
 }
-/** HOW LATE IS A PAIRED MACHINE'S `rec` (ms, never below 0): its own time — the record's stamp, or its stamped neighbour's (the one just
- *  before it, else `ahead`: the next one in the same chunk) — by this clock, less what is known of how far that machine's is behind. Not known
+/** HOW LATE IS A PAIRED MACHINE'S `rec` (ms, never below 0): its own time — the record's stamp, or its stamped neighbour's (`ahead`: the next
+ *  one in the same chunk, the answer this report came with; else the one just before it) — by this clock, less what is known of how far that machine's is behind. Not known
  *  yet: its stamp as it says it. No stamp near it: 0, its arrival */
 function lateBy(clock, rec, now, { ahead = null } = {}) {
   const st = stampOf(rec), near = !!clock && Number.isFinite(clock.arrivedAt) && now - clock.arrivedAt <= BURST_MS;
-  const next = st == null && !near && typeof ahead === 'function' ? ahead() : null;
-  const raw = st != null ? now - st : near ? clock.delayMs : Number.isFinite(next) && next > 0 ? now - next : null;
+  let next = null; if (st == null && typeof ahead === 'function') { try { next = ahead(); } catch { next = null; } }
+  const raw = st != null ? now - st : Number.isFinite(next) && next > 0 ? now - next : near ? clock.delayMs : null;
   if (raw == null) return 0;
   const off = clock && clock.off && Number.isFinite(clock.off.ms) ? clock.off.ms : 0, skew = skewOf(clock);
   return Math.max(0, raw - (skew ? Math.max(off, skew) : off));

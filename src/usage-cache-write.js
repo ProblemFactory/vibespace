@@ -820,7 +820,7 @@ function setAsideReading({ cacheDir, key, backend = null, now = Date.now() }) {
 function readingsWait(key) { return (_owed.get(String(key)) || []).length; }
 function readingUnread(key) { const u = _unread.get(String(key)); return u ? { ...u, owed: (_owed.get(String(key)) || []).length } : null; }
 
-function writeCacheObject({ cacheDir, key, obj, set = null, measuredAt = null, source = null, familyOf = null, backend = null, onRefuse = null, replace = false, spreadFrom = null, overageStated = null, guessMarks = null, ownAfter = null, phaseOf = null, wholeStatement = false, authoritativeScopes = null, absentWindows = null, passiveAnswer = null, stated = null, refused = null, refusalMarks = null, onlyNewer = false }) {
+function writeCacheObject({ cacheDir, key, obj, set = null, measuredAt = null, source = null, familyOf = null, backend = null, onRefuse = null, replace = false, spreadFrom = null, dates = null, overageStated = null, guessMarks = null, ownAfter = null, phaseOf = null, wholeStatement = false, authoritativeScopes = null, absentWindows = null, passiveAnswer = null, stated = null, refused = null, refusalMarks = null, onlyNewer = false }) {
   if (!cacheDir || !key) return { ok: false, why: 'no cacheDir/key', noTarget: true };   // r13216 (1): the kind by its name (refusalWords)
   const file = cacheFileFor(cacheDir, key);
   const at = Number(measuredAt) || Number(obj && obj.fetchedAt) || Date.now();
@@ -878,11 +878,14 @@ function writeCacheObject({ cacheDir, key, obj, set = null, measuredAt = null, s
     next = lifted = liftCacheObject(obj, { identity: key, backend, familyOf, measuredAt: at });
     // ONE LOGIN IN TWO ROWS (主开发 r18190 (4)): a producer that spreads another row's file (`spreadFrom`: the identity's freshest sibling, as
     // it was read) measured only the lanes it states. The windows it brought along keep THAT file's time — the same rule as for this row's own
-    if (spreadFrom) {
-      const from = liftCacheObject(spreadFrom, { identity: key, backend, familyOf }), said = Array.isArray(stated) ? stated : [];
-      next = carryUnmeasuredLimits({ ...from, limits: quotaModel.limitsOf(from).map((l) => ({ ...l, windows: quotaModel.windowsOf(l).filter((w) => w && !said.includes(quotaModel.laneOfLimit(l.limitId, w.kind))) })) }, next);
-    }
+    const said = [...(Array.isArray(stated) ? stated : stated ? quotaModel.statedLanesOf(stated) : []), ...(Array.isArray(refused) ? refused : [])];
+    if (spreadFrom) next = carryUnmeasuredLimits(quotaModel.withoutLanes(liftCacheObject(spreadFrom, { identity: key, backend, familyOf }), said), next);
+    // «the same number keeps its time» holds for a time that is known: a window nobody could date (r18190) takes the time of the write that
+    // states it, or that knows when it was told (`dates`), at the same number too
+    const undated = quotaModel.undatedLanes(prevObj).filter((l) => said.includes(l) || (dates || []).includes(l)), whole = prevSet;
+    if (undated.length) prevSet = quotaModel.withoutLanes(prevSet, undated);
     next = carryUnmeasuredLimits(prevSet, next);
+    prevSet = whole;
   }
   // Stamp the producer's name on every limit this write MEASURED. A producer WE
   // SHIP always names itself — "unknown source, printed verbatim" is a rule for
@@ -1057,7 +1060,7 @@ function writeCacheObject({ cacheDir, key, obj, set = null, measuredAt = null, s
     }
     if (out.scopedFetchedAt !== undefined && quotaModel.laterInstant(prevObj.scopedFetchedAt, out.scopedFetchedAt) !== (Number(out.scopedFetchedAt) > 0 ? Number(out.scopedFetchedAt) : null)) out.scopedFetchedAt = prevObj.scopedFetchedAt;
   }
-  quotaModel.keepWindowMarks(out, replace ? null : prevObj, seenResets);
+  quotaModel.keepWindowMarks(out, storedObj, seenResets, { replace: !!replace });
   try {
     fs.mkdirSync(cacheDir, { recursive: true });
     atomicWrite(file, JSON.stringify(out), { replace });
