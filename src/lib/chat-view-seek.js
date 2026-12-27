@@ -1061,7 +1061,8 @@ export function installChatSeek(ChatView) {
         out.delete(met);
         if (this._disposed) return;
         for (const [from, to] of keys) this._rekeyCard(from, to);
-        for (const [id, fields] of kept.values()) this._editGapCard(id, fields);
+        const drawn = kept.size > 1 && new Set([...(this._messageList?.querySelectorAll('.chat-gap-msg') || [])].map((el) => String(el.dataset.gapId || '')));   // a compaction names every message of the person's at once (row B-16b9): those that are not here cost no look
+        for (const [id, fields] of kept.values()) if (!drawn || !fields.compacted || drawn.has(String(id))) this._editGapCard(id, fields);
       }, 0);
     },
 

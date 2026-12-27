@@ -279,9 +279,11 @@ class HistoryRows {
     if (last >= 0) out.last = new Row(this, last);
     return out;
   }
-  /** a compaction came: of the messages to the agent among these rows, each that is not in `held` is behind it (src/message-manager.js compactAway, the same over the list) */
+  /** a compaction came: of the messages to the agent among these rows, each that is not in `held` is behind it (src/message-manager.js compactAway, the same over the list) → the names of those that one could rewind to till now */
   compactAway(held) {
-    for (const m = new Row(this, 0); m._i < this.n; m._i++) if (ROLES[this.roles[m._i]] === 'user' && this.flags[m._i] & UUID && !held.has(m.uuid) && !isSummary(m)) this.flags[m._i] |= COMPACTED;
+    const ids = [];
+    for (const m = new Row(this, 0); m._i < this.n; m._i++) if (ROLES[this.roles[m._i]] === 'user' && (this.flags[m._i] & (UUID | COMPACTED)) === UUID && !held.has(m.uuid) && !isSummary(m)) { this.flags[m._i] |= COMPACTED; if (isPersonPrompt(m)) ids.push(m.id); }
+    return ids;
   }
   /** the newest message to the agent that left and that it has read (src/rewind-cut.js lastSeenIdOf), its place: a list may hold none, one long turn alone. -1: none */
   newestReadAt() {

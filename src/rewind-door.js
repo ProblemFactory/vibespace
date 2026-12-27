@@ -116,12 +116,12 @@ function rewindVerdict(checkpoints, msg, state = {}) {
 
 /** The message fields a rewind POINT is judged on (isPoint + targetIdOf): an edit to any of them re-asks the
  *  page's button (test-checkpoints holds the list to the two readers). */
-const POINT_FIELDS = Object.freeze(['role', 'id', 'uuid', 'turnId', 'batchOf', 'noticeKind', 'rewound', 'originKind', 'synthetic', 'afloat', 'midTurn', 'startsTurn', 'typed', 'summary', 'beforeClear']);
+const POINT_FIELDS = Object.freeze(['role', 'id', 'uuid', 'turnId', 'batchOf', 'noticeKind', 'rewound', 'originKind', 'synthetic', 'afloat', 'midTurn', 'startsTurn', 'typed', 'summary', 'beforeClear', 'compacted']);
 
 /** Does the page draw the door on this message? The verdict's STATIC half: the harness has the door and the message is
- *  a point the harness knows — a button that is drawn may still be refused (stopped / busy), and says why. */
+ *  a point the harness knows and still holds (`compacted`: r16782, no door offers what the press refuses) — a button that is drawn may still be refused (stopped / busy), and says why. */
 function rewindPointOf(checkpoints, msg) {
-  return hasDoor(checkpoints) && isPoint(msg) && !!targetIdOf(checkpoints, msg);
+  return hasDoor(checkpoints) && isPoint(msg) && !msg.compacted && !!targetIdOf(checkpoints, msg);
 }
 
 const seenBy = (checkpoints) => (checkpoints.granularity === 'message' ? 'uuid' : 'id');

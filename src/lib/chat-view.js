@@ -2881,6 +2881,7 @@ class ChatView {
     const { backend } = this._getSessionIds();
     const row = backendFeatureCaps(backend).checkpoints;
     if (this._readOnly) { this._sayRewindRefusal('stopped', 'resume'); return; }   // resumable: «Resume … first»
+    if (msg?.compacted) { this._sayRewindRefusal('compacted-away', 'cannot'); return; }   // a menu drawn before the compaction came (row B-16b9): the sentence that says why
     if (!rewindPointOf(row, msg)) { showToast(t('This message cannot be rewound to.'), { type: 'error' }); return; }
     if (this._rewindOff) { this._sayRewindRefusal(this._rewindOff, 'cannot'); return; }   // the harness can, this one conversation cannot
     if (this._rowWait && this._rowWait.id !== msg.id) this._rowWait.leave();   // the press on another message whose row was on its way is over: this one counts, and no question comes about that one
@@ -7468,6 +7469,7 @@ class ChatView {
     // slice(offset,limit) and `total`, and re-indexing them under a reader is
     // where three paging incidents came from.
     if (op.subtype === 'rewound') { this._applyRewound(op.data); return; }
+    if (op.subtype === 'compacted-away') { this._applyCompacted(op.data); return; }
     if (op.subtype === 'rewind-answer') { this._onRewindAnswer(op.data); return; }
     if (op.subtype === 'rewind-off') { this._applyLiveMeta({ rewindOff: op.data?.reason }); return; }
     if (op.subtype === 'undelivered-acts') { this._applyLiveMeta({ undeliveredActs: op.data?.acts === true }); return; }   // row B-4f35: the agent had just begun as this page came; its word is here
@@ -7549,6 +7551,19 @@ class ChatView {
     // turn map, and the only authority for one is the server normalizer (which
     // already drops rewound turns). Fabricating a client-side map to blank the
     // ghost markers would be a second source of truth for turn positions.
+  }
+
+  /** A COMPACTION CAME (row B-16b9): the agent has these messages no longer, so «Rewind to here» goes from each, wherever this page has it drawn: in the window, by its file line, or on a page that is still on
+   *  its way. Nothing else of a card changes, and none that stands is drawn again. A page that was past the op ring as it was said is built anew (`missedCut`) */
+  _applyCompacted(data) {
+    const ids = new Set(Array.isArray(data?.ids) ? data.ids : []);
+    for (const met of this._gapOut || []) for (const id of ids) met(id, { compacted: true });
+    for (const m of this._messages) if (m && ids.has(m.id)) { m.compacted = true; this._renderers.patchRewindBtn(this._elements.get(m.id), m); }
+    for (const el of this._messageList?.querySelectorAll?.('.chat-gap-msg') || []) {   // drawn by a file line: in none of the window's arrays
+      if (!ids.has(el.dataset.gapId)) continue;
+      for (const m of [el._rawMsg, el._gapRecord]) if (m) m.compacted = true;   // a later redraw starts from it
+      el.querySelector(':scope > .chat-rewind-btn')?.remove();
+    }
   }
 
   /** EVERY per-element mark this view owns, re-derived from the view's own
@@ -9302,7 +9317,7 @@ class ChatView {
         return;
       }
       // …and a cut this view missed (B-437e): the catch-up below fetches what came after, and strikes none of the cards that stand here. The slab shows it on a card of both, or the hub
-      // says its number (`cutSeq`): a window far above the slab, or a page of the older part, shares no card with it (a rewind goes above the floor too)
+      // says its number (`cutSeq`; a compaction that left messages behind counts as one): a window far above the slab, or a page of the older part, shares no card with it (a rewind goes above the floor too)
       const missedCut = Array.isArray(msg.messages) && ((msg.cutSeq > this._lastSeq && msg.normEpoch === this._seqEpoch) || msg.messages.some((m) => m && m.rewound && this._messages.some((x) => x && x.id === m.id && !x.rewound)) || this._clearedSince?.(msg) === true);   // (…nor a clear, row B-8656: what stands here is another conversation's)
       if ((this._seqPoisoned || missedCut) && Array.isArray(msg.messages)) {
         try { this._trace('reattach:heal', { n: msg.messages.length, total: msg.totalCount }); } catch { }

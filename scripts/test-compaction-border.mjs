@@ -6,11 +6,15 @@
 //   §3 A COMPACTION WHILE IT RUNS says the same, once, and of no message the program has not read
 //   §4 A MESSAGE THAT LEFT THE LIST (a floor) says it by its row, and so does its card on an older page
 //   §5 A PRESS on one that is gone is refused by name BEFORE A FILE IS TOUCHED
+//   §6 NO BUTTON STANDS ON IT, and an open page takes it away as the compaction comes: in the window, on the older pages, on one still on its way
 // The real program matches a target by the first 24 characters of its id (measured, r16548); the made-up ids here share them, and nothing here is handed to it.
 import './scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
 import { createRequire } from 'node:module';
 import { checker } from './lib/check.mjs';
+import { El } from './lib/chat-window-stand.mjs';
 import { J, CWD, mod, MUT, LIVE, changed, chat, typed, uid, when, stampOf, loaded, say, older, cut } from './lib/floor-hub.mjs';
+import { Page, viewWithout, hub, idle, world, opened, up, recs } from './lib/floor-page.mjs';
+import { ChatRenderers } from '../src/lib/chat-renderers.js';
 
 const require = createRequire(import.meta.url), { ok, report } = checker(), CUT = 'src/rewind-cut.js', DOOR = 'src/rewind-door.js', LOAD = 'src/normalizers.js', MANAGER = 'src/message-manager.js';
 const C = mod(CUT), ONCE = mod('src/read-once.js'), RQ = mod('src/server/rewind-requests.js'), FD = mod('src/server/rewind-files-door.js'), HUMAN = { kind: 'human' };
@@ -101,14 +105,13 @@ await section('§3 A COMPACTION WHILE IT RUNS', async () => {
     const [late, waits] = ['w-late', 'w-waits'].map((id) => mm.messageIndex.get(mm.userMessageIds.get(id)));
     mm.processLive({ type: 'frame_stamp', msg_id: 'w-waits', cli_uuid: uid() }); mm._floatMsg(waits);
     mm.processLive(b); mm.processLive({ type: 'user', uuid: uid(), session_id: 's', parent_tool_use_id: null, isSynthetic: true, message: summary(when(100)).message });
-    const first = gone(w); mm.processLive({ type: 'frame_stamp', msg_id: 'w-late', cli_uuid: uid() });
+    const first = gone(w), told = w.ops.filter((o) => o.op === 'meta' && o.subtype === 'compacted-away').map((o) => o.data.ids.map((id) => lineOf(w, mm.messageIndex.get(id)))); mm.processLive({ type: 'frame_stamp', msg_id: 'w-late', cli_uuid: uid() });
     const next = typed(when(140), 'go on'); w.recs.push(next); say(w, next); mm.processLive(b);   // the same boundary, once more
     const after = people(w).find((m) => m.uuid === next.uuid);
-    return { first, late: [!!late.uuid, late.compacted === true], waits: [!!waits.uuid, waits.compacted === true], next: [!!after, !!after && after.compacted === true] };
+    return { first, told, late: [!!late.uuid, late.compacted === true], waits: [!!waits.uuid, waits.compacted === true], next: [!!after, !!after && after.compacted === true] };
   };
   const got = await live(), as = (tag, edits) => MUT.load(MANAGER, changed(MANAGER, edits, tag), tag);
-  ok(J(got.first) === J(FIVES(0, 30)), 'the stream\'s boundary marks what a load of the file would: all it does not name', got);
-  ok(J([got.late, got.waits, got.next]) === '[[true,false],[true,false],[true,false]]', 'and no message the program reads behind it: one that had no record\'s id yet, one that waits unread, and what is said next, though the boundary is heard a second time', got);
+  ok(J(got.first) === J(FIVES(0, 30)) && J(got.told) === J([FIVES(0, 30)]), 'the stream\'s boundary marks what a load of the file would: all it does not name; and the pages are told which', got);
   // the commonest: a message sent while nothing ran opens the very turn that compacts first. Its record stands above the boundary, which does not name it: the program holds it no longer, and a load of the same file says the same
   const opens = await (async () => {
     const head = HEAD(), b = boundary(when(100), names(head, 30, 40)), own = typed(when(60), 'and the bell?'), later2 = await loaded([...head, own, b, summary(when(100))], { live: false }), w = await loaded(head, { live: false }), mm = w.mm();
@@ -116,23 +119,27 @@ await section('§3 A COMPACTION WHILE IT RUNS', async () => {
     return [w, later2].map(gone);
   })();
   ok(J(opens[0]) === J([...FIVES(0, 30), 40]) && J(opens[1]) === J(opens[0]), 'a message that opened the very turn that compacted, and that the boundary does not name, is gone too, as a load of the same file says', opens);
+  // the next one names others: what the last boundary names counts alone (measured)
+  const twoLive = await (async () => { const head = HEAD(), w = await loaded(head, { live: false }), mm = w.mm(), ids2 = (o) => o.data.ids.map((id) => lineOf(w, mm.messageIndex.get(id))); mm.processLive(stream(boundary(when(100), names(head, 30, 40)))); const next = typed(when(140), 'go on'); w.recs.push(next); say(w, next); const held = [stay(w), gone(w).length]; mm.processLive(stream(boundary(when(200), names(w.recs, 40, 41)))); return [held, gone(w), stay(w), w.ops.filter((o) => o.subtype === 'compacted-away').map(ids2)]; })();
+  ok(J(twoLive) === J([[3, 6], FIVES(0, 40), 1, [FIVES(0, 30), [30, 35]]]), 'a second compaction that names others: the two that the first one carried over are gone with it, and the pages are told of them', twoLive);
+  ok(J([got.late, got.waits, got.next]) === '[[true,false],[true,false],[true,false]]', 'and no message the program reads behind it: one that had no record\'s id yet, one that waits unread, and what is said next, though the boundary is heard a second time', got);
   const eager = await live(as('unread-too', [['!live.has(m) && !isSummary(m)', '!isSummary(m)']])), twice = await live(as('heard-twice', [['    if (border && was.includes(border)) return;\n', '']]));
   ok(eager.waits[1] === true && twice.next[1] === true && twice.late[1] === true, 'RED (one that waits is judged too; a boundary heard twice judges twice): a message the program holds is said to be gone', { eager: eager.waits, twice: [twice.next, twice.late] });
 });
 
 await section('§4 A MESSAGE THAT LEFT THE LIST', async () => {
-  const RECS = chat(400), AT = 150, border = () => stream(boundary(when(500), names(RECS, 140, 400)));
+  const RECS = chat(400), AT = 150, border = () => stream(boundary(when(500), names(RECS, 140, 400)));   // 28 of the person's messages stand above line 140
   const run = async (first, as = null) => {
     const w = await loaded(RECS); if (as) w.mm().compactAway = as.MessageManager.prototype.compactAway;
     const steps = [() => cut(w, AT).ok, () => { w.mm().processLive(border()); return true; }], did = (first === 'cut' ? steps : steps.reverse()).map((f) => f());
     const page = (await older(w, 120, AT, true)).messages.filter((m) => m.role === 'user'), rows = w.mm()._leftRows, told = [];
     for (let i = 0; i < rows.n; i++) { const r = rows.over([]).at(i); if (r.role === 'user') told.push([lineOf(w, r), r.compacted]); }
     LIVE.delete(w.sid);
-    return { did, rows: told.filter(([, x]) => x).map(([l]) => l), all: told.length, list: gone(w), page: page.map((m) => [m.srcLine, m.inRows === true, m.compacted === true]) };
+    return { did, said: new Set(w.ops.filter((o) => o.subtype === 'compacted-away').flatMap((o) => o.data.ids)).size, rows: told.filter(([, x]) => x).map(([l]) => l), all: told.length, list: gone(w), page: page.map((m) => [m.srcLine, m.inRows === true, m.compacted === true]) };
   };
-  const want = { did: [true, true], rows: FIVES(0, 140), all: 30, list: [], page: FIVES(120, 150).map((l) => [l, true, l < 140]) }, a = await run('cut'), b = await run('border');
+  const want = { did: [true, true], said: 28, rows: FIVES(0, 140), all: 30, list: [], page: FIVES(120, 150).map((l) => [l, true, l < 140]) }, a = await run('cut'), b = await run('border');
   ok(J(a) === J(want) && J(b) === J(want), 'a compaction behind a floor, or a floor behind a compaction: the row says it, and the older page\'s card by its row', { a, b });
-  const deaf = await run('cut', MUT.load(MANAGER, changed(MANAGER, [['    if (this._leftRows) this._leftRows.compactAway(held);\n', '']], 'rows-not-told'), 'rows-not-told'));
+  const deaf = await run('cut', MUT.load(MANAGER, changed(MANAGER, [['ids = this._leftRows ? this._leftRows.compactAway(held) : [];', 'ids = [];']], 'rows-not-told'), 'rows-not-told'));
   ok(deaf.rows.length === 0 && deaf.page.every(([, , x]) => !x), 'RED (the rows are not told): none of them says it', deaf);
 });
 
@@ -156,6 +163,31 @@ await section('§5 A PRESS', async () => {
   const OLD = require(copy('src/server/rewind-files-door.js', 'the-old-verdict', [["requestRewind } = require('./rewind-requests.js')", `requestRewind } = require(${J(q)})`], ["const F = require('../rewind-files.js');", `const F = require(${J(rules)});`]])), old = [ask(100, {}, require(q)), await files('both', OLD)];
   ok(old[0][0] === 'yes' && old[0][1] > 15 && J(old[1][2]) === '["rewind_files dry"]', 'RED (the verdict of before): numbers for what the program does not hold, and it is asked about the files as well', old);
   LIVE.delete(w.sid);
+});
+
+await section('§6 THE BUTTON AND THE OPEN PAGES', async () => {
+  const D = mod(DOOR), row = mod('src/backend-caps.js').capsOf('claude').checkpoints, card = { id: 'a', role: 'user', uuid: uid(), content: [{ type: 'text', text: 'light the lamp' }] };
+  ok(D.rewindPointOf(row, card) && !D.rewindPointOf(row, { ...card, compacted: true }) && D.POINT_FIELDS.includes('compacted'), 'the button stands on a message of the person\'s, and on none that is gone; an edit that says so asks anew');
+  // a menu that was open as the compaction came: its press says why, not that this is no message one can rewind to
+  const press = (msg) => { const said = []; Page.prototype._rewindFromMessage.call({ _getSessionIds: () => ({ backend: 'claude' }), _sayRewindRefusal: (...x) => { said.push(x); } }, msg); return said; };
+  ok(J(press({ ...card, compacted: true })) === '[["compacted-away","cannot"]]', 'a press from a menu that was open says that the agent has the message no longer', press({ ...card, compacted: true }));
+  const patch = ChatRenderers.prototype.patchRewindBtn, wears = (el) => el.children.some((c) => c.classList.contains('chat-rewind-btn')), theirs = (p) => p.list.children.filter((el) => el._rawMsg?.role === 'user' && Number.isInteger(el._rawMsg.srcLine));
+  /** a window over a list cut at line 100, three pages of the file's part above it drawn, a button on every message of the person's; one page more is on its way as the compaction comes, which carried the lines from 150 on over */
+  const scene = async (Of) => {
+    const w = await world(100), p = await opened(Of, w, { map: null }); p.v._renderers.patchRewindBtn = (el, m) => patch.call({ backend: 'claude', sessionId: w.sid, addRewindBtn() { } }, el, m);
+    for (let i = 0; i < 6 && !(theirs(p).some((el) => el._rawMsg.srcLine < 60)); i++) await up(p);
+    const had = theirs(p); for (const el of had) el.appendChild(new El('button', 0, 'chat-rewind-btn'));
+    let go, there; const wait = new Promise((r) => { go = r; }), read = new Promise((r) => { there = r; }), cards = p.list.children.length; hub.after = () => { there(); return wait; }; const way = up(p); await read;   // the hub has read that page, and its answer is not here
+    w.mm().processLive(stream(boundary(when(300), names(recs, 150, 200)))); const now = had.map((el) => [el._rawMsg.srcLine, wears(el)]), stood = p.list.children.length;
+    go(); hub.after = null; await way; await idle(); await new Promise((r) => setTimeout(r, 5));
+    const came = theirs(p).filter((el) => !had.includes(el)); LIVE.delete(w.sid);
+    return { drawn: [had.length > 15, had.some((el) => el.classList.contains('chat-gap-msg')), had.some((el) => !el.classList.contains('chat-gap-msg'))], wrong: now.filter(([line, on]) => on !== line >= 150), same: stood === cards, came: [came.length > 0, came.every((el) => el._rawMsg.compacted === true)] };
+  };
+  const got = await scene(Page);
+  ok(J(got) === J({ drawn: [true, true, true], wrong: [], same: true, came: [true, true] }), 'as the compaction comes the button goes from every message that is gone, in the window and on the older pages, and from no other; no card goes or comes; a page on its way brings them so', got);
+  const DEAF = await viewWithout('deaf-to-it', [["    if (op.subtype === 'compacted-away') { this._applyCompacted(op.data); return; }\n", '']]), LATE = await viewWithout('not-the-page-on-its-way', [['    for (const met of this._gapOut || []) for (const id of ids) met(id, { compacted: true });\n', '']]);
+  const deaf = await scene(DEAF), late = await scene(LATE);
+  ok(deaf.wrong.length > 10 && late.came[1] === false, 'RED (the page passes the word over; or tells no page on its way): buttons the press refuses', { deaf: deaf.wrong.length, late: late.came });
 });
 
 report();

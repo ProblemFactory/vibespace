@@ -48,7 +48,8 @@ const LAGGED_LIMIT_BYTES = 4 * 1024 * 1024;
  *   size, bytes                 what it holds
  *   cutSeq                      the number of the last rewind pushed since the epoch began (0: none), whether or not its frame is
  *                              still held: a view that is past the ring is told that it missed one. Of whichever agent; and a
- *                              message that was replaced goes out as the same op ('superseded') and counts as one
+ *                              message that was replaced goes out as the same op ('superseded') and counts as one; so does a compaction that left messages
+ *                              behind ('compacted-away', row B-16b9): its word stands on cards that no slab and no catch-up brings again
  * }
  */
 function createOpRing({ cap = OP_RING.cap, maxBytes = OP_RING.maxBytes } = {}) {
@@ -67,7 +68,7 @@ function createOpRing({ cap = OP_RING.cap, maxBytes = OP_RING.maxBytes } = {}) {
       const frame = JSON.stringify({ ...msg, seq: s });
       frames.push({ seq: s, frame });
       bytes += frame.length;
-      if (msg.op === 'meta' && msg.subtype === 'rewound') cutSeq = s;
+      if (msg.op === 'meta' && (msg.subtype === 'rewound' || msg.subtype === 'compacted-away')) cutSeq = s;
       // keep at least the newest frame whatever its size: a replay that cannot
       // hold ONE frame would turn every reconnect after a big card into a slab
       while (live() > c || (bytes > mb && live() > 1)) evict();

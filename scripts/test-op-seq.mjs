@@ -102,6 +102,8 @@ console.log('— the last rewind, by its number: said to a view that is past the
   };
   const want = JSON.stringify([0, 2, 2, true, [false, 'outside-ring', 2, 2], [true, null, null, null], [false, 'epoch', null, null], 0]);
   ok('the ring keeps the number of the last rewind when its frame has fallen off, and the attach\'s answer says it: past the ring alone (a replay carries the op itself, another epoch draws everything anew); a new epoch begins with none', run(createOpRing) === want, run(createOpRing));
+  const r = createOpRing({ cap: 4 }); r.push(op(1)); r.push({ ...cut, subtype: 'compacted-away', data: { ids: ['a'] } }); const left = r.cutSeq; r.push({ ...cut, subtype: 'compacted-away', op: 'edit' });
+  ok('a compaction that left messages behind counts as one: a page past the ring still has their buttons (row B-16b9)', left === 2 && r.cutSeq === 2, [left, r.cutSeq]);
 }
 
 console.log('— laggedVerdict table');
