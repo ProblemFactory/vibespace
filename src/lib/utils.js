@@ -37,7 +37,8 @@ export function announceModal(overlay) {
 }
 // lane dialog-unsaved-guard (B-bc31 — the owner 2026-10-21 ticked «Also judge plain replies» in Notify…, closed it with ✕,
 // and a colleague's reply went unjudged): A CHANGE THE PERSON MADE NEVER VANISHES WITHOUT A WORD. `unsaved` guards the
-// person's own dismissals (✕, Escape, a backdrop press — never the caller's `close()`, which stays its Save / Cancel):
+// person's own dismissals (✕, Escape, a backdrop press — never the caller's `close()`, which stays its Save / Cancel; a button
+// that goes on into ANOTHER form is `leave(go)`, which asks as ✕ does):
 //   unsaved: { isDirty?, save, words?, discard?, saveLabel? }
 // dirty ⇒ the shell asks IN PLACE (a sheet inside the dialog, not a second modal): «You have unsaved changes» ·
 // Save / Discard / Keep editing. Save runs `save()` — the dialog's own save: it LANDED when the dialog closed itself, is
@@ -259,6 +260,9 @@ function buildShell({ kind, id, base = null, key = null, title = '', dialogClass
     live: () => live(),
     /** r5: open AND the person's active window (a sheet: the screen's) — a reopen stands where the old form stood */
     active: () => live() && mounted && (fh ? fh.active() : true),
+    /** A DOOR FROM THIS FORM INTO ANOTHER (主开发 r18502): something here not saved ⇒ it asks first, as ✕ does; `go` opens the other form once this
+     *  one has closed, never after «Keep editing». leave(null): no door waits any more (a form about to be made anew by its own Save) */
+    leave: (go) => { if (!go) { dropQueued(); return; } overlay._shell.queue({ go, drop: noop }); overlay._shell.door(); },
     /** r5: while it runs, a neighbour never closes it (undismissable — the next subject opens BESIDE it); hold(false) when done */
     hold: (on = true) => { held = !!on; },
     /** r5: why it ended — null while live; 'closed' · 'removed' · 'window' · 'kept' · 'replaced' */

@@ -14693,6 +14693,7 @@ export default {
   "Could not change «this group only»": "无法更改“仅本组”",
   "changed «this group only»": "更改了“仅本组”",
   "and its child groups": "含子组",
+  "{name} is not in this list any more: nothing was changed.": "{name} 已不在此列表中：未作任何更改。",
   "and its child groups, always": "含子组（始终）",
   "Only conversations in this group itself — its child groups are not included (press to include them)": "只含本组自己的对话——不含子组（点按以包含子组）",
   "This group and every child group under it (press for this group only)": "本组及其下所有子组（点按改为仅本组）",

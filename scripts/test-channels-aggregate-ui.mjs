@@ -30,7 +30,8 @@
 //     error toast, the account line says it, the wire holds the minted filter
 //     id, and re-opening prefills the rules and the stored numbers
 //   ⑫ lane dialog-unsaved-guard (B-bc31): Notify… / Access… closing with an unsaved change ASK in place (继续编辑 / 放弃 /
-//     保存) — 放弃 writes nothing, 保存 writes the dialog's own Save, Esc on the sheet returns; a clean dialog never asks
+//     保存) — 放弃 writes nothing, 保存 writes the dialog's own Save, Esc on the sheet returns; a clean dialog never asks; H (r18502): so do
+//     the doors from one of them into another (通知… / 授权访问…), and the other opens only once the first has closed
 //   mirror-193 (2026-09-27, the 2.369.193 Actions mirror, red on both heavy attempts): ⑤'s Grant access… runs
 //     with page 1's channels-updated frames HELD from before the seed — the runner's order (the panel's copy had
 //     not heard of Xi), constructed on every machine — and the dialog must draw and save the SERVER's lists (it
@@ -1890,6 +1891,44 @@ ok(!pd.fail && pd.before.mode === 'review' && !pd.before.radios.includes('send')
   let g4 = await p1.evaljs(STATE(A));
   for (let i = 0; i < 100 && g4 && g4.open; i++) { await sleep(150); g4 = await p1.evaljs(STATE(A)); }
   ok(gateOf(gone) && !g4.open, 'Access… 保存 on the sheet writes the list (Yu only) and closes (once the save\'s answer came — it follows the durable write; bound 15 s)', JSON.stringify({ g4, wire: await accessNames() }));
+  // H — THE DOORS BETWEEN THEM (主开发 r18502: 通知… in Access… and 授权访问… in Notify… closed the dialog at the press, its changed rows gone
+  // without a word): changed ⇒ the same question; the other dialog opens once this one has closed, never after 继续编辑
+  const R = 'chan-account-reach-dialog';
+  const BOTH = `({ n: ${STATE(N)}, a: ${STATE(A)}, r: ${STATE(R)} })`;
+  const door = (id, words, js = '') => p1.evaljs(`(async () => { ${js}; [...document.querySelectorAll('#${id} .chan-flow-actions button')].find((b) => b.textContent.trim() === ${JSON.stringify(words)}).click(); await new Promise((r) => setTimeout(r, 1200)); return ${BOTH}; })()`);
+  const bothWhen = (cond) => p1.evaljs(`(async () => { for (let i = 0; i < 100; i++) { const s = ${BOTH}; if (${cond}) return s; await new Promise((r) => setTimeout(r, 100)); } return ${BOTH}; })()`);
+  const TICK = `document.querySelector('#${N} .chan-af-infer-tick').click()`;
+  const RM_YU = (id) => `[...document.querySelectorAll('#${id} .chan-access-row')].find((r) => /Yu/.test(r.textContent)).querySelector('.chan-af-rm').click()`;
+  await openAccess(); await door(A, '通知…');
+  const h1 = await bothWhen('s.n.open && s.n.ticked !== null');
+  ok(gateOf(h1.n.open) && !h1.n.sheet && !h1.a.open && h1.n.ticked === true, 'H: nothing changed in Access… ⇒ its 通知… opens Notify… at once, with no question', JSON.stringify(h1));
+  const h2 = await door(N, '授权访问…', TICK);
+  ok(gateOf(h2.n.sheet) && h2.n.ticked === false && !h2.a.open && h2.n.words === '有未保存的更改', 'H: a tick changed in Notify… + its 授权访问… ⇒ the same question, and Access… is not open', JSON.stringify(h2));
+  await act(BTN(N, '继续编辑')); await act(X(N)); await act(BTN(N, '放弃')); await sleep(1200);
+  const h3 = await p1.evaljs(BOTH);
+  ok(!h3.n.open && !h3.a.open, 'H: 继续编辑 puts the door away too: ✕ and 放弃 later close Notify… and open nothing', JSON.stringify(h3));
+  await openNotify(); await door(N, '授权访问…', TICK); await act(BTN(N, '放弃'));
+  const h4 = await bothWhen('s.a.open && s.a.rows.length > 0');
+  ok(gateOf(h4.a.open) && !h4.n.open && verdictOf(await inferOn()), 'H: 放弃 ⇒ Notify… closes with nothing written (the wire still infer:true), then Access… opens', JSON.stringify(h4));
+  const h5 = await door(A, '通知…', RM_YU(A));
+  ok(gateOf(h5.a.sheet) && h5.a.rows.length === 0 && !h5.n.open, 'H: a row removed in Access… + its 通知… ⇒ the question, and Notify… is not open', JSON.stringify(h5));
+  const h6p = await api('PUT', '/api/channels/adapters/fake-poll/access', { base: await baseOf('/api/channels/adapters/fake-poll/access'), access: [{ principal: WORK_P, authority: 'draft' }, { principal: YU, authority: 'draft' }] });
+  await actA(BTN(A, '保存'));
+  const h6 = await bothWhen('s.a.open && !s.a.sheet && s.a.rows.length === 2'); await sleep(1200); const h6b = await p1.evaljs(BOTH);
+  ok(h6p.status === 200 && h6.a.rows.length === 2 && !h6.a.sheet && !h6b.n.open && gateOf(h6b.a.open) && (await accessNames()) === 'Yu,工作', 'H: 保存 refused because the list had moved ⇒ Access… opens anew on the list as it is, and Notify… does not open over it', JSON.stringify({ h6, h6b }));
+  await door(A, '通知…', RM_YU(A)); await actA(BTN(A, '放弃'));
+  const h7 = await bothWhen('s.n.open && s.n.ticked !== null');
+  ok(gateOf(h7.n.open) && !h7.a.open && (await accessNames()) === 'Yu,工作', 'H: Access… 放弃 ⇒ nothing written, then Notify… opens', JSON.stringify(h7));
+  await door(N, '授权访问…', TICK); await act(BTN(N, '保存'));
+  const h8 = await bothWhen('s.a.open && s.a.rows.length > 0');
+  ok(gateOf(h8.a.open) && !h8.n.open && !(await inferOn()), 'H: 保存 ⇒ the tick is written (the wire: the judged road OFF), then Access… opens', JSON.stringify(h8));
+  await actA(X(A));
+  await p1.evaljs(MENU('可见性与策略…')); await bothWhen('s.r.rows.length > 0');
+  const h9 = await door(R, '通知…', RM_YU(R));
+  ok(gateOf(h9.r.sheet) && h9.r.rows.length === 1 && !h9.n.open, 'H: a row removed in the account\'s 可见性与策略… + its 通知… ⇒ the question as well', JSON.stringify(h9));
+  await p1.evaljs(`(async () => { ${BTN(R, '放弃')}; return 1; })()`);
+  const h10 = await bothWhen('s.n.open'); await act(X(N));
+  ok(gateOf(h10.n.open) && !h10.r.open && (await accessNames()) === 'Yu,工作', 'H: …放弃 ⇒ nothing written, then Notify… opens', JSON.stringify(h10));
   // teardown: the account's access back to Yu + 工作, no notification
   const t1 = await api('PUT', '/api/channels/adapters/fake-poll/access', { base: await baseOf('/api/channels/adapters/fake-poll/access'), access: [{ principal: WORK_P, authority: 'draft' }, { principal: YU, authority: 'draft' }] });
   const t2 = await api('PUT', '/api/channels/adapters/fake-poll/watchers', { watchers: [] });
@@ -1905,7 +1944,10 @@ ok(!pd.fail && pd.before.mode === 'review' && !pd.before.radios.includes('send')
   const src = fs.readFileSync(MOD, 'utf8');
   const FRESH = "  const fresh = await fetchJson(`/api/channels/adapters/${encodeURIComponent(target.adapter.id)}/view`);\n  if (!fresh || fresh.error || !fresh.adapter) { showToast(routeErrorText(fresh), { type: 'error' }); return null; }\n  const a = fresh.adapter;\n";
   ok(src.split(FRESH).length === 2, 'CONTROL setup: the fresh read is spelled once where the control reverts it to the panel copy');
-  fs.writeFileSync(MOD, src.replace(FRESH, '  const a = target.adapter;\n'));
+  // ⑫ H's pre-fix door in the same bundle: 通知… in Access… closes the dialog at the press
+  const DOOR = "const nb = btn(t('Notify…'), () => leave(() => showNotifyDialog(app, target)));";
+  ok(src.split(DOOR).length === 2, 'CONTROL setup: the Access… dialog\'s 通知… is spelled once where the control closes at the press');
+  fs.writeFileSync(MOD, src.replace(FRESH, '  const a = target.adapter;\n').replace(DOOR, "const nb = btn(t('Notify…'), () => { close(); showNotifyDialog(app, target); });"));
   // ⑨ / ⑨b's ONE mechanism neutered in the SAME control bundle (the .195 merge kept lane channel-render's): the
   // window's SERIAL QUEUE becomes "run now" (every list writer — a render, a patch, an upward page — interleaves
   // again), and the rule that a scroll event the rebuild's own clear caused is nobody's scroll is removed WHOLE —
@@ -1947,6 +1989,15 @@ ok(!pd.fail && pd.before.mode === 'review' && !pd.before.radios.includes('send')
   ok(!oc.fail && oc.readFresh === 0 && oc.rows.length === 2 && !oc.rows.some((x) => /Zed/.test(x)), `CONTROL: the pre-fix dialog DRAWS THE STALE LIST (${JSON.stringify(oc.rows)}, no fresh read) — the runner's attempt-1 mechanism, reached by the construction; the fixed leg above would go red`, JSON.stringify(oc));
   const sc = await p1.evaljs(SAVE_OPEN);
   ok(gateOf(sc.toasts.some((x) => x.error && /在对话框打开期间被改动/.test(x.text))) && (await accessNames()) === 'Yu,Zed,工作', 'CONTROL: …and its stale Save is refused by the server\'s stamp check alone — Zed kept (the second half of the fix holds without the first)', JSON.stringify({ toasts: sc.toasts, wire: await accessNames() }));
+  const dc = await p1.evaljs(`(async () => { const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), get = (id) => document.getElementById(id);
+    for (let i = 0; i < 100 && !document.querySelector('#chan-access-dialog .chan-af-rm'); i++) await sleep(100);
+    const d = get('chan-access-dialog'); if (!d) return { fail: 'Access… is not open' };
+    const n = d.querySelectorAll('.chan-access-row').length; d.querySelector('.chan-af-rm').click(); const left = d.querySelectorAll('.chan-access-row').length;
+    [...d.querySelectorAll('.chan-flow-actions button')].find((b) => b.textContent.trim() === '通知…').click();
+    for (let i = 0; i < 100 && !get('chan-notify-dialog'); i++) await sleep(100);
+    const out = { n, left, asked: !!document.querySelector('.dialog-unsaved'), access: !!get('chan-access-dialog'), notify: !!get('chan-notify-dialog') };
+    get('chan-notify-dialog')?.querySelector('.dialog-close').click(); return out; })()`);
+  ok(!dc.fail && dc.left === dc.n - 1 && !dc.asked && !dc.access && dc.notify === true, 'CONTROL (⑫ H): the pre-fix door leaves Access… with a row removed and asks nothing — ⑫ H would go red', JSON.stringify(dc));
   await p1.evaljs(HOLD(false));
   const rpc = await p1.evaljs(REPAINT(baseRooms[1]));
   ok(rpc.before > 0 && gateOf(rpc.cleared) && rpc.after > rpc.before, `CONTROL (⑨b): without the queue and the ready rule the rebuild's clear asks for the page above a reset boundary — the tail again — and the window draws ${rpc.after} for ${rpc.before} (pages read: ${rpc.urls.join(' ')})`, JSON.stringify(rpc));

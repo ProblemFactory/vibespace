@@ -334,10 +334,10 @@ export async function showGrantAccessDialog(app, target, { over = null, stands =
   // lane dialog-unsaved-guard: ✕ / Esc / the backdrop with a row changed asks (grantAccessBody says what changed)
   // not the subject: over — the form before this one, of the same grain, a Save of which a half stands: it is closed by then, and what was changed in it is laid over what stands
   // not the subject: stands — the same grain as the form before this one read it: with it nothing is awaited between that form's close and this one
-  const { body, close, raised, live } = createModalShell({ id: 'chan-access-dialog', key: grainKeyOf(target), title: t('Who may read and act here?'), dialogClass: 'chan-dialog chan-assign chan-access', escapeToClose: true, onClose: () => { if (part) part.picker.close(); },
+  const { body, close, leave, raised, live } = createModalShell({ id: 'chan-access-dialog', key: grainKeyOf(target), title: t('Who may read and act here?'), dialogClass: 'chan-dialog chan-assign chan-access', escapeToClose: true, onClose: () => { if (part) part.picker.close(); },
     unsaved: { isDirty: () => !!part && part.isDirty(), save: () => part && part.save() }, kind: 'form' });
   if (raised) return;   // raised: the same subject's form, as it was
-  part = grantAccessBody(app, st, body, { close, live, target, over });
+  part = grantAccessBody(app, st, body, { close, leave, live, target, over });
 }
 /** THE GRANT ACCESS BODY (lane account-policy-door): the ONE renderer of a grain's access rows — Grant access… draws
  *  it, and so does the account's Reach & policy… (its section 2, `notify: false` — section 3 is its Notify door).
@@ -347,7 +347,7 @@ export async function showGrantAccessDialog(app, target, { over = null, stands =
  *  held them: what was changed in it is kept, over what stands now.
  *  `isDirty()` / `save()` (lane dialog-unsaved-guard) = the rows (and a rule's conditions) against what it drew, and its
  *  Save as a function — the dialog that hosts it hands both to createModalShell's `unsaved`. */
-export function grantAccessBody(app, st, body, { close, live, target, notify = true, reopen = null, policyAbove = false, over = null } = {}) {
+export function grantAccessBody(app, st, body, { close, leave, live, target, notify = true, reopen = null, policyAbove = false, over = null } = {}) {
   let picker = null;
   body.appendChild(el('div', 'chan-dialog-sub', st.kind === 'conversation' ? st.name : st.kind === 'account' ? t('The whole account — {label}', { label: st.name }) : t('The conversations matching a rule — {label}', { label: st.name })));
   body.appendChild(noteEl(st.kind === 'account'
@@ -435,7 +435,7 @@ export function grantAccessBody(app, st, body, { close, live, target, notify = t
       if (cap.code === 'policy-review' && policyAbove) capNote.textContent = `${words} — ${t('to allow it, change the Sending policy above.')}`;
       else if (cap.code === 'policy-review') {
         const pd = P.policyDoorOf({ grain: st.kind === 'conversation' ? 'conversation' : 'account', source: st.kind === 'conversation' && st.conv && st.conv.policy ? st.conv.policy.source : 'account' }, t);
-        const run = () => { if (typeof close === 'function') close(); import('./channel-reach-editor.js').then((m) => (pd.grain === 'conversation' && st.conv ? m.showReachDialog(app, st.conv) : m.showAccountReachDialog(app, st.adapter || (target && target.adapter) || (st.conv ? { id: st.conv.adapterId } : null)))); };
+        const run = () => leave(() => import('./channel-reach-editor.js').then((m) => (pd.grain === 'conversation' && st.conv ? m.showReachDialog(app, st.conv) : m.showAccountReachDialog(app, st.adapter || (target && target.adapter) || (st.conv ? { id: st.conv.adapterId } : null)))));
         capNote.appendChild(needLine({ words, tone: 'off', doors: [{ label: pd.label, kind: 'secondary', door: 'policy', run }] }));
       } else capNote.textContent = words;
     }
@@ -493,7 +493,7 @@ export function grantAccessBody(app, st, body, { close, live, target, notify = t
     actions.append(rmRule, el('span', 'chan-sp'));
   }
   if (notify && st.access.length && (st.kind !== 'pattern' || st.id)) {
-    const nb = btn(t('Notify…'), () => { close(); showNotifyDialog(app, target); });
+    const nb = btn(t('Notify…'), () => leave(() => showNotifyDialog(app, target)));
     actions.append(nb, el('span', 'chan-sp'));
   }
   actions.appendChild(btn(t('Cancel'), close));
@@ -508,7 +508,7 @@ export function grantAccessBody(app, st, body, { close, live, target, notify = t
     for (const b of rowBtns) b.disabled = true;
     try { return await act(); } finally { save.disabled = false; picker.setBusy(false); for (const b of rowBtns) b.disabled = false; refocus(save); }
   };
-  const anew = reopens(target, live, (now, half, sent) => { const o = half ? { read, sent, mine: asItIs() } : null; close(); if (reopen) reopen(o, now); else showGrantAccessDialog(app, target, { over: o, stands: now }); }, (sent) => picker.keep(sent.except));
+  const anew = reopens(target, live, (now, half, sent) => { const o = half ? { read, sent, mine: asItIs() } : null; leave(null); close(); if (reopen) reopen(o, now); else showGrantAccessDialog(app, target, { over: o, stands: now }); }, (sent) => picker.keep(sent.except));
   const doSave = oneSave(async () => {
     if (anew.owed()) return held(() => anew.look());   // row B-3bb4: the lists moved and could not be read: read first
     // the payload's principals come from the SAME choices as before (kind, id, name) — the wire is unchanged;
@@ -1124,7 +1124,7 @@ export async function showNotifyDialog(app, target, { over = null, stands: fresh
   let saveNow = async () => true;
   // not the subject: over — the form before this one, of the same grain, a Save of which a half stands: it is closed by then, and what was changed in it is laid over what stands
   // not the subject: fresh — the same grain as the form before this one read it: with it nothing is awaited between that form's close and this one
-  const { body, close, raised, live } = createModalShell({ id: 'chan-notify-dialog', key: grainKeyOf(target), title: grainTitle(st, 'notify'), dialogClass: 'chan-dialog chan-assign chan-notify', escapeToClose: true,
+  const { body, close, leave, raised, live } = createModalShell({ id: 'chan-notify-dialog', key: grainKeyOf(target), title: grainTitle(st, 'notify'), dialogClass: 'chan-dialog chan-assign chan-notify', escapeToClose: true,
     unsaved: { isDirty: () => dirtyNow(), save: () => saveNow() }, kind: 'form' });
   if (raised) return null;   // raised: the same subject's form, as it was
   const principals = st.access.map((r) => ({ value: pkOf(r.principal), label: principalText(r.principal), kind: r.principal.kind, id: r.principal.id, name: r.principal.name || null, authority: r.authority }));
@@ -1234,7 +1234,7 @@ export async function showNotifyDialog(app, target, { over = null, stands: fresh
   addB.onclick = () => { addRow(null); };
   body.append(addB, exPicker.el, unexcept, total, needLine({ words: t('This is only a rate limit — spending is capped by the account budget.'), tone: 'info', cls: 'chan-flow-note', doors: [settingsDoor(app, 'spend.unattendedPerIdentityDay', { label: t('Set the budget…'), kind: 'secondary', section: true })] }));
   const actions = el('div', 'chan-flow-actions');
-  const grant = btn(t('Grant access…'), () => { close(); showGrantAccessDialog(app, target); });
+  const grant = btn(t('Grant access…'), () => leave(() => showGrantAccessDialog(app, target)));
   actions.append(grant, el('span', 'chan-sp'));
   actions.appendChild(btn(t('Cancel'), close));
   const save = btn(t('Save'), null, 'mounts-btn-primary');
@@ -1242,7 +1242,7 @@ export async function showNotifyDialog(app, target, { over = null, stands: fresh
   const anew = reopens(target, live, (now, half, sent) => {   // by who, not by place; a notification is the person's where it is another than it was read, or than that Save sent it (one removed by it and made again)
     const mine = asItIs(), was = new Map(sent.each.map((x) => [x.key, x.sig]));
     const o = half ? { own: mine.each.filter((x) => readSig.get(x.key) !== x.sig || was.get(x.key) !== x.sig), gone: [...readSig.keys(), ...was.keys()].filter((k) => !mine.selected.includes(k)), read: outNow, sent, mine } : null;
-    close(); showNotifyDialog(app, target, { over: o, stands: now });
+    leave(null); close(); showNotifyDialog(app, target, { over: o, stands: now });
   }, (sent) => exPicker.keep(sent.except));
   const held = async (act) => { save.disabled = true; try { return await act(); } finally { save.disabled = false; refocus(save); } };
   saveNow = oneSave(async () => {

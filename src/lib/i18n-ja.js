@@ -14692,6 +14692,7 @@ export default {
   "Could not change «this group only»": "「このグループのみ」を変更できませんでした",
   "changed «this group only»": "「このグループのみ」を変更",
   "and its child groups": "子グループも含む",
+  "{name} is not in this list any more: nothing was changed.": "{name} はもうこの一覧にありません。何も変更していません。",
   "and its child groups, always": "子グループも含む（常に）",
   "Only conversations in this group itself — its child groups are not included (press to include them)": "このグループ自身の会話のみ——子グループは含みません（押すと含めます）",
   "This group and every child group under it (press for this group only)": "このグループと配下のすべての子グループ（押すとこのグループのみ）",

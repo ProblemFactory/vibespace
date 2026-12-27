@@ -169,7 +169,7 @@ export async function showAccountReachDialog(app, adapter, { over = null, stands
   // lane dialog-unsaved-guard: section ② (the access rows) changed and not saved ⇒ ✕ / Esc / the backdrop asks; the policy
   // (section ①) saves at its pick
   // not the subject: stands — the same account as the form before this one read it: with it nothing is awaited between that form's close and this one
-  const { body, close, raised, live } = createModalShell({ id: 'chan-account-reach-dialog', key: adapter.id, title: t('Reach & policy — {title}', { title: st.name }), dialogClass: 'chan-dialog chan-assign chan-access chan-reach', escapeToClose: true, onClose: () => { if (part) part.picker.close(); },
+  const { body, close, leave, raised, live } = createModalShell({ id: 'chan-account-reach-dialog', key: adapter.id, title: t('Reach & policy — {title}', { title: st.name }), dialogClass: 'chan-dialog chan-assign chan-access chan-reach', escapeToClose: true, onClose: () => { if (part) part.picker.close(); },
     unsaved: { isDirty: () => !!part && part.isDirty(), save: () => part && part.save() }, kind: 'form' });
   if (raised) return;   // raised: the same subject's form, as it was
   let pol = st.adapter.policy || null;
@@ -191,11 +191,11 @@ export async function showAccountReachDialog(app, adapter, { over = null, stands
   body.appendChild(polHost);
   const sec2 = el('div', 'chan-account-access');
   body.appendChild(sec2);
-  part = grantAccessBody(app, st, sec2, { close, live, target, notify: false, reopen: (o, now) => showAccountReachDialog(app, adapter, { over: o, stands: now }), policyAbove: true, over });
+  part = grantAccessBody(app, st, sec2, { close, leave, live, target, notify: false, reopen: (o, now) => showAccountReachDialog(app, adapter, { over: o, stands: now }), policyAbove: true, over });
   const n = (st.watchers || []).length;
   body.appendChild(el('div', 'chan-opt-label', t('Who is woken')));
   const wk = el('div', 'chan-flow-actions chan-account-woken');
-  wk.append(el('span', 'chan-flow-note', n ? t('{n} notification(s) on the whole account — access alone never wakes anyone', { n }) : t('Nobody is woken by this account yet — access alone never wakes anyone')), btn(t('Notify…'), () => { close(); showNotifyDialog(app, target); }));
+  wk.append(el('span', 'chan-flow-note', n ? t('{n} notification(s) on the whole account — access alone never wakes anyone', { n }) : t('Nobody is woken by this account yet — access alone never wakes anyone')), btn(t('Notify…'), () => leave(() => showNotifyDialog(app, target))));
   body.appendChild(wk);
 }
 
@@ -271,7 +271,7 @@ export async function showReachDialog(app, conv0) {
     // a grant an ASSIGNMENT wrote carries only {kind, id}: the name is the
     // roster's (a Task Group's `title`), never the id on screen (a1 A5)
     const nameOf = (pr) => (pr.kind === 'everyone' ? t('All agents') : pr.name || (roster.find((x) => x.kind === pr.kind && x.id === pr.id) || {}).name || pr.id);
-    part('reach', add, [entries, entries.map((g) => nameOf(g.principal))], (into) => {
+    part('reach', actions, [entries, entries.map((g) => nameOf(g.principal))], (into) => {
       into.appendChild(el('div', 'chan-opt-label', t('Who can see this conversation')));
       if (!entries.length) into.appendChild(el('div', 'chan-flow-note', t('Nobody yet — every agent is hidden from it by default.')));
       else {
@@ -290,7 +290,15 @@ export async function showReachDialog(app, conv0) {
               const sw = document.createElement('button'); sw.type = 'button'; sw.className = 'pp-chip-only chan-reach-only' + (on ? ' on' : '');
               sw.textContent = on ? t('this group only') : t('and its child groups'); sw.setAttribute('aria-label', t('this group only')); sw.setAttribute('aria-pressed', on ? 'true' : 'false');
               sw.title = on ? t('Only conversations in this group itself — its child groups are not included (press to include them)') : t('This group and every child group under it (press for this group only)');
-              sw.onclick = async () => { sw.disabled = true; const r = await api(`${base}/reach`, { principal: { ...g.principal, only: !on }, level: g.level }); if (!r) sw.disabled = false; };
+              // the press says whom it reaches, never the level: that is read at the press, as it stands then (r18502)
+              sw.onclick = async () => {
+                sw.disabled = true;
+                const now = await fetchJson(base), own = (((now && now.conversation && now.conversation.reach) || {}).entries || []).find((x) => x.origin === 'user' && !(x.scope && x.scope.kind === 'adapter') && x.principal.kind === 'group' && x.principal.id === g.principal.id);
+                if (!now || now.error) showToast(routeErrorText(now), { type: 'error' });
+                else if (!own) showToast(t('{name} is not in this list any more: nothing was changed.', { name: nameOf(g.principal) }), { type: 'error' });
+                else if (await api(`${base}/reach`, { principal: { ...g.principal, only: !on }, level: own.level })) return;
+                sw.disabled = false;
+              };
               who.appendChild(sw);
             } else who.appendChild(el('span', 'pp-chip-reach', on ? t('this group only') : t('and its child groups')));
           }

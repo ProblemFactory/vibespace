@@ -158,6 +158,8 @@ execSync('npx esbuild src/doc-editor-entry.js --bundle --outfile=public/doc-edit
     ['if (who.selected()[0] === k) who.setSelected([]);', 'who.setSelected([]);'],
     ["if (r) showToast(t('Policy saved')); else draw();", "if (r) showToast(t('Policy saved'));"],
     [' && live() && n > landed)', ' && live())'],
+    ["own = (((now && now.conversation && now.conversation.reach) || {}).entries || []).find((x) => x.origin === 'user' && !(x.scope && x.scope.kind === 'adapter') && x.principal.kind === 'group' && x.principal.id === g.principal.id);", 'own = g;'],
+    ["part('reach', actions, ", "part('reach', add, "],
   ];
   let old = fs.readFileSync(path.join(wt, 'src/lib/channel-reach-editor.js'), 'utf8');
   for (const [from, to] of RED) old = anchored(old, from, to, 'the release\'s Reach & policy');
@@ -969,6 +971,7 @@ await step('㉝ b–h', async () => {
     rp.say = (m) => { for (const h of [...rp.H]) h(m); };
     rp.push = () => rp.say({ type: 'channels-updated', partial: true, changedKeys: ['lark/c-rp'] });
     rp.entry = (id, name) => ({ id: 'e-' + id, principal: { kind: 'agent', id, name }, level: 'visible', origin: 'user' });
+    rp.group = (level) => ({ id: 'e-g1', principal: { kind: 'group', id: 'dy-g1', name: 'Ops team' }, level, origin: 'user' });
     rp.toasts = () => [...document.querySelectorAll('#global-toasts .global-toast-body')].map((x) => x.textContent);
     rp.read = () => { const d = document.getElementById('chan-reach-dialog'); const q = (s) => d && d.querySelector(s); return d && {
       who: q('.chan-reach-add .pp-trigger-name')?.textContent, level: q('.chan-reach-add select')?.value, policy: q('.chan-policy-pick')?.value, rows: [...d.querySelectorAll('.chan-reach-row')].map((x) => x.dataset.grant),
@@ -1018,6 +1021,13 @@ await step('㉝ b–h', async () => {
     await open(); await evalJs(`(() => { __rp.holdGet = 1; __rp.conv.reach.entries = [__rp.entry('dy-cy', 'Cy')]; __rp.push(); return true; })()`); await push(`c.reach.entries = [];`); s.g0 = await read(); await letGo(); await sleep(400); s.g1 = await read();
     // h: a policy saved, its news here before its answer; then a push that says nothing new
     await open(); await evalJs('(() => { __rp.holdPut = true; return true; })()'); await down('.chan-policy-pick'); await push(`c.policy = { ...c.policy, mode: 'direct', declared: 'direct' };`); await letGo(); await waitFor(`__rp.toasts().includes('Policy saved')`, 5000); await sleep(200); await evalJs('__rp.mark()'); await push(); s.h = await read();
+    // m (r18502): «this group only» pressed when the level has moved since its row was drawn, no push of it here yet; then a row that is gone
+    const only = async (now) => { await open(); await push(`c.reach.entries = [__rp.group('visible')];`); await evalJs(`(() => { __rp.conv.reach.entries = ${now}; return true; })()`); await press(`${D}.chan-reach-only`); await waitFor('__rp.sent.length + __rp.toasts().length > 0', 5000); await sleep(250); return read(); };
+    s.m = await only(`[__rp.group('requestable')]`); s.m2 = await only('[]'); s.m2Free = await evalJs(`document.querySelector('${D}.chan-reach-only')?.disabled === false`);
+    // n (r18502): three rows more by a push: where Grant stands
+    const at = () => evalJs(`Math.round(document.querySelector('${D}.chan-reach-add .mounts-btn-primary').getBoundingClientRect().top)`);
+    await open(); s.n0 = await at(); await push(`c.reach.entries = ['Cy', 'Di', 'Ed'].map((x) => __rp.entry('dy-' + x, x));`); s.n1 = await at(); s.nRows = (await read()).rows.length;
+    if (form === 'showReachDialog') await shot('33n-reach-grant-stands');
     console.log(`  ㉝ b–h ${form}: ` + J(s));
   }
   check('㉝ b–h premise, both forms: every press landed and every answer the scene held was held', [seen.showReachDialog, seen.showReachRelease].every((s) => s.missed.length === 0), { N: seen.showReachDialog.missed, O: seen.showReachRelease.missed });
@@ -1034,6 +1044,10 @@ await step('㉝ b–h', async () => {
   check('㉝f a policy the hub refused is not left standing in its box; RED: the release leaves it', [N, O].every((s) => s.f0.policy === 'review' && s.f1.sent.length === 1 && s.f1.sent[0].mode === 'direct') && N.f1.policy === 'review' && O.f1.policy === 'direct', { N: N.f1, O: O.f1 });
   check('㉝g an answer that comes after a newer one is not drawn over it; RED: the release draws the older list', [N, O].every((s) => s.g0.rows.length === 0 && s.g1.answered === s.g0.answered + 1) && N.g1.rows.length === 0 && J(O.g1.rows) === J(['e-dy-cy']), { N: N.g1, O: O.g1 });
   check('㉝h a policy whose news came before its answer is drawn once: the push after it leaves the row where it is; RED: the release makes it anew', [N, O].every((s) => s.h.policy === 'direct' && s.h.sent.length === 1 && s.h.toasts.includes('Policy saved')) && gateOf(N.h.stays.policy) && O.h.stays.policy === false, { N: N.h, O: O.h });
+  const only = (x, level) => x.length === 1 && x[0].to === '/reach' && x[0].principal.id === 'dy-g1' && x[0].principal.only === true && x[0].level === level;
+  check('㉝m «this group only» keeps the level that stands at the press, not the one its row was drawn with; RED: the release writes the older one back', only(N.m.sent, 'requestable') && only(O.m.sent, 'visible'), { N: N.m.sent, O: O.m.sent });
+  check('㉝m …pressed on a row that is gone by then: said by name, nothing sent, the switch free again; RED: the release grants it anew', N.m2.sent.length === 0 && N.m2.toasts.some((x) => x.includes('Ops team is not in this list any more')) && gateOf(N.m2Free) && only(O.m2.sent, 'visible'), { N: [N.m2.sent, N.m2.toasts, N.m2Free], O: O.m2.sent });
+  check(`㉝n a list that grows does not move Grant (${N.n0} → ${N.n1}); RED: the release pushes it down (${O.n0} → ${O.n1})`, [N, O].every((s) => s.nRows === 3) && Math.abs(N.n1 - N.n0) <= 1 && O.n1 > O.n0 + 20, { N: [N.n0, N.n1, N.nRows], O: [O.n0, O.n1, O.nRows] });
   await evalJs(`(() => { document.querySelector('${D}.dialog-close')?.click(); return true; })()`); await closeForms(); await sleep(300);
   await evalJs(`(() => { window.fetch = __rp.real; delete window.__rp; return true; })()`);
 });
