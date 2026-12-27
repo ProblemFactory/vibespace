@@ -1412,7 +1412,7 @@ console.log('\n⑱ AGENT_BROWSER_SOCKET_DIR when the CLI\'s own root is over 103
   fs.writeFileSync(sdir, 'x');
   ok(verdictOf(/not a directory/.test((await eh.envFor({ browserKey: 'bk-18181814', integrationOn: true })).socket.refused || '')), 'a plain FILE at the name is refused too');
   fs.unlinkSync(sdir);
-  ok(e.ensureSocketDir(path.join(SOCKBASE, 'fresh-' + process.pid)).ok === true && (fs.statSync(path.join(SOCKBASE, 'fresh-' + process.pid)).mode & 0o777) === 0o700,
+  ok((await e.ensureSocketDir(path.join(SOCKBASE, 'fresh-' + process.pid))).ok === true && (fs.statSync(path.join(SOCKBASE, 'fresh-' + process.pid)).mode & 0o777) === 0o700,
     'POSITIVE CONTROL: ensureSocketDir makes a fresh 0700 directory (the refusals above are not a broken helper)');
   // `none` emits nothing even when the root is long: the floor is still the floor
   const HP = path.join(ROOT, 'home-long-with-a-profile');
