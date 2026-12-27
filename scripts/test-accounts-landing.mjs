@@ -254,7 +254,10 @@ console.log('E. the callers, read in the text of src and server.js');
   // the old names wait for the thread. Those that other stores have too (add, remove, importBundle) count on the accounts store's own names
   const own = Object.keys(ACTS).filter((x) => !['add', 'remove', 'importBundle'].includes(x));
   const AT_ONCE = new RegExp(`\\.(${Object.keys(ACTS).join('|')})\\??\\.?\\(`, 'g');   // (the name first, then whose it is, read backwards: one pass over the tree)
-  const atOnce = (all) => { const bad = []; for (const [f, t] of all) { for (const m of t.matchAll(AT_ONCE)) { const who = (/(?:[\w$]+(?:\?\.)?\(\)|[\w$)\]]+)\??$/.exec(t.slice(Math.max(0, m.index - 80), m.index)) || [''])[0]; if (who && (own.includes(m[1]) || /^(?:(?:accounts|acct|A0|am|accountManager|_accounts)|(?:getAccounts|A)(?:\?\.)?\(\))\??$/.test(who))) bad.push(`${f}: ${who}${m[0]}`); } } return bad; };   // (whose it is: a name, or a call that answers the store)
+  // A NAME THE FILE ITSELF MAKES A SET OR A MAP is no store (2.369.462: the ids of a channel digest stand in a Set named `accounts`): its last making before the call, and the call in the same block (no line between them stands further left)
+  const plainSet = (t, at, name) => { const d = [...t.slice(0, at).matchAll(new RegExp(`\\b${name} = (new (?:Set|Map)\\()?`, 'g'))].pop(); if (!d || !d[1]) return false;
+    const left = (l) => /^[ \t]*/.exec(l)[0].length, L = t.slice(t.lastIndexOf('\n', d.index) + 1, at).split('\n'); return L.every((l) => !l.trim() || left(l) >= left(L[0])); };
+  const atOnce = (all) => { const bad = []; for (const [f, t] of all) { for (const m of t.matchAll(AT_ONCE)) { const who = (/(?:[\w$]+(?:\?\.)?\(\)|[\w$)\]]+)\??$/.exec(t.slice(Math.max(0, m.index - 80), m.index)) || [''])[0]; if (who && (own.includes(m[1]) || (/^(?:(?:accounts|acct|A0|am|accountManager|_accounts)|(?:getAccounts|A)(?:\?\.)?\(\))\??$/.test(who) && !(/^\w+$/.test(who) && plainSet(t, m.index, who))))) bad.push(`${f}: ${who}${m[0]}`); } } return bad; };   // (whose it is: a name, or a call that answers the store)
   // a step's name called with nobody driving it does nothing at all, in silence: each call stands behind yield*, landed( or _atOnce(
   const steps = [...Object.values(ACTS), '_reloginMoveFailed', 'rebinding', 'oatRebind'];
   const STEP = new RegExp(`\\.(${steps.join('|')})\\(`, 'g');
@@ -267,6 +270,10 @@ console.log('E. the callers, read in the text of src and server.js');
   ok(l.bad.length === 0 && l.seen >= Object.keys(ACTS).length, `E each of the ${l.seen} calls of an act's steps is waited for (yield*, landed or _atOnce)`, l.bad);
   const plant = (f, t) => new Map([[f, t]]);   // (the tree itself was read above)
   ok(atOnce(plant('src/zz-new.js', "accounts.add({ key });\nthis._accounts.setOat(id, token);\n")).length === 2 && loose(plant('src/zz-new.js', 'accounts.settingOat(id, token);\n')).bad.length === 1, 'RED CONTROLS (planted): a key added at once, a token saved at once, and an act that nobody drives are each named', { a: atOnce(plant('src/zz-new.js', 'accounts.add({ key });\n')) });
+  const inSet = (t) => atOnce(plant('src/zz-new.js', t)), SET = '  const ends = new Map(), accounts = new Set();\n  for (const k of ids) { accounts.add(k); }\n';
+  ok(inSet(`function a() {\n${SET}}\n`).length === 0, 'E a Set of the file\'s own that is named like the store is none', inSet(`function a() {\n${SET}}\n`));
+  const past = inSet(`function a() {\n${SET}}\naccounts.add({ key });\n`), anew = inSet('function a() {\n  let accounts = new Set();\n  accounts = getAccounts();\n  accounts.add({ key });\n}\n'), itsOwn = inSet(`function a() {\n${SET}  accounts.setOat(id, token);\n}\n`);
+  ok(past.length === 1 && anew.length === 1 && itsOwn.length === 1, 'RED CONTROLS (planted): the store called behind that block, under a name that was a Set before, and by an act only the store has, are named all the same', { past, anew, itsOwn });
   // MANY SUITES READ src BY THE LINE and take each line with a star at its head for a comment's: a generator method's head reads so too, and a body on that line would be hidden from all of them. So the head stands alone
   const HEAD = /^[ \t]*\*[\w$]+\(/gm, oneLine = (all) => { const bad = []; let heads = 0; for (const [f, t] of all) for (const m of t.matchAll(HEAD)) {
     let i = m.index + m[0].length, d = 1; for (; i < t.length && d; i++) d += t[i] === '(' ? 1 : t[i] === ')' ? -1 : 0;   // (its arguments, their own brackets with them)
