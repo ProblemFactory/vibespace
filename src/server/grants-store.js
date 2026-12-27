@@ -37,12 +37,14 @@
  *      rowsForPrincipal(facts)       → [{door, resource, ok, via, code, entry}] — every row that ADMITS the principal
  *                                      or EXCEPTS it («what may conversation X reach»; `facts` = admits' facts)
  *      whoMayUse(door, resource)     → {to, except} — «who may use resource Y» (the public row's two lists)
+ *      heldRows(door, resource)      → [row]   — FOR A JUDGE: the same as it holds today, where the row names a place in a team
  *    `onChange(fn)` → fn({door, resource, row, was, by}) at each change of a row in memory (a door's live re-judge hook), what a failed
  *    write takes back among them (`why: 'not-landed'`).
  */
 const fs = require('fs');
 const path = require('path');
 const GM = require('../grant-model.js');
+const HELD = require('../grant-held.js');   // PURE (row B-5418): who that is today, where a row names a place in a team
 const GS = require('../grant-save.js');   // PURE (row B-708a): a row saved over what its page read
 const { WORDS: OVER_WORDS } = require('../list-stamp.js');
 const { AsyncLocalStorage } = require('async_hooks');
@@ -140,12 +142,19 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
     for (const r of rows.values()) if (r.door === door) out.push(copy(r));
     return out;
   };
+  /** THE SAME TWO, AS THEY HOLD TODAY (row B-5418, 主开发 r18278 (4)): where a row names a place in a team, whoever that is now stands in it by name (src/grant-held.js). FOR THE JUDGES ALONE: whoever changes a list, and a page that shows
+   *  one, reads it as stored, above, and a row that was worked out is refused by the write (`worked_out`). While the Task Groups are not read the stored row is answered: it lets nobody in by such a place, and the judge says «not known now» */
+  let places = null; const today = (rs) => { if (!places || !rs.some((r) => Array.isArray(r.to) && r.to.some(GM.ofTeam))) return rs; let teams; try { teams = places(); } catch { return rs; } return rs.flatMap((r) => HELD.heldRows(r, teams)); };
+  api.heldRows = (door, resource) => today(api.rowsFor(door, resource));
+  api.heldOfDoor = (door) => today(api.rowsOfDoor(door));
+  /** …the reader of the teams (src/server/team-facts.js placesOver), handed once at the hub's start. None: a place in a team lets nobody in */
+  api.setTeams = (fn) => { places = typeof fn === 'function' ? fn : null; };
   /** Every row that admits or excepts this principal — `facts` as `admits` takes them. */
   api.rowsForPrincipal = (facts = {}) => {
     if (owed) return [{ door: null, resource: null, ok: false, code: 'unknown_shape', why: owed, owed: true }];   // r12339: never an empty list from a store not made yet
     const out = [];
     for (const r of rows.values()) {
-      const v = GM.admits([r], facts);
+      const v = GM.admits(today([r]), facts);
       if (v.ok) out.push({ door: r.door, resource: r.resource, ok: true, via: v.via, entry: v.entry });
       else if (v.code === 'excepted' || v.code === 'groups_unreadable' || v.code === 'unknown_shape') out.push({ door: r.door, resource: r.resource, ok: false, code: v.code, ...(v.entry ? { entry: v.entry } : {}) });
     }

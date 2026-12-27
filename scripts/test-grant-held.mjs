@@ -1,0 +1,169 @@
+#!/usr/bin/env node
+// test-grant-held — WHO MAY USE IT TODAY, WHERE A ROW NAMES A PLACE IN A TEAM (row B-5418, 主开发 r18278 (4), lane bl-design; src/grant-held.js over src/grant-model.js, src/server/grants-store.js, team-facts.js placesOver).
+//   ① the lead's place: whoever leads now, nobody else of the team, and nobody writes the row for it
+//   ② a share stands while its giver may use the thing itself: along a chain, in a circle, after the giver lost it or left
+//   ③ along a share the settings only get narrower; two roads to one member are two entries
+//   ④ what is not passed on, and whoever the row leaves out
+//   ⑤ THE LAW OF THE ROW AS STORED: one that was worked out is refused by the writer and shown on no page to be saved again
+//   ⑥ what nobody can read now is «not known», for whoever it hangs on, and never «no»
+//   ⑦ the real thing: the Task Group store, the live conversations, the grants store, a door's own judge
+//   ⑧ the row beside it: an id that changes, a team that is deleted, «only this one» leaves by name only, a release before this one reads less
+//   ⑨ who asks this reading: the judges, and nobody who writes
+// Run: node scripts/test-grant-held.mjs
+import { scratchDir, anchored } from './scratch.mjs';   // FIRST (B-ba47): the re-home before any of this suite's code
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { checker } from './lib/check.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
+import { trackedFiles } from './tracked-files.mjs';
+const require = createRequire(import.meta.url), REPO = path.resolve(new URL('..', import.meta.url).pathname), text = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
+const { ok, report } = checker(), J = JSON.stringify, same = (a, b) => J(a) === J(b), MK = mutantCopies('grant-held', REPO);
+const HF = 'src/grant-held.js', MF = 'src/grant-model.js', SF = 'src/server/grants-store.js', FF = 'src/server/team-facts.js';
+const H = require('../' + HF), GM = require('../' + MF), GS = require('../' + SF), TF = require('../' + FF);
+const without = (from, to, name, f = HF) => MK.load(f, anchored(text(f), from, to, name), name);
+
+const [L, A, B, C, OUT] = ['lead', 'a', 'b', 'c', 'out'], RES = 'cn-000000000001', ALL = [L, A, B, C, OUT];
+const conv = (key, more = {}) => ({ kind: 'conversation', key, ...more }), group = (id, more = {}) => ({ kind: 'group', id, ...more }), post = (more = {}) => ({ kind: 'post', team: 'T', ...more }), share = (key, from, more = {}) => ({ kind: 'member', team: 'T', key, from, ...more });
+const row = (to, except = [], door = 'connection', resource = RES) => ({ door, resource, to, except });
+/** a team as the hub's reader hands it out; `of`: other Task Groups somebody is in, `dark`: whose groups cannot be read now */
+const world = ({ lead = L, here = [L, A, B, C], of = {}, dark = [] } = {}) => {
+  const facts = (key) => ({ conversationKeys: [key], groupIds: [...(here.includes(key) && !dark.includes(key) ? ['T'] : []), ...(of[key] || [])], inheritedGroupIds: here.includes(key) && !dark.includes(key) ? ['UP'] : [], ...(dark.includes(key) ? { groupsUnreadable: true } : {}) });
+  return { of: (id) => (id === 'T' ? { lead, members: here.map((key) => ({ key, keys: [key] })) } : null), facts: (id, m) => facts(m.key), ask: facts };
+};
+const verdicts = (r, w, held = H, opts) => { const rows = held.heldRows(r, w, opts); return Object.fromEntries(ALL.map((k) => [k, GM.admits(rows, w.ask(k))])); };
+const inn = (r, w = world(), held = H) => Object.entries(verdicts(r, w, held)).filter(([, v]) => v.ok).map(([k]) => k);
+
+console.log('① the lead\'s place');
+{
+  const r = row([post()]), asWas = J(r), now = [world(), world({ lead: A }), world({ lead: null }), world({ lead: OUT })];
+  ok(same(now.map((w) => inn(r, w)), [[L], [A], [], []]) && J(r) === asWas, 'whoever leads now may use it, nobody else of the team; with another lead that one may and the one before may not; and the row is as it was', now.map((w) => inn(r, w)));
+  const R = without('lead = team.lead ? at(team.lead) : null', 'lead = team.members[0]', 'the-lead-of-that-day'); ok(same(inn(r, now[1], R), [L]), 'RED (who led when it was given): with another lead it stays with the one before', inn(r, now[1], R));
+  ok(!inn(r, world(), { heldRows: (x) => [x] }).length, 'the row as stored lets nobody in by a place');
+  const plain = row([group('T'), conv(OUT)]); ok(H.heldRows(plain, world())[0] === plain, 'a row that names no place is that very row');
+}
+
+console.log('② a share and its giver');
+{
+  const cases = [
+    ['from the lead, who has it by its place', row([post(), share(A, L)]), world(), [L, A]],
+    ['another leads, and nobody shared it with the one who does', row([post(), share(A, L)]), world({ lead: B }), [B]],
+    ['from one the person named', row([conv(C), share(A, C)]), world(), [A, C]],
+    ['…who left the team, and keeps what it has', row([conv(C), share(A, C)]), world({ here: [L, A, B] }), [C]],
+    ['with one who left the team', row([conv(C), share(A, C)]), world({ here: [L, B, C] }), [C]],
+    ['from one who has it through another Task Group', row([group('G'), share(A, C)]), world({ of: { [C]: ['G'] } }), [A, C]],
+    ['along a chain', row([share(B, A), post(), share(A, L)]), world(), [L, A, B]],
+    ['taken from the one it all hangs on', row([share(B, A), share(A, L)]), world(), []],
+    ['two who shared it with each other', row([share(A, B), share(B, A)]), world(), []],
+    ['a circle that one of them holds up', row([conv(A), share(A, C), share(C, B), share(B, A)]), world(), [A, B, C]],
+    ['of a team that is no more', { ...row([conv(L), { ...share(A, L), team: 'T-gone' }]) }, world(), [L]],
+  ];
+  for (const [what, r, w, want] of cases) ok(same(inn(r, w).sort(), [...want].sort()), what, inn(r, w));
+  const R = without('for (const e of [...has(from).on])', "for (const e of [{ kind: 'conversation', key: from.key }])", 'a-share-by-itself');
+  ok(same(inn(cases[8][1], world(), R), [A, B]) && same(inn(cases[7][1], world(), R), [A, B]), 'RED (it is not asked whether the giver has it): a circle holds itself up, and what was taken from the giver stays', inn(cases[8][1], world(), R));
+}
+
+// a door with settings of its own: none asks this reading yet, so the two copies open one
+const DOORS_LINE = "const TEAM_DOORS = Object.freeze(['connection']);", OPEN = MK.write(MF, anchored(text(MF), DOORS_LINE, "const TEAM_DOORS = Object.freeze(['connection', 'channel-api', 'channel-reach']);", 'a door with settings'), 'open'), GMO = require(OPEN);
+const heldOver = (file, ...pairs) => MK.load(HF, pairs.reduce((s, [a, b, n]) => anchored(s, a, b, n), anchored(text(HF), "require('./grant-model.js')", `require(${J(file)})`, 'the model it asks')), 'held-over');
+console.log('③ the settings along a share');
+{
+  const HO = heldOver(OPEN), api = (to) => row(to, [], 'channel-api', 'lark-1'), of = (r, key, held = HO, w = world()) => { const v = GMO.admits(held.heldRows(r, w), w.ask(key)); return v.ok ? v.hits.map(({ entry: e }) => [e.tier, e.perDay || null]) : v.code; };
+  const giver = conv(L, { tier: 'write-ask', perDay: 50 });
+  ok(same(of(api([giver, share(A, L, { tier: 'read', perDay: 10 })]), A), [['read', 10]]), 'less than the giver has: as the share says');
+  ok(same(of(api([giver, share(A, L, { tier: 'write-auto', perDay: 90 })]), A), [['write-ask', 50]]) && same(of(api([giver, share(A, L, { tier: 'write-auto' })]), A), [['write-ask', 50]]), 'more than the giver has, or not a word of how much: as the giver has it', of(api([giver, share(A, L, { tier: 'write-auto', perDay: 90 })]), A));
+  ok(same(of(api([conv(L, { tier: 'write-ask', perDay: 50 }), share(A, L, { tier: 'write-ask', perDay: 20 }), share(B, A, { tier: 'write-auto', perDay: 40 })]), B), [['write-ask', 20]]), 'along two shares: the narrowest of it all');
+  const two = api([giver, conv(C, { tier: 'read', perDay: 900 }), share(A, L, { tier: 'write-ask', perDay: 5 }), share(A, C, { tier: 'read', perDay: 900 })]);
+  ok(same(of(two, A).map(J).sort(), [['read', 900], ['write-ask', 5]].map(J).sort()) && HO.heldRows(two, world()).length === 2, 'two roads to one member: both hold, each as it is, in two rows', of(two, A));
+  ok(of(api([giver, share(A, L)]), A) === 'not_granted', 'a share that says nothing of it where the door has to be told gives nothing');
+  const R = heldOver(OPEN, ['x = meet(head.door, as(s, m, { team: id, from: from.key }), e)', 'x = as(s, m, { team: id, from: from.key })', 'as the share says']);
+  ok(same(of(api([giver, share(A, L, { tier: 'write-auto', perDay: 90 })]), A, R), [['write-auto', 90]]), 'RED (a share gives what it says): more than its giver ever had', of(api([giver, share(A, L, { tier: 'write-auto', perDay: 90 })]), A, R));
+}
+
+console.log('④ what is not passed on');
+{
+  const G = { of: { [C]: ['G'], [OUT]: ['G'] } }, cases = [
+    ['the person named one, and only that one', row([conv(C, { keeps: true }), share(A, C)]), world(), [C]],
+    ['whoever leads, and only the lead', row([post({ keeps: true }), share(A, L)]), world(), [L]],
+    ['…another leads: that one, and still nobody beside it', row([post({ keeps: true }), share(A, B)]), world({ lead: B }), [B]],
+    ['a Task Group\'s own members and nobody else', row([group('G', { only: true }), share(A, C)]), world(G), [C, OUT]],
+    ['the giver is left out', row([post(), share(A, L)], [conv(L)]), world(), []],
+    ['…through a Task Group it is in', row([conv(C), share(A, C)], [group('G')]), world(G), []],
+    ['the one it is for is left out', row([conv(C), share(A, C), share(B, A)], [conv(A)]), world(), [C]],
+    ['a terminal that is nobody now passes on nothing', row([conv(C), share(A, C)]), (() => { const w = world(); return { ...w, facts: (id, m) => ({ ...w.facts(id, m), ...(m.key === C ? { nobody: true } : {}) }) }; })(), [C]],
+  ];
+  for (const [what, r, w, want] of cases) ok(same(inn(r, w).sort(), [...want].sort()), what, inn(r, w));
+  const R = without('!e.keeps && ', '', 'only-this-one-is-a-word'), R2 = without('(e.kind === \'group\' && !e.only)', "e.kind === 'group'", 'this-group-only-is-a-word');
+  ok(same(inn(cases[0][1], world(), R), [A, C]) && same(inn(cases[3][1], world(G), R2), [A, C, OUT]), 'RED (neither word is read): what the person gave to one, or to one group, goes on to others', [inn(cases[0][1], world(), R), inn(cases[3][1], world(G), R2)]);
+}
+
+console.log('⑤ the row as stored, and nothing else, is written');
+{
+  const made = (Store = GS) => { const st = Store.create({ memory: true }), w = world(); st.setTeams(() => w); const r = st.set('connection', RES, { to: [conv(L), share(A, L)], except: [conv(B)] }, 'user'); if (!r.ok) throw new Error(`the row is refused: ${r.code} ${r.error}`); return { st, w }; };
+  const { st, w } = made(), asks = (s, key) => GM.admits(s.heldRows('connection', RES), w.ask(key)).ok, [held] = st.heldRows('connection', RES);
+  ok(asks(st, A) && asks(st, L) && !asks(st, B) && [...held.to, ...held.except].every((e) => e.worked) && held.worked === true, 'the reading for the judges names who it is today, and every entry of it says that it was worked out', held);
+  const back = st.set('connection', RES, { to: held.to, except: held.except }, 'user'), some = st.set('connection', RES, { to: [conv(L), held.to.find((e) => e.key === A)], except: [conv(B)] }, 'user'), out = st.set('connection', RES, { to: [], except: held.except }, 'user');
+  ok(same([back.code, some.code, out.code], ['worked_out', 'worked_out', 'worked_out']) && st.rowsFor('connection', RES)[0].to[1].kind === 'member', 'written back whole, or one entry of it, or its exceptions alone: refused by that word, and the row stands', [back.code, some.code, out.code]);
+  ok(GM.publicRow(held).unknown === true && st.whoMayUse('connection', RES).to[1].kind === 'member' && !J(st.whoMayUse('connection', RES)).includes('worked'), 'no page is shown one to be saved again: what a page reads is the row as stored, the share in it', st.whoMayUse('connection', RES));
+  st.set('connection', RES, { to: [share(A, L)], except: [conv(B)] }, 'user'); ok(!asks(st, A) && !asks(st, L), 'the person takes it from the giver: it is gone for both');
+  const takes = MK.write(MF, anchored(text(MF), "  if ([...to, ...except].some((e) => e && e.worked)) return no('worked_out', WORKED_WORDS);\n", '', 'any row is written'), 'takes'), R = MK.load(SF, anchored(text(SF), "require('../grant-model.js')", `require(${J(takes)})`, 'its model'), 'store-takes');
+  const red = made(R).st, [h] = red.heldRows('connection', RES); red.set('connection', RES, { to: h.to, except: h.except }, 'user'); red.set('connection', RES, { to: red.rowsFor('connection', RES)[0].to.filter((e) => e.key !== L), except: [conv(B)] }, 'user');
+  ok(asks(red, A) && !asks(red, L), 'RED (a writer handed the wrong reading): the share became a grant of the person\'s own, and stays when the giver has lost the thing');
+}
+
+console.log('⑥ not known now');
+{
+  const w = world({ here: [L, A, B, C], dark: [C] }), r = row([group('G'), share(A, C), share(B, A)]), codes = (held = H) => { const v = verdicts(r, w, held); return [L, A, B, C].map((k) => (v[k].ok ? 'in' : v[k].code)); };
+  ok(same(codes(), ['not_granted', 'groups_unreadable', 'groups_unreadable', 'groups_unreadable']), 'the giver\'s Task Groups cannot be read: whoever has it from that one, and from the next, is told «not known», and the rest «no»', codes());
+  const R = without("    for (const x of all) if (dark.has(x.from)) got.push({ ...x.s, key: x.m.key });\n", '', 'what-is-not-read-is-a-no'); ok(same(codes(R).slice(1, 3), ['not_granted', 'not_granted']), 'RED (it is left away): «no», and whoever holds the thing lets it go for a reading that comes a moment later', codes(R));
+  const by = row([conv(C), share(A, C)]); ok(verdicts(by, w)[A].ok, 'what the person gave the giver by name does not hang on any group');
+  const st = GS.create({ memory: true }); st.set('connection', RES, { to: [post(), share(A, L)], except: [] }, 'user'); st.setTeams(() => { throw new Error('not read'); });
+  const v = (f) => GM.admits(st.heldRows('connection', RES), f).code; ok(v({ conversationKeys: [A], groupsUnreadable: true }) === 'groups_unreadable' && v({ conversationKeys: [L], groupsUnreadable: true }) === 'groups_unreadable' && v({ conversationKeys: [OUT], groupIds: [] }) === 'not_granted', 'while no team can be read: «not known» for the lead and for the member, «no» for who is of none');
+}
+
+console.log('⑦ the store of the groups, the live conversations, a door');
+{
+  const { TaskGroupManager } = require('../src/task-groups.js'), CD = require('../src/server/connection-door.js'), dir = scratchDir('gheld'), key = (c) => `claude:${c}`, uuid = (n) => `${String(n).repeat(8)}-0000-4000-8000-000000000000`, [LE, ONE, TWO, ELSE] = [1, 2, 3, 4].map(uuid);
+  const tg = new TaskGroupManager({ dataDir: dir, homeDir: path.join(dir, 'home') }), T = tg.createTeam({ title: 'Harbour works' }).id; for (const c of [LE, ONE, TWO]) tg.bind(T, key(c)); tg.setTeamLead(T, key(LE));
+  const live = new Map([LE, ONE, TWO, ELSE].map((c, i) => [`w-${i}`, { backend: 'claude', claudeSessionId: c, cwd: '/w', mode: 'chat' }])), statusKey = (s, id) => (s.claudeSessionId ? key(s.claudeSessionId) : `webui:${id}`); let unread = false;
+  const store = new Proxy(tg, { get: (o, k) => (k === 'isHeldUnread' ? () => unread : k === 'unreadRefusal' ? () => 'not read' : k === 'groupIdsForGrant' ? (...a) => { if (unread) throw new Error('not read'); return o.groupIdsForGrant(...a); } : typeof o[k] === 'function' ? o[k].bind(o) : o[k]) });
+  const ended = (tk, cid) => ({ groups: tk.memberIds({ sessionKey: key(cid) }), inherited: [] }), st = GS.create({ memory: true }); st.setTeams(TF.placesOver({ tasks: () => store, sessions: () => live, statusKey, ended }));
+  const door = CD.create({ activeSessions: live, getStore: () => ({ get: (id) => ({ id }) }), getGrants: () => st, serverSetting: () => true, groupsOf: (s, id) => store.groupIdsForGrant({ sessionKey: statusKey(s, id), cwd: s.cwd }), lineageOf: (ids) => store.grantGroupsOf(ids).inherited });
+  const asks = (c) => { const [id, s] = [...live].find(([, x]) => x.claudeSessionId === c); const v = door.judge(RES, { s, id }); return v.ok ? 'in' : v.code; }, all = () => [LE, ONE, TWO, ELSE].map(asks).join(' '), NO = 'not_granted';
+  const set = (to) => { const r = st.set('connection', RES, { to, except: [] }, 'user'); if (!r.ok) throw new Error(r.code); }, place = { kind: 'post', team: T }, given = { kind: 'member', team: T, key: ONE, from: LE };
+  set([place, given]); ok(all() === `in in ${NO} ${NO}`, 'the lead and the one it shares with, and nobody else', all());
+  const was = live.get('w-0'); live.delete('w-0'); ok(asks(ONE) === 'in', 'the lead is stopped: the member goes on with it'); live.set('w-0', was);
+  tg.setTeamLead(T, key(TWO)); ok(all() === `${NO} ${NO} in ${NO}`, 'another leads, by the person\'s press and with no write of the row: that one may use it, and the one before shares nothing any more', all());
+  tg.setTeamLead(T, key(LE)); tg.unbind(T, key(ONE), { by: 'person' }); ok(all() === `in ${NO} ${NO} ${NO}`, 'the member is out of the team, and out of this with it', all()); tg.bind(T, key(ONE), { by: 'person' });
+  unread = true; const dark = door.judge(RES, { s: live.get('w-1'), id: 'w-1' }); ok(dark.code === NO && /cannot be read right now/.test(dark.error), 'while the Task Groups are not read the door says so, and not that it was never given', dark); unread = false;
+  tg.update(T, { archived: true }); ok(all() === `${NO} ${NO} ${NO} ${NO}`, 'a team that is put away holds nobody\'s right', all()); tg.update(T, { archived: false });
+  // …one with no id of its own yet, by its window's name
+  live.set('w-9', { backend: 'claude', cwd: '/w', mode: 'chat' }); tg.bind(T, 'webui:w-9', { by: 'person' }); set([place, { ...given, key: 'webui:w-9' }]); const early = door.judge(RES, { s: live.get('w-9'), id: 'w-9' }).ok; live.get('w-9').claudeSessionId = uuid(9);
+  ok(early && door.judge(RES, { s: live.get('w-9'), id: 'w-9' }).ok, 'a window that has no conversation yet has it by its window\'s name, and still while the lists wait for the new one (that they follow it: ⑧)', early);
+  ok(st.rowsForPrincipal({ conversationKeys: [LE], groupIds: [T] }).some((r) => r.ok && r.resource === RES), 'what one conversation may use is told by the same reading');
+}
+
+console.log('⑧ what happens to the row');
+{
+  const r = row([post(), conv(A, { keeps: true }), share(A, L, { name: 'Tests' }), share(B, A)]), moved = GM.moveConversationKey(r, A, 'a-new');
+  ok(moved.moved === 3 && same(moved.row.to, [post(), conv('a-new', { keeps: true }), share('a-new', L, { name: 'Tests' }), share(B, 'a-new')]), 'an id that changes: the entry, the share with that one and the one from it go by the new name', moved);
+  const twice = GM.moveConversationKey(row([share('webui:w', L), share(A, L), share(A, 'webui:w')]), 'webui:w', A); ok(same(twice.row.to, [share(A, L)]), '…and where it would stand there twice, or share with itself, it goes', twice);
+  const gone = GM.withoutGroup(row([post(), share(A, L), conv(C), { kind: 'post', team: 'T-2' }]), 'T', 'to'); ok(same(gone.row.to, [conv(C), { kind: 'post', team: 'T-2' }]) && gone.gone === 2 && GM.withoutGroup(row([post()]), 'T', 'to').row === null, 'a team that is deleted takes its places along', gone);
+  const st = GS.create({ memory: true }), to = () => st.rowsFor('connection', RES)[0].to[0]; st.set('connection', RES, { to: [conv(C, { keeps: true })], except: [] }); st.set('connection', RES, { to: [conv(C), conv(A)], except: [] }); const kept = to().keeps; st.set('connection', RES, { to: [conv(C, { keeps: false }), conv(A)], except: [] });
+  ok(kept === true && to().keeps === undefined, '«only this one» stays where a Save does not say it, and goes where it says so');
+  const v = (door, e, except = []) => GM.validateWrite(door, door === 'connection' ? RES : 'x', { to: [e], except }); ok(['exit', 'window', 'group-visibility'].every((d) => v(d, post()).code === 'bad_principal' && v(d, conv(A, { keeps: true })).code === 'bad_principal') && v('connection', group('T', { keeps: true })).code === 'bad_principal' && v('connection', share(A, A)).code === 'bad_principal' && v('connection', conv(C), [post()]).code === 'bad_except', 'refused by name: on a door whose judge does not ask this reading, of a whole group, a share with oneself, a place that is left out');
+  const seen = GM.namesNow([post(), share(A, L)], { sessions: [{ id: 'w', name: 'One', claudeSessionId: A }, { id: 'v', name: 'First', claudeSessionId: L }], groups: [{ id: 'T', title: 'Harbour works' }] }); ok(seen[0].name === 'Harbour works' && seen[1].name === 'One' && seen[1].fromName === 'First' && !seen.some((p) => p.absent), 'for a page: the team by its name, the member and the one who shares it by theirs', seen);
+  const before = path.join(REPO, 'scripts/fixtures/grain-act-durable/release-a3f329c05/src/grant-model.js.frozen'), OLD = MK.load(MF, fs.readFileSync(before, 'utf8'), 'a-release-before'), old = OLD.normRow(row([post(), share(A, L), conv(C, { keeps: true })], [], 'exit', 'h:use'));
+  ok(old.ok && same(old.row.to, [conv(C)]), 'a release before this one reads neither place, so it lets in less, never more', old);
+}
+
+console.log('⑨ who asks this reading');
+{
+  // file → how often it asks. A file on this list judges with what it is handed; one that also writes rows (`set(`, `setMany(` of the grants store) has its reason here
+  const ASKS = { 'src/server/connection-door.js': 1 }, HOME = SF, files = trackedFiles(REPO, 'src', 'server.js').filter((f) => f.endsWith('.js') && f !== HOME);
+  const seen = (textOf = text) => Object.fromEntries(files.map((f) => [f, (textOf(f).match(/\.(?:heldRows|heldOfDoor)\(/g) || []).length]).filter(([f, n]) => n && f !== HF));
+  ok(same(seen(), ASKS), 'the doors that judge, each counted, and nobody else', seen());
+  const plus = seen((f) => (f === 'src/routes/connections.js' ? `${text(f)}\nconst [now] = grants.heldRows('connection', id);\n` : text(f))); ok(!same(plus, ASKS) && plus['src/routes/connections.js'] === 1, 'RED (the page that saves the list asks it): it stands here by name', plus);
+  ok(same([...GM.TEAM_DOORS], ['connection']), 'a door is on the list of those that may name a place only when its judge asks this reading: one so far');
+}
+report();

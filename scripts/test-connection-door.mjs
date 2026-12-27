@@ -100,7 +100,7 @@ const mkEngine = (mod = CE, todos = fakeTodos()) => ({ todos, E: mod.create({ st
   starter: () => ({ run: async (file, argv, opts) => { reads.push({ argv: argv.join(' '), env: (opts && opts.env) || {} }); return { started: true, ...STATE }; } }) }) });
 let ENG = mkEngine();
 const GRANT = new Map();
-const grants = { rowsFor: (door, id) => (door === 'connection' ? (GRANT.get(id) || []) : []) };
+const grants = { heldRows: (door, id) => (door === 'connection' ? (GRANT.get(id) || []) : []) };
 const grantTo = (cid, ...cids) => GRANT.set(cid, [{ door: 'connection', resource: cid, to: cids.map((key) => ({ kind: 'conversation', key })), except: [] }]);
 const mkDoor = (mod = CD, extra = {}) => mod.create({ activeSessions: SESS, getStore: () => store, getEngine: () => ENG.E, getGrants: () => grants,
   getJobs: () => ({ ready: true, jobByToken: (t) => JOBS[t] || null }), serverSetting: setting, env: HUBENV, log: quiet, ...extra });
@@ -163,7 +163,7 @@ try {
   grantTo(cid0, CA); grantTo(cid1, CA);
   ON = false; const off = D.run(cid0, A); ON = true;
   const held = mkDoor(CD, { getStore: () => ({ readable: () => false, get: (i) => store.get(i), list: () => store.list() }) }).run(cid0, A);
-  const gu = mkDoor(CD, { getGrants: () => ({ rowsFor: () => [{ door: 'connection', resource: '*', to: null, unreadable: true }] }) }).run(cid0, A);
+  const gu = mkDoor(CD, { getGrants: () => ({ heldRows: () => [{ door: 'connection', resource: '*', to: null, unreadable: true }] }) }).run(cid0, A);
   const nb = D.run(cid0, B), noSuch = D.run('cn-000000000000', A), yes = D.run(cid0, A);
   const refusals = [off, held, gu, nb, noSuch];
   ok(off.code === 'connections_off' && held.code === 'store_unreadable' && gu.code === 'grants_unreadable' && nb.code === 'not_granted' && noSuch.code === 'no_such_connection' && refusals.every((r) => r.ok === false && typeof r.hint === 'string' && r.hint.length > 10) && yes.ok === true,

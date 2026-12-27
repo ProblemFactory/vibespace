@@ -1,0 +1,63 @@
+'use strict';
+// WHO MAY USE IT TODAY, WHERE A ROW NAMES A TEAM (row B-5418; 主开发 r18278 (4), lane bl-design). PURE.
+//
+// A row of data/grants.json says whom the person gave a thing to. In a team it may also name a PLACE: whoever leads it (`post`), and one whom another member lets use it too (`member`, a share):
+// src/grant-model.js TEAM_KINDS. Who that is changes with nobody writing the row: another one leads, a member leaves, the person takes the thing from the one who shared it. So it is worked out here at every
+// judging, out of the row as stored and the teams as they are, and handed to the one judge as ordinary entries (`admits`). This file lets nobody in.
+//   A SHARE STANDS WHILE ITS GIVER MAY USE THE THING ITSELF, by the person's word or by another share that stands. The flood goes from whoever has it by the person's word along the shares. Two who shared it
+//     with each other hold up nothing, and what is taken from one is gone for everybody it was shared with, with nothing to clean up.
+//   ALONG IT THE SETTINGS ONLY GET NARROWER (grant-model meetEntry): a share says less than its giver has, or the same, and never more. Two roads to one member are two entries, each in a row of its own: rows add.
+//   WHAT IS NOT PASSED ON: an entry that says `keeps` («only this one»), and a Task Group's that says `only`, for it is about that group's own members. Whoever the row leaves out has nothing and passes on nothing.
+//   WHO IS NOT OF THE TEAM gave nothing in it and gets nothing in it. The group's own list says who is.
+//   WHAT NOBODY CAN READ GIVES NOTHING, AND IS NO «NO»: where it cannot be told now whether a giver has it (at a hub's start its groups may not be read yet), the share stays in the row as it is, for whoever it is for and
+//     whoever has it from that one. The judge says «not known now» of it (grant-model judgePrepared), and whoever holds the thing keeps it till it is known.
+//
+// EVERY ENTRY OF A ROW THAT WAS WORKED OUT CARRIES `worked`, and the one writer refuses it by that word (grant-model WORKED_WORDS). Whoever changes a list, and a page that shows one to be changed, reads the row as
+// stored (src/server/grants-store.js rowsFor); this reading is for the judges alone (its heldRows, heldOfDoor). `worked`: true · { team, post: true } · { team, from: who shared it }.
+const GM = require('./grant-model.js');
+
+/** how many times a share may be looked at in one row: a bound, for a flood is as long as the settings along it differ. What is past it is not given */
+const STEPS_MAX = 4000;
+
+/** ONE ROW, AS STORED → the rows it stands for today: the very same one where it names no place in a team.
+ *  `teams`: { of(team) → { lead: key | null, members: [{ key, keys: [every name it answers to] }] } | null, facts(team, member) → its facts for the judge (src/caller-facts.js) }. `meet`: how two settings meet, for a door that has its own */
+function heldRows(stored, teams, { meet = GM.meetEntry } = {}) {
+  const n = GM.normRow(stored), places = n.ok ? n.row.to.filter(GM.ofTeam) : [];
+  if (!places.length) return [stored];
+  const { to, except, rule, blocks, cleared, ...head } = n.row, named = to.filter((e) => !GM.ofTeam(e)), byPerson = GM.prepareRow({ ...head, to: named, except }), got = [];
+  for (const id of new Set(places.map((e) => e.team))) {
+    const team = teams.of(id); if (!team) continue;
+    const at = (key) => team.members.find((m) => m.keys.includes(key)) || null, lead = team.lead ? at(team.lead) : null, its = new Map();
+    const as = ({ kind, team: _t, key, from, keeps, name, ...settings }, m, worked) => ({ ...settings, kind: 'conversation', key: m.key, worked });
+    /** what `m` has, and may pass on; `open`: false where the row leaves it out, or nobody can tell (`unread`) */
+    const has = (m) => {
+      if (its.has(m)) return its.get(m);
+      const facts = teams.facts(id, m), v = GM.admits([byPerson], facts), open = !facts.nobody && (v.ok || v.code === 'not_granted' || v.code === 'fork_pending');
+      const o = { open, unread: v.code === 'groups_unreadable', on: v.ok ? v.hits.map((h) => h.entry).filter((e) => !e.keeps && (e.kind === 'conversation' || (e.kind === 'group' && !e.only))) : [] };
+      its.set(m, o); return o;
+    };
+    for (const p of places) {
+      if (p.kind !== 'post' || p.team !== id || !lead || !has(lead).open) { if (p.kind === 'post' && p.team === id && lead && has(lead).unread) got.push(p); continue; }
+      const e = as(p, lead, { team: id, post: true }); got.push(e); if (!p.keeps) has(lead).on.push(e);
+    }
+    const all = places.filter((s) => s.kind === 'member' && s.team === id).map((s) => ({ s, from: at(s.from), m: at(s.key) })).filter((x) => x.from && x.m && x.from !== x.m), shares = all.filter((x) => has(x.from).open && has(x.m).open);
+    const dark = new Set([...its].filter(([, o]) => o.unread).map(([m]) => m)); for (let n = -1; n !== dark.size;) { n = dark.size; for (const x of all) if (dark.has(x.from)) dark.add(x.m); }
+    for (const x of all) if (dark.has(x.from)) got.push({ ...x.s, key: x.m.key });
+    let steps = 0;
+    for (let grew = true; grew && steps < STEPS_MAX;) {
+      grew = false;
+      for (const { s, from, m } of shares) for (const e of [...has(from).on]) {
+        steps++; const x = meet(head.door, as(s, m, { team: id, from: from.key }), e), mine = has(m).on;
+        if (!x || mine.some((y) => GM.saysOf(y) === GM.saysOf(x))) continue;
+        mine.push(x); got.push(x); grew = true;
+      }
+    }
+  }
+  // one member once a row, as every row has it: a second entry of the same one stands in the next row, with the same ones left out
+  const rows = [{ of: new Set(), to: [] }];
+  for (const e of [...named, ...got]) { const k = GM.principalKey(e); let r = rows.find((x) => !x.of.has(k) && x.to.length < GM.LIST_MAX); if (!r) rows.push(r = { of: new Set(), to: [] }); r.of.add(k); r.to.push(e); }
+  const mark = (e) => (e.worked ? e : { ...e, worked: true });
+  return rows.map((r, i) => ({ ...head, to: r.to.map(mark), except: except.map(mark), ...(i ? {} : { ...(rule ? { rule } : {}), ...(blocks ? { blocks } : {}), ...(cleared ? { cleared } : {}) }), worked: true }));
+}
+
+module.exports = { heldRows, STEPS_MAX };

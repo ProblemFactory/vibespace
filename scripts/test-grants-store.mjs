@@ -1448,7 +1448,7 @@ console.log('⑩ lane lg-group-parents: «仅本组» (only:true) leaves by name
   const MZ = mutantCopies('grants-store-only', REPO);
   try {
     const gsrc = fs.readFileSync(path.join(REPO, 'src/grant-model.js'), 'utf-8');
-    const CARRY = "      out.push({ ...e, only: true }); moved = true;\n";
+    const CARRY = "      out.push({ ...e, [f]: true }); moved = true;\n";
     ok(gsrc.split(CARRY).length === 2, 'CONTROL setup: the carry line is found exactly once');
     const MG = MZ.load('src/grant-model.js', editAnchor(gsrc, CARRY, '      out.push(e);\n', "src/grant-model.js"), 'no-carry');
     const was = { to: [PO] };

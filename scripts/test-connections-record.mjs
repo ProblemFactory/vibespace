@@ -102,7 +102,7 @@ try {
   const grantRows = [{ door: 'connection', resource: cid, to: [{ kind: 'conversation', key: CA }], except: [] }];
   const notes = [];
   const engine = { agentReport: async () => ({ ok: true, state: 'signed in', carded: true, waiting: false }) };
-  const mk = (mod = CD, eng = engine) => mod.create({ activeSessions: SESS, getStore: () => store, getEngine: () => eng, getGrants: () => ({ rowsFor: (d, id) => (d === 'connection' && id === cid ? grantRows : []) }),
+  const mk = (mod = CD, eng = engine) => mod.create({ activeSessions: SESS, getStore: () => store, getEngine: () => eng, getGrants: () => ({ heldRows: (d, id) => (d === 'connection' && id === cid ? grantRows : []) }),
     getJobs: () => ({ ready: true, jobByToken: (t) => JOBS[t] || null }), getRecord: () => ({ note: (l) => { notes.push(l); return true; } }), serverSetting: (k) => (k === 'connections.cliLogins' ? true : undefined), env: {}, log: quiet });
   const D = mk(), as = (tok, d = D) => d.callerOf({ headers: { authorization: 'Bearer ' + tok } });
   const A = as('vsst_wa'), B = as('vsst_wb'), JA = as('jbt_a');

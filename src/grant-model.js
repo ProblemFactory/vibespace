@@ -116,10 +116,17 @@ const RESOURCE_SHAPES = Object.freeze({
 });
 const resourceShapeOk = (door, resource) => { const re = RESOURCE_SHAPES[door]; return re ? re.test(str(resource)) : RESOURCE_RE.test(str(resource)); };
 const PRINCIPAL_KINDS = Object.freeze(['everyone', 'group', 'conversation']);
+/** WHAT ELSE A ROW MAY NAME: SOMEBODY'S PLACE IN A TEAM (row B-5418, 主开发 r18278 (4), lane bl-design). Neither is a conversation that the row gives to:
+ *    post    {kind:'post', team:T}                  whoever leads the team T now
+ *    member  {kind:'member', team:T, key:M, from:G}  G, who is of T, lets M use it too: a share, never wider than what G has, and gone with it
+ *  Nobody is let in by one of them as it stands here (`judgePrepared`). WHO THAT IS TODAY is worked out by src/grant-held.js, for the judges alone: a door on TEAM_DOORS is one whose judge asks that reading. On any other door
+ *  a write of one is refused and a read drops it, and a release before this one drops both everywhere: it reads less, never more */
+const TEAM_KINDS = Object.freeze(['post', 'member']), ofTeam = (e) => !!e && TEAM_KINDS.includes(e.kind);
+const TEAM_DOORS = Object.freeze(['connection']);
 /** Every code `admits` answers a refusal with — CLOSED. */
 const REFUSALS = Object.freeze(['not_granted', 'excepted', 'groups_unreadable', 'unknown_shape', 'fork_pending']);
 /** Every code the write validator answers — CLOSED. */
-const WRITE_REFUSALS = Object.freeze(['unknown_door', 'bad_resource', 'bad_principal', 'bad_except', 'except_conflicts', 'too_many', 'bad_row']);
+const WRITE_REFUSALS = Object.freeze(['unknown_door', 'bad_resource', 'bad_principal', 'bad_except', 'except_conflicts', 'too_many', 'bad_row', 'worked_out']);
 const LIST_MAX = 256;
 const GROUP_ID_RE = /^[A-Za-z0-9._:-]{1,120}$/;
 /** A conversation key: the conversation id, or `webui:<id>` before it has one. */
@@ -374,6 +381,8 @@ function principalKey(p) {
   if (p.kind === 'peer') return p.of === 'conversation' ? `peer:${p.peer}:conversation:${p.key}` : `peer:${p.peer}:everyone`;   // row B-98ea
   if (p.kind === 'group') return `group:${p.id}`;
   if (p.kind === 'conversation') return `conversation:${p.key}`;
+  if (p.kind === 'post') return `post:${p.team}`;
+  if (p.kind === 'member') return `member:${p.team} ${p.key} ${p.from}`;   // (no name of these holds a space)
   return null;
 }
 /** The bare principal (kind + id/key), or null when it is not one. */
@@ -388,6 +397,10 @@ function bareOf(p) {
     if (p.of === 'everyone') return { kind: 'peer', peer, of: 'everyone' };
     const key = str(p.key); return CONVERSATION_KEY_RE.test(key) ? { kind: 'peer', peer, of: 'conversation', key } : null;
   }
+  if (ofTeam(p)) {
+    const team = str(p.team); if (!GROUP_ID_RE.test(team)) return null; if (p.kind === 'post') return { kind: 'post', team };
+    const key = str(p.key), from = str(p.from); return CONVERSATION_KEY_RE.test(key) && CONVERSATION_KEY_RE.test(from) && key !== from ? { kind: 'member', team, key, from } : null;
+  }
   return null;
 }
 /** A `to` entry as stored for `door`: the bare principal + its annotations (`name`, `at`, `by`, the door's own
@@ -397,6 +410,7 @@ function normEntry(e, door) {
   const b = bareOf(e);
   if (!b) return null;
   if (b.kind === 'peer' && door !== 'browser-profile') return null;   // row B-98ea: a linked VibeSpace is read on the browser-profile door only — any other door drops it (narrowing)
+  if (ofTeam(b) && !TEAM_DOORS.includes(door)) return null;
   const out = { ...b };
   const name = cleanName(e.name);
   if (name && b.kind !== 'everyone') out.name = name;
@@ -407,6 +421,8 @@ function normEntry(e, door) {
     if (e.only !== true || b.kind !== 'group' || door === 'group-visibility') return null;   // rule ④: the visibility door never inherits — a flag there would draw «仅本组» on nothing
     out.only = true;
   }
+  // «ONLY THIS ONE»: whom the person named, or whoever leads, may use it and may not share it in the team (src/grant-held.js). As above: what cannot be read is no entry, and `false` is not stored
+  if (e.keeps !== undefined && e.keeps !== null && e.keeps !== false) { if (e.keeps !== true || !['conversation', 'post'].includes(b.kind) || !TEAM_DOORS.includes(door)) return null; out.keeps = true; }
   if (Number.isFinite(Number(e.at)) && e.at !== null && e.at !== undefined && e.at !== '') out.at = Number(e.at);
   if (typeof e.by === 'string' && e.by) out.by = e.by.replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 64);
   const fields = ENTRY_FIELDS[door] || {};
@@ -441,8 +457,12 @@ function normEntry(e, door) {
   // stage L3's F1: a vault-job member's `since` names only the jobs it approves (a time of a job it no longer names is dropped)
   if (door === 'vault-job' && out.since) { for (const k of Object.keys(out.since)) if (!(out.jobs || []).includes(k)) delete out.since[k]; if (!Object.keys(out.since).length) delete out.since; }
   if (b.kind === 'conversation') Object.assign(out, lookedOf(e));   // row B-2484 (the last field, as marksAfter puts it)
+  if (e.worked) out.worked = e.worked;
   return out;
 }
+/** A ROW THAT WAS WORKED OUT IS NEVER WRITTEN (主开发 r18278 (4)): src/grant-held.js answers who may use a thing today, with the leader and whoever got a share as if they were named. Written back, a share would be the person's own grant, for good.
+ *  So every entry of such a row carries `worked`, and the one writer refuses it by that word. A writer and a page ask for the row AS STORED */
+const WORKED_WORDS = 'that is the list as it holds today, worked out of who leads a team and who shares with whom: a list is written as it is stored, so nothing was written';
 /** row B-2484: WHAT VIBESPACE ADDED TO A LIST BY ITSELF IS KNOWN BY A MARK, which names the program whose conversation it is (`claude`, `codex`): whether that one is still there is asked of that program's own files, where they can say it. `along: '<program>'` = a
  *  conversation of this machine that is left out beside the one it comes from (leaveOutAlong, below), in `except` and in a channel's `blocks`; in `to` it is the giver's word, `by: 'start:<program>'`: ticked at a start (row B-604a; the bare
  *  `by: 'start'` names no program, and nothing takes that entry). `looked` = when the first look found that conversation gone for good (afterLook). An entry without the mark is a person's, and so is every one from before this row.
@@ -475,17 +495,16 @@ function personsWord(list, n) {
  *  exception always covers its child groups, rule ③: an `only` flag here is never read — validateWrite refuses it). */
 function normExcept(e) {
   const b = bareOf(e);
-  if (!b || b.kind === 'everyone' || (b.kind === 'peer' && b.of !== 'conversation')) return null;   // row B-98ea unit 3: a linked VibeSpace is left out ONE conversation at a time; any other peer exception cannot be read — the row is voided (fail closed; a release before unit 3 voids every peer exception the same way)
+  if (!b || b.kind === 'everyone' || ofTeam(b) || (b.kind === 'peer' && b.of !== 'conversation')) return null;   // row B-98ea unit 3: a linked VibeSpace is left out ONE conversation at a time; any other peer exception cannot be read — the row is voided (fail closed; a release before unit 3 voids every peer exception the same way)
   const name = cleanName(e && e.name);
-  return { ...b, ...(name ? { name } : {}), ...(b.kind === 'conversation' ? alongOf(e) : {}) };
+  return { ...b, ...(name ? { name } : {}), ...(b.kind === 'conversation' ? alongOf(e) : {}), ...(e.worked ? { worked: e.worked } : {}) };
 }
 
 /** lane lg-group-parents (the U1 read, 3): the same group named twice, once «仅本组» and once not — the union is the WIDER one
  *  (rows and entries add; no order decides): the kept entry loses its `only`. */
 function widerOf(list, n) {
-  if (n.only) return;
   const k = list.find((x) => principalKey(x) === principalKey(n));
-  if (k && k.only) delete k.only;
+  for (const f of ['only', 'keeps']) if (k && k[f] && !n[f]) delete k[f];
 }
 
 // ── the row ─────────────────────────────────────────────────────────────────
@@ -519,6 +538,7 @@ function normRow(r) {
   const row = { door: r.door, resource, to, except };
   if (Number.isFinite(Number(r.at)) && r.at !== null && r.at !== undefined) row.at = Number(r.at);
   if (typeof r.by === 'string' && r.by) row.by = r.by.slice(0, 64);
+  if (r.worked) row.worked = true;
   Object.assign(row, rowFieldsOf(r.door, resource, r).fields);   // lane lg-group-parents B-526c: what the row carries (a field it cannot read is dropped — the lists still read)
   return { ok: true, row };
 }
@@ -561,6 +581,7 @@ function validateWrite(door, resource, { to = [], except = [], rule = undefined,
   if (!Array.isArray(to)) return no('bad_row', '`to` must be a list');
   if (!Array.isArray(except)) return no('bad_row', '`except` must be a list');
   if (to.length > LIST_MAX || except.length > LIST_MAX) return no('too_many', `at most ${LIST_MAX} entries in "to" and in "except"`);
+  if ([...to, ...except].some((e) => e && e.worked)) return no('worked_out', WORKED_WORDS);
   const outTo = [], seen = new Set();
   for (const e of to) {
     if (e && typeof e === 'object' && e.kind === 'peer') { const why = peerWriteRefused(e, door, standingLinks); if (why) return no('bad_principal', why); }   // row B-98ea r7017: ONE peer form, ONE door, a link that stands
@@ -612,14 +633,15 @@ const EXCEPT_UNNAMED_WORDS = 'this Save leaves out a conversation or Task Group 
  * (the door that marks it must say the flag itself). → `{to}` (the same list when nothing is carried) | `{refused}`.
  */
 function onlyCarried(was, to) {
-  const held = new Set((was && Array.isArray(was.to) ? was.to : []).filter((e) => e && e.kind === 'group' && e.only === true).map((e) => String(e.id)));
+  const held = new Map((was && Array.isArray(was.to) ? was.to : []).filter((e) => e && ((e.kind === 'group' && e.only === true) || e.keeps === true)).map((e) => [principalKey(e), e.keeps === true ? 'keeps' : 'only']));   // («only this one», `keeps`: the same law)
   if (!held.size || !Array.isArray(to)) return { to };
   let moved = false;
   const out = [];
   for (const e of to) {
-    if (e && typeof e === 'object' && e.kind === 'group' && (e.only === undefined || e.only === null) && held.has(String(e.id))) {   // the U1 verdict: `null` is as silent as absent (the tree's `x || null` spelling) — only `false` widens
-      if (e.mac !== undefined) return { refused: `group:${e.id}` };
-      out.push({ ...e, only: true }); moved = true;
+    const f = e && typeof e === 'object' ? held.get(principalKey(e)) : null;
+    if (f && (e[f] === undefined || e[f] === null)) {   // the U1 verdict: `null` is as silent as absent (the tree's `x || null` spelling) — only `false` widens
+      if (e.mac !== undefined) return { refused: principalKey(e) };
+      out.push({ ...e, [f]: true }); moved = true;
     } else out.push(e);
   }
   return { to: moved ? out : to };
@@ -745,6 +767,7 @@ function judgePrepared(n, F) {
     if (peerCaller) continue;
     if (e.kind === 'everyone') { if (F.keys.size) hits.push(e); }
     else if (e.kind === 'conversation') { if (F.keys.has(e.key)) hits.push(e); }
+    else if (ofTeam(e)) { if (e.kind === 'member' ? F.keys.has(e.key) : F.unreadable) groupUndecided = true; }   // a place in a team lets nobody in by itself. One that still stands here was not worked out: the teams, or whoever shared it, cannot be read now, and that is no «no»
     else if (e.kind === 'group') { if (F.groups.has(e.id) || (!e.only && toInherited && toInherited.has(e.id))) hits.push(e); else { if (e.only && !onlyHeld && toInherited && toInherited.has(e.id)) onlyHeld = e; if (F.unreadable) groupUndecided = true; } }   // lane lg-group-parents rule ②: «含子组» unless «仅本组»
   }
   if (hits.length) return exceptUndecided ? { state: 'unreadable', row, ...(reading ? { entry: reading } : {}) } : { state: 'ok', row, hits: hits.sort((a, b) => SPECIFIC[b.kind] - SPECIFIC[a.kind]) };
@@ -866,7 +889,8 @@ function names(row, principal) {
  *  (a row holds none) and never a malformed field: an unreadable row is answered as `{door, resource, unknown:true}`. */
 function publicRow(r) {
   const n = normRow(r);
-  if (!n.ok) return { door: DOORS.includes(r && r.door) ? r.door : null, resource: str(r && r.resource).slice(0, 400) || null, unknown: true, why: n.why };
+  const why = !n.ok ? n.why : n.row.worked ? WORKED_WORDS : null;   // (a page shows what it would save again: never a row that was worked out)
+  if (why) return { door: DOORS.includes(r && r.door) ? r.door : null, resource: str(r && r.resource).slice(0, 400) || null, unknown: true, why };
   const { to, except, blocks } = n.row;   // (the marks of row B-2484 are the store's own)
   return JSON.parse(JSON.stringify({ ...n.row, to: to.map(unmarked), except: except.map(unmarked), ...(blocks ? { blocks: blocks.map(unmarked) } : {}) }));
 }
@@ -892,6 +916,8 @@ function namesNow(principals, roster) {
     if (p.kind === 'everyone') return { kind: 'everyone' };
     if (p.kind === 'peer') return { ...p };   // row B-98ea unit 3: a linked VibeSpace's conversation is never on this instance's roster — its name is that instance's word (the link's asked list says whether it asks), never «not in the list now»
     if (p.kind === 'conversation') { const s = live.get(String(p.key)); return s ? { ...p, name: cleanName(s.name) || p.name || String(p.key).slice(0, 8) } : { ...p, absent: 'conversation' }; }
+    if (p.kind === 'post') { const g = listed.get(String(p.team)); return g ? { ...p, name: cleanName(g.title || g.name) || String(p.team) } : { ...p, absent: 'group' }; }   // (the team's name: who leads it is not the row's to say)
+    if (p.kind === 'member') { const of = (k) => { const s = live.get(String(k)); return (s && cleanName(s.name)) || ''; }, name = of(p.key) || p.name || String(p.key).slice(0, 8), fromName = of(p.from); return { ...p, name, ...(fromName ? { fromName } : {}), ...(live.has(String(p.key)) ? {} : { absent: 'conversation' }) }; }
     const g = listed.get(String(p.id));
     return g ? { ...p, name: cleanName(g.title || g.name) || String(p.id) } : { ...p, absent: 'group' };
   });
@@ -917,7 +943,9 @@ function moveConversationKey(row, from, to, { forkWaits = false } = {}) {
   const has = (list, k) => Array.isArray(list) && list.some((e) => e && e.kind === 'conversation' && e.key === k);
   const each = (list) => (!Array.isArray(list) ? list : has(list, t) ? (page && list.some(its) ? list.filter((e) => !its(e) || !++moved) : list)
     : list.map((e) => (e && e.kind === 'conversation' && e.key === f ? (moved++, movedAs(e, t)) : e)));
-  const next = { ...row, to: each(row.to), except: each(row.except) };
+  // a share (TEAM_KINDS) names two: whichever of them goes on under the new name does so in it, and one that would then name one conversation twice, or stand there twice, goes
+  const shares = (list) => { if (!Array.isArray(list) || !list.some((e) => e && e.kind === 'member' && (e.key === f || e.from === f))) return list; const seen = new Set(), now = (k) => (k === f ? t : k); return list.map((e) => { if (!e || e.kind !== 'member') return e; const n = { ...e, key: now(e.key), from: now(e.from) }, k = principalKey(n); if (n.key !== e.key || n.from !== e.from) moved++; if (n.key === n.from || seen.has(k)) return null; seen.add(k); return n; }).filter((e) => e !== null); };
+  const next = { ...row, to: shares(each(row.to)), except: each(row.except) };
   // r11365 K5: never a row that gives AND leaves out the same conversation (the store's write check refuses it: except_conflicts) —
   // where the move would make one, the row is left as it is
   if (has(next.to, t) && has(next.except, t)) return { row, moved: 0, left: true };   // r11397 a: the follower says it once
@@ -991,7 +1019,7 @@ function withoutGroup(row, id, side, { at = 0 } = {}) {
   const g = str(id), n = normRow(row);
   if (!n.ok || !GROUP_ID_RE.test(g) || (side !== 'to' && side !== 'except')) return { row, gone: 0, kept: 0 };
   if (row.door === 'group-visibility' && row.resource === g) return side === 'to' ? { row: null, gone: Math.max(1, n.row.to.length), kept: 0 } : { row, gone: 0, kept: 0 };
-  const is = (e) => !!e && e.kind === 'group' && e.id === g, list = Array.isArray(row[side]) ? row[side] : [], gone = list.filter(is).length;
+  const is = (e) => !!e && ((e.kind === 'group' && e.id === g) || (ofTeam(e) && e.team === g)), list = Array.isArray(row[side]) ? row[side] : [], gone = list.filter(is).length;
   if (!gone) return { row, gone: 0, kept: 0 };
   if (side === 'except' && Object.values(ENTRY_FIELDS[row.door] || {}).includes('mac')) return { row, gone: 0, kept: gone };
   const next = { ...row, [side]: list.filter((e) => !is(e)) };
@@ -1015,12 +1043,13 @@ const MEET = Object.freeze({
   'channel-watch': Object.freeze(Object.fromEntries(Object.keys(ENTRY_FIELDS['channel-watch'] || {}).map((f) => [f, 'stays']))),
 });
 /** does `x` name everyone that `y` names, and more (what the model alone can know: who is in a group is not in it) */
-const wholeOf = (x, y) => (x.kind === 'everyone' ? y.kind === 'group' || y.kind === 'conversation' : x.kind === 'peer' && x.of === 'everyone' && y.kind === 'peer' && y.of === 'conversation' && x.peer === y.peer);
+const wholeOf = (x, y) => (x.kind === 'everyone' ? ['group', 'conversation', ...TEAM_KINDS].includes(y.kind) : x.kind === 'group' ? ofTeam(y) && y.team === x.id : x.kind === 'peer' && x.of === 'everyone' && y.kind === 'peer' && y.of === 'conversation' && x.peer === y.peer);
 /** ONE member as both sides have it: `e` = the entry of the narrower principal, `x` = the other side's → the entry with the narrower of
  *  each setting | null (nothing of it is in both) */
 function meetEntry(door, e, x) {
   const out = { ...e }, put = (f, v) => { if (v === undefined) delete out[f]; else out[f] = v; };
   if (e.kind === 'group' && x.kind === 'group' && x.only === true) out.only = true;
+  if (x.keeps === true && principalKey(x) === principalKey(e)) out.keeps = true;
   for (const [f, how] of Object.entries(MEET[door] || {})) {
     if (how === 'stays') continue;
     if (how.order) { const at = (v) => how.order.indexOf(v === undefined ? how.absent : v); if (at(x[f]) < at(out[f])) put(f, x[f]); }
@@ -1033,7 +1062,7 @@ function meetEntry(door, e, x) {
 }
 const sorted = (v) => (Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v);
 /** what an entry lets its member do, as one text (who wrote it, when, and its display name aside) */
-const saysOf = ({ at, by, name, mac, looked, ...e }) => JSON.stringify(sorted(e));
+const saysOf = ({ at, by, name, mac, looked, worked, ...e }) => JSON.stringify(sorted(e));
 /**
  * THE NARROWER OF BEFORE AND AFTER (主开发 r17398): what stands in memory where a write of a row did not reach the disk — `was` = the row the
  * disk has, `next` = the row as it was to become (null: no row). JUDGED BY WHAT THE CHANGE DOES: nobody has more than BOTH give, and
@@ -1387,7 +1416,7 @@ module.exports = {
   LINEAGE_WORDS, lineageWords, archivedWords, unreadWhy, readingWords, READING_WORDS,   // the chain's cure (B)
   COPY_WORDS, copyWords,   // row B-f7b2
   markOut, markReading, holdsMark, splitGroups, livingOf, leaversOf, stillReading, settledOf, readEnds, groupsAsNow,   // B-96a4: an archived Task Group in a caller's lists
-  DOORS, PRINCIPAL_KINDS, REFUSALS, WRITE_REFUSALS, LIST_MAX, ENTRY_FIELDS, GROUP_ID_RE, CONVERSATION_KEY_RE, PEER_LINK_RE, PEER_OF, RESOURCE_SHAPES, resourceShapeOk, HOST_TOKEN_RE, HOSTS_MAX, hostListOf, PUBLIC_SUFFIXES, COMMANDS_MAX, commandListOf, commandKeyOf, scopeListOf,
+  DOORS, PRINCIPAL_KINDS, TEAM_KINDS, TEAM_DOORS, ofTeam, WORKED_WORDS, meetEntry, saysOf, REFUSALS, WRITE_REFUSALS, LIST_MAX, ENTRY_FIELDS, GROUP_ID_RE, CONVERSATION_KEY_RE, PEER_LINK_RE, PEER_OF, RESOURCE_SHAPES, resourceShapeOk, HOST_TOKEN_RE, HOSTS_MAX, hostListOf, PUBLIC_SUFFIXES, COMMANDS_MAX, commandListOf, commandKeyOf, scopeListOf,
   rowFieldsOf, blobOf, BLOB_MAX,   // lane lg-group-parents B-526c: what a channel row carries
   API_WINDOW_CLASSES, apiWindowsOf,   // r5730 / r5731: a conversation's hour windows on a channel-api entry
   principalKey, bareOf, normEntry, normExcept, normRow, validateWrite, exceptUnnamed, EXCEPT_UNNAMED_WORDS, onlyCarried, ONLY_UNNAMED_WORDS, factsOf, admits, prepareRow, prepareFacts, hitsOf, sharesGroup, names, namesNow, specificityOf,
