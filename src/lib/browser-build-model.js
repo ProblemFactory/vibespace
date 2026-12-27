@@ -464,6 +464,36 @@ export function buildRefusalWords(r, t, { label: doorLabel = '' } = {}) {   // r
     default: return null;
   }
 }
+/** Row B-e523: A CONVERSATION's OWN BROWSER AND ITS ENGINE. The engine has its own name (the hub sends it from the engine table; «Chrome» = the automatic choice), never a word of ours.
+ *  Why it cannot start: its engine is off here, has no program here (or none yet), or cannot be run. */
+export function ownCannotWords(c, t) {
+  const engine = String((c && c.name) || '');
+  switch (c && c.why) {
+    case 'off': return t(i18nKey('{engine} is off on this computer, so this browser cannot start'), { engine });
+    case 'gone': return t(i18nKey('{engine} has no program on this computer, so this browser cannot start'), { engine });
+    case 'coming': return t(i18nKey('{engine} is being downloaded to this computer; this browser can start when it is here'), { engine });
+    default: return t(i18nKey('{engine} cannot be run on this computer, so this browser cannot start'), { engine });
+  }
+}
+/** The question before the press, by what the hub read (src/browser-builds.js ownMoveVerdict): the words of the confirm, and what a yes sends. An older engine cannot open what is there: it goes only emptied. */
+export function ownEngineQuestion(v, t) {
+  const engine = String((v && v.to && v.to.name) || ''), name = temporaryBrowserWords(v && v.label, t), wrote = v && v.wrote;
+  if (v && v.is === 'older') return { title: t(i18nKey('Start “{name}” empty on {engine}?'), { name, engine }), message: [t(i18nKey('{engine} is version {version} here, and version {wrote} last opened this browser. An older one cannot open its sign-ins.'), { engine, version: v.major, wrote }), t(i18nKey('Its sign-ins and its open tabs are removed now, for good.'))], confirmText: t(i18nKey('Remove and use {engine}'), { engine }), danger: true, send: { empty: true } };
+  const title = t(i18nKey('Use {engine} for “{name}”?'), { name, engine });
+  if (v && v.is === 'unknown') return { title, message: [t(i18nKey('VibeSpace cannot tell whether {engine} here is older than the one that last opened this browser. An older one would damage its sign-ins.'), { engine })], confirmText: t(i18nKey('Use it anyway')), danger: true, send: { confirmed: true } };
+  const message = v && v.is === 'keeps' ? [t(i18nKey('From the next start of this browser. Its sign-ins and tabs stay; a site may ask you to sign in once more.')), v.oneWay ? t(i18nKey('{engine} {version} cannot open them again after that.'), { engine: String((v.from && v.from.name) || ''), version: wrote }) : null].filter(Boolean)
+    : [t(i18nKey('From the next start of this browser. It keeps nothing that could be lost.'))];
+  return { title, message, confirmText: t(i18nKey('Use {engine}'), { engine }), send: {} };
+}
+/** …a refusal in the device's words by its code; null = the caller adds the server's sentence */
+export function ownEngineRefusal(e, t) {
+  switch (String((e && e.code) || '')) {
+    case 'own_engine_running': case 'kept_live': return t(i18nKey('This browser is running. Stop it first, then press again.'));
+    case 'own_engine_moved': return t(i18nKey('This browser was changed meanwhile. Look at its row again.'));
+    case 'kept_unconfirmed': return t(i18nKey('The folder of this browser did not answer. Try again in a moment.'));
+    default: return buildRefusalWords(e, t);
+  }
+}
 /** B-53df: THE RESTART DOORS' refusal (the Agent browser panel's Restart and «Restart to hold dialogs», the live view's Restart,
  *  the For-you browser-restart item) in the device's words by its CODE: the person's own browsing words first (`human` =
  *  src/browser-human.js humanRefusalText, handed in: this file imports nothing), then the restart routes' own codes, then a build /

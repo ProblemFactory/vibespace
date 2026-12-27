@@ -9,6 +9,7 @@
 const B = require('../browser-profiles.js');
 const BB = require('../browser-builds.js');
 const CDP = require('../cdp-census.js');
+const ENG = require('../browser-engines.js');
 const F = require('../browser-facts.js');
 const HM = require('../browser-human.js');
 const SW = require('../browser-switch.js');
@@ -19,7 +20,7 @@ const crypto = require('crypto');
 
 function create(ctx, slot) {
   const recDoors = { write: typeof ctx.writeRecord === 'function' ? ctx.writeRecord : ctx.writeJsonAtomic, synced: typeof ctx.writeRecordSynced === 'function' ? ctx.writeRecordSynced : null, forget: typeof ctx.forgetRecord === 'function' ? ctx.forgetRecord : null, of: typeof ctx.recordOf === 'function' ? ctx.recordOf : () => null };   // B-574d browser-stores 8/8
-  const { bf, browsing, buildsFor, buildsHere, engineFactOf, engineRowsView, chromeBuildsResolve, commit, ensureLoaded, env, healing, hereTag, homeDir, humans, installDir, isEph, isLocalRec, isMediated, keptDirFor, keptStore, log, mediator, named, namedError, notify, now, profile, pview, readDirMajor, reopenLeaseTabs, start, stop, stopping, switching, usableExe, userTodos, whichOnPath, writeJsonAtomic } = ctx;
+  const { bf, boundedRead, browsing, buildsFor, buildsHere, engineFactOf, engineNameFor, engineRowsView, chromeBuildsResolve, commit, ensureLoaded, env, healing, hereTag, homeDir, humans, installDir, isEph, isLocalRec, isMediated, keptDirFor, keptStore, log, mediator, missingOver, named, namedError, notify, now, profile, pview, readDirMajor, reopenLeaseTabs, start, starting, stop, stopping, switching, usableExe, userTodos, whichOnPath, writeJsonAtomic } = ctx;
   const { INSTALL_TIMEOUT_MS, busyWords, installMarker, installState, mine: isMine, markInstall, otherOf, runStep, stalledWords } = slot;
   const inputsView = (...a) => ctx.inputsView(...a); // declared later in the keeper (read at call time)
   // ── lane chrome-builds-download (design 004, B-80c1 — the owner: 「能不能自动从网上下载对应的版本？…下载前让用户检查是否互相兼容」) ──
@@ -535,6 +536,52 @@ function create(ctx, slot) {
       return { ok: true, profile: pview(p), from, to, restarted: true, told, reopened, browser };
     } finally { switching.delete(p.id); commit(); }
   }
+  // ── row B-e523: A CONVERSATION's OWN BROWSER (the temporary one) ONTO ANOTHER ENGINE. Change build… is a named profile's; this is one press on its row ──
+  const FOLDER_MS = 5000, notThere = (e) => { if (e && (e.code === 'ENOENT' || e.code === 'ENOTDIR')) return null; throw e; };
+  /** what a browser left in its folder: has one ever written there, and which major did last. Off the loop; a folder that gives no answer is no answer: refused by name */
+  async function ownFolderOf(p) {
+    if (!p.dir) return { written: false, major: null };
+    const at = (n) => path.join(String(p.dir), n), r = await boundedRead(Promise.all([fs.promises.readFile(at('Last Version'), 'utf8').catch(notThere), fs.promises.stat(at('Default')).catch(notThere)]), FOLDER_MS);
+    if (!r || r.e) throw namedError('kept_unconfirmed', `its folder did not answer (${(r && r.e && r.e.code) || `no answer within ${FOLDER_MS / 1000} s`}), so what it keeps is not known: nothing was changed; try again in a moment`);
+    const major = r.v[0] === null ? null : SW.parseLastVersion(r.v[0]);
+    return { written: r.v[0] !== null || r.v[1] !== null, major: Number.isInteger(major) ? major : null };
+  }
+  /** `engine` = a value of the setting «Default browser engine» ('default' = Chrome | 'plugin:<id>'). The automatic choice is judged by the newest build installed here, which it usually is */
+  async function ownEngineOf(profileId, engine) {
+    ensureLoaded();
+    const p = profile(String(profileId || ''));
+    if (!p || !isEph(p)) throw namedError('not-found', `no conversation's browser ${profileId}`);
+    if (!ENG.isDefaultEngineValue(engine)) throw namedError('browser_choice_invalid', 'an engine is "default" (Chrome) or "plugin:<id>"');
+    const to = ENG.choiceOfDefault(engine) || { kind: 'default' }, v = BB.browserChoiceVerdict({ choice: to, provider: p.provider, by: 'user', engine: to.kind === 'plugin' ? await engineFactOf(to.id) : null, label: p.label });
+    if (!v.ok) throw namedError(v.code, v.error, { engine: to.id, ...(v.failed ? { failed: v.failed } : {}) });
+    const here = to.kind === 'default' ? newestHere() : v, folder = await ownFolderOf(p);
+    return { p, to, version: here ? here.version : null, verdict: BB.ownMoveVerdict({ written: folder.written, dirMajor: folder.major, recordedMajor: Number.isInteger(p.lastChromiumMajor) ? p.lastChromiumMajor : null, major: here && Number.isInteger(here.major) ? here.major : null }) };
+  }
+  /** what the question before the press is made of. Never a write */
+  async function ownEngineView(profileId, engine) {
+    const { p, to, version, verdict } = await ownEngineOf(profileId, engine);
+    return { profileId: p.id, label: p.label, engine: String(engine), to: { name: engineNameFor(p, to), version }, from: { name: engineNameFor(p) }, live: B.isLiveBrowser(ctx.reg.browsers[p.id]), ...verdict };
+  }
+  /** THE PRESS (a person's; the route is closed to an agent). The ladder is asked here again: what an older engine cannot open goes only with `empty` (its sign-ins and tabs are removed, as Forget
+   *  does it), what cannot be judged only with a word for it. Nothing is ever emptied where the engine can open it. The next command starts it there. */
+  async function setOwnEngine({ profileId, engine, empty = false, confirmed = false } = {}) {
+    const { p, to, verdict } = await ownEngineOf(profileId, engine), was = BB.choiceView(p.browser), name = engineNameFor(p, to);
+    if (BB.sameChoice(to, was)) throw namedError('build_noop', `this conversation's browser runs ${name} already`);
+    const still = () => {
+      if (profile(p.id) !== p || !BB.sameChoice(p.browser, was)) throw namedError('own_engine_moved', 'this conversation\'s browser was changed meanwhile: look at its row again');
+      if (B.isLiveBrowser(ctx.reg.browsers[p.id]) || starting.has(p.id) || stopping.has(p.id)) throw namedError('own_engine_running', 'this conversation\'s browser is running: stop it first, then press again');
+    };
+    still();
+    const wipe = empty === true && (verdict.is === 'older' || verdict.is === 'unknown');
+    if (verdict.is === 'older' && !wipe) throw namedError('own_engine_older', `${name} here runs Chromium ${verdict.major}, and Chromium ${verdict.wrote} last wrote this browser's folder: an older one cannot open its sign-ins. It goes there only emptied`, { wrote: verdict.wrote });
+    if (verdict.is === 'unknown' && !wipe && confirmed !== true) throw namedError('downgrade_unknown', `whether ${name} here is older than the browser that last wrote this folder is not known: confirm once to use it anyway`, { needsConfirm: true, wrote: verdict.wrote });
+    if (wipe) { const ks = keptStore(); if (!ks) throw namedError('kept_unconfirmed', 'the kept browsers are not at hand: nothing was changed'); await ks.forget(p.owner.id, `emptied by the user: it goes on ${name}`); delete p.lastChromiumMajor; still(); }
+    if (to.kind === 'default') delete p.browser; else p.browser = { ...to };
+    if (p.buildMissing) { missingOver(p, 'moved-to-another-engine'); delete p.buildMissing; }
+    commit(); notify();
+    log.log?.(`[browser] ${p.id}: this conversation's own browser runs ${BB.buildWords(to)} from its next start (was ${BB.buildWords(was)}), by the user${wipe ? '; what it kept is removed' : ''}`);
+    return { ok: true, profileId: p.id, label: p.label, to: { name }, emptied: wipe };
+  }
   /** verify r2 (B5): THE FALL-BACK — the new build closed within CHANGE_SETTLE_MS of the change: under `switching` (an agent
    *  command answers browser_restarting, a takeover is refused by name — H2), every holder's calls cut, the browser stopped,
    *  the choice put back to the build it replaced, that build started, the lease tabs reopened ONCE in it, and every
@@ -575,7 +622,7 @@ function create(ctx, slot) {
     beforeReattach: (m) => Object.assign(cbState, { version: String(m.version || ''), url: m.url || null, bytes: 0, total: m.bytes || null, etag: m.etag || null, code: null, abort: null }),
     afterRestart: finishChromeBuildAfterRestart,
     shutdown: () => { if (cbState.abort) { cbState.run++; try { cbState.abort.abort(); } catch { /* none */ } } } };
-  return { row: ROW, api: { buildsView, machineBuilds, setBrowserChoice, onRelaunch, announceRelaunch, chromeBuildFacts, chromeBuildsAvailable, installChromeBuild, removeChromeBuild, finishCutRemovals, fallBackFromChange, downloadOffer, installCommandFor } };
+  return { row: ROW, api: { buildsView, machineBuilds, setBrowserChoice, ownEngineView, setOwnEngine, onRelaunch, announceRelaunch, chromeBuildFacts, chromeBuildsAvailable, installChromeBuild, removeChromeBuild, finishCutRemovals, fallBackFromChange, downloadOffer, installCommandFor } };
 }
 
 module.exports = { create };

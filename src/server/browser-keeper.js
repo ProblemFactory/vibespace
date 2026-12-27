@@ -1700,6 +1700,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
         display: b && b.display ? b.display : null, // lane headless-fallback: the launch's display fact (headless instead of a window, and why)
         kept: B.isBrowserKey(p.owner.id) && keptStore() ? keptStore().brief(p.owner.id) : null, // lane browser-resume: what its conversation keeps when it stops
         endedEarly: b && b.endedEarly ? { ...b.endedEarly } : null, // B-346d law 2: its daemon ended before its idle timeout (the row's chip says so, never «idled out»)
+        cannot: ownCannot(p),   // row B-e523: the engine it was made with cannot run here (its row says so, and has the press)
         openLeft: b && b.state === 'failed' && b.openLeft && typeof b.openLeft === 'object' ? { ...b.openLeft } : null, // row B-d62d's follow (主开发 r10204, the must): a conversation's own failed start's clause reaches its row
         silent: b && !B.isLiveBrowser(b) && b.silentSince ? { since: Number(b.silentSince) || 0, tries: Number(b.silentTries) || 0 } : null }; // B-346d r9766: THE PRESS IS REAL — its start found its own daemon still that process and silent (the mark it keeps; no table read for the view): the panel's Stop is offered for it
   }
@@ -3579,6 +3580,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     // L1b r2: an OWNER's program is measured at EVERY launch (the measure is cached by the file's stamp — a stale record never stands)
     if (d && engine && !engine.code && engine.installed && engine.executable && ((!engine.measuredVersion || unrecorded) || engine.source === 'user')) { try { await d.measure(c.id, engine.source === 'user' ? { path: engine.binaryPath, stamp: engine.binaryStamp } : {}); } catch { /* the version stays the plugin's word */ } engine = withKernelFact(engine); } // lane engine-spi-egress L1b: the owner's program measured by ITS stat
     const v = BB.browserChoiceVerdict({ choice: c, provider: p.provider, by: 'user', engine, label: p.label });
+    if (!v.ok && isEph(p)) v.error = ENG.ownRefusalText(v.error);   // row B-e523: the door that such a browser has
     if (!v.ok && !fetching && refused && refused.code === 'engine_node_unsupported' && v.code === 'browser_engine_kernel_missing') v.error = `${v.error} — VibeSpace cannot download it here: ${refused.message}`;
     else if (!v.ok && !fetching && refused && refused.code === 'engine_kernel_aside' && v.code === 'browser_engine_kernel_missing') v.error = `${v.error} — ${refused.message}`;
     else if (!v.ok && !fetching && refused && v.code === 'browser_engine_kernel_missing') v.error = `${v.error} — VibeSpace could not download it: ${refused.message || refused.code}`;
@@ -3602,7 +3604,8 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
       const WORD = { timezone: 'time zone', language: 'language', location: 'location' };
       if (off.length) throw namedError('browser_engine_environment_mismatch', `${engLabel} answered that its browser would start with another ${off.map((k) => WORD[k]).join(' and ')} than this profile says — the start is refused; update the browser plugin, or set ${off.length > 1 ? 'those settings' : 'that setting'} to «This machine's»`, { engine: c.id, settings: off });
     }
-    if (p.buildMissing) { delete p.buildMissing; dirty = true; log.log?.(`[browser] ${p.id}: ${BB.buildWords(c)} answers again`); } // the engine by its id (its label is the plugin's text)
+    if (p.buildMissing) { missingOver(p, 'engine-answers-again'); delete p.buildMissing; dirty = true; log.log?.(`[browser] ${p.id}: ${BB.buildWords(c)} answers again`); } // the engine by its id (its label is the plugin's text)
+    if (isEph(p) && engine.label && !(p.engineName && p.engineName.id === c.id && p.engineName.name === engine.label)) { p.engineName = { id: c.id, name: String(engine.label).slice(0, 80) }; dirty = true; }   // row B-e523: for the day its plugin is off
     // lane engine-spi-egress: an engine that must stay inside a list is WRAPPED — THIS profile's allowlisting proxy (the keeper's,
     // its list = the engine's reserved row, read per request); one that cannot listen refuses the launch by name (egress_proxy_missing)
     const pv = B.proxyLaunchVerdict(p);   // B-8b87: judged at the start (refused there); here its proxy joins the engine's egress pair
@@ -3616,8 +3619,23 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     const tabWatch = engine.tabWatch === true && typeof engs().statesTabWatch === 'function' && engs().statesTabWatch(c.id) === true;
     return { executablePath: lo.launch.executablePath, args: lo.launch.args, env: lo.launch.env, egress, engine: { id: c.id, version: v.version, ...(tabWatch ? { tabWatch: true } : {}), ...(engine.vaultFocusPin === true ? { vaultFocusPin: true } : {}), label: engine.label || null, geolocationIsolated: engine.geolocationIsolated === true }, ...(environment ? { environment } : {}) };   // B-9584 r3946: + the launch's own probe fact (recordedChoice records it)
   }
+  /** Row B-e523: the notice of a conversation's own browser that could not start is over with it: it starts again, or a person moved it to another engine */
+  function missingOver(p, by) { const id = p.buildMissing && p.buildMissing.noticeId; if (id && userTodos && typeof userTodos.setStatus === 'function') { try { const it = typeof userTodos.get === 'function' ? userTodos.get(id) : null; if (!it || it.status === 'open') userTodos.setStatus(id, 'done', by); } catch { /* gone already */ } } }
   /** What a launch RECORDS it was asked to run (`rec.browserChoice`): the choice, + an engine's version (the probe's fact). */
   const recordedChoice = (p, be) => (p.browser ? { ...BB.choiceView(p.browser), ...(be && be.engine ? { version: be.engine.version, geolocationIsolated: be.engine.geolocationIsolated === true } : {}), ...(be && be.engine && be.engine.tabWatch === true ? { tabWatch: true } : {}), ...(be && be.engine && be.engine.vaultFocusPin === true ? { vaultFocusPin: true } : {}) } : { kind: 'default' });   // B-9584 r3795: what the launched program's probe said of its place (what RUNS) // r4689: + the launch's tabWatch (states AND measures)
+  /** Row B-e523: AN ENGINE BY ITS OWN NAME, the engine table's word, never a fixed one of ours. One whose plugin is off is not in the table: what it was called as a browser of `p` last started on it, else its id. */
+  function engineNameFor(p, choice = p && p.browser) {
+    const c = BB.normalizeBrowserChoice(choice); if (!c || c.kind !== 'plugin') return 'Chrome';
+    let row = null; try { row = (engs().rows() || []).find((x) => x && x.id === c.id) || null; } catch { row = null; }
+    return String((row && row.label) || (p && p.engineName && p.engineName.id === c.id && p.engineName.name) || c.id);
+  }
+  /** why a conversation's own browser cannot start, for its row (marked at the start that was refused); a program that is on its way here is no missing one */
+  function ownCannot(p) {
+    if (!p.buildMissing) return null;
+    let why = BB.ownCannotOf(p.buildMissing.code), d = null;
+    if (why === 'gone') { try { d = eds(); if (d && d.kernelFact(p.buildMissing.what).state === 'downloading') why = 'coming'; } catch { /* its record says nothing: it is missing */ } }
+    return { name: engineNameFor(p), why };
+  }
   /** ONE mark + ONE For-you item per (profile, choice) until it is resolved (the build is back, or the user picks another). */
   function noteBuildMissing(p, c, v, engine = null) {
     const what = c.kind === 'build' ? c.version : c.kind === 'plugin' ? c.id : c.path;
@@ -3626,8 +3644,8 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     if (p.buildMissing.filed) return;
     if (!userTodos || typeof userTodos.add !== 'function') { if (!had) log.warn?.(`[browser] ${p.id}: its Chrome build ${what} is missing — ${v.error} (no For-you store is wired, so only this journal says so)`); return; }
     // L1b r2: an OWNER's program refused is said as that (its Program file row), never as a kernel to install — by the engine's source
-    const n = BB.missingNotice({ label: p.label, choice: c, code: v.code, engineLabel: engine && engine.label ? engine.label : '', source: engine && engine.source ? engine.source : null, why: engine && engine.userBinary ? engine.userBinary.why : null, launcher: v.launcher || null, rule: v.rule || null, arg: v.arg || null }); // L1b r3: a launcher switch said by its name — r6: every launch rule as itself
-    try { userTodos.add('browser', { origin: 'browser', kind: 'notice', urgency: 'normal', by: 'agent', text: n.text, detail: n.detail, sessionName: 'Agent browser', ...(n.i18n ? { i18n: n.i18n } : {}) }); p.buildMissing.filed = true; commit(); }
+    const n = isEph(p) ? BB.ownMissingNotice({ label: p.label, name: engineNameFor(p, c), code: v.code }) : BB.missingNotice({ label: p.label, choice: c, code: v.code, engineLabel: engine && engine.label ? engine.label : '', source: engine && engine.source ? engine.source : null, why: engine && engine.userBinary ? engine.userBinary.why : null, launcher: v.launcher || null, rule: v.rule || null, arg: v.arg || null }); // L1b r3: a launcher switch said by its name — r6: every launch rule as itself
+    try { const it = userTodos.add('browser', { origin: 'browser', kind: 'notice', urgency: 'normal', by: 'agent', text: n.text, detail: n.detail, sessionName: 'Agent browser', ...(n.i18n ? { i18n: n.i18n } : {}) }); p.buildMissing.filed = true; if (isEph(p) && it && it.id) p.buildMissing.noticeId = it.id; commit(); }
     catch (e) { log.warn?.(`[browser] ${p.id}: the missing-build notice was not filed (${e && e.message}) — tried again at the next launch`); }
     log.warn?.(`[browser] ${p.id}: its Chrome build ${what} is missing — ${v.error}`);
   }
@@ -12192,7 +12210,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
   // rv-browser F7 (lane dc-browser-installs): the slot is src/server/browser-installs.js and each installable is a row its
   // own file declares (browser-cli-install.js, browser-builds-keeper.js — one INSTALLERS line
   // each); this keeper hands them what they read (its later consts and its reassigned lets at call time) and names no kind.
-  const installs = BI.create({ refuseIfHeld /* the B-f276 remainder: a build's removal reads the registry's choices */, dataDir, installDir, installTimeoutMs, egressResolve, env, hereTag, log, namedError, notify, now, usableExe, whichOnPath, writeJsonAtomic, writeRecord, writeRecordSynced, forgetRecord, recordOf, bf, bfPath, cliFolderOf, cliPin, installedCliOf, runningClis, browsing, buildsFor, buildsHere, engineFactOf, engineRowsView, chromeBuildsResolve, commit, ensureLoaded, healing, homeDir, humans, isEph, isLocalRec, isMediated, keptDirFor, keptStore, mediator, named, profile, pview, readDirMajor, reopenLeaseTabs, start, stop, stopping, switching, userTodos,
+  const installs = BI.create({ refuseIfHeld /* the B-f276 remainder: a build's removal reads the registry's choices */, dataDir, installDir, installTimeoutMs, egressResolve, env, hereTag, log, namedError, notify, now, usableExe, whichOnPath, writeJsonAtomic, writeRecord, writeRecordSynced, forgetRecord, recordOf, bf, bfPath, cliFolderOf, cliPin, installedCliOf, runningClis, browsing, buildsFor, buildsHere, boundedRead, engineFactOf, engineNameFor, engineRowsView, chromeBuildsResolve, commit, ensureLoaded, healing, homeDir, humans, isEph, isLocalRec, isMediated, keptDirFor, keptStore, mediator, missingOver, named, profile, pview, readDirMajor, reopenLeaseTabs, start, starting, stop, stopping, switching, userTodos,
     get cliPrefix() { return cliPrefix; }, get cliWitnessOf() { return cliWitnessOf; }, get isMusl() { return isMusl; }, get inputsView() { return inputsView; },
     get reg() { return reg; }, get dirty() { return dirty; }, set dirty(v) { dirty = v; }, get inFlightReader() { return inFlightReader; },
     get cliGen() { return cliGen; }, set cliGen(v) { cliGen = v; }, get cliMemo() { return cliMemo; }, set cliMemo(v) { cliMemo = v; } });

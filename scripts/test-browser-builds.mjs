@@ -424,6 +424,29 @@ console.log('— B-0bc7: the engine card\'s «Download kernel» door');
 }
 
 
+// ═══ ⑨ row B-e523: A CONVERSATION's OWN BROWSER AND ITS ENGINE — what its folder allows, and the words of its row and its question (the press itself: test-browser-own-engine) ═══
+console.log('— ⑨ a conversation\'s own browser onto another engine: the verdict and its words');
+{
+  const BM9 = await import('../src/lib/browser-build-model.js'), zh9 = (await import('../src/lib/i18n-zh.js')).default, ja9 = (await import('../src/lib/i18n-ja.js')).default;
+  const said = (d) => (s, p) => String((d && d[s]) || s).replace(/\{(\w+)\}/g, (m, k) => (p && k in p ? String(p[k]) : m)), en = said(null);
+  const V = BB.ownMoveVerdict, rows9 = [
+    [{ written: false, dirMajor: null, major: 153 }, 'free'], [{ written: true, dirMajor: 150, major: 153 }, 'keeps'], [{ written: true, dirMajor: 153, major: 153 }, 'keeps'],
+    [{ written: true, dirMajor: 154, major: 153 }, 'older'], [{ written: true, dirMajor: 150, recordedMajor: 155, major: 153 }, 'older'], [{ written: true, dirMajor: null, major: 153 }, 'unknown'], [{ written: true, dirMajor: 150, major: null }, 'unknown']];
+  const bad9 = rows9.filter(([f, is]) => V(f).is !== is).map(([f]) => [f, V(f)]);
+  ok(!bad9.length && V(rows9[1][0]).oneWay === true && V(rows9[2][0]).oneWay === false && V(rows9[4][0]).wrote === 155, 'nothing written there: free; the same version or a newer one keeps it (a newer one for good); an older one cannot; a version nobody knows is asked about; the higher of the folder\'s word and the record\'s counts', bad9);
+  const q9 = (is, more = {}, t = en) => BM9.ownEngineQuestion({ label: '(ephemeral) Book the flights', to: { name: 'Chrome', version: '153.0.7990.11' }, from: { name: 'Fixture Kernel' }, is, wrote: 154, major: 153, ...more }, t);
+  const all9 = [q9('free'), q9('keeps', { wrote: 150, oneWay: true }), q9('older'), q9('unknown')];
+  ok(JSON.stringify(all9.map((q) => [q.title, q.confirmText, !!q.danger, q.send])) === JSON.stringify([['Use Chrome for “Temporary browser · Book the flights”?', 'Use Chrome', false, {}], ['Use Chrome for “Temporary browser · Book the flights”?', 'Use Chrome', false, {}], ['Start “Temporary browser · Book the flights” empty on Chrome?', 'Remove and use Chrome', true, { empty: true }], ['Use Chrome for “Temporary browser · Book the flights”?', 'Use it anyway', true, { confirmed: true }]])
+    && all9[1].message[1] === 'Fixture Kernel 150 cannot open them again after that.' && all9[2].message[0].includes('Chrome is version 153 here, and version 154 last opened this browser'), 'the one question before the press: what stays, what goes, and what a yes sends; only an older engine\'s asks to remove', all9);
+  const other9 = [zh9, ja9].flatMap((d) => ['free', 'keeps', 'older', 'unknown'].flatMap((is) => { const q = q9(is, { oneWay: true }, said(d)); return [q.title, q.confirmText, ...q.message]; })), why9 = ['off', 'gone', 'coming', 'broken'];
+  const lines9 = [null, zh9, ja9].map((d) => why9.map((why) => BM9.ownCannotWords({ name: 'Fixture Kernel', why }, said(d))));
+  ok(!other9.some((x) => all9.some((q) => [q.title, q.confirmText, ...q.message].includes(x))) && new Set(lines9.flat()).size === 12 && verdictOf(lines9.flat().every((x) => x.includes('Fixture Kernel'))), 'the question and the row in Chinese and Japanese too; the row names the engine by its own name, for each of the four causes', { lines9, other9: other9.slice(0, 4) });
+  const no9 = (code) => BM9.ownEngineRefusal({ code }, en);
+  ok(gateOf(/Stop it first/.test(no9('own_engine_running'))) && no9('kept_live') === no9('own_engine_running') && gateOf(/changed meanwhile/.test(no9('own_engine_moved'))) && gateOf(/did not answer/.test(no9('kept_unconfirmed'))) && no9('browser_engine_missing') === BM9.buildRefusalWords({ code: 'browser_engine_missing' }, en) && no9('launch_failed') === null, 'a refused press in the page\'s words, by its code');
+  const tv9 = read('src/lib/browser-trace-view.js'), row9 = tv9.slice(tv9.indexOf('  function ephemeralRow(e) {'), tv9.indexOf('  /** lane browser-resume (§3.9): why a kept browser stopped')), dl9 = read('src/lib/browser-build-dialog.js');
+  ok(gateOf(row9.includes("if (e.cannot) {")) && gateOf(row9.includes("openOwnEngine(e.profileId, 'default',")) && gateOf(row9.includes("t('Use {engine}…', { engine: 'Chrome' })")) && verdictOf(/const v = await fetchJson\(`\$\{url\}\?engine=[\s\S]{0,220}ownEngineQuestion\(v, t\);\s+if \(!\(await showConfirmDialog\(/.test(dl9)), 'the row draws the line and the press only where it cannot start; the press reads first, then asks, then sends');
+}
+
 // ── §T THE TWIN HOLDS THE KEEPER'S LEGS (B-7e49: a leg cannot fall between the two files) ──────────────────────────────────────
 {
   const twinRel = 'scripts/test-browser-builds-keeper.mjs';

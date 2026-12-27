@@ -1533,6 +1533,9 @@ ok(gateOf(hs) && hs.browserKey === HL && gateOf(hs.open) && hs.recorded === true
       // lane browser-admin 2a: which Chrome build a profile runs is the user's choice — Change build… (it restarts the browser
       // under HIS page too: refused `browsing_yourself` while he browses), and a create / adopt that names a build (BUILD_IS_USERS)
       ['POST', '/api/browser/profiles/:id/build', `/api/browser/profiles/${liveP.id}/build`, { choice: { kind: 'build', version: '151.0.7922.34' } }],
+      // row B-e523: …and which engine a conversation's own browser runs, its question and its press (OWN_ENGINE_IS_USERS)
+      ['GET', '/api/browser/profiles/:id/own-engine', `/api/browser/profiles/${liveP.id}/own-engine?engine=default`],
+      ['POST', '/api/browser/profiles/:id/own-engine', `/api/browser/profiles/${liveP.id}/own-engine`, { engine: 'default' }],
       ['POST', '/api/browser/profiles', '/api/browser/profiles', { label: 'An agent-chosen build', browser: { kind: 'build', version: '151.0.7922.34' } }],
       ['POST', '/api/browser/adopt', '/api/browser/adopt', { sessionId: 'sess-any', label: 'An agent-chosen build', browser: { kind: 'build', version: '151.0.7922.34' } }],
       // verify r3 (Y4): the adopt route is the user's WHOLE (a bare {sessionId, label} from an agent's token moved a

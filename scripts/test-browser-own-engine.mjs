@@ -1,0 +1,156 @@
+#!/usr/bin/env node
+// A CONVERSATION's OWN BROWSER AND ITS ENGINE (row B-e523, 主开发 r18545 / r18548, lane card-door-in-chat). The temporary browser of a conversation is made with
+// the engine that is the default that day. Where that engine's plugin is off, or its program is gone, no command starts it any more, and the notice sent the person to
+// «Change build…», which such a browser does not have. Now its row has the way out: one press, the version ladder asked, what an older engine cannot open kept until
+// the person gives it up. SLOW (children): the REAL keeper, the REAL kept store and the REAL spawn composer (src/server/browser-env.js) over the stand-in driver
+// (scripts/fixtures/fake-agent-browser.mjs, a node child a call); the engine table is a stand-in of this file (no plugin loader, no browser, no network).
+//   ① IT CANNOT START: refused by name with the door that is there, one notice, its row says why and names the engine as its plugin did; RED: the words of a named
+//     profile, for a browser that has no such door
+//   ② THE PRESS by what its folder holds: nothing · sign-ins the engine can open · sign-ins of a newer one (nothing goes without a word; emptied it starts there) ·
+//     a folder whose writer is not known · a folder that does not answer. RED each: the ladder not asked, a folder emptied that need not be
+//   ③ WHAT IT REFUSES: a browser that runs, a named profile, another engine that is off too, the engine it has already, a browser that was changed meanwhile
+//   ④ the notice is over with it: moved, or its plugin on again
+// Run: node scripts/test-browser-own-engine.mjs
+import { scratch, anchored } from './scratch.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { socketPlaces } from './lib/keeper-record-ends.mjs';
+import { mutantCopies, keeperWithInstalls, copiesCensus } from './mutant-copy.mjs';
+import { writeFakeAgentBrowser, startedIn } from './fixtures/fake-agent-browser.mjs';
+import { heldEnds, armEnds } from './lib/held-ends.mjs';
+import { checker } from './lib/check.mjs';
+
+const require = createRequire(import.meta.url);
+const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const { ok, report } = checker();
+const read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
+const J = JSON.stringify;
+const K = require('../src/server/browser-keeper.js'), KS = require('../src/server/browser-kept.js'), BE = require('../src/server/browser-env.js'), F = require('../src/browser-facts.js');
+const ENG = require('../src/browser-engines.js'), BB = require('../src/browser-builds.js'), B = require('../src/browser-profiles.js');
+const LIMITS = require('../src/keeper-limits.js');
+
+const ROOT = scratch('own-engine'), HOME = path.join(ROOT, 'home'), STATE = path.join(ROOT, 'ab-state'), BUILDS = path.join(HOME, BB.BUILDS_REL);
+for (const v of ['153.0.7990.11', '146.0.7680.153']) { fs.mkdirSync(path.join(BUILDS, 'chrome-' + v), { recursive: true }); fs.writeFileSync(path.join(BUILDS, 'chrome-' + v, 'chrome'), '#!/bin/sh\nexit 0\n', { mode: 0o755 }); }
+const fake = writeFakeAgentBrowser(path.join(ROOT, 'bin'), STATE);
+const { endKnown } = heldEnds((name, r) => ok(false, name, r));
+const keepers = [];
+armEnds(() => { for (const k of keepers) { try { k.shutdown(); } catch { /* ended already */ } } for (const id of startedIn(STATE)) endKnown(id, 'a stand-in browser'); try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { /* the run's own folder */ } });
+const quiet = { log() { }, warn() { }, error() { } };
+const thrown = async (fn) => { try { await fn(); return null; } catch (e) { return e; } };
+const env = { PATH: `${path.join(ROOT, 'bin')}:${path.dirname(process.execPath)}:/usr/bin:/bin`, HOME, FAKE_AB_STATE: STATE };
+
+// ── the engine table: one plugin, «Fixture Kernel»; `off` = its plugin is turned off, `gone` = its program is not there ──
+const EID = 'fixture.kernel', NAME = 'Fixture Kernel', KERNEL = path.join(ROOT, 'kernel', 'chrome');
+fs.mkdirSync(path.dirname(KERNEL), { recursive: true }); fs.writeFileSync(KERNEL, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+const table = { off: false, gone: false, coming: false, version: 'Chromium 154.0.8012.20' };
+const engines = {
+  rows: () => (table.off ? [] : [{ id: EID, label: NAME, family: 'manifest', version: '1.0.0' }]),
+  probe: async (id) => (table.off || id !== EID ? ENG.missingOf({ id }) : (() => { const r = ENG.engineAnswerVerdict('probe', { status: 200, body: { installed: !table.gone, executable: !table.gone, binaryPath: KERNEL, version: table.gone ? null : table.version, protocol: 1, kinds: [], features: [] } }, { id: EID, label: NAME }); return r.ok ? { ok: true, fact: { ...r.fact, label: NAME, source: 'download' } } : r; })()),
+  launchOptions: async (id, input) => ENG.engineAnswerVerdict('launchOptions', { status: 200, body: { executablePath: input.binaryPath, args: ['--fixture-kernel'], env: {} } }, { id, label: NAME }),
+  statesEnvironment: () => true, statesTabWatch: () => false, held: () => null,
+};
+
+let n = 0;
+/** one hub's keeper and its kept store over a data folder of their own; `KM` a patched keeper */
+function world(tag, KM = K, more = {}) {
+  const dataDir = path.join(ROOT, `${tag}-${++n}`); fs.mkdirSync(dataDir, { recursive: true });
+  const w = { dataDir, todos: [], done: [], live: new Set(), fleet: { browserEngine: { plugin: EID, default: true } } };
+  const kept = KS.create({ dataDir, keeper: () => w.k, liveKeys: () => w.live, log: quiet, sweepEveryMs: 0 });
+  w.k = KM.create({ ...socketPlaces(), dataDir, homeDir: HOME, env: () => env, serverSetting: () => undefined, liveKeys: () => w.live, runtime: F.createBrowserRuntime({ env }), facts: F.createBrowserFacts({ env }), limits: { ...LIMITS, CONCURRENT_CAP: 12 }, log: quiet, tickMs: 3600e3, install: false, kept,
+    engines: () => engines, engineDistribution: () => ({ kernelFact: () => ({ state: table.coming ? 'downloading' : 'installed', measuredVersion: null }) }), fleetFacts: () => w.fleet,
+    userTodos: { add: (src, it) => { w.todos.push(it); return { id: 'todo-' + w.todos.length }; }, get: (id) => ({ id, status: w.done.includes(id) ? 'done' : 'open' }), setStatus: (id, st) => { if (st === 'done') w.done.push(id); } }, ...more });
+  w.kept = kept; w.be = BE.create({ dataDir, homeDir: HOME, log: quiet, socketDirBase: path.join(ROOT, 's' + n) });
+  keepers.push(w.k); return w;
+}
+/** a conversation whose own browser was made on the engine, ran once and stopped. `wrote`: what the engine left in its folder («Last Version»; null = no stamp), `folder: false` = its browser keeps none */
+async function conversation(w, name, { wrote = '154.0.8012.20', folder = true } = {}) {
+  const key = 'bk-' + (0xe5230000 + (++n)).toString(16); w.live.add(key);
+  const spawn = folder ? await w.be.envFor({ browserKey: key, cwd: HOME }) : { pairs: B.browserEnvFor({ browserKey: key, variant: B.VARIANTS.N, idleMs: 600000 }), variant: 'N' };
+  const c = { key, name, dir: w.kept.dirOf(key), command: () => w.k.ensureEphemeral({ browserKey: key, sessionId: 'sess-' + key, envPairs: spawn.pairs, sessionName: name, variant: spawn.variant }), row: () => w.k.ephemeralFor(key), record: () => w.k.profile(w.k.ephemeralFor(key).profileId) };
+  await c.command(); c.id = c.row().profileId;
+  await w.k.stop(c.id, { why: 'turn-idle' });
+  if (folder) { fs.mkdirSync(path.join(c.dir, 'Default'), { recursive: true }); fs.writeFileSync(path.join(c.dir, 'Default', 'Cookies'), 'a sign-in'); if (wrote) fs.writeFileSync(path.join(c.dir, 'Last Version'), wrote); }
+  c.signIn = () => fs.existsSync(path.join(c.dir, 'Default', 'Cookies'));
+  c.runs = () => { const l = fake.launches().filter((x) => x.ns === 'vs-' + key).at(-1); return !l ? null : l.config && l.config.executablePath ? 'the engine' : l.exe ? 'the engine' : 'Chrome'; };
+  return c;
+}
+const M = mutantCopies('own-engine', REPO), KEEPER = 'src/server/browser-keeper.js', BUILDER = 'src/server/browser-builds-keeper.js';
+
+console.log('① IT CANNOT START');
+{
+  const w = world('off'), c = await conversation(w, 'Book the flights');
+  const before = c.runs(); table.off = true;
+  const e = await thrown(c.command), again = await thrown(c.command), row = c.row(), it = w.todos[0] || {};
+  ok(before === 'the engine' && !!e && e.code === 'browser_engine_missing' && e.message.includes('«Use Chrome…» on its row in the Agent browser panel') && !e.message.includes('Change build') && !!again, 'its engine\'s plugin is off: refused by that name, and the way out it names is the press that is there', { before, said: e && e.message });
+  ok(J(row.cannot) === J({ name: NAME, why: 'off' }), 'its row says why, with the engine\'s own name, though the table has no such engine now', row.cannot);
+  ok(w.todos.length === 1 && it.text === `The temporary browser of "Book the flights" cannot start: ${NAME} is off on this computer` && it.detail.includes('«Temporary browser · Book the flights»') && it.detail.includes('«Use Chrome…»') && !/Change build/.test(it.detail) && it.i18n.text.key === BB.OWN_NOTICE_WORDS.off && J(it.i18n.detail[0].params) === J({ task: 'Book the flights', plugin: NAME }), 'ONE notice for both starts: the conversation by its name, the engine by its own, the press by its words', it);
+  table.off = false; const w2 = world('gone'), c2 = await conversation(w2, 'Read the news'); table.gone = true;
+  const e2 = await thrown(c2.command), gone = c2.row().cannot; table.coming = true; const coming = c2.row().cannot; table.coming = false; table.gone = false;
+  ok(!!e2 && e2.code === 'browser_engine_kernel_missing' && e2.message.includes('«Use Chrome…»') && J([gone.why, coming.why]) === J(['gone', 'coming']) && w2.todos[0].i18n.text.key === BB.OWN_NOTICE_WORDS.gone, 'its program is gone from this computer: the same; one that is on its way here is said to be coming', { code: e2 && e2.code, gone, coming });
+  // RED: the words of before
+  const old = M.load(KEEPER, anchored(anchored(read(KEEPER), 'isEph(p) ? BB.ownMissingNotice({ label: p.label, name: engineNameFor(p, c), code: v.code }) : BB.missingNotice(', 'BB.missingNotice(', 'the notice'), "    if (!v.ok && isEph(p)) v.error = ENG.ownRefusalText(v.error);   // row B-e523: the door that such a browser has\n", '', 'the refusal'), 'old-words');
+  const wr = world('old-words', old), cr = await conversation(wr, 'Book the flights'); table.off = true; const er = await thrown(cr.command); table.off = false;
+  ok(!!er && er.message.includes('Change build…') && !er.message.includes('Use Chrome') && /Change build…/.test(wr.todos[0].detail), 'RED: the words of a named profile send to «Change build…», which no such row has', { said: er && er.message, detail: wr.todos[0] && wr.todos[0].detail });
+}
+
+console.log('② THE PRESS, BY WHAT ITS FOLDER HOLDS');
+const press = (w, c, more = {}) => thrown(() => w.k.setOwnEngine({ profileId: c.id, engine: 'default', ...more })), ask = (w, c, engine = 'default') => w.k.ownEngineView(c.id, engine);
+{
+  const w = world('press');
+  // a newer engine wrote there: Chrome here is 153, the engine was 154
+  const a = await conversation(w, 'Read the invoices'); table.off = true; await thrown(a.command);
+  const v = await ask(w, a), refused = await press(w, a), kept = [a.signIn(), !!a.record().browser, a.row().cannot !== null];
+  ok(J([v.is, v.wrote, v.major, v.to.name, v.to.version, v.from.name]) === J(['older', 154, 153, 'Chrome', '153.0.7990.11', NAME]), 'what the question is made of: the newest Chrome here is older than what last wrote there', v);
+  ok(!!refused && refused.code === 'own_engine_older' && J(kept) === J([true, true, true]), 'an older engine without a word for it: refused by name; the sign-ins, the engine and the row stand as they stood', { code: refused && refused.code, kept });
+  const gone = await press(w, a, { empty: true }), over = [a.signIn(), a.record().browser === undefined, a.row().cannot, w.done.length];
+  await a.command();
+  ok(gone === null && J(over) === J([false, true, null, 1]) && a.runs() === 'Chrome' && a.row().state === 'ready', 'emptied: what it kept is gone, it runs Chrome at the next command, and its notice is over', { gone, over, runs: a.runs() });
+  // the engine was older than Chrome here: everything stays
+  table.off = false; table.version = 'Chromium 150.0.7871.186';
+  const b = await conversation(w, 'Compare prices', { wrote: '150.0.7871.186' }); table.off = true; await thrown(b.command);
+  const vb = await ask(w, b), eb = await press(w, b, { empty: true }), stays = b.signIn(); await b.command();
+  ok(vb.is === 'keeps' && vb.oneWay === true && eb === null && stays && b.signIn() && b.runs() === 'Chrome', 'an engine that is newer opens what is there: sign-ins stay, also where the press asked to empty them', { is: vb.is, stays, runs: b.runs() });
+  // its folder says nobody's version
+  table.off = false; const u = await conversation(w, 'Check the bank', { wrote: null }); table.off = true; await thrown(u.command);
+  const vu = await ask(w, u), eu = await press(w, u), held = u.record().browser !== undefined, yes = await press(w, u, { confirmed: true });
+  ok(vu.is === 'unknown' && !!eu && eu.code === 'downgrade_unknown' && eu.needsConfirm === true && held && yes === null && u.signIn() && u.record().browser === undefined, 'nobody knows which version wrote there: a word is asked, and with it nothing is removed', { is: vu.is, code: eu && eu.code });
+  // it keeps no folder
+  table.off = false; const f = await conversation(w, 'Look something up', { folder: false }); table.off = true; await thrown(f.command);
+  const vf = await ask(w, f), ef = await press(w, f); await f.command();
+  ok(vf.is === 'free' && ef === null && f.runs() === 'Chrome', 'one that keeps no folder has nothing to lose', { is: vf.is });
+  // a folder that gives no answer
+  table.off = false; const s = await conversation(w, 'A slow disk'); fs.rmSync(path.join(s.dir, 'Last Version')); fs.mkdirSync(path.join(s.dir, 'Last Version')); table.off = true; await thrown(s.command);
+  const es = await press(w, s, { empty: true, confirmed: true });
+  ok(!!es && es.code === 'kept_unconfirmed' && s.signIn() && s.record().browser !== undefined, 'a folder that cannot be read: nothing is known, so nothing is changed, whatever the press allows', { code: es && es.code });
+  table.off = false; table.version = 'Chromium 154.0.8012.20';
+  // RED each
+  const red = (tag, from, to) => keeperWithInstalls(M, REPO, { [BUILDER]: anchored(read(BUILDER), from, to, 'the press RED ' + tag) }, tag);
+  const wl = world('no-ladder', red('no-ladder', "    if (verdict.is === 'older' && !wipe) throw", '    if (false) throw')), cl = await conversation(wl, 'Read the invoices'); table.off = true; await thrown(cl.command); const el = await press(wl, cl); table.off = false;
+  const we = world('empties', red('empties', "empty === true && (verdict.is === 'older' || verdict.is === 'unknown')", 'empty === true')), ce = await conversation(we, 'Compare prices', { wrote: '150.0.7871.186' }); table.off = true; await thrown(ce.command); await press(we, ce, { empty: true }); table.off = false;
+  ok(el === null && cl.signIn() && cl.record().browser === undefined, 'RED: the ladder not asked: an older Chrome is let at sign-ins that it cannot open', { said: el });
+  ok(!ce.signIn(), 'RED: emptied because the press said so: sign-ins are gone that the engine could open');
+}
+
+console.log('③ WHAT IT REFUSES');
+{
+  const w = world('refuses'), c = await conversation(w, 'Fix the page'); await c.command();
+  const running = await press(w, c, { empty: true }); await w.k.stop(c.id, { why: 'turn-idle' });
+  const named = w.k.createProfile({ label: 'Work', browser: { kind: 'default' } }), en = await thrown(() => w.k.setOwnEngine({ profileId: named.id, engine: 'default' })), eo = await thrown(() => w.k.ownEngineView(c.id, 'plugin:other.engine')), eb = await thrown(() => w.k.ownEngineView(c.id, 'the newest')), same = await thrown(() => w.k.setOwnEngine({ profileId: c.id, engine: 'plugin:' + EID }));
+  ok(J([running, en, eo, eb, same].map((e) => e && e.code)) === J(['own_engine_running', 'not-found', 'browser_engine_missing', 'browser_choice_invalid', 'build_noop']) && c.signIn(), 'one that runs, a named profile (it has Change build…), an engine that is not here, a word that is no engine, the engine it has already: each by its name', [running, en, eo, eb, same].map((e) => e && e.code));
+  // it is started while the press removes what it kept: nothing half done is said to be done
+  const forget = w.kept.forget; w.kept.forget = async (...a) => { const r = await forget(...a); await c.command(); return r; };
+  const meanwhile = await press(w, c, { empty: true }); w.kept.forget = forget;
+  ok(!!meanwhile && meanwhile.code === 'own_engine_running' && c.record().browser.id === EID, 'a command that starts it meanwhile: the press says that it runs, and its engine is the one it has', { code: meanwhile && meanwhile.code });
+}
+
+console.log('④ THE NOTICE IS OVER WITH IT');
+{
+  const w = world('over'), c = await conversation(w, 'Write the letter'); table.off = true; await thrown(c.command); const said = [w.todos.length, w.done.length]; table.off = false;
+  await c.command();
+  ok(J(said) === J([1, 0]) && w.done.length === 1 && c.row().cannot === null && c.runs() === 'the engine', 'its plugin is on again: it starts there as ever, its row says nothing more, the notice is done', { said, done: w.done.length, cannot: c.row().cannot });
+}
+
+for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 7, label: 'B-e523 ' })) ok(r.pass, r.name, r.detail);
+report();

@@ -50,8 +50,8 @@ import { openWhoDialog, nameHelpers } from './browser-who-dialog.js';
 import { mountLinkedVibeSpaces } from './browser-peer-links.js';   // row B-98ea lane B: the asking side's part of «Linked VibeSpaces» (r12199)
 import { openNewProfileDialog } from './browser-new-profile.js'; // lane browser-admin: the panel's New profile…
 import { machineStepWords } from './browser-new-profile-model.js'; // row B-456e: «Use it here» on a machine with no browser to run: the one command
-import { openBuildDialog } from './browser-build-dialog.js'; // lane browser-admin 2a: a row's Change build…
-import { cardBuildLine, machineRefusalWords, restartRefusalWords, temporaryBrowserWords } from './browser-build-model.js'; // lane browser-admin 2a: the row's Chrome build line (PURE words); B-53df: a restart's refusal by its code
+import { openBuildDialog, openOwnEngine } from './browser-build-dialog.js'; // lane browser-admin 2a: a row's Change build…
+import { cardBuildLine, ownCannotWords, machineRefusalWords, restartRefusalWords, temporaryBrowserWords } from './browser-build-model.js'; // lane browser-admin 2a: the row's Chrome build line (PURE words); B-53df: a restart's refusal by its code
 import { cliRowWords, cliOfferLabel, cliConfirmWords, cliOutcomeWords } from './browser-cli-model.js'; // lane browser-admin 2b: the Browser CLI row
 import { UI_ICONS } from './icons.js';
 import { memoryText } from '../runaway-guard.js';
@@ -1331,7 +1331,7 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
     const row = el('div', 'bprof-row bprof-ephemeral-browser');
     row.dataset.profileId = String(e.profileId || '');
     const ident = el('div', 'bprof-ident'); ident.appendChild(el('span', 'bprof-label', ephemeralWords(e))); if (e.child) ident.appendChild(el('span', 'bprof-chip', t('sub-agent'))); ident.title = String(e.profileId || ''); row.appendChild(ident);
-    cell(row, 'bprof-conv bprof-mono', '', [String(e.browserKey || ''), e.sessionId ? t('session {id}', { id: String(e.sessionId) }) : ''].filter(Boolean).join(' · ')); // lane ui-plain-words browser-live-16: the browser key is the tooltip's, not a column of ids
+    const engine = cell(row, 'bprof-conv', '', [String(e.browserKey || ''), e.sessionId ? t('session {id}', { id: String(e.sessionId) }) : ''].filter(Boolean).join(' · ')); // lane ui-plain-words browser-live-16: the browser key is the tooltip's, not a column of ids
     const st = cell(row, 'bprof-state state-' + (e.live ? 'live' : 'kept'), ephemeralStateText(e));
     if (e.lastError) st.title = startText(e.lastError, t);
     if (e.live) usageLine(st, e.usage);
@@ -1343,12 +1343,15 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
     stop.disabled = !so.enabled;
     stop.title = so.title;
     stop.onclick = async () => { stop.disabled = true; const r = await act(`/api/browser/profiles/${encodeURIComponent(String(e.profileId || ''))}/stop`, jsonInit('POST'), t('Could not stop the browser')); if (r) sayStop(r, String(e.label || '')); load(); };   // r9923 (ii): what the keeper replied
-    row.appendChild(stop);
+    const acts = el('div', 'bprof-own-acts');
+    // row B-e523: the engine it was made with cannot run here, so no command starts it: said on its row, with the way out (the notice in For you names this very press)
+    if (e.cannot) { engine.appendChild(el('div', 'bprof-own-cannot', ownCannotWords(e.cannot, t))); const go = el('button', 'file-tool-btn bprof-btn bprof-own-engine', t('Use {engine}…', { engine: 'Chrome' })); go.onclick = () => openOwnEngine(e.profileId, 'default', { onDone: () => load() }); acts.appendChild(go); }
+    acts.appendChild(stop); row.appendChild(acts);
     // r10133 (c) / r10136: A CONVERSATION's OWN BROWSER SET ASIDE (or a holder kept from its start) has the person's End on its row
     // too — the same door, the same one confirm; the words handed to an agent never promise a control the row does not have
     if (e.held && typeof e.held === 'object') {
       const hl = stateLines({}, { held: e.held, w: WORDS }).find((l) => l.key === 'held'); if (hl) st.appendChild(el('div', 'bprof-held', hl.text));
-      if (e.held.endable) { const end = el('button', 'file-tool-btn bprof-btn bprof-end-held', t('End it…')); end.title = t('End this browser by its identity — VibeSpace asks first whose it may be'); end.onclick = () => RUN['end-held']({ id: String(e.profileId || ''), label: ephemeralWords(e) }); row.appendChild(end); }
+      if (e.held.endable) { const end = el('button', 'file-tool-btn bprof-btn bprof-end-held', t('End it…')); end.title = t('End this browser by its identity — VibeSpace asks first whose it may be'); end.onclick = () => RUN['end-held']({ id: String(e.profileId || ''), label: ephemeralWords(e) }); acts.appendChild(end); }
     }
     return row;
   }

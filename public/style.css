@@ -9014,6 +9014,8 @@ label.chan-cap-row { cursor: default; }
 .bprof-row.bprof-orphan { grid-template-columns: minmax(200px, 2fr) 90px minmax(120px, 1fr) auto auto; }
 .bprof-row.bprof-forgotten { grid-template-columns: minmax(200px, 2fr) 90px minmax(120px, 1fr) auto; }
 .bprof-row.bprof-ephemeral-browser { grid-template-columns: minmax(180px, 1.6fr) minmax(120px, 1fr) minmax(90px, .8fr) minmax(100px, .8fr) auto; } /* takeover C3: the managed ephemeral browsers */
+.bprof-own-acts { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.bprof-own-cannot { white-space: normal; font-size: 11px; color: var(--warn-text); }   /* row B-e523 */
 .bprof-row.bprof-kept { grid-template-columns: minmax(180px, 1.6fr) minmax(70px, .5fr) 90px minmax(140px, 1.2fr) auto auto; } /* lane browser-resume (§3.9): the kept conversation browsers (B: Resume | its hint, then Forget) */
 .bprof-kept-live { font-size: 11px; }
 .bprof-kept-resume-hint { font-size: 11px; } /* lane browser-resume B: a stopped conversation's kept row says how to reopen it (no dead Resume) */

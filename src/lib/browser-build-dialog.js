@@ -11,10 +11,25 @@ import { fetchJson, showToast, createModalShell, showConfirmDialog } from './uti
 import { btn, el, noteLine, noteText } from './channel-chrome.js';
 import { startSaid } from '../browser-fact.js'; // r15311 (2): a start whose time ran out, in the page's language
 import { UI_ICONS } from './icons.js'; // lane engine-plugin: the «自研内核» card's glyph
-import { buildRefusalDoorOf, buildRows, choiceOfRow, choiceWords, cardBuildLine, changeSentences, installHint, changedWords, buildRefusalWords,
+import { ownEngineQuestion, ownEngineRefusal, buildRefusalDoorOf, buildRows, choiceOfRow, choiceWords, cardBuildLine, temporaryBrowserWords, changeSentences, installHint, changedWords, buildRefusalWords,
   pickerIntro, channelLabel, majorLabel, verdictLines, downloadConfirmWords, downloadRefusalWords, downloadProgressWords, installedWords, freeWords, removeConfirmWords, removedWords } from './browser-build-model.js';
 
 const DIALOG_ID = 'browser-build-dialog';
+/** Row B-e523: A CONVERSATION's OWN BROWSER ONTO ANOTHER ENGINE: what it keeps and what the version ladder says are read first, then ONE question in those words, then the press. `engine` = a value of the
+ *  setting «Default browser engine» ('default' = Chrome). */
+export async function openOwnEngine(profileId, engine, { onDone = null } = {}) {
+  const url = `/api/browser/profiles/${encodeURIComponent(String(profileId || ''))}/own-engine`;
+  const refused = (r) => { showToast(t('{what} — {reason}', { what: t('Could not change the browser'), reason: ownEngineRefusal(r, t) || (r && r.error) || t('server unreachable') }), { type: 'error', duration: 9000 }); if (onDone) onDone(); return null; };
+  const v = await fetchJson(`${url}?engine=${encodeURIComponent(engine)}`);
+  if (!v || v.error) return refused(v);
+  const { send, ...ask } = ownEngineQuestion(v, t);
+  if (!(await showConfirmDialog({ ...ask, cancelDefault: ask.danger === true }))) return null;
+  const r = await fetchJson(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ engine, ...send }) });
+  if (!r || r.error) return refused(r);
+  showToast(t('{name} runs {engine} from its next start.', { name: temporaryBrowserWords(r.label, t), engine: String((r.to && r.to.name) || '') }), { duration: 6000 });
+  if (onDone) onDone();
+  return r;
+}
 /** lane engine-plugin: a row's glyph (the «自研内核» card) — a CONSTANT svg from icons.js; none for a row without one. Kept
  *  out of openBuildDialog: test-record-clear-census reads that body in one 6000-character span (its toast sits near the end). */
 const iconOf = (r) => { if (!r.icon || !UI_ICONS[r.icon]) return []; const ic = el('span', 'bbuild-icon'); ic.innerHTML = UI_ICONS[r.icon]; return [ic]; };

@@ -278,6 +278,30 @@ function missingNotice({ label = 'a profile', choice = null, code = null, engine
     detail: `The profile "${label}" is set to run ${what}, and it is not there any more, so its browser did not start (VibeSpace never switches it to another build by itself). Open the Agent browser panel and choose Change build… on "${label}" to pick another build or the default one — or install ${what} again, and the next command starts it.`,
   };
 }
+/** Row B-e523: A CONVERSATION's OWN BROWSER THAT CANNOT START — its engine's plugin is off, or its program cannot be had. A named profile's words send to Change build…,
+ *  which such a browser does not have: these name the press that it has. `task` = the conversation's name; keys the client says in its language (the item's `i18n`). */
+const OWN_NOTICE_WORDS = Object.freeze({
+  off: 'The temporary browser of "{task}" cannot start: {plugin} is off on this computer',
+  gone: 'The temporary browser of "{task}" cannot start: {plugin} has no program on this computer',
+  broken: 'The temporary browser of "{task}" cannot start: {plugin} cannot be run on this computer',
+  detail: 'VibeSpace never switches it to Chrome by itself. In the Agent browser panel its row, «Temporary browser · {task}», has the press «Use Chrome…». Or put {plugin} right in ⚙ → Plugins: then the next command starts it.',
+});
+const ownCannotOf = (code) => (code === 'browser_engine_missing' ? 'off' : code === 'browser_engine_kernel_missing' ? 'gone' : 'broken');
+function ownMissingNotice({ label = '', name = '', code = null } = {}) {
+  const clean = (x) => String(x || '').replace(/[\0-\x1f\x7f]/g, ' ').slice(0, 80), params = { task: clean(label).replace(/^\(ephemeral\)\s*/, ''), plugin: clean(name) }, key = OWN_NOTICE_WORDS[ownCannotOf(code)];
+  return { text: fillKey(key, params), detail: fillKey(OWN_NOTICE_WORDS.detail, params), i18n: { text: { key, params }, detail: [{ key: OWN_NOTICE_WORDS.detail, params }] } };
+}
+/** …AND ONTO WHICH ENGINE IT MAY GO. `written`: has a browser ever written in its folder (then it may hold sign-ins: nobody here can tell one from any other cookie) →
+ *   { is: 'free' }     nothing there that could be lost
+ *   { is: 'keeps' }    the version ladder (§7.4) lets the engine open it: sign-ins and tabs stay. `oneWay`: the engine before it is older, and cannot open them again after that
+ *   { is: 'older' }    the engine is older than the one that wrote there: only an emptied folder can go
+ *   { is: 'unknown' }  one of the two versions is not known: a person says it
+ *  with `wrote` (the major that last wrote there) and `major` (the engine's), null where not known. */
+function ownMoveVerdict({ written = false, recordedMajor = null, dirMajor = null, major = null } = {}) {
+  if (!written) return { is: 'free', wrote: null, major };
+  const l = SW.versionLadder({ targetMajor: major, recordedMajor, dirMajor }), wrote = l.wrote == null ? null : l.wrote;
+  return l.ok ? { is: 'keeps', wrote, major, oneWay: major > wrote } : { is: l.code === 'downgrade_refused' ? 'older' : 'unknown', wrote, major };
+}
 /** The listing as an agent / a remote answer carries it (no `fs` handles, plain JSON). */
 function buildsView(l) {
   if (!l || l.ok === false) return l ? { ok: false, code: l.code, error: l.error } : null;
@@ -447,7 +471,7 @@ function versionSays(out, version) {
   return { ok: !!m && m[1] === String(version), says: m ? m[1] : null };
 }
 
-module.exports = { buildWords, missingNotice, PROGRAM_NOTICE_WORDS, PROGRAM_WHY_WORDS, LIVE_KERNEL_WORDS, liveKernelNotice, BUILDS_REL, BUILD_DIR_RE, BUILDS_MAX, BUILD_CODES, parseBuildDir, compareVersions, buildExecutable, fileFact, listBuilds, normalizeBrowserChoice, sameChoice, browserChoiceVerdict, runningBuildOf, choiceView, agentChoiceView, agentMissingView, buildsView,
+module.exports = { buildWords, missingNotice, OWN_NOTICE_WORDS, ownCannotOf, ownMissingNotice, ownMoveVerdict, PROGRAM_NOTICE_WORDS, PROGRAM_WHY_WORDS, LIVE_KERNEL_WORDS, liveKernelNotice, BUILDS_REL, BUILD_DIR_RE, BUILDS_MAX, BUILD_CODES, parseBuildDir, compareVersions, buildExecutable, fileFact, listBuilds, normalizeBrowserChoice, sameChoice, browserChoiceVerdict, runningBuildOf, choiceView, agentChoiceView, agentMissingView, buildsView,
   // lane chrome-builds-download (design 004)
   CFT_CHANNELS, DOWNLOAD_PLATFORM, DISK_FACTOR, WITNESS_FILE, VERSION_RE, downloadUrlVerdict, parseLastKnownGood, parseKnownGood, majorsOf, buildCompatVerdict, downloadPlan, removingVersionOf, parseZipListing, zipShapeVerdict, versionSays,
   downloadHardRows }; // lane engine-distribution: the two hard rows, shared with a browser engine's kernel download
