@@ -655,14 +655,14 @@ function claimOwedFirst(req, res, route, s, id) {
 function turnSig(s, g) {
   const mark = s._sigStale && Object.prototype.hasOwnProperty.call(s._sigStale, g.id) ? s._sigStale[g.id] : null;
   const f = typeof tasks.signatureFact === 'function' ? tasks.signatureFact(g, { after: mark }) : { sig: tasks.contextSignature(g), stale: false };
-  const held = (s._ctxSig || {})[g.id], owes = (x) => (typeof tasks.keepOwed === 'function' ? tasks.keepOwed(held, x) : x);   // (what is owed of a path nobody can ask stays owed)
+  const held = (s._ctxSig || {})[g.id], owes = (x, by) => (typeof tasks.keepOwed === 'function' ? tasks.keepOwed(g, held, x, by.answered) : x);   // (what is owed of a path that was not read stays owed)
   if (f.stale && mark != null) {
     const l = { ...tasks.lateFact(g, { after: mark, held, snap: (s._groupSnap || {})[g.id] }), waited: true };
-    return l.late && SEEN.isSigDigest(held) ? { ...l, sig: held } : { ...l, sig: owes(l.sig), whole: owes(l.whole) };   // (a mark a restart gave back says nothing folder by folder: it stands until the whole read lands)
+    return l.late && SEEN.isSigDigest(held) ? { ...l, sig: held } : { ...l, sig: owes(l.sig, l), whole: owes(l.whole, l) };   // (a mark a restart gave back says nothing folder by folder: it stands until the whole read lands)
   }
   if (f.stale) { s._sigStale = s._sigStale || {}; s._sigStale[g.id] = typeof tasks.sigGen === 'function' ? tasks.sigGen() : 0; }
   else if (mark != null) { delete s._sigStale[g.id]; if (!Object.keys(s._sigStale).length) s._sigStale = null; }
-  const sig = owes(f.sig); return { ...f, sig, whole: sig, waited: mark != null };
+  const sig = owes(f.sig, f); return { ...f, sig, whole: sig, waited: mark != null };
 }
 /** 主开发 r18286: A LIST THAT WAS OWED AND IS NOT WHOLE IN THE TEXT THAT GOES OUT (`lists`: { mark, path, text }) stays owed, and the next turn has it: the lists of several groups can come at once, and
  *  what comes once (new standing instructions, a report of a group) can take the room of one. At the third answer in a row that has room for none of them the mark moves: the text's end says what prints the rest. An answer that tells no such list begins the count anew */
