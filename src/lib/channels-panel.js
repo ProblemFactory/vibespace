@@ -2664,7 +2664,7 @@ export function renderChannelsPanel(app, c) {
     //  row) — a second principal granted access, or the second watcher's cadence, never reached the row until an
     //  unrelated field moved (reproduced: "Access: Alpha" after "Access: [Alpha, Beta]" was saved). The fast census
     //  (test-channels-groups-ui §3) reads every `conv.<field>` the builder and its helpers touch against this list.
-    const sig = JSON.stringify(['r', child, conv.adapterId, conv.id, conv.title, conv.kind, conv.unread, conv.freshness, conv.participants, conv.outbox && conv.outbox.awaiting, conv.peer, conv.lastAt, conv.lastText, conv.lastRecalled, conv.lastWho, rowTime(conv.lastAt), curBadges.get(conv.adapterId) || null, conv.assignment, conv.access, conv.watchers, conv.held]);
+    const sig = JSON.stringify(['r', child, conv.adapterId, conv.id, conv.title, conv.kind, conv.unread, conv.freshness, conv.participants, conv.outbox && conv.outbox.awaiting, conv.peer, conv.lastAt, conv.lastText, conv.lastRecalled, conv.lastWho, rowTime(conv.lastAt), curBadges.get(conv.adapterId) || null, conv.waits, conv.assignment, conv.access, conv.watchers, conv.held]);
     return memoRow(`${child ? 'c' : 'r'}:${conv.adapterId}/${conv.id}`, sig, conv, (cur) => rowBuild(conv, child, cur));
   }
   function rowBuild(conv, child, cur) {
