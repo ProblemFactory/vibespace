@@ -1836,7 +1836,7 @@ function probeUsageForAccountKey(key, opts = {}) {
       if (told.kind !== 'vendor' || (!told.ours && !told.at)) {   // AN OLD ANSWER IS NEVER DATED NOW, and is no evidence of anything: written with its own time, or not at all. The vendor's own answer of now that nobody can place ends here too: it was asked, once
         const old = usageAnswer.writeOldAnswer({ cacheDir: USAGE_CACHE_DIR, key, reading: target ? parsed : null, at: told.at, unsure: told.unsure });
         logControlProbe(s, key, parsed, raw, 'old-answer', { target: target || null, window: win, told, old });
-        return detail(null, { sessionId: s._webuiId || null, target: null, old, stray: told.kind === 'vendor', identityVerified: false, why: usageAnswer.OLD_ANSWER_WHY[old.kind] });
+        return detail(null, { sessionId: s._webuiId || null, target: null, old, identityVerified: false, why: usageAnswer.OLD_ANSWER_WHY[old.kind] });
       }
       if (told.at) { parsed.fetchedAt = told.at; if (parsed.scopedFetchedAt) parsed.scopedFetchedAt = told.at; }   // out of the program's store, true to the minute: dated as stored
       const wrote = !!target && writeUsageCacheForKey(target, parsed, { producer: s._webuiId ? 'ev:' + s._webuiId : null }) && target === key; if (wrote) usageAsks.note(ask, told); // the same process as its stream records (no-5h-window r5)

@@ -27,9 +27,11 @@ const { AccountManager } = require(path.join(REPO, 'src/accounts.js'));
 const realNow = Date.now;
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const at = (ms) => { const d = new Date(ms); return `${MON[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCHours() % 12 || 12}:${String(d.getUTCMinutes()).padStart(2, '0')}${d.getUTCHours() < 12 ? 'am' : 'pm'} (UTC)`; };
+const realTimeout = globalThis.setTimeout, STEP_MS = 150;   // usage-answer.js LOOK_STEP_MS
 /** the maker of a suite's worlds, each with a folder of its own. `name` = that folder's; `quick(on)` = the suite's clock goes ten times as fast
- *  while a press is under way (the look at the store waits up to a second, a turn up to five) */
-export const worldsOf = ({ name, quick }) => {
+ *  while a press is under way (the look at the store waits up to a second, a turn up to five), and the steps of those two waits with it */
+export const worldsOf = ({ name, quick: clock }) => {
+  const quick = (on) => { globalThis.setTimeout = on ? (fn, ms, ...a) => realTimeout(fn, ms === STEP_MS ? ms / 10 : ms, ...a) : realTimeout; clock(on); };
   let worlds = 0;
   return ({ engine = 'src/server/usage-pool-engine.js', routes = 'src/usage-routes.js', before = null } = {}) => {
     const root = scratchDir(`${name}-${++worlds}`), dataDir = path.join(root, 'data'), cacheDir = path.join(dataDir, 'usage-cache'), home = path.join(root, 'home');
@@ -39,7 +41,7 @@ export const worldsOf = ({ name, quick }) => {
     const am = new AccountManager({ dataDir }), app = { routes: {}, get() { }, post(p, fn) { this.routes[p] = fn; }, put() { }, delete() { }, use() { }, locals: {} }, sessions = new Map();
     const eng = require(engine.startsWith('/') ? engine : path.join(REPO, engine)).create({ app, rootDir: root, USAGE_CACHE_DIR: cacheDir, activeSessions: sessions, wss: { clients: new Set() }, WS_OPEN: 1, broadcastToSession() { }, serverNotice() { },
       serverSetting() { return undefined; }, getAccounts() { return am; }, getHosts() { return null; }, getUsageHistory() { return null; }, recordUsageAttribution() { }, adapterRegistry: { get() { return null; } }, getAutoResume: () => null, getQuotaProbe: () => null });
-    const w = { root, cacheDir, am, eng, app, sessions, chats: 0, asked: [], reply: null };
+    const w = { root, cacheDir, am, eng, app, sessions, chats: 0, asked: [], reply: null, waiting: [] };
     w.setStore = (s) => fs.writeFileSync(path.join(home, '.claude.json'), JSON.stringify({ oauthAccount: {}, ...(s ? { cachedUsageUtilization: { fetchedAtMs: s.at, utilization: s.utilization } } : {}) }));
     w.setStore(null);
     /** there is no settings file where the hub looks (its program runs with another home) */
@@ -76,11 +78,13 @@ export const worldsOf = ({ name, quick }) => {
       w.chats++; w.asked.push(id); if (w.onAsk) w.onAsk(id); const over = () => { eng._vsuPending.delete(req.request_id); clearTimeout(pend.timer); };
       if (silent) { setTimeout(() => { over(); pend.expire(); }, silent === true ? 800 : silent); return; }
       const answer = () => { over(); pend.raw = { rate_limits: w.reply }; pend.resolve(ClaudeCodeAdapter.parseGetUsageResponse(pend.raw)); };
-      if (w.hold) w.held = answer; else answer(); } } }; sessions.set(id, s); return s; };
+      if (w.hold) { w.held = answer; w.waiting.push(answer); } else answer(); } } }; sessions.set(id, s); return s; };
+    /** every reply held back (`w.hold`) is given now */
+    w.release = () => { w.hold = false; for (const f of w.waiting.splice(0)) f(); };
     const ask = (account, more = {}) => new Promise((resolve) => { let http = 200; app.routes['/api/usage/refresh']({ body: { account, ...more }, headers: {} }, { status(n) { http = n; return this; }, json: (b) => resolve(http === 200 ? b : { ...b, http }) }); });
     w.press = async (account, more = {}, fast = true) => { process.env.HOME = home; quick(fast); try { return await ask(account, more); } finally { quick(false); } };
     /** «refresh all»: the rows pressed one and a half seconds apart (the page's own pace), and all their answers */
-    w.all = async (keys) => { process.env.HOME = home; quick(true); try { return await Promise.all(keys.map(async (k, i) => { await new Promise((r) => setTimeout(r, i * 150)); return ask(k); })); } finally { quick(false); } };
+    w.all = async (keys) => { process.env.HOME = home; quick(true); try { return await Promise.all(keys.map(async (k, i) => { await new Promise((r) => realTimeout(r, i * 150)); return ask(k); })); } finally { quick(false); } };
     w.file = (key) => usageWrite.readCacheObject(cacheDir, key);
     /** another row's chat got no reply a moment ago (the ledger's own word for it, without the eight seconds); `w.freed()` = its minute is over */
     w.lostAsk = () => { process.env.HOME = home; const l = app.locals.usageAsks, a = l.begin('a-neighbour'); l.lost(a); w.freed = () => l.ended(a); };
