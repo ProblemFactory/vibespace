@@ -3086,6 +3086,7 @@ class ChatRenderers {
         this.ws.send({ type: 'permission-response', sessionId: this.sessionId, requestId: msg.permission.requestId, approved, optionId: o?.optionId || null, toolInput: msg.permission.input, permissionUpdates: approved && /always/.test(o.kind || '') ? [{ kind: o.kind }] : undefined });
         msg.permission.resolved = approved ? 'allowed' : 'denied';
         msg.permission.selectedOptionId = o?.optionId || null;
+        if (msg.permission.skipped) msg.status = 'complete';   // a tool that was skipped never ran: its card is over with the answer. The hub says so behind it; until then the fold of the cards would say «running…»
         this.renderPermissionOverlay(el, msg, opts);
         if (approved) this._onPermissionResolve('allowed');
       });
