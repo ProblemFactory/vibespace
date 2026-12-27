@@ -734,6 +734,7 @@ class App {
       try { this.refreshAccounts?.(); } catch { }   // B-ee0a (its delta read): an accounts push missed while away — the list's word decides whether the tails are asked again
       try { this.settings?.refetch?.(); } catch {}
       try { this._loadSettingHolds?.(); } catch {} // lane setting-doors pick 2: the holds are a broadcast-only mirror too
+      try { this.refreshBrowserProfiles?.(); } catch {} // row B-e523: the browsers' digest too (what each conversation's browser runs, how it stands to the default)
       refreshStoreHolds();   // B-225b R7: a hold said — or lifted — while this page was away (its word never arrives)
       refreshHeldLists().catch(() => { });   // B-f276 unit B (r3212 must 1): the held lists re-read at every reconnect — a lift's one broadcast may have gone out while this page was away
       // user-state too (2.223.4 — the userW names/stars/archives blackout):

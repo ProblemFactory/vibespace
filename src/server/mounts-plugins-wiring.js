@@ -1330,7 +1330,7 @@ let engineDistribution = null;
 const pluginLoader = require('./plugin-loader.js').create({
   rootDir, app, hostVersion, agentEnv, log: console, instanceUrl,
   integrations: () => integrations, fleetEngine: fleetEngineFact, fleetStatus: () => (engineDistribution ? engineDistribution.fleetView() : null),
-  broadcast: (m) => bcastAll(m),
+  broadcast: (m) => { bcastAll(m); if (m && m.type === 'plugins-manifests-updated') { try { browserKeeper?.noteEngines(); } catch { /* the keeper is not there yet */ } } },   // row B-e523: an engine's plugin turned on or off is told on every conversation's row
   telemetry: (ev) => { try { getTelemetry?.()?.record(ev); } catch { } },
   agentAuth: (req) => {
     const tok = agentTokenOf(req, { body: false }).trim();

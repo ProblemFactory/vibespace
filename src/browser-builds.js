@@ -284,7 +284,7 @@ const OWN_NOTICE_WORDS = Object.freeze({
   off: 'The temporary browser of "{task}" cannot start: {plugin} is off on this computer',
   gone: 'The temporary browser of "{task}" cannot start: {plugin} has no program on this computer',
   broken: 'The temporary browser of "{task}" cannot start: {plugin} cannot be run on this computer',
-  detail: 'VibeSpace never switches it to Chrome by itself. In the Agent browser panel its row, «Temporary browser · {task}», has the press «Use Chrome…». Or put {plugin} right in ⚙ → Plugins: then the next command starts it.',
+  detail: 'In the Agent browser panel its row, «Temporary browser · {task}», has the button «Use Chrome…». Or put {plugin} right in ⚙ → Plugins: then the next command starts it.',
 });
 const ownCannotOf = (code) => (code === 'browser_engine_missing' ? 'off' : code === 'browser_engine_kernel_missing' ? 'gone' : 'broken');
 function ownMissingNotice({ label = '', name = '', code = null } = {}) {
@@ -316,9 +316,9 @@ const ownMovedText = ({ from, to, emptied = false } = {}) => `your browser runs 
  *  { is: 'older' }  …and that engine is older than what last wrote there: only an emptied folder can go */
 function ownNextVerdict({ asked = false, back = false, differs = false, chosen = false, holds = false, wrote = null, major = null } = {}) {
   if (asked) return 'asked';
-  if (back) return 'back';
-  if (!differs || chosen) return null;
-  return !holds ? 'moves' : Number.isInteger(wrote) && Number.isInteger(major) && major < wrote ? 'older' : 'stays';
+  if (!back && (!differs || chosen)) return null;
+  const older = holds && Number.isInteger(wrote) && Number.isInteger(major) && major < wrote;   // (said first: too old by now is why it has the one before again)
+  return older ? 'older' : back ? 'back' : holds ? 'stays' : 'moves';
 }
 /** The listing as an agent / a remote answer carries it (no `fs` handles, plain JSON). */
 function buildsView(l) {

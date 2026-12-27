@@ -20390,10 +20390,10 @@ export default {
   "Read from {host} at {time}. What happens there after that, a /clear too, is not seen from here.": "这是 {time} 从 {host} 读来的。之后那边发生的事，包括 /clear，这里看不到。",
   "These cards come from {host} some seconds later. You write in the terminal.": "这些卡片来自 {host}，会晚几秒。要写内容，请到终端里写。",
   "These cards follow the conversation. You write in the terminal.": "卡片会跟着对话更新。要写内容，请到终端里写。",
-  "The temporary browser of \"{task}\" cannot start: {plugin} is off on this computer": "“{task}”的临时浏览器无法启动：{plugin} 在这台电脑上没有开启",   // row B-e523, a conversation's own browser and its engine
-  "The temporary browser of \"{task}\" cannot start: {plugin} has no program on this computer": "“{task}”的临时浏览器无法启动：{plugin} 在这台电脑上没有可运行的程序",
-  "The temporary browser of \"{task}\" cannot start: {plugin} cannot be run on this computer": "“{task}”的临时浏览器无法启动：{plugin} 在这台电脑上无法运行",
-  "VibeSpace never switches it to Chrome by itself. In the Agent browser panel its row, «Temporary browser · {task}», has the press «Use Chrome…». Or put {plugin} right in ⚙ → Plugins: then the next command starts it.": "VibeSpace 不会自行把它换成 Chrome。在“Agent 浏览器”面板里，“临时浏览器 · {task}”这一行有“改用 Chrome…”按钮。也可以在 ⚙ → 插件 里把 {plugin} 恢复正常，之后的下一条命令就会启动它。",
+  'The temporary browser of "{task}" cannot start: {plugin} is off on this computer': "“{task}”的临时浏览器无法启动：{plugin} 在这台电脑上没有开启",   // row B-e523, a conversation's own browser and its engine
+  'The temporary browser of "{task}" cannot start: {plugin} has no program on this computer': "“{task}”的临时浏览器无法启动：{plugin} 在这台电脑上没有可运行的程序",
+  'The temporary browser of "{task}" cannot start: {plugin} cannot be run on this computer': "“{task}”的临时浏览器无法启动：{plugin} 在这台电脑上无法运行",
+  "In the Agent browser panel its row, «Temporary browser · {task}», has the button «Use Chrome…». Or put {plugin} right in ⚙ → Plugins: then the next command starts it.": "在“Agent 浏览器”面板里，“临时浏览器 · {task}”这一行有“改用 Chrome…”按钮。也可以在 ⚙ → 插件 里把 {plugin} 恢复正常，之后的下一条命令就会启动它。",
   "{engine} is off on this computer, so this browser cannot start": "{engine} 在这台电脑上没有开启，所以这个浏览器无法启动",
   "{engine} has no program on this computer, so this browser cannot start": "{engine} 在这台电脑上没有可运行的程序，所以这个浏览器无法启动",
   "{engine} cannot be run on this computer, so this browser cannot start": "{engine} 在这台电脑上无法运行，所以这个浏览器无法启动",
@@ -20409,7 +20409,6 @@ export default {
   "Use {engine}": "改用 {engine}",
   "Use {engine}…": "改用 {engine}…",
   "This browser is running. Stop it first, then press again.": "这个浏览器正在运行。请先停止它，再按一次。",
-  "This browser was changed meanwhile. Look at its row again.": "这个浏览器刚才已有变化，请重新查看这一行。",
   "The folder of this browser did not answer. Try again in a moment.": "这个浏览器的文件夹没有响应，请稍后再试。",
   "Could not change the browser": "无法更换浏览器",
   "{name} runs {engine} from its next start.": "{name} 下次启动时会使用 {engine}。",
@@ -20437,4 +20436,10 @@ export default {
   "From the next start of each browser. Their sign-ins and tabs stay; a site may ask you to sign in once more.": "从每个浏览器下次启动开始。登录和标签页都会保留；有的网站可能会让你再登录一次。",
   "An older engine cannot open them again after that.": "之后较旧的内核就打不开它们了。",
   "Older conversations that run {engine} from their next start: {n}.": "下次启动改用 {engine} 的较早对话：{n} 个。",
+  "Ran last: {engine} {version}": "上次运行的是：{engine} {version}",
+  "Ran last: {engine}": "上次运行的是：{engine}",
+  "New browsers use {engine}; this one keeps its engine": "新浏览器使用 {engine}，这个保持不变",
+  "This browser is not there any more. Look at the panel again.": "这个浏览器已经不在了，请重新查看面板。",
+  "The default engine was changed meanwhile. Look at the setting again.": "默认内核刚才已有变化，请重新查看这项设置。",
+  "This browser has that engine already.": "这个浏览器已经在使用这个内核了。",
 };

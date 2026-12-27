@@ -544,7 +544,9 @@ const I_RECV = {
   'src/lib/browser-live-window.js|dw': ['words', 'a PURE outcome\'s sentence (browser-switcher-model)'],
   'src/lib/browser-live-window.js|st.target': ['browser profile', 'the shown browser\'s profile label (B-53df: the Restart refusal\'s words name it)'],
   'src/lib/browser-live-window.js|sw': ['words', 'a PURE step\'s sentence (browser-new-profile-model machineStepWords: a paired machine with no browser — the machine\'s id + its one command; lane remote-profile-start)'],
-  'src/lib/browser-profile-picker.js|r.pin': ['browser profile', 'a profile label'], 'src/lib/browser-build-dialog.js|view': ['browser profile', 'a profile label (Change build…, lane browser-admin)'],   'src/server/jobs-wiring.js|e': ['error', 'the For you store\'s refusal (lane job-notify-user r2: its code and its open COUNT — a number, never an item\'s text)'], 'src/lib/browser-switcher.js|w': ['words', 'a PURE outcome\'s sentence'],
+  'src/lib/browser-profile-picker.js|r.pin': ['browser profile', 'a profile label'], 'src/lib/browser-build-dialog.js|view': ['browser profile', 'a profile label (Change build…, lane browser-admin)'],
+  'src/lib/browser-build-dialog.js|r': ['browser profile', 'row B-e523: the label of a conversation\'s own browser, and an engine\'s name'], 'src/lib/browser-build-dialog.js|r.to': ['plugin', 'row B-e523: a browser engine\'s name (its plugin\'s label, or Chrome)'],
+    'src/server/jobs-wiring.js|e': ['error', 'the For you store\'s refusal (lane job-notify-user r2: its code and its open COUNT — a number, never an item\'s text)'], 'src/lib/browser-switcher.js|w': ['words', 'a PURE outcome\'s sentence'],
   // lane owner-press-attended: the refused hand-over's toast (PURE stash-summary handOverRefusalWords — the route's code + the
   // 429 body's account name, cap and next free slot, never a notice's words); the handback verdict's `reason` is a spend
   // reason CODE (browser-handback | browser-handback-idle), compared, never shown

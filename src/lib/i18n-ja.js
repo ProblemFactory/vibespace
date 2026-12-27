@@ -20389,10 +20389,10 @@ export default {
   "Read from {host} at {time}. What happens there after that, a /clear too, is not seen from here.": "{time} に {host} から読み取った内容です。その後の出来事は、/clear も含めて、ここからは見えません。",
   "These cards come from {host} some seconds later. You write in the terminal.": "このカードは {host} から数秒遅れて届きます。入力はターミナルで行います。",
   "These cards follow the conversation. You write in the terminal.": "カードは会話に合わせて更新されます。入力はターミナルで行います。",
-  "The temporary browser of \"{task}\" cannot start: {plugin} is off on this computer": "「{task}」の一時ブラウザを起動できません：{plugin} がこのコンピューターで有効になっていません",   // row B-e523, a conversation's own browser and its engine
-  "The temporary browser of \"{task}\" cannot start: {plugin} has no program on this computer": "「{task}」の一時ブラウザを起動できません：{plugin} のプログラムがこのコンピューターにありません",
-  "The temporary browser of \"{task}\" cannot start: {plugin} cannot be run on this computer": "「{task}」の一時ブラウザを起動できません：{plugin} をこのコンピューターで実行できません",
-  "VibeSpace never switches it to Chrome by itself. In the Agent browser panel its row, «Temporary browser · {task}», has the press «Use Chrome…». Or put {plugin} right in ⚙ → Plugins: then the next command starts it.": "VibeSpace が自動で Chrome に切り替えることはありません。「エージェントブラウザ」パネルの「一時ブラウザ · {task}」の行に「Chrome を使う…」があります。または ⚙ → プラグイン で {plugin} を使える状態に戻すと、次のコマンドで起動します。",
+  'The temporary browser of "{task}" cannot start: {plugin} is off on this computer': "「{task}」の一時ブラウザを起動できません：{plugin} がこのコンピューターで有効になっていません",   // row B-e523, a conversation's own browser and its engine
+  'The temporary browser of "{task}" cannot start: {plugin} has no program on this computer': "「{task}」の一時ブラウザを起動できません：{plugin} のプログラムがこのコンピューターにありません",
+  'The temporary browser of "{task}" cannot start: {plugin} cannot be run on this computer': "「{task}」の一時ブラウザを起動できません：{plugin} をこのコンピューターで実行できません",
+  "In the Agent browser panel its row, «Temporary browser · {task}», has the button «Use Chrome…». Or put {plugin} right in ⚙ → Plugins: then the next command starts it.": "「エージェントブラウザ」パネルの「一時ブラウザ · {task}」の行に「Chrome を使う…」があります。または ⚙ → プラグイン で {plugin} を使える状態に戻すと、次のコマンドで起動します。",
   "{engine} is off on this computer, so this browser cannot start": "{engine} がこのコンピューターで有効になっていないため、このブラウザは起動できません",
   "{engine} has no program on this computer, so this browser cannot start": "{engine} のプログラムがこのコンピューターにないため、このブラウザは起動できません",
   "{engine} cannot be run on this computer, so this browser cannot start": "{engine} をこのコンピューターで実行できないため、このブラウザは起動できません",
@@ -20408,7 +20408,6 @@ export default {
   "Use {engine}": "{engine} を使う",
   "Use {engine}…": "{engine} を使う…",
   "This browser is running. Stop it first, then press again.": "このブラウザは実行中です。先に停止してから、もう一度押してください。",
-  "This browser was changed meanwhile. Look at its row again.": "このブラウザはその間に変わりました。行をもう一度確認してください。",
   "The folder of this browser did not answer. Try again in a moment.": "このブラウザのフォルダーが応答しませんでした。少ししてからもう一度お試しください。",
   "Could not change the browser": "ブラウザを変更できませんでした",
   "{name} runs {engine} from its next start.": "{name} は次の起動から {engine} で動きます。",
@@ -20436,4 +20435,10 @@ export default {
   "From the next start of each browser. Their sign-ins and tabs stay; a site may ask you to sign in once more.": "各ブラウザの次の起動からです。ログインとタブは残ります。サイトによってはもう一度ログインが必要になることがあります。",
   "An older engine cannot open them again after that.": "その後、古いエンジンでは開けなくなります。",
   "Older conversations that run {engine} from their next start: {n}.": "次の起動から {engine} になる以前の会話：{n} 件。",
+  "Ran last: {engine} {version}": "前回の実行：{engine} {version}",
+  "Ran last: {engine}": "前回の実行：{engine}",
+  "New browsers use {engine}; this one keeps its engine": "新しいブラウザは {engine} を使います。このブラウザは今のままです",
+  "This browser is not there any more. Look at the panel again.": "このブラウザはもうありません。パネルをもう一度確認してください。",
+  "The default engine was changed meanwhile. Look at the setting again.": "既定のエンジンがその間に変わりました。設定をもう一度確認してください。",
+  "This browser has that engine already.": "このブラウザはすでにそのエンジンです。",
 };

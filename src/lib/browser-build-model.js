@@ -477,12 +477,14 @@ export function ownCannotWords(c, t) {
 }
 /** An engine as a bar and a row name it: its own name and the version that runs, short («Chrome 153»); '' = nothing known */
 export function engineShort(e) { return [e && e.name, e && e.version ? String(e.version).split('.')[0] : ''].filter(Boolean).map(String).join(' '); }
-/** …whole, for the hover. `own`: a conversation's own browser (its row's `next`), which says how it stands to the default too; a saved profile is told by Change build… */
-export function engineTip(e, { own = null, defaultEngine = null } = {}, t) {
+/** …whole, for the hover: what runs, or ran last (`live`, `ran`: neither, nothing is claimed). `own`: a conversation's own browser (its row's `next`), which says how it stands to the default too; a saved profile is
+ *  told by Change build… `defaultEngine.name` null = the default cannot run here: nothing is said of it */
+export function engineTip(e, { own = null, live = true, ran = true, defaultEngine = null } = {}, t) {
   if (!e || !e.name) return '';
-  const run = e.version ? t(i18nKey('Running: {engine} {version}'), { engine: e.name, version: e.version }) : t(i18nKey('Running: {engine}'), { engine: e.name });
-  if (!own || !defaultEngine || !defaultEngine.name) return run;
-  return run + ' · ' + (own.next && own.next.is === 'asked' ? ownNextWords(own.next, t) : defaultEngine.name === e.name ? t(i18nKey('Your default for new browsers')) : t(i18nKey('New browsers use {engine}; this one keeps its engine (Agent browser panel)'), { engine: defaultEngine.name }));
+  const p = { engine: e.name, version: e.version }, is = !live && !ran ? '' : e.version ? (live ? t(i18nKey('Running: {engine} {version}'), p) : t(i18nKey('Ran last: {engine} {version}'), p)) : live ? t(i18nKey('Running: {engine}'), p) : t(i18nKey('Ran last: {engine}'), p);
+  if (!own || !defaultEngine || !defaultEngine.name) return is;
+  const next = own.next && own.next.is, engine = defaultEngine.name;
+  return [is, next === 'asked' || next === 'moves' ? ownNextWords(own.next, t) : next ? t(i18nKey('New browsers use {engine}; this one keeps its engine (Agent browser panel)'), { engine }) : engine === e.name ? t(i18nKey('Your default for new browsers')) : t(i18nKey('New browsers use {engine}; this one keeps its engine'), { engine })].filter(Boolean).join(' · ');
 }
 /** Where a conversation's own browser stands to the default (the hub's `next`, src/browser-builds.js ownNextVerdict), on its row; '' = nothing to say */
 export function ownNextWords(n, t) {
@@ -525,7 +527,9 @@ export function ownEngineQuestion(v, t) {
 export function ownEngineRefusal(e, t) {
   switch (String((e && e.code) || '')) {
     case 'own_engine_running': case 'kept_live': return t(i18nKey('This browser is running. Stop it first, then press again.'));
-    case 'own_engine_moved': return t(i18nKey('This browser was changed meanwhile. Look at its row again.'));
+    case 'own_engine_moved': case 'not-found': return t(i18nKey('This browser is not there any more. Look at the panel again.'));
+    case 'default_engine_moved': return t(i18nKey('The default engine was changed meanwhile. Look at the setting again.'));
+    case 'build_noop': return t(i18nKey('This browser has that engine already.'));
     case 'kept_unconfirmed': return t(i18nKey('The folder of this browser did not answer. Try again in a moment.'));
     default: return buildRefusalWords(e, t);
   }

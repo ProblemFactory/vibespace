@@ -17,7 +17,7 @@ import { checker } from './lib/check.mjs';
 const require = createRequire(import.meta.url), Ff = require('../src/browser-facts.js'), BB = require('../src/browser-builds.js'), { WebSocket } = require('ws');
 const { ok, report } = checker();
 const skip = (why) => { console.log(`SKIPPED: ${why} — nothing judged (what the engine says of itself is a box row with the driver and the kernel)`); process.exit(0); };
-const KERNEL = String(process.env.VIBESPACE_FOCUS_PIN_KERNEL || '');
+const KERNEL_ENV = 'VIBESPACE_FOCUS_PIN_KERNEL', KERNEL = String(process.env[KERNEL_ENV] || '');
 if (!path.isAbsolute(KERNEL)) skip('no absolute kernel path is handed');
 try { if (!fs.statSync(KERNEL).isFile()) throw new Error('no file'); fs.accessSync(KERNEL, fs.constants.X_OK); } catch { skip('the kernel path is not a regular executable file'); }
 

@@ -22,6 +22,7 @@ export async function openOwnEngine(profileId, engine, { onDone = null } = {}) {
   const refused = (r) => { showToast(t('{what} — {reason}', { what: t('Could not change the browser'), reason: ownEngineRefusal(r, t) || (r && r.error) || t('server unreachable') }), { type: 'error', duration: 9000 }); if (onDone) onDone(); return null; };
   const v = await fetchJson(`${url}?engine=${encodeURIComponent(engine)}`);
   if (!v || v.error) return refused(v);
+  if (v.is === 'older' && v.live) return refused({ code: 'own_engine_running' });   // it goes only emptied, and only while it stands still: said before the question, not after its yes
   const { send, ...ask } = ownEngineQuestion(v, t);
   if (!(await showConfirmDialog({ ...ask, cancelDefault: ask.danger === true }))) return null;
   const r = await fetchJson(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ engine, ...send }) });
@@ -32,7 +33,7 @@ export async function openOwnEngine(profileId, engine, { onDone = null } = {}) {
 }
 /** …and for every older conversation at once: the line under the setting «Default browser engine», drawn into `box` from the digest and again with each broadcast of it, while the box stands in the page */
 export function drawOwnEngines(app, box) {
-  const paint = () => { const l = ownEnginesLine(app && app._browserProfiles, t); box.replaceChildren(); box.style.display = l ? '' : 'none'; if (!l) return; box.append(el('span', 'settings-engine-older-words', l.words)); if (l.press) { const b = el('button', 'file-tool-btn settings-engine-older-go', l.press); b.type = 'button'; b.onclick = async () => { b.disabled = true; try { await openOwnEngines(); } finally { if (box.isConnected) paint(); } }; box.append(b); } };
+  const paint = () => { const l = ownEnginesLine(app && app._browserProfiles, t); box.replaceChildren(); box.style.display = l ? '' : 'none'; if (!l) return; box.append(el('span', 'settings-engine-older-words', l.words)); if (l.press) { const b = el('button', 'settings-link-btn settings-engine-older-go', l.press); b.type = 'button'; b.onclick = async () => { b.disabled = true; try { await openOwnEngines(); } finally { if (box.isConnected) paint(); } }; box.append(b); } };
   const onGlobal = (m) => { if (!box.isConnected) { app.ws.offGlobal?.(onGlobal); return; } if (m && m.type === 'browser-profiles-updated') paint(); };
   paint(); app?.ws?.onGlobal?.(onGlobal);
 }

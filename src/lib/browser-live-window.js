@@ -2250,7 +2250,7 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
     if (backendLabelEl.textContent !== label) backendLabelEl.textContent = label;
     // lane browser-admin 2a: the build the browser itself REPORTS rides the pill's tooltip (a pill carries no version — the
     // switch dialog's word law); the Agent browser panel row prints it
-    { const rb = pid && digest.browsers && digest.browsers[pid] && digest.browsers[pid].runningBuild ? digest.browsers[pid].engine : null; const tip = own ? engineTip(own.engine, { own, defaultEngine: digest.defaultEngine }, t) : engineTip(rb, {}, t); for (const n of [backendBtn, backendLabelEl]) if ((n.dataset.buildTip || '') !== tip) { n.dataset.buildTip = tip; n.title = [n.dataset.baseTitle || '', tip].filter(Boolean).join(' · '); } }
+    { const rb = pid && digest.browsers && digest.browsers[pid] && digest.browsers[pid].runningBuild ? digest.browsers[pid].engine : null; const tip = own ? engineTip(own.engine, { own, live: !!own.live, ran: !!own.startedAt, defaultEngine: digest.defaultEngine }, t) : engineTip(rb, {}, t); for (const n of [backendBtn, backendLabelEl]) if ((n.dataset.buildTip || '') !== tip) { n.dataset.buildTip = tip; n.title = [n.dataset.baseTitle || '', tip].filter(Boolean).join(' · '); } }
     const claims = app.browserBlockedFor ? app.browserBlockedFor({ profileId: pid, sessionId }) : [];
     blockedBar.style.display = claims.length ? '' : 'none';
     // rebuilt only when what it says changed — a digest broadcast never re-creates a button under the pointer; an opened

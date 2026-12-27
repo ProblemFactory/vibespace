@@ -795,6 +795,16 @@
   "why": "kernel mark re-judged next answer"
  },
  {
+  "key": "browser-keeper · src/server/browser-keeper.js · create > noteRunning · commit()",
+  "verdict": "none",
+  "why": "browser says its version again"
+ },
+ {
+  "key": "browser-keeper · src/server/browser-keeper.js · create > takeEngineNote · commit()",
+  "verdict": "none",
+  "why": "sentence told twice at worst"
+ },
+ {
   "key": "browser-keeper · src/server/browser-keeper.js · create > removeProfile · sweepDirty = true",
   "verdict": "none",
   "why": "ephemeral re-retired by boot sweep"

@@ -1687,11 +1687,11 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
    *  the digest; never listed as a profile. */
   function ephemerals() {
     ensureLoaded();
-    const d = defaultNow(); return reg.profiles.filter(isEph).map((p) => ephRow(p, d));
+    return reg.profiles.filter(isEph).map(ephRow);
   }
   /** B-7a30: ONE ephemeral profile's row — ephemeralFor(bk) builds only its own (it built all of ephemerals() to find one: a
    *  kept-folder read per ephemeral profile for each lookup, on every active-sessions broadcast). */
-  function ephRow(p, d = defaultNow()) {
+  function ephRow(p) {
       const b = reg.browsers[p.id] || null;
       const l = reg.leases.find((x) => x.profileId === p.id) || null, kept = B.isBrowserKey(p.owner.id) && keptStore() ? keptStore().brief(p.owner.id) : null;
       return { profileId: p.id, label: p.label, browserKey: p.owner.id, child: B.isChildKey(p.owner.id), sessionId: l ? l.sessionId || null : null, leased: !!l, dir: p.dir || null,
@@ -1700,7 +1700,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
         display: b && b.display ? b.display : null, // lane headless-fallback: the launch's display fact (headless instead of a window, and why)
         kept, // lane browser-resume: what its conversation keeps when it stops
         endedEarly: b && b.endedEarly ? { ...b.endedEarly } : null, // B-346d law 2: its daemon ended before its idle timeout (the row's chip says so, never «idled out»)
-        engine: b ? engineFactFor(b) : { name: engineNameFor(p), version: null }, cannot: ownCannot(p), next: ownNext(p, b, kept, d),   // row B-e523: what it runs, or ran last · why that engine cannot run here · where it stands to the default
+        engine: b ? engineFactFor(b, p) : { name: engineNameFor(p), version: null }, cannot: ownCannot(p), next: ownNext(p, b, kept, defaultNow()),   // row B-e523: what it runs, or ran last · why that engine cannot run here · where it stands to the default
         openLeft: b && b.state === 'failed' && b.openLeft && typeof b.openLeft === 'object' ? { ...b.openLeft } : null, // row B-d62d's follow (主开发 r10204, the must): a conversation's own failed start's clause reaches its row
         silent: b && !B.isLiveBrowser(b) && b.silentSince ? { since: Number(b.silentSince) || 0, tries: Number(b.silentTries) || 0 } : null }; // B-346d r9766: THE PRESS IS REAL — its start found its own daemon still that process and silent (the mark it keeps; no table read for the view): the panel's Stop is offered for it
   }
@@ -1739,7 +1739,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
       // P4 second half (§7.4): the backend CHIP per profile, the seat reading
       // per key row in its three states, the agent's blocked CLAIMS and the
       // per-site memory (claims with who made them) — the switcher's inputs
-      defaultEngine: (({ want, to }) => ({ value: want, name: engineNameFor(null, to) }))(defaultNow()),   // row B-e523
+      defaultEngine: (({ want, to, there }) => ({ value: want, name: there ? engineNameFor(null, to) : null /* off, or not here: no engine to name */ }))(defaultNow()),   // row B-e523
       chips: Object.fromEntries(named().map((p) => [p.id, chipFor(p)])),
       // the rebuilt switch dialog (2026-09-27): the chip's FACT unstringified + the backends a switch dialog would
       // draw a card for (SW.switchChoices — no fs read, no key resolve); an empty `choices` ⇒ no entry point offers it
@@ -3625,17 +3625,20 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
   /** What a launch RECORDS it was asked to run (`rec.browserChoice`): the choice, + an engine's version (the probe's fact). */
   const recordedChoice = (p, be) => (p.browser ? { ...BB.choiceView(p.browser), ...(be && be.engine ? { version: be.engine.version, geolocationIsolated: be.engine.geolocationIsolated === true } : {}), ...(be && be.engine && be.engine.tabWatch === true ? { tabWatch: true } : {}), ...(be && be.engine && be.engine.vaultFocusPin === true ? { vaultFocusPin: true } : {}) } : { kind: 'default' });   // B-9584 r3795: what the launched program's probe said of its place (what RUNS) // r4689: + the launch's tabWatch (states AND measures)
   /** Row B-e523: AN ENGINE BY ITS OWN NAME, the engine table's word, never a fixed one of ours. One whose plugin is off is not in the table: what it was called as a browser of `p` last started on it, else its id. */
+  let table = null;   // the engine table walks every plugin: read once for all the rows of a listing
+  const engineTable = () => { if (!table) { try { table = (engs().rows() || []).filter(Boolean); } catch { table = []; } queueMicrotask(() => { table = null; }); } return table; };
   function engineNameFor(p, choice = p && p.browser) {
     const c = BB.normalizeBrowserChoice(choice); if (!c || c.kind !== 'plugin') return 'Chrome';
-    let row = null; try { row = (engs().rows() || []).find((x) => x && x.id === c.id) || null; } catch { row = null; }
+    const row = engineTable().find((x) => x.id === c.id) || null;
     return String((row && row.label) || (p && p.engineName && p.engineName.id === c.id && p.engineName.name) || c.id);
   }
   /** …and WHICH VERSION RUNS, by the browser's own word: a named profile's start asks /json/version; the dialog watch asks each browser `Browser.getVersion` as its socket opens and hands it in here
    *  (`noteRunning`), which is all that says it of a conversation's own. Until it has answered: the version its engine's program was measured with, for the automatic choice none. */
-  function engineFactFor(rec) {
-    const p = profile(rec.profileId); if (!p || !(B.providerRow(p.provider) || {}).buildChoice) return null;
+  function engineFactFor(rec, p = profile(rec.profileId)) {
+    const v = BB.runningBuildOf(rec.cdpBrowser); if (!p) return null;
+    if (!(B.providerRow(p.provider) || {}).buildChoice) return v ? { name: 'Chrome', version: v } : null;   // (a browser reached by its address, a cloud one: what it says of itself)
     const c = rec.browserChoice || { kind: 'default' };
-    return { name: engineNameFor(p, c), version: BB.runningBuildOf(rec.cdpBrowser) || (c.kind === 'default' ? null : BB.versionIn(c.version)) };
+    return { name: engineNameFor(p, c), version: v || (c.kind === 'default' ? null : BB.versionIn(c.version)) };
   }
   function noteRunning(profileId, product) {
     const rec = reg.browsers[String(profileId || '')], p = rec ? profile(rec.profileId) : null, said = String(product || '').slice(0, 80);
@@ -3646,19 +3649,25 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
   /** WHERE A CONVERSATION's OWN BROWSER STANDS TO THE DEFAULT (row B-e523), for its row: BB.ownNextVerdict over what is in memory. `engineOf` = the default's value as its engine was set: while the
    *  default is still that one, another engine is a person's own pick, and stays. One made before that was noted has the engine that was the default then */
   const engineValue = (c) => { const x = BB.normalizeBrowserChoice(c); return x && x.kind === 'plugin' ? 'plugin:' + x.id : 'default'; };
+  let dflt = null;
   function defaultNow() {   // …the default itself, read once for all the rows of a listing: `there` = it can run here, as far as its last probe says
+    if (dflt) return dflt;
+    queueMicrotask(() => { dflt = null; });
     const want = defaultEngineNow().value, to = ENG.choiceOfDefault(want) || { kind: 'default' }, row = to.kind === 'plugin' ? probeKept.get(to.id) : null;
-    let there = to.kind === 'default'; if (!there) { try { there = (engs().rows() || []).some((x) => x && x.id === to.id) && !(row && (row.code || !row.installed || !row.executable)); } catch { there = false; } }
-    return { want, to, there, major: row && !row.code ? ENG.majorOfVersion(row.measuredVersion || row.version) : null };
+    const there = to.kind === 'default' || (engineTable().some((x) => x.id === to.id) && !(row && (row.code || !row.installed || !row.executable)));
+    return dflt = { want, to, there, major: row && !row.code ? ENG.majorOfVersion(row.measuredVersion || row.version) : null };
   }
   function ownNext(p, b, k, { want, to, there, major }) {
     const moved = !!p.engineWas && !(b && Number(b.startedAt) >= p.engineWas.at), wish = p.engineNext ? ENG.choiceOfDefault(p.engineNext.engine) : p.browser;
-    const is = BB.ownNextVerdict({ asked: !!p.engineNext || moved, back: !!p.engineBack && want === p.engineOf, differs: there && !BB.sameChoice(to, p.browser), chosen: want === (p.engineOf || engineValue(p.browser)), holds: !!p.dir && !!k && (k.kind === 'full' || k.kind === 'checking'), wrote: p.lastChromiumMajor || null, major });
+    const is = BB.ownNextVerdict({ asked: !!p.engineNext || moved, back: !!p.engineBack && want === p.engineOf, differs: there && !BB.sameChoice(to, p.browser), chosen: want === (p.engineOf || engineValue(p.browser)), holds: !!k && (k.kind === 'full' || k.kind === 'checking' || p.folderUsed === true || Number.isInteger(p.lastChromiumMajor)) /* (a start that went without its folder leaves it on the disk) */, wrote: p.lastChromiumMajor || null, major });
     return !is ? null : { is, engine: want, name: is === 'asked' ? engineNameFor(p, wish) : is === 'back' ? p.engineBack.name : engineNameFor(p, to), version: is === 'older' ? String(major) : null };
   }
   const ownNextOf = (p) => ownNext(p, reg.browsers[p.id] || null, B.isBrowserKey(p.owner.id) && keptStore() ? keptStore().brief(p.owner.id) : null, defaultNow());
   /** the person's default for new browsers is another one: what the rows say of it is told at once, in every open page */
   function noteSettingsWrite(next, prev) { if ((next || {})['browser.defaultEngine'] !== (prev || {})['browser.defaultEngine']) notify(); }
+  /** …and so is a plugin with an engine that was turned on or off (the loader tells every change of its plugins; most are not an engine's) */
+  let enginesWere = null;
+  function noteEngines() { const is = engineTable().map((x) => `${x.id} ${x.label || ''}`).sort().join('\n'), was = enginesWere; enginesWere = is; if (was !== null && was !== is) notify(); }
   /** the agent hears of a move ONCE, at its first command behind it (the route asks, with the browser that runs) → its sentence, or null */
   function takeEngineNote(profileId) {
     const p = profile(String(profileId || '')), rec = p && reg.browsers[p.id], told = p && p.engineTell;
@@ -3669,8 +3678,9 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
   /** why a conversation's own browser cannot start, for its row (marked at the start that was refused); a program that is on its way here is no missing one */
   function ownCannot(p) {
     if (!p.buildMissing) return null;
-    let why = BB.ownCannotOf(p.buildMissing.code), d = null;
-    if (why === 'gone') { try { d = eds(); if (d && d.kernelFact(p.buildMissing.what).state === 'downloading') why = 'coming'; } catch { /* its record says nothing: it is missing */ } }
+    let why = BB.ownCannotOf(p.buildMissing.code);
+    if (why === 'off' && engineTable().some((x) => x.id === p.buildMissing.what)) return null;   // its plugin is on again: the next command tries it
+    if (why === 'gone') { try { const k = eds().kernelFact(p.buildMissing.what); if (k.state === 'downloading') why = 'coming'; else if (Number(k.installedAt) > Number(p.buildMissing.at)) return null; /* it has come since */ } catch { /* its record says nothing: it is missing */ } }
     return { name: engineNameFor(p), why };
   }
   /** ONE mark + ONE For-you item per (profile, choice) until it is resolved (the build is back, or the user picks another). */
@@ -3678,11 +3688,11 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     const what = c.kind === 'build' ? c.version : c.kind === 'plugin' ? c.id : c.path;
     const had = p.buildMissing && p.buildMissing.what === what;
     if (!had) { p.buildMissing = { what, kind: c.kind, code: v.code, at: now(), filed: false }; commit(); }
-    if (p.buildMissing.filed) return;
+    if (p.buildMissing.filed && !(isEph(p) && !p.buildMissing.noticeId)) return;   // (row B-e523: one filed before it sent to a door that such a browser does not have: told again, once)
     if (!userTodos || typeof userTodos.add !== 'function') { if (!had) log.warn?.(`[browser] ${p.id}: its Chrome build ${what} is missing — ${v.error} (no For-you store is wired, so only this journal says so)`); return; }
     // L1b r2: an OWNER's program refused is said as that (its Program file row), never as a kernel to install — by the engine's source
     const n = isEph(p) ? BB.ownMissingNotice({ label: p.label, name: engineNameFor(p, c), code: v.code }) : BB.missingNotice({ label: p.label, choice: c, code: v.code, engineLabel: engine && engine.label ? engine.label : '', source: engine && engine.source ? engine.source : null, why: engine && engine.userBinary ? engine.userBinary.why : null, launcher: v.launcher || null, rule: v.rule || null, arg: v.arg || null }); // L1b r3: a launcher switch said by its name — r6: every launch rule as itself
-    try { const it = userTodos.add('browser', { origin: 'browser', kind: 'notice', urgency: 'normal', by: 'agent', text: n.text, detail: n.detail, sessionName: 'Agent browser', ...(n.i18n ? { i18n: n.i18n } : {}) }); p.buildMissing.filed = true; if (isEph(p) && it && it.id) p.buildMissing.noticeId = it.id; commit(); }
+    try { const it = userTodos.add('browser', { origin: 'browser', kind: 'notice', urgency: 'normal', by: 'agent', text: n.text, detail: n.detail, sessionName: 'Agent browser', ...(n.i18n ? { i18n: n.i18n } : {}) }); p.buildMissing.filed = true; if (isEph(p)) p.buildMissing.noticeId = String((it && it.id) || 'none'); commit(); }
     catch (e) { log.warn?.(`[browser] ${p.id}: the missing-build notice was not filed (${e && e.message}) — tried again at the next launch`); }
     log.warn?.(`[browser] ${p.id}: its Chrome build ${what} is missing — ${v.error}`);
   }
@@ -3870,6 +3880,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     else {
     if (p.dir && reg.browsers[id]) { const rr = reg.browsers[id]; if (rr.state !== 'failed') rememberDir(p.dir, launchHostsFor(rr, p.dir), { retire: true }); else lineageLedger('retire-skipped-refused', { dir: dirKeyOf(p.dir), id }); }
     }
+    if (isEph(p)) missingOver(p, 'its-conversation-is-gone');   // row B-e523
     const goneRec = reg.profiles.find((x) => x.id === id) || null;
     reg.profiles = reg.profiles.filter((x) => x.id !== id);
     delete reg.browsers[id];
@@ -14048,7 +14059,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     stopRows, managerStop, // lane browsers-stop (majordomo piece 6)
     usageOf: (id) => { const l = live.get(id); return l ? { ...l } : null; }, // 2026-09-25: the Browser panel's memory cell (memBytes + memMetric, over)
     // takeover C3 (design-browser-takeover §5): the managed ephemeral browser + the ceiling's count seam
-    noteRunning, noteSettingsWrite, takeEngineNote,   // row B-e523
+    noteRunning, noteSettingsWrite, noteEngines, takeEngineNote,   // row B-e523
     ensureEphemeral, closeBegins, earlyExitMet, startsAgain: (id) => { asksAgain.add(id); } /* row B-a756: told before a Restart's stop */, retireEphemeral, ephemerals, ephemeralFor, isEphemeral: (id) => isEph(profile(id)), nsOf,
     restoreRebound: keepRebound, // verify r3 (F4): the route puts a note back when the answer that carried it could not be delivered (the client gone)
     liveHoldingFor, // lane H: the session card / status chip's `browserLive` fact
