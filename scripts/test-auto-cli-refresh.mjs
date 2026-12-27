@@ -930,6 +930,18 @@ parentPort.on('message', (m) => {
       ok(m.reads === 1 && saidN(m.w, MERGED) === 1 && bad(m.w).length >= 1 && failsOf(m) === 6 + bad(m.w).length, `§ban-safety r4771 (c): the state read again at the wait's end is MERGED — the failing row's count the larger (6 kept: after ${bad(m.w).length} failed ask(s) the file says ${failsOf(m)}), ONE async read (${m.reads})`, { reads: m.reads, asks: mins(m.w), disk: m.disk });
       ok(rel.reads === 0 && bad(rel.w).length >= 1 && (failsOf(rel) || 0) < 6, `§ban-safety r4771 (c) RED CONTROL (the release: the wait ends with no read): the next save writes the fresh memory over the file — the six failures lost (the file says ${failsOf(rel)})`, { asks: mins(rel.w), disk: rel.disk });
     }
+    { // (c2) …AND A KEPT REFUSAL OF THE DOOR IN THAT FILE (lane bl-accounts, 主开发 r18253): read again at the wait's end it is merged like the
+      //      rest, and the wait ends. REDs: the state built without its map (the release: every tick threw, the automatic read stood still till
+      //      a restart, and the file was read again each minute); the merge without its line (the next save loses the refusal)
+      const REFUSED = { ...STATE, idRefused: { 'sub-gone': T0 - 10 * 60e3 } };
+      const NO_MAP = loopCut('loop-refusal-no-map', 'said: new Map(), idRefused: new Map() }) {', 'said: new Map() }) {'), NO_LINE = loopCut('loop-refusal-not-merged', '  for (const [k, v] of (got.idRefused || [])) later(st.idRefused ||= new Map(), k, v);', '');
+      const kept = async (loopFile) => { const pa = placeAgain(0);
+        try { const { w } = placed('eio', { stateFile: REFUSED, loopFile }); await w.run(WAIT_MIN + 10); return { asks: bad(w).length, all: w.calls.length, waits: w.mem().unknownAt != null, mem: w.mem().idRefused.get('sub-gone') || null, disk: ((w.state() || {}).idRefused || {})['sub-gone'] || null, merged: saidN(w, MERGED), threw: saidN(w, /tick failed/), reads: pa.reads() }; } finally { pa.restore(); } };
+      const real = await kept(REAL_LOOP), noMap = await kept(NO_MAP), noLine = await kept(NO_LINE), at = REFUSED.idRefused['sub-gone'];
+      ok(real.asks >= 1 && !real.waits && real.mem === at && real.disk === at && real.merged === 1 && real.threw === 0 && real.reads === 1, `§ban-safety r18253 (c2): a kept refusal in the state read again — the wait ends, said once, the row asked again (${real.asks}), the refusal kept in memory and on disk`, real);
+      ok(noMap.all === 0 && noMap.waits && noMap.merged === 0 && noMap.threw >= 2 && noMap.reads === noMap.threw, `§ban-safety r18253 (c2) RED CONTROL (the state without its map, the release): the wait never ends — ${noMap.threw} ticks threw, ${noMap.reads} reads of the file, no row asked`, noMap);
+      ok(noLine.asks >= 1 && noLine.mem === null && noLine.disk === null, '§ban-safety r18253 (c2) RED CONTROL (the merge without its line): the next save loses the refusal', noLine);
+    }
     { // (d) THE MERGE LAW, pure (mergeState): every stamp the later, every count the larger, every bucket kept (one label: the later purchase)
       const { mergeState } = require(REAL_LOOP);
       const M = (o) => ({ attempts: new Map(Object.entries(o.attempts || {})), fails: new Map(Object.entries(o.fails || {})), projReads: new Map(Object.entries(o.projReads || {})), said: new Map(Object.entries(o.said || {})) });

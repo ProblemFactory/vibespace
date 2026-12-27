@@ -806,14 +806,16 @@ class ClaudeCodeAdapter extends BackendAdapter {
     if (!payload || typeof payload !== 'object') return null;
     const rl = payload.rate_limits;
     if (!rl || typeof rl !== 'object') return null;
+    // THE SCALE IS THE REPLY's, NOT THE NUMBER's (lane bl-accounts, found beside r18190): the vendor's own body, which the program hands
+    // on, counts percents and writes each reset as an ISO text (harnesses/claude-quota.js parseOAuthUsage reads the same). «Over 1 =
+    // percents» alone read a window at 1 %, right after its reset, as 100 % spent, and a `used_percentage` over 100 as 1 %. A reply whose
+    // resets are seconds is not that body: the number tells, as before. Each window by its own reset; one that states none by the others'
+    const iso = (w) => !!w && typeof w === 'object' && typeof w.resets_at === 'string';
+    const isoReply = [rl.five_hour, rl.seven_day, ...(Array.isArray(rl.model_scoped) ? rl.model_scoped : [])].some(iso);
     const toWin = (w) => {
       if (!w) return { utilization: 0, resetsAt: 0, status: 'allowed' };
-      // control payload uses used_percentage (0-100) OR utilization — the LIVE
-      // envelope (verified 2026-08-09 on a real session) carries utilization as
-      // 0-100 integers, so normalize anything >1 down to the 0-1 shape
-      let pct = typeof w.used_percentage === 'number' ? w.used_percentage / 100
-        : (typeof w.utilization === 'number' ? w.utilization : 0);
-      if (pct > 1) pct = pct / 100;
+      const u = typeof w.utilization === 'number' ? w.utilization : 0;
+      const pct = typeof w.used_percentage === 'number' ? w.used_percentage / 100 : iso(w) || (w.resets_at == null && isoReply) || u > 1 ? u / 100 : u;
       const resetsAt = typeof w.resets_at === 'number' ? w.resets_at
         : (w.resets_at ? Math.floor(Date.parse(w.resets_at) / 1000) || 0 : 0);
       return { utilization: pct, resetsAt, status: pct >= 1 ? 'limited' : 'allowed' };

@@ -156,6 +156,30 @@ What's contributing to your limits usage?`;
     const usedPctOf = (set) => { const l = (set?.limits || []).find((x) => x.limitId === 'overage'); return l && l.windows && l.windows[0] ? l.windows[0].usedPct : null; };
     ok('overage spend at ONE percent stays 1 %, at 45 stays 45, at 0 stays 0 (the same class, second site)', usedPctOf(ov(1)) === 1 && usedPctOf(ov(45)) === 45 && usedPctOf(ov(0)) === 0, JSON.stringify([usedPctOf(ov(1)), usedPctOf(ov(45)), usedPctOf(ov(0))]));
   }
+  // (e) …AND ON THE RUNNING CHAT's ROAD (lane bl-accounts, 主开发 r18253): get_usage's reply is the vendor's body handed on, percents with ISO
+  // resets, and the adapter's parse still guessed («over 1 = percents»): in the hour after its reset an account at 1 % read as 100 % and used
+  // up. The scale is told by the form of the reset; a reply whose resets are seconds, or that states none, is read by its number as before.
+  {
+    const R5 = '2026-08-08T05:00:00.000Z', R7 = '2026-08-12T00:00:00.000Z', S5 = Date.parse(R5) / 1000, SRC = 'src/adapters/claude-code.js';
+    const five = (parse, w, rest = {}) => parse({ rate_limits: { five_hour: w, ...rest } }).fiveHour;
+    const all = (parse, n) => { const r = parse({ rate_limits: { five_hour: { utilization: n, resets_at: R5 }, seven_day: { utilization: n, resets_at: R7 }, seven_day_opus: { utilization: n, resets_at: R7 }, model_scoped: [{ display_name: 'Fable', utilization: n, resets_at: R7 }] } });
+      return [r.fiveHour, r.sevenDay, ...['Fable', 'Opus'].map((k) => r.scopedWeekly.find((w) => w.name === k))]; };
+    const wrong = (parse) => { const bad = []; for (let n = 0; n <= 100; n++) if (!all(parse, n).every((w) => w && near(w.utilization, n / 100))) bad.push(n); return bad; };
+    const now = (p) => cl.normalize(p), one = all(now, 1);
+    ok('get_usage: every window of the reply is PERCENT for every integer 0..100; 1 is 1 % and allowed, 100 is spent', wrong(now).length === 0 && one[0].status === 'allowed' && one[1].status === 'allowed' && all(now, 100)[0].status === 'limited', JSON.stringify(wrong(now).slice(0, 5)));
+    ok('get_usage: a window that states no reset is read by the scale of the others (1 beside an ISO reset = 1 %)', gateOf(near(five(now, { utilization: 1, resets_at: null }, { seven_day: { utilization: 0, resets_at: R7 } }).utilization, 0.01)));
+    ok('get_usage: a reply whose reset is in seconds is no such body — 0.31 stays 31 %, 1 stays full, 34 is 34 %', gateOf(near(five(now, { utilization: 0.31, resets_at: S5 }).utilization, 0.31)) && five(now, { utilization: 1, resets_at: S5 }).status === 'limited' && gateOf(near(five(now, { utilization: 34, resets_at: S5 }).utilization, 0.34)));
+    const over = five(now, { used_percentage: 104, resets_at: S5 }), low = five(now, { used_percentage: 1, resets_at: S5 });
+    ok('get_usage: `used_percentage` is percent by its name — 104 is over full, 1 is 1 %', gateOf(near(over.utilization, 1.04)) && over.status === 'limited' && gateOf(near(low.utilization, 0.01)) && low.status === 'allowed', JSON.stringify({ over, low }));
+    // the REDs, two copies of the adapter: the guess put back (wrong at exactly one integer), and the second division of `used_percentage`
+    const M = mutantCopies('quota-scale', REPO), copy = (from, to, name) => M.load(SRC, editAnchor(read(SRC), from, to, SRC), name).ClaudeCodeAdapter.parseGetUsageResponse;
+    const GUESS = copy('iso(w) || (w.resets_at == null && isoReply) || u > 1 ? u / 100 : u;', 'u > 1 ? u / 100 : u;', 'guess');
+    ok('RED: the scale guessed from the number is wrong at exactly 1 — the account just reset is «limited»', JSON.stringify(wrong(GUESS)) === '[1]' && all(GUESS, 1)[0].status === 'limited', JSON.stringify(wrong(GUESS)));
+    const TWICE = copy("const pct = typeof w.used_percentage === 'number' ? w.used_percentage / 100 :", "const pct = typeof w.used_percentage === 'number' ? (w.used_percentage > 100 ? w.used_percentage / 1e4 : w.used_percentage / 100) :", 'twice');
+    ok('RED: `used_percentage` divided twice reads 104 % as 1 %, allowed', five(TWICE, { used_percentage: 104, resets_at: S5 }).status === 'allowed');
+    const ALONE = copy(' || (w.resets_at == null && isoReply)', '', 'alone');
+    ok('RED: without the other windows\' word, 1 with no reset of its own reads as full', five(ALONE, { utilization: 1, resets_at: null }, { seven_day: { utilization: 0, resets_at: R7 } }).status === 'limited');
+  }
   ok('unknown shapes → null', cl.normalize(null) === null && cl.normalize({}) === null && cl.normalize({ rate_limits: null }) === null && cl.normalize(42) === null);
 }
 

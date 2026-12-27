@@ -123,7 +123,7 @@ function loadState(dataDir, now, warn = () => {}) {
 }
 /** the state's fields from a parsed file (an object), through the start's own filters: a stale stamp dropped, a future one clamped
  *  (said), an expired bucket pruned — the start's read and the read again at the end of the unknown wait (主开发 r4771) share it */
-function fieldsOf(raw, now, warn = () => {}, st = { attempts: new Map(), fails: new Map(), projReads: new Map(), said: new Map() }) {
+function fieldsOf(raw, now, warn = () => {}, st = { attempts: new Map(), fails: new Map(), projReads: new Map(), said: new Map(), idRefused: new Map() }) {
   const obj = (x) => (x && typeof x === 'object' && !Array.isArray(x) ? x : {});
   for (const [k, v] of Object.entries(obj(raw.attempts))) if (Number.isFinite(v) && now - v < ATTEMPT_KEEP_MS) st.attempts.set(k, v);
   for (const [k, v] of Object.entries(obj(raw.fails))) if (Number.isFinite(v) && v > 0) st.fails.set(k, v);
@@ -146,6 +146,7 @@ function mergeState(st, got) {
   for (const [k, v] of got.fails) later(st.fails, k, v);
   if (!st.said) st.said = new Map();
   for (const [k, v] of (got.said || [])) later(st.said, k, v);
+  for (const [k, v] of (got.idRefused || [])) later(st.idRefused ||= new Map(), k, v);   // a kept refusal, read again: `fieldsOf` had no map for it and threw, so the wait never ended
   for (const [k, reads] of got.projReads) {
     const mine = { ...(st.projReads.get(k) || {}) };
     for (const [lab, r] of Object.entries(reads || {})) { const h = mine[lab]; if (!h || (Number(r && r.boughtAt) || 0) > (Number(h.boughtAt) || 0)) mine[lab] = r; }
