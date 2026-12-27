@@ -1663,7 +1663,7 @@ console.log('§7 the cards: a group message handed to a turn is SEEN in that cha
   {
     const MUTW = mutantCopies('chan-groups-inflight', REPO);
     const geSrc = fs.readFileSync(path.join(REPO, 'src/server/groups-engine.js'), 'utf-8');
-    const SKIP = "      if (wakesInFlight.has(g.id + '|' + cid)) continue;";
+    const SKIP = "      if (flights.has(g.id + '|' + cid)) continue;";
     if (geSrc.split(SKIP).length !== 2) throw new Error('mutation anchor missing: the in-flight skip');
     const if2 = await inflight(MUTW.load('src/server/groups-engine.js', editAnchor(geSrc, SKIP, '', "src/server/groups-engine.js"), 'inflight'), 'mut');
     ok(if2.woke === 1 && if2.during.length === 1 && verdictOf(if2.during[0].includes('the woken words')), 'CONTROL: a copy without the in-flight skip hands the woken message to the wake\'s own turn TWICE (frame + report)', JSON.stringify(if2));

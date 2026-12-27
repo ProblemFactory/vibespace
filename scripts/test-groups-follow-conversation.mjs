@@ -489,7 +489,7 @@ part('⑧ a change while something is out');
   };
   const f = await flight('in-flight'), fRed = await flight('red-in-flight', cut(GE, 'red-in-flight', ['    member = nowOf(gid, member, upTo);   // B-3a0a: it went out under the id it had\n', '']));
   ok(f === '1 0 read' && fRed === '1 1 read', 'a wake on its way as the id changes: its words are read, and the wake that waited for them under the old id is owed no more (RED: it stays, and its sender hears later that they never came)', { f, fRed });
-  const wire = await flight('red-on-the-wire', cut(GE, 'red-on-the-wire', ["if (G.wasOf(m).some(([id]) => wakesInFlight.has(g.id + '|' + id))) continue;", '']));
+  const wire = await flight('red-on-the-wire', cut(GE, 'red-on-the-wire', ["if (G.wasOf(m).some(([id]) => flights.has(g.id + '|' + id))) continue;", '']));
   ok(wire === '1 0 read, and in a turn of its own meanwhile', 'RED (a report asked for while that wake is on the wire): the same words twice', wire);
   const q = await flight('in-queue', undefined, true), qRed = await flight('red-in-queue', cut(GE, 'red-in-queue', ['settleOwed(gid, nowOf(gid, member, upTo));', 'settleOwed(gid, member);']), true);
   ok(q === '1 0 read' && qRed === '1 1 read', 'the same where its program put that wake behind the running turn', { q, qRed });

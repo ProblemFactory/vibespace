@@ -411,6 +411,7 @@ export default {
   "Reply waiting — the sender's process predates live messages; a restart of the session reaches it at once": "返信は待機中 — 送信元のプロセスはライブメッセージより前に起動しています。セッションを再起動するとすぐに届きます",
   "{n} — {why}": "{n} 回 — {why}",
   "{n} wake(s) not sent (not billed — they get it next turn)": "{n} 回の起動は送信されませんでした（課金なし — 次のターンで届きます）",
+  "{n} wake(s) not sent (not billed — the message does not reach them)": "{n} 回の起動は送信されませんでした（課金なし — このメッセージは届きません）",
   "The wake may already have reached {members}, so waking them again may start a second turn.": "起動はすでに {members} に届いている可能性があり、もう一度起動すると余分なターンが始まるかもしれません。",
   "{n} will not reach them: {members}": "{n} 件は届きません: {members}",
   "{n} reach them on their next turn.": "{n} 件は次のターンで届きます。",

@@ -921,7 +921,7 @@ await leg(29, async () => {
   { // the twins not folded
     const CDm = Ms.load(cdPath, swap(cdSrc, '    foldOwedTwins(cid);\n    let all = ', '    let all = ').replace('    foldOwedTwins(cid);\n    if (keep.length) rescheduleMany(keep.filter', '    if (keep.length) rescheduleMany(keep.filter'), 'no-fold');
     // (the groups engine composes one frame at a time for a member, r18035: it holds the twin's words back by itself. The fold is judged without that)
-    const GEm = Ms.load(gePath, swap(swap(geSrc, "if (flightsOf(g, cid).some((f) => waitFor(f) > 0)) return { wait: 'another wake of it is on its way' };", ''), "if (unanswered(g, cid, Number(at))) return { wait: 'it was handed these messages, and nothing confirmed it yet' };", ''), 'twins-side-by-side');
+    const GEm = Ms.load(gePath, swap(swap(geSrc, "const out = Math.max(0, ...flightsOf(g, cid).map(waitFor)); if (out > 0) return { wait: 'another wake of it is on its way', forMs: out };", ''), "const held = unanswered(g, cid, Number(at)); if (held) return { wait: 'it was handed these messages, and nothing confirmed it yet', forMs: held.forMs };", ''), 'twins-side-by-side');
     const o = await twinLeg('c15', CDm, { GE: GEm }), one = await twinLeg('c15-one', CDm);
     ok(o.owed === 2 && o.two === 2 && o.three === 2 && one.owed === 2, '(xv) CONTROL: unfolded, a missed post leaves two entries and the next frame carries the report twice', { o, one });
   }

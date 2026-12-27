@@ -128,7 +128,7 @@ const answerWaiting = (res, ge, cid, make, except = null) => {
   reads.then(go).catch((e) => { if (!res.headersSent) res.status((e && e.status) || 500).json({ error: 'the answer could not be put together — ask again', code: (e && e.code) || 'failed' }); });
 };
 const startedOf = (xs) => (xs || []).filter((w) => !(w && w.rides));   // B-574d: `rides` = on its way with another frame already, no turn started for it
-const msgRefusals = (xs) => (xs || []).map((w) => ({ name: msgName(w.name), reason: w.reason, ...(w.parked ? { parked: true, retryInMs: w.retryInMs, retryAt: w.retryAt } : {}) }));   // lane paced-wake-retry: a paced wake is parked — «sent in N s»
+const msgRefusals = (xs) => (xs || []).map((w) => ({ name: msgName(w.name), reason: w.reason, ...(w.never ? { never: true } : {}), ...(w.parked ? { parked: true, retryInMs: w.retryInMs, retryAt: w.retryAt } : {}) }));   // lane paced-wake-retry: a paced wake is parked — «sent in N s»
 // lane peer-census verify r4 F1: THE TASK ANSWERS' DOORS. A Task Group's backlog items and progress entries are ANOTHER
 // SESSION's words (any agent of the group writes them through vibespace-task; a manager agent's audit line; a TASK.md file
 // imported from disk), its title / objective the user's or a manager agent's — and `vibespace-task show / backlog / progress`

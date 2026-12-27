@@ -299,7 +299,7 @@ Moved VERBATIM out of CLAUDE.md (tier-2 pass).
 - **Round 2 (the reservation)**:
   - A send to a conversation already holding 50 queued frames (500 on the hub) is refused at the send: `refused: 'queued-full'`, by name.
   - The worker dispatch's record says `wake.delivered: 'queued'` with `reserved` and `since`.
-- **A wake that rides (row B-574d, 主开发 r18035)**: `POST /api/agent/msg/send` answers `riding: [names]` where the message is on its way to them with another frame already; no turn was started for it, and they are not in `woke` nor `intoTurn`. The dispatch's record says `wake.delivered: 'riding'`, not billed. A wake kept because the group's log did not come back in time stands in `refused` with `parked: true` and its own words; the dispatch's record says `delivered: 'paced'` with `late: true`.
+- **A wake that rides (row B-574d, 主开发 r18035)**: `POST /api/agent/msg/send` answers `riding: [names]` where the message is on its way to them with another frame already; no turn was started for it, and they are not in `woke` nor `intoTurn`. The dispatch's record says `wake.delivered: 'riding'`, not billed. A wake kept because the group's log did not come back in time stands in `refused` with `parked: true` and its own words; the dispatch's record says `delivered: 'paced'` with `late: true`. A row of `refused` with `never: true` names a member whose next turn does not bring the message either (it left the group, muted it, or hears only its name).
   - A channel receipt's fate is `{kind:'handed', queued:true}` («Queued for <agent> at HH:MM — it runs when its current turn ends»).
   - The spend guard's `note({reservation})` stamps once per id, and `release({reservation})` returns it.
 - **Round 3**:

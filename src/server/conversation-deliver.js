@@ -1780,7 +1780,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       const d = dueOf(cid);
       if (d.length && d.every(aside)) { asideHeld(cid); if (!dueOf(cid).some((e) => !aside(e))) continue; }
       // B-574d (r18035): a wake whose words are read first waits for that read ALONE: a slow log of one group holds back no other conversation's wake
-      const reads = owedReads(cid);
+      const { reads } = owedReads(cid);
       if (reads) {
         readsFirst.add(cid);
         const p = reads.then(() => tryDue(cid)).then(() => belt([cid]), (err) => { log(`[deliver] ${cid}: a due wake that waited for its words failed (${(err && err.code) || 'an error'}): it stays and is tried again`); belt([cid]); }).finally(() => { readsFirst.delete(cid); retryInFlight.delete(p); scheduleRetry(); });
@@ -2617,17 +2617,19 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     return !cold && shown.some(isOwed) ? stashSummary.HELD_WHY.paced : stashSummary.heldWhyOf(cold ? [...kinds, 'paced', 'retrying'] : kinds);
   }
   /** What an owed wake's producer reads before it can say the words: `hooks.ready(cid, entry)` (optional; the groups engine's log, row B-574d) → null where it has them, else a promise
-   *  that settles, bounded by the producer. The attempt waits for it, so the words are never a refusal that only a cold memory made. → a promise | null */
+   *  that settles, bounded by the producer. The attempt waits for it, so the words are never a refusal that only a cold memory made. WHERE ONE IS DUE, THE DUE ONES ALONE ARE WAITED FOR: one
+   *  that rides along early (`later`) and is not read yet stays for its own time, its read begun. A turn's end that finds none due waits for them all. → {reads: a promise | null, later} */
   function owedReads(cid) {
-    const reads = (retry[cid] || []).filter((e) => e && !e.inflight && !e.ho && isOwed(e)).map((e) => { const p = owedProducers.get(e.producer); try { return p && typeof p.ready === 'function' ? p.ready(cid, e) : null; } catch { return null; } }).filter(Boolean);
-    return reads.length ? Promise.allSettled(reads) : null;
+    const q = (retry[cid] || []).filter((e) => e && !e.inflight && !e.ho), owed = q.filter(isOwed), due = (e) => Number(e.nextAt) <= clock.now(), some = q.some((e) => !e.waitsReadopt && !e.waitsLift && !waitsStart(e) && due(e)), reads = [], later = new Set();
+    for (const e of owed) { let r = null; try { const p = owedProducers.get(e.producer); r = p && typeof p.ready === 'function' ? p.ready(cid, e) : null; } catch { } if (r && some && !due(e)) later.add(e); else if (r) reads.push(r); }
+    return { reads: reads.length ? Promise.allSettled(reads) : null, later };
   }
   /** ONE attempt for a conversation: every parked entry of it (unclaimed, not in flight) in ONE frame. The pid first
    *  (gone ⇒ not-running at once), the floor, the money (an entry's held authorization still inside its TTL, else ONE
    *  fresh verdict for the frame — a refusal falls the frame's entries as a first attempt's would), then the post. */
-  async function attemptRetry(cid, why, waited = false) {
+  async function attemptRetry(cid, why, later = null) {   // `later`: those whose words are not read yet and whose time has not come (owedReads); null: not asked yet
     if (retryClosed) return;   // shutting down: no new post leaves (the ones in flight are waited for)
-    if (!waited) { const reads = owedReads(cid); if (reads) { await reads; return attemptRetry(cid, why, true); } }
+    if (!later) { const r = owedReads(cid); if (r.reads) { await r.reads; return attemptRetry(cid, why, r.later); } later = r.later; }
     if (follows.due()) follows.follow({ say: true });   // row B-8893: before anything is posted, or falls, under an id its conversation may have left
     asideHeld(cid);   // B-f276 1a: THE DOOR, before any road — a held wake is set aside (every road below passes over it)
     askParked(cid);   // B-0ec4 unit 2: the clears a start's own file never heard of
@@ -2659,7 +2661,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     // the second judge: the attempts themselves (a turn end attempts regardless of the backoff; a clock that lies cannot run them for ever)
     for (const e of (retry[cid] || []).filter((x) => x && !x.inflight && !x.ho && !aside(x) && !isOwed(x) && x.attempts.length >= RETRY_MAX_ATTEMPTS)) fellRetry(e, 'not-reachable', `${boundWords(e, 'the message', e.attempts.length)} (the schedule's ${RETRY_MAX_ATTEMPTS}-attempt bound) over ${Math.round((clock.now() - Number(e.firstAt || 0)) / 60000)} min`, { expired: true });
     foldOwedTwins(cid);
-    let all = (retry[cid] || []).filter((e) => e && !isEnded(e) && !e.inflight && !e.ho && !aside(e) && !unready(e));
+    let all = (retry[cid] || []).filter((e) => e && !isEnded(e) && !e.inflight && !e.ho && !aside(e) && !unready(e) && !later.has(e));
     if (tk === null) {   // the list HELD: a previous run's entry is not posted before the list is read against it (the floor again)
       const wait = all.filter((e) => listUnchecked.has(e) && !isOwed(e));   // a plain entry only (an owed wake's producer reads its own store)
       if (wait.length) { rescheduleMany(wait, clock.now() + RETRY_FLOOR_MS, 'floor'); all = all.filter((e) => !wait.includes(e)); }   // r10118 (1): only what was put back leaves this attempt (an owed wake goes on)
@@ -2697,6 +2699,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
         if (threw) { owedMiss([e], { reason: `its words could not be read: ${threw.message || threw}`, phase: 'render', why }); continue; }
         if (!w) retryTake(cid, [e], { via: 'prompt' });
         else if (w.fall) fellRetry(e, 'not-reachable', w.fall, w.fallDetail || {});
+        else if (w.wait && w.forMs > 0 && clock.now() < owedEnd(e)) rescheduleMany([e], Math.min(clock.now() + Math.max(OWED_MIN_WAIT_MS, w.forMs), owedEnd(e)), 'waits');   // B-574d (r18100): a wait that names its end is asked again then, and is no try: the steps do not grow over it. The wake's own bound holds
         else if (w.wait) owedMiss([e], { reason: w.wait, phase: 'wait', why });   // B-f276 1a: a producer's HOLD is said by its held() hook alone (the door above), never by a render's answer
         else words.set(e, w);
       }

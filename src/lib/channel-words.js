@@ -456,6 +456,7 @@ export function wakeEchoText(r) {
   if (w.queued) parts.push(t('{n} waiting behind a running turn — billed when a turn carries it', { n: w.queued }));
   if (w.riding) parts.push(t('{n} on its way already with another message — no turn started for it', { n: w.riding }));
   if (w.refused) parts.push(t('{n} wake(s) not sent (not billed — they get it next turn)', { n: w.refused }));
+  if (w.lost) parts.push(t('{n} wake(s) not sent (not billed — the message does not reach them)', { n: w.lost }));
   if (w.paced) parts.push(t('{n} wake(s) held by the wake pace — sent when the window ends', { n: w.paced }));
   if (w.asked) parts.push(t('{n} wake(s) kept — sent once VibeSpace knows which conversation runs in that terminal now', { n: w.asked }));
   if (w.account) parts.push(t('{n} wake(s) kept — sent once a turn nobody typed can start on the agent\'s account', { n: w.account }));

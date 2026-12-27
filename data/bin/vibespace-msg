@@ -237,10 +237,12 @@ const JUMP_DID = {
 const jumpLine = (j, to) => `jump (${j.level}): ${(JUMP_DID[j.outcome] || JUMP_DID.refused)(String(to), j)}`;
 /** THE wake echo: every wake is a billed turn, so the count is always said. */
 const wakeCount = (n, who = 'agent') => `woke ${plural(n, who, who + 's')} = ${plural(n, 'billed turn', 'billed turns')}`;
+/** …and those whose member does not get the message on its next turn either (`never`: it left, or muted the group): the cause alone, no «next turn» */
+const neverLine = (xs) => `${plural(xs.length, 'wake', 'wakes')} refused (not billed) — ${xs.map((x) => `${x.name}: ${x.reason}`).join('; ')}`;
 const wokeLine = (r0) => {
   // lane paced-wake-retry: a wake the pace held is parked, not refused — the sender is told when it goes
-  const held = ((r0 && r0.refused) || []).filter((x) => x && x.parked);
-  const r = held.length ? { ...r0, refused: r0.refused.filter((x) => !(x && x.parked)) } : r0;
+  const held = ((r0 && r0.refused) || []).filter((x) => x && x.parked), lost = ((r0 && r0.refused) || []).filter((x) => x && x.never);
+  const r = held.length || lost.length ? { ...r0, refused: r0.refused.filter((x) => !(x && (x.parked || x.never))) } : r0;
   const bits = [];
   const woke = r.woke || [];
   // lane queued-is-not-woke (law 1): the sender is told what the addressee DID — a wake that joined a running turn says so,
@@ -254,6 +256,7 @@ const wokeLine = (r0) => {
   const hm = (ms) => (Number.isFinite(ms) ? new Date(ms).toISOString().slice(11, 16) + 'Z' : '');
   if (r.queued && r.queued.length) bits.push(`waiting (not billed yet): ${r.queued.map((x) => `${x.name}'s current turn${Number.isFinite(x.since) ? ` (running since ${hm(x.since)})` : ''}`).join(', ')} — read and billed when a turn carries it`);
   if (r.refused && r.refused.length) bits.push(`${plural(r.refused.length, 'wake', 'wakes')} refused (not billed) — ${r.refused.map((x) => `${x.name}: ${x.reason}`).join('; ')} — they get it on their next turn instead`);
+  if (lost.length) bits.push(neverLine(lost));
   if (held.length) bits.push(`${plural(held.length, 'wake', 'wakes')} held (not billed yet) — ${held.map((x) => `${x.name}: ${x.reason}`).join('; ')}`);
   if (r.nextTurn && r.nextTurn.length) bits.push(`on their next turn (free): ${r.nextTurn.join(', ')}`);
   return bits.join(' · ');
@@ -382,7 +385,7 @@ const takenWord = (d, gid) => (d.state === 'taken-back' ? `taken back from ${d.n
     if (atRefs.length) body.at = atRefs;
     if (flags.yes) body.yes = true;
     if (handPaths.length) body.artifacts = handPaths;
-    const r = await call('POST', '/api/agent/msg/send', body, body.wake ? { cls: 'wake' } : {});
+    const r = await call('POST', '/api/agent/msg/send', body, { cls: 'wake' });   // also without --wake: it may wake a member that hears every message, or one it names, and stands behind the wake that member has on its way
     if (handPaths.length && !r.handover) console.log('NOT handed over: this server has no agent groups engine (the message itself went the legacy way)');
     if (r.handover) { // lane artifacts-handover
       for (const h of r.handover.handed || []) console.log(`handed over ${h.path} (${h.kind}) to "${h.toName || h.to}" — it shows in their chat and Artifacts list`);
@@ -472,7 +475,7 @@ const takenWord = (d, gid) => (d.state === 'taken-back' ? `taken back from ${d.n
     if (flags.context !== undefined) body.context = flags.context;
     if (flags.quiet) body.quiet = true;
     if (flags.yes && (op === 'create' || op === 'invite')) body.yes = true;
-    const r = await call('POST', '/api/agent/msg/group', body);
+    const r = await call('POST', '/api/agent/msg/group', body, op === 'create' || op === 'invite' ? { cls: 'wake' } : {});
     const g = r.group;
     if (op === 'create') console.log(`created group "${g.name}" (${g.id}) — members: ${g.members.map((m) => m.name).join(', ')} + the user`);
     else if (op === 'invite') {
@@ -487,6 +490,7 @@ const takenWord = (d, gid) => (d.state === 'taken-back' ? `taken back from ${d.n
       const n = (r.woke || []).length;
       const held = (r.refused || []).filter((x) => x && x.parked);   // lane paced-wake-retry: parked, not refused
       if (held.length) { r.refused = r.refused.filter((x) => !(x && x.parked)); console.log(`  ${plural(held.length, 'wake', 'wakes')} held (not billed yet) — ${held.map((x) => `${x.name}: ${x.reason}`).join('; ')}`); }
+      const lost = (r.refused || []).filter((x) => x && x.never); if (lost.length) { r.refused = r.refused.filter((x) => !(x && x.never)); console.log('  ' + neverLine(lost)); }
       if (r.quiet) console.log('  --quiet: woke 0 invitees = 0 billed turns; they see the invite on their next turn');
       else console.log(`  ${wakeCount(n, 'invitee')}${n ? ': ' + r.woke.join(', ') : ''}${(r.refused || []).length ? ` · ${plural(r.refused.length, 'wake', 'wakes')} refused (not billed) — ${r.refused.map((x) => `${x.name}: ${x.reason}`).join('; ')} — they see it on their next turn` : ''}`);
     }

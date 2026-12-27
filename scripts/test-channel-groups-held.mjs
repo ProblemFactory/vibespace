@@ -822,7 +822,9 @@ console.log('§3g the owner\'s unread is NOT re-read from every log on every bro
   for (let i = 0; i < 20; i++) await f.eng.post({ group: ids[i], from: A, text: `seed ${i}` });
   // lane paced-wake-retry r10 (F3′): «unread» = the MESSAGES people wrote — a system row (create / invite / rename …) is never unread
   const truth = (gid, who, since) => f.store.readTail('groups', gid, { limit: 5000 }).filter((r) => r.at > since && ((r.raw && r.raw.kind) || 'message') === 'message' && !(r.author && r.author.id === who)).length;
-  f.eng.list(); f.eng.listFor(B);   // warm
+  const warm = async () => { const w = f.eng.logsReady(ids); if (w) await w; };   // every log is in memory for the step behind this, then one again
+  await warm(); f.eng.list(); f.eng.listFor(B);   // every count is made once
+  await new Promise((r) => setImmediate(r));   // …and the logs are let go but one: the post below meets a cold log (kept by `warm`, it would read none and this law would not be asked)
   let reads = 0;
   const real = f.store.readTail, realAsync = f.store.readTailAsync;
   f.store.readTail = (...a) => { reads++; return real.apply(f.store, a); };
@@ -844,8 +846,8 @@ console.log('§3g the owner\'s unread is NOT re-read from every log on every bro
   ok(f.eng.list().find((g) => g.id === ids[7]).unread === 0, 'markRead ⇒ 0 at once');
   await f.eng.post({ group: ids[7], from: B, text: 'from beta' });
   ok(f.eng.list().find((g) => g.id === ids[7]).unread === 1 && f.eng.listFor(B).find((g) => g.id === ids[7]).unread === truth(ids[7], B, (() => { const m = f.store.groups.live().groups[ids[7]].members.find((x) => x.member === B); return Number.isFinite(m.reportedUpTo) ? m.reportedUpTo : m.joinedAt - 1; })()), '…and a new message counts again (the owner 1; beta\'s own message not counted for beta)');
-  const rep = f.eng.reportsForTurn(B, { budget: 4096 });
-  await f.eng.commitReports(B, rep.marks);
+  await warm(); const rep = f.eng.reportsForTurn(B, { budget: 4096 });
+  await f.eng.commitReports(B, rep.marks); await warm();
   const after = f.eng.listFor(B).filter((g) => rep.marks.some((mk) => mk.groupId === g.id));
   ok(after.length > 0 && after.every((g) => g.unread === truth(g.id, B, f.store.groups.live().groups[g.id].members.find((x) => x.member === B).reportedUpTo)), 'after a report commits, the member\'s counts follow its marker');
   f.close();

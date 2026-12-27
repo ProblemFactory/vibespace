@@ -15,6 +15,8 @@
 //     go; an owed wake and a post beside the member's own turn, confirmed or never; a reply that is awaited, handed by whatever is composed meanwhile,
 //     and what its row says in each case;
 //     what a wake finds changed behind its wait: its mode, the member gone, the group archived
+//     …a wake that passed the one it stood behind, an unconfirmed answer's own end, a member that stopped meanwhile, who is told «it does not reach
+//     them», a member of two groups of which one log is late, a disk that failed a moment ago (red, each)
 //   ⑦ a wake whose log is late, by who asked: a person's press, a jump, a stopped member, an awaited reply; the words of each, that no pace held it
 //   ⑧ the due wakes of a sweep do not stand behind one another; a page has its bound, is read once and asks again who may have it; «whole» is said of
 //     a log that has nothing older (red: the newest 2,000 of 2,040 taken for all); a read that failed is not done again on the loop; the landings of a
@@ -206,7 +208,7 @@ await leg('④ «not counted yet», read off the loop, told at the landing', asy
 });
 
 await leg('⑤ who must not go by «not counted yet» waits', async () => {
-  const WAKE = ['ahead = flight.ahead, reads = logsReady([gid]);\n', 'ahead = flight.ahead, reads = null;\n'];
+  const WAKE = ['ahead = flight.ahead, reads = logsReady([gid], logWaitMs, true);\n', 'ahead = flight.ahead, reads = null;\n'];
   // a wake asked for by hand, its group's log not in memory and slow to come
   const wake = async (tag, mod = null) => {
     const S = await cold(tag, mod ? { GE: mod } : {}), h = gate(), posts = S.R.posts.length; S.w.hold = h.p;
@@ -340,7 +342,7 @@ await leg('⑥ one frame at a time for one member of one group', async () => {
     await S.stand(2); const early = S.R.posts.length; S.open(); const r = await Promise.all(p);
     const out = { early, posts: S.of(B).map(has).join(' / '), told: r.map((x) => (x.woke[0] ? x.woke[0].rides || 'woke' : x.queued[0] ? 'queued' : (x.refused[0] || {}).refused)).join(), jump: r[1].jump || null, slot: S.R.eng.pacerFor(C)(B) === true, wait: S.R.eng.reportsForTurn(B, {}).text }; S.R.close(); return out;
   };
-  const WIRE = [': y.at === null)); return x ?', ': false)); return x ?'], NOCHAIN = red(ENGINE, 'nobody asks for another wake', ['f = { ahead: flightsOf(g, member), handed', 'f = { ahead: [], handed'], WIRE);
+  const WIRE = [': y.at === null)), turns =', ': false)), turns ='], NOCHAIN = red(ENGINE, 'nobody asks for another wake', ['f = { ahead: flightsOf(g, member), handed', 'f = { ahead: [], handed'], WIRE);
   const a = await two('two'), ax = await two('two-cut', NOCHAIN, {}, { beside: true });
   ok(a.early === 0 && a.posts === 'the first order+the second order' && a.told === 'woke,wake' && a.slot && a.wait === '', 'two posts that name one member, behind one read: one frame with both, the second sender hears that its message is on its way, no turn is started for it and its place in the pace goes back', a);
   ok(ax.posts === 'the first order+the second order / the first order+the second order', 'RED CONTROL (each composes for itself): the member gets both messages twice, by two turns', ax);
@@ -376,6 +378,34 @@ await leg('⑥ one frame at a time for one member of one group', async () => {
   const on = await once('once'), onX = await once('once-cut', red(ENGINE, 'each waits the whole time anew', ['const waitFor = (f) => (f.out === null ? wakeBehindMs : Math.max(0, wakeBehindMs - (performance.now() - f.out)));', 'const waitFor = (f) => wakeBehindMs;']));
   ok(on.more === 0 && on.kept === 1 && on.left === 0 && on.posts === 'the first order+the second order / an order / the reply', 'a frame that never comes back holds up one wake behind it, for its time: the next one goes at once, and so does one that the pace held', on);
   ok(onX.more === 1 && onX.left === 1 && onX.posts === 'the first order+the second order / an order', 'RED CONTROL (its time asked anew each time): every wake behind it waits, and the one that the pace held does not go', onX);
+  // a wake that stood behind it is passed by a later one, whose time behind it is over first: its message went with that one, by no turn of the member's own
+  const passed = async (tag, mod = null) => {
+    const S = await held(tag, { engine: { wakeBehindMs: 30_000.5 }, mod }), slow = gate(), was = globalThis.setTimeout; let sent = 0, stood = 0, late = null; S.open();
+    S.R.deliver.deliverToConversation = async (cid, text) => { sent++; if (sent === 1) await slow.p; S.R.posts.push({ cid, text }); return { ok: true, lane: 'peer' }; };
+    const p1 = S.R.say(S.g, A, '@beta the first order'); await until(() => sent === 1, 'the first frame is on the wire');
+    globalThis.setTimeout = (f, ms, ...a) => { if (!(ms > 20_000 && ms <= 30_000.5) || Number.isInteger(ms)) return was(f, ms, ...a); stood++; if (stood === 1) { late = f; return was(() => { }, 0); } return was(f, 0); };
+    try {
+      const p2 = S.R.say(S.g, C, '@beta the second order'); await until(() => stood === 1, 'the second wake stands behind the first'); S.R.c.now += 31_000; const r3 = await S.R.say(S.g, A, '@beta an order'); late(); const r2 = await p2;
+      return `${(r3.woke[0] || {}).rides || 'woke'} ${(r2.woke[0] || {}).rides || 'woke'} ${S.of(B).map(has).join(' / ')}`;
+    } finally { globalThis.setTimeout = was; slow.open(); await p1; S.R.close(); }
+  };
+  const ps = await passed('passed'), NOLANDING = red(ENGINE, 'nobody knows whose frame moved the mark', ['if (f.went && f.landed && G.memberOf(', 'if (false && G.memberOf(']), psX = await passed('passed-cut', NOLANDING);
+  ok(ps === 'woke wake the first order+the second order+an order' && psX === 'woke turn the first order+the second order+an order', 'a later wake takes the words of the one that still stood in line: its sender hears of another wake — RED CONTROL (what landed is not remembered): of a turn of the member\'s own that never was', { ps, psX });
+  // …and one who asks once that wake is over (two posts behind one read end in either order); what a turn of the member's own read is said to be that
+  const over = async (tag, mod = null) => {
+    const S = await held(tag, { mod }); S.open(); await S.R.say(S.g, A, '@beta the first order'); const w = await S.R.eng.wake(S.g, B, S.plain, 'mention'); S.R.c.now += 1000; const m = (await S.R.eng.post({ group: S.g, from: A, text: 'the reply' })).message; await S.R.turn(B);
+    const t = await S.R.eng.wake(S.g, B, m, 'mention'), out = `${w.rides} ${t.rides} ${S.of(B).length}`; S.R.close(); return out;
+  };
+  const ov = await over('over'), ovX = await over('over-cut', NOLANDING);
+  ok(ov === 'wake turn 1' && ovX === 'turn turn 1', 'the wake that took the message is over when the next one asks: its sender hears of a wake, and of a turn where a turn read it — RED CONTROL (what landed is not remembered): of a turn both times', { ov, ovX });
+  // …for as long as it is a member: the copies hand their list out, nothing else shows it
+  const gone = async (tag, wire, ...edits) => {
+    const S = await held(tag, { mod: red(ENGINE, `what landed, shown (${tag})`, ['const landings = new Map();', 'const landings = globalThis.vsLandings = new Map();'], ...edits) }), kept = globalThis.vsLandings, slow = gate(); let out = false; S.open();
+    if (wire) S.R.deliver.deliverToConversation = async (cid, text) => { out = true; await slow.p; S.R.posts.push({ cid, text }); return { ok: true, lane: 'peer' }; };
+    const p = S.R.say(S.g, A, '@beta the first order'); await (wire ? until(() => out, 'the frame is on the wire') : p); const had = kept.size; await S.R.eng.leave({ by: B, group: S.g }); slow.open(); await p; S.R.close(); return `${had} ${kept.size}`;
+  };
+  const go = [await gone('gone', false), await gone('gone-wire', true)], goX = [await gone('gone-cut', false, ["for (const id of idsOf(rg.group, target)) landings.delete(rg.group.id + '|' + id);", '']), await gone('gone-wire-cut', true, ['f.landed && G.memberOf(getGroup(g.id), nowOf(g.id, member, f.landed.upTo))', 'f.landed'])]; delete globalThis.vsLandings;
+  ok(go.join() === '1 0,0 0' && goX.join() === '1 1,0 1', 'a member that leaves takes that memory with it, also where a wake of it lands behind it — RED CONTROLS (not asked at the leaving; not asked at the landing): it stays for good', { go, goX });
   // a frame that was dropped from the member's queue is on no way
   const dropped = async (tag, mod = null) => {
     const S = await held(tag, { mod }); S.open(); S.R.deliver.deliverToConversation = async () => QUEUED.answer; const m = (await S.R.say(S.g, A, '@beta an order')).message;
@@ -397,8 +427,24 @@ await leg('⑥ one frame at a time for one member of one group', async () => {
   ok(cx.turn === 'an order' && cx.posts === 'an order', 'RED CONTROL (that report is not asked for): the same message starts a turn of its own', cx);
   const d = await own('own-never', { confirm: false });
   ok(d.told === 'turn' && d.kept === 1 && d.after === 1 && d.posts === 'an order' && d.words, '…and that turn never says that it read the report: the wake goes behind it, and says why', d);
-  const pr = await own('own-press', { confirm: false, press: true }), prX = await own('own-press-cut', { confirm: false, press: true, mod: red(ENGINE, 'a press is kept behind a turn', ['if (r.unsure && !jump && (own || !pressedByOwner(rec, pressed))) keepBehind(', 'if (r.unsure && !jump) keepBehind(']) });
+  const pr = await own('own-press', { confirm: false, press: true }), prX = await own('own-press-cut', { confirm: false, press: true, mod: red(ENGINE, 'a press is kept behind a turn', ['if (!r.unsure || jump || (!own && pressedByOwner(rec, pressed)) || keepBehind(', 'if (!r.unsure || jump || keepBehind(']) });
   ok(pr.turn === 'an order' && pr.told === 'turn' && pr.kept === 0 && pr.posts === '' && prX.kept === 1 && prX.posts === 'an order', 'a person\'s own press meets such a turn: it is told so and nothing is kept — RED CONTROL (kept): a turn that nobody pressed for starts minutes later', { pr, prX });
+  // …by the clock: the answer may come for five minutes, and the wake is asked again then, whatever ends of turns there were meanwhile
+  const DELIV = 'src/server/conversation-deliver.js', ends = async (tag, more = {}) => {
+    const S = await held(tag, more), t = S.R.eng.logsReady(B).then(() => S.R.eng.reportsForTurn(B, {})), p = S.R.say(S.g, A, '@beta an order'); await S.stand(1); S.open(); await t; await p;
+    const from = S.R.c.now, end = async (ms) => { await S.R.advanceTo(from + ms); await S.R.deliver.noteTurnEnd(S.R.sessions.get('w-beta')); await S.R.settle(); }; let at = null; S.R.answers.push(() => { at = S.R.c.now - from; return { ok: true, phase: 'written' }; });
+    await end(60_000); await end(130_000); const tries = S.R.owed(B).map((e) => e.attempts.length).join(); await S.R.advanceTo(from + 20 * 60_000); S.R.close(); return `${tries} ${at}`;
+  };
+  const en = await ends('ends'), enX = await ends('ends-cut', { more: { DELIVER: red(DELIV, 'a wait is a try', ['else if (w.wait && w.forMs > 0 && ', 'else if (false && ']) } });
+  ok(en === '1 300000' && /^[2-9] \d+$/.test(enX) && Number(enX.split(' ')[1]) > 500_000, 'nothing confirms that turn, and two turns end meanwhile: the wake goes when the five minutes are over, to the instant, and none of the looks was a try — RED CONTROL (each counts as one): the steps grow over it and it goes minutes later', { en, enX });
+  // …the member stops between that report and its confirm: nothing can be kept for it
+  const stops = async (tag, mod = null) => {
+    let gone = false; const S = await held(tag, { mod, more: { peerOf: (cid) => (gone && cid === B ? null : { name: cid, socketPath: '/dev/null' }) } });
+    const t = S.R.eng.logsReady(B).then(() => { S.R.eng.reportsForTurn(B, {}); gone = true; S.R.sessions.delete('w-beta'); }), p = S.R.say(S.g, A, '@beta an order'); await S.stand(1); S.open(); await t; const r = await p, no = r.refused[0] || {};
+    const out = `${(r.woke[0] || {}).rides || ''}|${no.owed === true ? 'its resume is owed' : no.reason || ''}|${S.R.owed(B).length}|${S.R.deliver.endedEntries(B).length}`; S.R.close(); return out;
+  };
+  const st = await stops('stops'), stX = await stops('stops-cut', red(ENGINE, 'the park\'s answer is not read', [' || keepBehind(gid, member, rec, own ?', ' || true || keepBehind(gid, member, rec, own ?']));
+  ok(st === '|its resume is owed|0|1' && stX === 'turn||0|0', 'the member stops before it confirms: the sender hears what is true of a conversation that does not run, and its resume is owed as for any wake that names it alone — RED CONTROL (the park\'s answer not read): that the message is on its way, and nothing follows', { st, stX });
   // an owed wake whose time comes on the read that the member's own turn waits for
   const due = async (tag, mod = null) => {
     const R = rig(tag, { ...ONE, ...(mod ? { GE: mod } : {}) }), g = await R.group('lane', A, [B]), side = await R.group('side', A, [C]);
@@ -407,7 +453,7 @@ await leg('⑥ one frame at a time for one member of one group', async () => {
     h.open(); w.hold = null; const rep = await t; await clock; const beside = R.posts.length - was; await R.eng.commitReports(B, rep.marks); await R.at(20 * 60_000);
     const out = { turn: has(rep.text), beside, later: R.posts.length - was, still: R.owed(B).length }; R.close(); return out;
   };
-  const e = await due('due'), ex = await due('due-cut', red(ENGINE, 'an owed wake does not ask the turn', ["    if (unanswered(g, cid, Number(at))) return { wait: 'it was handed these messages, and nothing confirmed it yet' };", '    ']));
+  const e = await due('due'), ex = await due('due-cut', red(ENGINE, 'an owed wake does not ask the turn', ["    const held = unanswered(g, cid, Number(at)); if (held) return { wait: 'it was handed these messages, and nothing confirmed it yet', forMs: held.forMs };", '    ']));
   ok(e.turn === 'the second order' && e.beside === 0 && e.later === 0 && e.still === 0, 'an owed wake comes due while the member\'s own turn starts: the report has its words, and the wake ends unsent', e);
   ok(ex.turn === 'the second order' && ex.beside === 1, 'RED CONTROL (the report on its way is not asked for): the wake goes for words the turn was handed', ex);
   // a reply that is awaited is posted, and the asker's own turn starts before its asker's wake is come to
@@ -436,11 +482,11 @@ await leg('⑥ one frame at a time for one member of one group', async () => {
   };
   const at1 = await askedTurn('asked', { confirm: true }), at2 = await askedTurn('asked-never');
   ok(at1 === 'the reply|1|answered||answered' && at2 === 'the reply|1|answered|the reply|woke', 'an awaited reply that the asker\'s own turn has: its wake is kept and ends with the confirm; never confirmed, it goes and its row says «woke»', { at1, at2 });
-  const ap = await askedTurn('asked-press', { press: true }), apX = await askedTurn('asked-press-cut', { press: true, mod: red(ENGINE, 'an awaited reply is a press', ['(own || !pressedByOwner(rec, pressed))', '!pressedByOwner(rec, pressed)']) });
+  const ap = await askedTurn('asked-press', { press: true }), apX = await askedTurn('asked-press-cut', { press: true, mod: red(ENGINE, 'an awaited reply is a press', ['(!own && pressedByOwner(rec, pressed))', 'pressedByOwner(rec, pressed)']) });
   ok(ap === 'the reply|1|answered|the reply|woke' && apX === 'the reply|0|answered||answered', 'the reply is a person\'s own press: the wake is what the asker asked for, and is kept as any other — RED CONTROL (as a press): nobody is woken, and nobody is told', { ap, apX });
   const named = { text: '@beta the reply' }, an = await askedTurn('asked-named', named), anP = await askedTurn('asked-named-press', { ...named, press: true }), anX = await askedTurn('asked-named-cut', { ...named, press: true, mod: red(ENGINE, 'the mention knows of no question', ['const own = vid ? { awaitAt, vid } : awaitOf(gid, member, rec);', 'const own = vid ? { awaitAt, vid } : null;']) });
   ok(an === 'the reply|1|answered|the reply|woke' && anP === an && anX === 'the reply|0|answered||answered', 'a reply that names its asker: the one wake that is kept is the awaited one, also behind a person\'s press — RED CONTROL (the mention\'s alone): the press is not kept and nobody is woken', { an, anP, anX });
-  const aj = await askedTurn('asked-jump', { ...named, jump: 'gap' }), ajX = await askedTurn('asked-jump-cut', { ...named, jump: 'gap', mod: red(ENGINE, 'a jump is kept', ['if (r.unsure && !jump && (own', 'if (r.unsure && (own']) });
+  const aj = await askedTurn('asked-jump', { ...named, jump: 'gap' }), ajX = await askedTurn('asked-jump-cut', { ...named, jump: 'gap', mod: red(ENGINE, 'a jump is kept', ['if (!r.unsure || jump || (!own', 'if (!r.unsure || (!own']) });
   ok(aj === 'the reply|0|answered||answered' && ajX.startsWith('the reply|1|'), 'such a reply sent as a jump is never kept as a plain wake — RED CONTROL (it is)', { aj, ajX });
   // …a newer message's wake after that turn has read the reply: its frame does not hold it
   const newer = { confirm: true, then: async (S) => { S.R.c.now += 31_000; await S.R.say(S.g, C, '@beta the second order'); } }, aw = await askedTurn('asked-newer', newer), awX = await askedTurn('asked-newer-cut', { ...newer, mod: red(ENGINE, 'a frame holds whatever is before its end', ['landed.some((x) => at > x.from && at <= x.upTo', 'landed.some((x) => at <= x.upTo']) });
@@ -485,6 +531,17 @@ await leg('⑥ one frame at a time for one member of one group', async () => {
 });
 
 await leg('⑦ a wake whose log is late, by who asked for it', async () => {
+  // its member left, muted the group or asks for less while the wake stands behind the one before it: does its next turn get the message?
+  const fell = async (tag, change, mod = null) => { const Q = await held(tag, { mod }); await Q.R.eng.setNotify({ by: B, group: Q.g, notify: 'always' }); Q.open(); const slow = gate(); let out = false, asked = false;
+    Q.R.deliver.deliverToConversation = async (cid, text) => { out = true; await slow.p; Q.R.posts.push({ cid, text }); return { ok: true, lane: 'peer' }; };
+    const p1 = Q.R.say(Q.g, A, 'the first order'); await until(() => out, 'the first frame is on the wire'); const p = Q.R.eng.post({ group: Q.g, from: C, text: 'an order', mayWake: () => { asked = true; return true; } }); await until(() => asked, 'the second wake is asked for'); await turns(20);
+    await change(Q); slow.open(); await p1; const r = await p, x = r.refused[0] || {}; Q.R.close(); return { r, is: `${x.refused} ${x.never === true ? 'never' : 'next turn'}` };
+  };
+  const to = (notify) => (Q) => Q.R.eng.setNotify({ by: B, group: Q.g, notify }), fs4 = [await fell('fell-left', (Q) => Q.R.eng.leave({ by: B, group: Q.g })), await fell('fell-mute', to('mute')), await fell('fell-mention', to('mention')), await fell('fell-next', to('next-turn'))];
+  const fx = await fell('fell-cut', to('mute'), red(ENGINE, 'nobody asks for the next turn', ['...(r.parked || stillGets(gid, m, rec) ? {} : { never: true })', '...{}']));
+  ok(fs4.map((x) => x.is).join() === 'left never,mode-changed never,mode-changed never,mode-changed next turn' && fx.is === 'mode-changed next turn', 'a refused wake says whether the next turn brings the message: not to one that left, that muted the group, or that hears only its name now — RED CONTROL (not asked): the sender hears «next turn» of a member that never gets it', { is: fs4.map((x) => x.is), fx: fx.is });
+  const echo = (await import(pathToFileURL(path.join(REPO, 'src/lib/channel-words.js')).href)).wakeEchoText, eM = echo(fs4[1].r), eN = echo(fs4[3].r), row = AR.msgSendAnswer({ ...fs4[1].r, group: { id: 'g-1', name: 'lane' } }).refused[0];
+  ok(eM.includes('1 wake(s) not sent (not billed — the message does not reach them)') && !eM.includes('they get it next turn') && eN.includes('1 wake(s) not sent (not billed — they get it next turn)') && row.never === true, 'the page and an agent\'s answer say it apart', { eM, eN, row });
   const LATE = { tailsLateMs: 1, logWaitMs: 40 }, orderTo = (S, from, x = {}) => S.R.eng.post({ group: S.g, from, text: '@beta an order', mayWake: S.R.eng.pacerFor(from), ...x });
   const press = async (tag, pressed, mod = null) => { const S = await held(tag, { engine: LATE, mod }), r = await orderTo(S, G.OWNER, { pressed }), out = { no: r.refused[0] || {}, owed: S.R.owed(B).length }; S.open(); await turns(20); await S.R.advanceTo(S.R.c.now + 31_000); out.posts = S.of(B).length; S.R.close(); return out; };
   const a = await press('press', PRESS), ax = await press('press-cut', PRESS, red(ENGINE, 'a press is parked', ['const owed = pressedByOwner(rec, pressed) ? null : parkPaced(', 'const owed = parkPaced(']));
@@ -514,6 +571,17 @@ await leg('⑦ a wake whose log is late, by who asked for it', async () => {
   };
   const jn = await joins('two-causes'), jnX = await joins('two-causes-cut', red(ENGINE, 'the last one speaks for both', ["keptFor: a.keptFor === b.keptFor ? b.keptFor : 'several'", 'keptFor: b.keptFor']));
   ok(jn.was === 'its pace' && jn.then === 'several' && jn.frames === 2 && jn.both && jn.lead === '(VibeSpace held this wake)' && jnX.then === 'log-late' && /in time\)$/.test(jnX.lead), 'a wake that its pace held and one that waits for the log are one frame, which names neither cause — RED CONTROL (the last one speaks for both): it blames the log for both', { jn, jnX });
+  // …and one that waits for its log joins one that waits for its account: no clock asks for that one, so nobody is told «sent in about 1 s»
+  const OUT = { authorize: () => Object.defineProperty({ ok: false, why: 'picture-next', detail: 'another turn is out' }, 'places', { value: ['look:made-up'] }), note() { }, release() { } };
+  const lifts = async (tag, mod = null) => {
+    const S = await held(tag, { engine: LATE, mod, more: { guard: OUT } }); S.open(); await S.R.say(S.g, A, '@beta the first order'); const q = (await S.R.eng.post({ group: S.g, from: B, text: 'what do you say?', awaitReply: true })).message;
+    const away = async () => { S.R.c.now += 1000; await S.R.eng.post({ group: S.side, from: A, text: 'again elsewhere' }); const h = gate(); S.w.hold = h.p; S.R.c.now += 1000; return () => { h.open(); S.w.hold = null; }; };
+    let back = await away(); const x = (await S.R.say(S.g, C, '@beta an order')).refused[0] || {}; back(); await turns(20); back = await away(); await S.R.eng.post({ group: S.g, from: A, text: 'the reply', mayWake: S.R.eng.pacerFor(A) }); const st = G.awaitState(q, S.R.store.groups.live().groups[S.g].awaits[q.vendorId], S.R.c.now); back();
+    const out = { said: [x.refused, x.parked === true, 'retryInMs' in x], reason: String(x.reason), owed: S.R.owed(B).map((e) => e.meta.keptFor).join(), asker: [st.state, !!st.account, !!st.late].join() }; await turns(20); S.R.close(); return out;
+  };
+  const li = await lifts('two-waits'), liX = await lifts('two-waits-cut', red(ENGINE, 'the late one is said by its own clock', ['joined = owed.waitsLift === true', 'joined = false']));
+  ok(li.said.join() === 'spend,true,false' && /one at a time on one account.*sent by itself once that is over/.test(li.reason) && li.owed === 'several' && li.asker === 'held,true,false', 'a wake whose log comes late while another one of that member waits for its account joins that one: its sender and the asker of a reply are told what that one waits for, and no time', li);
+  ok(liX.said[0] === 'log-late' && /about 1 s/.test(liX.reason) && liX.asker === 'held,false,true', 'RED CONTROL (said by its own clock): «sent in about 1 s», of a wake that no clock asks for', liX);
   // the words on the page and in an agent's answer
   const CW = await import(pathToFileURL(path.join(REPO, 'src/lib/channel-words.js')).href), said = CW.wakeEchoText({ woke: [{ member: B, rides: 'wake' }], refused: [{ parked: true, refused: 'log-late' }], queued: [], later: [] }), line = (st3) => CW.awaitLineText(st3, { t: (k) => k });
   ok(said.includes('1 on its way already with another message — no turn started for it') && said.includes('sent once the group\'s messages can be read') && !/pace|billed|woke/.test(said), 'the page after a post: what is on its way with another message is no billed turn, and what waits for a log is not held by the pace', said);
@@ -530,9 +598,18 @@ await leg('⑧ a sweep, a page, a whole log, a read that failed', async () => {
     const w = reads(R), h = gate(), was = R.posts.length; w.hold = h.p; w.of = gb; const clock = R.at(35_000); await until(() => w.off > 0, 'the log of beta\'s group is asked for'); if (mod) await turns(40); else await until(() => R.posts.length > was, 'gamma is woken beside it');
     const beside = R.posts.slice(was).map((p) => NAMES[p.cid]).join(), here = w.here; h.open(); w.hold = null; await clock; const all = R.posts.slice(was).map((p) => NAMES[p.cid]).join(), left = R.owed(B).length + R.owed(C).length; R.close(); return { beside, all, here, left };
   };
-  const DEL = 'src/server/conversation-deliver.js', a = await sweep('sweep'), ax = await sweep('sweep-cut', red(DEL, 'one behind another', ['      const reads = owedReads(cid);\n      if (reads) {\n        readsFirst', '      const reads = null;\n      if (reads) {\n        readsFirst']));
+  const DEL = 'src/server/conversation-deliver.js', a = await sweep('sweep'), ax = await sweep('sweep-cut', red(DEL, 'one behind another', ['      const { reads } = owedReads(cid);\n      if (reads) {\n        readsFirst', '      const reads = null;\n      if (reads) {\n        readsFirst']));
   ok(a.beside === 'gamma' && a.all === 'gamma,beta' && a.here === 0 && a.left === 0, 'two owed wakes come due and the log of one group hangs: the other one goes, and this one behind its own read', a);
   ok(ax.beside === '' && ax.all === 'beta,gamma', 'RED CONTROL (one behind another): nobody is woken until that log has come', ax);
+  // beta alone, in two groups: the wake of one is due, the other's (its log was late) comes ten seconds later, and that log hangs once more
+  const both = async (tag, mod = null) => {
+    let t = 0; const R = rig(tag, { engine: { tailsBytes: 1, tailsClock: () => t }, ...(mod ? { DELIVER: mod } : {}) }), g1 = await R.group('first of beta', A, [B]), g2 = await R.group('second of beta', C, [B]), w = reads(R), h0 = gate(), h = gate();
+    await R.at(100); await R.say(g1, A, '@beta one'); await R.at(5100); await R.say(g1, A, '@beta the first order'); w.of = g2; w.hold = h0.p; await R.at(10_100); R.eng.logsReady([g2]); await until(() => w.off > 0, 'its log is asked for'); t = 1e6; await R.say(g2, C, '@beta the second order');
+    h0.open(); await turns(20); await R.eng.post({ group: g1, from: A, text: 'a plain word' }); w.zero(); const was = R.posts.length, kept = R.owed(B).length; w.hold = h.p; const said = () => R.posts.slice(was).map((p) => ['the first order', 'the second order'].filter((x) => p.text.includes(x)).join('+')).join(' / ');
+    const clock = R.at(35_000); await until(() => w.off > 0, 'the slow log is asked for'); if (mod) await turns(40); else await until(() => R.posts.length > was, 'the wake that is due goes'); const beside = said(); h.open(); w.hold = null; await clock; await R.at(120_000); const out = `${kept}|${beside}|${said()}|${R.owed(B).length}`; R.close(); return out;
+  };
+  const bo = await both('both'), boX = await both('both-cut', red(DEL, 'every log is waited for', ['if (r && some && !due(e)) later.add(e); else if (r) reads.push(r);', 'if (r) reads.push(r);']));
+  ok(bo === '2|the first order|the first order / the second order|0' && boX.startsWith('2||'), 'a member of two groups: the wake that is due waits for its own group\'s log alone, and the other one goes at its own time — RED CONTROL (every log is waited for): it stands behind the slow one', { bo, boX });
   // a page
   const S = await held('page', { engine: { pageWaitMs: 30 } }), ask = (x = {}) => S.R.eng.readPage({ by: B, group: S.g, limit: 50, ...x });
   const p1 = await ask(), p2 = await ask(), off = S.w.off; S.open(); await turns(20); const p3 = await ask(); S.R.close();
@@ -557,14 +634,14 @@ await leg('⑧ a sweep, a page, a whole log, a read that failed', async () => {
   const failed = async (tag, mod = null) => { const Q = await held(tag, { mod }); Q.open(); Q.R.store.readTailAsync = async () => { throw Object.assign(new Error('EIO'), { code: 'EIO' }); }; const r = await Q.R.eng.wake(Q.g, B, Q.plain, 'mention'), here = Q.w.here; Q.R.close(); return { ok: r.ok, refused: r.refused || null, here }; };
   const fa = await failed('failed'), faX = await failed('failed-cut', red(ENGINE, 'read again on the loop', ['    const no = tails.failed(gid); if (no) throw no;', '    ']));
   ok(!fa.ok && fa.refused === 'log-unread' && fa.here === 0 && faX.here > 0, 'a log that could not be read off the loop: the wake is refused by name — RED CONTROL (its failure is not remembered): the same file is read again, on the loop', { fa, faX });
-  // …and the next word of that group has it read anew: who can wait waits for that read, whatever the one before it met
-  const anew = async (tag, mod = null) => {
+  // …and who can wait is not held to that failure: a wake has the log read anew, or waits for the read that a strip began. A turn's start, which has no time, is not held up by it
+  const anew = async (tag, strip, mod = null) => {
     const Q = await held(tag, { mod, engine: { tailsClock: () => 0 } }), real = Q.R.store.readTailAsync, h = gate(); Q.open(); Q.R.store.readTailAsync = async () => { throw Object.assign(new Error('EIO'), { code: 'EIO' }); };
-    const no = await Q.R.eng.wake(Q.g, B, Q.plain, 'mention'); Q.R.store.readTailAsync = async (...a) => { await h.p; return real(...a); }; Q.R.c.now += 1000; const word = (await Q.R.eng.post({ group: Q.g, from: A, text: 'the reply' })).message;
-    Q.R.eng.reportsForTurn(B, { preview: true }); const p = Q.R.eng.wake(Q.g, B, word, 'mention'); await turns(20); h.open(); const r = await p, out = { no: no.refused, ok: r.ok, words: Q.of(B).join().includes('the reply'), here: Q.w.here }; Q.R.close(); return out;
+    const no = await Q.R.eng.wake(Q.g, B, Q.plain, 'mention'); Q.R.store.readTailAsync = async (...a) => { await h.p; return real(...a); }; Q.R.c.now += 1000; const turn = Q.R.eng.logsReady(B) === null, word = strip ? (await Q.R.eng.post({ group: Q.g, from: A, text: 'the reply' })).message : Q.plain;
+    if (strip) Q.R.eng.reportsForTurn(B, { preview: true }); const p = Q.R.eng.wake(Q.g, B, word, 'mention'); await turns(20); h.open(); const r = await p, out = { no: no.refused, turn, ok: r.ok, words: Q.of(B).join().includes(strip ? 'the reply' : 'a plain word'), here: Q.w.here }; Q.R.close(); return out;
   };
-  const an = await anew('anew'), anX = await anew('anew-cut', red(ENGINE, 'the failure stands beside the new read', ['(tails.reading(gid) || !tails.failed(gid))', '!tails.failed(gid)']));
-  ok(an.no === 'log-unread' && an.ok && an.words && an.here === 0 && !anX.ok, 'its group has a new word and the log is being read anew: the wake waits for that read and goes — RED CONTROL (the failure of a moment ago stands beside it): nobody is woken', { an, anX });
+  const an = [await anew('anew', false), await anew('anew-strip', true)], anX = [await anew('anew-cut', false, red(ENGINE, 'a wake is held to it', ['(anew || tails.reading(gid) || !tails.failed(gid))', '(tails.reading(gid) || !tails.failed(gid))'])), await anew('anew-strip-cut', true, red(ENGINE, 'the failure stands beside the new read', ['(anew || tails.reading(gid) || !tails.failed(gid))', '!tails.failed(gid)']))];
+  ok(an.every((x) => x.no === 'log-unread' && x.turn && x.ok && x.words && x.here === 0) && anX.every((x) => !x.ok), 'the disk failed a moment ago and answers now: the next wake has the log read anew, or waits for the read under way, and goes — RED CONTROLS (held to that failure): nobody is woken', { an, anX });
 });
 
 await leg('⑨ the memory itself', async () => {

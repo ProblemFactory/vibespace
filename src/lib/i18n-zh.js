@@ -411,6 +411,7 @@ export default {
   "Reply waiting — the sender's process predates live messages; a restart of the session reaches it at once": "回复在等待——发送方的进程早于实时消息功能；重启会话后即可立即送达",
   "{n} — {why}": "{n} 次——{why}",
   "{n} wake(s) not sent (not billed — they get it next turn)": "{n} 次唤醒没有发出（未计费 —— 他们会在下一回合收到）",
+  "{n} wake(s) not sent (not billed — the message does not reach them)": "{n} 次唤醒没有发出（未计费 —— 这条消息不会送到他们那里）",
   "The wake may already have reached {members}, so waking them again may start a second turn.": "这次唤醒可能已经送到 {members}，再次唤醒可能会多开一轮。",
   "{n} will not reach them: {members}": "{n} 条不会送到他们：{members}",
   "{n} reach them on their next turn.": "{n} 条会在他们的下一轮送到。",

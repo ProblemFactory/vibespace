@@ -1712,7 +1712,7 @@ console.log('②k group messages waiting for the next turn: the fact reads the e
   const A = 'aaaaaaaa-1111-4000-8000-00000000057a', B = CID2;
   const sB = { name: 'Agent One', backend: 'claude', backendSessionId: B, claudeSessionId: B, mode: 'chat' };
   const sessions = new Map([['w1', sB], ['w2', { name: 'alpha', backend: 'claude', backendSessionId: A, claudeSessionId: A, mode: 'chat' }]]);
-  const roster = [{ cid: A, name: 'alpha', groups: ['tg'] }, { cid: B, name: 'Agent One', groups: ['tg'] }];
+  const D3 = 'aaaaaaaa-1111-4000-8000-00000000057b', roster = [{ cid: A, name: 'alpha', groups: ['tg'] }, { cid: B, name: 'Agent One', groups: ['tg'] }, { cid: D3, name: 'delta', groups: ['tg'] }];
   const store = createChannelStore({ dir: path.join(dir, 'channels') });
   let reads = 0;
   const readTail0 = store.readTail.bind(store);
@@ -1737,7 +1737,7 @@ console.log('②k group messages waiting for the next turn: the fact reads the e
     'the words: "a group message from alpha", no button — "they ride the next turn", the title says how it arrives', w);
   const pv = ge.reportsForTurn(B, { preview: true });
   // another group is asked: this one's log is in memory no more, so a strip that asked it anew would read
-  const side = await ge.create({ by: A, name: 'elsewhere', members: ['aaaaaaaa-1111-4000-8000-00000000057b'], quiet: true });
+  const side = await ge.create({ by: A, name: 'elsewhere', members: [D3], quiet: true });
   if (!side.ok) throw new Error('NOT FORMED: the other group ' + JSON.stringify(side).slice(0, 200));
   const reads0 = reads;
   const pv2 = ge.reportsForTurn(B, { preview: true });
