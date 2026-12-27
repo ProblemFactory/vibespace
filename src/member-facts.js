@@ -28,7 +28,7 @@
  * no fact FAILS (`v` undefined: nothing moved, but an answer handed out «still being read» is now as read as it will be
  * until the back-off — the store's settle goes out, the keeping sites re-judge; cure r2). Imports nothing.
  * FOR WHO DRAWS A TABLE (主开发 r18386, src/task-groups.js `_seen`): `most` = so many reads out at a time, the others wait in
- * their order; `says` = a Map of fs codes that are an answer of their own there, with its word (not allowed, a disk's own
+ * their order (one in sixteen of them in a later turn of the loop, so that no turn grows with the number of the paths: 主开发 r18538); `says` = a Map of fs codes that are an answer of their own there, with its word (not allowed, a disk's own
  * fault); `onRead` = every fact as it lands, moved or not; reading(op, p) = the read of that key that is out now, or null;
  * readAt(op, p) = when its fact landed (0 = none yet): a later read that failed leaves the fact, and does not make it newer.
  * AN ANSWER THAT SAYS NOTHING (主开发 r18456): `away(p)` = is the storage of this path not connected now (what is read there is the bare folder
@@ -65,8 +65,8 @@ function create({ reader = () => null, fallback = null, ttlMs = 4000, keepMs = 1
     pruneAt = t + Math.min(keepMs, 60 * 1000);
     for (const [k, f] of facts) if (!f.inflight && !f.waiters.length && t - f.asked > keepMs) facts.delete(k);
   }
-  let out = 0; const queue = [];
-  const turn = () => { if (out < most) { out++; return Promise.resolve(); } return new Promise((go) => { queue.push(go); }); }, over = () => { const go = queue.shift(); if (go) go(); else out--; };
+  let out = 0, gone = 0; const queue = [];   // (a reader that answers fast is heard without a break: with 400 groups one turn of the loop took 71 ms of such answers)
+  const turn = () => { if (out < most) { out++; return Promise.resolve(); } return new Promise((go) => { queue.push(go); }); }, over = () => { const go = queue.shift(); if (!go) out--; else if (++gone % 16) go(); else setImmediate(go); };
   function start(f, op, p) {
     let off = false;   // (its storage was away as this read went out: it may have waited its turn)
     f.inflight = turn().then(() => { off = op === 'stat' && !!away(p); return readOnce(op, p); }).then((r) => { over(); return { v: valueOf(op, r) }; }, (e) => {

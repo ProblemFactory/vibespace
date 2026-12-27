@@ -2010,6 +2010,12 @@ console.log('§6c a folder that is late twice in a row: its group is told withou
   };
   const KEEP_TWO = ['ROWS_KEPT = 1024', 'ROWS_KEPT = 2'], my = [await manyRows(await world('f6e-many', [KEEP_TWO])), await manyRows(await world('f6e-many-two', [KEEP_TWO, ['Math.max(ROWS_KEPT, this._seen.size())', 'ROWS_KEPT']]))];
   ok(my[0] === 'there blocked' && my[1] !== my[0], 'what a path was is kept for every path that is asked for: with more of them than the number that is kept anyway, a row over a storage that nobody may ask stays where it was; CONTROL (that number alone): its place is not known', my);
+  const inATurn = async (cuts) => {   // how many of five hundred looks land in one turn of the loop where the reader answers each at once (counted, no time is measured)
+    let n = 0, was = 0, most = 0; const F = loadPatched('src/member-facts.js', cuts).create({ reader: () => ({ call: async () => ({ isDirectory: true }) }), most: 2, onRead: () => { n++; } }); for (let i = 0; i < 500; i++) F.kind(`/at-once/${i}`);
+    for (let i = 0; i < 500 && n < 500; i++) { await new Promise((r) => setImmediate(r)); most = Math.max(most, n - was); was = n; } return { n, most };
+  };
+  const tw = [await inATurn([]), await inATurn([['else if (++gone % 16) go();', 'else if (true) go();']])];
+  ok(tw[0].n === 500 && tw[0].most <= 32 && tw[1].n === 500 && tw[1].most === 500, 'the looks of a long list that are answered at once: no more than 32 of 500 land in one turn of the loop, and all of them land; CONTROL (each begins as its place is free): all 500 in one turn', tw);
   const behindLong = async (V) => {   // the disk under the notes folder gives no answer, half a minute after half a minute
     const T = V.tasks, cwd = await V.place('long-behind'), base = V.dir('long-behind-base'), clock = Date.now, t0 = clock(), x = []; let dt = 0; V.late.add(base); const g = V.group('Behind', cwd, { path: base, tell: 'note' }, { path: 'notes', tell: 'names', tags: ['notes'] }), says = () => !!(T.mirrorStateOf(g) || {}).behind; await settled();
     try { Date.now = () => t0 + dt; await V.fail(); await settled(); x.push(says()); for (const s of [31, 62]) { dt = s * 1000; fire(T._mdLater); await settled(); x.push(V.held.filter((h) => h.path === base).length, says()); await V.fail(); await settled(); x.push(says()); } } finally { Date.now = clock; V.late.clear(); await V.land(); T.update(g, { ctx: [] }); await settled(); }
