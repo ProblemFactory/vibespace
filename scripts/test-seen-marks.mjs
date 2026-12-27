@@ -1088,7 +1088,7 @@ console.log('§6c a folder that is late twice in a row: its group is told withou
 
   // ── three groups of a start, two of them late: the first prompt tells those two in ONE text, the tools once and the room shared (主开发 r18319) ──
   const PAIR = [pages('q0', 26), pages('q1', 26)], sections = (x) => x.split('### Reporting back').length - 1;
-  const ANEW = " || [...turnFacts.values()].some((f) => f.stale || f.waited))", OnlyAll = loadPatched('src/agent-routes.js', [[ANEW, ')']]), Always = loadPatched('src/agent-routes.js', [['firstGroups.length > 1 && (firstGroups.length === injectGroups.length' + ANEW, 'firstGroups.length > 1']]);
+  const ANEW = " || [...turnFacts.values()].some((f) => f.stale || f.waited))", APART = ['if (together && blocksOver() > 0) {', 'if (false) {'], OnlyAll = loadPatched('src/agent-routes.js', [[ANEW, ')'], APART]), Always = loadPatched('src/agent-routes.js', [['firstGroups.length > 1 && (firstGroups.length === injectGroups.length' + ANEW, 'firstGroups.length > 1']]);
   const pair = async (name, routesMod, started = true) => {
     const cwd = await W.place(name), S = PAIR.map((l, i) => W.dir(`${name}-${i}`, ...l)), g = [...S.map((d, i) => W.group(`Pair ${name} ${i}`, cwd, d)), W.group(`Pair ${name} plain`, cwd)], k = W.talk(cwd, routesMod);
     for (const d of started ? S : S.slice(0, 1)) late.add(d);
@@ -1105,6 +1105,22 @@ console.log('§6c a folder that is late twice in a row: its group is told withou
   const bd = await bound('bound', ROUTES), bdR = await bound('bound-one', Always);
   ok(whole(bd.x[0], bd.g[0]) && whole(bd.x[1], bd.g[1], bd.g[2]) && sections(bd.x[1]) === 2 && !bd.x[1].includes('are told here') && none(bd.x[2]), 'two groups the conversation is put in later, and nothing late: a text for each, as ever', short(bd.x));
   ok(sections(bdR.x[1]) === 1 && bdR.x[1].includes(OF3), 'CONTROL (one text wherever there are several): what is told there with nothing late has changed', sections(bdR.x[1]));
+
+  const noRoom = async (name, routesMod, again, lists = PAIR) => {   // two groups with much to say that are new in one turn, and nothing late: a hub that started again behind their late start, or two that the conversation is put in later (主开发 r18346)
+    const cwd = await W.place(name), S = lists.map((l, i) => W.dir(`${name}-${i}`, ...l)), k = W.talk(cwd, routesMod), g = [W.group(`Room ${name} plain`, cwd)];
+    const add = () => { for (const [i, d] of S.entries()) { const id = W.group(`Room ${name} ${i}`, cwd, d); g.push(id); if (lists !== PAIR) for (let n = 10; n < 40; n++) tasks.addProgress(id, { note: `said ${n} of ${i} ${'and more '.repeat(20)}`, session: 'claude:P1' }); } };
+    if (again) { add(); for (const d of S) late.add(d); } const x = [await k.start()]; if (again) { k.again(); await land(); } else add(); x.push(await k.prompt(), await k.prompt(), await k.prompt()); return { x, g };
+  };
+  const Apart = loadPatched('src/agent-routes.js', [APART]), AtOnce = loadPatched('src/agent-routes.js', [['      fitAll();\n      if (together', '      if (together']]);
+  for (const [name, again] of [['room-again', true], ['room-bound', false]]) {
+    const nr = await noRoom(name, ROUTES, again), nrR = await noRoom(`${name}-apart`, Apart, again);
+    ok(whole(nr.x[0], nr.g[0]) && whole(nr.x[1], nr.g[1], nr.g[2]) && nr.x[1].includes(OF3) && sections(nr.x[1]) === 1 && PAIR.every((l) => allOf(nr.x[1], l)) && !nr.x[1].includes('<vibespace-delivery-note>') && B(nr.x[1]) <= 9600 && nr.x.slice(2).every(none),
+      `${again ? 'two groups that were late at a start, and a hub that starts again before the first prompt' : 'two groups that a conversation is put in later'}, nothing late, and no room for a text each: one text tells both, each list whole (${B(nr.x[1])} B)`, { sections: sections(nr.x[1]), lists: PAIR.map((l) => allOf(nr.x[1], l)), x: short(nr.x) });
+    ok(sections(nrR.x[1]) === 2 && !PAIR.every((l) => allOf(nrR.x[1], l)) && nrR.x.slice(2).every(none), 'CONTROL (a text each all the same): the cap takes the end of a list, and it is never told', { sections: sections(nrR.x[1]), x: short(nrR.x) });
+  }
+  const FEW = [pages('q0', 2), pages('q1', 2)], ends = (x) => x.split('</vibespace-task-context>').length - 1, fw = await noRoom('room-few', ROUTES, false, FEW), fwR = await noRoom('room-few-one', AtOnce, false, FEW);
+  ok(whole(fw.x[1], fw.g[1], fw.g[2]) && sections(fw.x[1]) === 2 && ends(fw.x[1]) === 2 && FEW.every((l) => allOf(fw.x[1], l)) && !/said 10 of [01] /.test(fw.x[1]) && B(fw.x[1]) <= 9600 && none(fw.x[2]), `two whose activity alone is too long: a text each as ever, the oldest lines left out, both whole to their ends (${B(fw.x[1])} B)`, { sections: sections(fw.x[1]), ends: ends(fw.x[1]), lists: FEW.map((l) => allOf(fw.x[1], l)), x: short(fw.x) });
+  ok(sections(fwR.x[1]) === 1 && fwR.x[1].includes(OF3), 'CONTROL (the one text before the lines are weighed): what is told there has changed', sections(fwR.x[1]));
 
   // ── a folder that never answers stands behind all the others: on the hub's own four workers, one thing at a time each ──
   {

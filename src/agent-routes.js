@@ -1262,22 +1262,23 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) {
         const ctx = fit(0);
         if (ctx) { fullBlocks.push(UPDATED_HEAD + ctx); fullFits.push((cap) => UPDATED_HEAD + fit(cap)); fullCovered.add(g.id); }
       }
-      let newFullGroups = [];
+      let newFullGroups = [], together = null;
       if (firstGroups.length) {
         // First delivery. Several at once → ONE layered multi-context (same format SessionStart uses) instead of N full
         // payloads, each with the ~2.3KB tools section again and a table reckoned against the whole room: the cap then cut
         // the last one, and its marks said told. It says how many of how many it tells (`of`). ALL of the membership new (the
         // codex first-prompt path), or a turn with a group that is late or was the turn before (主开发 r18319: a start gives the ones that
-        // were read, the first prompt the others). Else a partial set (groups bound mid-session) renders per-group, as ever.
+        // were read, the first prompt the others). Else a partial set (groups bound mid-session) renders per-group, as ever,
+        // but where those texts have no room together (`together`, taken below once the room is known; 主开发 r18346).
         const layered = firstGroups.length > 1 && (firstGroups.length === injectGroups.length || [...turnFacts.values()].some((f) => f.stale || f.waited));
-        const fits1 = layered
-          ? [(cap) => tasks.renderMultiContext(firstGroups.map((g) => g.id), { of: injectGroups.length, lateOf: (gid) => turnFacts.get(gid).late, ctxBaseFor, sessionKey: key, tools: toolFlags, isLiveClaim: liveClaimPredicate(), fileTools: fileToolsOf(s), ...(cap ? { cap } : {}) })]
+        const one = (cap) => tasks.renderMultiContext(firstGroups.map((g) => g.id), { of: injectGroups.length, lateOf: (gid) => turnFacts.get(gid).late, ctxBaseFor, sessionKey: key, tools: toolFlags, isLiveClaim: liveClaimPredicate(), fileTools: fileToolsOf(s), ...(cap ? { cap } : {}) });
+        const fits1 = layered ? [one]
           : firstGroups.map((g) => (cap) => tasks.renderContext(g.id, { multi, late: turnFacts.get(g.id).late, ctxBase: ctxBaseFor ? ctxBaseFor(g.id) : null, sessionKey: key, tools: toolFlags, isLiveClaim: liveClaimPredicate(), fileTools: fileToolsOf(s), ...(cap ? { cap } : {}) }));
         const fulls = [];
         for (const fit of fits1) { const ctx = fit(0); if (ctx) { fulls.push(ctx); fullFits.push(fit); } }
         if (fulls.length) {
           fullBlocks.push(...fulls);
-          newFullGroups = firstGroups;
+          newFullGroups = firstGroups; if (fulls.length > 1) together = { n: fulls.length, one };
           for (const g of firstGroups) fullCovered.add(g.id);
           const told = firstGroups.map((g) => ({ id: g.id, at: tasks.contentAtOf(g), sig: turnFacts.get(g.id).whole, snap: tasks.snapshotForDiff(g.id) }));
           carry.stage('task-full', () => {
@@ -1319,7 +1320,13 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) {
       // context) first — is RE-RENDERED under a smaller cap, its activity re-picked (the oldest lines go, never the newest)
       const blockCap = INLINE_CAP - INLINE_TAIL_MARGIN - committed() - 2;
       const blocksOver = () => B(blocks.join('\n\n')) - blockCap;
-      for (let i = blocks.length - 1; i >= 0 && blocksOver() > 0; i--) if (fitters[i]) blocks[i] = fitters[i](Math.max(1, B(blocks[i]) - blocksOver()));
+      const uncut = [...blocks], fitAll = () => { for (let i = blocks.length - 1; i >= 0 && blocksOver() > 0; i--) if (fitters[i]) blocks[i] = fitters[i](Math.max(1, B(blocks[i]) - blocksOver())); };
+      fitAll();
+      if (together && blocksOver() > 0) {   // fewer activity lines were not enough: the cap would cut the end of the last text, a list, and its marks say told. The layered one shares the room (a hub that started again behind a late start; groups bound together)
+        blocks.splice(0, blocks.length, ...uncut.slice(0, -together.n), together.one(0)); fitters.splice(-together.n, together.n, together.one);
+        if (blocks.length === 2) { blocks.shift(); fitters.shift(); }   // (one block needs no manifest)
+        fitAll();
+      }
       // the report's held room (B-c198): a re-delivery that still would take it gives up its tail here, never the report
       if (rep && rep.text && blocks.length && blocksOver() > 0) parts.push(capInline(blocks.join('\n\n'), multi, Math.max(CUT_PTR_MAX, blockCap)));
       else parts.push(...blocks);
