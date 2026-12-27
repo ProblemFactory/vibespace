@@ -121,9 +121,12 @@ await section('⑤ an attach, and what never comes', async () => {
     v.given.sent(['a']); v.tray = []; v.given.setRows([], { life: 2, at: 30 }); v.given.setRows([row('a')], { life: 2, at: 20, attach: true }); await turns(); out.sent = v.ids();   // the message with it went meanwhile
     v.given.setRows([row('c')], { life: 2, at: 40 }); await turns(); v.fetch('c').done(); await turns(); v.given.setRows([], { life: 2, at: 35, attach: true }); await turns(); out.came = v.tray.join(); return out;   // …and a Stop on the phone brought another one
   };
-  const l2 = await late2(), rl2 = await late2(await red('if (at >= heard) {', 'if (true) {', 'whichever is laid last'));
+  const l2 = await late2(), rl2 = await late2(await red('if (at === null || at > heard || (at === heard && !attach)) {', 'if (true) {', 'whichever is laid last'));
   ok(is(l2, { sent: 'a', came: 'c' }), 'an attach\'s answer that is laid behind a newer frame changes nothing: a picture that went is not fetched again, one that came meanwhile stays', l2);
   ok(is(rl2, { sent: 'a,a', came: '' }), 'RED (whichever is laid last): «could not be fetched» of a picture that went, and one that had come leaves without a word', rl2);
+  const tie = async (mod) => { const v = box(mod); v.given.setRows([row('a')], { life: 1, at: 5 }); await turns(); v.fetch('a').done(); await turns(); v.given.setRows([], { life: 1, at: 5, attach: true }); const stood = v.tray.join(); v.given.setRows([], { life: 1, at: 5 }); return [stood, v.tray.join()]; };
+  const held = await tie(), heldR = await tie(await red('(at === heard && !attach)', 'at === heard', 'a tie is the attach\'s'));
+  ok(is(held, ['a', '']) && is(heldR, ['', '']), 'an attach and a frame in one tick of the clock: the frame holds, and a frame behind it counts; RED (the later one laid wins): a picture that stands leaves the box', { held, heldR });
   const first = box(); first.given.setRows([coming('a')], { life: 1, at: 1 }); first.given.setRows([row('n')], { life: 2, at: 9 }); first.given.setRows([row('n')], { life: 2, at: 5, attach: true }); ok(is(first.lost, [1]), '…the frame says too which life of the hub speaks: what never stood is told by whichever of the two comes first, once', first.lost);
   // THE PAGE SLEPT, or its line was gone, while they were fetched: the next attach asks for what the hub still names, by itself
   const slept = async (mod) => {

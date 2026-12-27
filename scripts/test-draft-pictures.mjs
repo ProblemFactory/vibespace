@@ -36,6 +36,16 @@ const png = (n, fill) => Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), 
 const A = png(300, 'a'), B = png(700, 'b'), C = png(1100, 'c');
 const image = (b, type = 'image/png') => ({ type: 'image', source: { type: 'base64', media_type: type, data: b.toString('base64') } });
 
+// THE ENTRY OF A PAGE, AS THE HUB WRITES IT, in each phase of an attach: the texts cut out of the product, never written by hand (round 886: an entry made up here had hidden that the wait for the history is over long before the answer goes)
+const WSH = read(WS_REL), { armResume, clientCaps } = mod('src/server/session-broadcast.js'), { viewerOnly } = mod('src/server/old-page.js');
+const cut = (text, re, what) => { const m = [...text.matchAll(new RegExp(re, 'gm'))]; if (m.length !== 1) ok(false, `THE ENTRY (${what}): found ${m.length} times, one meant`); return m[0] ? m[0][1] : 'undefined'; };
+const seqStateOf = Function(`return ${cut(WSH, '^const seqStateOf = (.+?);   //', 'what outlives a resize')};`)();
+const writes = (re, what) => { const put = Function('session', 's0', 'sess', 'ws', 'data', 'clientCaps', 'seqStateOf', 'prev', 'prevV', 'vOnly', cut(WSH, re, what)); return (s, ws, caps = ['op-seq']) => { const was = s.clients.get(ws); put(s, s, s, ws, { caps, cols: 90, rows: 20 }, clientCaps, seqStateOf, was, was, viewerOnly(was)); }; };
+const STEP = {
+  line: writes('(s0\\.clients\\.set\\(ws, .+?\\}\\);)', 'it stands in the line for its history'), read: writes('(session\\.clients\\.set\\(ws, \\{ cols: .+?\\}\\);)', 'its history is read'), answer: (s, ws) => armResume(s, ws),
+  resize: writes('(session\\.clients\\.set\\(ws, \\{ \\.\\.\\.seqStateOf.+?\\}\\);)', 'its window is resized'), helper: writes('(sess\\.clients\\.set\\(ws, .+?\\}\\);)', 'it opens a helper of the run'),
+  began: (s, ws) => s.clients.set(...Function('ws', 'data', `return ${cut(read('src/ws-create.js'), 'clients: new Map\\(\\[(\\[ws, .+?\\])\\]\\)', 'it began the run')};`)(ws, {})),
+};
 let hubs = 0, sent = 0, drops = 0;
 /** so many of these rows do not come back */
 const lostOf = (rows) => rows.reduce((n, r) => n + (r.lost || 0), 0);
@@ -54,7 +64,8 @@ function hubOn(dir = path.join(scratchDir('draft-pictures-hub'), String(++hubs))
   hub.bytes = async (id, row) => { const r = await pics.open(id, row); if (!r || r.gone) return r; try { return await r.fh.readFile(); } finally { await r.fh.close(); } };
   /** a conversation of this hub, its list of messages and what its pages hear */
   hub.conv = (id, normalizer = N.createMessageManager('claude', id), pages = 1) => {
-    const s = { mode: 'chat', backend: 'claude', name: 'made up', clients: new Map(pages ? [[{ readyState: 1, send() { } }, pages === 'opening' ? { pending: true } : pages === 'a helper' ? { viewer: true, viewerOnly: true } : {}]] : []), buffer: '', _webuiId: id, _normalizer: normalizer }, ops = [];
+    const ws = { readyState: 1, send() { } }, s = { mode: 'chat', backend: 'claude', name: 'made up', clients: new Map(), buffer: '', _webuiId: id, _normalizer: normalizer }, ops = [];
+    for (const step of Array.isArray(pages) ? pages : pages ? [STEP.began] : []) step(s, ws);   // `pages`: the page that began it, none, or what the hub wrote of one, step by step
     normalizer.onOp((op) => ops.push(op)); active.set(id, s);
     const c = { id, s, ops, box: () => drafts.get('chat:' + id) || '', rows: () => pics.rowsOf(id).filter((r) => !r.lost), marks: () => lostOf(pics.rowsOf(id)), told: () => frames.filter((f) => f.sessionId === id && f.type === 'draft-pictures').at(-1) || null, toast: () => ops.filter((o) => o.subtype === 'queue-putback').at(-1) || null };
     /** the person sends: words and pictures, as the page's frame lands in the list → the row that waits with the wrapper */
@@ -307,15 +318,14 @@ await section('⑥ the end of a run, and a Resume', async () => {
   // the program ends with a message that waited: its wrapper's file says so, its card has the picture
   const hub = hubOn(), c = hub.conv('run-1'), row = c.send('it waited', A), facts = hub.putback.atEnd(c.s, 'run-1', leftOf([row]), CID); await hub.pics.idle();
   ok(facts.n === 1 && facts.images === 0 && c.rows().length === 1 && c.box().startsWith('it waited'), 'the end of a program gives a waiting message back with its picture', { facts, rows: c.rows() });
-  // …it is listed no more while the file is still being written: the pages that show its end hear what became of it; with no page there, the first one of its next run
-  const ends = async (broken, pages, dp) => {
-    const h = hubOn(undefined, dp ? { dp } : {}), e = h.conv('run-1', undefined, pages); if (broken) fs.writeFileSync(h.folder, 'no folder'); h.putback.atEnd(e.s, 'run-1', leftOf([e.send('it waited', A)]), CID); h.active.delete('run-1'); await h.pics.idle();
-    const all = e.told().rows, off = all.filter((r) => r.lost), heard = { rows: all.filter((r) => !r.lost).map((r) => r.coming === true), lost: lostOf(off) }; h.pics.takeOut(off.map((r) => r.id)); h.conv('run-2', undefined, 0); h.putback.goesOn('run-2', 'run-1'); return { heard, next: opens(h.pics, 'run-2') };
+  // …it is listed no more while the file is still being written: what became of it is told to the first page of its next run
+  const ends = async (broken) => {
+    const h = hubOn(), e = h.conv('run-1'); if (broken) fs.writeFileSync(h.folder, 'no folder'); h.putback.atEnd(e.s, 'run-1', leftOf([e.send('it waited', A)]), CID); h.active.delete('run-1'); await h.pics.idle();
+    const heard = h.frames.length; h.conv('run-2', undefined, 0); h.putback.goesOn('run-2', 'run-1'); return { heard, next: opens(h.pics, 'run-2') };
   };
-  const stands = await ends(false, 1), breaks = await ends(true, 1), alone = hubOn(); { const e = alone.conv('run-1', undefined, 0); fs.writeFileSync(alone.folder, 'no folder'); alone.putback.atEnd(e.s, 'run-1', leftOf([e.send('it waited', A)]), CID); alone.active.delete('run-1'); await alone.pics.idle(); alone.conv('run-2', undefined, 0); alone.putback.goesOn('run-2', 'run-1'); }
-  ok(is(stands, { heard: { rows: [false], lost: 0 }, next: { rows: 1, lost: 0 } }) && is(breaks, { heard: { rows: [], lost: 1 }, next: { rows: 0, lost: 0 } }), 'ended before the file stands: its pages still hear that it stands, or that it does not come', { stands, breaks });
+  const stands = await ends(false), breaks = await ends(true), alone = hubOn(); { const e = alone.conv('run-1', undefined, 0); fs.writeFileSync(alone.folder, 'no folder'); alone.putback.atEnd(e.s, 'run-1', leftOf([e.send('it waited', A)]), CID); alone.active.delete('run-1'); await alone.pics.idle(); alone.conv('run-2', undefined, 0); alone.putback.goesOn('run-2', 'run-1'); }
+  ok(is(stands, { heard: 1, next: { rows: 1, lost: 0 } }) && is(breaks, { heard: 1, next: { rows: 0, lost: 1 } }), 'ended before the file stands: its own pages hear no more of it (they have no box), and its next run\'s first page finds it there, or is told that it does not come', { stands, breaks });
   ok(is([alone.frames.length, opens(alone.pics, 'run-2'), opens(alone.pics, 'run-2')], [0, { rows: 0, lost: 1 }, { rows: 0, lost: 0 }]), '…no page was there: the first page of its next run is told, once', alone.frames);
-  const re = await ends(false, 1, red(DP_REL, ' || p.session);', ' || null);', 'the listed ones alone')); ok(is(re.heard.rows, [true]), 'RED (only what is listed is told): its page waits for a picture that stands', re.heard);
 
   // THE HUB STARTS AND FINDS A RUN DEAD: its wrapper's file says what waited; there is no card and no page
   const dead = async (put) => { const old = hubOn(), o = old.conv('run-1'), rows = [o.send('it waited', A, B)], h = hubOn(undefined, put ? { put } : {}); h.putback.atEnd({ backend: 'claude' }, 'run-1', leftOf(rows), CID); const b = h.conv('run-2', undefined, 0); h.putback.goesOn('run-2', 'run-1'); return { box: b.box().trim(), first: opens(h.pics, 'run-2'), second: opens(h.pics, 'run-2') }; };
@@ -324,20 +334,22 @@ await section('⑥ the end of a run, and a Resume', async () => {
   ok(rd.first.lost === 0 && rd.box === 'it waited', 'RED (as before): the words stand there, and nobody says that two pictures were with them', rd);
 
   // THE HUB BRINGS A RUN BACK THAT NO PAGE SHOWS: it lives on, and its list of messages is empty until one does. Then it ends, by itself or by the person's Terminate in the list
-  const unseen = async (how, put, pages = 0) => {
-    const old = hubOn(), row = old.conv('run-1').send('it waited', A, B), h = hubOn(undefined, put ? { put } : {}), e = h.conv('run-1', undefined, pages), rec = leftOf([row]);
-    if (how === 'exit') h.putback.onLiveRecord(e.s, 'run-1', rec); else h.putback.atEnd(e.s, 'run-1', rec, CID);
-    h.active.delete('run-1'); const b = h.conv('run-2', undefined, 0); h.putback.goesOn('run-2', 'run-1'); return { cards: e.s._normalizer.messages.length, there: e.told() ? lostOf(e.told().rows) : 0, box: b.box().trim(), first: opens(h.pics, 'run-2'), second: opens(h.pics, 'run-2') };
+  const unseen = async (how, put, pages = 0, dp) => {
+    const old = hubOn(), row = old.conv('run-1').send('it waited', A, B), h = hubOn(undefined, { ...(put ? { put } : {}), ...(dp ? { dp } : {}) }), e = h.conv('run-1', undefined, pages), rec = leftOf([row]), cards = e.s._normalizer.messages.length; let says = 0;
+    if (how === 'exit') { h.putback.onLiveRecord(e.s, 'run-1', rec); N.feedLive(e.s, rec); says = e.toast().images; } else says = h.putback.atEnd(e.s, 'run-1', rec, CID).images;
+    h.active.delete('run-1'); const b = h.conv('run-2', undefined, 0); h.putback.goesOn('run-2', 'run-1'); return { cards, says, there: e.told() ? lostOf(e.told().rows) : 0, box: b.box().trim(), first: opens(h.pics, 'run-2'), second: opens(h.pics, 'run-2') };
   };
   const byItself = await unseen('exit'), ended = await unseen('Terminate'), seen = await unseen('Terminate', undefined, 1), ru = await unseen('Terminate', red(PUT_REL, OWES, '{ owe: !cards }', 'a list is a page'));
-  for (const [what, r] of [['its own record says it', byItself], ['its wrapper\'s file says it', ended]]) ok(is(r, { cards: 0, there: 0, box: 'it waited', first: { rows: 0, lost: 2 }, second: { rows: 0, lost: 0 } }), `a run that no page has opened since the hub's start ends with a message that waited, and ${what}: its next run's first page is told of the two pictures, once`, r);
+  for (const [what, r] of [['its own record says it', byItself], ['its wrapper\'s file says it', ended]]) ok(is(r, { cards: 0, says: 0, there: 0, box: 'it waited', first: { rows: 0, lost: 2 }, second: { rows: 0, lost: 0 } }), `a run that no page has opened since the hub's start ends with a message that waited, and ${what}: its next run's first page is told of the two pictures, once`, r);
   ok(is([seen.first, seen.there], [{ rows: 0, lost: 0 }, 0]), '…with a page there, that page hears it with the end: nothing is told twice', seen);
-  // …a page that is only opening it (behind a restart they stand in a line for their histories): the frames of the list pass it by, and the hub's word about the pictures does not
-  const opening = await unseen('exit', undefined, 'opening'), ro = await unseen('exit', red(PUT_REL, 'page.pending || ', '', 'whoever is opening it'), 'opening');
-  const aside = await unseen('Terminate', undefined, 'a helper'), rs = await unseen('Terminate', red(PUT_REL, ' || page.viewerOnly', '', 'whoever shows a helper'), 'a helper');
-  ok(opening.there === 2 && opening.first.lost === 2, 'a page is opening it at that moment: it is told of the two there and then, and the mark stands until a page answers', opening);
-  ok(ro.there === 0 && ro.first.lost === 0, 'RED (it is taken for one that hears): the toast passes it by, and nobody says it', ro);
-  ok(aside.first.lost === 2 && rs.first.lost === 0, 'a page has a helper of the run open and not the run: it draws nothing of it, and the mark is laid; RED (it is taken for one that hears): nobody says it', { aside, rs });
+  // …A PAGE THAT IS STILL LOADING IT DRAWS NOTHING OF IT, from its place in the line for the histories to the answer: in each phase, as the hub writes its entry; whether it ends by itself or by Terminate
+  const older = (s, ws) => STEP.line(s, ws, null), LOADS = [['stands in the line for its history', [STEP.line]], ['has its history read', [STEP.line, STEP.read]], ['has its history read, and its window is resized', [STEP.line, STEP.read, STEP.resize]], ['states nothing of what it can, and stands in that line', [older]], ['has a helper of it open, and not the run', [STEP.helper]]];
+  const DRAWS = [['has its answer', [STEP.line, STEP.read, STEP.answer]], ['has its answer, and its window was resized', [STEP.line, STEP.read, STEP.answer, STEP.resize]], ['has its answer, and opened a helper of it', [STEP.line, STEP.read, STEP.answer, STEP.helper]], ['began the run', [STEP.began]], ['began the run, and its window was resized', [STEP.began, STEP.resize]]];
+  for (const [what, steps] of LOADS) for (const how of ['exit', 'Terminate']) { const r = await unseen(how, undefined, steps); ok(r.says === 0 && r.there === 2 && r.first.lost === 2 && r.second.lost === 0, `a page ${what} (${how === 'exit' ? 'it ends by itself' : how}): the two are marked, told on the hub's own road until a page answers, and the toast does not say them as well`, r); }
+  for (const [what, steps] of DRAWS) for (const how of ['exit', 'Terminate']) { const r = await unseen(how, undefined, steps); ok(r.says === 2 && r.there === 0 && r.first.lost === 0, `a page ${what} (${how === 'exit' ? 'it ends by itself' : how}): it hears it with the end, and no mark is laid`, r); }
+  const without = (from, tag) => red(PUT_REL, from, '', tag), rl = await unseen('Terminate', without(' || (Array.isArray(page.caps) && !page.resumeArmed)', 'whoever left the line'), LOADS[1][1]), rp = await unseen('Terminate', without('page.pending || ', 'whoever states nothing'), LOADS[3][1]), rs = await unseen('Terminate', without(' || page.viewerOnly', 'whoever shows a helper'), LOADS[4][1]);
+  for (const [what, r] of [['a page whose history is being read', rl], ['an older page in the line for its history', rp], ['a page that shows a helper alone', rs]]) ok(r.there === 0 && r.first.lost === 0 && r.box === 'it waited', `RED (${what} is taken for one that hears): the words stand there, and nobody says that two pictures were with them`, r);
+  const rt = await unseen('Terminate', undefined, LOADS[1][1], red(DP_REL, 'out.left -= owed;', '', 'said by both')); ok(rt.says === 2 && rt.first.lost === 2, 'RED (what a mark says is counted for the toast as well): a page that is attaching again is told twice', rt);
   ok(ru.first.lost === 0 && ru.box === 'it waited', 'RED (a list of messages taken for a page): the words stand there, and nobody says that two pictures were with them', ru);
 
   // ITS END IS READ BEHIND THE RESUME: words and pictures go to the box where the conversation stands by now

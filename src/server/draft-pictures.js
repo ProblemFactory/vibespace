@@ -47,7 +47,7 @@ function create({ dataDir, activeSessions = null, roadOf = () => null, broadcast
   const DIR = path.join(dataDir, 'draft-pictures');
   const store = new SyncStore('draft-pictures', path.join(dataDir, 'draft-pictures.json'), { clients: new Set() }, { saveDelay: 200, maxOps: 1, clientWrites: false, writer });
   const copies = copiesOf({ file: path.join(dataDir, 'draft-pictures.json'), prefix: 'draft-pictures.json.corrupt-', log });
-  const coming = new Map();   // row id → { id, key, session, mediaType, bytes, msgId, nth, data }: told, and its file, or the list that names it, not on the disk yet; its mark is in the list till its file stands
+  const coming = new Map();   // row id → { id, key, mediaType, bytes, msgId, nth, data }: told, and its file, or the list that names it, not on the disk yet; its mark is in the list till its file stands
   const LIFE = crypto.randomBytes(4).toString('hex'); let torn = false;
   let line = Promise.resolve();
   const saving = new Set();   // the lists on their way to the disk, each with a picture that stands once its own is there
@@ -62,9 +62,9 @@ function create({ dataDir, activeSessions = null, roadOf = () => null, broadcast
   /** what the pages of the run `id` are told: those whose files stand, those on their way, and { id, lost: n } for so many that do not come back, in the order of the put-backs */
   const rowsOf = (id) => allAt('chat:' + id).map((r) => (coming.has(r.id) ? forPages(coming.get(r.id), true) : rowOk(r) ? forPages(r, false) : { id: r.id, lost: r.lost }));
   const said = (id) => ({ life: LIFE, rows: rowsOf(id), ...(torn ? { torn } : {}) });
-  /** the pages that show it now. `session`: a run that has ended is not listed any more, and its pages may still be open */
-  function tell(key, session = (activeSessions && activeSessions.get(key.slice(5))) || null) {
-    const id = key.slice(5);
+  /** the pages that show it now. Those of a run that has ended have no box: the first page of its next run is told */
+  function tell(key) {
+    const id = key.slice(5), session = (activeSessions && activeSessions.get(id)) || null;
     if (!session || typeof broadcastToSession !== 'function' || !(session.clients && session.clients.size)) return;
     try { broadcastToSession(session, id, { type: 'draft-pictures', sessionId: id, ...said(id) }); } catch (e) { const why = codeOf(e); log(`[draft-pictures] ${id}: its pages were not told (${why})`); }
   }
@@ -87,9 +87,9 @@ function create({ dataDir, activeSessions = null, roadOf = () => null, broadcast
 
   /** THE PICTURES OF A PUT-BACK's MESSAGES, in the step in which its words land in the box of `id`. `picturesOf(msgId)` → what the card holds now, [{ nth, mediaType, data }]; asked only for a message
    *  whose record names one (Antigravity's names none: its words say the path). `owe`: no page hears the answer, so what does not come back is marked.
-   *  → { back, alone: those of a message without words, left: those that do not come back } */
+   *  → { back, alone: those of a message without words, left: those that do not come back and that no mark says } */
   function take(id, items, picturesOf, { owe = false } = {}) {
-    const key = 'chat:' + id, session = (activeSessions && activeSessions.get(id)) || null, out = { back: 0, alone: 0, left: 0 };
+    const key = 'chat:' + id, out = { back: 0, alone: 0, left: 0 };
     let full = 0, owed = 0;
     for (const it of Array.isArray(items) ? items : []) {
       const named = (Array.isArray(it.attachments) ? it.attachments : []).filter(isPicture);
@@ -105,7 +105,7 @@ function create({ dataDir, activeSessions = null, roadOf = () => null, broadcast
         const mediaType = typeOf(p.mediaType), bytes = bytesOfBase64(p.data);
         if (!mediaType || !(bytes > 0)) continue;
         if (!room(key, bytes)) { full++; continue; }
-        const c = { id: newId(), key, session, mediaType, bytes, msgId, nth: p.nth, data: p.data };
+        const c = { id: newId(), key, mediaType, bytes, msgId, nth: p.nth, data: p.data };
         coming.set(c.id, c); out.back++;
         lay(key, [...allAt(key), { id: c.id, lost: 1, msgId, nth: c.nth }]);
         inLine('a picture', () => land(c));
@@ -120,6 +120,7 @@ function create({ dataDir, activeSessions = null, roadOf = () => null, broadcast
     }
     if (out.left) log(`[draft-pictures] ${id}: ${out.left} picture(s) did not come back (${store.held() ? 'the list of them cannot be read' : full ? `${full} past the bound` : 'their bytes are not here'})`);
     if (out.back || owed) tell(key);
+    out.left -= owed;   // a mark says those, once: a page that draws the run and is attaching again hears the toast behind it
     return out;
   }
   /** one file: slice by slice under a name of its own, synced, then renamed to its hash */
@@ -149,7 +150,7 @@ function create({ dataDir, activeSessions = null, roadOf = () => null, broadcast
     try { row = await write(p); } catch (e) { const why = codeOf(e); log(`[draft-pictures] ${p.key.slice(5)}: a picture of ${p.bytes} bytes was not written (${why}): it does not come back`); }
     p.data = null;
     if (row && !coming.has(p.id)) return unlinkUnnamed([row]);
-    const over = () => { if (coming.delete(p.id)) tell(p.key, (activeSessions && activeSessions.get(p.key.slice(5))) || p.session); };
+    const over = () => { if (coming.delete(p.id)) tell(p.key); };
     if (!row) return over();
     // IT STANDS WHEN THE LIST THAT NAMES IT IS ON THE DISK: a hub that is killed before that knows nothing of it, and the page that has it as on its way says so. A disk that does not take the
     // list: the picture is told once the writer has said so (a minute at most), and the writer goes on trying. The files behind this one do not wait for it

@@ -93,9 +93,9 @@ export function createGivenPictures({ load, add, untray = () => {}, onChange = (
     /** THE HUB's ROWS NOW, and among them its marks { id, lost: n }: so many do not come, which is told once. `life`: which life of the hub says it. In another one than before, what was on its way
      *  then and is not among these never stood (that hub was ended before its list had reached the disk); in the same one it was sent or taken off on another page. `torn`: this life began with a
      *  list that could not be used, so nothing of the one before is known any more. `at`: when the word came; `attach`: it is the answer to one */
-    setRows(all, { life = null, torn = false, at = heard, attach = false } = {}) {
+    setRows(all, { life = null, torn = false, at = null, attach = false } = {}) {
       if (over) return;
-      if (at >= heard) { heard = at; lay(all, life, torn); }
+      if (at === null || at > heard || (at === heard && !attach)) { heard = at === null ? heard : at; lay(all, life, torn); }   // in one tick of the clock (a browser may step by a whole millisecond) the answer to an attach loses: it is laid late, a frame at once
       if (attach) for (const e of known.values()) if (!e.own && e.state === 'failed') askAgain(e);
       onChange(); pump();
     },
