@@ -292,7 +292,7 @@ const counted = (am) => { const c = { n: 0 }, l0 = am.landed; am.landed = (...a)
 console.log('E. the callers, read in the text of src and server.js');
 {
   const files = []; const walk = (d) => { for (const e of fs.readdirSync(path.join(REPO, d), { withFileTypes: true })) { const f = d + '/' + e.name; if (e.isDirectory()) { if (e.name !== 'node_modules') walk(f); } else if (e.name.endsWith('.js')) files.push(f); } }; walk('src'); files.push('server.js');
-  const texts = new Map(files.map((f) => [f, fs.readFileSync(path.join(REPO, f), 'utf8').split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n')]));
+  const texts = new Map(files.map((f) => [f, fs.readFileSync(path.join(REPO, f), 'utf8').split('\n').filter((l) => !/^\s*(\/\/|\*(?![\w$]+\()|\/\*)/.test(l)).join('\n')]));   // (a star, a name, a bracket: a generator method's head, which is code)
   // the old names wait for the thread. Those that other stores have too (add, remove, importBundle) count on the accounts store's own names
   const own = Object.keys(ACTS).filter((x) => !['add', 'remove', 'importBundle'].includes(x));
   const AT_ONCE = new RegExp(`\\.(${Object.keys(ACTS).join('|')})\\??\\.?\\(`, 'g');   // (the name first, then whose it is, read backwards: one pass over the tree)
@@ -309,6 +309,13 @@ console.log('E. the callers, read in the text of src and server.js');
   ok(l.bad.length === 0 && l.seen >= Object.keys(ACTS).length, `E each of the ${l.seen} calls of an act's steps is waited for (yield*, landed or _atOnce)`, l.bad);
   const plant = (f, t) => new Map([[f, t]]);   // (the tree itself was read above)
   ok(atOnce(plant('src/zz-new.js', "accounts.add({ key });\nthis._accounts.setOat(id, token);\n")).length === 2 && loose(plant('src/zz-new.js', 'accounts.settingOat(id, token);\n')).bad.length === 1, 'RED CONTROLS (planted): a key added at once, a token saved at once, and an act that nobody drives are each named', { a: atOnce(plant('src/zz-new.js', 'accounts.add({ key });\n')) });
+  // MANY SUITES READ src BY THE LINE and take each line with a star at its head for a comment's: a generator method's head reads so too, and a body on that line would be hidden from all of them. So the head stands alone
+  const HEAD = /^[ \t]*\*[\w$]+\(/gm, oneLine = (all) => { const bad = []; let heads = 0; for (const [f, t] of all) for (const m of t.matchAll(HEAD)) {
+    let i = m.index + m[0].length, d = 1; for (; i < t.length && d; i++) d += t[i] === '(' ? 1 : t[i] === ')' ? -1 : 0;   // (its arguments, their own brackets with them)
+    heads++; if (!/^\s*\{[ \t]*(?:\/\/.*|\/\*.*\*\/[ \t]*)?$/.test(t.slice(i, t.indexOf('\n', i)))) bad.push(`${f}: ${t.slice(m.index, t.indexOf('\n', m.index)).trim().slice(0, 60)}`); } return { bad, heads }; };
+  const o = oneLine(texts), op = oneLine(plant('src/zz-new.js', '  *whole(id, { f = () => 1 } = {}) {   // its words\n    yield 1;\n  }\n  *hidden(id) { this.remove(id); }\n'));
+  ok(o.bad.length === 0 && o.heads >= Object.keys(ACTS).length, `E the head of each of the ${o.heads} generator methods of src stands on a line of its own`, o.bad);
+  ok(op.heads === 2 && op.bad.length === 1 && op.bad[0].includes('*hidden('), 'RED CONTROL (planted): one with its body on the same line is named', op);
   const called = atOnce(plant('src/zz-new.js', "out = getAccounts?.()?.importBundle?.(sens.accounts);\ngetAccounts().add({ key });\nA().remove(id);\ngetTasks?.()?.importBundle?.(sens.tasks);\n"));
   ok(called.length === 3, 'RED CONTROL (planted): the store named by a call before the point (the config import\'s line of 2.369.461, two more) is named, another store\'s is not', called);
 }

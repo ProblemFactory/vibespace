@@ -276,7 +276,7 @@ ok(Object.keys(RIGHT).length === Object.keys(DOORS).length && Object.keys(RIGHT)
 // gone, is RED by name: judge it here, or restate its row. (A door of a NEW name is not found so — a code walk is a later
 // unit's; this census says that limit.) Each judged and unjudged door has its row, and no row is any other
 const DOOR_MARKS = {
-  reloginResolve: { 'resolvingRelogin(': { 'src/accounts.js': 2, 'src/server/account-usage-routes.js': 1 }, 'beginningRelogin(': { 'src/accounts.js': 2, 'src/server/account-usage-routes.js': 1 }, 'answeringRelogin(': { 'src/accounts.js': 1, 'src/server/account-usage-routes.js': 1 }, 'beforeAfterVerdict(': { 'src/account-identity.js': 1, 'src/accounts.js': 1 } },   // + the press judging an unjudged success first, then pressing afresh (r2972 3): the same door
+  reloginResolve: { 'resolvingRelogin(': { 'src/accounts.js': 3, 'src/server/account-usage-routes.js': 1 }, 'beginningRelogin(': { 'src/accounts.js': 3, 'src/server/account-usage-routes.js': 1 }, 'answeringRelogin(': { 'src/accounts.js': 2, 'src/server/account-usage-routes.js': 1 }, 'beforeAfterVerdict(': { 'src/account-identity.js': 1, 'src/accounts.js': 1 } },   // + the press judging an unjudged success first, then pressing afresh (r2972 3): the same door
   evaluateOnHost: { 'evaluateOnHost(': { 'src/accounts.js': 1, 'src/ws-create.js': 2, 'src/routes/account-tails.js': 1, 'src/server/account-usage-routes.js': 1 } },
   _usageGlobalLink: { '_usageGlobalLink = ': { 'src/usage-routes.js': 4 } },
   usageIdentityGroups: { 'usageIdentityGroups(': { 'src/server/usage-pool-engine.js': 3 }, 'groupKeyOf(': { 'src/server/usage-pool-engine.js': 3 }, 'identityGroupsOf(': { 'src/server/usage-pool-engine.js': 2 } },   // + its PURE grouping (unit 4); groupKeyOf( 3: the release's key the B-6a92 door read is gone (r5264: the hold and its door read ONE notion, rowOwnOf)
@@ -288,14 +288,14 @@ const DOOR_MARKS = {
   'usage-routes _codexUsageGlobalLink': { '_codexUsageGlobalLink = ': { 'src/usage-routes.js': 4 } },
   'reading-repair identityCacheKeys': { 'identityCacheKeys(': { 'src/reading-repair.js': 3 } },
   'otel-ingest resolveOrg': { 'resolveOrg(': { 'src/server/otel-ingest.js': 2 } },
-  'account-usage-routes duplicate → mergeSubscription': { 'merging(': { 'src/accounts.js': 1, 'src/server/account-usage-routes.js': 2 } },
+  'account-usage-routes duplicate → mergeSubscription': { 'merging(': { 'src/accounts.js': 2, 'src/server/account-usage-routes.js': 2 } },
   'usage-routes panelIdentityVerdict': { 'panelIdentityVerdict(': { 'src/usage-routes.js': 2 } },
   'client emailOf / manage-agents inline link': { 'machineLoginLinkHint(': { 'src/lib/manage-agents.js': 3 }, 'emailOf(': { 'src/lib/app.js': 1 } },
   // THE ONE LOGIN READER by a name (B-6a92 r7) — not a door: every identity site that reads a login by a name asks it
   'usage-probe-log loginOfAccount (the reader)': { 'loginOfAccount(': { 'src/server/usage-probe-log.js': 1, 'src/server/oat-mint.js': 1, 'src/usage-routes.js': 1, 'src/server/usage-pool-engine.js': 1 } },
 };
 { const jsFiles = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? (e.name === 'node_modules' ? [] : jsFiles(path.join(d, e.name))) : e.name.endsWith('.js') ? [path.join(d, e.name)] : []));
-  const texts = jsFiles(path.join(REPO, 'src')).map((f) => [path.relative(REPO, f).split(path.sep).join('/'), fs.readFileSync(f, 'utf8').split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n')]);
+  const texts = jsFiles(path.join(REPO, 'src')).map((f) => [path.relative(REPO, f).split(path.sep).join('/'), fs.readFileSync(f, 'utf8').split('\n').filter((l) => !/^\s*(\/\/|\*(?![\w$]+\()|\/\*)/.test(l)).join('\n')]);   // (a star, a name, a bracket: a generator method's head, which is code)
   const countIn = (mark, txts) => { const out = {}; for (const [f, s] of txts) { const c = s.split(mark).length - 1; if (c) out[f] = c; } return out; };
   // THE DRIFT COMPARISON (one function: the census and its red control run the same)
   const driftOf = (txts) => { const drift = [];
