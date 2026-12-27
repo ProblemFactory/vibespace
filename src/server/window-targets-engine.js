@@ -500,6 +500,12 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
   }
   function reachViews() { loadReach(); return shareHandles().map(reachView); }
   function publishReach() { if (!broadcast || reachHold.held()) return; try { broadcast({ type: 'window-reach-updated', reach: reachViews() }); } catch (e) { log.warn?.(`[window] reach broadcast failed: ${e.message}`); } }
+  /** row B-5418: a window's list that changes at another door (whoever leads a team, a share in it, what is taken back there): the windows' chips say it, and the tick that looks at a lease runs from then on */
+  let toSay = null, offGrants = null;
+  function hearGrants() {
+    const g = offGrants ? null : grantsOf(); if (!g || typeof g.onChange !== 'function') return;
+    offGrants = g.onChange((c) => { if (!c || c.door !== 'window' || toSay) return; toSay = setImmediate(() => { toSay = null; publishReach(); if (shareHandles().length) ensureTimer(); }); }) || (() => { });
+  }
   function commitReach() { saveReach(); publishReach(); if (shareHandles().length) ensureTimer(); }
   /** Who the caller IS for reach: every key it answers to + the Task Groups it belongs to RIGHT NOW (D2).
    *  Lane E verify r2 (L4): a membership read that THROWS is `unreadable: true` — never folded into "no groups" (that
@@ -1560,8 +1566,8 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
   function tick() { enforceConsent(); const r = reconcile({ graceMs: LEASE_DROP_GRACE_MS }); const idle = sweepIdleTakeovers(now()); const unread = rejudgeUnread(); if (!leases.size && !inputs.size && !shareHandles().length && timer) { clearInterval(timer); timer = null; } return { ...r, idle, unread }; }
   function ensureTimer() { if (!timer) { timer = setInterval(() => { try { tick(); } catch (e) { log.warn?.(`[window] tick failed: ${e && e.message}`); } }, TICK_MS); timer.unref?.(); } }
   /** The boot path (after restoreSessions, so the live-session set is final): load, drop what nobody carries or nothing serves, start the tick. */
-  function boot() { const held = [leasesHeld() && LEASE_FILE, reachHeld() && REACH_FILE].filter(Boolean); enforceConsent(); bootAt = now(); const r = reconcile({ graceMs: 0 }); if (openerLost.size) ensureTimer(); if (leases.size || shareHandles().length) ensureTimer(); return { leases: leases.size, dropped: r.dropped.length, shared: shareHandles().length, pruned: r.pruned || 0, ...(held.length ? { held } : {}) }; }   // B-f276 slice window-targets: a held store is said (`held`), never thrown
-  function shutdown() { if (timer) clearInterval(timer); timer = null; leaseHold.stop(); reachHold.stop(); }   // B-f276 slice window-targets: + the holds' reads again
+  function boot() { hearGrants(); const held = [leasesHeld() && LEASE_FILE, reachHeld() && REACH_FILE].filter(Boolean); enforceConsent(); bootAt = now(); const r = reconcile({ graceMs: 0 }); if (openerLost.size) ensureTimer(); if (leases.size || shareHandles().length) ensureTimer(); return { leases: leases.size, dropped: r.dropped.length, shared: shareHandles().length, pruned: r.pruned || 0, ...(held.length ? { held } : {}) }; }   // B-f276 slice window-targets: a held store is said (`held`), never thrown
+  function shutdown() { if (offGrants) offGrants(); offGrants = null; if (toSay) clearImmediate(toSay); toSay = null; if (timer) clearInterval(timer); timer = null; leaseHold.stop(); reachHold.stop(); }   // B-f276 slice window-targets: + the holds' reads again
   /** What the session card / status route may publish for ONE session: 'user' while somebody drives a window it holds, 'agent' when it holds one, null when none. */
   function inputSummaryFor(sessionId) {
     load();

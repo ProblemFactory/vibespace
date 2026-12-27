@@ -216,7 +216,9 @@ export async function showReachDialog(app, conv0) {
   // has open survives a broadcast); its rows are the live roster, re-read on its broadcasts
   who = principalPicker({ items: () => rosterFromApp(app), app, compact: true, placeholder: t('Grant reach to…'), label: t('Grant reach to…'), everyone: { key: 'everyone:*' } });
   who.el.classList.add('chan-reach-who-pick');
-  const teams = teamPlaces([{ door: 'channel-reach', resource: `conversation:${conv0.adapterId}/${conv0.id}` }, { door: 'channel-reach', resource: `account:${conv0.adapterId}`, part: t('the whole account') }], { live, hint: 'each' });
+  const teams = teamPlaces([{ door: 'channel-reach', resource: `conversation:${conv0.adapterId}/${conv0.id}` }, { door: 'channel-reach', resource: `account:${conv0.adapterId}`, part: t('the whole account') }], { live, hint: 'each', on: () => sayNone() });
+  // (the line of an empty list says «nobody» only where nobody has it through a team either)
+  let none = null; const sayNone = () => { if (none) none.textContent = teams.any() ? t('Nobody is on this list.') : t('Nobody yet — every agent is hidden from it by default.'); };
 
   // WHAT THE PERSON SET STANDS OVER A PUSH: whom to grant, and the level, are made ONCE for the dialog's life and stay where they are. The
   // broadcast draws anew only the parts beside them, and of those only one that says something else now: a button under a press, an open
@@ -224,7 +226,7 @@ export async function showReachDialog(app, conv0) {
   const add = addRow();
   const actions = el('div', 'chan-flow-actions');
   actions.appendChild(btn(t('Close'), close));
-  body.append(add, actions);
+  body.append(add, teams.node, actions);
   const parts = {};   // each part: what it was drawn from, and its nodes
   function part(name, before, says, make) {
     const now = JSON.stringify(says), was = parts[name];
@@ -274,9 +276,10 @@ export async function showReachDialog(app, conv0) {
     // a grant an ASSIGNMENT wrote carries only {kind, id}: the name is the
     // roster's (a Task Group's `title`), never the id on screen (a1 A5)
     const nameOf = (pr) => (pr.kind === 'everyone' ? t('All agents') : pr.name || (roster.find((x) => x.kind === pr.kind && x.id === pr.id) || {}).name || pr.id);
-    part('reach', actions, [entries, entries.map((g) => nameOf(g.principal))], (into) => {
+    part('reach', teams.node, [entries, entries.map((g) => nameOf(g.principal))], (into) => {
       into.appendChild(el('div', 'chan-opt-label', t('Who can see this conversation')));
-      if (!entries.length) into.appendChild(el('div', 'chan-flow-note', t('Nobody yet — every agent is hidden from it by default.')));
+      none = entries.length ? null : el('div', 'chan-flow-note'); sayNone();
+      if (none) into.appendChild(none);
       else {
         const listEl = el('div', 'chan-reach-list');
         // ALL AGENTS first (the cards put the All chip first)
@@ -331,7 +334,6 @@ export async function showReachDialog(app, conv0) {
         if (moot.length) into.appendChild(el('div', 'chan-flow-note chan-reach-moot', t('All agents is visible here, so a requestable row beside it changes nothing: {names} can already see it (remove the All agents row to narrow).', { names: moot.join(', ') })));
       }
     });
-    body.appendChild(teams.node);
 
     // ── REQUESTS ──
     const reqs = ((current.reach && current.reach.requests) || []).filter((r) => r.status === 'open');

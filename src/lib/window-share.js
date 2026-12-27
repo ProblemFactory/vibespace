@@ -40,17 +40,19 @@ export function modeHint(mode) {
   if (mode === 'pixels') return t('Closest to you operating it by hand: the agent looks at screenshots and clicks, types, presses keys and scrolls at points.');
   return t('Accessibility tree when the app exposes one, otherwise pixels.');
 }
-/** The window's chip — "Shared with 2 · Pixels" ('' when nobody); with ALL AGENTS it names it first — "Shared with:
+/** The window's chip — "Shared with 2 · Pixels" ('' when nobody has it, through a team neither); with ALL AGENTS it names it first — "Shared with:
  *  All agents (2 more rows) · Pixels" (lane everyone-principal). `view` = a reach view (GET …/reach / the broadcast). */
 export function shareChipText(view) {
-  if (!view || !Array.isArray(view.rows) || !view.rows.length) return '';
+  if (!view || !Array.isArray(view.rows) || (!view.rows.length && !view.team)) return '';
   const s = view.summary || shareSummary(view, view.resolved);
   const all = view.rows.some((r) => r && r.principal && r.principal.kind === 'everyone');
   if (all) {
     const more = view.rows.length - 1;
     return t('{who} · {mode}', { who: more ? t('Shared with: All agents ({n} more rows)', { n: more }) : t('Shared with: All agents'), mode: modeLabel(s.shown || s.mode) });
   }
-  return t('Shared with {n} · {mode}', { n: view.rows.length, mode: modeLabel(s.shown || s.mode) });
+  const mode = modeLabel(s.shown || s.mode), n = view.rows.length;
+  if (view.team) return n ? t('Shared with {n}, and through a team · {mode}', { n, mode }) : t('Shared through a team · {mode}', { mode });   // row B-5418: a team's place is nobody's own row
+  return t('Shared with {n} · {mode}', { n, mode });
 }
 /** Who wrote a row, in words. */
 export function originWord(by) {

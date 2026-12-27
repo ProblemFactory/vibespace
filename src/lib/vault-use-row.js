@@ -31,6 +31,7 @@ import { rowToPick, pickToRow, principalOfEntry, exceptHoldsConversation } from 
 import { revealLeftMs, revealHeaders, forgetReveal, askRevealPassword, revealWords, heldRowWords } from './vault-reveal.js';
 import { landingOf, fieldsDiffer, sameField } from './landing-merge.js'; // B-f212: THE LANDING LAW — a landing never takes a person's unsaved pick
 import { teamPlaces } from './team-places.js';   // row B-5418: who has it through a team, under the list
+import { teamChip } from './team-words.js';   // …and in the entry's row
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const EVERYONE_KEY = 'everyone:*';
@@ -106,9 +107,9 @@ export function saveScopesOf({ was = null, hosts = [], cmds = [], endId = 'keep'
 }
 /** What the page says once a Save landed, from the row the hub answered with (`deciding`: it waited undecided). A scope that opens nothing here (row B-c902) or has ended puts nobody to use: where
  *  no other was left the word is plain */
-export function savedWords({ to = [] } = {}, deciding = false) {
+export function savedWords({ to = [], team = false } = {}, deciding = false) {
   const works = to.some((m) => (m.scopes || []).some((s) => !s.idle && !s.expired));
-  return !to.length ? t('Saved — nobody uses it without a card') : !works ? t('Saved') : deciding ? t('Saved — these members are in use again') : t('Saved — they use it with no card for those hosts');
+  return !to.length && !team ? t('Saved — nobody uses it without a card') : !works ? t('Saved') : deciding ? t('Saved — these members are in use again') : t('Saved — they use it with no card for those hosts');
 }
 // r10 (主开发's acceptance of r9, MAJOR): THE ROW THE SAVE WRITES against the row the dialog opened on — PURE (the suite reads
 // them). A principal's key is the hub's own spelling (GM.principalKey: the hub's refusals name a member by it).
@@ -199,8 +200,8 @@ export function useExtras(row, { app = null, refresh = () => {} } = {}) {
     if (u.unknown) { host.append(el('div', 'vw-use-bad', t('Who may use it could not be read — it is refused as it is (never read wider). Save it again to repair it.'))); return; }
     const live = (u.to || []).filter(Boolean);
     const paused = live.length && !!((r && r.run && r.run.paused) || u.unverified);   // round 2 MAJOR: the entry was turned OFF — its grants are kept but suspended; round 6 (MINOR item 6): a locked vault cannot verify — the chips are greyed, listed «unverified», never as held grants
-    const exceptOnly = !live.length && (u.except || []).length > 0;   // r9 (MAJOR A): an except-only row — its 除了 is kept for the next grant (a prune or a ✕ never drops it)
-    if (live.length || exceptOnly) {
+    const through = u.team ? teamChip() : null, exceptOnly = !live.length && !through && (u.except || []).length > 0;   // r9 (MAJOR A): an except-only row — its 除了 is kept for the next grant (a prune or a ✕ never drops it)
+    if (live.length || exceptOnly || through) {
       const chips = el('div', `vw-ak-grants vw-use-chips${paused ? ' vw-use-paused' : ''}`);
       chips.append(el('span', 'vw-ak-to vw-use-to', exceptOnly ? t('Used with no card by: nobody') : t('Used with no card by:')));
       for (const m of live) {
@@ -233,6 +234,7 @@ export function useExtras(row, { app = null, refresh = () => {} } = {}) {
         chip.append(x);
         chips.append(chip);
       }
+      if (through) { const chip = el('span', 'vw-ak-chip vw-use-chip', through.name); chip.title = through.tip; chips.append(chip); }
       for (const x of u.except || []) chips.append(el('span', 'vw-ak-chip vw-use-chip vw-use-except', t('except {name}', { name: nameOf(x, app) })));
       host.append(chips);
       if (u.unverified && live.length) host.append(el('div', 'vw-use-paused-note', u.unverifiedWhy === 'marks_unread' ? t('Unverified: the vault-use marks could not be read — not in use until they read; nothing is lost.') : u.unverifiedWhy === 'marks_undecided' ? t('Unverified: this row\'s marks were damaged — save the row as you want it (验证是你): that decides it; not in use until then.') + (u.marksAside ? ' ' + t('The damaged marks are kept beside the store as {name} — they are not a copy to restore.', { name: u.marksAside }) : '') : t('Unverified until you unlock the vault — not in use until then.')));   // r3002 (a): the marks held / a row undecided

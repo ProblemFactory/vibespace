@@ -232,7 +232,7 @@ function accessOfView(v) {
   if (!v || typeof v !== 'object' || v.mode === 'unknown') return { mode: 'unknown', lastRun: v && normLastRun(v.lastRun) };
   const g = (x) => {
     if (!x || typeof x !== 'object' || !MODES.includes(x.mode)) return null;
-    return { mode: x.mode, who: x.mode === 'nobody' ? [] : normWho(x.who), except: Array.isArray(x.except) ? x.except.map(GM.normExcept).filter(Boolean) : [] };
+    return { mode: x.mode, who: x.mode === 'nobody' ? [] : normWho(x.who), except: Array.isArray(x.except) ? x.except.map(GM.normExcept).filter(Boolean) : [], ...(x.mode !== 'nobody' && Array.isArray(x.places) && x.places.length ? { places: x.places } : {}) };
   };
   const use = g(v.use), run = g(v.run), hub = normHubView(v.hub);
   if (!use || !run || !hub) return { mode: 'unknown', lastRun: normLastRun(v.lastRun) };
@@ -915,11 +915,12 @@ function cliLine(rec, { machine = '' } = {}) {
   if (r.outcome === 'spawn_failed') return `# could not start on ${machine} — ${XS.spawnFailureText(spawnErrorOf(r.spawnError), { interpreter: r.interpreter || XS.POSIX_SHELL })} (recorded)`;
   return `# did not run on ${machine} (recorded)`;
 }
-/** The row's numbers (the words are the client's, §11.3). */
+/** The row's numbers (the words are the client's, §11.3). `team` (row B-5418): somebody has it through a team, beside whoever is counted. */
 function summaryOf(access) {
   if (isUnknown(access)) return { unknown: true, use: { mode: 'unknown', n: 0, x: 0 }, run: { mode: 'unknown', n: 0, x: 0, ask: false } };
   const x = (g) => (g.mode === 'nobody' ? 0 : (g.except || []).length);   // lane grants-unify: how many are left out
-  return { use: { mode: access.use.mode, n: access.use.who.length, x: x(access.use) }, run: { mode: access.run.mode, n: access.run.who.length, x: x(access.run), ask: !!access.run.ask } };
+  const team = (g) => (g.mode === 'only' && g.places ? { team: true } : {});
+  return { use: { mode: access.use.mode, n: access.use.who.length, x: x(access.use), ...team(access.use) }, run: { mode: access.run.mode, n: access.run.who.length, x: x(access.run), ask: !!access.run.ask, ...team(access.run) } };
 }
 /** Is anybody granted anything (the row's accent)? B-cb72: the row door's accent, read through the SAME reader as the row's
  *  words — a list that cannot be read (`unknown`, a mode this build does not know) never wears it. PURE. */

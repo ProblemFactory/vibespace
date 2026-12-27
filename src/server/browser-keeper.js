@@ -839,7 +839,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
   /** a NEW group row of a «who may use» patch: known / unknown — or, while the Task Group store is held, refused BY THE HOLD'S WORDS */
   const knownTaskOrHeld = (tid) => { const f = taskFacts(tid); if (f === undefined) { const w = heldTaskWords(tid); if (w) return { refusal: { code: 'TASK_GROUPS_UNREAD', error: w } }; } return f !== null; };   // a refusal VALUE the pure verdict returns (主开发's follow), never a throw through its callback
   /** "who may use" in log words (never a name — keys and ids) */
-  const whoWords = (p) => { const U = B.whoMayUse(p); if (!U || U.mode === 'all') return 'all conversations'; if (U.mode !== 'only') return 'an owner shape this release cannot judge'; return 'only ' + (U.who.map((w) => B.whoRowAs(w, 'words')).join(', ') || 'nobody'); };   // 主开发 r7813: THE ONE MAP's words
+  const whoWords = (p) => { const U = B.whoMayUse(p); if (!U || U.mode === 'all') return 'all conversations'; if (U.mode !== 'only') return 'an owner shape this release cannot judge'; return 'only ' + ([...U.who.map((w) => B.whoRowAs(w, 'words')), ...(U.team ? ['somebody of a team'] : [])].join(', ') || 'nobody'); };   // 主开发 r7813: THE ONE MAP's words
   const sampleEvery = guardSampleMs || limits.GUARD_SAMPLE_MS;
   const rowOf = (id) => (providers && typeof providers.row === 'function' ? providers.row(id) : B.providerRow(id));
   // P10 (§7.6 tier 3, D27 (b)): the consent SETTING rides every control read —

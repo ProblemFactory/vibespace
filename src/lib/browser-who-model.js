@@ -86,7 +86,9 @@ export function whoChips(use, { t = (s) => s, nameOfConversation = () => '', tas
   // 主开发 r7996 (4): a row of a kind this version does not read (THE ONE MAP's section «none») is a chip of its own, amber — counted, so
   // the list never reads «Nobody can use it now» beside a deleted group while that row may let someone use the profile
   const unreadOf = (list) => listOf(list).filter((w) => whoRowAs(w, 'section') === 'none').map((w) => ({ key: whoRowAs(w, 'key'), kind: 'unknown', cls: 'is-group', glyph: 'users', name: t('a row this version cannot read'), live: false, dead: false, amber: true, tooltip: t('VibeSpace cannot read this row of the list — it may let someone use the profile; choose Change… to set the list again') }));
-  const chips = [...pickerChips, ...linkedOf(u.who), ...unreadOf(u.who)];   // 主开发 r7853: a linked grant is a chip of its own, counted
+  // row B-5418: whoever has it through a team is no row of the list (the dialog names each under it): one chip says that somebody does, so the row never reads as if nobody could use it
+  const team = u.team === true ? [{ key: 'team', kind: 'team', cls: 'is-group', glyph: 'users', name: t('Through a team'), live: false, dead: false, amber: false, tooltip: t('Whoever leads a team, or somebody that one of a team lets use it. Where you choose who may use this, each is named.') }] : [];
+  const chips = [...pickerChips, ...linkedOf(u.who), ...unreadOf(u.who), ...team];   // 主开发 r7853: a linked grant is a chip of its own, counted
   // NOBODY, said by name (never "everyone"): every row is a Task Group that can no longer admit anyone. A stopped
   // conversation is NOT attrition — it resumes under the same key.
   let nobody = '';

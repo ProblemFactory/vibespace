@@ -18,6 +18,11 @@ const CANNOT_LEAD = {
 /** `r`: a row of GET /api/teams/leaders, or a refusal; '' = it may */
 export const cannotLead = (r) => (r && Object.hasOwn(CANNOT_LEAD, r.reason) ? CANNOT_LEAD[r.reason](r) : '');
 
+/** ONE LINE THAT SAYS WHO HAS A THING, where somebody has it through a team besides (row B-5418): `who` as the line says it without them, '' = nobody. The thing's own page names each (src/lib/team-places.js) */
+export const andThroughTeam = (who) => (who ? t('{who}, and through a team', { who }) : t('through a team'));
+/** …and the chip that stands for them in a row of chips */
+export const teamChip = () => ({ name: t('Through a team'), tip: t('Whoever leads a team, or somebody that one of a team lets use it. Where you choose who may use this, each is named.') });
+
 const NO = {
   title_missing: () => t('Give the team a name first'),
   cannot_lead: (r) => t('That conversation cannot lead: {why}', { why: cannotLead(r) || r.error || '' }),

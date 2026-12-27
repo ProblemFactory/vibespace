@@ -45,6 +45,7 @@ import { goneGroupWords, subjectsNamed } from './task-delete-words.js'; // row B
 import { rowToPick, principalOfRow, exceptRemoved, seenAgain } from './principal-picker-model.js'; // lane grants-unify: a stored exception drawn, a pick written
 import { REACH_CHOICES, reachWord, reachTitle, kindOf, groupsOf } from './automation-reach.js'; // lane key-instance-scope: ONE spelling of the reach's words
 import { teamPlaces } from './team-places.js';   // row B-5418: who has it through a team, under the list
+import { teamChip } from './team-words.js';   // …and in the key's row
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const verbWord = (verb) => { const s = SCOPES.find((x) => x.verb === verb); return s ? t(s.label) : verb; };
@@ -540,7 +541,8 @@ export function automationExtras(row, data, { refresh } = {}) {
   verbsB.onclick = () => showVerbs(verbsB, key, data, { refresh });
   chips.push(verbsB);
   let fold = null;
-  if (!key.grants.length) chips.push(el('span', 'vw-ak-none', t('Not granted to anything yet')));
+  const through = key.team ? teamChip() : null, team = through && el('span', 'vw-ak-none', through.name); if (team) team.title = through.tip;   // row B-5418
+  if (!key.grants.length) chips.push(team || el('span', 'vw-ak-none', t('Not granted to anything yet')));
   else {
     fold = grantsFold(key, data, { refresh });
     const ended = key.grants.filter((g) => g.ended).length;
@@ -548,7 +550,7 @@ export function automationExtras(row, data, { refresh } = {}) {
     gb.type = 'button'; gb.setAttribute('aria-controls', fold.id); gb.setAttribute('aria-expanded', fold.hidden ? 'false' : 'true');
     gb.title = ended ? t('{n} grants to conversations that ended', { n: ended }) : t('Show the grants');
     gb.onclick = () => { const open = fold.hidden; fold.hidden = !open; if (open) grantsOpen.add(key.id); else grantsOpen.delete(key.id); gb.setAttribute('aria-expanded', open ? 'true' : 'false'); };
-    chips.push(gb);
+    chips.push(gb, ...(team ? [team] : []));
   }
   // lane automation-open-limits: what the conversations it opens may use — or 「Limits not set」 on a folderless key (q-049 M1)
   const opens = key.scopes.includes(OPEN_VERB);

@@ -1921,7 +1921,7 @@ function useDigestOf(p) {
   const ex = U.except && U.except.length ? { except: U.except.map(digestRow) } : {};   // lane grants-unify: the members left out
   if (U.mode === 'all') return U.kept && U.kept.length ? { mode: 'all', who: U.kept.map(digestRow), ...ex } : { mode: 'all', ...ex };
   if (U.mode === 'unknown') return { mode: 'unknown', who: [] };
-  return { mode: 'only', who: U.who.map(digestRow), ...ex };
+  return { mode: 'only', who: U.who.map(digestRow), ...ex, ...(U.team ? { team: true } : {}) };   // row B-5418: whoever has it through a team is no row of the list; that somebody does is said
 }
 /**
  * The refusal an agent gets for a profile the user kept to some conversations — ONE form (a list is a list): it names

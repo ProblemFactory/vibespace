@@ -501,7 +501,7 @@ function publicGrants(row, { now = 0 } = {}) {
       return { ...rest, grant: grantIdOf(p.resource, GM.principalKey(e)), principal: GM.principalKey(e), hosts: hostsOfScopes(all), commands: commandsOfScopes(all), source: last ? last.source : null, at: last ? last.at : null, sourceKind: last ? last.kind : null, tool: null, toolFor: toolForOfScopes(all), legacy: legacyWildOf(e), until: spanOf(ls.length ? ls : all), expired: !ls.length, window: win ? win.until : null,   // r8: `sourceKind` — the latest writer's scope ('window': the chip says «“Allow for 1 hour” on a card», never «“Always” on a card»)
         scopes: all.map((s) => ({ kind: s.kind, ...(s.kind === 'host' ? { host: s.host } : s.kind === 'command' ? { command: s.command } : {}), until: s.until, expired: !liveScope(s, now), tool: s.tool, legacy: s.kind === 'host' && isWild(s.host) && !s.tool, source: s.source, at: s.at })) };   // r3: `legacy` — its wildcard hosts with no tool (any tool)
     }),
-    except: p.except || [],
+    except: p.except || [], ...((p.to || []).some(GM.ofTeam) ? { team: true } : {}),   // …but the row says that somebody has it so
   };
 }
 

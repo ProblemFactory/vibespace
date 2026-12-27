@@ -30,6 +30,7 @@ import { LIST_CHANGED } from '../list-stamp.js';   // PURE
 import { enterSubmits } from './chat-enter-keys.js';
 import { recordState, rowRecord, whoState, grantRefusalKind, lastWakeWords } from './connections-dialog-model.js';   // r10989: the reads' three states, the grant's own refusal words   // Enter that an input method does not own (test-enter-census)
 import { teamPlaces } from './team-places.js';   // row B-5418: who has it through a team, under the list
+import { andThroughTeam } from './team-words.js';   // …and in the row's one line
 
 const call = (method, url, body) => fetchJson(url, { method, headers: { 'Content-Type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
 const at = (ms) => (Number.isFinite(ms) ? stampAt(ms, { words: true }) : '');
@@ -95,7 +96,7 @@ function whoSentence(stored, app) {
   const drawn = rowToPick(stored, rosterFromApp(app), pickWords(app));
   const rows = [...rosterFromApp(app), ...(drawn.extra || [])];
   const nameOf = (k) => (k === EVERYONE_KEY ? t('All agents') : ((rows.find((x) => String(x.key) === String(k)) || {}).name || k));
-  const who = drawn.selected.map(nameOf).join(', ');
+  const named = drawn.selected.map(nameOf).join(', '), who = !drawn.selected.includes(EVERYONE_KEY) && stored.to.some((e) => e && (e.kind === 'post' || e.kind === 'member')) ? andThroughTeam(named) : named;
   return drawn.except.length ? t('{who} — except {except}', { who, except: drawn.except.map(nameOf).join(', ') }) : who;
 }
 

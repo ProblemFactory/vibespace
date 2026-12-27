@@ -371,7 +371,7 @@ console.log('⑥ whoever may use a profile is drawn on its row: a linked grant i
   // RED: TODAY's FILTER (131ebf1e9: the picker's rows only — a linked grant drawn nowhere)
   const MM = mutantCopies('who-chips-red', REPO);
   const src = read('src/lib/browser-who-model.js');
-  let today = anchored(src, '  const chips = [...pickerChips, ...linkedOf(u.who), ...unreadOf(u.who)];', '  const chips = pickerChips;', 'today\'s chips');
+  let today = anchored(src, '  const chips = [...pickerChips, ...linkedOf(u.who), ...unreadOf(u.who), ...team];', '  const chips = pickerChips;', 'today\'s chips');
   today = anchored(today, "chips: linkedOf(u.who), nobody: ''", "chips: [], nobody: ''", 'today\'s All');
   const TODAY = await import('file://' + MM.write('src/lib/browser-who-model.js', today, 'chips-today'));
   const rr = judge(TODAY);
@@ -380,7 +380,7 @@ console.log('⑥ whoever may use a profile is drawn on its row: a linked grant i
   const UNK = { kind: 'grant-bot', id: 'x' };
   const ru = BWM.whoChips({ mode: 'only', who: [DEAD, UNK] }, { t, taskOf: () => null });
   ok(verdictOf(ru.nobody === '' && ru.chips.some((x) => x.kind === 'unknown' && x.amber && /cannot read/.test(x.name))), 'a deleted Task Group and a row of a kind this version cannot read: NO «Nobody can use it now» — the row is an amber chip of its own', ru);
-  const UNREAD_NONE = await import('file://' + MM.write('src/lib/browser-who-model.js', anchored(src, '  const chips = [...pickerChips, ...linkedOf(u.who), ...unreadOf(u.who)];', '  const chips = [...pickerChips, ...linkedOf(u.who)];', 'an unread row drawn nowhere'), 'unread-none'));
+  const UNREAD_NONE = await import('file://' + MM.write('src/lib/browser-who-model.js', anchored(src, '  const chips = [...pickerChips, ...linkedOf(u.who), ...unreadOf(u.who), ...team];', '  const chips = [...pickerChips, ...linkedOf(u.who)];', 'an unread row drawn nowhere'), 'unread-none'));
   const ruRed = UNREAD_NONE.whoChips({ mode: 'only', who: [DEAD, UNK] }, { t, taskOf: () => null });
   ok(verdictOf(/^Nobody can use it now/.test(ruRed.nobody)), `RED as it must be (an unread row drawn nowhere): «${ruRed.nobody}» beside a row that may let someone use it`, ruRed);
 }

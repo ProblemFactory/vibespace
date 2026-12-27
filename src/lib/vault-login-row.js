@@ -8,6 +8,7 @@
 // 添加 → 「网站登录…」: the owner's own login (the site's address, the user name, the password, an optional paired two-step entry).
 import { notSignIn } from './person-input.js'; // B-b589 (c): the chrome's own boxes that are no sign-in wear the «not a sign-in» marks
 import { t } from './i18n.js';
+import { teamChip } from './team-words.js';   // row B-5418: somebody has it through a team
 import { subjectsNamed } from './task-delete-words.js'; // row B-96a4: an archived or a deleted group in a grant
 import { fetchJson, showToast, createModalShell } from './utils.js';
 import { showTotpAddDialog } from './vault-totp-row.js';   // lane vault-2fa-pick: the add dialog's «Two-step code…» door (an empty vault's list offers it)
@@ -51,8 +52,8 @@ export function loginExtras(row, data, { refresh, show, doors: open = {} } = {})
       : t('Pending your confirmation — generated replacement password (Confirm promotes it to current and keeps the old password in previous; Discard drops the candidate)')));
   }
   const chips = el('div', 'vw-ak-grants');
-  const grants = (entry.grants || []).filter((g) => !g.unknown);
-  if (grants.length) {
+  const grants = (entry.grants || []).filter((g) => !g.unknown), through = grants.some((g) => g.team) ? teamChip() : null;   // row B-5418
+  if (grants.some((g) => (g.to || []).length) || through) {
     chips.append(el('span', 'vw-ak-to', t('Filled for:')));
     for (const g of grants) for (const p of g.to || []) {
       const chip = el('span', 'vw-ak-chip');
@@ -76,6 +77,7 @@ export function loginExtras(row, data, { refresh, show, doors: open = {} } = {})
       }
       chips.append(chip);
     }
+    if (through) { const chip = el('span', 'vw-ak-chip vw-ak-chip-through', through.name); chip.title = through.tip; chips.append(chip); }
     box.append(chips);
   }
   const doors = [];

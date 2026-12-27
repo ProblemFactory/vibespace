@@ -873,7 +873,7 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
     if (st === 'unlocked') maybeRemindPending();
     const rowsAt = (r, site = null) => {
       const rows = g ? g.rowsFor(BL.DOOR, r) : [];
-      return rows.map((x) => ({ resource: r, scope: BL.scopeOf(r), site, ...GM.publicRow(x), stamp: rowStamp(x) }));
+      return rows.map((x) => { const p = GM.publicRow(x), own = (p.to || []).filter((e) => !GM.ofTeam(e)); return { resource: r, scope: BL.scopeOf(r), site, ...p, ...(own.length < (p.to || []).length ? { to: own, team: true } : {}), stamp: rowStamp(x) }; });   // row B-5418: a place in a team is no chip that this page takes back: `team` says that somebody has it so
     };
     const wild = rowsAt('*');
     return {

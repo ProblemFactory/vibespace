@@ -23,10 +23,11 @@ export function placeWords(p) {
 }
 
 /**
- * `things`: [{ door, resource, part? }], or what says them now (`part`: what of it that is, where the page shows more than one). `live()`: does that page still stand.
+ * `things`: [{ door, resource, part? }], or what says them now (`part`: what of it that is, where the page shows more than one). `live()`: does that page still stand. `on()`: it was read
+ * (a line of that page that says «nobody» is told by it).
  * → { node, again(), any(): is anybody there — null while nobody can say }
  */
-export function teamPlaces(things, { live = () => true, hint = 'save' } = {}) {
+export function teamPlaces(things, { live = () => true, hint = 'save', on = null } = {}) {
   const node = el('section', 'team-places'), list = el('ul', 'team-w-things'), says = el('div', 'team-w-says'), word = el('span', ''), retry = el('button', 'agent-btn', t('Try again')), drawn = new Map();
   let rows = null, of = '', turn = 0, timer = null;
   node.hidden = true; says.hidden = true; says.setAttribute('role', 'status'); retry.type = 'button'; retry.onclick = () => read(); says.append(word, retry);
@@ -45,7 +46,7 @@ export function teamPlaces(things, { live = () => true, hint = 'save' } = {}) {
   async function read() {
     const asked = (typeof things === 'function' ? things() : things).filter((x) => x && x.resource), subject = JSON.stringify(asked), mine = ++turn; if (subject !== of) { of = subject; rows = null; draw(false); }
     const got = await Promise.all(asked.map((x) => fetchJson(`${URL}?door=${encodeURIComponent(x.door)}&resource=${encodeURIComponent(x.resource)}`))); if (mine !== turn || !live()) return;
-    const read1 = got.every((r) => r && r.ok && Array.isArray(r.places)); if (read1) rows = got.flatMap((r, i) => r.places.map((p) => ({ ...p, ...asked[i], key: JSON.stringify([asked[i].door, asked[i].resource, p.place]) }))); draw(!read1);
+    const read1 = got.every((r) => r && r.ok && Array.isArray(r.places)); if (read1) rows = got.flatMap((r, i) => r.places.map((p) => ({ ...p, ...asked[i], key: JSON.stringify([asked[i].door, asked[i].resource, p.place]) }))); draw(!read1); if (on) on();
   }
   const busy = new Set();
   async function cut({ key, door, resource, place }) {

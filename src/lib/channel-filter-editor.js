@@ -430,7 +430,8 @@ export function grantAccessBody(app, st, body, { close, leave, live, target, not
   const capNote = el('div', 'chan-flow-note chan-cap-note');
   body.appendChild(capNote);
   const itself = target.kind === 'conversation' ? `conversation:${target.conv.adapterId}/${target.conv.id}` : target.kind === 'account' ? `account:${target.adapter.id}` : target.id ? `rule:${target.id}` : null;
-  body.appendChild(teamPlaces([{ door: 'channel-reach', resource: itself }], { live }).node);
+  const teams = teamPlaces([{ door: 'channel-reach', resource: itself }], { live, on: () => sayNone() }); body.appendChild(teams.node);
+  let none = null; const sayNone = () => { if (none) none.textContent = teams.any() ? t('Nobody is on this list — saving takes the access of everyone who was (and their notifications).') : t('Nobody has access — saving removes everyone\'s access (and their notifications).'); };
   const syncCap = () => {
     capNote.textContent = '';
     if (cap) {
@@ -448,7 +449,7 @@ export function grantAccessBody(app, st, body, { close, leave, live, target, not
   for (const r of st.access) if (r.authorityClamped) body.appendChild(noteEl(`${principalText(r.principal)}: ${t('The stored authority is "send" but it reads as draft: {why}', { why: r.authorityWhyCap ? capWords(r.authorityWhyCap) : r.authorityWhy })}`, true));
   const draw = () => {
     list.textContent = '';
-    if (!rows.length) list.appendChild(noteEl(t('Nobody has access — saving removes everyone\'s access (and their notifications).')));
+    none = rows.length ? null : noteEl(''); sayNone(); if (none) list.appendChild(none);
     rows.forEach((r, i) => {
       const row = el('div', 'chan-access-row');
       row.dataset.principal = r.key;

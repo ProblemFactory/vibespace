@@ -547,7 +547,7 @@ function requestText({ label = '', handle = '', mode = 'auto', resolved = null, 
 // ── views for the UI ─────────────────────────────────────────────────────────
 function viewOf(record, { resolved = null } = {}) {
   const rec = normRecord(record);
-  return { windowId: rec.windowId, mode: rec.mode, rows: rec.rows.map((r) => ({ principal: { ...r.principal }, grantedAt: r.grantedAt, by: r.by })), except: rec.except.map((p) => ({ ...p })), ...(rec.unknown ? { unknown: true } : {}), resolved: resolved && RESOLVED_MODES.includes(resolved.mode) ? { mode: resolved.mode, why: resolved.why || null } : null };
+  return { windowId: rec.windowId, mode: rec.mode, rows: rec.rows.map((r) => ({ principal: { ...r.principal }, grantedAt: r.grantedAt, by: r.by })), except: rec.except.map((p) => ({ ...p })), ...(rec.unknown ? { unknown: true } : {}), ...(rec.places ? { team: true } : {}), resolved: resolved && RESOLVED_MODES.includes(resolved.mode) ? { mode: resolved.mode, why: resolved.why || null } : null };
 }
 /** The chip's facts: how many principals, and the mode (the resolved one when auto has resolved). */
 function shareSummary(record, resolved = null) {

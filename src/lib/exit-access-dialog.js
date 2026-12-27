@@ -29,6 +29,7 @@ import { nowLine, whoNow, rowsAtRest, madeAnew, oneSave, onePress } from './save
 import { AGENT_UPDATE_PRESS_WORDS } from '../foryou-actions.js';
 import { openExitRunsDialog, runWho } from './exit-runs-dialog.js'; // lane-exit-run-output E4: the machine's command list · B-36d1: whose run
 import { teamPlaces } from './team-places.js';   // row B-5418: who has it through a team, under the list
+import { andThroughTeam } from './team-words.js';   // …and in the row's one line
 
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
 // TWO answers: Nobody / Agents you pick (the radio's value stays `only`; ALL AGENTS is the picker's first row and maps
@@ -48,7 +49,7 @@ function hubDefaultText(info) {
 /** The words of one grant's summary (row, toast): nobody · everyone · {n} picked (+ " (ask me)" for run). */
 function grantWords(g, { ask = false } = {}) {
   const base = g.mode === 'everyone' ? t('All agents') : g.mode === 'only' ? t('{n} picked', { n: g.n }) : g.mode === 'unknown' ? t('unreadable') : t('nobody');
-  return base + (g.x ? t(', {n} left out', { n: g.x }) : '') + (ask && g.mode !== 'nobody' ? t(' (ask me)') : '');
+  return (g.team ? andThroughTeam(g.n ? base : '') : base) + (g.x ? t(', {n} left out', { n: g.x }) : '') + (ask && g.mode !== 'nobody' ? t(' (ask me)') : '');
 }
 /** The machine row's line: `Exit: network — everyone · commands — 2 picked (ask me)`. `exit` = the row's served view
  *  (GET /api/hosts — its lists from the grants store). */

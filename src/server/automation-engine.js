@@ -1007,7 +1007,8 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     // lane grants-unify: + each grant's exceptions (the members its Task Group grant / its reach leaves out), as the store keeps them
     const exceptOf = (row) => { const n = row ? GM.normRow(row) : null; return n && n.ok ? n.row.except : []; };
     const onlyOf = (row) => { const n = row ? GM.normRow(row) : null; return !!(n && n.ok && n.row.to.some((e) => e.kind === 'group' && e.only === true)); };   // the chain's cure (C)
-    return { ok: true, state: vaultState(), keys: keysSeen().map((k) => ({ ...A.publicKey(k), grants: db.grants.filter((g) => g.keyId === k.id && !/^post:/.test(g.subject)).map((g) => ({ id: g.id, subject: g.subject, mode: g.mode, at: g.at, by: g.by, spentAt: g.spentAt, reach: g.reach, except: exceptOf(g.use), reachExcept: exceptOf(g.reachRow), ...(onlyOf(g.use) ? { only: true } : {}), stamp: A.grantStamp(g) })) })), asks: listAsks() };
+    const inTeam = (row) => { const n = row ? GM.normRow(row) : null; return !!(n && n.ok && n.row.to.some(GM.ofTeam)); };   // row B-5418: somebody has the key through a team: whoever leads it, or a share beside one of these grants
+    return { ok: true, state: vaultState(), keys: keysSeen().map((k) => ({ ...A.publicKey(k), grants: db.grants.filter((g) => g.keyId === k.id && !/^post:/.test(g.subject)).map((g) => ({ id: g.id, subject: g.subject, mode: g.mode, at: g.at, by: g.by, spentAt: g.spentAt, reach: g.reach, except: exceptOf(g.use), reachExcept: exceptOf(g.reachRow), ...(onlyOf(g.use) ? { only: true } : {}), stamp: A.grantStamp(g) })), ...(db.grants.some((g) => g.keyId === k.id && inTeam(g.use)) ? { team: true } : {}) })), asks: listAsks() };
   }
   /** The Vault window's inventory rows (src/server/vault-contents.js, group «Automation keys»): one row per live key —
    *  names and dates only; `vaultReveal` = its value, ONE per reveal (the contents' door audits it `vault-reveal`). */
