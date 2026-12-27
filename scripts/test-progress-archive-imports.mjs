@@ -357,7 +357,7 @@ const beltScene = (absorb) => async ({ W, call, fileOf }) => {
   if (absorb) process.on('uncaughtException', onUE);
   const a = call('/api/config/import', { file: f, sections: ['settings', 'bookmarks'], includeSensitive: [] }, { throwOnce: true });
   await sleep6(200); W.st.holdLanding = false;
-  const b = Promise.race([call('/api/config/import', { file: fileOf('zh'), sections: ['settings'], includeSensitive: [] }), sleep6(400).then(() => ({ status: 'waiting' }))]);
+  const b = Promise.race([call('/api/config/import', { file: fileOf('zh'), sections: ['settings'], includeSensitive: [] }), sleep6(5000).then(() => ({ status: 'waiting' }))]);   // no leg waits this out: it acts, or its own bound refuses it
   const A = await Promise.race([a, sleep6(50).then(() => ({ status: 'unanswered' }))]), B = await b;
   if (absorb) process.removeListener('uncaughtException', onUE);
   return { A: { status: A.status, code: A.body && A.body.code, applied: A.body && A.body.applied }, B: { status: B.status }, swallowed };
@@ -430,9 +430,12 @@ const settleOnce = async (M) => { const W = holdWriter(), dir = freshDir(); cons
 
 // ⑥c (7) THE ENGINE ROWS ASKED AGAIN after the archive's wait (r13005 (2)): an import by a bearer carries the engine row the settings hold
 // (no change: it passes the first ask); a person changes that row while the import waits — at its use the import would change it back:
-// 403, nothing applied. RED: the re-ask taken away (the row put back and the settings applied)
+// 403, nothing applied. RED: the re-ask taken away (the row put back and the settings applied).
+// The person takes LONGER than the stand-in's bound (100 ms; two exports and two settings writes did on a slow machine, and the import
+// gave up by itself: 409), so this scene's import may wait as long as it needs (`grace`): the month's landing ends the wait, never the bound
 const ENGINE_ROW = 'plugin.a-stand-in.engine.executablePath';
-const engineScene = async ({ W, call, fileOf }) => {
+const engineScene = (grace = 90000) => async ({ W, call, fileOf }) => {
+  W.graceMs = grace;
   const cur = (await call('/api/config/export', { sections: ['settings'] })).body.sections.settings;
   await call('/api/settings', { ...cur, [ENGINE_ROW]: '/opt/a' });   // the person's own write: the row as the import carries it
   const f = fileOf('ja'); f.sections.settings = { ...f.sections.settings, [ENGINE_ROW]: '/opt/a' };
@@ -440,16 +443,19 @@ const engineScene = async ({ W, call, fileOf }) => {
   await tick6();
   const now = (await call('/api/config/export', { sections: ['settings'] })).body.sections.settings;
   await call('/api/settings', { ...now, [ENGINE_ROW]: '/opt/b' });   // the person changes it while the import waits for its archive
+  await sleep6(150);
   W.landFlying();
   const A = await a;
   const after = (await call('/api/config/export', { sections: ['settings'] })).body.sections.settings;
   return { status: A.status, row: after[ENGINE_ROW] };
 };
-{ const r = await importRoad(freshRoute(), 'engine-again', engineScene);
+{ const r = await importRoad(freshRoute(), 'engine-again', engineScene());
   check('⑥c (7) THE ENGINE ROWS ASKED AGAIN after the archive\'s wait: the bearer\'s import would put back the row a person changed meanwhile — 403, nothing applied (the row the person set stands, the settings stay)', r.status === 403 && r.row === '/opt/b' && r.language === 'en', r); }
+{ const r = await importRoad(freshRoute(), 'engine-bound-red', engineScene(300));
+  check('⑥c (7) RED (that import held to the stand-in\'s own bound): it gives up before the person is done — 409, and the rows are never asked again', r.row === '/opt/b' && r.language === 'en' && verdictOf(r.status === 409), r); }
 { const PRS8 = fs.readFileSync(path.join(repo, 'src/routes/persistence.js'), 'utf8');
   const NOREASK = MUT.load('src/routes/persistence.js', anchored(PRS8, "      if (settingsAsked && refuseEngineRows(req, res, file.sections.settings)) return undefined;\n      if (settingsAsked && refuseSpendRows(req, res, file.sections.settings)) return undefined;\n", '', 'import-rows-not-reasked'), 'import-rows-not-reasked');
-  const r = await importRoad(NOREASK, 'engine-again-red', engineScene);
+  const r = await importRoad(NOREASK, 'engine-again-red', engineScene());
   check('⑥c (7) RED (the rows not asked again): the import puts back the row the person changed, and its settings applied', verdictOf(r.row === '/opt/a' && r.language === 'ja'), r); }
 
 // ⑥c (主开发 r13320 (2)) THE ANSWER AT THE EXIT'S START REACHES THE PAGE: the config route served by a REAL http server (express, the
