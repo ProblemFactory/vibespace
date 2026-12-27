@@ -226,7 +226,7 @@ async function printShow() {
   if (full && contextIndex && Array.isArray(contextIndex.rows) && contextIndex.rows.length) {
     console.log('\nContext table — every row\'s files:');
     for (const row of contextIndex.rows) {
-      console.log('  ' + row.path + (row.note ? ' — ' + row.note : '') + ' (' + row.files.length + (row.files.length === 1 ? ' file)' : ' files)'));
+      console.log('  ' + row.path + (row.note ? ' — ' + row.note : '') + (row.unread ? '' : ' (' + row.files.length + (row.files.length === 1 ? ' file)' : ' files)')));
       for (const f of row.files) if (f.path !== row.path) console.log('    - ' + f.path + ' (' + sz(f.size) + ')');
     }
   } else if (full && contextIndex && Array.isArray(contextIndex.files) && contextIndex.dir) {

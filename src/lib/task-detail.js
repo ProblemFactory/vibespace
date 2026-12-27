@@ -200,7 +200,7 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
     const x = resOf(i), kind = kindOf(i);
     const row = document.createElement('div');
     row.className = 'ctx-row';
-    row.dataset.row = String(i);
+    row.dataset.row = String(i); row._path = r.path;
     row.dataset.kind = kind;
     // ① 路径 — the shared path field (files as well as folders); under it: where it resolved, then the plan's words
     const pc = document.createElement('div'); pc.className = 'ctx-cell ctx-path';
@@ -233,7 +233,10 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
       else resWords.push(t('On a machine that is not paired any more ({id}): it gathers no conversation until the row names a paired machine', { id: x.host || '' }));
     }
     if (x && isRootRow(x.abs)) resWords.push(t('Gathers no conversation: a whole machine is not a Task Group folder'));   // B-06de: a root row — said whether or not it was ticked
-    res.textContent = resWords.join(' · ');
+    res.textContent = resWords.join(' · '); res._waits = kind === 'reading' && !!x && (x.why === 'restarting' || x.why === 'slow');   // (it says already that it was not read)
+    // 主开发 r18368: a row that the preview knows as refused was taken for one that is not there: `_say(no)` takes those words off, and has them back where the preview says otherwise
+    const gone = t('Not found right now'), all = [...resWords];
+    res._say = (no) => { resWords.splice(0, resWords.length, ...all.filter((w) => !(no && w === gone))); const words = resWords.join(' · '); if (!res.classList.contains('ctx-warn') && !res.querySelector('button') && res.textContent !== words) res.textContent = words; };
     if (unresolved.has(rowKeyOf(r))) { res.textContent = t('Not applied: {path} was not found — the row keeps {old}', { path: unresolved.get(rowKeyOf(r)), old: r.path }); res.classList.add('ctx-warn'); }
     const plan = document.createElement('div'); plan.className = 'ctx-plan';
     pc.append(res, plan);
@@ -431,20 +434,22 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
     if (!preview || state.tab !== 'settings') return;
     const host = body.querySelector('.task-detail-settings');
     if (!host) return;
-    // each own row's plan words (what it is told; a stepped row says so)
+    // each own row's plan words (what it is told; a stepped row says so) — on the row that is DRAWN for that path: one that moved since the preview was made waits for the next one
     for (const pr of preview.rows || []) {
-      if (pr.i == null || pr.i < 0) continue;
-      const el = host.querySelector(`.ctx-row[data-row="${pr.i}"] .ctx-plan`);
+      const at = pr.i == null || pr.i < 0 || !pr.path ? null : host.querySelector(`.ctx-row[data-row="${pr.i}"]`), el = at && at._path === pr.path ? at.querySelector('.ctx-plan') : null;
       if (!el) continue;
+      const res = el.previousElementSibling; if (res && res._say) res._say(!!pr.no);
       let words = '';
-      if (pr.kind === 'dir' && pr.files != null) words = '✓ ' + t('{n} files', { n: pr.files });
+      if (pr.no) words = t('This machine may not read it (permission denied)');
+      else if (pr.late) words = res && res._waits ? '' : t('Not read now: its storage did not answer in time — look again in a moment');
+      else if (pr.kind === 'dir' && pr.files != null) words = '✓ ' + t('{n} files', { n: pr.files });
       else if (pr.kind === 'file') words = '✓ ' + t('a file');
       if (pr.level !== pr.chosen && (pr.kind === 'dir' || pr.kind === 'file')) {
         words += (words ? ' · ' : '') + (pr.need != null
           ? t('Over the injection budget (「{chosen}」 needs {need}, {left} left) — this row is told as 「{level}」', { chosen: TELL_LABEL[pr.chosen](), need: kb(pr.need), left: kb(pr.left), level: TELL_LABEL[pr.level]() })
           : t('Too big to tell as 「{chosen}」 — this row is told as 「{level}」', { chosen: TELL_LABEL[pr.chosen](), level: TELL_LABEL[pr.level]() }));
         el.classList.add('ctx-warn');
-      } else el.classList.remove('ctx-warn');
+      } else el.classList.toggle('ctx-warn', !!pr.no);
       if (el.textContent !== words) el.textContent = words;
     }
     // the budget bar

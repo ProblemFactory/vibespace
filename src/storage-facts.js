@@ -10,6 +10,7 @@
  * `onLanded(op, payload, fact)` runs when a read lands with a fact that differs from the one kept.
  *   askedAt(op, payload) → when the read whose fact is kept BEGAN (ms), or null before one landed — the fact's own time, for a
  *   reader that says how old what it shows is (row B-422c's line 834 follow, 主开发 r3809: never the time it was taken)
+ *   readAt(op, payload) → when it landed (0 = none yet) · reading(op, payload) → the read that is out now (it never fails), or null
  */
 function create({ safeFs = () => null, ttlMs = 4000, max = 512, timeoutMs = 5000, onLanded = () => {} } = {}) {
   const facts = new Map(); // key → { at, value, inflight }
@@ -28,7 +29,7 @@ function create({ safeFs = () => null, ttlMs = 4000, max = 512, timeoutMs = 5000
       f = { at: 0, value: null, inflight: null };
       facts.set(k, f);
     }
-    if (!f.inflight && (!f.value || now - f.at >= ttlMs)) {
+    if (!f.inflight && (!f.value || now - f.at >= ttlMs || now < f.at)) {   // (`now < f.at`: the clock was set back)
       const asked = Date.now();
       f.inflight = read(op, payload)
         .then((result) => ({ ok: true, result }), (e) => ({ ok: false, code: (e && e.code) || (e && e.safeFsTimeout ? 'timeout' : 'error'), timedOut: !!(e && e.safeFsTimeout), ...(e && e.noWorker === true ? { noWorker: true } : {}) }))
@@ -44,7 +45,8 @@ function create({ safeFs = () => null, ttlMs = 4000, max = 512, timeoutMs = 5000
   /** every read in flight landed (suites; a clean shutdown) */
   const settled = () => Promise.all([...facts.values()].map((f) => f.inflight).filter(Boolean));
   const askedAt = (op, payload) => { const f = facts.get(keyOf(op, payload)); return f && f.value && typeof f.from === 'number' ? f.from : null; };
-  return { get, settled, askedAt, size: () => facts.size, clear: () => facts.clear() };
+  const readAt = (op, payload) => { const f = facts.get(keyOf(op, payload)); return f && f.value ? f.at : 0; }, reading = (op, payload) => (facts.get(keyOf(op, payload)) || {}).inflight || null;
+  return { get, settled, askedAt, readAt, reading, size: () => facts.size, clear: () => facts.clear() };
 }
 
 module.exports = { create };

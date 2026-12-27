@@ -27,6 +27,10 @@
  * when a read lands with a value that differs from the one kept (a first read included), AND when a read of a key with
  * no fact FAILS (`v` undefined: nothing moved, but an answer handed out «still being read» is now as read as it will be
  * until the back-off — the store's settle goes out, the keeping sites re-judge; cure r2). Imports nothing.
+ * FOR WHO DRAWS A TABLE (主开发 r18386, src/task-groups.js `_seen`): `most` = so many reads out at a time, the others wait in
+ * their order; `says` = a Map of fs codes that are an answer of their own there, with its word (not allowed, a disk's own
+ * fault); `onRead` = every fact as it lands, moved or not; reading(op, p) = the read of that key that is out now, or null;
+ * readAt(op, p) = when its fact landed (0 = none yet): a later read that failed leaves the fact, and does not make it newer.
  */
 const FACT_CODES = new Set(['ENOENT', 'ENOTDIR', 'ELOOP', 'EACCES', 'EPERM', 'ENAMETOOLONG', 'EINVAL']);
 // 主开发 r9081 (1): THE ASKER's SCOPE. A site that judges on «not read» (the exit's bound) reaches this reader only through
@@ -39,7 +43,7 @@ function asking(fn, { again = false } = {}) {
   try { return { value: fn(), reading: me.reading.size }; } finally { scope = prev; }
 }
 function create({ reader = () => null, fallback = null, ttlMs = 4000, keepMs = 10 * 60 * 1000, timeoutMs = 5000, backoffMs = 1000, backoffMaxMs = 60000,
-  onMoved = () => {}, log = () => {}, now = () => Date.now() } = {}) {
+  onMoved = () => {}, log = () => {}, now = () => Date.now(), most = Infinity, says = null, onRead = () => {} } = {}) {
   const facts = new Map();   // key → { value, at, asked, inflight, waiters, fails, retryAt }
   let gen = 0;               // bumped on every landed change (a derived cache keys on it)
   let pruneAt = 0;
@@ -58,8 +62,12 @@ function create({ reader = () => null, fallback = null, ttlMs = 4000, keepMs = 1
     pruneAt = t + Math.min(keepMs, 60 * 1000);
     for (const [k, f] of facts) if (!f.inflight && !f.waiters.length && t - f.asked > keepMs) facts.delete(k);
   }
+  let out = 0; const queue = [];
+  const turn = () => { if (out < most) { out++; return Promise.resolve(); } return new Promise((go) => { queue.push(go); }); }, over = () => { const go = queue.shift(); if (go) go(); else out--; };
   function start(f, op, p) {
-    f.inflight = Promise.resolve().then(() => readOnce(op, p)).then((r) => ({ v: valueOf(op, r) }), (e) => {
+    f.inflight = turn().then(() => readOnce(op, p)).then((r) => { over(); return { v: valueOf(op, r) }; }, (e) => {
+      over();
+      if (says && op === 'stat' && says.has(e && e.code)) return { v: says.get(e.code) };
       if (FACT_CODES.has(e && e.code)) return { v: op === 'stat' ? 'missing' : null };
       return { unknown: codeOf(e) };
     }).then((o) => {
@@ -78,7 +86,7 @@ function create({ reader = () => null, fallback = null, ttlMs = 4000, keepMs = 1
       if (f.fails) { try { log(`membership: the ${op} of ${p} read again after ${f.fails} failure(s) — ${o.v === null ? 'none' : o.v}`); } catch { } }
       f.fails = 0; f.retryAt = 0;
       const had = f.at > 0, was = f.value;
-      f.value = o.v; f.at = now();
+      f.value = o.v; f.at = now(); try { onRead(op, p, o.v); } catch { }
       for (const w of ws) { try { w(); } catch { } }
       if (!had || was !== o.v) { gen++; try { onMoved(op, p, o.v); } catch { } }
       return o.v;
@@ -91,13 +99,15 @@ function create({ reader = () => null, fallback = null, ttlMs = 4000, keepMs = 1
     if (!f) { f = { value: undefined, at: 0, asked: t, inflight: null, waiters: [], fails: 0, retryAt: 0 }; facts.set(k, f); }
     f.asked = t;
     const again = !!(scope && scope.again && f.at === 0);   // r9081 (1): a key with no fact, asked AGAIN now — past its back-off
-    if (!f.inflight && (t >= f.retryAt || again) && (f.at === 0 || (op === 'stat' && t - f.at >= ttlMs))) start(f, op, p);
+    if (!f.inflight && (t >= f.retryAt || again) && (f.at === 0 || (op === 'stat' && (t - f.at >= ttlMs || t < f.at)))) start(f, op, p);   // (`t < f.at`: the clock was set back)
     if (scope && f.at === 0 && f.inflight) scope.reading.add(f);   // …and the asker told a read of its answer is out
     prune(t);
     return f;
   }
   function kind(abs) { const f = get('stat', abs); return f.at === 0 ? 'reading' : f.value; }
   function real(p) { const f = get('realpath', p); return f.at === 0 ? undefined : f.value; }
+  /** the read of this key that is out now (a promise that never fails), or null */
+  const reading = (op, p) => (facts.get(keyOf(op, p)) || {}).inflight || null, readAt = (op, p) => (facts.get(keyOf(op, p)) || {}).at || 0;
   /** keys = [[op, path], …]: the ones with no fact yet (their reads started by the ask, a failed one after its back-off) */
   function need(keys) { return keys.filter(([op, p]) => get(op, p).at === 0); }
   function wait(keys, ms) {
@@ -123,7 +133,7 @@ function create({ reader = () => null, fallback = null, ttlMs = 4000, keepMs = 1
   const pending = () => { let n = 0; for (const f of facts.values()) if (f.inflight && f.at === 0) n++; return n; };
   /** keys whose last read failed and that wait their back-off (UNKNOWN) */
   const unknown = () => { let n = 0; for (const f of facts.values()) if (f.at === 0 && f.fails > 0 && !f.inflight) n++; return n; };
-  return { kind, real, need, wait, settled, busy, pending, unknown, gen: () => gen, size: () => facts.size, clear: () => { facts.clear(); gen++; } };
+  return { kind, real, need, wait, reading, readAt, ttlMs, settled, busy, pending, unknown, gen: () => gen, size: () => facts.size, clear: () => { facts.clear(); gen++; } };
 }
 
 module.exports = { create, asking };

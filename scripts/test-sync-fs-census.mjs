@@ -607,9 +607,9 @@ console.log('④ the conversions: a storage path is never read on the main threa
   ok(tgm.groupsForSession({ cwd: path.join(store, 'proj') }).length === 0 && !tgm._realCache?.has(path.join(store, 'proj')), 'a session cwd on the storage root is never realpathed (the cwd itself matches; not cached)');
   ok(verdictOf(SS.recoverCwdFromProjDir(path.join(store, 'ctx', 'sub').replace(/[/._]/g, '-')).startsWith(store)), `the project-dir decode takes the mount point as there and never probes below it (${SS.recoverCwdFromProjDir(path.join(store, 'ctx', 'sub').replace(/[/._]/g, '-'))})`);
   ok(!onStore.length, `NO main-thread sync fs call landed on the storage root (${onStore.length})`, onStore.slice(0, 10));
-  // CONTROL: the same reads with no roots set take the sync road — the hook counts them (the census of ④ can see a call)
+  // CONTROL: the same reads with no roots set and no reader beside the main thread (主开发 r18386) take the sync road — the hook counts them (the census of ④ can see a call)
   SP.setRoots([]);
-  const t2 = new TaskGroupManager({ dataDir: path.join(dir, 'data2'), mirrorFs: () => pool, homeDir: dir });
+  const t2 = new TaskGroupManager({ dataDir: path.join(dir, 'data2'), mirrorFs: () => null, homeDir: dir });
   t2._kindOf(sc); t2._readText(path.join(sc, 'NOTES.md'));
   ok(onStore.length >= 2 && verdictOf(onStore.some((x) => x.startsWith('statSync('))), `CONTROL: without the storage root the same rows are stat'd on the main thread (${onStore.length} calls seen)`, onStore);
   LB.setHook(null);

@@ -227,6 +227,10 @@ const WALK_CAP = 400;
 // at 3 s); one worker call's own deadline is SIG_READ_MS (past it the worker is presumed wedged — SafeFs replaces it)
 const SIG_BOUND_MS = 1000;
 const SIG_READ_MS = 10000;
+const LOOKED_MS = 60000;   // so old may an answer be that the preview in a group's window is made of, where this look's own is not in
+const LISTS_SHARE = 0.7;   // of the one second, what `show --full` gives the prompt's own read; the files of the rows told by their words alone have the rest, also where a folder hangs
+const partWords = (shut) => `could not read a part of it (${shut.slice(0, 3).map((p) => (p ? agentLine(p) : 'its own files')).join(', ')}${shut.length > 3 ? ` and ${shut.length - 3} more` : ''})`;
+const listingOf = (fact) => { const files = fact.files || [], shut = fact.shut || []; return { files: files.slice(0, WALK_CAP), over: files.length > WALK_CAP, ...(shut.length ? { shut } : {}) }; };
 const sigEsc = (p) => p.replace(/%/g, '%25').replace(/\|/g, '%7C');
 // 主开发 r18286: the entry of a folder or file that was LATE when its group was told without it: its list is owed (diffChanges tells the row again once it was read)
 const LATE_MARK = '?late:';
@@ -248,7 +252,7 @@ const NOT_ALLOWED = ' — may not be read (permission denied)';
 // answer to a lesser question says nothing of a deeper one
 const ROOTED = (r) => !!r && !r.ref && ROOTED_ROW(r.path) && !TC.isRemote(r.path), RELATIVE = (r) => !!r && !r.ref && !ROOTED_ROW(r.path);
 const deepOf = (tell) => ({ note: 0, names: 1 })[tell] ?? 2, REFUSED_AT = { missing: 0, dir: 1, file: 2 }, refuses = (f, deep, how = 'no') => !!(f && f[how]) && deep >= (REFUSED_AT[f.kind] || 0);
-const FORBIDDEN = new Set(['EACCES', 'EPERM']), ROWS_KEPT = 1024;
+const FORBIDDEN = new Set(['EACCES', 'EPERM']), FAULTY = new Set(['ENOTCONN', 'ESTALE', 'EIO']), ROWS_KEPT = 1024, SEEN_SAYS = new Map([...[...FORBIDDEN].map((c) => [c, 'refused']), ...[...FAULTY].map((c) => [c, 'blocked'])]);
 // a told file is read up to this many bytes (a bigger one never fits a budget whole — it steps down)
 const READ_CAP = 64 * 1024;
 // the four depths in the agent's words (a stepped row's line names both)
@@ -261,6 +265,7 @@ const READER_DOWN = new Set(['no-worker', 'no-idle-worker', 'no-reader']);
 // the reader restarting; the reader's own one-try refusal (`path-trying`: the first press on that path has not answered yet) is
 // the storage not answering in time — both the reader's, never a fact about the file
 const readerDownWhy = (f) => (!f || f.ok || f.pending ? null : f.noWorker === true ? 'restarting' : f.timedOut || f.code === 'timeout' || f.code === 'path-trying' ? 'slow' : READER_DOWN.has(f.code) ? 'restarting' : null);
+const notesAt = (rows) => rows.findIndex((r) => !r.ref && r.tags && r.tags.includes('notes'));   // the row TC.notesDir goes by
 const NOT_READ_WORDS = { restarting: 'its reader is restarting', slow: 'its storage did not answer in time' };
 const KEPT_GOOD_MAX = 256;   // the folders whose last good listing is kept for a refused read (TaskGroupManager._keepGood)
 // line 834's follow (主开发 r3809): the kept listing's age as the tree's other marks say one — s, min, h, d (never «10800 s ago»)
@@ -476,7 +481,7 @@ function sanitizeStrArray(arr, cap = 200) {
 const noneFitWords = (n, gid = '') => `none fit inline — ${n} line${n === 1 ? '' : 's'}; \`vibespace-task ${gid}show\` prints the newest`;
 
 class TaskGroupManager {
-  constructor({ dataDir, onChange, readUserState, getSetting, isPathShadowed, mirrorFs, mirrorBoundMs, sigBoundMs, isLiveKey, liveNames = null, borrowedNameOf = null, startsOwed = null, startOf = null, startAsk = null, isNobody = null, grants = null, homeDir, unreadNotice = null, unreadRetry = null, hostRealOf = null, writer = null, idChanges = null }) {
+  constructor({ dataDir, onChange, readUserState, getSetting, isPathShadowed, mirrorFs, mirrorBoundMs, sigBoundMs, isLiveKey, liveNames = null, borrowedNameOf = null, startsOwed = null, startOf = null, startAsk = null, isNobody = null, grants = null, homeDir, unreadNotice = null, unreadRetry = null, hostRealOf = null, writer = null, idChanges = null, onSeen = null }) {
     // B-16d7: (hostId, cwd) → the real path THAT machine resolved for a cwd it listed (src/hosts.js realCwdOf), or null
     this._hostRealOf = typeof hostRealOf === 'function' ? hostRealOf : () => null;
     this._writerDep = writer;   // lane lg-store-writes U5: the store writer (a suite's stand-in), else the process's
@@ -507,10 +512,14 @@ class TaskGroupManager {
     // by MIRROR_BOUND_MS. A route answers after the store write; mirrorStateOf(id) says when the copy is behind.
     this._mirrorFs = typeof mirrorFs === 'function' ? mirrorFs : (mirrorFs ? () => mirrorFs : () => null);
     // a landed storage fact that differs from the kept one drops the derived caches (the next ask re-derives)
-    this._facts = require('./storage-facts.js').create({ safeFs: () => this._mirrorFs(), onLanded: () => { for (const c of [this._resCache, this._walkCache, this._sigCache, this._mresCache]) if (c) c.clear(); if (this._handedUnread) this._memberMoved('stat'); } });   // row B-96a4: …and an answer handed out «still being read» is settled by a storage fact as by any other
+    this._facts = require('./storage-facts.js').create({ safeFs: () => this._mirrorFs(), onLanded: () => { for (const c of [this._resCache, this._walkCache, this._sigCache, this._mresCache]) if (c) c.clear(); if (this._mdOwed && this._mdOwed.size) this._seenMoved(); if (this._handedUnread) this._memberMoved('stat'); } });   // row B-96a4: …and an answer handed out «still being read» is settled by a storage fact as by any other
     // B-55dc: THE MEMBERSHIP ANSWER COSTS THE MAIN LOOP NO FILE CALL — a discover row's kind and a cwd's realpath are the last
     // OFF-LOOP read (SafeFs's worker, else fs.promises); a read that changes who is a member says so once (_memberMoved)
     this._mfacts = require('./member-facts.js').create({ reader: () => this._mirrorFs(), fallback: MEMBER_FALLBACK, onMoved: (op, p, v) => this._memberMoved(op, p, v), log: (m) => console.log(`[task-groups] ${m}`) });
+    // 主开发 r18386: what stands at a row's path, for who draws the tables (the list of all groups, 400 ms behind every write; the page; each minute's copies). The last answer, two asked at a time, each kept for a day; one that
+    // moves something is told once (_seenMoved)
+    this._seen = require('./member-facts.js').create({ reader: () => this._mirrorFs(), keepMs: 24 * 60 * 60 * 1000, most: 2, says: SEEN_SAYS, onRead: (op, p, v) => { if (v !== 'refused' && v !== 'blocked') this._stands(p, v); }, onMoved: () => this._seenMoved() });
+    this._onSeen = onSeen || (() => {});
     this._mirror = new Map(); // groupId → { want: {dir, content}|null, inflight, since, startedAt, failedAt, why, retry }
     this._mirrorBoundMs = Number(mirrorBoundMs) > 0 ? Number(mirrorBoundMs) : MIRROR_BOUND_MS;   // (a suite shortens it)
     this._sigBoundMs = Number(sigBoundMs) > 0 ? Number(sigBoundMs) : SIG_BOUND_MS;   // lane task-group-fanout: the turn read's bound (a suite shortens it)
@@ -890,10 +899,22 @@ class TaskGroupManager {
     for (const t of Object.values(this._state.tasks)) this._syncTaskMd(t);
   }
 
-  _syncTaskMd(t) {
+  _syncTaskMd(t, w = null) {   // (`w`: the wait that this call ends)
     if (this._turn) return this._turnIs(null, () => this._syncTaskMd(t));
-    const ctxDir = this.contextDirOf(t);   // the 'notes' row's folder (lane task-group-context)
-    if (!ctxDir) return;
+    // WHERE IT GOES, AND WHAT IT SAYS OF ITS ROWS, BY ANSWERS OF THIS MOMENT (`_mdOwed`: group → since when it is owed, when the looks of its place were `asked` for, and what is `out`; null = nobody can say now where it goes, or
+    // `nowhere`: nothing stands there, and it is written once something does). The looks of the whole table are waited for once; behind that, those that its place depends on (a row that was edited meanwhile, a folder of long ago
+    // that the table goes on to), and the first ones at a path that nobody ever had an answer for. Behind a wait for anything but its place, what is known of that place is judged anew: it may have moved meanwhile
+    const owed = (this._mdOwed ||= new Map()), was = owed.get(t.id), m0 = this._mirror && this._mirror.get(t.id);
+    if (was && was.out && was !== w) return;   // (its looks are out: what changed since is asked for behind them)
+    const asked = (w && w.asked) || Date.now(), since = was && !was.nowhere ? was.since : (m0 && m0.since) || asked, now = this.notesNow(t, asked), place = (w && now.out) || [], out = !w ? now.all || [] : place.length ? place : now.first || [];
+    if (out.length) {
+      const n = { since, asked: place.length ? asked : 0, out: place.length ? Promise.race(out) : Promise.all(out) }; owed.set(t.id, n);
+      n.out.then(() => { if (owed.get(t.id) !== n) return; if (this._has(t.id)) this._syncTaskMd(this._state.tasks[t.id], n); else owed.delete(t.id); });
+      return;
+    }
+    if (now.out) { owed.set(t.id, { since, out: null }); this._owedLater(); } else if (now.all && !now.dir) owed.set(t.id, { since, out: null, nowhere: true }); else owed.delete(t.id);
+    const ctxDir = now.out ? null : now.dir;   // the 'notes' row's folder (lane task-group-context)
+    if (!ctxDir) return this._mirrorLeave(t.id);
     // A context folder living on a storage that is currently DISCONNECTED:
     // writing would recreate the tree on the bare mount point (stranded,
     // and the reconnect then fails "not empty" — real OneDrive incident).
@@ -924,6 +945,23 @@ class TaskGroupManager {
     const m = this._mirror.get(t.id);
     if (this._lastMd.get(t.id) === content && !(m && (m.inflight || m.want))) return;
     this._queueMirror(t.id, ctxDir, content);
+  }
+
+  /** every TASK.md that waits for its place, where no look is out for it */
+  _owedNow() { for (const [id, w] of [...(this._mdOwed || [])]) if (!this._has(id)) this._mdOwed.delete(id); else if (!w.out) this._syncTaskMd(this._state.tasks[id]); }
+  /** …asked for again half a minute later (a disk that gives no answer lands none that would bring it back) */
+  _owedLater() { if (this._mdLater) return; this._mdLater = setTimeout(() => { this._mdLater = null; this._owedNow(); }, MIRROR_RETRY_MS); this._mdLater.unref?.(); }
+  /** a copy that waits for its next try is given up: where it was to go is no place any more, or nobody can say */
+  _mirrorLeave(id) { const m = this._mirror && this._mirror.get(id); if (!m) return; clearTimeout(m.retry); m.retry = null; m.want = null; if (!m.inflight) this._mirror.delete(id); }
+  /** a write that failed is tried again half a minute later, as any other: where it goes is asked anew (it had made a folder again that somebody moved meanwhile, or written to the one that a changed row pointed at before) */
+  _mirrorAgain(id) {
+    const m = this._mirror.get(id); if (!m) return;
+    m.retry = setTimeout(() => { m.retry = null; this._mirrorNext(id); }, MIRROR_RETRY_MS); m.retry.unref?.();
+  }
+  /** …and so is one that waited behind a write that took long */
+  _mirrorNext(id) {
+    const m = this._mirror.get(id); if (!m) return;
+    if (this._has(id)) this._syncTaskMd(this._state.tasks[id]); else this._mirrorLeave(id); if (m.want && !m.inflight && !m.retry && this._mirror.get(id) === m) this._mirrorAgain(id);
   }
 
   /** lane cli-call-timeouts: queue the group's TASK.md (the newest content wins) — never a write on the caller's turn */
@@ -986,20 +1024,20 @@ class TaskGroupManager {
     } else {
       m.failedAt = Date.now(); m.why = why;
       if (!m.want) {   // nothing newer came: keep this copy for ONE retry timer (a change or syncAllContextMd before it retries at once)
-        if (t && this.contextDirOf(t) === contextDir) m.want = { dir: contextDir, content };
-        if (m.want) { m.retry = setTimeout(() => { m.retry = null; this._runMirror(id); }, MIRROR_RETRY_MS); m.retry.unref?.(); }
-        return;
+        if (!t) { this._mirror.delete(id); return; }
+        m.want = { dir: contextDir, content }; this._mirrorAgain(id); return;   // (where it goes is asked then, not judged now: in this moment the table may not know)
       }
       // a newer copy was queued while this one hung: it is tried now (the writes stay serialized, each one bounded)
     }
-    if (m.want) this._runMirror(id);
+    if (m.want) this._mirrorNext(id);
     else if (!m.since) this._mirror.delete(id);
   }
 
   /** lane cli-call-timeouts: the group's mirror, as a fact a route can answer — null = current (nothing queued);
    *  { behind: true, since, why } once a write has been waiting longer than MIRROR_BOUND_MS or the last one failed */
   mirrorStateOf(id, now = Date.now()) {
-    const m = this._mirror.get(id);
+    const m = this._mirror.get(id), w = this._mdOwed && this._mdOwed.get(id);
+    if (w && !w.nowhere && now - w.since > this._mirrorBoundMs) return { behind: true, pending: true, since: w.since, why: 'slow' };   // (nobody could say yet where it goes)
     if (!m || !m.since) return null;
     const late = m.failedAt > 0 || (m.inflight && now - m.startedAt > this._mirrorBoundMs);
     return { behind: !!late, pending: true, since: m.since, why: m.why || (late ? 'slow' : '') };
@@ -1008,7 +1046,7 @@ class TaskGroupManager {
   /** every queued mirror write landed or gave up (tests; a clean shutdown) */
   async mirrorIdle(maxMs = 30000) {
     const until = Date.now() + maxMs;
-    while (Date.now() < until && [...this._mirror.values()].some((m) => m.inflight || (m.want && !m.retry))) await new Promise((r) => setTimeout(r, 5));
+    while (Date.now() < until && ([...this._mirror.values()].some((m) => m.inflight || (m.want && !m.retry)) || [...(this._mdOwed || new Map()).values()].some((w) => w.out))) await new Promise((r) => setTimeout(r, 5));
   }
 
   _listContextFiles(dir, cap = 100) {
@@ -1020,7 +1058,7 @@ class TaskGroupManager {
       if (f.pending || readerDownWhy(f)) { this._lastUnknown = f.pending ? 'pending' : readerDownWhy(f); return null; }   // B-422c: UNKNOWN, never []
       return [];
     }
-    if (this._turn) { this._lastUnknown = 'pending'; return null; }
+    if (this._beside()) { this._lastUnknown = 'pending'; return null; }
     const out = [];
     const walk = (d, rel, depth) => {
       if (out.length >= cap || depth > 4) return;
@@ -1087,7 +1125,7 @@ class TaskGroupManager {
       if (why) return 'reading';   // B-422c: the reader refused — not read now, never «not answering»
       return f.code === 'ENOENT' || f.code === 'ENOTDIR' ? 'missing' : 'blocked';
     }
-    if (this._turn) return 'reading';
+    if (this._beside()) return 'reading';
     try { const st = fs.statSync(abs); return st.isDirectory() ? 'dir' : st.isFile() ? 'file' : 'missing'; } catch { return 'missing'; }
   }
 
@@ -1096,12 +1134,40 @@ class TaskGroupManager {
    *  that was edited and an answer that was dropped while the turn waited need no word of their own. What is not in it counts as not read. Without an off-thread reader there is no such turn: all is read here, as it always was */
   inTurn(fn) { return this._turnIs(this._sigReader() ? new Map() : null, fn); }
   _turnIs(turn, fn) { const was = this._turn; this._turn = turn; try { return fn(); } finally { this._turn = was; } }   // (null = as at any other moment: what a turn makes for others, a page's row of a group or a TASK.md, says nothing of what THIS turn did not read)
+  /** …and outside of a turn too (主开发 r18386): where a reader stands beside the main thread, no disk is asked here for anything of a Context table, whoever asks */
+  _beside() { return !!this._sigReader(); }
+  /** WHERE A GROUP'S NOTES FOLDER IS BY ANSWERS OF THIS MOMENT, for who WRITES there: its TASK.md, the copies on other machines (主开发 r18386). The table's own answers may be a day old, and what goes by them makes a folder anew that
+   *  somebody moved since. So only what was answered since `asked` counts, or in the four seconds before it; an older answer says nothing, also where a look behind it failed (its disk did not answer). A storage is asked by its own
+   *  facts beside: both count, or the one goes by the other's of long ago. And under a storage that is not connected «not there» is the bare folder's word: it says nothing of a relative row (which went on to another folder of its
+   *  name). → { dir } (null = no such row, or nothing stands there), or { out } = nobody can say yet: the looks that are out (each is given up after five seconds), none = nor will anybody by waiting: the disk gives no answer now;
+   *  `all` = those of the whole table, `first` = those of them at a path that never had an answer. A rooted row's place is its own path, whoever answers */
+  notesNow(tOrId, asked = Date.now()) {
+    const t = this._groupOf(tOrId), rows = t ? this._ctxRows(t) : [], i = notesAt(rows), looks = new Set(), never = new Set();
+    if (i < 0) return { dir: null };
+    if (!this._beside()) return { dir: this.contextDirOf(t) };
+    const rooted = ROOTED_ROW(rows[i].path), from = asked - this._seen.ttlMs, now = Date.now(), fresh = (at) => at > from && at <= now, away = (a) => { try { return !!this._isPathShadowed(a); } catch { return false; } };
+    const old = (a) => {
+      const stored = !!SP.storageRootOf(a), q = { path: a }, k = this._seenOf(a); if (stored) this._facts.get('stat', q);
+      const at = this._seen.readAt('stat', a), too = stored ? this._facts.readAt('stat', q) : at;
+      if (fresh(at) && fresh(too)) return !rooted && !!k && k.kind === 'missing' && !k.no && !k.down && away(a);
+      for (const l of [this._seen.reading('stat', a), stored && this._facts.reading('stat', q)]) if (l) { looks.add(l); if (!at || !too) never.add(l); }
+      return true;
+    };
+    const res = this._resOff(rows, (a) => this._seenOf(a), old), x = res[i], all = [...looks], first = [...never];
+    if (rooted ? x.kind === 'reading' && all.length : x.no || x.kind === 'reading' || x.kind === 'blocked') return { out: all, all, first };
+    return { dir: TC.notesDir(rows, res), all, first };
+  }
+  /** the last answer for a path, as `_resOff` takes one (null = none yet); it is asked again behind it once it is four seconds old */
+  _seenOf(abs) { const k = this._seen.kind(abs); return k === 'reading' ? null : k === 'refused' ? { kind: 'missing', no: true } : k === 'blocked' ? { kind: 'missing', down: true } : { kind: k }; }
+  /** what a path was by the last answer that could say, whichever reader had it: 1024 of them, the oldest dropped first */
+  _stands(abs, kind) { const m = (this._stood ||= new Map()); m.delete(abs); m.set(abs, kind); for (const k of m.keys()) { if (m.size <= ROWS_KEPT) break; m.delete(k); } }
   _ofTurn(what, at) { const h = this._turn && this._turn.get(`${what} ${at}`); return h ? h.v : null; }
   /** …of two answers for one path the newer, each thing for itself (a size may be newer than the text beside it) */
   _forTurn(what, at, v, read = 0) { const k = `${what} ${at}`, h = this._turn.get(k); if (!h || h.read <= read) this._turn.set(k, { v, read }); return v; }
 
   /** Where each row points (TC.resolveRows over the store's stat): [{ abs, kind, via }] in table order. Cached 4 s per
-   *  table — membership asks it on every prompt of every session. `rows` = resolve these instead (a probe). In a turn: over the last answers. */
+   *  table — membership asks it on every prompt of every session. `rows` = resolve these instead (a probe). In a turn: over the last answers. Outside of one, for the list of all groups, the page and the copies: over the last
+   *  answer of each path (`_seen`), which is asked again behind it once it is four seconds old */
   _res(t, rows = null) {
     const list = rows || this._ctxRows(t);
     if (!list.length) return [];
@@ -1109,8 +1175,8 @@ class TaskGroupManager {
     if (this._turn) return this._ofTurn('table', key) || this._forTurn('table', key, this._resOff(list, (a) => this._lastOf(a)));
     if (!this._resCache) this._resCache = new Map();
     const hit = this._resCache.get(key);
-    if (at4s(hit)) return hit.res.map((x) => (x.abs && x.kind !== 'remote' && DOOR.blocked(x.abs) ? { ...x, kind: 'blocked' } : x));   // (its mount may have closed within the four seconds: 主开发 r18331)
-    const res = TC.resolveRows(list, { home: this._home, kindOf: (a) => this._kindOf(a) });
+    if (at4s(hit)) return hit.res.map((x) => (x.abs && x.kind !== 'remote' && DOOR.blocked(x.abs) ? { ...x, kind: 'blocked', unread: false } : x));   // (its mount may have closed within the four seconds: 主开发 r18331)
+    const res = this._beside() ? this._resOff(list, (a) => this._seenOf(a)) : TC.resolveRows(list, { home: this._home, kindOf: (a) => this._kindOf(a) });
     // THE CACHE HOLDS WHAT THE STORE HAS (lane groups-sweep-on-change commit 2, 主开发's cliff 2026-11-11): a fixed 256
     // cleared whole, so past 256 groups with Context rows every membership ask re-statted every row of every group
     // (260 groups: ~780 stats an ask) — its bound grows with the store's groups (+ room for a render's probes)
@@ -1120,6 +1186,17 @@ class TaskGroupManager {
   }
 
   _resKey(list) { return JSON.stringify(list.map((r) => (r.ref ? '@' + r.ref : [r.path, deepOf(r.tell)]))); }   // (how far a row asks says whether it meets a refusal: _resOff)
+
+  /** an answer that moves a row, or a first one that failed: the tables are laid anew at the next ask, the pages hear of the groups it changed (`onSeen`), and a TASK.md that waited for it is written */
+  _seenMoved() {
+    if (this._resCache) this._resCache.clear();
+    if (this._seenTimer) return;
+    this._seenTimer = setImmediate(() => {
+      this._seenTimer = null; try { this._onSeen(); } catch { }
+      this._owedNow();
+    });
+    if (typeof this._seenTimer.unref === 'function') this._seenTimer.unref();
+  }
 
   /** «STILL READING» NEVER READS AS MEMBER (cure r1, the readers' MUST 2): a RELATIVE discover row resolves against the
    *  previous row's folder (`prev`), then the group's first DIR (`first`), then home — the first that EXISTS. While a base it
@@ -1192,12 +1269,12 @@ class TaskGroupManager {
     if (DOOR.blocked(abs)) return null;
     const own = this._ofTurn('size', abs); if (own) return own;
     if (SP.storageRootOf(abs)) { const f = this._facts.get('stat', { path: abs }); this._noteRead(abs, f); return f.ok ? { size: f.result.size, mtimeMs: f.result.mtimeMs, isDirectory: () => !!f.result.isDirectory, isFile: () => !!f.result.isFile } : null; }
-    if (this._turn) return null;
+    if (this._beside()) return null;
     try { return fs.statSync(abs); } catch { return null; }
   }
   // B-422c: a storage path NOT READ NOW (its fact pending, or refused by the reader) → its why ('pending' | 'restarting' | 'slow'),
   // else null — what the readers above RECORDED from the fact they read (no second read, nothing asked of the mount here)
-  _notReadOf(abs) { return (this._notReadWhy && this._notReadWhy.get(abs)) || (this._turn ? 'pending' : null); }
+  _notReadOf(abs) { return (this._notReadWhy && this._notReadWhy.get(abs)) || (this._beside() ? 'pending' : null); }
   _noteRead(abs, f) {
     const why = f.pending ? 'pending' : readerDownWhy(f);
     if (!this._notReadWhy) this._notReadWhy = new Map();
@@ -1207,14 +1284,12 @@ class TaskGroupManager {
 
   // a listed folder's files, path order (≤ WALK_DEPTH deep, ≤ WALK_CAP; `over` = more were there) — cached 4 s per folder;
   // a folder on a blocked mount lists nothing (asked BEFORE the walk)
-  _walk(dir, { fresh = false, offLoop = false } = {}) {
+  _walk(dir, { fresh = false } = {}) {
     if (DOOR.blocked(dir)) return { files: [], over: false };
     const own = this._ofTurn('list', dir); if (own) return own;
     if (!this._walkCache) this._walkCache = new Map();
     const hit = this._walkCache.get(dir);
     if (hit && !fresh && Date.now() - hit.at < 4000) return hit.w;
-    // lane task-group-fanout: a hook-path reader with an off-thread reader wired never walks here — the last listing, said
-    if (offLoop && this._sigReader()) return { ...(hit ? hit.w : { files: [], over: false }), reading: true };
     const files = this._listContextFiles(dir, WALK_CAP + 1);
     // B-422c (r3507 hold 1): a listing NOT READ NOW is never cached as empty — the LAST READ one is kept, marked with its why and its age
     // line 834's round (主开发 r3771): the storage facts' landing clears the walk's cache, and a refusal replacing a listing IS such a
@@ -1251,7 +1326,7 @@ class TaskGroupManager {
       const down = readerDownWhy(f);   // B-422c: the reader refused — reading (not read now), never blocked
       return { text: '', size: 0, binary: false, big: false, reading: !!f.pending || !!down, missing: f.code === 'ENOENT', blocked: !f.pending && !down && f.code !== 'ENOENT' };
     }
-    if (this._turn) return { text: '', size: 0, binary: false, big: false, reading: true };   // (its row steps down, as for any text that is not there to tell)
+    if (this._beside()) return { text: '', size: 0, binary: false, big: false, reading: true };   // (its row steps down, as for any text that is not there to tell)
     const st = this._stat(abs);   // the mount door is asked there, BEFORE any read
     if (!st) return { text: '', size: 0, binary: false, big: false, blocked: DOOR.blocked(abs), missing: !DOOR.blocked(abs) };
     let fd = null;
@@ -1427,7 +1502,7 @@ class TaskGroupManager {
       return { lines: ls, bytes: B(ls) };
     }
     const w = this._walk(x.abs);
-    if (w.shut) head += ` — the machine "${agentLine(os.hostname())}" could not read a part of it (${w.shut.slice(0, 3).map((p) => (p ? agentLine(p) : 'its own files')).join(', ')}${w.shut.length > 3 ? ` and ${w.shut.length - 3} more` : ''})`;
+    if (w.shut) head += ` — the machine "${agentLine(os.hostname())}" ${partWords(w.shut)}`;
     if (w.over) return { lines: [head], bytes: Infinity, over: true };
     const names = w.files.map((f) => `  - ${agentLine(f.path)} (${kb(f.size)})`);
     if (w.notRead) {   // B-422c (r3507 hold 1): not read now — the last read listing, said as such with its age; no file of it is read
@@ -1628,12 +1703,12 @@ class TaskGroupManager {
    * session was told of: a late one keeps the entries it had in `held` (nothing is known of a change, and nothing is gone), and where its row is new or changed since (`snap`) it is told now
    * and its list is owed beside them
    */
-  lateFact(tOrId, { after = null, held = null, snap = null } = {}) {
+  lateFact(tOrId, { after = null, held = null, snap = null, since = null } = {}) {
     const t = this._groupOf(tOrId), jobs = this._sigJobs(t), had = sigEntries(held);
     const got = this._sigReader() ? (this._sigGot && this._sigGot.get(t.id)) || { parts: new Map() } : null, rows = (keys) => new Map(keys.map((r) => [r.k, r.h])), answered = new Set(), inner = [];
     const read = jobs.map((j) => {
       const p = got ? got.parts.get(j.abs) : this._syncPart(j);
-      if (!p || (got && (!p.told.has(j.w) || (p.read !== got.read && !(after != null && p.gen > after))))) return null;
+      if (!p || (got && (!p.told.has(j.w) || (p.read !== got.read && !(after != null && p.gen > after) && !(since != null && p.at > since))))) return null;
       answered.add(j.abs);
       if (got) this._adoptFact(j.abs, p.fact, p.at);
       const { parts, w } = this._sigPartOf(j.abs, p.fact); if (!p.fact.no && !(w && (w.over || w.shut))) inner.push(sigEsc(j.abs));
@@ -1694,8 +1769,8 @@ class TaskGroupManager {
     if (fact.no) return { parts: [NO_MARK + at], w: null };
     if (fact.kind === 'file') return { parts: [`${at}:${fact.size}:${Math.round(fact.mtimeMs || 0)}`], w: null };
     if (fact.kind !== 'dir') return { parts: [], w: null };
-    const files = fact.files || [], shut = fact.shut || [], w = { files: files.slice(0, WALK_CAP), over: files.length > WALK_CAP, ...(shut.length ? { shut } : {}) };
-    return { parts: [...w.files.map((f) => `${sigEsc(abs + '/' + f.path)}:${f.size}:${Math.round(f.mtime || 0)}`), ...shut.map((rel) => `${NO_MARK}${at}/${sigEsc(rel)}`)], w };   // (a refused file of the folder itself: `<folder>/`)
+    const w = listingOf(fact);
+    return { parts: [...w.files.map((f) => `${sigEsc(abs + '/' + f.path)}:${f.size}:${Math.round(f.mtime || 0)}`), ...(w.shut || []).map((rel) => `${NO_MARK}${at}/${sigEsc(rel)}`)], w };   // (a refused file of the folder itself: `<folder>/`)
   }
   /** what a turn's signature was read with is what that turn's text says: the list (with what of it could not be read), the size, the texts */
   _adoptFact(abs, fact, read) {
@@ -1705,14 +1780,14 @@ class TaskGroupManager {
     if (fact.kind === 'file') this._forTurn('size', abs, { size: fact.size, mtimeMs: fact.mtimeMs, isDirectory: () => false, isFile: () => true }, read);
     for (const [rel, text] of fact.texts || []) this._forTurn('text', rel ? path.join(abs, rel) : abs, text, read);
   }
-  /** a table from what was read off the main thread: `known(path)` → that path's fact, or nothing: its row is not read, and neither is a relative one that resolves over it (membership's rule) */
-  _resOff(list, known) {
+  /** a table from what was read off the main thread: `known(path)` → that path's fact, or nothing: its row is not read, and neither is a relative one that resolves over it (membership's rule); `old(path)`: what is known of it counts for nothing here (notesNow) */
+  _resOff(list, known, old = () => false) {
     // a path that gives no answer now (its mount is closed, its disk is faulty) or may not be asked after counts as what it was by the last answer: the relative rows over it stay where they were, and go on to no other folder for it.
     // Where nobody ever had one (`dark`) it counts as one still being read, for the same end: a row over it says that its storage does not answer (主开发 r18413: the agent was told that a folder is gone which is there, or of another one)
-    const dark = new Set(), stood = (a) => ((this._rowsWere && this._rowsWere.get(a)) || {}).stood || (dark.add(a), 'reading'), none = (f) => !!f && f.kind === 'missing';
+    const dark = new Set(), stood = (a) => (this._stood && this._stood.get(a)) || (dark.add(a), 'reading'), none = (f) => !!f && f.kind === 'missing';
     const noStat = (a) => { const f = SP.storageRootOf(a) ? this._facts.get('stat', { path: a }) : null; return !!f && !f.pending && !f.ok && FORBIDDEN.has(f.code); }, no = (a) => refuses(known(a), deep.get(a)) || noStat(a);
     const out = (a, d = 0) => !!DOOR.blocked(a) || refuses(known(a), d, 'down') || (!!SP.storageRootOf(a) && !none(known(a)) && this._kindOf(a) === 'blocked' && !noStat(a));   // (a storage's own word for it: its kept answer is a fault)
-    const kindOf = (a) => { if (out(a)) return stood(a); const f = known(a); return none(f) ? (f.no ? stood(a) : 'missing') : noStat(a) ? stood(a) : SP.storageRootOf(a) ? this._kindOf(a) : f ? f.kind : 'reading'; };
+    const kindOf = (a) => { if (!DOOR.blocked(a) && old(a)) return 'reading'; if (out(a)) return stood(a); const f = known(a); return none(f) ? (f.no ? stood(a) : 'missing') : noStat(a) ? stood(a) : SP.storageRootOf(a) ? this._kindOf(a) : f ? f.kind : 'reading'; };
     const res = TC.resolveRows(list, { home: this._home, kindOf }), deep = new Map(); res.forEach((x, i) => { if (x.abs) deep.set(x.abs, Math.max(deep.get(x.abs) || 0, deepOf(list[i].tell))); });   // (how far this table asks into each path)
     this._memberUnderInclude(list, res, true, true, dark);
     return res.map((x) => (x.ref || x.kind === 'remote' ? x : x.abs && out(x.abs, deep.get(x.abs)) ? { ...x, kind: 'blocked' } : x.abs && no(x.abs) ? { ...x, kind: (known(x.abs) || { kind: 'missing' }).kind, no: true } : x.kind === 'reading' && !(x.abs && SP.storageRootOf(x.abs)) ? { ...x, unread: true } : x));
@@ -1735,10 +1810,10 @@ class TaskGroupManager {
     if (!this._sigGot) this._sigGot = new Map();
     if (!this._sigGot.has(t.id) && this._sigGot.size >= 256) this._sigGot.clear();
     const got = this._sigGot.get(t.id) || { read: 0, parts: new Map() }, read = ++got.read, hung = got.hung || new Set();
-    got.hung = new Set(); this._sigGot.set(t.id, got);
+    got.hung = new Set(); got.at = at; this._sigGot.set(t.id, got);
     for (const [k, h] of got.parts) if (h.read < read - 1) got.parts.delete(k);
     if (!this._rowAsks) this._rowAsks = new Map();
-    if (!this._rowsWere) this._rowsWere = new Map();   // the newest answer of each path, whoever asked: what it is (`stood`: by the last answer that could say), whether it may be read, its texts
+    if (!this._rowsWere) this._rowsWere = new Map();   // the newest answer of each path, whoever asked: what it is, whether it may be read, its texts
     const were = this._rowsWere, mine = new Map(), begun = new Map(), last = (abs) => hung.has(abs);
     const landed = () => (this._sigGen = (this._sigGen || 0) + 1), newer = (abs) => { const h = got.parts.get(abs); return h && h.read > read ? h : null; };
     const now = () => { const m = new Map(tables.map((g) => [g, this._resOff(this._ctxRows(g), (a) => mine.get(a) && mine.get(a).fact)])); return (g) => m.get(g) || []; };
@@ -1746,9 +1821,10 @@ class TaskGroupManager {
     const keep = (abs, fact, had, tells) => {
       const was = mine.get(abs), deep = Math.max(...tells.map((w) => deepOf(w.tell))), full = deep > 0, texts = new Map(was ? was.fact.texts : []), before = were.get(abs) || {}, g0 = got.parts.get(abs); for (const [rel, x] of fact.texts || []) texts.set(rel, x.same ? had.get(rel) : x);
       const h = { fact: { ...(was && was.full ? (full ? { ...fact, no: fact.no || (was.fact.no && was.fact.kind === fact.kind), shut: [...new Set([...(was.fact.shut || []), ...(fact.shut || [])])] } : was.fact) : fact), texts }, at: Date.now(), read, gen: landed(), full: full || !!(was && was.full), deep: Math.max(deep, was ? was.deep : 0), told: new Set([...(was ? was.told : []), ...tells.map((w) => JSON.stringify(w))]) };
-      mine.set(abs, h); if (!fact.down && !newer(abs) && (h.full || !(g0 && g0.full))) got.parts.set(abs, h);   // (a fault says nothing of a file)
+      mine.set(abs, h); if (!fact.down && !newer(abs) && (h.full || !(g0 && g0.full))) got.parts.set(abs, h); if (full) this._goodOf(abs, h.fact, h.at);   // (a fault says nothing of a file)
       const same = before.kind === h.fact.kind, more = same && before.deep > h.deep, stands = (how) => !!h.fact[how] || (same && !!before[how] && h.deep < REFUSED_AT[h.fact.kind]);   // (asked less than the one before it: a refusal, or a fault, stands that this question does not come to)
-      were.delete(abs); were.set(abs, { kind: h.fact.kind, no: stands('no'), down: stands('down'), deep: more ? before.deep : h.deep, stood: (fact.no || fact.down) && fact.kind === 'missing' ? before.stood : fact.kind, at: h.at, texts: texts.size ? texts : had });
+      if (!((fact.no || fact.down) && fact.kind === 'missing')) this._stands(abs, fact.kind);
+      were.delete(abs); were.set(abs, { kind: h.fact.kind, no: stands('no'), down: stands('down'), deep: more ? before.deep : h.deep, at: h.at, texts: texts.size ? texts : had });
       for (const k of were.keys()) { if (were.size <= ROWS_KEPT) break; were.delete(k); }
     };
     const one = (abs, tells) => {
@@ -1803,12 +1879,13 @@ class TaskGroupManager {
    * turn on the owner's NFS rows (not a storage mount, so the .350 SafeFs road never covered them). Now every group whose
    * signature is older than its TTL (or `stale` — the session's marks: re-read unless one landed after the mark) is read
    * OFF the main thread, and the call waits at most `boundMs` (inside the hook's 3 s). → a Promise that settles by then, or
-   * null when nothing needs reading (every signature fresh, or no off-thread reader: the route stays synchronous).
+   * null when nothing needs reading (every signature fresh, or no off-thread reader: the route stays synchronous). `waitMs`:
+   * the whole wait of who asks, where this read is only the first part of it.
    */
-  readSignatures(groups, { boundMs = this._sigBoundMs, stale = null } = {}) {
+  readSignatures(groups, { boundMs = this._sigBoundMs, stale = null, waitMs = boundMs } = {}) {
     const sf = this._sigReader();
     if (!sf) return null;
-    const margin = Math.min(Math.max(0, boundMs), 1000), young = (h) => at4s(h) && Date.now() - h.at < 4000 - margin;   // (what is still fresh now is told behind the wait for the others: it must be fresh then)
+    const margin = Math.min(Math.max(0, waitMs), 1000), young = (h) => at4s(h) && Date.now() - h.at < 4000 - margin;   // (what is still fresh now is told behind the wait for the others: it must be fresh then)
     const list = [], last = (a) => { const w = this._rowsWere && this._rowsWere.get(a); return young(w) ? w : null; }, known = (t) => !this._toldRows(t, { resOf: (g) => this._resOff(this._ctxRows(g), last) }).some((it) => it.x && it.x.unread);   // (what the rows are is read with them: the turn's text asks nothing of a disk)
     for (const g of Array.isArray(groups) ? groups : []) {
       const t = this._groupOf(g && typeof g === 'object' ? g.id : g);
@@ -1825,49 +1902,67 @@ class TaskGroupManager {
   }
 
   /** The WHOLE listing behind `vibespace-task show --full` (where a stepped-down row points): the notes folder (dir +
-   *  files, the old answer's shape) and every row's files. Paths as the agent reads them (a remote session's synced copy). */
-  contextIndexOf(id, ctxBase = null, { offLoop = false } = {}) {
+   *  files, the old answer's shape) and every row's files. Paths as the agent reads them (a remote session's synced copy).
+   *  Asked in a turn, behind readShown. A row that may not be read, or did not answer in time, says so: with the listing that was read last and its age where one is held, else with no
+   *  files and `unread`, never as «0 files» (主开发 r18368) */
+  contextIndexOf(id, ctxBase = null) {
     const t = this.get(id);
     if (!t || !this._hasTold(t)) return null;
-    const notesAbs = this.contextDirOf(t);
-    const rows = [];
-    // lane task-group-fanout: `offLoop` (the agent route, after readWalks) — a folder still being read is listed as last
-    // read and SAID (its note), never walked on the main thread
-    const said = (note, w) => (w.notRead ? `${note ? note + ' — ' : ''}(not read now: ${NOT_READ_WORDS[w.notRead] || 'its first answer has not landed yet'} — ${w.readAt ? `the files are the LAST READ listing, ${readAgo(Date.now() - w.readAt)}` : 'no listing read yet'}; ask again in a moment)`   // B-422c
-      : (w.reading ? `${note ? note + ' — ' : ''}(still being read: a slow folder — ask again in a moment)` : note));
+    const off = !!this._sigReader(), late = off ? this.lateNow(t) : null, notesAbs = this.contextDirOf(t), rows = [], lists = new Map(), AGAIN = 'ask again in a moment';
     for (const it of this._toldRows(t)) {
-      if (it.head || it.gone || !it.x || !it.x.abs) continue;
-      const shown = this._shown(it.x, ctxBase, notesAbs);
-      if (it.x.kind === 'dir') { const w = this._walk(it.x.abs, { offLoop }); rows.push({ path: shown, note: said(it.row.note || '', w), files: w.files.map((f) => ({ path: shown + '/' + f.path, size: f.size })) }); }
-      else if (it.x.kind === 'file') { const st = this._stat(it.x.abs), nr = !st && this._notReadOf(it.x.abs); rows.push({ path: shown, note: nr ? `${it.row.note ? it.row.note + ' — ' : ''}(size not read now: ${NOT_READ_WORDS[nr] || 'its first answer has not landed yet'}; ask again in a moment)` : it.row.note || '', files: [{ path: shown, size: st ? st.size : nr ? null : 0 }] }); }   // B-422c: never size 0 for a size not read
+      const x = it.x;
+      if (it.head || it.gone || !x || (!x.abs && !x.unread && x.kind !== 'blocked')) continue;
+      const shown = this._shown(x, ctxBase, notesAbs) || it.row.path, filesOf = (w) => w.files.map((f) => ({ path: shown + '/' + f.path, size: f.size }));
+      const partOf = (w) => [w.shut && `this machine ${partWords(w.shut)}`, w.over && `only the first ${WALK_CAP} files are listed`];   // (a listing that is not whole says so)
+      const row = (words, w = null, files = w && filesOf(w)) => { const why = [words, ...(w ? partOf(w) : [])].filter(Boolean).join('; '); if (files && x.abs) lists.set(x.abs, files); rows.push({ path: shown, note: [it.row.note, why && `(${why})`].filter(Boolean).join(' — '), files: files || [], ...(files ? {} : { unread: true }) }); };
+      const notIn = () => { const h = x.abs && this._lastGood && this._lastGood.get(x.abs); if (h) row(`not read in time: the files are the LAST READ listing, ${readAgo(Date.now() - h.at)}; ${AGAIN}`, h.w); else row(`not read in time: ${AGAIN}`); };
+      const byWords = off && (x.kind === 'dir' || x.kind === 'file') && TC.chosenTell(it.row, x.kind) === 'note', look = byWords ? this._lookOf(x.abs) : null, kind = look ? look.kind : x.kind;   // (told by its words alone: no turn reads its files, so this look does)
+      if (x.no || (look && look.no)) row('this machine may not read it: permission denied');
+      else if (kind === 'blocked' || (look && look.down)) row('its storage is not answering');
+      else if (x.unread || kind === 'reading' || (byWords ? !look : this._isLate(it.row, x, late))) notIn();
+      else if (kind === 'dir') {
+        const w = look ? listingOf(look) : this._walk(x.abs);
+        if (w.notRead === 'pending' && off) notIn(); else if (w.notRead) row(`not read now: ${NOT_READ_WORDS[w.notRead] || 'its first answer has not landed yet'} — ${w.readAt ? `the files are the LAST READ listing, ${readAgo(Date.now() - w.readAt)}` : 'no listing read yet'}; ${AGAIN}`, w.readAt ? w : null);   // B-422c
+        else row('', w);
+      } else if (kind === 'file') {
+        const st = look || this._stat(x.abs), nr = !st && this._notReadOf(x.abs);
+        if (!st && off && (!nr || nr === 'pending')) notIn(); else row(nr ? `size not read now: ${NOT_READ_WORDS[nr] || 'its first answer has not landed yet'}; ${AGAIN}` : '', null, [{ path: shown, size: st ? st.size : nr ? null : 0 }]);   // B-422c: never size 0 for a size not read
+      }
     }
-    const base = notesAbs ? (ctxBase || notesAbs) : null;
-    return { dir: base, files: notesAbs ? this._walk(notesAbs, { offLoop }).files.map((f) => ({ path: base + '/' + f.path, size: f.size })) : [], rows };
+    return { dir: notesAbs ? (ctxBase || notesAbs) : null, files: lists.get(notesAbs) || [], rows };
   }
 
-  /** `show --full`'s folders (every told folder + the notes folder) read OFF the main thread (lane task-group-fanout) into
-   *  the walk cache → a Promise settled within `boundMs`, or null (all fresh / no off-thread reader). */
-  readWalks(id, { boundMs = this._sigBoundMs } = {}) {
-    const sf = this._sigReader();
-    const t = this._state.tasks[id];
+  /** A GROUP'S TABLE FOR WHO LOOKS AT IT (主开发 r18368): the page's preview and `vibespace-task show` ask what a prompt's text asks, by the same read beside the main thread, in the same second (`full`: with the files of the rows
+   *  that are told by their words alone) → a Promise, or null: all of it is fresh, or nothing reads beside it here */
+  readShown(id, { full = false, boundMs = this._sigBoundMs } = {}) {
+    const end = performance.now() + boundMs, p = this.readSignatures([id], { boundMs: full ? boundMs * LISTS_SHARE : boundMs, waitMs: boundMs });
+    const looks = () => (full ? this.readLooks(id, { boundMs: Math.max(0, end - performance.now()) }) : null);
+    return p ? p.then(looks) : looks();
+  }
+  /** the rows of a group whose read is not in, by name (as lateFact names them), or null. `since`: an answer that landed after that moment counts, whichever read it was of: a folder slower than the bound would be late at every look */
+  lateNow(t, { since = null } = {}) { return this._hasTold(t) && this.signatureFact(t).stale ? this.lateFact(t, { since }).late : null; }
+
+  /** the rows that are told by their words alone, for `show --full`: their files, or that they may not be read, asked beside the main thread → a Promise settled within `boundMs`, or null. Kept by themselves for four seconds
+   *  (`_looks`), so no conversation's text or mark is made of them. One that did not answer what stands there is asked no more, and one look at a path is out at a time */
+  readLooks(id, { boundMs = this._sigBoundMs } = {}) {
+    const sf = this._sigReader(), t = this._groupOf(id);
     if (!sf || !t || !this._hasTold(t)) return null;
-    const dirs = new Set(this._toldRows(t).filter((it) => !it.head && !it.gone && it.x && it.x.kind === 'dir' && it.x.abs).map((it) => it.x.abs));
-    const notes = this.contextDirOf(t);
-    if (notes) dirs.add(notes);
-    if (!this._walkCache) this._walkCache = new Map();
-    const due = [...dirs].filter((d) => !DOOR.blocked(d) && !((h) => h && Date.now() - h.at < 4000)(this._walkCache.get(d)));
-    if (!due.length) return null;
-    const reads = due.map((d) => { const at = Date.now(); return sf.call('contextFiles', { path: d, cap: WALK_CAP + 1 }, { timeoutMs: SIG_READ_MS }).then((files) => {
-      const list = Array.isArray(files) ? files : [];
-      if (this._walkCache.size > 256) this._walkCache.clear();
-      const w = { files: list.slice(0, WALK_CAP), over: list.length > WALK_CAP };
-      this._walkCache.set(d, { w, at });
-      this._keepGood(d, w, at);
-    }, () => { }); });
+    const got = this._sigGot && this._sigGot.get(t.id), there = (abs) => { const w = this._rowsWere && this._rowsWere.get(abs); return !!SP.storageRootOf(abs) || !!(got && w && w.at >= got.at); };   // (whoever asked since this group's read began)
+    const due = new Set(this._toldRows(t).filter((it) => !it.head && !it.gone && it.x && it.x.abs && !it.x.no && (it.x.kind === 'dir' || it.x.kind === 'file') && TC.chosenTell(it.row, it.x.kind) === 'note' && !DOOR.blocked(it.x.abs) && !this._lookOf(it.x.abs) && there(it.x.abs)).map((it) => it.x.abs));
+    if (!due.size) return null;
+    if (!this._looks) { this._looks = new Map(); this._looksOut = new Map(); }
+    for (const [p, h] of this._looks) if (!at4s(h)) this._looks.delete(p);
+    const one = (abs) => {
+      const r = sf.call('contextRow', { path: abs, cap: WALK_CAP + 1, tells: [tellOf({ tell: 'names' })] }, { timeoutMs: SIG_READ_MS }).then((fact) => { this._looks.set(abs, { fact, at: Date.now() }); this._goodOf(abs, fact, Date.now()); }, () => { }).then(() => { this._looksOut.delete(abs); });
+      this._looksOut.set(abs, r); return r;
+    };
     let timer = null;
-    const bound = new Promise((r) => { timer = setTimeout(r, Math.max(0, boundMs)); });   // a request waits on it: never unref'd
+    const reads = [...due].map((abs) => this._looksOut.get(abs) || one(abs)), bound = new Promise((r) => { timer = setTimeout(r, Math.max(0, boundMs)); });   // a request waits on it: never unref'd
     return Promise.race([Promise.all(reads), bound]).then(() => { clearTimeout(timer); });
   }
+  _lookOf(abs) { const h = this._looks && this._looks.get(abs); return at4s(h) ? h.fact : null; }
+  /** a folder's listing as it lands is its last good one, also where the rest of its group is late */
+  _goodOf(abs, fact, at) { if (fact.kind === 'dir' && !fact.no && fact.files) this._keepGood(abs, listingOf(fact), at); }
 
   /** ONE migration (2026-10-task-group-context-rows, src/server/migrations.js): every group that has no table yet gets
    *  its rows from its held old fields (TC.rowsFromLegacy — folders[] → 文件名 + 自动发现会话, contextDir → 文件名 +
@@ -2120,22 +2215,22 @@ class TaskGroupManager {
    *  Context table, the slice the window edits) and the plan behind the table (`rows`, `budget`, `used`). */
   contextPreview(id, { tools = null, fileTools = undefined } = {}) {
     const t = this.get(id);
-    const now = Date.now();
-    const text = this.renderContext(id, { tools, fileTools, now });
+    const now = Date.now(), late = this.lateNow(t, { since: now - LOOKED_MS });
+    const text = this.renderContext(id, { tools, fileTools, now, late });
     const parts = this._contextHead(t, { now, tools, fileTools });
     const notesAbs = this.contextDirOf(t);
     const teach = notesAbs ? this._notesTeaching(null, notesAbs) : [];
     const effective = this._budgetFor(parts, teach);
     const B = (ls) => Buffer.byteLength(ls.join('\n'), 'utf-8') + 1;
     const room = Math.max(0, INJECT_ROOM - LOG_RESERVE - B(parts) - (teach.length ? B(teach) : 0));
-    const { lines, plan } = this._ctxBlock(t, effective, { ctxBase: null, gid: '' });
+    const { lines, plan } = this._ctxBlock(t, effective, { ctxBase: null, gid: '', late });
     const own = this._ctxRows(t);
     const rows = plan ? plan.rows.map((r) => ({
       i: r.from ? null : own.findIndex((o) => (r.ref ? o.ref === r.row.ref : !o.ref && o.path === r.row.path)),
       from: r.from ? { id: r.from.id, title: r.from.title } : null,
       path: r.row.ref || r.row.parent ? null : r.row.path, ref: r.row.ref || null, note: r.row.note || '',
       ...(r.row.parent ? { parent: r.row.parent } : {}), ...(r.row.fromParent ? { inherited: true } : {}),   // lane lg-group-parents U4
-      abs: r.x && r.x.abs ? r.x.abs : null, kind: r.x ? (r.x.ref ? 'ref' : r.x.kind) : null, via: r.x && r.x.via ? r.x.via : null,
+      abs: r.x && r.x.abs ? r.x.abs : null, kind: r.x ? (r.x.ref ? 'ref' : r.x.kind) : null, via: r.x && r.x.via ? r.x.via : null, ...(r.x && r.x.no ? { no: true } : (r.x && (r.x.unread || r.x.kind === 'reading')) || this._isLate(r.row, r.x, late) ? { late: true } : {}),
       level: r.level, chosen: r.chosen, need: r.need, left: r.left, files: r.files, bytes: r.bytes || 0,
     })) : [];
     const block = [this.renderTaskMd(t, 0, { now }).replace(/\n---\n[\s\S]*$/, '').trim(), ...this._inheritedRuleLines(t), ...lines].join('\n');

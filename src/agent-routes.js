@@ -152,7 +152,7 @@ const taskShowAnswer = (t, openSorted) => ({ id: t.id, title: taskLine(t.title),
 // B-86d3 ② (lane hook-seen-marks): `vibespace-task show --full` lists the WHOLE context-folder index the injection's
 // budgeted one points at — a file name is any member's word, so each path leaves through the belt as a line piece
 // lane task-group-context: + every Context-table row's files (`rows`) — a stepped-down row's line points here
-const contextIndexAnswer = (ix) => ({ dir: ix.dir == null ? null : taskLine(ix.dir), files: (ix.files || []).map((f) => ({ path: taskLine(f.path), size: Number(f.size) || 0 })), rows: (ix.rows || []).map((r) => ({ path: taskLine(r.path), note: taskLine(r.note || ''), files: (r.files || []).map((f) => ({ path: taskLine(f.path), size: Number(f.size) || 0 })) })) });
+const contextIndexAnswer = (ix) => ({ dir: ix.dir == null ? null : taskLine(ix.dir), files: (ix.files || []).map((f) => ({ path: taskLine(f.path), size: Number(f.size) || 0 })), rows: (ix.rows || []).map((r) => ({ path: taskLine(r.path), note: taskLine(r.note || ''), ...(r.unread ? { unread: true } : {}), files: (r.files || []).map((f) => ({ path: taskLine(f.path), size: Number(f.size) || 0 })) })) });
 const taskGroupBrief = (t) => ({ id: t.id, title: taskLine(t.title), archived: !!t.archived, contextDir: t.contextDir ? taskLine(t.contextDir) : null, sessions: (t.sessions || []).length });   // verify r5 F2: a manager's context-dir path is its words too (group-list prints it)
 const msgSendAnswer = (r) => ({ posted: true, group: { id: r.group.id, name: msgName(r.group.name), pair: !!r.group.pair }, pairCreated: !!r.pairCreated, woke: msgNames(startedOf(r.woke)), refused: msgRefusals(r.refused), nextTurn: msgNames(r.later), ...(r.message && typeof r.message.text === 'string' ? { chars: cliText.chars(r.message.text) } : {}), ...(Number.isInteger(r.scrubbed) && r.scrubbed > 0 ? { scrubbed: r.scrubbed } : {}), ...(Array.isArray(r.masked) && r.masked.length ? { masked: r.masked.slice(0, 8).map((x) => msgName(String(x).slice(0, 60))), ...(r.masked.length > 8 ? { maskedMore: true } : {}) } : {}), queued: (r.queued || []).map((w) => ({ name: msgName(w && w.name), since: w && Number.isFinite(w.since) ? w.since : null })), intoTurn: msgNames(startedOf(r.woke).filter((w) => w && w.intoTurn)), ...((r.woke || []).some((w) => w && w.rides) ? { riding: msgNames(r.woke.filter((w) => w && w.rides)) } : {}), ...(r.jump ? { jump: jumpAnswer(r.jump) } : {}), ...(Number.isInteger(r.yourUnread) ? { yourUnread: r.yourUnread, ...(r.yourUnreadMore ? { yourUnreadMore: true } : {}) } : {}) });   // queued / intoTurn: lane queued-is-not-woke (law 1)
 // B-60a0 (主开发 r12131): the jump's outcome as the ladder answered it — its level, what became of it, and a refusal's code (no name in it)
@@ -583,7 +583,7 @@ const turnRead = new WeakSet();   // the requests whose Context read already ran
 // (tasks.membershipRead), and the route is entered AGAIN once it settled — the same seam as readTurnSigs, placed before
 // anything is consumed; with everything already read it stays synchronous.
 const memberRead = new WeakSet();
-/** 主开发 r18331 / r18386: a hook's route runs as a TURN, each time it is entered: nothing of a Context table is asked of a disk on the main thread in it (src/task-groups.js inTurn) */
+/** 主开发 r18331 / r18386: a hook's route, and `show`, run as a TURN, each time they are entered: nothing of a Context table is asked of a disk on the main thread in it (src/task-groups.js inTurn) */
 const inTurn = (fn) => (typeof tasks.inTurn === 'function' ? tasks.inTurn(fn) : fn());
 function readMembership(req, res, route, s, id, { boundMs } = {}) {   // `boundMs`: what is left of a wait this read is a part of (claimOwedFirst); without it, its own
   if (memberRead.has(req) || typeof tasks.membershipRead !== 'function') return false;
@@ -1684,7 +1684,7 @@ function injectDiffsEnabled() {
 // SCOPED to the session's own context task (VIBESPACE_TASK_ID at spawn) —
 // an agent cannot touch arbitrary tasks. All writes flow through TaskManager,
 // so TASK.md regenerates and tasks-updated broadcasts automatically. ──
-app.get('/api/agent/task', function taskShowRoute(req, res) {
+app.get('/api/agent/task', function taskShowRoute(req, res) { inTurn(() => {
   const hit = agentSession(req, res);
   if (!hit) return;
   // Master switch: this READ returns the same steering substance the delivery
@@ -1694,9 +1694,9 @@ app.get('/api/agent/task', function taskShowRoute(req, res) {
   if (readMembership(req, res, taskShowRoute, hit[0], hit[1])) return;   // B-55dc: an agent's right to its group, decided on a READ answer
   const gid = resolveAgentGroup(hit, req, res);
   if (!gid) return;
-  // lane task-group-fanout: `--full` lists every row's files — read OFF the loop first (bounded), entered again once settled
-  if (req.query && req.query.full === '1' && !turnRead.has(req) && typeof tasks.readWalks === 'function') {
-    const p = tasks.readWalks(gid);
+  // lane task-group-fanout: `--full` lists every row's files — what its rows are and hold is read OFF the loop first (bounded, 主开发 r18368), entered again once settled; without it no row is printed, so nobody waits for one
+  if (req.query && req.query.full === '1' && !turnRead.has(req) && typeof tasks.readShown === 'function') {
+    const p = tasks.readShown(gid, { full: true });
     if (p) { turnRead.add(req); p.then(() => taskShowRoute(req, res), () => taskShowRoute(req, res)); return; }
   }
   try {
@@ -1709,10 +1709,10 @@ app.get('/api/agent/task', function taskShowRoute(req, res) {
     const openSorted = sortBacklog((t.backlog || []).filter((b) => b.status === 'open'));
     rememberBacklogListing(`${you}|${gid}`, openSorted.map((b) => b.id)); // the numbers this session now holds
     const ctxBaseOf = req.query && req.query.full === '1' ? remoteCtxBaseFor(hit[0], hit[1]) : null;
-    const ix = req.query && req.query.full === '1' ? tasks.contextIndexOf(gid, ctxBaseOf ? ctxBaseOf(gid) : null, { offLoop: true }) : null;   // B-86d3 ②: --full lists every file
+    const ix = req.query && req.query.full === '1' ? tasks.contextIndexOf(gid, ctxBaseOf ? ctxBaseOf(gid) : null) : null;   // B-86d3 ②: --full lists every file
     res.json({ success: true, you, task: taskShowAnswer(t, openSorted), inheritedRules: inheritedRulesAnswer(tasks.inheritedRulesOf(gid)), ...(ix ? { contextIndex: contextIndexAnswer(ix) } : {}) });   // lane lg-group-parents U4: + the parents' standing rules, whole (the injection bounds them), beside the task answer   // verify r4 F1: every peer-written field through the belt
   } catch (e) { res.status(404).json({ error: e.message }); }
-});
+}); });
 // lane lg-store-writes U5 (B-0248): an agent's Task Group verb (progress, backlog, the group admin) hands the store to the
 // writer as an ACT (urgent — its next writes) and ANSWERS AT ONCE: the CLI's own bound stays the call's, never a disk's —
 // EXCEPT (the U4/U5 cure, 主开发's as-if-musts) an act that TAKES ACCESS AWAY (a group-admin unbind; an update — it can narrow

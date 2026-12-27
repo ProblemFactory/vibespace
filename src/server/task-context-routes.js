@@ -10,10 +10,12 @@ function mount(app, { tasks, serverSetting }) {
   const notFound = (res, e) => res.status(e && e.message === 'task not found' ? 404 : 400).json({ error: (e && e.message) || 'failed' });
 
   app.get('/api/tasks/:id/context', (req, res) => {
-    try {
+    const answer = () => { try {
       const tools = { status: on('Status'), ask: on('Ask'), task: on('Task'), jobs: on('Jobs'), channels: false };
-      res.json(tasks.contextPreview(req.params.id, { tools }));
-    } catch (e) { notFound(res, e); }
+      res.json(tasks.inTurn(() => tasks.contextPreview(req.params.id, { tools })));
+    } catch (e) { notFound(res, e); } };
+    const read = tasks.readShown(req.params.id);   // 主开发 r18368: what its rows are and hold is read beside the main thread, as a prompt's, a second at most
+    if (read) read.then(answer, answer); else answer();
   });
 }
 

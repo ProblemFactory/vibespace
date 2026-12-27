@@ -120,6 +120,12 @@ console.log('— PURE: the old write doors keep working —');
   ok('folders = exactly these: a row that existed only to auto-join goes, a noted row loses the verb only, a new one is added', JSON.stringify(a.map((r) => [r.path, r.tags])) === JSON.stringify([['/kept', ['discover']], ['/new', ['discover']]]), a);
   const b = TC.applyLegacyPatch(base, null, { contextDir: '/w' });
   ok('contextDir = this folder: the verb moves onto its row', gateOf(b[0].tags.includes('notes')) && verdictOf(b[0].tags.includes('discover')), b);
+  // 主开发 r18386: a relative row that nobody has read yet: where it points is not known, so a list of folders says nothing of it
+  const rel = [base[0], { path: 'sub', note: '', tell: 'names', tags: ['discover'], share: null }], at = (x) => TC.applyLegacyPatch(rel, [{ abs: '/w', kind: 'dir' }, x], { folders: ['/w'] }).map((r) => `${r.path} ${r.tags}`).join();
+  ok('folders = exactly these: a relative row whose folder is not read yet stays as it stands; one that was read and is not among them goes', at({ abs: null, kind: 'reading', unread: true }) === '/w discover,sub discover' && at({ abs: '/w/sub', kind: 'dir' }) === '/w discover', [at({ abs: null, kind: 'reading', unread: true }), at({ abs: '/w/sub', kind: 'dir' })]);
+  ok('…and so does one over a folder that gives no answer', at({ abs: null, kind: 'blocked' }) === '/w discover,sub discover', at({ abs: null, kind: 'blocked' }));
+  const own = [base[0], { path: 'sub', note: '', tell: 'names', tags: ['notes'], share: null }], none = TC.applyLegacyPatch(own, [{ abs: '/w', kind: 'dir' }, { abs: null, kind: 'reading', unread: true }], { contextDir: null });
+  ok('contextDir = null: a notes row whose folder is not read yet goes like any other that has no other verb', none.map((r) => `${r.path} ${r.tags}`).join() === '/w discover', none);
   const c = TC.applyLegacyPatch(b, null, { contextDir: null });
   ok('contextDir = null: no notes row (the row stays for its other verb)', gateOf(c.every((r) => !r.tags.includes('notes'))) && c.length === 2, c);
 }

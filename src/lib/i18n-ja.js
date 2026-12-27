@@ -14609,6 +14609,7 @@ export default {
   "the group's first folder": "タスクグループの最初のフォルダー", // lane task-group-context
   "Not found right now": "現在見つかりません", // lane task-group-context
   "Its storage is not answering": "その保存先が応答していません", // lane task-group-context
+  "This machine may not read it (permission denied)": "このマシンには読み取る権限がありません", // 主开发 r18368
   "Not read now: its storage did not answer in time — look again in a moment": "今は読めていません：保存先が時間内に応答しませんでした — 少ししてからもう一度ご覧ください", // lane mask-value-shape B-422c
   "Not read now: its reader is restarting — look again in a moment": "今は読めていません：読み取り処理が再起動中です — 少ししてからもう一度ご覧ください", // lane mask-value-shape B-422c
   "On the machine {host}: told only to conversations opened there": "{host} 上：そのマシンで開いた会話にだけ伝えます", // lane task-group-context

@@ -478,6 +478,29 @@ try {
   const unbound = await until(async () => !(await groupOf(ir.id)).sessions.length, 10000);
   check('移出 unbinds the member', !!unbound);
 
+  // ── 主开发 r18368: A ROW THAT MAY NOT BE READ SAYS SO — a folder of mode 000 and a folder in it, beside one that is there, and one that is gone ──
+  if (process.getuid && process.getuid() === 0) console.log('  SKIP the rows that may not be read: root ignores a folder\'s mode');
+  else {
+    mk('work/shut/inner/a.txt', 'x'); fs.chmodSync(H('work/shut'), 0);
+    try {
+      const g = (await api('POST', '/api/tasks', { title: '没有权限的文件夹', ctx: ['~/work/shut', '~/work/shut/inner', '~/work/ir', '~/work/nowhere'].map((p) => ({ path: p, tell: 'names' })) })).task;
+      await until(() => D.ev(`!!app.sidebar._taskById(${JSON.stringify(g.id)})`), 10000); await D.ev(`(app.openTaskDetail(${JSON.stringify(g.id)}), true)`);
+      const said = () => D.ev(`(() => { const w = ${W(g.id)}; return w ? [...w.element.querySelectorAll('.ctx-row:not(.ctx-headrow)')].map((r) => ({ res: r.querySelector('.ctx-res').textContent, plan: r.querySelector('.ctx-plan').textContent, warn: r.querySelector('.ctx-plan').classList.contains('ctx-warn') })) : null; })()`);
+      const full = (s) => !!s && s.length === 4 && s.every((r, i) => r.plan || i === 3), rows = await until(async () => { const s = await said(); return full(s) ? s : null; }, 15000) || await said() || [];
+      const NO = '这台机器不能读它（没有权限）', GONE = '现在找不到', closed = rows.slice(0, 2);
+      check('a folder that may not be read, and one inside it, say «这台机器不能读它（没有权限）» on their rows, and neither «0 个文件» nor «现在找不到»', closed.length === 2 && gateOf(closed.every((r) => r.plan === NO && r.warn)) && verdictOf(closed.every((r) => !r.res.includes(GONE))), rows);
+      check('…a folder that is there keeps its count, and one that is gone «现在找不到»', rows.length === 4 && gateOf(/^✓ \d+/.test(rows[2].plan) && !rows[2].warn) && verdictOf(rows[3].res.includes(GONE)), rows);
+      const told = await preview(D, g.id);
+      check('…and the preview tells the agent the same of both, and calls neither empty nor gone', gateOf((String(told).match(/may not read it/g) || []).length === 2) && verdictOf(!/shut[^\n]*(0 files below|not there now)/.test(String(told))), String(told).slice(-900));
+      await shot(D.S, 'desk-may-not-read.png');
+      // the two closed rows go, and the one that is gone moves up to where a refused one stood
+      await api('PATCH', `/api/tasks/${g.id}`, { ctx: ['~/work/nowhere', '~/work/ir'].map((p) => ({ path: p, tell: 'names' })) });
+      const moved = await until(async () => { const s = await said(); return s && s.length === 2 && s[1].plan ? s : null; }, 15000) || await said() || [];
+      check('…a row that moves up to a refused one\'s place says «现在找不到» for itself', moved.length === 2 && gateOf(/^✓ \d+/.test(moved[1].plan)) && verdictOf(moved[0].res.includes(GONE) && !moved[0].plan.includes(NO)), moved);
+      await D.ev(`(app.wm.closeWindow((${W(g.id)}).id), true)`);
+    } finally { fs.chmodSync(H('work/shut'), 0o700); }
+  }
+
   // ════ desk: Session Properties — the OTHER window on the .task-detail root class, the same body ════
   // (lane session-props-scroll, the owner on 2.369.348: 「这个界面目前也不能滚动了，而且 margin 很奇怪」 — int346 moved the root's
   // padding / gap / scroll into .task-detail-body and this window kept its sections on the bare root)

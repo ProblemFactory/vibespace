@@ -14610,6 +14610,7 @@ export default {
   "the group's first folder": "任务组的第一个文件夹", // lane task-group-context
   "Not found right now": "现在找不到", // lane task-group-context
   "Its storage is not answering": "它所在的存储没有响应", // lane task-group-context
+  "This machine may not read it (permission denied)": "这台机器不能读它（没有权限）", // 主开发 r18368
   "Not read now: its storage did not answer in time — look again in a moment": "暂未读取：它所在的存储没有及时回应——请稍后再看", // lane mask-value-shape B-422c
   "Not read now: its reader is restarting — look again in a moment": "暂未读取：读取进程正在重启——请稍后再看", // lane mask-value-shape B-422c
   "On the machine {host}: told only to conversations opened there": "在 {host} 上：只告诉在那台机器上开的会话", // lane task-group-context

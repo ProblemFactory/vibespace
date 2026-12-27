@@ -200,7 +200,7 @@ const routeHub = async (TaskStore, mirrorOpts) => {
 {
   const { TaskGroupManager } = require(path.join(REPO, 'src/task-groups.js'));
   let release = null; const asked = [];
-  const slowFs = { call: (op) => { asked.push(op); return new Promise((r) => { const t = setTimeout(() => r(op === 'readText' ? null : { success: true }), 60000); t.unref(); release = () => { clearTimeout(t); r({ success: true }); }; }); } };
+  const slowFs = { call: (op) => { asked.push(op); if (op === 'stat') return Promise.resolve({ isDirectory: true, isFile: false }); return new Promise((r) => { const t = setTimeout(() => r(op === 'readText' ? null : { success: true }), 60000); t.unref(); release = () => { clearTimeout(t); r({ success: true }); }; }); } };
   const H = await routeHub(TaskGroupManager, { mirrorFs: () => slowFs, mirrorBoundMs: 400 });
   await H.tasks.mirrorIdle(50);
   const a = await run('data/bin/vibespace-task', ['progress', 'logged while the folder is slow', '--timeout', '5'], { VIBESPACE_API: H.url });

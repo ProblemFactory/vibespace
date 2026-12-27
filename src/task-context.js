@@ -287,6 +287,7 @@ function applyLegacyPatch(rows, res, { folders, contextDir } = {}) {
   let out = (rows || []).map((r) => (r.ref ? { ...r } : { ...r, tags: [...(r.tags || [])] }));
   const absOf = (i) => (res && res[i] && res[i].abs) || null;
   const idxOf = (p) => out.findIndex((r, i) => !r.ref && (trimSlash(r.path) === p || absOf(i) === p));
+  const unknown = new Set(out.filter((r, i) => !!res && !!res[i] && !res[i].abs && (!!res[i].unread || res[i].kind === 'blocked')));   // 主开发 r18386: a relative row whose folder nobody has read yet (or that gives no answer) is no answer to a list of folders: it keeps its verb
   const keep = (r) => r.ref || r.tags.length || r.note || r.children === true;   // lane lg-group-parents (the U4 read, 8): a row held only by 含子组 stays
   if (folders !== undefined) {
     const want = [];
@@ -295,7 +296,7 @@ function applyLegacyPatch(rows, res, { folders, contextDir } = {}) {
       if (p && p.trim() && !want.includes(trimSlash(p.trim()))) want.push(trimSlash(p.trim()));
     }
     const hits = new Set(want.map(idxOf).filter((i) => i >= 0));
-    out.forEach((r, i) => { if (!r.ref && r.tags.includes('discover') && !hits.has(i)) r.tags = r.tags.filter((t) => t !== 'discover'); });
+    out.forEach((r, i) => { if (!r.ref && r.tags.includes('discover') && !hits.has(i) && !unknown.has(r)) r.tags = r.tags.filter((t) => t !== 'discover'); });
     for (const p of want) {
       const i = idxOf(p);
       if (i >= 0) { if (!out[i].tags.includes('discover')) out[i].tags.push('discover'); }

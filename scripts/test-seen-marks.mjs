@@ -628,7 +628,7 @@ const lateWorld = async (name, Manager = TaskGroupManager, worker = null) => {
   const answer = (op, q) => { seen.answering = true; sent.push(`${op} ${q.path}`); try { return runOp(op, q).result; } finally { seen.answering = false; } };
   const reader = { call: (op, q, o) => (['stat', 'contextFiles', 'contextRow'].includes(op) ? (async () => {
     if (refused.has(q.path)) throw Object.assign(new Error('refused'), { status: 503 });
-    if (late.has(q.path)) await new Promise((go, no) => held.push({ path: q.path, go, no }));
+    if (late.has(q.path)) await new Promise((go, no) => held.push({ op, path: q.path, go, no }));
     return answer(op, q);
   })() : pool.call(op, q, o)) };
   const tasks = new Manager({ dataDir, onChange: () => {}, getSetting: () => undefined, mirrorFs: () => reader, sigBoundMs: 1 });
@@ -638,13 +638,13 @@ const lateWorld = async (name, Manager = TaskGroupManager, worker = null) => {
   const land = async (...only) => { for (const p of only.length ? only : [...late]) late.delete(p); await settle((h) => h.go(), only); };
   const fail = (...only) => settle((h) => h.no(Object.assign(new Error('timed out'), { safeFsTimeout: true, deadline: true })), only);
   const START = 'task-context', PROMPT = 'prompt-context';
-  const ask = (rig, route, id, { source = '', confirm = false, keep = false } = {}) => new Promise((resolve) => {
-    if (!keep) for (const c of [tasks._sigCache, tasks._walkCache, tasks._resCache]) if (c) c.clear();   // every call reads, but one that is asked with `keep`: within the four seconds of the read before
+  const ask = (rig, route, id, { source = '', confirm = false, keep = false, query = {} } = {}) => new Promise((resolve) => {
+    if (!keep) for (const c of [tasks._sigCache, tasks._walkCache, tasks._resCache, tasks._looks]) if (c) c.clear();   // every call reads, but one that is asked with `keep`: within the four seconds of the read before
     const l = console.log, w = console.warn, log = (...a) => { routeLog.push(a.join(' ')); };
     console.log = log; console.warn = log;
     const headers = { authorization: 'Bearer ' + rig.activeSessions.get(id).agentToken, 'x-vibespace-conversation': `conversation-${id}`, ...(source ? { 'x-vibespace-source': source } : {}), ...(confirm ? { 'x-vibespace-confirm': '1', 'x-vibespace-hook-sent': String(Date.now()) } : {}) };
-    const res = { json: (o) => { console.log = l; console.warn = w; resolve({ context: (o && o.context) || '', delivery: o && o.delivery }); }, status: () => res };
-    rig.routes[`GET /api/agent/${route}`]({ headers, query: {}, body: {} }, res);
+    const res = { json: (o) => { console.log = l; console.warn = w; resolve({ context: (o && o.context) || '', delivery: o && o.delivery, answer: o }); }, status: () => res };
+    rig.routes[`GET /api/agent/${route}`]({ headers, query, body: {} }, res);
   });
   const join = (rig, meta, id, at = cwd) => { const s = mkSession(id, at); rig.activeSessions.set(id, s); seedMeta(meta, s); return s; };
   const whole = (x, ...gs) => /<vibespace-task-context>/.test(x) && gs.every((g) => x.includes(g) && x.includes(tasks.get(g).objective));
@@ -858,7 +858,7 @@ console.log('§6c a folder that is late twice in a row: its group is told withou
     /** a conversation in `cwd`: start(source), prompt(), again() = the hub started again under it */
     const talk = (cwd, routesMod = ROUTES, settings = {}) => {
       const meta = mkMeta(); let rig = mkRig({ tasks: W.tasks, meta, routesMod, settings }); W.join(rig, meta, 'K', cwd);
-      return { start: async (source = 'startup', o) => (await W.ask(rig, W.START, 'K', { source, ...o })).context, prompt: async (o) => (await W.ask(rig, W.PROMPT, 'K', o)).context, again: () => { rig = restart(rig, meta, ['K'], { tasks: W.tasks, routesMod, settings }); } };
+      return { start: async (source = 'startup', o) => (await W.ask(rig, W.START, 'K', { source, ...o })).context, prompt: async (o) => (await W.ask(rig, W.PROMPT, 'K', o)).context, show: async (query = {}) => (await W.ask(rig, 'task', 'K', { query })).answer, again: () => { rig = restart(rig, meta, ['K'], { tasks: W.tasks, routesMod, settings }); } };
     };
     return { ...W, at, dir, place, group, talk };
   };
@@ -955,7 +955,7 @@ console.log('§6c a folder that is late twice in a row: its group is told withou
   const p1 = await apart(W);
   ok(whole(p1.x[1], p1.g) && row(p1.x[1], p1.S).includes(LATE) && p1.x[1].includes('o-one.md'), 'a folder whose read is refused at once does not take the other along: that one is waited for, and told', short(p1.x.slice(0, 2)));
   ok(whole(p1.x[3], p1.g) && row(p1.x[3], p1.S).includes(LATE) && p1.x[3].includes('o-one.md'), 'a folder that lands behind the bound every time, beside one that never does: what it answered after the turn it missed is told at the next', short(p1.x.slice(2)));
-  const V2 = await world('f6c-together', [['got.hung.add(abs); });', 'got.hung.add(abs); end(); });']]), V3 = await world('f6c-thisread', [['(p.read !== got.read && !(after != null && p.gen > after))', 'p.read !== got.read']]);
+  const V2 = await world('f6c-together', [['got.hung.add(abs); });', 'got.hung.add(abs); end(); });']]), V3 = await world('f6c-thisread', [['(p.read !== got.read && !(after != null && p.gen > after) && !(since != null && p.at > since))', 'p.read !== got.read']]);
   const p2 = await apart(V2), p3 = await apart(V3);
   ok(row(p2.x[1], p2.O).includes(LATE) && p3.x[3].includes(LATE) && row(p3.x[3], p3.O).includes(LATE), 'CONTROLS (the read over with its first refusal; only this turn\'s own answers count): the other folder is late with the one that is', { together: short(p2.x), thisRead: short(p3.x) });
 
@@ -1284,7 +1284,7 @@ console.log('§6c a folder that is late twice in a row: its group is told withou
     const cwd = await V.place('rel'), base = V.dir('rel-base'), S = V.dir('rel-base/notes', ...NAMES), k = (V.group('Relative', cwd, { path: base, tell: 'note' }, 'notes'), V.talk(cwd)); V.late.add(S); const x = [await k.start(), await k.prompt()], open = closed(base);
     try { await V.land(); x.push(await k.prompt(), await k.prompt()); } finally { open(); } x.push(await k.prompt(), await k.prompt()); return { x, S };
   };
-  const re = await relative(W), reR = await relative(await world('f6c-row', [[").stood || (dark.add(a), 'reading'), none", ").never || 'blocked', none"], ['const owed = [...lateIn(held)], out', 'const owed = [...lateIn(held)].filter((p) => this._res(this._groupOf(tOrId)).some((y) => y.abs === p)), out']]));
+  const re = await relative(W), reR = await relative(await world('f6c-row', [["this._stood.get(a)) || (dark.add(a), 'reading'), none", "this._stood.get('')) || 'blocked', none"], ['const owed = [...lateIn(held)], out', 'const owed = [...lateIn(held)].filter((p) => this._res(this._groupOf(tOrId)).some((y) => y.abs === p)), out']]));
   ok(row(re.x[1], re.S).includes(LATE) && none(re.x[2]) && none(re.x[3]) && isUpdate(re.x[4]) && allOf(re.x[4], NAMES) && none(re.x[5]), 'a relative row whose list is owed, and the mount above it closes: quiet meanwhile, and the whole list once it is read', short(re.x.slice(1)));
   const reA = await relative(await world('f6c-above', [["if (kind === 'add' && landed.some(", 'if (false && landed.some(']]));
   ok(isUpdate(reA.x[4]) && reA.x[4].split('leaf-00.md').length === 3, 'CONTROL (each row by itself): the row above it, told by its words alone, calls the same files new', short(reA.x.slice(4)));
@@ -1338,8 +1338,8 @@ console.log('§6c a folder that is late twice in a row: its group is told withou
 
   // ── a table with no room left: a late row says that it is late, and nothing of a budget ──
   {
-    const cwd = await W.place('tight'), S = W.dir('tight-slow', ...NAMES), g = W.group('Tight', cwd, S), V = await world('f6c-tight', [['late: this._isLate(it.row, it.x, late) };', 'late: false };']]);
-    const plan = (T, l) => row(T._ctxPlan(tasks.get(g), 40, { late: l }).lines.join('\n'), S), t1 = plan(tasks, new Set([S])), t2 = plan(tasks, null), t3 = plan(V.tasks, new Set([S])), OVER = 'over the injection budget';
+    const plan = async (X, n, isLate) => { const T = X.tasks, S = X.dir(`${n}-slow`, ...NAMES), g = X.group('Tight', await X.place(n), S); await T.readSignatures([T.get(g)], { boundMs: 1000 }); return T.inTurn(() => { T.signatureFact(T.get(g)); return row(T._ctxPlan(T.get(g), 40, { late: isLate ? new Set([S]) : null }).lines.join('\n'), S); }); };
+    const t1 = await plan(W, 'tight', true), t2 = await plan(W, 'tight-read', false), t3 = await plan(await world('f6c-tight', [['late: this._isLate(it.row, it.x, late) };', 'late: false };']]), 'tight', true), OVER = 'over the injection budget';
     ok(t1.includes(LATE) && !t1.includes(OVER) && t2.includes(OVER) && !t2.includes(LATE), 'a table with no room left: the late row says that its files could not be read, not that they had no room', { late: t1, read: t2 });
     ok(t3.includes(LATE) && t3.includes(OVER), 'CONTROL (planned like any other): it says both, and the second is not so', t3);
   }
@@ -1358,7 +1358,7 @@ console.log('§6c a folder that is late twice in a row: its group is told withou
     fs.writeFileSync(path.join(I, 'README.md'), 'other words of the key file'); V.asked.length = 0; x.push(await k.prompt(), await k.prompt()); asks.push(...V.asked);
     const y = [await V.talk(cwd).start()], reader = V.tasks._mirrorFs; try { V.tasks._mirrorFs = () => null; y.push(await V.talk(cwd).start()); } finally { V.tasks._mirrorFs = reader; } return { x, y, g, asks: [...new Set(asks.map((l) => l.replace(V.root, '…')))], dirs: [R, N, X, P] };
   };
-  const E = await world('f6e'), kd = await kinds(E), SAID = ['the words of the key file', 'the words of the second', 'the words of the brief'], Off = await world('f6e-off', [['this._turnIs(this._sigReader() ? new Map() : null, fn)', 'this._turnIs(null, fn)']]);
+  const E = await world('f6e'), kd = await kinds(E), SAID = ['the words of the key file', 'the words of the second', 'the words of the brief'], ON_LOOP = [['this._turnIs(this._sigReader() ? new Map() : null, fn)', 'this._turnIs(null, fn)'], ['_beside() { return !!this._sigReader(); }', '_beside() { return false; }']], Off = await world('f6e-off', ON_LOOP);
   ok(E.whole(kd.x[0], kd.g) && ['r-one.md', 'n-one.md', 'i-two.md', 'x-one.md', 'p-one.md', 'size.md', ...SAID].every((w) => kd.x[0].includes(w)) && kd.x[0].includes('kinds-gone — (no note yet) — not there now') && none(kd.x[1]) && isUpdate(kd.x[2]) && kd.dirs.every((d) => kd.x[2].includes(`${d}/z-new.md`)) && E.whole(kd.x[3], kd.g) && kd.x[3].includes('other words of the key file') && none(kd.x[4]),
     'a table with every kind of row (relative, by names, with its key files, whole, one file, one that is gone, a shared one, a parent\'s): told, quiet, its new files as changes, its key file\'s new words', short(kd.x));
   ok(kd.asks.length === 0, '…and in none of those turns does the main thread ask a disk for anything under the folders of the rows', kd.asks);
@@ -1409,7 +1409,7 @@ console.log('§6c a folder that is late twice in a row: its group is told withou
     ok(E.whole(y.x[0], y.g) && row(y.x[0], y.S).includes(y.part) && allOf(y.x[0], told0) && !y.shut.some((n) => y.x[0].includes(n)) && none(y.x[1]) && isUpdate(y.x[2]) && y.x[2].includes('plain.md') && !y.x[2].includes(y.part) && isUpdate(y.x[3]) && allOf(y.x[3], y.all) && !y.x[3].includes(y.part) && quietOf(y.x[3]) && none(y.x[4]) && isUpdate(y.x[5]) && row(y.x[5], y.S).includes(y.part) && allOf(y.x[5], rest) && quietOf(y.x[5]) && !y.shut.some((n) => y.x[5].includes(n)) && none(y.x[6]),
       own ? 'a folder with one file that may not be looked at: the same' : 'a folder with a part that may not be read: its row says which, the rest is listed, a new file of the rest is news as ever; the part opens and closes again: the row anew, and none of its files as new or removed', masked(y.x));
   }
-  const pt = await partly(await world('f6e-part-turn', NoTurn), 'below'), pm = await partly(await world('f6e-part-mark', [[', ...shut.map((rel) => `${NO_MARK}${at}/${sigEsc(rel)}`)], w };', '], w };']]), 'below');
+  const pt = await partly(await world('f6e-part-turn', NoTurn), 'below'), pm = await partly(await world('f6e-part-mark', [[', ...(w.shut || []).map((rel) => `${NO_MARK}${at}/${sigEsc(rel)}`)], w };', '], w };']]), 'below');
   ok([pt, pm].every((y) => / — new [^\n]*deep-one\.md/.test(y.x[3]) && / — removed [^\n]*deep-one\.md/.test(y.x[5])), 'CONTROLS (the change not looked for; nothing held of it): the agent hears of new files as the part opens, and that they were removed as it closes', { turn: masked(pt.x.slice(3)), mark: masked(pm.x.slice(3)) });
 
   const onlyWords = async (V) => { const f = await refused(V, 'no-words', 'statSync', 'EACCES', 'note'), l = (x) => x.split('\n').map((y) => y.trim()), plain = `- ${V.at('no-words-shut')}/ — (no note yet)`; return { f, ok: l(f.x[0]).includes(f.no) && none(f.x[1]) && isUpdate(f.x[2]) && l(f.x[2]).includes(BY_WORDS) && l(f.x[2]).includes(plain) && none(f.x[3]) && isUpdate(f.x[4]) && l(f.x[4]).includes(f.no) && none(f.x[5]) && f.x.every((x) => !x.includes('leaf-')) && !f.asks }; };
@@ -1466,7 +1466,7 @@ console.log('§6c a folder that is late twice in a row: its group is told withou
 
   const sharedToo = async (V) => {   // a file by its words here, and by its name in a group that shares it with this one
     const cwd = await V.place('shared-too'), far = await V.place('shared-too-far'), F = path.join(V.dir('shared-too-files', 'brief.md'), 'brief.md'), o = V.group('Shared too', far, { path: F, tell: 'names', share: 'ro' }), g = V.group('Shared to', cwd, { path: F, tell: 'contents' }, { ref: o }), k = V.talk(cwd), at = `openSync ${F}`;
-    V.faults.set(at, 'EACCES'); V.tasks._resCache.clear(); V.asked.length = 0; const x = [await k.start(), await k.prompt()], asks = V.asked.length; V.faults.delete(at); x.push(await k.prompt()); return { x, g, asks };
+    V.faults.set(at, 'EACCES'); V.tasks._resCache?.clear(); V.asked.length = 0; const x = [await k.start(), await k.prompt()], asks = V.asked.length; V.faults.delete(at); x.push(await k.prompt()); return { x, g, asks };
   };
   const NO_SIZE = 'size not read now', so = await sharedToo(E), soR = await sharedToo(await world('f6e-shared-too', [["if (fact.kind === 'file') this._forTurn('size'", "if (fact.kind === 'file' && !fact.no) this._forTurn('size'"]]));
   ok(E.whole(so.x[0], so.g) && so.x[0].includes(NO) && none(so.x[1]) && !none(so.x[2]) && so.asks === 0 && !so.x[0].includes(NO_SIZE) && soR.x[0].includes(NO_SIZE), 'a file that may not be opened, by its words here and by its name in a group that shares it: the one row says so, the other its size, and the main thread asks nothing; CONTROL (its size not kept): that row has none to tell', { asks: so.asks, x: masked([...so.x, soR.x[0]]) });
@@ -1556,7 +1556,7 @@ console.log('§6c a folder that is late twice in a row: its group is told withou
 
   const added = async (V) => {   // a row is added while a turn waits: another group's shared one, which nobody asked of
     const T = V.tasks, cwd = await V.place('added'), far = await V.place('added-far'), a = V.group('Added to', cwd, V.dir('added-one', 'a-one.md')), b = V.group('Added', far, { path: V.dir('added-two', 'b-one.md'), tell: 'names', share: 'ro' });
-    const wait = T.readSignatures([a], { boundMs: 1 }); T.update(a, { ctx: [...T.get(a).ctx, { ref: b }] }); T._resCache.clear(); await wait; V.asked.length = 0; T.inTurn(() => T.keepOwed(a, null, '')); return V.asked.length;
+    const wait = T.readSignatures([a], { boundMs: 1 }); T.update(a, { ctx: [...T.get(a).ctx, { ref: b }] }); T._resCache?.clear(); await wait; V.asked.length = 0; T.inTurn(() => T.keepOwed(a, null, '')); return V.asked.length;
   };
   const adds = [await added(E), await added(Off)];
   ok(adds[0] === 0 && adds[1] > 0, 'a table that is changed while its turn waits is laid from what is known, and the main thread asks nothing; CONTROL (no turn): it asks', adds);
@@ -1567,7 +1567,7 @@ console.log('§6c a folder that is late twice in a row: its group is told withou
   ok(jo.asks === 0 && waitsLine(jo.x[0]).length === 1 && waitsLine(jo.x[0])[0].includes(jo.g) && E.whole(jo.x[1], jo.g) && jo.x[1].includes('b-one.md'), 'a group that is given to a conversation while its turn waits: that turn asks nothing of its rows on the main thread and names it as still to come, and the next one tells it', { asks: jo.asks, x: short(jo.x) });
   ok(joR.asks > 0, 'CONTROL (no turn): the main thread asks what its rows are', joR.asks);
   const forOthers = async (V) => {   // a turn that knows nothing of the rows yet writes the store: a start's conversation joins its group there
-    const T = V.tasks, cwd = await V.place('others'), S = V.dir('others-notes', 'a-one.md'), g = V.group('Others', cwd, { path: S, tags: ['notes'], tell: 'names' }), queue = T._queueMirror, md = [], page = () => T.list().find((v) => v.id === g).ctxRes.map((y) => y.kind).join(), out = { S, before: page(), md };
+    const T = V.tasks, cwd = await V.place('others'), S = V.dir('others-notes', 'a-one.md'), g = V.group('Others', cwd, { path: S, tags: ['notes'], tell: 'names' }), queue = T._queueMirror, md = [], page = () => T.list().find((v) => v.id === g).ctxRes.map((y) => y.kind).join(), out = { S, md }; page(); await tick(); out.before = page();   // (its first look has landed)
     T._queueMirror = (id, dir, text) => { if (id === g) md.push(text); }; try { T.inTurn(() => { out.own = T._res(T.get(g)).map((y) => y.kind).join(); out.page = page(); T.update(g, { objective: 'other words of the rule' }); out.still = T._res(T.get(g)).map((y) => y.kind).join(); }); } finally { T._queueMirror = queue; } return out;
   };
   const others = await forOthers(E), othersR = await forOthers(await world('f6e-others', [['    if (this._turn) return this._turnIs(null, () => this._syncTaskMd(t));\n', ''], ['    if (this._turn) return this._turnIs(null, () => this._view(t));\n', '']])), mdHas = (y) => y.md.length === 1 && y.md[0].includes('other words of the rule') && y.md[0].includes(`- ${y.S}/ — `);
@@ -1585,22 +1585,22 @@ console.log('§6c a folder that is late twice in a row: its group is told withou
     const cwd = await V.place('undershut'), base = V.dir('undershut-base'), S = V.dir('undershut-base/notes', ...NAMES), g = V.group('Under shut', cwd, { path: base, tell: 'note' }, 'notes'), k = V.talk(cwd), n = V.talk(cwd), x = [await k.start()], y = [], open = closed(base);
     try { x.push(await k.prompt()); y.push(await n.start(), await n.prompt()); } finally { open(); } x.push(await k.prompt()); y.push(await n.prompt(), await n.prompt()); return { x, y, S, g };
   };
-  const us = await underShut(E), usR = await underShut(await world('f6e-stood', [[").stood || (dark.add(a), 'reading'), none", ").never || 'blocked', none"]]));
+  const us = await underShut(E), usR = await underShut(await world('f6e-stood', [["this._stood.get(a)) || (dark.add(a), 'reading'), none", "this._stood.get('')) || 'blocked', none"]]));
   ok(allOf(us.x[0], NAMES) && us.x.slice(1).every(none) && row(us.y[0], us.S).endsWith(NOT_ANSWERING) && none(us.y[1]) && isUpdate(us.y[2]) && allOf(us.y[2], NAMES) && none(us.y[3]), 'a relative row whose base lies on a mount that closes: the conversation that has its list hears nothing, and one that begins meanwhile hears that the storage does not answer, and has the whole list once it is open', { x: short(us.x), y: short(us.y) });
   ok(usR.y[0].includes('notes — (no note yet) — not there now') && !none(usR.x[2]), 'CONTROL (a base that gives no answer is no base): the row is «not there now», and its files are new to one who had them', { x: short(usR.x), y: short(usR.y) });
   // …and where the hub never read that base since it began, and it gives no answer (主开发 r18413): nobody knows where the row points, so it is neither gone nor another folder of its name
   const darkBase = async (V, how, home) => {   // `how`: its disk's fault, a mount that is closed, a permission, a storage whose kept answer is a fault; `home`: a folder of the row's name lies in the home
     const n = `dark-${how}-${home ? 'home' : 'none'}`, T = V.tasks, facts = T._facts, cwd = await V.place(n), base = V.dir(`${n}-base`), w = `${n}-notes`, at = `statSync ${base}`, x = []; V.dir(`${n}-base/${w}`, ...NAMES); if (home) V.dir(w, 'home-one.md'); T._home = V.root;
-    const g = V.group(`Dark ${n}`, cwd, { path: base, tell: 'note' }, w), k = V.talk(cwd); let open = () => V.faults.delete(at), asks = 0;
+    const g = V.group(`Dark ${n}`, cwd, { path: base, tell: 'note' }, w), k = V.talk(cwd); let open = () => V.faults.delete(at), asks = 0, full = '';
     if (how === 'closed') open = closed(base); else if (how === 'storage') { SP.setRoots([{ root: base, kind: 'storage', name: 'placed' }]); T._facts = { ...facts, get: () => ({ ok: false, code: 'EIO' }), askedAt: () => 5 }; open = () => { SP.setRoots([]); T._facts = facts; }; } else V.faults.set(at, how);
-    V.sent.length = 0; try { x.push(await k.start(), await k.prompt()); asks = V.sent.filter((y) => y.includes(w)).length; } finally { open(); } x.push(await k.prompt(), await k.prompt()); return { x, g, base, w, asks };
+    V.sent.length = 0; try { x.push(await k.start(), await k.prompt()); asks = V.sent.filter((y) => y.includes(w)).length; full = ((await k.show({ full: '1' })).contextIndex.rows.find((r) => r.path === w) || {}).note; } finally { open(); } x.push(await k.prompt(), await k.prompt()); return { x, g, base, w, asks, full };
   };
   for (const how of ['ENOTCONN', 'closed', 'EACCES', 'storage']) for (const home of [true, false]) {
     const d = await darkBase(E, how, home);
-    ok(E.whole(d.x[0], d.g) && row(d.x[0], d.w).endsWith(NOT_ANSWERING) && row(d.x[0], d.base).includes(how === 'EACCES' ? NO : NOT_ANSWERING) && !d.x[0].includes('home-one.md') && !d.asks && none(d.x[1]) && isUpdate(d.x[2]) && allOf(d.x[2], NAMES) && none(d.x[3]),
-      `a relative row over a folder that the hub never read and that gives no answer (${how}), ${home ? 'and one of its name in the home' : 'and none of its name in the home'}: its group is told at the start, the row by the words of the table as not answering; nothing else is read for it, and its list comes whole once the folder answers`, { asks: d.asks, x: masked(d.x) });
+    ok(E.whole(d.x[0], d.g) && row(d.x[0], d.w).endsWith(NOT_ANSWERING) && row(d.x[0], d.base).includes(how === 'EACCES' ? NO : NOT_ANSWERING) && !d.x[0].includes('home-one.md') && !d.asks && d.full === '(its storage is not answering)' && none(d.x[1]) && isUpdate(d.x[2]) && allOf(d.x[2], NAMES) && none(d.x[3]),
+      `a relative row over a folder that the hub never read and that gives no answer (${how}), ${home ? 'and one of its name in the home' : 'and none of its name in the home'}: its group is told at the start, the row by the words of the table as not answering, and so says the list of every file; nothing else is read for it, and its list comes whole once the folder answers`, { asks: d.asks, full: d.full, x: masked(d.x) });
   }
-  const NoBase = await world('f6e-dark', [[".stood || (dark.add(a), 'reading')", ".stood || 'blocked'"]]), [dH, dN] = [await darkBase(NoBase, 'ENOTCONN', true), await darkBase(NoBase, 'ENOTCONN', false)];
+  const NoBase = await world('f6e-dark', [["|| (dark.add(a), 'reading'), none", "|| 'blocked', none"]]), [dH, dN] = [await darkBase(NoBase, 'ENOTCONN', true), await darkBase(NoBase, 'ENOTCONN', false)];
   ok(dH.x[0].includes('home-one.md') && row(dN.x[0], dN.w).endsWith(' — not there now'), 'CONTROL (a base that gives no answer is no base): the files of the home are told as the group\'s, or the row is «not there now»', short([dH.x[0], dN.x[0]]));
   const dL = await darkBase(await world('f6e-dark-late', [["baseUnknown(x) === 'blocked' ? { abs: null, kind: 'blocked', via: null } : ", '']]), 'ENOTCONN', true), dO = await darkBase(await world('f6e-dark-owes', [["out = rows.filter((it) => it.x.kind === 'blocked' || it.x.kind === 'reading')", "out = rows.filter((it) => it.x.abs && (it.x.kind === 'blocked' || it.x.kind === 'reading'))"]]), 'ENOTCONN', true);
   ok(none(dL.x[0]) && waitsLine(dL.x[0]).length === 1 && row(dO.x[0], dO.w).endsWith(NOT_ANSWERING) && isUpdate(dO.x[2]) && !allOf(dO.x[2], NAMES), 'CONTROLS (it counts as late: the start goes without its group; it owes no list: its files come as new ones, eight of them by name)', { late: short(dL.x.slice(0, 1)), owes: short(dO.x.slice(2)) });
@@ -1697,7 +1697,7 @@ console.log('§6c a folder that is late twice in a row: its group is told withou
     const cwd = await V.place('embedded'), S = V.dir('embedded-row', ...NAMES), k = (V.group('Embedded', cwd, S), V.talk(cwd)), n = V.talk(cwd), reader = V.tasks._mirrorFs, x = []; let open = () => { };
     try { V.tasks._mirrorFs = () => null; x.push(await k.start()); open = closed(S); x.push(await n.start('startup', { keep: true })); } finally { open(); V.tasks._mirrorFs = reader; } return { x, S };
   };
-  const em = await embedded(E), emR = await embedded(await world('f6e-embedded', [["return hit.res.map((x) => (x.abs && x.kind !== 'remote' && DOOR.blocked(x.abs) ? { ...x, kind: 'blocked' } : x));", 'return hit.res;']]));
+  const em = await embedded(E), emR = await embedded(await world('f6e-embedded', [["return hit.res.map((x) => (x.abs && x.kind !== 'remote' && DOOR.blocked(x.abs) ? { ...x, kind: 'blocked', unread: false } : x));", 'return hit.res;']]));
   ok(allOf(em.x[0], NAMES) && row(em.x[1], em.S).endsWith(NOT_ANSWERING) && !row(emR.x[1], emR.S).endsWith(NOT_ANSWERING), 'a store with no reader, and a mount that closes just after its table was laid: the row says that its storage does not answer; CONTROL (the kept table as it was): it is an empty folder', short([em.x[1], emR.x[1]]));
 
   // ── beside a refusal that turned, what else changed below that row is told ──
@@ -1735,19 +1735,223 @@ console.log('§6c a folder that is late twice in a row: its group is told withou
   ok(rm[0] > 0 && rm[0] < 40 && rm[1] === 40, 'files that have no words to tell count with their line: a folder of them is not read to its end; CONTROL (they count nothing): all forty are', rm);
 
   // ── what a turn's text says is what its own mark was read with ──
-  const pageSaw = async (V) => {   // the group's page lists the folder on its own between the read and a conversation that begins
-    const cwd = await V.place('page'), S = V.dir('page-top', ...NAMES), D = V.dir('page-top/sub', 'deep-one.md'), g = V.group('Page', cwd, S); V.faults.set(`readdirSync ${D}`, 'EACCES'); await V.talk(cwd).start(); await tick(); V.tasks._walk(S, { fresh: true }); const x = await V.talk(cwd).start('startup', { keep: true }); V.faults.clear(); return { x, g, S };
+  const pageSaw = async (V) => {   // the turn of another group lists the folder between the read and a conversation that begins, and there its part could be read
+    const cwd = await V.place('page'), S = V.dir('page-top', ...NAMES), D = V.dir('page-top/sub', 'deep-one.md'), g = V.group('Page', cwd, S), other = await V.place('page-other'); V.group('Page other', other, S); V.faults.set(`readdirSync ${D}`, 'EACCES'); await V.talk(cwd).start(); await tick(); V.faults.clear(); const y = await V.talk(other).start('startup', { keep: true }), x = await V.talk(cwd).start('startup', { keep: true }); return { x, y, g, S };
   };
   const ps = await pageSaw(E), psR = await pageSaw(await world('f6e-page', [["const own = this._ofTurn('list', dir); if (own) return own;", '']]));
-  ok(E.whole(ps.x, ps.g) && row(ps.x, ps.S).includes('could not read a part of it (sub)') && !row(psR.x, psR.S).includes('could not read'), 'a conversation that begins just after the page listed that folder itself: its row says which part could not be read; CONTROL (the newest list, whoever made it): it does not, and the mark says that it did', masked([ps.x, psR.x]));
+  ok(E.whole(ps.x, ps.g) && row(ps.x, ps.S).includes('could not read a part of it (sub)') && ps.y.includes('deep-one.md') && !row(psR.x, psR.S).includes('could not read'), 'a conversation that begins just after another group\'s turn listed that folder whole: its row says which part could not be read, as its own read saw it; CONTROL (the newest list, whoever made it): it does not, and the mark says that it did', masked([ps.x, psR.x]));
   const opened = async (V) => { const cwd = await V.place('opened'), S = V.dir('opened-row', ...NAMES), k = (V.group('Opened', cwd, S), V.talk(cwd)), x = [await k.start()], open = closed(S); try { x.push(await k.prompt()); } finally { open(); } x.push(await k.prompt({ keep: true }), await k.prompt()); return x; };   // (its last read met the closed mount, and is still fresh)
   const op = await opened(E), opR = await opened(await world('f6e-opened', [[' && !(h.off || []).some((p) => !this._isOut(p))', '']]));
   ok(allOf(op[0], NAMES) && op.slice(1).every(none), 'a mount that closes and is open again a moment later: the conversation that has its list hears nothing', short(op));
   ok(/ — removed [^\n]*leaf-00\.md/.test(opR[2]), 'CONTROL (the read of a moment ago handed out all the same): it hears that every file was removed', short(opR.slice(2)));
 
+  // ── who looks at the table (主开发 r18368): `vibespace-task show`, and the preview in the group's window ──
+  const PAGE = 'src/server/task-context-routes.js', MINUTE = 'this.lateNow(t, { since: now - LOOKED_MS })';
+  const pageOf = (T, pageMod = require('../' + PAGE)) => {
+    const at = {}; pageMod.mount({ get: (p, h) => { at[p] = h; } }, { tasks: T, serverSetting: () => undefined });
+    return (id) => new Promise((go) => { for (const c of [T._sigCache, T._walkCache, T._resCache]) if (c) c.clear(); let code = 200; const res = { status: (c) => { code = c; return res; }, json: (o) => go({ ...o, code }) }; at['/api/tasks/:id/context']({ params: { id } }, res); });
+  };
+  /** told by their files: R is read, S may not be looked at, L may not be listed, H was read and hangs now, C on a closed mount, U hangs and was never read, a folder in P may not be listed. Told by their words alone: W is read, N may not be listed, F is a file that was read and hangs now */
+  const OLD = ['old-one.md', 'old-two.md', 'old-three.md'];
+  const looks = async (V, { routesMod = ROUTES, pageMod } = {}) => {
+    const T = V.tasks, cwd = await V.place('looks'), [R, S, L, C, U, W, N] = ['read', 'place', 'list', 'closed', 'new', 'words', 'words-no'].map((n) => V.dir(`looks-${n}`, ...NAMES)), H = V.dir('looks-hung', ...OLD), P = V.dir('looks-part', 'part-top.md'), INNER = V.dir('looks-part/sub', 'part-deep.md'), F = path.join(V.dir('looks-file', 'plain.md'), 'plain.md'), byWords = [W, N, F].map((p) => ({ path: p, tell: 'note' }));
+    const g = V.group('Looks', cwd, R, S, L, H, C, P, ...byWords), k = V.talk(cwd, routesMod), preview = pageOf(T, pageMod), all = () => k.show({ full: '1' });
+    await all(); T.update(g, { ctx: [...T.get(g).ctx, { path: U, tell: 'names' }] }); V.faults.set(`statSync ${S}`, 'EACCES'); for (const p of [L, N, INNER]) V.faults.set(`readdirSync ${p}`, 'EACCES'); V.late.add(H).add(U).add(F);
+    const open = closed(C), out = { g, R, S, L, H, C, U, W, N, F, P, asks: {}, again: {}, bounds: [] }, waits = () => V.held.filter((h) => h.path === H && h.op === 'contextRow').length, counted = async (name, f) => { V.asked.length = 0; V.sent.length = 0; const n = waits(); out[name] = await f(); out.asks[name] = V.asked.length; out.again[name] = [V.sent.filter((s) => s === `contextRow ${L}`).length, waits() - n].join(); };
+    try {
+      await counted('show', () => k.show()); await counted('full', all); await counted('page', () => preview(g)); out.nobody = await preview('T-nobody');
+      const { readLooks } = T; T.readLooks = function (...a) { const p = readLooks.apply(this, a); return p && p.then(() => { for (const c of [T._resCache, T._walkCache, T._sigCache]) c.clear(); }); };   // (what the answer of a storage that lands in that wait does: src/storage-facts.js onLanded)
+      try { await counted('dropped', all); } finally { delete T.readLooks; }
+    } finally { open(); V.faults.clear(); await V.land(); }
+    await counted('later', all);
+    T.readSignatures = (_l, o) => { out.bounds.push([o.boundMs, o.waitMs]); return null; };
+    try { for (const full of [false, true]) await T.readShown(g, { full, boundMs: 1000 }); } finally { delete T.readSignatures; }
+    return out;
+  };
+  const fileRow = (o, p) => (((o || {}).contextIndex || {}).rows || []).find((r) => r.path === p) || {}, says = (o, p, why) => { const r = fileRow(o, p); return r.unread === true && r.note === `(${why})` && r.files.length === 0; }, REFUSES = 'this machine may not read it: permission denied', NOT_IN = 'not read in time: ask again in a moment';
+  const lists = (o, p, n = 12) => { const r = fileRow(o, p); return !r.unread && r.note === '' && r.files.length === n; }, saidOf = (o) => masked([JSON.stringify(o.contextIndex.rows.map((r) => [r.path.split('/').pop(), r.note, r.files.length]))]);
+  const lo = await looks(E), planOf = (o, p) => ((o.page || {}).rows || []).find((r) => r.path === p) || {}, asksOf = (o) => JSON.stringify(o.asks), held = (o, p) => { const r = fileRow(o, p); return !r.unread && r.files.length === OLD.length && /^\(not read in time: the files are the LAST READ listing, \d+ s ago; ask again in a moment\)$/.test(r.note); };
+  ok(lo.show.success && lo.show.task.id === lo.g && lo.full.success && !Object.values(lo.asks).some(Boolean), '`vibespace-task show`, with every file and without, and the preview in the window: the main thread asks nothing of a disk, also not where a storage\'s answer lands in the wait', lo.asks);
+  ok([lo.S, lo.L, lo.N].every((p) => says(lo.full, p, REFUSES)) && [lo.U, lo.F].every((p) => says(lo.full, p, NOT_IN)) && says(lo.full, lo.C, 'its storage is not answering') && [lo.R, lo.W].every((p) => lists(lo.full, p)) && JSON.stringify(lo.dropped.contextIndex) === JSON.stringify(lo.full.contextIndex).replace(/\d+ s ago/, (JSON.stringify(lo.dropped.contextIndex).match(/\d+ s ago/) || [''])[0]),
+    '…its list of every file says of a row why it has none: refused by its place or by its list, also where it is told by its words alone, not in yet, its mount closed; the others have theirs', saidOf(lo.full));
+  ok(held(lo.full, lo.H), '…a folder that was read before and is slow now: its files as they were read last, and how long ago', saidOf(lo.full));
+  const PARTLY = '(this machine could not read a part of it (sub))';
+  ok([lo.R, lo.S, lo.L, lo.C, lo.U, lo.W, lo.N].every((p) => lists(lo.later, p)) && lists(lo.later, lo.H, OLD.length) && lists(lo.later, lo.F, 1) && lists(lo.later, lo.P, 2), '…and a moment later all have their files', saidOf(lo.later));
+  ok(fileRow(lo.full, lo.P).note === PARTLY && fileRow(lo.full, lo.P).files.length === 1 && !fileRow(lo.full, lo.P).unread, '…a folder in one that may not be listed: the files that could be read, and which part could not', saidOf(lo.full));
+  ok(JSON.stringify(lo.bounds) === '[[1000,1000],[700,1000]]', '…with every file, a folder that hangs has seven tenths of the second: the rest is for the rows that are told by their words alone', lo.bounds);
+  ok(lo.again.show === '0,0' && lo.again.full === '1,1', '…it asks each folder once for that list, also one that refused or has not answered; without --full it prints no row, and asks for none', lo.again);
+  ok([lo.S, lo.L].every((p) => row(lo.page.text, p).includes(NO) && planOf(lo, p).no === true) && row(lo.page.text, lo.U).includes(LATE) && planOf(lo, lo.U).late === true && row(lo.page.text, lo.C).endsWith(NOT_ANSWERING) && row(lo.page.text, lo.P).includes('could not read a part of it (sub)') && allOf(lo.page.text, [...NAMES, ...OLD]) && [lo.R, lo.H].every((p) => !row(lo.page.text, p).includes(LATE) && !planOf(lo, p).no && !planOf(lo, p).late) && lo.nobody.code === 404,
+    '…the preview\'s text says the same as a conversation would hear, its rows are marked for the window; a folder that answered within the last minute has its files there; a group that is not there is still «not found»', masked([lo.page.text]));
+  const loR = await looks(await world('f6e-looks', ON_LOOP), { routesMod: loadPatched('src/agent-routes.js', [["typeof tasks.readShown === 'function'", 'false']]), pageMod: loadPatched(PAGE, [['const read = tasks.readShown(req.params.id);', 'const read = null;']]) });
+  ok(['show', 'full', 'page'].every((n) => loR.asks[n] > 0), 'CONTROL (their answers made at once, as before): each asks on the main thread', asksOf(loR));
+  const loN = await looks(await world('f6e-looks-no', [['[words, ...(w ? partOf(w) : [])]', '[words]'], ['if (x.no || (look && look.no)) row(', 'if (false) row('], ['this._looks.set(abs, { fact, at: Date.now() });', 'this._looks.set(abs, { fact: { ...fact, no: false, files: fact.files || [] }, at: Date.now() });']]));
+  ok(!fileRow(loN.full, loN.S).path && !fileRow(loN.full, loN.L).note.includes(REFUSES) && lists(loN.full, loN.N, 0) && lists(loN.full, loN.P, 1), 'CONTROL (a refusal not said): the one row is not in the list, the other says nothing of it, the third has «0 files», and the one with a refused part seems whole', saidOf(loN.full));
+  const loH = await looks(await world('f6e-looks-held', [['const h = x.abs && this._lastGood && this._lastGood.get(x.abs);', 'const h = null;'], [MINUTE, 'this.lateNow(t)'], ['const WALK_CAP = 400;', 'const WALK_CAP = 5;'], ['full ? boundMs * LISTS_SHARE : boundMs', 'boundMs']]));
+  ok(says(loH.full, loH.H, NOT_IN) && planOf(loH, loH.H).late === true, 'CONTROL (only what this look\'s own read answered counts): the folder has no files in either, at every look for as long as it is slower than the wait', [...saidOf(loH.full), planOf(loH, loH.H)]);
+  ok(loH.bounds[1][0] === 1000, '…and with the whole second for the one read nothing is left for the rows that are told by their words alone', loH.bounds);
+  ok([loH.R, loH.W].every((p) => fileRow(loH.full, p).note === '(only the first 5 files are listed)' && fileRow(loH.full, p).files.length === 5), 'a folder with more files than a listing holds (five in that copy): the list of every file says that it is not whole', saidOf(loH.full));
+  // a storage whose first answer is not in: what stands there is not known, and nobody read it
+  const pending = async (V) => {
+    const T = V.tasks, cwd = await V.place('looks-pending'), S = V.dir('looks-pending-placed', ...NAMES), facts = T._facts, g = V.group('Pending', cwd, S), k = V.talk(cwd);
+    try { SP.setRoots([{ root: S, kind: 'storage', name: 'placed' }]); T._facts = { ...facts, get: () => ({ ok: false, pending: true }), askedAt: () => 5 }; return { S, full: await k.show({ full: '1' }), page: await pageOf(T)(g) }; } finally { SP.setRoots([]); T._facts = facts; }
+  };
+  const lp = await pending(E), lpR = await pending(await world('f6e-looks-pending', [["else if (x.unread || kind === 'reading' || (", 'else if (x.unread || ('], ["(r.x && (r.x.unread || r.x.kind === 'reading'))", '(r.x && r.x.unread)']]));
+  ok(says(lp.full, lp.S, NOT_IN) && planOf(lp, lp.S).late === true, 'a storage whose first answer is still out: the list says that it was not read, and the preview marks the row', [...saidOf(lp.full), planOf(lp, lp.S)]);
+  ok(!fileRow(lpR.full, lpR.S).path && !planOf(lpR, lpR.S).late, 'CONTROL (as before): the row is not in the list, and nothing marks it', [...saidOf(lpR.full), planOf(lpR, lpR.S)]);
+
+  // ── who draws the tables without a turn (主开发 r18386): the list of all groups is made for a page that loads and 400 ms behind every write, the copies to other machines each minute. What stands at a row is its last answer
+  // there, asked again behind it, two paths at a time; an answer that moves a table sends that group, once ──
+  const quiet = async () => { for (let i = 0; i < 8; i++) await new Promise((r) => setImmediate(r)); }, FAN = require('../src/server/task-fanout.js'), WIRING = require('../src/server/task-groups-wiring.js'), MOST = 'most: 2, says: SEEN_SAYS';
+  const board = async (V, name = 'board') => {
+    const T = V.tasks, cwd = await V.place(name), far = await V.place(`${name}-far`), R = V.dir(`${name}-read`, 'r-one.md'), base = V.dir(`${name}-base`), NOTES = V.dir(`${name}-base/notes`), H = ['one', 'two', 'three'].map((n) => V.dir(`${name}-hung-${n}`, 'h-one.md')), sent = [], md = [], copies = []; let due = null; T._home = V.dir(`${name}-home`);
+    const fan = FAN.create({ list: () => T.list(), send: (j) => sent.push(JSON.parse(j)), setTimer: (f) => { due = f; return 1; }, clearTimer: () => { due = null; } }), frame = () => { const f = due; due = null; if (f) f(); return sent.splice(0).map((m) => m.changed.map((c) => `${c.id} ${Object.keys(c.patch).join('+')}`).sort().join()); };
+    const { _onSeen } = T; T._queueMirror = (id, dir) => { md.push(`${id} ${dir}`); }; T._onSeen = () => fan.note([]);
+    V.asked.length = 0; const before = V.held.length, g = V.group('Board', cwd, { path: base, tell: 'note' }, { path: 'notes', tell: 'names', tags: ['notes'] }, R), o = V.group('Board other', far, R), kindsOf = (id = g) => { fan.mark(); return T.list().find((x) => x.id === id).ctxRes.map((x) => x.kind).join(); };
+    const back = global.setInterval; global.setInterval = () => 0; let api; try { api = WIRING.ctxSync({ tasks: { groupsForSession: () => [T.get(g)], view: (id) => T.view(id), notesNow: (...a) => T.notesNow(...a) }, hosts: () => ({ get: () => ({ id: 'far', name: 'far' }), homeDir: async () => { copies.push(1); return null; } }), activeSessions: new Map(), integrationEnabled: () => true, serverNotice: () => {}, sessionStatusKey: () => 'k' }); } finally { global.setInterval = back; }
+    for (let i = 0; i < 3; i++) { await quiet(); kindsOf(); frame(); }   // (a relative row is asked for once its folder answered)
+    md.length = 0; for (const p of H) V.late.add(p); T.update(g, { ctx: [...T.get(g).ctx, ...H.map((p) => ({ path: p, tell: 'names' }))] }); await quiet();
+    const first = kindsOf(); await quiet(); const mdOf = (id) => md.filter((l) => l.startsWith(`${id} `)), out = { g, o, R, NOTES, mdOf, first, waits: V.held.length - before, mdFirst: mdOf(g).length };
+    out.copy = async () => { const n = copies.length; api.scheduleCtxSync({ host: 'far', cwd }, 'K'); await quiet(); return copies.length - n; }; out.copies = await out.copy(); fan.note([g]); frame();   // (the hub tells them of a change of the store by itself)
+    await V.land(); await quiet(); out.frames = [frame(), frame()]; out.then = kindsOf(); out.md = mdOf(g); out.asks = [...new Set(V.asked)]; out.sum = V.asked.length;
+    return Object.assign(out, { V, T, frame, kindsOf, over: () => { T._onSeen = _onSeen; delete T._queueMirror; } });
+  };
+  const brd = await board(E), KNOWN = 'dir,dir,dir,dir,'; brd.over();
+  ok(brd.first === KNOWN + 'reading,reading,reading' && brd.then === KNOWN + 'dir,dir,dir' && brd.sum === 0, 'the list of all groups beside three folders that hang: made at once, of what was answered, and the main thread asks nothing of a disk; theirs follow', { first: brd.first, then: brd.then, asks: brd.asks });
+  ok(brd.waits === 2, '…two paths are asked at a time, so a disk that hangs takes no more of the readers than that', brd.waits);
+  ok(brd.frames[0].join() === `${brd.g} ctxRes` && brd.frames[1].length === 0, '…and once they answered the pages are sent that group, once, with where its rows point and no more', brd.frames);
+  ok(brd.copies === 1, '…the copy to another machine is begun for a group whose notes folder was looked at just now, whatever else of its table hangs', brd.copies);
+  ok(brd.mdFirst === 0 && brd.md.join() === `${brd.g} ${brd.NOTES}`, '…and its TASK.md is written once, when they answered', { first: brd.mdFirst, md: brd.md });
+  const brdO = await board(Off); brdO.over(); ok(brdO.sum > 0 && brdO.asks.some((l) => l.startsWith('statSync ')), 'CONTROL (each table asked for as the list is made, as before): the main thread stats every row', brdO.sum);
+  const brdM = await board(await world('f6e-board-many', [[MOST, 'says: SEEN_SAYS'], ['n.out.then(() => { if (owed.get(t.id) !== n) return;', 'n.out.then(() => { return;']])); brdM.over();
+  ok(brdM.waits === 3 && brdM.md.length === 0, 'CONTROLS (no bound of two; nobody comes back to a TASK.md that waited): all three are out at once, and the file is not written until the next change of the store', { waits: brdM.waits, md: brdM.md });
+  const brdK = await board(await world('f6e-board-kept', [['    if (this._resCache) this._resCache.clear();\n    if (this._seenTimer) return;', '    if (this._seenTimer) return;']])); brdK.over();
+  ok(brdK.frames[0].length === 0 && brdK.then === brdK.first, 'CONTROL (the table kept for its four seconds when an answer lands): the pages hear nothing', { frames: brdK.frames, then: brdK.then });
+  {   // …each ask reads anew in this world, as if four seconds had passed
+    const b = await board(await world('f6e-board', [[MOST, MOST + ', ttlMs: 0']])), { V, T } = b, later = () => { T._resCache?.clear(); return b.kindsOf(b.o); };
+    await quiet(); b.frame(); fs.rmSync(b.R, { recursive: true }); const x = [later()]; await quiet();   // (first the looks of the board's own last list: one that had its answer lands behind)
+    x.push(b.frame().join('|')); x.push(later()); await quiet(); x.push(b.frame().length);
+    ok(x[0] === 'dir,dir' && x[1] === [`${b.g} ctxRes`, `${b.o} ctxRes`].sort().join() && x[2] === 'dir,missing' && x[3] === 0, 'a folder that is gone: the list answers what it knew, the look behind it finds out, each group that has the row is sent once, and a look that finds the same sends nothing', x);
+    V.dir('board-read'); V.faults.set(`statSync ${b.R}`, 'EIO'); later(); await quiet(); b.frame(); const io = later(); V.faults.clear(); later(); await quiet(); b.frame(); const well = later();
+    ok(io === 'dir,blocked' && well === 'dir,dir', '…one whose disk answers with a fault is not answering, until it does', [io, well]);
+    const S = V.dir('board-silent', 'one.md'), cwd = await V.place('board-late'); V.late.add(S); const g = V.group('Board late', cwd, { path: V.dir('board-late-notes'), tell: 'names', tags: ['notes'] }, S); await quiet(); const n = b.mdOf(g).length; await V.fail(); await quiet();
+    ok(n === 0 && b.mdOf(g).join() === `${g} ${V.at('board-late-notes')}` && T.view(g).ctxRes[2].kind === 'reading', '…and a TASK.md waits for a folder only until that read is given up: written then, once', { n, md: b.mdOf(g) });
+    b.over(); await V.land();
+  }
+  // …where a TASK.md and a copy GO is decided by an answer of that moment: a relative notes folder that somebody moved is not made anew
+  const fire = (timer) => { if (!timer) return; const f = timer._onTimeout; clearTimeout(timer); f.call(timer); }, settled = async () => { for (let i = 0; i < 4; i++) await quiet(); };   // (the half minute that something waits for is over)
+  const moved = async (V) => {
+    const b = await board(V), { T, g, NOTES } = b, of = () => b.mdOf(g).slice(), again = async (n) => { const had = of().length; T._resCache?.clear(); const copy = b.copy(); T.update(g, { objective: `other words ${n}` }); const c = await copy; await quiet(); await quiet(); return `${of().slice(had).map((l) => (l === `${g} ${NOTES}` ? 'there' : 'elsewhere')).join('+') || 'no file'}, ${c}`; };
+    const x = [await again(1)]; fs.renameSync(NOTES, `${NOTES}-moved`); x.push(await again(2), await again(3)); fs.renameSync(`${NOTES}-moved`, NOTES); await again(4); x.push(await again(5));
+    // …and it stays where it is while its base is refused, or its disk answers with a fault, though the conversations' own folder has one of that name
+    const other = V.dir('board/notes'), at = () => { T._resCache?.clear(); const y = T.view(g).ctxRes[2]; return y.abs === NOTES ? 'there' : y.abs === other ? 'elsewhere' : String(y.abs); };
+    for (const code of ['EACCES', 'EIO']) { for (const p of [path.dirname(NOTES), NOTES]) V.faults.set(`statSync ${p}`, code); at(); await quiet(); at(); await quiet(); x.push(at()); V.faults.clear(); at(); await quiet(); at(); await quiet(); }
+    // …moved while no look at it is answered; and it is back, and is looked at again
+    fs.renameSync(NOTES, `${NOTES}-moved`); V.refused.add(NOTES); x.push(await again(6)); V.refused.clear(); fs.renameSync(`${NOTES}-moved`, NOTES);
+    const had = of().length, clock = Date.now; try { Date.now = () => clock() + 70000; fire(T._mdLater); await settled(); } finally { Date.now = clock; } x.push(of().slice(had).map((l) => (l === `${g} ${NOTES}` ? 'there' : 'elsewhere')).join('+') || 'no file');
+    b.over(); return x;
+  };
+  const SOON = [MOST, MOST + ', ttlMs: 0'], mv = await moved(await world('f6e-moved', [SOON])), mvR = await moved(await world('f6e-moved-old', [SOON, ['if (fresh(at) && fresh(too)) return', 'if (true) return'], ["this._stood.get(a)) || (dark.add(a), 'reading'), none", "this._stood.get('')) || 'blocked', none"]]));
+  ok(mv.slice(0, 4).join(' · ') === 'there, 1 · no file, 0 · no file, 0 · there, 1', 'a notes folder with a relative path that somebody moved: neither the TASK.md nor the copy for another machine makes it anew; once it is back they go there again', mv);
+  ok(mvR[1] === 'there, 1', 'CONTROL (they go by the last answer): both go to the place where it stood', mvR);
+  const mvF = await moved(await world('f6e-moved-failed', [SOON, ['never.add(l); }\n      return true;', 'never.add(l); }\n      return looks.size > 0;']])), mvL = await moved(await world('f6e-moved-later', [SOON, ['out: null }); this._owedLater(); }', 'out: null }); }']]));
+  ok(mv[6] === 'no file, 0' && mv[7] === 'there', '…and one that was moved while no look at it is answered: nothing is written there, and half a minute later it is looked at again', mv.slice(6));
+  ok(mvF.slice(0, 4).join() === mv.slice(0, 4).join() && mvF[6] === 'there, 1' && mvL[6] === 'no file, 0' && mvL[7] === 'no file', 'CONTROLS (a look that failed leaves the last answer standing; nobody looks again): both go to the place where it stood; the file is never written', [mvF.slice(6), mvL.slice(6)]);
+  ok(mv.slice(4, 6).join() === 'there,there' && mvR.slice(4, 6).join() === 'elsewhere,elsewhere', '…a relative row over a folder that may not be looked at any more, or whose disk answers with a fault, stays where it was; CONTROL (that folder counts as none): it goes on to another folder of that name', [mv.slice(4, 6), mvR.slice(4, 6)]);
+  // …a first look that failed: the notes row has no place yet, and its TASK.md comes back with the next answer
+  const comesBack = async (V) => {
+    const T = V.tasks, md = []; T._queueMirror = (id, dir) => { md.push(`${id} ${dir}`); };
+    const cwd = await V.place('back'), base = V.dir('back-base'), NOTES = V.dir('back-base/notes'); V.late.add(base); const g = V.group('Back', cwd, { path: base, tell: 'note' }, { path: 'notes', tell: 'names', tags: ['notes'] }), of = () => md.filter((l) => l === `${g} ${NOTES}`).length, all = () => md.filter((l) => l.startsWith(`${g} `)).length; await quiet();
+    await V.fail(); await quiet(); const x = [all()], late = T.mirrorStateOf(g, Date.now() + 60000), now = T.mirrorStateOf(g), clock = Date.now; V.late.clear(); await V.land();
+    try { Date.now = () => clock() + 1500; T._resCache?.clear(); T.list(); for (let i = 0; i < 4; i++) await quiet(); } finally { Date.now = clock; }   // (a look that failed is made again a second later, when somebody asks)
+    x.push(of(), all()); delete T._queueMirror; return { x: x.join(), says: [late && late.behind, now, T.mirrorStateOf(g)] };
+  };
+  const cb = await comesBack(E), cbR = await comesBack(await world('f6e-back-lost', [['else if (!w.out) this._syncTaskMd(', 'else if (false) this._syncTaskMd(']]));
+  ok(cb.x === '0,1,1' && cb.says[0] === true && cb.says[1] === null && cb.says[2] === null, 'a relative notes row over a folder whose first look failed: no TASK.md yet, and the answer to a progress says so once that lasts; it is written once the folder answers', cb);
+  ok(cbR.x === '0,0,0', 'CONTROL (nobody comes back to it): it is not written until the next change of the group', cbR);
+  const placedLate = async (V) => {   // the same over a storage whose own first answer is out
+    const T = V.tasks, facts = T._facts, md = [], cwd = await V.place('placed'), S = V.dir('placed-base'), NOTES = V.dir('placed-base/notes'); let g = null; T._queueMirror = (id, d) => { if (id === g) md.push(d === NOTES ? 'there' : 'elsewhere'); };
+    try {
+      SP.setRoots([{ root: S, kind: 'storage', name: 'placed' }]); T._facts = { ...facts, get: () => ({ ok: false, pending: true }), askedAt: () => 5 }; g = V.group('Placed', cwd, { path: S, tell: 'note' }, { path: 'notes', tell: 'names', tags: ['notes'] }); for (let i = 0; i < 3; i++) { await quiet(); T._resCache?.clear(); T.list(); }
+      await quiet(); const n = md.length; T._facts = facts; T._resCache?.clear(); T.list(); for (let i = 0; i < 4; i++) await quiet(); return `${n} ${md.join('+') || 'no file'}`;
+    } finally { SP.setRoots([]); T._facts = facts; delete T._queueMirror; }
+  };
+  const pl = [await placedLate(E), await placedLate(await world('f6e-placed-lost', [['if (this._mdOwed && this._mdOwed.size) this._seenMoved(); ', '']]))];
+  ok(pl[0] === '0 there' && pl[1] === '0 no file', '…and over a storage whose first answer is still out: written when it lands; CONTROL (only the other readers\' answers count): not', pl);
+  const onStorage = async (V) => {   // …a notes folder on a storage goes and comes back: its own facts are asked beside the look, and one of long ago (that it is gone) says nothing beside a look of now
+    const T = V.tasks, md = [], cwd = await V.place('kept'), S = V.dir('kept-base'), NOTES = V.dir('kept-base/notes'), rd = T._mirrorFs(), { call } = rd, clock = Date.now, where = (n) => md.slice(n).map((d) => (d === NOTES ? 'there' : 'elsewhere')).join('+') || 'no file'; let go = null, hold = false, g = null;
+    T._home = V.dir('kept-home'); T._queueMirror = (id, d) => { if (id === g) md.push(d); }; rd.call = (op, q, o) => (hold && op === 'stat' && q.path === NOTES && !(o && o.noInline) ? new Promise((r) => { go = r; }).then(() => call(op, q, o)) : call(op, q, o));   // (`hold`: the storage's own answer lands last)
+    const later = async (n) => { const had = md.length; Date.now = () => clock() + n * 5000; T.update(g, { objective: `kept words ${n}` }); await settled(); if (go) { go(); await settled(); } return where(had); };
+    try { SP.setRoots([{ root: S, kind: 'storage', name: 'placed' }]); g = V.group('Kept', cwd, { path: S, tell: 'note' }, { path: 'notes', tell: 'names', tags: ['notes'] }); await settled(); const x = [await later(1)]; fs.renameSync(NOTES, `${NOTES}-moved`); x.push(await later(2)); fs.renameSync(`${NOTES}-moved`, NOTES); V.dir('kept-home/notes'); hold = true; x.push(await later(3)); return x.join(' · '); }
+    finally { Date.now = clock; SP.setRoots([]); rd.call = call; delete T._queueMirror; }
+  };
+  const sto = [await onStorage(E), await onStorage(await world('f6e-kept', [["too = stored ? this._facts.readAt('stat', q) : at;", 'too = at;'], ["stored && this._facts.reading('stat', q)", 'null']]))];
+  ok(sto[0] === 'there · no file · there' && sto[1].startsWith('there · no file · elsewhere'), '…and one on a storage that goes and comes back, while the home has a folder of that name: not made anew, and written there again; CONTROL (its own facts not waited for): that it was gone once sends the file to the home', sto);
+  const triedAgain = async (V, gone) => {   // the write itself failed: half a minute later it is tried again
+    const n = `tried-${gone ? 'gone' : 'here'}`, T = V.tasks, cwd = await V.place(n), base = V.dir(`${n}-base`), NOTES = V.dir(`${n}-base/notes`), made = []; T._home = V.dir(`${n}-home`); T._mirrorIo = () => ({ mkdir: async (p) => { made.push(p); throw Object.assign(new Error('no room'), { code: 'EIO' }); } });
+    try { const g = V.group('Tried', cwd, { path: base, tell: 'note' }, { path: 'notes', tell: 'names', tags: ['notes'] }), of = () => made.filter((p) => p.startsWith(`${NOTES}/`)).length; await settled(); const had = of(); if (gone) fs.renameSync(NOTES, `${NOTES}-moved`); fire((T._mirror.get(g) || {}).retry); await settled(); return [had, of() - had, !!T.mirrorStateOf(g)].join(); } finally { delete T._mirrorIo; }
+  };
+  const Soon = await world('f6e-soon', [SOON]), AsFirst = await world('f6e-tried', [SOON, ['if (this._has(id)) this._syncTaskMd(this._state.tasks[id]); else this._mirrorLeave(id); if (m.want', 'this._runMirror(id); if (m.want']]), tr = [await triedAgain(Soon, false), await triedAgain(Soon, true), await triedAgain(AsFirst, true)];
+  ok(tr[0] === '1,1,true' && tr[1] === '1,0,false', 'a TASK.md whose write failed is tried again half a minute later; where its folder was moved meanwhile it is not, and nothing is behind any more', tr);
+  ok(tr[2] === '1,1,true', 'CONTROL (tried where it was to go at first): the folder is made anew', tr[2]);
+  const darkNotes = async (V) => {   // a base that never gave an answer: the folder of that name beside the conversations is not the one meant
+    const T = V.tasks, md = [], cwd = await V.place('dark-md'), base = V.dir('dark-md-base'), NOTES = V.dir('dark-md-base/notes'), at = `statSync ${base}`; let g = null; V.dir('dark-md/notes'); T._home = V.dir('dark-md-home'); T._queueMirror = (id, d) => { if (id === g) md.push(d === NOTES ? 'there' : 'elsewhere'); }; V.faults.set(at, 'EIO');
+    try { g = V.group('Dark notes', cwd, { path: base, tell: 'note' }, { path: 'notes', tell: 'names', tags: ['notes'] }); await settled(); const x = md.splice(0).join('+') || 'no file'; V.faults.delete(at); fire(T._mdLater); await settled(); return `${x} · ${md.join('+') || 'no file'}`; } finally { V.faults.delete(at); delete T._queueMirror; }
+  };
+  const dn = [await darkNotes(Soon), await darkNotes(await world('f6e-dark-md', [SOON, ["|| (dark.add(a), 'reading'), none", "|| 'blocked', none"]]))];
+  ok(dn[0] === 'no file · there' && dn[1].startsWith('elsewhere'), 'a relative notes row over a folder whose disk answers with a fault since the hub began: no TASK.md until it answers, then there; CONTROL (it goes on to the next folder of that name): it is written there', dn);
+  const notesOf = async (V, n) => {   // a group with a relative notes folder of its own, and what is written for it, where and with which words
+    const T = V.tasks, cwd = await V.place(n), base = V.dir(`${n}-base`), NOTES = V.dir(`${n}-base/notes`), md = []; let words = 0, g = null; T._home = V.dir(`${n}-home`); T._queueMirror = (id, d) => { if (id === g) md.push(d === NOTES ? 'there' : 'elsewhere'); };
+    g = V.group(`Notes ${n}`, cwd, { path: base, tell: 'note' }, { path: 'notes', tell: 'names', tags: ['notes'] }); await settled();
+    return { T, g, base, NOTES, wrote: () => [...new Set(md.splice(0))].join('+') || 'no file', change: async () => { T.update(g, { objective: `words ${++words} of ${n}` }); await settled(); }, away: () => fs.renameSync(NOTES, `${NOTES}-away`), back: () => fs.renameSync(`${NOTES}-away`, NOTES), over: () => { delete T._queueMirror; } };
+  };
+  const unplugged = async (V, bare) => {   // a person disconnects the storage that the notes folder lies on: what stands at its place is the bare folder it is connected at, or nothing
+    const r = await notesOf(V, `unplugged-${bare ? 'bare' : 'gone'}`), { T, g, base } = r, x = [r.wrote()], was = T._isPathShadowed; fs.mkdirSync(path.join(T._home, 'notes'));
+    try { fs.renameSync(base, `${base}-out`); if (bare) fs.mkdirSync(base); T._isPathShadowed = (p) => (p === base || p.startsWith(`${base}/`) ? { id: 'placed' } : null); await r.change(); x.push(r.wrote(), !!(T.mirrorStateOf(g, Date.now() + 60000) || {}).behind); } finally { T._isPathShadowed = was; }
+    if (bare) fs.rmdirSync(base); fs.renameSync(`${base}-out`, base); fire(T._mdLater); await settled(); x.push(r.wrote()); r.over(); return x.join(' · ');
+  };
+  const up = [await unplugged(Soon, false), await unplugged(Soon, true)], upR = await unplugged(await world('f6e-unplugged', [SOON, ['&& !k.down && away(a);', '&& false;']]), false);
+  ok(up.every((y) => y === 'there · no file · true · there') && upR.startsWith('there · elsewhere'), 'the storage of a relative notes folder is disconnected, and the home has a folder of that name: nothing is written there, the copy is behind, and it goes to its place once the storage is back; CONTROL (the bare folder\'s word counts): it is written in the home', [up, upR]);
+  const cameBack = async (V) => { const r = await notesOf(V, 'came'), { T, g } = r, x = [r.wrote()]; r.away(); await r.change(); x.push(r.wrote(), String(T.mirrorStateOf(g, Date.now() + 60000))); r.back(); T._resCache?.clear(); T.list(); await settled(); x.push(r.wrote()); r.over(); return x.join(' · '); };
+  const cm = [await cameBack(Soon), await cameBack(await world('f6e-came', [SOON, ['else if (now.all && !now.dir) owed.set(', 'else if (false) owed.set(']]))];
+  ok(cm[0] === 'there · no file · null · there' && cm[1] === 'there · no file · null · no file', 'a change made while the notes folder stands nowhere is written as soon as a look finds it again; CONTROL (forgotten): not before the next change', cm);
+  const mvW = await cameBack(await world('f6e-moved-waited', [SOON, ['const asked = (w && w.asked) || Date.now()', 'const asked = w ? 1 : Date.now()']]));
+  ok(mvW.startsWith('there · there'), '…CONTROL (after one wait any answer counts, however old): that change goes to the place where the folder stood', mvW);
+  const waitedLong = async (V) => {   // a folder that hangs keeps the whole table waiting, and the notes folder is moved meanwhile
+    const r = await notesOf(V, 'long'), { T, g } = r, D = V.dir('long-dead', 'x-one.md'), x = [r.wrote()], clock = Date.now; V.late.add(D); T.update(g, { ctx: [...T.get(g).ctx, { path: D, tell: 'names' }] }); await settled(); x.push(r.wrote()); r.away();
+    try { Date.now = () => clock() + 5000; await V.fail(); await settled(); x.push(r.wrote()); } finally { Date.now = clock; V.late.clear(); await V.land(); r.over(); } return x.join(' · ');
+  };
+  const wl = [await waitedLong(E), await waitedLong(await world('f6e-long', [['asked: place.length ? asked : 0,', 'asked,']]))];
+  ok(wl[0] === 'there · no file · no file' && wl[1] === 'there · no file · there', '…and one that is moved while another row of its table is waited for: its place is judged behind that wait; CONTROL (by what was known before it): it is made anew', wl);
+  const firstLook = async (V) => {   // the hub just began: a relative row is looked at only once its base answered
+    const T = V.tasks, cwd = await V.place('thin'), A = V.dir('thin-notes'), S = V.dir('thin-notes/sub', 's-one.md'), texts = []; let g = null; T._home = V.dir('thin-home'); T._queueMirror = (id, d, text) => { if (id === g) texts.push(text.includes(`- ${S}/ — `)); };   // (its mark of a folder: it was read)
+    g = V.group('Thin', cwd, { path: A, tell: 'names', tags: ['notes'] }, 'sub'); await settled(); delete T._queueMirror; return texts.join();
+  };
+  const fl = [await firstLook(E), await firstLook(await world('f6e-thin', [['place.length ? place : now.first || [];', 'place;']]))];
+  ok(fl[0] === 'true' && fl[1] === 'false', 'the first TASK.md after a start waits for the first look at a relative row too, and says where it points; CONTROL (only for its own place): the row stands there as one that nobody has read, until the next change', fl);
+  const setBack = async (V) => {   // the clock of this machine goes back an hour
+    const r = await notesOf(V, 'clock'), x = [r.wrote()], clock = Date.now; r.away(); try { Date.now = () => clock() - 3600000; await r.change(); x.push(r.wrote()); r.back(); Date.now = () => clock() - 3590000; await r.change(); x.push(r.wrote()); } finally { Date.now = clock; r.over(); } return x.join(' · ');
+  };
+  const sb = [await setBack(E), await setBack(await world('f6e-clock', [['fresh = (at) => at > from && at <= now', 'fresh = (at) => at > from']]))];
+  ok(sb[0] === 'there · no file · there' && sb[1].startsWith('there · there'), 'the clock is set back an hour: a folder that was moved is not made anew, and one that is back is written to; CONTROL (an answer from the hour ahead counts): it is made anew', sb);
+  const inFlight = async (V, newer) => {   // a write hangs, its folder is moved, and it is given up; `newer`: a second change waited behind it
+    const r = await notesOf(V, `flight-${newer ? 'two' : 'one'}`), { T, g, NOTES } = r, made = []; let end = () => { }; r.over(); T._mirrorIo = () => ({ mkdir: (p) => new Promise((_go, no) => { if (p.startsWith(`${NOTES}/`)) { made.push(p); end = no; } }) });
+    try { await r.change(); if (newer) await r.change(); r.away(); T._resCache?.clear(); T.list(); await settled(); end(Object.assign(new Error('late'), { code: 'MIRROR_TIMEOUT' })); await settled(); const then = made.length; if (!newer) { r.back(); fire((T._mirror.get(g) || {}).retry); await settled(); } return [then, made.length].join(); } finally { delete T._mirrorIo; }
+  };
+  const Flight = await world('f6e-flight', [SOON]), FlightOld = await world('f6e-flight-old', [SOON, ['if (!t) { this._mirror.delete(id); return; }', 'if (!t || this.contextDirOf(t) !== contextDir) return;'], ['if (m.want) this._mirrorNext(id);', 'if (m.want) this._runMirror(id);']]);
+  const fy = [await inFlight(Flight, false), await inFlight(Flight, true), await inFlight(FlightOld, false), await inFlight(FlightOld, true)];
+  ok(fy[0] === '1,2' && fy[1] === '1,1', 'a write that hangs and is given up after its folder was moved: it is tried again and lands once the folder is back; and a newer one that waited behind it asks where it goes, and makes nothing anew', fy);
+  ok(fy[2] === '1,1' && fy[3] === '2,2', 'CONTROLS (dropped where the table cannot say its place in that moment; the newer one sent to its old place): it is never written; the folder is made anew', fy.slice(2));
+  const oneCopy = async (mod) => {   // one copy for each group and machine waits, however many rounds ask for it
+    let asks = 0, go = null, done = false; const sent = [], wait = new Promise((r) => { go = r; }), back = global.setInterval, tasks2 = { groupsForSession: () => [{ id: 'g' }], view: () => ({ id: 'g', contextDir: '/x' }), notesNow: () => { asks++; return done ? { dir: '/x' } : { out: [wait] }; } }; let api; global.setInterval = () => 0;
+    try { api = mod.ctxSync({ tasks: tasks2, hosts: () => ({ get: () => ({ id: 'far', name: 'far' }), homeDir: async () => { sent.push(1); return null; } }), activeSessions: new Map(), integrationEnabled: () => true, serverNotice: () => { }, sessionStatusKey: () => 'k' }); } finally { global.setInterval = back; }
+    const round = () => api.scheduleCtxSync({ host: 'far', cwd: '/' }, 'K'); for (let i = 0; i < 3; i++) round(); await quiet(); const n = asks; done = true; go(); await quiet(); const first = sent.length; round(); await quiet(); return [n, first, sent.length].join();
+  };
+  const jn = [await oneCopy(WIRING), await oneCopy(loadPatched('src/server/task-groups-wiring.js', [['if (_ctxLooks.has(key)) return;', '']]))];
+  ok(jn[0] === '1,1,2' && jn[1].startsWith('3,'), 'a copy that waits for the looks at its folder is asked for once, however many minutes pass, and the next one after it goes as ever; CONTROL: each round adds one that waits', jn);
+
   // ── the hub itself always reads beside its main thread: the synchronous road is a suite's and an embedded store's ──
   const srcAt = (f) => fs.readFileSync(path.join(REPO, f), 'utf-8'), wiring = srcAt('src/server/task-groups-wiring.js'), hub = srcAt('server.js');
-  ok(/new TaskGroupManager\(\{[\s\S]*?mirrorFs: \(\) => app\.locals\.safeFs \|\| null,/.test(wiring) && wiring.split('new TaskGroupManager(').length === 2 && !/new TaskGroupManager\(/.test(hub) && /^  app\.locals\.safeFs = new SafeFs\(\{/m.test(hub) && hub.indexOf('app.locals.safeFs = new SafeFs({') < hub.indexOf('createStore({'), 'the hub makes its one store with the reader of its files doors, which it makes first');
+  ok(/new TaskGroupManager\(\{[\s\S]*?mirrorFs: \(\) => app\.locals\.safeFs \|\| null,/.test(wiring) && /^    onSeen: \(\) => taskFanout\.note\(\[\]\),/m.test(wiring) && wiring.split('new TaskGroupManager(').length === 2 && !/new TaskGroupManager\(/.test(hub) && /^  app\.locals\.safeFs = new SafeFs\(\{/m.test(hub) && hub.indexOf('app.locals.safeFs = new SafeFs({') < hub.indexOf('createStore({'), 'the hub makes its one store with the reader of its files doors, which it makes first, and sends the pages what that reader\'s answers move');
   for (const V of worlds) V.close();
 }
 

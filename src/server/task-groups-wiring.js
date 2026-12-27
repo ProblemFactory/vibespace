@@ -119,6 +119,7 @@ function createStore({ app, wss, WS_OPEN, activeSessions, grants, persistenceRou
         tellBrowserEnded(rj && rj.detached, { activeSessions, sessionStatus, sessionStatusKey });
       } catch (e) { console.warn('[browser] the Task Group change re-judge failed — ' + (e && e.message)); }
     },
+    onSeen: () => taskFanout.note([]),   // 主开发 r18386: a row's own answer came behind a list: each group whose table it moved is sent once (named by nobody: what is derived is compared), and nobody is judged anew for it
     // THE STORE HELD UNREAD (lane bl-windows 2026-11-18): task-groups.json could not be read — the person is told ONCE by a For-you
     // notice (origin server, «This machine»), lifted when the store reads again. `userTodos` is a getter: server.js builds the
     // For-you store later than this one, so a hold at the boot is said once it exists (the store tries again; a throw = not yet)
@@ -542,11 +543,19 @@ function ctxSync({ tasks, hosts, activeSessions, integrationEnabled, serverNotic
     if (all.unread) unread?.();   // B-55dc: «not a member» while a path is not read yet ends nothing
     return all.map((g) => tasks.view(g.id)).filter((g) => g.contextDir && g.injectContext !== false);   // lane task-group-context: the view's contextDir = the 记笔记 row
   }
+  // …copied by an answer of this moment (主开发 r18386): the table's own may be a day old, and a copy would make a folder anew that somebody moved since
+  const _ctxLooks = new Set();   // …and one that waits for those looks is not joined by the next minute's
+  async function copyWhereItIs(h, g) {
+    const key = `${h.id}:${g.id}`, asked = Date.now(); if (_ctxLooks.has(key)) return;
+    _ctxLooks.add(key); let now;
+    try { while ((now = tasks.notesNow(g.id, asked)).out && now.out.length) await Promise.race(now.out); } finally { _ctxLooks.delete(key); }   // (none out and no place: nobody can say now, and the next minute's round asks again)
+    if (now.dir) syncRemoteGroupCtx(h, { ...g, contextDir: now.dir });
+  }
   function scheduleCtxSync(session, id) {
     try {
       if (!session.host || !hosts()) return;
       let h; try { h = hosts().get(session.host); } catch { return; }
-      for (const g of ctxGroupsOf(session, id)) syncRemoteGroupCtx(h, g);
+      for (const g of ctxGroupsOf(session, id)) copyWhereItIs(h, g);
     } catch { }
   }
   setInterval(() => {
@@ -560,7 +569,7 @@ function ctxSync({ tasks, hosts, activeSessions, integrationEnabled, serverNotic
           const k = s.host + ':' + g.id;
           if (seen.has(k)) continue;
           seen.add(k);
-          syncRemoteGroupCtx(h, g);
+          copyWhereItIs(h, g);
         }
       }
       if (whole) notLetIn.round(seen);

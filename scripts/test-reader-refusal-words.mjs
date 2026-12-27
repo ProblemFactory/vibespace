@@ -50,7 +50,7 @@ console.log('① THE TASK GROUP\'s CONTEXT TABLE: a reader refusal is «not read
   SP.setRoots([{ root: ROOT, kind: 'storage', name: 'placed' }]);
   const DIR = path.join(ROOT, 'notes'), FILE = path.join(ROOT, 'brief.md');
   const SRC = read('src/task-groups.js');
-  const RELEASE = M.load('src/task-groups.js', editAnchor(SRC, 'const readerDownWhy = (f) => (', 'const readerDownWhy = (f) => false && (', 'src/task-groups.js'), 'b422c-tg-release');   // the release read every refusal as a fact
+  const RELEASE = M.load('src/task-groups.js', editAnchor(editAnchor(SRC, 'const readerDownWhy = (f) => (', 'const readerDownWhy = (f) => false && (', 'src/task-groups.js'), "(this._beside() ? 'pending' : null)", 'null', 'src/task-groups.js'), 'b422c-tg-release');   // the release read every refusal as a fact
   // the unit's first form (6f3e594b3): the walk kept only its own cache's hit — the one the facts' landing clears
   const FIRST = M.load('src/task-groups.js', editAnchor(SRC, 'const kept = (this._lastGood && this._lastGood.get(dir)) || hit;', 'const kept = hit;', 'src/task-groups.js'), 'b422c-tg-first');
   // line 834's follow (主开发 r3809): its cure's form (2c43d13f4) — the kept listing stamped when the walk TOOK the facts' reply, its age
