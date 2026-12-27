@@ -96,6 +96,7 @@ try {
     JSON.stringify({ claudeAiOauth: { accessToken: ['sk', 'ant', 'oat'].join('-') + '-LONGLIVED-FAKE', expiresAt: Date.now() + 3600e3 } }));
   let ll = null, llErr = null; try { ll = await dm.quotaRefresh({ humanGated: true }); } catch (e) { llErr = e.message; }
   check('B-5e0d: a long-lived token (no refresh token beside it) → NO vendor request; the reply says «long-lived» by name, no usage, its passive cache beside it', !llErr && !!ll && ll.refused === 'long-lived' && ll.usage === null && !!ll.passive && typeof ll.passive === 'object', llErr || ll);
+  check('B-8119: the reply says this machine\'s own time beside its files (a paired machine\'s clock may run ahead of the hub\'s)', !!ll && Math.abs(Number(ll.ts) - Date.now()) < 60e3, ll && ll.ts);
   // the throttle itself cannot be exercised live without a vendor call
   // (§ban-safety) — its position is pinned structurally: stamp AFTER token
   // validation, BEFORE the request

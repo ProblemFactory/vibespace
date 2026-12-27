@@ -856,9 +856,9 @@ function writeCacheObject({ cacheDir, key, obj, set = null, measuredAt = null, s
   // still listed: the mark lifts at the caller, once every waiting reading landed)
   if (!_owed.has(String(key))) clearUnread(key);
   storedObj = stored.state === 'data' ? (stored.value || null) : null;
-  // B-8119: a paired machine's row may hold a time ahead of this clock (its own ran fast, a file of before that rule): it is no word, and this
-  // reading is the newer one
-  if (storedObj && String(key).startsWith('host-')) storedObj = quotaModel.reclocked(storedObj, { over: Date.now(), to: at - 1 });
+  // B-8119: a paired machine's row may hold a time ahead of this clock (that machine's ran fast), and a producer that spreads the row brings it
+  // along: it is no word, and this reading is the newer one
+  if (String(key).startsWith('host-')) { const held = { over: Math.max(Date.now(), at), to: at - 1 }; storedObj = quotaModel.reclocked(storedObj, held); obj = quotaModel.reclocked(obj, held); }
   // B-54e3 (round 553): a caller that judged «mine is newer» by what is SHOWN — a reply kept since its last look — is judged here, by the file
   // as it stands: a reading no newer than the stored one writes nothing over it
   if (onlyNewer && storedObj && at <= (Number(storedObj.fetchedAt) || 0)) return { ok: true, kept: true };

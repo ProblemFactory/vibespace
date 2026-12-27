@@ -197,10 +197,12 @@ const PASSIVE_PEEK_SH = 'cd "$HOME/.vibespace/usage-cache" 2>/dev/null || exit 0
   + 'n=$((n+1)); if [ "$n" -gt ' + PASSIVE_PEEK_FILES + ' ]; then left=$((left+1)); continue; fi; '
   + 'if [ ! -f "$b" ] || [ ! -r "$b" ]; then left=$((left+1)); continue; fi; s=$(wc -c < "$b" 2>/dev/null) || { left=$((left+1)); continue; }; s=$((s+0)); '
   + 'if [ "$s" -gt ' + PASSIVE_PEEK_BYTES + ' ]; then left=$((left+1)); continue; fi; '
-  + "printf '\\n" + PASSIVE_PEEK_MARK + " %s\\n' \"$b\"; head -c " + PASSIVE_PEEK_BYTES + " \"$b\"; done; printf '\\n" + PASSIVE_PEEK_LEFT + " %s\\n' \"$left\"; }; true";
+  + "printf '\\n" + PASSIVE_PEEK_MARK + " %s\\n' \"$b\"; head -c " + PASSIVE_PEEK_BYTES + " \"$b\"; done; printf '\\n" + PASSIVE_PEEK_LEFT + " %s %s\\n' \"$left\" \"$(date +%s 2>/dev/null)\"; }; true";
 /** PURE: the peek's output → {<stem>: reading} (a file that is not a reading with fetchedAt is left out, as the agent leaves it). */
 /** (r1135) the twin's own count of what it left out (the line after the readings) */
 function passiveLeftOfPeek(raw) { const s = String(raw || ''), i = s.lastIndexOf('\n' + PASSIVE_PEEK_LEFT + ' '); return i < 0 ? 0 : Math.max(0, parseInt(s.slice(i + PASSIVE_PEEK_LEFT.length + 2), 10) || 0); }
+/** B-8119: that machine's own time (ms) as its shell had read the files, behind the count; 0 = not said */
+function clockOfPeek(raw) { const s = String(raw || ''), i = s.lastIndexOf('\n' + PASSIVE_PEEK_LEFT + ' '), n = i < 0 ? 0 : Number(s.slice(i + PASSIVE_PEEK_LEFT.length + 2).trim().split(' ')[1]); return n > 0 ? n * 1000 : 0; }
 function passiveOfPeek(raw) {
   const out = {};
   const s0 = String(raw || ''), li = s0.lastIndexOf('\n' + PASSIVE_PEEK_LEFT + ' '), body = li < 0 ? s0 : s0.slice(0, li);
@@ -4899,18 +4901,7 @@ class HostManager {
     const h = this.get(id);
     const raw = await this._hostShell(h, PASSIVE_PEEK_SH, { timeoutMs: 10000, by }), left = passiveLeftOfPeek(raw);
     if (left > 0) { if (!this._passiveLeftSaid) this._passiveLeftSaid = new Set(); if (!this._passiveLeftSaid.has(id)) { this._passiveLeftSaid.add(id); console.warn(`[bounds] ${id}: ${left} passive usage reading(s) left out (more than ${PASSIVE_PEEK_FILES} files, or one over ${PASSIVE_PEEK_BYTES / 1024} KiB)`); } }
-    return passiveOfPeek(raw);
-  }
-
-  /** B-8119: how far that machine's clock runs ahead of this one (ms; negative = behind), asked now: its agent's sysinfo says its time (`ts`, in
-   *  every agent that has the op), else `date` through the shell. The answer's own way here makes the lead a little too small, never too
-   *  large. Throws where neither says it. */
-  async clockAhead(id, { by } = {}) {
-    const h = this.get(id);
-    try { const dm = await this.deviceBounded(id, 6000, { by }), ts = Number((await dm.sysinfo()).ts); if (ts > 0) return ts - Date.now(); } catch { /* the shell says it */ }
-    const s = Number(String(await this._hostShell(h, 'date +%s', { timeoutMs: 8000, by })).trim());
-    if (!(s > 0)) throw new Error('the machine did not say its time');
-    return s * 1000 - Date.now();
+    return { passive: passiveOfPeek(raw), ts: clockOfPeek(raw) };   // B-8119: that machine's time beside its files
   }
 
   // ── Remote session discovery (lock-first, same algorithm as local) ──

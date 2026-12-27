@@ -2568,7 +2568,7 @@ class DeviceManager {
     catch (e) { const why = quotaReasonOf(e); if (why && !e.code) e.code = why; throw e; }
     if (r.error) throw new Error(r.error);
     if (Number(r.passiveLeft) > 0) this._saidLeftOnce('passive', `${Number(r.passiveLeft)} passive usage reading(s) left out (more than 64 files, or one over 64 KiB)`);
-    return { usage: r.usage, roles: r.roles, passive: r.passive || null, refused: quotaReasonOf(r) };
+    return { usage: r.usage, roles: r.roles, passive: r.passive || null, ts: Number(r.ts) || 0 /* B-8119: that machine's time; an older agent sends none */, refused: quotaReasonOf(r) };
   }
 
   /** The device's usage walk (R4). `hubCursor` (lane ledger-dedup-law F2) = the cursor map the HUB keeps for this machine:

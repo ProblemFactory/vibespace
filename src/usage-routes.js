@@ -662,7 +662,7 @@ const _hostUsage = {};
 // checked FIRST — the plain host pattern would otherwise swallow these files
 // and pollute _hostUsage with bogus host keys.
 const _hostAcctUsage = {};
-const CLOCK_SLACK_MS = 2000, _fastClocks = new Set(), _earlySaid = new Set();   // B-8119: the paired machines whose clock was found ahead of this one; those told once
+const _aheadSaid = new Set();   // B-8119: the paired machines whose file was left out as dated ahead of now, each said once
 // B-ff9d: a host-held file written before 2.369.412 stamped its read 'on-demand' (this hub's own panel). Every 'on-demand' in such a
 // file — at the top or on a limit a later merge kept — was one of the two held legs' reads, so it is read as 'on-demand-held'. A
 // NORMALISER AT LOAD, not a migration: nothing is written; the file keeps its bytes until its next write
@@ -1361,8 +1361,8 @@ app.post('/api/usage/refresh', async (req, res) => {
       // asked — its PASSIVE cache is read through the shell instead (file reads only): the person keeps the reading that cost
       // nothing, and the refusal still answers by name
       let lawSaid = null;
-      const r = await dm.quotaRefresh({ humanGated: true, lawFirst: () => _firstLook(hosts.readRemoteOAuth(hid, { by: pressOfReq(req) })).catch((e) => { if (e && e.code === 'long-lived') lawSaid = e; throw e; }) })
-        .catch(async (e) => { if (!lawSaid || e !== lawSaid) throw e; return { passive: await hosts.readRemotePassiveUsage(hid, { by: pressOfReq(req) }).catch(() => null), refused: 'long-lived' }; });
+      const asked = Date.now(), r = await dm.quotaRefresh({ humanGated: true, lawFirst: () => _firstLook(hosts.readRemoteOAuth(hid, { by: pressOfReq(req) })).catch((e) => { if (e && e.code === 'long-lived') lawSaid = e; throw e; }) })
+        .catch(async (e) => { if (!lawSaid || e !== lawSaid) throw e; return { ...(await hosts.readRemotePassiveUsage(hid, { by: pressOfReq(req) }).catch(() => null)), refused: 'long-lived' }; });
       // B-0f13 read path: the reply carries the host's PASSIVE statusline
       // cache (files the remote vibespace-usage hook wrote — zero vendor
       // calls). Merge fetchedAt-GUARDED into the server-side per-host cache:
@@ -1373,26 +1373,19 @@ app.post('/api/usage/refresh', async (req, res) => {
       if (r?.passive) {
         try {
           fs.mkdirSync(USAGE_CACHE_DIR, { recursive: true });
-          // B-8119: THOSE FILES ARE STAMPED BY THAT MACHINE'S CLOCK. A time ahead of this one says it runs fast: it is asked its time, and what it
-          // is ahead by is taken off every stamp. Held to now alone, the same old figure would be new at each press. A machine once found fast is
-          // asked each time. A file still ahead then (the clock was set right behind it, or does not say) is left out: nobody knows when it was heard
-          const early = (j) => quotaModel.latestInstant(j) > Date.now() + CLOCK_SLACK_MS;
-          let lead = 0;
-          if (_fastClocks.has(hid) || Object.values(r.passive).some(early)) {
-            lead = await hosts.clockAhead(hid, { by: pressOfReq(req) }).then((ms) => Math.max(0, ms), () => 0);
-            if (lead > CLOCK_SLACK_MS) _fastClocks.add(hid); else lead = 0;
-          }
+          // B-8119: THOSE FILES ARE STAMPED BY THAT MACHINE'S CLOCK, and its time came with them (`ts`; an older agent sends none): what it is ahead
+          // or behind by is taken off every time. Not «no later than now» alone: the same old figure would be new at each press
+          const now = Date.now(), lead = quotaModel.clockLead(r.ts, { asked, now });
           for (const [k, raw] of Object.entries(r.passive)) {
             if (!raw?.fetchedAt) continue;
-            const moved = lead ? quotaModel.reclocked(raw, { by: -lead }) : raw;
-            if (early(moved)) { if (!_earlySaid.has(hid)) { _earlySaid.add(hid); console.warn(`[usage] ${hid}: its usage file is dated ahead of this clock and the machine's own time does not explain it — left out until it is not`); } continue; }
-            const j = quotaModel.reclocked(moved, { over: Date.now() });
+            const j = quotaModel.onThisClock(raw, { lead, now });
+            if (!j) { if (!_aheadSaid.has(hid)) { _aheadSaid.add(hid); console.warn(`[usage] ${hid}: its usage file is dated ahead of this clock and that machine's own time does not explain it — left out until it is not`); } continue; }
             const fname = k === '__global__'
               ? 'host-' + hid.replace(/[^\w-]/g, '_') + '.json'
               : /^sub-[\w-]{1,40}$/.test(k) ? `host-${hid.replace(/[^\w-]/g, '_')}-${k}.json` : null;
             if (!fname) continue;
             const hkey = fname.slice(0, -5);
-            let prev = quotaModel.reclocked(usageWrite.readCacheObject(USAGE_CACHE_DIR, hkey), { over: Date.now(), to: j.fetchedAt - 1 }), kept = null;   // a time ahead in the row is no word
+            let prev = quotaModel.reclocked(usageWrite.readCacheObject(USAGE_CACHE_DIR, hkey), { over: now, to: j.fetchedAt - 1 }), kept = null;   // (a time ahead in the row is no word: usage-cache-write.js)
             if (prev?.fetchedAt && prev.fetchedAt >= j.fetchedAt) continue;
             // B-168d: that machine's tool stamps each window with the time it was heard, and its file can hold several. Each time is a
             // write of its own, the oldest first, so a window goes over an older one alone and keeps its time (the write path's merge); at most
