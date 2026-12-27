@@ -1,5 +1,5 @@
 'use strict';
-// PURE: THE CUT A REWIND MAKES (B-437e, design-harness-features §3.2 tier one) — the only part of the rewind the
+// PURE: THE CUT A REWIND MAKES (B-437e, design-harness-features §3.2 tier one), and WHOM A COMPACTION LEFT BEHIND (row B-16b9) — the only part of the rewind the
 // normalizer needs, kept apart from the door (src/rewind-door.js: the verdict, the plan, the answer table) so the
 // device agent, which bundles the normalizer, carries these few lines and not the door (test-architecture §107).
 // Imports only the PURE rule of who wrote a card (src/assistant-note.js), which the normalizer carries too; touches no I/O.
@@ -42,6 +42,39 @@ function ofNoRecord(m) {
  *  and a pass's row of one, which holds no words (src/history-pass.js). By its words only where the record says that nobody typed it, as the stream's may say and no more: the same
  *  words with no such mark may be a person's, pasted in a terminal, and a rewind takes a message of the person's (主开发 r16613) */
 const isSummary = (m) => !!m && m.role === 'user' && !m.typed && (m.summary === true || (m.synthetic === true && personRow({ ...m, synthetic: false }).why === 'compact'));
+
+/** WHOM A COMPACTION LEFT BEHIND (row B-16b9; 主开发 r18529). Behind a compaction the program holds what it carried over and what was said since; a rewind to a message it does not hold
+ *  is refused by it (`target_not_found`, measured: isSummary), and asked about that message's files it says no as well. So the hub knows it before (`compacted` on the card, src/message-manager.js
+ *  compactAway) and says no by name (src/rewind-door.js `compacted-away`). HELD ARE: the records written behind the boundary, the second places of older ones among them; and whom the boundary NAMES
+ *  as kept: in files of today those are named and not written again (seen by 主开发 on real files, kinds alone). MEASURED (主开发 r18559: Claude Code 2.1.358, made-up files, offline): above the last
+ *  compaction a message is taken if, and only if, the LAST boundary names that very message. A name in an earlier one counts for nothing, nor does it that its answer is named; the files go by the same names */
+/** a compaction's boundary of the conversation itself (a helper's own is none of it), said as it happens (not one the stream repeats: `historical`) */
+const isBoundary = (r) => !!r && r.type === 'system' && r.subtype === 'compact_boundary' && !r.isSidechain && !r.parent_tool_use_id && r.historical !== true;
+/** a boundary, as the file or the stream spells it → the ids of the records it carried over. It names each (`preservedMessages`), or an older program's the first and the last of a stretch
+ *  (`preservedSegment`), which is read off the cards. null: a stretch whose first record no card wears: whom it kept is not known, and nobody is said to be gone */
+function carriedOver(boundary, cards = []) {
+  const meta = boundary.compactMetadata || boundary.compact_metadata || {}, p = meta.preservedMessages || meta.preserved_messages, s = meta.preservedSegment || meta.preserved_segment, out = new Set();
+  const named = p ? [p.uuids, p.allUuids, p.all_uuids].filter(Array.isArray).flat() : [];
+  if (named.length || !s) { for (const id of named) if (typeof id === 'string') out.add(id); return out; }
+  const head = s.headUuid || s.head_uuid, tail = s.tailUuid || s.tail_uuid, from = cards.findIndex((m) => !!m && !!m.uuid && m.uuid === head);
+  if (from < 0) return null;
+  let to = cards.length - 1; while (to > from && !(cards[to] && cards[to].uuid === tail)) to--;
+  for (const m of to > from ? cards.slice(from, to + 1) : cards.slice(from)) if (m && m.uuid) out.add(m.uuid);
+  return out;
+}
+/** WHAT A LOAD's RECORDS SAY OF THE LAST COMPACTION AMONG THEM → { border: its own id, met: the ids of all of them, held (null: whom it kept is not known) }, or null: there is none. `again` = the records whose second place behind it
+ *  the list passed over (src/read-once.js listFacts). Held is, too, a card whose record stands nowhere above it: the program was handed that message, and the file has no line of it yet */
+function heldBehind(records, cards, again = null) {
+  let at = (records || []).length - 1; while (at >= 0 && !isBoundary(records[at])) at--;
+  if (at < 0) return null;
+  const border = records[at].uuid || null, met = records.filter(isBoundary).map((r) => r.uuid), held = carriedOver(records[at], cards);
+  if (!held) return { border, met, held };
+  const above = new Set();
+  records.forEach((r, i) => { if (r && r.type !== 'assistant' && typeof r.uuid === 'string') (i < at ? above : held).add(r.uuid); });
+  for (const m of cards) if (m && m.role === 'user' && m.uuid && !above.has(m.uuid)) held.add(m.uuid);
+  for (const id of again || []) held.add(id);
+  return { border, met, held };
+}
 
 /** THE ORDER THINGS WERE SAID IN (主开发 r16307), OF THE LIST THAT IS DRAWN. A list that begins inside a stretch its file holds twice has the part from above its begin (`saidAbove`,
  *  src/message-window.js) behind what was written later: here those come first, by their own times. Every other list is its own order, handed back itself.
@@ -291,6 +324,6 @@ class Chain {
   }
 }
 
-module.exports = { REWIND_REQUEST_PREFIX, REWIND_FILES_PREFIX, REWIND_LIFE_MS, isPersonPrompt, startsATurn, ofNoRecord, inSaidOrder, isSummary, wasRead, cutOf, withPress, pressesAmong, Chain, chainRow, rowOfChain, saysNoLeaf };
+module.exports = { REWIND_REQUEST_PREFIX, REWIND_FILES_PREFIX, REWIND_LIFE_MS, isPersonPrompt, startsATurn, ofNoRecord, inSaidOrder, isSummary, isBoundary, carriedOver, heldBehind, wasRead, cutOf, withPress, pressesAmong, Chain, chainRow, rowOfChain, saysNoLeaf };
 module.exports.lastSeenIdOf = lastSeenIdOf;
 module.exports.newestShown = newestShown;

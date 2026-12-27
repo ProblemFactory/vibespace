@@ -14,7 +14,7 @@
  */
 
 const { rewoundByRecord, applyRewound, rewoundOp } = require('./rewind-ops.js');
-const { cutOf, withPress, pressesAmong, isPersonPrompt, Chain, rowOfChain, saysNoLeaf, REWIND_REQUEST_PREFIX, REWIND_FILES_PREFIX } = require('./rewind-cut.js'); // B-437e: the person's rewind, in record order (the cut only — the device bundles this file)
+const { cutOf, withPress, pressesAmong, isPersonPrompt, isSummary, isBoundary, carriedOver, Chain, rowOfChain, saysNoLeaf, REWIND_REQUEST_PREFIX, REWIND_FILES_PREFIX } = require('./rewind-cut.js'); // B-437e: the person's rewind, in record order (the cut only — the device bundles this file)
 const { workflowNameFromAck, shortWorkflowName } = require('./workflow-name.js');
 const { markRefusal, refusalBy } = require('./model-refusal.js'); // B-e243: the vendor refused the conversation's model — the card's mark
 const { drawnSidesOfBase64 } = require('./image-attach-rule.js'); // PURE (row B-f15b): the sides a lifted picture is drawn with
@@ -1306,6 +1306,20 @@ class MessageManager extends MessageWindow {
     if (emit) this._emit({ op: 'edit', id: m.id, fields: { uuid } });
   }
 
+  /** A COMPACTION LEFT MESSAGES BEHIND (row B-16b9): of those the program has read, each that is not in `held` says so (`compacted`), in the list and among the rows of the cards that left it; no rewind goes
+   *  there (src/rewind-door.js). One that waits unread (afloat), or has no record's id yet, is not judged: the program reads it behind the boundary (the id is said as the wrapper hands the message over,
+   *  data/bin/chat-wrapper.js submitUser, on the road the boundary comes by). `border` = the boundary's own id, `met` = those of all that a load met: one heard again (the stream's copy of one the file had, the
+   *  late lines of a bridge that stood still) judges nobody, for messages were said since. A page's converter is told of none: a page's card is the list's own, or a row's (src/server/card-lines.js asHeld) */
+  compactAway({ border, met = [], held }) {
+    const was = this._border ? this._border.met : [];
+    if (border && was.includes(border)) return;
+    this._border = { met: [...was, ...met, border] };
+    if (!held) return;   // whom it kept is not known: nobody is said to be gone, and it is one that was met
+    const live = new Set(this._afloat);
+    for (const m of this.messages) if (m && m.role === 'user' && m.uuid && !held.has(m.uuid) && !live.has(m) && !isSummary(m)) m.compacted = true;
+    if (this._leftRows) this._leftRows.compactAway(held);
+  }
+
   /** r15689: when each rewind was pressed ⇒ kb-file-structure «A CARD AND A REWIND, IN THE ORDER THEY CAME»: from the manager a rebuild replaces… */
   takePresses(from) { if (from && from._rewindPresses) this._rewindPresses = from._rewindPresses; }
   /** …and from the records of this conversion, before the first is drawn (rewind-cut.js pressesAmong); the moments are dropped at its end. → the cuts to come */
@@ -1966,6 +1980,7 @@ class MessageManager extends MessageWindow {
       }
       if (unknown) this._noteUnknownRecord('system', raw.subtype, raw, emit); // 2.369.119: a card, not a breadcrumb
     }
+    if (emit && isBoundary(raw)) this.compactAway({ border: raw.uuid || null, held: carriedOver(raw, this.messages) });   // live alone: a load says it at its end (src/normalizers.js rebuildHistory)
     // A LATE ALLOW THAT DID NOT RUN (2.1.328, B-9ff2's remainder): the card the person pressed says so — after the breadcrumb, so a copy
     // that unlists the subtype still leaves its trace; before the task path, which this record's call id would otherwise enter
     if (raw.subtype === 'late_allow_not_run') { this._processLateAllowNotRun(raw, emit); return; }

@@ -195,6 +195,8 @@ function laws(D) {
     ['the auto-resume continue', MSG_ROW, { ...m[2], originKind: 'auto-resume' }, idle, 'not-a-point'],
     ['an earlier member of a batch the CLI ran as one record', MSG_ROW, { ...m[2], batchOf: 'U-z' }, idle, 'not-a-point'],
     ['taken back beats not-a-point', MSG_ROW, { ...m[1], rewound: 'rollback' }, idle, 'already-rewound'],
+    ['one that a compaction left behind, whatever the conversation does', MSG_ROW, { ...m[2], compacted: true }, { live: true, turnRunning: true, compacting: true }, 'compacted-away'],
+    ['one taken back before it', MSG_ROW, { ...m[2], compacted: true, rewound: 'rollback' }, idle, 'already-rewound'],
     ['no uuid beats stopped', MSG_ROW, { ...m[2], uuid: null }, { live: false }, 'no-target-id'],
     ['a running turn beats a compaction', MSG_ROW, m[2], { live: true, turnRunning: true, compacting: true, queued: 1 }, 'turn-running'],
     ['a compaction beats the queue', MSG_ROW, m[2], { live: true, compacting: true, queued: 1 }, 'compacting'],
@@ -1098,11 +1100,11 @@ say('— §9 the page\'s door');
   if (!said[0] || !/changed meanwhile/.test(said[0][0])) bad.push('view:cli-refusal-said');
   // EVERY reason, its OWN words (a fallback line is not words)
   const WORDS = {
-    'not-offered': /cannot be rewound/, 'not-a-point': /cannot be rewound/, 'already-rewound': /cannot be rewound/, 'no-target-id': /does not know this message by an id/,
+    'not-offered': /cannot be rewound/, 'not-a-point': /cannot be rewound/, 'already-rewound': /cannot be rewound/, 'compacted-away': /^The conversation was compacted after this message, so the agent no longer has it\. It cannot be rewound to\.$/, 'no-target-id': /does not know this message by an id/,
     'target-not-found': /changed meanwhile/, stopped: /Resume this conversation first/, 'turn-running': /Stop the current answer first/, queued: /waiting in the queue/,
-    compacting: /being compacted/, pending: /already on its way/, 'pending-long': /no answer for over a minute — wait for it, or terminate this conversation and resume it, then rewind\.$/, rebuilding: /still loading/, 'page-behind': /not shown the newest messages/,
+    compacting: /being compacted\. When it is done, most messages before it can no longer be rewound to\.$/, pending: /already on its way/, 'pending-long': /no answer for over a minute — wait for it, or terminate this conversation and resume it, then rewind\.$/, rebuilding: /still loading/, 'page-behind': /not shown the newest messages/,
     commands_queued: /waiting in the queue/, prompt_pending: /Answer what the agent is asking/, turn_running: /Stop the current answer first/,
-    target_not_found: /changed meanwhile/, stale_target: /changed meanwhile/, unseen_later_turn: /changed meanwhile/, state_changed: /changed meanwhile/,
+    target_not_found: /^The agent does not have this message, so the conversation was not rewound\.$/, stale_target: /changed meanwhile/, unseen_later_turn: /changed meanwhile/, state_changed: /changed meanwhile/,
     poll_tool_result_target: /cannot be rewound/, target_splits_tool_call: /cannot be rewound/, delivered_poll_events_in_range: /cannot be rewound/,
     persist_failed: /did not go through/, expired: /did not go through/, usage_limited: /usage limit/, 'cli-error': /refused the rewind: the CLI words/, 'no-answer': /did not go through/,
     'not-the-person': /Only you can rewind/, 'changed-since': /changed while you decided/,

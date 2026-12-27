@@ -232,17 +232,19 @@ const timeOf = (rec) => (rec && typeof rec.timestamp === 'string' ? rec.timestam
 
 /** WHAT A LIST THAT PASSES PLACES OVER SAYS OF ITSELF, on the array it hands on (`kept` = `records` less `other`) and nowhere else: a page of it, or a copy, says nothing.
  *  `shut` = the card before the newest of them (src/message-manager.js _passedOver) · `behind` = a record → what was passed over right before it: { tip: the last of those records, turn: the last of them that is a part of a turn }, by their ids, and `rows`: those records; `end` = the
- *  same of what was passed over behind the last record (nothing: null) · `above` = the ids of those said before the list's first one (`fromAbove`; none: null).
+ *  same of what was passed over behind the last record (nothing: null) · `again` = the ids of those passed over behind the last compaction: the program holds them there (src/rewind-cut.js heldBehind) · `above` = the ids of those said before the list's first one (`fromAbove`; none: null).
  *  `whole` = the list begins at the file's first byte: nothing lies above it, whatever a clock that was set back says · `apart` = the first answer of each row that the
  *  output ring alone has, laid behind a record of the file (src/session-store.js): it is another message than the answer above it, which is closed, or its words would be written over */
 const FACTS = Symbol('read-once');
 function listFacts(records, other, { whole = false, apart = null } = {}) {
   const kept = [], behind = new Map();
-  let gap = null;
+  let gap = null, again = [];
   for (const r of records) {
     const id = idOf(r);
+    if (ofCompaction(r) && r.type === 'system') again = [];
     if (other.has(r)) {
       if (!id) continue;   // a row with no id goes with the record it stands behind
+      again.push(id);
       gap = gap || { tip: null, turn: null, rows: [] };
       gap.tip = id; gap.rows.push(r);
       if (r.type === 'user' || r.type === 'assistant') gap.turn = id;
@@ -251,7 +253,7 @@ function listFacts(records, other, { whole = false, apart = null } = {}) {
     kept.push(r);
     if (gap) { behind.set(r, gap); gap = null; }
   }
-  Object.defineProperty(kept, FACTS, { value: { shut: null, behind, end: gap, above: whole ? null : fromAbove(records, other), apart } });
+  Object.defineProperty(kept, FACTS, { value: { shut: null, behind, end: gap, again, above: whole ? null : fromAbove(records, other), apart } });
   return kept;
 }
 /** a compaction's own two lines: its boundary, and the summary the program goes on with */

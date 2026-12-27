@@ -25,7 +25,7 @@ const { REWOUND_KINDS } = require('./rewind-ops.js');
 const { anchorable } = require('./history-at.js');
 
 const ROLES = Object.freeze([undefined, 'user', 'assistant', 'tool', 'system']);
-const LED = 1, UUID = 2, ODD = 4, BATCH = 8, CUT_NOTICE = 16, NOTICE = 32, ORIGIN = 64, SYNTHETIC = 128, MID_TURN = 256, NO_OPENER = 512, NEVER_RAN = 1024, OWED = 2048, SUMMARY = 4096, TYPED = 8192, SAID = 16384, BEFORE = 32768, UNSURE = 65536;
+const LED = 1, UUID = 2, ODD = 4, BATCH = 8, CUT_NOTICE = 16, NOTICE = 32, ORIGIN = 64, SYNTHETIC = 128, MID_TURN = 256, NO_OPENER = 512, NEVER_RAN = 1024, OWED = 2048, SUMMARY = 4096, TYPED = 8192, SAID = 16384, BEFORE = 32768, UNSURE = 65536, COMPACTED = 131072;
 const NOT_THEIRS = CUT_NOTICE | NOTICE | ORIGIN | SYNTHETIC | NEVER_RAN;   // of a user row: no words of the person's that the agent has read
 const COLUMNS = Object.freeze([['idAt', Uint32Array], ['idLen', Uint16Array], ['idHash', Uint32Array], ['u0', Uint32Array], ['u1', Uint32Array], ['u2', Uint32Array], ['u3', Uint32Array],
   ['lines', Int32Array], ['ats', Float64Array], ['roles', Uint8Array], ['flags', Uint32Array], ['marks', Uint8Array]]);   // flags: thirty-two bits since the seventeenth fact
@@ -75,6 +75,7 @@ class Row {
   get summary() { return (this._f & SUMMARY) !== 0; }   // a compaction's summary (src/rewind-cut.js isSummary): asked while the card had its words
   get typed() { return (this._f & TYPED) !== 0; }
   get beforeClear() { return (this._f & BEFORE) !== 0; }   // it stood above the line of a chat that was cleared (row B-8656): another conversation's, no point of this one
+  get compacted() { return (this._f & COMPACTED) !== 0; }   // a compaction left it behind (src/message-manager.js compactAway)
   get batchOf() { return this._f & BATCH ? this._r.side.get(this._r.idAt[this._i]).batchOf : null; }
   get startsTurn() { return this._f & NO_OPENER ? false : undefined; }   // read by those readers; written on a companion line, on a page's pictures and on what a line in the terminal's shell said (message-manager)
   get queueState() { return this._f & NEVER_RAN ? 'removed' : this._f & UNSURE ? 'unconfirmed' : null; }   // `unconfirmed`: nobody knows whether it arrived (B-4f35): never the newest one that the agent has read
@@ -129,6 +130,7 @@ class HistoryRows {
     const unsure = card.queueState === 'unconfirmed'; if (unsure) f |= UNSURE;
     if (isSummary(card)) f |= SUMMARY;
     if (card.typed) f |= TYPED;
+    if (card.compacted) f |= COMPACTED;
     if (!unsure && (card.role === 'user' || card.role === 'assistant') && Array.isArray(card.content) && card.content.some((b) => b && b.type === 'text' && typeof b.text === 'string' && /\S/.test(b.text))) f |= SAID;
     if (card.beforeClear === true) f |= BEFORE;
     if (owed) f |= OWED;
@@ -211,10 +213,11 @@ class HistoryRows {
   settle(i, card, line = null) {
     const id = this._idOf(card);
     if (this.written !== this.n || !id || !ROLES.includes(card.role) || !(i >= 0 && i < this.n) || !(this.flags[i] & OWED)) return false;
-    const at = this.idOf(i) === card.id ? this.idAt[i] : this._write(id), had = this.marks[i], known = this.lines[i];
+    const at = this.idOf(i) === card.id ? this.idAt[i] : this._write(id), had = this.marks[i], known = this.lines[i], left = this.flags[i] & COMPACTED;
     this.side.delete(this.idAt[i]);
     this._put(i, at, id, card, Number.isInteger(line) ? line : Number.isInteger(card.srcLine) ? card.srcLine : known, false);
     if (had) this.marks[i] = had; else if (this.marks[i]) this.struck++;
+    this.flags[i] |= left;   // a compaction came while it was owed: the row alone was told
     return true;
   }
 
@@ -275,6 +278,10 @@ class HistoryRows {
     }
     if (last >= 0) out.last = new Row(this, last);
     return out;
+  }
+  /** a compaction came: of the messages to the agent among these rows, each that is not in `held` is behind it (src/message-manager.js compactAway, the same over the list) */
+  compactAway(held) {
+    for (const m = new Row(this, 0); m._i < this.n; m._i++) if (ROLES[this.roles[m._i]] === 'user' && this.flags[m._i] & UUID && !held.has(m.uuid) && !isSummary(m)) this.flags[m._i] |= COMPACTED;
   }
   /** the newest message to the agent that left and that it has read (src/rewind-cut.js lastSeenIdOf), its place: a list may hold none, one long turn alone. -1: none */
   newestReadAt() {

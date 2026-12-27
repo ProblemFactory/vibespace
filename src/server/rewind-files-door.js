@@ -213,6 +213,8 @@ async function pressFiles({ session, msgId, by, choice, drawn = null, lastSeenUu
     const c = requestRewind({ session, msgId, lastSeenUuid, shownTo, by, dryRun: true, now: Date.now() });
     if (!c.ok) return { ...c, step: 'conversation' };   // r2245 (10): the CONVERSATION's refusal — the page says it in tier one's words
     if (moved(c)) return { ok: false, reason: 'changed-since', cls: REWIND_REFUSALS['changed-since'] || F.FILES_REFUSALS['changed-since'], step: 'conversation' };
+  } else {   // «files» alone: the same verdict, before the program is asked for anything (it is asked once more behind the judge)
+    const first = F.filesVerdict(f.row, f.msg, rewindStateOf(session), 'conversation'); if (!first.ok) return first;
   }
   const mark = { id: null, at: Date.now(), files: true, put: true };   // `put` until its line is written: the judge and the copies are this hub's own work (outWhy)
   setFilesOut(session, mark);   // ONE REWIND AT A TIME: from here to the press's answer, every other rewind and the person's send wait

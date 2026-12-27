@@ -478,7 +478,9 @@ console.log('— §4 a card owed stands in its row\'s place; the file\'s line at
   u.rows.stage(u.held.list[0]);
   const waits = u.rows.settle(2, late);
   u.rows.unstage();
+  u.rows.flags[2] |= 131072;   // a compaction came while it was owed (COMPACTED): its row was told, its card was not
   const settled = u.rows.settle(2, late) && u.owed.delete('S:c2'), row = u.held.at(2);
+  ok(settled && row.compacted === true, 'what a compaction said to its row stands after that', [settled, row.compacted]);
   ok(waits === false && settled && u.held.cardAt(2) === null && J([row.id, row.uuid, row.batchOf, row.midTurn, row.queueState, row.srcLine, row.rewound, row.role]) === J([late.id, uuidOf(40), uuidOf(41), true, 'removed', 6, 'superseded', 'user']) && u.rows.struck === 1,
     'a card owed no longer is written anew into its row, all of it; never while staged rows wait', [row.id, row.uuid, row.batchOf, row.midTurn, row.queueState, row.srcLine, row.rewound, u.rows.struck]);
   ok(J(names(u.held)) === J(list.map((m, i) => (i === 2 ? late.id : m.id))) && u.held.find({ id: late.id }) === 2 && !u.rows.settle(2, late) && !u.rows.settle(1, u.cards[1]), 'the rows beside it are as they were; a row that is not owed is never settled', names(u.held));

@@ -153,6 +153,7 @@ const REKEY_HOLDERS = [
   row('mm', '_currentRk', 'cannot', 'the record key of the record being converted: set inside one record\'s conversion only'),
   row('mm', '_currentUuid', 'cannot', 'the uuid of the record being converted'),
   row('mm', '_tipUuid', 'cannot', 'the uuid of the newest record of the conversation, a card or none'),
+  row('mm', '_border', 'cannot', 'the uuids of the compaction boundaries met, which draw no card'),
   row('mm', '_tipTurnUuid', 'cannot', 'the uuid of its newest record of a turn'),
   row('mm', '_currentLine', 'cannot', 'the file line of the record being converted'),
   row('mm', '_currentTs', 'cannot', 'the time of the record being converted'),
@@ -678,11 +679,12 @@ function asHeld(mm, cards, { from = null, ring = null } = {}) {
 const rowDue = (c, from) => !!c && !c.inList && !c.inRows && c.role === 'user' && anchorable(c.uuid) && c.srcLine < from && !/@L\d+/.test(c.id);
 /** …the page's cards that stand in the rows, each a copy. Never a name twice on a page: where another card of it wears the row's, this one keeps the file's, and no press finds it by that */
 function ofRows(mm, cards) {
-  const out = cards.map((c) => (c && !c.inList ? { ...c } : c)), names = new Set(out.map((c) => c && c.id)), rows = mm._leftRows;
-  for (const [c, i] of rows.over(mm.messages).page(out.filter((c) => c && !c.inList)).at) {
+  const out = cards.map((c) => (c && !c.inList ? { ...c } : c)), names = new Set(out.map((c) => c && c.id)), rows = mm._leftRows, held = rows.over(mm.messages);
+  for (const [c, i] of held.page(out.filter((c) => c && !c.inList)).at) {
     const id = rows.idOf(i);
     if (id !== c.id && names.has(id)) continue;
     names.add(id); c.id = id; c.inRows = true; c.rowAt = rows.place(i);
+    if (held.at(i).compacted) c.compacted = true;   // row B-16b9: the row alone says it, for the page was drawn from a part of the file above that compaction
   }
   return out;
 }

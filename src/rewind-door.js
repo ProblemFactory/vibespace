@@ -35,6 +35,7 @@ const REWIND_REFUSALS = Object.freeze({
   'not-offered': 'cannot',     // the harness row has no conversation rewind
   'not-a-point': 'cannot',     // not one of the person's own turn-starting messages (a notice, an agent card, a mid-turn steer, a compaction's summary)
   'already-rewound': 'cannot', // it was taken back already
+  'compacted-away': 'cannot',  // a compaction came after it and did not carry it over: the program holds it no longer (src/rewind-cut.js carriedOver)
   'no-target-id': 'cannot',    // the harness does not know this message by an id we hold (no uuid / no turn id yet)
   'target-not-found': 'moved', // the page's message is not in the conversation the server holds
   'stopped': 'resume',         // the conversation is not running — nothing to send the request to (never auto-started)
@@ -104,6 +105,7 @@ function rewindVerdict(checkpoints, msg, state = {}) {
   if (!hasDoor(checkpoints)) return no('not-offered');
   if (msg && msg.rewound) return no('already-rewound');
   if (!isPoint(msg)) return no('not-a-point');
+  if (msg.compacted) return no('compacted-away');   // before anything that a wait would mend, and before the files door touches one (src/server/rewind-files-door.js asks this first)
   if (!targetIdOf(checkpoints, msg)) return no('no-target-id');
   if (!state.live) return no('stopped');
   if (state.turnRunning) return no('turn-running');

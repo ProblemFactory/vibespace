@@ -129,7 +129,8 @@ export const pressRefusalWords = (reason) => PRESS_REFUSALS()[reason] || null;
 /** …and the conversation's own reasons once the copies stand: the line was not written, nothing was put back */
 const AFTER_KEEP = () => {
   const on = t('The conversation went on before the files were put back, so nothing was put back. Try again when the agent is done.');
-  return { 'turn-running': on, queued: on, compacting: on, 'changed-since': on, stopped: t('The conversation ended before the files were put back, so nothing was put back.') };
+  const shut = t('A compaction began before the files were put back, so nothing was put back.');   // no «try again»: behind it the program holds few of the messages before it (row B-16b9)
+  return { 'turn-running': on, queued: on, compacting: shut, 'compacted-away': shut, 'changed-since': on, stopped: t('The conversation ended before the files were put back, so nothing was put back.') };
 };
 
 /** THE PRESS's OUTCOME for its files step → one sentence (the conversation step's answer is said as tier one says it) */

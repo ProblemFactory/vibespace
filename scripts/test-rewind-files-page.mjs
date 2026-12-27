@@ -94,8 +94,9 @@ console.log('— ① the words');
   const KEY = 'VibeSpace is not connected to this conversation right now, so nothing was sent. Try again in a moment.', NOT = t(KEY);
   const road = [W.filesOutcomeWords({ ok: false, reason: 'not-connected' }), W.filesOutcomeWords({ ok: true, results: { files: { ok: false, reason: 'not-connected', sent: false } }, outcome: { failed: 'files', maybePartial: false } })];
   ok(road.every((x) => x === NOT) && fs.readFileSync(path.join(REPO, 'src/lib/chat-view.js'), 'utf8').includes(`r === 'not-connected' ? t('${KEY}')`), '① NO CONNECTION at the press, or none any more once the copies were made: the sentence of the conversation\'s own press, word for word', road);
-  const went = (reason) => W.filesOutcomeWords({ ok: true, results: { files: { ok: false, reason, sent: false } }, outcome: { failed: 'files', maybePartial: false } }), after = ['turn-running', 'queued', 'compacting', 'stopped', 'changed-since'].map(went);
-  ok(after[0] === t('The conversation went on before the files were put back, so nothing was put back. Try again when the agent is done.') && after[1] === after[0] && after[2] === after[0] && after[4] === after[0]
+  const went = (reason) => W.filesOutcomeWords({ ok: true, results: { files: { ok: false, reason, sent: false } }, outcome: { failed: 'files', maybePartial: false } }), after = ['turn-running', 'queued', 'compacting', 'stopped', 'changed-since', 'compacted-away'].map(went);
+  ok(after[0] === t('The conversation went on before the files were put back, so nothing was put back. Try again when the agent is done.') && after[1] === after[0] && after[4] === after[0]
+    && after[2] === t('A compaction began before the files were put back, so nothing was put back.') && after[5] === after[2]
     && after[3] === t('The conversation ended before the files were put back, so nothing was put back.') && W.pressRefusalWords('stopped') === null,
     '① THE CONVERSATION WENT ON, or ended, while the copies were made: said as it is; before the copies those two are the conversation\'s own refusals', after);
   const W2 = await wordsWith(" 'changed-since': on,", '', 'a turn that ended meanwhile without its words'), w2 = W2.filesOutcomeWords({ ok: true, results: { files: { ok: false, reason: 'changed-since', sent: false } }, outcome: { failed: 'files', maybePartial: false } });

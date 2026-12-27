@@ -1,6 +1,7 @@
 const harnessReg = require('./harnesses');
 const { HARNESSES } = harnessReg;
 const { MessageManager, PEER_RECORDED } = require('./message-manager');
+const { heldBehind } = require('./rewind-cut.js'); // PURE (row B-16b9): whom the last compaction among a load's records left behind
 const { factsOf } = require('./read-once.js'); // PURE (主开发 r16307): does this list hold records of a part above its begin
 const { helperParentOf: helperParentFromTaskRecords } = require('./helper-ask.js'); // PURE (lane S1)
 const { movedToBackground } = require('./conversation-facts.js'); // PURE: the observations of a conversation
@@ -1040,6 +1041,7 @@ function rebuildHistory(session, sessionId, records, { budgetMs, onProgress, rep
       // lane artifacts-by-intent r6: ∪ the asks the For-you store keeps (the same store-rows seam); a stamp the merge gained is persisted
       // …and a list read from its newest part alone knows less of a file than the kept row does (that it was written, its size): joined first (src/server/short-load.js)
       try { if (session._residentStart && session._residentStart.short === true) mm.derivedArtifacts = AF.join(mm.derivedArtifacts || {}, session._artifacts || {}); const was = session._artifacts || {}; session._artifacts = AF.merge(AF.merge(mm.derivedArtifacts || {}, session._artifacts || {}), artifactStoreRows(session, sessionId)); if (artifactPersistSink && AF.stampsGained(was, session._artifacts)) artifactPersistSink(session); settleArtifactCards(mm, session._artifacts); settleArtifactCards(mm, artifactServiceRows(session)); } catch (err) { console.error('[normalizer] deliverable rows not merged:', err.message); }
+      { const last = typeof mm.compactAway === 'function' ? heldBehind(records, mm.messages, (factsOf(records) || {}).again) : null; if (last) mm.compactAway(last); }   // …and which of the messages a compaction left behind (row B-16b9), before one that came meanwhile is fed
       // the persisted task records (2.369.140) — silent, after the history, before the live queue; `since`: heard after these records' ring was read
       // (a shown attach waits a moment between the two), so an end that came in between is not passed by
       const ringAt = require('./session-store').ringReadOf(records);
