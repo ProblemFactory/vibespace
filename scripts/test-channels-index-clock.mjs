@@ -13,8 +13,13 @@
 //   THE BOOT LAW (250 ms) at every start (the ledger done): turn A with the pass, and turn B with the engine's start. Once in a hub's life
 //   (the fresh ledger) turn A is SAID, with its pass: what passes the bound there is named by its figure, never bound. The loop's longest
 //   delay over the landing and the 300 ms after it (a timer's histogram: the engine's first work and the collector with it) is SAID.
-//   RED CONTROLS: a patched copy that reads the whole file in ONE step is red past the bound at the larger size; a patched copy with no yield
-//   between the pass and the loaded word starts the engine in the pass's own turn.
+//   THE STEPS BY COUNT: no step of the read takes more than 1 MiB of the file — a fact of the file's size and the steps, on any machine.
+//   RED CONTROLS: a patched copy that reads the whole file in ONE step is red by its count, and past the bound at the larger size; a patched
+//   copy with no yield between the pass and the loaded word starts the engine in the pass's own turn.
+//   THE CLOCK IS THE TEST MACHINE'S (主开发 r4850, the form of scripts/test-channel-walks-hold.mjs; r18439): the bounds were measured there. On
+//   the hosted runner (its own mark: GITHUB_ACTIONS=true — never a guess from speed) every read still runs, and a leg that judges a TIME prints
+//   its reading and says by name that it is not judged there. A candidate's hosted run read one step of 177 at 51.3 ms against the 50, the
+//   other three reads' longest steps at 9.4, 27.3 and 17.9 ms: that machine's milliseconds. What is no clock is judged everywhere.
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -24,8 +29,19 @@ import { checker } from './lib/check.mjs';
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const ROOT = scratchDir('channels-index-clock');   // MADE here: scratch() only names a path (the kit's first read threw ENOENT at child.mjs)
 const M = mutantCopies('channels-index-clock', REPO);
-const { ok, report } = checker();
+const HOSTED = process.env.GITHUB_ACTIONS === 'true';
+const CLOCKS = { n: 0 };
+const { ok, report } = checker({ log: (l) => console.log(HOSTED && /^\n(?:ALL PASS|\d+ FAILED)/.test(l) ? `${l} · ${CLOCKS.n} leg(s) that judge a clock printed, not judged on the hosted runner (each said above)` : l) });
+/** a leg that judges a TIME: a leg on the box and the test machines; on the hosted runner its words (its reading in them) and the skip */
+function clock(cond, words, detail) {
+  if (!HOSTED) return ok(cond, words, detail);
+  CLOCKS.n++;
+  console.log(`  ⊘ SKIP: ${words} — NOT JUDGED on the hosted runner (GITHUB_ACTIONS=true): this clock is judged where its bound was measured (主开发 r4850, r18439); its reading is printed`);
+  return cond;
+}
 const BOUND_MS = 50, BOOT_MS = 250;
+const PIECE = 1024 * 1024;   // the most one step may read, said here on its own (the store's INDEX_STEP_BYTES is what is judged)
+const stepsOwed = (f) => Math.ceil(f.bytes / PIECE);
 const CHILD = path.join(ROOT, 'child.mjs');
 fs.writeFileSync(CHILD, `import fs from 'node:fs';
 import path from 'node:path';
@@ -104,11 +120,12 @@ try {
       if (f.error) { ok(false, `the read at ${s.tag}, ${said}, gave a reading`, f.error); continue; }
       console.log(`  · ${said}: ${(f.bytes / 1048576).toFixed(1)} MiB read in ${f.steps} steps over ${f.readMs} ms (the longest step ${f.maxStepMs} ms); landed in ${f.landTurns} turns over ${f.landMs} ms — the longest slice ${f.sliceMaxMs} ms, turn A ${f.turnAMs} ms (the registry's pass ${f.passMs} ms), turn B ${f.startMs} ms (the engine's start); the loop's longest delay ${f.loopMaxMs} ms; ${f.rows} rows; entries after the index recorded ${f.recorded} of ${f.after}`);
       ok(f.outcome === 'landed' && (mode === 'again' || f.rows === s.rows), `the index at ${s.tag}, ${said}, LANDED (${f.rows} rows)`, f);
-      ok(f.maxStepMs < BOUND_MS, `THE BOUND at ${s.tag}, ${said}: the longest step of the read ${f.maxStepMs} ms < ${BOUND_MS} ms`, f);
-      ok(f.sliceMaxMs < BOUND_MS && f.turnAMs - f.passMs < BOUND_MS, `THE BOUND at ${s.tag}, ${said}: the longest slice ${f.sliceMaxMs} ms and the store's own part of turn A ${Math.round((f.turnAMs - f.passMs) * 10) / 10} ms < ${BOUND_MS} ms`, f);
+      ok(f.bytes === f.of && f.steps >= stepsOwed(f), `THE STEPS BY COUNT at ${s.tag}, ${said}: ${f.bytes} bytes in ${f.steps} steps — ${stepsOwed(f)} at the least, none over 1 MiB`, f);
+      clock(f.maxStepMs < BOUND_MS, `THE BOUND at ${s.tag}, ${said}: the longest step of the read ${f.maxStepMs} ms < ${BOUND_MS} ms`, f);
+      clock(f.sliceMaxMs < BOUND_MS && f.turnAMs - f.passMs < BOUND_MS, `THE BOUND at ${s.tag}, ${said}: the longest slice ${f.sliceMaxMs} ms and the store's own part of turn A ${Math.round((f.turnAMs - f.passMs) * 10) / 10} ms < ${BOUND_MS} ms`, f);
       ok(f.passSeen && f.split === true && f.startedAtLoaded === 1 && f.started === 1, `THE TWO TURNS at ${s.tag}, ${said}: the registry's pass in turn A, the engine's start one turn later (a turn queued at the pass ran first: ${f.split}; started ${f.started})`, f);
-      ok(f.startMs < BOOT_MS, `THE BOOT LAW at ${s.tag}, ${said}: turn B (the loaded word and the engine's start) ${f.startMs} ms < ${BOOT_MS} ms`, f);
-      if (mode === 'again') ok(f.turnAMs < BOOT_MS, `THE BOOT LAW at ${s.tag}, every start: turn A with the registry's pass ${f.turnAMs} ms < ${BOOT_MS} ms`, f);
+      clock(f.startMs < BOOT_MS, `THE BOOT LAW at ${s.tag}, ${said}: turn B (the loaded word and the engine's start) ${f.startMs} ms < ${BOOT_MS} ms`, f);
+      if (mode === 'again') clock(f.turnAMs < BOOT_MS, `THE BOOT LAW at ${s.tag}, every start: turn A with the registry's pass ${f.turnAMs} ms < ${BOOT_MS} ms`, f);
       else {
         ok(f.recorded === f.after, `at ${s.tag}, ${said}: the landing's pass ran every entry marked after the index (${f.recorded} of ${f.after} recorded)`, f);
         console.log(`  · NAMED, once in a hub's life: turn A at ${s.tag} ${f.turnAMs} ms, of it the registry's pass ${f.passMs} ms${f.turnAMs < BOOT_MS ? ' — under the boot law' : ` — PAST the boot law by ${Math.round((f.turnAMs - BOOT_MS) * 10) / 10} ms`}`);
@@ -119,7 +136,8 @@ try {
   const one = mutantPath(M.write('src/channel-store.js', anchored(fs.readFileSync(REAL, 'utf8'), 'const INDEX_STEP_BYTES = 1024 * 1024;', 'const INDEX_STEP_BYTES = 1024 * 1024 * 1024;', 'the whole file in one step'), 'one-step'));
   const fr = readAt(one, path.join(ROOT, 'red'), SIZES[1].rows, 0, 'store');
   try { fs.rmSync(path.join(ROOT, 'red'), { recursive: true, force: true }); } catch { }
-  ok(!fr.error && fr.steps === 1 && fr.maxStepMs >= BOUND_MS, `RED CONTROL: a copy that reads the whole file in one step — ${fr.steps} step, its longest ${fr.maxStepMs} ms, past the bound`, fr);
+  ok(!fr.error && fr.steps === 1 && fr.steps < stepsOwed(fr), `RED CONTROL: a copy that reads the whole file in one step — ${fr.steps} step where ${stepsOwed(fr)} are owed`, fr);
+  clock(fr.maxStepMs >= BOUND_MS, `RED CONTROL: …and that one step holds the loop ${fr.maxStepMs} ms, past the bound of ${BOUND_MS} ms`, fr);
   // RED CONTROL 2: no yield between turn A and the loaded word — the engine starts in the pass's own turn
   const same = mutantPath(M.write('src/channel-store.js', anchored(fs.readFileSync(REAL, 'utf8'), '        await nextTurn();\n        const sB = performance.now();', '        const sB = performance.now();', 'no yield before the loaded word'), 'one-turn'));
   const fs1 = readAt(same, path.join(ROOT, 'red1'), SIZES[0].rows, SIZES[0].acts, 'fresh');
