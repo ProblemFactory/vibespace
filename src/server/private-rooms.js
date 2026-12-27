@@ -8,23 +8,34 @@
  * THE EARLIER CONVERSATIONS of a chat that was cleared belong to it (`ids`, the newest first): one is read only up to where the window went on without it (it may have been taken up again since, as a conversation of its own), and below the oldest line the newer ones hold, for a program may have taken what was said before along into the new file.
  * READ BY WHOM. The person, by its group (`read`). And the team's own conversations (`pageFor`): the lead each of them, a member its own, which is the message groups' word (src/server/groups-engine.js roomsFor), asked again when the page is read, for a chat's record takes a while.
  * WHAT CANNOT BE READ IS SAID (`unread`): 'machine' = the machine it is on does not answer, 'not-looked' = nobody pressed and that machine's Hub automation holds such looks back (row B-0577), 'no-file' = its record is not there any more, 'unreadable'. What else is at hand, a copy that may be old among it, is shown beside it.
+ * WHAT THE PERSON WRITES THERE (`say`) IS TYPED IN THE CHAT ITSELF, so it is the same whether it was written here or there: the one way a person's words go in (src/server/user-input.js), by that chat's own Enter. Whoever is stopped is started first, by the road
+ * of a reply in For you: what its team lets be started is asked there and nowhere else. Where nothing was typed it is said why, and the words stay with the page.
  */
 const ROOM = require('../private-room.js');
 const { fits } = require('../team-room.js');
 const { clipped } = require('../room-owed.js');
 const { bornHere } = require('./card-lines.js');
 const { OWNER } = require('../channel-groups.js');
+const { WHY } = require('./room-starts.js');
+const { addressableId } = require('../claude-lock-capture.js');
 const { NOT_LOOKED } = require('../transcript-service.js');
 
 const LOOKED_MAX = 3;          // rows of the map read for each turn that is asked for: some of them are commands, which are no talk
 const AT_ONCE = 6;             // …so many of them at a time: over a link one after the other is a wait a person sees
 const PIECE = 400;             // cards of a list asked for at a time
 
+const i18nKey = (s) => s;      // the extraction marker (scripts/i18n-extract.mjs): the page words it with t()
+const NOT_STARTED = i18nKey('{name} was not started, so nothing was sent.'), NOT_STARTED_FOR = i18nKey('{name} was not started, so nothing was sent: {why}');
+const IN_TERMINAL = i18nKey('{name} runs in a terminal: write to it there. Nothing was sent.'), ON_ITS_WAY = i18nKey('This is being sent already.');
 /** a read that brought nothing: did nobody look, or could it not be read? */
 const causeOf = (x) => ([x, x.refused].some((y) => y && (y.readerCause === NOT_LOOKED || y.hostFetchCause === NOT_LOOKED)) ? NOT_LOOKED : 'unreadable');
-/** `aloneAt(ref)` → { id, backend, member, name, since, ids: [[conversation id, until], …] the newest first } | null and `read(…)`: the message groups' (src/server/groups-engine.js), `roomsFor(by)` and `roomPage(…)` too · `sessions()`: the live ones · `placeOf(backend, conversation id)` → { cwd, host } | null, of one that ended */
-function create({ aloneAt, readGroup, roomsFor = null, roomPage = null, transcripts, sessions, placeOf = async () => null, textMax = 16 * 1024, warn = () => {} } = {}) {
-  const liveOf = (backend, cid) => { for (const s of sessions().values()) if (s && (s.backend || 'claude') === backend && (s.backendSessionId || s.claudeSessionId) === cid) return s; return null; };
+const no = (code, error, i18n = null) => ({ ok: false, code, error, ...(i18n ? { i18n } : {}) });
+
+/** `aloneAt(ref)` → { id, backend, member, name, since, archived, ids: [[conversation id, until], …] the newest first } | null and `read(…)`: the message groups' (src/server/groups-engine.js), `roomsFor(by)` and `roomPage(…)` too · `sessions()`: the live ones · `placeOf(backend, conversation id)` → { cwd, host } | null, of one that ended
+ *  · `typeIn()` → the sender of what a person types, `reopen(item, { by })`: the road of a reply in For you */
+function create({ aloneAt, readGroup, roomsFor = null, roomPage = null, transcripts, sessions, placeOf = async () => null, typeIn = () => null, reopen = null, textMax = 16 * 1024, warn = () => {}, now = () => Date.now() } = {}) {
+  // (by the id it may be called by: a copy that has no conversation of its own yet still shows its source's, and is not that one)
+  const theirs = (backend, cid) => [...sessions()].filter(([, s]) => s && !s.isTmuxView && (s.backend || 'claude') === backend && addressableId(s) === cid), liveOf = (backend, cid) => (theirs(backend, cid)[0] || [])[1] || null;
   const failed = (cid, e) => { warn(`[private-room] what was said in ${String(cid).slice(0, 8)} could not be read (${(e && (e.code || e.name)) || 'an error'})`); return { turns: [], first: Infinity, floor: -Infinity, unread: 'unreadable' }; };
   const oldest = (list) => list.reduce((a, x) => { const at = Number(x && x.ts); return at > 0 && at < a ? at : a; }, Infinity);
   const cut = (t) => { const own = clipped(t.text, textMax), said = t.said && clipped(t.said.text, textMax); return { ...t, ...own, said: said ? { ...t.said, ...said } : null }; };
@@ -88,7 +99,26 @@ function create({ aloneAt, readGroup, roomsFor = null, roomPage = null, transcri
     const p = await read({ group: room, before, limit, by: `agent:${by}` }), now = roomsFor(by); if (!now.ok) return now; if (!p || !p.ok || !now.rooms.some((y) => y.id === room)) return p && !p.ok ? p : roomPage({ by, room, before, limit, most });
     const records = fits(p.records.slice(-Math.max(1, limit)), most), less = records.length < p.records.length; return { ok: true, room: x, records, more: p.more || less, next: less ? records[0].at : p.next, ...(p.unread ? { unread: p.unread } : {}) };
   }
-  return { read, pageFor };
+  /** WHAT THE PERSON WRITES IN THE ROOM of `group`. `by`: whose act a start is → { ok, msgId, started?, aside?: it is a command, which is no talk and is not shown there } | a refusal: nothing was typed | null: it is no such room */
+  const going = new Set();       // (the same words pressed again while they wait for a start or for the disk are one message)
+  async function say({ group, text, by = null } = {}) {
+    const room = aloneAt(group), words = typeof text === 'string' ? text.trim() : '', it = room && `${room.id}|${words}`; if (!room) return null;
+    if (!words) return no('bad-request', 'there is nothing to send'); if (room.archived) return no('archived', 'it is archived: nothing was sent'); if (going.has(it)) return no('on-its-way', 'this is being sent already', { key: ON_ITS_WAY });
+    going.add(it); try { return await typed(room, words, by); } finally { going.delete(it); }
+  }
+  async function typed(room, words, by) {
+    const sendUserInput = typeIn(), its = theirs(room.backend, room.member); if (typeof sendUserInput !== 'function') return no('not-ready', 'this server is still starting: nothing was sent, try again in a moment');
+    let [at, s] = its.find(([, x]) => x.mode === 'chat') || its[0] || [null, null], started = false; if (s && s.mode !== 'chat') return no('in-terminal', 'it runs in a terminal, where it is written to: nothing was sent', { key: IN_TERMINAL, params: { name: room.name } });
+    if (!s) {
+      const place = (await placeOf(room.backend, room.member)) || {}, r = reopen ? await reopen({ sessionKey: `${room.backend}:${room.member}`, sessionName: room.name || '', cwd: place.cwd || '', hostId: place.host || undefined }, { by }) : null;
+      if (!r || !r.ok) { const why = String((r && r.why) || 'no conversation can be started here yet'), known = r && WHY[r.code] ? { key: WHY[r.code] } : (r && r.i18n) || null; return no('not-started', `it was not started, so nothing was sent: ${why}`, known ? { key: NOT_STARTED, params: { name: room.name }, then: [known] } : { key: NOT_STARTED_FOR, params: { name: room.name, why: why.slice(0, 300) } }); }
+      at = r.sessionId; started = true;
+    }
+    const msgId = `${now()}-room`, landing = typeof sendUserInput.landing === 'function' ? sendUserInput.landing(at, words, { msgId, door: 'enter' }) : null; if (landing) await landing;   // (a long one is written to a file first)
+    const r = sendUserInput(at, words, { msgId, origin: 'room', door: 'enter' }); if (!r || !r.ok) return { ...no('not-sent', (r && r.error) || 'nothing was sent', (r && r.i18n) || null), ...(started ? { started } : {}) };
+    return { ok: true, msgId: r.msgId || msgId, ...(started ? { started } : {}), ...(ROOM.isTalk(words) ? {} : { aside: true }) };
+  }
+  return { read, pageFor, say };
 }
 
 /** where a chat that ended worked last: by its kept record, else by the hub's list of conversations */

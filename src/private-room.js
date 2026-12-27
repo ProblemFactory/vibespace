@@ -8,6 +8,7 @@
 const { personRow, userNoteOf } = require('./assistant-note.js');
 const { parseReply } = require('./inbox-reply-text.js');
 const { isTextCard } = require('./text-window.js');
+const { localCommandText } = require('./turn-state.js');
 
 const TURNS_MAX = 50;      // turns of the person's a page
 const NEAR = 40, FAR = 200;   // lines of a file read from a turn's end for its last words: first, and once more where none stood there
@@ -18,9 +19,12 @@ const textOf = (m) => (Array.isArray(m.content) ? m.content : []).filter((b) => 
 function typedOn(m) {
   if (!m || m.role !== 'user' || m.rewound) return null;
   const who = personRow(m); if (!who.person || who.why === 'command') return null;
+  if (m.typed && localCommandText(textOf(m))) return null;   // (one typed from here stands in the list as its bare words until the program has written it down as a command)
   const raw = textOf(m), ans = who.why === 'tray-answer' ? parseReply(raw) : null, pictures = (Array.isArray(m.content) ? m.content : []).filter((b) => b && b.type === 'image').length, text = ans ? ans.reply.trim() : raw;
   return text || pictures ? { text, ...(ans && ans.quote ? { quote: ans.quote } : {}), ...(pictures ? { pictures } : {}) } : null;
 }
+/** will it stand in the room, as it is typed now? */
+const isTalk = (text) => !!typedOn({ role: 'user', typed: true, content: [{ type: 'text', text }] });
 /** a card in a person's place that nobody typed: does it end what was open? 'no' (it is passed over), 'words' (it ends the words where there are some), 'stopped', 'yes' */
 function endsBy(why, own = false) { return why === 'note' ? 'words' : why === 'interrupt' ? 'stopped' : ['auto-resume', 'compact', 'attachment'].includes(why) || (why === 'notification' && own) ? 'no' : 'yes'; }
 const endOf = (m) => { if (userNoteOf(m)) return 'words'; if (m.synthetic && m.startsTurn === false) return 'no';   // (the program's line beside a picture, a skill's text)
@@ -76,4 +80,4 @@ function page({ turns, reports, before = Infinity, person, member }) {
   return { records, more: floor > -Infinity, next: floor > -Infinity ? floor : null };
 }
 
-module.exports = { TURNS_MAX, typedOn, turnsOf, wordsIn, stretches, above, looksFor, page };
+module.exports = { TURNS_MAX, typedOn, isTalk, turnsOf, wordsIn, stretches, above, looksFor, page };

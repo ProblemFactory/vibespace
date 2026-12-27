@@ -550,8 +550,8 @@ const ORIGIN_KINDS = Object.freeze({
     }),
   }),
   "the typing path's caller": Object.freeze({
-    why: "who typed a frame into a conversation (the owner's socket, an inbox reply, an agent's dispatch, a group hand-over, a doc or design comment): words its callers hand, never a site",
-    words: Object.freeze(['design-comment', 'dispatch', 'doc-comment', 'group-handover', 'inbox-reply', 'ws']),
+    why: "who typed a frame into a conversation (the owner's socket, an inbox reply, a team's room, an agent's dispatch, a group hand-over, a doc or design comment): words its callers hand, never a site",
+    words: Object.freeze(['design-comment', 'dispatch', 'doc-comment', 'group-handover', 'inbox-reply', 'room', 'ws']),
     assigned: Object.freeze(['src/server/user-input.js']),
     calls: 'sendUserInput',
     parts: Object.freeze({ 'src/server/user-input.js': Object.freeze({ origin: 2 }) }),

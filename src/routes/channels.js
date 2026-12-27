@@ -1676,14 +1676,15 @@ function wakeGuards(b) {
   if (!authOn()) mayWake = ge && typeof ge.pacerFor === 'function' ? ge.pacerFor(OWNER) : () => ({ reason: 'the wake pace is not available on this instance — turn on sign-in, or retry once agent groups are available', why: 'no-pacer' });
   return { consent: ownerConsent(b), mayWake };
 }
+const SAID_NOT = new Set(['not-started', 'not-sent', 'in-terminal', 'on-its-way', 'not-ready']);   // row B-5418: what the person wrote to one member of a team was not typed in its chat (src/server/private-rooms.js say)
 function groupReply(res, r) {
   if (r && r.ok) return res.json(r);
   const code = (r && r.code) || 'error';
   if (code === 'page-unreadable') return res.status(503).json({ error: (r && r.error) || 'refused', code });   // 主开发 r7157: a group log not read, by name (the window says its sentence)
-  const status = code === 'store-blocked' ? 503 : code === 'not-found' || code === 'unreachable' ? 404 : code === 'not-allowed' || code === 'not-member' ? 403 : code === 'archived' || code === 'pair-group' || code === 'wake-count-mismatch' ? 409 : 400;   // B-f276: the agent groups paused, by name
+  const status = code === 'store-blocked' ? 503 : code === 'not-found' || code === 'unreachable' ? 404 : code === 'not-allowed' || code === 'not-member' ? 403 : code === 'archived' || code === 'pair-group' || code === 'wake-count-mismatch' || SAID_NOT.has(code) ? 409 : 400;   // B-f276: the agent groups paused, by name
   // r3: a wake-count-mismatch carries the group view the server counted
   // against, so the panel repaints before its next click
-  return res.status(status).json({ error: (r && r.error) || 'refused', code, ...(r && Number.isFinite(r.wakes) ? { wakes: r.wakes } : {}), ...(r && r.group && (code === 'wake-count-mismatch' || code === 'unknown-mention' || code === 'ambiguous-mention') ? { group: r.group } : {}), ...(r && (code === 'unknown-mention' || code === 'ambiguous-mention') ? { token: r.token || '', candidates: r.candidates || [] } : {}) });
+  return res.status(status).json({ error: (r && r.error) || 'refused', code, ...(r && r.i18n && SAID_NOT.has(code) ? { i18n: r.i18n } : {}), ...(r && r.started ? { started: true } : {}), ...(r && Number.isFinite(r.wakes) ? { wakes: r.wakes } : {}), ...(r && r.group && (code === 'wake-count-mismatch' || code === 'unknown-mention' || code === 'ambiguous-mention') ? { group: r.group } : {}), ...(r && (code === 'unknown-mention' || code === 'ambiguous-mention') ? { token: r.token || '', candidates: r.candidates || [] } : {}) });
 }
 router.get('/api/channel-groups', (req, res) => {
   try { forHost(req); const ge = groupsEngine(); res.json({ groups: ge.list(), alone: ge.aloneList() }); } catch (e) { fail(res, e); }   // `alone`: where each member of a team reports to the person alone (row B-5418)
@@ -1721,7 +1722,7 @@ router.post('/api/channel-groups/:id/:verb', async (req, res) => {
     const group = req.params.id;
     let r;
     switch (req.params.verb) {
-      case 'post': r = await ge.post({ group, from: OWNER, pressed: press, text: b.text, wake: b.wake === true, consent: ownerConsent(b), mayWake: ownerPacer(ge), mentions: Array.isArray(b.mentions) ? b.mentions.slice(0, 64) : [] }); break;   // B-ff04: the @-picker's places, by id   // the owner's own words go DIRECTLY (§22.5), never through the outbox
+      case 'post': r = (press && ctx.getPrivateRooms ? await ctx.getPrivateRooms().say({ group, text: b.text, by: pressOfReq(req) }) : null) || await ge.post({ group, from: OWNER, pressed: press, text: b.text, wake: b.wake === true, consent: ownerConsent(b), mayWake: ownerPacer(ge), mentions: Array.isArray(b.mentions) ? b.mentions.slice(0, 64) : [] }); break;   // B-ff04: the @-picker's places, by id   // the owner's own words go DIRECTLY (§22.5), never through the outbox
       case 'invite': r = await ge.invite({ by: OWNER, group, pressed: press, members: Array.isArray(b.members) ? b.members.map(String) : [], context: b.context || '', quiet: b.quiet === true, consent: ownerConsent(b), mayWake: ownerPacer(ge) }); break;
       case 'kick': r = await ge.kick({ by: OWNER, group, member: b.member }); break;
       case 'rename': r = await ge.rename({ by: OWNER, group, name: b.name }); break;

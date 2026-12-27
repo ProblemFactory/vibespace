@@ -74,6 +74,7 @@ const ASKERS = Object.freeze({
   ws: 'box',                 // the page's composer, and «Send again» (src/server/undelivered-door.js: told too, its old bubble takes a press again)
   'inbox-reply': 'box',      // a reply typed in the For you tray: its item stays answered, as with a message a wrapper gives back
   'design-comment': 'box', 'doc-comment': 'box',
+  room: 'box',               // what the person writes to one member of a team where the team talks (row B-5418, src/server/private-rooms.js): the chat is where it was typed
   dispatch: 'the brief is not sent either, and what its compaction held is given back (src/server/worker-dispatch.js)',
   'group-handover': 'the group messages wait for the next turn, as before the press (src/server/stash-handover.js)',
 });
