@@ -62,6 +62,13 @@ import { mutantCopies } from './mutant-copy.mjs';   // lane browser-login: ⑫'s
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
+// 主开发 r18421: A FOLDER OF THIS SUITE GOES ONCE NOTHING IS OWED TO IT ANY MORE. The audit's lines are written by the store writer's
+// own thread (B-574d), after the act that asked for them came back: a removal beside such a write met a folder that was filled again
+// (ENOTEMPTY, at ⑫'s end), and a line landing after the removal makes the folder anew. What is owed to a file under `root` is written
+// first (the writer's own synchronous flush, a stop's), then the folder goes, once: a removal that fails is a red, never tried again
+const storeWriter = () => require(path.join(REPO, 'src/store-writer.js')).storeWriter();
+const owedUnder = (root) => storeWriter().stats().map((s) => s.file).filter((f) => f.startsWith(root + path.sep) && storeWriter().pending(f));
+const endAndRemove = (root) => { for (let i = 0, owed; i < 64 && (owed = owedUnder(root)).length; i++) storeWriter().flushSync(owed); fs.rmSync(root, { recursive: true, force: true }); };
 const acorn = require('acorn');
 let pass = 0, fail = 0;
 const ok = (c, n, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (e ? '\n    ' + String(typeof e === 'string' ? e : JSON.stringify(e)).slice(0, 700) : '')); } };
@@ -356,7 +363,7 @@ console.log('⑥ THE REAL STORES across the states');
   const r4 = reads();
   ok(r4.mnt === KF.VAULT_LOCKED && r4.app === KF.VAULT_LOCKED && eng.state() === 'locked', 'a RESTART (a new engine) ⇒ locked again: nothing opens until a person unlocks', r4);
   eng.close();
-  fs.rmSync(ROOT, { recursive: true, force: true });
+  endAndRemove(ROOT);
 }
 
 console.log('⑦ THE AUTOMATION KEYS (design q-046) — a key\'s value never reaches an agent; everything stops while the vault is locked');
@@ -404,7 +411,7 @@ console.log('⑦ THE AUTOMATION KEYS (design q-046) — a key\'s value never rea
   const again = await e.use({ caller, verb: 'conversations.rename', args: { name: 'x' } });
   ok(gateOf(ok1.ok) && locked.code === 'vault_locked' && restarted.code === 'vault_locked' && v.state() === 'unlocked' && verdictOf(again.ok), 'granted ⇒ runs · LOCKED ⇒ vault_locked · a RESTART (a new engine) ⇒ locked, vault_locked · the person\'s unlock ⇒ it runs again (no key value was ever needed)', { ok1: ok1.ok, locked: locked.code, restarted: restarted.code, again: again.ok || again.code });
   v.close();
-  fs.rmSync(ROOT, { recursive: true, force: true });
+  endAndRemove(ROOT);
 }
 
 console.log('⑧ THE NAMED EXCEPTION — the per-instance relay token (design q-051, the owner\'s decision 2026-10-20)');
@@ -926,7 +933,7 @@ console.log('⑨ THE USE LAW (lane vault-use-law — design q-043 D1 「用途�
     eng8.secretDrop(UN); eng8.secretDrop(SE);
   }
   eng8.close();
-  fs.rmSync(ROOT8, { recursive: true, force: true });
+  endAndRemove(ROOT8);
 }
 
 console.log('⑩ THE AGY LOGIN FILE (lane agy-subagent-cards): the subagent reader never opens antigravity-oauth-token');
@@ -947,6 +954,7 @@ console.log('⑩ THE AGY LOGIN FILE (lane agy-subagent-cards): the subagent read
   const bait = JSON.stringify({ conversationId: S, subagentDescriptor: { typeName: 'self', role: CANARY }, state: 'SUBAGENT_STATE_ALIVE', id: M1, recipient: S, sender: P, timestamp: '2026-10-21T14:32:32Z', content: CANARY, renderDetails: { messageTitle: CANARY }, sourceMetadata: { tool: { conversationId: P, stepIndex: 6, toolCall: { name: 'invoke_subagent', argumentsJson: '{}' } } }, step_index: 0, source: 'MODEL', type: 'PLANNER_RESPONSE', status: 'DONE', created_at: '2026-10-21T14:32:33Z' }) + '\n';
   // B-7e49 (the fast tier's time): `enough(all)` — the claim's evidence is in, stop waiting (the RED run's tail never goes off: it
   // waited out its 12 s cap); after the SIGTERM the wait ends at the child's close, bounded by the same 300 ms
+  const ended = [];   // r18421: each wrapper's own end. It ends its CLI first, so it can outlast those 300 ms, and it writes its log under ROOT10 till then
   const run = async (tag, wrapper, enough = null) => {
     const home = path.join(ROOT10, tag), store = path.join(home, '.gemini', 'antigravity-cli'), tok = path.join(store, AS.TOKEN_FILE);
     for (const d of [`brain/${P}/${SG}/subagents`, `brain/${S}/${SG}/messages`, `brain/${S}/${SG}/logs`]) fs.mkdirSync(path.join(store, d), { recursive: true });
@@ -960,7 +968,7 @@ console.log('⑩ THE AGY LOGIN FILE (lane agy-subagent-cards): the subagent read
     child.stdout.on('data', (d) => { out += d; }); child.stderr.on('data', (d) => { out += d; });
     const logOf = () => { try { return fs.readFileSync(path.join(dir, 'agy-wrapper.log'), 'utf8'); } catch { return ''; } };
     const bufOf = () => { try { return fs.readFileSync(path.join(dir, 's.buf'), 'utf8'); } catch { return ''; } };
-    let closed = false; child.on('close', () => { closed = true; });
+    let closed = false; ended.push(new Promise((r) => { child.on('close', () => { closed = true; r(); }); }));
     const t0 = Date.now();
     while (!/"kind":"session"/.test(out) && Date.now() - t0 < 8000) await new Promise((r) => setTimeout(r, 30));
     child.stdin.write(JSON.stringify({ type: 'chat-input', text: 'please start a subagent', msgId: 'v1' }) + '\n');
@@ -991,7 +999,7 @@ console.log('⑩ THE AGY LOGIN FILE (lane agy-subagent-cards): the subagent read
   ok(gateOf(gate.includes(cut1)) && gateOf(gate.includes(cut2)) && verdictOf(red.all.includes(CANARY)), 'RED CONTROL: with the gate as a copy that follows links (no realpath check, no O_NOFOLLOW) the wrapper journals the canary — the leg above can go red', red.all.includes(CANARY) ? 'canary seen' : red.log.slice(-400));
   const redHub = snapOf(require(path.join(ROOT10, 'src', 'agy-store-fs.js')).storeReader(path.join(ROOT10, 'red')));
   ok(verdictOf(redHub.includes(CANARY)), 'RED CONTROL: …and the hub\'s reader through that copy draws the canary — its leg can go red too', redHub.slice(0, 200));
-  fs.rmSync(ROOT10, { recursive: true, force: true });
+  await Promise.all(ended); fs.rmSync(ROOT10, { recursive: true, force: true });
 }
 
 console.log('⑪ lane passkey-sink: A KERNEL PASSKEY SIGNATURE IS A USE — the real watch over the fake kernel, the passkeys\' key in a REAL vault, the engine\'s ONE use writer');
@@ -1047,7 +1055,7 @@ console.log('⑪ lane passkey-sink: A KERNEL PASSKEY SIGNATURE IS A USE — the 
     const after = fs.readFileSync(landedFile(path.join(d, VE.AUDIT_FILE)), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((l) => l.event === 'vault-use' && l.door === 'passkey');
     ok(a3.outcome === 'cancelled' && a3.error === 'NotAllowedError' && after.length === 2 && gateOf(/on this instance's page/.test(w.passkeyIn('bp-1', null).text || '')) && verdictOf(items.some((i) => /browser-passkeys\.key/.test(i.text || '') && /vault_locked/.test(i.text || ''))),
       'the vault LOCKED ⇒ the next sign-in is refused webauthn_key_locked (the page told NotAllowedError, nothing signed, no use line), the key For-you line names the file', { a3, items: items.map((i) => i.text) });
-  } finally { w.shutdown(); await k.close(); eng.close(); fs.rmSync(ROOT11, { recursive: true, force: true }); }
+  } finally { w.shutdown(); await k.close(); eng.close(); endAndRemove(ROOT11); }
 }
 
 console.log('⑫ lane browser-login (r22 pivot): A WEB LOGIN IS A VAULT ENTRY, ITS FILL A USE — the real fill-vault route + watch + fake kernel over a REAL vault; the sentinel sweep; a leaking copy is RED');
@@ -1142,7 +1150,7 @@ console.log('⑫ lane browser-login (r22 pivot): A WEB LOGIN IS A VAULT ENTRY, I
   } finally {
     for (const x of servers) { try { x.close(); } catch {} }
     for (const x of watches) { try { x.shutdown(); } catch {} }
-    await k.close(); eng.close(); fs.rmSync(ROOT12, { recursive: true, force: true });
+    await k.close(); eng.close(); endAndRemove(ROOT12);
   }
 }
 
@@ -1181,7 +1189,16 @@ console.log('⑬ lane engine-distribution: the plugin-git credential through the
   await eng.unlock(VPW);
   const r3 = await ins.install({ source: 'git', value: URL_HTTPS, ref: 'v1', credential: 'plugin-git' });
   ok(r3.id === 'acme.lawgit', 'unlock ⇒ the credential serves the clone again');
-  eng.close(); fs.rmSync(ROOT13, { recursive: true, force: true });
+  // THE SUITE'S OWN END, by facts (r18421): a line asked for in the last act is still owed when the act has come back, and a folder
+  // removed before it stands again once it lands; by the suite's end it stays gone. Nothing is handed to the writer's thread within one
+  // turn of the loop, so neither half hangs on who is quicker
+  const AUD13 = path.join(d, VE.AUDIT_FILE), lastAct = () => { eng.noteUse('plugin-git', { by: 'agent', door: 'run', conv: 'conv-law-end' }, { outcome: 'ok', purpose: 'the last act' }); return owedUnder(ROOT13).length; };
+  landedFile(AUD13);
+  const owedOld = lastAct(); fs.rmSync(ROOT13, { recursive: true, force: true }); landedFile(AUD13);
+  const stoodAgain = fs.existsSync(AUD13), owedNew = lastAct();
+  eng.close(); endAndRemove(ROOT13); landedFile(AUD13);
+  ok(gateOf(owedNew === 1) && !fs.existsSync(ROOT13) && verdictOf(owedUnder(ROOT13).length === 0), 'THE END OF A SECTION: the line its last act asked for is written first, then the folder goes and stays gone (r18421)', { owedNew });
+  ok(owedOld === 1 && stoodAgain, 'RED CONTROL (the end as it stood): the folder removed with that line still owed stands again when the line lands', { owedOld, stoodAgain });
 }
 
 console.log('⑭ 主开发 r8661 (3): the vault audit tail NOT READ is said as not read — never «no uses» / «0×» (the Vault window, the agent\'s uses)');
@@ -1251,7 +1268,7 @@ console.log('⑭ 主开发 r8661 (3): the vault audit tail NOT READ is said as n
   const cliOldPath = path.join(base14, 'vibespace-vault-as-it-stood'); fs.writeFileSync(cliOldPath, cliOld, { mode: 0o700 }); fs.copyFileSync(path.join(REPO, 'src/cli-call.js'), path.join(base14, 'cli-call.js'));   // the copy reads THE ONE CALL beside it
   const saidOld = await cli14(cliOldPath, notRead);
   ok(cliOld !== cliSrc && saidOld.code === 0 && JSON.stringify(saidOld.uses) === JSON.stringify(['  none']), 'RED CONTROL (the CLI as it stood): over the same answer of the door it says «none» — the agent told «no uses» on an audit never read', saidOld);
-  fs.rmSync(base14, { recursive: true, force: true });
+  endAndRemove(base14);
 }
 
 console.log(fail ? `\nFAILED (${pass} passed, ${fail} failed)` : `\nALL PASS (${pass})`);
