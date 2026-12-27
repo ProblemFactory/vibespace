@@ -99,7 +99,7 @@ console.log('② THE LOGIN PICKED FROM THE VAULT, A TWO-STEP CODE');
   const code = async (PD) => { const H = await hub(PD), q = formed(ask(H, CODE), 'the ask'); H.at(LATE); const r = formed(await H.door.answer(q.requestId, BOX), 'the answer'); return end(H, `${r.allowed}: ${reads(H)}, told ${told(H)}`); };
   const g = [await pick(DOOR), await code(DOOR)], BYNAME = '`session:${asker.id}`', BYID = '`session:${q.conv}`';
   ok(g.join(' / ') === 'true: conv-2, told conv-2 / true: conv-2, told conv-2', 'the site added to a login that was there, and a two-step code: the right is conv-2\'s, and conv-1, running beside it, has neither', g);
-  const r = [await pick(copyOf('pick-by-id', [`logins.grant(name, 'this-account', ${BYNAME}`, `logins.grant(name, 'this-account', ${BYID}`])), await code(copyOf('code-by-id', [`totp.grant(name, [${BYNAME}]`, `totp.grant(name, [${BYID}]`]))];
+  const r = [await pick(copyOf('pick-by-id', ["logins.grant(name, 'this-account', ...holderOf(whom, asker, by)", "logins.grant(name, 'this-account', ...holderOf(whom, { id: q.conv }, by)"])), await code(copyOf('code-by-id', [`totp.grant(name, [${BYNAME}]`, `totp.grant(name, [${BYID}]`]))];
   ok(r.join(' / ') === 'true: conv-1, told conv-2 / true: conv-1, told conv-2', 'RED, each of the two by the id the card kept: conv-1 has it', r);
 }
 

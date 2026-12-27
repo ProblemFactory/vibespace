@@ -35,7 +35,7 @@ const by = (w) => ({ sessionKey: key(WHO[w]) }), name = (w) => called[key(WHO[w]
 const usesOf = (w, asker = w) => acts.uses(w === asker ? {} : { member: name(w) }, by(asker)), lineOf = (r, what) => (r.things || []).find((x) => x.what === what) || null, words = (from) => (from || []).map((s) => `${s.by}${s.name ? ` ${s.name}` : ''}`).join(', ');
 const must = (r, what) => { if (!r || !r.ok) throw new Error(`NOT FORMED: ${what}: ${r && r.code} ${r && r.why}`); return r; };
 const thingAt = (d) => d.thing || { door: d.row[0], resource: d.row[1] }, wordAt = (d) => `${thingAt(d).door}:${thingAt(d).resource}`, stored = (d) => real.rowsFor(d.row[0], d.row[1])[0] || { to: [] }, plain = (d) => J(stored(d).to.map(({ mac, ...e }) => e)), keysAt = (d) => stored(d).to.map(GM.principalKey).sort(), LEAD = GM.principalKey(conv('lead')), ONE = GM.principalKey(share('one', 'lead'));
-const none = async () => { for (const d of Object.values(DOORS)) await clears(d); tasks.writeLed(T, 'a trial', (l) => ({ ...l, notFor: [] })); };
+const none = async () => { for (const d of Object.values(DOORS)) await clears(d); tasks.writeLed(T, 'a trial', (l) => ({ ...l, notFor: [], manage: [] })); };
 // (the last grant of the key was taken with «nobody»: one of its own for this suite)
 await none(); const KEY2 = minted('Day runs'), GRANT2 = given(KEY2, 'lead'); DOORS['automation-key-use'] = { row: ['automation-key-use', GRANT2], thing: { door: 'automation-key-use', resource: KEY2 }, ask: (w) => keyUse(w, KEY2), none: async () => { } };
 

@@ -3997,10 +3997,6 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
       const late = !!(e && e.mayRun);   // 主开发 r15909 (c): asked, and no answer in time (or its link fell meanwhile) — the machine may still be deleting it, so «was left there» is not known
       const left = late ? `whether its folder ${where} on ${p.host} is gone is not known: the machine had not answered when VibeSpace stopped waiting, and may still be deleting it` : `its folder ${where} on ${p.host} was left there (${e && e.code === 'profile_busy' ? 'another act on that profile was on its way there each time it was asked' : e && e.message})`; log.warn?.(`[browser] profile ${p.id}: ${left}`); return { host: p.host, removed: false, dir: where, code: late ? 'remove_unanswered' : !e || !e.code || !ofMachine(e, p.host).host ? 'remove_failed' : e.code, left }; }
   }
-  /** P5: the editable fields of a record — `record` (the per-profile screencast
-   *  opt-in, D7), `label` (validated like a create: free text, unique, never a
-   *  path) and `notes`. Anything else is refused by name. */
-  /** The whole write is ONE commit (its narrowing's detaches included) — `batched`. */
   /** row B-5418: AN ASK FOR THIS PROFILE, ANSWERED IN FOR YOU: whoever asked (`browserKey`), or the place it has in its team, goes on the list (`whom`, the route's: src/server/team-facts.js answerTo). Nobody else's line moves, so nothing was read that could have changed → { profile, already, detached } */
   function letAsker(id, browserKey, whom) {
     return batched(() => {
@@ -4009,6 +4005,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
       if (!p) throw namedError('not-found', `no profile ${id}`);
       if (isEph(p) || p.legacy) throw namedError('not_editable', `"${p.label}" has no "Who can use it"`);
       if (B.whoMayUse(p).mode === 'unknown') throw namedError('store_unread', `who can use "${p.label}" cannot be read right now: nothing was changed`);
+      if (isRemoteKey(browserKey)) throw namedError('no_browser_key', `${browserKey} runs on another machine, and the Agent browser runs on this machine only: nothing was changed`);
       const ck = conversationOfKey(browserKey);
       if (!ck) throw namedError('unknown_conversation', `${browserKey} names no conversation this release can find: nothing was changed`);
       const w = whom(ck);
@@ -4018,12 +4015,16 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
       writeUseRow(p, row, 'user', [`conversation:${ck}`]);
       p.scopeAt = now();
       const { detached } = rejudgeLeases(id, 'narrowed');   // («only this one» ends what the others of its team had by it)
-      commitSync();
+      commit();   // (row B-10dd: the route's answer waits for the disk beside the loop)
       log.log?.(`[browser] ${GM.principalKey(w.to)} added to who can use ${p.id}: the user answered an ask of ${ck} (now ${whoWords(p)})`);
       notify();
       return { profile: pview(p), already: false, detached };
     });
   }
+  /** P5: the editable fields of a record — `record` (the per-profile screencast
+   *  opt-in, D7), `label` (validated like a create: free text, unique, never a
+   *  path) and `notes`. Anything else is refused by name. */
+  /** The whole write is ONE commit (its narrowing's detaches included) — `batched`. */
   function updateProfile(id, patch = {}, opts = {}) { return batched(() => updateProfileNow(id, patch, opts)); }
   function updateProfileNow(id, patch = {}, opts = {}) {
     ensureLoaded();

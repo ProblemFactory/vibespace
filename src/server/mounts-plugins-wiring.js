@@ -759,7 +759,7 @@ const teamAsks = require('./team-asks.js').create({ tasks: () => getTasks && get
 const teamLine = require('./team-line-read.js').create({ call: (op, p, o) => { const sf = app.locals && app.locals.safeFs; return sf ? sf.call(op, p, o) : Promise.reject(Object.assign(new Error('the hub\'s file pool is not up'), { code: 'not_ready' })); } });
 // row B-5418: …and what one of a team lets another use, or takes back (src/server/team-gives.js): the one store of the grants, who is of a team now, and what the doors say themselves
 const teamShares = {
-  grants: () => require('./grants-store.js').store(), vault: () => vault, teams: require('./team-facts.js').placesOver({ tasks: () => getTasks && getTasks(), sessions: () => activeSessions, statusKey: (s, id) => sessionStatusKey(s, id) }),
+  grants: () => require('./grants-store.js').store(), vault: () => vault, teams: require('./team-facts.js').placesOver({ tasks: () => getTasks && getTasks(), sessions: () => activeSessions, statusKey: (s, id) => sessionStatusKey(s, id), ended: endedGroupsOf }),
   answers: (f) => { if (!mayUseNow) throw Object.assign(new Error('the hub is still starting: nothing was done, ask again in a moment'), { paused: true }); return mayUseNow.answersOf(f); }, groupName: (id) => { const tk = getTasks && getTasks(); return (tk && tk.lineageNameOf(id)) || ''; },
   doors: { channels: () => (mayUseDoors ? mayUseDoors() || {} : {}).channels || null, connections: () => (mayUseDoors ? mayUseDoors() || {} : {}).connections || null, vault: () => vaultUseGrants, keyOfGrant: (id) => automation.keyOfGrant(id) },
 };

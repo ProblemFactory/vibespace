@@ -5,23 +5,15 @@
  *   THE LEAD ASKS FOR ITS TEAM. «Allow» gives the right to the lead's place ({ kind: 'post', team }): whoever leads the team has it, may let its members use it, and nobody is asked again. «Only the lead» gives it to the
  *     same place, and there it stays (`keeps`).
  *   A MEMBER ASKS FOR ITSELF. «Allow» gives it by the member's name, and the member may share it like all that it has; «Only this one» is that without the sharing.
- *   ONLY AN ANSWER THAT LASTS HAS THE THIRD BUTTON (LASTING): it is one entry of the grants, and that is what a team shares. Once, for one hour, for eight hours: that is one conversation's, for that time, and nobody hands it on.
+ *   ONLY AN ANSWER THAT LASTS HAS THE THIRD BUTTON (`lasts` of its row in src/foryou-actions.js): it is one entry of the grants, and that is what a team shares. Once, for one hour, for eight hours: that is one conversation's, for that time, and nobody hands it on.
  *   THE PAGE SAYS WHICH PLACE IT DREW (`wordOf`), and nothing is given where the one who asked stands somewhere else by then (`place_moved`): what a person allows is what the card said. A page that says none (a card
  *     drawn by an older one, a door outside For you) is answered by the place of now: it is one ask, and it is answered in one way.
  */
 /** `i18nKey` = the extractor's marker for a declared human-visible string */
 const i18nKey = (s) => s;
 
-/** the asks whose answer may last: which answer that is, and whether this card has it at all */
-const LASTING = Object.freeze({
-  'channel-access-request': { answer: 'approve', words: { key: i18nKey('Allow') } },
-  'vault-grant-ask': { answer: 'standing', has: (a) => a.standing === true || a.standing === 'true' },
-  'vault-run-ask': { answer: 'always', has: (a) => a.always !== false && !a.late, words: (a) => (a.command ? null : { key: i18nKey('Always (these hosts)') }) },
-  'automation-ask': { answer: 'always', words: { key: i18nKey('Always') } },
-  'browser-grant': { answer: 'grant', words: (a) => ({ key: i18nKey('Allow {label}'), params: { label: String(a.label || a.profileId || '') } }) },
-  'secret-request': { answer: 'store', has: (a) => a.kind === 'login' && !a.update },
-});
-const rowOf = (item) => { const a = item && item.action; return a && !item.clearedAt && Object.hasOwn(LASTING, a.type) && (!LASTING[a.type].has || LASTING[a.type].has(a)) ? LASTING[a.type] : null; };
+/** which answer of an ask lasts, and whether this card has it at all: its row in the ONE table says it (src/foryou-actions.js `lasts`) */
+const { lastsOf: rowOf } = require('./foryou-actions.js');
 /** whose ask an item is: the conversation it is about, else the one it is filed under */
 const askerOf = (item) => (item && (item.about || item.sessionKey)) || null;
 /** the answer of an item that lasts, or null: it has none */
@@ -99,4 +91,4 @@ function given({ key, name = null, now, place, alone = false }) {
 /** …of a page's body: only what it may say of it */
 const saidIn = (body) => { const b = body && typeof body === 'object' ? body : {}; return { ...(typeof b.place === 'string' && b.place.length <= 200 ? { place: b.place } : {}), alone: b.alone === true }; };
 
-module.exports = { LASTING, askerOf, lastingOf, wordOf, placeOf, wordsOf, LINES, tFor, saidWith, doneOf, given, saidIn, WHY, SAYS };
+module.exports = { askerOf, lastingOf, wordOf, placeOf, wordsOf, LINES, tFor, saidWith, doneOf, given, saidIn, WHY, SAYS };

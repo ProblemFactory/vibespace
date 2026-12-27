@@ -495,6 +495,8 @@ const typedInFlight = async (script) => {   // words typed while the Send was in
     ["const lineOf = (l) => (l && typeof l.key === 'string' && W[l.key] ? w(l.key, l.params || {}) : null);", "draws only a hub key the page's table holds — the request words, copied from the app's dictionaries (none says «not sent»)"],
     ["el('p', 'note', r.net ? w('readOffline') : named(r)), btn(w('retry'), () => loadR(note))", "a READ's own words: the request read answers human_only, cross_site, not-found — none says «not sent»"],
     ["w(q.kind === 'held' ? 'r_heldDoor' : 'r_manyDoor')", "draws none: the two doors"],
+    ["el('p', 'note', w(!q.team ? 'r_grants' : q.team.lead ? 'r_grantsLead' : 'r_grantsMember'))", "draws none: what an Allow opens, for one conversation, a team's lead, a member of a team (row B-5418)"],
+    ["btn(w(q.team.lead ? 'r_onlyLead' : 'r_onlyThis')", "draws none: the buttons' own words, the third one where one of a team asks (row B-5418)"],
     ["if (stood(r) && r.status < 500) return loadR(named(r));", "(ii) a code on the request card's closed list: the request read again, as it stands"],
     ["if (stood(r) && r.d.code === 'place_unread') return loadR(w('place_unread'));", "(ii) on the same closed list, behind a 503: the hub names it before it gives anything (row B-5418)"],
     ["return renderR(r0.net ? w('offlineStatus') : w('serverStatus', { why: W[r0.d.code] ? w(r0.d.code)", "draws none: the hold's «may or may not», the hub's own words inside"],

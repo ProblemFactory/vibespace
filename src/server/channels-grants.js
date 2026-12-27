@@ -86,7 +86,7 @@ function create({ grants = null, dataDir = null, now = () => Date.now() } = {}) 
     if (s !== bound) {
       if (unsub) { try { unsub(); } catch { } }
       cache.clear(); bound = s; gen++;
-      unsub = s && typeof s.onChange === 'function' ? s.onChange(({ door, resource, by, why }) => { if (!CHANNEL_DOORS.includes(door)) return; cache.delete(door); gen++; if (why === 'not-landed' && notSaved) notSaved({ door, resource, by }); }) : null;
+      unsub = s && typeof s.onChange === 'function' ? s.onChange(({ door, resource, by, why }) => { if (!CHANNEL_DOORS.includes(door)) return; cache.delete(door); gen++; heldNow = null; if (why === 'not-landed' && notSaved) notSaved({ door, resource, by }); }) : null;
     }
     return s;
   };
@@ -158,11 +158,13 @@ function create({ grants = null, dataDir = null, now = () => Date.now() } = {}) 
 
   // ── WHAT A TEAM HANDS ON (row B-5418, 主开发 r18278 (4)) ───────────────────
   // A row may name a place in a team: whoever leads it, and one whom another member lets use the thing too. The index and every reader below hold the row AS STORED, where such a place lets nobody in: they are the pages' and
-  // the writers'. Who that is NOW is asked of the store at each verdict (its heldRows), kept for ONE synchronous run and no longer: who leads changes with no change of a row, so the generation says nothing of it.
+  // the writers'. Who that is NOW is asked of the store at each verdict (its heldRows), kept for ONE synchronous run and no longer: who leads changes with no change of a row, so the generation says nothing of it. A team that
+  // changes, or a row, INSIDE such a run ends it at once (`teamsMoved`, first in the engine's membershipChanged): what is judged behind the change is judged by it.
   const placedOf = (door) => { const ix = doorIndex(door); return ix.placed || (ix.placed = new Set([...ix.rows].filter(([, r]) => r.to.some(GM.ofTeam)).map(([res]) => res))); };
   /** is there a row of this door that names a place in a team (`res`: this one)? None, and nothing below is asked */
   const anyPlace = (door = DOORS.reach, res = null) => (res === null ? placedOf(door).size > 0 : placedOf(door).has(String(res)));
   let heldNow = null;
+  const teamsMoved = () => { heldNow = null; };
   /** …the entries that stand in row `res` today by such a place, each by name. One that nobody can work out now stays a place: the channel's judge says «not known now» of it. `wider` = the grains this one lies in, the nearest
    *  first (a rule's, the account's): whoever shares one chat may have it by one of them */
   function inTeams(door, res, wider = []) {
@@ -620,7 +622,7 @@ function create({ grants = null, dataDir = null, now = () => Date.now() } = {}) 
   }
 
   return {
-    DOORS, RES, grainResource, rowOf, resourcesOf, refusalOf, watchAdmitsFor, exceptBare, generation, plainGeneration, hasConversationRows, ruleIdsWithRows, ownConversationKeys, accessOf, exceptOf, conversationGrants, accountGrants, ruleGrants, apiGrants, anyPlace, teamGrants, teamAccess, judgedApi, apiStampOf, watchOf,
+    DOORS, RES, grainResource, rowOf, resourcesOf, refusalOf, watchAdmitsFor, exceptBare, generation, plainGeneration, hasConversationRows, ruleIdsWithRows, ownConversationKeys, accessOf, exceptOf, conversationGrants, accountGrants, ruleGrants, apiGrants, anyPlace, teamsMoved, teamGrants, teamAccess, judgedApi, apiStampOf, watchOf,
     watchLists, wakeAdmits, anyReachExcept, hasAnyExcept, groupsGiven, groupsLeftOut, accessAfter, grainChanges, grainGives, setGrainRows, setLevel, setApiRows, setApiWindow, apiWindows, apiEntryOf, removeAccount, removeRule, store: S, landing: (fn, then, how) => GS.landing(S(), fn, then, how), onNotSaved: (fn) => { notSaved = fn; },
     notGiven: () => ({ ok: false, code: 'not_written', error: GS.NOT_SAVED.given, grantHalf: 'given' }),   // B-574d: what a door answers for a right that the disk did not take and that is taken back already
     close: () => { if (bound && typeof bound.landNow === 'function') bound.landNow('grants.json, the channels engine stops'); },   // B-574d: a stopped engine leaves no row of its doors in the air (its own files land in its store's close)

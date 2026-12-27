@@ -46,9 +46,9 @@ const DOORS = {
     ask: async (w) => {
       const D = DOORS['automation-ask'], k = keys.mint({ name: `Night runs ${++nth}`, scopes: [STATUS], limits: { cwdRoots: ['/tmp'], accounts: 'any', permissionModes: ['default'], models: 'any', modes: ['chat'] }, by: 'user' }); if (!k.ok) throw new Error(`the key is made: ${k.code}`); D.key = k.id || k.key.id; D.res[1] = null;
       const ctl = new AbortController(), used = keys.use({ caller: caller(w), verb: STATUS, args: { target: WHO.out }, want: D.key, signal: ctl.signal }); let a = null, early = null; used.then((r) => { early = r; }); while (!a && !early) { a = keys.listAsks().find((q) => q.keyId === D.key) || null; if (!a) await new Promise(setImmediate); } if (!a) throw new Error(`the key's ask of ${w} is not there: ${J(early)}`);
-      return { press: async (b) => { const r = await keys.answer(a.askId, { answer: 'always', to: toOf(b) }); if (r.ok) { await used; const at = real.rowsOfDoor('automation-key-use').find((x) => !D.old.has(x.resource)); D.res[1] = at ? at.resource : null; } return r; }, item: () => openOf('automation-ask').find((i) => i.action.askId === a.askId), end: async () => { ctl.abort(); await used; } };
+      return { press: async (b) => { const r = await keys.answer(a.askId, { answer: 'always', reach: 'instance', to: toOf(b) }); if (r.ok) { await used; const at = real.rowsOfDoor('automation-key-use').find((x) => !D.old.has(x.resource)); D.res[1] = at ? at.resource : null; } return r; }, item: () => openOf('automation-ask').find((i) => i.action.askId === a.askId), end: async () => { ctl.abort(); await used; } };
     },
-    in: async (w) => { const r = await keys.use({ caller: caller(w), verb: STATUS, args: { target: WHO.out }, want: DOORS['automation-ask'].key, signal: AbortSignal.abort() }); return r.ok ? IN : r.code === 'not_granted' || r.code === 'caller_gone' ? NO : `? ${r.code}`; },
+    in: async (w) => { const r = await keys.use({ caller: caller(w), verb: STATUS, args: { target: WHO.out }, want: DOORS['automation-ask'].key, signal: AbortSignal.abort() }); return r.ok ? IN : r.code === 'caller_gone' ? NO : `? ${r.code} ${r.why || ''}`; },   // (not given: a card is asked for, and this caller does not wait for it)
     clear: () => { DOORS['automation-ask'].old = new Set(real.rowsOfDoor('automation-key-use').map((x) => x.resource)); },
   },
   'secret-request': {
@@ -62,7 +62,7 @@ const DOORS = {
   },
   'browser-grant': {
     res: ['browser-profile', PROFILE],
-    ask: async (w) => { const it = tray.add(key(WHO[w]), { text: 'May I use the harbour browser?', kind: 'action', by: 'agent', origin: 'ask', action: { type: 'browser-grant', profileId: PROFILE, label: 'Team browser' } }); return { press: async (b) => { try { return { ok: true, ...keeper.letAsker(PROFILE, bk(w), toOf(b)) }; } catch (e) { return { ok: false, code: e.code, error: e.message }; } }, item: () => tray.get(it.id), end: () => tray.setStatus(it.id, 'dismissed', 'user') }; },
+    ask: async (w) => { const it = tray.add(key(WHO[w]), { text: 'May I use the harbour browser?', kind: 'action', by: 'agent', origin: 'agent', action: { type: 'browser-grant', profileId: PROFILE, label: 'Team browser' } }); return { press: async (b) => { try { return { ok: true, ...keeper.letAsker(PROFILE, bk(w), toOf(b)) }; } catch (e) { return { ok: false, code: e.code, error: e.message }; } }, item: () => tray.get(it.id), end: () => tray.setStatus(it.id, 'dismissed', 'user') }; },
     in: async (w) => { try { keeper.setPin(bk(w), PROFILE, { by: 'agent' }); return IN; } catch (e) { return e.code === 'not_owner' ? NO : `? ${e.code}`; } },
   },
   'vault-grant-ask': {
@@ -84,7 +84,7 @@ console.log('① the rule by itself');
 {
   const w = Object.keys(LASTS).map((type) => { const l = TA.wordsOf({ ...CARD(type), team: HERE }), m = TA.wordsOf({ ...CARD(type), team: THERE }); return [type, TA.lastingOf(CARD(type)), l && l.alone.key, m && m.alone.key, TA.wordsOf(CARD(type))]; });
   ok(same(w, Object.entries(LASTS).map(([type, a]) => [type, a, a === 'always' ? 'Always, only the lead' : 'Only the lead', a === 'always' ? 'Always, only this one' : 'Only this one', null])), '① six kinds of ask have an answer that lasts, with a third button for one of a team, and none for the others', w);
-  ok(same(Object.keys(TA.LASTING).sort(), Object.keys(LASTS).sort()), '① …and no other kind has one: a new one is put on this list with its door', Object.keys(TA.LASTING));
+  { const all = src('foryou-actions.js').ROWS.filter((r) => r.lasts).map((r) => r.type); ok(same(all.sort(), Object.keys(LASTS).sort()), '① …and no other kind has one: a new one is put on this list with its door', all); }
   const none = [CARD('vault-run-ask', { always: false }), CARD('vault-run-ask', { late: true }), CARD('vault-grant-ask', { standing: false }), CARD('secret-request', { kind: 'text' }), CARD('secret-request', { update: 'web-login:x' }), CARD('hub-act-ask'), { ...CARD('automation-ask'), clearedAt: 1 }].map((i) => TA.wordsOf({ ...i, team: HERE }));
   ok(none.every((x) => x === null), '① where a card offers nothing that lasts (a run whose hosts nobody knows, a late one, a leave for eight hours, a value, a login put right, a cleared one) nothing of the team is on it', none);
   const card = { ...CARD('vault-run-ask'), team: HERE };
@@ -160,7 +160,7 @@ console.log('⑤ For you');
   const start = seen(); let n = frames; tray.teamsMoved(); const quietly = frames - n; tasks.update(T, { objective: 'the north berth' }); tray.teamsMoved(); const same0 = frames - n; lead('one'); tray.teamsMoved(); const heard = frames - n, then = seen(); lead('lead'); tray.teamsMoved(); seen();
   ok(same(start, { [key(WHO.one)]: `${T}:member`, [key(WHO.out)]: null }) && quietly === 0 && same0 === 0 && heard === 1 && then[key(WHO.one)] === `${T}:lead` && !J(tray.get(one.item().id)).includes('"team"'), '⑤ a card says where its asker stands, as the list is sent and never on the item; the pages hear of it when somebody else leads, and of nothing else', { start, then, quietly, same0, heard });
   const deaf = M.load('src/user-todos.js', anchored(text('src/user-todos.js'), "if (this._teamsSaid !== undefined && teamsSaidOf(", 'if (false && teamsSaidOf(', 'the look at what the pages were told'), 'deaf'); let heardBy = 0; const t2 = new deaf.UserTodoManager({ dataDir: sub('deaf'), expirySweepMs: 3600e3, onChange: () => { heardBy++; } });
-  t2.setTeams(place); t2.add(key(WHO.one), { text: 'May I?', kind: 'action', by: 'agent', origin: 'ask', action: { type: 'browser-grant', profileId: PROFILE, label: 'Team browser' } }); t2.snapshot(); const m = heardBy; lead('one'); t2.teamsMoved(); ok(heardBy === m, 'RED ⑤: a tray that does not look keeps the old words on every page'); lead('lead');
+  t2.setTeams(place); t2.add(key(WHO.one), { text: 'May I?', kind: 'action', by: 'agent', origin: 'agent', action: { type: 'browser-grant', profileId: PROFILE, label: 'Team browser' } }); t2.snapshot(); const m = heardBy; lead('one'); t2.teamsMoved(); ok(heardBy === m, 'RED ⑤: a tray that does not look keeps the old words on every page'); lead('lead');
   ok(/onChange[\s\S]{0,400}?teamsMoved\(\)/.test(text('src/server/task-groups-wiring.js')), '⑤ …and the Task Groups\' own change is what makes it look');
   await one.end(); await out.end(); t2.stop();
 }

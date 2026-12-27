@@ -1456,6 +1456,7 @@ console.log('§12b THE CENSUS — every field of the store\'s items a row\'s dra
     for (const m of storeSrc.matchAll(/\b(?:existing|item|it)\.(\w+)\s*=(?!=)/g)) uni.add(m[1]);
     for (const m of ((storeSrc.match(/function previewOf\(item\) \{([\s\S]*?)\n\}/) || ['', ''])[1]).matchAll(/\b(\w+): true/g)) uni.add(m[1]);
     for (const m of clearSrc.matchAll(/\brecord\.(\w+)\s*=(?!=)/g)) uni.add(m[1]);
+    for (const m of storeSrc.matchAll(/\{ \.\.\.rowOf\(i\), (\w+) \}/g)) uni.add(m[1]);   // row B-5418: what the list lays beside an item as it is sent, never stored
     const read = new Set([...uni].filter((k) => draws.some((s) => new RegExp(`\\.${k}\\b`).test(s))));
     const covered = new Set([...fields, ...Object.keys(outside)]);
     return { uni, read, uncovered: [...read].filter((k) => !covered.has(k)).sort(), dead: [...covered].filter((k) => !read.has(k)).sort() };

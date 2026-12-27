@@ -509,7 +509,7 @@ console.log('⑪ NOTICES BY ORIGIN (B-328d) — the closed producer set, the leg
         const gone = LY.saidLine(sp.i18n.text, tt, { now: at + 7.5 * 60e3, locale: 'en-US', timeZone: 'America/Los_Angeles' });
         ok(gateOf(/The next frees at 1:21 AM\.$/.test(ahead)) && gateOf(/The next is free now\.$/.test(gone)) && !/1:21/.test(gone),
           'R2 the clause is said at RENDER: «The next frees at 1:21 AM.» while ahead, «The next is free now.» once 7.5 min past (the stored epoch unchanged)', JSON.stringify({ ahead, gone }));
-        ok(gateOf(/const said = \(l\) => saidLine\(l, t\);/.test(fs.readFileSync(path.join(ROOT, 'src/lib/user-todos-actions.js'), 'utf8')))
+        ok(gateOf(/const said = \(l\) => saidLine\(l, t\)[;,]/.test(fs.readFileSync(path.join(ROOT, 'src/lib/user-todos-actions.js'), 'utf8')))
           && gateOf(/const at = \(ms\) => stampAt\(ms, \{ now, words: true \}\);/.test(fs.readFileSync(path.join(ROOT, 'src/lib/user-todos-layout.js'), 'utf8')))
           && verdictOfGuard(/if \(Number\.isFinite\(v\.at\)\) return at\(v\.at\);/.test(fs.readFileSync(path.join(ROOT, 'src/lib/user-todos-layout.js'), 'utf8'))),
           'R2 the For-you words (user-todos-actions said()) ARE saidLine — an {at} param through page-time stampAt in its SENTENCE form (the date beyond today, the page\'s zone — lane ui-language)');
@@ -572,7 +572,7 @@ console.log('⑪ NOTICES BY ORIGIN (B-328d) — the closed producer set, the leg
           const eye = LY.itemDetailLinesOf(fi, (l) => LY.saidLine(l, tt)), rec = LY.itemRecordLinesOf(fi, (l) => LY.saidLine(l, tt));
           const acts = fs.readFileSync(path.join(ROOT, 'src/lib/user-todos-actions.js'), 'utf8');
           ok(JSON.stringify(eye) === JSON.stringify(['Spent by a: 3', 'And 2 more producers.']) && JSON.stringify(rec) === JSON.stringify(['Spent by a: 3', 'Spent by b: 2', 'Spent by c: 1']) && !('more' in fi.i18n.detail[1].more[1])
-            && gateOf(/const recordOf = \(i\) => \(isCleared\(i\) \? '' : [^\n]*itemRecordLinesOf\(i, said\)\.join\('\\n'\)/.test(acts))
+            && gateOf(/const recordOf = \(i\) => \(isCleared\(i\) \? '' : [^\n]*itemRecordLinesOf\(i, saidOf\(i\)\)\.join\('\\n'\)/.test(acts))
             && gateOf(/model\.recordOf \? model\.recordOf\(cur\) : model\.detailOf\(cur\)/.test(fs.readFileSync(path.join(ROOT, 'src/lib/inbox-window.js'), 'utf8')))
             && verdictOfGuard(/model\.recordOf \? model\.recordOf\(rec\) : model\.detailOf\(rec\)/.test(fs.readFileSync(path.join(ROOT, 'src/lib/user-todos-panel.js'), 'utf8'))),
             'r3 THE FOLD IS FOR THE EYE: a line\'s folded rows (`more`) survive the store (one level); the eye reads «And 2 more producers.», the RECORD both Copy buttons say (inbox window, For-you menu) reads every row', JSON.stringify({ eye, rec }));

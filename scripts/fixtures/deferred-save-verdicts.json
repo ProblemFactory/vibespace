@@ -788,6 +788,14 @@
   "readers": "the routes wait the landing; a second press finds it gone"
  },
  {
+  "key": "browser-keeper · src/server/browser-keeper.js · create > letAsker · commit()",
+  "verdict": "waits",
+  "why": "row B-5418: the answer to an ask in For you goes out once the act is on disk, waited for beside the loop (keptAnswer), as a Save of that list",
+  "at": "src/routes/browser-trace.js:require('./browser.js').answerKept(k, res, r);",
+  "branch": "src/routes/browser.js:res.json(ok ? body : { ...body, ...FINISHES })",
+  "stops": "the answer's «done»: it says it finishes on landing"
+ },
+ {
   "key": "browser-keeper · src/server/browser-keeper.js · create > updateProfileNow · commit()",
   "verdict": "waits",
   "why": "the answer goes out once the act is on disk, waited for beside the loop (keptAnswer)",

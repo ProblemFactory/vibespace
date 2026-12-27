@@ -40,7 +40,7 @@ function teamsOver(getTasks) {
 }
 /** …AND WHO IS OF A TEAM, AND WHAT IT IS, for the rights that go along in one (src/grant-held.js; the grants store asks it once a reading) → () => { of(team), facts(team, member) }. It throws while the Task Groups are not read: nobody can say then.
  *  `sessions` = the live ones, `statusKey` = a live one's name on a group's list, `ended` = the groups of one that does not run (mounts-plugins-wiring endedGroupsOf): a member that is stopped keeps what it may use, and so does whoever it let use it */
-function placesOver({ tasks, sessions, statusKey, ended = require('./mounts-plugins-wiring.js').endedGroupsOf }) {
+function placesOver({ tasks, sessions, statusKey, ended }) {
   return () => {
     const tk = tasks(); if (!tk || tk.isHeldUnread()) throw Object.assign(new Error(tk ? tk.unreadRefusal('who may use what in a team') : 'the Task Groups are not read yet'), { code: 'TASK_GROUPS_UNREAD' });
     let live = null; const liveOf = (k) => { if (!live) { live = new Map(); for (const [id, s] of sessions()) live.set(conversationOf(statusKey(s, id)), { id, s }); } return live.get(conversationOf(k)) || null; };

@@ -297,7 +297,7 @@ console.log('⑤ THE CENSUS — person-only doors, the engine\'s one caller, the
 const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : e.name.endsWith('.js') ? [path.join(dir, e.name)] : []));
 const SRC_FILES = Object.fromEntries(walk(SRC).map((f) => [path.relative(REPO, f), fs.readFileSync(f, 'utf8')]));
 /** THE DOORS of the person-decided rows: the client branch's route, and the server handler that must ask the verdict */
-const REACH = { server: ['src/routes/channels.js', "router.post('/api/channels/reach-requests/:id/:verdict'"], verdict: 'personVerdict(req)', engine: /engine\(\)\.decideRequest\(/, mark: '{ person: true, pressed: press }' };
+const REACH = { server: ['src/routes/channels.js', "router.post('/api/channels/reach-requests/:id/:verdict'"], verdict: 'personVerdict(req)', engine: /engine\(\)\.decideRequest\(/, mark: '{ person: true, pressed: press' };   // (row B-5418: + whom the right goes to)
 const DOORS = {
   'channel-watch-request': { client: ['src/lib/user-todos-actions.js', '/api/channels/reach-requests/'], ...REACH },
   'open-channel': { client: ['src/lib/channel-reach-editor.js', 'reach-requests/'], ...REACH },

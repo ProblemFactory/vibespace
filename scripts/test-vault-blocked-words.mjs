@@ -128,7 +128,7 @@ console.log('② THE CENSUS — the kinds the doors pass are exactly the table\'
   const viaBuilders = new Set([...[...hubStores, 'other-store'].map((x) => VB.storeWait(x).wait), ...['host:h', 'apikey:k', 'file:f', 'keyfile:k', 'agent:a', 'secret:s', 'web-login:w', 'provider:p', 'other:o'].map((x) => VB.secretWait(x).wait)]);
   const used = new Set([...direct, ...viaBuilders]), rows = Object.keys(VB.WAITS);
   const outside = [...used].filter((k) => !VB.WAITS[k]), unused = rows.filter((k) => !used.has(k));
-  ok(outside.length === 0 && unused.length === 0 && rows.length === 29, `every kind a door passes is a row, and every row is passed by a door (${rows.length} rows)`, { outside, unused });
+  ok(outside.length === 0 && unused.length === 0 && rows.length === 30, `every kind a door passes is a row, and every row is passed by a door (${rows.length} rows)`, { outside, unused });
   const lit = doors.concat(['src/jobs.js']).flatMap((rel) => (src(rel).match(/\.blocked\([^)\n]*'(a conversation|a paired machine|a channel account|the relay|an unnamed caller|start|device link|its sign-in|set its token|publish a public URL|a stored credential)'/g) || []).map((m) => `${rel}: ${m}`));
   ok(lit.length === 0, 'no door passes an English door word as text any more', lit);
 }
@@ -197,7 +197,7 @@ console.log('⑦ every word in zh and ja, with the same parameters');
   const keys = [...new Set([...Object.values(VB.WAITS).flatMap((r) => [r.named, r.anon].filter(Boolean)), VB.UNKNOWN.named, VB.UNKNOWN.anon, VH.WAITING_TEXT, VH.MORE_PLUS])];
   const ps = (s) => [...String(s).matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join();
   const bad = keys.filter((k) => !(k in DICT.zh) || !(k in DICT.ja) || ps(DICT.zh[k]) !== ps(k) || ps(DICT.ja[k]) !== ps(k));
-  ok(keys.length === 43 && bad.length === 0, `${keys.length} words, each in zh and ja with its parameters (39 + the four web-login words of follow 2)`, bad);
+  ok(keys.length === 45 && bad.length === 0, `${keys.length} words, each in zh and ja with its parameters (39 + the four web-login words of follow 2 + the two of a team's share)`, bad);
 }
 
 console.log('⑧ the store\'s law stands: a word inside a word is refused by name');
