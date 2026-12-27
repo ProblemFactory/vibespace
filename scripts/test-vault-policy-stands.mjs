@@ -110,8 +110,8 @@ const REDS = [
   ['the switch', 'the switch off', without('if (!policyOn() || refusesNow()) return false;', 'if (refusesNow()) return false;', 'stands-no-switch'), RAN],
   ['the words', 'other words', without('n.policies[r.id].text === pols[i]', 'true', 'stands-no-words'), RAN],
   ['the Revoke', 'a Revoke of that shape', without('|| revokedFor(n, caller, key)) return false;', ') return false;', 'stands-no-revoke'), RAN],
-  ['the entry', 'the entry off', without('entries: entriesNow(), granted, remembered: null', 'entries, granted, remembered: null', 'stands-no-entry'), RAN],
-  ['the lock', 'the vault locked and opened again', without("state: lockGen !== lg0 ? 'locked' : vaultState(), plan: spec, shape, entries: entriesNow()", "state: 'unlocked', plan: spec, shape, entries: entriesNow()", 'stands-no-lock'), 'vault_locked; sent 1, slots 1, remembered 1, told 1'],
+  ['the entry', 'the entry off', without('entries: entriesNow(sure()), granted, remembered: null', 'entries, granted, remembered: null', 'stands-no-entry'), RAN],
+  ['the lock', 'the vault locked and opened again', without("state: lockGen !== lg0 ? 'locked' : vaultState(), plan: spec, shape, entries: entriesNow(sure())", "state: 'unlocked', plan: spec, shape, entries: entriesNow(sure())", 'stands-no-lock'), 'vault_locked; sent 1, slots 1, remembered 1, told 1'],
 ];
 for (const [part, name, Mod, want] of REDS) { const x = await scene(name, 'answer', Mod); ok(x === want, 'CONTROL (a copy whose question leaves out ' + part + '): ' + name + ', said before the answer, and ' + (want === RAN ? 'the run gets its secret by the judge\'s yes' : 'a run that never was is remembered and told as approved') + ' — red', x); }
 { const Mod = doorCopy(SO, 'const so = true;', 'stands-asked-once'), x = [await scene('the switch off', 'answer', Mod), await scene('other words', 'answer', Mod)];
@@ -143,9 +143,9 @@ console.log('④ the hour\'s slot of a run a lock cut short');
   ok(z === 'vault_locked, then policy, policy: 1 booked', 'CONTROL (a copy that keeps the mark after the save): it takes a later run out of the count — red', z);
   // a count that cannot be saved is no count reached
   const full = async (Mod) => { const D = await desk(Mod), real = fs.renameSync; fs.renameSync = (a, b) => { if (path.basename(String(b)) === DOOR.STORE_FILE) throw Object.assign(new Error('placed by the suite'), { code: 'ENOSPC' }); return real(a, b); }; try { return await goes(D); } finally { fs.renameSync = real; } };
-  const n = await full(DOOR), o = await full(doorCopy('if (res.unwritten) policyNotes.push(', 'if (false) policyNotes.push(', 'unwritten-said-as-thirty')), THIRTY = /already approved \d+ commands/, UNSAVED = /its count of the hour could not be saved/;
+  const n = await full(DOOR), o = await full(doorCopy('verdict = refusesNow() || verdict; else policyNotes.push(', 'verdict = refusesNow() || verdict; else if (false) policyNotes.push(', 'unwritten-in-no-words')), THIRTY = /already approved \d+ commands/, UNSAVED = /its count of the hour could not be saved/;
   ok(told(n) === `ask_denied, a card that names the judge; ${EMPTY}` && UNSAVED.test(n.detail) && !THIRTY.test(n.detail), 'the store cannot be written: the judge is not asked, and the card says that the count could not be saved', { n: told(n), detail: n.detail.slice(-300) });
-  ok(THIRTY.test(o.detail) && !UNSAVED.test(o.detail), 'CONTROL (a copy without words of its own for it): the card tells of thirty approvals that never were — red', o.detail.slice(-300));
+  ok(o.by === n.by && !THIRTY.test(o.detail) && !UNSAVED.test(o.detail), 'CONTROL (a copy without words for it): the card asks and does not say why the judge did not — red', o.detail.slice(-300));
 }
 
 console.log('⑤ what the hub hands the engine');

@@ -5,7 +5,7 @@
 //   ① a run's «Always» and «Allow for 1 hour»: the run goes at the press; the card stands without buttons while the permission is being saved, and ends as pressed once it is, or as allowed this time ·
 //   ② a standing request's Allow has no run behind it: not saved, the card can be answered again, and the switch it turned on is off again · ③ a website login typed with the tick, and one already in the vault: the
 //   login is stored either way, and the receipt says what the conversation may do · ④ what happens in between: ended by another road, the vault locked, a second press, taken back · ⑤ a hub that ends in between ·
-//   ⑥ a value stored under a name whose deletion waits · ⑦ the disk refuses the switches' own file in the press itself, at its first write or at a later one; what is remembered of a run, the host a value may go to, and an entry that made room, each behind the landing ·
+//   ⑥ a value stored under a name whose deletion waits · ⑦ the disk refuses the switches' own file, with the permission's or alone (both go by the store writer: 主开发 r18248); what is remembered of a run, the host a value may go to, and an entry that made room, each behind the landing ·
 //   ⑧ the census: who writes a right and ends a card
 // The card of an automation key: scripts/test-automation-key-writes.mjs ②. A write is held till it is lifted, or refused, by the file's name, never by a clock. Beside each rule the product without it, red.
 // Run: node scripts/test-card-ends-landing.mjs
@@ -29,7 +29,7 @@ fs.chmodSync(BIN, 0o555);   // (a program the agent cannot write: «Always» is 
 process.prependListener('exit', () => { try { fs.chmodSync(BIN, 0o755); } catch { } try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { } });
 const M = mutantCopies('card-ends', REPO), srcOf = (f) => fs.readFileSync(path.join(REPO, f), 'utf8'), copy = (f, tag, ...edits) => M.load(f, edits.reduce((t, [a, b]) => anchored(t, a, b, tag), srcOf(f)), tag);
 const H = heldGrants(ROOT), quiet = { log() { }, warn() { }, error() { } }, turn = () => new Promise((n) => setImmediate(n));
-const PW = 'the second password of this suite', VALUE = ['v', crypto.randomBytes(9).toString('hex')].join('-'), CID = 'cid-asker-1', OTHER = 'cid-other-2', SITE = 'https://shop.example.test', API = 'https://api.tts.example/v1/x', SID = 'secret:0123456789';
+const RUNS = 'vault-run.json', PW = 'the second password of this suite', VALUE = ['v', crypto.randomBytes(9).toString('hex')].join('-'), CID = 'cid-asker-1', OTHER = 'cid-other-2', SITE = 'https://shop.example.test', API = 'https://api.tts.example/v1/x', SID = 'secret:0123456789';
 
 /** One hub: `dir` = the folder of one before it (a start after an end), `D` / `P` / `V`: a changed copy of the run door, the paste door, the engine; `more`: what the run door is made with beside */
 async function world({ D = DOOR, P = PASTE, V = VE, dir, ...more } = {}) {
@@ -38,7 +38,8 @@ async function world({ D = DOOR, P = PASTE, V = VE, dir, ...more } = {}) {
   const vault = V.create({ dataDir: g.data, kdf: { N: 1024, r: 8, p: 1 }, log: quiet, idleTimer: false, register: false, bcast: () => { } });
   if (!dir) await vault.setup(PW);
   const userTodos = new UserTodoManager({ dataDir: g.data, expirySweepMs: 0 }), useGrants = UG.create({ grants: () => g.g, vault, dataDir: g.data, log });
-  const door = D.create({ dataDir: g.data, vault, userTodos, sources: { secrets: () => VC.secretSource({ vault }) }, instanceKind: () => 'cluster', runRoot: () => runRoot, home: g.dir, agentEnv: () => ({ ...process.env, PATH: `${BIN}:${process.env.PATH}` }), killGraceMs: 400, pipeGraceMs: 300, liveOf: () => true, log, useGrants, useFacts: (c) => ({ conversationKeys: [c.conversationId], groupIds: [] }), isRootOwned: (p) => p === BIN || String(p).startsWith(BIN + '/'), ...more });
+  const f = path.join(g.data, RUNS), rows = g.lands; g.lands = () => { g.S.failOn(RUNS, false); g.S.unhold(RUNS); rows(); if (g.W.pending(f)) g.W.flushSync([f], { waitedBy: 'a suite of the cards' }); };
+  const door = D.create({ dataDir: g.data, writer: g.W, vault, userTodos, sources: { secrets: () => VC.secretSource({ vault }) }, instanceKind: () => 'cluster', runRoot: () => runRoot, home: g.dir, agentEnv: () => ({ ...process.env, PATH: `${BIN}:${process.env.PATH}` }), killGraceMs: 400, pipeGraceMs: 300, liveOf: () => true, log, useGrants, useFacts: (c) => ({ conversationKeys: [c.conversationId], groupIds: [] }), isRootOwned: (p) => p === BIN || String(p).startsWith(BIN + '/'), ...more });
   const logins = BLS.create({ vault, grants: () => g.g, log }), paste = P.create({ vault, userTodos, deliver: { stashFor: (cid, e) => { told.push({ cid, ...e }); return { stored: true }; } }, vaultRun: door, logins, useGrants, log });
   if (!dir) { const p = vault.secretPut(SID, VALUE, { prov: 'owner', label: 'TTS API key', kind: 'api-key', hosts: [] }); if (!p.ok) throw new Error(`the harness: ${p.code}`); }
   const id = `secrets:${SID}#secret`, ref = `vault://secrets/${SID}/secret`, caller = (cid = CID) => ({ conversationId: cid, sessionKey: `claude:${cid}`, name: cid, cwd: work, scope: cid });
@@ -56,7 +57,7 @@ const drawn = (i) => { const n = itemView(i, LV).actions.filter((a) => ANSWER.te
 /** how a card ended, or that it is open; what its record says behind its own words */
 const endOf = (w, i) => { const x = w.item(i), tail = FA.recordTail(x, (s) => s); return x.status === 'open' ? `open (${drawn(x)})` : `${x.resolvedBy}${tail ? ` «${tail}»` : ''}`; };
 /** the notes of presses whose permission is on its way, in the switches' own file as the disk has it */
-const notes = (w) => { const f = path.join(w.g.data, 'vault-run.json'); SW.storeWriter().flushSync([f]); try { return (JSON.parse(fs.readFileSync(f, 'utf8')).pressing || []).length; } catch { return 0; } };
+const notes = (w) => { const f = path.join(w.g.data, RUNS); w.g.W.flushSync([f]); try { return (JSON.parse(fs.readFileSync(f, 'utf8')).pressing || []).length; } catch { return 0; } };
 const said = ({ status, body }) => (body.ok ? `${body.outcome}${body.notKept ? ` without ${body.notKept}` : ''}${body.allowed === undefined ? '' : body.allowed ? ' and allowed' : ' and not allowed'}` : `${status === 200 ? '' : `${status} `}${body.code}`);
 
 /** THE SCENE, one for every door: the disk has the write in its hands as the person presses. `press(w, x)` answers → [what was so while it waited, what came of it] */
@@ -100,7 +101,7 @@ const STAND = "if (!so.landed) return end();", standingFor = (cid, host = 'api.t
 const holds = (w) => { const r = w.useGrants.addMember(w.id, { kind: 'conversation', key: CID, name: CID }, { hosts: ['api.tts.example'], until: null, source: 'request' }, { by: 'user' }); if (!r.ok) throw new Error(`the harness: ${r.code}`); w.g.lands(); };
 const answerStanding = (w, x) => w.door.answerRequest(x.card.action.askId, { answer: 'standing', reauthed: true, person: true });
 {
-  const RED = copy(DF, 'standing-ends-at-once', [STAND, 'return end();']), SWITCH = copy(DF, 'the-switch-stays', ["pressBack(press); return r.ok && !open ? 'closed' : 'lost';", "return r.ok && !open ? 'closed' : 'lost';"]);
+  const RED = copy(DF, 'standing-ends-at-once', [STAND, 'return end();']), SWITCH = copy(DF, 'the-switch-stays', ['        pressBack(press);\n      };', '      };']);
   const [a, b, c, d] = await Promise.all([pressed(standing, answerStanding)(), ...[{}, { D: RED }, { D: SWITCH }].map((m) => pressed(standing, answerStanding, { lands: false })(m))]);
   ok(a.then === 'waiting, open (no answers, being saved)' && a.says === 'granted' && a.end === 'granted' && a.disk === CID && a.on === 'on' && a.notes === '1, then 0', 'it lands: the card waited without buttons, and ends as granted with the entry\'s switch on; the note of what the press changed has left the switches\' file', show(a));
   ok(b.says === 'not_written' && b.end === 'open (answers)' && b.mem === '-' && b.disk === '-' && b.on === 'off' && b.notes === '1, then 0', 'it does not: nothing is given, the switch that the press turned on is off again with its note gone, and the card can be answered again', show(b));
@@ -166,7 +167,7 @@ console.log('④ what happens while it is being saved');
     const w = await world(mods); w.door.setRunnable({ id: w.id, on: true, reauthed: true }); const x = await standingFor(CID, 'other.example')(w), b = await w.run(CURL), c = await w.run(SHELL);
     w.g.lands(); w.g.hang(); const one = asked(() => answerStanding(w, x)); await w.g.hangs(); w.userTodos.setStatus(x.card.id, 'done', 'ask-over'); const two2 = asked(() => answerRun('always')(w, b)); await b.p; await turn(); w.g.next(); await w.g.hangs(); await turn();
     const press3 = asked(() => answerRun('window')(w, c)); await c.p; await turn(); w.g.next(); await w.g.hangs(); await turn(); w.g.lift(); const r = [said(await one), said(await two2), said(await press3)]; w.g.lands(); return `${r.join(' | ')} | ${w.rowOnDisk()}`;
-  }), th = await Promise.all([third(), third({ D: copy(DF, 'taken-back-twice', ['rowsBack(ids.filter((id) => !mine.taken.has(id)), rowSnap', 'rowsBack(ids, rowSnap']) })]);
+  }), th = await Promise.all([third(), third({ D: copy(DF, 'taken-back-twice', ['back = ids.filter((id) => !mine.taken.has(id) && there(id));', 'back = ids.filter(there);']) })]);
   ok(th[0] === `ask_settled | allowed without always | window | ${CID}` && th[1] === 'ask_settled | allowed without always | allowed without window | -', '…a third press there, after the first one\'s was taken back, is saved (RED: the second one\'s end takes it back as well, on a disk that works)', th);
   // the vault is locked, then the card is closed, then it lands: the permission goes at the next unlock. And a card of before that gave one there says that it was taken back
   const shut = H.leg(async (mods) => { const w = await world(mods), x = await standing(w); w.g.lands(); w.g.hang(); const p = asked(() => answerStanding(w, x)); await w.g.hangs(); lock(w); w.userTodos.setStatus(x.card.id, 'done', 'ask-over'); w.g.lift(); const r = said(await p); w.g.lands(); await w.vault.unlock(PW); w.g.lands(); return `${r} | ${w.rowOnDisk()} ${w.isOn()}`; });
@@ -183,7 +184,7 @@ console.log('④ what happens while it is being saved');
     const w = await world(mods); holds(w); if (said(await asked(async () => answerStanding(w, await standingFor(OTHER)(w)))) !== 'granted') throw new Error('the harness: the other one'); w.g.lands(); const x = await standingFor(CID, 'other.example')(w), mac = w.vault.macOf.bind(w.vault);
     w.g.lands(); w.g.hang(); const p = asked(() => answerStanding(w, x)); await w.g.hangs(); w.vault.macOf = (label, body) => (label === 'vault-run-store-v1' ? null : mac(label, body)); w.g.S.failOn('grants.json', true); w.g.lift(); const r = said(await p), b = await w.run(CURL); w.vault.macOf = mac; w.g.lands();
     return `${r} | ${b.card ? 'asks' : b.r.ok ? 'ran' : b.r.code}`;
-  }), ne = await Promise.all([neither(), neither({ D: copy(DF, 'the-marker-stays-in-memory', ['db = { ...d, ...next, runnable: next.runnable.size > ENTRY_MAX ? new Set(keepNewest(next.runnable, next.touched, ENTRY_MAX)) : next.runnable };', '']) })]);
+  }), ne = await Promise.all([neither(), neither({ D: copy(DF, 'the-marker-stays-in-memory', ['if (!signed && !back) return', 'if (!signed) return']) })]);
   ok(ne[0] === 'not_written | asks' && ne[1] === 'not_written | ran', 'neither the permission nor the switches\' file can be written: an older permission of that conversation, which the owner had paused, stays paused (RED: it runs, on a press that was not saved)', ne);
   // «Always» taken back in the Vault window before its card has ended: the record says so at once
   const back = await pressed(cardRun(CURL), answerRun('always'), { meanwhile: (w) => { const r = w.useGrants.revoke(w.id, w.useGrants.publicFor(w.id).to[0].principal, { by: 'user' }); return r.ok ? 'taken back' : r.code; } })(), f = back.w.item(back.x.card).resolvedFact || {};
@@ -275,11 +276,9 @@ console.log('⑥ a value stored under a name whose deletion waits is not deleted
   ok(red === 'true | deleted | nothing | 0 rows', 'RED (dropped by its name alone): the value that was stored a moment ago is gone', red);
 }
 
-console.log('⑦ the disk refuses the switches\' own file in the press itself, and what a press may leave behind');
+console.log('⑦ the disk refuses the switches\' own file, and what a press may leave behind');
 {
-  // …that file is written on the hub's own thread, so a rename of it is what refuses here
-  const REFUSED = new Set(), rename = fs.renameSync, noSwitches = (w) => { const f = path.join(w.g.data, 'vault-run.json'); REFUSED.add(f); return () => REFUSED.delete(f); };
-  fs.renameSync = (a, b, ...more) => { if (REFUSED.has(String(b))) throw Object.assign(new Error('read-only'), { code: 'EROFS' }); return rename(a, b, ...more); };
+  const noSwitches = (w) => { w.g.S.failOn(RUNS, true); return () => w.g.S.failOn(RUNS, false); };
   const SID2 = 'secret:1111111111', id2 = `secrets:${SID2}#secret`, ref2 = `vault://secrets/${SID2}/secret`, on2 = (w) => (w.door.rowFacts({ id: id2 }).open ? 'on' : 'off');
   const second = (w) => { const p = w.vault.secretPut(SID2, `${VALUE}-2`, { prov: 'owner', label: 'Billing key', kind: 'api-key', hosts: [] }); if (!p.ok) throw new Error(`the harness: ${p.code}`); };
   /** a run that uses two entries: the first one is switched on, the second one is off and open to this conversation for 8 hours */
@@ -287,30 +286,33 @@ console.log('⑦ the disk refuses the switches\' own file in the press itself, a
     second(w); w.door.setRunnable({ id: w.id, on: true, reauthed: true }); const q = await w.door.request({ caller: w.caller(), entry: ref2, purpose: 'to read the invoices', cwd: w.caller().cwd }), r = q.ok ? w.door.answerRequest(q.askId, { answer: '8h', reauthed: true, person: true }) : q; if (!r.ok) throw new Error(`the harness: ${r.code}`);
     const b = await w.run(argv, CID, { T: w.ref, U: ref2 }); if (!b.card) throw new Error(`the harness: no card (${b.r.code || b.r.by})`); return { b, card: b.card };
   };
-  const both = (form, press, again = null) => H.leg(async (mods = {}) => {
-    const w = await world(mods), x = await form(w); w.g.lands(); w.g.fails(true); const free = noSwitches(w);
+  const both = (form, press, { again = null, rows = false } = {}) => H.leg(async (mods = {}) => {   // `rows`: the disk takes the permission, and the switches alone are refused
+    const w = await world(mods), x = await form(w); w.g.lands(); w.g.fails(!rows); const free = noSwitches(w);
     const says = said(await asked(() => press(w, x))), ran = x.b ? (await x.b.p) : null, end = endOf(w, x.card), mem = w.members(), switches = `${w.isOn()} ${on2(w)}`; free(); w.g.lands();
-    return `${says} | ${ran ? (ran.ok ? 'ran' : ran.code) : 'no run'} | ${end} | ${mem} | ${switches}${again ? ` | ${await again(w, x)}` : ''}`;
+    return `${says} | ${ran ? (ran.ok ? 'ran' : ran.code) : 'no run'} | ${end} | ${mem} | ${switches}${rows ? ` | ${w.rowOnDisk()}` : ''}${again ? ` | ${await again(w, x)}` : ''}`;
   });
-  const NOT_KEPT = copy(DF, 'refused-is-a-no', ['if (noDisk) {', 'if (false) {']), once = async (w, x) => `${said(await asked(() => answerStanding(w, x)))} ${endOf(w, x.card)}`;
-  const forms = [[standing, answerStanding, once], [twoEntries(CURL), answerRun('always')], [twoEntries(SHELL), answerRun('window')]], [now, red] = await Promise.all([{}, { D: NOT_KEPT }].map((m) => Promise.all(forms.map((f) => both(...f)(m)))));
+  const NOT_HEARD = copy(DF, 'the-switches-are-not-heard', ['if (GS.note(act) || pressActs) asked.add(act);', '']), ROWS_STAY = copy(DF, 'the-rows-stay', ['const there = (id) => r.ok || (own.some((a) => a.back) &&', 'const there = (id) => r.ok || (false &&']), once = async (w, x) => `${said(await asked(() => answerStanding(w, x)))} ${endOf(w, x.card)}`;
+  const forms = [[standing, answerStanding, { again: once }], [twoEntries(CURL), answerRun('always')], [twoEntries(SHELL), answerRun('window')]], alone = forms.map(([f, p, o]) => [f, p, { ...o, rows: true }]);
+  const [now, sole, deaf, stay] = await Promise.all([[forms, {}], [alone, {}], [alone, { D: NOT_HEARD }], [alone, { D: ROWS_STAY }]].map(([fs2, m]) => Promise.all(fs2.map((f) => both(...f)(m)))));
   ok(now[0] === 'not_written | no run | open (answers) | - | off off | granted granted', 'a standing request, its entry switched off, and the disk takes neither file: the card can be answered again, and is granted once the disk takes writes', now[0]);
   ok(now[1] === 'allowed without always | ran | allowed «the standing permission could not be saved, so you will be asked again next time» | - | on off' && now[2] === 'allowed without window | ran | allowed «the 1-hour permission could not be saved, so you will be asked again next time» | - | on off', 'a run\'s «Always» and its hour, over an entry that is on and one that is off: the run goes this once, and nothing of the press stands', now.slice(1));
-  ok(red[0].startsWith('failed | no run | denied | ') && red.slice(1).every((r) => r.startsWith('failed | ask_denied | denied | ')), 'RED (such a disk is a no): the person pressed Allow, the card says denied, and the run does not go', red);
-  // …it takes the first entry's switch and nothing behind it, the way back of that one included (主开发 r17996): the way back is made in memory, as behind a landing, and the file has the press's note for the next start
+  ok(sole[0] === 'not_written | no run | open (answers) | - | off off | - | granted granted' && sole[1] === `${now[1]} | -` && sole[2] === `${now[2]} | -`, '…and where it takes the permission and refuses the switches alone, the same: the permission is off the disk again', sole);
+  ok(deaf[0].startsWith('granted | no run | granted | ') && deaf[1].startsWith('always | ran | always | ') && deaf[2].startsWith('window | ran | always'), 'RED (the press waits for the permission alone): the card says granted, over an entry whose switch is on no disk', deaf);
+  ok(stay.every((r) => r.includes(` | ${CID}`)), 'RED (the permission stays where it landed): the person is told that nothing was saved, and the conversation has it at the next ON', stay);
+  // …it takes the switches of the press and refuses the permission, and then their way back as well (主开发 r17996): the way back stands in memory, and the file has the press's note, for the next start or the next write that lands
   const eightHours = async (w, ref) => { const q = await w.door.request({ caller: w.caller(), entry: ref, purpose: 'to read the invoices', cwd: w.caller().cwd }), r = q.ok ? w.door.answerRequest(q.askId, { answer: '8h', reauthed: true, person: true }) : q; if (!r.ok) throw new Error(`the harness: ${r.code}`); };
   const half = H.leg(async (mods = {}) => {
     const w = await world(mods); second(w); for (const ref of [w.ref, ref2]) await eightHours(w, ref); const b = await w.run(CURL, CID, { T: w.ref, U: ref2 }); if (!b.card) throw new Error(`the harness: no card (${b.r.code || b.r.by})`); w.g.lands();
-    const f = path.join(w.g.data, 'vault-run.json'), onFile = () => JSON.parse(fs.readFileSync(f, 'utf8')); let free = null; const real = w.useGrants.addMember.bind(w.useGrants); w.useGrants.addMember = (...a) => { free = free || noSwitches(w); return real(...a); };
-    const says = said(await asked(() => answerRun('always')(w, b))), ran = await b.p; w.useGrants.addMember = real; const mem = `${w.isOn()} ${on2(w)}`, file = `${onFile().runnable.length} on with ${(onFile().pressing || []).length} note`; free();
-    w.door.setRunnable({ id: id2, on: false }); return `${says} | ${ran.ok ? 'ran' : ran.code} | ${endOf(w, b.card)} | ${mem} | ${file}, then ${onFile().runnable.length} with ${(onFile().pressing || []).length}`;
-  }), hf = await Promise.all([half(), half({ D: copy(DF, 'the-first-switch-stays', ['if (!d || d.refused) return { ok: false, code };', 'return { ok: false, code };']) })]);
-  ok(hf[0] === 'allowed without always | ran | allowed «the standing permission could not be saved, so you will be asked again next time» | off off | 1 on with 1 note, then 0 with 0', 'a run\'s «Always» over two entries, and the disk stops taking the switches\' file behind the first one: the run goes this once, both are off again, and the next write of that file says so', hf[0]);
-  ok(/^restore_failed \| ask_denied \| denied \| on off \| 1 on /.test(hf[1]), 'RED (the way back by the file alone): the person pressed Allow, the card says denied, and the first entry stays on', hf[1]);
+    const onFile = () => { const d = JSON.parse(fs.readFileSync(path.join(w.g.data, RUNS), 'utf8')); return `${d.runnable.length} on with ${(d.pressing || []).length} note`; };
+    w.g.hang(); const p = asked(() => answerRun('always')(w, b)); await w.g.hangs(); const ran = await b.p, free = noSwitches(w); w.g.S.failOn('grants.json', true); w.g.lift(); const says = said(await p); await until(() => w.g.S.applied(RUNS).includes('fail') && (w.g.W.whyNotDurable(path.join(w.g.data, RUNS)) || {}).code === 'EIO', 'the way back to be refused'); await turn();
+    const mem = `${w.isOn()} ${on2(w)}`, file = onFile(); free(); w.g.lands(); return `${says} | ${ran.ok ? 'ran' : ran.code} | ${endOf(w, b.card)} | ${mem} | ${file}, then ${onFile()}`;
+  }), hf = await Promise.all([half(), half({ D: copy(DF, 'memory-as-the-disk-has-it', ['    if (!less) return;\n    const d = { ...way.low,', '    const d = { ...way.disk,']) })]);
+  ok(hf[0] === 'allowed without always | ran | allowed «the standing permission could not be saved, so you will be asked again next time» | off off | 2 on with 1 note, then 0 on with 0 note', 'a run\'s «Always» over two entries, its permission refused, and the way back of the switches too: the run goes this once, both are off again in memory, and the next write of that file says so', hf[0]);
+  ok(/ \| on on \| 2 on with 1 note, then 2 on /.test(hf[1]), 'RED (memory goes back to what the disk has): both entries are on again for a press that was not saved', hf[1]);
   // the entry is on by another conversation's press, and this one has an older permission there that the owner had paused: the switches' file is what says that it is usable
   const paused = async (w) => { holds(w); const y = await standingFor(OTHER)(w), r = said(await asked(() => answerStanding(w, y))); if (r !== 'granted') throw new Error(`the harness: ${r}`); w.g.lands(); const b = await w.run(CURL); if (!b.card) throw new Error('the harness: the older permission ran'); return { b, card: b.card }; };
   const marker = H.leg(async (mods = {}) => { const w = await world(mods), x = await paused(w), free = noSwitches(w), says = said(await asked(() => answerRun('always')(w, x))), ran = await x.b.p; free(); w.g.lands(); const n = await w.run(CURL); return `${says} | ${ran.ok ? 'ran' : ran.code} | ${endOf(w, x.card)} | ${n.card ? 'asks' : 'ran'}`; });
-  const mk = await Promise.all([marker(), marker({ D: copy(DF, 'a-paused-one-is-given', ['if (!rm.ok) {', 'if (false) {']) })]);
+  const mk = await Promise.all([marker(), marker({ D: NOT_HEARD })]);
   ok(mk[0] === 'allowed without always | ran | allowed «the standing permission could not be saved, so you will be asked again next time» | asks' && mk[1] === 'always | ran | always | asks', '…and where only the word that it is usable is refused, the card says that it was not saved, and the next run asks (RED: «always», and the next run asks all the same)', mk);
 
   // ON A MACHINE OF ONE'S OWN a run that was allowed is remembered, and goes without a card: behind the landing as well, and not where the entry was switched off meanwhile
@@ -340,7 +342,6 @@ console.log('⑦ the disk refuses the switches\' own file in the press itself, a
     return `${mid} | ${r} | ${w.isOn()} ${on2(w)} | ${(w.userTodos.snapshot().open || []).filter((i) => /switched off/.test(i.text || '')).length} told`;
   }), cp = await Promise.all([cap(), cap({ D: copy(DF, 'the-other-stays-off', ['of n.evicted) if (!runnable.has(k)', 'of []) if (!runnable.has(k)']) })]);
   ok(cp[0] === 'on off | not_written | off on | 0 told' && cp[1] === 'on off | not_written | off off | 1 told', 'a press that had to switch another entry off for its own, and is not saved: that one is on again, and nobody is told that it is off (RED: it stays off for a press that came to nothing)', cp);
-  fs.renameSync = rename;
 }
 
 console.log('⑧ the census: a function that writes a right and ends a card, a receipt or a run knows of the landing, or is named here (that the end itself waits is what the legs above show)');

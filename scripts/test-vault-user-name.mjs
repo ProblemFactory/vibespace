@@ -28,7 +28,7 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import { spawn, execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { scratch, landedFile } from './scratch.mjs';
+import { scratch, landedFile, landingWriter } from './scratch.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const express = require(path.join(REPO, 'node_modules/express'));
@@ -77,7 +77,7 @@ async function world({ runMod = RUN, engineMod = VE, routesMod = ROUTES, jobs = 
   if (revealBad) { const real = sources.secrets; sources.secrets = () => { const s0 = real(); return { ...s0, vaultRows: () => s0.vaultRows(), vaultReveal: (e, f) => { if (e === revealBad) throw new Error('key-malformed'); return s0.vaultReveal(e, f); } }; }; }   // one entry whose value cannot be read (a damaged box)
   const grantsStore = require(path.join(REPO, 'src/server/grants-store.js')).create({ dataDir });
   const useGrants = require(path.join(REPO, 'src/server/vault-use-grants.js')).create({ grants: () => grantsStore, vault, dataDir, log: () => {} });
-  const mkRun = (mod) => mod.create({ dataDir, vault, sources, userTodos, log: () => {}, liveOf: () => true, runRoot: () => runRoot, useGrants, useFacts: (c) => ({ conversationKeys: [c.conversationId], groupIds: [] }) });
+  const mkRun = (mod) => mod.create({ dataDir, writer: landingWriter(), vault, sources, userTodos, log: () => {}, liveOf: () => true, runRoot: () => runRoot, useGrants, useFacts: (c) => ({ conversationKeys: [c.conversationId], groupIds: [] }) });
   const vaultRun = mkRun(runMod);
   const paste = require(path.join(REPO, 'src/server/vault-paste-door.js')).create({ vault, integrations, userTodos, deliver: { stashFor: () => ({ stored: true }) }, vaultRun, log: () => {} });
   const TA = 'vsst_' + hex(16);

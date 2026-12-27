@@ -51,7 +51,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
-import { scratch, landedFile } from './scratch.mjs';
+import { scratch, landedFile, landingWriter } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -214,7 +214,7 @@ async function world({ instance = 'cluster', groups = new Map(), setting = {}, d
   const useGrants = ugMod.create({ grants: () => grants, vault, dataDir, log: (m) => logs.push(String(m)), onStale: (r) => staleRows.push(r) });
   const sources = { secrets: () => VC.secretSource({ vault }) };
   const facts = (caller) => ({ conversationKeys: [caller.conversationId], groupIds: groups.get(caller.conversationId) || [] });
-  const mk = (mod = doorMod, namesNow = null, windows = null) => mod.create({ dataDir, namesNow, windows, vault, userTodos, sources, instanceKind: () => instance, runRoot: () => runRoot, home: os.homedir(), agentEnv: () => ({ ...process.env, PATH: BIN + ':' + process.env.PATH }), killGraceMs: 400, pipeGraceMs: 300, liveOf: () => true, log: (m) => logs.push(String(m)), useGrants, useFacts: facts, policyJudge: judge, policyOn: judgeOn, now, isRootOwned: (p) => p === BIN || String(p).startsWith(BIN + '/') });   // int361 (主开发's ruling, the vault pair): the fake tools DECLARE their ownership — vault-agent-own r12 counts a program not root-owned as agent-writable (no «Always»); this suite's BIN is its own read-only tool dir (test-vault-run's isRootOwnedTest shape)   // round 10 (int361: ONE isRootOwned — the train's BIN-only predicate below): the BIN tools are modelled as programs the agent cannot write — this tree reads writability off the 0o555 dir, the int361 tip reads the injectable `isRootOwned`; passing it keeps the suite GREEN on both (ignored here, honoured on the tip)
+  const mk = (mod = doorMod, namesNow = null, windows = null) => mod.create({ dataDir, writer: landingWriter(), namesNow, windows, vault, userTodos, sources, instanceKind: () => instance, runRoot: () => runRoot, home: os.homedir(), agentEnv: () => ({ ...process.env, PATH: BIN + ':' + process.env.PATH }), killGraceMs: 400, pipeGraceMs: 300, liveOf: () => true, log: (m) => logs.push(String(m)), useGrants, useFacts: facts, policyJudge: judge, policyOn: judgeOn, now, isRootOwned: (p) => p === BIN || String(p).startsWith(BIN + '/') });   // int361 (主开发's ruling, the vault pair): the fake tools DECLARE their ownership — vault-agent-own r12 counts a program not root-owned as agent-writable (no «Always»); this suite's BIN is its own read-only tool dir (test-vault-run's isRootOwnedTest shape)   // round 10 (int361: ONE isRootOwned — the train's BIN-only predicate below): the BIN tools are modelled as programs the agent cannot write — this tree reads writability off the 0o555 dir, the int361 tip reads the injectable `isRootOwned`; passing it keeps the suite GREEN on both (ignored here, honoured on the tip)
   const door = mk();
   const stash = [];
   const paste = PD.create({ vault, userTodos, vaultRun: door, useGrants, setting: (k) => setting[k], deliver: { stashFor: (cid, env) => { stash.push({ cid, ...env }); return { stored: true }; } }, log: (m) => logs.push(String(m)) });

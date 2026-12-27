@@ -59,7 +59,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
-import { scratch, anchored, landedFile } from './scratch.mjs';
+import { scratch, anchored, landedFile, landingWriter } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 // 主开发 r13427 (lane bl-tests-a), THE CLASS of the 2.369.446 release run's test-vault-run red: ② deadline's run (runAnswered … leave) is settled ONLY by the
 // door's ask timer, unref'd (src/server/vault-run-door.js: q.timer?.unref?.()), the same wait as test-vault-run's «await pA»;
@@ -114,7 +114,7 @@ async function world({ instance = 'cluster', timers, bin = BIN, entryMax = 0, no
   const useGrants = UG.create({ grants: () => grants, vault, dataDir, log: (m) => logs.push(String(m)) });
   const sources = { secrets: () => VC.secretSource({ vault }) };
   const facts = (caller) => ({ conversationKeys: [caller.conversationId], groupIds: [] });
-  const door = doorMod.create({ dataDir, vault, userTodos, sources, ...(entryMax ? { entryMax } : {}), ...(now ? { now } : {}), instanceKind: () => instance, runRoot: () => runRoot, home: os.homedir(), agentEnv: () => ({ ...process.env, PATH: bin + ':' + process.env.PATH }), killGraceMs: 400, pipeGraceMs: 300, liveOf: () => true, log: (m) => logs.push(String(m)), useGrants, useFacts: facts, isRootOwned: (p) => p === bin || String(p).startsWith(bin + '/'), ...(timers ? { timers } : {}) });
+  const door = doorMod.create({ dataDir, writer: landingWriter(), vault, userTodos, sources, ...(entryMax ? { entryMax } : {}), ...(now ? { now } : {}), instanceKind: () => instance, runRoot: () => runRoot, home: os.homedir(), agentEnv: () => ({ ...process.env, PATH: bin + ':' + process.env.PATH }), killGraceMs: 400, pipeGraceMs: 300, liveOf: () => true, log: (m) => logs.push(String(m)), useGrants, useFacts: facts, isRootOwned: (p) => p === bin || String(p).startsWith(bin + '/'), ...(timers ? { timers } : {}) });
   const caller = (cid = CID, name = 'Transcriber') => ({ conversationId: cid, sessionKey: `claude:${cid}`, name, cwd: work, scope: cid });
   const name = 'secret:' + crypto.randomBytes(5).toString('hex');
   const put = vault.secretPut(name, VALUE, { prov: 'owner', label: 'TTS API key', kind: 'api-key', hosts: [] });
@@ -1081,7 +1081,7 @@ console.log('㉝ B-be21 (vault-use-grants r13 — the r12 verdict\'s two evictio
     const notice = (w.userTodos.snapshot().open || []).find((i) => i.origin === 'vault' && /switched off/.test(i.text || ''));
     const noticeAll = notice ? `${notice.text || ''} ${notice.detail || ''}` : null, noticeN = (w.userTodos.snapshot().open || []).filter((i) => i.origin === 'vault' && /switched off/.test(i.text || '')).length;
     return { asked: !!ra.card, refused: !!(ra.a && !ra.a.ok), code: ra.a && ra.a.code, F0on: disk.runnable.includes(F[0]), Eon: disk.runnable.includes(w.e.id), stamp0, stamp1: (disk.touched || {})[F[0]], notice: notice ? notice.detail : null, noticeAll, noticeN, F0: F[0], faultArmed,
-      mem: `${open(w.door, F[0])} ${open(w.door, w.e.id)}`, ...(failRestore ? { next: (() => { faultArmed = false; const n = doorMod.create({ dataDir: w.dataDir, vault: w.vault, sources: w.sources, useGrants: w.useGrants, entryMax: 3, now: () => clock, log() { } }); return `${open(n, F[0])} ${open(n, w.e.id)}`; })() } : {}) };
+      mem: `${open(w.door, F[0])} ${open(w.door, w.e.id)}`, ...(failRestore ? { next: (() => { faultArmed = false; const n = doorMod.create({ dataDir: w.dataDir, writer: landingWriter(), vault: w.vault, sources: w.sources, useGrants: w.useGrants, entryMax: 3, now: () => clock, log() { } }); return `${open(n, F[0])} ${open(n, w.e.id)}`; })() } : {}) };
   };
   // r13 «also» (the readers of batch 52: no leg for it) — a press that HOLDS at the cap: the run list's oldest switch goes OFF,
   // and since B-be21 the owner hears of it ONLY from the press's own notice (the switch itself is quiet then)
@@ -1098,7 +1098,7 @@ console.log('㉝ B-be21 (vault-use-grants r13 — the r12 verdict\'s two evictio
     const p = await pressLeg(DOOR);
     ok(gateOf(p.asked) && gateOf(p.refused) && gateOf(p.F0on) && !p.Eon && !p.notice, '㉝b the press is REFUSED (its member at the host bound) and put back: F0 is ON again and NO «switched off» notice says otherwise', p);
     ok(gateOf(p.stamp0) && p.stamp1 === p.stamp0, '㉝b …and F0 keeps its place in the toggle order (its stamp put back — the next bound judges it as before the press)', { stamp0: p.stamp0, stamp1: p.stamp1 });
-    const mn = mutant('if (r.evicted && r.evicted.length && !quietEvict) noteEvicted(r.evicted);', 'if (r.evicted && r.evicted.length) noteEvicted(r.evicted);', 'loudpress');   // stale-pins: kept — a RED control: the pre-B-be21 press (a notice at the switch) restored on purpose
+    const mn = mutant('if (r.evicted && r.evicted.length && !quietEvict) { offNews.push(', 'if (r.evicted && r.evicted.length) { offNews.push(', 'loudpress');   // stale-pins: kept — a RED control: the pre-B-be21 press (a notice at the switch) restored on purpose
     const rn = mn ? await pressLeg(mn) : null;
     ok(!!(mn && rn && rn.refused && rn.F0on && rn.notice), '㉝b RED control: the notice filed at the switch (the r12 shape) ⇒ For you says F0 was switched off while F0 is ON', rn);
     const ms = mutant(', opened: prior.opened, touched: prior.touched });', ', opened: prior.opened });', 'nostamps');   // stale-pins: kept — a RED control: the pre-B-be21 restore (no stamps) restored on purpose
@@ -1112,7 +1112,7 @@ console.log('㉝ B-be21 (vault-use-grants r13 — the r12 verdict\'s two evictio
     ok(gateOf(p.faultArmed) && gateOf(p.asked) && gateOf(p.refused) && p.code === 'too_many_hosts' && p.mem === 'true false' && p.noticeN === 0, '㉝d the «Always» press is REFUSED and the file does not take the switches back ⇒ it is refused by its own reason, F0 is on again and E2 off, and no notice says otherwise', p);
     const mu = mutant('stamped(touched[key], [...next].filter((k) => !kept.has(k)));', 'stamped(touched[key], []);', 'theoldestunnamed'), ru = mu ? await pressLeg(mu, { failRestore: true }) : null;
     ok(!p.F0on && p.Eon && p.next === 'true false' && !!ru && ru.next === 'false false', '㉝d …the file has them as the press left them, with its note, which names what the cap turned off in that same write: the next start puts F0 back on and E2 off (RED, the note without it: F0 stays off)', { F0on: p.F0on, Eon: p.Eon, next: p.next, red: ru && ru.next });
-    const mq = mutant('if (!d || d.refused) return { ok: false, code };', 'return { ok: false, code };', 'thefilealone'), rq = mq ? await pressLeg(mq, { failRestore: true }) : null;
+    const mq = mutant('if (!signed && !back) return', 'if (!signed) return', 'thefilealone'), rq = mq ? await pressLeg(mq, { failRestore: true }) : null;
     ok(!!(mq && rq && rq.faultArmed && rq.refused && rq.code === 'restore_failed' && rq.mem === 'false true'), '㉝d RED control: the way back by the file alone ⇒ restore_failed, F0 stays OFF and E2 stays ON for a press that was refused', rq);
   });
 }

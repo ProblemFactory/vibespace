@@ -1603,8 +1603,49 @@ function runVerdict({ state, plan, shape = null, entries = [], granted = false, 
   return { ok: false, ask: true, code: 'ask', why, away, offers: sh.always ? ['once', 'always', 'deny'] : ['once', 'deny'], alwaysTtls: sh.always ? Object.keys(ALWAYS_TTLS) : [], alwaysDefault: sh.always ? ALWAYS_DEFAULT : null, reauth: sh.always, ttlMs: ASK_TTL_MS, noAlways: sh.noAlways, argvExposed: sh.argvExposed };
 }
 
+/** WHAT STANDS OF THE RUN LIST WHERE THE DISK DID NOT TAKE `m` (row B-574d, 主开发 r18248), over `d`, a state it has or had: what `m` gives beyond `d` goes back, what it takes away stays. The list as the door keeps it:
+ *  { runnable, suspended: Sets of entry ids · opened, touched, policies, policyApproved: by entry id · policyRevoked, policyHours, pressing, always }. An entry that is on is narrower the fewer of its members it lets through:
+ *  with no `opened` record all of them (its owner switched it on), else those it resumed. `max`: how many entries may be on; one that `m` turned off to make `room(id)` for another one, and for nothing else, comes back where
+ *  what took its room goes. A list that could not be trusted (`refused`) stays so. → { stays, gave, took: the entries whose half it is, less: does `m` give anything beyond `d` } */
+function narrowerRuns(d, m, { max = Infinity, room = () => false } = {}) {
+  const gave = new Set(), took = new Set(), has = (o, k) => !!o && Object.hasOwn(o, k), rowOf = (x) => `${x.conv}\n${x.key}`, stamp = (id) => Number(d.touched[id]) || 0;
+  const runnable = new Set(), suspended = new Set(m.suspended), opened = {}, touched = { ...m.touched }, policies = {}, policyApproved = {}, always = [], back = [];
+  const asItWas = (id) => { if (has(d.touched, id)) touched[id] = d.touched[id]; else delete touched[id]; };
+  let less = !!d.refused && !m.refused;
+  for (const id of m.runnable) {
+    if (!d.runnable.has(id)) { gave.add(id); if (d.suspended.has(id)) suspended.add(id); asItWas(id); continue; }
+    runnable.add(id);
+    const was = d.opened[id], is = m.opened[id];
+    if (!is) { if (was) { gave.add(id); opened[id] = was; asItWas(id); } continue; }
+    const resumed = {}; for (const g of Object.keys(is.resumed || {})) if (!was || has(was.resumed, g)) resumed[g] = is.resumed[g]; else gave.add(id);
+    if (!was || Object.keys(was.resumed || {}).some((g) => !has(is.resumed, g))) took.add(id);
+    opened[id] = { ...is, resumed };
+  }
+  for (const id of d.runnable) if (!m.runnable.has(id)) { if (!m.suspended.has(id) && room(id)) back.push(id); else took.add(id); }
+  for (const id of back.sort((a, b) => stamp(b) - stamp(a))) if (runnable.size < max) { runnable.add(id); if (d.opened[id]) opened[id] = d.opened[id]; asItWas(id); }
+  for (const [id, p] of Object.entries(m.policies)) { const q = has(d.policies, id) ? d.policies[id] : null; if (q && q.text === p.text) policies[id] = p; else { gave.add(id); if (q) policies[id] = q; } }
+  for (const id of Object.keys(d.policies)) if (!has(m.policies, id)) took.add(id);
+  for (const [id, a] of Object.entries(m.policyApproved)) {   // (a run that the judge let through once and the disk does not know of is judged again; how often it did is no right, and stays)
+    const was = new Set(((has(d.policyApproved, id) && d.policyApproved[id].shapes) || []).map(rowOf)), shapes = a.shapes.filter((s) => was.has(rowOf(s)));
+    if (shapes.length < a.shapes.length) less = true;
+    policyApproved[id] = { ...a, shapes };
+  }
+  for (const id of Object.keys(d.policyApproved)) if (!has(m.policyApproved, id)) took.add(id);
+  const there = new Map(d.always.map((x) => [rowOf(x), x]));
+  for (const x of m.always) {
+    const y = there.get(rowOf(x)); there.delete(rowOf(x)); if (!y) { x.entries.forEach((e) => gave.add(e)); continue; }
+    const entries = x.entries.filter((e) => y.entries.includes(e)), until = x.until == null ? y.until : y.until == null ? x.until : Math.min(x.until, y.until);
+    if (entries.length < x.entries.length || until !== x.until) x.entries.forEach((e) => gave.add(e));
+    y.entries.forEach((e) => { if (!x.entries.includes(e)) took.add(e); });
+    if (entries.length) always.push({ ...x, entries, until });
+  }
+  for (const y of there.values()) y.entries.forEach((e) => took.add(e));
+  return { stays: { ...m, runnable, suspended, opened, touched, policies, policyApproved, always, ...(d.refused ? { refused: d.refused } : {}) }, gave, took, less: less || gave.size > 0 };
+}
+
 module.exports = {
   endedWhy,   // B-a14b
+  narrowerRuns,   // row B-574d
   SCHEME, MIN_MASK_BYTES, CMD_MAX, TEMPLATE_MAX, TEMPLATE_CARD_MAX, urlHostsBad, parseCfgLine, cfgRouteHosts, repoHostOf, TIMEOUT_DEFAULT_S, TIMEOUT_MAX_S, OUTPUT_MAX_BYTES, ASK_TTL_MS, ALWAYS_TTLS, ALWAYS_DEFAULT, SHAPE_V, SHAPE_NOTE, WORDS, refusalOf,
   parseRef, scanRefs, renderTemplate, placeholderOf, agentScopeOf, ownsAgentEntry, forHostOf, sameHost, ghCredEnvFor, isFreeEntry, isKeyFile, refFor: refOf,
   INJECTIONS, injectionOf, ENV_HIJACK, ENV_CONFIG, envRefusedOf,

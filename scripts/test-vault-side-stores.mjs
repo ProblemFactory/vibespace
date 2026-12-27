@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
-import { scratchDir, anchored } from './scratch.mjs';   // the FIRST local import (§113): it re-homes this process; anchored(): a red control's edit
+import { scratchDir, anchored, landingWriter } from './scratch.mjs';   // the FIRST local import (§113): it re-homes this process; anchored(): a red control's edit
 import { checker } from './lib/check.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 
@@ -242,7 +242,7 @@ async function main() {
       const body = JSON.stringify({ v: 1, gen: 7, runnable: [w.e2], always: [{ conv: 'cid-made-up-9', key, until: null, entries: [w.e2], at: Date.now(), by: 'user' }] });
       const STORE = path.join(w.dataDir, RUNA.STORE_FILE);
       fs.writeFileSync(STORE, JSON.stringify({ ...JSON.parse(body), mark: w.vault.macOf(RUNA.MARK_LABEL, body) }));
-      const door = (ug) => runMod.create({ dataDir: w.dataDir, vault: w.vault, userTodos: null, sources: {}, log: () => { }, useGrants: ug });
+      const door = (ug) => runMod.create({ dataDir: w.dataDir, writer: landingWriter(), vault: w.vault, userTodos: null, sources: {}, log: () => { }, useGrants: ug });
       const row = { id: w.e2, store: 'secrets', entry: name, field: 'secret' };
       const pr = placeRefusal(w.MARKS);
       let heldAnswer = null;
@@ -274,7 +274,7 @@ async function main() {
     // REDs: a door whose uses drops the hold's words; a copy whose undecided answers are taken out
     const usesScene = async (runMod, ugMod = UG) => {
       const w = await marksWorld(ugMod);
-      const door = (ug) => runMod.create({ dataDir: w.dataDir, vault: w.vault, userTodos: null, sources: {}, log: () => { }, useGrants: ug });
+      const door = (ug) => runMod.create({ dataDir: w.dataDir, writer: landingWriter(), vault: w.vault, userTodos: null, sources: {}, log: () => { }, useGrants: ug });
       const me = { conversationId: 'cid-made-up-2', scope: 'cid-made-up-2' };
       const pr = placeRefusal(w.MARKS);
       let heldUses = null;
@@ -361,7 +361,7 @@ async function main() {
       const STORE = path.join(w.dataDir, RUNR.STORE_FILE);
       fs.writeFileSync(STORE, JSON.stringify({ ...JSON.parse(body), mark: w.vault.macOf(RUNR.MARK_LABEL, body) }));
       const older = new Proxy(ug, { get: (o, k) => (k === 'carry' ? (...a) => { const c = o.carry(...a); if (c) delete c.waitedFor; return c; } : o[k]) });   // an answer with no waited list
-      runMod.create({ dataDir: w.dataDir, vault: w.vault, userTodos: null, sources: {}, log: () => { }, useGrants: older }).rowFacts({ id: old, store: 'secrets', entry: nameOfId(old), field: 'secret' });
+      runMod.create({ dataDir: w.dataDir, writer: landingWriter(), vault: w.vault, userTodos: null, sources: {}, log: () => { }, useGrants: older }).rowFacts({ id: old, store: 'secrets', entry: nameOfId(old), field: 'secret' });
       await w.landed();
       return { kept: ((jsonOr(STORE) || {}).always || []).length };
     }
@@ -384,7 +384,7 @@ async function main() {
       const body = JSON.stringify({ v: 1, gen: 7, runnable: ids, always: [{ conv: 'cid-made-up-9', key, until: null, entries: ids, at: Date.now(), by: 'user' }] });
       const STORE = path.join(w.dataDir, RUNR.STORE_FILE);
       fs.writeFileSync(STORE, JSON.stringify({ ...JSON.parse(body), mark: w.vault.macOf(RUNR.MARK_LABEL, body) }));
-      const door = (u) => runMod.create({ dataDir: w.dataDir, vault: w.vault, userTodos: null, sources: {}, log: () => { }, useGrants: u });
+      const door = (u) => runMod.create({ dataDir: w.dataDir, writer: landingWriter(), vault: w.vault, userTodos: null, sources: {}, log: () => { }, useGrants: u });
       const row = { id: w.e1, store: 'secrets', entry: nameOfId(w.e1), field: 'secret' };
       const first = door(ug); first.rowFacts(row);
       if (off) { const o = first.setRunnable({ id: w.e2, on: false }); await w.landed(); const s = jsonOr(STORE) || {}; return { off: !!o.ok, held: (s.suspended || []).includes(w.e2), kept: (s.always || []).length }; }   // switched off while what was carried is on its way to the disk

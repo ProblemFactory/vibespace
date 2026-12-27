@@ -190,6 +190,7 @@ const STORE_FILE = 'vault-run.json';
 const MARK_LABEL = 'vault-run-store-v1';
 const RUN_DIR_PREFIX = 'vs-vault-run-';
 const OWNER_FILE = '.owner';                 // the run folder's hub identity { pid, starttime, bootId }
+const BOOK_MS = 10000;               // row B-574d: the judge is asked once its count of the hour is on the disk; not by then ⇒ the card asks, as before
 const LOOK_AGAIN_MS = 30000;         // row B-6bb9: a mark whose processes could not all be read is looked for once more
 const MARK_ENV = 'VS_RUN_MARK';      // every child of a run carries its folder's name here (the end's /proc scan)
 const SEAL_NOWHERE = '/nonexistent/vibespace-vault-run';   // round 11 (BLOCKER): a runSeal tool's HOME / config dir / XDG — a path the hub uid CANNOT create (/ is root-owned on every hub) and so can never hold a planted config.yml / hosts.yml / .gitconfig; gh 2.102.0 runs an allowlisted verb on an env token with no config dir at all (wire-proven), so the seal is a place NOBODY can write, not a relocation
@@ -471,7 +472,8 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
   storeRetry = { firstMs: 30000, maxMs: 300000, missingMs: 1000 },   // 主开发 r2920: the held store's read again (src/store-read.js retryDelay) and the once-more read of a «missing» after it
   namesNow = null,   // row B-c902: ([{ id, at, kept }]) → what the conversations called so then are called now ([{ id }], in that order) | null: not known just now (groups-hold namesOver); none wired: by its present ids alone
   useGrants = null, useFacts = () => null, groupNameOf = null,   // the chain's cure (B): a group id → its belted name (tasks.lineageNameOf)
-  writer = null,   // B-a14b: the grant ends' store writer (THE store writer when none is handed in)
+  writer = null,   // the store writer of the run list and of the grant ends (THE store writer when none is handed in)
+  bookMs = BOOK_MS,   // row B-574d: how long a run waits till the judge's count of the hour is on the disk
   entryMax = 256,   // B-be21: the run list's bound (a suite seam — the product keeps 256)
   notice = () => 0,   // r7: server.js serverNotice (key, text, {level, i18n}) → how many open clients got it — the 1-hour window's per-use toast
   policyJudge = null, policyOn = () => false,   // lane vault-use-grants (R4): (parts, {policy, memo}) → the decision engine's judge answer; the switch vault.policyJudge   // lane vault-use-grants: the vault-use writer (src/server/vault-use-grants.js) + a caller's admission facts ({conversationKeys, groupIds, groupsUnreadable})
@@ -897,7 +899,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
   const pressOpened = (d, id) => !!(d && d.opened && d.opened[id]);
   /** Add ONE grant-id to an entry's RESUMED set (the shared core of resumeGrant and «Always»'s per-member un-pause). A no-op
    *  unless the entry is press-opened (a manual-ON entry needs no mark; an OFF entry is held by the switch). */
-  const resumeMember = (key, gid) => { const d = load(); if (!d || !pressOpened(d, key)) return { ok: true, resumed: false }; if (d.opened[key].resumed && d.opened[key].resumed[gid]) return { ok: true, resumed: false }; const opened = { ...d.opened, [key]: { at: d.opened[key].at, resumed: { ...(d.opened[key].resumed || {}), [gid]: now() } } }; const r = save({ runnable: d.runnable, always: d.always, opened }); return r.ok ? { ok: true, resumed: true } : r; };
+  const resumeMember = (key, gid) => { const d = load(); if (!d || !pressOpened(d, key) || (d.opened[key].resumed && d.opened[key].resumed[gid])) { if (d && owes()) heard([key]); return { ok: true, resumed: false }; } const opened = { ...d.opened, [key]: { at: d.opened[key].at, resumed: { ...(d.opened[key].resumed || {}), [gid]: now() } } }; const r = save({ runnable: d.runnable, always: d.always, opened }); if (!r.ok) return r; heard([key]); return { ok: true, resumed: true }; };
   // lane vault-use-grants round 9 (MAJOR item 4): the owner's OWN writer — the 「谁可以用…」 picker Save, proven with 验证是你 —
   // RESUMES a member the owner ADDS with 验证是你 to a PRESS-opened entry (one another conversation's «Always» holds open). A
   // resume is a REVEAL-class act — ↻ (resumeGrant) itself refuses it without the second password — so the wrapper resumes ONLY
@@ -928,7 +930,8 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
   const hourOwed = [];   // slots given back while the store could not be written (the vault locked meanwhile): out of the count all the same (主开发 r17899)
   const hourWin = (d, hk) => { const a = ((d && d.policyHours && d.policyHours[hk]) || []).filter((t) => t > now() - 3600e3); for (const x of hourOwed) { const i = x.hk === hk ? a.indexOf(x.ts) : -1; if (i >= 0) a.splice(i, 1); } return a; };
   const hourPaid = (hk) => { for (let i = hourOwed.length - 1; i >= 0; i--) if (hourOwed[i].hk === hk) hourOwed.splice(i, 1); };   // a save landed: its file holds none of them any more
-  /** BOOK a judge call synchronously (no check-then-write race): over the limit ⇒ { ok:false }, a store that cannot be written ⇒ + `unwritten`; else persist +now() and return its token. */
+  /** BOOK a judge call synchronously (no check-then-write race): over the limit ⇒ { ok:false }, a store that cannot be written ⇒ + `unwritten`; else +now(), on its way to the disk, and its token. Nobody is asked before it is there
+   *  (`onDisk`: row B-574d; not there in time ⇒ the caller gives the slot back). */
   // round 5 (MINOR, item 6): prune EXPIRED pairs (every timestamp older than the hour) FIRST, so the HOUR_MAX=64 cap never
   // evicts a LIVE conversation×entry pair in favour of a dead one — r4 kept ≤ 64 keys sorted, so after 64 pairs a live pair's
   // count was lost on a restart and the hour bound reset for it. (bodyOf / hoursOf stay now()-independent so the mark verifies.)
@@ -989,6 +992,10 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
   function load({ carry = true } = {}) {
     if (vaultState() !== 'unlocked') return null;
     if (db && dbEpoch === vault.epoch()) { if (carry && carryOwed) runCarries(); else if (carry && notesOwed) unasked(judgeNotes); return db; }
+    if (owes()) {   // row B-574d: a change of this life is on its way to the disk, or was not taken by it yet: what memory holds is newer than the file (which would read as «an older copy»), whatever lock came between
+      if (way.key && way.key.mark === vault.macOf(MARK_LABEL, way.key.body)) { db = way.now; dbEpoch = vault.epoch(); if (!way.text) hand(); carryOwed = true; if (carry) runCarries(); return db; }
+      way.landed = way.seq; way.text = null;   // (another vault by now: nothing that the one before it marked stands here)
+    }
     let next = { gen: lastGen, runnable: new Set(), suspended: new Set(), always: [], policies: {}, policyRevoked: [], policyApproved: {}, policyHours: {}, opened: {}, touched: {}, pressing: [] };
     // THE STORE READ (主开发 r2920, the store-read law's own for this store): a READ that failed is no state — the store is HELD (the
     // door stays closed for runs, every owner switch refused by name, nothing written over the file) and read again OFF THE LOOP until it
@@ -1024,7 +1031,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
       log(`data/${STORE_FILE}: ${why} — fail closed`);
       noteRefused(why);
     }
-    db = next; dbEpoch = vault.epoch();
+    db = next; dbEpoch = vault.epoch(); takeIn(next);
     carryOwed = true;
     if (carry) runCarries();
     return db;
@@ -1051,8 +1058,9 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     const keep = c.held || (!Array.isArray(c.waitedFor) && c.waits) ? db.always.slice() : db.always.map((a) => left(a, old.indexOf(a))).filter((a) => a.entries.length);   // r3275 (6): an answer that waits but names nothing keeps EVERY row (fail closed)
     for (const k of ['carried', 'expired', 'hostless', 'failed', 'legacy', 'waits']) c[k] = Number(c[k]) || 0;
     const r = save({ runnable: db.runnable, always: keep });
-    audit('vault-run-always-carried', { carried: c.carried, expired: c.expired, hostless: c.hostless, failed: c.failed, legacy: c.legacy, waits: c.waits, rows: c.carried + c.expired + c.hostless + c.failed + c.waits, saved: !!r.ok });   // r3205: the rows that wait are counted
-    log(`data/${STORE_FILE}: ${c.carried} «always» member(s) carried into the vault-use grants (${c.expired} expired, ${c.hostless} with no host)${r.ok ? '' : ' — the store could not be rewritten; carried again at the next read'}`);
+    onDisk().then((ok) => { const saved = r.ok && ok;
+    audit('vault-run-always-carried', { carried: c.carried, expired: c.expired, hostless: c.hostless, failed: c.failed, legacy: c.legacy, waits: c.waits, rows: c.carried + c.expired + c.hostless + c.failed + c.waits, saved });   // r3205: the rows that wait are counted
+    log(`data/${STORE_FILE}: ${c.carried} «always» member(s) carried into the vault-use grants (${c.expired} expired, ${c.hostless} with no host)${saved ? '' : ' — the store is not rewritten yet: carried again at a start before it is'}`); });
     return { ok: true };
   }
   /** r3 (MAJOR 1 — the acceptance: the 2.369.363/.364 carry wrote legacy aws «always» members as `*.amazonaws.com` with NO tool;
@@ -1084,17 +1092,16 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
       });
     } catch (e) { log(`the legacy wildcard notice could not be filed (${e.message})`); }
   }
-  function save(next0) {
+  /** `back`: what was let through goes back, and stands in memory whether or not the vault can mark it just now (switchesBack) */
+  function save(next0, { back = false } = {}) {
     { const h = heldNow(); if (h) return h; }   // 主开发 r2920: the store is HELD (or its torn bytes' copy in flight) — refused BY NAME, nothing written over the unread file
     const next = { suspended: (db && db.suspended) || new Set(), policies: (db && db.policies) || {}, policyRevoked: (db && db.policyRevoked) || [], policyApproved: (db && db.policyApproved) || {}, policyHours: (db && db.policyHours) || {}, opened: (db && db.opened) || {}, touched: (db && db.touched) || {}, pressing: (db && db.pressing) || [], ...next0, gen: Math.max(lastGen, Number(db && db.gen) || 0) + 1 };   // lane vault-use-grants (R4): a save that names no policy / per-hour counter keeps them; (round 2) a save that names no `suspended` keeps it; (round 7) a save that names no `opened` keeps it; (round 12) a save that names no `touched` clock keeps it
     // round 7 (MAJOR item 2, bound invariant): if a stored RESUMED set would be truncated, NAME it — the dropped marks fail
     // CLOSED (those members become paused on the next read), never an un-pause, so a cap is safe but never silent.
     for (const k of Object.keys(next.opened || {})) { const n = Object.keys((next.opened[k] && next.opened[k].resumed) || {}).length; if (n > AP_MAX) audit('vault-run-pause-bound', { store: STORE_FILE, entry: k, resumed: n, cap: AP_MAX, dropped: n - AP_MAX, effect: 'the marks past the cap fail closed (those members stay paused)' }); }
     if ((next.runnable ? next.runnable.size : 0) > ENTRY_MAX || Object.keys(next.opened || {}).length > ENTRY_MAX) audit('vault-run-pause-bound', { store: STORE_FILE, runnable: next.runnable ? next.runnable.size : 0, opened: Object.keys(next.opened || {}).length, cap: ENTRY_MAX, effect: 'the entries past the cap turn OFF on reload (every member paused — fail closed)' });   // round 9: the cap is on runnable AND opened together, so an entry past it reloads OFF — the words are now true
-    const body = bodyOf(next);
-    const mark = vault.macOf(MARK_LABEL, body);
-    if (!mark) return named('vault_locked');
-    try { writeJsonAtomic(FILE, { ...JSON.parse(body), mark }); } catch (e) { return named('failed', { why: `data/${STORE_FILE} could not be written (${e.code || e.message})` }); }
+    const signed = signedOf(next);
+    if (!signed && !back) return named('vault_locked');
     db = next; dbEpoch = vault.epoch(); lastGen = next.gen;
     // round 10 (MINOR): the cap bites in MEMORY too. `bodyOf` capped `runnable`/`opened` on disk, but `db = next` kept the UNCAPPED
     // set, so an entry past the bound ran ON for the rest of the unlock and only read OFF after a reload (a silent switch-off). round
@@ -1105,11 +1112,103 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     // the cap dropped so setRunnable answers the truth AFTER the trim and the owner is told in For you; reconcile `touched` to the
     // kept runnable ∪ suspended so memory == disk (bodyOf already filtered it the same way).
     let evicted = [];
-    if (db.runnable.size > ENTRY_MAX) { const kept = new Set(keepNewest(db.runnable, db.touched, ENTRY_MAX)); evicted = [...db.runnable].filter((k) => !kept.has(k)); db.runnable = kept; db.opened = Object.fromEntries(Object.entries(db.opened || {}).filter(([k]) => kept.has(k))); }
+    if (db.runnable.size > ENTRY_MAX) { const kept = new Set(keepNewest(db.runnable, db.touched, ENTRY_MAX)); evicted = [...db.runnable].filter((k) => !kept.has(k)); evicted.forEach((k) => roomed.add(k)); db.runnable = kept; db.opened = Object.fromEntries(Object.entries(db.opened || {}).filter(([k]) => kept.has(k))); }
     if (db.suspended && db.suspended.size > ENTRY_MAX) db.suspended = new Set(keepNewest(db.suspended, db.touched, ENTRY_MAX));
     db.touched = Object.fromEntries(Object.entries(db.touched || {}).filter(([k]) => db.runnable.has(k) || (db.suspended && db.suspended.has(k))));
+    isNow(db, signed);
     return { ok: true, ...(evicted.length ? { evicted } : {}) };
   }
+  // ── THE WAY OF THE RUN LIST TO THE DISK (row B-574d, 主开发 r18248) ──
+  // A change is in memory at once, marked there and then (the vault may be locked by the time it is written), and handed to the store writer: no write of it holds the hub's loop. WHO ASKED HEARS OF THE LANDING, by the grants store's own
+  // road (GS.note: the reply of a request, the step of a press). Not on the disk ⇒ what was given is taken back in memory and what was taken away stays (VR.narrowerRuns); the writer tries again by itself with that
+  // `way`: the newest state `now` with its number `seq`; `landed`, the number of the one on the disk, `disk`; `low`: what stands if nothing after `disk` lands, over EVERY state since (an entry switched off and on again while the disk took
+  // neither is off, as whoever switched it was told); `air`: the write in flight, with its own `low`; `text`: the bytes to write, null while a locked vault cannot mark them; `key`: the last body marked, with its mark (of which vault it is)
+  const way = { seq: 0, landed: 0, now: null, disk: null, low: null, air: null, text: null, key: null };
+  const asked = new Set(), roomed = new Set();   // the acts whose asker waits for its answer · the entries that the cap turned off for another one's sake (nobody switched them off: VR.narrowerRuns `room`)
+  let offNews = [], pressActs = null;   // { seq, ids }: what the cap turned off for a person's own switch, told once that is on the disk · the acts of the press that is being made (standOpen)
+  const owes = () => way.seq > way.landed;
+  const W = () => writer || require('../store-writer.js').storeWriter();
+  const narrower = (d, m) => VR.narrowerRuns(d, m, { max: ENTRY_MAX, room: (id) => { try { return roomed.has(id) && !!rowOf(VI.parseRef(id)); } catch { return false; } } });
+  /** is something given for the entry `id` that the disk may not have yet */
+  const inAir = (id) => owes() && narrower(way.low, way.now).gave.has(id);
+  /** THE LIST A RUN IS JUDGED BY: what stands whatever becomes of the write that is on its way. A switch, a ↻ or a policy that the disk may not have yet lets nothing through; what is taken away is away. (What the judge let through
+   *  before is a memory of its own, no person's giving: as memory has it) */
+  const sure = () => {
+    const d = load(); if (!d || d !== way.now || !owes()) return d;
+    const { low } = way, policies = Object.fromEntries(Object.entries(d.policies || {}).filter(([id, p]) => low.policies[id] && low.policies[id].text === p.text));
+    return { ...low, runnable: new Set([...d.runnable].filter((id) => low.runnable.has(id))), policies, policyApproved: d.policyApproved };
+  };
+  function signedOf(d) { const body = bodyOf(d), mark = vault.macOf(MARK_LABEL, body); return mark ? { body, mark } : null; }
+  /** what a read of the file gave */
+  function takeIn(d) { Object.assign(way, { now: d, disk: d, low: d, air: null, landed: way.seq }); offNews = []; roomed.clear(); }
+  /** `d` is the state from here on */
+  function isNow(d, signed) {
+    for (const id of roomed) if (d.runnable.has(id) || d.suspended.has(id)) roomed.delete(id);
+    way.now = d; way.seq++; way.low = narrower(way.low || d, d).stays; if (way.air) way.air.low = narrower(way.air.low, d).stays;
+    hand(signed);
+  }
+  /** `signed`: null where the vault cannot mark it just now (locked, mostly): nothing is written till a later state is marked, or the next unlock marks this one (load) */
+  function hand(signed) {
+    if (signed === undefined) signed = vaultState() === 'unlocked' ? signedOf(way.now) : null;
+    if (signed) way.key = signed;
+    way.text = signed ? `${JSON.stringify({ ...JSON.parse(signed.body), mark: signed.mark }, null, 1)}\n` : null;
+    W().dirty(FILE, { name: 'vault-run.write', memory: true, mode: 0o600, rank: 0, answers: true, urgent: true,
+      produce: () => { if (!way.text) return null; way.air = { seq: way.seq, now: way.now, low: way.now }; return way.text; }, onWritten: (ok, e) => (ok ? wentOut() : stayed(e)) });
+  }
+  function wentOut() {
+    const a = way.air; if (!a) return;
+    Object.assign(way, { air: null, disk: a.now, low: a.low, landed: a.seq });
+    if (a.now.refused) { delete a.now.refused; delete a.low.refused; try { vault.contentsChanged && vault.contentsChanged('switch'); } catch { } }   // (the file that could not be trusted is written over by one that the vault marked)
+    for (const x of asked) if (x.seq <= way.landed) asked.delete(x);
+    offSaid();
+  }
+  /** what the cap turned off for a person's own switch: told once that switch is on the disk, and only of what is off yet */
+  function offSaid() {
+    const told = offNews.filter((n) => n.seq <= way.landed); offNews = offNews.filter((n) => n.seq > way.landed);
+    for (const n of told) { const off = n.ids.filter((id) => !way.now.runnable.has(id)); if (off.length) noteEvicted(off); }
+  }
+  function stayed(err) {
+    way.air = null;
+    if (err && err.code === 'EDROPPED') return;   // (nothing failed: the same is made again, its thread was lost with it)
+    notKept((err && err.code) || null);
+  }
+  /** WHAT WAS GIVEN AND IS ON NO DISK IS TAKEN BACK, the vault locked by now or not: whoever asked is told so, and the file is made to say it by its next write */
+  function notKept(why) {
+    if (!owes()) return;
+    const was = way.now, { gave, less } = narrower(way.low, was);
+    for (const a of asked) if (a.gives && a.seq > way.landed) { a.back = true; asked.delete(a); }
+    if (!less) return;
+    const d = { ...way.low, policyRevoked: was.policyRevoked, policyHours: was.policyHours, pressing: was.pressing, gen: ++lastGen };
+    if (db) db = d;
+    offNews = offNews.map((n) => ({ ...n, ids: n.ids.filter((id) => !d.runnable.has(id)) })).filter((n) => n.ids.length);
+    isNow(d);
+    if (!gave.size) return;
+    audit('vault-run-not-saved', { entries: [...gave].slice(0, 64), why });
+    log(`data/${STORE_FILE} was not saved (${why || 'not yet'}): what was given for ${gave.size} entr${gave.size === 1 ? 'y' : 'ies'} is taken back; what was taken away stays so and is written by itself`);
+    try { vault.contentsChanged && vault.contentsChanged('switch'); } catch { }
+  }
+  /** A PERSON'S ACT on the entries `ids`, just made or found as asked: its asker's answer waits for the disk, and says which half of it stands (`takes`: it takes away, whatever the disk has) */
+  function heard(ids, { takes = false } = {}) {
+    if (!owes()) return;
+    const of = (s) => ids.some((id) => s.has(id)), act = { seq: way.seq, gives: of(narrower(way.low, way.now).gave), takes: takes || of(narrower(way.disk || way.now, way.now).took), back: false, hear };
+    if (pressActs) pressActs.push(act);
+    if (GS.note(act) || pressActs) asked.add(act);
+  }
+  /** WHOEVER ASKED FOR `acts` HEARS WHAT STANDS OF THEM, once, inside the writer's own settle (the grants store's words: hearActs) */
+  function hear(acts, answer) {
+    let over = false;
+    const end = (ok) => {
+      if (over) return; over = true;
+      const on = ok && !!way.text, lost = acts.filter((a) => a.back || (!on && a.seq > way.landed)), w = lost.length ? W().whyNotDurable(FILE) : null, why = (w && (w.code || w.why)) || null;
+      if (lost.some((a) => a.gives && !a.back)) notKept(why);
+      for (const a of acts) asked.delete(a);
+      const gives = lost.some((a) => a.gives), takes = !on && lost.some((a) => a.takes);
+      answer(gives || takes ? { ok: false, half: gives && takes ? 'both' : gives ? 'given' : 'taken', why } : { ok: true });
+    };
+    try { W().durable(FILE, { answer: end }); } catch { end(false); }
+  }
+  /** the list as it stands now is on the disk, within `timeoutMs` (the writer's bound for a person, where none is named) → true | false */
+  const onDisk = async (timeoutMs = null) => { const { seq } = way; try { return (await W().durable(FILE, timeoutMs ? { timeoutMs } : {})) && way.landed >= seq; } catch { return false; } };
 
   // ── THE ROWS a run may reference (each store lists its own; a value is read only for a run) ──
   const sourceOf = (store) => { try { const g = sources[store]; const s = typeof g === 'function' ? g() : null; return s && typeof s.vaultRows === 'function' ? s : null; } catch { return null; } };
@@ -1281,7 +1380,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     if (on && !reauthed) return { ok: false, code: 'reveal_needs_password' };
     const d = o.d;
     const wasRun = d.runnable.has(key), wasSusp = d.suspended.has(key);
-    if (!!on === wasRun && !on === wasSusp && !(on && !keepPaused && pressOpened(d, key))) return { ok: true, id: key, open: wasRun, already: true };   // a MANUAL ON of a press-opened entry still runs (it converts it to owner-opened)
+    if (!!on === wasRun && !on === wasSusp && !(on && !keepPaused && pressOpened(d, key))) { if (owes()) heard([key]); return { ok: true, id: key, open: wasRun, already: true }; }   // a MANUAL ON of a press-opened entry still runs (it converts it to owner-opened)
     const runnable = new Set(d.runnable), suspended = new Set(d.suspended);
     let opened = d.opened || {};
     // B-be21: the stamp is an ORDER that only moves forward — the later of the clock and one past the newest stamp kept, so a
@@ -1306,8 +1405,9 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     if (!on) { for (const [p, x] of shortAlways) if (x.entries.includes(key)) { shortAlways.delete(p); grantEnded(x, 'revoked'); } for (const [p, x] of seen) if (x.entries.includes(key)) seen.delete(p); for (const [p, x] of grants) if (x.entries.includes(key)) { grants.delete(p); grantEnded(x, 'revoked'); } }   // + the grants (lane vault-manual-and-lock: OFF = closed for every conversation; r6: each grant's record says «revoked»)
     const r = save({ runnable, suspended, always, opened, touched });
     if (!r.ok) return r;
+    heard([key]);
     audit('vault-run-switch', { by: String(by).slice(0, 40), store: ref.store, entry: ref.entry, field: ref.field, open: !!on });
-    if (r.evicted && r.evicted.length && !quietEvict) noteEvicted(r.evicted);   // B-be21: a press files its notice only once it holds (standOpen); round 12 (MAJOR M3): the cap turned some OTHER entry OFF to keep this one — tell the owner (never silent), and the answer below reads the truth AFTER the trim
+    if (r.evicted && r.evicted.length && !quietEvict) { offNews.push({ seq: way.seq, ids: r.evicted }); offSaid(); }   // (told once it is on the disk: row B-574d) B-be21: a press files its notice only once it holds (standOpen); round 12 (MAJOR M3): the cap turned some OTHER entry OFF to keep this one — tell the owner (never silent), and the answer below reads the truth AFTER the trim
     try { vault.contentsChanged && vault.contentsChanged('switch'); } catch { }   // lane vault-use-grants: every open Vault window shows the switch
     return { ok: true, id: key, open: !!(db && db.runnable.has(key)), ...(r.evicted && r.evicted.length ? { evicted: r.evicted } : {}) };   // round 12 (MAJOR M3): the TRUTH after the trim — `db` is the trimmed memory store, so `open` is never a false success for an entry the cap dropped (r11 answered `!!on` though the just-toggled entry was evicted)
   }
@@ -1347,6 +1447,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     if (t) policies[key] = { text: t, at: now(), by: String(by).slice(0, 40) }; else delete policies[key];
     const r = save({ runnable: d.runnable, always: d.always, policies });
     if (!r.ok) return r;
+    heard([key]);
     audit('vault-run-policy', { by: String(by).slice(0, 40), store: ref.store, entry: ref.entry, field: ref.field, set: !!t, chars: t.length });   // the owner's words stay in the store, not the audit
     try { vault.contentsChanged && vault.contentsChanged('policy'); } catch { }
     return { ok: true, id: key, policy: t || null };
@@ -1357,7 +1458,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     if (vaultState() !== 'unlocked') return named('vault_locked');
     const o = ownerLoad(); if (o.held) return o.held;   // 主开发 r3147 (1): THE ONE DOOR — never «done, 0» over approvals the unread file still holds
     const key = String(id || ''), d = o.d, ap = d && d.policyApproved ? d.policyApproved[key] : null;
-    if (!ap) return { ok: true, revoked: 0 };
+    if (!ap) { if (owes()) heard([key]); return { ok: true, revoked: 0 }; }
     // round 3 (MAJOR item 3): a Revoke is the owner's word over the whole SHAPE (not the exact command) — so EVERY variant of
     // a revoked shape draws the card. The revoke list keys on the coarse shape key (`x.shape`, the one recordApproval stored),
     // deduped, newest-kept; a per-command memo stays exact.
@@ -1368,6 +1469,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     const policyApproved = { ...d.policyApproved }; delete policyApproved[key];
     const r = save({ runnable: d.runnable, always: d.always, policyRevoked, policyApproved });
     if (!r.ok) return r;
+    heard([key], { takes: true });
     revokesNow();
     if (userTodos) for (const tid of ap.items) { try { const it = userTodos.get?.(tid); if (it && it.status === 'open') userTodos.setStatus(tid, 'done', 'vault'); } catch { } }
     audit('vault-run-policy-revoked', { by: String(by).slice(0, 40), entry: key, shapes: ap.shapes.length });
@@ -1591,7 +1693,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
    *  B-574d (主开发 r17816): the rows are handed to the disk and the switch is on it at once. Where the rows are on their way the answer has `landed`, a promise of what became of them: 'kept' | 'lost' (the
    *  grants store took them back, and the switch goes back here) | 'closed' (`still()` said no by then: the card was closed by somebody else, so both are taken back). What the cap switched off is told once they are kept.
    *  `claim`: what this press gives, as a card's record names it (saysNow reads the rows by it) · `stays()`: every entry of it is switched on yet, by the toggle this press found or made.
-   *  Where the disk refuses the switches' own file in the press itself, all of the press is put back (the switches: `switchesBack`), and the answer is that of one whose rows were refused: `landed` says 'lost' (主开发 r17957) */
+   *  The switches are on their way to their own file (r18248), and the press waits for both. Where the disk refuses that one, its rows go back too, where they landed: 'lost', as for rows that were refused (主开发 r17957) */
   function standOpen(ids, principal, grant, by, still = () => true) {
     for (const id of ids) { const ref = VI.parseRef(id), row = ref && rowOf(ref), c = ref && classOf(ref, row); if (!row || !c || !c.runnable) return { ok: false, why: 'entry_unknown', judged: c && !c.runnable ? named('entry_has_its_own_door', { door: c.door }) : named('entry_unknown') }; }
     const o = ownerLoad(); if (o.held) return o.held;   // 主开发 r3147 (1): THE ONE DOOR — the press's own load may SET the hold (torn bytes met again after a lift): loaded, THEN asked, before any snapshot or write
@@ -1606,22 +1708,22 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     const rowSnap = new Map();
     for (const id of ids) { let s = null; try { s = useGrants.snapshotRow(id); } catch { s = null; } if (!s || !s.ok) return { ok: false, code: (s && s.code) || 'failed' }; rowSnap.set(id, s); }
     const claim = claimOf(ids, GM.principalKey(GM.bareOf(principal)), grant), note = noteOf(ids, claim, prior, by); if (note) { pressing.set(note.id, note); d0.pressing = [...(d0.pressing || []), note]; }   // B-574d: in the file with the first thing it changes there
-    const touched = [], made = [], changes = [], rowed = []; let failCode = null, noDisk = false;   // (`rowed`: whose row this press wrote or tried to; what the cap dropped is in the press's note, told only if the press holds: B-be21)
-    const writes = GS.answering(useGrants, () => { for (const id of ids) {
+    const touched = [], made = [], changes = [], rowed = [], own = []; let failCode = null;   // (`rowed`: whose row this press wrote or tried to; what the cap dropped is in the press's note, told only if the press holds: B-be21; `own`: what it changed in this store)
+    pressActs = own; let writes; try { writes = GS.answering(useGrants, () => { for (const id of ids) {
       touched.push(id);
       // r5 (the r4 acceptance's press probe C3: a write that THREW — not {ok:false} — left E1 written, no restore, no line): a throw
       // anywhere in an entry's write is a failed write like any, restored below by the same road
       try {
         const sr = setRunnable({ id, on: true, reauthed: true, by: String(by).slice(0, 40), keepPaused: true, quietEvict: true, stamped: (at, off) => { if (!note) return; const e = note.entries.find((x) => x.id === id); if (e) e.stamp = at; note.evicted.push(...off.map((k) => ({ id: k, touched: prior.touched[k], opened: prior.opened[k] || null }))); } });
-        if (!sr.ok) { failCode = sr.code; noDisk = sr.code === 'failed'; break; }
+        if (!sr.ok) { failCode = sr.code; break; }
         rowed.push(id);
         const w = useGrants.addMember(id, principal, grant, { by: String(by).slice(0, 40) });
         if (!w.ok) { failCode = w.code; break; }
         made.push(w.grant); changes.push({ id, ...(w.changes || {}) });
         const rm = resumeMember(id, w.grant);   // round 7 (MAJOR item 2): resume ONLY this member — the owner's OTHER paused grants on this entry stay paused
-        if (!rm.ok) { failCode = rm.code; noDisk = rm.code === 'failed'; break; }   // (a member that stays paused is not «always allowed»)
+        if (!rm.ok) { failCode = rm.code; break; }   // (a member that stays paused is not «always allowed»)
       } catch (e) { failCode = 'not_written'; log(`[vault-run] a press's write for ${id} threw (${String(e && e.message || e).slice(0, 160)}) — what it wrote is put back`); break; }
-    } });
+    } }); } finally { pressActs = null; }
     if (failCode) noteGone(note && note.id);
     if (failCode === 'store_held' && touched.length === 1 && !made.length) return named('store_held', { why: storeHeld ? storeHeld.why : 'held' });   // 主开发 r3147 (2) / r3267 (2): the ONE early return — nothing was written, nothing to put back   // 主开发 r3147 (2): nothing was written — nothing to put back
     if (failCode) {
@@ -1631,7 +1733,6 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
       if (!sw.ok) failed.push({ entry: 'switches', code: sw.code || 'not_written' });
       try { vault.contentsChanged && vault.contentsChanged('switch'); } catch { }   // PUSH the restore like the flip was pushed — open Vault windows show the switch as it is on disk
       if (failed.length) { log(`[vault-run] a press failed (${failCode}) and ${failed.length} of what it wrote could not be put back: ${failed.map((f) => `${f.entry}: ${f.code}`).join(', ')}`); audit('vault-restore-failed', { by: String(by).slice(0, 40), cause: failCode, failed }); return { ok: false, code: 'restore_failed', cause: failCode, failed }; }
-      if (noDisk) { log(`[vault-run] the disk did not take data/${STORE_FILE}: nothing of the press is kept`); return { ok: true, grants: [], changes: [], claim, stays: () => false, landed: Promise.resolve('lost') }; }
       return { ok: false, code: failCode };
     }
     const stamps = new Map(ids.map((id) => [id, ((load() || {}).touched || {})[id]])), stays = () => { const d = load(); return !!d && !d.refused && ids.every((id) => d.runnable.has(id) && (d.touched || {})[id] === stamps.get(id)); };
@@ -1641,20 +1742,21 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     const landed = writes.landed().then((r) => {
       const open = still(); onWay.delete(mine);
       if (r.ok && open && !mine.taken.size) { pressKept(press); return 'kept'; }
-      if (r.ok) rowsBack(ids.filter((id) => !mine.taken.has(id)), rowSnap, revs, claim.principal, by);
-      pressBack(press); return r.ok && !open ? 'closed' : 'lost';
+      const goesBack = () => {
+        const there = (id) => r.ok || (own.some((a) => a.back) && (revOf(id) === revs.get(id) || landedAs({ ...claim, entries: [id] }) === true)), back = ids.filter((id) => !mine.taken.has(id) && there(id));   // (rows that landed while the switches did not)
+        if (back.length) rowsBack(back, rowSnap, revs, claim.principal, by);
+        pressBack(press);
+      };
+      if (r.ok) goesBack(); else GS.unasked(goesBack);   // (refused: what goes back is written by itself, and the answer of the press does not wait for it)
+      return r.ok && !open ? 'closed' : 'lost';
     });
     return { ok: true, grants: made, changes, claim, stays, landed };
   }
-  /** THE ONE WAY BACK of what a press changed in this store (主开发 r17996), in the press itself and behind its landing: into the file, and where the disk refuses that, in memory all the same, for a switch or a marker left there makes a right
-   *  usable that its owner had closed. The file has the press's note yet, and the next write of it, or the next start, has the rest → { ok: true } | the refusal, where every entry is closed already (a store that is held or refused, a locked vault) */
+  /** THE ONE WAY BACK of what a press changed in this store (主开发 r17996), in the press itself and behind its landing: in memory at once, whatever the disk says of it, for a switch or a marker left there makes a right usable that its owner
+   *  had closed. The file has the press's note till the next write of it lands → { ok: true } | the refusal, where every entry is closed already (a store that is held or refused, a locked vault) */
   function switchesBack(next) {
-    let w = null; try { w = save({ always: (load() || {}).always || [], ...next }); } catch { w = null; }
-    if (w && w.ok) return w;
-    const d = load(), code = (w && w.code) || 'not_written'; if (!d || d.refused) return { ok: false, code };
-    db = { ...d, ...next, runnable: next.runnable.size > ENTRY_MAX ? new Set(keepNewest(next.runnable, next.touched, ENTRY_MAX)) : next.runnable };
-    log(`[vault-run] the switch of a press that was not saved went back in memory alone (${code}): the next write of data/${STORE_FILE} has it`);
-    return { ok: true };
+    const d = load(); if (!d || d.refused) return heldNow() || { ok: false, code: d ? 'not_written' : 'vault_locked' };
+    return save({ always: d.always, ...next }, { back: true });
   }
   // ── A PRESS WHOSE ROWS DID NOT REACH THE DISK (B-574d, 主开发 r17816) ──
   // `pressing`: the notes of this life's presses, in the switches' own file from the first thing a press changes there till its rows are on the disk; a hub that ends in between is followed by one that judges them (pressesOfBefore)
@@ -1878,6 +1980,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
         const r = save({ runnable: d.runnable, always: [...d.always.filter((x) => !(x.conv === q.conv && x.key === q.key)), { conv: q.conv, key: q.key, until, entries: q.entries, at: now(), by: String(by).slice(0, 40), ...(q.templateHash ? { templateHash: q.templateHash, templateBytes: q.templateBytes } : {}), ...(q.todoId ? { todoId: q.todoId } : {}) }] });
         { const h = heldIn(r); if (h) return h; }   // 主开发 r3147 (2): held ⇒ the card stays open
         if (!r.ok) { settle(q, 'denied', r.code); return r; }
+        heard(q.entries);
       }
       audit('vault-run-always', { by: String(by).slice(0, 40), conv: q.conv, shapeId: shapeIdOf(q.key), ttl, until });
     }
@@ -3048,6 +3151,8 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     const cmdCand = useGrants ? VR.commandCandidateOf(spec, shape) : null;
     const cmdToken = cmdCand ? await commandTokenOf(cmdCand, place, { programWritable: !!spec.programWritable }) : null;
     if (cmdCand && signal && signal.aborted) { note('caller_gone', head); return named('caller_gone'); }
+    // row B-574d: what a person gave for these entries is used once it is on the disk. A run that comes before waits for that, and what is not there by then lets nothing through (`sure`)
+    if (spec.refs.some((r) => inAir(r.id))) { await onDisk(bookMs); if (signal && signal.aborted) { note('caller_gone', head); return named('caller_gone'); } }
     const recipe = standingRecipeOf(spec, shape, cmdCand, cmdToken, dest);   // the agent is told the road, never only the refusal
     // lane vault-use-grants: THE STANDING APPROVAL of each entry for THIS caller and THIS run's hosts (the grant door's PURE verdict —
     // a Task Group's members read now); a member that does not cover the run is named on the card
@@ -3068,7 +3173,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
       sharedIds.add(r.id);
     }
     // THE FACTS the verdict reads: each entry's row (exists), its switch (open), its class (the engine's check) and its length
-    const d = load();
+    const d = sure();
     const refused = !!(d && d.refused);   // round 3 (MAJOR item 2): the store failed its mark — fail CLOSED (every standing grant paused)
     const entries = [], nameById = {}, noteById = {};   // lane vault-agent-own r20: each ref's Vault-window name (its row label) for cardFactsOf — a ref with no row falls to the model's shortRefId; noteById: lane vault-entry-description r2 — its SHARED description (a legacy owner note never)
     const admitted = [];   // a GRANT that opened a closed entry (lane vault-manual-and-lock) — a once-grant is spent before the run starts
@@ -3248,12 +3353,12 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
       // before the facts are sent (the engine asks it: `stands`) and once more before a yes is taken. No longer so: nothing is remembered,
       // the hour's slot goes back, and the run goes on as it stands NOW — its card, or the refusal it would meet (`refusesNow`)
       const spent = [], spentOn = (id) => spent.some((a) => a.pair === pairOf(scope, id) && a.g.until > now() && !a.g.pendingEnd && !offTimeOf(a.g));   // the once-grants this run spends right before its start: what it opened stays open to this very run till something ends it
-      const entriesNow = () => { const d2 = load(), refused2 = !!(d2 && d2.refused); return spec.refs.map((r) => { const row = rowOf(r), e0 = entries.find((e) => e.id === r.id); const sw2 = !refused2 && !!(row && d2 && d2.runnable.has(r.id)); return { ...e0, exists: !!row, open: !!(row && (sw2 || grantOf(scope, r.id) || spentOn(r.id))) }; }); };   // vault-use-grants round 3: a store that failed its mark meanwhile pauses every switch; round 4 (MAJOR item 4): after a wait, open only when the switch is ON (the allow-list) or the once-grant
-      const refusesNow = () => { const v = VR.runVerdict({ state: lockGen !== lg0 ? 'locked' : vaultState(), plan: spec, shape, entries: entriesNow(), granted, remembered: null, seen: false, policy: policy(), instance: instanceKind(), passes: passes(), now: now() }); return v.ok || v.ask ? null : v; };
+      const entriesNow = (d2 = load()) => { const refused2 = !!(d2 && d2.refused); return spec.refs.map((r) => { const row = rowOf(r), e0 = entries.find((e) => e.id === r.id); const sw2 = !refused2 && !!(row && d2 && d2.runnable.has(r.id)); return { ...e0, exists: !!row, open: !!(row && (sw2 || grantOf(scope, r.id) || spentOn(r.id))) }; }); };   // vault-use-grants round 3: a store that failed its mark meanwhile pauses every switch; round 4 (MAJOR item 4): after a wait, open only when the switch is ON (the allow-list) or the once-grant
+      const refusesNow = () => { const v = VR.runVerdict({ state: lockGen !== lg0 ? 'locked' : vaultState(), plan: spec, shape, entries: entriesNow(sure()), granted, remembered: null, seen: false, policy: policy(), instance: instanceKind(), passes: passes(), now: now() }); return v.ok || v.ask ? null : v; };
       const policyStands = (pols) => {
         try {
           if (!policyOn() || refusesNow()) return false;
-          const n = load();
+          const n = sure();
           if (!n || n.refused || revokedFor(n, caller, key)) return false;
           return spec.refs.every((r, i) => !!n.policies[r.id] && n.policies[r.id].text === pols[i]);
         } catch { return false; }   // a question without an answer is no yes
@@ -3265,7 +3370,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
       let policyOnNow = false;
       try { policyOnNow = !!(policyJudge && policyOn()); } catch { policyOnNow = false; }   // round 3 (MAJOR item 6): a memo is nothing without a LIVE judge — the block only runs when the plugin is on (policyOn)
       if (!verdict.ok && verdict.ask && policyOnNow && d && !refused && spec.refs.length) {
-        const d1 = load();   // as it is now: the run's own facts were read before its program was looked at
+        const d1 = sure();   // as it is now: the run's own facts were read before its program was looked at
         const pols = spec.refs.map((r) => (d1 && !d1.refused && d1.policies[r.id] ? d1.policies[r.id].text : null));
         if (pols.every(Boolean)) {
           const parts = policyPartsOf(spec, shape, spec.refs, place), jkey = judgedKeyOf(parts, pols.join('\n'));   // round 2 MAJOR: the memo key is the EXACT facts (round 3: incl. env + folder)
@@ -3280,7 +3385,11 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
             const res = reserveHour(hk);   // round 4 (item 5): BOOK the slot SYNCHRONOUSLY before the await — concurrent runs can never each pass a check-then-write race
             if (res.unwritten) policyNotes.push('The policy judge was not asked, for its count of the hour could not be saved just now — so this card asks you.');
             else if (!res.ok) policyNotes.push(`The policy judge has already approved ${POLICY_PER_HOUR} commands for this run in the last hour — it asks you now. Change the limit, or turn the judge off, in the Vault window.`);
-            else {
+            else if (!(await onDisk(bookMs)) || !stands() || (signal && signal.aborted)) {   // row B-574d (主开发 r18248): nobody is asked before the count is on the disk; and what a person can have changed while it was on its way is asked again
+              releaseHour(hk, res.ts);
+              if (signal && signal.aborted) { note('caller_gone', head); return named('caller_gone'); }
+              if (!stands()) verdict = refusesNow() || verdict; else policyNotes.push('The policy judge was not asked, for its count of the hour could not be saved just now — so this card asks you.');
+            } else {
               const j = await judgePolicy({ caller, parts, policies: pols, stands });
               if (signal && signal.aborted) { releaseHour(hk, res.ts); note('caller_gone', head); return named('caller_gone'); }
               const so = stands();   // once more, right before the yes is taken: the judge was away for seconds
@@ -3337,7 +3446,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
         const answered = (verdict.away || []).map((x) => ({ id: x.id, host: x.pass }));   // THIS 允许 — for this run, whatever is kept
         const away = verdict.away || [], keepPasses = () => { for (const x of away) if (x.keep) hostPasses.set(`${scope}\n${x.id}\n${x.pass}`, { scope, id: x.id, host: x.pass, at: now() }); };
         if (a.kept) a.kept.then((ok) => { if (ok && !a.window) keepPasses(); }, () => { }); else if (!a.window) keepPasses();   // B-574d: with an «Always» still on its way to the disk they are kept behind it (not saved: asked next time)   // lane vault-agent-own: ONCE per host (or, on a local instance, where the destination cannot be told, per command shape) — the 允许 is that pass for that entry; a cluster keeps no shape pass (round 2)   // r9 (MAJOR B): NOT on an «Allow for 1 hour» press — it writes nothing but the window (a host pass let that host run by 'own' with no notice, and with no card after the hour, until the lock)
-        const again = entriesNow();   // each entry as it is after the answer
+        const again = entriesNow();   // each entry as it is after the answer (a person let this very run through: what that press gave may be on its way yet)
         verdict = VR.runVerdict({ state: vaultState(), plan: spec, shape, entries: again, granted, remembered: { until: null }, seen: true, instance: instanceKind(), policy: 'allow', passes: [...passes(), ...answered], now: now() });
         if (verdict.ok) verdict = { ok: true, by: asked === 'always' ? (a.window ? 'window' : 'always') : 'once' };   // r7: the run the «Allow for 1 hour» press let through
       }

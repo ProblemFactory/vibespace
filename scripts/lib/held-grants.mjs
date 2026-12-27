@@ -27,11 +27,11 @@ export function heldGrants(ROOT) {
       disk: () => { try { return JSON.parse(fs.readFileSync(F, 'utf8')); } catch { return null; } },
       row: (door, res) => ((w.disk() || {}).rows || []).find((r) => r.door === door && r.resource === res) || null,
       lines: () => { try { return fs.readFileSync(g.auditFile, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } },
-      /** the thread has the next write of the file in its hands, and keeps it till `lift` */
-      hang: () => { S.clearApplied('grants.json'); S.holdUntil('grants.json'); }, hangs: () => until(() => S.applied('grants.json').includes('hold'), 'the write to reach the thread'), lift: () => S.unhold('grants.json'),
+      /** the thread has the next write of the file in its hands, and keeps it till `lift` (`name`: another store's file on the same writer: scripts/test-vault-run-landing.mjs) */
+      hang: (name = 'grants.json') => { S.clearApplied(name); S.holdUntil(name); }, hangs: (name = 'grants.json') => until(() => S.applied(name).includes('hold'), 'the write to reach the thread'), lift: (name = 'grants.json') => S.unhold(name),
       /** the write in the thread's hands lands now and the one after it is held: this thread stands still till the file is there, so the store hears of the first one with the second one's hold in place */
-      next: () => { const ino = () => { try { return fs.statSync(F).ino; } catch { return 0; } }, was = ino(), t0 = Date.now(); S.unhold('grants.json'); while (ino() === was) { if (Date.now() - t0 > 8000) throw new Error('the harness waited 8000 ms for the write in hand to land: it never did'); Atomics.wait(STILL, 0, 0, 2); } S.clearApplied('grants.json'); S.holdUntil('grants.json'); },
-      fails: (on) => { S.clearApplied('grants.json'); S.failOn('grants.json', on); }, failed: () => until(() => S.applied('grants.json').includes('fail') && (W.whyNotDurable(F) || {}).code === 'EIO', 'the write to fail'),
+      next: (name = 'grants.json') => { const f = path.join(data, name), ino = () => { try { return fs.statSync(f).ino; } catch { return 0; } }, was = ino(), t0 = Date.now(); S.unhold(name); while (ino() === was) { if (Date.now() - t0 > 8000) throw new Error('the harness waited 8000 ms for the write in hand to land: it never did'); Atomics.wait(STILL, 0, 0, 2); } S.clearApplied(name); S.holdUntil(name); },
+      fails: (on, name = 'grants.json') => { S.clearApplied(name); S.failOn(name, on); }, failed: (name = 'grants.json') => until(() => S.applied(name).includes('fail') && (W.whyNotDurable(path.join(data, name)) || {}).code === 'EIO', 'the write to fail'),
       /** what is owed is on the disk now */
       lands: () => { S.failOn('grants.json', false); S.unhold('grants.json'); if (!g.landNow('a suite of the grants')) throw new Error('the harness: what is owed did not land'); },
       /** by which number the list remembers the grants, as its own file has it */

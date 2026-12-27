@@ -24,7 +24,7 @@
 // 「需要你」 item's door in For you (focus = its row).
 import { t } from './i18n.js';
 import { stampAt as when } from './page-time.js'; // lane ui-language: the ONE formatter of a time / number a person reads
-import { fetchJson, showToast, showConfirmDialog, copyText, createModalShell, showContextMenu, heldWordsOf, familyHeldWords } from './utils.js';
+import { fetchJson, showToast, showConfirmDialog, copyText, createModalShell, showContextMenu, heldWordsOf, familyHeldWords, halfStands } from './utils.js';
 import { UI_ICONS } from './icons.js';
 import { registerWindowType, svgIcon16 } from './window-types.js';
 import { registerMenuItem } from './contributions.js';
@@ -455,7 +455,8 @@ export function openVaultWindow(app, { syncId, focus = null } = {}) {
       if (on && !revealLeftMs() && !(await askRevealPassword())) { box.checked = false; return; }
       const r = await fetchJson('/api/vault/runnable', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(on ? revealHeaders() : {}) }, body: JSON.stringify({ id: row.id, on }) });
       if (r && r.ok) { row.run = { ...(row.run || {}), open: !!r.open }; box.checked = !!r.open; showToast(r.open ? t('Agents may use it in a run now — each new command asks you first') : t('Agents can no longer use it in a run')); return; }
-      box.checked = !on;
+      const half = halfStands(r); if (half) row.run = { ...(row.run || {}), open: on };   // B-574d: the switch is off, and only the disk is late (its words: `error`, utils.js grantHalfWords)
+      box.checked = half ? on : !on;
       if (r && r.code === 'reveal_needs_password') forgetReveal();
       showToast(revealWords(r || {}), { type: 'error' });
     } finally { box._vwBusy = false; }

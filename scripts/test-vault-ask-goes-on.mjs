@@ -8,7 +8,7 @@
 //   ① a login's right · ② the login picked from the vault, a two-step code · ③ the eight hours, what the card says of them, and whose line the use is · ④ not known just now, not shown · ⑤ its open asks · ⑥ its ten quiet minutes
 //   ⑦ the marks of a receipt · ⑧ the route and the wiring · ⑨ the run door's own cards: a request, a standing one, a late run card
 //   A RED CONTROL stands beside each rule, by a changed copy of the line it lives on.
-import { scratchDir, anchored } from './scratch.mjs';   // FIRST of the lib imports (§113)
+import { scratchDir, anchored, landingWriter } from './scratch.mjs';   // FIRST of the lib imports (§113)
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -49,7 +49,7 @@ async function hub(PD = DOOR, { names = moved, live = [['w-2', 'conv-2'], ['w-3'
   await H.v.setup(PW);
   H.grants = GS.create({ memory: true }); H.todos = new UserTodoManager({ dataDir: dir, expirySweepMs: 0, now });
   H.totp = VT.create({ dataDir: dir, vault: H.v, now }); H.logins = LG.create({ vault: H.v, grants: () => H.grants, now });
-  H.run = RUN.create({ dataDir: dir, vault: H.v, sources: { secrets: () => VC.secretSource({ vault: H.v }) }, userTodos: H.todos, log, now });
+  H.run = RUN.create({ dataDir: dir, writer: landingWriter(), vault: H.v, sources: { secrets: () => VC.secretSource({ vault: H.v }) }, userTodos: H.todos, log, now });
   // the stash: on disk at once, or (`H.disk`, a set of «id ref») in memory only until its lift
   const deliver = { stashFor: (cid, e) => { H.stash.push({ cid, ...e }); return H.disk ? { stored: false, why: 'held by the suite' } : { stored: true }; }, stashOnDisk: (cid, ref) => !!H.disk && H.disk.has(`${cid} ${ref}`), stashHeld: () => (H.unread ? { code: 'EIO' } : null), onStashLift: (fn) => { H.lifts.push(fn); }, onStashLanded() { }, onStash() { } };
   const once = new Proxy(H.todos, { get: (t, k) => (k === 'onStatus' ? () => { } : typeof t[k] === 'function' ? t[k].bind(t) : t[k]) });   // a door whose hub has ended hears nothing more
@@ -301,7 +301,7 @@ console.log('⑨ THE RUN DOOR\'S OWN CARDS: a request to use an entry, a standin
     H.v = VE.create({ dataDir: dir, kdf: { N: 1024, r: 8, p: 1 }, log: { log() { }, warn() { } }, idleTimer: false, now, register: false, bcast() { } }); formed(await H.v.setup(PW), 'the vault');
     H.todos = new UserTodoManager({ dataDir: dir, expirySweepMs: 0, now }); H.grants = GS.create({ memory: true }); H.at = (t) => { H.clock = t; return H; };
     const name = 'secret:' + String(n).padStart(10, '0'); formed(H.v.secretPut(name, VALUE, { prov: 'owner', label: 'Payments', kind: 'api-key', hosts: [] }), 'the entry'); H.id = `secrets:${name}#secret`; H.ref = `vault://secrets/${name}/secret`;
-    H.door = Mod.create({ dataDir: dir, vault: H.v, sources: { secrets: () => VC.secretSource({ vault: H.v }) }, userTodos: H.todos, log, now, namesNow: (asks) => H.names(asks), windows: () => H.live.map(([scope, conv, program = 'claude']) => ({ scope, conv, program })), liveOf: (id) => H.live.some(([, c]) => c === id),
+    H.door = Mod.create({ dataDir: dir, writer: landingWriter(), vault: H.v, sources: { secrets: () => VC.secretSource({ vault: H.v }) }, userTodos: H.todos, log, now, namesNow: (asks) => H.names(asks), windows: () => H.live.map(([scope, conv, program = 'claude']) => ({ scope, conv, program })), liveOf: (id) => H.live.some(([, c]) => c === id),
       useGrants: rights ? UG.create({ grants: () => H.grants, vault: H.v, dataDir: dir, now, log }) : null, useFacts: (c) => ({ conversationKeys: [c.conversationId], groupIds: [] }), instanceKind: () => kind, runRoot: () => H.run, agentEnv: () => ({ ...process.env, PATH: `${BIN}:${process.env.PATH}` }), isRootOwned: (p) => String(p).startsWith(BIN), ...(judge ? { policyJudge: async () => ({ ok: true, answers: [{ name: 'within_policy', probability: 0.95 }] }), policyOn: () => true } : {}),
       timers: { set: (fn, ms) => { const t = { fn, ms }; H.timers.push(t); return t; }, clear: (t) => { if (t) t.fn = null; } } });
     return H;
