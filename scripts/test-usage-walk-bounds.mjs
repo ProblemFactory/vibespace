@@ -43,6 +43,7 @@ import { fileURLToPath } from 'node:url';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { anchored } from './scratch.mjs';
 import { checker } from './lib/check.mjs';
+import { endAndRemove } from './lib/folder-end.mjs';   // r18434: the folder goes once nothing is owed to it (⑨'s machine lists are written by the store writer's thread)
 const require = createRequire(import.meta.url);
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
@@ -354,7 +355,7 @@ console.log('⑤ the oldest agent that says usage-scan-hub-cursor walks the map 
 
 for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 1, label: 'mutant-copy: ' })) ok(r.pass, r.name, r.detail);
 if (skipped) console.log(`  (${skipped} leg(s) skipped, each said above)`);
-fs.rmSync(tmp, { recursive: true, force: true });
+endAndRemove(tmp);
 console.log('⑥ B-5278 (b): ONE usage record over the line can no longer stall a machine\'s push for good');
 {
   // its RAW line is far over the push's line — here a stand-in bound of 4 KiB (the real one is the link's LINE_MAX): 64 KiB of
@@ -696,7 +697,7 @@ if (process.env.VS_REFUSE_FOR_TEST) place(...JSON.parse(process.env.VS_REFUSE_FO
     ok(door9 === J({ hosts: { 'm-a': { added: 2, unread: { ...U1, since: 5 } }, 'm-b': { error: 'made up', unread: { ...U1, since: 5 } }, 'm-c': { added: 2 } } }) && doorRed === J({ hosts: { 'm-a': { added: 2 }, 'm-b': { error: 'made up' }, 'm-c': { added: 2 } } }), '⑨ the harvest\'s answer to the owner\'s page hands it on, beside a harvest that failed too, and says nothing of a machine that left nothing — RED (that line gone): nobody is told', { door9, doorRed });
     q.push({ batch: [], unread: U1 }); const removed = q.hm.remove(q.id); ok(q.hm.usageLeftOf(q.id) === null, '⑨ a machine that is removed takes it along'); await removed;
   } finally { console.warn = warn9; Date.now = now9; }
-  fs.rmSync(tmp, { recursive: true, force: true });
+  endAndRemove(tmp);
 }
 
 report();
