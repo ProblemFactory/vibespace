@@ -217,6 +217,12 @@ function meetMember(e, x) {
 }
 /** …AND ALONG A SHARE IN A TEAM (row B-5418, src/grant-held.js `meet`): what the share says, no wider than whoever shares it has: each host and command that both name, by the same name. It is no member of a row: its mark is the stored entry's */
 const meetShare = (_door, e, x) => { const m = meetMember(e, x); return m && { ...m, worked: e.worked }; };
+/** …and what a share of it says (src/server/team-gives.js): the hosts and commands of all the entries by which one has it, each once, by the one that ends last. What has ended is not in it, nor is an hour in which any run goes */
+function mergedScopes(entries, now = 0) {
+  const by = new Map(), later = (a, b) => (a === null || (b !== null && a > b));
+  for (const s of (Array.isArray(entries) ? entries : []).flatMap(scopesOf)) { const k = `${s.kind} ${s.key}`, had = by.get(k); if (s.kind !== 'window' && liveScope(s, now) && (!had || (had.until !== null && later(s.until, had.until)))) by.set(k, s); }
+  return [...by.values()];
+}
 /** what a member may do, as one text: its scopes with their ends and tools, and whether each opens another conversation's entry */
 const saysMember = (e) => JSON.stringify([GM.principalKey(GM.bareOf(e)), e.only === true, scopesOf(e).map((s) => JSON.stringify([s.kind, s.key, s.until, s.tool, sharedScope(s)])).sort()]);
 /** lane vault-standing-request: do these scopes hold the run's EXACT command token? (null token ⇒ never) */
@@ -521,4 +527,4 @@ function standingLines(verdicts, { always = false, nameOf = null } = {}) {
 const baseOf = (p) => String(p == null ? '' : p).replace(/\/+$/, '').split('/').pop();
 const commandWords = (c) => (c && c.program ? [baseOf(c.program), ...(Array.isArray(c.pre) ? c.pre : []), c.arg == null ? '' : String(c.arg)[0] === '/' ? baseOf(c.arg) : String(c.arg)].filter(Boolean).join(' ') : '');   // r2: + the options it pins before the script
 
-module.exports = { DOOR, ENTRY_HOSTS, ID_RE, CODES, SOURCES, WINDOW_MS, WINDOW_READ_MAX, commandWords, grantIdOf, hostCovers, sharedScope, toolOfHost, legacyWildOf, runHostsOf, effectiveHosts, useVerdict, holds, withMember, withoutMember, withoutWindow, withoutEndedWindows, withWildTools, alwaysCarry, publicGrants, standingLines, scopesOf, scopedMember, scopedRowOf, canonOf, spanOf, meetMember, meetShare, saysMember };
+module.exports = { DOOR, ENTRY_HOSTS, ID_RE, CODES, SOURCES, WINDOW_MS, WINDOW_READ_MAX, commandWords, grantIdOf, hostCovers, sharedScope, toolOfHost, legacyWildOf, runHostsOf, effectiveHosts, useVerdict, holds, withMember, withoutMember, withoutWindow, withoutEndedWindows, withWildTools, alwaysCarry, publicGrants, standingLines, scopesOf, scopedMember, scopedRowOf, canonOf, spanOf, meetMember, meetShare, mergedScopes, saysMember };

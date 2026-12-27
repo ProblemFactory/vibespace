@@ -466,6 +466,18 @@ function create({ grants = () => GS.store(), vault = null, now = () => Date.now(
   /** nothing of it is left in memory: the row that says so may be on its way to the disk yet, and whoever asks hears of that (B-574d) */
   const goneHere = (id, extra = {}) => { const g = store(); g.asItStands?.(U.DOOR, String(id)); return { ok: true, removed: false, ...extra }; };
   /** ONE member out (a click: a narrowing). */
+  /** row B-5418: ONE OF A TEAM LETS ANOTHER ONE USE THE ENTRY (src/server/team-gives.js, which has asked who may): `e` = that share with its scopes, in place of the one it said before. Marked like every member, so the vault is unlocked. Nobody who is left out is let in by it */
+  function share(id, e, { by = 'user' } = {}) {
+    if (!okId(id)) return named('bad_resource');
+    if (!unlocked()) return named('vault_locked');
+    { const refused = marksRefused(id); if (refused) return refused; }
+    if (!e || e.kind !== 'member' || !GM.principalKey(e)) return named('bad_principal');
+    const was = verifiedRow(rowOf(id)), lists = { to: [...((was && was.to) || []).filter((x) => GM.principalKey(x) !== GM.principalKey(e)), e], except: (was && was.except) || [] };
+    const v = rowRules(id, lists, { was }); if (!v.ok) return v;
+    const g = writing(), gen = nextGen(), w = g.set(U.DOOR, String(id), { to: stamp(id, v.row.to, v.row.except, gen), except: v.row.except, removePlaces: goneFrom(id, v.row.to) }, by, { note: { gen } });
+    if (w && w.ok) commitGen(id, gen, w);
+    return landed(w, { id: String(id) });
+  }
   function revoke(id, principalKey, { by = 'user' } = {}) {
     if (!okId(id)) return named('bad_resource');
     if (!unlocked()) return named('vault_locked');
@@ -650,7 +662,7 @@ function create({ grants = () => GS.store(), vault = null, now = () => Date.now(
   /** r3104 (a): the hold's words while the marks are held (a second road's lookup — the agent's list — says it), else null */
   const marksUnread = () => { if (!unlocked()) return null; loadGen(); return marksHeld() ? marksHold.words() : null; };
   try { writing(); } catch { }   // a row of this door may change before the first write here (a Task Group that is deleted), and fail
-  return { landing: (fn, then, how) => GS.landing(store(), fn, then, how), answering: (fn, how) => GS.answering(store(), fn, how), _marksHold: marksHold, marksUnread, undecidedFor, rowsOf, verdictFor, heldBy, mayUseFor, setRow, addMember, judgeMember, snapshotRow, restoreRow, revoke, revokeWindow, pruneWindows, leaveOutMore, windowOf, drop, carry, carryWildcards, publicFor, statusOf: (code) => STATUS[code] || 400, words: (code) => WORDS[code] || code };
+  return { landing: (fn, then, how) => GS.landing(store(), fn, then, how), answering: (fn, how) => GS.answering(store(), fn, how), _marksHold: marksHold, marksUnread, undecidedFor, rowsOf, verdictFor, heldBy, mayUseFor, setRow, addMember, judgeMember, snapshotRow, restoreRow, share, revoke, revokeWindow, pruneWindows, leaveOutMore, windowOf, drop, carry, carryWildcards, publicFor, statusOf: (code) => STATUS[code] || 400, words: (code) => WORDS[code] || code };
 }
 
 module.exports = { create, widens, STATUS, WORDS };

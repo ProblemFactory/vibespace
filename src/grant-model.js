@@ -1084,6 +1084,15 @@ const MEET = Object.freeze({
   'vault-job': Object.freeze({ jobs: 'both', since: 'stays' }),   // (a time of a job that goes, goes with it: normEntry)
   'channel-watch': Object.freeze(Object.fromEntries(Object.keys(ENTRY_FIELDS['channel-watch'] || {}).map((f) => [f, 'stays']))),
 });
+/** WHAT SEVERAL ENTRIES LET ONE DO TOGETHER, each setting at its widest: what a share of it in a team says (row B-5418, src/server/team-gives.js). What is one entry's own (`stays`), and an hour's leave, are not in it → the settings */
+function widestOf(door, entries) {
+  const out = {}, all = Array.isArray(entries) ? entries : [];
+  for (const [f, how] of all.length ? Object.entries(MEET[door] || {}) : []) {
+    if (how.order) out[f] = how.order[Math.max(...all.map((e) => how.order.indexOf(e[f] === undefined ? how.absent : e[f])))];
+    else if (how.least && all.some((e) => e[f] !== undefined)) out[f] = Math.max(...all.map((e) => (e[f] === undefined ? how.least : e[f])));
+  }
+  return out;
+}
 /** does `x` name everyone that `y` names, and more (what the model alone can know: who is in a group is not in it) */
 const wholeOf = (x, y) => (x.kind === 'everyone' ? ['group', 'conversation', ...TEAM_KINDS].includes(y.kind) : x.kind === 'group' ? ofTeam(y) && y.team === x.id : x.kind === 'peer' && x.of === 'everyone' && y.kind === 'peer' && y.of === 'conversation' && x.peer === y.peer);
 /** ONE member as both sides have it: `e` = the entry of the narrower principal, `x` = the other side's → the entry with the narrower of
@@ -1459,7 +1468,7 @@ module.exports = {
   LINEAGE_WORDS, KEPT_WORDS, KEPT_LINE, lineageWords, archivedWords, unreadWhy, readingWords, READING_WORDS,   // the chain's cure (B)
   COPY_WORDS, copyWords,   // row B-f7b2
   markOut, markReading, markNot, notForThis, keptAny, keptUnder, channelThings, groupsAt, holdsMark, splitGroups, livingOf, leaversOf, stillReading, settledOf, readEnds, groupsAsNow,   // B-96a4: an archived Task Group in a caller's lists
-  DOORS, PRINCIPAL_KINDS, TEAM_KINDS, TEAM_DOORS, ofTeam, placeOf, WORKED_WORDS, meetEntry, saysOf, REFUSALS, WRITE_REFUSALS, LIST_MAX, ENTRY_FIELDS, GROUP_ID_RE, CONVERSATION_KEY_RE, PEER_LINK_RE, PEER_OF, RESOURCE_SHAPES, resourceShapeOk, HOST_TOKEN_RE, HOSTS_MAX, hostListOf, PUBLIC_SUFFIXES, COMMANDS_MAX, commandListOf, commandKeyOf, scopeListOf,
+  DOORS, PRINCIPAL_KINDS, TEAM_KINDS, TEAM_DOORS, ofTeam, placeOf, WORKED_WORDS, meetEntry, widestOf, saysOf, REFUSALS, WRITE_REFUSALS, LIST_MAX, ENTRY_FIELDS, GROUP_ID_RE, CONVERSATION_KEY_RE, PEER_LINK_RE, PEER_OF, RESOURCE_SHAPES, resourceShapeOk, HOST_TOKEN_RE, HOSTS_MAX, hostListOf, PUBLIC_SUFFIXES, COMMANDS_MAX, commandListOf, commandKeyOf, scopeListOf,
   rowFieldsOf, blobOf, BLOB_MAX,   // lane lg-group-parents B-526c: what a channel row carries
   API_WINDOW_CLASSES, apiWindowsOf,   // r5730 / r5731: a conversation's hour windows on a channel-api entry
   principalKey, bareOf, normEntry, normExcept, normRow, validateWrite, exceptUnnamed, EXCEPT_UNNAMED_WORDS, placesCarried, onlyCarried, ONLY_UNNAMED_WORDS, factsOf, admits, prepareRow, prepareFacts, hitsOf, sharesGroup, names, namesNow, specificityOf,

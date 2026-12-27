@@ -14475,7 +14475,7 @@ function create(deps = {}) {
     get coldAgent() { return { coldEntryOf, searchColdAgent, PERSON_MS: ChannelsColdDoors.PERSON_MS, pageOrder: FO.pageOrder, afterCursor: FO.afterCursor, meter: coldAgentMeter }; },   // B-f37d C4d: the agents' list and search over older mail read the one entry maker and the agents' scan through the root
   };
   const {
-    mayUseFor,   // unit what-it-may-use (channels-access)
+    mayUseFor, thingNow,   // unit what-it-may-use (channels-access); row B-5418
     policyFor, authorityCapsFor, healP2, rotationsOf, filterFor, assignmentView, pendingOf, clearCarried, elidedTotal, statsView, wakeLatencyFor,
     accountGrainOf, patternsOf, patternById, pkOf, legacyConvAssignment, convGrainOf, convFacts, effectiveFor, accountFactsOf, fanTargets, wakeEffOf,
     storedWatcherFor, itemIs, scopeKeyOf, watcherRef, accessRowView, watcherViews, roomReader, goneHere, goneNow, goneAt, rulesOver, eligibleAboveView, grainView, reachFor, reachWalkOf, groupsOfSession, inheritedOfSession, liveGroupsOf, convFor,
@@ -15353,6 +15353,7 @@ function create(deps = {}) {
     proposeRecall: ['refused', 'async', 'convFor peek; outbox create channels-outbound.js:906 + pointerSync :921; def :883'],
     reachCountFor: ['refused', 'sync', 'refused while paused (no allow row): walks live channels-access.js:1899; held ⇒ null'],
     mayUseFor: ['refused', 'sync', 'refused while paused (no allow row): reads the index rows an index read channels-access.js:3025 + CG rows; held ⇒ no rows'],
+    thingNow: ['refused', 'sync', 'refused while paused (no allow row): one chat of the index and the rules it falls under (channels-access thingNow); held ⇒ «no such chat»'],
     signinExpiredFor: ['refused', 'sync', 'refused while paused (no allow row): rowsOf of the dead accounts channels-access.js:1913; held ⇒ []'],
     speakSignin: ['refused', 'async', 'refused while paused (no allow row): adapters.json signinDead + a For-you item channels-engine.js:7789'],
     retractSignin: ['refused', 'async', 'refused while paused (no allow row): adapters.json + closes the For-you item channels-engine.js:7889'],
@@ -15548,6 +15549,7 @@ function create(deps = {}) {
     proposalsListFor, proposeRecall,   // lane channels-proposals-recall: the agent's own proposals as a list; a recall of the user's message, proposed
     reachCountFor,   // lane channels-teach: the hook teaches vibespace-channels on this (a count, never a render)
     mayUseFor,   // unit what-it-may-use: the channel doors for ONE conversation, off the prepared rows (Session Properties «What it may use»)
+    thingNow,   // row B-5418: a chat or an account that one of a team lets another use (src/server/team-gives.js)
     signinExpiredFor, speakSignin, retractSignin, landSignin, retractFailure,   // lane channel-reauth-visible: the hook's dead-sign-in names; the items' doors (suites drive them)
     connectOffer, connectOffers, connectTaught,   // lane pod-oauth-callback: the agent's `connect` verb, `list`'s not-connected line, the 'connect' reach word
     flushPending: (adapterId, convId, opts) => { const rec = adapterRecords().adapters.find((r) => r.id === adapterId); return rec ? flushPending(rec, convId, opts || {}) : Promise.resolve({ ok: false, why: 'no-such-adapter' }); },

@@ -502,6 +502,7 @@ if (typeof persistenceRouter.onSettingsLift === 'function') persistenceRouter.on
 settingHolds.start().catch((e) => console.log('[setting-holds] start failed:', e && e.message));
 require('../routes/setting-holds.js').registerSettingHoldRoutes(app, { holds: settingHolds, userTodos });   // r10866: a For-you row's press is judged on its item first
 app.locals.settingHolds = settingHolds;   // the agent's ask route judges a lasting change against a live hold (law A)
+let mayUseNow = null;   // row B-5418: what every door says of a conversation, for the team's own list of it (src/server/team-gives.js); built below as well
 let rowNameFn = () => null;   // row B-0848: what a person knows one row of the grants by (server/may-use.js), once that is built below
 let loginMayUseFn = null;   // B-ab6c: set once «what it may use» is built below — an update ask names only a login its conversation may use
 require('../routes/vault.js').registerVaultRoutes(app, { vault, activeSessions, getJobs, contents: vaultContents, who: (req) => require('../auth.js').Auth.signInHandle(req), run: vaultRun, paste: vaultPaste, loginMayUse: (caller, name) => (loginMayUseFn ? loginMayUseFn(caller, name) : Promise.resolve(false)),
@@ -752,6 +753,12 @@ if (deliver && typeof deliver.setNames === 'function') deliver.setNames(openedNa
 // row B-5418: WHAT A TEAM ASKS THE PERSON FOR, once: a folder that is not the lead's, and the settings a folder brings along (src/server/team-asks.js); the folder's files are read in the hub's file pool
 const teamAsks = require('./team-asks.js').create({ tasks: () => getTasks && getTasks(), userTodos: () => userTodos, deliver, namesNow: (list) => openedNamesNow.owners(list), labelOf: (a) => { const H = require('../harnesses'); return (H.has(a) && H.get(a).label) || a; }, log: (m) => console.log(`[team] ${m}`) });
 const teamLine = require('./team-line-read.js').create({ call: (op, p, o) => { const sf = app.locals && app.locals.safeFs; return sf ? sf.call(op, p, o) : Promise.reject(Object.assign(new Error('the hub\'s file pool is not up'), { code: 'not_ready' })); } });
+// row B-5418: …and what one of a team lets another use, or takes back (src/server/team-gives.js): the one store of the grants, who is of a team now, and what the doors say themselves
+const teamShares = {
+  grants: () => require('./grants-store.js').store(), teams: require('./team-facts.js').placesOver({ tasks: () => getTasks && getTasks(), sessions: () => activeSessions, statusKey: (s, id) => sessionStatusKey(s, id) }),
+  answers: (f) => { if (!mayUseNow) throw Object.assign(new Error('the hub is still starting: nothing was done, ask again in a moment'), { paused: true }); return mayUseNow.answersOf(f); }, groupName: (id) => { const tk = getTasks && getTasks(); return (tk && tk.lineageNameOf(id)) || ''; },
+  doors: { channels: () => (mayUseDoors ? mayUseDoors() || {} : {}).channels || null, connections: () => (mayUseDoors ? mayUseDoors() || {} : {}).connections || null, vault: () => vaultUseGrants, keyOfGrant: (id) => automation.keyOfGrant(id) },
+};
 // row B-5418: WHAT AN AGENT DOES IN ITS TEAM, by the verbs that a key's calls go through; and in which mode a member comes back when nobody pressed (src/server/inbox-reopen.js asks `teamStart`)
 const teamFacts = require('./team-acts.js').factsOver({ accounts: getAccounts, defaults: (agent) => require('./conversation-ops.js').openDefaults(agent, { accounts: getAccounts(), ...automationSettings }), catalog: (agent) => require('./conversation-ops.js').catalogRows(agent),
   readOwn: async (file) => { const sf = app.locals && app.locals.safeFs; if (!sf) throw new Error('the hub\'s file pool is not up'); try { const r = await sf.call('readText', { path: file, maxSize: 8 * 1024 * 1024 }, { timeoutMs: 4000 }); return JSON.parse(typeof r === 'string' ? r : (r && r.content) || 'null'); } catch (e) { if (e && e.code === 'ENOENT') return null; throw e; } } });   // (the program's own settings and sign-in: only of which kind it is goes on from there)
@@ -764,7 +771,7 @@ const teamActs = (() => {
     fence: async () => { const c = ((adapterRegistry && adapterRegistry.get('codex')) || {}).config || {}; await c.codexSandboxAsked; return c.codexSandboxAnswer === true; },
     kept: resumeFactsOf, picks: (key) => { const c = rowIn(saved().sessionConfigs, key); return { byHand: SM.byHandOf(c), tools: (c && c.tools) || null, mode: SM.savedMode(c) || null, beneath: SM.modeBeneath(c) || null }; }, nameOf: (key) => { try { return rowIn(saved().customNames, key) || null; } catch { return null; } },
     rowOf: (id) => listFacts.rowOf(id), press: (frame, o) => (parts().hubPress ? parts().hubPress(frame, o) : { ok: false, code: 'not_ready', why: 'the hub is still starting: nothing was changed' }), modelOf: (s) => require('./stream-wall.js').ownModelOf(s),
-    lineOf: teamLine.lineOf, ask: teamAsks.ask, talk: (T, here) => { const g = (mayUseDoors ? mayUseDoors() || {} : {}).talk; return g ? g.talkIn(T, here) : null; }, say: async (what) => { const g = (mayUseDoors ? mayUseDoors() || {} : {}).talk; return g ? g.report(what) : { ok: false, code: 'not-ready', error: 'the message groups are not up yet: nothing was sent' }; }, rooms: () => (mayUseDoors ? mayUseDoors() || {} : {}).rooms || null, belt: (text, max) => require('../peer-text.js').toAgentText(text, { kind: 'line', max }), block: (text) => require('../peer-text.js').toAgentText(text, { kind: 'block' }), log: (m) => console.log(`[team] ${m}`) });
+    lineOf: teamLine.lineOf, ask: teamAsks.ask, talk: (T, here) => { const g = (mayUseDoors ? mayUseDoors() || {} : {}).talk; return g ? g.talkIn(T, here) : null; }, say: async (what) => { const g = (mayUseDoors ? mayUseDoors() || {} : {}).talk; return g ? g.report(what) : { ok: false, code: 'not-ready', error: 'the message groups are not up yet: nothing was sent' }; }, rooms: () => (mayUseDoors ? mayUseDoors() || {} : {}).rooms || null, shares: teamShares, belt: (text, max) => require('../peer-text.js').toAgentText(text, { kind: 'line', max }), block: (text) => require('../peer-text.js').toAgentText(text, { kind: 'block' }), log: (m) => console.log(`[team] ${m}`) });
 })();
 require('./conversation-ops.js').provide({ teamStart: (key, facts) => teamActs.atStart(key, facts), teamActs });
 // …and what the person does with one: makes it, sets its limits, says who leads (src/server/team-press.js)
@@ -2389,7 +2396,7 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
       doors: { channels: () => later().channels, browser: () => browserKeeper, logins: browserLogins, vaultUse: vaultRun, automation, exits: () => later().exitProxy, windows: () => later().windows, jobs: () => (getJobs ? getJobs() : null) },
       log: (m) => console.log(m),
     });
-    mayUse.mount(app, { personVerdict: require('../routes/vault.js').personVerdict }); rowNameFn = mayUse.rowName;
+    mayUse.mount(app, { personVerdict: require('../routes/vault.js').personVerdict }); rowNameFn = mayUse.rowName; mayUseNow = mayUse;
     // B-ab6c: may THIS conversation use that login? — the logins' own lister (the fill's grant rows) over its facts; unknown ⇒ no
     loginMayUseFn = async (caller, name) => {
       if (!caller || !caller.sessionKey || !browserLogins || typeof browserLogins.mayUseFor !== 'function') return false;

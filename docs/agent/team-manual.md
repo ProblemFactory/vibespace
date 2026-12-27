@@ -15,6 +15,9 @@ vibespace-team set <member> [--for "…"] [--name "…"] [--model …] [--effort
 vibespace-team stop <member> [--turn] [--force]
 vibespace-team resume <member>
 vibespace-team archive <member> [--force]
+vibespace-team show [<member>] --use [--json]
+vibespace-team give <member> (<what> | --sharing)
+vibespace-team take <member> (<what> [--not] | --no-sharing)
 vibespace-team report team | user | <group> ("<text>" | --text-file <path>) [--file <path>]…
 vibespace-team history [team | user | <member> | <group>] [--before <time>] [--limit <lines>] [--json]
 ```
@@ -25,7 +28,7 @@ command itself was wrong and nothing was sent, 3 = the hub did not answer, 124 =
 ## Who may do what
 
 - **The lead** may do all of the above to every member.
-- **A member** may `show`, and read back with `history` the rooms it is in. Everything else needs a right, and `show` names the ones you have. Without it the refusal is
+- **A member** may `show`, let the others use what it may use itself (`give`, and `take` that back), and read back with `history` the rooms it is in. Everything else needs a right, and `show` names the ones you have. Without it the refusal is
   `no_right` and says whom to ask.
 - **Nobody acts on the lead, and nobody on itself** (`on_lead`, `on_oneself`). Who leads is the person's word alone.
 - While nobody leads (`nobody_leads`) nobody has a right in the team until the person says who does.
@@ -33,6 +36,47 @@ command itself was wrong and nothing was sent, 3 = the hub did not answer, 124 =
 Whoever leads also reads in `show` who wrote to whom in the last seven days: how many messages between the two, by name in a
 group, as a task handed over (`vibespace-msg dispatch`), or to a whole group, and when the last one went. Counts, no words of any
 message. Two members that should work together and are not in the list do not talk yet.
+
+## Letting another one use what you have
+
+The user gives things to a conversation, to a team's lead, or to a whole Task Group: a mail or chat account, a browser, a login
+that VibeSpace keeps, a machine to go out through, an app window, a connection, a key, an entry of the vault. **What you may use, the
+others of your team may use as well when you say so.** The user is not asked again, and neither is your lead.
+
+```
+vibespace-team show --use
+vibespace-team give "Web page" browser-profile:bp-0a1b2c3d
+vibespace-team take "Web page" browser-profile:bp-0a1b2c3d
+```
+
+- `show --use` prints what you may use: each thing with the word that `give` and `take` are told, and from whom you have it. Its
+  name does as well, where it names one thing alone. One chat out of an account is `<account>/<chat>`. The lead may ask it of every member.
+- **A share is never more than what you have, and it lasts as long.** When the user takes the thing from you, or you leave the team,
+  it is gone for whoever has it by you, and for whoever has it by them.
+- The member is told nothing by this. Write to it what it may use now, and what for.
+- `take` takes back what you gave. The lead takes back whatever was shared with a member. The answer says where the member may
+  use the thing all the same, and by whom.
+
+**Not for this one.** `take <member> <what> --not` keeps a thing from one member, whoever shares it and whatever the team has by its
+Task Group. The lead may say that, and a member that has the right to `give` over that one. What the user gave the member by its own
+name stands, and only the user takes that. Whoever said it lifts it with `give`, and so does the lead. `take <member> --no-sharing`:
+that member lets nobody else use what it has; `give <member> --sharing` lifts that.
+
+| Code | What it means |
+|---|---|
+| `no_such_thing` | there is no such thing, or you may not use it: which of the two is not said |
+| `what_unclear` | more than one thing has that name; the answer has the word of each |
+| `yours_alone` | the user gave it to you alone, or a Task Group has it for its own members alone |
+| `not_shared` | a login that you stored yourself, or a rule that covers many chats: name one chat |
+| `left_out` | the user left that member out of it by name |
+| `kept_from` | «not for this one» stands, and the answer says whose word it is |
+| `no_sharing` | somebody said that you share nothing: ask your lead |
+| `nothing_to_take` | you gave the member nothing of that; the answer says by whom it has it |
+| `vault_locked` | the vault is locked, and nothing changes about what is in it until the user unlocks it |
+
+**Never shared:** taking over a browser or a desktop, a passkey, a two-step code, one command that was allowed. A member that needs one of
+them asks the user itself. Who may do what to whom in the team is no such thing either (`manage_by_user`): the user says that on the
+team's page.
 
 ## Talking to the person
 

@@ -24,6 +24,7 @@ const { PLAN } = require('../saved-mode.js');
 const { handOwed } = require('../stated-picks.js');
 const { OWNER } = require('../channel-groups.js');
 const { onItsWay, handOnItsWay } = require('./input-road.js');
+const GIVES = require('./team-gives.js');
 
 const no = (code, why, more = {}) => ({ ok: false, code, why, ...more });
 const agentOf = (key) => String(key || '').slice(0, Math.max(0, String(key || '').indexOf(':')));
@@ -57,11 +58,12 @@ const TOOK_STEP_MS = 100;
  * @param {string} o.dataDir   where the hub keeps its data: the words of an agent are masked before they are kept, by the secrets it knows (src/agent-output-belt.js)
  * @param {(what: object) => Promise<object>} o.say   a line to the person in a group of the team (src/server/groups-engine.js report), which asks for the right in the very write
  * @param {() => object|null} o.rooms   what was said in the team: { roomsFor(by), pageFor({ by, room, before, limit, most }) } (src/server/groups-engine.js, src/server/private-rooms.js), null while they are not up
+ * @param {object} o.shares   what src/server/team-gives.js asks beside this: { grants, teams, answers, groupName, doors }, for what one lets another use
  * @param {(text: string) => string} o.block    …and what somebody said, in its own lines
  * @param {(text: string, max: number) => string} o.belt    a word of the person's or of another agent, as an agent may be told it
  * @param {number} o.tookMs   how long a running program may take to answer that it runs in another mode now (`took`)
  */
-function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = async () => false, kept = async () => null, picks = () => ({}), nameOf = () => null, rowOf = () => null, press = async () => no('not_ready', 'the hub is still starting: nothing was changed'), modelOf = (s) => s._pickedModel || s._spawnModel || null, lineOf = async () => null, talk = () => null, dataDir = undefined, say = async () => no('not_ready', 'the message groups are not up yet: nothing was sent'), ask = () => no('not_ready', 'the hub is still starting: nothing was done'), rooms = () => null, belt = (t) => String(t), block = (t) => String(t), tookMs = 4000, log = () => { } } = {}) {
+function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = async () => false, kept = async () => null, picks = () => ({}), nameOf = () => null, rowOf = () => null, press = async () => no('not_ready', 'the hub is still starting: nothing was changed'), modelOf = (s) => s._pickedModel || s._spawnModel || null, lineOf = async () => null, talk = () => null, dataDir = undefined, say = async () => no('not_ready', 'the message groups are not up yet: nothing was sent'), ask = () => no('not_ready', 'the hub is still starting: nothing was done'), rooms = () => null, shares = {}, belt = (t) => String(t), block = (t) => String(t), tookMs = 4000, log = () => { } } = {}) {
   const mask = (text) => require('../agent-output-belt.js').maskForSink(text, { dataDir, message: true });   // agent-output-sinks: BEFORE it lands
   let fenced = false;   // (the machine's answer, read again before each time the steps are)
   const askFence = async () => { fenced = (await fence()) === true; };
@@ -101,6 +103,9 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
     return no('no_member', `nobody in this team is called "${belt(t, 80)}": ${listed(w)}`);
   }
   const listed = (w) => { const m = w.here.filter((k) => k !== w.team.lead); return m.length ? `its members are ${m.slice(0, 20).map((k) => `${called(k)} (${k})`).join(', ')}${m.length > 20 ? `, and ${m.length - 20} more` : ''}` : 'it has no members yet'; };
+
+  // ── WHAT ONE LETS ANOTHER USE ──
+  const { uses, give, take } = GIVES.create({ ...shares, where, memberOf, called, belt });
 
   // ── HOW MANY ──
   /** the conversations that were opened in this team and are not on its list yet: they have no id so far, and the hub owes them that place */
@@ -426,7 +431,7 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
     return !ofTeam || saved ? null : typeof ranIn === 'string' ? { ok: true, mode: ranIn } : no('mode_not_known', 'it was opened in a team, and the mode it ran in is not known');
   }
 
-  return { show, open, set, stop, resume, archive, report, history, told, atStart, wider, beside, tighten, picked, stepsNow, taken: (T) => { const tk = tasks(), raw = tk.get(T); return taken({ T, raw, here: Array.isArray(raw.sessions) ? raw.sessions : [] }); } };
+  return { show, open, set, stop, resume, archive, report, history, uses, give, take, told, atStart, wider, beside, tighten, picked, stepsNow, taken: (T) => { const tk = tasks(), raw = tk.get(T); return taken({ T, raw, here: Array.isArray(raw.sessions) ? raw.sessions : [] }); } };
 }
 
 /** WHAT IS KNOWN OF AN AGENT PROGRAM, as the limits ask it → (agent) => { chat, model, rows, takesOf(model), fixedOf(model), accountId, accountType(id): awaited } | null: no such program. `defaults(agent)`: what an opening

@@ -4626,6 +4626,13 @@ function create(engineCtx) {
    * → { accounts: [new-session-model accountRows' row + `state` granted | own | none | excepted | unknown, `own`],
    *     answers: [may-use-model answer rows under each account (`parent`)] }
    */
+  /** row B-5418: ONE CHAT, OR AN ACCOUNT, AS A THING THAT ONE OF A TEAM LETS ANOTHER USE (src/server/team-gives.js) → { name, homes: the rows by which one may have it, the nearest first, things: the names it is kept from a member by }, or null: there is no
+   *  such chat or account (a rule is none). Whether anybody may see it is not asked here */
+  function thingNow(res) {
+    const m = /^(?:account:([^#]+)|conversation:([^/#]+)\/([^#]+))$/.exec(String(res)), rec = m ? (adapterRecords().adapters || []).find((r) => r.id === (m[1] || m[2])) : null; if (!rec) return null;
+    if (m[1]) return { name: String(rec.label || rec.id), homes: aboveOf(rec.id), things: GM.channelThings({ adapterId: rec.id }) };
+    const key = `${m[2]}/${m[3]}`, en = store.index.live()[key] || null; return en ? { name: String(humanNameOf(rec, en) || m[3]), homes: homesOf(en), things: GM.channelThings({ key, adapterId: rec.id }) } : null;
+  }
   function mayUseFor(facts = {}) {
     const cid = String(facts.cid || (facts.conversationKeys || [])[0] || '');   // row B-f7b2: one with no id of its own is asked by its page's name, as the channel door asks it
     const groups = (facts.groupIds || []).map(String), inh = (facts.inheritedGroupIds || []).map(String);   // lane lg-group-parents: + the lineage
@@ -4721,6 +4728,7 @@ function create(engineCtx) {
   return {
     coldMayReach, coldReachOf,   // B-f37d C3: the agents' reach on a cold key
     mayUseFor,   // unit what-it-may-use
+    thingNow,   // row B-5418
     policyFor, policyRequiresReview, authorityCapsFor, healP2, rotationsOf, filterFor, assignmentView, pendingOf, clearCarried, elidedTotal,
     statsView, wakeLatencyFor, accountGrainOf, patternsOf, patternById, pkOf, legacyConvAssignment, convGrainOf, convFacts, effectiveFor, accountFactsOf, fanTargets,
     wakeEffOf, storedWatcherFor, itemIs, scopeKeyOf, watcherRef, accessRowView, watcherViews, roomReader, goneHere, goneNow, goneAt, rulesOver, eligibleAboveView, grainView, reachFor, reachWalkOf, groupsOfSession, inheritedOfSession, liveGroupsOf,

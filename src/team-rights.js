@@ -57,9 +57,17 @@ function may(team, here, { act, by, on = null } = {}) {
   if (!s.lead) return no('nobody_leads', 'nobody leads this team now, so nobody has a right in it until the person says who does');
   return no('no_right', `this conversation has no right to ${DOES[act]}${to ? ' that member' : ' in this team'}: ask its lead`, { ask: s.lead });
 }
+/** MAY IT LET THAT ONE USE WHAT IT MAY USE ITSELF, AND WHAT MAY IT TAKE BACK THERE (src/server/team-gives.js)? To share needs no right: everybody may, with everybody else of the team, the lead too, and while nobody leads as well (the owner's
+ *  word). One takes back what it gave itself; by the right to `give` over that member, which whoever leads has over each, all of it (`all`) → { ok: true, all } | a refusal by name */
+function shares(team, here, { by, on } = {}) {
+  if (!team) return no('no_team', 'that Task Group is no team');
+  const s = standing(team, here), who = s.at(by), to = s.at(on); if (!who) return no('not_in_team', 'this conversation is not in that team'); if (!to) return no('no_member', 'that conversation is not in this team');
+  if (who === to) return no('on_oneself', 'nobody gives itself anything, and nobody takes from itself: ask your lead, or the user', { ask: who === s.lead ? null : s.lead });
+  return { ok: true, all: ((s.has(who, 'give') || {}).over || []).includes(to) };
+}
 /** WHAT ONE MEMBER MAY DO, for `show` and for the page → [{ act, over: [members], pass }], whom it may act on alone. `pass` = the ones it may pass that right on over */
 function rightsOf(team, here, key) { const s = standing(team, here); return ACTS.map((act) => ({ act, ...s.has(key, act) })).filter((r) => r.over).map((r) => ({ ...r, over: r.over.filter((k) => k !== s.at(key)) })).filter((r) => free(r.act) || r.over.length); }
 /** WHO MAY DO THIS TO THAT MEMBER → [members], the lead among them */
 function whoMay(team, here, act, on) { const s = standing(team, here), to = s.at(on); return !to || to === s.lead ? [] : here.filter((k) => k !== to && ((s.has(k, act) || {}).over || []).includes(to)); }
 
-module.exports = { DOES, standing, may, rightsOf, whoMay };
+module.exports = { DOES, standing, may, shares, rightsOf, whoMay };
