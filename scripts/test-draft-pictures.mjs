@@ -40,7 +40,7 @@ let hubs = 0, sent = 0, drops = 0;
 /** so many of these rows do not come back */
 const lostOf = (rows) => rows.reduce((n, r) => n + (r.lost || 0), 0);
 /** a page that begins to show the run `id`: what it is told; of what does not come it tells the person, and answers that it did (src/lib/given-pictures.js) */
-const opens = (pics, id) => { const all = pics.attachOf(id).draftPictures, off = all.filter((r) => r.lost); pics.takeOut(off.map((r) => r.id)); return { rows: all.length - off.length, lost: lostOf(off) }; };
+const opens = (pics, id) => { const all = pics.attachOf(id).draftPictures.rows, off = all.filter((r) => r.lost); pics.takeOut(off.map((r) => r.id)); return { rows: all.length - off.length, lost: lostOf(off) }; };
 /** one hub's time over an instance's folder */
 function hubOn(dir = path.join(scratchDir('draft-pictures-hub'), String(++hubs)), { dp = DP, put = PUT, bound, writer = landingWriter(), now, roadOf } = {}) {
   fs.mkdirSync(dir, { recursive: true });
@@ -54,7 +54,7 @@ function hubOn(dir = path.join(scratchDir('draft-pictures-hub'), String(++hubs))
   hub.bytes = async (id, row) => { const r = await pics.open(id, row); if (!r || r.gone) return r; try { return await r.fh.readFile(); } finally { await r.fh.close(); } };
   /** a conversation of this hub, its list of messages and what its pages hear */
   hub.conv = (id, normalizer = N.createMessageManager('claude', id), pages = 1) => {
-    const s = { mode: 'chat', backend: 'claude', name: 'made up', clients: new Map(pages ? [[{ readyState: 1, send() { } }, {}]] : []), buffer: '', _webuiId: id, _normalizer: normalizer }, ops = [];
+    const s = { mode: 'chat', backend: 'claude', name: 'made up', clients: new Map(pages ? [[{ readyState: 1, send() { } }, pages === 'opening' ? { pending: true } : pages === 'a helper' ? { viewer: true, viewerOnly: true } : {}]] : []), buffer: '', _webuiId: id, _normalizer: normalizer }, ops = [];
     normalizer.onOp((op) => ops.push(op)); active.set(id, s);
     const c = { id, s, ops, box: () => drafts.get('chat:' + id) || '', rows: () => pics.rowsOf(id).filter((r) => !r.lost), marks: () => lostOf(pics.rowsOf(id)), told: () => frames.filter((f) => f.sessionId === id && f.type === 'draft-pictures').at(-1) || null, toast: () => ops.filter((o) => o.subtype === 'queue-putback').at(-1) || null };
     /** the person sends: words and pictures, as the page's frame lands in the list → the row that waits with the wrapper */
@@ -69,6 +69,8 @@ function hubOn(dir = path.join(scratchDir('draft-pictures-hub'), String(++hubs))
   };
   return hub;
 }
+/** as long as it takes, on a slow machine too: `tries` looks, two milliseconds apart */
+const until = async (f, tries = 5000) => { for (let i = 0; i < tries && !f(); i++) await new Promise((r) => setTimeout(r, 2)); return !!f(); };
 const ids = (rows) => rows.map((r) => r.id), comes = (rows) => rows.map((r) => r.coming === true);
 
 await section('① the scene: two messages wait, one of them with two pictures, and the person presses Stop', async () => {
@@ -80,7 +82,7 @@ await section('① the scene: two messages wait, one of them with two pictures, 
   const rows = c.rows();
   ok(is(ids(rows), ids(at.rows)) && is(comes(rows), [false, false]) && is(c.told().rows, rows), 'their files stand: the same rows, in their order, and the pages hear it', rows);
   ok(is(hub.files(), [`${sha(A)}.png`, `${sha(B)}.png`].sort()) && (fs.statSync(hub.folder).mode & 0o777) === 0o700 && hub.files().every((f) => (fs.statSync(path.join(hub.folder, f)).mode & 0o777) === 0o600), 'two files, each named by its content, for the owner\'s eyes alone', hub.files());
-  ok(is(hub.saved(), { 'chat:run-1': rows.map((r, i) => ({ id: r.id, sha: sha([A, B][i]), mediaType: 'image/png', bytes: r.bytes, name: '', msgId: one.msgId })) }), '…and the list on the disk says which conversation each is of, and of which message', hub.saved());
+  ok(is(hub.saved(), { 'chat:run-1': rows.map((r, i) => ({ id: r.id, sha: sha([A, B][i]), mediaType: 'image/png', bytes: r.bytes, msgId: one.msgId, nth: i })) }), '…and the list on the disk says which conversation each is of, and of which message', hub.saved());
   ok((await hub.bytes('run-1', rows[0].id)).equals(A) && (await hub.bytes('run-1', rows[1].id)).equals(B), 'what is read back is what was sent, byte for byte');
   // the blocks are looked for by the message's id: a look that walks the list is seen here
   const list = c.s._normalizer, cards = list.messages; let walked = 0;
@@ -115,16 +117,19 @@ await section('③ what does not come back is said, as before', async () => {
   const crowd = async (ended, dp, roadOf) => {
     const hub = hubOn(undefined, { ...small({ allRows: 2 }), ...(dp ? { dp } : {}), ...(roadOf ? { roadOf } : {}) }), old = hub.conv('run-old'); old.stop([old.send('one', A, B)]); await hub.pics.idle(); if (ended) hub.active.delete('run-old');
     const c = hub.conv('run-1'); c.stop([c.send('two', C)]); await hub.pics.idle(); await new Promise((r) => setImmediate(r)); await hub.pics.idle(); const next = hub.conv('run-next', undefined, 0); hub.putback.goesOn('run-next', 'run-old');
-    return { images: c.toast().images, rows: c.rows().length, old: hub.pics.rowsOf(ended ? 'run-next' : 'run-old').filter((r) => !r.lost).length, files: hub.files().length, lost: opens(hub.pics, 'run-next').lost, again: opens(hub.pics, 'run-next').lost, words: next.box().trim() };
+    const box = hub.pics.rowsOf(ended ? 'run-next' : 'run-old');
+    return { images: c.toast().images, rows: c.rows().length, old: box.filter((r) => !r.lost).length, marks: box.filter((r) => r.lost).length, files: hub.files().length, lost: opens(hub.pics, 'run-next').lost, again: opens(hub.pics, 'run-next').lost, words: next.box().trim() };
   };
   const full = await crowd(true), busy = await crowd(false), rf = await crowd(false, red(DP_REL, ' && ended(k.slice(5)));', ');', 'a running one too'));
-  ok(is(full, { images: 0, rows: 1, old: 0, files: 1, lost: 2, again: 0, words: 'one' }), 'the bound of all is full: a run that ended gives its box\'s pictures up for the newer one, and its next run\'s first page is told of both, once', full);
+  ok(is(full, { images: 0, rows: 1, old: 0, marks: 1, files: 1, lost: 2, again: 0, words: 'one' }), 'the bound of all is full: a run that ended gives its box\'s pictures up for the newer one; one mark says how many, and its next run\'s first page is told, once', full);
+  const each = await crowd(true, red(DP_REL, 'lost && r === out[0] ? [{ id: r.id, lost: out.reduce((k, x) => k + (x.lost || 1), 0), msgId: r.msgId }]', 'lost ? [{ id: r.id, lost: 1, msgId: r.msgId }]', 'a mark for each'));
+  ok(each.marks === 2 && each.lost === 2, 'RED (a mark for each): the list keeps as many as there were pictures, for good where nobody resumes that run', each);
   ok(busy.images === 1 && busy.rows === 0 && busy.old === 2, '…a conversation that goes on gives up nothing: the newer one is to be attached again', busy);
   ok(rf.old === 0, 'RED (whoever is oldest): a running conversation loses what stands in its box', rf);
   const roads = (id) => (id === 'run-old' ? 'machine' : null), way = await crowd(true, null, roads), rw = await crowd(true, red(DP_REL, ' && !roadOf(id);', ';', 'no road asked'), roads);
   ok(way.images === 1 && way.rows === 0 && way.old === 2 && way.lost === 0, '…nor does one that a restart has not brought back yet: its road is open', way);
   ok(rw.old === 0 && rw.lost === 2, 'RED (the road not asked): it loses what stands in its box while its machine comes back', rw);
-  const wide = red(DP_REL, 'if (!room(key, bytes)) { full++; return; }', '', 'no bound'), rb = await miss([A, B, C], { dp: wide, ...small({ rows: 2 }) });
+  const wide = red(DP_REL, 'if (!room(key, bytes)) { full++; continue; }', '', 'no bound'), rb = await miss([A, B, C], { dp: wide, ...small({ rows: 2 }) });
   ok(rb.rows === 3 && rb.images === 0, 'RED (nobody asks for room): the list grows past its bound', rb);
   ok(DP.BOUND.rows === 100 && DP.BOUND.bytes >= mod('src/image-attach-rule.js').CARRY_B64 * 0.75 && DP.BOUND.allBytes === 8 * DP.BOUND.bytes, 'the bound of a conversation holds one whole message of pictures and more', DP.BOUND);
 
@@ -135,12 +140,12 @@ await section('③ what does not come back is said, as before', async () => {
     await quiet(async () => { c.stop([c.send('and after', B)]); await hub.pics.idle(); await hub.pics.sweep(); });
     const r = { images: c.toast().images, rows: c.rows().length, says: hub.pics.attachOf('run-1'), box: c.box().startsWith('and after'), files: hub.files(), same: realReadSync(hub.list, 'utf8') === was };
     REFUSE.delete(first.list); await quiet(() => hub.pics.store._hold.again()); await hub.pics.idle();
-    return { ...r, then: c.rows().length, told: c.told() && c.told().rows.length };
+    return { ...r, then: c.rows().length, told: c.told() && c.told().rows.length, torn: !!(c.told() && c.told().torn) || !!hub.pics.attachOf('run-1').draftPictures.torn };
   };
   const u = await unread(), ru = await unread({ dp: red(DP_REL, 'const held = store.held() ? [] : picturesOf(it.msgId)', 'const held = picturesOf(it.msgId)', 'an unread list takes') });
   ok(u.images === 1 && u.rows === 0 && u.box && is(u.files, [`${sha(A)}.png`]) && u.same, 'the list cannot be read: the words come, the picture is to be attached again; the list on the disk and the file it names stay as they are', u);
-  ok(is(u.says, {}) && u.then === 1 && u.told === 1, '…a page that asks meanwhile hears nothing, not «none»; and once it reads, its row is there, and the page is told', u);
-  const rs0 = await unread({ dp: red(DP_REL, '(store.held() ? {} : { draftPictures: rowsOf(id) })', '({ draftPictures: rowsOf(id) })', 'says none') }); ok(is(rs0.says, { draftPictures: [] }), 'RED (an unread list says «none»): the page takes the pictures out of its box', rs0.says);
+  ok(is(u.says, {}) && u.then === 1 && u.told === 1 && u.torn === false, '…a page that asks meanwhile hears nothing, not «none»; and once it reads, its row is there, and the page is told', u);
+  const rs0 = await unread({ dp: red(DP_REL, '(store.held() ? {} : { draftPictures: said(id) })', '({ draftPictures: said(id) })', 'says none') }); ok(is(rs0.says.draftPictures.rows, []), 'RED (an unread list says «none»): the page takes the pictures out of its box', rs0.says);
   ok(ru.images === 0 && ru.rows === 0, 'RED (taken all the same): the toast asks for nothing, and no picture is there', ru);
 
   // THE DISK REFUSES: a file stands where the folder should be
@@ -182,20 +187,41 @@ await section('④ a second Stop, a ✕, a send, a hub that is killed', async ()
     const s = await start(), rs = await start(red(DP_REL, 'files.filter((f) => !named.has(f) && (', 'files.filter((f) => (', 'every old one'));
     ok(is(s.files, s.stay) && s.rows === 1, 'files that no row names are removed at the next start: not one a minute young, not one of another name, not one a row names', s);
     ok(!rs.files.includes(`${sha(A)}.png`), 'RED (nobody asks the list): the picture of a draft goes', rs.files);
-    const killed = async (dp) => { const hub = hubOn(undefined, dp ? { dp } : {}), c = hub.conv('run-1'); c.stop([c.send('one', A, B)]); hub.pics.store.flush(); const promised = c.rows().length, next = hubOn(hub.dir, dp ? { dp } : {}), r = { promised, unsaid: lostOf(next.pics.attachOf('run-1').draftPictures), first: opens(next.pics, 'run-1'), second: opens(next.pics, 'run-1') }; await hub.pics.idle(); await next.pics.idle(); return r; };
-    const k = await killed(), rk = await killed(red(DP_REL, "lay(key, [...allAt(key), { id: c.id, lost: 1, msgId }]);", '', 'no mark'));
+    const killed = async (dp) => { const hub = hubOn(undefined, dp ? { dp } : {}), c = hub.conv('run-1'); c.stop([c.send('one', A, B)]); hub.pics.store.flush(); const promised = c.rows().length, next = hubOn(hub.dir, dp ? { dp } : {}), r = { promised, unsaid: lostOf(next.pics.attachOf('run-1').draftPictures.rows), first: opens(next.pics, 'run-1'), second: opens(next.pics, 'run-1') }; await hub.pics.idle(); await next.pics.idle(); return r; };
+    const k = await killed(), rk = await killed(red(DP_REL, "lay(key, [...allAt(key), { id: c.id, lost: 1, msgId, nth: c.nth }]);", '', 'no mark'));
     ok(is(k, { promised: 2, unsaid: 2, first: { rows: 0, lost: 2 }, second: { rows: 0, lost: 0 } }), 'killed while two pictures were on their way: the next hub promises neither, and tells of two until a page says that the person was told; then nobody hears it again', k);
     ok(rk.first.lost === 0, 'RED (nothing marked while they come): they are gone, and nobody is told', rk);
+  }
+  {
+    // its file stands, and the list that names it is on its way to the disk
+    const late = async (dp, takes = true) => {
+      let go = null, asked = false; const gate = new Promise((r) => { go = r; }), w = landingWriter(), hub = hubOn(undefined, { writer: { ...w, durable: async () => { asked = true; await gate; return takes; } }, ...(dp ? { dp } : {}) }), c = hub.conv('run-1'); c.stop([c.send('one', A)]);
+      await until(() => asked || hub.frames.length > 1);
+      const at = { file: hub.files().includes(`${sha(A)}.png`), comes: comes(c.told().rows), frames: hub.frames.length }; go(); await hub.pics.idle(); return { at, then: comes(c.told().rows), frames: hub.frames.length };
+    };
+    const l = await late(), no = await late(null, false), rl = await late(red(DP_REL, 'store.durable().catch(() => false).then(', 'Promise.resolve().then(', 'told at once'));
+    ok(is(l, { at: { file: true, comes: [true], frames: 1 }, then: [false], frames: 2 }), 'its file stands and the list that names it is not on the disk yet: the pages have it as on its way, so none loses it in silence where the hub is killed there; then they hear that it stands', l);
+    ok(is(no.then, [false]), '…a disk that does not take the list keeps nobody waiting: the picture is told all the same', no);
+    ok(is(rl.at.comes, [false]), 'RED (told at once): a hub that is killed there knows of neither the picture nor its mark, and the page takes it for one that was sent', rl);
+    // …and the disk is slow with the list: the files behind it are written meanwhile, those of other conversations too
+    const slow = async (tries, dp) => {
+      let go = null, asked = 0; const gate = new Promise((r) => { go = r; }), w = landingWriter(), hub = hubOn(undefined, { writer: { ...w, durable: async () => { asked++; await gate; return true; } }, ...(dp ? { dp } : {}) }), a = hub.conv('run-a'), b = hub.conv('run-b'), stand = () => hub.files().filter((f) => f.endsWith('.png')).length;
+      a.stop([a.send('one', A, B)]); b.stop([b.send('two', C)]); await until(() => asked > 0); await until(() => stand() === 3, tries); const at = { files: stand(), comes: [...comes(a.rows()), ...comes(b.rows())] }; go(); await hub.pics.idle(); return { at, then: [...comes(a.rows()), ...comes(b.rows())], files: stand() };
+    };
+    const sl = await slow(), rsl = await slow(50, red(DP_REL, 'saving.add(saved);', 'saving.add(saved); await saved;', 'one after the other'));
+    ok(is(sl, { at: { files: 3, comes: [true, true, true] }, then: [false, false, false], files: 3 }), 'the list is slow to land: all three files stand by then, and one write of the list tells all three', sl);
+    ok(rsl.at.files === 1 && rsl.files === 3, 'RED (each waits for the list of the one before): one slow write holds up the pictures of every conversation', rsl);
   }
   {
     // the list itself is torn: it starts empty, its bytes are kept aside, and what they name stays
     const torn = async (dp) => {
       const old = hubOn(), c = old.conv('run-1'); c.stop([c.send('one', A, B)]); await old.pics.idle(); old.pics.store.flush(); const text = realReadSync(old.list, 'utf8'); fs.writeFileSync(old.list, text.slice(0, text.length - 20));
       const lay = (name) => { const t = Date.now() / 1000 - 9999; fs.utimesSync(path.join(old.folder, name), t, t); }; fs.writeFileSync(path.join(old.folder, `${sha(C)}.png`), 'x'); for (const n of old.files()) lay(n);
-      return quiet(async () => { const hub = hubOn(old.dir, dp ? { dp } : {}); for (let i = 0; i < 400 && hub.pics.store.held(); i++) await new Promise((r) => setTimeout(r, 5)); await hub.pics.idle(); return { rows: hub.pics.rowsOf('run-1').length, files: hub.files(), aside: fs.readdirSync(old.dir).filter((n) => n.startsWith('draft-pictures.json.corrupt-')).length }; });
+      return quiet(async () => { const hub = hubOn(old.dir, dp ? { dp } : {}), n = hub.conv('run-1'); hub.conv('run-2', undefined, 0); for (let i = 0; i < 400 && hub.pics.store.held(); i++) await new Promise((r) => setTimeout(r, 5)); await hub.pics.idle(); const t = n.told(), a = hub.pics.attachOf('run-1').draftPictures; return { rows: hub.pics.rowsOf('run-1').length, page: t && [t.rows.length, t.torn === true, a.torn === true, t.life === a.life], files: hub.files(), aside: fs.readdirSync(old.dir).filter((n) => n.startsWith('draft-pictures.json.corrupt-')).length }; });
     };
     const t = await torn(), rt = await torn(red(DP_REL, "(f.startsWith('.') || !copies.names(f.slice(0, 64)))", 'true', 'the kept copy not asked'));
-    ok(is(t, { rows: 0, files: [`${sha(A)}.png`, `${sha(B)}.png`].sort(), aside: 1 }), 'the list is torn: nothing that its kept copy names is removed, a file that nobody names is', t);
+    ok(is(t, { rows: 0, page: [0, true, true, true], files: [`${sha(A)}.png`, `${sha(B)}.png`].sort(), aside: 1 }), 'the list is torn: nothing that its kept copy names is removed, a file that nobody names is; and a page that shows a conversation hears that this hub began with none', t);
+    const mute = await torn(red(DP_REL, 'torn = !!lost; ', '', 'as an empty one')); ok(is(mute.page, [0, false, false, true]), 'RED (as an empty one): the page takes its pictures for sent ones', mute.page);
     ok(rt.files.length === 0, 'RED (the kept copy not asked): one bad write costs every picture of every box', rt.files);
   }
   {
@@ -206,6 +232,18 @@ await section('④ a second Stop, a ✕, a send, a hub that is killed', async ()
     // …and where the first one was killed before their files stood
     const cut = hubOn(), k = cut.conv('run-1'), kr = k.send('one', A, B), record2 = k.stop([kr]); cut.pics.store.flush(); const after = hubOn(cut.dir), a = after.conv('run-1'); N.feedLive(a.s, { type: 'user', message: { role: 'user', content: [image(A), image(B), { type: 'text', text: 'one' }] }, msgId: kr.msgId, timestamp: new Date(1e12).toISOString(), _fromWebui: true });
     a.stop(null, record2); await after.pics.idle(); ok(a.rows().length === 2 && a.toast().images === 0 && a.marks() === 0, '…they come then, and none is told as lost', a.rows()); await cut.pics.idle();
+    // …or where one of the two stood: the card is asked for the other one, and only where the hub before had marked it
+    const half = async (dp, off = '') => {
+      const h = hubOn(), x = h.conv('run-1'), xr = x.send('one', A, B), rec = x.stop([xr]); await h.pics.idle(); const saved = JSON.parse(realReadSync(h.list, 'utf8')), rows = saved.data['chat:run-1'], keeps = rows[0].id;
+      if (off === 'the other') h.pics.takeOut([rows[1].id]); else { rows[1] = { id: rows[1].id, lost: 1, msgId: rows[1].msgId, nth: 1 }; if (off === 'the first') rows.shift(); fs.writeFileSync(h.list, J(saved)); fs.unlinkSync(path.join(h.folder, `${sha(B)}.png`)); }
+      const m = hubOn(h.dir, dp ? { dp } : {}), y = m.conv('run-1'); N.feedLive(y.s, { type: 'user', message: { role: 'user', content: [image(A), image(B), { type: 'text', text: 'one' }] }, msgId: xr.msgId, timestamp: new Date(1e12).toISOString(), _fromWebui: true });
+      y.stop(null, rec); await m.pics.idle(); const got = []; for (const r of y.rows()) got.push((await m.bytes('run-1', r.id)).equals(A) ? 'A' : 'B'); return { got: got.join(), same: y.rows()[0].id === keeps, marks: y.marks(), images: y.toast().images };
+    };
+    const hf = await half(), ho = await half(null, 'the other'), h1 = await half(null, 'the first'), rh = await half(red(DP_REL, 'due = held.filter(', 'due = there.length ? [] : held.filter(', 'the card not asked')), r1 = await half(red(DP_REL, 'exact = same.length > 0 && stale.every((r) => Number.isSafeInteger(r.nth))', 'exact = same.length > 0 && !stale.length', 'all that are not there'), 'the first');
+    ok(is(hf, { got: 'A,B', same: true, marks: 0, images: 0 }), '…one of them stood, the other one was only marked: that one is taken out of the card, the first stays as it is', hf);
+    ok(ho.got === 'A' && ho.images === 0, '…one that the person took off meanwhile does not come back, and nobody is asked for it', ho);
+    ok(is([h1.got, h1.marks, h1.images], ['B', 0, 0]) && r1.got === 'A,B', '…the first one was sent or taken off, and the other one marked: the marked one alone comes; RED (all that are not there): the first is there once more', { h1, r1 });
+    ok(rh.got === 'A', 'RED (the card not asked): it does not come back, while the card holds it', rh);
   }
   {
     // a row whose file is not the one that was written
@@ -221,16 +259,29 @@ await section('⑤ the hub lets the oldest cards of a long conversation go meanw
   SEARCH.use({ sentTo: () => Infinity, noteLive() { } }); SS.trimFacts = async () => { }; T.wire({ activeSessions: live, serverSetting: (k) => (k === 'history.trimWindow' ? true : undefined) });
   const weightOf = (cards) => cards.reduce((n, m) => n + HW.recordWeight(m), 0), cut = async (w) => { const keep = weightOf(w.list().slice(-150)); T.seams({ window: { keep, trimAt: Math.round(weightOf(w.list()) * 0.8) }, journal() { } }); return T.trim(w.session, w.sid); };
   try {
-    const hub = hubOn(); let c = null, row = null;
-    const w = await born(chat(600), { at: (i, x) => { if (i !== 300) return; c = hub.conv(x.sid, x.mm()); x.session._webuiId = x.sid; row = c.send('it waits', A); N.feedLive(c.s, { type: 'queue_changed', items: [{ id: row.id, msgId: row.msgId, preview: 'it waits', ts: 1, kind: 'user' }], verbs: [] }); } });
-    const n = w.list().length, chip = () => (w.list().find((m) => m.webuiMsgId === row.msgId || (w.mm().userMessageIds.get(row.msgId) === m.id)) || {}).queueState || null, before = chip(), why = await cut(w);
-    ok(w.list().length < n && !!w.session._historyFloor && before === 'queued' && chip() === 'queued' && w.mm().picturesOf(row.msgId).length === 1, 'a message that waits with its picture since the middle of a long conversation: the oldest cards go, its card stays, picture and all', { why, n, left: w.list().length, before, now: chip() });
-    c.stop([row]); const rows = c.rows();
-    // …a moment later its card is gone with others: what was taken is held by nobody else
-    for (const m of w.list()) if (Array.isArray(m.content)) for (const b of m.content) if (b.type === 'image') b.data = '';
-    for (let i = 0; i < 300; i++) says(w, i % 5 ? said(when(700 + i), `msg_late${i}`, `answer ${i}`) : typed(when(700 + i), `question ${i}`)); await cut(w); await hub.pics.idle();
-    ok(rows.length === 1 && c.toast().images === 0 && (await hub.bytes(c.id, rows[0].id)).equals(A), 'given back, and its card is let go before the file stands: the picture is whole', { rows, toast: c.toast() });
+    const trimmed = async (dp) => {
+      const hub = hubOn(undefined, dp ? { dp } : {}); let c = null, row = null;
+      const w = await born(chat(600), { at: (i, x) => { if (i !== 300) return; c = hub.conv(x.sid, x.mm()); x.session._webuiId = x.sid; row = c.send('it waits', A); N.feedLive(c.s, { type: 'queue_changed', items: [{ id: row.id, msgId: row.msgId, preview: 'it waits', ts: 1, kind: 'user' }], verbs: [] }); } });
+      const n = w.list().length, chip = () => (w.list().find((m) => m.webuiMsgId === row.msgId || (w.mm().userMessageIds.get(row.msgId) === m.id)) || {}).queueState || null, before = chip(), why = await cut(w);
+      const waits = { why, n, left: w.list().length, floor: !!w.session._historyFloor, before, now: chip(), pictures: w.mm().picturesOf(row.msgId).length };
+      c.stop([row]); const rows = c.rows();
+      // …a moment later its card is gone with others: what was taken is held by nobody else
+      for (const m of w.list()) if (Array.isArray(m.content)) for (const b of m.content) if (b.type === 'image') b.data = '';
+      for (let i = 0; i < 300; i++) says(w, i % 5 ? said(when(700 + i), `msg_late${i}`, `answer ${i}`) : typed(when(700 + i), `question ${i}`)); await cut(w); await hub.pics.idle();
+      const got = await hub.bytes(c.id, rows[0].id); return { waits, rows: rows.length, images: c.toast().images, whole: Buffer.isBuffer(got) && got.equals(A), marks: c.marks() };
+    };
+    const g = await trimmed(), rt = await trimmed(red(DP_REL, 'msgId, nth: p.nth, data: p.data };', "msgId, nth: p.nth, get data() { const now = picturesOf(it.msgId).find((x) => x.nth === p.nth); return now ? now.data : ''; }, set data(v) { } };", 'read from the card later'));
+    ok(g.waits.left < g.waits.n && g.waits.floor && g.waits.before === 'queued' && g.waits.now === 'queued' && g.waits.pictures === 1, 'a message that waits with its picture since the middle of a long conversation: the oldest cards go, its card stays, picture and all', g.waits);
+    ok(g.rows === 1 && g.images === 0 && g.whole && g.marks === 0, 'given back, and its card is let go before the file stands: the picture is whole', g);
+    ok(!rt.whole && rt.marks === 1, 'RED (its bytes looked for in the card when the file is written): the card has let them go, and the picture does not come back', rt);
   } finally { T.seams(); T.stop(); SS.trimFacts = facts; }
+
+  // a disk that is full in the middle of a file: nothing of it stays, and the pages hear that it does not come
+  {
+    const p0 = await fs.promises.open(path.join(scratchDir('draft-pictures-hub'), 'probe-full'), 'w'), H0 = Object.getPrototypeOf(p0), real0 = H0.appendFile; await p0.close(); let n = 0;
+    H0.appendFile = function (b, ...a) { return n++ ? Promise.reject(Object.assign(new Error('ENOSPC: made up'), { code: 'ENOSPC' })) : real0.call(this, b, ...a); };
+    try { const hub = hubOn(), c = hub.conv('run-1'); c.stop([c.send('one', png(400 * 1024, 'e'))]); await hub.pics.idle(); ok(n === 2 && hub.files().length === 0 && c.rows().length === 0 && c.marks() === 1, 'a disk that is full in the middle of a picture: nothing of it is left there, and the pages hear that it does not come', { n, files: hub.files() }); } finally { H0.appendFile = real0; }
+  }
 
   // a picture of some 3 MiB: how much of it is turned into bytes in one step
   const big = png(3 * 1024 * 1024, 'd'), probe = await fs.promises.open(path.join(scratchDir('draft-pictures-hub'), 'probe'), 'w'), H = Object.getPrototypeOf(probe), real = H.appendFile; await probe.close();
@@ -268,9 +319,58 @@ await section('⑥ the end of a run, and a Resume', async () => {
 
   // THE HUB STARTS AND FINDS A RUN DEAD: its wrapper's file says what waited; there is no card and no page
   const dead = async (put) => { const old = hubOn(), o = old.conv('run-1'), rows = [o.send('it waited', A, B)], h = hubOn(undefined, put ? { put } : {}); h.putback.atEnd({ backend: 'claude' }, 'run-1', leftOf(rows), CID); const b = h.conv('run-2', undefined, 0); h.putback.goesOn('run-2', 'run-1'); return { box: b.box().trim(), first: opens(h.pics, 'run-2'), second: opens(h.pics, 'run-2') }; };
-  const found = await dead(), rd = await dead(red(PUT_REL, '{ owe: !cards }', '{ }', 'nothing owed'));
+  const OWES = '{ owe: !heard }', found = await dead(), rd = await dead(red(PUT_REL, OWES, '{ }', 'nothing owed'));
   ok(is(found, { box: 'it waited', first: { rows: 0, lost: 2 }, second: { rows: 0, lost: 0 } }), 'a run found dead at the hub\'s start: its words go on, and the first page of its next run is told of two pictures', found);
   ok(rd.first.lost === 0 && rd.box === 'it waited', 'RED (as before): the words stand there, and nobody says that two pictures were with them', rd);
+
+  // THE HUB BRINGS A RUN BACK THAT NO PAGE SHOWS: it lives on, and its list of messages is empty until one does. Then it ends, by itself or by the person's Terminate in the list
+  const unseen = async (how, put, pages = 0) => {
+    const old = hubOn(), row = old.conv('run-1').send('it waited', A, B), h = hubOn(undefined, put ? { put } : {}), e = h.conv('run-1', undefined, pages), rec = leftOf([row]);
+    if (how === 'exit') h.putback.onLiveRecord(e.s, 'run-1', rec); else h.putback.atEnd(e.s, 'run-1', rec, CID);
+    h.active.delete('run-1'); const b = h.conv('run-2', undefined, 0); h.putback.goesOn('run-2', 'run-1'); return { cards: e.s._normalizer.messages.length, there: e.told() ? lostOf(e.told().rows) : 0, box: b.box().trim(), first: opens(h.pics, 'run-2'), second: opens(h.pics, 'run-2') };
+  };
+  const byItself = await unseen('exit'), ended = await unseen('Terminate'), seen = await unseen('Terminate', undefined, 1), ru = await unseen('Terminate', red(PUT_REL, OWES, '{ owe: !cards }', 'a list is a page'));
+  for (const [what, r] of [['its own record says it', byItself], ['its wrapper\'s file says it', ended]]) ok(is(r, { cards: 0, there: 0, box: 'it waited', first: { rows: 0, lost: 2 }, second: { rows: 0, lost: 0 } }), `a run that no page has opened since the hub's start ends with a message that waited, and ${what}: its next run's first page is told of the two pictures, once`, r);
+  ok(is([seen.first, seen.there], [{ rows: 0, lost: 0 }, 0]), '…with a page there, that page hears it with the end: nothing is told twice', seen);
+  // …a page that is only opening it (behind a restart they stand in a line for their histories): the frames of the list pass it by, and the hub's word about the pictures does not
+  const opening = await unseen('exit', undefined, 'opening'), ro = await unseen('exit', red(PUT_REL, 'page.pending || ', '', 'whoever is opening it'), 'opening');
+  const aside = await unseen('Terminate', undefined, 'a helper'), rs = await unseen('Terminate', red(PUT_REL, ' || page.viewerOnly', '', 'whoever shows a helper'), 'a helper');
+  ok(opening.there === 2 && opening.first.lost === 2, 'a page is opening it at that moment: it is told of the two there and then, and the mark stands until a page answers', opening);
+  ok(ro.there === 0 && ro.first.lost === 0, 'RED (it is taken for one that hears): the toast passes it by, and nobody says it', ro);
+  ok(aside.first.lost === 2 && rs.first.lost === 0, 'a page has a helper of the run open and not the run: it draws nothing of it, and the mark is laid; RED (it is taken for one that hears): nobody says it', { aside, rs });
+  ok(ru.first.lost === 0 && ru.box === 'it waited', 'RED (a list of messages taken for a page): the words stand there, and nobody says that two pictures were with them', ru);
+
+  // ITS END IS READ BEHIND THE RESUME: words and pictures go to the box where the conversation stands by now
+  const behind = async (put) => { const h = hubOn(undefined, put ? { put } : {}), e = h.conv('run-1'), row = e.send('it waited', A); h.active.delete('run-1'); const b = h.conv('run-2'); h.putback.goesOn('run-2', 'run-1'); h.putback.atEnd(e.s, 'run-1', leftOf([row]), CID); await h.pics.idle(); return { box: b.box().trim(), rows: b.rows().length, told: b.told() ? b.told().rows.length : 0, old: h.pics.rowsOf('run-1').length }; };
+  const bh = await behind(), rb = await behind(red(PUT_REL, 'bring(session, store ? boxNow(store, id).slice(5) : id, d)', 'bring(session, id, d)', 'the box of the run that ended'));
+  ok(is(bh, { box: 'it waited', rows: 1, told: 1, old: 0 }), 'the end of a run is read when its conversation goes on already: the picture stands beside the words, in the next run\'s box', bh);
+  ok(rb.box === 'it waited' && rb.rows === 0 && rb.old === 1, 'RED (the box of the run that ended): the words go on, the picture stands under a run that nobody shows', rb);
+  // …and what is owed is told there and then, where that run has a page
+  const owedNow = async () => { const h = hubOn(), e = h.conv('run-1', undefined, 0), row = { ...e.send('it waited', A), msgId: 'w-of-another-life' }; h.active.delete('run-1'); const b = h.conv('run-2'); h.putback.goesOn('run-2', 'run-1'); h.putback.atEnd(e.s, 'run-1', leftOf([row]), CID); await h.pics.idle(); return b.told() ? lostOf(b.told().rows) : 0; };
+  const on = await owedNow(); ok(on === 1, '…one that does not come back is told to the page of that run at once', on);
+
+  // THE LIST CANNOT BE READ while its conversation goes on: the pictures go on once it can
+  {
+    const first = hubOn(), c1 = first.conv('run-1'); c1.stop([c1.send('before', A)]); await first.pics.idle(); REFUSE.add(first.list);
+    const h = await quiet(() => hubOn(first.dir)), b = h.conv('run-2'); h.putback.goesOn('run-2', 'run-1'); const at = Object.keys(h.pics.attachOf('run-2')).length; REFUSE.delete(first.list); await quiet(() => h.pics.store._hold.again()); await h.pics.idle();
+    ok(at === 0 && b.rows().length === 1 && h.pics.rowsOf('run-1').length === 0 && b.told().rows.length === 1, 'the list cannot be read when the conversation goes on: its pictures go on once it reads, and the page hears it', b.rows());
+  }
+
+  // …and what does not come back in that time is owed until the list reads, where no page heard it
+  const owedLate = async (dp, same = false) => {
+    const first = hubOn(), c1 = first.conv('run-1'), row = c1.send('before', A), record = c1.stop([row]); await first.pics.idle(); REFUSE.add(first.list);
+    const h = await quiet(() => hubOn(first.dir, dp ? { dp } : {})), e = h.conv('run-1', undefined, 0); await quiet(async () => { if (same) e.stop(null, record); else e.stop([e.send('and after', B)]); }); REFUSE.delete(first.list); await quiet(() => h.pics.store._hold.again()); await h.pics.idle();
+    return [opens(h.pics, 'run-1'), opens(h.pics, 'run-1').lost];
+  };
+  const ow = await owedLate(), os = await owedLate(null, true), row1 = await owedLate(red(DP_REL, 'if (owe && miss) store.whenRead(', 'if (owe && miss && !store.held()) store.whenRead(', 'an unread list is owed nothing')), row2 = await owedLate(red(DP_REL, 'if (late && msgId && allAt(key).some((r) => r.msgId === msgId)) return;', '', 'whatever the list says'), true);
+  ok(is(ow, [{ rows: 1, lost: 1 }, 0]), 'the list cannot be read and no page is there when a message comes back: once it reads, the first page hears of the picture that did not, once', ow);
+  ok(is(row1, [{ rows: 1, lost: 0 }, 0]), 'RED (nothing owed while it is unread): nobody says it', row1);
+  ok(is(os, [{ rows: 1, lost: 0 }, 0]) && row2[0].lost === 1, '…a put-back that is read again in that time: the list has its picture, and nobody is told that it is missing; RED (whatever the list says): somebody is', { os, row2 });
+  {
+    const first = hubOn(), c1 = first.conv('run-1'); c1.stop([c1.send('before', A)]); await first.pics.idle(); REFUSE.add(first.list);
+    const h = await quiet(() => hubOn(first.dir)), e = h.conv('run-1'); await quiet(async () => { h.putback.atEnd(e.s, 'run-1', leftOf([e.send('it waited', B)]), null); }); REFUSE.delete(first.list); await quiet(() => h.pics.store._hold.again()); await h.pics.idle();
+    ok(e.rows().length === 0 && e.marks() === 0, 'a run that nobody can resume ends in that time: its pictures end with it once the list reads', e.rows());
+  }
 
   // …and a run that nobody can resume ends with what it had
   const last = hub.conv('run-2'); last.stop([last.send('before', B)]); await hub.pics.idle(); const had = last.rows().length, end = hub.putback.atEnd(last.s, 'run-2', leftOf([last.send('it waited', C)]), null); await new Promise((r) => setImmediate(r)); await hub.pics.idle();
@@ -288,6 +388,8 @@ await section('⑦ the door', async () => {
     ok(got.status === 200 && got.body.equals(A) && got.h.get('content-type') === 'image/png' && got.h.get('content-length') === String(A.length) && got.h.get('x-content-type-options') === 'nosniff' && /no-store/.test(got.h.get('cache-control')), 'the picture, whole, by its own type, kept by no browser', got.status);
     const said_ = {}; for (const [what, at, h] of [['another run', `run-2/${a}`], ['no such row', `run-1/${'0'.repeat(18)}`], ['no id', 'run-1/x'], ['a way out of the folder', `run-1/${encodeURIComponent('../draft-pictures')}`], ['a way out of the run', `${encodeURIComponent('../run-1')}/${a}`], ['a bearer', `run-1/${a}`, { authorization: 'Bearer made-up' }]]) { const r = await get(at, h); said_[what] = `${r.status} ${r.code}`; }
     ok(is(said_, { 'another run': '404 unknown', 'no such row': '404 unknown', 'no id': '400 bad_place', 'a way out of the folder': '400 bad_place', 'a way out of the run': '400 bad_place', 'a bearer': '403 bearer_refused' }), 'asked for under another run, by an id that is none, or with a bearer: refused by name', said_);
+    const realOpen = fs.promises.open; let refused = null; fs.promises.open = function (p, ...x) { return String(p).endsWith(`${sha(A)}.png`) ? Promise.reject(eio()) : realOpen.call(this, p, ...x); }; try { refused = await get(`run-1/${a}`); } finally { fs.promises.open = realOpen; }
+    ok(refused.status === 500 && refused.code === 'unreadable' && c.rows().length === 2, 'its file cannot be read now: said by name, and the row stays', refused.status);
     fs.unlinkSync(path.join(hub.folder, `${sha(B)}.png`)); const gone = await get(`run-1/${b}`), again = await get(`run-1/${b}`);
     ok(gone.status === 410 && gone.code === 'gone' && again.status === 404 && is(ids(c.rows()), [a]), 'its file is gone: said once, and the row goes', [gone.status, again.status]);
   } finally { server.closeAllConnections?.(); await new Promise((r) => server.close(r)); }
@@ -313,6 +415,12 @@ await section('⑧ what a page says about them', async () => {
     const r = await world(red(WS_REL, 'if (r.ok && Array.isArray(data.draftPictures))', 'if (Array.isArray(data.draftPictures))', 'taken or not'), { ok: false, code: 'send_failed', error: 'made up' }); await r.say(frame(r));
     ok(r.c.rows().length === 1, 'RED (whatever became of it): the picture of a refused message is gone at the next look', r.c.rows());
   } finally { DP.install(null); }
+  {
+    // which life of the hub says it: the list of messages can be made anew within one (its epoch moves), the picture that is gone by then was sent, not lost
+    const hub = hubOn(), c = hub.conv('run-1'); c.stop([c.send('one', A)]); await hub.pics.idle(); const life = () => hub.pics.attachOf('run-1').draftPictures.life, first = life(), told = c.told().life; await N.rebuildHistory(c.s, 'run-1', []); const e1 = c.s._normEpoch; await N.rebuildHistory(c.s, 'run-1', []);
+    const other = hubOn(hub.dir); other.conv('run-1');
+    ok(typeof first === 'string' && first.length === 8 && told === first && c.s._normEpoch > e1 && life() === first && other.pics.attachOf('run-1').draftPictures.life !== first, 'every word about the pictures names the hub\'s life: a history that is loaded anew is the same one, the hub\'s next start another', { first, told, now: life() });
+  }
   const made = read('src/ws-create.js'), at = made.indexOf("type: 'created', sessionId: id,"), start = made.slice(at, made.indexOf('}));', at)), goes = made.indexOf('.goesOn(id, last);');
   ok(is(DP.attachOf('run-1'), {}) && read(WS_REL).includes("...require('./server/draft-pictures.js').attachOf(data.sessionId),"), 'a hub without the list says nothing; the answer to an attach carries what it says');
   ok(at > goes && goes > 0 && start.includes("...(sessionMode === 'chat' ? require('./server/draft-pictures.js').attachOf(id) : {}),"), 'so does the answer to a start, behind the step that takes the box on: the page that resumed the conversation gets no other (test-draft-pictures-chrome ⑥ presses it)');

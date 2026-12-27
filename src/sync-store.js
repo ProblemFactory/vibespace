@@ -175,11 +175,11 @@ class SyncStore {
     const msg = JSON.stringify({ type: 'state-snapshot', store: this.name, data: this.data, version: this.version, lifted: true, ...(this._freshLife ? { fresh: true } : {}), ...(facts && facts.setAside ? { setAside: facts.setAside } : {}) });
     this.wss.clients.forEach((client) => { if (client.readyState === 1) { try { client.send(msg); } catch { } } });
     this._layOwed(owed);
-    for (const fn of this._whenRead.splice(0)) { try { fn(true); } catch (e) { console.warn(`[sync] ${this.filePath}: what waited for it to read failed (${(e && (e.code || e.name)) || 'error'})`); } }
+    for (const fn of this._whenRead.splice(0)) { try { fn(true, this._freshLife); } catch (e) { console.warn(`[sync] ${this.filePath}: what waited for it to read failed (${(e && (e.code || e.name)) || 'error'})`); } }
   }
 
-  /** WHEN IT READS (row B-cf46): `fn(false)` now; while held, `fn(true)` after the lift's snapshot and its owed put-backs, in the order
-   *  asked. In memory only, bounded: a hub restarted first leaves everything where it stood */
+  /** WHEN IT READS (row B-cf46): `fn(false)` now; while held, `fn(true, lost)` after the lift's snapshot and its owed put-backs, in the order
+   *  asked (`lost`: its file gave nothing, it was gone or its torn bytes are set aside). In memory only, bounded: a hub restarted first leaves everything where it stood */
   whenRead(fn) {
     if (!this.held()) { fn(false); return; }
     this._whenRead.push(fn);

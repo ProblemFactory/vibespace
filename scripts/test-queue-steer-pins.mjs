@@ -235,7 +235,7 @@ console.log('— wiring + docs pins');
     && /if \(keptAttachments\.length\) \{ this\._attachments = keptAttachments; this\._renderAttachments\(\); \}/.test(cinput));
   ok('…and `_send` ANSWERS whether it took the box, so a bail-out reaches the action\'s caller as a refusal too',
     /_send\((?:\{ hold = false \} = \{\})?\) \{\n\s*const text = this\._textarea\.value\.trim\(\);\n\s*const hasAttachments = this\._attachments\.length > 0;\n\s*const coming = [^\n]+\n\s*if \(!text && !hasAttachments\) \{ if \(coming\) this\._sayPicturesComing\(\); return false; \}/.test(cinput)
-    && /const sent = this\._send\(\) !== false;/.test(cinput) && /\n    return sent;\n  \}/.test(cinput));
+    && /\{ sent = this\._send\(\) !== false; \}/.test(cinput) && /\n    return sent;\n  \}/.test(cinput));
   ok('…and the draft SLOT is handed back with the text (confirmDelivery would clear the store out from under it)',
     /if \(prevPendingSend\) this\._pendingSend = prevPendingSend;\n\s*else if \(!carriesUserText\) this\._pendingSend = null;/.test(cinput));
   // ROUND-6: the three follow-ups of the same audit.
@@ -249,11 +249,11 @@ console.log('— wiring + docs pins');
   // continue — so the put-back runs on every road out of the send. The span may grow; the law holds or the pin is red (a planted
   // early exit proves it can be).
   const putBackLaw = (src) => {
-    const m = /const sent = this\._send\(\) !== false;([\s\S]{0,2000}?)\n    this\._textarea\.value = keptText;\n/.exec(src);
+    const m = /try \{ sent = this\._send\(\) !== false; \} finally \{ this\._given = given; \}([\s\S]{0,2000}?)\n    this\._textarea\.value = keptText;\n/.exec(src);   // row B-1e68: the pictures on their way are back in any case
     const code = m ? m[1].replace(/\/\/[^\n]*/g, '') : null;
     return !!m && !/\b(return|throw|await|yield|break|continue)\b/.test(code);
   };
-  const plantedExit = cinput.replace('const sent = this._send() !== false;\n', 'const sent = this._send() !== false;\n    if (!sent) return false;\n');
+  const plantedExit = cinput.replace('try { sent = this._send() !== false; } finally { this._given = given; }\n', 'try { sent = this._send() !== false; } finally { this._given = given; }\n    if (!sent) return false;\n');
   ok('round-6: sendText puts the box back UNCONDITIONALLY (an empty box must not keep the action\'s own text after a bail-out) — nothing between the send and the put-back can leave early (no return, throw, await, yield, break, continue); a planted early exit is red',
     putBackLaw(cinput) && plantedExit !== cinput && !putBackLaw(plantedExit));
   ok('round-6: the LATE writer (uploaded paths) lands on the edit\'s stash, never on the editor\'s box',

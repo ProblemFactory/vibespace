@@ -460,7 +460,7 @@ class MessageWindow {
   /** THE PICTURES A SENT MESSAGE CARRIED, as its card holds them now, by the id of its send: two looks, never a walk (row B-1e68). A picture whose bytes are gone is none */
   picturesOf(msgId) {
     const id = this.userMessageIds ? this.userMessageIds.get(String(msgId || '')) : null, m = id ? this.messageIndex.get(id) : null;
-    return (m && Array.isArray(m.content) ? m.content : []).filter((b) => b && b.type === 'image' && typeof b.data === 'string' && b.data).map((b) => ({ mediaType: b.mediaType, data: b.data }));
+    return (m && Array.isArray(m.content) ? m.content : []).filter((b) => b && b.type === 'image').map((b, nth) => ({ nth, mediaType: b.mediaType, data: b.data })).filter((p) => typeof p.data === 'string' && p.data);
   }
   /** what the hub brought back of the pictures of that put-back (src/server/queue-putback.js `bring`), ahead of its record: the toast counts by it */
   notePicturesBack(dropId, got) { this._picsBack = { ...got, dropId }; }

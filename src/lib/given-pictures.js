@@ -5,7 +5,9 @@
 //     is not done after its whole time (wholeMs), is over; its chip says so and offers to try again or to take it off, and from then on Enter sends, and says that the picture stayed behind;
 //   · one that has no room in this message keeps its chip, and goes in when there is room (the next message);
 //   · its row leaves the hub's list (sent or taken off on another page): so does the picture here. A row of a message THIS page sent stays with that send until the hub took it: a refused one
-//     gives words and pictures back (chat-input.js refusedSend).
+//     gives words and pictures back (chat-input.js refusedSend);
+//   · an attach asks once more, by itself, for what failed here and the hub still names: the page slept, or its line was gone. An attach's list can be laid late, over a frame that came after it
+//     (chat-view.js _armViewReset): the older one of the two changes nothing.
 // No DOM and no word of the page's language here: the box draws `chips()`; the clock and the fetch come in from outside, so a node suite drives it.
 
 export const SILENT_MS = 20000, WHOLE_MS = 90000;
@@ -21,7 +23,7 @@ export async function loadPicture(run, row, signal, touch, fetchOf = fetch) {
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   const parts = [], rd = r.body.getReader();
   for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); touch(); }
-  return new File(parts, row.name || '', { type: row.mediaType });
+  return new File(parts, '', { type: row.mediaType });
 }
 
 /** `load(row, signal, touch)` → a File · `add(files, tag)` → { added, refused }: the box's door; what it takes is in the tray by then, under `tag.id`, and `tag.run.took(file)` is told of each file ·
@@ -30,7 +32,7 @@ export function createGivenPictures({ load, add, untray = () => {}, onChange = (
   const inOrder = (a, b) => (a.at === b.at ? 0 : a.at - b.at);
   const known = new Map();   // row id (the box's own hand-overs: «own-<n>») → { id, own, name, mediaType, bytes, at, state: coming | fetching | in | sent | failed | noroom | refused, why, run }
   const told = new Set();   // the hub's marks { id, lost } that were told here and that its list still holds
-  let own = 0, running = 0, over = false, was = null;   // was: the hub's life that the last attach named
+  let own = 0, running = 0, over = false, was = null, heard = 0;   // was: the hub's life that spoke last; heard: when that list came
   /** one try of one entry: nothing of it counts once it is over */
   const begin = (e, state, whole) => {
     endRun(e);
@@ -59,33 +61,42 @@ export function createGivenPictures({ load, add, untray = () => {}, onChange = (
     finally { const mine = !run.over; if (mine) endRun(e); if (!over) { if (mine) onChange(); pump(); } }
   }
   const fetchNow = (e) => { endRun(e); e.state = 'fetching'; e.why = null; };
+  const askAgain = (e) => { if (e.unready) begin(e, 'coming', false); else fetchNow(e); };
+  /** the tray has room again: what had none is asked for once more */
+  const room = () => { let n = 0; for (const e of known.values()) if (e.state === 'noroom') { fetchNow(e); n++; } if (n) { onChange(); pump(); } };
+  function lay(all, life, torn) {
+    const anew = !!life && !!was && life !== was; was = life || was;
+    const marks = all.filter((r) => r.lost > 0), rows = all.filter((r) => !(r.lost > 0)), marked = new Set(marks.map((r) => r.id)), now = new Set(rows.map((r) => r.id));
+    let gone = marks.reduce((n, r) => n + (told.has(r.id) ? 0 : r.lost), 0), left = 0;
+    told.clear(); for (const id of marked) told.add(id);
+    for (const e of [...known.values()]) {
+      if (e.own || now.has(e.id)) continue;
+      if (anew && (torn || e.unready) && e.state !== 'sent' && !marked.has(e.id)) gone++;
+      endRun(e); known.delete(e.id);
+      if (e.state === 'in') { untray(e.id); left++; }
+    }
+    rows.forEach((r, at) => {
+      let e = known.get(r.id);
+      if (!e) known.set(r.id, e = { id: r.id, own: false, name: '', mediaType: r.mediaType, bytes: r.bytes, state: '', why: null, run: null });
+      e.at = at;
+      if (r.coming) { if (!e.state) begin(e, 'coming', false); e.unready = true; return; }
+      const first = !e.state || e.unready;
+      e.unready = false;
+      if (first) fetchNow(e);
+    });
+    if (gone) onLost(gone);
+    if (marks.length) onTold([...marked]);
+    if (left) room();
+  }
 
   return {
-    /** THE HUB's ROWS NOW, and among them its marks { id, lost: n }: so many do not come, which is told once. `life`: with an attach, which life of the hub says it. In another one than
-     *  before, what was on its way then and is not among these never stood (that hub was ended before its list had reached the disk); in the same one it was sent or taken off on another page */
-    setRows(all, { life = null } = {}) {
-      const anew = !!life && !!was && life !== was; was = life || was;
-      const marks = all.filter((r) => r.lost > 0), rows = all.filter((r) => !(r.lost > 0)), marked = new Set(marks.map((r) => r.id)), now = new Set(rows.map((r) => r.id));
-      let gone = marks.reduce((n, r) => n + (told.has(r.id) ? 0 : r.lost), 0), left = 0;
-      told.clear(); for (const id of marked) told.add(id);
-      for (const e of [...known.values()]) {
-        if (e.own || now.has(e.id)) continue;
-        if (anew && e.unready && !marked.has(e.id)) gone++;
-        endRun(e); known.delete(e.id);
-        if (e.state === 'in') { untray(e.id); left++; }
-      }
-      rows.forEach((r, at) => {
-        let e = known.get(r.id);
-        if (!e) known.set(r.id, e = { id: r.id, own: false, name: r.name || '', mediaType: r.mediaType, bytes: r.bytes, state: '', why: null, run: null });
-        e.at = at;
-        if (r.coming) { if (!e.state) begin(e, 'coming', false); e.unready = true; return; }
-        const first = !e.state || e.unready;
-        e.unready = false;
-        if (first) fetchNow(e);
-      });
-      if (gone) onLost(gone);
-      if (marks.length) onTold([...marked]);
-      if (left) this.room();
+    /** THE HUB's ROWS NOW, and among them its marks { id, lost: n }: so many do not come, which is told once. `life`: which life of the hub says it. In another one than before, what was on its way
+     *  then and is not among these never stood (that hub was ended before its list had reached the disk); in the same one it was sent or taken off on another page. `torn`: this life began with a
+     *  list that could not be used, so nothing of the one before is known any more. `at`: when the word came; `attach`: it is the answer to one */
+    setRows(all, { life = null, torn = false, at = heard, attach = false } = {}) {
+      if (over) return;
+      if (at >= heard) { heard = at; lay(all, life, torn); }
+      if (attach) for (const e of known.values()) if (!e.own && e.state === 'failed') askAgain(e);
       onChange(); pump();
     },
     /** what the person pasted, picked or shot: handed to the door, and waited for as the others are → the door's answer */
@@ -110,14 +121,13 @@ export function createGivenPictures({ load, add, untray = () => {}, onChange = (
     /** what the box draws beside its pictures: those not in the message, in the order of the hub's list */
     chips: () => [...known.values()].filter((e) => IN_VIEW.has(e.state)).sort(inOrder).map(({ id, own: mine, name, state, why }) => ({ id, own: mine, name, state, why })),
     placeOf: (id) => { const e = known.get(id); return e ? e.at : Infinity; },
-    again(id) { const e = known.get(id); if (!e) return; if (e.own) { this.read(e); return; } if (e.unready) begin(e, 'coming', false); else fetchNow(e); onChange(); pump(); },
+    again(id) { const e = known.get(id); if (!e) return; if (e.own) { this.read(e); return; } askAgain(e); onChange(); pump(); },
     /** taken off by the person → is it a row of the hub's (which is told)? */
     takeOff(id) { const e = known.get(id); if (!e) return false; endRun(e); known.delete(id); onChange(); pump(); return !e.own; },
     /** they left with a message / its words are in the box again: which of them the hub's list still holds, as far as this page knows (its next list takes the others out of the tray) */
     sent(ids) { for (const id of ids) { const e = known.get(id); if (e) e.state = 'sent'; } },
     back(ids) { return ids.filter((id) => { const e = known.get(id); if (e) e.state = 'in'; return !!e; }); },
-    /** the tray has room again: what had none is asked for once more */
-    room() { let n = 0; for (const e of known.values()) if (e.state === 'noroom') { fetchNow(e); n++; } if (n) { onChange(); pump(); } },
+    room,
     end() { over = true; for (const e of known.values()) endRun(e); known.clear(); },
   };
 }

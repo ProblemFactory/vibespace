@@ -1574,7 +1574,7 @@ class ChatView {
       } else if (msg.type === 'send-wait' && msg.sessionId === sessionId) {   // B-574d «big message»: the hub holds a send of this box, or its wait ended
         this._chatInput?.sendWaits?.(msg.msgId, msg.waits === true);
       } else if (msg.type === 'draft-pictures' && msg.sessionId === sessionId) {   // row B-1e68: the pictures that came back into this conversation's box, by row
-        this._chatInput?.setDraftPictures?.(msg.rows);
+        this._chatInput?.setDraftPictures?.(msg, { at: performance.now() });
       } else if (msg.type === 'streaming-label' && msg.sessionId === sessionId) {
         this._onServerStreamLabel(msg.label, msg.kind || null, msg.says);
       } else if (msg.type === 'auto-resume' && msg.sessionId === sessionId) {
@@ -2613,7 +2613,7 @@ class ChatView {
     // B-5a4d root unit 3: does the RUNNING wrapper end a «not delivered» message by the person's Send again / Dismiss? (its own
     // sidecar advert; an agent started before the update says no) — the chips redraw with or without their two acts
     if ('undeliveredActs' in meta) { const was = this._undeliveredActsLive === true; this._undeliveredActsLive = meta.undeliveredActs === true; if (was !== this._undeliveredActsLive) this._refreshQueueChips(); }
-    if ('draftPictures' in meta) this._chatInput?.setDraftPictures?.(meta.draftPictures, { life: meta.normEpoch || null });   // row B-1e68
+    if ('draftPictures' in meta) this._chatInput?.setDraftPictures?.(meta.draftPictures, { at: rxAt, attach: true });   // row B-1e68: judged by when it came, as the queue above
     // The harness's own turn state + the tool ids it says are running (§2.5).
     // Carries-the-key guards, and `null` is a real value here: "this session
     // has never reported one" — the chip stays off rather than claiming idle.

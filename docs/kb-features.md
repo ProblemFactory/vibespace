@@ -1230,8 +1230,9 @@ impossible rather than a review promise.
   in queue order (oldest first, a blank line between messages, IN FRONT of
   whatever draft was there), and ONE toast says it: «Stop put N queued
   message(s) back into the input box», plus «K attached image(s) were not put
-  back — attach them again» (attachments are named, never restored — the draft
-  is text; the bubble still shows the picture), «M message(s) came back
+  back — attach them again» (a picture comes back with its words since row
+  B-1e68, and the toast says so; this sentence is for what does not: another
+  kind of file, or a picture whose bytes the hub does not have any more), «M message(s) came back
   shortened» (a message over 20 000 characters) and «K more queued message(s)
   were too long to put back» (past 100 000 characters in one Stop). What the
   person was typing when Stop landed is never lost: the words land in front of

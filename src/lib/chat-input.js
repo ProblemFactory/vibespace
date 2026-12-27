@@ -1154,8 +1154,8 @@ export class ChatInput {
     if (keptAttachments.length) { this._attachments = []; this._renderAttachments(); }
     const given = this._given; this._given = null;   // row B-1e68: …and what is still on its way into the person's own message holds no action back
     this._textarea.value = String(text || '');
-    const sent = this._send() !== false;
-    this._given = given;
+    let sent = false;
+    try { sent = this._send() !== false; } finally { this._given = given; }
     // B-437e: an ACTION's kept entry has EMPTY words — its text is never given back as the person's, but its refusal is said
     if (sent && !carriesUserText && this._sentAwaiting && this._sentAwaiting.has(this._lastSentId)) this._sentAwaiting.set(this._lastSentId, { text: '', attachments: [], action: true });
     if (keptAttachments.length) { this._attachments = keptAttachments; this._renderAttachments(); }
@@ -1312,6 +1312,7 @@ export class ChatInput {
       this._textarea.placeholder = t('Session ended');
     }
     this._element.style.display = 'none';
+    this._given?.end();   // row B-1e68: nothing is fetched for a box that nobody sees; the hub keeps its rows for the next run's
   }
 
   /** 主开发 r13614 (L2, lane lg-providers): a window HELD until the hub's word (a fork's load the hub let go — did it land, did it end?)
@@ -1613,6 +1614,7 @@ export class ChatInput {
     });
     if (front) showToast(put === 'stashed' ? t('Connection lost — your message may not have been sent; it is in your draft, not in the queued message you are editing') : t('Connection lost — your message may not have been sent; it is back in the box, in front of what you typed since'), { type: 'error' });
     if (put === 'restored' || put === 'prefixed' || put === 'stashed') this._wordsGivenBack(id);   // r6573 (1), r11186 F2: the words never twice, the pictures still
+    if (put === 'none' && this._sentAwaiting?.get(id)?.attachments.length) this._wordsGivenBack(id);   // row B-1e68: …and the pictures of a message without words
   }
 
   setDisconnected(disconnected) {
@@ -2115,11 +2117,12 @@ export class ChatInput {
       limits: () => imageLimitsOf(this._getBackend()),   // the harness's own numbers; one that states none takes any size
     }));
   }
-  /** row B-1e68: the hub's rows of the pictures that came back into this conversation's box (`attached`, and the frame `draft-pictures`) */
-  setDraftPictures(rows, opts) { if (Array.isArray(rows)) this._given?.setRows(rows, opts); }
+  /** row B-1e68: the hub's word { life, rows, torn? } about the pictures that came back into this conversation's box (`attached`, `created`, and the frame `draft-pictures`) */
+  setDraftPictures(said, how) { if (said && Array.isArray(said.rows)) this._given?.setRows(said.rows, { life: said.life, torn: said.torn === true, ...how }); }
   /** a picture that came back, into the tray: behind the person's own (r6527), in the hub's order; while a queued message is open for editing it waits outside, as a refused send's do (r6573) */
   _trayGiven(picture, id) {
     picture.rowId = id;
+    this._untray(id);   // one row is one picture, however often it was fetched
     const outside = !!(this._editingQueueId || this._pendingEdit), tray = outside ? (this._picsAfterEdit = this._picsAfterEdit || []) : this._attachments;
     const at = this._given.placeOf(id), i = tray.findIndex((a) => a.rowId && this._given.placeOf(a.rowId) > at);
     tray.splice(i < 0 ? tray.length : i, 0, picture); if (!outside) this._renderAttachments();

@@ -73,13 +73,15 @@ function create({ getSyncStore = () => null, activeSessions = null, log = (...a)
     log(`[queue-putback] ${id}: ${put} ${count} queued message(s) back into the draft (+${prepended} chars, ${d.omitted} omitted, dropId ${d.dropId})`);
   }
   /** THE PICTURES OF THOSE MESSAGES (row B-1e68): out of their cards, in this very step, into the box where the words land; the files are written behind it (src/server/draft-pictures.js). What
-   *  comes back is told to the list that says the toast. A run found dead at the hub's start has neither cards nor a page here: that its pictures did not come back is said by the box it goes on
-   *  in. null: no store of pictures: the toast says of each that it did not come back, as before */
+   *  comes back is told to the list that says the toast. WHERE NO PAGE HEARS THAT TOAST (a run found dead at the hub's start; one that no page shows, for the list of it is
+   *  empty behind a restart until one does; one that a page is only opening) what did not come back is owed: the first page that shows this box, or the one it goes on in, says it. null: no store of pictures: the toast says of each that it did not come back, as
+   *  before */
   function bring(session, box, d) {
     try {
       const pics = pictures(), list = session && session._normalizer, cards = !!list && typeof list.picturesOf === 'function';
       if (!pics || !d.items.some((it) => it.attachments.length)) return null;
-      const got = pics.take(box, d.items, cards ? (msgId) => list.picturesOf(msgId) : () => [], { owe: !cards });
+      const heard = cards && [...(session.clients || new Map()).values()].some((page) => !(page && (page.pending || page.viewerOnly)));   // its attach is not answered yet, and the frames of the list pass it by (session-broadcast.js); or it shows a helper of the run alone (old-page.js)
+      const got = pics.take(box, d.items, cards ? (msgId) => list.picturesOf(msgId) : () => [], { owe: !heard });
       if (cards) list.notePicturesBack(d.dropId, got);
       return got;
     } catch (e) { log(`[queue-putback] ${box}: the pictures of the messages did not come back (dropId ${d.dropId}): ${(e && (e.code || e.name)) || 'error'}`); return null; }
