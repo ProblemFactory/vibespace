@@ -1,0 +1,239 @@
+#!/usr/bin/env node
+// A TERMINAL THAT WAITS FOR THE PERSON, ON A REAL PAGE (row B-1c52, unit 2). The rules and the reading are test-terminal-waits' (quick, over a computer made of
+// words); this suite runs the whole road once: a program under the real pty-wrapper writes its own small record, the folder's watch tells the hub, the live list
+// tells the page, and the page paints it.
+//
+// THE PROGRAM is a stand-in for `claude` (a node script in this suite's own folder; no agent program is started). It takes the words from a file that this suite writes, one
+// file for each folder it is started in, and puts them into `$HOME/.claude/sessions/<its number>.json` as the real one does, with the start time that the kernel gives it.
+//
+//   ⓪ its first record says nothing: the card says «running», the title bar says nothing
+//   ① idle, then working: the chip of the card and the mark in the title bar say so, and the card is the same element (the list was not drawn anew)
+//   ② it asks for a permission: both say «waits for you»; no item yet. RED CONTROL: a page whose live list carries no such word says «running», as this suite's own trap makes it
+//   ③ a wait whose time in the record lies 50 seconds back is told ten seconds later, not a minute later, and once; a restart of the hub alone tells nothing twice
+//   ④ the item in the tray, its exact words, and a real press on it brings the window back that was put away; on a phone too, in Chinese and in Japanese, and nothing is wider than the phone
+//   ⑤ it goes on: the item goes by itself
+//   ⑥ a menu that the person opened: the list says it, and no item comes. A key typed into a terminal that waits begins its minute anew
+//   ⑦ two terminals in one window: the tab of the one behind carries its dot
+//
+// Run: node scripts/test-terminal-waits-page.mjs — VS_UI_SHOTS_DIR=<dir> keeps the pictures. Without Chrome it is skipped; without dtach it is red.
+import { freePort, ONBOARDED_SOURCE, vncEnv, CHROME_QUIET, CHROME_STORE, realClicker, scratchDir } from './scratch.mjs';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';   // the suites' one hub boot (§57c)
+import { launchChrome, waitPageTarget } from './cdp-page-target.mjs';   // the browser door (§47h)
+import { buildClientBundleApi } from './client-bundle.mjs';
+import { checker } from './lib/check.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // the one scrub of a suite's browser start
+
+const TMP = scratchDir('stmp-terminal-waits-page'); fs.chmodSync(TMP, 0o700);
+const VNC_ENV = await vncEnv();
+const require = createRequire(import.meta.url);
+const { WebSocket } = require('ws');
+let skipped = 0;
+const { ok, counts } = checker();
+const skip = (n) => { skipped++; console.log('  ⊘ SKIP ' + n); };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const until = async (pred, ms, every = 100) => { const t0 = Date.now(); for (;;) { const v = await pred(); if (v) return v; if (Date.now() - t0 >= ms) return null; await sleep(every); } };
+const J = JSON.stringify;
+const repo = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const ROOT = mintRoot('tw-page');
+const CONV = fs.mkdtempSync(path.join(os.tmpdir(), 'tw-conv-'));   // the conversations' folders: outside this suite's own shape, which the hub never lists (src/fixture-guard.js)
+let chrome = null, hub = null; const sockets = new Set();
+process.on('exit', () => { for (const s of sockets) { try { s.close(); } catch { } } try { chrome?.kill('SIGKILL'); } catch { } try { hub?.stop(); } catch { } try { fs.rmSync(CONV, { recursive: true, force: true }); } catch { } });
+
+// ── the program that stands in for claude ──
+const SCENES = path.join(ROOT, 'scenes');
+const STUB = `#!${process.execPath}
+const fs = require('fs'), path = require('path');
+if (process.argv.includes('--version')) { console.log('2.1.358 (Claude Code)'); process.exit(0); }
+const name = path.basename(process.cwd()), scene = path.join(${J(SCENES)}, name + '.json'), rec = path.join(process.env.HOME, '.claude', 'sessions', process.pid + '.json');
+let first; try { first = JSON.parse(fs.readFileSync(scene, 'utf8')); } catch { process.exit(1); }
+const stat = fs.readFileSync('/proc/self/stat', 'utf8'), start = stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19], began = Date.now(); let last = '';
+const look = () => { let text; try { text = fs.readFileSync(scene, 'utf8'); } catch { return; } if (text === last) return; let s; try { s = JSON.parse(text); } catch { return; } last = text;
+  fs.writeFileSync(rec, JSON.stringify({ pid: process.pid, sessionId: first.id, cwd: process.cwd(), startedAt: began, procStart: start, version: '2.1.358', kind: 'interactive', entrypoint: 'cli', ...s.says })); };
+look(); setInterval(look, 50); process.stdin.resume(); console.log(name + ' is open');
+`;
+const PEOPLE = { harbor: { name: 'Harbor notes', id: 'c0ffee1c-0000-4000-8000-0000000000a1' }, pier: { name: 'Pier notes', id: 'c0ffee1c-0000-4000-8000-0000000000a2' } };
+/** the program of `who` says this from now on. `ago`: how long the word stands already, by the record's own time → that time */
+function say(who, status, { waitingFor = null, ago = 0 } = {}) {
+  const at = Date.now() - ago, says = status ? { status, ...(waitingFor ? { waitingFor } : {}), updatedAt: at, statusUpdatedAt: at } : {};
+  const fp = path.join(SCENES, who + '.json'); fs.writeFileSync(fp + '.new', J({ id: PEOPLE[who].id, says })); fs.renameSync(fp + '.new', fp);
+  return at;
+}
+
+const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((p) => fs.existsSync(p));
+let dtachOk = false; try { execFileSync('/usr/bin/which', ['dtach'], { stdio: 'ignore' }); dtachOk = true; } catch { }
+if (!CHROME) skip('no chrome or chromium here: every leg needs one');
+else if (!dtachOk) ok(false, 'dtach is not installed: this suite cannot run its terminals here');
+else await (async () => {
+  try {
+    const home = path.join(ROOT, 'home'); for (const d of ['.claude/projects', '.claude/sessions', '.config', '.vibespace']) fs.mkdirSync(path.join(home, d), { recursive: true });
+    const wt = path.join(ROOT, 'wt'), BIN = path.join(ROOT, 'bin'); fs.mkdirSync(BIN, { recursive: true }); fs.mkdirSync(SCENES, { recursive: true });
+    fs.writeFileSync(path.join(BIN, 'claude'), STUB, { mode: 0o755 });
+    execFileSync('git', ['-C', repo, 'worktree', 'add', '--detach', wt, 'HEAD'], { stdio: 'ignore', timeout: 120000 });
+    for (const f of ['src', 'public', 'server.js', 'package.json']) { fs.rmSync(path.join(wt, f), { recursive: true, force: true }); fs.cpSync(path.join(repo, f), path.join(wt, f), { recursive: true }); }
+    fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
+    fs.writeFileSync(path.join(wt, 'src/lib/build-version.js'), `export const BUILD_VERSION = ${J(JSON.parse(fs.readFileSync(path.join(wt, 'package.json'), 'utf8')).version)};\n`);
+    await buildClientBundleApi({ repo, entry: path.join(wt, 'src/client.js'), outFile: path.join(wt, 'public/bundle.js') });
+    fs.rmSync(path.join(wt, 'data'), { recursive: true, force: true }); fs.mkdirSync(path.join(wt, 'data'), { recursive: true });
+    fs.cpSync(path.join(repo, 'data', 'bin'), path.join(wt, 'data', 'bin'), { recursive: true });   // the tracked wrappers
+
+    const PORT = await freePort(), BASE = `http://127.0.0.1:${PORT}`;
+    const boot = (log) => startHub({ root: ROOT, tree: wt, port: PORT, log, env: { ...strippedEnv(), ...VNC_ENV, PATH: BIN + ':' + (process.env.PATH || ''), CLAUDE_CMD: path.join(BIN, 'claude'), HOME: home, VIBESPACE_SKIP_AGENT_HOOKS: '1', VS_NO_REAL_CLI: '1', VIBESPACE_PASSWORD: '' } });
+    const ready = (h) => until(() => h.log().includes('Ready.'), 60000);
+    hub = boot('hub');
+    if (!ok(!!(await ready(hub)), 'the hub of this tree is up', hub.log().slice(-800))) return;
+    const items = async () => { const r = await (await fetch(`${BASE}/api/user-todos`)).json(); return [...r.todos.open, ...r.todos.resolved].filter((i) => i.action && i.action.type === 'terminal-waits'); };
+    const openItems = async () => (await items()).filter((i) => i.status === 'open');
+
+    // ── two terminals ──
+    const frames = []; const ctl = new WebSocket(`ws://127.0.0.1:${PORT}/ws`); sockets.add(ctl);
+    ctl.on('message', (d) => { try { const m = JSON.parse(String(d)); if (m.type === 'created' || m.type === 'error') frames.push(m); } catch { } });
+    await new Promise((r, e) => { ctl.on('open', r); ctl.on('error', e); });
+    for (const who of Object.keys(PEOPLE)) {
+      say(who, null); const cwd = path.join(CONV, who); fs.mkdirSync(cwd, { recursive: true });
+      ctl.send(J({ type: 'create', backend: 'claude', mode: 'terminal', cwd, cols: 80, rows: 24, reqId: who, sessionName: PEOPLE[who].name }));
+      const made = await until(() => frames.find((m) => m.type === 'created' && m.reqId === who), 20000); PEOPLE[who].sid = made ? made.sessionId : null; PEOPLE[who].cwd = cwd;
+    }
+    const H = PEOPLE.harbor, P = PEOPLE.pier;
+    if (!ok(!!H.sid && !!P.sid, 'two terminals run, each with the stand-in program', { frames: frames.slice(-3), log: hub.log().slice(-600) })) return;
+    ok(!!(await until(() => fs.readdirSync(path.join(home, '.claude/sessions')).length === 2, 15000)), '…and each wrote its own record');
+
+    // ── the browser ──
+    const CDP = await freePort(), xdg = path.join(ROOT, 'xdg'); fs.mkdirSync(xdg, { mode: 0o700 });
+    chrome = launchChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--disable-background-timer-throttling', '--window-size=1280,860', `--user-data-dir=${path.join(ROOT, 'chrome')}`, 'about:blank'], { stdio: 'ignore', env: { ...driverEnv({ PATH: process.env.PATH }, { runnerNames: false, tmp: TMP }), HOME: home, XDG_RUNTIME_DIR: xdg } });
+    const first = await waitPageTarget(CDP, { polls: 120, everyMs: 250, child: chrome });
+    if (!ok(!!first, 'the browser gave a page')) return;
+    const targets = async () => { try { return (await (await fetch(`http://127.0.0.1:${CDP}/json`)).json()).filter((t) => t.type === 'page'); } catch { return []; } };
+    // the red control's trap: the page's own live list, without the word (what a page of before the row had)
+    const NO_WORD = `(() => { const real = JSON.parse; JSON.parse = function (...a) { const v = real.apply(this, a); try { if (v && v.type === 'active-sessions' && Array.isArray(v.sessions)) for (const s of v.sessions) delete s.says; } catch { } return v; }; })();`;
+    const client = async (wsUrl, { phone = false, lang = 'en', plant = '' } = {}) => {
+      const sock = new WebSocket(wsUrl, { maxPayload: 64 * 1024 * 1024 }); sockets.add(sock);
+      await new Promise((r, e) => { sock.on('open', r); sock.on('error', e); });
+      let seq = 0; const pend = new Map();
+      sock.on('message', (d) => { const m = JSON.parse(d); if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); } });
+      const send = (method, params = {}) => new Promise((res, rej) => { const id = ++seq; pend.set(id, (m) => (m.error ? rej(new Error(m.error.message)) : res(m.result))); sock.send(J({ id, method, params })); });
+      const ev = async (expression) => { const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error('page threw: ' + (r.exceptionDetails.exception?.description || r.exceptionDetails.text)); return r.result.value; };
+      await send('Page.enable'); await send('Runtime.enable');
+      await send('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE });
+      await send('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('vibespace.lang', ${J(lang)}); } catch {}` + plant });
+      await send('Emulation.setDeviceMetricsOverride', phone ? { width: 390, height: 844, deviceScaleFactor: 2, mobile: true } : { width: 1280, height: 860, deviceScaleFactor: 1, mobile: false });
+      if (phone) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+      const X = { send, ev, press: realClicker({ evalJs: ev, cdp: send }) };
+      X.boot = async () => { await send('Page.navigate', { url: `${BASE}/` }); const up = await until(async () => { try { return await ev('!!(window.app && window.app.desktopManager && window.app.desktopManager.activeDesktopId)'); } catch { return false; } }, 30000, 200); if (up) await ev('window.app.ready.then(() => true)'); return !!up; };
+      X.front = () => send('Page.bringToFront');
+      X.shot = async (name) => {
+        const dir = process.env.VS_UI_SHOTS_DIR; if (!dir) return;
+        await send('Page.bringToFront'); await sleep(400);
+        const img = await send('Page.captureScreenshot', { format: 'png' });
+        fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, `terminal-waits-${name}.png`), Buffer.from(img.data, 'base64'));
+      };
+      return X;
+    };
+    const newPage = async (o) => { const { targetId } = await D.send('Target.createTarget', { url: 'about:blank', newWindow: true }); const t = await until(async () => (await targets()).find((x) => x.id === targetId), 6000, 150); const X = await client(t.webSocketDebuggerUrl, o); X.close = () => D.send('Target.closeTarget', { targetId }).catch(() => { }); return X; };
+
+    // what a page shows of a terminal: its card's chip (drawn, with its hover) and the mark in its window's title bar, or on its tab
+    const list = (X) => X.ev('(() => { app.sidebar._activeView = null; app.sidebar.toggle(true); app.sidebar._render(); return true; })()');
+    const cardOf = (who) => `[...document.querySelectorAll('.session-item-card')].find((c) => c._webuiId === ${J(PEOPLE[who].sid)})`;
+    const winOf = (who) => `[...app.wm.windows.values()].find((w) => { const v = app.sessions.get(w.id); return v && v.sessionId === ${J(PEOPLE[who].sid)}; })`;
+    const seen = (who) => `(() => { const box = (e) => { if (!e) return null; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 ? { l: Math.round(r.left), r: Math.round(r.right), t: Math.round(r.top), b: Math.round(r.bottom) } : null; };
+      const c = ${cardOf(who)}, chip = c && c.querySelector('.session-card-row .sess-state-chip'), w = ${winOf(who)}, m = w && (w.titleBar.querySelector(':scope > .win-says') || document.querySelector('.tab-item[data-win-id="' + w.id + '"] > .win-says')), word = m && m.querySelector('.win-says-word');
+      return { chip: chip ? chip.textContent.trim() : null, tip: chip ? chip.dataset.tip || '' : '', chipAt: box(chip), cardAt: box(c), mark: m ? m.dataset.says : null, word: word && box(word) ? word.textContent : null, markAt: box(m), barAt: w ? box(w.titleBar) : null, title: m ? m.title : null, onTab: !!(m && m.closest('.tab-item')) }; })()`;
+    const shows = async (X, who, chip, mark, ms = 12000) => { let last = null; const at = await until(async () => { last = await X.ev(seen(who)); return last.chip === chip && last.mark === mark; }, ms); return { ok: !!at, last }; };
+    const inside = (a, b) => !!a && !!b && a.l >= b.l - 1 && a.r <= b.r + 1 && a.t >= b.t - 1 && a.b <= b.b + 1;
+
+    const D = await client(first.webSocketDebuggerUrl);
+    if (!ok(await D.boot(), 'a page 1280 wide is up')) return;
+    for (const who of ['pier', 'harbor']) await D.ev(`(app.attachSession(${J(PEOPLE[who].sid)}, ${J(PEOPLE[who].name)}, ${J(PEOPLE[who].cwd)}, { mode: 'terminal', backend: 'claude' }), true)`);
+    ok(!!(await until(() => D.ev(`!!(${winOf('harbor')}) && !!(${winOf('pier')})`), 15000)), 'both have a window on it');
+    await list(D);
+
+    console.log('⓪ nothing is known yet');
+    const s0 = await shows(D, 'harbor', 'running', null);
+    ok(s0.ok && s0.last.tip.includes('VibeSpace cannot tell whether it works or waits'), 'a record without a word: the card says «running», its hover says that nothing tells, and the title bar has no mark', s0.last);
+
+    console.log('① idle, then working');
+    say('harbor', 'idle'); const s1 = await shows(D, 'harbor', 'idle', 'idle');
+    ok(s1.ok && inside(s1.last.chipAt, s1.last.cardAt) && inside(s1.last.markAt, s1.last.barAt) && s1.last.word === 'idle', 'idle: the chip of its card and the mark in its title bar, each inside its own frame', s1.last);
+    await D.ev(`(window.__card = ${cardOf('harbor')}, true)`);
+    say('harbor', 'busy'); const s2 = await shows(D, 'harbor', 'working', 'working');
+    ok(s2.ok && s2.last.word === 'working', 'working: both follow', s2.last);
+    ok(await D.ev(`window.__card === ${cardOf('harbor')} && window.__card.isConnected`), '…and the card is the very element of before: a turn that begins or ends draws no list anew');
+
+    console.log('② it asks for a permission');
+    const at2 = say('harbor', 'waiting', { waitingFor: 'permission prompt' }); const s3 = await shows(D, 'harbor', 'waits for you', 'waiting');
+    ok(s3.ok && s3.last.word === 'waits for you' && s3.last.tip.includes('its terminal asks for a permission') && inside(s3.last.markAt, s3.last.barAt), 'both say «waits for you», and the hover says for what', s3.last);
+    ok(Date.now() - at2 < 55000 && (await openItems()).length === 0, 'no item yet: its minute is not over');
+    await D.shot('en-1280-waits');
+    { const R = await newPage({ plant: NO_WORD }); const up = await R.boot(); await list(R); const r = await shows(R, 'harbor', 'running', null);
+      ok(up && r.ok, 'RED CONTROL: a page whose live list lacks the word says «running» of the same terminal and marks nothing', r.last); await R.close(); await D.front(); }
+
+    console.log('③ the minute counts from the record, and one wait is told once');
+    say('harbor', 'busy'); await shows(D, 'harbor', 'working', 'working');
+    const at3 = say('harbor', 'waiting', { waitingFor: 'permission prompt', ago: 50000 });
+    const told = await until(async () => { const l = await openItems(); return l.length ? l : null; }, 30000, 250);
+    ok(!!told && told.length === 1 && told[0].createdAt >= at3 + 60000 && told[0].createdAt < at3 + 85000, 'fifty seconds were over by the record: the item comes when the minute is, and there is one', told && told.map((i) => i.createdAt - at3));
+    const item = (told || [])[0] || {};
+    ok(item.text === 'Harbor notes is waiting for you: its terminal asks for a permission' && item.urgency === 'high' && item.action.sessionId === H.sid, 'it names the conversation and the kind of thing, nothing of the screen', { text: item.text, urgency: item.urgency, action: item.action });
+    hub.stop({ hubOnly: true }); hub = boot('hub-2');
+    ok(!!(await ready(hub)) && !!(await until(() => D.ev('app.ws.connected === true'), 30000, 250)), 'the hub alone starts anew, the terminals run on, and the page is back on it', hub.log().slice(-600));
+    const s4 = await shows(D, 'harbor', 'waits for you', 'waiting', 30000); await sleep(4000);
+    const after = await items();
+    ok(s4.ok && after.length === 1 && after[0].id === item.id && after[0].status === 'open', '…it finds the same wait again: the one item stands, and nothing is told twice', { shown: s4.last, items: after.map((i) => [i.id, i.status, i.resolvedBy]) });
+
+    console.log('④ the item, and the press that opens its window');
+    const rowSel = (box) => `${box} .ut-item[data-id="${item.id}"] .ut-text`;
+    await D.ev(`(app.wm.minimize((${winOf('harbor')}).id), true)`);
+    ok(await D.ev(`(${winOf('harbor')}).isMinimized === true`), 'its window is put away');
+    const tray = await D.press('#taskbar-user-todos') && !!(await until(() => D.ev(`!!document.querySelector(${J(rowSel('#user-todos-popup'))})`), 5000));
+    ok(tray && (await D.ev(`document.querySelector(${J(rowSel('#user-todos-popup'))}).textContent`)).trim() === item.text, 'the tray holds it, in these words');
+    await D.shot('en-1280-tray');
+    const pressed = await D.press(rowSel('#user-todos-popup'));
+    ok(pressed && !!(await until(() => D.ev(`(() => { const w = ${winOf('harbor')}; return !!w && !w.isMinimized && app.wm.activeWindowId === w.id && w.element.getClientRects().length > 0; })()`), 8000)), 'a real press on it: the window is back, in front', D.press.lastMiss);
+    ok((await openItems()).length === 1, '…and the item stands: it was opened, not answered');
+    for (const [lang, chip, text] of [['zh', '等你操作', 'Harbor notes 在等你：终端里有一个权限要你决定'], ['ja', 'あなた待ち', 'Harbor notes があなたを待っています：ターミナルが許可を求めています']]) {
+      const M = await newPage({ phone: true, lang }); if (!ok(await M.boot(), `a phone, 390 wide (${lang})`)) continue;
+      const home = !!(await until(() => M.ev(`!!document.querySelector(${J(rowSel('#phone-home'))})`), 15000)) || (await M.ev(`(app.phoneHome.show(), !!document.querySelector(${J(rowSel('#phone-home'))}))`));
+      const words = home ? await M.ev(`(() => { const e = document.querySelector(${J(rowSel('#phone-home'))}), r = e.getBoundingClientRect(); return { text: e.textContent.trim(), l: r.left, r: r.right, cut: e.scrollWidth > e.clientWidth + 1 }; })()`) : null;
+      ok(!!words && words.text === text && words.l >= 0 && words.r <= 390 && !words.cut, `its first screen holds the item in the page's language, whole and within the phone (${lang})`, words);
+      await M.shot(`${lang}-390-home`);
+      const go = home && await M.press(rowSel('#phone-home'));
+      ok(!!go && !!(await until(() => M.ev(`(() => { const w = ${winOf('harbor')}; return !!w && app.wm.activeWindowId === w.id && w.element.getClientRects().length > 0 && document.getElementById('phone-home').classList.contains('hidden'); })()`), 15000)), `a press on it shows that terminal on the phone (${lang})`, M.press.lastMiss);
+      await list(M); const c = await shows(M, 'harbor', chip, 'waiting');
+      ok(c.ok && inside(c.last.chipAt, c.last.cardAt) && c.last.cardAt.r <= 390, `its card says ${chip}, and nothing of it is wider than the phone`, c.last);
+      await sleep(400); await M.shot(`${lang}-390-list`); await M.close();
+    }
+    await D.front();
+
+    console.log('⑤ it goes on');
+    say('harbor', 'busy'); const s5 = await shows(D, 'harbor', 'working', 'working');
+    const gone = await until(async () => { const i = (await items()).find((x) => x.id === item.id); return i && i.status !== 'open' ? i : null; }, 10000);
+    ok(s5.ok && !!gone && gone.resolvedBy === 'went-on' && (await openItems()).length === 0, 'the item goes by itself, and the list says that it works', { shown: s5.last, gone: gone && [gone.status, gone.resolvedBy] });
+
+    console.log('⑥ a menu that the person opened, and a key typed into a terminal that waits');
+    say('harbor', 'waiting', { waitingFor: 'dialog open', ago: 300000 }); const s6 = await shows(D, 'harbor', 'waits for you', 'waiting');
+    ok(s6.ok && s6.last.tip.includes('a menu stands open in its terminal'), 'a menu: the list says it', s6.last);
+    await D.ev(`(() => { const w = ${winOf('pier')}; app.wm.focusWindow(w.id); app.sessions.get(w.id).terminal.focus(); return true; })()`);
+    say('pier', 'waiting', { waitingFor: 'input needed', ago: 50000 }); const s7 = await shows(D, 'pier', 'waits for you', 'waiting');
+    await D.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'j', code: 'KeyJ', text: 'j' }); await D.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'j', code: 'KeyJ' });
+    await sleep(15000);
+    ok(s7.ok && s7.last.tip.includes('its terminal needs an answer') && (await openItems()).length === 0, 'fifteen seconds on, neither has an item: a menu is never told, and the key began the minute of the other anew', { shown: s7.last, items: await openItems() });
+
+    console.log('⑦ two terminals in one window');
+    await D.ev(`(() => { const a = ${winOf('harbor')}, b = ${winOf('pier')}; app.wm.createTabChain(a, b); app.wm.focusWindow(a.id); return true; })()`);
+    const tab = await until(async () => { const v = await D.ev(seen('pier')); return v.onTab && v.markAt ? v : null; }, 8000), other = await D.ev(seen('harbor'));
+    ok(!!tab && tab.mark === 'waiting' && tab.word === null && other.onTab && other.mark === 'waiting', 'each tab carries the dot of its own terminal, without the word', { tab, other });
+    say('pier', 'busy'); const s8 = await until(async () => { const v = await D.ev(seen('pier')); return v.onTab && v.mark === 'working' ? v : null; }, 12000);
+    ok(!!s8, 'the one goes on: its dot follows, on the tab', s8);
+    await D.shot('en-1280-tabs');
+    ok(!/\[says\].*(not read|not filed|not taken back)/.test(hub.log()), 'and nothing of it failed in the hub', hub.log().split('\n').filter((l) => l.includes('[says]')).slice(-6));
+  } catch (e) {
+    ok(false, 'the suite threw', e && e.stack ? e.stack.split('\n').slice(0, 5).join(' | ') : String(e));
+  }
+})();
+
+console.log(`\n${counts.fail ? `${counts.fail} FAILED` : 'ALL PASS'} (${counts.pass} passed${skipped ? `, ${skipped} skipped` : ''})`);
+process.exit(counts.fail ? 1 : 0);
