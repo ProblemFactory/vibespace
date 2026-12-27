@@ -9623,7 +9623,7 @@ class ChatView {
    *  conversation is live here AND its running agent advertised them; { stopped } in a stopped view (the chip's words teach the road:
    *  resume, then …); null otherwise (an agent started before the update: no act, the words of before). */
   _undeliveredActsOf(msg) {
-    return undeliveredActsFor(msg, { readOnly: !!this._readOnly, live: !this._disconnected, advertised: this._undeliveredActsLive === true, act: (k, m, b) => this._undeliveredAct(k, m, b), noDoor: this._queuedAtEnd() === 'not-delivered' });   // r4682 M3: Send again only with words; B-f3d9 U2b: the stopped words follow the harness row's one fact
+    return undeliveredActsFor(msg, { readOnly: !!this._readOnly, live: !this._disconnected, advertised: this._undeliveredActsLive === true, act: (k, m, b) => this._undeliveredAct(k, m, b), noDoor: this._queuedAtEnd() === 'not-delivered' });   // r4682 M3: Send again only with something that can go; B-f3d9 U2b: the stopped words follow the harness row's one fact
   }
   /** ONE request per press (the hub's door, src/server/undelivered-door.js — the person only, once); the answer is THIS window's,
    *  said here when refused; the end state reaches every window by the agent's own word (the chip changes, the acts go). */
@@ -9633,7 +9633,7 @@ class ChatView {
     const reqId = 'ud-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), type = 'undelivered-' + kind;
     this.ws.request({ type, sessionId: this.sessionId, reqId, msgId: msg.webuiMsgId }, (m) => {
       if (!m || m.type !== type + '-result' || m.sessionId !== this.sessionId || m.reqId !== reqId) return false;
-      if (m.ok) { if (kind === 'resend' && Number(m.pictures) > 0) showToast(t('Sent again — its words only: the pictures it carried did not go with it; attach them again'), { duration: 8000 }); return true; }
+      if (m.ok) { if (kind === 'resend' && Number(m.pictures) > 0) showToast(t('Sent again, but without {n} picture(s) it carried: they are no longer kept. Attach them again', { n: Number(m.pictures) }), { duration: 8000 }); return true; }
       for (const b of btns) b.disabled = false;
       showToast(undeliveredRefusalWords(m), { type: 'error', duration: 6000 });
       return true;

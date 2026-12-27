@@ -1418,7 +1418,7 @@ const settleCopies = (ids) => { for (const id of ids || []) settleCopy(id); };
  *  the `source_uuid` of the `queued_command` attachment a frame taken in at a tool result becomes (measured on 2.1.312).
  *  The copy names it (`cliUuid`), so the normalizer claims the copy by THAT record, at any distance — never by its words.
  *  A frame that already carries a uuid keeps it; the stamp is spliced in front of the first key (never re-serialized — a Send again is the one
- *  frame re-encoded first, ON PURPOSE: resendGate drops its `webui_resend_of` stamp; a resend carries words only, never a paste's bytes). */
+ *  frame re-encoded first, ON PURPOSE, its pictures with it (row B-1e68): resendGate drops its `webui_resend_of` stamp; a person's one press). */
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function stampFrame(line, o) {
   if (o && typeof o.uuid === 'string' && UUID_RE.test(o.uuid)) return { line, uuid: o.uuid };

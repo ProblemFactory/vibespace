@@ -2554,7 +2554,7 @@ class MessageManager extends MessageWindow {
   }
 
   /** unit 3: the door's ONE read of a bubble (src/server/undelivered-door.js) — its chip state and its words → null | { state, words,
-   *  pictures } (words: its text blocks joined; pictures: how many other blocks it carries — they are not sent again). */
+   *  pictures } (words: its text blocks joined; pictures: how many other blocks it carries; the bytes of those its card still has: picturesOf). */
   undeliveredOf(msgId) {
     const id = this.userMessageIds.get(String(msgId || ''));
     const msg = id ? this.messageIndex.get(id) : null;

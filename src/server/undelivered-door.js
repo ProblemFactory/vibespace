@@ -14,9 +14,9 @@
  *    (the normalizer's act count for that message moved: the end state, or the wrapper's refusal) — never on a clock.
  *  - SEND AGAIN IS A TYPED SEND WITH THE OLD WORDS: the person's own send road (src/server/user-input.js, origin 'ws', the
  *    conversation's Enter door) — a turn in progress, a hold, a wall and the model lock meet it as they meet a message typed now; it
- *    is never a turn nobody typed (test-spend-paths' ALLOW row for this file). It sends the WORDS: a picture or a file the message
- *    carried does not ride (the record keeps pictures only up to its bound, and a typed send takes the page's own uploads) — the
- *    answer counts them and the page says so.
+ *    is never a turn nobody typed (test-spend-paths' ALLOW row for this file). IT GOES WITH THE PICTURES ITS CARD HAS (row B-1e68,
+ *    主开发 r18246): in front of the words, as the page sends them, each once, by one look at the message's id; what the card has no
+ *    bytes of any more (the record keeps pictures only up to its bound) stays behind — the answer counts those and the page says so.
  */
 const PENDING = new WeakMap();   // conversation → Map(old msgId → the act count when the press went out)
 const pendingOf = (session) => PENDING.get(session) || PENDING.set(session, new Map()).get(session);
@@ -40,17 +40,19 @@ function gate(session, sessionId, { by, msgId }) {
   return { ok: true, bubble };
 }
 
-/** «Send again» → { ok, pictures } | a refusal (the send road's own refusal rides as `send-refused` with its code and words). Words over
- *  64 KB, or a big message of this conversation still landing before them (user-input.js landing) → a promise of the same answer. */
+/** «Send again» → { ok, pictures: how many did NOT go with it } | a refusal (the send road's own refusal rides as `send-refused` with its
+ *  code and words). More than 64 KB (any picture of a camera), or a big message of this conversation still landing before them (user-input.js landing) → a promise of the same answer. */
 function resend(session, sessionId, { by = null, msgId, sendUserInput }) {
   const g = gate(session, sessionId, { by, msgId });
   if (!g.ok) return g;
   if (g.bubble.state !== 'undelivered') return refused(endedWhy(g.bubble.state));
-  if (!g.bubble.words.trim()) return refused('no-words');
-  const frame = JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: g.bubble.words }] }, webui_resend_of: msgId });
+  const words = g.bubble.words.trim() ? [{ type: 'text', text: g.bubble.words }] : [];
+  const pics = (session._normalizer.picturesOf?.(msgId) || []).map((p) => ({ type: 'image', source: { type: 'base64', media_type: p.mediaType || 'image/png', data: p.data } }));
+  if (!words.length && !pics.length) return refused('no-words');
+  const frame = JSON.stringify({ type: 'user', message: { role: 'user', content: [...pics, ...words] }, webui_resend_of: msgId });
   const pend = pendingOf(session);
   pend.set(msgId, g.bubble.acts);   // before the write: a second press on this loop meets it
-  const nid = newMsgId(), pictures = g.bubble.pictures, told = { back: () => pend.delete(msgId) };   // row B-b4bf: a Stop took it back before the wrapper had it, so no word of the wrapper's will answer this press
+  const nid = newMsgId(), pictures = Math.max(0, g.bubble.pictures - pics.length), told = { back: () => pend.delete(msgId) };   // row B-b4bf: a Stop took it back before the wrapper had it, so no word of the wrapper's will answer this press
   const go = () => {
     const r = sendUserInput(sessionId, frame, { msgId: nid, origin: 'ws', door: 'enter', told });   // THE typing path (test-spend-paths: its ALLOW row for this file)
     if (!r || !r.ok) { pend.delete(msgId); return refused('send-refused', { code: (r && r.code) || null, error: (r && r.error) || null, i18n: (r && r.i18n) || null, left: (r && r.left) || null }); }

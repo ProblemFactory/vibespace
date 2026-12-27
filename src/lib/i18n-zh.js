@@ -5044,7 +5044,7 @@ export default {
   "You removed this message — it was never delivered; it goes when the conversation is opened again": "你移除了这条消息 —— 它从未送达；再次打开对话时它会消失",
   "Send again": "重新发送",
   "undelivered::Dismiss": "移除",
-  "Sent again — its words only: the pictures it carried did not go with it; attach them again": "已重新发送 —— 只发送了文字：它带的图片没有一起发送，请重新附上",
+  "Sent again, but without {n} picture(s) it carried: they are no longer kept. Attach them again": "已重新发送，但它带的 {n} 张图片没有一起发送：已经不再保留，请重新附上",
   "No answer yet — nothing is known to have happened; press again": "还没有回应 —— 不知道是否已执行；请再按一次",
   "Only a press on this page can do that": "只有在这个页面上按下才能执行",
   "Already on its way — wait for its answer": "已在处理中 —— 请等待结果",

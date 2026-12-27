@@ -5044,7 +5044,7 @@ export default {
   "You removed this message — it was never delivered; it goes when the conversation is opened again": "このメッセージを削除しました — 一度も配信されていません。会話を開き直すと消えます",
   "Send again": "もう一度送信",
   "undelivered::Dismiss": "削除",
-  "Sent again — its words only: the pictures it carried did not go with it; attach them again": "再送信しました — 文字のみです。添付していた画像は送られていないので、もう一度添付してください",
+  "Sent again, but without {n} picture(s) it carried: they are no longer kept. Attach them again": "再送信しましたが、添付していた画像 {n} 枚は送られていません。画像はもう保存されていないので、もう一度添付してください",
   "No answer yet — nothing is known to have happened; press again": "まだ応答がありません — 実行されたかは不明です。もう一度押してください",
   "Only a press on this page can do that": "このページでの操作でのみ実行できます",
   "Already on its way — wait for its answer": "処理中です — 結果をお待ちください",

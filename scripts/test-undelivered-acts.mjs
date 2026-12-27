@@ -7,7 +7,9 @@
 //      resent AND the new one handed) before anything is handed on, the words once in the CLI's stdin, a second press refused by
 //      its record; a kill HELD in that window (a scene copy with a placed FIFO hold, never a clock) leaves the new message to the
 //      next wrapper, drawn «Not delivered» with its words — RED: a copy that writes the end state alone loses them; Dismiss writes
-//      first, a rebuild draws nothing, a live view keeps the bubble; the hub's door: the person only (both frames), once, words only;
+//      first, a rebuild draws nothing, a live view keeps the bubble; the hub's door: the person only (both frames), once;
+//      (row B-1e68) with the pictures its card has: through the door and the real wrapper into the CLI, a picture alone too, one that is
+//      no longer kept counted as left behind — RED: the door as it was, words only;
 //      (r4682 M1) a Send again HELD mid-turn and then taken back (Stop's put-back, the removal) ends its record there — the CLI's exit
 //      never brings it back «Not delivered»; RED: the tip's wrapper (no ending) does; the door's two REDs (no pending mark, no person check)
 //      (r5202, 2.369.421's law 6) a held Send again at a STOP: the Stop reaches the CLI while the records' sync is HELD (the hotfix's own
@@ -110,7 +112,8 @@ const redWrapper = (tag, edits) => {
 say('㉗ UNIT 3 — SEND AGAIN and DISMISS a message proven not delivered (r4655 / r4664)');
 WD.section('㉗');
 {
-  const sendAgain = (w, text, newId, oldId) => w.child.stdin.write(ad.formatChatInput(J({ type: 'user', message: { role: 'user', content: [{ type: 'text', text }] }, webui_resend_of: oldId }), newId, {}).stdinPayload + '\n');
+  const PNG = 'iVBORw0KGgo=', pic = { type: 'image', source: { type: 'base64', media_type: 'image/png', data: PNG } };
+  const sendAgain = (w, text, newId, oldId, pics = []) => w.child.stdin.write(ad.formatChatInput(J({ type: 'user', message: { role: 'user', content: [...pics, { type: 'text', text }] }, webui_resend_of: oldId }), newId, {}).stdinPayload + '\n');
   const capOf = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } };
   const timesIn = (f, text) => capOf(f).split('\n').filter((l) => l.includes(text)).length;
   const stop = async (w) => { killCli(w); try { w.child.kill('SIGKILL'); } catch { } await Promise.race([w.exited, sleep(5000)]); WF.removeWrapperFiles(w.c ? w.c.buffers : path.dirname(w.buf), w.hubId); };
@@ -121,7 +124,7 @@ WD.section('㉗');
   place(cA, [recordOf('mU3-old', null, { state: 'undelivered', settledAt: Date.now() - 1000 }), recordOf('mU3-landed', null, { state: 'landed', settledAt: Date.now() - 1000 })]);
   const wA = startWrapper(cA, 'sess-u3-again', { env: { STUB_CAPTURE: capA } });
   const upA = await live(wA);
-  sendAgain(wA, words('mU3-old'), 'mU3-new', 'mU3-old');
+  sendAgain(wA, words('mU3-old'), 'mU3-new', 'mU3-old', [pic]);   // row B-1e68: with the picture its card had
   await until(() => wA.out.some((r) => r.type === 'input_handover' && r.state === 'resent'), 6000);
   await until(() => timesIn(capA, words('mU3-old')) > 0, 6000);
   sendAgain(wA, words('mU3-old'), 'mU3-new2', 'mU3-old');   // the second press (a second window, a second device)
@@ -133,6 +136,9 @@ WD.section('㉗');
     'Send again: ONE write ends the old record «resent» AND carries the new message\'s own record, handed (its copy, its CLI), then the word says it', { old: recA.get('mU3-old')?.state, nu: recA.get('mU3-new') && { state: recA.get('mU3-new').state, cli: !!recA.get('mU3-new').cli }, said: saidA });
   ok(timesIn(capA, words('mU3-old')) === 1 && refA['mU3-new2'] === 'already-resent' && !recA.has('mU3-new2') && refA['mU3-new3'] === 'not-undelivered' && timesIn(capA, words('mU3-landed')) === 0,
     'ONCE: the words reached the CLI once — a second press is refused by the record («already-resent», nothing written, nothing sent), and a press for a record that is not «not delivered» is dropped, refused by name', { refA, cli: timesIn(capA, words('mU3-old')) });
+  const lineA = capOf(capA).split('\n').find((l) => l.includes(words('mU3-old'))) || '';
+  ok(lineA.includes(PNG) && !lineA.includes('webui_resend_of') && String(recA.get('mU3-new')?.copy).includes(PNG),
+    'row B-1e68: the picture reaches the CLI in the same frame as its words, and the new message\'s own record carries it — a second end of the CLI loses neither', { cli: lineA.includes(PNG), copy: String(recA.get('mU3-new')?.copy).slice(0, 200) });
   await stop(wA);
 
   // (b) THE KILL HELD IN THE WINDOW between the one write and the hand-over (a scene copy: a FIFO read nobody writes — a hold, never a clock)
@@ -273,13 +279,14 @@ WD.section('㉗');
     'a held Send again at a Stop: the Stop reaches the CLI WHILE the records sync is held (the witness: the held file is a handed records file), and the taken-back record is written «dismissed» after it', SH);
   ok(R_INDROP.counts.join() === '1' && SHr.queued && SHr.held && !SHr.cliGotStop && SHr.written,
     'RED: the write where it stood (inside the drop, before the forward) — the held sync holds the Stop: the CLI has not read it while the sync is held', SHr);
-  // (e) THE HUB'S DOOR (src/server/undelivered-door.js): the person only at BOTH frames, the advert, once, the words only
+  // (e) THE HUB'S DOOR (src/server/undelivered-door.js): the person only at BOTH frames, the advert, once, the words with the pictures the card has
   {
     const DOOR = require(path.join(ROOT, 'src/server/undelivered-door.js'));
-    const pic = { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'iVBORw0KGgo=' } };
+    const goneOne = { type: 'image', source: { type: 'kept', media_type: 'image/jpeg', bytes: 5000000, unkept: true } };   // over the record's bound: its bytes are nowhere
+    const withPics = (id, content) => ({ ...JSON.parse(J({ type: 'user', message: { role: 'user', content }, msgId: id, cliUuid: stampOf(id), _fromWebui: true, webui_copy: true, timestamp: new Date(Date.now() - 20000).toISOString() })), undelivered: true });
     const mkSession = () => {
       const mm = new MessageManager('undelivered-acts-suite');
-      mm.convertHistory([{ ...JSON.parse(copyLine('mD-old')), undelivered: true }, { ...JSON.parse(J({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: words('mD-pic') }, pic] }, msgId: 'mD-pic', cliUuid: stampOf('mD-pic'), _fromWebui: true, webui_copy: true, timestamp: new Date(Date.now() - 20000).toISOString() })), undelivered: true }]);
+      mm.convertHistory([{ ...JSON.parse(copyLine('mD-old')), undelivered: true }, withPics('mD-pic', [pic, { type: 'text', text: words('mD-pic') }]), withPics('mD-alone', [pic, pic]), withPics('mD-part', [pic, goneOne, { type: 'text', text: words('mD-part') }]), withPics('mD-gone', [goneOne])]);
       const writes = [];
       return { pty: { write: (x) => writes.push(String(x)) }, mode: 'chat', socketPath: null, _normalizer: mm, _undeliveredActs: true, writes };
     };
@@ -297,9 +304,14 @@ WD.section('㉗');
     const f1 = sent[0] ? JSON.parse(sent[0].frame) : null;
     ok(r1.ok === true && r2.reason === 'pending' && r3.reason === 'already-resent' && sent.length === 1 && f1?.webui_resend_of === 'mD-old' && f1.message.content.length === 1 && f1.message.content[0].text === words('mD-old') && sent[0].opts.origin === 'ws' && sent[0].opts.door === 'enter' && sent[0].opts.msgId !== 'mD-old',
       'Send again is the person\'s own send road (origin ws, the Enter door) with the OLD words and a new id; a second press while its word is out is refused «pending», after the word «already-resent» — sent once', { r1, r2, r3, opts: sent[0] && sent[0].opts });
-    const p = DOOR.resend(s1, 'sess-door', { by: person, msgId: 'mD-pic', sendUserInput });
-    const fp = sent[1] ? JSON.parse(sent[1].frame) : null;
-    ok(p.ok === true && p.pictures === 1 && fp?.message.content.every((b) => b.type === 'text'), 'a message that carried a picture: its words go again, the picture does not — the answer counts it (the page says so)', { p });
+    // row B-1e68 (主开发 r18246): it goes with the pictures its card has
+    const pressPic = (door, id) => { const out = [], r = door.resend(mkSession(), 'sess-door', { by: person, msgId: id, sendUserInput: (sid, frame, opts) => { out.push({ blocks: JSON.parse(frame).message.content, opts }); return { ok: true }; } }); return { r, kinds: out.length ? out[0].blocks.map((b) => b.type).join() : null, bytes: out.length ? out[0].blocks.filter((b) => b.type === 'image').every((b) => b.source.type === 'base64' && b.source.media_type === 'image/png' && b.source.data === PNG) : null, text: out.length ? (out[0].blocks.find((b) => b.type === 'text') || {}).text : null, steer: out.length ? out[0].opts.origin : null }; };
+    const pp = pressPic(DOOR, 'mD-pic'), pa = pressPic(DOOR, 'mD-alone'), pt = pressPic(DOOR, 'mD-part'), pg = pressPic(DOOR, 'mD-gone');
+    ok(pp.r.ok === true && pp.r.pictures === 0 && pp.kinds === 'image,text' && pp.bytes === true && pp.text === words('mD-pic') && pp.steer === 'ws',
+      'a message that carried a picture goes again WITH it, in front of its words as the page sends them, on the same road — nothing stayed behind, so the page says nothing', pp);
+    ok(pa.r.ok === true && pa.kinds === 'image,image' && pa.bytes === true && pg.r.ok === false && pg.r.reason === 'no-words' && pg.kinds === null,
+      'pictures without words go again too; where the bytes are kept nowhere any more nothing is sent and the press is refused by name', { pa, pg });
+    ok(pt.r.ok === true && pt.r.pictures === 1 && pt.kinds === 'image,text', 'one of two pictures is no longer kept: the other goes with the words, and the answer counts the one that stayed (the page says so)', pt);
 
     // «big message» (B-574d, lane bl-accounts): words over 64 KB ride a file written off the loop — the door asks the sender's landing FIRST,
     // sends once it stands, and its answer comes then; the press is out from the first step, so a second one meanwhile is refused
@@ -317,6 +329,9 @@ WD.section('㉗');
     const DOOR_SRC = fs.readFileSync(path.join(ROOT, 'src/server/undelivered-door.js'), 'utf8');
     const NOPEND = M.load('src/server/undelivered-door.js', anchored(DOOR_SRC, '  pend.set(msgId, g.bubble.acts);   // before the write: a second press on this loop meets it\n', '  /* MUTANT: no pending mark */\n', 'door RED nopend'), 'door-nopend');
     const ANYONE = M.load('src/server/undelivered-door.js', anchored(DOOR_SRC, "  if (!by) return refused('human_only');\n", '  /* MUTANT: no person check */\n', 'door RED anyone'), 'door-anyone');
+    const WORDSONLY = M.load('src/server/undelivered-door.js', anchored(DOOR_SRC, 'content: [...pics, ...words] }', 'content: [...words] }', 'door RED words only'), 'door-words-only');
+    const po = pressPic(WORDSONLY, 'mD-pic');
+    ok(po.r.ok === true && po.kinds === 'text' && po.r.pictures === 0, 'RED: a door that leaves the pictures out of its frame sends the words alone, and its answer names no loss', po);
     const sR = mkSession(), sentR = [], sendR = (sid, frame, opts) => { sentR.push(frame); return { ok: true }; };
     const n1 = NOPEND.resend(sR, 'sess-door', { by: person, msgId: 'mD-old', sendUserInput: sendR }), n2 = NOPEND.resend(sR, 'sess-door', { by: person, msgId: 'mD-old', sendUserInput: sendR });
     const a1 = ANYONE.dismiss(mkSession(), 'sess-door', { by: null, msgId: 'mD-old' });

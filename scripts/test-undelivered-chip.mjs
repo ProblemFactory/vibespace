@@ -67,12 +67,12 @@ const FIELD = "    this._undeliveredActsOf = undeliveredActsOf || null;";
 const Real = await bundle('real', CR_SRC);
 const Red = await bundle('red', anchored(CR_SRC, FIELD, '    /* MUTANT: the field dropped */', 'the renderer RED no-field'));
 const { undeliveredActsFor } = await import(pathToFileURL(path.join(REPO, 'src/lib/undelivered-acts.js')).href);
-// RED of the words rule (r4746): a copy of the PURE rule whose hasWords says yes to anything — a picture alone would offer Send again
+// RED of the rule (r4746): a copy of the PURE rule whose canGo says yes to anything — a picture that is no longer kept would offer Send again
 const UA_SRC = read('src/lib/undelivered-acts.js'), uaRed = path.join(dir, 'undelivered-acts-red.mjs');
-fs.writeFileSync(uaRed, anchored(UA_SRC, "  return blocks.some((b) => b && b.type === 'text' && typeof b.text === 'string' && b.text.trim() !== '');", '  return true;   /* MUTANT: any message has words */', 'the words rule RED'));
+fs.writeFileSync(uaRed, anchored(UA_SRC, "  return blocks.some((b) => !!b && (b.type === 'text' ? typeof b.text === 'string' && b.text.trim() !== '' : b.type === 'image' && !b.gone && !!b.data));", '  return true;   /* MUTANT: any message can go */', 'the rule RED'));
 const { undeliveredActsFor: actsRed } = await import(pathToFileURL(uaRed).href);
 
-const WORDS = [{ type: 'text', text: 'the words that never reached the agent' }], PICTURE = [{ type: 'image', mediaType: 'image/png', data: 'iVBORw0KGgo=' }];
+const WORDS = [{ type: 'text', text: 'the words that never reached the agent' }], PICTURE = [{ type: 'image', mediaType: 'image/png', data: 'iVBORw0KGgo=' }], GONE = [{ type: 'image', mediaType: 'image/jpeg', data: '', gone: true, bytes: 5000000 }];
 const msgOf = (state, content = WORDS) => ({ id: 'm-' + state, role: 'user', status: 'complete', content, queueState: state, webuiMsgId: 'w-' + state });
 const pressed = [];
 const LIVE = { readOnly: false, live: true, advertised: true, act: (k) => pressed.push(k) }, OLD = { readOnly: false, live: true, advertised: false, act: (k) => pressed.push(k) }, STOPPED = { readOnly: true, live: false, advertised: false, act: null };
@@ -94,11 +94,11 @@ console.log('① LIVE, the running agent advertised the acts');
 const a = draw(Real, LIVE, msgOf('undelivered'));
 a.press('resend'); a.press('dismiss');
 ok(a.acts.join() === 'resend,dismiss' && a.title === T.live && a.enabled && pressed.join() === 'resend,dismiss', `«Not delivered»: «Send again» and «Dismiss» beside the chip, the words «${a.title}», each press reaches the view's act`, a);
-const p = draw(Real, LIVE, msgOf('undelivered', PICTURE)), u = draw(Real, LIVE, msgOf('unconfirmed'));
-ok(p.acts.join() === 'dismiss' && p.title === T.picture && u.acts.join() === 'dismiss' && u.title === T.uLive,
-  'a picture alone: Dismiss alone (no button the hub must refuse) and words that say so; «Not confirmed»: Dismiss alone', { p, u });
-const pr = (() => { const r = new Real({ ws: null, sessionId: 's', app: {}, backend: 'claude', compact: false, messageList: mkEl(), undeliveredActsOf: (m) => actsRed(m, LIVE) }); const el = r.renderUserMsg(msgOf('undelivered', PICTURE)); return el.querySelectorAll('.chat-undelivered-act').map((b) => b.dataset.act); })();
-ok(pr.join() === 'resend,dismiss', 'RED: the words rule with a copy that finds words in anything offers Send again on a picture alone — a button the hub must refuse', pr);
+const w = draw(Real, LIVE, msgOf('undelivered', PICTURE)), p = draw(Real, LIVE, msgOf('undelivered', GONE)), u = draw(Real, LIVE, msgOf('unconfirmed'));
+ok(w.acts.join() === 'resend,dismiss' && w.title === T.live && p.acts.join() === 'dismiss' && p.title === T.picture && u.acts.join() === 'dismiss' && u.title === T.uLive,
+  'a picture alone can be sent again (row B-1e68); one that is no longer kept: Dismiss alone (no button the hub must refuse) and words that say so; «Not confirmed»: Dismiss alone', { w, p, u });
+const pr = (() => { const r = new Real({ ws: null, sessionId: 's', app: {}, backend: 'claude', compact: false, messageList: mkEl(), undeliveredActsOf: (m) => actsRed(m, LIVE) }); const el = r.renderUserMsg(msgOf('undelivered', GONE)); return el.querySelectorAll('.chat-undelivered-act').map((b) => b.dataset.act); })();
+ok(pr.join() === 'resend,dismiss', 'RED: a copy of the rule that says yes to anything offers Send again on a picture that is no longer kept — a button the hub must refuse', pr);
 console.log('② LIVE, an agent started before the update');
 const o = draw(Real, OLD, msgOf('undelivered'));
 ok(o.acts.length === 0 && o.title === T.old && o.enabled, `no act; the words of before («${o.title}»); the chip still shows its words on a press`, o);
