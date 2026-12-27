@@ -43,10 +43,12 @@ const BOUND = 'const OWED_CLAIM_MS = 1000;', ROOMY = [BOUND, 'const OWED_CLAIM_M
 const ROUTES = copyOf(AP, [ROOMY], 'the answer\'s bound');
 // …and the legs that ask whether all of it stays inside ONE bound have one of a second and a half, and look 0.4 s behind it
 const WIDER = [BOUND, 'const OWED_CLAIM_MS = 1500;'], ROUTES_WIDER = copyOf(AP, [WIDER], 'a bound of a second and a half'), LATE_MS = 1900;
-const WHOLE_MS = 600, CLOCK = ['const TURN_WAITS_MS = OWED_CLAIM_MS + 1800;', 'const TURN_WAITS_MS = ' + WHOLE_MS + ';'], ROUTES_SHORT = copyOf(AP, [CLOCK], 'a short clock for the whole call');
-// THE FIRST WAIT OF BOTH DOORS, whose call it is (src/server/window-standing.js): placed here, for the calls alone that name it, a third of the short clock long; any other call has none, as before
-const WSM = require(path.join(REPO, 'src/server/window-standing.js')), SLOW = 'x-slow-standing', slowLooks = new Map(), heardOnce = new WeakSet();
-WSM.install({ ...WSM.NONE, heard: (req, res, route) => { const took = slowLooks.get(req.headers[SLOW]); if (!took || heardOnce.has(req)) return false; heardOnce.add(req); const t = performance.now(); sleep(WHOLE_MS / 3).then(() => { took(performance.now() - t); route(req, res); }); return true; } });
+// …and those that ask what one call's waits leave each other have a short clock for the whole call: the machine's, or, where the call brings one, THE SCENE'S OWN
+const WHOLE_MS = 600, CLOCK = [['const TURN_WAITS_MS = OWED_CLAIM_MS + 1800;', 'const TURN_WAITS_MS = ' + WHOLE_MS + ';'], ['function waitLeft(req) { if', 'function waitLeft(req) { const performance = req.clock || globalThis.performance; if']];
+const ROUTES_SHORT = copyOf(AP, CLOCK, 'a short clock for the whole call');
+// THE FIRST WAIT OF BOTH DOORS, whose call it is (src/server/window-standing.js): placed here, for the calls alone that bring a clock, a third of it long; any other call has none, as before
+const WSM = require(path.join(REPO, 'src/server/window-standing.js')), heardOnce = new WeakSet();
+WSM.install({ ...WSM.NONE, heard: (req, res, route) => { if (!req.clock || heardOnce.has(req)) return false; heardOnce.add(req); req.clock.third().then(() => route(req, res)); return true; } });
 const PLACED = 'a throw of this suite'; process.on('unhandledRejection', (e) => { if (!e || e.message !== PLACED) throw e; });   // (the red copies that catch nothing)
 let seq = 0;
 
@@ -72,17 +74,17 @@ function hub(dir, { A = ROUTES, S = SH, J = JobManager, claimLandMs = 8000, grac
     sessionStatus: { consumeNotices: () => [], pendingNotices: () => [], get: () => null, rekey() { }, dropNotices() { } }, SessionStatusManager: { renderNotices: () => '', renderNotice: () => '' },
     userTodos: {}, sessionStatusKey: (s) => 'claude:' + s.claudeSessionId, serverSetting: () => undefined, integrationEnabled: () => true, scheduleCtxSync() { }, remoteCtxBaseFor: () => null, readUserState: () => ({}), getJobs: () => jm, deliver, getGroups: () => groups });
   view.register(app);
-  const call = (route, { headers = {}, body = {}, params = {} } = {}) => new Promise((resolve, reject) => {
+  const call = (route, { headers = {}, body = {}, params = {}, clock } = {}) => new Promise((resolve, reject) => {
     const l = console.log, w = console.warn; console.log = console.warn = log;
     let code = 200; const res = { json: (o) => resolve({ status: code, ...(o || {}) }), status: (x) => { code = x; return res; }, setHeader() { } };
-    try { Promise.resolve(routes[route]({ headers, body, params, query: {} }, res)).catch(reject); } catch (e) { reject(e); } finally { console.log = l; console.warn = w; }
+    try { Promise.resolve(routes[route]({ headers, body, params, query: {}, clock }, res)).catch(reject); } catch (e) { reject(e); } finally { console.log = l; console.warn = w; }
   });
   const H = { dir, c, stand, W: writer, jm, view, deliver, posts, units, logs, later, filed, shut, inbox, marks: () => marks, flushes: () => flushes, refusals: () => spendNo, refuse: (n) => { spendNo = n; }, session: () => sessions.get(WID) };
   H.goLive = () => { sessions.set(WID, { claudeSessionId: CID, backendSessionId: CID, name: 'gamma', mode: 'chat', backend: 'claude', agentToken: TOKEN, cwd: ROOT, _isStreaming: false, _toolsIntroSeen: true, _mgrIntroSeen: true }); inbox.add(CID); };
   H.put = async (w, more) => { const q = jm.pendingNotifs.get(CID) || []; q.push({ jobId: 'jb-' + w.toLowerCase(), jobName: 'nightly', text: w, ts: c.now, urgency: 'low', ...more }); jm.pendingNotifs.set(CID, q); jm._saveNotifs(); await H.landed(); };
   H.landed = async () => { if (!(await jm.whenNotifsLanded({ timeoutMs: 8000 })).landed) throw new Error('NOT FORMED: a healthy disk takes the notices'); await new Promise((r) => setImmediate(r)); };
-  H.answer = (more = {}) => call('GET /api/agent/prompt-context', { headers: { authorization: `Bearer ${TOKEN}`, 'x-vibespace-confirm': '1', ...more } });
-  H.begin = (more = {}) => call('GET /api/agent/task-context', { headers: { authorization: `Bearer ${TOKEN}`, 'x-vibespace-confirm': '1', ...more } });   // a session's start: a resume
+  H.answer = (clock) => call('GET /api/agent/prompt-context', { headers: { authorization: `Bearer ${TOKEN}`, 'x-vibespace-confirm': '1' }, clock });
+  H.begin = (clock) => call('GET /api/agent/task-context', { headers: { authorization: `Bearer ${TOKEN}`, 'x-vibespace-confirm': '1' }, clock });   // a session's start: a resume
   H.press = () => call('POST /api/sessions/:id/stash/hand-over', { headers: { 'sec-fetch-site': 'same-origin' }, params: { id: WID } });
   /** PLACED: the notices' file held on the writer's thread until `let` */
   H.hold = () => { stand.clearApplied(NOTES); stand.holdUntil(NOTES); };
@@ -185,11 +187,12 @@ const SCENES = {
     let late = false; const t = setTimeout(() => { late = true; }, LATE_MS), p = H.answer().then((x) => { clearTimeout(t); return x; }); await until(() => H.stand.applied(NOTES).includes('hold'), 'the claim met the hold'); await sleep(600); H.let();
     const a = await p; return { late, got: got.join(), told: count(a.context, 'WORD-ONE') };
   }),
-  // the waits before the claim take most of what one call may wait for (its clock made short: WHOLE_MS), whose call it is a third, who is a member another: what the claim is given is what they left
+  // the waits before the claim take most of what one call may wait for (WHOLE_MS), whose call it is a third, who is a member another: what is given, the claim and the groups' logs, is what they left, so each may
+  // wait until the clock's end, not past it. THAT CLOCK STANDS STILL BUT FOR THOSE TWO WAITS: by the machine's own a loaded one's two thirds came to more than the whole, and the product's right answer (nothing is left) read as a fault
   whole: (o = {}, start = false) => on(async (mk) => {
-    let took = 0, n = 0, given = null, logs = null; const add = (ms) => { took += ms; }, name = `call-${++seq}`, member = () => { if (++n !== 1) return null; const t = performance.now(); return sleep(WHOLE_MS / 3).then(() => add(performance.now() - t)); }; slowLooks.set(name, add);
-    const H = mk({ A: ROUTES_SHORT, member, groups: { post: async () => ({ ok: false }), logsReady: (_c, ms) => { logs = ms + took; return null; }, reportsForTurn: () => ({ text: '', marks: [] }) }, ...o }), claim = H.jm.claimOwed.bind(H.jm); H.jm.claimOwed = (c, t, x) => { given = x.timeoutMs; return claim(c, t, x); };
-    H.goLive(); await H.put('WORD-ONE', OWED); H.hold(); const a = await (start ? H.begin({ [SLOW]: name }) : H.answer({ [SLOW]: name })); H.let(); return { given, took, fits: given !== null && took > WHOLE_MS / 2 && given + took <= WHOLE_MS, logsFit: logs !== null && logs <= WHOLE_MS, told: count(a.context, 'WORD-ONE') };
+    let t = 0, n = 0, claimTill = null, logsTill = null; const clock = { now: () => t, third: async () => { await null; t += WHOLE_MS / 3; return null; } };
+    const H = mk({ A: ROUTES_SHORT, member: () => (++n === 1 ? clock.third() : null), groups: { post: async () => ({ ok: false }), logsReady: (_c, ms) => { logsTill = t + ms; return null; }, reportsForTurn: () => ({ text: '', marks: [] }) }, ...o }), claim = H.jm.claimOwed.bind(H.jm); H.jm.claimOwed = (c, w, x) => { claimTill = t + x.timeoutMs; return claim(c, w, x); };
+    H.goLive(); await H.put('WORD-ONE', OWED); H.hold(); const a = await (start ? H.begin(clock) : H.answer(clock)); H.let(); return { waited: t, claimTill, logsTill, told: count(a.context, 'WORD-ONE') };
   }),
   // a read whose own bound does not come: who is a member, or the Context read
   stuck: (o = {}, which = 'member') => on(async (mk) => {
@@ -272,9 +275,9 @@ const ROWS = [
   ['newcomer', 'newcomer', '⑤ one that comes during the wait is claimed and waited for as well: both are on the disk before the answer tells them', (r) => r.file === 'carry,carry' && r.told.join() === '1,1'],
   ['one-bound', 'oneBound', '⑤ …all within the one bound: a newcomer that is claimed late gets what is left of it', (r) => !r.late && r.told.join() === '1,1'],
   ['reads', 'reads', '⑤ …and so do the two reads that are asked again: folders that do not answer hold the prompt no longer', (r) => !r.late && r.got === 'members what is left,context what is left' && r.told === 1],
-  ['whole', 'whole', '⑤ …nor does all that a prompt waits for one behind the other, whose call it is first: the claim is given what the waits before it left, and the prompt has its context', (r) => r.fits && r.told === 1],
-  ['wholeStart', 'wholeStart', '…a session\'s start as well', (r) => r.fits && r.told === 1],
-  ['whole-logs', 'whole', '…and the groups\' logs are given what is left of it too', (r) => r.logsFit],
+  ['whole', 'whole', '⑤ …nor does all that a prompt waits for one behind the other, whose call it is first: the claim is given what the waits before it left, and the prompt has its context', (r) => r.waited === 2 * WHOLE_MS / 3 && r.claimTill === WHOLE_MS && r.told === 1],
+  ['wholeStart', 'wholeStart', '…a session\'s start as well', (r) => r.waited === 2 * WHOLE_MS / 3 && r.claimTill === WHOLE_MS && r.told === 1],
+  ['whole-logs', 'whole', '…and the groups\' logs are given what is left of it too', (r) => r.logsTill === WHOLE_MS],
   ...['stuckMember', 'stuckContext'].map((s) => [s, s, `⑤ ${s === 'stuckMember' ? 'who is a member' : 'the Context read'} does not come back at all: the prompt goes on at the end of that clock, and tells the notice`, (r) => r.asked && r.answered && r.told === 1]),
   ...['throws', 'throwsContext', 'throwsWait'].map((s) => [s, s, `⑤ ${s === 'throws' ? 'who is a member' : s === 'throwsContext' ? 'the Context read' : 'the wait itself'} throws behind the wait: the prompt is answered all the same, and tells it once`, (r) => r.answered && r.told === 1 && r.delivery]),
   ['second', 'second', '⑤ a second prompt during the wait does not wait and does not tell it; the first one does, once', (r) => r.early && r.told.join() === '1,0'],
@@ -335,9 +338,9 @@ const REFUSED = "      if (r && r.code === 'claim_not_saved') { heldByDisk(cid);
 const WAITED_OUT = ['    const L = await this._landsIn(this.notifsFile, timeoutMs)', '    const L = await this.whenNotifsLanded({ timeoutMs }).then((x) => ({ ok: x.landed, failed: [this._writer().whyNotDurable(this.notifsFile)].find((w) => w && w.why === \'failed\') }))'];
 // one copy for the scenes of one fault (each scene meets one of its lines alone)
 const once = (make) => { let made = null; return () => made || (made = make()); };
-const OWN_SECOND = once(() => copyOf(AP, [CLOCK, ['const bound = Math.min(OWED_CLAIM_MS, waitLeft(req)), end', 'const bound = OWED_CLAIM_MS, end']], 'a second of its own'));
-const LATE_CLOCK = once(() => copyOf(AP, [CLOCK, ["  waitLeft(req);   // …as at a session's start\n", ''], ["  waitLeft(req);   // the one clock of this call: it begins before the first of its waits, the next line's\n", '']], 'a late clock'));
-const OWN_BOUNDS = once(() => copyOf(AP, [CLOCK, ['Math.min(GROUP_LOGS_MS, waitLeft(req))', 'GROUP_LOGS_MS'], ...['memberRead', 'turnRead'].map((m) => [`  ${m}.add(req);\n  within(p, waitLeft(req), null).then(`, `  ${m}.add(req);\n  p.then(`])], 'bounds of their own'));
+const OWN_SECOND = once(() => copyOf(AP, [...CLOCK, ['const bound = Math.min(OWED_CLAIM_MS, waitLeft(req)), end', 'const bound = OWED_CLAIM_MS, end']], 'a second of its own'));
+const LATE_CLOCK = once(() => copyOf(AP, [...CLOCK, ["  waitLeft(req);   // …as at a session's start\n", ''], ["  waitLeft(req);   // the one clock of this call: it begins before the first of its waits, the next line's\n", '']], 'a late clock'));
+const OWN_BOUNDS = once(() => copyOf(AP, [...CLOCK, ['Math.min(GROUP_LOGS_MS, waitLeft(req))', 'GROUP_LOGS_MS'], ...['memberRead', 'turnRead'].map((m) => [`  ${m}.add(req);\n  within(p, waitLeft(req), null).then(`, `  ${m}.add(req);\n  p.then(`])], 'bounds of their own'));
 const COPIES = [
   ['the answer does not wait for the claim', () => ({ A: copyOf(AP, [ROOMY, ['  if (owedClaimed.has(req)) return false;\n', '  return false;\n']], 'no wait') }), 'answer', ['waits', 'stamped', 'words', 'killed']],
   ['the engine answers before the landing', () => J([['const { landed } = await this.whenClaimOnDisk({ timeoutMs: Math.max(0, end - monoNow()) });', 'const landed = true;']], 'no landing'), 'answer', ['waits', 'stamped', 'words', 'killed']],

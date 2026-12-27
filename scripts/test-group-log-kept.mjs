@@ -381,13 +381,15 @@ await leg('⑥ one frame at a time for one member of one group', async () => {
   ok(wl.sent === 1 && wl.told === 'wake' && wl.kept === 1 && wl.first && wl.still === 0 && wl.posts === 'the first order+the second order', 'the frame before it is still on the wire past that time: the wake is kept behind it, and ends unsent when that one has landed', wl);
   ok(wf.sent === 1 && wf.kept === 1 && !wf.first && wf.posts === 'the first order+the second order', '…and goes, with both messages, when that one did not land', wf);
   ok(wx.sent === 2 && wx.posts === 'the first order+the second order / the first order+the second order', 'RED CONTROL (it is not asked for): both messages go out a second time beside it', wx);
-  // …and never comes back: it is waited for once, by whoever comes first behind it
+  // …and never comes back: it is waited for once, by whoever comes first behind it. Counted are the timers that the engine's own `behind` sets, by their caller and never by their length:
+  // the store writer beside it paces itself by timers as short, and a loaded machine brings them into any stretch
   const once = async (tag, mod = null) => {
     const S = await held(tag, { engine: { wakeBehindMs: 37.5 }, mod }), slow = gate(), waits = [], was = globalThis.setTimeout; let sent = 0; S.open();
     S.R.deliver.deliverToConversation = async (cid, text) => { sent++; if (sent === 1) await slow.p; S.R.posts.push({ cid, text }); return { ok: true, lane: 'peer' }; };
-    const p1 = S.R.say(S.g, A, '@beta the first order'); await until(() => sent === 1, 'the first frame is on the wire'); globalThis.setTimeout = (f, ms, ...a) => { if (ms <= 37.5 && !Number.isInteger(ms)) waits.push(ms); return was(f, ms, ...a); };
+    const p1 = S.R.say(S.g, A, '@beta the first order'); await until(() => sent === 1, 'the first frame is on the wire'); globalThis.setTimeout = (f, ms, ...a) => { if (/\bat behind \(/.test(new Error().stack)) waits.push(ms); return was(f, ms, ...a); };
     try {
-      S.R.c.now += 31_000; await S.R.say(S.g, C, '@beta the second order'); const first = waits.length; S.R.c.now += 31_000; await S.R.say(S.g, A, '@beta an order'); const more = waits.length - first; await S.R.say(S.g, A, '@beta the reply'); const kept = S.R.owed(B).length; await S.R.advanceTo(S.R.c.now + 31_000);
+      S.R.c.now += 31_000; await S.R.say(S.g, C, '@beta the second order'); const first = waits.length; globalThis.setTimeout(() => { }, 12.5); S.R.c.now += 31_000;   // (that timer is somebody else's: not counted)
+      await S.R.say(S.g, A, '@beta an order'); const more = waits.length - first; await S.R.say(S.g, A, '@beta the reply'); const kept = S.R.owed(B).length; await S.R.advanceTo(S.R.c.now + 31_000);
       return { more, kept, left: S.R.owed(B).length, posts: S.of(B).map(has).join(' / ') };
     } finally { globalThis.setTimeout = was; slow.open(); await p1; S.R.close(); }
   };
