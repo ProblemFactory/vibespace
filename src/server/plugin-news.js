@@ -11,17 +11,20 @@
  *     here is followed by ONE read of that package (staged, judged, thrown away): the person is told a version, never a commit.
  *   A LOOK THAT FAILS is written on that plugin and said on its row, nowhere else; what an earlier look found stays. For a LOCKED VAULT alone
  *     (every start locks it) the look runs again when the vault opens: once, a few minutes later, those plugins one after another.
+ *   «FOR YOU» hears of a new version ONCE (`told`; src/server/plugin-for-you.js), and of its end. Other content under the same number, a version
+ *     that needs a newer VibeSpace, a look that failed: the row alone. A person who closed the item is not asked again about that version.
  *   THE RECORD is `news` of data/plugin-registry.json (the loader's store, its hold and its writer): {nextAt, at, by: {id: {at, code, why, have,
- *     found, skip}}}. It holds no word of the package but its version: the notes are read when the dialog opens. `have` is the package the
+ *     found, skip, told}}}. It holds no word of the package but its version: the notes are read when the dialog opens. `have` is the package the
  *     look compared with: once another one is installed, what was found is nothing.
  */
 const N = require('../plugin-news.js');
+const { releaseOrder } = require('../cli-copies.js');   // semver's order (PURE)
 
 const START_MS = 12 * 60e3, START_SPAN = 8 * 60e3;   // the first look after a start
 const VAULT_MS = 2 * 60e3, VAULT_SPAN = 3 * 60e3;    // …and after the vault opened
 const LOCKED = 'vault-locked';
 
-function create({ news, save, held = () => false, ids, installed, asks, on = () => true, changed = () => { }, log = console, now = Date.now, rand = Math.random,
+function create({ news, save, held = () => false, ids, installed, asks, on = () => true, changed = () => { }, items = null, hostTooOld = () => false, log = console, now = Date.now, rand = Math.random,
   setTimer = (fn, ms) => { const t = setTimeout(fn, ms); t.unref?.(); return t; }, clearTimer = clearTimeout } = {}) {
   let running = null, timer = null, vaultTimer = null, stopped = false;
   const entry = (id) => { const by = news().by; return Object.prototype.hasOwnProperty.call(by, id) ? by[id] : null; };
@@ -47,12 +50,19 @@ function create({ news, save, held = () => false, ids, installed, asks, on = () 
   }
   async function lookAt(id) {
     const have = haveOf(id); if (!have || !N.lookOf(have.inst, have).ask) return null;
-    const was = entry(id), kept = was && was.have === have.id ? was.found || null : null, base = { have: have.id, ...(was && was.skip ? { skip: was.skip } : {}) };
+    const was = entry(id), kept = was && was.have === have.id ? was.found || null : null, base = { have: have.id, ...(was && was.skip ? { skip: was.skip } : {}), ...(was && was.told ? { told: was.told } : {}) };
     let next;
     try { next = { ...base, at: now(), found: await ask(have, was) }; }
     catch (e) { next = { ...base, at: now(), code: e && e.whyCode === LOCKED ? LOCKED : String((e && e.code) || 'failed').slice(0, 60), why: String((e && e.message) || e).slice(0, 300), found: kept }; }
     const still = haveOf(id); if (stopped || held() || !still || still.id !== have.id) return null;   // installed anew or removed meanwhile: this answer is about another package
-    news().by[id] = next; return next;
+    news().by[id] = next; settle(id); return next;
+  }
+  /** «For you» beside the row: a version not told yet is said, once; where the row says no new version any more, its item goes */
+  function settle(id) {
+    if (!items) return;
+    const e = entry(id), r = rowOf(id); if (!r || r.state !== 'new') { items.end(id); return; }
+    if (e.told && !(releaseOrder(r.version, e.told) > 0)) return;
+    const have = haveOf(id); if (items.say(id, { name: have.name, version: r.version, have: have.version, key: r.key })) e.told = r.version;
   }
   /** one look over `which`; one at a time. `daily` = it counts as the day's look */
   function look(which = null, { daily = true } = {}) {
@@ -101,7 +111,7 @@ function create({ news, save, held = () => false, ids, installed, asks, on = () 
 
   // ── what a page is told ──
   /** of one plugin: {state: 'new' | 'same' | 'needs' | 'skipped' | 'cluster' | null, version, needs, key, at, code, why} */
-  function rowOf(id, hostTooOld = () => false) {
+  function rowOf(id) {
     const have = haveOf(id); if (!have) return null;
     const none = N.lookOf(have.inst, have).none; if (none) return { state: none === 'cluster' ? 'cluster' : null, none };
     const e = entry(id); if (!e || e.have !== have.id) return { state: null };
@@ -115,11 +125,11 @@ function create({ news, save, held = () => false, ids, installed, asks, on = () 
     const e = entry(id), was = e && e.skip; if (!e || (key != null && !(e.found && e.found.key === key))) return 'gone';
     if (key == null) delete e.skip; else e.skip = { version: e.found.version, id: e.found.id };
     if (!save()) { if (was) e.skip = was; else delete e.skip; return 'unsaved'; }
-    changed(); return 'ok';
+    settle(id); changed(); return 'ok';
   }
-  const forget = (id) => { delete news().by[id]; };
+  const forget = (id) => { delete news().by[id]; items?.end(id); };
   function stop() { stopped = true; if (timer) clearTimer(timer); if (vaultTimer) clearTimer(vaultTimer); timer = vaultTimer = null; }
-  return { look, opened, start, stop, vaultOpened, rowOf, head, skip, forget, LOCKED };
+  return { look, opened, start, stop, vaultOpened, rowOf, head, skip, settle, forget, LOCKED };
 }
 
 module.exports = { create, START_MS, VAULT_MS, LOCKED };

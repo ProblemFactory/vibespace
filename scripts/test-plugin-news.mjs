@@ -3,7 +3,8 @@
 //   A. what counts as new, for each source (PURE src/plugin-news.js)
 //   B. the look over real plugins: a real git repository, a release list, a folder, a file; what it asks and what it does not; what the row then says
 //   C. when it looks: the drawn hour kept over restarts, a page that opens, the switch, a press during a look, a locked vault that opens
-//   D. a look that fails, «skip this version», another package meanwhile, who may ask
+//   D. a look that fails, «skip this version», another package meanwhile
+//   E. «For you»: a version is said once, and goes when it is over; the two presses; who may ask
 // FAST, in process: the real loader and installer over a scratch root; git is the machine's own over a repository of this suite, GitHub a table in this
 // process (src/safe-fetch.js, the one door the installer asks it through); the look's clock, its timers and its dice are the suite's.
 // Run: node scripts/test-plugin-news.mjs
@@ -87,11 +88,11 @@ const asked = () => { const l = fs.existsSync(ASKED) ? fs.readFileSync(ASKED, 'u
 
 let worlds = 0; const ends = [];
 /** one instance; `T` = its clock and its timers. `make` = the loader or a copy; a second life over the same folder: `dir` */
-const world = async (make = create, { dir = path.join(root, 'w' + (++worlds)), on = true, install = [], vault = null } = {}) => {
+const world = async (make = create, { dir = path.join(root, 'w' + (++worlds)), on = true, install = [], vault = null, app = null, items = null } = {}) => {
   const T = { now: 1.8e12, timers: [], on, seen: [] };
   const clock = { now: () => T.now, rand: () => 0.5, setTimer: (fn, ms) => { const t = { fn, at: T.now + ms }; T.timers.push(t); return t; }, clearTimer: (t) => { T.timers = T.timers.filter((x) => x !== t); } };
   const store = vault && { resolveIntegration: () => (vault.locked ? { source: 'none', whyCode: 'vault-locked', values: {} } : { source: 'user', values: { host: 'git.example.test', username: 'x', token: 'fixture' } }) };
-  const L = make({ rootDir: dir, app: null, hostVersion: '2.369.463', log: quiet, gitBin: GIT, broadcast: (m) => T.seen.push(m), lookForUpdates: () => T.on, newsClock: clock, integrations: () => store });
+  const L = make({ rootDir: dir, app, newsItems: items, hostVersion: '2.369.463', log: quiet, gitBin: GIT, broadcast: (m) => T.seen.push(m), lookForUpdates: () => T.on, newsClock: clock, integrations: () => store });
   ends.push(() => L.shutdown());
   for (const s of install) await L.install(s);
   const row = (id) => { const p = L.list().find((x) => x.id === id); return p ? p.news : null; };
@@ -187,6 +188,36 @@ console.log('D. a look that fails, a version that is skipped, another package me
   gh.list = gh.list.filter((l) => l.tag_name !== 'v1.2.0'); const late = await race(create); gh.list = gh.list.filter((l) => l.tag_name !== 'v1.2.0'); const red = await race(copyOf('writes-it-anyway', ["|| !still || still.id !== have.id) return null;", ') return null;']));
   ok(late === null && !!red, 'D installed anew while the look was under way: nothing is written of the old one (RED CONTROL: it is)', { late, red });
   await w.L.uninstall('acme.kit'); ok(!('acme.kit' in w.stored().by), 'D removed: nothing is kept of it', Object.keys(w.stored().by));
+}
+
+console.log('E. what «For you» hears, and who may ask');
+{
+  const { UserTodoManager } = require(path.join(REPO, 'src/user-todos.js')), FY = require(path.join(REPO, 'src/server/plugin-for-you.js')), FA = require(path.join(REPO, 'src/foryou-actions.js'));
+  const tray = (n) => { const u = new UserTodoManager({ dataDir: path.join(root, 'tray' + n), onChange: () => { }, expirySweepMs: 0 }); ends.push(() => u.stop()); return u; };
+  const all = (u) => u.forSession(['plugins']).filter((i) => i.action && i.action.type === 'plugin-news'), open = (u) => all(u).filter((i) => i.status === 'open').map((i) => i.text);
+  const u = tray(1), routes = {}, app = { locals: {}, get() { }, all() { }, delete() { }, post(p, ...h) { routes[p] = h[h.length - 1]; } };
+  gh.list = [vsp('acme.notes', '4.0.0')]; push('4.0.0'); const w = await world(create, { install: [KIT, NOTES], app, items: FY.create({ getUserTodos: () => u }) });
+  await w.look(); const none = open(u).length; push('4.1.0', { label: 'Kit' }); await w.look(); const first = open(u); await w.look(); await w.look(); const again = all(u).length;
+  ok(none === 0 && same(first, ['The plugin “acme.kit” has a new version: 4.1.0']) && again === 1, 'E a new version is said once, however often it is looked for; nothing new is not said', { none, first, again });
+  const it = all(u)[0]; u.setStatus(it.id, 'dismissed', 'user'); await w.look(); const closed = open(u).length; push('4.2.0'); await w.look(); const next = open(u);
+  ok(closed === 0 && same(next, ['The plugin “acme.kit” has a new version: 4.2.0']), 'E closed by the person: not said again for that version; the next one is', { closed, next });
+  await w.L.update('acme.kit'); const updated = open(u).length; push('4.3.0'); await w.look(); const third = open(u).length; w.L.news.skip('acme.kit', w.row('acme.kit').key); const skipped = open(u).length;
+  push('4.4.0'); await w.look(); const fourth = open(u).length; await w.L.uninstall('acme.kit');
+  ok(updated === 0 && third === 1 && skipped === 0 && fourth === 1 && open(u).length === 0, 'E updated, skipped, removed: its item goes by itself', { updated, third, skipped, fourth, removed: open(u) });
+  await w.L.install({ source: 'git', value: URL_, ref: 'main' }); push('4.4.0', { description: 'only words' }); await w.look(); const quiet_ = open(u).length; push('5.0.0', { engines: { vibespace: '9.0.0' } }); await w.look(); const needs = open(u).length; fs.writeFileSync(DOOR, 'fatal: unable to access\n'); await w.look(); fs.rmSync(DOOR);
+  ok(quiet_ === 0 && needs === 0 && open(u).length === 0 && w.row('acme.kit').code === 'plugin_git_failed', 'E other content under the same number, one for a newer VibeSpace, a look that failed: the row alone says it', { quiet_, needs, row: w.row('acme.kit') });
+  const heldU = { isHeldUnread: () => heldU.on, on: true, whenRead: (fn) => { heldU.then = fn; }, forSession: () => [], add: () => ({ id: 'x' }) }, H = FY.create({ getUserTodos: () => heldU });
+  const v = { name: 'Kit', version: '1.0.1', have: '1.0.0', key: 'k' }, refused = H.say('acme.kit', v); heldU.on = false;
+  ok(refused === false && H.say('acme.kit', v) === true && FY.create({ getUserTodos: () => { throw new Error('none'); } }).say('acme.kit', v) === false, 'E a tray that cannot be read: not counted as said, so the next look says it', { refused });
+  ok(same(FA.buttonsOf('plugin-news').map((b) => b.answer), ['see', 'skip']) && it.action.pluginId === 'acme.kit' && !!it.i18n, 'E its two presses are declared, and its words are the page\'s to translate', it);
+
+  // WHO MAY ASK
+  const press = (p, headers, body = {}, params = {}) => { const out = { status: 200 }; const res = { status(s) { out.status = s; return res; }, json(b) { out.body = b; return res; } }; routes[p]({ headers, body, params, socket: {} }, res); return out; };
+  const PAGE = { host: 'hub.example.test', origin: 'http://hub.example.test', 'sec-fetch-site': 'same-origin' }, LOOK = '/api/plugins/look', SKIP = '/api/plugins/manifests/:id/skip'; await w.settled(); asked();
+  const bearer = press(LOOK, { ...PAGE, authorization: 'Bearer vsst_fixture' }), other = press(LOOK, { ...PAGE, origin: 'http://other.example.test', 'sec-fetch-site': 'cross-site' }), bare_ = press(SKIP, { host: 'hub.example.test' }, { key: 'x' }, { id: 'acme.kit' }); await w.settled(); const quietGit = asked();
+  const mine = press(LOOK, PAGE); await w.settled(); const did = asked(), old = press(SKIP, PAGE, { key: 'no such' }, { id: 'acme.kit' });
+  ok([bearer, other, bare_].every((r) => r.status === 403 && r.body.code === 'human_only') && quietGit === '', 'E an agent\'s bearer, another site, a call from no page: refused, and nothing is asked', { bearer, other, bare_, quietGit });
+  ok(mine.status === 200 && mine.body.look.looking === true && /ls-remote/.test(did) && old.status === 409 && old.body.code === 'news_moved_on', 'E a person\'s page: answered at once that it looks; a skip of something that is not there is refused by name', { mine: mine.body, did, old });
 }
 
 for (const f of ends) { try { f(); } catch { } }

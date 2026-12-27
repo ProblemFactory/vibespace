@@ -60,6 +60,7 @@ import { PROPOSABLE, isSettingChange } from '../ask-setting.js';
 import { clockOf } from './page-time.js'; // lane ui-language: THE one formatter of a time a person reads — the agent's reply says the owner's clock through it (lane setting-doors pick 2) // PURE (CJS, lane setting-doors pick 2): a held row's default (a hold's `before` null)
 import { askOptions } from '../ask-options.js'; // PURE (lane foryou-honest): an ask's chips — the explicit options, else its detail's «A …；B …» / «是 / 否» parsed
 import { windowRowOf } from './resume-pacer.js'; // row B-8c35: the window that a conversation runs in
+import { answerPluginNews } from './plugin-news-ui.js'; // row B-44c1: a plugin's new version — See what changed… / Skip this version
 import { oneAfterAnother } from '../pool-terminal-move.js'; // B-ca30 (主开发 r13588 small 2): a press's handed restarts, one after another
 
 /** The badge's tiers — ONE spelling shared by the taskbar / nav button, the
@@ -685,6 +686,7 @@ export function inboxModel(app) {
         if (r && r.ok) { if (pressSaid.delete(rec.id)) emit('todos', todos); return true; }   // the try runs: its end re-words the item, or it goes
         pressSaid.set(rec.id, { code: (r && typeof r.code === 'string' && r.code) || 'failed', sig: wordsSig(byId(rec.id) || rec) }); emit('todos', todos); return false;
       }
+      if (btn && btn.door === 'plugin-news') return answerPluginNews(app, rec.action, answer);   // row B-44c1: See what changed… / Skip this version
       if (btn && btn.door === 'terminal-move') return (await openTerminalMoveDialog(app, rec)) === 'moved';   // B-ca30 unit 2: Move now… (the confirm says first; the pressing page restarts it)
       if (btn && btn.door === 'connect') return !!(await app.openChannelConnect(String(rec.action.kind || ''), { flowId: typeof rec.action.flowId === 'string' ? rec.action.flowId : null }));   // B-8edd: the Connect dialog on the item's type, showing ITS sign-in
     }

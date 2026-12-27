@@ -42,6 +42,7 @@
 import { registerWindowType, svgIcon16 } from './window-types.js';
 import { registerCommand, registerMenuItem, registerKeybinding, runCommand } from './contributions.js';
 import { fetchJson, showToast, createModalShell } from './utils.js';
+import { drawNewsDot } from './plugin-news-ui.js';   // row B-44c1
 let pluginDialogSeq = 0;   // lane dialog-yield r3: a plugin dialog with no id of its own is its own form
 import { registerPluginSettings, unregisterPluginSettings, pluginSettingPath } from './settings-schema.js';
 import { t } from './i18n.js';
@@ -83,6 +84,7 @@ export class PluginClient {
     // a plugin theme that leaves by it stays the person's stored choice, pending, and comes back when the plugin is on again
     const keepChoice = !!(meta && meta.torn);
     this.manifests = Array.isArray(list) ? list : [];
+    drawNewsDot(this.app);   // row B-44c1: the dot that leads to the list
     const run = async () => {
       for (const w of this.contributedWindows()) this._register(w);
       const live = new Set();

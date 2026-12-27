@@ -1,0 +1,74 @@
+// A PLUGIN SAYS THAT IT HAS A NEW VERSION, on the page (row B-44c1, 主开发 r18549 / r18553): what its row says, the head of the list with «Look now»,
+// the dot that leads there, the For-you item's two presses. What is new is the hub's word (`news` of each row, src/server/plugin-news.js); nothing here
+// judges a version. The words are the page's own; of the plugin only its name and its version are drawn.
+import { fetchJson, showToast, heldWordsOf } from './utils.js';
+import { t } from './i18n.js';
+import { ago, stampAt } from './page-time.js';
+
+const JSON_HDR = { 'Content-Type': 'application/json' };
+/** why a look failed, in the reader's words, by the hub's code; one it has no word for: the general one, the hub's own sentence on hover */
+function failWords(p) {
+  const n = p.news, stored = !!(p.install && p.install.credential);
+  switch (n.code) {
+    case 'vault-locked': return t('the vault is locked; VibeSpace looks again once it is open');
+    case 'plugin_git_auth': return stored ? t('the host did not accept the saved credential') : t('the host lets nobody in without a credential');
+    case 'plugin_git_credential': return t('the saved Plugin Git credential cannot be used');
+    case 'plugin_git_hostkey': return t('the host showed another key than the saved one');
+    case 'plugin_git_timeout': return t('the host did not answer in time');
+    case 'plugin_git_ref_missing': return t('what it was installed from is not there any more');
+    default: return t('its source gave no usable answer');
+  }
+}
+/** the line under a plugin's name → {text, tone: 'new' | 'warn' | '', title} | null (nothing to say) */
+export function newsLine(p) {
+  const n = p && p.news; if (!n) return null;
+  const at = n.version ? { version: n.version, have: p.version || '?', needs: n.needs || '' } : null;
+  if (n.state === 'new') return { text: t('New version {version}, you have {have}', at), tone: 'new', title: '' };
+  if (n.state === 'same') return { text: t('New content, still {version}', at), tone: 'new', title: '' };
+  if (n.code) return { text: t('Could not look for a new version: {why} ({when})', { why: failWords(p), when: stampAt(n.at, { words: true }) }), tone: 'warn', title: n.why || '' };
+  if (n.state === 'needs') return { text: t('Version {version} needs VibeSpace {needs} or later', at), tone: '', title: '' };
+  if (n.state === 'skipped') return { text: t('{version} is skipped; you will hear of a higher one', at), tone: '', title: '' };
+  if (n.state === 'cluster') return { text: t('Updated by the cluster, not offered here'), tone: '', title: '' };
+  return null;
+}
+/** «Update…» stands in the open on the row, and only then */
+export const updateInTheOpen = (p) => !!(p && p.news && (p.news.state === 'new' || p.news.state === 'same'));
+
+/** The head's readout and its press: «Looked for new versions 2 hours ago · Look now». `look` = {at, looking, on} of the list's answer */
+export function newsHead(look) {
+  const el = document.createElement('span'); el.className = 'plugin-cfg-hint plugin-news-head';
+  if (!look) return el;
+  const said = document.createElement('span');
+  said.textContent = look.looking ? t('Looking for new versions…') : look.at ? t('Looked for new versions {ago}', { ago: ago(look.at) }) : t('Not looked for new versions yet');
+  const press = document.createElement('button'); press.type = 'button'; press.className = 'plugin-news-check'; press.textContent = t('Look now'); press.disabled = !!look.looking;
+  press.onclick = async () => { press.disabled = true; const r = await askLook(); if (r?.error) { press.disabled = false; showToast(heldWordsOf(r) || r.error, { type: 'error' }); } };   // (its end comes with the list's push)
+  el.append(said, press); return el;
+}
+/** ask the hub to look; `open` = the list opened: only when its last look is over an hour old */
+export const askLook = (why = null) => fetchJson('/api/plugins/look', { method: 'POST', headers: JSON_HDR, body: JSON.stringify(why ? { why } : {}) });
+
+/** the presses of its For-you item (src/foryou-actions.js `plugin-news`) → true when the item is over */
+export async function answerPluginNews(app, action, answer) {
+  const id = String((action && action.pluginId) || '');
+  if (answer !== 'skip') { app.openPluginUpdate?.(id); return false; }   // it stays until the plugin is updated
+  const r = await fetchJson(`/api/plugins/manifests/${encodeURIComponent(id)}/skip`, { method: 'POST', headers: JSON_HDR, body: JSON.stringify({ key: String(action.key || '') }) });
+  if (r?.ok) return true;
+  showToast(heldWordsOf(r) || (r?.code === 'news_moved_on' ? t('Something else was found since. Look at the plugin’s row.') : r?.code === 'write_failed' ? t('The plugin list could not be saved on the server — nothing changed. Try again in a minute.') : r?.error || t('The answer was not taken')), { type: 'error' });
+  return false;
+}
+
+/** THE DOT that leads to the list: the settings button, «Tools», «Plugins…» (src/lib/gear-menu.js asks `anyNew`). No count, no popup */
+export const anyNew = (app) => (app?.pluginClient?.manifests || []).some((p) => p && p.news && p.news.state === 'new');
+export function drawNewsDot(app) {
+  const on = anyNew(app);
+  for (const id of ['btn-global-settings', 'mobile-nav-gear']) {
+    const b = document.getElementById(id); if (!b) continue;
+    b.classList.toggle('plugin-news', on);
+    if (on) b.setAttribute('aria-description', t('A plugin has a new version')); else b.removeAttribute('aria-description');
+  }
+}
+/** the same dot on a row of the menu */
+export function dotOnRow(el, app) {
+  if (!anyNew(app)) return;
+  const d = document.createElement('span'); d.className = 'plugin-news-dot'; d.setAttribute('role', 'img'); d.setAttribute('aria-label', t('A plugin has a new version')); el.append(d);
+}

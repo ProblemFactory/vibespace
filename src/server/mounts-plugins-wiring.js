@@ -1331,6 +1331,7 @@ const pluginLoader = require('./plugin-loader.js').create({
   rootDir, app, hostVersion, agentEnv, log: console, instanceUrl,
   integrations: () => integrations, fleetEngine: fleetEngineFact, fleetStatus: () => (engineDistribution ? engineDistribution.fleetView() : null),
   lookForUpdates: () => !(typeof persistenceRouter.settingsHeld === 'function' && persistenceRouter.settingsHeld()) && serverSetting('plugins.lookForUpdates') !== false,   // row B-44c1: settings nobody can read start no look
+  newsItems: require('./plugin-for-you.js').create({ getUserTodos: () => userTodos, count: () => pluginLoader.list().length, log: (l) => console.warn(l) }),
   broadcast: (m) => { bcastAll(m); if (m && m.type === 'plugins-manifests-updated') { try { browserKeeper?.noteEngines(); } catch { /* the keeper is not there yet */ } } },   // row B-e523: an engine's plugin turned on or off is told on every conversation's row
   telemetry: (ev) => { try { getTelemetry?.()?.record(ev); } catch { } },
   agentAuth: (req) => {

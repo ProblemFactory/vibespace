@@ -13,6 +13,7 @@ import { renderVoiceSheet } from './voice-plugin-card.js'; // the Voice row's �
 import { pluginCategoryOf } from './settings-schema.js';
 import { decisionLineOf, paintDecisionLine, liveDecisionLine } from './decision-readout.js'; // lane decision-spend-readout: the judge's money as the row's second line
 import { pluginGitCredOf } from '../plugin-cred-state.js'; // hotfix 2.369.368: the ONE reader of /api/integrations/plugin-git's answer shape ({ integration: view })
+import { newsLine, newsHead, updateInTheOpen, askLook } from './plugin-news-ui.js'; // row B-44c1: a plugin says that it has a new version
 import { fleetPluginWords } from './browser-build-model.js'; // lane fleet-plugin-catalog: the cluster's plugin — its row fact + the panel's fleet line
 /** what ran before had been ended for a start that then failed, or was not made, and runs again (r16499, r16551) */
 const broughtBack = (x) => (x.back ? ' ' + t('Tailscale had been ended for this and was started again as it ran before: connections that were open dropped.') : '');
@@ -166,14 +167,14 @@ function serveRecordWords(p) {
   if (p.parkedKind === 'torn-start') return t('The new serve ended before it answered. The serve from before the damaged record may still be running: stop it by hand, then turn the switch on again.');
   return '';
 }
-function pluginRow({ id, label, description, tone, chip, chipTitle, onChip, sw, install, gear, fact = null, installed = false, idTip = '' }) {
+function pluginRow({ id, label, description, tone, chip, chipTitle, onChip, sw, install, gear, open = null, fact = null, installed = false, idTip = '' }) {
   // lane ui-phone-and-fit M2: THE RAIL ROW (rail-row.js) — dot · the name (+ its description, + a readout) · the controls
   // (the status chip — the plugin's entry when it is a button, so it never folds and is never cut —, the switch, [install], ⚙)
   const c = document.createElement(onChip ? 'button' : 'span');
   c.className = 'plugin-chip' + (tone ? ' plugin-chip-' + tone : ''); c.textContent = chip; c.title = chipTitle ? `${chip} · ${chipTitle}` : chip;
   if (onChip) { c.onclick = onChip; c.dataset.railPrimary = '1'; }
   const dot = Object.assign(document.createElement('span'), { className: 'plugin-dot' + (tone === 'ok' ? ' ok' : tone === 'warn' ? ' warn' : tone === 'err' ? ' err' : '') });
-  const row = railRow({ className: 'plugin-row', lead: dot, name: label, nameClass: 'plugin-row-name', desc: description || '', descClass: 'plugin-row-desc', mainClass: 'plugin-row-main', main: [fact], controls: [c, sw, install, gear] });
+  const row = railRow({ className: 'plugin-row', lead: dot, name: label, nameClass: 'plugin-row-name', desc: description || '', descClass: 'plugin-row-desc', mainClass: 'plugin-row-main', main: [fact], controls: [open, c, sw, install, gear] });
   row.dataset.plugin = id;
   // B-db5d (the coordinator's law, 04:47Z): an INSTALLED row's name keeps its room — its label alone since the plain-words unit (the
   // id on hover), a label a plugin chooses and may make long — where the name and the controls do not fit on one line, the controls
@@ -234,7 +235,8 @@ export function installPluginsUI(App) {
     // after its body left the page
     offWs = this.ws?.onGlobal?.((msg) => {
       if (!body.isConnected) { offWs?.(); return; }
-      if (msg && msg.type === 'plugins-updated') { clearTimeout(redraw); redraw = setTimeout(() => { if (body.isConnected) render(); }, 150); }
+      // row B-44c1: a look for new versions ended (or began), here or on another page: the installed plugins' rows follow
+      if (msg && (msg.type === 'plugins-updated' || msg.type === 'plugins-manifests-updated')) { clearTimeout(redraw); redraw = setTimeout(() => { if (body.isConnected) render(); }, 150); }
     });
 
     const render = async () => {
@@ -447,6 +449,7 @@ export function installPluginsUI(App) {
       reload.onclick = async () => { const rr = await fetchJson('/api/plugins/manifests/reload', { method: 'POST' }); if (rr?.error) showToast(heldWordsOf(rr) || rr.error, { type: 'error' }); this.pluginClient?.refresh?.(); render(); };
       head.append(installBtn, reload);
       sec.appendChild(head);
+      if (list.some((p) => p.install)) sec.appendChild(newsHead(r?.look));   // row B-44c1
       // lane engine-distribution: the CLUSTER's plugin (fleet.json browserEngine) whose install failed — said here, by name; lane
       // fleet-plugin-catalog: + a pin that is not a commit sha, a new kernel waiting for the next browser start
       const fleetLine = r?.fleet ? fleetPluginWords(null, r.fleet, t).line : null;
@@ -511,6 +514,7 @@ export function installPluginsUI(App) {
         // update (git / path / github-release) ⇒ «Update…» first; an uploaded file or a hand-placed folder ⇒ NO Update row (never an
         // off one) — the row's fact line says how instead; then «Uninstall…» with its confirm. Each row presses its button.
         const actions = document.createElement('div'); actions.className = 'plugin-row-actions'; actions.dataset.railFold = 'always';
+        let inOpen = null;
         if (p.install && p.install.source !== 'zip') {
           const upd = document.createElement('button');
           upd.className = 'mounts-btn plugin-install plugin-update'; upd.textContent = t('Update…');
@@ -525,22 +529,26 @@ export function installPluginsUI(App) {
             showToast(rr.unchanged ? t('{id} is already up to date ({version})', { id: p.id, version }) : t('Updated {id} to {version}', { id: p.id, version }));
             this.pluginClient?.refresh?.(); render();
           };
-          actions.appendChild(upd);
+          if (updateInTheOpen(p)) { upd.classList.add('mounts-btn-primary'); inOpen = upd; } else actions.appendChild(upd);   // row B-44c1: in the open while something is new, else in the «⋯» where the owner wants it (B-db5d)
         }
         actions.appendChild(uninstall);
         // lane engine-distribution (D2): the cluster installed AND trusted it (only the id it names, only at the sha it pins)
         let fact = null;
         const fleetFact = fleetPluginWords(p, r?.fleet || null, t, (ms) => when(ms)).fact; // lane fleet-plugin-catalog: «Updated by the cluster · <old> → <new> · <when>»; r2: «waiting for your consent — its kernel is not fetched»
         if (fleetFact) { fact = document.createElement('div'); fact.className = p.trustedBy === 'fleet' ? 'plugin-row-fact plugin-fleet-trusted' : 'plugin-row-fact plugin-fleet-consent'; fact.textContent = fleetFact; }
+        else if (newsLine(p)) { const n = newsLine(p); fact = document.createElement('div'); fact.className = `plugin-row-fact plugin-news-line${n.tone ? ` is-${n.tone}` : ''}`; fact.textContent = n.text; if (n.title) fact.title = n.title; }
         else if (!p.install || p.install.source === 'zip') { fact = document.createElement('div'); fact.className = 'plugin-row-fact plugin-update-how'; fact.textContent = p.install ? t('Installed from an uploaded file — upload the new .vsp through Install plugin…') : t('Placed by hand — reinstall it through Install plugin… to make it updatable'); }
         const from = p.install && p.install.source === 'git' ? [p.install.ref ? `@${p.install.ref}` : '', p.install.sha ? p.install.sha.slice(0, 12) : ''].filter(Boolean).join(' ') : '';
         rows.appendChild(pluginRow({ id: p.id, label: p.label || p.id, idTip: p.label && p.label !== p.id ? p.id : '', description: p.description || '', tone, chip, chipTitle: [p.version, from, why].filter(Boolean).join(' · '), onChip, // lane ui-plain-words plugins-integrations-4: the name on the face, its id on hover
-          sw, install: actions, gear: this._pluginGear(p.id, p.label || p.id), fact, installed: true }));
+          open: inOpen, sw, install: actions, gear: this._pluginGear(p.id, p.label || p.id), fact, installed: true }));
       }
       parent.appendChild(sec);
     };
     await render();
+    askLook('open');   // row B-44c1: the list opened; the hub looks when its last look is over an hour old, and the rows follow by its push
   },
+  /** row B-44c1: a plugin's new version, from its For-you item: the list, where its row says it */
+  openPluginUpdate(id) { this.openPluginsDialog(); return id; },
 
   /** the row's ⚙: All Settings at the plugin's section (tree node selected; the phone shows that section alone).
    *  A plugin with no configuration has NO ⚙ (lane ui-controls-and-bugs, the walk's plugins-integrations-5 / usage-18: a

@@ -963,7 +963,7 @@ const SETTINGS_SCHEMA = {
   'plugins.lookForUpdates': {   // row B-44c1 (lane bl-accounts): read on the server at every look (src/server/plugin-news.js)
     type: 'boolean', default: true,
     label: t('Look for new versions of plugins'),
-    description: t('Once a day, and when you open the plugin list, VibeSpace asks where each plugin came from whether there is a new version. Nothing is installed by itself. OFF: it looks only when you press Check now.'),
+    description: t('Once a day, and when you open the plugin list, VibeSpace asks where each plugin came from whether there is a new version. Nothing is installed by itself. OFF: it looks only when you press Look now.'),
     category: t('Integration'), liveApply: true,
   },
   // row B-2565 «Connections» (lane bl-tests-chrome, 主开发 r6781 / r6784): the switch, OFF by default — the person's declarations of

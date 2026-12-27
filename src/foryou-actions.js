@@ -197,6 +197,13 @@ const ROWS = Object.freeze([
       Object.freeze({ answer: 'move', label: i18nKey('Move into the vault'), title: i18nKey('Seal each value as a vault entry, then delete the file'), door: 'job-secrets' }),
       Object.freeze({ answer: 'delete', label: i18nKey('Delete the file'), title: i18nKey('Delete the file and the values in it'), door: 'job-secrets' }),
     ]) },
+  // row B-44c1 (lane bl-accounts, 主开发 r18553): a plugin has a new version — one item a plugin, said once a version. «See what changed…» opens the
+  // Update dialog (the item stays until the plugin is updated), «Skip this version» ends it; its producer ends it too, once there is nothing new
+  { type: 'plugin-news', identity: 'pluginId', producer: 'src/server/plugin-for-you.js', waits: false, answer: 'buttons', card: 'row', handled: true, chat: true, kind: 'check', scope: 'group',
+    buttons: Object.freeze([
+      Object.freeze({ answer: 'see', label: i18nKey('See what changed…'), title: i18nKey('What changed, and what the new version asks for: you decide there'), door: 'plugin-news' }),
+      Object.freeze({ answer: 'skip', label: i18nKey('Skip this version'), title: i18nKey('Say nothing more of this version; a higher one is said again'), door: 'plugin-news' }),
+    ]) },
   // ── the account pool ──
   { type: 'pool-cross-provider', identity: 'askId', producer: 'src/server/usage-pool-engine.js', waits: false, answer: 'buttons', card: 'row', handled: true, chat: true, kind: 'approval', scope: 'conversation' },
   // B-4373 step 2 (主开发 r13915): a MEMBER-BOUND pool's conversation met its limit — «Move it to …?», asked each time by default: Allow once

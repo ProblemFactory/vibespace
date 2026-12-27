@@ -365,6 +365,17 @@ console.log('⑦ a plugin that can update has «Update…» in its row\'s «⋯�
   for (const [tag, to] of [['whatever-is-installed', 'if (p.installRefused && programRefusalWords(p.installRefused)) {'], ['never-drawn', 'if (false) {']]) reds.push(Object.entries(all8(await walk(anchored(now, COND, to, tag), tag))).filter(([, x]) => !x).map(([k]) => k).join());
   ok(J(reds) === J(['installed', 'said']), `⑧ RED CONTROL: drawn whatever is installed, an installed program wears an old refusal; never drawn, a person learns nothing (${J(reds)})`);
   W.builtin = [];
+
+  console.log('⑨ row B-44c1: a plugin that has a new version says so on its own row, with «Update…» in the open; every other row as it was');
+  const news = async (o, src = now, tag = 'news') => { ROWS.forEach((r) => { r.news = o[r.id] || null; }); W.calls.length = 0; const x = await walk(src, tag); const looks = W.calls.filter(([u]) => u === '/api/plugins/look').length; ROWS.forEach((r) => { delete r.news; }); return { ...x.rows, looks }; };
+  const N9 = { 'kit.git': { state: 'new', version: '0.1.6', at: 1 }, 'kit.path': { state: 'same', version: '0.1.5', at: 1 }, 'kit.release': { state: 'skipped', version: '0.2.0', at: 1 } };
+  const n9 = await news(N9), open9 = (r) => r.buttons.includes('Update…') && J(r.menu) === J(['Uninstall…']), shut9 = (r) => !r.inline && J(r.menu) === J(['Update…', 'Uninstall…']);
+  ok(n9['kit.git'].fact === 'New version 0.1.6, you have 0.1.5' && open9(n9['kit.git']) && n9['kit.path'].fact === 'New content, still 0.1.5' && open9(n9['kit.path']), `⑨ something new: the row says it, «Update…» stands in the open and not in the «⋯» (${J([n9['kit.git'], n9['kit.path']])})`);
+  ok(n9['kit.release'].fact === '0.2.0 is skipped; you will hear of a higher one' && shut9(n9['kit.release']) && n9['kit.zip'].fact === ZIP_WORDS && n9['kit.hand'].fact === HAND_WORDS, `⑨ a skipped version is said quietly, «Update…» back in the «⋯»; an uploaded file and a hand-placed folder say what they said (${J(n9['kit.release'])})`);
+  const f9 = await news({ 'kit.git': { state: null, code: 'vault-locked', at: 1 }, 'kit.path': { state: null, code: 'E_ODD', why: 'an odd answer', at: 1 }, 'kit.release': { state: 'needs', version: '2.0.0', needs: '9.0.0', at: 1 } }, now, 'news-fail');
+  ok(/^Could not look for a new version: the vault is locked; VibeSpace looks again once it is open \(/.test(f9['kit.git'].fact) && /^Could not look for a new version: its source gave no usable answer \(/.test(f9['kit.path'].fact) && f9['kit.release'].fact === 'Version 2.0.0 needs VibeSpace 9.0.0 or later' && shut9(f9['kit.release']), `⑨ a look that failed says why, in the page's words; a version for a newer VibeSpace has no press (${J([f9['kit.git'].fact, f9['kit.path'].fact, f9['kit.release'].fact])})`);
+  const r9 = await news(N9, anchored(now, 'if (updateInTheOpen(p)) {', 'if (false) {', 'news-hidden'), 'news-hidden'), q9 = await news(N9, anchored(now, "    askLook('open');", '', 'news-unasked'), 'news-unasked');
+  ok(!open9(r9['kit.git']) && n9.looks > 0 && q9.looks === 0, `⑨ RED CONTROLS: the press left in the «⋯», nobody sees it; the list that opens asks the hub to look (${n9.looks}, without the line ${q9.looks})`);
 }
 
 console.log(`\n${fail ? fail + ' FAILED' : 'ALL PASS'} (${pass} passed)`);

@@ -55,6 +55,7 @@ import { registerMenuItem, menuItems } from './contributions.js';
 import { escHtml, fetchJson, uiScale } from './utils.js';
 import { t, getLangPref, setLang } from './i18n.js';
 import { PLUGIN_ICON } from './plugin-client.js';
+import { dotOnRow } from './plugin-news-ui.js';   // row B-44c1
 import { buildAppearancePanel, appearanceCaption } from './appearance-panel.js';
 
 /** Hover-intent delay before a head's flyout opens / another swaps in (ms). */
@@ -119,11 +120,11 @@ export function registerGearMenu() {
   // the settings window is a primary destination, not an appearance preference.
   registerMenuItem({ menu: M, id: 'all-settings', group: '1_admin', order: 15, icon: I.cog, label: () => t('All Settings...'), run: (c) => c.app._settingsUI.open() });
   // ── Tools ▸ ──
-  registerMenuItem({ menu: M, id: 'tools', submenu: true, group: '1_admin', order: 20, icon: I.wrench, label: () => t('Tools') });
+  registerMenuItem({ menu: M, id: 'tools', submenu: true, group: '1_admin', order: 20, icon: I.wrench, label: () => t('Tools'), decorate: (el, c) => dotOnRow(el, c.app) });
   registerMenuItem({ menu: M, parent: 'tools', order: 10, icon: I.chart, label: () => t('Usage…'), run: (c) => c.app.openUsage() });
   registerMenuItem({ menu: M, parent: 'tools', order: 20, icon: I.chart, label: () => t('Background Work…'), run: (c) => c.app.openJobs() });
   // (order 30 = Desktop apps…, registered by desktop-app-launcher.js with parent:'tools')
-  registerMenuItem({ menu: M, parent: 'tools', order: 40, icon: I.puzzle, label: () => t('Plugins…'), run: (c) => c.app.openPluginsDialog() });
+  registerMenuItem({ menu: M, parent: 'tools', order: 40, icon: I.puzzle, label: () => t('Plugins…'), run: (c) => c.app.openPluginsDialog(), decorate: (el, c) => dotOnRow(el, c.app) });   // row B-44c1: the dot, while a plugin has a new version
   // Plugin-contributed windows (Ph2): one row per enabled iframe window,
   // spliced in dynamically under Tools — an empty list leaves no rule behind
   registerMenuItem({ menu: M, parent: 'tools', order: 50, separator: true });
@@ -302,6 +303,7 @@ export function buildGearMenu(app, pop) {
     el.dataset.id = it.id;
     el.dataset.level = String(level);
     el.innerHTML = `<span class="gs-menu-icon">${it.icon || GEAR_ICONS.pulse}</span><span class="gs-menu-label">${escHtml(it.label)}</span>`;
+    if (typeof it.decorate === 'function') it.decorate(el, ctx);
     // the caption is LIVE (verifier r2): a change made inside the head's own
     // members / panel (A+, UI scale +, the theme select) re-evaluates it as
     // the event bubbles out of `sub` — before, the head kept its build-time

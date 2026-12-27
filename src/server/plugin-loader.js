@@ -138,7 +138,7 @@ function classifyExit(tail, code, signal) {
 }
 
 function create({ rootDir, app, broadcast = () => {}, agentEnv = () => ({ ...process.env }), agentAuth = () => null, log = console, hostVersion = null, binDir = null, autoStart = true, instanceUrl = null, telemetry = null,
-  integrations = () => null, fleetEngine = () => null, fleetStatus = () => null, gitBin = 'git', gitTimeoutMs = undefined, lookForUpdates = () => true, newsClock = {} } = {}) { // lane engine-distribution: the git credential's store, the fleet's engine fact (D2), the boot job's outcome
+  integrations = () => null, fleetEngine = () => null, fleetStatus = () => null, gitBin = 'git', gitTimeoutMs = undefined, lookForUpdates = () => true, newsItems = null, newsClock = {} } = {}) { // lane engine-distribution: the git credential's store, the fleet's engine fact (D2), the boot job's outcome
   const pluginsDir = path.join(rootDir, 'data', 'plugins');
   const stateDir = path.join(rootDir, 'data', 'plugins-state');
   const registryFile = path.join(rootDir, 'data', 'plugin-registry.json');
@@ -205,8 +205,8 @@ function create({ rootDir, app, broadcast = () => {}, agentEnv = () => ({ ...pro
   const isTrusted = (rec) => { if (hold.held()) return false; const t = registry.trust[rec.id]; return !!(t && t.trusted && rec.manifest && t.capabilitiesHash === hashOf(rec) && (t.by !== 'fleet' || fleetTrustHolds(rec.id, t))); };
 
   // row B-44c1: which of them have a new version. Asked by itself once a day, by a page that opens the list, by a press; said on the row (`news`)
-  const news = require('./plugin-news.js').create({ news: () => registry.news, save: () => saveRegistry(), held: () => !!hold.held(), asks: installer.asks, on: () => !!lookForUpdates(), changed: () => notify(), log, ...newsClock,
-    ids: () => [...plugins.keys()], installed: (id) => { const r = plugins.get(id), f = fleetNamed(); return r && r.manifest ? { inst: registry.installs[id] || null, version: r.manifest.version, cluster: !!f && f.plugin === id } : null; } });
+  const news = require('./plugin-news.js').create({ news: () => registry.news, save: () => saveRegistry(), held: () => !!hold.held(), asks: installer.asks, on: () => !!lookForUpdates(), changed: () => notify(), items: newsItems, hostTooOld: (v) => !!hostVersion && compareVersions(hostVersion, v) < 0, log, ...newsClock,
+    ids: () => [...plugins.keys()], installed: (id) => { const r = plugins.get(id), f = fleetNamed(); return r && r.manifest ? { inst: registry.installs[id] || null, version: r.manifest.version, name: r.manifest.label || id, cluster: !!f && f.plugin === id } : null; } });
 
   // ── discovery ──
   function discover() {
@@ -420,7 +420,7 @@ fetch(api + '/api/agent/plugin-tool/${rec.id}/${t.name}', { method: 'POST', head
         trustedBy: isTrusted(r) ? (registry.trust[r.id].by === 'fleet' ? 'fleet' : 'user') : null, // lane engine-distribution (D2): «Installed and trusted by the cluster»
         install: inst ? { source: inst.source, value: inst.value, installedAt: inst.installedAt, updatedAt: inst.updatedAt || null, ref: inst.ref || null, sha: inst.sha || null, credential: inst.credential || null, by: inst.by || 'user', prevSha: inst.prevSha || null } : null, // lane fleet-plugin-catalog: prevSha = the cluster's previous pin
         enabled: hold.held() ? null : !!r.enabled, valid: !!m, errors: r.errors || [], warnings: r.warnings || [], notice: r.notice || null, ...(hold.held() ? { held: true } : {}), // r3305 (a): held ⇒ «on» / «trusted» are unknown, never «off»
-        state: m?.server ? r.state : (r.enabled ? 'running' : 'stopped'), lastError: r.lastError || null, news: news.rowOf(r.id, (v) => !!hostVersion && compareVersions(hostVersion, v) < 0),
+        state: m?.server ? r.state : (r.enabled ? 'running' : 'stopped'), lastError: r.lastError || null, news: news.rowOf(r.id),
       };
     });
   }
@@ -504,7 +504,7 @@ fetch(api + '/api/agent/plugin-tool/${rec.id}/${t.name}', { method: 'POST', head
     const rec = plugins.get(r.id);
     if (rec && reconsent && !fleetTrust) { rec.notice = 'a different package under the same id — review what it asks for and enable it again'; log.warn?.(`[plugins] ${r.id}: ${rec.notice}`); tele('plugin-replaced-untrusted', r.id); }
     if (rec?.enabled) { rec.crashes = []; startChild(rec); }
-    syncShims(); notify();
+    news.settle(r.id); syncShims(); notify();
     if (r.source === 'git' || (prevInst && prevInst.source === 'git')) gitTestWaitsMoved();
     tele('plugin-install', `${source} ${r.id}@${r.version}${r.replaced ? ' (replaced)' : ''}`);
     const plugin = list().find((p) => p.id === r.id);
@@ -557,7 +557,7 @@ fetch(api + '/api/agent/plugin-tool/${rec.id}/${t.name}', { method: 'POST', head
     discover();
     const fresh = plugins.get(id);
     if (fresh?.enabled) { fresh.crashes = []; startChild(fresh); }
-    syncShims(); notify();
+    news.settle(id); syncShims(); notify();
     if (inst.source === 'git') gitTestWaitsMoved();
     tele('plugin-update', `${inst.source} ${id}@${r.version}`);
     return { plugin: list().find((p) => p.id === id), previous: r.previous, warnings: r.warnings, unchanged };
@@ -597,7 +597,7 @@ fetch(api + '/api/agent/plugin-tool/${rec.id}/${t.name}', { method: 'POST', head
       try { res.json(await update(String(req.params.id))); }
       catch (e) { tele('plugin-update-failed', `${req.params.id} ${e.message}`); sendErr(res, e); }
     });
-    // row B-44c1: a look for new versions — the list opens (`why: 'open'`: only when the last one is over an hour old) or a person presses «Check
+    // row B-44c1: a look for new versions — the list opens (`why: 'open'`: only when the last one is over an hour old) or a person presses «Look
     // now». A person's own page alone: the look asks other people's hosts, with the saved credential
     const personOnly = (req, res) => { const why = ownerPageWhy(req); if (why) res.status(403).json({ error: 'only a person on their own page may ask this', code: 'human_only' }); return !why; };
     app.post('/api/plugins/look', (req, res) => {   // answered at once: what it finds is told to every page (plugins-manifests-updated)

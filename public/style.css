@@ -6164,6 +6164,16 @@ html:is([data-vc="compact"], [data-vc="regular"]) .chat-attn-dock.cad-open { max
 .plugin-row-name { font-size: 12px; font-weight: 600; }
 .plugin-row-desc { font-size: 10px; color: var(--text-secondary); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .plugin-row-fact { margin-top: 2px; font-size: 10px; color: var(--text-secondary); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; } /* lane decision-spend-readout: the LLM plugin's money today — a readout, not a control; it WRAPS (the desk rail is ~75 px wide: an ellipsis would hide the money) */
+.plugin-news-line.is-new { color: var(--accent); font-weight: 600; }   /* row B-44c1: a plugin has a new version, said on its own row */
+.plugin-news-line.is-warn { color: var(--warn-text, #e5c07b); }
+.plugin-news-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin-bottom: 4px; }
+.plugin-news-check { padding: 0; border: 0; background: none; font: inherit; color: var(--accent); cursor: pointer; }
+.plugin-news-check:disabled { color: var(--text-dim); cursor: default; }
+@media (max-width: 768px), (pointer: coarse) and (max-width: 1023px) { .plugin-news-check { min-height: 32px; } }
+/* the dot that leads there: the settings button (lower corner, the vault's mark has the upper one), Tools, Plugins… */
+#btn-global-settings.plugin-news, #mobile-nav-gear.plugin-news { position: relative; }
+:is(#btn-global-settings, #mobile-nav-gear).plugin-news::after { content: ''; position: absolute; right: 2px; bottom: 2px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--bg-toolbar, var(--bg-root)); pointer-events: none; }
+.plugin-news-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 .plugin-row-fact.is-near-cap, .settings-row-fact.is-near-cap { color: var(--red, #e55); } /* ≥ 90 % of the day's cap */
 .plugin-row-notice { display: flex; align-items: flex-start; gap: 4px; color: var(--text); } /* r3334: a serve from before a damaged record may still run — one line until dismissed */
 .plugin-row-notice-x { flex-shrink: 0; display: inline-flex; padding: 2px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-dim); cursor: pointer; }
