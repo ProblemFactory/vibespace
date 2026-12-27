@@ -585,7 +585,7 @@ const L = require(path.join(REPO, 'src/server/usage-probe-log.js'));
         ok('§5 ④k B-168d: a paired machine\'s file with twelve times is written in eight', eight === '-12 -11 -10 -9 -8 -7 -6 -6 -6 -6 -6', eight);
         ok('RED control: without the bound each time is a write of its own', twelve === '-12 -11 -10 -9 -8 -7 -6 -5 -4 -3 -2', twelve);
         // B-8119: THE MACHINE'S CLOCK RUNS TWO HOURS AHEAD, and its file is stamped by it. It was heard at PAT by the hub's clock
-        const LEAD = 2 * 3600e3, stamped = (at, u5 = 0.27) => ({ fetchedAt: at, source: 'statusline', fiveHour: { utilization: u5, status: 'allowed', resetsAt: S + 2 * 3600, asOf: at }, sevenDay: week(0.08, at) });
+        const LEAD = 2 * 3600e3, stamped = (at, u5 = 0.27, u7 = 0.08) => ({ fetchedAt: at, source: 'statusline', fiveHour: { utilization: u5, status: 'allowed', resetsAt: S + 2 * 3600, asOf: at }, sevenDay: week(u7, at) });
         const clocked = async (UM, tag, steps, { lead = LEAD, date = true, agent = false } = {}) => {
           const asked = [], said = [], warn = console.warn, files = ['__global__.json', 'sub-made.json'], host = `host-box-${tag}`;
           const older = agentSays(CLreal, ['quota-refresh'], { usage: null, roles: null, passive: {} }, asked), dm = Object.create(CLreal.DeviceManager.prototype);
@@ -598,7 +598,7 @@ const L = require(path.join(REPO, 'src/server/usage-probe-log.js'));
           console.warn = (...a) => { said.push(a.join(' ')); };
           try {
             for (const step of steps) {   // {file, sub}: the machine's own files, {row}: the hub's row, each written before a press
-              for (const [f, o] of [[files[0], step.file], [files[1], step.sub]]) if (o) fs.writeFileSync(path.join(pDir, f), JSON.stringify(o)); else if (o === null) fs.rmSync(path.join(pDir, f), { force: true });
+              for (const [name, o] of [[files[0], step.file], [files[1], step.sub]]) { if (o) fs.writeFileSync(path.join(pDir, name), JSON.stringify(o)); else if (o === null) fs.rmSync(path.join(pDir, name), { force: true }); }
               if (step.row) fs.writeFileSync(path.join(cacheDir, `${host}.json`), JSON.stringify(step.row));
               await w.call({ host: 'box-' + tag });
               const row = (k) => { try { const o = JSON.parse(fs.readFileSync(path.join(cacheDir, `${k}.json`), 'utf8')); return `${at(o.fiveHour)} ${at(o.sevenDay)}`; } catch { return 'none'; } };
@@ -617,12 +617,12 @@ const L = require(path.join(REPO, 'src/server/usage-probe-log.js'));
         const byAgent = await clocked(usageMod, 'k5c', AHEAD, { agent: true });
         ok('§5 ④k B-8119: …the same where the machine\'s agent brings the files: its agent says its time (sysinfo), no look through the shell', byAgent.rows === '27@0 8@0 | 41@1 8@1' && byAgent.clock === 2 && byAgent.dates === 0, JSON.stringify(byAgent));
         // a machine once found fast is asked at every press: an older file of it is dated ahead too, by as much, and still lies before now
-        const OLDER = [{ file: stamped(PAT + LEAD), sub: stamped(PAT - 3 * 3600e3 + LEAD) }, { file: null, sub: stamped(PAT - 150 * 60e3 + LEAD) }];
+        const OLDER = [{ file: stamped(PAT + LEAD), sub: stamped(PAT - 3 * 3600e3 + LEAD) }, { file: null, sub: stamped(PAT - 150 * 60e3 + LEAD, 0.31, 0.09) }];   // (other shares: the same figure told again keeps its time)
         const each = await clocked(usageMod, 'k5d', OLDER);
-        ok('§5 ④k B-8119: every file of that machine is moved, also one whose time does not lie ahead of now', each.rows === '27@-180 8@-180 | 27@-150 8@-150', JSON.stringify(each));
+        ok('§5 ④k B-8119: every file of that machine is moved, also one whose time does not lie ahead of now', each.rows === '27@-180 8@-180 | 31@-150 9@-150', JSON.stringify(each));
         const onlyEarly = M.load('src/usage-routes.js', anchored(USRC, 'if (_fastClocks.has(hid) || Object.values(r.passive).some(early)) {', 'if (Object.values(r.passive).some(early)) {', 'B-8119: a machine once found fast not asked again'), 'routes-only-early');
         const oe = await clocked(onlyEarly, 'k5e', OLDER);
-        ok('RED control: asked only where a time lies ahead, that machine\'s older file counts as heard two hours later than it was', oe.rows === '27@-180 8@-180 | 27@-30 8@-30', JSON.stringify(oe));
+        ok('RED control: asked only where a time lies ahead, that machine\'s older file counts as heard two hours later than it was', oe.rows === '27@-180 8@-180 | 31@-30 9@-30', JSON.stringify(oe));
         // its time cannot be asked, or does not explain the file (the clock was set right behind it): nobody knows when it was heard
         const twice = [{ file: stamped(PAT + LEAD), sub: null }, {}];
         const [mute, right] = [await clocked(usageMod, 'k5f', twice, { date: false }), await clocked(usageMod, 'k5g', twice, { lead: 0 })];
