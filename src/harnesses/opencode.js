@@ -20,7 +20,7 @@
 // evidence), no forkChain (OpenCode records no fork parent — a fork is a
 // copied session with "(fork #n)" in its title; parentID means a sub-agent
 // child, not a fork).
-const { acpHarness } = require('./acp');
+const { acpHarness, updateOf } = require('./acp');
 const serve = require('../opencode-serve');
 
 const harness = acpHarness({
@@ -40,6 +40,14 @@ const harness = acpHarness({
 
 // it has no mode of its own that asks before each act, so it names none (`strictestPermission`)
 harness.spawn = { permissionOrder: harness.caps.modeOrder, ownModes: true };
+
+// ITS COMPACTION (row B-c19d; read in its source at 2.6.7): to a client that does not ask for the protocol's word, our wrapper among them, it lays the same on a `session_info_update`. A helper's comes under its PARENT's name, with its own
+// on it: the parent holds what it held
+const protocols = harness.compactionSaid;
+harness.compactionSaid = Object.freeze({ words: ['"opencode/compaction"', ...protocols.words], of: (r) => {
+  const u = updateOf(r), more = u._meta || {}, c = more['opencode/compaction']; if (more['opencode/child-session']) return null;
+  return c && u.sessionUpdate === 'session_info_update' ? (c.status === 'completed' && c.messageId ? { id: String(c.messageId), at: r.ts } : null) : protocols.of(r);
+} });
 
 Object.assign(harness.store, {
   // The background service is OPT-IN and lives behind a built-in plugin

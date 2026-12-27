@@ -72,6 +72,11 @@ for (const id of harnessIds()) {
     const FOREIGN = [null, {}, { type: 'result', is_error: true, result: 'API Error: 500' }, { error: 'unexpected status 500' }, 'model_not_found'];
     ok('refusalOf' in h && (rf === null || (typeof rf === 'function' && verdictOf(FOREIGN.every((r) => { try { return rf(r) === null; } catch { return false; } })))), `${id}: declares refusalOf (${rf === null ? 'null — NOT MEASURED' : 'a reader: none on a foreign record'})`);
   }
+  // row B-c19d: HOW ITS PROGRAM SAYS THAT A COMPACTION ENDED: each declares its reader ({words, of}) or null (it says none, or another road hears it); a reader answers every foreign record with none, never a throw
+  {
+    const cs = h.compactionSaid, FOREIGN = [null, {}, { type: 'event_msg' }, { type: 'event_msg', payload: { type: 'context_compacted', source: 'rpc', item_id: 'x' } }, { type: 'acp', kind: 'update' }, { type: 'acp', kind: 'update', update: { sessionUpdate: 'compaction_update', status: 'in_progress', compactionId: 'x' } }];
+    ok('compactionSaid' in h && (cs === null || (cs.words.length > 0 && typeof cs.of === 'function' && verdictOf(FOREIGN.every((r) => { try { return cs.of(r) === null; } catch { return false; } })))), `${id}: declares compactionSaid (${cs === null ? 'null' : 'a reader: none on a foreign record'})`);
+  }
   const ad = registry.get(id);
   ok(ad instanceof BackendAdapter && ad instanceof h.Adapter, `${id}: adapter registry instantiates the descriptor's Adapter`);
   if (h.kind === 'chat') {
@@ -118,6 +123,8 @@ ok(verdictOf(Object.keys(BACKEND_META).every((id) => HARNESSES[id])), 'every cli
   }
   let whole = ''; try { validate({ ...g }); } catch (e) { whole = e.message; }
   ok(!whole, 'POSITIVE control: the whole antigravity descriptor validates', whole);
+  const o = HARNESSES.opencode, says = (compactionSaid) => { try { validate({ ...o, compactionSaid }); return ''; } catch (e) { return e.message; } }, shapes = [() => null, { of: () => null }, { words: [], of: () => null }, { words: ['x'] }, 'x'].map(says);
+  ok(gateOf(!says(o.compactionSaid) && !says(null)) && verdictOf(shapes.every((m) => /compactionSaid must be/.test(m))), 'a reader of its compactions in any other shape than {words, of} is refused as it registers (live it would throw on every record), and its own and null are taken', shapes);
 }
 // ── THE PREDICTION ADAPTER (lane usage-predict pick 3, 2026-11-15; the owner: «把预测系统做成通用的adapter接在不同的账号来源上»): every
 // harness declares `quota.predict` — its adapter's NAME, or `{ none: '<why>' }`. The registry checks the name's shape (it runs on

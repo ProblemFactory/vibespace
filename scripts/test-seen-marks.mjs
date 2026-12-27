@@ -20,7 +20,7 @@
 //      whose answer never came through — the first prompt tells them whole; the one line to the agent; what is taught once
 //   §6c 主开发 r18286: a folder that is late twice in a row — its group is told without it, and its list follows as a change
 //      主开发 r18319: several groups late at once in one text, a folder that hangs asked last (a real pool of four), what is owed kept by its path
-//   §6d 主开发 r18315: a Codex conversation that compacted — a chat by its records, a terminal by its start hook — is told its groups again, once a compaction
+//   §6d 主开发 r18315: a Codex conversation that compacted — a chat by its records, a terminal by its start hook — is told its groups again, once a compaction; an OpenCode chat by its own (row B-c19d)
 // Run: node scripts/test-seen-marks.mjs
 import { anchored } from './scratch.mjs';   // FIRST (B-ba47): handed a home outside every temp root, this suite runs on a temp home of its own before any of its code
 import { createRequire } from 'node:module';
@@ -2094,17 +2094,17 @@ console.log('§6c a folder that is late twice in a row: its group is told withou
   for (const V of worlds) V.close();
 }
 
-// ════════ §6d A CODEX CONVERSATION THAT COMPACTED (主开发 r18315) ════════
+// ════════ §6d A CODEX CONVERSATION THAT COMPACTED (主开发 r18315), AND AN OPENCODE ONE (row B-c19d) ════════
 // Codex keeps the person's own messages and a summary; the texts of the groups are a developer's, and go. A chat tells the hub so in its records (the wrapper's
 // `context_compacted`, written as the program's own item ends), a terminal by its start hook; neither was heard for this, and the groups counted as told for good.
-console.log('§6d a Codex conversation that compacted: what it was told counts as not told, and the next turn tells it, once');
+console.log('§6d a Codex or an OpenCode conversation that compacted: what it was told counts as not told, and the next turn tells it, once');
 {
-  const TC = require('../src/turn-carry.js'), { itemToRecords } = require('../src/codex-thread-read.js'), { createMessageManager } = require('../src/normalizers.js'), { chatHarnessIds } = require('../src/harnesses');
+  const TC = require('../src/turn-carry.js'), { itemToRecords } = require('../src/codex-thread-read.js'), { createMessageManager } = require('../src/normalizers.js'), { chatHarnessIds, harnessOf } = require('../src/harnesses');
   const READER = 'src/server/stdout/codex-events.js', ROUTE = 'src/agent-routes.js', HEARD = 'SEEN.compacted(session, payload.item_id, msg.timestamp)';
   // boot-restore's REAL reading of a wrapper's buffer into the session it brings back (its two sources evaluated, as sessionFromMeta's above)
   const srcOf = (name) => (brSrc.match(new RegExp(`\\nfunction ${name}\\([\\s\\S]*?\\n\\}\\n`)) || [''])[0], lastCompactionOf = new Function(`${srcOf('lastCompactionOf')}\nreturn lastCompactionOf;`)(), awrSrc = srcOf('applyWrapperRead'), TAKES = 'if (c && compacted(session, c.id, c.at))', KEEPS = 'patchSessionMeta?.(session.sockName, kept, { owner: id })?.catch?.(() => { });';
   let store = null; const patch = (sock, o) => { store.writeSessionMeta(sock, { ...(store.readSessionMeta(sock) || {}), ...o }); return Promise.resolve(true); };   // the session record of the talk at hand
-  const readsAs = (src) => new Function('require', 'BUFFERS_DIR', 'createMessageManager', 'costSeedOf', 'broadcastToSession', 'compacted', 'lastCompactionOf', 'marksOf', 'patchSessionMeta', 'capsOf', `${src}\nreturn applyWrapperRead;`)((m) => require(path.join(REPO, 'src/server', m)), tmp, createMessageManager, () => null, () => { }, SEEN.compacted, lastCompactionOf, SEEN.marksOf, patch, require('../src/backend-caps.js').capsOf);
+  const readsAs = (src) => new Function('require', 'BUFFERS_DIR', 'createMessageManager', 'costSeedOf', 'broadcastToSession', 'compacted', 'lastCompactionOf', 'marksOf', 'patchSessionMeta', 'harnessOf', `${src}\nreturn applyWrapperRead;`)((m) => require(path.join(REPO, 'src/server', m)), tmp, createMessageManager, () => null, () => { }, SEEN.compacted, lastCompactionOf, SEEN.marksOf, patch, harnessOf);
   const applyRead = readsAs(awrSrc), applyDeaf = readsAs(awrSrc.replace(TAKES, 'if (false)')), applyOnce = readsAs(awrSrc.replace(KEEPS, ''));
   const { root, cwd, tasks, late, held, land, ask, join, whole, none, START, PROMPT, close } = await lateWorld('f6d');
   const gA = tasks.create({ title: 'Codex notes', objective: 'the first rule of a Codex conversation', ctx: [{ path: cwd, tags: ['discover'], tell: 'note' }] }).id;
@@ -2113,8 +2113,8 @@ console.log('§6d a Codex conversation that compacted: what it was told counts a
   /** a Codex conversation and its hub: prompt() = what its wrapper (a chat) or its prompt hook (a terminal) is answered, start(source) = its start hook, says(type, …) = a record of its stream,
    *  compacts(id, at) = the record of a compaction's end, carried(id) = the confirm of a delivery, again() = the hub started again under it, its buffer not readable; again(applyRead) = and read,
    *  unheard(record) = one that its wrapper wrote while no hub ran, cut() = all it wrote so far is out of its file, a ring that the rest of a long turn fills */
-  const talk = (mode, { routesMod = ROUTES, reader = require('../' + READER), at = cwd, host = null, ...given } = {}) => {
-    const meta = mkMeta(), make = () => mkRig({ ...given, tasks, meta, routesMod }), as = { backend: 'codex', mode, buffer: '', host };
+  const talk = (mode, { routesMod = ROUTES, reader = require('../' + READER), at = cwd, host = null, backend = 'codex', ...given } = {}) => {
+    const meta = mkMeta(), make = () => mkRig({ ...given, tasks, meta, routesMod }), as = { backend, mode, buffer: '', host };
     let rig = make(), feed = null; const wrote = [], hand = { patch: {} };   // hand: what the start's late road holds of the record, and writes over it
     const listen = (s) => reader.create({ engine: {}, deliverRef: null, permissionRulesRef: null }).attach(s, 'D', { onData: (cb) => { feed = cb; } }, { feedLive() { }, broadcastToSession() { }, broadcastActiveSessions() { }, updateSessionTodos() { }, readSessionMeta: meta.readSessionMeta, writeSessionMeta: (k, v) => meta.writeSessionMeta(k, v), patchSessionMeta: (...a) => { store = meta; return patch(...a); } });
     listen(Object.assign(join(rig, meta, 'D', at), as));
@@ -2190,10 +2190,10 @@ console.log('§6d a Codex conversation that compacted: what it was told counts a
   ok(g2.t === 'whole whole -' && g2.held && g2.hand === 0, '…and is saved as it is found: the hub started once more before a turn, the record out of that file meanwhile, and the next turn tells both whole; the record that the start holds in its hand has it too', { ...g2, x: short(g2.x) });
   ok(gateOf(awrSrc.includes(KEEPS)) && g2R.t === 'whole part -', 'CONTROL (not saved there): the second start calls both unchanged', { ...g2R, x: short(g2R.x) });
   const item = (id, at) => JSON.stringify(record({ type: 'context_compacted', item_id: id, source: 'item' }, at)), noise = [JSON.stringify(record({ type: 'context_compacted', source: 'rpc' }, LATER)), '{"type":"event_msg","payload":{"type":"context_compacted"', '"context_compacted"'];
-  const found = [[item('a', AT), item('b', LATER), ...noise].join('\n'), item('a', AT) + '\n', noise.join('\n'), ''].map((t) => lastCompactionOf(t)).map((c) => (c ? `${c.id} ${c.at}` : '-'));
+  const found = [[item('a', AT), item('b', LATER), ...noise].join('\n'), item('a', AT) + '\n', noise.join('\n'), ''].map((t) => lastCompactionOf(t, harnessOf('codex').compactionSaid)).map((c) => (c ? `${c.id} ${c.at}` : '-'));
   ok(JSON.stringify(found) === JSON.stringify([`b ${LATER}`, `a ${AT}`, '-', '-']), 'which one that is: the last that the program itself said, never a line that is cut or one that only asks for it', found);
-  const streams = chatHarnessIds().map((backend) => { const s = { backend, sockName: `sock-${backend}` }; store = mkMeta(); applyRead(s, 'S', {}, { sessionMode: 'chat', savedBuffer: item('a', AT) + '\n', wrapperObs: null, wrapperHeld: null, restoreBuf: null }); return `${backend} ${s._compactionHeard ? 1 : 0}${store.writes()}`; });
-  ok(gateOf(streams.length > 3) && streams.filter((x) => !x.endsWith(' 00')).join() === 'codex 11', '…and Codex\'s stream alone is asked for it: another program\'s file takes back nothing and writes nothing', streams);
+  const streamsOf = (line) => chatHarnessIds().map((backend) => { const s = { backend, sockName: `sock-${backend}` }; store = mkMeta(); applyRead(s, 'S', {}, { sessionMode: 'chat', savedBuffer: line + '\n', wrapperObs: null, wrapperHeld: null, restoreBuf: null }); return `${backend} ${s._compactionHeard ? 1 : 0}${store.writes()}`; }), streams = streamsOf(item('a', AT));
+  ok(gateOf(streams.length > 3) && streams.filter((x) => !x.endsWith(' 00')).join() === 'codex 11', '…and a program is asked for its own words alone: Codex\'s in another one\'s file takes back nothing and writes nothing', streams);
 
   // ── what is no compaction of now: a history read again, a conversation resumed, an older wrapper's word as it asks for one ──
   const past = itemToRecords({ type: 'contextCompaction', id: 'cmp_old' }, AT);
@@ -2288,6 +2288,45 @@ console.log('§6d a Codex conversation that compacted: what it was told counts a
   ok(JSON.stringify(d1.a) === JSON.stringify(KIND) && d1.own.session_meta === 'review' && d1.own.wrapper_meta === 'review', 'a review that compacts, or whose rules are shown, stays a review with its name and its parent; and either of the thread\'s own records still says what it is', d1);
   ok(dN.own.session_meta !== 'review', 'CONTROL (its first record not read for it): a review is not known as one', dN);
   ok(dR.a.agentKind === 'primary' && dR.a.parentThreadId === null, 'CONTROL (any record\'s `source` read as the thread\'s): it becomes a plain conversation without a parent', dR);
+
+  // ── AN AGENT THAT SPEAKS ACP (row B-c19d): OpenCode 2 says so on an update of its own, or, to a client that asks, in the protocol's; its summary leaves out what the agent was instructed ──
+  const ACP = 'src/server/stdout/acp-events.js', TOLD_BY = 'compactionSaid && compactionSaid.of(msg)', update = (u, more = {}, when = AT) => ({ ts: when, type: 'acp', kind: 'update', sessionId: 'D', update: u, ...more });
+  const marked = (o = {}, meta = {}, ...rest) => update({ sessionUpdate: 'session_info_update', _meta: { 'opencode/compaction': { status: 'completed', messageId: 'msg_1', reason: 'auto', ...o }, ...meta } }, ...rest);
+  const asked = (o = {}, ...rest) => update({ sessionUpdate: 'compaction_update', compactionId: 'msg_1', status: 'completed', summary: [{ type: 'text', text: 'what was done' }], ...o }, ...rest);
+  const HELPER = { 'opencode/child-session': { id: 'ses_child', parentID: 'D', depth: 1 } }, open = (o = {}) => talk('chat', { backend: 'opencode', reader: require('../' + ACP), ...o });
+  const opencode = async (end, o) => { const k = open(o), x = [await k.prompt(), await k.prompt()]; k.feeds(end); const left = k.marked(); x.push(await k.prompt()); k.feeds(end); x.push(await k.prompt()); return { t: told(x), left, x }; };
+  const DeafAcp = loadPatched(ACP, [[TOLD_BY, 'null']]), e1 = await opencode(marked()), e2 = await opencode(asked()), eR = await opencode(marked(), { reader: DeafAcp });
+  ok([e1, e2].every((y) => y.t === 'whole - whole -' && y.left === 0), 'an OpenCode chat that says its compaction ended, in either of its two spellings: both groups count as not told, the next turn tells both whole, and the same record once more takes back nothing', [e1, e2].map((y) => ({ ...y, x: short(y.x) })));
+  ok(eR.t === 'whole - - -' && eR.left > 0, 'CONTROL (the update not heard, as before): nothing tells them again', { ...eR, x: short(eR.x) });
+  const NOT_ENDED = { 'it begins': marked({ status: 'started' }), 'it failed': marked({ status: 'failed' }), 'in the protocol\'s words': asked({ status: 'in_progress' }), 'called off': asked({ status: 'cancelled' }), 'without a name': marked({ messageId: '' }),
+    'another word on a title': update({ sessionUpdate: 'session_info_update', title: 'a made-up title', _meta: { 'opencode/retry': null } }) };
+  const HELPERS = { 'a helper\'s': marked({}, HELPER), 'a helper\'s in the protocol\'s words': update({ ...asked().update, _meta: HELPER }) }, OLD = { 'read back': marked({}, {}, { replay: true }), 'read back in the protocol\'s words': asked({}, { replay: true }) };
+  const stays = async (rows, reader) => {
+    const out = {};
+    for (const [name, r] of Object.entries(rows)) { const k = open(reader ? { reader } : {}); await k.prompt(); const stands = () => JSON.stringify([k.s()._groupSeenAt, k.s()._ctxSig, k.meta.readSessionMeta('sock-D').seenMarks]), before = stands(); k.feeds(r); out[name] = before === stands() && none(await k.prompt()); }
+    return out;
+  };
+  const s1 = await stays({ ...NOT_ENDED, ...HELPERS, ...OLD }), nobody = (o) => Object.values(o).every((y) => y === false);
+  const sEnd = await stays({ 'it begins': NOT_ENDED['it begins'], 'called off': NOT_ENDED['called off'] }, loadPatched(ACP, [[TOLD_BY, "compactionSaid.of({ ...msg, update: { ...u, status: 'completed', _meta: { 'opencode/compaction': { ...((u._meta || {})['opencode/compaction'] || {}), status: 'completed' } } } })"]]));
+  const sHelp = await stays(HELPERS, loadPatched(ACP, [[TOLD_BY, "compactionSaid.of({ ...msg, update: { ...u, _meta: { ...u._meta, 'opencode/child-session': undefined } } })"]])), sOld = await stays(OLD, loadPatched(ACP, [[TOLD_BY, 'compactionSaid.of({ ...msg, replay: false })']]));
+  ok(Object.values(s1).every(Boolean), 'one that begins, fails or is called off, one without a name, a word about something else, a helper\'s that comes under the conversation\'s name, and one read back as the conversation is opened: every mark stands, and the next turn tells nothing', s1);
+  ok(nobody(sEnd) && nobody(sHelp) && nobody(sOld), 'CONTROLS (its state, whose it is, or that it was read back is not looked at): each takes both back', { sEnd, sHelp, sOld });
+  const lateToo = async (o) => { const k = open(o), a = await k.asked(); k.feeds(marked()); k.carried(a.delivery); const left = k.marked(), b = await k.asked(); k.carried(b.delivery); const c = await k.asked(); return { t: told([a.context, b.context, c.context]), left }; };
+  const a1 = await lateToo(), aR = await lateToo({ reader: loadPatched(ACP, [['untell(session);', ';']]) });
+  ok(a1.t === 'whole whole -' && a1.left === 0, 'texts asked for before it and confirmed behind it: that confirm marks no group as told', a1);
+  ok(aR.t === 'whole - -' && aR.left > 0, 'CONTROL (the confirm marks all it carried): both count as told', aR);
+  const awayToo = async (reads) => { const k = open(), x = [await k.prompt()]; for (const r of [marked(), marked({ status: 'started', messageId: 'msg_2' }, {}, {}, LATER), marked({ messageId: 'msg_3' }, HELPER, {}, LATER)]) k.unheard(r); k.again(reads); x.push(await k.prompt(), await k.prompt()); k.again(reads); x.push(await k.prompt(), await k.prompt()); return { t: told(x), x }; };
+  const h1 = await awayToo(applyRead), hR = await awayToo(applyDeaf);
+  ok(h1.t === 'whole whole - part -', 'one that ends while the hub is not running: the hub that starts again finds it in the wrapper\'s own file, behind it another one that only began and a helper\'s, and tells both whole; the next start calls both unchanged', { ...h1, x: short(h1.x) });
+  ok(hR.t === 'whole part - part -', 'CONTROL (the file not asked): both are called unchanged', { ...hR, x: short(hR.x) });
+  const lastSaid = [[asked({ compactionId: 'a' }), asked({ compactionId: 'b' }, {}, LATER)], [asked({ compactionId: 'a' }), asked({ compactionId: 'b', status: 'failed' }, {}, LATER)], [marked(), asked({ compactionId: 'b' }, {}, LATER)], [asked({ compactionId: 'a' }), marked({ messageId: 'b' }, {}, {}, LATER)], [asked({ compactionId: 'b' }, {}, LATER), marked()], [marked({}, {}, { replay: true })]].map((rs) => lastCompactionOf(rs.map((r) => JSON.stringify(r)).join('\n') + '\n', harnessOf('opencode').compactionSaid)).map((c) => (c ? `${c.id} ${c.at}` : '-')).join(' | ');
+  ok(lastSaid === `b ${LATER} | a ${AT} | b ${LATER} | b ${LATER} | b ${LATER} | -`, '…the last that ended there, in the protocol\'s words too, and with both in one file the later by its moment, whichever stands where; none that was read back', lastSaid);
+  const inFiles = [marked(), asked()].map((r) => streamsOf(JSON.stringify(r)).filter((x) => !x.endsWith(' 00')).join());
+  ok(inFiles.join(' | ') === 'opencode 11 | opencode 11', '…and OpenCode alone is asked for either of its two spellings: Antigravity\'s wrapper writes records of the same shape, and neither of the two', inFiles);
+  const cutToo = async (reader) => { const k = open({ reader }), x = [await k.prompt()]; k.feeds(marked()); k.cut(); k.again(applyRead); x.push(await k.prompt(), await k.prompt()); return { t: told(x), x }; };
+  const v1 = await cutToo(require('../' + ACP)), vR = await cutToo(loadPatched(ACP, [[SAVES, ';']]));
+  ok(v1.t === 'whole whole -', 'one that was heard, its record out of the wrapper\'s file, and the hub started again: the next turn tells both whole, for it was saved as it was heard', { ...v1, x: short(v1.x) });
+  ok(vR.t === 'whole part -', 'CONTROL (not saved there): both are called unchanged', { ...vR, x: short(vR.x) });
   close();
 }
 

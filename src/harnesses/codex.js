@@ -466,6 +466,8 @@ module.exports = {
   // B-e243 (lane lg-providers, 主开发 r12727 / r12733): the vendor refused the conversation's model — the two codes the incident's 400
   // carried (model_not_found, model_not_in_accessible_catalog), read in the failed task's words: src/harnesses/model-refusals.js
   refusalOf: require('./model-refusals.js').codexRefusalOf,
+  // 主开发 r18315: its compaction as the program's own item ends (an older wrapper's `rpc` was said as it was asked for) → {id, at}, or null; `words` = what to look for in its wrapper's file. The live stream reads the same (src/server/stdout/codex-events.js)
+  compactionSaid: Object.freeze({ words: ['"context_compacted"'], of: (r) => { const p = (r && r.type === 'event_msg' && r.payload) || {}; return p.type === 'context_compacted' && p.source === 'item' && p.item_id ? { id: p.item_id, at: r.timestamp } : null; } }),
   artifactsOf: require('./artifacts-of.js').codex, // lane artifacts-model: apply_patch (envelope or JSON changes) → the deliverable rows
   // CONTEXT INJECTION strategy (S6): hooks are registered (the app-server
   // RUNS them) but their SessionStart output is IGNORED, so the WRAPPER

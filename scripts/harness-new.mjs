@@ -76,6 +76,8 @@ module.exports = {
   store: null,
   quota: NULL_QUOTA,          // a terminal has no limit signal
   resume: null,               // a DECLARATION: there is no turn to restart (shell)
+  refusalOf: null,            // a DECLARATION: no model a vendor could refuse
+  compactionSaid: null,       // a DECLARATION: no conversation that could be compacted
   artifactsOf: null,          // never produces a deliverable
   inject: { kind: 'none', hookFile: null, hookEvents: [], sessionStartHonoured: false },
 };
@@ -122,6 +124,8 @@ module.exports = {
   store: { locate: () => null, SessionMessages: AcpSessionMessages }, // TODO: where the CLI keeps a conversation (null = the journal is the history)
   quota: NULL_QUOTA,                          // TODO: a QuotaSignalSource when the CLI reports limits (see codex-quota.js / antigravity-usage.js)
   resume: null,                               // TODO: { form: 'prompt'|'message'|'turn-start', deliver(session, text, deps) } — or null (no verb)
+  refusalOf: null,                            // TODO: a reader (record → { codes, model } | null) once a capture shows how the vendor refuses a model; null = NOT MEASURED
+  compactionSaid: null,                       // TODO: { words: ['"…"'], of(record) → { id, at } | null } once a capture shows how the CLI says that a compaction ended; null = it says none (the Task Groups are then not told again behind one)
   ui: null,                                   // TODO: the client META ui row (src/lib/agent-meta.js mirrors it key for key)
   creds: undefined,                           // TODO: accounts / login (see antigravity.js creds) — or none (the agent holds its own login)
   settingsPrefix: '${ID}',

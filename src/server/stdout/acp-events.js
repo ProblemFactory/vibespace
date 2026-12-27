@@ -11,6 +11,7 @@
 const { acked } = require('../input-road.js');   // the wrapper's word that it read a line (主开发 r15374: a press counts from it)
 const { notSaved } = require('../press-road.js');   // the words beside a mode's yes when its record is not on disk (主开发 r15762)
 const { openedSaid } = require('../../resume-line.js');   // PURE: what a conversation was opened with (r16227 (4))
+const SEEN = require('../../seen-marks.js'), { untell } = require('../../turn-carry.js');   // what the agent counts as told, and what of it a compaction takes (row B-c19d)
 const { activityCode } = require('../../turn-state.js');   // PURE: which sentence the line over the input box is (r18136)
 
 const protocol = 'acp-events';
@@ -59,7 +60,7 @@ function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
   // inRing (B-54e3, 主开发 r15182): a restore's gate feeds lines this ring HOLDS already, which this consumer has not met (session-stdout
   // windowOnce) — they change the conversation's state, and enter neither the ring nor a card (its feedLive) nor a helper's steps again.
   // feedOwn (r15257): a notice this hub makes itself is in no ring, so it is drawn whatever line it was made at
-  function attach(session, id, ptyProcess, { feedLive, feedOwn = feedLive, broadcastToSession, broadcastActiveSessions, readSessionMeta, writeSessionMeta, updateSessionTodos, inRing = () => false }) {
+  function attach(session, id, ptyProcess, { feedLive, feedOwn = feedLive, broadcastToSession, broadcastActiveSessions, readSessionMeta, writeSessionMeta, patchSessionMeta, updateSessionTodos, inRing = () => false }) {
     let lineBuf = '';
     // lane queued-is-not-woke round 2: a (re)attach of a session whose wrapper holds frames of ours ASKS it for its queue
     // (queue-resync) — an entry its turn carried while the hub was down settles from the answer. Property access on the ref.
@@ -136,6 +137,7 @@ function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
     };
     const HEAD = require('../journal-head.js');
     const keepHead = (() => { try { return HEAD.keepsHead(require('../../harnesses').get(session.backend || '').store); } catch { return false; } })();   // B-54e3: the store's word, read once at the attach
+    const compactionSaid = (() => { try { return require('../../harnesses').get(session.backend || '').compactionSaid; } catch { return null; } })();   // row B-c19d: how its program says that a compaction ended, or null
     session._ringHeadKept = keepHead;   // 主开发 r15075: the chat ring's trim (src/chat-ring.js trimRing — a send, a permission answer) only appends to this ring; its one bound is the trim below, which hands its cut to the head
     if (keepHead) HEAD.noteLife(session, id);   // the restart seam (主开发 r14919): this hub life's identity read starts at the first attach (off the loop)
     session._acpLate = routeLate; // B-299b A1 r2: the warm's cards that land after the attach drew its history (agy-backfill warmCards)
@@ -260,7 +262,11 @@ function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
               else if (late.length) lineBuf = late.map((r) => JSON.stringify(r)).join('\n') + '\n' + lineBuf;
             } catch (e) { console.warn(`[acp] after-turn read failed: ${e.message}`); }
           } else if (msg.kind === 'update') {
-            const u = msg.update || {};
+            const u = msg.update || {}, c = compactionSaid && compactionSaid.of(msg);
+            if (c && SEEN.compacted(session, c.id, c.at)) {   // row B-c19d: the task groups' texts went with it, so the next turn tells them again; saved here, one write a compaction (codex-events.js: the same, with its reasons)
+              untell(session);
+              if (session.sockName && typeof patchSessionMeta === 'function') Promise.resolve(patchSessionMeta(session.sockName, { seenMarks: SEEN.marksOf(session) }, { owner: id })).catch(() => { });
+            }
             // lane artifacts-model: a tool call's diff → the conversation's deliverable rows + their cards (the descriptor's hook reads it)
             if (u.sessionUpdate === 'tool_call' || u.sessionUpdate === 'tool_call_update') { try { require('../artifact-registry.js').observe(session, msg); } catch (e) { console.warn('[acp] artifacts consumer failed:', e.message); } }
             if (u.sessionUpdate === 'agent_message_chunk') newLabel = 'responding';

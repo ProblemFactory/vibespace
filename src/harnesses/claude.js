@@ -547,6 +547,7 @@ module.exports = {
   // B-e243 (lane lg-providers, 主开发 r12733): the vendor refused the conversation's model — THE recogniser the model ask stands on (the
   // tree's measured note at CLI 2.1.321; its probe file is not in the tree): src/harnesses/model-refusals.js
   refusalOf: require('./model-refusals.js').claudeRefusalOf,
+  compactionSaid: null,   // its start hook says it, and is answered there and then (src/agent-routes.js startCameIn)
   artifactsOf: require('./artifacts-of.js').claude, // lane artifacts-model: Write / Edit / MultiEdit / NotebookEdit → the deliverable rows (src/artifacts.js)
   helperTranscriptsOf: require('./helper-transcripts.js').claude, // lane artifacts-handover: a Task / workflow agent's own transcript at its end → the parent's rows (via: subagent)
   // CONTEXT INJECTION strategy (S6): the CLI's own hooks carry task context

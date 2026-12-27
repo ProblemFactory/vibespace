@@ -19,7 +19,7 @@ const { costResume, resultsIn } = require('../cost-segments.js'); // PURE (2.369
 const costSeedOf = (kept, bufferText) => costResume(kept, resultsIn(bufferText)); // the kept fact, then the results the buffer holds after it
 const { pipePtyShim } = require('../pty-duck'); // B-ae4b: the R6 re-open duck holds a listener SET (the liveness stamp + the consumer)
 const { dedupWebuiSockets } = require('../session-store');
-const { list: harnessList, spawnOf } = require('../harnesses');
+const { list: harnessList, spawnOf, harnessOf } = require('../harnesses');
 const { capsOf } = require('../backend-caps.js'); // PURE: caps.streamProtocol (the apiKeySource field lives in a stream-json init record)
 const { spawnGroupIds } = require('../new-session-spec.js'); // PURE (lane new-session-form): meta `taskIds` (else an older meta's `taskId`) → the spawned-into list
 const { pickCodexThreadCandidate } = require('../ws-handler');
@@ -329,14 +329,14 @@ function lastResumeStateOf(buffer) {
   const a = text.lastIndexOf(10, at) + 1, b = text.indexOf(10, at);
   try { const r = JSON.parse(text.subarray(a, b < 0 ? text.length : b).toString('utf8')); return (r && r.payload && typeof r.payload.state === 'string') ? r.payload.state : null; } catch { return null; }
 }
-/** 主开发 r18315: the LAST compaction that a Codex wrapper's file (its text) tells of as its program's own item, or null: one that ended while no hub ran is heard here alone, and only while its record still stands in that ring. PURE. */
-function lastCompactionOf(text) {
-  const word = '"context_compacted"';
-  for (let at = text.lastIndexOf(word); at >= 0; at = at ? text.lastIndexOf(word, at - 1) : -1) {
+/** 主开发 r18315: the LAST compaction that a wrapper's file (its text) tells of as its program says one (`said`: the harness's `compactionSaid`, or null), or null: one that ended while no hub ran is heard here alone, and only while its record still stands in that ring. PURE. */
+function lastCompactionOf(text, said) {
+  let last = null;
+  for (const word of said ? said.words : []) for (let at = text.lastIndexOf(word); at >= 0; at = at ? text.lastIndexOf(word, at - 1) : -1) {
     const b = text.indexOf('\n', at);
-    try { const r = JSON.parse(text.slice(text.lastIndexOf('\n', at) + 1, b < 0 ? text.length : b)), p = r.payload; if (r.type === 'event_msg' && p.type === 'context_compacted' && p.source === 'item' && p.item_id) return { id: p.item_id, at: r.timestamp }; } catch { /* a line that is no record */ }
+    try { const c = said.of(JSON.parse(text.slice(text.lastIndexOf('\n', at) + 1, b < 0 ? text.length : b))); if (c) { if (!last || c.at > last.at) last = c; break; } } catch { /* a line that is no record */ }
   }
-  return null;
+  return last;
 }
 /** what a session let go, the newest last (主开发 r15104: letGoThread; row B-0848: a window's program that went on with another conversation) → at most LET_GO_KEPT ids, or null */
 const LET_GO_KEPT = 8;
@@ -2292,7 +2292,7 @@ function applyWrapperRead(session, id, meta, { sessionMode, savedBuffer, wrapper
   // Create normalizer for chat sessions (populated on first attach from JSONL + buffer)
   if (sessionMode === 'chat') {
     // 主开发 r18315: one that nobody heard yet: what was told before it counts as not told, and that is saved at once (a second start may not find its record any more)
-    const c = capsOf(session.backend || 'claude').streamProtocol === 'codex-events' ? lastCompactionOf(savedBuffer) : null;
+    const c = lastCompactionOf(savedBuffer, harnessOf(session.backend || 'claude').compactionSaid);
     if (c && compacted(session, c.id, c.at)) { const kept = { seenMarks: marksOf(session) }; if (inHand) Object.assign(inHand.patch, kept); patchSessionMeta?.(session.sockName, kept, { owner: id })?.catch?.(() => { }); }
     session._normalizer = createMessageManager(session.backend || 'claude', id);
     session._normEpoch = Date.now();

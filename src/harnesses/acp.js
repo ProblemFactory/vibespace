@@ -20,6 +20,11 @@ const ACP_DEFAULT_CAPS = Object.freeze({
   fork: false, streamProtocol: 'acp-events', peerDelivery: 'stash-only', frameFile: true,
 });
 
+/** A COMPACTION'S END, in the protocol's own words (`compaction_update`, which goes to a client that asks for it; row B-c19d): `of(record)` → {id, at: when it was written}, or null; `words` = what to look for in a wrapper's file.
+ *  One of a conversation read back as it is opened (the wrapper's `replay`) is of any age */
+const updateOf = (r) => (r && r.type === 'acp' && r.kind === 'update' && !r.replay && r.update) || {};
+const compactionSaid = Object.freeze({ words: ['"compaction_update"'], of: (r) => { const u = updateOf(r); return u.sessionUpdate === 'compaction_update' && u.status === 'completed' && u.compactionId ? { id: String(u.compactionId), at: r.ts } : null; } });
+
 function acpHarness({ ui, id, label, command, args = ['acp'], env = {}, store = {}, brand = null, terminal = {}, caps = null } = {}) {
   if (typeof id !== 'string' || !/^[a-z][a-z0-9-]*$/.test(id)) throw new Error(`acpHarness: id must be a lowercase slug (got ${JSON.stringify(id)})`);
   if (typeof command !== 'string' || !command) throw new Error(`acpHarness('${id}'): command (the agent executable name) is required`);
@@ -97,6 +102,7 @@ function acpHarness({ ui, id, label, command, args = ['acp'], env = {}, store = 
     artifactTools: require('./artifacts-of.js').ARTIFACT_TOOLS.acp, // lane artifacts-prompt-hint: unnamed — the intro says "your file tools"
     refusalOf: null,   // B-e243: an ACP agent's (OpenCode's) refusal of a model is NOT MEASURED — no card, its words as today
     artifactsOf: require('./artifacts-of.js').acp, // lane artifacts-model: a tool call's diff / fs write_text_file → the deliverable rows
+    compactionSaid,   // row B-c19d: what takes the task groups' texts out of its conversation
     // CONTEXT INJECTION (S6 kind 'acp'): the wrapper prefixes each prompt with
     // the /api/agent/prompt-context text (no hooks exist in a generic agent;
     // SessionStart is never honoured because it is never run).
@@ -105,4 +111,4 @@ function acpHarness({ ui, id, label, command, args = ['acp'], env = {}, store = 
   };
 }
 
-module.exports = { acpHarness, ACP_DEFAULT_CAPS };
+module.exports = { acpHarness, ACP_DEFAULT_CAPS, updateOf };
