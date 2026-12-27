@@ -138,12 +138,13 @@ console.log('— ② A CLEAR');
   // the call that cannot be proven after all
   const unproven = async (HUBS) => {
     const z = world({ HUBS }), t = z.open('sess-2', { shows: cid('b') }); await z.says('sess-2', t.claudeSessionId, ''); const O = clears(z, 'sess-2'), told = await z.says('sess-2', O, 'clear');
-    t._toolsIntroSeen = true; t._preambleSeen = true; t._groupSeenAt = new Map([['g-1', 1]]); z.pc.talk(O, { at: z.clk.now() - 86400000 }); await z.clk.pass(50);
-    return { as: told.as, at: z.at('sess-2'), why: t._nobody && t._nobody.why, seen: [!!t._toolsIntroSeen, !!t._preambleSeen, t._groupSeenAt.size], kept: z.meta('sess-2').seenMarks };
+    t._toolsIntroSeen = true; t._preambleSeen = true; t._groupSeenAt = new Map([['g-1', 1]]); t._listCuts = 2; z.pc.talk(O, { at: z.clk.now() - 86400000 }); await z.clk.pass(50);
+    return { as: told.as, at: z.at('sess-2'), why: t._nobody && t._nobody.why, seen: [!!t._toolsIntroSeen, !!t._preambleSeen, t._groupSeenAt.size, t._listCuts], kept: z.meta('sess-2').seenMarks };
   };
-  const taken = { as: 'start', at: 'went-on', why: 'older', seen: [false, false, 0], kept: null }, un = await unproven(), unRed = await unproven(hubWith('else delete n.fresh;\n    untell(id, s); keepMeta', 'else delete n.fresh;\n    keepMeta', 'keeps-marks'));
+  const taken = { as: 'start', at: 'went-on', why: 'older', seen: [false, false, 0, null], kept: null }, un = await unproven(), unCount = await unproven(hubWith("'_sigStale', '_listCuts',", "'_sigStale',", 'keeps-a-count')), unRed = await unproven(hubWith('else delete n.fresh;\n    untell(id, s); keepMeta', 'else delete n.fresh;\n    keepMeta', 'keeps-marks'));
   ok(same(un, taken), 'told as a start on the two facts alone and not proven after it: what was marked as told is taken back, so its own window is told all of it', un);
-  ok(unRed.why === 'older' && same(unRed.seen, [true, true, 1]), 'RED (what it was told stays marked): the window of its own it is opened in is not told the tools nor the groups', unRed);
+  ok(unRed.why === 'older' && same(unRed.seen, [true, true, 1, 2]), 'RED (what it was told stays marked): the window of its own it is opened in is not told the tools nor the groups', unRed);
+  ok(same(unCount.seen, [false, false, 0, 2]), 'RED (the count of the answers without room for a list not among the marks): it goes on in the next conversation', unCount);
   const red = async (HUBS) => { const v = world({ HUBS }), u = v.open('sess-3'); await v.says('sess-3', u.claudeSessionId, ''); const Q = clears(v, 'sess-3'), a = await v.says('sess-3', Q, 'clear'); return { v, u, a, Q }; };
   const lazy = await red(hubWith("    const r = await within(look(id, s), W.CALL_MS); if (!stands(id, s)) return; spoke(); if (!r) return;", '    const r = null; if (!r) return;', 'no-look'));
   ok(lazy.a.as === 'checking' && lazy.u._nobody.left === false, 'RED: without the look inside the call the next conversation\'s own start is told «try again»');

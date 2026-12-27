@@ -649,20 +649,20 @@ function claimOwedFirst(req, res, route, s, id) {
  *  and the caller DEFERS the group whole — nothing told, no seen mark moved (a change is never «seen» before it was read);
  *  the next turn re-reads it and only a read that landed after the mark answers.
  *  THE SECOND TURN IN A ROW DEFERS IT NO MORE (主开发 r18286): the group is told without what is late (tasks.lateFact: `late`, the paths; `whole`, what is held of
- *  a group told whole, else the same as `sig`), and that follows as a change once it was read. A folder that never answers had kept its group back for good. The mark is the count: it stands
+ *  a group told whole, else the same as `sig`; `waited`: it is told now after a turn that went without it), and that follows as a change once it was read. A folder that never answers had kept its group back for good. The mark is the count: it stands
  *  from the first miss to the read that lands, and in memory alone, so a hub started again begins at none. A start and the first prompt, a second behind it, are two
  *  turns, and that is meant: nothing is lost by it, the list comes later either way */
 function turnSig(s, g) {
   const mark = s._sigStale && Object.prototype.hasOwnProperty.call(s._sigStale, g.id) ? s._sigStale[g.id] : null;
   const f = typeof tasks.signatureFact === 'function' ? tasks.signatureFact(g, { after: mark }) : { sig: tasks.contextSignature(g), stale: false };
-  const held = (s._ctxSig || {})[g.id], owes = (x) => (typeof tasks.keepOwed === 'function' ? tasks.keepOwed(g, held, x) : x);   // (what is owed of a row nobody could ask stays owed)
+  const held = (s._ctxSig || {})[g.id], owes = (x) => (typeof tasks.keepOwed === 'function' ? tasks.keepOwed(held, x) : x);   // (what is owed of a path nobody can ask stays owed)
   if (f.stale && mark != null) {
-    const l = tasks.lateFact(g, { after: mark, held, snap: (s._groupSnap || {})[g.id] });
+    const l = { ...tasks.lateFact(g, { after: mark, held, snap: (s._groupSnap || {})[g.id] }), waited: true };
     return l.late && SEEN.isSigDigest(held) ? { ...l, sig: held } : { ...l, sig: owes(l.sig), whole: owes(l.whole) };   // (a mark a restart gave back says nothing folder by folder: it stands until the whole read lands)
   }
   if (f.stale) { s._sigStale = s._sigStale || {}; s._sigStale[g.id] = typeof tasks.sigGen === 'function' ? tasks.sigGen() : 0; }
   else if (mark != null) { delete s._sigStale[g.id]; if (!Object.keys(s._sigStale).length) s._sigStale = null; }
-  const sig = owes(f.sig); return { ...f, sig, whole: sig };
+  const sig = owes(f.sig); return { ...f, sig, whole: sig, waited: mark != null };
 }
 /** 主开发 r18286: A LIST THAT WAS OWED AND IS NOT WHOLE IN THE TEXT THAT GOES OUT (`lists`: { mark, path, text }) stays owed, and the next turn has it: the lists of several groups can come at once, and
  *  what comes once (new standing instructions, a report of a group) can take the room of one. At the third answer in a row that has room for none of them the mark moves: the text's end says what prints the rest. An answer that tells no such list begins the count anew */
@@ -966,7 +966,7 @@ app.get('/api/agent/task-context', function taskContextRoute(req, res) {
             // instead of re-injecting the whole group (2.113.0).
             s._groupSnap[g.id] = g.snap;
           }
-          s._marksRestored = false;   // B-86d3: this delivery carried every group whole — nothing left to name as unrepeated
+          s._marksRestored = false;   // B-86d3: nothing left to name as unrepeated: this delivery carried the groups whole, and one that was late has no marks now, or a prompt told it meanwhile
         });
       }
     }
@@ -1176,6 +1176,7 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) {
       const lateGroups = [];    // lane task-group-fanout: not read in time this turn
       const turnFacts = new Map();   // lane task-group-fanout: each group's signature as read THIS turn
       const owedFulls = new Map();   // 主开发 r18286: a group told whole again, with a list that was owed (keepCut)
+      const ownIds = new Set(injectGroups.map((g) => g.id));
       for (const g of injectGroups) {
         const seenAt = s._groupSeenAt[g.id];
         // User-written files under the Context table's rows don't bump updatedAt — a signature diff
@@ -1212,7 +1213,7 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) {
           const snap = s._groupSnap[g.id];
           const ctxBase = ctxBaseFor ? ctxBaseFor(g.id) : null;
           const changes = (injectDiffsEnabled() && snap)
-            ? tasks.diffChanges(g.id, snap, { gid: multi ? `--group ${g.id} ` : '', ctxBase, oldSig: s._ctxSig[g.id] || '', newSig: sig, sessionKey: key, sessionName: s.name, late: fact.late })
+            ? tasks.diffChanges(g.id, snap, { gid: multi ? `--group ${g.id} ` : '', ctxBase, oldSig: s._ctxSig[g.id] || '', newSig: sig, sessionKey: key, sessionName: s.name, late: fact.late, own: ownIds })
             : null;
           const mark = { as: changes ? sig : fact.whole };
           if (changes) {
@@ -1263,17 +1264,14 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) {
       }
       let newFullGroups = [];
       if (firstGroups.length) {
-        // First delivery. ALL of the membership new (the codex first-prompt
-        // path) → ONE layered multi-context (same format SessionStart uses)
-        // instead of N full payloads each repeating the ~2.3KB tools section.
-        // renderMultiContext states ABSOLUTE membership ("belongs to N Task
-        // Groups"), so it is only used when it covers the WHOLE membership —
-        // a subset call told a 3-group session it belongs to 2 (review-caught);
-        // a partial set (group bound mid-session) renders per-group with the
-        // count-free multi phrasing instead.
-        const allNew = firstGroups.length === injectGroups.length;
-        const fits1 = (firstGroups.length > 1 && allNew)
-          ? [(cap) => tasks.renderMultiContext(firstGroups.map((g) => g.id), { lateOf: (gid) => turnFacts.get(gid).late, ctxBaseFor, sessionKey: key, tools: toolFlags, isLiveClaim: liveClaimPredicate(), fileTools: fileToolsOf(s), ...(cap ? { cap } : {}) })]
+        // First delivery. Several at once → ONE layered multi-context (same format SessionStart uses) instead of N full
+        // payloads, each with the ~2.3KB tools section again and a table reckoned against the whole room: the cap then cut
+        // the last one, and its marks said told. It says how many of how many it tells (`of`). ALL of the membership new (the
+        // codex first-prompt path), or a turn with a group that is late or was the turn before (主开发 r18319: a start gives the ones that
+        // were read, the first prompt the others). Else a partial set (groups bound mid-session) renders per-group, as ever.
+        const layered = firstGroups.length > 1 && (firstGroups.length === injectGroups.length || [...turnFacts.values()].some((f) => f.stale || f.waited));
+        const fits1 = layered
+          ? [(cap) => tasks.renderMultiContext(firstGroups.map((g) => g.id), { of: injectGroups.length, lateOf: (gid) => turnFacts.get(gid).late, ctxBaseFor, sessionKey: key, tools: toolFlags, isLiveClaim: liveClaimPredicate(), fileTools: fileToolsOf(s), ...(cap ? { cap } : {}) })]
           : firstGroups.map((g) => (cap) => tasks.renderContext(g.id, { multi, late: turnFacts.get(g.id).late, ctxBase: ctxBaseFor ? ctxBaseFor(g.id) : null, sessionKey: key, tools: toolFlags, isLiveClaim: liveClaimPredicate(), fileTools: fileToolsOf(s), ...(cap ? { cap } : {}) }));
         const fulls = [];
         for (const fit of fits1) { const ctx = fit(0); if (ctx) { fulls.push(ctx); fullFits.push(fit); } }
