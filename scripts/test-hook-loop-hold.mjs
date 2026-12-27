@@ -154,15 +154,17 @@ road = slower; fresh();
 const late = await measure('late', () => rigS.prompt('B'));
 const sB = rigS.activeSessions.get('B');
 console.log(`    the prompt answered at ${late.ms} ms; the loop's worst gap ${gapWords(late.j.top)}`);
+// 主开发 r18255: a late group is named in one line as still to come, and that is no telling of it
+const WAITS = /<vibespace-task-waits>.*?<\/vibespace-task-waits>/g, toldIn = (x) => x.replace(WAITS, '').includes(gid), waitsIn = (x) => (x.match(WAITS) || []).filter((l) => l.includes(gid)).length === 1;
 // r4456: no upper time bound in the verdict (a late timer on a loaded box passed it): the ORDER — the answer came by its bound (it
 // waited it: ≥ 900 ms) and BEFORE the read landed (the group not told, sigStale marked). The hook's own 3 s is NOT judged here: the bound
 // (src/task-groups.js SIG_BOUND_MS) sits under it, and the order caps the answer by the read's own time (line 1045's round)
-ok(gateOf(late.j.ok) && late.ms >= 900 && !late.r.includes(gid) && gateOf(sB._sigStale) && gid in sB._sigStale, `the answer at the BOUND (${late.ms} ms: it waited the bound, and came before the read landed), the group DEFERRED (nothing told, sigStale), the loop free (${late.j.maxHeld} ms at most)`, { ms: late.ms, stale: sB._sigStale, over: late.j.over });
+ok(gateOf(late.j.ok) && late.ms >= 900 && !toldIn(late.r) && waitsIn(late.r) && gateOf(sB._sigStale) && gid in sB._sigStale, `the answer at the BOUND (${late.ms} ms: it waited the bound, and came before the read landed), the group DEFERRED (nothing of it told, one line that it is to come, sigStale), the loop free (${late.j.maxHeld} ms at most)`, { ms: late.ms, stale: sB._sigStale, over: late.j.over });
 // r4456: the read LANDED after the mark (the group's signature newer than the session's sigStale) — its fact, never a fixed span
 const landedFor = (sess) => { const t = tasks._groupOf(gid), h = t && tasks._sigCache && tasks._sigCache.get(tasks._sigKey(t)), m = sess && sess._sigStale ? sess._sigStale[gid] : null; return m != null && !!h && (h.gen || 0) > m; };
 await untilFact(() => landedFor(sB), 'the worker\'s read LANDED after the mark (the group\'s signature newer than sigStale)');
 const after = await measure('after', () => rigS.prompt('B'));
-ok(gateOf(after.j.ok) && gateOf(after.r.includes(gid)) && !sB._sigStale, `the next turn tells the group (the read that landed after the mark answers) — never dropped; the loop free (${after.j.maxHeld} ms at most)`, { ms: after.ms, ctx: after.r.slice(0, 160) });
+ok(gateOf(after.j.ok) && gateOf(toldIn(after.r)) && !sB._sigStale, `the next turn tells the group (the read that landed after the mark answers) — never dropped; the loop free (${after.j.maxHeld} ms at most)`, { ms: after.ms, ctx: after.r.slice(0, 160) });
 slower.close();
 
 // ════════ ④p PLACED (r4456, the flake census round 2): leg ④'s two clocks, each red AT WILL by the leg's own holds ════════
@@ -176,7 +178,7 @@ console.log('④p PLACED — leg ④\'s two clocks, made wrong at will by holds 
   road = held1; fresh();
   const lateP = await measure('late-held', () => rigP.prompt('C', { hold: async () => { fs.rmSync(hold1, { force: true }); await untilFact(() => landedFor(rigP.activeSessions.get('C')), 'the held read LANDED once let go (scene 1)'); } }));
   const sC = rigP.activeSessions.get('C');
-  const facts = !lateP.r.includes(gid) && !!sC._sigStale && gid in sC._sigStale;
+  const facts = !toldIn(lateP.r) && !!sC._sigStale && gid in sC._sigStale;
   const oldV = lateP.j.ok && lateP.ms >= 900 && lateP.ms < 2000 && facts, newV = lateP.j.ok && lateP.ms >= 900 && facts;
   ok(!oldV && verdictOf(newV), `PLACED (r4456) (1): the bound's answer delivered late (${lateP.ms} ms) with every deferral fact right — the old verdict's «< 2000 ms» reads it RED with nothing wrong; the verdict as it stands now (by its bound, before the read landed) reads it green`, { ms: lateP.ms, ok: lateP.j.ok, facts });
   held1.close();
@@ -190,11 +192,11 @@ console.log('④p PLACED — leg ④\'s two clocks, made wrong at will by holds 
   const sD = rigQ.activeSessions.get('D');
   await sleep(FILES * SLOWER_MS * 1.6);   // the leg's old span, replayed under the hold: what the next turn reads is the hold's doing, not the clock's
   const oldAfter = await rigQ.prompt('D');
-  const oldTold = oldAfter.includes(gid) && !sD._sigStale;
+  const oldTold = toldIn(oldAfter) && !sD._sigStale;
   fs.rmSync(hold2, { force: true });
   await untilFact(() => landedFor(sD), 'the held read LANDED once let go (scene 2)');
   const newAfter = await rigQ.prompt('D');
-  ok(!lateQ.includes(gid) && !oldTold && gateOf(newAfter.includes(gid)) && !sD._sigStale, 'PLACED (r4456) (2): the read HELD — the old fixed span then the next turn reads the group NOT told (red with nothing wrong); let go, the wait on its landing, then the next turn tells it', { deferredFirst: !lateQ.includes(gid), oldTold, newTold: newAfter.includes(gid) });
+  ok(!toldIn(lateQ) && !oldTold && gateOf(toldIn(newAfter)) && !sD._sigStale, 'PLACED (r4456) (2): the read HELD — the old fixed span then the next turn reads the group NOT told (red with nothing wrong); let go, the wait on its landing, then the next turn tells it', { deferredFirst: !toldIn(lateQ), oldTold, newTold: toldIn(newAfter) });
   held2.close();
 }
 
