@@ -980,7 +980,7 @@ console.log('§6c a folder that is late twice in a row: its group is told withou
     reword(V, g, S, 'read these first'); await V.land(); x.push(await k.prompt(), await k.prompt());
     return { x, S, g };
   };
-  const b1 = await both(W), b2 = await both(await world('f6c-both', [['it.x.abs && !owed.includes(it.x.abs) && (', 'it.x.abs && (']]));
+  const b1 = await both(W), b2 = await both(await world('f6c-both', [['it.x.abs && !owed.includes(it.x.abs) && (', 'it.x.abs && ('], ["if (!a.has(k) && !owed.some((p) => k === p || k.startsWith(p + '/'))) note(k, 'add');", "if (!a.has(k)) note(k, 'add');"]]));
   ok(whole(b1.x[1], b1.g) && row(b1.x[1], b1.S).includes(LATE) && isUpdate(b1.x[2]) && row(b1.x[2], b1.S).includes('read these first') && allOf(b1.x[2], NAMES) && none(b1.x[3]), 'a row that is edited in the turn its folder is read at last: its words and its list, once', short(b1.x.slice(1)));
   ok(isUpdate(b2.x[2]) && b2.x[2].split('leaf-00.md').length === 3, 'CONTROL (the list also compared file by file): the same files come twice, the second time as new', short(b2.x.slice(2, 3)));
 
@@ -1187,6 +1187,8 @@ console.log('§6c a folder that is late twice in a row: its group is told withou
   };
   const re = await relative(W), reR = await relative(await world('f6c-row', [['const owed = [...lateIn(held)], out', 'const owed = [...lateIn(held)].filter((p) => [...this._resCache.values()].some((r) => r.res.some((y) => y.abs === p))), out']]));
   ok(row(re.x[1], re.S).includes(LATE) && none(re.x[2]) && none(re.x[3]) && isUpdate(re.x[4]) && allOf(re.x[4], NAMES) && none(re.x[5]), 'a relative row whose list is owed, and the mount above it closes, so that the row points nowhere: quiet meanwhile, and the whole list once it is read', short(re.x.slice(1)));
+  const reA = await relative(await world('f6c-above', [["if (!a.has(k) && !owed.some((p) => k === p || k.startsWith(p + '/'))) note(k, 'add');", "if (!a.has(k)) note(k, 'add');"]]));
+  ok(isUpdate(reA.x[4]) && reA.x[4].split('leaf-00.md').length === 3, 'CONTROL (each row by itself): the row above it, told by its words alone, calls the same files new', short(reA.x.slice(4)));
   ok(!reR.x.slice(2).some((y) => allOf(y, NAMES)), 'CONTROL (asked through the table): the debt is gone with the row\'s folder, and the list is never told whole', short(reR.x.slice(2)));
   const SP = require('../src/storage-path.js');
   const factOut = async (V) => {

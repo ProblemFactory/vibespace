@@ -2310,7 +2310,7 @@ class TaskGroupManager {
         }
       };
       for (const k of b.keys()) if (a.has(k) && a.get(k) !== b.get(k)) note(k, 'upd');
-      for (const k of b.keys()) if (!a.has(k)) note(k, 'add');
+      for (const k of b.keys()) if (!a.has(k) && !owed.some((p) => k === p || k.startsWith(p + '/'))) note(k, 'add');   // (nor under a row above it, told by its words alone: the list itself names them)
       for (const k of a.keys()) if (!b.has(k)) note(k, 'del');
       for (const [it, c] of changed) {
         // a file told by its CONTENTS changed ⇒ the agent needs the new text: the full delivery re-tells it
