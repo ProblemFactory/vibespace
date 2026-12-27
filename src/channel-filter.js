@@ -1711,12 +1711,14 @@ function digestCap(w) {
   const cap = w && Number.isFinite(Number(w.dailyWakeCap)) ? Number(w.dailyWakeCap) : DEFAULT_DAILY_WAKE_CAP;
   return (w && w.notify === 'digest' && cap === 0) ? 1 : cap;
 }
+/** DOES THIS ROW OF A WAKE LEDGER COUNT AGAINST A CAP — THE ONE RULE (a daily cap, a webhook path's hour, the numbers the page shows beside them): a wake
+ *  that HAPPENED (`ok !== false`: a held or stashed attempt opened no turn), and one that is OWED (主开发 r18187: refused for the account it waits for and
+ *  filed for that lift, which hands it over by itself, a billed turn). It counts from the moment it is owed; `owed` goes only when nothing was sent */
+const wakeCounts = (w) => !!w && (w.ok !== false || !!w.owed);
 function paceVerdict(wakes, now, cap = DEFAULT_DAILY_WAKE_CAP) {
   const limit = Number.isFinite(Number(cap)) ? Math.max(0, Number(cap)) : DEFAULT_DAILY_WAKE_CAP;
   const since = now - DAY_MS;
-  // Only a wake that HAPPENED counts (`ok !== false`): a held or stashed
-  // attempt opened no turn, so it must not eat the day's allowance.
-  const used = (Array.isArray(wakes) ? wakes : []).filter((w) => w && Number(w.at) > since && w.ok !== false).length;
+  const used = (Array.isArray(wakes) ? wakes : []).filter((w) => wakeCounts(w) && Number(w.at) > since).length;
   if (used >= limit) return { ok: false, why: `daily wake cap reached (${used} of ${limit} in 24 h)`, used, limit };
   return { ok: true, why: null, used, limit };
 }
@@ -2197,7 +2199,7 @@ module.exports = {
   validateRule, validateFilter, filterProblemText, MAX_RULES, ruleWhy, windowWords, placeHit, PLACE_WHYS, matchRecord, estimate,
   // lane decision-rule: the `decision` kind — its bounds, the pre-judge's key + question, the verdict, the cost line
   DECISION, decisionKeyOf, decisionQuestion, decisionHit, decisionRulesOf, isRouteRule, routeNames, decisionThreshold, decisionPerHour, decisionCost,
-  validateAssignment, ASSIGN_REFUSALS, authorityCap, authorityCapCode, authorityCapText, writeCapCode, effectiveAuthority, pickRoundRobin, paceVerdict, digestCap, pruneLedger, countSince,
+  validateAssignment, ASSIGN_REFUSALS, authorityCap, authorityCapCode, authorityCapText, writeCapCode, effectiveAuthority, pickRoundRobin, wakeCounts, paceVerdict, digestCap, pruneLedger, countSince,
   renderWakeBlock, renderDigestBlock, whyText,
   // 2026-09-26: the three grains + conversation patterns + the scope digest
   ASSIGN_SCOPES, CONV_RULE_KINDS, CONV_KINDS, validatePattern, matchConversation, patternSummary, expectedWakesPerDay, renderScopeDigestBlock,

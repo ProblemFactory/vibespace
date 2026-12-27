@@ -126,10 +126,10 @@ async function takenLeg(ladderMod, name) {
   const t = await takenLeg(DEL, 'm195-taken');
   ok(t.f1 === 'handed' && t.f2 === 'waiting', `merge-b a drain BY IDENTITY names what it TOOK: the carried receipt reads ${t.f1}, the one still queued ${t.f2}`, JSON.stringify(t));
   ok(t.r1 === 'waiting' && t.held === 2, `merge-c a frame that came back is WAITING again the moment it is restored (${t.r1}, ${t.held} queued) — never "handed" over a receipt back in the queue`, JSON.stringify(t));
-  const TOOK = "      if (took.length) { handStash(); stashChanged(cid); emitStash('drained', cid, took); }";   // U3b: the drain handed to the list's writer
+  const TOOK = "      if (took.length) { handStash(); stashChanged(cid); emitStash('drained', cid, took, { by }); }";   // U3b: the drain handed to the list's writer
   const RESTORED = "    emitStash('stashed', cid, mine);\n";
   ok(dsrc.split(TOOK).length === 2 && dsrc.split(RESTORED).length === 2, 'merge-b/c the by-identity drain\'s event and the restore\'s event are each spelled once (the controls change exactly them)');
-  const whole = MV2.load('src/server/conversation-deliver.js', editAnchor(dsrc, TOOK, "      if (took.length) { handStash(); stashChanged(cid); emitStash('drained', cid, q); }", "src/server/conversation-deliver.js"), 'm195-drained-whole');
+  const whole = MV2.load('src/server/conversation-deliver.js', editAnchor(dsrc, TOOK, "      if (took.length) { handStash(); stashChanged(cid); emitStash('drained', cid, q, { by }); }", "src/server/conversation-deliver.js"), 'm195-drained-whole');
   const tw = await takenLeg(whole, 'm195-taken-ctl');
   ok(tw.f2 === 'handed', `CONTROL: a drain that names the whole queue says "${tw.f2}" for the receipt still waiting — merge-b would go red`, JSON.stringify(tw));
   const quiet = MV2.load('src/server/conversation-deliver.js', editAnchor(dsrc, RESTORED, '', "src/server/conversation-deliver.js"), 'm195-restore-quiet');

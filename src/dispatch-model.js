@@ -167,7 +167,7 @@ function dispatchVerdict({ callerKind = null, senderReach = 'none', targetKind =
   // a PACED wake is OWED (lane paced-wake-retry): the pacer answered the wait, so the brief is posted and its wake parked for the window's end
   if (pacer !== true && Number(pacer && pacer.retryInMs) > 0) return { ...skip('paced', STEPS.park, `${reasonOf(pacer, 'rate floor')} — not compacted`), retryInMs: Number(pacer.retryInMs) };
   if (pacer !== true) return skip('paced', STEPS.stash, `${reasonOf(pacer, 'rate floor')} — the brief rides the worker's next turn (free), not compacted`);
-  if (spend !== true && spend && spend.held) return skip('spend-held', STEPS.stash, `${reasonOf(spend, 'held')} — the brief rides the worker's next turn (free); the compaction is OWED to the hold's lift`);   // B-ef83 unit 1 (i)
+  if (spend !== true && spend && spend.held) return skip('spend-held', STEPS.stash, `${reasonOf(spend, 'held')} — the brief rides the worker's next turn (free) if one comes first; else that hold's lift compacts the worker and wakes it for the brief (uncompacted if it is in a turn by then)`);   // B-ef83 unit 1 (i)
   if (spend !== true) return skip('spend', STEPS.stash, `${reasonOf(spend, 'refused')} — the brief rides the worker's next turn (free), not compacted`);
   if (compactFirst !== true) return skip('not-asked', STEPS.wake);
   if (targetKind !== 'chat') return skip('harness', STEPS.wake);

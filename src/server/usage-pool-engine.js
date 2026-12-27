@@ -981,7 +981,7 @@ function askQueued(q, s, requeue) {
   const ar = getAutoResume();
   if (!ar || typeof ar.fireNow !== 'function') return null;
   let stamp = null; try { stamp = typeof ar.armStamp === 'function' ? ar.armStamp(q.id) : null; } catch { stamp = null; }
-  let on = null, known = true; try { const f = payerOf(s); known = !f.missing; on = f.key ? String(f.key) : null; } catch { on = null; }   // B-54e3 c3a: not known is no «another account»: it is asked, refused by that name, and comes back here at the lift
+  let on = null, known = true; try { const f = payerOf(s); known = !f.missing && !f.pu; on = f.key ? String(f.key) : null; } catch { on = null; }   // B-54e3 c3a: not known is no «another account»: it is asked, refused by that name, and comes back here at the lift
   const pa = s._accountId ? accounts.get(s._accountId) : null, cold = !!(pa && pa.type === 'pooled' && !(pa.hot && capsOf(pa.backend).hotSwitch === 'verified'));   // U2b-2 (the round's should): the wake's own cold test, again at the turn
   const drop = stamp == null || stamp !== q.stamp ? 'its wait is not the one it was queued for' : s._moveHold ? 'it is being moved to another account' : q.cause === 'bound-move' && s._turnPersonStop === true ? 'a person pressed Stop' : s._isStreaming ? 'it is running a turn' : s._arFiring ? 'a continue of it is already in flight — if that one is refused, its wait and its timed continue stand' : known && on !== q.member ? 'it lands on another account now' : cold ? 'its pool is cold now — its wait and its timed continue stand' : null;   // r6484 (4): a pool turned cold AFTER the move gets no cold restart — its own timed continue stays its road
   if (drop) { console.log(`[auto-resume] ${q.id}: its queued continue was dropped at its turn (${drop})`); return null; }
@@ -2693,26 +2693,26 @@ function payerUnknownNow(session, { holder = false } = {}) {
 }
 /** B-54e3 c3a (主开发 r16118 M2): WHOM THE TURN THAT IS ABOUT TO BE SENT BILLS, NOBODY HAVING TYPED IT — asked ONCE, by whoever sends it, of what the hub
  *  knows (spendGuard.looked: no disk on the hub's loop, nothing older than 120 s). The ANSWER goes to the guard, to the send and to the count: a second ask
- *  could name another account than the one that was judged. → { key, name: the account · noMember / payerUnknown: why none is named · to, told: where a
+ *  could name another account than the one that was judged. → { key, name: the account · pu: why who pays cannot be told · to, told: where a
  *  restart lands, or why nowhere · missing: what of it is not known (null: all of it is); it names nobody then, and the guard refuses the turn by that,
  *  asks for it again, and says when it is there · again: the same question, for that lift }.
  *  `lands` (told) → the member the act itself names: a restart's, the pool's own move's, a reset credit's. `press`: a person's press asks the disk, as ever */
 function payerOf(session, { lands = null, press = false } = {}) {
   const ask = () => {
-    const told = {}, nobody = { key: null, name: null, pool: (session && session._accountId) || null, noMember: null, payerUnknown: null, pu: null, to: null, told };
+    const told = {}, nobody = { key: null, name: null, pool: (session && session._accountId) || null, pu: null, to: null, told };
     const named = (key) => (key ? { key, name: nameOf(key) } : null);
     if (lands) {
       const to = lands(told) || null;
       if (to) return { ...nobody, ...named(wallKeyFor({ _accountId: to, backend: session.backend || 'claude', _webuiId: session._webuiId })), name: nameOf(to), to };
       const pu = linkUnsaid(told) ? { cause: told.why, code: told.code || null } : null;
-      return { ...nobody, payerUnknown: pu, pu };
+      return { ...nobody, pu };
     }
     const noMember = noMemberNow(session), pu = noMember ? null : payerUnknownNow(session, { holder: !press });
-    return { ...nobody, noMember, payerUnknown: pu, pu, ...(noMember || pu ? null : fireIdentityFor(session)) };
+    return { ...nobody, pu, ...(noMember || pu ? null : fireIdentityFor(session)) };
   };
   if (press) return { ...ask(), missing: null, again: null };
   const { value, missing, again } = spendGuard.looked(ask);
-  return { ...value, payerUnknown: value.pu, ...(missing ? { key: null, name: null, to: null } : {}), missing, again };
+  return { ...value, ...(missing ? { key: null, name: null, to: null } : {}), missing, again };
 }
 /** CAN WHO PAYS BE TOLD AGAIN for one place (a conversation of a pool, or the pool's default)? The disk is asked off the loop first; only a
  *  link that answered is then read here, by the reader every bill asks. A removal's mark and a member-bound pool are answers of their own
@@ -2742,7 +2742,7 @@ function readPictureAgain(lacks) {
   const asks = new Map();
   for (const m of lacks || []) {
     const k = m.what === 'reading' ? 'readings' : `${m.what} ${m.key}`; if (asks.has(k)) continue;
-    if (m.what === 'reading') asks.set(k, usageFolder.refresh());
+    if (m.what === 'reading') asks.set(k, usageFolder.fresh());   // a read that BEGINS now: one that was out already began before the turn it is to be read behind (nextFact), and would be asked for once more at the next beat
     else if (m.what === 'signIn' && m.key) asks.set(k, accounts.readSignInAgain(m.key));
     else if (m.what === 'link' && m.key) asks.set(k, accounts.readLinkAgain(m.key));
   }
@@ -5280,7 +5280,7 @@ function carryRestartTo(poolId, t, to, now = Date.now()) {
 function sendColdRestart(poolId, affected, now = Date.now(), { pressed = null, toPage = null, pastRest = false } = {}) {   // `pastRest`: a press of the fallback queue's (underPress)
   for (const m of [_restartSaid, _restartsOut]) for (const k of m.keys()) if (!activeSessions.has(k)) m.delete(k);   // a conversation that ended otherwise forgets its wait
   const paid = isPress(pressed) ? { spendReason: 'pool-restart-press' } : { spendReason: 'pool-restart' };   // THE ONE SITE of the press row
-  const byHand = isPress(pressed) || pastRest, owed = byHand ? { owed: 'press' } : {};   // B-54e3 c3a (主开发 r16118): a person's press is asked of the disk and stands in no line of its account, whichever door brought it
+  const byHand = isPress(pressed) || pastRest, owed = byHand ? { owed: 'press', byHand: true } : {};   // B-54e3 c3a (主开发 r16118): a person's press (`byHand`) is asked of the disk and stands in no line of its account, whichever door brought it; `owed` = only the word of one refused
   const all = Array.isArray(affected) ? affected : [];
   const fresh = all.filter((t) => !restartInFlight(activeSessions.get(t.serverId), now));
   if (fresh.length < all.length) console.log(`[pool] ${all.length - fresh.length} conversation(s) on ${poolId} already have a restart request in flight — not asked again`);
@@ -5407,7 +5407,7 @@ async function hubStart(poolId, t, road, identity, place = null, pinless = false
   identity = payer.missing ? payer : { key: payer.key, name: payer.name, again: payer.again };   // r6721: the handed member is where it lands NOW
   const tl = landsNow ? { ...t, to: landsNow } : t;   // its lines name the member it is judged and charged on
   let av = null;
-  try { av = spendGuard.authorize({ reason: 'pool-restart', session: s, sessionId: t.serverId, sessionName: s.name || null, identity, ...(byHand ? { owed: 'press' } : {}) }); } catch { av = { ok: false, why: 'guard-threw' }; }
+  try { av = spendGuard.authorize({ reason: 'pool-restart', session: s, sessionId: t.serverId, sessionName: s.name || null, identity, ...(byHand ? { owed: 'press', byHand: true } : {}) }); } catch { av = { ok: false, why: 'guard-threw' }; }
   if ((!av || !av.ok) && pin && refusesAccount(av) && besidePin(poolId, { ...t, to: null }, s, pin)) { console.log(`[pool] restart ${poolId}/${t.serverId}: a person pinned it to ${pin}, which takes no restart now (${(av && av.why) || 'refused'}) — it lands where the pool put it`); return hubStart(poolId, t, road, identity, place, true); }
   if (!av || !av.ok) { const code = (av && av.why) || 'refused'; try { s._heldRestartAskedAt = 0; } catch { } restartWait(poolId, tl, s, RESTART_WAIT_OF[code] || 'waitsOther', code, null, av && av.places, identity.key); waited(code); return { ok: false, why: code }; }
   const key = `${t.backend || 'claude'}:${t.backendSessionId}`;
@@ -8307,7 +8307,7 @@ function writeResetCredit(session, { resetsAtSec = 0, lane = null, origin = 'aut
   // person's press, only a wrapper that advertises the verb; the auto rung reads nothing extra
   const rf = readFirst === true && origin === 'user' && readBeforePress() && wrapperReadsFirst(session);
   let av = null;
-  try { av = spendGuard.authorize({ reason: 'codex-reset-credit', session, sessionId: session._webuiId, sessionName: session.name || null, identity: payer && payer.missing ? payer : key ? { key, name: nameOf(key) || key } : null, owed: origin === 'user' ? 'press' : false }); }   // `owed` (B-b189): what becomes of one refused — a person's press is pressed again
+  try { av = spendGuard.authorize({ reason: 'codex-reset-credit', session, sessionId: session._webuiId, sessionName: session.name || null, identity: payer && payer.missing ? payer : key ? { key, name: nameOf(key) || key } : null, owed: origin === 'user' ? 'press' : false, byHand: origin === 'user' }); }   // `owed` (B-b189): what becomes of one refused — a person's press is pressed again
   catch (e) { console.warn('[codex] spend authorizer threw — not spending a reset credit:', e.message); return { ok: false, why: null }; }
   if (av && av.ok === false) { console.log(`[codex] reset credit refused for ${session._webuiId} (spend budget: ${av.why})`); return { ok: false, why: av.why || 'refused', detail: av.detail || null }; }
   // THE PRESS'S IDEMPOTENCY KEY (lane-codex-0159): codex-cli >= 0.159 REFUSES a
@@ -8775,7 +8775,7 @@ function writeResetCreditViaHelper(key, { resetsAtSec = 0, now = Date.now() } = 
   const h = resetCreditHelperFor(key);
   if (!h.ok) return { ok: false, code: 'no_live_session', why: null, detail: h.why };
   let av = null;
-  try { av = spendGuard.authorize({ reason: 'codex-reset-credit', session: null, sessionId: null, sessionName: null, identity: { key, name: nameOf(key) || key }, owed: 'press' }); }   // this road is a person's press alone
+  try { av = spendGuard.authorize({ reason: 'codex-reset-credit', session: null, sessionId: null, sessionName: null, identity: { key, name: nameOf(key) || key }, owed: 'press', byHand: true }); }   // this road is a person's press alone
   catch (e) { console.warn('[codex] spend authorizer threw — not spending a reset credit:', e.message); return { ok: false, why: null }; }
   if (av && av.ok === false) { console.log(`[codex] reset credit refused for the helper on ${journalWordOf(key)} (spend budget: ${av.why})`); return { ok: false, why: av.why || 'refused', detail: av.detail || null }; }
   const idemKey = crypto.randomUUID();
@@ -12493,7 +12493,7 @@ async function askGoOn(session, g, { sent, unsent }) {
     const SG = require('./spend-guard.js');
     const owed = typeof ar.owedToLanding === 'function' ? ar.owedToLanding(id) : false; if (!owed) return false;
     if (isPictureWhy(owed.why)) return !SG.pictureWaitsLong(owed.places);   // B-54e3 c3a (M4): it stands in line behind the turns before it on its account, each a minute at the most — sent when its place comes; over once what it needs is not read for a minute
-    if (SG.ledgerWriteFails()) return false;
+    if (owed.why === 'payer-unknown' || SG.ledgerWriteFails()) return false;   // (whom it bills nobody can say while its program runs: not sent)
     if (!landBy) landBy = Date.now() + SG.LEDGER_WAIT_MS;
     return Date.now() < landBy;
   };

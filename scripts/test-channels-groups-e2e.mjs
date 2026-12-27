@@ -108,7 +108,8 @@ execSync('npx esbuild src/client.js --bundle --outfile=public/bundle.js --format
 const STUB = path.join(wt, 'stub-cli.cjs');
 fs.writeFileSync(STUB, `'use strict';
 // a STUB agent CLI: publishes this process in the CLI session registry of $HOME (the
-// registry the delivery ladder's local-inbox rung reads) and RECORDS every frame it is handed
+// registry the delivery ladder's local-inbox rung reads) and RECORDS every frame it is handed. It says nothing of a turn
+// by itself; where the suite asks for it (<log>.ends) it ends the turn it is in, by the CLI's own closing line
 const net = require('net'), fs = require('fs'), path = require('path');
 const [cid, name, sock, log] = process.argv.slice(2);
 try { fs.unlinkSync(sock); } catch {}
@@ -116,8 +117,10 @@ const dir = path.join(process.env.HOME, '.claude', 'sessions');
 fs.mkdirSync(dir, { recursive: true });
 const srv = net.createServer((c) => { let buf = ''; c.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\\n')) >= 0) { const line = buf.slice(0, i); buf = buf.slice(i + 1); if (line) fs.appendFileSync(log, line + '\\n'); } }); c.on('error', () => {}); });
 srv.listen(sock, () => fs.writeFileSync(path.join(dir, process.pid + '.json'), JSON.stringify({ pid: process.pid, sessionId: cid, messagingSocketPath: sock, name })));
-setInterval(() => {}, 1 << 30);
+setInterval(() => { try { fs.unlinkSync(log + '.ends'); } catch { return; } console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, duration_ms: 5, num_turns: 1, result: '', total_cost_usd: 0 })); }, 100);
 `);
+const endsTurn = async (ag) => { const f = ag.log + '.ends'; fs.writeFileSync(f, ''); for (let i = 0; i < 100 && fs.existsSync(f); i++) await sleep(50); return !fs.existsSync(f); };   // heard by the stub; its line on stdout is read by the hub as any CLI's
+
 const SOCK_DIR = path.join(wt, 'data/sockets'), META_DIR = path.join(wt, 'data/session-meta');
 fs.mkdirSync(SOCK_DIR, { recursive: true }); fs.mkdirSync(META_DIR, { recursive: true });
 const AGENTS = [
@@ -853,12 +856,14 @@ ok(watcher === false, 'CONTROL: the Message watcher section (never folded) is op
 // beta's chat draws the report's card at that injection point ──
 {
   const BETA = AGENTS[1], ALPHA = AGENTS[0];
+  // turns nobody typed go one at a time on one account (B-54e3 c3a), and both stubs are on one: whatever turn they are in is over first, as a CLI's is
+  const ended = [await endsTurn(ALPHA), await endsTurn(BETA)];
   const pk = await api('POST', '/api/channel-groups', { name: 'parked lane', members: AGENTS.map((a) => a.cid), quiet: true });
   const pkid = pk.body && pk.body.group && pk.body.group.id;
   const PARKED = 'parked for beta: the schema review is ready';
   const fr0 = frames(BETA).length;
   const posted = await api('POST', '/api/agent/msg/send', { to: pkid, text: PARKED }, { Authorization: 'Bearer ' + ALPHA.token });
-  ok(!!pkid && posted.status === 200 && frames(BETA).length === fr0, '⑫ FIXTURE: alpha posts into a fresh group with nobody named — beta (next-turn) is woken by NOTHING, the message is parked', JSON.stringify(posted.body));
+  ok(ended.every(Boolean) && !!pkid && posted.status === 200 && frames(BETA).length === fr0, '⑫ FIXTURE: both agents\' turns are over; alpha posts into a fresh group with nobody named — beta (next-turn) is woken by NOTHING, the message is parked', JSON.stringify({ ended, posted: posted.body }));
   const BV = `[...app.sessions.values()].find((v) => v && v.sessionId === 'sess-grp-b')`;
   await p1.evaljs(`app.attachSession('sess-grp-b', 'beta', ${JSON.stringify(wt)}, { mode: 'chat', backend: 'claude' }); true`);
   const VIEWB = `(() => { const v = ${BV}; if (!v || !v._messageList) return null; const st = v._stashFact && v._stashFact.stash; const items = (st && st.items) || [];
@@ -871,8 +876,10 @@ ok(watcher === false, 'CONTROL: the Message watcher section (never folded) is op
   const wk = await api('POST', '/api/channel-groups', { name: 'wake lane', members: AGENTS.map((a) => a.cid), quiet: true });
   const wkid = wk.body && wk.body.group && wk.body.group.id;
   const woke = await api('POST', '/api/agent/msg/send', { to: wkid, text: '@beta one quick question' }, { Authorization: 'Bearer ' + ALPHA.token });
-  for (let i = 0; i < 40 && frames(BETA).length === fr0; i++) await sleep(250);
-  ok(woke.status === 200 && frames(BETA).length === fr0 + 1, `⑫ alpha's @beta in another group wakes beta's stub ONCE through the REAL ladder — a billed turn nobody typed (${frames(BETA).length - fr0})`, JSON.stringify(woke.body));
+  // sent at once, or by itself once the turn before it on that account has said its word: a minute and one look at the most (spend-guard FIRST_WORD_MS)
+  const w0 = Date.now(); while (Date.now() - w0 < 75000 && frames(BETA).length === fr0) await sleep(250);
+  const waited = `${Math.round((Date.now() - w0) / 1000)} s`, turnsOut = () => { try { return JSON.stringify(JSON.parse(fs.readFileSync(path.join(wt, 'data/spend-budget.json'), 'utf8'))).slice(0, 900); } catch (e) { return e.code || 'unread'; } };
+  ok(woke.status === 200 && frames(BETA).length === fr0 + 1, `⑫ alpha's @beta in another group wakes beta's stub ONCE through the REAL ladder — a billed turn nobody typed (${frames(BETA).length - fr0}, after ${waited})`, `${JSON.stringify(woke.body)} · the hub's own count of such turns: ${turnsOut()}`);
   const ctx = await api('GET', '/api/agent/prompt-context', undefined, { Authorization: 'Bearer ' + BETA.token });
   const c = String((ctx.body && ctx.body.context) || '');
   ok(gateOf(c.includes(PARKED)) && gateOf(c.includes('### Group messages since your last turn')) && c.split('(these arrived while you were handling something else').length === 2,

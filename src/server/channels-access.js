@@ -167,7 +167,7 @@ function create(engineCtx) {
   function statsView(en, t) {
     const s = (en && en.stats) || {};
     const wakes = Array.isArray(s.wakes) ? s.wakes : [];
-    const okWakes = wakes.filter((w) => w && w.ok !== false);
+    const okWakes = wakes.filter(F.wakeCounts);
     const last = wakes.length ? wakes[wakes.length - 1] : null;
     return {
       hits7d: F.countSince(s.hits, t, 7),
@@ -535,7 +535,7 @@ function create(engineCtx) {
   /** One watcher's ledger view (the card's "N wakes / 24 h"). */
   function ledgerView(s0, t) {
     const s = s0 || {};
-    const okWakes = F.ledgerRowsOf(s).filter((w) => w && w.ok !== false);   // an All row: every conversation's ledger
+    const okWakes = F.ledgerRowsOf(s).filter(F.wakeCounts);   // an All row: every conversation's ledger
     return { hits7d: F.countSince(s.hits, t, 7), wakes24h: okWakes.filter((w) => Number(w.at) > t - 86400e3).length, wakes7d: okWakes.filter((w) => Number(w.at) > t - 7 * 86400e3).length, lastRefusal: s.lastRefusal || null };
   }
   function accessRowView(row, capsNow = null) {

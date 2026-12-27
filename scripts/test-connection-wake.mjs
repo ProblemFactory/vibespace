@@ -13,11 +13,10 @@
 //   ⑥ ONE CHILD A CONNECTION: a second press joins and changes no set (said); a close that did not sign in wakes nobody (said)
 //   ⑦ THE RESULT STANDS on the row; the button's words for NONE, ONE and many (en / zh / ja); the agent's words the hub's own; the label the
 //      person's alone (r11274 (i): written only through the owner's page doors)
-//   ⑧ NEVER DELIVERED TWICE (r11274 (g)): a waiter's leaving written BEFORE its delivery; not written ⇒ nothing delivered, counted
+//   (⑧ NEVER DELIVERED TWICE, r11274 (g), and B-8ab4 F6 — a leaving that cannot be written, and one whose write is held — stand in test-connection-wake-line ⑤ and ⑥)
 //   ⑨ A CONVERSATION WHOSE OWN READ SAYS SIGNED IN (r11274 (h)) leaves with no delivery; the others go by the gated twin
 //   ⑩ A CALLER THE READING REFUSED (r11422 (A1)): a waiter the press counts, woken by that press as attended
-//   ⑪ THE GATED TWIN WAITS FOR THE SPEND LEDGER WITH ITS WAITER STILL ON THE LIST ON DISK (B-574d, 主开发 r16329); for the turn before it on its
-//      account the same (B-54e3 c3a, M4)
+// What a gated twin waits for with its waiter still on the list on disk — the spend ledger's own write, the turn before it on its account: test-connection-wake-line
 import fs from 'node:fs';
 import path from 'node:path';
 import cp from 'node:child_process';
@@ -25,7 +24,6 @@ import { createRequire } from 'node:module';
 import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
-import { ledgerHold } from './lib/ledger-hold.mjs';   // B-574d: a real guard whose ledger's landing a leg places (⑪)
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const CS = require('../src/server/connections-store.js');
@@ -97,9 +95,7 @@ const envSeen = (verb) => { try { return JSON.parse(fs.readFileSync(shelf(`env-$
 
 const LOGS = [];
 const quiet = { warn: (s) => LOGS.push(String(s)), log: (s) => LOGS.push(String(s)) };
-// the store's writer: `WR.fail` — a disk that takes nothing (the landing answers false; the file keeps what it had)
-const WR = { fail: false };
-function diskWriter() { return { dirty: (file, o) => { if (WR.fail) return; fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, o.produce()); }, durable: () => Promise.resolve(!WR.fail) }; }
+function diskWriter() { return { dirty: (file, o) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, o.produce()); }, durable: () => Promise.resolve(true) }; }
 function fakeWss() { return { clients: new Set() }; }
 function fakeTodos() {
   const items = []; let n = 0;
@@ -112,12 +108,12 @@ function fakeTodos() {
     whenRead: (fn) => fn() };
 }
 const CHILDREN = [];
-function rig({ mod = CE, store, todos = fakeTodos(), ask = FOUND, on = true, boundMs, timers, L = ladder(), admits = () => true, putBack = true, run = null } = {}) {
+function rig({ mod = CE, store, todos = fakeTodos(), ask = FOUND, on = true, boundMs, timers, L = ladder(), admits = () => true, putBack = true } = {}) {
   const starts = [], runs = [], shows = [], kids = [], ends = [];
   const counted = { get: (i) => store.get(i), noteReading: (i, r) => store.noteReading(i, r), showLive: (i, p) => { shows.push(i); return store.showLive(i, p); }, readable: () => (typeof store.readable === 'function' ? store.readable() : true), keptIds: () => (typeof store.keptIds === 'function' ? store.keptIds() : []), onLifted: (fn) => (typeof store.onLifted === 'function' ? store.onLifted(fn) : undefined), takeWaiter: (i, c) => store.takeWaiter(i, c), noteWaiter: (i, c) => (putBack ? store.noteWaiter(i, c) : false), noteWake: (i, r) => store.noteWake(i, r) };
   const E = mod.create({ store: counted, userTodos: todos, getDeliver: () => L, getAdmits: () => admits, ...(timers ? { timers } : {}), serverSetting: (k) => (k === 'connections.cliLogins' ? on : undefined), env: ENV, log: quiet, graceMs: 300, ...(boundMs ? { boundMs } : {}),
     ask: typeof ask === 'function' ? ask : async () => ask,
-    starter: () => ({ run: (file, argv, o) => { runs.push({ file, argv, o }); if (run) return run(argv); return new Promise((res) => cp.execFile(file, argv, { env: o.env, timeout: o.timeoutMs, maxBuffer: o.maxBuffer }, (e, so, se) => { ends.push(argv[0]); res({ started: true, code: e ? (Number.isInteger(e.code) ? e.code : null) : 0, signal: (e && e.signal) || null, stdout: String(so || ''), stderr: String(se || ''), timedOut: !!(e && e.killed) }); })); } }),
+    starter: () => ({ run: (file, argv, o) => { runs.push({ file, argv, o }); return new Promise((res) => cp.execFile(file, argv, { env: o.env, timeout: o.timeoutMs, maxBuffer: o.maxBuffer }, (e, so, se) => { ends.push(argv[0]); res({ started: true, code: e ? (Number.isInteger(e.code) ? e.code : null) : 0, signal: (e && e.signal) || null, stdout: String(so || ''), stderr: String(se || ''), timedOut: !!(e && e.killed) }); })); } }),
     childProcess: { spawn: (...a) => { const c = cp.spawn(...a); starts.push(a); CHILDREN.push(c); kids.push(c); return c; } } });
   return { E, todos, starts, runs, shows, kids, ends, L };
 }
@@ -368,35 +364,10 @@ ok(S5ured.lw.stays === 1 && !S5ured.lw.unwritten, 'RED CONTROL (r11381 (4): the 
   await endKids(R);
 }
 
-console.log('⑧ A WAITER IS NEVER DELIVERED TWICE (r11274 (g)) — its leaving written BEFORE the delivery; not written ⇒ nothing delivered, counted with that cause');
-const twice8 = async (mod) => {
-  W(['conv-a']);
-  const R = rig({ store, mod });
-  const n = () => R.L.calls.filter((x) => x.cid === 'conv-a').length;
-  touch('approved');
-  WR.fail = true;   // the disk takes nothing
-  await R.E.read(id, 'person');   // a reading says signed in: the gated wake
-  await new Promise((r) => setTimeout(r, 150));
-  const failed = { calls: n(), waiting: store.get(id).waiters.includes('conv-a'), lw: store.get(id).lastWake };
-  WR.fail = false;   // the disk takes again
-  await R.E.read(id, 'person');   // the next reading (a Check now; the woken conversation's own read would be one)
-  await new Promise((r) => setTimeout(r, 150));
-  const after = n();
-  await R.E.read(id, 'person');   // and one more
-  await new Promise((r) => setTimeout(r, 150));
-  const out = { failed, after, end: n(), waiters: store.get(id).waiters, reason: reasons(R.L)['conv-a'] || null };
-  WR.fail = false; await endKids(R); rm('approved');
-  return out;
-};
-const S8 = await twice8(CE);
-ok(S8.failed.calls === 0 && S8.failed.waiting && S8.failed.lw && S8.failed.lw.stays === 1 && S8.failed.lw.unwritten === 1 && S8.after === 1 && S8.end === 1 && !S8.waiters.includes('conv-a') && S8.reason === 'connection-approved-auto',
-  '⑧ where its leaving cannot be written nothing is delivered (it still waits, counted «still waiting 1», cause «not written 1»); once the disk takes again the next reading wakes it ONCE; a further reading delivers nothing', S8);
-const S8red = await twice8(mutant("    if (!left || left.ok !== true) return left && left.why === 'not_waiting' ? { done: 'gone' } : { done: 'stays', why: 'not_written' };", "    if (left && left.why === 'not_waiting') return { done: 'gone' };", 'delivered-unwritten'));
-ok(S8red.end >= 2, 'RED CONTROL (a class that delivers whatever the store answers): the waiter whose leaving was not written is delivered again at the next reading', S8red);
 {
   const words = CDM.lastWakeWords({ at: 1, gated: true, woken: 0, nextTurn: 0, stays: 1, unwritten: 1 }, (k, p) => k.replace(/\{(\w+)\}/g, (_, w) => String(p[w])));
   const ZH = read('src/lib/i18n-zh.js'), JA = read('src/lib/i18n-ja.js'), K = 'Not woken because VibeSpace could not write the waiting list: {n}.';
-  ok(words.endsWith('Not woken because VibeSpace could not write the waiting list: 1.') && ZH.includes(J(K) + ':') && JA.includes(J(K) + ':'), '⑧ the row says the cause beside the counts (en / zh / ja)', words);
+  ok(words.endsWith('Not woken because VibeSpace could not write the waiting list: 1.') && ZH.includes(J(K) + ':') && JA.includes(J(K) + ':'), '⑦ where the waiting list could not be written, the row says that cause beside the counts (en / zh / ja)', words);
 }
 
 console.log('⑨ A CONVERSATION WHOSE OWN READ SAYS «SIGNED IN» IS NOT WOKEN FOR WHAT IT JUST READ (r11274 (h)) — it leaves with no delivery; the others go gated');
@@ -438,111 +409,6 @@ ok(S10.noted && S10.noted.waiting === true && J(S10.counted) === J(['conv-r']) &
   '⑩ the refused caller is a waiter, the press\'s button COUNTS it (the person reads the turn it starts), and that press wakes it as ATTENDED — the wake\'s road as for any waiter', S10);
 const S10red = await refused10(mutant('    const waiting = store.noteWaiter(row.id, String(conversation)) === true;', '    const waiting = false;', 'refused-not-noted'));
 ok(!('conv-r' in S10red.reasons) && S10red.counted.length === 0, 'RED CONTROL (a refusal that notes nobody): the press counts nobody and the refused caller is never woken', S10red);
-
-// B-8ab4 F6 (主开发 r12569 / r12573): A WAITER PUT BACK AT THE BOUND IS OWED AGAIN. The real writer over the stand-in thread HOLDS the
-// leaving's write in flight past durable()'s bound (300 ms): takeWaiter answers not_written and puts the conversation back in memory.
-// Once every job owed has landed, the FILE holds it, and a store opened again from that file finds it waiting (a restart's read).
-// RED: the train's put-back (memory and mirror only): the held job lands the document made without it, and the reopened store has
-// no such waiter: the sign-in's approval would never wake it
-{
-  const SWm = require('../src/store-writer.js');
-  const SAND = require(path.join(REPO, 'scripts/fixtures/store-stand-writer.cjs')).make(path.join(ROOT, 'f6-stand'));
-  const F6 = async (Mod, tag) => {
-    const d = path.join(ROOT, 'f6-' + tag), file = path.join(d, 'connections.json');
-    fs.mkdirSync(d, { recursive: true });
-    const W = SWm.create({ log: quiet, workerPath: SAND.path, durableMs: 300 });
-    try {
-      // r12624 / r12712: the store's own asks of the writer are counted while noteWaiter and takeWaiter run — its durable() waits and
-      // its urgent hand-overs (the test's own W.durable() calls are not the store's and are not counted)
-      const noted = { durable: 0, urgent: 0 }, calls = { durable: 0, urgent: 0 }; let into = null;
-      const Wc = { ...W, durable: (f, o) => { if (into) into.durable++; return W.durable(f, o); }, dirty: (f, o) => { if (into && o && o.urgent) into.urgent++; return W.dirty(f, o); } };
-      const st = Mod.create({ dataDir: d, wss: fakeWss(), writer: Wc, log: quiet });
-      const rid = (await st.declare(JSON.parse(J(DECL)))).row.id;
-      into = noted; st.noteWaiter(rid, 'conv-f6'); into = null;
-      const first = await W.durable(file, { timeoutMs: 10000 });
-      SAND.clearApplied('connections.json'); SAND.holdUntil('connections.json');
-      into = calls;
-      const r = await st.takeWaiter(rid, 'conv-f6');   // the leaving's landing passes the 300 ms bound with its job held in flight
-      into = null;
-      const held = SAND.applied('connections.json').includes('hold'), mem = st.get(rid).waiters.slice();
-      SAND.unhold('connections.json');
-      const landed = await W.durable(file, { timeoutMs: 10000 });   // every job owed NOW has landed
-      const onDisk = ((JSON.parse(fs.readFileSync(file, 'utf8')).connections || []).find((x) => x.id === rid) || {}).waiters || null;
-      const again = Mod.create({ dataDir: d, wss: fakeWss(), writer: diskWriter(), log: quiet }).get(rid);
-      return { first, r, held, mem, landed, onDisk, reopened: again ? again.waiters : null, noted, calls };
-    } finally { SAND.unhold('connections.json'); try { W.stop(); } catch { } }
-  };
-  const f6 = await F6(CS, 'tree');
-  ok(f6.first === true && f6.held && f6.r && f6.r.ok === false && f6.r.why === 'not_written' && f6.mem.includes('conv-f6') && f6.landed === true
-    && Array.isArray(f6.onDisk) && f6.onDisk.includes('conv-f6') && Array.isArray(f6.reopened) && f6.reopened.includes('conv-f6'),
-    'B-8ab4 F6 (r12573): a leaving held in flight past its bound answers not_written and the conversation waits again — and once both jobs landed the FILE holds it: a store opened again from it finds it waiting (the approval still wakes it after a restart)', f6);
-  const CS_SRC = fs.readFileSync(path.join(REPO, 'src/server/connections-store.js'), 'utf8');
-  const PUT = 'sync.set(now0.id, mirror(now0)); land({ wait: false }); }';
-  const TRAIN = M.load('src/server/connections-store.js', anchored(CS_SRC, PUT, 'sync.set(now0.id, mirror(now0)); }', 'f6-train-putback'), 'f6-train-putback');   // stale-pins: kept — the put-back as the train has it, planted back as the red control
-  const f6r = await F6(TRAIN, 'red');
-  ok(CS_SRC.includes(PUT) && f6r.held && f6r.r && f6r.r.why === 'not_written' && f6r.mem.includes('conv-f6') && Array.isArray(f6r.onDisk) && !f6r.onDisk.includes('conv-f6') && Array.isArray(f6r.reopened) && !f6r.reopened.includes('conv-f6'),
-    'RED CONTROL (B-8ab4 F6, the train\'s put-back — memory and mirror only): the held job lands the document made WITHOUT the conversation; a store opened again from the file has no such waiter', f6r);
-  // 主开发 r12624 / r12712: a landing whose promise nothing reads is an act NOBODY waits on — handed by the writer's road for it (urgent,
-  // the writer's next write), never through a durable() whose 60 s wait no one reads: the put-back, and beside it noteWaiter (one of the
-  // five ruled in). RED: record 4128's form of both (`land();`, awaited by nobody) opens those waits
-  ok(f6.calls.durable === 1 && f6.calls.urgent === 1 && f6.noted.durable === 0 && f6.noted.urgent === 1,
-    'B-8ab4 F6 (r12624 / r12712): takeWaiter asks durable() once (the leaving, whose answer it reads) and hands the put-back as an urgent act; noteWaiter hands its change as an urgent act and asks no durable()', { calls: f6.calls, noted: f6.noted });
-  const NOTE = 'while (r.waiters.length > CM.LIMITS.waiters) r.waiters.shift();\n      sync.set(r.id, mirror(r)); land({ wait: false });';
-  const AWAITED = M.load('src/server/connections-store.js', anchored(anchored(CS_SRC, PUT, 'sync.set(now0.id, mirror(now0)); land(); }', 'f6-putback-awaited'), NOTE, 'while (r.waiters.length > CM.LIMITS.waiters) r.waiters.shift();\n      sync.set(r.id, mirror(r)); land();', 'f6-note-awaited'), 'f6-awaited');   // stale-pins: kept — record 4128's put-back and noteWaiter, planted back as the red control
-  const f6w = await F6(AWAITED, 'awaited');
-  ok(f6w.calls.durable === 2 && f6w.calls.urgent === 0 && f6w.noted.durable === 1 && f6w.noted.urgent === 0 && Array.isArray(f6w.onDisk) && f6w.onDisk.includes('conv-f6'),
-    'RED CONTROL (r12624 / r12712): record 4128\'s form (land(), awaited by nobody) opens a SECOND durable() wait at the put-back and one at noteWaiter — the leg sees both (the waiter still reaches the file)', { calls: f6w.calls, noted: f6w.noted });
-}
-
-console.log('⑪ (B-574d, 主开发 r16329) THE SPEND LEDGER\'S OWN WRITE: the gated twin waits for it BEFORE its waiter leaves the list on disk — a hub that ends in the wait loses no wake');
-{
-  let folder = 0;
-  // the reading's answer is given in this process (no child: what is on trial is the wait behind it), and what follows a reading or a landing is
-  // promises and synchronous writes alone, so a scene looks after some turns of the loop, not after a time; each RED CONTROL looks through the same window
-  const run = async () => ({ started: true, code: 0, signal: null, stdout: J({ standin_holder: 'standin-holder', standin_ticket: 'standin-t1' }), stderr: '', timedOut: false });
-  const turns = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); };
-  const waiting11 = () => ((JSON.parse(fs.readFileSync(path.join(DATA, 'connections.json'), 'utf8')).connections || []).find((x) => x.id === id) || {}).waiters || [];
-  /** a reading says signed in while every booked turn is used and the ledger's write is on its way: what a hub KILLED there would find on disk;
-   *  then `end`. The stand-in ladder waits for the landing as the hub's does, unless it is told that its caller did */
-  const held11 = async (mod, end) => {
-    W(['conv-a']); reset();
-    const SG = require('../src/server/spend-guard.js'), H = ledgerHold(path.join(ROOT, 'l11-' + (++folder))), L = ladder(), say = L.deliverToConversation, inLadder = [];
-    L.deliverToConversation = async (cid, text, o) => { inLadder.push(o.atLanding); if (o.atLanding !== false) await SG.whenLedgerLands(5000); return H.free() > 0 ? say(cid, text, o) : { ok: false, refused: 'spend', why: 'ledger-unwritten' }; };
-    H.useUp(); const R = rig({ store, mod, L, run }); await R.E.read(id, 'person'); await turns();
-    const out = { onDisk: waiting11(), asked: inLadder.length }, had = store.get(id).lastWake; end(H); await until(() => (store.get(id).lastWake || {}).at !== (had || {}).at || inLadder.length > out.asked, 1000); await turns();
-    Object.assign(out, { reasons: reasons(L), told: inLadder.join(), stashed: L.stashed.length, waits: [...store.get(id).waiters], after: waiting11() });
-    H.guard.endLandingWaits(); return out;
-  };
-  const a = await held11(CE, (H) => H.land());
-  ok(J(a.onDisk) === J(['conv-a']) && a.asked === 0 && a.reasons['conv-a'] === 'connection-approved-auto' && a.told === 'false' && a.waits.length === 0,
-    '⑪ held for the write: the waiter stays on the list on disk (a hub killed there wakes it after its start); the landing takes it off and wakes it once, by the gated twin', a);
-  const b = await held11(CE, (H) => H.guard.endLandingWaits());
-  ok(J(b.onDisk) === J(['conv-a']) && b.asked === 0 && J(b.waits) === J(['conv-a']) && J(b.after) === J(['conv-a']) && b.stashed === 0, '⑪ the hub is told to stop in that wait: nobody is taken off the list — the first reading after its start wakes it', b);
-  const c = await held11(CE, (H) => H.refuse('ENOSPC'));
-  ok(c.asked === 0 && c.told === 'false' && c.stashed === 1 && c.waits.length === 0, '⑪ the write FAILS: as at every hold — its words go to that conversation\'s next turn, at once', c);
-  const GATE = "    if (!isPress(pressed)) { const SG = require('./spend-guard.js'); await SG.whenLedgerHasRoom(); if (SG.hubEnds()) return { done: 'stays', why: 'not_running' }; }\n";
-  const inside = M.load('src/server/connection-engine.js', edit(edit(ENGINE0, GATE, '', 'src/server/connection-engine.js'), "{ spendReason: 'connection-approved-auto', atLanding: false, owesLift: true }", "{ spendReason: 'connection-approved-auto' }", 'src/server/connection-engine.js'), 'waits-with-its-waiter-taken');
-  const x = await held11(inside, (H) => H.land());
-  ok(x.onDisk.length === 0 && x.asked === 1, 'RED CONTROL (the wait inside the delivery): the waiter is off the list on disk while its words are in memory alone — a hub that ends there loses the wake for good', x);
-  const y = await held11(mutant('await SG.whenLedgerHasRoom(); if (SG.hubEnds()) return', 'await SG.whenLedgerHasRoom(); if (false) return', 'taken-at-the-stop'), (H) => H.guard.endLandingWaits());
-  ok(y.waits.length === 0, 'RED CONTROL (a stopping hub that goes on): it takes the waiter off the list and leaves its words to a stash whose last write may be over', y);
-  /** the stop has begun and a turn may still be let go: a reading that says signed in arrives in it */
-  const stopped11 = async (mod) => { W(['conv-a']); reset(); const H = ledgerHold(path.join(ROOT, 'l11-' + (++folder))), L = ladder(); H.guard.endLandingWaits(); const R = rig({ store, mod, L, run }); await R.E.read(id, 'person'); await turns(); const out = { free: H.free(), waits: [...store.get(id).waiters], after: waiting11(), reasons: reasons(L) }; return out; };
-  const z = await stopped11(CE), zx = await stopped11(mutant('await SG.whenLedgerHasRoom(); if (SG.hubEnds()) return', 'if (!(await SG.whenLedgerHasRoom()) && SG.hubEnds()) return', 'the-stop-with-room'));
-  ok(z.free > 0 && J(z.waits) === J(['conv-a']) && J(z.after) === J(['conv-a']) && J(z.reasons) === '{}', '⑪ the stop has begun while turns may still be let go: nobody is taken off the list either', z);
-  ok(zx.waits.length === 0, 'RED CONTROL (the stop asked only behind a wait that ended): with room left the waiter is taken off the list of a hub that is ending', zx);
-  /** B-54e3 c3a (M4): the ladder says whose turn it is (conversation-deliver whenItsTurn, its own wait: test-spend-looks-turns); `end`: that turn comes, or the hub is told to stop */
-  const inLine = async (mod, stops) => {
-    W(['conv-a']); reset(); const H = ledgerHold(path.join(ROOT, 'l11-' + (++folder))), L = ladder(), asked = []; let comes = null; L.whenItsTurn = (cid, reason) => { asked.push(`${cid} ${reason}`); return new Promise((r) => { comes = r; }); };
-    const R = rig({ store, mod, L, run }); await R.E.read(id, 'person'); await turns(); const out = { onDisk: waiting11(), asked: asked.join(), early: L.calls.length };
-    if (stops) H.guard.endLandingWaits(); if (comes) comes(); await until(() => L.calls.length > 0 || stops, 1000); await turns(); return { ...out, reasons: reasons(L), waits: [...store.get(id).waiters], after: waiting11() };
-  };
-  const p = await inLine(CE, false), q = await inLine(CE, true), LINE = "    if (!isPress(pressed)) { const d = (() => { try { return getDeliver(); } catch { return null; } })(); if (d && typeof d.whenItsTurn === 'function') {";
-  ok(J(p.onDisk) === J(['conv-a']) && p.asked === 'conv-a connection-approved-auto' && p.early === 0 && p.reasons['conv-a'] === 'connection-approved-auto' && p.waits.length === 0, '⑪ another turn is out on its account: the waiter stays on the list on disk until its own comes, then it is woken once', p);
-  ok(q.early === 0 && J(q.reasons) === '{}' && J(q.waits) === J(['conv-a']) && J(q.after) === J(['conv-a']), '⑪ the hub is told to stop in that wait: nobody is taken off the list', q);
-  const px = await inLine(mutant(LINE, LINE.replace('!isPress(pressed)', 'false'), 'no-line'), false), qx = await inLine(mutant("if (require('./spend-guard.js').hubEnds()) return { done: 'stays', why: 'not_running' }; } }", '} }', 'line-taken-at-the-stop'), true);
-  ok(px.onDisk.length === 0 && px.early === 1 && qx.waits.length === 0, 'RED CONTROLS (nobody asks whose turn it is; a stopping hub that goes on): the waiter is off the list on disk while its wake is refused, or while the hub ends', { px, qx });
-}
 
 for (const c of CHILDREN) { try { if (c.exitCode === null && c.signalCode === null) c.kill('SIGKILL'); } catch { } }
 report();

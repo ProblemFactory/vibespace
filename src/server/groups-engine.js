@@ -987,15 +987,22 @@ function create({
     return owed && { ...owed, reason: `${r.reason}; this wake is kept, and sent once that is known` };
   }
   /** …and one the spend gate refused for a moment (B-54e3 c3a, M4: the turn before it on its account, or what the hub knows of who pays), the same way: asked at that
-   *  lift, once (`lift`: no clock, so no instant is named), and its turn of the pace is asked for then → {reason} | null */
+   *  lift, once (`lift`: no clock, so no instant is named), and its turn of the pace is asked for then → {reason} | null. Joined to a wake the PACE holds already, it goes
+   *  with that one: its instant is the sender's word (`retryAt`, 主开发 r18187) */
   function parkLift(gid, member, rec, why, r, more) {
     const reason = r && r.lift ? G.liftReason(r.lift.why) : null, owed = reason ? parkPaced(gid, member, rec, why, { retryInMs: 1, rule: reason, lift: r.lift }, { ...more, keptFor: 'account' }) : null;
-    return owed && { reason };
+    return owed && (owed.waitsLift ? { reason: G.liftReason(owed.why) } : { reason: G.pacedReason(owed.retryInMs), refused: 'rate-floor', retryInMs: owed.retryInMs, retryAt: owed.retryAt });
   }
-  /** …and for a caller outside this engine, which keeps no wake itself (a dispatch's owed compaction) → wake's own answer, `parked` when it waits for that lift */
-  async function wakeOrPark(gid, member, rec, why, ...more) {
-    const r = await wake(gid, member, rec, why, ...more);
-    return parkLift(gid, member, rec, why, r) ? { ...r, parked: true } : r;
+  /** …and for a caller outside this engine, which keeps no wake itself (a dispatch's owed compaction) → wake's own answer, `parked` when it waits for that lift.
+   *  `pace`: the sender's own pace refused it already → nothing is asked, it is kept for the end of that wait, as wakeAll keeps one */
+  async function wakeOrPark(gid, member, rec, why, awaitAt = null, { pace = null, ...more } = {}) {
+    if (pace) {
+      const g = getGroup(gid); if (g) { rec = G.recordsNow(g, [rec])[0]; member = G.memberNow(g, member, rec.at); }
+      const held = g && parkPaced(gid, member, rec, why, pace);
+      return held ? { ok: false, parked: true, ...(held.waitsLift ? {} : { retryAt: held.retryAt }) } : { ok: false, reason: G.unparkedReason(pace.rule || 'floor') };
+    }
+    const r = await wake(gid, member, rec, why, awaitAt, more);
+    const line = parkLift(gid, member, rec, why, r); return line ? { ...r, parked: true, ...(line.retryAt ? { retryAt: line.retryAt } : {}) } : r;
   }
   /** an awaited reply's row follows its parked wake (`vids` = the awaits it carries) */
   async function patchAwaits(gid, vids, patch) {
@@ -1300,7 +1307,7 @@ function create({
         if (typeof mayWake === 'function' && typeof mayWake.refund === 'function') { try { mayWake.refund(m); } catch { } }
         if (kept) { refused.push({ member: m, name, why: v.why, reason: kept.reason, refused: 'asking', parked: true, retryInMs: kept.retryInMs, retryAt: kept.retryAt }); continue; }
         const line = parkLift(gid, m, rec, v.why, r);   // B-54e3 c3a (M4)
-        if (line) { refused.push({ member: m, name, why: v.why, reason: line.reason, refused: 'spend', parked: true }); continue; }
+        if (line) { refused.push({ member: m, name, why: v.why, refused: 'spend', parked: true, ...line }); continue; }
         const x = { member: m, name, why: v.why, reason: r.reason, refused: r.refused || null };
         if (owe && owe.code) waitsWhy.set(x, owe.code);
         refused.push(x);
@@ -1589,7 +1596,7 @@ function create({
             if (pace === true && typeof mayWake === 'function' && typeof mayWake.refund === 'function') { try { mayWake.refund(asker); } catch { } }
             const kept = parkAsking(gid, asker, rec, v.why, r, { awaitAt: e.at, vid }), line = kept ? null : parkLift(gid, asker, rec, v.why, r, { awaitAt: e.at, vid });
             const stoppedNow = kept || line || owed ? null : blockedBy(asker);
-            Object.assign(patch, { heldAt: now(), held: kept ? 'asked' : line ? 'account' : stoppedNow ? stoppedNow.cause : r.refused || r.reason || 'refused' });
+            Object.assign(patch, { heldAt: now(), held: kept ? 'asked' : line ? (line.retryAt ? 'paced' : 'account') : stoppedNow ? stoppedNow.cause : r.refused || r.reason || 'refused' });
           }
         }
       }

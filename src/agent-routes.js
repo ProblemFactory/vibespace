@@ -2334,7 +2334,7 @@ app.post('/api/agent/msg/send', async (req, res) => {
   catch (e) { return res.status(503).json({ delivered: false, stashed: false, reason: r.reason || 'unreachable', error: `not delivered and not queued: ${e.message}` }); }
   // verify r5: the sender hears whether "queued" is on disk — a queue held in memory only is lost at a restart
   const durable = !(st && st.stored === false);
-  res.json({ delivered: false, stashed: true, chars: cliText.chars(text), durable, reason: r.reason || 'unreachable', note: durable ? 'queued — injected into that session on its next turn' : `queued in memory only — ${st.why}` });
+  res.json({ delivered: false, stashed: true, chars: cliText.chars(text), durable, reason: r.reason || 'unreachable', note: st && st.lift ? `queued — ${require('./channel-groups.js').liftReason(r.why)}${durable ? '' : `; in memory only: ${st.why}`}` : durable ? 'queued — injected into that session on its next turn' : `queued in memory only — ${st.why}` });   // `lift` (主开发 r18187): handed over by itself once its account may, a turn of its own: a sender told «its next turn» would wake it once more
 });
 
 // ── lane worker-dispatch (2026-10-02, the owner: "你得及时让他们compact，不然容易积累太多历史context浪费token"):

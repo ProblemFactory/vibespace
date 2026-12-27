@@ -18,7 +18,7 @@ console.log('⑤ one at a time on one account: the next yes needs that account r
     const t = await talks(2, { G }), [a, b] = t.all, o = { first: `${t.yes(a)} ${t.yes(b)}`, paid: t.paid(), told: t.H.open() };
     if (read) await t.again(); await t.H.next(); o.early = t.next(); await t.spoke(a); o.read = t.H.read.join(); o.spoken = t.next(); await t.again(); o.lifted = t.next(); o.second = t.yes(b); o.end = t.paid(); t.h.off(); return o;
   };
-  const g = await two(GUARD), r = await two(GUARD, { read: true }), x = await two(guardWith(' if (looksFor(reason, owed) && goesInLine(reason)) saidYes({ key, hold, reason, names: namesOf(session, cid, sessionId) });', '', 'no memory of the last yes'));
+  const g = await two(GUARD), r = await two(GUARD, { read: true }), x = await two(guardWith(' if (looksFor(reason, byHand) && goesInLine(reason)) saidYes({ key, hold, reason, names: namesOf(session, cid, sessionId) });', '', 'no memory of the last yes'));
   ok(g.first === 'goes picture-next' && g.paid === 'B 1' && g.told === 0, 'two conversations on one account, all of it known: one goes and the second waits, uncounted, and nobody is told of it', g);
   ok(g.early === '' && g.read === 'reading+signIn' && g.spoken === '' && g.lifted === 'b' && g.second === 'goes' && g.end === 'B 2', '…the first turn says its first word: the account\'s sign-in and reading are read again for the second, and with them it goes', g);
   ok(r.early === '' && r.read === '' && r.spoken === 'b' && r.second === 'goes', '…and where that account was read again before that word: the word alone is waited for, nothing is read twice, and the second goes at it', r);
@@ -87,14 +87,14 @@ console.log('⑤ one at a time on one account: the next yes needs that account r
     R.deliver.deliverToConversation(R.cid, 'a made-up wake', { kind: 'notification', spendReason: 'job-notification', fromName: 'Tester' }).then((x) => { r = x; }); await until(() => t.H.says.length > 1); await sleep(10);
     const o = { held: `${t.H.says.at(-1)} ${R.posts.length} ${r ? r.why || r.ok : 'waits'}` }; await t.spoke(b); await t.again(); await until(() => R.posts.length > 0, Dl ? 40 : 400); await sleep(3); t.h.off(); return { ...o, posts: R.posts.length, ok: !!(r && r.ok), paid: t.paid() };
   };
-  const g = await wait(), x = await wait(MU.load(DL, anchored(read(DL), "r.why === 'ledger-unwritten' || (SA.isPictureWhy(r.why) && !parksPicture) ? from", "r.why === 'ledger-unwritten' ? from", 'a delivery that does not wait'), 'delivery-no-wait'));
+  const g = await wait(), x = await wait(MU.load(DL, anchored(read(DL), "r.why === 'ledger-unwritten' || (SA.isPictureWhy(r.why) && !parksPicture && !owesLift && opts.noWake !== true) ? from", "r.why === 'ledger-unwritten' ? from", 'a delivery that does not wait'), 'delivery-no-wait'));
   ok(g.held === 'picture-next 0 waits' && g.posts === 1 && g.ok === true && g.paid === 'B 2', 'a delivery nobody keeps waits in its own call for the turn before it, and is posted once', g);
   ok(x.held === 'picture-next 0 picture-next' && x.posts === 0, 'RED (the delivery waits for the ledger alone): refused at once', x);
   const turnOf = async (Dl) => {   // …and for a producer that asks first (a connection's: its waiter stays on the list on disk meanwhile)
     const t = await talks(2), [a, b] = t.all, R = wakeRig(a, t.H, { live: true, ...(Dl ? { Dl } : {}) }); t.yes(b); let over = false; R.deliver.whenItsTurn(R.cid, 'connection-approved-auto').then(() => { over = true; }); await sleep(10);
     const o = { early: over, says: t.H.says.at(-1) }; await t.spoke(b); await t.again(); await until(() => over, 100); t.h.off(); return { ...o, over, paid: t.paid(), next: t.next() };
   };
-  const w = await turnOf(), wx = await turnOf(MU.load(DL, anchored(read(DL), '    if (s) await SG.askAtLandings(', '    if (false) await SG.askAtLandings(', 'nobody asks whose turn it is'), 'whose-turn-unasked'));
+  const w = await turnOf(), wx = await turnOf(MU.load(DL, anchored(read(DL), 'const v = s ? await SG.askAtLandings(', 'const v = false ? await SG.askAtLandings(', 'nobody asks whose turn it is'), 'whose-turn-unasked'));
   ok(w.early === false && w.says === 'picture-next' && w.over === true && w.paid === 'B 1' && w.next === 'a', 'whoever asks whose turn it is waits until its own comes, holds nothing and starts nothing', w);
   ok(wx.early === true, 'RED (nobody asks): it goes on at once', wx);
   const goOn = async (ARm) => { const t = await talks(2), [a, b] = t.all, T = timedRig(a, t.H, ARm ? { ARm } : {}); t.yes(b); T.arm(); quietly(() => T.ar.fireNow(a.sid, 'the pool moved it')); await until(() => t.H.says.length > 1); await sleep(5); const held = `${t.H.says.at(-1)} ${T.sent.length}`; await t.spoke(b); await t.again(); await until(() => T.sent.length > 0, ARm ? 40 : 400); await sleep(5); if (typeof T.ar.stop === 'function') T.ar.stop(); t.h.off(); return { held, sent: T.sent.length, paid: t.paid() }; };

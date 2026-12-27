@@ -9,13 +9,14 @@ import { checker } from './lib/check.mjs';
 import { read, sleep, until, GUARD, wakeRig, diskBack } from './lib/payer-world.mjs';   // the world of the who-pays suites
 import { talks, MU, guardWith, later, now } from './lib/looks-world.mjs';   // …and the ONE world of the suites of the look
 const { ok, report } = checker();
+const asks = async (t, c) => { let v = null; await until(() => (v = t.yes(c)) !== 'ledger-unwritten'); return v; };   // the hour is moved by hand here: a count still on its way to the disk looks late
 
 console.log('⑥ what is kept for its turn: a parked message tried again, words that wait for the lift');
 { // a parked message tried again: its first try's yes is no longer the newest on that account
   const DL = 'src/server/conversation-deliver.js', parked = async (Dl) => {
     const t = await talks(2), [a, b] = t.all, R = wakeRig(a, t.H, { live: true, ...(Dl ? { Dl } : {}) }), o = {}; R.hook.post = { ok: false, reason: 'timeout', phase: 'connect', transient: true, elapsedMs: 5003 };
     const r = await R.deliver.deliverToConversation(R.cid, 'a made-up wake', { kind: 'notification', spendReason: 'job-notification', fromName: 'Tester', retry: { producer: 'test', meta: {} } }); o.first = `${!!(r && r.parked)} ${R.posts.length}`;
-    later(61e3); await t.again(); o.b = t.yes(b); await R.run(31e3); o.held = `${R.posts.length} ${t.H.says.at(-1)}`; await t.spoke(b); await t.again(); for (let i = 0; i < 40 && R.posts.length < 2; i++) { await R.run(50); await sleep(2); } now(); t.h.off(); return { ...o, posts: R.posts.length, paid: t.paid() };
+    later(61e3); await t.again(); o.b = await asks(t, b); await R.run(31e3); o.held = `${R.posts.length} ${t.H.says.at(-1)}`; await t.spoke(b); await t.again(); for (let i = 0; i < 40 && R.posts.length < 2; i++) { await R.run(50); await sleep(2); } now(); t.h.off(); return { ...o, posts: R.posts.length, paid: t.paid() };
   };
   const g = await parked(), x = await parked(MU.load(DL, anchored(read(DL), "if (typeof spendStands === 'function' && !spendStands(", "if (false && !spendStands(", 'an old yes used'), 'delivery-old-yes'));
   ok(g.first === 'true 1' && g.b === 'goes' && g.held === '1 picture-next' && g.posts === 2 && g.paid === 'B 2', 'a message whose first try did not get through is tried again half a minute later: meanwhile another turn went on that account, so its yes is given back, and it goes behind that turn', g);
@@ -23,7 +24,6 @@ console.log('⑥ what is kept for its turn: a parked message tried again, words 
 }
 { // …and where nobody went meanwhile its yes stands: the minute of whoever waits behind it is the minute of the turn that goes; and who pays is asked once more behind the disk's wait
   const DL = 'src/server/conversation-deliver.js', MISS = { ok: false, reason: 'timeout', phase: 'connect', transient: true, elapsedMs: 5003 }, SEND = { kind: 'notification', spendReason: 'job-notification', fromName: 'Tester', retry: { producer: 'test', meta: {} } };
-  const asks = async (t, c) => { let v = null; await until(() => (v = t.yes(c)) !== 'ledger-unwritten'); return v; };   // the hour is moved by hand here: a count still on its way to the disk looks late
   const again = async (G) => {
     const t = await talks(2, { G }), [a, b] = t.all, R = wakeRig(a, t.H, { live: true }), o = {}; R.hook.post = MISS; await R.deliver.deliverToConversation(R.cid, 'a made-up wake', SEND); const n = t.H.says.length;
     later(31e3); await R.run(31e3); o.second = `${R.posts.length} ${t.H.says.length - n}`; later(31e3); await t.again(); o.b = await asks(t, b); later(30e3); await t.again(); o.then = await asks(t, b); now(); t.h.off(); return o;

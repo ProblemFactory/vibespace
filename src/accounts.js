@@ -3582,7 +3582,7 @@ class AccountManager {
   /** …and what such a look missed, read again now, off the loop: a link by its place («pool/conversation»; a pool's default: «pool»), a sign-in by its
    *  account; a read that is out already is the one waited for → settles with it */
   readLinkAgain(place) { const [poolId, name = ''] = String(place).split('/'); return this._linkAsks.get(`${poolId}|${name}`) || this._askLink(poolId, name || null); }
-  readSignInAgain(id) { const a = this.get(id); return a ? this._displayRead(a) : Promise.resolve(null); }
+  readSignInAgain(id) { const a = this.get(id); return a ? this._displayRead(a, { after: this._display.clock() }) : Promise.resolve(null); }   // …a read that begins now
   _askLink(poolId, sessKey) {
     const key = `${poolId}|${this._linkName(sessKey)}`, p = Promise.resolve().then(() => (this._linkReader ? this._linkReader(poolId, sessKey) : null)).catch(() => null).then(() => { if (this._linkAsks.get(key) === p) this._linkAsks.delete(key); });
     this._linkAsks.set(key, p);

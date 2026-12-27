@@ -1095,7 +1095,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
       const tookParked = shownParked.length && typeof d.retryTake === 'function' ? d.retryTake(cid, new Set(shownParked), { via: 'hand-over', lane: r.lane || null }) : [];
       if (back) { changed(); return { ok: false, code: 'unreachable', id, cameBack: true, error: 'the agent handed the message back undelivered — the notices wait for its next turn' }; }
       // take exactly what went out; what arrived meanwhile keeps waiting
-      const tookStashed = shownStashed.length ? d.drainStash(cid, new Set(shownStashed)) : [];
+      const tookStashed = shownStashed.length ? d.drainStash(cid, new Set(shownStashed), { by: 'hand-over' }) : [];
       noteChannelsHandedOver(cid, tookStashed);
       const tookJobs = jobsText && jm ? jm.drainNotifs(cid, new Set(jobs)) : [];
       const out = { ok: true, id, delivered: tookParked.length + tookStashed.length + tookJobs.length, held, lane: r.lane || null, steered: r.steered === true, remaining: S.summarize(allWaiting(cid)) };

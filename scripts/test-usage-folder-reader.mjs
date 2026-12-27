@@ -504,5 +504,16 @@ async function stuckLeg(mod, { stuck = ['b.json'], files = ['a.json', 'b.json', 
   ok(!w.one.landed && w.one.stuck[0] === 1 && w.one.a[0] === 1, 'RED (a read is waited for without an end): one file, and no reading of any account is new any more', w.one);
   const Young = M.load('src/usage-cache-folder.js', anchored(F_SRC, 'AGE.ageOf(reply.older.get(name) || reply.seen, clocks)', 'AGE.ageOf(reply.seen, clocks)', 'the age of the reply for a file it did not read'), 'reply-age'), y = await stuckLeg(Young);
   ok(y.one.stuck[0] === 1 && y.one.stuck[1] === 0, 'RED (as old as the reply): a reading of half a minute ago passes for a new one', y.one);
+  // …and one that was never read, its FIRST read out: not known, so a turn nobody typed waits for it; a file the disk refused is known by its code
+  const never = async (mod) => {
+    const dir = fs.mkdtempSync(path.join(ROOT, 'never-')), out = [], clock = { t: 1e6 }, clocks = { steady: () => clock.t, wall: () => clock.t }; let hangs = true, now = 0; for (const n of ['a.json', 'b.json', 'c.json']) fs.writeFileSync(path.join(dir, n), JSON.stringify({ fetchedAt: 1 }));
+    const fsp = { ...fs.promises, readFile: async (p, e) => { const n = path.basename(p); now++; try { if (n === 'c.json') throw Object.assign(new Error('a placed refusal'), { code: 'EIO' }); if (hangs && n === 'b.json') await new Promise((r) => out.push(r)); return await fs.promises.readFile(p, e); } finally { now--; } } };
+    const r = mod.create(dir, { fsp, fillSync: false, clocks, callMs: 40, log: () => { } }), says = (n) => { const a = r.answer('text', path.join(dir, n)); return a.unknown ? `not known: ${a.unknown}` : a.err ? `known: ${a.err.code}` : 'read'; };
+    await r.refresh(); const first = ['a.json', 'b.json', 'c.json'].map(says).join(); hangs = false; for (const z of out.splice(0)) z(); for (const end = Date.now() + 4000; now && Date.now() < end;) await new Promise((z) => setImmediate(z)); await new Promise((z) => setImmediate(z));
+    clock.t += 30e3; await r.refresh(); return { first, then: says('b.json') };
+  };
+  const n = await never(F), nx = await never(M.load('src/usage-cache-folder.js', anchored(F_SRC, "    if (k.unread === NO_ANSWER.code) return { key, unknown: 'never', code: k.unread, age: null };", '', 'a read that is out, told as an answer'), 'never-read'));
+  ok(n.first === 'read,not known: never,known: EIO' && n.then === 'read', 'a file that was never read, and its first read does not come back: not known (a refused one is known, by its code); it reads, and it is as the others', n);
+  ok(/^read,known: /.test(nx.first), 'RED (a read that is out, told as an answer): that account is judged as one that cannot be read, and its turn goes', nx);
 }
 report();

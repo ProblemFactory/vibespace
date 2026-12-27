@@ -397,8 +397,8 @@ const takenWord = (d, gid) => (d.state === 'taken-back' ? `taken back from ${d.n
     }
     // legacy direct delivery (a server without the groups engine)
     if (r.delivered) console.log(`delivered (${r.lane}${r.machine ? ' via ' + r.machine : ''}) to "${r.peerName || to}" — if they reply, it arrives as a peer message in this conversation`);
-    if (r.delivered || r.stashed) console.log('  ' + TX.sentLine(r, text));
     else console.log(`not delivered now (${r.reason}) — ${r.note || 'queued for their next turn'}`);
+    if (r.delivered || r.stashed) console.log('  ' + TX.sentLine(r, text));
     return;
   }
   if (verb === 'stash') {

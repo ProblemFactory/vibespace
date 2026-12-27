@@ -949,12 +949,11 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
    *  road behind it then asked for an identity; here the road behind it IS the identity). `place` = whose link it is — the conversation's own,
    *  else the pool's: one notice, one journal line and one lift each. `places` = what lifts it: a conversation that FOLLOWS the default is
    *  lifted by the default's link, or by a link of its own that somebody gave it meanwhile (r16772 (C1): the pick its words name).
-   *  `reason`, `owed`: a person's press is not held by what a running program holds unsaid (主开发 r18003): it goes as ever.
+   *  `reason`, `byHand`: a person's press is not held by what a running program holds unsaid (主开发 r18003): it goes as ever.
    *  → { cause, code, own, poolId, pool, place, places, sid, follower, journalPool } or null */
-  function payerUnknownFact(s, reason = null, owed = false) {
+  function payerUnknownFact(s, reason = null, byHand = false) {
     if (typeof payerUnknownOf !== 'function' || !s) return null;
-    const press = owed === 'press' || !!(A.SPEND_REASONS[reason] && A.SPEND_REASONS[reason].attended === true);
-    let u = null; try { u = payerUnknownOf(s, { holder: !press }) || null; } catch (e) { u = { cause: 'unread', code: (e && e.code) || null, own: false, poolId: s._accountId || null, pool: 'the pool' }; }
+    let u = null; try { u = payerUnknownOf(s, { holder: !pressed(reason, byHand) }) || null; } catch (e) { u = { cause: 'unread', code: (e && e.code) || null, own: false, poolId: s._accountId || null, pool: 'the pool' }; }
     if (!u) return null;
     const poolId = String(u.poolId || '?'), wid = s._webuiId ? String(s._webuiId) : null, sid = u.own ? wid : null, follower = sid ? null : wid;
     const place = sid ? `${poolId}/${sid}` : poolId;
@@ -1046,10 +1045,10 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
   // effect, each answer at most 120 s old. What such a look did not know is no answer: the turn is refused by that name ('picture-old') and the
   // keepers read again. NOT looked: a person's press and an undeclared reason (as ever), and a question that NO keeper keeps — it would wait for a landing
   // that cannot come: the facts are asked as ever then, and the journal says so once
-  function factsOf({ reason, session, identityHint, owed, place }) {
+  function factsOf({ reason, session, identityHint, owed, byHand, place }) {
     // B-b189: asked before the identity (an earlier one handed in is not passed under a link that cannot be told now) — but for the pool's
     // restart, judged under the member it HANDS, as below
-    const pu = (reason === 'pool-restart' || reason === 'pool-restart-press') && identityHint && identityHint.key ? null : payerUnknownFact(session, reason, owed);
+    const pu = (reason === 'pool-restart' || reason === 'pool-restart-press') && identityHint && identityHint.key ? null : payerUnknownFact(session, reason, byHand);
     if (pu) pu.waits = A.payerWaits(reason, owed);   // …and what becomes of it (r16772 (C4)): `owed` = its sender parks it for the lift
     const identity = pu ? null : identityFor(session, identityHint), key = identity && identity.key;
     return { pu, identity, key, overage: overageFor(key), credential: credentialFor(key), spendControl: spendControlFor(key),
@@ -1078,7 +1077,11 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
     const r = typeof onPicture === 'function' ? lookAt(ask) : null;
     return r ? { value: r.f, missing: r.lacks, again: ask } : { value: ask(), missing: null, again: null };
   }
-  const looksFor = (reason, owed) => typeof onPicture === 'function' && waitsAsked(reason) && owed !== 'press';
+  /** A PERSON PRESSED: the reason's own row says so (`attended`), or the place where they did hands `byHand` — for a reason that a clock uses too (a restart,
+   *  a stored credit). `owed` never says it: it is the word for what becomes of a refused turn, and an agent's draft sent by policy says «press» there too
+   *  (sent anew), pressed by nobody (主开发 r18187) */
+  const pressed = (reason, byHand) => byHand === true || !!(reason && Object.prototype.hasOwnProperty.call(A.SPEND_REASONS, reason) && A.SPEND_REASONS[reason].attended === true);
+  const looksFor = (reason, byHand) => typeof onPicture === 'function' && waitsAsked(reason) && !pressed(reason, byHand);
   // M4 (主开发 r16118 (A)): ONE AT A TIME ON ONE ACCOUNT, by construction. A yes stands on a picture up to 120 s old, so two yeses on ONE picture would let every waiting
   // conversation of an account that has just turned to paid usage out at once. So after a yes the next one on that account needs (1) its reading and its sign-in read
   // AFTER that yes (the read began after it; the hub's own write of a reading is no read), and (2) that turn's first word: its limits stated by its harness, or its end
@@ -1214,13 +1217,13 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
   /** r5584 P2: the fact is ASKED only where the verdict can read it — a declared turn nobody typed; never at a person's press (answered
    *  before it), never for a reason the verdict refuses unread */
   const waitsAsked = (reason) => !!(reason && Object.prototype.hasOwnProperty.call(A.SPEND_REASONS, reason) && A.SPEND_REASONS[reason].attended !== true);
-  function authorize({ reason, session = null, sessionId = null, sessionName = null, cid = null, identity: identityHint = null, hold: takeHold = true, owed = false, now = Date.now() } = {}) {
+  function authorize({ reason, session = null, sessionId = null, sessionName = null, cid = null, identity: identityHint = null, hold: takeHold = true, owed = false, byHand = false, now = Date.now() } = {}) {
     if (resetNotice && now - lastNoticeTry > 60 * 1000) fileResetNotice(now);   // B-23c3: a reset's notice the store could not take at boot (tried once a minute at most)
     sweepHolds(now);
     const asker = identityHint && typeof identityHint.again === 'function' ? identityHint : null, unsaid = asker && asker.missing ? asker : null;   // M2: what its asker missed (looked, above) is missing here
     const whose = picturePlace({ session, cid, identityHint, reason });
-    const facts = (named = unsaid ? unsaid.again() : identityHint) => factsOf({ reason, session, identityHint: named, owed, place: whose });
-    const { f, lacks } = (looksFor(reason, owed) && (lookAt(facts) || (unsaid && { f: null, lacks: unsaid.missing }))) || { f: facts(), lacks: null }, pu = lacks ? null : f.pu;
+    const facts = (named = unsaid ? unsaid.again() : identityHint) => factsOf({ reason, session, identityHint: named, owed, byHand, place: whose });
+    const { f, lacks } = (looksFor(reason, byHand) && (lookAt(facts) || (unsaid && { f: null, lacks: unsaid.missing }))) || { f: facts(), lacks: null }, pu = lacks ? null : f.pu;
     const identity = lacks && lacks.some((m) => m.what === 'link') ? null : f && f.identity;   // B-54e3 c3a: under a link that is not known the account named is a guess
     const key = identity && identity.key;
     const v = A.authorizeUnattendedSpend({
@@ -1246,7 +1249,7 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
     // `note()` turns it into the attended tally, never a stamp
     if (v.ok && v.attended) return v;
     if (v.ok && key && takeHold) {
-      const hold = letGo(identity, now); if (looksFor(reason, owed) && goesInLine(reason)) saidYes({ key, hold, reason, names: namesOf(session, cid, sessionId) });
+      const hold = letGo(identity, now); if (looksFor(reason, byHand) && goesInLine(reason)) saidYes({ key, hold, reason, names: namesOf(session, cid, sessionId) });
       hasAsked(whose);
       return { ...v, hold };
     }
@@ -1414,7 +1417,7 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
       for (const r of off.values()) log(`[spend] bulk-resume: ${r.n} on ${journalWordOf(r.identity.key)} left stopped — ${r.why}: ${r.detailJournal || r.detail || ''}`);   // B-ae8c unit 2b (r12056): by the row's word, the detail's journal twin
       return { ...v, holds: named.filter((it) => !off.has(it.identity.key)).map((it) => ({ sessionId: it.sessionId || null, identity: it.identity, hold: null })),
         skipped: [...named.filter((it) => off.has(it.identity.key)).map((it) => ({ sessionId: it.sessionId || null, identity: it.identity, why: off.get(it.identity.key).why })),
-          ...resolved.filter((it) => !(it.identity && it.identity.key)).map((it) => ({ sessionId: it.sessionId || null, identity: null, why: it.nm ? 'no-member' : it.pu ? 'payer-unknown' : 'identity-unknown', ...(it.nm || it.pu ? { pool: String((it.nm || it.pu).pool || '').slice(0, 80) } : {}), ...(it.pu ? { payerCause: it.pu.cause === 'unread' ? 'unread' : 'none' } : {}) }))] };
+          ...resolved.filter((it) => !(it.identity && it.identity.key)).map((it) => ({ sessionId: it.sessionId || null, identity: null, why: it.nm ? 'no-member' : it.pu ? 'payer-unknown' : 'identity-unknown', ...(it.nm || it.pu ? { pool: String((it.nm || it.pu).pool || '').slice(0, 80) } : {}), ...(it.pu ? { payerCause: A.payerCauseOf(it.pu) } : {}) }))] };
     }
     const holds = named.map((it) => ({ sessionId: it.sessionId || null, identity: it.identity, hold: letGo(it.identity, now) }));
     return { ...v, holds };

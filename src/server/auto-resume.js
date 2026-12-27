@@ -1785,7 +1785,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     // gives it back
     if (out && v && v.hold) out.hold = v.hold;
     if (!v || v.ok !== false) return true;
-    if (out) { out.refusedFor = v.why || null; out.places = v.places || null; }
+    if (out) { out.refusedFor = v.why || null; out.unsaid = v.payerCause || null; out.places = v.places || null; }
     log(`[auto-resume] ${id}: refused ${kind === 'now' ? 'an immediate' : 'a timed'} continue onto ${journalWordOf(ident && ident.key)} (spend budget: ${v.why})`);
     return false;
   }
@@ -1796,10 +1796,11 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
    *  to that queue: judged at its turn as it was — on what is filed, no pool pass, no usage read (r5798) — and paced as it was, never
    *  with every other at once. While a wait stands a reading is no occasion of its own (noteQuotaReading): its landing asks.
    *  B-54e3 c3a (主开发 r16118 M5, M4): one held because what the hub knows of who pays was too old ('picture-old'), or for the turn before it on its
-   *  account ('picture-next'), waits here the same way, for the lift of its own conversation (`places`) */
+   *  account ('picture-next'), waits here the same way, for the lift of its own conversation (`places`). So does one whose running program nobody can name
+   *  the account of ('payer-unknown', cause 'held', 主开发 r18187): nothing changes while that program runs, so the clock's asks said the same every half minute */
   const ledgerWaits = new Map();   // id → { a: the arm, kind, why, cause, origin, whyJournal, requeue, lift: the hold it waits for, places }
   function waitForLedger(id, asked, fire) {
-    const lift = asked && asked.refusedFor, picture = require('../spend-authorizer.js').isPictureWhy(lift), a = lift === 'ledger-unwritten' || picture ? armed.get(id) : null; if (!a) return;
+    const lift = asked && asked.refusedFor, picture = require('../spend-authorizer.js').isPictureWhy(lift) || (lift === 'payer-unknown' && asked.unsaid === 'held'), a = lift === 'ledger-unwritten' || picture ? armed.get(id) : null; if (!a) return;
     fire = { ...fire, lift, places: (asked && asked.places) || null }; ledgerWaits.set(id, { a, ...fire });
     if (picture) require('./spend-guard.js').noteGateWait(lift, fire.places);   // it is kept for that lift, and says so: a place in the account's line that nobody keeps goes to the next one
   }

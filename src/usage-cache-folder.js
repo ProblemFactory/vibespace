@@ -198,6 +198,7 @@ function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, lo
     const age = AGE.ageOf(reply.older.get(name) || reply.seen, clocks);
     if (kind !== 'text' || path.dirname(p) !== DIR || !name.endsWith('.json')) return { key, unknown: 'not-kept', code: null, age };
     const k = kept(name);
+    if (k.unread === NO_ANSWER.code) return { key, unknown: 'never', code: k.unread, age: null };   // never read yet, and its first read is out: not known, so a turn waits for it (主开发 r18187); what the file answered is what counts below
     if (k.unread) return { key, err: Object.assign(new Error('the folder answered and this file did not read'), { code: k.unread }), age };   // known, and by its code: its reader answers «unread» (usage-cache-write.js readReading), never «no reading»
     return k.none ? { key, err: enoent(name), age } : { key, val: k.text, age };
   }

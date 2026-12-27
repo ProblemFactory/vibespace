@@ -150,8 +150,8 @@ GROUPS.push({ name: 'by a listener, claude, a pool of three', hub: { backend: 'c
   { name: 'a reading is written, less used than before', before: (c) => [() => { c.next = later(c, { fiveHour: { utilization: 0.1, usedPercent: 10 } }); }], step: write },
   { name: 'a reading is written, of a new window', before: (c) => [() => { c.next = later(c, { fiveHour: { utilization: 0.01, usedPercent: 1, resetsAt: Math.floor(Date.now() / 1000) + 5 * 3600 } }); }], step: write },
   { name: 'a reading is written over damaged bytes', before: (c) => [() => { c.next = later(c); fs.writeFileSync(file0(c), '{"fetchedAt": 1'); }], step: write },
-  // …both asked for a press (a proposal's words: `owed: 'press'`), of the files themselves: what nobody pressed for stands on what the hub knows, and files and ends no notice in its own look (B-54e3 c3a)
-  { name: 'an account reads again, a notice of it standing', before: (c) => waiting(c, () => c.w.eng.spendGuard.authorize({ reason: 'auto-resume', owed: 'press', ...asks(c) })), step: (c) => c.w.eng.spendGuard.authorize({ reason: 'auto-resume', owed: 'press', ...asks(c), hold: false }) },
+  // …both asked for a press (a proposal's words: `owed: 'press'`, and `byHand`: a person pressed), of the files themselves: what nobody pressed for stands on what the hub knows, and files and ends no notice in its own look (B-54e3 c3a)
+  { name: 'an account reads again, a notice of it standing', before: (c) => waiting(c, () => c.w.eng.spendGuard.authorize({ reason: 'auto-resume', owed: 'press', byHand: true, ...asks(c) })), step: (c) => c.w.eng.spendGuard.authorize({ reason: 'auto-resume', owed: 'press', byHand: true, ...asks(c), hold: false }) },
   { name: 'the spending limits are changed', before: none, step: () => SG.noteLimitsWritten({ perIdentityHour: 30 }, { perIdentityHour: 20 }) },
   { name: 'the spend guard may judge again, and nobody waits', before: none, step: () => SG.noteGateFree(['ledger-held-elsewhere']) },
   { name: 'a conversation\'s link is moved', before: none, step: (c) => c.w.am.ensureSessionPoolLink(c.w.P, c.sid, c.w.members[1], { why: 'a made-up move' }) },

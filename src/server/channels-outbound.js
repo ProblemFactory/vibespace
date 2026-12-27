@@ -2764,7 +2764,7 @@ function create(engineCtx) {
       // the row above reserved it) — r2: only on its door's PRESS (`pressed`); a wake nobody pressed now (a receipt fired
       // later) is the gated `channel-receipt` wake; the next-turn receipt keeps `channel-receipt` (its free-lane prediction may fail)
       if (waits) r = { ok: false, reason: 'a Task Group it may be in is still being read', refused: 'still-reading' };
-      else try { r = await deliver.deliverToConversation(cid, text, { kind: 'notification', ...(wake && isPress(pressed) ? { noWake: false, spendReason: 'outbox-wake-now' } : { noWake: !wake, spendReason: 'channel-receipt' }), fromName, cardText, ...(channel ? { channel } : {}) }); }
+      else try { r = await deliver.deliverToConversation(cid, text, { kind: 'notification', ...(wake && isPress(pressed) ? { noWake: false, spendReason: 'outbox-wake-now' } : { noWake: !wake, spendReason: 'channel-receipt' }), fromName, cardText, ...(channel ? { channel } : {}), owesLift: true }); }   // `owesLift` (主开发 r18187): a person's press waits for this answer, and stands behind it on the conversation's one chain: a turn to wait for is owed to its lift, never waited for here
       catch (err) { r = { ok: false, reason: `ladder threw: ${(err && err.message) || err}`, refused: 'error' }; }
       if (!(r && r.ok) && typeof deliver.stashFor === 'function') {
         // lane channel-direct-send-sync: WHY the hub held it (for the drain's heading, not "unreachable") — a turn

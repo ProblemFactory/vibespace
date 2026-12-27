@@ -422,9 +422,8 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
     const called = conversation, mark = markNow(), again = () => { conversation = isNow(called, mark); };   // row B-f271: by its name of now behind each wait
     // B-574d (主开发 r16329): the gated twin waits for the spend ledger's landing HERE, its waiter still on the list on disk — once taken,
     // its words are in memory alone until they are sent or stashed, and a hub that ended in a wait THERE lost the wake for good. A hub that
-    // stops takes nobody off the list (the first reading after its start wakes them). B-54e3 c3a (M4): …and for the turn before it on its account
+    // stops takes nobody off the list (the first reading after its start wakes them). The turn before it on its account it has waited for already (wakeBeside)
     if (!isPress(pressed)) { const SG = require('./spend-guard.js'); await SG.whenLedgerHasRoom(); if (SG.hubEnds()) return { done: 'stays', why: 'not_running' }; }
-    if (!isPress(pressed)) { const d = (() => { try { return getDeliver(); } catch { return null; } })(); if (d && typeof d.whenItsTurn === 'function') { await d.whenItsTurn(conversation, 'connection-approved-auto'); if (require('./spend-guard.js').hubEnds()) return { done: 'stays', why: 'not_running' }; } }
     again();
     let admitted = null;
     try { const a = getAdmits(); admitted = typeof a === 'function' ? a(row.id, conversation) : null; } catch { admitted = null; }
@@ -461,6 +460,26 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
   const freshResult = (gated) => ({ at: now(), gated, woken: 0, nextTurn: 0, stays: 0, later: 0, dropped: 0, unwritten: 0, why: null });
   /** r11274 (h): a waiter whose own read this reading answered leaves with no delivery → true when it was one */
   const answered = async (id, c, readers) => { if (!readers || !readers.some(([who, mark]) => isNow(who, mark) === c)) return false; try { await store.takeWaiter(id, c); } catch { } return true; };
+  /** THE GATED TWINS OF ONE LIST, BESIDE EACH OTHER (B-54e3 c3a M4, 主开发 r18187): each waits for the turn before it on its OWN account, still on the list on
+   *  disk, so one whose account is free waits behind nobody's. From there on — the gate asked once more, the leaving written, the delivery — they go one after
+   *  another (`line`): two of one account are never both let go on one look, the second waits on behind the first one's turn */
+  async function wakeBeside(row, list, mark, readers, res) {
+    const SG = require('./spend-guard.js'), by = Date.now() + SG.NEXT_WAIT_MS, stays = (why) => ({ done: 'stays', why });
+    let line = Promise.resolve();
+    const one = async (was) => {
+      const c = () => isNow(was, mark), d = (() => { try { return getDeliver(); } catch { return null; } })();
+      if (await answered(row.id, c(), readers)) return null;
+      const mayGo = async (ms) => !d || typeof d.whenItsTurn !== 'function' || (await d.whenItsTurn(c(), 'connection-approved-auto', ms)) !== false;
+      for (;;) {
+        await mayGo(by - Date.now());
+        const goes = line.then(async () => (SG.hubEnds() ? stays('not_running') : Date.now() >= by || await mayGo(0) ? wakeOne(row, c(), null) : null));
+        line = goes.catch(() => null);
+        const r = await goes; if (r) return r;
+      }
+    };
+    const all = await Promise.all(list.map((was) => one(was).catch((e) => { log.warn(`[connections] the wake of a waiter failed: ${(e && e.code) || 'error'}`); return stays('not_written'); })));
+    for (const r of all) if (r) tally(res, r);
+  }
   /** the press's own wake: its set (fixed at the press) as it stands now, attended; the rest of the waiters by the gated twin */
   async function wakeAfter(id, l, pressed, readers = null) {
     const row = store.get(id);
@@ -473,7 +492,7 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
     const now0 = store.get(id), m1 = asNow();
     const later = now0 ? now0.waiters.filter((c) => !(l.wakeSet || []).includes(c)) : [];
     res.later = later.length;
-    for (const was of later) { const c = isNow(was, m1); if (!(await answered(id, c, readers))) tally(res, await wakeOne(now0, c, null)); }
+    await wakeBeside(now0, later, m1, readers, res);
     try { store.noteWake(id, res); } catch (e) { log.warn(`[connections] the wake's result could not be kept: ${e && e.message}`); }
     return res;
   }
@@ -489,7 +508,7 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
       const l = live.get(id);
       if (l && (l.child || l.phase === 'starting' || ALIVE.includes(l.phase))) return null;
       const res = freshResult(true), m0 = markNow();
-      for (const was of row.waiters) { const c = isNow(was, m0); if (!(await answered(id, c, readers))) tally(res, await wakeOne(row, c, null)); }
+      await wakeBeside(row, [...row.waiters], m0, readers, res);
       if (res.woken || res.nextTurn || res.stays || res.unwritten) { try { store.noteWake(id, res); } catch (e) { log.warn(`[connections] the wake's result could not be kept: ${e && e.message}`); } }
       return res;
     } catch (e) { log.warn(`[connections] the waiters could not be woken: ${e && e.message}`); return null; }

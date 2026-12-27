@@ -192,7 +192,7 @@ console.log('§5 A PERSON\'S PRESS: refused in words, with the ways on, in three
   const loses = KEPT_PRESSES.filter((x) => { const [f, piece, n] = KEEPS[x], text = read(f); return !text.includes(x) || text.split(piece).length - 1 < n; });
   ok(loses.length === 0, '§5 …each of the five keeps its words itself where it is refused', loses);
   ok(SA.payerWaits('peer-message', 'press') === 'press' && SA.payerWaits('auto-resume', 'no such word') === 'turn' && SA.payerWaits('peer-message', true) === 'lift' && SA.payerWaits('codex-reset-credit') === 'skipped'
-    && read('src/channels/agents.js').includes("{ kind: 'peer', ...paid, heldMeans: 'press',") && engText.includes("owed: origin === 'user' ? 'press' : false });"), '§5 a sender whose turn ends otherwise than its reason\'s row says so at the ask: a proposal, whose words nothing keeps for the conversation, a reset credit a person pressed for');
+    && read('src/channels/agents.js').includes("{ kind: 'peer', ...paid, heldMeans: 'press',") && engText.includes("owed: origin === 'user' ? 'press' : false, byHand: origin === 'user' });"), '§5 a sender whose turn ends otherwise than its reason\'s row says so at the ask: a proposal, whose words nothing keeps for the conversation, a reset credit a person pressed for');
   const TRUE_FOR = {
     lift: { en: /it goes on by itself once (the link reads again|VibeSpace can tell who pays)\./i, zh: /它会自己继续。/, ja: /自動で続きます。$/ },
     live: { en: /it goes on by itself once (the link reads again|VibeSpace can tell who pays); if the conversation has ended or VibeSpace was restarted by then, what it carried goes with that conversation’s next turn\.$/i, zh: /它会自己继续；如果到那时.*对话已经结束，或 VibeSpace 重启过，它带来的内容就随.*下一轮一起送到。$/, ja: /自動で続きます。その時までに.*終わっているか、VibeSpace が再起動していれば、.*次のターンで届きます。$/ },   // r16942: the hand-over nobody pressed, whose debt is in memory
@@ -313,6 +313,8 @@ for (const release of [false, true]) { // …the Codex road: its reading and its
 { // THE WIRING of the two producers this suite builds with its own hands
   const hub = read('server.js');
   ok(/auto-resume\.js'\)\.create\(\{[^\n]*payerUnknownOf: \(s\) => payerUnknownOf\(s\), payerOf: \(s\) => payerOf\(s\),/.test(hub) && /deliveryWakeDeps: \(\) => \(\{ spendGuard, identityOf: fireIdentityFor, noMemberOf, payerUnknownOf,/.test(hub), '§6 the hub hands the same fact to the timed continue and to the wake of a stopped conversation (server.js)');
+  // …and two seams whose readers ask «if it is a function»: a word lost there is no error anywhere, only a parked message on its old yes, and a limit read on the loop
+  ok(/spendStands: \(q\) => spendGuard\.yesStands\(q\),/.test(hub) && /deliveryWakeDeps: \(\) => \(\{[^\n]*\bquotaVerdictFor, quotaVerdictAhead, usageCacheKeyFor,/.test(hub), '§6 the hub hands the deliverer the guard\'s «does that yes still stand», and the wake of a stopped conversation its limit read beside the loop (server.js)');
 }
 {
   const sc = await scene('own-nobody'); sc.am.poolCurrentFor(sc.P, sc.sid);
@@ -412,12 +414,16 @@ console.log('§8 A RUNNING PROGRAM KEEPS THE SIGN-IN IT STARTED ON, AND NOBODY W
   {
     const sc = await old(), of = (s, how) => quietly(() => sc.eng.payerUnknownOf(s, how)), u = of(sc.s, { holder: true }), G = guardOf(sc), autos = AUTO.map((reason) => [reason, ask(G, sc, { reason, cid: 'conv-old' })]);
     ok(!!u && u.cause === 'held' && u.own === true && of(sc.s) === null && of({ ...sc.s }, { holder: true }) === null && of({ ...sc.s, _heldPoolMember: sc.id.B }, { holder: true }) === null, '§8 who pays for a turn of it nobody can say; a conversation that is still to be started bills what the link names, and one whose start was written down that account', { u });
-    const presses = PRESSES.map((reason) => [reason, ask(G, sc, { reason })]), restart = ask(G, sc, { reason: 'pool-restart', identity: { key: sc.id.B, name: 'cx-b' } }), pressed = ask(G, sc, { reason: 'codex-reset-credit', owed: 'press' });
+    const presses = PRESSES.map((reason) => [reason, ask(G, sc, { reason })]), restart = ask(G, sc, { reason: 'pool-restart', identity: { key: sc.id.B, name: 'cx-b' } }), pressed = ask(G, sc, { reason: 'codex-reset-credit', byHand: true });
     ok(autos.length > 5 && autos.every(([, v]) => v.ok === false && v.why === 'payer-unknown' && !v.identity) && Object.keys(G.charged()).length === 0, `§8 each of the ${autos.length} reasons nobody typed is refused by the one word, names no account and counts nothing`, autos.filter(([, v]) => v.why !== 'payer-unknown').map(([x, v]) => [x, v.why]));
     ok(presses.length > 5 && presses.every(([, v]) => v.ok === true) && restart.ok === true && pressed.ok === true, '§8 a person\'s press goes, and so does a restart, which lands on an account of its own', { presses: presses.filter(([, v]) => !v.ok).map(([x, v]) => [x, v.why]), restart: restart.why, pressed: pressed.why });
     const items = G.todos.open(); ok(items.length === 1 && /Made Up Talk/.test(items[0].text) && /restart/i.test(items[0].text) && /pool-made-up/.test(items[0].text), '§8 the person has ONE item: which conversation, of which pool, and that a restart of it ends the wait', items.map((i) => i.text));
-    const deaf = M.load('src/server/spend-guard.js', anchored(read('src/server/spend-guard.js'), 'u = payerUnknownOf(s, { holder: !press }) || null;', 'u = payerUnknownOf(s, { holder: true }) || null;', 'a press asked as nobody\'s'), 'press-unsaid'), GD = guardOf(sc, { G: deaf }), x = ask(GD, sc, { reason: PRESSES[0] });
+    const deaf = M.load('src/server/spend-guard.js', anchored(read('src/server/spend-guard.js'), 'u = payerUnknownOf(s, { holder: !pressed(reason, byHand) }) || null;', 'u = payerUnknownOf(s, { holder: true }) || null;', 'a press asked as nobody\'s'), 'press-unsaid'), GD = guardOf(sc, { G: deaf }), x = ask(GD, sc, { reason: PRESSES[0] });
     ok(x.ok === false && x.why === 'payer-unknown', '§8 RED (the guard does not say that a person pressed): the press waits for a restart too', x.why);
+    const bulk = (g, reason = 'bulk-resume') => { const v = quietly(() => g.g.authorizeBatch({ reason, items: [{ session: sc.s, sessionId: sc.sid, sessionName: sc.s.name }] })); return v.ok ? 'goes' : v.why; };
+    const lost = guardOf(sc, { G: M.load('src/server/spend-guard.js', anchored(read('src/server/spend-guard.js'), 'pu = nm ? null : payerUnknownFact(it.session || null, reason);', 'pu = nm ? null : payerUnknownFact(it.session || null);', 'a bulk press asked as nobody\'s'), 'bulk-unsaid') });
+    ok(bulk(G) === 'goes' && bulk(G, 'auto-resume') === 'payer-unknown', '§8 a person\'s bulk resume takes it along, and several asked at once that nobody pressed for wait', { bulk: bulk(G), several: bulk(G, 'auto-resume') });
+    ok(bulk(lost) === 'payer-unknown', '§8 RED (the bulk press loses its reason on the way): it waits for a restart too', bulk(lost));
   }
   { // as it was: it goes, and is counted on the account the link names
     const sc = await old(engUnasked), G = guardOf(sc), v = ask(G, sc, { hold: true }); if (v.ok) G.g.note({ reason: 'job-notification', session: sc.s, identity: v.identity, hold: v.hold });
@@ -433,6 +439,17 @@ console.log('§8 A RUNNING PROGRAM KEEPS THE SIGN-IN IT STARTED ON, AND NOBODY W
     ok(typed.ok === true && R.posts.length === 1 && Object.keys(G.charged()).length === 0, '§8 a person\'s own message goes meanwhile', { typed, posts: R.posts.length, charged: G.charged() });
     const s = restarted(sc); await G.look(); await until(() => G.open() === 0, 100); for (let i = 0; i < 40 && R.posts.length < 2; i++) { await R.run(1500); await sleep(2); }   // (half a minute lies between two posts)
     ok(R.posts.length === 2 && /a made-up wake/.test(R.posts[1].text) && G.open() === 0 && G.looks().length === 0 && words(G.charged()) === words({ B: 1 }) && sc.eng.payerUnknownOf(s, { holder: true }) === null, '§8 its next process ends the wait: the message goes once, counted on the account that process was started on, and the item is closed', { posts: R.posts.length, open: G.open(), looks: G.looks().length, charged: G.charged(), asked: R.asked });
+  }
+  { // a timed continue asks once, not at each beat of its clock, and goes at the lift
+    const waited = async (ARm) => {
+      const sc = await old(); sc.s.claudeSessionId = sc.s.backendSessionId = 'conv-timed'; const G = guardOf(sc), T8 = timedRig(sc, G, { ARm }), own = G.g.authorize; let asks = 0; G.g.authorize = (o) => { asks++; return own(o); };
+      T8.arm(); await T8.fire(); const first = asks; for (let i = 1; i < 5; i++) { quietly(() => T8.ar.tick(Date.now() + 60e3 + AR.GRACE_MS + i * 30e3)); await tick(); }
+      const beats = asks - first, on = () => (T8.ar.statusFor(sc.sid) || {}).armed === true, armed = on(); restarted(sc); await G.look(); await until(() => G.open() === 0, 100); quietly(() => T8.ar.tick(Date.now() + 60e3 + AR.GRACE_MS + 5 * 30e3)); await tick();
+      const o = { first, beats, armed, after: on(), sent: T8.sent.length, asks: asks - first - beats, open: G.open() }; if (typeof T8.ar.stop === 'function') T8.ar.stop(); return o;
+    };
+    const w = await waited(AR), wx = await waited(M.load('src/server/auto-resume.js', anchored(read('src/server/auto-resume.js'), " || (lift === 'payer-unknown' && asked.unsaid === 'held')", '', 'a continue that asks at each beat'), 'asks-each-beat'));
+    ok(w.first === 1 && w.beats === 0 && w.armed && w.after === false && w.sent === 0 && w.asks === 0 && w.open === 0, '§8 a timed continue of it is refused once: the next beats of its clock ask nothing while that program runs; the conversation is started again, and what waited for the old program ends with it: nothing sent, no item left', w);
+    ok(wx.beats === 4, '§8 RED (kept for no lift): asked and refused again at each beat, half a minute apart, for as long as that program runs', wx);
   }
   { // it ends and nobody resumes it
     const sc = await old(), G = guardOf(sc); sc.s.claudeSessionId = sc.s.backendSessionId = 'conv-gone'; ask(G, sc); sc.sessions.delete(sc.sid); for (let i = 0; i < 9; i++) await G.look(); const nine = G.open(); await G.look();

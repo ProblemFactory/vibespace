@@ -40,7 +40,7 @@ console.log('① the look: what the hub knows, and what it does not');
   ok(r.why === 'payer-unknown' && /could not be read \(EIO\)/.test(r.detail), 'a link the disk REFUSED keeps its own word: who pays cannot be told, by that code', { why: r.why, detail: r.detail });
 
   for (const w of ['link', 'signIn', 'reading']) sc.quiet.set(w, NEVER);
-  const before = H.looked, press = ask(H.g, sc, { reason: 'outbox-wake-now' }), credit = ask(H.g, sc, { reason: 'codex-reset-credit', session: null, identity: { key: sc.id.B, name: 'B' }, owed: 'press' });
+  const before = H.looked, press = ask(H.g, sc, { reason: 'outbox-wake-now' }), credit = ask(H.g, sc, { reason: 'codex-reset-credit', session: null, identity: { key: sc.id.B, name: 'B' }, byHand: true });
   ok(press.ok === true && press.attended === true && credit.ok === true && H.looked === before, 'a person\'s press, and a reset credit pressed by one, are asked as ever: no look stands on them in this cut', { press: press.why, credit: credit.why, looks: H.looked - before });
   sc.am.setLinkReader(null); await sleep(3); const alone = onTheLoop(() => ask(own, sc));
   ok(alone.value.ok === true && alone.asked.length > 0, 'an engine whose links nobody reads on a clock asks the disk, as ever: a look would wait there for good', { why: alone.value.why, asked: alone.asked.length });

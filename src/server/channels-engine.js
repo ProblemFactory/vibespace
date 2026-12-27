@@ -3995,7 +3995,7 @@ function create(deps = {}) {
   function pathBudgetVerdict(rec, convId, en, t) {
     const lim = Math.floor(Number(en && en.options && en.options.wakesPerHour));
     if (!(lim > 0)) return { ok: true };
-    const rows = (en.stats && Array.isArray(en.stats.wakes) ? en.stats.wakes : []).filter((x) => x && x.ok !== false && Number(x.at) > t - 3600e3 && Number(x.at) <= t);
+    const rows = (en.stats && Array.isArray(en.stats.wakes) ? en.stats.wakes : []).filter((x) => F.wakeCounts(x) && Number(x.at) > t - 3600e3 && Number(x.at) <= t);
     if (rows.length < lim) return { ok: true, used: rows.length, lim };
     const last = rows[rows.length - 1] || {};
     let acct = null; try { acct = typeof deps.accountOfSession === 'function' && last.cid ? deps.accountOfSession(String(last.cid)) : null; } catch { acct = null; }
@@ -5485,6 +5485,20 @@ function create(deps = {}) {
    *  not at the rule's next successful wake. The wake row itself stays what happened (no row is added: a hand-over is not
    *  a rule's wake, and the per-rule daily cap counts wake rows). */
   function wakeHeld(lw) { return !!(lw && lw.ok === false && !lw.handedOverAt); }
+  /** WHAT BECAME OF A WAKE A LIFT OWED (主开发 r18187, F.wakeCounts): refused for the account it waited for, its block filed for that lift, its rows say `owed`
+   *  (the stash entry's id) and count against the owner's caps. `sent`: a hand-over delivered it, a turn nobody typed: it counts for good. Else a prompt took
+   *  it, whose turn is somebody's, or it left the stash unsent: it was no wake, and the mark goes. Its rows stand in the conversation's own history and in the
+   *  ledger of the watcher it was for — the conversation's, its account's or a rule's (an All row: each target's) */
+  const owedKeys = (e) => (e && e.sid && e.source === 'channel' && e.about && e.about.wake === true && Array.isArray(e.about.keys) ? e.about.keys.filter((k) => typeof k === 'string' && k.includes('/')) : []);
+  const stashedFor = (wk) => (wk.owed ? 'stashed, and handed over by itself once what it waits for is over' : 'stashed for the next turn');   // the journal's words
+  const ledgersOf = (holder) => (holder && Array.isArray(holder.watchers) ? holder.watchers : []).flatMap((w) => (w && w.stats ? [w.stats, ...Object.values(w.stats.fan || {})] : []));
+  function settleOwed(ix, entries, sent) {
+    for (const e of entries || []) for (const k of owedKeys(e)) {
+      const at = k.indexOf('/'), aid = k.slice(0, at), e2 = store.index.entry(aid, k.slice(at + 1), { create: false });
+      if (!e2) continue;
+      for (const l of [e2.stats, ...ledgersOf(e2), ...ledgersOf((ix.accountAssignments || {})[aid]), ...Object.values(ix.patternAssignments || {}).flatMap(ledgersOf)]) for (const w of (l && Array.isArray(l.wakes) ? l.wakes : [])) if (w && w.owed === e.sid) { if (sent) w.owed = true; else delete w.owed; }
+    }
+  }
   /** A hand-over (src/server/stash-handover.js) delivered these stash entries into `cid`: every channel block among them
    *  (`source: 'channel'`, its `about.keys` = `<adapter>/<conversation>`) whose conversation's LAST wake was refused gets
    *  that wake stamped `handedOverAt`. Returns the keys it stamped. */
@@ -5497,7 +5511,8 @@ function create(deps = {}) {
     if (!keys.size || engineCtx.stopped) return [];
     const t = Date.now();
     const stamped = [];
-    await store.index.update(() => {
+    await store.index.update((ix) => {
+      settleOwed(ix, entries, true);
       for (const k of keys) {
         const at = k.indexOf('/');
         const e2 = store.index.entry(k.slice(0, at), k.slice(at + 1), { create: false });
@@ -5520,8 +5535,10 @@ function create(deps = {}) {
    *  whose messages stand in them (`about.shows`, places in `about.keys` — channels-outbound `stashAbout`) are read now, never when they were
    *  filed (an evicted or withheld one was not read). A recall note, a reaction line, a judged-skip line and a block that only counts older
    *  messages show none: no `shows`, no mark. */
-  function noteHandedStash(ev, cid, entries) {
-    if (ev !== 'drained' || stopped) return;
+  function noteHandedStash(ev, cid, entries, extra = {}) {
+    if (stopped) return;
+    if (['drained', 'evicted', 'dropped'].includes(ev) && !(extra && extra.by === 'hand-over') && (entries || []).some((e) => owedKeys(e).length)) store.index.update((ix) => settleOwed(ix, entries, false)).catch((err) => log.warn(`[channels] a wake that was not sent could not be taken off its cap: ${(err && (err.code || err.name)) || 'error'}`));   // (a hand-over's own end is told by noteHandedOver)
+    if (ev !== 'drained') return;
     const keys = [];
     for (const e of entries || []) {
       const ab = e && e.source === 'channel' ? e.about : null;
@@ -13875,7 +13892,7 @@ function create(deps = {}) {
       if (typeof sending === 'function' && deliver && typeof deliver.deliverToConversation === 'function') { try { await sending(); } catch (err) { r = { ok: false, reason: `the press could not record its send: ${(err && err.message) || err}`, refused: 'error' }; } }   // lane bl-msg B-84b4: the held press's stamp, BEFORE the send (see wakeNow)
       if (r) { /* held */ } else if (!deliver || typeof deliver.deliverToConversation !== 'function') r = { ok: false, reason: 'no delivery ladder wired', refused: 'unwired' };
       else {
-        try { r = await deliver.deliverToConversation(target.cid, text, { kind: 'notification', spendReason: 'channel-message', fromName, cardText }); }
+        try { r = await deliver.deliverToConversation(target.cid, text, { kind: 'notification', spendReason: 'channel-message', fromName, cardText, owesLift: true }); }   // (see wakeNow)
         catch (err) { r = { ok: false, reason: `ladder threw: ${(err && err.message) || err}`, refused: 'error' }; }
       }
       const ok = !!(r && r.ok);
@@ -13891,7 +13908,7 @@ function create(deps = {}) {
       if (targetGone) log.log(`[channels] scope digest ${sKey}: ${heldWhy(still, target, pk)} while the digest was in flight — ${n} hit(s) held for ${still.reading ? (still.away ? 'its return' : 'that read') : "the group's next digest"}`);
       if (!ok && stillWatched && !targetGone && deliver && typeof deliver.stashFor === 'function') { try { const st = deliver.stashFor(target.cid, { source: 'channel', kind: 'notification', fromName, text, about: stashAbout({ keys: held.map((h) => h.key), handed: shownKeys, cid: target.cid, wake: true }) }); stashed = true; stashSt = st; stashKept = !(st && st.stored === false); if (st && st.stored === false) log.warn(`[channels] ${target.cid}: ${st.why}`); } catch (err) { log.warn(`[channels] stash failed: ${(err && err.message) || err}`); } }
       const words = ok ? { why: null, refused: null } : refusalWords(still, r, 'digest');
-      const wk = { ...wk0, ok, lane: ok ? (r.lane || 'message') : (stashed ? 'stash' : 'none'), why: words.why, refused: words.refused };
+      const wk = { ...wk0, ok, lane: ok ? (r.lane || 'message') : (stashed ? 'stash' : 'none'), why: words.why, refused: words.refused, ...(stashSt && stashSt.lift ? { owed: stashSt.lift } : {}) };   // `owed`: see settleOwed
       // B-43bc — L1: the mark (both names), written at the wake site (B-1ca5: over its takes). B-1ca5 follow-up (主开发 r362): marked
       // and settled BEFORE the durable write below, as the wake does — the write's clearKept clears only for a ticket that HANDED
       if (ok || stashed) { for (const h of held) { markHanded(rec.id, h.id, pk, h.carried.hits, t); markHandedTo(rec.id, h.id, target.cid, h.carried.hits, t); } tookIt(take); }
@@ -13913,7 +13930,7 @@ function create(deps = {}) {
         }
       }, { durable: true }); } catch (err) { log.warn(`[channels] scope digest ${sKey}: the ledger could not take the outcome — the reservation stays counted: ${(err && err.message) || err}`); }
       if (ok) stampAgentRead(shownKeys, readerOf(target.cid, target.name));   // r15483 (3): each conversation this digest SHOWED (r15673) — one it only counted was handed to nobody
-      log.log(`[channels] scope digest ${sKey} → ${target.cid || target.via}: ${groups.length} conversation(s), ${n} hit(s) — ${ok ? `delivered via ${r.lane || 'message'}` : `${stashed ? 'stashed for the next turn' : 'held'}: ${refusalCodeOf(r)}`}`);   // B-ae8c (r11967): the refusal by its code
+      log.log(`[channels] scope digest ${sKey} → ${target.cid || target.via}: ${groups.length} conversation(s), ${n} hit(s) — ${ok ? `delivered via ${r.lane || 'message'}` : `${stashed ? stashedFor(wk) : 'held'}: ${refusalCodeOf(r)}`}`);   // B-ae8c (r11967): the refusal by its code
       if (targetGone) for (const h of held) holdFlush(h.key, pk, mind);
       notify(held.map((h) => h.key));
       if (stashed && !stashKept && await doorAtLanding(stashSt, `scope digest ${sKey}`, () => { for (const h of held) { const e2 = store.index.entry(rec.id, h.id, { create: false }); if (!e2) continue; healP2(e2); noteDoor(e2, h.carried.hits, target.cid, t, pk); clearKept(e2, take, h.id); clearForReceiver(e2, target.cid, h.carried.hits, pk); } })) notify(held.map((h) => h.key));
@@ -14327,8 +14344,10 @@ function create(deps = {}) {
     } else {
       // THE ONE UNATTENDED-TURN DOOR (fence 2). The ladder asks the spend
       // authorizer with THIS reason, charges the identity it authorized and
-      // releases its hold in its own finally; nothing is added beside it.
-      try { r = await deliver.deliverToConversation(target.cid, text, { kind: 'notification', spendReason: 'channel-message', fromName, cardText, channel }); }
+      // releases its hold in its own finally; nothing is added beside it. `owesLift` (主开发 r18187): this section holds the conversation's one
+      // chain (its other watchers, on other accounts, and a person's press on its Outbox), so a turn to wait for is not waited for here: the
+      // block is stashed at once and owed to that lift
+      try { r = await deliver.deliverToConversation(target.cid, text, { kind: 'notification', spendReason: 'channel-message', fromName, cardText, channel, owesLift: true }); }
       catch (err) { r = { ok: false, reason: `ladder threw: ${(err && err.message) || err}`, refused: 'error' }; }
     }
     const ok = !!(r && r.ok);
@@ -14360,7 +14379,7 @@ function create(deps = {}) {
     if ((ok || stashed) && batch && batch.got) { const g0 = batch.got.get(target.cid) || new Set(); for (const h of hits) if (h.record && h.record.id) g0.add(h.record.id); batch.got.set(target.cid, g0); }
     if (ok || stashed) { markHanded(rec.id, convId, pk, hits, t); markHandedTo(rec.id, convId, target.cid, hits, t); tookIt(take); }   // B-43bc — L1: the mark (the watcher's name and the receiver's), written at the wake site (B-1ca5: over its takes)
     const words = ok ? { why: null, refused: null } : refusalWords(still, r, 'wake');
-    const wk = { ...wk0, ok, lane: ok ? (r.lane || 'message') : (stashed ? 'stash' : 'none'), why: words.why, refused: words.refused };
+    const wk = { ...wk0, ok, lane: ok ? (r.lane || 'message') : (stashed ? 'stash' : 'none'), why: words.why, refused: words.refused, ...(stashSt && stashSt.lift ? { owed: stashSt.lift } : {}) };   // `owed`: a billed turn by itself at that lift — it counts from now (settleOwed)
     try { await store.index.update((ix) => {
       const e2 = store.index.entry(rec.id, convId, { create: false });
       if (!e2) return;
@@ -14386,7 +14405,7 @@ function create(deps = {}) {
       if (target.via === 'group' && target.cursor !== null) rotationsOf(ix)[w.principal.id] = target.cursor;
     }, { durable: true }); } catch (err) { log.warn(`[channels] ${rec.id}/${convId}: the ledger could not take the wake's outcome — the reservation stays counted: ${(err && err.message) || err}`); }
     if (ok && hits.length) stampAgentRead([`${rec.id}/${convId}`], readerOf(target.cid, target.name));   // r15483 (3): the messages reached it (a stashed block is marked when it is taken; one that only counts older ones hands none)
-    log.log(`[channels] wake ${rec.id}/${convId} → ${target.cid || target.via}: ${n} hit(s) (${whyKindsText(whys)})${coalesced && coalesced.n > 1 ? `, ${coalesced.n} coalesced in ${Math.round(coalesced.seconds)} s` : ''}${digest ? ', digest' : ''} — ${ok ? `delivered via ${r.lane || 'message'}` : `${stashed ? 'stashed for the next turn' : 'held'}: ${refusalCodeOf(r)}`}`);   // B-ae8c (r11967): the matched rules by their kind, the refusal by its code
+    log.log(`[channels] wake ${rec.id}/${convId} → ${target.cid || target.via}: ${n} hit(s) (${whyKindsText(whys)})${coalesced && coalesced.n > 1 ? `, ${coalesced.n} coalesced in ${Math.round(coalesced.seconds)} s` : ''}${digest ? ', digest' : ''} — ${ok ? `delivered via ${r.lane || 'message'}` : `${stashed ? stashedFor(wk) : 'held'}: ${refusalCodeOf(r)}`}`);   // B-ae8c (r11967): the matched rules by their kind, the refusal by its code
     if (targetGone) holdFlush(`${rec.id}/${convId}`, pk, mind);
     notify([convId]);
     if (stashed && !stashKept && await doorAtLanding(stashSt, `${rec.id}/${convId}`, () => { const e2 = store.index.entry(rec.id, convId, { create: false }); if (!e2) return; healP2(e2); noteDoor(e2, hits, target.cid, t, pk); clearKept(e2, take, convId); clearForReceiver(e2, target.cid, hits, pk); })) notify([convId]);
@@ -14481,7 +14500,7 @@ function create(deps = {}) {
   let lastExpirySweep = 0;
   let offNames = null;   // row B-8e40: the listener of the list of changed ids
   let offStash = deliver && typeof deliver.onStash === 'function'
-    ? deliver.onStash((ev, cid, entries, extra) => { noteReceiptStash(ev, cid, entries, extra).catch((err) => log.warn(`[channels] receipt fate update failed: ${(err && err.message) || err}`)); try { noteHandedStash(ev, cid, entries); } catch (err) { log.warn(`[channels] a watch's words were taken, their read was not marked: ${(err && (err.code || err.name)) || 'error'}`); } })
+    ? deliver.onStash((ev, cid, entries, extra) => { noteReceiptStash(ev, cid, entries, extra).catch((err) => log.warn(`[channels] receipt fate update failed: ${(err && err.message) || err}`)); try { noteHandedStash(ev, cid, entries, extra); } catch (err) { log.warn(`[channels] a watch's words were taken, their read was not marked: ${(err && (err.code || err.name)) || 'error'}`); } })
     : null;
   // lane paced-wake-retry (D6): a decider's wake the pace held and the park could not send — the card and the owner hear it
   let offRetryFell = deliver && typeof deliver.onRetry === 'function'

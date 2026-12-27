@@ -66,7 +66,7 @@ const owed = async (module) => {
   replace(v); require(path.join(REPO, 'src/server/spend-guard.js')).noteGateFree(['ledger-unreadable']); await compacts(v); const early = k.did.join();
   v.stop(); await settled(v, 1); k.d.close(); v.done(); return { said, first, early, did: k.did, lines: v.lines(), box: v.box() };
 };
-const ow = await owed(wd), row = await owed(copy('woken-all-the-same', 'compaction && compaction.sent !== false && ge && typeof ge.wake', 'compaction && ge && typeof ge.wake'));
+const ow = await owed(wd), row = await owed(copy('woken-all-the-same', 'compaction && compaction.sent !== false) woke = await wakeFor()', 'compaction) woke = await wakeFor()'));
 ok(ow.said === 'true,' && is(ow.first, ['a wake, reserved', '…given back', 'the brief']) && ow.early === 'a wake, reserved' && is(ow.did, ['a wake, reserved', 'the turn, given back', '…given back']) && ow.lines === PICK && ow.box === '', 'its brief went before it; taken back at the lift, nobody is woken for that brief, and what it held is given back', ow);
 ok(row.did.includes('woken for the brief'), 'RED (the rest of it goes on): the conversation that was just stopped is woken', row.did);
 

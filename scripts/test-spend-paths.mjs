@@ -4889,7 +4889,7 @@ console.log('\n§5d five deliveries dispatched in one pass cannot outrun the cei
   {   // NEGATIVE CONTROL: the real guard with the reservation removed
     const m = mutantModule('src/server/spend-guard.js', [[
       `    if (v.ok && key && takeHold) {
-      const hold = letGo(identity, now); if (looksFor(reason, owed) && goesInLine(reason)) saidYes({ key, hold, reason, names: namesOf(session, cid, sessionId) });
+      const hold = letGo(identity, now); if (looksFor(reason, byHand) && goesInLine(reason)) saidYes({ key, hold, reason, names: namesOf(session, cid, sessionId) });
       hasAsked(whose);
       return { ...v, hold };
     }

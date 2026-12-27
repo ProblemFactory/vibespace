@@ -473,7 +473,7 @@ console.log('T the doors a hand-over stands on, read as text (three pins of the 
     [SP, 'releases.push(jm.claimNotifs(cid, jobs, id));', 'and the job notices\''],
     [DP, 'for (const e of mine) { sidOf(e); e.ho = tag; }', 'the claim is the entry\'s own stamp, its own id beside it'],
     [DP, 'if (mine.length && !handStash()) log(', 'handed to the list\'s writer at once, a refusal said'],
-    [DP, 'if (took.length) { handStash(); stashChanged(cid); emitStash(\'drained\', cid, took); }', 'a drain by id is handed at once'],
+    [DP, 'if (took.length) { handStash(); stashChanged(cid); emitStash(\'drained\', cid, took, { by }); }', 'a drain by id is handed at once'],
     [DP, 'delete stash[cid]; handStash(); stashChanged(cid);', 'and a whole one'],
     [SP, 'at: now(), text: vibespaceNoticeText(frame) };', 'the delivered record keeps the frame\'s exact text'],
     [SP, "if (typeof rec.text === 'string') return echoed.trim() === rec.text.trim();", 'a restore asks for that text'],

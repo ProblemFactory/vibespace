@@ -238,7 +238,7 @@ console.log('④ B-1ca5 follow (r1273, 3 + 4) — A START THAT FAILS AFTER THE L
   // BEFORE the ladder's reply (RED) leaves a door row for a start that failed — the later flush refuses it at the door and
   // the message is LOST. The window left (THE ONE WINDOW, kb): a process that dies between the ladder's reply and the
   // durable write has no door row — printed below, the time from the reply to the write answered on this machine
-  const LADDER = "      try { r = await deliver.deliverToConversation(target.cid, text, { kind: 'notification', spendReason: 'channel-message', fromName, cardText, channel }); }\n";
+  const LADDER = "      try { r = await deliver.deliverToConversation(target.cid, text, { kind: 'notification', spendReason: 'channel-message', fromName, cardText, channel, owesLift: true }); }\n";
   ok(src.split(LADDER).length === 2, 'control setup: the wake road\'s ladder call is present once');
   async function failLeg(ENGM, tag) {
     let stashCalls = 0;

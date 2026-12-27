@@ -203,7 +203,7 @@ function paceOf({ perSender = 8, perTarget = 1 } = {}) {   // the sender's wake 
   }, { refund: (cid) => { const g = P.grants.find((x) => !x.back && x.cid === cid); if (g) { g.back = true; P.refunds.push(cid); } } });
   return P;
 }
-function dispatchWorld(Mod = WD, { reported = 0, workers = 1, sendGate = null, wakeAnswer = { ok: true }, clock = null, typing = null, auth = null } = {}) {   // auth: a REAL guard's authorize (§13)
+function dispatchWorld(Mod = WD, { reported = 0, workers = 1, sendGate = null, wakeAnswer = { ok: true }, wakeWith = null, clock = null, typing = null, auth = null } = {}) {   // auth: a REAL guard's authorize (§13)
   const FROM = 'aaaaaaaa-0000-4000-8000-0000000000a1';
   const TOs = Array.from({ length: workers }, (_, k) => 'bbbbbbbb-0000-4000-8000-0000000000' + String(k + 10));
   const E = realEngine(clock || (() => Date.now())), ledger = E.eng.dispatchLedger;   // THE REAL LEDGER (merge + prune)
@@ -214,7 +214,7 @@ function dispatchWorld(Mod = WD, { reported = 0, workers = 1, sendGate = null, w
   W.keyOf = (k = 0, text = 'the brief') => WD.dispatchKey(FROM, TOs[k], text, '');
   const ge = { dispatchLedger: ledger, reach: () => 'messageable', sharesGroup: () => true, findPair: (a, b) => ({ id: 'g-1', members: members.filter((x) => x.member === b) }), get: (id) => ({ id, members }),   // (the owed compaction asks by the group's own id: test-groups-follow-conversation has it over the real engine)
     sendToAgent: async (o) => { W.sending++; if (sendGate) await sendGate(o); posts.push(o); return { ok: true, group: { id: 'g-1' }, message: { ...rec, id: 'rec-' + posts.length }, woke: [], refused: [], queued: [] }; },
-    wake: async (gid, m, r, why) => { wakes.push({ gid, m, r: r && r.id, why }); return wakeAnswer; } };
+    wake: async (gid, m, r, why, awaitAt, more) => { wakes.push({ gid, m, r: r && r.id, why }); return wakeWith ? wakeWith(more) : wakeAnswer; } };
   const sessions = new Map(TOs.map((t, k) => ['w-' + k, { claudeSessionId: t, backendSessionId: t, mode: 'chat', backend: 'claude', name: 'Worker ' + k, _turnState: 'idle', pty: {} }]));   // live chats (their pty)
   W.worker = sessions.get('w-0');
   let refuse = null, detail = null;
@@ -241,7 +241,7 @@ const liftD = async (W, n = 1, whys = [HELD]) => { SG.noteGateFree(whys); await 
 { const W = await dispatchHeld();
   W.worker._userInputAt = Date.now();   // its owner typed into it just now
   W.setRefuse(null); await liftD(W);
-  ok(!!(W.typed.length === 0 && W.wakes.length === 0), 'a worker its OWNER is using at the lift is never compacted (the dispatch\'s own rule): the owed compaction ends', JSON.stringify({ typed: W.typed, asked: W.asked })); }
+  ok(!!(W.typed.length === 0 && W.asked.length === 1 && W.wakes.length === 1 && W.wakes[0].r === 'rec-1'), 'a worker its OWNER is using at the lift is never compacted (the dispatch\'s own rule): the owed compaction ends, and its brief wakes it uncompacted (r18187)', JSON.stringify({ typed: W.typed, asked: W.asked, wakes: W.wakes })); }
 { const W = await dispatchHeld(WD, { reported: 5000 });
   W.setRefuse(null); await liftD(W);
   ok(!!(W.typed.length === 0 && W.wakes.length === 0 && W.asked.length === 1), 'the brief rode a turn meanwhile (its report marker passed it): the owed compaction ENDS — no compaction, no wake for words that rode a turn', JSON.stringify({ typed: W.typed, wakes: W.wakes.length })); }
@@ -442,6 +442,11 @@ const nine = Array.from({ length: 9 }, (_, k) => [k, 'brief ' + k]);
   ok(!!(W.D._owedCompactions.size === 0 && W.entries().length === 9 && W.entries().every((e) => e.deliveredAt && !e.owedCompact) && W.logs.filter((l) => /the wake pace said no/.test(l)).length === 1), '…the refused one ENDS (its brief rides the worker\'s next turn, said), never a retry of ours: nothing is owed after the lift', JSON.stringify({ left: W.D._owedCompactions.size }));
   const asks1 = W.asked.length; SG.noteGateFree([HELD]); await tick();
   ok(!!(W.asked.length === asks1 && W.typed.length === 8), '…a second lift asks nothing'); W.close(); }
+{ // …and a pace that names its instant keeps the wake (r18187): the compaction ends, the brief waits in the pace's own park by that instant
+  const parks = [], W = await owedMany(WD, 1, [[0, 'the brief']], { wakeWith: (more) => { parks.push(more); return { ok: false, parked: true, retryInMs: 20e3, retryAt: 1790000020000 }; } });
+  const slow = () => ({ reason: 'the worker\'s wake floor (stand-in)', rule: 'target-floor', retryInMs: 20e3 }); for (const o of W.D._owedCompactions.values()) o.mayWake = slow;
+  W.setRefuse(null); const asks2 = W.asked.length; await liftD(W);
+  ok(!!(W.asked.length === asks2 && W.typed.length === 0 && parks.length === 1 && parks[0] && parks[0].pace && parks[0].pace.retryInMs === 20e3 && W.logs.some((l) => /not compacted; its brief waits for the wake pace, and wakes it then/.test(l))), 'a pace that names its instant at the lift: nothing compacted, and the brief is handed to that pace\'s own park, which wakes the worker then', JSON.stringify({ parks, typed: W.typed.length })); W.close(); }
 { const W = await owedMany(WD, 1, [[0, 'brief a'], [0, 'brief b']]);
   W.setRefuse(null); const asks0 = W.asked.length;
   await liftD(W, 1);

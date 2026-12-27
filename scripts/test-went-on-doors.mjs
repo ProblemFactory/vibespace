@@ -151,9 +151,9 @@ part('① who waits for a sign-in');
   }
   // …and while the one before it is told
   const LOOPS = [
-    ['the gated wake', 'for (const was of row.waiters) { const c = isNow(was, m0);', 'for (const was of row.waiters) { const c = was;', (w) => w.gated(), 'C gated,Y gated; waits: nobody', 'C gated; waits: Y'],
+    ['the gated wake', 'const c = () => isNow(was, mark), d =', 'const c = () => was, d =', (w) => w.gated(), 'C gated,Y gated; waits: nobody', 'C gated; waits: Y'],
     ['the press\'s own set', 'for (const was of set) { const c = isNow(was, m0);', 'for (const was of set) { const c = was;', (w) => w.press([C, X]), 'C attended,Y attended; waits: nobody; later 0, dropped 0', 'C attended; waits: Y; later 0, dropped 0'],
-    ['those that came after the press', 'for (const was of later) { const c = isNow(was, m1);', 'for (const was of later) { const c = was;', (w) => w.press([]), 'C gated,Y gated; waits: nobody; later 2, dropped 0', 'C gated; waits: Y; later 2, dropped 0'],
+    ['those that came after the press', 'const c = () => isNow(was, mark), d =', 'const c = () => was, d =', (w) => w.press([]), 'C gated,Y gated; waits: nobody; later 2, dropped 0', 'C gated; waits: Y; later 2, dropped 0'],
   ];
   for (const [i, [what, a, b, go, now, red]] of LOOPS.entries()) {
     const run = async (mods = {}) => go(await fresh({ waits: [C, X], mods, on: { 'it is being told': XY } })), got = [await run(), await run({ [CE]: cut(CE, `loop-${i}`, [a, b]) })];

@@ -136,7 +136,7 @@ function guardOf(sc, { dir = null, G = GUARD, todos = forYou(), more = {} } = {}
 
 // ── THE RIGS ──
 // (b) the timed continue: the real timer's tick over a real wait
-function timedRig(sc, G, { ARm = AR, onSend = null } = {}) {
+function timedRig(sc, G, { ARm = AR, onSend = null, more = {} } = {}) {   // `more`: what the hub hands the continue besides (its gate)
   const sent = [], asked = [], dir = path.join(ROOT, 'ar' + (++guards)); fs.mkdirSync(dir);
   const ar = ARm.create({
     dataDir: dir, activeSessions: sc.sessions, serverSetting: (k) => (k === 'claude.autoResumeOnLimit' ? true : undefined), log: () => { }, notify: () => { }, broadcast: () => { },
@@ -146,7 +146,7 @@ function timedRig(sc, G, { ARm = AR, onSend = null } = {}) {
     previewSpendBatch: (items) => G.g.previewBatch({ reason: 'bulk-resume', items: items.map((it) => ({ session: it.session, sessionId: it.id, identity: it.identity })) }),
     noteSpend: (id, s, identity, hold) => G.g.note({ reason: 'auto-resume', session: s, identity, hold }), releaseSpend: (id, s, hold) => G.g.release({ hold }),
     noteBatchSpend: (id, s, identity, hold, reason, press) => G.g.note({ reason, session: s, identity, hold, press }), wallVerdict: () => null, clearStopped: (id, s) => { s._stoppedBy = null; }, bulkPaceMs: 5,
-    sendToSession: (id, s, text) => { sent.push({ id, text }); if (onSend) onSend(id); return true; },
+    sendToSession: (id, s, text) => { sent.push({ id, text }); if (onSend) onSend(id); return true; }, ...more,
   });
   let resets = 0;   // of the moment it is armed: a wait whose reset has passed is never armed
   return { ar, sent, arm: () => { resets = Date.now() + 60e3; return ar.armIfEnabled(sc.sid, sc.s, resets, '5h limit'); }, fire: async (n = 1) => { const a0 = asked.length, s0 = sent.length, was = (ar.statusFor(sc.sid) || {}).armed === true; ar.tick(resets + AR.GRACE_MS + n); if (was) await until(() => sent.length > s0 || (asked.length > a0 && asked[asked.length - 1] === false)); else await tick(); return sent.length; } };
@@ -154,7 +154,7 @@ function timedRig(sc, G, { ARm = AR, onSend = null } = {}) {
 // (c) the wake of a stopped conversation: the real park, line, start and hand-over; (d) the hand-over of a live one's kept messages
 let rigs = 0;
 // `from`: the hub started again over an earlier rig's folder and conversation; `bound`: the line gives up on a start after so many ms
-function wakeRig(sc, G, { live = false, jobs = false, Sh = SH, Dw = DWO, Dl = DELIVER, from = null, bound = 0, wake = {} } = {}) {   // `wake`: what the hub hands the wake besides
+function wakeRig(sc, G, { live = false, jobs = false, Sh = SH, Dw = DWO, Dl = DELIVER, from = null, bound = 0, wake = {}, channels = () => null } = {}) {   // `wake`: what the hub hands the wake besides; `channels`: the channels engine that hears of a hand-over
   const dataDir = from ? from.dataDir : path.join(ROOT, 'wk' + (++rigs)); if (!from) fs.mkdirSync(dataDir);
   const cid = from ? from.cid : `bbbbbbbb-0000-4000-8000-${String(1000 + rigs).padStart(12, '0')}`, c = { now: Date.now(), timers: [] }, up = new Set(), posts = [], reopens = [], logs = [], asked = [], hook = { claim: null, drain: null, onItsWay: null, onReopen: null, gate: null, post: null };
   const clock = { now: () => c.now, setTimeout: (fn, ms) => { const t = { at: c.now + Math.max(0, ms), fn }; c.timers.push(t); return t; }, clearTimeout: (t) => { const i = c.timers.indexOf(t); if (i >= 0) c.timers.splice(i, 1); } };
@@ -170,7 +170,7 @@ function wakeRig(sc, G, { live = false, jobs = false, Sh = SH, Dw = DWO, Dl = DE
   const door = Object.create(deliver, { deliverToConversation: { value: async (...a) => { const r = await deliver.deliverToConversation(...a); const h = hook.onItsWay; hook.onItsWay = null; if (h) await h(r); return r; } }, claimStash: { value: (...a) => { const h = hook.claim; hook.claim = null; if (h) h(); return deliver.claimStash(...a); } }, drainStash: { value: (...a) => { const h = hook.drain; hook.drain = null; if (h) h(); return deliver.drainStash(...a); } } });
   // `jobs`: the real jobs engine — a notice of a job whose conversation is not running waits in its stash, and is owed once it runs again
   const jm = !jobs ? null : new JobManager({ dataDir, log: (...a) => logs.push(a.join(' ')), broadcast: () => { }, notifyUser: () => { }, onStash: () => { if (view) view.changed(); }, deliverToConversation: (x, text, o) => deliver.deliverToConversation(x, text, o), onRetry: (fn) => deliver.onRetry(fn), peerReachable: (x) => deliver.peerReachable(x), noticeWakeWaiting: () => 'ut-waits-1', resolveWakeWaiting: () => 1 });
-  view = Sh.create({ activeSessions: sc.sessions, getDeliver: () => door, getJobs: () => jm, getGroups: () => null, broadcastSessions: () => { }, renderMsgStash: ROUTES.renderMsgStash, renderNotifStash: JM.renderNotifStash, debounceMs: 5, log: { log: (...a) => logs.push(a.join(' ')), warn: (...a) => logs.push(a.join(' ')) }, now: () => c.now, schedule: (fn, ms) => clock.setTimeout(fn, ms), wakeBootGraceMs: 0, dataDir });
+  view = Sh.create({ activeSessions: sc.sessions, getDeliver: () => door, getJobs: () => jm, getGroups: () => null, getChannels: channels, broadcastSessions: () => { }, renderMsgStash: ROUTES.renderMsgStash, renderNotifStash: JM.renderNotifStash, debounceMs: 5, log: { log: (...a) => logs.push(a.join(' ')), warn: (...a) => logs.push(a.join(' ')) }, now: () => c.now, schedule: (fn, ms) => clock.setTimeout(fn, ms), wakeBootGraceMs: 0, dataDir });
   const orch = Dw.create({
     resumeLine: RL.createResumeLine({ start: (e) => e.payload.run(e), log: () => { }, ...(bound ? { startBoundMs: bound } : {}) }), getStashHandover: () => view, now: () => c.now, sleep: () => Promise.resolve(), log: (...a) => logs.push(a.join(' ')),
     spendGuard: G.g, identityOf: (s) => sc.eng.fireIdentityFor(s), noMemberOf: (s) => sc.eng.noMemberOf(s), payerUnknownOf: (s) => sc.eng.payerUnknownOf(s), quotaVerdictFor: () => null, usageCacheKeyFor: () => null, isPoolScope: (x) => x === sc.P, ...wake,
