@@ -46,9 +46,10 @@
 //   §5c THE MACHINE's BYTES (a device input): a key length of 0 or past the bound, a prime of 0 / 1 / 3 / even, a generator of
 //      0 / 1 / not below the prime, a public value of 0 / 1 / p − 1 / not below the prime, more bytes than a sign-in needs —
 //      each ends «unusable» BY NAME before any math: nothing more is sent, no worker starts; RED (the judge removed): a worker starts
-//   §5d THE LOOP: the longest turn of the hub's loop while ONE handshake runs, for 128, 512 and 1024 bytes — at most a quarter of
-//      what the same 512-byte agreement holds it ON the loop, measured in the run (the numbers printed for the line); RED (the
-//      agreement on the loop, a copy — the release's road for a current Mac): ONE turn holds at least half the agreement's time
+//   §5d THE LOOP: ONE handshake of 128, 512 and 1024 bytes is worked out in ONE worker, never on the hub's thread, whose loop turns on
+//      before the answer; what that thread pays beside it is at most a quarter of what the same 512-byte agreement costs it ON the loop
+//      (its own processor time, never two walls: r18398); RED (the agreement on the loop, a copy — the release's road for a current
+//      Mac): worked out there, whole, in ONE turn, no worker
 //   §5e AT MOST ARD_IN_FLIGHT at once (the third waits its turn and answers); a worker silent past its bound ⇒ «unusable» (time),
 //      ended; the worker is handed the machine's PUBLIC values only — a spy worker never sees the name or the password;
 //      RED (the cap lifted, a copy): three run at once
@@ -68,6 +69,7 @@ import { verdictOf, gateOf as gateOfGuard } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const RS = require(path.join(repo, 'src/server/rfb-signin.js'));
+const ARD_MATH = require(path.join(repo, 'src/server/rfb-ard-math.js'));   // the ONE instance the gate (and each copy of it) asks for the agreement
 const VE = require(path.join(repo, 'src/server/vault-engine.js'));
 const IS = require(path.join(repo, 'src/server/integration-store.js'));
 const A = require(path.join(repo, 'src/server/desktop-access.js'));
@@ -339,6 +341,7 @@ function bridgeWithGate(gateSrc, tag) {
 }
 const GATE_SRC = fs.readFileSync(path.join(repo, 'src/server/rfb-signin.js'), 'utf8');
 
+let bound1024 = null;   // the bound's agreement as §5b's bridge ran it: worked out on this thread, workers started
 await section('§5b a CURRENT Mac (512 B) and the bound (1024 B) — signed in by the hub', async () => {
   ok(P512.length === 512 && P1024.length === 1024 && RS.ARD_MAX_KEY === 1024, 'the primes are real (RFC 3526 4096 / 8192 bits, node\'s own groups): 512 and 1024 bytes', { p512: P512.length, p1024: P1024.length });
   // (r7231 (5)) the row a person ALREADY sealed — the release's own shape, written straight into the store — is used as it stands
@@ -351,8 +354,10 @@ await section('§5b a CURRENT Mac (512 B) and the bound (1024 B) — signed in b
     'a current Mac (a 512-byte key): the row sealed as the release sealed it is USED — the hub signs in, the machine opened the name and the password, nothing typed, ONE connection', { state: s5, how: v5.how, rows: rowsSince(mMac5, n5) });
   const cb = await connect(MACB);
   const rb = await api('POST', '/api/desktop/machine-desktop/signin', { host: MACB, username: 'user ü', password: PWA });
-  const nb = mMacB.seen.length;
-  const vb = await viewer(MACB, { ms: 15000 });
+  const nb = mMacB.seen.length, agree = ARD_MATH.ardAgree, startedB = RS.ardPool().started; let hereB = 0;
+  ARD_MATH.ardAgree = (...a) => { hereB++; return agree(...a); };
+  const vb = await viewer(MACB, { ms: 15000 }); ARD_MATH.ardAgree = agree;
+  bound1024 = { here: hereB, workers: RS.ardPool().started - startedB };   // (read in §5d: one agreement of this size a run, about a second)
   ok(cb.status === 200 && rb.status === 200 && rb.json.signin.auto === true && vb.how === 'hub' && rowsSince(mMacB, nb)[0].keyLen === 1024 && rowsSince(mMacB, nb)[0].verdict === 'ok', 'the bound (a 1024-byte key): remembered through the route, signed in by the hub', { how: vb.how, rows: rowsSince(mMacB, nb) });
   // RED: the release's cap (256 B) in a copy of the gate the real bridge loads ⇒ the 512 Mac's viewer is asked
   const capped = editAnchor(GATE_SRC, '        if (keyLen > M.ARD_MAX_KEY) return unusable(', '        if (keyLen > 256) return unusable(', 'src/server/rfb-signin.js');
@@ -413,46 +418,52 @@ await section('§5c THE MACHINE\'s BYTES — judged before any math, each «unus
   ok(red.workers === 1, 'RED (the judge removed, a copy): an even prime reaches a worker — the judge is what keeps a device\'s bytes from the math', red);
 });
 
-/** the longest gap between two turns of this thread's loop while `work` runs (a 2 ms timer: its slack included) */
-async function longestTurn(work) {
-  let last = performance.now(), max = 0;
-  const iv = setInterval(() => { const n = performance.now(); if (n - last > max) max = n - last; last = n; }, 2);
-  const t0 = performance.now();
-  let r; try { r = await work(); } finally { clearInterval(iv); }
-  const n = performance.now(); if (n - last > max) max = n - last;
-  return { max: Math.round(max), ms: Math.round(n - t0), r };
+/** this thread's own processor time in ms (null where neither is to be had): a busy machine takes the processor away and never charges for it */
+const threadMs = () => {
+  if (typeof process.threadCpuUsage === 'function') { const c = process.threadCpuUsage(); return (c.user + c.system) / 1000; }
+  try { return Number(fs.readFileSync('/proc/thread-self/schedstat', 'latin1').split(' ')[0]) / 1e6; } catch { return null; }
+};
+/** ONE handshake as THIS thread sees it, by facts and by its own processor time, never by a clock of the wall: `here` = the agreements it worked out
+ *  itself, `workers` = those it started, `oneTurn` = the answer stood before the loop took another turn (promise steps alone never give the loop a turn,
+ *  and a worker's answer is an event of the loop) */
+async function onThisThread(RSx, bytes) {
+  const real = ARD_MATH.ardAgree, started = RSx.ardPool().started; let here = 0, answered = false;
+  ARD_MATH.ardAgree = (...a) => { here++; return real(...a); };
+  try {
+    const c0 = threadMs(), p = RSx.ardResponse(bytes, 'user ü', PWA).finally(() => { answered = true; });
+    for (let i = 0; i < 100; i++) await null;
+    const oneTurn = answered, r = await p, c1 = threadMs();
+    return { ok: Buffer.isBuffer(r) && r.length === 128 + bytes.prime.length, here, workers: RSx.ardPool().started - started, oneTurn, cpuMs: c0 === null || c1 === null ? null : Math.round((c1 - c0) * 10) / 10 };
+  } finally { ARD_MATH.ardAgree = real; }
 }
 await section('§5d THE LOOP — the agreement never holds it', async () => {
-  const sizes = [['128', OAKLEY2], ['512', P512], ['1024 (the bound)', P1024]];
+  const ask = (prime) => ({ generator: Buffer.from([0, 2]), prime, serverKey: dhOf(prime) });
   const rows = [];
-  for (const [label, prime] of sizes) {
-    const bytes = { generator: Buffer.from([0, 2]), prime, serverKey: dhOf(prime) };
-    const m = await longestTurn(() => RS.ardResponse(bytes, 'user ü', PWA));
-    rows.push({ label, longestTurnMs: m.max, handshakeMs: m.ms, ok: Buffer.isBuffer(m.r) && m.r.length === 128 + prime.length });
-  }
-  console.log(`  measured (r7231 (1), the worker): ${rows.map((r) => `${r.label} B — the loop's longest turn ${r.longestTurnMs} ms, the handshake ${r.handshakeMs} ms`).join(' · ')}`);
-  // THE CONTROL, measured in this run: the same 512-byte agreement ON the loop (a copy) — the release's road for a current Mac
+  for (const [label, prime] of [['128', OAKLEY2], ['512', P512]]) rows.push({ label, ...await onThisThread(RS, ask(prime)) });
+  // THE CONTROL: the same 512-byte agreement ON the loop (a copy) — the release's road for a current Mac
   const onLoop = MUT.load('src/server/rfb-signin.js', editAnchor(GATE_SRC, "    if (bad) { resolve({ bad }); return; }   // judged before anything starts: no worker for bytes no agreement can use", "    if (bad) { resolve({ bad }); return; }   // judged before anything starts: no worker for bytes no agreement can use\n    { resolve(M.ardAgree(bytes)); return; }   // CONTROL: the agreement on the loop", 'src/server/rfb-signin.js'), 'onloop');
-  const bytes5 = { generator: Buffer.from([0, 2]), prime: P512, serverKey: dhOf(P512) };
-  const ctl = await longestTurn(() => onLoop.ardResponse(bytes5, 'user ü', PWA));
-  console.log(`  measured (the CONTROL, the 512-byte agreement on the loop): the loop's longest turn ${ctl.max} ms`);
-  const h512 = rows[1].handshakeMs;
-  ok(rows.every((r) => r.ok) && rows.every((r) => r.longestTurnMs <= 0.25 * ctl.max), `while one handshake runs in its worker the hub's loop never turns slower than a quarter of what the same 512-byte agreement holds it ON the loop (${ctl.max} ms, this run) — 128, 512 and the bound: ${rows.map((r) => r.longestTurnMs).join(' / ')} ms`, { rows, ctl: ctl.max });
-  ok(ctl.max >= 0.5 * h512, `RED (the agreement on the loop, a copy — the release's road): a current Mac's 512-byte handshake holds the loop ${ctl.max} ms in ONE turn — at least half of the agreement's own time (${h512} ms in its worker)`, { ctl: ctl.max, h512 });
+  const ctl = await onThisThread(onLoop, ask(P512));
+  console.log(`  measured (this thread's own processor time): ${rows.map((r) => `${r.label} B in its worker ${r.cpuMs} ms`).join(' · ')} · the CONTROL, 512 B on the loop, ${ctl.cpuMs} ms`);
+  const offLoop = (r) => r.ok && r.here === 0 && r.workers === 1 && !r.oneTurn;
+  ok(rows.every(offLoop) && bound1024 !== null && bound1024.here === 0 && bound1024.workers === 1, 'an agreement is worked out in ONE worker and never on the hub\'s thread, whose loop turns on before the answer: 128 and 512 bytes alone, the bound (1024) as the bridge signed in above', { rows, bound1024 });
+  ok(ctl.ok && ctl.here === 1 && ctl.workers === 0 && ctl.oneTurn, 'RED (the agreement on the loop, a copy — the release\'s road): a current Mac\'s 512-byte handshake is worked out on the hub\'s own thread, whole, before its loop takes another turn', ctl);
+  if (ctl.cpuMs === null) console.log('  SKIP: this machine tells no thread its own processor time — what the hub\'s thread pays beside a worker was not judged');
+  else ok(rows.every((r) => r.cpuMs <= 0.25 * ctl.cpuMs), `…and beside its worker the hub's thread pays at most a quarter of what the same agreement costs it on the loop (${rows.map((r) => r.cpuMs).join(' / ')} of ${ctl.cpuMs} ms, its own processor time)`, { rows, ctl });
 });
 
 await section('§5e AT MOST TWO at once, a bound, and the worker sees no secret', async () => {
   const bytes = { generator: Buffer.from([0, 2]), prime: P512, serverKey: dhOf(P512) };
+  const small = { generator: Buffer.from([0, 2]), prime: OAKLEY2, serverKey: dhOf(OAKLEY2) };   // how many run at once does not hang on the key's size: the six of the pool's rule are the smallest
   const before = RS.ardPool();
-  const asks = [RS.ardKeys(bytes), RS.ardKeys(bytes), RS.ardKeys(bytes)];
+  const asks = [RS.ardKeys(small), RS.ardKeys(small), RS.ardKeys(small)];
   const mid = RS.ardPool();
   const answers3 = await Promise.all(asks);
   for (const a of answers3) if (a.shared) a.shared.fill(0);
   const after = RS.ardPool();
-  ok(RS.ARD_IN_FLIGHT === 2 && mid.live === 2 && mid.waiting === 1 && answers3.every((a) => a.pub && a.pub.length === 512) && after.live === 0 && after.started - before.started === 3,
+  ok(RS.ARD_IN_FLIGHT === 2 && mid.live === 2 && mid.waiting === 1 && answers3.every((a) => a.pub && a.pub.length === 128) && after.live === 0 && after.started - before.started === 3,
     `three asks at once: ${mid.live} workers run, ${mid.waiting} waits its turn; all three answer; none left running`, { mid, after });
   const noCap = MUT.load('src/server/rfb-signin.js', editAnchor(GATE_SRC, 'const ARD_IN_FLIGHT = 2;', 'const ARD_IN_FLIGHT = 99;', 'src/server/rfb-signin.js'), 'nocap');
-  const asksR = [noCap.ardKeys(bytes), noCap.ardKeys(bytes), noCap.ardKeys(bytes)];
+  const asksR = [noCap.ardKeys(small), noCap.ardKeys(small), noCap.ardKeys(small)];
   const midR = noCap.ardPool();
   for (const a of await Promise.all(asksR)) if (a.shared) a.shared.fill(0);
   ok(midR.live === 3, 'RED (the cap lifted, a copy): three run at once', midR);
