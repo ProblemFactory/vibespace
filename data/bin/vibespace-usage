@@ -632,15 +632,31 @@ function rememberFiveHour(mem, r5, key, now, marked = false) {
   mem.owners = owners.slice(-FIVE_HOUR_OWNERS_MAX);
 }
 // ── end of the five-hour owner law ──
-/** THE LAW ASKED FOR ONE PAINT, and the conversation's memory kept → its verdict. B-d67f: A PAINT IS A STATEMENT OF THIS MEMBER ONLY WHERE THE
- *  FIGURES ARE ITS OWN. A conversation begun by /clear shows the last one's percents at once, and the link may have moved in between: taught as
- *  this member's window, the other's own refusal was «carried» there, and never written. So figures heard on another member, or nobody's
- *  (`lent`, hear), teach the memory nothing, but for a window begun after the link was pointed here (`pointed`, ms), which can be no other's */
-function placeFiveHour(fh, r5, key, movedAt, lent, pointed) {
-  const now = Date.now(), v = judgeFiveHour(fh, { key, r5, movedAt, offAt: 0, now });
-  const own = !lent || (pointed > 0 && r5 * 1000 - FIVE_HOUR_MS > pointed + FIVE_HOUR_RESET_SNAP_MS);
-  if (own && (v.remember || v.mark)) rememberFiveHour(fh, r5, key, now, !!v.mark);
+/** THE LAW ASKED FOR ONE PAINT, and the conversation's memory kept → its verdict. B-d67f: WHOSE A WINDOW IS, IS LEARNT FROM WHERE IT WAS HEARD
+ *  (`ear`, hear), never from where it is painted. A conversation begun by /clear shows the last one's percents at once, and the link may have
+ *  moved in between: taught as this member's window, the other's own refusal was «carried» there, and never written. Heard on another member =
+ *  that one's; nobody's = the member's whose stored reading states it (`statedBy`); stated by none = not learnt, but for a program that does
+ *  not say whose its figures are (`unsaid`): this member's, as ever */
+function placeFiveHour(fh, rl, key, movedAt, ear) {
+  const now = Date.now(), r5 = Number(rl.five_hour.resets_at), v = judgeFiveHour(fh, { key, r5, movedAt, offAt: 0, now });
+  if (!v.remember && !v.mark) return v;
+  const whose = ear.key || statedBy(rl, key) || (ear.unsaid ? key : '');
+  if (whose === key || (whose && v.remember)) rememberFiveHour(fh, r5, whose, now, !!v.mark);
   return v;
+}
+/** the account whose stored reading states this five-hour window, and this week where both state one: `key` where it does, else the one other
+ *  that does — '' = none, or several */
+function statedBy(rl, key) {
+  const r5 = Number(rl.five_hour && rl.five_hour.resets_at) || 0, r7 = Number(rl.seven_day && rl.seven_day.resets_at) || 0;
+  const states = (k) => {
+    let o = null; try { o = JSON.parse(fs.readFileSync(path.join(CACHE_DIR, k + '.json'), 'utf-8')); } catch { return false; }
+    const five = storedWindow(o, '5h'), week = storedWindow(o, '7d');
+    return !!five && five.reset > 0 && Math.abs(five.reset - r5) <= 60 && !(r7 && week && week.reset && Math.abs(week.reset - r7) > SAME_WEEK_SEC);   // the panel states a reset to the minute
+  };
+  if (states(key)) return key;
+  let names = []; try { names = fs.readdirSync(CACHE_DIR); } catch { }
+  const others = names.filter((n) => n.endsWith('.json') && !n.startsWith('.') && !n.startsWith('__models__')).map((n) => n.slice(0, -5)).filter((k) => k !== key && states(k));
+  return others.length === 1 ? others[0] : '';
 }
 function writeSlotState(f, st, fresh, prev = null) {
   try {
@@ -758,8 +774,8 @@ function aheadOf([u, reset], s, now, refused) {
   return Math.abs(reset - s.reset) <= SAME_WEEK_SEC ? u > s.u + ROUNDED : reset > s.reset && (refused || s.reset * 1000 <= now);
 }
 /** ONE RENDER HEARD, and the conversation's memory of it kept → { key: the account its figures were heard on, at: { window: ms, 0 = not known },
- *  answer: an answer brought them, each window it stated still there, lent: they were heard on another account, or are nobody's (not so at the
- *  first sight of a program that does not say) }; `stored` answers the account's reading, asked only where it decides;
+ *  answer: an answer brought them, each window it stated still there, unsaid: nobody's, by a program that does not say whose };
+ *  `stored` answers the account's reading, asked only where it decides;
  *  `since` = when the conversation's link was pointed at that account (ms; 0 = no link, or not known) */
 function hear(p, key, stored, since = 0) {
   const now = Date.now(), sf = slotStateFile(p), f = sf && path.join(CACHE_DIR, '.heard-' + path.basename(sf).slice('.slot-'.length));
@@ -800,11 +816,13 @@ function hear(p, key, stored, since = 0) {
       if (first) return 0;
       return last.key === on && shows(last, id) ? last.w[id][2] : here ? after(id, grown ? seen : now) : 0;
     };
-    e = { t, own, key: on, m: answer || first ? at : last.m, w: Object.fromEntries(ids.map((id) => [id, [...shown[id], heard(id)]])), ...(answer ? { ans: 1 } : {}), ...(says ? { says: 1 } : {}), ...(mute ? { mute } : {}) };
+    const w = Object.fromEntries(ids.map((id) => [id, [...shown[id], heard(id)]]));
+    // a percent that moved in a program that heard no answer of the conversation, and is not believed: nobody's, not the account's it is painted on
+    e = { t, own, key: on === key && !here && !Object.values(w).some((x) => x[2]) ? '' : on, m: answer || first ? at : last.m, w, ...(answer ? { ans: 1 } : {}), ...(says ? { says: 1 } : {}), ...(mute ? { mute } : {}) };
     list.push(e);
   }
   if (f && (fresh || now - seen >= THROTTLE_MS)) keepHeard(f, { seen: now, list: list.slice(-HEARD_MAX) }, !had);
-  return { key: e.key, lent: e.key !== key && !(first && here && asked === null), at: Object.fromEntries(ids.map((id) => [id, e.w[id][2]])), answer: !!e.ans && Object.keys(e.w).length === ids.length };
+  return { key: e.key, unsaid: !e.key && here && asked === null, at: Object.fromEntries(ids.map((id) => [id, e.w[id][2]])), answer: !!e.ans && Object.keys(e.w).length === ids.length };
 }
 function keepHeard(f, heard, first) {
   try {
@@ -855,7 +873,7 @@ function writeUsage(p) {
         if (d.shadowed) {
           // these numbers are the PREVIOUS member's (the shadow's own verdict): a window first stated here is that member's
           const was = hear(p, st.key, () => storedOf(st.key));
-          if (r5Now > 0) placeFiveHour(fh, r5Now, st.key, null, was.lent, 0);
+          if (r5Now > 0) placeFiveHour(fh, rl, st.key, null, was);
           writeSlotState(sf, { key: st.key, fp, win, at: Number(st.at) || Date.now(), fh }, false, st);
           return; // these numbers are the PREVIOUS slot's — leave them there
         }
@@ -864,12 +882,12 @@ function writeUsage(p) {
       // the link's own re-point instant (repointAgeMs: the pool re-mints the link) — kept until the conversation moves again
       const moved = st && st.key && st.key !== key ? { movedAt: (() => { const a = repointAgeMs(); return a != null ? Date.now() - a : Date.now(); })(), from: st.key }
         : (st && st.key === key && Number(st.movedAt) > 0 ? { movedAt: Number(st.movedAt), from: st.from || null } : {});
-      ear = hear(p, key, () => storedOf(key), pointed);   // before the law: whose these figures are decides what it may learn from them
+      ear = hear(p, key, () => storedOf(key), pointed);   // before the law, which learns whose a window is from where it was heard
       if (r5Now > 0) {
         // 主开发 r8681: THE LAW decides. Knowing nothing of its own past, the move it cannot see is the link's last re-point
         const age = moved.movedAt || fh.complete ? null : repointAgeMs();
         const movedAt = moved.movedAt ? Number(moved.movedAt) : fh.complete ? null : (age != null ? Date.now() - age : Date.now());
-        fhVerdict = placeFiveHour(fh, r5Now, key, movedAt, ear.lent, pointed);
+        fhVerdict = placeFiveHour(fh, rl, key, movedAt, ear);
       }
       writeSlotState(sf, { key, fp, win, at: Date.now(), ...moved, fh }, !st, st);
       if (moved.movedAt) moveOnto = moved;
