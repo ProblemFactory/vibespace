@@ -59,6 +59,7 @@ import { freePorts, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET } from 
 import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
 import { writeStandIn } from './claude-catalog-stand-in.mjs';   // ⑨: an earlier Claude Code whose bytes state a list
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { wrapperWords } from '../src/lib/notice-words.js';   // ⑤: a sentence of the wrapper's, as an English page says it
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 slice 3 (主开发 r11149, lane bl-ci): THE ONE SCRUB of this suite's browser start
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 slice 3 (主开发 r11149, lane bl-ci): the start's own temp folder
 // B-1279 slice 3 (主开发 r11149, lane bl-ci): THE START's OWN TEMP FOLDER — the scrub drops the run's TMPDIR, so the browser start is
@@ -391,7 +392,9 @@ try {
   const said = /bypassPermissions/.test(rc?.raw || rc?.text || '') ? null : await evalJs(`fetch('/api/session-messages?backend=antigravity&backendSessionId=' + encodeURIComponent(${JSON.stringify(cid)}) + '&cwd=' + encodeURIComponent(${JSON.stringify(CWD)}) + '&withStatus=1').then((r) => r.json()).then((j) => ({ status: j.chatStatus, n: (j.messages || []).length, bar: (() => { const v = ${viewOf('__agyr')}; return v ? { perm: v._statusBar._statusPermMode, list: v._statusBar._permissionModes } : null; })() })).catch((e) => String(e))`);
   check(`the resumed chat's chip says «${rc && rc.text}» — its own mode, never «default»`, verdictOf(/bypassPermissions/.test(rc?.raw || rc?.text || '')), { rc, said, sidecars: fs.readdirSync(BUFS).filter((f) => f.endsWith('.json')).map((f) => [f, sideOf(f.slice(0, -5))?.agentMode, sideOf(f.slice(0, -5))?.sessionId === cid]) });
   check('…and agy really runs with every tool approved: the next reply comes under always-proceed (--dangerously-skip-permissions)', verdictOf(await turn(rSid, '__agyr', 'after the resume', /always-proceed\): [\s\S]*after the resume/)));
-  const ownLines = `(() => { const v = ${viewOf('__agyr')}; return v ? (v._messageList.textContent.match(/Resumed in this conversation's own mode: bypassPermissions/g) || []).length : -1; })()`;
+  // the wrapper sends the notice as a code with its facts, and the page names the mode as its own menu does; any such line counts, whatever mode it names
+  const OWN = "Resumed in this conversation's own mode: ", OWN_SAID = wrapperWords({ code: 'agy-own-mode', mode: 'bypassPermissions' }, (k, p = {}) => k.replace(/\{(\w+)\}/g, (m, x) => (x in p ? String(p[x]) : m)), null, 'antigravity');
+  const drawnTimes = (words) => `(() => { const v = ${viewOf('__agyr')}; return v ? v._messageList.textContent.split(${JSON.stringify(words)}).length - 1 : -1; })()`, ownLines = drawnTimes(OWN);
   const handed = hub.log().split('\n').filter((l) => l.includes(`[session] restart antigravity ${String(cid).slice(0, 8)}: `)), quiet = await evalJs(ownLines);
   check('…and that start was HANDED the mode, the ended run\'s own (the hub\'s line of the restart says so): nothing to explain, so the chat says no line', handed.length === 1 && gateOf(handed[0].includes(': permission=bypassPermissions(run) ')) && quiet === 0, { handed, quiet });
   // A PLAIN RESUME THAT ASKS FOR NO MODE: that run ended, then its window's own button, a REAL press (no run named). The chip's pick is saved with the
@@ -413,7 +416,8 @@ try {
   for (let i = 0; i < 40 && sideOf(pSid)?.agentMode !== 'bypassPermissions'; i++) await sleep(250);
   check('A PLAIN RESUME by the window\'s own button, the saved pick (it was bypassPermissions) taken away first: a NEW session, in the conversation\'s own mode — read from its mode file, for nobody asked',
     picked === 'bypassPermissions' && left === '' && !!pSid && pSid !== rSid && sideOf(pSid)?.agentMode === 'bypassPermissions' && sideOf(pSid)?.sessionId === cid, { picked, left, over, rb, pSid, resumed: sideOf(pSid) && { agentMode: sideOf(pSid).agentMode, sessionId: sideOf(pSid).sessionId } });
-  check('…and the chat says why, ONE line: «Resumed in this conversation\'s own mode: bypassPermissions»', verdictOf(await waitFor(`${ownLines} === 1`, 8000)), await evalJs(ownLines));
+  const why = gateOf(await waitFor(`${drawnTimes(OWN_SAID)} === 1`, 8000)), whyLines = await evalJs(ownLines);
+  check(`…and the chat says why, ONE line, the mode by its name: «${OWN_SAID}»`, why && whyLines === 1 && OWN_SAID.startsWith(OWN) && !OWN_SAID.includes('bypassPermissions'), { said: await evalJs(drawnTimes(OWN_SAID)), whyLines });
   console.log('⑥ the models Antigravity reported (the New Session field + a chat\'s model menu)');
   const PNGD = process.env.VS_AGY_MODELS_PNG_DIR || null;
   const shotTo = async (name) => { if (!PNGD) return; fs.mkdirSync(PNGD, { recursive: true }); const r = await cdp('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(path.join(PNGD, name), Buffer.from(r.data, 'base64')); };
