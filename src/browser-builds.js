@@ -279,10 +279,11 @@ function missingNotice({ label = 'a profile', choice = null, code = null, engine
     detail: `The profile "${label}" is set to run ${what}, and it is not there any more, so its browser did not start (VibeSpace never switches it to another build by itself). Open the Agent browser panel and choose Change build… on "${label}" to pick another build or the default one — or install ${what} again, and the next command starts it.`,
   };
 }
-/** AT EVERY START (row B-e523): the program that is about to be started against what wrote the profile's folder last, by the version ladder. Only what is known to be older refuses → { wrote, major } | null */
+/** AT EVERY START (row B-e523): the program that is about to be started against what wrote the profile's folder last, by the version ladder. The folder's own stamp rules here, for a folder may have been emptied or replaced by hand;
+ *  the record's major only where there is no stamp to read. Only what is known to be older refuses → { wrote, major } | null */
 function olderThanFolder({ major = null, recordedMajor = null, dirMajor = null } = {}) {
   if (!Number.isInteger(major)) return null;
-  const l = SW.versionLadder({ targetMajor: major, recordedMajor, dirMajor });
+  const l = SW.versionLadder({ targetMajor: major, recordedMajor: Number.isInteger(dirMajor) ? null : recordedMajor, dirMajor });
   return !l.ok && l.code === 'downgrade_refused' ? { wrote: l.wrote, major } : null;
 }
 /** …what is said of it: to whoever asked for the start, and once in For you for a saved profile (keys the client says in its language) */

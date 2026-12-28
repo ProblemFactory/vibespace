@@ -7018,8 +7018,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
   async function noOlder(p, c, { major = null, exe = null, engine = null, fail = null } = {}) {
     if (p.host || !p.dir) return;
     const f = await installs.api.folderFact(p.dir), dirMajor = f ? f.major : null, recordedMajor = Number.isInteger(p.lastChromiumMajor) ? p.lastChromiumMajor : null;
-    if (f && !f.written) { if (recordedMajor !== null) { p.lastChromiumMajor = null; dirty = true; } return; }   // nothing lies there, whatever the record remembers
-    if (dirMajor === null && recordedMajor === null) return;
+    if ((f && !f.written) || (dirMajor === null && recordedMajor === null)) return;   // nothing lies there, whatever the record remembers
     const own = c && c.kind === 'plugin', m = Number.isInteger(major) || own ? major : await majorOfProgram(typeof exe === 'function' ? exe() : exe), o = BB.olderThanFolder({ major: m, recordedMajor, dirMajor }), was = p.buildMissing;
     if (!o) { if (was && was.code === 'browser_engine_older') { missingOver(p, 'new-enough-again'); delete p.buildMissing; dirty = true; } return; }
     if (was && was.code !== 'browser_engine_older') { missingOver(p, 'here-again-and-older'); delete p.buildMissing; }   // (its program was missing, and is here now)
