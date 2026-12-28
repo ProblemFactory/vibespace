@@ -7,6 +7,7 @@
  *   · a live view whose running agent advertised the acts → { resend, dismiss }: Send again only on «Not delivered» AND only where the
  *     message has something that can go: words, or a picture its card still has (a picture alone that is no longer kept: Dismiss alone —
  *     never a button the hub must refuse; one that could not be READ just now, `late`, can go: the press reads it again); Dismiss on both states
+ *   · a live view whose agent has not said yet what it serves (`starting`: it began a moment ago) → { starting: true }: no act, and words that name no road; its word comes by itself (row B-4f35)
  *   · a card above the line of a chat that was cleared (`beforeClear`, row B-3a40) → null: it is the conversation's before, whose own window offers them
  *   · anything else (an agent started before the update, a disconnected view, another state) → null: no act, the words of before */
 function canGo(msg) {
@@ -14,10 +15,11 @@ function canGo(msg) {
   const blocks = Array.isArray(c) ? c : [{ type: 'text', text: String(c == null ? '' : c) }];
   return blocks.some((b) => !!b && (b.type === 'text' ? typeof b.text === 'string' && b.text.trim() !== '' : b.type === 'image' && (b.late === true || (!b.gone && !!b.data))));
 }
-export function undeliveredActsFor(msg, { readOnly = false, live = false, advertised = false, act = null, noDoor = false } = {}) {
+export function undeliveredActsFor(msg, { readOnly = false, live = false, advertised = false, act = null, noDoor = false, starting = false } = {}) {
   const st = msg && msg.queueState;
   if ((st !== 'undelivered' && st !== 'unconfirmed') || !msg.webuiMsgId || msg.beforeClear === true) return null;
   if (readOnly) return noDoor ? { stopped: true, noDoor: true } : { stopped: true };
+  if (live && starting) return { starting: true };
   if (!live || !advertised || typeof act !== 'function') return null;
   return { resend: st === 'undelivered' && canGo(msg) ? (b) => act('resend', msg, b) : null, dismiss: (b) => act('dismiss', msg, b) };
 }

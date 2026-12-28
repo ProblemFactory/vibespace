@@ -6,6 +6,7 @@
 //      the view's act; a picture-only message offers Dismiss alone (never a button the hub must refuse); «Not confirmed»: Dismiss alone
 //      · B-4f35: «Not confirmed» because the link to its machine died (`doubt`): the same act, the sentence of that cause, in a stopped view too; RED: the cause not read
 //   ② LIVE, an agent started before the update — no act, the words of before
+//      · B-4f35: one that began a moment ago and has not said what it serves — no act and no road named; its word comes by itself and the chips are drawn again; RED: «not known» taken for «no»
 //   ③ A STOPPED view — no act, the words that teach the road (resume, then …); a press on the chip itself is enabled (a phone has no hover)
 //   RED: a copy of the renderer whose constructor drops the field — every render draws no act and the old words (the round's must)
 //   ④ the view's wiring (source pins) and the words in both tables (zh / ja)
@@ -87,6 +88,7 @@ const draw = (CR, facts, msg) => {
 const T = {
   live: 'The conversation ended before the agent read this message — send it again or dismiss it',
   old: 'The conversation ended before the agent read this message — send it again',
+  starting: 'The conversation ended before the agent read this message',
   stopped: 'The conversation ended before the agent read this message — resume the conversation, then send it again or dismiss it',
   picture: 'The conversation ended before the agent read this message — it has no words to send again: dismiss it, and attach what it carried to a new message',
   lLive: 'The connection to its machine dropped as this message was sent — it may not have reached the agent; dismiss it to take it off here',
@@ -114,6 +116,15 @@ ok(ab.acts.length === 0, 'a card above the line of a clear is the conversation\'
 console.log('② LIVE, an agent started before the update');
 const o = draw(Real, OLD, msgOf('undelivered'));
 ok(o.acts.length === 0 && o.title === T.old && o.enabled, `no act; the words of before («${o.title}»); the chip still shows its words on a press`, o);
+{ // row B-4f35 (主开发 r18594): …and one that began a moment ago and has not said what it serves
+  const STARTING = { ...OLD, starting: true }, st = draw(Real, STARTING, msgOf('undelivered')), su = draw(Real, STARTING, { ...msgOf('unconfirmed'), doubt: 'link' }), above = draw(Real, STARTING, { ...msgOf('undelivered'), beforeClear: true });
+  ok(st.acts.length === 0 && st.title === T.starting && st.enabled && su.acts.length === 0 && su.title === T.lOld && above.title === T.old, `an agent that has not said yet what it serves: no act, and no word that names a road («${st.title}»)`, { st, su, above });
+  // the page's own two lines: the answer of an attach («not known»), then the word that comes behind it; the chips are drawn again at each step, and not where nothing changed
+  const CVL = read('src/lib/chat-view.js'), one = (head) => { const i = CVL.indexOf(head); return CVL.slice(i, CVL.indexOf('\n', i)); }, FACT = one("if ('undeliveredActs' in meta) {"), WORD = one("if (op.subtype === 'undelivered-acts') {");
+  const page = (fact) => { const v = { drawn: [], _refreshQueueChips() { this.drawn.push(this._undeliveredActsLive); }, _applyLiveMeta: new Function('meta', fact) }, hear = new Function('op', WORD); v._applyLiveMeta({ name: 'x' }); v._applyLiveMeta({ undeliveredActs: null }); hear.call(v, { subtype: 'undelivered-acts', data: { acts: true } }); hear.call(v, { subtype: 'undelivered-acts', data: { acts: true } }); return v.drawn; };
+  const drawn = page(FACT), before = page(anchored(FACT, 'meta.undeliveredActs === null ? null : ', '', 'not known is kept apart from no'));
+  ok(JSON.stringify(drawn) === '[null,true]' && JSON.stringify(before) === '[true]', 'the page keeps «not known» apart from «no», and draws its chips again as the word comes, once · RED: told «not known», it draws the words of an older agent till then', { drawn, before });
+}
 console.log('③ A STOPPED view');
 const s = draw(Real, STOPPED, msgOf('undelivered'));
 ok(s.acts.length === 0 && s.title === T.stopped && s.enabled, `no act; the chip TEACHES the road («${s.title}») and shows it on a press (a phone)`, s);

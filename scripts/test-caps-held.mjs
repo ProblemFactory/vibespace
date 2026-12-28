@@ -37,6 +37,8 @@
 //   ⑭ THE BIRTHS: every setupSessionPty call by reading — the ones that START a wrapper carry the new-wrapper mark.
 //   ⑮ A FIRST WRITE LATER THAN THE BOUND (r6444 (2a)): the prime gave up; the wrapper's own verbs record primes it again (RED: none).
 //   ⑯ A HEAL DURING A NEW WRAPPER's PRIME (r6444 (3)): the re-attach keeps the refusal of the previous process (RED: it drops it).
+//   ⑰ A PAGE THAT CAME BEFORE THE WRAPPER WROTE (row B-4f35, 主开发 r18594): told «not known», not «no»; once the wrapper's word is held every attached page hears whether it serves the two acts
+//      on a message never delivered, and the door goes by the same fact (RED: nobody told, «no» for good); behind the bound, and from a file with no start of its own, too (RED each).
 //   (r6444 (4)) each ask its OWN copy, the caps object too — in ① (RED: a shared caps object).
 import './scratch.mjs';   // FIRST (§113): the re-home before any of this suite's code
 import fs from 'node:fs';
@@ -199,14 +201,14 @@ console.log('— ⑥ THE END and THE BOUND');
 console.log('— ⑦ THE WIRING');
 {
   const ss = read('src/server/session-stdout.js'), wf = read('src/server/wrapper-files.js');
-  const i = ss.indexOf('WF.primeWrapperCaps(BUFFERS_DIR, id, session.socketPath, { newWrapper: !!newWrapper })'), j = ss.indexOf("    const streamProto = capsOf(session.backend).streamProtocol;");
+  const i = ss.indexOf('WF.primeWrapperCaps(BUFFERS_DIR, id, session.socketPath, { newWrapper: !!newWrapper, onHeld: '), j = ss.indexOf("    const streamProto = capsOf(session.backend).streamProtocol;");
   const fnAt = ss.lastIndexOf('function setupSessionPty(', i);
   ok(i > 0 && j > i && fnAt > 0 && ss.indexOf('\nfunction ', fnAt + 10) > j && /if \(session\.mode === 'chat'\) \{ try \{ WF\.primeWrapperCaps/.test(ss), 'setupSessionPty primes a chat session\'s caps at its pty\'s birth, before its stream consumer is chosen');
   ok(/function removeWrapperFiles\(BUFFERS_DIR, id(?:, \{ keepBuf = false \} = \{\})?\) \{\n  dropWrapperCaps\(id\);/.test(wf), 'removeWrapperFiles (every end path\'s one list) drops the copy');
   const cs = read('src/server/stdout/claude-stream-json.js'), wc = read('src/ws-create.js');
   ok(/if \(msg\.type === 'queue_changed' && Array\.isArray\(msg\.verbs\)\) \{ try \{ WF\.noteAdvertVerbs\(id, msg\.verbs\); \} catch \{ \} \}/.test(cs) && /const WF = require\('\.\.\/\.\.\/server\/wrapper-files\.js'\);/.test(cs),
     'the claude consumer hands every queue_changed carrying verbs to noteAdvertVerbs (r6410: the wrapper\'s own publication, after its side file)');
-  ok((wc.match(/setupSessionPty\(session, id, [^\n]*\{ newWrapper: true \}\)/g) || []).length === 3 && /primeWrapperCaps\(BUFFERS_DIR, id, session\.socketPath, \{ newWrapper: !!newWrapper \}\)/.test(ss),
+  ok((wc.match(/setupSessionPty\(session, id, [^\n]*\{ newWrapper: true \}\)/g) || []).length === 3 && /primeWrapperCaps\(BUFFERS_DIR, id, session\.socketPath, \{ newWrapper: !!newWrapper, onHeld: /.test(ss),
     'ws-create\'s three spawns name a NEW wrapper process at the birth, and setupSessionPty hands it to the prime (r6410 (a))');
   const CLASS = { 'src/server/conversation-deliver.js': 4, 'src/server/permission-rules.js': 1, 'src/server/press-road.js': 1, 'src/server/usage-pool-engine.js': 2, 'src/server/user-input.js': 3, 'src/ws-handler.js': 3 };
   const counts = Object.fromEntries(Object.keys(CLASS).map((f) => [f, read(f).split('\n').filter((l) => /\bwrapperCaps\(/.test(l) && !/^\s*(\*|\/\/)/.test(l)).length]));   // code lines, never a comment's
@@ -454,6 +456,34 @@ console.log('— ⑯ A HEAL DURING A NEW WRAPPER\'s PRIME (r6444 (3)): the re-at
   const MW = M.load('src/server/wrapper-files.js', anchored(read('src/server/wrapper-files.js'), "} else if (!renew && !capsPriming.has(key)) capsRetired.delete(key);", "} else if (!renew) capsRetired.delete(key);", 'the refusal kept'), 'heal-tip');   // stale-pins: kept — the RED puts the taken tip's line back
   const red = await run(MW, 'w-heal-red');
   ok(red.tookOld, 'RED — the taken tip: the heal\'s re-attach drops the refusal and the previous process\'s file is taken', red);
+}
+
+console.log('— ⑰ A PAGE THAT CAME BEFORE THE WRAPPER WROTE (row B-4f35, 主开发 r18594)');
+{
+  const DOOR = require(path.join(REPO, 'src/server/undelivered-door.js')), HUB = read('src/ws-handler.js'), BIRTH = read('src/server/session-stdout.js'), WSRC = read('src/server/wrapper-files.js'), M = mutantCopies('caps-held-heard', REPO), CAPS_C = { ...CAPS_B, undeliveredActs: 1 };
+  // the attach's own line and the birth's own word, as they stand in the hub
+  const at = HUB.indexOf('session._undeliveredActs = !!('), LINE = HUB.slice(at, HUB.indexOf('   // ', at)), from = BIRTH.indexOf('onHeld: ', BIRTH.indexOf('WF.primeWrapperCaps(')) + 8, WORD = BIRTH.slice(from, BIRTH.indexOf(' }); }', from)), NULL = " if (wcapsAttach.reason === 'no-sidecar') session._undeliveredActs = null;";
+  const wired = (session, id, told) => new Function('require', 'session', 'id', 'broadcastToSession', `return ${WORD};`)((f) => require(path.join(REPO, 'src/server', f)), session, id, (s, sid, m) => told.push(s === session && sid === id && m.type === 'msg' && m.op === 'meta' ? `${m.subtype} ${m.data.acts}` : 'another'));
+  const attach = (F, session, id, line = LINE) => { new Function('session', 'wcapsAttach', line)(session, F.wrapperCaps(BUF, id, null)); return session._undeliveredActs; };
+  const press = (session) => DOOR.dismiss({ ...session, pty: { write() { } }, mode: 'chat' }, 'x', { by: { kind: 'human', actBy: null }, msgId: 'm1' }).reason;
+  /** the start, a page that attaches at once, then what the wrapper does → what the page was told as it came, a press then, what it heard later, the hub's fact and a press at the end */
+  const scene = async (id, { F = WF, line = LINE, word = true, before = true, late = false, own = true } = {}) => {
+    const session = {}, told = [], w = liveWrapper(), stands = () => fs.writeFileSync(path.join(BUF, id + '.json'), JSON.stringify({ pid: w.pid, ...(own ? { pidStart: 'l' + w.start, pidBoot: BOOT } : {}), startedAt: Date.now(), mode: 'chat', caps: CAPS_C })), r = {};
+    const p = F.primeWrapperCaps(BUF, id, null, { procDir: PROC, everyMs: 20, boundMs: late || !own ? 80 : 5000, log: () => { }, newWrapper: true, ...(word ? { onHeld: wired(session, id, told) } : {}) });
+    if (before) { r.came = attach(F, session, id); if (line !== LINE) r.came = attach(F, session, id, line); r.pressed = press(session); }
+    if (late) { await alive(p); r.gaveUp = told.join(); stands(); await alive(Promise.resolve(F.noteAdvertVerbs(id, CAPS_C.queueVerbs))); } else { stands(); await alive(p); }
+    Object.assign(r, { told: told.join(), fact: session._undeliveredActs, then: press(session) }); if (!before) r.came = attach(F, session, id);
+    return r;
+  };
+  const a = await scene('w-behind'), silent = await scene('w-behind-silent', { word: false }), old = await scene('w-behind-old', { line: LINE.replace(NULL, ''), word: false });
+  ok(LINE.endsWith(NULL) && a.came === null && a.pressed === 'starting' && a.told === 'undelivered-acts true' && a.fact === true && a.then === 'gone', 'a page attaches before the wrapper has written its side file: «not known», and a press then says that the conversation is not back yet; once the file stands the page is told, once, and the door goes by the same fact', a);
+  ok(silent.told === '' && silent.fact === null && old.came === false && old.pressed === 'wrapper-old' && old.fact === false && old.then === 'wrapper-old', 'RED (the birth tells nobody; the attach\'s line of before): the page is told «no» for good, and a press is refused as of an agent from before the update', { silent, old });
+  const late = await scene('w-behind-late', { late: true }), R = 'opts: { ...opts, newWrapper: false, renew: true,', lateRed = await scene('w-behind-late-red', { late: true, F: M.load('src/server/wrapper-files.js', anchored(WSRC, R, 'opts: { ...opts, onHeld: null, newWrapper: false, renew: true,', 'who asked goes along with the renewal'), 'dropped') });
+  ok(late.gaveUp === '' && late.told === 'undelivered-acts true' && late.fact === true && lateRed.told === '' && lateRed.fact === null, 'its first write comes behind the bound of that look: its own publication starts the look again, and the page is told then · RED (who asked is forgotten with the bound): never', { late, lateRed });
+  const noStart = await scene('w-behind-no-start', { own: false }), G = ' if (m && !ident) tell(capsOfMeta(m)); return null; }', noStartRed = await scene('w-behind-no-start-red', { own: false, F: M.load('src/server/wrapper-files.js', anchored(WSRC, G, ' return null; }', 'a file with no start of its own'), 'no-start') });
+  ok(noStart.told === 'undelivered-acts true' && noStart.fact === true && noStartRed.told === '' && noStartRed.fact === null, 'a file that names no start of its process (a hub on a machine without /proc): told at the bound, from the file as each ask reads it · RED: never', { noStart, noStartRed });
+  const none = await scene('w-behind-none', { before: false });
+  ok(none.told === '' && none.fact === undefined && none.came === true, 'no page has come yet: nobody is told, and the one that comes reads it itself', none);
 }
 
 try { fs.rmSync(TMP, { recursive: true, force: true }); } catch { }

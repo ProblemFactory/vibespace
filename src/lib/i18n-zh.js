@@ -5083,6 +5083,7 @@ export default {
   "Not removed — no message proven not delivered is kept under that name any more.": "未移除 —— 已不再保存以此为名、被证实未送达的消息。",
   "The conversation ended while this message was being handed to the agent — it may not have reached it": "智能体接收这条消息时对话已结束 —— 它可能没有送达",
   "The connection to its machine dropped as this message was sent — it may not have reached the agent": "发送这条消息时，与那台机器的连接断了 —— 它可能没有送达",
+  "The conversation ended before the agent read this message": "智能体读到这条消息之前对话已结束",
   "The conversation ended before the agent read this message — send it again": "智能体读到这条消息之前对话已结束 —— 请重新发送",
   "It had already started when Stop cut it off — its words are back in the input box": "按下停止时它已开始运行 —— 已被停止，内容放回了输入框",
   "That message is no longer queued — it already ran.": "这条消息已不在队列中 —— 它已经运行了。",

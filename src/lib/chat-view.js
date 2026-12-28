@@ -287,6 +287,7 @@ function undeliveredRefusalWords(m) {
     case 'dismissed': return t('It was removed');
     case 'wrapper-old': return t('This conversation’s agent started before this update — resume the conversation to send it again or dismiss it');
     case 'not-live': return t('The conversation is not running — resume it first');
+    case 'starting': return t('This conversation is being reconnected — press it again once it answers.');
     case 'no-words': return t('It has no words to send again');
     case 'picture-unread': return t('The picture could not be read just now, so nothing was sent');   // row B-3a40
     case 'before-clear': return beforeClearWords();
@@ -2618,7 +2619,7 @@ class ChatView {
     if ('responseStyleLive' in meta) this._statusBar?.setResponseStyleLive?.(meta.responseStyleLive);
     // B-5a4d root unit 3: does the RUNNING wrapper end a «not delivered» message by the person's Send again / Dismiss? (its own
     // sidecar advert; an agent started before the update says no) — the chips redraw with or without their two acts
-    if ('undeliveredActs' in meta) { const was = this._undeliveredActsLive === true; this._undeliveredActsLive = meta.undeliveredActs === true; if (was !== this._undeliveredActsLive) this._refreshQueueChips(); }
+    if ('undeliveredActs' in meta) { const was = this._undeliveredActsLive ?? false; this._undeliveredActsLive = meta.undeliveredActs === null ? null : meta.undeliveredActs === true; if (was !== this._undeliveredActsLive) this._refreshQueueChips(); }   // null: that agent has not said it yet
     if ('draftPictures' in meta) this._chatInput?.setDraftPictures?.(meta.draftPictures, { at: rxAt, attach: true });   // row B-1e68: judged by when it came, as the queue above
     // The harness's own turn state + the tool ids it says are running (§2.5).
     // Carries-the-key guards, and `null` is a real value here: "this session
@@ -7425,6 +7426,7 @@ class ChatView {
     if (op.subtype === 'rewound') { this._applyRewound(op.data); return; }
     if (op.subtype === 'rewind-answer') { this._onRewindAnswer(op.data); return; }
     if (op.subtype === 'rewind-off') { this._applyLiveMeta({ rewindOff: op.data?.reason }); return; }
+    if (op.subtype === 'undelivered-acts') { this._applyLiveMeta({ undeliveredActs: op.data?.acts === true }); return; }   // row B-4f35: the agent had just begun as this page came; its word is here
     // THE command list changed mid-session (claude `commands_changed`, ACP
     // `available_commands_update`): REPLACE, never append. An `edit` op on the
     // init card cannot carry this — a complete system card is not re-rendered,
@@ -9643,7 +9645,7 @@ class ChatView {
    *  conversation is live here AND its running agent advertised them; { stopped } in a stopped view (the chip's words teach the road:
    *  resume, then …); null otherwise (an agent started before the update: no act, the words of before). */
   _undeliveredActsOf(msg) {
-    return undeliveredActsFor(msg, { readOnly: !!this._readOnly, live: !this._disconnected, advertised: this._undeliveredActsLive === true, act: (k, m, b) => this._undeliveredAct(k, m, b), noDoor: this._queuedAtEnd() === 'not-delivered' });   // r4682 M3: Send again only with something that can go; B-f3d9 U2b: the stopped words follow the harness row's one fact
+    return undeliveredActsFor(msg, { readOnly: !!this._readOnly, live: !this._disconnected, advertised: this._undeliveredActsLive === true, act: (k, m, b) => this._undeliveredAct(k, m, b), starting: this._undeliveredActsLive === null, noDoor: this._queuedAtEnd() === 'not-delivered' });   // r4682 M3: Send again only with something that can go; B-f3d9 U2b: the stopped words follow the harness row's one fact
   }
   /** ONE request per press (the hub's door, src/server/undelivered-door.js — the person only, once); the answer is THIS window's,
    *  said here when refused; the end state reaches every window by the agent's own word (the chip changes, the acts go). */

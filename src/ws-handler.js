@@ -2766,7 +2766,7 @@ function registerWsHandler(wss, ctx) {
               // doing that twice inside the ws attach handler is the 2.369.16 law
               // (no avoidable sync work here).
               const wcapsAttach = wrapperCaps(BUFFERS_DIR, data.sessionId, session.socketPath);
-              session._undeliveredActs = !!(wcapsAttach.caps && wcapsAttach.caps.undeliveredActs);   // B-5a4d root unit 3: what the page is told — the door's one fact (no read at a press)
+              session._undeliveredActs = !!(wcapsAttach.caps && wcapsAttach.caps.undeliveredActs); if (wcapsAttach.reason === 'no-sidecar') session._undeliveredActs = null;   // the door's one fact; no file yet: not known (actsHeard)
               require('./server/undelivered-door.js').lookAgain(session).catch(() => { });   // row B-3a40: a picture that could not be read before, once more, off the loop
               // THE QUEUE ADVERT, hoisted out of the payload literal because
               // the RESYNC decision below needs the same two facts (2026-09-09).

@@ -220,7 +220,7 @@ async function liveWrapperOf(m, { procDir, fsp }) {
 }
 const sameIdent = (a, b) => !!a && !!b && a.pid === b.pid && a.start === b.start;
 function primeWrapperCaps(BUFFERS_DIR, id, sockPath, opts = {}) {
-  const { newWrapper = false, renew = false, procDir = '/proc', fsp = fs.promises, everyMs = CAPS_PRIME_EVERY_MS, boundMs = CAPS_PRIME_BOUND_MS, now = Date.now, log = (l) => console.warn(l), t0: t0In = null, birth: birthIn = null } = opts;
+  const { newWrapper = false, renew = false, procDir = '/proc', fsp = fs.promises, everyMs = CAPS_PRIME_EVERY_MS, boundMs = CAPS_PRIME_BOUND_MS, now = Date.now, log = (l) => console.warn(l), t0: t0In = null, birth: birthIn = null, onHeld = null } = opts;
   const key = String(id), dir = path.resolve(String(BUFFERS_DIR));
   const before = heldCaps.get(key);
   // a NEW wrapper's birth refuses the identity last taken (the previous process, maybe still ending); a renewal keeps what is refused
@@ -233,6 +233,8 @@ function primeWrapperCaps(BUFFERS_DIR, id, sockPath, opts = {}) {
   capsBirth.set(key, birth);
   const tok = {}; capsPriming.set(key, tok);
   const mine = () => capsPriming.get(key) === tok;
+  // `onHeld`: who asked before that file stood is told once its word is here (undelivered-door actsHeard); a renewal carries it on, so one whose first write comes behind the bound is heard by its own publication
+  const tell = (caps) => { if (typeof onHeld === 'function') try { onHeld(caps); } catch (e) { log(`[caps] ${key}: its wrapper's word was heard and could not be told (${(e && e.code) || 'an error with no code'})`); } };
   return (async () => {
     for (;;) {
       let m = null;
@@ -243,10 +245,10 @@ function primeWrapperCaps(BUFFERS_DIR, id, sockPath, opts = {}) {
       const retired = capsRetired.get(key);
       if (ident && !sameIdent(ident, retired)) {
         heldCaps.set(key, { dir, caps: capsOfMeta(m), ident });
-        capsPriming.delete(key); capsRetired.delete(key);
+        capsPriming.delete(key); capsRetired.delete(key); tell(copyOfCaps(heldCaps.get(key).caps));
         return copyOfCaps(heldCaps.get(key).caps);
       }
-      if (now() - t0 >= boundMs) { capsPriming.delete(key); log(`[caps] ${key}: its wrapper's caps were not held within ${boundMs} ms (${!m ? 'no side file' : ident ? 'its side file is still the previous process\'s' : 'its side file names no live wrapper process by its pid and start'}) — each ask reads the file, as the release did`); return null; }
+      if (now() - t0 >= boundMs) { capsPriming.delete(key); log(`[caps] ${key}: its wrapper's caps were not held within ${boundMs} ms (${!m ? 'no side file' : ident ? 'its side file is still the previous process\'s' : 'its side file names no live wrapper process by its pid and start'}) — each ask reads the file, as the release did`); if (m && !ident) tell(capsOfMeta(m)); return null; }
       await new Promise((r) => { const t = setTimeout(r, everyMs); if (t.unref) t.unref(); });
       if (!mine()) return null;
     }

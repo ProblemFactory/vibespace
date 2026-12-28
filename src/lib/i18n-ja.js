@@ -5083,6 +5083,7 @@ export default {
   "Not removed — no message proven not delivered is kept under that name any more.": "削除されませんでした — その名前で未配信と確認されたメッセージはもう保存されていません。",
   "The conversation ended while this message was being handed to the agent — it may not have reached it": "このメッセージをエージェントに渡している間に会話が終了しました — 届いていない可能性があります",
   "The connection to its machine dropped as this message was sent — it may not have reached the agent": "このメッセージを送ったときにマシンとの接続が切れました — 届いていない可能性があります",
+  "The conversation ended before the agent read this message": "エージェントがこのメッセージを読む前に会話が終了しました",
   "The conversation ended before the agent read this message — send it again": "エージェントがこのメッセージを読む前に会話が終了しました — もう一度送信してください",
   "It had already started when Stop cut it off — its words are back in the input box": "停止したときにはすでに実行が始まっていました —— 停止し、内容を入力欄に戻しました",
   "That message is no longer queued — it already ran.": "そのメッセージはもうキューにありません —— すでに実行されました。",

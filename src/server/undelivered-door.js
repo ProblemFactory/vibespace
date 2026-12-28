@@ -35,7 +35,7 @@ function gate(session, sessionId, { by, msgId }) {
   if (typeof msgId !== 'string' || !msgId || msgId.length > 200) return refused('malformed');
   // the advert the page was told at its attach (ws-handler: the running wrapper's own sidecar, read there) — the door reads no file on
   // the hub's loop, and a button the page drew is a button that acts
-  if (session._undeliveredActs !== true) return refused('wrapper-old');
+  if (session._undeliveredActs !== true) return refused(session._undeliveredActs === null ? 'starting' : 'wrapper-old');
   const n = session._normalizer;
   const bubble = n && typeof n.undeliveredOf === 'function' ? n.undeliveredOf(msgId) : null;
   if (!bubble) return refused('gone');
@@ -43,6 +43,18 @@ function gate(session, sessionId, { by, msgId }) {
   const pend = pendingOf(session);
   if (pend.has(msgId)) { if (pend.get(msgId) === bubble.acts) return refused('pending'); pend.delete(msgId); }   // its word came: judged by the chip below
   return { ok: true, bubble };
+}
+
+/** THE WRAPPER's WORD COMES BEHIND THE ATTACH (row B-4f35, 主开发 r18594). A page that attaches right behind a start is there before the new wrapper has written its side file: it was told «no», for
+ *  good, and a message never delivered stood in the resumed conversation with no act till that page was loaded again. No file yet is «not known» (null, ws-handler's attach) and drawn as such. The look
+ *  that every birth of a wrapper starts (wrapper-files primeWrapperCaps: off the loop, bounded; a first write behind its bound is heard by the wrapper's own publication) tells it here: the fact is
+ *  set, and every page that is attached hears it. Where none asked yet (undefined) the attach that comes reads it itself */
+function actsHeard(session, id, caps, broadcastToSession) {
+  const was = session ? session._undeliveredActs : undefined, acts = !!(caps && caps.caps && caps.caps.undeliveredActs);
+  if (was === undefined || was === acts || !caps || caps.reason === 'no-sidecar') return false;
+  session._undeliveredActs = acts;
+  if (typeof broadcastToSession === 'function') broadcastToSession(session, id, { type: 'msg', sessionId: id, op: 'meta', subtype: 'undelivered-acts', data: { acts } });
+  return true;
 }
 
 /** THE PICTURES THAT COULD NOT BE READ, looked at once more, off the loop and bounded (src/handed-records.js again): what is there comes into its card on every page.
@@ -94,4 +106,4 @@ function dismiss(session, sessionId, { by = null, msgId }) {
   return { ok: true };
 }
 
-module.exports = { resend, dismiss, lookAgain };
+module.exports = { resend, dismiss, lookAgain, actsHeard };

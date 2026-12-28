@@ -1817,8 +1817,8 @@ await guard('§17 (R1) a title says only what the record says — the words: one
   const OLD = 'The conversation ended before the agent read this message', NEW = 'The conversation ended before this message was handed to the agent';
   const row1 = (dict, k) => dict.split('\n').filter((l) => l.startsWith(`  ${JSON.stringify(k)}: `) || l.startsWith(`  '${k.replace(/'/g, "\\'")}': `)).length;
   const missing = [NEW, HANDS_BACK].flatMap((k) => [['zh', zh], ['ja', ja]].filter(([, d]) => row1(d, k) !== 1).map(([n]) => `${n}: ${k}`));
-  ok(missing.length === 0 && cr.includes(`frame ? t('${NEW}')`) && !cr.includes(`t('${OLD}')`) && row1(zh, OLD) === 0 && row1(ja, OLD) === 0,
-    'A FRAME NOT DELIVERED AT ITS END says it was not HANDED to the agent before the conversation ended — never what the agent read (a peer\'s message can reach the agent by its own tool); the new words have ONE zh and ONE ja row each, and U3\'s key, read by no one now, left with its rows', missing);
+  ok(missing.length === 0 && cr.includes(`frame ? t('${NEW}')`) && cr.split(`t('${OLD}')`).length === 2 && cr.includes(`state === 'undelivered' ? (frame ? t('${NEW}')`) && cr.includes(`: acts && acts.starting ? t('${OLD}')`) && row1(zh, OLD) === 1 && row1(ja, OLD) === 1,
+    'A FRAME NOT DELIVERED AT ITS END says it was not HANDED to the agent before the conversation ended — never what the agent read (a peer\'s message can reach the agent by its own tool); the new words have ONE zh and ONE ja row each. The words of before stand in ONE place, behind the frame\'s: a person\'s own message whose agent has begun a moment ago (row B-4f35)', missing);
 });
 
 await guard('§17 (R2) a state mark does not look like a press: no hover where the «Queued» chip takes no press', () => {
