@@ -4068,6 +4068,12 @@ class TaskGroupManager {
     if (ids.length) { this._save(); this._notify([...new Set(ids.flatMap((id) => this._withAbove(this._state.tasks[id])))]); }
     return ids;
   }
+  /** …and what others of the team let it use, and it let them, follows in the grants (src/server/team-gives.js followOver): whose has not yet → [{ team, from, to: whose the place is by now, however often that window was cleared since, owed: 'all' | 'vault' }] */
+  sharesOwed() {
+    return this._unread ? [] : this.teams().flatMap((id) => { const all = this.ledOf(id).members, end = (m) => { const seen = new Set(); for (let n = m; n && n.goneOn && !seen.has(n); n = all.find((x) => sameConversation(x.key, m.goneOn))) { seen.add(n); m = n; } return m.goneOn; }; return all.filter((m) => m.goneOn && m.owed).map((m) => ({ team: id, from: m.key, to: end(m), owed: m.owed })); });
+  }
+  /** …it has, or (`owed`) all but that */
+  sharesFollowed(id, key, owed = null) { this.writeLed(id, 'what goes along with a cleared chat', (led) => TR.withMember(led, key, { owed })); }
   /** is a team of 2.369.462 here still, whose record is to be made of what its key says (the migration below): its key is no waste before that */
   oldTeamsStand() { return this._unread ? null : TR.hasOld(this._state.tasks); }
   /** THE TEAMS OF 2.369.462 GET THEIR RECORD, once (src/server/migrations.js 2026-12-team-record; what of them comes along: team-record fromOld). `aside(gone)` is handed the hidden groups before

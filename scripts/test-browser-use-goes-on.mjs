@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // A NAMED BROWSER PROFILE THAT A PERSON PICKED FOR A WINDOW GOES ALONG WITH IT (row B-8656, part three; 主开发 r18328 a and d). The window's browser goes on with the conversation that is begun there
 // (scripts/test-browser-goes-on.mjs) at the first word to it (主开发 r18431); who may use which profile is asked of the conversation of now. The pick put the conversation on that profile's list: it is the window's, as what is ticked at a start is.
-//   ① a pick, a clear, the next one's first word · ② what nobody picked there: refused by name, and the lease ends at that word · ③ a Task Group and «all agents»: nothing is noted, and the group is asked at the first word ·
+//   ① a pick, a clear, the next one's first word · ② what nobody picked there: refused by name, and the lease ends at that word · ③ a Task Group and «all agents»: nothing is noted, and the group is asked at the first word; a place in a team goes along by itself ·
 //   ④ taken back, left out, the list full or unread · ⑤ a list that names the browser's key · ⑥ the profiles cannot be read at that moment · ⑦ what the page says · ⑧ where the hub wires it ·
 //   ⑨ the one that was left has its own pick again, and its number of browsers · ⑩ before the first word: judged as the last one's, over a Restart too · ⑪ what it had asked a person: one write, one telling
 // The real keeper of the profiles over a folder of its own, the real store of the grants, the real payer of what a window gives, the real rule of what is begun in a window. No browser and no program is started. Beside a
@@ -99,6 +99,13 @@ console.log('— ③ BY A TASK GROUP, OR ALL AGENTS');
   const G = [{ kind: 'group', id: GROUP }], inIt = await by('group', G, { groups: [GROUP] }), out = await by('group-left', G, { groups: [GROUP], leaves: true });
   ok(same(inIt, [0, true, true, 1]), 'a Task Group of the window\'s start: the next one is in it from its first word on, so the lease waits for that word, whatever judges it meanwhile, and stands', inIt);
   ok(same(out, [0, true, false, 1]), 'one that is not in it by then: it ends there', out);
+  // row B-5418: whoever leads a team has it by that place, which goes along with the window (src/task-groups.js placeMovesOn). Its name on the list would outlast the team
+  const TEAM = 'T-261227-quay', led = async (tag, o = {}) => {
+    const h = await hub(tag, o); let lead = h.A; h.grants.setTeams(() => ({ of: (t) => (t === TEAM && lead ? { lead, members: [{ key: lead, keys: [lead] }] } : null), facts: (_t, m) => ({ conversationKeys: [m.key], groupIds: [TEAM], inheritedGroupIds: [] }), kept: () => new Set() }));
+    const id = h.lease(await h.pick(h.profile('Accounts', [{ kind: 'post', team: TEAM }]))), noted = h.ours().length, X = await h.begins(); lead = X; h.k.judgeKey(h.K); const at = h.holds(id); await h.speaks(); const then = [h.holds(id), h.may(id)], named = h.on(id, h.A, X); lead = null; h.k.judgeKey(h.K); return [noted, at, then, named, h.holds(id)];
+  };
+  const place = await led('place'); ok(same(place.slice(1), [true, [true, 'ok'], [false, false], false]), 'whoever leads a team has it by that place: the next one leads there and goes on in it by the place alone, it is not put on the list by name, and it ends for that one when the team has it no more', place);
+  const asNamed = await led('place-red', { KEEPERM: cutOf(KEEPER, 'given: !left && (all || named)', 'given: !left', 'given-by-whatever-road') }); ok(asNamed[0] === 1 && same(asNamed[3], [false, true]) && asNamed[4] === true, 'RED (whoever has it by any road counts as given it by name): the next one is on the list by name, and keeps the profile when the team has it no more', asNamed);
   const red = await by('group-red', G, { groups: [GROUP], KEEPERM: cutOf(KEEPER, '(facts || leaseFactsOf(l.browserKey))', '(facts || groupsOfKey(l.browserKey))', 'waits-unread') }); ok(red[1] === false, 'RED (judged by the next one\'s groups, before it has any): it ends then', red);
 }
 

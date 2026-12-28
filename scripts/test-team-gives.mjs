@@ -9,6 +9,7 @@
 //   ⑥ who takes back what: one's own shares, the lead all of them; a share goes with whoever gave it; a held browser goes at once
 //   ⑦ a write that does not reach the disk is answered as that
 //   ⑨ who is taken out of the team leaves its shares behind at every door, and comes back to none
+//   ⑩ a member's chat is cleared: what it had by others, and let them use, goes along with its place, at every door; in the vault once that is open
 //   ⑧ PURE: who may share and who takes back (src/team-rights.js shares); the widest of several entries; the hosts of a vault's share
 // Run: node scripts/test-team-gives.mjs
 import { anchored } from './scratch.mjs';   // FIRST (B-ba47): the re-home before any of this suite's code
@@ -16,7 +17,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { checker } from './lib/check.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
-import { REPO, src, flags, finish, GM, TR, key, WHO, live, real, grants, tasks, store, teamsNow, T, statusKey, share, conv, TEAM, IN, NO, exit, windows, PROFILE, bk, keeper, SITE, logins, loginAsk, FEED, OPS, NEWS, channels, reads, automation, minted, given, uses as keyUse, SECRET, API, MORE, U, sealed, seals, runs, DOORS, asked, is, lays, put, clears } from './team-doors-world.mjs';
+import { REPO, src, flags, finish, GM, TR, cid, key, WHO, live, real, grants, tasks, store, teamsNow, T, statusKey, share, conv, TEAM, IN, NO, exit, windows, PROFILE, bk, keeper, SITE, logins, loginAsk, FEED, OPS, NEWS, channels, reads, automation, minted, given, uses as keyUse, SECRET, API, MORE, U, sealed, seals, runs, DOORS, asked, is, lays, put, clears } from './team-doors-world.mjs';
 const { ok, report } = checker(), J = JSON.stringify, same = (a, b) => J(a) === J(b), GF = 'src/server/team-gives.js', text = fs.readFileSync(path.join(REPO, GF), 'utf8'), M = mutantCopies('team-gives', REPO);
 const RIGHTS = src('team-rights.js'), TA = src('server/team-acts.js'), called = Object.fromEntries(Object.keys(WHO).map((w) => [key(WHO[w]), `Conversation ${w}`]));
 
@@ -170,6 +171,26 @@ console.log('⑨ who leaves the team');
   // a store that takes nothing now: the member is out all the same, and what stays on the lists gives nothing
   const drop = real.dropShares, said = [], warn = console.warn; all(); real.dropShares = () => ({ ok: false, code: 'store_unreadable' }); console.warn = (l) => said.push(l); try { leaves('one'); } finally { console.warn = warn; real.dropShares = drop; } const kept = [tasks.get(T).sessions.length, await asked(B), said.filter((l) => l.includes('store_unreadable') && l.includes('gives nothing')).length]; comes('one'); unhear();
   ok(same(kept, [2, is(IN, NO, IN), 1]), '⑨ a store that takes nothing now: it is out, they give nothing, and the log says what stayed', kept); await none();
+}
+console.log('⑩ a chat of the team is cleared');
+{
+  let n = 5; const all = () => [share('one', 'lead'), share('two', 'one'), share('two', 'lead')], names = (l) => l.map(GM.principalKey).sort(), sharesAt = (d) => keysAt(d).filter((k) => k.startsWith('member:')), everywhere = () => Object.values(DOORS).map(sharesAt), owed = () => tasks.sharesOwed().map((x) => x.owed);
+  /** its window goes on as another conversation, which has its place (src/task-groups.js placeMovesOn; by the real clear: test-cleared-chat ⑮) → the old one's id */
+  const clears1 = () => { const was = WHO.one, s = live.get('w-one'); WHO.one = cid(++n); s.claudeSessionId = s.backendSessionId = WHO.one; tasks.placeMovesOn(key(was), key(WHO.one), { log() { } }); return was; }, V = DOORS['vault-use'], VAULT = Object.keys(DOORS).indexOf('vault-use');
+  await none(); for (const d of Object.values(DOORS)) put(d, [conv('lead'), ...all()]); const old = names(all()); clears1(); const stays = everywhere(), inert = await asked(B), debt = owed(), done = acts.sharesFollow(), now = everywhere(); await done; const each = await Promise.all(Object.values(DOORS).map(asked));
+  ok(stays.every((l) => same(l, old)) && same(inert, is(IN, NO, IN)) && same(debt, ['all']), '⑩ RED (nobody asks for it): the place went along, and the shares name the old one at every door: the new one is let in by none', { inert, debt });
+  ok(now.every((l) => same(l, names(all()))) && each.every((a) => same(a, is(IN, IN, IN))) && same(owed(), []) && Object.values(DOORS).every((d) => keysAt(d).includes(LEAD)), `⑩ in the turn that it is asked for all ${now.length} doors name the new one: it has what the lead let the old one use, and whom the old one let use it has it still`, { each, owed: owed() });
+  // the vault is locked: its part waits, and what the old one is given meanwhile, opened again, is its own
+  locked = true; const was = clears1(), before = sharesAt(V); await acts.sharesFollow(); const mid = everywhere(), part = owed(), its = { kind: 'member', team: T, key: was, from: WHO.lead }; locked = false; put(B, [conv('lead'), ...all(), its]); await acts.sharesFollow(); const waits = [sharesAt(V), owed()]; await acts.sharesFollow({ opened: true });
+  ok(mid.every((l, i) => same(l, i === VAULT ? before : names(all()))) && same(part, ['vault']) && same(waits, [before, ['vault']]), '⑩ while the vault is locked its own list waits, and that alone; it is asked again when it opens, not at each change', { part, waits });
+  ok(same(sharesAt(V), names(all())) && same(await asked(V), is(IN, IN, IN)) && same(owed(), []) && sharesAt(B).includes(GM.principalKey(its)), '⑩ opened, it follows, under the vault\'s mark; what the old one got since stays the old one\'s', { vault: sharesAt(V), browser: sharesAt(B) });
+  locked = true; const was2 = clears1(); await acts.sharesFollow(); locked = false; const its2 = { ...its, key: was2 }; put(B, [conv('lead'), ...all(), its2]); await M.load(GF, anchored(text, "const open = owed === 'vault' ? { ok: true } : GS.landing(", 'const open = GS.landing(', 'both-parts'), 'both-parts').followOver({ tasks: () => store, grants: () => grants, doors: over().doors })({ opened: true }); ok(!sharesAt(B).includes(GM.principalKey(its2)), '⑩ RED (both parts are done again): what the old one was given since is taken for the new one\'s', sharesAt(B));
+  // twice in one step, a share between the two of them, and a thing that the person gave to the old one by its name
+  put(B, [conv('one'), share('two', 'one')]); const gave = await asked(B); clears1(); clears1(); await acts.sharesFollow(); const lapsed = [sharesAt(B), await asked(B)]; real.set('browser-profile', PROFILE, { to: [conv('one'), share('two', 'one')], except: [] }); const again = await asked(B);
+  ok(same(gave, is(NO, IN, IN)) && same(lapsed, [names([share('two', 'one')]), is(NO, NO, NO)]) && same(again, is(NO, IN, IN)) && same(owed(), []), '⑩ cleared twice it is the last one\'s. What the person gave to a chat by its name goes along with no window: a share of it lets nobody in until the new one has it', { gave, lapsed, again });
+  const self = clears1(); put(B, [conv('lead'), share('one', 'lead'), { ...its, key: WHO.one, from: self }]); await acts.sharesFollow(); ok(same(sharesAt(B), names([share('one', 'lead')])), '⑩ what it let the old one use, or the old one it, is no share of two any more', sharesAt(B));
+  // a store that takes nothing now
+  put(B, [conv('lead'), ...all()]); const set = real.set, logs = [], F = src('server/team-gives.js').followOver({ tasks: () => store, grants: () => grants, doors: over().doors, log: (l) => logs.push(l) }); clears1(); real.set = () => ({ ok: false, code: 'store_unreadable' }); await F(); await F(); const no = [owed(), await asked(B), logs.length]; real.set = set; await F(); ok(same(no, [['all'], is(IN, NO, IN), 1]) && same(owed(), []) && same(await asked(B), is(IN, IN, IN)), '⑩ a store that takes nothing now: it is owed, said once in the log, and done at the next ask', { no, logs }); await none();
 }
 await finish();
 report();

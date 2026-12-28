@@ -1895,7 +1895,7 @@ function judgedRowsOf(p) {
  *  exception THE model decided by, over the same row and the same facts mayAttach judged with → a bare principal | null. */
 function exceptEntryOf(p, { browserKey = '', conversationKeys = [], taskIds = [], inheritedTaskIds = [], groupsUnreadable = false, forkOf = null } = {}) {   // lane lg-group-parents: + the lineage (a parent's 「除了」 covers its children)
   const rows = judgedRowsOf(p);
-  const v = rows ? leftOutByKey(row, browserKey, conversationKeys) || GM.admits(rows, { conversationKeys, groupIds: Array.isArray(taskIds) ? taskIds : [], inheritedGroupIds: Array.isArray(inheritedTaskIds) ? inheritedTaskIds.map(String) : [], groupsUnreadable: !!groupsUnreadable, forkOf }) : null;
+  const v = rows ? leftOutByKey(grantRowOf(p), browserKey, conversationKeys) || GM.admits(rows, { conversationKeys, groupIds: Array.isArray(taskIds) ? taskIds : [], inheritedGroupIds: Array.isArray(inheritedTaskIds) ? inheritedTaskIds.map(String) : [], groupsUnreadable: !!groupsUnreadable, forkOf }) : null;
   return v && v.code === 'excepted' && v.entry ? GM.bareOf(v.entry) : null;
 }
 /** row B-8656 (主开发 r18454): AN EXCEPTION THAT NAMES THE BROWSER ITSELF, by its key alone (from before a key was known by its conversation), leaves out whoever browses with it: also the next conversation of a window that has gone on, whose names
@@ -2037,7 +2037,7 @@ function mayAttach(profile, { browserKey, conversationKeys = null, taskIds = [],
   // maps its browser key to them; one it cannot map is judged by its browser key itself (every conversation may ⇒ it may) —
   // and its live Task Groups, minus the members the user left out
   const keys = (Array.isArray(conversationKeys) ? conversationKeys : []).filter(Boolean).map(String);
-  const v = (linked ? null : leftOutByKey(row, K, keys)) || GM.admits(rows, linked ? { peer, conversationKeys: keys } : { conversationKeys: keys.length ? keys : [K || 'unknown-caller'], groupIds: Array.isArray(taskIds) ? taskIds : [], inheritedGroupIds: Array.isArray(inheritedTaskIds) ? inheritedTaskIds : [], groupsUnreadable: !!groupsUnreadable, forkOf });
+  const v = (linked ? null : leftOutByKey(grantRowOf(profile), K, keys)) || GM.admits(rows, linked ? { peer, conversationKeys: keys } : { conversationKeys: keys.length ? keys : [K || 'unknown-caller'], groupIds: Array.isArray(taskIds) ? taskIds : [], inheritedGroupIds: Array.isArray(inheritedTaskIds) ? inheritedTaskIds : [], groupsUnreadable: !!groupsUnreadable, forkOf });
   if (v.ok) return v.via === 'peer' ? { ok: true, via: 'peer' } : v.via === 'everyone' ? { ok: true, via: 'all' } : v.via === 'conversation' ? { ok: true, via: 'conversation' } : { ok: true, via: 'task', taskId: v.entry.id, ...(v.inherited ? { inherited: true, through: GM.lineageWords(v, nameOf) } : {}) };   // the chain's cure (B): «through its parent Task Group X»
   if (v.code === 'groups_unreadable') return groupsUnreadableRefusal({ label: profile.label, cause: typeof groupsUnreadable === 'string' ? groupsUnreadable : null, why: GM.unreadWhy(v) || undefined });   // UNIT B (r12441 B4): the cause the route marked
   // the chain's cure (B): a refusal the lineage decided says so — an exception reached through a parent, a «仅本组» entry that held a child out

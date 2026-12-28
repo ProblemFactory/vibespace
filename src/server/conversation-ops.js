@@ -990,7 +990,7 @@ function opsOver(getDeps) {
       // row B-5418: …and its place in a team goes along (主开发 r18288), to a conversation that began in this window alone. While it is asked whether this one did, the pass comes again
       const from = `${s.backend || 'claude'}:${gone}`; if (own && own !== gone && tasks.teamsWith?.(from).length) {
         const word = begunWord(s); if (word === 'asking') { settleBegun(id, s).catch(() => { }); continue; }
-        if (word === 'own') try { tasks.placeMovesOn(from, key); } catch (err) { console.warn(`[tasks] ${id}: the place in a team did not go along with its window yet (${(err && err.code) || 'an error'})`); continue; }
+        if (word === 'own') try { if (tasks.placeMovesOn(from, key).length) D().teamActs?.sharesFollow?.(); } catch (err) { console.warn(`[tasks] ${id}: the place in a team did not go along with its window yet (${(err && err.code) || 'an error'})`); continue; }
       }
       LEFT_FOLLOWED.set(s, key);
     }

@@ -23,6 +23,7 @@ const AK = require('../automation-keys.js');
 const U = require('../vault-use-grant.js');
 const GS = require('./grants-store.js');
 const { sameConversation, conversationOf } = require('../task-membership.js');
+const { keyFromSessionKey } = GM;
 const VB = require('../vault-blocked.js');
 
 const REACH = 'channel-reach', LOGIN = 'browser-login', KEY = 'automation-key-use', VAULT = 'vault-use';
@@ -273,4 +274,31 @@ function create({ where, memberOf, called, belt = (t) => String(t), grants = () 
   return { uses, give: told(give), take: told(take), places, cutPlace, waysOf };
 }
 
-module.exports = { create, LIST_MAX };
+/** A CHAT OF THE TEAM WAS CLEARED, AND WHAT IT HAS BY OTHERS OF IT, AND LETS THEM USE, GOES ALONG WITH ITS PLACE (主开发 r18288: a member's rows and rights go with the window). The team's record says whose has not followed yet (src/task-groups.js sharesOwed); each share that names the old one, as the one who has it or as the one who gave it, is
+ *  written with the new one's name, in the turn that the place goes, and the record is told once that is on the disk. What lies in the vault waits for it to be opened, and is alone by then: whatever the old one is given since, opened again, is its own. A thing that the person gave to the old one by its name goes along with no window
+ *  (row B-8656), so a share of it lets nobody in until the new one has it → follow({ opened }): `opened`, the vault was just now → a promise: what could be done is done, as far as the disk */
+function followOver({ tasks, grants = () => null, doors = {}, log = () => {} }) {
+  const under = new Set(), shut = new Set(), said = new Set();
+  const one = async ({ team, from, to, owed }, at) => {
+    const g = grants(), f = keyFromSessionKey(from) || String(from), t = keyFromSessionKey(to) || String(to), names = (e) => e.kind === 'member' && e.team === team && (e.key === f || e.from === f), on = (k) => (k === f ? t : k);
+    const rowsAt = (d) => g.rowsOfDoor(d).filter((r) => Array.isArray(r.to) && r.to.some(names));
+    /** the entries of a row that name the old one, and what each is from now on: none where the one who gave it and the one who has it are the same by then, or where it stands there already */
+    const goes = (to) => { const here = new Set(to.filter((e) => !names(e)).map(GM.principalKey)); return to.filter(names).map((e) => { const n = { ...e, key: on(e.key), from: on(e.from) }, k = GM.principalKey(n), no = n.key === n.from || here.has(k); here.add(k); return { was: GM.principalKey(e), now: no ? null : n }; }); };
+    const all = (list, put) => { for (const x of list) { const w = put(x); if (!w || !w.ok) return w || { ok: false, code: 'failed' }; } return { ok: true }; };
+    const open = owed === 'vault' ? { ok: true } : GS.landing(g, () => all(GM.TEAM_DOORS.filter((d) => d !== VAULT).flatMap(rowsAt), (r) => { const l = goes(r.to); return g.set(r.door, r.resource, { to: [...r.to.filter((e) => !names(e)), ...l.map((x) => x.now).filter(Boolean)], except: r.except, removePlaces: l.map((x) => x.was) }, 'team'); }));
+    // (by the row whose marks hold: a member that the vault never marked is not marked for it here)
+    const sealed = GS.landing(g, () => all(rowsAt(VAULT), ({ resource }) => {
+      const v = typeof doors.vault === 'function' ? doors.vault() : null, [row] = v ? v.rowsOf(resource) : []; if (!v || (row && row.unverifiedLocked)) return { ok: false, code: 'vault_locked' }; if (row && row.unverifiedMarks) return { ok: false, code: 'marks_unread' };
+      return all(goes((row && row.to) || []).flatMap((x) => [...(x.now ? [() => v.share(resource, U.scopedMember({ kind: 'member', team, key: x.now.key, from: x.now.from }, U.scopesOf(x.now)), { by: 'team' })] : []), () => v.revoke(resource, x.was, { by: 'team' })]), (act) => act());
+    }));
+    const a = await open, b = await sealed; if (a.ok && (b.ok || owed !== 'vault')) tasks().sharesFollowed(team, from, b.ok ? null : 'vault');
+    if (a.ok && b.code === 'vault_locked') shut.add(at); if (a.ok && (b.ok || shut.has(at))) return;
+    const no = `${at} ${(a.ok ? b : a).code}`; if (!said.has(no)) { said.add(no); log(`${team}: what a cleared chat had by others of its team has not all followed it yet (${(a.ok ? b : a).code || 'no code'}): asked again at the next change of the session list`); }
+  };
+  return async ({ opened = false } = {}) => {
+    const tk = tasks(); if (!tk || tk.isHeldUnread() || !grants()) return; if (opened) shut.clear();
+    await Promise.all(tk.sharesOwed().map(async (x) => { const at = `${x.team}|${x.from}`; if (under.has(at) || shut.has(at)) return; under.add(at); try { await one(x, at); } catch (e) { log(`${x.team}: what a cleared chat had by others of its team has not followed it (${(e && (e.code || e.name)) || 'an error'})`); } finally { under.delete(at); } }));
+  };
+}
+
+module.exports = { create, followOver, LIST_MAX };

@@ -567,12 +567,13 @@ console.log('— ⑮ ITS PLACE IN A TEAM GOES ALONG');
   /** a chat that is of a team beside another one, `leads` it or not, and is spoken to. `at()`: who leads · who is on the list · whose window went on */
   const inTeam = async (tag, { leads = true, ...o } = {}) => {
     const c = await spoken(tag, o), tg = c.w.tg, B = 'claude:' + cid('mate'), A = 'claude:' + c.A, T = tg.createTeam({ title: 'The crew' }).id; tg.setTeamLead(T, leads ? A : B); tg.bind(T, leads ? B : A, { by: 'person' });
-    tg.writeLed(T, 'a trial', (l) => TR.withMember(l, A, { for: 'keeps the whole' }, 1)); OPS.provide({ teamActs: ACTS.create({ tasks: () => tg, verbs: {}, sessions: () => c.w.active, keyOf: (s) => (idOf(s) ? 'claude:' + idOf(s) : null) }) });   // (the real words of a place: src/team-told.js)
+    tg.writeLed(T, 'a trial', (l) => TR.withMember(l, A, { for: 'keeps the whole' }, 1)); c.follows = []; OPS.provide({ teamActs: { ...ACTS.create({ tasks: () => tg, verbs: {}, sessions: () => c.w.active, keyOf: (s) => (idOf(s) ? 'claude:' + idOf(s) : null) }), sharesFollow: async () => { c.follows.push(tg.sharesOwed().map((x) => [x.from, x.to, x.owed])); } } });   // (the real words of a place: src/team-told.js; what follows in the grants: test-team-gives ⑩)
     return Object.assign(c, { T, A2: A, B, at: () => { const l = tg.ledOf(T); return [l.lead, [...tg.get(T).sessions].sort(), l.members.filter((m) => m.goneOn).map((m) => [m.key, m.goneOn]), (l.members.find((m) => m.key === l.lead) || {}).for || null]; } });
   };
   const list = (...keys) => [...keys].sort();
   const c = await inTeam('team'), X = cid('fresh'), KX = 'claude:' + X; await c.w.prompt('sess-1', c.A); await c.feed(clear(c.A, X)); const waits = c.at(); await c.w.start('sess-1', X, 'clear'); const first = await c.w.prompt('sess-1', X), second = await c.w.prompt('sess-1', X);
   ok(same(waits, [c.A2, list(c.A2, c.B), [], 'keeps the whole']) && same(c.at(), [KX, list(c.A2, c.B, KX), [[c.A2, KX]], 'keeps the whole']), 'the lead\'s chat is cleared: with the first word the new conversation leads, and the old one stays as an ordinary member', { waits, now: c.at() });
+  ok(same(c.follows, [[[c.A2, KX, 'all']]]), 'in that very turn, before its browser is judged for the new one, what others let it use is asked to follow; once', c.follows);
   ok(/You lead the team "The crew"/.test(first) && !first.includes('was put in the Task Group "The crew"') && !/The crew/.test(second), '…it hears so with that word, once, and nobody tells it that it is not of that team', { first: first.slice(0, 400), again: second.slice(0, 200) });
   const m = await inTeam('team-member', { leads: false }), Y = cid('fresh'), KY = 'claude:' + Y; await m.feed(clear(m.A, Y)); await m.w.prompt('sess-1', Y); const its = m.w.tg.ledOf(m.T).members.find((r) => r.key === KY) || {};
   ok(same(m.at().slice(0, 3), [m.B, list(m.A2, m.B, KY), [[m.A2, KY]]]) && its.for === 'keeps the whole', 'a member\'s chat the same: whoever leads leads on, and what it is here for goes along', { at: m.at(), its });
@@ -591,7 +592,7 @@ console.log('— ⑮ ITS PLACE IN A TEAM GOES ALONG');
   const h = await inTeam('team-held'), Z = cid('h'), held = h.w.tg.unreadState; await h.feed(clear(h.A, Z)); h.w.tg.unreadState = () => ({ why: 'a trial' }); await h.w.prompt('sess-1', Z); const then = h.at()[0]; delete h.w.tg.unreadState; h.w.ops.settleBirthGroups();
   ok(typeof held === 'function' && then === h.A2 && h.at()[0] === 'claude:' + Z, 'while the Task Groups cannot be read nothing moves, and it goes along at the next change of the list after that', { then, now: h.at()[0] });
   // RED: nobody tells the store
-  const r = await inTeam('team-red', { O: cutOf(OPSF, "if (word === 'own') try { tasks.placeMovesOn(from, key); }", 'if (false) try { tasks.placeMovesOn(from, key); }', 'the-place-stays') }), Q = cid('r'); await r.feed(clear(r.A, Q)); await r.w.prompt('sess-1', Q);
+  const r = await inTeam('team-red', { O: cutOf(OPSF, "if (word === 'own') try { if (tasks.placeMovesOn(from, key).length)", 'if (false) try { if (tasks.placeMovesOn(from, key).length)', 'the-place-stays') }), Q = cid('r'); await r.feed(clear(r.A, Q)); await r.w.prompt('sess-1', Q);
   ok(r.at()[0] === r.A2, 'RED (the place stays with the conversation): the team is led by one that no window shows', r.at()); OPS.provide({ teamActs: null });
 }
 LINE.install(null);

@@ -105,6 +105,8 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
   const listed = (w) => { const m = w.here.filter((k) => k !== w.team.lead); return m.length ? `its members are ${m.slice(0, 20).map((k) => `${called(k)} (${k})`).join(', ')}${m.length > 20 ? `, and ${m.length - 20} more` : ''}` : 'it has no members yet'; };
 
   // ── WHAT ONE LETS ANOTHER USE ──
+  /** what one had by others of its team goes along with a chat that was cleared (src/server/team-gives.js followOver) */
+  const sharesFollow = GIVES.followOver({ tasks, grants: shares.grants, doors: shares.doors, log });
   const { uses, ...things } = GIVES.create({ ...shares, where, memberOf, called, belt });
   /** …and the answer says so where a word of it stands in the team's record and is not on the disk yet («not for this one», «shares nothing», and either taken back) */
   const landed = (verb) => async (...a) => { const r = await things[verb](...a); return !r.ok || r.notOnDisk || (await tasks().persisted()) ? r : { ...r, notOnDisk: true }; }, give = landed('give'), take = landed('take');
@@ -433,7 +435,7 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
     return !ofTeam || saved ? null : typeof ranIn === 'string' ? { ok: true, mode: ranIn } : no('mode_not_known', 'it was opened in a team, and the mode it ran in is not known');
   }
 
-  return { show, open, set, stop, resume, archive, report, history, uses, give, take, told, atStart, wider, beside, tighten, picked, stepsNow, taken: (T) => { const tk = tasks(), raw = tk.get(T); return taken({ T, raw, here: Array.isArray(raw.sessions) ? raw.sessions : [] }); } };
+  return { show, open, set, stop, resume, archive, report, history, uses, give, take, sharesFollow, told, atStart, wider, beside, tighten, picked, stepsNow, taken: (T) => { const tk = tasks(), raw = tk.get(T); return taken({ T, raw, here: Array.isArray(raw.sessions) ? raw.sessions : [] }); } };
 }
 
 /** WHAT IS KNOWN OF AN AGENT PROGRAM, as the limits ask it → (agent) => { chat, model, rows, takesOf(model), fixedOf(model), accountId, accountType(id): awaited } | null: no such program. `defaults(agent)`: what an opening

@@ -159,7 +159,7 @@ execSync('npx esbuild src/doc-editor-entry.js --bundle --outfile=public/doc-edit
     ["if (r) showToast(t('Policy saved')); else draw();", "if (r) showToast(t('Policy saved'));"],
     [' && live() && n > landed)', ' && live())'],
     ["own = (((now && now.conversation && now.conversation.reach) || {}).entries || []).find((x) => x.origin === 'user' && !(x.scope && x.scope.kind === 'adapter') && x.principal.kind === 'group' && x.principal.id === g.principal.id);", 'own = g;'],
-    ["part('reach', actions, ", "part('reach', add, "],
+    ["part('reach', teams.node, ", "part('reach', add, "],
   ];
   let old = fs.readFileSync(path.join(wt, 'src/lib/channel-reach-editor.js'), 'utf8');
   for (const [from, to] of RED) old = anchored(old, from, to, 'the release\'s Reach & policy');
