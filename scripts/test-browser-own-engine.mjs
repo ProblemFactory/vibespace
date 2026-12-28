@@ -119,7 +119,7 @@ const press = (w, c, more = {}) => thrown(() => w.k.setOwnEngine({ profileId: c.
   ok(!!refused && refused.code === 'own_engine_older' && J(kept) === J([true, true, true]), 'an older engine without a word for it: refused by name; the sign-ins, the engine and the row stand as they stood', { code: refused && refused.code, kept });
   const gone = await press(w, a, { empty: true }), over = [a.signIn(), a.record().browser === undefined, a.row().cannot, w.done.length];
   await a.command();
-  ok(gone === null && J(over) === J([false, true, null, 1]) && a.runs() === 'Chrome' && a.row().state === 'ready', 'emptied: what it kept is gone, it runs Chrome at the next command, and its notice is over', { gone, over, runs: a.runs() });
+  ok(gone === null && J(over) === J([false, true, null, 1]) && a.runs() === 'Chrome' && a.row().state === 'ready' && a.record().dir === a.dir && (w.kept.brief(a.key) || {}).kind !== 'not-kept', 'emptied: what it kept is gone, it runs Chrome at the next command, its folder is there again and keeps what comes now, and its notice is over', { gone, over, runs: a.runs(), dir: a.record().dir, kept: w.kept.brief(a.key) });
   // the engine was older than Chrome here: everything stays
   table.off = false; table.version = 'Chromium 150.0.7871.186';
   const b = await conversation(w, 'Compare prices', { wrote: '150.0.7871.186' }); table.off = true; await thrown(b.command);
@@ -142,6 +142,8 @@ const press = (w, c, more = {}) => thrown(() => w.k.setOwnEngine({ profileId: c.
   const red = (tag, from, to) => keeperWithInstalls(M, REPO, { [BUILDER]: anchored(read(BUILDER), from, to, 'the press RED ' + tag) }, tag);
   const wl = world('no-ladder', red('no-ladder', "    if (verdict.is === 'older' && !wipe) throw", '    if (false) throw')), cl = await conversation(wl, 'Read the invoices'); table.off = true; await thrown(cl.command); const el = await press(wl, cl); table.off = false;
   const we = world('empties', red('empties', "empty === true && (verdict.is === 'older' || verdict.is === 'unknown')", 'empty === true')), ce = await conversation(we, 'Compare prices', { wrote: '150.0.7871.186' }); table.off = true; await thrown(ce.command); await press(we, ce, { empty: true }); table.off = false;
+  const wn = world('no-folder', red('no-folder', 'if (wipe && p.dir && p.dir === keptDirFor(p.owner.id)) await', 'if (false) await')), cn = await conversation(wn, 'Read the invoices'); await press(wn, cn, { empty: true }); await cn.command();
+  ok(cn.runs() === 'Chrome' && (wn.kept.brief(cn.key) || {}).kind === 'not-kept', 'RED: no folder is made again: what comes now is not kept', wn.kept.brief(cn.key));
   ok(el === null && cl.signIn() && cl.record().browser === undefined, 'RED: the ladder not asked: an older Chrome is let at sign-ins that it cannot open', { said: el });
   ok(!ce.signIn(), 'RED: emptied because the press said so: sign-ins are gone that the engine could open');
 }

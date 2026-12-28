@@ -599,6 +599,7 @@ function create(ctx, slot) {
       const ks = keptStore(); if (!ks) throw namedError('kept_unconfirmed', 'the kept browsers are not at hand: nothing was changed');
       await ks.forget(p.owner.id, `emptied by the user: it goes on ${BB.buildWords(to)}`); delete p.lastChromiumMajor; delete p.folderUsed; delete p.engineUnsure; still();   // (by its id: the label is the plugin's own text, and this line is the journal's)
     }
+    if (wipe && p.dir && p.dir === keptDirFor(p.owner.id)) await boundedRead(fs.promises.mkdir(p.dir, { recursive: true, mode: 0o700 }), FOLDER_MS);   // empty, and there: a conversation's spawn makes that folder, no start does, and one that finds none runs without it («not kept») till the next resume
     takeOwn(p, to, { engine, confirmed: confirmed === true, emptied: wipe, picked: engine !== ctx.defaultEngineNow().value });
     return { ok: true, profileId: p.id, label: p.label, to: { name }, emptied: wipe };
   });
