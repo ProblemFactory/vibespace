@@ -143,6 +143,11 @@ console.log('⑥ AN OLDER PAGE');
   const good = trap((m) => m), bare = trap(({ seq, ...m }) => (m.fields.status ? { ...m, seq } : m)), last = trap((m) => ({ ...m, seq: Math.floor(m.seq) }));
   ok(good.newer && good.older && good.ended && good.back.held && good.back.replay.length === 1, 'texts that came behind the list it was given are laid over it; those of before a newer list are left out, whether the card still grows or has ended; the number it names at its next attach is read as the frame below it', good);
   ok(!bare.ended && !last.newer, 'RED: a text without a number stands over the card that has ended, cut; one with the number of the last frame is left out though it is newer than the list, and the page stands still', { bare: [bare.newer, bare.older, bare.ended], last: [last.newer, last.older, last.ended] });
+  // two cards that grow in the same tenth of a second (its thinking and its text, or two answers side by side): each text has its number, in their order
+  const pair = (sb) => { const x = world({ sb }), q = x.page(['op-seq']), two = (n, to) => { for (let i = n; i < to; i++) { x.mm.processLive(thought(PIECES[i])); x.mm.processLive(piece(PIECES[i])); pass(10); } pass(100); }; two(0, 20); const l = { cards: structuredClone(x.mm.messages), opSeq: sb.resumeFor(x.session, {}).opSeq }, n0 = q.got.length; two(20, 40);
+    const v = mkView(Release.prototype); heldOver(v, q.got.slice(n0), l.cards, l.opSeq, l.cards[0].id); const seqs = q.got.slice(n0).map((m) => m.seq); return { has: v._messages.map((m) => m.content[0].text.length), hub: x.mm.messages.map((m) => m.content[0].text.length), up: seqs.every((s, i) => !i || s > seqs[i - 1]), n: seqs.length }; };
+  const p2 = pair(SB), r2 = pair(M.load(BROADCAST, anchored(read(BROADCAST), 'return [o.id, stepOf(session)]; }));', 'return [o.id, stepOf(session)]; }).map(([id], i, all) => [id, all[0][1]]));', 'the pair RED'), 'one-number'));
+  ok(p2.hub.length === 2 && J(p2.has) === J(p2.hub) && p2.up && p2.n >= 4 && r2.has[1] < r2.hub[1] && r2.has[0] === r2.hub[0], 'two cards that grow at once: such a page lays both texts over its new list; RED (one number for the round): the second of them is left out', { p2, r2 });
 }
 
 console.log('⑦ THE PAGE');
@@ -208,5 +213,5 @@ console.log('⑩ THE HUB STARTS AGAIN IN THE MIDDLE OF AN ANSWER');
 }
 
 Date.now = realNow; globalThis.setTimeout = later;
-for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 12, label: 'B-f955 ' })) ok(r.pass, r.name, r.detail);
+for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 13, label: 'B-f955 ' })) ok(r.pass, r.name, r.detail);
 report();

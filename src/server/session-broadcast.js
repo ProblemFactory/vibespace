@@ -72,24 +72,25 @@ function openCardsOf(session, make = false) {
 }
 /** the ring's number, and how many texts were sent to older pages since that one: 41, 41.000001, 41.000002 … */
 function stepOf(session) { const n = session._opRing.seq, open = openCardsOf(session); return open && open.size && open.at === n ? n + Math.min(open.step, 999999) / 1e6 : n; }
+const NOBODY = {};   // (who was never sent a letter: every open card is late for it)
 function lettersSoon(session, open) { if (!open.timer) { open.timer = setTimeout(() => { open.timer = null; lettersOut(session, open); }, JOIN_MS); open.timer.unref?.(); } }
 /** …AND OUT THEY GO, to each page what it has not got. An older page does not know the frame: it gets the edit of ever, whole. Such a page may hold it while it draws its list anew, and then goes by its number alone: at
- *  or under the list's own number, or a number it has laid already, is left out. So each of these texts has a number of its own BETWEEN two numbered frames (`stepOf`), and the list that such a page is given says how far
+ *  or under the list's own number, or a number it has laid already, is left out. So each of these texts, one a card and round, has a number of its own BETWEEN two numbered frames (`stepOf`), and the list that such a page is given says how far
  *  between them it was made (`resumeFor`): a text that is newer than the list is laid over it, an older one never */
 function lettersOut(session, open) {
   if (openCardsOf(session) !== open) return;   // the list was drawn anew: its cards are others now
-  const now = Date.now(), texts = new Map(); let waits = false, seq = 0;
+  const now = Date.now(), texts = new Map(); let waits = false, steps = null;
   for (const [client, entry] of session.clients) {
     if (client.readyState !== WS_OPEN || (entry && (entry.lagged || entry.pending))) continue;   // (cut, or not answered yet: its attach brings the card)
     const late = open.late(client); if (!late.length) continue;
     if (Number(client.bufferedAmount) > ROOM_BYTES && entry) { if (!entry.fullSince) entry.fullSince = now; if (now - entry.fullSince < LATE_MS) { waits = true; continue; } }
     if (entry) entry.fullSince = 0;
     const knows = !!entry && (entry.letters === true || (Array.isArray(entry.caps) && entry.caps.includes(LETTERS_CAP)));
-    if (!knows && !seq) { open.step = open.at === session._opRing.seq ? open.step + 1 : 1; open.at = session._opRing.seq; seq = stepOf(session); }
+    if (!knows && !steps) steps = new Map(open.late(NOBODY).filter((o) => o.sid === open.own).map((o) => { open.step = open.at === session._opRing.seq ? open.step + 1 : 1; open.at = session._opRing.seq; return [o.id, stepOf(session)]; }));
     for (const o of late) {
       const k = `${o.sid}\n${o.id}\n${knows ? o.at : 'whole'}`;
       if (!texts.has(k)) texts.set(k, JSON.stringify(knows ? { type: 'msg', sessionId: o.sid, op: 'letters', id: o.id, at: o.at, text: o.block.text.slice(o.at) }
-        : { type: 'msg', sessionId: o.sid, op: 'edit', id: o.id, fields: { content: [o.block] }, ...(o.sid === open.own ? { seq } : {}) }));
+        : { type: 'msg', sessionId: o.sid, op: 'edit', id: o.id, fields: { content: [o.block] }, ...(o.sid === open.own ? { seq: steps.get(o.id) } : {}) }));
       try { client.send(texts.get(k)); open.took(client, o); } catch { }
     }
   }
