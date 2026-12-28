@@ -51,8 +51,9 @@ const two = async (S, tag) => {
   const R = CS.createChildStarter({ script: MC.write(PROC, anchored(PSRC, OPENS, SYNC, 'on-its-thread'), 'on-its-thread'), log: quietLog, guardMs: 300 }); own.push(R); await R.run('true', [], { timeoutMs: 20000 });   // it is up
   const stuck = pipe('red.stuck'), ra = starts(R, stuck, 'red.a', 500), rb = await starts(R, path.join(ROOT, 'red', 'b.log'), 'red.b', 500); letGo(stuck); await ra;
   ok(rb.started !== true, 'RED: the log opened on the starter\'s own thread: the other storage\'s start has no answer either', rb);
-  const ends = async (script, tag) => { const E = CS.createChildStarter({ ...(script ? { script } : {}), log: quietLog }), at = pipe(`${tag}.stuck`); await starts(E, at, tag, 300); const p = E.closePipe(), over = new Promise((r) => p.once('exit', () => r('ended')));
-    let t; const is = await Promise.race([over, new Promise((r) => { t = setTimeout(() => r('stands'), script ? 1000 : 20000); })]); clearTimeout(t); letGo(at); await over; return is; };
+  // (the starter's process holds this one by nothing: a timer does, till its end is seen)
+  const ends = async (script, tag) => { const awake = setInterval(() => { }, 1000), E = CS.createChildStarter({ ...(script ? { script } : {}), log: quietLog }), at = pipe(`${tag}.stuck`); await starts(E, at, tag, 300); const p = E.closePipe(), over = new Promise((r) => p.once('exit', () => r('ended')));
+    let t; const is = await Promise.race([over, new Promise((r) => { t = setTimeout(() => r('stands'), script ? 1000 : 20000); })]); clearTimeout(t); letGo(at); await over; clearInterval(awake); return is; };
   const LAST = "  if (standing.n) process.kill(process.pid, 'SIGKILL');", e = await ends(null, 'end'), eR = await ends(MC.write(PROC, anchored(PSRC, LAST, '  ', 'no-last-word'), 'no-last-word'), 'end-red');
   ok(e === 'ended' && eR === 'stands', `the hub is gone while a log still stands: the starter ends (${e}). RED: without its last word it waits for the drive (${eR})`, { e, eR });
 }
