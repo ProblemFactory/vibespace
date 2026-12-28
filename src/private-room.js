@@ -5,7 +5,7 @@
 // WHAT IS NOT TALK: a command (/compact), a line run in the program's shell, a continue after a limit, whatever another conversation or a job sent, VibeSpace's own notes. Who typed a card is the tree's one verdict (src/assistant-note.js personRow).
 // WHICH WORDS ANSWER WHAT THE PERSON TYPED: the newest text of the agent before the next card in a person's place that begins something else. A note of VibeSpace's that follows words ends them, and so does one of a hook of the person's own (the reminder at a turn's end asks for bookkeeping, and what is
 // said behind it is no answer); one that comes before any words does not, nor does a continue, a summary, or the context a program adds by itself. What somebody else wrote INTO the turn as it ran ends nothing either: the turn goes on, and says its last words behind it; where it
-// waited instead and began a turn of its own, that turn's first card says so (`turnStart`), and there it ends. Where that leaves none, none is shown: words are left out sooner than laid under the wrong line.
+// waited instead and began a turn of its own, that turn's first card says so (`turnStart`), and there it ends. An answered line ends there also where the list has no card yet of what began that turn: a message is handed over, and its card comes a moment later. Where that leaves none, none is shown: words are left out sooner than laid under the wrong line.
 const { personRow, userNoteOf } = require('./assistant-note.js');
 const { parseReply } = require('./inbox-reply-text.js');
 const { isTextCard } = require('./text-window.js');
@@ -41,7 +41,7 @@ function turnsOf(cards) {
   const end = (at, how) => { if (open) { open.until = at; if (how) open.stopped = true; } open = null; shut = rode = false; };
   for (const c of Array.isArray(cards) ? cards : []) {
     const at = Number(c && c.ts); if (!c || !Number.isFinite(at)) continue;
-    if (rode && c.turnStart === true && c.role !== 'user') end(at);
+    if ((rode || (open && open.said)) && c.turnStart === true && c.role !== 'user') end(at);   // (…the agent begins a turn of its own accord, by all that the list says: what is written there answers another line)
     if (c.role === 'user') {
       if (!c.content || (Array.isArray(c.content) && c.content.some((b) => b && b.type === 'tool_result'))) continue;
       const t = typedOn(c); if (t) { end(at); out.push(open = { at, card: c.id || null, ...t, said: null, until: Infinity }); continue; }
