@@ -1267,7 +1267,6 @@ const CACHES = {
   'src/lib/task-log.js|picked': 'selected entry ids',
   'src/lib/task-log.js|OWED': 'r18884: a note not sent whose box ended (the person\'s own typing, never a record\'s words), this page\'s memory: shown in the next box of that group, taken out as it is sent',
   'src/lib/task-log.js|PARK': 'r18889: a Task Group id → what stood in «+ Park an item» as its viewer ended (the person\'s own typing, never a record\'s words), this page\'s memory: shown in the next viewer, taken out as the hub takes it',
-  'src/lib/task-log.js|PARKED_AT': 'B-0248 step 3, over the viewers since r18889: an item the person typed (never a record\'s words) → the stamp it was first sent with, deleted as the hub takes it',
   'src/lib/task-log.js|STANDS': 'r18884: the note boxes that stand (elements, and the person\'s own refused note): where a note refused late comes back',
   'src/lib/task-log.js|openIds': 'expanded entry ids',
   'src/lib/task-log.js|userClosed': 'entry ids the user closed',

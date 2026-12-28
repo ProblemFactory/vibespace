@@ -114,7 +114,7 @@ export { showConnectAccountDialog as connectBefore } from './src/lib/channel-acc
   ok(holds(() => all([N, O], (s) => s.listed && s.stopped)), '④ premise, both: the new port came into the list, and the Stop on another row landed', [N, O]);
   ok(holds(() => N.inUse && N.port === '8080' && N.port2 === '8080' && N.boxes === 1 && N.sent?.port === 8080 && N.after === ''), '④ a port half typed stands over a program that begins to listen there and over a Stop on another row, once; Forward sends it, and the box is empty behind it', N);
   ok(holds(() => !O.inUse && O.port !== '8080'), '④ RED: the parts drawn anew take it', O);
-  ok(holds(() => N.overlap && O.overlap && J(N.late) === J([6002]) && J(O.late) !== J([6002])), '④ a list that answers behind a newer one draws nothing; RED: the older one is drawn', { now: N.late, before: O.late });
+  ok(holds(() => N.overlap && O.overlap && J(N.late) === J([6002]) && J(O.late) === J([6001])), '④ a list that answers behind a newer one draws nothing; RED: the older one is drawn', { now: N.late, before: O.late });
 }
 // ── ⑤ A Task Group's export path, over the hub's own groups and files ──
 {

@@ -12,7 +12,7 @@
 import { stillPresser } from './scratch.mjs';
 import { typedPage, NO_TYPE, NO_ACTION } from './lib/typed-page.mjs';
 
-const { ok, end, J, sleep, CDP_PORT, target, cdp, evalJs, until, run, shot, press, type, key, val, inUse, sent, noToasts, scene, all, holds, group, line } = await typedPage('typed-stands', { copies: { before: {
+const { ok, end, J, sleep, CDP_PORT, target, cdp, evalJs, until, run, shot, press, type, key, val, inUse, over, sent, noToasts, scene, all, holds, group, line } = await typedPage('typed-stands', { copies: { before: {
   'blur-commit.js': [["left(input, () => commit('blur')); });", "afterPointerUp(() => commit('blur')); });"], ['export function left(input, fn) {\n', 'export function left(input, fn) {\n  if (fn) { afterPointerUp(fn); return; }\n']],   // every «blur» a leaving
   'task-detail.js': [NO_TYPE, ["from './task-log.js';", "from './task-log-before.js';"], ["from './blur-commit.js';", "from './blur-commit-before.js';"], ["':scope > .empty-hint:only-child'", "'.empty-hint:only-child'"], ['if (viewer) viewer.render(); else sayHeld();', 'sayHeld();'],
     ['if (await writeRows(rows)) return;', 'await writeRows(rows); if (rows) return;'], ["add.value = keyTyped.get(rk) || '';", '']],
@@ -84,9 +84,9 @@ const whole = (x) => !!x && x.same && x.inUse && x.words === HALF && x.sent.leng
 {
   const [N, O] = await scene('the log opened before the page heard the line:', async (s, now) => {
     const id = await group(now ? 'late-line-now' : 'late-line-before'), rows = () => evalJs(`[...document.querySelectorAll('.task-log-act')].map((r) => (r.textContent.match(/the (first|second)/) || [''])[0])`); await line(id, 'the first', 'one');
-    await run(`app.sidebar._taskById(${J(id)}).progress = []`); await openLog(now, id); s.asked = await until(`document.querySelectorAll('.task-log-act').length === 1`, 5000); s.older = await rows(); await line(id, 'the second', 'one'); await sleep(400); s.rows = await rows(); if (now) await shot('log-one-row');
+    await run(`app.sidebar._taskById(${J(id)}).progress = []`); await openLog(now, id); s.asked = await until(`document.querySelectorAll('.task-log-act').length === 1`, 5000); s.older = await rows(); await run('app.sidebar._fetchTasks()'); s.heard = await until(`app.sidebar._taskById(${J(id)}).progress.length === 1`, 5000); await sleep(300); await line(id, 'the second', 'one'); await sleep(400); s.rows = await rows(); if (now) await shot('log-one-row');
   });
-  ok(holds(() => all([N, O], (s) => s.asked && J(s.older) === J(['the first']))), 'the log opened before the page heard the line: premise, both: the hub answered with it', [N, O]);
+  ok(holds(() => all([N, O], (s) => s.asked && s.heard && J(s.older) === J(['the first']))), 'the log opened before the page heard the line: premise, both: the hub answered with it', [N, O]);
   ok(holds(() => J(N.rows) === J(['the second', 'the first']) && O.rows.filter((x) => x === 'the first').length > 1), 'the log opened before the page heard the line: once it hears it, one line is one row; RED: it stands there twice or more', [N.rows, O.rows]);
 }
 // ── NOBODY LEFT IT ──
@@ -181,6 +181,14 @@ const whole = (x) => !!x && x.same && x.inUse && x.words === HALF && x.sent.leng
     await press(BOX); await type('one'); await key('Enter', 13); await type('two'); await key('Enter', 13); await type('three'); s.held = await evalJs('__ts.held.length'); await run('__ts.go()'); await sleep(500); s.words = await val(BOX); await run(`document.querySelector('${BOX}').value = ''`);
   });
   ok(holds(() => E.held === 2 && F.held === 2 && E.words === 'one two three' && F.words === 'three'), 'two notes refused one behind the other come back in the order they were written, before what was typed since; RED: both are gone', [E, F]);
+  const [W1] = await scene('refused as no box stands, and one written over:', async (s, now) => {
+    const id = await group(now ? 'order2-now' : 'order2-before'), at = `POST /api/tasks/${id}/progress`, hold = () => run(`__ts.on[${J(at)}] = { status: 503, error: 'the scene refuses' }; __ts.hold = ${J(at)}`); await line(id, 'the first', 'one'); await openLog(now, id); await hold();
+    await press(BOX); await type('one'); await key('Enter', 13); await type('two'); await run(`for (const w of [...app.wm.windows.values()]) app.wm.closeWindow(w.id)`); s.closed = await until(`!document.querySelector('${BOX}')`, 3000); s.held = await evalJs('__ts.held.length'); await run('__ts.go()'); await sleep(500); await openLog(now, id); s.words = await val(BOX);
+    if (now) { await run(`document.querySelector('${BOX}').value = ''`); await press('.window:has(.task-log) .win-close'); await sleep(300); await openLog(now, id); s.none = await val(BOX); await hold(); await press(BOX); await type('fix'); await key('Enter', 13); await type('b'); await key('Enter', 13); await run('__ts.held.shift()()'); s.fix = await until(`document.querySelector('${BOX}').value === 'fix'`, 3000); await over(BOX, 'fixed the build'); await run('__ts.go()'); await sleep(500); s.over = await val(BOX); }
+    await run(`document.querySelector('${BOX}').value = ''`);
+  });
+  ok(holds(() => W1.closed && W1.held === 1 && W1.words === 'one two'), 'refused as no box stands: the next box holds it before what was typed behind it', W1);
+  ok(holds(() => W1.none === '' && W1.fix === true && W1.over === 'b fixed the build'), 'a refused note written over is the person\'s own words: the next one that comes back does not go between them', W1);
   const [M1] = await scene('refused late, the log open in two windows:', async (s, now) => {
     const id = await group(now ? 'late-two-now' : 'late-two-before'), at = `POST /api/tasks/${id}/progress`, HERE = `.task-detail-body ${BOX}`, THERE = `.task-log:not(.task-log-embedded) ${BOX}`; await line(id, 'the first', 'one'); await openLog(now, id); await openGroup(now, id, 'activity'); s.two = await until(`document.querySelectorAll('${BOX}').length === 2`, 5000);
     await run(`__ts.on[${J(at)}] = { status: 503, error: 'the scene refuses' }; __ts.hold = ${J(at)}`); await press(HERE); await type('sent from there'); await press('.window:has(.task-detail-tabs) .win-close'); s.gone = await until(`document.querySelectorAll('${BOX}').length === 1`, 5000); s.held = await evalJs('__ts.held.length'); await run('__ts.go()'); await sleep(500); s.words = await val(THERE); await run(`document.querySelector('${BOX}').value = ''`);
@@ -223,7 +231,10 @@ const whole = (x) => !!x && x.same && x.inUse && x.words === HALF && x.sent.leng
     const id = await group(now ? 'park2-now' : 'park2-before'), at = `PATCH /api/tasks/${id}`, parked = async () => ((await rowOf(id)).backlog || []).map((b) => b.text), back = async () => { await until(`!!document.querySelector('${PARK}')`); await sleep(300); return val(PARK); }; await openGroup(now, id, 'backlog'); await back();
     await run(`__ts.on[${J(at)}] = { status: 503, error: 'the scene refuses' }`); await press(PARK); await type('refused behind the tab'); await press(TAB('members')); await sleep(600); await press(TAB('backlog')); s.words = [await back()]; await press('.window:has(.task-detail-tabs) .win-close'); await sleep(500); await openGroup(now, id, 'backlog'); s.words.push(await back());
     await run(`delete __ts.on[${J(at)}]`); if (now) { await press(PARK); await press(TAB('members')); await sleep(700); s.parked = await parked(); await press(TAB('backlog')); s.after = await back(); }
-    if (now) {   // the answer comes two viewers later: the words are shown in each meanwhile, sent from the second as well, and leave the third
+    if (now) {   // the answer comes two viewers later, the one between not touched: it goes on through that one
+      await run(`__ts.hold = ${J(at)}`); await press(PARK); await type('handed on'); for (const n of [0, 1]) { await press(TAB('members')); await sleep(400); await press(TAB('backlog')); (s.on ||= []).push(await back()); if (!n) await sent(); }
+      s.onHeld = await evalJs('__ts.held.length'); await run('__ts.go()'); s.onLeft = await until(`document.querySelector('${PARK}').value === ''`, 5000); await sleep(300); s.onOnce = (await parked()).filter((x) => x === 'handed on').length;
+      // …sent from the second one as well
       await run(`__ts.hold = ${J(at)}`); await press(PARK); await type('answered late'); await press(TAB('members')); await sleep(400); await press(TAB('backlog')); s.walk = [await back()]; await press(PARK); await press(TAB('members')); await sleep(400); await press(TAB('backlog')); s.walk.push(await back()); s.held = await evalJs('__ts.held.length');
       await run('__ts.go()'); s.left = await until(`document.querySelector('${PARK}').value === ''`, 5000); await sleep(400); s.once = (await parked()).filter((x) => x === 'answered late').length;
       // …and the same words again, once the hub has them: another item
@@ -233,6 +244,7 @@ const whole = (x) => !!x && x.same && x.inUse && x.words === HALF && x.sent.leng
   ok(holds(() => J(P2.words) === J(['refused behind the tab', 'refused behind the tab']) && J(Q2.words) === J(['', ''])), 'the Backlog\'s «+ Park an item»: refused as another tab of the window was pressed, the words stand there when it is opened again, and over ✕; RED: they are gone', [P2, Q2]);
   ok(holds(() => J(P2.parked) === J(['refused behind the tab']) && P2.after === ''), '…then left by a press on another tab: parked once, and the box is empty behind it', P2);
   ok(holds(() => P2.held === 2 && J(P2.walk) === J(['answered late', 'answered late']) && P2.left === true && P2.once === 1), '…the hub answers two openings of that tab later: the words stood in each, sent twice they are ONE item, and they leave the box that shows them', P2);
+  ok(holds(() => P2.onHeld === 1 && J(P2.on) === J(['handed on', 'handed on']) && P2.onLeft === true && P2.onOnce === 1), '…sent once and handed on through an opening nobody touched: the hub\'s late yes takes the words out of the box that shows them by then', P2);
   ok(holds(() => P2.twice === 2), '…the same words typed again behind that are a second item', P2.twice);
 
   // two windows on one group end with an item half typed in each: neither is lost

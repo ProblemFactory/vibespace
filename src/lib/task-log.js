@@ -29,11 +29,13 @@ import { whenOn, timeOn, pageZone } from './owner-facts.js'; // B-7960 a: the bo
  */
 
 // A NOTE NOT SENT OUTLIVES ITS BOX (r18884): another tab of the window and ✕ end a viewer, and the note box with it. The person's own words, this page's memory
-const OWED = new Set();   // { task, words, next } = what a box handed on as it ended; `next` = the box that showed it
-const STANDS = new Set();   // { task, box, back } = the note boxes that stand; `back` = the note that came back into it last { no, words }
-let SENT = 0;   // notes sent by this page, in their order
-const PARK = new Set();   // { task, add, next } = what stood in «+ Park an item» as its viewer ended; `next` = the viewer that showed it
-const PARKED_AT = new Map();   // an item's words (group, text, detail) → the stamp it was first sent with: sent again after a lost answer it is the same item
+const OWED = new Set();   // { task, no, words, next } = the notes no box shows; `no` = their place in the order they were written, `next` = the box that showed one then
+const STANDS = new Set();   // { task, box, back } = the note boxes that stand; `back` = the notes at its head that came back into it, in their order
+let SENT = 0;
+const PARK = new Set();   // { task, add, hold, next } = what stood in «+ Park an item» as its viewer ended, where no box shows it; `next` = told of an answer that comes later
+const joined = (...words) => words.filter(Boolean).join(' '), headOf = (h) => joined(...h.back.map((o) => o.words)), sinceIn = (h) => h.box.value.slice(headOf(h).length).replace(/^ /, '');
+/** the notes that came back stand at their box's head, in the order they were written, and what was typed since behind them */
+const layBack = (h, back) => { const since = sinceIn(h); h.back = back.sort((a, b) => a.no - b.no); h.box.value = joined(headOf(h), since); };
 
 export function openTaskLog(app, taskId, { tab, syncId } = {}) {
   const sidebar = app.sidebar;
@@ -156,42 +158,59 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
     const progAdd = document.createElement('input');
     progAdd.className = 'task-detail-input task-log-add task-log-progadd';
     progAdd.placeholder = t('+ Add activity note (Enter)');
-    let ended = false, kept = null;   // its viewer is over · what it handed on then
-    const joined = (...words) => words.filter(Boolean).join(' '), handOn = (words) => { kept = { task: taskId, words, next: null }; OWED.add(kept); };
-    for (const o of [...OWED]) if (o.task === taskId) { OWED.delete(o); o.next = progAdd; progAdd.value = joined(progAdd.value, o.words); }
-    const here = { task: taskId, box: progAdd, back: null }; STANDS.add(here);
-    state.noteEnds = () => { ended = true; STANDS.delete(here); if (progAdd.value.trim() && personPut(progAdd)) handOn(progAdd.value); };
+    const here = { task: taskId, box: progAdd, back: [] }, waits = [...OWED].filter((o) => o.task === taskId);
+    let ended = false, kept = [];   // its viewer is over · what it handed on then
+    for (const o of waits) { OWED.delete(o); o.next = here; }
+    layBack(here, waits); STANDS.add(here);
+    progAdd.addEventListener('input', () => { const h = headOf(here); if (h && progAdd.value !== h && !progAdd.value.startsWith(`${h} `)) here.back = []; });   // written over: the person's own words now, laid between by nothing
+    state.noteEnds = () => {
+      ended = true; STANDS.delete(here); if (!progAdd.value.trim() || !personPut(progAdd)) return;
+      const since = sinceIn(here); kept = since ? [...here.back, { task: taskId, no: ++SENT, words: since }] : here.back;
+      for (const o of kept) { o.next = null; OWED.add(o); }
+    };
     personInput(progAdd, PROSE);   // r6188: a note is prose (wired before blurCommits, which names no list)
     blurCommits(progAdd, async (how) => {
       const note = progAdd.value.trim();
       if (!note) return;
-      progAdd.value = ''; here.back = null;
-      if (kept) { OWED.delete(kept); if (kept.next) kept.next.value = kept.next.value.replace(kept.words, () => '').replace(/^ /, ''); kept = null; }   // sent after all, behind the release of the press that ended its viewer: it stands in no other box
+      progAdd.value = ''; here.back = [];
+      for (const o of kept.splice(0)) { OWED.delete(o); if (o.next) layBack(o.next, o.next.back.filter((b) => b !== o)); }   // sent after all, behind the release of the press that ended its viewer: it stands in no other box
       const no = ++SENT, r = await sidebar._taskApi('POST', `/api/tasks/${encodeURIComponent(taskId)}/progress`, { note });
       if (!r || r.error) {   // refused, or nobody answered (_taskApi said why): it comes back before what was typed since; its viewer over by now, into the box that stands, else into the next one
-        const to = ended ? [...STANDS].filter((x) => x.task === taskId).pop() : here;
-        if (!to) { handOn(note); return; }
-        // (two refused one behind the other stand in the order they were written)
-        const { box, back } = to, behind = back && back.no < no && box.value.startsWith(back.words) ? back.words : '', words = joined(behind, note);
-        box.value = joined(words, box.value.slice(behind.length).replace(/^ /, '')); to.back = { no, words };
+        const o = { task: taskId, no, words: note, next: null }, to = ended ? [...STANDS].filter((x) => x.task === taskId).pop() : here;
+        if (to) layBack(to, [...to.back, o]); else OWED.add(o);
         return;
       }
       if (how === 'blur') showToast(t('Saved when you left the box — no Enter needed'));
     });
     return progAdd;
   };
-  // «+ PARK AN ITEM» OVER ITS VIEWERS (r18889): another tab of the Task Group window and ✕ end a viewer. Its words are handed to the next one of that group on this page, and
-  // leave it again where the hub took them after all (the add of a press that ended the viewer answers later); refused, they stand there. Two that wait: the older one first,
-  // the other as the box is empty again
-  const parkEnds = () => { captureBacklogDraft(); const a = state.blAdd; if (!a || !(a.text || a.detail)) return; state.parked = { task: taskId, add: a, next: null }; PARK.add(state.parked); };
-  const parkTake = () => {
-    const o = state.blAdd && (state.blAdd.text || state.blAdd.detail) ? null : [...PARK].find((x) => x.task === taskId); if (!o) return;
-    PARK.delete(o); state.blAdd = o.add; o.next = { parked: () => state.parked, took: parkTook };
+  // «+ PARK AN ITEM» OVER ITS VIEWERS (r18889): another tab of the Task Group window and ✕ end a viewer. Its words wait for the next one of that group on this page; where the
+  // hub takes them after all (the add of a press that ended the viewer answers later) they leave the box that shows them by then; refused, they stand there. Two that wait: the
+  // older one first, the other as the box is empty again. `state.blHold.sent` = the item sent last { typed, detail, addedAt }: sent again as it stands it is the same item
+  state.blHold = { sent: null };
+  const parkEnds = () => {
+    captureBacklogDraft(); state.over = true; const a = state.blAdd;
+    if (a && (a.text || a.detail)) PARK.add(state.parked = { task: taskId, add: a, hold: state.blHold, next: null });
   };
+  /** the add boxes take what this viewer holds, or what waits for one (→ true) */
+  const fillAdd = (add, addDetail) => {
+    const o = state.blAdd && (state.blAdd.text || state.blAdd.detail) ? null : [...PARK].find((x) => x.task === taskId);
+    if (o) { PARK.delete(o); o.next = parkTook; state.blAdd = o.add; state.blHold = o.hold; }
+    const a = state.blAdd; if (!a) return false;
+    if (a.text || a.detail) { add.value = a.text; addDetail.value = a.detail; if (a.fill) holdFill(add); if (a.fillD) holdFill(addDetail); }
+    if (a.open) addDetail.classList.remove('hidden');
+    return !!o;
+  };
+  /** the hub took these words: they leave the boxes of this viewer, or go on to the one after it; what was typed since stays */
   const parkTook = (text, detail) => {
-    captureBacklogDraft(); const a = state.blAdd, less = (now, gone) => (now === gone ? '' : now); if (!a || a.text !== text) return;
-    state.blAdd = { ...a, text: '', detail: less(a.detail, detail), open: false };
-    const box = root.querySelector('.task-log-addwrap .task-log-add'), boxD = root.querySelector('.task-log-addwrap .task-log-edit-detail'); if (box) box.value = ''; if (boxD) boxD.value = less(boxD.value, detail);
+    const less = (a) => { const more = a.detail === detail ? '' : a.detail; return { ...a, text: a.text === text ? '' : a.text, detail: more, open: !!(a.open && more) }; };
+    const o = state.parked;
+    if (state.over) { if (o) { o.add = less(o.add); if (!o.add.text && !o.add.detail) PARK.delete(o); o.next?.(text, detail); } return; }
+    captureBacklogDraft(); if (state.blAdd) state.blAdd = less(state.blAdd);
+    const cur = root.querySelector('.task-log-addwrap .task-log-add'), curD = root.querySelector('.task-log-addwrap .task-log-edit-detail');   // the CURRENT boxes
+    if (cur && cur.value === text) cur.value = '';
+    if (curD && curD.value === detail) curD.value = '';
+    if (cur && curD && fillAdd(cur, curD) && [cur, curD].includes(document.activeElement)) holdFill(cur);   // laid under a caret that stood in the empty box: leaving it sends nothing, Enter or a letter more does
   };
   const render = () => {
     captureBacklogDraft();
@@ -875,19 +894,16 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
       // r6191 (a): leaving the box commits the TITLE the person put there; a fill sitting in the detail box stays in it, uncommitted (a
       // press — Enter — commits the detail as it stands, as before)
       const typed = add.value, typedDetail = how === 'blur' && !personPut(addDetail) ? '' : addDetail.value;
-      const what = JSON.stringify([taskId, typed, typedDetail]); if (!PARKED_AT.has(what)) PARKED_AT.set(what, Date.now());
-      const item = { text: typed.trim(), status: 'open', addedBy: 'user', addedAt: PARKED_AT.get(what) };
+      const hold = state.blHold; if (!hold.sent || hold.sent.typed !== typed || hold.sent.detail !== typedDetail) hold.sent = { typed, detail: typedDetail, addedAt: Date.now() };
+      const mine = hold.sent;
+      const item = { text: typed.trim(), status: 'open', addedBy: 'user', addedAt: mine.addedAt };
       if (typedDetail.trim()) item.detail = typedDetail.trim();
       state.blAdding = true;
       let took = false;
       try { took = tookRow(await sidebar._taskUpdate(taskId, { backlogAdd: item })); } finally { state.blAdding = false; }   // one row, appended to the LIVE list
       if (!took) return;
-      PARKED_AT.delete(what);
-      const cur = root.querySelector('.task-log-add'), curD = root.querySelector('.task-log-addwrap .task-log-edit-detail');   // the CURRENT boxes
-      if (cur && cur.value === typed) cur.value = '';
-      if (curD && curD.value === typedDetail) curD.value = '';
-      if (state.blAdd) state.blAdd = { text: state.blAdd.text === typed ? '' : state.blAdd.text, detail: state.blAdd.detail === typedDetail ? '' : state.blAdd.detail, open: false };
-      for (let o = state.parked; o; o = o.next && o.next.parked()) { if (o.add.text === typed) PARK.delete(o); if (o.next) o.next.took(typed, typedDetail); }   // its viewer over by now: out of the boxes that showed the words since
+      if (hold.sent === mine) hold.sent = null;
+      parkTook(typed, typedDetail);
       if (how === 'blur') showToast(t('Saved when you left the box — no Enter needed'));
     };
     // blur commits (lane task-group-context): leaving the box saves it like Enter; the detail box keeps it open while typed into.
@@ -896,14 +912,14 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
     personInput(add, PROSE); personInput(addDetail, PROSE);   // r6188: prose boxes keep the keyboard's capitals and correction
     const titleOwn = () => personPut(add);   // r6191 (a): the blur judges the box whose text is committed — the title (a fill in the detail never holds back a typed title, and a typed detail never carries a filled title)
     add.addEventListener('keydown', (e) => { if (enterSubmits(e)) { e.preventDefault(); commit('enter'); } });
+    add.addEventListener('input', () => { const h = state.blHold; if (h.sent && add.value !== h.sent.typed) h.sent = null; });   // written over: the same words again are another item
     add.addEventListener('blur', (e) => { if (!state.rerendering && add.value.trim() && titleOwn() && e.relatedTarget !== addDetail && e.relatedTarget !== dToggle) left(add, () => commit('blur')); });
     addDetail.addEventListener('blur', (e) => { if (!state.rerendering && add.value.trim() && titleOwn() && e.relatedTarget !== add && e.relatedTarget !== dToggle) left(addDetail, () => commit('blur')); });
     addLine.append(add, dToggle);
     addWrap.append(addLine, addDetail);
     body.appendChild(addWrap);
     // B-0248 step 3: what was typed comes back (captureBacklogDraft), or what waits for a box
-    parkTake();
-    if (state.blAdd) { if (state.blAdd.text || state.blAdd.detail) { add.value = state.blAdd.text; addDetail.value = state.blAdd.detail; if (state.blAdd.fill) holdFill(add); if (state.blAdd.fillD) holdFill(addDetail); } if (state.blAdd.open) addDetail.classList.remove('hidden'); }
+    fillAdd(add, addDetail);
     // every open editor comes back on its row (r1699 (4): NO TYPED WORD IS LOST WITHOUT A WORD)
     const hidden = state.blHidden || (state.blHidden = new Set());
     for (const ed of [...blEdits().values()]) {
