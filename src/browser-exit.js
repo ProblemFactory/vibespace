@@ -140,7 +140,7 @@ function ownAskVerdict({ on = false, kept = null, lastAskAt = 0, asked = false, 
   if (on !== true) return { ask: false, why: 'off' };
   if (kept && kept.by !== 'itself') return { ask: false, why: 'by_hand' };   // typed, checked or cleared by a person: that stands
   if (asked) return { ask: false, why: 'asked' };
-  if (lastAskAt && Math.abs(now - lastAskAt) < DAY_MS) return { ask: false, why: 'today' };
+  if (lastAskAt && now - lastAskAt < DAY_MS) return { ask: false, why: 'today' };   // (one that lies ahead of the clock too: the clock was set back since)
   return direct === true ? { ask: true } : { ask: false, why: 'not_direct' };
 }
 /** the answer of an ask by itself → { ok: true, timezone, country } | { ok: false, code } */

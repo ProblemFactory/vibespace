@@ -176,10 +176,12 @@ function environmentVerdict(input) {
   return { ok: true, value: Object.keys(out).length ? out : null };
 }
 
+/** has this browser an exit of its own kept («Check the exit…»)? */
+const hasOwnExit = (p) => !!p && typeof p === 'object' && !!p.egress && typeof p.egress === 'object' && !Array.isArray(p.egress);
 /** THE ONE READER of «the kept exit»: the profile's `egress` (kept by «Check the exit…», src/browser-exit.js egressRecordOf) — or null. */
 function keptExitOf(profile, server = null) {   // `server`: this server's own exit (serverExitFor below), for a browser that leaves by it and has none of its own kept
-  const e = profile && typeof profile === 'object' ? profile.egress : null;
-  if (!e || typeof e !== 'object' || Array.isArray(e)) return serverExitFor(profile, server);
+  if (!hasOwnExit(profile)) return serverExitFor(profile, server);
+  const e = profile.egress;
   return { publicIp: str(e.publicIp), country: str(e.country), timezone: str(e.timezone), checkedAt: Number(e.checkedAt) || 0, source: e.source === 'measured' ? 'measured' : 'typed' };
 }
 
@@ -193,10 +195,12 @@ function serverExitFor(profile, server) {
 }
 /** WHAT A BROWSER THAT NOBODY SET ANYTHING FOR FOLLOWS: the time zone and the language, «Automatic». */
 const FOLLOWS = Object.freeze({ timezone: Object.freeze({ mode: MODES.AUTO }), language: Object.freeze({ mode: MODES.AUTO }) });
-/** …which are a conversation's own browser, and a profile made since then without a proxy (`followsServer`, written at its creation: one that existed keeps what it has). A person's own setting, whatever it is, is no default any more */
+/** …which are a conversation's own browser, and a profile made since then without a proxy (`followsServer`, written at its creation: one that existed keeps what it has, a copy goes on as its source, a folder that is taken in does not follow, a conversation's browser that is kept goes on as it did). A person's own setting, whatever it is, is no default any more */
 const followsServer = (p) => byThisServer(p) && !p.environment && (p.ephemeral === true ? p.followsServer !== false : p.followsServer === true);
 /** the environment a start resolves → { environment, byDefault }: the person's, or the default above. A default says nothing where there is nothing to follow, and never keeps a browser from starting */
 function environmentOf(p) { const d = followsServer(p); return { environment: d ? FOLLOWS : (p && p.environment) || null, byDefault: d }; }
+/** …which of a resolved environment's settings (resolveEnvironment, over keptExitOf's answer) come from this server's own exit: an «Automatic» of a browser with no exit of its own, a default or a person's */
+const fromServer = (p, resolved) => (hasOwnExit(p) || !resolved || !Array.isArray(resolved.settings) ? [] : resolved.settings.filter((s) => s.from === 'exit').map((s) => s.key));
 
 /** What each setting IS now → { settings: [{ key, mode, from, value, said }], told, geolocation, unfollowed } (the contract: the head).
  *  `from`: 'machine' (nothing told) · 'value' (the person's) · 'exit' (Automatic, from the kept exit) · 'block' (location blocked).
@@ -362,6 +366,18 @@ function geoKeptMerge(kept, found) {
  *  An engine's echo is compared to what was told through these, on BOTH sides (src/browser-engines.js echoMismatch). */
 function canonicalZone(v) { const z = zoneVerdict(v); return z.ok && z.value ? z.value : str(v); }
 function canonicalTag(v) { try { const c = Intl.getCanonicalLocales(str(v)); return c.length === 1 ? c[0] : str(v); } catch { return str(v); } }
+/** The language that a list of switches is told in stockLaunchOf's own form, its two switches side by side with one tag → the tag (the last such pair), or null. */
+function languagePairOf(list) {
+  const a = Array.isArray(list) ? list.map(String) : [];
+  for (let i = a.length - 2; i >= 0; i--) { const m = /^--lang=(.+)$/.exec(a[i]); if (m && a[i + 1] === `--accept-lang=${m[1]}`) return m[1]; }
+  return null;
+}
+/** …and the list without the last such pair. */
+function withoutLanguagePair(list) {
+  const a = Array.isArray(list) ? list.map(String) : [], tag = languagePairOf(a); if (!tag) return a;
+  for (let i = a.length - 2; i >= 0; i--) if (a[i] === `--lang=${tag}` && a[i + 1] === `--accept-lang=${tag}`) return [...a.slice(0, i), ...a.slice(i + 2)];
+  return a;
+}
 /** A launch config's `args` (a list, or the driver's comma / newline text) with the environment's switches added — the shape kept. */
 function withEnvironmentArgs(args, extra = []) {
   const add = (Array.isArray(extra) ? extra : []).map(String).filter(Boolean);
@@ -387,4 +403,4 @@ function environmentLogView(environment) {
 /** a save that changes nothing of a browser that follows: «Automatic» for both, and no word on its place */
 const isFollows = (env) => !!env && typeof env === 'object' && Object.keys(env).every((k) => !env[k] || (FOLLOWS[k] && env[k].mode === MODES.AUTO)) && Object.keys(FOLLOWS).every((k) => !!env[k]);
 
-module.exports = { isFollows, environmentOf, followsServer, byThisServer, serverExitFor, FOLLOWS, siteVerdict, sitesVerdict, SITES_MAX, stockLaunchOf, machineLanguageTag, canonicalZone, canonicalTag, geoStoredDenial, geoStoredRestore, geoKeptMerge, GEO_BLOCK, withEnvironmentArgs, MODES, PLACE_ACCURACY_M, KERNEL_TAG, LANGUAGE_ROWS, languageOfCountry, SETTINGS, SETTING_KEYS, environmentVerdict, keptExitOf, resolveEnvironment, environmentLogView, languageVerdict, placeVerdict, timezoneVerdict };
+module.exports = { languagePairOf, withoutLanguagePair, fromServer, hasOwnExit, isFollows, environmentOf, followsServer, byThisServer, serverExitFor, FOLLOWS, siteVerdict, sitesVerdict, SITES_MAX, stockLaunchOf, machineLanguageTag, canonicalZone, canonicalTag, geoStoredDenial, geoStoredRestore, geoKeptMerge, GEO_BLOCK, withEnvironmentArgs, MODES, PLACE_ACCURACY_M, KERNEL_TAG, LANGUAGE_ROWS, languageOfCountry, SETTINGS, SETTING_KEYS, environmentVerdict, keptExitOf, resolveEnvironment, environmentLogView, languageVerdict, placeVerdict, timezoneVerdict };

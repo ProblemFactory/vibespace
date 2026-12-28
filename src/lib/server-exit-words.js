@@ -55,3 +55,14 @@ export function serverExitLine(v, t, { now = Date.now(), lang = 'en' } = {}) {
   if (v.last) return say(t('{service} gave no answer, {age}. VibeSpace asks again after its own next start, a day later at the earliest.', { service: serviceName(v.last.service, t), age: age(v.last.at) }));
   return say(t('Not known yet. VibeSpace asks once, after the next browser without a proxy has started.'));
 }
+
+/** WHAT «KEEP» SENDS → the route's body, or null: nothing to send, for it is a person's word already and stays the one it was. `now`: both fields · `kept`: the row in force · `read`: a check's answer read here
+ *  { timezone, country, service } · `how`: where the fields come from. A place VibeSpace found, kept as it stands, is that service's answer confirmed by a person: from then on nothing writes over it by itself. */
+export function keepOf({ now, kept = null, read = null, how = 'typed' }) {
+  const same = (a, b) => !!a && !!b && (a.timezone || '') === (b.timezone || '') && (a.country || '') === (b.country || ''), k = kept && !kept.none && same(now, kept) ? kept : null;
+  if (k && k.by === 'person') return null;
+  const service = how === 'service' && same(now, read) ? read.service : k && k.how === 'service' ? k.service : null;
+  return { timezone: now.timezone, country: now.country, how: service ? 'service' : how === 'page' ? 'page' : 'typed', ...(service ? { service } : {}) };
+}
+/** …and «Let VibeSpace find it» is offered over a person's word, and only where it would ask then: the switch on, the road this server's own, a service there to be asked */
+export const offersOwnAsk = (view) => !!(view && view.kept && view.kept.by === 'person' && view.auto === true && view.direct === true && !(view.service && view.service.code));

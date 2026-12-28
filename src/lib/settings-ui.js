@@ -37,6 +37,7 @@ const SETTINGS_DOORS = Object.freeze({
   connections: { label: () => t('Connections…'), when: (app) => typeof app._openConnections === 'function', run: (app) => app._openConnections() },   // row B-2565 U4: the declared connections (src/lib/connections-dialog.js)
 });
 const DECISION_BUDGET_PATH = 'plugin.llm.dailyBudgetUsd';   // src/plugin-settings.js: the judge's daily cap row
+const SERVER_EXIT_ROWS = Object.freeze(['browser.serverExitAuto', 'browser.serverExitService', 'browser.exitCheckUrl']);   // row B-1c15: what the line of this server's exit goes by
 const VOICE_SUGGEST_PATH = 'plugin.voice-input.suggest';     // src/plugin-settings.js: 「词典建议」 — its row lists the words suggested now
 
 // lane attention-policy: A PLUGIN'S FEATURE SWITCH shown as a settings row (`store: {plugin, feature}`) — read from GET
@@ -561,7 +562,7 @@ class SettingsUI {
     if (schema.apply) this._renderApplyChip(info, path, schema);
     else if (schema.channel) this._renderChannelChip(info, schema);
     if (schema.fact === 'browser-display') this._renderDisplayFact(info);
-    if (schema.fact === 'server-exit') this._renderServerExitFact(info, row);   // row B-1c15: what is known of where this server goes out, whose word it is, and the door to check, type or clear it
+    if (schema.fact === 'server-exit') this._renderServerExitFact(info);   // row B-1c15: what is known of where this server goes out, whose word it is, and the door to check, type or clear it
     if (schema.fact === 'browser-engine') this._renderEngineFact(info, row, path); // lane engine-plugin: where the default engine comes from + the engines here
     if (schema.fact === 'attention-today') this._renderAttentionToday(info);
     if (schema.fact === 'entry-label') this._renderEntryLabelFact(info, row, path);   // 主开发 r4483: what the stored value makes the next chat start pass
@@ -977,8 +978,8 @@ class SettingsUI {
     fetchJson('/api/browser/display').then((r) => { if (line.isConnected || line.parentNode) line.textContent = machineDisplayText(r); });
   }
 
-  /** row B-1c15: this server's own exit — the line (src/lib/server-exit-words.js) and its door; asked when the row draws, after a change of the switch, and when any page or VibeSpace itself changes what is kept (`browser-server-exit`) */
-  _renderServerExitFact(info, row) {
+  /** row B-1c15: this server's own exit — the line (src/lib/server-exit-words.js) and its door; asked when the row draws, once a change of the switch, of the service or of its address is SAVED, and when any page or VibeSpace itself changes what is kept (`browser-server-exit`) */
+  _renderServerExitFact(info) {
     const line = document.createElement('div'), ws = this.app && this.app.ws;
     line.className = 'settings-row-fact settings-server-exit-fact';
     line.textContent = t('checking…');
@@ -986,8 +987,8 @@ class SettingsUI {
     const read = () => { const mine = ++n; readServerExit().then((r) => { if (mine === n && (line.isConnected || line.parentNode)) line.textContent = serverExitLine(r && r.ok ? r.exit : null, t, { lang: deviceLocale() }).text; }); };
     const onMsg = (m) => { if (!m || m.type !== 'browser-server-exit') return; if (line.isConnected) read(); else ws?.offGlobal?.(onMsg); };   // (a row that was drawn anew leaves its ear behind: taken off at the next word)
     ws?.onGlobal?.(onMsg);
+    const off = this.settings.onSaveState?.((p, state) => { if (!line.isConnected) { off?.(); return; } if (state === 'saved' && SERVER_EXIT_ROWS.includes(p)) read(); });
     info.append(line, needDoorButton({ label: t('Check or set it…'), kind: 'secondary', door: 'server-exit', run: () => openServerExitDialog(this.app, { onDone: read }) }));
-    if (row) row.addEventListener('change', () => setTimeout(read, 300));   // (the switch is saved first)
     read();
   }
 

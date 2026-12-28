@@ -658,7 +658,7 @@ const SETTINGS_SCHEMA = {
     details: [
       t('When it asks: after the first browser without a proxy has started, and later only once VibeSpace itself has started again, at most once a day. No browser waits for it, and where no answer comes everything stays as it was.'),
       t('What it asks: one request to the chosen service. That service learns this server\'s public address and the time of the request, and nothing about you, your browsers or your profiles. VibeSpace keeps the time zone, the country and the day, never the address.'),
-      t('Who follows it: the browsers of conversations, and profiles made from now on that have no proxy and no setting of their own. A profile you already have keeps what it has, a browser that runs is not touched, and a profile with a proxy is never checked by itself.'),
+      t('Who follows it: the browsers of conversations, and profiles made from now on that have no proxy and no setting of their own; a copy goes on as the profile it was made from. A profile you already have keeps what it has, unless its time zone or language is set to Automatic. A browser that runs is not touched, and a profile with a proxy is never checked by itself.'),
       t('OFF: VibeSpace asks nothing by itself. What is kept already stays until you clear it.'),
     ],
     category: t('Agent browser'), liveApply: true,

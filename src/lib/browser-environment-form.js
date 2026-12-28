@@ -113,6 +113,7 @@ export function checkOf(f) { return environmentVerdict(bodyOf(f).environment); }
  *  { value: null, said } (nothing to follow: no exit kept, or it lacks what the setting needs — then it acts as this machine's). */
 export function autoSaidOf(r) {
   const res = resolveEnvironment({ timezone: { mode: 'auto' }, language: { mode: 'auto' } }, keptExitOf(r || {}, (r && r.serverExit) || null));
+  if (r && r.engineTakesNoPlace === true) return { timezone: { value: null, said: 'engine_takes_none' }, language: { value: null, said: 'engine_takes_none' } };   // …and one on an engine that takes neither is told nothing
   const server = r && 'serverExit' in r && !r.egress ? { server: true } : {};   // row B-1c15: one that leaves by this server (the keeper says which) follows where that goes out
   const at = (k) => { const x = (res.settings || []).find((y) => y.key === k) || {}; return x.from === 'exit' ? { value: x.value, from: 'exit', ...server } : { value: null, said: x.said || 'no_exit', ...server }; };
   return { timezone: at('timezone'), language: at('language') };

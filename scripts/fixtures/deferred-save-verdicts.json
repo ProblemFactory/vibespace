@@ -1268,7 +1268,7 @@
  {
   "key": "browser-keeper · src/server/browser-keeper.js · create > putServerExit · commit()",
   "verdict": "waits",
-  "why": "row B-1c15, this server's own exit: a person's word (kept, cleared, handed back) is answered once it landed, or says that it finishes. What VibeSpace writes by itself has nobody waiting: lost before the landing, it is asked once more in the next life of the hub",
+  "why": "row B-1c15, this server's own exit: a person's word (kept, cleared, handed back) is answered once it landed, or says that it finishes. What VibeSpace writes by itself has nobody waiting, but its own request waits: the mark of an ask is on disk before anybody is asked (src/server/server-exit.js landed), and what was found, lost before its landing, is looked for again on another day",
   "at": "src/routes/browser.js:const L = await landedOf(keeperOr503(res)); return { ...r, ...(L && L.landed ? {} : FINISHES) };",
   "branch": "src/routes/browser.js:...(L && L.landed ? {} : FINISHES)",
   "stops": "the person's «kept»: it says it finishes on landing"

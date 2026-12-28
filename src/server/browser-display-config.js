@@ -39,6 +39,7 @@ const crypto = require('crypto');
 const D = require('../browser-display.js');
 const V = require('../browser-verbs.js'); // lane engine-args-string: THE one writer of the driver's `args` + the keeper | engine split
 const ENG = require('../browser-engines.js'); // lane engine-args-string r2: the engine's wrapper text (PURE)
+const ENV = require('../browser-environment.js'); // row B-1c15: the two language switches as one pair (PURE)
 
 function create({ dir, writeJson, log = console, env = () => ({}), probe = null, now = Date.now, noDesktopWindow = undefined, vncDisplay = null } = {}) { // noDesktopWindow: H5's switch for a gate (undefined = the module's default, OFF in 2.369.200)
   if (!dir) throw new Error('browser-display-config: dir is required');
@@ -110,6 +111,8 @@ function create({ dir, writeJson, log = console, env = () => ({}), probe = null,
       return fallback;
     }
   }
+  /** row B-1c15: an engine has its language by the hand-over alone. The switches that a conversation's file still carries from when its browser was a Chrome (`view.languageOut`, stamped at the engine's launch) stay out of its view */
+  const withoutTold = (args, view) => (view.languageOut === true ? ENV.withoutLanguagePair(V.driverArgsList(args)) : args);
   /** lane engine-plugin: the file a call of a browser launched on an ENGINE names — `baseFile`'s content + the engine's
    *  `{executablePath, args}` (sync, like fileFor). No view ⇒ the base file itself. */
   function engineFileFor(baseFile, view) {
@@ -128,9 +131,9 @@ function create({ dir, writeJson, log = console, env = () => ({}), probe = null,
     // lane engine-spi-egress L1b r6: the person's own list keeps switches only on a wrapped launch — what it drops is said once
     const w = wrapped ? ENG.wrappedOwnArgs(V.driverArgsList(base.args)) : null;
     if (w && w.dropped.length) say(`own-nonswitch:${baseFile}:${w.dropped.join('\u0000')}`, `${baseFile} names ${w.dropped.slice(0, 3).map((a) => `«${String(a).slice(0, 40)}»`).join(', ')} — not a switch, so it is left out of the wrapped engine view (a bare -- would put VibeSpace's proxy switches after the end of the browser's switches)`);
-    const kept = w ? w.args : base.args;
-    const cfg = { ...base, executablePath: view.executablePath, ...(extra.length || wrapped ? { args: V.splitLaunchArgs(kept, extra).keeper } : {}) };
-    const tag = crypto.createHash('sha1').update(String(baseFile) + '\u0000' + view.executablePath + '\u0000' + extra.join('\u0000') + (wrapped ? '\u0000wrapped' : '')).digest('hex').slice(0, 10);
+    const kept = withoutTold(w ? w.args : base.args, view);
+    const cfg = { ...base, executablePath: view.executablePath, ...(extra.length || wrapped ? { args: V.splitLaunchArgs(kept, extra).keeper } : view.languageOut === true ? { args: kept } : {}) };
+    const tag = crypto.createHash('sha1').update(String(baseFile) + '\u0000' + view.executablePath + '\u0000' + extra.join('\u0000') + (wrapped ? '\u0000wrapped' : '') + (view.languageOut === true ? '\u0000language-out' : '')).digest('hex').slice(0, 10);
     const file = path.join(dir, `${path.basename(baseFile).replace(/\.json$/, '')}-engine-${tag}.json`);
     return derived(file, cfg, baseFile, 'the engine view\'s config');
   }
