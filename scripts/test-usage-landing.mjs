@@ -51,11 +51,13 @@ function world({ lands = true, first = true, folder = true, by = F, more = {} } 
   const home = path.join(ROOT, `w${++worlds}`), dir = path.join(home, 'usage-cache'), file = path.join(dir, NAME), lines = [];
   fs.mkdirSync(folder ? dir : home, { recursive: true });
   if (first) quiet(() => W.writeCacheObject({ cacheDir: dir, key: KEY, obj: FIRST(), source: 'on-demand', backend: 'claude' }));
-  const S = STAND.make(path.join(home, 'stand')), sw = lands ? SW.create({ log: quietLog, workerPath: S.path }) : null;
+  // the writer's own waits are not what is looked at here: no gap between two writes of one file, and its clock is the suite's, so the pause behind a refused write is over at `hurry`
+  let ahead = 0; const S = STAND.make(path.join(home, 'stand')), sw = lands ? SW.create({ log: quietLog, workerPath: S.path, pace: { floorMs: 1 }, now: () => Number(process.hrtime.bigint()) / 1e6 + ahead }) : null;
   const w = { dir, file, lines, S, sw, reader: by.forDir(dir, { log: (l) => lines.push(l), writer: sw, ...more }) };
   w.write = (o, x = {}) => quiet(() => { const obj = { ...(W.baseOf(dir, KEY) || {}), fetchedAt: Date.now(), ...o }; delete obj.limits; return W.writeCacheObject({ cacheDir: dir, key: KEY, obj, source: 'on-demand', backend: 'claude', ...x }); });
   w.disk = () => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } }; w.held = () => { const k = w.reader.kept(NAME); return typeof k.text === 'string' ? JSON.parse(k.text) : k; };
   w.pass = async () => { await w.reader.refresh(); await turn(); await turn(); };
+  w.hurry = (n = NAME) => { ahead += 5000; sw.durable(path.join(dir, n)).catch(() => { }); };
   w.hang = (n = NAME) => { S.clearApplied(n); S.holdUntil(n); }; w.inHand = (n = NAME) => until(() => S.applied(n).includes('hold'), 'the write to reach the thread'); w.lift = (n = NAME) => S.unhold(n);
   w.over = () => until(() => !w.reader.notLanded().length, 'every text to be on the disk'); w.same = () => J(w.held()) === J(w.disk());
   w.swap = (text) => { fs.writeFileSync(file + '.by-another', text); fs.renameSync(file + '.by-another', file); };   // as the tool replaces it
@@ -124,7 +126,7 @@ async function crossed(by = F) {
   const press = async (mod, refuse) => { const w = world(), id = 'agy-0000000c', file = `${id}.json`; if (refuse) w.S.failOn(file, true);
     const door = mod.createCliUsageDoor({ accounts: { get: (a) => ({ id: a, backend: 'antigravity' }), resolveForSpawn: async () => ({ localEnv: { HOME: ROOT } }) }, harnessOf: () => AGY, cacheDir: w.dir, cliCmds: { check: async () => '/made-up/agy' }, agentEnv: () => ({}), log() { }, movingOf: () => false,
       countWriter: () => ({ dirty() { }, durable: async () => true }), spawnImpl: () => { const c = new EventEmitter(); c.stdout = new EventEmitter(); c.stderr = new EventEmitter(); c.stdin = { end() { } }; c.kill = () => { }; setImmediate(() => { c.stdout.emit('data', J(answer) + '\n'); c.emit('close', 0, null); }); return c; } });
-    const r = await door.read(id, { person: true }); if (refuse) { w.S.failOn(file, false); await w.over(); } return { ok: r.ok, unsaved: r.unsaved || null, disk: fs.existsSync(path.join(w.dir, file)) }; };
+    const r = await door.read(id, { person: true }); if (refuse) { w.S.failOn(file, false); w.hurry(file); await w.over(); } return { ok: r.ok, unsaved: r.unsaved || null, disk: fs.existsSync(path.join(w.dir, file)) }; };
   const real = require(path.join(REPO, DOOR)), no = await press(real, true), yes = await press(real, false), at = await press(M.load(DOOR, anchored(fs.readFileSync(path.join(REPO, DOOR), 'utf8'), "return caller === 'person' ? landed(p) : p;", 'return p;', 'answered at once'), 'answered-at-once'), true);
   ok(no.ok === true && no.unsaved === 'EIO' && yes.ok === true && yes.unsaved === null && yes.disk === true, '③ a person\'s press says whether its reading is on the disk: refused, with the disk\'s code; landed, nothing', { no, yes }); ok(at.unsaved === null, '③ RED (answered at once): a plain «read», and the refusal comes a moment later to nobody', at);
 }
@@ -157,10 +159,10 @@ console.log('⑤ a disk that refuses, or does not answer');
 {
   const w = world(); w.S.failOn(NAME, true); w.write({ fiveHour: { utilization: 0.4, resetsAt: FIVE } });
   const told = await w.reader.saved(NAME), again = w.write({ fiveHour: { utilization: 0.41, resetsAt: FIVE } });
-  await until(() => w.S.applied(NAME).length > 1, 'a second refusal');
+  w.hurry(); await until(() => w.S.applied(NAME).length > 1, 'a second refusal');
   ok(told === 'EIO' && again.ok && again.unsaved === 'EIO' && lane(w.held(), 'plan:5h') === 41 && J([...w.reader.unsaved().values()].map((u) => u.code)) === J(['EIO']) && w.reader.state().unsaved.count === 1 && w.lines.filter((l) => /not saved \(EIO\)/.test(l)).length === 1,
     '⑤ refused: the hub goes by the reading, says its code to who told a person «read», and says it once in the journal', { told, again: again.unsaved, lines: w.lines });
-  w.S.failOn(NAME, false); await w.over(); ok(w.same() && w.reader.unsaved().size === 0 && w.lines.filter((l) => /: saved$/.test(l)).length === 1 && await w.reader.saved(NAME) === null, '⑤ …and it is saved as soon as the disk takes it, said once', w.lines);
+  w.S.failOn(NAME, false); w.hurry(); await w.over(); ok(w.same() && w.reader.unsaved().size === 0 && w.lines.filter((l) => /: saved$/.test(l)).length === 1 && await w.reader.saved(NAME) === null, '⑤ …and it is saved as soon as the disk takes it, said once', w.lines);
   const h = world({ more: { lateMs: 40 } }); h.hang(); h.write({ fiveHour: { utilization: 0.5, resetsAt: FIVE } }); const at0 = h.reader.unsaved().size; await h.inHand();
   const slow = await h.reader.saved(NAME, { ms: 60 }); ok(at0 === 0 && slow === 'not-replying' && h.reader.unsaved().get(NAME)?.code === 'not-replying', '⑤ a disk that does not answer: not saved yet, after a while', { at0, slow });
   h.lift(); ok(await h.reader.saved(NAME) === null && h.reader.unsaved().size === 0 && h.same(), '⑤ …and who waits hears that it is saved');
@@ -172,7 +174,7 @@ console.log('⑥ a file that cannot be read, and torn bytes');
   fs.unlinkSync(w.file); fs.mkdirSync(w.file); w.lift(); await until(() => w.reader.kept(NAME).unread, 'the landing to find a file that cannot be read');   // (a folder in its place: every read of it fails)
   const r = w.write({ fiveHour: { utilization: 0.6, resetsAt: FIVE } });
   ok(w.reader.kept(NAME).unread === 'EISDIR' && r.ok === false && r.unread === true && fs.statSync(w.file).isDirectory() && quiet(() => W.readReading(w.file, KEY)) === W.UNREAD_READING, '⑥ nothing goes over it, its account is not known, the next reading waits', { r, kept: w.reader.kept(NAME) });
-  fs.rmdirSync(w.file); fs.writeFileSync(w.file, text); await w.pass(); quiet(() => W.readReading(w.file, KEY)); await w.over();
+  fs.rmdirSync(w.file); fs.writeFileSync(w.file, text); await w.pass(); quiet(() => W.readReading(w.file, KEY)); w.hurry(); await w.over();
   ok(inUse(w.held()) && lane(w.held(), 'plan:5h') === 60 && w.same(), '⑥ …and once a pass reads it, what was held and what waited are on the disk', w.held());
   const t = world(); t.hang(); t.write({ overage: { status: 'allowed', isUsingOverage: true } }); await t.inHand(); t.swap('{"torn": 1'); t.lift(); await t.over();
   const aside = fs.readdirSync(t.dir).filter((n) => n.startsWith(`${NAME}.corrupt-`)); ok(inUse(t.disk()) && t.same() && aside.length === 1 && fs.readFileSync(path.join(t.dir, aside[0]), 'utf8') === '{"torn": 1', '⑥ torn bytes met on the way: kept aside, the held text in their place', aside);
@@ -180,9 +182,9 @@ console.log('⑥ a file that cannot be read, and torn bytes');
 
 {
   const blocked = async (by = F) => { const w = world({ by }), text = fs.readFileSync(w.file, 'utf8'); w.hang(); w.write({ overage: { status: 'allowed', isUsingOverage: true } }); await w.inHand(); fs.unlinkSync(w.file); fs.mkdirSync(w.file); w.lift(); await until(() => w.reader.kept(NAME).unread, 'the landing to find a file that cannot be read'); return { w, text }; };
-  const a = (await blocked()).w, press = quiet(() => W.setAsideReading({ cacheDir: a.dir, key: KEY, backend: 'claude' })), next = a.write({ fiveHour: { utilization: 0.61, resetsAt: FIVE } }); await a.over();
+  const a = (await blocked()).w, press = quiet(() => W.setAsideReading({ cacheDir: a.dir, key: KEY, backend: 'claude' })), next = a.write({ fiveHour: { utilization: 0.61, resetsAt: FIVE } }); a.hurry(); await a.over();
   ok(press.ok && press.state === 'pass' && next.ok && !a.reader.kept(NAME).unread && inUse(a.disk()) && lane(a.disk(), 'plan:5h') === 61 && a.same(), '⑥ a person sets that file aside: the account is known again at once; what the hub had heard and could not write lands with the next reading', { press, next, disk: a.disk() });
-  const x = (await blocked(M.load('src/usage-cache-folder.js', anchored(fs.readFileSync(path.join(REPO, 'src/usage-cache-folder.js'), 'utf8'), '      if (base) {   // a person', '      if (false) {   // a person', 'start-alone'), 'start-alone'))).w; quiet(() => W.setAsideReading({ cacheDir: x.dir, key: KEY, backend: 'claude' })); await x.over();
+  const x = (await blocked(M.load('src/usage-cache-folder.js', anchored(fs.readFileSync(path.join(REPO, 'src/usage-cache-folder.js'), 'utf8'), '      if (base) {   // a person', '      if (false) {   // a person', 'start-alone'), 'start-alone'))).w; quiet(() => W.setAsideReading({ cacheDir: x.dir, key: KEY, backend: 'claude' })); x.hurry(); await x.over();
   ok(!inUse(x.disk()) && !inUse(x.held()), '⑥ RED (the start stands alone): «paid overage in use» is in no file, and nobody holds it', x.disk());
   const { w, text } = await blocked(); fs.rmdirSync(w.file); fs.writeFileSync(w.file, text); quiet(() => { w.sw.beginExit(); w.sw.exitFlush({ only: 'rank0' }); w.sw.exitFlush({}); });
   ok(inUse(w.disk()) && w.reader.notLanded().length === 0, '⑥ …and a stop tries once more: the file reads again, what was held is on the disk', { disk: w.disk(), left: w.reader.notLanded() });
