@@ -132,7 +132,7 @@ function restoreMarks(raw, version) {
 
 /** WHAT A CONVERSATION NO LONGER HOLDS COUNTS AS NOT TOLD (主开发 r18255). A compaction (a clear in a chat too) takes every injected text out of a conversation, and its start is the one call that gives the groups back whole. Where
  *  that start told nothing (a folder read too late) or its answer never came through, the marks of before it stood, and no later prompt said them again. Forgotten are the marks (instant, signature,
- *  snapshot) of the groups in `ids`, of every group where `ids` is null, and with `taught` what is taught once a conversation: the baseline intro, the manager's verbs, the user's standing instructions.
+ *  snapshot) of the groups in `ids`, of every group where `ids` is null, and with `taught` what is taught once a conversation: the baseline intro, the manager's verbs, the user's standing instructions; and its place in a team.
  *  → whether anything was forgotten (the caller then writes the marks: a restart behind it finds them gone too) */
 function forget(s, ids = null, { taught = false } = {}) {
   let n = 0;
@@ -140,6 +140,7 @@ function forget(s, ids = null, { taught = false } = {}) {
     const held = s && s[f] && typeof s[f] === 'object' ? s[f] : null;
     if (held) for (const k of ids || Object.keys(held)) if (Object.prototype.hasOwnProperty.call(held, k)) { delete held[k]; n++; }
   }
+  if (taught && s && s._teamTold && s._teamTold !== TOLD_ANEW) { s._teamTold = TOLD_ANEW; n++; }   // (row B-5418: its place in a team. Not «never told»: one that was taken out of its team since hears that)
   if (taught && s && (s._toolsIntroSeen || s._mgrIntroSeen || s._preambleSeen)) { s._toolsIntroSeen = false; s._mgrIntroSeen = false; s._preambleSeen = undefined; n++; }
   return n > 0;
 }
@@ -154,4 +155,7 @@ function compacted(s, id, at) {
   return true;
 }
 
-module.exports = { MARKS_VERSION, MAX_GROUPS, SNAP_MAX_ITEMS, SNAP_MAX_BYTES, sigDigest, isSigDigest, liveSig, liteSnap, marksOf, restoreMarks, forget, compacted };
+/** row B-5418: the mark of a place in a team that was told and that the conversation holds no more (src/team-told.js) */
+const TOLD_ANEW = sigDigest('told to a program that began anew');
+
+module.exports = { TOLD_ANEW, MARKS_VERSION, MAX_GROUPS, SNAP_MAX_ITEMS, SNAP_MAX_BYTES, sigDigest, isSigDigest, liveSig, liteSnap, marksOf, restoreMarks, forget, compacted };

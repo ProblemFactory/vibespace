@@ -25,7 +25,7 @@ const { ok, report } = checker();
 const later = (w) => { const b = w.on(bridge({ prog: w.prog })); b.connect(); return b; };
 const wsReq = createRequire(path.join(REPO, 'src/ws-handler.js'));
 /** THE PAGE'S TWO FRAMES, through the ws cases' own text. `saved` = the conversation's record as they write it. */
-const CASES = cut(read('src/ws-handler.js'), "        case 'set-model': {", '        // LIVE RESPONSE STYLE');
+const CASES = cut(read('src/ws-handler.js'), "        case 'set-model': {", '        // the response style of a run, and all else that a page sends');
 const pageOf = (w, { src = CASES, adapter = w.K.adapter } = {}) => {
   const saved = {}, out = [];
   w.s.sockName = path.basename(w.sock);

@@ -7,7 +7,8 @@
 //          place, and `show` has it. '' = in no team.
 //   THE TEXT NEVER SAYS MORE THAN HOLDS NOW: with nobody in the lead's place a member is told that nobody leads, and not whom it had.
 // Names and the words about a member come from the person or from another agent; the caller hands them as an agent may be told them (src/server/team-acts.js `told`).
-const { sigDigest } = require('./seen-marks.js');
+/** ANEW: the mark of a place that was told and is forgotten, where a program begins anew and hears nothing at its start. No place has this mark, nor has being in none: so what holds now is told once more, and that it was taken out as well. Whoever was never told of a team has none, and hears of none */
+const { sigDigest, TOLD_ANEW: ANEW } = require('./seen-marks.js');
 
 /** the limits in one line; of a long list as much as three lines may hold, and where the rest stands */
 const ALLOWED_MAX = 700;
@@ -38,7 +39,5 @@ function told({ id, title, leads, lead = null, line = null, allowed = [], above 
     `${lead ? `Report to your lead with \`vibespace-msg send ${lead.key.slice(lead.key.indexOf(':') + 1)} "…"\`. ` : ''}Who else is here and what each is for: \`vibespace-team show\`. Manual: \`vibespace-docs team\`.`]) };
 }
 
-/** the mark of a place that was told and is forgotten, where a program begins anew and hears nothing at its start. No place has this mark, nor has being in none: so what holds now is told once more, and that it was taken out as well. Whoever was never told of a team has none, and hears of none */
-const ANEW = sigDigest('told to a program that began anew');
 
 module.exports = { told, NONE, ANEW };

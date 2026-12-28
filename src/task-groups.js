@@ -4036,16 +4036,18 @@ class TaskGroupManager {
     return { lead: key, was };
   }
   /** A CHAT WAS CLEARED: the window that showed `fromKey` goes on as `toKey` (主开发 r18288; what moves: team-record movedOn). In every living team that has the old one on its list the new one gets the place, in one
-   *  write; the old one stays as an ordinary member. A new one that is of another team by its own keeps to that, and is said → the group ids */
+   *  write; the old one stays as an ordinary member. A new one that is of another team by its own keeps to that, and is said. ONCE for the two of them, whoever asks again and when (each start of the hub does): what somebody
+   *  changed since stands. Taken out of the team by a person before a word was said to it, the new one stays out, and the place where it was → the group ids */
   placeMovesOn(fromKey, toKey, { log = (m) => console.log(m) } = {}) {
     this._refuseUnread('a place in a team that goes along with its window');
     const [from] = this._named([String(fromKey || '')]), [to] = this._named([String(toKey || '')]), ids = []; if (!from || !to || sameConversation(from, to)) return ids;
     for (const id of this.teamsWith(from)) {
-      const t = this._state.tasks[id], other = this.teamsWith(to).find((x) => x !== id); if (other) { log(`[tasks] ${id}: a cleared chat's place stays with the old conversation, for the new one is of the team ${other}`); continue; }
-      const back = t.sessions.some((k) => sameConversation(k, to)) ? null : leftWithout(t.left, [to], { by: 'person' }); if (back) { t.sessions = [...t.sessions, to]; this._setLeft(t, back); }
+      const t = this._state.tasks[id], other = this.teamsWith(to).find((x) => x !== id); if (((t.led && t.led.members) || []).some((m) => m && m.goneOn && sameConversation(m.key, from) && sameConversation(m.goneOn, to))) continue;
+      if (other) { log(`[tasks] ${id}: a cleared chat's place stays with the old conversation, for the new one is of the team ${other}`); continue; }
+      const back = t.sessions.some((k) => sameConversation(k, to)) ? null : leftWithout(t.left, [to], { by: 'agent' }); if (back && back.held.length) continue; if (back) { t.sessions = [...t.sessions, to]; this._setLeft(t, back); }
       t.led = TR.movedOn(t.led, from, to, Date.now()); t.updatedAt = Date.now(); ids.push(id);
     }
-    if (ids.length) { this._save(); this._notify(ids); }
+    if (ids.length) { this._save(); this._notify([...new Set(ids.flatMap((id) => this._withAbove(this._state.tasks[id])))]); }
     return ids;
   }
   /** is a team of 2.369.462 here still, whose record is to be made of what its key says (the migration below): its key is no waste before that */

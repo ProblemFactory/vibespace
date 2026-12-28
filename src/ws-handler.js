@@ -1651,7 +1651,7 @@ function registerWsHandler(wss, ctx) {
           break;
         }
 
-        // LIVE RESPONSE STYLE, and all else that a page sends: handleMessage, below
+        // the response style of a run, and all else that a page sends: handleMessage, below
       }
   }
   /** …AND A PRESS THAT NO PAGE SENDS (row B-5418: a member of a team, changed or stopped by whoever may). The gates of a page's press stand before it, and what a page would be told comes back as the answer

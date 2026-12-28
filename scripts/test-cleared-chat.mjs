@@ -3,7 +3,7 @@
 // The hub's half. Under the chat stand the real Task Group store, conversation ops and hook routes of scripts/lib/goes-on-world.mjs, the real reader of a chat's lines (src/server/stdout/claude-stream-json.js), the real list of its cards
 // (src/normalizers.js) and the real store of the line (src/server/cleared-line.js); the program's own lines are made here, none is started, and no file of anybody is read:
 //   ① a clear, step by step · ② the hook's call before the line, a program inside, the one that was left · ③ a plan accepted with a fresh start, in the middle of its turn · ④ what a person left the one before out of, while it is not on the disk ·
-//   ⑤ lines that come late · ⑥ a start of the hub, also behind a list that a page has drawn, and an attach that waits meanwhile · ⑦ the line, and what stands above it · ⑧ the same list drawn anew · ⑨ the store of the line · ⑩ a chat on a paired machine · ⑪ what its program waits for, in For you · ⑫ what others send to the one before · ⑬ its program dies, and is started again · ⑭ what still waits for the one before
+//   ⑤ lines that come late · ⑥ a start of the hub, also behind a list that a page has drawn, and an attach that waits meanwhile · ⑦ the line, and what stands above it · ⑧ the same list drawn anew · ⑨ the store of the line · ⑩ a chat on a paired machine · ⑪ what its program waits for, in For you · ⑫ what others send to the one before · ⑬ its program dies, and is started again · ⑭ what still waits for the one before · ⑮ its place in a team
 // The page's half: scripts/test-cleared-chat-page.mjs. The law of a terminal: scripts/test-window-goes-on.mjs. Beside a rule, a copy of the product without it, red for it.
 // Run: node scripts/test-cleared-chat.mjs
 import { scratch, anchored } from './scratch.mjs';   // FIRST (B-ba47): the re-home before any of this suite's code
@@ -55,9 +55,9 @@ const DOOR = 'src/ws-handler.js', doorOf = (active, { WSH = require('../' + DOOR
 const BEHIND = (tag) => cutOf(STAND, '{ ...before, late }', 'before', tag, ['if (late) chatOf(s).anew = true;', ''], ['if (late && W.nobodyOf(s)) drawnAnew(id, s);', '']);
 
 /** A chat in a window of one hub: started into two groups, its first conversation known. `feed`: a line of its program, through the hub's own reader · `late`: such lines count as late · `lists`: how often the pages were told of the list */
-async function chat(tag, { HUBS = SW, CLM = CL, STOREM = LINE, AR, outs = {}, win = {}, lines = true, dir = null, keeps = true } = {}) {
+async function chat(tag, { HUBS = SW, CLM = CL, STOREM = LINE, AR, outs = {}, win = {}, lines = true, dir = null, keeps = true, O = null } = {}) {
   const c = { lists: 0, late: false, types: new Set(['system', 'assistant', 'user', 'result', 'conversation_reset']) };
-  c.w = world(tag, { HUBS, AR, carries: true, outs: { broadcast: () => { c.lists++; }, cleared: (_id, s, x, before) => STOREM.told(s, x, before), drawsAnew: (id, s) => HR.drawAnew(s, id), ...outs } });
+  c.w = world(tag, { HUBS, AR, O, carries: true, outs: { broadcast: () => { c.lists++; }, cleared: (_id, s, x, before) => STOREM.told(s, x, before), drawsAnew: (id, s) => HR.drawAnew(s, id), ...outs } });
   HR.wire({ activeSessions: c.w.active, createSessionMessages: readerOf(), harnessOf, rebuildHistory: N.rebuildHistory, serverSetting: () => null, hosts: null });
   c.dir = dir || path.join(ROOT, tag, 'lines'); c.store = keeps ? STOREM.install({ dataDir: c.dir, writer: atOnce, log: stub }) : STOREM.install(null);
   const s = c.s = c.w.open('sess-1', { mode: 'chat', gave: STATED_THERE, ...win }); c.A = idOf(s);
@@ -559,6 +559,40 @@ console.log('— ⑭ WHAT STILL WAITS FOR THE ONE BEFORE');
   const f = await spoken('left-since'), fx = cid('x'), day = 86400000, ask = (id, ended = 0, live = f.w.active, backend = 'claude') => LINE.leftSince(`${backend}:${id}`, ended, live.values()); await f.feed(clear(f.A, fx));
   const left = [ask(f.A), ask(f.A, 5), ask(f.A, 0, new Map()), ask(f.A, 5, new Map())], not = [ask(f.A, Date.now() + day), ask(f.A, Date.now() + day, new Map()), ask(fx), ask(f.A, 0, f.w.active, 'codex'), LINE.leftSince('')], s5 = f.w.open('sess-5', { mode: 'chat' }); s5.claudeSessionId = s5.backendSessionId = f.A; const again5 = ask(f.A);
   ok(left.every((x) => x === 'cleared') && not.every((x) => x === null) && again5 === null, 'the conversation before a clear was left, also once its window is gone, and behind an end from before; not where an end came later, not the one that runs, no other program\'s, and not while it runs again in a window of its own', { left, not, again5 });
+}
+
+console.log('— ⑮ ITS PLACE IN A TEAM GOES ALONG');
+{
+  const OPSF = 'src/server/conversation-ops.js', GF = 'src/task-groups.js', TR = require('../src/team-record.js'), OPS = require('../' + OPSF), ACTS = require('../src/server/team-acts.js');
+  /** a chat that is of a team beside another one, `leads` it or not, and is spoken to. `at()`: who leads · who is on the list · whose window went on */
+  const inTeam = async (tag, { leads = true, ...o } = {}) => {
+    const c = await spoken(tag, o), tg = c.w.tg, B = 'claude:' + cid('mate'), A = 'claude:' + c.A, T = tg.createTeam({ title: 'The crew' }).id; tg.setTeamLead(T, leads ? A : B); tg.bind(T, leads ? B : A, { by: 'person' });
+    tg.writeLed(T, 'a trial', (l) => TR.withMember(l, A, { for: 'keeps the whole' }, 1)); OPS.provide({ teamActs: ACTS.create({ tasks: () => tg, verbs: {}, sessions: () => c.w.active, keyOf: (s) => (idOf(s) ? 'claude:' + idOf(s) : null) }) });   // (the real words of a place: src/team-told.js)
+    return Object.assign(c, { T, A2: A, B, at: () => { const l = tg.ledOf(T); return [l.lead, [...tg.get(T).sessions].sort(), l.members.filter((m) => m.goneOn).map((m) => [m.key, m.goneOn]), (l.members.find((m) => m.key === l.lead) || {}).for || null]; } });
+  };
+  const list = (...keys) => [...keys].sort();
+  const c = await inTeam('team'), X = cid('fresh'), KX = 'claude:' + X; await c.w.prompt('sess-1', c.A); await c.feed(clear(c.A, X)); const waits = c.at(); await c.w.start('sess-1', X, 'clear'); const first = await c.w.prompt('sess-1', X), second = await c.w.prompt('sess-1', X);
+  ok(same(waits, [c.A2, list(c.A2, c.B), [], 'keeps the whole']) && same(c.at(), [KX, list(c.A2, c.B, KX), [[c.A2, KX]], 'keeps the whole']), 'the lead\'s chat is cleared: with the first word the new conversation leads, and the old one stays as an ordinary member', { waits, now: c.at() });
+  ok(/You lead the team "The crew"/.test(first) && !first.includes('was put in the Task Group "The crew"') && !/The crew/.test(second), '…it hears so with that word, once, and nobody tells it that it is not of that team', { first: first.slice(0, 400), again: second.slice(0, 200) });
+  const m = await inTeam('team-member', { leads: false }), Y = cid('fresh'), KY = 'claude:' + Y; await m.feed(clear(m.A, Y)); await m.w.prompt('sess-1', Y); const its = m.w.tg.ledOf(m.T).members.find((r) => r.key === KY) || {};
+  ok(same(m.at().slice(0, 3), [m.B, list(m.A2, m.B, KY), [[m.A2, KY]]]) && its.for === 'keeps the whole', 'a member\'s chat the same: whoever leads leads on, and what it is here for goes along', { at: m.at(), its });
+  // …cleared twice before a word, and once more after one
+  const n = await inTeam('team-twice'), [N1, N2, N3] = [cid('n1'), cid('n2'), cid('n3')]; await n.feed(clear(n.A, N1), clear(N1, N2)); await n.w.prompt('sess-1', N2); const two = n.at(); await n.feed(clear(N2, N3)); await n.w.prompt('sess-1', N3);
+  ok(two[0] === 'claude:' + N2 && !two[1].includes('claude:' + N1) && n.at()[0] === 'claude:' + N3 && same(n.at()[2], [[n.A2, 'claude:' + N3], ['claude:' + N2, 'claude:' + N3]]), 'cleared twice before a word it goes to the one that is spoken to; cleared again, to the next', { two, now: n.at() });
+  // WHAT A PERSON DID STANDS: a start of the hub asks for every window again
+  const kept = async (tag, does, GM) => { const d = await inTeam(tag), x = cid('k'), K = 'claude:' + x; if (GM) Object.setPrototypeOf(d.w.tg, GM.prototype); await d.feed(clear(d.A, x)); await d.w.prompt('sess-1', x); does(d, K); const was = d.at(); hubAgain(d.w, 'sess-1'); d.w.ops.settleBirthGroups(); return [same(d.at(), was), was[0] === K, d.at()[1].includes(K)]; };
+  const BACK = (d) => d.w.tg.setTeamLead(d.T, d.A2), OUT = (d, K) => d.w.tg.unbind(d.T, K, { by: 'person' }), ONCE = 'if (((t.led && t.led.members) || []).some((m) => m && m.goneOn && sameConversation(m.key, from) && sameConversation(m.goneOn, to))) continue;', everyTime = cutOf(GF, ONCE, '', 'moved-each-time').TaskGroupManager;
+  const st = [await kept('team-back', BACK), await kept('team-out', OUT)], stR = [await kept('team-back-red', BACK, everyTime), await kept('team-out-red', OUT, everyTime)];
+  ok(same(st, [[true, false, true], [true, false, false]]) && stR[0][0] === false, 'the person gave the lead back to the old one, or took the new one out: a start of the hub changes neither (RED, moved at each ask: the lead goes over again)', { st, stR });
+  const early = async (tag, GM) => { const d = await inTeam(tag), x = cid('e'), K = 'claude:' + x; if (GM) Object.setPrototypeOf(d.w.tg, GM.prototype); await d.feed(clear(d.A, x)); d.w.tg.bind(d.T, K, { by: 'person' }); d.w.tg.unbind(d.T, K, { by: 'person' }); await d.w.prompt('sess-1', x); return [d.at()[0] === d.A2, d.at()[1].includes(K)]; };
+  const e1 = await early('team-early'), e2 = await early('team-early-red', cutOf(GF, "leftWithout(t.left, [to], { by: 'agent' }); if (back && back.held.length) continue;", "leftWithout(t.left, [to], { by: 'person' });", 'back-in-by-itself').TaskGroupManager);
+  ok(same(e1, [true, false]) && e2[1] === true, 'taken out by hand before its first word it stays out, and the place where it was (RED: the clear puts it back)', { e1, e2 });
+  // THE GROUPS CANNOT BE READ as the word is said: the place is owed, and goes along once they are read
+  const h = await inTeam('team-held'), Z = cid('h'), held = h.w.tg.unreadState; await h.feed(clear(h.A, Z)); h.w.tg.unreadState = () => ({ why: 'a trial' }); await h.w.prompt('sess-1', Z); const then = h.at()[0]; delete h.w.tg.unreadState; h.w.ops.settleBirthGroups();
+  ok(typeof held === 'function' && then === h.A2 && h.at()[0] === 'claude:' + Z, 'while the Task Groups cannot be read nothing moves, and it goes along at the next change of the list after that', { then, now: h.at()[0] });
+  // RED: nobody tells the store
+  const r = await inTeam('team-red', { O: cutOf(OPSF, "if (word === 'own') try { tasks.placeMovesOn(from, key); }", 'if (false) try { tasks.placeMovesOn(from, key); }', 'the-place-stays') }), Q = cid('r'); await r.feed(clear(r.A, Q)); await r.w.prompt('sess-1', Q);
+  ok(r.at()[0] === r.A2, 'RED (the place stays with the conversation): the team is led by one that no window shows', r.at()); OPS.provide({ teamActs: null });
 }
 LINE.install(null);
 report();

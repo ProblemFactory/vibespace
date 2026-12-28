@@ -402,7 +402,7 @@ console.log('§7 confirm, then mark (lane report-mark-on-ack): the census, the d
   ok(gateOf(rows.every((k) => c.kinds.includes(k))) && gateOf(c.kinds.every((k) => rows.includes(k))) && verdictOf(rows.every((k) => TC.RIDERS[k].mark && TC.RIDERS[k].lost)),
     `…every census row (${rows.length}: ${rows.join(', ')}) is staged somewhere and every staged kind has a row — what it marks and what a dropped injection lost`, { rows, staged: c.kinds });
   const unsorted = (R) => Object.keys(R).filter((k) => typeof R[k].stands !== 'boolean'), standing = rows.filter((k) => TC.RIDERS[k].stands);
-  ok(unsorted(TC.RIDERS).length === 0 && standing.join(' ') === 'task-full task-delta tools-intro manager-intro preamble', '…and every row says whether what it carries STANDS in a conversation once told, and so goes with its compaction (主开发 r18315: untell), or is news, told once', { standing, unsorted: unsorted(TC.RIDERS) });
+  ok(unsorted(TC.RIDERS).length === 0 && standing.join(' ') === 'task-full task-delta tools-intro manager-intro team-place preamble', '…and every row says whether what it carries STANDS in a conversation once told, and so goes with its compaction (主开发 r18315: untell), or is news, told once', { standing, unsorted: unsorted(TC.RIDERS) });
   ok(unsorted({ ...TC.RIDERS, 'new-rider': { mark: 'x', lost: 'y' } }).join() === 'new-rider', 'CONTROL a new kind that does not say which: named');
   // CONTROLS: a new rider written the old way, and a staged kind with no row, are both caught
   const planted = { ...regions, 'prompt-context': regions['prompt-context'].replace('const parts = [];', 'const parts = []; s._newRiderSeen = true;') };
