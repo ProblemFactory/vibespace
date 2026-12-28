@@ -8,7 +8,8 @@
 //   ③ the screen a key was pressed on: replaced a moment ago it goes in, replaced long ago it does not; who looked away and looks again
 //   ④ the wrapper itself stands still (its machine slept): a plan whose words came meanwhile is done, a key on the old screen is not
 //     pressed, nor is a plan's because a call has ended meanwhile, nor either where it stands still in the middle of a look at its terminal (first try of a
-//     hosted run, 12-28: a key of the screen of before went in); a call and the end of the one before it keep their order
+//     hosted run, 12-28: a key of the screen of before went in), nor between two pieces of what was printed meanwhile, nor where every look is old before
+//     it is over; a hub that reads nothing makes no old screen young; a call and the end of the one before it keep their order
 //   ⑤ its journal taken away while it runs, or not to be written for a while; a big frame whose file is not there
 //   ⑥ RED: a wrapper whose clock alone ends the time of a step
 import fs from 'node:fs';
@@ -30,6 +31,8 @@ const DO = {
   h: () => { flood = true; const go = () => { if (!flood) return; process.stdout.write(SLOW); setImmediate(go); }; go(); },
   m: async () => { for (let i = 0; i < 30; i++) await noted({ i: ++made, text: 'x'.repeat(200 * 1024) }); say('made ' + made); },
   g: () => { const t = setInterval(() => { if (!fs.existsSync('go')) return; clearInterval(t); say('printed'); fs.writeFileSync('went', ''); }, 10); }, o: () => call('Ask', {}),   // it prints when it is told to by a file, whatever its terminal does
+  b: () => { const t = setInterval(() => { if (!fs.existsSync('go')) return; clearInterval(t); say(('y'.repeat(230) + '\\r\\n').repeat(120) + 'other'); fs.writeFileSync('went', ''); }, 10); }, z: () => {}, x: () => { say('bye'); process.exit(0); },   // …nearly thirty thousand letters, which no terminal gives in one piece
+  n: async () => { for (let i = 0; i < 30; i++) await noted({ i: ++made, text: 'x'.repeat(200 * 1024) }); },   // as m, and not a letter of it on the screen
   c: async () => { await Promise.all([noted({}), noted({})]); const q = call('Ask', {}); setTimeout(() => { q.destroy(); call('Last', {}); }, 1500); },
 };
 process.stdin.on('data', (d) => { for (const c of String(d)) if (DO[c]) DO[c](); }); say('ready');
@@ -50,8 +53,8 @@ const slept = async (a) => { const p = a.t.session.play(waits('printed', ['p'], 
 
 /** the program prints while the wrapper stands still in the middle of a look (behind the look, before it is noted), `ms` long. Nothing here goes by a clock but that: files say who goes on when */
 const within = async (a, ms) => { const { PROJ, t: { journal } } = a, is = (f) => fs.existsSync(f); await a.until(() => is(`${journal}.caught.in`), 'it stands still'); fs.writeFileSync(path.join(PROJ, 'go'), ''); await a.until(() => is(path.join(PROJ, 'went')), 'the program has printed'); await a.sleep(ms); };
-const holds = (a, when) => fs.writeFileSync(`${a.t.journal}.caught`, when), letsGo = (a) => fs.unlinkSync(`${a.t.journal}.caught`);
-const armed = async (a) => { const old = a.t.shown().rev; a.write('g'); await a.until(() => a.lines('pressed').length === 1, 'it is pressed'); return old; };
+const slow = (a, on) => (on ? fs.writeFileSync(`${a.t.journal}.slow`, '') : fs.unlinkSync(`${a.t.journal}.slow`)), holds = (a, when) => fs.writeFileSync(`${a.t.journal}.caught`, when), letsGo = (a) => fs.unlinkSync(`${a.t.journal}.caught`);
+const armed = async (a, by = 'g') => { const old = a.t.shown().rev; a.write(by); await a.until(() => a.lines('pressed').length === 1, 'it is pressed'); return old; };
 const LATER = {
   /** …while nobody asks anything; then the key comes */
   key: async (a) => { const old = await armed(a); holds(a, 'any'); await within(a, 3200); const p = a.key('l', old); await a.sleep(50); letsGo(a); a.k = await p; },
@@ -59,18 +62,26 @@ const LATER = {
   own: async (a) => { const old = await armed(a); holds(a, 'asked'); const p = a.key('l', old); await within(a, 3200); letsGo(a); a.k = await p; },
   /** …in the look of a plan, behind the end of the call it waited for */
   plan: async (a) => { await armed(a); a.write('o'); await a.until(() => a.came('Ask').length, 'its call'); const p = a.t.session.play([{ stands: [], write: [], then: [{ calls: 0 }], ms: 60000 }, { stands: [{ row: { end: 1 }, is: 'ready' }], write: ['l'], then: [{ row: { end: 1 }, is: 'line 1' }], ms: 300 }]); await a.until(() => a.lines('play').length, 'it plays'); holds(a, 'plays'); a.came('Ask')[0].letGo(); await within(a, 400); letsGo(a); a.r = await p; },
+  /** …the same, and what it printed comes in many pieces, its question in the last one */
+  pieces: async (a) => { await armed(a, 'b'); a.write('o'); await a.until(() => a.came('Ask').length, 'its call'); const p = a.t.session.play([{ stands: [], write: [], then: [{ calls: 0 }], ms: 60000 }, { stands: [{ nowhere: 'other', how: 'is' }], write: ['l'], then: [{ row: { end: 1 }, begins: 'line' }], ms: 300 }]); await a.until(() => a.lines('play').length, 'it plays'); holds(a, 'plays'); a.came('Ask')[0].letGo(); await within(a, 400); letsGo(a); a.r = await p; },
+  /** …while the hub reads nothing and much waits for it: the change of the screen is not told, and the key comes a while behind the standstill */
+  untold: async (a) => { const old = a.t.shown().rev, answer = () => a.t.told.find((o) => o.id === 'k9' && ['pressed', 'refused'].includes(o.type)); a.t.still(true); a.t.raw(`\n${J({ type: 'keys', id: 'm1', bytes: 'gn' })}\n`); for (const end = Date.now() + 15000; Date.now() < end && !wrote(a.t.journal, 30);) await a.sleep(50); holds(a, 'any'); await within(a, 3200); letsGo(a); await a.sleep(300); a.t.raw(`\n${J({ type: 'keys', id: 'k9', bytes: 'l', seen: old })}\n`); await a.sleep(200); a.t.still(false); await a.until(answer, 'the answer'); a.k = answer(); },
+  /** every look takes longer than a look may be old (a machine that has no time for it): a key, then a plan; then it has time again */
+  slow: async (a) => { slow(a, true); a.k = await a.key('z', a.t.shown().rev); a.r = await a.t.session.play(waits('line 1', ['l'], 60000)); slow(a, false); await a.t.session.settled(); a.k2 = await a.key('l', a.t.shown().rev); await a.until(() => a.has(/^line \d$/), 'its row'); },
 };
 /** a hub that waits long for its wrapper: what ends a plan here is the wrapper */
 const patient = { hub: (o) => HUB.create({ ...o, keysMs: 20000 }) };
-const SRC = path.join(path.dirname(WRAPPER), '..', '..', 'src'), place = (w, name) => anchored(w, `require('${name}')`, `require(${J(require.resolve(name))})`, `where ${name} stands`), hasty = path.join(ROOT, 'hasty-wrapper.js'); let code = fs.readFileSync(WRAPPER, 'utf8');
+const STALE = 'if (stale() && !W.failed(playing, view(), held.size, readTo)) {', SRC = path.join(path.dirname(WRAPPER), '..', '..', 'src'), place = (w, name) => anchored(w, `require('${name}')`, `require(${J(require.resolve(name))})`, `where ${name} stands`), hasty = path.join(ROOT, 'hasty-wrapper.js'); let code = fs.readFileSync(WRAPPER, 'utf8');
 code = anchored(code, "const SRC = path.join(__dirname, '..', '..', 'src')", `const SRC = ${J(SRC)}`, 'its folder'); code = anchored(code, 'v = W.look(p, view(), held.size, now(), readTo);', 'v = W.look(p, view(), held.size, now());', 'the clock alone');
-code = anchored(code, '  playTimer = setTimeout(() => afterLook(() => {', '  playTimer = setTimeout(() => ((f) => f())(() => {', 'nothing is read first'); code = anchored(code, 'else if (playing && stale() && !W.failed(playing, view(), held.size, readTo) && again++ < 10)', 'else if (false)', 'nor again'); fs.writeFileSync(hasty, place(place(code, 'node-pty'), '@xterm/headless'));
+code = anchored(code, 'playTimer = setTimeout(() => afterLook(play), ms);', 'playTimer = setTimeout(play, ms);', 'nothing is read first'); code = anchored(code, STALE, 'if (false) {', 'nor again'); fs.writeFileSync(hasty, place(place(code, 'node-pty'), '@xterm/headless'));
 /** a copy of the wrapper that can be held in the middle of a look, where its suite says so; `edits` = one rule taken away */
 const caught = (name, ...edits) => {
-  const file = path.join(ROOT, `${name}-wrapper.js`), look = 'setImmediate(() => setImmediate(() => { if (!unread) readTo'; let w = anchored(fs.readFileSync(WRAPPER, 'utf8'), "const SRC = path.join(__dirname, '..', '..', 'src')", `const SRC = ${J(SRC)}`, 'its folder');
-  w = anchored(w, look, look.replace('{ if', "{ const f = `${journalFile}.caught`; let when = ''; try { when = fs.readFileSync(f, 'utf8'); } catch { } if (when && !fs.existsSync(`${f}.in`) && (when === 'any' || (when === 'asked' ? inbox.length : then !== serve && playing && !held.size))) { fs.writeFileSync(`${f}.in`, ''); while (fs.existsSync(f)) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10); } if"), 'held in a look');
+  const file = path.join(ROOT, `${name}-wrapper.js`), look = 'setImmediate(() => { if (unread || reads !== had) over(false);'; let w = anchored(fs.readFileSync(WRAPPER, 'utf8'), "const SRC = path.join(__dirname, '..', '..', 'src')", `const SRC = ${J(SRC)}`, 'its folder');
+  w = anchored(w, look, look.replace('{ if', "{ const f = `${journalFile}.caught`, wait = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); if (fs.existsSync(`${journalFile}.slow`)) wait(300); let when = ''; try { when = fs.readFileSync(f, 'utf8'); } catch { } if (when && !fs.existsSync(`${f}.in`) && (when === 'any' || (when === 'asked' ? inbox.length && asked >= inbox[0].at : playing && !held.size))) { fs.writeFileSync(`${f}.in`, ''); while (fs.existsSync(f)) wait(10); } if"), 'held in a look');
   for (const [from, to, why] of edits) w = anchored(w, from, to, why); fs.writeFileSync(file, place(place(w, 'node-pty'), '@xterm/headless')); return { ...patient, wrapper: file };
 };
+/** a machine with little time: a piece is on the screen before the next one is asked for · fewer looks before it is said that there is no time for one */
+const LITTLE = ['try { term.write(bytes, read); }', 'try { term.write(bytes, read); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 3); }', 'one piece after the other'], FEWER = [['READ_MS = 1000,', 'READ_MS = 300,', 'a shorter second'], ['again++ < 10', 'again++ < 3', 'three looks']];
 
 console.log('① to ⑥ side by side');
 await Promise.all([
@@ -79,7 +90,8 @@ await Promise.all([
     ok(r.state === 'stopped' && ['unread', 'then'].includes(r.why) && k.type === 'pressed', `a row every millisecond: a plan whose words never come ends in its time (${r.why}), and a key goes in`, [r.state, r.why, k]);
   }, patient),
   world('flood', async (a) => {
-    a.write('f'); await a.until(() => a.t.shown().rows.some((x) => /^flood \d/.test(x)), 'its first rows'); const was = a.t.shown().rev; await a.until(() => a.t.shown().rev > was + 3, 'more of them'); ok(a.t.shown().rev > was + 3, 'the screen of a flood is seen while it runs', [was, a.t.shown().rev]); const r = await a.t.session.play(waits('never', [], 300)), k = await a.key('s'); await a.until(() => a.has(/^stopped$/), 'it stops');
+    a.write('f'); await a.until(() => a.t.shown().rows.some((x) => /^flood \d/.test(x)), 'its first rows'); const was = a.t.shown().rev; await a.until(() => a.t.shown().rev > was + 3, 'more of them'); ok(a.t.shown().rev > was + 3, 'the screen of a flood is seen while it runs', [was, a.t.shown().rev]); const r = await a.t.session.play(waits('never', [], 300)), in4 = (q) => a.lines('pressed').some((o) => o.id === q), t0 = performance.now(); for (const q of ['q1', 'q2', 'q3', 'q4']) a.t.raw(`\n${J({ type: 'keys', id: q, bytes: 'z' })}\n`); await a.until(() => in4('q1'), 'the first of four keys'); const t1 = performance.now(); await a.until(() => in4('q4'), 'the last'); const t4 = performance.now(), k = await a.key('s'); await a.until(() => a.has(/^stopped$/), 'it stops');
+    ok(t4 - t1 < t1 - t0, 'four keys that came together wait together, not one behind the other', [t1 - t0, t4 - t1].map(Math.round));
     ok(r.state === 'stopped' && ['unread', 'then'].includes(r.why) && k.type === 'pressed', `megabytes without a pause: the plan ends (${r.why}), and a key goes in`, [r.state, r.why, k]); await a.until(() => a.t.session.keys('l').then((x) => x.type === 'pressed'), 'a key'); await a.until(() => a.has(/^line \d+$/), 'it goes on'); ok(a.has(/^line \d+$/), 'and behind it everything is as before');
   }, patient),
   world('unwatched', async (a) => {
@@ -136,7 +148,14 @@ await Promise.all([
   world('caught-plan', async (a) => { await LATER.plan(a); ok(a.r.state === 'stopped' && a.r.why === 'stands' && a.r.wrote === 0, 'and in the look of a plan: it looks again, one row differs, nothing is pressed', a.r); }, caught('caught-plan')),
   world('red-caught', async (a) => { await LATER.key(a); ok(a.k.type === 'pressed', 'RED: a look noted by the clock at its end: the screen of before was there «a moment ago», and its key goes in', a.k); }, caught('red-caught', ['readTo = Math.max(readTo, asked)', 'readTo = now()', 'the clock at the end of a look'])),
   world('red-own', async (a) => { await LATER.own(a); ok(a.k.type === 'pressed', 'RED: an old look is as good as a new one: the key goes in on a screen nobody has looked at', a.k); }, caught('red-own', ['readTo < at || stale()', 'readTo < at', 'an old look for a key'])),
-  world('red-plan', async (a) => { await LATER.plan(a); ok(a.r.wrote === 1, 'RED: …and the plan presses on it', a.r); }, caught('red-plan', ['else if (playing && stale() && !W.failed(playing, view(), held.size, readTo) && again++ < 10)', 'else if (false)', 'an old look for a plan'])),
+  world('red-plan', async (a) => { await LATER.plan(a); ok(a.r.wrote === 1, 'RED: …and the plan presses on it', a.r); }, caught('red-plan', [STALE, 'if (false) {', 'an old look for a plan'])),
+  world('pieces', async (a) => { await LATER.pieces(a); ok(a.r.state === 'stopped' && a.r.why === 'stands' && a.r.step === 2 && a.r.wrote === 0, 'what it printed meanwhile comes in many pieces: the plan judges nothing before the last one is read', a.r); }, caught('pieces', LITTLE)),
+  world('red-pieces', async (a) => { await LATER.pieces(a); ok(a.r.wrote === 1, 'RED: all that was read is all there is: the plan presses between two pieces', a.r); }, caught('red-pieces', LITTLE, ['shownTo = before; lookForMarks();', 'shownTo = readTo = Math.max(readTo, before); clear = true; lookForMarks(); if (playing) play();', 'a look by what was read'])),
+  world('untold', async (a) => { await LATER.untold(a); ok(a.k.code === 'old-screen', 'the hub reads nothing, so it has not heard that the screen was replaced long ago: a key of that screen does not go in', a.k); }, caught('untold')),
+  world('red-untold', async (a) => { await LATER.untold(a); ok(a.k.type === 'pressed', 'RED: the age of a change counted from when it was first held back: the key goes in', a.k); }, caught('red-untold', ['(!changing || now() - stoodTo < OLD_MS || (!unread && !W.changeOf(told, { rev: told.rev + 1, ...view() })))', '!(owed && now() - owed > OLD_MS)', 'counted from when it was held back'])),
+  world('slow', async (a) => { await LATER.slow(a); ok(a.k.code === 'old-screen' && a.r.state === 'stopped' && a.r.why === 'unread' && a.r.wrote === 0 && a.k2.type === 'pressed', 'every look is old before it is over: neither a key nor a plan goes in, each is told so; and once there is time again a key does', [a.k, a.r, a.k2]); }, caught('slow', ...FEWER)),
+  world('red-slow', async (a) => { await LATER.slow(a); ok(a.k.type === 'pressed' && a.r.wrote === 1, 'RED: after some old looks it presses all the same', [a.k, a.r]); }, caught('red-slow', ...FEWER, ["if (ask.type === 'keys' && clear) {", 'if (false) {', 'a key goes in after its second'], ["if (again++ < 3) lookIn(0); else breakOff('unread'); return; }", 'if (again++ < 3) { lookIn(0); return; } }', 'after so many an old look is good enough'])),
+  world('bye', async (a) => { const r = await a.t.session.play(waits('bye', ['x'], 3000)); ok(r.state === 'done' && r.wrote === 1, 'a plan that ends its program: its last words are judged before it is said that it ended', r); }, patient),
   world('red', async (a) => { await slept(a); ok(a.r.state === 'stopped' && a.r.why === 'then', 'RED: a wrapper whose clock alone ends the time stops the plan whose words are there', a.r); }, { wrapper: hasty }),
 ]);
 console.log(`  (${Date.now() - T0} ms)`);

@@ -33,8 +33,11 @@ let marks = Array.isArray(START.marks) ? START.marks.filter((m) => plain(m) && t
 const MB = 1024 * 1024, HOLD_MAX = 24 * 3600e3, BODY_MAX = 8 * MB, FIELD_MAX = 256 * 1024, LINE_MAX = 8 * MB, RING_LINES = 4000, RING_BYTES = 8 * MB, DRAW_MS = 40, STOOD_ROWS = 40;
 const OLD_MS = 3000;            // a key pressed on a screen that was replaced longer ago than this is not pressed
 const STALE_MS = 250;           // nothing is pressed on a look at the terminal that is older than this: it is looked at again first
-const READ_MS = 1000, FLOOD_MS = 3000;   // a program that prints without end: so long does a frame wait for its words to be read · so long over its time does a plan
+const QUIET_MS = 5;             // a terminal gives some 4 KB at a time, and the next piece a moment later: a look that finds nothing right behind a piece has seen no end
+const READ_MS = 1000, FLOOD_MS = 3000;   // a program that prints without end: so long does a frame wait for its words to be read · so long over its time does a plan; both in time this one ran (`run`)
 const now = () => performance.now();   // a clock nobody sets, and which stands while the machine sleeps
+/** the time this program ran. More than 100 ms between two calls count as 100: the clock goes on while it stands still, and says nothing of what was read */
+let ran = 0, ranAt = now(); const run = () => { const t = now(); ran += Math.min(t - ranAt, 100); ranAt = t; return ran; };
 /** where an error happened, never what it says: its words may quote a screen or a call */
 const whereOf = (e) => `${(e && (e.code || e.name)) || 'an error'} ${String((e && e.stack) || '').split('\n').filter((l) => /^\s+at /.test(l)).slice(0, 3).map((l) => l.trim()).join(' ')}`;
 
@@ -95,7 +98,10 @@ const pty = require('node-pty'), { Terminal } = require('@xterm/headless');
 const term = new Terminal({ cols: W.COLS, rows: W.ROWS, scrollback: 0, allowProposedApi: true });
 term.unicode.register(W.WIDTHS); term.unicode.activeVersion = W.WIDTHS.version;
 let child = null, ended = false, unread = 0, waiting = 0, paused = false, dirty = true, printed = 0, given = 0, cached = null, told = { rev: 0, rows: [], cursor: { x: 0, y: 0 }, paste: false }, drawTimer = null, owed = 0, listening = false, replaced = [], tick = null;
-let readTo = 0, came = 0, flood = 0, changing = false, stoodTo = 0;   // what the program had printed by `readTo` is on the screen: never said later than it is known (`afterLook`) · its last bytes came then · since then something of it was always unread · it prints since the last screen that was told, which stood whole until `stoodTo`
+/** `clear`: the last look found nothing more, and nothing came since: a plan is judged by no other screen · `readTo`: what the program had printed by then is on the screen, by such a look (`afterLook`) · `shownTo`: what was READ by then is on it, more may lie there:
+ *  how old a screen is, and no more · `came`, `reads`: when its last piece came, and how many did · `vain`: every look since then (`run`) found more to read, null: the last one did not · `changing`: it prints since the
+ *  last screen that was told, which stood whole until `stoodTo` */
+let clear = false, readTo = 0, shownTo = 0, came = 0, reads = 0, vain = null, changing = false, stoodTo = 0;
 /** → did the terminal take them. A program reads an Esc and a key right behind it as ONE key: what follows waits its time (`apart`) */
 let apartTo = 0; const apart = () => Math.max(0, Math.ceil(apartTo - now()));
 const press = (bytes) => { if (!child || ended) return false; try { child.write(bytes); given += Buffer.byteLength(bytes); if (APART && bytes.endsWith(APART.after)) apartTo = now() + APART.ms; return true; } catch (e) { log(`a write failed: ${e.code || e.name}`); return false; } };
@@ -133,39 +139,42 @@ function snapshot() {
 }
 /** nobody looks any more */
 function noLook() { listening = false; wantsSnapshot = false; owed = 0; replaced = []; clearInterval(tick); tick = null; clearTimeout(drawTimer); drawTimer = null; }
-/** was the screen `rev` the one that stood here a moment ago? No number: nobody asks */
-const standsStill = (rev) => rev === undefined || (listening && !(owed && now() - owed > OLD_MS) && (rev === told.rev || replaced.some((r) => r.rev === rev && now() - r.at < OLD_MS)));
+/** was the screen `rev` the one that stood here a moment ago? No number: nobody asks. A change that is not told yet (the hub does not read) makes the last one told as old as one that was replaced */
+const standsStill = (rev) => rev === undefined || (listening && ((rev === told.rev && (!changing || now() - stoodTo < OLD_MS || (!unread && !W.changeOf(told, { rev: told.rev + 1, ...view() })))) || replaced.some((r) => r.rev === rev && now() - r.at < OLD_MS)));
 function onBytes(bytes) {
-  const before = came; came = now(); if (!changing) { changing = true; stoodTo = readTo; } if (!unread++) flood = came; waiting += bytes.length; for (const x of bytes) if (x !== 13) printed++;
+  const before = came; came = now(); run(); reads++; unread++; clear = false; if (!changing) { changing = true; stoodTo = Math.max(readTo, shownTo); } waiting += bytes.length; for (const x of bytes) if (x !== 13) printed++;
   if ((waiting > MB || (owed && now() - owed > READ_MS)) && !paused) { paused = true; child.pause(); }   // a program that prints faster than its screen is drawn waits, as at every terminal
-  const read = () => { unread--; waiting -= bytes.length; dirty = true; if (paused && (owed ? !unread : waiting < 65536)) { paused = false; child.resume(); } if (unread) return; readTo = Math.max(readTo, before); lookForMarks(); if (playing) play(); if (listening) { if (owed) draw(); else drawTimer ||= setTimeout(draw, DRAW_MS); } if (wantsSnapshot) { wantsSnapshot = false; snapshot(); } if (listening || inbox.length) round(); };
+  const read = () => { unread--; waiting -= bytes.length; dirty = true; if (paused && (owed ? !unread : waiting < 65536)) { paused = false; child.resume(); } if (unread) return; shownTo = before; lookForMarks(); if (listening) { if (owed) draw(); else drawTimer ||= setTimeout(draw, DRAW_MS); } if (wantsSnapshot) { wantsSnapshot = false; snapshot(); } round(); };   // (that all of it is read is no word that nothing more lies there: a terminal gives some 4 KB at a time)
   try { term.write(bytes, read); } catch (e) { log(`the screen did not take ${bytes.length} bytes: ${whereOf(e)}`); read(); }
 }
 
 /** `then` runs behind one whole look at the terminal, from this turn of the loop into the next but one. Where it had nothing to say, its screen is the one of the moment this was
  *  ASKED, not of the moment it is over: this program may stand still anywhere, for seconds under load, and what is printed meanwhile lies there unread */
-const afterLook = (then) => { const asked = now(); setImmediate(() => setImmediate(() => { if (!unread) readTo = Math.max(readTo, asked); then(); })); };
-const round = () => afterLook(serve);
+const afterLook = (then) => {
+  const asked = now(), over = (whole) => { if (whole) { clear = true; readTo = Math.max(readTo, asked); vain = null; } else vain ??= run(); then(); };
+  const look = (had) => setImmediate(() => { had ??= reads; setImmediate(() => { if (unread || reads !== had) over(false); else if (now() - came < QUIET_MS) setTimeout(look, QUIET_MS, had); else over(true); }); }); look();
+};
+/** one look for all who wait for one; what came while it was under way asks for the next */
+let looking = false, anew = false; const round = () => { if (looking) { anew = true; return; } looking = true; anew = false; afterLook(() => { looking = false; if (anew) round(); if (playing) play(); serve(); }); };
 const stale = () => now() - readTo > STALE_MS;
 
 // ── plans and keys ──
 let playing = null, playTimer = null, wantsSnapshot = false, again = 0;
-/** the plan is looked at again in `ms`, behind what the program has printed by then. Of one that prints without end nobody can say what stands: its plan stops, a while over its time */
-function lookIn(ms) {
-  playTimer = setTimeout(() => afterLook(() => {
-    if (unread && playing && now() - flood > FLOOD_MS && W.overdue(playing, now() - FLOOD_MS)) { const p = playing; playing = null; clearTimeout(playTimer); tell({ type: 'play', id: p.id, state: 'stopped', step: p.k + 1, why: 'unread', wrote: p.wrote }); log(`plan ${p.id}: stopped at step ${p.k + 1} (unread), ${p.wrote} writes`); return; }
-    play();
-  }), ms);
-}
+/** the plan is looked at again in `ms`, behind what the program has printed by then */
+const lookIn = (ms) => { clearTimeout(playTimer); playTimer = setTimeout(() => afterLook(play), ms); };
+/** the plan ends where it is, by no row that differs: nobody can say what stands (`unread`), or there is no program any more that takes a key (`ended`, `not-written`) */
+function breakOff(why) { const p = playing; playing = null; clearTimeout(playTimer); tell({ type: 'play', id: p.id, state: 'stopped', step: p.k + 1, why, wrote: p.wrote }); log(`plan ${p.id}: stopped at step ${p.k + 1} (${why}), ${p.wrote} writes`); }
 /** a call came, or ended: the plan is looked at again, but behind what the program has printed by then (after a standstill of this one both lie there) */
-const lookSoon = () => { if (playing) { clearTimeout(playTimer); lookIn(0); } };
-/** a look at the plan, at every new screen and when a time is over */
+const lookSoon = () => { if (playing) lookIn(0); };
+/** a look at the plan, at every new screen and when a time is over. Of a program that prints without end nobody can say what stands: its plan stops, a while over its time; so does one whose looks are all old before they are over */
 function play() {
-  clearTimeout(playTimer); playTimer = null; if (playing && unread) lookIn(READ_MS); else if (playing && stale() && !W.failed(playing, view(), held.size, readTo) && again++ < 10) { lookIn(0); return; }
+  clearTimeout(playTimer); playTimer = null; if (!playing) return;
+  if (!clear) { if (vain !== null && run() - vain > FLOOD_MS && W.overdue(playing, now() - FLOOD_MS)) breakOff('unread'); else { again = 0; lookIn(READ_MS); } return; }
+  if (stale() && !W.failed(playing, view(), held.size, readTo)) { if (again++ < 10) lookIn(0); else breakOff('unread'); return; }
   again = 0;
-  while (playing && !unread) {
+  while (playing) {
     const p = playing, v = W.look(p, view(), held.size, now(), readTo);
-    if (v.write !== undefined) { press(v.write); if (apart()) { p.due = Math.max(p.due, now() + apart()); } continue; }
+    if (v.write !== undefined) { if (!press(v.write)) { p.wrote--; breakOff(ended ? 'ended' : 'not-written'); return; } if (apart()) { p.due = Math.max(p.due, now() + apart()); } continue; }
     if (v.wait !== undefined) { lookIn(v.wait); return; }
     playing = null; const { end, ...more } = v, s = view(), last = Math.max(s.rows.length - 1, s.cursor.y), from = Math.max(0, last - STOOD_ROWS + 1);
     tell({ type: 'play', id: p.id, state: end, ...more, ...(end === 'stopped' ? { stood: { from, rows: s.rows.slice(from, last + 1), cursor: s.cursor, ...(v.y < from ? { row: s.rows[v.y] } : {}) } } : {}) });
@@ -216,7 +225,7 @@ const HANDS = {
   hello(o) { noLook(); tell({ type: 'now', id: o.id, n, first: gone + 1, facts: facts(), held: heldNow(), playing: playing ? playing.id : null }); },   // `first` = from this number on nothing is missing
   snapshot() { if (unread) wantsSnapshot = true; else snapshot(); },
   away: noLook,
-  play(o) { if (busy(o) !== false) return; playing = W.begin(o.id, o.steps, now()); tell({ type: 'play', id: o.id, state: 'begun', steps: o.steps.length }); play(); },
+  play(o) { if (busy(o) !== false) return; playing = W.begin(o.id, o.steps, now()); again = 0; tell({ type: 'play', id: o.id, state: 'begun', steps: o.steps.length }); play(); },
   halt(o) { if (!playing || playing.id !== o.id) return refused(o, 'not-playing', 'this plan is not playing'); const p = playing; playing = null; clearTimeout(playTimer); return tell({ type: 'play', id: p.id, state: 'halted', step: p.k + 1, wrote: p.wrote }); },
   keys(o) { if (busy(o) !== false) return undefined; if (listening && !owed) draw(true); if (!standsStill(o.seen)) return refused(o, 'old-screen', 'the screen these keys were pressed on is gone'); if (!press(o.bytes)) return refused(o, 'not-written', 'the terminal did not take them'); return tell({ type: 'pressed', id: o.id, by: 'person', count: o.bytes.length }); },
   answer(o) { if (!endCall(o.call, 'answer', o.body)) refused(o, 'not-held', `the call ${o.call} is not held`); },
@@ -231,16 +240,19 @@ const HANDS = {
 };
 const refused = (o, code, why) => tell({ type: 'refused', ...(o.id ? { id: o.id } : {}), ...(o.call ? { call: o.call } : {}), asked: o.type, code, why });
 const inbox = [], LOOKS = new Set(['keys', 'play', 'snapshot']); let serveTimer = null, serveAt = Infinity;   // the hub's frames, each with the moment it came · those that look at the screen
-function hear(l, first = false) { const r = W.readAsk(l); if (r.refused) { log(`a frame is refused: ${r.refused.code}`); tell({ type: 'refused', ...r.refused }); return; } const at = now(), o = { ask: r.ask, at, ran: 0, last: at }; if (first) inbox.unshift(o); else inbox.push(o); serve(); }
+function hear(l, first = false) { const r = W.readAsk(l); if (r.refused) { log(`a frame is refused: ${r.refused.code}`); tell({ type: 'refused', ...r.refused }); return; } const o = { ask: r.ask, at: now(), from: run() }; if (first) inbox.unshift(o); else inbox.push(o); serve(); }
 /** in their order. One that looks at the screen waits until what the program had printed when it came is read: after a standstill of this program
  *  both lie there, and a key must meet the screen that stands, not the one before. For a program that prints without end it waits a second
- *  in which this one runs (`ran`): the clock goes on while it stands still, and says nothing of what was read */
+ *  in which this one runs (`run`), and is judged by the age of its screen; where nothing is printed and every look is old before it is over, no key goes in */
 const wake = (ms) => { const at = now() + ms; if (serveTimer && serveAt <= at) return; clearTimeout(serveTimer); serveAt = at; serveTimer = setTimeout(() => { serveTimer = null; serveAt = Infinity; serve(); }, ms); };   // the nearest of what they wait for
 function serve() {
   while (inbox.length) {
     const o = inbox[0], { ask, at } = o;
     if ((ask.type === 'keys' || ask.type === 'play') && apart()) { wake(apart()); return; }   // behind an Esc: they and all that follows them, in their order
-    if (LOOKS.has(ask.type) && (unread || readTo < at || stale())) { const t = now(); o.ran += Math.min(t - o.last, 100); o.last = t; if (o.ran < READ_MS) { if (!unread) round(); wake(50); return; } }
+    if (LOOKS.has(ask.type) && (!clear || readTo < at || stale())) {
+      if (run() - o.from < READ_MS) { if (!unread) round(); wake(50); return; }
+      if (ask.type === 'keys' && clear) { inbox.shift(); refused(ask, 'old-screen', 'nobody could look at the screen in time'); continue; }
+    }
     inbox.shift(); HANDS[ask.type](ask);
   }
 }
@@ -262,7 +274,7 @@ function onChildEnd({ exitCode, signal }) {
   Object.assign(meta, { childExitCode: exitCode ?? null, childExitSignal: name });
   const finish = () => {   // what it printed last is read before it is said that it ended
     if (unread && now() < end) return setTimeout(finish, 5);
-    if (playing) { const p = playing; playing = null; clearTimeout(playTimer); tell({ type: 'play', id: p.id, state: 'stopped', step: p.k + 1, why: 'ended', wrote: p.wrote }); }
+    if (playing) { clear = true; readTo = now(); play(); } if (playing) breakOff('ended');   // (nothing comes any more: its last words may be the plan's)
     for (const id of [...held.keys()]) endCall(id, 'program');
     draw(true); tell({ type: 'exit', code: exitCode ?? null, signal: name }); flush(); log(`the program ended: code ${exitCode} signal ${name}`);
     return leave(exitCode || 0, {}, 1000);
