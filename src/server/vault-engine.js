@@ -180,6 +180,7 @@ function create({ dataDir, signInPassword = () => false, bcast = () => {}, log =
       if (v && V.recordShapeOk(v)) { record = v; recordBad = null; }
       else if (f && f.setAside) { record = null; recordBad = 'not-a-record'; }   // torn bytes met on the re-read: damaged, never «not set up»
       else { record = null; recordBad = null; }   // the file is gone (ENOENT twice): as a start that finds no record
+      if (setUp()) forget();
       announce();
       if (record) track(refreshKept());   // 主开发 r5497 (3): a record lifted from its hold — the kept files' line is said now, not at the next start (a listing only: nothing is shredded)
     },
@@ -483,11 +484,23 @@ function create({ dataDir, signInPassword = () => false, bcast = () => {}, log =
     else if (r && r.code === KF.VAULT_LOCKED) blocked(VB.HUB, storeVerb(name));   // lane vault-locked-refusal-notice: the store-key road notes itself
     return r;
   }
-  function keyRead(name, { keyFile, raw = false, hasCiphertext = () => true, legacy } = {}) {
+  /** THE PLAIN KEYS REMEMBERED (lane bl-storage, the coordinator's r18809 follow): while no second password is set a store's key lies in a plain file, and every OPENING of a
+   *  secret read it again on the hub's thread: with the data folder on a drive that does not answer, the hub stood. An opening (`open`) takes the key this process read last,
+   *  a copy as ever; a SEALING always reads the file, so nothing is sealed under a key that is not the file's now. An opening that fails under a remembered key
+   *  reads the file once more (src/secret-box.js reopened). A file that says something else (another key, none, no key) replaces what is remembered; one that cannot be read
+   *  says nothing. Kept in this one place and only in that one state: wiped with zeros where the state ends (the set-up; a record found), and once more at the first question in
+   *  another state. */
+  const plain = new Map();   // key name → its bytes
+  function forget(name) { for (const n of name == null ? [...plain.keys()] : [name]) { V.zero(plain.get(n)); plain.delete(n); } }
+  function keyRead(name, { keyFile, raw = false, hasCiphertext = () => true, legacy, open = false } = {}) {
     const st = state();
+    if (st !== 'not_set_up') forget();
     if (st === 'not_set_up') {
       if (typeof legacy !== 'function') return { ok: false, code: KF.VAULT_LOCKED };
+      if (open && plain.has(name)) return { ok: true, key: Buffer.from(plain.get(name)), kept: true };
       const r = legacy();
+      if (!r || r.ok || !/^key-unreadable/.test(String(r.code))) forget(name);
+      if (r && r.ok) plain.set(name, Buffer.from(r.key));
       if (r && r.ok && r.minted) noteSecret();   // lane door-day-one-landing: a store's FIRST secret minted its key — the setup ask's moment
       return r;
     }
@@ -1055,7 +1068,7 @@ function create({ dataDir, signInPassword = () => false, bcast = () => {}, log =
       }
       const { sealing, ...done } = back;
       try { writeRecord(done); record = done; } catch { record = back; /* the sealing list is resumed at the next unlock */ }
-      dek = made.dek; made = null; epoch++; blockedList.clear(); failedTries = 0; pacedUntil = 0; lastActivity = now(); unlockedSince = now();
+      forget(); dek = made.dek; made = null; epoch++; blockedList.clear(); failedTries = 0; pacedUntil = 0; lastActivity = now(); unlockedSince = now();
       for (const it of items) keys.set(it.name, it.key);
       items = [];
       audit('vault-set-up', { ip, why: `${Object.keys(record.entries).length} key(s) sealed` });

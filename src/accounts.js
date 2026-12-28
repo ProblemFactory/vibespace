@@ -78,7 +78,7 @@ const { identityRowState } = require('./oat-identity-model.js'); // PURE: what t
 const { probeEligibility, probeRecordOf } = require('./auto-cli-model.js'); // PURE: may the quota panel probe PROVE this row; its last failed probe, bounded (lane auto-cli-oat-unprobeable)
 const cliCaps = require('./cli-caps.js'); // PURE: oatInFile(version, fixture) — a measured CLI version gates the materialized token
 const { ckptSwitchOf, resumeOf, RESUME_VERDICTS } = require('./ckpt-switch.js'); // PURE (row B-437e U1): the checkpoint switch's measured answer for ONE build
-const { lawfulKey } = require('./secret-box.js'); // THE KEY-FILE LAW (src/key-file.js, lane key-file-law-stores): mint only when ABSENT with no ciphertext (tmp + link(2)); else a named refusal
+const { lawfulKey, reopened } = require('./secret-box.js'); // THE KEY-FILE LAW (src/key-file.js, lane key-file-law-stores): mint only when ABSENT with no ciphertext (tmp + link(2)); else a named refusal
 // why a row's long-lived token is NOT in its folder — the row's door names each (pool-oat-materialize + verify r1)
 const OAT_FILE_REFUSALS = Object.freeze(['cli-unmeasured', 'no-scopes', 'write-failed', 'read-failed', 'dir-symlink', 'oat-unreadable', 'key-missing', 'key-unreadable']);
 // THE KEY-FILE LAW's two refusals (lane oat-census-closure, pool-oat verify r2 O1): `key-missing` (absent while the store
@@ -750,8 +750,9 @@ class AccountManager {
   // `key-unreadable:<code>` for THIS call. A refusal writes nothing: the reader treats the secrets as unreadable for
   // now (the oat row: F4's rung, nothing moves) and the next call reads again. (The old bare catch minted a new key
   // on ANY read error — one EIO during a sweep, which reads it once per row, orphaned every stored secret.)
-  _key() { // routed through THE ONE helper (lane key-file-law-stores): src/key-file.js via secret-box lawfulKey (tmp + link(2) mint)
-    const r = lawfulKey(this._keyFile, { hasCiphertext: () => this._holdsCiphertext() });
+  _key(how = null) { // routed through THE ONE helper (lane key-file-law-stores): src/key-file.js via secret-box lawfulKey (tmp + link(2) mint) · `how`: an opening's (src/secret-box.js reopened)
+    const r = lawfulKey(this._keyFile, { hasCiphertext: () => this._holdsCiphertext(), ...(how && !how.fresh ? { open: true } : {}) });
+    if (how) how.kept = r.kept === true;
     if (!r.ok) throw keyRefusal(r.code === 'key-malformed' ? 'key-unreadable:malformed' : r.code, this._keyFile);
     return r.key;
   }
@@ -771,9 +772,11 @@ class AccountManager {
 
   _dec(blob) {
     const [iv, tag, data] = String(blob).split(':').map((s) => Buffer.from(s, 'hex'));
-    const d = crypto.createDecipheriv('aes-256-gcm', this._key(), iv);
-    d.setAuthTag(tag);
-    return Buffer.concat([d.update(data), d.final()]).toString('utf-8');
+    return reopened({}, (how) => {
+      const d = crypto.createDecipheriv('aes-256-gcm', this._key(how), iv);
+      d.setAuthTag(tag);
+      return Buffer.concat([d.update(data), d.final()]).toString('utf-8');
+    });
   }
 
   // Sanitized — NEVER includes key material. Subscription accounts add a

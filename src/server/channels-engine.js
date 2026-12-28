@@ -825,7 +825,7 @@ function create(deps = {}) {
   const box = secretBox(path.join(dataDir, KEY_FILE), { hasCiphertext: accountsHold });
   /** lane vault-e2e-password-fix-r2: the vault holds this store's key and is LOCKED — every account's sign-in (and every
    *  app credential the integrations store seals) is closed until a person unlocks: a STATE of its own, never "expired" */
-  const vaultLocked = () => { try { const r = box.refusal(); return !!(r && r.code === VAULT_LOCKED_CODE); } catch { return false; } };
+  const vaultLocked = () => { try { return box.locked(); } catch { return false; } };   // its state alone: asked by the clocks, and no file is read for it
   /** lane vault-locked-refusal-notice: a sign-in the LOCKED vault keeps closed is noted by the account's label (the vault's
    *  ONE helper — the owner's For-you item names it; the store road noted «VibeSpace — the channels store» beside it) */
   const noteLocked = (rec) => { try { const v = vaultForDir(dataDir); if (v && typeof v.blocked === 'function') v.blocked(VB.actorOf(rec && rec.label), VB.wait('channel-signin'));   /* B-627b: a kind of wait */ } catch { } };

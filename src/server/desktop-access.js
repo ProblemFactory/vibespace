@@ -62,7 +62,6 @@ const SLOW = require('../slow-reader.js');   // row B-54e3: a forward takes no m
 const SR = require('../store-read.js');   // B-e16b's follow (主开发 r7338): the sign-in marks' file read under THE STORE READ
 const MC = require('../desktop-machines-cache.js'); // lane desktop-picker-instant: the machine rows' last known state (PURE)
 const RS = require('./rfb-signin.js'); // lane desktop-vnc-remember: which sign-ins the hub answers itself (the bridge's gate)
-const KF = require('../key-file.js'); // lane desktop-vnc-remember: VAULT_LOCKED — the store's key read while the vault is locked
 const IA = require('../installed-apps.js'); // lane machine-desktop-apps: a Windows / macOS machine's installed apps (SHARED: the device lists, the hub judges again)
 
 let installed = null;
@@ -1135,8 +1134,8 @@ function create({ hosts = null, local = null, env = () => process.env, log = con
   readMarksOnce();
   const hubSpeaks = (vnc) => !!(vnc && vnc.ok && vnc.reply !== 'RFB 003.003\n' && RS.rowAuthOf(vnc.type)); // verify r1: an RFB 3.3 server picks the type itself — the gate never answers one: no tick, no auto
   const sealedSignin = (hostId) => { const st = credentialsOf(); return st && typeof st.resolveMachine === 'function' ? st.resolveMachine('desktop-signin', hostId) : null; }; // the row's id spelled at the call (the registry's consumer census)
-  /** Is the vault locked (the store's key unreadable for that reason — src/key-file.js VAULT_LOCKED)? */
-  const vaultLocked = () => { const st = credentialsOf(); try { const r = st && typeof st.keyRefusal === 'function' ? st.keyRefusal() : null; return !!r && r.code === KF.VAULT_LOCKED; } catch { return false; } };
+  /** Is the vault locked? The store's own word, for which no file is read (src/secret-box.js locked) */
+  const vaultLocked = () => { const st = credentialsOf(); try { return !!(st && typeof st.keyLocked === 'function' && st.keyLocked()); } catch { return false; } };
   /** THE STATE the page words (never a secret): `kept` a row exists · `auth` its kind · `at` when it was written · `locked`
    *  the vault is · `refused` the machine refused THIS row · `can` the hub could sign in to this machine (its sign-in type,
    *  from the last probe — the dialog offers the tick only then) · `auto` the next connection is signed in by the hub ·

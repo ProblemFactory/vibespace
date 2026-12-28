@@ -150,7 +150,7 @@ function mintKeyFile(keyFile, { raw = false } = {}) {
  * `hasCiphertext` is REQUIRED — every store answers "do I hold anything this key decrypts?" before a key is minted
  * (scripts/test-key-file-law.mjs: a reader of a data/ key file that does not come through here is RED).
  */
-function lawfulKey(keyFile, { hasCiphertext, raw = false, use } = {}) {   // `use: false` — the app logins' listing only (主开发 r11608): no use noted
+function lawfulKey(keyFile, { hasCiphertext, raw = false, use, open } = {}) {   // `use: false` — the app logins' listing only (主开发 r11608): no use noted · `open` — a secret is OPENED: the vault may answer with the key it remembers (`kept`), while no second password is set
   const legacy = () => KF.loadOrMintKey({
     readKey: () => (raw ? fs.readFileSync(keyFile) : fs.readFileSync(keyFile, 'utf-8')),
     mintKey: () => mintKeyFile(keyFile, { raw }),
@@ -160,7 +160,7 @@ function lawfulKey(keyFile, { hasCiphertext, raw = false, use } = {}) {   // `us
   // THE VAULT LAW: the dir's vault answers (its `not_set_up` branch runs `legacy` — the migration window); no vault in this
   // process over a dir whose vault is set up ⇒ locked here, never the file
   const v = vaultOf(keyFile);
-  if (v) return v.keyFor(path.basename(keyFile), { keyFile, raw, hasCiphertext, legacy, ...(use === false ? { use: false } : {}) });
+  if (v) return v.keyFor(path.basename(keyFile), { keyFile, raw, hasCiphertext, legacy, ...(use === false ? { use: false } : {}), ...(open ? { open: true } : {}) });
   return sealedHere(keyFile) ? { ok: false, code: KF.VAULT_LOCKED } : legacy();
 }
 
@@ -200,11 +200,12 @@ function secretBox(keyFile, { hasCiphertext = NO_STORE } = {}) {
 
   /** THE KEY-FILE LAW (src/key-file.js) — a refusal is a TYPED SecretBoxError: `code` = the kind (`key-missing` |
    *  `key-unreadable` | `key-malformed`), `reason` = the law's whole code (`key-unreadable:EIO`). Nothing is cached
-   *  on a refusal: the next call reads again. */
-  function readKey() {
+   *  on a refusal: the next call reads again. `how` (an opening's): `kept` is put into it where the key came from the vault's memory of a plain key file. */
+  function readKey(how = null) {
     if (cached && !vaultOf(keyFile)) return cached;
     if (cached) { cached.fill(0); cached = null; }   // a key cached before the vault registered (the boot's first reads) ends here
-    const r = lawfulKey(keyFile, { hasCiphertext });
+    const r = lawfulKey(keyFile, { hasCiphertext, ...(how && !how.fresh ? { open: true } : {}) });
+    if (how) how.kept = r.kept === true;
     if (r.ok) { if (vaultOf(keyFile)) return r.key; cached = r.key; return cached; }   // a vault-held key is never cached here: lock() reaches every reader
     const { kind, errno } = KF.refusalOf(r.code);
     const why = errno === 'vault_locked'
@@ -231,9 +232,10 @@ function secretBox(keyFile, { hasCiphertext = NO_STORE } = {}) {
   }
 
   // a vault-held key is a COPY made for this one call — zeroed when the call is done
-  const withKey = (fn) => { const k = readKey(); try { return fn(k); } finally { if (vaultOf(keyFile)) k.fill(0); } };
+  const withKey = (fn, how) => { const k = readKey(how); try { return fn(k); } finally { if (vaultOf(keyFile)) k.fill(0); } };
   const enc = (text) => withKey((k) => encWith(k, text));
-  const dec = (blob) => withKey((k) => decWith(k, blob));
+  /** `how.kept` afterwards: opened under a remembered key, which says nothing of the file as it is now */
+  const dec = (blob, how = {}) => reopened(how, (h) => withKey((k) => decWith(k, blob), h));
 
   const hasKey = () => {
     const v = vaultOf(keyFile);
@@ -242,7 +244,17 @@ function secretBox(keyFile, { hasCiphertext = NO_STORE } = {}) {
     try { fs.statSync(keyFile); return true; } catch { return false; }
   };
 
-  return { enc, dec, readKey, hasKey, refusal, keyFile };
+  /** Is this store's vault locked? Its state alone, no file read: for a caller by the clock (`refusal` looks at the key file) */
+  const locked = () => { const v = vaultOf(keyFile); return v ? v.state() === 'locked' : sealedHere(keyFile); };
+
+  return { enc, dec, readKey, hasKey, refusal, locked, keyFile };
+}
+
+/** AN OPENING (lane bl-storage, the coordinator's r18809 follow): `open(how)` opens under the key that may be remembered. One that fails so (another key file was put there
+ *  under this process) is tried once more under the file's own (`how.fresh`: read now). */
+function reopened(how, open) {
+  try { return open(how); } catch (e) { if (!how.kept) throw e; }
+  how.fresh = true; return open(how);
 }
 
 /** THE cipher of every box, over an explicit 32-byte key (lane app-display-secrets: a per-display key DERIVED from a
@@ -267,4 +279,4 @@ function decWith(key, blob) {
   }
 }
 
-module.exports = { secretBox, SecretBoxError, KEY_HEX_RE, BOX_CIPHERTEXT_RE, holdsCiphertext, lawfulKey, mintKeyFile, describeJsonError, encWith, decWith, registerVault, vaultHeld, vaultForDir, sealedDir };
+module.exports = { secretBox, SecretBoxError, KEY_HEX_RE, BOX_CIPHERTEXT_RE, holdsCiphertext, lawfulKey, mintKeyFile, describeJsonError, encWith, decWith, reopened, registerVault, vaultHeld, vaultForDir, sealedDir };

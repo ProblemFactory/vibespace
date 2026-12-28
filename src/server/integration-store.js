@@ -944,7 +944,7 @@ function create(deps = {}) {
     vaultRows, vaultReveal, // lane vault-contents-window: the Vault window's masked rows + its one-value reveal
     test, registerTest, testWaitsMoved, hasTestRunner: (id) => runners.has(id),
     onChange, presetsChanged, vaultChanged, presetItems, fleetRelayUrl, file, keyFile: box.keyFile,
-    keyRefusal: () => box.refusal(), // lane desktop-vnc-remember: the key's state as a fact (`key-unreadable:vault_locked` while the vault is locked) — never throws, never mints
+    keyLocked: () => box.locked(), // lane desktop-vnc-remember: is the vault locked — its state alone, no file read; never throws
     IntegrationError, TEST_TIMEOUT_MS,
   };
 }

@@ -808,8 +808,8 @@ class MountManager {
   // silently minted replacement key.
   _key() { return this._box.readKey(); }
   _enc(text) { return this._keyed(() => this._box.enc(text)); }
-  _dec(blob) { return this._keyed(() => this._box.dec(blob)); }
-  _keyed(use) { try { const v = use(); this._keyNo = null; return v; } catch (e) { if (e && e.reason) this._keyNo = { code: e.reason, file: path.basename(this._keyFile) }; throw e; } }
+  _dec(blob) { const how = {}; return this._keyed(() => this._box.dec(blob, how), how); }
+  _keyed(use, how = null) { try { const v = use(); if (!(how && how.kept)) this._keyNo = null; return v; } catch (e) { if (e && e.reason) this._keyNo = { code: e.reason, file: path.basename(this._keyFile) }; throw e; } }
   /** What a row says of the key file (null: it opens; else { code, file }): from memory. Every list asks it and every change sends a list, so the file was read on the hub's
    *  thread at each of them while no second password is set (主开发 r18809). Remembered from the last use of the key; the sweep looks anew each round, right behind an
    *  answer of the drive; the first list of a hub's life asks the file itself. With the vault set up its own answer, which is in memory. */

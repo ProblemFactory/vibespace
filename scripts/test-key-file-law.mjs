@@ -341,7 +341,7 @@ const plant = (rel, from, to, label, expectRed = true) => {
 };
 const MOUNTS_BOX = SRC.get('src/mounts.js').match(/secretBox\(this\._keyFile, \{ hasCiphertext: [^\n]*\}\) \}\);/)?.[0] || 'MISSING';
 plant('src/mounts.js', MOUNTS_BOX, 'secretBox(this._keyFile);', 'mounts\' box without its store\'s question (the base rule)');
-const ACCT_KEY = SRC.get('src/accounts.js').match(/  _key\(\) \{[^]*?\n  \}\n/)?.[0] || 'MISSING';
+const ACCT_KEY = SRC.get('src/accounts.js').match(/  _key\(how = null\) \{[^]*?\n  \}\n/)?.[0] || 'MISSING';
 const OLD_ACCT_KEY = "  _key() {\n    try { return Buffer.from(fs.readFileSync(this._keyFile, 'utf-8').trim(), 'hex'); }\n    catch {\n      const k = crypto.randomBytes(32);\n      fs.writeFileSync(this._keyFile, k.toString('hex'), { mode: 0o600 });\n      return k;\n    }\n  }\n";
 plant('src/accounts.js', ACCT_KEY, OLD_ACCT_KEY, 'accounts\' old _key() (mint on ANY read error)');
 // lane vault-e2e-password: the wiring reads its key per CALL under a vault (withCipher) — the anchor is that block
