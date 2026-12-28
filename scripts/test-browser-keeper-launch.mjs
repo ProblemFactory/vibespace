@@ -787,22 +787,30 @@ console.log('— B-9584 U2b: the attach road with a profile\'s own language and 
   const ksrcG = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
   const MUTG = mutantCopies('browser-keeper-signin-follow', REPO);
   const withKeeper = async (src, tag, fn) => { const Km = MUTG.load('src/server/browser-keeper.js', src, tag), realC = K.create; try { K.create = Km.create; return await fn(); } finally { K.create = realC; } };
-  const unlanded = async (kk, label) => {   // a writer whose durable answer is FALSE for this start
+  /** a writer whose durable answer is FALSE for ONE thing this start asks of its registry's file, told apart by how it is asked: the first stamp's own ask names the file alone (so does each save, which reads no
+   *  answer); the launch record's hands its `answer` in (keptAnswer; `of: 'record'`, row B-10dd: a browser starts once that record is on disk, and it is asked of the same door since) */
+  const unlanded = async (kk, label, { of = 'stamp' } = {}) => {
     const pp = kk.createProfile({ label }, { owner: { kind: 'instance', id: null } });
     const n = chromeLog().length, j = journal.length, realDur = SWr.durable;
-    SWr.durable = () => Promise.resolve(false);
-    try { await kk.start(pp.id, { why: 'test' }); } finally { SWr.durable = realDur; }
+    const own = path.resolve(kk.storeFile), asked = { stamp: 0, record: 0 }; let err = null;
+    SWr.durable = (file, o, ...more) => { const what = path.resolve(String(file)) !== own ? null : o && typeof o.answer === 'function' ? 'record' : 'stamp'; if (what) asked[what]++; return what === of ? Promise.resolve(false) : realDur.call(SWr, file, o, ...more); };
+    try { await kk.start(pp.id, { why: 'test' }); } catch (e) { err = (e && e.code) || String(e && e.message); } finally { SWr.durable = realDur; }
     const args = (chromeLog().slice(n).pop() || { args: [] }).args || [];
-    const out = { args, stamp: recOf(kk, pp.id).signinOffSince, said: journal.slice(j).filter((l) => /fact-not-landed/.test(l)) };
+    const out = { err, asked, spawned: chromeLog().length - n, args, stamp: recOf(kk, pp.id).signinOffSince, said: journal.slice(j).filter((l) => /fact-not-landed/.test(l)) };
     try { await kk.stop(pp.id, { why: 'user' }); } catch { /* gone */ }
     return out;
   };
   const uW = await unlanded(kE2, 'Signin unlanded');
-  ok(uW.args.length > 0 && !uW.args.includes(SIGNIN) && uW.stamp === undefined && uW.said.length === 1,
+  ok(uW.err === null && uW.args.length > 0 && !uW.args.includes(SIGNIN) && uW.stamp === undefined && uW.said.length === 1,
     'r13425 THE MUST: a writer whose durable answer is false — the first stamp is taken back from the record and that launch runs WITHOUT the switch (one journal line, fact-not-landed)', uW);
   const DATA_RW = path.join(S, 'data-signin-red-must'); fs.mkdirSync(DATA_RW, { recursive: true });
   const rW = await withKeeper(anchored(ksrcG, '    if (landed) return true;', '    if (landed || true) return true;', 'keeper RED signin must'), 'signin-must-tip', () => unlanded(mk({ dataDir: DATA_RW }), 'Signin unlanded red'));
   ok(rW.args.includes(SIGNIN) && typeof rW.stamp === 'string', 'r13425 RED — the tip\'s form (the launch goes on WITH the switch and keeps the unlanded stamp): the leg above is red on it', rW);
+  const uR = await unlanded(kE2, 'Launch unlanded', { of: 'record' });
+  ok(uR.err === 'launch_not_on_disk' && uR.spawned === 0 && typeof uR.stamp === 'string' && uR.said.length === 0, 'row B-10dd: the stamp is on disk and the launch record is not — the start is refused by its name (launch_not_on_disk), nothing spawned, and the stamp that landed stands', uR);
+  const DATA_RR = path.join(S, 'data-launch-red-record'); fs.mkdirSync(DATA_RR, { recursive: true });
+  const rR = await withKeeper(anchored(ksrcG, "    if (!(await commitKept())) throw await refused('launch_not_on_disk', LAUNCH_NOT_ON_DISK);", '    commit();', 'keeper RED launch record'), 'launch-record-owed', () => unlanded(mk({ dataDir: DATA_RR }), 'Launch unlanded red', { of: 'record' }));
+  ok(rR.err === null && rR.spawned === 1, 'RED (a copy that leaves the launch record owed): the browser is started all the same', rR);
   // THE ONE-WAY LAW's red: the refusal line cut in a copy — a stamped profile with its sign-in state unread is then SPAWNED
   const stampedUnread = async (kk, label) => {
     const pp = kk.createProfile({ label }, { owner: { kind: 'instance', id: null } });
