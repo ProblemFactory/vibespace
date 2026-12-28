@@ -200,7 +200,7 @@ function readAsk(line) {
 /** what the wrapper tells; `kept` = in its journal, with a running number (what a hub that starts again must not lose). The others that carry a
  *  number `n` say the last kept one: a hub that has heard less has lost a line on the way */
 const TOLD = Object.freeze({
-  facts: { kept: true }, call: { kept: true }, 'call-end': { kept: true }, 'call-lost': { kept: true }, word: { kept: true }, play: { kept: true }, pressed: { kept: true }, refused: { kept: true }, exit: { kept: true },
+  facts: { kept: true }, call: { kept: true }, 'call-end': { kept: true }, 'call-lost': { kept: true }, word: { kept: true }, mark: { kept: true }, play: { kept: true }, pressed: { kept: true }, refused: { kept: true }, exit: { kept: true },
   now: { kept: false }, snapshot: { kept: false }, rows: { kept: false }, upto: { kept: false }, again: { kept: false },
 });
 

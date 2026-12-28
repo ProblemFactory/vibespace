@@ -6,7 +6,8 @@
 //   ② nobody listens for a while, then a new hub comes: the same screen, no call and no end of a plan lost, from the journal or, where that
 //     cannot be read, from the wrapper itself
 //   ③ a plan: typed and sent while the answer still comes; stopped where one letter differs, nothing pressed to clean up; halted
-//   ④ the size is ours; keys only when no plan plays; a frame nobody knows is refused by its name; no row and no key in its log
+//   ④ the size is ours; keys only when no plan plays; a frame nobody knows is refused by its name; no row and no key in its log; a row the start asked
+//     for is told once; an Esc and the next key lie far enough apart to be two keys
 //   ⑤ the end of the program, in the middle of a plan too, and of the wrapper, which takes its program with it
 //   ⑥ RED: a hub that does not fetch the lines it missed
 // The door for the calls and the journal are test-interactive-calls' part.
@@ -107,6 +108,23 @@ await Promise.all([
     const no = a.t.told.filter((o) => o.type === 'refused'); ok(no.map((o) => `${o.asked} ${o.code}`).join() === 'resize unknown-frame,input unknown-frame, no-frame' && a.has(new RegExp(`${long}$`)), 'a frame nobody knows, and letters that are none, are refused by name, and nothing is typed', JSON.stringify(no));
     ok(JSON.stringify(a.t.facts().caps) === JSON.stringify(W.CAPS), 'it says itself what it can do', JSON.stringify(a.t.facts().caps));
   }),
+]);
+
+/** a program that prints the start line behind other rows, and of each piece it reads what it was and how long after the one before */
+const paced = path.join(ROOT, 'paced.mjs'); fs.writeFileSync(paced, "console.log('first\\n[Made Mode: on via env]\\nthird'); let last = 0; process.stdin.setRawMode(true); process.stdin.on('data', (d) => { const at = performance.now(); console.log(`got ${JSON.stringify(String(d))} ${Math.round(at - last)}`); last = at; });\n");
+/** an Esc and a letter right behind it, five times: how far apart did they come (0 = in one piece) */
+async function escapes(a) {
+  const out = []; await a.until(() => a.has(/^third$/), 'its rows');
+  for (let i = 0; i < 5; i++) { const n = a.screen().length; a.write('\x1b'); a.write('y'); await a.until(() => a.screen().slice(n).some((r) => /y" \d+$/.test(r)), 'the letter'); const r = a.screen().slice(n).find((x) => /y" \d+$/.test(x)), m = /^got "y" (\d+)$/.exec(r); out.push(m ? Number(m[1]) : 0); }
+  return out;
+}
+const MARKS = [{ name: 'form', begins: '[Made Mode: on via ' }, { name: 'other', begins: 'never' }];
+await Promise.all([
+  world('apart', { events: ['SessionStart'] }, async (a) => {
+    const far = await escapes(a), marks = a.t.told.filter((o) => o.type === 'mark'); ok(marks.length === 1 && marks[0].name === 'form' && Object.keys(marks[0]).sort().join() === 'n,name,type', 'a row the start asked for is told by its name, once, and not a letter of it', JSON.stringify(marks));
+    ok(Math.max(...far) >= 80, 'an Esc and the next key are two keys for the program: it reads them 80 ms apart', JSON.stringify(far)); const n = a.t.told.filter((o) => o.type === 'pressed').length; ok(n === 10, 'and each is answered', String(n));
+  }, { program: paced, more: { marks: MARKS, apart: { after: '\x1b', ms: 100 } } }),
+  world('red-apart', { events: ['SessionStart'] }, async (a) => { const far = await escapes(a); ok(Math.min(...far) < 80 && !a.t.told.some((o) => o.type === 'mark'), 'RED: without that word of the start they come together, and are one key; no row is told either', JSON.stringify(far)); }, { program: paced }),
 ]);
 
 console.log('⑤ the end');

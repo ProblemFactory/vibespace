@@ -333,6 +333,10 @@ const SESSION_FIELDS = {
   _toolPick:           { owner: 'ws',     persisted: 'meta',    config: { key: 'tools', example: { allow: ['Read'], deny: ['WebFetch'] } }, note: 'lane new-session-form: the New Session form\'s 「可用工具」 pick AS THE SPAWN JUDGED IT (src/backend-caps.js toolAllowlistArgs — claude {allow, deny} → --allowedTools / --disallowedTools, codex {sandbox, approval} over the permission mode). Persisted (meta `toolPick`) and restored by sessionFromMeta; the creator latches it into the per-session config so a resume re-passes it (the CLI records none of it)' },
   _worktreePath:       { owner: 'stdout', persisted: 'meta',    note: 'the worktree directory the CLI ITSELF announced in its init frame `cwd` (typed record, never inferred: the CLI chdir\'s into <repo>/.claude/worktrees/<name> and reports it). null until the first init frame; Session Properties shows it'  },
 
+  // the third mode (row B-1c52, Chat (interactive))
+  _interactive:        { owner: 'stdout', persisted: null,      note: 'what is known of an interactive conversation without reading its screen (src/server/interactive-road.js: the facts of src/interactive-facts.js, their timer, what was last said to the pages, the list and the record); its hub half is `session.interactive`' },
+  _interactiveKept:    { owner: 'boot',   persisted: 'meta interactive', note: 'the same as the hub before kept it, until its terminal is joined again (interactive-road `own` takes it)' },
+
   // remote / transport
   _remoteState:        { owner: 'stdout', persisted: 'wrapper', note: 'remote keeper link state (reconnecting chip)' },
   _resumeLoad:         { owner: 'stdout', persisted: 'wrapper', note: 'r12881: a Codex resume still loading ({state, bytes, startedAt, fork, unread when the restore took it from the meta with its stream not read — r13238 (5)}) from the wrapper\'s _resume_loading record (its meta\'s resumeLoading after a hub restart — the train form\'s cure) — the attach carries it; null once it landed or ended' },

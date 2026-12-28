@@ -1144,6 +1144,7 @@ function registerWsHandler(wss, ctx) {
         // reaches the ladder) — the frames its wrapper held are handed back AT THE ACT (returned only on evidence newer than its last turn start)
         try { const qc = session.claudeSessionId || session.backendSessionId; if (qc) getDeliver()?.noteProcessGone?.(qc, 'the conversation was terminated'); } catch { }
         try { require('./server/journal-head.js').endLife(session); } catch { }   // B-54e3 round 395 R7: its kept head's life ends with it
+        try { require('./server/interactive-road.js').ended(session); } catch { }   // row B-1c52: its pages hear the end, and nothing waits for its wrapper any more
         try { getExitProxy()?.onSessionEnd?.(session, data.sessionId); } catch { } // verify-r2: its exit pairs are dropped with their connections, its waiting asks settled
         activeSessions.delete(data.sessionId);
         refreshWebuiPids();
@@ -2940,8 +2941,9 @@ function registerWsHandler(wss, ctx) {
                 } catch (e) { console.log(`[${data.sessionId}] queue resync not sent: ${e.message}`); }
               }
             } else {
-              ws.send(JSON.stringify({ type: 'attached', sessionId: data.sessionId, ...(attachId != null ? { attachId } : {}), name: session.name, cwd: session.cwd, ...require('./spawn/line.js').startWarning(session, ws), buffer: session.buffer || '' }));
+              ws.send(JSON.stringify({ type: 'attached', sessionId: data.sessionId, ...(attachId != null ? { attachId } : {}), name: session.name, cwd: session.cwd, ...require('./spawn/line.js').startWarning(session, ws), ...(session.form ? { form: session.form } : {}), buffer: session.buffer || '' }));
               if (ws.readyState === WS_OPEN) BULK.replied(session);   // B-cd4b r1093, THE DOOR: a terminal's attach replied its history (the buffer)
+              if (session.form) require('./server/interactive-road.js').greet(session, data.sessionId, (f) => ws.send(JSON.stringify(f)));   // row B-1c52: what is known of it now
               // A Ctrl+G edit still in flight (helper script blocking on its
               // signal file, claude on "Save and close editor to continue…")
               // exists only as a one-shot broadcast — re-deliver it so a page

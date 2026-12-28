@@ -3143,7 +3143,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     if (s._moveHold) return { cause: 'moving', why: 'this conversation is being moved to another account — the message is kept and reaches it once it runs there' };
     try {
       const lane = capsOf(s.backend).peerDelivery;
-      if (lane === 'stash-only') return { cause: 'no-mid-session', why: "this conversation is running, but its agent takes no message mid-session" };
+      if (lane === 'stash-only' || s.form === 'interactive') return { cause: 'no-mid-session', why: "this conversation is running, but its agent takes no message mid-session" };
       if (lane !== 'rpc-queue' || !s.pty) return null;
       if (s.mode !== 'chat') return { cause: 'terminal', why: "this conversation is running in a terminal, where its agent takes no message mid-session" };
       let wid = null;

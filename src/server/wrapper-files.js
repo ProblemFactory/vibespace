@@ -303,7 +303,7 @@ function notificationSteerOf(wc, { inBand = null, published = false } = {}) {
  *  pattern (AGED_WRAPPER_FILE) and every end path — a kill (ws-handler endSession), the wrapper's exit teardown
  *  (session-stdout), a duplicate retired at boot (boot-restore retireDuplicate) — read THIS, never a list of their own
  *  (round 4 added `.receipts` to two of the three end paths by hand and missed the third). */
-const WRAPPER_FILE_KINDS = ['buf', 'json', 'img', 'receipts', 'settings', 'head', 'head.1'];   // head = B-54e3's KEPT HEAD of an ACP journal (src/server/journal-head.js, 0600) and its rotated copy   // img = the copies' kept pictures (lane claude-steer-inject r5): a folder; settings = B-e7c0's merged settings file (0600)
+const WRAPPER_FILE_KINDS = ['buf', 'json', 'img', 'receipts', 'settings', 'head', 'head.1', 'told'];   // head = B-54e3's KEPT HEAD of an ACP journal (src/server/journal-head.js, 0600) and its rotated copy   // img = the copies' kept pictures (lane claude-steer-inject r5): a folder; settings = B-e7c0's merged settings file (0600); told = the journal of an interactive conversation's wrapper (row B-1c52, 0600)
 /** B-54e3: a head this process keeps is forgotten by its queue and the store writer before its file goes (none kept: nothing asked) */
 function forgetHead(f) { try { require('./journal-head.js').forgetFile(f); } catch { } }
 /** A session's wrapper files go with it, every kind OFF THE LOOP (B-574d, 主开发 r15669 (4): the buffer and the side file too — a file or a

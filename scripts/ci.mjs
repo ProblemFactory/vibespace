@@ -842,6 +842,9 @@ export const SUITES = [
   { name: 'test-interactive-doors', tier: 'fast', why: 'in-process · 1946 ms (restated at the 2.369.463 pick: line 1036, record 5332, lane bl-scratch, 501ac7ef9; read alone at 9200b859f, run 9200b859f-20261228013209-box; was 3 s)' }, // row B-1c52 unit 4: a page looks at the screen and presses keys, by the hub's own socket handler
   { name: 'test-interactive-half', tier: 'fast', why: 'in-process · 1463 ms (restated at the 2.369.463 pick: line 1036, record 5332, lane bl-scratch, 501ac7ef9; read alone at 9200b859f, run 9200b859f-20261228013209-box; was 2 s)' }, // row B-1c52 unit 4: the hub's half alone: a torn screen, a disk that hangs, a wrapper that says nothing or is another one
   { name: 'test-interactive-strain', tier: 'fast', why: 'in-process · 3876 ms (restated at the 2.369.463 pick: line 1036, record 5332, lane bl-scratch, 501ac7ef9; read alone at 9200b859f, run 9200b859f-20261228013209-box; was 5 s)' }, // row B-1c52 unit 4: the wrapper under a flood, beside a hub that does not read, after a standstill, without its journal
+  { name: 'test-interactive-askers', tier: 'fast', why: 'PURE · 600 ms' }, // row B-1c52 unit 5: each place that asks whether a conversation is a chat or a terminal says which of three things it asks
+  { name: 'test-interactive-facts', tier: 'fast', why: 'PURE · 150 ms' }, // row B-1c52 unit 5: what is known of an interactive conversation without its screen, over forty-five recorded ones; our part of a start
+  { name: 'test-interactive-road', tier: 'fast', why: 'in-process · 2 s' }, // row B-1c52 unit 5: the hub joins the terminal of an interactive conversation, nobody else writes into it, and who may start one
   { name: 'test-interactive-lives', tier: 'heavy', why: 'binary (dtach): the wrapper of an interactive conversation kept by dtach, its hub ended in the middle of output and of a plan, and a new one · 5 s' }, // row B-1c52 unit 4
   { name: 'test-interactive-screen-chrome', tier: 'heavy', why: 'chrome: one headless Chrome over the real Screen view (an esbuild bundle) at 390 and 1280 px, its frames through the hub\'s door to the real wrapper with the stand-in for Claude Code · 40 s' }, // row B-1c52 unit 4
   // the next one is a BOX row, run by hand on the coordinator's word with a reading of its text first (主开发 r18374): the kit takes no suite that runs a host program, a hosted runner is asked for no tracer
@@ -2773,6 +2776,7 @@ export const WALKS = Object.freeze({
   'test-hub-port': ['scripts/'],
   'test-hub-sync-holds': ['src/'],
   'test-incident-recorder': ['src/'],
+  'test-interactive-askers': ['data/bin/', 'src/'],
   'test-job-model': ['data/bin/', 'src/'],
   'test-job-no-procfs': ['data/bin/', 'src/'],
   'test-jobs-store-writer': ['data/bin/'],

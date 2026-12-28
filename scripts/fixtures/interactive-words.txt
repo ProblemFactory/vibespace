@@ -1,0 +1,1267 @@
+# alt-keys
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+screen alt-b
+screen alt-d
+screen alt-backspace
+screen alt-enter
+screen line-feed
+screen esc-5
+screen esc-30
+screen esc-80
+screen esc-200
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+record busy
+call PermissionRequest {"tool_name":"Bash","tool_input":{"command":"touch tY.txt && echo ran-Y","description":"Make it"}}
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve Bash: touch tY.txt && echo ran-Y)
+record waiting · permission prompt
+screen dialog
+screen dialog-line-feed
+screen dialog-number-line-feed
+word 7501 state=working:app=claude-code
+record busy
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen dialog-end
+# always-rule
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+record busy
+call PermissionRequest {"tool_name":"Bash","tool_input":{"command":"touch a.txt && echo ran-a","description":"Make it"}}
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve Bash: touch a.txt && echo ran-a)
+record waiting · permission prompt
+word 7501 state=working:app=claude-code
+record busy
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen rule
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+word 7501 state=working:app=claude-code
+record busy
+call PermissionRequest {"tool_name":"Bash","tool_input":{"command":"touch a.txt && echo ran-a","description":"Make it"}}
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve Bash: touch a.txt && echo ran-a)
+record waiting · permission prompt
+word 7501 state=working:app=claude-code
+record busy
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen same-again
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+word 7501 state=working:app=claude-code
+record busy
+call PermissionRequest {"tool_name":"Bash","tool_input":{"command":"touch a.txt && echo ran-a","description":"Make it"}}
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve Bash: touch a.txt && echo ran-a)
+record waiting · permission prompt
+word 7501 state=working:app=claude-code
+record busy
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen same-third
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+word 7501 state=working:app=claude-code
+record busy
+call PermissionRequest {"tool_name":"Bash","tool_input":{"command":"touch b.txt && echo ran-b","description":"Make it"}}
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve Bash: touch b.txt && echo ran-b)
+record waiting · permission prompt
+word 7501 state=working:app=claude-code
+record busy
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen other
+# always
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+record busy
+call PermissionRequest {"tool_name":"Bash","tool_input":{"command":"touch a.txt && echo ran-a","description":"Make it"}}
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve Bash: touch a.txt && echo ran-a)
+record waiting · permission prompt
+word 7501 state=working:app=claude-code
+record busy
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen first-entry
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+word 7501 state=working:app=claude-code
+record busy
+call PermissionRequest {"tool_name":"Bash","tool_input":{"command":"touch a.txt && echo ran-a","description":"Make it"}}
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve Bash: touch a.txt && echo ran-a)
+record waiting · permission prompt
+word 7501 state=working:app=claude-code
+record busy
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen second-entry
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+word 7501 state=working:app=claude-code
+record busy
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen own-rule
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+word 7501 state=working:app=claude-code
+record busy
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen after-the-rule
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+word 7501 state=working:app=claude-code
+record busy
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen file
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+word 7501 state=working:app=claude-code
+record busy
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen file-again
+# auto
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+screen start
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+record busy
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen make
+screen make-end
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+word 7501 state=working:app=claude-code
+record busy
+call PermissionRequest {"tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":"Which colour?","header":"Colour","options":[{"label":"Red","description":"fire"},{"label":"Blue","description":"sea"}],"multiSelect":false}]}}
+word 7501 state=blocked:app=claude-code:kind=question:msg=(answer: Which colour? (Red · Blue))
+record waiting · input needed
+screen question
+word 7501 state=working:app=claude-code
+record busy
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen question-end
+# backslash-busy
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+record busy
+call UserPromptSubmit {}
+screen queued
+call Stop {}
+word 7501 state=working:app=claude-code
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen end
+# bash-keys
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+record busy
+call PermissionRequest {"tool_name":"Bash","tool_input":{"command":"touch a.txt && echo ran-a","description":"Make it"}}
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve Bash: touch a.txt && echo ran-a)
+record waiting · permission prompt
+word 7501 state=working:app=claude-code
+record busy
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen always
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+word 7501 state=working:app=claude-code
+record busy
+call PermissionRequest {"tool_name":"Bash","tool_input":{"command":"touch a.txt && echo ran-a","description":"Make it"}}
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve Bash: touch a.txt && echo ran-a)
+record waiting · permission prompt
+word 7501 state=working:app=claude-code
+record busy
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen again
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+word 7501 state=working:app=claude-code
+record busy
+call PermissionRequest {"tool_name":"Bash","tool_input":{"command":"touch a.txt && echo ran-a","description":"Make it"}}
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve Bash: touch a.txt && echo ran-a)
+record waiting · permission prompt
+word 7501 state=working:app=claude-code
+record busy
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen auto
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+word 7501 state=working:app=claude-code
+record busy
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen after
+# behind-quiet
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+record busy
+word 7501 state=working:app=claude-code:id=bvx0limpq:title=(In the background)
+call Stop {}
+word 7501 state=working:app=claude-code:msg=(1 shell still running)
+word 7501 state=working:app=claude-code
+word 7501 state=clear:id=bvx0limpq
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen turn-over
+screen a-minute-later
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+record busy
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen next
+# behind-the-wall
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+record busy
+word 7501 state=error:app=claude-code:msg=(API Error: Request rejected (429) · made limit)
+record idle
+screen wall
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+word 7501 state=working:app=claude-code
+record busy
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen end
+# between-now
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+record busy
+call UserPromptSubmit {}
+screen waiting
+screen taken
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen end
+# between
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+record busy
+call UserPromptSubmit {}
+screen waiting
+screen taken
+call Stop {}
+word 7501 state=working:app=claude-code
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen end
+# bypass
+screen start
+screen page-number
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+screen behind-the-page
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+record busy
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen make
+screen make-end
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+word 7501 state=working:app=claude-code
+record busy
+call PermissionRequest {"tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":"Which colour?","header":"Colour","options":[{"label":"Red","description":"fire"},{"label":"Blue","description":"sea"}],"multiSelect":false}]}}
+word 7501 state=blocked:app=claude-code:kind=question:msg=(answer: Which colour? (Red · Blue))
+record waiting · input needed
+screen question
+word 7501 state=working:app=claude-code
+record busy
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen question-end
+# calls-listed
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+screen start
+word 7501 state=working:app=claude-code
+record busy
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(PermissionRequest hook failed: HTTP hook blocked: our-call PermissionRequest does not match any pattern in allowedHttpHookUrls · approve Bash: touch o.txt && ec…)
+record waiting · permission prompt
+screen make
+word 7501 state=working:app=claude-code
+record busy
+word 7501 state=done:app=claude-code
+record idle
+screen make-end
+word 7501 state=working:app=claude-code
+record busy
+word 7501 state=blocked:app=claude-code:kind=question:msg=(PermissionRequest hook failed: HTTP hook blocked: our-call PermissionRequest does not match any pattern in allowedHttpHookUrls · answer: Which colour? (Red · Bl…)
+record waiting · input needed
+screen question
+word 7501 state=working:app=claude-code
+record busy
+word 7501 state=done:app=claude-code
+record idle
+screen question-end
+# calls-off
+word 7501 state=idle:app=claude-code
+record idle
+screen start
+word 7501 state=working:app=claude-code
+record busy
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve Bash: touch o.txt && echo ran-o)
+record waiting · permission prompt
+screen make
+word 7501 state=working:app=claude-code
+record busy
+word 7501 state=done:app=claude-code
+record idle
+screen make-end
+word 7501 state=working:app=claude-code
+record busy
+word 7501 state=blocked:app=claude-code:kind=question:msg=(answer: Which colour? (Red · Blue))
+record waiting · input needed
+screen question
+word 7501 state=working:app=claude-code
+record busy
+word 7501 state=done:app=claude-code
+record idle
+screen question-end
+# commands
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+record busy
+call PermissionRequest {"tool_name":"Bash","tool_input":{"command":"for x in a b c; do\n  echo \"row $x\"\ndone\n\necho ran-lines","description":"Several lines"}}
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve Bash: for x in a b c; do echo "row $x" done echo ran-lines)
+record waiting · permission prompt
+screen lines-asks
+word 7501 state=working:app=claude-code
+record busy
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen lines
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+word 7501 state=working:app=claude-code
+record busy
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen long-asks
+screen long
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+record busy
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen silent-asks
+screen silent
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+record busy
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen fails-asks
+screen fails
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+record busy
+word 7501 state=working:app=claude-code:id=bhc3i4q4m:title=(In the background)
+call Stop {}
+word 7501 state=working:app=claude-code:msg=(1 shell still running)
+word 7501 state=working:app=claude-code
+word 7501 state=clear:id=bhc3i4q4m
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen behind-asks
+screen behind
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+record busy
+call PermissionRequest {"tool_name":"Bash","tool_input":{"command":"cat <<END\nDo you want to proceed?\n1. Yes\n2. No\nSelect with numbers [1-2]. Then Enter to submit or Escape to cancel:\n$ and a box\nEND","description":"Words that look like a dialog"}}
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve Bash: cat <<END Do you want to proceed? 1. Yes 2. No Select with numbers [1-2]. Then Enter to submit or Escape to cancel: $ and a box END)
+record waiting · permission prompt
+screen imitation-asks
+word 7501 state=working:app=claude-code
+record busy
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen imitation
+# ctrl-c
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+record busy
+call PermissionRequest {"tool_name":"Bash","tool_input":{"command":"touch c.txt && echo ran-c","description":"Make it"}}
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve Bash: touch c.txt && echo ran-c)
+record waiting · permission prompt
+screen in-a-dialog
+end PermissionRequest by the program
+word 7501 state=idle:app=claude-code
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+word 7501 state=working:app=claude-code
+record busy
+word 7501 state=idle:app=claude-code
+record idle
+screen in-a-turn
+screen once
+word 7501 state=clear
+call SessionEnd {"reason":"prompt_input_exit"}
+exit {"exitCode":0,"signal":0}
+# dont-ask
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+screen start
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+record busy
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen make
+screen make-end
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+word 7501 state=working:app=claude-code
+record busy
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen question
+screen question-end
+# exit-held
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+record busy
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen typed
+word 7501 state=clear
+call SessionEnd {"reason":"prompt_input_exit"}
+screen left
+# exit
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+record busy
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen typed
+word 7501 state=clear
+call SessionEnd {"reason":"prompt_input_exit"}
+exit {"exitCode":0,"signal":0}
+screen left
+# file-keys
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+record busy
+call PermissionRequest {"tool_name":"Write","tool_input":{"file_path":"/made/world/proj/f.js","content":"const a = 1;\nconst b = 2;\nconst c = 3;\nconst d = 4;\n"}}
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve Write: /made/world/proj/f.js)
+record waiting · permission prompt
+screen new-asks
+word 7501 state=working:app=claude-code
+record busy
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen new
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+record busy
+word 7501 state=working:app=claude-code
+call PermissionRequest {"tool_name":"Edit","tool_input":{"file_path":"/made/world/proj/f.js","old_string":"const b = 2;\nconst c = 3;","new_string":"const b = 20;\nconst b2 = 21;\nconst c = 30;","replace_all":false}}
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve Update: /made/world/proj/f.js)
+record waiting · permission prompt
+screen change-asks
+word 7501 state=working:app=claude-code
+record busy
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen change
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+record busy
+word 7501 state=working:app=claude-code
+call PermissionRequest {"tool_name":"Write","tool_input":{"file_path":"/made/world/proj/f.js","content":"const z = 0;\n"}}
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve Write: /made/world/proj/f.js)
+record waiting · permission prompt
+screen over-asks
+word 7501 state=working:app=claude-code
+record busy
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen over
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+word 7501 state=working:app=claude-code
+record busy
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen last-asks
+screen last
+# fork
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"fork"}
+record idle
+screen opened
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+record busy
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen next
+# helper-keys
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+record busy
+word 7501 state=working:app=claude-code:id=a0000000000000001:title=(help A)
+call PermissionRequest {"tool_name":"Bash","tool_input":{"command":"touch hA.txt && echo made-A","description":"Make a file"},"helper":true}
+call Stop {}
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve Bash: touch hA.txt && echo made-A)
+record waiting · permission prompt
+word 7501 state=working:app=claude-code
+record busy
+call SubagentStop {"helper":true}
+word 7501 state=clear:id=a0000000000000001
+call UserPromptSubmit {}
+call Stop {}
+word 7501 state=working:app=claude-code
+word 7501 state=done:app=claude-code
+record idle
+screen A-pressed
+screen A
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+word 7501 state=working:app=claude-code
+record busy
+word 7501 state=working:app=claude-code:id=a0000000000000002:title=(help B)
+call PermissionRequest {"tool_name":"Bash","tool_input":{"command":"touch hB.txt && echo made-B","description":"Make a file"},"helper":true}
+call Stop {}
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve Bash: touch hB.txt && echo made-B)
+record waiting · permission prompt
+word 7501 state=working:app=claude-code
+record busy
+call SubagentStop {"helper":true}
+word 7501 state=clear:id=a0000000000000002
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen B-pressed
+screen B
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+word 7501 state=working:app=claude-code
+record busy
+word 7501 state=working:app=claude-code:id=a0000000000000003:title=(help C)
+call PermissionRequest {"tool_name":"Bash","tool_input":{"command":"touch hC.txt && echo made-C","description":"Make a file"},"helper":true}
+call Stop {}
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve Bash: touch hC.txt && echo made-C)
+word 7501 state=working:app=claude-code
+call SubagentStop {"helper":true}
+word 7501 state=clear:id=a0000000000000003
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen C-pressed
+screen C
+# model-list
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+record busy
+call Stop {}
+word 7501 state=done:app=claude-code
+record waiting · dialog open
+screen list
+screen number
+screen picked
+word 7501 state=done:app=claude-code
+record idle
+screen second
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+record busy
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen next
+word 7501 state=done:app=claude-code
+screen closed
+# no-trust
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(trust this folder)
+screen trust
+screen letter
+word 7501 state=clear
+exit {"exitCode":1,"signal":0}
+# one-no
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+record busy
+call PermissionRequest {"tool_name":"Bash","tool_input":{"command":"touch one.txt && echo one","description":"one"}}
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve Bash: touch one.txt && echo one)
+record waiting · permission prompt
+word 7501 state=working:app=claude-code
+call PermissionRequest {"tool_name":"Bash","tool_input":{"command":"touch two.txt && echo two","description":"two"}}
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve Bash: touch two.txt && echo two)
+screen second
+end PermissionRequest by the program
+word 7501 state=idle:app=claude-code
+record idle
+screen refused
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+record busy
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen end
+# own-words
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+record busy
+call PermissionRequest {"tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":"Which colour?","header":"Colour","options":[{"label":"Red","description":"fire"},{"label":"Blue","description":"sea"}],"multiSelect":false}]}}
+word 7501 state=blocked:app=claude-code:kind=question:msg=(answer: Which colour? (Red · Blue))
+word 7501 state=working:app=claude-code
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen own
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+record busy
+word 7501 state=working:app=claude-code
+call PermissionRequest {"tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":"Which fruits?","header":"Fruits","options":[{"label":"Apple","description":"round"},{"label":"Pear","description":"not round"},{"label":"Fig","description":"small"}],"multiSelect":true}]}}
+word 7501 state=blocked:app=claude-code:kind=question:msg=(answer: Which fruits? (Apple · Pear · Fig))
+word 7501 state=working:app=claude-code
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen several
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+record busy
+word 7501 state=working:app=claude-code
+call PermissionRequest {"tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":"Which colour?","header":"Colour","options":[{"label":"Red","description":"fire"},{"label":"Blue","description":"sea"}],"multiSelect":false},{"question":"Which fruits?","header":"Fruits","options":[{"label":"Apple","description":"round"},{"label":"Pear","description":"not round"},{"label":"Fig","description":"small"}],"multiSelect":true}]}}
+word 7501 state=blocked:app=claude-code:kind=question:msg=(answer: Which colour? (Red · Blue))
+word 7501 state=working:app=claude-code
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen half
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+word 7501 state=working:app=claude-code
+record busy
+call PermissionRequest {"tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":"Which colour?","header":"Colour","options":[{"label":"Red","description":"fire"},{"label":"Blue","description":"sea"}],"multiSelect":false}]}}
+word 7501 state=blocked:app=claude-code:kind=question:msg=(answer: Which colour? (Red · Blue))
+word 7501 state=working:app=claude-code
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen talk
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+word 7501 state=working:app=claude-code
+record busy
+call PermissionRequest {"tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":"Which colour?","header":"Colour","options":[{"label":"Red","description":"fire"},{"label":"Blue","description":"sea"}],"multiSelect":false}]}}
+word 7501 state=blocked:app=claude-code:kind=question:msg=(answer: Which colour? (Red · Blue))
+record waiting · input needed
+screen none
+word 7501 state=idle:app=claude-code
+record idle
+# picture
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+screen pasted
+screen typed
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+record busy
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen end
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+word 7501 state=working:app=claude-code
+record busy
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+# pieces
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+screen letters
+screen erased
+screen erased-many
+screen arrows
+screen chords
+screen backslash-enter
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+record busy
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen backslash-chord
+# plan-keys
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+word 7501 state=working:app=claude-code
+record busy
+call PermissionRequest {"tool_name":"ExitPlanMode","tool_input":{"plan":"# Plan 1\n\n1. do this\n","planFilePath":"/made/world/cfg/plans/quiet-walking-teapot.md"}}
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve plan)
+record waiting · permission prompt
+screen keep-asks
+screen keep-number
+screen keep-words
+screen keep-typed
+word 7501 state=working:app=claude-code
+record busy
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen keep
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+word 7501 state=working:app=claude-code
+record busy
+call PermissionRequest {"tool_name":"ExitPlanMode","tool_input":{"plan":"# Plan 2\n\n1. do this\n","planFilePath":"/made/world/cfg/plans/quiet-walking-teapot.md"}}
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve plan)
+record waiting · permission prompt
+screen by-hand-asks
+screen by-hand-number
+word 7501 state=working:app=claude-code
+record busy
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen by-hand
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+word 7501 state=working:app=claude-code
+record busy
+call PermissionRequest {"tool_name":"ExitPlanMode","tool_input":{"plan":"# Plan 3\n\n1. do this\n","planFilePath":"/made/world/cfg/plans/quiet-walking-teapot.md"}}
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve plan)
+record waiting · permission prompt
+screen auto-asks
+screen auto-number
+word 7501 state=working:app=claude-code
+record busy
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen auto
+# plan-mode
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+screen start
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+record busy
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve Bash: touch o.txt && echo ran-o)
+record waiting · permission prompt
+screen make
+word 7501 state=working:app=claude-code
+record busy
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen make-end
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+word 7501 state=working:app=claude-code
+record busy
+call PermissionRequest {"tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":"Which colour?","header":"Colour","options":[{"label":"Red","description":"fire"},{"label":"Blue","description":"sea"}],"multiSelect":false}]}}
+word 7501 state=blocked:app=claude-code:kind=question:msg=(answer: Which colour? (Red · Blue))
+record waiting · input needed
+screen question
+word 7501 state=working:app=claude-code
+record busy
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen question-end
+# question-keys
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+record busy
+call PermissionRequest {"tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":"Which colour?","header":"Colour","options":[{"label":"Red","description":"fire"},{"label":"Blue","description":"sea"}],"multiSelect":false}]}}
+word 7501 state=blocked:app=claude-code:kind=question:msg=(answer: Which colour? (Red · Blue))
+record waiting · input needed
+word 7501 state=working:app=claude-code
+record busy
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen one
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+word 7501 state=working:app=claude-code
+record busy
+call PermissionRequest {"tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":"Which colour?","header":"Colour","options":[{"label":"Red","description":"fire"},{"label":"Blue","description":"sea"}],"multiSelect":false},{"question":"Which fruits?","header":"Fruits","options":[{"label":"Apple","description":"round"},{"label":"Pear","description":"not round"},{"label":"Fig","description":"small"}],"multiSelect":true}]}}
+word 7501 state=blocked:app=claude-code:kind=question:msg=(answer: Which colour? (Red · Blue))
+record waiting · input needed
+screen sent-second-page
+screen sent-last-page
+word 7501 state=working:app=claude-code
+record busy
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen sent
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+record busy
+word 7501 state=working:app=claude-code
+call PermissionRequest {"tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":"Which colour?","header":"Colour","options":[{"label":"Red","description":"fire"},{"label":"Blue","description":"sea"}],"multiSelect":false},{"question":"Which fruits?","header":"Fruits","options":[{"label":"Apple","description":"round"},{"label":"Pear","description":"not round"},{"label":"Fig","description":"small"}],"multiSelect":true}]}}
+word 7501 state=blocked:app=claude-code:kind=question:msg=(answer: Which colour? (Red · Blue))
+record waiting · input needed
+screen left-second-page
+screen left-last-page
+end PermissionRequest by the program
+word 7501 state=idle:app=claude-code
+record idle
+screen left
+# question-other
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+record busy
+call PermissionRequest {"tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":"Which colour?","header":"Colour","options":[{"label":"Red","description":"fire"},{"label":"Blue","description":"sea"}],"multiSelect":false}]}}
+word 7501 state=blocked:app=claude-code:kind=question:msg=(answer: Which colour? (Red · Blue))
+record waiting · input needed
+screen number
+screen other
+screen typed
+word 7501 state=working:app=claude-code
+record busy
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen entered
+# resume-list
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+record busy
+call Stop {}
+word 7501 state=done:app=claude-code
+call SessionEnd {"reason":"clear"}
+word 7501 state=working:app=claude-code
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"clear"}
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+call Stop {}
+word 7501 state=done:app=claude-code
+record waiting · dialog open
+screen list
+word 7501 state=done:app=claude-code
+record idle
+screen closed
+# resume
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"resume"}
+record idle
+screen opened
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+record busy
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen next
+# rewinds
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+record busy
+call Stop {}
+word 7501 state=done:app=claude-code
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+word 7501 state=working:app=claude-code
+call Stop {}
+word 7501 state=done:app=claude-code
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+word 7501 state=working:app=claude-code
+call Stop {}
+word 7501 state=done:app=claude-code
+record waiting · dialog open
+screen never-mind
+screen esc
+record idle
+screen esc-twice
+record waiting · dialog open
+screen from-here
+call SubagentStop {"helper":true}
+call SessionStart {"source":"compact"}
+record idle
+# server-error
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+record busy
+screen first
+screen second
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen end
+# sign-in
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+record busy
+screen refused
+call UserPromptSubmit {}
+screen end
+# status-line
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+screen start
+screen typed
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+record busy
+screen busy
+call PermissionRequest {"tool_name":"Bash","tool_input":{"command":"touch o.txt && echo ran-o","description":"Make it"}}
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve Bash: touch o.txt && echo ran-o)
+record waiting · permission prompt
+screen asks
+word 7501 state=working:app=claude-code
+record busy
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen end
+# stop-ask
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+record busy
+call PermissionRequest {"tool_name":"Bash","tool_input":{"command":"touch s.txt && echo ran-s","description":"Make it"}}
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve Bash: touch s.txt && echo ran-s)
+word 7501 state=idle:app=claude-code
+record idle
+screen bash
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+word 7501 state=working:app=claude-code
+record busy
+call PermissionRequest {"tool_name":"Bash","tool_input":{"command":"touch t.txt && echo ran-t","description":"Make it"}}
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve Bash: touch t.txt && echo ran-t)
+word 7501 state=idle:app=claude-code
+record idle
+screen early
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+word 7501 state=working:app=claude-code
+record busy
+call PermissionRequest {"tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":"Which colour?","header":"Colour","options":[{"label":"Red","description":"fire"},{"label":"Blue","description":"sea"}],"multiSelect":false}]}}
+word 7501 state=blocked:app=claude-code:kind=question:msg=(answer: Which colour? (Red · Blue))
+word 7501 state=idle:app=claude-code
+record idle
+screen question
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+word 7501 state=working:app=claude-code
+record busy
+call PermissionRequest {"tool_name":"ExitPlanMode","tool_input":{"plan":"# Plan 1\n\n1. do this\n","planFilePath":"/made/world/cfg/plans/quiet-walking-teapot.md"}}
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve plan)
+word 7501 state=idle:app=claude-code
+record idle
+screen plan
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+word 7501 state=working:app=claude-code
+record busy
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen next
+# stop-draft
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+record busy
+word 7501 state=idle:app=claude-code
+record idle
+screen once
+# stop-late
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+record busy
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen empty-box
+screen over-words
+screen over-words-later
+record waiting · dialog open
+screen twice
+record idle
+screen twice-closed
+# stop-queue
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+record busy
+call UserPromptSubmit {}
+screen waiting
+word 7501 state=working:app=claude-code
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen stopped
+# stop-tool
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+record busy
+screen running
+word 7501 state=idle:app=claude-code
+record idle
+screen stopped
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+word 7501 state=working:app=claude-code
+record busy
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen next
+# stop-words
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+record busy
+screen speaking
+word 7501 state=idle:app=claude-code
+record idle
+screen stopped
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+word 7501 state=working:app=claude-code
+record busy
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen next
+# take-back
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+record busy
+call UserPromptSubmit {}
+call UserPromptSubmit {}
+screen up
+word 7501 state=idle:app=claude-code
+record idle
+screen emptied
+screen end
+# two-waiting
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {}
+word 7501 state=working:app=claude-code
+record busy
+call UserPromptSubmit {}
+screen one
+call UserPromptSubmit {}
+screen two
+call Stop {}
+word 7501 state=working:app=claude-code
+call Stop {}
+word 7501 state=done:app=claude-code
+record idle
+screen end

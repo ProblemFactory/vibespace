@@ -15,12 +15,13 @@ const same = (a, b) => a.rev === b.rev && a.paste === b.paste && a.cursor.x === 
 const whole = (f) => ({ rev: f.rev, rows: f.rows, cursor: f.cursor, paste: !!f.paste });
 
 /** → a `terminal` for openBench. `hold` = which calls wait for an answer, and how long; `calls` = the start's data for them, whole, in its place; `program` = a small script of the test in place of the stand-in, given the address of the door. `hub` = the maker of the hub's half (a red one breaks a rule of it), `wrapper` = another wrapper file,
+ *  `more` = other data of the start (marks, apart)
  *  `trusting` = at rest is judged by the bytes alone, as before (a red control)
  *  `kept` = the path of dtach: it keeps the wrapper as in the product, and the hub can go (`cut`) and come back (`back`); `loses` = calls may be refused */
-export function wrapped({ hub = require('../../src/server/interactive-session.js').create, wrapper = WRAPPER, program = null, hold = { PermissionRequest: 3600e3 }, calls = null, size = { cols: 100, rows: 30 }, kept = null, trusting = false, loses = false } = {}) {
+export function wrapped({ hub = require('../../src/server/interactive-session.js').create, wrapper = WRAPPER, program = null, hold = { PermissionRequest: 3600e3 }, calls = null, size = { cols: 100, rows: 30 }, kept = null, trusting = false, loses = false, more = {} } = {}) {
   return ({ W: world, FAKE, args, env, events, called, word, ended, say, fault }) => {
     const pty = require('node-pty'), journal = path.join(world.ROOT, 'wrapper.journal'), meta = path.join(world.ROOT, 'wrapper.json');
-    const start = { calls: calls || Object.fromEntries(events.map((ev) => [ev, { hold: hold[ev] || 0 }])), words: [133, 7501], answers: [{ osc: 7501, ask: '?', say: '?' }] };
+    const start = { calls: calls || Object.fromEntries(events.map((ev) => [ev, { hold: hold[ev] || 0 }])), words: [133, 7501], answers: [{ osc: 7501, ask: '?', say: '?' }], ...more };
     const argv = [process.execPath, wrapper, journal, meta, process.execPath, program || FAKE, ...(program ? ['__VIBESPACE_DOOR__'] : args)], sock = path.join(world.ROOT, 'data', 'sockets', 'one'); let proc = null, gone = false, first = null;
     let shown = null, asked = false, counts = null, keysOut = 0, deaf = false, facts = null, last = Date.now(), lines = 0, half = 0, answers = 0; const open = new Map(), told = [], heard = [], wrote = [];
     /** this hub's own end of it: the wrapper itself, or a client of dtach */

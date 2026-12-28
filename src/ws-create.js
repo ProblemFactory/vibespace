@@ -45,6 +45,7 @@ const onlyModels = (d) => { for (const k of ['model', 'lockModel']) if (d[k]) d[
 const { startGoesOn } = require('./task-membership.js');   // PURE: what a start still owes its Task Groups goes on with a restart (row B-16eb)
 const STATED = require('./stated-picks.js');   // PURE (主开发 r15027 / r15029): the stated picks live with the conversation
 const TICKS = require('./start-ticks.js');   // PURE (row B-604a): what a person ticked in the form for the conversation of a start
+const THIRD = require('./server/interactive-start.js'), INTERACTIVE = require('./server/interactive-road.js');   // row B-1c52: the third mode, Chat (interactive)
 const { openOpencodePty } = require('./server/opencode-pty-bridge'); // S9 remainder (c): a serve-owned pty as a normal terminal session
 /** B-460d's remainder: a serve terminal runs at the SERVE's priority — the fact its start got (src/opencode-serve.js snapshot cpuNice:
  *  a serve this process started below the hub), or null (a serve adopted from another life claims nothing) */
@@ -321,6 +322,9 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, message: `Unknown backend "${backend}".` })); // the request named (r4 N2)
             break;
           }
+          // row B-1c52, the third mode: asked for by its form, refused by name where it cannot be (nobody reaches it yet: its switch is off and stands in no settings page)
+          const third = THIRD.asked(data), notThird = third ? THIRD.refusal(data, { on: THIRD.switchedOn(), person: ws && ws._personPage === true, backend }) : null;
+          if (notThird) { ws.send(JSON.stringify(THIRD.errorOf(notThird, data.reqId))); break; }
           // row B-604a: WHAT A PERSON TICKED IN THE FORM FOR THIS ONE CONVERSATION (channel accounts, automation keys) is owed by the hub: judged once, before anything starts, for a grant is a person's
           const ticks = require('./server/conversation-ops.js').ticksAsked(data.ticked, ws);
           if (!ticks.ok) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: ticks.code, message: ticks.message, i18n: ticks.i18n })); break; }
@@ -1597,7 +1601,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // LOCAL spawns only (the remote field is data.hostId — a data.host
             // guard was a dead check, caught by the 2.344.0 review): accept
             // only where our peer-messaging can actually deliver.
-            acceptPeerMessages: (() => { try { return !data.hostId && serverSetting('agents.jobNotify') !== false; } catch { return !data.hostId; } })(),
+            acceptPeerMessages: !third && (() => { try { return !data.hostId && serverSetting('agents.jobNotify') !== false; } catch { return !data.hostId; } })(),
             // unit «billing pick alive» (src/billing-pick.js): a subscription the person picked sets the machine's key helper aside —
             // false for the bare «the CLI's own login» case, whose argv stays the release's byte for byte
             neutralizeKeyHelper: keyHelperOff,
@@ -1647,8 +1651,9 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // row B-34bd: the groups' defaults below (a browser profile, a cap) are asked by the conversation's NAME where it has one: a resumed one a
           // person took out of a group gets nothing of it. A fork is no conversation yet: its source's name is not its own
           const groupName = data.resume && data.resumeId && !data.fork ? { sessionKey: `${backend}:${data.resumeId}` } : {};
+          const thirdNot = third ? THIRD.shape(sessionSpec, { node: NODE_CMD }) : null; if (thirdNot) { ws.send(JSON.stringify(THIRD.errorOf(thirdNot, data.reqId))); break; }
           const session = {
-            mode: sessionMode,
+            mode: sessionMode, ...(third ? { form: data.form } : {}),
             pty: null, clients: new Map([[ws, { cols: data.cols || 120, rows: data.rows || 30 }]]),
             cwd, name: data.sessionName || `Session ${seq}`, // seq, not a re-read — two concurrent creates otherwise BOTH default to 'Session N'
             // lane peer-card-sender: a name GIVEN at creation (the client sends `sessionName` only for one — its 'Session N' default
@@ -1813,7 +1818,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // Use appropriate wrapper inside dtach:
           // - Terminal: pty-wrapper.js (spawns claude with PTY for TUI mode)
           // - Chat: chat-wrapper.js (spawns claude with --output-format stream-json)
-          const bufFile = path.join(BUFFERS_DIR, id + '.buf');
+          const bufFile = third ? INTERACTIVE.journalOf(BUFFERS_DIR, id) : path.join(BUFFERS_DIR, id + '.buf');
           const metaFileW = path.join(BUFFERS_DIR, id + '.json');
           const wrapper = sessionSpec.wrapper || (sessionMode === 'chat' ? CHAT_WRAPPER : PTY_WRAPPER);
           // Remote session (collaboration P2, terminal mode): the LOCAL dtach+
@@ -2439,6 +2444,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               handedFrom: agentEnv(),   // B-ba47's follow-up (主开发 r979): the mark = what this create handed against its sanitized base
             });
             const r6Argv = r6Line.argv, r6Env = r6Line.env;
+            if (third) THIRD.lastEnv(r6Env, sessionSpec);
             if (r6Wanted && hosts?.device) {
               try {
                 const dm = await hosts.device(null);
@@ -2644,6 +2650,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           function recordOf({ pipe = false } = {}) { return {
             name: session.name,
             nameExplicit: session._nameExplicit || undefined, // lane peer-card-sender: restored by boot-restore
+            form: session.form || undefined,   // row B-1c52: which of the forms of its mode it runs in
             purpose: session._purpose || undefined, // lane door-day-one-landing: a sign-in terminal stays one after a restart
             cwd,
             spawnModel: data.model || null, // plan C model ladder's floor — survives restarts
@@ -2954,7 +2961,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           setTimeout(() => refreshWebuiPids(), 3000);
 
           ws.send(JSON.stringify({
-            type: 'created', sessionId: id, name: session.name, cwd, mode: sessionMode, reqId: data.reqId || undefined,
+            type: 'created', sessionId: id, name: session.name, cwd, mode: sessionMode, ...(third ? { form: session.form } : {}), reqId: data.reqId || undefined,
             ...(nameFilled ? { nameFilled } : {}),   // row B-eccc: a conversation that a typed flag brought back is not named after the folder the form sent for a blank name
             ...(sessionMode === 'chat' ? { shownWord: true } : {}),   // C2 (stage C): this hub reads the page's view-shown frames
             // POST-FACTO billing truth (B-f531): what the spawn ACTUALLY

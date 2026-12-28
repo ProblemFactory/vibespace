@@ -392,6 +392,7 @@ async function cmdAttach(q, opts) {
   if (row.kind === 'chat') { warn(`vibespace: ${label(row)} is a CHAT session — it has no screen; talk to it with \`vibespace chat ${C(row.id)}\``); return 2; }
   if (!row.socket) { warn(`vibespace: ${label(row)} has no dtach socket (a daemon pipe session) — only the hub reaches it`); return 1; }
   const { hubs, facts } = await judgeAll([pick.doc], { ask: true });
+  if (row.form === 'interactive') { warn(`vibespace: ${label(row)} runs in Chat (interactive): its socket carries VibeSpace's own lines, not a screen. Open it on the hub's page.`); return 2; }
   const fact = facts.sock.get(row.socket);
   if (fact !== 'accepts') {
     warn(`vibespace: cannot attach to ${label(row)}: ${goneWords(row, fact)}.`);

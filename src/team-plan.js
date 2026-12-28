@@ -71,7 +71,7 @@ function noLead(s, caps, words) {
   if (!s) return 'it does not run now: start it first';
   if (s.elsewhere) return 'it runs on another machine, and a team works on this one';
   if (!words) return 'its program is told nothing by VibeSpace';
-  return hears(caps, s.mode) ? null : 'its agent takes no message while it runs';
+  return s.form !== 'interactive' && hears(caps, s.mode) ? null : 'its agent takes no message while it runs';   // (row B-1c52: what others tell a conversation of the third mode waits for its person's next prompt)
 }
 
 module.exports = { LINES_MAX, LINES_AT_ONCE, picksOf, linesOf, stands, keyOf, unconfirmed, comesTicked, hears, noLead };

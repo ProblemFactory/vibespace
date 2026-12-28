@@ -2610,6 +2610,7 @@ function restoreSessionsBody() {
 
     if (inHand) pinFromHand(meta, sockFile, inHand); else PinRecord.restorePin(path.dirname(META_DIR), meta, sockFile, pinAtBoot(sockFile, metaAt));   // B-526c unit 2 (r1070): the record decides, written back into the meta (the late road: read off the loop, r6695 (1))
     const session = sessionFromMeta(meta, { // transport-only + per-path facts (win over the shared ones)
+      ...(meta.form === 'interactive' ? { form: meta.form, _interactiveKept: meta.interactive && typeof meta.interactive === 'object' ? meta.interactive : null } : {}),   // row B-1c52: the third mode, and what was known of it (src/server/interactive-road.js)
       mode: sessionMode,
       pty: null,
       host: meta.host || null,

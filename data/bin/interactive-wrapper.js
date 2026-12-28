@@ -5,7 +5,8 @@
 // and how long (src/interactive-words.js judges them). IT HOLDS NO RULE ABOUT THE PROGRAM: which calls are held and how long, which words
 // to the terminal are told, which question gets which answer is data of the start; what a key means comes with each plan.
 //   node interactive-wrapper.js <journal file> <meta file> <command> [args…]
-//   VIBESPACE_INTERACTIVE_START   JSON { calls: { Name: { hold: ms, keep: [fields] } }, words: [osc numbers], answers: [{ osc, ask, say }] }
+//   VIBESPACE_INTERACTIVE_START   JSON { calls: { Name: { hold: ms, keep: [fields] } }, words: [osc numbers], answers: [{ osc, ask, say }],
+//                                 marks: [{ name, begins }] a row that begins so is told by its name, once; apart: { after, ms } so far behind a write that ends in `after` the next one goes }
 //   in the arguments __VIBESPACE_DOOR__ becomes the address of this start's door; its token stands in the environment alone
 // To the hub it speaks lines on its stdout, what must not be lost in its journal FIRST (src/said-journal.js); the hub's frames come on stdin,
 // one a line. It runs for weeks beside newer hubs: what it can do and judge it says itself (`facts.caps`), and refuses the rest by name.
@@ -27,6 +28,8 @@ const plain = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
 let START = {}; try { START = JSON.parse(process.env.VIBESPACE_INTERACTIVE_START || '{}'); } catch (e) { log(`the start's data is unreadable: ${e.name}`); process.exit(1); }
 delete process.env.VIBESPACE_INTERACTIVE_START;
 const CALLS = plain(START.calls) ? START.calls : {}, WORDS = Array.isArray(START.words) ? START.words.filter(Number.isInteger) : [], ANSWERS = Array.isArray(START.answers) ? START.answers.filter((a) => plain(a) && Number.isInteger(a.osc)) : [];
+const APART = plain(START.apart) && typeof START.apart.after === 'string' && START.apart.after ? { after: START.apart.after, ms: Math.min(1000, Number(START.apart.ms) || 0) } : null;
+let marks = Array.isArray(START.marks) ? START.marks.filter((m) => plain(m) && typeof m.name === 'string' && typeof m.begins === 'string' && m.begins).slice(0, 8) : [];
 const MB = 1024 * 1024, HOLD_MAX = 24 * 3600e3, BODY_MAX = 8 * MB, FIELD_MAX = 256 * 1024, LINE_MAX = 8 * MB, RING_LINES = 4000, RING_BYTES = 8 * MB, DRAW_MS = 40, STOOD_ROWS = 40;
 const OLD_MS = 3000;            // a key pressed on a screen that was replaced longer ago than this is not pressed
 const READ_MS = 1000, FLOOD_MS = 3000;   // a program that prints without end: so long does a frame wait for its words to be read · so long over its time does a plan
@@ -92,11 +95,13 @@ const term = new Terminal({ cols: W.COLS, rows: W.ROWS, scrollback: 0, allowProp
 term.unicode.register(W.WIDTHS); term.unicode.activeVersion = W.WIDTHS.version;
 let child = null, ended = false, unread = 0, waiting = 0, paused = false, dirty = true, printed = 0, given = 0, cached = null, told = { rev: 0, rows: [], cursor: { x: 0, y: 0 }, paste: false }, drawTimer = null, owed = 0, listening = false, replaced = [], tick = null;
 let readTo = 0, arrived = 0, changing = false, stoodTo = 0;   // what the program had printed by `readTo` is on the screen · its last bytes came then · it prints since the last screen that was told, which stood whole until `stoodTo`
-/** → did the terminal take them */
-const press = (bytes) => { if (!child || ended) return false; try { child.write(bytes); given += Buffer.byteLength(bytes); return true; } catch (e) { log(`a write failed: ${e.code || e.name}`); return false; } };
-term.onData(press);   // the emulator's own answers to the program's questions
+/** → did the terminal take them. A program reads an Esc and a key right behind it as ONE key: what follows waits its time (`apart`) */
+let apartTo = 0; const apart = () => Math.max(0, Math.ceil(apartTo - now()));
+const press = (bytes) => { if (!child || ended) return false; try { child.write(bytes); given += Buffer.byteLength(bytes); if (APART && bytes.endsWith(APART.after)) apartTo = now() + APART.ms; return true; } catch (e) { log(`a write failed: ${e.code || e.name}`); return false; } };
+const pressApart = (d) => { if (apart()) setTimeout(press, apart(), d); else press(d); };
+term.onData(pressApart);   // the emulator's own answers to the program's questions
 for (const osc of new Set([...WORDS, ...ANSWERS.map((a) => a.osc)])) term.parser.registerOscHandler(osc, (data) => {
-  try { const a = ANSWERS.find((x) => x.osc === osc && data.trim() === x.ask); if (a) press(`\x1b]${osc};${a.say}\x1b\\`); else if (WORDS.includes(osc)) tell({ type: 'word', osc, text: data.slice(0, 4000) }); } catch (e) { log(`a word to the terminal broke: ${whereOf(e)}`); }   // thrown on, it would stop the emulator for good
+  try { const a = ANSWERS.find((x) => x.osc === osc && data.trim() === x.ask); if (a) pressApart(`\x1b]${osc};${a.say}\x1b\\`); else if (WORDS.includes(osc)) tell({ type: 'word', osc, text: data.slice(0, 4000) }); } catch (e) { log(`a word to the terminal broke: ${whereOf(e)}`); }   // thrown on, it would stop the emulator for good
   return true;
 });
 /** the screen as it stands now; only between two reads (unread === 0) is it a whole one */
@@ -105,6 +110,12 @@ function view() {
   const b = term.buffer.active, rows = []; for (let y = 0; y < W.ROWS; y++) { const l = b.getLine(b.viewportY + y); rows.push(l ? W.clipRow(l.translateToString(true)) : ''); }
   while (rows.length && !rows[rows.length - 1]) rows.pop();
   dirty = false; return (cached = { rows, cursor: { x: b.cursorX, y: b.cursorY }, paste: !!term.modes.bracketedPasteMode });
+}
+/** a row the start asked for stands: told by its name, once and for good (it may scroll away). Looked for at a whole screen, five times a second at most */
+let markedAt = -1e9, markTimer = null;
+function lookForMarks() {
+  if (!marks.length || unread) return; const rest = markedAt + 200 - now(); if (rest > 0) { markTimer ||= setTimeout(() => { markTimer = null; lookForMarks(); }, rest); return; }
+  markedAt = now(); const { rows } = view(); marks = marks.filter(({ name, begins }) => { if (!rows.some((r) => r.startsWith(begins))) return true; tell({ type: 'mark', name }); return false; });
 }
 /** what changed since the last screen that was told. While the hub does not read, one change waits instead of many; while the program prints on, it is
  *  drawn as soon as what it printed is read */
@@ -126,7 +137,7 @@ const standsStill = (rev) => rev === undefined || (listening && !(owed && now() 
 function onBytes(bytes) {
   arrived = now(); if (!changing) { changing = true; stoodTo = readTo; } unread++; waiting += bytes.length; for (const x of bytes) if (x !== 13) printed++;
   if ((waiting > MB || (owed && now() - owed > READ_MS)) && !paused) { paused = true; child.pause(); }   // a program that prints faster than its screen is drawn waits, as at every terminal
-  const read = () => { unread--; waiting -= bytes.length; dirty = true; if (paused && (owed ? !unread : waiting < 65536)) { paused = false; child.resume(); } if (unread) return; readTo = arrived; if (playing) play(); if (listening) { if (owed) draw(); else drawTimer ||= setTimeout(draw, DRAW_MS); } if (wantsSnapshot) { wantsSnapshot = false; snapshot(); } serve(); };
+  const read = () => { unread--; waiting -= bytes.length; dirty = true; if (paused && (owed ? !unread : waiting < 65536)) { paused = false; child.resume(); } if (unread) return; readTo = arrived; lookForMarks(); if (playing) play(); if (listening) { if (owed) draw(); else drawTimer ||= setTimeout(draw, DRAW_MS); } if (wantsSnapshot) { wantsSnapshot = false; snapshot(); } serve(); };
   try { term.write(bytes, read); } catch (e) { log(`the screen did not take ${bytes.length} bytes: ${whereOf(e)}`); read(); }
 }
 
@@ -149,7 +160,7 @@ function play() {
   clearTimeout(playTimer); playTimer = null; if (playing && unread) lookIn(READ_MS);
   while (playing && !unread) {
     const p = playing, v = W.look(p, view(), held.size, now(), readTo);
-    if (v.write !== undefined) { press(v.write); continue; }
+    if (v.write !== undefined) { press(v.write); if (apart()) { p.due = Math.max(p.due, now() + apart()); } continue; }
     if (v.wait !== undefined) { lookIn(v.wait); return; }
     playing = null; const { end, ...more } = v, s = view(), last = Math.max(s.rows.length - 1, s.cursor.y), from = Math.max(0, last - STOOD_ROWS + 1);
     tell({ type: 'play', id: p.id, state: end, ...more, ...(end === 'stopped' ? { stood: { from, rows: s.rows.slice(from, last + 1), cursor: s.cursor, ...(v.y < from ? { row: s.rows[v.y] } : {}) } } : {}) });
@@ -221,6 +232,7 @@ function hear(l, first = false) { const r = W.readAsk(l); if (r.refused) { log(`
 function serve() {
   while (inbox.length) {
     const { ask, at } = inbox[0];
+    if ((ask.type === 'keys' || ask.type === 'play') && apart()) { serveTimer ||= setTimeout(() => { serveTimer = null; serve(); }, apart()); return; }   // behind an Esc: they and all that follows them, in their order
     if (LOOKS.has(ask.type) && (unread || readTo < at) && now() - at < READ_MS) { if (!unread) setImmediate(round); serveTimer ||= setTimeout(() => { serveTimer = null; serve(); }, READ_MS + 5); return; }
     inbox.shift(); HANDS[ask.type](ask);
   }

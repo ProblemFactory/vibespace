@@ -1550,6 +1550,7 @@ app.get('/api/agent/stop-check', async function stopCheckRoute(req, res) {
     if (standing().answers(req, hit[0]) !== 'own') return res.json({ block: false, why: 'not-this-window' });   // row B-0848: a program inside it, or a window that is nobody: its status tool is off
     standing().word(hit[1], hit[0]);   // …and the program itself says that a turn has ended there: this next conversation has been spoken to, though no prompt was heard (row B-8656: and its browser is its own with it)
     if (hit[0] && hit[0]._moveHold) return res.json({ block: false, why: 'moving' });
+    if (hit[0].form === 'interactive') return res.json({ block: false, why: 'interactive' });   // row B-1c52, the third mode: closed until its person decides (主开发 r18540): what this answer starts is a turn nobody typed
     if (!integrationOnMaster() || !stopNudgeEnabled()) return res.json({ block: false });
     // The arbiter is keyed on STATUS staleness — with vibespace-status
     // disabled (2.211.0) there is nothing to keep fresh, so never nudge.

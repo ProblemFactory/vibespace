@@ -84,7 +84,7 @@ const looks = await world('looks', ASK, async (a) => {
 
   const plan = half.play([{ stands: [], write: [], then: [{ nowhere: SECRET_ROW, how: 'is' }], ms: 60000 }], 'p-long'), [busy, behind] = await Promise.all([page.keys('1'), page.keys('2')]); ok(busy.code === 'playing' && behind.code === 'behind', 'while VibeSpace types itself, a person’s key is refused by name, and the one typed behind it with it', [busy, behind]); half.halt('p-long'); await plan;
   await page.keys('1'); await page.keys('\r'); await a.until(() => a.came('Stop').length, 'the answer'); await a.rest(); ok(a.has(/^ran-Y$/), 'a person’s digit and Enter answer the question', a.screen());
-  await page.keys('/exit'); await a.rest(); await page.keys('\r'); await a.until(() => page.of('interactive-screen').some((f) => f.frame.type === 'ended'), 'the end'); a.logs = [...a.terminal.heard, fs.readFileSync(path.join(a.ROOT, 'interactive-wrapper.log'), 'utf8')]; const late = await page.keys('x'); ok(late.code === 'ended', 'after the end keys are refused by name', late);
+  await page.keys('/exit'); await a.rest(); await page.keys('\r'); await a.until(() => page.of('interactive-screen').some((f) => f.frame.type === 'ended'), 'the end'); await a.until(() => fs.existsSync(path.join(a.ROOT, 'interactive-wrapper.log')), 'its log, whose last line is written behind that word'); a.logs = [...a.terminal.heard, fs.readFileSync(path.join(a.ROOT, 'interactive-wrapper.log'), 'utf8')]; const late = await page.keys('x'); ok(late.code === 'ended', 'after the end keys are refused by name', late);
   page.watch(); await a.until(() => page.of('interactive-watch-result').length === 2, 'a word'); ok(page.of('interactive-watch-result')[1].code === 'ended', 'and so is a new look');
 });
 

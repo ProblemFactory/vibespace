@@ -23,6 +23,7 @@ const { timedSync } = require('../timed-sync.js'); // PURE: the store-write cloc
 const FC = require('../fd-close.js');   // B-574d (lane lg-store-writes, 主开发 r6516): a conversation's FIRST record by the synced replace; an ended one's tail by its twin off the loop
 const { readExact } = require('../read-exact.js');   // the short-read law's one counted reader, off the loop: an ended conversation's tail
 const SJ = require('../said-journal.js'); // B-cd4b: the fence's words and its gap (PURE fenceGap) — the restore's last gap
+const INTERACTIVE = require('./interactive-road.js');   // row B-1c52: a conversation of the third mode, whose terminal carries its wrapper's lines
 const inputRoad = require('./input-road.js'); // B-54e3: the answers no bridge has taken yet — told when one connects, when the ladder stops, when the process ends
 const FENCE_WAIT_MS = 3000, FENCE_HELD_MAX = 4 * 1024 * 1024;   // B-cd4b: the fence's bounds (a wrapper answers within its next stdin read)
 const FENCE_WAIT_TURNS = 12;   // B-54e3: that wait in turns of this loop (setupSessionPty waitTurn): the hub's own hold is never taken for a wrapper's silence
@@ -157,6 +158,7 @@ const noteRun = (...a) => { try { require('./conversation-ops.js').noteRun(...a)
 const INPUT_STAMPED = new WeakSet();
 function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchUp = null, fence = null, newWrapper = false } = {}) {
   session.pty = ptyProcess;
+  const interactive = INTERACTIVE.isInteractive(session); if (interactive) INTERACTIVE.guard(session, id, ptyProcess);   // row B-1c52, the third mode: its terminal takes nothing by the roads below
   // r11718 U2 (主开发 r11869 P2): EVERY WRITE INTO THIS CONVERSATION's INPUT IS STAMPED (session._inputAt) — here, the ONE place every pty is
   // wired, whatever door wrote it (a send, a steer, a peer frame, a continue, a control). The move's reading again waits until the last
   // hand-over is old enough for the wrapper to have published it (src/server/conversation-move.js pressLive)
@@ -253,7 +255,8 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
         broadcastToSession(session, id, { type: 'output', sessionId: id, data: output });
       });
     }
-  } else {
+  } else if (interactive) INTERACTIVE.attach(session, id, ptyProcess);   // what comes are its wrapper's lines: no output, no buffer, no replay
+  else {
     // Terminal mode: raw PTY output.
     if (caught) {   // B-cd4b: a terminal's catch-up goes to its buffer and its clients (never through the preamble strip below)
       if (catchUp.drop && session.buffer.endsWith(catchUp.drop)) session.buffer = session.buffer.slice(0, session.buffer.length - catchUp.drop.length);
@@ -544,6 +547,7 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     try { require('./helper-asks').forget(session); } catch { }
     try { require('./main-asks').forget(session); } catch { }
     try { require('./journal-head.js').endLife(session); } catch { }   // B-54e3 round 395 R7: its kept head's life ends with it
+    INTERACTIVE.ended(session);
     try { exitProxyRef.onSessionEnd?.(session, id); } catch { }
     activeSessions.delete(id);
     try { const keep = ladderParts().keepGoneStopped; if (typeof keep === 'function') keep({ id, session }); else console.warn(`[session] ${id}: its stopped record is not kept (the restore's part is not provided)`); } catch (e) { console.warn(`[session] ${id}: its stopped record is not kept (${e.message})`); }
@@ -605,6 +609,7 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
       // Stale PTY (a replacement was already attached, e.g. broken-stdin
       // recovery): must not null the fresh pty or schedule re-attach.
       if (!isCurrent) return;
+      INTERACTIVE.parted(session);
       const carry = takeHeldInputs(session);   // B-c20d verify r1: a never-spoke pty that EXITS forwarded nothing either — its held inputs ride this ladder's re-attach (setupSessionPty replays them; dropped, the message was lost)
       session.pty = null;
       if (carry.length) session._bridgeHeldInputs = { pty: null, lines: carry, replaying: true };
@@ -699,6 +704,7 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     session._resumeLoad = null;   // r12897 B3: the session's own end clears a resume's loading fact (the pages clear its line on «exited»)
     try { deliverRef?.noteLoadGone?.(session); } catch { }   // r13238 (2): the frames that load held are given back now, once
     const left = giveBackLeft(wrapperMeta && typeof wrapperMeta === 'object' ? leftWaitingOf(wrapperMeta) : settle.torn ? { unread: 'it did not read whole' } : null);   // B-b79a: as above, before the note and what lets a conversation go: the words go back to the one this window is of now
+    INTERACTIVE.ended(session);
     noteRun(activeSessions, id, session);   // 主开发 r15027: what this run had, for the respawn (or the restart) that names it
     try { require('./window-standing.js').current().ended(id, session, { mayReturn: !!mayRunMark }); } catch { }   // row B-0848: a conversation this window was not proven to have left is let go (behind the note, as above)
     broadcastToSession(session, id, { type: 'exited', sessionId: id, reason: exitReason, detail: death?.detail, ...(facts.signal ? { signal: facts.signal } : {}), ...left, ...(byItself ? { ended: byItself } : {}), ...(over ? { over } : {}), ...(mayRunMark ? { mayRun: { pid: Number.isSafeInteger(mayRunMark.pid) && mayRunMark.pid > 0 ? mayRunMark.pid : null, why: mayRunMark.why === 'unread' ? 'unread' : 'no-birth', machine: session.hostName || session.host || null } } : {}) });
@@ -1565,7 +1571,7 @@ function replayHeldInputs(session, newPty, lines) {
  *  replay) goes to attached clients — a daemon self-upgrade re-exec, or the output a dead client swallowed before a
  *  heal, otherwise stayed blank / a hole until a page reload. */
 function repaintFromBuf(id, session) {
-  if (session.mode === 'chat') return;
+  if (session.mode === 'chat' || INTERACTIVE.isInteractive(session)) return;
   try {
     const buf = fs.readFileSync(path.join(BUFFERS_DIR, id + '.buf'));
     const tail = buf.length > 200000 ? buf.subarray(buf.length - 200000) : buf;
@@ -1715,6 +1721,7 @@ function attachToDtach(id, socketPath, session, { repaint = false, restore = fal
 }
 
 // On startup, reconnect to existing dtach sockets
+  INTERACTIVE.wire({ dir: BUFFERS_DIR, toPages: broadcastToSession, moved: () => broadcastActiveSessions(), patch: (session, id, fields) => { if (session.sockName) patchSessionMeta(session.sockName, fields, { owner: id }); } });   // row B-1c52
   return { setupSessionPty, attachToDtach, readSessionMeta, readSessionMetaOff, owedMeta, metaSeqOf, writeSessionMeta, patchSessionMeta,
     deleteSessionMeta, sessionMetaOwnerConflict, _metaTombstones, keptMetaCensus,
     applyTaskToolUpdate, emitTaskListTodos, updateSessionTodos,

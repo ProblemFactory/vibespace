@@ -191,7 +191,7 @@ function rowOf(id, s = {}, { buffersDir = null, transcript = null, turn = null, 
   return {
     id: String(id), name: str(s.name, 200), kind: s.mode === 'chat' ? 'chat' : 'terminal', backend: str(s.backend, 40) || 'claude',
     cwd: str(s.cwd), host: str(s.host, 80), hostName: str(s.hostName, 120), purpose: str(s._purpose, 40),
-    socket: str(s.socketPath), buffer: buffersDir ? `${trimSlash(buffersDir)}/${id}.buf` : null,
+    socket: str(s.socketPath), ...(s.form ? { form: str(s.form, 40) } : {}), buffer: buffersDir && !s.form ? `${trimSlash(buffersDir)}/${id}.buf` : null,
     transcript: str(transcript), conversationId: str(conversationId || s.backendSessionId, 120),
     input: s.mode === 'chat' && input && input.line && input.stop ? { line: input.line, stop: input.stop } : null, child, createdAt: num(s.createdAt), attachedAt: num(attachedAt),
     clients: s.clients && typeof s.clients.size === 'number' ? s.clients.size : 0,

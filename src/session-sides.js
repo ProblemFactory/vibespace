@@ -35,13 +35,13 @@ const FIELDS = {
     _webuiId _opencodePtyId _olderPageEpoch _bulkRead _loadedAt _searchIx _artifactsTimer _taskRecordsTimer _csiAccepted _startSubagentWatcher _retireCompaction _settleTurnLane
     _interruptTimer _exitAsked _wrapperFrameFile _userInputAt _machineInputAt _stdinAckReceived _lastPtyDataAt _leftBehind _leftBehindLines _killAnswered _killAsk _holderId _ending
     _endSettle _endState _killPresses _stopAskedAt _ptyOpenedAt _restoreBuf _attachFailed _attachPending _bridgeHeldInputs _attachProbeHeals _bridgeHeals _bridgeCatchUp _bridgeEmptyHeals
-    _pendingEditor _inputAt _reattachAttempts _ladder _droppedLines _cwdRecreated _resumeSwept _resumeWarning _remoteState _metaUnread _vaultWait _remotePort _noticeThere _agentdSession
+    _interactiveKept _pendingEditor _inputAt _reattachAttempts _ladder _droppedLines _cwdRecreated _resumeSwept _resumeWarning _remoteState _metaUnread _vaultWait _remotePort _noticeThere _agentdSession
     _agentdCfgFile _agentPressAt _dialDeviceId _dialReversePort _bridgePort _bareRemote _sizeOwnerWs _childPid _childIdentity _restoreAgentTasks _sbSeen _codexThreadBaseline _captureReservedThreadId
     _codexPicking _codexCaptureEnded _ownWrapper _codexWitness _idThere _startAskedAt _openedThere _copyOwn _letGoThreads _letGoOlder _letGoAt _begunId _begunNot _birthBind _ticked _ticksHere _initialGroupId _initialGroupIds
     _browserWent _nobody _startGave _nextWaits _startAs _outOwed _outDone _startedByKey _pressedBy _purpose _picks _resumeSpawn _sawFirstId _recordClock _usageHeard _lateBurst _heldLate _peekStamp _streamingLabel _streamingKind
   `),
   run: words(`
-    _accountId _authAtSpawn _billingHow _oatRoad _oatGen _oatFileGen _heldPoolMember _heldPoolOrigin _heldRestartAskedAt _heldLinkSaid _poolPick _poolFallback _poolFallbackDwell _apiKeySource _markProofStart
+    _interactive _accountId _authAtSpawn _billingHow _oatRoad _oatGen _oatFileGen _heldPoolMember _heldPoolOrigin _heldRestartAskedAt _heldLinkSaid _poolPick _poolFallback _poolFallbackDwell _apiKeySource _markProofStart
     _permissionMode _effort _effortOrigin _spawnModel _modelLeft _modelOrigin _spawnContext _pickedModel _pickedModelAt _modelLocked _lockedModel _lockedContext _settingsFileGoverns _outputStyle
     _fileCheckpoints _fileCheckpointsFacts _cpuNice _autoAllowed _worktree _worktreePath _modeSaid _cmdYes _argsLeftOut _planAllowed _modeAccepted _beforePlan _typedModel _picksSent _pendingModeReqs _secondStepSaid
     _modelSeq _askSeq _servedSeq _servedFactModel _servedRecIds _askRefused _askReport _reportSeq _echoModel _echoSeq _cliModel _servedQuiet _quietParse _fallbackStopFired _servedModel
@@ -71,7 +71,7 @@ const FIELDS = {
 
 /** The live object's names with no underscore (they stand in no row of the schema). */
 const PLAIN = {
-  window: words('mode backend createdAt agentToken taskId pty clients buffer sockName socketPath host hostName keeperSid agentdSession agentdPipe tmuxTarget isTmuxView'),
+  window: words('mode backend createdAt agentToken taskId pty clients buffer sockName socketPath host hostName keeperSid agentdSession agentdPipe tmuxTarget isTmuxView form interactive'),
   run: ['cwd'],
   turn: [],
   conversation: words('backendSessionId claudeSessionId name forkedFrom copiedFrom sourceKind agentKind agentRole agentNickname parentThreadId'),
@@ -146,7 +146,7 @@ const CHAT_RECORD = { mainAskedAt: 'stays', costKept: 'anew' };
 
 /** THE RECORD'S NAMES (data/session-meta), each with the live field it keeps. Its side and what becomes of it are THAT FIELD'S: one fact, one side. */
 const RECORD = {
-  name: 'name', nameExplicit: '_nameExplicit', purpose: '_purpose', cwd: 'cwd', spawnModel: '_spawnModel', modelLeft: '_modelLeft', cpuNice: '_cpuNice', autoResume: '_autoResume', agentdPipe: 'agentdPipe', host: 'host',
+  name: 'name', form: 'form', interactive: '_interactiveKept', nameExplicit: '_nameExplicit', purpose: '_purpose', cwd: 'cwd', spawnModel: '_spawnModel', modelLeft: '_modelLeft', cpuNice: '_cpuNice', autoResume: '_autoResume', agentdPipe: 'agentdPipe', host: 'host',
   hostName: 'hostName', keeperSid: 'keeperSid', dialDeviceId: '_dialDeviceId', bridgePort: '_bridgePort', dialReversePort: '_dialReversePort', agentdSession: '_agentdSession',
   cwdRecreated: '_cwdRecreated', forkRequested: '_forkRequested', forkSourceId: '_forkSourceId', browserPinOwed: '_browserPinOwed', resumeSpawn: '_resumeSpawn', sawFirstId: '_sawFirstId',
   remotePort: '_remotePort', backend: 'backend', backendSessionId: 'backendSessionId', claudeSessionId: 'claudeSessionId', sourceKind: 'sourceKind', agentKind: 'agentKind', agentRole: 'agentRole',

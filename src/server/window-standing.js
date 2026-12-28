@@ -782,6 +782,7 @@ function inboxes(raw, { sessions, holds, now = Date.now }) {
   const NONE_HERE = Object.freeze({ peer: null, candidates: 0, stale: 0, why: 'an open terminal may be running it' });
   const barred = (cid) => {
     if (!holds(cid) && [...(sessions || [])].some(([, s]) => W.justLeft(s, cid, now()))) return 'all';   // (A CHAT IS CLEARED BY ITS OWN LINE, not by what the registry names, row B-8656: for that moment its program may answer there under the one it has left)
+    if ([...(sessions || [])].some(([, s]) => s.form === 'interactive' && W.mayRunIds(s).includes(cid))) return 'all';   // row B-1c52, the third mode: a message put into its program's inbox starts a turn nobody typed there. It waits for the next prompt its person sends
     const at = [...(sessions || [])].filter(([, s]) => W.nobodyOf(s) && !s.host && W.mayRunIds(s).includes(cid)); if (!at.length) return null;   // (a program of another machine has no inbox here)
     const by = new Map(current().witnesses().map((w) => [w.id, w.pid])), pids = at.map(([id]) => by.get(id));
     return holds(cid) && pids.every(Boolean) ? new Set(pids) : 'all';

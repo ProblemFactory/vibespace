@@ -21,7 +21,7 @@ function mount({ app, getTasks, engine, lines, activeSessions, sessionStatusKey,
     for (const [id, s] of activeSessions) {
       if (!s || s.isTmuxView || (memberNameOf(s, id, sessionStatusKey) !== key && `webui:${id}` !== key)) continue;   // (a fork that waits for its first message shows its source's id and is not it)
       const cid = addressableId(s), g = groupsRead(s, id);
-      return { backend: s.backend || 'claude', mode: s.mode === 'chat' ? 'chat' : 'terminal', elsewhere: !!s.host, caller: cid ? { conversationId: cid, groups: g.ids, inherited: g.inherited || [], groupsUnreadable: g.unreadable } : null };
+      return { backend: s.backend || 'claude', mode: s.mode === 'chat' ? 'chat' : 'terminal', ...(s.form ? { form: s.form } : {}), elsewhere: !!s.host, caller: cid ? { conversationId: cid, groups: g.ids, inherited: g.inherited || [], groupsUnreadable: g.unreadable } : null };
     }
     return null;
   };

@@ -570,6 +570,7 @@ const BACKEND_CAPS = {
     // window keeps the conversation it shows (Codex names its next thread by a road of its own; the others give a terminal none)
     terminalGoesOn: true,
     chatGoesOn: true,   // …and in a chat it says so itself, by a line of its own on its stream (row B-8656: `conversation_reset`; window-reach saysFor). Another program's chat keeps the conversation it shows
+    interactiveForm: true,   // row B-1c52: it has a plain form that a wrapper of ours can read and press in (src/interactive-claude.js); a missing key = there is none
     subagents: 'virtual', // lane agy-subagent-cards: a live virtual session per helper (essay at subagentView)
     autoResume: NO_AUTO_RESUME,
     sidecarFacts: Object.freeze({ background: true, timers: true, lastRecordAt: true }), // data/bin/chat-wrapper.js keeps all three (essay at NO_SIDECAR_FACTS)

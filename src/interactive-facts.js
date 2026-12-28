@@ -1,0 +1,81 @@
+'use strict';
+// WHAT IS KNOWN OF AN INTERACTIVE CONVERSATION WITHOUT READING ITS SCREEN (row B-1c52: the third mode, Chat (interactive)), PURE and SHARED.
+// The wrapper's kept lines (src/interactive-words.js TOLD) go in one by one, each once and in their order; out come the facts the hub, the
+// list and the window say: does the program run, or does a page of its own stand before its start · did it start in the form keys may be
+// pressed in · do our calls reach us, and if not why, as far as known · what it waits for, in its own words · which asks are open.
+// No letter of a screen comes in here. What the program calls things is the table `V` of its own module (src/interactive-claude.js).
+// NOTHING IS CONCLUDED FROM SILENCE BEFORE ITS TIME: `due` says when to look again. A call that comes late is believed all the same.
+const PAGE_MS = 2000, FORM_MS = 2000, CALLS_MS = 10000, OPEN_MAX = 100;
+const plain = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
+
+/** `form` = the letters of the start line came · `said` = the program's last word of itself, since `saidAt` · `ranAt` = since when it surely runs ·
+ *  `first`, `http` = the call that proves nothing, one that does · `listed` = the program named the person's own list of addresses as what stops our calls ·
+ *  `turnAt` = since when it works or waits without a call that went by http · `stood` = the ask whose dialog stands on its screen */
+const fresh = (now) => ({ since: now, formAt: null, said: null, saidAt: null, words: '', kind: '', ranAt: null, first: false, http: false, listed: false, turnAt: null, waitAt: null, open: [], stood: null, ended: false });
+const runs = (f, now) => { if (f.ranAt === null) f.ranAt = now; };
+const drop = (f, which) => { f.open = f.open.filter((o) => !which(o)); };
+/** they are asked one behind the other, the oldest first */
+const stands = (f) => { f.stood = f.open.length ? f.open[0].id : null; };
+
+/** one word the program says of itself. One with an id speaks of a helper or a command in the background, never of the conversation */
+function word(f, w, V, now) {
+  if (!w || w.id) return; const before = f.said;
+  if (V.LISTED && w.words.includes(V.LISTED)) f.listed = true;
+  if (w.state === 'clear') { if (before === 'blocked') drop(f, (o) => o.id === f.stood); f.stood = null; f.said = null; f.saidAt = now; f.words = f.kind = ''; f.waitAt = null; return; }
+  if (before === 'blocked' && (w.state !== 'blocked' || w.words !== f.words)) { drop(f, (o) => o.id === f.stood); f.stood = null; }   // what stood is answered
+  if (w.state !== before || w.words !== f.words) f.saidAt = now;
+  const other = w.words !== f.words; f.said = w.state; f.words = w.words; f.kind = w.kind;
+  if (w.state === 'blocked') { if (f.stood === null) stands(f); if (f.waitAt === null || other) f.waitAt = now; } else { f.waitAt = null; if (w.state) runs(f, now); }
+  if (w.state === 'working' || (w.state === 'blocked' && f.ranAt !== null)) { if (f.turnAt === null) f.turnAt = now; } else f.turnAt = null;
+  if (w.state === 'idle' || w.state === 'done' || w.state === 'error') drop(f, (o) => !o.agentId);
+}
+/** one call of the program. Its first one is a command and proves nothing about the others (the person's list of addresses may stop those) */
+function call(f, o, V, now) {
+  const b = plain(o.body) ? o.body : {}; runs(f, now);
+  if (o.name === V.FIRST) { f.first = true; if (V.ANEW.includes(b.source)) { f.open = []; f.stood = null; } return; }
+  f.http = true; f.turnAt = null;
+  if (o.name === V.ASKS) { f.open = [...f.open, { id: o.id, tool: String(b[V.TOOL] || ''), input: plain(b[V.INPUT]) ? b[V.INPUT] : {}, agentId: b[V.AGENT] ? String(b[V.AGENT]) : null, at: o.at }].slice(-OPEN_MAX); if (f.said === 'blocked' && f.stood === null) stands(f); }
+  else if (o.name === V.HELPER_ENDS && b[V.AGENT]) drop(f, (x) => x.agentId === String(b[V.AGENT]));
+}
+/** one kept line of the wrapper → the same facts, moved on */
+function tell(f, o, V, now) {
+  if (!plain(o)) return f;
+  if (o.type === 'mark' && o.name === V.FORM.name) { if (f.formAt === null) f.formAt = now; }
+  else if (o.type === 'word' && o.osc === V.WORD) word(f, V.readWord(o.text), V, now);
+  else if (o.type === 'call' || (o.type === 'call-lost' && o.name)) call(f, o, V, now);   // one that could not be taken reached us all the same
+  else if (o.type === 'call-end') drop(f, (x) => x.id === o.id);
+  else if (o.type === 'exit') { f.ended = true; f.open = []; f.waitAt = null; }
+  return f;
+}
+
+/** what they say now → { stage: 'starting' | 'page' | 'runs' | 'ended', form: 'on' | 'missing' | null, calls: 'alive' | 'first' | 'none' | null, why?, waits, open }
+ *  `why` = 'addresses' (the person's list does not name ours) | 'off' (none comes at all) | 'not-known' */
+function view(f, now) {
+  const over = (since, ms) => since !== null && now - since >= ms;
+  const stage = f.ended ? 'ended' : f.ranAt !== null ? 'runs' : f.said === 'blocked' || over(f.formAt, PAGE_MS) ? 'page' : 'starting';
+  const form = f.formAt !== null ? 'on' : stage === 'runs' && over(f.ranAt, FORM_MS) ? 'missing' : null;
+  const none = stage !== 'runs' || f.http ? null : f.listed ? 'addresses' : !f.first && (over(f.ranAt, CALLS_MS) || over(f.turnAt, CALLS_MS)) ? 'off' : f.first && over(f.turnAt, CALLS_MS) ? 'not-known' : null;
+  return { stage, form, calls: f.http ? 'alive' : none ? 'none' : f.first ? 'first' : null, ...(none ? { why: none } : {}), waits: f.waitAt === null || f.ended ? null : { kind: f.kind, words: f.words, since: f.waitAt }, open: f.open };
+}
+/** in how many ms the same facts may say something else, where nothing comes; null = never */
+function due(f, now) {
+  if (f.ended) return null;
+  const ends = [f.ranAt === null && f.formAt !== null ? f.formAt + PAGE_MS : null, f.ranAt !== null && f.formAt === null ? f.ranAt + FORM_MS : null, f.ranAt !== null && !f.first && !f.http ? f.ranAt + CALLS_MS : null, f.turnAt !== null && !f.http ? f.turnAt + CALLS_MS : null].filter((t) => t !== null && t > now);
+  return ends.length ? Math.min(...ends) - now : null;
+}
+
+// ── what the hub keeps of them over a restart: the facts, never a time (its clock begins anew) ──
+const KEPT = ['said', 'words', 'kind', 'first', 'http', 'listed'];
+const keep = (f) => ({ ...Object.fromEntries(KEPT.map((k) => [k, f[k]])), form: f.formAt !== null, ran: f.ranAt !== null, turn: f.turnAt !== null, waits: f.waitAt !== null, open: f.open, stood: f.stood });
+/** the kept ones back; a hub that finds none begins with nothing known */
+function back(kept, now) {
+  const f = fresh(now); if (!plain(kept)) return f;
+  for (const k of KEPT) if (typeof kept[k] === typeof f[k] || (k === 'said' && typeof kept[k] === 'string')) f[k] = kept[k];
+  if (kept.form === true) f.formAt = now; if (kept.ran === true) f.ranAt = now; if (kept.turn === true) f.turnAt = now; if (kept.waits === true) f.waitAt = now;
+  if (Array.isArray(kept.open)) f.open = kept.open.filter((o) => plain(o) && Number.isInteger(o.id)).slice(-OPEN_MAX); if (Number.isInteger(kept.stood)) f.stood = kept.stood;
+  return f;
+}
+/** may a key of OURS be pressed: only where the program said that it started in that form */
+const mayPress = (f) => f.formAt !== null && !f.ended;
+
+module.exports = { fresh, tell, view, due, keep, back, mayPress, PAGE_MS, FORM_MS, CALLS_MS };

@@ -1,0 +1,65 @@
+'use strict';
+// WHAT CLAUDE CODE CALLS ITS THINGS WHERE A PERSON TYPES (row B-1c52: the third mode, Chat (interactive)), PURE: the start line of its plain
+// form, the word it says of itself to its terminal (OSC 7501), the names of its calls; and OUR PART OF A START in that form: what goes into the
+// environment, what goes into the start's own settings, what its wrapper is told (data/bin/interactive-wrapper.js holds no rule of a program).
+// Read from recordings of 2.1.358 (scripts/fixtures/interactive-screens). What is not named here nobody has seen: it reads as «not known»,
+// never as the nearest guess. The facts made of it: src/interactive-facts.js.
+const { mergeLayer } = require('./settings-merge.js');
+
+/** the first row it prints in its plain form, whatever switched that on. Without it a digit answers a dialog at once: no key of ours is pressed there */
+const FORM = Object.freeze({ name: 'form', begins: '[Screen Reader Mode: on via ' });
+const WORD = 7501, STATES = ['idle', 'working', 'blocked', 'done', 'error', 'clear'], WORDS_MAX = 2000;
+const textOf = (b64) => { try { return Buffer.from(String(b64), 'base64').toString('utf8').slice(0, WORDS_MAX); } catch { return ''; } };
+/** `state=blocked:app=…:kind=permission:msg=<base64>` → { state, kind, words, id } | null where it is no word we know. `id` = a helper, or a command in the
+ *  background: it speaks for itself, not for the conversation */
+function readWord(text) {
+  const o = Object.fromEntries(String(text || '').split(':').map((p) => { const i = p.indexOf('='); return i > 0 ? [p.slice(0, i), p.slice(i + 1)] : ['', '']; }));
+  return STATES.includes(o.state) ? { state: o.state, kind: String(o.kind || '').slice(0, 40), words: textOf(o.msg || ''), id: o.id || '' } : null;
+}
+
+// ── its calls ──
+/** what we ask to be told, which fields of it are kept (the words a person sends are not: their record has them), and how many seconds it may wait for
+ *  us. None is held: a call that is answered at once changes nothing, and the program asks on its own screen */
+const CALLS = Object.freeze({
+  SessionStart: { keep: ['source', 'session_id', 'transcript_path', 'agent_id'], s: 10 },   // the program calls this one by command alone, whatever else is asked
+  UserPromptSubmit: { keep: ['session_id'], s: 10 },
+  PermissionRequest: { keep: ['tool_name', 'tool_input', 'agent_id', 'agent_type', 'session_id'], s: 10 },
+  SubagentStop: { keep: ['agent_id', 'session_id'], s: 10 },
+  Stop: { keep: ['session_id'], s: 10 },
+  SessionEnd: { keep: ['reason', 'session_id'], s: 5 },   // it waits with its end until we have answered
+});
+const VOCABULARY = Object.freeze({
+  FORM, WORD, readWord, FIRST: 'SessionStart', ANEW: ['startup', 'resume', 'clear', 'fork'], ASKS: 'PermissionRequest', TOOL: 'tool_name', INPUT: 'tool_input', AGENT: 'agent_id', HELPER_ENDS: 'SubagentStop',
+  LISTED: 'allowedHttpHookUrls',   // its own words where a list of the person's stops a call of ours by http
+});
+
+// ── our part of a start ──
+const DOOR = '__VIBESPACE_DOOR__', HELD_BY = 'VIBESPACE_INTERACTIVE_TOKEN', quoted = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
+/** the layer that goes over the start's own settings: our calls beside the person's, and an editor whose keys are the ones we know. Nothing that is only
+ *  looks: one value the program refuses drops the whole block */
+function settingsLayer({ node, call }) {
+  const by = (name, { s }) => (name === VOCABULARY.FIRST ? { type: 'command', command: `${quoted(node)} ${quoted(call)} ${name}`, timeout: s }
+    : { type: 'http', url: `${DOOR}/call/${name}`, timeout: s, headers: { authorization: `Bearer $${HELD_BY}` }, allowedEnvVars: [HELD_BY] });
+  return { hooks: Object.fromEntries(Object.entries(CALLS).map(([name, how]) => [name, [{ hooks: [by(name, how)] }]])), editorMode: 'normal' };
+}
+/** the environment of such a start: the plain form, at once; no request and no question of its own that nobody asked for */
+const ENV = Object.freeze({ CLAUDE_AX_SCREEN_READER: '1', CLAUDE_AX_STARTUP_QUIET_MS: '0', CLAUDE_AX_ANNOUNCEMENT_HOLD_MS: '0', CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY: '1', CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION: 'false', CLAUDE_CODE_ENABLE_AWAY_SUMMARY: '0' });
+/** names that would switch another form on, or put another name on its requests: they do not come along */
+const LEFT_OUT = Object.freeze(['CLAUDE_CODE_NO_FLICKER', 'CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_CODE_DISABLE_TERMINAL_TITLE']);
+/** what its wrapper is told: which calls there are and what is kept of them, which words it passes on, which question of the program gets which answer
+ *  (it says nothing of itself to a terminal that does not answer), which row is told, and how far an Esc and the next key lie apart to be two keys (30 ms
+ *  were one, 80 ms two) */
+const wrapperStart = () => ({
+  calls: Object.fromEntries(Object.entries(CALLS).map(([name, { keep }]) => [name, { hold: 0, keep }])),
+  words: [WORD], answers: [{ osc: WORD, ask: '?', say: '?' }], marks: [{ ...FORM }], apart: { after: '\x1b', ms: 100 },
+});
+/** the line of a start, as the terminal's was built → the same in this form. `spec.args` holds one `--settings` with a JSON object, or none: where a file of
+ *  the person's governs, our calls would not stand, and there is no start (`file`) */
+function startLine({ args, env }, { node, call }) {
+  const out = [...args], i = out.indexOf('--settings'); let own = {};
+  if (i >= 0) { try { own = JSON.parse(out[i + 1]); } catch { own = null; } if (!own || typeof own !== 'object' || Array.isArray(own)) return { refuse: 'file' }; }
+  const text = JSON.stringify(mergeLayer(own, settingsLayer({ node, call }))); if (i >= 0) out[i + 1] = text; else out.unshift('--settings', text);
+  return { args: out, env: { ...Object.fromEntries(Object.entries(env || {}).filter(([k]) => !LEFT_OUT.includes(k))), ...ENV }, start: wrapperStart() };
+}
+
+module.exports = { ...VOCABULARY, CALLS, ENV, LEFT_OUT, DOOR, HELD_BY, settingsLayer, wrapperStart, startLine };

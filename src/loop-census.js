@@ -147,7 +147,7 @@ const OWNERS = Object.freeze([
       name('copied-from'),   // row B-98ea unit 3's follow (主开发 r11207, lane lg-vault-file): the ids a conversation was COPIED from, noted at the stream parsers' id change and kept in the session meta (PURE)
       name('input-road'),   // B-54e3 (主开发 r15349, lane bl-jobs): the road of a person's input into a conversation's bridge — the broken-stdin detector and the answers no bridge has taken yet
       name('press-road'),   // B-54e3's follow (主开发 r15374, lane bl-jobs): Stop and the permission mode, on their way to the program (press-road.js)
-      name('interactive-words|interactive-session|interactive-door|interactive-screen'),   // row B-1c52 (主开发 r18338, lane bl-scratch): an interactive conversation — its wrapper's lines, its plans, and the pages that look at its screen (words PURE, SHARED)
+      name('interactive-words|interactive-session|interactive-door|interactive-screen|interactive-facts|interactive-claude|interactive-road|interactive-start'),   // row B-1c52 (主开发 r18338, lane bl-scratch): an interactive conversation — its wrapper's lines, its plans, and the pages that look at its screen (words PURE, SHARED)
       name('mode-reach'),   // 主开发 r16807 (lane bl-storage): how far a tool of VibeSpace may go for a conversation by its permission mode (PURE; the agent's doors ask it)
       name('saved-mode'),   // row B-4e07 (主开发 r17747): the mode a conversation starts in, and the plan that stands beside it (PURE)
       name('stated-picks'),   // 主开发 r15027 / r15029 (lane lg-providers): what a create stated, what lands with the conversation and what a later hand change replaces (PURE)
