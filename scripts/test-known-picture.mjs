@@ -272,7 +272,7 @@ console.log('⑦ a look writes nothing');
     let saves = 0; const save = am._save; am._save = function (...x) { saves++; return save.apply(this, x); };
     const k = KP.known(() => am.unplacedOf(P, 'one')); o.look = k.value === null && !k.missing.length; o.left = mark() && saves === 0; o.out = am.unplacedOf(P, 'one') === null && !mark() && saves === 1; am.close(); return o;
   };
-  const u = await placed(), ur = await placed(redOf('src/accounts.js', 'if (!RR.onPicture() && this._clearUnplaced(poolId, sessKey)) this._save();', 'if (this._clearUnplaced(poolId, sessKey)) this._save();', 'a-look-saves').AccountManager);
+  const u = await placed(), ur = await placed(redOf('src/accounts.js', 'if (!RR.onPicture() && !this.linkMoving(poolId, sessKey) && this._clearUnplaced(poolId, sessKey)) this._save();', 'if (this._clearUnplaced(poolId, sessKey)) this._save();', 'a-look-saves').AccountManager);
   ok(u.look && u.left && u.out, 'a removal\'s mark over a link that names an account again: no member is missing, the mark stands, the next ask outside a look takes it down', u);
   ok(ur.look && !ur.left, 'RED (taken down where it is read): the look saves the accounts list', ur);
 

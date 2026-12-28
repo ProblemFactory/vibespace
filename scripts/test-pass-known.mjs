@@ -21,7 +21,8 @@ import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
 import { REPO, read, sleep, until, quietly, ENG, scene } from './lib/payer-world.mjs';   // the world of the who-pays suites
 import { engineOf, ENGINE, engText, onTheLoop, NEVER, OLD, JUST } from './lib/looks-world.mjs';   // …with the hub's three keepers awake
-import { engineWith, disk, times, gate, WALL, split, told, talk, three, leaving, passDiskBack } from './lib/pass-world.mjs';   // …and a conversation in it, its disk in the leg's hand
+import { engineWith, disk, times, gate, WALL, split, told, talk, three, leaving, rest, passDiskBack } from './lib/pass-world.mjs';   // …and a conversation in it, its disk in the leg's hand
+import { diskAnswered } from './lib/disk-answers.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -103,9 +104,9 @@ console.log('④ WHO PAID, in the seconds of a move: the request, its reading an
   const b = await paid({ behind: true });
   ok(b.out === 'A' && J([b.after.request, b.after.reading, b.after.refusal]) === J(['A', 'A', { on: 'A', unknown: false }]), 'CONTROL (it begins behind the landing): A, by all three', b);
   /** the link is renamed onto A, and A's sign-in file has not been given its time yet: the disk says A, and nobody has been told. The turn began on B before all that, and its refusal comes now. `follows`: a conversation with no link of its own, and the default's move */
-  const between = async (E, { follows = false } = {}) => {
+  const between = async (E, { follows = false, anew = false } = {}) => {   // `anew`: the conversation was left without a place (its member was taken out): where it stood nobody knows
     const w = await talk({ E }), c = follows ? await scene('default', { w: w.W }) : w, creds = path.join(w.am.subDir(w.id.A), '.credentials.json'), g = gate(); if (follows) { quietly(() => w.am.setPoolTarget(w.P, w.id.B)); await sleep(3); }
-    c.s._isStreaming = true; c.s._turnState = 'running'; c.s._turnStartedAt = c.s._lastRequestOutAt = Date.now(); await sleep(3); times.set(creds, g); w.am.moveLink(w.P, follows ? null : w.sid, w.id.A, { why: 'pool-switch' }); await until(() => g.met);
+    c.s._isStreaming = true; c.s._turnState = 'running'; c.s._turnStartedAt = c.s._lastRequestOutAt = Date.now(); await sleep(3); if (anew) { quietly(() => w.am.dropSessionPoolLink(w.P, w.sid, fs.unlinkSync)); await sleep(3); quietly(() => w.am._unplace(w.am.get(w.P), w.sid, w.id.B, null)); } times.set(creds, g); w.am.moveLink(w.P, follows ? null : w.sid, w.id.A, { why: 'pool-switch' }); await until(() => g.met);
     const link = follows ? w.am._poolLinkDir(w.am.get(w.P)) : w.own, disk = w.name(path.basename(fs.readlinkSync(link))), told = w.rows().length, slot = (f) => { const r = quietly(() => f(c.s)); return r && { on: w.name(r.key), unknown: !!r.unknown }; };
     const o = { disk, told, request: slot(w.eng.requestSlotFor).on, reading: slot(w.eng.readingSlotFor).on, refusal: slot(w.eng.rejectionSlotFor) }, readingOfA = () => JSON.parse(fs.readFileSync(path.join(w.cacheDir, w.id.A + '.json'), 'utf8')).fiveHour.utilization;
     quietly(() => w.eng.recordRateLimitEvent(c.s, WALL())); await sleep(3); o.ofA = readingOfA(); times.delete(creds); g.open(); await until(() => !w.am.linkMoving(w.P, w.sid) && !w.am.linkMoving(w.P)); await sleep(3); c.s._turnReadingSlot = null; c.s._turnWallSigs = []; o.after = { request: slot(w.eng.requestSlotFor).on, refusal: slot(w.eng.rejectionSlotFor).unknown }; return o;
@@ -116,6 +117,8 @@ console.log('④ WHO PAID, in the seconds of a move: the request, its reading an
   ok(J(n.after) === J({ request: 'B', refusal: true }), '…and behind the landing the row says the same', n);
   ok(nx.disk === 'A' && nx.request === 'A' && nx.refusal.on === 'A' && nx.ofA > 0.1, 'RED CONTROL (the disk is believed): all of it is A\'s, which has not answered anything yet, and A is marked spent', nx);
   ok(f.disk === 'A' && f.request === 'B' && f.refusal.on === 'B' && f.refusal.unknown, 'so it is for one that follows the default, while that is on its way', f);
+  const a = await between(ENGINE, { anew: true }), ax = await between(engineWith('    if (from === null) return { unknown:', '    if (false) return { unknown:', 'nobody known is nothing said'), { anew: true });
+  ok(a.disk === 'A' && a.refusal.unknown, 'where its link stood before nobody knows (a conversation placed anew): the refusal is unknown too', a); ok(ax.disk === 'A' && !ax.refusal.unknown, 'RED CONTROL (nobody known is nothing said): the refusal is A\'s', ax);
 }
 
 console.log('⑤ A PERSON\'S MESSAGE GOES OUT BEHIND THE LANDING');
@@ -185,7 +188,7 @@ console.log('⑨ THE POOL IS CHANGED WHILE A MOVE IS OUT');
     if (how === 'alone') quietly(() => { w.am.updatePool(w.P, { members: [w.id.B] }); w.eng.memberRemoved(w.P, [w.all[to], w.all[other]]); });
     if (how === 'unlisted') { quietly(() => w.am.updatePool(w.P, { members: [w.id.B] })); fs.rmSync(path.join(w.am.subDir(w.id.B), '.credentials.json')); w.am.displayRefresh(w.id.B); await w.am.displaySettled(); }   // …and the one it lists is signed out: nobody can take the conversation over
     if (how === 'written') quietly(() => w.am.ensureSessionPoolLink(w.P, w.sid, w.all[other], { why: 'pin' }));
-    goes = w.goes(); open(); await w.landed(); await w.quiet3(); await until(() => w.fired.length > 0 || restarts.any(), E === ENGINE && how !== 'alone' && how !== 'unlisted' ? 400 : 12); await sleep(20);   // …a second one would come in that while: the queue's pace is 1 ms here
+    goes = w.goes(); open(); await w.landed(); await rest(w);   // …a second one has come by then
     return { goes: as(goes), on: as(w.on()), rows: w.rows().map(as), fired: w.fired.map(as), restarts: restarts(), asked: asked(), owed: w.eng._passOwed.size };
   };
   const g = await rests(ENGINE, 'taken out');
@@ -224,7 +227,7 @@ console.log('⑨ THE POOL IS CHANGED WHILE A MOVE IS OUT');
     const w = await three({ E, hot }), f = await scene('default', { w: w.W }), link = f.dflt, g = gate(); w.sessions.delete(w.sid); quietly(() => w.am.setPoolTarget(w.P, w.id.B)); await sleep(3);
     disk.hold.set(link, g); Object.assign(f.s, { _isStreaming: true, _turnState: 'running', _turnStartedAt: Date.now(), _lastRequestOutAt: Date.now() }); await sleep(3); quietly(() => w.eng.recordRateLimitEvent(f.s, WALL())); Object.assign(f.s, { _isStreaming: false, _turnState: 'idle' }); quietly(() => w.eng.maybePoolAutoSwitch(f.s, { stop: true })); await until(() => disk.out.has(link));
     const to = w.nm(w.am.linkGoesTo(w.P)), other = to === 'A' ? 'C' : 'A', was = console.log; let restarts = 0; console.log = (...a) => { if (a.join(' ').startsWith(`[pool] restart ${w.P}/${f.sid}: no conversation id`)) restarts++; was(...a); };
-    if (change === true) quietly(() => w.am.updatePool(w.P, { priority: [w.all[to], w.all[other]] })); if (change === 'hot') quietly(() => w.am.updatePool(w.P, { hot: true })); if (change === 'written') quietly(() => w.am.setPoolTarget(w.P, w.all[other])); disk.hold.delete(link); g.open(); await until(() => !w.am.linkMoving(w.P)); await sleep(3); await w.eng._poolRoundsSettled(); const word = (m) => (m === to ? 'there' : m === other ? 'other' : m); await until(() => w.fired.length > 0 || restarts > 0, E === ENGINE ? 400 : 12); await sleep(20); console.log = was;
+    if (change === true) quietly(() => w.am.updatePool(w.P, { priority: [w.all[to], w.all[other]] })); if (change === 'hot') quietly(() => w.am.updatePool(w.P, { hot: true })); if (change === 'written') quietly(() => w.am.setPoolTarget(w.P, w.all[other])); disk.hold.delete(link); g.open(); await until(() => !w.am.linkMoving(w.P)); await rest(w); const word = (m) => (m === to ? 'there' : m === other ? 'other' : m); console.log = was;
     return { on: word(w.dflt()) === (change === 'written' ? 'other' : 'there'), fired: w.fired.map(word), restarts };
   };
   const g = await follows(ENGINE, true), c = await follows(ENGINE, false), n = await follows(ENGINE, false, false), x = await follows(engineWith('return behindPass(passOut(poolId), () => atRest(poolId, sid, null, says, then, true)); }', 'return; }', 'an edited pool drops what follows'), false);
@@ -265,6 +268,11 @@ console.log('⑨ THE POOL IS CHANGED WHILE A MOVE IS OUT');
   // THE CENSUS: whoever asks for a restart at a landing says which turn each was in as it was decided; the others ask in their own step
   const asks = engText.split('\n').filter((l) => /(?:^|[^\w.])sendColdRestart\(poolId, /.test(l) && !/^\s*(?:\/\/|\*)|^function /.test(l)), LANDS = asks.filter((l) => /\bturns\b/.test(l)).length;
   ok(LANDS === 5 && asks.length === 9, 'five of the engine\'s nine asks for a restart stand at a landing, and each hands on the turns of the decision', { LANDS, all: asks.length });
+  // …and they are taken at the decision: once in each function that moves and restarts, before its first move, and in nothing that is handed on as a landing
+  const TAKES = ['placeUnplaced', 'holdRemoved', 'memberRemoved', 'notePoolAuthFailure'], early = (src, fn) => { const i = src.indexOf(`\nfunction ${fn}(`), b = src.slice(i, src.indexOf('\n}\n', i)), at = b.indexOf('turns = turnsNow('), mv = b.search(/(?<!function )\bmoveLink\(/), line = b.slice(b.lastIndexOf('\n', at) + 1, at); return i > 0 && at > 0 && mv > at && b.split('turnsNow(').length === 2 && !/=>|landed/.test(line); };
+  const late = (fn) => { const i = engText.indexOf(`\nfunction ${fn}(`), x = /(?:, |const )turns = (turnsNow\([^)]*\))/g; x.lastIndex = i; const t = x.exec(engText), left = engText.slice(0, t.index) + (t[0].startsWith('const') ? 'void 0' : '') + engText.slice(t.index + t[0].length), m = left.indexOf('moveLink(', i), n = left.indexOf('\n', m) + 1; return left.slice(0, n) + `const turns = ${t[1]};\n` + left.slice(n); };
+  ok(TAKES.every((fn) => early(engText, fn)), 'the turns are taken before the move, never in what runs at its landing', TAKES.filter((fn) => !early(engText, fn)));
+  ok(TAKES.every((fn) => !early(late(fn), fn)), 'RED CONTROL (taken behind the move, one function after another): each is seen', TAKES.filter((fn) => early(late(fn), fn)));
 }
 {
   // who paid: the log of the conversations' accounts says the instant of the rename, as the slot record does
@@ -317,7 +325,7 @@ console.log('⑫ ONE PRESS, FIVE SECONDS');
 
 console.log('⑬ WHAT WAS LEFT OWED IS SETTLED');
 {
-  const LEFT = ['setImmediate(() => poolRound(() => payPass(poolId)).then(', 'setImmediate(() => Promise.resolve({ ran: false }).then(', 'its files never answer'], owedOf = async (E) => { const w = await talk({ E }); await w.spent(); await w.begins(); w.quiet.set('link', NEVER); const how = await w.stops(); return { w, how, still: w.eng._passOwed.get(w.P).done }; }, ends = (p) => Promise.race([p, sleep(60).then(() => 'never')]);
+  const LEFT = ['setImmediate(() => poolRound(() => payPass(poolId)).then(', 'setImmediate(() => Promise.resolve({ ran: false }).then(', 'its files never answer'], owedOf = async (E) => { const w = await talk({ E }); await w.spent(); await w.begins(); w.quiet.set('link', NEVER); const how = await w.stops(); return { w, how, still: w.eng._passOwed.get(w.P).done }; }, ends = async (p) => { await diskAnswered(); return Promise.race([p, new Promise((r) => { setImmediate(() => r('never')); })]); };
   const next = async (E) => { const { w, how, still } = await owedOf(E); w.quiet.delete('link'); await w.begins(); const p = w.stops(); await w.landed(); return { how, again: !!p, on: w.on(), still: await ends(still), left: w.eng._passOwed.size }; };
   const g = await next(engineWith(...LEFT)), x = await next(engineOf(anchored(anchored(engText, ...LEFT), ' else passMade(poolId, only);', '', 'nobody settles it'), 'owed-for-good'));
   ok(g.how === false && !g.again && g.on === 'A' && g.still === true && g.left === 0, 'a decision whose files never answered is left out; the next turn\'s end is decided in its step, and with it what was owed: whoever waited hears it', g);

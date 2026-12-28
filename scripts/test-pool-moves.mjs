@@ -145,13 +145,17 @@ console.log('④ A MOVE FOR THE ACCOUNT THE LAST ONE ASKED FOR JOINS IT');
 
 console.log('⑤ A WRITE OF THE HUB\'s OWN STEP OVER A MOVE THAT IS OUT STANDS');
 {
+  // the overtaken rename has come late, and somebody reads the link on the loop before it is written again: what is kept then is what was written
+  const read = async (AMC) => { const w = await world({ AMC }), own = w.am._writeAgain.bind(w.am); let saw = null; w.place('s1', 'B'); await turns(4); const open = w.hold('s1'), a = w.move('s1', 'A'); await w.out('s1'); w.am._writeAgain = (...x) => { w.am._links.wrote(w.P, w.am._linkName('s1'), path.basename(fs.readlinkSync(w.link('s1')))); saw = w.knows('s1'); return own(...x); }; w.place('s1', 'C'); open(); await a.p; await w.am.moveSettled(w.P, 's1'); await turns(4); return { saw, on: w.on('s1'), knows: w.knows('s1') }; };
+  const rd = await read(AccountManager), rx = await read(amWith(" && m.over === undefined) this._links.wrote(job.poolId, this._linkName(job.sessKey), over); }", ' && false) { } }', 'nobody-tells-the-kept-links'));
+  ok(rd.saw === 'A' && rd.on === 'C' && rd.knows === 'C', 'a look between the late rename and the second write: the link says what the hub wrote, and so does what is kept of it', rd); ok(rx.on === 'C' && rx.knows === 'A', 'RED CONTROL (the kept links are not told): they say the overtaken account until the next beat', rx);
   const over = async (AMC, how) => { const w = await world({ AMC }); w.place('s1', 'B'); await turns(4); const open = w.hold('s1'), a = w.move('s1', 'A'); await w.out('s1'); const waits = w.move('s1', 'B', 'pin'); quietly(() => how(w)); open(); await Promise.all([a.p, waits.p]); await w.am.moveSettled(w.P, 's1'); await turns(4); return { a: [a.said, a.end], waits: [waits.said, waits.end], on: w.on('s1'), knows: w.knows('s1'), rows: w.rows('s1') }; };
   const restart = (w) => w.am.ensureSessionPoolLink(w.P, 's1', w.id.C, { why: 'restart' });
   const r = await over(AccountManager, restart);
   ok(r.on === 'C' && r.knows === 'C' && J(r.a) === J([[], 'superseded']) && J(r.waits) === J([[], 'superseded']) && J(r.rows) === J(['B>C restart']), 'a start writes C while a move to A is at its rename: the link ends at C, the move and the one behind it tell nobody, and one row says C', r);
   const gone = await over(AccountManager, (w) => w.am.dropSessionPoolLink(w.P, 's1', fs.unlinkSync));
   ok(gone.on === 'ENOENT' && gone.a[1] === 'superseded' && gone.rows.length === 0, 'a conversation ends while its link moves: the link is not brought back', gone);
-  const x = await over(amWith("await this._writeAgain(job, at, over); }", '}', 'overtaken-not-written-again'), restart);
+  const x = await over(amWith("if (await this._writeAgain(job, at, over) && m.over === undefined) this._links.wrote(job.poolId, this._linkName(job.sessKey), over); }", '}', 'overtaken-not-written-again'), restart);
   ok(x.on === 'A', 'RED CONTROL (the late rename is left standing): the link names A while the hub believes C', x);
 }
 

@@ -62,7 +62,7 @@ function create({ app, rootDir, HOST, CLAUDE_CMD, cliCmds = null, NODE_CMD,
   // r4: a conversation whose cold restart is already in flight is never handed to
   // a client again (a second request resumes it twice) — the engine's ONE rule
   const hotPool = (id) => { const p = accounts.get(id); return !!(p && p.hot) && require('../backend-caps.js').capsOf(p.backend || 'claude').hotSwitch === 'verified'; };   // B-4b27: its running conversations read the moved link by themselves: no page restarts one, so none is claimed
-  const claimRestarts = (affected) => (typeof engine.claimColdRestarts === 'function' ? engine.claimColdRestarts(affected) : affected);
+  const claimRestarts = (affected, turns = null) => (typeof engine.claimColdRestarts === 'function' ? engine.claimColdRestarts(affected, undefined, { turns }) : affected);   // `turns`: which turn each was in as the edit was made (the engine's turnsNow)
   const accounts = mk(getAccounts);
   // B-574d (主开发 r18248): A SIGN-IN ACT WAITS FOR ITS LANDING BESIDE THE LOOP. The whole body of such a door is an act of the accounts store (accounts.landed): it runs at its turn, goes on behind each landing it
   // waits for (`yield* accounts.adding(…)`), and its reply is made in that landing's own step, so it goes out inside the hub's exit flush too (r3763 required 3)
@@ -589,6 +589,7 @@ app.patch('/api/accounts/pool/:id', async (req, res) => {
     // validated by the store (members only, deduped, ≤ 40); `auto:false` is ignored —
     // the whole-pool manual switch is retired, so the device reflex stays armed
     // (B-d578) `fallbackProviders` = the third-party providers the pool uses only when every member is out — judged by the store, by name
+    const turns = typeof engine.turnsNow === 'function' ? engine.turnsNow(id) : null;   // B-f8f8 (主开发 r18701): before anything of this edit moves: the answer waits for the landing, and a person may write meanwhile
     accounts.updatePool(id, { members, membersOpened: gone === undefined ? req.body?.membersOpened : undefined, auto: req.body?.auto, hot: req.body?.hot, priority: req.body?.priority, priorityOpened: req.body?.priorityOpened, crossProvider: req.body?.crossProvider, billedLastResort: req.body?.billedLastResort, billedLastResortOpened: req.body?.billedLastResortOpened, fallbackProviders: req.body?.fallbackProviders, crossProviderOpened: req.body?.crossProviderOpened, fallbackProvidersOpened: req.body?.fallbackProvidersOpened, boundMove: req.body?.boundMove, boundMoveOpened: req.body?.boundMoveOpened }, { chooseMember: decide });   // (r3908 (1)) the values the dialog OPENED with: a stale edit is refused by name
     // (B-d578 F2 cure, r2939 MUST) a change of the pool's setting empties its POOL-MADE fallback moves at once (a person's press stays)
     if (req.body?.crossProvider !== undefined && typeof engine.purgePoolMadeMoves === 'function') { try { engine.purgePoolMadeMoves(id); } catch { } }
@@ -630,7 +631,7 @@ app.patch('/api/accounts/pool/:id', async (req, res) => {
         affected.push({ serverId: sid, backend: sess.backend || 'claude', backendSessionId: sess.claudeSessionId || sess.backendSessionId || null, cwd: sess.cwd || null, name: sess.name || null, host: sess.host || null });
       }
     }
-    res.json({ success: true, ...(gone !== undefined && members ? { wasAll: !listed } : {}), retargeted: before !== after ? { from: before, to: after, name: after ? (accounts.get(after)?.name || after) : null } : null, evicted: evicted ? { removed: evicted.removed, moved: evicted.moved.length, restarted: evicted.restarted.length, stayed: evicted.stayed.length, held: (evicted.held || []).length } : null, restart: handed.affected.length ? handed : null, affected: hotPool(id) ? [] : claimRestarts(affected) });   // restart: the removed members' restarts the press handed to THIS page (it runs them)
+    res.json({ success: true, ...(gone !== undefined && members ? { wasAll: !listed } : {}), retargeted: before !== after ? { from: before, to: after, name: after ? (accounts.get(after)?.name || after) : null } : null, evicted: evicted ? { removed: evicted.removed, moved: evicted.moved.length, restarted: evicted.restarted.length, stayed: evicted.stayed.length, held: (evicted.held || []).length } : null, restart: handed.affected.length ? handed : null, affected: hotPool(id) ? [] : claimRestarts(affected, turns) });   // restart: the removed members' restarts the press handed to THIS page (it runs them)
   }
   catch (e) { failAcct(res, e); }
 });

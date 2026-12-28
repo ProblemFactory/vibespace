@@ -4,13 +4,14 @@
 //   ⑪ a sign-in that failed moves the default only where that still stands on the account that failed
 //   ⑭ a sign-in the vendor refused stays refused in a decision on kept facts, whatever the kept text says; another sign-in is one read since (主开发 r18581)
 //   ⑮ what else a late landing meets: a Codex limit's credit behind an owed decision, a person's press behind the pool's own move, a pin that was taken back, the continue of a member taken out, rows that are not kept
+//   ⑯ the doors that wait for a landing: a pool's Save hands its page no restart of a turn begun meanwhile, nor writes into an answer that has gone; a pin says «placed» once it is; the try of a reset mark (主开发 r18701)
 // Every account, sign-in, link and reading is made up; a held disk is a promise in the leg's hand.
 import { anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47): the suite runs on a temp home of its own
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
 import { REPO, read, sleep, until, quietly, scene } from './lib/payer-world.mjs';
-import { engineOf, ENGINE, engText, NEVER, KP } from './lib/looks-world.mjs';
-import { engineWith, disk, gate, talk, three, leaving, passDiskBack } from './lib/pass-world.mjs';
+import { engineOf, ENGINE, engText, NEVER, KP, sec } from './lib/looks-world.mjs';
+import { engineWith, disk, gate, talk, three, leaving, rest, ROUTES, doorsOf, passDiskBack } from './lib/pass-world.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -67,7 +68,7 @@ console.log('⑭ A REFUSED SIGN-IN STAYS REFUSED ON WHAT THE HUB KEEPS');
   ok(outThen === false && k.anotherSince('/a/folder', print, refused) === true && k.anotherSince('/a/folder', TIE.signInPrint('another-one'), refused) === false, 'a read that was out when the refusal came answers «refused», the next one says that it is another sign-in; the same one is never another', { outThen });
   ok(k.anotherSince('/a/folder', '', refused) === false && k.anotherSince('/b/folder', print, refused) === false, 'a refusal with no fingerprint of its own (a Codex account\'s), and a folder nobody read: refused', {});
   ok(!said().includes('another-one') && !said().includes(TIE.signInPrint('another-one')) && /^[\w-]{22}$/.test(print) && print !== TIE.signInPrint('another-one'), 'neither the token nor its fingerprint is in what a keeper answers', {});
-  // THE CENSUS: every line of the product that takes a token's own value out of a sign-in file, by its function, and what a decision on kept facts may ask of it
+  // THE CENSUS, of the eight files a pool's decision goes through (the machines' own readers, src/hosts.js and the agents, ask no kept fact): every line that takes a token's own value out of a sign-in file, by its function, and what a decision on kept facts may ask of it
   const RAW = 'reads the disk\'s own file, or a landing\'s text before it is scrubbed', SHAPE = 'whether there is one, never which', NEVER_IN = 'asked by who sends it, never inside a decision', LAWS = 'compares; on kept facts it answers by the fingerprint and takes nothing away';
   const READERS = { 'src/account-display-facts.js': { land: RAW }, 'src/accounts.js': { _noteLoginTie: RAW, _seedTieAt: RAW, _tiedFn: RAW, merging: SHAPE, resolveForSpawn: RAW, usageToken: NEVER_IN, usageTokenRefusal: SHAPE, subscriptionStatus: SHAPE }, 'src/harnesses/claude.js': { parseClaudeAuth: RAW, claudeFolderIdentity: SHAPE, claudeFolderLastLogin: SHAPE }, 'src/harnesses/codex.js': { parseCodexAuthFile: SHAPE, codexFolderIdentity: RAW, seedDir: 'the shape that is kept' }, 'src/login-expiry.js': { oatFileOf: SHAPE, usageBearerOk: SHAPE, loginFileState: SHAPE, materializeVerdict: SHAPE }, 'src/login-state.js': { claudeState: SHAPE, codexState: SHAPE }, 'src/server/usage-pool-engine.js': { credsTokenSig: LAWS }, 'src/usage-routes.js': { _readOAuthCreds: RAW, token: NEVER_IN } };
   const HEAD = /^(?:  )?(?:async )?function (\w+)\(|^  (?:static |async |\*)*(\w+)\([^;]*\{(?:\s*\/\/.*)?$|^(?:  )?const (\w+) = (?:async )?(?:\(|\w+ =>)|^    (\w+)\([^;]*\)? ?\{/, NO = new Set(['if', 'for', 'while', 'switch', 'catch', 'function', 'return', 'try']), VALUE = /\.(?:accessToken|refreshToken|access_token|refresh_token|id_token)\b/;
@@ -86,7 +87,7 @@ console.log('⑮ WHAT ELSE A LATE LANDING MEETS');
     const w = await three({ E, hot: false }), f = await scene('default', { w: w.W }), g = gate(), n = { credit: 0, wall: 0 }; w.sessions.delete(w.sid); quietly(() => w.am.setPoolTarget(w.P, w.id.B)); await sleep(3);
     for (const m of room ? [w.id.B] : [w.id.A, w.id.B, w.C]) { const p = path.join(w.cacheDir, m + '.json'), v = JSON.parse(fs.readFileSync(p, 'utf8')); v.fiveHour.utilization = 1; v.fetchedAt = Date.now(); fs.writeFileSync(p, J(v)); } await w.eng.usageFolder.refresh(); await sleep(3);
     disk.hold.set(f.dflt, g); if (owed) w.quiet.set('link', NEVER); quietly(() => w.eng.behindSwitch(f.s, () => { n.credit++; return true; }, () => { n.wall++; })); const step = { ...n, owed: !!w.eng._passOwed.get(w.P) }; w.quiet.delete('link');
-    if (writes) Object.assign(f.s, { _isStreaming: true, _turnState: 'running', _turnStartedAt: Date.now() }); await w.eng._poolRoundsSettled(); await sleep(20); const out = w.am.linkMoving(w.P); disk.hold.delete(f.dflt); g.open(); await until(() => !w.am.linkMoving(w.P)); await sleep(10); return { step, out, ...n };
+    if (writes) Object.assign(f.s, { _isStreaming: true, _turnState: 'running', _turnStartedAt: Date.now() }); if (writes === 'and it ended') { quietly(() => w.eng.noteTurnEnd(f.s, { type: 'result' })); Object.assign(f.s, { _isStreaming: false, _turnState: 'idle' }); } await w.eng._poolRoundsSettled(); await sleep(20); const out = w.am.linkMoving(w.P); disk.hold.delete(f.dflt); g.open(); await until(() => !w.am.linkMoving(w.P)); await sleep(10); return { step, out, ...n };
   };
   const moved = await credit(INNER), stays = await credit(INNER, { room: false }), late = await credit(INNER, { owed: true }), lateStays = await credit(INNER, { owed: true, room: false }), wrote = await credit(INNER, { owed: true, room: false, writes: true }), silent = await credit(innerWith(...LEFT, 'its files never answer, the credit'), { owed: true, room: false });
   ok(!moved.step.owed && moved.out && moved.credit === 0 && moved.wall === 1, 'a limit is met and the pool has somebody else: the default is on its way there, no credit is spent', moved);
@@ -95,7 +96,9 @@ console.log('⑮ WHAT ELSE A LATE LANDING MEETS');
   ok(lateStays.step.owed && lateStays.step.credit === 0 && lateStays.credit === 1 && lateStays.wall === 0, '…or nobody can take over: the credit is spent then, once', lateStays);
   ok(wrote.credit === 0 && wrote.wall === 0, '…or the person has written meanwhile: that turn meets its own limit, nothing is spent for the one before', wrote);
   ok(silent.credit === 0 && silent.wall === 1, 'the files never answered: «not decided» is no reason to spend a credit', silent);
-  const x1 = await credit(engineOf(WITH(anchored(anchored(engText, ...LEFT, 'its files never answer'), 'if (credit && decided !== false && !linkMoves', 'if (credit && !linkMoves', 'not decided spends')), 'inner-not-decided-spends'), { owed: true, room: false }), x2 = await credit(innerWith('&& !linkMoves(session._accountId) && poolDefaultOf', '&& poolDefaultOf', 'a move that is out is no move')), x3 = await credit(innerWith("  behindPass(out, (decided) => {\n    if (out && turnMark(session) !== turn) return;", '  ((fn) => fn())((decided) => {', 'the credit waits for nobody'), { owed: true });
+  const passed = await credit(INNER, { owed: true, room: false, writes: 'and it ended' }), passedX = await credit(innerWith(' || (_turnsEnded.get(session) || 0) !== ended)', ')', 'a turn that is over is none'), { owed: true, room: false, writes: 'and it ended' });
+  ok(passed.credit === 0 && passed.wall === 0, '…also where that turn has ended by now: it ran well, and the limit before it is over', passed); ok(passedX.credit === 1, 'RED CONTROL (a turn that is over is none): the credit goes for a limit that is no more', passedX);
+  const x1 = await credit(engineOf(WITH(anchored(anchored(engText, ...LEFT, 'its files never answer'), 'if (credit && decided !== false && !linkMoves', 'if (credit && !linkMoves', 'not decided spends')), 'inner-not-decided-spends'), { owed: true, room: false }), x2 = await credit(innerWith('&& !linkMoves(session._accountId) && poolDefaultOf', '&& poolDefaultOf', 'a move that is out is no move')), x3 = await credit(innerWith("  behindPass(out, (decided) => {\n    if (out && (turnMark(session) !== turn || (_turnsEnded.get(session) || 0) !== ended)) return;", '  ((fn) => fn())((decided) => {', 'the credit waits for nobody'), { owed: true });
   ok(x1.credit === 1 && x2.credit === 1 && x3.step.credit === 1, 'RED CONTROLS (not decided spends · a move that is out is no move · it waits for nobody): each of them spends a credit', { x1, x2, x3 });
 
   // A PERSON'S PRESS IS A PRESS AT ITS LANDING, behind the pool's own move of the same link
@@ -123,6 +126,45 @@ console.log('⑮ WHAT ELSE A LATE LANDING MEETS');
   const w = await talk(); await w.begins(); w.meets(); w.stops(); await w.landed(); const ST = 'src/slot-transitions.js', rowsBy = (Mod) => { const st = new Mod.SlotTransitions({ dataDir: w.am.dataDir }); st._st.rows = null; let n = null; try { const r = quietly(() => KP.decided(() => { }, () => st.all().length)); n = r.value; } catch { n = 'not known'; } st._st.rows = null; const look = quietly(() => KP.known(() => st.all().length)); return { n, look: look.missing.length }; };
   const has = rowsBy(require(path.join(REPO, ST))), hasX = rowsBy(MU.load(ST, anchored(read(ST), 'if (KP.running() && !KP.acting()) {', 'if (KP.running()) {', 'a decision is a look'), 'a-decision-is-a-look'));
   ok(has.n > 0 && has.look === 1, 'the rows of the moves are read from the file by a decision that has none: who paid is known', has); ok(hasX.n === 'not known', 'RED CONTROL (a decision is a look): a refusal in it finds no move, and is booked as if none had been', hasX);
+}
+
+console.log('⑯ THE DOORS THAT WAIT FOR A LANDING');
+{
+  const RT = read(ROUTES), routesWith = (from, to, tag) => MU.load(ROUTES, anchored(RT, from, to, tag), 'doors-' + tag.replace(/\W+/g, '-')), SOON = (t) => anchored(t, 'const PRESS_WAITS_MS = 5e3;', 'const PRESS_WAITS_MS = 40;', 'the five seconds, made short'), QUICK = engineOf(SOON(engText), 'five-seconds-short');
+  // A POOL'S SAVE: a pool that cannot switch in place, a conversation that follows its default, at rest. The person puts A first; the default is on its way there, and the answer waits
+  const saves = async (E, { writes = true, mod } = {}) => {
+    const w = await three({ E, hot: false }), f = await scene('default', { w: w.W }), g = gate(), doors = doorsOf(w, mod); w.sessions.delete(w.sid); quietly(() => w.am.setPoolTarget(w.P, w.id.B)); await sleep(3);
+    disk.hold.set(f.dflt, g); const a = doors.save({ priority: [w.id.A, w.id.B, w.C] }); await until(() => disk.out.has(f.dflt)); const waits = a.body === null;
+    if (writes) Object.assign(f.s, { _isStreaming: true, _turnState: 'running', _turnStartedAt: Date.now() });
+    disk.hold.delete(f.dflt); g.open(); await a.done; await rest(w); return { waits, code: a.code, to: a.body.retargeted && w.name(a.body.retargeted.to), listed: (a.body.affected || []).filter((x) => x.serverId === f.sid).length };
+  };
+  const s = await saves(ENGINE), c = await saves(ENGINE, { writes: false }), x = await saves(engineWith('if (!turn || turn === turns.get(t.serverId)) return true;', 'if (true) return true;', 'whoever runs is handed over')), y = await saves(ENGINE, { mod: routesWith('claimRestarts(affected, turns)', 'claimRestarts(affected)', 'the turns are not handed on') });
+  ok(s.waits && s.code === 200 && s.to === 'A' && s.listed === 0, 'the answer to a pool\'s Save waits for the landing: a conversation whose turn began meanwhile is not in the list the page restarts', s);
+  ok(c.waits && c.to === 'A' && c.listed === 1, 'CONTROL (nobody wrote): it is', c);
+  ok(x.listed === 1 && y.listed === 1, 'RED CONTROLS (whoever runs is handed over; the door hands no turns on): the page would end that turn', { x, y });
+  // …AND NOTHING IS WRITTEN INTO AN ANSWER THAT HAS GONE: the member a conversation is on is taken out, its move takes longer than the door waits
+  const gone = async (mod) => {
+    const w = await three({ E: QUICK, hot: false }), open = w.hold(), doors = doorsOf(w, mod); w.s.claudeSessionId = 'made-up-conversation';
+    const a = doors.save({ members: [w.id.A, w.C], membersOpened: { all: false, ids: [w.id.A, w.id.B, w.C] } }); await w.asked(); await a.done; const before = !!w.s._heldRestartAskedAt; open(); await w.landed(); await rest(w); return { code: a.code, before, on: w.on(), asked: !!w.s._heldRestartAskedAt };
+  };
+  const o = await gone(), ox = await gone(routesWith('if (lands) await lands; toPage.over = true;', 'if (lands) await lands;', 'the answer is written into behind its back'));
+  ok(o.code === 200 && !o.before && o.on !== 'B' && !o.asked, 'a member is taken out, and the link lands after the answer: the restart is not written into that answer, it waits by name', o);
+  ok(ox.on !== 'B' && ox.asked, 'RED CONTROL (the door does not say that it has answered): the restart counts as asked, and no page ever heard of it', ox);
+  // A PIN: «placed» once its link stands
+  const pins = async (mod) => { const w = await talk(), open = w.hold(), doors = doorsOf(w, mod); quietly(() => w.am.updatePool(w.P, { hot: true })); const a = doors.pin(w.sid, w.id.A); await w.asked(); await sleep(10); const early = a.body && { placed: a.body.placed, reason: a.body.reason }; open(); await a.done; await w.landed(); return { early, code: a.code, placed: a.body.placed, reason: a.body.reason, on: w.on() }; };
+  const p = await pins(), px = await pins(routesWith('if (r && r.landing) await engine.whenMoved(r); toPage.over = true;', 'toPage.over = true;', 'a pin answers at once'));
+  ok(p.early === null && p.code === 200 && p.placed === true && p.reason === 'pin' && p.on === 'A', 'a person pins a conversation: the answer waits for the link and says «placed»', p); ok(px.early && px.early.placed === false && px.early.reason === 'pin-pending', 'RED CONTROL (it answers at once): «not yet», for a link that lands a moment later', px);
+  // THE TRY OF A RESET MARK: A was at its limit, a person says that it was reset. The stopped conversation is on its way to it for longer than the press waits, or another write takes the place of that move
+  const CLAIMS = require(path.join(REPO, 'src/usage-reset-claim.js')), tries = async (E, { taken = false } = {}) => {
+    const sent = [], w = await talk({ E, more: { getAutoResume: () => ({ armIfEnabled: () => true, noteFireOutcome() { }, noteRecovered() { }, noteNoPoolTarget() { }, statusFor: () => null, armedIds: () => [], firesOutOn: () => [], resumeBatch: (x) => { sent.push(x.markTry && x.markTry.sid); return { ok: true, planned: 1 }; } }) } });
+    const file = path.join(w.cacheDir, w.id.A + '.json'), v = JSON.parse(fs.readFileSync(file, 'utf8')); fs.writeFileSync(file, J({ ...v, fetchedAt: Date.now(), overage: { status: 'rejected', disabledReason: 'org_level_disabled', asOf: Date.now() }, fiveHour: { ...v.fiveHour, utilization: 1, resetsAt: sec() + 7200 } })); await w.eng.usageFolder.refresh(); await sleep(3);
+    w.s._stoppedBy = { kind: 'quota', bucket: 'fiveHour', memberId: w.id.A, at: Date.now() - 60e3, refusedAt: Date.now() - 60e3 }; const claim = quietly(() => CLAIMS.at(w.dataDir).claim(w.id.A, ['plan:5h'], JSON.parse(fs.readFileSync(file, 'utf8')))), press = () => Promise.resolve(quietly(() => w.eng.claimPressTest(w.id.A, ['plan:5h'], { pressed: Object.freeze({ reqId: 1 }) })));
+    const open = w.hold(), one = press(); await w.asked(); if (taken) quietly(() => w.am.ensureSessionPoolLink(w.P, w.sid, w.id.B, { why: 'pin' })); const first = taken ? (open(), await one) : await one; const atOnce = sent.length; if (!taken) open(); await w.landed(); await rest(w);
+    const again = await press(); await w.landed(); await rest(w); return { claim: claim.ok || claim.code, first: first && first.code, why: first && first.why, atOnce, sent: sent.length, again: again && again.code, on: w.on() };
+  };
+  const t = await tries(QUICK), k = await tries(QUICK, { taken: true }), kx = await tries(engineOf(SOON(anchored(engText, "  if (end) behindPass(end.out, (how) => { if (how === 'superseded') notMoved(", "  if (false) behindPass(end.out, (how) => { if (how === 'superseded') notMoved(", 'a try whose move was taken over goes on')), 'try-goes-on'), { taken: true });
+  ok(t.first === 'checking' && t.atOnce === 0 && t.sent === 1, 'the link takes longer than the press waits: «being checked», and its continue goes at the landing, once', t);
+  ok(k.first === 'not-sent' && k.why === 'moved' && k.again !== 'joined', 'another write takes the place of the try\'s move: it is over, «not sent», and «Try again» tries again', k); ok(kx.again === 'joined', 'RED CONTROL (nobody ends it): «Try again» joins a try that goes nowhere, for ten minutes', kx);
 }
 
 passDiskBack();

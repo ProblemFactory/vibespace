@@ -939,9 +939,9 @@ ok('a signed-out target self-heals to a live member at spawn', gateOf(r2) && am.
     ok('R14d CENSUS NEGATIVE CONTROL: a second builder is counted', census(four) === 2);
     const aur = read('src/server/account-usage-routes.js');
     // 2026-09-28: the whole-pool target pick is retired (410); its successor, "Move every conversation here now" (gather), is the second manual route
-    const routePin = (txt) => /affected: hotPool\(id\) \? \[\] : claimRestarts\(affected\) \}\);/.test(txt) && /affected: hot \? \[\] : claimRestarts\(affected\) \}\);/.test(txt);
+    const routePin = (txt) => /affected: hotPool\(id\) \? \[\] : claimRestarts\(affected, turns\) \}\);/.test(txt) && /affected: hot \? \[\] : claimRestarts\(affected\) \}\);/.test(txt);
     ok('R14d WIRING: both manual routes (member narrowing, move-everything-here) answer only claimed conversations', verdictOf(routePin(aur)));
-    ok('R14d WIRING NEGATIVE CONTROL: the pin fails on the r3 routes', !routePin(aur.split('claimRestarts(affected)').join('affected')));
+    ok('R14d WIRING NEGATIVE CONTROL: the pin fails on the r3 routes', !routePin(aur.replace(/claimRestarts\(affected(, turns)?\)/g, 'affected')));
   }
   // (15) THE RESET'S ANSWER IN THE WRAPPER'S REAL ORDER: `reset_credit_result`
   //      first, the post-reset re-read a macrotask (an rpc round trip) later

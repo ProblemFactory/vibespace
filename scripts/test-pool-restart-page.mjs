@@ -201,7 +201,7 @@ const narrowed = async (hot, mod) => {
   const sid = nextSid(), w = world({ bHealthy: true }), s = w.mk(sid); await w.pass(); w.am.updatePool(w.P, { hot }); w.am.setPoolTarget(w.P, w.A); fs.unlinkSync(w.am.sessionPoolLinkPath(w.P, sid)); s._heldRestartAskedAt = 0;
   const [code, body] = await routesOf(w, mod)('PATCH /api/accounts/pool/:id', { members: [w.B] }, { params: { id: w.P } }); if (code !== 200 || !body || !body.retargeted) throw new Error('NOT FORMED: the default moved ' + JSON.stringify([code, body])); return [body.affected.length, Number(s._heldRestartAskedAt) > 0];
 };
-const nh = await narrowed(true), nc = await narrowed(false), nhX = await red(narrowed, true, loaded(anchored(read('src/server/account-usage-routes.js'), 'affected: hotPool(id) ? [] : claimRestarts(affected) });', 'affected: claimRestarts(affected) });', 'a hot pool\'s handed over'), 'routes-gap-hot-handed', 'src/server/account-usage-routes.js'));
+const nh = await narrowed(true), nc = await narrowed(false), nhX = await red(narrowed, true, loaded(anchored(read('src/server/account-usage-routes.js'), 'affected: hotPool(id) ? [] : claimRestarts(affected, turns) });', 'affected: claimRestarts(affected, turns) });', 'a hot pool\'s handed over'), 'routes-gap-hot-handed', 'src/server/account-usage-routes.js'));
 ok(eq(nh, [0, false]) && eq(nc, [1, true]), 'the members dialog: a pool that switches without a restart hands its page nothing and marks nothing, one that restarts does', { nh, nc });
 if (RED) ok(eq(nhX, [1, true]), 'RED (the release; loaded, run): a pool that switches without a restart hands its page the conversation, and marks it', { nhX });
 /** manage-agents' own restart: → what it asked and ended, the traces it left, and what the person was told */

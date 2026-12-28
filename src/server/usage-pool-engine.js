@@ -2906,10 +2906,10 @@ function rejectionSlotFor(session) {
 }
 /** WHILE A MOVE OF THE LINK THAT DECIDES FOR A CONVERSATION IS OUT (its own; or the default, where it has none), the account that link last stood on, else null (B-f8f8, 主开发 r18577 A1). The rename is on
  *  the disk a call or two before its row is written and the kept link says so (the new account's sign-in file is given its time in between): where the disk names another account already, that is no
- *  answer to who paid. A request that is out went out on the one before; of a refusal nobody can say it */
+ *  answer to who paid. A request that is out went out on the one before; of a refusal nobody can say it. → undefined: none is out · null: one is, and where the link stood nobody knows (a conversation placed anew) */
 function stoodOn(poolId, sid, own) {
   const key = linkMoves(poolId, sid) ? sid : !own && linkMoves(poolId) ? null : undefined;
-  return key === undefined ? null : accounts.linkShown(poolId, key).id;
+  return key === undefined ? undefined : accounts.linkShown(poolId, key).id || null;
 }
 /** L2 (主开发 r8287 L2 / r8297 (1), lane bl-accounts): CAN THE HUB NAME THE SIGN-IN A REFUSED REQUEST USED? The stamp is the link, and a
  *  running claude takes a re-pointed link on its NEXT request (backend-caps, measured 2.1.281 / .321 / .322) — so the link names it only
@@ -2923,7 +2923,8 @@ function rejectionStampFor(session, at = Date.now(), w = null) {
     if (!pooledConversation(session) || heldPoolMemberFor(session, poolId)) return null;
     const sid = session._webuiId || null;
     const own = sessionHasOwnLink(poolId, sid);
-    const from = w && w.key ? stoodOn(poolId, sid, own) : null;
+    const from = w && w.key ? stoodOn(poolId, sid, own) : undefined;
+    if (from === null) return { unknown: `the conversation's link is on its way (to ${journalWordOf(w.key)}), and where it stood before is not known — the hub cannot tell which sign-in the refused request used` };
     if (from && w.key !== from) return { from, unknown: `the conversation's link is on its way (${journalWordOf(from)} → ${journalWordOf(w.key)}), and when it was moved is not told yet — the hub cannot tell which sign-in the refused request used` };
     const un = accounts.linkUnconfirmed ? accounts.linkUnconfirmed(poolId, own ? sid : null) : null;
     if (un && un.member) return { unknown: `its last switch (to ${journalWordOf(un.member)}, ${OF.when(un.at)}) may not have reached the program — the sign-in file's time could not be bumped` };
@@ -5387,7 +5388,7 @@ function sendColdRestart(poolId, affected, now = Date.now(), { pressed = null, t
     const identity = { key: payer.key, name: payer.name, again: payer.again };
     // B-ca30 unit 2: a person press names its own page (the press answer carries it); else the page that has it open; else, under a
     // press, the pressing page (r13566 (8)), which goes before one that still rests (B-4b27): the person is there
-    const open = pageToAsk(t.serverId, s), mine = isPress(pressed) && typeof toPage === 'function' && !toPage.over ? { send: toPage } : null;   // `over`: its answer has gone (a move that landed later than the door waits): the hub's own road takes it
+    const open = pageToAsk(t.serverId, s), mine = isPress(pressed) && typeof toPage === 'function' && !toPage.over ? { send: toPage } : null;   // `over`: its answer has gone (a move that landed later than the door waits). With no page open it waits, by name, and the pool's next pass asks it
     const page = typeof t.toPage === 'function' ? { send: t.toPage } : mine && restUntil(t.serverId, s, open) > now ? mine : open || mine;
     const h = isPress(pressed) ? null : _restartsForLedger.get(t.serverId);
     if (h && (!isPictureWhy(h.why) || (!pastRest && h.key === identity.key))) { holdRestartForLedger(poolId, t, h.why, h.places, h.key); out.waits.push({ serverId: t.serverId, why: h.why }); continue; }   // B-574d: asked again by the landing, never by a pass
@@ -5613,10 +5614,16 @@ function takeRestartAsk(sid, asked) {
  *  row B-34bd: a fork that waits for its first message is left out (it has no id to be resumed by). Its source is handed over and NOT stamped:
  *  the page refuses it by the fork's name and ends nothing, and the pool may ask again at its next pass. One that an open terminal runs, or may, is not handed over at all (row B-0848): with no stamp the page would ask no
  *  last question, and its own list is a moment behind. That it waits is said here, as the pool's own restart says it.
- *  row B-8c35: one whose program went on in another conversation is left out too, and its line says so: the page would bring back the one before it. */
-function claimColdRestarts(affected, now = Date.now()) {
+ *  row B-8c35: one whose program went on in another conversation is left out too, and its line says so: the page would bring back the one before it.
+ *  row B-f8f8 (主开发 r18701): the answer to a pool's Save waits for the landing. `turns` (turnsNow, before the edit): a conversation in a turn that began since is left out, as at every landing (sendColdRestart); its
+ *  restart is kept for that turn's end. An answer made in its own step hands none */
+function claimColdRestarts(affected, now = Date.now(), { turns = null } = {}) {
   const FK = require('../claude-lock-capture.js');
-  affected = (Array.isArray(affected) ? affected : []).filter((t) => { const s = activeSessions.get(t.serverId); if (!wentOnIn(s)) return true; const to = t.to || accounts.poolCurrent(s._accountId) || null; sayAnew(t.serverId, to); restartWait(s._accountId, { ...t, to }, s, 'waitsWentOn', 'went-on'); return false; });   // …to where the person moved the pool, as below
+  affected = (Array.isArray(affected) ? affected : []).filter((t) => {
+    const s = activeSessions.get(t.serverId), turn = s && turns && inTurnOf(s) ? turnMark(s) : 0; if (!turn || turn === turns.get(t.serverId)) return true;
+    if ((_restartsRest.get(t.serverId) || {}).turn !== turn) { letRest(t.serverId, turn); console.log(`[pool] restart ${s._accountId}/${t.serverId}: a turn began since the pool was edited — ${waitsForTurn(s._accountId, { ...t, to: t.to || accounts.poolCurrent(s._accountId) || null }, s)}`); }
+    return false;
+  }).filter((t) => { const s = activeSessions.get(t.serverId); if (!wentOnIn(s)) return true; const to = t.to || accounts.poolCurrent(s._accountId) || null; sayAnew(t.serverId, to); restartWait(s._accountId, { ...t, to }, s, 'waitsWentOn', 'went-on'); return false; });   // …to where the person moved the pool, as below
   const fresh = (Array.isArray(affected) ? affected : []).filter((t) => !restartInFlight(activeSessions.get(t.serverId), now) && !FK.liveForkPending(activeSessions.get(t.serverId))).filter((t) => {
     const s = activeSessions.get(t.serverId), may = inOpenTerminal(t.backendSessionId, s, t.serverId); if (!may) return true;
     const to = t.to || accounts.poolCurrent(s._accountId) || null; sayAnew(t.serverId, to); restartWait(s._accountId, { ...t, to }, s, 'waitsOpenTerminal', 'in-terminal', { window: may[1].name || '?' }); return false;
@@ -6704,13 +6711,14 @@ function claimPressTest(key, lanes, { pressed = null } = {}) {
   mp.durable = store.persisted();   // THE TRY's RECORD ON DISK BEFORE ITS CONTINUE (r8808 (7)): the fire's gate awaits it
   // B-f8f8: it goes, and the person is told «moved», at its link's landing: the answer waits for it (PRESS_WAITS_MS at most: «being checked», and its row says the rest)
   let ans = null;
+  const notMoved = (why) => {   // its link never came there: the mark is given back, and the link stays where whoever wrote it put it
+    if (_markProofs.get(sid) === mp) { _markProofs.delete(sid); markProofSpend(mp.keys, false); try { store.clearTry(key, sid); } catch { } markTryRow(key, { kind: 'not-run', why: 'moved', title }); console.warn(`[reset-claim] the mark's try could not move ${sid} onto ${key}: ${why}`); }
+    ans = { code: 'not-sent', why: 'moved', title };
+  };
   const end = moveLink(pick.poolId, sid, key, { why: 'mark-try',
     landed: () => { ans = _markProofs.get(sid) === mp ? markTryGoes(key, sid, s, mp, { pressed, title, pool, pay }) : { code: 'not-sent', why: (markTryRowFor(key) || {}).why || 'hold', title }; },
-    failed: (e) => {
-      if (_markProofs.get(sid) === mp) { _markProofs.delete(sid); markProofSpend(mp.keys, false); }
-      try { store.clearTry(key, sid); } catch { }
-      markTryRow(key, { kind: 'not-run', why: 'moved', title }); console.warn(`[reset-claim] the mark's try could not move ${sid} onto ${key}: ${moveFault(e)}`); ans = { code: 'not-sent', why: 'moved', title };
-    } });
+    failed: (e) => notMoved(moveFault(e)) });
+  if (end) behindPass(end.out, (how) => { if (how === 'superseded') notMoved('another move of its link took its place'); });   // a gather, a removal or a pin meanwhile: neither of the two above is told
   return ans || withinMs(end.out, PRESS_WAITS_MS, 'late').then((how) => ans || (how === 'late' ? { code: 'checking' } : { code: 'not-sent', why: 'moved', title }));
 }
 /** the try's link stands on the marked member: its continue goes through the batch, now → the press's answer */
@@ -8005,9 +8013,9 @@ function poolDefaultOf(session) {
  *  spends it and answers whether it did — then its own outcome goes on with the ladder; `wall` notes the conversation's wall. A decision that is owed (B-f8f8)
  *  is waited for with both: a credit is never spent for «not decided yet», nor where its files did not answer; a turn begun meanwhile meets its own wall */
 function behindSwitch(session, credit, wall) {
-  const before = poolDefaultOf(session), out = maybePoolAutoSwitch(session), turn = turnMark(session);
+  const before = poolDefaultOf(session), out = maybePoolAutoSwitch(session), turn = turnMark(session), ended = _turnsEnded.get(session) || 0;
   behindPass(out, (decided) => {
-    if (out && turnMark(session) !== turn) return;
+    if (out && (turnMark(session) !== turn || (_turnsEnded.get(session) || 0) !== ended)) return;   // …also one that has ended by now
     if (credit && decided !== false && !linkMoves(session._accountId) && poolDefaultOf(session) === before && credit()) return;   // a default that is on its way: the switch moved something
     wall();
   });
@@ -14713,7 +14721,7 @@ function maybeStopOnFallback(session, id, from, to) {
     purgePoolMadeMoves, fallbackRefusal, _fbInFlight, PRESS_MOVES_AT_ONCE, _fbLanding, _fbBackoff, convBackend, noteFallbackLanded, endFallbackEpisode, // F2 cure (r2939) + cure 2 (r3041) // B-d578 F2: the fallback member's moves (the hub queue, the record first, scene 1's item)
     judgeFallbackReturns, fallbackBackTarget, fallbackBackVerdict, fallbackMoveBack, fallbackStatus, fallbackFactOf, tellFallbackFacts, _fbFactSig, fallbackMoveOf, _fbMovedRecently, FALLBACK_DWELL_MS, _fbDwell, sweepFallbackDwell, stampFallbackDwell, tellFallbackStatus, _fbStatusSig, // B-d578 F3a: coming back; F3b: the row's counts
     placeUnplaced, fileUnplacedAsk, pushSealedOrders, // (lane pool-provider-latents, q-055 M2 / M1) an UNPLACED conversation's one decision + card; the device's orders
-    whenMoved, editLands, linkOutFor, // (row B-f8f8, 主开发 r18220 (7)) what a person's press, edit or message waits for where a link is on its way: 5 s at most
+    whenMoved, editLands, turnsNow, linkOutFor, // (row B-f8f8, 主开发 r18220 (7)) what a person's press, edit or message waits for where a link is on its way: 5 s at most
     setConversationPin, poolPinOf, // THE CONVERSATION'S PIN (2026-09-28): the ONE writer (behind POST /api/accounts/:poolId/pin) and the reader
     noteBoundWall, feedOwedLine, boundAtTurnEnd, answerBoundMoveAsk, boundMoveAnswered, fileBoundMoveAsk, _boundAsks, _boundQuiet, _boundLeft, _boundLinesOwed, BOUND_ASK_TYPE, // B-4373 step 2 (r13915): the move at a limit on a member-bound pool
     resumeCutMoves, BOUND_CUT_BACK, // B-4373 the move a hub stop cut (r14145): the start's road after the mover's recover()

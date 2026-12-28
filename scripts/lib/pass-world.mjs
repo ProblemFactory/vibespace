@@ -2,11 +2,13 @@
 // A conversation on a pool of two (`talk`) or three (`three`), the hub's three keepers awake (looks-world.mjs), and the disk in the leg's hand: a link's rename, and the time a
 // sign-in file is given behind it, wait for a gate or are refused. Every account, sign-in, link and reading is made up.
 import { anchored } from '../scratch.mjs';
-import { sleep, until, quietly, diskBack } from './payer-world.mjs';
+import { REPO, sleep, until, quietly, diskBack } from './payer-world.mjs';
+import { diskAnswered } from './disk-answers.mjs';
 import { awake, engineOf, ENGINE, engText, sec } from './looks-world.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
-const J = JSON.stringify;
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url), J = JSON.stringify;
 const engineWith = (from, to, tag) => engineOf(anchored(engText, from, to, tag), tag.replace(/\W+/g, '-'));
 
 // ── THE DISK: a move's rename onto a link of a scene waits in the leg's hand, or is refused
@@ -59,11 +61,26 @@ async function three({ E = ENGINE, hot = true, more = {} } = {}) {
   w.am.displayRefresh(C); await w.am.displaySettled(); await w.eng.usageFolder.refresh(); await sleep(3);
   const nm = (x) => (x === C ? 'C' : w.name(x)), on = (l) => nm(path.basename(fs.readlinkSync(l))), dflt = w.am._poolLinkDir(w.am.get(w.P));
   return Object.assign(w, { C, nm, fired, on: () => on(w.own), dflt: () => on(dflt), where: (id) => { try { return on(w.am.sessionPoolLinkPath(w.P, id)); } catch { return on(dflt); } }, all: { A: w.id.A, B: w.id.B, C }, rows: () => w.am.slotTransitions.all().filter((r) => r.sessionId === w.sid && r.why !== 'spawn').map((r) => `${nm(r.from)}>${nm(r.to)} ${r.why}`),
-    goes: () => nm(w.am.linkGoesTo(w.P, w.sid)), quiet3: async () => { await w.landed(); await w.eng._poolRoundsSettled(); await sleep(3); await w.landed(); await until(() => !w.am.linkMoving(w.P)); await sleep(3); } });
+    goes: () => nm(w.am.linkGoesTo(w.P, w.sid)), quiet3: () => quiet(w) });
+}
+/** the moves have landed, and the rounds behind them, the default's too */
+const quiet = async (w) => { await w.landed(); await w.eng._poolRoundsSettled(); await sleep(3); await w.landed(); await until(() => !w.am.linkMoving(w.P)); await sleep(3); };
+/** ALL OF IT HAS COME TO REST: the moves, the rounds, the disk's answers, and the queue of the continues, each by its own word: what has not come by then does not come. The same end for the product and for a copy that is wrong */
+const rest = async (w) => { for (let i = 0; i < 2; i++) { await quiet(w); await diskAnswered(); await until(() => w.eng._offerIdle()); } };
+/** THE PERSON'S DOORS: the real account routes over the world's engine and accounts, asked by the person's own page. → the answer as it stands: { code, body (null: not there yet), done } */
+const ROUTES = 'src/server/account-usage-routes.js';
+function doorsOf(w, mod = require(path.join(REPO, ROUTES))) {
+  const at = {}, on = (verb) => (p, ...h) => { at[`${verb} ${p}`] = h.at(-1); }, none = () => undefined, app = { locals: {}, use: none, get: on('GET'), post: on('POST'), put: on('PUT'), patch: on('PATCH'), delete: on('DELETE') };
+  quietly(() => mod.create({ app, rootDir: w.root, activeSessions: w.sessions, auth: {}, engine: w.eng, serverSetting: none, recordUsageAttribution: none, liveAccountIdSet: () => new Set(), getAccounts: () => w.am, getHosts: () => ({ list: () => [] }), getMounts: () => ({}), getTelemetry: () => ({}), getUsageHistory: () => ({}), getLoginExpiryWatch: () => null }));
+  const ask = (door, params, body) => { const a = { code: 200, body: null }; a.done = new Promise((go) => {
+    const res = { status(c) { a.code = c; return res; }, json(b) { a.body = b; go(a); return res; } }, [method, url] = door.split(' ');
+    setImmediate(() => { try { Promise.resolve(quietly(() => at[door]({ method, url, params, body, query: {}, headers: { 'sec-fetch-site': 'same-origin' } }, res))).catch((e) => { a.code = 'threw ' + (e && (e.code || e.message)); go(a); }); } catch (e) { a.code = 'threw ' + (e && (e.code || e.message)); go(a); } });   // a run of its own: a press is one of the request it came in
+  }); return a; };
+  return { save: (body) => ask('PATCH /api/accounts/pool/:id', { id: w.P }, body), pin: (sessionId, memberId) => ask('POST /api/accounts/:poolId/pin', { poolId: w.P }, { sessionId, memberId }) };
 }
 /** …B met at its limit, the turn over, and the move to the one the pass chose is at its rename */
 async function leaving(E, hot = true, more = {}) { const w = await three({ E, hot, more }), open = w.hold(); await w.begins(); w.meets(); w.stops(); await w.asked(); const to = w.goes(); return { w, open, to, other: to === 'A' ? 'C' : 'A' }; }
 
 /** …the disk as it was */
 const passDiskBack = () => { fs.promises.rename = rename; fs.promises.utimes = utimes; diskBack(); };
-export { engineWith, disk, times, gate, WALL, split, told, talk, three, leaving, passDiskBack };
+export { engineWith, disk, times, gate, WALL, split, told, talk, three, leaving, rest, ROUTES, doorsOf, passDiskBack };

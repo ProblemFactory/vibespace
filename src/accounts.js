@@ -3053,7 +3053,7 @@ class AccountManager {
     if (sessKey == null) placed = !!this.poolCurrent(poolId, { told });
     else { try { placed = !!this.get(path.basename(RR.readlink(this.sessionPoolLinkPath(poolId, sessKey)))); } catch (e) { if (!(e && e.code === 'ENOENT')) told.why = 'unread'; } }   // the default's own rule (poolCurrent); what is no link at all is «not read» there too
     if (told.why === 'unread') return null;   // B-b189: a link that could not be read says neither «placed» nor «unplaced» — the mark stays, and who pays is not known (poolCurrentFor)
-    if (placed) { if (!RR.onPicture() && this._clearUnplaced(poolId, sessKey)) this._save(); return null; }   // B-54e3 c3a: a look on what the hub knows takes no mark down — the next ask outside one does
+    if (placed) { if (!RR.onPicture() && !this.linkMoving(poolId, sessKey) && this._clearUnplaced(poolId, sessKey)) this._save(); return null; }   // B-54e3 c3a: a look on what the hub knows takes no mark down — the next ask outside one does; nor does one between a move's rename and its landing (B-f8f8, 主开发 r18701): it is all that says that this conversation stood on nobody until then
     return row;
   }
   /** THE SAME MARK FROM MEMORY, for a list's ask (a row a conversation): its own, else the pool default's. No link is read and nothing is
@@ -3464,7 +3464,7 @@ class AccountManager {
       } catch (e) { err = e; } finally { this._movePlaceFree(); }
       const told = m.told; m.told = null;
       if (m.over !== undefined) {   // a write of this hub's own step stands; one that comes while the link is written again is honoured in its turn
-        for (let over = m.over; r && over !== undefined; over = m.over) { m.over = undefined; m.writes = over; await this._writeAgain(job, at, over); }
+        for (let over = m.over; r && over !== undefined; over = m.over) { m.over = undefined; m.writes = over; if (await this._writeAgain(job, at, over) && m.over === undefined) this._links.wrote(job.poolId, this._linkName(job.sessKey), over); }   // …and kept as it was written: a look between the late rename and this write may have read the other
         m.out = null; job.end('superseded'); continue;
       }
       m.out = null;   // from here on it is out no more: what its landing asks finds the link as it is, and a move asked there waits for this step alone
@@ -3501,8 +3501,8 @@ class AccountManager {
     try {
       if (over === null) await fs.promises.unlink(at).catch((e) => { if (!e || e.code !== 'ENOENT') throw e; });
       else { const s = this._memberSignIn(this.get(over)); await require('./account-material.js').repointPoolSymlinkAside(at, s.dir, s.bump); }
-      RR.dropRun([at]);
-    } catch (e) { console.warn(`[pool] a link could not be written again behind a move that was overtaken (${(e && (e.code || e.name)) || 'error'}) — it is read again`); this._links.unsure(job.poolId, this._linkName(job.sessKey), (e && (e.code || e.name)) || 'error'); this._askLink(job.poolId, job.sessKey); }
+      RR.dropRun([at]); return true;
+    } catch (e) { console.warn(`[pool] a link could not be written again behind a move that was overtaken (${(e && (e.code || e.name)) || 'error'}) — it is read again`); this._links.unsure(job.poolId, this._linkName(job.sessKey), (e && (e.code || e.name)) || 'error'); this._askLink(job.poolId, job.sessKey); return false; }
   }
   /** a write of this hub's own step: a move of the same link that is out, or waits, is overtaken by it (`to` null: the link was taken away) → is one out */
   _overtakes(poolId, sessKey, to) {

@@ -640,11 +640,11 @@ if (!LADDER) console.log('  · B-7e49 (主开发 r8156): the world-level proofs 
     } finally { q.done(); }
   };
   const r3 = await restart(engMod);
-  if (r3) { ok(r3.before === 1 && r3.after === 1, `L3: a restart inside the floor (its stamp on disk) ⇒ no read (${r3.before} before, ${r3.after} after)`, r3); stopTimers(r3.w); }
+  if (r3) { ok(r3.before === 1 && r3.after === 1, `L3: a restart inside the floor (its stamp on disk) ⇒ no read (${r3.before} before, ${r3.after} after)`, [r3.before, r3.after]); stopTimers(r3.w); }
   const m3 = MC.load('src/server/usage-pool-engine.js', anchored(EN, "  const door = personAsked ? { ok: true } : unpressedReadDoor(target, { road: 'gate', id: session && session._webuiId, session, tick });", `  const door = { ok: true }; ${PLANT('H3')}   // RED CONTROL: the floor in memory only (the release)`, 'the floor in memory'), 'h3');
   plantReset('H3'); const r3r = await restart(m3);
   if (!r3r || !plantRead('H3')) skip('RED CONTROL L3 (the floor in memory only): its plant was never read — not judged');
-  else { ok(r3r.after === r3r.before + 1, `RED L3: the floor in memory only — a restart adds a read (${r3r.before} → ${r3r.after})`, r3r); stopTimers(r3r.w); }
+  else { ok(r3r.after === r3r.before + 1, `RED L3: the floor in memory only — a restart adds a read (${r3r.before} → ${r3r.after})`, [r3r.before, r3r.after]); stopTimers(r3r.w); }
   // L4 — A GATE WHILE A LADDER STANDS ⇒ THE RUNG DOES NOT MOVE
   const stands = async (engine) => {
     const w = world({ engine, probe: deadProbe }); if (!w) return null;

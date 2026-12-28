@@ -54,11 +54,11 @@ function counter(dir) {
   }
   return { take: () => seen.splice(0).filter((x) => !/rates\.json|^mkdirSync usage-anchors$/.test(x)), end: () => { for (const k of CALLS) fs[k] = real[k]; } };   // the rates file is the estimator's own: read once a life (its folder made then), written by the store writer
 }
-// a read of `fp` held off the loop until `open()`; `after`: its bytes are taken first and held then
+// a read of `fp` held off the loop until `open()`; `after`: its bytes are taken first (`bytes`: it has them) and held then
 function holdRead(fp, { after = false } = {}) {
-  const real = fs.promises.readFile; let open, out = 0; const gate = new Promise((r) => { open = r; });
-  fs.promises.readFile = async function (p, ...a) { if (p !== fp || out++) return real.call(this, p, ...a); if (after) { const b = await real.call(this, p, ...a); await gate; return b; } await gate; return real.call(this, p, ...a); };
-  return { open, out: () => out, end: () => { fs.promises.readFile = real; } };
+  const real = fs.promises.readFile; let open, has, out = 0; const gate = new Promise((r) => { open = r; }), bytes = new Promise((r) => { has = r; });
+  fs.promises.readFile = async function (p, ...a) { if (p !== fp || out++) return real.call(this, p, ...a); if (after) { const b = await real.call(this, p, ...a); has(); await gate; return b; } await gate; return real.call(this, p, ...a); };
+  return { open, bytes, out: () => out, end: () => { fs.promises.readFile = real; } };
 }
 
 const SHAPE = { rows: 600, pairs: [300, 200, 120, 120], steps: [2, 20, 60, 20] }, ACCTS = ['sub-a', 'sub-b', 'sub-c', 'sub-d'], KEY = { 'sub-a': 'email:a@x', 'sub-b': 'email:b@x', 'sub-c': 'org:c', 'sub-d': 'org:merged' };
@@ -157,7 +157,7 @@ async function between(EM, after) {
     try {
       s.est._keptDrop(s.file('sub-b')); s.est.estimateFor('sub-b', s.raw(NOW - 3600e3), NOW); s.est._estMemo.clear(); s.est.estimateFor('sub-b', s.raw(NOW - 3600e3), NOW);
       if (!(await until(() => h.out() > 0))) return { formed: false };
-      if (after) for (let k = 0; k < 20; k++) await new Promise((r) => setTimeout(r, 5));   // its bytes are in hand
+      if (after) await h.bytes;   // its bytes are in hand: the read says so
       const t = s.line('sub-b'); await s.store.settled(KEY['sub-b']);   // …and on disk
       h.open(); await until(() => Array.isArray(kept(s, 'sub-b')));
       const ls = kept(s, 'sub-b');
@@ -260,7 +260,7 @@ console.log('⑨ the ledger\'s own log of who paid');
     try {
       if (early) { W.dirty = function (f, o) { if (f !== fp) return real.call(this, f, o); owed.push([f, o]); }; says('made-up-3', 'sub-c'); }
       const run = uh.scan(true);   // the walk's own road: it reads the log before its first row
-      if (h) { await until(() => h.out() > 0); for (let k = 0; k < 20; k++) await new Promise((r) => setTimeout(r, 5)); if (early) { W.dirty = real; for (const a of owed) W.dirty(...a); } else says('made-up-2', 'sub-b'); landedFile(fp); h.open(); }
+      if (h) { await until(() => h.out() > 0); await h.bytes; if (early) { W.dirty = real; for (const a of owed) W.dirty(...a); } else says('made-up-2', 'sub-b'); landedFile(fp); h.open(); }
       await run; c.take();
       const map = uh._attribMap(), reads = c.take().filter((x) => /attribution/.test(x)).length;
       return { reads, one: (map['made-up-1'] || []).length, two: (map['made-up-2'] || []).length, ...(early ? { early: (map['made-up-3'] || []).length } : {}) };
