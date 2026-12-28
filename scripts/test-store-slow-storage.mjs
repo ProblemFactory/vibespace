@@ -678,11 +678,18 @@ if (!OTHER && leg('i')) {
     const iRow = () => { const sl = slowOf(h); return sl && (sl.writer || []).find((x) => /channels\/index\.json$/.test(x.file)); };
     // 主开发 r13311 (1): BOTH the index and the journal quiet by the writer's own record before the act — the compaction an index landing
     // leaves has LANDED (row 3336: the index landed 0.73 s before the trigger, and the act then rode that compaction on W), so the act's
-    // line takes its OWN APPEND on the append lane. Bounded at 15 s; else NOT FORMED by name, naming what it saw
+    // line takes its OWN APPEND on the append lane; else NOT FORMED by name, naming what it saw
     const word = (r, what) => (!r ? 'quiet' : r.inflight ? (what === 'journal' ? `in flight on ${r.lane === 'A' ? 'the append lane' : `${r.lane || 'W'} (a compaction)`}` : 'in flight') : r.dirty ? 'owed' : 'quiet');
     const quiet = () => { const ir = iRow(), jr = jRow(); return (!ir || (!ir.inflight && !ir.dirty)) && (!jr || (!jr.inflight && !jr.dirty)); };
-    if (!prime) { const t0 = Date.now(); while (Date.now() - t0 < 15000 && !quiet()) await sleep(50);
-      if (!quiet()) return notFormed(`before the probed act the index and the journal were not both quiet in 15 s (the index ${word(iRow(), 'index')}; the journal ${word(jRow(), 'journal')}) — the act's carrier would not be its own append`); }
+    // 主开发 r18680 (the box row at 2.369.463's candidate: 15 s were over while the journal's FIRST compaction of this life was in flight): BY THE TWO FILES' OWN WORD, no clock. What is waited for is a
+    // chain that ends: the index's whole write lands when its size and its pace let it, and that landing owes the journal one compaction. While their record goes on it is on its way. Given up, and why
+    // said, where the record of both has stood still for longer than the writer lets an owed write wait (30 s for a very large file: MIN_GAP_CEIL_MS, src/store-pace.js), or where more than eight writes of the two have begun: then one follows the other for good
+    if (!prime) {
+      const begun = new Set(), rec = () => [['index', iRow()], ['journal', jRow()]].map(([n, r]) => { if (r && r.inflight) begun.add(n + r.writes); return r ? `${r.writes}/${!!r.inflight}/${!!r.dirty}` : '-'; }).join(' ');
+      let was = rec(), since = Date.now(), t0 = since;
+      while (!quiet() && begun.size <= 8 && Date.now() - since < 45000) { await sleep(50); const now = rec(); if (now !== was) { was = now; since = Date.now(); } }
+      if (!quiet()) return notFormed(`before the probed act the index and the journal did not both come to rest: ${begun.size > 8 ? `${begun.size} writes of the two have begun in ${Math.round((Date.now() - t0) / 1000)} s, one behind the other` : 'their record has stood still for 45 s'} (the index ${word(iRow(), 'index')}; the journal ${word(jRow(), 'journal')}) — the act's carrier would not be its own append`);
+    }
     const pm = req('POST', `/api/channels/agents/${id}/read`, { at });   // the probed act: applied in memory, its journal line owed behind its own file's append in flight
     // primed: the probed line OWED behind the append in flight; the control: the probed act's own append in flight, nothing owed
     if (!(await jFact((jr) => jr.inflight && (prime ? jr.dirty : !jr.dirty)))) return notFormed(prime ? 'the probed act\'s line was never read owed behind the append in flight' : 'the probed act\'s append was never read in flight');
