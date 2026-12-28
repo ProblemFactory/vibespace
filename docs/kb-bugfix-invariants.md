@@ -1,6 +1,7 @@
 # KB: Bug-fix invariants (incident essays)
 
 ## INDEX (one line per incident; essays below)
+- (2026-12-28) A DRIVE THAT WENT AWAY TOOK EVERY THREAD OF THE HUB, one quiet conversation at a time (row B-e5ba): a bound ended the wait, not the call, and the clock asked again. 不变量 = who asks a file by a clock has one look out, however long it takes ⇒ kb-file-structure «THE DEAD-BRIDGE WATCH»
 - (2026-12-28) A RESTART THAT WAITED CUT THE TURN SOMEBODY BEGAN MEANWHILE (主开发 r18879), in every pool. 不变量 = what is kept and asked again keeps the turn it saw, and gives way to one that began since ⇒ «CUT THE TURN SOMEBODY BEGAN»
 - (2026-12-27) AN AGENT BROWSER CLOSED AND OPENED AGAIN AT ONCE STAYED EMPTY FOR GOOD, and Restart was refused as «answering» (row B-a756). 不变量 = nothing reaches a driver on its way out; one that lives with no browser is ended once, by number and start ⇒ «STAYED EMPTY FOR GOOD»
 - (2026-12-27) NO BUTTON ON A MESSAGE NEVER DELIVERED, right behind a Resume (B-4f35): the page came before the new wrapper had written what it serves, was told «no» for good. 不变量 = not known yet is never told as no; who asked too early hears the word ⇒ «NOT KNOWN YET WAS TOLD AS NO»

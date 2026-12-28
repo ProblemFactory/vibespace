@@ -349,6 +349,17 @@ await leg('… and when the count could NOT be read after that look, what went m
   const r = await wedged(redWatch('no-bound', { watch: [BOUND, ['const rows = await within(p, LOOK_BOUND_MS);', 'const rows = await p;']] }), 300);
   ok(r.home === 'hung', 'RED (no bound on the look): the samples wait for it');
 }
+// THE DRIVE WITH THE SIDE FILES DOES NOT ANSWER (row B-e5ba): each call that stands there holds one of the hub's thirty-two threads
+await leg('five scans over a drive that does not answer: one read stands there, not one a scan; it answers, and the next scan reads again',
+  (Watch) => scene(Watch, async (S) => {
+    const real = fs.promises.readFile, waits = []; let away = true, asked = 0;
+    fs.promises.readFile = function (p, ...a) { if (!String(p).startsWith('/nonexistent/')) return real.call(this, p, ...a); asked++; return away ? new Promise((_, no) => { waits.push(() => no(Object.assign(new Error('x'), { code: 'ENOENT' }))); }) : Promise.reject(Object.assign(new Error('x'), { code: 'ENOENT' })); };
+    try {
+      S.start(100, null, 0.2, 'node'); const scans = [1, 2, 3, 4, 5].map(() => S.scan()); for (let i = 0; i < 50 && !waits.length; i++) await new Promise((r) => setTimeout(r, 2)); await new Promise((r) => setTimeout(r, 20));
+      const stood = waits.length; away = false; for (const w of waits) w(); await Promise.all(scans); const was = asked; await S.scan(); return { stood, after: asked - was };
+    } finally { fs.promises.readFile = real; }
+  }),
+  (o) => o.stood === 1 && o.after === 1, [['a scan beside each scan', { watch: [['function scanOwnChrome() { return scanning || (scanning = scanOnce().finally(() => { scanning = null; })); }', 'function scanOwnChrome() { return scanOnce(); }']] }, (o) => o.stood === 5]]);
 // FOR YOU's OWN STATE: its list not read yet · an item its person ended or cleared · many items that stay
 await leg('the count rose while For you could not read its list: the item is filed ONCE, at its read, with all it says',
   async (Watch) => { const on = world({ held: true }); return scene(Watch, async (S) => { S.build(); await S.sample(95); await S.opened(); S.end(101); S.kills(5); await S.sample(96); await S.sample(70); const before = S.items().length, waits = on.waits(); await on.read(); return { before, waits, ...S.said(), journal: S.lines.join('\n') }; }, { on }); },

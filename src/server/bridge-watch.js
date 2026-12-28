@@ -37,7 +37,7 @@ const RL = require('../record-lateness.js');
 
 function create({ activeSessions, BUFFERS_DIR, SOCKETS_DIR, reattachLocalPty, serverSetting = () => undefined,
   getOtelIngest = () => null, feedPeerCard = null, log = console, now = () => Date.now(),
-  procRoot = '/proc', kill = (pid, sig) => process.kill(pid, sig), selfPid = process.pid } = {}) {
+  procRoot = '/proc', kill = (pid, sig) => process.kill(pid, sig), selfPid = process.pid, lookMs = 2000 } = {}) {
   const startedAt = now();
   let timer = null, tickMs = null, ticking = false;
   const budgetSaid = new Map();   // id → last "heal budget spent" journal line (≤ 1/hour)
@@ -136,11 +136,14 @@ function create({ activeSessions, BUFFERS_DIR, SOCKETS_DIR, reattachLocalPty, se
   }
 
   // ── ③ the watch ──
-  function statMtime(file, ms = 2000) {
-    return Promise.race([
-      fs.promises.stat(file).then((st) => st.mtimeMs, () => null),
-      new Promise((r) => { const t = setTimeout(() => r(null), ms); t.unref?.(); }),
-    ]);
+  /** a buffer file's time, or null: not known. ONE LOOK IS OUT AT A TIME (row B-e5ba): the bound ends the wait, never the call, and a look that
+   *  a drive does not answer holds one of the hub's thirty-two threads. One more for each quiet conversation at every tick took all of
+   *  them within minutes, and then no file was read or written anywhere. Until that look has come back every other is «not known» */
+  let lookOut = null;
+  function statMtime(file, ms = lookMs) {
+    if (lookOut) return Promise.resolve(null);
+    const look = fs.promises.stat(file).then((st) => st.mtimeMs, () => null).then((at) => { lookOut = null; return at; }); lookOut = look;
+    let t = null; return Promise.race([look, new Promise((r) => { t = setTimeout(() => r(null), ms); t.unref?.(); })]).finally(() => clearTimeout(t));
   }
   function waitFirstByte(s, since, ms) {
     return new Promise((res) => {

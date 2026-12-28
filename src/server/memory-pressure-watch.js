@@ -367,7 +367,10 @@ function create({ activeSessions, BUFFERS_DIR, getUserTodos, getSessionStatus, s
     told.set(id, { pids: new Set([...(prev ? prev.pids : []), ...pids]), at: Date.now() });
     return true;
   }
-  async function scanOwnChrome() {
+  /** ONE SCAN AT A TIME (row B-e5ba): it reads each conversation's side file, and a drive that does not answer held one more of the hub's threads at every scan */
+  let scanning = null;
+  function scanOwnChrome() { return scanning || (scanning = scanOnce().finally(() => { scanning = null; })); }
+  async function scanOnce() {
     const { groups, notRead } = await groupsNow({ pss: false });
     if (notRead) log.warn?.(`[sysinfo] the own-Chrome scan read no process table (${notRead}) — no one told this round`);
     let n = 0;

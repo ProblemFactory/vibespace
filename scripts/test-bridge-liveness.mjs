@@ -16,7 +16,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { scratch } from './scratch.mjs';
+import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -231,6 +231,28 @@ console.log('\n§E the watch (ORCH) over a fake /proc and fake sessions');
     ok(armed.length === 1 && armed[0] === BL.tickMsOf(BL.silenceMsOf(0.034)) && armed[0] <= 2000 && r1 >= 3 && gateOf(kept) && gateOf(old.cleared) && after.length === 1 && after[0] === BL.tickMsOf(BL.silenceMsOf(3)) && after[0] >= 30000 && r2 > r1 && live().length === 0,
       `the setting changed at runtime re-arms the watch: armed at ${armed.join()} ms, ${r1} reads over start + two ticks with no re-arm, then the next tick cleared the ${old.ms} ms interval and armed ${after.join()} ms (the old cadence is gone); stop clears it`);
   } finally { globalThis.setInterval = realSI; globalThis.clearInterval = realCI; }
+}
+
+// ── §E2 the drive with the buffer files does not answer (row B-e5ba) ──
+console.log('\n§E2 a drive that does not answer');
+{
+  // three quiet conversations; the look at a buffer file is taken and does not come back; five ticks. How many stand there: each is a thread of the hub's thirty-two
+  const BWP = path.join(REPO, 'src/server/bridge-watch.js'), t0 = Date.now(), real = fs.promises.stat;
+  const drive = async (Mod) => {
+    let t = t0, out = 0, asked = 0, away = true; const waits = [], healed = [], alive = setInterval(() => { }, 1000);   // (the watch's own bound keeps no process running; in the hub its port does, here this does)
+    fs.promises.stat = function (p, ...a) { if (!/drive-away-\d\.buf$/.test(String(p))) return real.call(this, p, ...a); asked++; if (!away) return Promise.resolve({ mtimeMs: t - 10e3 }); out++; return new Promise((r) => { waits.push(() => { out--; r({ mtimeMs: t - 10e3 }); }); }); };
+    try {
+      const sessions = new Map([1, 2, 3].map((i) => [`drive-away-${i}`, { socketPath: `/nowhere/cw-${i}`, pty: {}, _lastPtyDataAt: t0 }]));
+      const W3 = Mod.create({ activeSessions: sessions, BUFFERS_DIR: '/nowhere', SOCKETS_DIR: '/nowhere', procRoot: '/nowhere', now: () => t, lookMs: 15, serverSetting: (k) => (k === 'session.deadBridgeMinutes' ? 3 : undefined), log: { log() { }, warn() { } }, reattachLocalPty: (id) => { healed.push(id); return true; } });
+      for (let i = 0; i < 5; i++) { t += 240e3; await W3.tick(); }
+      const stood = out, quiet = healed.length; away = false; for (const w of waits.splice(0)) w(); await new Promise((r) => setImmediate(r));
+      const was = asked; await W3.tick(); return { stood, quiet, after: asked - was, healed: healed.length };
+    } finally { fs.promises.stat = real; clearInterval(alive); }
+  };
+  const now = await drive(require(BWP)), old = await drive(mutantCopies('bridge-watch-looks', REPO).load('src/server/bridge-watch.js', anchored(fs.readFileSync(BWP, 'utf8'), 'if (lookOut) return Promise.resolve(null);', '', 'one-more-each-time'), 'one-more-each-time'));
+  ok(now.stood === 1 && now.quiet === 0, `three quiet conversations, five ticks, a drive that does not answer: ${now.stood} look stands there, and nobody is re-attached on a guess`, now);
+  ok(now.after === 3 && now.healed === 3, `it answers again: the next tick asks for each (${now.after}) and heals the ones whose program had gone on (${now.healed})`, now);
+  ok(old.stood === 15, `RED CONTROL (a look for each at every tick): ${old.stood} of the hub's 32 threads stand there`, old);
 }
 
 // ── §F the wiring ──
