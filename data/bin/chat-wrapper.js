@@ -469,7 +469,8 @@ function noteConvId(id, { cleared = false } = {}) {
  *  next one (a sync, or a copy, of each: a wrapper killed meanwhile has told of the clear there), it is written there, and it ends in the file of the
  *  one before once that write stood. Where its picture finds no room beside the next one it stays with the one before, words and picture, and its fate is told
  *  there. What a file did not take is tried again at every later write and at this wrapper's end. */
-const onTheirWay = () => new Set([...startingCopies.map((msgId) => ({ msgId })), ...handed, ...promptQueue, writingJump, jumpAwait, jumpAct && jumpAct.entry, jumpRestart && jumpRestart.entry].filter(Boolean).map((x) => x.msgId).concat([...doubts.keys()]));
+const passedBy = (d) => d.said && d.passed === true;   // a marked one that a later message has overtaken never came, as that program's order tells: it is no more on its way, and stays with the conversation it was sent in, whose window offers «Dismiss»
+const onTheirWay = () => new Set([...startingCopies.map((msgId) => ({ msgId })), ...handed, ...promptQueue, writingJump, jumpAwait, jumpAct && jumpAct.entry, jumpRestart && jumpRestart.entry].filter(Boolean).map((x) => x.msgId).concat([...doubts.values()].filter((d) => !passedBy(d)).map((d) => d.id)));
 function leaveRecords(next) {
   const left = recordsName(), from = picturesDirOf(left), to = picturesDirOf(next), going = onTheirWay(), along = [];
   handedDue = false;   // what a Stop still owed the one that is left goes with this write of its file
@@ -488,6 +489,7 @@ function leaveRecords(next) {
     log(`handed records: ${id} stays with ${left}: its picture found no room beside ${next}`);
   }
   writeRecords(told);
+  for (const d of [...doubts.values()]) if (passedBy(d)) { doubts.delete(d.id); settleCopies([d.id]); }   // its record has all of it; a copy left open would be laid at the buffer's end again, in the next conversation
 }
 const cliNow = () => (!OFFSET_MODE && meta.childPid ? { pid: Number(meta.childPid), start: String(meta.childStart || ''), boot: String(meta.childBoot || '') } : null);
 /** The copy as the record keeps it: its kept long text RESOLVED inline (it goes with this wrapper's folder at the exit), each picture by the name of
@@ -818,7 +820,7 @@ const INPUT_OF = require('crypto').randomBytes(6).toString('hex'); let feedSeq =
 const freshFeed = () => ({ at: 0, wait: 0, lostAfter: null, code: '', said: null, why: 'unread', took: null, stood: false, holds: null, heard: false, rows: [], again: [], askedBound: null, id: `${INPUT_OF}-${++feedSeq}`, arrived: null, asks: new Set(), silent: false });
 let feed = freshFeed();
 function noteFed(f, line, end, size) {
-  f.rows.push({ line, end, size, at: Date.now() }); if (doubts.size) { const d = doubts.get((lineOf(line) || {}).webui_msg_id); if (d && d.row) d.row.phase = 'handed'; if (d) sure(d); }   // it goes on another link: what it rode there it rides no more
+  f.rows.push({ line, end, size, at: Date.now() }); if (doubts.size) { const o = lineOf(line) || {}, d = doubts.get(o.webui_msg_id); if (o.uuid) for (const x of doubts.values()) if (x !== d && x.said && !x.passed) (x.behind || (x.behind = new Set())).add(o.uuid); if (d && d.row) d.row.phase = 'handed'; if (d) sure(d); }   // it goes on another link: what it rode there it rides no more. What goes behind a marked one is written down with it (noteNames)
   while (f.rows.length > 1 && end - f.rows[0].end > FED_KEEP) f.rows.shift();   // by what LEFT this wrapper: a wide line that still waits here says nothing of the ones before it
 }
 /** the attach has ended: the lines its program never took are said by their kind; what waited behind a turn that never began goes on, or, where that
@@ -945,7 +947,7 @@ function askNext(f) {
  *  Said DOUBT_MS after a link stands again (armDoubts): what the program said meanwhile is read first. With a record of its own (HR), so it is drawn after a Resume and after a restart of the hub too.
  *  AND NOTHING WAITS FOR IT ANY LONGER (doubtsSaid): the turn it was to open would hold every later message, a Stop's window behind it for good.
  *  At this wrapper's end the same for what went and was never answered (`via: 'exit'`): the words of an ended conversation */
-const DOUBT_MS = 2000, NAMES_KEEP = 256, cliNamed = new Set(), doubts = new Map();   // doubts: msgId → { id, uuid, line, at, of: the attach it went on, while that one's count may come (null: none will), row: its place in `handed` | null, opens: its turn has not begun, kept: a Stop had it, said }
+const DOUBT_MS = 2000, NAMES_KEEP = 256, cliNamed = new Set(), doubts = new Map();   // doubts: msgId → { id, uuid, line, at, of: the attach it went on, while that one's count may come (null: none will), row: its place in `handed` | null, opens: its turn has not begun, kept: a Stop had it, said, behind: the stamps of what went after its mark, passed: a turn of one of them has begun }
 let doubtsDue = null;
 const uuidOf = (id) => { const c = copies.get(id); return (c && c.cliUuid) || ''; }, nameSaid = (id) => cliNamed.has(uuidOf(id));
 const unsure = (h) => doubts.has(h.msgId), rides = (h) => h.phase === 'riding' && !unsure(h), uncounted = () => [...doubts.values()].filter((d) => !d.of);
@@ -1042,6 +1044,7 @@ function noteNames(msg) {
   for (const d of [...doubts.values()]) {
     if (d.of) { if (d.uuid && says.includes(d.uuid)) sure(d); continue; }
     if (d.uuid && says.includes(d.uuid)) { cameAfterAll(d, carried || (queue && (msg.state === 'started' || msg.state === 'completed') && turnBusy && !awaitingStart) ? 'joined' : queue ? 'waits' : 'runs'); continue; }
+    if (init && d.behind && says.some((u) => d.behind.has(u))) { d.passed = true; d.behind = null; }   // that program takes its input in its order: one that went behind this one has its turn, and this one was not named
     if (d.opens && begins && !says.length && (!d.uuid || !initNamesSeen) && !handed.length) cameAfterAll(d, 'runs');
     else if (d.opens && compacts && !d.uuid) cameAfterAll(d, 'runs');
     else if (begins) d.opens = false;   // a turn that is not its own: the next one says nothing of it either
