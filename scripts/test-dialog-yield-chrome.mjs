@@ -994,7 +994,7 @@ await step('㉝ b–h', async () => {
   const D = '#chan-reach-dialog ', read = () => evalJs('__rp.read()'), push = async (change = '') => { const n = await evalJs(`(() => { const c = __rp.conv; ${change} const was = __rp.answered; __rp.push(); return was; })()`); await waitFor(`__rp.answered > ${n}`, 5000); await sleep(250); };
   // a press that did not land, or an answer that was not held, is said by name with the form's own line; the scene goes on
   let missed = []; const press = async (sel) => { const hit = await realClick(sel); if (!hit) missed.push(`${sel}: ${(realClick.lastMiss && realClick.lastMiss.why) || 'no such element'}`); return hit; };
-  const pick = async (k) => (await press(`${D}.chan-reach-add .pp-trigger`)) && (await waitFor(`!!document.querySelector('.pp-pop .pp-row[data-key="${k}"]')`, 5000)) && await press(`.pp-pop .pp-row[data-key="${k}"]`);
+  const pick = async (k) => (await press(`${D}.chan-reach-add .pp-trigger`)) && (await waitFor(`(() => { const r = document.querySelector('.pp-pop .pp-row[data-key="${k}"]'); return !!r && getComputedStyle(r).visibility === 'visible'; })()`, 5000)) && await press(`.pp-pop .pp-row[data-key="${k}"]`);   // (the list is hidden until its first drawn frame)
   const letGo = async () => { const was = await evalJs('(() => { const a = __rp.held.shift(); if (a) a(); return !!a; })()'); if (!was) missed.push('nothing was held'); return was; };
   const down = async (s) => { await evalJs(`(() => { document.querySelector(${J(D + s)}).focus(); return true; })()`); await key('ArrowDown', 'ArrowDown', 40); };
   const grant = async () => { const hit = await press(`${D}.chan-reach-add .mounts-btn-primary`); await sleep(250); return hit; };
