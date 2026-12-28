@@ -128,7 +128,7 @@ export function runFake({ argv = process.argv.slice(2), env = process.env, stdin
   const verb = (settings.spinnerVerbs && settings.spinnerVerbs.verbs && settings.spinnerVerbs.verbs[0]) || 'Perambulating';
 
   // ── the side file: what this program still has to do. A test waits on it instead of on a quiet second ──
-  const side = { in: 0, out: 0, timers: 0, chord: false, hooks: 0, requests: 0, reading: {}, unmeasured: [], assumed: [] };
+  const side = { in: 0, out: 0, timers: 0, chord: false, hooks: 0, answered: 0, requests: 0, reading: {}, unmeasured: [], assumed: [] };
   let sideDirty = false;
   const touched = () => { if (sideDirty || !knobs.side) return; sideDirty = true; setImmediate(() => { sideDirty = false; try { fs.writeFileSync(`${knobs.side}.new`, JSON.stringify(side) + '\n'); fs.renameSync(`${knobs.side}.new`, knobs.side); } catch { } }); };   // whole or not at all: it is read at any moment
   const later = (ms, fn, { counted = true } = {}) => { if (counted) { side.timers++; touched(); } let live = true; const over = () => { if (!live) return false; live = false; if (counted) { side.timers--; touched(); } return true; }; const h = setTimeout(() => { if (over()) fn(); }, ms * PACE); if (!counted) h.unref(); return () => { if (over()) clearTimeout(h); }; };
@@ -237,8 +237,8 @@ export function runFake({ argv = process.argv.slice(2), env = process.env, stdin
         const allowed = h.allowedEnvVars || [], urls = own.allowedHttpHookUrls; if (urls) assumed('a list of allowed addresses');
         if (Array.isArray(urls) && !urls.some((u) => new RegExp('^' + u.split('*').map((x) => x.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$').test(h.url))) { setImmediate(finish, null); return; }
         const headers = Object.fromEntries(Object.entries(h.headers || {}).map(([k, v]) => [k, String(v).replace(/\$\{?(\w+)\}?/g, (m, n) => (allowed.includes(n) ? env[n] || '' : ''))]));
-        const req = http.request(h.url, { method: 'POST', headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body), ...headers } }, (res) => { let t = ''; res.setEncoding('utf8'); res.on('data', (c) => { t += c; }); res.on('end', () => (res.statusCode >= 200 && res.statusCode < 300 ? finish(t) : finish(null, `HTTP ${res.statusCode} from ${h.url}`))); res.on('error', (e) => finish(null, e.message)); });
-        req.on('error', (e) => finish(null, e.message)); req.end(body); stop = () => req.destroy();
+        const req = http.request(h.url, { method: 'POST', headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body), ...headers } }, (res) => { let t = ''; if (res.statusCode === 200) side.answered++; res.setEncoding('utf8'); res.on('data', (c) => { t += c; }); res.on('end', () => (res.statusCode >= 200 && res.statusCode < 300 ? finish(t) : finish(null, `HTTP ${res.statusCode} from ${h.url}`))); res.on('error', (e) => finish(null, e.message)); });
+        req.on('error', (e) => finish(null, e.message)); if (F.callLate) setTimeout(() => req.end(body), F.callLate); else req.end(body); stop = () => req.destroy();
       } else {
         const p = spawn('/bin/sh', ['-c', h.command], { stdio: ['pipe', 'pipe', 'ignore'], env, cwd: CWD }); let t = '';
         p.on('error', () => finish(null)); p.stdin.on('error', () => { }); p.stdout.setEncoding('utf8'); p.stdout.on('data', (c) => { t += c; });

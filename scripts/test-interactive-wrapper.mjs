@@ -38,9 +38,9 @@ await Promise.all(Array.from({ length: 4 }, async () => {
 part('①'); for (const [n, why] of Object.entries(NOT)) console.log(`  · ${n} is played on the bench’s own terminal alone: ${why}`);
 
 /** one conversation of our own behind the wrapper; nothing goes wrong beside it */
-async function world(name, scene, drive, how = {}) {
+async function world(name, scene, drive, { faults = null, ...how } = {}) {
   const root = path.join(ROOT, name); fs.mkdirSync(root, { recursive: true });
-  const a = await openBench({ root, scene, knobs: { pace: PACE }, terminal: wrapped(how) }); a.t = a.terminal; a.log = () => fs.readFileSync(path.join(root, 'interactive-wrapper.log'), 'utf8');
+  const a = await openBench({ root, scene, knobs: { pace: PACE, ...(faults ? { faults } : {}) }, terminal: wrapped(how) }); a.t = a.terminal; a.log = () => fs.readFileSync(path.join(root, 'interactive-wrapper.log'), 'utf8');
   try { await drive(a); } catch (e) { a.faults.push(`${name} broke: ${e.stack}`); } finally { await a.end(); }
   ok(a.faults.length === 0, `${name}: nothing went wrong beside it`, left(a.faults)); return a;
 }
@@ -54,6 +54,9 @@ async function unheard(a) {
   await a.until(() => a.asked().length === 1, 'the model is asked'); for (const end = Date.now() + 5000; Date.now() < end && !((a.side() || {}).hooks === 1);) await a.sleep(5); await a.sleep(300);
   a.unheard = a.came('PermissionRequest').length; a.t.deaf(false); a.t.again(heard); await a.until(() => a.t.told.filter((o) => o.type === 'now').length > 1, 'the wrapper’s answer to a new hub'); a.now = a.t.told.filter((o) => o.type === 'now').pop();
 }
+/** a call that begins a moment behind the last letter and is heard late: whoever judges by the bytes alone is at rest before it is known (first try of a whole run, 12-28: the scene «late» at load 63) */
+const lateHub = (o) => { const s = create(o), feed = s.feed; let line = Promise.resolve(); s.feed = (d) => { const late = /"type":"call","id":\d+,"name":"Interrupt"/.test(d); line = line.then(() => (late ? new Promise((r) => setTimeout(r, 150)) : null)).then(() => feed(d)); }; return s; };
+const refusesOne = (how, judge) => world(how.trusting ? 'red-rest' : 'rests', ASK, async (a) => { a.onCall('PermissionRequest', () => a.HOLD); await a.ready(); await a.ask('go N'); await a.until(a.dialog, 'the dialog'); await a.type('4'); a.key('enter'); await a.until(() => !a.dialog(), 'the answer'); await a.rest(); const n = a.came('Interrupt').length; await a.until(() => a.came('Interrupt').length, 'its call'); judge(n); }, { ...how, hub: lateHub, faults: { callLate: 60 } });
 const { create } = require('../src/server/interactive-session.js'), blind = (o) => create({ ...o, read: () => Promise.reject(Object.assign(new Error('made'), { code: 'EIO' })) });
 await Promise.all([
   world('away', ASK, async (a) => {
@@ -66,6 +69,7 @@ await Promise.all([
   world('unread', ASK, async (a) => { await unheard(a); await a.until(() => a.came('PermissionRequest').length === 1, 'the question'); ok(a.t.told.filter((o) => o.type === 'missing').length === 0 && a.t.heard.some((l) => /could not be read/.test(l)), 'a journal nobody can read: the wrapper itself says its lines once more', JSON.stringify(a.t.heard)); }, { hub: blind, loses: true }),   // (and at the end, when the wrapper is no more, nobody can say what it said last)
 ]);
 
+await refusesOne({}, (n) => ok(n === 1, 'at rest means: every call that has its answer is heard here too', String(n)));
 console.log('③ a plan');
 await Promise.all([
   world('sends', { model: ({ n }) => (n === 1 ? [{ text: ['first words\n', { hold: 'more' }, 'last words'] }] : null) }, async (a) => {
@@ -117,6 +121,7 @@ await Promise.all([
 part('④ ⑤');
 
 console.log('⑥ RED');
+await refusesOne({ trusting: true }, (n) => ok(n === 0, 'RED: judged by the bytes alone it is at rest while a call is still on its way', String(n)));
 const HUB = path.join(ROOT, 'hub.cjs'), hubSrc = fs.readFileSync(require.resolve('../src/server/interactive-session.js'), 'utf8').replace("require('../interactive-words.js')", `require(${JSON.stringify(require.resolve('../src/interactive-words.js'))})`);
 fs.writeFileSync(HUB, anchored(hubSrc, 'if (n <= last || (alive && !here)) return;', 'if (n <= Infinity) return;', 'the missed lines are not fetched'));
 await world('red-hub', ASK, async (a) => { await unheard(a); await a.until(a.dialog, 'its screen'); ok(a.now.held.length === 1 && a.came('PermissionRequest').length === 0, 'a hub that does not fetch what it missed has the screen, and never hears of the question', JSON.stringify([a.now, a.came('PermissionRequest').length])); }, { hub: require(HUB).create, loses: true });

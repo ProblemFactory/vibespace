@@ -15,8 +15,9 @@ const same = (a, b) => a.rev === b.rev && a.paste === b.paste && a.cursor.x === 
 const whole = (f) => ({ rev: f.rev, rows: f.rows, cursor: f.cursor, paste: !!f.paste });
 
 /** → a `terminal` for openBench. `hold` = which calls wait for an answer, and how long; `calls` = the start's data for them, whole, in its place; `program` = a small script of the test in place of the stand-in, given the address of the door. `hub` = the maker of the hub's half (a red one breaks a rule of it), `wrapper` = another wrapper file,
+ *  `trusting` = at rest is judged by the bytes alone, as before (a red control)
  *  `kept` = the path of dtach: it keeps the wrapper as in the product, and the hub can go (`cut`) and come back (`back`); `loses` = calls may be refused */
-export function wrapped({ hub = require('../../src/server/interactive-session.js').create, wrapper = WRAPPER, program = null, hold = { PermissionRequest: 3600e3 }, calls = null, size = { cols: 100, rows: 30 }, kept = null, loses = false } = {}) {
+export function wrapped({ hub = require('../../src/server/interactive-session.js').create, wrapper = WRAPPER, program = null, hold = { PermissionRequest: 3600e3 }, calls = null, size = { cols: 100, rows: 30 }, kept = null, trusting = false, loses = false } = {}) {
   return ({ W: world, FAKE, args, env, events, called, word, ended, say, fault }) => {
     const pty = require('node-pty'), journal = path.join(world.ROOT, 'wrapper.journal'), meta = path.join(world.ROOT, 'wrapper.json');
     const start = { calls: calls || Object.fromEntries(events.map((ev) => [ev, { hold: hold[ev] || 0 }])), words: [133, 7501], answers: [{ osc: 7501, ask: '?', say: '?' }] };
@@ -45,7 +46,8 @@ export function wrapped({ hub = require('../../src/server/interactive-session.js
       cursor: () => (shown ? { ...shown.cursor } : { x: 0, y: 0 }), shown: () => shown, follower,
       alive: () => !gone, unread: () => 0, last: () => last,
       // the wrapper says with each whole screen how much it has read and pressed: when the stand-in counts the same, this is its last screen
-      agrees: (s) => { if (keysOut || deaf) return false; if (counts && counts.given === s.in && counts.read === s.out) return true; ask(); return false; },
+      // …and a call it has the answer to is heard here too, or its line is still on the way (a call prints nothing, so no byte says so)
+      agrees: (s) => { if (keysOut || deaf || (!loses && byHttp() < (s.answered || 0))) return false; if (counts && counts.given === s.in && counts.read === s.out) return true; ask(); return false; },
       kill: (s) => { if (kept) endRootedProcesses(world.ROOT); else proc.kill(s); }, close: () => { },
       /** the hub goes, its client with it; what the wrapper says now is heard by nobody, and what the hub waited for is answered to nobody → up to which number it had heard */
       cut: () => { const p = proc, n = session.state().heard; proc = null; half++; keysOut = 0; p.kill('SIGKILL'); return n; }, sock,
@@ -62,6 +64,7 @@ export function wrapped({ hub = require('../../src/server/interactive-session.js
       /** a new hub over the same wrapper; `n` = up to where the one before it had heard */
       again: (n = session.state().heard) => { T.next(n); session.joined(); session.hello(); },
     };
+    const byHttp = () => (trusting ? Infinity : told.filter((o) => o.type === 'call' && o.name !== 'SessionStart').length);   // (that one goes by a command, and the stand-in counts what went by http)
     const ask = () => { if (!asked && T.session) { asked = true; counts = null; session.look(page); } };
     // whoever presses, by the bench, a page's door or a plan: a screen from before it says nothing about what came after
     const counted = (s) => { const mine = half; for (const k of ['keys', 'play']) { const own = s[k]; s[k] = (...x) => { counts = null; keysOut++; return own(...x).finally(() => { if (mine === half) { keysOut--; counts = null; } }); }; } return s; };
