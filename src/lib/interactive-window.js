@@ -1,0 +1,89 @@
+// THE WINDOW OF AN INTERACTIVE CONVERSATION (row B-1c52: the third mode, Chat (interactive)) ⇒ kb-file-structure «AN INTERACTIVE CONVERSATION».
+//
+// To the page it is a terminal's window: the same kind, the same end with its Resume, the same two faces (src/lib/terminal-cards.js): Cards, and under Terminal the program's own screen
+// (src/lib/interactive-screen.js) where another terminal has its own. It says no size and hands on no input: the size is the program's, and a key goes by the screen's own door.
+//   · ONE LINE, ONE FACT AT A TIME (`factWords`, PURE), below whichever face is on show and always there: a page of the program's own stands before its start · it waits for the person, in its own words ·
+//     VibeSpace does not hear what it asks, and why as far as that is known. The first two stand on the screen itself, so there only the third is said. It opens nothing by itself and answers nothing.
+//   · NOT KNOWN IS NOT SAID: before the hub's first word (frame `interactive-facts`), and while a start is young, there is no line.
+//   · The hub sends its screen while it can be seen: this face, this window on show, this tab in front.
+//   · showAsk(id): the person is sent to one of its asks. Now each of them is answered on the screen; what this browser keeps as this terminal's face stays as it was.
+import { t } from './i18n.js';
+import { TerminalSession, droppedPath } from './terminal.js';
+import { InteractiveScreen, hidden } from './interactive-screen.js';
+import { byItselfSentence, heldOverText } from './stopped-why.js';
+import { isConversationGone } from './ws.js';
+import { asksByItself, itselfWord } from './late-focus.js';
+import { keyboardOwned } from './keyboard-owner.js';
+
+/** why its calls do not reach us, by the hub's word for it (src/interactive-facts.js) */
+const WHY = {
+  addresses: () => t('Your Claude Code settings list the addresses that its hooks may call (allowedHttpHookUrls), and the one of VibeSpace is not among them. To change that, add http://127.0.0.1:* to that list.'),
+  off: () => t('None of its calls comes here: hooks may be switched off in your Claude Code settings (disableAllHooks).'),
+  'not-known': () => t('Why is not known.'),
+};
+/** WHAT ITS WINDOW SAYS of it, '' = nothing. PURE. `f` = the hub's last word of it · `cards` = the Cards face is on show */
+export function factWords(f, { cards = false } = {}) {
+  if (!f || f.stage === 'ended') return '';
+  const words = f.waits && f.waits.words ? hidden(f.waits.words) : '';
+  if (cards && f.stage === 'page') return words ? t('The program asks something before it starts. Answer it in the terminal: “{words}”', { words }) : t('The program asks something before it starts. Answer it in the terminal.');
+  if (cards && f.waits) return words ? t('It waits for you in the terminal: “{words}”', { words }) : t('It waits for you in the terminal.');
+  if (f.calls !== 'none') return '';
+  return `${t('VibeSpace does not hear what this conversation asks, so its questions cannot be shown or answered as cards. Answer them in the terminal.')} ${(WHY[f.why] || WHY['not-known'])()}`;
+}
+const needs = (f) => !!f && (f.stage === 'page' || !!f.waits), rests = (f) => !!f && /^(idle|done|error)$/.test(f.says || '');
+/** does this word call the person → true, it does · false: it works again · null: nothing new. PURE. The first word of a window calls nobody: what it says stood there already */
+export function callsPerson(was, now) {
+  if (!was) return null;
+  if (needs(now)) return !needs(was) || (now.waits || {}).words !== (was.waits || {}).words ? true : null;
+  return rests(now) && was.says === 'working' ? true : now.says === 'working' && was.says !== 'working' ? false : null;
+}
+
+const T = TerminalSession.prototype;
+export class InteractiveWindow {
+  /** what the rest of the page asks a terminal by: src/lib/window-standing-view.js draws its bars above the screen for it */
+  interactive = true;
+  constructor(winInfo, ws, sessionId, app) {
+    Object.assign(this, { winInfo, ws, sessionId, app, facts: null, hides: new Set(), _ctl: new AbortController() });
+    const box = this._box = Object.assign(document.createElement('div'), { className: 'terminal-container ixw' }), line = this.line = Object.assign(document.createElement('div'), { className: 'term-cards-line ixw-line' }), signal = this._ctl.signal;
+    line.setAttribute('role', 'status'); this.screen = new InteractiveScreen({ ws, sessionId }); box.append(this.screen.element); winInfo.content.append(box, line); this._applyFontSize(T._getGlobalFontSize());
+    ws.on(sessionId, (m) => this._hear(m));
+    this._link = (up) => { if (up && !winInfo.exited) ws.send({ type: 'attach', sessionId, ...itselfWord(asksByItself(winInfo, app)) }); }; ws.onStateChange(this._link);   // the socket came back: this page is one of its pages again
+    document.addEventListener('visibilitychange', () => this.look(), { signal });
+    winInfo.element.addEventListener('mousedown', () => this._setWaiting(false, { seen: true }), { signal });
+    box.addEventListener('dragover', (e) => e.preventDefault()); box.addEventListener('drop', (e) => { e.preventDefault(); const at = droppedPath(e, winInfo); if (at) this.screen.paste(at); });   // (left to the browser a file would open in the page's place)
+    this.look();
+  }
+
+  _hear(m) {
+    if (m.type === 'interactive-facts') this._told(m);
+    else if (m.type === 'exited') this._over([m.reason === 'process_gone' ? t('Session ended — its process ended outside VibeSpace; it answered none of five reconnects.') : '', m.ended && typeof m.ended === 'object' ? byItselfSentence(m.ended) : heldOverText(m.over)].filter(Boolean).join(' '));
+    else if (this.winInfo.exited) return;
+    else if (m.type === 'attached') this._notRead(null);
+    else if (m.type === 'error' && isConversationGone(m)) { this._notRead(null); this._over(''); }
+    else if (m.type === 'error') T._onSessionError.call(this, m);
+  }
+  _told(m) {
+    const call = callsPerson(this.facts, m), how = this.app.settings?.get('terminal.waitingBlinkBehavior') ?? 'onlyUnfocused'; this.facts = m;
+    if (call === false) this._setWaiting(false); else if (call && (how === 'always' || (how === 'onlyUnfocused' && !this.winInfo.element.classList.contains('window-active')))) this._setWaiting(true);
+    this._say();
+  }
+  /** …on either face: the Cards have the same line in their pane */
+  _say() { const words = factWords(this.facts); if (this.line.textContent !== words) this.line.textContent = words; this.cards?._paint(); }
+  /** what the Cards face says in the place of where to write (terminal-cards.js) */
+  fact() { return factWords(this.facts, { cards: true }); }
+  _over(words) { this._exitedWords = words; this.winInfo.exited = true; this.winInfo._notifyChanged?.(); this._say(); this._showExitedOverlay(); }
+
+  /** the screen is asked for while it can be seen */
+  look() { this.screen.show(!this.hides.size && document.visibilityState !== 'hidden' && this.cards?.face !== 'cards'); }
+  setHidden(reason, on) { if (on) this.hides.add(reason); else this.hides.delete(reason); this.cards?.setHidden(reason, on); this.look(); }
+  focus() { if (!keyboardOwned()) (this.cards?.face === 'cards' ? this.cards : this.screen).focus(); this._setWaiting(false, { seen: true }); }
+  showAsk() { this.cards?.show('terminal'); }
+  fit() { /* its size is the program's own, whatever this window's is */ }
+  _applyFontSize(px) { this.screen.element.style.setProperty('--ixs-size', `${px}px`); this.cards?.setFontSize(px); }
+  dispose() {
+    this._ctl.abort(); this.ws.offStateChange(this._link); this.ws.off(this.sessionId); this.cards?.dispose(); this._notRead(null); this.screen.dispose();
+    this._exitOverlayEl?.remove(); this._exitOverlayEl = null; this._box.remove(); this.line.remove();
+  }
+}
+// what a terminal's window does with its end, with a conversation that is not read yet and with its blink is the same here, and written once
+for (const name of ['_notRead', '_showExitedOverlay', 'exitWaits', 'exitAsks', '_setWaiting', '_updateRuns']) InteractiveWindow.prototype[name] = T[name];

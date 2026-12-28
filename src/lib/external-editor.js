@@ -181,7 +181,7 @@ export function openExternalEditor(app, filePath, signalPath, sessionId, host) {
   // scrollToBottom the viewport can park in the blank region BELOW the content
   // (looked like a random per-window "blank screen"; the close path always had
   // the scrollToBottom, the open path forgot it).
-  if (termSession) setTimeout(() => { termSession.fit(); termSession.terminal.scrollToBottom(); }, 100);
+  if (termSession) setTimeout(() => { termSession.fit(); termSession.terminal?.scrollToBottom(); }, 100);
 
   // Load file and create CodeMirror editor
   fetch(`/api/file/content?path=${encodeURIComponent(filePath)}${hq}`)
@@ -429,7 +429,7 @@ export function closeExternalEditor(app, signalPath) {
         }
         const termSession = [...app.sessions.values()].find(s => s.winInfo === win);
         if (termSession) {
-          setTimeout(() => { termSession.fit(); termSession.terminal.scrollToBottom(); }, 150);
+          setTimeout(() => { termSession.fit(); termSession.terminal?.scrollToBottom(); }, 150);
         }
       }
       break;

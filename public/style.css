@@ -1392,6 +1392,9 @@ body.wm-dragging .window iframe, body.wm-dragging .window canvas, body.wm-draggi
 .term-cards-line { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 10px; background: var(--bg-titlebar); border-top: 1px solid var(--border); font-size: calc(12px * var(--ui-font-scale, 1)); line-height: 1.45; color: var(--text-secondary); }
 .term-cards-words { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
 .term-cards-line [hidden] { display: none; }
+.ixw.terminal-container { padding: 0; }   /* an interactive conversation's screen (src/lib/interactive-window.js) keeps its own room */
+.ixw-line { display: block; overflow-wrap: anywhere; }
+.ixw-line:empty { padding: 0; border-top: 0; }   /* always there, so that a reader of the screen hears its first word */
 /* Full takeover overlay on the smaller client while a larger one owns the size */
 .term-blocked-overlay {
   position: absolute; inset: 0; z-index: 7;

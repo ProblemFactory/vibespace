@@ -276,7 +276,9 @@ function create({ activeSessions, standing = () => require('./window-standing.js
   function note() { if (!noting && !stopped) noting = timer(() => { noting = null; listMoved(); }, NOTE_MS); }
   const late = timer(() => { young = false; note(); }, START_MS);   // what a hub before this one left open for a window that never came
 
-  const saysOf = (s) => { const k = s && KEPT.get(s); return k && k.says && (here(s) || tells(s) || (there(s) && k.link === helloOf(s.host))) ? { is: k.says.is, kind: k.says.kind } : null; };
+  const saysOf = (s) => { const k = s && KEPT.get(s); return k && k.says && (here(s) || tells(s) || (there(s) && k.link === helloOf(s.host))) ? { is: k.says.is, kind: k.says.kind } : before(s); };
+  /** …of the third mode, where there is no record: a page of its program's own stands before its start (which folder it may trust), or it waits by its own word to its terminal. The list says so; an item is made of a record's word alone */
+  const before = (s) => { const v = s && s.form === 'interactive' ? require('./interactive-road.js').rowOf(s) : null; return v && (v.stage === 'page' || v.waits) ? { is: 'waiting', kind: v.waits && v.waits.kind === 'permission' ? 'permission' : 'input' } : null; };
   function digest() { let out = ''; for (const [id, s] of activeSessions) { const v = saysOf(s); if (v) out += `${id}:${v.is}:${v.kind || ''},`; } return out; }
   function stop() { stopped = true; for (const t of [taking, noting, slow, rearm, second && second.timer, late, ...[...machines.values()].map((m) => m.timer)]) drop(t); try { door?.close(); } catch { } for (const s of activeSessions.values()) { const k = KEPT.get(s); if (k) for (const t of [k.timer, k.hears, k.late]) drop(t); } }
   return { saysOf, digest, note, moved, heard, ear, stop, settled: () => chain };

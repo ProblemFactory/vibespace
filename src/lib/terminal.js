@@ -77,6 +77,16 @@ async function _buildFontList() {
 
 function getAvailableFonts() { return _fontList || [{ label: 'System Default', value: 'monospace' }]; }
 
+/** A FILE DROPPED ON A TERMINAL → its path as a shell reads it, or null: none, or one of another machine, which is said.
+ *  Cross-machine guard (audit 2.192.0): the explorer stamps the file's host; typing a remote-A path into a local (or other-host) terminal hands the agent a
+ *  plausible-looking path that doesn't exist there — or a same-named DIFFERENT file on fleet machines with mirrored layouts. */
+export function droppedPath(e, winInfo) {
+  const filePath = e.dataTransfer?.getData('application/x-file-path') || e.dataTransfer?.getData('text/plain'); if (!filePath || !filePath.startsWith('/')) return null;
+  const host = e.dataTransfer.getData('application/x-file-host') || '', mine = winInfo?._openSpec?.hostId || '';
+  if (host !== mine) { showToast(t('That file lives on {host} — this terminal runs on {mine}; path not typed', { host: host || t('this machine'), mine: mine || t('this machine') }), { type: 'error' }); return null; }
+  return filePath.replace(/([ '"\\$`!&(){}|;<>?*#~])/g, '\\$1');
+}
+
 try { window.__vsWebglCount = () => TerminalSession._webglCount || 0; } catch { }
 class TerminalSession {
   constructor(winInfo, wsManager, sessionId, themeManager, onEditorRequest, overrides = {}, settings = null) {
@@ -446,25 +456,7 @@ class TerminalSession {
     container.addEventListener('dragleave', () => container.classList.remove('drop-target'));
     container.addEventListener('drop', (e) => {
       e.preventDefault(); container.classList.remove('drop-target');
-      const filePath = e.dataTransfer.getData('application/x-file-path') || e.dataTransfer.getData('text/plain');
-      if (filePath && filePath.startsWith('/')) {
-        // Cross-machine guard (audit 2.192.0): the explorer stamps the file's
-        // host; typing a remote-A path into a local (or other-host) terminal
-        // hands the agent a plausible-looking path that doesn't exist there —
-        // or a same-named DIFFERENT file on fleet machines with mirrored
-        // layouts. Compare against this session's host and refuse loudly.
-        const srcHost = e.dataTransfer.getData('application/x-file-host') || '';
-        const myHost = this.winInfo?._openSpec?.hostId || '';
-        if ((srcHost || '') !== (myHost || '')) {
-          showToast(t('That file lives on {host} — this terminal runs on {mine}; path not typed', {
-            host: srcHost || t('this machine'), mine: myHost || t('this machine'),
-          }), { type: 'error' });
-          return;
-        }
-        // Shell-escape spaces and special chars, then type into terminal
-        const escaped = filePath.replace(/([ '"\\$`!&(){}|;<>?*#~])/g, '\\$1');
-        this._type(escaped);
-      }
+      const at = droppedPath(e, this.winInfo); if (at) this._type(at);
     });
 
     winInfo.onResize = () => this.fit();

@@ -323,7 +323,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             break;
           }
           // row B-1c52, the third mode: asked for by its form, refused by name where it cannot be (nobody reaches it yet: its switch is off and stands in no settings page)
-          const third = THIRD.asked(data), notThird = third ? THIRD.refusal(data, { on: THIRD.switchedOn(), person: ws && ws._personPage === true, backend }) : null;
+          let third = THIRD.asked(data); const thirdNo = () => (third ? THIRD.refusal(data, { on: THIRD.switchedOn(), person: ws && ws._personPage === true, backend }) : null), notThird = thirdNo();
           if (notThird) { ws.send(JSON.stringify(THIRD.errorOf(notThird, data.reqId))); break; }
           // row B-604a: WHAT A PERSON TICKED IN THE FORM FOR THIS ONE CONVERSATION (channel accounts, automation keys) is owed by the hub: judged once, before anything starts, for a grant is a person's
           const ticks = require('./server/conversation-ops.js').ticksAsked(data.ticked, ws);
@@ -593,6 +593,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           const restarts = !!(data.resume && data.resumeId && !data.fork && data.restartOf), OPS = require('./server/conversation-ops.js');
           let ended = restarts ? OPS.runOf(activeSessions, data.restartOf.run) : null, known = '', argsLeft = false;
           if (restarts && !ended) { const k = await require('./server/boot-restore.js').keptRunOf(backend, String(data.resumeId), data.restartOf); ended = k.run; argsLeft = k.argsLeft === true; known = k.run ? 'its kept record' : `not known (${k.why})`; }
+          if (ended && ended.form && data.form === undefined && data.mode === 'terminal') { data.form = ended.form; third = THIRD.asked(data); const no = thirdNo(); if (no) { ws.send(JSON.stringify(THIRD.errorOf(no, data.reqId))); break; } }   // row B-1c52: a restart comes back in the form its run had, or says why not: never as a terminal in silence
           if (restarts) ended = OPS.restartNote(ended, data);   // row B-f2a0: what is saved with it by now, and what of that was picked since that run began
           else if (data.resume && data.resumeId && !data.fork && !data.heldSid && (!data.keeperSid || (data.accountId && data._paysThere !== data.accountId))) OPS.resumeNote(data);   // row B-4e07: a plan that stands beside the saved mode: the start is in the plan (one that names an account lets go below of the run its card named, and may begin a new program: it is asked too)
           if (ended && ended.accountOnly) known = `not known but for who pays it, the mode it named or how it was started (it had gone back into a program that ran already)${known ? ', by ' + known : ''}`;

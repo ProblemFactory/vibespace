@@ -146,7 +146,7 @@ export function installWindowStanding(App) {
     /** THE BAR IN THE TERMINAL ITSELF, above its screen, and in a chat above its status line: drawn, changed and taken down by the list's facts alone (sidebar _mergeAndRender) */
     paintStandings() {
       for (const [, term] of this.sessions || []) {
-        const chat = !!term && !term.terminal, foot = chat ? term._statusBar?.element : null, box = !term ? null : chat ? foot && foot.parentNode : term.winInfo?.content; if (!box) continue;
+        const chat = !!term && !term.terminal && !term.interactive, foot = chat ? term._statusBar?.element : null, box = !term ? null : chat ? foot && foot.parentNode : term.winInfo?.content; if (!box) continue;
         const s = this._rowOfWindow(term.sessionId), st = s && !term.winInfo.exited ? s.standing : null;
         this._paintWaits(term, term.winInfo?.exited ? null : s, box, foot);
         if (!st && !term._standingEl) continue;

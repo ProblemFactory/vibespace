@@ -48,14 +48,14 @@ function tell(f, o, V, now) {
   return f;
 }
 
-/** what they say now → { stage: 'starting' | 'page' | 'runs' | 'ended', form: 'on' | 'missing' | null, calls: 'alive' | 'first' | 'none' | null, why?, waits, open }
+/** what they say now → { stage: 'starting' | 'page' | 'runs' | 'ended', form: 'on' | 'missing' | null, calls: 'alive' | 'first' | 'none' | null, why?, says, waits, open }
  *  `why` = 'addresses' (the person's list does not name ours) | 'off' (none comes at all) | 'not-known' */
 function view(f, now) {
   const over = (since, ms) => since !== null && now - since >= ms;
   const stage = f.ended ? 'ended' : f.ranAt !== null ? 'runs' : f.said === 'blocked' || over(f.formAt, PAGE_MS) ? 'page' : 'starting';
   const form = f.formAt !== null ? 'on' : stage === 'runs' && over(f.ranAt, FORM_MS) ? 'missing' : null;
   const none = stage !== 'runs' || f.http ? null : f.listed ? 'addresses' : !f.first && (over(f.ranAt, CALLS_MS) || over(f.turnAt, CALLS_MS)) ? 'off' : f.first && over(f.turnAt, CALLS_MS) ? 'not-known' : null;
-  return { stage, form, calls: f.http ? 'alive' : none ? 'none' : f.first ? 'first' : null, ...(none ? { why: none } : {}), waits: f.waitAt === null || f.ended ? null : { kind: f.kind, words: f.words, since: f.waitAt }, open: f.open };
+  return { stage, form, calls: f.http ? 'alive' : none ? 'none' : f.first ? 'first' : null, ...(none ? { why: none } : {}), says: f.ended ? null : f.said, waits: f.waitAt === null || f.ended ? null : { kind: f.kind, words: f.words, since: f.waitAt }, open: f.open };
 }
 /** in how many ms the same facts may say something else, where nothing comes; null = never */
 function due(f, now) {

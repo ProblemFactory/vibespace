@@ -243,6 +243,8 @@ export class InteractiveScreen {
     if (/[\x00-\x1f\x7f]/.test(s)) { this._empty(); if (back) this.press(back); if (/^\r?\n$/.test(s)) this.press('\r'); else this._paste(s); return; }   // several lines at once are a paste, whoever brought them: no line of them is an Enter
     if (now.length > 400) this._empty(); else this._had = now; if (back) this.press(back); if (s) this.press(s);   // a write of its own each: nobody has measured what a program makes of both in one
   }
+  /** what the window brings (a file dropped on it) goes in as a paste */
+  paste(text) { this.focus(); return this._paste(text); }
   /** → did it go in */
   _paste(text) {
     this._empty(); const s = pasteOf(text, !this._screen || this._screen.paste); if (s) return this.press(s);   // (the letters typed before it are not the last ones any more)

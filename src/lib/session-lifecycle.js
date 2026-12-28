@@ -12,6 +12,7 @@ import { settingsDoor } from './need-line.js'; // lane ui-needs-a-button pick 5:
 import { registerWindowType, replayOpenSpec as replayOpenSpecViaRegistry, svgIcon16 } from './window-types.js';
 import { LAYOUT_ROWS } from './window-layout-rows.js';   // B-cfe6 slice 2: the terminal's and the chat's layout rows
 import { TerminalSession } from './terminal.js';
+import { InteractiveWindow } from './interactive-window.js';   // row B-1c52: the third mode: the hub names it by the form of its answer
 import { giveFaces, landOnTerminal } from './terminal-cards.js';   // a Claude terminal's window: Cards and Terminal
 import { agentUpdateAction } from './agent-update-door.js';   // B-55ac: «Update its agent…» beside a Terminate its machine's agent is too old for
 import { noticeWords } from './notice-words.js';
@@ -146,7 +147,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     return null;
   },
 
-  createSession({ cwd, name, ticked = null, model, permission, permissionByHand = false, extraArgs, resumeId, mode, syncId, effort, outputStyle, fileCheckpoints, autoResume, worktree, fork, hostId, keeperSid, heldSid, endHeld, startsBeside, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, initialMessage, initialCommand, forkAtUuid, taskId, taskIds, tools, joinIds, accountId, modelLock, lockModel, lockContext, poolPin, ephemeral = false, purpose = null, winBounds, recreateCwd = false, ignoreNoConvo = false, opencodePty = false, onCreateResult, onCreateEnd, browserProfileId, browserProfileOrigin, quiet = false, byItself = false, afterExit = false, bulk = false, amongMany = false, openAt: pressAt = null, restartOf = null, savedPicks = null, untouched = null, forkTold, defaultTold = false, byAgent = false, personsRow = false, startsOver = null, ranBefore = null }) {
+  createSession({ cwd, name, ticked = null, model, permission, permissionByHand = false, extraArgs, resumeId, mode, form, syncId, effort, outputStyle, fileCheckpoints, autoResume, worktree, fork, hostId, keeperSid, heldSid, endHeld, startsBeside, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, initialMessage, initialCommand, forkAtUuid, taskId, taskIds, tools, joinIds, accountId, modelLock, lockModel, lockContext, poolPin, ephemeral = false, purpose = null, winBounds, recreateCwd = false, ignoreNoConvo = false, opencodePty = false, onCreateResult, onCreateEnd, browserProfileId, browserProfileOrigin, quiet = false, byItself = false, afterExit = false, bulk = false, amongMany = false, openAt: pressAt = null, restartOf = null, savedPicks = null, untouched = null, forkTold, defaultTold = false, byAgent = false, personsRow = false, startsOver = null, ranBefore = null }) {
     const openAt = openStart(this, { quiet, given: pressAt });   // B-c87d: the open began at the person's act — the press a road hands on (r558), else NOW; nobody on this page started it: the page's start
     const createArgs = arguments[0] || {}; // B-864f: the create as it was asked — a window that waits for the vault replays it whole
     try { track('event', `session-create:${backend || 'claude'}:${mode || 'default'}`); } catch {}
@@ -260,7 +261,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     // conversation's own value (src/resume-continuity.js says why).
     const wireKnob = (v) => (continuesConversation ? (v || undefined) : v);
     const createMsg = {
-      type:'create', backend, hostId: hostId||undefined, keeperSid: keeperSid||undefined, mode: sessionMode, cwd: cwd||undefined, sessionName: name||undefined, model: wireKnob(sessionModel),
+      type:'create', backend, hostId: hostId||undefined, keeperSid: keeperSid||undefined, mode: sessionMode, form: form||undefined, cwd: cwd||undefined, sessionName: name||undefined, model: wireKnob(sessionModel),
       permissionMode: sessionPermission||undefined, effort: wireKnob(sessionEffort), outputStyle: outputStyle||undefined, fileCheckpoints: (!fork && fileCheckpoints === true) || undefined, autoResume, extraArgs: sessionExtraArgs||undefined,   // B-437e U1: the files switch (the CLI reads it at its start; never a fork's: a fork is a new conversation)
       // per-session git worktree (owner ruling 9): the server refuses with a
       // reason when the cwd is not a repo, and only EMITS the flag on a new
@@ -483,7 +484,7 @@ export function installSessionLifecycle(App, ctx = {}) {
         if (msg.code === 'no-convo-breaker' && resumeId && !fork) {
           const retry = () => this.createSession({
             cwd, name: sessionName, resumeId, mode: sessionMode, model, permission, effort,
-            backend, hostId, keeperSid, accountId, onCreateResult, extraArgs, agentKind, agentRole, agentNickname, restartOf, savedPicks,   // r15131: a restart asked again is still that restart
+            form, backend, hostId, keeperSid, accountId, onCreateResult, extraArgs, agentKind, agentRole, agentNickname, restartOf, savedPicks,   // r15131: a restart asked again is still that restart
             sourceKind, parentThreadId, ignoreNoConvo: true, ...this._reopenedAs(winInfo.id), // the rescued window is the row: re-opened under its id (r2 N1); its ask for an end is not repeated: this bar stands for hours (B-fb3d, B-a69b)
           });
           // …by the retry ITSELF — the bar closes nothing (r3 N1); a window re-made since (another instance under the id) is not its (r3 N2)
@@ -505,7 +506,7 @@ export function installSessionLifecycle(App, ctx = {}) {
               if (ok) {
                 const re = this._reopenWin(winInfo.id); // the row, re-opened (r2 N1)
                 this.createSession({
-                  cwd, name: sessionName, resumeId, mode: sessionMode, model, permission, effort,
+                  cwd, name: sessionName, resumeId, mode: sessionMode, form, model, permission, effort,
                   backend, startsBeside, hostId, keeperSid, accountId, onCreateResult, extraArgs, agentKind, agentRole, agentNickname, endHeld: endNamed, restartOf, savedPicks,   // r15131: a restart asked again is still that restart
                   sourceKind, parentThreadId, winBounds: winBounds || re?.place, syncId: re?.id, ignoreNoConvo: true, initialMessage,
                 });
@@ -565,7 +566,7 @@ export function installSessionLifecycle(App, ctx = {}) {
             if (!ok) { rescueViewOnly(); return; }
             const re = this._reopenWin(winInfo.id); // the row, re-opened (r2 N1)
             this.createSession({
-              cwd, name: sessionName, resumeId, mode: sessionMode, model, permission, effort,
+              cwd, name: sessionName, resumeId, mode: sessionMode, form, model, permission, effort,
               backend, startsBeside, hostId, keeperSid, accountId, onCreateResult, extraArgs, agentKind, agentRole, agentNickname, endHeld: endNamed, restartOf, savedPicks,   // r15131: a restart asked again is still that restart
               sourceKind, parentThreadId, winBounds: winBounds || re?.place, syncId: re?.id, recreateCwd: true, initialMessage,
             });
@@ -817,7 +818,7 @@ export function installSessionLifecycle(App, ctx = {}) {
           }
           if (!quiet || this.wm.activeWindowId === winInfo.id) lateFocus(chatView, { win: winInfo, since: openAt }); // a QUIET window (r4 — an unattended resume) never takes the keys; B-c87d: nor one the person left (an act elsewhere since the open began)
         } else {
-          const term = new TerminalSession(winInfo, this.ws, msg.sessionId, this.themeManager, (filePath, signalPath) => {
+          const term = msg.form === 'interactive' ? new InteractiveWindow(winInfo, this.ws, msg.sessionId, this) : new TerminalSession(winInfo, this.ws, msg.sessionId, this.themeManager, (filePath, signalPath) => {
             this._openExternalEditor(filePath, signalPath);
           }, {}, this.settings);
           this.sessions.set(winInfo.id, term);
@@ -904,13 +905,14 @@ export function installSessionLifecycle(App, ctx = {}) {
         if (!backendSessionId || backendSessionId === spec.serverId) { showToast(t('Session id not known — resume it from the sidebar'), { type: 'error' }); return; }
         const name = this.sidebar?.getCustomName?.({ backend, backendSessionId }) || spec.name || winInfo.name || t('Session'), hostId = spec.host || spec.hostId || undefined;
         const go = (accountId) => this.resumeSession(backendSessionId, cwd, name, { // the window pressed in is the row, re-opened (r2 N1)
-          mode: 'terminal', backend, backendSessionId, hostId, fromWin: winInfo.id,
+          mode: 'terminal', ...(term.interactive ? { form: 'interactive' } : {}), backend, backendSessionId, hostId, fromWin: winInfo.id,
           ...(accountId ? { accountId, onCreateResult: this._persistAccountOnCreate(`${backend}:${backendSessionId}`, accountId) } : {}),
         });
         if (hostId || backendFeatureCaps(backend).accounts) this._terminalResume(term, { backend, backendSessionId, hostId }, go); else go();
       };
     }
     if (killOnClose && !ephemeral) giveFaces(term, this, backend);   // Cards and Terminal (row B-1c52); a tmux pane and an automation helper's own terminal have the one face
+    if (term.interactive) { term.look(); this.wm.syncHiddenViews?.(); }   // …by the face it came with, and by what hides its window
   },
 
   /** A TERMINAL WINDOW'S OWN RESUME: nothing picked, and on another machine the default is not used there (row B-a69b, 主开发 r16701 (A)), or the account its last run was on
@@ -1382,7 +1384,7 @@ export function installSessionLifecycle(App, ctx = {}) {
           if (!quiet || this.wm.activeWindowId === winInfo.id) lateFocus(chatView, { win: winInfo, since: winInfo._lateFocusSince ?? openAt }); // B-c87d: the person's act elsewhere since the open began keeps the keys there; a QUIET attach never takes the keys (the caret stays where the person types)
         } else {
           // Terminal mode (existing)
-          const term = new TerminalSession(winInfo, this.ws, serverId, this.themeManager, (fp, sp) => this._openExternalEditor(fp, sp), {}, this.settings);
+          const term = msg.form === 'interactive' ? new InteractiveWindow(winInfo, this.ws, serverId, this) : new TerminalSession(winInfo, this.ws, serverId, this.themeManager, (fp, sp) => this._openExternalEditor(fp, sp), {}, this.settings);
           this.sessions.set(winInfo.id, term);
           if (msg.buffer) {
             const buf = msg.buffer;
@@ -1688,7 +1690,7 @@ export function installSessionLifecycle(App, ctx = {}) {
   },
   /** is session `webuiId` a fork that waits for its first message (it names its source's id until then)? row B-34bd */
   _isWaitingFork(webuiId) { return !!webuiId && (this.sidebar?._allSessions || []).some((s) => s.early?.fork && s.webuiId === webuiId); },
-  resumeSession(sessionId, cwd, sessionName, { mode, model, effort, permission, accountId, worktree, syncId, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, hostId, keeperSid, heldSid, chatSid, endHeld, winBounds, excludeWebuiId, onCreateResult, onCreateEnd, initialMessage, stay = false, fromWin = null, unattended = false, afterExit = false, statesAccount = false, landed = false, modelKept = false, bulk = false, amongMany = false, unknownOk = false, openAt = null, goOn = null, standingAsked = false, restartAs = null } = {}) {
+  resumeSession(sessionId, cwd, sessionName, { mode, form, model, effort, permission, accountId, worktree, syncId, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, hostId, keeperSid, heldSid, chatSid, endHeld, winBounds, excludeWebuiId, onCreateResult, onCreateEnd, initialMessage, stay = false, fromWin = null, unattended = false, afterExit = false, statesAccount = false, landed = false, modelKept = false, bulk = false, amongMany = false, unknownOk = false, openAt = null, goOn = null, standingAsked = false, restartAs = null } = {}) {
     const shown = this.wm.activeWindowId; // the window the person is in, before anything here moves the focus (r4 N3)
     this._closeSidebarOnMobile();
     const targetBackendId = backendSessionId || sessionId;
@@ -1834,7 +1836,7 @@ export function installSessionLifecycle(App, ctx = {}) {
       cwd,
       name: sessionName,
       resumeId: sessionId,
-      mode: sessionMode,
+      mode: sessionMode, form: sessionMode === 'terminal' ? form : undefined,   // row B-1c52 (a restart names the run it replaces, and the hub knows that one's form)
       model: model !== undefined ? model : savedCfg.model,
       permission: permission !== undefined ? permission : savedMode(savedCfg) || undefined,
       permissionByHand: !!byHandOf(savedCfg) && byHandOf(savedCfg) === (permission !== undefined ? permission : savedMode(savedCfg)),   // row B-4492: said here too, for the save of a pick made a moment ago can still be on its way

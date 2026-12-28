@@ -30,12 +30,12 @@ export function keepFace(id, face) { const ids = keptIds().filter((x) => x !== i
 /** the hub's words that speak of a list this page holds */
 const OF_A_LIST = new Set(['live', 'held', 'away', 'later', 'read', 'fault']);
 /** WHAT IS SAID, in the hub's word `s` → { line: under the cards, again: with a press that looks again, note: in the pane's middle where no cards stand }. PURE.
- *  `host`: the machine's name · `time`: when the cards were true last · `cards`: are there any · `off`: this page has no connection · `editor`: the program waits for a text, in an editor under the cards:
- *  that is said where the line would only say where to write */
-export function faceWords(s, { host = '', time = '', cards = false, off = false, editor = false } = {}) {
+ *  `host`: the machine's name · `time`: when the cards were true last · `cards`: are there any · `off`: this page has no connection · `editor`: the program waits for a text, in an editor under the cards · `fact`: what
+ *  the window has to say of its program (src/lib/interactive-window.js): each is said where the line would only say where to write */
+export function faceWords(s, { host = '', time = '', cards = false, off = false, editor = false, fact = '' } = {}) {
   const now = s && s.now;
   const early = !now || s.why === 'starting';   // ('starting': the hub began anew, and this terminal is on its way back)
-  if (editor && !off && (early ? !cards && !now : now === 'live' || (now === 'none' && s.why !== 'gone'))) return { line: t('An editor is open in the terminal, and the program waits for it.'), note: faceWords(s, { host, time, cards }).note };
+  if ((editor || fact) && !off && (early ? !cards && !now : now === 'live' || (now === 'none' && s.why !== 'gone'))) return { line: editor ? t('An editor is open in the terminal, and the program waits for it.') : fact, note: faceWords(s, { host, time, cards }).note };
   if (off) return { line: t('Not connected to VibeSpace. The cards go on once it is back.') };
   if (now === 'changing' && s.why === 'unread') return cards ? { line: t('These cards are from {time}. They go on once VibeSpace has started again and can read this conversation.', { time }) }
     : { line: '', note: t('The cards come once VibeSpace has started again and can read this conversation.') };   // (why, and that nothing typed is sent, stands above the screen: src/lib/terminal.js _notRead)
@@ -91,7 +91,7 @@ export class TerminalCards {
     this.face = face; if (press) keepFace(this.id, face);
     if (face === 'cards') { this.app.wm?.syncHiddenViews?.(); if (!this.pane) this._build(); this.pane.hidden = false; this._cover(); this.view?.setHidden('face', false); }
     else { this.view?.setHidden('face', true); this.pane.hidden = true; this._uncover(); }
-    this._sync(); this._paint();
+    this.term.look?.(); this._sync(); this._paint();   // (a screen that is asked for as the cards are: interactive-window.js)
     if (press && !this.hidden.size) this.term.focus();   // (from the task bar's menu of a window nobody sees: it is not seen by that)
     this.app._mobileNav?.updateTitle?.();
   }
@@ -236,7 +236,7 @@ export class TerminalCards {
     if (!this.pane) return;
     const said = this.state, s = this.term._unread && (!said || said.now === 'live') ? { ...said, now: 'changing', why: 'starting' } : said;   // (the hub has begun anew and has not read this terminal, and its word on the cards is not here yet: nothing says to write in it)
     const host = s?.host ? this.app._hostLabel?.(s.host) || s.host : '', bare = s?.now === 'none' && s.why !== 'gone', cards = !!this.view?._total;
-    const at = s?.at || this.trueAt, w = faceWords(s, { host, time: at ? whenOn(this.app, at, { now: Date.now() }) : '', cards, off: this.ws.connected !== true, editor: !!this.winInfo._editorState });
+    const at = s?.at || this.trueAt, w = faceWords(s, { host, time: at ? whenOn(this.app, at, { now: Date.now() }) : '', cards, off: this.ws.connected !== true, editor: !!this.winInfo._editorState, fact: this.term.fact?.() || '' });
     this.pane.dataset.now = s?.why === 'unread' ? 'unread' : s?.now || 'asking'; this.pane.classList.toggle('term-cards-none', bare);   // none of a conversation that is not known to run here
     if (this.words.textContent !== w.line) this.words.textContent = w.line;
     this.againBtn.hidden = !w.again; if (this.asking) this.againBtn.disabled = true; else this.againBtn.disabled = false;   // (a look that is out)

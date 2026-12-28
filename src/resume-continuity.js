@@ -249,6 +249,7 @@ function runValuesOf(s) {
     savedAtFallback: s._poolFallback && typeof s._poolFallback.savedModel === 'string' ? s._poolFallback.savedModel : null,   // r15186: the model saved with it as the pool moved it onto its fallback; null = not there, or not known
     byKey: typeof s._startedByKey === 'boolean' ? s._startedByKey : null,   // r16359: did an automation key start it; null = not known
     ...(s._argsLeftOut === true ? { argsLeft: true } : {}),   // row B-4492: it was started without the instance's arguments that name a mode
+    ...(word(s.form) ? { form: s.form } : {}),   // row B-1c52: which form of its mode it ran in
     ...ranOnModel(s),   // row B-a2bc
     opened: s._openedMode && typeof s._openedMode === 'object' ? s._openedMode : null,   // what its conversation was OPENED with (src/resume-line.js openedAs); null = not known
     owes: startCarried(s),   // row B-16eb: what its start still owes its Task Groups, or its conversation of what was ticked for it (row B-604a), with that start's own times; null = nothing
@@ -278,7 +279,7 @@ function keptRunValues(meta, { id = '', at = 0 } = {}) {
   const given = nameGiven({ name: meta.name, _nameExplicit: meta.nameExplicit === true, _nobody: meta.nobody });
   return { run: runValuesOf({ backend: meta.backend, claudeSessionId: meta.claudeSessionId, backendSessionId: meta.backendSessionId, _permissionMode: meta.permissionMode, _effort: meta.effort, _effortOrigin: meta.effortOrigin,
     _accountId: meta.accountId, _billingHow: meta.billingHow, name: given || meta.name, _nameExplicit: meta.nameExplicit === true || !!given, _savedAtStart: meta.savedAtStart, _beforePlan: meta.beforePlan, _poolFallback: typeof meta.savedAtFallback === 'string' ? { savedModel: meta.savedAtFallback } : meta.poolFallback, _startedByKey: meta.startedByKey, _argsLeftOut: meta.argsLeftOut, _openedMode: meta.openedMode, _spawnModel: meta.spawnModel, _pickedModel: meta.pickedModel, _modelLeft: meta.modelLeft, _heldPoolMember: meta.heldPoolMember,
-    mode: meta.mode, host: meta.host, createdAt: meta.createdAt, _birthBind: meta.startOwes, _ticked: meta.ticked, _ticksHere: meta.ticksHere, _nextWaits: meta.nextWaits === true, _begunNot: meta.begunNot, _begunId: meta.begunId, _openedThere: meta.openedThere, _letGoAt: meta.letGoAt, _initialGroupId: meta.taskId, _initialGroupIds: meta.taskIds }) };
+    mode: meta.mode, form: meta.form, host: meta.host, createdAt: meta.createdAt, _birthBind: meta.startOwes, _ticked: meta.ticked, _ticksHere: meta.ticksHere, _nextWaits: meta.nextWaits === true, _begunNot: meta.begunNot, _begunId: meta.begunId, _openedThere: meta.openedThere, _letGoAt: meta.letGoAt, _initialGroupId: meta.taskId, _initialGroupIds: meta.taskIds }) };
 }
 /** …and what a kept record holds for it (boot-restore keptMetaOfSession): nothing where the hub could not read the run's own record; of a run that went back
  *  into a running program, that word alone (B-fb3d), and that program's own of its arguments where this hub has it: with none, a restart after this hub's own would find nothing paid and take this hub's default */
