@@ -571,19 +571,20 @@ console.log('⑲ ⑳ r3717 the shoulds: the panel\'s held words over the rows it
   ok(says(TV3) && !says(anchored(TV3, P2, "!krows.length ? t('", 'r3717 the panel as it was')), 'the panel while held with rows noted meanwhile drawn beneath: «only the browsers used since are shown here» — never «none is shown here» above them (RED: the line as it was)', null);
 }
 async function mergeRun(KS) {
-  const w = keptWorld(JSON.stringify({ version: 1, entries: { [KEYS[0]]: { hasDir: true, label: 'Made-up mail', tabs: [{ url: 'https://mail.example/' }], startedAt: 900, stoppedAt: 1000, lastUsedAt: 1000 } } }));
+  const w = keptWorld(JSON.stringify({ version: 1, entries: { [KEYS[0]]: { hasDir: true, label: 'Made-up mail', tabs: [{ url: 'https://mail.example/' }], startedAt: 900, stoppedAt: 1000, lastUsedAt: 1000, engine: { browser: { kind: 'plugin', id: 'fixture.kernel' }, of: 'default', picked: true } } } }));
   const realRead = fs.readFileSync; let refused = 0;
   fs.readFileSync = function (p, ...a) { if (!refused && path.resolve(String(p)) === w.file) { refused++; throw Object.assign(new Error('EIO: i/o error, read'), { code: 'EIO' }); } return realRead.call(this, p, ...a); };
   let S; try { S = mkStore(KS, w.dir); S.has(KEYS[0]); } finally { fs.readFileSync = realRead; }
   S.noteStart(KEYS[0], { hasDir: true });   // it runs again, noted while held
   await again(S);
-  const row = S.list().find((r) => r.browserKey === KEYS[0]) || {};
+  const row = S.list().find((r) => r.browserKey === KEYS[0]) || {}, engine = S.engineOf(KEYS[0]);
   stopHold(S);
-  return { label: row.label, waiting: row.waiting };
+  return { label: row.label, waiting: row.waiting, engine: engine && engine.browser && engine.browser.id };
 }
 const G20 = await mergeRun(KS0);
 const G20x = await mergeRun(MUT.load('src/server/browser-kept.js', anchored(KSRC3, 'store.entries[k] = mergeNoted(store.entries[k], e);', 'store.entries[k] = e;', 'r3717 the noted row laid whole'), 'kept-sweep-merge-today'));
-ok(G20.label === 'Made-up mail' && G20.waiting === 1 && G20x.label !== 'Made-up mail' && G20x.waiting === 0, 'a browser noted while the list was held (it runs again) MERGES at the lift: the file\'s label stays and its kept tab waits to be reopened — RED: the noted row laid whole loses both', { now: G20, red: G20x });
+const G20e = await mergeRun(MUT.load('src/server/browser-kept.js', anchored(KSRC3, ', engine: n.engine || f.engine || null };', ' };', 'row B-e523 the engine the file has'), 'kept-sweep-merge-engine'));
+ok(G20.label === 'Made-up mail' && G20.waiting === 1 && G20.engine === 'fixture.kernel' && G20x.label !== 'Made-up mail' && G20x.waiting === 0 && !G20e.engine && G20e.label === 'Made-up mail', 'a browser noted while the list was held (it runs again) MERGES at the lift: the file\'s label stays, its kept tab waits to be reopened, and the engine noted there stays (a person may have picked it) — RED: the noted row laid whole loses all three; the engine not asked for is lost alone', { now: G20, red: G20x, engine: G20e });
 
 
 // ══ r3786 (主开发, line 821's second form — LAW 5: the fact lives with the folder): THE NINE HOLDS ══

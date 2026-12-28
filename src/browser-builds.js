@@ -315,7 +315,7 @@ function ownEngineFacts(x) {
     browser: choice(x.browser), of: value(x.of), picked: x.picked === true, used: x.used === true, major: major(x.major),
     name: nm && BE.ID_RE.test(String(nm.id || '')) && str(nm.name, 80) ? { id: String(nm.id), name: str(nm.name, 80) } : null,
     next: n && value(n.engine) ? { engine: n.engine, ...yes(n, 'confirmed', 'emptied', 'picked') } : null,
-    was: w && typeof w === 'object' && Number(w.at) > 0 ? { browser: choice(w.browser), at: Number(w.at), ...yes(w, 'confirmed', 'picked'), ...(w.failed ? { failed: str(w.failed, 60) } : {}) } : null,
+    was: w && typeof w === 'object' && Number(w.at) > 0 ? { browser: choice(w.browser), at: Number(w.at), ...yes(w, 'confirmed', 'picked'), ...(major(w.wrote) ? { wrote: w.wrote } : {}), ...(w.failed ? { failed: str(w.failed, 60) } : {}) } : null,
     back: b && value(b.engine) && str(b.name, 80) ? { name: str(b.name, 80), engine: b.engine, ...(major(b.older) ? { older: b.older } : {}) } : null,
     tell: t && said(t.from) ? { from: said(t.from), ...yes(t, 'emptied') } : null,
   };
@@ -328,14 +328,20 @@ function ownEngineBack(p, facts) {
   for (const [k, v] of [['enginePicked', f.picked], ['folderUsed', f.used], ['lastChromiumMajor', f.major], ['engineName', f.name], ['engineNext', f.next], ['engineWas', f.was], ['engineBack', f.back], ['engineTell', f.tell]]) if (v) p[k] = v;
   return true;
 }
-/** WHOSE FOLDER IS IT, where nothing was noted (a conversation that ended before this was noted, a list that was found again)? `wrote` = the major that last wrote there; `engines` = [{ value, major }], Chrome (the
- *  automatic choice) first, then the default, then the others; a major null = not known. The very version that wrote it is let at it first: nothing goes one way by that. Else Chrome, which goes up by itself; else one that
- *  is known to be newer; else a Chrome whose version nobody knows (no build is installed). → its value; null: every engine here is older, so none may open it */
-function ownEngineOfFolder({ wrote = null, engines = [] } = {}) {
-  if (!Number.isInteger(wrote)) return 'default';
-  const same = engines.find((e) => e.major === wrote), chrome = engines.find((e) => e.value === 'default'); if (same) return same.value;
-  if (chrome && Number.isInteger(chrome.major) && chrome.major > wrote) return 'default';
-  const newer = engines.find((e) => Number.isInteger(e.major) && e.major > wrote); return newer ? newer.value : chrome && !Number.isInteger(chrome.major) ? 'default' : null;
+const olderThan = (major, wrote) => Number.isInteger(major) && Number.isInteger(wrote) && major < wrote;
+/** WHOSE FOLDER IS IT, where nothing was noted (a conversation that ended before this was noted, a list that was found again)? `wrote` = the major that last wrote there (null: not known); `engines` = [{ value, major }],
+ *  Chrome (the automatic choice) first, then the default (`want`), then the others; a major null = not known. (1) The very version that wrote there: nothing goes one way by that. (2) Else, where the default is Chrome and
+ *  Chrome is not known to be older: Chrome, as every start before this row. (3) Else none by itself → null: a person is asked, for an engine that is merely newer opens it one way, and the default is no exception */
+function ownEngineOfFolder({ wrote = null, engines = [], want = 'default' } = {}) {
+  const same = Number.isInteger(wrote) && engines.find((e) => e.major === wrote), chrome = engines.find((e) => e.value === 'default'); if (same) return same.value;
+  return want === 'default' && !(chrome && olderThan(chrome.major, wrote)) ? 'default' : null;
+}
+/** …AND WHAT THE PERSON IS ASKED THEN: the presses of its row, two at most: the default, Chrome, and where neither can open it the first that may; those that keep its sign-ins first. `empty`: known to be older, so it goes there
+ *  only emptied. → [{ engine, empty? }]; none: every engine here is older */
+function ownEngineOffers({ wrote = null, engines = [], want = 'default' } = {}) {
+  const may = engines.filter((e) => !olderThan(e.major, wrote)); if (!may.length) return [];
+  const asked = [engines.find((e) => e.value === want), engines.find((e) => e.value === 'default'), may[0]].filter((e, i, all) => e && all.indexOf(e) === i);
+  return [...asked.filter((e) => may.includes(e)), ...asked.filter((e) => !may.includes(e))].slice(0, 2).map((e) => ({ engine: e.value, ...(may.includes(e) ? {} : { empty: true }) }));
 }
 /** a version in a program's own words («Chromium 150.0.7871.186»); null: it names none */
 const versionIn = (text) => (/(\d{2,4}(?:\.\d{1,6}){1,3})/.exec(String(text || '')) || [])[1] || null;
@@ -344,15 +350,17 @@ const engineSaid = (e) => [e && e.name, e && e.version ? String(e.version).split
 /** WHAT THE AGENT HEARS of a move, once, in the answer to its first command behind it */
 const ownMovedText = ({ from, to, emptied = false } = {}) => (emptied && from && to && from.name === to.name ? `your browser starts empty now, on ${engineSaid(to)}: its sign-ins and tabs were removed by the person` : `your browser runs ${engineSaid(to)} from now on, no longer ${engineSaid(from)}${emptied ? ', and starts empty' : ''}`);
 /** IS A FAILED START THE ENGINE's OWN? By its code: the engine refused or did not answer, or the browser did not come up. A ceiling, a lock on its folder, a record that is not on the disk, a driver that is held: none of its doing,
- *  so the move stands and its next start tries it */
-const ownStartFailed = (code) => /^browser_engine_|^launch_failed$/.test(String(code || ''));
-/** …and why, for its row: 'silent' (its plugin gives no answer) | 'failed' (it was started and did not come up) | 'older' (every engine here is older than what wrote its folder) | 'broken' */
-const ownFailedOf = (code) => (code === 'browser_engine_unanswered' ? 'silent' : code === 'launch_failed' ? 'failed' : code === 'own_engine_older' ? 'older' : ownCannotOf(code));
+ *  so the move stands and its next start tries it. Nor is a launch whose cause was read and is another's (`reason`: src/browser-profiles.js launchFatalOf): settings that VibeSpace wrote, a temp path too long or not writable */
+const FOREIGN_CAUSES = Object.freeze(['config_refused', 'socket_path_too_long', 'tmp_dir_unwritable']);
+const ownStartFailed = (code, reason = null) => /^browser_engine_|^launch_failed$/.test(String(code || '')) && !FOREIGN_CAUSES.includes(reason);
+/** …and why, for its row: 'silent' (its plugin gives no answer) | 'failed' (it was started and did not come up) | 'older' (every engine here is older than what wrote its folder) | 'asked' (which one opens it is a person's to say) | 'broken' */
+const ownFailedOf = (code) => (code === 'browser_engine_unanswered' ? 'silent' : code === 'launch_failed' ? 'failed' : code === 'own_engine_older' ? 'older' : code === 'own_engine_asked' ? 'asked' : ownCannotOf(code));
 /** AN ENGINE THAT WROTE THERE AND DOES NOT START, with the one before it too old for the folder by now: tried twice, then not at every command: this long after its last failure. `f` = the mark (p.engineFailed) → ms left, 0: try */
 const OWN_RETRY_MS = 5 * 60000;
 const ownRetryLeft = (f, now) => (f && f.noWayBack === true && Number(f.n) >= 2 ? Math.min(OWN_RETRY_MS, Math.max(0, Number(f.at) + OWN_RETRY_MS - now)) : 0);
 const ownNotTriedText = ({ name, n, code, leftMs }) => `${name} did not start for this conversation's browser ${n} times (${code}), and the engine before it is older than what is in its folder now, so it is not tried again for ${Math.max(1, Math.ceil(leftMs / 60000))} min`;
 const ownFolderNewerText = ({ wrote }) => `Chromium ${wrote} last wrote this browser's folder, and every engine on this computer is older: an older one cannot open its sign-ins, so nothing was started`;
+const ownFolderAskedText = ({ wrote }) => `${Number.isInteger(wrote) ? `Chromium ${wrote} last wrote this browser's folder, and no engine on this computer is known to be that version` : 'which version last wrote this browser\'s folder is not known'}: which one opens it from now on is the person's to say (a newer one opens it one way), so nothing was started`;
 /** WHERE IT STANDS TO THE DEFAULT, for its row, from what the hub has at hand (no folder is read for a row: the press and the start ask it) → null (nothing to say) |
  *  { is: 'asked' }  a person's press, or a move, waits for its next start
  *  { is: 'back' }   the engine it was moved to did not start, so it has the one before again
@@ -537,7 +545,7 @@ function versionSays(out, version) {
   return { ok: !!m && m[1] === String(version), says: m ? m[1] : null };
 }
 
-module.exports = { buildWords, missingNotice, OWN_NOTICE_WORDS, ownCannotOf, ownMissingNotice, ownMoveVerdict, ownEngineKept, ownEngineFacts, ownEngineBack, ownEngineOfFolder, ownFailedOf, ownRetryLeft, ownNotTriedText, ownFolderNewerText, OWN_RETRY_MS, versionIn, engineSaid, ownMovedText, ownNextVerdict, ownStartFailed, PROGRAM_NOTICE_WORDS, PROGRAM_WHY_WORDS, LIVE_KERNEL_WORDS, liveKernelNotice, BUILDS_REL, BUILD_DIR_RE, BUILDS_MAX, BUILD_CODES, parseBuildDir, compareVersions, buildExecutable, fileFact, listBuilds, normalizeBrowserChoice, sameChoice, browserChoiceVerdict, runningBuildOf, choiceView, agentChoiceView, agentMissingView, buildsView,
+module.exports = { buildWords, missingNotice, OWN_NOTICE_WORDS, ownCannotOf, ownMissingNotice, ownMoveVerdict, ownEngineKept, ownEngineFacts, ownEngineBack, ownEngineOfFolder, ownEngineOffers, ownFolderAskedText, ownFailedOf, ownRetryLeft, ownNotTriedText, ownFolderNewerText, OWN_RETRY_MS, versionIn, engineSaid, ownMovedText, ownNextVerdict, ownStartFailed, PROGRAM_NOTICE_WORDS, PROGRAM_WHY_WORDS, LIVE_KERNEL_WORDS, liveKernelNotice, BUILDS_REL, BUILD_DIR_RE, BUILDS_MAX, BUILD_CODES, parseBuildDir, compareVersions, buildExecutable, fileFact, listBuilds, normalizeBrowserChoice, sameChoice, browserChoiceVerdict, runningBuildOf, choiceView, agentChoiceView, agentMissingView, buildsView,
   // lane chrome-builds-download (design 004)
   CFT_CHANNELS, DOWNLOAD_PLATFORM, DISK_FACTOR, WITNESS_FILE, VERSION_RE, downloadUrlVerdict, parseLastKnownGood, parseKnownGood, majorsOf, buildCompatVerdict, downloadPlan, removingVersionOf, parseZipListing, zipShapeVerdict, versionSays,
   downloadHardRows }; // lane engine-distribution: the two hard rows, shared with a browser engine's kernel download

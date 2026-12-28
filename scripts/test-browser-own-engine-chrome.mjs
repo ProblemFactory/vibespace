@@ -8,6 +8,7 @@
 //   ③ the person's press on the one that may hold sign-ins, while it runs: one question, its row says when, nothing is restarted; the line under the setting counts the older ones that are left, and its press moves them
 //   ④ their next commands: both run the engine, the sign-ins stand, each agent is told once, a helper of its own browser too; the live view and the rows name the engine
 //   ⑤ the plugin is turned off: the next command is refused by name, the row says why, and its press gives the conversation its browser back; the plugin is on again: it stays on what the person picked, and says so
+//   ⑥ a folder that an older version wrote, and nobody noted which engine that was: nothing is started, its row has two presses, and the one that is taken says that it goes one way
 // PNGs only into $VS_UI_SHOTS_DIR (the kit's `--shots`), one a scene, language and width.
 import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -138,11 +139,12 @@ const tab = async (lang, width, height, mobile) => {
 
 // ── a conversation and its agent's commands, by the shipped CLI under the conversation's own environment ──
 const sock = new WebSocket(`ws://127.0.0.1:${PORT}/ws`), frames = []; sock.on('message', (d) => { try { frames.push(JSON.parse(String(d))); } catch { } }); await new Promise((r, e) => { sock.on('open', r); sock.on('error', e); });
-const conversation = async (name) => {
+const conversation = async (name, { wrote = null } = {}) => {   // `wrote`: the version that wrote its folder before its first command
   const reqId = `c-${++seq}`; sock.send(J({ type: 'create', backend: 'claude', mode: 'chat', cwd: WORK, cols: 80, rows: 24, reqId, sessionName: name })); const made = await until(() => frames.find((m) => m.type === 'created' && m.reqId === reqId), 20000), sid = made && made.sessionId;
   const env = await until(() => { for (const l of fs.readFileSync(PIDS, 'utf8').split('\n')) { const [s, pid] = l.split(' '); if (s !== sid || !(Number(pid) > 1)) continue; const e = Object.fromEntries(fs.readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0').filter(Boolean).map((x) => [x.slice(0, x.indexOf('=')), x.slice(x.indexOf('=') + 1)])); if (e.VIBESPACE_SESSION_TOKEN) return e; } return null; }, 15000);
   const c = { sid, name, key: null, id: null, open: (more) => c.run(['open', PAGE], more), run: (args, more = {}) => new Promise((done) => { const k = spawn(process.execPath, [path.join(wt, 'data/bin/vibespace-browser'), ...args], { env: { ...env, ...more, FAKE_AB_STATE: STATE, TMPDIR: CLI_TMP }, stdio: ['ignore', 'pipe', 'pipe'] }); let out = '', err = ''; k.stdout.on('data', (d) => { out += d; }); k.stderr.on('data', (d) => { err += d; });
     const t = setTimeout(() => { try { k.kill('SIGKILL'); } catch { } }, 40000); k.on('close', (code) => { clearTimeout(t); done({ code, out: out.slice(0, 600), err: err.slice(0, 900), told: (err.match(/note: .*\[browser_engine\]/g) || []) }); }); }) };
+  if (env && wrote) { const dir = path.join(wt, 'data/browser-profiles', String(env.AGENT_BROWSER_NAMESPACE).replace(/^vs-/, '')); fs.mkdirSync(path.join(dir, 'Default'), { recursive: true }); fs.writeFileSync(path.join(dir, 'Default', 'Cookies'), 'a sign-in'); fs.writeFileSync(path.join(dir, 'Last Version'), wrote); }
   c.first = env ? await c.open() : { code: null, err: 'its environment was not read' };
   const e = await until(async () => ((await api('GET', '/api/browser/profiles')).json?.ephemerals || []).find((x) => x.sessionId === sid), 8000); c.key = e && e.browserKey; c.id = e && e.profileId; c.dir = path.join(wt, 'data/browser-profiles', String(c.key));
   return c;
@@ -208,6 +210,13 @@ try {
   ok(sure === true && !!moved5 && a5.code === 0 && runs(flights.key) === 'Chrome' && !signIn() && a5.told.length === 1 && new RegExp(`your browser runs Chrome( 153)? from now on, no longer ${NAME} 154, and starts empty \\[`).test(a5.told[0]) && all(r6), 'confirmed: the conversation has a browser again, empty, on Chrome; its row says so and its agent hears it', { sure, moved5: !!moved5, a5, r6 });
   const on5 = await plugin(true), picked = (p) => p.t('You chose {own} for this one. Your default is {engine}', { own: 'Chrome', engine: NAME }), r7 = await each((p) => p.reads(flights.id, 'Chrome 153', picked(p), use(p))); await each((p) => p.shot('panel-picked'));
   ok(on5.status === 200 && all(r7), 'the plugin is on again: it stays on what the person picked, and its row says whose choice that is, with the way back', { on5: on5.status, r7 });
+
+  console.log('⑥ nobody noted which engine it had');
+  const early = await conversation('Order the books', { wrote: '149.0.7827.3' }), which = (p) => p.t('Version {version} last opened this browser, and no engine here is known to be that version. You choose which engine opens it from now on:', { version: '149' }); await each((p) => p.panel(early.id));
+  const r8 = await each((p) => until(async () => { const r = await p.row(early.id); return r && r.says === which(p) && J(r.acts) === J([use(p), chromeUse(p)]) && r.inside ? r : null; }, 12000)); await each((p) => p.shot('panel-which-engine')); const none8 = launches(early.key).length;
+  ok(early.first.code !== 0 && /own_engine_asked/.test(early.first.err + early.first.out) && none8 === 0 && r8.every((r) => !!r), 'its first command is refused by name and nothing is started; the row says which version was there, and has a press for each of the two engines', { first: early.first, none8, row: await desk.row(early.id) });
+  const go8 = await desk.act(early.id, use(desk)), q8 = await desk.asked(); await desk.shot('the-question-one-way'); const yes8 = q8 ? await desk.say(desk.t('Use {engine}', { engine: NAME })) : null, moved8 = await until(async () => { const r = await rowOf(early.key); return r && !r.cannot ? r : null; }, 12000), a8 = await early.open();
+  ok(go8 === true && !!q8 && q8.text.includes('Chromium 149 cannot open them again after that.') && yes8 === true && !!moved8 && a8.code === 0 && runs(early.key) === 'the engine' && fs.existsSync(path.join(early.dir, 'Default', 'Cookies')) && a8.told.length === 1 && a8.told[0].includes(`your browser runs ${NAME} 154 from now on, no longer Chromium 149`), 'the press says that it goes one way; taken, its browser runs that engine, the sign-ins stand, and its agent hears it', { go8, q8, yes8, a8 });
   ok(pageErrors.length === 0, 'no page exception in the whole run', pageErrors.slice(0, 3));
 } catch (e) { ok(false, 'the suite threw: ' + ((e && e.stack) || e)); }
 if (SHOTS) console.log(`  PNGs (${shots.length}) in ${SHOTS}: ${shots.join(' ')}`);

@@ -20422,6 +20422,8 @@ export default {
   "{engine} {version} is older: it can't open this browser's sign-ins": "{engine} {version} は古いため、このブラウザのログインを開けません",
   "{engine} did not start here, so this browser has the engine before it again": "{engine} はここで起動しなかったため、このブラウザは元のエンジンに戻りました",
   '{engine} does not answer, so this browser cannot start': '{engine} が応答しないため、このブラウザは起動できません',
+  'Version {version} last opened this browser, and no engine here is known to be that version. You choose which engine opens it from now on:': '前回このブラウザを開いたのはバージョン {version} ですが、同じバージョンと確かめられるエンジンはここにありません。今後どのエンジンで開くかを選んでください：',
+  'Which version last opened this browser is not known. You choose which engine opens it from now on:': '前回このブラウザを開いたバージョンは分かっていません。今後どのエンジンで開くかを選んでください：',
   '{engine} was started here and did not come up': '{engine} をここで起動しましたが、立ち上がりませんでした',
   "A newer browser last opened this one, and {engine} here is older: it can't open its sign-ins": '前回これを開いたのはより新しいブラウザです。ここの {engine} は古いため、中のサインインを開けません',
   'You chose {own} for this one. Your default is {engine}': 'このブラウザには {own} を選びました。既定は {engine} です',

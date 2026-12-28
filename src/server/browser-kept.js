@@ -748,7 +748,7 @@ function create({ dataDir, keeper = null, liveKeys = () => new Set(), bindings =
    *  label, its restore, and its kept tabs (as `waiting` when the noted browser runs again, as its tabs when it stopped with none) */
   function mergeNoted(f, n) {
     if (!f) return n;
-    const out = { ...f, ...n, label: n.label || f.label, restore: n.restore || f.restore || null };
+    const out = { ...f, ...n, label: n.label || f.label, restore: n.restore || f.restore || null, engine: n.engine || f.engine || null };
     const fTabs = Array.isArray(f.tabs) ? f.tabs : [];
     if (n.stoppedAt == null) { if (!n.waiting && f.stoppedAt != null && fTabs.length) out.waiting = { tabs: fTabs, stoppedWhy: f.stoppedWhy, stoppedAt: f.stoppedAt }; }
     else if (!(Array.isArray(n.tabs) && n.tabs.length)) out.tabs = fTabs;

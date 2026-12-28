@@ -465,7 +465,7 @@ export function buildRefusalWords(r, t, { label: doorLabel = '' } = {}) {   // r
   }
 }
 /** Row B-e523: A CONVERSATION's OWN BROWSER AND ITS ENGINE. The engine has its own name (the hub sends it from the engine table; «Chrome» = the automatic choice), never a word of ours.
- *  Why it cannot start: its engine is off here, has no program here (or none yet), or cannot be run. */
+ *  Why it cannot start: its engine is off here, has no program here (or none yet), or cannot be run; or nobody noted which engine it had, and a person says which one opens it. */
 export function ownCannotWords(c, t) {
   const engine = String((c && c.name) || '');
   switch (c && c.why) {
@@ -474,6 +474,7 @@ export function ownCannotWords(c, t) {
     case 'silent': return t(i18nKey('{engine} does not answer, so this browser cannot start'), { engine });
     case 'failed': return t(i18nKey('{engine} was started here and did not come up'), { engine });
     case 'older': return t(i18nKey("A newer browser last opened this one, and {engine} here is older: it can't open its sign-ins"), { engine });
+    case 'asked': return c.wrote ? t(i18nKey('Version {version} last opened this browser, and no engine here is known to be that version. You choose which engine opens it from now on:'), { version: String(c.wrote) }) : t(i18nKey('Which version last opened this browser is not known. You choose which engine opens it from now on:'));
     case 'coming': return t(i18nKey('{engine} is being downloaded to this computer; this browser can start when it is here'), { engine });
     default: return t(i18nKey('{engine} cannot be run on this computer, so this browser cannot start'), { engine });
   }

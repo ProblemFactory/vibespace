@@ -1611,7 +1611,7 @@ GATE: scripts/test-browser-own-engine.mjs ① ⑨.
 
 **What holds.**
 - A fact about what lies in a folder goes and comes with the folder, not with the record of who uses it now. It is on the disk before the record goes.
-- Where nothing was noted, the folder is asked before a default is written over it.
+- Where nothing was noted, the folder is asked before a default is written over it. The engine of the very version has it, else Chrome where that is the default and not known to be older, as at every start before. Another engine that is merely newer opens it for good, so that is a person's to say, also where it is the default.
 - A press does what its question counted: it sends the ids it named, and one that came out otherwise is named with the reason.
 - A try that failed leaves one mark, whatever it failed by, and the row reads that mark; a refusal that names a button is read beside the row that has it.
 

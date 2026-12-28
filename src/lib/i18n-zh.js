@@ -20423,6 +20423,8 @@ export default {
   "{engine} {version} is older: it can't open this browser's sign-ins": "{engine} {version} 版本较旧，打不开这个浏览器里的登录",
   "{engine} did not start here, so this browser has the engine before it again": "{engine} 在这里没能启动，所以这个浏览器已换回原来的内核",
   '{engine} does not answer, so this browser cannot start': '{engine} 没有回应，所以这个浏览器无法启动',
+  'Version {version} last opened this browser, and no engine here is known to be that version. You choose which engine opens it from now on:': '上次打开这个浏览器的是 {version} 版，而这里没有确定是同一版本的内核。以后用哪个内核打开它，由你来选：',
+  'Which version last opened this browser is not known. You choose which engine opens it from now on:': '不知道上次打开这个浏览器的是哪个版本。以后用哪个内核打开它，由你来选：',
   '{engine} was started here and did not come up': '{engine} 在这里启动过，但没有起来',
   "A newer browser last opened this one, and {engine} here is older: it can't open its sign-ins": '上次打开它的是更新的浏览器，这里的 {engine} 较旧，打不开里面的登录',
   'You chose {own} for this one. Your default is {engine}': '这个浏览器你选了 {own}。默认是 {engine}',

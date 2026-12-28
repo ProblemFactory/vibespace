@@ -3685,7 +3685,8 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     let why = BB.ownFailedOf(m.code);
     if (why === 'off' && engineTable().some((x) => x.id === m.what)) return null;   // its plugin is on again: the next command tries it
     if (why === 'gone') { try { const k = eds().kernelFact(m.what); if (k.state === 'downloading') why = 'coming'; else if (Number(k.installedAt) > Number(m.at)) return null; /* it has come since */ } catch { /* its record says nothing: it is missing */ } }
-    return { name: engineNameFor(p), why, to: why === 'older' ? { engine: has, name: engineNameFor(p) } : to };
+    if (why === 'asked') { const [first, second] = (m.offers || []).map((x) => ({ engine: x.engine, name: engineNameFor(p, ENG.choiceOfDefault(x.engine)), ...(x.empty ? { empty: true } : {}) })); return { name: engineNameFor(p), why, wrote: m.wrote || null, to: first || null, ...(second ? { also: second } : {}) }; }   // which of them opens its folder is a person's to say
+    return { name: engineNameFor(p), why, to: why === 'older' ? { engine: has, name: engineNameFor(p), empty: true } : to };
   }
   /** ONE mark + ONE For-you item per (profile, choice) until it is resolved (the build is back, or the user picks another). */
   function noteBuildMissing(p, c, v, engine = null) {
@@ -6955,7 +6956,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
           commit();
           // verify r3 (F3): said in the journal on this row too (the named start's sentence; the ephemeral start said nothing)
           if (lr) { log.warn?.(`[browser] ephemeral ${profileId}: NOT started — ${lr.tookOver ? 'a lock of a previous name of this machine reached the launch (taken over now)' : 'the directory was taken while launching'}: ${lr.code}`); throw namedError(lr.code, lr.error, lr.holderPid ? { holderPid: lr.holderPid } : {}); }
-          throw namedError(r.code === 'browser_cli_unconfirmed' ? r.code : /binary_absent/.test(text) ? 'binary_absent' : 'launch_failed', told, early ? { earlyExit: early } : {}); // B-7a30: the door's refusal keeps its name
+          throw namedError(r.code === 'browser_cli_unconfirmed' ? r.code : /binary_absent/.test(text) ? 'binary_absent' : 'launch_failed', told, { ...(early ? { earlyExit: early } : {}), ...(fatal ? { reason: fatal.reason } : {}) }); // B-7a30: the door's refusal keeps its name
         }
         try { info = await rt.info(null, { extraEnv: env0 }); } catch { info = null; }
         // round 639: the open said that all is well, and what its session names gives no answer of its own: asked as before it, whatever number it is. No row, or a table not read: on no record
@@ -7012,7 +7013,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
   async function ensureOwn(o = {}) {
     const browserKey = String(o.browserKey || ''); ensuring.set(browserKey, (ensuring.get(browserKey) || 0) + 1);
     try { const r = await ensureEphemeral(o); installs.api.noteOwnReady(browserKey); return r; }
-    catch (e) { installs.api.noteOwnFailed(browserKey, e && e.code); throw e; }
+    catch (e) { installs.api.noteOwnFailed(browserKey, e); throw e; }
     finally { const n = ensuring.get(browserKey) - 1; if (n > 0) ensuring.set(browserKey, n); else ensuring.delete(browserKey); }
   }
   /**
@@ -7063,7 +7064,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     for (let q = p; ; ) {   // (looked at once more where its record went meanwhile, by a detach: the next one is a new record)
       p = q || mint(); carry(p); if (starting.has(p.id)) break;
       const r = reg.browsers[p.id]; if (B.isLiveBrowser(r) && daemonGone(r)) markEphemeralGone(r, 'a start', { unstamped: true });
-      if (B.isLiveBrowser(r)) break;
+      if (B.isLiveBrowser(r) || (onKeptDir(p) && folderTakenBy(bk))) break;   // (a folder that is a saved profile's by now: refused by that name below; which engine opens it is nothing to ask here)
       await installs.api.ownEngineAtStart(p, ownDir || null); q = find(); if (q === p) break;
     }
     if ((p.dir || null) !== (ownDir || null) && !B.isLiveBrowser(reg.browsers[p.id]) && !starting.has(p.id)) {
@@ -8324,6 +8325,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
    *  lease dropped and remove its record — by itself (it has no name and no
    *  reference beyond its owner). A lease that came back meanwhile (a resume
    *  inside the grace) keeps it. Single flight per record. */
+  const noteWaits = new Set();   // the ids whose record waits for its engine's note: said once, and not said to be removed meanwhile
   function retireEphemeral(profileId, why = 'conversation gone') {
     if (retiring.has(profileId)) return retiring.get(profileId);
     const pr = (async () => {
@@ -8349,7 +8351,11 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
       try { if (B.isLiveBrowser(reg.browsers[profileId])) await stop(profileId, { why }); } catch (e) { log.warn?.(`[browser] ephemeral ${profileId}: stop failed — ${e && e.message}`); }
       if (reg.leases.some((l) => l.profileId === profileId)) return { removed: false, kept: true, why: 'its conversation is carried again' };
       if (B.isLiveBrowser(reg.browsers[profileId])) { log.warn?.(`[browser] ephemeral ${profileId}: its browser would not stop — the record is kept for the next pass`); return { removed: false, why: 'still running' }; }
-      if (!(await ownKeptNoted(p))) return { removed: false, kept: true, why: 'what engine it has could not be noted yet' };   // row B-e523
+      if (!(await ownKeptNoted(p))) {   // row B-e523
+        if (!noteWaits.has(profileId)) { noteWaits.add(profileId); log.warn?.(`[browser] ephemeral ${profileId}: its record waits, for its engine could not be noted beside its folder (the list of kept browsers is not written); said once, asked again at every pass`); }
+        return { removed: false, kept: true, why: 'what engine it has could not be noted yet' };
+      }
+      noteWaits.delete(profileId);
       if (reg.leases.some((l) => l.profileId === profileId)) return { removed: false, kept: true, why: 'its conversation is carried again' };
       try { removeProfile(profileId); } catch (e) { if (e && (e.code === 'browser_held' || e.code === 'profile_locked')) return { removed: false, kept: true, why: e.code };   /* r11604 F2: a living holder of its folder, by its code too */   /* r11540 A2: by its code — never a line built from the refusal's sentence (it carries a label) */ if (!(e && e.code === 'passkeys_unread') || !retireHeldSaid) log.warn?.(`[browser] ephemeral ${profileId}: not removed — ${e && e.message}${e && e.code === 'passkeys_unread' ? ' (said once while the passkeys cannot be read: the ephemeral records wait for the next pass after they read)' : ''}`); if (e && e.code === 'passkeys_unread') retireHeldSaid = true; return { removed: false, why: String(e && e.message) }; }
       retireHeldSaid = false;
@@ -12294,7 +12300,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
   // rv-browser F7 (lane dc-browser-installs): the slot is src/server/browser-installs.js and each installable is a row its
   // own file declares (browser-cli-install.js, browser-builds-keeper.js — one INSTALLERS line
   // each); this keeper hands them what they read (its later consts and its reassigned lets at call time) and names no kind.
-  const installs = BI.create({ refuseIfHeld /* the B-f276 remainder: a build's removal reads the registry's choices */, dataDir, installDir, installTimeoutMs, egressResolve, env, hereTag, log, namedError, notify, now, usableExe, whichOnPath, writeJsonAtomic, writeRecord, writeRecordSynced, forgetRecord, recordOf, bf, bfPath, cliFolderOf, cliPin, installedCliOf, runningClis, browsing, buildsFor, buildsHere, boundedRead, defaultEngineNow, engineFactFor, engineFactOf, engineNameFor, engineValue, ownNextOf, ownCannot, engineIds: () => engineTable().map((x) => x.id), engineRowsView, ensuring, chromeBuildsResolve, commit, ensureLoaded, healing, homeDir, humans, isEph, isLocalRec, isMediated, keptDirFor, keptStore, mediator, missingOver, named, profile, pview, readDirMajor, reopenLeaseTabs, start, starting, stop, stopping, switching, userTodos,
+  const installs = BI.create({ refuseIfHeld /* the B-f276 remainder: a build's removal reads the registry's choices */, dataDir, installDir, installTimeoutMs, egressResolve, env, hereTag, log, namedError, notify, now, usableExe, whichOnPath, writeJsonAtomic, writeRecord, writeRecordSynced, forgetRecord, recordOf, bf, bfPath, cliFolderOf, cliPin, installedCliOf, runningClis, browsing, buildsFor, buildsHere, boundedRead, defaultEngineNow, engineFactFor, engineFactOf, engineNameFor, engineValue, ownNextOf, ownCannot, engineIds: () => engineTable().map((x) => x.id), engineRowsView, ensuring, chromeBuildsResolve, commit, ensureLoaded, healing, homeDir, humans, isEph, isLocalRec, isMediated, keptDirFor, onKeptDir, keptStore, mediator, missingOver, named, profile, pview, readDirMajor, reopenLeaseTabs, start, starting, stop, stopping, switching, userTodos,
     get cliPrefix() { return cliPrefix; }, get cliWitnessOf() { return cliWitnessOf; }, get isMusl() { return isMusl; }, get inputsView() { return inputsView; },
     get reg() { return reg; }, get dirty() { return dirty; }, set dirty(v) { dirty = v; }, get inFlightReader() { return inFlightReader; },
     get cliGen() { return cliGen; }, set cliGen(v) { cliGen = v; }, get cliMemo() { return cliMemo; }, set cliMemo(v) { cliMemo = v; } });
@@ -13246,7 +13252,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     const orphanAll = reg.profiles.filter((p) => isEph(p) && !reg.leases.some((l) => l.profileId === p.id));
     const orphanEph = orphanAll.filter((p) => !heldFor({ profileId: p.id, spare: true }));   // r11540 A2: a kept holder's too (only the person's End clears it); r11585 (a): a released number that lives too (the retire spares it)
     for (const p of orphanAll) if (!orphanEph.includes(p) && !heldRecSaid.has('eph:' + p.id)) { heldRecSaid.add('eph:' + p.id); log.log?.(`[browser] ephemeral ${p.id}: no live session carries ${p.owner.id} — ${heldFor({ profileId: p.id }) ? 'it is set aside: kept, never stopped or removed here (the person decides on its row)' : 'the number its person\'s End released may still run: kept, never stopped or removed here, until that number is gone'}`); }
-    for (const p of orphanEph) log.log?.(`[browser] ephemeral ${p.id}: no live session carries ${p.owner.id} — stopping it and removing the record`);
+    for (const p of orphanEph) if (!noteWaits.has(p.id)) log.log?.(`[browser] ephemeral ${p.id}: no live session carries ${p.owner.id} — stopping it and removing the record`);
     r.retired = retireInSteps(orphanEph.map((p) => p.id)); // keeper-sweep-yields L1: bounded steps, never one loop turn
     r.retiring = orphanEph.map((p) => p.id);
     return r;
