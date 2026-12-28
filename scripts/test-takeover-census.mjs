@@ -247,6 +247,7 @@ export const CENSUS = [
   ['team-limits.js', 'inputmode', 'text', 'row B-5418: the number of members (`inputmode=numeric`: the phone keyboard\'s hint on that text box)'],
   ['team-limits.js', 'select', 'choice', 'row B-5418: how far a member goes by itself, effort, accounts, a model to list'],
   ['team-managing.js', 'input', 'control', 'row B-5418: over whom a member has a right (a checkbox a member), and that it may pass it on'],
+  ['team-telling.js', 'input', 'control', 'row B-5418: what a member is told of the team\'s material by itself (three picks, a checkbox a row)'],
   ['team-private-room.js', 'textarea', 'text', 'row B-5418: what the person writes to one member of a team'],
   ['team-talk.js', 'input', 'control', 'row B-5418: whom to talk to (a checkbox a member)'],
   ['team-talk.js', 'tabindex', 'widget', 'row B-5418: a room\'s list of lines (-1), as the channel window\'s'],

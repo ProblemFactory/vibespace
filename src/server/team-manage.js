@@ -33,11 +33,11 @@ const free = (act) => TR.TO_NOBODY.includes(act);
  */
 function create({ where, memberOf, called, person = false, now = () => Date.now(), log = () => { } }) {
   const nameNow = (key) => called(key).replace(/^"([^]*)"$/, '$1'), names = (keys) => keys.map((k) => called(k)).join(', ');
-  const list = () => TR.TO_GIVE.join(', ');
+  const list = () => TR.ACTS.join(', ');
   /** `manage:open,stop` → { ok, acts }; `manage` alone names none (`all`) */
   function actsOf(what) {
     const text = String(what || '').trim(), said = text.replace(WORD, '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean), acts = [...new Set(said.map((s) => (Object.hasOwn(SAME, s) ? SAME[s] : s)))];
-    const odd = acts.find((a) => !TR.TO_GIVE.includes(a)); if (!acts.length && !/^manage$/i.test(text)) return no('what_missing', `say which right: manage:${list()}, several with commas between them; manage alone is all of them`); return odd === undefined ? { ok: true, acts, all: !acts.length } : no('no_such_right', `there is no right "${odd.slice(0, 40)}": manage:${list()} are there, and end is stop, resume and archive`);
+    const odd = acts.find((a) => !TR.ACTS.includes(a)); if (!acts.length && !/^manage$/i.test(text)) return no('what_missing', `say which right: manage:${list()}, several with commas between them; manage alone is all of them`); return odd === undefined ? { ok: true, acts, all: !acts.length } : no('no_such_right', `there is no right "${odd.slice(0, 40)}": manage:${list()} are there, and end is stop, resume and archive`);
   }
   /** `--over`: the whole team, or names and ids with commas between them, `own` among them → { ok, over } */
   function overOf(w, text) {

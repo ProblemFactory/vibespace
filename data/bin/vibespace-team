@@ -23,6 +23,8 @@ const USAGE = `usage: this conversation's team (the person says who leads it; vi
         [--cwd <full path>] [--agent <program>] [--model <model>] [--effort <level>] [--mode <permission mode>] [--account <id>]
         what you do not say is as it is for you: your folder, your program, the model of the settings, a mode of at most yours
   vibespace-team set <member> [--for "…"] [--name "…"] [--model …] [--effort …] [--mode …]
+  vibespace-team set <member> --context all | none | <row>[,<row>]   what it is told automatically of the team's material: all of it, nothing, or these rows
+        of the Context table (vibespace-team show names them)
   vibespace-team stop <member> [--turn] [--force]     ends its program, and it can be brought back; --turn: only the turn that runs; --force: though it works, or nobody can tell
   vibespace-team resume <member>
   vibespace-team archive <member> [--force]           ends it and puts it away
@@ -33,7 +35,7 @@ const USAGE = `usage: this conversation's team (the person says who leads it; vi
   vibespace-team give <member> manage:<right>[,<right>] --over team | own | <member>[,<member>] [--pass]
         it may do that here from now on: to the whole team, to whom it opens itself (own), or to those you name; --pass: it may pass that on
         the rights: open (open members) · end (stop, resume, archive) · set (model, effort, mode) · words (its name and what it is for) · give (rights to use a thing)
-        · counts (who writes to whom) · report (speak first to the user); open and report need no --over
+        · context (what it is told automatically) · counts (who writes to whom) · report (speak first to the user); open and report need no --over
   vibespace-team take <member> manage[:<right>…] [--over own | <member>…] [--pass]   takes it back, or over some alone, or only that it may be passed on
   vibespace-team report team | user | <group> "<text>" [--file <path>]…   says it to the user: in the room of the whole team, to the user alone, or in a group of its members
         --text-file <path>: its words stand in a file · --file: a file for the user, named by its path; nobody here reads it
@@ -47,7 +49,7 @@ const USAGE = `usage: this conversation's team (the person says who leads it; vi
 const VERBS = Object.freeze({
   show: { words: ['member'], need: 0, flags: { json: 'yes', use: 'yes' } },
   open: { words: ['name'], need: 1, flags: { for: 'text', say: 'text', 'say-file': 'file', cwd: 'text', agent: 'text', model: 'text', effort: 'text', mode: 'text', account: 'text' } },
-  set: { words: ['member'], need: 1, flags: { for: 'text', name: 'text', model: 'text', effort: 'text', mode: 'text' } },
+  set: { words: ['member'], need: 1, flags: { for: 'text', name: 'text', model: 'text', effort: 'text', mode: 'text', context: 'text' } },
   stop: { words: ['member'], need: 1, flags: { turn: 'yes', force: 'yes' } },
   resume: { words: ['member'], need: 1, flags: {} },
   archive: { words: ['member'], need: 1, flags: { force: 'yes' } },
@@ -82,9 +84,11 @@ function parse(argv, { read = (p) => require('node:fs').readFileSync(p, 'utf8'),
 
 const list = (l) => (Array.isArray(l) ? l : []), goneWith = (r) => `${list(r.lost).length ? `\n  gone with it, for they had it from there: ${r.lost.map((k) => k.name).join(', ')}` : ''}${r.unsure ? '\n  whether somebody else had it from there cannot be told now' : ''}${list(r.stays).length ? `\n  STILL ON THE LIST, for that change of it was refused: the share of ${r.stays.map((k) => k.name).join(', ')}. Take it back again` : ''}`, said = (...parts) => parts.filter(Boolean).join(' · ');
 /** each right in words, in front of whom it is over */
-const DOES = Object.freeze({ open: 'open members', end: 'stop, bring back and archive', set: 'change the model, the effort and the mode of', give: 'give rights to use a thing to, and take them from,', context: 'say what is told to', words: 'change the name and the words about', counts: 'see who writes to', report: 'speak first to the user' });
+const DOES = Object.freeze({ open: 'open members', end: 'stop, bring back and archive', set: 'change the model, the effort and the mode of', give: 'give rights to use a thing to, and take them from,', context: 'choose which of the team\'s material is told to', words: 'change the name and the words about', counts: 'see who writes to', report: 'speak first to the user' });
 /** rights as one line: each with whom it is over (`names`: a key's name; `all`: how many there are to be over) and whether it goes on */
 const mayWords = (may, { names = (k) => k, all = 0 } = {}) => list(may).map((x) => `${DOES[x.act] || x.act}${x.over ? ` ${x.all || (all && x.over.length >= all) ? 'every member' : x.over.length ? x.over.map(names).join(', ') : 'nobody yet'}` : ''}${x.pass ? (Array.isArray(x.pass) ? ` (and may pass that on over ${x.pass.map(names).join(', ')})` : ' (and may pass that on)') : ''}`).join('; ');
+/** what one is told of the team's material by itself: 'all' | 'none' | [the rows] */
+const toldWords = (v) => (v === 'all' ? 'is told all of the team\'s material automatically' : v === 'none' ? 'is not told the team\'s material automatically' : list(v).length ? `is told automatically only: ${v.join(', ')}` : 'is told no row of the team\'s Context table automatically');
 /** what `show` answers, as an agent reads it */
 function showWords(r) {
   const t = r.team || {}, may = list(r.you && r.you.may), out = [`team "${t.title}" (${t.id}): ${t.taken} of at most ${t.most} members${t.lead ? '' : '. NOBODY LEADS IT NOW: the person says who does'}`];
@@ -94,9 +98,11 @@ function showWords(r) {
   for (const m of list(r.members)) {
     out.push(`${m.role === 'lead' ? '*' : '-'} "${m.name}" (${m.key})${m.you ? ', this conversation' : ''}: ${said(m.role === 'lead' ? 'leads' : null, m.state, m.goneOn ? `went on as ${m.goneOn}` : null)}`);
     if (m.for) out.push(`    for: ${m.for}`);
+    if (m.told) out.push(`    ${toldWords(m.told)}`);
     if (list(m.may).length && !m.you) out.push(`    may: ${mayWords(m.may, { names: called, all: others(m.key) })}`);
     const runs = said(m.agent, m.model, m.effort && `effort ${m.effort}`, m.mode && `mode ${m.mode}`, m.cwd); if (runs) out.push(`    ${runs}`);
   }
+  if (Array.isArray(r.context)) out.push('', r.context.length ? 'the rows of the team\'s Context table, for set <member> --context:' : 'the team\'s Context table has no rows', ...r.context.map((c) => `  ${c.row}${c.note ? `  ${c.note}` : ''}${c.from ? `  (from "${c.from}")` : ''}`));
   if (r.talk === null) out.push('', 'how much they write to each other could not be read now');
   if (list(r.talk).length) out.push('', 'who wrote to whom in the last seven days, the most first:', ...list(r.talk).map((x) => `  ${called(x.a)} and ${called(x.b)}: ${said(x.direct && `${x.direct} between the two`, x.named && `${x.named} by name in a group`, x.handed && `${x.handed} task${x.handed === 1 ? '' : 's'} handed over`, x.group && `${x.group} to a whole group`)}; the last at ${String(x.last).slice(0, 16)}Z`));
   if (!list(r.members).some((m) => m.role !== 'lead')) out.push('no members yet: vibespace-team open "<name>" --for "<one line>" --say "<its first task>"');
@@ -125,7 +131,7 @@ const idOf = (key) => String(key || '').slice(String(key || '').indexOf(':') + 1
 /** what an act that was done answers */
 const doneWords = {
   open: (r) => `opened "${r.name}" (${r.sessionKey || 'no id yet'}): ${said(r.agent, r.model || 'the model of the settings', r.effort && `effort ${r.effort}${r.effortPicked ? ' (the most the person allows)' : ''}`, `mode ${r.mode}${r.modePicked ? ' (the widest that fits under its lead)' : ''}`, r.cwd)}`,
-  set: (r) => `${r.target}: ${['name', 'for', 'model', 'effort', 'mode'].filter((k) => r[k]).map((k) => `${k} ${k === 'mode' && r.next ? `${r[k]} from its next start on` : k === 'mode' && r.waits ? `${r[k]}, which its program has not taken yet (vibespace-team show says in which it runs)` : r[k]}`).join('; ')}`,
+  set: (r) => `${r.target}: ${['name', 'for', 'model', 'effort', 'mode'].filter((k) => r[k]).map((k) => `${k} ${k === 'mode' && r.next ? `${r[k]} from its next start on` : k === 'mode' && r.waits ? `${r[k]}, which its program has not taken yet (vibespace-team show says in which it runs)` : r[k]}`).concat(r.context ? [`${toldWords(r.context)}, from its next turn on`] : []).join('; ')}`,
   stop: (r) => (r.turn ? `the turn of ${r.target} was told to stop; it goes on running` : `stopped ${r.target}: vibespace-team resume brings it back`),
   resume: (r) => (r.already ? `${r.sessionKey} runs already` : r.queued ? `it waits in the line of resumes${Number.isFinite(r.position) ? `, at place ${r.position}` : ''}: vibespace-team show says when it runs` : `brought back ${r.sessionKey || r.target || ''}. It waits for a message: vibespace-msg send <its id> "…" --wake`),
   archive: (r) => `archived ${r.sessionKey || r.target || ''}`,

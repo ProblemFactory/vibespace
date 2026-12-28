@@ -15,13 +15,13 @@
  */
 const CHART = require('../team-chart.js');
 const RIGHTS = require('../team-rights.js');
-const { TO_GIVE, TO_NOBODY } = require('../team-record.js');
+const { ACTS, TO_NOBODY } = require('../team-record.js');
 const { sameConversation } = require('../task-membership.js');
 
 /** so many pictures go on from one another over the same facts, and so long each of them stands (a page asks again after 700 ms) */
 const GO_ON = 16, PACE_MS = 500;
 /** what one may do to another, as the panel of a line says it */
-const OVER = Object.freeze(TO_GIVE.filter((act) => !TO_NOBODY.includes(act)));
+const OVER = Object.freeze(ACTS.filter((act) => !TO_NOBODY.includes(act)));
 
 /**
  * @param {object} o

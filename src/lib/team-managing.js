@@ -7,7 +7,7 @@ import { createModalShell, escHtml, fetchJson, showToast } from './utils.js';
 import { lateFocus, startNow } from './late-focus.js';
 import { t, resolveLang } from './i18n.js';
 import { teamNo } from './team-words.js';
-import { OWN, TO_GIVE, TO_NOBODY } from './team-model.js';
+import { OWN, ACTS, TO_NOBODY } from './team-model.js';
 
 const list = (l) => (Array.isArray(l) ? l : []), free = (act) => TO_NOBODY.includes(act), and = (l) => l.join(resolveLang() === 'en' ? ', ' : '、');
 /** each right: its name, and what has to be said beside it */
@@ -16,6 +16,7 @@ const RIGHT = {
   end: [() => t('Stop, resume and archive')],
   set: [() => t('Change the model, the effort and the mode')],
   give: [() => t('Give and take rights to use things'), () => t('Everybody may let the others use what it has. With this one it may also take that back from somebody, keep a thing from them, and take away what another member let them do')],
+  context: [() => t('Choose what they are told automatically'), () => t('all of the team’s material, some rows of it, or nothing')],
   words: [() => t('Rewrite the name and the line you read about them')],
   counts: [() => t('See how much they write to each other'), () => t('only how many messages, no words of them')],
   report: [() => t('Speak to you first'), () => t('without it, it can still answer you')],
@@ -47,21 +48,21 @@ export const savePress = (turn, saves, dirty) => { let on = null; const save = (
 /** the form of what stands: { act: { k: '' | 'has' | 'own' | 'pick' | 'team', ids, own, pass } }. `here`: the keys of whom it can be over; `own`: whom that member opens itself, by itself or beside names */
 export function formOfRights(rows, here) {
   const by = new Map(list(rows).map((r) => [r.act, r]));
-  return Object.fromEntries(TO_GIVE.map((act) => {
+  return Object.fromEntries(ACTS.map((act) => {
     const r = by.get(act), names = r && Array.isArray(r.over) ? r.over : [], ids = here.filter((k) => names.includes(k)), own = names.includes(OWN); if (!r) return [act, { k: '', ids: [], own: false, pass: false }];
     return [act, { k: free(act) ? 'has' : r.over === 'team' ? 'team' : own && !ids.length ? 'own' : 'pick', ids, own, pass: !!r.pass }];
   }));
 }
 /** …and what it asks the hub to keep. A list with nobody in it is no right */
 const rowOf = (act, v) => { const over = v.k === 'team' ? 'team' : v.k === 'own' ? [OWN] : v.k === 'pick' ? [...(v.own ? [OWN] : []), ...v.ids] : []; return !v.k || (v.k === 'pick' && !over.length) ? [] : [{ act, ...(free(act) ? {} : { over }), pass: v.pass }]; };
-export const rightsFrom = (form) => TO_GIVE.flatMap((act) => rowOf(act, form[act]));
+export const rightsFrom = (form) => ACTS.flatMap((act) => rowOf(act, form[act]));
 /**
  * THE FORM ON WHAT STANDS NOW. `mine`: as the person left it; `was`: as it was drawn from the hub; `now`: what stands there → { form, beside: { act: the row that stands, or null } }: a line the person changed stays as it is, less whoever is on no
  * list any more, and `beside` it goes what stands where that is another; every line it did not touch is what stands
  */
 export function formAgain(mine, was, now, here) {
   const one = (act, v) => JSON.stringify(rowOf(act, v)), beside = {};
-  const form = Object.fromEntries(TO_GIVE.map((act) => { if (one(act, mine[act]) === one(act, was[act])) return [act, { ...now[act] }]; const v = { ...mine[act], ids: here.filter((k) => mine[act].ids.includes(k)) }; if (one(act, v) !== one(act, now[act])) beside[act] = rowOf(act, now[act])[0] || null; return [act, v]; }));
+  const form = Object.fromEntries(ACTS.map((act) => { if (one(act, mine[act]) === one(act, was[act])) return [act, { ...now[act] }]; const v = { ...mine[act], ids: here.filter((k) => mine[act].ids.includes(k)) }; if (one(act, v) !== one(act, now[act])) beside[act] = rowOf(act, now[act])[0] || null; return [act, v]; }));
   return { form, beside };
 }
 
@@ -106,7 +107,7 @@ export async function askRights({ teamId, member, name, others, nameOf, moved })
   const byHtml = () => (list(r.by).length ? `<div class="team-r-by"><span>${escHtml(t('From other members'))}</span>${r.by.map((x, i) => `<div><span>${escHtml(`${rightName(x.act)}${free(x.act) ? '' : ` · ${reach(x.over, called)}`}`)}</span><span class="team-w-by">${escHtml(t('from “{name}”', { name: called(x.by) }))}</span><button type="button" class="agent-btn" data-cut="${i}">${escHtml(t('Take back'))}</button></div>`).join('')}</div>` : '');
   function draw(since) {
     const held = body.contains(document.activeElement);
-    body.innerHTML = `${TO_GIVE.map((act) => `<div class="team-r-row" data-act="${act}">${rowHtml(act)}</div>`).join('')}${byHtml()}<p class="team-w-hint">${escHtml(t('Nobody acts on the lead. What you take back here goes from everybody who has it through this member.'))}</p><div class="dialog-buttons"><button type="button" class="agent-btn" data-shut>${escHtml(t('Cancel'))}</button><button type="button" class="btn-create" data-save>${escHtml(t('Save'))}</button></div>`; if (held) lateFocus({ focus: () => body.querySelector('[data-save]').focus({ preventScroll: true }) }, { win: { content: body }, since });
+    body.innerHTML = `${ACTS.map((act) => `<div class="team-r-row" data-act="${act}">${rowHtml(act)}</div>`).join('')}${byHtml()}<p class="team-w-hint">${escHtml(t('Nobody acts on the lead. What you take back here goes from everybody who has it through this member.'))}</p><div class="dialog-buttons"><button type="button" class="agent-btn" data-shut>${escHtml(t('Cancel'))}</button><button type="button" class="btn-create" data-save>${escHtml(t('Save'))}</button></div>`; if (held) lateFocus({ focus: () => body.querySelector('[data-save]').focus({ preventScroll: true }) }, { win: { content: body }, since });
   }
   /** one right drawn anew; the hand stays on what it held there */
   const redraw = (row, find) => { row.innerHTML = rowHtml(row.dataset.act); (row.querySelector(find) || row.querySelector('button.on'))?.focus(); };

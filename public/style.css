@@ -5449,6 +5449,13 @@ label.mounts-conf-row { display: flex; flex-direction: row; align-items: center;
 .team-r-tick input { accent-color: var(--accent); width: 14px; height: 14px; margin: 0; flex: none; }
 .team-r-none { color: var(--yellow, #e5c07b); }
 .team-r-now { grid-column: 1 / -1; color: var(--yellow, #e5c07b); overflow-wrap: anywhere; }
+/* what one is told of the team's material by itself (src/lib/team-telling.js) */
+.dialog-body .team-l-pick { display: flex; flex-direction: row; align-items: flex-start; gap: 8px; padding: 8px 0; font-size: 12px; color: var(--text); cursor: pointer; overflow-wrap: anywhere; }
+.dialog-body .team-l-pick input { accent-color: var(--accent); width: 14px; height: 14px; margin: 2px 0 0; flex: none; }
+.team-l-pick .ns-lab-hint { display: block; }
+.team-l-rows { display: flex; flex-direction: column; gap: 6px; padding-left: 22px; font-size: 12px; }
+.team-l-rows .team-r-tick { align-items: flex-start; align-self: flex-start; margin-left: 0; }
+.team-l-path { font-family: var(--font-mono, monospace); }
 .team-r-by { margin-top: 12px; font-size: 12px; }
 .team-r-by > span { font-size: 11px; font-weight: 500; color: var(--text-secondary); }
 .team-r-by > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; padding: 4px 0; overflow-wrap: anywhere; }
@@ -5561,7 +5568,9 @@ label.mounts-conf-row { display: flex; flex-direction: row; align-items: center;
   .team-c-hit { stroke-width: 36; }
   .team-r-row { grid-template-columns: minmax(0, 1fr); font-size: 14px; }
   .team-r-row .ns-seg { justify-self: start; }
-  .team-r-row .ns-seg button, .team-r-tick, .team-r-by .agent-btn { min-height: 44px; font-size: 14px; }
+  .team-r-row .ns-seg button, .team-r-tick, .team-r-by .agent-btn, .team-l-pick, .team-r .dialog-buttons button { min-height: 44px; font-size: 14px; }
+  .dialog-body .team-r-tick, .dialog-body .team-l-pick { font-size: 14px; }
+  .team-l-rows .team-r-tick { align-items: center; }
   .team-w .agent-btn, .team-places .agent-btn, .team-w-name, .team-w-ask select, .team-w input[type="text"], .team-w input[type="number"], .team-w select, .team-lim-chip, .team-lim .ns-seg button, .team-lim-on, #ns-what button, .ns-team-led .agent-btn { min-height: 44px; font-size: 14px; }
 }
 /* A team's talk window (src/lib/team-talk.js): the rooms at the left, the open one at the right; in a narrow window one of the two at a time. A room that is not open keeps its place and its size, out of sight and out of reach */

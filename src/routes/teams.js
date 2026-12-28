@@ -13,6 +13,8 @@
  *   POST   /api/teams/:id/uses     { member, act: 'cut' | 'keep' | 'let' | 'shares' | 'shares_nothing', what? } → { ok, …, still, lost, raw? }: `still` = by whom it may use the thing all the same · `lost` = who else has it no more by that · `raw` = one chat is kept from it, and the raw API of the account reaches it
  *   POST   /api/teams/:id/rights   { member, rights: [{ act, over: 'team' | [<session key> | 'own'], pass? }], base } → { ok, rows, stamp, by, fell? }: all that one may do to the others from the lead's place; another stamp stands = `list_changed`
  *   DELETE /api/teams/:id/rights   { member, act, by }: what the member `by` gave it of that right
+ *   GET    /api/teams/:id/told?member=<session key>   what that one is told of the team's material by itself (src/server/team-tells.js) → { rows: [{ k, path, at, note, from }], choice: null | { off } | { only: [k] }, stamp }
+ *   POST   /api/teams/:id/told     { member, choice, base } → { ok, rows, choice, stamp }; another stamp stands = `list_changed`
  *   GET    /api/teams/places?door=&resource=   who has that thing by a place in a team; DELETE with { door, resource, place }: one of them goes → { ok, lost: the names of those who have it no more by that besides }
  *   POST   /api/teams/asks/:askId  { answer: 'allow' | 'deny' } → { ok, outcome, say }: what the team asked for in For you (src/server/team-asks.js); a question that is over = `ask_unknown`
  *   DELETE /api/teams/:id          a team whose lead never started. One that is made ends by DELETE /api/tasks/:id; its name, its parents and what it is about are that group's own
@@ -50,6 +52,8 @@ function registerTeamRoutes(app, { teams, asks }) {
   app.get('/api/teams/:id/chart', look((id) => teams.chart(id)));
   app.get('/api/teams/:id/uses', look((id, _, req) => teams.uses(id, { member: req.query.member })));
   app.post('/api/teams/:id/uses', person((id, b) => teams.setUse(id, { member: b.member, act: b.act, ...(b.what === undefined ? {} : { what: b.what }) })));
+  app.get('/api/teams/:id/told', look((id, _, req) => teams.told(id, { member: req.query.member })));
+  app.post('/api/teams/:id/told', person((id, b) => teams.setTold(id, { member: b.member, choice: b.choice, base: b.base })));
   app.post('/api/teams/:id/rights', person((id, b) => teams.setRights(id, { member: b.member, rights: b.rights, base: b.base })));
   app.delete('/api/teams/:id/rights', person((id, b) => teams.cutRight(id, { member: b.member, act: b.act, by: b.by })));
   app.post('/api/teams/:id/limits', person((id, b) => teams.limits(id, b)));

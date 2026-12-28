@@ -26,6 +26,7 @@ const { OWNER } = require('../channel-groups.js');
 const { onItsWay, handOnItsWay } = require('./input-road.js');
 const GIVES = require('./team-gives.js');
 const MANAGE = require('./team-manage.js');
+const TELLS = require('./team-tells.js');
 
 const no = (code, why, more = {}) => ({ ok: false, code, why, ...more });
 const agentOf = (key) => String(key || '').slice(0, Math.max(0, String(key || '').indexOf(':')));
@@ -108,7 +109,7 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
   // ── WHAT ONE LETS ANOTHER USE ──
   /** what one had by others of its team goes along with a chat that was cleared (src/server/team-gives.js followOver) */
   const sharesFollow = GIVES.followOver({ tasks, grants: shares.grants, doors: shares.doors, log });
-  const { uses, ...things } = GIVES.create({ ...shares, where, memberOf, called, belt }), manage = MANAGE.create({ where, memberOf, called, log });
+  const { uses, ...things } = GIVES.create({ ...shares, where, memberOf, called, belt }), manage = MANAGE.create({ where, memberOf, called, log }), tells = TELLS.create({ where, memberOf, called, belt, log });
   /** …and what it lets another one DO (src/server/team-manage.js): the same two words, with `manage:<right>`. Over whom, and may it pass that on, is said of a right alone */
   const hands = (verb) => async (ask = {}, caller) => {
     if (!MANAGE.isManage(ask.what)) return ask.over !== undefined || ask.pass ? no('bad_args', '--over and --pass are said of a right to manage: manage:<right>') : onDisk(await things[verb](ask, caller));   // (a «not for this one» and a «shares nothing» are words of the same record)
@@ -247,16 +248,16 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
     return r;
   }
 
-  /** WHAT IS SAID OF A MEMBER, AND WHAT IT RUNS IN. The words are one right, the model, the effort and the mode another. All that was asked for is judged before any of it is done, and once more before each part: a change waits
+  /** WHAT IS SAID OF A MEMBER, WHAT IT IS TOLD BY ITSELF, AND WHAT IT RUNS IN. The words are one right, the team's material another (src/server/team-tells.js), the model, the effort and the mode a third. All that was asked for is judged before any of it is done, and once more before each part: a change waits
    *  for what was typed before it, and the person may have taken the right back meanwhile. Where a later part fails, `did` names what stands. `waits`: its program has not said yet that it runs in that mode, so the team's record does not
    *  name it: if it takes it later, its own record says so, and that is what its next start goes by (comesBackIn) */
-  async function set({ member, for: line = null, name = null, model = null, effort = null, mode = null } = {}, caller) {
-    const words = line === null ? null : partOf(line), says = line !== null || name !== null, runs = !!(model || effort || mode); if (!says && !runs) return no('nothing_to_set', 'say what to change: --for, --name, --model, --effort or --mode');
+  async function set({ member, for: line = null, name = null, model = null, effort = null, mode = null, context = null } = {}, caller) {
+    const words = line === null ? null : partOf(line), says = line !== null || name !== null, runs = !!(model || effort || mode); if (!says && !runs && context === null) return no('nothing_to_set', 'say what to change: --for, --name, --model, --effort, --mode or --context');
     if (words === '') return no('for_missing', 'what a member is for is one line with words in it'); if (words && words.length > TR.WORDS_MAX) return no('for_too_long', `--for is one line of at most ${TR.WORDS_MAX} characters`);
     if (name !== null && !String(name).trim()) return no('name_missing', 'a name is at least one character');
-    const first = target(caller, member, says ? 'words' : 'set'); if (!first.ok) return first; const key = first.key, T = first.w.T, agent = agentOf(key);
-    const still = () => { const all = [says && 'words', runs && 'set'].filter(Boolean).map((act) => allowed(caller, act, { on: key, T })); return all.find((a) => !a.ok) || all[0]; };
-    let w = still(); if (!w.ok) return w;
+    const acts = [says && 'words', runs && 'set', context !== null && 'context'].filter(Boolean), first = target(caller, member, acts[0]); if (!first.ok) return first; const key = first.key, T = first.w.T, agent = agentOf(key);
+    const still = () => { const all = acts.map((act) => allowed(caller, act, { on: key, T })); return all.find((a) => !a.ok) || all[0]; };
+    let w = still(); if (!w.ok) return w; const material = context === null ? null : tells.meant(w, context); if (material && !material.ok) return material;
     const bounds = mode ? await boundsFor(w) : null; w = still(); if (!w.ok) return w;
     const hit = liveOf(key), did = {}, part = (r) => ({ ...r, ...(Object.keys(did).length ? { did, why: `${r.why}. What was done before that stands` } : {}) });
     if (!hit && (model || effort || name !== null)) return no('not_running', `${called(key)} does not run, and its ${name !== null ? 'name' : model ? 'model' : 'effort'} is changed only while it does: bring it back first`);
@@ -283,10 +284,11 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
     if (F) { const n = again(); if (n) return part(n); }
     if (model) { const r = await press({ type: 'set-model', sessionId: hit.id, model }, { holds: () => again() }); if (!r.ok) return part(r); did.model = model; const n = again(); if (n) return part(n); }
     const level = v.effort || null; if (level && level !== (hit.s._effort || null)) { const r = await press({ type: 'set-effort', sessionId: hit.id, effort: level }, { holds: () => again() }); if (!r.ok) return part(r); did.effort = level; } else if (effort) did.effort = effort;
-    if (says) { w = still(); if (!w.ok) return part(w); }
+    if (says || material) { w = still(); if (!w.ok) return part(w); }
+    if (material) did.context = tells.choose(w, key, material);
     if (words) { w.tk.writeLed(T, 'the words about a member', (led) => TR.withMember(led, key, { for: words }, Date.now())); did.for = words; }
     if (name !== null) { const r = (await verbs['conversations.rename']({ target: hit.id, name }, ctxOf(caller, w, 'words', key))) || no('failed', 'the rename gave no answer'); if (!r.ok) return part(r); did.name = r.name; }
-    const landed = mode || words ? await w.tk.persisted() : true; return { ok: true, target: key, ...did, ...(landed ? {} : { notOnDisk: true }) };
+    const landed = mode || words || material ? await w.tk.persisted() : true; return { ok: true, target: key, ...did, ...(landed ? {} : { notOnDisk: true }) };
   }
 
   /** SOMETHING FOR THE PERSON, said in the room of the whole team or in a group of its members. The right to speak first is judged where the line is written; whom the person wrote to may answer without it */
@@ -334,14 +336,14 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
   /** WHO IS HERE, WHAT EACH IS FOR AND DOES, WHO MAY DO WHAT, AND WHAT THE PERSON ALLOWS. Every member may ask */
   function show({ member = null } = {}, caller, { agents = [] } = {}) {
     const w = where(caller); if (!w.ok) return w; const only = member ? memberOf(w, member) : null; if (only && !only.ok) return only;
-    const S = RIGHTS.standing(w.team, w.here), said = new Map(w.team.members.map((m) => [conversationOf(m.key), m]));
+    const S = RIGHTS.standing(w.team, w.here), said = new Map(w.team.members.map((m) => [conversationOf(m.key), m])), chooses = S.has(w.me, 'context'); let rowsHere = null; const material = () => (rowsHere ||= w.tk.materialOf(w.T));
     const rowFor = (key) => {
       const m = said.get(conversationOf(key)) || null, hit = liveOf(key), r = hit ? rowOf(hit.id) : null, lead = key === w.team.lead;
       return { key, name: belt(nameNow(key) || key, 80), role: lead ? 'lead' : 'member', ...(key === w.me ? { you: true } : {}), agent: agentOf(key), ...(m && m.for ? { for: belt(m.for, TR.WORDS_MAX) } : {}), state: !hit ? 'stopped' : r && r.asks > 0 ? 'waits for the person' : r && r.turn === 'running' ? 'works' : r && r.turn === 'waiting' ? 'waits for the person' : r && r.turn ? 'idle' : 'runs',
-        ...(hit ? { cwd: hit.s.cwd ? belt(hit.s.cwd, 300) : null, model: hit.s._servedModel || modelOf(hit.s), effort: hit.s._effort || null, mode: typeof hit.s._permissionMode === 'string' ? hit.s._permissionMode || 'default' : null } : m && m.mode ? { mode: m.mode } : {}), ...(m && m.by ? { openedBy: m.by } : {}), ...(m && m.goneOn ? { goneOn: m.goneOn } : {}), ...(lead ? {} : { managedBy: RIGHTS.whoMay(w.team, w.here, 'end', key, S), may: mayOf(w, key, S) }) };
+        ...(hit ? { cwd: hit.s.cwd ? belt(hit.s.cwd, 300) : null, model: hit.s._servedModel || modelOf(hit.s), effort: hit.s._effort || null, mode: typeof hit.s._permissionMode === 'string' ? hit.s._permissionMode || 'default' : null } : m && m.mode ? { mode: m.mode } : {}), ...(m && m.by ? { openedBy: m.by } : {}), ...(m && m.goneOn ? { goneOn: m.goneOn } : {}), ...(lead ? {} : { ...tells.shown(w, key, material), managedBy: RIGHTS.whoMay(w.team, w.here, 'end', key, S), may: mayOf(w, key, S) }) };
     };
     const rows = (only ? [only.key] : [...w.here].sort((a, b) => (a === w.team.lead ? -1 : b === w.team.lead ? 1 : 0))).map(rowFor), soon = only ? [] : owes(w.T).map(({ id, s }) => ({ key: `webui:${id}`, name: belt(s.name || '', 80), role: 'member', state: 'starting' }));
-    return { ok: true, team: { id: w.T, title: belt(w.raw.title, 200), lead: w.team.lead, limits: OPENING.limitsSaid(w.team.limits, agents), most: w.team.limits.most, taken: taken(w) }, you: { role: w.me === S.lead ? 'lead' : 'member', may: mayOf(w, w.me, S) }, members: [...rows, ...soon], ...counts(w, only && only.key, S) };
+    return { ok: true, team: { id: w.T, title: belt(w.raw.title, 200), lead: w.team.lead, limits: OPENING.limitsSaid(w.team.limits, agents), most: w.team.limits.most, taken: taken(w) }, you: { role: w.me === S.lead ? 'lead' : 'member', may: mayOf(w, w.me, S) }, ...(chooses && !only ? { context: material().map((r) => ({ row: belt(r.path, 300), ...(r.note ? { note: belt(r.note, 200) } : {}), ...(r.from ? { from: belt(r.from.title, 80) } : {}) })) } : {}), members: [...rows, ...soon], ...counts(w, only && only.key, S) };
   }
 
   /** WHAT CONVERSATION `s` OF WINDOW `id` IS TOLD OF ITS PLACE, as it stands now (src/team-told.js) → { mark, text }, or null: the Task Groups are not read, so nobody can say. One that was opened a moment ago hears it before it has an id:
@@ -352,7 +354,7 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
     const T = on || (b && (Array.isArray(b.groupIds) ? b.groupIds : [b.groupId]).find((g) => tk.ledOf(g) && !tk.get(g).archived)) || null; if (!T) return TOLD.NONE;
     const raw = tk.get(T), team = tk.ledOf(T), leads = !!team.lead && is(team.lead), line = on ? (team.members.find((m) => is(m.key)) || {}).for : b.by && b.by.says && b.by.says.for;
     const agents = leads ? [...new Set(TR.limitsFacts(team.limits).map(([a]) => a))].filter((a) => Object.hasOwn(team.limits.agents, a)) : [];   // (of the others there is nothing to say: all is allowed)
-    return TOLD.told({ id: T, title: belt(raw.title, 200), leads, lead: team.lead ? { key: team.lead, name: belt(nameNow(team.lead) || team.lead, 80) } : null, line: line ? belt(line, TR.WORDS_MAX) : null, above: leads ? tk.speaksIn(team.lead).map((g) => ({ id: g, title: belt(tk.get(g).title, 80) })) : [], allowed: leads ? OPENING.limitsSaid(team.limits, agents) : [], may: leads || !on ? [] : RIGHTS.rightsOf(team, raw.sessions || [], (raw.sessions || []).find(is)).map((r) => r.act) });
+    return TOLD.told({ id: T, title: belt(raw.title, 200), leads, lead: team.lead ? { key: team.lead, name: belt(nameNow(team.lead) || team.lead, 80) } : null, line: line ? belt(line, TR.WORDS_MAX) : null, material: on && !leads ? TR.toldOf(raw.led, raw.sessions, mine) : null, above: leads ? tk.speaksIn(team.lead).map((g) => ({ id: g, title: belt(tk.get(g).title, 80) })) : [], allowed: leads ? OPENING.limitsSaid(team.limits, agents) : [], may: leads || !on ? [] : RIGHTS.rightsOf(team, raw.sessions || [], (raw.sessions || []).find(is)).map((r) => r.act) });
   }
 
   // ── A MEMBER IS STARTED AND NOBODY PRESSED ──

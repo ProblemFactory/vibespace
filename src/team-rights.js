@@ -12,12 +12,12 @@
 // Every verb asks this at its call and once more behind each wait: a right may have gone meanwhile.
 // `team` = the record as src/task-groups.js ledOf answers it; `here` = the group's own list. What a member may USE is not asked here.
 const { sameConversation } = require('./task-membership.js');
-const TR = require('./team-record.js'), { ACTS, TO_NOBODY, TO_GIVE, OWN } = TR;
+const TR = require('./team-record.js'), { ACTS, TO_NOBODY, OWN } = TR;
 
 const free = (act) => TO_NOBODY.includes(act);
 const no = (code, why, more = {}) => ({ ok: false, code, why, ...more });
 /** what an act is called in a refusal */
-const DOES = Object.freeze({ open: 'open members', end: 'stop, bring back or archive', set: 'change the model, the effort or the mode of', give: 'give rights to or take them from', context: 'say what is told to', words: 'rewrite the words about', counts: 'see how much is said with', report: 'speak first to the user' });
+const DOES = Object.freeze({ open: 'open members', end: 'stop, bring back or archive', set: 'change the model, the effort or the mode of', give: 'give rights to or take them from', context: 'choose which of the team\'s material is told to', words: 'rewrite the words about', counts: 'see how much is said with', report: 'speak first to the user' });
 
 /** EVERYBODY'S RIGHTS AS THEY STAND → { lead, at(key), has(key, act) → { over: [members], pass: [members] } | null, rowsOf(key), goesOn(key, act), openedBy(key) }. an act done to nobody (TO_NOBODY) has an empty `over`, and `pass` true or false.
  *  `place`: while nobody leads, from the lead's place all the same, as if somebody stood in it. For whoever asks WHAT HANGS ON WHAT (`pruned`, and whom a taking touches); a verdict never asks so, for without a lead nobody has a right */
@@ -77,7 +77,7 @@ function shares(team, here, { by, on } = {}) {
  *  over: over the whole `team` where it has it over the whole team itself, else over the ones it has, by their names. `over`: 'team', or a list of names and OWN → { ok: true, by, over } | a refusal by name */
 function mayPass(team, here, { act, by = null, to, over = [], person = false } = {}) {
   if (!team) return no('no_team', 'that Task Group is no team');
-  if (!TO_GIVE.includes(act)) return no('no_such_right', `there is no right "${String(act).slice(0, 40)}" to give: ${TO_GIVE.join(', ')}`);
+  if (!ACTS.includes(act)) return no('no_such_right', `there is no right "${String(act).slice(0, 40)}" to give: ${ACTS.join(', ')}`);
   const s = standing(team, here), who = person ? null : s.at(by), on = s.at(to); if (!person && !who) return no('not_in_team', 'this conversation is not in that team'); if (!on) return no('no_member', 'that conversation is not in this team');
   if (on === s.lead) return no('on_lead', 'that conversation leads the team and may do all of it: there is nothing to give'); if (on === who) return no('on_oneself', 'nobody gives itself a right: ask whoever may', { ask: s.lead });
   if (!person && !s.lead) return no('nobody_leads', 'nobody leads this team now, so nobody has a right in it until the person says who does');

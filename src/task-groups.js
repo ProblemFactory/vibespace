@@ -115,6 +115,7 @@ const { keysOf } = require('./id-changes.js'); // PURE (row B-f2a0): the two nam
 const { markOut, markReading, markNot, splitGroups, holdsMark } = require('./grant-model.js'); // PURE (row B-96a4): an archived group's id in a grant's list
 const TR = require('./team-record.js'); // PURE (row B-5418): a team's record, the group's field `led`
 const TEAM_RIGHTS = require('./team-rights.js'); // PURE (row B-5418): who may do what to whom in a team
+const MATERIAL = require('./team-material.js'); // PURE (row B-5418): what a member is told of its team's material by itself
 const belt = require('./agent-output-belt.js'); // lane agent-output-sinks: the sink belt — a progress note / detail a reader sees never carries a credential in the clear
 // lane cli-call-timeouts: one TASK.md mirror write's bound (each op through SafeFs / fs.promises) and the retry after a miss
 const MIRROR_BOUND_MS = 10000;
@@ -1126,7 +1127,18 @@ class TaskGroupManager {
    *  turn's own knowledge, by path: the lists, sizes and texts that its groups' signatures were read with (_adoptFact; the newer of two), and each table laid once over the last answers (_res), as it is asked for: so a group that joined, a row
    *  that was edited and an answer that was dropped while the turn waited need no word of their own. What is not in it counts as not read. Without an off-thread reader there is no such turn: all is read here, as it always was */
   inTurn(fn) { return this._turnIs(this._sigReader() ? new Map() : null, fn); }
-  _turnIs(turn, fn) { const was = this._turn; this._turn = turn; try { return fn(); } finally { this._turn = was; } }   // (null = as at any other moment: what a turn makes for others, a page's row of a group or a TASK.md, says nothing of what THIS turn did not read)
+  _turnIs(turn, fn) { const was = this._turn, teller = this._tellTo; this._turn = turn; this._tellTo = null; try { return fn(); } finally { this._turn = was; this._tellTo = teller; } }   // (null = as at any other moment: what a turn makes for others, a page's row of a group or a TASK.md, says nothing of what THIS turn did not read)
+  /** WHO IS TOLD (`keys`: the names it goes by), FOR WHAT IS LEFT OF THIS TURN (row B-5418, src/team-material.js): of a team, a member is told what was chosen for it: the text, the snapshot, the changes and the signature are all of the same rows then. Called behind the
+   *  turn's read, which is the group's own and reads all of it for everybody; what a turn makes for others (_turnIs) is made whole */
+  tellTo(...keys) { this._tellTo = keys.length ? keys : null; }
+  _choiceOf(t, keys = this._tellTo) { return keys && TR.isTeam(t) ? TR.toldOf(t.led, t.sessions, keys) : null; }
+  _whole(fn) { const teller = this._tellTo; this._tellTo = null; try { return fn(); } finally { this._tellTo = teller; } }
+  /** …is that one told nothing of this group by itself */
+  toldNothing(tOrId, ...keys) { const c = this._choiceOf(this._groupOf(tOrId), keys); return !!c && !!c.off; }
+  /** …the mark of the choice, for the signature that it keeps of what it was told ('' = all of it) */
+  choiceMark(tOrId) { return MATERIAL.markOf(this._choiceOf(this._groupOf(tOrId))); }
+  /** …and the rows a choice picks from: the whole table with what comes from other groups, as it stands now */
+  materialOf(tOrId) { const t = this._groupOf(tOrId); return t ? this._whole(() => MATERIAL.choices(this._toldRows(t))) : []; }
   /** …and outside of a turn too (主开发 r18386): where a reader stands beside the main thread, no disk is asked here for anything of a Context table, whoever asks */
   _beside() { return !!this._sigReader(); }
   /** WHERE A GROUP'S NOTES FOLDER IS BY ANSWERS OF THIS MOMENT, for who WRITES there: its TASK.md, the copies on other machines (主开发 r18386). The table's own answers may be a day old, and what goes by them makes a folder anew that
@@ -1264,6 +1276,8 @@ class TaskGroupManager {
   }
   /** The old contextDir, derived: the 'notes' row's absolute folder or null (the .vibespace/TASK.md mirror lives there). */
   contextDirOf(tOrId) { const t = this._groupOf(tOrId); return t ? TC.notesDir(this._ctxRows(t), this._res(t)) : null; }
+  /** …as this turn's text may name it: not to a member that its row is not told to (row B-5418) */
+  _notesTold(t) { return this._choiceOf(t) && !this._toldRows(t).some((it) => !it.from && (it.row.tags || []).includes('notes')) ? null : this.contextDirOf(t); }
 
   // a row's stat, behind the mount door (B-afc4: a blocked mount is answered, never read) — null when blocked / gone
   _stat(abs) {
@@ -1357,7 +1371,8 @@ class TaskGroupManager {
 
   // the rows a group's injection tells, in order: its own path rows, then each referenced group's shareable rows
   // (read-only here unless shared 可写) — [{ row, x (resolution), from (null | the referenced group), refNote }]
-  _toldRows(t, { skipFrom = null, resOf = (g) => this._res(g) } = {}) {
+  _toldRows(t, o) { return MATERIAL.narrowed(this._tableRows(t, o), this._choiceOf(t)); }   // (row B-5418: less, where a member of a team is told that it is told less)
+  _tableRows(t, { skipFrom = null, resOf = (g) => this._res(g) } = {}) {
     const own = this._ctxRows(t), res = resOf(t);
     const out = [];
     own.forEach((r, i) => { if (!r.ref) out.push({ row: r, x: res[i], from: null, k: r.path }); });
@@ -1399,7 +1414,7 @@ class TaskGroupManager {
   /** lane lg-group-parents (the U4 read, BLOCKER 1): does this group's injection tell ANY Context row — its own, or one a parent
    *  gives it (a child with no table of its own is still told its parents' 含子组 rows)? */
   _hasTold(t) {
-    if (!t) return false;
+    if (!t) return false; if (this._choiceOf(t)) return this._toldRows(t).length > 0;
     if (this._ctxRows(t).length) return true;
     return this.ancestorsOf([t.id]).some((aid) => this._ctxRows(this._state.tasks[aid]).some((r) => TC.ridesDown(r, TR.isTeam(t))));
   }
@@ -1676,6 +1691,10 @@ class TaskGroupManager {
    */
   signatureFact(tOrId, { after = null } = {}) {
     const t = this._groupOf(tOrId);
+    if (this._choiceOf(t)) {   // (row B-5418: the read is the group's, and the answer is of the rows that this member is told; one that is late and that it is not told of keeps nothing back)
+      const f = this._whole(() => this.signatureFact(t, { after })); if (!f.stale) return { ...f, sig: this._sigWithin(t, f.sig) };
+      const l = this.lateFact(t, { after }); return l.late ? { sig: this._sigWithin(t, f.sig), stale: true } : { sig: l.whole, stale: false, answered: l.answered };
+    }
     if (!t || !this._hasTold(t)) return { sig: '', stale: false };
     const key = this._sigKey(t);
     const hit = this._sigHit(key);
@@ -1690,6 +1709,8 @@ class TaskGroupManager {
     if (!this._sigReader()) { const sg = this._syncSig(t, key); return sg == null ? { sig: hit ? hit.sig : '', stale: true } : { sig: sg, stale: false }; }   // B-422c: a fact not read now defers, as the off-thread road does
     return { sig: hit ? hit.sig : '', stale: true };
   }
+  /** `sig` with the entries of those rows alone that whoever is told now is told of (tellTo) */
+  _sigWithin(t, sig) { const tops = this._sigJobs(t).map((j) => sigEsc(j.name)), at = (e) => (e.startsWith(LATE_MARK) ? e.slice(LATE_MARK.length) : pathOf(e)); return sigEntries(sig).filter((e) => tops.some((p) => at(e) === p || at(e).startsWith(p + '/'))).join('|'); }
   /** a listing that a turn's fact saw is what that turn's render lists, for the four seconds from now (the main thread never lists the folder instead), but never over one that was READ
    *  after it: `read` = when its answer came (one may have waited behind a folder that hangs), and a folder may stand under two groups whose reads are seconds apart */
   _adoptWalk(dir, w, read) {
@@ -1858,7 +1879,7 @@ class TaskGroupManager {
         if (had.has(k) || (!r && had.size)) return;
         had.add(k); asks.set(x.abs, [...(asks.get(x.abs) || []), w]);
       };
-      for (const it of this._toldRows(t, { resOf })) if (!it.head && !it.gone) ask(it.x, it.row);
+      for (const it of this._tableRows(t, { resOf })) if (!it.head && !it.gone) ask(it.x, it.row);   // (all of them, whoever's turn asked: row B-5418)
       // a row the group is never told is asked only where a relative one that it is told may stand over it (主开发 r18386: a folder of a parent's own that hangs held every child's turn): each row before that one, and the
       // table's rooted rows, one by one, until one is a folder
       for (const g of tables) {
@@ -1888,7 +1909,7 @@ class TaskGroupManager {
     const sf = this._sigReader();
     if (!sf) return null;
     const margin = Math.min(Math.max(0, waitMs), 1000), young = (h) => at4s(h) && Date.now() - h.at < 4000 - margin;   // (what is still fresh now is told behind the wait for the others: it must be fresh then)
-    const list = [], last = (a) => { const w = this._rowsWere && this._rowsWere.get(a); return young(w) ? w : null; }, known = (t) => !this._toldRows(t, { resOf: (g) => this._resOff(this._ctxRows(g), last) }).some((it) => it.x && it.x.unread);   // (what the rows are is read with them: the turn's text asks nothing of a disk)
+    const list = [], last = (a) => { const w = this._rowsWere && this._rowsWere.get(a); return young(w) ? w : null; }, known = (t) => !this._tableRows(t, { resOf: (g) => this._resOff(this._ctxRows(g), last) }).some((it) => it.x && it.x.unread);   // (what the rows are is read with them: the turn's text asks nothing of a disk)
     for (const g of Array.isArray(groups) ? groups : []) {
       const t = this._groupOf(g && typeof g === 'object' ? g.id : g);
       if (!t || !this._hasTold(t)) continue;
@@ -2269,7 +2290,7 @@ class TaskGroupManager {
     // ── THE CONTEXT TABLE (lane task-group-context): AFTER the rules and the tools (the injection-budget law), every row
     // at its chosen depth within the table's budget AND the room the hook carries — INJECT_ROOM less what came before,
     // the notes teaching below it and the activity log's floor — so a row steps down and SAYS so, never cut silently
-    const notesAbs = this.contextDirOf(t);
+    const notesAbs = this._notesTold(t);
     const teach = notesAbs ? this._notesTeaching(ctxBase, notesAbs) : [];
     const table = this._ctxBlock(t, this._budgetFor(parts, teach), { ctxBase, gid: multi ? `--group ${t.id} ` : '', late });
     parts.push(...table.lines);
@@ -2378,6 +2399,7 @@ class TaskGroupManager {
     // lane task-group-context: a snapshot from before the Context table cannot be diffed against it; a restored LITE one
     // (the hash only) cannot say WHICH rows changed — both fall back to the full delivery
     if (typeof snap.ctxHash !== 'string') return null;
+    const other = MATERIAL.markIn(oldSig) !== MATERIAL.markIn(newSig), anew = new Set(); oldSig = MATERIAL.unmarked(oldSig); newSig = MATERIAL.unmarked(newSig);   // (row B-5418: that another choice holds is no file; its rows say what changed. `anew`: the ones it tells of now, with their files, which are not new)
     const rowsChanged = snap.ctxHash !== this._ctxHash(t);
     if (rowsChanged && !Array.isArray(snap.ctxRows)) return null;
     const ch = [];
@@ -2491,7 +2513,9 @@ class TaskGroupManager {
       const keys = this._ctxKeys(t);
       const was = new Map(snap.ctxRows.map((r) => [r.k, r]));
       const now = new Set(keys.map((r) => r.k));
+      const table = this._choiceOf(t) ? new Set(this._whole(() => this._toldRows(t)).map((it) => it.k)) : null;   // (row B-5418: a row that stands, and that this member is told no more)
       for (const r of snap.ctxRows) if (!now.has(r.k)) {
+        if (table && table.has(r.k)) { if (!(/^[@^]/.test(r.k) && this._state.tasks[r.k.slice(1)])) ch.push(`- Context row not told to you automatically any more (\`vibespace-task ${gid}show --full\` has it): ${agentLine(r.path)}`); continue; }   // (a group's own line goes with its last row)
         // lane lg-group-parents (the U4 read, 6): an inherited row's removal says where it came from, never a raw key
         const m = /^\^([^:]+)(?::(.*))?$/.exec(String(r.k || ''));
         if (m && m[2] === undefined) ch.push(`- No Context rows are inherited from the parent Task Group ${agentLine(m[1])} any more`);
@@ -2500,7 +2524,7 @@ class TaskGroupManager {
       }
       const touched = keys.filter((r) => !was.has(r.k) || was.get(r.k).h !== r.h);
       if (touched.length) {
-        for (const r of touched) retold.add(r.k);
+        for (const r of touched) { retold.add(r.k); if (other && !was.has(r.k)) anew.add(r.k); }
         const plan = this._ctxPlan(t, 2400, { ctxBase, gid, only: new Set(touched.map((r) => r.k)), late });
         if (plan.rows.some((r) => r.level !== r.chosen && r.x && owed.includes(nameOf(r)))) return null;   // (as below: its list was owed)
         tells(plan);
@@ -2539,7 +2563,7 @@ class TaskGroupManager {
         read.push(`- Context row${came.size > 1 ? 's' : ''} ${why} — as read now:`, ...plan.lines.map((l) => '  ' + l));
       }
       const changed = new Map();   // told item → { upd, add, del } (paths relative to the row)
-      const told = rows.filter((it) => !it.head && !it.gone && it.x && it.x.abs && !late1.includes(it.x.abs) && (it.x.kind === 'dir' || it.x.kind === 'file') && !(retold.has(it.k) && TC.chosenTell(it.row, it.x.kind) === 'note'));   // (a list that was owed is told whole, above: no file of it is new; of a row that is told 只说明 from now on none is gone)
+      const told = rows.filter((it) => !it.head && !it.gone && it.x && it.x.abs && !late1.includes(it.x.abs) && (it.x.kind === 'dir' || it.x.kind === 'file') && !anew.has(it.k) && !(retold.has(it.k) && TC.chosenTell(it.row, it.x.kind) === 'note'));   // (a list that was owed is told whole, above: no file of it is new; of a row that is told 只说明 from now on none is gone)
       // a path may sit under several rows (a folder row and a file row inside it) — each row hears it at its own depth
       const itemsOf = (p) => told.filter((it) => (it.x.kind === 'file' ? p === it.x.abs : p.startsWith(it.x.abs + '/')));
       const note = (p, kind) => {
@@ -2685,7 +2709,7 @@ class TaskGroupManager {
   // Render a single group's precomputed diffChanges result as a block.
   renderDiffBlock(id, changes, { multi = false, ctxBase = null, cap = 5000 } = {}) {
     const t = this.get(id);
-    const notesAbs = this.contextDirOf(t);
+    const notesAbs = this._notesTold(t);
     const gid = multi ? `--group ${t.id} ` : '';
     const laid = (ls) => { const p = listsLast(changes, ls); return [...p.own, ...p.lists]; };
     let ch = laid(changes.lines); // cap loop mutates
@@ -3279,8 +3303,8 @@ class TaskGroupManager {
     // ── THE CONTEXT TABLES (lane task-group-context): each group's rows at their depths, the room shared — a group
     // takes at most its own budget and an even share of what is left, its unused bytes carried to the next
     const own = new Set(ids);   // lane lg-group-parents: a parent that is one of these groups is told as itself (its rows and rules once)
-    const withRows = ids.filter((id) => this._ctxRows(ts[id]).length || this._toldRows(ts[id], { skipFrom: own }).length);
-    const withNotes = ids.filter((id) => this.contextDirOf(ts[id]));
+    const withRows = ids.filter((id) => (!this._choiceOf(ts[id]) && this._ctxRows(ts[id]).length) || this._toldRows(ts[id], { skipFrom: own }).length);
+    const withNotes = ids.filter((id) => this._notesTold(ts[id]));
     const teach = [];
     if (withNotes.length) {
       teach.push('', `## Shared context folders (each group's shared memory)`, '',

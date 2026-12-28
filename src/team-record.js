@@ -5,7 +5,8 @@
 //   lead      the conversation that leads, by the name the group's list has for it, or null: nobody
 //   limits    the person's: `most` members, `alone` (how far a member may go by itself), and a row an agent program (agentRow)
 //   members   one row a member: `for` (the lead's words, a line a person reads), `by` (who opened it; null: the person put it in), `mode` (the last permission mode an agent
-//             of the team gave it, `modeAt`), `at`, and `goneOn`: its window was cleared and goes on as that conversation (`goneAt`: since when), which has its place now
+//             of the team gave it, `modeAt`), `at`, and `goneOn`: its window was cleared and goes on as that conversation (`goneAt`: since when), which has its place now.
+//             `told`: what it is told of the team's material by itself (src/team-material.js): { off: true }, nothing, or { only: [rows] }, these; not there: all of it
 //   manage    rows of who may do what to whom: src/team-rights.js reads them, src/server/team-manage.js writes them, one row a member, right and giver. `over`: the whole team, or a list of names in which `own`
 //             stands for whom that member opens itself. `by`: who gave it; null: it was given from the lead's place, by whoever led then or by the person, and stays when another leads. It goes when that
 //             member, or whoever gave it, leaves the team: coming back gives nothing back
@@ -30,7 +31,7 @@ const OPEN = false;
 const teamsOpen = (env) => OPEN || env.VIBESPACE_TEAMS_OPEN === '1';
 
 const MOST = Object.freeze({ least: 1, most: 50, usual: 5 });
-const ROWS_MAX = 400, NOTS_MAX = 400, LIST_MAX = 40, WORDS_MAX = 300, FOLDERS_MAX = 200, SEEN_MAX = 200;
+const ROWS_MAX = 400, NOTS_MAX = 400, TOLD_MAX = 400, LIST_MAX = 40, WORDS_MAX = 300, FOLDERS_MAX = 200, SEEN_MAX = 200;
 /** how far a member may go by itself: as far as its lead, or no step without the person */
 const ALONE = Object.freeze(['lead', 'ask']);
 /** the highest effort a member may run at; no word = no such bound. The strictest stands last */
@@ -43,8 +44,6 @@ const MODELS_BY = Object.freeze(['not', 'only']);
 const ACTS = Object.freeze(['open', 'end', 'set', 'give', 'context', 'words', 'counts', 'report']);
 /** the ones that are done to nobody: one has them or not, and `over` says nothing there */
 const TO_NOBODY = Object.freeze(['open', 'report']);
-/** the ones that can be given: what a member is told of the team's context is not set by anybody so far, so that right does nothing yet and nobody is offered it */
-const TO_GIVE = Object.freeze(ACTS.filter((a) => a !== 'context'));
 /** in a row's `over`: whom that member opened itself */
 const OWN = 'own';
 
@@ -101,8 +100,11 @@ function limitsPlan(raw) {
 /** THE LIMITS AS FACTS, one a line, for the stamp of a save (src/list-stamp.js). A row that says no more than no row is none */
 const limitsFacts = (limits) => [['most', String(limits.most)], ['alone', limits.alone], ...Object.entries(limits.agents).filter(([, r]) => JSON.stringify(r) !== JSON.stringify(agentRow())).flatMap(([a, r]) => [...['on', 'by', 'effort', 'accounts'].map((k) => [a, k, String(r[k])]), ...MODELS_BY.flatMap((l) => r[l].map((m) => [a, l, m]))])];
 
+const nameOk = (v, max) => typeof v === 'string' && v.length > 0 && v.length <= max;
+/** what one is told by itself, of its row's `told` → null: all of it | { off: true } | { only: [rows, by their keys] }. One that cannot be read tells nothing */
+function toldRow(v) { if (v === undefined || v === null) return null; return isObj(v) && v.off === undefined && Array.isArray(v.only) && v.only.length <= TOLD_MAX && v.only.every((k) => nameOk(k, 5000)) ? { only: [...new Set(v.only)] } : { off: true }; }
 /** a row of `members` as it holds, or null: it names nobody */
-const memberRow = (r) => (isObj(r) && keyOk(r.key) ? { key: r.key, for: line(r.for), by: keyOk(r.by) ? r.by : null, mode: typeof r.mode === 'string' && r.mode ? r.mode.slice(0, 40) : null, modeAt: Number(r.modeAt) || 0, at: Number(r.at) || 0, ...(keyOk(r.goneOn) ? { goneOn: r.goneOn, goneAt: Number(r.goneAt) || 0 } : {}) } : null);
+const memberRow = (r) => (isObj(r) && keyOk(r.key) ? { key: r.key, for: line(r.for), by: keyOk(r.by) ? r.by : null, mode: typeof r.mode === 'string' && r.mode ? r.mode.slice(0, 40) : null, modeAt: Number(r.modeAt) || 0, at: Number(r.at) || 0, ...(toldRow(r.told) ? { told: toldRow(r.told) } : {}), ...(keyOk(r.goneOn) ? { goneOn: r.goneOn, goneAt: Number(r.goneAt) || 0 } : {}) } : null);
 /** a row of `follows` as it holds, or null: what `from` had by others of the team, and let them use, is owed to `to`, whole ('all') or what lies in the vault alone */
 const followRow = (r) => (isObj(r) && keyOk(r.from) && keyOk(r.to) && !sameConversation(r.from, r.to) && ['all', 'vault'].includes(r.owed) ? { from: r.from, to: r.to, owed: r.owed, at: Number(r.at) || 0 } : null);
 /** a row of `manage` as it holds, or null. `over`: the whole `team`, or a list of names, OWN among them. One that cannot be read gives nothing */
@@ -112,7 +114,6 @@ function manageRow(r) {
   return over ? { to: r.to, act: r.act, over, pass: r.pass === true, by: r.by, at: Number(r.at) || 0 } : null;
 }
 /** a row of `notFor` as it holds, or null: it names nobody. One whose thing cannot be read keeps EVERYTHING of the team's from that member (`all`), for nobody knows what it was */
-const nameOk = (v, max) => typeof v === 'string' && v.length > 0 && v.length <= max;
 function notRow(r) {
   if (!isObj(r) || !keyOk(r.key)) return null;
   const said = { key: r.key, by: keyOk(r.by) ? r.by : null, at: Number(r.at) || 0 };
@@ -136,6 +137,18 @@ function thingsKept(raw, sessions, keys) {
 }
 /** …and may it let the others use what it has itself? Yes, until somebody who may says no */
 const mayShare = (raw, key) => { const l = isObj(raw) ? raw.notFor : undefined; return l === undefined || l === null || (Array.isArray(l) && !rows(l, notRow).some((r) => (r.shares === false || r.all) && sameConversation(r.key, key))); };
+/** WHAT ONE OF THIS TEAM IS TOLD OF ITS MATERIAL BY ITSELF, by any of the names it goes by (`keys`) → null: all of it | { off } | { only }. Asked at every turn of every member, so it reads these rows alone. Whoever leads is told all of it */
+function toldOf(raw, sessions, keys) {
+  const l = isObj(raw) && Array.isArray(raw.members) ? raw.members : [], is = (k) => keyOk(k) && keys.some((x) => x && sameConversation(k, x)), r = l.find((m) => isObj(m) && m.told !== undefined && is(m.key));
+  return !r || (is(raw.lead) && onList(sessions, raw.lead)) ? null : toldRow(r.told);
+}
+/** …chosen for one: `choice` = null, { off: true } or { only: [rows] } */
+function withTold(raw, key, choice, at = 0) {
+  const next = toldRow(choice), list = over(raw).members, had = Array.isArray(list) ? list.find((r) => isObj(r) && keyOk(r.key) && sameConversation(r.key, key)) : null; if (!keyOk(key) || JSON.stringify(toldRow(had && had.told)) === JSON.stringify(next)) return raw;
+  const led = had ? raw : withMember(raw, key, {}, at); return { ...over(led), members: led.members.map((r) => { if (!isObj(r) || !keyOk(r.key) || !sameConversation(r.key, key)) return r; const { told: _, ...rest } = r; return next ? { ...rest, told: next } : rest; }) };
+}
+/** …as facts, one a line, for the stamp of a save (src/list-stamp.js) */
+const toldFacts = (choice) => (!choice ? [] : choice.off ? [['off']] : [['only'], ...choice.only.map((k) => ['row', k])]);
 /** a new team's record: nobody leads it yet. `limits`: as limitsPlan answered them */
 const fresh = ({ limits = null, making = true } = {}) => ({ lead: null, ...(limits ? { limits } : {}), members: [], ...(making ? { making: true } : {}) });
 const over = (raw) => (isObj(raw) ? raw : {});
@@ -144,12 +157,12 @@ function manageWithout(list, out) {
   let moved = false; const next = list.flatMap((r) => { if (!isObj(r) || !Array.isArray(r.over) || !r.over.some((k) => k !== OWN && keyOk(k) && out(k))) return [r]; moved = true; const left = r.over.filter((k) => k === OWN || !keyOk(k) || !out(k)); return left.length ? [{ ...r, over: left }] : []; });
   return moved ? next : list;
 }
-/** who leads from now on, or nobody (null). What it was given before goes: whoever led and leads no more has what the next lead gives, not what stood there once. So does what was kept from it: the lead has all the team has. Nobody acts on whoever leads, so no row names it either: once it is a member again nobody has a right over it by a word of before */
+/** who leads from now on, or nobody (null). What it was given before goes: whoever led and leads no more has what the next lead gives, not what stood there once. So does what was kept from it, and a choice of what it is told: the lead has all the team has. Nobody acts on whoever leads, so no row names it either: once it is a member again nobody has a right over it by a word of before */
 function withLead(raw, key) {
   if ((over(raw).lead || null) === (key || null) && isObj(raw)) return raw;
   const mine = (f) => (r) => isObj(r) && keyOk(r[f]) && !!key && sameConversation(r[f], key), without = (list, f) => { const l = over(raw)[list]; return Array.isArray(l) && l.some(mine(f)) ? { [list]: l.filter((r) => !mine(f)(r)) } : {}; };
   const its = without('manage', 'to').manage || over(raw).manage, free = key && Array.isArray(its) ? manageWithout(its, (k) => sameConversation(k, key)) : its;
-  return { ...over(raw), lead: key || null, ...(free !== over(raw).manage ? { manage: free } : {}), ...without('notFor', 'key') };
+  const led = { ...over(raw), lead: key || null, ...(free !== over(raw).manage ? { manage: free } : {}), ...without('notFor', 'key') }; return key ? withTold(led, key, null) : led;
 }
 const withLimits = (raw, limits) => ({ ...over(raw), limits });
 /** the team is whole: its lead is there */
@@ -256,8 +269,8 @@ function followed(raw, from, to, owed = null) {
 function movedOn(raw, from, to, at = 0) {
   if (!isObj(raw) || !keyOk(from) || !keyOk(to) || from === to) return raw;
   const had = rows(raw.members, memberRow).find((r) => sameConversation(r.key, from)), here = raw.lead && sameConversation(raw.lead, from) ? raw.lead : had ? had.key : from;
-  const kept = Array.isArray(raw.notFor) ? raw.notFor.filter((r) => isObj(r) && keyOk(r.key) && sameConversation(r.key, here)) : [], { follows, ...rest } = raw, along = renamed(rest, here, to);   // (what it does not get is said of both: the old one, brought back, has no more than before)
-  const next = withMember(kept.length ? { ...along, notFor: [...along.notFor, ...kept] } : along, from, { for: had ? had.for : '', goneOn: to }, at), due = rows(follows, followRow).map((d) => (sameConversation(d.to, here) ? { ...d, to } : d)).filter((d) => !sameConversation(d.from, d.to));
+  const kept = Array.isArray(raw.notFor) ? raw.notFor.filter((r) => isObj(r) && keyOk(r.key) && sameConversation(r.key, here)) : [], { follows, ...rest } = raw, along = renamed(rest, here, to);   // (what it does not get, and what it is told, is said of both: the old one, brought back, has no more than before)
+  const next = withTold(withMember(kept.length ? { ...along, notFor: [...along.notFor, ...kept] } : along, from, { for: had ? had.for : '', goneOn: to }, at), from, had && had.told, at), due = rows(follows, followRow).map((d) => (sameConversation(d.to, here) ? { ...d, to } : d)).filter((d) => !sameConversation(d.from, d.to));
   return { ...(next.members.some((r) => isObj(r) && r.key === to && r.goneOn) ? withMember(next, to, { goneOn: null }) : next), follows: [...due, { from: here, to, owed: 'all', at }] };   // (one that had given its place away before has one again)
 }
 /** A CONVERSATION IS PUT AWAY WHILE ITS PROGRAM STILL RUNS: it stays on the list until that ends, and manages nobody from now on; what it had given goes with it */
@@ -327,4 +340,4 @@ const REFUSALS = Object.freeze({
   team_no_parent: '«{team}» is a team: nothing is put under it. Put the team into a Task Group instead',
 });
 
-module.exports = { MOST, ALONE, EFFORTS, ACCOUNTS, MODELS_BY, ACTS, TO_NOBODY, TO_GIVE, OWN, ROWS_MAX, WORDS_MAX, NAMED, REFUSALS, teamsOpen, NOTS_MAX, MANAGE_MAX, isTeam, read, thingsKept, mayShare, notsFull, withNot, withoutNot, manageRoom, passClash, withManage, withoutManage, withRights, rightsFacts, manageRow, agentRow, agentLimits, limitsOf, limitsPlan, limitsFacts, fresh, withLead, withLimits, whole, withFolder, withoutFolder, sawSettings, withSettings, withoutSettings, withMember, renamed, thingRenamed, sharesLeft, followed, movedOn, managesNoMore, takesPlace, kept, fromOutside, fromOld, hasOld, laid };
+module.exports = { MOST, ALONE, EFFORTS, ACCOUNTS, MODELS_BY, ACTS, TO_NOBODY, OWN, ROWS_MAX, WORDS_MAX, NAMED, REFUSALS, teamsOpen, NOTS_MAX, MANAGE_MAX, isTeam, read, toldRow, toldOf, withTold, toldFacts, thingsKept, mayShare, notsFull, withNot, withoutNot, manageRoom, passClash, withManage, withoutManage, withRights, rightsFacts, manageRow, agentRow, agentLimits, limitsOf, limitsPlan, limitsFacts, fresh, withLead, withLimits, whole, withFolder, withoutFolder, sawSettings, withSettings, withoutSettings, withMember, renamed, thingRenamed, sharesLeft, followed, movedOn, managesNoMore, takesPlace, kept, fromOutside, fromOld, hasOld, laid };

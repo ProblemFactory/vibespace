@@ -54,6 +54,7 @@ const { VIBESPACE_NOTICE_HEAD, stashKindOf, withoutNoticeHead } = require('./not
 // our own tags inside it by design) and is never re-judged here.
 const { toAgentText: agentText } = require('./peer-text.js');
 const { hooksLateStale } = require('./hooks-late.js'); // lane hooks-create: a late-hooks note queued for another process of the conversation is dropped unread (PURE)
+const MATERIAL = require('./team-material.js'); // PURE (row B-5418): what a member is told of its team's material by itself
 const SEEN = require('./seen-marks.js'); // PURE (B-86d3, lane hook-seen-marks): the hook injection's seen marks, persisted when an injection is SENT
 const { ANEW: TOLD_ANEW } = require('./team-told.js'); // row B-5418: the mark of a place in a team that was told and is forgotten
 const TC = require('./turn-carry.js'); // lane report-mark-on-ack: every hook-route mark moves when the turn CARRIED the answer (stage → the caller's confirm)
@@ -650,6 +651,10 @@ function claimOwedFirst(req, res, route, s, id) {
   });
   return true;
 }
+/** does this group tell that conversation anything by itself: its own switch, and in a team what was chosen for that member (row B-5418) */
+const toldOf = (g, ...keys) => g.injectContext !== false && !(typeof tasks.toldNothing === 'function' && tasks.toldNothing(g, ...keys));
+/** …and by which names it is asked at a window's start of its next conversation: a chat that was cleared has its place under the one before until the first word is said */
+const namesAtStart = (s, key) => [key, ...(Array.isArray(s._letGoThreads) ? s._letGoThreads.slice(-1).map((cid) => `claude:${cid}`) : [])];
 /** one group's signature for THIS turn → { sig, whole, stale }. A stale one (its read missed the bound) is marked on the session
  *  and the caller DEFERS the group whole — nothing told, no seen mark moved (a change is never «seen» before it was read);
  *  the next turn re-reads it and only a read that landed after the mark answers.
@@ -658,9 +663,12 @@ function claimOwedFirst(req, res, route, s, id) {
  *  from the first miss to the read that lands, and in memory alone, so a hub started again begins at none. A start and the first prompt, a second behind it, are two
  *  turns, and that is meant: nothing is lost by it, the list comes later either way */
 function turnSig(s, g) {
+  const chosen = typeof tasks.choiceMark === 'function' ? tasks.choiceMark(g) : '', f = turnSigOf(s, g), as = (sig) => (typeof sig !== 'string' || SEEN.isSigDigest(sig) ? sig : MATERIAL.marked(sig, chosen)); return { ...f, sig: as(f.sig), whole: as(f.whole) };   // (row B-5418: what a member of a team is told by itself was chosen for it: another choice is a change)
+}
+function turnSigOf(s, g) {
   const mark = s._sigStale && Object.prototype.hasOwnProperty.call(s._sigStale, g.id) ? s._sigStale[g.id] : null;
   const f = typeof tasks.signatureFact === 'function' ? tasks.signatureFact(g, { after: mark }) : { sig: tasks.contextSignature(g), stale: false };
-  const held = (s._ctxSig || {})[g.id], owes = (x, by) => (typeof tasks.keepOwed === 'function' ? tasks.keepOwed(g, held, x, by.answered) : x), all = (x) => (typeof tasks.oweShut === 'function' ? tasks.oweShut(g, x) : x);   // (what is owed of a path that was not read stays owed; one that gives no answer as its group is told whole owes too)
+  const held = MATERIAL.unmarked((s._ctxSig || {})[g.id]), owes = (x, by) => (typeof tasks.keepOwed === 'function' ? tasks.keepOwed(g, held, x, by.answered) : x), all = (x) => (typeof tasks.oweShut === 'function' ? tasks.oweShut(g, x) : x);   // (what is owed of a path that was not read stays owed; one that gives no answer as its group is told whole owes too)
   if (f.stale && mark != null) {
     const l = { ...tasks.lateFact(g, { after: mark, held, snap: (s._groupSnap || {})[g.id] }), waited: true };
     return l.late && SEEN.isSigDigest(held) ? { ...l, sig: held, whole: all(l.whole) } : { ...l, sig: owes(l.sig, l), whole: all(owes(l.whole, l)) };   // (a mark a restart gave back says nothing folder by folder: it stands until the whole read lands)
@@ -935,9 +943,10 @@ app.get('/api/agent/task-context', function taskContextRoute(req, res) { inTurn(
     // agents.contextInjection off (2.211.0) ⇒ no group content is injected at
     // all (falls through to the baseline tools intro) — the per-group
     // injectContext toggle stays the finer-grained instrument.
-    const injectGroups = ctxInjectionOn() ? groups.filter((g) => g.injectContext !== false) : []; // P6: per-group context toggle
+    const names = start ? namesAtStart(s, key) : [key], injectGroups = ctxInjectionOn() ? groups.filter((g) => toldOf(g, ...names)) : []; // P6: per-group context toggle
     if (readTurnSigs(req, res, taskContextRoute, s, injectGroups)) return;   // lane task-group-fanout: the Context read, off the loop
     if (!start && claimOwedFirst(req, res, taskContextRoute, s, id)) return;   // B-574d: the last wait: nothing is awaited between it and the answer
+    tasks.tellTo?.(...names);   // row B-5418: from here on a team's table is what this member is told of it
     // lane report-mark-on-ack: every mark this answer would move is STAGED and moves when the hook confirms it carried it
     const carry = openCarry(s, { owner: key, route: 'SessionStart', turn: 'session start', confirm: TC.confirmable(req), sent: TC.sentAt(req), store: carryOutstanding });
     // THE STORE HELD UNREAD (lane bl-windows): one line — the agent never runs as «in no group» in silence; FIRST, so every fit test
@@ -1102,9 +1111,10 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) { inT
     if (readMembership(req, res, promptContextRoute, s, id)) return;   // B-55dc: who is a member FIRST (the deciding door), then again
     // lane task-group-fanout: the Context read FIRST (off the loop, bounded) — the route is entered again once it settled,
     // and nothing above this line consumed anything
-    if (readTurnSigs(req, res, promptContextRoute, s, !waitingOnly && ctxInjectionOn() ? tasks.groupsForSession({ sessionKey: key, cwd: s.cwd, hostId: s.host || null, initialGroupId: s._initialGroupId, initialGroupIds: s._initialGroupIds }).filter((g) => g.injectContext !== false) : [])) return;
+    if (readTurnSigs(req, res, promptContextRoute, s, !waitingOnly && ctxInjectionOn() ? tasks.groupsForSession({ sessionKey: key, cwd: s.cwd, hostId: s.host || null, initialGroupId: s._initialGroupId, initialGroupIds: s._initialGroupIds }).filter((g) => toldOf(g, key)) : [])) return;
     if (readGroupLogs(req, res, promptContextRoute)) return;
     if (claimOwedFirst(req, res, promptContextRoute, s, id)) return;   // B-574d: the last wait: nothing is awaited between it and the answer
+    tasks.tellTo?.(key);   // row B-5418: from here on a team's table is what this member is told of it
     // lane report-mark-on-ack: every mark this answer would move is STAGED (carry.stage) and moves when the caller confirms the
     // turn carried it (TC.CONFIRM_ROUTE) — a previous answer never confirmed is dropped here, said in the journal, and composed again
     const carry = openCarry(s, { owner: key, route: waitingOnly ? 'PeerTurn' : 'UserPromptSubmit', turn: turnIsUserInitiated(s) ? 'person' : 'machine', confirm: TC.confirmable(req), sent: TC.sentAt(req), store: carryOutstanding });
@@ -1128,7 +1138,7 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) { inT
     const groups = tasks.groupsForSession({ sessionKey: key, cwd: s.cwd, hostId: s.host || null, initialGroupId: s._initialGroupId, initialGroupIds: s._initialGroupIds });
     if (firstOfNext.has(req)) { const w = notCarriedWords(s, groups); if (w) parts.push(w); }   // row B-0848
     // agents.contextInjection off ⇒ no group payloads/diffs (see task-context)
-    const injectGroups = !waitingOnly && ctxInjectionOn() ? groups.filter((g) => g.injectContext !== false) : []; // P6: per-group context toggle (B-ea39: none for a peer ask — no delta, no mark, no backlog nudge)
+    const injectGroups = !waitingOnly && ctxInjectionOn() ? groups.filter((g) => toldOf(g, key)) : []; // P6: per-group context toggle (B-ea39: none for a peer ask — no delta, no mark, no backlog nudge)
     // ── THE ROOM (channel-jump verify r7, 2026-09-27) ──
     // Every producer below rides only when it FITS WHOLE under the cap beside what is already committed, or it WAITS
     // for the next prompt — and a producer that waits CONSUMES NOTHING. r5 taught the drains, r6 counted the tail

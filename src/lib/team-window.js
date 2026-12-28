@@ -16,6 +16,7 @@ import { limitsEditor, mostWords } from './team-limits.js';
 import { cannotLead, teamNo, uiName } from './team-words.js';
 import { usesOf } from './team-uses.js';
 import { askRights, managesSome, rightChips, speaksFirst } from './team-managing.js';
+import { askTold, toldWords } from './team-telling.js';
 import { chartOf } from './team-chart-view.js';
 import { teamFeed } from './team-feed.js';
 import { roomBy, roomsOf } from './team-rooms.js';
@@ -110,13 +111,14 @@ export function openTeam(app, id, { syncId, tab } = {}) {
   const called = (key) => nameOf(app, facts.members.find((m) => sameConversation(m.key, key)) || { key });
   const byName = (m) => `<button type="button" class="team-w-name" data-act="open">${escHtml(nameOf(app, m))}</button>`;
   /** the presses of one that does not lead: what its card does, and what is done to it here alone */
-  const doesTo = (m) => { const s = rowOf(sidebar, m.key), away = !!s && sidebar.isArchived(s); return `${s && !away ? (m.runs ? press('stop', t('Stop')) : press('resume', t('Resume'))) : ''}${s || !m.runs ? press('archive', away ? t('Unarchive') : t('Archive')) : ''}${m.runs && !away ? press('lead', facts.lead ? t('Let it lead…') : t('Let it lead')) : ''}${away ? '' : press('rights', t('Change its rights…'))}`; };
+  const doesTo = (m) => { const s = rowOf(sidebar, m.key), away = !!s && sidebar.isArchived(s); return `${s && !away ? (m.runs ? press('stop', t('Stop')) : press('resume', t('Resume'))) : ''}${s || !m.runs ? press('archive', away ? t('Unarchive') : t('Archive')) : ''}${m.runs && !away ? press('lead', facts.lead ? t('Let it lead…') : t('Let it lead')) : ''}${away ? '' : press('rights', t('Change its rights…')) + press('told', t('What it is told…'))}`; };
   /** what is to be said of one, under its line and beside its card */
   const saysOf = (m) => {
     const says = []; if (m.lead) return '';
     if (m.more) says.push(`<div class="team-w-says">${m.more === 'unknown' ? escHtml(t('In which permission mode it runs is not known here, so it may do more without asking you than its lead.')) : `${escHtml(t('It may do more without asking you than its lead, until its next start.'))} ${press('restart', t('Restart now'))}`}</div>`);
     if (m.picked) says.push(`<div class="team-w-says">${escHtml(t('You picked its permission mode by hand, and that stands, whatever its lead may do.'))}</div>`);
     if (m.asks) says.push(`<div class="team-w-says">${escHtml(t('It asks you before each step: the mode of its lead is not one its agent has. A mode you pick for it in its chat stands.'))}</div>`);
+    if (toldWords(m.told)) says.push(`<div class="team-w-says">${escHtml(toldWords(m.told))}</div>`);
     if (m.goneOn) says.push(`<div class="team-w-says">${escHtml(t('Its window was cleared and goes on as another conversation of this team.'))}</div>`);
     return says.join('');
   };
@@ -213,8 +215,9 @@ export function openTeam(app, id, { syncId, tab } = {}) {
     const holds = el.closest('[data-key]'), key = holds && holds.dataset.key;
     if (name === 'back') { const r = await ask(id, '/folders', { folder: holds.dataset.folder, ...(holds.dataset.agent ? { agent: holds.dataset.agent } : {}) }, 'DELETE'); if (!r || !r.ok) showToast(teamNo(r), { type: 'error' }); return read(); }
     if (name.startsWith('c-')) return chart.act(name, el); if (name === 'uses' || name.startsWith('use-')) return uses.act(name, el); if (name === 'talk') return app.openTeamTalk(id, { room: key.slice(key.indexOf(':') + 1) });
-    if (['swap', 'lead', 'rights'].includes(name) && task()?.archived) return void showToast(teamNo({ code: 'team_away' }), { type: 'error' });
+    if (['swap', 'lead', 'rights', 'told'].includes(name) && task()?.archived) return void showToast(teamNo({ code: 'team_away' }), { type: 'error' });
     if (name === 'rights') { const m = facts.members.find((x) => x.key === key); return m && !m.lead ? askRights({ teamId: id, member: m, name: nameOf(app, m), others: facts.members.filter((x) => !x.lead && x !== m).map((x) => ({ key: x.key, name: nameOf(app, x) })), nameOf: called, moved: read }) : undefined; }
+    if (name === 'told') { const m = facts.members.find((x) => x.key === key); return m && !m.lead ? askTold({ teamId: id, member: key, name: nameOf(app, m), moved: read }) : undefined; }
     if (name === 'resend') return sheet?.resend(el.closest('[data-of]').dataset.of);
     if (name === 'swap') return once(() => askLead(app, facts)); if (name === 'lead') return once(() => (facts.lead ? askLead(app, facts, key) : setLead(app, facts, key)));
     const s = key && rowOf(sidebar, key); if (!s && key && name === 'archive') return void sidebar.toggleArchive(key);   // (it ended before its first turn, so its program kept no record and no list has it: it is archived by its name)

@@ -20,6 +20,7 @@ const TR = require('../team-record.js');
 const STAMP = require('../list-stamp.js');
 const GIVES = require('./team-gives.js');
 const MANAGE = require('./team-manage.js');
+const TELLS = require('./team-tells.js');
 const CHART = require('./team-chart.js');
 const RIGHTS = require('../team-rights.js');
 const { sameConversation } = require('../task-membership.js');
@@ -157,10 +158,10 @@ function create({ shares = {}, tasks, sessions, keyOf, copyWaits = () => false, 
 
   // ── SETTING ONE THAT STANDS ──
   const stampOf = (team) => STAMP.stampOf(TR.limitsFacts(team.limits));
-  /** a team's own page: what no list of conversations or groups tells it. `stamp`: of the limits as they stand, handed back with the next save of them; `more`: that member does more unasked than its lead may, until its next start ('unknown': its mode is not known here, so it may); `picked`: the person picked its mode by hand, and that stands; `terminal`: it runs in one; `accounts`: what kind the settings give, a program; `asks`: it asks before each step, for its lead's own check is not its program's */
+  /** a team's own page: what no list of conversations or groups tells it. `stamp`: of the limits as they stand, handed back with the next save of them; `more`: that member does more unasked than its lead may, until its next start ('unknown': its mode is not known here, so it may); `picked`: the person picked its mode by hand, and that stands; `terminal`: it runs in one; `accounts`: what kind the settings give, a program; `asks`: it asks before each step, for its lead's own check is not its program's; `told`: of the team's material it is told nothing by itself ('none'), or some rows ('some') */
   async function state(id) {
     if (!teamIn('a team', id).ok) return teamIn('a team', id); const [more, asks, accounts] = await Promise.all([wider(id), beside(id), paidBy()]), h = teamIn('a team', id); if (!h.ok) return h; const { raw, team } = h, here = Array.isArray(raw.sessions) ? raw.sessions : [], byHand = picked(id);
-    const S = RIGHTS.standing(team, here), members = here.map((key) => { const m = team.members.find((r) => sameConversation(r.key, key)) || {}, hit = liveOf(key), wide = more.find((x) => x.key === key); return { key, name: (hit && hit.s.name) || nameOf(key) || null, lead: key === team.lead, runs: !!hit, ...(m.for ? { for: m.for } : {}), ...(m.by ? { by: m.by } : {}), ...(m.goneOn ? { goneOn: m.goneOn } : {}), ...(wide ? { more: wide.unknown ? 'unknown' : true } : {}), ...(byHand.includes(key) ? { picked: true } : {}), ...(hit && hit.s.mode === 'terminal' ? { terminal: true } : {}), ...(asks.includes(key) ? { asks: true } : {}), ...(key === team.lead ? {} : { rights: managing.rowsFor(S, key) }) }; });
+    const S = RIGHTS.standing(team, here), members = here.map((key) => { const m = team.members.find((r) => sameConversation(r.key, key)) || {}, hit = liveOf(key), wide = more.find((x) => x.key === key); return { key, name: (hit && hit.s.name) || nameOf(key) || null, lead: key === team.lead, runs: !!hit, ...(m.for ? { for: m.for } : {}), ...(m.by ? { by: m.by } : {}), ...(m.goneOn ? { goneOn: m.goneOn } : {}), ...(wide ? { more: wide.unknown ? 'unknown' : true } : {}), ...(byHand.includes(key) ? { picked: true } : {}), ...(hit && hit.s.mode === 'terminal' ? { terminal: true } : {}), ...(asks.includes(key) ? { asks: true } : {}), ...(TR.toldOf(raw.led, here, [key]) ? { told: TR.toldOf(raw.led, here, [key]).off ? 'none' : 'some' } : {}), ...(key === team.lead ? {} : { rights: managing.rowsFor(S, key) }) }; });
     return { ok: true, team: { id, title: raw.title, archived: !!raw.archived, ...(team.making ? { making: true } : {}), lead: team.lead, limits: team.limits, stamp: stampOf(team), folders: team.folders, seen: team.seen.map(({ agent, folder, at }) => ({ agent, folder, at })), taken: TR.takesPlace(raw.led, here, (k) => !!liveOf(k)).length, accounts, members } };
   }
   /** `base`: the stamp of the limits the page read. Nobody who is there goes by it: it holds for what comes next */
@@ -195,9 +196,12 @@ function create({ shares = {}, tasks, sessions, keyOf, copyWaits = () => false, 
   const place = (act, { stands = false } = {}) => ({ team: id, me = null }) => { const h = teamIn(act, id); if (!h.ok) return h; if (stands && h.raw.archived) return no('team_away', 'that team is put away: bring it back first'); const here = Array.isArray(h.raw.sessions) ? h.raw.sessions : []; return { ok: true, tk: h.tk, T: id, raw: h.raw, team: h.team, here, me: me === null ? null : here.find((k) => sameConversation(k, me)) || null }; };
   const memberOf = (w, key) => { const k = w.here.find((x) => sameConversation(x, String(key || ''))); return k ? { ok: true, key: k } : no('no_member', 'that conversation is not in this team'); };
   const nameNow = (key) => { const hit = liveOf(key); return (hit && hit.s.name) || nameOf(key) || null; };
-  const called = (key) => nameNow(key) || key, own = GIVES.create({ ...shares, person: true, log, called, where: place('what a member of a team may use'), memberOf }), managing = MANAGE.create({ person: true, called, where: place('who may do what in a team', { stands: true }), memberOf, now, log }), drawn = CHART.create({ where: place('the chart of a team'), talk, now, log });
+  const called = (key) => nameNow(key) || key, own = GIVES.create({ ...shares, person: true, log, called, where: place('what a member of a team may use'), memberOf }), managing = MANAGE.create({ person: true, called, where: place('who may do what in a team', { stands: true }), memberOf, now, log }), telling = TELLS.create({ called, where: place('what a member is told by itself', { stands: true }), memberOf, now, log }), drawn = CHART.create({ where: place('the chart of a team'), talk, now, log });
   /** `rights`: all that one has from the lead's place from now on, over the stamp the page read (`base`) */
   const setRights = async (id, { member, rights, base } = {}) => { if (typeof member !== 'string' || !member) return no('bad_args', 'say which member'); const r = managing.save({ member, rights, base }, { team: id }); return r.ok ? { ...r, ...(await landed(tasks())) } : r; };
+  /** what one is told of the team's material by itself, with the rows to pick from; and saved, over the stamp the page read (`base`) */
+  const told = (id, { member } = {}) => telling.look({ member }, { team: id });
+  const setTold = async (id, { member, choice, base } = {}) => { if (typeof member !== 'string' || !member || choice === undefined) return no('bad_args', 'say which member, and what it is told'); const r = telling.save({ member, choice, base }, { team: id }); return r.ok ? { ...r, ...(await landed(tasks())) } : r; };
   /** what the member `by` gave it of the right `act` goes */
   const cutRight = async (id, { member, act, by } = {}) => { if ([member, act, by].some((v) => typeof v !== 'string' || !v)) return no('bad_args', 'say which member, which right, and who gave it'); const r = managing.take({ member, what: `manage:${act}`, by }, { team: id }); return r.ok ? { ...r, ...(await landed(tasks())) } : r; };
   /** all that one of the team may use, and by whom; what is kept from it, and by whom (`key` null: whoever leads, or the person); what it lets others use */
@@ -218,7 +222,7 @@ function create({ shares = {}, tasks, sessions, keyOf, copyWaits = () => false, 
   /** a row of the grants changed (grants-store onChange): where the person took somebody off it, what hung on that one goes too, and the pages are told who has it no more (src/server/team-gives.js below) */
   const listChanged = own.below(({ lost, unsure, stays, things }) => { const called = ([team, k]) => { const at = keyIn(tasks(), team, k); return nameNow(at) || at; }; notice(takenToo(lost.map(called), unsure, stays.map(called), typeof shares.named === 'function' ? things.map((x) => shares.named(x)).filter(Boolean) : [])); });
 
-  return { make, mayStart, begins, drop, clear, leaders, state, limits, lead, takeBack, uses, setUse, places, cutPlace, ways, listChanged, setRights, cutRight, chart: drawn.chart };
+  return { make, mayStart, begins, drop, clear, leaders, state, limits, lead, takeBack, uses, setUse, places, cutPlace, ways, listChanged, setRights, cutRight, told, setTold, chart: drawn.chart };
 }
 
 module.exports = { create, takenToo, CANNOT_LEAD, MAKING_MS };

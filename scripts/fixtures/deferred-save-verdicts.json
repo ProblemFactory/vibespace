@@ -559,7 +559,7 @@
   "key": "task-groups · src/task-groups.js · TaskGroupManager.writeLed · _save()",
   "verdict": "waits",
   "why": "what a team says of a member: the act answers once it is on disk, or says that it is not yet",
-  "at": "src/server/team-acts.js:const landed = mode || words ? await w.tk.persisted() : true",
+  "at": "src/server/team-acts.js:const landed = mode || words || material ? await w.tk.persisted() : true",
   "branch": "src/server/team-acts.js:...(landed ? {} : { notOnDisk: true })",
   "stops": "the plain answer: it says that this is not on disk yet"
  },

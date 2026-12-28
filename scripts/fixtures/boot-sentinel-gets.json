@@ -326,6 +326,7 @@
   "/api/tasks/:id/rights",
   "/api/teams/:id",
   "/api/teams/:id/chart",
+  "/api/teams/:id/told",
   "/api/teams/:id/uses",
   "/api/teams/leaders",
   "/api/teams/places",

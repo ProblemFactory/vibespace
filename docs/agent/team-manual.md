@@ -12,6 +12,7 @@ vibespace-team show [<member>] [--json]
 vibespace-team open "<name>" --for "<one line>" [--say "<its first task>" | --say-file <path>]
       [--cwd <full path>] [--agent <program>] [--model <model>] [--effort <level>] [--mode <permission mode>] [--account <id>]
 vibespace-team set <member> [--for "…"] [--name "…"] [--model …] [--effort …] [--mode …]
+vibespace-team set <member> --context all | none | <row>[,<row>…]
 vibespace-team stop <member> [--turn] [--force]
 vibespace-team resume <member>
 vibespace-team archive <member> [--force]
@@ -102,6 +103,7 @@ vibespace-team take "Web page" manage:end --over "Prices"
 | `end` | `stop`, `resume` and `archive` | yes |
 | `set` | `set` the model, the effort and the mode | yes |
 | `words` | `set` the name and what it is for | yes |
+| `context` | `set --context`: which of the team's material the member is told automatically | yes |
 | `give` | keep a thing from a member with `--not`, stop its sharing, take back what other members let it use or do | yes |
 | `counts` | see in `show` who wrote to whom | yes |
 | `report` | speak first to the person | nobody |
@@ -250,6 +252,26 @@ Where a part of what you asked for failed, the answer names what was done before
 A mode counts once the member's program says that it runs in it. "Which its program has not taken yet" beside it: look with `show`
 before you rely on it. `mode_not_taken`: it runs as before. `mode_at_start`: its program takes that one only as it starts. For
 both: `stop` it, `set` the mode, `resume` it.
+
+## What a member is told automatically
+
+Every member is told the team's material at its start, and what changes in it at its turns: what the team is about, its Context
+table with all that comes from the groups above, its log. Where that is more than a member needs, choose for it:
+
+```
+vibespace-team set "Prices" --context "/srv/shop/prices","notes.md"
+vibespace-team set "Pictures" --context none
+vibespace-team set "Pictures" --context all
+```
+
+- `show` prints the rows of the table for whoever may choose, and beside each member what it is told where that is not all of it.
+  A row is named by its path as it stands there, or by its last name where only one has that.
+- With rows named, what the team is about and its log come along. **A row that is added later is not told to that member**: name it too.
+- With `none` it hears nothing of the material unless it asks. It still gets messages, and is told its place and who leads.
+- This says what a member is told, not what it may read: `vibespace-task show --full` gives it all of the table when it asks. What it
+  must not have is no matter for this: keep that out of the table.
+- It counts from the member's next turn on. The person can choose the same on the team's page, and the later word stands. The lead is told everything.
+- `no_such_row` names the rows there are, `row_unclear` the ones that word could mean.
 
 ## When something is not known
 

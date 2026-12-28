@@ -319,6 +319,7 @@ export const EXCUSES = {
   'dialog:connection-sign-in': 'needs a declared connection and its live sign-in (row B-2565 U2) — the seeded hub declares none (its switch is off by default); opened by the For-you card\'s door',
   'dialog:connection-who-dialog': 'needs a declared connection (row B-2565 U4) — the seeded hub declares none (its switch is off by default); opened by «Choose…» on its row of the Connections dialog',
   'dialog:connection-form-dialog': 'needs the Connections switch on (row B-2565 U4) — the seeded hub has it off by default; opened by «Declare a connection…» or «Edit…» in the Connections dialog',
+  'dialog:team-told': 'needs a team with a member and a Context table (row B-5418) — the seeded hub has none; drawn and measured on a phone by test-team-page-chrome',
   'dialog:browser-env-dialog': 'needs an agent-browser profile record — the seeded hub has none (the keeper is never started)',   // B-9584 U3: «Environment…»
   'dialog:static:dialog-fork': 'needs a conversation to fork (the page\'s own fork dialog)',
   'dialog:static:dialog-grid': 'no phone door: the desk\'s «add a grid» (src/phone-doors.js PHONE_TWINS btn-add-grid: none)',
