@@ -631,6 +631,7 @@ const ERROR_BY_MESSAGE_PIN = Object.freeze([
   Object.freeze([1795, '2026-12-24, int361, the train 2.369.458 (主开发 r14912 (3) (b) / r17488): laid at its land tip e98986f86, the census s own line — 1795 lines in 243 files (run e98986f86-20261224234855-box)']),
   Object.freeze([1791, '2026-12-26, int361, the train 2.369.461 (主开发 r14912 (3) (b) / r18041): laid at its land tip 14c4a002e, the census s own line — 1791 lines in 243 files (run 14c4a002e-20261226171521-box)']),
   Object.freeze([1789, '2026-12-27, int361, the train 2.369.462 (主开发 r14912 (3) (b) / r18425): laid at its land tip 890b63fdc, the census s own line — 1789 lines in 243 files (run 890b63fdc-20261227155834-box)']),
+  Object.freeze([1776, '2026-12-28, int361, the train 2.369.464 (主开发 r14912 (3) (b) / r18998): laid at its land tip e1184e29c, the census s own line — 1776 lines in 243 files (run e1184e29c-20261228213313-box)']),
 ]);
 /** measured { file: lines } against the rows { file: ceiling } and the pin → the RED items, each by name */
 function errTableFindings(measured, rows, pin = ERROR_BY_MESSAGE_PIN) {
