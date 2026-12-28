@@ -1,5 +1,5 @@
 // THE HUB's WINDOW DOOR OVER MADE-UP CONVERSATIONS (lane lg-vault-file; 主开发 r18345), in-process: the product's own src/ws-handler.js, or a red copy of it, over the conversations of ./floor-hub.mjs, its session store and its routes'
-// readers. No server, no socket: a page is an object that keeps the frames it is sent. scripts/test-short-load.mjs (the attach) and scripts/test-rows-above.mjs (a press) stand on it.
+// readers. No server, no socket: a page is an object that keeps the frames it is sent. scripts/test-short-load.mjs (the attach) and scripts/test-rows-above-coming.mjs (a press) stand on it.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
