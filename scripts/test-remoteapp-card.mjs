@@ -305,12 +305,12 @@ async function typedFirst(pg, fn, { user, domain, pw }) {
 }
 /** A new password alone, saved before the saved sign-in was read: what is sent, and what the store holds then. */
 async function passwordAlone(pg, fn, pw) {
-  await pg.ev(`(() => { ${CARD}?.closest('.dialog')?.querySelector('.dialog-close').click(); return !${CARD}; })()`);   // the card before it: its own close, or the open below raises it and reads nothing
-  holdSetup = []; await pg.ev(`window.${fn}(${JSON.stringify(ROW)})`); await until(() => holdSetup.length || null);
+  const closed = await pg.ev(`(() => { ${CARD}.querySelector('.dialog-close').click(); return !${CARD}; })()`);   // the card before it: its own close, or the open below raises it and reads nothing
+  holdSetup = []; await pg.ev(`window.${fn}(${JSON.stringify(ROW)})`); const reads = !!(await until(() => holdSetup.length || null)), empty = await pg.ev(`['user', 'domain', 'password'].every((n) => ${CARD}.querySelector('input[name="' + n + '"]').value === '')`);
   await pg.ev(`${CARD}.querySelector('input[name="password"]').focus()`); await pg.cdp('Input.insertText', { text: pw });
   const was = saves.length; await pg.ev(`${CARD}.querySelector('.ra-save').click()`); await until(() => saves.length > was || null); await pg.waitFor(`!${CARD}.querySelector('.ra-save').disabled`);
   for (const n of holdSetup.splice(0)) n(); holdSetup = null; const v = store.resolveMachine('remoteapp', HOST).values;
-  return { sent: saves[saves.length - 1], user: v.user || '', domain: v.domain || '', password: v.password === pw };
+  return { formed: closed === true && reads && empty === true, sent: saves[saves.length - 1], user: v.user || '', domain: v.domain || '', password: v.password === pw };
 }
 console.log('§7 typed before the saved sign-in was read');
 {
@@ -321,14 +321,14 @@ console.log('§7 typed before the saved sign-in was read');
   ok(gateOf(r.sent1.includes('password')) && JSON.stringify(r.refused) === JSON.stringify(typed) && verdictOf(r.sent2.includes('password')), 'a refused Save keeps all three, and the next press sends the password again', say);
   ok(r.kept.user === 'other' && r.kept.domain === 'LAB' && r.kept.password === PW2 && r.end.user === 'other' && r.end.domain === 'LAB' && (await q.ev(`${CARD}.querySelector('input[name="password"]').value`)) === '', 'saved: the store holds what was typed, and the password has left the page', say);
   const alone = await passwordAlone(q, '__openCard', PW4);
-  ok(JSON.stringify(alone.sent) === JSON.stringify(['host', 'password']) && alone.user === 'other' && alone.domain === 'LAB' && gateOf(alone.password), 'a new password saved before the saved name was read: the password alone goes out, the name and the domain stay', alone);
+  ok(gateOf(alone.formed) && JSON.stringify(alone.sent) === JSON.stringify(['host', 'password']) && alone.user === 'other' && alone.domain === 'LAB' && gateOf(alone.password), 'a new password saved before the saved name was read: the password alone goes out, the name and the domain stay', alone);
   q.close();
   const o = await page(1100, 1000, 'zh', { mut: true });
   const w = await typedFirst(o, '__openCardMut', { user: 'third', domain: 'ELSE', pw: PW3 });
   ok(w.before.user === 'third' && w.before.password === true && w.after.user === 'other' && w.after.domain === 'LAB' && w.after.password === false && w.sent1.includes('password') && w.refused.password === false && !w.sent2.includes('password') && w.kept.password === PW4,
     'RED, the release\'s form: the answer writes over all three; the password typed again is gone with the refused Save, the next press sends none and says «saved», the old one stays', { ...w, kept: { user: w.kept.user, password: w.kept.password === PW4 ? 'the old one' : 'another' } });
   const gone = await passwordAlone(o, '__openCardMut', PW3);
-  ok(JSON.stringify(gone.sent) === JSON.stringify(['domain', 'host', 'password', 'user']) && gone.user === '' && gone.domain === '', 'RED, the release\'s form: the same press sends both boxes empty and the saved name is gone', gone);
+  ok(gateOf(gone.formed) && JSON.stringify(gone.sent) === JSON.stringify(['domain', 'host', 'password', 'user']) && gone.user === '' && gone.domain === '', 'RED, the release\'s form: the same press sends both boxes empty and the saved name is gone', gone);
   o.close();
 }
 
