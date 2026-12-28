@@ -3116,7 +3116,11 @@ function putBackWallWindows(key, wb) {
  *  this ever needs a belt, it belongs on noteTurnEnd — one bound, both pins. */
 /** DID IT STAND ON NO ACCOUNT AT THAT MOMENT, by the slot record's own word (`unplaced`; 主开发 r18765 / r18768)? A row that names no account it came from is not that word: a process that holds its sign-in is
  *  noted without one, a device's word may name an account nobody knows here, a default is set for the first time. Asked where the first thing behind the request is such a row */
-const stoodOnNobody = (poolId, sid, at) => { const was = slotTransitions.slotAt(sid || null, at, { poolId }); return !!(was && was.unplaced); };
+function stoodOnNobody(poolId, sid, at) {
+  let was = null;
+  try { was = slotTransitions.slotAt(sid || null, at, { poolId }); } catch (e) { if (isLedgerHeld(e)) return true; throw e; }   // HELD: nobody can say where it stood: no account is named for it
+  return !!(was && was.unplaced);
+}
 /** THE ACCOUNT A READING'S REQUEST WENT OUT ON (lane readings-attribution-2 P1, 主开发 2026-11-15 law 1: «a reading lands only on
  *  the account that the request which produced it was billed to»). MEASURED (P0, scripts/fixtures/claude-cred-read-midturn-
  *  2.1.322.json): a running claude 2.1.322 / 2.1.321 spends a re-pointed credential on its NEXT REQUEST — inside a turn too;
