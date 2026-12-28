@@ -196,17 +196,20 @@ try {
 
   console.log('⑥ the log survives a remount');
   const logOf = (g, id) => fs.readFileSync(path.join(g._logDir, id + '.log'), 'utf8');
-  const say = (g, id, line) => { const fd = g._openMountLog(id); fs.writeSync(fd, line + '\n'); fs.closeSync(fd); };
-  say(mgr, 'od', 'CRITICAL: daemon 1 last words'); say(mgr, 'od', 'NOTICE: daemon 2 up');
+  // the log as a start opens it: the path the manager judged, its marker and its bound (src/mounts.js _mountInner), opened by src/server/child-starter.js
+  const CS_REL = 'src/server/child-starter.js', CSM = require(path.join(REPO, CS_REL));
+  const say = async (g, id, line, M = CSM) => { const h = await M.openStartLog({ log: g._mountLogFile(id), mark: `${MountManager.LOG_MARK} ${new Date().toISOString()}`, rotateAt: A.LOG_ROTATE_BYTES }, 20000); await h.write(line + '\n'); await h.close(); };
+  await say(mgr, 'od', 'CRITICAL: daemon 1 last words'); await say(mgr, 'od', 'NOTICE: daemon 2 up');
   ok(verdictOfGuard(/daemon 1 last words[\s\S]*daemon 2 up/.test(logOf(mgr, 'od'))), '⑥ the previous daemon\'s last line is still in the log after a remount');
-  ok(mgr.tailMountLog('od', 2, { current: true }).join('|') === 'NOTICE: daemon 2 up', '⑥ tail {current}: the newest daemon\'s lines only (the start verdict reads this)', mgr.tailMountLog('od', 2, { current: true }).join('|'));
-  ok(gateOf(mgr.tailMountLog('od', 3).some((l) => l.includes('daemon 1 last words'))) && verdictOfGuard(mgr.tailMountLog('od', 3).some((l) => l.startsWith(MountManager.LOG_MARK))), '⑥ tail: the dead daemon\'s last words + the spawn marker');
+  const cur = await mgr.tailMountLog('od', 2, { current: true }), three = await mgr.tailMountLog('od', 3);
+  ok(cur.join('|') === 'NOTICE: daemon 2 up', '⑥ tail {current}: the newest daemon\'s lines only (the start verdict reads this)', cur.join('|'));
+  ok(gateOf(three.some((l) => l.includes('daemon 1 last words'))) && verdictOfGuard(three.some((l) => l.startsWith(MountManager.LOG_MARK))), '⑥ tail: the dead daemon\'s last words + the spawn marker');
   fs.appendFileSync(path.join(mgr._logDir, 'od.log'), ('x'.repeat(99) + '\n').repeat(11000));
-  const t0 = mgr.tailMountLog('od', 4);
+  const t0 = await mgr.tailMountLog('od', 4);
   ok(t0.length === 4 && verdictOfGuard(t0.every((l) => l === 'x'.repeat(99))), '⑥ the tail is a bounded read of a 1 MB log');
-  say(mgr, 'od', 'NOTICE: daemon 3 up');
+  await say(mgr, 'od', 'NOTICE: daemon 3 up');
   ok(fs.statSync(path.join(mgr._logDir, 'od.log.1')).size > A.LOG_ROTATE_BYTES && gateOf(/daemon 1 last words/.test(fs.readFileSync(path.join(mgr._logDir, 'od.log.1'), 'utf8'))) && logOf(mgr, 'od').split('\n').length === 3, '⑥ past 1 MB the log rotates to <id>.log.1 before the spawn (nothing of it lost)');
-  ok(mgr.tailMountLog('nope', 5).length === 0, '⑥ no log ⇒ []');
+  ok((await mgr.tailMountLog('nope', 5)).length === 0, '⑥ no log ⇒ []');
 
   console.log('⑦ _rcStats over a fake rclone');
   const FAKE = path.join(D, 'rclone');
@@ -249,14 +252,14 @@ try {
   ok(gateOf(Tno.onedrive) && Tno.onedrive[2] === null && JSON.stringify(Tno.onedrive) !== JSON.stringify(WANT.onedrive), '⑧ NEGATIVE CONTROL: the onedrive row without its cap (a copy) ⇒ its argv lacks --tpslimit — the table is red', JSON.stringify(Tno.onedrive));
   const mSrc = fs.readFileSync(path.join(REPO, 'src/mounts.js'), 'utf8');
   const EFF = 'const conn = this._connOf(m), row = rowFor(this, m);';
-  const OPEN = "const fd = fs.openSync(f, 'a');";
-  ok(mSrc.split(EFF).length === 2 && mSrc.split(OPEN).length === 2, '⑧ control anchors: the effective-row line and the append open exist once');
+  const cSrc = fs.readFileSync(path.join(REPO, CS_REL), 'utf8'), OPEN = "const h = await fs.promises.open(file, 'a');";
+  ok(mSrc.split(EFF).length === 2 && cSrc.split(OPEN).length === 2, '⑧ control anchors: the effective-row line and the append open exist once');
   const childMut = makeMgr(require(MC.write('src/mounts.js', editAnchor(mSrc, EFF, 'const conn = this._connOf(m), row = rowOf(m);', "src/mounts.js"), 'child')).MountManager, 'mutc',
     [{ id: 'gd', name: 'gd', type: 'drive' }, { id: 'gdc', name: 'gdc', parentId: 'gd' }]);
   const gm = argvOf(childMut, 'gdc');
   ok(gateOf(gm.includes(S3F)) && cell(gm, '--dir-cache-time') === '30s', '⑧ NEGATIVE CONTROL: a child built from rowOf(child) gets the s3 flag and the s3 row\'s 30 s (red)', JSON.stringify(gm));
-  const logMut = makeMgr(require(MC.write('src/mounts.js', editAnchor(mSrc, OPEN, "const fd = fs.openSync(f, 'w');", "src/mounts.js"), 'w')).MountManager, 'mutw', []);
-  say(logMut, 'L', 'daemon 1 last words'); say(logMut, 'L', 'daemon 2 up');
+  const logMut = makeMgr(MountManager, 'mutw', []), CSW = require(MC.write(CS_REL, editAnchor(cSrc, OPEN, "const h = await fs.promises.open(file, 'w');", CS_REL), 'w'));
+  await say(logMut, 'L', 'daemon 1 last words', CSW); await say(logMut, 'L', 'daemon 2 up', CSW);
   ok(!/daemon 1 last words/.test(logOf(logMut, 'L')), '⑧ NEGATIVE CONTROL: the log opened \'w\' again ⇒ the dead daemon\'s last words are gone (red)');
 
   // ⑨ lane vfs-cache-local: the builder takes the RECORD's cacheDir (m.cacheDir, placed at a remount) — the legacy

@@ -91,6 +91,7 @@ export const ROWS = [
   ['src/harnesses/claude.js', 'kill -0 "$pid" 2>/dev/null || continue', 'probe', 'lock liveness in the sweep', 'nothing'],
   ['src/harnesses/codex.js', 'kill -TERM "$1" 2>/dev/null && echo "SWEPT:$1"', 'scan', 'vs_sid_of "\\$1"', 'a transcript writer (fd scan + its thread id, same pass)', 3],
   ['src/agentd/worker-pool.js', "process.kill(process.pid, 'SIGKILL')", 'self', 'process.pid', 'itself'],
+  ['src/server/child-starter-proc.js', "process.kill(process.pid, 'SIGKILL')", 'self', 'process.pid', 'itself'],   // 主开发 r18809 (lane bl-storage): the starter at its end while the log of a start still stands on a drive that does not answer
   ['src/left-behind.js', "try { process.kill(Number(m.pid), 'SIGTERM'); sent.push(m); }", 'starttime', 'same\\(first, m\\)', 'B-69a7 (c): a left-behind row on macOS, a person\'s press — its lstart read again at the signal (endPs), to that pid alone'],
   ['src/left-behind.js', "if (same(t, m)) { try { process.kill(Number(m.pid), 'SIGKILL')", 'starttime', 'same\\(t, m\\)', 'the same, after the grace: its lstart read again'],
   ['src/proc-identity.js', 'const kill = opts.kill || ((p, s) => process.kill(p, s));', 'identity', "verdict !== 'same'", 'THE choke point: a recorded identity judged same now'],

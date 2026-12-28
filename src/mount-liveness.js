@@ -336,6 +336,10 @@ const STATES = Object.freeze(['ok', 'error', 'hung', 'skipped']);
 const answered = (b) => b === 'ok' || b === 'error';   // an auth error is an ANSWER: the vendor is reachable
 const EMPTY = Object.freeze({ silent: 0, wedged: 0, slow: 0, unreachableSince: 0, limitedSince: 0, unansweredSince: 0, rootSince: 0, rootWaited: 0, strikeAt: 0, strikeDoor: 0, strikeList: 0 });
 
+/** A state after a while in which nobody looked, from `since` to `now` (the hub's own data drive was away, 主开发 r18809): the clocks of its episodes did not run meanwhile (one that a
+ *  start's first check set in between begins now), its counts stand */
+const notCounted = (s, since, now) => { const o = { ...s }; for (const k of ['unreachableSince', 'limitedSince', 'unansweredSince', 'rootSince', 'strikeAt']) if (o[k] > 0) o[k] = o[k] > since ? now : o[k] + (now - since); return o; };
+
 /**
  * One sweep's verdict for one mount.
  *   state     — the previous step's `state` (or undefined): { silent, wedged, slow, unreachableSince, limitedSince }
@@ -551,4 +555,4 @@ function verdictLine(name, v, w) {
   return `[mounts] ${name} ${v.verdict}: attr ${fmt(w.attr)} · list ${fmt(w.list)} · backend ${b} · cpu ${cpu} · strike ${v.strikes.n}/${v.strikes.N}${tail}`;
 }
 
-module.exports = { DEFAULTS, probeCell, cellProblems, WORDS, wordsFor, clockOf, livenessStep, verdictLine, STATES, PARK_RETRY, parkWaitMs, LIMITED, pacerWitness, limitedNow, PACED, pacedWitness, pacedNow, UNANSWERED, ROOT_HOLD, STRIKE_GAP_MS, HELD_CAUSES, isProfile };
+module.exports = { DEFAULTS, probeCell, cellProblems, WORDS, wordsFor, clockOf, livenessStep, notCounted, verdictLine, STATES, PARK_RETRY, parkWaitMs, LIMITED, pacerWitness, limitedNow, PACED, pacedWitness, pacedNow, UNANSWERED, ROOT_HOLD, STRIKE_GAP_MS, HELD_CAUSES, isProfile };

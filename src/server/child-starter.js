@@ -33,6 +33,10 @@
  *    judged (opened for append there), its answer AT THE SPAWN: {started, pid} or its start error; `timeoutMs` bounds only that
  *    answer. NO ANSWER IS NO VERDICT: `unknown` — the caller's own look decides whether one lives (a reply lost is not «no start»).
  *    The old road (after two faults) starts it the same way from this process.
+ *  · ITS LOG IS THE STARTER'S WHOLE BUSINESS (`openStartLog`; lane bl-storage, 主开发 r18809): `detach: { log, mark, rotateAt }` — the folder
+ *    made, a file past `rotateAt` bytes moved to `<log>.1`, the `mark` line written, all beside the loop of the process that does it, on both
+ *    roads, within the ask's own bound. A drive that does not answer holds THIS start alone: every other ask goes on. It is answered
+ *    «LOG_AWAY», a definite «not started»: what the drive opens later is closed again and starts nothing.
  *  · THE ENDING AT THE BOUND (line 1004's follow, 主开发 r4444): a start past its bound is ended by SIGKILL — unless its site asks
  *    `termFirst: <grace ms>`: then SIGTERM first (a parent that RELAYS it — sudo, to the mount or unmount program under it — passes it
  *    on; a SIGKILL it cannot relay would leave a root program running after the hub said «failed»), SIGKILL only after the grace. On
@@ -58,6 +62,32 @@ const NO_BOUND_MS = 60000;        // a request with no bound of its own is answe
 const REARM_MS = 60 * 60000;      // the old road is not for the process's life: a fresh starter is tried again AT MOST once an hour (a fault after a re-arm falls back for the hour)
 const SECRET_NAME = SECRET_SHAPE;   // its read (S): THE one secret shape (src/agent-env.js), never a second, weaker copy
 const HUB_OWN = ((h) => (h ? new RegExp(h[0], 'i') : SECRET_SHAPE))(/^\^\([^)]*\)/.exec(SECRET_SHAPE.source));   // B-323e: THE one shape's first half — the hub's own prefixes (VIBESPACE_ / CLAUDE_ / …), read from it, never retyped (a reshaped shape: all of it, refused — test-mount-probe-starts ③ says so)
+
+/** The log of ONE detached start, opened for append beside the loop (above). → its FileHandle, closed by the caller once the child has it. No answer
+ *  within `boundMs` ⇒ code «LOG_AWAY» (at once while an earlier ask for the same file is still out: one thread a file, whatever is asked);
+ *  a drive that refuses ⇒ «LOG <its code>» */
+const logsOut = new Map();   // file → the opening that is out for it, answered or not: { at, patience }
+const LOG_GIVE_UP_MS = 5 * 60e3;   // …which stands no longer in the way of the next one (then twice as long: a drive taken off and mounted anew never answers the old one)
+const standing = { n: 0 }, stands = (p) => { standing.n++; return p.finally(() => { standing.n--; }); };   // what of a log this process has out at a disk: its end reads it (src/server/child-starter-proc.js bye)
+async function openStartLog({ log, mark = '', rotateAt = 0 } = {}, boundMs = NO_BOUND_MS) {
+  const file = String(log || ''), away = () => Object.assign(new Error('the log of a start did not open in time'), { code: 'LOG_AWAY' });
+  const was = logsOut.get(file), now = performance.now(), mine = { at: now, patience: was ? was.patience * 2 : LOG_GIVE_UP_MS };
+  if (was && now - was.at < was.patience) throw away();
+  logsOut.set(file, mine);
+  let late = false, t = null;
+  const work = stands((async () => {
+    await fs.promises.mkdir(path.dirname(file), { recursive: true });
+    if (rotateAt > 0) { const st = await fs.promises.stat(file).catch(() => null); if (!late && st && st.size >= rotateAt) await fs.promises.rename(file, file + '.1').catch(() => { }); }
+    if (late) return null;
+    const h = await fs.promises.open(file, 'a');
+    if (mark && !late) await h.write(mark + '\n').catch(() => { });
+    if (late) { await h.close(); return null; }
+    return h;
+  })().finally(() => { if (logsOut.get(file) === mine) logsOut.delete(file); }));
+  try { return await Promise.race([work, new Promise((_, no) => { t = setTimeout(() => { late = true; no(away()); }, boundMs > 0 ? boundMs : NO_BOUND_MS); })]); }
+  catch (e) { work.catch(() => { }); throw e.code === 'LOG_AWAY' ? e : Object.assign(new Error('the log of a start did not open'), { code: `LOG ${(e && e.code) || 'error'}` }); }
+  finally { clearTimeout(t); }
+}
 
 function createChildStarter({ script = STARTER_SCRIPT, log = console, guardMs = GUARD_MS, rearmMs = REARM_MS } = {}) {
   let proc = null, seq = 0, restarted = false, direct = false, directAt = 0, directSince = 0, said = false, buf = '';
@@ -97,8 +127,9 @@ function createChildStarter({ script = STARTER_SCRIPT, log = console, guardMs = 
   function onLine(line) {
     let m; try { m = JSON.parse(line); } catch { return; }
     if (!m || typeof m !== 'object') return;   // only an object is an answer (a stray `null` / number never throws in the pipe's handler)
+    if (m.ev === 'log-close') { log.warn(`[child-starter] a detached start's log descriptor did not close in the starter: ${m.why}`); return; }   // its start was answered long ago
     const q = pending.get(m.id); if (!q) return;
-    if (m.ev === 'started') { q.started = true; q.pid = Number(m.pid) || 0; if (q.detach && m.logClose) log.warn(`[child-starter] a detached start's log descriptor did not close in the starter: ${m.logClose}`); if (q.detach) settle(m.id, { started: true, detached: true, starttime: m.starttime == null ? null : m.starttime, code: null, signal: null, stdout: '', stderr: '', error: null }); return; }   // B-323e: a detached start answers at its spawn
+    if (m.ev === 'started') { q.started = true; q.pid = Number(m.pid) || 0; if (q.detach) settle(m.id, { started: true, detached: true, starttime: m.starttime == null ? null : m.starttime, code: null, signal: null, stdout: '', stderr: '', error: null }); return; }   // B-323e: a detached start answers at its spawn
     if (m.ev === 'cut') { q.cutOut = typeof m.stdout === 'string' ? m.stdout : ''; return; }   // B-6eab's follow (主开发 r11626 K5): the output written before the bound
     if (m.ev === 'timeout') { settle(m.id, { started: true, timedOut: true, overflow: !!m.overflow, code: null, signal: m.signal === 'SIGTERM' ? 'SIGTERM' : 'SIGKILL', stdout: q.cutOut || '', stderr: '' }); return; }
     if (m.ev === 'exit') {
@@ -149,7 +180,7 @@ function createChildStarter({ script = STARTER_SCRIPT, log = console, guardMs = 
       const p = proc;
       if (!p.stdin.listenerCount('error')) p.stdin.on('error', () => { });   // a pipe the starter closed is never an uncaught 'error' (§101)
       try { p.stdin.write(JSON.stringify(o.detach
-        ? { op: 'detach', id, by, cmd: String(cmd), args: (args || []).map(String), env: add, ...(o.wholeEnv ? { whole: true } : {}), log: String(o.detach.log || ''), ...(o.detach.quiet ? { quiet: true } : {}) }   // B-323e: never held there; a job's start: no log
+        ? { op: 'detach', id, by, cmd: String(cmd), args: (args || []).map(String), env: add, ...(o.wholeEnv ? { whole: true } : {}), log: String(o.detach.log || ''), ...(o.detach.mark ? { mark: String(o.detach.mark) } : {}), ...(o.detach.rotateAt > 0 ? { rotateAt: Number(o.detach.rotateAt) } : {}), timeoutMs: o.timeoutMs > 0 ? o.timeoutMs : 0, ...(o.detach.quiet ? { quiet: true } : {}) }   // B-323e: never held there; a job's start: no log
         : { op: 'run', id, by, cmd: String(cmd), args: (args || []).map(String), env: add, ...(o.wholeEnv ? { whole: true } : {}), ...(o.session ? { session: { cwd: typeof o.session.cwd === 'string' ? o.session.cwd : '' } } : {}), ...(typeof o.input === 'string' ? { input: o.input } : {}), timeoutMs: o.timeoutMs > 0 ? o.timeoutMs : 0, maxBuffer: o.maxBuffer || 1048576, capture: !!o.capture, ...(o.handCut ? { handCut: true } : {}), ...(o.termFirst > 0 ? { termFirst: Number(o.termFirst) } : {}) }) + '\n'); }   // r11921 (R1): `handCut` — a cut child's output handed to the caller that ASKS for it (the walk alone)
       catch { fault('the pipe to the starter broke'); }
       if (o.signal && !o.detach) onAbort(o.signal, () => { if (!q.settled && proc === p) { try { p.stdin.write(JSON.stringify({ op: 'end', id }) + '\n'); } catch { } } });   // row B-44c1: the early end
@@ -169,15 +200,17 @@ function createChildStarter({ script = STARTER_SCRIPT, log = console, guardMs = 
   function runDirect(cmd, args, o) {
     stats.direct++;
     if (o.detach) return new Promise((resolve) => {   // B-323e: the detached start, as the starter makes it (its own session, the log, the answer at its spawn)
-      let fd = null, c = null, said = false, startErr = null;
       const no = (e) => resolve({ started: false, code: null, error: String((e && e.code) || e) });
-      if (!o.detach.quiet) { try { fd = fs.openSync(String(o.detach.log || ''), 'a'); } catch (e) { no(e); return; } }   // a job's start (quiet): no log, its stdio ignored
-      try { const env = directEnv(o); c = spawn(cmd, args, { env, detached: true, stdio: fd === null ? 'ignore' : ['ignore', fd, fd] }); } catch (e) { startErr = e; }
-      // ONE close of the log's descriptor, here: spawn returns after the fork, so the child already holds its own copy (or none started)
-      if (fd !== null) { try { fs.closeSync(fd); } catch (e) { log.warn(`[child-starter] the old road's log descriptor did not close: ${(e && e.code) || e}`); } }
-      if (!c) { no(startErr); return; }
-      c.on('error', (e) => { if (said) return; said = true; no(e); });
-      c.on('spawn', () => { if (said) return; said = true; try { c.unref(); } catch { } resolve({ started: true, detached: true, pid: c.pid, starttime: (() => { try { return require('../proc-identity.js').starttimeOf(c.pid); } catch { return null; } })(), code: null, signal: null, stdout: '', stderr: '', error: null }); });
+      const go = (h) => {
+        let c = null, said = false, startErr = null;
+        try { const env = directEnv(o); c = spawn(cmd, args, { env, detached: true, stdio: h === null ? 'ignore' : ['ignore', h.fd, h.fd] }); } catch (e) { startErr = e; }
+        // ONE close of the log's descriptor, here: spawn returns after the fork, so the child already holds its own copy (or none started)
+        if (h !== null) h.close().catch((e) => log.warn(`[child-starter] the old road's log descriptor did not close: ${(e && e.code) || e}`));
+        if (!c) { no(startErr); return; }
+        c.on('error', (e) => { if (said) return; said = true; no(e); });
+        c.on('spawn', () => { if (said) return; said = true; try { c.unref(); } catch { } resolve({ started: true, detached: true, pid: c.pid, starttime: (() => { try { return require('../proc-identity.js').starttimeOf(c.pid); } catch { return null; } })(), code: null, signal: null, stdout: '', stderr: '', error: null }); });
+      };
+      if (o.detach.quiet) go(null); else openStartLog(o.detach, o.timeoutMs).then(go, no);   // a job's start (quiet): no log, its stdio ignored
     });
     return new Promise((resolve) => {
       let c, out = '', err = '', done = false, timedOut = false, outN = 0, errN = 0, overflow = false, t = null, g = null;
@@ -247,4 +280,4 @@ function execFileVia(starter) {
 /** a suite's seam: hand the process a starter of its own (null = the default again) */
 function setChildStarter(s) { shared = s || null; }
 
-module.exports = { createChildStarter, childStarter, setChildStarter, execFileVia, STARTER_SCRIPT, GUARD_MS, SECRET_NAME, JOB_MARKS };
+module.exports = { createChildStarter, childStarter, setChildStarter, openStartLog, standing, stands, execFileVia, STARTER_SCRIPT, GUARD_MS, SECRET_NAME, JOB_MARKS };

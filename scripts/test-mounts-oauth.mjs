@@ -357,7 +357,7 @@ console.log('§4 THE MINTED CLIENT (B-e40d): a preset swapped under the same key
     const sm = started && typeof started.minted === 'function' ? started.minted() : null;
     ok(!!sm && sm.clientId === ORG1 && sm.clientSecret === S_M && started.name === 'mail-mint' && !!lc.minted && lc.minted.clientId === ORG1 && lc.id === 'g-mint', 'the Gmail sync worker is handed a READER of the record\'s minted client and its labels picker the client itself (src/mounts.js _mountGmail / listGmailLabels)');
     delete rec.mintedClient;
-    mm.gmail._onClientProven('g-mint', { clientId: ORG1, clientSecret: S_R }, 'rt-g');
+    await mm.gmail._onClientProven('g-mint', { clientId: ORG1, clientSecret: S_R }, 'rt-g');
     ok(sealed(rec) === `${ORG1}|${S_R}`, 'a Gmail refresh that worked (gmail-sync onClientProven) ADOPTS its client on a record that names none');
   } finally { Object.assign(mm.gmail, keep); mm._state.mounts = mm._state.mounts.filter((x) => x.id !== 'g-mint'); }
   // THE RUNNING WORKER: a Gmail mount mounted BEFORE its client is known (every mount at the deploy) — its refresh that worked
@@ -380,7 +380,7 @@ console.log('§4 THE MINTED CLIENT (B-e40d): a preset swapped under the same key
       delete recW.mintedClient; use([g('org1', S_M)]); w.stopped = true;
       await refresh(w);
       ok(!recW.mintedClient, 'a STOPPED worker\'s refresh adopts nothing (a re-authorize stopped it — its token may no longer be the record\'s)');
-      mm.gmail._onClientProven('g-work', { clientId: ORG1, clientSecret: S_M }, 'rt-other');
+      await mm.gmail._onClientProven('g-work', { clientId: ORG1, clientSecret: S_M }, 'rt-other');
       ok(!recW.mintedClient, 'a refresh of a token the record no longer holds adopts nothing');
       // RED control (a patched copy of mounts.js, its plant first): the worker handed a COPY of the minted client at start
       const anchorW = '      name: MountManager.lentName(m) || id, minted: MountManager.mintedReader(this, id),';

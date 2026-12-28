@@ -3635,6 +3635,8 @@ export default {
   "Files that were not uploaded: {n}. They are deleted with it.": "アップロードされていないファイルが {n} 個あり、一緒に削除されます。",   // r15269 (3)
   "Files that were not uploaded: at least {n}. They are deleted with it.": "アップロードされていないファイルが少なくとも {n} 個あり、一緒に削除されます。",   // r15269 (3)
   "It is not known whether files still wait to be uploaded. Any that do are deleted with it.": "アップロード待ちのファイルが残っているかどうかは分かりません。残っていれば、一緒に削除されます。",   // r15269 (3)
+  "Not started: the drive that holds VibeSpace’s data does not answer. It is started by itself once the drive answers.": "開始していません。VibeSpace のデータがあるディスクが応答していません。応答が戻ると自動で開始します。",
+  "Not started: the file for its log could not be opened ({why}). It is tried again by itself.": "開始していません。ログのファイルを開けませんでした（{why}）。自動で再試行します。",
   "Could not start the storage’s connection — VibeSpace’s own helper did not start; it is tried again by itself": "このストレージの接続を開始できませんでした — VibeSpace 自身のヘルパーが起動しませんでした。自動で再試行します",   // B-323e line 385's small follow (lane bl-machines-b)
   "Waiting for an earlier start of this storage that may still run — up to {min} min, then it connects again by itself": "まだ動いている可能性があるこのストレージの以前の起動を待っています — 最大 {min} 分、その後は自動で再接続します",   // B-323e (lane bl-machines-b)
   "connected but access denied — this share credential has expired": "接続しましたがアクセスが拒否されました — この共有の認証情報は期限切れです",

@@ -170,10 +170,10 @@ try {
   await gl.mount('L');
   ok(verdictOf(await until(() => row(gl, 'L').mounted, 5000)), '⑧ …is killed, and a second daemon mounts the same record');
   const pid2 = (await gl._daemonPids(mpL))[0];
-  const lines = gl.tailMountLog('L', 10);
+  const lines = await gl.tailMountLog('L', 10), newest = await gl.tailMountLog('L', 5, { current: true });
   ok(gateOf(pid1) && gateOf(pid2) && pid1 !== pid2 && gateOf(lines.includes(`NOTICE: fake daemon ${pid1}`)) && gateOf(lines.includes(`NOTICE: fake daemon ${pid2}`)) && lines.filter((l) => l.startsWith(MountManager.LOG_MARK)).length === 2,
     '⑧ the dead daemon\'s last line is still readable after the remount (one spawn marker each)', `${pid1} ${pid2} ${JSON.stringify(lines)}`);
-  ok(gl.tailMountLog('L', 5, { current: true }).join('|') === `NOTICE: fake daemon ${pid2}`, '⑧ the newest daemon\'s own lines (what the start verdict quotes) hold only its words');
+  ok(newest.join('|') === `NOTICE: fake daemon ${pid2}`, '⑧ the newest daemon\'s own lines (what the start verdict quotes) hold only its words');
 
   // ── ⑨ the VFS cache moves across a remount ONLY when clean (lane vfs-cache-local, B-4997): a real-shape vfsMeta item
   // ("Dirty": true WITH Go's space) ⇒ the next daemon restarts on the OLD dir; a clean one ⇒ the daemon gets the local

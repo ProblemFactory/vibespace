@@ -98,6 +98,8 @@ const WORDS = Object.freeze({
   start_sign_in_over: i18nKey('the sign-in has expired or been revoked — re-authorize to fix'),   // 主开发 r16005 / r16059 (lane bl-storage): a start that did not come up, its own log naming the refused sign-in — nobody tries it again by itself, the row offers Re-authorize; {said} = that line of the program's, drawn under the sentence
   start_exited: i18nKey('rclone exited before mounting'),
   start_not_asked: i18nKey('Could not start the storage’s connection — VibeSpace’s own helper did not start; it is tried again by itself'),   // B-323e line 385's small follow (lane bl-machines-b, r2259 (2)): its starter never ran — nothing was started
+  start_data_away: i18nKey('Not started: the drive that holds VibeSpace’s data does not answer. It is started by itself once the drive answers.'),   // 主开发 r18809 (lane bl-storage): asked before a start reads anything there, and the log's own opening
+  start_log_refused: i18nKey('Not started: the file for its log could not be opened ({why}). It is tried again by itself.'),
   start_lost_wait: i18nKey('Waiting for an earlier start of this storage that may still run — up to {min} min, then it connects again by itself'),   // B-323e follow (lane bl-machines-b)
   start_unanswered: i18nKey('Could not tell whether the storage’s connection started — VibeSpace got no answer; it is tried again by itself'),   // B-323e (lane bl-machines-b)
   cache_carry_unfinished: i18nKey('Not connected yet: files waiting to be uploaded are being moved to this connection, and that did not finish. Nothing was removed; it is tried again by itself.'),   // r15248 B (2) (lane bl-storage): a carry of the last start's cache folder that did not finish — nothing starts over it

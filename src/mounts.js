@@ -28,7 +28,13 @@
 
 const fs = require('fs');
 const os = require('os');
-const FASTBIN_RETRY_MS = 15 * 60e3;   // B-323e (r1381 (4)): a FAILED local copy of the rclone binary is tried again after this — never at every rcloneBin(), never «for the process's life»
+const FASTBIN_RETRY_MS = 15 * 60e3;   // B-323e (r1381 (4)): a FAILED local copy of the rclone binary is tried again after this — never at every look, never «for the process's life»
+// THE DRIVE WITH THE HUB's DATA MAY NOT ANSWER (主开发 r18809, lane bl-storage): nothing that runs here by a clock or a reconnect asks it on the hub's thread
+const PROG_EVERY_MS = 5 * 60e3;   // how often the sweep looks where the program is (_lookProg)
+const DISK_WAIT_MS = 5000;        // how long a question to a disk is waited for
+const GIVE_UP_MS = 5 * 60e3;      // when a question that stands is given up and asked anew (oneOut, _dataAnswers)
+const DATA_FRESH_MS = 1000;       // how long an answer of the drive with the data holds for the next asker
+const NOT_THERE = new Set(['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM']);   // a disk's own «there is no such file» (or none for us); any other failure says nothing of the file
 const path = require('path');
 // B-e783: the daemons' /proc walk is async and bounded (below); every kill goes through PI.signalIdentity (a recycled pid is
 // never signalled)
@@ -48,6 +54,30 @@ const unasked = (st) => !!st && !!st.unknown && (st.why === 'no starter' || st.w
 // answer that is not an ended start (no reply, past its bound, output past its buffer) is NO VERDICT; each site words it below.
 const viaStarter = (cmd, args, o) => Promise.resolve().then(() => require('./server/child-starter').childStarter().run(cmd, args, o)).catch((e) => ({ started: false, error: (e && e.message) || String(e) }));
 const endedOk = (r) => !!r && r.started !== false && !r.unknown && !r.timedOut && !r.overflow && r.code === 0;
+/** what `p` answers, or `none` once DISK_WAIT_MS have passed */
+const waited = (p, none) => { let t; return Promise.race([p, new Promise((r) => { t = setTimeout(() => r(none), DISK_WAIT_MS); t.unref?.(); })]).finally(() => clearTimeout(t)); };
+/** ONE QUESTION OF ITS KIND OUT AT A TIME, its answer for all who ask meanwhile. One that stands is given up after five minutes, the next after ten, twenty … (its drive
+ *  may have been taken off and mounted anew: the old question never returns): a drive that is away for a day holds a handful of threads */
+function oneOut(mm, kind, ask) {
+  const all = (mm._outs = mm._outs || {}), was = all[kind], now = performance.now();
+  if (was && now - was.at < was.patience) return was.p;
+  const mine = all[kind] = { at: now, patience: was ? was.patience * 2 : GIVE_UP_MS, p: null };
+  return (mine.p = Promise.resolve().then(ask).finally(() => { if (all[kind] === mine) delete all[kind]; }));
+}
+const dataAnswers = async (mm) => !mm._dataAnswers || mm._dataAnswers();   // (suites call the checks on a bare `this`)
+const PROG_GONE = /^(?:ENOENT|ESTALE|Unknown system error -116)$/;   // a start's error: no such file; the last is a network drive's stale one, as Node says it
+const progLost = (mm, e) => { if (mm._lookProg && e && PROG_GONE.test(String(e.code))) void mm._lookProg(); };   // a start of a person's press that did not find it: refused as it is, and the look goes behind it, so the next press starts the right one
+const placeKnown = async (mm) => { if (!mm._prog && mm._lookProg) await mm._lookProg(); };   // the first look of a hub's life, waited for by all that can wait
+/** THE PROGRAM RUN through the starter, from its remembered place: gone from there (somebody took it, an update moved it) ⇒ one new look and, where that
+ *  names a place to try, one more try; then the start's own refusal */
+async function runProg(mm, args, o) {
+  await placeKnown(mm);
+  if (!mm._prog && mm._outs && mm._outs.prog) return { unknown: true, away: true, why: 'the drive with the program does not answer' };   // never started from there: the starter itself would stand in that start
+  const bin = mm.rcloneBin(), r = await viaStarter(bin, args, o);
+  if (!r || r.started !== false || !PROG_GONE.test(String(r.error)) || !mm._lookProg) return r;
+  await mm._lookProg();
+  return mm.rcloneBin() !== bin || (mm._prog && mm._prog.own) ? viaStarter(mm.rcloneBin(), args, o) : r;
+}
 const noAnswer = (r) => !r || !!r.unknown || !!r.timedOut;
 // line 1004's follow (主开发 r4444): a sudo start past its bound ends as the release's execFile ended it — SIGTERM first, which sudo
 // RELAYS to the mount / umount program under it; SIGKILL only after this grace (a SIGKILL sudo cannot relay would leave a root mount
@@ -68,7 +98,7 @@ const { spawn, execFile } = require('child_process');
 // `_enc`/`_dec` (parity-pinned by scripts/test-secret-box.mjs), but the key
 // is created on ENOENT ONLY — the inline `_key()` used to mint a fresh key on
 // ANY read failure and silently orphan every stored ciphertext.
-const { secretBox, holdsCiphertext, BOX_CIPHERTEXT_RE, describeJsonError } = require('./secret-box');
+const { secretBox, holdsCiphertext, BOX_CIPHERTEXT_RE, describeJsonError, vaultForDir } = require('./secret-box');
 const { parseDriveClients } = require('./preset-layers.js');
 const { serviceEnv, RCLONE_ENV_KEEP } = require('./agent-env.js');
 const { obscure: rcloneObscure } = require('./rclone-obscure.js'); // lane mount-password-off-argv: rclone's public obscure, computed IN-PROCESS (a secret never rides argv)
@@ -203,6 +233,7 @@ const rowOf = (m) => PROVIDERS.rowOf(m && m.type);                 // lane clust
  *  read in this file goes through here (test-mount-providers' census); `x` = the manager whose records hold the parent. */
 const rowFor = (x, m) => rowOf((m && !m.type && m.parentId && x?._state?.mounts?.find((r) => r.id === m.parentId)) || m);
 const clusterPresets = require('./server/cluster-presets.js');              // the presets DIRECTORY's reader (the file rung, live)
+const { readExact } = require('./read-exact.js');   // the hub's one counted reader
 const { rcloneMountArgs, rcSocketPath, LOG_ROTATE_BYTES, cutMountSecret, httpLineOf, s3SignArgs, SIGN_BARE } = require('./mount-argv.js');   // lane mount-argv-dir-cache: THE mount argv (hub + device twin)
 /** r15278: does the program sign in to GOOGLE for this record — its row's backend, or a raw record's — and did Google refuse the CLIENT? Kept by the
  *  storage's id (`_clientNo`: which sentence a refusal gets, `_accessErrorMsg`), said once in the journal; another answer forgets it. A module
@@ -329,7 +360,7 @@ class MountManager {
     this._storeWriter = storeWriter;   // B-574d «mounts-and-forwards» (主开发 r4751 / r4758 / r4796, lane nl-mounts): the store writer mounts.json is written by (a suite's; else the process's)
     // Gmail-as-a-folder engine (2.134.0) — lazy so plain deployments pay nothing
     const { GmailSync } = require('./gmail-sync');
-    this.gmail = new GmailSync({ presets: () => MountManager.drivePresets(), onProgress: () => this._notify(), onClientProven: (id, client, rt) => { try { const m = this._state.mounts.find((x) => x.id === id); if (m && rt && MountManager._rtOf(this._dec(m.tokenEnc)) === rt) this._adoptClient(m, client); } catch { } } });   // B-e40d: adopted only while the record holds the token that refreshed
+    this.gmail = new GmailSync({ presets: () => MountManager.drivePresets(), onProgress: () => this._notify(), onClientProven: async (id, client, rt) => { try { if (!(await dataAnswers(this))) return; const m = this._state.mounts.find((x) => x.id === id); if (m && rt && MountManager._rtOf(this._dec(m.tokenEnc)) === rt) this._adoptClient(m, client); } catch { } } });   // B-e40d: adopted only while the record holds the token that refreshed
     this.dataDir = dataDir;
     this.broadcast = broadcast || (() => {});
     this._getSetting = getSetting || (() => undefined);
@@ -344,6 +375,7 @@ class MountManager {
     this._errors = new Map(); // id -> last mount error line
     this._load();
     if (!this._hold.held()) this._maybeImportEnvStorage();   // held: the env import (it saves) waits for the read — _lifted runs it
+    void this._lookProg();   // where the program is: the first look, beside the hub's start
   }
 
   // One-time migration: VIBESPACE_S3_* env → persisted config. Runs only when
@@ -527,10 +559,33 @@ class MountManager {
   // may fetch; a paired machine's install reads the same place
   static RCLONE_PIN = RCLONE_PIN_MOD.VERSION;
 
-  rcloneBin() {
-    const local = path.join(this.dataDir, 'bin', 'rclone');
-    if (fs.existsSync(local)) return this._fastBin(local);
-    return 'rclone'; // PATH
+  /** WHERE THE PROGRAM IS: remembered, never asked of a disk here (主开发 r18809: the hub's own copy lies on the drive with its data, and every
+   *  probe, connect and page read came through a look at that drive on the hub's thread). The hub's own copy, else the PATH's; the hub's own
+   *  path while the first look is not home. */
+  rcloneBin() { return this._prog ? this._prog.use : path.join(this.dataDir, 'bin', 'rclone'); }
+
+  /** ONE LOOK for it, beside the loop: at the hub's start, every PROG_EVERY_MS by the sweep, at once after the hub's own install, and once behind a start
+   *  that did not find it (runProg). So a copy laid there or taken away by hand is met within minutes. → true: the hub's own copy is there ·
+   *  false: it is not · null: no answer, and what is remembered stands. */
+  _lookProg() {
+    this._progAt = Date.now();
+    return waited(oneOut(this, 'prog', async () => {
+      const gen = this._progGen = (this._progGen || 0) + 1, own = path.join(this.dataDir, 'bin', 'rclone');
+      const st = await fs.promises.stat(own).catch((e) => { if (NOT_THERE.has(e && e.code)) return null; throw e; });
+      const use = st ? await this._fastBin(own, st) : 'rclone', key = st ? `${st.size}-${Math.floor(st.mtimeMs)}` : 'path';
+      if (this._progGen !== gen) return null;   // the hub's own install landed meanwhile, or a later look: this one saw what was before
+      if (this._prog && this._prog.key && this._prog.key !== key) this._newProgram();
+      this._prog = { use, own: !!st, key };
+      return !!st;
+    }).catch(() => null), null);
+  }
+
+  /** Another program than the one that was asked: what was learnt from the old one is forgotten */
+  _newProgram() {
+    this._rcloneAEFlag = undefined; // re-probe flags with the new binary
+    this._rcloneFlagsHelp = undefined; this._rcloneFlagsGen = (this._rcloneFlagsGen || 0) + 1; this._rcloneFlagsAsk = null; this._rcloneFlagsUnsaid = false; this._rcloneFlagsTimeouts = 0; /* r6233: a new binary's count starts afresh */
+    this._fastBinFailedAt = 0;
+    this._toolsGen = (this._toolsGen || 0) + 1; this._tools?.delete('rclone');   // B-323e: the kept answer was about the old binary
   }
 
   // EXEC from a network/FUSE filesystem demand-pages the whole binary through
@@ -538,57 +593,36 @@ class MountManager {
   // invocation on an NFS-hosted workspace (419 major faults; page cache does
   // not persist through FUSE) vs 0.06s from local disk. Copy the binary ONCE
   // to a machine-local cache keyed by (size, mtime) and exec that instead.
-  _fastBin(binPath) {
-    if (this._fastBinMemo?.src === binPath && !(this._fastBinMemo.failedAt && Date.now() - this._fastBinMemo.failedAt > FASTBIN_RETRY_MS)) return this._fastBinMemo.use;
-    try {
-      if (process.platform !== 'linux' || !this._onNetworkFs(binPath)) {
-        this._fastBinMemo = { src: binPath, use: binPath };
-        return binPath;
-      }
-      const st = fs.statSync(binPath);
-      const cacheDir = path.join(os.homedir(), '.cache', 'vibespace');
-      const cached = path.join(cacheDir, `rclone-${st.size}-${Math.floor(st.mtimeMs)}`);
-      if (fs.existsSync(cached)) {
-        this._fastBinMemo = { src: binPath, use: cached }; // memoize the settled state only
-        return cached;
-      }
-      // Copy in a CHILD process — 57MB over slow network storage is seconds
-      // to tens of seconds and a sync copy would stall the whole event loop.
-      // This call still returns the network path (one slow exec); the next
-      // resolution finds the cache.
-      if (!this._fastBinCopying) {
-        fs.mkdirSync(cacheDir, { recursive: true });   // before the flag: a throw here leaves no copy «in flight» for ever
-        this._fastBinCopying = true;
-        // B-323e follow (r2030 (3c)): the copy's own retry stamp — while it runs (≤ 180 s) every rcloneBin() answers the network
-        // path from this memo (no realpath + /proc/mounts + stat on the loop at each call); its end replaces it
-        this._fastBinMemo = { src: binPath, use: binPath, failedAt: Date.now() };
-        const tmp = `${cached}.tmp-${process.pid}`;
-        execFile('sh', fastBinCopyArgv(binPath, tmp, cached), { timeout: 180000 }, (err) => {   // r6064: the paths as the shell's positional words
-          this._fastBinCopying = false;
-          if (err) this._fastBinMemo = { src: binPath, use: binPath, failedAt: Date.now() };   // B-323e: a FAILED copy is remembered FASTBIN_RETRY_MS (the network path stands meanwhile) — never redone at every rcloneBin()
-          if (!err) {
-            this._fastBinMemo = { src: binPath, use: cached };   // the copy landed: the next call execs it (the settled state)
-            try {
-              for (const f of fs.readdirSync(cacheDir)) { // prune superseded copies
-                if (f.startsWith('rclone-') && f !== path.basename(cached)) fs.unlinkSync(path.join(cacheDir, f));
-              }
-            } catch {}
-          }
-        });
-      }
-      return binPath;
-    } catch {
-      this._fastBinMemo = { src: binPath, use: binPath, failedAt: Date.now() };   // B-323e follow (r2030 (3c)): a thrown stat / mkdir is retried after FASTBIN_RETRY_MS too — never the network path for the process's life
-      return binPath;
-    }
+  // A part of the look (_lookProg), its `st` the stat just taken.
+  async _fastBin(binPath, st) {
+    if (process.platform !== 'linux' || !(await this._onNetworkFs(binPath))) return binPath;
+    const cacheDir = path.join(os.homedir(), '.cache', 'vibespace');
+    const cached = path.join(cacheDir, `rclone-${st.size}-${Math.floor(st.mtimeMs)}`);
+    if (await fs.promises.stat(cached).then(() => true, () => false)) return cached;
+    // Copy in a CHILD process — 57MB over slow network storage is seconds
+    // to tens of seconds. This look still answers the network path (one slow
+    // exec); the look behind the copy finds the cache. One copy at a time, a
+    // failed one not again before FASTBIN_RETRY_MS (B-323e).
+    if (this._fastBinCopying || (this._fastBinFailedAt && Date.now() - this._fastBinFailedAt <= FASTBIN_RETRY_MS)) return binPath;
+    this._fastBinCopying = true;
+    try { await fs.promises.mkdir(cacheDir, { recursive: true }); }
+    catch { this._fastBinCopying = false; this._fastBinFailedAt = Date.now(); return binPath; }
+    const tmp = `${cached}.tmp-${process.pid}`;
+    execFile('sh', fastBinCopyArgv(binPath, tmp, cached), { timeout: 180000 }, (err) => {   // r6064: the paths as the shell's positional words
+      this._fastBinFailedAt = err ? Date.now() : 0;
+      if (err) { this._fastBinCopying = false; return; }
+      fs.promises.readdir(cacheDir).then((fsHere) => Promise.all(fsHere.filter((f) => f.startsWith('rclone-') && f !== path.basename(cached)).map((f) => fs.promises.unlink(path.join(cacheDir, f)))))   // prune superseded copies
+        .catch(() => {}).finally(() => { this._fastBinCopying = false; void this._lookProg(); });
+    });
+    return binPath;
   }
 
   /** True when the path lives on a network-ish filesystem (fuse/nfs/cifs/…). */
-  _onNetworkFs(p) {
+  async _onNetworkFs(p) {
     try {
-      const rp = fs.realpathSync(p);
+      const rp = await fs.promises.realpath(p);
       let best = null, bestLen = -1;
-      for (const line of fs.readFileSync('/proc/mounts', 'utf-8').split('\n')) {
+      for (const line of (await fs.promises.readFile('/proc/mounts', 'utf-8')).split('\n')) {
         const [, mp, fstype] = line.split(' ');
         if (!mp) continue;
         if ((rp === mp || rp.startsWith(mp.endsWith('/') ? mp : mp + '/')) && mp.length > bestLen) {
@@ -602,7 +636,14 @@ class MountManager {
   /** B-323e: is rclone there? Asked of THE STARTER (`rclone version`, 5 s) and KEPT — never a synchronous fork of the hub per
    *  Storage-panel read (each read held the loop the child's whole run; the panel re-reads at every mounts / hosts broadcast).
    *  → true · false · null (no answer: a dead or slow starter — the panel then offers no install; nothing is kept). */
-  rcloneAvailable() { return this._toolKnown('rclone', this.rcloneBin(), ['version'], 5000); }
+  async rcloneAvailable() {
+    await placeKnown(this);
+    if (!this._prog && this._outs && this._outs.prog) return null;
+    const at = this.rcloneBin(), has = await this._toolKnown('rclone', at, ['version'], 5000);
+    if (has !== false || (await this._lookProg()) === null || this.rcloneBin() === at) return has;   // a «no» looks where the program is once more: laid there by hand, it is met at this very read
+    this._tools?.delete('rclone');
+    return this._toolKnown('rclone', this.rcloneBin(), ['version'], 5000);
+  }
 
   /** B-323e: a program's presence (`<bin> <argv>` exits 0), asked of THE STARTER and kept for the process: a yes for good, a
    *  no asked again at most once a minute (a hand install is seen), an install drops both (the generation). One ask at a
@@ -688,10 +729,9 @@ class MountManager {
     } finally {
       await fs.promises.rm(stage, { recursive: true, force: true }).catch(() => {});
     }
-    this._rcloneAEFlag = undefined; // re-probe flags with the new binary
-    this._rcloneFlagsHelp = undefined; this._rcloneFlagsGen = (this._rcloneFlagsGen || 0) + 1; this._rcloneFlagsAsk = null; this._rcloneFlagsUnsaid = false; this._rcloneFlagsTimeouts = 0; /* r6233: a new binary's count starts afresh */
-    this._fastBinMemo = undefined;
-    this._toolsGen = (this._toolsGen || 0) + 1; this._tools?.delete('rclone');   // B-323e: the kept answer was about the old binary
+    this._progGen = (this._progGen || 0) + 1; if (this._outs) delete this._outs.prog;   // the place at once, whatever a look that is out will say
+    this._prog = { use: path.join(binDir, 'rclone'), own: true, key: '' };
+    this._newProgram(); await this._lookProg();
     if ((await this.rcloneAvailable()) === false) throw new Error('installed binary failed to run');   // no answer is no proof of failure
     return { version: ver, path: path.join(binDir, 'rclone') };
   }
@@ -716,9 +756,11 @@ class MountManager {
    *  would have stayed broken on every box that installed 1.65.2. Only OUR
    *  install target is touched (a user's own rclone lives on PATH, never in
    *  data/bin); best-effort, never blocks boot, failure keeps the old binary. */
-  maybeUpgradePinnedRclone() {
-    const local = path.join(this.dataDir, 'bin', 'rclone');
-    if (!fs.existsSync(local)) {
+  async maybeUpgradePinnedRclone() {
+    const local = path.join(this.dataDir, 'bin', 'rclone'), there = await this._lookProg();
+    this._pinOwed = there === null;   // no answer: asked again by the first round of the sweep that has one
+    if (there === null) return;
+    if (!there) {
       // 2.368.9 untracked the binary from git, so an update PULL deletes the
       // copy older releases committed — reinstall it when some mount actually
       // needs rclone and the PATH has none (a user's own PATH rclone is
@@ -758,8 +800,18 @@ class MountManager {
   // key file that exists but cannot be read is now a TYPED error instead of a
   // silently minted replacement key.
   _key() { return this._box.readKey(); }
-  _enc(text) { return this._box.enc(text); }
-  _dec(blob) { return this._box.dec(blob); }
+  _enc(text) { return this._keyed(() => this._box.enc(text)); }
+  _dec(blob) { return this._keyed(() => this._box.dec(blob)); }
+  _keyed(use) { try { const v = use(); this._keyNo = null; return v; } catch (e) { if (e && e.reason) this._keyNo = { code: e.reason, file: path.basename(this._keyFile) }; throw e; } }
+  /** What a row says of the key file (null: it opens; else { code, file }): from memory. Every list asks it and every change sends a list, so the file was read on the hub's
+   *  thread at each of them while no second password is set (主开发 r18809). Remembered from the last use of the key; the sweep looks anew each round, right behind an
+   *  answer of the drive; the first list of a hub's life asks the file itself. With the vault set up its own answer, which is in memory. */
+  _keyFact() {
+    const v = vaultForDir(this.dataDir), inFile = !v || v.state() === 'not_set_up';
+    if (inFile && this._keyNo !== undefined) return this._keyNo;
+    const no = this._box.refusal(); if (inFile) this._keyNo = no;
+    return no;
+  }
 
   // B-f276 family unit 1 (lane bl-jobs, 主开发 r2930): THE STORE-READ LAW (src/store-read-hold.js). The release read ANY failure as
   // «nothing connected» and the next save — a person's Connect storage, a migration — wrote over the file: every storage record and
@@ -1069,7 +1121,7 @@ class MountManager {
   /** B-864f (src/server/cwd-wait.js): ONE row's wait facts by id — its connect / start in flight, its last error, whether its
    *  key waits for the vault — without building every row (list()); asked every 500 ms while a create waits for the mount. */
   waitFacts(m) {
-    const conn = this._connOf(m), keyNo = BOX_CIPHERTEXT_RE.test(JSON.stringify(conn)) ? this._box.refusal() : null;
+    const conn = this._connOf(m), keyNo = BOX_CIPHERTEXT_RE.test(JSON.stringify(conn)) ? this._keyFact() : null;
     return { connecting: !!this._connecting?.has(m.id), starting: !!this._starting?.get(m.id), error: this._errors.get(m.id) || null, keyCode: (keyNo && keyNo.code) || null };
   }
 
@@ -1135,7 +1187,7 @@ class MountManager {
   }
 
   list() {
-    let keyNo; const keyOf = () => (keyNo === undefined ? (keyNo = this._box.refusal()) : keyNo); // THE KEY-FILE LAW: asked once, only for a row holding a secret (never mints)
+    let keyNo; const keyOf = () => (keyNo === undefined ? (keyNo = this._keyFact()) : keyNo); // THE KEY-FILE LAW: asked once, only for a row holding a secret (never mints)
     return this._state.mounts.map(m => {
       const conn = this._connOf(m);
       const st = this._starting?.get(m.id);
@@ -1406,7 +1458,7 @@ class MountManager {
     catch (e) { return { ok: false, code: 'spawn-failed', error: `rclone could not be started (${String((e && e.code) || (e && e.message) || 'spawn').slice(0, 80)})` }; }
     // the start's error listener BEFORE any pipe is touched (test-hub-start-failures): a spawn that fails is said, never thrown on the loop
     let spawnErr = null, onSpawnErr = null;
-    child.on('error', (e) => { spawnErr = String((e && e.code) || (e && e.message) || 'spawn').slice(0, 80); if (onSpawnErr) onSpawnErr(); });
+    child.on('error', (e) => { progLost(this, e); spawnErr = String((e && e.code) || (e && e.message) || 'spawn').slice(0, 80); if (onSpawnErr) onSpawnErr(); });
     const rec = { child, ended: null, hard: null, exited: false };
     set.add(rec); live.set(m.id, set);
     // 主开发 r14162 N2: the group is signalled ONLY while its leader is unreaped — after the leader's «exit» every signal is a no-op (the
@@ -1503,6 +1555,7 @@ class MountManager {
    *  The seams (`procRoot`, `readdir`, `readFile`, `PI`) are the suites' stand-in process table. → how many were ended. */
   async sweepDirectOrphans({ procRoot = '/proc', readdir = (d) => fs.promises.readdir(d), readFile = (f) => fs.promises.readFile(f, 'latin1'), PI = require('./proc-identity.js'), readMs = 2000, self = process.pid } = {}) {
     const needle = `${MountManager.DIRECT_MARK}=`;
+    await placeKnown(this);
     const programs = new Set(['rclone', (() => { try { return path.basename(String(this.rcloneBin())).slice(0, 15); } catch { return 'rclone'; } })()]);
     let stuck = false;
     const bounded = (f) => new Promise((resolve) => {
@@ -1660,7 +1713,7 @@ class MountManager {
     if (m.parentId) throw new Error('A mount point under a credential can\'t be converted');
     if (m.origin === 'my-storage') throw new Error('Deployment-provisioned storage can\'t be converted');
     if (to === 'credential') {
-      if (this.isMounted(m)) await this.unmount(id);
+      if (this._upOrComing(m)) await this.unmount(id);
       m.kind = 'credential';
       m.desired = 'unmounted';
       this._errors.delete(id);
@@ -1689,7 +1742,7 @@ class MountManager {
     try { this.endDirectRunsOf(id, 'storage-removed'); } catch { }   // r14146 (B-1e09): after the two refusals — a person who removes a storage expects its direct runs to stop
     this._freshAfresh(id);   // r10551: a removed storage's two clocks and its episode are forgotten — r10601 (1): after the two refusals (a refused removal keeps them)
     const mpRemoved = this.pathOf(m);
-    if (this.isMounted(m)) await this.unmount(id);
+    if (this._upOrComing(m)) await this.unmount(id);
     if (m.parked) this._unpark(m, 'removed');   // B-5ce7: its For-you item resolves with it
     fs.promises.rm(this._evidenceFile(id), { force: true }).catch(() => { });   // the cure (r7301 S6): its evidence leaves with the record
     this._killedSaid?.delete(id); try { this.onAnswered?.(m); } catch { }
@@ -1794,7 +1847,7 @@ class MountManager {
       if (cpNew && !path.isAbsolute(cpNew)) throw new Error('Custom path must be absolute');
       if (cpNew && cpNew !== (m.customPath || '')) await this._ensureMountpointDir(cpNew, { id: m.id });
     }
-    if (this.isMounted(m)) await this.unmount(id);
+    if (this._upOrComing(m)) await this.unmount(id);
     if (patch.name) m.name = String(patch.name).slice(0, 60);
     if (patch.mode === 'ro' || patch.mode === 'rw') m.mode = patch.mode;
     if (patch.customPath !== undefined) {
@@ -2004,18 +2057,24 @@ class MountManager {
     if (this.isMounted(m)) { m.desired = 'mounted'; this._save(); this._notify(); return; }
     // STARTING (2.369.213): a connect while the daemon still rebuilds its
     // cache index JOINS it — never a second daemon, never a kill.
-    if (this._starting?.has(id)) return 'starting';
+    { const s = this._starting?.get(id); if (s && (s.gen === undefined || s.gen === this._mountGen?.get(id))) return 'starting'; }   // one that an Unmount ended is no start to join: this Connect is the last word
     this._bumpGen(id);   // B-e783: a connect that really starts — a sweep or probe that walked meanwhile drops its verdict (a press on a mounted or starting record moves nothing)
     this._markDown(m);   // 主开发 r8170 (1), its read: a connect that really starts begins a turn to live (signalled once, at its end)
     const myGen = this._mountGen.get(id);   // r9: this connect's own turn — the person's Unmount during its walk moves it
+    const moved = () => this._mountGen?.get(id) !== myGen || !this._state.mounts.some((x) => x.id === id);
+    const there = await this._dataAnswers();   // before anything of it is read: its sign-in's key, its cache folder, its log lie there
+    if (moved()) return false;
+    if (this.isMounted(m)) { m.desired = 'mounted'; this._errors.delete(id); this._save(); this._notify(); return true; }   // it came up meanwhile
     // A row with its OWN mount (Gmail = a sync WORKER writing .eml files; CephFS = a native kernel mount) — not rclone.
     const prow = rowFor(this, m);
+    if (!there && prow.mount) return this._startDataAway(m);
     if (prow.mount) { const r = await prow.mount(id, this); if (m.desired === 'mounted' && !m.parked && this.isMounted(m)) this._backSignal(m, 'mounted'); return r; }   // r8170 (1), its read: a row with its OWN mount ends its turn here
     // A daemon ALREADY on this mountpoint with no mount yet (a server restart
     // mid-scan, a Connect after the old 5 s verdict) is ADOPTED and watched
     // like a fresh spawn: killing it restarted its scan from zero (the
     // owner's three Connect clicks at 16:52, 2026-10-04).
     const pid0 = await this._adoptable(this.pathOf(m), id);
+    if (!there && !pid0) { this._cantTell?.delete(this.pathOf(m)); return moved() ? false : this._startDataAway(m); }
     if (pid0 === null) {   // B-e783: a second daemon on one folder is worse than a wait — bounded (CANT_TELL_MS), the ask kept: an edit's or a
       if (this._mountGen?.get(id) !== myGen || !this._state.mounts.some((x) => x.id === id)) { this._cantTell?.delete(this.pathOf(m)); return false; }   // r9: unmounted or removed meanwhile — the person's word stands, nothing written (the wait the walk wrote back ends too)
       m.desired = 'mounted'; this._save();   // re-authorize's bounce unmounted first, so the sweep's backoff must ask again
@@ -2039,6 +2098,7 @@ class MountManager {
     // every IO, so probe first and convert such records to credentials with
     // guidance instead of mounting a dead folder.
     if (!m.parentId && prow.rootMayBeDenied?.(m, MountManager) && !m.remotePath) {
+      if (!(await this._dataAnswers())) return moved() ? false : this._startDataAway(m);
       if (await this._probeRootDenied(m)) {
         m.kind = 'credential';
         m.desired = 'unmounted';
@@ -2057,6 +2117,7 @@ class MountManager {
     catch (e) { this._strandedRefused(m, e); this._errors.set(id, this._sayE(id, e)); this._notify(); throw e; } // mount()'s finally clears _connecting
     if (dest) this._noteStranded(m, dest);
     await this._rcloneFlagsReady();   // B-323e: the help text through THE STARTER first — the argv's flag checks below then read the cache
+    if (!(await this._dataAnswers())) return moved() ? false : this._startDataAway(m);   // asked again right before its sign-in is opened: what stands above may have taken a while
     this._keepPassStart(m);
     const { env, remote } = this._rcloneFor(m);
     // The argv is ONE PURE builder (src/mount-argv.js) over the record's EFFECTIVE row — read+write vfs cache on a
@@ -2105,7 +2166,7 @@ class MountManager {
       else if (v4err !== undefined && SIGN_REFUSED.test(v4err)) {
         if (temporary) {
           this._errors.set(id, 'endpoint proxy rewrites signed headers (Cloudflare?) — temporary-credential (STS) shares do not work through it with this rclone; a service-account share or an un-proxied endpoint is needed');
-          if (m.cacheDir) this._makeCacheDir(m.cacheDir);   // 主开发 r15372 (a): no start reaches _placeCache here, so a remembered folder nobody made would be «not read», and this refused, at every connect
+          if (m.cacheDir) await this._makeCacheDir(m.cacheDir);   // 主开发 r15372 (a): no start reaches _placeCache here, so a remembered folder nobody made would be «not read», and this refused, at every connect
           this._notify();
           return false;
         }
@@ -2149,15 +2210,13 @@ class MountManager {
     if (!whole) { m.desired = 'mounted'; this._errors.set(id, this._sayW(id, 'cache_carry_unfinished')); this._save(); this._notify(); return false; }
     // THE DAEMON'S OWN START (B-323e, 主开发 r1299): THE STARTER starts it DETACHED — never signalled, held nor counted by it — so it
     // outlives the starter and the hub and is adopted after a restart as before, and the hub never forks for it. Its output goes to the
-    // record's OWN log (the path judged here, the marker written first, as today); its env is the record's whole env (the starter keeps
+    // record's OWN log (the path judged here; its folder, its rotation past LOG_ROTATE_BYTES to <id>.log.1 and one marker line a start by the
+    // starter, beside its loop: 主开发 r18809); its env is the record's whole env (the starter keeps
     // none of it); its answer comes at its SPAWN (the pid, seeded and watched as before). No /proc (law 6): the watch reads its life by
     // signal 0 as before, the starter reaping it when it ends; adoption has no walk there — a start whose ANSWER WAS LOST holds the
     // next start on its mount point as «can't tell» does (bounded, CANT_TELL_MS), the rest as before (a connect starts one)
-    const log = this._openMountLog(m.id), logPath = this._mountLogFile(m.id);
-    fs.closeSync(log);
-    const askAt = Date.now();   // its follow: with no /proc a daemon is proven ours by a start not before this ask
-    const st = await require('./server/child-starter').childStarter().run(this.rcloneBin(), args, { detach: { log: logPath }, wholeEnv: true, env, timeoutMs: DAEMON_ASK_MS })
-      .catch((e) => ({ started: false, error: String((e && e.message) || e) }));
+    const logPath = this._mountLogFile(m.id), askAt = Date.now();   // its follow: with no /proc a daemon is proven ours by a start not before this ask
+    const st = await runProg(this, args, { detach: { log: logPath, mark: `${MountManager.LOG_MARK} ${new Date(askAt).toISOString()}`, rotateAt: LOG_ROTATE_BYTES }, wholeEnv: true, env, timeoutMs: DAEMON_ASK_MS });
     // its follow (主开发 r1782 (1)): A PERSON's DISCONNECT DURING THE START — the starter's answer may take DAEMON_ASK_MS: the mount's own
     // generation is read again; moved (an Unmount, a removal) ⇒ nothing is set wanted again, and a daemon that started meanwhile is
     // ended by its recorded identity (the person's word stands)
@@ -2170,6 +2229,7 @@ class MountManager {
       if (this._state.mounts.some((x) => x.id === id) && this.isMounted(m)) await Promise.resolve(this.unmount(id, { internal: true })).catch(() => { });   // its read (S2): it mounted before it was ended — the dead endpoint released, the person's word unchanged
       return false;
     }
+    if (st && (st.error === 'LOG_AWAY' || st.away)) return this._startDataAway(m);   // its log did not open in time, or the program's place is not known: nothing was started, and nothing will be by this ask
     m.desired = 'mounted';
     if (!st || !st.started || !st.pid) {
       // NO REPLY IS NO VERDICT (law 5): «could not be started», never «died» — the person's words are today's for a start that never ran;
@@ -2178,6 +2238,7 @@ class MountManager {
       console.warn(`[mounts] mount ${id}: the rclone daemon could not be started: ${(st && (st.error || (st.unknown ? (unasked(st) ? 'the starter could not be started' : 'no answer from the starter') : ''))) || 'not started'}`);
       if (st && st.unknown && !unasked(st) && !hasProc(this._procOpts)) (this._lostStart = this._lostStart || new Map()).set(mp, Date.now());   // an ask that may have started it: no /proc ⇒ the next look waits (_adoptable); with /proc its walk finds it
       this._errors.set(id, this._sayW(id, unasked(st) ? 'start_not_asked' : st && st.unknown ? 'start_unanswered' : 'start_exited'));   // line 385's small follow (r2259 (2)): nothing was started — its own words   // no reply: no verdict — never «exited»; no starter at all: nothing was asked (its follow: the could-not-be-started words)
+      if (st && /^LOG /.test(String(st.error))) this._errors.set(id, this._sayW(id, 'start_log_refused', { why: String(st.error).slice(4) }));   // the disk's own refusal (full, not writable): nothing was started
       this._save(); this._notify();
       return false;
     }
@@ -2230,19 +2291,30 @@ class MountManager {
    *  gets 'starting' and the watch carries on in the background. */
   async _watchStart(m, mp, pid, opts = {}) {
     const T = this._startingT || MountManager.STARTING;
-    const st = { pid, since: Date.now(), files: null, capped: false };
+    const st = { pid, since: Date.now(), files: null, capped: false, gen: this._mountGen?.get(m.id) }, moved = () => this._mountGen?.get(m.id) !== st.gen;   // moved: a person's Unmount, or a removal, since this start
     (this._starting = this._starting || new Map()).set(m.id, st);
     this.blockPath(mp, T.ceilingMs + 60e3); // no writer reaches the bare directory before the mount exists
     this._countCacheFiles(this._cacheDirOf(m), T.countCap)
       .then((c) => { st.files = c.n; st.capped = c.capped; this._notify(); }, () => {});
     this._notify();
     const done = this._waitMounted(m, pid, mp)
-      .then((r) => { if (r !== 'mounted') this._starting.delete(m.id); return this._startSettled(m, mp, r, opts); })
+      .then(async (r) => {
+        if (r === 'mounted') return this._startSettled(m, mp, r, opts);
+        // its last words first, while the row still reads «starting»: a Connect meanwhile joins. A person's Unmount has the last word: no words, no second try, and the
+        // folder is let go unless another start has it by now
+        const said = moved() ? null : await this.tailMountLog(m.id, 20, { current: true });
+        if (this._starting.get(m.id) === st) this._starting.delete(m.id);
+        if (!moved()) return this._startSettled(m, mp, r, opts, said);
+        if (!this._starting.has(m.id) && !this._connecting?.has(m.id)) this.unblockPath(mp);
+        return false;
+      })
       .catch((e) => { this._errors.set(m.id, this._sayE(m.id, e)); return false; })
       .finally(() => { if (this._starting.get(m.id) === st) this._starting.delete(m.id); this._notify(); });
     return Promise.race([done, new Promise((r) => { setTimeout(() => r('starting'), T.quickMs).unref?.(); })]);
   }
 
+  /** Mounted, or on its way there: what an edit, a removal or a conversion takes down first. One still coming up went on with the old settings, or without its record */
+  _upOrComing(m) { return this.isMounted(m) || !!this._starting?.has(m.id) || !!this._connecting?.has(m.id); }
   /** Wait for the fuse mount WHILE ITS DAEMON LIVES (never a fixed 5 s):
    *  'mounted' | 'died' (pid gone) | 'hung' (no CPU progress for hungMs) |
    *  'ceiling' — the last two SIGKILL it. Progress = utime+stime. */
@@ -2250,8 +2322,7 @@ class MountManager {
     const T = this._startingT || MountManager.STARTING;
     const o = this._procOpts || {}, popts = { ...(o.procRoot ? { procRoot: o.procRoot } : {}), ...(o.kill ? { kill: o.kill } : {}), ...(o.ps ? { ps: o.ps } : {}), what: 'the daemon of a storage mount point' };
     return new Promise((resolve) => {
-      const t0 = Date.now();
-      let mark = null, markAt = t0, ident = null, asked = false;   // B-e783: the first tick takes the mark (it runs at t0) and the daemon's identity
+      let t0 = Date.now(), mark = null, markAt = t0, ident = null, asked = false;   // B-e783: the first tick takes the mark (it runs at t0) and the daemon's identity
       const tick = async () => {
         if (this.isMounted(m)) return resolve('mounted');
         const cpu = await this._cpuTicks(pid);
@@ -2260,7 +2331,10 @@ class MountManager {
         if (!asked) { asked = true; const rec = this._daemonIds && this._daemonIds.get(mp0 || this.pathOf(m)); ident = rec && rec.pid === pid ? rec : PI.identityOf(pid, popts); }   // B-e783 cure: ONCE, at the first tick, while it lives — the record (the spawn's, the adopt's) or its own stat line (no /proc: PI's ps, once)
         const now = Date.now();
         if (cpu - mark >= T.progressTicks) { mark = cpu; markAt = now; }
-        const verdict = now - markAt >= T.hungMs ? 'hung' : now - t0 >= T.ceilingMs ? 'ceiling' : null;
+        let verdict = now - markAt >= T.hungMs ? 'hung' : now - t0 >= T.ceilingMs ? 'ceiling' : null;
+        if (verdict && !(await dataAnswers(this))) {   // the drive with the hub's data is away, and the index it rebuilds may lie there (主开发 r18809): not ended for that; both clocks go on from here, and the path stays blocked
+          const mp = mp0 || this.pathOf(m); verdict = null; markAt = Date.now(); t0 = Math.max(t0, markAt - T.ceilingMs + T.hungMs); if (this._blockedPaths?.has(mp)) this.blockPath(mp, T.ceilingMs + T.hungMs);
+        }
         if (verdict) {   // B-e783 cure: by identity, like every road (a recycled pid is never signalled; a refusal is said)
           const r = ident ? PI.signalIdentity(ident, 'SIGKILL', popts) : { ok: false, why: 'unknown-identity' };
           if (r.ok) { (this._killed || (this._killed = new Map())).set(ident.pid + ':' + ident.starttime, Date.now()); const mp = mp0 || this.pathOf(m); if (this._daemonIds && this._daemonIds.get(mp)?.pid === ident.pid) this._daemonIds.delete(mp); }   // cure 2: killed by this manager — never recorded or adopted while it lingers (the walk's mp, the wait's own)
@@ -2297,7 +2371,7 @@ class MountManager {
       .then((r) => { const n = r && !r.unknown && r.overflow ? cap : String((r && !r.unknown && r.stdout) || '').length; return { n: Math.min(n, cap), capped: n >= cap }; }, () => ({ n: 0, capped: false }));
   }
 
-  async _startSettled(m, mp, r, opts = {}) {
+  async _startSettled(m, mp, r, opts = {}, tailRead = null) {   // tailRead: the start's last lines, where the watch has them already
     if (r === 'mounted') {
       if (m.cacheNote && m.cacheNote.next) { m.cacheNote.next.up = true; this._save(); }   // r15248 B (2): this start IS the last one now, whatever its first check says
       const ok = await this._afterMounted(m, mp);
@@ -2306,7 +2380,7 @@ class MountManager {
       return ok;
     }
     const id = m.id;
-    const last = causeLines(this.tailMountLog(id, 3, { current: true })).slice(-2), tail = last.join(' ');
+    const lines = tailRead || await this.tailMountLog(id, 20, { current: true }), last = causeLines(lines.slice(-3)).slice(-2), tail = last.join(' ');
     // "not empty": something wrote into the bare directory while it started —
     // isolate the strays (the connect-time stranded move) and retry ONCE
     if (r === 'died' && /is not empty/i.test(tail) && !opts.retried) {
@@ -2320,7 +2394,7 @@ class MountManager {
     // row 3819, R1), or stands still behind it for ever, no port, no mount (R3), where the line may stand further up. The row says the one thing the
     // person can do; the program's line stays under it (`said`). A storage whose row has no Re-authorize keeps the words it had (r16266): no sentence names a button
     // that is not there
-    const said = coded ? '' : signInOverLine(r === 'died' ? last : this.tailMountLog(id, 20, { current: true }));
+    const said = coded ? '' : signInOverLine(r === 'died' ? last : lines);
     const over = said && offersReauth(this, m) ? ['start_sign_in_over', { said }] : null;
     if (r === 'died' && over) { coded = over; msg = MW.wordsFor(coded[0], coded[1]); }
     if (r !== 'died') {
@@ -2433,6 +2507,8 @@ class MountManager {
     if (gen.length) { hs.delete(`${id}:${gen[0]}`); return; }
     for (const k of [...hs.keys()]) if (k.startsWith(`${id}:`)) hs.delete(k);
   }
+  /** No round renews a block while the drive with the hub's data is away (主开发 r18809): each that stands goes on till the round behind its answer; a hold stays one */
+  _blocksGoOn() { const now = Date.now(), on = now + LIVENESS.DEFAULTS.slowBlockMs; for (const [mp, until] of this._blockedPaths || []) if (until < on && until > now - 10e3) { const hold = this._holdStands(mp); this._blockedPaths.set(mp, on); if (hold) this._holds.set(mp, on); } }
   /** B-edbe: is `mp` the path a PARKED record blocked? (an array walk, no fs) */
   _parkHolds(mp) { for (const m of this._state?.mounts || []) { if (!m.parked) continue; let pmp = m.parked.mp || ''; if (!pmp) { try { pmp = this.pathOf(m); } catch { continue; } } if (pmp === mp) return true; } return false; }
   /** B-edbe: the manager's clock for the park's ladder (a suite hands one in; the hub reads its own) */
@@ -2505,7 +2581,8 @@ class MountManager {
   /** Uncached BACKEND access probe (fresh rclone process re-auths, bypassing
    *  the fuse/dir cache that makes a mountpoint `ls` lie about a revoked
    *  token). Returns 'ok' | 'denied' | 'hung'. */
-  _probeBackendAccess(m, timeoutMs = 15000) {
+  async _probeBackendAccess(m, timeoutMs = 15000) {
+    if (!(await dataAnswers(this))) return 'unanswered';   // its sign-in is opened with the key that lies there
     let env, remote;
     try { ({ env, remote } = this._rcloneFor(m)); } catch { return Promise.resolve('ok'); }
     // B-323e: started by THE STARTER with the child's WHOLE env as rcloneEnv built it — never a fork of the hub from its sweep;
@@ -2519,7 +2596,7 @@ class MountManager {
       if (r.overflow) return 'unknown';   // the output passed the bound: the child was ended (as execFile did) — no proof either way
       if (r.timedOut) return 'hung';
       if (String(r.stdout || '').length >= PROBE_OUT_MAX) return 'unknown';   // past the old road's 1 MB bound: the release's verdict — execFile ENDED the child with ERR_CHILD_PROCESS_STDIO_MAXBUFFER, which carries no `killed` flag (measured: killed undefined), so it read 'unknown' too, never 'hung' (unless its stderr named a timeout or an auth word: now 'unknown' there too)
-      if (r.code === 0) { this._clientNo?.delete(m.id); this._adoptProbed(m, env); return 'ok'; }   // B-e40d: an answer on a spent token proves the client ITS env carried
+      if (r.code === 0) { this._clientNo?.delete(m.id); return dataAnswers(this).then((there) => { if (there) this._adoptProbed(m, env); return 'ok'; }); }   // B-e40d: an answer on a spent token proves the client ITS env carried
       const s = String(r.stderr || '');
       if (/ETIMEDOUT/.test(s)) return 'hung';
       const said = providerWords(s, [remote], [remote.slice(remote.indexOf(':') + 1)]);   // r10551 M2: the provider's words only — the storage's own path cut (r10601 (2): where a log line names it too)
@@ -2546,7 +2623,7 @@ class MountManager {
    *  rcloneEnv built it (`wholeEnv`: the starter starts this one child with exactly it and keeps nothing). The env is never
    *  said — the probes return a word, never the child's output or its env. */
   _rcloneProbeRun(args, env, timeoutMs) {
-    return require('./server/child-starter').childStarter().run(this.rcloneBin(), args, { timeoutMs, capture: true, maxBuffer: PROBE_OUT_MAX, env, wholeEnv: true });
+    return runProg(this, args, { timeoutMs, capture: true, maxBuffer: PROBE_OUT_MAX, env, wholeEnv: true });
   }
 
   /** DOWNLOAD probe (2.368.8): the OneDrive incident's failure mode passes
@@ -2555,7 +2632,8 @@ class MountManager {
    *  list-only probe says "ok" about a mount whose every read is EIO. Read 1
    *  byte of the first file at the root; no file there → 'unknown' (skip).
    *  Returns 'ok' | 'denied' | 'unknown'. */
-  _probeBackendRead(m, timeoutMs = 20000) {
+  async _probeBackendRead(m, timeoutMs = 20000) {
+    if (!(await dataAnswers(this))) return 'unknown';
     let env, remote;
     try { ({ env, remote } = this._rcloneFor(m)); } catch { return Promise.resolve('ok'); }
     let sign = [];
@@ -2815,8 +2893,8 @@ class MountManager {
 
   /** Every record's own log — its daemon's stdout — as readlink states it (the log dir and its real path, the rotation): → id. */
   async _logOwners(read = (k, p) => p) {
-    if (!this._logDirReal) {   // a dir not made yet: asked again; ONE realpath in flight — a stalled one is joined by every walk, never a second pool thread
-      const p = this._logDirRealP || (this._logDirRealP = fs.promises.realpath(this._logDir).then((r) => { this._logDirReal = r; }, () => { }).finally(() => { this._logDirRealP = null; }));
+    if (!this._logDirReal) {   // a dir not made yet: asked again; ONE realpath in flight — a stalled one is joined by every walk until it is given up (oneOut)
+      const p = oneOut(this, 'log folder', () => fs.promises.realpath(this._logDir).then((r) => { this._logDirReal = r; }, () => { }));
       await read(null, p);   // bounded like every read of the walk
     }
     const out = new Map();
@@ -2880,6 +2958,7 @@ class MountManager {
       if ((!rootHung || door === 'answered') && !LIVENESS.limitedNow(this._liveness?.get(m.id)?.state, { attr, list, pacer, now: this._nowMs() })) {
         const t0 = Date.now();
         const said = await this._freshAsk(m);   // ok · denied (an answer: the vendor is reachable) · hung · unknown · held (r10551)
+        if (said === 'unanswered' && !(await dataAnswers(this))) return { verdict: 'unknown', unknown: true, health: 'unknown', teardown: false };   // the drive with the hub's data went meanwhile: this look is none, its clocks stay as they were
         backend = { state: said === 'ok' ? 'ok' : said === 'denied' ? 'error' : said === 'hung' ? 'hung' : 'skipped', ms: Date.now() - t0, held: false };
         // 主开发 r9278 «paced»: the SAME profile counts the calls waiting in the daemon's own rate limit; the rate the daemon itself
         // was given is asked only when the table's one rule holds for this sweep (the provider answered the fresh listing)
@@ -3029,6 +3108,7 @@ class MountManager {
    *    null      — confirmed accessible → CLEAR any prior error
    *    undefined — inconclusive (transient/unknown) → leave state as-is  */
   async _accessErrorFor(m, mp, health) {
+    if ((this._revocable(m) || this._oauthBacked(m)) && !(await dataAnswers(this))) return undefined;   // before a clock of these checks is set: one that could not be made is not counted
     if (this._revocable(m)) {
       // Imported/expiring share: a cached mountpoint ls can't see a revoked
       // token, so the fresh backend re-auth is authoritative.
@@ -3078,6 +3158,7 @@ class MountManager {
           // every download 401'd) — verify an actual 1-byte read too, on its own (slower) clock.
           this._oauthReadAt.set(m.id, now);
           read = await this._probeBackendRead(m);
+          if (read === 'unknown' && !(await dataAnswers(this))) this._oauthReadAt.set(m.id, lastRead);   // it was not made: not counted
         }
       }
       const v = freshVerdict({ lists, shows, access, read, episode: limitedAt == null ? false : this._oauthLimitedRead?.has(m.id) ? 'read' : 'access' });
@@ -3108,14 +3189,68 @@ class MountManager {
     return null; // healthy + not revocable → definitely fine
   }
 
+  /** DOES THE FOLDER WITH THE HUB's DATA ANSWER (主开发 r18809)? One question to its drive, for a name nobody ever used (no cache on the way can answer it), by a child of
+   *  THE STARTER as every check of a mount is: a hung storage may hold every file thread of the hub, and its rescue waits on none of them (r9718 M4). Any
+   *  answer is one, a refusal too → true, good for a second; none within DISK_WAIT_MS → false. A child that stands there past its end IS the witness: no second one
+   *  beside it, until it ends or is given up (after five minutes, then ten, then every twenty: a drive taken off and mounted anew never answers the old one). A starter with
+   *  no answer: a file thread is asked. Asked before all that a clock or a reconnect does with a storage: its sign-in is opened with the key file that
+   *  lies there, read on the hub's thread (src/secret-box.js), and a check made while that drive is away would judge a storage that is well. */
+  _dataAnswers() {
+    if (this._dataOkAt && performance.now() - this._dataOkAt < DATA_FRESH_MS) return Promise.resolve(true);
+    return oneOut(this, 'data', async () => {
+      const held = this._dataHeld; if (held && performance.now() - held.at < held.patience) return false;
+      const name = path.join(this.dataDir, `.does-it-answer-${process.pid}-${this._dataAskN = (this._dataAskN || 0) + 1}`);
+      let mine = null; const ended = () => { if (mine && this._dataHeld === mine) this._dataHeld = null; };
+      const r = await viaStarter('test', ['-e', name], { timeoutMs: DISK_WAIT_MS, envAdd: { PATH: process.env.PATH || '' }, onLateExit: ended, onLost: ended,
+        onTimeout: () => { mine = this._dataHeld = { at: performance.now(), patience: held ? Math.min(held.patience * 2, 4 * GIVE_UP_MS) : GIVE_UP_MS }; } });
+      const there = !!r && !!r.timedOut ? false : !!r && !r.unknown && r.started !== false ? true : await waited(oneOut(this, 'data by a thread', () => fs.promises.stat(name).then(() => true, () => true)), false);
+      if (there) { this._dataOkAt = performance.now(); this._dataHeld = null; }
+      return there;
+    }).catch(() => true);
+  }
+
+  /** A start that met it away: said on the row. No try is counted, so the first sweep behind its answer starts the storage. */
+  _startDataAway(m) {
+    m.desired = 'mounted';
+    this._reconnects?.delete(m.id);
+    if (m.parked && m.parked.trying) {   // a parked storage's own try: not counted either
+      m.parked.trying = false; m.parked.nextAt = this._nowMs();
+      try { this.onPark?.(m, { ...this._parkInfo(m), update: true }); } catch { }
+    }
+    this._errors.set(m.id, this._sayW(m.id, 'start_data_away'));
+    this._save(); this._notify();
+    return false;
+  }
+
+  /** The sweep's own question, before the round and before each storage of it. Away: the round waits, nothing is asked, struck, stopped or started, no clock of a storage's
+   *  strikes or of its probation runs (nobody looked), and the paths that are blocked stay so; two journal lines an episode. */
+  async _dataThere() {
+    const there = await this._dataAnswers(), since = this._dataAwayAt || 0, now = this._nowMs();
+    if (!there && !since) { this._dataAwayAt = now; console.warn('[mounts] the drive with VibeSpace\'s data does not answer: the storages\' checks and reconnects wait for it'); }
+    if (!there) this._blocksGoOn();
+    if (there && since) {
+      this._dataAwayAt = 0;
+      { const on = this._state.mounts.filter((m) => m.ladder && !m.parked && m.ladder.backAt); for (const { ladder } of on) ladder.backAt += now - Math.max(since, ladder.backAt); if (on.length) this._save(); }
+      for (const [id, lv] of this._liveness || []) if (lv.state) this._liveness.set(id, { ...lv, state: LIVENESS.notCounted(lv.state, since, now) });
+      console.warn(`[mounts] the drive with VibeSpace's data answers again after ${Math.round((now - since) / 1000)} s: the storages' checks go on`);
+    }
+    return there;
+  }
+
   async _healthSweep() {
     if (this._sweepBusy) return;
     try { const { pruneSignIns } = require('./gmail-sync'); pruneSignIns(this._driveSignIns); pruneSignIns(this.gmail && this.gmail._signIns); } catch { }   // B-e40d: a sign-in's client leaves at its day's end
     this._sweepBusy = true;
-    this._sweepN = (this._sweepN || 0) + 1;   // 主开发 r9714 (8): a teardown's first try comes at the sweep after its own
     try {
-      for (const m of [...this._state.mounts]) {
+      if (!(await this._dataThere())) return;
+      this._sweepN = (this._sweepN || 0) + 1;   // 主开发 r9714 (8): a teardown's first try comes at the sweep after its own
+      if (this._pinOwed) void this.maybeUpgradePinnedRclone();
+      if (Date.now() - (this._progAt || 0) >= PROG_EVERY_MS) void this._lookProg();
+      if (this._keyNo !== undefined) { const was = JSON.stringify(this._keyNo); this._keyNo = undefined; if (JSON.stringify(this._keyFact()) !== was) this._notify(); }   // the key file laid back, or lost: said within a round
+      const all = [...this._state.mounts], from = Math.max(0, all.findIndex((x) => x.id === this._sweepAt)); this._sweepAt = null;   // a round that the drive cut short goes on where it ended
+      for (const m of [...all.slice(from), ...all.slice(0, from)]) {
         if (this._kindOf(m) === 'credential') continue;
+        if (!(await this._dataThere())) { this._sweepAt = m.id; return; }
         if (rowFor(this, m).filesystem === false) {
           // sync worker, not a filesystem — restart it if it died, skip all
           // fuse/mountpoint probing (a plain dir can't hang the pool)
@@ -3446,11 +3581,12 @@ class MountManager {
   }
 
   async _mountCephfs(id) {
-    const m = this._get(id);
+    const m = this._get(id), gen = this._mountGen?.get(id);
     const mp = this.pathOf(m);
     const dest = await this._ensureMountpointDir(mp, { quarantine: true, id }).catch((e) => { this._strandedRefused(m, e); this._errors.set(id, this._sayE(id, e)); this._notify(); throw e; }); // sudo -n fallback covers root-owned parents
     if (dest) this._noteStranded(m, dest);   // B-5ce7 (B-f230, r1 #19): a CephFS mount's stranded files reach For-you too
     await this._ensureModprobeShim(); // 3.5.0-class images lack kmod — see above
+    if (!(await dataAnswers(this))) return this._mountGen?.get(id) !== gen || !this._state.mounts.includes(m) ? false : this._startDataAway(m);   // its key is opened next (主开发 r18809)
     // `sudo mount -t ceph <mons>:<path> <mp> -o name=<user>,secret=<key>,mds_namespace=<fs>`
     // Root-only, so sudo (the container has passwordless sudo). Secret rides in
     // the -o options (argv is world-readable in /proc for the ~1s the mount
@@ -3557,7 +3693,7 @@ class MountManager {
     if (!pick.path) return { ok: false, error: `no control socket: ${pick.why}`, ms: 0 };
     try { if (!(await fs.promises.stat(pick.path)).isSocket()) return { ok: false, error: `${pick.path} is not a socket`, ms: Date.now() - t0 }; }
     catch { return { ok: false, error: `no control socket at ${pick.path}`, ms: Date.now() - t0 }; }
-    const r = await viaStarter(this.rcloneBin(), ['rc', '--unix-socket', pick.path, cmd, ...args], { timeoutMs, capture: true, maxBuffer: 1024 * 1024, envAdd: { PATH: process.env.PATH || '' } });
+    const r = await runProg(this, ['rc', '--unix-socket', pick.path, cmd, ...args], { timeoutMs, capture: true, maxBuffer: 1024 * 1024, envAdd: { PATH: process.env.PATH || '' } });
     const ms = Date.now() - t0;
     if (!endedOk(r)) return { ok: false, error: r && r.timedOut ? `no answer in ${timeoutMs} ms` : noAnswer(r) ? 'no answer from the starter' : String((r && r.stderr) || failWords(r)).trim().split('\n').pop(), ms };
     return { ok: true, out: String(r.stdout || ''), ms };
@@ -3656,10 +3792,11 @@ class MountManager {
    *  precedes). Off the loop: fs.promises, a temp then a rename. → the path */
   async _evidenceWrite(m, text, { wedge = false, rootKeep = 0, queued = false } = {}) {
     if (!queued) {   // r9718 (its read 2): ONE writer a file at a time — each write of this mount's file waits for the one before it
-      const q = (this._evidenceQ = this._evidenceQ || new Map()), prior = q.get(m.id) || Promise.resolve();
-      const run = prior.catch(() => null).then(() => this._evidenceWrite(m, text, { wedge, rootKeep, queued: true }));
+      // …and it holds nobody up (主开发 r18809): the drive asked first, five seconds waited for the write (its file lands by itself), one before it that stands given up after five minutes
+      const q = (this._evidenceQ = this._evidenceQ || new Map()), was = q.get(m.id), prior = was ? Promise.race([was, new Promise((r) => { setTimeout(r, GIVE_UP_MS).unref?.(); })]) : Promise.resolve();
+      const run = prior.catch(() => null).then(async () => ((await dataAnswers(this)) ? this._evidenceWrite(m, text, { wedge, rootKeep, queued: true }) : null));
       q.set(m.id, run); run.catch(() => null).finally(() => { if (q.get(m.id) === run) q.delete(m.id); });
-      return run;
+      return waited(run, null);
     }
     if (!this._state.mounts.some((x) => x.id === m.id)) return null;   // removed meanwhile: its evidence left with it
     const f = this._evidenceFile(m.id), E = MountManager.EVIDENCE;
@@ -3707,7 +3844,7 @@ class MountManager {
     catch { return { error: `no rc socket at ${pick.path}` }; }
     // B-323e's part 3 remainder: asked of the starter. The rc client over a unix socket needs none of the provider's sign-in values
     // (line 1004's follow, r4444 (f)): the starter's service env and PATH, never the record's whole rclone env
-    const ask = (cmd) => viaStarter(this.rcloneBin(), ['rc', '--unix-socket', pick.path, cmd], { timeoutMs, capture: true, maxBuffer: 1024 * 1024, envAdd: { PATH: process.env.PATH || '' } }).then((r) => {
+    const ask = (cmd) => runProg(this, ['rc', '--unix-socket', pick.path, cmd], { timeoutMs, capture: true, maxBuffer: 1024 * 1024, envAdd: { PATH: process.env.PATH || '' } }).then((r) => {
       if (!endedOk(r)) return { error: `${cmd}: ${r && r.timedOut ? `no answer in ${timeoutMs} ms` : noAnswer(r) ? 'no answer from the starter' : String((r && r.stderr) || failWords(r)).trim().split('\n').pop()}` };
       try { return { v: JSON.parse(String(r.stdout || '')) }; } catch { return { error: `${cmd}: not JSON` }; }
     });
@@ -3716,8 +3853,6 @@ class MountManager {
     return { stats: stats.v, queue: queue.error ? { error: queue.error } : queue.v };
   }
 
-  /** A NEW daemon's log fd: data/mount-logs/<id>.log APPENDED (it was reopened 'w' at every remount, destroying the
-   *  dead daemon's last words), rotated to <id>.log.1 past LOG_ROTATE_BYTES, one marker line per spawn. */
   /** B-323e (主开发 r1299, law 4): THE LOG PATH IS THE HUB'S OWN — the record's own file under the mount logs folder, judged here before
    *  any child is asked to open it (an id that would leave the folder is refused, never opened) */
   _mountLogFile(id) {
@@ -3725,27 +3860,17 @@ class MountManager {
     if (String(id).includes('\0') || path.dirname(f) !== dir || path.basename(f) !== `${id}.log`) throw Object.assign(new Error('a mount log path outside its folder'), { code: 'log_path' });
     return f;
   }
-  _openMountLog(id) {
-    fs.mkdirSync(this._logDir, { recursive: true });
-    const f = this._mountLogFile(id);
-    try { if (fs.statSync(f).size >= LOG_ROTATE_BYTES) fs.renameSync(f, f + '.1'); } catch {}
-    const fd = fs.openSync(f, 'a');
-    try { fs.writeSync(fd, `${MountManager.LOG_MARK} ${new Date().toISOString()}\n`); } catch {}
-    return fd;
-  }
 
-  /** The last `n` lines of a mount's log — a bounded read (its last 64 KB). `current` = the newest daemon's lines
-   *  only (after the last spawn marker); else the previous daemon's last words too, markers included. */
-  tailMountLog(id, n = 20, { current = false } = {}) {
-    let text = '';
-    try {
-      const fd = fs.openSync(path.join(this._logDir, `${id}.log`), 'r');
+  /** The last `n` lines of a mount's log — a bounded read (its last 64 KB), beside the loop, given up after DISK_WAIT_MS ([]). `current` = the
+   *  newest daemon's lines only (after the last spawn marker); else the previous daemon's last words too, markers included. */
+  async tailMountLog(id, n = 20, { current = false } = {}) {
+    let text = await waited(oneOut(this, `tail ${id}`, async () => {
+      const h = await fs.promises.open(path.join(this._logDir, `${id}.log`), 'r');
       try {
-        const size = fs.fstatSync(fd).size, len = Math.min(size, 65536), b = Buffer.alloc(len);
-        fs.readSync(fd, b, 0, len, size - len);
-        text = b.toString('utf8');
-      } finally { fs.closeSync(fd); }
-    } catch { return []; }
+        const size = (await h.stat()).size, len = Math.min(size, 65536), b = Buffer.alloc(len);
+        return b.subarray(0, await readExact(h, b, 0, len, size - len)).toString('utf8');
+      } finally { await h.close(); }
+    }).catch(() => ''), '');
     if (current) { const at = text.lastIndexOf(MountManager.LOG_MARK); if (at >= 0) text = text.slice(at).split('\n').slice(1).join('\n'); }
     return text.split('\n').filter((l) => l.trim()).slice(-n);
   }
@@ -3781,26 +3906,31 @@ class MountManager {
   }
 
   /** The candidate per-mount dir: the owner's override (env, then mounts.vfsCacheRoot) — else the local home root
-   *  ~/.cache/vibespace/vfs-cache (0700). `probe` = create + test the root (only at a remount, never from list()): a root
-   *  that is not a writable dir carries writable:false + its code (an override is then REFUSED, verify r1 #1). */
-  _cacheCandidates(m, { probe = false } = {}) {
+   *  ~/.cache/vibespace/vfs-cache (0700). `tried` = what _cacheRootTried said of that root: one that is not a writable dir
+   *  carries writable:false + its code (an override is then REFUSED, verify r1 #1). */
+  _cacheRoot() {
     const ov = process.env.VIBESPACE_VFS_CACHE_DIR || String(this._getSetting('mounts.vfsCacheRoot') || '').trim();
-    const root = ov || path.join(os.homedir(), '.cache', 'vibespace', 'vfs-cache');
-    let writable = true, why = null;
-    if (probe) {
-      try {
-        fs.mkdirSync(root, { recursive: true, mode: 0o700 });
-        if (!fs.statSync(root).isDirectory()) throw Object.assign(new Error('not a directory'), { code: 'ENOTDIR' });
-        fs.accessSync(root, fs.constants.W_OK);
-      } catch (e) { writable = false; why = e.code || 'not writable'; }
-    }
-    return [{ dir: path.join(root, m.id), fs: this._cacheFs(root), writable, override: !!ov, root, why }];
+    return { root: ov || path.join(os.homedir(), '.cache', 'vibespace', 'vfs-cache'), override: !!ov };
+  }
+  /** That root made and tried, beside the loop (only at a remount, never from list()); no answer = not writable, said so */
+  _cacheRootTried() {
+    const { root } = this._cacheRoot();
+    return waited((async () => {
+      await fs.promises.mkdir(root, { recursive: true, mode: 0o700 });
+      if (!(await fs.promises.stat(root)).isDirectory()) throw Object.assign(new Error('not a directory'), { code: 'ENOTDIR' });
+      await fs.promises.access(root, fs.constants.W_OK);
+      return { writable: true, why: null };
+    })().catch((e) => ({ writable: false, why: e.code || 'not writable' })), { writable: false, why: 'no answer' });
+  }
+  _cacheCandidates(m, tried) {
+    const { root, override } = this._cacheRoot(), { writable, why } = tried || { writable: true, why: null };
+    return [{ dir: path.join(root, m.id), fs: this._cacheFs(root), writable, override, root, why }];
   }
 
-  _cacheInputs(m, probe) {
+  _cacheInputs(m, tried = null) {
     const recordDir = this._cacheDirOf(m);
     return { recordDir, recordFs: this._cacheFs(recordDir), dataDirNetwork: this._cacheFs(this.dataDir) === 'network',
-      dataDirDefault: path.join(this.dataDir, 'vfs-cache', m.id), candidates: this._cacheCandidates(m, { probe }) };
+      dataDirDefault: path.join(this.dataDir, 'vfs-cache', m.id), candidates: this._cacheCandidates(m, tried) };
   }
 
   /** The crash-surviving witness: the vfsMeta walk in a child, bounded → its summary | {timedOut} | null. */
@@ -3816,7 +3946,7 @@ class MountManager {
 
   /** At a remount: the PURE rule over the gathered witnesses → the dir the new daemon gets. ONE journal line per decision. */
   async _placeCache(m, rcQueue = null, was = null) {   // was: with no note yet, the name the start before gave its folder (r15278 (4))
-    const inp = this._cacheInputs(m, true), fresh = !m.cacheDir;
+    const inp = this._cacheInputs(m, await this._cacheRootTried()), fresh = !m.cacheDir;
     let p = CACHE_PLACE.cachePlacement({ ...inp, exists: true });
     const own = CARRY.lastOf(m.cacheNote).name || was;   // r15248: «still uploading» counts the last start's folder alone
     if (p.needWitness) {
@@ -3837,7 +3967,7 @@ class MountManager {
     const prev = this._cachePlace?.get(m.id);
     (this._cachePlace = this._cachePlace || new Map()).set(m.id, p);
     if (p.move) {
-      try { fs.mkdirSync(p.dir, { recursive: true, mode: 0o700 }); } catch {}
+      await this._makeCacheDir(p.dir, 0o700);
       m.cacheDir = p.dir;
       if (p.from) m.cacheOld = p.from;
       this._save();
@@ -3853,10 +3983,10 @@ class MountManager {
     } else if (SAY[p.reason] && (!prev || prev.reason !== p.reason || prev.items !== p.items || prev.code !== p.code)) {
       console.log(`[mounts] vfs cache ${m.id}: kept (${SAY[p.reason]}) ${p.dir}`);
     }
-    if (fresh || (!p.pendingMove && p.reason !== 'override-refused')) this._makeCacheDir(p.dir);   // fresh: remembered just now, so it is there for the next start's look too (主开发 r15372 (a))
+    if (fresh || (!p.pendingMove && p.reason !== 'override-refused')) await this._makeCacheDir(p.dir);   // fresh: remembered just now, so it is there for the next start's look too (主开发 r15372 (a))
     return p.dir;
   }
-  _makeCacheDir(dir) { try { fs.mkdirSync(dir, { recursive: true }); } catch {} }
+  _makeCacheDir(dir, mode) { return waited(fs.promises.mkdir(dir, { recursive: true, ...(mode ? { mode } : {}) }).catch(() => null), null); }
 
   // ── WHAT WAITS IS TAKEN UP AGAIN AFTER A CHANGED SIGN-IN (lane bl-storage, 主开发 r15236 / r15248 B) ── the rules and why:
   // src/vfs-cache-carry.js. The record keeps ONE note, `cacheNote`: {name, of, sure, bare} the folder of the last start that mounted (bare: _bareStart) · `next`
@@ -3962,7 +4092,9 @@ class MountManager {
     return it.run;
   }
   async _lookCacheNow(m) {
-    const note = m.cacheNote, up = note.next && note.next.up ? note.next : null, gen = this._mountGen?.get(m.id), dir = this._cacheDirOf(m);
+    if (!(await dataAnswers(this))) return;   // its sign-in names the folders: looked at on the clock
+    const note = m.cacheNote; if (!note) return;
+    const up = note.next && note.next.up ? note.next : null, gen = this._mountGen?.get(m.id), dir = this._cacheDirOf(m);
     let root = ''; try { const { remote } = this._rcloneFor(m); root = remote.slice(remote.indexOf(':') + 1); } catch { }   // a locked record: its own folder is not looked into
     const r = await this._cacheAct('look', dir, { root, ...(up ? { name: up.name, before: up.before } : { name: note.name, sure: !!note.sure }) }, MountManager.CACHE_WITNESS_MS);
     if (m.cacheNote !== note || !this._state.mounts.includes(m)) return;   // another start since (its own look), or removed
@@ -4023,7 +4155,7 @@ class MountManager {
       const why = SAID.has(last.reason) ? last.reason : last.pendingMove && last.reason !== 'left' ? (last.reason === 'unread' ? 'unread' : 'dirty') : null;   // left: the row says it by its own sentence (cacheLeft)
       return { dir, network: last.network, fs: last.fs, pendingMove: !!last.pendingMove, why, items: last.items ?? null, code: last.code ?? null, override: last.override ?? null };
     }
-    const p = CACHE_PLACE.cachePlacement({ ...this._cacheInputs(m, false), exists: true });
+    const p = CACHE_PLACE.cachePlacement({ ...this._cacheInputs(m), exists: true });
     return { dir, network: p.network, fs: p.fs, pendingMove: false, why: p.needWitness ? 'at-remount' : SAID.has(p.reason) ? p.reason : null, items: null, code: null, override: null };
   }
 
@@ -4313,8 +4445,8 @@ class MountManager {
     if (this._rcloneFlagsHelp !== undefined) return Promise.resolve(true);
     if (this._rcloneFlagsAsk) return this._rcloneFlagsAsk;
     const once = () => {
-      const gen = this._rcloneFlagsGen || 0, bin = this.rcloneBin(), S = require('./server/child-starter').childStarter();
-      return Promise.all([['help', 'flags'], ['mount', '--help']].map((argv) => S.run(bin, argv, { timeoutMs, capture: true, maxBuffer: 4 * 1024 * 1024, env: serviceEnv(process.env), envAdd: { PATH: process.env.PATH || '' } })))
+      const gen = this._rcloneFlagsGen || 0;
+      return Promise.all([['help', 'flags'], ['mount', '--help']].map((argv) => runProg(this, argv, { timeoutMs, capture: true, maxBuffer: 4 * 1024 * 1024, env: serviceEnv(process.env), envAdd: { PATH: process.env.PATH || '' } })))
         .then((rs) => {
           if (gen !== (this._rcloneFlagsGen || 0)) return true;   // r6233 (its fresh read): an install meanwhile — this ask is stale, settled with nothing kept (the new binary is asked by the next act: never a second ask counting one hang twice)
           if (rs.some((r) => !r || r.unknown)) return false;
@@ -4339,7 +4471,7 @@ class MountManager {
     const gen = this._rcloneFlagsGen || 0;
     if (this._rcloneVer && this._rcloneVer.gen === gen) return this._rcloneVer.ask;   // kept, or in flight
     const kept = { gen, ask: null };
-    kept.ask = viaStarter(this.rcloneBin(), ['version'], { timeoutMs, capture: true, maxBuffer: 64 * 1024, env: serviceEnv(process.env), envAdd: { PATH: process.env.PATH || '' } })
+    kept.ask = runProg(this, ['version'], { timeoutMs, capture: true, maxBuffer: 64 * 1024, env: serviceEnv(process.env), envAdd: { PATH: process.env.PATH || '' } })
       .then((r) => { const v = endedOk(r) ? (/^rclone (v\S+)/m.exec(String(r.stdout || '')) || [])[1] || null : null; if (!v && this._rcloneVer === kept) this._rcloneVer = null; return v; });
     this._rcloneVer = kept;
     return kept.ask;
@@ -4632,6 +4764,7 @@ class MountManager {
     }
     return new Promise((resolve, reject) => {
       execFile(this.rcloneBin(), ['backend', 'drives', 'VS:'], { env, timeout: 30000, maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) => {
+        if (err) progLost(this, err);
         if (err) return reject(new Error(causeLines((stderr || err.message || '').toString().trim().split('\n')).join('\n').slice(0, 300)));
         try {
           const list = JSON.parse(String(stdout));
@@ -4671,7 +4804,7 @@ class MountManager {
       clientSecret: m.clientSecretEnc ? this._dec(m.clientSecretEnc) : null,
       // B-e40d: the client its token was minted under (gmail-sync uses it when the preset under the key names another) — read
       // AT EACH REFRESH, never a copy taken at start: a client adopted while this worker runs is the one its next refresh uses
-      name: MountManager.lentName(m) || id, minted: MountManager.mintedReader(this, id),
+      name: MountManager.lentName(m) || id, minted: MountManager.mintedReader(this, id), ready: () => dataAnswers(this),
       syncCount: m.syncCount, labelIds: m.labelIds, query: m.query, groupBy: m.groupBy,
     });
     m.desired = 'mounted';
@@ -4783,6 +4916,7 @@ class MountManager {
     const begin = () => {
       const child = spawn(this.rcloneBin(), authArgs, { env: rcloneEnv(authEnv), stdio: ['ignore', 'pipe', 'pipe'] });
       st.child = child; st.portTaken = false;
+      child.on('error', (e) => progLost(this, e));
       child.on('error', (e) => console.warn(`[mounts] the drive sign-in's rclone could not be started: ${(e && e.code) || e}`));   // ckpt61 cure 2: the hub survives a start that fails (the road's own failure words owed: the next unit)
       child.stdout.on('data', onData);
       child.stderr.on('data', onData);

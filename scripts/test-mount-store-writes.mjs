@@ -626,7 +626,7 @@ console.log('C the call-site census: every call of a saving act of the two store
     ['src/mounts.js', 'try { this.setMyStorageConfig(bundle.myStorage); } catch {}', 1, 'importBundle: the import\'s one landing'],
     ['src/mounts.js', 'const nid = this.add(m);', 1, 'importBundle: the import\'s one landing'],
     ['src/mounts.js', 'try { this.addChild(parent.id, m); } catch {}', 1, 'importBundle: the import\'s one landing'],
-    ['src/mounts.js', 'if (this.isMounted(m)) await this.unmount(id);', 3, 'convert / remove / edit detach first: the unmount road rides the writer; the act\'s own save lands after'],
+    ['src/mounts.js', 'if (this._upOrComing(m)) await this.unmount(id);', 3, 'convert / remove / edit detach first: the unmount road rides the writer; the act\'s own save lands after'],
     ['src/mounts.js', 'try { await this.unmount(c.id); await this.mount(c.id); } catch {}', 1, 'an edit\'s bounce of a credential\'s children: after the edit\'s landing'],
     ['src/mounts.js', 'await Promise.resolve(this.unmount(id, { internal: true }))', 1, 'an internal teardown: rides the writer'],
     ['src/mounts.js', 'await this.unmount(m.id, { internal: true });', 2, 'internal teardowns (a hang, a zombie): ride the writer'],

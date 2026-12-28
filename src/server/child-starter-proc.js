@@ -11,13 +11,14 @@
  * IT NEVER OUTLIVES THE HUB: when its stdin ends or closes (the hub is gone — the pipe closes with it), or its stdout
  * breaks, it kills the children it holds and ends. It signals only the children it spawned and holds (by request id).
  * A DETACHED CHILD (op 'detach', B-323e — the mount daemon's own start, 主开发 r1299) is the one it NEVER signals, NEVER holds,
- * NEVER counts: started in its own session, its output to the log file the hub named (opened here for append; the hub judged the
- * path and wrote its marker first), unref'd, answered at its SPAWN (started + pid) or by its start error; it outlives this process
- * and the hub. Its env (a record's sign-in material, the request's whole env) is handed to that one child and kept by nothing
+ * NEVER counts: started in its own session, its output to the log file the hub named (the hub judged the path; its folder, its
+ * rotation, its marker and its opening are this process's, beside its loop: src/server/child-starter.js openStartLog, 主开发 r18809),
+ * unref'd, answered at its SPAWN (started + pid) or by its start error; it outlives this process and the hub. Its env (a record's sign-in material, the request's whole env) is handed to that one child and kept by nothing
  * here: the request is dropped once it is started, and no later child sees it (each child's env is built anew).
  */
 const { spawn } = require('child_process');
-const fs = require('fs');
+const { openStartLog, standing, stands } = require('./child-starter');   // the log of a detached start, and what of it stands at a disk
+require('../proc-identity.js');   // both texts loaded here, at the birth: they may lie on the drive that is away later
 
 const held = new Map();   // request id → the ChildProcess this process spawned
 let buf = '', ending = false;
@@ -36,6 +37,7 @@ function bye() {
   ending = true;
   for (const c of held.values()) { try { c.kill('SIGKILL'); } catch { } endOwnGroup(c); }   // only the children it spawned and holds (a session child: its own group too)
   held.clear();
+  if (standing.n) process.kill(process.pid, 'SIGKILL');   // an exit waits for the thread that stands on a drive that does not answer: this process would outlive the hub
   process.exit(0);
 }
 function handle(line) {
@@ -81,19 +83,23 @@ function handle(line) {
 
 /** B-323e (主开发 r1299): THE DETACHED START — never in `held`, never signalled, never counted; the env dropped once started */
 function detach(m) {
-  const id = m.id, cmd = String(m.cmd || ''), args = Array.isArray(m.args) ? m.args.map(String) : [], logPath = String(m.log || '');
-  const env = (m.whole === true) ? {} : { ...process.env };   // (as the run op builds it — its text kept apart: a suite's red anchors the run op's line; no closure below holds it)
+  const id = m.id, cmd = String(m.cmd || ''), args = Array.isArray(m.args) ? m.args.map(String) : [];
+  const env = (m.whole === true) ? {} : { ...process.env };   // (as the run op builds it — its text kept apart: a suite's red anchors the run op's line; held by `go` alone, which runs once)
   for (const [k, v] of Object.entries(m.env || {})) { if (typeof v === 'string') env[k] = v; else if (v === null) delete env[k]; }
   m.env = null;   // the request keeps no sign-in material once its child's env is built
-  let fd = null, c = null, said = false, startErr = null, closeErr = null;
   const no = (e) => { send({ id, ev: 'exit', code: null, signal: null, error: String((e && e.code) || e) }); };
-  if (m.quiet !== true) { try { fd = fs.openSync(logPath, 'a'); } catch (e) { return no(e); } }   // B-91aa's remainder: a job's start (quiet) has no log — its wrapper writes its own
-  try { c = spawn(cmd, args, { env, detached: true, stdio: fd === null ? 'ignore' : ['ignore', fd, fd] }); } catch (e) { startErr = e; }
-  // ONE close of the log's descriptor, here: spawn returns after the fork, so the child already holds its own copy (or none started)
-  if (fd !== null) { try { fs.closeSync(fd); } catch (e) { closeErr = String((e && e.code) || e); } }
-  if (!c) return no(startErr);
-  c.on('error', (e) => { if (said) return; said = true; no(e); });
-  c.on('spawn', () => { if (said) return; said = true; try { c.unref(); } catch { } send({ id, ev: 'started', pid: c.pid, detached: true, starttime: (() => { try { return require('../proc-identity.js').starttimeOf(c.pid); } catch { return null; } })(), ...(closeErr ? { logClose: closeErr } : {}) }); });   // its start time read here, before this process can reap it (the hub's adoption proof)
+  const go = (h) => {
+    if (h !== null && Number(m.by) > 0 && Number(process.hrtime.bigint()) / 1e6 > m.by) { stands(h.close()).catch(() => { }); return; }   // its log opened past the request's last instant (`handle`): nothing is begun behind «unknown» here either
+    let c = null, said = false, startErr = null;
+    try { c = spawn(cmd, args, { env, detached: true, stdio: h === null ? 'ignore' : ['ignore', h.fd, h.fd] }); } catch (e) { startErr = e; }
+    // ONE close of the log's descriptor, here: spawn returns after the fork, so the child already holds its own copy (or none started)
+    if (h !== null) stands(h.close()).catch((e) => send({ id, ev: 'log-close', why: String((e && e.code) || e) }));
+    if (!c) return no(startErr);
+    c.on('error', (e) => { if (said) return; said = true; no(e); });
+    c.on('spawn', () => { if (said) return; said = true; try { c.unref(); } catch { } send({ id, ev: 'started', pid: c.pid, detached: true, starttime: (() => { try { return require('../proc-identity.js').starttimeOf(c.pid); } catch { return null; } })() }); });   // its start time read here, before this process can reap it (the hub's adoption proof)
+  };
+  if (m.quiet === true) return go(null);   // B-91aa's remainder: a job's start (quiet) has no log — its wrapper writes its own
+  openStartLog({ log: m.log, mark: m.mark, rotateAt: m.rotateAt }, Number(m.timeoutMs)).then(go, no);
 }
 
 process.stdin.setEncoding('utf8');

@@ -67,7 +67,6 @@ const DEBT = {
   'src/app-serve.js runOf': [1, 'single', 'no'],   // the package slot's install log tail
   'src/claude-oat-probe.js resolveClaude': [1, 'single', 'no'],   // a fake claude script's 2-byte shebang
   'src/ledger-slot-backfill.js _appendLines': [1, 'single', 'no'],   // a usage ledger file's last byte
-  'src/mounts.js tailMountLog': [1, 'single', 'no'],   // a storage mount's rclone log tail
   'src/server/browser-installs.js installProgress': [1, 'single', 'no'],   // a browser install's log tail
   'src/server/browser-keeper.js ledgerTailOf': [1, 'single', 'no'],   // the browser lineage ledger's last byte
   'src/server/ops-routes.js create': [2, 'single', 'no'],   // the self-update log tail

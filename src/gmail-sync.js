@@ -71,6 +71,7 @@ function signInClient(map, rt) {
 // B-574d (lane nl-journals, 主开发 r4939): the cursor's KEY — every field but lastSyncAt (nobody reads it from the file: the page shows the
 // watcher's own): a pass whose key did not move writes nothing
 const cursorKey = (st) => { const { lastSyncAt, ...c } = st || {}; void lastSyncAt; return JSON.stringify(c); };
+const READY_WAIT_MS = 15000;   // how often a worker asks again whether the drive with the hub's data answers (_accessToken)
 class GmailSync {
   constructor({ presets, onProgress, onClientProven, storeWriter = null } = {}) {
     this._storeWriter = storeWriter;   // B-574d: the cursor's writer — the process's store writer unless a suite hands one
@@ -250,6 +251,8 @@ class GmailSync {
 
   async _accessToken(w) {
     if (w.tok.access_token && (w.tok.expiry || 0) > Date.now() + 60000) return w.tok.access_token;
+    // a worker's client is opened below with the key file that lies with the hub's data: while that drive does not answer (src/mounts.js _dataAnswers), the pass waits
+    for (const ready = w.cfg && w.cfg.ready; ready && !(await ready());) { await new Promise((r) => { setTimeout(r, READY_WAIT_MS).unref?.(); }); if (w.stopped) throw new Error('stopped'); }
     const client = this._client(w.cfg);
     const body = new URLSearchParams({
       refresh_token: w.tok.refresh_token, client_id: client.clientId,
@@ -260,7 +263,7 @@ class GmailSync {
     if (!r.ok) throw new Error('token refresh failed: ' + (d.error_description || d.error || r.status) + (d.error === 'invalid_grant' ? ' — re-authorize this Gmail mount' : ''));
     w.tok.access_token = d.access_token;
     w.tok.expiry = Date.now() + (d.expires_in || 3600) * 1000;
-    if (w.cfg && w.cfg.id && !w.stopped) { try { this._onClientProven(w.cfg.id, client, w.tok.refresh_token); } catch { } }   // a stopped worker proves nothing
+    if (w.cfg && w.cfg.id && !w.stopped) { try { await this._onClientProven(w.cfg.id, client, w.tok.refresh_token); } catch { } }   // a stopped worker proves nothing
     return d.access_token;
   }
 

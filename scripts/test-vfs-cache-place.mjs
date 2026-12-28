@@ -226,7 +226,7 @@ try {
   ok(fs.readdirSync(toM).length > 0, '⑤ NEGATIVE CONTROL: a copy instead of a switch fills the new dir (the switch leg above would be red)');
   // r15372 (a)'s: nothing made for a new record and its missing folder asked as any other; nothing made at the refusal
   const RF = behind(MC.load('src/mounts.js', editAnchor(editAnchor(msrc, "if (fresh || (!p.pendingMove && p.reason !== 'override-refused'))", "if (!p.pendingMove && p.reason !== 'override-refused')", 'src/mounts.js'), 'stood = await this._cacheNames(dir, { fresh });', 'stood = await this._cacheNames(dir);', 'src/mounts.js'), 'unmade').MountManager, 'unmade'), rf = RF.first(), rf1 = await RF.w.connect(rf);   // stale-pins: kept — the form before round 444's cure, planted in the red copy
-  const RK = behind(MC.load('src/mounts.js', editAnchor(msrc, 'if (m.cacheDir) this._makeCacheDir(m.cacheDir);', '', 'src/mounts.js'), 'forgood').MountManager, 'forgood'), rk = RK.remembered(), rk1 = await RK.w.connect(rk), rk2 = await RK.w.connect(rk);
+  const RK = behind(MC.load('src/mounts.js', editAnchor(msrc, 'if (m.cacheDir) await this._makeCacheDir(m.cacheDir);', '', 'src/mounts.js'), 'forgood').MountManager, 'forgood'), rk = RK.remembered(), rk1 = await RK.w.connect(rk), rk2 = await RK.w.connect(rk);
   ok(RF.no(rf1) && RK.no(rk1) && RK.no(rk2) && !RK.there(rk), '⑤ NEGATIVE CONTROL r15372 ×2: the new storage is refused at its first start; the remembered one at every connect (red)', JSON.stringify([rf1, rk1, rk2]));
   // r2 controls (verify r1 #0 #1 #2 #3)
   const statFrom = msrc.slice(msrc.indexOf('try { const st = fs.statSync(dir); out.exists'), msrc.indexOf("out.error = 'ENOENT-root'; } }\n}\n") + "out.error = 'ENOENT-root'; } }\n}\n".length);

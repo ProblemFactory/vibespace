@@ -129,7 +129,7 @@ try {
   };
   mode('ok');
   const now = await sweep({ MountManager });
-  const RUN_NEW = "    return require('./server/child-starter').childStarter().run(this.rcloneBin(), args, { timeoutMs, capture: true, maxBuffer: PROBE_OUT_MAX, env, wholeEnv: true });";
+  const RUN_NEW = "    return runProg(this, args, { timeoutMs, capture: true, maxBuffer: PROBE_OUT_MAX, env, wholeEnv: true });";
   const RUN_OLD = "    return new Promise((resolve) => require('child_process').execFile(this.rcloneBin(), args, { env, timeout: timeoutMs }, (err, stdout, stderr) => resolve({ started: true, code: err ? (typeof err.code === 'number' ? err.code : 1) : 0, timedOut: !!(err && err.killed), stdout, stderr })));";
   const FLAGS_NEW = "    if (this._rcloneFlagsHelp !== undefined) return Promise.resolve(true);\n    if (this._rcloneFlagsAsk) return this._rcloneFlagsAsk;";
   const FLAGS_OLD = "    if (this._rcloneFlagsHelp !== undefined || true) return Promise.resolve(this._rcloneFlagsHelp !== undefined);\n    if (this._rcloneFlagsAsk) return this._rcloneFlagsAsk;";
@@ -153,8 +153,8 @@ try {
   mmNo._tools.get('rclone').at -= 61000; const a3 = await mmNo.rcloneAvailable(), r3 = S.stats().requests;
   ok(a1 === false && a2 === false && r2 === r1 && a3 === false && r3 === r1 + 1, `a NO is kept a minute (${a1}, then ${a2} with no ask) and asked again after it (${r3 - r1} ask) — a hand install is seen`);
   mode('ok');
-  const INST = "    this._toolsGen = (this._toolsGen || 0) + 1; this._tools?.delete('rclone');   // B-323e: the kept answer was about the old binary\n    if ((await this.rcloneAvailable()) === false) throw new Error('installed binary failed to run');";
-  ok(msrc.split(INST).length === 2, 'PIN (no install runs here): an install drops the kept answer (its generation) before it asks the new binary, and only a NO is a failed install');
+  const INST = "    this._newProgram(); await this._lookProg();\n    if ((await this.rcloneAvailable()) === false) throw new Error('installed binary failed to run');", DROPS = "    this._toolsGen = (this._toolsGen || 0) + 1; this._tools?.delete('rclone');   // B-323e: the kept answer was about the old binary\n  }";
+  ok(msrc.split(INST).length === 2 && msrc.split(DROPS).length === 2 && msrc.indexOf(DROPS) > msrc.indexOf('  _newProgram() {'), 'PIN (no install runs here): an install drops the kept answer (its generation) before it asks the new binary, and only a NO is a failed install');
   const slow = mmOf({ MountManager }), sv = await slow._toolKnown('slow', 'sh', ['-c', 'exec sleep 3'], 200);
   ok(sv === null && !slow._tools.has('slow'), `an ask slower than its bound is no answer (${sv}) and nothing is kept — a slow box never reads as «not installed»`);
   // a SHARE'S ACT: a kept no is not enough, and no answer is never «no mc»
@@ -163,8 +163,8 @@ try {
   const FRESH = "this._toolKnown('mc', 'mc', ['--version'], 10000, { fresh: act })";
   const k1r = msrc.split(FRESH).length === 2 ? await actOf(MC.load('src/mounts.js', anchored(msrc, FRESH, "this._toolKnown('mc', 'mc', ['--version'], 10000)", 'red-fresh'), 'red-fresh')) : [null, null];
   ok(k1[0] === false && k1[1] === true && k1r[1] === false, `a kept «no mc» (60 s): the panel reads it (${k1[0]}), a share's act asks afresh (${k1[1]}); RED (the act reads the kept no): ${k1r[1]} — a revoke would skip \`mc\` and leave a never-expiring key alive`);
-  const AV_NEW = "  rcloneAvailable() { return this._toolKnown('rclone', this.rcloneBin(), ['version'], 5000); }";
-  const AV_OLD = "  rcloneAvailable() {\n    try { require('child_process').execFileSync(this.rcloneBin(), ['version'], { timeout: 5000, stdio: 'pipe' }); return true; }\n    catch { return false; }\n  }";
+  const AV_NEW = "  async rcloneAvailable() {\n    await placeKnown(this);\n";
+  const AV_OLD = "  async rcloneAvailable() {\n    try { require('child_process').execFileSync(this.rcloneBin(), ['version'], { timeout: 5000, stdio: 'pipe' }); return true; }\n    catch { return false; }\n";
   const MC_NEW = "    const v = await this._toolKnown('mc', 'mc', ['--version'], 10000, { fresh: act });\n";
   const MC_OLD = "    return new Promise((resolve) => execFile('mc', ['--version'], (err) => resolve(!err)));\n";   // stale-pins: kept (the RED control plants the base's line back)
   const planted2 = msrc.split(AV_NEW).length === 2 && msrc.split(MC_NEW).length === 2;

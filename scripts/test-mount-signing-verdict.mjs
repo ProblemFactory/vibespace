@@ -51,7 +51,8 @@ let asks = [], versions = 0, looks = 0;
 const answer = (a) => (a === null ? { unknown: true, why: 'no reply (a plan of this suite)' } : a === 'late' ? { started: true, timedOut: true, code: null, stdout: '', stderr: 'NOTICE: Config file not found - using defaults\n' } : { started: true, timedOut: false, code: 0, stdout: '', stderr: '', ...a });
 CS.setChildStarter({
   stats: () => ({}),
-  run: async (_cmd, args, o = {}) => {
+  run: async (cmd, args, o = {}) => {
+    if (cmd === 'test') return { started: true, code: 1 };   // whether the drive with the hub's data answers (src/mounts.js _dataAnswers): no ask of the storage
     if (args[0] === 'version') { versions++; return answer(plan.version === null ? null : { stdout: `rclone ${plan.version}\n- os/version: made up\n` }); }
     if (args[0] === 'help' || args[1] === '--help') return answer({ stdout: plan.help });
     if (String(args[0]).endsWith('vfs-cache-child.js')) {   // r15248 B: the names of the storage's cache folders on this machine's disk, asked where a start signs another way: no ask of the storage

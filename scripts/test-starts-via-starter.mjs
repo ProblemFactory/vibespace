@@ -326,21 +326,21 @@ WD.section('⑦');
   const bin = path.join(TMP, 'data', 'bin', 'rclone'); fs.mkdirSync(path.dirname(bin), { recursive: true }); fs.writeFileSync(bin, 'x');
   const fresh = (mod) => { const m = Object.create(mod.MountManager.prototype); m.dataDir = path.join(TMP, 'data'); m._onNetworkFs = () => true; return m; };
   const turn = () => new Promise((r) => setImmediate(r));
-  const run3 = async (m) => { for (let i = 0; i < 3; i++) { m._fastBin(bin); await turn(); await turn(); } };   // each ask after the last one's answer (the copying flag cleared)
+  const look = async (m) => { await m._lookProg(); await turn(); await turn(); };   // one look for the program (src/mounts.js), and its copy's answer
+  const run3 = async (m) => { for (let i = 0; i < 3; i++) await look(m); };
   const MM = require(path.join(ROOT, 'src/mounts.js'));
   const SRC = read('src/mounts.js');
   const D0 = directOf('sh');
   const m = fresh(MM); await run3(m);
   const mine = directOf('sh') - D0;
-  m._fastBinMemo.failedAt -= 16 * 60e3; m._fastBin(bin); await turn(); await turn();   // past FASTBIN_RETRY_MS (15 min)
+  m._fastBinFailedAt -= 16 * 60e3; await look(m);   // past FASTBIN_RETRY_MS (15 min)
   const later = directOf('sh') - D0 - mine;
   const D1 = directOf('sh');
-  const REL = require(M.write('src/mounts.js', anchored(anchored(SRC, "          if (err) this._fastBinMemo = { src: binPath, use: binPath, failedAt: Date.now() };   // B-323e: a FAILED copy is remembered FASTBIN_RETRY_MS (the network path stands meanwhile) — never redone at every rcloneBin()\n", '', 'release'), "        // B-323e follow (r2030 (3c)): the copy's own retry stamp — while it runs (≤ 180 s) every rcloneBin() answers the network\n        // path from this memo (no realpath + /proc/mounts + stat on the loop at each call); its end replaces it\n        this._fastBinMemo = { src: binPath, use: binPath, failedAt: Date.now() };\n", '', 'release'), 'release'));   // the release: no memo of a failed copy, no stamp at its start
+  const REL = require(M.write('src/mounts.js', anchored(SRC, "      this._fastBinFailedAt = err ? Date.now() : 0;\n", '', 'release'), 'release'));   // no memory of a failed copy
   await run3(fresh(REL));
   const rel = directOf('sh') - D1, D2 = directOf('sh');
-  const EVER = require(M.write('src/mounts.js', anchored(SRC, "    if (this._fastBinMemo?.src === binPath && !(this._fastBinMemo.failedAt && Date.now() - this._fastBinMemo.failedAt > FASTBIN_RETRY_MS)) return this._fastBinMemo.use;",
-    '    if (this._fastBinMemo?.src === binPath) return this._fastBinMemo.use;   // MUTANT: kept for the process\'s life', 'for-ever'), 'for-ever'));
-  const e = fresh(EVER); await run3(e); e._fastBinMemo.failedAt -= 16 * 60e3; e._fastBin(bin); await turn(); await turn();
+  const EVER = require(M.write('src/mounts.js', anchored(SRC, '(this._fastBinFailedAt && Date.now() - this._fastBinFailedAt <= FASTBIN_RETRY_MS)', 'this._fastBinFailedAt   /* MUTANT: kept for the process\'s life */', 'for-ever'), 'for-ever'));
+  const e = fresh(EVER); await run3(e); e._fastBinFailedAt -= 16 * 60e3; await look(e);
   const ever = directOf('sh') - D2;
   process.env.HOME = homeWas;
   ok(mine === 1 && later === 1 && rel === 3 && ever === 1, `three asks after a failed copy: ${mine} copy started (the failure remembered); past its 15 min bound: ${later} more (tried again) — RED: the release starts ${rel}; a copy kept for the process's life never tries again (${ever})`, { mine, later, rel, ever });
@@ -450,17 +450,17 @@ WD.section('⑧');
     ok(!!it && /The process table was not read \(ps: its output passed \d+ bytes\)/.test(it.detail) && !/The largest process groups/.test(it.detail) && !!itRel && !/not read/.test(itRel.detail) && /The largest process groups/.test(itRel.detail),
       'the memory item when the process table ran past its bound: «The process table was not read (…)» — RED: the build\'s empty table reads as no group at all', { detail: it && it.detail.split('\n')[0] });
 
-    // the mount program's THROWN stat memo gets its retry stamp
+    // the mount program's place: a look that the DRIVE failed says nothing of the program (what is remembered stands); a drive's «not there» does
     const rbin = path.join(TMP, 'data', 'bin', 'rclone'); fs.mkdirSync(path.dirname(rbin), { recursive: true }); fs.writeFileSync(rbin, 'x');
-    const mk = (mod) => { const m = Object.create(mod.MountManager.prototype); m.dataDir = path.join(TMP, 'data'); m._onNetworkFs = () => true; return m; };
-    const statWas2 = fs.statSync; let binStats = 0;
-    fs.statSync = function (p, ...r) { if (String(p) === rbin) { binStats++; throw Object.assign(new Error('planted'), { code: 'EIO' }); } return statWas2.call(this, p, ...r); };
-    const thrown = (mod) => { const m = mk(mod); const b0 = binStats; for (let i = 0; i < 3; i++) m._fastBin(rbin); const first = binStats - b0; skew += 16 * 60e3; m._fastBin(rbin); return { first, later: binStats - b0 - first }; };
+    const statWas2 = fs.promises.stat; let fault = 'EIO', binStats = 0;
+    fs.promises.stat = async function (p, ...r) { if (String(p) === rbin) { binStats++; throw Object.assign(new Error('planted'), { code: fault }); } return statWas2.call(this, p, ...r); };
+    const placeOf = async (mod) => { const m = Object.create(mod.MountManager.prototype); m.dataDir = path.join(TMP, 'data'); m._prog = { use: '/made-up/local-copy', own: true, key: 'k' };
+      fault = 'EIO'; const a = await m._lookProg(), kept = m.rcloneBin(); fault = 'ENOENT'; const b = await m._lookProg(); return { a, kept, b, then: m.rcloneBin() }; };
     const MSRC = read('src/mounts.js');
-    const th = thrown(require(path.join(ROOT, 'src/mounts.js')));
-    const thRel = thrown(require(M.write('src/mounts.js', anchored(MSRC, "      this._fastBinMemo = { src: binPath, use: binPath, failedAt: Date.now() };   // B-323e follow (r2030 (3c)): a thrown stat / mkdir is retried after FASTBIN_RETRY_MS too", "      this._fastBinMemo = { src: binPath, use: binPath };   // MUTANT: the build's thrown memo (kept for ever)", 'thrown-for-ever'), 'thrown-for-ever')));
-    fs.statSync = statWas2;
-    ok(th.first === 1 && th.later === 1 && thRel.first === 1 && thRel.later === 0, `a THROWN stat of the rclone binary: remembered (${th.first} stat for three asks), tried again past its 15 min (${th.later}) — RED: the build's memo keeps the network path for the process's life (${thRel.later})`, { th, thRel });
+    const pl = await placeOf(require(path.join(ROOT, 'src/mounts.js')));
+    const plRel = await placeOf(require(M.write('src/mounts.js', anchored(MSRC, "if (NOT_THERE.has(e && e.code)) return null; throw e; });", "return null; });   // MUTANT: every failure is «not there»", 'every-failure'), 'every-failure')));
+    fs.promises.stat = statWas2;
+    ok(binStats === 4 && pl.a === null && pl.kept === '/made-up/local-copy' && pl.b === false && pl.then === 'rclone' && plRel.kept === 'rclone', `the mount program's place, its drive failing (EIO): the remembered one stands (${pl.kept}); «not there» (ENOENT): the PATH's (${pl.then}) — RED: every failure read as «not there» sends the hub to another program (${plRel.kept})`, { pl, plRel });
 
     // the Desktop's Start: helper lookups with no reply are SAID — never a silent bare screen
     answer = (cmd) => (cmd === 'which' ? { unknown: true } : { started: true, code: 0, stdout: '' });
@@ -842,8 +842,9 @@ WD.section('⑩');
   ok(hxR.direct && hxR.timedOut && hxR.kills >= 2, `(e) RED: 35213bad6's old road — the bound reached (${hxR.timedOut}), the reaped leader's group signalled again (${hxR.kills})`, hxR);
   const CSS = read('src/server/child-starter.js'), PROC = read('src/server/child-starter-proc.js');
   const own = (src) => src.includes("function endOwnGroup(c) { if (c && c.vsSession && Number.isInteger(c.pid) && c.pid > 1) { c.vsSession = false; try { process.kill(-c.pid, 'SIGKILL'); } catch { } } }");
-  ok(own(CSS) && own(PROC) && (PROC.match(/process\.kill\(/g) || []).length === 1 && (CSS.match(/process\.kill\(/g) || []).length === 1,
-    'THE KILL LAW: each road ends only the group of a child it started itself (`vsSession`, detached: its pid is the group\'s id) by that child\'s own handle — one group kill a file, never a name or a pattern');
+  const kills = (src) => (src.match(/process\.kill\([^)]*\)/g) || []).map((k) => k.slice(k.indexOf('(') + 1, k.indexOf(','))).join(' ');   // whom, by its words
+  ok(own(CSS) && own(PROC) && kills(CSS) === '-c.pid' && kills(PROC) === '-c.pid process.pid',
+    'THE KILL LAW: each road ends only the group of a child it started itself (`vsSession`, detached: its pid is the group\'s id) by that child\'s own handle — one group kill a file, never a name or a pattern; the starter beside it ends itself', { CSS: kills(CSS), PROC: kills(PROC) });
 
   // (c) THE LOGIN-SHELL LOOK (src/server/cli-cmd.js runShell / askShell) asks the starter with the session option
   const CLI2 = require(path.join(ROOT, 'src/server/cli-cmd.js'));
