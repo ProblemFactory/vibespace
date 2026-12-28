@@ -334,6 +334,23 @@ async function landUpload(tmp, target, existed, res, streamFailed = () => null) 
 // file's read, a write, a copy, a move, a new folder, a removal) counts as a transfer in flight until its answer ends, and stamps
 // activity; a listing or a probe (PROPFIND, OPTIONS, HEAD, the locks, PROPPATCH) stamps nothing — a mount that only asks whether the
 // pod is there never holds it back (the coordinator's choice, said in kb-features)
+/** A FAILED UPLOAD IS NO WORD TO DELETE THE FILE HERE (row B-7d92, 主开发 r19016, lane bl-storage). The mount program (rclone, backend/webdav `updateSimple`, read at v1.76.1) sends a DELETE of the
+ *  name one second after any upload that did not end well, to take away what it may have left. Here it leaves nothing: an upload lands in a temp file and takes the name only when it is whole. So
+ *  that DELETE took away the file that stood here before, and a whole folder where one of that name was made here (its upload is answered 409). Now a name is remembered with its pass while an
+ *  upload of it is under way and for two minutes after one failed (`on` how many run, `at` when one failed), and a DELETE of it is refused, not falsely granted: the program does not look at the
+ *  answer, and a person who means it is told. One whose connection was gone before this question is a failed one, and nothing will tell its end any more */
+const SPOILT_MS = 2 * 60e3, spoilt = new Map();
+function uploadOf(key, res) {
+  const u = spoilt.get(key) || { on: 0, at: 0 }; spoilt.delete(key); spoilt.set(key, u); if (res.destroyed) { u.at = Date.now(); return; } u.on++; if (spoilt.size > 2000) for (const [k, v] of spoilt) { if (!v.on) { spoilt.delete(k); break; } }
+  res.once?.('close', () => { u.on--; u.at = res.writableFinished && res.statusCode < 300 ? 0 : Date.now(); if (!u.on && !u.at && spoilt.get(key) === u) spoilt.delete(key); });   // it closes however the request ends
+}
+/** …known by the mark; and in the first minutes of this hub, which knows nothing of an upload that its own stop cut off, by the temp file that it left beside the name (one of the last ten minutes:
+ *  the hub may have been away for some of them) → '' | 'on' (one is under way) | 'failed' */
+async function isSpoilt(key, target) {
+  const u = spoilt.get(key), dir = path.dirname(target), own = `${path.basename(target)}.vsdav-`; if (u) return u.on > 0 ? 'on' : Date.now() - u.at < SPOILT_MS ? 'failed' : ''; if (process.uptime() > 5 * 60) return '';
+  for (const n of await fsp.readdir(dir).catch(() => [])) if (n.startsWith(own) && Date.now() - (await fsp.stat(path.join(dir, n)).then((s) => s.mtimeMs, () => 0)) < 10 * 60e3) return 'failed';
+  return '';
+}
 const DAV_CARRIES = new Set(['GET', 'PUT', 'COPY', 'MOVE', 'MKCOL', 'DELETE']);
 let davInFlight = 0, davActAt = 0;
 const davState = () => ({ inFlight: davInFlight, actAt: davActAt });
@@ -455,6 +472,7 @@ function registerWebdav(app, { tokens }) {
           return stream.pipe(res);
         }
         case 'PUT': {
+          uploadOf(`${tok.id}\0${target}`, res);
           let st = null;
           try { st = await fsp.stat(target); } catch { /* new file */ }
           if (st?.isDirectory()) return res.status(409).end();
@@ -477,6 +495,8 @@ function registerWebdav(app, { tokens }) {
         }
         case 'DELETE': {
           if (!(await exists(target))) return res.status(404).end();
+          const sp = await isSpoilt(`${tok.id}\0${target}`, target), name = path.basename(target);   // B-7d92
+          if (sp) return res.status(409).type('text/plain').send(sp === 'on' ? `${name} is still being uploaded, so it was not deleted. Try again when that has ended.` : `The last upload of ${name} failed, so it was not deleted. Try again in two minutes.`);
           await fsp.rm(target, { recursive: true, force: true });
           return res.status(204).end();
         }
