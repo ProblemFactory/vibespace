@@ -77,6 +77,7 @@ const TABLE = [
   ['src/cli-identity.js', 'read', 2, 'named', 'loop', 'cmdlinesOfNamed: the short name first, then the state; the command line of the processes of that name alone (row B-6bb9)'],
   ['src/cli-identity.js', 'read', 2, 'one', 'shell', 'the same rule as a shell says it'],
   ['src/cli-identity.js', 'ask', 2, 'one', 'loop', 'is this one process the program it is taken for'],
+  ['src/codex-lock-home.js', 'fd', 2, 'every', 'shell', "who has a file of a Codex home's own folder of locks open, before that folder is shared: once for a home as a rule (row B-449d)"],
   ['src/desktop-display.js', 'ask', 1, 'own', 'loop', "sessionSampleSync: what a session's own processes hold — nothing of the product asks it (the keeper asks sessionSample, by the file threads), the suites do of their own"],
   ['src/desktop-display.js', 'read', 1, 'one', 'loop', 'environHas: does ONE process carry this value — nothing of the product asks it any more (row B-6bb9), the suites do of their own'],
   ['src/desktop-display.js', 'fd', 2, 'own', 'loop', "does the desktop session's own server hold this socket"],

@@ -921,7 +921,7 @@
   },
   {
    "file": "src/spawn/ssh.js",
-   "at": "await execFileAsync('ssh', [...hosts.sshArgs(h), '--', script], { env: hosts.sshEnv(), input: tar, timeout: 20000 });",
+   "at": "const laidOut = await execFileAsync('ssh', [...hosts.sshArgs(h), '--', script], { env: hosts.sshEnv(), input: tar, timeout: 20000 });",
    "n": 1,
    "cls": "debt",
    "asks": "list"

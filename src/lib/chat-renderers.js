@@ -653,7 +653,8 @@ export function resumeEndedWords(c = {}) {
   if (!(n > 0)) return said;
   // 主开发 r13382 (lane lg-providers): a FORK's end has no later load — its tail says how many messages did not reach Codex, nothing
   // about loading again (every sentence of an ended notice true of the end it names)
-  return `${said} ${c.fork === true ? t('{n} message(s) sent while it loaded did not reach Codex.', { n }) : t('{n} message(s) sent while it loaded did not reach Codex — send them again once it has loaded.', { n })}`;
+  // (row B-449d: nor has one that is open elsewhere: nothing loads it here)
+  return `${said} ${c.fork === true ? t('{n} message(s) sent while it loaded did not reach Codex.', { n }) : c.why === 'open-elsewhere' ? t('{n} message(s) sent while it loaded did not reach Codex.', { n }) : t('{n} message(s) sent while it loaded did not reach Codex — send them again once it has loaded.', { n })}`;
 }
 function resumeEndedSentence(c) {
   const elapsed = fmtElapsed(Number(c.ms) || 0);
@@ -670,6 +671,7 @@ function resumeEndedSentence(c) {
       ? t('Codex’s answer while loading this conversation’s history was too large to read ({size}). Its history is untouched — updating Codex on that machine lets VibeSpace load it.', { size: formatSize(Number(c.lineBytes) || 0) })
       : t('Codex’s answer while loading this conversation’s history was too large to read ({size}). Its history is untouched.', { size: formatSize(Number(c.lineBytes) || 0) });
     case 'too-large-line': return t('An answer from Codex was too large to read ({size}) and was dropped.', { size: formatSize(Number(c.lineBytes) || 0) });
+    case 'open-elsewhere': return t('This conversation is open in another Codex program, so it was not opened here a second time: two of them would write into one another. Go on in that window, or make a copy of it (Fork…).');   // row B-449d
     default: return c.fork === true ? t('Loading this conversation’s history stopped after {elapsed}: the Codex program ended. Its history is untouched.', { elapsed }) : t('Loading this conversation’s history stopped after {elapsed}: the Codex program ended. Its history is untouched — Resume loads it again.', { elapsed });
   }
 }

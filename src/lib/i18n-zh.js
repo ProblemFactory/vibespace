@@ -4533,6 +4533,7 @@ export default {
   "This fork ended before it became a conversation. The conversation it was made from is untouched.": "这个分叉还没成为独立的对话就结束了。原对话未受影响。",   // 主开发 r13614 (lane lg-providers): its one sentence on every road (r13606's withdrawn)
   "Waiting for VibeSpace to say whether this fork became a conversation.": "正在等待 VibeSpace 确认这个分叉是否已成为对话。",   // 主开发 r13614 (lane lg-providers): a fork's window HELD for the hub's word — its one waiting line
   "An answer from Codex was too large to read ({size}) and was dropped.": "Codex 的一条回答太大，无法读取（{size}），已丢弃。",   // r12881 (lane lg-providers): a Codex resume that loads
+  "This conversation is open in another Codex program, so it was not opened here a second time: two of them would write into one another. Go on in that window, or make a copy of it (Fork…).": "这个对话已经在另一个 Codex 程序里打开着，所以没有在这里再打开一次：两个程序会把内容混写在一起。请到那个窗口里继续，或者复制一份（分叉…）。",
   "Loading this conversation’s history stopped after {elapsed}: the Codex program ended. Its history is untouched — Resume loads it again.": "加载此对话的历史在 {elapsed} 后停止：Codex 程序已结束。历史未受影响——「恢复」会重新加载它。",   // r12881 (lane lg-providers): a Codex resume that loads
   "Loading this conversation’s history stopped after {elapsed}: the Codex program ended. Its history is untouched.": "加载此对话的历史在 {elapsed} 后停止：Codex 程序已结束。历史未受影响。",   // 主开发 r13386 (lane lg-providers): a FORK's end, cut at «untouched» (no Resume stands)
   "Pause": "暂停",

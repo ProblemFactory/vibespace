@@ -378,8 +378,9 @@ function sshLadder(c) {
             // GNU-tar-only flag; no `|| tar -x` fallback — the first tar already
             // consumed the ssh stdin stream, a fallback would extract nothing
             // and silently spawn with missing creds. Non-GNU hosts fail LOUD.
-            const script = [`umask 077`, `mkdir -p "${rdir}"`, ...heal, ...kept, `tar -x --keep-newer-files${beside.length ? ' "$@"' : ''} -C "${rdir}"`, ...(rc.ensureTargets || []), ...links].join('; ');
-            await execFileAsync('ssh', [...hosts.sshArgs(h), '--', script], { env: hosts.sshEnv(), input: tar, timeout: 20000 });
+            const script = [`umask 077`, `mkdir -p "${rdir}"`, ...heal, ...kept, `tar -x --keep-newer-files${beside.length ? ' "$@"' : ''} -C "${rdir}"`, ...(rc.ensureTargets || []), ...links, ...(rc.ready ? ['vs_rc=$?', `sh -c ${RC.quoteScript(rc.ready.text())} sh "${rdir}"`, 'exit $vs_rc'] : [])].join('; ');   // row B-449d: …and what its harness does to that home behind them: it says a word, and the ship's own end stays what it was
+            const laidOut = await execFileAsync('ssh', [...hosts.sshArgs(h), '--', script], { env: hosts.sshEnv(), input: tar, timeout: 20000 });
+            if (rc.ready) rc.ready.heard(laidOut, `${spawnAccount.id} ${h.id}`);
             return acctFolderAssign(rc.envVar, rdir);
           };
   // B-3972 (ii-c) THE BOUND FIRST: the start's line composed with the pieces a LANDED ship makes, NOTHING sent; past the bound ⇒ the

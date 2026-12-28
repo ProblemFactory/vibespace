@@ -87,7 +87,7 @@ process.stdin.on('data', (d) => {
         setTimeout(() => { process.stdout.write(JSON.stringify({ method: 'thread/sample/textDelta', params: { pad: 'z'.repeat(Number(E.CX_BIG_BYTES) || 1024) } }) + '\\n'); send({ method: 'turn/plan/updated', params: { plan: [{ step: 'after the large line', status: 'pending' }] } }); }, 300);
         continue;
       }
-      if (mode === 'refuse') { setTimeout(() => send({ id: m.id, error: { code: -32600, message: 'no rollout found for thread id ' + m.params.threadId } }), hold); continue; }
+      if (mode === 'refuse' && !(E.CX_REFUSE_TIMES && (globalThis.refusedSoFar = (globalThis.refusedSoFar || 0) + 1) > Number(E.CX_REFUSE_TIMES))) { setTimeout(() => send({ id: m.id, error: { code: -32600, message: process.env.CX_REFUSE_AS ? process.env.CX_REFUSE_AS.replace('<id>', m.params.threadId) : 'no rollout found for thread id ' + m.params.threadId } }), hold); continue; }
       if (mode === 'exit') { setTimeout(() => process.exit(3), hold); continue; }
       if (mode === 'big' || mode === 'toolarge') {
         const pad = 'x'.repeat(Number(E.CX_BIG_BYTES) || 1024);
@@ -168,6 +168,7 @@ const historyFile = path.join(TMP, 'rollout-2026-12-12T10-00-00-th-old.jsonl');
 fs.writeFileSync(historyFile, 'y'.repeat(123457));
 const markOf = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return null; } };   // the stand-in's end mark, or null
 // r13153's RED: a copy of the wrapper whose boot catch exits WITHOUT its end road (the local app-server left behind it)
+const NOT_TOLD_APART = MK.write('data/bin/codex-chat-wrapper.js', anchored(WSRC, 'const open = heldElsewhere(e);', 'const open = false;', 'one refusal like any other'), 'not-told-apart');
 const NO_END_ROAD = MK.write('data/bin/codex-chat-wrapper.js', anchored(WSRC, '  endChildThen(() => process.exit(1));\n', '  process.exit(1);\n', 'the boot catch without its end road'), 'no-end-road');
 // …and one that tells this window's own permission once the resume landed, whosever run it is (B-a69b)
 const NO_MODE_GUARD = MK.write('data/bin/codex-chat-wrapper.js', anchored(WSRC, '  if (!asItRuns) meta.permissionMode = permissionMode;', '  meta.permissionMode = permissionMode;', 'the mode of a run gone back into'), 'no-mode-guard');
@@ -274,8 +275,15 @@ const legs = await Promise.all([
     const out = { mark: own.CODEX_WEBUI_AS_IT_RUNS || '', own: ['PERMISSION_MODE', 'APPROVAL_POLICY', 'SANDBOX', 'MODEL', 'EFFORT', 'PERSONALITY'].filter((k) => own[`CODEX_WEBUI_${k}`]).join(' '), resume: asked('thread/resume'), turn: asked('turn/start'),
       told: [...new Set(told())].join(', '), side: laid() > was ? String(JSON.parse(fs.readFileSync(side, 'utf8')).permissionMode) : 'never written after it' }; r.stop(); await r.exit; return out;
   })()),
+  // ⑤ row B-449d: refused because another program has that conversation open; and the same where the wrapper does not tell it apart
+  // …and one whose holder is just ending: refused twice, then taken
+  ...[null, NOT_TOLD_APART, 'ending'].map((which, k) => (async () => {
+    const term = path.join(TMP, `term-5-open-${k}`), r = runWrapper({ ...(which === NOT_TOLD_APART ? { wrapper: which } : {}), env: { CX_RESUME: 'refuse', CX_REFUSE_AS: 'thread <id> already has an active writer', ...(which === 'ending' ? { CX_REFUSE_TIMES: '2' } : {}), CX_HOLD_MS: '50', CX_TERM: term } });
+    if (which === 'ending') await r.waitFor(() => r.loads().some((l) => l.state === 'loaded' || l.state === 'ended'), 12000);
+    const exit = which === 'ending' ? null : await Promise.race([r.exit, sleep(12000).then(() => null)]), out = { loads: r.loads(), failed: r.failed(), exit, ended: markOf(term) }; r.stop(); return out;
+  })()),
 ]);
-const [late, startCtl, heldStop, sizeHeld, exited, tooLarge, refused, afterReady, exclOn, exclListed, exclOld, exclNone, v0999, v0200, v100, vTwo, vGarbage, vTagged, vTaggedThenLater, forked, termRung, noEndRoad, asRuns, asRunsSet, asOurs, asRunsRed, asRunsOurs] = legs;
+const [late, startCtl, heldStop, sizeHeld, exited, tooLarge, refused, afterReady, exclOn, exclListed, exclOld, exclNone, v0999, v0200, v100, vTwo, vGarbage, vTagged, vTaggedThenLater, forked, termRung, noEndRoad, asRuns, asRunsSet, asOurs, asRunsRed, asRunsOurs, openThere, openRed, openEnding] = legs;
 {
   const loading = late.loads.find((l) => l.state === 'loading'), landed = late.loads.find((l) => l.state === 'loaded');
   // a value of ours in a request: what the run would be made to run with from then on
@@ -320,6 +328,11 @@ const [late, startCtl, heldStop, sizeHeld, exited, tooLarge, refused, afterReady
     '⑤ 主开发 r13153: THE END ROAD BOTH WAYS — a stand-in that ends at its stdin\'s end is ended before the wrapper exits (above: its end mark by any road); one that OUTLIVES its stdin\'s end is ended by the wrapper\'s SIGTERM before the wrapper exits; RED (a copy of the wrapper whose boot catch skips its end road): the stand-in outlives the wrapper — no end mark at the wrapper\'s exit, its own end later', { termRung, noEndRoad });
   ok(refused.failed.length === 1 && /no rollout found for thread id th-old/.test(refused.failed[0]) && refused.exit && refused.exit.code === 1 && refused.ended !== null,
     '⑤ A REFUSED RESUME (a boot that failed): its words as today — ONE notice although two messages waited at the gate (never one error card a held frame), exit 1, and the local app-server ended before the wrapper exits', refused);
+  // row B-449d: refused for another program's lock on that conversation (the words measured of 0.177.3): said once, by the end's record, by a word of ours and never by Codex's; exit and all as any refused one
+  { const lastOf = (r) => (r.loads[r.loads.length - 1] || {}).why || null;
+    ok(lastOf(openThere) === 'open-elsewhere' && openThere.failed.length === 0 && !!openThere.exit && openThere.exit.code === 1 && openThere.ended !== null && lastOf(openRed) === 'refused' && openRed.failed.length === 1 && /already has an active writer/.test(openRed.failed[0]),
+      '⑤ REFUSED BECAUSE THE CONVERSATION IS OPEN IN ANOTHER PROGRAM: the end says so by a word of its own, and Codex\'s own words reach nobody (RED, not told apart: the person reads «already has an active writer»)', { openThere, openRed }); }
+  ok((openEnding.loads[openEnding.loads.length - 1] || {}).state === 'loaded' && openEnding.failed.length === 0, '⑤ …and where the one that has it open is just ending (refused twice, half a second apart): asked again, and it loads; nobody reads of another program', openEnding);
   { const last = refused.loads[refused.loads.length - 1] || {};
     ok(last.state === 'ended' && last.why === 'refused' && !!refused.metaAfter && !('resumeLoading' in refused.metaAfter),
       '⑤ r13238 (4): A REFUSED RESUME — the load\'s end is said by its cause before the rethrow (the stream\'s last word «ended, refused») and the wrapper\'s meta keeps no loading fact after it', { last, meta: refused.metaAfter && Object.keys(refused.metaAfter) }); }
@@ -359,6 +372,7 @@ console.log('⑦ THE NORMALIZER — an ended resume is ONE notice (its facts); l
   ev({ type: '_resume_loading', state: 'ended', why: 'too-large', bytes: 865075200, startedAt: Date.now() - 190000, ms: 190000, lineBytes: 600 * 1048576, fork: false, excludeTurns: false });
   ev({ type: '_line_too_large', bytes: 600 * 1048576 });
   ev({ type: '_resume_loading', state: 'ended', why: 'refused', bytes: null, startedAt: Date.now() - 1000, ms: 1000, fork: false, excludeTurns: false });   // r13238 (4): no notice of its own
+  { const at = ops.length; ev({ type: '_resume_loading', state: 'ended', why: 'open-elsewhere', bytes: null, startedAt: Date.now() - 1000, ms: 1000, fork: false, excludeTurns: false }); const m = ops.splice(at).map((o) => o.message); ok(m.length === 1 && m[0].noticeKind === 'resume-ended' && m[0].content[0].why === 'open-elsewhere', 'one that is open in another program makes one notice, by that word (row B-449d)', m); }
   ev({ type: '_resume_loading', state: 'ended', why: 'too-large', bytes: null, startedAt: Date.now() - 5000, ms: 5000, lineBytes: 600 * 1048576, fork: true, excludeTurns: false });   // r13153: a fork's
   const made = ops.filter((o) => o.op === 'create').map((o) => o.message);
   ok(made.length === 3 && made.every((m) => m.role === 'system' && m.noticeKind === 'resume-ended') && made[0].content[0].why === 'too-large' && made[0].content[0].ms === 190000 && made[0].content[0].bytes === 865075200 && made[0].content[0].asked === false && made[0].content[0].fork === false && made[1].content[0].why === 'too-large-line' && made[1].content[0].lineBytes === 600 * 1048576 && made[2].content[0].why === 'too-large' && made[2].content[0].fork === true,
@@ -386,7 +400,7 @@ console.log('⑧ THE HUB AND THE PAGE, by their text — the record kept and sai
   const ZH = read('src/lib/i18n-zh.js'), JA = read('src/lib/i18n-ja.js');
   const keys = [...cr.slice(cr.indexOf('export function resumeLoadingWords'), cr.indexOf('export function ctxFullCardsToResolve')).matchAll(/t\('([^']+)'/g)].map((m) => m[1]);
   const missing = keys.filter((k) => !ZH.includes(JSON.stringify(k) + ':') || !JA.includes(JSON.stringify(k) + ':'));
-  ok(keys.length === 12 && missing.length === 0 && keys.every((k) => !/timed out|120000|thread\//.test(k)), `the twelve sentences each have their zh and ja, and none is the bare English of a timed-out call (${keys.length})`, missing);
+  ok(keys.length === 14 && missing.length === 0 && keys.every((k) => !/timed out|120000|thread\//.test(k)), `the fourteen places of its sentences each have their zh and ja, and none is the bare English of a timed-out call (${keys.length})`, missing);
   ok(gateOf(cr.includes("const door = c.why === 'too-large' && c.asked === false && c.fork !== true ? this._manageAgentsDoor() : null;")) && verdictOf(/\n  _manageAgentsDoor\(\) \{(?:(?!\n  \}\n)[^])*app\._showAgentsFor\(hostId\)/.test(cr)),
     'r12916 R3: where excludeTurns was not asked, the too-large notice carries its door — Manage agents at that machine; 主开发 r13153: never for a fork (an update does not help it)');
   // 主开发 r13153 (the owed follow): A FORK's TOO-LARGE SENTENCE — a fork copies the whole history in one answer and is never asked for it
@@ -398,6 +412,7 @@ console.log('⑧ THE HUB AND THE PAGE, by their text — the record kept and sai
   // 主开发 r13382 (lane lg-providers): A FORK's END HAS NO LATER LOAD — the tail of every end of a fork says how many messages did not reach
   // Codex and nothing about loading again; a resume's keeps «send them again once it has loaded». RED: a copy of the renderer without the
   // fork's branch gives a fork the resume's tail
+  ok(/^This conversation is open in another Codex program, .*Go on in that window, or make a copy of it \(Fork…\)\.$/.test(RW.resumeEndedWords({ why: 'open-elsewhere', ms: 5 })) && / 2 message\(s\) sent while it loaded did not reach Codex\.$/.test(RW.resumeEndedWords({ why: 'open-elsewhere', ms: 5, unsent: 2 })), 'row B-449d: …and the page\'s sentence for it names both ways on', RW.resumeEndedWords({ why: 'open-elsewhere', ms: 5 }));
   const tailOf = (W) => ['too-large', 'exit', 'cancelled'].map((why) => W.resumeEndedWords({ why, asked: false, fork: true, lineBytes: big, ms: 5000, unsent: 2 }));
   const forkTails = tailOf(RW), resumeTail = RW.resumeEndedWords({ why: 'exit', fork: false, ms: 5000, unsent: 2 });
   const RW_SRC = read('src/lib/chat-renderers.js');

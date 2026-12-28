@@ -27,6 +27,8 @@ const lookBy = (hosts, look, run) => {
   return { deviceBounded: (id, ms) => orShell(hosts.deviceBounded(id, ms).then((dm) => ({ runCmd: (cmd, args, o) => orShell(dm.runCmd(cmd, args, { ...o, by: o.by }), () => byShell(cmd, args, o)) })), () => shell) };
 };
 
+const credsOf = (backend) => { try { return require('../harnesses').get(backend).creds || null; } catch { return null; } };   // (a plain shell has no harness)
+
 async function prepare(c) {
   const { ctx, data, backend, SP, sessionMode, session, spawnAccount, sweepOpts, usageEnvPairs } = c;
   const { hosts, USAGE_STATUSLINE_CMD, userStatuslineCmd, activeSessions } = ctx;
@@ -109,7 +111,7 @@ async function prepare(c) {
               sweepRefused = sweepBlock(r, 'this machine');   // B-0bd4 U1 (r6722 (i)): an unproven writer here ⇒ the resume refused by name
               sweepRefused = strangerRefusal(c.ws, sweepRefused, r);   // …to an automation in its own words
               if (inside) sweepRefused = inTerminalRefusal({ id: data.resumeId, name: data.sessionName, window: own && own.name, inId: own ? w.id : null });
-              sweepRefused = heldRefusal(r, sweepOpts(null).windowOf, data, 'this machine') || sweepRefused;   // row B-449d: …and a program that lets go of none it had open (Codex), by the file it holds
+              sweepRefused = heldRefusal(r, sweepOpts(null).windowOf, data, 'this machine') || sweepRefused;   // row B-449d: …by the file it holds
               // 主开发 r7941 (4): ADMITTED — a kept may-run record of this conversation goes now (never past an admitted Resume)
               if (!sweepRefused) require('../server/boot-restore.js').dropMayRunNow((session && session.backend) || 'claude', data.resumeId, data._typedHere).catch(() => { });
             } catch (e) {
@@ -122,6 +124,9 @@ async function prepare(c) {
             }
             if (sweepRefused) { console.warn(`[session] resume of ${data.resumeId} refused: ${sweepRefused.unnamed || sweepRefused.message}`); c.ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, sessionId: c.id, ...sweepRefused })); return null; }   // the socket answered: no spawn line
           }
+          // row B-449d: THE HARNESS'S OWN LAST WORD before a program begins in an account's home, or a model provider's, on this computer (Codex: one folder of locks for all of them). Bounded, and it refuses no start
+          const creds = credsOf(backend), home = creds && typeof creds.readyHome === 'function' && creds.homeEnvVar && spawnAccount && spawnAccount.localEnv && spawnAccount.localEnv[creds.homeEnvVar];
+          if (home) await creds.readyHome({ home, id: spawnAccount.id || 'an account' });
   return answer();
 }
 

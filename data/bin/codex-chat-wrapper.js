@@ -1694,6 +1694,18 @@ function resumeLoadRecord(state, extra = {}) {
   else delete meta.resumeLoading;
   scheduleMeta();
 }
+/** row B-449d: did the app-server refuse for another program's lock on that conversation? (its code is that of any bad request: the words tell) */
+const heldElsewhere = (e) => !!e && e.rpcCode === -32600 && /already has an active writer/i.test(String(e.message || ''));
+/** …ONE SUCH REFUSAL MAY BE OVER IN A MOMENT: the program that has it open is just ending (this very chat's own of before, moved to another account; one that the look before the start had ended). Asked again for three seconds: what is held then is held by a living one */
+const OPEN_ASKS = 6, OPEN_AGAIN_MS = 500;
+function askedAgain(asked, params, left = OPEN_ASKS) {
+  return asked.catch(async (e) => {
+    if (!heldElsewhere(e) || left <= 0) throw e;
+    await new Promise((r) => setTimeout(r, OPEN_AGAIN_MS)); if (resumeLoad.done) throw e;   // (a person cancelled it meanwhile)
+    const again = request('thread/resume', params, null, (e2, has) => { if (!e2) threadTaken(params, has); }); resumeLoad.askId = again.askId;
+    return askedAgain(again, params, left - 1);
+  });
+}
 /** the resume ENDS before it landed: said once (why), its ask answered so boot ends without a raw error line */
 function endResumeLoad(why, extra = {}) {
   if (!resumeLoad || resumeLoad.done) return false;
@@ -1758,10 +1770,11 @@ async function startThread() {
   const asked = request(method, params, resumeId ? null : THREAD_START_TIMEOUT_MS, (e, has) => { if (!e) threadTaken(params, has); });
   if (resumeLoad) resumeLoad.askId = asked.askId;   // r14869: the load's own ask — an ended load drops it (endResumeLoad)
   if (resumeId) {
-    resp = await new Promise((resolve, reject) => { resumeLoad.reject = reject; asked.then(resolve, reject); })
+    resp = await new Promise((resolve, reject) => { resumeLoad.reject = reject; (isFork ? asked : askedAgain(asked, params)).then(resolve, reject); })
       // r13238 (4): THE APP-SERVER REFUSED THE RESUME — the load ended, by its cause, before the rethrow (the stream's last word and the
       // meta say it); the refusal's own words stay the boot's (no resumeEnded mark: its task_failed is said as today)
-      .catch((e) => { if (!resumeLoad.done) { resumeLoad.done = true; resumeLoadRecord('ended', { why: 'refused', ms: Date.now() - resumeLoad.startedAt, unsent: heldMessages }); } throw e; });
+      // row B-449d: …but for ONE refusal that is an answer to the person: another program has this conversation open (its lock; the words are Codex's own, 0.177.3, with -32600). It is said by the end's record, in the page's words with the two ways on, and never by Codex's
+      .catch((e) => { const open = heldElsewhere(e); if (!resumeLoad.done) { resumeLoad.done = true; resumeLoadRecord('ended', { why: open ? 'open-elsewhere' : 'refused', ms: Date.now() - resumeLoad.startedAt, unsent: heldMessages }); if (open) e.resumeEnded = 'open-elsewhere'; } throw e; });
     if (!resumeLoad.done) { resumeLoad.done = true; resumeLoadRecord('loaded', { ms: Date.now() - resumeLoad.startedAt }); }
   } else resp = await asked;
   updateMetaFromThread(resp || {});

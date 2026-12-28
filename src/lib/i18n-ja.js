@@ -4533,6 +4533,7 @@ export default {
   "This fork ended before it became a conversation. The conversation it was made from is untouched.": "このフォークは会話になる前に終了しました。元の会話はそのままです。",   // 主开发 r13614 (lane lg-providers): its one sentence on every road (r13606's withdrawn)
   "Waiting for VibeSpace to say whether this fork became a conversation.": "このフォークが会話になったかどうか、VibeSpace の返事を待っています。",   // 主开发 r13614 (lane lg-providers): a fork's window HELD for the hub's word — its one waiting line
   "An answer from Codex was too large to read ({size}) and was dropped.": "Codex の応答が大きすぎて読み取れず（{size}）、破棄されました。",   // r12881 (lane lg-providers): a Codex resume that loads
+  "This conversation is open in another Codex program, so it was not opened here a second time: two of them would write into one another. Go on in that window, or make a copy of it (Fork…).": "この会話は別の Codex プログラムで開かれているため、ここでは開きませんでした。2 つのプログラムが同じ会話に書き込むと、内容が混ざってしまいます。そのウィンドウで続けるか、コピーを作成してください（フォーク…）。",
   "Loading this conversation’s history stopped after {elapsed}: the Codex program ended. Its history is untouched — Resume loads it again.": "この会話の履歴の読み込みは {elapsed} 後に止まりました：Codex プログラムが終了しました。履歴はそのままです — 「再開」でもう一度読み込みます。",   // r12881 (lane lg-providers): a Codex resume that loads
   "Loading this conversation’s history stopped after {elapsed}: the Codex program ended. Its history is untouched.": "この会話の履歴の読み込みは {elapsed} 後に止まりました：Codex プログラムが終了しました。履歴はそのままです。",   // 主开发 r13386 (lane lg-providers): a FORK's end, cut at «untouched» (no Resume stands)
   "Pause": "一時停止",

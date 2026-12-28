@@ -468,7 +468,7 @@ class AccountManager {
     const c = this._credsOf(be);
     return {
       srcDir: this._acctDir(be, id), dirName: c.subsDirName + '/' + id, envVar: c.spawnEnvVar,
-      files: c.files.slice(), symlinks: { ...(c.remoteSymlinks || {}) }, ensureTargets: [...(c.ensureTargets || [])],
+      files: c.files.slice(), symlinks: { ...(c.remoteSymlinks || {}) }, ensureTargets: [...(c.ensureTargets || [])], ready: c.remoteReady || null,   // (`ready`: what its harness does to that home there behind the links, row B-449d)
       probe: c.probe ? { ...c.probe } : null,
       look: c.heldLook || null, who: () => this._shippedAs(be, id),   // B-9f45: whose sign-in is there, and whose this one is
       ...(c.keychainSensitive ? { shippable: !this._localOnlyClaudeSub(a) } : {}),
