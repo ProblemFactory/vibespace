@@ -498,8 +498,8 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
    *  possible repeat. Carried (read) when that stash entry drains. */
   function unknownBack(e, reason, stash, { came = false } = {}) {   // `came`: its words are back from its wrapper, and stand in no queue
     if (ranPerGuard(e)) { carry(e, 'converted'); return; }
-    // r18712 (a), as r18408 has it for a person's message: A JUMP OF WHICH NOBODY CAN SAY WHETHER IT RAN IS NEVER GIVEN AGAIN. Its unit stays counted, its words go nowhere, and its sender (`from`) is told by the ladder (onUnsure)
-    if (e.jump) { if (takeAsked(e)) tellTake(e, { no: 'not-known' }); endUnit(e); e.reserved = false; remove(e); giveUp(e, reason, { stashed: true }); persist(); emit('dropped', e, { why: 'unsure', maybe: true }); emit('unsure', e, { from: e.jump.from || null }); return; }
+    // r18712 (a), as r18408 has it for a person's message: A JUMP OF WHICH NOBODY CAN SAY WHETHER IT RAN IS NEVER GIVEN AGAIN. Its unit stays counted, its words go nowhere, and its sender (`from`) is told by the ladder (onUnsure). An entry that names none (an older hub's) has nobody to tell: it rides again under the repeat head, as before (r18753)
+    if (e.jump && e.jump.from) { if (takeAsked(e)) tellTake(e, { no: 'not-known' }); endUnit(e); e.reserved = false; remove(e); giveUp(e, reason, { stashed: true }); persist(); emit('dropped', e, { why: 'unsure', maybe: true }); emit('unsure', e, { from: e.jump.from }); return; }
     if (takeAsked(e)) { settleTaken(e, { maybe: true }); giveUp(e, reason, { stashed: true }); persist(); return; }   // B-0ec4: no repeat of words its sender took back; seen in that queue again ⇒ asked back out, nothing stashed
     endUnit(e);   // B-0a33: it may have run, it will not run there now — counted in this hour, no longer in every later one
     let stashed = false;

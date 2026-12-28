@@ -124,7 +124,8 @@ is always said — a bare `--jump` is refused, nothing sent:
     started may still be running in the background (the notice says so when it saw one in flight); `kill` ends it. A
     `gap` on a running Codex turn is refused;
   - on another machine of this hub (one paired to it, or one it reaches by ssh) one level is served: `now`, to a Claude
-    agent in a chat conversation there, once that agent has named a message it took (Claude Code 2.1.307 and later);
+    agent in a chat conversation there, once that agent has named a message it took (Claude Code 2.1.307 and later), and
+    while the connection to that machine is up;
   - a level not served there is REFUSED, nothing posted: `now` or `kill` in a terminal conversation, any other level on
     another machine, a level an older wrapper still running does not serve, and any other agent kind.
   To an idle or stopped target a level does nothing more than a plain wake.

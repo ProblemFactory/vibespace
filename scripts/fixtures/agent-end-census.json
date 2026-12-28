@@ -182,6 +182,11 @@
    "kind": "not-a-start",
    "why": "its root-handed starts are stand-ins: sleep processes the suite starts and judges over a table of their own linked entries (section 9e, lines 1061 and 1087), never the agent"
   },
+  "scripts/test-claude-jump-road.mjs": {
+   "kind": "meets",
+   "ender": "endDaemonsAndWait",
+   "start": "const c = spawn(process.execPath, [path.join(root, 'current', 'agentd.js')], { detached: true, stdio: 'ignore', env: { ...process.env, HOME: HOMEN, VIBESPACE_AGENTD_ROOT: root, VIBESPACE_DEVICE_ROOT: root } });"
+  },
   "scripts/test-cli-level-op.mjs": {
    "kind": "meets",
    "ender": "endDaemonsAndWait",

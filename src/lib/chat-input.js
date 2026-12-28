@@ -31,7 +31,7 @@ import { createImageDoor, refusalText, heldOf } from './image-attach.js'; // B-c
 import { createGivenPictures, loadPicture } from './given-pictures.js'; // row B-1e68: the pictures on their way into the box, and what Enter does meanwhile
 import { lateFocus, startNow } from './late-focus.js'; // B-c87d: a focus after an await goes through THE door (the keyboard stays where the person last put it)
 import { imageLimitsOf } from '../backend-caps.js'; // batch 20 cure: the numbers a picture is judged by are its conversation's HARNESS row
-import { queueRowSteerable, queueRowOwn } from '../queue-chips.js'; // PURE — B-f3d9 U3's follow (主开发 r10778): THE ONE GATE of a steer, the strip's and the chip's
+import { queueRowSteerable, queueRowOwn, queueRowSent } from '../queue-chips.js'; // PURE — B-f3d9 U3's follow (主开发 r10778): THE ONE GATE of a steer, the strip's and the chip's
 
 // 主开发 r11684 M2: every write of a conversation's chat draft keeps a standing wait's words IN FRONT of what it writes (keepWaiting, below)
 const saveDraft = (kind, id, value) => storeDraft(kind, id, kind === 'chat' ? keepWaiting(id, value) : value);
@@ -2532,7 +2532,7 @@ export class ChatInput {
    *  cannot reach. */
   _moveQueueRow(id, delta) {
     if (!this._queueHas('reorder')) return;
-    const ids = this._queue.filter((it) => !queueRowOwn(it)).map((it) => String(it.id));   // B-b79a: a row that waits for its own mode stays behind the others
+    const ids = this._queue.filter((it) => !queueRowOwn(it) && !queueRowSent(it)).map((it) => String(it.id));   // B-b79a: a row that waits for its own mode stays behind the others
     const from = ids.indexOf(String(id));
     if (from < 0) return;
     const to = from + delta;
@@ -2763,12 +2763,12 @@ export class ChatInput {
       const st = stateOf(it.id);
       const notif = notifMarked(it);
       // B-b79a: it waits for a start of its own (src/queue-chips.js queueRowOwn): no grip, no «run now», no ⚡ — a word says why, and in which mode it will run, on every page
-      const own = queueRowOwn(it);
+      const own = queueRowOwn(it), sent = queueRowSent(it);   // `sent` (r18753): it has gone to another machine, and nothing here takes it back
       const from = (it.kind === 'peer' && it.from ? `<span class="chat-queue-from">${escHtml(String(it.from))}</span>` : '')
         + (own || it.asSent === true ? `<span class="chat-queue-from" title="${escHtml(own ? t('It waits with VibeSpace and runs by itself when it is its turn, as it was sent') : it.narrowed === true ? t('It runs with the model and effort it was sent with, and in the narrower mode picked since') : t('It runs in the mode, model and effort it was sent in, not in the ones picked since'))}">${escHtml(!it.mode ? t('runs as sent') : it.narrowed === true ? t('runs as sent, but in {mode}', { mode: String(it.mode) }) : t('runs as sent, in {mode}', { mode: String(it.mode) }))}</span>` : '');
       // The drag handle is chrome for a pointer; Alt+Up/Down on the focused
       // row is the keyboard path, and the title says so.
-      const grip = has('reorder') && !own
+      const grip = has('reorder') && !own && !sent
         ? `<span class="chat-queue-grip" data-queue-drag="${id}" title="${escHtml(t('Drag to reorder (Alt+Up / Alt+Down)'))}" aria-hidden="true">${UI_ICONS.grip}</span>`
         : '';
       const isEditing = editKey !== null && String(it.id || '') === editKey;
@@ -2787,7 +2787,7 @@ export class ChatInput {
       // hands its words back to VibeSpace, which may bring them with a later turn), a frame's ✕ says so — it is not deleted. A harness that
       // states nothing keeps «Remove»; never read from the kind alone
       const handsBack = caps.frameRemove === 'handed-back' && it.kind === 'peer';
-      const remove = has('remove')
+      const remove = has('remove') && !sent
         ? (notif
           ? btn('remove', it.id, UI_ICONS.close, t('Remove — it is delivered with the next prompt instead, without a billed turn'), 'chat-queue-btn-remove chat-queue-btn-suggest')
           : handsBack ? btn('remove', it.id, UI_ICONS.close, t('Take it out of the queue — its words go back to VibeSpace, not deleted (a later turn may bring them)'), 'chat-queue-btn-remove')
@@ -2798,7 +2798,7 @@ export class ChatInput {
       // flight on the row being edited (a batch verb marks every row) must
       // not repaint the row as "not being edited".
       const editAttr = isEditing ? ' data-queue-editing="1"' : '';
-      const ownAttr = own ? ' data-queue-own="1"' : '';
+      const ownAttr = own || sent ? ' data-queue-own="1"' : '';
       const stateTitle = st?.title ? ` title="${escHtml(String(st.title))}"` : '';
       const notifAttr = notif ? ' data-queue-notif="1"' : '';
       return `<div class="chat-queue-item" tabindex="0" data-queue-id="${id}"${ownAttr}${stateAttr}${editAttr}${notifAttr}${stateTitle}>${grip}${from}<span class="chat-queue-preview">${escHtml(String(it.preview || ''))}</span>${edit}${runNow}${steer}${remove}</div>`;

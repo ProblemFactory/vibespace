@@ -357,7 +357,7 @@ function create({
       // lane group-pending (2026-10-01): the member's report MARKER rides the view — the window's line under every
       // message ("waiting for beta's next turn" / "read by beta") and the CLI's trailing clause are judged off it
       // (PURE G.deliveryOf); it was a private fact before, so a message handed over looked exactly like one waiting
-      members: g.members.map((m) => ({ member: m.member, name: displayName(g, m.member), notify: m.notify, joinedAt: m.joinedAt, invitedBy: m.invitedBy, live: !!sessionOf(m.member), ended: endedOf(m.member), ...(G.wasOf(m).length ? { was: m.was.slice(), wasAt: m.wasAt.slice(), ...(m.had ? { had: m.had.map((x) => x.slice()) } : {}) } : {}), ...(Array.isArray(m.queued) && m.queued.length ? { queued: m.queued.map((q) => ({ ...q })) } : {}), reportedUpTo: Number.isFinite(m.reportedUpTo) ? m.reportedUpTo : null, reportedAt: Number.isFinite(m.reportedAt) ? m.reportedAt : null })),
+      members: g.members.map((m) => ({ member: m.member, name: displayName(g, m.member), notify: m.notify, joinedAt: m.joinedAt, invitedBy: m.invitedBy, live: !!sessionOf(m.member), ended: endedOf(m.member), ...(G.wasOf(m).length ? { was: m.was.slice(), wasAt: m.wasAt.slice() } : {}), ...(m.had ? { had: m.had.map((x) => x.slice()) } : {}), ...(Array.isArray(m.queued) && m.queued.length ? { queued: m.queued.map((q) => ({ ...q })) } : {}), reportedUpTo: Number.isFinite(m.reportedUpTo) ? m.reportedUpTo : null, reportedAt: Number.isFinite(m.reportedAt) ? m.reportedAt : null })),
       // lane pair-group-fate: a pair closed because its other member ended; B-eba8: the awaits' states (read's clause, the window's line)
       closed: g.closed ? { member: g.closed.member, why: g.closed.why, at: g.closed.at } : null,
       awaits: g.awaits && typeof g.awaits === 'object' ? JSON.parse(JSON.stringify(g.awaits)) : {},
@@ -662,7 +662,7 @@ function create({
   const earlyQueued = new Map();   // `${gid}|${member}|${upTo}` -> 'carried' | 'restashed'
   const earlyKey = (gid, member, upTo) => `${gid}|${member}|${Number(upTo)}`;
   const noteEarly = (gid, member, upTo, what) => { earlyQueued.set(earlyKey(gid, member, upTo), what); if (earlyQueued.size > 500) earlyQueued.delete(earlyQueued.keys().next().value); };
-  async function markQueued(gid, member, upTo, { since = null, jump = false, held = null } = {}) {
+  async function markQueued(gid, member, upTo, { since = null, jump = false, held = null, own = null } = {}) {   // `own` (r18753): the place of a jump's one message, where its frame holds others too
     if (!Number.isFinite(upTo)) return;
     await store.groups.update((gr) => {
       const g = gr.groups[gid];
@@ -673,7 +673,7 @@ function create({
       if (early === 'carried') { if (!(Number(m.reportedUpTo) >= upTo)) m.reportedUpTo = upTo; m.reportedAt = now(); G.readBeside(m, held, upTo); return; }   // a turn already carried it
       const from = Number.isFinite(m.reportedUpTo) ? m.reportedUpTo : null;   // the records after it went out in this wake
       if (!(Number(m.reportedUpTo) >= upTo)) m.reportedUpTo = upTo;
-      m.queued = (Array.isArray(m.queued) ? m.queued : []).filter((q) => q && Number(q.upTo) !== upTo).concat([{ from, upTo, at: now(), since: Number.isFinite(since) ? since : null, state: early === 'restashed' ? 'restashed' : 'queued', ...(jump ? { jump: true } : {}), ...(m.notify === 'mention' ? { reach: 'mention' } : {}), ...(Number.isFinite(held) && Number.isFinite(from) && held < from ? { held } : {}) }]);   // `held` (B-0ec4): another wake's answer moved the marker while this one was posted — its words begin before `from`. Never trimmed: the ladder bounds at the send (round 2)
+      m.queued = (Array.isArray(m.queued) ? m.queued : []).filter((q) => q && Number(q.upTo) !== upTo).concat([{ from, upTo, at: now(), since: Number.isFinite(since) ? since : null, state: early === 'restashed' ? 'restashed' : 'queued', ...(jump ? { jump: true } : {}), ...(Number.isFinite(own) ? { own } : {}), ...(m.notify === 'mention' ? { reach: 'mention' } : {}), ...(Number.isFinite(held) && Number.isFinite(from) && held < from ? { held } : {}) }]);   // `held` (B-0ec4): another wake's answer moved the marker while this one was posted — its words begin before `from`. Never trimmed: the ladder bounds at the send (round 2)
     });
     announce([gid]);
     settleOwed(gid, nowOf(gid, member, upTo));   // B-3a0a: it went out under the id it had
@@ -692,14 +692,15 @@ function create({
     if (moved) announce([gid]);
   }
   /** AN ENTRY THAT LEFT (round 4): the stash evicted its words, or it aged out — the row says «not delivered» (send it again), never «waiting» for good */
-  async function markDropped(gid, member, upTo, { maybe = false } = {}) {   // `maybe` (r18712): a jump of which nobody can say whether it ran; the ladder tells its sender
-    let moved = false;
+  async function markDropped(gid, member, upTo, { maybe = false } = {}) {   // `maybe` (r18712): a jump of which nobody can say whether it ran; the ladder tells its sender. What else rode in its frame goes to the next report (r18753)
+    let moved = false, again = null;
     await store.groups.update((gr) => {
       const g = gr.groups[gid];
       const m = rowAt(g, member, upTo);
       const q = m && Array.isArray(m.queued) ? m.queued.find((x) => x && Number(x.upTo) === Number(upTo)) : null;
-      if (q && q.state !== 'dropped') { q.state = 'dropped'; q.droppedAt = now(); if (maybe) q.maybe = true; moved = true; }
+      if (q && q.state !== 'dropped') { q.state = 'dropped'; q.droppedAt = now(); if (maybe) { q.maybe = true; if (G.othersAgain(m, q)) again = m.member; } moved = true; }
     });
+    if (again) forgetCounts(gid, [again]);
     if (moved) announce([gid]);
   }
   /** B-0ec4 — A FRAME ITS SENDER TOOK BACK IS OUT of the member's queue (or of the stash it came back to): its records join the index,
@@ -1059,7 +1060,7 @@ function create({
     if (r && r.ok && !r.queued) flight.landed = { from: way.from, upTo: rep.upTo, at: Number(rec.at), vids: [] };   // before its mark, which settles what it carried (wokeWith)
     // r13239 (4): a HANDED jump is said as handed alone — its mark held as any frame a running turn has not carried yet (law 1), never
     // listed as waiting behind that turn as well (the level stops it)
-    if (r && r.ok && r.queued && r.jumpHanded) { try { await markQueued(gid, member, rep.upTo, { since: r.since, jump: true, held: way.from }); } finally { noMoreOnItsWay(way); } flight.went = { lane: r.lane || null, queued: true, since: Number.isFinite(r.since) ? r.since : null }; flight.over(); await told; return { ok: true, lane: r.lane || null, ...withJump }; }
+    if (r && r.ok && r.queued && r.jumpHanded) { try { await markQueued(gid, member, rep.upTo, { since: r.since, jump: true, held: way.from, own: rep.count > 1 ? Number(rec.at) : null }); } finally { noMoreOnItsWay(way); } flight.went = { lane: r.lane || null, queued: true, since: Number.isFinite(r.since) ? r.since : null }; flight.over(); await told; return { ok: true, lane: r.lane || null, ...withJump }; }
     if (r && r.ok && r.queued) { try { await markQueued(gid, member, rep.upTo, { since: r.since, held: way.from }); } finally { noMoreOnItsWay(way); } flight.went = { lane: r.lane || null, queued: true, since: Number.isFinite(r.since) ? r.since : null }; flight.over(); await told; return { ok: true, ...flight.went, ...withJump }; }   // law 1: waiting, not woke
     if (r && r.ok) { try { await markReported(gid, member, rep.upTo, way.from); } finally { noMoreOnItsWay(way); } flight.went = { lane: r.lane || null, ...(r.intoTurn ? { intoTurn: true } : {}) }; flight.over(); await told; return { ok: true, ...flight.went, ...withJump }; }
     if (mayHaveLanded(r)) way.at = now(); else noMoreOnItsWay(way);   // B-0ec4: it did not go — its sender's to take back again; its post ended with no word whether it went — unconfirmed from here

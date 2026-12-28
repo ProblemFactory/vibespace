@@ -80,7 +80,9 @@ const queueRowOwn = (row) => !!row && typeof row.held === 'string' && row.held !
 /** …AND ONE OF A PROGRAM THAT KEEPS NO QUEUE (OpenCode, Antigravity: `waits`, src/waits-as-typed.js `listed`): every row there waits with the wrapper, and every door of the strip stays, for each carries what it was sent
  *  under (`asSent`, `mode`: it runs under another thing than stands now; `narrowed`: with its own model and effort, in a narrower mode picked since) */
 const waitsWithWrapper = (row) => queueRowOwn(row) || (!!row && typeof row.waits === 'boolean');
+/** ONE THAT IS NO LONGER ITS WRAPPER'S TO TAKE BACK (r18753, `sent`): a jump's message that has gone over the link to another machine, listed until the program there names it. No «Remove», no grip, and nothing is moved behind it */
+const queueRowSent = (row) => !!row && row.sent === true;
 /** the rows the program itself holds: they outlive the wrapper, and a resume begins them */
 const programRowsOf = (queue) => (Array.isArray(queue) ? queue : []).filter((r) => !waitsWithWrapper(r));
 
-module.exports = { QUEUE_CHIPS, QUEUE_STATES, IN_TURN_STATES, placeOf, moveVerdict, movedIndex, queueRowSteerable, queueRowOwn, waitsWithWrapper, programRowsOf };
+module.exports = { QUEUE_CHIPS, QUEUE_STATES, IN_TURN_STATES, placeOf, moveVerdict, movedIndex, queueRowSteerable, queueRowOwn, queueRowSent, waitsWithWrapper, programRowsOf };

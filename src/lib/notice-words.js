@@ -120,7 +120,7 @@ export function jumpNoticeWords(jump, t) {
   const cli = typeof j.cliName === 'string' && j.cliName ? j.cliName.slice(0, 40) : '';   // B-60a0 U3: a notice that names its CLI (data: its display name)
   // B-60a0 U3 follow (主开发 r13973 J6): THE ONE MORE LINE — a jump the receiver was told about did not run (its code); the words ride the
   // conversation's next turn (data/bin/chat-wrapper.js jumpLostText writes the same sentence in English)
-  if (j.unsure) return t("It is not known whether the message from {sender} ran: the connection to its machine dropped as it was sent. It is not sent again by itself.", { sender });   // r18712 (a)
+  if (j.unsure) return t("It is not known whether the message from {sender} ran: the agent did not say. It is not sent again by itself.", { sender });   // r18712 (a)
   if (j.lost) return j.lost === 'bound' ? t("The message from {sender} did not run: the running turn did not stop in time. It reaches this conversation on its next turn.", { sender })
     : j.lost === 'stop' ? t("The message from {sender} did not run: a Stop dropped it. It reaches this conversation on its next turn.", { sender })
     : j.lost === 'removed' ? t("The message from {sender} did not run: it was removed from the queue. It reaches this conversation on its next turn.", { sender })
@@ -129,6 +129,7 @@ export function jumpNoticeWords(jump, t) {
     : j.lost === 'unstarted' ? t("The message from {sender} did not run: its turn did not start after the stop. It reaches this conversation on its next turn.", { sender })
     : j.lost === 'restart' ? t("The message from {sender} did not run: the new process did not hold it in its queue. It reaches this conversation on its next turn.", { sender })   // B-60a0 U5 (r14363 (a))
     : j.lost === 'held' ? t("The message from {sender} did not run: the agent could not hold it while it restarted or reconnected. It reaches this conversation on its next turn.", { sender })   // r14967 C2
+    : j.lost === 'refused' ? t("The message from {sender} did not run: the agent refused it. It reaches this conversation on its next turn.", { sender })   // r18753
     : j.lost === 'link' ? t("The message from {sender} did not run: the connection to its machine dropped first. It reaches this conversation on its next turn.", { sender })   // r18712
     : t("The message from {sender} did not run: the agent ended before it could. It reaches this conversation on its next turn.", { sender });
   const parts = j.held ? [] : [j.level === 'gap' ? t('Jumped — {sender} asked for the next gap: the running turn was stopped as its step closed (what it already did stays), and the message runs now.', { sender })

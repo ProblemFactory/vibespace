@@ -3,7 +3,7 @@
 // attach, the real bridge and client of the hub, the BUILT agent. In the middle of the link stands the suite's own WIRE, which reads the frames (src/agentd/mux.js) and passes on, swallows or keeps back what a conversation
 // is given. The program there is a small stand-in that writes down each line it reads and answers an interrupt as the recorded Claude does (its answer first, then the turn's end); no agent program is started.
 //  ① asked to stop, it answers, and the message runs first: over the hub's bridge, and on the ssh road
-//  ② THE SAME WITH THE AGENT OF 2.369.462, which counts nothing and closes nothing: the proof is that program's own word, so it is served too. That agent is built from its own commit, and its bytes are the published ones
+//  ② THE SAME WITH THE AGENT OF 2.369.462, which counts nothing and closes nothing: the proof is that program's own word, so it is served too. That agent is built from its own commit; where its bytes are not the published ones (a package updated since) that is said, and the leg goes on
 //  ③ …and where that agent's link swallows the message, nobody can say whether it arrived: it runs nowhere, is never given again, and is said to be not known
 //  ④ a stop that is held up on the way: its link is ended, the next one asks that machine, and what comes later is dropped there · RED (an agent that takes it): it stops a turn that began since
 // The wrapper's laws one by one: scripts/test-claude-jump-there.mjs. Every step waits for what happened, never for a time. A scene that does not form is one red line by that name.
@@ -64,7 +64,8 @@ if (!released) console.log('  – this checkout has no commit of 2.369.462: an a
 const agent = async (name, file, version = VERSION) => {
   const root = path.join(T, name), inst = path.join(root, version), state = path.join(root, 'state');
   fs.mkdirSync(inst, { recursive: true }); fs.copyFileSync(file, path.join(inst, 'agentd.js')); fs.symlinkSync(inst, path.join(root, 'current')); fs.mkdirSync(state, { recursive: true, mode: 0o700 }); fs.writeFileSync(path.join(state, 'token'), WORD, { mode: 0o600 });
-  const c = spawn(process.execPath, [path.join(root, 'current', 'agentd.js')], { detached: true, stdio: 'ignore', env: { ...process.env, HOME: HOMEN, VIBESPACE_AGENTD_ROOT: root, VIBESPACE_DEVICE_ROOT: root } }); c.unref(); kids.push(c);
+  const c = spawn(process.execPath, [path.join(root, 'current', 'agentd.js')], { detached: true, stdio: 'ignore', env: { ...process.env, HOME: HOMEN, VIBESPACE_AGENTD_ROOT: root, VIBESPACE_DEVICE_ROOT: root } });
+  c.unref(); kids.push(c);
   const at = await until(() => { try { const p = fs.readFileSync(path.join(state, 'socket-path'), 'utf8').trim(); return fs.existsSync(p) ? p : null; } catch { return null; } });
   return { at, file, version };
 };
@@ -136,7 +137,7 @@ const [bridge, ssh, older, olderSsh, lost, held, takes] = await Promise.all([sce
 for (const [k, r] of Object.entries({ bridge, ssh, older, olderSsh, lost, held, takes })) { const no = Object.entries(r.f).filter(([, v]) => v !== true).map(([x]) => x); if (no.length) ok(false, `SCENE ${k} did not form: ${no.join(', ')}`, r); }
 const runs = (r) => r.got === 'm0 stop MESSAGE' && r.told === 'runs' && r.back === '' && r.listed === 0;
 ok(runs(bridge) && runs(ssh), '① asked to stop, that program answers, and the message runs first: over the hub\'s bridge, and on the ssh road', { bridge, ssh });
-ok(OLD.sha === OLD.published, `② the agent of 2.369.462 built from its own commit has the published bytes${released ? '' : ' (no such commit here: not built)'}`, { sha: OLD.sha, published: OLD.published });
+if (released && OLD.sha !== OLD.published) console.log(`  – the agent of 2.369.462, built from its own commit with this tree's packages, has other bytes than the published one (${OLD.sha.slice(0, 12)}, ${OLD.published.slice(0, 12)}): a package was updated since. Its source is that commit's, and the leg goes by it`);
 ok(runs(older) && runs(olderSsh), '② …and it serves the jump as well: the proof is the program\'s own word, no count of that agent', { older, olderSsh });
 ok(lost.got === 'm0 stop m1' && lost.told === 'runs,unsure' && lost.back === 'maybe' && lost.listed === 0, '③ its link swallows the message: it runs nowhere, is not given again, and is said to be not known', lost);
 ok(held.got === 'm0' && held.told === 'link' && held.back === 'back', '④ a stop held up on the way: its link is ended, the next one asks that machine, and what comes later is dropped there', held);

@@ -28,6 +28,7 @@ const { vibespaceNoticeText, withoutNoticeHead } = require('../notification-send
 // channel-socket rung 0 was the third) handed the parent's frame to the fork's wrapper and the parent's turn to the fork's credential slot
 const { addressableId } = require('../claude-lock-capture.js');
 const { jumpHead, jumpLostText } = require('../jump-kill.js');   // B-60a0 U3: the agent's line a chat wrapper writes before a jump's words — the sent record names both spellings
+const { linkDownWord } = require('./input-road.js');   // r18753: a jump to a machine whose link is down is refused by name
 const { overOf, namesJob } = require('./stash-handover.js');   // B-6b6b: a clear on what is kept of a frame that waits
 const belt = require('../agent-output-belt.js'); // lane agent-output-sinks: the sink belt — a stashed message a recipient / the disk sees never carries a credential in the clear
 const stashSummary = require('../stash-summary.js'); const { kindOf: stashKindOf } = stashSummary; // PURE: an entry's kind (a peer's by its sender's name, VibeSpace's own by its path)
@@ -3378,7 +3379,11 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   // sender a quote), its English the fallback
   queued.onHandedBack((cid, pub, extra) => { if (extra && extra.lost) { try { emitPeerCard?.(cid, { fromName: FROM_NAME, text: jumpLostText({ sender: extra.lost.sender, lost: 'ended' }), kind: 'notification', i18n: { key: jumpLostText({ sender: '{sender}', lost: 'ended' }), params: { sender: { quote: extra.lost.sender } } } }); } catch (e) { log('[deliver] lost line emit failed:', e.message); } } });
   // r18712 (a): A JUMP OF WHICH NOBODY CAN SAY WHETHER IT RAN is given to nobody again: its sender hears it on the next turn, in its own stash, and decides
-  queued.onUnsure((cid, pub, how) => { if (how.from) sayToSenders({ senders: [how.from] }, `VibeSpace: it is not known whether ${pub.peerName || 'the agent'} ran the message you sent with --jump: nothing says whether it arrived. It is not sent again by itself. Look first${pub.mark ? ` (vibespace-msg read ${pub.mark.gid})` : ''}, then send it again if it is still needed.`, clock.now()); });
+  // (r18753: whether it runs at this moment or not, a restart of the box ends both at once: nothing else is left of the words)
+  queued.onUnsure((cid, pub, { from }) => {
+    const text = `VibeSpace: it is not known whether ${pub.peerName || 'the agent'} ran the message you sent with --jump: no word of it came back. It is not sent again by itself. Look first${pub.mark ? ` (vibespace-msg read ${pub.mark.gid})` : ''}, then send it again if it is still needed.`;
+    try { stashFor(from, { source: 'agent', kind: 'notification', fromName: FROM_NAME, text, ts: clock.now() }); } catch (e) { log(`[deliver] ${cid}: a jump of which nobody can say whether it ran, and its sender could not be told: ${(e && (e.code || e.name)) || 'an error'}`); }
+  });
   // B-0a33 (2): a settings write that moved the caps re-judges the frames already waiting AT ONCE (src/routes/persistence.js)
   require('./spend-guard.js').onLimitsWritten(() => { try { queued.rejudge({ fresh: true }); } catch (e) { log('[deliver] re-judging the waiting frames failed:', e.message); } });
   /** B-0a33: TAKE A WAITING FRAME BACK OUT of its wrapper's queue — the wrapper's own `remove` verb (the person's queue edit);
@@ -3565,7 +3570,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   }
   function checkHolder(cid) {
     const back = queued.noteHolder(cid, holderOf(cid), heldBackStash(cid));
-    if (back.length) log(`[deliver] ${cid}: ${back.length} queued frame(s) handed back by the hub — the process that held them is gone or replaced; they ride the next turn`);
+    if (back.length) log(`[deliver] ${cid}: ${back.length} queued frame(s) handed back by the hub — the process that held them is gone or replaced; they ride the next turn, but for a jump that may have run: its sender is told`);
   }
   // a held-back frame's words were HANDED by the stash (its drain names the ref) ⇒ that record is read now
   onStash((ev, cid, entries) => {
@@ -3584,7 +3589,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     const out = unsettled.get(cid) || [], left = out.filter((e) => !stillLoading(e.load));   // (what a load holds: noteLoadGone, on each of these roads)
     if (left.length) { const rest = out.filter((e) => !left.includes(e)); if (rest.length) unsettled.set(cid, rest); else unsettled.delete(cid); for (const e of left) if (e.notice) waitsAfterAll(cid, e); else if (!e.qid) giveBack(e); }
     const back = queued.handBackGone(cid, heldBackStash(cid), why);
-    if (back.length) log(`[deliver] ${cid}: ${back.length} queued frame(s) handed back by the hub (${why}) — they ride the next turn`);
+    if (back.length) log(`[deliver] ${cid}: ${back.length} queued frame(s) handed back by the hub (${why}) — they ride the next turn, but for a jump that may have run: its sender is told`);
     return back;
   }
   /** a notice's words came back before any other answer (the wrapper could not deliver it): they are not handed back a second time as its process ends. Its caller stashes them → false; true: they were cleared meanwhile,
@@ -3636,8 +3641,8 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   }
   /** B-60a0 (主开发 r12130 / r12131): A JUMP's VERDICT — the sender's level against what the target's harness can do NOW, read
    *  by the send route BEFORE anything is posted and again by the ladder at its door (the target's turn may begin between).
-   *  A conversation ANOTHER machine of this hub runs (paired to it, or reached by ssh) is this hub's own, but no level rides that road (r14768: its input has
-   *  no receipt — the kb names the limit and why): REFUSED, as a level no wrapper serves; a target with no turn
+   *  A conversation ANOTHER machine of this hub runs (paired to it, or reached by ssh) is this hub's own: ONE level reaches it, «now», for a chat that
+   *  this hub runs there, whose own wrapper adverts it (r18712) and whose link stands as far as is known (r18753); every other is REFUSED, as a level no wrapper serves; a target with no turn
    *  running (idle, stopped, or not yet known busy) is SERVED as the wake it is, its level unused; a busy target whose harness
    *  takes a message into its running turn (the descriptor's 'cli-inbox': the CLI reads it at its next step) is served at
    *  the gap that way; every other level on a busy target waits for a wrapper that serves it — refused with its words, never
@@ -3657,6 +3662,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     // (data/bin/chat-wrapper.js jumpLevels: a program that names the messages it takes, on the device agent's road). An idle one is the wake it is
     const far = s ? !!s.host : !!ownerHostOf(cid), there = far && s && level === 'now' ? findChatJumper(cid) : null;
     if (far && !(there && there.wc.jumpLevels.includes(level))) return { ok: false, code: 'jump-unserved', why: `it runs on another machine of this hub (one paired to it, or one it reaches by ssh), and ${level === 'now' ? 'a jump does not reach it: «now» is served there only to a chat whose agent has named a message it took (vibespace-docs msg says which do)' : `a «${level}» jump does not reach that machine`} — nothing was sent; send it without --jump` };
+    if (there && linkDownWord(s)) return { ok: false, code: 'jump-unserved', why: 'the connection to its machine is down right now, and a jump has to be given at once — nothing was sent; send it without --jump and it goes the way this conversation takes any message' };
     if (!s) return { ok: true, outcome: 'idle', stopped: true };   // r12158 S1: not running here nor there — its resume owed: the level never acts
     if (busyOf(cid) !== true) return { ok: true, outcome: 'idle' };
     if (level === 'gap' && capsOf(s.backend).peerDelivery === 'cli-inbox') return { ok: true, outcome: 'into-turn' };

@@ -48,7 +48,7 @@ const CONTROL_RECORD_TYPES = new Set(['control_request', 'control_response', 'co
 /** B-60a0 U3 (主开发 r13948 / r13950): THE CHAT WRAPPER's JUMP ANSWERS — the ladder's chat-jump rung (src/server/conversation-deliver.js)
  *  wrote a frame this conversation's chat wrapper answers as every frame of the rpc lane (acp-events' three handlers): its `peer_result`
  *  settles the money (a mode: the frame's own answer; no mode + its words: an earlier frame handed back — its slot returned, the words on
- *  the next turn; `maybe`, r18712: nobody can say whether it ran, its words go nowhere again); its queue as it stands and the turns that start (the CLI's main init) and end (its main result) tell the reservation
+ *  the next turn, as those of one «undelivered» (r18753: under the frame's own ref, so that the row says «read» once they are); `maybe`, r18712: nobody can say whether it ran, its words go nowhere again); its queue as it stands and the turns that start (the CLI's main init) and end (its main result) tell the reservation
  *  when the frame's turn CARRIED it. `jump_restart`: a NEW CLI runs inside the wrapper (a kill) — the hub's record of the CLI's identity
  *  follows it (r13950 (3)): the old one dropped at once (never signalled again), a pass reading the new one from the side file the
  *  wrapper wrote before it said this. Called for every record of a claude session; `refreshPids` = the pid pass (a suite's own). */
@@ -63,7 +63,7 @@ function noteJumpRecords(session, id, msg, deliverRef, { refreshPids = () => req
   if (msg.type === 'peer_result') {
     if (msg.ok === false && msg.text) {
       let ours = false;   // a frame the ladder holds is stashed BY the ladder (with the ref its drain answers) — never twice
-      if (!msg.mode) { try { if (qcid) ours = deliverRef?.noteHandedBack?.(qcid, String(msg.text), msg.reason || null, msg.maybe === true) === true; } catch (e) { console.warn(`[deliver] ${id}: hand-back note failed: ${e.message}`); } }
+      if (!msg.mode || msg.mode === 'undelivered') { try { if (qcid) ours = deliverRef?.noteHandedBack?.(qcid, String(msg.text), msg.reason || null, msg.maybe === true, msg.mode === 'undelivered') === true; } catch (e) { console.warn(`[deliver] ${id}: hand-back note failed: ${e.message}`); } }
       if (!ours && msg.maybe !== true) { try { if (qcid) deliverRef?.stashFor?.(qcid, { source: 'agent', kind: msg.peerKind || null, fromName: msg.fromName || null, text: String(msg.text) }); } catch (e) { console.warn(`[deliver] ${id}: re-stash failed: ${e.message}`); } }
     }
     try { if (qcid) deliverRef?.settleRpcDelivery?.(qcid, { ok: msg.ok !== false, mode: msg.mode || null, did: msg.jump && typeof msg.jump.did === 'string' ? msg.jump.did : null }); } catch (e) { console.warn(`[deliver] ${id}: spend settle failed: ${e.message}`); }   // r13989: told or not

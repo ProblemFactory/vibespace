@@ -277,9 +277,22 @@ function earlierIds(group) {
 const nowIn = (ids, id, at) => { for (const [to, member] of (ids && ids.get(id)) || []) if (Number(at) <= to) return member; return id; };
 /** THE ONE ANSWER FOR EITHER ID: the member that `id` meant at the place `at` of this group, under the id it has now; `id` itself where nobody had it then */
 const memberNow = (group, id, at) => nowIn(earlierIds(group), id, at);
-/** `had: [[from, to], …]` on a row that was two (memberGoesOn): the records of each (from, to] were handed to it, though its marker stands before them */
+/** `had: [[from, to], …]` on a row that was two (memberGoesOn), or whose place went back (othersAgain): the records of each (from, to] were handed to it, though its marker stands before them */
 const hadOf = (m) => (m && Array.isArray(m.had) ? m.had.filter((x) => Array.isArray(x) && Number.isFinite(x[0]) && Number.isFinite(x[1])) : []);
 const hadAlready = (m, at, since = at) => hadOf(m).some(([from, to]) => since > from && at <= to);   // (`since`: all from there to `at`, in one stretch)
+/** r18753 — A FRAME OF WHICH NOBODY CAN SAY WHETHER IT WAS READ, sent for ONE message (`q.own`: its place). That one is its sender's to give again. What else rode in it — the person's own line among it — is
+ *  nobody's to lose: it goes to the next report. So the row's place goes back to where its reports reach without a gap, `had` names each stretch behind that (as on a row that was two, memberGoesOn), and the frame
+ *  answers for its one message alone. In place → did anything else ride in it */
+function othersAgain(m, q) {
+  const start = m.joinedAt - 1, own = Number(q.own), lo = Math.max(start, Number.isFinite(q.from) ? q.from : start), hi = Number(q.upTo);
+  if (!Number.isFinite(q.own) || !(own > lo && own <= hi)) return false;
+  const had = [[start, Math.max(start, Number(m.reportedUpTo) || 0)], ...hadOf(m)].flatMap(([a, b]) => (hi <= a || lo >= b ? [[a, b]] : [[a, lo], [hi, b]])).concat([[own - 1, own]]).filter(([a, b]) => b > a).sort((x, y) => x[0] - y[0]);
+  let upTo = start; const behind = [];
+  for (const [a, b] of had) { const last = behind[behind.length - 1]; if (a <= upTo) upTo = Math.max(upTo, b); else if (last && a <= last[1]) last[1] = Math.max(last[1], b); else behind.push([a, b]); }
+  m.reportedUpTo = upTo; if (behind.length) m.had = behind; else delete m.had;
+  q.from = own - 1; q.upTo = own; delete q.held;
+  return true;
+}
 /** …and records as every reader reads them: each id by the record's own place. The very same list where no member had another id; a record is copied, never changed */
 function recordsNow(group, recs) {
   const ids = earlierIds(group);
@@ -1093,7 +1106,7 @@ function takeBackVerdict(group, member, rec, { onItsWay = null, wasOut = null, l
   const at = Number(rec.at), q = queuedFor(memberOf(group, member), at);
   const inOne = (spans) => (Array.isArray(spans) ? spans : []).some(([from, upTo]) => at > from && at <= upTo);
   if (inOne(onItsWay)) return { no: 'on-its-way' };
-  const maybe = inOne(wasOut) ? { maybe: true } : {};
+  const maybe = inOne(wasOut) || row.maybe === true ? { maybe: true } : {};   // (r18753: `row.maybe`: a jump of which nobody can say whether it ran)
   const copies = framesHolding(memberOf(group, member), at);
   if (!copies.length) return { do: 'mark', ...maybe };
   if (copies.length > 1 || copies[0] !== q) return { no: 'shares-frame' };   // a second wake, made while the first was on its way, holds it too — with whatever that one was sent for
@@ -1262,5 +1275,5 @@ module.exports = {
   newGroupId, pairKey, cleanName, cleanText, isCid, isGroupId, memberOf, validateGroup, makeGroup,
   TAKEN_MAX, TAKE_BACK_NO, SAW_MAX, spokenBy, sawRecord, sawAdd, frameMeets, readBeside, takenBackFrom, takenBackOf, takenBackJoin, takeBackVerdict, frameOthers, takenBackText, recordFor,   // B-0ec4: a message its sender took back
   addMember, removeMember, setNotify, rename, archive, mentionsIn, scanAts, atRefusal, codeSpans, foldCase, reachesReport, wakeVerdict, wakesPlanned, consentVerdict, reportFor, deliveryOf, reportWords,
-  emptyPace, prunePace, paceFuture, paceVerdict, paceGrant, paceRefund, paceGoesOn, WAS_MAX, wasOf, memberNow, hadAlready, recordsNow, memberGoesOn,   // the last seven: row B-3a0a, a conversation goes on under another id
+  emptyPace, prunePace, paceFuture, paceVerdict, paceGrant, paceRefund, paceGoesOn, WAS_MAX, wasOf, memberNow, hadAlready, recordsNow, memberGoesOn, othersAgain,   // the last seven: row B-3a0a, a conversation goes on under another id
 };

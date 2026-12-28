@@ -826,7 +826,7 @@ const freshFeed = () => ({ at: 0, wait: 0, lostAfter: null, code: '', said: null
 let feed = freshFeed();
 function noteFed(f, line, end, size) {
   f.rows.push({ line, end, size, at: Date.now() }); if (doubts.size) { const o = lineOf(line) || {}, d = doubts.get(o.webui_msg_id); if (o.uuid) for (const x of doubts.values()) if (x !== d && x.said && !x.passed) (x.behind || (x.behind = new Set())).add(o.uuid); if (d && d.row) d.row.phase = 'handed'; if (d) sure(d); }   // it goes on another link: what it rode there it rides no more. What goes behind a marked one is written down with it (noteNames)
-  if (jumpAwait && jumpAwait.line === line) jumpAwait.unsure = jumpAwait.began = false;   // r18712: it goes on this link: what a turn on the older one said of it is over
+  if (jumpAwait && jumpAwait.line === line) { jumpAwait.unsure = jumpAwait.began = jumpAwait.taken = jumpAwait.passed = false; jumpAwait.idles = 0; }   // r18712: it goes on this link: what a turn on the older one said of it is over
   while (f.rows.length > 1 && end - f.rows[0].end > FED_KEEP) f.rows.shift();   // by what LEFT this wrapper: a wide line that still waits here says nothing of the ones before it
 }
 /** the attach has ended: the lines its program never took are said by their kind; what waited behind a turn that never began goes on, or, where that
@@ -978,7 +978,7 @@ function sure(d) { doubts.delete(d.id); if (unreadKept.includes(d.id)) settleCop
 function inDoubt(f, silent = false) {
   noteUnsure(f);   // (one that a Stop asked that attach about, answered after its end: staysThere)
   for (const x of openers) if (f.rows.some((r) => r.line === x.line) && !cliNamed.has((lineOf(x.line) || {}).uuid)) x.gone = true;
-  if (JUMP_THERE && jumpAwait && f.rows.some((r) => r.line === jumpAwait.line)) jumpAwait.unsure = true;   // r18712: a jump's message, told as such (jumpUnsure)
+  if (JUMP_THERE && jumpAwait && !jumpAwait.taken && f.rows.some((r) => r.line === jumpAwait.line)) jumpAwait.unsure = true;   // r18712: a jump's message, told as such (jumpUnsure). Not one that program said to have (`taken`)
   for (const d of doubts.values()) {
     if (d.of !== f || !f.rows.some((r) => r.line === d.line)) continue;
     d.of = null;
@@ -1000,7 +1000,7 @@ function takeKept(id) {
 /** DOUBT_MS after a link stands; one that never says a word is waited for as long as one that is silent (SILENT_MS). While none is there it waits for the next */
 function armDoubts(ms = feed.stood ? DOUBT_MS : SILENT_MS) {
   clearTimeout(doubtsDue);
-  doubtsDue = openers.some((x) => x.gone) || (jumpAwait && jumpAwait.unsure) || uncounted().some((d) => !d.said) ? setTimeout(doubtsSaid, ms) : null;
+  doubtsDue = openers.some((x) => x.gone) || (jumpAwait && (jumpAwait.unsure || jumpAwait.passed)) || uncounted().some((d) => !d.said) ? setTimeout(doubtsSaid, ms) : null;
 }
 /** a marked message is drawn by its record once its copy has left the buffer: that copy is not laid at the end again (trimBuffer). Its files stay as they are: while the copy stands there it is the copy that is drawn, and those
  *  words are the ones to be sent again by hand */
@@ -1018,7 +1018,7 @@ function sayDoubts(via = 'link') {
 function doubtsSaid() {
   if (promptHooks.size) { armDoubts(); return; }
   sayDoubts();
-  if (jumpAwait && jumpAwait.unsure) { if (cliNamed.has(jumpAwait.jump.uuid)) jumpAwait.unsure = false; else jumpUnsure(); }
+  if (jumpAwait && (jumpAwait.unsure || jumpAwait.passed)) { if (!jumpAwait.unsure && jumpAwait.idles < 2 && turnBusy) jumpAwait.passed = false; else jumpUnsure(); }   // (another turn has begun since: its end is the second one, jumpNamed)
   const over = awaitingStart && openers.length > 0 && openers.every((x) => x.gone);
   openers = openers.filter((x) => !x.gone); for (const d of uncounted()) d.line = '';   // (a picture may stand in them)
   if (over) turnBusy = awaitingStart = false;
@@ -1274,7 +1274,7 @@ function waits(line) {
 function flushQueue() {
   if (feed.holds || !inputQueue.length) return;
   log(`flushing ${inputQueue.length} queued input line(s)`);
-  for (const l of inputQueue.splice(0, inputQueue.length)) if (JUMP_THERE && isAsk(lineOf(l))) askLost(l); else sendChild(l);
+  for (const l of inputQueue.splice(0, inputQueue.length)) if (JUMP_THERE && isAskLine(l)) askLost(l); else sendChild(l);
 }
 /** → whether it TOOK the line: written, or held for the CLI that takes it (r14967 C1) — a refused line was said by its kind */
 function sendChild(line) { // line WITHOUT trailing \n
@@ -1571,6 +1571,9 @@ function publishQueue() {
     from: q.jump ? q.jump.fromName : null,
     // a row VibeSpace typed, or a command, never joins a running turn — the strip draws no ⚡ on it (steerHeld says why)
     ...(q.origin || /^\s*\//.test(q.text || '') ? { steerable: false } : {}),
+    // r18753: a jump's row says whether its message is still here (`waits`: true — it did not run, whatever ends this wrapper: src/server/queued-wakes.js knownNotRun). One that has gone over the link
+    // is no longer this wrapper's to take back: `sent`, and the strip leaves its «Remove» off
+    ...(q.jump ? { waits: q !== jumpAwait, ...(q === jumpAwait ? { sent: true } : {}) } : {}),
   }));
   meta.queue = items;
   scheduleMeta();
@@ -1995,6 +1998,7 @@ function drainPromptQueue() {
   const next = promptQueue.shift();
   if (JUMP_THERE && next.jump) jumpAwait = next;
   publishQueue();
+  if (next.jump) { clearTimeout(metaTimer); persistMeta(); }   // r18753: and on disk before it goes, or a list from there would still call it «not sent»
   let o = null; try { o = JSON.parse(next.line); } catch {}
   writingJump = next.jump ? next : null;   // r14967 C2: a refusal of the jump's frame finds its entry
   let took = false;
@@ -2238,6 +2242,7 @@ function sayJump(entry, { noList = false, back = [] } = {}) {
  *    a turn that ends by itself first was not stopped: the message runs as the wake it is, behind the interrupt in the same stream
  *    the message goes again where that machine counts that it did not come (goAgain); where nobody can say, it is never given again and its sender is told so (jumpUnsure) */
 const isAsk = (o) => !!o && o.type === 'control_request' && /^vs-jump-\d/.test(String(o.request_id)) && !!o.request && o.request.subtype === 'interrupt';
+const isAskLine = (l) => l.length <= 4096 && l.includes('"interrupt"') && isAsk(lineOf(l));   // (looked at before it is read, as isStop: a waiting line may hold pictures)
 const asking = () => (jumpAct && jumpAct.there) || null;
 function askStop(entry) {
   const id = `vs-jump-${process.pid}-${++handSeq}`, line = JSON.stringify({ type: 'control_request', request_id: id, request: { subtype: 'interrupt' } });
@@ -2276,9 +2281,10 @@ function askLost(line, why) {
   if (!act || !act.there || act.there.line !== line) return;
   jumpBack(act.entry, why === 'exit' ? 'its CLI ended before the stop arrived' : 'the connection to its machine dropped before the stop arrived', why === 'exit' ? 'ended' : 'link');
 }
-/** NOBODY CAN SAY WHETHER IT RAN (r18712 (a), as r18408 has it for a person's message): the link it went on died, no machine counted it, and that program did not name it. Never given again */
+/** NOBODY CAN SAY WHETHER IT RAN (r18712 (a), as r18408 has it for a person's message): the link it went on died, no machine counted it, and that program did not name it; or a turn of that program is over that may have
+ *  taken it in, and no word says so. Never given again */
 function jumpUnsure() {
-  const { jump: j } = jumpAwait, { peerText: text, fromName, peerKind } = j, why = 'the connection to its machine dropped as it went, and nothing there says whether it arrived';
+  const { jump: j } = jumpAwait, { peerText: text, fromName, peerKind } = j, why = 'the program on that machine did not say whether it ran';
   jumpAwait.handedBack = true; jumpAwait = null;
   record('peer_result', { ok: false, maybe: true, reason: why, text, fromName, peerKind });
   record('jump_result', { jumpId: j.jumpId, level: j.level, did: 'unknown', why, at: Date.now() });
@@ -2286,14 +2292,21 @@ function jumpUnsure() {
   record('jump_notice', { jump: n, text: JK.jumpUnsureText(n) }); durable();
   publishQueue();
 }
-/** what that program says of a message that went over a link. Its turn's first word names it, or its queue's word says that it is taken: it is that program's. A turn of the program's own
- *  that is over with it not named: it was taken into that one (no line of an older program says so), or it is still on its way. Not named soon after, nobody can say (doubtsSaid) */
+/** what that program says of a message that went over a link. IT RAN: its turn's first word names it, or its queue's word says that it began or ended. IT DID NOT: its queue's word says that it left there unrun, each word
+ *  with its own answer (UNRUN); the words come back. IT HAS IT (`queued`): no proof that it ran. A program takes what stands in its queue into the turn that runs, and no recording shows a word about that; one still in its
+ *  queue begins a turn of its own as that one ends. So a turn that is over with it not named leaves a doubt, and the doubt has an end (r18753): nothing begins soon after, or the next turn is over too without a word of it:
+ *  nobody can say (doubtsSaid) */
+const UNRUN = new Map([['cancelled', ['a Stop dropped it before it ran', 'stop']], ['discarded', ['the program on that machine dropped it from its queue', 'removed']], ['refused', ['the program on that machine refused it', 'refused']]]);
 function jumpNamed(msg) {
   const q = jumpAwait, uuid = q.jump.uuid, sys = msg.type === 'system' ? msg.subtype : '', of = msg.type === 'command_lifecycle' && msg.command_uuid === uuid ? msg.state : '';
   if ((sys === 'init' && Array.isArray(msg.user_message_uuids) && msg.user_message_uuids.includes(uuid)) || of === 'started' || of === 'completed') { jumpAwait = null; publishQueue(); return; }
-  if (of === 'cancelled') { jumpAwait = null; jumpBack(q, 'a Stop dropped it before it ran', 'stop'); return; }
+  if (UNRUN.has(of)) {
+    for (const x of openers) if (x.line === q.line) x.gone = true;   // the turn that it was to open is waited for no longer
+    jumpAwait = null; jumpBack(q, ...UNRUN.get(of)); armDoubts(); return;
+  }
+  if (of === 'queued') { q.taken = q.began = true; q.unsure = false; return; }
   if (sys === 'init') q.began = !inputQueue.includes(q.line);
-  else if (sys === 'session_state_changed' && msg.state === 'idle' && q.began && !q.unsure) { q.unsure = true; armDoubts(); }
+  else if (sys === 'session_state_changed' && msg.state === 'idle' && q.began && (q.idles = (q.idles || 0) + 1) <= 2) { q.passed = true; armDoubts(); }
 }
 
 /** NOW: the Stop's road to the CLI — the window opens (the held queue kept), the interrupt goes out in this tick; no hold. `asked`: over a link it went out before, and is answered (askStop) */
@@ -2442,6 +2455,8 @@ function jumpWritten(entry) {
 /** r13973 J8: THE GOAL's CLEARING HAS A BOUND — the message waits behind it no longer than the jump's own named bound, then goes back. */
 function armGoalBound(entry) {
   if (!entry || !entry.jump || entry.goalBound) return;
+  entry.goalWaits = OFFSET_MODE && (!feed.stood || !!feed.holds || !child || childDead);   // r18753: while no link stands there is nothing to wait for (goalBounds)
+  if (entry.goalWaits) return;
   entry.goalBound = setTimeout(() => {
     entry.goalBound = null;
     if (!promptQueue.includes(entry)) return;
@@ -2450,6 +2465,12 @@ function armGoalBound(entry) {
     try { jumpBack(entry, `the running goal's clearing did not end within ${JUMP_STOP_BOUND_MS} ms`, 'goal'); } finally { endBatch(); }
   }, JUMP_STOP_BOUND_MS);
   if (entry.goalBound.unref) entry.goalBound.unref();
+}
+/** …it stands still as the link drops, and runs anew from the moment that one stands again */
+function goalBounds(stands) {
+  for (const q of promptQueue) {
+    if (!stands && q.goalBound) { clearTimeout(q.goalBound); q.goalBound = null; q.goalWaits = true; } else if (stands && q.goalWaits) armGoalBound(q);
+  }
 }
 /** A jump that leaves unwritten: its words back to the hub (no mode: about an earlier frame — the hub's hand-back returns its slot and
  *  the words ride the next turn), said once by `jump_result`. */
@@ -2926,7 +2947,7 @@ function openFeed(silent = false) {
   for (const f of oldFeeds.filter((x) => feed.asks.has(x.id))) { if (!silent) { notKnown(f, 'that machine does not know it'); continue; } f.silent = true; inDoubt(f, true); log(`input ${f.id}: no reply about it: what waits goes, and what did not arrive is said once that is known`); }   // B-4816: no answer before this one is given anything
   feed.asks.clear();
   flushQueue();
-  awaitStopWord();
+  awaitStopWord(); goalBounds(true);
 }
 
 function sayLinkDown(again = LINK_AGAIN_MAX) {
@@ -3093,7 +3114,7 @@ function endMayRun() {
 function scheduleReconnect() {
   if (reconnectTimer || shuttingDown) return;
   noteUnsure(feed);
-  awaitStopWord(false);   // r18712
+  awaitStopWord(false); goalBounds(false);   // r18712
   clearTimeout(doubtsDue); doubtsDue = null;   // B-4f35: no link stands: said once one does (armDoubts)
   reconnectAttempts++;
   const delay = [1000, 2000, 5000, 10000, 30000][Math.min(4, reconnectAttempts - 1)];
@@ -3110,7 +3131,7 @@ function finalize(exitCode, signal) {
   const given = OFFSET_MODE ? oldFeeds.concat(feed).flatMap((f) => f.rows) : [], mayRun = !!remoteMayRun && remoteExited === null;
   if (OFFSET_MODE) { const why = remoteMayRun && remoteExited === null ? 'unread' : 'exit'; for (const f of oldFeeds.splice(0).concat(feed)) sayUnread(f, why, true); for (const l of inputQueue.splice(0, inputQueue.length)) refuseLine(l, why); takeHeldBack(why); }
   else takeHeldBack('exit');   // …and on this machine: a message that waits behind a turn never ran
-  if (JUMP_THERE && jumpAwait && remoteMayRun && remoteExited === null) jumpUnsure();   // r18712: that program may still run, and take it
+  if (JUMP_THERE && jumpAwait && (mayRun || jumpAwait.began)) jumpUnsure();   // r18712: that program may still run, and take it; r18753: or a turn of its own may have taken it in
   if (jumpAwait) { const q = jumpAwait; jumpAwait = null; jumpBack(q, 'its CLI ended before it ran', 'ended'); }   // r13983 N6: drained, but the CLI never began its turn
   for (const q of promptQueue.slice()) if (q.jump) jumpBack(q, 'its CLI ended before it ran', 'ended');   // B-60a0 U3: a waiting jump's words go back
   flushRefused();   // r14967 C4: the messages refused meanwhile, said ONCE before the end (the loop's next turn never comes)

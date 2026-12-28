@@ -616,20 +616,31 @@ const leg51 = async (caps, mods = {}, cid = C, name = 'gamma', backend = 'antigr
   const x = await leg51(ADV, { DELIVER: red(LADDER, FAR_RULE, 'const far = false,', 'advert-over-far') }, F, 'phi');
   ok(!(x.r.status === 409 && /another machine of this hub/.test(String(x.r.body.error || ''))) && x.r.status !== 200, 'A6 RED: a verdict without the far rule no longer says the far session runs on another machine (the rung\'s own predicate, r13239 (2), still keeps the frame off it: refused by other words)', { status: x.r.status, code: x.r.body.code, error: String(x.r.body.error || '').slice(0, 80) });
 }
-// A10 A CLAUDE CHAT ON ANOTHER MACHINE TAKES «now» (r18712), where its wrapper adverts it; and a jump of which nobody can say whether it ran is never given again: its sender is told, and decides
+// A10 A CLAUDE CHAT ON ANOTHER MACHINE TAKES «now» (r18712), where its wrapper adverts it; and a jump of which nobody can say whether it ran is never given again: its sender is told, whether it runs just then or not (r18753), and decides. What else rode in that frame goes to the next report
 {
   const far = (mods = {}) => { const w = world({ ...mods, wrap: { [F]: { backend: 'claude', caps: { jumpLevels: ['now'] } } } }); w.busy(F, true); return w; };
-  const unknown = async (mods = {}) => {
-    const w = far(mods), r = await w.send('phi', 'now'), g = r.body.group && r.body.group.id;
-    w.deliver.settleRpcDelivery(F, { ok: true, mode: 'queued', did: 'asked' }); w.deliver.noteHandedBack(F, w.frames[0] && w.frames[0].text, 'the connection dropped', true); await new Promise((d) => setTimeout(d, 30));
-    const row = w.store.groups.live().groups[g] || {}, q = ((row.members || []).find((m) => m.member === F) || {}).queued || [];
-    return { r, frames: w.frames.length, posts: w.posts.length, again: w.deliver.stashCount(F), told: w.deliver.stashCount(A), q };
+  const G0 = require(path.join(REPO, 'src/channel-groups.js')), CW = await import(new URL('../src/lib/channel-words.js', import.meta.url).href), plain = (s, p = {}) => String(s).replace(/\{(\w+)\}/g, (_, k) => String(p[k]));
+  /** `gone`: the sender runs no more as the fate is known · `more`: two lines wait for that member already, the person's among them, and ride in the jump's frame */
+  const unknown = async (mods = {}, { gone = false, more = false } = {}) => {
+    const w = far(mods), first = more ? await w.send('phi') : null; if (more) await w.eng.post({ group: first.body.group.id, from: 'user', text: 'a line of the person' });
+    const r = await w.send('phi', 'now'), g = r.body.group && r.body.group.id;
+    w.deliver.settleRpcDelivery(F, { ok: true, mode: 'queued', did: 'asked' }); if (gone) w.stop(A); w.deliver.noteHandedBack(F, w.frames[0] && w.frames[0].text, 'the connection dropped', true); await new Promise((d) => setTimeout(d, 30));
+    const row = w.store.groups.live().groups[g] || {}, q = ((row.members || []).find((m) => m.member === F) || {}).queued || [], rec = { at: q.length ? q[0].upTo : 0, author: { id: A }, vendorId: 'the jump' }, stands = () => (G0.deliveryOf(w.store.groups.live().groups[g], rec).find((x) => x.member === F) || {});
+    const next = w.eng.reportsForTurn(F), was = stands(), lines = (t) => ['a jump 1', 'a line of the person', 'a jump 2'].filter((x) => String(t || '').includes(x)).join(' + '); if (more) await w.eng.commitReports(F, next.marks);
+    return { r, frames: w.frames.length, posts: w.posts.length, again: w.deliver.stashCount(F), told: w.deliver.stashCount(A), q, rode: lines(w.frames[0] && w.frames[0].text), next: lines(next.text), then: lines(w.eng.reportsForTurn(F).text), stands: `${was.state} ${was.maybe} ${stands().state}`, says: CW.deliveryRowText(was, { t: plain }), takes: (G = G0) => JSON.stringify(G.takeBackVerdict(w.store.groups.live().groups[g], F, rec)) };
   };
   const g = await unknown();
   ok(g.r.status === 200 && g.r.body.jump && g.r.body.jump.outcome === 'handed' && g.frames === 1 && g.posts === 0, 'A10 a busy Claude chat on another machine whose wrapper adverts «now»: ONE frame into its wrapper', { status: g.r.status, jump: g.r.body.jump, frames: g.frames });
   ok(g.again === 0 && g.told === 1 && g.q.length === 1 && g.q[0].state === 'dropped' && g.q[0].maybe === true, 'A10 nobody can say whether it ran: its words wait for no turn of the receiver\'s, its row says so, and its sender hears it on the next turn', { again: g.again, told: g.told, q: g.q });
-  const x = await unknown({ DELIVER: red(LADDER, SRC(LADDER).split('\n').find((l) => l.startsWith('  queued.onUnsure((cid, pub, how) =>')) + '\n', '', 'untold') });
+  const x = await unknown({ DELIVER: red(LADDER, SRC(LADDER).split('\n').find((l) => l.startsWith('    try { stashFor(from, {')) + '\n', '', 'untold') });
   ok(x.told === 0, 'A10 RED (nobody told): the sender goes on as if it had been read', { told: x.told });
+  const s = await unknown({}, { gone: true }), sx = await unknown({ DELIVER: red(LADDER, '    try { stashFor(from, {', '    if (localSessionFor(from)) try { stashFor(from, {', 'told-at-work') }, { gone: true });
+  ok(s.told === 1 && s.again === 0 && sx.told === 0 && sx.again === 0, 'A10 a sender that does not run at that moment (a restart of the box ends both at once) finds it at its next turn · RED (told only while it runs): the words are nowhere, and nobody hears of it', { green: s.told, red: sx.told });
+  ok(g.stands === 'undeliverable true undeliverable' && g.says === 'Not known whether phi read it: it was lost sight of on the way. It is not sent again by itself', 'A10 the row under that message says that it is not known whether it was read', { stands: g.stands, says: g.says });
+  const CG = 'src/channel-groups.js', takesRed = red(CG, 'inOne(wasOut) || row.maybe === true ? {', 'inOne(wasOut) ? {', 'taken-as-unread');
+  ok(g.takes() === '{"do":"mark","maybe":true}' && g.takes(takesRed) === '{"do":"mark"}', 'A10 its sender takes it back: said that it may have been read · RED: «taken back», as if nobody had read it', { green: g.takes(), red: g.takes(takesRed) });
+  const m = await unknown({}, { more: true }), mx = await unknown({ GE: red(ENGINE, 'if (G.othersAgain(m, q)) again = m.member; ', '', 'others-lost') }, { more: true });
+  ok(m.rode === 'a jump 1 + a line of the person + a jump 2' && m.next === 'a jump 1 + a line of the person' && m.then === '' && m.stands === 'undeliverable true undeliverable' && m.told === 1 && mx.rode === m.rode && mx.next === '', 'A10 what else rode in that frame, the person\'s own line among it, is in the next report, once, and the jump itself is not · RED: they are nowhere', { green: [m.rode, m.next, m.then, m.stands], red: [mx.rode, mx.next] });
 }
 // A9 A LEVEL IN A FRAME COMES FROM ONE ROAD: no frame writer but the ladder's rpc rung carries «jump»
 {
