@@ -1556,8 +1556,8 @@ console.log('\n§9 the /usage panel refresher answers for a record that no longe
 
     // NEGATIVE CONTROL: the pre-fix refresher — roster asked only at the SPAWN
     const mut = mutantUsage([
-      ["  if (!isGlobal && !(accounts.list().accounts || []).some((x) => x.id === key)) {",
-        "  if (false) { // PRE-FIX: the roster is asked only before the spawn"],
+      ["    if (isGlobal || (accounts.list().accounts || []).some((x) => x.id === key)) return false;",
+        "    return false; // PRE-FIX: the roster is asked only before the spawn"],
     ]);
     ok('control setup: the pre-fix refresher copy applied its replacement', mut.hits === 1, JSON.stringify(mut));
     const w2 = mkUsage({ usageModule: mut.mod, held: true });
