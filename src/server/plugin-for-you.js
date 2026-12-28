@@ -20,9 +20,9 @@ function create({ getUserTodos, count = () => 0, log = () => { } }) {
     const params = { name: String(name || id).slice(0, 60), version: String(version) }, was = { have: String(have || '') };
     try {
       const r = t.add(ITEM_KEY, { origin: 'server', kind: 'action', urgency: 'low', by: 'agent', sessionName: 'Plugins', text: fill(TEXT, params), detail: fill(DETAIL, was),
-        i18n: { text: { key: TEXT, params }, detail: [{ key: DETAIL, params: was }] }, action: { type: TYPE, pluginId: id, key: String(key || '') }, itemKey: `plugin-news:${id}`, openCap: Math.max(20, Number(count()) || 0) });
+        i18n: { text: { key: TEXT, params }, detail: [{ key: DETAIL, params: was }] }, action: { type: 'plugin-news', pluginId: id, key: String(key || '') }, itemKey: `plugin-news:${id}`, openCap: Math.max(20, Number(count()) || 0) });
       return !!(r && (r.id || (r.item && r.item.id)));
-    } catch (e) { log(`[plugins] ${id}: its new version was not filed in For you: ${e.message}`); return false; }
+    } catch (e) { log(`[plugins] ${id}: its new version was not filed in For you (${(e && e.code) || 'error'})`); return false; }
   }
   /** the item that still stands, brought to what is there now: its presses name that. Closed by the person: nothing */
   function retell(id, what) {
@@ -33,7 +33,7 @@ function create({ getUserTodos, count = () => 0, log = () => { } }) {
   function end(id) {
     const t = todos(); if (!t) return;
     if (typeof t.isHeldUnread === 'function' && t.isHeldUnread()) { if (typeof t.whenRead === 'function') t.whenRead(() => end(id), `the new version of ${id}`); return; }
-    for (const i of openOf(t, id)) { try { t.setStatus(i.id, 'done', 'plugins'); } catch (e) { log(`[plugins] ${id}: its For-you item ${i.id} was not resolved: ${e.message}`); } }
+    for (const i of openOf(t, id)) { try { t.setStatus(i.id, 'done', 'plugins'); } catch (e) { log(`[plugins] ${id}: its For-you item ${i.id} was not resolved (${(e && e.code) || 'error'})`); } }
   }
   return { tell, retell, end };
 }

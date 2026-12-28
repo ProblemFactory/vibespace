@@ -327,6 +327,7 @@ export const EXCUSES = {
   'dialog:vault-file-replace': 'needs an owner\'s FILE row (a keyfile entry in the vault) — opened by «Replace file…» on that row (lane lg-vault-file, 主开发 r5048); the walk\'s pictures draw it',
   'dialog:vault-file-decrypt': 'needs an owner\'s ENCRYPTED OpenSSH key row (a keyfile entry whose file needs its passphrase) — opened by «Decrypt and store…» on that row (lane lg-vault-file, B-0830 U3a (b), 主开发 r5838); the dialog is a form of one field and its who-may-use lines',
   'dialog:update-confirm-dialog': 'needs an update on offer from the hub',
+  'dialog:plugin-update-dialog': 'needs a plugin with a recorded source that holds another version; measured at 390 × 780 and 1000 × 600 by test-plugin-consent-chrome ⑪ (row B-44c1)',
   'view:live-view': 'needs a live agent browser (a running keeper and its view) — the seeded hub starts none',
   'menu:chat-input:constructor>uploadBtn.onclick': 'the desk composer\'s upload menu — on a phone the composer\'s row is rebuilt around its «+» sheet and this button leaves the page',
   'menu:inbox-window:openInboxWindow>act': 'the For-you card\'s ⋯ — drawn only for an app-install card (inbox-window-layout.js cardActs); the seeded ask has none',

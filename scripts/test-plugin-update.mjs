@@ -57,7 +57,7 @@ const real = require(path.join(REPO, LOAD)).create;
 /** the loader of a copy; `inst` = an edit of the installer it takes */
 const copyOf = (tag, { load = null, inst = null }) => {
   let text = TXT[LOAD];
-  if (load) text = anchored(text, load[0], load[1], tag);
+  for (let i = 0; i < (load || []).length; i += 2) text = anchored(text, load[i], load[i + 1], tag);
   if (inst) { const f = M.write(INST, inst.reduce((t, [a, b]) => anchored(t, a, b, tag), TXT[INST]), tag + '-inst'); text = anchored(text, "const installer = require('./plugin-install.js')", `const installer = require(${JSON.stringify(f)})`, tag); }
   return M.load(LOAD, text, tag).create;
 };
@@ -65,7 +65,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b), RUNS = (v) => ({
 
 console.log('A. the program runs on until its new package lies ready');
 {
-  const FIRST = copyOf('stopped-first', { load: ['    let stopped = false;\n', '    let stopped = false; stopChild(rec);\n'] });
+  const FIRST = copyOf('stopped-first', { load: ['    let stopped = false;\n', '    let stopped = false; stopChild(rec);\n', "if (now && now.enabled && !now.child && (stopped || (now.state !== 'parked' && !now._restartTimer))) {", 'if (stopped && now && now.enabled) {'] });
   let n = 0;
   const from = async (create) => { const at = pack(path.join(root, 'src' + (++n)), '0.1.0'); return { at, w: await world(create, { source: 'path', value: at }) }; };
   const CASES = {

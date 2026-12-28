@@ -459,9 +459,9 @@ function create({ rootDir, hostVersion = null, forbiddenRoots = [], log = consol
     for (const n of await fsp.readdir(stagingDir).catch(() => [])) {
       const dir = path.join(stagingDir, n), st = await fsp.lstat(dir).catch(() => null); if (!st || st.mtimeMs > startedAt - 1000) continue;
       for (const c of (await fsp.readdir(dir).catch(() => [])).filter((x) => x.startsWith('.cred-'))) { const d = path.join(dir, c); await shredCredentials({ dir: d, files: (await fsp.readdir(d).catch(() => [])).map((f) => path.join(d, f)) }); }
-      await fsp.rm(dir, { recursive: true, force: true }).catch((e) => log.warn?.(`[plugins] an old stage could not be removed: ${n} (${e.message})`));
+      await fsp.rm(dir, { recursive: true, force: true }).catch((e) => log.warn?.(`[plugins] an old stage could not be removed: ${n} (${(e && e.code) || 'error'})`));
     }
-  })().catch((e) => log.warn?.(`[plugins] the staging folder could not be swept: ${e.message}`));
+  })().catch((e) => log.warn?.(`[plugins] the staging folder could not be swept (${(e && e.code) || 'error'})`));
 
   // ONE MOVE A PLUGIN AT A TIME: a move across disks takes seconds with the loop free, and a second act on the same plugin in between would
   // meet a folder half gone (its removal's last step would take away what an install had just put there)
@@ -555,7 +555,7 @@ function create({ rootDir, hostVersion = null, forbiddenRoots = [], log = consol
           await fsp.mkdir(pluginsDir, { recursive: true });
           try { await moveDir(root, target); }
           catch (e) {
-            if (prev && !(await stands(target))) await moveDir(path.join(prev, 'plugin'), target).catch((x) => log.warn?.(`[plugins] ESPECIAL: ${id}: the new package could not take its place, and the one before could not be put back (${x.message}) — it is in ${prev}`));
+            if (prev && !(await stands(target))) await moveDir(path.join(prev, 'plugin'), target).catch((x) => log.warn?.(`[plugins] ESPECIAL: ${id}: the new package could not take its place, and the one before could not be put back (${(x && x.code) || 'error'}) — it is in ${prev}`));
             throw e;
           }
           // r15384 (2) a: the new package stands, and the loader has not judged its consent yet. The stage and the upload go UNDER THE HOLD, so nothing is
@@ -628,7 +628,7 @@ function create({ rootDir, hostVersion = null, forbiddenRoots = [], log = consol
       await gitRun(gitBin, ['-C', dir, '-c', 'credential.helper=', 'fetch', '--depth', String(TITLES_DEPTH), '--filter=tree:0', '--quiet', '--no-tags', '--', spec.url, s.ref || 'HEAD'], { add, timeout: 20000 });
       const l = (await gitRun(gitBin, ['-C', dir, 'log', '--format=%H %s', `--max-count=${TITLES_DEPTH}`, 'FETCH_HEAD'])).stdout.split('\n').filter(Boolean), at = l.findIndex((x) => x.startsWith(since));
       return N.titleNotes((at >= 0 ? l.slice(0, at) : l).map((x) => x.slice(41)));
-    } catch (e) { log.log?.(`[plugins] the titles of ${spec.host}'s commits were not given (${String((e && e.message) || e).split('\n')[0].slice(0, 120)})`); return { entries: [], more: 0 }; }
+    } catch (e) { log.log?.(`[plugins] the titles of ${spec.host}'s commits were not given (${(e && e.code) || 'error'})`); return { entries: [], more: 0 }; }
     finally { await shredCredentials(c); }
   }
   const factsOf = (v) => ({ id: v.manifest.id, version: v.manifest.version, needs: (v.manifest.engines && v.manifest.engines.vibespace) || null });

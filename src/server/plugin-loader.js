@@ -218,7 +218,7 @@ function create({ rootDir, app, broadcast = () => {}, agentEnv = () => ({ ...pro
     const names = (params) => Object.values(params || {}).flatMap((v) => String(v).split(', ')), more = (i) => !had.has(i.id) || names(i.params).some((n) => !names(had.get(i.id)).includes(n));
     const agreed = capabilitiesHash(pkg.manifest) === ((registry.trust[id] || {}).capabilitiesHash || null);   // (a manifest that does not read names no rights: what was agreed to is no new one)
     const asks = capabilitySummary(pkg.manifest), rights = agreed ? [] : asks.filter((i) => i.id !== 'none' && more(i));
-    let kernel = null; try { kernel = pkg.kernel ? await kernelOf(id, pkg.kernel) : null; } catch (e) { log.warn?.(`[plugins] ${id}: what its new kernel weighs could not be told: ${e.message}`); }
+    let kernel = null; try { kernel = pkg.kernel ? await kernelOf(id, pkg.kernel) : null; } catch (e) { log.warn?.(`[plugins] ${id}: what its new kernel weighs could not be told (${(e && e.code) || 'error'})`); }
     return { rights, asks, enabled: on, consent: on && asksConsent(id, pkg.manifest), kernel, runs: !!(rec && rec.child) };
   }
   /** is what this manifest asks for another surface than the one agreed to? (the drift check's own question) */

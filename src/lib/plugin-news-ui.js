@@ -66,6 +66,7 @@ export async function answerPluginNews(app, action, answer) {
 /** THE DOT that leads to the list: the settings button, «Tools», «Plugins…» (src/lib/gear-menu.js asks `anyNew`). No count, no popup */
 export const anyNew = (app) => (app?.pluginClient?.manifests || []).some((p) => p && p.news && p.news.state === 'new');
 export function drawNewsDot(app) {
+  if (typeof document === 'undefined') return;   // (the plugin client run without a page)
   const on = anyNew(app);
   for (const id of ['btn-global-settings', 'mobile-nav-gear']) {
     const b = document.getElementById(id); if (!b) continue;

@@ -206,7 +206,7 @@ console.log('⑦ a plugin that can update has «Update…» in its row\'s «⋯�
   const { pathToFileURL } = await import('node:url');
   const { mutantCopies } = await import('./mutant-copy.mjs');
   const MUT = mutantCopies('plugins-grammar', repo);
-  const W = globalThis.__pu = { calls: [], posts: [], toasts: [], menus: [], confirms: [], modals: [], facts: null, updates: [], holds: [], push: null, looks: 0 };
+  const W = globalThis.__pu = { calls: [], posts: [], toasts: [], menus: [], confirms: [], modals: [], facts: null, updates: [], holds: [], push: null, looks: 0, lists: 0 };
   const STUBS = {
     './utils.js': `const W = globalThis.__pu;
       export const createModalShell = (o) => W.modal(o); export const freshKey = (k) => k;
@@ -255,7 +255,7 @@ console.log('⑦ a plugin that can update has «Update…» in its row\'s «⋯�
   W.fetchJson = async (u, o) => {
     W.calls.push([u, (o && o.method) || 'GET']); if (u === '/api/plugins/look') W.looks++;
     if (u === '/api/plugins') return { plugins: W.builtin || [] };
-    if (u === '/api/plugins/manifests') { const h = W.holds.shift(); if (h) await h; return { plugins: ROWS }; }
+    if (u === '/api/plugins/manifests') { W.lists++; const h = W.holds.shift(); if (h) await h; return { plugins: ROWS }; }
     const m = /^\/api\/plugins\/manifests\/([^/]+)\/update$/.exec(u);
     if (o && o.body) W.posts.push([u.split('/').pop(), JSON.parse(o.body)]);
     if (m) return W.updates.shift() || { plugin: { id: m[1], version: '0.1.6' } };
@@ -403,18 +403,22 @@ console.log('⑦ a plugin that can update has «Update…» in its row\'s «⋯�
   const d5 = await dialog(F()); await d5.press(/^Skip/); const p5 = J(W.posts[1]); let bad = 0; const d6 = await dialog(() => (bad++ ? F() : { error: 'x', code: 'vault-locked' })); const s6 = d6.say(); await d6.press(/^Try again/); const gone = await dialog({ error: 'unknown plugin', code: 'plugin_gone' }), mute = await dialog(() => null), l6 = [gone.labels(), mute.labels(), gone.say().includes('not installed any more'), mute.say().includes('VibeSpace did not answer')];
   ok(p5 === J(['skip', { key: 'k6' }]) && d5.m.closed && s6.includes('Could not read what changed: the vault is locked') && d6.say().includes('0.1.5 → 0.1.6') && J(l6) === J([['Close'], ['Close', 'Try again'], true, true]), `⑩ «Skip this version» names it; a source that could not be read says why, with «Try again»; a plugin that is gone offers no other try; a hub that does not answer is said as that (${p5}, ${J(l6)})`);
   // AN UPDATE UNDER WAY, its dialog closed or not: the row's «Update…» is off and says why (B-db5d), whatever redraws the rows; then it is live again
-  const until = async (is) => { for (let i = 0; i < 160 && !is(); i++) await new Promise((r) => setTimeout(r, 25)); return is(); };
-  const under = async (opt) => {
+  const until = async (is, ms = 4000) => { for (let i = 0; i < ms / 25 && !is(); i++) await new Promise((r) => setTimeout(r, 25)); return is(); };
+  const under = async (opt, ms) => {
     let letGo; const d = await dialog(F(), { updates: [new Promise((r) => { letGo = r; })], ...opt }), first = () => (d.x.menuOf(d.x.rowOf('kit.git')) || [])[0] || {};
-    const pressing = d.press(/^Update to/), off = await until(() => !!first().off), said = first().off || null; letGo({ plugin: { id: 'kit.git', version: '0.1.6' } }); await pressing;
+    const pressing = d.press(/^Update to/), off = await until(() => !!first().off, ms), said = first().off || null; letGo({ plugin: { id: 'kit.git', version: '0.1.6' } }); await pressing;
     return { off, said, live: await until(() => first().label === 'Update…' && !first().off) };
   };
-  const u7 = await under({}), u7r = await under({ red: anchored(dialogText, '      setGoing(id, true);\n', '', 'dialog-untold'), tag: 'dialog-untold' });
+  const u7 = await under({}), u7r = await under({ red: anchored(dialogText, '      setGoing(id, true);\n', '', 'dialog-untold'), tag: 'dialog-untold' }, 700);
   ok(u7.off && u7.said === 'Updating kit.git…' && u7.live && !u7r.off, `⑩ while an update runs, the «⋯»'s Update… is an OFF row that says why («${u7.said}»), and live again after it (RED CONTROL, the rows not told: ${u7r.off})`);
   // TWO PUSHES CLOSE TOGETHER: the slower drawing of the first is not laid under the second
   const twice = async (src, tag) => {
-    const x = await walk(src, tag), drawn = () => x.root.all().filter((e) => e.className.split(/\s+/).includes('plugin-manifests')).length; let open; W.holds = [new Promise((r) => { open = r; })];
-    W.push({ type: 'plugins-manifests-updated' }); await until(() => W.holds.length === 0 && drawn() === 0); W.push({ type: 'plugins-manifests-updated' }); await until(() => drawn() === 1); open(); await tick(); await tick(); return drawn();
+    const x = await walk(src, tag), drawn = () => x.root.all().filter((e) => e.className.split(/\s+/).includes('plugin-manifests')).length; let open;
+    await new Promise((r) => setTimeout(r, 400));   // what the legs above left to draw again is drawn: each ask below is this list's own
+    const n0 = W.lists; W.holds = [new Promise((r) => { open = r; })];
+    W.push({ type: 'plugins-manifests-updated' }); const first = await until(() => W.lists === n0 + 1 && drawn() === 0);
+    W.push({ type: 'plugins-manifests-updated' }); const second = await until(() => W.lists === n0 + 2 && drawn() === 1); open(); await tick(); await tick();
+    return first && second ? drawn() : `not staged (${W.lists - n0} asked)`;
   };
   const once = await twice(now, 'two-pushes'), both = await twice(anchored(now, "      const r = await fetchJson('/api/plugins/manifests');\n      if (mine !== turn) return;\n", "      const r = await fetchJson('/api/plugins/manifests');\n", 'two-lists'), 'two-lists');
   ok(once === 1 && both === 2, `⑩ two pushes close together draw one list of installed plugins (${once}; RED CONTROL, each drawing laid down: ${both})`);
