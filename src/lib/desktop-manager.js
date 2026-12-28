@@ -333,6 +333,7 @@ export class DesktopManager {
   purgeClosedWindow(winId) {
     if (!winId) return;
     if (this._reopens?.delete(String(winId))) return; // A RESUME RE-OPENS ITS ROW (lane phone-resume-keeps-layout): the row stays in every record — the new window takes its id
+    this._heardIds?.delete(String(winId)); // an agent browser's view opens under the same id again: that is a birth anew
     const lm = this.app.layoutManager;
     const byUser = !(lm?._applying || lm?._booting); // a close the apply / the boot itself made is not this page's change to send; one the user made in the cooldown after an apply is (verify r3 ③)
     for (const [desk, st] of this._savedStates) {
@@ -466,7 +467,19 @@ export class DesktopManager {
     const asked = this._dupAsked?.get(desktopId), listed = new Set(windowIds(state));
     if (asked) for (const [id, a] of asked) if (!listed.has(id) && a.sentAt == null) a.sentAt = sentAt ?? Date.now(); // a dedup this write proposes: its verdict is THIS write's answer (r3 G)
     this._setRecord(desktopId, state);
-    this.noteWire(desktopId, state);
+    this.noteWire(desktopId, state, { sent: true });
+    const owed = this._sentIds || (this._sentIds = new Map()); owed.set(desktopId, [...(owed.get(desktopId) || []).slice(-15), { at: sentAt ?? Date.now(), ids: windowIds(state) }]);
+  }
+
+  /** THE WINDOWS THE HUB KNOWS OF (主开发 r18848): every id that a record heard FROM it ever named (the boot's, another page's as it lands, a re-read's, a refusal's), and what a save of this page
+   *  listed once the hub has read it; never what merely left. A window that is not among them is this page's own, not told yet (layout.js _unsentBirth). An id leaves with the window's close here */
+  noteHeard(state) { for (const id of windowIds(state)) (this._heardIds || (this._heardIds = new Set())).add(String(id)); }
+  heard(id) { return !!this._heardIds?.has(String(id)); }
+  /** The hub answered the save of `desktopId` sent at `sentAt`: read, it knows what this and every earlier one listed; refused, it kept its own */
+  noteRead(desktopId, sentAt, { refused = false } = {}) {
+    const owed = this._sentIds?.get(desktopId); if (!owed) return;
+    if (!refused) for (const s of owed) if (s.at <= sentAt) this.noteHeard({ windows: s.ids.map((winId) => ({ winId })) });
+    this._sentIds.set(desktopId, owed.filter((s) => (refused ? s.at !== sentAt : s.at > sentAt)));
   }
 
   /** The desktops this page changed but does not show — sent by the next autosave from their HELD record. A desktop stays
@@ -1200,8 +1213,9 @@ export class DesktopManager {
 
   /** The record `desktopId` was last seen as ON THE WIRE (a save this client sent, a remote record it applied or
    *  cached, the disk record it booted from): the window ids it listed. */
-  noteWire(desktopId, state) {
+  noteWire(desktopId, state, { sent = false } = {}) {
     if (!desktopId || desktopId === '__stage__' || !state || !Array.isArray(state.windows)) return;
+    if (!sent) this.noteHeard(state);
     if (!this._desktops.some((d) => d.id === desktopId)) return; // a desktop this page does not know (verify r2 ④)
     this._wireIds.set(desktopId, new Set(state.windows.map((w) => String(w.winId || w.id))));
   }
@@ -1269,10 +1283,13 @@ export class DesktopManager {
   cacheRemoteState(desktopId, state, { receivedAt = Date.now(), dupsLeft = null } = {}) {
     const base = this._wireIds.get(desktopId);
     const now = new Set(((state && state.windows) || []).map((w) => String(w.winId || w.id)));
+    // a window opened here that the hub has not heard of (the person switched in that instant): held as on the desktop on show, and sent (主开发 r18848)
+    const lmb = this.app.layoutManager, born = new Set([...this.app.wm.windows.values()].filter((w) => w._desktopId === desktopId && w._hiddenByDesktop && !now.has(String(w.id)) && lmb?._unsentBirth?.(w)));
+    if (born.size) { this._dirtyDesks.add(desktopId); setTimeout(() => lmb._resendHeldMove?.(), 1000); }
     // …unless another desktop's record lists it now: it MOVED there (a remote move — lane desktop-move verify r1);
     // a window this page moved here AFTER the record arrived, or whose move no save has carried yet, is the user's own
     // act the record cannot know (verify r2; THE UNSAVED ACT, verify r4 ①: layout.js actHeld)
-    const gone = base ? [...this.app.wm.windows.values()].filter((w) => w._desktopId === desktopId && w._hiddenByDesktop && !w._onStage && w._openSpec && base.has(String(w.id)) && !now.has(String(w.id)) && !this.app.layoutManager?.actHeld?.(w._movedAt, receivedAt, w)).filter((w) => !this.adoptRemoteMove(w, desktopId)) : [];
+    const gone = base ? [...this.app.wm.windows.values()].filter((w) => w._desktopId === desktopId && w._hiddenByDesktop && !w._onStage && w._openSpec && !born.has(w) && base.has(String(w.id)) && !now.has(String(w.id)) && !this.app.layoutManager?.actHeld?.(w._movedAt, receivedAt, w)).filter((w) => !this.adoptRemoteMove(w, desktopId)) : [];
     // WHO IS LOOKING IS A FACT ABOUT THE PAGE (r3 F): a window this page shows (hidden here) that another page's dedup wrote away —
     // the hub's trace names it — stays, and this desktop's next save lists it again
     const kept = gone.filter((w) => this.keepsShown(w, desktopId, dupsLeft));

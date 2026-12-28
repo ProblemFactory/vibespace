@@ -733,6 +733,7 @@ export function installSessionLifecycle(App, ctx = {}) {
           cwd: msg.cwd || cwd || '',
           mode: sessionMode,
         };
+        this.layoutManager.bornAnew?.(winInfo);
         if (this.layoutManager.noteOwnRecipe) this.layoutManager.noteOwnRecipe(winInfo.id); else this.layoutManager.scheduleAutoSave(); // re-broadcast with openSpec — owed until a save carries it (r3)
         // The groups it was started in are THE HUB's to add (row B-16eb): it knows when the conversation's own id is known, and whether
         // that conversation began in this window. This page kept a list of its own and added by it: an older one brought back joined.

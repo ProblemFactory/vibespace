@@ -186,6 +186,7 @@ import { watchSettleStep } from '../browser-picture.js'; // r7593 (the owner's i
 import { deskDoorOf, deskDoorStuck, settlesOnClear } from '../browser-picture.js'; // lane desktop-x-seat-browser: the raw fallback's door (PURE); deskDoorStuck = the .367 seam
 import { createXpraView, keyInputOf, workerUrlFor, streamUrl as xStreamUrl } from './xpra-view.js'; // lane browser-x-in-window: the desktop app window's view draws the browser's OWN window
 import { bufferRefresh as xBufferRefresh, focusPacket as xFocusPacket } from './xpra-proto.js'; // lane browser-x-in-window: a repaint after a resize, the window's focus at a takeover
+import { byAgent } from './late-focus.js'; // 主开发 r18848: a view that opens as an agent's browser starts is nobody's own
 
 const CONSOLE_CAP = 200;
 const RECONNECT_MAX = 5;
@@ -3478,7 +3479,7 @@ export function autoBindLiveViews(app, prev, digest) {
     const place = livePlacement(host._tabChain, host.id, (x) => app.wm._paneFacts?.(x) || {});
     const intoChain = place.mode === 'split' ? { hostId: host.id, split: true, side: 'right' } : { hostId: host.id, quiet: true, side: place.side };
     const quiet = !p.focus;
-    const w = openBrowserLive(app, { sessionId: l.sessionId, profileId: l.ephemeral ? EPHEMERAL_REF : l.profileId, syncId, intoChain, quiet });
+    const w = byAgent(app, openBrowserLive, app, { sessionId: l.sessionId, profileId: l.ephemeral ? EPHEMERAL_REF : l.profileId, syncId, intoChain, quiet });
     if (w && quiet) app.wm.markArrived(w.id);
     if (w) opened.push(w.id);
   }
@@ -3513,7 +3514,7 @@ export function autoOpenOnPhone(app, prev, digest) {
     }
     const syncId = 'win-blive-' + l.sessionId;
     if (app.wm.windows.has(syncId)) continue;
-    const w = openBrowserLive(app, { sessionId: l.sessionId, profileId: l.ephemeral ? EPHEMERAL_REF : l.profileId, syncId, intoChain: { hostId: host.id, split: true, side: 'right' } });
+    const w = byAgent(app, openBrowserLive, app, { sessionId: l.sessionId, profileId: l.ephemeral ? EPHEMERAL_REF : l.profileId, syncId, intoChain: { hostId: host.id, split: true, side: 'right' } });
     if (w) { app.goToWinId?.(w.id); toast(); opened.push(w.id); }
   }
   return opened;

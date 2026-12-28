@@ -46,7 +46,7 @@ export const unattendedOpen = (app, quiet = false) => !!quiet || !!app?.layoutMa
  *  press, a key, the wheel, an assistive tool's click: pressedIn) and at a press that SHOWS it: its tab, its desktop, its place in the task bar,
  *  its row (window.js: a hidden window shown inside a press, a reveal the person named) */
 export function bornByItself(app, win, quiet = false) {
-  if (!win || !(unattendedOpen(app, quiet) || (app?._byRecord === true && !pressedNow(app)))) return false;
+  if (!win || !(unattendedOpen(app, quiet) || ((app?._byRecord === true || app?._byAgent === true) && !pressedNow(app)))) return false;
   win._byItself = true;
   const heard = win._byItselfHeard = new AbortController();
   const own = (e) => { if (e.isTrusted !== false && pressedIn(win, e.target)) becomesPersons(win, e); };
@@ -55,6 +55,8 @@ export function bornByItself(app, win, quiet = false) {
   win._listenerCtl?.signal?.addEventListener?.('abort', () => heard.abort(), { once: true });   // closed with nobody's act in it: nothing listens on
   return true;
 }
+/** AN AGENT's ACT OPENS A WINDOW (主开发 r18848), quiet or not: Settings lets such windows come to the front, a phone shows them at once, and still nobody opened them. → what `open` gives */
+export function byAgent(app, open, ...given) { const was = app._byAgent; app._byAgent = true; try { return open(...given); } finally { app._byAgent = was; } }
 /** is `target` IN the window as a person sees it: its own content, or the frame it stands in now. A tab group's frame is its first member's element, whichever tab is
  *  on show: a tab there is the window's it names, the rest of the frame the tab's on show, never a member's that stands behind it */
 const pressedIn = (win, target) => {

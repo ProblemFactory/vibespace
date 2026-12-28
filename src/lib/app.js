@@ -26,7 +26,7 @@ import { Resizer } from './resizer.js';
 import { createHeldKeeper } from './jobs-held.js';   // B-360d unit 3: the held digest, kept once a page
 import { openOatDoor } from './oat-door.js';   // B-8703 (r4586): the identity check's door — PURE
 import { heldWordsOf, optionHome, anchorFixedPopup, drawnAnchorRect, api, configureToasts, registerSettingLinks, createPopover, createModalShell, fetchJson, initStateSync, installLongPressContextMenu, frontTruncate, escHtml, showContextMenu, showToast, showConfirmDialog, showInputDialog, applyUiPrefs, uiScale, setInstanceUrl, markTyped, wasTyped, announceModal } from './utils.js';
-import { lateFocus, asksByItself, itselfWord } from './late-focus.js'; // B-c87d: a go-to that lands after an await asks THE door (the keyboard stays where the person last put it)
+import { lateFocus, asksByItself, itselfWord, byAgent } from './late-focus.js'; // B-c87d: a go-to that lands after an await asks THE door (the keyboard stays where the person last put it)
 import { askTails, withTails, olderList, credentialDoorWords } from './account-tails.js'; // B-ba7d: the accounts list carries no key tail — the person's read lays it on
 import { t, tc, resolveLang } from './i18n.js';
 import { noticeWords, takeOwnNotice } from './notice-words.js'; // a notice in this device's words; this page's own press said by its reply alone (B-2083 unit B, r5539)
@@ -637,7 +637,7 @@ class App {
       const p = this.agentPlacement(msg);
       if (p.act === 'none') return;
       if (p.act === 'card') { this.wm.markArrived(p.fromWin); return; } // nothing moves on the desk the person is using
-      if (p.focus) { if (p.act === 'beside') this.openDesktopApp(msg.appId, { intoChain: this.linkPlacement(p.fromWin) }); else this.openDesktopApp(msg.appId); return; }
+      if (p.focus) { byAgent(this, () => { if (p.act === 'beside') this.openDesktopApp(msg.appId, { intoChain: this.linkPlacement(p.fromWin) }); else this.openDesktopApp(msg.appId); }); return; }
       const w = this.openDesktopApp(msg.appId, { intoChain: p.act === 'beside' ? this.linkPlacement(p.fromWin) : undefined, quiet: true });
       if (!w) return;
       if (p.act === 'desk') this.desktopManager?.moveWindowToDesktop(w.id, p.deskId); // created on the chat's desktop: hidden there, no switch
@@ -2955,6 +2955,7 @@ class App {
     const p = this.agentPlacement(msg);
     if (p.act === 'none') return null;
     if (p.act === 'card') { this.wm.markArrived(p.fromWin); if (card) card(p); return null; } // nothing moves on the desk the person is using
+    const make = open; open = (...given) => byAgent(this, make, ...given);
     const r = open(p, { focus: !!p.focus }) || {};
     const w = r.win;
     if (!w || p.focus) return w || null; // the front setting (or a person's door inside `open`) already focused it

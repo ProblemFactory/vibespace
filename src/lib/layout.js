@@ -1,7 +1,7 @@
 import { track } from './telemetry-client.js';
 import { bootJson } from './boot-splash.js';
 import { handOff } from './layout-handoff.js'; // B-46fc part 2: a closed socket's queued saves at the leave (PURE + the driver)
-import { cssVarDefault, showToast, showConfirmDialog, storeHeldWords } from './utils.js';
+import { cssVarDefault, showToast, showConfirmDialog, storeHeldWords, lastPersonAct } from './utils.js';
 import { heldBodyOf, noteStoreHeld, onStoreLift, setScratch } from './store-held.js'; // B-225b: the desktops HELD — the scratch surface, the stale base, the lift
 import { t } from './i18n.js';
 import { isTransientWindowType, windowTypeCapture, windowTypeRestore } from './window-types.js';
@@ -242,6 +242,7 @@ class LayoutManager {
         if (msg.seq <= this._lastRemoteSeq) return; // stale echo — never re-apply older state
         this._lastRemoteSeq = msg.seq;
       }
+      this.app.desktopManager?.noteHeard?.(msg.state); // …and its windows are no births of this page's, whenever it is laid (_unsentBirth)
       msg.receivedAt = Date.now(); // a record knows nothing this page did after this instant (the held move, verify r2)
       // under a gate: DEFERRED per desktop, applied once the gate opens — never dropped (§6b guard 3); and while records
       // still wait (the drain after a pointerup), a new one joins them: applied after them, never before an older one
@@ -363,6 +364,7 @@ class LayoutManager {
     const order = Object.entries(desktops).sort(([a], [b]) => (a === active) - (b === active));
     for (const [id, d] of order) {
       if (id === '__stage__' || !d?.autoSave || !Array.isArray(d.autoSave.windows)) continue;
+      dm?.noteHeard?.(d.autoSave);
       take({ type: 'layout-sync', desktopId: id, state: d.autoSave, resync: true, receivedAt, desktopMeta: id === active ? meta : undefined, ...(Array.isArray(d.dupsLeft) ? { dupsLeft: d.dupsLeft } : {}) }); n++; // r3 F: the hub's dedup trace
     }
     if (!dm && Array.isArray(data.autoSave?.windows)) { take({ type: 'layout-sync', state: data.autoSave, resync: true, receivedAt }); n++; }
@@ -641,8 +643,8 @@ class LayoutManager {
             // `_restoring` since lane desktop-move — drained over the windows this page opened meanwhile and closed them (a phone's
             // first Channels window vanished 12 ms after it opened). The record cannot know a window younger than itself.
             if (win._bornAt > receivedAt) { if (this._unsentBirth(win)) heldMoved = true; continue; }
-            // …NOR ONE THAT NO SAVE HAS CARRIED YET (主开发 r18848): opened here, and the other page's record landed before this page's own save was read. A birth is held as a
-            // move is, as a desktop not on show and the reconnect's re-read already did (wireListed): the window went at once and in silence, with the save that would have told of it
+            // …NOR ONE THE HUB HAS NOT HEARD OF YET (主开发 r18848): opened here, and the other page's record landed before this page's own save was read. A birth is held as a move is:
+            // the window went at once and in silence, with the save that would have told of it
             if (this._unsentBirth(win)) { heldMoved = true; continue; }
             // A REMOTE MOVE OUT (lane desktop-move verify r1, D4): another desktop's held record — the target's,
             // which arrives first — lists it: it moved there. Moved, never closed (a close here made 'closed'
@@ -878,6 +880,7 @@ class LayoutManager {
       if (fresh(w._movedAt) && w._movedAt > carried) { w._movedAt += gap; n++; }
       if (fresh(w._boundsAt) && w._boundsAt > carried) { w._boundsAt += gap; n++; }
       if (fresh(w._chainAt) && w._chainAt > carried) { w._chainAt += gap; n++; }
+      if (this._birthOf(w) && fresh(w._bornAt)) { w._bornAt += gap; n++; }
       const ch = w._tabChain;
       if (ch && ch.tabs[0] === w.id && ch._ratioHeld && fresh(ch._ratioHeld.at)) { ch._ratioHeld.at += gap; n++; }
     }
@@ -886,6 +889,18 @@ class LayoutManager {
     for (const s of this._unacked) if (s.at != null) s.at += gap;
     try { window.__vsOp?.('layout-clock-jump', { gap, rearmed: n }); } catch { }
   }
+
+  /** THE UNSENT BIRTH (主开发 r18848): since when `win` stands here while the hub has not heard of it: no save it READ carried it (a save that left is none), no record that came from it ever
+   *  named it (desktop-manager heard). 0 else, and never for a window nobody here opened (a record's, an agent's: `_byItself`) or one that no record can name yet (no recipe) */
+  _birthOf(win) {
+    const t = (win && win._openSpec && win._byItself !== true && win._bornAt) || 0;
+    return t > this._carriedAt(win?._desktopId) && !this.app.desktopManager?.heard?.(win.id) ? t : 0;
+  }
+  /** The recipe of a new conversation's window first stands (session-lifecycle, «created»): it is there since the press, and no record could name it till now. Its birth is dated from here, or the
+   *  save that had to leave it out would count as having carried it */
+  bornAnew(win) { if (win && !this.app.desktopManager?.heard?.(win.id)) win._bornAt = Date.now(); }
+  /** …held like every act of a person, no longer than one (ACT_HOLD_MS) */
+  _unsentBirth(win) { const t = this._birthOf(win); return t && Date.now() - t <= ACT_HOLD_MS ? t : 0; }
 
   /** THE ONE HELD-ACT PREDICATE for a window a record would take over (B-1d87's follow, r1377 (2) — the apply's re-key and the refusal
    *  road's, which had two copies; the refusal road missed the held tab act): a tab act no record of `state` agreed with yet
@@ -968,6 +983,7 @@ class LayoutManager {
     const s = (sentAt && this._unacked.find((x) => x.sentAt === sentAt && x.desks.includes(key))) || (own ? null : this._unacked.find((x) => x.desks.includes(key) && !x.refused.has(key) && x.pending > 0));
     if (!s) return;
     if (refused) s.refused.add(key);
+    if (refused) this.app.desktopManager?.noteRead?.(key, s.sentAt, { refused: true });
     if (refused) this._recipesRefused(s, key); // a recipe that save carried is owed again (r4 N1)
     s.pending--;
     if (s.pending <= 0) this._settleSave(s);
@@ -987,6 +1003,7 @@ class LayoutManager {
     this._carried.set(key, sentAt);
     this._movesSentAt = Math.max(this._movesSentAt || 0, sentAt); // the re-read's horizon: the newest save the server read
     this.app.desktopManager?.noteCarried?.(key); // a dirty desk the server read is owed no more
+    this.app.desktopManager?.noteRead?.(key, sentAt); // …and what that save listed is known to the hub
     this._releaseHeldCloses(key || null, sentAt);
     for (const [, w] of this.app.wm.windows) if (w._tabChain && w._tabChain.tabs[0] === w.id && (w._desktopId || '') === key && (w._tabChain._ratioHeld?.at ?? Infinity) <= sentAt) releaseRatio(w._tabChain);
   }
@@ -1014,17 +1031,11 @@ class LayoutManager {
    *  the move's REAL time — §6b guard 2's expiry keeps its meaning), through the ordinary autosave — the target's
    *  held record is dirty, the source is the desktop on show. A move a save already carried (`_movesSentAt`) is
    *  not re-sent. */
-  /** THE UNSAVED BIRTH (主开发 r18848): when this page opened `win`, while no save the hub read has carried it and no record on the wire ever listed it, inside the hold every act
-   *  has; 0 else. Never a window that nobody here opened (a record's, an agent's: `_byItself`), nor one the capture leaves out (no recipe) */
-  _unsentBirth(win) {
-    const t = (win && win._openSpec && win._byItself !== true && win._bornAt) || 0;
-    return t > this._carriedAt(win?._desktopId) && Date.now() - t <= ACT_HOLD_MS && !this.app.desktopManager?.wireListed?.(win._desktopId, win.id) ? t : 0;
-  }
   _resendHeldMove(tries = 0) {
     if (this._restoring) { if (tries < 25) setTimeout(() => this._resendHeldMove(tries + 1), 200); return; }
     let at = 0;
     for (const [, w] of this.app.wm.windows) { const t = Math.max(w._movedAt || 0, w._boundsAt || 0); if (t > this._carriedAt(w._desktopId) && Date.now() - t <= ACT_HOLD_MS) at = Math.max(at, t); } // a move, a drag or a resize no save the server READ has carried (an expired one holds nothing — verify r4 ①; the ack, verify r5 ⑤)
-    for (const [, w] of this.app.wm.windows) at = Math.max(at, this._unsentBirth(w)); // …or a window opened here
+    for (const [, w] of this.app.wm.windows) at = Math.max(at, this._unsentBirth(w)); // …or a window opened here that the hub has not heard of
     if (!at) return; // a later save already carried it
     this._userDirty = true;
     this._lastUserInputAt = Math.max(this._lastUserInputAt || 0, at);
@@ -1185,6 +1196,7 @@ class LayoutManager {
   /** A window APPEARED (WindowManager.createWindow, a restore's re-key): every pending chain naming it reconciles —
    *  after the opener's own synchronous setup (a microtask, not a timer). */
   onWindowCreated(win) {
+    const came = win && this._arriving?.get(String(win.id)); if (came) { this._arriving.delete(String(win.id)); came(win); }   // another page's window whose opener was slow (_createRemoteWindow)
     if (!win || !(this._pendingChains || []).some((e) => e.tc.tabs.includes(win.id))) return;
     queueMicrotask(() => this._settlePendingChains());
   }
@@ -1286,19 +1298,26 @@ class LayoutManager {
       return;
     }
     // a phone keeps ITS window on show when another client opens one (§6b guard 10): the replay's focus is handed back
-    const wm = this.app.wm, shown = this.app.isMobile ? wm.windows.get(wm.activeWindowId) || null : null;   // the WINDOW on show, held (its id read when it acts — r2355)
-    // (`late`: half a second on, for an opener that came late. By then the person may have gone to another window, or to this very one: only what the arriving window took by itself is handed back, 主开发 r18848)
-    const keepShown = (late = false) => { if (shown && wm.windows.get(shown.id) === shown && wm.activeWindowId !== shown.id && (!late || (wm.activeWindowId === winId && wm.windows.get(winId)?._byItself !== false))) wm.focusWindow(shown.id); };
+    const wm = this.app.wm; let shown = this.app.isMobile ? wm.windows.get(wm.activeWindowId) || null : null;   // the WINDOW on show, held (its id read when it acts — r2355)
+    const keepShown = () => { if (shown && wm.windows.get(shown.id) === shown && wm.activeWindowId !== shown.id) wm.focusWindow(shown.id); };
+    // …AND ONCE MORE, WHERE THE ARRIVING WINDOW TOOK IT LATER (主开发 r18848): with the group it joins (a turn on), or as its slow opener makes it. What stood in front at THAT moment is what it goes back
+    // to, never what stood there as the record came; and nothing is taken from a person who went to the arriving window, or did anything else, since
+    let came = null, act = lastPersonAct()?.at;   // the arriving WINDOW, held, and the person's last act as it came
+    const itTook = () => { const front = String(wm.activeWindowId); return !!came && (String(came.id) === front || !!came._tabChain?.tabs?.some((m) => String(m) === front)); };
+    const handBack = () => { if (itTook() && came._byItself !== false && lastPersonAct()?.at === act) keepShown(); };
 
     try {
       this.app.replayOpenSpec(spec, winId);
       keepShown();
       // an async opener (FileViewer.open) has not created the window yet — a chain naming it waits (_queueChain)
-      if (!this.app.wm.windows.has(winId)) { (this._replaying ||= new Set()).add(winId); setTimeout(() => this._replaying?.delete(winId), 10000); }
+      if (!this.app.wm.windows.has(winId)) {
+        (this._replaying ||= new Set()).add(winId); setTimeout(() => this._replaying?.delete(winId), 10000);
+        if (this.app.isMobile) (this._arriving ||= new Map()).set(String(winId), (win) => { came = win; shown = wm.windows.get(wm.activeWindowId) || null; act = lastPersonAct()?.at; setTimeout(handBack, 0); });
+      } else if (shown) { came = this.app.wm.windows.get(winId); setTimeout(handBack, 0); }
       // Apply position after creation (may be async)
       setTimeout(() => {
         const winInfo = this.app.wm.windows.get(winId);
-        keepShown(true);
+        handBack();
         if (!winInfo || !arrangement) return; // a live phone record on a desktop: placed by this desktop's own default (guard 10)
         if (arrangement.gridBounds) { winInfo.gridBounds = arrangement.gridBounds; this.app.wm._applyGridBounds(winInfo); }
         if (arrangement.isSnapped) { winInfo._isSnapped = true; winInfo._preSnapBounds = arrangement.preSnapBounds; }

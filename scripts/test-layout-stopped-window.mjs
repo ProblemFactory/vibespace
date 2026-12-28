@@ -1710,7 +1710,7 @@ await section('§F1 (主开发 r13553, record 4332\'s follow): AN ENDED FORK\'s 
   // spec) is the red's: the exemption is a BELT with no live road — the loop's own «no open spec: never closed by a record» spares it first
   const mk = (Lm, asProduct = true) => {
     const W = world({ records: { 'desk-w': [], 'desk-p': [], 'desk-r': [] }, active: 'desk-p', Lm });
-    W.mkWin('win-fork-1', 'desk-p', { type: 'chat', title: 'a fork (forked)', _openSpec: { action: 'attachSession', serverId: 'sess-fork', backendSessionId: 'src-1' }, _bornAt: Date.now() - 60000, _endedFork: { sourceId: 'src-1' } });
+    W.mkWin('win-fork-1', 'desk-p', { type: 'chat', title: 'a fork (forked)', _openSpec: { action: 'attachSession', serverId: 'sess-fork', backendSessionId: 'src-1' }, _bornAt: Date.now() - 61e3, _endedFork: { sourceId: 'src-1' } });
     W.wins.get('win-fork-1').content.textContent = 'You cancelled loading this conversation’s history after 3s. Its history is untouched. 1 message(s) sent from this page while it loaded did not reach Codex.';
     if (asProduct) W.lm.dropEndedFork(W.wins.get('win-fork-1'));
     W.lm._applyRemoteState({ windows: [named(3)] }, { writer: 'desktop', receivedAt: Date.now() });

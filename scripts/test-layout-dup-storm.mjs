@@ -975,7 +975,7 @@ await section('§1D87 B-1d87 — a conversation opened on two devices in the sam
   for (const [c, n, e] of real.said) ok(verdictOf(c), n, e);
   if (!set) return;
   const red = (r, k) => r.failed.filter((n) => n.startsWith(`§1D87 (${k})`)).length;
-  ok(gateOf(red(rel, 'a')) && verdictOf(red(rel, 'b')), `§1D87 RED CONTROL — the release's apply (nothing taken): the page's window of S is closed by the record and nothing opens it (a: ${red(rel, 'a')} red, b: ${red(rel, 'b')} red)`, rel.failed);
+  ok(gateOf(red(rel, 'a')) && verdictOf(red(rel, 'b')), `§1D87 RED CONTROL — the release's apply (nothing taken): the page's window of S never takes the record's id (closed by the record before r18848, held beside its row since) (a: ${red(rel, 'a')} red, b: ${red(rel, 'b')} red)`, rel.failed);
   ok(verdictOf(red(refused, 'c')), `§1D87 RED CONTROL — the refusal road takes nothing: the refused page's window keeps its own id over the kept record, its second write lists both (${red(refused, 'c')} red)`, refused.failed);
   ok(verdictOf(red(keep, 'a')), `§1D87 RED CONTROL — the keep alone (r1297's first form: the window kept, never re-keyed, never in the row's place): two rows of S — the close no longer travels (${red(keep, 'a')} red)`, keep.failed);
   ok(verdictOf(red(noStand, 'c2')), `§1D87 RED CONTROL — the refusal road's stand not read into the record: the held window's second write lists the kept row beside it (${red(noStand, 'c2')} red)`, noStand.failed);
