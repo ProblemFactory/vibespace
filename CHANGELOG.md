@@ -2,6 +2,48 @@
 
 What changed for you, newest first. Engineers' notes: docs/changelog-engineering.md.
 
+## 2.369.463 — 2026-12-27
+
+### Added
+- Claude terminals on Linux (paired machines: once the agent is updated) now say "working", "waits for you" or "idle"; all others, SSH ones too, say "running".
+- A Claude terminal that shows "waits for you" for a minute, over a permission or a question, now reminds you once in For you; press it to open the terminal.
+- Manage Agents: when an account's newest sign-in can't be used, its own row now says why, and one click signs in again.
+- Claude terminals: press “Cards” in the title bar to read the conversation as chat cards while it runs; “Terminal” takes you back to where you type.
+
+### Changed
+- Claude chats: after /clear, the window and its Restart go on with the new conversation; the one before stays in the list, and a line in the chat opens it.
+- Claude chats (and terminals on VibeSpace's own Linux machine): after /clear, the open agent browser and its tabs go along; the old conversation gets a new one.
+- Results of work you started before /clear stay with the old conversation and start no turn; a line in the window says how many wait there and opens it.
+
+### Fixed
+- Chats: pictures stay with a message Stop puts back (Claude, Codex, OpenCode) and, in Claude chats opened or resumed after this update, with “Send again”.
+- Chats: sending while a picture you just added is still being read no longer leaves it out; the message stays in the input box and you are told to wait.
+- After VibeSpace restarts, a conversation that still runs is no longer shown as ended: its window says it is being read and goes on by itself.
+- Claude chats opened on a paired machine with an updated agent: a message sent as the link drops is no longer lost, nor returned by Stop once known to be there.
+- SSH machines without VibeSpace's agent: a chat opened or resumed after this update no longer shows as running once its program ended amid a large message.
+- Codex: after a conversation is compacted, its agent now gets your agent instructions and its Task Groups again, in chats and in terminals.
+- Task Groups: an agent now gets the rest of its group even if one folder stays slow, and is told when VibeSpace may not read a folder, not that it is empty.
+- Task Groups: while a storage is disconnected, the shared notes and TASK.md now wait for their own folder instead of going to another one of the same name.
+- Claude: messages taken back by a rewind in Claude Code's own terminal are now struck through in the history; on paired machines once their agent is updated.
+- The first time you open a long chat after VibeSpace restarts, other windows wait less for it; search then takes only the messages it does not have yet.
+- Channel settings: if something is not saved, going on to “Notify…” or “Grant access…” now asks first instead of dropping it.
+- On a slow disk, VibeSpace no longer freezes while it saves an account's sign-in or key, a setting, or whether agents may use a vault entry.
+- Claude terminals: right after a move to another account, /clear no longer books the old account's five-hour usage under the new one.
+- Claude accounts: Re-check no longer shows an old usage figure as just read; if there is no newer one, it says so and tells when the figure was read.
+- On a slow disk, a browser profile you picked at a start is no longer lost if the conversation ends before its agent first uses the browser.
+- After a lost connection, a page now shows a setting that was reset to its default meanwhile, and a change you make while it catches up is no longer undone.
+- Channels: in Notify…, a listed agent that left its Task Group or is not running no longer blocks Save for all the others; it stays in the list.
+- After you resume a chat, “Send again” and “Dismiss” on a message that was not delivered appear by themselves, without reloading the page.
+- Claude chats on other machines (from their next start): a message sent as the connection dropped says “Not confirmed” if nobody can tell whether it arrived.
+- Paired machines: a very long Claude conversation no longer stops updating here as “replaced or rewritten” after Claude itself cut its last lines from the file.
+- Usage: if a paired machine's clock runs fast, its row now shows when each figure was really read, and newer readings are no longer dropped.
+- Publishing a design again: the Public box can be changed only once the check for an earlier page has ended, so that check no longer undoes your choice.
+- Paired machines: while an agent uses a machine's network, a request that arrives in pieces no longer stops VibeSpace's program on that machine.
+
+### Security
+- Storage: after you lower an agent's API access, a command of that agent that is still waiting to start no longer runs on the old access.
+- Channels, "Reach & policy": Grant now gives the level you picked, such as "may request", even if the dialog was redrawn meanwhile.
+
 ## 2.369.462 — 2026-12-27
 
 ### Changed
