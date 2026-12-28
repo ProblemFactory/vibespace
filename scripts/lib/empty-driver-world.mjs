@@ -65,18 +65,23 @@ told.set(); ctypes.CDLL(None).syscall({'x86_64': 60, 'aarch64': 93}[os.uname().m
 const ALL = new Set(), said1 = (c) => new Promise((r) => { c.once('message', r); c.once('exit', () => r({})); }), send = (d, m) => { if (d.c.connected) d.c.send(m, () => { /* a scene's end ended it meanwhile */ }); };
 const at = {};   // what a leg sets, see fresh()
 let DRV = new Map(), EV = [], seq = 0, launched = 0;
-const fresh = () => { Object.assign(at, { dark: () => false, browserEnds: null, driverEnds: null, livesOn: false, opening: null, name: 'chrome', mute: false, lateLock: null, apart: false, early: null, says: null, slowly: () => 0 }); DRV = new Map(); EV = []; launched = 0; };
+const fresh = () => { Object.assign(at, { dark: () => false, browserEnds: null, driverEnds: null, livesOn: false, opening: null, name: 'chrome', mute: false, lateLock: null, apart: false, early: null, says: null, slowly: () => 0, hangs: false }); DRV = new Map(); EV = []; launched = 0; };
 /** Does anything of that process stand, as the kernel has it? Its threads go one by one: the first reads as a zombie while another still holds what it had open (field 20 counts them). Asked of /proc, never of
  *  node's own word for a child, which comes when all of it is gone AND this loop has turned: on a slow machine a scene that believed it found a driver standing that the hub had just ended */
 const statOf = (pid) => { try { const f = fs.readFileSync(`/proc/${pid}/stat`, 'latin1').split(') ').pop().split(' '); return { state: f[0], threads: Number(f[17]) }; } catch { return null; } };
-const alive = (pid) => { const s = statOf(pid); return !!s && s.state !== 'X' && (s.state !== 'Z' || s.threads > 1); };
-const ending = (d) => { const s = statOf(d.pid); return !!s && s.state === 'Z' && s.threads > 1; };   // on its way out: nobody answers there any more
+/** …in ONE read: 'runs' | 'ending': on its way out, nobody answers there any more | null: nothing of it. Two reads in a row can fall on both sides of its end: a driver that was gone gave the answer then, and no new one was started (seen on a quiet machine) */
+const how = (d) => { const s = d ? statOf(d.pid) : null; return !s || s.state === 'X' ? null : s.state !== 'Z' ? 'runs' : s.threads > 1 ? 'ending' : null; };
+const alive = (pid) => !!how({ pid });
+/** ONE THAT ENDS SLOWLY IS HELD UNTIL THE HUB HAS LOOKED (`SLOW`: its number → its handle): the look that finds something of it left is the wait these scenes are about. It is noted (`LOOKED`) and lets it go, so the
+ *  next one finds nothing: no scene sits out a time of its own. `at.hangs`: it stays all the same. A scene's own look is `pidThere`, the function itself */
+const SLOW = new Map(), LOOKED = new Set(), { pidThere } = F;
+F.pidThere = (pid) => { const is = pidThere(pid); if (is && SLOW.has(pid) && !F.pidAlive(pid)) { LOOKED.add(pid); if (!at.hangs) SLOW.get(pid).kill('SIGKILL'); } return is; };
 const runs = (d) => !!d && alive(d.pid);
 const standing = (s) => { const d = DRV.get(s); return runs(d) ? d : null; };
 async function startDriver(s, env, why) {
   const slow = at.slowly(launched + 1), [prog, args] = slow ? ['python3', ['-c', SLOWLY(slow)]] : [process.execPath, ['-e', DRIVER]];
   const c = spawn(prog, args, { argv0: 'agent-browser', stdio: ['ignore', 'ignore', 'ignore', 'ipc'], env: { PATH: process.env.PATH, AGENT_BROWSER_DAEMON: '1', AGENT_BROWSER_SESSION: s, AGENT_BROWSER_NAMESPACE: env.AGENT_BROWSER_NAMESPACE || s } });
-  c.unref(); c.channel.unref(); BORN.add(c.pid, 'a stand-in driver'); ALL.add(c.pid); const up = !!(await said1(c)).up;
+  c.unref(); c.channel.unref(); BORN.add(c.pid, 'a stand-in driver'); ALL.add(c.pid); if (slow) SLOW.set(c.pid, c); const up = !!(await said1(c)).up;
   const d = { c, pid: c.pid, n: ++launched, browser: null, dark: at.dark(launched), closing: false, busy: false, slow: slow > 0, why }; DRV.set(s, d); EV.push({ driver: d.n, why, pid: d.pid, up }); return d;
 }
 const lockOf = (dir) => { try { const m = /-(\d+)$/.exec(fs.readlinkSync(path.join(dir, 'SingletonLock'))); return Number(m[1]); } catch { return null; } };
@@ -88,11 +93,11 @@ async function bringUp(d, dir) { fs.mkdirSync(dir, { recursive: true }); const u
 async function program(args, env) {
   const s = env.AGENT_BROWSER_SESSION || 'default', dir = env.AGENT_BROWSER_PROFILE || path.join(ROOT, `tmp-${s}`), words = args.filter((x) => !x.startsWith('--')), v = ['session', 'stream', 'get', 'set'].includes(words[0]) ? words.slice(0, 2).join(' ') : words[0];
   const yes = (data) => ({ rc: 0, text: JSON.stringify({ success: true, data }) }), no = (error) => ({ rc: 1, text: JSON.stringify({ success: false, error }) });
-  let d = standing(s);
-  if (d && ending(d) && args[0] !== '--version') { EV.push({ late: v, of: d.n }); if (d.slow) d.c.kill('SIGKILL'); }   // it was told that this one had ended, and it still stands. Seen: one that is held on purpose goes now
+  let d = DRV.get(s), is = how(d); if (!is) d = null;
+  if (is === 'ending' && args[0] !== '--version') { EV.push({ late: v, of: d.n }); if (d.slow) d.c.kill('SIGKILL'); }   // it was told that this one had ended, and it still stands. Seen: one that is held on purpose goes now
   if (args[0] === '--version') return { rc: 0, text: 'agent-browser 0.38.2' };
-  if (v === 'session info') { const its = at.says ? at.says(d) : d; return yes({ active: !!its, pid: its ? its.pid : null, session: s, namespace: s, version: '0.38.2', socketDir: `${env.AGENT_BROWSER_SOCKET_DIR || (env.XDG_RUNTIME_DIR ? `${env.XDG_RUNTIME_DIR}/agent-browser` : `${env.HOME}/.agent-browser`)}/namespaces/${env.AGENT_BROWSER_NAMESPACE || s}/run`, runtime: its && !its.busy && !(its.c && ending(its)) ? { responding: true, ...(at.mute ? {} : { browserLaunched: !!its.browser }) } : null }); }   // `at.says`: the number comes from a file, which can name anybody
-  while (d && ending(d)) { await sleep(10); d = standing(s); }   // 0.38.2's source: a program whose socket breaks off, or is no longer there, starts a new driver and sends its command to that one
+  if (v === 'session info') { const its = at.says ? at.says(d) : d; return yes({ active: !!its, pid: its ? its.pid : null, session: s, namespace: s, version: '0.38.2', socketDir: `${env.AGENT_BROWSER_SOCKET_DIR || (env.XDG_RUNTIME_DIR ? `${env.XDG_RUNTIME_DIR}/agent-browser` : `${env.HOME}/.agent-browser`)}/namespaces/${env.AGENT_BROWSER_NAMESPACE || s}/run`, runtime: its && !its.busy && !(its.c && (its === d ? is : how(its)) !== 'runs') ? { responding: true, ...(at.mute ? {} : { browserLaunched: !!its.browser }) } : null }); }   // `at.says`: the number comes from a file, which can name anybody
+  while (is === 'ending') { await sleep(10); d = DRV.get(s); is = how(d); if (!is) d = null; }   // 0.38.2's source: a program whose socket breaks off, or is no longer there, starts a new driver and sends its command to that one
   EV.push({ ask: v, of: d ? d.n : null, closing: !!(d && d.closing) });
   if (d && d.closing) { d.livesOn = d.dark = true; return no(EARLY(1)); }   // what was seen: the command that met it on its way out left it alive, and dark
   if (!d) d = await startDriver(s, env, v);
@@ -152,8 +157,8 @@ const serveCopy = (tag, from, to) => MC.load('src/browser-serve.js', anchored(fs
 const OPEN = ['open', 'https://example.com/'], since = (n) => EV.slice(n), lateAsk = (e) => !!e.late && e.late !== 'session info' /* that one starts nothing */, reached = (n) => since(n).filter((e) => e.closing || lateAsk(e)).map((e) => e.ask || e.late), metBy = (n, k) => since(n).filter((e) => (e.ask || lateAsk(e)) && e.of === k).length, ran = (n) => since(n).filter((e) => e.ran).map((e) => `${e.ran}@${e.of}`);
 
 /** what stands between a close and the end of its browser: a red copy is given the time it needs to go wrong, however slow the machine (until something reached the driver, or `p` is over);
- *  the hub itself 150 ms in which nothing may come: that is judged by what came, never by the time */
-const goesWrong = async (Kmod, n, p) => { if (Kmod === K) return sleep(150); let over = false; const ends = () => { over = true; }; p.then(ends, ends); await until(() => over || reached(n).length > 0); };
+ *  the hub itself 60 ms in which nothing may come: that is judged by what came, never by the time */
+const goesWrong = async (Kmod, n, p) => { if (Kmod === K) return sleep(60); let over = false; const ends = () => { over = true; }; p.then(ends, ends); await until(() => over || reached(n).length > 0); };
 
 /** its browser ended by itself and the driver brings no other: what every command met on that machine */
 const goesDark = async (w) => { const d = w.drv(); d.dark = true; await endBrowser(d); return d; };
@@ -171,4 +176,4 @@ function finish(minCopies) {
   report();
 }
 
-export { SLOWLY, ALL, BFX, BORN, BS, DIRARG, DRV, EARLY, EV, F, HOME, K, OPEN, SERVE, SID, WAIT, alive, at, comesUp, copyOf, endBrowser, finish, gate, goesDark, goesWrong, hub, lap, launched, lockOf, logs, metBy, names, ok, program, ran, reached, runs, send, serveCopy, since, sleep, standing, table, until };
+export { SLOWLY, ALL, BFX, BORN, BS, DIRARG, DRV, EARLY, EV, F, HOME, K, OPEN, SERVE, SID, WAIT, alive, at, comesUp, copyOf, endBrowser, finish, gate, goesDark, goesWrong, hub, lap, launched, lockOf, logs, LOOKED, metBy, names, ok, pidThere, program, ran, reached, runs, send, serveCopy, since, sleep, SLOW, standing, table, until };
