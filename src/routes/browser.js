@@ -219,6 +219,7 @@ const STATUS = { // lane browser-profile-clone: the copy's refusals by name
   store_unread: 503,   // the B-f276 remainder: the profile registry is held (unread)
   store_in_use: 503,   // row B-456e U1: this data folder is in use by another VibeSpace process (the registry held, by name)
   browser_held: 409,   // row B-456e U1: a browser set aside (not this VibeSpace's, or not proven) — the person decides on its row
+  engine_plugin_restarting: 503,   // row B-e523: an engine whose plugin is being updated or starts again: some seconds
   plugin_registry_unread: 503,   // B-f276 (r3305): the plugin registry is held — an engine profile's start, create or Change build refused by its name
   passkeys_unread: 503,   // r3261: the passkey store is held (unread) — a profile's removal waits for it
   takeovers_unread: 503,   // r3261: the takeover requests are held (unread) — the queue, an ask, a Done and a page verb wait for them

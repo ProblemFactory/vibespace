@@ -78,6 +78,8 @@ function create({ loader = null, plugins = null, dataDir = null, platform = proc
     const p = list.find((x) => x && String(x.id) === String(id) && x.valid && x.enabled && x.trusted && x.state === 'running' && x.contributes && x.contributes.browserEngine === true);
     return p ? judge(p.capabilities) : null;
   }
+  /** an engine that is not in the table, or whose program went away while it was asked: missing, or here again by itself in a moment (row B-e523: the loader's word) */
+  function notHereOf(id) { const l = L(); let back = false; try { back = !!l && typeof l.comesBack === 'function' && l.comesBack(id) === true; } catch { back = false; } return back ? BE.restartsOf({ id }) : BE.missingOf({ id }); }
   async function askManifest(row, verb, input) {
     const v = BE.ENGINE_VERBS[verb];
     const l = L();
@@ -86,7 +88,7 @@ function create({ loader = null, plugins = null, dataDir = null, platform = proc
     try { reply = await l.askRoute(row.id, { method: v.method, path: v.path, query: v.method === 'GET' ? stringQuery(input) : {}, body: v.method === 'POST' ? input : null }, ...(timeoutMs ? [timeoutMs] : [])); }
     catch (e) {
       if (e && e.status === 504) return BE.unansweredOf({ id: row.id, label: row.label, ms: timeoutMs || 30000 });
-      return BE.missingOf({ id: row.id });
+      return notHereOf(row.id);
     }
     return BE.engineAnswerVerdict(verb, reply, { id: row.id, label: row.label, settings: row.settings, denied: PL.deniedWords, told: !!(input && input.environment) });
   }
@@ -111,7 +113,7 @@ function create({ loader = null, plugins = null, dataDir = null, platform = proc
   /** lane engine-spi-egress L1b: the kernel's SOURCE — the program row in the manifest, kernel.json in the package. */
   async function sourceOf(id) {
     const row = tableRows().find((r) => r.id === String(id || ''));
-    if (!row) return heldOf(id) || BE.missingOf({ id });
+    if (!row) return heldOf(id) || notHereOf(id);
     let kernelJson = false;
     if (dataDir && row.family === 'manifest') { try { await fsp.access(path.join(dataDir, 'plugins', row.id, 'kernel.json')); kernelJson = true; } catch { kernelJson = false; } }
     const v = BE.engineSourceOf({ row: BE.binaryRowOf(row.settings), kernelJson, id: row.id, label: row.label });
@@ -140,7 +142,7 @@ function create({ loader = null, plugins = null, dataDir = null, platform = proc
   }
   async function probe(id) {
     const pv = providerFor(id);
-    if (!pv) return heldOf(id) || BE.missingOf({ id });
+    if (!pv) return heldOf(id) || notHereOf(id);
     const src = await sourceOf(id);
     if (!src.ok) return src;
     if (src.source === 'user') {
@@ -162,7 +164,7 @@ function create({ loader = null, plugins = null, dataDir = null, platform = proc
   }
   async function launchOptions(id, input = {}) {
     const pv = providerFor(id);
-    if (!pv) return heldOf(id) || BE.missingOf({ id });
+    if (!pv) return heldOf(id) || notHereOf(id);
     const lo = await pv.launchOptions({ platform: BE.platformOf(platform), ...input });
     // lane engine-spi-egress L1b (both sources): the program VibeSpace resolved is the one started — never another the plugin names
     if (lo.ok && input.binaryPath && lo.launch.executablePath !== input.binaryPath) return { ok: false, code: 'browser_engine_protocol', error: `${BE.engineWords(pv)} answered its launch with another program than the one VibeSpace resolved for it — it must start the path it is handed` };

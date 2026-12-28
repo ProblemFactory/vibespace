@@ -320,6 +320,9 @@ function create({ rootDir, app, broadcast = () => {}, agentEnv = () => ({ ...pro
       notify();
     });
   }
+  /** row B-e523 (主开发 r18977): IS IT ON, AND DOES ITS PROGRAM COME AGAIN BY ITSELF IN A MOMENT? It is being updated, its folder is on the move, it starts, or it is started once more after it ended: no plugin that is missing */
+  const updating = new Set();
+  const comesBack = (id) => { const r = hold.held() ? null : plugins.get(String(id || '')); return !!r && !!r.enabled && !!r.manifest?.server && (updating.has(r.id) || installer.moving(r.id) || r.state === 'starting' || !!r._restartTimer); };
   function stopChild(rec) {
     if (rec._restartTimer) { clearTimeout(rec._restartTimer); rec._restartTimer = null; }
     const child = rec.child;
@@ -563,6 +566,10 @@ fetch(api + '/api/agent/plugin-tool/${rec.id}/${t.name}', { method: 'POST', head
     if (!inst) throw httpErr(400, `"${id}" has no recorded install source (it was placed by hand) — reinstall it through Install plugin… to make it updatable`);
     if (byCluster(id)) throw httpErr(409, `"${id}" follows the version your cluster names; the cluster updates it`, { code: 'updated_by_cluster' });
     if (inst.source === 'zip') throw httpErr(400, `"${id}" was installed from an uploaded file — upload the new .vsp through Install plugin… (it replaces the installed copy)`);
+    updating.add(rec.id);
+    try { return await updated(id, rec, inst, { expect, consent }); } finally { updating.delete(rec.id); }
+  }
+  async function updated(id, rec, inst, { expect, consent }) {
     let stopped = false;
     const onReady = async (pkg) => {
       if (expect && pkg.contentHash !== expect) throw httpErr(409, `the source of "${id}" holds another package than the one that was shown — nothing was replaced; read what changed again`, { code: 'plugin_moved_on' });
@@ -766,7 +773,7 @@ fetch(api + '/api/agent/plugin-tool/${rec.id}/${t.name}', { method: 'POST', head
   } catch (e) { log.warn?.(`[plugins] the Plugin Git credential's Test is not registered (${e && e.message})`); }
   /** The install record of an id (the boot job compares it — source, value, ref — and never re-pulls the same). */
   const installRecord = (id) => (registry.installs[id] ? { ...registry.installs[id] } : null);
-  return { list, get, setEnabled, reload, shutdown, discover, syncShims, shimNames, install, uninstall, update, askRoute, installRecord, news, count: () => plugins.size, isTrusted: (id) => { if (hold.held()) return null; const r = plugins.get(id); return !!r && isTrusted(r); },
+  return { list, get, setEnabled, reload, shutdown, discover, syncShims, shimNames, install, uninstall, update, askRoute, comesBack, installRecord, news, count: () => plugins.size, isTrusted: (id) => { if (hold.held()) return null; const r = plugins.get(id); return !!r && isTrusted(r); },
     held: () => hold.held(), heldWords: () => hold.words(), onLift: (fn) => { if (typeof fn === 'function' && hold.held()) liftWaiters.add(fn); }, SANDBOX_CSP, pluginsDir, shimDir, trashDir: installer.trashDir };
 }
 

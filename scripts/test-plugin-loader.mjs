@@ -189,9 +189,16 @@ try { fs.rmSync(root, { recursive: true, force: true }); } catch {}
   ok(gateOf(r404) && r404.status === 404, 'askRoute of a plugin that is not there ⇒ refused (404), never a hang');
   le.get(EID).child.kill('SIGKILL');
   ok(verdictOf(await waitFor(() => row().state === 'crashed' && reg.rows().length === 0, 3000)), 'its process dies ⇒ out of the table at once (not running)');
+  { const p = await reg.probe(EID), n = await reg.probe('nope.nope'); ok(le.comesBack(EID) === true && p.code === 'engine_plugin_restarting' && n.code === 'browser_engine_missing' && le.comesBack('nope.nope') === false, 'row B-e523 (主开发 r18977): …and whoever asks for it meanwhile hears that it starts again just now, not that it is missing; one that is not here is', { p, n }); }
   ok(verdictOf(await waitFor(() => reg.rows().length === 1, 8000)), '…restarted by the loader ⇒ back in');
   le.setEnabled(EID, false);
   ok(reg.rows().length === 0, 'disabled ⇒ out of the table at once');
+  { const p = await reg.probe(EID); ok(le.comesBack(EID) === false && p.code === 'browser_engine_missing', 'row B-e523: one that is switched off does not come again by itself: missing, by name', p); }
+  // AN UPDATE ends its program for some seconds (row B-e523): installed from a folder here, so that it has a source to be updated from
+  { const from = path.join(eroot, 'from', 'engine'); fs.cpSync(path.join(REPO, 'scripts/fixtures/engine-plugin'), from, { recursive: true }); await le.uninstall(EID); await le.install({ source: 'path', value: from, by: 'user' }); le.setEnabled(EID, true, { trusted: true });
+    const was = await waitFor(() => reg.rows().length === 1, 8000), going = le.update(EID), codes = []; let over = false; going.finally(() => { over = true; }).catch(() => { });
+    for (let i = 0; i < 400 && !(over && reg.rows().length === 1); i++) { if (!reg.rows().length) codes.push((await reg.probe(EID)).code); await new Promise((r) => setTimeout(r, 5)); }
+    await going; ok(verdictOf(was) && codes.length > 0 && codes.every((c) => c === 'engine_plugin_restarting') && reg.rows().length === 1 && le.comesBack(EID) === false, 'from the first moment of its update until it runs again it is said to start again; then it is there, and comes back no more', { codes: [...new Set(codes)], n: codes.length }); }
   le.shutdown();
   try { fs.rmSync(eroot, { recursive: true, force: true }); } catch {}
 }
@@ -496,7 +503,7 @@ ok(gateOf(/\/api\/agent\/plugin-tool\//.test(read('src/server/plugin-loader.js')
   const rhLine = EDs0.split('\n').find((l) => l.startsWith('  const registryHeld = () => {')) || '(the registryHeld line)';
   const EDsRel = editAnchor(editAnchor(EDs0, rhLine, '  const registryHeld = () => false; // the release: no hold to ask', 'src/server/engine-distribution.js'),
     'const t = l.isTrusted(sid); return t == null ? null : !!t;', 'return !!l.isTrusted(sid);', 'src/server/engine-distribution.js'); // stale-pins: kept (the RED's plant: the release's text)
-  const BEsRel = editAnchor(fs.readFileSync(path.join(REPO, 'src/server/browser-engines.js'), 'utf8'), '    if (!pv) return heldOf(id) || BE.missingOf({ id });\n    const src = await sourceOf(id);',
+  const BEsRel = editAnchor(fs.readFileSync(path.join(REPO, 'src/server/browser-engines.js'), 'utf8'), '    if (!pv) return heldOf(id) || notHereOf(id);\n    const src = await sourceOf(id);',
     '    if (!pv) return BE.missingOf({ id });\n    const src = await sourceOf(id);', 'src/server/browser-engines.js'); // stale-pins: kept (the RED's plant: the release's text)
   const gx = await engineScene(MCe.load('src/server/engine-distribution.js', EDsRel, 'release-trust'), MCe.load('src/server/browser-engines.js', BEsRel, 'release-missing'));
   console.log(`    facts (engines, red): ${JSON.stringify(gx)}`);

@@ -3093,7 +3093,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
    * made 0700 under ~/.agent-browser/ (the CLI's own root, so `agent-browser
    * profiles` lists it too); an adopted directory keeps its path.
    */
-  function createProfile(input = {}, { owner = null, dir = null, legacy = false, createdBy = null, use = null, knownKeys = null, by = 'user', builds = null, engine = null, id: mintedId = null, clonedFrom = null, signinOffSince = null, follows = false, languageTold = false, environment = null } = {}) {
+  function createProfile(input = {}, { owner = null, dir = null, legacy = false, createdBy = null, use = null, knownKeys = null, by = 'user', builds = null, engine = null, id: mintedId = null, clonedFrom = null, signinOffSince = null, follows = false, languageTold = false, environment = null, engineFrom = null } = {}) {
     refuseIfHeld('creating a profile');   // the B-f276 remainder: refused by name while the registry is held (nothing minted, nothing written)
     ensureLoaded();
     const v = B.validateProfileInput(input, { existing: named(), control, mediation: mediationOn() });
@@ -3122,6 +3122,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     if (!dir && d) { try { fs.mkdirSync(d, { recursive: true, mode: 0o700 }); } catch (e) { throw namedError('dir_unwritable', `cannot create the profile directory ${d}: ${e.message}`); } }
     const { ownsDir, ...fields } = v.value;
     const rec = B.newProfileRecord({ id, ...fields, dir: d, owner, legacy, now: now(), createdBy, followsServer: !legacy && (dir == null || follows === true) && leavesHere({ provider: v.value.provider, host: v.value.host }) });   // row B-1c15: (asked with its proxy at each start: one that gets a proxy goes by that). A folder with logins of its own is no new profile: a copy goes on as its source, one that is taken in as the conversation's browser it was (adoptDirectory); one that nobody knows is told nothing
+    if (engineFrom) ownEngineOnto(rec, engineFrom, engineFrom.owner.id);   // row B-e523 (主开发 r18977): the folder of a conversation's own browser goes on with the engine that wrote it
     if (languageTold === true) rec.languageTold = true; if (environment) rec.environment = environment;   // …a browser that was told a language may go on with it: this machine's own is said then
     rec.agentUsedAt = Number(rec.createdAt) || now();   // 主开发 r15012: a profile CREATED here is stamped by its creation (E's clock never starts unknown for it)
     if (typeof signinOffSince === 'string' && signinOffSince) rec.signinOffSince = signinOffSince;   // r13425 (2): a copy's stamp, in the same write as its record
@@ -3555,6 +3556,8 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     // BY THE REGISTRY's NAME — nothing started, never Chrome in its place, NO mark and NO For-you item of a missing build (the family's
     // one notice says the hold); started again by the person once the list reads (nothing about the profile changed)
     if (engine && engine.code === 'plugin_registry_unread') throw namedError(engine.code, `"${p.label}" does not start now — it runs ${engLabel}, and VibeSpace cannot tell yet whether that plugin is on and trusted (${engine.error}); it never starts Chrome in its place — start it again once the plugin list reads`, { engine: c.id });
+    // …nor of an engine whose plugin starts again just now (row B-e523): no mark, no For-you item, and a conversation's move to it stands
+    if (engine && engine.code === ENG.RESTARTS) throw namedError(engine.code, `"${p.label}" does not start now — ${engine.error}`, { engine: c.id });
     // lane engine-distribution: the kernel's version MEASURED once before its first launch (cached per receipt — 5 s at most);
     // a kernel not there yet is downloaded on this FIRST USE (in the background — the launch is refused by name meanwhile)
     const d = p.host ? null : eds();
@@ -3598,7 +3601,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     const CANON = { zone: ENV.canonicalZone, tag: ENV.canonicalTag }, tookOther = (x) => !!x.launch.applied && ENG.echoMismatch(envR.told, x.launch.applied, CANON).length > 0;
     if (ENV.fromServer(p, envR).length && (!lo.ok || tookOther(lo))) { log.log?.(`[browser] ${p.id}: its engine did not take this server's own exit; it is asked to start without it`); envR = ENV.resolveEnvironment(byDefault ? null : p.environment); lo = await options(); }   // row B-1c15: (what a person typed beside it stays, and is refused by its own name where it is not taken)
     // a refusal of the profile's ENVIRONMENT is no missing build (no mark, no For-you item of a build): said by its own name
-    if (!lo.ok) { if (isEph(p)) lo.error = ENG.ownRefusalText(lo.error); if (!['browser_engine_unanswered', 'browser_engine_location_unsupported', 'browser_engine_environment_refused'].includes(lo.code) && lo.echo !== 'malformed') noteBuildMissing(p, c, lo, engine); throw namedError(lo.code, lo.error, { engine: c.id, ...(lo.failed ? { failed: lo.failed } : {}) }); }
+    if (!lo.ok) { if (isEph(p) && lo.code !== ENG.RESTARTS) lo.error = ENG.ownRefusalText(lo.error); if (!['browser_engine_unanswered', 'browser_engine_location_unsupported', 'browser_engine_environment_refused', ENG.RESTARTS].includes(lo.code) && lo.echo !== 'malformed') noteBuildMissing(p, c, lo, engine); throw namedError(lo.code, lo.error, { engine: c.id, ...(lo.failed ? { failed: lo.failed } : {}) }); }
     // r991 MUST 1: «confirmed» means the echo EQUALS what was told — each of the three, the location as its word. A difference refuses
     // the start by name HERE, before the wrapper and the exit are built (nothing has started: the reply only names the program), naming
     // the setting by its word (never a place); no build is marked missing for it
@@ -3778,7 +3781,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     { const o = folderOwner(dir); if (o === 'another' || o === 'unreadable') return { profile: null, created: false, why: o === 'another' ? `${dir} is a browser profile of another VibeSpace, which uses this computer as a paired machine` : `${dir} says whose browser profile it is, and that could not be read` }; }
     // row B-1c15: a conversation's own browser had this folder (its agent takes in the one it keeps): the record of that browser is no profile, one is made here, and it goes on as that browser did. A folder that no record names is told nothing
     const was = legacy ? null : reg.profiles.find((x) => isEph(x) && here(x));
-    const p = createProfile({ label }, { owner, dir, legacy, createdBy, ...(was ? handedOn(was) : {}) });
+    const p = createProfile({ label }, { owner, dir, legacy, createdBy, ...(was ? { ...handedOn(was), engineFrom: was } : {}) });
     return { profile: p, created: true };
   }
   // ── lane browser-profile-clone (B-9669, the owner 2026-10-08): NEW PROFILE… COPIED FROM a named profile on the same machine.

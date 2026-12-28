@@ -426,6 +426,10 @@ function engineAnswerVerdict(verb, reply, { id = '', label = '', settings = null
 /** The refusal of an ask the plugin never answered (the loader's IPC cap) / of an engine that is not in the table. */
 function unansweredOf({ id = '', label = '', ms = null } = {}) { return { ok: false, code: 'browser_engine_unanswered', error: `${engineWords({ id, label })} did not answer${ms ? ' within ' + Math.round(ms / 1000) + ' s' : ''} — its plugin is running but busy or stuck; restart it in ⚙ → Plugins` }; }
 function missingOf({ id = '', machine = 'this computer' } = {}) { return { ok: false, code: 'browser_engine_missing', error: `the browser engine plugin "${clip(id, 80)}" is not installed, enabled, trusted and running on ${machine} — open ⚙ → Plugins and enable it with "Enable (trusted)", or ${ANOTHER_BUILD}` }; }
+/** Row B-e523 (主开发 r18977): …and of one whose plugin is on and comes again by itself in a moment (src/server/plugin-loader.js comesBack: an update ends its program for some seconds). No fault of the engine's: nothing is marked
+ *  missing, and a conversation that was just moved to it is not put back (its code is none of ENGINE_CODES: src/browser-builds.js ownStartFailed) */
+const RESTARTS = 'engine_plugin_restarting';
+function restartsOf({ id = '' } = {}) { return { ok: false, code: RESTARTS, error: `the browser engine plugin "${clip(id, 80)}" is starting again just now (it was updated, or its program ended) — try again in some seconds` }; }
 /** Row B-e523: the way out these refusals name is a NAMED profile's (Change build…). A conversation's own browser has none; what it has is one press on its row in the
  *  Agent browser panel. `ownRefusalText`: the same refusal, with the door that is there. */
 const ANOTHER_BUILD = 'choose another build (Change build…)', OWN_WAY = 'the person moves this conversation\'s browser to Chrome: «Use Chrome…» on its row in the Agent browser panel';
@@ -446,7 +450,7 @@ function engineChoiceVerdict({ choice = null, engine = null, machine = 'this com
   const id = choice && typeof choice.id === 'string' ? choice.id : '';
   if (!engine || typeof engine !== 'object') return missingOf({ id, machine });
   // B-f276 (主开发 r3305 (a)): the plugin registry HELD is no engine's fault — refused by the registry's own code, never «another protocol»
-  if (engine.code) return { ok: false, code: ENGINE_CODES.includes(engine.code) || engine.code === 'plugin_registry_unread' ? engine.code : 'browser_engine_protocol', error: String(engine.error || engine.code), ...(isObj(engine.failed) ? { failed: engine.failed } : {}) }; // B-a470: the plugin's own error rides the refusal
+  if (engine.code) return { ok: false, code: ENGINE_CODES.includes(engine.code) || engine.code === 'plugin_registry_unread' || engine.code === RESTARTS ? engine.code : 'browser_engine_protocol', error: String(engine.error || engine.code), ...(isObj(engine.failed) ? { failed: engine.failed } : {}) }; // B-a470: the plugin's own error rides the refusal
   const who = engineWords({ id, label: engine.label });
   // lane engine-spi-egress L1b: the OWNER's program, judged by the core (the fact carries the verdict) — said by its own words
   if (engine.source === 'user' && isObj(engine.userBinary)) return { ok: false, code: ENGINE_CODES.includes(engine.userBinary.code) ? engine.userBinary.code : 'browser_engine_not_executable', error: String(engine.userBinary.error || engine.userBinary.code) };
@@ -551,7 +555,7 @@ module.exports = { placeIsolatedVerdict, ENGINE_CODES, PROTOCOL, ENGINE_ENV_KEYS
   ENVIRONMENT_WORD, APPLIED_ECHO, APPLIED_LOCATIONS, statesEnvironment, appliedEchoOf, echoMismatch,   // B-9584 U2a
   VAULT_FOCUS_PIN_WORD, VAULT_FOCUS_PIN_COMMAND, VAULT_FOCUS_PIN_CODES, VAULT_FOCUS_PIN_RELEASE_CODES, VAULT_FOCUS_PIN_TTL_MAX, PROBE_CAPABILITIES, vaultFocusPinAnswer, vaultFocusPinReleaseAnswer,   // the vault's focus pin (主开发 r7052 / r7070)
   TAB_WATCH_WORD, TAB_WATCH_COMMAND, TAB_WATCH_CODES, TAB_WATCH_LIMIT, PROBE_FLAGS, statesTabWatch, tabWatchAnswer,   // 主开发 r4689 / r4691: a watched tab draws while not in front
-  platformOf, engineWords, engineAnswerVerdict, kernelLiveVerdict, KERNEL_FEATURES, unansweredOf, missingOf, ownRefusalText, ownRowDoor, majorOfVersion, engineChoiceVerdict, engineArgs, engineLaunchEnv, engineWrapperText, choiceOfDefault, isDefaultEngineValue, defaultEngineOf,
+  platformOf, engineWords, engineAnswerVerdict, kernelLiveVerdict, KERNEL_FEATURES, unansweredOf, missingOf, RESTARTS, restartsOf, ownRefusalText, ownRowDoor, majorOfVersion, engineChoiceVerdict, engineArgs, engineLaunchEnv, engineWrapperText, choiceOfDefault, isDefaultEngineValue, defaultEngineOf,
   egressRowOf, egressRowPath, egressArgs, PROXY_ARG_RE, withoutProxyArgs, PROXY_UDP_ARG, PROXY_UDP_RE,
   BINARY_ROW_KEY, binaryRowOf, binaryRowPath, ENGINE_OWNER_ROW_RE, engineSourceOf, programMagicOk, userBinaryVerdict, // lane engine-spi-egress L1b
   LAUNCHER_SWITCHES, LAUNCHER_ARG_RE, launcherArgsOf, // lane engine-spi-egress L1b r3

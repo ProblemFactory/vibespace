@@ -713,7 +713,7 @@ function create(ctx, slot) {
     for (const value of !Number.isInteger(wrote) ? others.filter((x) => x === want) : engines[0].major !== wrote ? others : []) {   // (nobody knows what wrote there: the default alone, whether it can run)
       const id = ENG.choiceOfDefault(value).id, asked = await engineSoon(id), v = BB.browserChoiceVerdict({ choice: { kind: 'plugin', id }, provider: p.provider, by: 'user', engine: asked, label: p.label });
       if (!standsStill(p) || !p.engineUnsure) return;
-      if (!v.ok && value === want) throw refusedOwn(v.code, v.code === 'plugin_registry_unread' ? v.error : ENG.ownRefusalText(v.error));   // (which plugins are on is not known just now: its row has no button for that)
+      if (!v.ok && value === want) throw refusedOwn(v.code, ['plugin_registry_unread', ENG.RESTARTS].includes(v.code) ? v.error : ENG.ownRefusalText(v.error));   // (which plugins are on is not known just now: its row has no button for that)
       engines.push({ value, major: v.ok && Number.isInteger(v.major) ? v.major : null });   // (one that cannot be asked just now, or whose program is on its way here, is not known to be older)
       if (v.ok && Number.isInteger(wrote) && v.major === wrote) break;
     }
