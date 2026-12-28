@@ -517,6 +517,8 @@ function personText(t, sent = false) {
   if (/^Caveat: /.test(s)) return null;
   return s;
 }
+/** row B-449d: how the opening of a Codex conversation ended, by the wrapper's own record (data/bin/codex-chat-wrapper.js): for whoever reads it in the person's CLI, which says no more of it */
+const LOAD_ENDS = Object.freeze({ 'open-elsewhere': 'another program has it open; end that one, or go on there', cancelled: 'it was cancelled while it loaded', 'too-large': 'its history is too large to load', exit: 'Codex ended while it loaded' });
 function recordLines(rec) { return rawRecordLines(rec).map((l) => ({ ...l, text: clean(l.text, { keep: '\n\t' }) })); }
 function rawRecordLines(rec) {
   if (!rec || typeof rec !== 'object') return [];
@@ -565,6 +567,7 @@ function rawRecordLines(rec) {
     if (p.type === 'exec_command_begin') return [{ who: 'tool', text: `shell: ${oneLine(Array.isArray(p.command) ? p.command.join(' ') : p.command, 140)}` }];
     if (p.type === 'task_complete' || p.type === 'turn_aborted') return [{ who: 'turn', text: p.type === 'task_complete' ? 'turn ended' : 'turn ended (stopped)' }];
     if (p.type === 'task_failed') return [{ who: 'turn', text: `turn ended (${oneLine(p.message || p.error || 'failed', 120)})` }];
+    if (p.type === '_resume_loading' && p.state === 'ended' && Object.hasOwn(LOAD_ENDS, p.why)) return [{ who: 'turn', text: `the conversation was not opened (${LOAD_ENDS[p.why]})` }];   // row B-449d: no failed turn stands beside such an end ('refused' has one, with its words)
     return [];
   }
   return [];

@@ -5003,6 +5003,7 @@ export default {
   "“{name}” is open in the terminal “{window}”. To open it here, that terminal is terminated, and what its program is doing now ends.": "“{name}”已经在终端“{window}”里打开着。要在这里打开它，会先终止那个终端，它的程序正在做的事也会结束。",
   "“{name}” is open in the chat “{window}”, and two programs must not write one conversation. Go to that chat, or make a copy (Fork…).": "“{name}”已经在聊天“{window}”里打开着，同一个对话不能由两个程序同时写。请到那个聊天里继续，或者复制一份（分叉…）。",
   "it is open in another chat": "它在另一个聊天里打开着",
+  "Before that, VibeSpace ended {n} other process(es) on {host} that were still writing this conversation.": "在此之前，VibeSpace 已结束 {host} 上仍在写入这段对话的 {n} 个其他进程。",
   "The terminal “{window}” may still run this conversation; VibeSpace cannot tell. To open it here, that terminal is terminated, and what its program is doing now ends.": "终端“{window}”可能还在运行这个会话，VibeSpace 无法确认。要在这里打开它，会先终止那个终端，它的程序正在做的事也会结束。",
   "Checking which conversation this terminal runs now…": "正在确认这个终端现在运行的是哪个会话…",
   "This terminal now runs “{name}”, not the conversation it was opened for. Groups, messages and VibeSpace's tools are off here. “{name}” is open in “{window}”: go on there.": "这个终端现在运行的是“{name}”，不是打开它时的那个会话。这里不能使用任务组、消息和 VibeSpace 的工具。“{name}”已经在“{window}”里打开，请到那里继续。",

@@ -13,7 +13,9 @@
  *   other · failed    something else stands there (a link of somebody's, a file) · the shared folder, or the link, could not be made
  * NEVER UNDER A RUNNING PROGRAM: Codex opens and deletes its locks by their path. With the link laid under it, its own would lie where nobody looks, and at a let go it would delete, through the link, a file of the same name in the shared folder: another program's.
  * One that has begun and holds none yet takes its first through the link: it opens each by the path.
- * WHO HOLDS: the open files of this user's programs, whichever they are, 400 at a time (nobody's command line is read for it: that waits for as long as a program is held up in its own memory); a Codex (src/cli-identity.js) whose files cannot be read: nobody can tell. Without a process file system `lsof` says it; with neither, nobody can. A home on a drive that
+ * WHO HOLDS, THE CHEAP QUESTION FIRST: Codex's lock file is there for as long as the conversation is held (measured), so a folder with no `*.lock` in it is nobody's, and so is one that was set aside with none in it. That is the ordinary home, and it costs nothing. Only where one lies there, held or
+ * left behind by a program that crashed, are the open files looked through: some three seconds a look on a computer with thousands of programs, and two looks in one run, so the whole run may take BOUND_MS. A run that is cut leaves a state that the next one ends. (What a crash left goes anyway, as the
+ * next Codex in that home takes its first lock.) Those are the open files of this user's programs, whichever they are, 400 at a time (nobody's command line is read for it: that waits for as long as a program is held up in its own memory); a Codex (src/cli-identity.js) whose files cannot be read: nobody can tell. Without a process file system `lsof` says it; with neither, nobody can. A home on a drive that
  * several computers use: each sees its own programs alone. ONE AT A TIME A HOME, whoever asks (two starts, two ships, a pool's name and its account's): `.thread-writer-locks.turn`, a folder that is made; one older than two minutes was left by a run that was cut, and so was a folder set
  * aside with no link in its place: the next one ends what it began, by the same question.
  * The program begins over a link whose folder is there and empty (measured); over a link to nothing it could not make it, so the shared folder is made first, each time. Every `(pattern)` below has both its brackets: an older bash, a Mac's `sh`, reads no other kind inside `$( )`.
@@ -27,8 +29,11 @@ function lockHomeFns() {
   return `unset CDPATH
 ${cliIdentityShellFns()}
 vs_lock_open() { case "$(ls -l "$@" 2>/dev/null)" in (*" -> $vs_lf/"*) return 0;; esac; return 1; }
+vs_lock_any() { for vs_lp in "$1"/?*.lock; do if [ -e "$vs_lp" ]; then return 0; fi; done; return 1; }
 vs_lock_free() {
-  vs_lf=$(cd "$1" 2>/dev/null && pwd -P) || return 2
+  vs_lf=$(cd "$1" 2>/dev/null && pwd -P) && [ -r "$1" ] || return 2
+  vs_lock_any "$1" || return 0
+  [ -z "$VS_LOCK_NO_LOOK" ] || return 2
   if [ -d /proc/self/fd ]; then
     set --
     for vs_lp in /proc/[0-9]*; do
@@ -87,7 +92,10 @@ const lockHomeScript = (home, shared, shq) => `${lockHomeFns()}\nvs_lock_home ${
 /** what it said → a word of the list, or 'unread': it did not run to its end */
 const wordOf = (out) => { const m = /^LOCKS:(\w+)$/m.exec(String(out || '')); return m && WORDS.includes(m[1]) ? m[1] : 'unread'; };
 
-const BOUND_MS = 5000;   // a start waits no longer for it: what is not done now is asked at the next one
+const BOUND_MS = 15000;   // a start waits no longer for it: what is not done now is asked at the next one. It holds both looks of a home in which a lock file lies; without one there is none, and it is over at once
+const THERE_S = 10;       // …and within the ship of an account's home to another machine, which has 20 s for all it does: a bound of its own, so that it never ends the ship. A machine that has no `timeout` is asked the cheap question alone
+/** the same text as a step of that ship, behind all else (`$vs_rc` is the ship's own end, and stays it) → the pieces of its line. An empty line comes first: what the login shell there printed before may have no end of its own. `quote`: the one that quotes a script for that line · `dir`: that home there, for a shell */
+const stepThere = (text, quote, dir) => ['vs_rc=$?', `vs_rt=${quote(text)}`, 'echo', `if command -v timeout >/dev/null 2>&1; then timeout ${THERE_S} sh -c "$vs_rt" sh ${dir}; else VS_LOCK_NO_LOOK=1 sh -c "$vs_rt" sh ${dir}; fi`, 'exit $vs_rc'];
 const looks = new Map(), said = new Map();
 const tell = (at, id, word, log) => { if (said.get(at) === word) return word; said.set(at, word); if (SAYS[word]) { try { log(`[codex-locks] ${id}: ${SAYS[word]}`); } catch { } } return word; };
 /** …of a home on another machine, by what its ship printed (src/spawn/ssh.js) → the word */
@@ -112,4 +120,4 @@ function runSh(text, timeout) {
   return new Promise((res, rej) => { require('child_process').execFile('sh', ['-c', text], { timeout, encoding: 'utf8', env: require('./agent-env.js').serviceEnv(process.env) }, (e, out) => (e ? rej(e) : res(out))); });
 }
 
-module.exports = { LOCKS, WORDS, lockHomeFns, lockHomeScript, wordOf, shareLocks, heardThere };
+module.exports = { LOCKS, WORDS, BOUND_MS, lockHomeFns, lockHomeScript, stepThere, wordOf, shareLocks, heardThere };

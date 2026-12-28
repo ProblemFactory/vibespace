@@ -5003,6 +5003,7 @@ export default {
   "“{name}” is open in the terminal “{window}”. To open it here, that terminal is terminated, and what its program is doing now ends.": "「{name}」はターミナル「{window}」で開かれています。ここで開くには、そのターミナルを終了します。プログラムが行っている処理も終わります。",
   "“{name}” is open in the chat “{window}”, and two programs must not write one conversation. Go to that chat, or make a copy (Fork…).": "「{name}」はチャット「{window}」で開かれています。1 つの会話に 2 つのプログラムが同時に書き込むことはできません。そのチャットに移動するか、コピーを作成してください（フォーク…）。",
   "it is open in another chat": "別のチャットで開かれています",
+  "Before that, VibeSpace ended {n} other process(es) on {host} that were still writing this conversation.": "その前に、VibeSpace は {host} でこの会話に書き込んでいた他のプロセス {n} 個を終了しました。",
   "The terminal “{window}” may still run this conversation; VibeSpace cannot tell. To open it here, that terminal is terminated, and what its program is doing now ends.": "ターミナル「{window}」がまだこの会話を実行している可能性があり、VibeSpace では確認できません。ここで開くには、そのターミナルを終了します。プログラムが行っている処理も終わります。",
   "Checking which conversation this terminal runs now…": "このターミナルがいま実行している会話を確認しています…",
   "This terminal now runs “{name}”, not the conversation it was opened for. Groups, messages and VibeSpace's tools are off here. “{name}” is open in “{window}”: go on there.": "このターミナルがいま実行しているのは「{name}」で、開いたときの会話ではありません。ここではタスクグループ、メッセージ、VibeSpace のツールを使えません。「{name}」は「{window}」で開いています。そちらで続けてください。",

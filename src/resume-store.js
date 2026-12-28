@@ -47,11 +47,11 @@ function writerSweepOpts(backend, activeSessions, hostId, { ends = null } = {}) 
 }
 
 /** A START OF A CONVERSATION THAT A LIVING WINDOW OF OURS HOLDS OPEN (row B-449d) → the refusal by that window's name, or null: nobody holds it. `r` = the sweep's answer (`held`), `windowOf` = writerSweepOpts' own, `data` = the start's frame, `machine` = its name.
- *  One rule for this computer, a paired machine and one over ssh. A window that ended in this very moment has no name any more: its program is said by its number, as any other that could not be proven gone */
-function heldRefusal(r, windowOf, data, machine) {
+ *  One rule for this computer, a paired machine and one over ssh. A window that ended in this very moment has no name any more: its program is said by its number, as any other that could not be proven gone, and to an automation (`asker`: whose start it is) in its own words: a wake then waits, as beside any program that still runs there */
+function heldRefusal(r, windowOf, data, machine, asker = null) {
   const x = ((r && r.held) || [])[0]; if (!x) return null;
   const win = typeof windowOf === 'function' ? windowOf(x.sid) : null;
-  return win ? require('./window-standing.js').heldInWindow({ id: data.resumeId, name: data.sessionName, win }) : require('./writer-sweep.js').sweepBlock({ unproven: [x.pid] }, machine);
+  return win ? require('./window-standing.js').heldInWindow({ id: data.resumeId, name: data.sessionName, win }) : require('./resume-line.js').strangerRefusal(asker, require('./writer-sweep.js').sweepBlock({ unproven: [x.pid] }, machine), r);
 }
 
 /** → env entries for a resume of `resumeId` ({} when the harness declares no chain). */

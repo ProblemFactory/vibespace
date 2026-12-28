@@ -1701,7 +1701,7 @@ const OPEN_ASKS = 6, OPEN_AGAIN_MS = 500;
 function askedAgain(asked, params, left = OPEN_ASKS) {
   return asked.catch(async (e) => {
     if (!heldElsewhere(e) || left <= 0) throw e;
-    await new Promise((r) => setTimeout(r, OPEN_AGAIN_MS)); if (resumeLoad.done) throw e;   // (a person cancelled it meanwhile)
+    await new Promise((r) => setTimeout(r, OPEN_AGAIN_MS)); if (resumeLoad.done) throw e;   // (it is over meanwhile: its app-server went)
     const again = request('thread/resume', params, null, (e2, has) => { if (!e2) threadTaken(params, has); }); resumeLoad.askId = again.askId;
     return askedAgain(again, params, left - 1);
   });

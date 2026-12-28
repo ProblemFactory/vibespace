@@ -42,7 +42,7 @@ export const ROWS = Object.freeze([
   ['src/app-serve.js', 'cmd', 'press', 1, 'the launcher opened, an app planned / installed / removed'],
   ['src/claude-oat-probe.js', "'setpriv'", 'not-hub', 1, 'the self-measure\'s forked child'],
   ['src/claude-oat-trampoline.js', 'bin', 'not-hub', 1, 'the trampoline strace starts inside the self-measure\'s child'],
-  ['src/codex-lock-home.js', "'sh'", 'start', 1, 'a conversation\'s start in a Codex account\'s home, or a model provider\'s (row B-449d): one at a time a home, 5 s at the most'],
+  ['src/codex-lock-home.js', "'sh'", 'start', 1, 'a conversation\'s start in a Codex account\'s home, or a model provider\'s (row B-449d): one at a time a home, 15 s at the most, and only where a lock file lies in it'],
   ['src/cli-identity.js', "'pgrep'", 'press', 1, 'Terminate / a conversation\'s end, on a hub without /proc'],
   ['src/codex-reset-helper.js', 'cmd', 'press', 1, 'a person\'s reset-credit press'],
   ['src/codex-thread-read.js', 'cmd', 'press', 1, 'opening a local codex conversation whose rollout file is missing'],

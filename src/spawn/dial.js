@@ -211,7 +211,7 @@ function dialLadder(c) {
                     if (r.swept.length) session._resumeSwept = { host: h.name, pids: r.swept };
                     sweepRefused = sweepBlock(r, h.name);
                     sweepRefused = strangerRefusal(ws, sweepRefused, r);
-                    sweepRefused = heldRefusal(r, sweepOpts(h.id).windowOf, data, h.name) || sweepRefused;   // row B-449d: a living window's program there holds it open
+                    sweepRefused = heldRefusal(r, sweepOpts(h.id).windowOf, data, h.name, ws) || sweepRefused;   // row B-449d: a living window's program there holds it open
                     // 主开发 r7941 (4): ADMITTED — a kept may-run record of this conversation goes now (never past an admitted Resume)
                     if (!sweepRefused) require('../server/boot-restore.js').dropMayRunNow((session && session.backend) || 'claude', data.resumeId, data._typedHere).catch(() => { });
                     hosts.invalidateDiscovery(h.id);
@@ -223,7 +223,7 @@ function dialLadder(c) {
                       warnStart(session, sweepUnrun(h, e));
                     }
                   }
-                  if (sweepRefused) { console.warn(`[dial] resume of ${data.resumeId} refused: ${sweepRefused.unnamed || sweepRefused.message}`); ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, sessionId: id, ...sweepRefused })); return null; }
+                  if (sweepRefused) { console.warn(`[dial] resume of ${data.resumeId} refused: ${sweepRefused.unnamed || sweepRefused.message}`); ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, sessionId: id, ...sweepRefused, swept: session._resumeSwept || undefined })); return null; }
                 }
                 return true;
               };

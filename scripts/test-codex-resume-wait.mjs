@@ -88,7 +88,7 @@ process.stdin.on('data', (d) => {
         continue;
       }
       if (mode === 'refuse' && !(E.CX_REFUSE_TIMES && (globalThis.refusedSoFar = (globalThis.refusedSoFar || 0) + 1) > Number(E.CX_REFUSE_TIMES))) { setTimeout(() => send({ id: m.id, error: { code: -32600, message: process.env.CX_REFUSE_AS ? process.env.CX_REFUSE_AS.replace('<id>', m.params.threadId) : 'no rollout found for thread id ' + m.params.threadId } }), hold); continue; }
-      if (mode === 'exit') { setTimeout(() => process.exit(3), hold); continue; }
+      if (mode === 'exit' || (mode === 'refuse' && E.CX_THEN === 'exit')) { setTimeout(() => process.exit(3), hold); continue; }
       if (mode === 'big' || mode === 'toolarge') {
         const pad = 'x'.repeat(Number(E.CX_BIG_BYTES) || 1024);
         setTimeout(() => process.stdout.write(JSON.stringify({ id: m.id, result: { thread: { id: m.params.threadId, turns: [{ pad }] } } }) + '\\n'), hold);
@@ -168,6 +168,7 @@ const historyFile = path.join(TMP, 'rollout-2026-12-12T10-00-00-th-old.jsonl');
 fs.writeFileSync(historyFile, 'y'.repeat(123457));
 const markOf = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return null; } };   // the stand-in's end mark, or null
 // r13153's RED: a copy of the wrapper whose boot catch exits WITHOUT its end road (the local app-server left behind it)
+const ASKED_ONCE = MK.write('data/bin/codex-chat-wrapper.js', anchored(WSRC, '(isFork ? asked : askedAgain(asked, params))', 'asked', 'asked once'), 'asked-once'), FORK_AGAIN = MK.write('data/bin/codex-chat-wrapper.js', anchored(WSRC, '(isFork ? asked : askedAgain(asked, params))', 'askedAgain(asked, params)', 'a fork like a resume'), 'fork-again');
 const NOT_TOLD_APART = MK.write('data/bin/codex-chat-wrapper.js', anchored(WSRC, 'const open = heldElsewhere(e);', 'const open = false;', 'one refusal like any other'), 'not-told-apart');
 const NO_END_ROAD = MK.write('data/bin/codex-chat-wrapper.js', anchored(WSRC, '  endChildThen(() => process.exit(1));\n', '  process.exit(1);\n', 'the boot catch without its end road'), 'no-end-road');
 // …and one that tells this window's own permission once the resume landed, whosever run it is (B-a69b)
@@ -282,8 +283,14 @@ const legs = await Promise.all([
     if (which === 'ending') await r.waitFor(() => r.loads().some((l) => l.state === 'loaded' || l.state === 'ended'), 12000);
     const exit = which === 'ending' ? null : await Promise.race([r.exit, sleep(12000).then(() => null)]), out = { loads: r.loads(), failed: r.failed(), exit, ended: markOf(term) }; r.stop(); return out;
   })()),
+  // …and what happens in the three seconds in which it is asked again: a message is typed; the app-server goes at the second ask; the window is closed; and a fork, which is asked once. Then the two copies: asked once, and a fork asked again
+  ...[['typed'], ['server-goes', { CX_REFUSE_TIMES: '1', CX_THEN: 'exit' }], ['closed'], ['fork', { CODEX_WEBUI_FORK: '1' }], ['once', { CX_REFUSE_TIMES: '2' }, ASKED_ONCE], ['fork', { CODEX_WEBUI_FORK: '1' }, FORK_AGAIN]].map(([what, more = {}, wrapper = null]) => (async () => {
+    const r = runWrapper({ ...(wrapper ? { wrapper } : {}), env: { CX_RESUME: 'refuse', CX_REFUSE_AS: 'thread <id> already has an active writer', CX_HOLD_MS: '50', ...more } }), asks = (m) => r.rpc().filter((x) => x.method === m).length;
+    if (what === 'typed' || what === 'closed') { await r.waitFor(() => asks('thread/resume') >= 2, 8000); if (what === 'typed') r.send({ type: 'chat-input', text: 'one', msgId: 'm-o1' }); else r.w.kill('SIGTERM'); }
+    const exit = await Promise.race([r.exit, sleep(12000).then(() => null)]), ends = r.loads().filter((l) => l.state === 'ended'); r.stop(); return { ends: ends.map((l) => `${l.why} ${l.unsent || 0}`), landed: r.loads().some((l) => l.state === 'loaded'), failed: r.failed().length, exit: !!exit, resumes: asks('thread/resume'), forks: asks('thread/fork') };
+  })()),
 ]);
-const [late, startCtl, heldStop, sizeHeld, exited, tooLarge, refused, afterReady, exclOn, exclListed, exclOld, exclNone, v0999, v0200, v100, vTwo, vGarbage, vTagged, vTaggedThenLater, forked, termRung, noEndRoad, asRuns, asRunsSet, asOurs, asRunsRed, asRunsOurs, openThere, openRed, openEnding] = legs;
+const [late, startCtl, heldStop, sizeHeld, exited, tooLarge, refused, afterReady, exclOn, exclListed, exclOld, exclNone, v0999, v0200, v100, vTwo, vGarbage, vTagged, vTaggedThenLater, forked, termRung, noEndRoad, asRuns, asRunsSet, asOurs, asRunsRed, asRunsOurs, openThere, openRed, openEnding, openTyped, openGoes, openClosed, openFork, openOnce, forkAgain] = legs;
 {
   const loading = late.loads.find((l) => l.state === 'loading'), landed = late.loads.find((l) => l.state === 'loaded');
   // a value of ours in a request: what the run would be made to run with from then on
@@ -333,6 +340,10 @@ const [late, startCtl, heldStop, sizeHeld, exited, tooLarge, refused, afterReady
     ok(lastOf(openThere) === 'open-elsewhere' && openThere.failed.length === 0 && !!openThere.exit && openThere.exit.code === 1 && openThere.ended !== null && lastOf(openRed) === 'refused' && openRed.failed.length === 1 && /already has an active writer/.test(openRed.failed[0]),
       '⑤ REFUSED BECAUSE THE CONVERSATION IS OPEN IN ANOTHER PROGRAM: the end says so by a word of its own, and Codex\'s own words reach nobody (RED, not told apart: the person reads «already has an active writer»)', { openThere, openRed }); }
   ok((openEnding.loads[openEnding.loads.length - 1] || {}).state === 'loaded' && openEnding.failed.length === 0, '⑤ …and where the one that has it open is just ending (refused twice, half a second apart): asked again, and it loads; nobody reads of another program', openEnding);
+  ok(openOnce.ends.join() === 'open-elsewhere 0' && !openOnce.landed && openOnce.resumes === 1, '⑤ RED (a copy that asks once): that one is told as open elsewhere, though its program was gone half a second later', openOnce);
+  ok(openTyped.ends.join() === 'open-elsewhere 1' && openTyped.failed === 0 && openTyped.exit && openTyped.resumes === 7, '⑤ …a message typed while it is asked again (six times more): counted in the one word of its end, so the page gives it back once', openTyped);
+  ok(openGoes.ends.join() === 'exit 0' && openGoes.failed === 0 && openGoes.exit && openGoes.resumes === 2 && openClosed.failed === 0 && openClosed.exit && openClosed.resumes < 7, '⑤ …Codex goes in that time: one word for the end, no failure beside it, and it is asked no more; the window is closed: the wrapper ends at once', { openGoes, openClosed });
+  ok(openFork.ends.join() === 'open-elsewhere 0' && openFork.forks === 1 && openFork.resumes === 0 && forkAgain.resumes > 0, '⑤ …a fork is asked once (RED, a copy: asked again as a resume, and the window would hold the conversation it was to copy)', { openFork, forkAgain });
   { const last = refused.loads[refused.loads.length - 1] || {};
     ok(last.state === 'ended' && last.why === 'refused' && !!refused.metaAfter && !('resumeLoading' in refused.metaAfter),
       '⑤ r13238 (4): A REFUSED RESUME — the load\'s end is said by its cause before the rethrow (the stream\'s last word «ended, refused») and the wrapper\'s meta keeps no loading fact after it', { last, meta: refused.metaAfter && Object.keys(refused.metaAfter) }); }

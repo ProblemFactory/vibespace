@@ -444,7 +444,8 @@ export function installSessionLifecycle(App, ctx = {}) {
             : t('The folder is on {name}, which opens after the vault is unlocked \u2014 unlock it, then start again.', where);
         // a terminal takes no message from here: a resume that carries one says so, and the bar over its history shows the words (`unsent`); that window has no box to put them in
         const unsentWords = msg.code === 'held-running' && msg.heldIn === 'terminal' && createArgs.initialMessage ? t('This conversation still runs in a terminal on {machine}, and a terminal takes no message from here, so nothing was started and your message was not sent. If you end it and start again, the message is sent then.', { machine: i18nParams(msg.i18n).machine || t('another machine') }) : '';
-        const text = (msg.code === 'cli-missing' && cliMissingWords(msg).what) || folderWords || unsentWords || (msg.i18n && msg.i18n.key ? t(msg.i18n.key, i18nParams(msg.i18n)) : '') || (msg.message ? t(msg.message) : '') || t('Session create failed');   // B-a5a4 follow-up: a sentence with a name rides its key + params   // B-a5a4 r1: a server sentence in the reader's words (t() answers an unknown one as it is)
+        const sweptBefore = msg.swept?.pids?.length ? t('Before that, VibeSpace ended {n} other process(es) on {host} that were still writing this conversation.', { n: msg.swept.pids.length, host: t(msg.swept.host || 'this machine') }) : '';   // row B-449d: a press ends those first, and may be refused behind it: that is said too, where the refusal is
+        const why = (msg.code === 'cli-missing' && cliMissingWords(msg).what) || folderWords || unsentWords || (msg.i18n && msg.i18n.key ? t(msg.i18n.key, i18nParams(msg.i18n)) : '') || (msg.message ? t(msg.message) : '') || t('Session create failed'), text = sweptBefore ? `${why} ${sweptBefore}` : why;   // B-a5a4 follow-up: a sentence with a name rides its key + params   // B-a5a4 r1: a server sentence in the reader's words (t() answers an unknown one as it is)
         // Failed RESUME rescue (2.219.0, real window-loss class): resumeSession
         // CLOSES the old read-only window before creating, so a failed create
         // used to leave only a spec-less "Create failed" shell — which
@@ -649,13 +650,13 @@ export function installSessionLifecycle(App, ctx = {}) {
         // (`amongMany`: the bulk resume, resume-pacer.js — its closing line names the first of them and counts the rest) and for a resume nobody
         // pressed (`quiet`). A chat RESUME a person pressed has none of these — its window turns into the conversation's history — so each one
         // is said: the one replayed at the vault's unlock too, and the one a press JOINED while it was in flight
-        if (inTerminal) { }   // (its question is open)
+        if (inTerminal) { if (sweptBefore) showToast(sweptBefore, { duration: 12000 }); }   // (its question is open)
         else if (msg.code === 'tools-landing' || msg.code === 'tools-held' || msg.code === 'record-not-saved' || msg.code === 'accounts-wait' || msg.code === 'home-wait' || msg.code === 'held-running' || msg.code === 'may-run-elsewhere') {
           const now = Date.now(), at = (this._burstToastAt ??= {}), last = at[msg.code], pressed = (sessionMode === 'chat' || ledBack) && !!resumeId && !fork && (!!winInfo?._joinedByPress || !(quiet || amongMany));
           if (pressed || last === undefined || now - last > 30000) { at[msg.code] = now; showToast(text, { type: 'error' }); }
         }
         else if (heldDoor) { const k = held.hostId + ' ' + held.accountId, now = Date.now(), at = (this._heldToastAt ||= {}); if (!at[k] || now - at[k] > 30000) { at[k] = now; showToast(text, { type: 'error', duration: 12000, action: heldDoor }); } }   // …and ONE toast for a burst of them (a resume-all), as above
-        else if (msg.code === 'resume-in-chat' && msg.inId) this._sayHeldInChat(msg, text);   // row B-449d: a chat holds it open: said with the way there
+        else if (msg.code === 'resume-in-chat' && msg.inId) { if (!amongMany || winInfo?._joinedByPress) this._sayHeldInChat(msg, text); }   // row B-449d: a chat holds it open: said with the way there. Of many resumed at once the pacer's own line says it (resume-pacer.js)
         else if (msg.code === 'cli-missing') { try { openCliMissingDialog(this, msg); } catch { showToast(text, { type: 'error' }); } }
         // B-ce65 (its read, 4): a refusal names its DOOR — the sidebar opens on its Remote tab at the row of the mount that is down
         else if (msg.code === 'mount_down' && msg.waitsFor && !msg.held) showToast(text, { type: 'error', action: { label: t('Show in Remote'), run: () => this._openMountsAt(msg.waitsFor) } });

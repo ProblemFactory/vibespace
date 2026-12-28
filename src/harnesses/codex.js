@@ -377,7 +377,7 @@ module.exports = {
     // row B-449d: …and ONE FOLDER OF LOCKS, by a rule of its own, for a folder of an account's own may stand there with a program's lock in it (src/codex-lock-home.js): before each start in an account's home (or a model provider's) on this computer, and within the
     // ship of that home to another one (`$1` = that home there). Neither ever refuses a start
     readyHome({ home, id }) { return require('../codex-lock-home.js').shareLocks({ home, shared: this.sharedHome(), id }); },
-    remoteReady: { text: () => `${require('../codex-lock-home.js').lockHomeFns()}\nvs_lock_home "$1" "$HOME/.codex"`, heard: (out, id) => require('../codex-lock-home.js').heardThere(out, id) },
+    remoteReady: { text: () => `${require('../codex-lock-home.js').lockHomeFns()}\nvs_lock_home "$1" "$HOME/.codex"`, step(quote, dir) { return require('../codex-lock-home.js').stepThere(this.text(), quote, dir); }, heard: (out, id) => require('../codex-lock-home.js').heardThere(out, id) },
     probe: { file: 'auth.json', marker: 'auth_mode|tokens|OPENAI_API_KEY' },
     // WHOSE SIGN-IN AN ACCOUNT'S FOLDER ON ANOTHER MACHINE HOLDS (row B-9f45; the claude descriptor says the contract): the id_token's
     // CLAIMS alone leave that machine (its middle part, no signature, no other token) — the login names its own account here. A file without
