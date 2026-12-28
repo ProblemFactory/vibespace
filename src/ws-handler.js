@@ -2311,10 +2311,10 @@ function registerWsHandler(wss, ctx) {
           break;
         }
         case 'terminal-cards': void TERMINAL_CARDS.look(ws, data, { by: pressedBy(ws, data) }); break;   // row B-1c52: a page shows the Cards of a live terminal's conversation (`on`), or no longer; answered on the same type, its cards by `attached`
-        // row B-f955: letters of a card that is open came to this page and some before them are missing there: it gets the card whole. A helper's card (`sub-…`) goes by the conversation this page watches it in
+        // row B-f955: letters came to this page and some before them are missing there, or it has just drawn a stretch with a card that grows: it gets each open card whole. A helper's view (`sub-…`) goes by the conversation this page watches it in
         case 'letters-ask': {
           const of = String(data.sessionId || '');
-          for (const sid of of.startsWith('sub-') ? attachedSessions : [of]) { const s = activeSessions.get(sid); if (s && s.clients && s.clients.has(ws)) lettersAgain(s, ws, of, String(data.id || '')); }
+          for (const sid of of.startsWith('sub-') ? attachedSessions : [of]) { const s = activeSessions.get(sid); if (s && s.clients && s.clients.has(ws)) lettersAgain(s, ws); }
           break;
         }
         case 'view-close': { try { require('./session-store').dropJsonlView(ws, data.sessionId); } catch { } dropLateCards(ws, data.sessionId); break; } // B-360d (A) r1374: a history window closed — its tail's hold goes with it

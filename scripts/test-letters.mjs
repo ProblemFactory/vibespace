@@ -4,13 +4,14 @@
 // (src/server/session-broadcast.js) over stand-in sockets, and the REAL page (src/lib/chat-view.js) over a stand-in list; a clock of this file's own, so nothing waits.
 //   ① THE RULE of the page: what it has, what is new, what is missing
 //   ② A CODEX ANSWER: the page has the text at each moment; what goes over the wire no longer grows with the square of the answer; the ring keeps the beginning and the end alone. Thinking too. RED: the manager as it was
-//   ③ AN ACP ANSWER (OpenCode, Gemini) goes the same road, and a turn that ends says the whole text with the end. RED each
-//   ④ A SLOW PAGE gets nothing while its socket is full, then all in one; not for longer than two seconds. RED: it is not asked
+//   ③ AN ANSWER OF OPENCODE OR ANTIGRAVITY (one manager, src/acp-message-manager.js) goes the same road, and a turn that ends says the whole text with the end. RED each
+//   ④ A SLOW PAGE gets nothing while its socket is full, then all in one; not for longer than two seconds; one that takes nothing at all is cut like by any other frame. RED each
 //   ⑤ A PAGE THAT COMES (a new list, a resume by number, one that asks) gets the open card whole. RED: what it had is taken for known
 //   ⑥ AN OLDER PAGE, the release's own code: the whole text, joined; over a list it drew anew a newer text is laid, an older one never. RED: a text without a number, a text with the last frame's
 //   ⑦ THE PAGE: letters, twice the same, some missing, an older one over a newer list, a card that ended; RED each
 //   ⑧ ANY ORDER: 200 answers with pages that come, stall and hold at any moment: at each moment a page has the beginning of the text, before the end the whole of it, and no letter is ever taken away
-//   ⑨ A LIST THAT IS DRAWN ANEW on the hub is another list
+//   ⑨ A LIST THAT IS DRAWN ANEW on the hub is another list: what is due of the one before goes out first. RED: it does not
+//   ⑪ A HELPER's VIEW: its cards beside the conversation's own, never in its ring
 //   ⑩ THE HUB STARTS AGAIN IN THE MIDDLE OF AN ANSWER (what was written by then is read back, and the program writes on): the letters go on in their card, and so does its end. RED each: a second card, with the whole text again (Codex), or with the rest of it (ACP)
 // Run: node scripts/test-letters.mjs (needs `npm run build` once: the page's build stamp)
 import { anchored } from './scratch.mjs';
@@ -94,8 +95,12 @@ const slow = (sb) => { const w = world({ sb }), p = w.page(), q = w.page(); feed
   const s = slow(SB), text = PIECES.join('');
   ok(s.stalled === 0 && s.once === 1 && s.other > 540 && text.startsWith(s.whole), 'while its socket holds what it was sent it gets nothing, and another page is not held up; then everything that came meanwhile, in one frame', { ...s, whole: s.whole.length });
   ok(s.forced >= 1 && s.forced <= 2, 'a socket that something else keeps full gets the letters all the same, every two seconds', { forced: s.forced, took: s.took });
-  const r = slow(M.load(BROADCAST, anchored(read(BROADCAST), 'if (Number(client.bufferedAmount) > ROOM_BYTES && entry) {', 'if (false) {', 'the room RED'), 'not-asked'));
+  const r = slow(M.load(BROADCAST, anchored(read(BROADCAST), 'if (Number(client.bufferedAmount) > ROOM_BYTES && entry && !last) {', 'if (false) {', 'the room RED'), 'not-asked'));
   ok(r.stalled > 5, 'RED: not asked: frame after frame into a socket that takes none', { stalled: r.stalled });
+  // a socket past the limit (4 MB) that takes nothing: told once that it is cut, then nothing till it attaches again, and it has the card whole then
+  const wedged = (sb, caps) => { const w = world({ sb }), p = w.page(caps); w.attach(p); feed(w, PIECES.slice(0, 20).map((x) => piece(x))); pass(100); p.bufferedAmount = 5 * 1024 * 1024; const n0 = p.got.length; feed(w, PIECES.slice(20, 80).map((x) => piece(x)), 100); const got = p.got.slice(n0).map((m) => m.type + (m.op ? ' ' + m.op : '')), at = (p.got.find((m) => m.type === 'lagged') || {}).seq; p.bufferedAmount = 0; w.attach(p); pass(200); return { got, at, whole: p.text === w.mm.messages[0].content[0].text }; };
+  const cut = [['op-seq', 'letters'], ['op-seq']].map((caps) => wedged(SB, caps)), uncut = wedged(M.load(BROADCAST, anchored(read(BROADCAST), 'if (!late.length || (open.cut && open.cut(client, entry))) continue;', 'if (!late.length) continue;', 'the cut RED'), 'never-cut'), ['op-seq']);
+  ok(cut.every((c) => J(c) === J({ got: ['lagged'], at: 1, whole: true })) && uncut.got.length >= 2 && uncut.got.every((x) => x === 'msg edit'), 'a page that takes nothing at all, one that knows the frame and an older one: cut once, by name, and whole when it is back. RED: the whole text again and again into a socket that is full', { cut, uncut: uncut.got.length });
 }
 
 console.log('⑤ A PAGE THAT COMES');
@@ -104,9 +109,12 @@ console.log('⑤ A PAGE THAT COMES');
   const cut = p.text.slice(0, 30), n9 = p.got.length; p.text = cut; w.attach(p); pass(100); ok(p.text === w.mm.messages[0].content[0].text && p.got.length === n9 + 1 && p.got.at(-1).at === 0, 'a page that attaches again on its socket gets the card whole, once, though nothing new is written and it was sent all of it before', p.got.slice(n9).map((m) => [m.op, m.at]));
   const late = w.page(); late.see({ message: { content: [{ text: w.mm.messages[0].content[0].text.slice(0, 40) }] } }); w.attach(late); const n0 = p.got.length; pass(100); const first = late.got.find((m) => m.op === 'letters');
   ok(late.text === w.mm.messages[0].content[0].text && first.at === 0 && p.got.length - n0 <= 1, 'one that has just its first letters gets the card whole, behind its list, though nothing new is written; the others get nothing twice', { at: first && first.at, late: late.text.length });
-  p.text = p.text.slice(0, 20); w.mm.processLive(piece('and ')); pass(100); const asked = p.asks; w.sb.lettersAgain(w.session, p, 's1', w.mm.messages[0].id); pass(100);
+  p.text = p.text.slice(0, 20); w.mm.processLive(piece('and ')); pass(100); const asked = p.asks; w.sb.lettersAgain(w.session, p); pass(100);
   ok(asked === 1 && p.text === w.mm.messages[0].content[0].text, 'one that lost some asks, and has it whole with the next frame', { asked, text: p.text.length });
-  w.sb.lettersAgain(w.session, p, 's1', 'no-such-card'); const n1 = p.got.length; pass(1000); ok(p.got.length === n1, 'one that asks for a card that is not open gets nothing', p.got.slice(n1));
+  const over = world(), op = over.page(); feed(over, PIECES.slice(0, 20).map((x) => piece(x))); over.mm.processLive(end(PIECES.slice(0, 20).join(''))); const n1 = op.got.length; over.sb.lettersAgain(over.session, op); pass(1000); ok(op.got.length === n1, 'one that asks where no card is open gets nothing', op.got.slice(n1));
+  // its thinking and its text grow at once, and it lost some of both: one ask brings both
+  const two = world(), tp = two.page(), half = (id) => tp.got.filter((m) => m.id === id && m.op === 'letters').at(-1); for (const x of PIECES.slice(0, 20)) { two.mm.processLive(thought(x)); two.mm.processLive(piece(x)); pass(10); } pass(100); const n2 = tp.got.length; two.sb.lettersAgain(two.session, tp); pass(100);
+  ok(two.mm.messages.length === 2 && tp.got.length === n2 + 2 && two.mm.messages.every((m) => half(m.id).at === 0 && half(m.id).text === m.content[0].text), 'one ask brings every card that is open, whole', tp.got.slice(n2).map((m) => [m.op, m.at]));
   // the ring as it is served to a page that comes back by number: the beginning alone, then the whole
   const back = SB.resumeFor(w.session, { sinceSeq: 0, sinceEpoch: 7 }); ok(back.held && back.replay.length === 1 && JSON.parse(back.replay[0]).op === 'create', 'the frames it missed by number are the card\'s beginning, not every step of it', back.replay && back.replay.length);
   const r = world({ sb: M.load(BROADCAST, anchored(read(BROADCAST), '  lettersAgain(session, ws);   // what this page has', '  // what this page has', 'the attach RED'), 'taken-for-known') }), rp = r.page(); feed(r, PIECES.slice(0, 50).map((x) => piece(x))); pass(100); rp.text = rp.text.slice(0, 30); r.attach(rp); pass(100);
@@ -135,13 +143,14 @@ console.log('⑥ AN OLDER PAGE');
   const w = world(), p = w.page(['op-seq', 'history-on-show']), v = mkView(Release.prototype), n = world(), np = n.page(); feed(w, PIECES.map((x) => piece(x))); feed(n, PIECES.map((x) => piece(x))); const mid = p.got.filter((m) => m.op === 'edit'); w.mm.processLive(end(WHOLE)); for (const m of p.got) v._onOp(m);
   ok(p.letters === 0 && mid.length >= 20 && mid.length <= 26 && mid.every((m, i) => m.seq > 1 && m.seq < 2 && (!i || m.seq > mid[i - 1].seq)) && v._messages[0].content[0].text === WHOLE && v._messages[0].status === 'complete' && v._lastSeq === 2 && np.letters > 0, 'it is sent the whole text, ten times a second at most, and never the frame it does not know; its card is whole, and so is its number', { edits: mid.length, seq: v._lastSeq });
   // THE TRAP: a hub's frames that such a page held while it drew its list anew, laid over the list by its own rule. `heard` = what the sender sent it, `list` = what the hub's answer said in between
-  const trap = (numbered) => {
-    const x = world(), q = x.page(['op-seq']), text = () => x.mm.messages[0].content[0].text, list = () => ({ cards: structuredClone(x.mm.messages.filter((m) => m.role === 'assistant')), opSeq: SB.resumeFor(x.session, {}).opSeq }), over = (frames, l) => heldOver(mkView(Release.prototype), frames.map(numbered), l.cards.map((m) => ({ ...m, id: m.id })), l.opSeq, x.mm.messages[0].id);
+  const trap = (numbered, sb = SB) => {
+    const x = world({ sb }), q = x.page(['op-seq']), text = () => x.mm.messages[0].content[0].text, list = () => ({ cards: structuredClone(x.mm.messages.filter((m) => m.role === 'assistant')), opSeq: sb.resumeFor(x.session, {}).opSeq }), over = (frames, l) => heldOver(mkView(Release.prototype), frames.map(numbered), l.cards.map((m) => ({ ...m, id: m.id })), l.opSeq, x.mm.messages[0].id);
     feed(x, PIECES.slice(0, 30).map((y) => piece(y))); pass(100); const first = list(), n0 = q.got.length; feed(x, PIECES.slice(30, 60).map((y) => piece(y))); pass(100); const newer = q.got.slice(n0), then = list(), whole = text(); feed(x, PIECES.slice(60, 70).map((y) => piece(y))); const all = text(); x.mm.processLive(end(all)); const done = list();
-    return { newer: over(newer, first).content[0].text === whole, older: over(newer, then).content[0].text === whole, ended: over([...newer, q.got.at(-1)], done).content[0].text === all, back: SB.resumeFor(x.session, { sinceSeq: then.opSeq, sinceEpoch: 7 }) };
+    return { newer: over(newer, first).content[0].text === whole, older: over(newer.slice(0, -1), then).content[0].text === whole, ended: over([...newer, q.got.at(-1)], done).content[0].text === all, back: SB.resumeFor(x.session, { sinceSeq: then.opSeq, sinceEpoch: 7 }) };
   };
-  const good = trap((m) => m), bare = trap(({ seq, ...m }) => (m.fields.status ? { ...m, seq } : m)), last = trap((m) => ({ ...m, seq: Math.floor(m.seq) }));
+  const plain = trap((m) => m, M.load(BROADCAST, anchored(read(BROADCAST), 'includes(LETTERS_CAP) ? r : { ...r, opSeq: stepOf(session) };', 'includes(LETTERS_CAP) ? r : r;', 'the list RED'), 'list-by-the-ring')), good = trap((m) => m), bare = trap(({ seq, ...m }) => (m.fields.status ? { ...m, seq } : m)), last = trap((m) => ({ ...m, seq: Math.floor(m.seq) }));
   ok(good.newer && good.older && good.ended && good.back.held && good.back.replay.length === 1, 'texts that came behind the list it was given are laid over it; those of before a newer list are left out, whether the card still grows or has ended; the number it names at its next attach is read as the frame below it', good);
+  ok(good.older && !plain.older && plain.newer, 'RED: a list that names the number of the last frame alone has an older text laid over it, and the card gets shorter', plain);
   ok(!bare.ended && !last.newer, 'RED: a text without a number stands over the card that has ended, cut; one with the number of the last frame is left out though it is newer than the list, and the page stands still', { bare: [bare.newer, bare.older, bare.ended], last: [last.newer, last.older, last.ended] });
   // two cards that grow in the same tenth of a second (its thinking and its text, or two answers side by side): each text has its number, in their order
   const pair = (sb) => { const x = world({ sb }), q = x.page(['op-seq']), two = (n, to) => { for (let i = n; i < to; i++) { x.mm.processLive(thought(PIECES[i])); x.mm.processLive(piece(PIECES[i])); pass(10); } pass(100); }; two(0, 20); const l = { cards: structuredClone(x.mm.messages), opSeq: sb.resumeFor(x.session, {}).opSeq }, n0 = q.got.length; two(20, 40);
@@ -151,17 +160,21 @@ console.log('⑥ AN OLDER PAGE');
 }
 
 console.log('⑦ THE PAGE');
-const page = (Proto) => { const v = mkView(Proto), step = {}; v._onOp(create(1, 'The ')); v._onOp(letters(4, 'lamp ')); step.grew = v.card().content[0].text; v._onOp(letters(4, 'lamp ')); step.twice = v.card().content[0].text; v._onOp(letters(20, 'out')); v._onOp(letters(23, '.')); step.asks = v.sent.map((m) => [m.type, m.sessionId, m.id]); clock += 1500; v._onOp(letters(24, '!')); step.later = v.sent.length; v._onOp(letters(0, 'The lamp is on ')); step.whole = v.card().content[0].text;
+const page = (Proto) => { const v = mkView(Proto), step = {}; v._onOp(create(1, 'The ')); v._onOp(letters(4, 'lamp ')); step.grew = v.card().content[0].text; v._onOp(letters(4, 'lamp ')); step.twice = v.card().content[0].text; v._onOp(letters(20, 'out')); v._onOp(letters(23, '.')); step.asks = v.sent.slice(); clock += 1500; v._onOp(letters(24, '!')); step.later = v.sent.length; v._onOp(letters(0, 'The lamp is on ')); step.whole = v.card().content[0].text;
   v._onOp(letters(3, 'x', 'c9')); v._onOp(settle(2, 'The lamp is out.')); v._onOp(letters(0, 'The lamp is out. And more')); step.ended = v.card().content[0].text; step.seq = v._lastSeq; step.back = v.seen.some((n, i) => i && n < v.seen[i - 1]);
   step.held = heldOver(mkView(Proto), [letters(0, 'The lamp'), settle(4, 'The lamp is out.')], [card('The lamp is out.', 'complete')], 4).content[0].text; step.open = heldOver(mkView(Proto), [letters(4, 'lamp')], [card('The lamp is ')], 3).content[0].text; return step; };
 {
   const s = page(ChatView.prototype);
   ok(s.grew === 'The lamp ' && s.twice === 'The lamp ' && s.whole === 'The lamp is on ' && s.ended === 'The lamp is out.' && s.seq === 2 && s.back === false, 'letters go behind its text; the same ones twice change nothing; the whole text is taken; a card that has ended takes none; its number is that of the numbered frames alone', s);
-  ok(J(s.asks) === J([['letters-ask', 's1', 'c1']]) && s.later === 2, 'some are missing: it asks for that card, once a second at most', s);
+  ok(J(s.asks) === J([{ type: 'letters-ask', sessionId: 's1' }]) && s.later === 2, 'some are missing: it asks for what is open, once a second at most', s);
   ok(s.held === 'The lamp is out.' && s.open === 'The lamp is ', 'letters that were held while it drew its list anew never take one away, from a card that ended or from one that is open', s);
   const src = read(VIEW), red = async (tag, from, to) => page((await import(pathToFileURL(M.write(VIEW, anchored(src, from, to, 'the page RED ' + tag), tag)).href)).ChatView.prototype);
   const r1 = await red('ended-too', "msg && msg.status === 'streaming' && msg.content", 'msg && msg.content'), r2 = await red('not-asked', 'if (now.ask && !(', 'if (false && !('), r3 = await red('not-known', "      } else if (op.op === 'letters') {\n", "      } else if (op.op === 'no such frame') {\n");
   ok(r1.ended !== 'The lamp is out.' && r2.asks.length === 0 && r3.grew === 'The ', 'RED each: letters over a card that has ended; nothing asked, so the card stands still till its end; a page that does not read the frame', { r1: r1.ended, r2: r2.asks, r3: r3.grew });
+  // a stretch of the list that is fetched while its card grows: letters that come meanwhile find no card here
+  const fetched = async (Proto, status = 'streaming') => { const v = mkView(Proto); let give = null; v._fetchMessagePage = () => new Promise((r) => { give = r; }); const on = v._fetchMessages(0, 50, {}); v._onOp(letters(12, 'out')); give({ messages: [card('The lamp is ', status)], at: 0, total: 1 }); const got = await on; v._messages = got.messages; const drawn = v.sent.length; pass(1); return [drawn, v.sent.map((m) => m.type)]; };
+  const f1 = await fetched(ChatView.prototype), f2 = await fetched(ChatView.prototype, 'complete'), f3 = await fetched((await import(pathToFileURL(M.write(VIEW, anchored(src, "if (!this._readOnly && page.messages.some((m) => m.status === 'streaming')) setTimeout(() => this._askLetters(), 0);", '', 'the stretch RED'), 'stretch-not-asked')).href)).ChatView.prototype);
+  ok(J(f1) === J([0, ['letters-ask']]) && J(f2) === J([0, []]) && J(f3) === J([0, []]), 'a stretch that it fetches with a card that still grows: asked for once, behind the drawing; with one that has ended: not. RED: never asked', { f1, f2, f3 });
 }
 
 console.log('⑧ ANY ORDER');
@@ -170,7 +183,7 @@ console.log('⑧ ANY ORDER');
   let seed = 20261228; const rnd = (n) => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return (seed >>> 16) % n; }, bad = []; let asks = 0, looked = 0;
   for (let k = 0; k < 200; k++) {
     const w = world({ Manager: k % 2 ? ACP : CODEX }), acp = k % 2 === 1, pages = [0, 1, 2].map((i) => { const p = w.page(i === 2 ? ['op-seq'] : ['op-seq', 'letters']), v = mkView(ChatView.prototype); p.v = v; p.hold = null; p.see = (m) => { if (p.hold) p.hold.push(m); else v._onOp(m); }; return p; }), n = 5 + rnd(60), text = [];
-    const hear = () => { for (const q of pages) for (const m of q.v.sent.splice(0)) { asks++; w.sb.lettersAgain(w.session, q, m.sessionId, m.id); } };
+    const hear = () => { for (const q of pages) for (const m of q.v.sent.splice(0)) if (m.type === 'letters-ask') { asks++; w.sb.lettersAgain(w.session, q); } };
     const same = (when, whole = false) => { const hub = text.join(''); for (const [i, p] of pages.entries()) { const c = p.v._messages.find((m) => m.role === 'assistant'), has = c ? c.content[0].text : ''; looked++; if (whole ? has !== hub : !hub.startsWith(has)) bad.push([k, i, when, has.length, hub.length]); } };
     for (let i = 0; i < n; i++) {
       const x = PIECES[rnd(8)]; text.push(x); w.mm.processLive(acp ? chunk(x) : piece(x)); pass(rnd(70));
@@ -193,7 +206,12 @@ console.log('⑧ ANY ORDER');
 
 console.log('⑨ A LIST DRAWN ANEW');
 {
-  const d = world(), q = d.page(); feed(d, PIECES.slice(0, 30).map((x) => piece(x))); d.mm.processLive(piece('x ')); d.ring().reset(); const n1 = q.got.length; pass(1000); ok(q.got.length === n1, 'the list is drawn anew under new names: the letters that were on their way go nowhere', q.got.slice(n1));
+  const anew = (sb) => { const d = world({ sb }), q = d.page(), full = d.page(); feed(d, PIECES.slice(0, 30).map((x) => piece(x))); full.bufferedAmount = 64 * 1024; d.mm.processLive(piece('x ')); const behind = q.text.length; d.ring().reset(); const n1 = q.got.length, has = [q, full].map((p) => p.text === d.mm.messages[0].content[0].text); pass(3000); return { grew: q.text.length > behind, has, later: q.got.length - n1 }; };
+  const n = anew(SB), r = anew(M.load(BROADCAST, anchored(read(BROADCAST), 'if (last) lettersOut(session, last, true); };', '};', 'the last round RED'), 'no-last-round'));
+  ok(J(n) === J({ grew: true, has: [true, true], later: 0 }) && J(r) === J({ grew: false, has: [false, false], later: 0 }), 'the list is drawn anew and the page stays: what was due goes out before, also to one whose socket is full, and nothing of the old list behind it. RED: it lacks the last tenth of a second', { n, r });
+  // a numbered edit in the middle that puts another text in the place of its thinking
+  const t = world(), tp = t.page(); feed(t, PIECES.slice(0, 20).map(thought)); t.mm.processLive(ev({ type: 'agent_reasoning_section_break', item_id: 'rs_a' })); feed(t, PIECES.slice(20, 40).map(thought)); pass(100);
+  ok(tp.text === t.mm.messages[0].content[0].text && t.mm.messages[0].status === 'streaming' && tp.letters > 2, 'its thinking begins a new part in the middle: the page has what stands on the hub, and goes on by letters', { page: tp.text.length, hub: t.mm.messages[0].content[0].text.length });
 }
 
 console.log('⑩ THE HUB STARTS AGAIN IN THE MIDDLE OF AN ANSWER');
@@ -207,9 +225,20 @@ console.log('⑩ THE HUB STARTS AGAIN IN THE MIDDLE OF AN ANSWER');
   const t = await again(CODEX, PIECES.slice(0, 40).map(thought), PIECES.slice(40, 80).map(thought)), e = await again(CODEX, half, [end(upTo(200))]), b = await again(CODEX, half, [piece('Another.', 'msg_b')]), k = await again(ACP, acpHalf, [{ type: 'acp', kind: 'update', sessionId: 'a1', update: { sessionUpdate: 'tool_call', toolCallId: 't1', title: 'ls', kind: 'execute', status: 'pending' } }, chunk('Behind it.')]), q = await again(ACP, acpHalf, [promptEnd]);
   ok(J(t.now) === J([['thinking', 'streaming', upTo(80)]]) && J(e.now) === J([['text', 'complete', upTo(200)]]) && e.page === upTo(200), 'its thinking the same way; and an end that comes with no letter before it finds its card', { t: t.now.map((x) => [x[0], x[1], x[2].length]), e: e.now.map((x) => [x[0], x[1], x[2].length]) });
   ok(J(b.now) === J([['text', 'complete', upTo(100)], ['text', 'streaming', 'Another.']]) && J(k.now) === J([['text', 'complete', upTo(100)], ['text', 'streaming', 'Behind it.']]) && J(q.now) === J([['text', 'complete', upTo(100)]]), 'another answer, or words behind a tool, begin a card of their own; and a turn that ends without one letter more leaves the card closed', { b: b.now.length, k: k.now.map((x) => [x[0], x[1], x[2].length]), q: q.now.length });
-  const cm = M.load('src/codex-message-manager.js', anchored(read('src/codex-message-manager.js'), '    for (const [k, id] of said) this.streamingAgentMessages.set(k, id);\n', '', 'the rebuild RED'), 'forgotten'), am = M.load('src/acp-message-manager.js', anchored(read('src/acp-message-manager.js'), 'for (const [k, id] of open) this.streams.set(k, id); }', '}', 'the ACP rebuild RED'), 'forgotten');
+  const cm = M.load('src/codex-message-manager.js', anchored(read('src/codex-message-manager.js'), '    for (const [k, id] of said) this.streamingAgentMessages.set(k, id);\n', '', 'the rebuild RED'), 'forgotten'), am = M.load('src/acp-message-manager.js', anchored(read('src/acp-message-manager.js'), "for (const [k, id] of open) if (!k.endsWith(':-')) this.streams.set(k, id); }", '}', 'the ACP rebuild RED'), 'forgotten');
   const rc = await again(cm.CodexMessageManager || cm, half, [...more, end(upTo(200))]), ra = await again(am.AcpMessageManager || am, acpHalf, [...acpMore, promptEnd]);
   ok(J(rc.now) === J([['text', 'complete', upTo(100)], ['text', 'complete', upTo(200)]]) && J(ra.now) === J([['text', 'complete', upTo(100)], ['text', 'complete', PIECES.slice(100, 200).join('')]]), 'RED each (the rebuild forgets the card): Codex\'s answer stands twice, its first part and then whole; an ACP answer stands in two cards', { codex: rc.now.map((x) => x[2].length), acp: ra.now.map((x) => x[2].length) });
+  // an agent that gives its messages no id
+  const noId = (text) => { const r = chunk(text); delete r.update.messageId; return r; }, kept = M.load('src/acp-message-manager.js', anchored(read('src/acp-message-manager.js'), "of open) if (!k.endsWith(':-')) this", 'of open) this', 'the nameless RED'), 'nameless-kept');
+  const x1 = await again(ACP, PIECES.slice(0, 40).map(noId), [noId('Another.')]), x2 = await again(kept.AcpMessageManager || kept, PIECES.slice(0, 40).map(noId), [noId('Another.')]);
+  ok(J(x1.now) === J([['text', 'complete', upTo(40)], ['text', 'streaming', 'Another.']]) && x2.now.length === 1, 'where the agent gives its messages no id, the next words begin a card of their own. RED: they go into the answer before', { x1: x1.now.map((x) => x[2].length), x2: x2.now.map((x) => x[2].length) });
+}
+
+console.log('⑪ A HELPER\'S VIEW');
+{
+  const w = world(), knows = w.page(null), not = w.page(null), say = SB.createSessionBroadcast({ event() { }, log: { warn() { } } }).broadcastToSession, sub = new ACP('sub-x'); w.session.clients.set(knows, { letters: true }); w.session.clients.set(not, {}); sub.onOp((op) => say(w.session, 's1', { type: 'msg', sessionId: 'sub-x', ...op }));
+  for (const x of PIECES.slice(0, 40)) { sub.processLive(chunk(x)); pass(10); } pass(100); const text = PIECES.slice(0, 40).join(''), mid = [knows.text, not.text]; sub.processLive(promptEnd);
+  ok(mid.every((x) => x === text) && knows.letters > 2 && not.letters === 0 && [knows, not].every((p) => p.got.every((m) => m.sessionId === 'sub-x' && !('seq' in m))) && (!w.session._opRing || w.ring().seq === 0), 'its cards grow the same way for a page that reads the frame, whole for one that does not; none of it is numbered with the conversation\'s own', { letters: knows.letters, frames: not.got.length, seq: w.session._opRing && w.ring().seq });
 }
 
 Date.now = realNow; globalThis.setTimeout = later;

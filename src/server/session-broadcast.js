@@ -59,8 +59,8 @@ function armResume(session, ws) {
   lettersAgain(session, ws);   // what this page has of a card that is open is not known here: it gets it whole
 }
 
-/** What a page has of an open card is not known (it came, or it asks: `letters-ask`): it gets it whole with the next letters. `sid`, `id`: that card alone */
-function lettersAgain(session, ws, sid = null, id = null) { const open = openCardsOf(session); if (open && open.forget(ws, sid, id)) lettersSoon(session, open); }
+/** What a page has of the cards that are open is not known (it came, or it asks: `letters-ask`): it gets them whole with the next letters */
+function lettersAgain(session, ws) { const open = openCardsOf(session); if (open && open.forget(ws)) lettersSoon(session, open); }
 /** the cards of this conversation that still grow: beside its ring, and of the list the ring is of (a list drawn anew has other cards). `make`: noted from now on */
 const OPEN = new WeakMap();
 function openCardsOf(session, make = false) {
@@ -68,7 +68,9 @@ function openCardsOf(session, make = false) {
   if (was && was.resets === ring.resets) return was;
   if (was) { clearTimeout(was.timer); OPEN.delete(ring); }
   if (!make) return null;
-  const open = createOpenCards(); open.resets = ring.resets; OPEN.set(ring, open); return open;
+  const open = createOpenCards(); open.resets = ring.resets; OPEN.set(ring, open);
+  ring.beforeReset = () => { const last = openCardsOf(session); if (last) lettersOut(session, last, true); };   // a page that stays has its cards by the same names: what is due of them goes out first, or it would lack it till they grow again
+  return open;
 }
 /** the ring's number, and how many texts were sent to older pages since that one: 41, 41.000001, 41.000002 … */
 function stepOf(session) { const n = session._opRing.seq, open = openCardsOf(session); return open && open.size && open.at === n ? n + Math.min(open.step, 999999) / 1e6 : n; }
@@ -77,13 +79,13 @@ function lettersSoon(session, open) { if (!open.timer) { open.timer = setTimeout
 /** …AND OUT THEY GO, to each page what it has not got. An older page does not know the frame: it gets the edit of ever, whole. Such a page may hold it while it draws its list anew, and then goes by its number alone: at
  *  or under the list's own number, or a number it has laid already, is left out. So each of these texts, one a card and round, has a number of its own BETWEEN two numbered frames (`stepOf`), and the list that such a page is given says how far
  *  between them it was made (`resumeFor`): a text that is newer than the list is laid over it, an older one never */
-function lettersOut(session, open) {
+function lettersOut(session, open, last = false) {   // `last`: there is no later round of this list
   if (openCardsOf(session) !== open) return;   // the list was drawn anew: its cards are others now
   const now = Date.now(), texts = new Map(); let waits = false, steps = null;
   for (const [client, entry] of session.clients) {
     if (client.readyState !== WS_OPEN || (entry && (entry.lagged || entry.pending))) continue;   // (cut, or not answered yet: its attach brings the card)
-    const late = open.late(client); if (!late.length) continue;
-    if (Number(client.bufferedAmount) > ROOM_BYTES && entry) { if (!entry.fullSince) entry.fullSince = now; if (now - entry.fullSince < LATE_MS) { waits = true; continue; } }
+    const late = open.late(client); if (!late.length || (open.cut && open.cut(client, entry))) continue;
+    if (Number(client.bufferedAmount) > ROOM_BYTES && entry && !last) { if (!entry.fullSince) entry.fullSince = now; if (now - entry.fullSince < LATE_MS) { waits = true; continue; } }
     if (entry) entry.fullSince = 0;
     const knows = !!entry && (entry.letters === true || (Array.isArray(entry.caps) && entry.caps.includes(LETTERS_CAP)));
     if (!knows && !steps) steps = new Map(open.late(NOBODY).filter((o) => o.sid === open.own).map((o) => { open.step = open.at === session._opRing.seq ? open.step + 1 : 1; open.at = session._opRing.seq; return [o.id, stepOf(session)]; }));
@@ -117,11 +119,21 @@ function attachedFrameText(livePayload, resume, slabOf) {
 }
 
 function createSessionBroadcast({ limitBytes = LAGGED_LIMIT_BYTES, event = (name, detail) => global.__vsEvent?.(name, detail), log = console } = {}) {
+  /** ② for one page, `seq` = the last numbered frame it was handed → was it cut? */
+  const cut = (session, id, client, entry, seq) => {
+    if (!(entry && entry.resumeArmed && hasOpSeqCap(entry))) return false;
+    const v = laggedVerdict({ bufferedAmount: client.bufferedAmount, limitBytes }); if (!v.lagged) return false;
+    entry.lagged = { normEpoch: session._normEpoch || 0, seq };
+    try { client.send(JSON.stringify({ type: 'lagged', sessionId: id, normEpoch: entry.lagged.normEpoch, seq: entry.lagged.seq })); } catch { }
+    try { event('ws-lagged', `${v.bufferedAmount} bytes queued > ${v.limitBytes} sid=${String(id).slice(0, 24)} seq=${seq}`); } catch { }
+    try { log.warn?.(`[ws] ${id}: a client stopped draining (${v.bufferedAmount} bytes queued) — told it is lagged at seq ${seq}; its frames resume on re-attach`); } catch { }
+    return true;
+  };
   function broadcastToSession(session, id, msg) {
     let seq = 0, json;
     if (msg && msg.type === 'msg' && msg.op === 'edit' && msg.fields) {   // row B-f955
       const f = msg.fields, block = f.content && f.content[0];
-      if (msg.grown && block && typeof block.text === 'string') { const open = openCardsOf(session, true); open.own = id; open.grew(msg.sessionId, msg.id, block); lettersSoon(session, open); return; }
+      if (msg.grown && block && typeof block.text === 'string') { const open = openCardsOf(session, true); open.own = id; open.cut = (client, entry) => cut(session, id, client, entry, session._opRing.seq); open.grew(msg.sessionId, msg.id, block); lettersSoon(session, open); return; }
       if (f.content || (f.status && f.status !== 'streaming')) { const was = openCardsOf(session)?.ended(msg.sessionId, msg.id); if (was && !f.content) msg = { ...msg, fields: { ...f, content: [was] } }; }   // its end: whole, whatever a page has of it
     }
     if (msg && msg.type === 'msg' && msg.sessionId === id) {
@@ -134,16 +146,7 @@ function createSessionBroadcast({ limitBytes = LAGGED_LIMIT_BYTES, event = (name
       if (client.readyState !== WS_OPEN) continue;
       if (seq && entry && entry.lagged) continue; // cut: this client resumes by seq when it re-attaches
       if (seq && entry && entry.pending) continue; // an attach in its pre-verdict waits (ws-handler, B-299b A2 r3): the verdict taken after them replays this frame or ships the slab
-      if (seq && entry && entry.resumeArmed && hasOpSeqCap(entry)) {
-        const v = laggedVerdict({ bufferedAmount: client.bufferedAmount, limitBytes });
-        if (v.lagged) {
-          entry.lagged = { normEpoch: session._normEpoch || 0, seq: seq - 1 };
-          try { client.send(JSON.stringify({ type: 'lagged', sessionId: id, normEpoch: entry.lagged.normEpoch, seq: entry.lagged.seq })); } catch { }
-          try { event('ws-lagged', `${v.bufferedAmount} bytes queued > ${v.limitBytes} sid=${String(id).slice(0, 24)} seq=${seq - 1}`); } catch { }
-          try { log.warn?.(`[ws] ${id}: a client stopped draining (${v.bufferedAmount} bytes queued) — told it is lagged at seq ${seq - 1}; its frames resume on re-attach`); } catch { }
-          continue;
-        }
-      }
+      if (seq && cut(session, id, client, entry, seq - 1)) continue;
       try { client.send(json); } catch { }
     }
   }

@@ -32,13 +32,13 @@ function lettersOnto(own, at, text) {
 function createOpenCards() {
   const cards = new Map(), key = (sid, id) => sid + '\n' + id;
   return {
-    timer: null, own: null, resets: 0, at: 0, step: 0,   // the hub's: when they go out next; the conversation's own id; which list of its they are of; how many whole texts older pages were sent since which numbered frame
+    timer: null, own: null, cut: null, resets: 0, at: 0, step: 0,   // the hub's: when they go out next; the conversation's own id; who cuts a page that takes nothing; which list of its they are of; how many whole texts older pages were sent since which numbered frame
     get size() { return cards.size; },
     grew(sid, id, block) { const k = key(sid, id), c = cards.get(k); if (c) c.block = block; else cards.set(k, { sid, id, block, sent: new WeakMap() }); },
     /** its end (or a text that was put in its place): it is no open card any more → the block as it stood, or null */
     ended(sid, id) { const k = key(sid, id), c = cards.get(k); cards.delete(k); return c ? c.block : null; },
-    /** what a page has is not known any more: of one card, or of all → was one of them open? */
-    forget(client, sid = null, id = null) { let any = false; for (const c of cards.values()) if (id === null || (c.sid === sid && c.id === id)) { c.sent.delete(client); any = true; } return any; },
+    /** what a page has is not known any more, of any of them → is one open? */
+    forget(client) { for (const c of cards.values()) c.sent.delete(client); return cards.size > 0; },
     /** what a page has not been sent yet: [{ sid, id, at, block }] */
     late(client) { const out = []; for (const c of cards.values()) { const at = c.sent.get(client) || 0; if (at !== c.block.text.length) out.push({ sid: c.sid, id: c.id, at, block: c.block }); } return out; },
     took(client, o) { const c = cards.get(key(o.sid, o.id)); if (c) c.sent.set(client, o.block.text.length); },

@@ -4,7 +4,8 @@
 // answer in a hundred pieces a second. No real codex, no vendor. What a page SHOWS is read fifty times a second, from the drawn card.
 //   ① three pages on one conversation: a desk in English, a phone in Chinese, and one that does not say the word (as an older page). Each shows the text as it is written, a beginning of it at every look, never shorter
 //      than before, and the whole of it at the end. The first two get the letters alone, some ten times a second; the third the whole text each time, and as seldom
-//   ② a page that is opened in the middle of an answer, and one whose link is cut in the middle: both have the whole of it so far, and go on before it ends
+//   ② a frame of letters that never reaches a page: it asks (through the hub's own socket handler) and goes on before the end; a page that is opened in the middle of an answer, and one whose link is cut in the middle: both have the
+//      whole of it so far, and go on before it ends
 //   ③ a Stop in the middle of an answer: what was written until then stands on every page
 //   ④ the hub starts again in the middle of an answer: every page goes on before it ends, in the one card, and has the whole of it at the end
 //   ⑤ RED: a page that does not take the letters shows the first ones until the answer ends
@@ -34,9 +35,10 @@ for (const d of [bin, chromeHome, WORK, path.join(home, '.claude', 'projects'), 
 
 // ── the answer: every sentence has its day, so a piece that is missing, twice or out of its place is seen ──
 const DAY = (n) => `Day ${n}: the lamp on the north pier is out, and ${n + 3} boats lie behind the wall.${n % 4 ? ' ' : '\n\n'}`;
-const PIECES = Array.from({ length: 160 }, (_, i) => DAY(i + 1)).join('').match(/\s*\S{1,5}|\s+$/g), upTo = (n) => PIECES.slice(0, n).join(''), bare = (s) => s.replace(/\s+/g, '');
-const WRITE = path.join(root, 'write.json'), SAID = path.join(root, 'said.json'), END = path.join(root, 'end'), THREAD = '019b0000-0000-7000-8000-00000000f955';
-// …written by the stand-in: once WRITE holds {id, n}, n pieces of the item `id` go out at a hundred a second, then the item whole. What it has written so far stands in SAID. Its turn's end stops it
+const PIECES = Array.from({ length: 600 }, (_, i) => DAY(i + 1)).join('').match(/\s*\S{1,5}|\s+$/g), upTo = (n) => PIECES.slice(0, n).join(''), bare = (s) => s.replace(/\s+/g, '');
+const WRITE = path.join(root, 'write.json'), SAID = path.join(root, 'said.json'), GO = path.join(root, 'go.json'), END = path.join(root, 'end'), THREAD = '019b0000-0000-7000-8000-00000000f955';
+// …written by the stand-in: once WRITE holds {id, n}, n pieces of the item `id` go out at a hundred a second, then the item whole; without `n` it writes on until GO says how many `more`, so no scene is a race with its end. What it has
+// written so far stands in SAID. Its turn's end stops it
 fs.writeFileSync(path.join(bin, 'codex'), `#!${process.execPath}
 if (process.argv[2] !== 'app-server') { process.stdout.write('codex-cli 0.177.3\\n'); process.exit(0); }
 const fs = require('fs'), PIECES = ${J(PIECES)}, say = (method, params) => process.stdout.write(JSON.stringify({ method, params }) + '\\n');
@@ -45,18 +47,21 @@ let turnId = null, job = null; const write = process.stdout.write.bind(process.s
 process.stdout.write = (b, ...a) => { for (const l of String(b).split('\\n')) { if (l.includes('"turn/started"')) turnId = JSON.parse(l).params.turn.id; if (l.includes('"turn/completed"')) { turnId = null; if (job) { clearInterval(job.t); job = null; } } } return write(b, ...a); };
 setInterval(() => {
   if (job || !turnId) return; let w = null; try { w = JSON.parse(fs.readFileSync(${J(WRITE)}, 'utf8')); fs.unlinkSync(${J(WRITE)}); } catch { return; }
-  const at = { threadId: ${J(THREAD)}, turnId }, t0 = Date.now(); let n = 0; say('item/started', { ...at, item: { type: 'agentMessage', id: w.id, text: '' } });
+  const at = { threadId: ${J(THREAD)}, turnId }, t0 = Date.now(); let n = 0, goal = w.n || PIECES.length; say('item/started', { ...at, item: { type: 'agentMessage', id: w.id, text: '' } });
   job = { t: setInterval(() => {
-    const due = Math.min(w.n, Math.floor((Date.now() - t0) / 10)); while (n < due) say('item/agentMessage/delta', { ...at, itemId: w.id, delta: PIECES[n++] });
-    fs.writeFileSync(${J(SAID)} + '.t', JSON.stringify({ id: w.id, n, done: n >= w.n })); fs.renameSync(${J(SAID)} + '.t', ${J(SAID)});
-    if (n >= w.n) { clearInterval(job.t); job = null; say('item/completed', { ...at, item: { type: 'agentMessage', id: w.id, text: PIECES.slice(0, n).join('') } }); }
+    if (!w.n) { try { const g = JSON.parse(fs.readFileSync(${J(GO)}, 'utf8')); fs.unlinkSync(${J(GO)}); goal = Math.min(PIECES.length, n + g.more); } catch { } }
+    const due = Math.min(goal, Math.floor((Date.now() - t0) / 10)); while (n < due) say('item/agentMessage/delta', { ...at, itemId: w.id, delta: PIECES[n++] });
+    fs.writeFileSync(${J(SAID)} + '.t', JSON.stringify({ id: w.id, n, done: n >= goal })); fs.renameSync(${J(SAID)} + '.t', ${J(SAID)});
+    if (n >= goal) { clearInterval(job.t); job = null; say('item/completed', { ...at, item: { type: 'agentMessage', id: w.id, text: PIECES.slice(0, n).join('') } }); }
   }, 10) };
 }, 20);
 require(${J(path.join(repo, 'scripts/fixtures/codex-stand-in-app-server.cjs'))});
 `, { mode: 0o755 });
 const said = () => { try { return JSON.parse(fs.readFileSync(SAID, 'utf8')); } catch { return {}; } };
-let answers = 0; const begin = (n) => { const id = `letters_${++answers}`; fs.writeFileSync(WRITE + '.t', J({ id, n })); fs.renameSync(WRITE + '.t', WRITE); return id; };
+let answers = 0; const begin = (n = 0) => { const id = `letters_${++answers}`; fs.writeFileSync(WRITE + '.t', J({ id, n })); fs.renameSync(WRITE + '.t', WRITE); return id; };
 const wrote = (id, n, ms = 30000) => until(() => { const s = said(); return s.id === id && s.n >= n ? s : null; }, ms, 20);
+/** one that writes on ends after so many `more` → how many it wrote in all */
+const finish = async (id, more) => { fs.writeFileSync(GO + '.t', J({ more })); fs.renameSync(GO + '.t', GO); const s = await until(() => { const x = said(); return x.id === id && x.done ? x : null; }, 30000, 20); return s ? s.n : 0; };
 
 // ── the hub and the browser ──
 execSync(`git worktree add --detach ${wt} HEAD`, { cwd: repo, stdio: 'ignore' });
@@ -86,8 +91,8 @@ const browser = await speak(version);
 // ── a page: a browser context of its own. `older`: its attach leaves the word out, as a page of before does. What its socket brings of an answer is noted: when, which frame, how long ──
 const VIEW = `([...(window.app.sessions?.values?.() || [])].find((v) => v && v._messageList && v.sessionId === window.__sid))`, BOX = `${VIEW}._container.querySelector('textarea.chat-input')`;
 const LINK = `(() => { const W = window.WebSocket; window.__in = []; window.WebSocket = class extends W {
-  constructor(...a) { super(...a); this.addEventListener('message', (e) => { if (typeof e.data !== 'string' || !e.data.startsWith('{"type":"msg"')) return; const m = JSON.parse(e.data); window.__in.push({ at: performance.now(), op: m.op, id: m.id || (m.message && m.message.id), seq: m.seq, bytes: e.data.length }); }); }
-  send(d) { if (window.__older && typeof d === 'string' && d.includes('"letters",')) { window.__cut = (window.__cut || 0) + 1; d = d.replace('"letters",', ''); } return super.send(d); } }; })();`;
+  constructor(...a) { super(...a); this.addEventListener('message', (e) => { if (typeof e.data !== 'string' || !e.data.startsWith('{"type":"msg"')) return; const m = JSON.parse(e.data); if (m.op === 'letters' && window.__drop > 0) { window.__drop--; e.stopImmediatePropagation(); return; } window.__in.push({ at: performance.now(), op: m.op, id: m.id || (m.message && m.message.id), seq: m.seq, bytes: e.data.length }); }); }
+  send(d) { if (typeof d === 'string' && d.includes('"letters-ask"')) window.__asked = (window.__asked || 0) + 1; if (window.__older && typeof d === 'string' && d.includes('"letters",')) { window.__cut = (window.__cut || 0) + 1; d = d.replace('"letters",', ''); } return super.send(d); } }; })();`;
 const tab = async (lang, width, height, { mobile = false, older = false } = {}) => {
   const { browserContextId } = await browser('Target.createBrowserContext'), { targetId } = await browser('Target.createTarget', { url: 'about:blank', browserContextId });
   const cdp = await speak(`ws://127.0.0.1:${CDP_PORT}/devtools/page/${targetId}`);
@@ -130,40 +135,42 @@ try {
   const all = async (pages, fn) => { const r = []; for (const p of pages) r.push(await fn(p)); return r; };
 
   console.log('① three pages and one answer');
-  const runs = await turn('HOLD-1 Read me the harbour log'); await all(three, (p) => p.watch()); const N = 600, a1 = begin(N); await wrote(a1, 260); await all(three, (p) => p.shot('it-writes')); await wrote(a1, N);
+  const runs = await turn('HOLD-1 Read me the harbour log'); await all(three, (p) => p.watch()); const N = 600, a1 = begin(N); await wrote(a1, 260); await all(three, (p) => p.shot('it-writes')); await wrote(a1, N);   // (its frames are counted: nothing is lost here)
   const whole = await all(three, (p) => p.has(N)), [d, f, o] = await all(three, (p) => p.seen());
   ok(runs && whole.every(Boolean) && [d, f, o].every((s) => !s.bad.length && !s.back && s.steps > 20), 'each shows the text as it is written: at every look a beginning of it, never shorter than before, and the whole of it at the end', { whole, d, f, o });
-  ok([d, f].every((s) => s.letters >= 30 && s.letters <= 11 * s.secs + 3 && s.whole === 0 && s.numbered === 1 && s.cut === 0), 'the two that say the word get the letters, some ten times a second for a hundred pieces, and the whole text once, with the end', { d, f });
-  ok(o.cut > 0 && o.letters === 0 && o.whole >= 30 && o.whole <= 11 * o.secs + 3 && o.numbered === 1, 'the one that does not say it gets the whole text each time, as seldom', o);
+  ok([d, f].every((s) => s.letters >= 30 && s.letters <= N / 10 + 3 && s.whole === 0 && s.numbered === 1 && s.cut === 0), 'the two that say the word get the letters, some ten times a second for a hundred pieces, and the whole text once, with the end', { d, f });
+  ok(o.cut > 0 && o.letters === 0 && o.whole >= 30 && o.whole <= N / 10 + 3 && o.numbered === 1, 'the one that does not say it gets the whole text each time, as seldom', o);
   ok(d.bytes < 10 * upTo(N).length && o.bytes > 4 * d.bytes, 'so what goes to a page is its text and the envelopes of the frames, not the text again with each', { text: upTo(N).length, letters: d.bytes, whole: o.bytes });
   await sleep(400); await all(three, (p) => p.shot('it-has-ended')); const quiet1 = await over();
 
-  console.log('② a page that comes in the middle, and one whose link is cut');
-  const runs2 = await turn('HOLD-2 And once more'); await all(three, (p) => p.watch()); const T2 = 1500, a2 = begin(T2); await wrote(a2, 200);
+  console.log('② a frame that is lost, a page that comes in the middle, and one whose link is cut');
+  const runs2 = await turn('HOLD-2 And once more'); await all(three, (p) => p.watch()); const a2 = begin(); await wrote(a2, 100);
+  await phone.ev('(window.__asked = 0, window.__drop = 1, true)'); await until(() => phone.ev('window.__drop === 0'), 10000, 20); const lostAt = said().n; await wrote(a2, lostAt + 200); const healed = await phone.seen(), asks = await phone.ev('window.__asked');
+  ok(asks >= 1 && asks <= 3 && healed.last > bare(upTo(lostAt + 50)).length && !healed.bad.length && !healed.back, 'one frame of letters never reaches a page: it asks the hub, and goes on while the answer is still written', { asks, lostAt, healed });
   const late = await tab('en', 1100, 720), M = said().n, lateOpen = !!late.up && await late.open(sid); await late.watch(true); const cutAt = said().n; await desk.ev('(app.ws.ws.close(), true)');
-  const cut = !!(await until(() => desk.ev('!app.ws.connected'), 5000, 10)), linked = !!(await until(() => desk.ev('app.ws.connected'), 15000, 20)), from2 = said().n; await wrote(a2, Math.min(from2 + 200, T2 - 1)); const mid2 = await all([desk, late], (p) => p.seen()); await wrote(a2, T2);
+  const cut = !!(await until(() => desk.ev('!app.ws.connected'), 5000, 10)), linked = !!(await until(() => desk.ev('app.ws.connected'), 15000, 20)), from2 = said().n; await wrote(a2, from2 + 200); const mid2 = await all([desk, late], (p) => p.seen()), T2 = await finish(a2, 200);
   const four = [...three, late], whole2 = await all(four, (p) => p.has(T2, 20000)), s2 = await all(four, (p) => p.seen());
-  ok(quiet1 && runs2 && lateOpen && cut && linked && from2 + 200 < T2 && mid2.every((s) => s.last > bare(upTo(from2)).length && s.last < bare(upTo(T2)).length) && whole2.every(Boolean) && s2.every((s) => !s.bad.length), 'both have the whole of it so far and go on while it is still written, to its end', { M, cutAt, cut, linked, from2, mid2, whole2, s2 });
+  ok(quiet1 && runs2 && lateOpen && cut && linked && mid2.every((s) => s.last > bare(upTo(from2)).length && s.last < bare(upTo(T2)).length) && whole2.every(Boolean) && s2.every((s) => !s.bad.length), 'both have the whole of it so far and go on while it is still written, to its end', { M, cutAt, cut, linked, from2, mid2, whole2, s2 });
   ok(s2[3].first >= bare(upTo(M)).length && s2[3].steps > 3 && s2.every((s) => s.back === 0), 'the one that came late begins with what was written by then, not with the next letters; and on none of the four a letter was ever taken away', { first: s2[3].first, by: bare(upTo(M)).length, steps: s2.map((s) => s.steps), back: s2.map((s) => s.back) });
   await late.shot('came-late'); const quiet2 = await over();
 
   console.log('③ a Stop in the middle of an answer');
-  const runs3 = await turn('HOLD-3 And the rest'); await all(four, (p) => p.watch()); const a3 = begin(1000); await wrote(a3, 150); await desk.front(); const stopped = await desk.press(`(${VIEW}._container.querySelector('.chat-interrupt-btn'))`);
+  const runs3 = await turn('HOLD-3 And the rest'); await all(four, (p) => p.watch()); const a3 = begin(); await wrote(a3, 150); await desk.front(); const stopped = await desk.press(`(${VIEW}._container.querySelector('.chat-interrupt-btn'))`);
   const idle = !!(await until(() => desk.ev(`!${VIEW}._chatInput?.isStreaming`), 15000)), S = said(), whole3 = await all(four, (p) => p.has(S.n, 5000)), s3 = await all(four, (p) => p.seen()), status = await all(four, (p) => p.ev(`${VIEW}._messages.find((m) => m.id === window.__s.id)?.status`));
-  ok(quiet2 && runs3 && stopped === true && idle && S.id === a3 && S.n >= 150 && S.n < 1000 && whole3.every(Boolean) && s3.every((s) => !s.bad.length && !s.back) && status.every((x) => x && x !== 'streaming'), 'what was written until then stands on every page, to the last letter, and its card is at its end', { stopped, idle, S, whole3, s3, status });
+  ok(quiet2 && runs3 && stopped === true && idle && S.id === a3 && S.n >= 150 && !S.done && whole3.every(Boolean) && s3.every((s) => !s.bad.length && !s.back) && status.every((x) => x && x !== 'streaming'), 'what was written until then stands on every page, to the last letter, and its card is at its end', { stopped, idle, S, whole3, s3, status });
   await desk.shot('stopped');
 
   console.log('④ the hub starts again in the middle of an answer');
-  const runs4 = await turn('HOLD-4 From the beginning'); await all(four, (p) => p.watch()); const T4 = 2300, a4 = begin(T4); await wrote(a4, 300); await all(four, (p) => p.renamed()); hub.stop({ hubOnly: true }); const down = !!(await until(() => desk.ev('!app.ws.connected'), 15000));
-  const again = startHub({ root, tree: wt, port: PORT, env: HUB_ENV, log: 'hub-again' }), upAgain = !!(await again.ready()), on = await all(four, (p) => until(() => p.ev('app.ws.connected'), 60000, 250)), midway = said().n; await wrote(a4, Math.min(midway + 300, T4 - 1)); const mid4 = await all(four, (p) => p.seen()), cards4 = await all(four, (p) => p.cards()); await wrote(a4, T4);
+  const runs4 = await turn('HOLD-4 From the beginning'); await all(four, (p) => p.watch()); const a4 = begin(); await wrote(a4, 300); await all(four, (p) => p.renamed()); hub.stop({ hubOnly: true }); const down = !!(await until(() => desk.ev('!app.ws.connected'), 15000));
+  const again = startHub({ root, tree: wt, port: PORT, env: HUB_ENV, log: 'hub-again' }), upAgain = !!(await again.ready()), on = await all(four, (p) => until(() => p.ev('app.ws.connected'), 60000, 250)), midway = said().n; await wrote(a4, midway + 300); const mid4 = await all(four, (p) => p.seen()), cards4 = await all(four, (p) => p.cards()), T4 = await finish(a4, 200);
   const whole4 = await all(four, (p) => p.has(T4, 20000)), s4 = await all(four, (p) => p.seen()), cardsEnd = await all(four, (p) => p.cards());
-  ok(runs4 && down && upAgain && on.every(Boolean) && midway + 300 < T4 && mid4.every((s) => s.last > bare(upTo(midway)).length && s.last < bare(upTo(T4)).length) && whole4.every(Boolean) && s4.every((s) => !s.bad.length), 'every page goes on while it is still written, and has the whole of it at the end', { runs4, down, upAgain, midway, mid4, whole4, s4 });
+  ok(runs4 && down && upAgain && on.every(Boolean) && mid4.every((s) => s.last > bare(upTo(midway)).length && s.last < bare(upTo(T4)).length) && whole4.every(Boolean) && s4.every((s) => !s.bad.length), 'every page goes on while it is still written, and has the whole of it at the end', { runs4, down, upAgain, midway, mid4, whole4, s4 });
   ok([...cards4, ...cardsEnd].every((n) => n === 1), 'in the one card that it began in, on every page, in the middle and at the end', { cards4, cardsEnd });
   await desk.shot('the-hub-started-again');
 
   console.log('⑤ RED');
   const quiet4 = await over(); await desk.ev(`(${VIEW}._onLetters = () => { }, true)`); const runs5 = await turn('HOLD-5 The last one');
-  await all([desk, late], (p) => p.watch()); const a5 = begin(300); await wrote(a5, 250); const during = await all([desk, late], (p) => p.seen()); await wrote(a5, 300); const whole5 = await all([desk, late], (p) => p.has(300)), after = await desk.seen();
+  await all([desk, late], (p) => p.watch()); const a5 = begin(); await wrote(a5, 250); const during = await all([desk, late], (p) => p.seen()), T5 = await finish(a5, 50), whole5 = await all([desk, late], (p) => p.has(T5)), after = await desk.seen();
   ok(quiet4 && runs5 && during[0].steps === 1 && during[0].last < 20 && during[0].letters > 10 && during[1].steps > 10 && whole5.every(Boolean) && after.steps === 2, 'a page that does not take the letters shows the first ones, and nothing more, until the answer ends; its neighbour goes on', { quiet4, runs5, during, whole5, after });
   fs.writeFileSync(END, '');
   ok(pageErrors.length === 0, 'no page exception in the whole run', pageErrors.slice(0, 3));
