@@ -821,6 +821,16 @@
    "suite": "test-asks-said",
    "match": "version-literal",
    "sites": 2
+  },
+  {
+   "id": "mode-of-a-project-file",
+   "file": "src/permission-rules.js",
+   "keyedOn": "version",
+   "needsReleaseOnOrdinaryUpdate": false,
+   "road": "a project's file could give bypassPermissions before 2.1.257 (mayGive): every later build has today's answer, and one nobody can name is said not to be known",
+   "suite": "test-permission-rules",
+   "match": "version-literal",
+   "sites": 2
   }
  ]
 }
