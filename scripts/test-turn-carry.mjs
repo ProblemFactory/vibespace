@@ -330,7 +330,7 @@ console.log('⑪ a helper of a Codex terminal (row B-5d2f): its prompt runs the 
   h.close();
   const copy = mutantCopies('turn-carry-helper', REPO).write('data/bin/vibespace-hook.mjs', editAnchor(fs.readFileSync(HOOK, 'utf8'), '    if (input.agent_id) return process.exit(0);\n', '', 'data/bin/vibespace-hook.mjs'), 'helper-asks');
   const r = terminal(await hub('helper-red')), took = await hookRun(r.port, { ...HELPER, script: copy }); await until(() => r.marker() !== null, 3000); const after = await hookRun(r.port);
-  ok(took.ctx.includes(r.text) && r.marker() === r.at && !after.ctx.includes(r.text), 'RED (the hook of before): the helper is handed the reply, it counts as read, and the conversation never sees it', { took: took.ctx.slice(0, 160), marker: r.marker(), after: after.ctx.slice(0, 160) });
+  ok(took.ctx.includes(r.text) && r.marker() === r.at && after.code === 0 && !after.err && !after.ctx.includes(r.text), 'RED (the hook of before): the helper is handed the reply, it counts as read, and the conversation never sees it', { took: took.ctx.slice(0, 160), marker: r.marker(), after: after.ctx.slice(0, 160) });
   r.close();
 }
 

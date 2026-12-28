@@ -1316,7 +1316,7 @@
 - (2026-12-27) A WAIT OF 400 TURNS OF THE LOOP WAS OVER BEFORE THE DISK HAD ANSWERED ONE READ (主开发 r18391, a hosted run): test-known-picture red twice over a right product. 不变量 = a suite waits for the answer, by scripts/lib/disk-answers.mjs ⇒ «TWO SCENES THAT DID NOT FORM»
 - (2026-12-27) A PICKED PROFILE WAS LOST WHERE A START'S DISK DID NOT ANSWER (row B-d63b; by reading): the pick stood in the record alone, and an end took the record. 不变量 = what a start decided is written for its CONVERSATION at the start ⇒ «THE PICK THAT WENT WITH THE RECORD»
 - (2026-12-27) AN OLD USAGE FIGURE WAS STAMPED «JUST READ» (主开发 r18190): refused by the vendor, Claude Code answers a usage ask with what it holds, and says nothing of it. 不变量 = a figure the vendor did not give in this very ask is never dated now, and proves nothing ⇒ «AN OLD ANSWER»
-- (2026-12-28) A HELPER WAS HANDED WHAT WAITED FOR THE PERSON'S CONVERSATION, in a Codex terminal (row B-5d2f): messages and results, confirmed as carried, and gone. 不变量 = who asks is asked first: a hook's call names its helper, and a helper takes nothing that waits ⇒ «HANDED TO A HELPER»
+- (2026-12-28) A HELPER WAS HANDED WHAT WAITED FOR THE PERSON'S CONVERSATION, in a Codex terminal (row B-5d2f): messages and results, confirmed as carried, and gone. 不变量 = who asks is asked first: a hook's call names its helper, and a helper takes nothing by it ⇒ «HANDED TO A HELPER»
 - (2026-12-27) AFTER /clear THE OLD ACCOUNT'S FIVE HOURS WERE TAKEN FOR THE NEW ONE'S (row B-d67f): its refusal there was then kept apart, unseen by the pool. 不变量 = whose a window is, is learnt from where it was HEARD, never from where it is painted ⇒ «A STATUS LINE PAINTED AGAIN»
 - (2026-12-27) A PAIRED MACHINE'S CLOCK RAN FAST, and its row said «just now» for hours while true readings were dropped as older (row B-8119, by reading). 不变量 = what another clock is ahead by is taken off before a time of it is compared; a time ahead of now is no word ⇒ «ITS CLOCK RAN FAST»
 
@@ -15277,6 +15277,6 @@ GATE: scripts/test-seen-marks-late.mjs §6e (every kind of row by the one call a
 
 **The cure.** One condition in the hook (data/bin/vibespace-hook.mjs and its template in src/server/agent-tool-generators.js): a call with `agent_id` asks for nothing, at a session's start, at a prompt and at a stop. The look at a tool call that names a private key stands above it: a helper is asked about as before.
 
-**The bound.** The hook on a paired machine is the one its last update brought: until the next one a terminal there does as before. `agent_type` alone is no helper: a Claude conversation started as a chosen agent has it.
+**The bound.** The hook on a paired machine is the one its last update brought: until the next one a terminal there does as before. `agent_type` alone is no helper: a Claude conversation started as a chosen agent has it. A command that a helper runs (`vibespace-msg stash`) still speaks for the whole terminal.
 
-不变量: whoever hands out something that is given once asks first WHO asks, and an id is not enough where a program speaks for its helpers under it. test-sign-in-notice (what the hook asks, by whom), test-turn-carry ⑪ (the real stores), each with the hook of before as its red.
+不变量: whoever hands out something that is given once asks first WHO asks, and an id is not enough where a program speaks for its helpers under it. test-sign-in-notice (what the hook asks, by whom), test-turn-carry ⑪ (the real routes and message groups), each with the hook of before as its red.

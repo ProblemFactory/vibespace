@@ -721,7 +721,7 @@ async function run(input) {
     if (!api || !token) return process.exit(0);
     if (event === 'PreToolUse') return preTool(input, api, token);   // B-1bdf unit 1: the sign-in notice (below)
     // A HELPER ASKS FOR NOTHING (row B-5d2f): Codex runs this hook for the prompt of a helper too, with this session's token and the conversation's own id, and agent_id beside them (0.177.3). What the hub
-    // answers waits for the conversation the person has: handed to a helper it was confirmed as carried, and gone. (Claude names a subagent, and a teammate in its own process, by the same field)
+    // answers waits for the conversation the person has: handed to a helper it was confirmed as carried, and gone. (Claude names a subagent, and a teammate that runs inside the same program, by the same field)
     if (input.agent_id) return process.exit(0);
     let path;
     if (event === 'SessionStart') {
