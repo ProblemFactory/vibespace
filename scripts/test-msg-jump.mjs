@@ -628,7 +628,7 @@ const leg51 = async (caps, mods = {}, cid = C, name = 'gamma', backend = 'antigr
   const g = await unknown();
   ok(g.r.status === 200 && g.r.body.jump && g.r.body.jump.outcome === 'handed' && g.frames === 1 && g.posts === 0, 'A10 a busy Claude chat on another machine whose wrapper adverts «now»: ONE frame into its wrapper', { status: g.r.status, jump: g.r.body.jump, frames: g.frames });
   ok(g.again === 0 && g.told === 1 && g.q.length === 1 && g.q[0].state === 'dropped' && g.q[0].maybe === true, 'A10 nobody can say whether it ran: its words wait for no turn of the receiver\'s, its row says so, and its sender hears it on the next turn', { again: g.again, told: g.told, q: g.q });
-  const x = await unknown({ GE: red(ENGINE, '    if (moved && maybe) tellUnsure(gid, member, upTo);\n', '', 'untold') });
+  const x = await unknown({ DELIVER: red(LADDER, SRC(LADDER).split('\n').find((l) => l.startsWith('  queued.onUnsure((cid, pub, how) =>')) + '\n', '', 'untold') });
   ok(x.told === 0, 'A10 RED (nobody told): the sender goes on as if it had been read', { told: x.told });
 }
 // A9 A LEVEL IN A FRAME COMES FROM ONE ROAD: no frame writer but the ladder's rpc rung carries «jump»

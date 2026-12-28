@@ -106,7 +106,7 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
   // conversation's events: a queue listing is EVIDENCE only if it is fresh (the wrapper read it now) and newer than every turn start
   const mirror = new Map();
   const mirrorOf = (cid) => { let m = mirror.get(cid); if (!m) { m = { ids: null, starts: 0, ends: 0, fresh: false, seq: 0, idsSeq: 0, idsFresh: false, idsBy: null, startSeq: 0 }; mirror.set(cid, m); } return m; };
-  const listeners = { carried: new Set(), back: new Set(), dropped: new Set(), taken: new Set() };
+  const listeners = { carried: new Set(), back: new Set(), dropped: new Set(), taken: new Set(), unsure: new Set() };
   const droppedAtLoad = [];   // round 4: what left at boot is said to the first listener (the row reads «not delivered»)
   // a handed-back entry whose words still WAIT in the stash is not old: its row («waiting for the next turn») is true — it
   // leaves when they drain (read) or are evicted (said); by age only once the words are gone (round 4)
@@ -498,8 +498,8 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
    *  possible repeat. Carried (read) when that stash entry drains. */
   function unknownBack(e, reason, stash, { came = false } = {}) {   // `came`: its words are back from its wrapper, and stand in no queue
     if (ranPerGuard(e)) { carry(e, 'converted'); return; }
-    // r18712 (a), as r18408 has it for a person's message: A JUMP OF WHICH NOBODY CAN SAY WHETHER IT RAN IS NEVER GIVEN AGAIN. Its unit stays counted, its words go nowhere, and its sender is told (groups-engine markDropped)
-    if (e.jump) { if (takeAsked(e)) tellTake(e, { no: 'not-known' }); endUnit(e); e.reserved = false; remove(e); giveUp(e, reason, { stashed: true }); persist(); emit('dropped', e, { why: 'unsure', maybe: true }); return; }
+    // r18712 (a), as r18408 has it for a person's message: A JUMP OF WHICH NOBODY CAN SAY WHETHER IT RAN IS NEVER GIVEN AGAIN. Its unit stays counted, its words go nowhere, and its sender (`from`) is told by the ladder (onUnsure)
+    if (e.jump) { if (takeAsked(e)) tellTake(e, { no: 'not-known' }); endUnit(e); e.reserved = false; remove(e); giveUp(e, reason, { stashed: true }); persist(); emit('dropped', e, { why: 'unsure', maybe: true }); emit('unsure', e, { from: e.jump.from || null }); return; }
     if (takeAsked(e)) { settleTaken(e, { maybe: true }); giveUp(e, reason, { stashed: true }); persist(); return; }   // B-0ec4: no repeat of words its sender took back; seen in that queue again ⇒ asked back out, nothing stashed
     endUnit(e);   // B-0a33: it may have run, it will not run there now — counted in this hour, no longer in every later one
     let stashed = false;
@@ -536,8 +536,8 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
       // B-60a0 U3 follow (主开发 r13973 J6): a frame whose live card is drawn when a turn CARRIES it (Claude's chat-jump rung: its CLI echoes
       // nothing) — the card's own fields beside the words the entry already keeps; a frame handed back draws none here (its drain does)
       ...(card && typeof card === 'object' ? { card: { cardText: typeof card.cardText === 'string' && card.cardText ? card.cardText : null, channel: card.channel || null, group: card.group || null } } : {}),
-      // r13989: a jump's level and sender — the hub's own hand-back of a TOLD one says its line (lostOf)
-      ...(jump && typeof jump === 'object' && typeof jump.level === 'string' ? { jump: { level: jump.level.slice(0, 12), sender: String(jump.sender || 'another session').slice(0, 200), told: false } } : {}),
+      // r13989: a jump's level and sender (r18712: `from`: that conversation, told where nobody can say whether it ran) — the hub's own hand-back of a TOLD one says its line (lostOf)
+      ...(jump && typeof jump === 'object' && typeof jump.level === 'string' ? { jump: { level: jump.level.slice(0, 12), sender: String(jump.sender || 'another session').slice(0, 200), told: false, ...(typeof jump.from === 'string' && jump.from ? { from: jump.from.slice(0, 80) } : {}) } } : {}),
     };
     if (charged && noteSpend) {
       try { noteSpend({ reason: charged.reason || 'peer-message', identity: charged.identity || null, hold: charged.hold || null, session: charged.session || null, reservation: e.id, behind: waitKey ? { key: waitKey, name: peerName || '' } : null }); e.reserved = true; }
@@ -778,6 +778,7 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
     knownNotRun: (id) => { const e = entries.find((x) => x.id === id); return !!e && knownNotRun(e); },
     takeBack, noteQueueOp, takenLanded, onTaken: (fn) => { listeners.taken.add(fn); takenAtLoad(); return () => listeners.taken.delete(fn); },   // B-0ec4
     onCarried: (fn) => { listeners.carried.add(fn); return () => listeners.carried.delete(fn); },
+    onUnsure: (fn) => { listeners.unsure.add(fn); return () => listeners.unsure.delete(fn); },
     onHandedBack: (fn) => { listeners.back.add(fn); return () => listeners.back.delete(fn); },
     entriesFor: (cid) => { ageOut(); return entries.filter((e) => !cid || e.cid === cid).map(publicOf); },
     heldCids: () => { ageOut(); return [...new Set(entries.filter(live).map((e) => e.cid))]; },

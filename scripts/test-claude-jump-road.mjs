@@ -85,7 +85,8 @@ const wireTo = async (A) => {
     s.on('data', framesOf((type, chan, b, whole) => { if (type !== DATA || chan === 0 || !L.eats) { a.write(whole); return; } L.eaten += b.length; if (L.kept) L.kept.push(whole); }));
     a.on('data', framesOf((type, chan, b, whole) => { if (type === PONG && L.asked) { L.asked--; L.pongs++; return; } s.write(whole); })); s.on('close', () => { if (!L.kept) a.end(); }); a.on('close', () => s.destroy());
   });
-  await new Promise((r) => srv.listen(0, '127.0.0.1', r)); W.port = srv.address().port; W.close = () => new Promise((r) => { for (const L of W.links) { L.s.destroy(); L.a.destroy(); } srv.close(r); });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r)); W.port = srv.address().port;
+  W.close = () => new Promise((r) => { for (const L of W.links) { L.s.destroy(); L.a.destroy(); } srv.close(r); });
   Object.defineProperty(W, 'now', { get: () => W.links.at(-1) });
   /** what was held up arrives now, and that agent has handled it: its answer to a ping behind it */
   W.arrives = async (L) => { for (const x of L.kept.splice(0)) L.a.write(x); const n = L.pongs; L.asked++; L.a.write(encodeFrame(PING, 0)); return !!(await until(() => L.pongs > n)); };

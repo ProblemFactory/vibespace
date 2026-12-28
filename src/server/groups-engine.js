@@ -692,7 +692,7 @@ function create({
     if (moved) announce([gid]);
   }
   /** AN ENTRY THAT LEFT (round 4): the stash evicted its words, or it aged out — the row says «not delivered» (send it again), never «waiting» for good */
-  async function markDropped(gid, member, upTo, { maybe = false } = {}) {   // `maybe` (r18712): a jump of which nobody can say whether it ran
+  async function markDropped(gid, member, upTo, { maybe = false } = {}) {   // `maybe` (r18712): a jump of which nobody can say whether it ran; the ladder tells its sender
     let moved = false;
     await store.groups.update((gr) => {
       const g = gr.groups[gid];
@@ -701,15 +701,6 @@ function create({
       if (q && q.state !== 'dropped') { q.state = 'dropped'; q.droppedAt = now(); if (maybe) q.maybe = true; moved = true; }
     });
     if (moved) announce([gid]);
-    if (moved && maybe) tellUnsure(gid, member, upTo);
-  }
-  /** r18712 (a): …ITS SENDER IS TOLD, and decides: a sentence in that conversation's own stash, read on its next turn (free). A person sees it under the message */
-  function tellUnsure(gid, member, upTo) {
-    try {
-      const g = getGroup(gid), rec = readLog(gid).filter((r) => Number(r.at) <= Number(upTo) && r.author && r.author.id && r.author.id !== member).pop(), from = rec && rec.author.id;   // a jump goes into a direct group: the other one of the two
-      if (!g || !from || from === G.OWNER || typeof deliver?.stashFor !== 'function') return;
-      deliver.stashFor(from, { source: 'agent', kind: 'notification', fromName: 'VibeSpace', text: `VibeSpace: it is not known whether ${displayName(g, member)} ran the message you sent with --jump (${gid}): nothing says whether it arrived. It is not sent again by itself. Send it again if it is still needed.` });
-    } catch (e) { (log.warn || log.log || (() => {})).call(log, `[groups] a sender could not be told that a jump's fate is not known: ${(e && (e.code || e.name)) || 'an error'}`); }
   }
   /** B-0ec4 — A FRAME ITS SENDER TOOK BACK IS OUT of the member's queue (or of the stash it came back to): its records join the index,
    *  each with who and when, and the row's state is the release's own «dropped» (an older hub reads «not delivered», never «read by»).
@@ -1053,7 +1044,7 @@ function create({
         // literals spelled (the spend census reads them); ONE ladder site. r2: and only with its door's PRESS (`pressed`,
         // write-origin isPress) — an owner record woken later by nobody's press (a timer) is peer-message
         const paid = self && isPress(pressed) ? { spendReason: 'owner-group-wake' } : { spendReason: 'peer-message' };
-        r = await deliver.deliverToConversation(member, rep.text, { kind: 'peer', ...paid, ...(jump ? { jump, jumpId: rec.id || null, jumpShared: sharesGroup(rec.author && rec.author.id, member) } : { parksPicture: true }), wakeMark: { gid, upTo: rep.upTo }, fromName: `${displayName(g, rec.author.id)} · ${g.name}`, cardText: wc.text, group: { id: g.id, name: g.name, at: rec.at, from: self ? null : displayName(g, rec.author.id), self, via: 'wake', ...wc.authors } });
+        r = await deliver.deliverToConversation(member, rep.text, { kind: 'peer', ...paid, ...(jump ? { jump, jumpId: rec.id || null, jumpFrom: (rec.author && rec.author.id) || null, jumpShared: sharesGroup(rec.author && rec.author.id, member) } : { parksPicture: true }), wakeMark: { gid, upTo: rep.upTo }, fromName: `${displayName(g, rec.author.id)} · ${g.name}`, cardText: wc.text, group: { id: g.id, name: g.name, at: rec.at, from: self ? null : displayName(g, rec.author.id), self, via: 'wake', ...wc.authors } });
       } catch (e) { r = { ok: false, reason: 'delivery threw: ' + (e && e.message) }; }
     }
     const line = { kind: 'group-wake', groupId: gid, member, why, ok: !!(r && r.ok), lane: (r && r.lane) || null, reason: r && !r.ok ? r.reason || null : null, refused: (r && r.refused) || null, spendWhy: (r && r.why) || null, ...(jump ? { jump } : {}) };   // B-60a0 (r12134): who jumped whom at which level is read here

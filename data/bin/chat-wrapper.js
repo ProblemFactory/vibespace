@@ -1881,7 +1881,6 @@ function initNames(msg, seen) {
 /** Every init this process reads: one that names a frame is the witness that this CLI writes the names. */
 function noteInitNames(msg) {
   if (Array.isArray(msg.user_message_uuids) && msg.user_message_uuids.length) initNamesSeen = true;
-  if (initNamesSeen) advertJump();   // r18712
 }
 /** …and every record the CLI writes on stdout INSIDE the Stop window that carries a rider's stamp — a user record's own uuid,
  *  an attachment's source_uuid (a queued_command: never seen on stdout so far) — says the CLI still held that rider: it is named,
@@ -2279,9 +2278,9 @@ function askLost(line, why) {
 }
 /** NOBODY CAN SAY WHETHER IT RAN (r18712 (a), as r18408 has it for a person's message): the link it went on died, no machine counted it, and that program did not name it. Never given again */
 function jumpUnsure() {
-  const { jump: j } = jumpAwait, why = 'the connection to its machine dropped as it went, and nothing there says whether it arrived';
+  const { jump: j } = jumpAwait, { peerText: text, fromName, peerKind } = j, why = 'the connection to its machine dropped as it went, and nothing there says whether it arrived';
   jumpAwait.handedBack = true; jumpAwait = null;
-  record('peer_result', { ok: false, maybe: true, reason: why, text: j.peerText, fromName: j.fromName, peerKind: j.peerKind });
+  record('peer_result', { ok: false, maybe: true, reason: why, text, fromName, peerKind });
   record('jump_result', { jumpId: j.jumpId, level: j.level, did: 'unknown', why, at: Date.now() });
   const n = { level: j.level, sender: j.sender, cliName: CLI_NAME, unsure: true };
   record('jump_notice', { jump: n, text: JK.jumpUnsureText(n) }); durable();
@@ -2706,6 +2705,7 @@ function processLine(line) {
     if (msg.type === 'system' && msg.subtype === 'init') { if (typeof msg.cwd === 'string' && msg.cwd) cliCwd = msg.cwd; if (typeof msg.permissionMode === 'string' && msg.permissionMode) relayed.now.permissionMode = msg.permissionMode; }   // r13973 J1 / J4: where the CLI runs and the mode it runs in, by its own word
     if (msg.type === 'system' && msg.subtype === 'init') { if (personMode === null) personMode = (typeof RSM === 'function' && RSM(args)) || (typeof msg.permissionMode === 'string' ? msg.permissionMode : null); if (jumpAwait && !JUMP_THERE) jumpAwait = null; }   // r13983 N7: the person's start mode; N6: the drained jump is the CLI's now
     if (OFFSET_MODE) noteNames(msg);
+    if (JUMP_THERE && initNamesSeen) advertJump();
     if (JUMP_THERE && jumpAwait) jumpNamed(msg);
     if (asking() && ((msg.type === 'control_response' && msg.response && msg.response.request_id === asking().id) || (msg.type === 'result' && saysInterrupted(msg)))) stopWordCame(msg);   // r18712: before this line's own part in the window that opens now
     if (awaitingStart && (msg.type === 'assistant' || msg.type === 'result' || (msg.type === 'system' && (msg.subtype === 'init' || (msg.subtype === 'status' && msg.status === 'compacting'))))) openers = [BEGUN];   // B-4f35: its first word

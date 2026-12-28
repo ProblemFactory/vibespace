@@ -3377,6 +3377,8 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   // r14000 P3: in the page's own language — the card carries the key the page already words for this code (jumpLostText spells it, the
   // sender a quote), its English the fallback
   queued.onHandedBack((cid, pub, extra) => { if (extra && extra.lost) { try { emitPeerCard?.(cid, { fromName: FROM_NAME, text: jumpLostText({ sender: extra.lost.sender, lost: 'ended' }), kind: 'notification', i18n: { key: jumpLostText({ sender: '{sender}', lost: 'ended' }), params: { sender: { quote: extra.lost.sender } } } }); } catch (e) { log('[deliver] lost line emit failed:', e.message); } } });
+  // r18712 (a): A JUMP OF WHICH NOBODY CAN SAY WHETHER IT RAN is given to nobody again: its sender hears it on the next turn, in its own stash, and decides
+  queued.onUnsure((cid, pub, how) => { if (how.from) sayToSenders({ senders: [how.from] }, `VibeSpace: it is not known whether ${pub.peerName || 'the agent'} ran the message you sent with --jump: nothing says whether it arrived. It is not sent again by itself. Look first${pub.mark ? ` (vibespace-msg read ${pub.mark.gid})` : ''}, then send it again if it is still needed.`, clock.now()); });
   // B-0a33 (2): a settings write that moved the caps re-judges the frames already waiting AT ONCE (src/routes/persistence.js)
   require('./spend-guard.js').onLimitsWritten(() => { try { queued.rejudge({ fresh: true }); } catch (e) { log('[deliver] re-judging the waiting frames failed:', e.message); } });
   /** B-0a33: TAKE A WAITING FRAME BACK OUT of its wrapper's queue — the wrapper's own `remove` verb (the person's queue edit);
@@ -3652,9 +3654,9 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     const s = localSessionFor(cid);
     // r12158 S2: ONE RULE for a conversation another machine runs, whichever record the hub holds of it — a local record of a far
     // session (its `host`) or only a machine's claim (ownerHostOf): refused, but for ONE LEVEL (r18712): «now», for a chat that this hub runs there and whose own wrapper adverts it
-    // (data/bin/chat-wrapper.js jumpLevels: a Claude that names the messages it takes, on the device agent's road). An idle one is the wake it is
+    // (data/bin/chat-wrapper.js jumpLevels: a program that names the messages it takes, on the device agent's road). An idle one is the wake it is
     const far = s ? !!s.host : !!ownerHostOf(cid), there = far && s && level === 'now' ? findChatJumper(cid) : null;
-    if (far && !(there && there.wc.jumpLevels.includes(level))) return { ok: false, code: 'jump-unserved', why: `it runs on another machine of this hub (one paired to it, or one it reaches by ssh), and ${level === 'now' ? 'a jump does not reach it there: «now» is served there to a Claude Code chat alone, through VibeSpace\'s device agent, once that agent has named a message it took (2.1.307 and later)' : `a «${level}» jump does not reach that machine`} — nothing was sent; send it without --jump` };
+    if (far && !(there && there.wc.jumpLevels.includes(level))) return { ok: false, code: 'jump-unserved', why: `it runs on another machine of this hub (one paired to it, or one it reaches by ssh), and ${level === 'now' ? 'a jump does not reach it: «now» is served there only to a chat whose agent has named a message it took (vibespace-docs msg says which do)' : `a «${level}» jump does not reach that machine`} — nothing was sent; send it without --jump` };
     if (!s) return { ok: true, outcome: 'idle', stopped: true };   // r12158 S1: not running here nor there — its resume owed: the level never acts
     if (busyOf(cid) !== true) return { ok: true, outcome: 'idle' };
     if (level === 'gap' && capsOf(s.backend).peerDelivery === 'cli-inbox') return { ok: true, outcome: 'into-turn' };
@@ -3968,7 +3970,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
             // waiting, the group's mark held, the charge OWED until a turn carries it (or released when it is handed back)
             machineTurn(); lastPostAt.set(cid, clock.now()); money.settled = true;
             const since = Number.isFinite(rpc.s._turnOpenedAt) ? rpc.s._turnOpenedAt : null;   // the turn it waits behind (acp-events / codex-events stamp it)
-            const qe = afterWrite('queued note', () => queued.noteWritten(cid, { charged, text, kind, fromName: opts.fromName || null, mark: opts.wakeMark || null, since, peerName: rpc.s.name || null, holder: rpc.wc && rpc.wc.pid ? String(rpc.wc.pid) : null, home: homeOf(rpc.s), waitKey: `${rpc.s.backend || 'claude'}:${cid}`, ...(jumpServed ? { jump: { level: jumpServed, sender: opts.fromName ? String(opts.fromName).slice(0, 200) : 'another session' } } : {}) }));   // the hold becomes the RESERVATION; the holder = the wrapper process that took it (round 2)
+            const qe = afterWrite('queued note', () => queued.noteWritten(cid, { charged, text, kind, fromName: opts.fromName || null, mark: opts.wakeMark || null, since, peerName: rpc.s.name || null, holder: rpc.wc && rpc.wc.pid ? String(rpc.wc.pid) : null, home: homeOf(rpc.s), waitKey: `${rpc.s.backend || 'claude'}:${cid}`, ...(jumpServed ? { jump: { level: jumpServed, sender: opts.fromName ? String(opts.fromName).slice(0, 200) : 'another session', from: opts.jumpFrom || null } } : {}) }));   // the hold becomes the RESERVATION; the holder = the wrapper process that took it (round 2)
             afterWrite('settle note', () => noteFrameWritten(cid, null, qe ? qe.id : undefined, null, text));
             return { ok: true, lane: 'rpc-queue', kind, steered: false, queued: true, since, peerName: rpc.s.name || null, ...(jumpServed ? { jumpHanded: jumpServed } : {}) };
           }
@@ -3999,11 +4001,11 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
           const afterWrite = (what, fn, fallback = null) => { try { return fn(); } catch (e) { log(`[deliver] chat-jump: the ${what} after a written frame failed (${(e && (e.code || e.name)) || 'an error'}) — the frame stands, nothing is handed on`); return fallback; } };
           machineTurn(); lastPostAt.set(cid, clock.now()); money.settled = true;
           const since = Number.isFinite(cj.s._turnOpenedAt) ? cj.s._turnOpenedAt : null;
-          const sender = opts.fromName ? String(opts.fromName).slice(0, 200) : 'another session';   // the wrapper's own spelling of the sender
+          const sender = opts.fromName ? String(opts.fromName).slice(0, 200) : 'another session', from = opts.jumpFrom || null;   // the wrapper's own spelling of the sender; `from`: its conversation
           afterWrite('sent record', () => { const SRD = require('./sent-record.js'); SRD.noteFor(cj.s, { text, kind: 'peer' }); SRD.noteFor(cj.s, { text: `${jumpHead(jumpServed, sender)}\n${text}`, kind: 'peer' }); });
           // r13973 J6: ONE CARD A MESSAGE — its live card is drawn when a turn CARRIES the frame (queued.onCarried, below), never at this
           // write: a jump that never runs is handed back and its words drawn once, by the drain of the turn that carries them
-          const qe = afterWrite('queued note', () => queued.noteWritten(cid, { charged, text, kind, fromName: opts.fromName || null, mark: opts.wakeMark || null, since, peerName: cj.s.name || null, holder: cj.wc && cj.wc.pid ? String(cj.wc.pid) : null, waitKey: `${cj.s.backend || 'claude'}:${cid}`, jump: { level: jumpServed, sender }, card: { cardText: opts.cardText || null, channel: opts.channel || null, group: opts.group || null } }));
+          const qe = afterWrite('queued note', () => queued.noteWritten(cid, { charged, text, kind, fromName: opts.fromName || null, mark: opts.wakeMark || null, since, peerName: cj.s.name || null, holder: cj.wc && cj.wc.pid ? String(cj.wc.pid) : null, waitKey: `${cj.s.backend || 'claude'}:${cid}`, jump: { level: jumpServed, sender, from }, card: { cardText: opts.cardText || null, channel: opts.channel || null, group: opts.group || null } }));
           afterWrite('settle note', () => noteFrameWritten(cid, null, qe ? qe.id : undefined));
           return { ok: true, lane: 'chat-jump', kind, steered: false, queued: true, since, peerName: cj.s.name || null, jumpHanded: jumpServed };
         }

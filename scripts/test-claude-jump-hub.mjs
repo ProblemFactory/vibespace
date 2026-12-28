@@ -281,7 +281,7 @@ console.log('F — a chat whose program runs on another machine: «now» where i
   const idle = far(); idle.s._isStreaming = false;
   ok(says(idle, 'now') === 'idle', 'no turn runs there: the wake it is, its level unused', says(idle, 'now'));
   const none = far({ caps: {} }), no = none.deliver.jumpVerdict(B, 'now');
-  ok(says(far(), 'kill') === 'jump-unserved' && says(far(), 'gap') === 'jump-unserved' && no.ok === false && /has named a message it took \(2\.1\.307 and later\) — nothing was sent/.test(no.why), '«gap» and «kill» are refused by name, and so is «now» where its wrapper does not advert it (a Claude that names no message, the ssh keeper, a wrapper of an older VibeSpace)', no);
+  ok(says(far(), 'kill') === 'jump-unserved' && says(far(), 'gap') === 'jump-unserved' && no.ok === false && /only to a chat whose agent has named a message it took \(vibespace-docs msg says which do\) — nothing was sent/.test(no.why), '«gap» and «kill» are refused by name, and so is «now» where its wrapper does not advert it (a Claude that names no message, the ssh keeper, a wrapper of an older VibeSpace)', no);
   const DF = M.load(LADDER, editAnchor(LSRC, ", { far: true }); }", "); }", LADDER), 'near-alone');
   ok(says(far({ DELIVER: DF }), 'now') === 'jump-unserved', 'RED CONTROL (the finder as it stood, this machine\'s alone): «now» never reaches it');
   // the level is said late (that program has to name a message first): the hub's held copy of the advert is renewed by the list that says it
@@ -292,7 +292,8 @@ console.log('F — a chat whose program runs on another machine: «now» where i
     put({ queueVerbs: ['remove'], jumpLevels: ['now'] }); await W.noteAdvertVerbs('w1', ['remove'], ['now']); const held = W.heldWrapperCaps(dir, 'w1'), same = W.noteAdvertVerbs('w1', ['remove'], ['now']); W.dropWrapperCaps('w1');
     return { first: first && first.jumpLevels.join(), then: held && held.jumpLevels.join(), same };
   };
-  const g = await renewed(WF, 'g'), x = await renewed(M.load(WFP, editAnchor(read(WFP), LINE, '', WFP), 'verbs-alone'), 'x');
+  const awake = setInterval(() => { }, 50);   // its reads wait on timers that hold no process
+  const g = await renewed(WF, 'g'), x = await renewed(M.load(WFP, editAnchor(read(WFP), LINE, '', WFP), 'verbs-alone'), 'x'); clearInterval(awake);
   ok(g.first === '' && g.then === 'now' && g.same === false && x.then === '', 'the advert that comes late is read once the wrapper\'s list says it, and not read again after that; RED CONTROL (its verbs alone compared): the hub goes on by the copy without it', { g, x });
 }
 
