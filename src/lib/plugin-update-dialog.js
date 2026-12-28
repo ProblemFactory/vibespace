@@ -124,7 +124,8 @@ export async function openPluginUpdateDialog(app, id) {
       if (gone) { showToast(text, { type: 'error' }); return; }
       free(); cancel.textContent = t('Cancel'); say(text, true);
     };
-    body.replaceChildren(...parts, said, actions(...bs));
+    const foot = el('div', 'plugin-update-foot'); foot.append(said, actions(...bs));   // in view under a long text: the presses, and what became of one
+    body.replaceChildren(...parts, foot);
   };
   await load();
 }
