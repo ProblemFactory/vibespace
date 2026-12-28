@@ -207,7 +207,10 @@ function secretBox(keyFile, { hasCiphertext = NO_STORE } = {}) {
     const r = lawfulKey(keyFile, { hasCiphertext, ...(how && !how.fresh ? { open: true } : {}) });
     if (how) how.kept = r.kept === true;
     if (r.ok) { if (vaultOf(keyFile)) return r.key; cached = r.key; return cached; }   // a vault-held key is never cached here: lock() reaches every reader
-    const { kind, errno } = KF.refusalOf(r.code);
+    throw refused(r.code);
+  }
+  const refused = (code) => {
+    const { kind, errno } = KF.refusalOf(code);
     const why = errno === 'vault_locked'
       ? `the vault is locked — ${path.basename(keyFile)} opens after the owner unlocks it with the second password`
       : kind === 'key-missing'
@@ -215,8 +218,8 @@ function secretBox(keyFile, { hasCiphertext = NO_STORE } = {}) {
       : kind === 'key-malformed'
         ? `the secret key file ${keyFile} is not a 64-hex-character key — a truncated or emptied key file is NOT a fresh key; restore it from a backup or delete it deliberately to start over`
         : `cannot read the secret key file ${keyFile}: ${errno} — refusing to mint a new key over one that may exist`;
-    throw new SecretBoxError(kind, why, errno ? Object.assign(new Error(errno), { code: errno }) : null, r.code);
-  }
+    return new SecretBoxError(kind, why, errno ? Object.assign(new Error(errno), { code: errno }) : null, code);
+  };
   /** The key file's state as a row fact: null (readable, or absent over an empty store) or `{ code, file }` — never
    *  throws, never mints (a list may ask it on every render). */
   function refusal() {
@@ -234,6 +237,14 @@ function secretBox(keyFile, { hasCiphertext = NO_STORE } = {}) {
   // a vault-held key is a COPY made for this one call — zeroed when the call is done
   const withKey = (fn, how) => { const k = readKey(how); try { return fn(k); } finally { if (vaultOf(keyFile)) k.fill(0); } };
   const enc = (text) => withKey((k) => encWith(k, text));
+  /** A SEALING THAT NO PERSON WAITS FOR (主开发 r18989: a renewed sign-in): under the key the file holds now, as `enc`, but the file is asked beside the loop and for a time only
+   *  (the vault's `look`), and the sealing is made in the very step in which it answers. Rejects by the law's names; `key-unreadable:ETIMEDOUT`: the file did not say in time */
+  const encBeside = async (text) => {
+    const v = vaultOf(keyFile), r = v && typeof v.look === 'function' ? await v.look(path.basename(keyFile), { keyFile }) : null;
+    if (!r) return enc(text);
+    if (!r.ok) throw refused(r.code);
+    try { return encWith(r.key, text); } finally { r.key.fill(0); }
+  };
   /** `how.kept` afterwards: opened under a remembered key, which says nothing of the file as it is now */
   const dec = (blob, how = {}) => reopened(how, (h) => withKey((k) => decWith(k, blob), h));
 
@@ -247,7 +258,7 @@ function secretBox(keyFile, { hasCiphertext = NO_STORE } = {}) {
   /** Is this store's vault locked? Its state alone, no file read: for a caller by the clock (`refusal` looks at the key file) */
   const locked = () => { const v = vaultOf(keyFile); return v ? v.state() === 'locked' : sealedHere(keyFile); };
 
-  return { enc, dec, readKey, hasKey, refusal, locked, keyFile };
+  return { enc, encBeside, dec, readKey, hasKey, refusal, locked, keyFile };
 }
 
 /** AN OPENING (lane bl-storage, the coordinator's r18809 follow): `open(how)` opens under the key that may be remembered. One that fails so (another key file was put there

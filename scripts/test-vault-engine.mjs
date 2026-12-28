@@ -625,7 +625,7 @@ console.log('P  THE USE LAW (lane vault-use-law — design q-043 D1 / D2 / D7): 
     // forwarder: the run door's STATUS and its note(), the proxy logins' note(), the link road's LINK_OUTCOMES, the job's note() beside
     // noteUses, the passkey sink's vaultUse() calls, the fill's use() calls): a site the census does not know, or a word with no row, is red
     const SITES = Object.freeze({ 'src/routes/vault.js': 4, 'src/server/browser-logins.js': 1, 'src/server/browser-proxy-logins.js': 1, 'src/server/mounts-plugins-wiring.js': 1,
-      'src/server/vault-contents.js': 3, 'src/server/vault-engine.js': 2, 'src/server/vault-job-door.js': 1, 'src/server/vault-paste-door.js': 2, 'src/server/vault-run-door.js': 1,
+      'src/server/vault-contents.js': 3, 'src/server/vault-engine.js': 3, 'src/server/vault-job-door.js': 1, 'src/server/vault-paste-door.js': 2, 'src/server/vault-run-door.js': 1,
       'src/server/window-fill-engine.js': 1 });
     const W = "'([a-z][a-z0-9_:-]*)'";
     const codeOnly = (t) => t.split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n');

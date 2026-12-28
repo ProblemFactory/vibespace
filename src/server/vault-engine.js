@@ -138,9 +138,10 @@ function shred(file) {
  * @param {(pw:string)=>boolean} [o.signInPassword]  is this the instance's SIGN-IN password? (refused as the second password)
  * @param {(msg:object)=>void} [o.bcast]  the WS broadcast (`vault-state`, every client — the multi-client law)
  * @param {object} [o.kdf]  scrypt params for a NEW record (suites pass a cheap one; the record carries what it was made with)
+ * @param {number} [o.lookMs]  how long a sealing by the clock waits for the key file (`look`)
  * @param {(step:string, name:string)=>void} [o.faultAt]  suites only: throws at a named migration step (the rollback legs)
  */
-function create({ dataDir, signInPassword = () => false, bcast = () => {}, log = console, now = () => Date.now(), kdf = V.KDF, register = true, signals = false, idleTimer = true, faultAt = null, fileIds = null } = {}) {
+function create({ dataDir, signInPassword = () => false, bcast = () => {}, log = console, now = () => Date.now(), kdf = V.KDF, register = true, signals = false, idleTimer = true, faultAt = null, fileIds = null, lookMs = 10000 } = {}) {
   if (!dataDir) throw new TypeError('vault-engine: dataDir is required');
   const FILE = path.join(dataDir, V.VAULT_FILE), AUDIT = path.join(dataDir, AUDIT_FILE), W = () => require('../store-writer.js').storeWriter();
   let record = null;          // the parsed record | null (not set up)
@@ -516,6 +517,29 @@ function create({ dataDir, signInPassword = () => false, bcast = () => {}, log =
     try { writeRecord(next); } catch (e) { V.zero(k); return { ok: false, code: `key-unreadable:${KF.errnoOf(e)}` }; }
     record = next; keys.set(name, k);
     return { ok: true, key: Buffer.from(k), minted: true };
+  }
+  /** A LOOK AT A PLAIN KEY FILE BESIDE THE LOOP (主开发 r18989), for a SEALING that no person waits for: a renewed sign-in, right behind a network's answer. It seals under what the
+   *  file holds now and nothing else, as every sealing does, but the hub does not stand while the drive thinks: read by a file thread, `lookMs` at the longest. → keyFor's
+   *  answer; `key-unreadable:ETIMEDOUT` where the file does not say in time; null where the ordinary road reads no key off this drive's word (the vault is set up; no key file is
+   *  there, which the drive has just said: keyFor's own law). One read a key file, however many ask: while one still stands past its time, the next is refused at once. */
+  const looks = new Map();   // key name → { p, over }
+  async function look(name, { keyFile } = {}) {
+    if (state() !== 'not_set_up') return null;
+    const late = { ok: false, code: 'key-unreadable:ETIMEDOUT' };
+    let l = looks.get(name);
+    if (l && l.over) return late;
+    if (!l) {
+      l = { p: null, over: false }; looks.set(name, l);
+      l.p = fs.promises.readFile(keyFile || path.join(dataDir, name), 'utf8').then((raw) => ({ raw }), (error) => ({ error })).finally(() => { looks.delete(name); });
+    }
+    let t; const r = await Promise.race([l.p, new Promise((res) => { t = setTimeout(() => { l.over = true; res(null); }, lookMs); t.unref?.(); })]); clearTimeout(t);
+    if (!r) return late;
+    if (state() !== 'not_set_up') return null;   // set up meanwhile
+    if (r.error) return KF.errnoOf(r.error) === 'ENOENT' ? null : { ok: false, code: `key-unreadable:${KF.errnoOf(r.error)}` };
+    const key = KF.parseHexKey(r.raw);
+    forget(name); if (!key) return { ok: false, code: 'key-malformed' };
+    plain.set(name, Buffer.from(key)); noteUse(name, { door: 'store' });
+    return { ok: true, key };
   }
   /** The row fact (never mints, never adopts): null = readable (or made on first use), else the refusal code. */
   function peek(name, { keyFile, hasCiphertext = () => true } = {}) {
@@ -1230,7 +1254,7 @@ function create({ dataDir, signInPassword = () => false, bcast = () => {}, log =
   }
   const masksHeld = () => !!masks;
   const onDrop = (fn) => { if (typeof fn === 'function' && !dropFns.includes(fn)) dropFns.push(fn); };   // r11608: a store's kept rows
-  const provider = { keyFor, peek, hasEntry, state, epoch: () => epoch, onDrop, contentsChanged, secretGet, secretPut, secretDrop, secretAdopt, secretNames, blocked, maskForms, masksHeld };   // secretNames: the agent-output belt (src/agent-output-belt.js) enumerates the maskable entries from a data dir   // `blocked`: a door that holds only the data dir reaches the ONE helper (SB.vaultForDir)
+  const provider = { keyFor, look, peek, hasEntry, state, epoch: () => epoch, onDrop, contentsChanged, secretGet, secretPut, secretDrop, secretAdopt, secretNames, blocked, maskForms, masksHeld };   // secretNames: the agent-output belt (src/agent-output-belt.js) enumerates the maskable entries from a data dir   // `blocked`: a door that holds only the data dir reaches the ONE helper (SB.vaultForDir)
   const unregister = register ? SB.registerVault(dataDir, provider) : () => {};
   const engine = {
     dataDir, file: FILE, state, facts, setup, unlock, lock, change, setIdleLock, touch, idleTick, keyFor, peek, hasEntry,

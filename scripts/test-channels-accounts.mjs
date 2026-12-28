@@ -2005,7 +2005,7 @@ console.log('⑳ B-5ab4 (主开发 r13975): THE SAME MAILBOX ADDED BACK TAKES IT
   const us = await unsavedScene(ENG, 'r17882-unsaved'), usr = await unsavedScene(THROWS, 'r17882-unsaved-red');
   ok(us.first.ok === true && us.again.code === 'no-flow' && us.accounts === 1 && us.said === 1 && us.keyed && us.gone === true, 'r17882: the account stands and its write alone failed: connected, one For you item says that it is not saved and leaves once it is, and its sign-in is spent', us);
   ok(usr.first.code === 'EIO' && usr.again.ok === true && usr.accounts === 2, 'RED r17882 (the write\'s refusal handed on, in a copy): an error over an account that is there, and the next press makes a second one of the same mailbox', usr);
-  const STAYS = patchedEngine([[' store.adapters.whenLanded(() => retractUnsaved(rec));', '']]), UNREAD = patchedEngine([['    for (const rec of adapterRecords().adapters) if (rec) retractUnsaved(rec);', '    ']]);
+  const STAYS = patchedEngine([[' if (!unsealed) store.adapters.whenLanded(() => landedUnsaved(rec));', '']]), UNREAD = patchedEngine([['    for (const rec of adapterRecords().adapters) if (rec) retractUnsaved(rec);', '    ']]);
   const st = await unsavedScene(STAYS, 'r17882-stays-red'), dy = await unsavedScene(ENG, 'r17882-dies', { dies: true }), dyr = await unsavedScene(UNREAD, 'r17882-dies-red', { dies: true });
   ok(st.said === 1 && st.gone === false, 'RED r17882 (an item that waits for a pass of the account, in a copy): the account is saved, its vendor is away, and the item still says that it is not', st);
   ok(dy.gone === false && !!dy.next && dy.next.there && dy.next.gone, 'r17882: the hub ends as the account lands: the next start reads it from the disk and ends the item', dy);

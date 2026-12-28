@@ -250,7 +250,7 @@ try {
       ['src/app-secrets.js', /withMaster\(dataDir, \(master\) => itemsFrom\(raw, id, master\), \{ use: false \}\)/, "THE caller: the listing's read (readKept)"],
       ['src/app-secrets.js', /SB\.lawfulKey\(keyFile, \{ hasCiphertext: .*\.\.\.\(use === false \? \{ use: false \} : \{\}\) \}\)/, 'a pass-through: appSecretsMaster to lawfulKey'],
       ['src/app-secrets.js', /appSecretsMaster\(\{ dataDir, \.\.\.\(use === false \? \{ use: false \} : \{\}\) \}\)/, 'a pass-through: withMaster to appSecretsMaster'],
-      ['src/secret-box.js', /v\.keyFor\(path\.basename\(keyFile\), \{ keyFile, raw, hasCiphertext, legacy, \.\.\.\(use === false \? \{ use: false \} : \{\}\) \}\)/, "a pass-through: lawfulKey to the vault's door"],
+      ['src/secret-box.js', /v\.keyFor\(path\.basename\(keyFile\), \{ keyFile, raw, hasCiphertext, legacy, \.\.\.\(use === false \? \{ use: false \} : \{\}\), \.\.\.\(open \? \{ open: true \} : \{\}\) \}\)/, "a pass-through: lawfulKey to the vault's door"],
       ['src/engine-kernel.js', /const no = \(why, extra = \{\}\) => \(\{ use: false, /, "not the option: a kernel verdict's own field"],
       ['src/exit-reach.js', /const changed = \{ use: false, run: false \};/, "not the option: exit-reach's own change marks"],
       ['src/server/engine-distribution.js', /off = \{ \.\.\.road, use: false, host: null \}/, "not the option: a distribution road's own field"],

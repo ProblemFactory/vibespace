@@ -6470,6 +6470,8 @@ export default {
   "Or choose «The last 90 days or 5,000 per conversation» under Settings → Channels → Keep channel messages: older messages are then removed, and are not restored.": "或在「设置 → 频道 → 保留频道消息」中选择「每个会话最近 90 天或 5,000 条」：较早的消息随后会被删除，且不会恢复。",
   "Fetching tries again by itself; this item goes away when a pass lands.": "拉取会自动重试；有一次拉取成功后此项会自动消失。",
   "Channel {label}: its refreshed sign-in could not be saved to disk ({error})": "频道 {label}：刷新后的登录没能写入磁盘（{error}）",
+  "Channel {label}: its refreshed sign-in is not saved yet, because its key file could not be read": "频道 {label}：刷新后的登录还没有保存，因为读不到它的密钥文件",
+  "VibeSpace uses the refreshed sign-in and tries to save it again at the next request. If VibeSpace stops before that, this channel may have to be signed in again. This item goes away by itself once it is saved.": "VibeSpace 正在使用刷新后的登录，并会在下一次请求时再次尝试保存。如果 VibeSpace 在此之前停止，这个频道可能需要重新登录。保存后，这一项会自动消失。",
   "Channel {label}: the account you connected could not be saved to disk ({error})": "频道 {label}：你刚连接的账号没能写入磁盘（{error}）",
   "VibeSpace uses it, and keeps trying to save it. If it is still not saved when VibeSpace stops, the account is gone: connect it again then. This item goes away by itself once it is saved.": "VibeSpace 已在使用它，并会继续尝试保存。如果 VibeSpace 停止时仍未保存成功，这个账号就没有了：到时请重新连接。保存成功后此项会自动消失。",
   "Outbox: a send to {title} has an UNKNOWN outcome": "发件箱：发往 {title} 的一次发送结果未知",

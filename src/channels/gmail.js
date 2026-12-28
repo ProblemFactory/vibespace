@@ -1363,6 +1363,7 @@ function create(record = {}, deps = {}) {
   let swapSaid = null;   // B-166e: the swap is said once per (minted, preset) pair
   // B-166e: the minted client's secret is SEALED with the account's secret-box (never plaintext in the token JSON)
   const sealSecret = (v) => { try { return deps.secrets && typeof deps.secrets.seal === 'function' && v ? { secretEnc: String(deps.secrets.seal(String(v))) } : {}; } catch { return {}; } };
+  const sealBeside = async (v) => { const s = deps.secrets; if (!s || typeof s.sealBeside !== 'function') return sealSecret(v); try { return v ? { secretEnc: String(await s.sealBeside(String(v))) } : {}; } catch { return {}; } };   // …by the clock: the key file is asked beside the loop
   const openSecret = (enc) => { try { return deps.secrets && typeof deps.secrets.open === 'function' ? String(deps.secrets.open(enc)) : null; } catch { return null; } };
   async function refreshAccessToken(cred, token) {
     const use = refreshClientOf(token, cred.values, openSecret);
@@ -1411,7 +1412,7 @@ function create(record = {}, deps = {}) {
     // cure: the sealed copy FOLLOWS a secret rotated under the same id (a later swap sends the minted client with its live
     // secret, never a stale one). A lazy field on the ordinary refresh write — a token without it stays a valid read.
     const keptSecret = !use.swapped && use.minted && use.minted.secretEnc ? openSecret(use.minted.secretEnc) : null;
-    if (!use.swapped && (!use.minted || !use.minted.secretEnc || keptSecret !== String(use.clientSecret))) { const sealed = sealSecret(use.clientSecret); if (!use.minted || sealed.secretEnc) next.client = { id: String(use.clientId), key: cred.credentialKey || null, ...sealed }; }
+    if (!use.swapped && (!use.minted || !use.minted.secretEnc || keptSecret !== String(use.clientSecret))) { const sealed = await sealBeside(use.clientSecret); if (!use.minted || sealed.secretEnc) next.client = { id: String(use.clientId), key: cred.credentialKey || null, ...sealed }; }
     // verify r5: the store is written ONLY while it still holds the token this refresh tried. A disconnect (cleared)
     // or a re-authorize (a different token) that landed while the POST was in flight is never overwritten by this
     // late write — measured before: 25 of 50 trials reverted a re-authorize to the old refresh token, a disconnected

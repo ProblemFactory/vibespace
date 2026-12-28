@@ -6469,6 +6469,8 @@ export default {
   "Or choose «The last 90 days or 5,000 per conversation» under Settings → Channels → Keep channel messages: older messages are then removed, and are not restored.": "または「設定 → チャンネル → チャンネルのメッセージの保持」で「会話ごとに直近 90 日または 5,000 件」を選んでください。古いメッセージは削除され、元に戻りません。",
   "Fetching tries again by itself; this item goes away when a pass lands.": "取得は自動で再試行されます。パスが成功するとこの項目は消えます。",
   "Channel {label}: its refreshed sign-in could not be saved to disk ({error})": "チャンネル {label}: 更新されたサインインをディスクに保存できませんでした（{error}）",
+  "Channel {label}: its refreshed sign-in is not saved yet, because its key file could not be read": "チャンネル {label}: 鍵ファイルを読み取れないため、更新後のサインインはまだ保存されていません",
+  "VibeSpace uses the refreshed sign-in and tries to save it again at the next request. If VibeSpace stops before that, this channel may have to be signed in again. This item goes away by itself once it is saved.": "VibeSpace は更新後のサインインを使用していて、次のリクエストのときにもう一度保存を試みます。それより前に VibeSpace が停止すると、このチャンネルに再度サインインが必要になることがあります。保存されると、この項目は自動的に消えます。",
   "Channel {label}: the account you connected could not be saved to disk ({error})": "チャンネル {label}: 接続したアカウントをディスクに保存できませんでした（{error}）",
   "VibeSpace uses it, and keeps trying to save it. If it is still not saved when VibeSpace stops, the account is gone: connect it again then. This item goes away by itself once it is saved.": "VibeSpace はこのアカウントを使用中で、保存を試み続けます。VibeSpace が停止するまでに保存できなければアカウントは失われます。その場合はもう一度接続してください。保存されるとこの項目は自動的に消えます。",
   "Outbox: a send to {title} has an UNKNOWN outcome": "送信箱: {title} への送信の結果が不明です",

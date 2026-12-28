@@ -1017,7 +1017,11 @@ function create(deps = {}) {
         // one and used to be undone by this write landing after it; a CAS write never lands on a CLEARED store.
         const offered = identityOf(token);
         const consent = meta.consent || null;
-        const enc = box.enc(JSON.stringify(token));
+        // a person's own sign-in is sealed at once; what a clock renews (and what a vendor's refusal is stamped with) asks the key file beside the loop, for a time (主开发
+        // r18989). Where the file does not say, the adapter goes on with it in memory and writes it again at its next request: owed, and said once by name
+        let enc = null;
+        if (consent) enc = box.enc(JSON.stringify(token));
+        else try { enc = await box.encBeside(JSON.stringify(token)); } catch (e) { if (!(e && e.reason === VAULT_LOCKED_CODE)) speakUnsaved(rec, e, { unsealed: true }); throw e; }
         const supersedes = meta.supersedes === undefined ? undefined : String(meta.supersedes || '');
         let verdict = { written: true };
         try {
@@ -1143,7 +1147,7 @@ function create(deps = {}) {
       const adapterDeps = { fetch: fetchFn, log, tokens: tokensFor(rec), state: stateFor(rec), people: { read: () => store.peopleRead(rec.id), write: (m) => peopleWriteOf(rec, m, () => e), held: () => !!(store.peopleHeld && store.peopleHeld(rec.id)), onLift: (fn) => { const off = store.onPeopleLift ? store.onPeopleLift(rec.id, (m) => (peopleJudged(rec) ? undefined : fn(m))) : () => { }; const l = liftOffs.get(rec.id) || []; l.push(off); liftOffs.set(rec.id, l); return off; } }, oauth: flows, consent: consentDepsOf(rec.kind), onAuthDone: (adapterId, r) => onAuthDone(adapterId, r), deliver, liveSessions, credentialKey: rec.credentialKey || null, meter: (units) => { const x = live.get(rec.id) || paceCarry.get(rec.id); if (x) charge(x, units); }, pace: (units) => paceWait(rec.id, units, rec), named: (convId) => { const en = store.index.entry(rec.id, String(convId), { create: false }); if (en) return en.named === true; const cd = coldOf(); return !!(cd && cd.namedCold(rec, String(convId))); },   /* B-f37d C3 (a): a hot row answers by its own mark; only a key with none asks the archive */ held: (convId) => !!store.index.entry(rec.id, String(convId), { create: false }),   /* B-2f6c: the row exists (a lost cursor reads it once) */
         // lane webhook-l1-server: the account's OWN data directory (data/channels/<id>/), the channels secret-box, a stored
         // record by its vendor id, an instance setting — handed to every adapter, read by the ones that need them
-        ownDir: path.join(dataDir, 'channels', String(rec.id)), secrets: { seal: (v) => box.enc(v), open: (v) => box.dec(v) }, findRecord: async (convId, vendorId) => { const r = await savedMessage(rec.id, String(convId), vendorId); if (r.unread) throw Object.assign(new Error(`the saved messages could not be read just now (${r.unread})`), { code: 'saved-messages-unread' }); return r.record; }, setting: (key) => { try { return serverSetting(key); } catch { return undefined; } },
+        ownDir: path.join(dataDir, 'channels', String(rec.id)), secrets: { seal: (v) => box.enc(v), sealBeside: (v) => box.encBeside(v), open: (v) => box.dec(v) }, findRecord: async (convId, vendorId) => { const r = await savedMessage(rec.id, String(convId), vendorId); if (r.unread) throw Object.assign(new Error(`the saved messages could not be read just now (${r.unread})`), { code: 'saved-messages-unread' }); return r.record; }, setting: (key) => { try { return serverSetting(key); } catch { return undefined; } },
         // lane lark-refresh-stall r2: the hub's witness of a stall — what loop-blame timed over that window ('disk' or null);
         // r3: over the HOLD's own windows (the request's live clock measured them), none ⇒ null
         loopWitness: (heldMs, windows) => { const ws = (Array.isArray(windows) ? windows : []).filter((w) => w && Number.isFinite(w.from) && Number.isFinite(w.to)); return ws.length ? caps.stallWitnessOf(LoopBlame.blame(Math.min(...ws.map((w) => w.from)), Math.max(...ws.map((w) => w.to)), { k: LoopBlame.KEPT }), { heldMs: Number(heldMs) || 0, windows: ws }) : null; } };
@@ -3421,7 +3425,7 @@ function create(deps = {}) {
         // verify r6: a write that LANDED the whole file puts the sign-in on disk. Cure r1 (C1): this pass's update is PACED (a
         // promise of memory, not disk), so the warning is withdrawn only when the adapters file has landed — a write that
         // fails again keeps it open (a restart before a landing would boot on the retired token)
-        if (rec.unsavedItem) store.adapters.landed().then(() => retractUnsaved(rec), () => { /* still not on disk: the item stays */ });
+        if (rec.unsavedItem) store.adapters.landed().then(() => landedUnsaved(rec), () => { /* still not on disk: the item stays */ });
         retryHotConvCaps(rec);   // lane gmail-reply-known: an open window's refused send row asks again now
         notify(changed.filter((k) => !early.has(k)), { full: fullIfOwed() });
         try { await revisionsPass(rec, e); } catch (err) { log.warn(`[channels] ${rec.id}: the revisions recheck failed (the next pass asks again): ${(err && err.message) || err}`); }   // lane channel-record-revisions
@@ -12557,24 +12561,34 @@ function create(deps = {}) {
    *  channel-store-off-loop cure r1: a pass's paced update waits for `store.adapters.landed()`, never its own resolve). Its mark
    *  `rec.unsavedItem` {id, text} is set in memory alone, so it is on the disk only with what the item says is not: a start that reads
    *  the mark ends the item (the hub stopped as the write landed). */
-  function speakUnsaved(rec, err, { fresh = false } = {}) {   // `fresh`: the account itself was made a moment ago, and the disk has nothing of it
+  /** `fresh`: the account itself was made a moment ago, and the disk has nothing of it. `unsealed`: the key file did not say in time (or at all), so nothing was written: this item
+   *  ends with the renewed sign-in's own write, not with whatever lands of the accounts' file */
+  function speakUnsaved(rec, err, { fresh = false, unsealed = false } = {}) {
     const why = String((err && err.message) || err || 'write refused').slice(0, 200);
     log.error(`[channels] ${rec.id}: the sign-in could not be saved to disk (${why}) — the process keeps using it; a restart before the disk is writable again ${fresh ? 'loses the account' : 'needs a re-authorize'}`);
-    if (!userTodos || typeof userTodos.add !== 'function' || rec.unsavedItem) return;
+    if (!userTodos || typeof userTodos.add !== 'function') return;
+    if (rec.unsavedItem) {   // one item an account; what it waits for is the newest failure's
+      if (unsealed) rec.unsavedItem.unsealed = true;
+      else if (rec.unsavedItem.unsealed) { delete rec.unsavedItem.unsealed; store.adapters.whenLanded(() => landedUnsaved(rec)); }
+      return;
+    }
     const label = rec.label || rec.id;
-    const text = fresh ? `Channel ${label}: the account you connected could not be saved to disk (${why})` : `Channel ${label}: its refreshed sign-in could not be saved to disk (${why})`;
+    const text = unsealed ? `Channel ${label}: its refreshed sign-in is not saved yet, because its key file could not be read` : fresh ? `Channel ${label}: the account you connected could not be saved to disk (${why})` : `Channel ${label}: its refreshed sign-in could not be saved to disk (${why})`;
     const FRESH = i18nKey('VibeSpace uses it, and keeps trying to save it. If it is still not saved when VibeSpace stops, the account is gone: connect it again then. This item goes away by itself once it is saved.');
+    const UNSEALED = i18nKey('VibeSpace uses the refreshed sign-in and tries to save it again at the next request. If VibeSpace stops before that, this channel may have to be signed in again. This item goes away by itself once it is saved.');
     try {
       const item = userTodos.add(INBOX_KEY, {
         origin: 'channels', // B-328d
         text,
-        detail: fresh ? FRESH : `Adapter: ${label} (${rec.kind})\nThe vendor answered a refreshed sign-in and VibeSpace keeps using it, but data/channels/adapters.json could not be written: ${why}\n\nIt is written again with the next change. If VibeSpace restarts before a write succeeds, the disk still holds the previous sign-in — re-authorize ${label} then.\n\nThis item is retracted automatically once a write lands.`,
+        detail: unsealed ? UNSEALED : fresh ? FRESH : `Adapter: ${label} (${rec.kind})\nThe vendor answered a refreshed sign-in and VibeSpace keeps using it, but data/channels/adapters.json could not be written: ${why}\n\nIt is written again with the next change. If VibeSpace restarts before a write succeeds, the disk still holds the previous sign-in — re-authorize ${label} then.\n\nThis item is retracted automatically once a write lands.`,
         urgency: 'high', by: 'agent', sessionName: 'Channels',
-        i18n: { text: { key: fresh ? i18nKey('Channel {label}: the account you connected could not be saved to disk ({error})') : i18nKey('Channel {label}: its refreshed sign-in could not be saved to disk ({error})'), params: { label, error: why } }, ...(fresh ? { detail: [{ key: FRESH }] } : {}), source: INBOX_SOURCE },
+        i18n: { text: { key: unsealed ? i18nKey('Channel {label}: its refreshed sign-in is not saved yet, because its key file could not be read') : fresh ? i18nKey('Channel {label}: the account you connected could not be saved to disk ({error})') : i18nKey('Channel {label}: its refreshed sign-in could not be saved to disk ({error})'), params: { label, error: why } }, ...(unsealed ? { detail: [{ key: UNSEALED }] } : fresh ? { detail: [{ key: FRESH }] } : {}), source: INBOX_SOURCE },
       });
-      if (item && item.id) { rec.unsavedItem = { id: item.id, text }; store.adapters.whenLanded(() => retractUnsaved(rec)); }
+      if (item && item.id) { rec.unsavedItem = { id: item.id, text, ...(unsealed ? { unsealed } : {}) }; if (!unsealed) store.adapters.whenLanded(() => landedUnsaved(rec)); }
     } catch (e) { log.warn(`[channels] ${rec.id}: could not file the unsaved sign-in in the inbox: ${(e && e.message) || e}`); }
   }
+  /** the accounts' file landed: that ends the item, but for one whose sign-in was never sealed */
+  const landedUnsaved = (rec) => { if (rec.unsavedItem && !rec.unsavedItem.unsealed) retractUnsaved(rec); };
   function retractUnsaved(rec) {
     const it0 = rec.unsavedItem;
     if (!it0) return;
