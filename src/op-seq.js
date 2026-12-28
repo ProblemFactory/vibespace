@@ -19,9 +19,10 @@
 // more for that session, and resumes by seq when it re-attaches.
 //
 // Bounds (memory stays per-session bounded — invariant 6): `cap` frames, and
-// `maxBytes` of serialized text (streamed edits carry the whole content each
-// time, so a count alone does not bound bytes). The ring never holds anything
-// that was not already sent.
+// `maxBytes` of serialized text (one edit may carry a long card whole, so a
+// count alone does not bound bytes). The ring never holds anything that was not
+// already sent, and no letters of a card that is still open (src/letters.js):
+// those stand beside it, and a page that comes back gets the card whole.
 
 const OP_RING = Object.freeze({
   cap: 2000,
@@ -46,6 +47,7 @@ const LAGGED_LIMIT_BYTES = 4 * 1024 * 1024;
  *                              ring's life — a reset never reuses one)
  *   oldest                      the first seq still held (seq + 1 when empty)
  *   size, bytes                 what it holds
+ *   resets                      how often it was reset: what stands beside it (the open cards) is of one list alone
  *   cutSeq                      the number of the last rewind pushed since the epoch began (0: none), whether or not its frame is
  *                              still held: a view that is past the ring is told that it missed one. Of whichever agent; and a
  *                              message that was replaced goes out as the same op ('superseded') and counts as one; so does a compaction that left messages
@@ -58,7 +60,7 @@ function createOpRing({ cap = OP_RING.cap, maxBytes = OP_RING.maxBytes } = {}) {
   let seq = 0;
   let frames = [];   // [{seq, frame}] in seq order
   let head = 0;      // index of the oldest live entry (amortized shift)
-  let bytes = 0, cutSeq = 0;
+  let bytes = 0, cutSeq = 0, resets = 0;
   const live = () => frames.length - head;
   const compact = () => { if (head > 1024 && head * 2 > frames.length) { frames = frames.slice(head); head = 0; } };
   const evict = () => { const e = frames[head]; frames[head] = undefined; head++; bytes -= e.frame.length; };
@@ -87,12 +89,13 @@ function createOpRing({ cap = OP_RING.cap, maxBytes = OP_RING.maxBytes } = {}) {
       for (let i = head + (a + 1 - oldest); i < frames.length; i++) out.push(frames[i].frame);
       return { ops: out, seq };
     },
-    reset() { frames = []; head = 0; bytes = 0; cutSeq = 0; },
+    reset() { frames = []; head = 0; bytes = 0; cutSeq = 0; resets++; },
     get seq() { return seq; },
     get oldest() { return live() ? frames[head].seq : seq + 1; },
     get size() { return live(); },
     get bytes() { return bytes; },
     get cutSeq() { return cutSeq; },
+    get resets() { return resets; },
   };
   return ring;
 }

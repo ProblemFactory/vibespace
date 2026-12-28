@@ -1073,13 +1073,7 @@ class AcpMessageManager extends MessageWindow {
     for (const k of [...this.streams.keys()]) if (!k.startsWith(kind + ':')) this._closeStreams(k.split(':')[0] + ':', emit);
     const existingId = this.streams.get(key);
     const existing = existingId ? this.messageIndex.get(existingId) : null;
-    if (existing) {
-      const prev = existing.content?.[0]?.text || '';
-      existing.content = [{ type: kind, text: prev + text }];
-      existing.status = 'streaming';
-      if (emit) this._emit({ op: 'edit', id: existing.id, fields: { content: existing.content } });
-      return;
-    }
+    if (existing) { this._grow(existing, kind, text, emit); return; }
     if (!u.messageId) this._closeStreams(kind + ':', emit); // no ids: one open stream per kind
     const msg = this._create({ role: 'assistant', status: 'streaming', content: [{ type: kind, text }] });
     this.streams.set(key, msg.id);

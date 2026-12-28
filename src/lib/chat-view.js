@@ -35,6 +35,7 @@ const MOVED_PRESS_ROWS = '.chat-channel-touch, .chat-peer-name';
 const pressKeyOf = (row) => (!row ? null : row.dataset?.key ? 'k:' + row.dataset.key : 'm:' + (row.closest?.('[data-msg-id]')?.dataset?.msgId || '') + '|' + (row.textContent || ''));
 import { stampAt as when, num, span, stampSpan, clockOf, dateOf } from './page-time.js';
 import { reaskNext, retryAtOf, endsNotFound } from './history-reask.js';
+import { lettersOnto } from '../letters.js';   // PURE (row B-f955): letters more on an open card
 import { HISTORY_FLOOR } from '../history-at.js';   // E8 cut (ii): the hub's list may begin later than the conversation (src/server/history-floor.js)
 import { COPY_STANDS, COPY_ASK_MS } from './history-reask.js';   // B-1309 step A: a window drawn from a copy that stands still
 import { readerKindOf, readerFinal, readerAskWords, readerLineWords } from './reader-words.js'; // row B-422c (r3077): the reader's refusal in the words of the cause it has // row B-422c (r1461): the page's re-ask of a history «not loaded» — PURE // lane ui-language: the ONE formatter of a time / number a person reads
@@ -6549,6 +6550,8 @@ class ChatView {
         this._onEditMessage(op.id, op.fields);
         // AFTER the assign: a coalescing collab edit carries the grown rows
         this._noteRecordKind(this._messages.find((m) => m.id === op.id) || op.fields);   // …of a card the window has let go of, by what the edit says
+      } else if (op.op === 'letters') {
+        this._onLetters(op);
       } else if (op.op === 'meta') {
         this._onMeta(op);
       } else if (op.op === 'move') {
@@ -7019,6 +7022,15 @@ class ChatView {
     showToast(t('A document the agent wrote opened beside the chat'), { duration: 10000, actions: [{ label: t('Turn off'), run: () => this.app.settings?.set('artifacts.autoOpenDocs', false) }] });
   }
 
+  /** LETTERS MORE ON AN OPEN CARD (row B-f955, src/letters.js): the edit of ever, made here from the text this card has. A card that is not in this window, or has ended: nothing, its page or its end brings it whole.
+   *  Where some before them are missing the hub is asked, once a second at most: the next letters are the whole text */
+  _onLetters(op) {
+    let i = this._messages.length - 1; while (i >= 0 && this._messages[i].id !== op.id) i--;   // (it stands near the end)
+    const msg = this._messages[i], block = msg && msg.status === 'streaming' && msg.content && msg.content[0]; if (!block || typeof block.text !== 'string') return;
+    const now = lettersOnto(block.text, op.at, op.text);
+    if (now.ask && !(Date.now() - (this._lettersAskedAt || 0) < 1000)) { this._lettersAskedAt = Date.now(); this.ws.send({ type: 'letters-ask', sessionId: op.sessionId, id: op.id }); }
+    if (typeof now.text === 'string') this._onEditMessage(op.id, { content: [{ ...block, text: now.text }] });
+  }
   _onEditMessage(id, fields) {
     for (const met of this._gapOut || []) met(id, fields);   // 主开发 r16007: EVERY edit is told to a page on its way, also where the card stands in this window: a jump's page brings its own copy of it (chat-view-seek.js _editsMeanwhile)
     // Update stored message

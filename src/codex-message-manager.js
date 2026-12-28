@@ -2619,10 +2619,7 @@ class CodexMessageManager extends MessageWindow {
       if (existingId) {
         const existing = this.messageIndex.get(existingId);
         if (!existing) return;
-        const prev = existing.content?.[0]?.text || '';
-        existing.content = [{ type: 'text', text: prev + delta }];
-        existing.status = 'streaming';
-        if (emit) this._emit({ op: 'edit', id: existing.id, fields: { content: existing.content } });
+        this._grow(existing, 'text', delta, emit);
       } else {
         // Do NOT finalize the other open streams here (2.368.16, owner's
         // "不是人话" report): codex collab/sub-agent turns interleave the
@@ -2652,9 +2649,7 @@ class CodexMessageManager extends MessageWindow {
       if (existingId) {
         const existing = this.messageIndex.get(existingId);
         if (!existing) return;
-        const prev = existing.content?.[0]?.text || '';
-        existing.content = [{ type: 'thinking', text: prev + delta }];
-        if (emit) this._emit({ op: 'edit', id: existing.id, fields: { content: existing.content } });
+        this._grow(existing, 'thinking', delta, emit);
       } else {
         const msg = this._create({
           role: 'assistant',

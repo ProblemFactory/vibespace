@@ -279,7 +279,7 @@ console.log('§5 THE WIRING');
   ok([old, oldLine, oldInfo].every((r) => r.refused === 'history-at-off' && r.why === 'one-road' && r.status === 200 && r.reads.length === 0),
     `a page of 2.369.459 and before that asks by the road that is gone (\`at=1\`): each ask refused by the name it knows («${old.refused}», ${old.why}), before any read (${[old, oldLine, oldInfo].map((r) => r.reads.length).join(' / ')}); it goes on by the hub's list`, J([old, oldLine, oldInfo]));
   const AT = /[?&]at=1|historyAt\b|_historyAtOn|_atGoBack|rangeCardsOn|history\.rangeCards/;
-  ok(!AT.test(CV + SK + CS) && !AT.test(WS) && !AT.test(RT) && WJ.includes("const ATTACH_CAPS = ['op-seq', 'history-on-show', 'history-let-go', 'history-at', 'history-floor', 'history-floor-rewind'];")
+  ok(!AT.test(CV + SK + CS) && !AT.test(WS) && !AT.test(RT) && WJ.includes("const ATTACH_CAPS = ['op-seq', 'letters', 'history-on-show', 'history-let-go', 'history-at', 'history-floor', 'history-floor-rewind'];")
     && SK.includes('        before = this._olderByRecord();\n        if (!before) markerEl._gapCursor = tailStartLine;\n') && /`&before=\$\{encodeURIComponent\(before\)\}`/.test(SK),
     'no attach answer names a road, no ask of the page carries `at=1` and no one reads a setting; the page still says both words of its caps, and names a record only where no line of the file that stands is known to be the one its list begins at');
 }

@@ -227,7 +227,7 @@ const { REMOTE_PRELUDE, nodeFinder, buildRemoteExec } = require('./remote-shell.
 const { sweepWriters } = require('./writer-sweep.js');
 const { wrapperCaps, notificationSteerOf, LEGACY_QUEUE_VERBS, QUEUE_EDIT_MAX_CHARS, QUEUE_OP_MAX_BYTES, removeWrapperFiles, removeOffLoop } = require('./server/wrapper-files.js');
 // perf lane chunk D: resume BY SEQ — the attach's rung (PURE) + the entry's capability/arming state
-const { armResume, clientCaps, resumeFor, attachedFrameText, takenAnswerOf, sendHeld, sendHeldEnds } = require('./server/session-broadcast.js');
+const { armResume, lettersAgain, clientCaps, resumeFor, attachedFrameText, takenAnswerOf, sendHeld, sendHeldEnds } = require('./server/session-broadcast.js');
 // E7 STEP FOUR UNIT B (主开发 r11220 (ii), src/server/old-page.js): an attach WITHOUT the word «history-at» is an OLDER page's — answered as
 // any other, said ONCE a conversation a run in the journal (by its id only, bounded)
 // perf r1: the slab an attach asked for (`slab:'floor'|'text'`) → the text window's opts
@@ -2311,6 +2311,12 @@ function registerWsHandler(wss, ctx) {
           break;
         }
         case 'terminal-cards': void TERMINAL_CARDS.look(ws, data, { by: pressedBy(ws, data) }); break;   // row B-1c52: a page shows the Cards of a live terminal's conversation (`on`), or no longer; answered on the same type, its cards by `attached`
+        // row B-f955: letters of a card that is open came to this page and some before them are missing there: it gets the card whole. A helper's card (`sub-…`) goes by the conversation this page watches it in
+        case 'letters-ask': {
+          const of = String(data.sessionId || '');
+          for (const sid of of.startsWith('sub-') ? attachedSessions : [of]) { const s = activeSessions.get(sid); if (s && s.clients && s.clients.has(ws)) lettersAgain(s, ws, of, String(data.id || '')); }
+          break;
+        }
         case 'view-close': { try { require('./session-store').dropJsonlView(ws, data.sessionId); } catch { } dropLateCards(ws, data.sessionId); break; } // B-360d (A) r1374: a history window closed — its tail's hold goes with it
         // ROW B-422c (主开发 r1461 (3)): THE PAGE'S RE-ASK OF A HISTORY ANSWERED «NOT LOADED», CHEAP. The reader reads again — the warm,
         // then the read (off the loop; a refused file answered from memory) — and NOTHING is rebuilt: still «not loaded» ⇒ the door and
@@ -2406,6 +2412,7 @@ function registerWsHandler(wss, ctx) {
                   // parent session's PTY size (this read-only window has no terminal)
                   // 主开发 r11411 R1 / r11414: VIEWER-ONLY where this page holds no entry of its own for the parent (it draws none of its cards: no older page)
                   { const prevV = sess.clients.get(ws); let vOnly = false; try { vOnly = require('./server/old-page.js').viewerOnly(prevV); } catch { } sess.clients.set(ws, { ...seqStateOf(prevV), cols: 120, rows: 30, viewer: true, ...(vOnly ? { viewerOnly: true } : {}) }); }   // r11614 T4: a module that cannot be read counts it (the safe side)
+                  if ((clientCaps(data) || []).includes('letters')) sess.clients.get(ws).letters = true;   // row B-f955: this page reads them, whichever window it opened first
                   attachedSessions.add(sid); // so ws close removes us from the parent's clients map
                   const rawMsgs = sess.subagentBuffers.get(toolUseId) || [];
                   // Use existing sub-normalizer if available, or create one

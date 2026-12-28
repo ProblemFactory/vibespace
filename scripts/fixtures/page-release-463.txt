@@ -1,0 +1,78 @@
+// src/lib/chat-view.js of 2.369.463 (80c480fcf), three methods word for word: how a page of that release applies a frame, holds one, and lays the held ones over a new list
+  _onOp(op) {
+    // A REBUILD IS PENDING (B-63f1 ②): the op post-dates the slab a timer is about
+    // to swap in — applied now it would land in the list that slab replaces (and
+    // advance the watermark past a card the view will not hold). Held, in order,
+    // tagged with the epoch this view believes; the rebuild drains it.
+    if (this._resetPending) { this._holdResetOp(op); return; }
+    if (this._pictureMeets?.(op)) return;   // …and a View History's, whose answer waits (src/lib/chat-picture.js)
+    // A TAIL FETCH IS IN FLIGHT (B-172e ①): the op post-dates the request
+    // jumpToBottom sent — applied now it lands on the window that fetch is about
+    // to replace (deferred, when that window is history) and the slab ends
+    // before it. Held, in order; _releaseTailHold replays it once the slab is
+    // the view.
+    if (this._tailHold) { this._tailHold.ops.push(op); if (op.op === 'historyFloor') this._floorRaise(op.historyFloor); return; } // B-172e ① (where the list begins is no card: the ask that is out may need it)
+    // THE LAST FRAME THIS VIEW HAS (perf lane chunk D): a stamped op carries the
+    // server's per-session `seq`; the epoch it belongs to is the one this view
+    // holds right now (a frame of a newer epoch that lands before its `attached`
+    // is re-anchored by _applyLiveMeta's epoch rule). _reattach resumes from it.
+    // THE WATERMARK MEANS APPLIED, NOT RECEIVED (perf r1, the verifier's race
+    // probe): it is advanced only AFTER the op ran. An op that throws (a
+    // renderer exception — the class ws.js's per-handler isolation swallows)
+    // POISONS the watermark: the ops after it may still apply, so no seq this
+    // view holds says "everything up to here is on screen" any more, and a
+    // resume from it would skip the lost card for the life of the epoch. A
+    // poisoned view re-attaches WITHOUT sinceSeq and rebuilds from the slab
+    // (_reattach), which clears the flag (_fullViewReset).
+    try {
+      if (op.op === 'create') {
+        const drawnBefore = !!op.message && !!this._renderedMsgIds?.has(op.message.id);   // round 11: the create's own dedup, read first
+        this._noteEndedForkOf(op.message);   // r13471: the ended-fork notice, drawn or only counted
+        this._onCreateMessage(op.message, op.before ? op : null);
+        this._noteRecordKind(op.message);
+        if (!drawnBefore && isClearedLine(op.message)) this._clearedHere(op.message);
+        if (op.message?.noticeKind === 'artifact') this._onArtifactCard(op.message, true); // lane artifacts-model: the LIVE birth (auto-open + the chip)
+        // a harness with no server model facts: its LIVE init names the model (never a drawn record) — AFTER the dedup, as master's drawn
+        // init did (round 11): a replayed copy of an init this view already drew never moves the chip back to an older model
+        if (!drawnBefore && !op.modelSaid) this._liveInitModel(op.message);
+      } else if (op.op === 'edit') {
+        this._onEditMessage(op.id, op.fields);
+        // AFTER the assign: a coalescing collab edit carries the grown rows
+        this._noteRecordKind(this._messages.find((m) => m.id === op.id) || op.fields);   // …of a card the window has let go of, by what the edit says
+      } else if (op.op === 'meta') {
+        this._onMeta(op);
+      } else if (op.op === 'move') {
+        this._onMoveMessage(op);
+      } else if (op.op === 'lines') {
+        this._onLinesOp(op);
+      } else if (op.op === 'historyFloor') {
+        this._floorRaise(op.historyFloor);
+      }
+    } catch (e) {
+      this._seqPoisoned = true;
+      try { this._trace('op:failed', { op: op.op, opSeq: op.seq }); } catch { }
+      throw e;
+    }
+    // (a poisoned watermark stays where the last fully-applied prefix ended)
+    if (typeof op.seq === 'number' && !this._seqPoisoned) { this._lastSeq = op.seq; this._seqEpoch = this._normEpoch; }
+  }
+
+  _holdResetOp(op) {
+    const q = this._resetQueue || (this._resetQueue = []);
+    if (q.length >= RESET_QUEUE_CAP) { this._resetOverflow = true; this._seqPoisoned = true; if (this._picture) this._layPicture('full'); return; }   // (a picture ends there in order: the answer is let in, the place by its own roads, then the heal)
+    q.push({ op: this._picture ? this._pictureOp(op) : op, epoch: this._normEpoch });
+  }
+
+  _drainResetQueue(held, msg) {
+    if (!held || !held.length) return;
+    const epoch = (msg && msg.normEpoch) || this._normEpoch || null;
+    const floor = msg && typeof msg.opSeq === 'number' ? msg.opSeq : null, laid = new Set();   // `laid`: a replay brings what was held before the link was cut, by its number once more
+    let applied = 0, inSlab = 0, foreign = 0, failed = 0;
+    for (const { op, epoch: ep } of held) {
+      if (epoch && ep && ep !== epoch) { foreign++; continue; }
+      if (typeof op.seq === 'number' && ((floor != null && op.seq <= floor) || laid.has(op.seq))) { inSlab++; continue; }
+      if (typeof op.seq === 'number') laid.add(op.seq);
+      try { this._onOp(op); applied++; } catch (e) { failed++; console.error('[chat] an op held for the rebuild failed to apply', e); }
+    }
+    try { this._trace('reset:drain', { held: held.length, applied, inSlab, foreign, failed, opSeq: floor }); } catch { }
+  }

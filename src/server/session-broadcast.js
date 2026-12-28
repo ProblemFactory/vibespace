@@ -23,8 +23,14 @@
 // wrote `attached` to the socket: from then on the entry is eligible for the
 // cut and any earlier lagged mark is void (the attached payload — slab or
 // replay — covers everything before it).
+//
+//  ③ SENDS THE LETTERS OF A CARD THAT GROWS (row B-f955, src/letters.js): an edit that a manager marks `grown` is neither numbered nor
+//    kept. The card is noted beside the ring, and JOIN_MS later each page gets the letters it has not got, in one frame; one whose
+//    socket still holds the last ones waits. The end of the card is an edit with its whole content, numbered as ever: whatever a
+//    page missed before it, it has the card then. A page that attached gets each open card whole, behind its slab or its replay.
 
 const { createOpRing, laggedVerdict, resumeVerdict, attachedWithReplay, OP_SEQ_CAP, LAGGED_LIMIT_BYTES } = require('../op-seq.js');
+const { LETTERS_CAP, JOIN_MS, ROOM_BYTES, LATE_MS, createOpenCards } = require('../letters.js');
 
 const WS_OPEN = 1;
 
@@ -50,13 +56,53 @@ function armResume(session, ws) {
   if (!entry) return;
   entry.resumeArmed = true;
   entry.lagged = null;
+  lettersAgain(session, ws);   // what this page has of a card that is open is not known here: it gets it whole
+}
+
+/** What a page has of an open card is not known (it came, or it asks: `letters-ask`): it gets it whole with the next letters. `sid`, `id`: that card alone */
+function lettersAgain(session, ws, sid = null, id = null) { const open = openCardsOf(session); if (open && open.forget(ws, sid, id)) lettersSoon(session, open); }
+/** the cards of this conversation that still grow: beside its ring, and of the list the ring is of (a list drawn anew has other cards). `make`: noted from now on */
+const OPEN = new WeakMap();
+function openCardsOf(session, make = false) {
+  const ring = make ? opRingOf(session) : session && session._opRing, was = ring ? OPEN.get(ring) : null; if (!ring) return null;
+  if (was && was.resets === ring.resets) return was;
+  if (was) { clearTimeout(was.timer); OPEN.delete(ring); }
+  if (!make) return null;
+  const open = createOpenCards(); open.resets = ring.resets; OPEN.set(ring, open); return open;
+}
+/** the ring's number, and how many texts were sent to older pages since that one: 41, 41.000001, 41.000002 … */
+function stepOf(session) { const n = session._opRing.seq, open = openCardsOf(session); return open && open.size && open.at === n ? n + Math.min(open.step, 999999) / 1e6 : n; }
+function lettersSoon(session, open) { if (!open.timer) { open.timer = setTimeout(() => { open.timer = null; lettersOut(session, open); }, JOIN_MS); open.timer.unref?.(); } }
+/** …AND OUT THEY GO, to each page what it has not got. An older page does not know the frame: it gets the edit of ever, whole. Such a page may hold it while it draws its list anew, and then goes by its number alone: at
+ *  or under the list's own number, or a number it has laid already, is left out. So each of these texts has a number of its own BETWEEN two numbered frames (`stepOf`), and the list that such a page is given says how far
+ *  between them it was made (`resumeFor`): a text that is newer than the list is laid over it, an older one never */
+function lettersOut(session, open) {
+  if (openCardsOf(session) !== open) return;   // the list was drawn anew: its cards are others now
+  const now = Date.now(), texts = new Map(); let waits = false, seq = 0;
+  for (const [client, entry] of session.clients) {
+    if (client.readyState !== WS_OPEN || (entry && (entry.lagged || entry.pending))) continue;   // (cut, or not answered yet: its attach brings the card)
+    const owed = open.owed(client); if (!owed.length) continue;
+    if (Number(client.bufferedAmount) > ROOM_BYTES && entry) { if (!entry.fullSince) entry.fullSince = now; if (now - entry.fullSince < LATE_MS) { waits = true; continue; } }
+    if (entry) entry.fullSince = 0;
+    const knows = !!entry && (entry.letters === true || (Array.isArray(entry.caps) && entry.caps.includes(LETTERS_CAP)));
+    if (!knows && !seq) { open.step = open.at === session._opRing.seq ? open.step + 1 : 1; open.at = session._opRing.seq; seq = stepOf(session); }
+    for (const o of owed) {
+      const k = `${o.sid}\n${o.id}\n${knows ? o.at : 'whole'}`;
+      if (!texts.has(k)) texts.set(k, JSON.stringify(knows ? { type: 'msg', sessionId: o.sid, op: 'letters', id: o.id, at: o.at, text: o.block.text.slice(o.at) }
+        : { type: 'msg', sessionId: o.sid, op: 'edit', id: o.id, fields: { content: [o.block] }, ...(o.sid === open.own ? { seq } : {}) }));
+      try { client.send(texts.get(k)); open.took(client, o); } catch { }
+    }
+  }
+  if (waits) lettersSoon(session, open);
 }
 
 /** The attach's rung for this session and this request (`data.sinceSeq`,
  *  `data.sinceEpoch`) — the ring is created here if the session has none yet,
  *  so a client that attached before the first op still resumes (sinceSeq 0). */
 function resumeFor(session, data) {
-  return resumeVerdict({ ring: opRingOf(session), normEpoch: session._normEpoch || 0, sinceSeq: data && data.sinceSeq, sinceEpoch: data && data.sinceEpoch });
+  // (a page that was sent whole texts names a number between two: it has the frames up to the lower one)
+  const since = data && data.sinceSeq, r = resumeVerdict({ ring: opRingOf(session), normEpoch: session._normEpoch || 0, sinceSeq: typeof since === 'number' && since > 0 ? Math.floor(since) : since, sinceEpoch: data && data.sinceEpoch });
+  return (clientCaps(data) || []).includes(LETTERS_CAP) ? r : { ...r, opSeq: stepOf(session) };
 }
 
 /** The `attached` frame text: every live fact in `livePayload` + `opSeq` (the
@@ -72,6 +118,11 @@ function attachedFrameText(livePayload, resume, slabOf) {
 function createSessionBroadcast({ limitBytes = LAGGED_LIMIT_BYTES, event = (name, detail) => global.__vsEvent?.(name, detail), log = console } = {}) {
   function broadcastToSession(session, id, msg) {
     let seq = 0, json;
+    if (msg && msg.type === 'msg' && msg.op === 'edit' && msg.fields) {   // row B-f955
+      const f = msg.fields, block = f.content && f.content[0];
+      if (msg.grown && block && typeof block.text === 'string') { const open = openCardsOf(session, true); open.own = id; open.grew(msg.sessionId, msg.id, block); lettersSoon(session, open); return; }
+      if (f.content || (f.status && f.status !== 'streaming')) { const was = openCardsOf(session)?.ended(msg.sessionId, msg.id); if (was && !f.content) msg = { ...msg, fields: { ...f, content: [was] } }; }   // its end: whole, whatever a page has of it
+    }
     if (msg && msg.type === 'msg' && msg.sessionId === id) {
       const r = opRingOf(session).push(msg);
       seq = r.seq; json = r.frame;
@@ -163,4 +214,4 @@ function sendHeldEnds(session, ws, sessionId, msgId, r) {
   for (const client of r.ok ? [ws, ...others] : others) if (client.readyState === WS_OPEN) { try { client.send(text); } catch { } }
 }
 
-module.exports = { createSessionBroadcast, armResume, clientCaps, opRingOf, hasOpSeqCap, resumeFor, attachedFrameText, WS_OPEN, noteTaken, noteGivenBack, takenAnswerOf, sendHeld, sendHeldEnds, TAKEN_MAX, AWAITING_MAX };
+module.exports = { createSessionBroadcast, lettersAgain, armResume, clientCaps, opRingOf, hasOpSeqCap, resumeFor, attachedFrameText, WS_OPEN, noteTaken, noteGivenBack, takenAnswerOf, sendHeld, sendHeldEnds, TAKEN_MAX, AWAITING_MAX };
