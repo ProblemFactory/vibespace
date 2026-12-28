@@ -424,6 +424,7 @@ const I_RECV = {
   'src/server/stream-wall.js|e': ['error', 'r13008 (3): the wall re-check\'s «failed» journal line'],
   'src/server/browser-stream.js|e': ['error', 'r15455: a tap that threw when it was told its relay moved to another driver — the journal line names the error by its CODE, else its class NAME, never its message'],
   'src/server/queue-putback.js|e': ['error', 'row B-cf46: the box of an ended run that did not go on with its conversation; row B-b79a: what waited with a wrapper that was ended from outside and was not given back — the journal names the error by its CODE, else its class NAME, else «error», never its message'],
+  'src/server/asks-said.js|e': ['error', 'row B-36ef: what the files of a folder allow could not be read, or the card of it not drawn: the journal names the error by its CODE, else its class NAME, else «an error», never its message'],
   'src/server/automation-engine.js|e': ['error', 'B-574d (主开发 r17844): a key\'s card that could not say that its answer is being saved — the journal names the error by its CODE, else its class NAME, else «Error», never its message'],
   'src/server/grants-store.js|e': ['error', 'B-574d: the file was not handed to the store writer — the journal names the error by its CODE, else its class NAME, never its message'],
   'src/usage-history.js|e': ['error', 'row B-9a2a: the hub\'s look at its usage ledger\'s files that failed — the journal names the error by its CODE, else its class NAME, else «error», never its message'],

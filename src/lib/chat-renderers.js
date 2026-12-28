@@ -1592,8 +1592,8 @@ class ChatRenderers {
     const el = document.createElement('div');
     el.className = 'chat-msg chat-msg-system chat-vs-notice';
     el._rawMsg = msg;
-    const plain = msg ? asksCardWords(msg.peerI18n, t) : null;   // row B-36ef: its words come out of files: text, whole
-    const view = plain ? { title: { text: plain.title }, body: plain.lines.join('\n'), folded: false } : noticeCardView(msg.peerFrom, rawText, { facts: noticeFacts });
+    const plain = msg ? asksCardWords(msg.peerI18n, t) : null;   // row B-36ef: its words come out of files: text, whole, laid in below the head
+    const view = plain ? { title: { text: plain.title }, body: '', folded: false } : noticeCardView(msg.peerFrom, rawText, { facts: noticeFacts });
     const what = view.title.key ? t(view.title.key, Object.fromEntries(Object.entries(view.title.params || {}).map(([k, v]) => [k, v && typeof v === 'object' && v.key ? t(v.key, v.params || {}) : v]))) : String(view.title.text || '');   // a param that is itself a key is translated (the hand-over's "why it waited", lane notify-retry)
     const head = what ? t('VibeSpace · {what}', { what }) : t('VibeSpace');
     // B-c127 (the owner: "oc_e53d…: 1 message"): a CHANNEL notice names its conversation — the server's ref
@@ -1614,9 +1614,10 @@ class ChatRenderers {
     // command (its length, its paths) is in the run block's 技术细节 fold, never in the words (a command is not prose)
     const runWords = machineRunWords(msg);
     // 主开发 r7877 (5): a card whose producer says its sentence is read WHOLE (the reset mark's proof cards) is never folded to a preview
-    const whole = plain ? { html: `<div class="chat-text">${plain.lines.map((l) => `<div>${escHtml(l)}</div>`).join('')}</div>`, who: 'VibeSpace', folded: false } : !runWords && view.body && !view.folded && !ref ? (view.whole ? { html: `<div class="chat-text">${demoteHeadings(this.renderMarkdown(String(view.body).trim()))}</div>`, who: 'VibeSpace', folded: false } : this._peerBodyHtml(msg, view.body, 'VibeSpace')) : null;
+    const whole = !runWords && view.body && !view.folded && !ref ? (view.whole ? { html: `<div class="chat-text">${demoteHeadings(this.renderMarkdown(String(view.body).trim()))}</div>`, who: 'VibeSpace', folded: false } : this._peerBodyHtml(msg, view.body, 'VibeSpace')) : null;
     el.innerHTML = `<div class="chat-vs-notice-head">${UI_ICONS.info || ''}<span class="chat-vs-notice-title">${escHtml(head)}</span></div>${ref ? '<div class="chat-vs-notice-conv-line"></div>' : ''}${runWords ? `<div class="chat-text">${escHtml(runWords)}</div>` : whole ? whole.html : body || ''}`;
     if (whole) this._wirePeerFold(el, msg, whole.who);
+    if (plain) { const box = el.appendChild(document.createElement('div')); box.className = 'chat-text'; for (const l of plain.lines) box.appendChild(document.createElement('div')).textContent = l; }
     if (ref) this._channelRefLine(el.querySelector('.chat-vs-notice-conv-line'), ref, lead ? lead.rest : '');
     this._appendResetCreditBtn(el, msg); // VibeSpace's usage-limit card offers a stored reset credit (design-reset-credits §5)
     // lane-exit-run-output E3 (the owner: "执行了指令怎么看不到回复"): the "Machines · <machine>" card carries the run's output
