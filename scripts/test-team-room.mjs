@@ -98,7 +98,7 @@ await scene(async () => {
 });
 await scene(async () => {
   // what the list says under a room: by its name, also of one that does not run any more, and which of them the person is
-  const last = async (E = undefined) => { const y = await hub(E ? { E } : {}); await y.settle(); y.stop(ONE); y.tg.unbind(y.T, key(ONE)); await y.settle(); const raw = y.eng.list().find((v) => v.team === y.T).lastRaw, small = (await y.eng.create({ name: 'quay', by: OWNER, members: [LEAD] })).group.id, its = y.eng.list().find((v) => v.id === small).lastRaw; y.store.close(); return [raw.kind, raw.member, raw.you || '', its.you || '']; };
+  const last = async (E = undefined) => { const y = await hub(E ? { E } : {}); await y.settle(); y.stop(ONE); y.tg.unbind(y.T, key(ONE)); await y.settle(); const raw = y.eng.list().find((v) => v.team === y.T).lastRaw, small = (await y.eng.create({ name: 'quay', by: OWNER, members: [LEAD, OUT] })).group.id, its = y.eng.list().find((v) => v.id === small).lastRaw; y.store.close(); return [raw.kind, raw.member, raw.you || '', its.you || '']; };
   const named = await last(), bare = await last(cut(GF, 'raw.member ? called(raw.member, raw.name) :', 'raw.member ? (displayName(g, raw.member) || raw.name) :', 'a-piece-of-its-id'));
   ok(same(named, ['leave', 'name-b', '', 'by']) && bare[1] === ONE.slice(0, 8), 'one that is stopped leaves the team: the line under the room calls it by its name, and says where it was the person. RED (whoever runs has a name): a piece of its id', { named, bare });
 });
