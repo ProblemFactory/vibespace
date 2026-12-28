@@ -1910,6 +1910,7 @@ class SessionMessages {
     this._taskState = undefined;
     this._ownList = null;       // E8 unit 11: the window's own list this reader reads (readOwn)
     this._handedRecs = null;    // the undelivered messages it put among the records (_drawHanded)
+    this._unsaid = null;        // …and those it left out, for they were sent before the first record of a part read short
     this._startsIn = null;      // the entry its records came from (recordStartsOf)
     this._listEnd = null;       // the place in the file its records go to (listEnd)
     this._oneFile = false;      // it reads the one file it was handed (rawOf)
@@ -2095,7 +2096,7 @@ class SessionMessages {
    *  conversation since grown elsewhere). A page that meets one there meets this list's own card (src/server/card-lines.js asHeld).
    *  `load` = the bytes the records were read from: of a record written twice the list holds the least line in them (src/read-once.js placesFor), whatever is cut off its
    *  beginning later (src/server/history-floor.js: the stamp's byte moves with a floor, this does not; 主开发 r16307). `records` = how many were read from them: how close they stand
-   *  says how long a walk of this file takes (src/transcript-service.js walkMsOf; 主开发 r17988). `short` = they are the short tail's (warmTurn). */
+   *  says how long a walk of this file takes (src/transcript-service.js walkMsOf; 主开发 r17988). `short` = they are the short tail's (warmTurn); `unsaid` = messages sent before it that no record is known to have (_drawHanded): their ids, and the folder their records are in. */
   _seamCut(jsonl, historySessionId, lead = this._leadOf(jsonl, historySessionId)) {
     this._residentStart = null; this._listEnd = null; this._startsIn = lead ? lead.entry : null;
     if (this._ownList) { this._residentStart = { ...this._ownList.start }; this._listEnd = listEndOf(this._takenEntry); return; }   // E8 unit 11: its byte is the place after this cut already
@@ -2103,7 +2104,7 @@ class SessionMessages {
     const { entry, cut } = lead, k = cut.k, merged = _mergeMemo.get(jsonl) || {};
     this._listEnd = listEndOf(entry);
     const byte = k && Number.isFinite(entry.starts[k]) ? entry.starts[k] : entry.spanStart;
-    this._residentStart = { ino: entry.ino, dev: entry.dev, byte, skipped: k, runCut: cut.runCut, held: !!cut.held, ...(merged.ahead ? { ahead: true } : {}), ...(merged.ring && merged.ring.size ? { ring: merged.ring } : {}), ...(entry.short ? { short: true } : {}), ...(Number.isFinite(entry.spanEnd) ? { load: { from: byte, to: entry.spanEnd }, records: jsonl.length - k } : {}) };
+    this._residentStart = { ino: entry.ino, dev: entry.dev, byte, skipped: k, runCut: cut.runCut, held: !!cut.held, ...(merged.ahead ? { ahead: true } : {}), ...(merged.ring && merged.ring.size ? { ring: merged.ring } : {}), ...(entry.short ? { short: true } : {}), ...(this._unsaid ? { unsaid: this._unsaid } : {}), ...(Number.isFinite(entry.spanEnd) ? { load: { from: byte, to: entry.spanEnd }, records: jsonl.length - k } : {}) };
     if (!k) return;
     const gone = new Set(jsonl.slice(0, k));
     this._all = this._all.filter((x) => !gone.has(x));
@@ -2114,6 +2115,7 @@ class SessionMessages {
    *  (src/handed-records.js, from the cache the harness's warm filled off the loop): «Not delivered», or «Not confirmed» while its fate
    *  is unknown — at its send time, in the stopped view and after a Resume alike. A live session's own frames in flight are not drawn. */
   _drawHanded(session, historySessionId, other = null, lead = null) {
+    this._unsaid = null;
     if (!historySessionId) return;
     if (this._ownList) { this._all = VL.withRecs(this._all, this._ownList.recs, other); this._display = this._all.filter(isDisplayMessage); return; }   // the ones its attach drew, where they stood: one that came since is the live window's to show
     const ids = handedIdsOf(session, historySessionId);
@@ -2132,7 +2134,11 @@ class SessionMessages {
     }
     drawn = drawn.filter((d) => !(d.rec && typeof d.rec.cliUuid === 'string' && recorded.has(d.rec.cliUuid)));
     // READ SHORT (src/server/short-load.js; round 917): of one sent before the first record here the list cannot say whether the transcript has it. It is not drawn: «Not delivered» carries «Send again», a turn of words the agent had
-    if (lead && lead.entry.short) { const first = this._all.find((m) => m && Date.parse(m.timestamp) > 0), from = first ? Date.parse(first.timestamp) : 0; drawn = drawn.filter((d) => d.at >= from); }
+    // …and the stamp names it (`unsaid`), so this part is no list of the conversation: a whole load says which it is (short-load.js above). Where that load is refused, this part is drawn as ever, over «not loaded»
+    if (lead && lead.entry.short) {
+      const first = this._all.find((m) => m && Date.parse(m.timestamp) > 0), from = first ? Date.parse(first.timestamp) : 0, old = drawn.filter((d) => d.at < from);
+      if (old.length) { this._unsaid = { ids: old.map((d) => String(d.rec.msgId)), dir: this._buffersDir || undefined }; drawn = drawn.filter((d) => d.at >= from); }
+    }
     if (!drawn.length) return;
     const was = new Set(this._all);
     this._all = HANDED.insertDrawn(this._all, drawn);

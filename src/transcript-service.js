@@ -445,12 +445,12 @@ function walkPass(fp, backend, { prefix, threadId, why, rows = null }) {   // `r
   return walkTurn(key, why, (w) => convertAsk(key, fp, backend, { kind: 'pass', prefix, threadId, ...(rows ? { rows: rows.byte, cwd: rows.cwd } : {}), ...(why === 'page' ? { person: true } : {}), ...walkInputs(threadId) }, unattended(w)), { attended: false, deadline: Date.now() });
 }
 /** THE ROWS OF WHAT STANDS ABOVE A LIST THAT BEGINS AT `byte` (主开发 r18345; src/walk-rows.js): the walk's, once it stands at the file's end, a portion at a time, each behind whoever drives that walk (law b). `on(part)`: false = no more of them.
- *  → null: all of them were handed over; else why not: 'over-budget' (the walk of so long a file is given up), 'left' (`on` said so), 'no-answer' */
+ *  → null: all of them were handed over; else why not: 'over-budget' (the walk of so long a file is given up, or its rows), 'crowded' (there was no room for them beside other walks: a later ask may bring them), 'left' (`on` said so), 'no-answer' */
 async function rowsAbove(fp, backend, { prefix, threadId, byte, cwd = '' }, on) {
   const key = walkKey(fp, prefix, threadId);
   for (let from = 0; ;) {
     const part = await (await walkTurn(key, 'rows', (w) => convertAsk(key, fp, backend, { kind: 'rows', rows: byte, cwd, from, prefix, threadId, ...walkInputs(threadId) }, unattended(w)))).done;
-    if (!part || part.overBudget) return part ? 'over-budget' : 'no-answer';
+    if (!part || part.overBudget || part.crowded) return !part ? 'no-answer' : part.crowded ? 'crowded' : 'over-budget';
     if (on(part) === false) return 'left';
     from += part.n;
     if (from >= part.of) return null;

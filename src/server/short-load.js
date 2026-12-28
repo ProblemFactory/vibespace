@@ -6,7 +6,7 @@
  * (src/adapters/codex.js SHORT_TAIL), and the list begins where that part does, as the list of every file past the tail bound begins inside its file: the same stamp, the same older pages by their lines.
  *
  * ONE RULE FOR WHAT MAY STAND ABOVE A LIST, THE TRIM's, ASKED OF CARDS (`above`): the last turn begins in it, a hundred cards stay, and nothing that waits stands above it. What waits up there no card of the list can say: that is
- * asked by name, of what the hub knows (the calls of the background tasks that run, the questions whose card did not come). What a status asks was asked of the records already (src/session-store.js warmTurn).
+ * asked by name, of what the hub knows (the calls of the background tasks that run, the questions whose card did not come), and of what its reader left out (a message handed to a program that died, which that part cannot say whether the transcript has). What a status asks was asked of the records already (src/session-store.js warmTurn).
  * ONE NO, AND THE CONVERSATION IS LOADED AS EVER, its last thirty-two MiB, a file of up to thirty-four whole (src/ws-handler.js, the attach), and the trim comes behind it: two steps, no ladder. What was drawn first is
  * nobody's: this attach was not answered, and nothing that is handed over once was spent on it (src/normalizers.js rebuildHistory, `may`).
  *
@@ -22,11 +22,23 @@ const { helperWaits, movedToBackground } = require('../conversation-facts.js');
 const { HistoryRows } = require('../history-rows.js');
 const SEARCH = require('./search-index.js');
 const MADE = require('./artifact-registry.js');
+const HANDED = require('../handed-records.js');
 
 /** the conversations whose newest part alone was no list, by their session: the next load of each is a whole one, and ends that */
 const whole = new WeakSet();
 /** …and those that were none for a helper that runs, begun above it: a conversation → these tasks. While one of them runs its newest part is not read again: a helper may run for days, and each load would pay for a part nobody is shown (round 917) */
 const long = new WeakMap();
+/** …and those that were none for a message sent before it that no record is known to have (`unsaid`: src/session-store.js _drawHanded): a conversation → which. Till the person ends them («Send again», «Dismiss»), or a wrapper's word does, each
+ *  load is a whole one, which draws them, as the trim cuts none of them out of a list (src/server/history-floor.js, `still-open`). ONE THAT THE WHOLE LOAD FOUND IN THE TRANSCRIPT has no card, so nobody could end it: `found`, and it holds no load up again */
+const lost = new WeakMap(), found = new WeakMap();
+const openOf = (session, { ids, dir }) => { const recs = HANDED.recordsFor(require('../session-store.js').handedIdsOf(session) || [], { dir }); return ids.filter((id) => recs.has(id) && HANDED.isOpen(recs.get(id))); };
+const stillLost = (session) => { const l = lost.get(session); if (!l) return false; if (openOf(session, l).length) return true; lost.delete(session); return false; };
+const notFound = (session, { ids }) => ids.filter((id) => !(found.has(session) && found.get(session).has(id)));
+function lookedFor(session, mm) {
+  const l = lost.get(session); if (!l) return;
+  const has = openOf(session, l).filter((id) => !mm.undeliveredOf(id));
+  if (has.length) { found.set(session, new Set([...(found.get(session) || []), ...has])); lost.set(session, { ...l, ids: notFound(session, l) }); }
+}
 const stillRuns = (session, mm) => { const tasks = long.get(session); if (!tasks) return false; const now = new Set([...running(session).map(([, task]) => task), ...(mm.backgroundTasks() || []).map((t) => t.id)]); if (tasks.some((t) => now.has(t))) return true; long.delete(session); return false; };
 
 /** MAY THE NEXT LOAD OF THIS CONVERSATION BE A SHORT ONE: asked before each of its reads, and a yes binds nobody (who asked for a short tail may be given a longer one). A page that cannot read about a list that begins inside its
@@ -34,7 +46,7 @@ const stillRuns = (session, mm) => { const tasks = long.get(session); if (!tasks
 function wants(session) {
   if (!session || session.mode !== 'chat' || session._historyLoaded === true || session.host || whole.has(session) || !TRIM.mayCut()) return false;
   const mm = session._normalizer;
-  return !!mm && mm.constructor.CARD_UUID === true && FLOOR.wordlessSince(session) === null && !stillRuns(session, mm);
+  return !!mm && mm.constructor.CARD_UUID === true && FLOOR.wordlessSince(session) === null && !stillRuns(session, mm) && !stillLost(session);
 }
 
 /** the calls whose work goes on in the background, by the hub's own records of them → [[the call, its task], …]. A helper that waits for helpers of its own has not ended */
@@ -55,7 +67,9 @@ function above(session, mm) {
   if (list.length < FLOOR.STAY_MIN) return 'few';
   if (mm.asksWithNoCard()) return 'ask';
   if (parted(list)) return 'twice';
-  return outside(session, mm).length ? 'task' : null;
+  if (outside(session, mm).length) return 'task';
+  const { unsaid } = session._residentStart || {};
+  return unsaid && notFound(session, unsaid).length ? 'lost' : null;
 }
 /** the tasks that run and have no card in this list */
 function outside(session, mm) {
@@ -72,6 +86,8 @@ function may(session, mm) {
   const stamp = session._residentStart, why = stamp && stamp.short === true && stamp.byte > 0 ? above(session, mm) : null;
   if (why) whole.add(session); else whole.delete(session);
   if (why === 'task') long.set(session, outside(session, mm));
+  if (why && stamp.unsaid) lost.set(session, stamp.unsaid);   // whichever word came first
+  if (!stamp || stamp.short !== true) lookedFor(session, mm);
   return why;
 }
 /** is that load owed? */
@@ -95,7 +111,7 @@ function rowsFrom(session) {
 /** THEY ARE ASKED FOR, once a list. `ask(byte, on)` hands over the walk's portions (src/transcript-service.js rowsAbove) → the word; never throws. Between two portions the loop has its turn, and in the last turn they are laid.
  *  A NAME IS ONE CARD's: a card of the file whose name the list has, or had, is not among them (the file holds that record twice, or the name says no record: src/message-window.js _nextId); the page there names it by its line */
 async function bringRows(session, byte, ask) {
-  const mm = session._normalizer, stamp = session._residentStart, way = { word: 'way', done: null, told: new Map() };
+  const mm = session._normalizer, stamp = session._residentStart, way = { word: 'way', done: null };
   const here = () => session._normalizer === mm && session._historyLoaded === true && mm.recordsFromStart === false;   // …and not once the chat was cleared (row B-8656): that list goes on with a conversation that begins in it, and what the walk brings is the one's before
   let made = null, tail = 0;   // `tail` = the line a whole load of the file would begin at
   const rows = new HistoryRows({ lead: `${mm.sessionId}:` }), had = new Set(), names = new Set();
@@ -121,14 +137,14 @@ async function bringRows(session, byte, ask) {
     rows.base = rows.n;
     if (mm._leftRows) rows.add(mm._leftRows.all());
     if (rows.n) mm._leftRows = rows;
-    tellGone(mm, rows, way.told);
+    tellGone(mm, rows);
   };
   asked.set(mm, way); never.delete(mm);
   way.done = (async () => {
     try { await look(); way.word = (here() && await ask(byte, on)) || (here() ? 'home' : 'left'); if (way.word === 'home') lay(); } catch (e) { way.word = String((e && (e.readerCause || e.code || e.name)) || 'error'); }
     if (way.word !== 'home' && here()) {   // …and the next attach asks again
-      const n = (failed.get(mm) || { n: 0 }).n; asked.delete(mm); had.clear(); names.clear();   // …which looks at the names anew: `go` keeps this one's words
-      if (way.word === 'over-budget' || way.word === 'left' || n >= PRESSES) { failed.delete(mm); never.add(mm); } else failed.set(mm, { n, go: () => bringRows(session, byte, ask) });
+      const n = (failed.get(mm) || { n: 0 }).n; asked.delete(mm);
+      if (way.word === 'over-budget' || way.word === 'left' || n >= PRESSES) { failed.delete(mm); never.add(mm); } else failed.set(mm, { n, go: again(session, byte, ask) });
     }
     return way.word;
   })();
@@ -136,6 +152,8 @@ async function bringRows(session, byte, ask) {
   way.done.then((word) => (word === 'home' ? askIndex(rows, tail, () => here() && mm._leftRows === rows, (ids) => SEARCH.askAbove(session, ids)) : word === 'over-budget' && stamp.short === true && here() && !unasked.has(mm) ? (unasked.add(mm), SEARCH.keepAbove(session)) : null)).catch(() => { });
   return way.done;
 }
+/** the same ask once more. Made out here: in there it would keep what the failed one had: the rows that came, and the names it looked at (主开发 r18625) */
+const again = (session, byte, ask) => () => bringRows(session, byte, ask);
 /** the lists whose rows never come, for their file is too long for the walk: the index was told so, once a list */
 const unasked = new WeakSet();
 /** the index's share of them: those that had words, by name, as many at a time as it takes of a list, up to the first one it has not. From the line `tail` on: the backfill, which reads what is missing, reads no farther up than a whole load */
@@ -154,14 +172,17 @@ async function walkFor(session, { prefix, conv }, walk) {
   return w;
 }
 /** AN OLDER PAGE's CARD WHOSE ROW IS ON ITS WAY says that the hub will know it, and its button stands (src/server/card-lines.js asHeld), but where the list knows already that a compaction left it behind (row B-16b9). Where the walk alone
- *  finds that out, the pages that were handed such a card are told by its name once the rows are laid */
+ *  finds that out, the pages that were handed such a card (`told`: a list → a card's record and its name) are told by it once the rows are laid, by whichever ask they come: one that failed leaves them their word */
+const told = new WeakMap();
 function due(mm, card) {
   if (mm._border && mm._border.carried && !mm._border.carried.has(card.uuid)) return { ...card, inRows: true, compacted: true };
-  asked.get(mm).told.set(card.uuid, card.id);
+  if (!told.has(mm)) told.set(mm, new Map());
+  told.get(mm).set(card.uuid, card.id);
   return { ...card, inRows: true };
 }
-function tellGone(mm, rows, told) {
-  const ids = [], all = rows.over([]); for (const [uuid, id] of told) { const i = rows.findUuid(uuid); if (i >= 0 && i < rows.base && all.at(i).compacted) ids.push(id); }
+function tellGone(mm, rows) {
+  const ids = [], all = rows.over([]), cards = told.get(mm) || []; told.delete(mm);
+  for (const [uuid, id] of cards) { const i = rows.findUuid(uuid); if (i >= 0 && i < rows.base && all.at(i).compacted) ids.push(id); }
   if (ids.length) mm._emit({ op: 'meta', subtype: 'compacted-away', data: { ids } });
 }
 /** are the rows of this list on their way? → the ask, or null */

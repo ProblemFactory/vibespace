@@ -1161,11 +1161,19 @@ const cardsBytes = (cards) => { let n = 0; for (const m of cards || []) n += CAR
 const HW_WEIGHT = (m) => require('../history-weight.js').recordWeight(m);
 const passBytes = (e) => e.pass.mints.bytes() + (e.pass.ledger ? e.pass.ledger.bytes() : 0) + e.pass.checkpoints.reduce((x, c) => x + c.blob.length, 0) + cardsBytes(e.pass.mm.messages) + (e.pass.marks ? e.pass.marks.size * 48 + (e.pass.marks.exactBytes || 0) : 0) + (typeof e.pass.foldBytes === 'function' ? e.pass.foldBytes() : 0) + (e.pass.rows ? e.pass.rows.bytes() : 0);   // stage 2a: the marks by ord, about 48 bytes an entry; r9612: the fold lines too
 const cpBytes = (e) => e.pass.checkpoints.reduce((x, c) => x + c.blob.length, 0);
-const thinnest = (e) => passBytes(e) - cpBytes(e) + Math.max(0, ...e.pass.checkpoints.map((c) => c.blob.length));   // what it holds with one checkpoint left
+// an older page is drawn from the nearest checkpoint above it, in one go of the lane's one worker: with the last one alone left, from the file's beginning. So while a walk of the lane writes the rows of what stands above a list (below), none is
+// thinned farther than to eight checkpoints (主开发 r18625), or, a shorter file, to four times their first spacing (32 MiB: what a load reads of a file); behind that the rows go. While none writes them, all are thinned as ever
+const ROWS_CPS = 8, ROWS_GAP = 4;
+const thins = (e, n = e.pass.checkpoints.length, gap = e.pass.every) => n >= 2 * ROWS_CPS || (n >= 2 && 2 * gap <= ROWS_GAP * e.every);
+const thinned = (e) => { let c = e.pass.checkpoints.map((x) => x.blob.length), gap = e.pass.every; for (; thins(e, c.length, gap); gap *= 2) c = c.filter((_, i) => i % 2 === 0); return passBytes(e) - cpBytes(e) + c.reduce((n, x) => n + x, 0); };   // what it holds, thinned as far as that
+// `noRows`: true = with them it is too large by itself, whenever it is asked · { need, told } = the lane was too full for them just now: who asks hears `crowded` once, and a later ask begins the walk again, where they have room
+const rowsGo = (e, alone) => { const need = e.pass.rows.bytes(); e.pass.rows = null; e.noRows = alone || { need, told: false }; return need; };
+const roomAgain = (e) => { let all = e.noRows.need; for (const x of PASSES.values()) all += passBytes(x); return e.noRows.told === true && all <= passBudget; };
+const most = (of, at) => { let big = null; for (const e of PASSES.values()) if (at(e) && (!big || of(e) > of(big))) big = e; return big; };
 function passTrim(keep, personAsk = false) {
-  // what a walk writes BESIDE itself goes before the walk does, and before another file's (round 917): the rows of what stands above a list, and the deliverables with them. Who asks for those hears «over-budget»; the older
+  // what a walk writes BESIDE itself goes before the walk does, and before another file's (round 917): the rows of what stands above a list, and the deliverables with them. Who asks for those hears «over-budget», or `crowded`; the older
   // pages keep their walk. Only where the second step below could not make the room: a long file's checkpoints weigh most, and thinned they leave the rows their place
-  if (keep && keep.pass.rows && thinnest(keep) > passBudget) { keep.pass.rows = null; keep.noRows = true; }
+  if (keep && keep.pass.rows && thinned(keep) > passBudget) rowsGo(keep, true);
   let all = 0; for (const e of PASSES.values()) all += passBytes(e);
   for (const [k, e] of [...PASSES].sort((x, y) => x[1].at - y[1].at)) {
     if (all <= passBudget) break;
@@ -1175,11 +1183,11 @@ function passTrim(keep, personAsk = false) {
   }
   // THE SECOND STEP (the ten lines §6: «past it the oldest checkpoints go first»; the probe: one pass of 1 GiB counted 106.8 MiB, 82.3 of
   // them checkpoints): still past the budget, the pass with the most checkpoint bytes is thinned — every other checkpoint goes and its
-  // spacing doubles — until the counted bytes fit or no pass has two left. A range's warm-up grows with the spacing, never its answer
+  // spacing doubles — until the counted bytes fit or no pass has two left. A range's warm-up grows with the spacing, never its answer.
+  // While one of them writes such rows, none is thinned farther than `thins` says: the rows that weigh most go first
   while (all > passBudget) {
-    let big = null; for (const e of PASSES.values()) if (e.pass.checkpoints.length >= 2 && (!big || cpBytes(e) > cpBytes(big))) big = e;
-    if (!big) break;
-    all -= big.pass.thin();
+    const rows = most((e) => e.pass.rows.bytes(), (e) => e.pass.rows), big = most(cpBytes, (e) => (rows ? thins(e) : e.pass.checkpoints.length >= 2));
+    if (big) all -= big.pass.thin(); else if (rows) all -= rowsGo(rows, false); else break;
   }
   // the asked pass ALONE past the budget, nothing left to thin: stopped (r8943 (A)) — the caller answers «over-budget»
   if (keep && passBytes(keep) > passBudget && keep.pass.checkpoints.length < 2) { for (const [k, e] of PASSES) if (e === keep) { PASSES.delete(k); noteOver(k, e); } keep.over = true; }
@@ -1213,10 +1221,10 @@ function transcriptConvert(fp, backend, q = {}, page = null) {
     const head = headOf(fd0, Math.min(4096, st.size));
     if (e && (e.dev !== st.dev || e.ino !== st.ino || st.size < e.size || !head.subarray(0, e.head.length).equals(e.head) || writtenInto(fd0, e, st))) { if (kind === 'status') return { held: false, at: 0, byte: 0 }; PASSES.delete(key); e = null; }   // r9990: a status of a replaced file drops nothing
     else if (e && kind !== 'status' && e.pass.inputs && e.pass.inputs.hideEmptyHooks !== inputs.hideEmptyHooks) { PASSES.delete(key); e = null; }   // the setting flipped: every record draws otherwise — the walk starts again
-    if (e && kind !== 'status' && begins !== null && !e.noRows && !(e.pass.rows && e.pass.rows.byte === begins)) { PASSES.delete(key); e = null; }
+    if (e && kind !== 'status' && begins !== null && (e.noRows ? roomAgain(e) : !(e.pass.rows && e.pass.rows.byte === begins))) { PASSES.delete(key); e = null; }
     if (e && kind !== 'status' && e.pass.inputs) { e.pass.inputs.sent = inputs.sent; e.pass.sig = HP.inputsSig(e.pass.inputs); }   // new sent rows HANDED to the walk: a row matches only records after its send
     if (!e && kind === 'status') return { held: false, at: 0, byte: 0 };   // 主开发 r9835 MUST TWO: a status creates nothing
-    if (!e) { WALKS.n++; e = { pass: HP.createPass({ backend: backend || 'claude', prefix, threadId, inputs, ...(passEvery ? { every: passEvery } : {}), ...(begins !== null ? { rows: new (require(WALK_ROWS).WalkRows)({ prefix, byte: begins, made: new (require(WALK_MADE).WalkMade)({ backend: backend || 'claude', cwd: (q && q.cwd) || '' }) }) } : {}) }), dev: st.dev, ino: st.ino, head, size: st.size, mtimeMs: st.mtimeMs, pos: 0, byte: 0, at: Date.now() }; PASSES.set(key, e); }
+    if (!e) { WALKS.n++; e = { pass: HP.createPass({ backend: backend || 'claude', prefix, threadId, inputs, ...(passEvery ? { every: passEvery } : {}), ...(begins !== null ? { rows: new (require(WALK_ROWS).WalkRows)({ prefix, byte: begins, made: new (require(WALK_MADE).WalkMade)({ backend: backend || 'claude', cwd: (q && q.cwd) || '' }) }) } : {}) }), dev: st.dev, ino: st.ino, head, size: st.size, mtimeMs: st.mtimeMs, pos: 0, byte: 0, at: Date.now() }; e.every = e.pass.every; PASSES.set(key, e); }
   } finally { fs.closeSync(fd0); }
   if (kind !== 'status') e.at = Date.now();   // a status is no use of the pass (r9835)
   if (kind !== 'status') e.size = Math.max(e.size, st.size);   // r9990: a status grows no size either — it touches nothing
@@ -1270,7 +1278,7 @@ function transcriptConvert(fp, backend, q = {}, page = null) {
       return { messages: r.messages, from: r.from, to: r.to, cp: r.cp };
     }
     if (kind === 'rows') {
-      if (e.noRows) return { overBudget: true };   // …of the rows alone
+      if (e.noRows) { if (e.noRows === true) return { overBudget: true }; e.noRows.told = true; return { crowded: true }; }   // …of the rows alone
       const R = e.pass.rows, from = Math.max(0, Math.trunc(Number(q.from)) || 0);
       if (!R.table) { const twice = _folds.repeats(fp).runs, { firstOf } = require('../read-once.js'); R.close(e.pass, (k) => firstOf(twice, k) !== k); }   // (the second places may take pages of their own)
       const part = R.table.part(from, ROWS_PART), last = from + part.n >= part.of;

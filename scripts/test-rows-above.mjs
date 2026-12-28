@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { checker } from './lib/check.mjs';
-import { J, mod, CX, SS, N, AF, HP, LIVE, MUT, CWD, NAMES, changed, chat, typed, said, agent, stampOf, kindOf, when, uid, loaded, say, older, ask, upward, sigs, bytesTo, cut } from './lib/floor-hub.mjs';
+import { J, mod, CX, SS, N, AF, HP, LIVE, MUT, CWD, NAMES, changed, chat, typed, said, agent, stampOf, kindOf, when, uid, loaded, say, older, ask, upward, sigs, bytesTo, cut, file } from './lib/floor-hub.mjs';
 import { until } from './lib/attach-hub.mjs';
 import { FILES, SHORTER, APART } from './lib/twice-written.mjs';
 import { LOAD, WALK, HistoryRows, world, plain, later, headed, once, wholeRows, behind, answered, home, inPass, against, judged } from './lib/rows-above.mjs';
@@ -191,19 +191,50 @@ await section('§7 WHY NONE COME', async () => {
       return [rich > bare, walk9.overBudget === true, rows9.overBudget === true, (page9.messages || []).length > 10, M._walksForTest() - n];
     } finally { M._passesForTest(null).clear(); M._overForTest().clear(); }
   };
-  const mild = bounded(CX), harsh = bounded(MUT.load(CONV, changed(CONV, [['if (keep && keep.pass.rows && thinnest(keep) > passBudget) {', 'if (false) {']], 'all-of-it'), 'all-of-it'));
-  ok(J(mild) === '[true,false,true,true,0]' && harsh[1] === true && harsh[3] === false, 'a walk that goes over its bound with them: none come, and the older pages are the walk\'s as before, which is not begun again; RED (they do not go first): the whole walk is given up', { mild, harsh });
-  // …and where its checkpoints are what weighs, as in every long file: those are thinned, and the rows come (one checkpoint each two thousand bytes here)
-  const spaced = (M) => {
-    const ask9 = (kind, more = {}) => M.transcriptConvert(f9.fp, 'claude', { prefix: f9.sid, threadId: f9.conv, cwd: CWD, kind, ...more }), of = (more) => { M._passesForTest(null, 2048).clear(); M._overForTest().clear(); ask9('pass', more); return ask9('status'); };
+  const mild = bounded(CX), harsh = bounded(MUT.load(CONV, changed(CONV, [['if (keep && keep.pass.rows && thinned(keep) > passBudget) rowsGo(keep, true);', ''], ['else if (rows) all -= rowsGo(rows, false); ', '']], 'all-of-it'), 'all-of-it'));
+  ok(J(mild) === '[true,false,true,true,0]' && harsh[1] === true && harsh[3] === false, 'a walk that goes over its bound with them: none come, and the older pages are the walk\'s as before, which is not begun again; RED (they do not go): the whole walk is given up', { mild, harsh });
+  // …and where its checkpoints are what weighs, as in every long file: those are thinned, and the rows come (one checkpoint each two thousand bytes here), as long as an older page stays near to one (主开发 r18625): eight of them,
+  // or, where there are fewer than sixteen, four times their first spacing. `weights` = what the walk holds: its checkpoints, all and thinned as far as that, and its rows
+  const weights = (M) => { const e = [...M._passesForTest().values()][0], sum = (c) => c.reduce((n, x) => n + x, 0), all = e.pass.checkpoints.map((c) => c.blob.length); let c = all; for (let gap = 1; c.length >= 16 || (c.length >= 2 && gap < 4); gap *= 2) c = c.filter((_, i) => i % 2 === 0); return { n: all.length, all: sum(all), left: c.length, kept: sum(c), rows: e.pass.rows ? e.pass.rows.bytes() : 0 }; };
+  const spaced = (M, bound = (rich, bare, g) => Math.max(bare.bytes, rich.bytes - (g.all - g.kept)), every = 2048) => {
+    const ask9 = (kind, more = {}) => M.transcriptConvert(f9.fp, 'claude', { prefix: f9.sid, threadId: f9.conv, cwd: CWD, kind, ...more }), of = (more) => { M._passesForTest(null, every).clear(); M._overForTest().clear(); ask9('pass', more); return ask9('status'); };
     try {
-      const bare = of({}), rich = of({ rows: at }); M._passesForTest(bare.bytes, 2048).clear();   // the walk alone fits, with all its checkpoints; with the rows it does not
+      const bare = of({}), rich = of({ rows: at }), g = weights(M), fits = bound(rich, bare, g); M._passesForTest(fits, every).clear();   // the walk alone fits, with all its checkpoints; with the rows it does not
       ask9('pass', { rows: at }); const n = M._walksForTest(), rows9 = ask9('rows', { rows: at, from: 0 }), after = ask9('status');
-      return [bare.checkpoints > 4 && rich.bytes > bare.bytes, rows9.overBudget === true, after.checkpoints < bare.checkpoints, after.bytes <= bare.bytes, M._walksForTest() - n];
+      return [g.n > g.left && rich.bytes > fits, rows9.overBudget === true, after.checkpoints < bare.checkpoints, after.bytes <= fits, M._walksForTest() - n, after.checkpoints >= g.left, g.n >= 16];
     } finally { M._passesForTest(null, 0).clear(); M._overForTest().clear(); }
   };
-  const thin9 = spaced(CX), rash = spaced(MUT.load(CONV, changed(CONV, [['thinnest(keep) > passBudget', 'passBytes(keep) > passBudget']], 'rows-before-checkpoints'), 'rows-before-checkpoints'));
-  ok(J(thin9) === '[true,false,true,true,0]' && rash[1] === true && rash[2] === false, 'a walk whose checkpoints could make the room is thinned, and its rows come; RED (the rows go as soon as it is over): none come of a file that has room for them', { thin9, rash });
+  const thin9 = spaced(CX), rash = spaced(MUT.load(CONV, changed(CONV, [['thinned(keep) > passBudget', 'passBytes(keep) > passBudget']], 'rows-before-checkpoints'), 'rows-before-checkpoints'));
+  ok(J(thin9) === '[true,false,true,true,0,true,true]' && rash[1] === true && rash[2] === false, 'a walk whose checkpoints could make the room is thinned, and its rows come; RED (the rows go as soon as it is over): none come of a file that has room for them', { thin9, rash });
+  // a shorter file, of some ten checkpoints
+  const TEN = Math.ceil(f9.st.size / 10), few = spaced(CX, undefined, TEN), strict = spaced(MUT.load(CONV, changed(CONV, [[' || (n >= 2 && 2 * gap <= ROWS_GAP * e.every)', '']], 'eight-of-any-file'), 'eight-of-any-file'), undefined, TEN);
+  ok(J(few) === '[true,false,true,true,0,true,false]' && strict[1] === true && strict[6] === false, 'one of fewer than sixteen is thinned till they lie four times as far apart; RED (eight, whatever the file): its rows go, though its pages were near enough', { few, strict });
+  // a bound that both fit in only once it is thinned once more: the rows go, and those checkpoints stay
+  const LAST = MUT.load(CONV, changed(CONV, [['const ROWS_CPS = 8,', 'const ROWS_CPS = 1,']], 'to-the-last'), 'to-the-last'), short9 = (g) => Math.floor(Math.min(g.rows, g.kept / 2) / 2);
+  const near = (rich, bare, g) => rich.bytes - (g.all - g.kept) - short9(g), eight = spaced(CX, near), last9 = spaced(LAST, near);
+  ok(J(eight) === '[true,true,true,true,0,true,true]' && last9[1] === false && last9[5] === false, 'eight checkpoints and the rows do not fit: the rows go, and eight stay, so that an older page is as near to one as it was; RED (thinned to the last one, as it was): the rows come, and the pages of a long file wait', { eight, last9 });
+  // two walks at a time, and no room for the rows of both: those of one go for the other's sake, and that is said (`crowded`) and is not for good
+  const two9 = (M) => {
+    const ask9 = (prefix, kind, more = {}) => M.transcriptConvert(f9.fp, 'claude', { prefix, threadId: f9.conv, cwd: CWD, kind, person: prefix === 'one', ...more }), rows9 = (prefix) => { const x = ask9(prefix, 'rows', { rows: at, from: 0 }); return x.crowded ? 'crowded' : x.overBudget ? 'over-budget' : x.n > 0 ? 'rows' : 'none'; };   // `one`: its older pages are being read, so the other does not push it out
+    try {
+      M._passesForTest(null, 2048).clear(); M._overForTest().clear(); ask9('one', 'pass', { rows: at }); const rich = ask9('one', 'status'), g = weights(M); M._passesForTest(2 * (rich.bytes - (g.all - g.kept)) - short9(g), 2048).clear();
+      for (const prefix of ['one', 'two']) ask9(prefix, 'pass', { rows: at });
+      const left = ['one', 'two'].map((prefix) => ask9(prefix, 'status').checkpoints >= g.left);
+      return [left, ['one', 'two', 'one'].map(rows9)];   // the last ask: the other's rows are handed over by then
+    } finally { M._passesForTest(null, 0).clear(); M._overForTest().clear(); }
+  };
+  const both9 = two9(CX), all9 = two9(LAST), good9 = two9(MUT.load(CONV, changed(CONV, [['e.noRows = alone || { need, told: false };', 'e.noRows = true;']], 'gone-for-good'), 'gone-for-good'));
+  ok(J(both9) === '[[true,true],["crowded","rows","rows"]]' && all9[0].includes(false) && J(all9[1].slice(0, 2)) === '["rows","rows"]' && J(good9[1]) === '["over-budget","rows","over-budget"]', 'two walks at a time, no room for both: the rows of one go, neither is thinned farther, and a later ask, with room again, has them; RED: both bring theirs, and one is thinned too far; the file is told to be too long, for good', { both9, all9, good9 });
+  // rows that fit in no case go BEFORE another conversation's walk does (round 917); they weigh a MiB here, as those of some ten thousand messages do, for the smallest walk weighs a quarter of one
+  const tiny = file(chat(3)), weigh = WALK.WalkRows.prototype.bytes, beside9 = (M) => {
+    const base = (w) => ({ prefix: w.sid, threadId: w.conv, cwd: CWD }), ask9 = (w, kind, more = {}) => M.transcriptConvert(w.fp, 'claude', { ...base(w), kind, ...more }), size = (w, more) => { M._passesForTest(null).clear(); M._overForTest().clear(); ask9(w, 'pass', more); return ask9(w, 'status').bytes; };
+    try {
+      WALK.WalkRows.prototype.bytes = () => 1 << 20; const small = size(tiny, {}), bare = size(f9, {}), rows = size(f9, { rows: at }) - bare; M._passesForTest(bare + small + Math.floor((rows - small) / 2)).clear();
+      ask9(tiny, 'pass'); ask9(f9, 'pass', { rows: at }); return [rows > small, ask9(tiny, 'status').held === true, ask9(f9, 'status').held === true, ask9(f9, 'rows', { rows: at, from: 0 }).overBudget === true];
+    } finally { WALK.WalkRows.prototype.bytes = weigh; M._passesForTest(null).clear(); M._overForTest().clear(); }
+  };
+  const first9 = beside9(CX), pushed = beside9(MUT.load(CONV, changed(CONV, [['if (keep && keep.pass.rows && thinned(keep) > passBudget) rowsGo(keep, true);', '']], 'the-others-first'), 'the-others-first'));
+  ok(J(first9) === '[true,true,true,true]' && J(pushed) === '[true,false,true,false]', 'rows that do not fit beside their own walk go first, and another conversation\'s walk stays; RED (not asked first): that one is thrown out for them', { first9, pushed });
   ok(Object.keys(answers).every((k) => J(got[k]) === J([k, null, null, true, 'home'])), 'the walk of so long a file was given up, another file stands there, the reader failed: none, by that word, and the next window that opens asks again', Object.fromEntries(Object.keys(answers).map((k) => [k, got[k]])));
 });
 

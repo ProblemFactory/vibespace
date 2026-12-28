@@ -58,6 +58,7 @@ export const STORES = [
   ['src/server/claude-there.js', 'unheld', 'window', "since when its machine says that it holds no such terminal, and over which link: a word about the terminal, whichever conversation it shows, gone at any other answer"],
   ['src/server/short-load.js', 'whole', 'chat', "a chat's history: its newest part alone was no list, and its next load is a whole one, which ends that"],
   ['src/server/short-load.js', 'long', 'chat', "a chat's history: the helpers that ran above its newest part, and while one of them runs its next load is a whole one"],
+  ['src/server/short-load.js', 'lost found', 'chat', "a chat's history: the messages sent before its newest part that no record is known to have, and till they are ended, or found in its file, its next load is a whole one"],
   ['src/server/start-ticks.js', 'clocks over', 'window', "the clock its start's ticks are given by, one try at a time (each row of it is compared with what the window owes now), and that its end was heard"],
   ['src/server/start-ticks.js', 'unsaid', 'window', "the window of a page from before row B-604a, which says nothing of its ticks: what it wrote and was refused, once for each tick, whichever conversation it shows"],
   ['src/server/stdout/claude-stream-json.js', 'watchedMarks', 'chat', "a chat's helpers"],
