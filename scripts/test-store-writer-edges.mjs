@@ -23,6 +23,8 @@
 //   F8 (B-574d U2b) a file another program writes too (`look`): what it wrote since is handed to the store before the store hears of its
 //      landing, and the store's text is renamed over it all the same; torn bytes are kept beside it once; a file that cannot be read, or torn
 //      bytes with no place for a copy: nothing is renamed — on the whole, the piece and the main-thread road (RED: a rename with no look)
+//   F9 (主开发 r18853) A HANG IS NO PACE: a file whose write hung for 38 minutes lands its newest state thirty seconds after that write,
+//      not 38 minutes after it — the real writer by a clock of the leg's own, no wait of it slept (RED: the write's time counted whole)
 // Run: node scripts/test-store-writer-edges.mjs
 import './scratch.mjs';   // FIRST (B-ba47 B2): it loads scratch.mjs at run time too (a dynamic import) — the re-home comes before any of its code
 import fs from 'node:fs';
@@ -53,17 +55,19 @@ const writerCopy = (name, patches) => { const f = copyOf('src/store-writer.js', 
  *  files; `mode`: die-every (dies at every removal, before it runs) · die-after-unlink (once: runs the unlink, its answer never sent, dies)
  *  · die-first-write (once: dies at its first whole write) · hold-begun (the unlink held INSIDE the job, the job begun) · hold-not-begun
  *  (held before the job reaches the worker's answer) · codeless (every unlink throws an error with no code) · hold-write (a whole write held before the worker's answer, its begun mark set) ·
+ *  hung-write (the FIRST whole write held so, and its answer says it took HANG_MS longer: a drive that was away) ·
  *  fail-plain (its storage throws an error with no code at a temp's open: the worker's plain record { code: null, message }) —
  *  a hold waits for the leg's RELEASE file, bounded 5 s */
 // fail-plain's storage throws an error with NO code (a message naming a made-up path): the thread hands back a plain record ({ code: null })
 const PLAIN_FAIL = ['', 'made', 'up', 'data', 'a plain failure with no code'].join('/');
+const HANG_MS = 38 * 60 * 1000;
 const standIn = (dir, name, mode) => {
   const f = path.join(dir, name + '.cjs'), starts = path.join(dir, name + '.starts'), seen = path.join(dir, name + '.seen'), begun = path.join(dir, name + '.begun'), rel = path.join(dir, name + '.release'), died = path.join(dir, name + '.died');
   fs.writeFileSync(f, `'use strict';
 const { parentPort, workerData } = require('worker_threads'); const fs = require('fs');
 const W = require(${J(REAL_WORKER)}); const S = new Int32Array(workerData.sab), Z = new Int32Array(new SharedArrayBuffer(4));
 fs.appendFileSync(${J(starts)}, 's\\n');
-const mode = ${J(mode)};
+const mode = ${J(mode)}; let hungId = 0;
 const waitRelease = () => { const t0 = Date.now(); while (!fs.existsSync(${J(rel)}) && Date.now() - t0 < 5000) Atomics.wait(Z, 0, 0, 10); };
 const port = { on: (ev, fn) => (ev !== 'message' ? parentPort.on(ev, fn) : parentPort.on('message', (m) => {
   const rem = !!(m && m.ev === 'unlink' && m.removal);
@@ -72,9 +76,10 @@ const port = { on: (ev, fn) => (ev !== 'message' ? parentPort.on(ev, fn) : paren
   if (rem && mode === 'hold-not-begun') waitRelease();
   if (m && m.ev === 'write' && mode === 'die-first-write' && !fs.existsSync(${J(died)})) { fs.writeFileSync(${J(died)}, '1'); process.exit(7); }
   if (m && m.ev === 'write' && mode === 'hold-write') { fs.writeFileSync(${J(begun)}, '1'); waitRelease(); }
+  if (m && m.ev === 'write' && mode === 'hung-write' && !hungId) { hungId = m.id; fs.writeFileSync(${J(begun)}, '1'); waitRelease(); }
   fn(m);
   if (rem && mode === 'die-after-unlink' && !fs.existsSync(${J(died)})) { fs.writeFileSync(${J(died)}, '1'); process.exit(7); }
-})), postMessage: (x) => { if (mode === 'die-after-unlink' && x && x.ev === 'unlinked' && !fs.existsSync(${J(died)})) return; parentPort.postMessage(x); } };
+})), postMessage: (x) => { if (mode === 'die-after-unlink' && x && x.ev === 'unlinked' && !fs.existsSync(${J(died)})) return; parentPort.postMessage(x && x.ev === 'written' && x.id === hungId ? { ...x, ms: x.ms + ${HANG_MS} } : x); } };
 const fsx = mode === 'hold-begun' ? { ...fs, unlinkSync: (p) => { fs.writeFileSync(${J(begun)}, '1'); waitRelease(); return fs.unlinkSync(p); } }
   : mode === 'codeless' ? { ...fs, unlinkSync: (p) => { throw new RangeError(require('path').basename(p) + ' stays'); } }
   : mode === 'fail-plain' ? { ...fs, openSync: (p, ...a) => { if (String(p).includes('.tmp')) throw new Error(${J(PLAIN_FAIL)}); return fs.openSync(p, ...a); } } : fs;
@@ -421,6 +426,37 @@ process.exit(0);   // the witness's own beat would hold the child open; its last
     ok(J(viaThread) === want, 'F8 over the real thread: the store hears of the other text before its landing, and what it merged is its next write', viaThread);
     const mine = { ...viaMain, said: viaMain.said.slice(viaMain.said[1] === 'failed EDROPPED undefined' ? 2 : 0) };   // (the thread that never started: its job is said dropped, and made again)
     ok(J(mine) === want, 'F8 with no thread (written here): the same', viaMain);
+  }
+  console.log('F9 a hang is no pace: a file whose write hung lands its newest state thirty seconds after that write, not as long again');
+  {
+    const P = require(path.join(REPO, 'src/store-pace.js')), WHOLE = '(Number.isFinite(writeMs) ? Math.max(0, writeMs) : 0);';   // the release's line: the time as it was
+    // the pure arithmetic: as it was up to thirty seconds, the ceiling from there on
+    const says = (M) => [1200, 30000, HANG_MS].map((lastMs) => [M.dueAt({ dirtySince: 0, lastEndAt: 1000, bytes: 4096, debounceMs: 100, lastMs }), M.maxAgeMs(4096, lastMs), M.overdueAt({ dirtySince: 0, due: 0, bytes: 4096, lastMs })]);
+    ok(J(says(P)) === J([[2200, 1700, 1700], [31000, 30500, 30500], [31000, 30500, 30500]]), 'F9 when it is due, its max age and when it is overdue take ONE reading of the last write\'s time: whole up to thirty seconds, never more', says(P));
+    // the scene: the write of «one» hangs, the file changes behind it («two»), the write lands; then the leg's clock walks. `poke` = an act on another
+    // file: once it is on disk, and one turn of the timers later (the writer's own tick was armed before it), the writer has chosen its next
+    // write by that clock: a due file is then in flight or landed
+    const scene = async (SWm, tag) => {
+      const dir = path.join(T, 'hang-' + tag); fs.mkdirSync(dir); const st = standIn(dir, 'hung', 'hung-write'), file = path.join(dir, 'hung.json'), other = path.join(dir, 'other.json');
+      let clock = 1000, text = 'one', n = 0; const w = SWm.create({ log: quiet, workerPath: st.path, now: () => clock }), row = () => w.stats().find((s) => s.file === file);
+      const poke = async () => { const t = `p${++n}`; w.dirty(other, { name: 'f9.other', produce: () => t, debounceMs: 0, urgent: true }); return await w.durable(other, { timeoutMs: 5000 }) && fs.readFileSync(other, 'utf8') === t; };
+      const change = (t) => { text = t; w.dirty(file, { name: 'f9.hung', produce: () => text, debounceMs: 0 }); };
+      const at = async (ms) => { clock = back + ms; const poked = await poke(); await sleep(0); const r = row(), asked = r.inflight || !r.dirty; if (asked) await until(() => !w.pending(file), 5000); return { poked, asked, holds: fs.readFileSync(file, 'utf8') }; };
+      let back = 0;
+      try {
+        change('one'); const begun = await until(() => st.begun(), 5000);
+        change('two'); clock += HANG_MS; back = clock; st.release();
+        const landed = await until(() => row().writes === 1, 5000), own = row().lastMs, gapMs = row().gapMs, early = await at(29999), thirty = await at(30000);
+        clock = back + own - 5; await poke();   // up to its moment first: the writer's timer is a real one, and a clock that jumps over it would leave it asleep
+        return { begun, landed, lastMs: own >= HANG_MS, gapMs, early, thirty, whole: await at(own + 5) };
+      } finally { try { w.stop(); } catch { } }
+    };
+    const is = (asked, holds) => ({ poked: true, asked, holds }), g = await scene(SW, 'now');
+    ok(J(g) === J({ begun: true, landed: true, lastMs: true, gapMs: 30000, early: is(false, 'one'), thirty: is(true, 'two'), whole: is(true, 'two') }), 'F9 a file whose write hung for 38 minutes: its newest state is written thirty seconds after that write landed, and not before', g);
+    const pc = copyOf('src/store-pace.js', 'whole', [['(Number.isFinite(writeMs) ? Math.min(ceilMs, Math.max(0, writeMs)) : 0);', WHOLE]]);
+    const RW = pc ? writerCopy('whole', [["const P = require('./store-pace.js');", `const P = require(${J(pc)});`]]) : null, r = RW ? await scene(RW, 'red') : null;
+    ok(gateOf(r) && J(r) === J({ begun: true, landed: true, lastMs: true, gapMs: r.gapMs, early: is(false, 'one'), thirty: is(false, 'one'), whole: is(true, 'two') }) && r.gapMs >= HANG_MS, 'F9 RED CONTROL (the write\'s time counted whole, the release\'s line): thirty seconds after its landing nothing is asked, the file waits as long again as its write hung', r);
+    ok(gateOf(pc) && J(says(require(pc))) === J([[2200, 1700, 1700], [31000, 30500, 30500], [1000 + HANG_MS, 500 + HANG_MS, 500 + HANG_MS]]), 'F9 RED CONTROL: the same three, the hang counted whole', pc ? says(require(pc)) : null);
   }
 } finally { try { fs.rmSync(T, { recursive: true, force: true }); } catch { } }
 

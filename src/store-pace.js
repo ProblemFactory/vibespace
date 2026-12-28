@@ -14,7 +14,14 @@
  *     a 1 KB meta file 500 ms (its debounce) · 2 MB 1 s · the 22 MB index 11.2 s · 60 MB and up 30 s
  *
  * so the busy index is written ~5 times a minute (~110 MB a minute), never back to back. A store's OWN debounce (the
- * coalescing of a burst) is the floor, and the last write's MEASURED time too (round 2).
+ * coalescing of a burst) is the floor, and the last write's MEASURED time too (round 2), up to the longest gap: thirty
+ * seconds at most (`ownTimeMs`).
+ *
+ * A HANG IS NO PACE (主开发 r18853). A write that takes 1.2 s says how slow the storage is, and its store waits as long again.
+ * A write that hung says how long the storage was AWAY, and that is over when it lands: counted whole, a drive gone for half
+ * an hour keeps each file whose write hung unwritten for half an hour MORE after it is back, and not even overdue for as
+ * long (played over the real writer: a write held 8.7 s, its file's newest state on disk 8.3 s after the return). So the
+ * time is counted by ONE function, with a ceiling, wherever a pace is made of it.
  *
  * THE QUEUE'S TWO STATED BOUNDS (round 3, law 1 — round 2's «an act is the NEXT write» starved a paced store for as long as
  * acts kept coming: the index 0 writes in 60 s, a kill then lost minutes of paced state). One write in flight across all
@@ -30,7 +37,7 @@
  *       durable change owed — its own and the one in flight included); acts are FIRST-COME among themselves (r5851 (2)): an
  *       urgent store's place is the moment it BECAME urgent, an older paced change of it riding that same write;
  *   (b) SINCE r5776: a paced store's oldest unwritten change is on disk within PACED_BOUND(P) = 2P + 1 writes of the moment it
- *       is OVERDUE (its max age — its gap for its size plus its last write's own time — passed, and never before it is due;
+ *       is OVERDUE (its max age — its gap for its size plus its last write's own time, thirty seconds of it at most — passed, and never before it is due;
  *       round 3 counted from its due), P = every paced store with an unwritten change on the lane at that moment, itself included
        (r5851 (3): a store whose change is older but whose max age is longer still goes ahead of it once, and with no act waiting
        the earliest due goes first) — under ANY stream of acts.
@@ -49,16 +56,21 @@ function minGapMs(bytes, { floorMs = MIN_GAP_FLOOR_MS, ceilMs = MIN_GAP_CEIL_MS,
   const b = Number.isFinite(bytes) && bytes > 0 ? bytes : 0;
   return Math.round(Math.min(ceilMs, Math.max(floorMs, (perMbMs * b) / MB)));
 }
+/** PURE (主开发 r18853): THE WRITE's OWN TIME as a pace counts it — what the last write took, and never more than the longest gap
+ *  (`MIN_GAP_CEIL_MS`, thirty seconds): a hang is no pace. The ONE reading of a write's time for `dueAt`, `maxAgeMs`,
+ *  `overdueAt` and the writer's `gapMs`; not a number, or below nought: nought. */
+const ownTimeMs = (writeMs, { ceilMs = MIN_GAP_CEIL_MS } = {}) => (Number.isFinite(writeMs) ? Math.min(ceilMs, Math.max(0, writeMs)) : 0);
 /** PURE: the age the oldest unwritten change of that store may reach — its gap plus one write in flight (`writeMs`, the
- *  last write's own time; the storage decides it, so it is said, never promised). */
-const maxAgeMs = (bytes, writeMs = 0, o = {}) => minGapMs(bytes, o) + Math.max(0, writeMs || 0);
+ *  last write's own time, by `ownTimeMs`: thirty seconds of it at most; the storage decides it, so it is said, never promised). */
+const maxAgeMs = (bytes, writeMs = 0, o = {}) => minGapMs(bytes, o) + ownTimeMs(writeMs, o);
 /** PURE: WHEN is a dirty store due — `{dirtySince, lastEndAt, bytes, debounceMs, failures, lastMs}` (ms on one monotonic
  *  clock). Never before its own debounce from the first unwritten change; never sooner than its gap after the last write
- *  ended — the gap stated for its size, and NEVER less than its last write TOOK (round 2, law C ii: a 0.5 s floor on a
- *  storage where a rename takes 1.2 s saturated the one-write queue for ever); after a failure, its backoff. */
+ *  ended — the gap stated for its size, and never less than its last write TOOK, up to thirty seconds (round 2, law C ii: a
+ *  0.5 s floor on a storage where a rename takes 1.2 s saturated the one-write queue for ever; the ceiling: `ownTimeMs`, a
+ *  hang is no pace); after a failure, its backoff. */
 function dueAt({ dirtySince, lastEndAt = null, bytes = 0, debounceMs = MIN_GAP_FLOOR_MS, failures = 0, failedAt = null, lastMs = 0 } = {}, o = {}) {
   let t = (Number.isFinite(dirtySince) ? dirtySince : 0) + Math.max(0, debounceMs || 0);
-  if (Number.isFinite(lastEndAt)) t = Math.max(t, lastEndAt + Math.max(minGapMs(bytes, o), Number.isFinite(lastMs) ? lastMs : 0));
+  if (Number.isFinite(lastEndAt)) t = Math.max(t, lastEndAt + Math.max(minGapMs(bytes, o), ownTimeMs(lastMs, o)));
   if (failures > 0 && Number.isFinite(failedAt)) t = Math.max(t, failedAt + retryMs(failures));
   return t;
 }
@@ -95,10 +107,10 @@ const retryMs = (failures) => Math.min(RETRY_CEIL_MS, RETRY_FLOOR_MS * 2 ** Math
 // of an earlier act on another store); a row that does not say it is placed by its oldest change, as before
 const placeOf = (r) => { const base = Number.isFinite(r.urgentSince) ? r.urgentSince : r.dirtySince; return Number.isFinite(r.failedAt) && r.failedAt > base ? r.failedAt : base; };
 /** PURE (主开发 r5776): WHEN a paced store is OVERDUE — its oldest unwritten change has passed its MAX AGE
- *  (`maxAgeMs`: its gap for its size plus its last write's own time), never before it is due (`due`, from `dueAt`). From
+ *  (`maxAgeMs`: its gap for its size plus its last write's own time, thirty seconds of it at most), never before it is due (`due`, from `dueAt`). From
  *  then it may take one turn ahead of the waiting acts (`nextOf`), and its bound (b) runs. */
 function overdueAt({ dirtySince, due, bytes = 0, lastMs = 0 } = {}, o = {}) {
-  const age = (Number.isFinite(dirtySince) ? dirtySince : 0) + maxAgeMs(bytes, Number.isFinite(lastMs) ? lastMs : 0, o);
+  const age = (Number.isFinite(dirtySince) ? dirtySince : 0) + maxAgeMs(bytes, lastMs, o);
   return Number.isFinite(due) ? Math.max(due, age) : age;
 }
 const overdueOf = (r) => (r.overdueAt == null || Number.isNaN(r.overdueAt) ? r.due : r.overdueAt);   // not said: overdue once due (never starved); Infinity: never
@@ -223,4 +235,4 @@ function exitSummary({ written = [], owed = [], inflight = null, madeAgain = [] 
   return `the writer's stores: ${written.length ? `written ${written.join(', ')}` : 'none written yet'}; ${owed.length ? `still owed ${owed.join(', ')}` : 'none owed'}${later}${inflight ? `; in flight ${inflight}` : ''}; the main thread's own stores: not counted here`;
 }
 
-module.exports = { keeperSlackMs, keeperStopAtMs, keeperCrashMs, stopGraceOf, syncBoundMs, GRACE_MIN_MS, GRACE_MAX_MS, keeperLine, exitSummary, placeOf, syscallOf, SYSCALLS, actBoundWrites, pacedBoundWrites, boundsTable, minGapMs, maxAgeMs, dueAt, retryMs, nextOf, overdueAt, exitLine, exitOrder, MB, MIN_GAP_FLOOR_MS, MIN_GAP_CEIL_MS, GAP_MS_PER_MB, RETRY_FLOOR_MS, RETRY_CEIL_MS };
+module.exports = { keeperSlackMs, keeperStopAtMs, keeperCrashMs, stopGraceOf, syncBoundMs, GRACE_MIN_MS, GRACE_MAX_MS, keeperLine, exitSummary, placeOf, syscallOf, SYSCALLS, actBoundWrites, pacedBoundWrites, boundsTable, minGapMs, ownTimeMs, maxAgeMs, dueAt, retryMs, nextOf, overdueAt, exitLine, exitOrder, MB, MIN_GAP_FLOOR_MS, MIN_GAP_CEIL_MS, GAP_MS_PER_MB, RETRY_FLOOR_MS, RETRY_CEIL_MS };

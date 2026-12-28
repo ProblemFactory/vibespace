@@ -67,8 +67,9 @@ const round2 = (rows, now, o) => P.nextOf(rows.map((r) => (r.urgent ? r : { ...r
 // OVERDUE (`ep`) and, for the restatement's arithmetic, from the moment it is DUE (`epDue`). `pick` = the verdict or a control.
 const rng = (seed) => { let x = (Math.imul(seed >>> 0 || 1, 2654435761) >>> 0) || 1; const nx = () => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x / 4294967296; }; for (let i = 0; i < 16; i++) nx(); return nx; };
 // THE SUITE's OWN «overdue» (r5851 (4): the law restated here, never read from the module under test — a module whose overdueAt
-// degraded to «due» is then caught): max(its due, its oldest change + its gap for its size + its last write's own time)
-const trueOverdue = (s, due) => Math.max(due, s.dirtySince + P.minGapMs(s.bytes) + Math.max(0, s.lastMs || 0));
+// degraded to «due» is then caught): max(its due, its oldest change + its gap for its size + its last write's own time, thirty
+// seconds of it at most — 主开发 r18853: a hang is no pace)
+const trueOverdue = (s, due) => Math.max(due, s.dirtySince + P.minGapMs(s.bytes) + Math.min(30000, Math.max(0, s.lastMs || 0)));
 function walk(seed, pick, { long = false, pace = P } = {}) {
   const R = rng(seed), RW = rng(seed ^ 0x5bd1e995), Kd = 1 + Math.floor(R() * 4), Pp = 1 + Math.floor(R() * 6);
   // a LONG RUN OF ACTS: a change of every durable store every 6–144 ms, a write 150 ms – 1.8 s — an act waits at every pick
@@ -347,7 +348,14 @@ const S2 = [...Array(40)].map((_, i) => 9000 + i);
   const OLD = asModule('src/store-pace.js', anchored(PSRC, 'if (overdueOf(r) <= now && (!o || r.dirtySince < o.dirtySince || (r.dirtySince === o.dirtySince && r.due < o.due))) o = r;', "if (overdueOf(r) <= now && (globalThis.__swoPlant && globalThis.__swoPlant('E'), (!o || r.due < o.due))) o = r;", 'the earliest due overdue first'));
   PLANTS.clear(); const E = runs(OLD.nextOf, LSEEDS, { long: true, pace: OLD });
   redIf((PLANTS.get('E') || 0) > 0 && E.differs > 0, `the copy chose otherwise at ${E.differs} picks`, E.notOldest > 0, `④ (4) RED: the oldest overdue change NOT chosen first (a copy choosing the earliest due): ${E.notOldest} overdue turns that were not the oldest`, kinds(E, /oldest/).slice(0, 3));
-  ok([[0, 0, 0, 0], [1000, 2000, 1048576, 300], [5000, 5100, 22 * MB, 1300]].every(([d, due, b, l]) => P.overdueAt({ dirtySince: d, due, bytes: b, lastMs: l }) === trueOverdue({ dirtySince: d, bytes: b, lastMs: l }, due)), '④ (4) the module\'s overdueAt says the law the walk judges by (its oldest change + its gap for its size + its last write\'s time, never before due)');
+  const ROWS = [[0, 0, 0, 0], [1000, 2000, 1048576, 300], [5000, 5100, 22 * MB, 1300], [0, 30500, 4096, 30000], [0, 30500, 4096, 2280000]], says = (M) => ROWS.map(([d, due, b, l]) => M.overdueAt({ dirtySince: d, due, bytes: b, lastMs: l }));
+  const LAW = ROWS.map(([d, due, b, l]) => trueOverdue({ dirtySince: d, bytes: b, lastMs: l }, due));
+  ok(JSON.stringify(says(P)) === JSON.stringify(LAW), '④ (4) the module\'s overdueAt says the law the walk judges by (its oldest change + its gap for its size + its last write\'s time, thirty seconds of it at most, never before due)', says(P));
+  // 主开发 r18853: A HANG IS NO PACE — an act waits, and a store whose last write hung 38 minutes takes its one turn once its change is older than its gap and thirty seconds
+  const HUNG = asModule('src/store-pace.js', anchored(PSRC, '=> minGapMs(bytes, o) + ownTimeMs(writeMs, o);', '=> minGapMs(bytes, o) + Math.max(0, writeMs || 0);', 'a hang counted whole in the max age'));
+  const turn = (M) => { const r = { name: 'hung', dirtySince: 0, bytes: 4096, lastMs: 2280000 }, due = 30000; return M.nextOf([{ ...r, due, urgent: false, overdueAt: M.overdueAt({ ...r, due }) }, { name: 'act', due: 30400, dirtySince: 30400, urgent: true, overdueAt: null }], 30500, { last: 'urgent' }).name; };
+  ok(turn(P) === 'hung', '④ (4) a store whose last write hung for 38 minutes is overdue when its change is older than its gap and thirty seconds: it takes its one turn ahead of a waiting act', turn(P));
+  redIf(says(HUNG)[2] === LAW[2] && says(HUNG)[3] === LAW[3], 'the copy counts a write of up to thirty seconds as the law does', says(HUNG)[4] === 2280500 && turn(HUNG) === 'act', '④ (4) RED: the hang counted whole (the release\'s line): overdue 38 minutes after its change, the act goes first every time', { at: says(HUNG)[4], turn: turn(HUNG) });
 }
 {
   // (1)/(2) THE WRITER's OWN TEXT: the class is set ONLY where a job is handed to a lane's thread; a parked job obeys the lane's order;

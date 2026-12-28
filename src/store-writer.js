@@ -22,7 +22,7 @@
  *    paced store writes when no act waits, and an OVERDUE one (its oldest change past its max age) takes ONE turn ahead of
  *    the waiting acts, never two paced turns in a row — an act is on disk within 2K + 1 writes (K the stores urgent at its arrival, first-come by the moment each became urgent), an
  *    overdue paced store within 2P + 1 (src/store-pace.js states both); a paced store is due no sooner than max(its gap —
- *    ½ s per MB, 0.5 … 30 s —, its last write's MEASURED time); one write of a store at a time, each a later state.
+ *    ½ s per MB, 0.5 … 30 s —, its last write's MEASURED time, 30 s of it at most: a hang is no pace); one write of a store at a time, each a later state.
  *  · THE CRASH STORY: a SIGKILL loses a paced store's changes not yet written (at most its max age + 2P + 1 writes); an
  *    answered act is on disk; the file is always a WHOLE version (temp + rename).
  *  · THE EXIT (round 3, law 2; round 6, E1 — NO BOUND OF OURS CUTS AN EXIT THAT IS STILL WRITING): NO STORE BYTE IS
@@ -1384,7 +1384,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
       version: s.version,   // the store's change count (dirty() bumps it): a caller tells «changed since» by it (the boot's migrations)
       // round 3: maxAgeMs is MEASURED (the oldest change's age when a write of it landed, or the one still owed now) —
       // never the designed bound; the bound the queue keeps is store-pace.js's, in writes
-      gapMs: Math.max(P.minGapMs(s.bytes, pace), Math.round(s.lastMs)), maxAgeMs: Math.round(Math.max(s.ageMaxMs || 0, s.dirty ? t - s.dirtySince : 0)), urgent: !!s.urgent,
+      gapMs: Math.max(P.minGapMs(s.bytes, pace), Math.round(P.ownTimeMs(s.lastMs, pace))), maxAgeMs: Math.round(Math.max(s.ageMaxMs || 0, s.dirty ? t - s.dirtySince : 0)), urgent: !!s.urgent,
       later: !!s.later, lane: s.lane || null, appends: !!s.appends, rank: s.rank, rederived: !!s.rederived }));   // r13213: its rank and whether it is made again · r5897: the order's own facts of a store (a «later» answer, the lane it is the store of, an append in this life) — the slow-storage series reads them
   }
   const modeOf = (l) => (l.mainOnly ? 'main' : l.worker ? 'thread' : 'idle');
