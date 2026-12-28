@@ -35,7 +35,7 @@ const { STILL_RUNS } = require('../resume-line.js');
 const SG = require('./spend-guard.js');   // the ledger's landing (B-574d)
 const BY = 'system:deliveries';   // the resume's actor in the activity log: «VibeSpace, by itself» (device-acts-dialog whoText) — never a person
 
-function create({ resumeLine, seams, getStashHandover, spendGuard = null, identityOf = null, quotaVerdictFor = null, quotaVerdictAhead = null, usageCacheKeyFor = null, isPoolScope = () => false, jobGrantOf = () => false, noMemberOf = null, payerUnknownOf = null, now = () => Date.now(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), log = () => { } } = {}) {
+function create({ resumeLine, seams, getStashHandover, spendGuard = null, identityOf = null, quotaVerdictFor = null, quotaVerdictAhead = null, usageCacheKeyFor = null, isPoolScope = () => false, jobGrantOf = () => false, noMemberOf = null, payerUnknownOf = null, now = () => Date.now(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), caseWaitMs = CASE_WAIT_MS, log = () => { } } = {}) {
   /** The facts object the guard and the pool engine read for an ENDED conversation: the fields a RESTORED session carries
    *  (boot-restore: `_accountId: meta.accountId`, `host`, `backend`) — read off the KEPT RECORD's meta, nothing invented. */
   function payerOf(meta, backend, stated = null) {
@@ -89,6 +89,18 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     return null;
   }
   const wentOn = wentOnOver(seams, log);   // row B-8893: is the conversation whose end is on record still called so
+  const leftOf = (key, facts) => (typeof seams.leftSince === 'function' ? seams.leftSince(key, (facts && facts.kept && (facts.closedAt ?? facts.stoppedAt)) || 0) : null);
+  function metaOf(facts) { return facts && facts.kept ? { stopReason: facts.stopReason || null, stoppedAt: facts.closedAt || facts.stoppedAt || null, endedBy: facts.endedBy || null, accountId: facts.accountId || null, host: facts.hostId || null, byItself: facts.byItself || null, afterError: facts.afterError || null, deadFacts: facts.deadFacts || null } : null; }   // B-882d: afterError
+  /** WHICH CASE HOLDS for the one whose wake was parked just now (row B-bb2e; the words: src/delivery-wake.js owedCase): what its start will be asked, asked now and answered to the sender. Nothing is started, claimed or written. A record that
+   *  does not answer within CASE_WAIT_MS, a list that cannot be read, a program not known yet → null, and the sender hears all the cases */
+  async function owedCaseOf(cid) {
+    try {
+      const k = seams.keyOf(cid); if (!k || !k.sessionKey || k.guessed) return null;
+      const key = k.sessionKey, archived = seams.isArchived(key); if (archived === null) return null;
+      const facts = await within(seams.factsOf(key), caseWaitMs);
+      return D.owedCase({ archived, went: wentOn(cid, key, facts), left: leftOf(key, facts), how: D.endedHow(metaOf(facts)) });
+    } catch { return null; }
+  }
   /** the line's START for one owed wake (runs at its turn: at most two at a time hub-wide) */
   async function startWithPlace(cid, entry, key, backend) {
     const place = { over: () => { } };   // row B-5418: the place this start takes of the key that opened the conversation, given back when it has ended (what runs is counted by itself)
@@ -114,10 +126,10 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     if (heldNow) return { ok: false, outcome: 'held', code: 'held', why: String(heldNow).slice(0, 200) };
     { const went = wentOn(cid, key, facts); if (went) return went; }   // row B-8893: at the line's turn, never at the park: its id may change while the wake waits
     // row B-8656 (主开发 r18506): …and a conversation that a person cleared since is started by nothing that waits for it: no grant is asked, nobody is asked to pay
-    const leftNow = () => { const code = typeof seams.leftSince === 'function' ? seams.leftSince(key, (facts && facts.kept && (facts.closedAt ?? facts.stoppedAt)) || 0) : null; return code ? { ok: false, outcome: 'refused', code, why: D.LEFT_WHY[code] } : null; };
+    const leftNow = () => { const code = leftOf(key, facts); return code ? { ok: false, outcome: 'refused', code, why: D.LEFT_WHY[code] } : null; };
     { const gone = leftNow(); if (gone) return gone; }
     // the kept record read ONCE, through piece 4's reader (src/server/resume-line.js keptFacts): how it ended, who ended it, the account
-    const meta = facts && facts.kept ? { stopReason: facts.stopReason || null, stoppedAt: facts.closedAt || facts.stoppedAt || null, endedBy: facts.endedBy || null, accountId: facts.accountId || null, host: facts.hostId || null, byItself: facts.byItself || null, afterError: facts.afterError || null, deadFacts: facts.deadFacts || null } : null;   // B-882d: afterError
+    const meta = metaOf(facts);
     const verdict0 = D.deliveryResumeVerdict({ ...(facts || {}), archived: seams.isArchived(key) }, seams.rowOf(backend));
     const verdict = verdict0 && verdict0.code === 'archived' ? { ...verdict0, why: archivedWhy(key, verdict0.why) } : verdict0;
     const how = D.endedHow(meta);
@@ -425,13 +437,13 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     return r;
   }
 
-  return { onEndedWake, payerOf };
+  return { onEndedWake, owedCaseOf, payerOf };
 }
 
 /** How long a resumed session's inbox is waited for (place-8): a CLI that has not started in a minute is not starting. */
 const INBOX_WAIT_MS = 60_000;
 /** row B-11fa: how long a wake waits for the record that names its conversation's program, before it has a place in the line */
-const RECORD_WAIT_MS = 20_000, ASK_WAIT_MS = 35_000, NO_ANSWER = 'NO_ANSWER';
+const RECORD_WAIT_MS = 20_000, ASK_WAIT_MS = 35_000, CASE_WAIT_MS = 1500, NO_ANSWER = 'NO_ANSWER';
 const within = (p, ms) => new Promise((res, rej) => { const t = setTimeout(() => rej(Object.assign(new Error('no answer in time'), { code: NO_ANSWER })), ms); if (t && t.unref) t.unref(); Promise.resolve(p).then(res, rej).finally(() => clearTimeout(t)); });
 /** r10993 T2: the reopens a wake may make of one conversation before its end is said (the line's own «the third ends it», as a joined resume) */
 const WAKE_REOPENS_MAX = 3;

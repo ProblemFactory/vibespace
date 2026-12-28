@@ -1529,7 +1529,7 @@ function create({
         const kept = jump && m === jumpFor ? null : parkAsking(gid, m, rec, v.why, r);   // (a jump is never kept as a plain wake)
         const owe = r.notRunning && !kept ? endedWakeOf(g, m, rec, v.why, r.cardText) : null;
         if (owe && owe.parked && jumped && jump && m === jumpFor) jumped = { level: jump, outcome: 'owed' };   // B-60a0: a stopped target is served as the wake it is — its resume owed
-        if (owe && owe.parked) { refused.push({ member: m, name, why: v.why, reason: DW.senderWords(r.unreachable ? 'unreachable' : 'owed'), refused: 'ended', parked: true, owed: true }); continue; }   // B-2566's remainder: the sender is told its MACHINE cannot be reached — never «ended» (the code stays the closed list's own)
+        if (owe && owe.parked) { const x = { member: m, name, why: v.why, reason: DW.senderWords(r.unreachable ? 'unreachable' : 'owed'), refused: 'ended', parked: true, owed: true }, is = !r.unreachable && typeof deliver.endedCaseOf === 'function' ? await deliver.endedCaseOf(m) : null; if (is) x.reason = DW.senderWords('owed', { ended: is }); refused.push(x); continue; }   // row B-bb2e: the one case that holds, where it is known   // B-2566's remainder: the sender is told its MACHINE cannot be reached — never «ended» (the code stays the closed list's own)
         // not billed ⇒ the pace slot goes back (r2: a refused wake used to
         // floor the next legitimate one with words that said a turn was billed)
         if (typeof mayWake === 'function' && typeof mayWake.refund === 'function') { try { mayWake.refund(m); } catch { } }

@@ -2079,6 +2079,8 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   let endedHook = null;   // (cid, entry) → Promise<{outcome: 'delivered' | 'refused' | 'failed', why?, code?, until?}> — the hub's resume line (server.js)
   /** The hub wires its ONE LINE here; an entry parked before it (the boot) waits for it. `fn.awayYet(cid, on)` (optional): may it run still on another machine than `on` (null = this one), which has not answered? */
   function registerEndedWake(fn) { if (typeof fn === 'function') { endedHook = fn; scheduleRetry(); } }
+  /** row B-bb2e: which of the cases of an ended conversation holds, for the one whose wake was parked just now (src/server/delivery-wake.js owedCaseOf, handed in as `fn.caseOf`) → Promise<the case | null: not known> */
+  async function endedCaseOf(cid) { try { return (typeof endedHook?.caseOf === 'function' && await endedHook.caseOf(cid)) || null; } catch { return null; } }
   /** the stores chain's two roads (主开发 02:59Z): the boot's re-adoption of the machines' left-running conversations SETTLED (the wiring's
    *  adoptedRemote) — every wake that waited for it runs now, ONCE (a later refusal is that attempt's own answer) */
   let readoptDone = false;
@@ -4188,7 +4190,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     // row B-8893: the move itself (src/server/waiting-follow.js) with what else stands under a conversation's id (`followWith`: the hand-over's marks), and what an id is called now
     setNames: (n) => follows.setNames(n), followNames: (o) => follows.follow(o), followSoon: () => follows.followSoon(), followWith: (k) => follows.add(k), nameNow: (cid, at) => follows.nameNow(cid, at), stamp: (cid, now) => follows.stamp(cid, now),
     parkOwedWake, registerOwedWake, registerWakePacer, owedEntries, waitOver, wakeBlock, fellOwed, fellOwedPart,
-    parkEndedWake, registerEndedWake, readoptSettled, noteLateWake, forgetLateStart, endedEntries, endedAnswerOf, refusedAloneCids, stashCids, retryWaitingCount, markEndedPosting, markEndedResumed,   // piece 7: a wake owed to an ENDED conversation — a rung of the park, handed to the hub's resume line
+    parkEndedWake, registerEndedWake, endedCaseOf, readoptSettled, noteLateWake, forgetLateStart, endedEntries, endedAnswerOf, refusedAloneCids, stashCids, retryWaitingCount, markEndedPosting, markEndedResumed,   // piece 7: a wake owed to an ENDED conversation — a rung of the park, handed to the hub's resume line
       // lane paced-wake-retry: a wake the pace refused is owed — parked for the window's end
     onRetry, onTurnEnd, noteTurnEnd, retryPeek, retryEntries, noteRetryUnanswered, retryTake, registerRetryJudge, holdRetryProducer, claimRetry, retryCount, RETRY_STEPS_MS, RETRY_MAX_MS, RETRY_MAX_ATTEMPTS, RETRY_FLOOR_MS, RETRY_CAP, closeRetries, releaseParkedHolds, settleRetries, retryInFlightCount, armStashHandover, handoverArmed, takeArmedHandover, sincePost,   // R3: the hand-over a turn end runs for what the prompt could not carry   // THE RETRY PARK (lane notify-retry): a transient local miss on a live pid, retried at the turn end + on the backoff, ONE authorization
     _unsettledCount: (cid) => (unsettled.get(cid) || []).length,

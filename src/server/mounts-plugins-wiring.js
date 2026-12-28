@@ -649,7 +649,7 @@ const deliveryWakeSeams = { namesNow: (list) => openedNamesNow.owners(list), /* 
 const deliveryWake = require('./delivery-wake.js').create({ resumeLine, seams: deliveryWakeSeams, ...deliveryWakeDeps(), spendGuard: deliveryWakeDeps().spendGuard,   // the guard NAMED at its site (test-spend-paths §2c: a spread hands nothing it can read)
   isPoolScope: (id) => { try { const a = getAccounts() && getAccounts().get(id); return !!(a && a.type === 'pooled'); } catch { return false; } },
   log: (m) => console.log(m) });
-if (deliver && typeof deliver.registerEndedWake === 'function') deliver.registerEndedWake(Object.assign((cid, entry) => deliveryWake.onEndedWake(cid, entry), { awayYet: (cid, on) => !!deliveryWakeSeams.runsAway(cid, on || null) }));
+if (deliver && typeof deliver.registerEndedWake === 'function') deliver.registerEndedWake(Object.assign((cid, entry) => deliveryWake.onEndedWake(cid, entry), { caseOf: (cid) => deliveryWake.owedCaseOf(cid), awayYet: (cid, on) => !!deliveryWakeSeams.runsAway(cid, on || null) }));
 const endedGoesOn = require('./delivery-wake.js').wentOnOver(deliveryWakeSeams, (m) => console.log(m));
 require('./conversation-ops.js').provide({ endedGoesOn, runsAway: deliveryWakeSeams.runsAway, askAway: deliveryWakeSeams.askAway });   // (row B-7c5e: the last two for a person's press, src/ws-create.js) row B-f271: the same question, for the pool's own start (server.js getRestartRoad)
 // lane conversation-facts (majordomo piece 2): conversations.list's ONE builder — hoisted (lane login-request-card, majordomo piece

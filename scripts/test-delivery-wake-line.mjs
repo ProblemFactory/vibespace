@@ -178,7 +178,7 @@ function rig(name, { onStamp = null, hosts = null, gateWire = null, deliverMod =
     sleep: (ms) => { R.slept.push(ms); return R.sleepGate || Promise.resolve(); },   // the wait's steps, counted (no wall clock); a gate holds them
     log,
   });
-  R.deliver.registerEndedWake((cid, e) => R.orch.onEndedWake(cid, e));
+  R.deliver.registerEndedWake(Object.assign((cid, e) => R.orch.onEndedWake(cid, e), { caseOf: (cid) => R.orch.owedCaseOf(cid) }));   // (as the wiring has it: row B-bb2e)
   // 主开发 r10820 / r10825: THE SETTLE TAKES THE PARK's LANDING (record 3631's law, ONE text: scripts/lib/park-landing.mjs). A frame whose
   // stamp missed its own bound is NOT posted — put back; the writer's landing re-arms it at that same instant, and the clock's loop
   // below fires it. So after the posts in flight settle, WHILE the park's write is at the writer: its landing and the landing's own turns,
@@ -369,14 +369,15 @@ console.log('⑥ the groups producer');
   const eng = GE.create({ store, deliver: R.deliver, broadcast: () => { }, now: () => R.c.now, paceClock: () => R.c.now, roster: () => roster, groupSetting: () => 'none', log: { info() { }, warn() { }, log() { } } });
   const one = await eng.sendToAgent({ from: A, to: 'beta', text: 'please pick up the review', wake: true });
   const held = (one.refused || []).find((x) => x.member === B);
-  ok(!!one.ok && !!held && held.parked === true && held.reason === D.senderWords('owed') && R.deliver.endedEntries(B).length === 1 && R.deliver.endedEntries(B)[0].producer === 'groups',
-    'a wake naming ONE stopped member is OWED (producer groups, the pace\'s own reason) — the sender holds «owed», said whole', { refused: one.refused, ended: R.deliver.endedEntries(B).map((e) => e.producer) });
+  ok(!!one.ok && !!held && held.parked === true && held.reason === D.senderWords('owed', { ended: { is: 'restart' } }) && R.deliver.endedEntries(B).length === 1 && R.deliver.endedEntries(B)[0].producer === 'groups',
+    'a wake naming ONE stopped member is OWED (producer groups, the pace\'s own reason) — the sender holds «owed», and the one case that holds: a restart ended it', { refused: one.refused, ended: R.deliver.endedEntries(B).map((e) => e.producer) });
   await R.at(10);
   const fb = R.framesTo(B);
   ok(R.reopens.some((r) => r.cid === B) && fb.length === 1 && /a message with a wake/.test(fb[0].text) && fb[0].text.includes(D.FRAME_TAIL) && !fb[0].text.includes('please pick up the review'),
     'restart-ended ⇒ resumed with a BARE hand-over: ONE frame that says who woke it — the message itself rides the turn\'s group report, never copied into the frame', fb.map((f) => f.text));
   const two = await eng.sendToAgent({ from: A, to: 'gamma', text: 'and you, the tests', wake: true });
   await R.at(20);
+  ok(((two.refused || []).find((x) => x.member === C) || {}).reason === D.senderWords('owed', { ended: { is: 'on_purpose' } }), '…and its sender is told that one case, not the four (row B-bb2e)', two.refused);
   ok(!R.reopens.some((r) => r.cid === C) && R.wakes.some((w) => w.cid === C && w.code === 'ended_on_purpose'), 'a peer\'s wake never resumes a conversation ended ON PURPOSE (no grant is a peer\'s)', { two: two.refused, wakes: R.wakes.filter((w) => w.cid === C) });
   const g = await eng.create({ by: A, name: 'crew', members: ['beta', 'gamma', 'delta'], quiet: true });
   R.live.delete(B); R.sessions.delete('w-' + B);
@@ -409,6 +410,24 @@ console.log('⑥b B-2566\'s remainder (r1277 (7)): a wake to a member whose MACH
   ok(!!g.held && g.held.parked === true && g.held.owed === true && g.held.refused === 'ended' && g.held.reason === D.senderWords('unreachable') && /cannot be reached/.test(g.held.reason) && g.owed === 1,
     'a wake to a member whose machine cannot be reached: OWED (the park keeps it), and its sender is told the MACHINE cannot be reached — «kept and goes out when it replies»', g);
   ok(!!r.held && r.held.reason === D.senderWords('owed') && /was ended/.test(r.held.reason), '⑥b RED CONTROL: the branch removed (a copy of the groups engine) ⇒ the sender is told the conversation «was ended» — the leg above would be red', r);
+}
+
+console.log('⑥b2 row B-bb2e: the sender is told the one case that holds');
+{
+  const A = cidOf(42), Z = cidOf(43), GSRC = fs.readFileSync(path.join(REPO, 'src/server/groups-engine.js'), 'utf8');
+  const told = async (G, tag, o) => {
+    const R = rig('groups-case-' + tag, o); R.live.add(A); const roster = [A, Z].map((cid, i) => ({ cid, name: ['alpha', 'zeta'][i], groups: ['tg1'], reachability: null }));
+    const store = createChannelStore({ dir: path.join(R.dataDir, 'channels'), log: { info() { }, warn() { }, log() { } } }), eng = G.create({ store, deliver: R.deliver, broadcast: () => { }, now: () => R.c.now, paceClock: () => R.c.now, roster: () => roster, groupSetting: () => 'none', log: { info() { }, warn() { }, log() { } } });
+    const x = ((await eng.sendToAgent({ from: A, to: 'zeta', text: 'the nightly numbers are in', wake: true })).refused || []).find((y) => y.member === Z) || {}; return [x.parked === true && x.owed === true && x.refused === 'ended', x.reason, R.deliver.endedEntries(Z).length];
+  };
+  const word = (is, why) => D.senderWords('owed', { ended: { is, why } }), one = await told(GE, 'p', { kept: { [Z]: PERSON } }), two = await told(GE, 'a', { kept: { [Z]: RESTART }, archived: new Set([Z]) }), three = await told(GE, 'n', {});
+  const red = await told(mutantCopies('dwl-case', REPO).load('src/server/groups-engine.js', anchored(GSRC, 'await deliver.endedCaseOf(m)', 'null', 'the-case-unasked'), 'the-case-unasked'), 'r', { kept: { [Z]: PERSON } });
+  ok(one[1] === word('on_purpose') && two[1] === word('archived') && three[1] === word('waits', 'no record of how it ended was kept — it waits until it is resumed') && [one, two, three].every((x) => x[0] && x[2] === 1), 'ended on purpose, archived, or with no record of its end: each sender hears that one, and the wake is owed as ever', { one, two, three });
+  ok(red[1] === D.senderWords('owed') && red[0], 'RED (it is not asked which holds): the sender reads all four and has to find out', red);
+  // not known in time, or not at all: the four
+  const asks = (seams) => DWO.create({ resumeLine: { submit() { throw new Error('nothing is started'); } }, caseWaitMs: 20, log() { }, seams: { keyOf: () => ({ sessionKey: 'claude:' + Z }), isArchived: () => false, factsOf: async () => ({ kept: true, stopReason: 'ended', stoppedAt: T0, endedBy: { kind: 'person' } }), ...seams } }).owedCaseOf(Z);
+  const known = [await asks({}), await asks({ leftSince: () => 'cleared' }), await asks({ goesOnHere: () => true, namesNow: () => [] })], unknown = [await asks({ factsOf: () => new Promise((late) => { setTimeout(late, 400); }) }) /* (an answer that comes past the bound; the hub's own clock for it holds no process) */, await asks({ factsOf: async () => { throw new Error('gone'); } }), await asks({ isArchived: () => null }), await asks({ keyOf: () => ({ sessionKey: 'claude:' + Z, guessed: true }) }), await asks({ keyOf: () => null })];
+  ok(JSON.stringify(known.map((x) => x && x.is)) === JSON.stringify(['on_purpose', 'cleared', 'moved']) && unknown.every((x) => x === null), 'a record that does not answer in time, a list that cannot be read, a program not known yet: nothing is said to hold, and nothing is started for the question', { known, unknown });
 }
 
 console.log('⑥c line 547\'s small (主开发 r2853): A WAKE NOBODY TYPED THAT HAS NOTHING NEW STARTS NO TURN');

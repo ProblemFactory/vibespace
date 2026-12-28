@@ -212,9 +212,11 @@ Both at once = still ONE wake. A second reply, a reply after 2 h, a reply you we
 A message to a conversation that was archived (or is gone) is never "waiting": `read` says `not delivered — <name>'s conversation was archived`; a STOPPED one still waits (`<name> is stopped — delivered when it resumes`). A direct group whose other side ended is CLOSED (`group list` shows `(closed)`, `read` still works), and `send` to that agent is refused `ended`.
 
 A `--wake` that names ONE stopped conversation (`send <agent> --wake`, `dispatch`, an @name of one member) is OWED a resume:
-the wake line says `held (not billed yet) — <name>: the conversation was ended — if it was resumed under another id since,
-nothing is started for this: write to the one that goes on; if a restart ended it, it is resumed and gets this as a turn; if it was
-ended on purpose, this waits for its next turn; if a person cleared it, nothing starts it, and this is there when somebody opens it` (the one that goes on is in `vibespace-msg list` while it runs and you may reach it). Only a conversation a RESTART ended is resumed by a
+the wake line says `held (not billed yet) — <name>: ` and what holds for that conversation: `a restart ended the conversation — it is
+resumed and gets this as a turn` · `the conversation was ended on purpose — this waits for its next turn` · `a person cleared the
+conversation — nothing starts it, and this is there when somebody opens it` · `the conversation was ended and resumed under another id
+since — nothing is started for this: write to the one that goes on` (that one is in `vibespace-msg list` while it runs and you may
+reach it) · `the conversation is not running: <why>`. Where VibeSpace cannot tell in that moment, it names the four cases in one sentence. Only a conversation a RESTART ended is resumed by a
 peer (one turn, through the hub's line, after the account's limit and the spend ceiling are asked); one ended on purpose — by a
 person or an agent — is never resumed by your message, nor is one that a person cleared. Nor is one that a program VibeSpace does not know runs just now, or
 may run (somebody went on with it by hand), nor one where nobody could look for such a program: a wake ends no program. You are told

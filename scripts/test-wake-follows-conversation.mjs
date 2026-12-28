@@ -88,7 +88,7 @@ async function world({ wake = DWO, deliver: DEL = DELIVER, hand = SH, road = IR,
     seams: { namesNow: (list) => { W.names++; if (W.fault) throw W.fault; return names.owners(list); }, keyOf: (id) => ({ sessionKey: `claude:${id}` }), factsOf: (key) => { W.reads++; return factsOf(key); }, isArchived: () => W.archived, rowOf: () => ({ headless: true, resumeContinues: left ? 'nothing' : 'goal' }), reopen, noteResumed() { },
       sessionStands: (key) => !!runs(key.slice(key.indexOf(':') + 1)), goesOnHere: wake.goesOnHereOver({ activeSessions: sessions }), leftSince: (key, at) => SINCE(key, at, sessions.values()), markAfterErrorStart: br.markAfterErrorStart,
       markPosting: (id) => deliver.markEndedPosting(id), markResumed: (id, f) => deliver.markEndedResumed(id, f), noteLateWake: (id, e, a) => deliver.noteLateWake(id, e, a), inboxOf: inbox } });
-  deliver.registerEndedWake((id, e) => orch.onEndedWake(id, e));
+  deliver.registerEndedWake(Object.assign((id, e) => orch.onEndedWake(id, e), { caseOf: (id) => orch.owedCaseOf(id) }));   // (as the wiring has it: row B-bb2e)
   const spellOpen = spellWatch(logs), settle = async () => { for (let i = 0; i < 4; i++) { await deliver.settleRetries(3000); await spellLanding(deliver, at2('msg-retry.json'), null, spellOpen, { what: 'the wake scene\'s settle' }); await sleep(2); } };
   /** the clock to T0 + ms, each timer at its own time */
   W.at = async (ms) => { for (;;) { c.timers.sort((x, y) => x.at - y.at); const t = c.timers[0]; if (!t || t.at > T0 + ms) break; c.timers.shift(); c.now = Math.max(c.now, t.at); t.fn(); await settle(); } c.now = T0 + ms; await settle(); };
@@ -130,7 +130,7 @@ console.log('① the id changes while the wake waits');
   ok(g.told.parked === true && g.waits === OWED && g.v.go === true && g.took === null && await g.W.kept(g.W.B) === true && (await g.W.listed()).includes(g.W.B),
     '① (the scene) the wake is owed and waits for the spend gate; a resume gave its conversation another id, and a good turn of it took no record with it: how the OLD id ended is on record still', { sent: g.told, waits: g.waits, v: g.v, took: g.took });
   ok(g.W.told() === NOTHING && g.asked === 0, '① at its turn nothing starts and nobody is asked to pay: the earlier one is not started beside the one that goes on', { told: g.W.told(), asked: g.asked });
-  ok(g.W.row() === '0 id_changed' && String(g.told.reason).startsWith('the conversation was ended — if it was resumed under another id since, nothing is started for this: write to the one that goes on; '), '① the ended row says why, with nothing waiting under its id (the words are in the message group); the sender was told of that case', { row: g.W.row(), reason: g.told.reason });
+  ok(g.W.row() === '0 id_changed' && g.told.reason === 'a restart ended the conversation — it is resumed and gets this as a turn; should somebody resume it under another id before that, write to the one that goes on', '① the ended row says why, with nothing waiting under its id (the words are in the message group); the sender was told how it had ended, and of what came between', { row: g.W.row(), reason: g.told.reason });
   const r = await scene({ wake: red('never-asked', [ASKED, '    '], [LAST, UNSAID]) }), n = await scene({ wake: byNow() });
   ok(r.W.told() === STARTED && r.W.sessions.size === 3, '① RED, nobody asks (the release): the record under the old id lets it start, the create\'s guard sees no session of that id, and a second program runs and is handed the words', { told: r.W.told(), sessions: r.W.sessions.size });
   ok(n.W.told() === STARTED, '① RED, asked by the hour of the ask: no change since then, so the old one starts', n.W.told());
@@ -385,7 +385,7 @@ console.log('⑪ the conversation before a clear');
   }
   // another agent's message with a wake
   const p = await scene('chat', { older: 'restart', by: 'first' }), pr = await scene('chat', { older: 'restart', by: 'first', wake: unasked }), said = ((p.sent.refused || [])[0] || {}).reason || '';
-  ok(quiet(p, 'cleared', 0) && said.endsWith('; if a person cleared it, nothing starts it, and this is there when somebody opens it') && pr.told === STARTED, '⑪ another agent writes to it with a wake: nothing starts, and the sender was told of that case; the words are in the message group, so neither row counts them (RED, nobody asks: that message starts it)', { p, said, red: pr.told });
+  ok(quiet(p, 'cleared', 0) && said === 'a person cleared the conversation — nothing starts it, and this is there when somebody opens it' && pr.told === STARTED, '⑪ another agent writes to it with a wake: nothing starts, and the sender was told that, and no other case; the words are in the message group, so neither row counts them (RED, nobody asks: that message starts it)', { p, said, red: pr.told });
   // a terminal
   const t = await scene('terminal'), t2 = await scene('terminal', { older: 'restart', by: 'reminds' }), tr = await scene('terminal', { older: 'restart', by: 'reminds', wake: unasked });
   ok(quiet(t, 'went_on') && t.why === WHY.went_on && quiet(t2, 'went_on') && tr.told === STARTED, '⑪ one that its terminal went on from: the same, in words that hold for more than a clear (RED, nobody asks: the record of an earlier end starts it)', { t, t2: t2.told, red: tr.told });

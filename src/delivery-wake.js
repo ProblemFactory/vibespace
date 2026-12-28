@@ -221,7 +221,8 @@ const FRAME_TAIL = 'This conversation had been ended and was resumed to hand you
  *  answer), so these are agent-facing words, never through the dictionaries (CLAUDE.md i18n: t() is for chrome a person reads).
  *  `outcome` = 'resuming' | 'owed' (judged at the line by how it ended) | 'refused' | 'failed' | an owesWake `code` (it only
  *  waits). → the sentence */
-function senderWords(outcome, { why = '', count = 0 } = {}) {
+function senderWords(outcome, { why = '', count = 0, ended = null } = {}) {
+  if (outcome === 'owed' && ended) return owedWords(ended);
   switch (outcome) {
     case 'resuming': return 'the conversation was ended — it is being resumed and gets this as a turn';
     case 'owed': return 'the conversation was ended — if it was resumed under another id since, nothing is started for this: write to the one that goes on; if a restart ended it, it is resumed and gets this as a turn; if it was ended on purpose, this waits for its next turn; if a person cleared it, nothing starts it, and this is there when somebody opens it';
@@ -231,6 +232,32 @@ function senderWords(outcome, { why = '', count = 0 } = {}) {
     case 'fan_out': return `${Number(count) || 0} member(s) are ended; this rides their next turn`;
     case 'archived': return 'the conversation is archived; this waits until it is un-archived and runs again';
     default: return 'the conversation is ended; this waits for its next turn';
+  }
+}
+
+/** WHICH CASE HOLDS for one that wakes a conversation which has ended (row B-bb2e, 主开发 r18514): asked as its wake is parked, by the very questions that its start is asked by at the line (src/server/delivery-wake.js owedCaseOf), in their
+ *  order. `archived` · `went`: wentOnOver's answer · `left`: src/server/cleared-line.js leftSince's code · `how`: endedHow's. → { is, why? }, or null: not known now, and the sender hears all the cases. A person's grant is a job's, never a
+ *  message's (endedRule) */
+function owedCase({ archived = false, went = null, left = null, how = null } = {}) {
+  if (archived === true) return { is: 'archived' };
+  if (went) return went.code === 'id_changed' ? { is: 'moved' } : went.outcome === 'refused' ? { is: 'waits', why: went.why } : null;
+  if (left) return Object.hasOwn(LEFT_WHY, left) ? { is: left } : null;
+  const r = endedRule(how, []); if (r.ok) return { is: r.rule === 'restart' ? 'restart' : 'once' };
+  return r.code === 'ended_on_purpose' ? { is: 'on_purpose' } : { is: 'waits', why: r.why };
+}
+/** …and its words. The wake of one that a restart ended may wait for hours (a limit, a hold), and somebody may resume it by hand under another id meanwhile: that alone is said beside it */
+const FIRST = 'should somebody resume it under another id before that, write to the one that goes on';
+function owedWords({ is, why = '' }) {
+  switch (is) {
+    case 'archived': return senderWords('archived');
+    case 'moved': return 'the conversation was ended and resumed under another id since — nothing is started for this: write to the one that goes on';
+    case 'restart': return `a restart ended the conversation — it is resumed and gets this as a turn; ${FIRST}`;
+    case 'once': return `the conversation ended after its vendor's error — it is resumed once more and gets this as a turn; ${FIRST}`;
+    case 'on_purpose': return 'the conversation was ended on purpose — this waits for its next turn';
+    case 'cleared': return 'a person cleared the conversation — nothing starts it, and this is there when somebody opens it';
+    case 'went_on': return 'the terminal of the conversation went on with another one — nothing starts it, and this is there when somebody opens it';
+    case 'waits': return `the conversation is not running: ${why || 'how it ended is not known'}`;
+    default: return senderWords('owed');
   }
 }
 
@@ -297,4 +324,4 @@ function repeatMark(held) { return !held || held.maybeDelivered !== true ? '' : 
  *  old id nothing waits that could be counted — and a person looking at the earlier row still has to learn why nothing started it (主开发 r16961 (c)). */
 const SAID_ALONE = new Set(['id_changed', 'id_not_shown', 'still_runs_there', 'look_unheard']);   // (the last two, row B-de11: a program that VibeSpace does not know runs it, or nobody could look)
 
-module.exports = { LEFT_WHY, SAID_ALONE, sentUnanswered, mayHaveRead, readMark, repeatMark, WAKE_REASONS, peerLead, resumedRefusedLine, JOB_KINDS, RESTART_REASON, ENDED_REASON, AFTER_ERROR_REASON, BY_ITSELF_REASON, GRANT_FIELD, GRANT_REFUSAL, GRANT_REFUSAL_CREATE, owesWake, endedHow, endedRule, whoEnded, wakeChoiceRows, deliveryResumeVerdict, gate, FRAME_TAIL, senderWords, journalWords, waitingRow, resumedLine };
+module.exports = { owedCase, LEFT_WHY, SAID_ALONE, sentUnanswered, mayHaveRead, readMark, repeatMark, WAKE_REASONS, peerLead, resumedRefusedLine, JOB_KINDS, RESTART_REASON, ENDED_REASON, AFTER_ERROR_REASON, BY_ITSELF_REASON, GRANT_FIELD, GRANT_REFUSAL, GRANT_REFUSAL_CREATE, owesWake, endedHow, endedRule, whoEnded, wakeChoiceRows, deliveryResumeVerdict, gate, FRAME_TAIL, senderWords, journalWords, waitingRow, resumedLine };
