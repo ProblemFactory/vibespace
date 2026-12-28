@@ -97,6 +97,12 @@ await scene(async () => {
   const no = await x.post(ONE, 'still here?'), look = (await x.eng.readPage({ by: ONE, group: g.id })); ok(!no.ok && no.code === 'not-found' && !look.ok, '…and it neither writes there nor reads there', no); x.store.close();
 });
 await scene(async () => {
+  // what the list says under a room: by its name, also of one that does not run any more, and which of them the person is
+  const last = async (E = undefined) => { const y = await hub(E ? { E } : {}); await y.settle(); y.stop(ONE); y.tg.unbind(y.T, key(ONE)); await y.settle(); const raw = y.eng.list().find((v) => v.team === y.T).lastRaw, small = (await y.eng.create({ name: 'quay', by: OWNER, members: [LEAD] })).group.id, its = y.eng.list().find((v) => v.id === small).lastRaw; y.store.close(); return [raw.kind, raw.member, raw.you || '', its.you || '']; };
+  const named = await last(), bare = await last(cut(GF, 'raw.member ? called(raw.member, raw.name) :', 'raw.member ? (displayName(g, raw.member) || raw.name) :', 'a-piece-of-its-id'));
+  ok(same(named, ['leave', 'name-b', '', 'by']) && bare[1] === ONE.slice(0, 8), 'one that is stopped leaves the team: the line under the room calls it by its name, and says where it was the person. RED (whoever runs has a name): a piece of its id', { named, bare });
+});
+await scene(async () => {
   const x = await hub(); x.tg.bind(x.T, key(TWO)); await x.settle(); await x.eng.onConversationEnded(TWO); x.tg.unbind(x.T, key(TWO)); await x.settle(); const l = (await x.log()); ok(x.who() === 'ab' && l.length === 1 && /^ended /.test(l[0]), 'a member whose conversation was archived: its end is said once, not a second time as a leaving', l);
   const twice = await hub({ E: cut(GF, "          if (endedOf(cid)) continue;\n          const name = displayName(was, cid)", "          const name = displayName(was, cid)", 'an-end-is-said-twice') }); twice.tg.bind(twice.T, key(TWO)); await twice.settle(); await twice.eng.onConversationEnded(TWO); twice.tg.unbind(twice.T, key(TWO)); await twice.settle(); ok((await twice.log()).length === 2, 'RED (the end is not asked): the room says it twice', await twice.log()); x.store.close(); twice.store.close();
 });

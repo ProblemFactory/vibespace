@@ -46,7 +46,7 @@ const said = []; const room = ({ R = READS, ids, backend = 'claude', since = 0, 
   readGroup: ({ before, limit }) => ({ ok: true, group: { id: 'g-0000000a' }, records: reports.filter((r) => before === null || r.at < before).slice(-limit) }), transcripts: S, sessions: () => live, placeOf: async () => place, ...(textMax ? { textMax } : {}), warn: (m) => said.push(m), ...more });
 const read = (o, q = {}) => room(o).read({ group: 'g-0000000a', limit: 100, ...q });
 /** a page as a person reads it: the minute, who, the words, what stands beside them */
-const lines = (p) => p.records.map((r) => `${(r.at - NOON) / MIN} ${r.raw.report ? 'report' : r.raw.words ? 'it' : 'me'}: ${r.text}${['stopped', 'behind', 'cut'].filter((k) => r.raw[k]).map((k) => ` [${k}]`).join('')}${r.raw.quote ? ' [quote]' : ''}${r.raw.pictures ? ` [${r.raw.pictures} picture]` : ''}`);
+const lines = (p) => p.records.map((r) => `${(r.at - NOON) / MIN} ${r.raw.report ? 'report' : r.raw.words ? 'it' : 'me'}: ${r.text}${['stopped', 'behind', 'newest', 'cut'].filter((k) => r.raw[k]).map((k) => ` [${k}]`).join('')}${r.raw.quote ? ' [quote]' : ''}${r.raw.pictures ? ` [${r.raw.pictures} picture]` : ''}`);
 /** …and page by page up to the first, joined → { lines, pages } */
 const whole = async (o, limit) => { const R = room(o), pages = []; let before = null; for (let i = 0; i < 40; i++) { const p = await R.read({ group: 'g-0000000a', limit, before }); pages.push(lines(p)); if (!p.more) break; before = p.next; } return { lines: [...pages].reverse().flat(), pages }; };
 
@@ -60,6 +60,8 @@ say('① what of a chat is talk, and which words answer it');
   const a = ROOM.turnsOf(listOf('claude', cl)), b = ROOM.turnsOf(listOf('codex', cx));
   ok(same(words(a), WANT.cl) && a[1].quote.includes('Install the virtual sound card') && !a[1].text.includes('For you reply') && a[2].pictures === 1 && a[3].stopped === true && a[5].until === Infinity, 'Claude\'s list: what the person typed and answered to a question, and nothing a command, the program, VibeSpace or another conversation put there; the words behind the program\'s own lines are its turn\'s still', brief(a));
   ok(same(words(b), WANT.cx) && a.length === 6 && b.length === 3, 'Codex\'s list: the same', brief(b));
+  const reply = load('src/inbox-reply.js').composeReply({ id: 'ut-1a2b3c4d5e', createdAt: NOON, urgency: 'high', text: 'Which berth is it?', detail: 'North or south\n\nBoth are free.', options: ['North', 'South'] }, 'The north one'), asked = (R) => (R.turnsOf([{ role: 'user', content: [{ type: 'text', text: reply }], ts: NOON }])[0] || {}).quote;
+  const plain = asked(ROOM), filed = asked(cut(PF, 'quote: askedOn(ans.quote)', 'quote: ans.quote', 'as-the-agent-reads-it')); ok(plain === 'Which berth is it?\nNorth or south\n\nBoth are free.' && /^filed .+urgency high/.test(filed), 'above an answer stands the question as it was asked. RED (as its agent reads it): when it was filed, and how urgent', { plain, filed });
   const cid = newId(), xid = newId(); claude.file(cid, cl); codex.file(xid, cx);
   const fromFile = [await read({ ids: [cid] }), await read({ ids: [xid], backend: 'codex' })], fromList = [await read({ ids: [cid], live: running(cid, listOf('claude', cl, cid)) }), await read({ ids: [xid], backend: 'codex', live: running(xid, listOf('codex', cx, xid), 'codex') })];
   for (const [i, who] of ['Claude', 'Codex'].entries()) ok(same(lines(fromFile[i]), lines(fromList[i])) && fromFile[i].records.length === [12, 6][i] && !fromFile[i].more && !fromFile[i].unread && !fromList[i].unread, `${who}'s chat, stopped, is read from its file: line by line what its list says`, { file: lines(fromFile[i]), list: lines(fromList[i]) });
@@ -123,6 +125,7 @@ say('④ a chat that was cleared');
 
 say('⑤ what the member reported there');
 {
+  { const id = newId(); claude.file(id, long(6)); const last = lines(await read({ ids: [id], reports: [rep(61.5, 'One more.')] })).slice(-2); ok(same(last, ['61.5 report: One more.', '62 it: answer 6 [behind] [newest]']), 'the words of the newest turn are marked as that: while it runs, they are not its last', last); }
   const id = newId(); claude.file(id, long(6)); const reports = [rep(5, 'We are three.'), rep(51.5, 'The crane is stuck.'), rep(55, 'It turns again.')], o = { ids: [id], reports };
   const got = lines(await read(o)); ok(same(got, ['5 report: We are three.', ...talk(1, 4), '50 me: ask 5', '51.5 report: The crane is stuck.', '52 it: answer 5 [behind]', '55 report: It turns again.', ...talk(6, 6)]), 'a turn that reported there shows the report, its last words behind a press; the others stand as they are', got);
   const p = await read(o, { limit: 4 }), all = await whole(o, 4); ok(!lines(p).some((l) => l.startsWith('5 ')) && p.more && same(all.lines, got), 'a report older than the page\'s own turns waits for its page: nothing seems to lie between', all.pages);

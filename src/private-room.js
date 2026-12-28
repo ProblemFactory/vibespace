@@ -16,13 +16,15 @@ const NEAR = 40, FAR = 200;   // lines of a file read from a turn's end for its 
 const SAME_MS = 10 * 60e3;   // how far two clocks may be apart on one and the same line
 
 const textOf = (m) => (Array.isArray(m.content) ? m.content : []).filter((b) => b && b.type === 'text' && typeof b.text === 'string').map((b) => b.text).join('\n\n').trim();
+/** the question that an answer stands to, as the person asked for it reads it: without the lines that say when it was filed and what its parts are called, which its agent reads (src/inbox-reply.js composeReply) */
+const askedOn = (quote) => { const l = String(quote).split('\n'), i = l.indexOf('detail:'); if (/^filed .+ · urgency \w+$/.test(l[0])) l[0] = null; if (i > 0) l[i] = null; if (l.length > 1 && /^options: /.test(l[l.length - 1] || '')) l.pop(); return l.filter((x) => x !== null).join('\n').trim(); };
 /** what the person typed on this card → { text, quote? (of the question it answers), pictures? } | null: none of a person's talk */
 function typedOn(m) {
   if (!m || m.role !== 'user' || m.rewound) return null;
   const who = personRow(m); if (!who.person || who.why === 'command') return null;
   if (m.typed && localCommandText(textOf(m))) return null;   // (one typed from here stands in the list as its bare words until the program has written it down as a command)
   const raw = textOf(m), ans = who.why === 'tray-answer' ? parseReply(raw) : null, pictures = (Array.isArray(m.content) ? m.content : []).filter((b) => b && b.type === 'image').length, text = ans ? ans.reply.trim() : raw;
-  return text || pictures ? { text, ...(ans && ans.quote ? { quote: ans.quote } : {}), ...(pictures ? { pictures } : {}) } : null;
+  return text || pictures ? { text, ...(ans && ans.quote ? { quote: askedOn(ans.quote) } : {}), ...(pictures ? { pictures } : {}) } : null;
 }
 /** will it stand in the room, as it is typed now? */
 const isTalk = (text) => !!typedOn({ role: 'user', typed: true, content: [{ type: 'text', text }] });
@@ -70,13 +72,13 @@ function above(own, rest) {
 function looksFor(after, end) { const near = Math.max(after + 1, end - NEAR), far = Math.max(after + 1, end - FAR); return [[near, end], [far, near]].filter(([a, b]) => b > a); }
 
 /** ONE PAGE, the oldest first, in the form of a group's records. `turns`: whatever sources were read, `reports`: the records of the small group; each `{ list, floor }`, whole down to `floor` (-Infinity: nothing stands before it). Nothing older than what BOTH hold is shown,
- *  for a page with a hole in it says that nothing was said there. A turn in which the member reported there shows the report, and its last words `behind` a press. → { records, more, next: what the next page is asked `before` } */
+ *  for a page with a hole in it says that nothing was said there. A turn in which the member reported there shows the report, and its last words `behind` a press; `newest`: nothing came after that turn, so while it runs these are not its last ones yet. → { records, more, next: what the next page is asked `before` } */
 function page({ turns, reports, before = Infinity, person, member }) {
   const floor = Math.max(turns.floor, reports.floor), out = [];
   const line = (id, at, author, text, raw) => ({ id, vendorId: id, at, author, text, mentions: [], raw: { kind: 'message', chat: true, ...raw } });
   for (const t of turns.list) {
     out.push(line(`pt-${t.at.toString(36)}`, t.at, person, t.text, { ...(t.card ? { card: t.card } : {}), ...(t.quote ? { quote: t.quote } : {}), ...(t.pictures ? { pictures: t.pictures } : {}), ...(t.cut ? { cut: true } : {}), ...(t.stopped && !t.said ? { stopped: true } : {}) }));
-    if (t.said) out.push(line(`pw-${t.at.toString(36)}`, Math.max(t.said.at, t.at), member, t.said.text, { words: true, ...(t.said.card ? { card: t.said.card } : {}), ...(t.said.cut ? { cut: true } : {}), ...(t.stopped ? { stopped: true } : {}), ...(reports.list.some((r) => r.at >= t.at && r.at < t.until) ? { behind: true } : {}) }));
+    if (t.said) out.push(line(`pw-${t.at.toString(36)}`, Math.max(t.said.at, t.at), member, t.said.text, { words: true, ...(t.said.card ? { card: t.said.card } : {}), ...(t.said.cut ? { cut: true } : {}), ...(t.stopped ? { stopped: true } : {}), ...(reports.list.some((r) => r.at >= t.at && r.at < t.until) ? { behind: true, ...(t.until === Infinity ? { newest: true } : {}) } : {}) }));
   }
   const records = [...out, ...reports.list].filter((r) => r.at >= floor && r.at < before).sort((a, b) => a.at - b.at);
   return { records, more: floor > -Infinity, next: floor > -Infinity ? floor : null };

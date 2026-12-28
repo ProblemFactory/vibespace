@@ -681,8 +681,8 @@ export function attachmentReasonText(code, { t = tDevice } = {}) {
 /** A group row's last line as the Channels list draws it: a SYSTEM line (its structure rides as `lastRaw` — groups-engine, copied
  *  onto the row by channel-groups-view groupListRows) in the reader's words; a message as written. PURE over the row. */
 export function groupLastLine(r) {
-  const raw = r && r.lastRaw;
-  return (raw && groupSysWords(raw, raw.by, raw.member)) || (r && r.lastText) || '';
+  const raw = r && r.lastRaw, name = (which) => (raw.you === which ? t('You') : raw[which]);   // (`you`, row B-5418: the person, as the group's own window has it)
+  return (raw && groupSysWords(raw, name('by'), name('member'))) || (r && r.lastText) || '';
 }
 export function groupSysWords(raw, by, member) {
   raw = raw || {};

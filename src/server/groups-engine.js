@@ -545,7 +545,9 @@ function create({
     g.lastText = (raw && raw.words ? ROOM.plainLine(rec.text) : String(rec.text)).replace(/\s+/g, ' ').slice(0, LAST_TEXT_MAX);   // (`words`, row B-5418: the last words of a turn are Markdown)
     // a SYSTEM line's structure beside its agent-facing English — the page words it in the reader's language (lane ui-language,
     // the walk's channels-groups-outbox-3: the list's preview read «User added Sessio…» in a Chinese interface)
-    g.lastRaw = raw && raw.kind && raw.kind !== 'message' ? { kind: raw.kind, by: displayName(g, raw.by || author), member: raw.member ? (displayName(g, raw.member) || raw.name || '') : '', from: raw.from || '', archived: !!raw.archived, ...(raw.kind === 'person' ? { in: raw.in === true, own: raw.own === true } : {}) } : null;
+    // (row B-5418: one that left and does not run is called by the name its line has, not by a piece of its id; `you`: which of the two the person is, whom the page calls «You»)
+    const called = (cid, was) => { const n = displayName(g, cid); return was && n === String(cid).slice(0, 8) ? G.cleanName(was) || n : n; }, you = !raw ? '' : (raw.by || author) === G.OWNER ? 'by' : raw.member === G.OWNER ? 'member' : '';
+    g.lastRaw = raw && raw.kind && raw.kind !== 'message' ? { kind: raw.kind, by: displayName(g, raw.by || author), member: raw.member ? called(raw.member, raw.name) : '', ...(you ? { you } : {}), from: raw.from || '', archived: !!raw.archived, ...(raw.kind === 'person' ? { in: raw.in === true, own: raw.own === true } : {}) } : null;
     delete g.lastCleared;
     return rec;
   }

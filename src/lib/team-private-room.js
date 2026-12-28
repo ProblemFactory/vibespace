@@ -74,7 +74,7 @@ export function openPrivateRoom(app, pane, id, { bar, list, foot }, { win, room,
   }
   const atEnd = () => list.scrollHeight - list.scrollTop - list.clientHeight < 60;
   function draw(anew = false) {
-    const recs = had ? had.records : [], sig = JSON.stringify([recs.map((r) => [r.id, r.at, r.text.length, r.raw]), had && had.more, sent.map((s) => s.at), unread, no, name(), gone.size]); if (sig === drawn && !anew) return; drawn = sig;
+    const recs = (had ? had.records : []).filter((r) => !(r.raw && r.raw.newest && runs())), sig = JSON.stringify([recs.map((r) => [r.id, r.at, r.text.length, r.raw]), had && had.more, sent.map((s) => s.at), unread, no, name(), gone.size]); if (sig === drawn && !anew) return; drawn = sig;
     const end = atEnd(), was = list.scrollTop, frag = document.createDocumentFragment(); let prev = null, day = null;
     if (had && had.more) frag.appendChild(btn(t('Show earlier'), older, 'team-t-more'));
     if (unread) { const u = line('team-t-unread', UNREAD[unread]?.() || UNREAD.unreadable()); u.setAttribute('role', 'note'); if (unread !== 'no-file') u.append(' ', btn(t('Try again'), again)); frag.appendChild(u); }

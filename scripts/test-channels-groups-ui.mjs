@@ -463,10 +463,10 @@ const CLIENT = ['src/lib/channels-panel.js', 'src/lib/channel-window.js', 'src/l
       Object.defineProperty(globalThis, 'navigator', { value: { language: 'zh-CN' }, configurable: true });
       const V = await import(${JSON.stringify(REPO + '/src/lib/channel-groups-view.js')}); const W = await import(${JSON.stringify(REPO + '/src/lib/channel-words.js')});
       const g = (id, lastText, lastRaw) => ({ id, name: id, members: [], lastAt: 1, lastText, lastRaw });
-      const { rows } = V.groupListRows({ groups: [g('g1', 'Alice added Bob', { kind: 'invite', by: 'Alice', member: 'Bob', from: '', archived: false }), g('g2', 'hello there', null)] });
+      const { rows } = V.groupListRows({ groups: [g('g1', 'Alice added Bob', { kind: 'invite', by: 'Alice', member: 'Bob', from: '', archived: false }), g('g2', 'hello there', null), g('g3', 'User joined the group', { kind: 'person', by: 'User', you: 'by', member: '', in: true, own: true })] });
       console.log(JSON.stringify(rows.map((r) => W.groupLastLine(r))));`;
     let got = null; try { got = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', drive], { encoding: 'utf8' }).trim().split('\n').pop()); } catch (e) { got = String(e.stderr || e.message).slice(0, 300); }
-    ok(gateOf(Array.isArray(got)) && got[0] === 'Alice 拉入了 Bob' && got[1] === 'hello there',
+    ok(gateOf(Array.isArray(got)) && got[0] === 'Alice 拉入了 Bob' && got[1] === 'hello there' && got[2] === '你 加入了群',
       'the Channels list DRAWS a group\'s system line in the reader\'s words (zh «Alice 拉入了 Bob» from the row groupListRows builds) and a message as written (the reader\'s F4)', got);
   }
   ok(gateOf(/el\('div', 'chanmsg-ctx', raw\.context\)/.test(W)) && gateOf(/body\.appendChild\(document\.createTextNode\(r\.text\)\)/.test(W)) && gateOf(/el\('span', 'chanblk-at chan-at', '@' \+ nameOf\(r\.id, r\.text\.slice\(1\)\)\)/.test(W)) && verdictOf(/titleRow\.appendChild\(el\('b', '', group\.name \|\| groupId\)\)/.test(W)), 'the group window: invite context, message body and the group name through el() (textContent)');
