@@ -56,7 +56,7 @@ function backfillLimits({ cacheDir, archiveDir, id = 'backfill', log = () => { }
     // "this migration moves no number" true by construction rather than by
     // arithmetic that happens to cancel.
     const w = usageWrite.writeCacheObject({ cacheDir, key, obj: cur, set, replace: true, familyOf: familyOfScopedBucket, source: cur.source || null });
-    if (!w.ok) { res.skipped++; log(`[quota-model] write refused — ${usageWrite.refusalWords(w, key)}`); continue; }
+    if (!w.ok || w.unsaved) { res.skipped++; log(`[quota-model] write refused — ${w.ok ? `${usageWrite.fileKeyWordOf(key)}: not on the disk yet (${w.unsaved})` : usageWrite.refusalWords(w, key)}`); continue; }
     res.stamped++; res.limits += set.limits.length; res.byKey[key] = set.limits.length;
   }
   if (archive.length && archiveDir) {

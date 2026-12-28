@@ -69,6 +69,14 @@ console.log('— _repaintRosterUsage over a fake document');
   delete app._accountUsage['sub-000000000104'];
   const n4 = app._repaintRosterUsage();
   ok('a snapshot that DISAPPEARS from the maps leaves the last paint (never blanked by a poll)', n4 === 0 && verdictOf(cells[0].innerHTML.includes('0.77')));
+  // «not saved yet» beside a row that was read (B-574d U2a): it stands while the hub says that a reading waits for the disk, and goes with the first poll that says none does
+  let notes = [{}]; for (const x of notes) x.remove = () => { notes = notes.filter((y) => y !== x); };
+  globalThis.document = { querySelectorAll: (sel) => (sel === '.acct-usage-cell[data-usage-src]' ? cells.slice(0, 1) : sel === '.acct-refresh-err[data-unsaved]' ? notes.slice() : []) };
+  app._usageFolder = { unsaved: { count: 1, since: 1, code: 'ENOSPC' } }; app._repaintRosterUsage(); const waits = notes.length;
+  app._usageFolder = { unsaved: null }; app._repaintRosterUsage();
+  ok('«not saved yet» on a row stands while a reading waits for the disk and goes when none does', waits === 1 && notes.length === 0, JSON.stringify({ waits, then: notes.length }));
+  const MA = fs.readFileSync(new URL('../src/lib/manage-agents.js', import.meta.url), 'utf8');
+  ok('…it is the note of a row that was read and has nothing else to say, and it wraps', /if \(!its\) \{ err\.className = 'acct-refresh-err acct-refresh-told usage-warn'; err\.dataset\.unsaved = '1'; \}/.test(MA));
   globalThis.document = { querySelectorAll: () => [] };
   ok('no mounted roster ⇒ 0 and no throw', app._repaintRosterUsage() === 0);
   delete globalThis.document;

@@ -6697,13 +6697,14 @@ console.log('\n§14 r3136: a usage reading that cannot be told holds the unatten
   await tick(5);
   let qHeld = null; { const undo = refuse(fM2); try { qHeld = w.eng.quotaVerdictFor(w.M2, { session: sD }); } finally { undo(); } }
   await tick(5);
-  w.eng.usageFolder.holder = () => null;   // from here on of an account the hub holds nothing of (what it holds stands for a file that is torn or gone, B-574d U2a)
+  const goes = async () => { fs.rmSync(fM2, { force: true }); await w.eng.usageFolder.refresh(); await w.eng.usageFolder.refresh(); };   // its file is gone for the hub too: at the second pass without it (what it holds stands for a file that is torn or gone, B-574d U2a)
+  await goes();
   fs.writeFileSync(fM2, '{"fiveHour":{"utilization":0.1,"resets');   // torn bytes; the next reading (five-hour only) starts the file again
   const tornAt = Date.now() + 1000;   // newer than every reading this world wrote (the identity group's freshest stands in for an older one)
   UW.writeCacheObject({ cacheDir: w.cacheDir, key: w.M2, obj: { fetchedAt: tornAt, source: 'statusline', fiveHour: { utilization: 0.1, resetsAt: nowS + 3600 } }, measuredAt: tornAt, source: 'statusline', backend: 'claude' });
   await tick(5);
   const qTorn = w.eng.quotaVerdictFor(w.M2, { session: sD });
-  fs.rmSync(fM2, { force: true });
+  await goes();
   await tick(5);
   const qNever = w.eng.quotaVerdictFor(w.M2, { session: sD });
   ok('§14 (e) THE DIRECT GATE: an account bound directly whose reading file cannot be read is NOT USABLE and nothing is known (the fire waits) — it was usable a moment before; after torn bytes the weekly lane not stated again holds it; a file NOT THERE is «no usage data» as before (not held)',

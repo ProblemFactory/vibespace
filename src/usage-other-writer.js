@@ -9,13 +9,19 @@
  *  - it says everything the hub holds, and more ⇒ it is taken WHOLE, byte for byte (nearly always: it read what the hub last wrote);
  *  - else only what it STATED enters: a window with its own stamp newer than the hub's last word on it, and its own bookkeeping.
  *    Overage, spend, credits, an identity and every other field are the hub's own words, whatever that text carries.
+ *    ONE EXCEPTION: paid overage dated LATER than the held one is no older copy, for no status line ever states it: a second hub on this folder heard it
+ *    from the vendor (on a file that a status line wrote last, its report keeps that name), and what is newer is the account's.
  * A REMOVAL AND A LOWERING BY THE HUB ARE WORDS TOO (`wordsAfter`): a wall that was taken back does not return with an older text.
+ * A STAMP AHEAD OF THE CLOCK IS NO WORD, on either side (`past`; the status line's own rule): the clock ran fast when the hub wrote, and was set right.
+ * Were it one, every newer figure of a terminal would be refused, and written over, until the clock has caught up.
  * ANY OTHER HAND'S TEXT (a person's, another program's: `byStatusLine` says no) IS BELIEVED WHOLE, as ever: nothing is known of what it had read. But where
  * the hub's own text still waits for the disk (`waits`), nobody can have read it there, and that text too is judged as an event.
  */
 const QM = require('./quota-model.js');
 
 const pos = (v) => (Number(v) > 0 ? Number(v) : 0);
+/** an instant the hub holds, as far as the clock has come: one ahead of it counts for nothing */
+const past = (v, now) => (pos(v) > now ? 0 : pos(v));
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 /** what the status line writes itself; every other field it carries from the file it read */
 const ITS_OWN = new Set(['fiveHour', 'sevenDay', 'scopedWeekly', 'limits', 'fetchedAt', 'source', 'overallStatus', 'corroborated', 'fiveHourAbsent', 'fiveHourAbsentWitnesses', 'windowChangeUnsaid', 'heldFiveHour', 'startedAgain']);
@@ -36,36 +42,51 @@ const sameFigure = (a, b) => (a.usedPct == null || b.usedPct == null ? a.usedPct
 /** a limit no status line measures: neither the plan's nor a model's */
 const others = (o) => (Array.isArray(o && o.limits) ? o.limits : []).filter((l) => l && l.limitId !== 'plan' && l.scope !== 'model');
 
-/** THE HUB'S WORDS THAT A TEXT DOES NOT SHOW → lane → the instant of its last removal or lowering, after the hub put `next` in the place of `prev` */
+const overRow = (o) => others(o).find((l) => l.scope === 'overage') || null;
+/** when paid overage was last stated: its own time, else its row's among the limits */
+const overageAt = (o) => (isObj(o && o.overage) ? pos(o.overage.asOf) || pos((overRow(o) || {}).fetchedAt) : 0);
+/** THE HUB'S WORDS THAT A TEXT DOES NOT SHOW → lane → the instant of the figure it last took away or lowered, after the hub put `next` in the place of `prev`: that
+ *  figure and every older one stay out, and one heard after it (while the hub was at it, too) is newer than both */
 function wordsAfter(words, prev, next, now) {
   const a = lanesOf(prev), b = lanesOf(next), out = new Map(words || []);
-  for (const [lane, l] of a) { const n = b.get(lane); if (!n || pos(n.at) < pos(l.at)) out.set(lane, now); }
+  for (const [lane, l] of a) { const n = b.get(lane); if (!n || pos(n.at) < pos(l.at)) out.set(lane, Math.max(past(out.get(lane), now), past(l.at, now) || now)); }
   for (const [lane, l] of b) if (out.has(lane) && pos(l.at) > out.get(lane)) out.delete(lane);   // a newer figure is the word now
+  const was = overageAt(prev), is = overageAt(next);   // …and paid overage, by its own time: taken away with a reading that was another account's, it does not return
+  if (is < was) out.set('overage', Math.max(past(out.get('overage'), now), past(was, now) || now)); else if (out.has('overage') && is > out.get('overage')) out.delete('overage');
   return out;
 }
 
 /** did the status line leave this text? What a render states it dates by `asOf` alone (a window the hub wrote carries `measuredAt`), it names itself where its text
- *  is the later one, and a render that states no window leaves its bookkeeping */
+ *  is the later one, and a render that states no window leaves its bookkeeping: a witness row of its own (`sl:`; a hub's report moves its `ev:` row at every
+ *  answer), a figure it kept beside, a change it left unsaid */
+const ITS_ROWS = (o) => Object.fromEntries(Object.entries(isObj(o.fiveHourAbsentWitnesses) ? o.fiveHourAbsentWitnesses : {}).filter(([who]) => who.startsWith('sl:')));
 function byStatusLine(held, text) {
-  const its = (b) => isObj(b) && pos(b.asOf) > 0 && !pos(b.measuredAt);
+  const its = (b) => isObj(b) && pos(b.asOf) > 0 && !pos(b.measuredAt), rows = ITS_ROWS(text);
   return text.source === 'passive' || its(text.fiveHour) || its(text.sevenDay) || (Array.isArray(text.scopedWeekly) && text.scopedWeekly.some(its))
-    || ['heldFiveHour', 'fiveHourAbsentWitnesses', 'windowChangeUnsaid'].some((k) => isObj(text[k]) && !same(text[k], held[k]));
+    || (Object.keys(rows).length > 0 && !same(rows, ITS_ROWS(held)))
+    || (isObj(text.heldFiveHour) && text.heldFiveHour.by === 'statusline' && !same(text.heldFiveHour, held.heldFiveHour))
+    || (isObj(text.windowChangeUnsaid) && !same(text.windowChangeUnsaid, held.windowChangeUnsaid));
+}
+/** paid overage that this text says and the hub has not heard: stated later than the held one, or than the one it took away, and not ahead of the clock */
+function newerOverage(held, text, now, words) {
+  const at = pos(isObj(text.overage) && text.overage.asOf);
+  return at > Math.max(past(overageAt(held), now), past(words && words.get('overage'), now)) && at <= now;
 }
 
 /** what the hub holds and `text` does not say → the names of it, [] = `text` says it all */
-function missingIn(held, text, { words = null, said = null } = {}) {
-  const out = [], h = lanesOf(held), t = lanesOf(text), w = words || new Map();
-  for (const k of new Set([...Object.keys(held), ...Object.keys(text)])) if (!ITS_OWN.has(k) && !same(held[k], text[k])) out.push(k);
-  const ho = others(held), to = others(text);
+function missingIn(held, text, { words = null, said = null, now = Date.now() } = {}) {
+  const out = [], h = lanesOf(held), t = lanesOf(text), w = words || new Map(), its = newerOverage(held, text, now, w), kept = (l) => !(its && l.scope === 'overage'), at = (l) => past(l && l.at, now);
+  for (const k of new Set([...Object.keys(held), ...Object.keys(text)])) if (!ITS_OWN.has(k) && !same(held[k], text[k]) && !(its && k === 'overage')) out.push(k);
+  const ho = others(held).filter(kept), to = others(text).filter(kept);
   if (ho.length !== to.length || !ho.every((l) => to.some((x) => x.limitId === l.limitId && same(x, l)))) out.push('limits');
-  const absentT = pos(text.fiveHourAbsent), absentH = pos(held.fiveHourAbsent), lastFive = Math.max(pos(h.get(FIVE) && h.get(FIVE).at), pos(w.get(FIVE)), absentH);
+  const absentT = pos(text.fiveHourAbsent), absentH = past(held.fiveHourAbsent, now), lastFive = Math.max(at(h.get(FIVE)), past(w.get(FIVE), now), absentH);
   for (const [lane, l] of h) {
     const x = t.get(lane);
-    if (!x) { if (!(lane === FIVE && absentT > lastFive)) out.push(lane); } else if (pos(x.at) < pos(l.at) || (pos(x.at) === pos(l.at) && !sameFigure(x, l))) out.push(lane);
+    if (!x) { if (!(lane === FIVE && absentT > lastFive)) out.push(lane); } else if (pos(x.at) < at(l) || (pos(x.at) === pos(l.at) && !sameFigure(x, l))) out.push(lane);
   }
-  for (const [lane, x] of t) if ((w.has(lane) && pos(w.get(lane)) >= pos(x.at)) || (lane === FIVE && absentH && absentH >= pos(x.at))) out.push(lane);   // taken back since, or known to have no such window
-  if (absentH && !absentT && !(t.has(FIVE) && pos(t.get(FIVE).at) > absentH)) out.push('fiveHourAbsent');
-  if (pos(held.fetchedAt) > pos(text.fetchedAt)) out.push('fetchedAt');
+  for (const [lane, x] of t) if ((w.has(lane) && past(w.get(lane), now) >= pos(x.at)) || (lane === FIVE && absentH && absentH >= pos(x.at))) out.push(lane);   // taken back since, or known to have no such window
+  if (pos(held.fiveHourAbsent) && !absentT && !(t.has(FIVE) && pos(t.get(FIVE).at) > absentH)) out.push('fiveHourAbsent');
+  if (past(held.fetchedAt, now) > pos(text.fetchedAt)) out.push('fetchedAt');
   if (isObj(text.windowChangeUnsaid) && said && same(text.windowChangeUnsaid, said)) out.push('windowChangeUnsaid');
   if (isObj(held.heldFiveHour) && !isObj(text.heldFiveHour) && !(t.has(FIVE) && pos(t.get(FIVE).at) > lastFive)) out.push('heldFiveHour');   // a figure of the account's own ends the one held beside it
   if (!same(held.startedAgain, text.startedAgain)) out.push('startedAgain');
@@ -75,7 +96,7 @@ function missingIn(held, text, { words = null, said = null } = {}) {
 /** the text the status line would have written had it read what the hub holds */
 function laidOver(held, text, { words = null, said = null, now = Date.now() } = {}) {
   const h = lanesOf(held), t = lanesOf(text), w = words || new Map(), out = { ...held }, took = [];
-  const lastWord = (lane) => Math.max(pos(h.get(lane) && h.get(lane).at), pos(w.get(lane)), lane === FIVE ? pos(held.fiveHourAbsent) : 0);
+  const lastWord = (lane) => Math.max(past(h.get(lane) && h.get(lane).at, now), past(w.get(lane), now), lane === FIVE ? past(held.fiveHourAbsent, now) : 0);
   const newer = (lane) => { const x = t.get(lane), at = pos(x && x.at); return at > lastWord(lane) && at <= now; };   // a stamp ahead of the clock is no word
   const dated = (field, lane) => { const b = out[field], l = h.get(lane); if (isObj(b) && !pos(b.measuredAt) && !pos(b.asOf) && pos(l && l.at)) out[field] = { ...b, measuredAt: l.at }; };   // a figure that is carried keeps its own time once the file's moves
   const fiveBefore = lastWord(FIVE), gone = pos(text.fiveHourAbsent) > fiveBefore && pos(text.fiveHourAbsent) <= now;
@@ -91,22 +112,26 @@ function laidOver(held, text, { words = null, said = null, now = Date.now() } = 
   const named = (s) => caps.some((c) => lower(c.name) === lower(s && s.name));
   if (caps.length) out.scopedWeekly = [...(Array.isArray(held.scopedWeekly) ? held.scopedWeekly : []).filter((s) => !named(s)), ...caps];
   if (took.length && Array.isArray(held.limits)) out.limits = held.limits.filter((l) => !l || !((l.limitId === 'plan' && plan) || (l.scope === 'model' && named(l))));   // the measured ones are read back from the figures above, as in the tool
+  if (newerOverage(held, text, now, w)) {   // a second hub's word (above): the field, and its row among the limits
+    out.overage = text.overage; took.push('overage'); const row = overRow(text);
+    if (Array.isArray(out.limits)) out.limits = [...out.limits.filter((l) => !l || l.scope !== 'overage'), ...(row ? [row] : [])];
+  }
   // its bookkeeping, each part by its own time
   const mark = text.windowChangeUnsaid;
   if (isObj(mark) && took.includes(FIVE) && pos(mark.at) > fiveBefore && !(said && same(mark, said))) out.windowChangeUnsaid = mark;
   const beside = text.heldFiveHour;
-  if (isObj(beside) && !took.includes(FIVE) && pos(beside.at) > Math.max(fiveBefore, pos(held.heldFiveHour && held.heldFiveHour.at))) out.heldFiveHour = beside;
+  if (isObj(beside) && !took.includes(FIVE) && pos(beside.at) > Math.max(fiveBefore, past(held.heldFiveHour && held.heldFiveHour.at, now))) out.heldFiveHour = beside;
   const seen = { ...(isObj(held.fiveHourAbsentWitnesses) ? held.fiveHourAbsentWitnesses : {}) };
   let more = false;
-  for (const [who, x] of Object.entries(isObj(text.fiveHourAbsentWitnesses) ? text.fiveHourAbsentWitnesses : {})) if (isObj(x) && pos(x.at) > Math.max(fiveBefore, pos(seen[who] && seen[who].at))) { seen[who] = x; more = true; }
+  for (const [who, x] of Object.entries(isObj(text.fiveHourAbsentWitnesses) ? text.fiveHourAbsentWitnesses : {})) if (isObj(x) && pos(x.at) > Math.max(fiveBefore, past(seen[who] && seen[who].at, now))) { seen[who] = x; more = true; }
   if (more) out.fiveHourAbsentWitnesses = seen;
-  if (took.length) {
+  if (took.some((x) => x !== 'overage')) {
     delete out.corroborated;   // a verdict on another reading
     const open = (b) => (isObj(b) && !(pos(b.resetsAt) && pos(b.resetsAt) * 1000 <= now) ? b : null);
     out.overallStatus = [open(out.fiveHour), open(out.sevenDay)].some((b) => b && (b.status === 'limited' || b.utilization >= 1)) ? 'limited' : 'allowed';
   }
   // the file's own time and the producer it names: the later text's; behind it, moved by one ms where a window moved (the tool's own rule)
-  if (pos(text.fetchedAt) > pos(held.fetchedAt)) { out.fetchedAt = text.fetchedAt; if (text.source !== undefined) out.source = text.source; } else if (took.length && pos(held.fetchedAt)) out.fetchedAt = Math.min(pos(held.fetchedAt) + 1, Math.max(now, pos(held.fetchedAt)));
+  if (pos(text.fetchedAt) > past(held.fetchedAt, now)) { out.fetchedAt = text.fetchedAt; if (text.source !== undefined) out.source = text.source; } else if (took.some((x) => x !== 'overage') && pos(held.fetchedAt)) out.fetchedAt = Math.min(pos(held.fetchedAt) + 1, Math.max(now, pos(held.fetchedAt)));
   return { obj: out, took };
 }
 
@@ -120,14 +145,14 @@ function enter(held, text, opts = {}) {
 
 /** A FILE NOBODY HERE HAD READ WHEN THE HUB MADE ITS FIRST READING OF THAT ACCOUNT (a folder that came later, and refused the write before): the file is the BASE,
  *  whole, and the reading that waited is laid over it: every word of the hub's stands, of a window the later of the two (never one the hub took back since) */
-function onBase(base, said, { words = null } = {}) {
+function onBase(base, said, { words = null, now = Date.now() } = {}) {
   const b = lanesOf(base), s = lanesOf(said), w = words || new Map(), out = { ...base, ...said };
-  const atOf = (lanes, o, lane) => (lanes.has(lane) ? pos(lanes.get(lane).at) || pos(o.fetchedAt) : 0);   // a harness whose figures carry no time of their own: its text's
-  const stands = (lane) => atOf(b, base, lane) > Math.max(atOf(s, said, lane), pos(w.get(lane)), lane === FIVE ? pos(said.fiveHourAbsent) : 0);
+  const atOf = (lanes, o, lane) => (lanes.has(lane) ? past(pos(lanes.get(lane).at) || pos(o.fetchedAt), now) : 0);   // a harness whose figures carry no time of their own: its text's
+  const stands = (lane) => atOf(b, base, lane) > Math.max(atOf(s, said, lane), past(w.get(lane), now), lane === FIVE ? past(said.fiveHourAbsent, now) : 0);
   const dated = (row, lane) => (pos(row.measuredAt) || pos(row.asOf) || !pos(b.get(lane).at) ? row : { ...row, measuredAt: b.get(lane).at });   // it keeps its own time once the file's moves
   for (const [field, lane] of [['fiveHour', FIVE], ['sevenDay', WEEK]]) if (stands(lane) && isObj(base[field])) out[field] = dated(base[field], lane); else if (!isObj(said[field])) delete out[field];
   // «no five-hour limit» and a five-hour figure: the later of the two
-  const none = Math.max(pos(base.fiveHourAbsent), pos(said.fiveHourAbsent)), off = none > 0 && none >= (isObj(out.fiveHour) ? Math.max(atOf(s, said, FIVE), stands(FIVE) ? atOf(b, base, FIVE) : 0) : 0);
+  const none = Math.max(past(base.fiveHourAbsent, now), past(said.fiveHourAbsent, now)), off = none > 0 && none >= (isObj(out.fiveHour) ? Math.max(atOf(s, said, FIVE), stands(FIVE) ? atOf(b, base, FIVE) : 0) : 0);
   if (off) { delete out.fiveHour; out.fiveHourAbsent = none; } else delete out.fiveHourAbsent;
   const caps = (o, keep) => (Array.isArray(o.scopedWeekly) ? o.scopedWeekly : []).map((r) => [r, QM.laneOfBucket(o, 'scoped', r && r.name)]).filter(([r, lane]) => r && keep(lane));
   if (Array.isArray(base.scopedWeekly) || Array.isArray(said.scopedWeekly)) out.scopedWeekly = [...caps(base, stands).map(([r, lane]) => dated(r, lane)), ...caps(said, (lane) => !stands(lane)).map(([r]) => r)];
@@ -136,7 +161,7 @@ function onBase(base, said, { words = null } = {}) {
   const typed = byHub(base) && byHub(said) ? [QM.withoutLanes({ limits: base.limits }, [...b.keys()].filter((l) => !stands(l))), { limits: said.limits }] : [{ limits: others(base) }, { limits: others(said) }];
   if (Array.isArray(base.limits) || Array.isArray(said.limits)) { const m = QM.mergeLimitSets(...typed); out.limits = (off ? QM.withoutLanes(m, [FIVE]) : m).limits; }
   for (const k of ['undatedAt', 'fellAt']) if (isObj(base[k]) && isObj(said[k])) out[k] = { ...base[k], ...said[k] };   // by lane, and each ends with its own figure
-  if (pos(base.fetchedAt) > pos(said.fetchedAt)) { out.fetchedAt = base.fetchedAt; if (base.source !== undefined) out.source = base.source; }
+  if (past(base.fetchedAt, now) > past(said.fetchedAt, now)) { out.fetchedAt = base.fetchedAt; if (base.source !== undefined) out.source = base.source; }
   return out;
 }
 

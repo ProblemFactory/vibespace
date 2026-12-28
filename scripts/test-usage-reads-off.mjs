@@ -835,7 +835,7 @@ console.log('— ⑥b the ladder-state follow: one bound a tick, no reader no st
   const midReadRun = async (engine) => { const never = Object.assign(() => new Promise(() => { }), { refusal: () => null }); const w = world({ realAr: true, engine, probe: never }); if (!w) return null; const q = quiet();
     const realNow = Date.now; let t = realNow(); Date.now = () => t;
     try { const s = w.mkSession('s-mr', { _autoResume: true }); w.eng._scheduleWallProbe(s, w.P, null, 1); const L = w.eng._ladderOf(w.M); clearTimeout(L.timer); L.timer = null;
-      t = L.nextAt || t; const t0 = t, a0 = w.asks.length; w.eng._ladderRung(w.M); await settle(); const started = w.asks.length - a0;   // rung 1 at its own time; its read never answers
+      t = L.nextAt || t; const t0 = t, a0 = w.asks.length; w.eng._ladderRung(w.M); for (let i = 0; i < 200 && w.asks.length === a0; i++) await settle(10); await settle(); const started = w.asks.length - a0;   // rung 1 at its own time; its read never answers (on a loaded machine it begins later than one settle)
       require(path.join(REPO, 'src/store-writer.js')).storeWriter().flushSync([path.join(w.dataDir, 'auto-resume.json')]);
       w.eng._forgetLadders(); w.restartAr(); w.eng._forgetPreFireFloor?.(); t += 61e3;   // the hub restarts while the read is out
       const before = w.asks.length; await w.eng.beforeAutoResumeFire('s-mr', s); await settle();

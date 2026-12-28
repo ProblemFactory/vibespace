@@ -1343,6 +1343,8 @@ export function installManageAgents(App, ctx = {}) {
       if (row && patchCreditsSlot(row.querySelector('.acct-credits-slot'), creditsChipFor(snap.u))) n++;
     }
     for (const list of lists) markSoonRows(list);
+    // «not saved yet» beside a row that was read (B-574d U2a): gone once the hub says that nothing waits for the disk
+    if (!(this._usageFolder && this._usageFolder.unsaved)) { try { for (const el of document.querySelectorAll('.acct-refresh-err[data-unsaved]')) { el.remove(); n++; } } catch { } }
     // an on-demand account's reads today (law A3): the identity line's note, patched from the same poll
     try {
       for (const el of document.querySelectorAll('.acct-reads[data-reads-key]')) {
@@ -2728,12 +2730,13 @@ export function installManageAgents(App, ctx = {}) {
         }
         row.querySelector('.acct-refresh-err')?.remove();
         row.querySelector('.acct-refresh-note')?.remove();
-        const msg = msgOf() || (unsaved && unsaved.text), noNew = broughtNothingNew(r);   // 主开发 r18193: Claude Code answered with a figure it already had — no failure, and the row may show more than before
+        const its = msgOf(), msg = its || (unsaved && unsaved.text), noNew = broughtNothingNew(r);   // 主开发 r18193: Claude Code answered with a figure it already had — no failure, and the row may show more than before
         if (msg) {
           const err = document.createElement('span');
           err.className = 'acct-refresh-err usage-warn';
           err.textContent = '⚠ ' + msg;
           if (noNew) { err.className = 'acct-refresh-err acct-refresh-told'; err.textContent = msg; }
+          if (!its) { err.className = 'acct-refresh-err acct-refresh-told usage-warn'; err.dataset.unsaved = '1'; }   // it was read: the note wraps, and goes once the readings are saved (_repaintRosterUsage)
           err.title = msg;
           (row.querySelector('.acct-key-main') || row).appendChild(err);
           // B-5e0d: a machine login's ⟳ the law refused may still have brought its sessions' PASSIVE reading (merged by the

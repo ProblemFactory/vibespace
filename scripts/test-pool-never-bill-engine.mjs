@@ -1019,16 +1019,16 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
     const NEW_MONEY = "  // r9719 MUST 1: the target's money by the pin's one answer; «stops billing» only when it bills nothing (a plan without it is «unknown»)\n";
     const ptmText = fs.readFileSync(path.join(REPO, 'src/pool-terminal-move.js'), 'utf8');
     const PTM_TIP = require(M.write('src/pool-terminal-move.js', anchored(ptmText, "  const pays = p && Object.prototype.hasOwnProperty.call(p, 'toPays') ? p.toPays : 'unknown';\n", "  const pays = p && p.toBillsOverage ? 'overage' : null;   /* RED: the tip's rule — paid overage in use, else «stops billing» */\n", 'the tip\'s money line'), 'terminal-money-tip'));
-    const moneyOf = (scene, drop = null) => { const { w, key } = pressWorld(engMod, scene); if (drop) { fs.rmSync(path.join(w.cacheDir, w.id[drop] + '.json'), { force: true }); w.eng.usageFolder.holder = () => null; /* nobody holds one of it: an account never read */ } const plan = w.eng.terminalMovePlan(key); return { plan, now: plan.ok ? PTM.moveLines(plan).map((l) => l.key) : [], tip: plan.ok ? PTM_TIP.moveLines(plan).map((l) => l.key) : [] }; };
-    { const g = moneyOf({ D: PAYING, Q: CREDITS_LIVE });
+    const moneyOf = async (scene, drop = null) => { const { w, key } = pressWorld(engMod, scene); if (drop) { fs.rmSync(path.join(w.cacheDir, w.id[drop] + '.json'), { force: true }); await w.eng.usageFolder.refresh(); await w.eng.usageFolder.refresh(); /* gone for the hub too, at the second pass without it: an account never read */ } const plan = w.eng.terminalMovePlan(key); return { plan, now: plan.ok ? PTM.moveLines(plan).map((l) => l.key) : [], tip: plan.ok ? PTM_TIP.moveLines(plan).map((l) => l.key) : [] }; };
+    { const g = await moneyOf({ D: PAYING, Q: CREDITS_LIVE });
       ck(`B-ca30 unit 2 follow (r9719 MUST 1) a target whose usage CREDITS are allowed: the plan answers 'credits' (${g.plan.toPays}) and the confirm says the pin's own words — never «stops billing» (${g.now.join(' | ')})`,
         ptmText.includes(NEW_MONEY) && g.plan.ok === true && g.plan.toPays === 'credits' && g.now.some((k) => /^\{member\} can bill usage credits past its quota/.test(k)) && !g.now.some((k) => /stops billing/.test(k)), g);
       ck(`B-ca30 unit 2 follow RED (r9719 MUST 1, the tip's money line): the same credits target is told the move stops the paying (${g.tip.join(' | ')})`, g.tip.some((k) => /^It stops billing paid overage/.test(k)), g.tip); }
-    { const g = moneyOf({ D: PAYING, Q: LIVE });
+    { const g = await moneyOf({ D: PAYING, Q: LIVE });
       ck(`B-ca30 unit 2 follow (r9719 MUST 1) a target whose reading says NOTHING of overage: 'unknown' (${g.plan.toPays}) — the pin's own words, never «stops billing» (${g.now.join(' | ')})`,
         g.plan.ok === true && g.plan.toPays === 'unknown' && g.now.some((k) => /^It is not known yet whether \{member\} bills past its quota/.test(k)) && !g.now.some((k) => /stops billing/.test(k)), g);
       ck(`B-ca30 unit 2 follow RED (r9719 MUST 1, the tip's money line): the same unread target is told the move stops the paying (${g.tip.join(' | ')})`, g.tip.some((k) => /^It stops billing paid overage/.test(k)), g.tip); }
-    { const g = moneyOf({ D: PAYING, Q: BILLS_NONE }, 'Q');
+    { const g = await moneyOf({ D: PAYING, Q: BILLS_NONE }, 'Q');
       ck(`B-ca30 unit 2 follow (r9719 MUST 1, r9776 (3)) a target with NO reading file at all: the plan stands with 'unknown' and its words, or is refused by its one name 'cannot-serve' — never «stops billing» (${g.plan.ok ? g.plan.toPays + ': ' + g.now.join(' | ') : g.plan.code})`,
         (g.plan.ok === true ? g.plan.toPays === 'unknown' && g.now.some((k) => /^It is not known yet whether/.test(k)) : g.plan.code === 'cannot-serve') && !g.now.some((k) => /stops billing/.test(k)), g); }
     // (r9719 (c)) a conversation with NO resume id: the plan refuses it by name, never a press that waits «no-id»

@@ -133,7 +133,7 @@ function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, lo
     if (!h) return { text: found, owes: false };
     const t = parsed(found);
     if (!t) return { text: held, owes: true };   // torn bytes: kept aside at the landing, which puts ours in their place
-    if (o && o.disk === null) return { text: JSON.stringify(OTHER.onBase(t, h, told.get(n))), owes: true };   // nobody here had read this file when ours was made: it is the base, whole
+    if (o && o.disk === null) return { text: JSON.stringify(OTHER.onBase(t, h, { ...(told.get(n) || {}), now: now() })), owes: true };   // nobody here had read this file when ours was made: it is the base, whole
     const r = OTHER.enter(h, t, { ...(told.get(n) || {}), waits: !!o, now: now() });
     return r.whole ? { text: found, owes: false } : { text: OTHER.same(r.obj, h) ? held : JSON.stringify(r.obj), owes: true };
   }
@@ -151,7 +151,7 @@ function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, lo
       stand(state, text) {
         if (!isReading(n)) return null;
         if (state !== 'data') { const own0 = textOf(n); return parsed(own0) ? own0 : null; }
-        const t = meet(n, text); hold(n, t); return t === text ? null : t;
+        const t = meet(n, text); hold(n, t); if (own) own.set(n, { text: t, replace: false }); return t === text ? null : t;   // (a pass that is out read the file before this look)
       },
       /** what one who looks at the file goes by: what it says (null: it is not there) judged by what is held, and nothing is entered: a write or a pass does that · null: nothing is known of it */
       told(text) {
@@ -163,7 +163,7 @@ function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, lo
       refused(text, code) {
         const o = owing.get(n), was = textOf(n);
         if (!o || o.code === null) log(`[usage-folder] ${PLACE} ${fileWord(n)}: not saved (${code}) — the hub goes by what it holds, and writes it at a later pass`);
-        noteWords(n, text, was);
+        noteWords(n, text, was); missed.delete(n);
         owing.delete(n); owing.set(n, { text, disk: o ? o.disk : was, since: o ? o.since : now(), code });
         hold(n, text); if (own) own.set(n, { text, replace: true });
         return true;

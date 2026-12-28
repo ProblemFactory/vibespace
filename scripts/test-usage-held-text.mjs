@@ -5,7 +5,10 @@
 //   ① the tool and the hub in order: its text is taken whole, byte for byte, and the hub writes nothing after it
 //   ② the tool replaces the file with what it read BEFORE the hub's last word: the hub's word stands, the tool's own figure enters, the file has both —
 //     at the look of the hub's next write, at a pass, and for everyone who looks at the file before either; a wall that was taken back stays gone.
-//     RED: its text taken whole; a removal forgotten
+//     RED: its text taken whole; a removal forgotten. The spend guard asked at that moment refuses the turn (RED: it goes)
+//   ②ʰ a second hub on the same folder: the vendor's word on paid overage that it heard is this hub's at its next look and stays in the file, whatever the
+//     status line wrote there last (RED: taken for the status line's, it is written over and lost to both)
+//   ②ᶜ the hub wrote while its clock ran fast: the figures of a terminal enter at once, a full window and an empty one (RED: refused till the clock is there)
 //   ③ a disk that refuses: the reading is known, every reader is handed it, it is said once and written at the pass after; what the tool writes there meanwhile
 //     is seen at once; a repair it refused is not done; RED: nobody holds it; the held text answers without a look
 //   ④ a name leaves at the second pass without it; one that never landed stays; a folder that is gone, or another mounted in its place, takes nothing
@@ -27,6 +30,7 @@ import { EventEmitter } from 'node:events';
 import { createRequire } from 'node:module';
 import { checker } from './lib/check.mjs';
 import { answered } from './lib/status-line-answer.mjs';
+import './lib/ledger-asked.mjs';   // ②ᵐ: a guard that has been asked once, its ledger's write landed
 
 const require = createRequire(import.meta.url), REPO = path.resolve(new URL('..', import.meta.url).pathname), ROOT = scratch('usage-held-text');
 fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true });
@@ -49,6 +53,7 @@ fs.promises.readFile = async function (p, ...a) { if (mount && String(p) === '/p
 const refusing = (w, code) => { disk.at = w.dir; disk.refuse = code; };
 const heals = () => { disk.refuse = null; };
 
+const FIRST = () => ({ fetchedAt: Date.now() - 90e3, orgUuid: 'org-made-up', fiveHour: { utilization: 0.2, resetsAt: FIVE }, sevenDay: { utilization: 0.3, resetsAt: WEEK }, scopedWeekly: [{ name: 'Made Up', utilization: 0.1, resetsAt: WEEK }], overage: { status: 'rejected', isUsingOverage: false } });
 let worlds = 0;
 /** one folder with one account's reading, as the hub wrote it, and the folder's reader over it */
 function world({ first = true, folder = true, share = null, by = F, more = {} } = {}) {
@@ -56,7 +61,7 @@ function world({ first = true, folder = true, share = null, by = F, more = {} } 
   fs.mkdirSync(folder ? dir : path.dirname(dir), { recursive: true }); if (share) mount = { at: path.dirname(dir), ...share };
   const w = { dir, file, lines };
   w.write = (o, more = {}) => quiet(() => { const obj = { ...(W.baseOf(dir, KEY) || {}), ...o }; delete obj.limits; return W.writeCacheObject({ cacheDir: dir, key: KEY, obj, source: 'on-demand', backend: 'claude', ...more }); });   // as each producer: it spreads its base, and the typed limits are built anew from its figures
-  if (first) w.write({ fetchedAt: Date.now() - 90e3, orgUuid: 'org-made-up', fiveHour: { utilization: 0.2, resetsAt: FIVE }, sevenDay: { utilization: 0.3, resetsAt: WEEK }, scopedWeekly: [{ name: 'Made Up', utilization: 0.1, resetsAt: WEEK }], overage: { status: 'rejected', isUsingOverage: false } });
+  if (first) w.write(FIRST());
   w.text = () => fs.readFileSync(file, 'utf8'); w.onDisk = () => JSON.parse(w.text());
   w.reader = by.forDir(dir, { log: (l) => lines.push(l), ...more });
   w.pass = async () => { await w.reader.refresh(); for (let i = 0; i < 4; i++) await new Promise((r) => setImmediate(r)); };
@@ -135,6 +140,66 @@ async function takenBack() {
   try { const r = await takenBack(); ok(r.back === 10 && r.after === 100, '② RED: with the hub\'s removals forgotten the wall is back', { ...r, w: undefined }); } finally { OW.wordsAfter = words; OW.enter = sf; }
 }
 
+// ── ②ᵐ THE MONEY'S OWN DOOR ──
+const CAP = require(path.join(REPO, 'src/rate-limit-capture.js')), GUARD = require(path.join(REPO, 'src/server/spend-guard.js')), O_SRC = fs.readFileSync(path.join(REPO, 'src/usage-other-writer.js'), 'utf8');
+/** a limit report of the vendor, as a chat's program hands it on; `week`: it states the week's figure */
+const report1 = (inUseNow, { week: w7 = null } = {}) => CAP.parseRateLimitEvent({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed', rateLimitType: 'seven_day', resetsAt: WEEK, overageStatus: 'allowed', isUsingOverage: inUseNow, ...(w7 != null ? { utilization: w7, unifiedWindows: { seven_day: { utilization: w7, resetsAt: WEEK } } } : {}) } });
+const heard = (hub, w, ev, more = {}) => quiet(() => hub.captureRateLimitEvent({ cacheDir: w.dir, key: KEY, identityIds: [KEY], ev, ...more }));
+let guards = 0;
+/** may a turn that nobody typed go on this account? asked of the REAL spend guard, which reads the account's file through the reading's own door */
+const mayGo = (w, door = W) => { const dataDir = path.join(ROOT, `guard${++guards}`); fs.mkdirSync(dataDir); const g = quiet(() => GUARD.create({ dataDir, serverSetting: () => undefined, identityOf: () => ({ key: KEY, name: 'Made Up' }), readCacheFor: () => door.readReading(w.file, KEY), getUserTodos: () => null, log: () => { } })); const v = quiet(() => g.authorize({ reason: 'auto-resume', session: { id: KEY } })); return v.ok ? 'goes' : v.why; };
+const swapped = async (changed, fn) => { const was = { ...OW }; Object.assign(OW, changed); try { return await fn(); } finally { Object.assign(OW, was); } };
+{
+  /** the hub hears «paid overage in use»; a status line that had read the file before lays its text over it */
+  const late = async () => { const w = world({ first: false }); w.write({ ...FIRST(), overage: undefined }); heard(CAP, w, report1(false)); await w.pass(); await run(); const free = mayGo(w), t = toolOver(w.text(), five(44)); heard(CAP, w, report1(true)); await run(); const told = mayGo(w); real.writeFileSync(w.file, t); const at = mayGo(w); await w.pass(); return { free, told, at, after: mayGo(w) }; };
+  const s = await late(); ok(J(s) === J({ free: 'goes', told: 'overage-in-use', at: 'overage-in-use', after: 'overage-in-use' }), '②ᵐ a turn nobody typed is refused while paid overage is in use, also in the moment after a late status line took that word from the file', s);
+  const r = await swapped({ enter: () => ({ whole: true }) }, late); ok(r.told === 'overage-in-use' && r.at === 'goes' && r.after === 'goes', '②ᵐ RED (its text taken whole): the turn goes, on paid overage', r);
+}
+
+// ── ②ʰ A SECOND HUB ON THE SAME FOLDER ──
+/** another hub's process: its own copies of what knows and keeps the readings, over the same files. A module that asks for another one only as it works
+ *  (rate-limit-capture.js for the write path) is handed the copies too, for the time of the call: else the report would be this hub's own */
+function anotherHub() {
+  const files = ['usage-cache-write', 'usage-cache-folder', 'usage-other-writer', 'rate-limit-capture', 'run-reads'].map((n) => require.resolve(path.join(REPO, `src/${n}.js`))), own = files.map((f) => require.cache[f]);
+  const stand = (set) => files.forEach((f, i) => { if (set[i]) require.cache[f] = set[i]; else delete require.cache[f]; });
+  stand([]); let made, its; try { made = files.map((f) => require(f)); its = files.map((f) => require.cache[f]); } finally { stand(own); }
+  const [write, folder, , cap] = made, as = (fn) => (...a) => { stand(its); try { return fn(...a); } finally { stand(own); } };
+  return { write, folder, cap: { captureRateLimitEvent: as(cap.captureRateLimitEvent) } };
+}
+{
+  const theirs = (w, hub) => { const r = hub.folder.forDir(w.dir, { log: () => { } }); return { held: () => JSON.parse(r.kept(`${KEY}.json`).text), pass: async () => { await r.refresh(); for (let i = 0; i < 4; i++) await new Promise((z) => setImmediate(z)); } }; }, uses = (o) => !!(o && o.overage && o.overage.inUse);
+  /** this hub holds «not in use»; the other one's chat hears «in use» · `last`: who wrote the file before, and whether the report states a week */
+  const scene = async (last) => {
+    const w = world({ first: false }); w.write({ ...FIRST(), overage: undefined }); heard(CAP, w, report1(false, { week: 0.31 }), { producer: 'ev:conv-here', now: Date.now() - 30e3 }); if (last === 'status line') real.writeFileSync(w.file, toolOver(w.text(), five(41))); await w.pass(); await run();
+    const hub = anotherHub(), b = theirs(w, hub); await b.pass(); const same0 = J(b.held()) === J(w.held()) && !uses(w.held());
+    heard(hub.cap, w, report1(true, last === 'status line' ? {} : { week: 0.32 }), { producer: 'ev:conv-there' }); await run();
+    const look = uses(W.readReading(w.file, KEY)), turn = mayGo(w); await w.pass(); const here = uses(w.held()), file = uses(w.onDisk()), t = w.text();
+    await b.pass(); await w.pass(); await b.pass(); await w.pass();
+    return { same0, look, turn, here, file, there: uses(b.held()), quiet: w.text() === t };
+  };
+  const good = J({ same0: true, look: true, turn: 'overage-in-use', here: true, file: true, there: true, quiet: true });
+  const a = await scene('hub'), s = await scene('status line');
+  ok(J(a) === good, '②ʰ the other hub\'s chat heard «paid overage in use»: this hub knows it at its next look, no unattended turn goes, the file keeps it, and further passes of both write nothing', a);
+  ok(J(s) === good, '②ʰ …also on a file that a status line wrote last, whose name the report leaves on it', s);
+  const old = M.load('src/usage-other-writer.js', anchored(anchored(O_SRC, '(Object.keys(rows).length > 0 && !same(rows, ITS_ROWS(held)))', '!same(text.fiveHourAbsentWitnesses, held.fiveHourAbsentWitnesses)', 'any-witness'), '  const at = pos(isObj(text.overage) && text.overage.asOf);\n', '  const at = 0;\n', 'no-newer-overage'), 'second-hub-unknown');
+  const ra = await swapped({ enter: old.enter }, () => scene('hub')), rs = await swapped({ enter: old.enter }, () => scene('status line'));
+  ok([ra, rs].every((x) => x.same0 && !x.look && x.turn === 'goes' && !x.here && !x.file), '②ʰ RED (its report taken for the status line\'s): an unattended turn goes on paid overage, and the vendor\'s word is written over', { ra, rs });
+}
+
+// ── ②ᶜ THE CLOCK RAN FAST WHEN THE HUB WROTE, AND WAS SET RIGHT ──
+{
+  const scene = async (had, says) => {
+    const w = world({ first: false }), ahead = Date.now() + 50 * 60e3; w.write({ ...FIRST(), fetchedAt: ahead, fiveHour: { utilization: had / 100, resetsAt: FIVE } }, had === 100 ? { refused: ['plan:5h'], stated: ['plan:5h'] } : {}); await w.pass(); await run();
+    const before = lane(w.held(), 'plan:5h'); real.writeFileSync(w.file, toolOver(w.text(), five(says))); await run(); const look = lane(W.readReading(w.file, KEY), 'plan:5h'); await w.pass(); const one = [lane(w.held(), 'plan:5h'), lane(w.onDisk(), 'plan:5h')]; await w.pass();
+    return { before, look, one, two: [lane(w.held(), 'plan:5h'), lane(w.onDisk(), 'plan:5h')], word: inUse(w.held()) };
+  };
+  const room = await scene(100, 3), full = await scene(40, 100);
+  ok(J(room) === J({ before: 100, look: 3, one: [3, 3], two: [3, 3], word: false }), '②ᶜ held full by a stamp 50 minutes ahead, the terminal says 3 %: the account has room, at once and after two passes', room);
+  ok(J(full) === J({ before: 40, look: 100, one: [100, 100], two: [100, 100], word: false }), '②ᶜ held at 40 %, the terminal says full: it is full', full);
+  const old = M.load('src/usage-other-writer.js', anchored(O_SRC, '(pos(v) > now ? 0 : pos(v))', 'pos(v)', 'ahead-counts'), 'ahead-counts');
+  const r = await swapped({ enter: old.enter }, () => scene(40, 100)); ok(r.look === 40 && J(r.two) === J([40, 40]), '②ᶜ RED (a stamp ahead of the clock counts): the spent account reads 40 %, and the terminal\'s figure is written over', r);
+}
+
 // ── ③ A DISK THAT REFUSES ──
 {
   const w = world(); await w.pass(); await run(); const was = w.text(); refusing(w, 'EROFS');
@@ -165,6 +230,19 @@ async function takenBack() {
   const lone = path.join(ROOT, 'nobody-holds'); fs.mkdirSync(lone, { recursive: true }); disk.at = lone; disk.refuse = 'EROFS';
   const no = quiet(() => W.writeCacheObject({ cacheDir: lone, key: KEY, obj: { fetchedAt: Date.now(), sevenDay: { utilization: 0.1, resetsAt: WEEK } }, backend: 'claude' })); heals();
   ok(no.ok === false && no.writeFailed === true && no.code === 'EROFS', '③ RED: where nobody holds the folder\'s texts (a machine\'s agent) the write has failed, as ever', no);
+}
+
+// …and one that is refused for good holds no other
+{
+  const N = 'sub-bbbb2222', scene = async (by) => {
+    const w = world({ by }); await w.pass(); await run(); refusing(w, 'EROFS');
+    w.write({ fetchedAt: Date.now(), sevenDay: { utilization: 0.4, resetsAt: WEEK } }); await run(); quiet(() => W.writeCacheObject({ cacheDir: w.dir, key: N, obj: { fetchedAt: Date.now(), sevenDay: { utilization: 0.6, resetsAt: WEEK } }, source: 'on-demand', backend: 'claude' })); await run();
+    disk.at = w.file;   // the first in line is refused for good, the other no more
+    const there = []; for (let i = 0; i < 2; i++) { await w.pass(); there.push(fs.existsSync(path.join(w.dir, `${N}.json`))); }
+    heals(); return there;
+  };
+  const s = await scene(F); ok(J(s) === J([false, true]), '③ two texts wait and the first one\'s file is refused for good: the other lands at the second pass', s);
+  const red = await scene(M.load('src/usage-cache-folder.js', anchored(anchored(fs.readFileSync(path.join(REPO, 'src/usage-cache-folder.js'), 'utf8'), 'if (o) { owing.delete(n); owing.set(n, o); } return; }', 'return; }', 'keeps-its-place'), 'owing.delete(n); owing.set(n, { text, disk:', 'owing.set(n, { text, disk:', 'keeps-its-place-2'), 'keeps-its-place')); ok(J(red) === J([false, false]), '③ RED (it keeps its place in the line): the other waits behind it', red);
 }
 
 // ── ④ WHAT GOES, AND WHAT DOES NOT ──
@@ -272,11 +350,15 @@ async function takenBack() {
   ok(s.whole === false && J(s.missing) === J(['spend']) && s.obj.spend.made === 1 && s.obj.sevenDay.utilization === 0.6 && s.obj.fetchedAt === now, '⑦ a field the tool does not state is the hub\'s, whatever the text carries', s);
   const old = say({ fetchedAt: t0 - 5e6, sevenDay: { utilization: 0.1, resetsAt: WEEK, measuredAt: t0 - 5e6 } });
   ok(old.whole === false && old.took.length === 0 && OW.same(old.obj, held), '⑦ an older text of the tool\'s changes nothing of what is held', old);
-  const hand = { ...held, spend: { made: 5 }, sevenDay: { utilization: 0.1, resetsAt: WEEK, measuredAt: t0 - 5e6 } }, its = [{ sevenDay: { utilization: 0.1, resetsAt: WEEK, asOf: t0 + 1 } }, { fiveHourAbsentWitnesses: { one: { at: now } } }];
-  ok(OW.enter(held, hand, { now }).whole === true && its.every((o) => OW.enter(held, { ...hand, ...o }, { now }).whole === false) && OW.enter(held, hand, { now, waits: true }).whole === false, '⑦ another hand\'s text is believed whole; one the tool left is known by the window it dates itself, or by its bookkeeping; where the hub\'s own text still waits for the disk each is judged');
+  const hand = { ...held, spend: { made: 5 }, sevenDay: { utilization: 0.1, resetsAt: WEEK, measuredAt: t0 - 5e6 } }, its = [{ sevenDay: { utilization: 0.1, resetsAt: WEEK, asOf: t0 + 1 } }, { fiveHourAbsentWitnesses: { 'sl:one': { at: now } } }, { heldFiveHour: { u: 0.1, at: now, by: 'statusline' } }];
+  ok(OW.enter(held, hand, { now }).whole === true && its.every((o) => OW.enter(held, { ...hand, ...o }, { now }).whole === false) && OW.enter(held, hand, { now, waits: true }).whole === false && OW.enter(held, { ...hand, fiveHourAbsentWitnesses: { 'ev:one': { at: now } } }, { now }).whole === true, '⑦ another hand\'s text is believed whole; one the tool left is known by the window it dates itself, or by its bookkeeping; a hub\'s own witness row is no sign of it; where the hub\'s own text still waits for the disk each is judged');
   const ahead = say({ spend: null, sevenDay: { utilization: 0.9, resetsAt: WEEK, asOf: now + 9e5 } }); ok(ahead.whole === false && ahead.obj.sevenDay.utilization === 0.5, '⑦ a stamp ahead of the clock is no word', ahead);
   const behind = say({ spend: { made: 3 }, fetchedAt: t0 - 1000, sevenDay: { utilization: 0.7, resetsAt: WEEK, asOf: t0 + 1000 } });
   ok(behind.obj.fetchedAt === t0 + 1 && behind.obj.source === 'on-demand', '⑦ a window that moved in a text with an older time moves the held time by one ms, its producer stays', behind.obj);
+  const over = (at, inUseNow) => ({ overage: { status: 'allowed', inUse: inUseNow, asOf: at } }), paid = { ...held, ...over(t0, false) }, later = OW.enter(paid, { ...paid, spend: { made: 9 }, source: 'passive', ...over(t0 + 5, true) }, { now });
+  ok(later.obj.overage.inUse === true && later.obj.spend.made === 1 && later.obj.fetchedAt === t0 && OW.enter(paid, { ...paid, source: 'passive', ...over(t0 - 5, true) }, { now }).obj.overage.inUse === false && OW.enter(paid, { ...paid, source: 'passive', ...over(now + 9e5, true) }, { now }).obj.overage.inUse === false, '⑦ paid overage stated later than the held one enters, alone; an older one does not, nor one ahead of the clock', later);
+  const words = OW.wordsAfter(null, paid, held, now), back = (at) => { const text = { ...paid, source: 'passive', ...over(at, true) }, r = OW.enter(held, text, { now, words }); return r.whole ? text : r.obj; };
+  ok(!back(t0).overage && back(t0 + 5).overage.inUse === true, '⑦ …taken away with a reading that was not the account\'s, it does not return; stated anew, it does', { words: [...words] });
   // a file nobody had read, of a harness whose figures carry no time of their own (Codex), and «no five-hour limit» against a figure
   const win = (kind, p, at) => ({ kind, minutes: kind === '5h' ? 300 : 10080, usedPct: p, resetsAt: kind === '5h' ? FIVE : WEEK, measuredAt: at }), cx = (at, w5, w7, caps = []) => ({ fetchedAt: at, source: 'codex-live', ...(w5 != null ? { fiveHour: { usedPercent: w5, resetsAt: FIVE } } : {}), ...(w7 != null ? { sevenDay: { usedPercent: w7, resetsAt: WEEK } } : {}), limits: [{ limitId: 'codex', scope: 'plan', windows: [...(w5 != null ? [win('5h', w5, at)] : []), ...(w7 != null ? [win('7d', w7, at)] : [])], flags: {}, source: 'codex-live', fetchedAt: at }, ...caps] });
   const cap = { limitId: 'made-up-cap', name: 'Made Up', scope: 'model', windows: [win('5h', 100, t0)], flags: {}, source: 'codex-live', fetchedAt: t0 }, laid = OW.onBase(cx(t0, 10, 40, [cap]), cx(now, 30, null)), of = (id) => laid.limits.find((l) => l.limitId === id), pct = (l) => J(((l && l.windows) || []).map((x) => [x.kind, x.usedPct]).sort());

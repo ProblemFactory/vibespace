@@ -214,7 +214,7 @@ function unfoldWeeklyLanes({ dataDir, id = 'weekly-lanes-unfold', now = Date.now
     // freshness stamp or the window it replaces (see THE CLOCK above)
     const at = Math.max(Math.floor(hit.mtime), (Number(c.w7.measuredAt) || 0) + 1, (Number(c.obj.fetchedAt) || 0) + 1);
     const r = captureRateLimitEvent({ cacheDir, key, identityIds: [key], ev: weeklyOnly(hit.ev), now: at, familyOf: familyOfScopedBucket });
-    if (!r.ok) { say(key, 'refused', `write refused: ${r.error || 'unknown'}`, { plan7d: c.w7.usedPct, sid: hit.sid }); continue; }
+    if (!r.ok || r.unsaved) { say(key, 'refused', `write refused: ${r.error || r.unsaved || 'unknown'}`, { plan7d: c.w7.usedPct, sid: hit.sid }); continue; }
     const after = usageWrite.readCacheObject(cacheDir, key);
     const cap = (after && Array.isArray(after.scopedWeekly)) ? after.scopedWeekly.map((s) => `${s.name} ${Math.round((s.utilization || 0) * 100)}%`).join(', ') : '';
     const lane = r.modelCapLane;
