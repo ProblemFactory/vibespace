@@ -459,6 +459,7 @@ export function installSessionLifecycle(App, ctx = {}) {
             backendSessionId: itsConv, sessionKey: `${backend}:${itsConv}`,
             hostId: left.hostId || undefined, cwd: left.cwd || '', name: sessionName || '',   // the machine is the hub's word where this window named none
           };
+          this.layoutManager?.bornAnew?.(winInfo);   // a refused resume's first recipe stands only now, as a new conversation's does below
           this.wm.setTitle(winInfo.id, `${sessionName || itsConv.slice(0, 8)} — ${left.cwd || ''}`);
           this.layoutManager?.scheduleAutoSave?.();
         };

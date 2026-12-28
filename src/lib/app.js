@@ -3130,7 +3130,7 @@ class App {
   // goToWindow: tab-chain resolve, stage-aware, cross-desktop switch, flash.
   // The window itself is shown through wm.revealWindow (inc-muiq348r-jwb5: a
   // group's HOST is switched to as well — this used to resolve only a guest).
-  goToWinId(winId, { since } = {}) {   // B-c87d: `since` = when the person's go-to began, for a caller that lands after an await
+  goToWinId(winId, { since, press = true } = {}) {   // B-c87d: `since` = when the person's go-to began, for a caller that lands after an await; `press`: false where nobody pressed (an agent's window shown on a phone): the reveal leaves it nobody's
     const win = this.wm.windows.get(winId);
     if (!win) return;
     // the FRAME that carries it (a tab group's host) — the desktop, the flash
@@ -3138,7 +3138,7 @@ class App {
 
     const dm = this.desktopManager;
     const doFlash = () => {
-      this.wm.revealWindow(win.id);   // the window held, its id read when the switch lands (r2355)
+      this.wm.revealWindow(win.id, { press });   // the window held, its id read when the switch lands (r2355)
       targetWin.element.classList.add('window-find-flash');
       setTimeout(() => targetWin.element.classList.remove('window-find-flash'), 3000);
     };

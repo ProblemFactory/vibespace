@@ -3509,13 +3509,13 @@ export function autoOpenOnPhone(app, prev, digest) {
     const existing = [...app.wm.windows.values()].find((w) => w.type === 'browser-live' && w._browserLive && w._browserLive.state().sessionId === l.sessionId);
     if (existing) {
       try { if (!existing._browserLive.state().connected) existing._browserLive.reconnect(); } catch { /* window going */ }
-      app.goToWinId?.(existing.id);
+      app.goToWinId?.(existing.id, { press: false });   // the agent's act shows it, nobody's press: it stays nobody's window (主开发 r18941)
       toast(); opened.push(existing.id); continue;
     }
     const syncId = 'win-blive-' + l.sessionId;
     if (app.wm.windows.has(syncId)) continue;
     const w = byAgent(app, openBrowserLive, app, { sessionId: l.sessionId, profileId: l.ephemeral ? EPHEMERAL_REF : l.profileId, syncId, intoChain: { hostId: host.id, split: true, side: 'right' } });
-    if (w) { app.goToWinId?.(w.id); toast(); opened.push(w.id); }
+    if (w) { app.goToWinId?.(w.id, { press: false }); toast(); opened.push(w.id); }
   }
   return opened;
 }

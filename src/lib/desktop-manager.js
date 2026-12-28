@@ -333,9 +333,9 @@ export class DesktopManager {
   purgeClosedWindow(winId) {
     if (!winId) return;
     if (this._reopens?.delete(String(winId))) return; // A RESUME RE-OPENS ITS ROW (lane phone-resume-keeps-layout): the row stays in every record — the new window takes its id
-    this._heardIds?.delete(String(winId)); // an agent browser's view opens under the same id again: that is a birth anew
     const lm = this.app.layoutManager;
     const byUser = !(lm?._applying || lm?._booting); // a close the apply / the boot itself made is not this page's change to send; one the user made in the cooldown after an apply is (verify r3 ③)
+    if (byUser) this._heardIds?.delete(String(winId)); // opened again under the same id (an agent browser's view): a birth anew. One that a record closed stays known: a second slow opener that makes it once more made no window of this page's
     for (const [desk, st] of this._savedStates) {
       if (!(st?.windows?.length && windowIds(st).includes(String(winId)))) continue;
       this._setRecord(desk, mergeDesktopRecord({ record: st, remove: [winId] }));
@@ -472,7 +472,7 @@ export class DesktopManager {
   }
 
   /** THE WINDOWS THE HUB KNOWS OF (主开发 r18848): every id that a record heard FROM it ever named (the boot's, another page's as it lands, a re-read's, a refusal's), and what a save of this page
-   *  listed once the hub has read it; never what merely left. A window that is not among them is this page's own, not told yet (layout.js _unsentBirth). An id leaves with the window's close here */
+   *  listed once the hub has read it; never what merely left. A window that is not among them is this page's own, not told yet (layout.js _unsentBirth). An id leaves with a person's close of the window here */
   noteHeard(state) { for (const id of windowIds(state)) (this._heardIds || (this._heardIds = new Set())).add(String(id)); }
   heard(id) { return !!this._heardIds?.has(String(id)); }
   /** The hub answered the save of `desktopId` sent at `sentAt`: read, it knows what this and every earlier one listed; refused, it kept its own */

@@ -10,6 +10,8 @@ import { legacyIdFor } from './agent-meta.js';
 import { wordlessTitleOf } from '../record-clear.js'; // PURE: the title a layout RECORD keeps for a window drawn from a record's words (lane-redact verify r7)
 import { chainSyncKey, ratioDiffers, heldRatio, releaseRatio, withoutMembers, restoreVerdict } from './chain-layout.js'; // agent browser P7 (§4.6): the sync key carries the layout; the ratio applies in place (unless a local divider drag holds it — v2 verify r1 ①)
 import { writerClass, deferKey, deferKeysOf, releaseNext, noteApplied, recordStamp, behindStamp, noteStamp } from './layout-model.js'; // B-4767: the deferred records — one slot per desktop AND writer class, released in arrival order (PURE)
+import { personDialogOf } from './form-yield.js';
+import { pressedNow } from './late-focus.js'; // 主开发 r18941: a window that a person's own press makes is never handed back
 import { conversationOf, hostOf, sessionOf, liveSessionOf } from './desktop-record.js'; // PURE (lane layout-stopped-window): the conversation a session entry names — a placeholder's door
 import { noteStoppedRows, stoppedWhyFor, stoppedReasonFor, stoppedByPoolFor } from './stopped-why.js'; // lane dead-socket-keeps-chat-meta: a kept stopped session says why — the tile, the resume-all offer
 import { resumePaced, unknownRowOf } from './resume-pacer.js'; // lane resume-all-paced (L1): a bulk resume never floods the hub — one create in flight
@@ -24,6 +26,7 @@ const membersOf = (c) => ((c && Array.isArray(c.tabs)) ? c.tabs : []).map(String
 const CLOSE_HOLD_MS = 60000;
 // THE UNSAVED ACT's hold (verify r4 ①): a move / drag / resize witness (`_movedAt` / `_boundsAt`) holds against a record only this
 // long after the act (§6b guard 2's expiry: an idle page holds nothing over the server) — the close hold's and the divider's bound
+const ARRIVAL_MS = 120000; // how long a slow opener of another page's window is waited for (_awaitArrival)
 const ACT_HOLD_MS = 60000;
 // THE ACK (verify r5 ⑤): a save CARRIES an act only once the server says it READ it (`layout-sync-ack {desktopId, sentAt}`),
 // never at the send — a socket that looks open but the server never reads (a restart under it, a wifi drop the browser
@@ -377,15 +380,16 @@ class LayoutManager {
   }
 
   /** THE STALE RELEASE's count (verify r4 ④): the acts this page held on its stale base that are past their hold — a
-   *  move / drag / resize / group witness no save the server read has carried older than ACT_HOLD_MS, a held close older
+   *  move / drag / resize / group witness no save the server read has carried, or the birth of a window it never heard of, older than ACT_HOLD_MS, a held close older
    *  than CLOSE_HOLD_MS. Asked before the re-read's records apply. What it counts it RETIRES (verify r5 ④): an expired
    *  witness holds nothing, but left on the window it was counted — and toasted — again at the NEXT stale release. */
   _expiredHeldActs() {
     const now = Date.now();
     let n = 0;
     for (const [, w] of this.app.wm.windows) {
-      const t = Math.max(w._movedAt || 0, w._boundsAt || 0, w._chainAt || 0);
-      if (!(t > this._carriedAt(w._desktopId) && now - t > ACT_HOLD_MS)) continue;
+      const t = Math.max(w._movedAt || 0, w._boundsAt || 0, w._chainAt || 0), born = this._birthOf(w), untold = born > 0 && now - born > ACT_HOLD_MS;
+      if (untold) w._bornAt = 0; // a window opened here that the hub never heard of: the next record of another page takes it
+      if (!(t > this._carriedAt(w._desktopId) && now - t > ACT_HOLD_MS)) { if (untold) n++; continue; }
       n++; w._movedAt = 0; w._boundsAt = 0; w._chainAt = 0; // counted once: said, then gone
     }
     for (const [id, h] of this._heldCloses || []) if (now - h.at > CLOSE_HOLD_MS) { n++; this._heldCloses.delete(id); }
@@ -627,6 +631,7 @@ class LayoutManager {
         // Close windows that exist locally but not remotely
         // Only close windows belonging to the active desktop (other desktops' windows are hidden)
         const activeDesk = this.app.desktopManager?.activeDesktopId;
+        for (const [id, e] of this._arriving || []) if (e.desk === (activeDesk || null) && !remoteIds.has(id)) this._arriving.delete(id); // its row is gone: nobody waits for that opener any more
         for (const [id] of this.app.wm.windows) {
           if (!remoteIds.has(id)) {
             const win = this.app.wm.windows.get(id);
@@ -1196,7 +1201,7 @@ class LayoutManager {
   /** A window APPEARED (WindowManager.createWindow, a restore's re-key): every pending chain naming it reconciles —
    *  after the opener's own synchronous setup (a microtask, not a timer). */
   onWindowCreated(win) {
-    const came = win && this._arriving?.get(String(win.id)); if (came) { this._arriving.delete(String(win.id)); came(win); }   // another page's window whose opener was slow (_createRemoteWindow)
+    const came = win && this._arriving?.get(String(win.id)); if (came) { this._arriving.delete(String(win.id)); came.then(win); }   // another page's window whose opener was slow (_createRemoteWindow)
     if (!win || !(this._pendingChains || []).some((e) => e.tc.tabs.includes(win.id))) return;
     queueMicrotask(() => this._settlePendingChains());
   }
@@ -1312,7 +1317,13 @@ class LayoutManager {
       // an async opener (FileViewer.open) has not created the window yet — a chain naming it waits (_queueChain)
       if (!this.app.wm.windows.has(winId)) {
         (this._replaying ||= new Set()).add(winId); setTimeout(() => this._replaying?.delete(winId), 10000);
-        if (this.app.isMobile) (this._arriving ||= new Map()).set(String(winId), (win) => { came = win; shown = wm.windows.get(wm.activeWindowId) || null; act = lastPersonAct()?.at; setTimeout(handBack, 0); });
+        if (this.app.isMobile) this._awaitArrival(String(winId), (win) => {
+          // …but where a person's own press makes it (the yes to its opener's question, «Large file, continue?») it is that person's: nothing is handed back
+          const last = lastPersonAct(); if (pressedNow(this.app) || (last && last.at !== act && personDialogOf(last.target))) return;
+          // two of them in one turn: the second one finds the first in front, and what stood there before is what both go back to
+          const st = this._standing ||= { win: wm.windows.get(wm.activeWindowId) || null, n: 0 }; st.n++;
+          came = win; shown = st.win; act = last?.at; setTimeout(() => { handBack(); if (!--st.n && this._standing === st) this._standing = null; }, 0);
+        });
       } else if (shown) { came = this.app.wm.windows.get(winId); setTimeout(handBack, 0); }
       // Apply position after creation (may be async)
       setTimeout(() => {
@@ -1326,6 +1337,9 @@ class LayoutManager {
       }, 500);
     } catch {}
   }
+
+  /** `then(win)` once the slow opener of the window `id` has made it: until a record drops its row, or for ARRIVAL_MS. A window made under that id later is another act's */
+  _awaitArrival(id, then) { const e = { then, desk: this.app.desktopManager?.activeDesktopId || null }; (this._arriving ||= new Map()).set(id, e); setTimeout(() => { if (this._arriving.get(id) === e) this._arriving.delete(id); }, ARRIVAL_MS); }
 
   /** UNBUILT IS NOT DROPPED (lane layout-stopped-window, the owner 2026-10-30 «我的个人桌面丢了很多窗口»): a SESSION window this
    *  page cannot build — its conversation stopped with no transcript here, or the entry names none — is a PLACEHOLDER tile
