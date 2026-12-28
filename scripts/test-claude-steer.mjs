@@ -615,7 +615,7 @@ await guard('§8 (B-fcd6) once this CLI has named a frame, a follow-up init with
   ok(S(judge(blindWindow, [TASK], { records: [{ type: 'user', uuid: 'u-b' }] })) === '["m-b"]', 'RED CONTROL a wrapper blind to the window\'s records lands a rider the CLI wrote it still held');
   // THE WIRING: every init line feeds the witness; the Stop window's follow-up branch asks noteFollowUpNames(msg) — the ONE
   // writer of namesSaid (dropHeldForStop only carries the flag over into a second Stop's window)
-  const branch = cut('      if (stopping && stopping.held > 0) {', '      } else if (cliOwesTurn) {', 'the follow-up branch');
+  const branch = cut('      else if (stopping && stopping.held > 0) {', '      } else if (cliOwesTurn) {', 'the follow-up branch');
   ok(gateOf(/\n\s+noteFollowUpNames\(msg\);/.test(branch)) && (w.match(/noteFollowUpNames\(msg\);/g) || []).length === 1 && (w.match(/stopping\.namesSaid = true/g) || []).length === 1
     && (w.match(/namesSaid = /g) || []).length === 1 && (w.match(/if \(msg\.type === 'system' && msg\.subtype === 'init'\) noteInitNames\(msg\);/g) || []).length === 1
     && gateOf(w.includes("    if (stopping && (msg.type === 'user' || msg.type === 'attachment')) noteWindowRecord(msg);")) && verdictOf(/function startChild\(\) \{\n  reconnectTimer = null;\n  if \(!OFFSET_MODE\) initNamesSeen = false;/.test(w)),
@@ -733,7 +733,7 @@ await guard('§8b', async () => {
   // THE RED COPIES: each call where 2.369.420 had it, in a copy — the drop and its records' write before the forward ('handed'); the
   // drop's own log line inside the drop; the kept files' unlink inside the drop; the Stop's receipt before the drop
   const cwSrc = read('data/bin/chat-wrapper.js');
-  const FIRST = "          handedAfterStop = true;\n          try { dropHeldForStop(); } finally { handedAfterStop = false; }\n          sendChild(line);\n";
+  const FIRST = "          handedAfterStop = true;\n          try { dropHeldForStop(); } finally { handedAfterStop = false; }\n          if (!holdEarlyStop(line)) stopGoes(line);   // B-2f5a\n";
   const LOGL = "  owedOnStop(() => log(dropWords));", KEPTL = "  owedOnStop(() => KC.dropFiles(KEPT_DIR, unnamedNow(names)));", RCPT = "if (receipt) writeReceipt(ack, stop);";
   ok(verdictOf([FIRST, LOGL, KEPTL, RCPT].every((a) => cwSrc.split(a).length === 2)), '§8b ANCHORS: the Stop\'s branch, the drop\'s owed log line, the owed unlink, the owed receipt — each spelled once (a missing anchor builds no control: RED by name)');
   const copyOf = (tag, src) => {
@@ -1192,10 +1192,10 @@ await guard('§8d', async () => {
   ok(SLICE.split(BLIND).length === 2 && S(judge(anchored(SLICE, BLIND, '', 'a window deaf to the CLI\'s words'), [SQ(['u-b'])]).landed) === '["m-b"]', '§8d RED CONTROL a window deaf to the CLI\'s words lands the rider the CLI said it still held');
   // ── THE WIRING ──
   const fnBody = (header) => { const i = src.indexOf(header); const j = i < 0 ? -1 : src.indexOf('\n}\n', i); return i < 0 || j < 0 ? '' : src.slice(i, j); };
-  const chainOk = (() => { const a = src.indexOf('      if (stopping && stopping.held > 0) {'), b = src.indexOf(BRANCH), c = src.indexOf('      } else if (cliOwesTurn) {', b); return a >= 0 && b > a && c > b; })();
+  const chainOk = (() => { const a = src.indexOf('      else if (stopping && stopping.held > 0) {'), b = src.indexOf(BRANCH), c = src.indexOf('      } else if (cliOwesTurn) {', b); return a >= 0 && b > a && c > b; })();
   // the hold is set in the interrupt's own tick, right after its write (r5172's three lines unchanged: the drop, then the interrupt) —
   // nothing the CLI says is read before it
-  const STOP_ROAD = "          try { dropHeldForStop(); } finally { handedAfterStop = false; }\n          sendChild(line);\n          noteStopBy(stopBy);";
+  const STOP_ROAD = "          try { dropHeldForStop(); } finally { handedAfterStop = false; }\n          if (!holdEarlyStop(line)) stopGoes(line);   // B-2f5a\n          noteStopBy(stopBy);";
   ok(gateOf(chainOk) && gateOf(/holdTurn\(msg\);/.test(src.slice(src.indexOf(BRANCH), src.indexOf('      } else if (cliOwesTurn) {', src.indexOf(BRANCH)))))
     && !/setTimeout|setImmediate|await |\.then\(/.test(fnBody('function holdTurn(msg) {')) && gateOf(/sendChild\(JSON\.stringify\(\{ type: 'control_request', request_id: `vs-stop-hold-/.test(fnBody('function holdTurn(msg) {')))
     && src.split(STOP_ROAD).length === 2 && verdictOf(/if \(!stopHold\) stopHold = \{ at: Date\.now\(\), stop \};/.test(fnBody('function noteStopBy(by) {'))),

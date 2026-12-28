@@ -620,6 +620,7 @@ console.log('\n§9d the directory sweep (B-60d2)');
       'vs-bk-00000000': 'the socket name\'s length sample under the agent browser\'s socket root (src/browser-attach.js SOCKET_TAIL_BYTES)',
       'vs-bp-00000000': 'the same sample\'s namespace name (src/browser-attach.js)',
       'vs-stop-follow-': 'an interrupt\'s request id (data/bin/chat-wrapper.js), not a path',
+      'vs-stop-again-': 'an interrupt\'s request id (data/bin/chat-wrapper.js, B-2f5a: a Stop that came too early, given once more), not a path',
       'vs-stop-hold-': 'an interrupt\'s request id (data/bin/chat-wrapper.js, B-fcd6: the held Stop handed on), not a path — the twin of the entry above',
       'vs-jump-': 'a jump\'s interrupt request id (data/bin/chat-wrapper.js, B-60a0 U3: a peer\'s «now»), not a path',
       'vs-jump-flags-': 'the request id of the settings frame a jump\'s restart hands the new CLI (data/bin/chat-wrapper.js, B-60a0 U3), not a path',

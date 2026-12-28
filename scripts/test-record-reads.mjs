@@ -102,7 +102,7 @@ const CLAUDE = [
   { name: 'the program restarted for a jump', before: midTurn, line: (c) => C.rec(c, { type: 'jump_restart' }) },
   { name: 'a frame was handed to the running turn', before: midTurn, line: (c) => C.rec(c, { type: 'input_handover', msg_ids: [], state: 'taken' }) },
   { name: 'the machine\'s line stands again', before: midTurn, line: (c) => C.rec(c, { type: '_remote_state', state: 'connected', attempts: 0 }) },
-  ...['control_cancel_request', 'tool_progress', 'stream_event', 'summary', 'queued_input', 'queue_op_result', 'queue_dropped', 'queue_settle', 'frame_stamp', 'rewind_out', 'jump_result', 'tombstone', '_stdin_ack', '_stdin_nack', '_remote_exit', '_fence'].map((t) => plain(t)),
+  ...['control_cancel_request', 'tool_progress', 'stream_event', 'summary', 'queued_input', 'queue_op_result', 'queue_dropped', 'queue_settle', 'frame_stamp', 'rewind_out', 'jump_result', 'prompt_cut', 'tombstone', '_stdin_ack', '_stdin_nack', '_remote_exit', '_fence'].map((t) => plain(t)),
 ];
 const WALLS = [
   { name: 'the five-hour limit is met', before: midTurn, line: (c) => C.limits(c, 'rejected') },

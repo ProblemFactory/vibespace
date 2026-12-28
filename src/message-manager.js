@@ -3701,7 +3701,7 @@ const KNOWN_IGNORED_RECORD_TYPES = new Set([
   '_fence',   // B-cd4b: a wrapper's answer to a restoring hub's fence (src/said-journal.js) — the catch-up's mark, never content
   '_stdin_ack', '_stdin_nack', '_remote_state',   // _stdin_nack: a torn stdin line's receipt (lane human-cli r2) — its warning is a system/informational record
   'conversation_reset',   // row B-8c35: a chat's /clear, or a plan accepted with a fresh start: which conversation the window runs from here on (claude-stream-json reads it); what it cleared stays in the window's view
-  'peer_result', 'jump_result', 'jump_restart',   // B-60a0 U3: the chat wrapper's jump answers — money and the CLI's identity (claude-stream-json reads them), never a conversation row
+  'peer_result', 'jump_result', 'jump_restart', 'prompt_cut',   // B-60a0 U3: the chat wrapper's jump answers — money and the CLI's identity (claude-stream-json reads them), never a conversation row
   // transcript bookkeeping (JSONL-only rows the CLI writes beside the conversation)
   'custom-title', 'agent-name', 'permission-mode', 'mode', 'atis-latch', // (pr-link is ROUTED since 2026-09-21 — the same fact as system/code_change_published; last-prompt since B-437e: a rewound:true row is the CLI's rewind anchor)
   'file-history-snapshot', 'file-history-delta', 'cost-state', 'summary', 'progress',

@@ -29,7 +29,7 @@ const RED = {
   gives: red('gives-up', ['  awaitStopWord(false); goalBounds(false);   // r18712\n', '  if (asking()) askLost(asking().line);\n']),
   clock: red('clock', ['  awaitStopWord(false); goalBounds(false);   // r18712\n', '']),
   box: red('box', [" && !isAsk(o); };", '; };']),
-  hands: red('hands', ['&& !stopping && !jumpRestart && !asking()) { handOver(', '&& !stopping && !jumpRestart) { handOver(']),
+  hands: red('hands', ['&& !stopping && !jumpRestart && !jumpFirst()) { handOver(', '&& !stopping && !jumpRestart) { handOver(']),
   late: red('late', ["  if (msg.type === 'control_response' && act.ended) { act.there.id = ''; return; }\n", '']),
   refused: red('refused', [SRC.split('\n').find((l) => l.startsWith("  if (msg.type === 'control_response' && msg.response.subtype !== 'success') { jumpBack(")) + '\n', '']),
   open: red('open', [SRC.split('\n').find((l) => l.startsWith('    if (act.there.feed === feed && !act.there.cut')) + '\n', '']),

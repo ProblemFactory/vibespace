@@ -130,6 +130,8 @@ is always said — a bare `--jump` is refused, nothing sent:
 | `kill` | ends its CLI process, whatever it is doing — the last resort — then your message runs first |
 
 - An agent with no turn running gets your message at once, as the wake it is (the level was not needed).
+- A turn that is only beginning is let say its first word before `now` or `kill` stops it, ten seconds at most (stopped earlier,
+  the message that opened it would be lost); after that your message takes the ordinary way.
 - WHAT IS SERVED: to a target running a turn, a level is served only where that target's RUNNING wrapper serves it:
   - an Antigravity agent serves `gap`, `now` and `kill`: each STOPS its running turn and runs your message first as a new
     turn — `gap` at the close of a step (a tool step, a text block, a sub-agent of the turn), at once where nothing is

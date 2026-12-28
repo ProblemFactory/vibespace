@@ -29,6 +29,7 @@ const { vibespaceNoticeText, withoutNoticeHead } = require('../notification-send
 const { addressableId } = require('../claude-lock-capture.js');
 const { endFacts } = require('./turn-facts.js');   // PURE (row B-5418): what is known of a turn as its end is heard
 const { jumpHead, jumpLostText } = require('../jump-kill.js');   // B-60a0 U3: the agent's line a chat wrapper writes before a jump's words — the sent record names both spellings
+const queuedWakes = require('./queued-wakes.js');
 const { linkDownWord, isStarting } = require('./input-road.js');   // r18753: a jump to a machine whose link is down is refused by name
 const { overOf, namesJob } = require('./stash-handover.js');   // B-6b6b: a clear on what is kept of a frame that waits
 const belt = require('../agent-output-belt.js'); // lane agent-output-sinks: the sink belt — a stashed message a recipient / the disk sees never carries a credential in the clear
@@ -2882,6 +2883,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     for (const e of shown) delete e.inflight;
     if (r && r.ok) {
       lastPostAt.set(cid, clock.now());
+      { const one = shown.length === 1 ? wordsOf(shown[0]) : { kind: 'notification', fromName: FROM_NAME }; noteInboxPost(cid, { text: frame.text, kind: one.kind, fromName: one.fromName || null }); }
       machineTurnFor(cid);
       if (charged && noteSpend) { try { noteSpend({ reason: charged.reason, session: localSessionFor(cid), identity: charged.identity, hold: charged.hold }); } catch (err) { log('[deliver] spend accounting failed:', err.message); } }
       for (const e of shown) { if (e.charged && e.charged !== charged) releaseHoldOf(e); e.charged = null; e.retries = e.attempts.length; removeRetry(e); }
@@ -3378,7 +3380,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   // THE QUEUED WAKE (lane queued-is-not-woke, law 1): a frame written to a wrapper whose conversation is IN A TURN waits in
   // that wrapper's queue — it is not «woke», not «read», not charged until a turn carries it (src/server/queued-wakes.js)
   // reservationState: the guard's word before any marked copy; stashHas: a handed-back frame's words still wait (round 4)
-  const queued = require('./queued-wakes.js').create({ dataDir, noteSpend, releaseSpend, reservationState, waitingReservations, waitingOverCap, pull: (cid, item, holder) => pullQueued(cid, item, holder), stashHas: (cid, ref) => filedUnder(cid).some((e) => e && e.ref === ref), takeStash: (cid, ref) => takeStashed(cid, ref), log, writer });
+  const queued = queuedWakes.create({ dataDir, noteSpend, releaseSpend, reservationState, waitingReservations, waitingOverCap, pull: (cid, item, holder) => pullQueued(cid, item, holder), stashHas: (cid, ref) => filedUnder(cid).some((e) => e && e.ref === ref), takeStash: (cid, ref) => takeStashed(cid, ref), log, writer });
   /** B-0ec4: THE WORDS OF A FRAME THAT CAME BACK, OUT OF THE STASH FOR GOOD — its sender took it back. Neither «drained» (that is «read»: the
    *  frame's entry would be carried) nor «evicted» is said: the entry's own end is (queued-wakes settleTaken). → 'taken' | 'maybe' (taken,
    *  but it had gone out once and nobody confirmed it) | 'claimed' (an answer or a hand-over holds it right now: on its way) | 'none' | 'held' (the stash's file could not be read: nothing is known) */
@@ -3564,6 +3566,19 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     if (notice && restoreFrame(cid, w.frame || w.text, { kind: w.kind, fromName: w.fromName || null, maybe: w.maybe === true, over: w.over || null, held: held ? w.held : null })) return;   // B-6b6b: a hand-over's frame is its original entries, here too, each held where a cap holds it
     const again = notice && w.maybe === true ? { kind: 'not-reachable', maybeDelivered: true, unanswered: true } : null;   // …and a notice says by its mark that it may be a repeat, as one does that its wrapper gave back
     stashFor(cid, { source: 'agent', kind: notice ? 'notification' : 'peer', fromName: w.fromName || null, text: again ? w.frame : w.text, ref: w.ref, ...(again || held ? { held: again || w.held } : {}) }); };   // B-0a33 (2): `held` = taken back for a lowered cap
+  /** WHAT WENT INTO A PROGRAM'S OWN INBOX AND MAY OPEN A TURN YET (row B-2f5a, 主开发 r18778 (f)). Taken there it is «read» for its sender. But a prompt that a Stop reaches in the hook on it is read by nobody, and is in no
+   *  record: its wrapper says so (`prompt_cut`), and cannot say whose words it was. The hub posted them: the oldest that no turn has begun behind yet, in the order the program takes them. They wait for the next turn as
+   *  what may be a repeat, for that they are the ones is this hub's reading. Each turn that begins is taken for the oldest one's, and that one is kept until it is over; at most INBOX_KEPT a conversation */
+  const inboxPosts = new Map(), INBOX_KEPT = 20;
+  function noteInboxPost(cid, m) { inboxPosts.set(cid, (inboxPosts.get(cid) || []).concat({ ...m, begun: false }).slice(-INBOX_KEPT)); if (inboxPosts.size > 500) inboxPosts.delete(inboxPosts.keys().next().value); }
+  function inboxTurn(cid, ended) { const l = inboxPosts.get(cid); if (!l) return; if (!ended) { const e = l.find((x) => !x.begun); if (e) e.begun = true; return; } const left = l.filter((e) => !e.begun); if (left.length) inboxPosts.set(cid, left); else inboxPosts.delete(cid); }
+  function notePromptCut(cid, n = 1) {
+    const l = inboxPosts.get(cid) || [], lost = l.filter((e) => !e.begun).slice(0, Math.max(1, n));
+    if (lost.length) inboxPosts.set(cid, l.filter((e) => !lost.includes(e)));
+    for (const e of lost) heldBackStash(cid)(null, { text: queuedWakes.REPEAT_HEAD + e.text, frame: e.text, kind: e.kind, fromName: e.fromName, maybe: true });
+    log(`[deliver] ${cid}: a Stop came before the prompt of a turn was checked: ${lost.length ? `${lost.length} message(s) that went into its inbox wait for the next turn` : 'nothing of this hub\'s waited in its inbox'}`);
+    return lost.length;
+  }
   /** WHO HOLDS IT: the wrapper process of the conversation's live session (its own sidecar's pid); null = no process;
    *  undefined = it cannot be told (nothing is judged). A frame the old process held is never «carried» by another. */
   function holderOf(cid) {
@@ -3912,7 +3927,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
           undo1 = armTurn();
           const busy = busyOf(cid);
           const r = await peerMsg.postToPeer(peer, text);
-          if (r.ok) { spent(); cardOk(); return { ok: true, lane: 'message', kind, peerName: peer.name || null, ...(busy === true ? { intoTurn: true } : {}) }; }   // intoTurn (lane queued-is-not-woke): the CLI takes it INTO its running turn — charged as master (ruled)
+          if (r.ok) { noteInboxPost(cid, { text, kind, fromName: opts.fromName || null }); spent(); cardOk(); return { ok: true, lane: 'message', kind, peerName: peer.name || null, ...(busy === true ? { intoTurn: true } : {}) }; }   // intoTurn (lane queued-is-not-woke): the CLI takes it INTO its running turn — charged as master (ruled)
           undo1();
           const where = `phase ${r.phase || '?'}, ${Number(r.elapsedMs) || 0} ms${Number(r.late) > 0 ? `, our loop was ${Number(r.late)} ms late` : ''}, target mid-turn: ${busy === null ? 'unknown' : busy ? 'yes' : 'no'}`;
           // THE RETRY PARK (see the header): a TRANSIENT miss while the pid still lives is parked for the caller
@@ -4217,10 +4232,10 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     settleRpcDelivery,   // the wrapper's own peer_message_result settles a predicted-free steer
     // lane queued-is-not-woke (law 1): the wrapper's queue and turn edges, and a queued frame handed back — read off its records
     // fresh: the wrapper's own dated listing (round 4) — the only queue listing that can prove a frame did not run
-    noteQueueItems: (cid, items, opts = {}) => { checkHolder(cid); queued.noteQueue(cid, items, holderOf(cid) || undefined, { fresh: !!(opts && opts.fresh), read: !!(opts && opts.read), keeps: !!(opts && opts.keeps), home: homeOf((opts && opts.session) || localSessionFor(cid)), stash: heldBackStash(cid) }); }, noteTurnStarted: (cid) => { checkHolder(cid); queued.noteTurnStarted(cid); if (tornAt != null && !tornActed.has(cid)) { tornActed.add(cid); stashChanged(cid); } /* (d), row B-5e94: this conversation's next turn, also where nothing waits for it and so nothing is drained */ clearEndedAnswer(cid); for (const fn of turnStartListeners) { try { fn(cid); } catch (e) { log('[deliver] a turn-start listener threw:', e.message); } } },
+    noteQueueItems: (cid, items, opts = {}) => { checkHolder(cid); queued.noteQueue(cid, items, holderOf(cid) || undefined, { fresh: !!(opts && opts.fresh), read: !!(opts && opts.read), keeps: !!(opts && opts.keeps), home: homeOf((opts && opts.session) || localSessionFor(cid)), stash: heldBackStash(cid) }); }, notePromptCut, noteTurnStarted: (cid) => { checkHolder(cid); inboxTurn(cid, false); queued.noteTurnStarted(cid); if (tornAt != null && !tornActed.has(cid)) { tornActed.add(cid); stashChanged(cid); } /* (d), row B-5e94: this conversation's next turn, also where nothing waits for it and so nothing is drained */ clearEndedAnswer(cid); for (const fn of turnStartListeners) { try { fn(cid); } catch (e) { log('[deliver] a turn-start listener threw:', e.message); } } },
     keepsLifts: (fn) => { liftKeeper = fn; }, waitsForLift: (sid) => { try { return !!(sid && liftKeeper && liftKeeper(sid)); } catch { return false; } },   // round 893: does this entry of the stash still wait for one? (its keeper's memory: nothing behind a restart)
     onLiftOwed: (fn) => { liftOwedListeners.add(fn); return () => liftOwedListeners.delete(fn); },   // B-54e3 c3a: a stored entry whose delivery was refused only for now → (cid, { why, places, sid })
-    onTurnStarted: (fn) => { turnStartListeners.add(fn); return () => turnStartListeners.delete(fn); }, onProcessGone: (fn) => { processGoneListeners.add(fn); return () => processGoneListeners.delete(fn); }, noteConversationEnded: (cid, why) => { lateStarts.delete(cid); return queued.dropConversation(cid, why); }, onQueuedDropped: (fn) => queued.onDropped(fn), noteTurnEnded: (cid) => queued.noteTurnEnded(cid),
+    onTurnStarted: (fn) => { turnStartListeners.add(fn); return () => turnStartListeners.delete(fn); }, onProcessGone: (fn) => { processGoneListeners.add(fn); return () => processGoneListeners.delete(fn); }, noteConversationEnded: (cid, why) => { lateStarts.delete(cid); return queued.dropConversation(cid, why); }, onQueuedDropped: (fn) => queued.onDropped(fn), noteTurnEnded: (cid) => { inboxTurn(cid, true); return queued.noteTurnEnded(cid); },
     noteHandedBack: (cid, text, reason, maybe, first) => queued.noteHandedBack(cid, text, reason, heldBackStash(cid), maybe, first) || noticeCame(cid, text, maybe), onCarried: (fn) => queued.onCarried(fn), onHandedBack: (fn) => queued.onHandedBack(fn),
     // B-0ec4: a frame its sender takes back (queued-wakes takeBack), what the wrapper answered to a queue edit, and the parked wakes of a message taken back
     takeQueued: (cid, mark, how) => { checkHolder(cid); return queued.takeBack(cid, mark, how); }, onQueuedTaken: (fn) => queued.onTaken(fn), queuedTakenLanded: (id) => queued.takenLanded(id), noteQueueOp: (cid, r) => queued.noteQueueOp(cid, r), withdrawOwed,

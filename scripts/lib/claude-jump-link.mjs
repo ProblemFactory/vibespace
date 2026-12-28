@@ -1,5 +1,5 @@
 // THE CLAUDE JUMP OVER A LINK, ITS LEGS' ONE PLACE (row B-60a0, 主开发 r18712 / r18753, lane bl-paired-term): what scripts/test-claude-jump-there.mjs (the stop) and scripts/test-claude-jump-fate.mjs (the message)
-// share. THE REAL WRAPPER (data/bin/chat-wrapper.js; its pauses made short) over a STAND-IN LINK, as scripts/test-wrapper-link-doubt.mjs has it: a program that hands on or swallows what it is given, and passes on
+// share, and scripts/test-claude-stop-early.mjs with them (`here`: the program on this machine). THE REAL WRAPPER (data/bin/chat-wrapper.js; its pauses made short) over a STAND-IN LINK, as scripts/test-wrapper-link-doubt.mjs has it: a program that hands on or swallows what it is given, and passes on
 // the output that the leg writes for the program behind it. No agent program is started. Not a suite (no tier row). A wrapper is ended by its own handle; a link ends with its input.
 // A scene waits for what happened, never for a time; what must not come is given a moment (HOLD). One that does not form is one red line by that name (`judge`).
 import fs from 'node:fs';
@@ -46,10 +46,10 @@ export const stage = (tag) => {
   const LINK_FILE = path.join(T, 'link.cjs'); fs.writeFileSync(LINK_FILE, LINK);
   let seq = 0;
   /** one conversation over such links → its scene's facts · `given`: what the program was given, by kind, in its order · `told`: the receiver's lines · `back`: what the hub is told of the message · `listed`: how often it stands in the last list */
-  const scene = async (wrapper, run, { word = AGENT, names = true, bound = 60000 } = {}) => {
+  const scene = async (wrapper, run, { word = AGENT, names = true, bound = 60000, here = false } = {}) => {   // `here`: the program runs on this machine, with no link between
     const d = path.join(T, 's' + ++seq), f = {}; fs.mkdirSync(d); const at = (n) => path.join(d, n), text = (n) => { try { return fs.readFileSync(at(n), 'utf8'); } catch { return ''; } };
     fs.writeFileSync(at('err'), ''); fs.writeFileSync(at('out'), [state('running'), init(...(names ? [U('z0')] : [])), RESULT, state('idle')].map((x) => J(x) + '\n').join(''));
-    const w = spawn(process.execPath, [wrapper, at('s.buf'), at('s.json'), process.execPath, LINK_FILE, '__VS_OFFSET__'], { env: { ...CLEAN, VIBESPACE_REMOTE_SID: 'jt-' + seq, LD_DIR: d, LD_WORD: word, CLAUDE_WEBUI_JUMP_STOP_MS: String(bound) }, stdio: ['pipe', 'pipe', 'pipe'] });
+    const w = spawn(process.execPath, [wrapper, at('s.buf'), at('s.json'), process.execPath, LINK_FILE, here ? '0' : '__VS_OFFSET__'], { env: { ...CLEAN, ...(here ? {} : { VIBESPACE_REMOTE_SID: 'jt-' + seq }), LD_DIR: d, LD_WORD: here ? '' : word, CLAUDE_WEBUI_JUMP_STOP_MS: String(bound) }, stdio: ['pipe', 'pipe', 'pipe'] });
     kids.add(w); const recs = [], ended = new Promise((r) => w.on('close', r)); let part = '', marks = 0;
     w.stdout.on('data', (x) => { part += x; for (let i; (i = part.indexOf('\n')) >= 0; part = part.slice(i + 1)) { try { recs.push(JSON.parse(part.slice(0, i))); } catch { } } }); w.stderr.on('data', () => { }); w.stdin.on('error', () => { });
     const lines = (file) => text(file).split('\n').slice(0, -1).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
@@ -63,7 +63,7 @@ export const stage = (tag) => {
       rows: () => (recs.findLast((r) => r.type === 'queue_changed') || { items: [] }).items.filter((x) => x.kind === 'peer'), listed: () => S.rows().length, caps: () => { try { return JSON.parse(text('s.json')).caps.jumpLevels || null; } catch { return null; } },
       told: () => recs.filter((r) => r.type === 'jump_notice').map((r) => r.jump.lost || (r.jump.unsure ? 'unsure' : 'runs')), back: () => recs.filter((r) => r.type === 'peer_result' && r.ok === false).map((r) => (r.maybe ? 'maybe' : r.mode || 'back') + (r.text === WORDS ? '' : ' (other words)')),
     };
-    f.up = await until(() => recs.some((r) => r.state === 'idle')) && await until(() => S.journal().includes('attached sid=')); if (names && word === AGENT) f.served = await until(() => J(S.caps()) === '["now"]');
+    f.up = await until(() => recs.some((r) => r.state === 'idle')) && (here || await until(() => S.journal().includes('attached sid='))); if (names && !here && word === AGENT) f.served = await until(() => J(S.caps()) === '["now"]');
     Object.assign(f, await run(S));
     if (w.exitCode === null) { S.raw({ type: 'control_request', request_id: 'probe', request: { subtype: 'mcp_status' } }); f.probe = await S.has('in', 'probe'); }   // whatever it was to give before this one has been given
     const out = { f, given: S.kinds('in').filter((k) => k !== 'probe').join(' '), told: S.told().join(), back: S.back().join(), listed: S.listed(), box: recs.filter((r) => r.type === 'queue_dropped').flatMap((r) => (r.items || []).map((x) => x.msgId)).join(), recs, note: S.note, tail: S.journal().split('\n').filter((l) => /jump|input |link|exited/.test(l)).slice(-7).map((l) => l.slice(25, 210)) };

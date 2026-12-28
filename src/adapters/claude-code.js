@@ -582,6 +582,9 @@ class ClaudeCodeAdapter extends BackendAdapter {
         const metaPath = path.join(this.config.buffersDir, sessionId + '.json');
         const meta = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
         if (!meta.streaming) return; // Interrupt worked — no need for SIGINT
+        // row B-2f5a: the wrapper holds a Stop until the CLI has taken the message up (written before, it stops nothing): the two seconds begin when it goes
+        const left = meta.stopWaits === true ? 2000 : 2000 - (Date.now() - (Number(meta.stopWentAt) || 0));
+        if (left > 0) { session._interruptTimer = setTimeout(fallback, left); return; }
       } catch {}
       // Still streaming after 2s → force SIGINT. The exit it may cause was ASKED for (B-f698: never respawned as unexpected)
       session._exitAsked = { by: 'interrupt', at: Date.now() };

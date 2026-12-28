@@ -352,6 +352,18 @@ const CS = require(path.join(REPO, 'src/cost-segments.js'));
   ok(SP.kindFor({ conv: G2, at: Date.now(), text: '/goal clear' }) === null, 'RED CONTROL (no sent row for the clearing, in a copy): the clearing is nobody\'s by record — a rebuild draws it as typed');
 }
 
+// ── I: what went into the program's own inbox ──
+console.log('I — B-2f5a (f): another agent\'s message, posted into the program\'s own inbox, whose turn a Stop reached in the hook on its prompt: read by nobody, so it waits for the next turn');
+{
+  const QH = require(path.join(REPO, 'src/server/queued-wakes.js')).REPEAT_HEAD, says = (L, rec) => NJ({ claudeSessionId: B }, 'w', rec, L.deliver, { refreshPids: () => { } }), CUT = { type: 'prompt_cut', n: 1 }, BEGINS = { type: 'system', subtype: 'init' }, ENDS = { type: 'result', subtype: 'success' };
+  const posted = async (o, ...words) => { const L = ladder(o); L.s._isStreaming = false; for (const w of words) await L.deliver.deliverToConversation(B, w, { kind: 'peer', fromName: FROM }); return L; }, waits = (L) => L.deliver.drainStash(B).map((e) => e.text);
+  const one = await posted({}, 'the one'); says(one, CUT); says(one, BEGINS); says(one, ENDS); const w1 = waits(one);
+  const two = await posted({}, 'the first', 'the second'); says(two, BEGINS); says(two, ENDS); says(two, CUT); const w2 = waits(two);
+  const read = await posted({}, 'read'); says(read, BEGINS); says(read, ENDS); says(read, CUT); const w3 = waits(read);
+  const D2 = M.load(LADDER, editAnchor(LSRC, "          if (r.ok) { noteInboxPost(cid, { text, kind, fromName: opts.fromName || null }); spent();", '          if (r.ok) { spent();', LADDER), 'post-not-kept'), lost = await posted({ DELIVER: D2 }, 'the one'); says(lost, CUT); const w0 = waits(lost);
+  ok(one.posts.length === 1 && w1.length === 1 && w1[0].startsWith(QH) && w1[0].endsWith('the one') && w2.length === 1 && w2[0].endsWith('the second') && w3.length === 0 && lost.posts.length === 1 && w0.length === 0, 'its words wait for the next turn, marked as what may be a repeat; of two the one whose turn has not begun; one that was read is not given again · RED (what was posted is not kept): they are nowhere', { w1, w2, w3, w0 });
+}
+
 // ── N: the pool ENGINE reads the reader's mark ──
 console.log('N — r13983 N3 / r13987: a walled turn a jump stopped keeps its wall, the pool moves on, no continue is armed; the next walled turn arms as the release');
 {

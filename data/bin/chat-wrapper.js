@@ -1176,6 +1176,81 @@ function neverReached(o, via) {
   settleCopies([mid]);
   return { id: '', msgId: mid, ts: Date.now(), text: frameText(o), attachments: frameAttachments(o) };
 }
+/** a turn is to begin with a line of ours, and has not said its first word */
+const unbegun = () => awaitingStart && openers.some((x) => x !== BEGUN && x.line && !x.gone);
+/** THE PROGRAM NEVER READ THEM (row B-2f5a, above): what the cut turn was opened with, `names`: the stamps its own word gives (none: a program that writes no names, a command: all of `lines`). A person's words go back into
+ *  the box, their pictures with them out of the message's own card (src/server/draft-pictures.js), the bubble marked as one that had begun when the Stop cut it off; so does a message that this Stop counted among what
+ *  the program holds. Another agent's goes back to the hub (jumpBack), a goal's clearing gives the goal its place again; a line of VibeSpace's own that carries nobody's words ends here */
+function neverChecked(names, lines, entry) {
+  const mine = (u) => !names.length || !u || names.includes(u), rows = [], given = new Set(), known = new Set();
+  const wordsOf = (id) => lineOf((copies.get(id) || {}).line || '') || lineOf((HR.get(id) || {}).copy || '');   // (both are lines: a message as it stands in the history, and in its record)
+  const back = (o) => {
+    const id = o.webui_msg_id, r = HR.get(id); if (given.has(id)) return; given.add(id);
+    if (r && rankOf(r) < RANK.undelivered) r.state = 'handed';   // a record that is open under any mark («Not confirmed» too) ends here (endTakenBack)
+    rows.push({ ...neverReached(o, 'stop'), started: true });
+  };
+  for (const line of lines) {
+    const o = lineOf(line); if (!o || !mine(o.uuid)) continue;
+    known.add(o.uuid);
+    const e = entry && entry.line === line ? entry : heldJumpOf(line);
+    if (isPersons(o)) back(o);
+    else if (e && e.jump) { if (e === jumpAwait) jumpAwait = null; jumpBack(e, 'a Stop dropped it before it ran', 'stop'); }
+    else if (e && e.goalWas) restoreGoal(e);
+    else log(`a line of VibeSpace's own (${o.webui_origin || 'no origin'}) was stopped before its prompt was checked: it carries nobody's words`);
+  }
+  for (const id of new Set([...(stopping ? (stopping.kept || []).concat(stopping.riding || []) : []), ...handed.map((h) => h.msgId)])) {   // …handed over before the Stop: the program had begun their turn
+    if (!id || !names.includes(uuidOf(id))) continue;
+    known.add(uuidOf(id)); if (given.has(id)) continue;
+    const o = wordsOf(id); if (o) back({ ...o, webui_msg_id: id });
+  }
+  for (const u of names.filter((x) => !known.has(x))) {   // …one that went on a link that died, and that nothing waits for any longer (sayDoubts): its record has the words
+    const r = [...HR.values()].find((x) => x.cliUuid === u && x.copy), o = r && wordsOf(r.msgId); if (o) { known.add(u); back({ ...o, webui_msg_id: r.msgId }); }
+  }
+  if (!known.size) record('prompt_cut', { n: Math.max(1, names.length) });   // it came by the program's own inbox: the hub, which posted it, gives it back (src/server/conversation-deliver.js notePromptCut)
+  if (!rows.length) return;
+  record('queue_dropped', droppedRecordFor(rows, { dropId: `${process.pid}-${++dropSeq}`, turnId: null }));
+  log(`stopped before its prompt was checked: ${rows.map((r) => r.msgId).join(', ')} never read, back in the input box`);
+}
+/** A STOP BEFORE THE PROGRAM HAS TAKEN THE MESSAGE UP (row B-2f5a, recorded): it would be answered and stop nothing. So it waits for that word (`started`, a hook that begins, the first word), a matter of
+ *  milliseconds. EARLY_STOP_MS for a program that says none of them, counted from the first thing it says; EARLY_SILENT_MS where it says nothing at all: one that is only starting reads neither line yet. The hub's second
+ *  step, two seconds behind a Stop that was heard, ends the program: it waits meanwhile (`meta.stopWaits`, src/adapters/claude-code.js postInterrupt).
+ *  OVER A LINK it goes at once: its place behind the message is what says, once a link has died, what goes again and what comes back into the box (goAgain, staysThere), and the hub has no second step there. Where the
+ *  program swallows it, its answer says so, and it goes once more at the word, as here (noteBegins: `again`) */
+const EARLY_STOP_MS = 500, EARLY_SILENT_MS = 10000;
+function holdEarlyStop(line, again = false) {
+  if (begins || !unbegun() || (OFFSET_MODE && !again)) return false;
+  const prior = earlyStop;
+  if (prior) { clearTimeout(prior.bound); if (prior.id) record('control_response', { response: { subtype: 'success', request_id: prior.id }, webui_note: 'folded into the one interrupt that waits for the turn to begin' }); }
+  earlyStop = { line, id: (lineOf(line) || {}).request_id || null, bound: null, heard: !!(prior && prior.heard) };
+  meta.stopWaits = true; scheduleMeta();
+  earlyClock();
+  log('a Stop before the CLI has taken the message up: it waits for that word (written now it would stop nothing)');
+  return true;
+}
+function earlyClock() {
+  if (!earlyStop) return;
+  clearTimeout(earlyStop.bound);
+  earlyStop.bound = setTimeout(() => earlyGoes('no word that the turn has begun'), earlyStop.heard ? EARLY_STOP_MS : EARLY_SILENT_MS);
+  if (earlyStop.bound.unref) earlyStop.bound.unref();
+}
+function dropEarly() { clearTimeout(earlyStop.bound); earlyStop = null; delete meta.stopWaits; meta.stopWentAt = Date.now(); scheduleMeta(); }
+function earlyGoes(why) {
+  if (!earlyStop) return;
+  const { line } = earlyStop; dropEarly();
+  stopGoes(line);
+  log(`the Stop goes now (${why})`);
+}
+/** an interrupt goes to the program: until its turn says its first word or its end, a hook that is cancelled was cancelled by it */
+function stopGoes(line) { stopOut = true; return sendChild(line); }
+/** what the program says while a turn is to begin: has it taken the message up? */
+function noteBegins(msg) {
+  if (!awaitingStart) return;
+  if (msg.type === 'command_lifecycle' && msg.state === 'started') { begins = true; earlyGoes('the CLI has taken the message up'); return; }
+  // an interrupt that came too early all the same: answered, and the message still listed. It stopped nothing: once more, at the word
+  const r = msg.type === 'control_response' && msg.response && msg.response.response, still = r && Array.isArray(r.still_queued) ? r.still_queued : [];
+  if (stopOut && !begins && stopping && still.some((u) => openers.some((x) => (lineOf(x.line) || {}).uuid === u))) { stopOut = false; holdEarlyStop(JSON.stringify({ type: 'control_request', request_id: `vs-stop-again-${process.pid}-${++handSeq}`, request: { subtype: 'interrupt' } }), true); }
+  if (earlyStop && !earlyStop.heard && msg.type !== 'control_response') { earlyStop.heard = true; earlyClock(); }
+}
 /** STOP, WHILE THE LINK TO ITS MACHINE IS DOWN (row B-a134): the person's messages that wait for it (inputQueue, and what an attach that ended without
  *  a word had been given: neverStood) go back into the box with the held ones, each at the place where it was typed; an Allow, and a line of VibeSpace's
  *  own that nobody pressed, are taken off, as in goAgain (主开发 r18329, r18359): it would begin a billed turn only to be stopped. Everything else that waits stays,
@@ -1408,6 +1483,16 @@ function sayFence(id) {
 // a word (no running, no result), and a gate it opened would never close.
 let turnBusy = false;
 let awaitingStart = false;
+/** A MESSAGE THAT OPENS A TURN IS NOT READ BEFORE ITS PROMPT WAS CHECKED (row B-2f5a, 主开发 r18778). Recorded on 2.1.335 and 2.1.358 (scripts/fixtures/claude-cli/2.1.358-prompt-interrupt.json): the program says that it
+ *  took it (`command_lifecycle` queued, started), runs the hooks on a prompt, and only then writes the turn's first word (its init). An interrupt read while such a hook runs cancels it (`hook_response` cancelled); the
+ *  init still comes AND NAMES THE MESSAGE, the turn's result says `prompt_check: …`, and the message is in no record and in no later request: LOST. So neither «started» nor the init that names it proves that it was
+ *  read. The proof against it: a hook cancelled while an interrupt of ours was out (one that runs into its own time limit is cancelled too, and its turn goes on), or the result's own word. What was lost goes
+ *  back (neverChecked): a person's words into the box, as at a Stop, another agent's to that one's road.
+ *    `stopOut`: an interrupt went out, and the turn it is for has not said its first word or its end since · `hookCut`: …and a hook on its prompt was cancelled · `opening`: what the turn that has just begun was opened
+ *    with ({ lines, entry }), kept until the model speaks or the turn ends, for the result's word · `openEntry`: the queue's row that opens it, if one does · `begins`: the program has said that it took the message up
+ *  AN INTERRUPT READ BEFORE «started» STOPS NOTHING: it is answered with success, the message listed as still queued, and the turn runs to its end. So a Stop pressed that early waits for the word (holdEarlyStop). */
+let stopOut = false, hookCut = false, opening = null, openEntry = null, begins = false, earlyStop = null;
+const PROMPT_CHECK = /^prompt_check:/;
 let cliState = null;     // the CLI's last session_state_changed word ('running' | 'requires_action' | 'idle'), null = none yet
 const opensTurn = (o) => !!(o && o.type === 'user' && o.message && (typeof o.message.content === 'string' || Array.isArray(o.message.content)));
 const promptQueue = [];  // [{id, ts, line (the WHOLE stdin frame — images included), msgId, origin, text, preview, attachments, buffered}]
@@ -1618,7 +1703,7 @@ function proveState() {
  *  buffer here — at the moment it really reaches the CLI, so a frame Stop dropped never reads as a sent one. */
 function forwardUser(line, o, buffered) {
   if (opensTurn(o)) noteOpener(line);   // r14967 C1: this frame opened the turn — a refusal of it takes the opening back
-  if (opensTurn(o)) { turnBusy = true; awaitingStart = true; }
+  if (opensTurn(o)) { if (!awaitingStart) begins = hookCut = stopOut = false; turnBusy = true; awaitingStart = true; }
   if (opensTurn(o) && /^\s*\/add-dir\b/.test(frameText(o))) relayed.addDirs++;   // B-60a0 U3 (r13950 (2)): a folder added here is not carried to a new process — its notice says so
   if (stopHold && personSpoke(o)) endStopHold("the person's message reached the CLI");
   const mid = o && typeof o.webui_msg_id === 'string' ? o.webui_msg_id : '';
@@ -1868,7 +1953,7 @@ function holdSecondStop(line) {
 function deliverHeldInterrupt(why) {
   if (!stopping || !stopping.heldInterrupt) return false;
   const line = stopping.heldInterrupt; stopping.heldInterrupt = null;
-  sendChild(line);
+  stopGoes(line);
   log(`the second Stop held in the window delivered (${why})`);
   return true;
 }
@@ -1994,8 +2079,8 @@ function holdFrame(line, o, buffered) {
   const n = ++typedNo, copy = copies.get(msgId);
   if (copy) copy.n = n;
   const stamped = isPersonFrame(o) && typeof o.uuid === 'string' ? o.uuid : null; // the stamp the block above put on it (B-437e)
-  if (stamped && o.webui_steer === true && !origin && !isCommandFrame(o) && stateProven && !stopping && !jumpRestart && !asking()) sayStamp(msgId, stamped); // said as the next line hands it over
-  if (o.webui_steer === true && !origin && !isCommandFrame(o) && stateProven && !stopping && !jumpRestart && !asking()) { handOver(line, { buffered, msgId, via: 'enter' }); return; }   // r13973 J3: never into a CLI a kill ended
+  if (stamped && o.webui_steer === true && !origin && !isCommandFrame(o) && stateProven && !stopping && !jumpRestart && !jumpFirst()) sayStamp(msgId, stamped); // said as the next line hands it over
+  if (o.webui_steer === true && !origin && !isCommandFrame(o) && stateProven && !stopping && !jumpRestart && !jumpFirst()) { handOver(line, { buffered, msgId, via: 'enter' }); return; }   // r13973 J3: never into a CLI a kill ended
   promptQueue.push({ id: `q${++queueSeq}-${process.pid}`, ts: Date.now(), line, msgId, origin, text: frameText(o), preview: framePreview(o), attachments: frameAttachments(o), buffered, n });
   publishQueue();
   record('queued_input', { msg_id: msgId, turn_id: null });
@@ -2015,6 +2100,7 @@ function drainPromptQueue() {
   if (next.jump) { clearTimeout(metaTimer); persistMeta(); }   // r18753: and on disk before it goes, or a list from there would still call it «not sent»
   let o = null; try { o = JSON.parse(next.line); } catch {}
   writingJump = next.jump ? next : null;   // r14967 C2: a refusal of the jump's frame finds its entry
+  openEntry = next.jump || next.goalWas ? next : null;   // B-2f5a
   let took = false;
   try { took = forwardUser(next.line, o, next.buffered); } finally { writingJump = null; }
   if (!took) { log(`a held frame refused at its drain (${promptQueue.length} still held) — said by its kind; the next one drains now`); drainPromptQueue(); return; }   // r14967 C1: no turn opened — none waits behind it
@@ -2199,6 +2285,8 @@ function takeJumpFrame(msg) {
   if (level === 'kill' && !convId) { back('its conversation has no id yet (its CLI has not said its first word) — a new process could not resume it'); return; }
   if (level === 'kill' && !RCWD({ startArgs: args, announced: cliCwd, launch: process.cwd() })) { back('its conversation runs in a git worktree whose folder its CLI has not named yet — a new process could not start where it lives'); return; }   // r13973 J1
   if (level === 'kill' && !RA(args, convId, relayed.now, asks)) { back('its permission mode changed since its start and the jump carried no ask rules for the new one — a new process could not start as the person set it'); return; }   // r13987 road (a), its second fence
+  // B-2f5a (主开发 r18778 (a)): THE TURN HAS NOT SAID ITS FIRST WORD. Stopped now, the message it is opened with is lost. So the jump waits for that word, at the queue's head, JUMP_STOP_BOUND_MS at most (behind the refusals: those are known now)
+  if (unbegun()) { placeJump(entry, true); jumpAct = { entry, at: Date.now(), ended: false, bound: null, opens: true }; awaitStopWord(); answer('queued', { did: 'waits' }); log(`jump ${level}: the running turn has not begun yet: it waits for its first word`); return; }
   placeJump(entry, true);
   if (level === 'kill') { const k = actKill(entry); answer('queued', { did: 'killed', kill: { listed: k.listed, ended: k.ended, noList: k.noList, cut: k.cut } }); }
   else if (JUMP_THERE) { askStop(entry); if (!entry.handedBack) answer('queued', { did: 'asked' }); }
@@ -2257,7 +2345,7 @@ function sayJump(entry, { noList = false, back = [] } = {}) {
  *    the message goes again where that machine counts that it did not come (goAgain); where nobody can say, it is never given again and its sender is told so (jumpUnsure) */
 const isAsk = (o) => !!o && o.type === 'control_request' && /^vs-jump-\d/.test(String(o.request_id)) && !!o.request && o.request.subtype === 'interrupt';
 const isAskLine = (l) => l.length <= 4096 && l.includes('"interrupt"') && isAsk(lineOf(l));   // (looked at before it is read, as isStop: a waiting line may hold pictures)
-const asking = () => (jumpAct && jumpAct.there) || null;
+const asking = () => (jumpAct && jumpAct.there) || null, jumpFirst = () => !!asking() || !!(jumpAct && jumpAct.opens);   // `jumpFirst`: what is typed meanwhile runs behind it
 function askStop(entry) {
   const id = `vs-jump-${process.pid}-${++handSeq}`, line = JSON.stringify({ type: 'control_request', request_id: id, request: { subtype: 'interrupt' } });
   jumpAct = { entry, at: Date.now(), ended: false, bound: null, there: { id, line, feed, cut: false } };
@@ -2265,12 +2353,22 @@ function askStop(entry) {
   log('jump now: the program on that machine is asked to stop its running turn');
   sendChild(line);
 }
+/** the turn it waited for has said its first word (`opens`): the level acts on it, in that step. One that was cut there ends by itself, and the message runs first behind it */
+function firstWordCame(cut) {
+  const { entry } = jumpAct; clearTimeout(jumpAct.bound); jumpAct = null;
+  if (cut) return;
+  if (entry.jump.level === 'kill') {
+    if (!convId || !RCWD({ startArgs: args, announced: cliCwd, launch: process.cwd() }) || !RA(args, convId, relayed.now, entry.jump.asks)) { jumpBack(entry, 'a new process could not take the conversation as the person set it', 'ended'); return; }
+    actKill(entry);
+  } else if (JUMP_THERE) askStop(entry); else actNow(entry);
+}
 /** its answer has this long, and so has the end of the turn behind it: from the asking, or from the moment a link stands again. While none stands there is nothing to wait for */
 function awaitStopWord(stands = true) {
   const act = jumpAct;
   if (!act || (act.there && !act.there.id)) return;
   clearTimeout(act.bound); act.bound = null;
   if (!stands) return;
+  if (act.opens) { act.bound = setTimeout(() => { if (jumpAct !== act || shuttingDown) return; beginBatch(); try { jumpBack(act.entry, `the turn before it had not begun within ${JUMP_STOP_BOUND_MS} ms`, 'bound'); } finally { endBatch(); } }, JUMP_STOP_BOUND_MS); if (act.bound.unref) act.bound.unref(); return; }
   if (!act.there) { act.bound = setTimeout(() => jumpStopBound(act.entry), JUMP_STOP_BOUND_MS); return; }
   act.bound = setTimeout(() => {
     if (jumpAct !== act || shuttingDown) return;
@@ -2306,14 +2404,15 @@ function jumpUnsure() {
   record('jump_notice', { jump: n, text: JK.jumpUnsureText(n) }); durable();
   publishQueue();
 }
-/** what that program says of a message that went over a link. IT RAN: its turn's first word names it, or its queue's word says that it began or ended. IT DID NOT: its queue's word says that it left there unrun, each word
+/** what that program says of a message that went over a link. IT RAN: its turn's first word names it (one whose prompt was never checked is back by then: neverChecked), or its queue's word says that it ended, or began within a turn that runs. IT DID NOT: its queue's word says that it left there unrun, each word
  *  with its own answer (UNRUN); the words come back. IT HAS IT (`queued`): no proof that it ran. A program takes what stands in its queue into the turn that runs, and no recording shows a word about that; one still in its
  *  queue begins a turn of its own as that one ends. So a turn that is over with it not named leaves a doubt, and the doubt has an end (r18753): nothing begins soon after, or the next turn is over too without a word of it:
  *  nobody can say (doubtsSaid) */
 const UNRUN = new Map([['cancelled', ['a Stop dropped it before it ran', 'stop']], ['discarded', ['the program on that machine dropped it from its queue', 'removed']], ['refused', ['the program on that machine refused it', 'refused']]]);
 function jumpNamed(msg) {
   const q = jumpAwait, uuid = q.jump.uuid, sys = msg.type === 'system' ? msg.subtype : '', of = msg.type === 'command_lifecycle' && msg.command_uuid === uuid ? msg.state : '';
-  if ((sys === 'init' && Array.isArray(msg.user_message_uuids) && msg.user_message_uuids.includes(uuid)) || of === 'started' || of === 'completed') { jumpAwait = null; publishQueue(); return; }
+  if ((sys === 'init' && Array.isArray(msg.user_message_uuids) && msg.user_message_uuids.includes(uuid)) || (of === 'started' && turnBusy && !awaitingStart) || of === 'completed') { jumpAwait = null; publishQueue(); return; }
+  if (of === 'started') { q.taken = true; q.unsure = false; return; }   // B-2f5a: its own turn is to begin: not before its prompt was checked
   if (UNRUN.has(of)) {
     for (const x of openers) if (x.line === q.line) x.gone = true;   // the turn that it was to open is waited for no longer
     jumpAwait = null; jumpBack(q, ...UNRUN.get(of)); armDoubts(); return;
@@ -2459,6 +2558,8 @@ function endKilledTurn() {
 function openGateAfterKill() {
   if (stopping) settleStop("its CLI was ended by a jump's kill");   // the Stop window's own settle (its frames, its held interrupt)
   turnBusy = false; awaitingStart = false; cliOwesTurn = false; handed.length = 0; landedThisTurn = []; cliState = null;
+  if (earlyStop) dropEarly();   // B-2f5a: nothing of the ended CLI's turn is waited for
+  stopOut = hookCut = begins = false; opening = openEntry = null;
   clearTimeout(boundTimer); boundTimer = null; boundUntil = null;
 }
 /** The jump's message reached the CLI: its act ends. */
@@ -2514,7 +2615,7 @@ const NOT_STEERABLE = {
 function notSteerable(entry, o) {
   if (entry.origin) return 'origin';
   if (!opensTurn(o) || isCommandFrame(o)) return 'command';
-  if (stopping || asking()) return 'stopping';
+  if (stopping || jumpFirst()) return 'stopping';
   if (jumpRestart) return 'restarting';   // r13973 J3: a kill's restart in flight — nothing is handed to the CLI it ended
   if (!stateProven) return 'unproven';
   return null;
@@ -2664,6 +2765,7 @@ function processLine(line) {
       && (msg.subtype === 'hook_started' || msg.subtype === 'hook_progress' || msg.subtype === 'hook_response')) {
     const hid = String(msg.hook_id || '');
     if (msg.subtype === 'hook_started') {
+      if (awaitingStart) { begins = true; earlyGoes('a hook on its prompt runs'); }   // B-2f5a
       if (answeredHooks.delete(hid)) return; // its response already came (out of order): it runs no more
       promptHooks.add(hid); hooksStarted++;
       clearTimeout(boundTimer); boundTimer = null; boundUntil = null;
@@ -2671,6 +2773,7 @@ function processLine(line) {
       saySettle();
       if (stopping && stopping.held > 0 && !turnBusy) log(`the CLI is running a follow-up turn's prompt hook for what it held at Stop — the window waits for its init`);
     } else if (msg.subtype === 'hook_response') {
+      if (msg.outcome === 'cancelled' && stopOut) hookCut = true;   // B-2f5a: that prompt was never checked: judged at the turn's first word, which says whose it was
       if (!promptHooks.delete(hid)) { answeredHooks.add(hid); if (answeredHooks.size > 16) answeredHooks.delete(answeredHooks.values().next().value); }
       // lane report-mark-on-ack: a turn the hub's context did not reach SAYS why here — the product hook's stderr line (measured
       // on 2.1.321: never in the model's context) or the CLI's cancel; the hub composes what it staged again next turn
@@ -2727,7 +2830,7 @@ function processLine(line) {
 
   // THE TURN GATE (the prompt queue above): a turn starts at the CLI's init / running, ends at its result / idle — never
   // a helper's record (parent_tool_use_id), and never an idle that belongs to the turn before a frame we just wrote
-  let turnEnded = false;
+  let turnEnded = false, cutTurn = false;   // `cutTurn` (B-2f5a): this is the first word of a turn that was stopped before its prompt was checked
   if (!msg.parent_tool_use_id && !msg.isSidechain) {
     if (msg.type === 'system' && msg.subtype === 'session_state_changed' && typeof msg.state === 'string') {
       cliState = msg.state;
@@ -2739,6 +2842,19 @@ function processLine(line) {
     if (msg.type === 'system' && msg.subtype === 'init' && typeof msg.session_id === 'string') noteConvId(msg.session_id);   // B-5a4d's root: the record follows the CLI's id
     if (msg.type === 'system' && msg.subtype === 'init') { if (typeof msg.cwd === 'string' && msg.cwd) cliCwd = msg.cwd; if (typeof msg.permissionMode === 'string' && msg.permissionMode) relayed.now.permissionMode = msg.permissionMode; }   // r13973 J1 / J4: where the CLI runs and the mode it runs in, by its own word
     if (msg.type === 'system' && msg.subtype === 'init') { if (personMode === null) personMode = (typeof RSM === 'function' && RSM(args)) || (typeof msg.permissionMode === 'string' ? msg.permissionMode : null); if (jumpAwait && !JUMP_THERE) jumpAwait = null; }   // r13983 N7: the person's start mode; N6: the drained jump is the CLI's now
+    noteBegins(msg);   // B-2f5a, from here to `endsUnchecked`: before anything below takes this turn's first word for a proof
+    const first = msg.type === 'system' && msg.subtype === 'init', cut = cutTurn = first && hookCut, over = msg.type === 'result' || (msg.type === 'system' && msg.subtype === 'session_state_changed' && msg.state === 'idle');
+    if (first) {
+      const lines = openers.map((x) => x.line).filter(Boolean), entry = openEntry; openEntry = null;
+      if (earlyStop && stopping && stopping.held > 0) { stopping.heldInterrupt = earlyStop.line; dropEarly(); } else earlyGoes('the turn has begun');   // (a window that interrupts this very line has one interrupt: that one)
+      opening = cut ? null : { lines, entry }; stopOut = hookCut = false; begins = true;
+      if (cut) neverChecked(Array.isArray(msg.user_message_uuids) ? msg.user_message_uuids : [], lines, entry);
+    } else if (msg.type === 'assistant') opening = null;
+    if (msg.type === 'result' && opening && Array.isArray(msg.errors) && PROMPT_CHECK.test(String(msg.errors[0]))) neverChecked(Array.isArray(msg.user_message_uuids) ? msg.user_message_uuids : [], opening.lines, opening.entry);   // no hook said it: the result does
+    if (over) {
+      if (hookCut && awaitingStart) { neverChecked([], openers.map((x) => x.line).filter(Boolean), openEntry); openEntry = null; }   // it ended with no first word
+      if (msg.type === 'result' || !awaitingStart) { opening = null; stopOut = hookCut = false; }
+    }
     if (OFFSET_MODE) noteNames(msg);
     if (JUMP_THERE && initNamesSeen) advertJump();
     if (JUMP_THERE && jumpAwait) jumpNamed(msg);
@@ -2771,7 +2887,8 @@ function processLine(line) {
       clearTimeout(boundTimer); boundTimer = null; boundUntil = null;
       clearPromptHooks(); // the turn started: no prompt hook of its own still runs (a lost hook_response never pins the clock)
       settleCopies(startingCopies.splice(0, startingCopies.length, ...startingCopies.filter((id) => doubts.has(id))).filter((id) => !doubts.has(id))); // a drained frame's own turn wrote its user record (not that of one in doubt, B-4f35)
-      if (stopping && stopping.held > 0) {
+      if (cut) log('the turn that begins was stopped in the hook on its prompt: it ends by itself');   // B-2f5a
+      else if (stopping && stopping.held > 0) {
         // A TURN THE CLI STARTS INSIDE THE STOP WINDOW for frames it held at Stop — EVERY one (it may split them into
         // several): a second interrupt on THIS line, IN THIS TICK. Its request leaves ~12 ms after this init (measured);
         // a timer or an await here lets it through (a 25 ms-late copy was answered — scripts/test-claude-steer-chrome §0).
@@ -2914,6 +3031,7 @@ function processLine(line) {
   // …and only THEN the next held frame: the turn end is on the wire before the queue that follows it (not while the CLI
   // still owes a turn for frames handed to the one that just ended — drainPromptQueue waits for that turn)
   if (turnEnded) drainPromptQueue();
+  if (jumpAct && jumpAct.opens && turnBusy && !unbegun()) firstWordCame(cutTurn);   // B-2f5a (a)
 }
 
 /** THE LINK STANDS: said to the hub (its chip clears; a rewind may be written again, src/server/input-road.js linkDown) and kept in the meta. At the
@@ -3350,7 +3468,7 @@ try {
         if (parsed.type === 'control_request' && parsed.request && parsed.request.subtype === 'interrupt') {
           handedAfterStop = true;
           try { dropHeldForStop(); } finally { handedAfterStop = false; }
-          sendChild(line);
+          if (!holdEarlyStop(line)) stopGoes(line);   // B-2f5a
           noteStopBy(stopBy);   // B-fcd6 (r5807): the hold — memory, in the interrupt's own tick (no line of the CLI is read before it); it ends only at the person's next frame
           continue;
         }

@@ -68,6 +68,8 @@ function noteJumpRecords(session, id, msg, deliverRef, { refreshPids = () => req
     }
     try { if (qcid) deliverRef?.settleRpcDelivery?.(qcid, { ok: msg.ok !== false, mode: msg.mode || null, did: msg.jump && typeof msg.jump.did === 'string' ? msg.jump.did : null }); } catch (e) { console.warn(`[deliver] ${id}: spend settle failed: ${e.message}`); }   // r13989: told or not
   }
+  // row B-2f5a: a Stop reached the hook on a prompt that this wrapper did not send: another agent's message, by the program's own inbox. Read by nobody
+  if (msg.type === 'prompt_cut') { try { if (qcid) deliverRef?.notePromptCut?.(qcid, Number(msg.n) || 1); } catch (e) { console.warn(`[deliver] ${id}: the note of a cut prompt failed: ${(e && e.code) || 'an error'}`); } }
   if (msg.type === 'jump_restart') { session._childPid = null; session._childIdentity = null; try { refreshPids(); } catch (e) { console.warn(`[claude] ${id}: the pid pass after a jump's restart failed: ${e.message}`); } }
   // r13983 N3: A JUMP's STOP IS SAID TO THE POOL BY ONE MARK OF THE READER's OWN — the turn's end a jump made (a «now»: the CLI's own
   // result that SAYS it was interrupted, marked by the wrapper; a «kill»: the wrapper's made-up end, no money fact in it) stamps

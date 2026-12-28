@@ -95,7 +95,7 @@ const require_alive = (pid) => fs.existsSync(`/proc/${Number(pid)}`);
 section('J3 — a person\'s frame, a steer, a relay and a goal during the restart reach the NEW CLI, after the message; a person\'s Stop is honoured', async (ok) => {
   const [G0, GQ, GS, GP, GO] = await Promise.all([gapScene('gap'),
     gapScene('gap-red-queue', { script: mut('  if (OFFSET_MODE || jumpRestart) { // queue while the pipe is down', '  if (OFFSET_MODE) { // queue while the pipe is down', 'no-queue') }),
-    gapScene('gap-red-steer', { script: mut('&& stateProven && !stopping && !jumpRestart && !asking()) { handOver(line, { buffered, msgId, via: \'enter\' }); return; }', '&& stateProven && !stopping) { handOver(line, { buffered, msgId, via: \'enter\' }); return; }', 'steer-open') }),
+    gapScene('gap-red-steer', { script: mut('&& stateProven && !stopping && !jumpRestart && !jumpFirst()) { handOver(line, { buffered, msgId, via: \'enter\' }); return; }', '&& stateProven && !stopping) { handOver(line, { buffered, msgId, via: \'enter\' }); return; }', 'steer-open') }),
     gapScene('gap-stop', { personStop: true }),
     gapScene('gap-red-order', { script: mutAll([["  if (child && !childDead && child.stdin && child.stdin.writable && !jumpRestart) {", "  if (child && !childDead && child.stdin && child.stdin.writable) {"], ["  if (inputQueue.length && !jumpList) {", "  if (inputQueue.length) {"]], 'flush-at-spawn') })]);
   const { w, st, inWindow } = G0;
