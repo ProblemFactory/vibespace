@@ -905,8 +905,9 @@ export async function showEditAccountDialog(app, a, { kinds = null } = {}) {
   const acts = ctx.body.querySelector('.dialog-actions');
   const note = el('div', 'mounts-note', tr('Applied on save — the account re-reads with the new settings; switching the client opens Re-authorize first.'));
   ctx.body.querySelector('.cfg-err').before(note);
-  const reauthB = btn(tr('Re-authorize {provider}…', { provider }), () => { ctx.close(); showReauthAccountDialog(app, a, { kinds }); });
-  const dupB = btn(tr('Duplicate…'), () => { ctx.close(); showDuplicateAccountDialog(app, a, { kinds }); });
+  // two doors into another form: something typed here and not saved ⇒ this one asks first, as its ✕ does (r18617)
+  const reauthB = btn(tr('Re-authorize {provider}…', { provider }), () => ctx.leave(() => showReauthAccountDialog(app, a, { kinds })));
+  const dupB = btn(tr('Duplicate…'), () => ctx.leave(() => showDuplicateAccountDialog(app, a, { kinds })));
   const delB = btn(tr('Remove…'), async () => { if (await removeAccount(app, a)) ctx.close(); }, 'mounts-btn-danger');
   delB.title = tr('Remove this account (nothing is deleted on {provider})', { provider });
   reauthB.dataset.act = 'reauth'; dupB.dataset.act = 'duplicate'; delB.dataset.act = 'remove';

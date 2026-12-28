@@ -330,7 +330,7 @@ export function mountsDialog(title, fields, submitLabel, onSubmit, opts = {}) {
   };
   // the caller is TOLD like createModalShell's (lane dialog-yield r5): `asked` (queued behind the open one's ask), `ready` (→ the
   // shell when it opens, null when the person kept that one), `live()` — THE liveness predicate
-  const ctx = { close, inputs, body, applyConds: hasWhen ? applyConds : () => {}, asked: shell.asked, ready: shell.ready, live: shell.live };
+  const ctx = { close, leave: shell.leave, inputs, body, applyConds: hasWhen ? applyConds : () => {}, asked: shell.asked, ready: shell.ready, live: shell.live };
   shell.overlay._mountsCtx = ctx;   // what a re-open of this form hands back
   return ctx;
 }

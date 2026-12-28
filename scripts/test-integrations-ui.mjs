@@ -51,6 +51,7 @@
 //      (j) Edit is prefilled, carries Re-authorize · Duplicate · Remove ·
 //          Save in that order, and switching the client makes Save open
 //          Re-authorize with the new client (the account is not re-pointed);
+//          (j2) with a name typed and not saved its two doors ask first;
 //      (k) Duplicate: `{name} (copy)`, the type read-only, client / query /
 //          push claim copied, the copied / not-copied paragraph, its OWN
 //          consent; the copy exists unauthorized (token NOT copied, nothing
@@ -720,6 +721,27 @@ const p2 = await newPage();
   ok(!/not finished in time/.test(reT.status) && reT.btn === 'Open the Google sign-in again', `r2 PIN: the first press's ten-minute timer (compressed to 1 s) fired AFTER a second press and changed nothing — the second press's sign-in is still the one shown (${JSON.stringify(reT).slice(0, 300)})`);
   await api('POST', `/api/channels/adapters/${encodeURIComponent(A.id)}/auth/cancel`, {});   // the pin's sign-in ends here — the legs below meet the account as before
   await p1.evaljs(`document.querySelector('#chan-reauth-dialog .dialog-close').click(); 1`);
+
+  // (j2) (主开发 r18617) Re-authorize… and Duplicate… in Edit closed it at the press, what was typed in it gone without a word: they ask first
+  const J2 = `({ edit: !!${DLG('edit')}, asks: !!document.querySelector('.dialog:has([data-chan-dialog="edit"]) .dialog-unsaved'), name: ${DLG('edit')}?.querySelector(':scope > input').value ?? null, reauth: !!${DLG('reauth')}, dup: !!${DLG('duplicate')} })`;
+  const j2Open = async (typed) => { await p1.evaljs(`${card(A.id)}.querySelector('.chan-sec-head .mounts-icon-btn').click(); 1`); await p1.evaljs(WAIT_DLG('edit')); if (typed) await p1.evaljs(`(() => { const n = ${DLG('edit')}.querySelector(':scope > input'); n.focus(); n.value = ${JSON.stringify(typed)}; n.dispatchEvent(new Event('input', { bubbles: true })); return 1; })()`); };
+  const j2Door = async (act) => { await p1.evaljs(`${DLG('edit')}.querySelector('.dialog-actions button[data-act="${act}"]').click(); 1`); await sleep(1200); return p1.evaljs(J2); };
+  const j2Say = async (b) => { await p1.evaljs(`document.querySelector('.dialog:has([data-chan-dialog="edit"]) .dialog-unsaved-${b}').click(); 1`); await sleep(1200); return p1.evaljs(J2); };
+  const j2Shut = async (kind) => { await p1.evaljs(`${DLG(kind)}?.closest('.dialog').querySelector('.dialog-close').click(); 1`); await sleep(300); };
+  const j2Label = async () => ((await accounts()).find((a) => a.id === A.id) || {}).label, j2Was = await j2Label();
+  await j2Open(''); const j21 = await j2Door('duplicate');
+  ok(gateOf(j21.dup) && !j21.edit && !j21.asks, `(j2) nothing typed ⇒ Duplicate… opens at once, with no question (${JSON.stringify(j21)})`);
+  await j2Shut('duplicate');
+  await j2Open('Gmail typed'); const j22 = await j2Door('reauth');
+  ok(gateOf(j22.edit) && gateOf(j22.asks) && j22.name === 'Gmail typed' && !j22.reauth, `(j2) a name typed + Re-authorize… ⇒ Edit stays and asks, the name in it, Re-authorize is not open (${JSON.stringify(j22)})`);
+  await j2Say('keep'); await j2Shut('edit'); const j23 = await j2Say('discard');
+  ok(!j23.edit && !j23.reauth && !j23.dup, `(j2) Keep editing puts the door away too: ✕ and Discard later open nothing (${JSON.stringify(j23)})`);
+  await j2Open('Gmail typed'); const j24a = await j2Door('duplicate'); const j24 = await j2Say('discard');
+  ok(gateOf(j24a.asks) && !j24a.dup && gateOf(j24.dup) && !j24.edit && typeof j2Was === 'string' && (await j2Label()) === j2Was, `(j2) Discard ⇒ Edit closes with nothing written, then Duplicate… opens (${JSON.stringify([j24a, j24])})`);
+  await j2Shut('duplicate');
+  await j2Open(''); const j25 = await j2Door('reauth');
+  ok(gateOf(j25.reauth) && !j25.edit, `(j2) nothing typed ⇒ Re-authorize… opens at once (${JSON.stringify(j25)})`);
+  await j2Shut('reauth');
 
   // (k) Duplicate: settings copied, token not, its own consent; switched to a custom client
   await p1.evaljs(`(async () => { ${card(A.id)}.querySelector('.chan-sec-more').click(); await new Promise((r) => setTimeout(r, 200)); [...document.querySelectorAll('.context-menu .context-menu-item')].find((e) => e.textContent.trim() === 'Duplicate…').click(); return 1; })()`);
