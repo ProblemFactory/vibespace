@@ -3508,14 +3508,16 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
   const languageIn = (u) => VERBS.driverArgsList(u && u.args).some((a) => /^--(?:accept-)?lang=/.test(a)), namesLanguage = () => { try { return languageIn(userConfigRead().user); } catch { return false; } };
   /** …the language switches that a conversation's own config file gets at its START (src/server/browser-env.js localRung, by its browser key; `user`: the person's own browser config as that start read it, this road reads no file of its own):
    *  what a person set for that browser, else this server's own exit. Once a browser may have been told a language here, one that is told none gets the machine's own said: a kept folder's Chrome would go on with the old one. A browser of
-   *  the conversation that RUNS keeps what it was started with: another launch view would start it again under its page */
+   *  the conversation that RUNS keeps what it was started with: another launch view would start it again under its page.
+   *  WHICH PROGRAM THAT BROWSER WILL BE IS NOT ASKED HERE (主开发 r18976): the file is written once, and a start much later may be another's, by what was noted beside its folder, by its folder itself, or by a person who moved it. So the
+   *  switches stand there for a Chrome, and an engine's launch leaves them out of its own view (`languageOut`) */
   function spawnEnvArgs(key, { user = null } = {}) {
     ensureLoaded(); const p = (key && reg.profiles.find((x) => isEph(x) && x.owner.id === key)) || { ephemeral: true }, set = ENV.environmentOf(p), envR = ENV.resolveEnvironment(set.environment, ENV.keptExitOf(p, serverExit.inForce(false, proxyIn(user))));
-    const rec = p.id ? reg.browsers[p.id] : null, runs = !!rec && (rec.state === 'ready' || rec.state === 'starting'), choice = p.id ? p.browser : policyChoice();
-    if (runs ? rec.engineView : choice && choice.kind === 'plugin') return [];   // an engine has its place by the hand-over alone (launchEngineOf): one that takes none, or refused it, starts as this machine's
+    const rec = p.id ? reg.browsers[p.id] : null, runs = !!rec && (rec.state === 'ready' || rec.state === 'starting'), view = runs ? rec.engineView : null;
+    if (view && view.languageOut !== true) return [];   // an engine that runs has its place by the hand-over alone (launchEngineOf), and one started from a file that names no language would see these two
     if (namesNoLanguage(set, envR) && languageIn(user)) return [];
     const l = rec && rec.environment && rec.environment.applied ? rec.environment.applied.language : null;
-    if (runs) return l ? [`--lang=${l}`, `--accept-lang=${l}`] : [];
+    if (runs && !view) return l ? [`--lang=${l}`, `--accept-lang=${l}`] : [];
     return ENV.stockLaunchOf(envR, { languageTold: serverExitTold() || !!p.languageTold, machineTag: ENV.machineLanguageTag() }).args;
   }
   /** does nobody say a language for this browser itself: it follows by default, or what it is set to names none? Then the one in the person's own browser config stands */

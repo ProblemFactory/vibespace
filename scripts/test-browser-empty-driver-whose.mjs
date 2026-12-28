@@ -78,6 +78,11 @@ ok(!!G5.stuck && G5.stuck.why === 'empty' && G5.words.stuck === 'browser did not
 const pairsAsked = async (env) => { const w = hub(K, 'the display'); await w.agent(OPEN); w.rec().display = { ...(w.rec().display || {}), env }; const r = await w.door('/api/agent/browser/resolve', { handle: '', argv: ['snapshot'], wrapper: true }), has = (r.env || []).filter((kv) => /^(DISPLAY|WAYLAND_DISPLAY|XAUTHORITY|OTHER)=/.test(kv)); w.end(); return has; };
 const G9 = await pairsAsked({ DISPLAY: '', WAYLAND_DISPLAY: '', OTHER: 'x' }), g9 = await pairsAsked({}); ok(JSON.stringify(G9) === JSON.stringify(['DISPLAY=', 'WAYLAND_DISPLAY=']) && g9.length === 0, 'the agent\'s command is handed the display its browser was started with, those names alone, and none where the start named none', { G9, g9 });
 
+// …and the time zone of that start (row B-1c15): the language is in the file that both read, the zone in that start's environment alone. An engine has its zone by the hand-over
+const zoneAsked = async (...of) => { const w = hub(K, 'the clock'), out = []; await w.agent(OPEN); for (const environment of of) { w.rec().environment = environment; const r = await w.door('/api/agent/browser/resolve', { handle: '', argv: ['snapshot'], wrapper: true }); out.push((r.env || []).filter((kv) => kv.startsWith('TZ='))); } w.end(); return out; };
+const zone = { by: 'stock', applied: { timezone: 'Asia/Tokyo', language: 'ja-JP' } }, Z = await zoneAsked(zone, { ...zone, applied: { timezone: null, language: 'ja-JP' } }, { applied: zone.applied, confirmed: true } /* as an engine's answer is kept */, null);
+ok(JSON.stringify(Z) === JSON.stringify([['TZ=Asia/Tokyo'], [], [], []]), 'the agent\'s command is handed the time zone its browser was started with too, and none where that start named none, where an engine was handed it, or where nothing is known', Z);
+
 // ── ⑩ ──
 lap('⑩ the machine was started anew: the record stands, its driver and its browser are gone');
 /** as a restart of the machine leaves it (主开发 r18535): nobody closed anything, the folder keeps its lock, a hub comes up over the record, and the numbers are another program's by now */

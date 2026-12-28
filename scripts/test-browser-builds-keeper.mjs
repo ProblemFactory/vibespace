@@ -1915,8 +1915,8 @@ console.log('— ⑦e B-9584 U2a: a profile\'s own environment on an engine — 
     if (x) { await kt.stop(x.profile.id, { why: 'user' }).catch(() => { }); out.file.push(kt.spawnEnvArgs(key).length); } return out;
   };
   const talk = { takes: await talkOf(K, 'takes', 'bk-000000e1', true), silent: await talkOf(K, 'silent', 'bk-000000e2', false) };
-  ok(JSON.stringify(talk) === JSON.stringify({ takes: { code: null, told: ['Asia/Tokyo'], names: ['--talk=1'], place: 'Asia/Tokyo', file: [0, 0, 0] }, silent: { code: null, told: [null], names: ['--talk=1'], place: null, file: [0, 0, 0] } }),
-    '⑦e row B-1c15: a conversation\'s browser on an engine has this server\'s place by the hand-over, where the engine states the word, and nowhere else: its file is given no language before, while and after it runs, and the two switches it has from before stay out of what the engine is started with', talk);
+  ok(JSON.stringify(talk) === JSON.stringify({ takes: { code: null, told: ['Asia/Tokyo'], names: ['--talk=1'], place: 'Asia/Tokyo', file: [2, 2, 2] }, silent: { code: null, told: [null], names: ['--talk=1'], place: null, file: [2, 2, 2] } }),
+    '⑦e row B-1c15: a conversation\'s browser on an engine has this server\'s place by the hand-over, where the engine states the word, and nowhere else: its file names the language before, while and after it runs, for a Chrome that may start from it later, and the two switches stay out of what the engine is started with', talk);
   const talkRed = await talkOf(MUTe.load('src/server/browser-keeper.js', anchored(ksE, 'if (facts.pair && facts.pair !== ownLanguagePair()) rec.engineView.languageOut = true; else', 'if (false) rec.engineView.languageOut = true; else', '⑦e RED talk'), 'env-talk-file'), 'red', 'bk-000000e3', false);
   ok(talkRed.names.includes('--lang=ja-JP'), '⑦e RED row B-1c15 — the file\'s switches left in the engine\'s view: its browser speaks Japanese on this machine\'s own clock', talkRed);
   // …and by the road that this conversation's own file names: a proxy there goes on being used, whatever the person's config of today says

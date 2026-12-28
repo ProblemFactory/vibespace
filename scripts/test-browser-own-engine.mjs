@@ -19,6 +19,8 @@
 //     question counted: one that can go only since stays, one that cannot any more is named. RED each: the verdict not asked, the count made anew, a move one way that the question had not named
 //   ⑧ ITS RECORD GOES AND ITS FOLDER STAYS (its conversation ended and was resumed, its agent let it go, the hub started anew): its engine, a pick, a press that waits, what its agent has not heard come back with
 //     it; where nothing was noted its folder is asked, not the default of the day: the engine of the very version has it, else Chrome where that is the default, else a person says it, by one of two presses on its row. RED each
+//   ⑧b THE LANGUAGE OF THIS SERVER'S EXIT stands in its file for whichever program the browser will be (row B-1c15): one that comes back on the Chrome that was noted, and one that a person moves there, show the clock and the
+//     language; an engine is started without the two switches. RED: the file goes by the default of the day
 //   ⑨ AN ENGINE THAT FAILS: whatever it failed by, its row says so and has the press that the refusal names; one with no way back is tried twice, then not at every command; the engine before it is asked again
 //     each time, and is never let at a folder that a newer one wrote; an engine that gives no answer holds a start up for seconds; one failed start is one, however many commands waited for it; a cause that is not
 //     the engine's is not laid to it; a browser that another command started meanwhile is not moved. RED each
@@ -402,6 +404,24 @@ const stands = (c) => ({ runs: c.runs(), next: c.row().next && [c.row().next.is,
   ok(rp.row().next.is === 'stays' && rw.runs() === 'Chrome', 'RED: what was noted is not given back: a person\'s pick and a press that waited are lost', [stands(rp), stands(rw)]);
 }
 
+console.log('⑧b THE LANGUAGE OF THIS SERVER\'S EXIT, WHICHEVER PROGRAM THE BROWSER WILL BE');
+{
+  // (row B-1c15, 主开发 r18976) a conversation's file is written as the conversation starts; the browser that starts from it may be another program's by then
+  const LANG = ['--lang=ja-JP', '--accept-lang=ja-JP'], abroad = (w) => w.k.serverExit.keep({ timezone: 'Asia/Tokyo', country: 'JP' });
+  const composed = (tag, KM) => { const w = world(tag, KM); w.be = BE.create({ dataDir: w.dataDir, homeDir: HOME, log: quiet, socketDirBase: path.join(ROOT, 's' + (++n)), spawnEnvArgs: (key, o) => w.k.spawnEnvArgs(key, o) }); return w; }, again = (w, c) => w.be.envFor({ browserKey: c.key, cwd: HOME });
+  const shows = (c) => { const l = fake.launches().filter((x) => x.ns === 'vs-' + c.key).at(-1) || {}, a = (l.config || {}).args; return { runs: c.runs(), tz: l.tz || null, lang: (Array.isArray(a) ? a.map(String) : String(a || '').split(/[,\n]/).map((x) => x.trim())).filter((x) => /^--(accept-)?lang=/.test(x)) }; };
+  const back = async (tag, KM) => { const w = composed(tag, KM); abroad(w); const c = await older(w, 'Book the flights'), r = await resumed(w, c); await again(w, c); await c.command(); return { gone: r.gone, ...shows(c) }; };
+  const moved = async (tag, KM) => { const w = composed(tag, KM); abroad(w); const c = await conversation(w, 'Check the bank', { wrote: '153.0.7990.11' }), first = shows(c); await press(w, c); await c.command(); return { first, then: shows(c) }; };
+  const BYDAY = M.load(KEEPER, anchored(read(KEEPER), 'if (view && view.languageOut !== true) return [];', "if (runs ? view : ((p.id ? p.browser : policyChoice()) || {}).kind === 'plugin') return [];", 'the file RED'), 'file-by-the-day');
+  const a = await back('abroad'), ar = await back('abroad-red', BYDAY), tokyo = { runs: 'Chrome', tz: 'Asia/Tokyo', lang: LANG };
+  ok(J(a) === J({ gone: true, ...tokyo }) && J(ar) === J({ gone: true, ...tokyo, lang: [] }), 'the default is a plugin\'s engine, its record went with its conversation, and its browser stays on the Chrome that was noted: this server\'s clock and its language, both. RED: the file goes by the default of the day, and that Chrome shows the clock alone', { a, ar });
+  const b = await moved('moved-abroad'), brr = await moved('moved-abroad-red', BYDAY);
+  ok(J(b) === J({ first: { runs: 'the engine', tz: null, lang: [] }, then: tokyo }) && J(brr.then) === J({ ...tokyo, lang: [] }), 'one that a person moves to Chrome while its conversation goes on: the engine was started without the two switches, though its file has them, and the Chrome has both. RED: the clock alone', { b, brr });
+  // an engine that runs from a file that named no language goes on with it: its view would change under its page
+  const w = composed('from-before'), c = await conversation(w, 'Read the news'); await c.command(); abroad(w); const runs = w.k.spawnEnvArgs(c.key).length; await stop(w, c); const ended = w.k.spawnEnvArgs(c.key).length;
+  ok(c.runs() === 'the engine' && J([runs, ended]) === J([0, 2]), 'an engine that runs from a file of before keeps that file\'s words until it has ended', { runs, ended });
+}
+
 console.log('⑨ AN ENGINE THAT FAILS');
 {
   const w = world('fails'), stamp = (c, v) => fs.writeFileSync(path.join(c.dir, 'Last Version'), v), chromeTo = { engine: 'default', name: 'Chrome' };
@@ -637,5 +657,5 @@ console.log('⑩ AN OLDER BROWSER IS NEVER LET AT A FOLDER THAT A NEWER ONE WROT
   ok(J(t0) === J(['the engine', EID]) && t1[1] === null, '…and on the one that it was moved to and that came up at the second try. RED: the first try counts, and it is kept on the Chrome that is too old', { t0, t1 });
 }
 
-for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 65, label: 'B-e523 ' })) ok(r.pass, r.name, r.detail);
+for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 66, label: 'B-e523 ' })) ok(r.pass, r.name, r.detail);
 report();
