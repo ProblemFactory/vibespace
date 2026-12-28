@@ -18,8 +18,8 @@ try {
   {
     // the pieces are held until something else sends them (a hold of a minute), so what is missing at an end is a piece that nobody sent
     const HOLD = anchored(SJ_SRC, 'const PIECE_MS = 100;', 'const PIECE_MS = 60000;', 'a long hold'), long = tree({ 'src/said-journal.js': HOLD });
-    const cut = (k, from, to, what) => anchored(SRC[k], from, to, what), NOW = 'if (PIECES) PIECES.now();';
-    const reds = { cx: tree({ 'src/said-journal.js': HOLD, [WR.cx]: cut('cx', `{ pad: true });\n    ${NOW}`, '{ pad: true });', 'the signal') }), acp: tree({ 'src/said-journal.js': HOLD, [WR.acp]: cut('acp', `try { ${NOW} } catch { } process.exit(128 + n);`, 'process.exit(128 + n);', 'the signal') }) };
+    const cut = (k, from, to) => anchored(SRC[k], from, to, 'the signal');
+    const reds = { cx: tree({ 'src/said-journal.js': HOLD, [WR.cx]: cut('cx', 'if (recorded && PIECES) PIECES.now();', '') }), acp: tree({ 'src/said-journal.js': HOLD, [WR.acp]: cut('acp', 'if (PIECES && fs.existsSync(bufferFile)) PIECES.now();', '') }) };
     const N = 60, life = async (kind, root, how) => {
       const c = await start(kind, root); await c.turn(); const ends = how === 'dies' ? { write: N, open: true, dies: true } : { write: N, open: true }; c.ask(ends); await until(() => c.said().n === N, `${kind}: the pieces`); await sleep(how === 'dies' ? 0 : 700);   // (the wrapper has read them: they are held for a minute)
 
