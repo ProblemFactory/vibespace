@@ -2247,16 +2247,17 @@ function askStop(entry) {
   log('jump now: the program on that machine is asked to stop its running turn');
   sendChild(line);
 }
-/** its answer has this long, from the asking or from the moment a link stands again; while none stands there is nothing to wait for */
+/** its answer has this long, and so has the end of the turn behind it: from the asking, or from the moment a link stands again. While none stands there is nothing to wait for */
 function awaitStopWord(stands = true) {
   const act = jumpAct;
-  if (!act || !act.there || !act.there.id) return;
+  if (!act || (act.there && !act.there.id)) return;
   clearTimeout(act.bound); act.bound = null;
   if (!stands) return;
+  if (!act.there) { act.bound = setTimeout(() => jumpStopBound(act.entry), JUMP_STOP_BOUND_MS); return; }
   act.bound = setTimeout(() => {
     if (jumpAct !== act || shuttingDown) return;
     if (act.there.feed === feed && !act.there.cut && child && !childDead) { act.there.cut = true; act.bound = null; log(`jump now: no answer within ${JUMP_STOP_BOUND_MS} ms — this link is ended, so that the interrupt cannot arrive later`); child.kill('SIGTERM'); return; }
-    act.entry.told = true; beginBatch();
+    beginBatch();
     try { jumpBack(act.entry, `the running turn did not stop within ${JUMP_STOP_BOUND_MS} ms of the interrupt`, 'bound'); } finally { endBatch(); }
   }, JUMP_STOP_BOUND_MS);
   if (act.bound.unref) act.bound.unref();
@@ -2265,7 +2266,7 @@ function awaitStopWord(stands = true) {
  *  had ended by itself, its answer says nothing: a turn that it stopped instead says so at its own end */
 function stopWordCame(msg) {
   const act = jumpAct; clearTimeout(act.bound);
-  if (msg.type === 'control_response' && msg.response.subtype !== 'success') { act.entry.told = true; jumpBack(act.entry, 'the program on that machine refused to stop its turn', 'bound'); return; }
+  if (msg.type === 'control_response' && msg.response.subtype !== 'success') { jumpBack(act.entry, 'the program on that machine refused to stop its turn', 'bound'); return; }
   if (msg.type === 'control_response' && act.ended) { act.there.id = ''; return; }
   actNow(act.entry, true);
 }
@@ -2274,7 +2275,6 @@ function askLost(line, why) {
   const act = jumpAct;
   log('jump now: the interrupt did not arrive on that machine: it is not given again');
   if (!act || !act.there || act.there.line !== line) return;
-  act.entry.told = true;
   jumpBack(act.entry, why === 'exit' ? 'its CLI ended before the stop arrived' : 'the connection to its machine dropped before the stop arrived', why === 'exit' ? 'ended' : 'link');
 }
 /** NOBODY CAN SAY WHETHER IT RAN (r18712 (a), as r18408 has it for a person's message): the link it went on died, no machine counted it, and that program did not name it. Never given again */
@@ -2458,7 +2458,7 @@ function jumpBack(entry, why, code = 'ended') {
   const i = promptQueue.indexOf(entry);
   if (i >= 0) { promptQueue.splice(i, 1); publishQueue(); }
   const j = entry.jump;
-  if (jumpAct && jumpAct.entry === entry) { clearTimeout(jumpAct.bound); jumpAct = null; }
+  if (jumpAct && jumpAct.entry === entry) { if (jumpAct.there) entry.told = true; clearTimeout(jumpAct.bound); jumpAct = null; }   // r18712: `there`: a stop that was asked for over a link: what became of it is said, whichever way it ends
   if (entry.goalBound) { clearTimeout(entry.goalBound); entry.goalBound = null; }
   if (entry.handedBack) return;
   entry.handedBack = true;

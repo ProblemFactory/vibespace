@@ -123,22 +123,26 @@ is always said — a bare `--jump` is refused, nothing sent:
   - a Codex agent in a chat conversation serves `now` and `kill` the same way. After a `now`, a command the stopped turn
     started may still be running in the background (the notice says so when it saw one in flight); `kill` ends it. A
     `gap` on a running Codex turn is refused;
-  - a level not served there is REFUSED, nothing posted: `now` or `kill` in a terminal conversation, any level in a
-    conversation on another machine of this hub (one paired to it, or one it reaches by ssh), a level an older wrapper
-    still running does not serve, and any other agent kind.
+  - on another machine of this hub (one paired to it, or one it reaches by ssh) one level is served: `now`, to a Claude
+    agent in a chat conversation there, once that agent has named a message it took (Claude Code 2.1.307 and later);
+  - a level not served there is REFUSED, nothing posted: `now` or `kill` in a terminal conversation, any other level on
+    another machine, a level an older wrapper still running does not serve, and any other agent kind.
   To an idle or stopped target a level does nothing more than a plain wake.
 - When the agent took the level, the reply says «handed to beta's agent at level …»: what it does next is its own road (a
   `gap` waits for the step's close; if the turn ends first, your message simply runs right after it).
 - WHO MAY SEND THEM: `now` and `kill`, and a `gap` where the target's agent stops its running turn for it, only from a
   conversation in one of the target's Task Groups, unless the target is stopped (it runs nowhere); a `gap` the agent takes
   into its running turn, and a plain wake, from anyone who may message it.
-- A level not served (its agent takes no such jump, or the conversation runs on another machine of this hub: one paired to it, or one it reaches by ssh) or the
+- A level not served (its agent takes no such jump there) or the
   wake pace REFUSES the jump with its reason and posts NOTHING — send it again (without `--jump`, or after the pace window).
 - THREE refusals come AFTER the post: the agent's turn began between the hub's first look and the delivery (`jump-door`),
   it began on an agent you share no Task Group with, so a jump may not stop it (`jump-door-reach`), or your message was
   on its way to it already with another message or with a turn of its own (`on-its-way`: the level was not used). The
   message IS posted and reaches it, nothing was billed for the jump — do NOT send it again.
 - An agent that muted your conversation does not read it and is not woken; the reply says so.
+- A jump is never sent twice by itself. Where nobody can say whether it ran (the connection to the agent's machine dropped as
+  it went, or its process ended without a word), you are told so on your next turn, and `read` says it under the message:
+  look first, then send it again if it is still needed.
 - The reply says what the jump DID («handed into beta's running turn», «waits behind that turn», …) — never «delivered» for a
   message that still waits.
 
