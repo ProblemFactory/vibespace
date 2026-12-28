@@ -2313,11 +2313,11 @@ function _claudeUserTurn(rec, line) {
 }
 /** a person's record that is a picture and no word (row B-5418): it has no line in the map, and is one of what they typed */
 const _pictureOf = (line, ts, msg, content) => (Array.isArray(content) && content.some((b) => b && b.type === 'image') && personRow(msg).person ? { line, ts, preview: '', picture: true } : null);
-/** …and a line the person wrote INTO A RUNNING TURN, by the ladder of its card (message-manager _processAttachment): not another conversation's, not a task's notice */
+/** …and a line the person wrote INTO A RUNNING TURN, by the ladder of its card (message-manager _processAttachment): not another conversation's, not a task's notice, nor the messages of a group that the person had handed over (VibeSpace's own record of what it sent says so: the file does not) */
 const _claudeMidCand = (rec) => !!rec && rec.type === 'attachment' && rec.attachment?.type === 'queued_command' && rec.attachment.origin?.kind !== 'peer';
 function _claudeMidTurn(rec, line) {
   const p = rec.attachment.prompt, text = typeof p === 'string' ? p : (Array.isArray(p) ? p : []).filter((b) => b && b.type === 'text' && typeof b.text === 'string' && b.text.trim()).map((b) => b.text).join('');
-  const ts = rec.timestamp ? Date.parse(rec.timestamp) || 0 : 0, t = !text.trim() || /^\s*<task-notification>/.test(text) ? null : _turnOf(line, ts, { role: 'user', ts, typed: true, content: [{ type: 'text', text }] }); return t ? { ...t, mid: true } : null;
+  const ts = rec.timestamp ? Date.parse(rec.timestamp) || 0 : 0, t = !text.trim() || /^\s*<task-notification>/.test(text) || SP.kindFor({ conv: rec.sessionId, at: ts, text }) === 'peer' ? null : _turnOf(line, ts, { role: 'user', ts, typed: true, content: [{ type: 'text', text }] }); return t ? { ...t, mid: true } : null;
 }
 
 function _codexUserTurn(rec, line) {

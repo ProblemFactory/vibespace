@@ -22,6 +22,7 @@ const { addressableId } = require('../claude-lock-capture.js');
 const { NOT_LOOKED } = require('../transcript-service.js');
 const { transcriptFoldsAsync } = require('../adapters/codex.js');
 const { bornHere, takenBack } = require('./card-lines.js');
+const SENT = require('../sent-provenance.js');
 
 const LOOKED_MAX = 3;          // rows of the map read for each turn that is asked for: some of them are commands, which are no talk
 const AT_ONCE = 6;             // …so many of them at a time: over a link one after the other is a wait a person sees
@@ -44,9 +45,11 @@ function create({ aloneAt, readGroup, roomsFor = null, roomPage = null, transcri
   const oldest = (list) => list.reduce((a, x) => { const at = Number(x && x.ts); return at > 0 && at < a ? at : a; }, Infinity);
   const cut = (t) => { const own = clipped(t.text, textMax), said = t.said && clipped(t.said.text, textMax); return { ...t, ...own, said: said ? { ...t.said, ...said } : null }; };
 
+  /** a card of a line that came into a running turn, read back from the file: the messages of a group that the person had handed over stand there like a typed one, and VibeSpace's own record of what it sent says whose they are */
+  const handedOver = (c, conv) => (conv && c && c.midTurn === true && c.typed === true && c.role === 'user' && SENT.kindFor({ conv, at: Number(c.ts), text: (Array.isArray(c.content) ? c.content : []).map((b) => (b && b.type === 'text' && b.text) || '').join('') }) === 'peer' ? { ...c, typed: false, originKind: 'peer-message' } : c);
   /** the newest `limit` turns of some cards, `open` at their time and before `before` → { turns: the newest first, first: the oldest time the source holds, floor } */
-  function ofCards(cards, { open, before, limit }) {
-    const all = ROOM.turnsOf(cards).filter((t) => open(t.at) && t.at < before).reverse(), turns = all.slice(0, limit);
+  function ofCards(cards, { open, before, limit, conv = null }) {
+    const all = ROOM.turnsOf(cards.map((c) => handedOver(c, conv))).filter((t) => open(t.at) && t.at < before).reverse(), turns = all.slice(0, limit);
     return { turns, first: oldest(cards), floor: all.length > limit ? turns[turns.length - 1].at : -Infinity };
   }
   async function ofFile(ref, q) {
@@ -84,7 +87,8 @@ function create({ aloneAt, readGroup, roomsFor = null, roomPage = null, transcri
     return { ...got, ...(unread ? { unread } : {}) };
   }
   /** …of one conversation */
-  async function ofOne(backend, cid, q, { by, press }) {
+  async function ofOne(backend, cid, q0, { by, press }) {
+    const q = { ...q0, conv: cid };
     const s = liveOf(backend, cid); if (s && s._rebuildPromise) try { await s._rebuildPromise; } catch { /* (what the list holds then is what is read) */ }
     let own = { turns: [], first: Infinity, floor: -Infinity };
     if (s && s._historyLoaded === true && s._normalizer && Array.isArray(s._normalizer.messages)) { own = ofCards(s._normalizer.messages, q); if (own.floor > -Infinity || bornHere(s)) return own; if (own.turns.length >= q.limit) return { ...own, floor: own.turns[own.turns.length - 1].at }; }
@@ -109,8 +113,9 @@ function create({ aloneAt, readGroup, roomsFor = null, roomPage = null, transcri
   /** A PAGE OF ANY ROOM OF A TEAM for the conversation `by` of it, `limit` lines at most and as many as `most` characters hold → { ok, room, records, more, next, unread? } | a refusal */
   async function pageFor({ by, room, before = null, limit = 50, most = Infinity } = {}) {
     const r = roomsFor(by), x = r.ok ? r.rooms.find((y) => y.id === room) : null; if (!x || x.what !== 'user') return roomPage({ by, room, before, limit, most });
-    const p = await read({ group: room, before, limit, by: `agent:${by}` }), now = roomsFor(by); if (!now.ok) return now; if (!p || !p.ok || !now.rooms.some((y) => y.id === room)) return p && !p.ok ? p : roomPage({ by, room, before, limit, most });
-    const records = fits(p.records.slice(-Math.max(1, limit)), most), less = records.length < p.records.length; return { ok: true, room: x, records, more: p.more || less, next: less ? records[0].at : p.next, ...(p.unread ? { unread: p.unread } : {}) };
+    const p = await read({ group: room, before, limit, by: `agent:${by}` }), now = roomsFor(by); if (!now.ok) return now; const is = now.rooms.find((y) => y.id === room); if (!p || !p.ok || !is) return p && !p.ok ? p : roomPage({ by, room, before, limit, most });
+    const stands = p.records.filter((m) => is.spans.some(([a, b]) => Number(m.at) >= a && Number(m.at) < b));   // (…and what is not for it by now, for that member was taken out meanwhile)
+    const records = fits(stands.slice(-Math.max(1, limit)), most), less = records.length < stands.length; return { ok: true, room: x, records, more: p.more || less, next: less ? records[0].at : p.next, ...(p.unread ? { unread: p.unread } : {}) };
   }
   /** WHAT THE PERSON WRITES IN THE ROOM of `group`. `by`: whose act a start is → { ok, msgId, started?, aside?: it is a command, which is no talk and is not shown there } | a refusal: nothing was typed | null: it is no such room */
   const going = new Set();       // (the same words pressed again while they wait for a start or for the disk are one message)

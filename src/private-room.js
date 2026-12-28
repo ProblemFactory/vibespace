@@ -48,6 +48,18 @@ function turnsOf(cards) {
   }
   return out;
 }
+/** what a hook of the person's own says as the agent stops: a note like VibeSpace's, whatever it asks for */
+const hookSaid = (c) => /^\s*Stop hook feedback:/.test(textOf(c)) && personRow(c).why === 'notification';
+/** THE LAST WORDS OF ONE TURN, by the same rule (src/room-owed.js, for the groups of a team): the newest text of the agent between `since` and `until`, but for what it says behind a note of VibeSpace's, or of a hook of the person's own, that followed words. What somebody writes into the turn after such a note is worked on again, and those words count → { text, ts, id } | null */
+function lastSaid(cards, { since = 0, until = Infinity, most = Infinity } = {}) {
+  const list = Array.isArray(cards) ? cards : []; let said = null, shut = false;
+  for (const c of most < list.length ? list.slice(-most) : list) {
+    const ts = Number(c && c.ts); if (!c || !(ts >= since) || !(ts <= until)) continue;
+    if (c.role === 'user') { if (!c.content || (Array.isArray(c.content) && c.content.some((b) => b && b.type === 'tool_result'))) continue; const how = typedOn(c) ? 'yes' : hookSaid(c) ? 'words' : endOf(c); if (how === 'words') shut = shut || !!said; else if (how !== 'no') shut = false; }
+    else if (!shut && c.role === 'assistant' && isTextCard(c)) { const text = textOf(c); if (text) said = { text, ts, id: c.id || null }; }
+  }
+  return said;
+}
 /** …the last words among some cards alone (a stretch of a file) */
 function wordsIn(cards) { for (let i = (cards || []).length - 1; i >= 0; i--) { const c = cards[i], text = c && c.role === 'assistant' && isTextCard(c) ? textOf(c) : ''; if (text) return { text, at: Number(c.ts) || 0, card: c.id || null }; } return null; }
 
@@ -84,4 +96,4 @@ function page({ turns, reports, before = Infinity, person, member }) {
   return { records, more: floor > -Infinity, next: floor > -Infinity ? floor : null };
 }
 
-module.exports = { TURNS_MAX, typedOn, isTalk, turnsOf, wordsIn, stretches, above, looksFor, page };
+module.exports = { TURNS_MAX, typedOn, isTalk, turnsOf, lastSaid, wordsIn, stretches, above, looksFor, page };

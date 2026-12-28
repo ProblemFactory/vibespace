@@ -2042,7 +2042,7 @@ function create({
     if (!teams || !inPass(() => teams.some((t) => ROOM.goesAlong(all(), t, { ask: true }).length) || ROOM.due(all(), teams, asked).length)) return { rooms: [] };
     const rooms = [], recs = [];
     await store.groups.update(async (gr) => {
-      for (const t of teams) rooms.push(...ROOM.goesAlong(gr.groups, t));   // (a member whose chat was cleared: its talk with the person goes along first, before anybody gets a room anew)
+      for (const t of teams) { const along = ROOM.goesAlong(gr.groups, t); for (const id of along) forgetCounts(id, [...new Set((t.went || []).flatMap(([from, to]) => [from, to]))]); rooms.push(...along); }   // (a member whose chat was cleared: its place in the team's groups goes along first, before anybody gets one anew)
       for (const x of ROOM.due(gr.groups, teams, asked)) {
         const how = { at: now(), nameOf: calledNow, backendOf: (cid) => String(memberKey(cid) || '').split(':')[0] || null, sinceOf: (cid, team) => { const s = sessionOf(cid); return s && s.webuiId && begunIn.get(s.webuiId) === team ? 0 : now(); }, make: () => { let id; do { id = G.newGroupId(rand()); } while (gr.groups[id]); return id; } }, stood = x.room ? gr.groups[x.room] : null, s = x.made ? ROOM.settledMade(stood, x.to, how) : x.alone ? ROOM.settledAlone(stood, x.to, x.alone, how) : ROOM.settled(stood, x.to, how), g = s.group, was = gr.groups[g.id];
         gr.groups[g.id] = g; rooms.push(g.id); if (!was || s.joins) ownerSaw(gr, g);

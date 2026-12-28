@@ -5,7 +5,7 @@
  * THE LAST WORDS are read from the chat's own list (`session._normalizer`), which all four programs fill; no program's record is read for them. They go into the group as a line of that member marked `raw.words`: it wakes nobody (src/channel-groups.js wakeVerdict),
  * and is counted as unread for the person like any other line. Where the list is not at hand (a hub that began again while the turn ran, and nobody opened that chat since), what was said is not known here: the room says that it stands in its own chat.
  * WHO WROTE MEANWHILE: the person in the member's own chat too (`_userInputAt`) since the turn before ended. What was typed while a turn ran counts for that one, and for the turn behind it as well unless the turn that ran is seen to have taken it in (src/room-owed.js
- * seenAt). The last end of each chat is kept here for that, by its conversation, in memory: of a line taken in before this hub began nobody can say it, so it counts as yes.
+ * seenAt); one whose bubble still waits as the turn ends is the next turn's (waitsThere). The last end of each chat is kept here for that, by its conversation, in memory: of a line taken in before this hub began nobody can say it, so it counts as yes.
  * WHICH OF THE TWO CAME FIRST, the turn's end or the next turn's taking of a line, is told by the end's own stamp. Claude Code's end record has none: there the order in which the hub hears of them stands.
  * A TURN THAT IS CUT SHORT: its program ended with it, and no record says so (src/server/conversation-deliver.js onProcessGone). Its lines are written as stopped. No later turn's words answer those, but the turn's that the hub's own «continue» began.
  * AN END THAT CAME FIRST. A short turn is over before the hub has written down that its agent took the line in: at its end nothing is owed yet. So the last end of each chat is kept, and asked once more when a line is written as taken in from
@@ -35,7 +35,7 @@ function create({ groups, update, append, changed = () => {}, held = () => false
   function turnEnded(cid, session, rec = null, facts = null) {
     const { at = now(), opened = Number(session && session._turnOpenedAt) || 0, typedAt = inputOf(session) } = facts || {}, before = ends.get(cid) || null, how = facts && facts.gone ? 'stopped' : howOf(rec, session);
     if (facts && facts.gone && before && !(opened > before.at)) return inTurn(cid, () => settleBy(cid, session, { ...before, at, how, endAt: at }));   // (no turn ran by then: what the last one came to stands)
-    const meanwhile = typedAt > Math.max(opened, before ? before.at : 0) && typedAt <= at, end = { at, opened, how, endAt: stampOf(rec), typed: typedBy(cid, typedAt), before: before ? before.at : 0, carried: meanwhile && OWED.seenAt(listOf(session), typedAt, at) === null, used: null };
+    const meanwhile = typedAt > Math.max(opened, before ? before.at : 0) && typedAt <= at, end = { at, opened, how, endAt: stampOf(rec), typed: typedBy(cid, typedAt), before: before ? before.at : 0, carried: OWED.waitsThere(listOf(session), at) || (meanwhile && OWED.seenAt(listOf(session), typedAt, at) === null), used: null };
     ends.delete(cid); ends.set(cid, end); if (ends.size > ENDS_MAX) ends.delete(ends.keys().next().value);
     return inTurn(cid, () => settleBy(cid, session, end));
   }

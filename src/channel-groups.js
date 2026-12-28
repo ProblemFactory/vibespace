@@ -319,13 +319,13 @@ function recordsNow(group, recs) {
  *  row, the new id's, with its own mode; the frames handed to the other one are its own now, and so are its names. EVERY MESSAGE IS REPORTED TO IT ONCE: the row goes on from
  *  the place its reports reach without a gap, the two taken together, and `had` names each stretch behind that place which one of them was already handed. `unheard` = the stretches
  *  a place passed though neither was handed them (one of the two there for what names it alone: the engine reads them off the log): they wait for the row, as they did for the other one.
- *  A pair of the two is a pair no more: archived, its log stays. No record is written. `when`: the hour of the change, for the place of ONE MEMBER ALONE (`alone`, row B-5418): what is said there stands in its chat, and the last line of this log may be days older. → true where the group named `from` */
+ *  A pair of the two is a pair no more: archived, its log stays. No record is written. `when`: the hour of the change, for the groups of a team (row B-5418: `alone`, `team`, `of`): the last line of such a log may be days older, and what is said with one member alone stands in its chat. → true where the group named `from` */
 function memberGoesOn(group, from, to, unheard = [], when = 0) {
   if (!group || !isCid(from) || !isCid(to) || from === to || !Array.isArray(group.members)) return false;
   const m = memberOf(group, from), kept = m && memberOf(group, to), at = Number(group.lastAt) || Number(group.createdAt) || 0; let named = false;
   const put = (o, k) => { if (o && typeof o === 'object' && o[k] === from) { o[k] = to; named = true; } };
   if (m) {
-    const row = kept || m, names = [...wasOf(row), ...(kept ? wasOf(m) : []), [from, group.alone && when > at ? when : at]].sort((a, b) => a[1] - b[1]);
+    const row = kept || m, names = [...wasOf(row), ...(kept ? wasOf(m) : []), [from, (group.alone || group.team || group.of) && when > at ? when : at]].sort((a, b) => a[1] - b[1]);
     const list = names.filter(([id, t], i) => !names.some(([id2, t2], j) => j > i && id2 === id && t2 === t)).slice(-WAS_MAX);
     if (kept) {
       const frames = (x) => (Array.isArray(x.queued) ? x.queued : []).filter(Boolean), more = frames(m).filter((q) => !frames(row).some((p) => Number(p.upTo) === Number(q.upTo)));
@@ -463,6 +463,7 @@ function removeMember(group, { member, by, at, kick = false } = {}) {
   }
   const g = clone(group);
   g.members = g.members.filter((m) => m.member !== member);
+  g.fewerAt = Math.max(at, Number(g.lastAt) || 0);   // (row B-5418: from when on nobody is in it but who is now. Whoever leads the team of all of those reads nothing from before: src/team-room.js readable)
   const archived = !!(g.pair || g.members.length === 0);
   if (archived) g.archivedAt = at;
   return { group: g, event: { kind: kick ? 'kick' : 'leave', member, by, archived } };

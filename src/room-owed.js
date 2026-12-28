@@ -1,5 +1,5 @@
 'use strict';
-// WHAT A MEMBER OWES THE PERSON (row B-5418, 主开发 r18284: the owner's yes; lane bl-design), in the groups of a team alone (src/channel-groups.js ofOneTeam). PURE (CJS): only src/channel-groups.js and src/text-window.js.
+// WHAT A MEMBER OWES THE PERSON (row B-5418, 主开发 r18284: the owner's yes; lane bl-design), in the groups of a team alone (src/channel-groups.js ofOneTeam). PURE (CJS): only src/channel-groups.js, src/text-window.js, src/queue-chips.js and src/private-room.js.
 //
 // NOTHING SAYS WHICH MESSAGE A TURN ANSWERS, for several things ride one turn. So no turn is told apart from another. Kept instead, on the member's row in the group: `asked`, the lines that the person wrote to it there and that it has not answered, each { at, took?, into?, end?, endedAt?, aside? }:
 //   at     the line's own instant in the group's log
@@ -11,6 +11,8 @@
 // Paid by a line of its own there that names no other member; else by the last words of its turn (src/server/room-answers.js). Such words are no report: `wordsOnly` keeps that, until the agent was told so once, or reported.
 const { OWNER, memberOf, memberNow, ofOneTeam, queuedFor } = require('./channel-groups.js');
 const { isTextCard } = require('./text-window.js');
+const { QUEUE_CHIPS } = require('./queue-chips.js');
+const { typedOn, lastSaid } = require('./private-room.js');
 
 const ANSWERS_MAX = 3;     // lines a member may write there after the person wrote to it, without the right to speak first: «on it», what came of it, and one more
 const ASKED_MAX = 20;      // the newest lines a row keeps: whoever wrote more than that without an answer is owed one all the same
@@ -40,16 +42,12 @@ function spoke(m, rec) { if (!m || (Array.isArray(rec.mentions) && rec.mentions.
 /** …no longer than a message may be → { text, cut? } */
 function clipped(s, max) { if (Buffer.byteLength(s, 'utf-8') <= max - 8) return { text: s }; let n = Math.min(s.length, max - 8); while (Buffer.byteLength(s.slice(0, n), 'utf-8') > max - 8) n = Math.floor(n * 0.9); return { text: s.slice(0, n).replace(/[\uD800-\uDBFF]$/, '') + '…', cut: true }; }
 
-/** THE LAST WORDS OF A TURN, as every chat's list holds them, whatever the program: the newest text of the agent from `since` on, none that came later than `until` → { text, ts, id } | null */
-function lastWords(cards, { since = 0, until = Infinity } = {}) {
-  const list = Array.isArray(cards) ? cards : [];
-  for (let i = list.length - 1, n = 0; i >= 0 && n < LOOK_BACK; i--, n++) {
-    const c = list[i], ts = Number(c && c.ts); if (!c || c.role !== 'assistant' || !(ts <= until) || !isTextCard(c)) continue;
-    if (ts < since) return null;
-    return { text: c.content.filter((b) => b && b.type === 'text' && typeof b.text === 'string').map((b) => b.text).join('\n\n').trim(), ts, id: c.id || null };
-  }
-  return null;
-}
+/** THE LAST WORDS OF A TURN, as every chat's list holds them, whatever the program: the newest text of the agent from `since` on, none that came later than `until`, and none that it says behind a note of VibeSpace's: such a line keeps the books, and the answer stands above it (./private-room.js) → { text, ts, id } | null */
+const lastWords = (cards, { since = 0, until = Infinity } = {}) => lastSaid(cards, { since, until, most: LOOK_BACK });
+
+/** DOES A LINE THAT THE PERSON TYPED IN THIS CHAT WAIT THERE STILL, as a turn ended at `until`? By its own bubble: held for the next turn, or written to the one that ran and not read by it. That tool of the turn that ended later says nothing of such a line */
+const HELD = new Set(['queued', 'handed', 'kept'].filter((k) => QUEUE_CHIPS[k]));
+const waitsThere = (cards, until = Infinity) => (Array.isArray(cards) ? cards : []).slice(-LOOK_BACK).some((c) => !!c && c.role === 'user' && HELD.has(c.queueState) && Number(c.ts) <= until && !!typedOn(c));
 
 /** WHAT CAME WHILE A TURN RAN: when did that turn take it in? Its program hands it to the model with the next request, so behind the first tool that ended after it: that instant, by the tool's own record (`resultAt`), else by the text that follows such a tool
  *  → ms | null: it did not, and what came opens the turn after this one. `t`: when it came · `until`: the turn's end */
@@ -91,6 +89,9 @@ function apply(m, { lines, to, end }, at = null, endedAt = null) {
   for (const x of all) if (on.has(x.at)) { if (to === 'aside') { x.aside = true; delete x.end; delete x.endedAt; } else { x.end = end; if (Number.isFinite(endedAt)) x.endedAt = endedAt; } }
 }
 
+/** THE GROUP IS OF THE TEAM NO MORE (somebody left it, one of another place came in, the team was put away), or is again: no turn's last words answer there what was taken in before. Its answer stands in the agent's own chat, and the line says so → the row, the very same where nothing waited */
+const letGo = (m) => (owed(m).length ? { ...m, asked: askedOf(m).map((x) => (waits(x) ? { ...x, aside: true } : x)) } : m);
+
 const listed = (rooms) => { const names = rooms.slice(0, NAMED_MAX).map((r) => `"${r.name}" (${r.id})`), more = rooms.length - names.length; return more > 0 ? `${names.join(', ')} and ${more} more` : names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0] || ''; };
 /** WHAT ITS AGENT IS TOLD with the lines, so that what becomes of its last words is no surprise. `rooms`: [{ id, name }] where the person waits by then, `typed`: in its own chat as well, `left`: where a turn of its ended without an answer, so that no turn's last words go there any more. '' : nowhere */
 function tellOwed(rooms, { typed = false, left = [] } = {}) {
@@ -105,4 +106,4 @@ const tellWordsOnly = (rooms) => (rooms.length ? `In ${listed(rooms)} the user h
 /** the rows of this member, in the groups where the person wrote to it → [{ id, m, group }] */
 const rowsOf = (groups, cid, at) => Object.values(groups || {}).filter((g) => g && !g.archivedAt && ofOneTeam(g)).map((group) => ({ id: group.id, group, m: memberOf(group, cid) || memberOf(group, memberNow(group, cid, at)) })).filter((r) => r.m && (askedOf(r.m).length || r.m.wordsOnly));
 
-module.exports = { ENDS, ANSWERS_MAX, ASKED_MAX, askedOf, owed, cut, whomAsks, note, tookIn, spoke, clipped, lastWords, seenAt, goesOn, settle, apply, tellOwed, tellWordsOnly, rowsOf };
+module.exports = { ENDS, ANSWERS_MAX, ASKED_MAX, askedOf, owed, cut, whomAsks, note, tookIn, spoke, clipped, lastWords, seenAt, waitsThere, goesOn, settle, apply, letGo, tellOwed, tellWordsOnly, rowsOf };
