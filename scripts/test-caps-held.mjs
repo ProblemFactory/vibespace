@@ -362,6 +362,19 @@ console.log('— ⑪ THE CENSUS: every caps write in every wrapper script');
     'the census by reading: every caps write in the four wrapper scripts is at its start but TWO — chat-wrapper\'s proveState and, over a link, its advertJump (r18712): each writes the side file and THEN publishes queue_changed with its verbs and its levels (the renewal\'s facts); a new caps write anywhere goes red here, named', got);
 }
 
+console.log('— ⑪b A LEVEL THAT COMES LATE (r18712): a jump is served on another machine only once that program has named a message');
+{
+  const W0 = 'src/server/wrapper-files.js', RULE = ' && (!Array.isArray(jumps) || JSON.stringify(jumps.map(String)) === JSON.stringify(h.caps.jumpLevels || []))';
+  const MV = mutantCopies('caps-held-levels', REPO).load(W0, anchored(read(W0), RULE, '', 'the levels compared too'), 'verbs-alone');
+  const late = async (W, id) => {
+    const w = liveWrapper(); side(id, w, capsWith(PROVEN)); const first = await alive(W.primeWrapperCaps(BUF, id, null, { procDir: PROC, everyMs: 20, boundMs: 4000, log: () => { }, newWrapper: true }));
+    side(id, w, { ...capsWith(PROVEN), jumpLevels: ['now'] }); await alive(Promise.resolve(W.noteAdvertVerbs(id, PROVEN, ['now']))); const held = W.heldWrapperCaps(BUF, id), again = W.noteAdvertVerbs(id, PROVEN, ['now']), silent = W.noteAdvertVerbs(id, PROVEN); W.dropWrapperCaps(id);
+    return { first: first && first.jumpLevels.join(), then: held && held.jumpLevels.join(), again, silent };
+  };
+  const g = await late(WF, 'w-levels'), x = await late(MV, 'w-levels-red');
+  ok(same(g, { first: '', then: 'now', again: false, silent: false }) && x.first === '' && x.then === '', 'its list says the level with the same verbs: the copy is renewed once, and not again; a wrapper that says none (every older one) renews nothing. RED (its verbs alone compared): the hub goes on by the copy without it', { g, x });
+}
+
 console.log('— ⑫ THE RULE A RE-ADOPTION STANDS ON (r6428 / r6444): a dead process\'s file at a new wrapper\'s birth is never taken');
 {
   const id = 'w-readopt', sock = null, dead = deadPid();
