@@ -25,6 +25,7 @@ const { lastTurn, typedOn } = require('../private-room.js');
 const { isNews } = require('../team-room.js');
 const { handedOver } = require('../sent-provenance.js');
 const { endFacts } = require('./turn-facts.js');
+const { capsOf } = require('../backend-caps.js');
 const ENDS_MAX = 1000;   // chats whose last end is kept
 
 /** `groups()`: all there are · `update(fn)`: the one write of their store · `append(group, line)`: the log's one writer, inside that write · `changed(group ids, lines)`: the pages are told · `held(run)`: true where the store is unread now, and `run` is called once it reads · `aloneOf(cid)`: the group where that member of a team reports to the person alone | null */
@@ -65,7 +66,7 @@ function create({ groups, update, append, aloneOf = () => null, changed = () => 
   async function talkSaid(cid, session, at) {
     const room = aloneOf(cid); if (!room) return null;
     if (session && session._rebuildPromise) try { await session._rebuildPromise; } catch { /* (what the list holds then is what is read) */ }
-    const turn = lastTurn(listOf(session), { as: (c) => handedOver(c, cid), until: at });   // (by now the next turn may have begun)
+    const turn = lastTurn(listOf(session), { as: (c) => handedOver(c, cid), until: at, late: capsOf((session && session.backend) || 'claude').peerDelivery === 'cli-inbox' });   // (by now the next turn may have begun)
     if (!isNews(room, turn)) return null;
     return update((gr) => { const g = gr.groups[room.id]; if (!g || g.archivedAt || !isNews(g, turn)) return wrote([]); g.said = { at, of: turn.said.at }; return wrote([g.id]); });
   }
