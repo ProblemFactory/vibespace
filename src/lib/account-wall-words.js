@@ -179,7 +179,7 @@ export function claimAnsweredWords(r, { t = id, what = '', name = null, when = c
 // failure — a sign-in that has no reading on demand, a new Claude Code being checked, the setting turned off — is not drawn in the error
 // colour (`type: null`); an unknown code falls to ONE plain sentence. `doorWords`: the page's own usage-door sentences (utils
 // usageDoorWords: refresh-held, refresh-no-reader). → { text, type: 'error' | null, door } | null (no refusal)
-export const REFRESH_ANSWER_CODES = Object.freeze(['human_only', 'refresh-off', 'refresh-held', 'refresh-no-reader', 'unknown-account', 'unknown-host', 'hosts-unread', 'accounts_unread', 'host-no-login', 'read-failed', 'host-unreachable', 'host-failed', 'sign-in-unknown', 'not-probed', 'relogin', 'refused-window', 'lapsed', 'not-recorded', 'account-removed', 'long-lived', 'no-token', 'old-answer', 'store-young']);
+export const REFRESH_ANSWER_CODES = Object.freeze(['human_only', 'refresh-off', 'refresh-held', 'refresh-no-reader', 'unknown-account', 'unknown-host', 'hosts-unread', 'accounts_unread', 'accounts-wait', 'host-no-login', 'read-failed', 'host-unreachable', 'host-failed', 'sign-in-unknown', 'not-probed', 'relogin', 'refused-window', 'lapsed', 'not-recorded', 'account-removed', 'long-lived', 'no-token', 'old-answer', 'store-young']);
 const REFRESH_NOT_A_FAILURE = new Set(['refresh-off', 'not-probed', 'long-lived', 'account-removed', 'old-answer', 'store-young']);
 /** a press that got as far as Claude Code and brought no new figure: told as it is, under the row or beside the others, and the row is drawn anew */
 export const broughtNothingNew = (r) => !!r && (r.code === 'old-answer' || r.code === 'store-young');
@@ -190,6 +190,7 @@ const REFRESH_WORDS = Object.freeze({
   'unknown-host': '{name} was not read: its machine is no longer known here.',
   'hosts-unread': '{name} was not read now: VibeSpace could not read its list of machines — try again in a moment.',
   accounts_unread: '{name} was not read now: VibeSpace could not read its list of accounts — try again in a moment.',
+  'accounts-wait': '{name} was not read now: the disk did not answer in time — try again in a moment.',   // row B-04b2 (主开发 r18974)
   'host-no-login': '{name} was not read: it has no valid sign-in on its machine — run a conversation on it there first.',
   'read-failed': '{name} was not read: Anthropic did not answer (busy or offline) — its last reading stays.',
   'host-unreachable': '{name} was not read: its machine is not responding — try again when it is back.',

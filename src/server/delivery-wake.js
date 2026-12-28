@@ -31,7 +31,7 @@
 const D = require('../delivery-wake.js');
 const { agentSpendWords } = require('../spend-words.js');   // B-ef83 unit 2 (r4696): THE ONE DOOR for a verdict's words to a caller that is not a person
 const { isHeldWhy, liftCovers } = require('../spend-authorizer.js');
-const { STILL_RUNS } = require('../resume-line.js');
+const { STILL_RUNS, diskWaits } = require('../resume-line.js');
 const { itemsOf } = require('./delivery-wake-line.js');
 const SG = require('./spend-guard.js');   // the ledger's landing (B-574d)
 const BY = 'system:deliveries';   // the resume's actor in the activity log: «VibeSpace, by itself» (device-acts-dialog whoText) — never a person
@@ -257,6 +257,8 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     if (r && r.ok === false && r.code === 'readopt-pending') { await unmark(r); sh.releaseWake(cid, claim); return { ok: false, outcome: 'waits', code: 'readopt-pending', why: 'it runs on a paired machine and waits for VibeSpace to re-adopt the conversations left running there (its record of the paired machines could not be read until now) — it goes by itself then' }; }
     // row B-5418: whether it is a member of a team, whose mode is then held against its lead's, is not known now: the wake stays owed
     if (r && r.ok === false && r.code === 'not_ready') { await unmark(r); sh.releaseWake(cid, claim); return { ok: false, outcome: 'held', code: 'held', team: true, why: r.why }; }
+    // row B-04b2 (主开发 r18974): …nor is it an end that the disk did not say in time whom it bills, or which machine it is on: nothing runs, its sender may have read that it is resumed, and the next try asks that disk anew
+    if (diskWaits(r)) { await unmark(r); sh.releaseWake(cid, claim); return { ok: false, outcome: 'held', code: 'held', why: 'the disk did not answer in time for its start: it is asked again by itself' }; }
     if (!r || !r.ok) { await unmark(r); sh.releaseWake(cid, claim); return { ok: false, outcome: 'failed', ...(r && /^held-(running|lost)$/.test(r.code || '') ? { code: r.code } : {}), ...(r && require('../team-opening.js').WAKE_CODES.includes(r.code) ? { code: r.code } : {}), why: (r && r.why) || 'the conversation did not start' }; }   // (held-running: B-fb3d — its terminal still runs on its paired machine; the waiting row says that; row B-5418: so does the one of a team's member that no mode let start, src/lib/wake-grant-rows.js)
     // MUST 3 (主开发 12:46Z): it was ALREADY running (a page resumed it under another id) — no hand-over, no «had been ended»
     // sentence into a live agent, no resumed mark: the claim goes back and the words ride the live roads

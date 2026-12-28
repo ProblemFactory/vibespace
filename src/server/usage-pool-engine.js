@@ -26,7 +26,7 @@ function create({ app, rootDir, USAGE_CACHE_DIR, activeSessions, wss, WS_OPEN, g
   // B-87fd, the server-side restart (r5804): the hub's own road — { end: conversation-ops endConversation, line: the resume line }, late
   getRestartRoad = () => null,
   // …and its two waits: the old CLI's exit (its bound) and the moment after it, so its transcript is whole (the page's own 400 ms)
-  restartExitWaitMs = 10000, restartSettleMs = 400,
+  restartExitWaitMs = 10000, restartSettleMs = 400, restartAgainMs = 10000,   // (…and before a resume that the disk did not answer in time is asked again: hubStart)
   broadcastToSession, serverNotice, serverSetting, ceilingOf = null, harnessSetting: injectedHarnessSetting = null, harnessDeclares: injectedHarnessDeclares = null, getAccounts, getHosts,
   getUsageHistory, recordUsageAttribution, adapterRegistry, readUserState = () => ({}),
   memberAnswerFor = null,   // B-87fd (3) the readings stage (主开发 r9206): the cost writer's one answer (usage-attribution), handed by the hub's wiring
@@ -5545,7 +5545,13 @@ async function hubStart(poolId, t, road, identity, place = null, pinless = false
     }
     if (named()) return goneOn();
     restartLine(poolId, tl, s, 'restarted');   // owed to the resumed conversation: said by it, once it exists
-    const res = await road.reopen({ sessionKey: key, cwd: t.cwd || '', restartOf: t.serverId, pool: poolId, ...(t.own === true ? { own: true } : {}), ...(t.model ? { model: t.model, ...(t.modelKept === true ? { modelKept: true } : {}) } : {}) }, { by: 'pool-restart', still: named });   // 主开发 r15027: it names the run it ended (the end's own body noted what that run had)
+    let res = null;
+    for (let n = 1; ; n++) {   // row B-04b2 (主开发 r18974): the disk did not say in time whom it bills, or which machine it is on; the pool has ended it, so it is asked again, three times in all, before it is left to the person
+      res = await road.reopen({ sessionKey: key, cwd: t.cwd || '', restartOf: t.serverId, pool: poolId, ...(t.own === true ? { own: true } : {}), ...(t.model ? { model: t.model, ...(t.modelKept === true ? { modelKept: true } : {}) } : {}) }, { by: 'pool-restart', still: named });   // 主开发 r15027: it names the run it ended (the end's own body noted what that run had)
+      if (!require('../resume-line.js').diskWaits(res) || n >= 3) break;
+      console.log(`[pool] restart ${poolId}/${t.serverId}: the disk did not answer in time for its start (${res.code}) — asked again in ${Math.round(restartAgainMs / 1000)} s`);
+      await new Promise((r) => setTimeout(r, restartAgainMs)); if (named()) return goneOn();
+    }
     if (res && res.ok === false && res.code === 'id_changed') return goneOn();
     if (!res || res.ok === false) throw new Error((res && (res.code || 'resume refused')) || 'resume failed');
     try { spendGuard.note({ reason: 'pool-restart', session: s, identity, hold: av.hold }); } catch { }

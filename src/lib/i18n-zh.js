@@ -16984,6 +16984,7 @@ export default {
   "{name} was not read: its machine is no longer known here.": "{name} 的用量没有读取：这里已经不认识它所在的机器了。",   // lane bl-accounts, what a refresh that read nothing says (主开发 r8244 (3))
   "{name} was not read now: VibeSpace could not read its list of machines — try again in a moment.": "{name} 的用量现在没有读取：VibeSpace 读不到机器列表——请稍后再试。",   // lane bl-accounts, what a refresh that read nothing says (主开发 r8244 (3))
   "{name} was not read now: VibeSpace could not read its list of accounts — try again in a moment.": "{name} 的用量现在没有读取：VibeSpace 读不到账号列表——请稍后再试。",   // lane bl-accounts, what a refresh that read nothing says (主开发 r8244 (3))
+  "{name} was not read now: the disk did not answer in time — try again in a moment.": "{name} 的用量现在没有读取：磁盘没有及时响应——请稍后再试。",   // row B-04b2 (主开发 r18974)
   "{name} was not read: it has no valid sign-in on its machine — run a conversation on it there first.": "{name} 的用量没有读取：它在所在的机器上没有有效的登录——请先在那里用它跑一个会话。",   // lane bl-accounts, what a refresh that read nothing says (主开发 r8244 (3))
   "{name} was not read: Anthropic did not answer (busy or offline) — its last reading stays.": "{name} 的用量没有读取：Anthropic 没有回应（繁忙或离线）——保留上次的读数。",   // lane bl-accounts, what a refresh that read nothing says (主开发 r8244 (3))
   "{name} was not read: its machine is not responding — try again when it is back.": "{name} 的用量没有读取：它所在的机器没有响应——等机器恢复后再试。",   // lane bl-accounts, what a refresh that read nothing says (主开发 r8244 (3))

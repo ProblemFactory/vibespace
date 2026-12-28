@@ -297,6 +297,10 @@ console.log('⑧ a wake that would start an ended one by itself');
   const owed = async (W) => { const o = wakes(await world(), W, 'not_ready'), a = await o.wake('no-key-s'); return [a.outcome, o.seen.claims, o.seen.back, a.team === true]; };
   const ow = await owed(WAKE), owRed = await owed(without(WF, "if (r && r.ok === false && r.code === 'not_ready') {", 'if (false) {', 'not-known-is-a-failure'));
   ok(same(ow, ['held', 1, 1, true]) && same(owRed, ['failed', 1, 1, false]), 'a wake whose start could not be judged now stays owed. RED (taken for a failed start): it is ended, and the words wait for a person', { ow, owRed });
+  // row B-04b2 (主开发 r18974): …nor that the disk did not say in time whom it bills, or which machine it is on
+  const slow = async (W) => { const r = []; for (const code of ['accounts-wait', 'home-wait']) { const o = wakes(await world(), W, code), a = await o.wake('no-key-s'); r.push(`${a.outcome} ${o.seen.claims} ${o.seen.back}`); } return r.join(); };
+  const sl = await slow(WAKE), slRed = await slow(without(WF, 'if (diskWaits(r)) {', 'if (false) {', 'a-slow-disk-is-a-failure'));
+  ok(sl === 'held 1 1,held 1 1' && slRed === 'failed 1 1,failed 1 1', 'a wake whose start the disk did not answer in time stays owed, and what it claimed goes back. RED (taken for a failed start): it is ended, though its sender may have read that it is resumed', { sl, slRed });
   need(g.x.engine.revoke(g.k), 'the key is revoked'); g.x.end('c-1'); const free = g.x.engine.placeOfWake('no-key-s'), mine = g.x.engine.placeOfWake('c-2'), next = g.x.engine.placeOfWake('c-1'); mine.over && mine.over();
   ok(free.ok && mine.ok && next.code === FULL && g.x.engine.placeOfWake('c-1').ok, 'a key that was revoked goes on bounding what it opened: while one of them starts, the next has no place', { mine: mine.code, next: next.code });
   const wiring = text('src/server/mounts-plugins-wiring.js');

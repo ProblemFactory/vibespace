@@ -19,6 +19,13 @@ console.log('㉔ the resume line block: its later legs (moved from test-pool-nev
   { const w = cold(engMod, { road: { resumeOk: false } }), sid = 'sess-rs-nores'; conv(w, sid);
     quietSync(() => w.eng.sendColdRestart(w.P, target(sid))); await until(() => holder.road.reopened.length > 0); await until(() => w.notices.some((n) => /-notFinished-/.test(n.key)));
     ck('㉔ a FAILED resume: «restarted» is never said; the conversation\'s own line says it was not resumed by itself', !restartedSaid(w) && w.notices.some((n) => /-notFinished-\d+$/.test(n.key)), w.notices.map((n) => n.key)); }
+  // row B-04b2 (主开发 r18974): the pool ended it and the disk did not answer in time for its resume: asked again, three times in all, before it is left to the person
+  { const slow = async (E, no) => { const w = cold(E, { extra: { restartAgainMs: 5 } }), sid = 'sess-rs-slow-' + (++slowN), said = () => w.notices.some((x) => /-notFinished-/.test(x.key)); conv(w, sid); const c0 = countOf(w, sid), road = holder.road, real = road.reopen; let n = 0;
+      road.reopen = async (...a) => { const r = await real(...a); return ++n <= no ? { ok: false, code: n % 2 ? 'accounts-wait' : 'home-wait' } : r; };
+      quietSync(() => w.eng.sendColdRestart(w.P, target(sid))); await until(() => said() || n > no, 3000); await new Promise((r) => setTimeout(r, 40)); return [n, said(), countOf(w, sid) - c0]; };
+    let slowN = 0; const two = await slow(engMod, 2), never = await slow(engMod, 9), x = await slow(M.load(ENG_REL, anchored(engText, 'diskWaits(res) || n >= 3) break;', 'diskWaits(res) || n >= 1) break;', 'asked once'), 'a-slow-disk-asked-once'), 2);
+    ck('the disk answers at the third ask: it is resumed, nothing is said, and it is counted once; one that never answers is left to the person after three', JSON.stringify([two, never]) === '[[3,false,1],[3,true,1]]', { two, never });
+    ck('RED (asked once; loaded, run): it is ended and left lying for a disk that answers a moment later', JSON.stringify(x) === '[1,true,1]', x); }
   { const w = cold(engMod, { road: { endOk: false } }), sid = 'sess-rs-noend'; conv(w, sid); const c0 = countOf(w, sid);
     quietSync(() => w.eng.sendColdRestart(w.P, target(sid))); await until(() => holder.road.ended.length > 0);
     await until(() => !w.sessions.get(sid)?._heldRestartAskedAt, 3000);   // the exit's bound (300 ms here) passed: nothing resumed, the stamp cleared

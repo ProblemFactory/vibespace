@@ -25,6 +25,8 @@ const AGAIN_MS = 60 * 1000;   // …and one that could not be judged at its turn
 const UNREAD_CODES = Object.freeze(['store_unread', 'TASK_GROUPS_UNREAD', 'not_ready']);
 /** does this refusal say no more than that something could not be read now? */
 const unreadNow = (r) => !!r && r.ok === false && UNREAD_CODES.includes(r.code);
+/** a start that the disk did not answer in time (whom it bills, which machine it is on: src/ws-create.js, row B-04b2): nothing was started, and the next try asks that disk anew */
+const DISK_WAITS = Object.freeze(['accounts-wait', 'home-wait']), diskWaits = (r) => !!r && r.ok === false && DISK_WAITS.includes(r.code);
 /** does it rest in line? Not known now, or (`rests`) what it had given back while it rested is another's by now */
 const restsNow = (r) => unreadNow(r) || (!!r && r.ok === false && r.rests === true);
 
@@ -178,4 +180,4 @@ function strangerRefusal(creator, block, r) {
 const LOOK_UNREAD = 'store_unread';
 const lookUnread = (machine) => ({ code: LOOK_UNREAD, look: true, message: `whether another program runs this conversation on ${machine || 'that machine'} could not be looked at just now, so nothing was ended and nothing started: ask again in a moment` });
 
-module.exports = { STILL_RUNS, attachRefusal, endsNone, strangerRefusal, LOOK_UNREAD, lookUnread, MAX_STARTS, PER_ASKER_MAX, START_BOUND_MS, AGAIN_MS, unreadNow, restsNow, emptyLine, enqueue, takeStartable, finished, putBack, rested, positionOf, resumeVerdict, harnessRowOf, rowDesktopOf, openedAs, openedSaid, openedIn };
+module.exports = { STILL_RUNS, attachRefusal, endsNone, strangerRefusal, LOOK_UNREAD, lookUnread, MAX_STARTS, PER_ASKER_MAX, START_BOUND_MS, AGAIN_MS, unreadNow, diskWaits, restsNow, emptyLine, enqueue, takeStartable, finished, putBack, rested, positionOf, resumeVerdict, harnessRowOf, rowDesktopOf, openedAs, openedSaid, openedIn };
