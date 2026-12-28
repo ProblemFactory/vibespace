@@ -19,7 +19,7 @@ function teamOfOver(getTasks) {
   };
 }
 /** …AND EVERY TEAM THERE IS, for their rooms in the message groups (src/team-room.js; asked by src/server/groups-engine.js) → { teamsNow, leadNow, memberKey, speaksFirst }:
- *  `teamsNow()` → [{ id, title, away, members: [conversation id], windows: [the windows of it that have no conversation yet] }], or null while the Task Groups are not read: a room is closed for a team that is gone, never for one that nobody read. A conversation without an id of its own yet (webui:…) is in
+ *  `teamsNow()` → [{ id, title, away, members: [conversation id], windows: [the windows of it that have no conversation yet], went: [[whose window went on, whose the place is by now, since when]], the earliest first }], or null while the Task Groups are not read: a room is closed for a team that is gone, never for one that nobody read. A conversation without an id of its own yet (webui:…) is in
  *  no message group before it has one · `leadNow(team)` → the conversation that leads it, null: nobody, or nobody can say · `memberKey(conversation id)` → its session key in the team it is of, null: of none
  *  `speaksFirst(team, conversation id)` → may it speak to the person unasked (src/team-rights.js, the right `report`), null: nobody can say now */
 function teamsOver(getTasks) {
@@ -27,7 +27,7 @@ function teamsOver(getTasks) {
   return {
     teamsNow: () => {
       const tk = read(); if (!tk) return null;
-      return tk.teams({ all: true }).map((id) => { const t = tk.get(id); return { id, title: t.title, away: !!t.archived, members: (t.sessions || []).filter(own).map(conversationOf), windows: (t.sessions || []).filter((k) => !own(k)).map((k) => String(k).slice('webui:'.length)) }; });
+      return tk.teams({ all: true }).map((id) => { const t = tk.get(id); const went = ((tk.ledOf(id) || {}).members || []).filter((m) => m.goneOn && own(m.key) && own(m.goneOn)).map((m) => [conversationOf(m.key), conversationOf(m.goneOn), m.goneAt]).sort((a, b) => a[2] - b[2]); return { id, title: t.title, away: !!t.archived, went, members: (t.sessions || []).filter(own).map(conversationOf), windows: (t.sessions || []).filter((k) => !own(k)).map((k) => String(k).slice('webui:'.length)) }; });
     },
     leadNow: (team) => { const tk = team ? read() : null, lead = tk ? (tk.ledOf(team) || {}).lead : null; return lead && own(lead) ? conversationOf(lead) : null; },
     memberKey: (cid) => { const tk = read(); for (const id of tk ? tk.teams() : []) { const k = (tk.get(id).sessions || []).find((x) => own(x) && conversationOf(x) === cid); if (k) return k; } return null; },

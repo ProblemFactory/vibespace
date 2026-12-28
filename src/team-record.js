@@ -5,7 +5,7 @@
 //   lead      the conversation that leads, by the name the group's list has for it, or null: nobody
 //   limits    the person's: `most` members, `alone` (how far a member may go by itself), and a row an agent program (agentRow)
 //   members   one row a member: `for` (the lead's words, a line a person reads), `by` (who opened it; null: the person put it in), `mode` (the last permission mode an agent
-//             of the team gave it, `modeAt`), `at`, and `goneOn`: its window was cleared and goes on as that conversation, which has its place now
+//             of the team gave it, `modeAt`), `at`, and `goneOn`: its window was cleared and goes on as that conversation (`goneAt`: since when), which has its place now
 //   manage    rows of who may do what to whom: src/team-rights.js reads them, and unit 3 is the first that writes one. `by`: who gave it; null: it was given from the lead's place, by
 //             whoever led then or by the person, and stays when another leads
 //   folders   the folders the person allowed when somebody of the team asked for them
@@ -94,7 +94,7 @@ function limitsPlan(raw) {
 const limitsFacts = (limits) => [['most', String(limits.most)], ['alone', limits.alone], ...Object.entries(limits.agents).filter(([, r]) => JSON.stringify(r) !== JSON.stringify(agentRow())).flatMap(([a, r]) => [...['on', 'by', 'effort', 'accounts'].map((k) => [a, k, String(r[k])]), ...MODELS_BY.flatMap((l) => r[l].map((m) => [a, l, m]))])];
 
 /** a row of `members` as it holds, or null: it names nobody */
-const memberRow = (r) => (isObj(r) && keyOk(r.key) ? { key: r.key, for: line(r.for), by: keyOk(r.by) ? r.by : null, mode: typeof r.mode === 'string' && r.mode ? r.mode.slice(0, 40) : null, modeAt: Number(r.modeAt) || 0, at: Number(r.at) || 0, ...(keyOk(r.goneOn) ? { goneOn: r.goneOn } : {}) } : null);
+const memberRow = (r) => (isObj(r) && keyOk(r.key) ? { key: r.key, for: line(r.for), by: keyOk(r.by) ? r.by : null, mode: typeof r.mode === 'string' && r.mode ? r.mode.slice(0, 40) : null, modeAt: Number(r.modeAt) || 0, at: Number(r.at) || 0, ...(keyOk(r.goneOn) ? { goneOn: r.goneOn, goneAt: Number(r.goneAt) || 0 } : {}) } : null);
 /** a row of `manage` as it holds, or null. `over`: the whole `team`, whom one opened oneself (`own`), or a list of names. One that cannot be read gives nothing */
 function manageRow(r) {
   if (!isObj(r) || !keyOk(r.to) || !(r.by === null || keyOk(r.by)) || !ACTS.includes(r.act)) return null;
@@ -136,7 +136,7 @@ const withoutSettings = (raw, agent, folder) => (Array.isArray(over(raw).seen) &
 function withMember(raw, key, patch = {}, at = 0) {
   if (!keyOk(key)) return raw;
   const list = Array.isArray(over(raw).members) ? raw.members : [], i = list.findIndex((r) => isObj(r) && keyOk(r.key) && sameConversation(r.key, key)), had = i < 0 ? { key, at } : list[i];
-  const next = { ...had, ...Object.fromEntries(Object.entries(patch).filter(([k]) => ['for', 'by', 'mode', 'goneOn'].includes(k)).map(([k, v]) => [k, k === 'for' ? line(v) : v || null])), ...(patch.mode ? { modeAt: at } : {}) };
+  const next = { ...had, ...Object.fromEntries(Object.entries(patch).filter(([k]) => ['for', 'by', 'mode', 'goneOn'].includes(k)).map(([k, v]) => [k, k === 'for' ? line(v) : v || null])), ...(patch.mode ? { modeAt: at } : {}), ...(patch.goneOn ? { goneAt: at } : {}) };
   if (i >= 0 && Object.keys(next).every((k) => next[k] === had[k])) return raw;
   return { ...over(raw), members: i < 0 ? [...list, next] : list.map((r, j) => (j === i ? next : r)) };
 }

@@ -58,3 +58,6 @@ export function callsFor(group, w) {
 }
 /** WHO IS WRITING NOW in it: whoever it waits for (`asked`, not ended), and in a private room its one member, whose turn runs. `runs(cid)`: does its turn run → their names */
 export const writing = (room, runs) => (room.group.members || []).filter((m) => (room.kind === 'one' || (m.asked || []).some((q) => q.took && !q.end)) && runs(m.member)).map((m) => m.name);
+
+/** AS WHAT A PRIVATE ROOM STANDS: where that changes the page reads it anew. Its chat goes on under another id, or its window as another conversation after a clear: another stand, with not one line new in it */
+export const standOf = (r, state, runs) => JSON.stringify([state, runs, r && [r.group.lastAt, r.group.members[0]?.member || null, r.away]]);

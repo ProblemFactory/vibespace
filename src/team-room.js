@@ -12,7 +12,7 @@
 // groups, and its row there is mute, for nobody else writes in it: no turn looks there for news. The other members and the pages of before never hear of it.
 // WHAT IS THE TEAM'S ENDS WITH ITS TIME IN IT. A member that left goes on in its own chat, and in the groups it is in: from then on nothing of either is this team's, and whoever leads reads no word of it. `outs` on such a group keeps the times in which it was not the team's, for whoever comes back does not
 // open them: [[from, to], …], the last one with no end while it lasts.
-const { OWNER, isCid, memberOf, memberRow, cleanName, outNow, NAME_MAX } = require('./channel-groups.js');
+const { OWNER, isCid, memberOf, memberRow, cleanName, outNow, wasOf, memberGoesOn, NAME_MAX } = require('./channel-groups.js');
 
 const OUTS_MAX = 20;        // times kept apart; past that the two oldest are one, with what lay between them
 const goesOut = (g, at) => { const outs = [...(g.outs || []), [at, null]]; return outNow(g) ? g : { ...g, outs: outs.length > OUTS_MAX ? [[outs[0][0], outs[1][1]], ...outs.slice(2)] : outs }; };
@@ -68,12 +68,22 @@ function settledMade(g, team, { at }) {
   const { person, ...rest } = goesOut(g, at); return { group: rest, entered: [], left: [], ...(person === false ? { joins: true } : {}) };
 }
 
-/** THE ROOMS THAT DO NOT STAND AS THEIR TEAMS HAVE THEM → [{ team: its id, room: the group's id | null, to: the team | null, alone?: the one member whose small room it is, made?: it is one of settledMade's }]. `teams`: every team there is, also those that are put away */
-function due(groups, teams, { at, nameOf } = {}) {
+/** A MEMBER'S CHAT WAS CLEARED, and its window goes on as another conversation, which has its place in the team (`went` of a team: [[from, whose the place is by now, since when], …], the earliest first: of a window that was cleared more than once, each went on as the one after it). Its talk with the person goes along, in the same room, for a clear may not empty it (主开发 r18288): the room names the new one, and keeps the old one's id with the hour
+ *  up to which it was meant, so it is read from both chats. Once for each clear: the old one, opened again, is a conversation of its own, and gets a room of its own while it runs, which the next clear of that window leaves where it is. `groups` are changed in place, or with `ask` only looked at → the ids of those that go */
+function goesAlong(groups, team, { ask = false } = {}) {
+  const went = team.away ? [] : team.went || [], next = new Map(went.map(([from, to], i) => [from, (went.slice(i + 1).find((x) => x[1] === to) || [to])[0]])), out = new Set();
+  const last = (id) => { const seen = new Set(); while (next.has(id) && !seen.has(id)) { seen.add(id); id = next.get(id); } return id; };
+  const along = (id, at) => Object.values(groups || {}).some((g) => g && g.alone === team.id && g.members.length && wasOf(g.members[0]).some(([was, t]) => was === id && t >= at));
+  for (const [from, , at] of went) { const g = aloneOf(groups, team.id, from); if (g && !along(from, at) && !aloneOf(groups, team.id, last(from)) && (ask || memberGoesOn(g, from, next.get(from), [], at))) out.add(g.id); }
+  return [...out];
+}
+
+/** THE ROOMS THAT DO NOT STAND AS THEIR TEAMS HAVE THEM → [{ team: its id, room: the group's id | null, to: the team | null, alone?: the one member whose small room it is, made?: it is one of settledMade's }]. `teams`: every team there is, also those that are put away. `runs(conversation id)`: one whose window went on as another has no small room of its own while it does not run */
+function due(groups, teams, { at, nameOf, runs = () => false } = {}) {
   const rooms = new Map(Object.values(groups || {}).filter((g) => g && g.team).map((g) => [g.team, g])), there = new Set(teams.map((t) => t.id));
   const all = [...teams, ...[...rooms.keys()].filter((id) => !there.has(id)).map((id) => ({ id, gone: true }))];
   const small = new Map(Object.values(groups || {}).filter((g) => g && g.alone && g.members.length).map((g) => [`${g.alone}|${g.members[0].member}`, g])), of = new Map(teams.map((t) => [t.id, t]));
-  const ones = [...teams.flatMap((t) => (t.away ? [] : [...new Set(t.members || [])].filter(isCid).map((cid) => ({ team: t.id, room: small.get(`${t.id}|${cid}`) || null, to: t, alone: cid })))),
+  const ones = [...teams.flatMap((t) => (t.away ? [] : [...new Set(t.members || [])].filter(isCid).map((cid) => ({ team: t.id, room: small.get(`${t.id}|${cid}`) || null, to: t, alone: cid })).filter((x) => x.room || runs(x.alone) || !(t.went || []).some(([from]) => from === x.alone)))),
     ...[...small.values()].filter((g) => { const t = of.get(g.alone); return !t || t.away || !(t.members || []).includes(g.members[0].member); }).map((g) => ({ team: g.alone, room: g, to: of.get(g.alone) || null, alone: g.members[0].member }))];
   const made = Object.values(groups || {}).filter((g) => g && g.of && !g.archivedAt).map((g) => ({ team: g.of, room: g, to: of.get(g.of) || null, made: true }));
   return [...all.map((t) => ({ team: t.id, room: rooms.get(t.id) || null, to: t.gone ? null : t })).filter((x) => settled(x.room, x.to, { at, nameOf })), ...ones.filter((x) => settledAlone(x.room, x.to, x.alone, { at, nameOf })), ...made.filter((x) => settledMade(x.room, x.to, { at }))]
@@ -96,4 +106,4 @@ function fits(records, most = Infinity) {
   return records.slice(i);
 }
 
-module.exports = { roomOf, aloneOf, plainLine, nameFor, settled, settledAlone, settledMade, goesOut, spansOf, due, readable, fits };
+module.exports = { roomOf, aloneOf, plainLine, nameFor, settled, settledAlone, settledMade, goesAlong, goesOut, spansOf, due, readable, fits };

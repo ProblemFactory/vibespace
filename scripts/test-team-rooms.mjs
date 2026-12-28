@@ -67,6 +67,12 @@ console.log('③ a page that is read anew');
   const R = await without(ROOMS, 'floor === -Infinity || last < floor', 'floor === -Infinity', 'a-hole'); ok(ats(R.joined(older, page(20, 24))) === '3 4 5 6 7 8 9 20 21 22 23 24', 'RED (it is not asked whether they meet): nine lines and then twenty, as if nothing had been said between');
 }
 
+{
+  const one = { group: small('one-b', B), away: false }, on = { ...one, group: small('one-b', C) }, stand = (P, r, s = 'live', t = false) => P.standOf(r, s, t), P = await without(ROOMS, 'r.group.members[0]?.member || null, ', '', 'by-its-lines-alone');
+  ok(stand(TR, one) === stand(TR, { ...one }) && stand(TR, one) !== stand(TR, on) && [stand(TR, one, 'stopped'), stand(TR, one, 'live', true), stand(TR, { ...one, away: true }), stand(TR, { ...one, group: small('one-b', B, { lastAt: 2 }) }), stand(TR, null)].every((x) => x !== stand(TR, one)) && stand(P, one) === stand(P, on) && text('src/lib/team-private-room.js').includes('const seen = () => standOf(room(), state(), runs());'),
+    'an open private room whose chat goes on under another id, or whose window was cleared, is read anew, and so it is as its turn begins or ends, as it stops, is put away or gets a line. RED (by its lines alone): it goes on showing the chat of before', { one: stand(TR, one), on: stand(TR, on) });
+}
+
 console.log('④ what was just written');
 {
   const said = (at, words, more = {}) => ({ at, text: words, raw: { chat: true, ...more } }), sent = [{ at: 1000, text: 'the pumps' }, { at: 2000, text: 'the pumps' }, { at: 3000, text: 'the crane' }], left = (M, recs) => M.waiting(sent, recs).map((s) => s.at).join(' ');

@@ -16,7 +16,7 @@ import { groupErrorText, groupSysWords } from './channel-words.js';
 import { noticeWords } from './notice-words.js';
 import { inboxModel } from './user-todos-actions.js';
 import { boxInUse } from './user-todos-row.js';
-import { above, joined, waiting, withCleared } from './team-rooms.js';
+import { above, joined, standOf, waiting, withCleared } from './team-rooms.js';
 import { isCleared, clearedText } from './record-clear-ui.js';
 import { asksByItself, owe, untilActed } from './late-focus.js';
 import { notLookedWords } from './reader-words.js';
@@ -132,7 +132,7 @@ export function openPrivateRoom(app, pane, id, { bar, list, foot }, { win, room,
   }
 
   // ── what moves it ──
-  const seen = () => { const r = room(); return JSON.stringify([state(), runs(), r && [r.group.lastAt, r.group.members[0].member, r.away]]); };
+  const seen = () => standOf(room(), state(), runs());
   const markRead = () => { if (room()?.news) fetchJson(url(id, '/read'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).catch(() => {}); };   // (opening it and touching it are acts of the person; a page that is drawn, and a window that a layout laid again, are none)
   pane.element.addEventListener('pointerdown', markRead, { signal });
   signal.addEventListener('abort', () => { clearTimeout(timer); if (asks) app.foryouRows?.stash?.(asks); });
