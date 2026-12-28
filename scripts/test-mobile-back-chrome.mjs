@@ -657,10 +657,10 @@ try {
     await sleep(9000); await settleWhole();
     for (let k = 0; k < 2; k++) { await restartWith([]); await sleep(8000); } // two reconnects (a phone's screen waking)
     const rows = (await diary()).filter((r) => r.t >= tH && (r.k === 'stale' || r.k === 'boot'));
-    const stale = rows.filter((r) => r.k === 'stale').map((r) => r.d2).join();
+    const diaryStale = rows.filter((r) => r.k === 'stale').map((r) => r.d2), stale = diaryStale.filter((x) => x !== 'wait').join();   // («wait» = the hub these legs start again is not ready yet: src/lib/stale-watch.js puts the reload off and says so)
     const bootTypes = rows.filter((r) => r.k === 'boot').map((r) => r.type).join();
     const notes = (await evalJs(`JSON.parse(localStorage.getItem('vibespace.toastHistory') || '[]').map((x) => x.m)`)).filter((m) => /still runs VibeSpace/.test(m));
-    check('H1 a bundle that never matches the server: ONE reload, ONE notice («still runs VibeSpace …»), then quiet across two reconnects — the diary\'s stale rows say reload, notice (a prefilled box nobody typed in never holds it)', gateOf(await evalJs(`!!document.querySelector('textarea.task-detail-objective')`)) && stale === 'reload,notice' && bootTypes.split(',').filter((x) => x === 'reload').length === 1 && notes.length === 1, { stale, bootTypes, notes });
+    check('H1 a bundle that never matches the server: ONE reload, ONE notice («still runs VibeSpace …»), then quiet across two reconnects — the diary\'s stale rows say reload, notice (a prefilled box nobody typed in never holds it)', gateOf(await evalJs(`!!document.querySelector('textarea.task-detail-objective')`)) && stale === 'reload,notice' && bootTypes.split(',').filter((x) => x === 'reload').length === 1 && notes.length === 1, { stale, diary: diaryStale.join(), bootTypes, notes });
     // round 2: two reconnects 300 ms apart — both inside the reload's 800 ms — on a tab with no stamps yet
     await evalJs(`Object.keys(sessionStorage).filter((k) => /^vibespace\\.(reloaded-for|stale-said)\\./.test(k)).forEach((k) => sessionStorage.removeItem(k)); true`);
     const t2 = Date.now();
