@@ -7,22 +7,22 @@
 //   E. «For you»: a version is said once, and goes when it is over; the two presses; who may ask
 //   G. a source that holds something it should not: a package that lacks a file, another plugin, odd names, sizes; and a press in the middle of a look
 //   F. what changed, and the press: the notes cut to their bounds, the rights that are new, exactly the package that was shown, its one consent
-//   H. what a look may cost, with nobody there: no program started by the hub's own process, a bound in bytes, a refused package fetched once; a vault
-//      that is locked, a record that cannot be saved, a plugin that the cluster names, a stop in the middle of an update; the journal, the wiring
+// What a look may cost: test-plugin-news-cost. The locked vault, the cluster, a stop in the middle of an update: test-plugin-news-hub. The stage of all three:
+// scripts/fixtures/plugin-news-stage.mjs
 // FAST, in process: the real loader and installer over a scratch root; git is the machine's own over a repository of this suite, GitHub a table in this
 // process (src/safe-fetch.js, the one door the installer asks it through); the look's clock, its timers and its dice are the suite's.
 // Run: node scripts/test-plugin-news.mjs
-import { scratch, anchored } from './scratch.mjs';
+import { anchored } from './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { checker } from './lib/check.mjs';
-import { mutantCopies } from './mutant-copy.mjs';
+import { stage } from './fixtures/plugin-news-stage.mjs';
 
 const require = createRequire(import.meta.url), REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const { ok, report } = checker();
-const M = mutantCopies('plugin-news', REPO), NEWS = 'src/server/plugin-news.js', TEXT = fs.readFileSync(path.join(REPO, NEWS), 'utf8');
+const { root, git, pack, vsp, gh, create, LOAD, M, copyOf, bare, work, DOOR, URL_, push, asked, world, close, KIT, NOTES, ends } = stage('plugin-news');
 const N = require(path.join(REPO, 'src/plugin-news.js')), J = JSON.stringify, same = (a, b) => J(a) === J(b);
 const HOUR = 3600e3, MIN = 60e3;
 
@@ -63,62 +63,6 @@ console.log('A. what counts as new');
   ok(at[0] === 20 && at[1] === 24 && at[2] < 28 && N.openDue(0, 5) && N.openDue(10 * HOUR, 5) && !N.openDue(HOUR, 1.5 * HOUR) && N.openDue(HOUR, 2 * HOUR + 1), 'A the next look: 20 to 28 hours later; a page that opens: after an hour, and when the last look lies ahead of the clock', at);
 }
 
-const root = scratch('plugin-news'), quiet = { log() { }, warn() { } };
-fs.mkdirSync(root, { recursive: true });
-const git = (dir, ...a) => execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@example.test', '-c', 'commit.gpgsign=false', ...a], { encoding: 'utf8', env: { PATH: process.env.PATH, HOME: root, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' } }).trim();
-const pack = (dir, id, version, more = {}) => { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'vibespace-plugin.json'), J({ id, version, engines: { vibespace: '2.369.24' }, ...more })); return dir; };
-const vsp = (id, version) => {
-  const dir = pack(path.join(root, `rel-${version}`), id, version), out = path.join(root, `${id}-${version}.vsp`);
-  execFileSync('python3', ['-I', '-c', 'import sys,zipfile,os\nwith zipfile.ZipFile(sys.argv[2],"w") as z:\n  for f in sorted(os.listdir(sys.argv[1])): z.write(os.path.join(sys.argv[1],f),f)', dir, out]);
-  return { tag_name: 'v' + version, assets: [{ id: 1, updated_at: '2026-12-27T00:00:00Z', name: `${id}-${version}.vsp`, size: fs.statSync(out).size, browser_download_url: `https://assets.example.test/${id}-${version}.vsp` }] };
-};
-const gh = { list: [], asked: [], fail: null, held: null }, belt = require(path.join(REPO, 'src/safe-fetch.js'));
-belt.safeFetch = async (url) => {
-  const u = String(url), at = decodeURIComponent(u.replace(/^https:\/\/api\.github\.com\/repos\/acme\/notes\/releases/, '')); gh.asked.push(u.startsWith('https://assets') ? 'asset' : at);
-  if (gh.held) await gh.held;
-  if (gh.fail) return { ok: false, status: gh.fail, json: async () => null };
-  const answer = (body) => ({ ok: true, status: 200, json: async () => body, arrayBuffer: async () => body });
-  return u.startsWith('https://assets') ? answer(fs.readFileSync(path.join(root, u.split('/').pop()))) : answer(at.startsWith('?') ? gh.list : at === '/latest' ? gh.list[0] : gh.list.find((r) => at === '/tags/' + r.tag_name));
-};
-const { create } = require(path.join(REPO, 'src/server/plugin-loader.js')), LOAD = fs.readFileSync(path.join(REPO, 'src/server/plugin-loader.js'), 'utf8');
-/** the loader with `edits` made in it, in the look, in the installer */
-const INST = 'src/server/plugin-install.js', INSTALL = fs.readFileSync(path.join(REPO, INST), 'utf8');
-const madeOf = (tag, { load = [], news = [], inst = [] }) => {
-  const by = (t, l) => l.reduce((x, [a, b]) => anchored(x, a, b, tag), t); let text = by(LOAD, load);
-  if (news.length) text = anchored(text, "require('./plugin-news.js')", `require(${J(M.write(NEWS, by(TEXT, news), tag + '-news'))})`, tag);
-  if (inst.length) text = anchored(text, "const installer = require('./plugin-install.js')", `const installer = require(${J(M.write(INST, by(INSTALL, inst), tag + '-inst'))})`, tag);
-  return M.load('src/server/plugin-loader.js', text, tag).create;
-};
-/** the loader over a copy of the look, `edits` made in it */
-const copyOf = (tag, ...edits) => M.load('src/server/plugin-loader.js', anchored(LOAD, "require('./plugin-news.js')", `require(${J(M.write(NEWS, edits.reduce((t, [a, b]) => anchored(t, a, b, tag), TEXT), tag + '-news'))})`, tag), tag).create;
-
-// GIT IS ASKED THROUGH A PROGRAM OF THIS SUITE: it writes down what it is asked for, turns the one https address the plugin was installed from into the
-// repository beside it, and runs the machine's git. While its door file says so it refuses as a host does that takes no credential; while its flood file
-// names a word of the question, that fetch writes without an end into the folder it was given
-const bare = path.join(root, 'kit.git'), work = path.join(root, 'kit'), ASKED = path.join(root, 'git-asked'), DOOR = path.join(root, 'git-door'), GIT = path.join(root, 'git-stand-in'), FLOOD = path.join(root, 'git-flood');
-const URL_ = 'https://git.example.test/acme/kit.git';
-fs.writeFileSync(GIT, `#!/bin/sh\nif [ -s '${DOOR}' ]; then cat '${DOOR}' >&2; exit 128; fi\nfor a in "$@"; do case "$a" in ls-remote|fetch) echo "$a" >> '${ASKED}' ;; esac; done\nif [ -s '${FLOOD}' ]; then w=$(cat '${FLOOD}'); case " $* " in *" $w"*) while :; do head -c 65536 /dev/zero >> "$2/flood"; sleep 0.01; done ;; esac; fi\nexec git -c url.'${bare}'.insteadOf='${URL_}' -c protocol.file.allow=always "$@"\n`, { mode: 0o755 });
-fs.mkdirSync(work); git(work, 'init', '-q', '-b', 'main'); execFileSync('git', ['init', '-q', '--bare', '-b', 'main', bare]); git(bare, 'config', 'uploadpack.allowAnySHA1InWant', 'true');
-const push = (version, more = {}) => { pack(work, 'acme.kit', version, more); git(work, 'add', '-A'); git(work, 'commit', '-q', '-m', 'version ' + version); git(work, 'push', '-q', bare, 'main'); return git(work, 'rev-parse', 'HEAD'); };
-const asked = () => { const l = fs.existsSync(ASKED) ? fs.readFileSync(ASKED, 'utf8').trim().split('\n').filter(Boolean) : []; fs.rmSync(ASKED, { force: true }); return l.join(' '); };
-
-let worlds = 0; const ends = [];
-/** one instance; `T` = its clock and its timers. `make` = the loader or a copy; a second life over the same folder: `dir` */
-const world = async (make = create, { dir = path.join(root, 'w' + (++worlds)), on = true, install = [], vault = null, app = null, items = null, log = quiet, hostVersion = '2.369.463', more = {} } = {}) => {
-  const T = { now: 1.8e12, timers: [], on, seen: [] };
-  const clock = { now: () => T.now, rand: () => 0.5, setTimer: (fn, ms) => { const t = { fn, at: T.now + ms }; T.timers.push(t); return t; }, clearTimer: (t) => { T.timers = T.timers.filter((x) => x !== t); } };
-  const store = vault && { resolveIntegration: () => (vault.locked ? { source: 'none', whyCode: 'vault-locked', values: {} } : { source: 'user', values: { host: 'git.example.test', username: 'x', token: 'fixture' } }) };
-  const L = make({ rootDir: dir, app, newsItems: items, hostVersion, log, gitBin: GIT, broadcast: (m) => T.seen.push(m), lookForUpdates: () => T.on, newsClock: clock, integrations: () => store, ...more });
-  ends.push(() => L.shutdown());
-  for (const s of install) await L.install(s);
-  const row = (id) => { const p = L.list().find((x) => x.id === id); return p ? p.news : null; };
-  const settled = async () => { for (let i = 0; i < 4000 && L.news.head().looking; i++) await new Promise((r) => setTimeout(r, 5)); };
-  /** the clock goes on to `at`: each timer due by then fires, and what it began is waited for */
-  const go = async (at) => { for (;;) { const t = T.timers.filter((x) => x.at <= at).sort((a, b) => a.at - b.at)[0]; if (!t) break; T.now = Math.max(T.now, t.at); T.timers = T.timers.filter((x) => x !== t); await t.fn(); await settled(); } T.now = at; };
-  const stored = () => JSON.parse(fs.readFileSync(path.join(dir, 'data/plugin-registry.json'), 'utf8')).news;
-  return { dir, L, T, row, go, settled, stored, look: () => L.news.look() };
-};
-const KIT = { source: 'git', value: URL_, ref: 'main' }, NOTES = { source: 'github-release', value: 'acme/notes' };
 
 console.log('B. the look over real plugins');
 {
@@ -360,132 +304,5 @@ console.log('G. a source that holds something it should not, and a press in the 
   ok(!fs.existsSync(old) && fs.existsSync(young) && !/fixture/.test(fs.readFileSync(path.join(root, 'same-bytes'), 'utf8')), 'G a look that a stop cut short: its folder is taken away at the next start, the credential\'s bytes overwritten; a younger one is left to its maker', { old: fs.existsSync(old), young: fs.existsSync(young) });
 }
 
-console.log('H. what a look may cost, with nobody there');
-{
-  const { ChildProcess } = require('node:child_process'), CS = require(path.join(REPO, 'src/server/child-starter.js')), spawn0 = ChildProcess.prototype.spawn;
-  const until = async (is, ms = 15000) => { for (const end = Date.now() + ms; ;) { if (is()) return true; if (Date.now() > end) return false; await new Promise((r) => setTimeout(r, 10)); } };
-  const lost = (L, o) => L.update('acme.kit', o).then((r) => ({ version: r.plugin.version, unsaved: !!r.unsaved }), (e) => ({ code: (e.payload || {}).code, kept: (e.payload || {}).kept }));
-
-  // NO PROGRAM IS STARTED BY THE HUB'S OWN PROCESS: git and unzip ride its starter (a start from here forks the whole hub and holds everybody)
-  const starts = async (make) => {
-    push('10.0.0'); gh.list = [vsp('acme.notes', '10.0.0')]; const x = await world(make, { install: [KIT, NOTES] }); push('10.1.0'); gh.list = [vsp('acme.notes', '10.1.0'), ...gh.list];
-    const own = [], n0 = CS.childStarter().stats().requests; ChildProcess.prototype.spawn = function (o) { if (!(o.args || []).some((a) => /child-starter-proc\.js$/.test(a))) own.push(path.basename(String(o.file))); return spawn0.call(this, o); };
-    try { await x.look(); } finally { ChildProcess.prototype.spawn = spawn0; }
-    return { own: own.join(' '), asked: CS.childStarter().stats().requests - n0, rows: [x.row('acme.kit').version, x.row('acme.notes').version] };
-  };
-  const DIRECT = ['childStarter().run(cmd, args, { wholeEnv: true, env, timeoutMs: timeout, maxBuffer: SAID_MAX, capture: true, ...more })', "new Promise((res) => require('child_process').execFile(cmd, args, { env, timeout }, (err, stdout, stderr) => res({ code: err ? 1 : 0, stdout: String(stdout), stderr: String(stderr) })))"];
-  const ride = await starts(create), fork = await starts(madeOf('starts-itself', { inst: [DIRECT] }));
-  ok(same(ride, { own: '', asked: 8, rows: ['10.1.0', '10.1.0'] }) && same(fork, { own: 'git-stand-in git-stand-in git-stand-in git-stand-in git-stand-in unzip unzip unzip', asked: 0, rows: ['10.1.0', '10.1.0'] }), 'H a look over a git plugin and a release plugin: its eight programs are the starter\'s, none is started by this process (RED CONTROL, the direct road: all eight)', { ride, fork });
-
-  // A FETCH THAT DOES NOT END: this git writes for as long as it is let; the package may hold one megabyte here
-  const small = { packageBounds: { bytes: 1024 * 1024, files: 50, everyMs: 40 } }, left = (x) => fs.readdirSync(path.join(x.dir, 'data/plugins-staging')).length;
-  push('11.0.0'); const f = await world(create, { install: [KIT], more: small }); f.L.setEnabled('acme.kit', true); push('11.0.5'); await f.look(); const before = f.row('acme.kit').version; push('11.1.0'); fs.writeFileSync(FLOOD, 'fetch'); asked();
-  await f.look(); const cut = f.row('acme.kit'), a1 = asked(), at = f.L.list().find((p) => p.id === 'acme.kit'), gone = left(f); await f.look(); const again = f.row('acme.kit'), a2 = asked();
-  ok(before === '11.0.5' && cut.code === 'plugin_too_large' && /larger than 1 MB/.test(cut.why) && cut.state === null && a1 === 'ls-remote fetch' && gone === 0 && at.version === '11.0.0' && at.enabled === true, 'H a package that grows past its cap: git is ended while it writes (its own limit is a minute away), the stage is gone, the installed one stands, and the row says why, no more the version that an earlier look had found', { before, cut, a1, gone, at: [at.version, at.enabled] });
-  ok(a2 === 'ls-remote' && again.code === 'plugin_too_large' && again.why === cut.why, 'H the next look fetches nothing: that commit was refused already, and the row still says why', { a2, again });
-  fs.writeFileSync(DOOR, 'fatal: unable to access\n'); await f.look(); fs.rmSync(DOOR); asked(); await f.look(); const after = asked();
-  f.L.shutdown(); const newer = await world(create, { dir: f.dir, hostVersion: '2.369.999', more: small }); await newer.look(); const other = asked(); fs.rmSync(FLOOD); push('11.2.0'); await newer.look();
-  ok(after === 'ls-remote' && other === 'ls-remote fetch' && newer.row('acme.kit').state === 'new' && newer.row('acme.kit').version === '11.2.0' && !('refused' in newer.stored().by['acme.kit']), 'H …nor after a look that found no host; another VibeSpace judges it anew, and the next commit is told as ever', { after, other, row: newer.row('acme.kit') });
-  const UNBOUND = madeOf('without-a-bound', { inst: [['if (n > most) { over = true; end.abort(); } else timer', 'timer'], ['if (over || (await bytesIn(dir, most)) > most) throw unfit(413,', 'if (over) throw unfit(413,']] });
-  push('11.3.0'); const u0 = await world(create, { install: [KIT] }); u0.L.shutdown(); const u = await world(UNBOUND, { dir: u0.dir, more: { ...small, gitTimeoutMs: 900 } }); push('11.4.0'); fs.writeFileSync(FLOOD, 'fetch'); await u.look(); asked(); await u.look(); const u2 = asked();
-  ok(u.row('acme.kit').code === 'plugin_git_timeout' && u2 === 'ls-remote fetch', 'H RED CONTROL (no bound in bytes, as it was): it writes until its time is over, and again at the next look', { row: u.row('acme.kit'), u2 });
-  // …and the titles, whose host sends the files with them; the dialog is drawn without
-  fs.writeFileSync(FLOOD, '--filter'); const t = await world(create, { dir: u.dir, more: small }), bare_ = await t.L.news.open('acme.kit'); fs.rmSync(FLOOD);
-  ok(bare_.version === '11.4.0' && bare_.notes.kind === 'none' && left(t) === 0, 'H a history of titles that weighs too much is let go: the dialog says what changed without them', { version: bare_.version, notes: bare_.notes, left: left(t) });
-  // …THE CHECKOUT too: a small pack may hold files that are far larger
-  push('11.5.0'); const c0 = await world(create, { install: [KIT], more: small }); push('11.6.0'); fs.writeFileSync(FLOOD, 'checkout'); await c0.look(); const c5 = c0.row('acme.kit'), cLeft = left(c0);
-  const NO_CHECK = madeOf('checkout-without-a-bound', { inst: [['await within(dest, { most: bytes * 2.2 + files * 4096, cap: bytes, everyMs }, (signal) => gitRun(gitBin, [\'-C\', dest, \'checkout\', \'--quiet\', \'--detach\', \'FETCH_HEAD\'], { signal }));', "await gitRun(gitBin, ['-C', dest, 'checkout', '--quiet', '--detach', 'FETCH_HEAD'], { timeout: 900 });"]] });
-  const c6 = await world(NO_CHECK, { dir: c0.dir, more: small, hostVersion: '2.369.998' }); await c6.look(); const c7 = c6.row('acme.kit'); fs.rmSync(FLOOD);
-  ok(c5.code === 'plugin_too_large' && cLeft === 0 && c7.code === 'plugin_git_timeout', 'H the checkout is held to its bound as the fetch is (RED CONTROL, that half without it: it writes until its time is over)', { c5, cLeft, c7 });
-  // A GOOD PACKAGE ON A DISK THAT SAYS MORE THAN IT HOLDS (XFS, of a file that is still written: up to three times its size)
-  const fsp = require('node:fs/promises'), lstat0 = fsp.lstat, noise = path.join(work, 'noise.bin');
-  const thrice = async (make) => {
-    push('11.7.0'); const x0 = await world(create, { install: [KIT] }); x0.L.shutdown(); fs.writeFileSync(noise, require('node:crypto').randomBytes(600 * 1024)); push('11.8.0'); const x = await world(make, { dir: x0.dir, more: small });
-    fsp.lstat = async (...a) => { const st = await lstat0(...a); st.blocks = 3 * Math.ceil(st.size / 512); return st; }; try { await x.look(); } finally { fsp.lstat = lstat0; fs.rmSync(noise); }
-    const r = x.row('acme.kit'); return r.code || `${r.state} ${r.version}`;
-  };
-  const by1 = await thrice(create), by3 = await thrice(madeOf('by-the-disk', { inst: [['Math.ceil(Math.max(st.size, 1) / 4096) * 4096', 'Math.max(st.size, st.blocks * 512)']] }));
-  ok(by1 === 'new 11.8.0' && by3 === 'plugin_too_large', 'H a package below its cap, on a disk that names three times its blocks: it comes in (RED CONTROL, counted by the disk: called too large)', { by1, by3 });
-
-  // A RELEASE THAT WAS REFUSED is fetched once, until its author puts another file under that tag; what is NO fault of the package is asked for again: a disk that is
-  // full (unzip's own code for it), another page in the place of the file
-  const file_ = (v) => path.join(root, `acme.notes-${v}.vsp`), assetOf = () => gh.list[0].assets[0], fetched = () => { const k = gh.asked.filter((x) => x === 'asset').length; gh.asked.length = 0; return k; };
-  gh.list = [vsp('acme.notes', '11.0.0')]; const q = await world(create, { install: [NOTES] }); gh.list = [vsp('acme.notes', '11.1.0'), ...gh.list]; const good = fs.readFileSync(file_('11.1.0')), says = () => [q.row('acme.notes').code || q.row('acme.notes').version, fetched()]; fetched();
-  const tools = path.join(root, 'tools'), PATH0 = process.env.PATH; fs.mkdirSync(tools); fs.writeFileSync(path.join(tools, 'unzip'), `#!/bin/sh\ncase "$1" in -q) echo 'write error (disk full?)' >&2; exit 50 ;; esac\nPATH='${PATH0}'; exec unzip "$@"\n`, { mode: 0o755 });
-  process.env.PATH = `${tools}:${PATH0}`; await q.look(); const full = says(); await q.look(); const full2 = says(); process.env.PATH = PATH0;
-  fs.writeFileSync(file_('11.1.0'), '<html>a proxy asks for a sign-in</html>'); await q.look(); const page = says(); await q.look(); const page2 = says();
-  assetOf().size = fs.statSync(file_('11.1.0')).size; await q.look(); const torn = says(); await q.look(); const torn2 = says(); fs.writeFileSync(file_('11.1.0'), good); Object.assign(assetOf(), { size: good.length, updated_at: '2026-12-28T00:00:00Z' }); await q.look(); const mended = says();
-  ok(same([full, full2, page, page2], Array(4).fill(['failed', 1])), 'H a full disk and a page in the place of the file are no refusal of the package: it is fetched again at each look', { full, full2, page, page2 });
-  ok(same([torn, torn2, mended], [['plugin_tree_rejected', 1], ['plugin_tree_rejected', 0], ['11.1.0', 1]]), 'H a file that is no archive is fetched once; another one under the same tag is read, and told', { torn, torn2, mended });
-
-  // A LOCKED VAULT IS SAID AS THAT, through the real route and the real Update
-  const routes = {}, app = { locals: {}, get() { }, all() { }, delete() { }, post(p, ...h) { routes[p] = h[h.length - 1]; } }, PAGE = { host: 'hub.example.test', origin: 'http://hub.example.test', 'sec-fetch-site': 'same-origin' };
-  const ask = async (what, body = {}, id = 'acme.kit') => { const out = { status: 200 }, res = { status(s) { out.status = s; return res; }, json(b) { out.body = b; return res; } }; await routes[`/api/plugins/${what}`]({ headers: PAGE, body, params: { id }, socket: {} }, res); return out; };
-  const WHAT = 'manifests/:id/whats-new', UP = 'manifests/:id/update', cred = { ...KIT, credential: 'plugin-git' }, vault = { locked: false };
-  const shut = async (make) => { vault.locked = false; const x = await world(make, { install: [cred], vault, app }); vault.locked = true; asked(); const a = await ask(WHAT), b = await ask(UP, { expect: 'x' }); return { x, codes: [a.body.code, b.body.code, b.body.kept], git: asked() }; };
-  const v = await shut(create);
-  const vr = await shut(madeOf('credential-first', { load: [["(e.whyCode === 'vault-locked' ? 'vault-locked' : (e.payload && e.payload.code) || e.code) || null", "(e.payload && e.payload.code) || (e.whyCode === 'vault-locked' ? 'vault-locked' : e.code) || null"]] }));
-  ok(same(v.codes, ['vault-locked', 'vault-locked', true]) && v.git === '', 'H «Update…» with a locked vault: both answers name the lock, and git is not asked', { codes: v.codes, git: v.git });
-  ok(same(vr.codes, ['plugin_git_credential', 'plugin_git_credential', true]), 'H RED CONTROL (the refusal\'s own code first): the saved credential is blamed', vr.codes);
-  vault.locked = false;
-
-  // A PLUGIN THAT THE CLUSTER NAMES takes no Update… here
-  push('12.0.0'); const fleet = { now: null }, c = await world(create, { install: [KIT], app, more: { fleetEngine: () => fleet.now } }); push('12.1.0'); await c.look(); const own = c.row('acme.kit').state; fleet.now = { plugin: 'acme.kit', source: { ref: 'main' } }; asked();
-  const c1 = await lost(c.L), c2 = await ask(WHAT), quietGit = asked();
-  ok(own === 'new' && c1.code === 'updated_by_cluster' && c2.status === 409 && c2.body.code === 'updated_by_cluster' && quietGit === '' && c.row('acme.kit').state === 'cluster' && c.L.list()[0].version === '12.0.0', 'H a plugin that the cluster names: neither shown nor updated from here, by a name of its own, and nothing is asked', { own, c1, c2, quietGit });
-
-  // A RECORD THAT CANNOT BE SAVED: its file stands as a folder that holds something
-  const file = (x) => path.join(x.dir, 'data/plugin-registry.json'), block = (x) => { fs.rmSync(file(x)); fs.mkdirSync(path.join(file(x), 'x'), { recursive: true }); }, free = (x) => fs.rmSync(file(x), { recursive: true });
-  push('13.0.0'); const s = await world(create, { install: [KIT], app }); s.L.setEnabled('acme.kit', true); fs.writeFileSync(path.join(work, 'client.js'), 'export default 1;\n'); push('13.1.0', { client: 'module' }); await s.look();
-  const shown = await s.L.news.open('acme.kit'); block(s); const sk = await ask('manifests/:id/skip', { key: shown.key }), unskipped = s.row('acme.kit').state, un = await lost(s.L, { expect: shown.print, consent: true }), on = s.L.list()[0]; free(s); await s.look();
-  const kept = JSON.parse(fs.readFileSync(file(s), 'utf8')).trust['acme.kit'];
-  ok(shown.consent === true && shown.asked === true && sk.status === 500 && sk.body.code === 'write_failed' && unskipped === 'new', 'H «skip this version» that could not be saved is refused by name, and the version is not skipped', { sk, unskipped });
-  ok(same(un, { version: '13.1.0', unsaved: true }) && on.enabled === true && on.consentRequired === false && !!kept, 'H an agreement that could not be saved: the update says so, the plugin runs on, and the next good write keeps it', { un, on: [on.enabled, on.consentRequired], kept: !!kept });
-  fs.rmSync(path.join(work, 'client.js'));
-
-  // A FOLDER GOES BY ITS NUMBER, on its row; its other content is said in the dialog
-  const folder = pack(path.join(root, 'folder-h'), 'acme.folder', '1.0.0'), calls = [], pool = { call: async (op, a) => { calls.push([op, path.basename(a.path), a.maxSize]); return { content: fs.readFileSync(a.path, 'utf8') }; } };
-  const twoRules = async (make) => { pack(folder, 'acme.folder', '1.0.0'); const x = await world(make, { install: [{ source: 'path', value: folder }] }); pack(folder, 'acme.folder', '1.0.0', { description: 'other words' }); const d = await x.L.news.open('acme.folder'), says = x.row('acme.folder').state; await x.look(); return [d.state, says, x.row('acme.folder').state]; };
-  const p1 = await twoRules(create), p2 = await twoRules(copyOf('two-rules', ["inst.source === 'path' ? N.folderNews(have, pkg) : found", 'found']));
-  ok(same(p1, ['same', null, null]) && same(p2, ['same', 'same', null]), 'H other content of a folder under the same number: the dialog says it, the row does not (RED CONTROL: for an hour it does, then no more)', { p1, p2 });
-  const pf = await world(create, { install: [{ source: 'path', value: folder }], app: { ...app, locals: { safeFs: pool } } }); pack(folder, 'acme.folder', '1.1.0'); await pf.look();
-  ok(same(calls, [['readText', 'vibespace-plugin.json', 1024 * 1024]]) && pf.row('acme.folder').state === 'new' && pf.row('acme.folder').version === '1.1.0', 'H a folder\'s manifest is read by the hub\'s file pool, bounded (the folder may lie on a mount that does not answer)', { calls, row: pf.row('acme.folder') });
-
-  // THE LIST OPENS: a look only when the last one is over an hour old
-  push('14.0.0'); const o = await world(create, { install: [KIT], app }); await o.look(); asked(); const r1 = await ask('look', { why: 'open' }); await o.settled(); const o1 = asked(); await o.go(o.T.now + HOUR + 1); asked(); await ask('look', { why: 'open' }); await o.settled(); const o2 = asked();
-  ok(r1.status === 200 && r1.body.look.looking === false && o1 === '' && o2 === 'ls-remote', 'H the list that opens asks for nothing within the hour, and once after it; a press is another thing', { r1: r1.body, o1, o2 });
-
-  // A STOP BETWEEN THE OLD FOLDER AND THE NEW ONE (here the move never ends, and another life begins over the same root)
-  const cutShort = async (tag, more = {}) => {
-    push('15.0.0'); const x = await world(create, { install: [KIT] }); x.L.setEnabled('acme.kit', true); x.L.shutdown(); push('15.1.0'); const place = path.join(x.dir, 'data/plugins/acme.kit'), trash = path.join(x.dir, 'data/plugins-trash');
-    const y = await world(madeOf(tag + '-hangs', { inst: [['try { await moveDir(root, target); }', 'try { await new Promise(() => { }); }']] }), { dir: x.dir }); y.L.update('acme.kit').catch(() => { }); const empty = await until(() => !fs.existsSync(place)); y.L.shutdown();
-    const z = await world(more.make || create, { dir: x.dir }), first = () => z.L.list()[0] || null; await (more.make ? z.look() : until(first)); const p = first();   // (the red copy: a whole look later it is not back)
-    return { empty, now: p && [p.version, p.enabled, p.valid], left: fs.readdirSync(path.join(trash, fs.readdirSync(trash)[0])).sort(), z };
-  };
-  const b = await cutShort('stop'), br = await cutShort('stop-red', { make: madeOf('never-put-back', { load: [['installer.putBack((id) => !!registry.installs[id])', 'Promise.resolve([])']] }) }); await b.z.L.update('acme.kit'); const trash = path.join(b.z.dir, 'data/plugins-trash'), marks = fs.readdirSync(trash).map((n) => fs.readdirSync(path.join(trash, n)).includes('moving'));
-  ok(b.empty && same(b.now, ['15.0.0', true, true]) && !b.left.includes('moving') && !b.left.includes('plugin') && br.now === null, 'H the hub stops after the old folder left its place and before the new one stands: the next start puts it back, on as it was (RED CONTROL: the plugin is gone)', { b: { ...b, z: 0 }, br: { ...br, z: 0 } });
-  ok(b.z.L.list()[0].version === '15.1.0' && marks.length === 2 && !marks.includes(true), 'H …and a good update leaves no such mark behind', marks);
-
-  // WHICH COPY, AND WHOSE: the newest one; none of a plugin that is not installed any more; and a removal takes its marks along
-  const plant = (dir, stamp, version) => { const at = path.join(dir, 'data/plugins-trash', `acme.kit-${stamp}`); pack(path.join(at, 'plugin'), 'acme.kit', version); fs.writeFileSync(path.join(at, 'moving'), 'acme.kit'); return at; };
-  const twoCopies = async (make) => { const x = await world(create, { install: [KIT] }); x.L.shutdown(); fs.rmSync(path.join(x.dir, 'data/plugins/acme.kit'), { recursive: true }); const l = [plant(x.dir, '2026-01-01T00-00-00-000Z', '0.0.1'), plant(x.dir, '2026-02-01T00-00-00-000Z', '0.0.2')], z = await world(make, { dir: x.dir }); await until(() => z.L.list()[0] && !l.some((d) => fs.existsSync(path.join(d, 'moving')))); return z.L.list()[0]?.version; };
-  const n9 = await twoCopies(create), o9 = await twoCopies(madeOf('the-oldest', { inst: [['.sort().reverse()) {', '.sort()) {']] }));
-  const g9 = await world(create, { install: [KIT] }), at9 = plant(g9.dir, '2026-01-01T00-00-00-000Z', '0.0.1'); await g9.L.uninstall('acme.kit'); const marked = fs.existsSync(path.join(at9, 'moving')); g9.L.shutdown();
-  const goneBack = async (make) => { fs.writeFileSync(path.join(at9, 'moving'), 'acme.kit'); const z = await world(make, { dir: g9.dir }); await until(() => !fs.existsSync(path.join(at9, 'moving'))); await z.look(); const n = z.L.list().length; z.L.shutdown(); return n; };
-  const none9 = await goneBack(create), some9 = await goneBack(madeOf('whoever-it-was', { load: [['(id) => !!registry.installs[id]', '() => true']] }));
-  ok(n9 === '0.0.2' && o9 === '0.0.1' && marked === false && none9 === 0 && some9 === 1, 'H of two such copies the newest is put back; a plugin that was removed is not, and its removal takes the marks along (RED CONTROLS: the oldest; a removed one is back)', { n9, o9, marked, none9, some9 });
-
-  // THE JOURNAL HOLDS NO WORD OF THE NOTES, whichever of the three they are, nor does the record
-  const WORD = 'Zebrafinch', lines = [], ear = Object.fromEntries(['log', 'warn', 'error'].map((k) => [k, (...a) => lines.push(a.map(String).join(' '))]));
-  push('16.0.0'); gh.list = [vsp('acme.notes', '16.0.0')]; const j = await world(create, { install: [KIT, NOTES], app, log: ear }); fs.writeFileSync(path.join(work, 'CHANGELOG.md'), `## 16.1.0\n- ${WORD} one\n`); push('16.1.0'); gh.list = [{ ...vsp('acme.notes', '16.1.0'), body: `${WORD} two` }, ...gh.list]; await j.look();
-  const n1 = J([(await j.L.news.open('acme.kit')).notes, (await j.L.news.open('acme.notes')).notes]); fs.rmSync(path.join(work, 'CHANGELOG.md')); git(work, 'commit', '-q', '--allow-empty', '-m', `${WORD} three`); push('16.2.0'); const n2 = J((await j.L.news.open('acme.kit')).notes); await j.L.update('acme.kit'); await j.L.update('acme.notes');
-  ok(n1.split(WORD).length === 3 && n2.includes(WORD) && lines.length >= 5 && lines.every((l) => !l.includes(WORD)) && !J(j.stored()).includes(WORD), `H the journal (${lines.length} lines: two installs, a look, three dialogs, two updates) and the record hold no word of a CHANGELOG, a release's text or a commit's title`, lines.filter((l) => l.includes(WORD)));
-
-  // THE WIRING: the switch and the held settings are asked, the vault's opening is heard
-  const WIRE = fs.readFileSync(path.join(REPO, 'src/server/mounts-plugins-wiring.js'), 'utf8'), said = /\n  lookForUpdates: \(\) => ([^\n]+?),   \/\/ row B-44c1/.exec(WIRE), key = 'plugins.lookForUpdates';
-  const on_ = (held, value) => new Function('persistenceRouter', 'serverSetting', `return ${said[1]};`)({ settingsHeld: () => held }, (k) => (k === key ? value : undefined));
-  ok(!!said && same([on_(false, undefined), on_(false, true), on_(false, false), on_(true, true)], [true, true, false, false]) && fs.readFileSync(path.join(REPO, 'src/lib/settings-schema.js'), 'utf8').includes(`'${key}'`) && /\nvault\.onUnlock\(\(\) => pluginLoader\.news\.vaultOpened\(\)\);/.test(WIRE), 'H the hub hands the look its switch (on unless it is off; settings nobody can read: no look by itself) and tells it that the vault opened', said && said[1]);
-}
-
-for (const f of ends) { try { f(); } catch { } }
+close();
 report('test-plugin-news');
