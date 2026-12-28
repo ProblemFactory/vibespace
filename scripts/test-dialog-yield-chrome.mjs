@@ -202,6 +202,8 @@ for (const [file, copy, RED] of [
     ['again = st.cloneFor === h && st.cloneSources;', 'again = null;'],
     ['    if (!picks || st.closed) return;\n', '    return;\n'],
     ['if (order.length !== list.children.length || order.some((n, i) => n !== list.children[i])) list.replaceChildren(', 'list.replaceChildren('],
+    ['before = whoBefore ? whoBefore.selected : null;', 'before = null;'],
+    ["const gone = whoMode() === 'only' ? sel.filter((k) => !canPick(k)) : [];", 'const gone = [];'],
   ]],
 ]) {
   let old = fs.readFileSync(path.join(wt, 'src/lib', file), 'utf8');
@@ -1128,7 +1130,7 @@ await step('㉝ i–l', async () => {
     window.fetch = (u, o) => {
       const url = new URL(String((u && u.url) || u), location.origin), p = url.pathname, m = (o && o.method) || 'GET', a = ty.on ? answers(p, url.searchParams.has('fresh'), url.searchParams.has('heads')) : null;
       if (ty.dead && m !== 'GET') return Promise.reject(new TypeError('the scene: no hub'));
-      if (ty.on && m !== 'GET' && /^\\/api\\/(jobs|browser|desktop|user-state)/.test(p)) { const body = JSON.parse(o.body || '{}'), mb = parseInt(body.value, 10) * 1024 || 4096; ty.sent.push({ to: p, ...body }); const said = () => new Response(JSON.stringify(/\\/profiles$/.test(p) ? { error: 'refused by the scene', code: 'scene' } : { ok: true, memoryMb: mb, memoryAskedMb: mb, memorySource: 'job' }), { headers: { 'Content-Type': 'application/json' } }); return ty.slow === p ? new Promise((res) => ty.held.push(() => res(said()))) : Promise.resolve(said()); }
+      if (ty.on && m !== 'GET' && /^\\/api\\/(jobs|browser|desktop|user-state)/.test(p)) { const body = JSON.parse(o.body || '{}'), mb = parseInt(body.value, 10) * 1024 || 4096; ty.sent.push({ to: p, ...body }); if (ty.next) { const a = JSON.stringify(ty.next); ty.next = null; return Promise.resolve(new Response(a, { headers: { 'Content-Type': 'application/json' } })); } const said = () => new Response(JSON.stringify(/\\/profiles$/.test(p) ? { error: 'refused by the scene', code: 'scene' } : { ok: true, memoryMb: mb, memoryAskedMb: mb, memorySource: 'job' }), { headers: { 'Content-Type': 'application/json' } }); return ty.slow === p ? new Promise((res) => ty.held.push(() => res(said()))) : Promise.resolve(said()); }
       if (ty.refuse && m === 'POST' && p === '/api/settings') { const no = () => new Response('{}', { status: 500, headers: { 'Content-Type': 'application/json' } }); return ty.refuse === 'later' ? new Promise((res) => ty.held.push(() => res(no()))) : Promise.resolve(no()); }
       if (ty.late === p) return new Promise((res) => ty.held.push(() => res(ty.real(u, o))));   // the hub's own answer, later
       if (!a) return ty.real(u, o);
@@ -1290,7 +1292,18 @@ await step('㉝ i–l', async () => {
     // …a path typed into its box over a push: the caret stays
     s.l7In = await press(NP + '.bbuild-path'); await typeText('/opt/'); s.l7Push = await news(); await typeText('chrome'); s.l7 = await val(NP + '.bbuild-path');
     await evalJs(`(() => { document.querySelector('${NP}.dialog-close')?.click(); return true; })()`); await closeForms(); await sleep(300);
-    console.log(`  ㉝ i–l ${form}: ` + J(s));
+    // ── o (r18626): who can use it: the list a person narrowed, over the form being opened anew; then somebody on it who has ended
+    await evalJs(`(() => { __ty.reset(); __ty.app.sidebar._webuiSessions = [['w1', 'Ann'], ['w2', 'Bo'], ['w3', 'Cy']].map(([id, name]) => ({ id, name, webuiName: name, cwd: '/x/' + id, backend: 'claude', backendSessionId: 'c-' + id })); __dyProbe.${N ? 'openNewProfileDialog' : 'openNewProfileRelease'}(__ty.app, { label: 'ours', fromSession: { webuiId: 'w1', webuiName: 'Ann', adoptKeeps: false } }); return true; })()`);
+    const WHO = '.bnew-dialog ', chips = () => evalJs(`[...document.querySelectorAll('${WHO}.bwho-pick .pp-chip')].map((x) => x.dataset.key)`), oSaid = () => evalJs(`document.querySelector('${WHO}.bnew-refusal')?.textContent || ''`);
+    await waitFor(`!!document.querySelector('${WHO}.pp-chip[data-key="everyone:*"] .pp-chip-x')`, 8000); await sleep(400); await press(`${WHO}.pp-chip[data-key="everyone:*"] .pp-chip-x`); await press(`${WHO}.pp-row[data-key="session:w2"]`); s.p0 = await chips();
+    await evalJs(`(() => { document.querySelector('.bnew-dialog').dataset.dyWas = '1'; __ty.next = { error: 'changed', code: 'adopt_form_changed', now: 'keep' }; return true; })()`); await press(WHO + '.bnew-create');
+    s.pAnew = await waitFor(`!!document.querySelector('.bnew-dialog:not([data-dy-was]) .pp-chip')`, 8000); await sleep(400); s.pFirst = await evalJs('__ty.sent.splice(0)'); s.p1 = await chips();
+    if (N) await shot('33o-who-stands');
+    await evalJs(`(() => { __ty.app.sidebar._webuiSessions = __ty.app.sidebar._webuiSessions.filter((x) => x.id !== 'w2'); __ty.say({ type: 'active-sessions' }); return true; })()`); await sleep(400);
+    if (N) { await press(WHO + '.bnew-create'); await sleep(400); s.p2 = { sent: await evalJs('__ty.sent.splice(0)'), said: await oSaid(), chips: await chips() }; }
+    await press(WHO + '.bnew-create'); await sleep(500); s.p3 = await evalJs('__ty.sent.splice(0)');
+    await evalJs(`(() => { document.querySelector('${WHO}.dialog-close')?.click(); return true; })()`); await closeForms(); await sleep(300);
+    console.log(`  ㉝ i–o ${form}: ` + J(s));
   }
   const N = seen.tree, O = seen.release, both = (f) => [N, O].every(f), answered = (x) => x.length === 1 && x[0].to === '/api/jobs/job-ty1/answer' ? x[0].answers : null;
   check('㉝ i–l premise, both forms: every press landed, and the answer the scene held was held', both((s) => s.missed.length === 0 && gateOf(s.kHeld)), { N: [N.missed, N.kHeld], O: [O.missed, O.kHeld] });
@@ -1326,6 +1339,10 @@ await step('㉝ i–l', async () => {
   check('㉝l a picked profile that has left the list is said by name, Create sends nothing the first time and says so, the second press goes on; RED: the release says nothing and sends', N.l2.picked === 'none' && N.l2.said.includes('“Work” is no longer on offer') && N.l2b.includes('“Work” is no longer on offer') && N.l3.sent.length === 0 && N.l3.said.includes('Nothing was created') && N.l4.length === 1 && !N.l4[0].cloneFrom && !O.l2.said.includes('Work') && O.l3.sent.length === 1, { N: [N.l2, N.l3, N.l4], O: [O.l2, O.l3] });
   check('㉝l a picked browser that has left the list is said by name as well, and Create sends nothing the first time; RED: the release says nothing and sends', both((s) => gateOf(s.l5In) && gateOf(s.l5Push) && s.l5.name.length > 0 && s.l5.now === 'chromium') && N.l5.said.includes(`“${N.l5.name}” is no longer on offer`) && N.l5.sent === 0 && !O.l5.said.includes('no longer on offer') && O.l5.sent === 1, { N: N.l5, O: O.l5 });
   check('㉝l a picked machine that cannot run a browser after all: said by name, Create makes nothing on this computer in its place; RED: the release says nothing and sends', both((s) => gateOf(s.l6Push) && gateOf(s.l6In) && gateOf(s.l6Read) && s.l6.now === 'local') && N.l6.said.includes('“Lab” is no longer on offer') && N.l6.sent === 0 && !O.l6.said.includes('no longer on offer') && O.l6.sent === 1, { N: N.l6, O: O.l6 });
+  const whoOf = (x) => x.length === 1 && x[0].to === '/api/browser/adopt' ? (x[0].use ? x[0].use.who.map((w) => w.session) : 'everyone') : null;
+  check('㉝o premise, both forms: the list narrowed to Ann and Bo by presses, Create sent it, and the form was opened anew', both((s) => J(s.p0) === J(['session:w1', 'session:w2']) && gateOf(s.pAnew) && J(whoOf(s.pFirst)) === J(['w1', 'w2'])), { N: [N.p0, N.pAnew, N.pFirst], O: [O.p0, O.pAnew, O.pFirst] });
+  check('㉝o the narrowed list stands in the form opened anew; RED: the release opens it as everyone', J(N.p1) === J(['session:w1', 'session:w2']) && O.p1.includes('everyone:*'), { N: N.p1, O: O.p1 });
+  check('㉝o somebody picked who has ended: said by name, nothing created; the next Create goes on with the rest; RED: the release makes it for everyone', N.p2.sent.length === 0 && N.p2.said.includes('Bo cannot be picked any more') && J(N.p2.chips) === J(['session:w1']) && J(whoOf(N.p3)) === J(['w1']) && whoOf(O.p3) === 'everyone', { N: [N.p2, N.p3], O: O.p3 });
   check('㉝l a path being typed keeps its caret over a push; RED: the release takes the box out and in again', both((s) => gateOf(s.l7In) && gateOf(s.l7Push)) && N.l7 === '/opt/chrome' && O.l7 === '/opt/', { N: N.l7, O: O.l7 });
 });
 

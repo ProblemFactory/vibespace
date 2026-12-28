@@ -16146,6 +16146,7 @@ export default {
   // lane vault-standing-request r10 («Who may use it…»'s Save) — on plain lines (see r9 above)
   "{name} will no longer be excluded": "{name} 将不再被排除",
   "{name} cannot be picked any more": "{name} 已经不能再选了",
+  "{names} cannot be picked any more. Nothing was created; press Create again to go on without.": "{names} 已经不能再选了。没有创建任何内容；要在去掉之后继续，请再按一次「创建」。",
   // 主开发 r11396 (lane bl-vault): the vault-use door's leave-out sentence, drawn only while its «除了» list holds a conversation
   "Except holds for a conversation as it is now: if its agent resumes it as a copy, the copy gets a new id and is no longer left out. To keep one out for good, allow the others by name.": "“除了”只对这个对话现在的样子有效：如果它的智能体以副本方式恢复，副本会得到新的编号，不再被排除。想长期排除它，请改为逐个允许其他对话。",
   "This grant changed while the dialog was open — close it and open it again": "这个授权在对话框打开期间变了 — 关掉再打开一次",

@@ -35,11 +35,12 @@ const jsonPost = (body) => ({ method: 'POST', headers: { 'Content-Type': 'applic
  * POST goes to the adopt route with its id, and on the per-conversation-directory rung (`browserVariant === 'C'`) the
  * browser and machine are the conversation's own (said, not offered). Returns the handle (the heavy suite drives it).
  */
-export function openNewProfileDialog(app, { label = '', fromSession = null, onCreated = null, onDismissed = null, opener = 'person' } = {}) {
+export function openNewProfileDialog(app, { label = '', fromSession = null, who: whoBefore = null, onCreated = null, onDismissed = null, opener = 'person' } = {}) {
   const adopt = adoptFormOf(fromSession); // verify r1 (F7): the server's plan (the picker asked it), never the rung's guess
   const st = { cloneKey: 'none', cloneSources: null, cloneFor: undefined, providers: [], machines: [{ hostId: 'local' }], hostRows: null, provider: 'chromium', host: null, busy: false, closed: false, created: false, handoff: false, builds: { pending: true }, buildsFor: undefined, buildKey: 'default', buildHint: null };
   const names = nameHelpers(app);
   const sb = (app && app.sidebar) || {};
+  // not the subject: whoBefore — whom the form before this one had picked, { selected, rows } (it is closed by then): the list a person narrowed is never opened anew as everyone
   // not the subject: label — the name a new profile starts with (ONE «New profile» form — asked again it is raised, what was typed kept)
   const shell = createModalShell({ id: DIALOG_ID, key: fromSession ? `adopt:${fromSession.webuiId}` : 'new', opener, title: adopt ? t('New persistent profile') : t('New profile'), dialogClass: 'bwho-dialog bnew-dialog', bodyClass: 'bwho-body bnew-body', escapeToClose: true,
     onClose: () => { st.closed = true; try { picker.close(); } catch { /* none */ } try { app.ws?.offGlobal?.(onGlobal); } catch { /* none */ } if (!st.created && !st.handoff) { try { onDismissed?.(); } catch { /* none */ } } }, kind: 'form' }); // (verify r3: a handoff to the reopened dialog is no dismissal)
@@ -122,7 +123,9 @@ export function openNewProfileDialog(app, { label = '', fromSession = null, onCr
   // the picker's door: the conversation that asked is the first pick when the list is narrowed
   const initial = fromSession && fromSession.webuiId ? [`session:${fromSession.webuiId}`].filter((k) => model.wire.has(k)) : [];
   const pickWrap = el('div', 'bwho-pick');
-  const picker = principalPicker({ items: () => rowsNow(), app, multi: true, selected: [...model.selected, ...initial],
+  const canPick = (k) => k === EVERYONE_KEY || model.wire.has(k), before = whoBefore ? whoBefore.selected : null;
+  const ended = before ? before.filter((k) => !canPick(k)).map((k) => (whoBefore.rows.find((r) => String(r.key) === k) || {}).name || k) : [];   // picked in the form before this one, ended since: said below
+  const picker = principalPicker({ items: () => rowsNow(), app, multi: true, selected: before ? before.filter(canPick) : [...model.selected, ...initial],
     placeholder: t('Add a conversation or Task Group…'), label: t('Who can use it'),
     emptyText: t('No conversation is running and there is no Task Group to pick'),
     everyone: { key: EVERYONE_KEY },
@@ -159,7 +162,7 @@ export function openNewProfileDialog(app, { label = '', fromSession = null, onCr
   footer.append(cancel, create);
   shell.dialog.append(notes, footer);
   const say = (text, which = null) => { noteText(refusal, text || ''); refusal.style.display = text ? '' : 'none'; notes.style.display = text ? '' : 'none'; door.dataset.door = which || ''; door.textContent = which === 'setup' ? t('Set up the vault…') : t('Unlock…'); door.style.display = text && which && which !== 'move' ? '' : 'none'; };   // B-7aef: «move» needs a saved profile — none here yet
-  say('');
+  say(ended.map((name) => t('{name} cannot be picked any more', { name })).join(' · '));
 
   // ── drawing the two lists (keyed by id: a re-draw after a broadcast patches the rows, the choice stays) ──
   const lay = (list, order) => { if (order.length !== list.children.length || order.some((n, i) => n !== list.children[i])) list.replaceChildren(...order); };   // nothing moved: a box in use keeps its caret
@@ -383,7 +386,11 @@ export function openNewProfileDialog(app, { label = '', fromSession = null, onCr
   async function doCreate() {
     if (st.busy) return;
     if (lost) { say(t('“{name}” is no longer on offer: “{now}” is chosen now. Nothing was created; press Create again to go on with it.', lost)); lost = null; return; }
+    rowsNow();   // who runs at this moment
     const sel = picker.selected();
+    // somebody picked who has ended since: said by name, and nothing is made with fewer than the person chose until they press again
+    const gone = whoMode() === 'only' ? sel.filter((k) => !canPick(k)) : [];
+    if (gone.length) { say(t('{names} cannot be picked any more. Nothing was created; press Create again to go on without.', { names: gone.map((k) => picker.nameOf(k)).join(', ') })); picker.setSelected(sel.filter(canPick)); syncWho(); return; }
     const who = whoMode() === 'only' ? draftWho(sel, model.wire) : [];
     // lane browser-admin 2a: the build chosen for a Chromium profile (a path row with no absolute path is said, nothing sent)
     let browser = null;
@@ -419,7 +426,7 @@ export function openNewProfileDialog(app, { label = '', fromSession = null, onCr
       if (r && r.code === 'adopt_form_changed' && fromSession && (r.now === 'keep' || r.now === 'empty')) {
         showToast(createRefusalWords(r, t), { type: 'warn', duration: 8000 });
         st.handoff = true; shell.close();
-        openNewProfileDialog(app, { label: nameInput.value, fromSession: { ...fromSession, adoptKeeps: r.now === 'keep' }, onCreated, onDismissed, opener: 'person' });   // (the person's Create press re-opens it: in front, as it was — r3's 'system' put it behind their window; a field they moved on to and type in keeps its keys through typedLast; lane dialog-yield r4)
+        openNewProfileDialog(app, { label: nameInput.value, fromSession: { ...fromSession, adoptKeeps: r.now === 'keep' }, who: { selected: picker.selected(), rows: picker.knownRows() }, onCreated, onDismissed, opener: 'person' });   // (the person's Create press re-opens it: in front, as it was — r3's 'system' put it behind their window; a field they moved on to and type in keeps its keys through typedLast; lane dialog-yield r4)
         return;
       }
       if (r && r.code === 'no_browser_key' && !r.name && fromSession) r.name = String(fromSession.webuiName || fromSession.name || '');   // the conversation this dialog was opened from: its door names none
