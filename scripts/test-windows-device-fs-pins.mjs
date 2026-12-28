@@ -44,7 +44,7 @@ const TABLE = [
   { file: 'src/machine-mounts.js', has: 'const r = await dm.runCmd(cmd, args, { stdin: input, ...(env ? { env } : {}), timeoutMs: 60000, by: by || AS_HUB });', verdict: 'refused', how: 'argv carrier: its `sh` argvs hit the door; detectOS\'s `uname` answers nothing on Windows ⇒ \'windows\' (the mount refuses the OS)', argv: true },
   { file: 'src/machine-mounts.js', has: "const r = await dm.runStream('sh', ['-c', script]", verdict: 'refused', how: DOOR },
   { file: 'src/machine-mounts.js', has: "const home = String((await dm.runCmd('sh', ['-c', 'echo \"$HOME\"'], { timeoutMs: 8000, by: by || AS_HUB })).stdout", verdict: 'refused', how: DOOR },
-  { file: 'src/machine-mounts.js', has: "await dm.runCmd('sh', ['-c', `mount | grep -qF", verdict: 'refused', how: DOOR },
+  { file: 'src/machine-mounts.js', has: "await dm.runCmd('sh', ['-c', PP.STANDS, 'sh'", verdict: 'refused', how: DOOR },
   { file: 'src/machine-mounts.js', has: "await dm.runCmd('sh', ['-c', `command -v curl", verdict: 'refused', how: DOOR },
   { file: 'src/port-forward.js', has: "await dm.runCmd('sh', ['-c', PORT_SCAN]", verdict: 'refused', how: DOOR },
   { file: 'src/port-forward.js', has: "await dm.runCmd('sh', ['-c', cmd], { timeoutMs: 6000, by })", verdict: 'refused', how: DOOR },

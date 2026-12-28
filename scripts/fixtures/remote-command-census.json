@@ -312,28 +312,7 @@
   },
   {
    "file": "src/machine-mounts.js",
-   "at": "const r = await this._run(hostId, 'sh', ['-c', 'echo \"$HOME\"'], { by });",
-   "n": 1,
-   "cls": "argv",
-   "asks": "list"
-  },
-  {
-   "file": "src/machine-mounts.js",
-   "at": "const r = await this._run(hostId, 'sh', ['-c', `command -v ${name} >/dev/null 2>&1 && echo yes || echo no`], { by });",
-   "n": 1,
-   "cls": "argv",
-   "asks": "list"
-  },
-  {
-   "file": "src/machine-mounts.js",
    "at": "const has = await this._run(hostId, 'sh', ['-c', `[ -x \"${remoteBin}\" ] && \"${remoteBin}\" version >/dev/null 2>&1 && echo yes || echo no`], { by });",
-   "n": 1,
-   "cls": "argv",
-   "asks": "list"
-  },
-  {
-   "file": "src/machine-mounts.js",
-   "at": "const arch = (await this._run(hostId, 'uname', ['-m'], { by })).stdout.trim();",
    "n": 1,
    "cls": "argv",
    "asks": "list"
@@ -355,20 +334,6 @@
   {
    "file": "src/machine-mounts.js",
    "at": "await this._run(hostId, 'mkdir', ['-p', mp], { by });",
-   "n": 1,
-   "cls": "argv",
-   "asks": "list"
-  },
-  {
-   "file": "src/machine-mounts.js",
-   "at": "const r = await this._run(hostId, 'sh', ['-c', PP.KEEP, 'sh', at], { input: shareToken + '\\n', secret: shareToken, by });",
-   "n": 1,
-   "cls": "argv",
-   "asks": "list"
-  },
-  {
-   "file": "src/machine-mounts.js",
-   "at": "const tail = await this._run(hostId, 'sh', ['-c', `tail -c 500 '${logf}' 2>/dev/null`], { by }).catch(() => ({ stdout: '' }));",
    "n": 1,
    "cls": "argv",
    "asks": "list"
@@ -410,20 +375,6 @@
   },
   {
    "file": "src/machine-mounts.js",
-   "at": "const r = rec.place ? await this._run(rec.hostId, 'sh', ['-c', PP.LEAVE, 'sh', String(rec.mountpoint), rec.place], { by })   // 主开发 r18809 B: its place goes with it where nothing waits in it",
-   "n": 1,
-   "cls": "argv",
-   "asks": "list"
-  },
-  {
-   "file": "src/machine-mounts.js",
-   "at": ": await this._run(rec.hostId, 'sh', ['-c', 'fusermount -u \"$1\" 2>/dev/null || umount \"$1\" 2>/dev/null || true', 'sh', String(rec.mountpoint)], { by });",
-   "n": 1,
-   "cls": "argv",
-   "asks": "list"
-  },
-  {
-   "file": "src/machine-mounts.js",
    "at": "const q = await this._run(rec.hostId, 'cmd', ['/c', `net use ${drive}`], { by });",
    "n": 1,
    "cls": "argv",
@@ -438,41 +389,6 @@
   },
   {
    "file": "src/machine-mounts.js",
-   "at": "if (conf && conf !== own && !clear(PP.read(await this._run(hostId, 'sh', ['-c', PP.ASK, 'sh', rec.place], { by })))) throw moved();",
-   "n": 1,
-   "cls": "argv",
-   "asks": "list"
-  },
-  {
-   "file": "src/machine-mounts.js",
-   "at": "const before = PP.read(await this._run(hostId, 'sh', ['-c', PP.DOWN, 'sh', String(rec.mountpoint), rec.place], { by }));",
-   "n": 1,
-   "cls": "argv",
-   "asks": "list"
-  },
-  {
-   "file": "src/machine-mounts.js",
-   "at": "const at = again ? again.place : PP.placeOf(home, id), knows = at && await this._run(hostId, 'sh', ['-c', PP.KNOWS, 'sh', rclone], { by });",
-   "n": 1,
-   "cls": "argv",
-   "asks": "list"
-  },
-  {
-   "file": "src/machine-mounts.js",
-   "at": "const { runs } = PP.read(await this._run(hostId, 'sh', ['-c', PP.DOWN, 'sh', mp, place], { by }));",
-   "n": 1,
-   "cls": "argv",
-   "asks": "list"
-  },
-  {
-   "file": "src/machine-mounts.js",
-   "at": "if (place && gone) await this._run(hostId, 'sh', ['-c', PP.LEAVE, 'sh', there, place], { by }).catch(() => { });   // …nor its place there",
-   "n": 1,
-   "cls": "argv",
-   "asks": "list"
-  },
-  {
-   "file": "src/machine-mounts.js",
    "at": "const r = await Promise.race([this._run(rec.hostId, 'sh', rec.place ? ['-c', PP.ASK, 'sh', rec.place] : ['-c', PP.OLD, 'sh', ...(old.length ? old : ['all'])], { by }).catch(() => null), late]).finally",
    "n": 1,
    "cls": "argv",
@@ -480,7 +396,105 @@
   },
   {
    "file": "src/machine-mounts.js",
-   "at": "const r = await this._run(hostId, 'sh', ['-c', `${placeEnv} ${setsid} ${shellWords([rclone, ...argv])} </dev/null >/dev/null 2>>${shellWords([logf])}`, 'sh', place], { by });",
+   "at": "const lost = !!conf && conf !== own && /^no$/m.test(String((await this._run(hostId, 'sh', ['-c', PP.LEADS, 'sh', rec.place, String(rec.davUrl)], { by })).stdout || '')), moved = () => MW.refusal('push",
+   "n": 1,
+   "cls": "argv",
+   "asks": "list"
+  },
+  {
+   "file": "src/machine-mounts.js",
+   "at": "if (lost && !clear(PP.read(await this._run(hostId, 'sh', ['-c', PP.ASK, 'sh', rec.place], { by })))) throw moved();",
+   "n": 1,
+   "cls": "argv",
+   "asks": "list"
+  },
+  {
+   "file": "src/machine-mounts.js",
+   "at": "const at = again ? again.place : PP.placeOf(home, id), knows = at && await this._run(hostId, 'sh', ['-c', PP.KNOWS, 'sh', rclone], { by }); if (at) silent(knows);",
+   "n": 1,
+   "cls": "argv",
+   "asks": "list"
+  },
+  {
+   "file": "src/machine-mounts.js",
+   "at": "const r = await this._run(hostId, 'sh', ['-c', PP.KEEP, 'sh', at], { input: shareToken + '\\n', secret: shareToken, by }); silent(r);",
+   "n": 1,
+   "cls": "argv",
+   "asks": "list"
+  },
+  {
+   "file": "src/machine-mounts.js",
+   "at": "const tail = await this._run(hostId, 'sh', ['-c', `tail -c 4000 '${logf}' 2>/dev/null | awk '$0 == m { s = \"\"; next } { s = s $0 \"\\\\n\" } END { printf \"%s\", s }' \"m=$1\" | tail -c 500`, 'sh', START_MARK",
+   "n": 1,
+   "cls": "argv",
+   "asks": "list"
+  },
+  {
+   "file": "src/machine-mounts.js",
+   "at": "const r = await this._run(hostId, 'sh', ['-c', `${mark} ${placeEnv} ${setsid} ${shellWords([rclone, ...argv])} </dev/null >/dev/null 2>>${shellWords([logf])}`, 'sh', place], { by });",
+   "n": 1,
+   "cls": "argv",
+   "asks": "list"
+  },
+  {
+   "file": "src/machine-mounts.js",
+   "at": "const { runs } = PP.read(await this._run(hostId, 'sh', ['-c', PP.DOWN, 'sh', mp, place, 'own'], { by }));   // own: the try that failed may have failed over somebody else's mount (主开发 r19005)",
+   "n": 1,
+   "cls": "argv",
+   "asks": "list"
+  },
+  {
+   "file": "src/machine-mounts.js",
+   "at": "if (place && gone) await this._run(hostId, 'sh', ['-c', PP.LEAVE, 'sh', there, place, 'own'], { by }).catch(() => { });   // …nor its place there; whatever else is mounted at that point is not touched",
+   "n": 1,
+   "cls": "argv",
+   "asks": "list"
+  },
+  {
+   "file": "src/machine-mounts.js",
+   "at": "const before = PP.read(await this._run(hostId, 'sh', ['-c', PP.DOWN, 'sh', String(rec.mountpoint), rec.place, ...this._sharesPoint(rec)], { by }));",
+   "n": 1,
+   "cls": "argv",
+   "asks": "list"
+  },
+  {
+   "file": "src/machine-mounts.js",
+   "at": "if (!again) { const real = String((await this._run(hostId, 'sh', ['-c', 'cd -P -- \"$1\" && pwd -P', 'sh', mp], { by })).stdout || '').replace(/\\n$/, ''); if (/^\\/[^\\n]*$/.test(real)) mp = there = real;",
+   "n": 1,
+   "cls": "argv",
+   "asks": "list"
+  },
+  {
+   "file": "src/machine-mounts.js",
+   "at": "const r = rec.place ? await this._run(rec.hostId, 'sh', ['-c', PP.LEAVE, 'sh', String(rec.mountpoint), rec.place, ...this._sharesPoint(rec)], { by })   // 主开发 r18809 B: its place goes with it where no",
+   "n": 1,
+   "cls": "argv",
+   "asks": "list"
+  },
+  {
+   "file": "src/machine-mounts.js",
+   "at": "const r = await this._run(hostId, 'sh', ['-c', `command -v ${name} >/dev/null 2>&1 && echo yes || echo no`], { by }); if (noWord(r)) throw MW.refusal('push_device_silent');",
+   "n": 1,
+   "cls": "argv",
+   "asks": "list"
+  },
+  {
+   "file": "src/machine-mounts.js",
+   "at": "const kind = await this._run(hostId, 'uname', ['-m'], { by }), arch = String(kind.stdout || '').trim(); if (noWord(kind)) throw MW.refusal('push_device_silent');",
+   "n": 1,
+   "cls": "argv",
+   "asks": "list"
+  },
+  {
+   "file": "src/machine-mounts.js",
+   "at": ": await this._run(rec.hostId, 'sh', ['-c', PP.FREE, 'sh', String(rec.mountpoint), ...this._sharesPoint(rec)], { by });",
+   "n": 1,
+   "cls": "argv",
+   "asks": "list"
+  },
+  {
+   "file": "src/machine-mounts.js",
+   "at": "const r = await this._run(hostId, 'sh', ['-c', 'echo \"$HOME\"'], { by }); if (osKind !== 'windows' && noWord(r)) throw MW.refusal('push_device_silent');   // 主开发 r19005: no answer is no word about that",
    "n": 1,
    "cls": "argv",
    "asks": "list"

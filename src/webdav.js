@@ -29,6 +29,7 @@ const FC = require('./fd-close.js');   // B-ddf3 unit 3 (r4634): a sync the file
 const DOOR = require('./mount-door'); // B-afc4: the blocked-path door — asked BEFORE a user-path read
 const SR = require('./store-read.js');
 const { fileReader } = require('./server/file-reply.js');
+const { readExact } = require('./read-exact.js');   // the hub's one counted reader
 const HOLD = require('./store-read-hold.js');   // B-f276 family unit 1: mount-tokens.json under the store-read law
 
 const TOKEN_PREFIX = 'vsmt_';
@@ -319,21 +320,64 @@ function bearerOf(req) {
 // the module's level: its rename is judged in its own scope (the MOVE verb's rename in the route stays a move)
 // r4634: a file system that does not do a sync at all lands, said once (src/fd-close.js syncUnsupportedLands). ONE ANSWER (small c): the
 // stream's own error (a close that fails after its finish) may have answered already — then nothing more is sent, and nothing renamed
-async function landUpload(tmp, target, existed, res, streamFailed = () => null) {
-  let h = null, fault = null;
+async function landUpload(tmp, target, existed, res, streamFailed = () => null, over = null) {
+  let h = null, fault = null, kept = null, unkept = false;
   try { h = await fsp.open(tmp, 'r+'); } catch (oe) { fault = oe; }
   if (h) { try { await h.sync(); } catch (se) { if (!FC.syncUnsupportedLands(se, 'a WebDAV upload', (l) => console.warn(`[webdav] ${l}`))) fault = se; } }
   if (h) { const c = await h.close().then(() => null, (x) => x); if (!fault && c) fault = c; }
   if (!fault && streamFailed()) fault = streamFailed();   // the stream's own write or close failed meanwhile: a failed upload
-  if (fault) { await fsp.unlink(tmp).catch(() => {}); if (res.headersSent) return; return res.status(500).type('text/plain').send(`${path.basename(target)} could not be put on disk (${(fault && fault.code) || 'failed'}) — not saved`); }
-  return fsp.rename(tmp, target).then(() => { if (!res.headersSent) res.status(existed ? 204 : 201).end(); },
+  if (!fault && over) await keepHere(tmp, target, over).then((k) => { kept = k; }, (e) => { fault = e; unkept = true; });
+  if (fault) { await fsp.unlink(tmp).catch(() => {}); if (res.headersSent) return; return res.status(500).type('text/plain').send(unkept ? `${path.basename(target)} was changed here after that machine was last heard, and it could not be kept beside the one that came in (${(fault && fault.code) || 'failed'}) — not saved, and the one here is as it was` : `${path.basename(target)} could not be put on disk (${(fault && fault.code) || 'failed'}) — not saved`); }
+  const was = over && await fsp.stat(tmp).catch(() => null);
+  return fsp.rename(tmp, target).catch(async (e) => { if (kept) await kept.back().catch(() => {}); throw e; }).then(async () => { if (kept) over.kept(); await cameIn(target, over, was); }).then(() => { if (!res.headersSent) res.status(existed ? 204 : 201).end(); },
     async () => { await fsp.unlink(tmp).catch(() => {}); if (!res.headersSent) res.status(500).end(); });
 }
 
-// U7 (主开发 r8259 (B)): THE DAV DOOR SEEN by the pod update's quiet rule — memory only. A request that CARRIES OR CHANGES a file (a
-// file's read, a write, a copy, a move, a new folder, a removal) counts as a transfer in flight until its answer ends, and stamps
-// activity; a listing or a probe (PROPFIND, OPTIONS, HEAD, the locks, PROPPATCH) stamps nothing — a mount that only asks whether the
-// pod is there never holds it back (the coordinator's choice, said in kb-features)
+/** 主开发 r19005 (lane bl-storage, row B-b8a3): WHAT WAITED ON A MACHINE COMES IN OVER A FILE THAT WAS CHANGED HERE MEANWHILE. The program there lets its own file win over a changed one
+ *  (vfs/vfscache/item.go at v1.76.1, _checkObject: local modifications take precedence) and sends no time with it, so all this hub can ask is whether the one HERE was changed after
+ *  that machine last said that nothing waits there (`over.since`, MachineMounts._comesIn). It was: it stays, beside the one that comes in, under a name that its own program still opens. A hard
+ *  link where the drive knows them, so that the name is never without a file; else a rename. The same bytes are not kept twice. → null, or { back } (what undoes it, for a landing that then
+ *  fails). A throw is a refused upload: what waited goes on waiting there */
+async function keepHere(tmp, target, over) {
+  const here = await changedHere(target, over); if (!here) return null;
+  if ((await fsp.stat(tmp)).size === here.size && await sameBytes(tmp, target).catch(() => false) && (await changedHere(target, over))?.ctimeMs === here.ctimeMs) return null;   // (nor was it written on while the two were read)
+  return beside(target, async (to) => {
+    try { await fsp.link(target, to); return { back: () => fsp.unlink(to) }; } catch (e) { if (e.code === 'EEXIST') return null; }
+    await fsp.rename(target, to); return { back: () => fsp.rename(to, target) };
+  });
+}
+/** the file at that name, where it was changed here after that moment and did not come in through this very mount since (`own`) → its stat, or null */
+async function changedHere(p, over) {
+  const s = await fsp.stat(p).catch((e) => { if (e.code === 'ENOENT') return null; throw e; });
+  return s && s.isFile() && Math.max(s.mtimeMs, s.ctimeMs) > over.since && s.ctimeMs !== over.own(p) ? s : null;
+}
+/** a free name beside that one, handed to `put` (→ null: taken meanwhile, the next one) */
+async function beside(p, put) {
+  let { dir, name, ext } = path.parse(p); if (Buffer.byteLength(ext) > 20) { name += ext; ext = ''; }
+  while (Buffer.byteLength(name) > 200) name = [...name].slice(0, -1).join('');
+  const now = new Date(), two = (n) => String(n).padStart(2, '0'), at = `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())} ${two(now.getHours())}.${two(now.getMinutes())}`;
+  for (let i = 1; i < 100; i++) {
+    const to = path.join(dir, `${name} (kept here ${at}${i > 1 ? ` ${i}` : ''})${ext}`);
+    if (await fsp.lstat(to).then(() => true, (e) => e.code !== 'ENOENT')) continue;
+    const r = await put(to); if (r) return r;
+  }
+  throw Object.assign(new Error('no free name beside it'), { code: 'EEXIST' });
+}
+/** what a mount's own upload, or its rename, put at a name is no change made here: while it is that very file (`was`: its stat before it took the name), and nobody here wrote on it since */
+const cameIn = (target, over, was = null) => (over ? fsp.stat(target).then((st) => { if (!was || (st.size === was.size && st.mtimeMs === was.mtimeMs)) over.landed(target, st.ctimeMs); }, () => {}) : null);
+async function sameBytes(a, b) {
+  const x = await fsp.open(a, 'r'), y = await fsp.open(b, 'r').catch(async (e) => { await x.close(); throw e; });
+  try {
+    const p = Buffer.allocUnsafe(1 << 18), q = Buffer.allocUnsafe(1 << 18);
+    for (let at = 0; ;) {
+      const n = await readExact(x, p, 0, p.length, at), m = await readExact(y, q, 0, q.length, at);
+      if (n !== m || !p.subarray(0, n).equals(q.subarray(0, m))) return false;
+      if (n < p.length) return true;
+      at += n;
+    }
+  } finally { await Promise.all([x.close(), y.close()]); }
+}
+
 /** A FAILED UPLOAD IS NO WORD TO DELETE THE FILE HERE (row B-7d92, 主开发 r19016, lane bl-storage). The mount program (rclone, backend/webdav `updateSimple`, read at v1.76.1) sends a DELETE of the
  *  name one second after any upload that did not end well, to take away what it may have left. Here it leaves nothing: an upload lands in a temp file and takes the name only when it is whole. So
  *  that DELETE took away the file that stood here before, and a whole folder where one of that name was made here (its upload is answered 409). Now a name is remembered with its pass while an
@@ -351,6 +395,10 @@ async function isSpoilt(key, target) {
   for (const n of await fsp.readdir(dir).catch(() => [])) if (n.startsWith(own) && Date.now() - (await fsp.stat(path.join(dir, n)).then((s) => s.mtimeMs, () => 0)) < 10 * 60e3) return 'failed';
   return '';
 }
+// U7 (主开发 r8259 (B)): THE DAV DOOR SEEN by the pod update's quiet rule — memory only. A request that CARRIES OR CHANGES a file (a
+// file's read, a write, a copy, a move, a new folder, a removal) counts as a transfer in flight until its answer ends, and stamps
+// activity; a listing or a probe (PROPFIND, OPTIONS, HEAD, the locks, PROPPATCH) stamps nothing — a mount that only asks whether the
+// pod is there never holds it back (the coordinator's choice, said in kb-features)
 const DAV_CARRIES = new Set(['GET', 'PUT', 'COPY', 'MOVE', 'MKCOL', 'DELETE']);
 let davInFlight = 0, davActAt = 0;
 const davState = () => ({ inFlight: davInFlight, actAt: davActAt });
@@ -483,7 +531,7 @@ function registerWebdav(app, { tokens }) {
           const w = fs.createWriteStream(tmp, { mode: 0o644 });
           w.on('error', (e) => { wFailed = wFailed || e || new Error('write failed'); fsp.unlink(tmp).catch(() => {}); if (!res.headersSent) res.status(500).end(); });
           req.pipe(w);
-          w.on('finish', () => { w.landing = landUpload(tmp, target, !!st, res, () => wFailed); });   // B-ddf3 unit 3: synced, then renamed (landUpload, above); its own promise kept on the stream (its end is a fact a reader can wait for)
+          w.on('finish', () => { w.landing = landUpload(tmp, target, !!st, res, () => wFailed, tokens.over?.(tok.id)); });   // B-ddf3 unit 3: synced, then renamed (landUpload, above); its own promise kept on the stream (its end is a fact a reader can wait for)
           req.on('aborted', () => { try { w.destroy(); } catch {} fsp.unlink(tmp).catch(() => {}); });
           return;
         }
@@ -497,6 +545,8 @@ function registerWebdav(app, { tokens }) {
           if (!(await exists(target))) return res.status(404).end();
           const sp = await isSpoilt(`${tok.id}\0${target}`, target), name = path.basename(target);   // B-7d92
           if (sp) return res.status(409).type('text/plain').send(sp === 'on' ? `${name} is still being uploaded, so it was not deleted. Try again when that has ended.` : `The last upload of ${name} failed, so it was not deleted. Try again in two minutes.`);
+          const over = tokens.over?.(tok.id), from = over?.from(target);   // 主开发 r19005: an editor there that keeps its old text under another name while it saves, and then takes that away: the text was changed here, so it stays, by its own name
+          if (from && await changedHere(target, over)) { await beside(from, (to) => fsp.rename(target, to).then(() => true)); over.kept(); return res.status(204).end(); }
           await fsp.rm(target, { recursive: true, force: true });
           return res.status(204).end();
         }
@@ -515,9 +565,11 @@ function registerWebdav(app, { tokens }) {
           const overwrite = (req.headers.overwrite || 'T').toUpperCase() !== 'F';
           const existed = await exists(dest);
           if (existed && !overwrite) return res.status(412).end();
+          const over = tokens.over?.(tok.id), moves = req.method === 'MOVE', its = over && moves ? await changedHere(target, over) : null, was = over && moves ? await fsp.stat(target) : null;
           if (existed) await fsp.rm(dest, { recursive: true, force: true });
-          if (req.method === 'MOVE') await fsp.rename(target, dest);
+          if (moves) await fsp.rename(target, dest);
           else await fsp.cp(target, dest, { recursive: true });
+          if (its) over.moved(dest, over.from(target) || target, (await fsp.stat(dest)).ctimeMs); else await cameIn(dest, over, was);   // a file that was changed here is that also under its new name
           return res.status(existed ? 204 : 201).end();
         }
         case 'LOCK':

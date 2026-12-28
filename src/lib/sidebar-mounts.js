@@ -20,7 +20,7 @@ import { dialAddressPicker, dialStateText, dialHistoryText, dialStateShort, gene
 import { openExitAccessDialog, exitSummaryText, exitGranted, lastRunText, agentUpgradeText, agentUpdateNow, unitCureSteps, hubHeldText } from './exit-access-dialog.js'; // lane-pairing ⑥: "Who can use it" 
 import { openExitRunsDialog } from './exit-runs-dialog.js'; // lane exit-see-whole: the machine's command list, ONE click from its row (the icon + the last-run line)
 import { UI_ICONS } from './icons.js';
-import { pushRowState, driveFateText, awayTerminalsText, terminalsEndText, askingText, unpairedText, remountToastText, remountRefusalText, waitsThereText, leftThereText, leftLineText } from './mount-page-verdicts.js'; // B-1754's follow (r5954 (a)): a push row's state, PURE
+import { pushRowState, driveFateText, awayTerminalsText, terminalsEndText, askingText, unpairedText, remountToastText, remountRefusalText, waitsThereText, leftThereText, leftLineText, keptLineText } from './mount-page-verdicts.js'; // B-1754's follow (r5954 (a)): a push row's state, PURE
 import { needLine, needDoorButton, pairDoor, settingsDoor } from './need-line.js'; // lane ui-needs-a-button: a need sentence carries its door on its line // lane host-stale-dialer: the second-dialer line's warning glyph
 import { keyFileWords } from './key-file-words.js'; // lane key-file-law-stores: .mounts-key cannot open a row's secret ⇒ the row says restore
 import { platformLabel } from '../exit-shell.js'; // lane-exit-run-output E1: the device's stated platform on its row (its shell follows it: Windows ⇒ cmd.exe)
@@ -1738,8 +1738,14 @@ export function installSidebarMounts(Sidebar) {
         ll.textContent = leftLineText(m.left, tr);
         row.append(ll);
       }
+      if (m.dir === 'push' && m.kept) {   // 主开发 r19005: what was changed here while that machine was away, kept beside what came in
+        const kl = document.createElement('div');
+        kl.className = 'mounts-syncline mounts-leftline';
+        kl.textContent = keptLineText(m, tr);
+        row.append(kl);
+      }
       if (m.dir === 'push' && m.said && pushSaidText(m.said)) {   // B-1754 follow (r5828 (1), (3)): the row's own words — a refused re-mount, an unconfirmed net use — with their door on the line
-        const sc = m.said.code, door = sc === 'push_windows_needs_device' ? this._pushPairDoor(h) : /^(?:push_device_silent|os_unknown)$/.test(sc) ? this._pushRemountDoor(m) : null;
+        const sc = m.said.code, door = sc === 'push_windows_needs_device' ? this._pushPairDoor(h) : /^(?:push_device_silent|push_again_silent|os_unknown)$/.test(sc) ? this._pushRemountDoor(m) : null;
         row.append(needLine({ words: pushSaidText(m.said), doors: door ? [door] : [], tone: 'fail', cls: 'mounts-push-said' }));
       }
       if (passW) { const pw = document.createElement('div'); pw.className = 'mounts-path'; pw.textContent = passW; row.append(pw); }
@@ -2161,7 +2167,6 @@ export function installSidebarMounts(Sidebar) {
       if (e && e.code === 'push_windows_needs_device' && !e.door) { const d = this._pushPairDoor(h); if (d) e.door = d; }
       return e;
     },
-    /** B-1754 follow: «try again» on a push row's line — its re-mount, said as it lands (an unconfirmed net use is never «Mounted») */
     /** 主开发 r18809 B (lane bl-storage): files saved into a folder mounted on a machine wait there until they are uploaded. Before an Unmount, and before a mount that was made
      *  without a place of its own there is mounted again, that machine is asked; the person is asked only where some wait or nobody knows. → go on? */
     async _waitsThere(m, why) {
@@ -2170,6 +2175,7 @@ export function installSidebarMounts(Sidebar) {
       const words = waitsThereText(r, why, tr), name = String(m.folder || '').split('/').pop() || m.folder;
       return !words || !!(await showConfirmDialog(again ? { title: tr('Re-mount "{name}" on the machine?', { name }), message: words, confirmText: tr('Re-mount on the machine') } : { title: tr('Unmount "{name}" from this machine?', { name }), message: words, confirmText: tr('Unmount'), danger: true }));
     },
+    /** B-1754 follow: «try again» on a push row's line — its re-mount, said as it lands (an unconfirmed net use is never «Mounted») */
     _pushRemountDoor(m) {
       return { label: tr('Re-mount on the machine'), kind: 'secondary', door: 'remount:' + m.id, run: async () => {
         if (!(await this._waitsThere(m, 'again'))) return;

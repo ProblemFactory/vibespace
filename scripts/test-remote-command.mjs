@@ -265,12 +265,12 @@ try {
   // (b) src/machine-mounts.js _unmountPush: a mount point holding a quote — the device road (argv) for real, and the ssh road's command
   {
     const MM_REL = 'src/machine-mounts.js', MM_SRC = readRel(MM_REL), { MachineMounts } = require(path.join(REPO, MM_REL));
-    const RED_MM = MC.load(MM_REL, anchored(MM_SRC, "this._run(rec.hostId, 'sh', ['-c', 'fusermount -u \"$1\" 2>/dev/null || umount \"$1\" 2>/dev/null || true', 'sh', String(rec.mountpoint)], { by });", "this._run(rec.hostId, 'sh', ['-c', `fusermount -u '${rec.mountpoint}' 2>/dev/null || umount '${rec.mountpoint}' 2>/dev/null || true`], { by });", 'the release\'s unmount line'), 'mm-unmount-release').MachineMounts;
+    const RED_MM = MC.load(MM_REL, anchored(MM_SRC, "this._run(rec.hostId, 'sh', ['-c', PP.FREE, 'sh', String(rec.mountpoint), ...this._sharesPoint(rec)], { by });", "this._run(rec.hostId, 'sh', ['-c', `fusermount -u '${rec.mountpoint}' 2>/dev/null || umount '${rec.mountpoint}' 2>/dev/null || true`], { by });", 'the release\'s unmount line'), 'mm-unmount-release').MachineMounts;
     const MP = `/nowhere/vibespace-remote/a'; touch ${MARK}; '`;
     const unmount = async (MMC) => {
       const d = freshDir('mm'); let asked = null;
       const runCmd = async (cmd, args) => { asked = [cmd, ...args]; const r = cp.spawnSync(cmd, args, { cwd: d, env: { ...ENV, HOME: d }, encoding: 'utf8', timeout: 15000 }); return { code: r.status, stdout: r.stdout, stderr: r.stderr }; };
-      const fake = { _hostListed: () => true, _notReached: () => false, hosts: { get: (id) => ({ id, transport: 'dial' }), dataPlaneOn: () => true, deviceBounded: async () => ({ runCmd }) } };
+      const fake = { _hostListed: () => true, _notReached: () => false, _sharesPoint: () => [], hosts: { get: (id) => ({ id, transport: 'dial' }), dataPlaneOn: () => true, deviceBounded: async () => ({ runCmd }) } };
       fake._run = MMC.prototype._run.bind(fake);
       const side = await MMC.prototype._unmountPush.call(fake, { id: 'mm-1', hostId: 'h1', method: 'rclone-webdav', mountpoint: MP });
       return { d, side, marked: marked(d), asked };

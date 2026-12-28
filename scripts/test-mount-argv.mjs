@@ -323,6 +323,7 @@ try {
       if (cmd === 'sh' && /nfsmount --help/.test(args[1])) return { code: 0, stdout: nfs ? 'yes' : 'no', stderr: '' };
       if (cmd === 'sh' && /help backend webdav/.test(args[1])) return { code: 0, stdout: 'no', stderr: '' };   // a program that can have its pass read by no command: started as before (with one: test-push-place)
       if (cmd === 'sh' && /macfuse\.fs/.test(args[1])) return { code: 0, stdout: 'yes', stderr: '' };
+      if (cmd === 'sh' && /pwd -P$/.test(args[1])) return { code: 0, stdout: `${args.at(-1)}\n`, stderr: '' };   // the mount point by its real path (test-push-place-link)
       if (cmd === 'sh') { lines.push(args[1]); inputs.push(o.input); }
       return { code: 0, stdout: '', stderr: '' };
     };
@@ -336,8 +337,8 @@ try {
     const p = await pushOnce(c), tag = `${c.osKind} ${c.mode} ${p.sub} "${c.folder}"`;
     const nw = p.lines[0] || '', a = runSeen(p.old), b = runSeen(nw, p.inputs[0]);
     ok(p.lines.length === 1 && p.r.method === (c.nfs ? 'rclone-nfs' : 'rclone-webdav'), `⑪ ${tag}: one sh line, rung ${p.r.method}`, JSON.stringify(p.lines));
-    ok(gateOf(nw.startsWith(`${READ_IN} ${ENV_IN} ${SETSID} '${RCLONE}' '${p.sub}' 'vsdav:' `)) && gateOf(nw.endsWith(` </dev/null >/dev/null 2>>'${p.logf}'`)) && verdictOfGuard(p.old.startsWith(`${ENV} ${SETSID} `)),
-      `⑪ ${tag}: the caller composes only the pass's read + env + the setsid prefix + shellWords + the fd redirect`, nw);
+    ok(gateOf(nw.startsWith(`${READ_IN} echo 'vibespace: a start of this mount' >> '${p.logf}' 2>/dev/null; ${ENV_IN} ${SETSID} '${RCLONE}' '${p.sub}' 'vsdav:' `)) && gateOf(nw.endsWith(` </dev/null >/dev/null 2>>'${p.logf}'`)) && verdictOfGuard(p.old.startsWith(`${ENV} ${SETSID} `)),
+      `⑪ ${tag}: the caller composes only the pass's read + the mark of this start in its log (test-push-place-link ③) + env + the setsid prefix + shellWords + the fd redirect`, nw);
     ok(!nw.includes('vsmt_TOKEN') && p.inputs[0] === 'vsmt_TOKEN\n', `⑪ ${tag}: B-1754 the line holds no pass — it rides the run's input`, JSON.stringify(p.inputs));
     ok(a.code === 0 && b.code === 0 && JSON.stringify(a.argv) === JSON.stringify(b.argv) && JSON.stringify(a.env) === JSON.stringify(b.env) && verdictOfGuard(a.argv.includes(p.mp)),
       `⑪ ${tag}: sh hands rclone the SAME words in the SAME order + the same env (${(b.argv || []).length} words)`, `old ${JSON.stringify(a.argv)} ${a.why || ''} new ${JSON.stringify(b.argv)} ${b.why || ''}`);

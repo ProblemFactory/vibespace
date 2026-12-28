@@ -49,14 +49,18 @@ export const remountRefusalText = (err, { t }) => {
   const words = String((err && err.message) || '');
   return fate ? `${words} ${fate}` : words;
 };
+/** 主开发 r19005: what was kept here beside the files that came in from a push mount's machine (list()'s `kept`; the notice's own words, src/mount-error-words.js push_kept_here) */
+export const keptLineText = (m, t) => (m && m.kept ? t('Files changed here that an upload from that machine would have replaced: {n}. Each is kept in {folder}, with “kept here” in its name, beside the one that came in.', { n: m.kept, folder: String(m.folder || '') }) : '');
 /** 主开发 r18809 B: the question about files that wait on a machine, or '' where that machine said that none does. `why`: 'end' (an Unmount, a paired machine's removal) or 'again'
  *  (a mount made before it had its place there: mounting again starts another folder of the program). `r` null: nobody could be asked, which is said, never taken for none */
 export const waitsThereText = (r, why, t) => {
   const n = r && Number.isInteger(r.files) ? r.files : 0, sure = !!(r && r.sure === true), dir = String((r && r.folder) || '');
   if (sure && !n) return '';
-  if (why === 'again') return n ? t('Files on that machine that were not uploaded: {n}. They are in {dir}. Mounting again does not upload them, and nothing there is deleted.', { n, dir })
+  const more = !n || sure ? '' : ` ${t('Whether more files wait there is not known.')}`;   // some of a machine's mounts said nothing: never as if the number were all
+  if (why === 'again') return n ? t('Files on that machine that were not uploaded: {n}. They are in {dir}. Mounting again does not upload them, and nothing there is deleted.', { n, dir }) + more
     : t('It is not known whether files on that machine still wait to be uploaded. Mounting again uploads none of them, and nothing there is deleted.');
-  return n ? t('Files on that machine that were not uploaded: {n}. They stay there in {dir}, and nothing uploads them any more.', { n, dir })
+  if (n && r.up) return t('Files on that machine that are not uploaded yet: {n}. They are in {dir}. The folder is mounted there, so they go up by themselves while that machine is connected: cancel, and wait a moment to let them finish. Unmounted now, they stay there, and nothing uploads them any more.', { n, dir }) + more;
+  return n ? t('Files on that machine that were not uploaded: {n}. They stay there in {dir}, and nothing uploads them any more.', { n, dir }) + more
     : t('It is not known whether files on that machine still wait to be uploaded. Any that do stay there, and nothing uploads them any more.');
 };
 /** …and what an Unmount left there, once it is done ('' for nothing): the files that wait, that nobody knows, and a program that still runs there (its folder is still used) */
