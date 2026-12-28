@@ -28,7 +28,8 @@
 import { scratch, anchored } from './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
-import { setImmediate } from 'node:timers/promises';
+import { spawn } from 'node:child_process';
+import { setImmediate, setTimeout as nap } from 'node:timers/promises';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { socketPlaces } from './lib/keeper-record-ends.mjs';
@@ -49,9 +50,9 @@ const LIMITS = require('../src/keeper-limits.js');
 const ROOT = scratch('own-engine'), HOME = path.join(ROOT, 'home'), STATE = path.join(ROOT, 'ab-state'), BUILDS = path.join(HOME, BB.BUILDS_REL);
 for (const v of ['153.0.7990.11', '146.0.7680.153']) { fs.mkdirSync(path.join(BUILDS, 'chrome-' + v), { recursive: true }); fs.writeFileSync(path.join(BUILDS, 'chrome-' + v, 'chrome'), '#!/bin/sh\nexit 0\n', { mode: 0o755 }); }
 const fake = writeFakeAgentBrowser(path.join(ROOT, 'bin'), STATE);
-const { endKnown } = heldEnds((name, r) => ok(false, name, r));
-const keepers = [];
-armEnds(() => { for (const k of keepers) { try { k.shutdown(); } catch { /* ended already */ } } for (const id of startedIn(STATE)) endKnown(id, 'a stand-in browser'); try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { /* the run's own folder */ } });
+const { endKnown, endOwn } = heldEnds((name, r) => ok(false, name, r));
+const keepers = [], kids = [];   // `kids`: each process of the suite's own, by its number and its start
+armEnds(() => { for (const id of kids) endKnown(id, 'a stand-in of the suite'); for (const k of keepers) { try { k.shutdown(); } catch { /* ended already */ } } for (const id of startedIn(STATE)) endKnown(id, 'a stand-in browser'); try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { /* the run's own folder */ } });
 const quiet = { log() { }, warn() { }, error() { } };
 const thrown = async (fn) => { try { await fn(); return null; } catch (e) { return e; } };
 const env = { PATH: `${path.join(ROOT, 'bin')}:${path.dirname(process.execPath)}:/usr/bin:/bin`, HOME, FAKE_AB_STATE: STATE };
@@ -232,7 +233,7 @@ console.log('⑤ THE DEFAULT IS ANOTHER ONE NOW');
   ok(ou.code === 'downgrade_unknown' && oc === null && om.code === 'browser_engine_unanswered' && o.runs() === 'Chrome' && o.row().next.is === 'back', 'an engine that gives no answer at the start gives it back too, also where nobody knows which version wrote there', { ou: ou.code, om: om && om.code, runs: o.runs(), next: o.row().next });
   // …nor by one that met its plugin while it was updated: its program is away for some seconds and comes again by itself (主开发 r18977)
   const away = async (x) => { const p = await older(x, 'Order the paint'), n0 = x.todos.length; await toEngine(x, p); table.restarts = true; const pe = await thrown(p.command); table.restarts = false; const cannot = p.row().cannot; await p.command(); return { code: pe && pe.code, said: pe && pe.message, cannot, notices: x.todos.length - n0, runs: p.runs(), signIn: p.signIn(), next: p.row().next }; };
-  const p1 = await away(w), p2 = await away(world('restarts-is-missing', keeperWithInstalls(M, REPO, { [KEEPER]: anchored(read(KEEPER), "    if (engine && engine.code === ENG.RESTARTS) throw namedError(engine.code, `\"${p.label}\" does not start now — ${engine.error}`, { engine: c.id });\n", "    if (engine && engine.code === ENG.RESTARTS) engine = ENG.missingOf({ id: c.id });\n", 'it is missing') }, 'restarts-is-missing')));
+  const p1 = await away(w), p2 = await away(world('restarts-is-missing', M.load(KEEPER, anchored(read(KEEPER), "    if (engine && engine.code === ENG.RESTARTS) throw namedError(engine.code, `\"${p.label}\" does not start now — ${engine.error}`, { engine: c.id });\n", "    if (engine && engine.code === ENG.RESTARTS) engine = ENG.missingOf({ id: c.id });\n", 'it is missing'), 'restarts-is-missing')));
   ok(p1.code === 'engine_plugin_restarting' && /try again in some seconds/.test(p1.said) && p1.cannot === null && p1.notices === 0 && p1.runs === 'the engine' && p1.signIn && p1.next === null, 'the engine\'s plugin starts again just now: refused by that name, nothing is filed, and the next command runs there', p1);
   ok(p2.code === 'browser_engine_missing' && p2.runs === 'Chrome' && p2.next && p2.next.is === 'back', 'RED (it is said to be missing): the move is put back, and the row says it did not start here', p2);
   // Chrome is asked for while the start on the engine is on its way: the engine has written there by then, and Chrome is older
@@ -520,7 +521,7 @@ console.log('⑩ AN OLDER BROWSER IS NEVER LET AT A FOLDER THAT A NEWER ONE WROT
   ok(x1[1] === 1 && x2[1] === 1 && x2[2] === true && x3[1] === 1 && x4[2] === 1 && x5[3] === 'browser_engine_older', 'RED each: the notice stays behind the press, behind the emptied folder with its mark, behind the deleted profile; a change that is refused files one; the first reason stays', { x1, x2, x3, x4, x5 });
 
   // ── A CHANGE WHOSE NEW BROWSER OPENED THE FOLDER AND FAILED: the one before may not open it any more, so the new one stays chosen ──
-  const plain = F.createBrowserRuntime({ env }), BKEY = 'bk-e523fffe';
+  const plain = F.createBrowserRuntime({ env }), BKEY = 'bk-e523fffe', holds = (x, s) => { x.live.add(BKEY); return x.k.attach({ profileId: s.rec.id, browserKey: BKEY, sessionId: 'sess-' + BKEY, by: 'user' }); };   // (a conversation holds it: only then is a lost browser looked after between the commands)
   const dying = (tag, KM = K) => { const x = world(tag, KM, { runtime: { ...plain, launch: async (...a) => { const p = x.dies ? x.k.profile(x.dies) : null; if (!p || !p.browser) return plain.launch(...a); stamp(p.dir, '154.0.8012.20'); return { ok: false, stdout: '', stderr: 'the browser did not come up', error: 'the browser did not come up' }; } } }); return x; };
   const noBack = async (x) => {
     const s = await saved(x, AUTO, '153.0.7990.11', 'No way back'), heard = []; await s.go(); x.live.add(BKEY); await x.k.attach({ profileId: s.rec.id, browserKey: BKEY, sessionId: 'sess-' + BKEY, by: 'user' }); x.k.onRelaunch((ev) => heard.push([ev.outcome, ev.wrote || null]));
@@ -536,7 +537,13 @@ console.log('⑩ AN OLDER BROWSER IS NEVER LET AT A FOLDER THAT A NEWER ONE WROT
   const FILE151b = path.join(ROOT, 'own151b', 'chrome'), FILE156 = path.join(ROOT, 'own156', 'chrome'); for (const [f, v] of [[FILE151b, '151.0.1.2'], [FILE156, '156.0.1.2']]) { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, `#!/bin/sh\necho "Google Chrome ${v}"\n`, { mode: 0o755 }); }
   const bothOld = await wasOlder(world('both-old'), { kind: 'path', path: FILE151b }), untouched = await wasOlder(world('untouched'), { kind: 'path', path: FILE156 }, { fails: true });
   ok(J([bothOld.at, bothOld.code, bothOld.stays, bothOld.none, bothOld.wrote, bothOld.heard, bothOld.open, bothOld.mark]) === J([1, 'browser_engine_older', false, true, 155, [['none-opens', 155]], 1, 'browser_engine_older']) && J([untouched.at, untouched.code, untouched.stays, untouched.none, untouched.wrote, untouched.heard]) === J([1, 'launch_failed', true, false, 155, [['down-stays', 155]]]), 'its Chrome was too old before the change: another that is too old as well is refused, nobody is told that anything starts, and its row and its notice say why again; one that is new enough and fails stays chosen', { bothOld, untouched });
-  const nb = await noBack(dying('no-way-back')), nr = await noBack(dying('put-back-anyhow', builder('put-back-anyhow', "if (!older || older.code !== 'browser_engine_older') return left;", 'return left;')));
+  // the one before was an ENGINE that is too old by now: its refusal comes before a record of its own, and what stands there is the stopped one
+  const engineBefore = async (x) => { const s = await saved(x, ON_ENGINE, '150.0.7871.186', 'An engine before'); return at150(async () => {
+    const e1 = await s.go(); await holds(x, s); const e2 = await change(x, s, AUTO), r = () => x.k._reg().browsers[s.rec.id]; stamp(s.rec.dir, '153.0.7990.11'); r().browserLost = { pid: null, at: Date.now() }; r().browser = null; await x.k.tick(); for (let i = 0; i < 200 && r().state === 'ready'; i++) await nap(20); await nap(200);
+    const said = String(r().lastError || ''); return { e: [e1 && e1.code, e2 && e2.code], state: r().state, on: s.rec.browser ? 'the engine' : 'Chrome', stays: said.includes('stays chosen'), restarted: said.includes('restarted on the new one') }; }); };
+  const eb0 = await engineBefore(world('engine-before')), eb1 = await engineBefore(world('engine-before-silent', builder('engine-before-silent', 'rec.lastError = stays; else says(stays);', 'rec.lastError = stays;')));
+  ok(J(eb0) === J({ e: [null, null], state: 'stopped', on: 'Chrome', stays: true, restarted: false }) && eb1.stays === false && eb1.restarted === true, 'the new browser closed at once and the engine before it may not open the folder any more: the row says that the new one stays chosen. RED: it says that it restarted, while nothing runs', { eb0, eb1 });
+  const nb = await noBack(dying('no-way-back')), nr = await noBack(dying('put-back-anyhow', builder('put-back-anyhow', "if (!older || older.code !== 'browser_engine_older') { says(left.message); return left; }", 'return left;')));
   ok(J(nb) === J({ code: 'launch_failed', restored: false, stays: true, wrote: 154, on: 'the engine', said: true, filed: 0, heard: [['down-stays', 154]], next: null }) && nr.on === 'Chrome' && nr.next === 'browser_engine_older', 'the new browser opened the folder and did not come up: it stays chosen, its press and the conversations on it hear that, and the next command starts it. RED: the older one is put back, and each command after it is refused', { nb, nr });
 
   // ── BEHIND A LAUNCHER (a snap, a script): its file stays, the browser behind it changes ──
@@ -573,6 +580,44 @@ console.log('⑩ AN OLDER BROWSER IS NEVER LET AT A FOLDER THAT A NEWER ONE WROT
   const u0 = await shut(world('shut')), u1 = await shut(world('address-not-asked', kr('address-not-asked', "      if (older) { if (setClosed(rec, older, { retry: true })) commit(); return null; }\n    }\n", '    }\n'))), u2 = await shut(world('closed-anyhow', kr('closed-anyhow', 'const none = !isEph(p) && !rec.browser &&', 'const none = false && !rec.browser &&')));
   ok(J(u0) === J({ opts: null, asked: 0, closed: OLDER, closes: 0, state: 'stopped' }) && u1.asked > 0 && u2.closes > 0, 'its closed browser is not opened again to say its address, nor to be closed: a Stop, or Change build…, ends the driver alone. RED each: asked for its address behind a look that nobody heeds; a close is sent, for which a driver opens a browser first', { u0, u1, u2 });
 
+  // …and no close means that nobody tells its driver to take down the display server that it had started (a machine without a display): the Stop ends that one behind the driver
+  const screen = async (tag, KM = K) => {
+    const rows = [], x = world(tag, KM, { daemonTable: async () => rows.filter((q) => F.pidAlive(q.pid)) }), s = await saved(x, AUTO, '153.0.7990.11', 'A screen'), r = () => x.k._reg().browsers[s.rec.id]; await s.go();
+    const kid = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1e9)'], { stdio: 'ignore' }); kids.push({ pid: kid.pid, starttime: F.procStart(kid.pid) }); const ended = new Promise((res) => kid.on('exit', (code, sig) => res(sig)));
+    try { rows.push({ pid: kid.pid, ppid: r().pid, starttime: F.procStart(kid.pid), argv: Object.entries({ Xvfb: ':99' }).flat() /* its name in the process table that the keeper is handed: a node that sleeps */ }); Object.assign(r(), { browser: null, browserLost: { pid: 1, at: Date.now() }, cdpUrl: null }); await endIt(x, s); return { state: r().state, screen: await Promise.race([ended, nap(2000, 'stands')]) }; }
+    finally { await endOwn(kid, 'the stand-in display server'); }
+  };
+  const d0 = await screen('screen'), d1 = await screen('screen-left', kr('screen-left', "if (none && rec.launch !== 'attach') {", 'if (false) {'));
+  ok(J(d0) === J({ state: 'stopped', screen: 'SIGTERM' }) && d1.state === 'stopped' && d1.screen === 'stands', 'the display server that the driver of a closed browser had started is ended with it. RED: it is left behind', { d0, d1 });
+
+  // …and a Stop pressed while the heal has asked that driver for a browser waits for the answer: ended in that moment, the driver leaves the browser it was opening behind
+  const asking = async (tag, KM = K) => {
+    let open; const x = world(tag, KM, { runtime: { ...plain, cdpUrl: async (...a) => { if (x.gate) { x.out = (x.out || 0) + 1; await x.gate; } return plain.cdpUrl(...a); } } }), s = await saved(x, AUTO, '153.0.7990.11', 'Asking'), r = () => x.k._reg().browsers[s.rec.id]; await s.go(); await holds(x, s);
+    Object.assign(r(), { browser: null, browserLost: { pid: 1, at: Date.now() }, cdpUrl: null }); const driver = r().pid; x.gate = new Promise((res) => { open = res; });
+    const going = x.k.tick(); for (let i = 0; i < 300 && !x.out; i++) await nap(20);
+    const stopping = thrown(() => endIt(x, s)); for (let i = 0; i < 60 && F.pidAlive(driver); i++) await nap(20); const waits = F.pidAlive(driver); x.gate = null; open(); await going; const e = await stopping; return { asked: x.out, waits, state: r().state, driver: F.pidAlive(driver), e: e && e.code };
+  };
+  const q0 = await asking('asking'), q1 = await asking('asking-not-waited', kr('asking-not-waited', 'if (h && healing.get(profileId) === h) {', 'if (false) {'));
+  ok(J(q0) === J({ asked: 1, waits: true, state: 'stopped', driver: false, e: null }) && q1.asked === 1 && q1.waits === false, 'a Stop in the middle of a heal\'s ask ends its driver behind the answer. RED: the driver is ended while it opens a browser', { q0, q1 });
+
+  // ── AN ENGINE WHOSE PROGRAM A PERSON NAMES, behind a launcher: its version is kept by the file's stamp, so it is asked once more before it is told no ──
+  const named = (tag, KM = K) => {
+    const word = { kept: '152.0.1.2', says: '152.0.1.2', asked: 0 };
+    const x = world(tag, KM, { engines: () => ({ ...engines, probe: async (id) => { const r = await engines.probe(id); return r.ok ? { ok: true, fact: { ...r.fact, source: 'user', binaryStamp: '1:2' } } : r; } }),
+      engineDistribution: () => ({ kernelFact: () => ({ state: 'installed', installedAt: 1, measuredVersion: word.kept }), measure: async (id, o = {}) => { if (o.force) { word.asked++; word.kept = word.says; } return { ok: true, version: word.kept }; } }) });
+    return Object.assign(x, { word, old: () => { word.kept = word.says = '152.0.1.2'; }, fresh: () => { word.kept = '152.0.1.2'; word.says = '154.0.8012.20'; } });   // `fresh`: it brought itself up to date, and the word that is kept is the one of before
+  };
+  const program = async (x) => {
+    const s = await saved(x, ON_ENGINE, '154.0.8012.20', 'A program of mine'), e1 = await s.go(), a1 = x.word.asked; x.fresh(); const e2 = await s.go(), ran = ((x.k._reg().browsers[s.rec.id] || {}).browserChoice || {}).version || null; if (!e2) await endIt(x, s);
+    const t = await saved(x, AUTO, '154.0.8012.20', 'Another'); x.old(); const p1 = await change(x, t, ON_ENGINE); x.fresh(); const p2 = await change(x, t, ON_ENGINE);
+    x.fleet = onChrome; const c = await conversation(x, 'Plan a visit', { wrote: '153.0.7990.11' }); stamp(c.dir, '154.0.8012.20'); x.old(); const v1 = await x.k.ownEngineView(c.id, ENGINE); x.fresh(); const v2 = await x.k.ownEngineView(c.id, ENGINE);
+    // …and as the way out of a refusal: Chrome is older than that folder too, this engine is the default, and the row offers it, not an emptied folder
+    x.fleet = onEngine; x.fresh(); const w = await thrown(c.command);
+    return { way: [w && w.code, (c.row().cannot || {}).to], start: [e1 && e1.code, a1, e2 && e2.code, ran], change: [p1 && p1.code, p2 && p2.code], press: [v1.is, v2.is === 'older', v2.to.version] };
+  };
+  const g0 = await program(named('named')), g1 = await program(named('named-kept-word', kr('named-kept-word', 'if (o && own) { const m =', 'if (false) { const m =')));
+  ok(J(g0) === J({ way: [OLDER, { engine: ENGINE, name: NAME }], start: [OLDER, 1, null, '154.0.8012.20'], change: ['downgrade_refused', null], press: ['older', false, '154.0.8012.20'] }) && g1.start[2] === OLDER && g1.start[1] === 0, 'an engine\'s program that a person names, behind a launcher that came up to date: it is let at the folder at a start, at Change build… and at the press on a conversation\'s row, and it is the way out that a refusal names; one that is older is refused, after it was asked once more. RED: the word that was kept refuses', { g0, g1 });
+
   // ── ON A DISPLAY OF ITS OWN (the attach road): the Chrome on the PATH ──
   const BIN2 = path.join(ROOT, 'bin2'); fs.mkdirSync(BIN2, { recursive: true }); fs.writeFileSync(path.join(BIN2, 'agent-browser'), `#!/bin/sh\nFAKE_AB_VERSION=0.38.2 exec '${path.join(ROOT, 'bin', 'agent-browser')}' "$@"\n`, { mode: 0o755 });
   const envA = { ...env, PATH: `${BIN2}:${env.PATH}` }, withDisplay = (tag, KM = K) => { const x = world(tag, KM, { env: () => envA, runtime: F.createBrowserRuntime({ env: envA }), facts: F.createBrowserFacts({ env: envA }), displaySessions: { facts: async () => ({ bins: { xpra: '/usr/bin/xpra', xauth: '/usr/bin/xauth' } }), launchDisplay: async () => { x.shown++; return { state: 'failed', lastError: 'a stand-in' }; } } }); x.shown = 0; return x; };
@@ -592,5 +637,5 @@ console.log('⑩ AN OLDER BROWSER IS NEVER LET AT A FOLDER THAT A NEWER ONE WROT
   ok(J(t0) === J(['the engine', EID]) && t1[1] === null, '…and on the one that it was moved to and that came up at the second try. RED: the first try counts, and it is kept on the Chrome that is too old', { t0, t1 });
 }
 
-for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 61, label: 'B-e523 ' })) ok(r.pass, r.name, r.detail);
+for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 65, label: 'B-e523 ' })) ok(r.pass, r.name, r.detail);
 report();

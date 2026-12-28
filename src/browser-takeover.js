@@ -531,7 +531,7 @@ function modeBadge({ mode = 'watch', mine = false, stopped = false, unstable = n
   // naive study 2 (finding 3): a view of a STOPPED browser never says somebody drives it (it read "Agent is driving"
   // over about:blank as if a new browser had started) — a view never starts a browser; it waits for the next command
   // lane H verify r5: `stopped` may name WHY (the refusal's code) — a closed browser is not a stopped one
-  if (stopped === 'browser_closed') return 'Browser closed';
+  if (stopped === 'browser_closed' || stopped === 'browser_engine_older') return 'Browser closed';   // (closed, and what it would start is older than its folder: row B-e523)
   // lane H verify r6 MINOR 1: `unstable: 'failing'` = every ask to start it again FAILED — no browser ever came back to close
   if (stopped === 'browser_unstable') return unstable === 'failing' ? 'Browser could not start' : 'Browser keeps closing';
   if (stopped) return 'Browser stopped';

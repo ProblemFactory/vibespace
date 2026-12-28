@@ -20509,6 +20509,7 @@ export default {
   'An older browser damages what a newer one left in a profile, so nothing was started. In the Agent browser panel, choose Change build… on "{task}" and pick version {wrote} or newer, or bring the browser that it runs up to date.': '古いブラウザは新しいブラウザが残した内容を壊すため、何も起動していません。エージェントブラウザパネルで「{task}」の「ビルドを変更…」を選び、バージョン {wrote} 以降を選ぶか、使っているブラウザを更新してください。',
   '{build} here is older than the browser that last opened this profile, so it does not start: pick a newer one (Change build…).': 'ここの {build} は、前回このプロファイルを開いたブラウザより古いため起動しません。新しいものを選んでください（ビルドを変更…）。',
   'Not started: this browser is older than the one that last opened this profile, and would damage its sign-ins.': '起動していません：このブラウザは前回このプロファイルを開いたものより古く、サインインを壊すおそれがあります。',
+  'Closed, and not started again: the browser here is older than the one that last opened this profile, and would damage its sign-ins. The way out is on its row in «Agent browser…».': '閉じたままです：ここのブラウザは前回このプロファイルを開いたものより古く、サインインを壊すおそれがあります。対処は「エージェントブラウザ…」のその行にあります。',
   '{engine} does not answer, so this browser cannot start': '{engine} が応答しないため、このブラウザは起動できません',
   'Version {version} last opened this browser, and no engine here is known to be that version. You choose which engine opens it from now on:': '前回このブラウザを開いたのはバージョン {version} ですが、同じバージョンと確かめられるエンジンはここにありません。今後どのエンジンで開くかを選んでください：',
   'Which version last opened this browser is not known. You choose which engine opens it from now on:': '前回このブラウザを開いたバージョンは分かっていません。今後どのエンジンで開くかを選んでください：',

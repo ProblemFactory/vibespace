@@ -470,9 +470,10 @@ function create(ctx, slot) {
     setChoice(p, was, 'put-back'); commit();
     try { await start(p.id, how); return null; } catch (e) {
       const older = e && e.code === 'browser_engine_older' ? e : await ctx.olderAgain(p), left = { message: String((e && e.message) || e) };   // (it may have failed by something else before it was held against its folder)
-      if (!older || older.code !== 'browser_engine_older') return left;
-      if (!may) return { ...left, none: true, wrote: older.wrote };
-      setChoice(p, chosen, 'the-newer-one-stays'); const rec = ctx.reg.browsers[p.id]; if (rec && rec.state === 'failed') rec.lastError = BB.newerStaysText({ to: BB.buildWords(BB.choiceView(chosen)), wrote: older.wrote });
+      const rec = ctx.reg.browsers[p.id], says = (text) => { if (rec && rec.state === 'stopped') { const was = String(rec.lastError || ''), at = was.indexOf('; '); rec.lastError = text + (at < 0 ? '' : was.slice(at)); commit(); } };   // (refused before it had a record of its own, its row still said that it restarted on the new one; what that Stop left behind, said after it, stays)
+      if (!older || older.code !== 'browser_engine_older') { says(left.message); return left; }
+      if (!may) { says(left.message); return { ...left, none: true, wrote: older.wrote }; }
+      setChoice(p, chosen, 'the-newer-one-stays'); const stays = BB.newerStaysText({ to: BB.buildWords(BB.choiceView(chosen)), wrote: older.wrote }); if (rec && rec.state === 'failed') rec.lastError = stays; else says(stays);
       return { ...left, stays: true, wrote: older.wrote };
     }
   }
@@ -504,10 +505,11 @@ function create(ctx, slot) {
     if (!c) throw namedError('browser_choice_invalid', 'a browser build is {kind:"default"} | {kind:"build", version} | {kind:"path", path} | {kind:"plugin", id}');
     if (BB.sameChoice(c, p.browser)) throw namedError('build_noop', `"${p.label}" already runs ${BB.buildWords(c)}`);
     const builds = c.kind === 'build' ? await buildsFor(p.host || null, { act }) : null;
-    const engine = c.kind === 'plugin' ? await engineFactOf(c.id, { host: p.host || null }) : null; // lane engine-plugin: the engine's probe, a fact like the list
+    let engine = c.kind === 'plugin' ? await engineFactOf(c.id, { host: p.host || null }) : null; // lane engine-plugin: the engine's probe, a fact like the list
     const dirMajor = p.host ? null : readDirMajor(p.dir);
-    const v = BB.browserChoiceVerdict({ choice: c, provider: p.provider, by, builds, pathFact: c.kind === 'path' && !p.host ? BB.fileFact(c.path) : null, engine, machine: p.host || 'this computer', label: p.label,
+    const judge = () => BB.browserChoiceVerdict({ choice: c, provider: p.provider, by, builds, pathFact: c.kind === 'path' && !p.host ? BB.fileFact(c.path) : null, engine, machine: p.host || 'this computer', label: p.label,
       recordedMajor: Number.isInteger(p.lastChromiumMajor) ? p.lastChromiumMajor : null, dirMajor, written: dirWritten(p), ladder: true, confirmed: !!confirmed });
+    let v = judge(); if (v.code === 'downgrade_refused' && engine && engine.source === 'user') { engine = await ctx.engineAgain(engine); v = judge(); }   // row B-e523: the program that a person names is asked once more first
     if (!v.ok) throw namedError(v.code, v.error, { needsConfirm: !!v.needsConfirm, waysOut: v.waysOut || [], version: c.kind === 'build' ? c.version : null, wrote: v.wrote != null ? v.wrote : null, ...(c.kind === 'plugin' ? { engine: c.id } : {}), ...(v.failed ? { failed: v.failed } : {}) });
     if (switching.has(p.id)) { const rr = SW.restartingRefusal(p); throw namedError(rr.code, rr.error); } // re-asked after the listing's await
     { const h = drivenNow(); if (h.hold === 'driven') refuseDriven(h); } // (2) re-asked after the listing's await
@@ -573,10 +575,12 @@ function create(ctx, slot) {
     const p = profile(String(profileId || ''));
     if (!p || !isEph(p)) throw namedError('not-found', `no conversation's browser ${profileId}`);
     if (!ENG.isDefaultEngineValue(engine)) throw namedError('browser_choice_invalid', 'an engine is "default" (Chrome) or "plugin:<id>"');
-    const to = ENG.choiceOfDefault(engine) || { kind: 'default' }, v = BB.browserChoiceVerdict({ choice: to, provider: p.provider, by: 'user', engine: to.kind === 'plugin' ? fact || await (soon ? engineSoon(to.id) : engineFactOf(to.id)) : null, label: p.label });
+    const to = ENG.choiceOfDefault(engine) || { kind: 'default' }, eng = to.kind === 'plugin' ? fact || await (soon ? engineSoon(to.id) : engineFactOf(to.id)) : null, judge = (e) => BB.browserChoiceVerdict({ choice: to, provider: p.provider, by: 'user', engine: e, label: p.label }), v = judge(eng);
     if (!v.ok) throw namedError(v.code, v.error, { engine: to.id, ...(v.failed ? { failed: v.failed } : {}) });
     const folder = await ownFoldersOf(p, dir === undefined ? p.dir : dir), here = to.kind === 'default' ? (top === undefined ? await ctx.chromeFor(p, pairs, Math.max(folder.major || 0, p.lastChromiumMajor || 0) || null) : top) : v;
-    return { p, to, folder, version: here ? here.version : null, verdict: BB.ownMoveVerdict({ written: folder.written, dirMajor: folder.major, recordedMajor: Number.isInteger(p.lastChromiumMajor) ? p.lastChromiumMajor : null, major: here && Number.isInteger(here.major) ? here.major : null }) };
+    const move = (x) => ({ p, to, folder, version: x ? x.version : null, verdict: BB.ownMoveVerdict({ written: folder.written, dirMajor: folder.major, recordedMajor: Number.isInteger(p.lastChromiumMajor) ? p.lastChromiumMajor : null, major: x && Number.isInteger(x.major) ? x.major : null }) }), at = move(here);
+    if (at.verdict.is !== 'older' || !eng || eng.source !== 'user' || fact || soon) return at;
+    const again = judge(await ctx.engineAgain(eng)); return again.ok ? move(again) : at;   // a program that a person names is asked once more before a press is told no (the keeper's engineAgain); for many at once it was, once for all
   }
   /** an engine asked at a start: its plugin has a few seconds, for the browser that the start may go on with waits meanwhile */
   const ENGINE_SOON_MS = 5000;
@@ -629,7 +633,7 @@ function create(ctx, slot) {
     const want = ctx.defaultEngineNow().value, to = ENG.choiceOfDefault(want) || { kind: 'default' }, go = [], stay = []; let oneWay = false, at = 0;
     if (act && String(engine) !== want) throw namedError('default_engine_moved', 'the default engine was changed meanwhile: look at the setting again');
     const isOlder = (nx) => !!nx && nx.engine === want && ['stays', 'back', 'older'].includes(nx.is), counted = new Set(act && Array.isArray(ids) ? ids.map(String).slice(0, 5000) : []);
-    const fact = to.kind === 'plugin' ? await engineFactOf(to.id) : null, here = to.kind === 'plugin' ? undefined : await ctx.chromeFor(null, null, Infinity) /* a person asks for many at once: its word of now */, all = ctx.reg.profiles.filter((p) => isEph(p) && (act ? counted.has(p.id) : isOlder(ownNextOf(p))));
+    const fact = to.kind === 'plugin' ? await ctx.engineAgain(await engineFactOf(to.id)) : null, here = to.kind === 'plugin' ? undefined : await ctx.chromeFor(null, null, Infinity) /* a person asks for many at once: its word of now */, all = ctx.reg.profiles.filter((p) => isEph(p) && (act ? counted.has(p.id) : isOlder(ownNextOf(p))));
     const one = async (p) => {
       let v = null;
       try { v = (await ownEngineOf(p.id, want, undefined, { fact, here })).verdict; } catch (e) { if (!e || (e.code !== 'kept_unconfirmed' && e.code !== 'not-found')) throw e; }

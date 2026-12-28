@@ -235,6 +235,7 @@ function relaunchText({ label = null, from = '', to = '', n = 0, verbs = [], out
       ? `The user tried to change the Chrome build of ${who}${from && to ? ` from ${from} to ${to}` : ''}; it did not start again, on either build — it is not running now (your next browser command starts it on ${from || 'its previous build'}).`
       : `The user changed the Chrome build of ${who}${from && to ? ` from ${from} to ${to}` : to ? ` to ${to}` : ''}; it restarted and your tab reopened at its last address.`;
   if (!k) return `${head} Nothing of yours was running there.`;
+  if (outcome === 'none-opens') return `${head} ${k} operation${k === 1 ? ' was' : 's were'} interrupted: ${listText(verbs)}.`;   // (there is no page to read and nothing to run again until then)
   return `${head} ${k} operation${k === 1 ? ' was' : 's were'} interrupted: ${listText(verbs)} — read the page first, then run ${k === 1 ? 'it' : 'them'} again.`;
 }
 /** The handback's reminder; '' when there is nothing to re-run. */

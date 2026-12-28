@@ -1158,12 +1158,12 @@ const fn = (m, k) => !!(CL && CL[m] && typeof CL[m][k] === 'function');
   const shown = (on) => { const b = { style: {} }; if (showM) new Function('abBtn', 'agentBrowser', showM[1])(b, on); return b.style.display; };
   console.log('    B-8703 unit 2 (Agent browser), the facts judged: ' + JSON.stringify({ lifted: !!abM, label: btn && btn.textContent, door: btn && btn.dataset && btn.dataset.door, opened, shownOn: shown(true), shownOff: shown(false), passes }));
   ok(!!btn && btn.tagName === 'BUTTON' && btn.textContent === 'Agent browser…' && btn.dataset.door === 'agent-browser' && opened.length === 3 && opened[0].focus === 'prof-shown' && opened[1].focus === 'prof-own' && opened[2].focus === null && !!showM && shown(true) === '' && passes === 1,
-    'B-8703 unit 2: a browser VibeSpace stopped starting — «Agent browser…» stands on the live window\'s bar beside the status that names it; PRESSED, it opens the gear menu\'s own target (app.openBrowserProfiles); only the unstable status shows it', { opened, passes });
+    'B-8703 unit 2: a browser VibeSpace stopped starting — «Agent browser…» stands on the live window\'s bar beside the status that names it; PRESSED, it opens the gear menu\'s own target (app.openBrowserProfiles); only its status, and that of one that is older than its folder, shows it', { opened, passes });
   ok(!!showM && shown(false) === 'none', 'CONTROL B-8703 unit 2: any other status hides «Agent browser…» (setStatus without agentBrowser)', shown(false));
   // the read's catch: «only the unstable status shows it» was a count of ONE passer's text — every mention of agentBrowser in the file is
   // one of its six known forms (the follow: its rank, its folded row) and abBtn's display is set twice (made hidden; setStatus), so no other call can show it. CONTROL: a
   // planted setStatus(…, { agentBrowser: true }) is named
-  const KNOWN = ['agentBrowser: 1', "agentBrowser'", 'agentBrowser = false', "agentBrowser ? '' : 'none'", "agentBrowser: m.code === 'browser_unstable'", 'agentBrowser: abBtn'];
+  const KNOWN = ['agentBrowser: 1', "agentBrowser'", 'agentBrowser = false', "agentBrowser ? '' : 'none'", "agentBrowser: m.code === 'browser_unstable' || m.code === 'browser_engine_older'", 'agentBrowser: abBtn'];   // (…older than its folder: row B-e523, its row has the way out too)
   const passers = (text) => { const all = (text.match(/\bagentBrowser\b[^,;)}\n]*/g) || []).map((x) => x.trim()); return { all: all.length, others: all.filter((x) => !KNOWN.includes(x)), shows: (text.match(/\babBtn\.style\.display\s*=/g) || []).length }; };
   const pa = passers(BLW), pp = passers(BLW + "\nsetStatus('x', { agentBrowser: true });\n");
   console.log('    B-8703 unit 2 (Agent browser), who can show it: ' + JSON.stringify({ tip: pa, planted: pp }));

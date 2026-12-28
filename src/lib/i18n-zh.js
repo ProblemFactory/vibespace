@@ -20510,6 +20510,7 @@ export default {
   'An older browser damages what a newer one left in a profile, so nothing was started. In the Agent browser panel, choose Change build… on "{task}" and pick version {wrote} or newer, or bring the browser that it runs up to date.': '旧的浏览器会损坏新浏览器留下的配置，所以什么都没有启动。请在 Agent 浏览器面板里对“{task}”选“更换版本…”，挑 {wrote} 或更新的版本，或者把它用的浏览器更新到最新。',
   '{build} here is older than the browser that last opened this profile, so it does not start: pick a newer one (Change build…).': '这里的 {build} 比上次打开这个配置的浏览器旧，所以不会启动：请选更新的版本（更换版本…）。',
   'Not started: this browser is older than the one that last opened this profile, and would damage its sign-ins.': '没有启动：这个浏览器比上次打开这个配置的旧，会损坏里面的登录。',
+  'Closed, and not started again: the browser here is older than the one that last opened this profile, and would damage its sign-ins. The way out is on its row in «Agent browser…».': '已关闭，没有再启动：这里的浏览器比上次打开这个配置的旧，会损坏里面的登录。处理办法在「Agent 浏览器…」中它的那一行。',
   '{engine} does not answer, so this browser cannot start': '{engine} 没有回应，所以这个浏览器无法启动',
   'Version {version} last opened this browser, and no engine here is known to be that version. You choose which engine opens it from now on:': '上次打开这个浏览器的是 {version} 版，而这里没有确定是同一版本的内核。以后用哪个内核打开它，由你来选：',
   'Which version last opened this browser is not known. You choose which engine opens it from now on:': '不知道上次打开这个浏览器的是哪个版本。以后用哪个内核打开它，由你来选：',

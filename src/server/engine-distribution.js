@@ -1316,7 +1316,8 @@ function create({ dataDir, engines = null, loader = null, fleetFacts = () => nul
     if (measuring.has(sid)) return measuring.get(sid);
     const run = (async () => {
       const r = await runVersion(p);
-      const v = EK.versionOf(r.out);
+      const v = EK.versionOf(r.out), was = rec.measured;
+      if (force && !(v.version && r.ok) && was && was.version && was.for === forKey) return { ok: true, cached: true, ...was };   // row B-e523: asked once more before a refusal, it says nothing just now: the word it had stands
       rec.measured = v.version && r.ok ? { version: v.version, says: v.says, at: now(), for: forKey } : { version: null, says: v.says || null, error: r.ok ? 'it printed no version' : r.error, at: now(), for: forKey };
       await save();
       log.log?.(`[browser] the program named for ${who(sid)} says ${rec.measured.version ? `"${rec.measured.says}" — measured ${rec.measured.version}` : `no version (${rec.measured.error})`}`);
