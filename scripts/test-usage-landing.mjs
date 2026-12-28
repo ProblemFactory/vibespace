@@ -5,10 +5,13 @@
 // clock. The other writer is the REAL status line tool (data/bin/vibespace-usage). What the hub holds, and what of another's text enters: test-usage-held-text.
 //   ① no call on the folder is made on the loop: a reading, a limit that is met, a window file, a repair's replace, a base asked (RED: with no writer each makes some)
 //   ② a disk that hangs holds nothing: the hub goes by the newest text, a hundred readings behind the one on its way are one write
-//   ③ the status line writes while a text is on its way: both stand, held and on the disk (RED: no look before the rename: the tool's figure is lost)
-//   ④ a text of the hub's own is never taken for another's: a pass that reads the older one that has just landed, a wall taken back meanwhile
+//   ③ the status line writes while a text is on its way: both stand, held and on the disk (RED: no look before the rename: the tool's figure is lost); also
+//      a text that says all that the hub holds and more (RED), and one whose word reaches the loop behind its landing, waited for there by another store's flush (RED)
+//   ④ a text of the hub's own is never taken for another's: a pass that reads the older one that has just landed, a wall taken back meanwhile, a pass that read the file
+//      before a landing and ends after it (RED: the older text is back)
 //   ⑤ a disk that refuses, or that does not answer: said once, shown as not saved yet, saved when it can; who told a person «read» hears which
-//   ⑥ a file that cannot be read is not written over: its account is not known until a pass reads it; torn bytes are kept aside
+//   ⑥ a file that cannot be read is not written over: its account is not known until a pass reads it, or a person has set it aside; torn bytes are kept aside; a stop tries
+//      once more where the last read had failed
 //   ⑦ a file nobody had read is the base of the hub's first reading; the folder removed while the hub runs is made again
 //   ⑧ the same readings by a machine's road (the file read, merged and replaced in one step) and by the hub's leave the same bytes
 // Run: node scripts/test-usage-landing.mjs
@@ -99,6 +102,20 @@ async function crossed(by = F) {
   const blind = M.load('src/usage-cache-folder.js', anchored(fs.readFileSync(path.join(REPO, 'src/usage-cache-folder.js'), 'utf8'), '...(isReading(n) ? { look:', '...(false ? { look:', 'no-look'), 'no-look');
   const r = await crossed(blind); await r.pass(); ok(inUse(r.held()) && lane(r.held(), 'plan:5h') === 20 && lane(r.disk(), 'plan:5h') === 20, '③ RED (no look before the rename): what the tool wrote is gone, and nobody has heard of it', r.held());
 }
+{
+  const src = fs.readFileSync(path.join(REPO, 'src/usage-cache-folder.js'), 'utf8'), copy = (from, to, tag) => M.load('src/usage-cache-folder.js', anchored(src, from, to, tag), tag), heard = async (w) => { for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 5)); await w.over(); return w; };
+  /** the hub's reading on its way is the older one in all it says: the terminal has rendered since, and read more */
+  const ahead = async (by = F) => { const w = world({ by }); w.hang(); w.write({ fiveHour: { utilization: 0.9, resetsAt: FIVE } }); await w.inHand(); w.swap(toolOver(ROOT, KEY, fs.readFileSync(w.file, 'utf8'), five(100))); w.lift(); await w.over(); return heard(w); };
+  const a = await ahead(), x = await ahead(copy('const obj = r.whole ? t : r.obj;', 'const obj = r.obj; if (!obj) return;', 'whole-dropped'));
+  ok(lane(a.held(), 'plan:5h') === 100 && a.same(), '③ a text that says all the hub holds, and more: it is held, and back on the disk', { held: lane(a.held(), 'plan:5h'), disk: lane(a.disk(), 'plan:5h') }); ok(lane(x.held(), 'plan:5h') === 90 && lane(x.disk(), 'plan:5h') === 90, '③ RED (nothing is missing in it, so nothing is taken): the full account reads 90 %, on the disk too', x.held());
+  /** another store's synchronous flush waits for the thread: the landing is heard by the shared cells, the text found behind it */
+  const cells = async (by = F) => {
+    const w = world({ by }), late = toolOver(ROOT, KEY, fs.readFileSync(w.file, 'utf8'), five(44)), other = path.join(path.dirname(w.dir), 'another-store.json'); w.hang(); w.write({ overage: { status: 'allowed', isUsingOverage: true } }); await w.inHand(); w.swap(late);
+    w.sw.dirty(other, { name: 'made-up', debounceMs: 60000, produce: () => '{}' }); w.lift(); w.sw.flushSync([other]); w.first = w.reader.notLanded().length; return heard(w);
+  };
+  const c = await cells(), y = await cells(copy('wentOver(n, f.text); if (!h || !t) return;', 'if (!owing.has(n) || !h || !t) return;', 'found-behind'));
+  ok(c.first === 0 && inUse(c.held()) && lane(c.held(), 'plan:5h') === 44 && c.same(), '③ …found by a write whose landing was heard before it: both stand all the same', { first: c.first, held: c.held() }); ok(y.first === 0 && lane(y.held(), 'plan:5h') === 20, '③ RED (nobody waits for that text any more): the tool\'s figure is gone', y.held());
+}
 
 console.log('④ a text of the hub\'s own is never taken for another\'s');
 {
@@ -112,6 +129,16 @@ console.log('④ a text of the hub\'s own is never taken for another\'s');
     w.lift(); await w.over(); return { seen, file, after: lane(w.disk(), 'model:made-up'), same: w.same() };
   };
   const s = await scene(F); ok(J(s) === J({ seen: 10, file: 100, after: 10, same: true }), '④ a pass that finds the wall the hub has taken back since: it stays gone, and goes from the disk', s);
+  // the wall is on the disk; a pass reads it there, the text without it lands, and only then does the pass end
+  const slow = async (by) => {
+    let gate = null, open = null, reads = 0; const fsp = { ...fs.promises, readFile: async (...a) => { const text = await fs.promises.readFile(...a); reads++; if (gate) await gate; return text; } };
+    const w = world({ by, more: { fsp } }), clear = w.held(); w.write({ scopedWeekly: [{ name: 'Made Up', utilization: 1, resetsAt: WEEK }] }, { refused: ['model:made-up'], stated: ['model:made-up'] }); await w.over(); const met = lane(w.disk(), 'model:made-up');
+    w.hang(); quiet(() => W.writeCacheObject({ cacheDir: w.dir, key: KEY, obj: { ...clear }, replace: true, source: 'wall-take-back', backend: 'claude' })); await w.inHand();
+    gate = new Promise((r) => { open = r; }); const n = reads, pass = w.reader.refresh(); await until(() => reads > n, 'the pass to read the file'); w.lift(); await w.over(); open(); gate = null; await pass; await turn(); await w.over();
+    return { met, held: lane(w.held(), 'model:made-up'), disk: lane(w.disk(), 'model:made-up') };
+  };
+  const g = await slow(F), r = await slow(M.load('src/usage-cache-folder.js', anchored(fs.readFileSync(path.join(REPO, 'src/usage-cache-folder.js'), 'utf8'), 'if (past.get(n)?.has(found)) {', 'if (false) {', 'landed-meanwhile'), 'landed-meanwhile'));
+  ok(J(g) === J({ met: 100, held: 10, disk: 10 }), '④ …also a pass that had read the wall before the landing, and ends after it', g); ok(r.met === 100 && r.held === 100, '④ RED (such a pass is believed): the wall is back in what the hub holds', r);
 }
 
 console.log('⑤ a disk that refuses, or does not answer');
@@ -137,6 +164,14 @@ console.log('⑥ a file that cannot be read, and torn bytes');
   ok(inUse(w.held()) && lane(w.held(), 'plan:5h') === 60 && w.same(), '⑥ …and once a pass reads it, what was held and what waited are on the disk', w.held());
   const t = world(); t.hang(); t.write({ overage: { status: 'allowed', isUsingOverage: true } }); await t.inHand(); t.swap('{"torn": 1'); t.lift(); await t.over();
   const aside = fs.readdirSync(t.dir).filter((n) => n.startsWith(`${NAME}.corrupt-`)); ok(inUse(t.disk()) && t.same() && aside.length === 1 && fs.readFileSync(path.join(t.dir, aside[0]), 'utf8') === '{"torn": 1', '⑥ torn bytes met on the way: kept aside, the held text in their place', aside);
+}
+
+{
+  const blocked = async () => { const w = world(), text = fs.readFileSync(w.file, 'utf8'); w.hang(); w.write({ overage: { status: 'allowed', isUsingOverage: true } }); await w.inHand(); fs.unlinkSync(w.file); fs.mkdirSync(w.file); w.lift(); await until(() => w.reader.kept(NAME).unread, 'the landing to find a file that cannot be read'); return { w, text }; };
+  const a = (await blocked()).w, press = quiet(() => W.setAsideReading({ cacheDir: a.dir, key: KEY, backend: 'claude' })), next = a.write({ fiveHour: { utilization: 0.61, resetsAt: FIVE } }); await a.over();
+  ok(press.ok && press.state === 'pass' && next.ok && !a.reader.kept(NAME).unread && lane(a.disk(), 'plan:5h') === 61 && a.same(), '⑥ a person sets that file aside: the account is known again at once, and the next reading lands', { press, next, disk: a.disk() });
+  const { w, text } = await blocked(); fs.rmdirSync(w.file); fs.writeFileSync(w.file, text); quiet(() => { w.sw.beginExit(); w.sw.exitFlush({ only: 'rank0' }); w.sw.exitFlush({}); });
+  ok(inUse(w.disk()) && w.reader.notLanded().length === 0, '⑥ …and a stop tries once more: the file reads again, what was held is on the disk', { disk: w.disk(), left: w.reader.notLanded() });
 }
 
 console.log('⑦ a file nobody had read, and a folder that goes');

@@ -43,7 +43,9 @@ function create({
 
   // B-574d U2b (主开发 r16135 / r18249): ONE FIELD MORE, `readings`: how the accounts' readings stand (src/readings-proof.js). Its word is its owner's
   // (src/server/readings-mark.js), asked at the moment the bytes are made: `word(stopping)`. A process with no owner of it (another hub keeps the ledger) never writes the field
-  let word = null, met = null, carried, onLanded = null;   // `met` { prev }: what `begin` read, handed to the boot's own step · `carried`: the field as a process that does not own it met it, left as it is · `onLanded`: told once, by the first landing
+  let word = null, met = null, carried, others = false, onLanded = null;   // `met` { prev }: what `begin` read, handed to the boot's own step · `carried`: the field as a process that does not own it met it, left as it is · `onLanded`: told once, by the first landing
+  /** another process keeps the ledger: the field is that one's. This one hands on what it met, and where it met none, that somebody is at work */
+  const leave = () => { others = true; };
   /** THE START'S FIRST WRITE, before a reading is taken: the record of the run before is read once and written back with `readings` at work, waited for `waitMs` at the
    *  most → { prev: the record · null: not there, or not to be read, landed } */
   function begin({ word: ask, waitMs = 1500, onLanded: told = null }) {
@@ -129,7 +131,7 @@ function create({
     let prev = null, self = null, v = null;
     try {   // r12372 S5: whatever this start's own step meets, THIS run's mark is written (finally, below) — a failed step never says the previous end again at every start
     if (met) prev = met.prev; else try { prev = JSON.parse(await readText(file)); } catch { prev = null; }   // none, unreadable or not JSON: no mark stands
-    if (!word && prev && typeof prev === 'object') carried = prev.readings;
+    if (!word) carried = prev && typeof prev === 'object' && prev.readings !== undefined ? prev.readings : others ? 'running' : undefined;
     self = await procFacts();
     if (prev && Number(prev.heapItemAt) > 0) lastItemAt = Number(prev.heapItemAt);   // r12372 S3: the six-hour span crosses a restart
     v = HM.endVerdict(prev, self);
@@ -170,7 +172,7 @@ function create({
   function stop() { early(); if (!doc || ended) return; ended = true; doc.stoppedAt = now(); write({ rank0: true }); }
   function crash() { if (!doc || ended) return; ended = true; doc.crashedAt = now(); write({ rank0: true }); }
 
-  return { onReading, begin, again, boot, stop, crash, state: () => ({ episode: ep, itemId, doc: doc ? { ...doc } : null, landed }), file };
+  return { onReading, begin, leave, again, boot, stop, crash, state: () => ({ episode: ep, itemId, doc: doc ? { ...doc } : null, landed }), file };
 }
 
 module.exports = { create, MARK_FILE };

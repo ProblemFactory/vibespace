@@ -159,6 +159,8 @@ console.log('\n④ EVERY DOOR BY WHICH ONE MODULE LETS ANOTHER LISTEN');
     },
     'another thing of the same name: a write\'s own answer, a frame\'s own answer, the hub\'s memory, a sign-in\'s identity': {
       'src/store-writer.js onWritten': 6,
+      'src/store-hold.js onSaved': 1,
+      'src/server/conversation-deliver.js onTaken': 1,
       'src/channel-store.js onWritten': 1,
       'src/device-audit.js onWritten': 1,
       'src/server/cdp-mediator.js onReply': 1,

@@ -27,13 +27,28 @@ const WORDS = Object.freeze({
   source: i18nKey('Usage'),
 });
 
-function create({ dataDir, hubMemory, folder, guard, statesOverage = () => false, modeOf = (r) => require('../spend-authorizer.js').overageState(r).mode, nameOf = (id) => id, getUserTodos = () => null, log = console.log, now = Date.now, every = 30 * 1000,
+/** WHOSE READING IT IS, by the accounts list (`accounts`: get, list, held) and the harnesses' rows. A name that is no account's (a list of models, a file left behind by an account
+ *  that was removed) is nobody's, unless the list itself could not be read */
+function ownersOf(accounts, harnessOf) {
+  const held = () => { try { return !!accounts.held(); } catch { return true; } }, machine = (id) => /^(?:__global(?:_\w+)?__$|host-)/.test(id), backendOf = (r) => require('../usage-cache-write.js').backendOfCacheObject(r);
+  const backend = (id, r) => { const a = accounts.get(id), own = machine(id); if (!a && !own && !held()) return null; return r ? backendOf(r) : a ? a.backend || 'claude' : /^__global_\w+__$/.test(id) ? id.slice(9, -2) : 'claude'; };
+  const statesOverage = (id, r) => { const b = backend(id, r); return !!b && harnessOf(b).quota?.statesOverage === true; };
+  return {
+    statesOverage, isGone: (id) => !accounts.get(id) && !machine(id) && !held(), nameOf: (id) => accounts.get(id)?.name || (machine(id) ? (id.startsWith('host-') ? "another machine's own login" : "this machine's own login") : id),
+    /** the sign-ins that can bill overage though no reading of them is on the disk */
+    accountIds: () => (accounts.list().accounts || []).filter((a) => a && a.type === 'subscription').map((a) => a.id),
+  };
+}
+
+function create({ dataDir, hubMemory, folder, guard, accounts, harnessOf = (b) => require('../harnesses').get(b), modeOf = (r) => require('../spend-authorizer.js').overageState(r).mode, getUserTodos = () => null, log = console.log, now = Date.now, every = 30 * 1000,
   readLedger = () => JSON.parse(fs.readFileSync(path.join(dataDir, 'migrations.json'), 'utf8')) } = {}) {
-  let begun = null, waits = null;   // `waits`: another process keeps the ledger, and this one begins when it takes it over
+  const { statesOverage, isGone, nameOf, accountIds } = ownersOf(accounts, harnessOf);
+  let begun = null, hooked = false, shown = new Set();   // `shown`: the accounts the item has named
   const rowStands = () => { try { const l = readLedger(); return !!(l && l.applied && l.applied[RP.ROW]); } catch (e) { return !(e && e.code === 'ENOENT'); } };   // no ledger: a first start · one that cannot be read may hold the row
-  const idOf = (n) => n.slice(0, -5), kept = () => folder.names().filter((n) => n.endsWith('.json')).map((n) => { const k = folder.kept(n); try { return [idOf(n), typeof k.text === 'string' ? JSON.parse(k.text) : null]; } catch { return [idOf(n), null]; } });
-  const pending = () => folder.notLanded().filter((n) => n.endsWith('.json')).map(idOf);
-  const word = (stopping) => RP.wordOf({ stopping, pending: stopping ? pending() : [], unproven: guard.unproven() });
+  const idOf = (n) => n.slice(0, -5), files = () => folder.names().filter((n) => folder.isReading(n)).map((n) => { const k = folder.kept(n); try { return [idOf(n), typeof k.text === 'string' ? JSON.parse(k.text) : null]; } catch { return [idOf(n), null]; } });
+  const kept = () => { const f = files(), has = new Set(f.map(([id]) => id)); let more = []; try { more = accountIds(); } catch { more = []; } return [...f, ...more.filter((id) => !has.has(id)).map((id) => [id, null])]; };   // …and an account whose first reading may have been lost with the hub: no file of it
+  const pending = () => folder.notLanded().filter((n) => folder.isReading(n)).map(idOf);
+  const word = (stopping) => (guard.keepsLedger() ? RP.wordOf({ stopping, pending: stopping ? pending() : [], unproven: guard.unproven() }) : 'running');   // the ledger lost to another process: that one is at work
   let reads = false;   // the For-you list is held unread: nothing filed nor closed on a guess; `again` runs once it reads
   const todos = (again = null) => {
     let t = null; try { t = getUserTodos(); } catch { t = null; } if (!t || typeof t.isHeldUnread !== 'function' || !t.isHeldUnread()) return t;
@@ -42,18 +57,22 @@ function create({ dataDir, hubMemory, folder, guard, statesOverage = () => false
   };
   const fill = (l) => l.key.replace(/\{(\w+)\}/g, (m, k) => (l.params && l.params[k] != null ? String(l.params[k]) : m));
   const file = (t, key, text, lines) => t.add(key, { origin: 'server', kind: 'notice', urgency: 'normal', by: 'agent', sessionName: 'Usage', text: fill(text), detail: lines.map(fill).join('\n\n'), itemKey: key, i18n: { text, detail: lines, sessionName: { key: WORDS.source } } });
-  /** the one item: filed, worded anew, or closed */
+  /** the one item: filed, worded anew, or closed. A person who has put it away hears of it again only for an account it has not named */
   function say() {
-    const code = begun && begun.unlanded, ids = guard.unproven({ waited: !code }), t = todos(say); if (!t) return false;
+    if (!begun) return false;   // another process keeps the ledger: the item is its own
+    const code = begun.unlanded, ids = guard.unproven({ waited: !code }), t = todos(say); if (!t) return false;
     try {
-      if (!ids.length && !code) { for (const id of t.idsWhere((i) => i.sessionKey === ITEM && i.status === 'open')) t.setStatus(id, 'done', 'agent'); return true; }   // …one of an earlier run among them
+      const open = t.idsWhere((i) => i.sessionKey === ITEM && i.status === 'open');
+      if (!ids.length) { for (const id of open) t.setStatus(id, 'done', 'agent'); shown.clear(); return true; }   // …one of an earlier run among them
+      if (!open.length && ids.every((id) => shown.has(id))) return true;
       const names = ids.map((id) => { try { return String(nameOf(id) || id); } catch { return id; } }).slice(0, 12).join(', ');
-      file(t, ITEM, { key: code ? WORDS.textDisk : WORDS.text }, [...(names ? [{ key: WORDS.detail, params: { names } }] : []), ...(code ? [{ key: WORDS.disk }] : []), { key: WORDS.closes }]);
-      return true;
+      file(t, ITEM, { key: code ? WORDS.textDisk : WORDS.text }, [{ key: WORDS.detail, params: { names } }, ...(code ? [{ key: WORDS.disk }] : []), { key: WORDS.closes }]);
+      shown = new Set([...shown, ...ids]); return true;
     } catch (e) { log(`[usage] the notice of the accounts not proven yet was not filed: ${(e && e.code) || 'an error'}`); return false; }
   }
   let told = null;   // the code its open item says · null: not looked yet (an earlier run may have left one) · '': none
   function watch() {
+    if (!begun) return; const gone = guard.unproven().filter((id) => { try { return isGone(id); } catch { return false; } }); if (gone.length) guard.overageStated(gone);   // an account that was removed bills nobody any more
     const u = folder.state().unsaved, t = todos(); if (!t) return;
     const code = u && now() - u.since >= UNSAVED_MS ? String(u.code) : u ? told : '';
     if (code === told || (code === null)) return;
@@ -65,16 +84,16 @@ function create({ dataDir, hubMemory, folder, guard, statesOverage = () => false
   }
   if (every > 0) { const iv = setInterval(watch, every); if (iv.unref) iv.unref(); }
   function begin({ taken = false } = {}) {
-    if (begun) return null;
-    if (!guard.keepsLedger()) { if (!waits) waits = guard.onTaken(() => begin({ taken: true })); return null; }
-    if (waits) { waits(); waits = null; }
-    const { prev, landed: on } = hubMemory.begin({ word, ...(taken ? { waitMs: 0 } : {}), onLanded: () => { if (begun && begun.unlanded) { begun.unlanded = null; say(); } } }), landed = on || taken, want = RP.toProve(prev, { row: rowStands() });
+    if (!hooked) { hooked = true; guard.onTaken(() => begin({ taken: true })); guard.onProven(() => { say(); }); folder.onSaved(() => { if (begun) hubMemory.again(); }); }
+    if (begun && !taken) return null;   // …taken over anew: what the other process learned meanwhile may be lost with it
+    if (!guard.keepsLedger()) { hubMemory.leave(); return null; }
+    const landing = () => { if (begun && begun.unlanded) { begun.unlanded = null; shown.clear(); say(); } };
+    const { prev, landed: on } = hubMemory.begin({ word, ...(taken ? { waitMs: 0 } : {}), onLanded: landing }), landed = on || taken, want = RP.toProve(prev, { row: rowStands() });
     begun = { unlanded: landed ? null : 'not-landed' };
     const ids = RP.unprovenOf(landed ? want : 'all', kept(), { states: statesOverage, modeOf });
     guard.prove(ids);
     if (ids.length) log(`[usage] ${ids.length} account${ids.length === 1 ? '' : 's'} not proven since the last run of VibeSpace (${!landed ? 'this start\'s record did not land' : want === 'all' ? 'it was ended, not stopped' : 'their newest readings were not saved'}): turns nobody typed go one at a time there until the program states overage`);
-    folder.onSaved(() => hubMemory.again());
-    guard.onProven(() => { say(); }); if (taken) say();
+    if (taken) say();
     return { ids, landed };
   }
   return { begin, say, word, watch };

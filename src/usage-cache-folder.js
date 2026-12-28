@@ -78,7 +78,8 @@ function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, lo
   let reply = null;                     // the last GOOD reply: { at, seen: the same start on two clocks (src/kept-age.js), texts: Map(name → text),
                                         //   older: Map(name → the start of its own last read) for a file whose read did not come back since }
   const early = new Map();              // the hub's own writes while no reply has ever come: what the file holds, shown until the first one
-  let inflight = null, startedAt = 0, own = null;   // the refresh in flight, when it started, the hub's writes during it
+  let inflight = null, startedAt = 0, own = null, behind = null;   // the refresh in flight, when it started, the hub's writes during it, the texts that landings during it went over
+  const wentOver = (n, text) => { if (behind && typeof text === 'string') behind.set(n, (behind.get(n) || new Set()).add(text)); };
   let next = null;                      // the refresh asked after the one in flight (fresh): shared by every asker
   let failed = null, heldSince = null;  // the last refresh that failed; since when the folder has not given a reply
   let timer = null, said = false;
@@ -170,18 +171,21 @@ function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, lo
   function hand(n) {
     if (!W) return; const at = fileOf(n);
     W.dirty(at, { name: 'usage-readings.write', debounceMs: 0, makeDir: folder === null, onWritten: (good, e) => landed(n, good, e),
-      produce: (o) => { const w = owing.get(n); if (!w) return null; if (skipped.has(n)) return o && o.sync ? null : LATER; w.out = w.text; return w.text; },   // a file that cannot be read: nothing goes over it before a pass reads it again
+      produce: (o) => { const w = owing.get(n); if (!w) return null; if (skipped.has(n) && !(o && o.sync && isReading(n))) return o && o.sync ? null : LATER; w.out = w.text; return w.text; },   // a file that cannot be read waits for a pass that can; a stop waits for none: it tries, and the thread's look goes over nothing it cannot read
       ...(isReading(n) ? { look: { was: () => diskOf(n), found: (f) => foundAt(n, f), aside: usageWrite.TORN_MARK } } : {}) });
   }
   /** what another writer had put in the file, met by the thread as ours went over it: entered as an event of that writer's, and what it taught goes with the next text */
   function foundAt(n, f) {
     const o = owing.get(n), h = parsed(textOf(n)), t = typeof f.text === 'string' ? parsed(f.text) : null;
     if (f.torn && f.fresh) log(`[usage-folder] ${PLACE} ${fileWord(n)}: did not parse — its bytes are kept aside beside the file, and what the hub holds is written in their place`);
-    if (!o || !h || !t) return;
-    const obj = o.disk === null ? OTHER.onBase(t, h, { ...(told.get(n) || {}), now: now() }) : OTHER.enter(h, t, { ...(told.get(n) || {}), waits: true, now: now() }).obj;
-    if (!obj || OTHER.same(obj, h)) return;
-    o.text = JSON.stringify(obj); hold(n, o.text); if (own) own.set(n, { text: o.text, replace: true });
+    wentOver(n, f.text); if (!h || !t) return;
+    const r = (o ? o.disk === null : firsts.has(n)) ? { obj: OTHER.onBase(t, h, { ...(told.get(n) || {}), now: now() }) } : OTHER.enter(h, t, { ...(told.get(n) || {}), waits: true, now: now() });
+    const obj = r.whole ? t : r.obj; if (OTHER.same(obj, h)) return;   // whole: it says all that the hub holds, and more
+    const text = r.whole ? f.text : JSON.stringify(obj), was = textOf(n);
+    hold(n, text); if (own) own.set(n, { text, replace: true });
+    if (o) o.text = text; else { owing.set(n, { text, disk: was, since: now(), code: null }); hand(n); }   // its landing was heard before it (a write waited for on the loop, by the cells): the disk has what was held
   }
+  const firsts = new Set();   // the files whose last landing was over one nobody here had read
   const savedHooks = new Set();   // told of each landing (the hub's run record says which readings a stop left behind)
   /** the writer's word on a text of ours: it is on the disk, or it is not */
   function landed(n, good, e) {
@@ -190,6 +194,8 @@ function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, lo
     if (good) {
       if (out == null) return;
       if (o.code !== null) log(`[usage-folder] ${PLACE} ${fileWord(n)}: saved`);
+      if (o.disk === null) firsts.add(n); else firsts.delete(n);
+      wentOver(n, o.disk);   // a pass that is out may have read it before this landing
       if (o.text === out) owing.delete(n); else { owing.set(n, { text: o.text, disk: out, since: now(), code: null }); hand(n); }
       for (const fn of savedHooks) { try { fn(n); } catch { } }
       return;
@@ -305,10 +311,11 @@ function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, lo
     return { texts, older };
   }
   /** a pass's texts, judged by what is held → the texts held from now on */
-  function judge(texts, older, mine) {
+  function judge(texts, older, mine, past) {   // `past`: the texts that landings during this pass went over: what it read of them is no word any more
     for (const [n, found] of [...texts]) {
       missed.delete(n);
       if (older.has(n)) { texts.set(n, textOf(n)); continue; }   // nothing was read of it: what is held stands, a write of the hub during this pass in it
+      if (past.get(n)?.has(found)) { texts.set(n, textOf(n)); continue; }
       const o = mine.get(n);   // the hub's own write during this read stands over what the read saw, unless that is a LATER reading (r1976 (g))
       texts.set(n, o && (o.replace || laterOf(found, o.text) === o.text) ? textOf(n) : meet(n, found));
     }
@@ -324,10 +331,10 @@ function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, lo
   }
   function refresh() {
     if (inflight) return inflight;
-    const at = startedAt = now(), seen = AGE.stamp(clocks); own = new Map();
+    const at = startedAt = now(), seen = AGE.stamp(clocks); own = new Map(); behind = new Map();
     const p = readOnce().then(({ texts, older }) => {
-      const mine = own; inflight = null; own = null;
-      judge(texts, older, mine);
+      const mine = own, past = behind; inflight = null; own = null; behind = null;
+      judge(texts, older, mine, past);
       const r = land({ texts, older }, at, seen);
       landOwed();
       return r;
@@ -335,6 +342,7 @@ function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, lo
       inflight = null; own = null;
       failed = { at: now(), code: (e && e.code) || 'error' };
       sayHeld(`a read failed (${failed.code})`);
+      behind = null;
       return reply;
     });
     inflight = p;
@@ -360,6 +368,7 @@ function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, lo
   function noteWritten(n, text, { replace = false, held = false } = {}) {
     if (typeof n !== 'string' || typeof text !== 'string') return;
     const o = owing.get(n);
+    if (!held) { readOk(n); unreadable.delete(n); }   // a text of ours is in the file now (a person set an unreadable one aside)
     if (W && (held || (o && o.out != null))) {   // B-574d U2b: a text that is on its way to the disk, or one put there by hand while an older one of ours was
       const disk = held ? (o ? o.disk : n.endsWith('.json') ? diskOf(n) : null) : text;
       noteWords(n, text, textOf(n)); missed.delete(n); hold(n, text);
@@ -426,7 +435,7 @@ function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, lo
   }
   /** the names of the files whose newest text is not on the disk: what a stop says it left behind */
   const notLanded = () => [...owing.keys()];
-  const api = { dir: DIR, lands: !!W, via, kept, answer, names, refresh, fresh, tick, start, stop, state, noteWritten, found, holder, unsaved, saved, notLanded, onSaved(fn) { savedHooks.add(fn); return () => savedHooks.delete(fn); }, onReply(fn) { if (typeof fn === 'function') listeners.add(fn); return () => listeners.delete(fn); }, reply: () => reply };
+  const api = { dir: DIR, lands: !!W, via, kept, answer, names, refresh, fresh, tick, start, stop, state, noteWritten, found, holder, unsaved, saved, notLanded, isReading, onSaved(fn) { savedHooks.add(fn); return () => savedHooks.delete(fn); }, onReply(fn) { if (typeof fn === 'function') listeners.add(fn); return () => listeners.delete(fn); }, reply: () => reply };
   if (fillSync) {
     // THE BOOT'S ONE SYNCHRONOUS PASS (the boot read this folder synchronously before: the ingestion at setupUsage)
     try {

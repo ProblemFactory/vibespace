@@ -948,6 +948,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     if (!b.done && !b.stopAsked) {
       b.stopAsked = { at: Date.now(), by: String(by).slice(0, 80) };
       log(`[auto-resume] bulk resume ${b.batchId}: stop asked (${b.stopAsked.by}) — nothing more is started`);
+      let gone = 0; for (const x of b.waiting.splice(0)) { const a = armed.get(x.id); if (a && a.ofPress === b.batchId && !a.fired) { armed.delete(x.id); ledgerWaits.delete(x.id); gone++; b.stopped.push({ id: x.id, name: x.name, kind: x.kind, at: x.at }); emit(x.id); } } if (gone) save();   // …nor those of it that stand in line
       const w = stopWakers.get(b.batchId); if (w) { try { w(); } catch { } }
     }
     return batchStatus(b.batchId);
@@ -1112,6 +1113,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     const holdOf = new Map(v.holds.map((h) => [String(h.sessionId), h]));
     const open = new Map(holdOf);   // the holds not yet charged or given back — renewed on every pass
     const renew = () => { if (renewSpend && open.size) { try { renewSpend([...open.values()].map((x) => x.hold)); } catch (err) { log('[auto-resume] renewing the batch holds failed: ' + err.message); } } };
+    const many = chosen.length > 1 && !markTry;   // N9: a press on one conversation goes as a typed turn does
     batchRunning = batchId;
     log(`[auto-resume] bulk resume ${batchId}: ${chosen.length} authorized as one batch, ${plan.skipped.length} skipped — continuing paced (${bulkPaceMs} ms apart)`);
     // STOPPED (U2 cure, law 3): every conversation from `from` on is neither continued nor charged — its hold goes back now
@@ -1233,7 +1235,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
           if (ACCOUNT_REFUSALS.has(why)) { skip('account-refused', null, why, (bill && (bill.name || bill.key)) || null); continue; }
           skip(moved ? 'moved-refused' : 'refused', null, why); continue;
         }
-        if (Array.isArray(v2.later) && v2.later.length) { if (noteDelivered) { try { noteDelivered(e.id, false, 'in-line'); } catch { } } if (e.id === tryId) tryEnded('in-line'); standInLine(e, session, bill, batchId); rec.waiting.push({ id: e.id, name: e.name, kind: e.kind, at: e.at, member: (bill && (bill.name || bill.key)) || null }); continue; }   // N9 (主开发 r18262): it goes by itself, behind the turn that is out on its account
+        if (many && Array.isArray(v2.later) && v2.later.length) { if (noteDelivered) { try { noteDelivered(e.id, false, 'in-line'); } catch { } } if (e.id === tryId) tryEnded('in-line'); standInLine(e, session, bill, batchId); rec.waiting.push({ id: e.id, name: e.name, kind: e.kind, at: e.at, member: (bill && (bill.name || bill.key)) || null }); continue; }   // N9 (主开发 r18262): it goes by itself, behind the turn that is out on its account
         h = v2.holds[0]; holdOf.set(e.id, h); open.set(e.id, h);
         if (moved) log(`[auto-resume] ${e.id}: the gate moved it onto ${journalWordOf(ident2.key)} — re-authorized there for the bulk resume`);
         // the words say what unblocked it (the release's continue, lane resume-words): the gate moved it onto another
@@ -1311,7 +1313,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
   function standInLine(e, session, bill, batchId) {
     const at = Date.now(), was = armed.get(e.id); if (was && was.ofPress && !was.fired && mayGoOn(e.id, session)) return;   // pressed again: it keeps its place
     _cancelArmNotify(e.id); ledgerWaits.delete(e.id);
-    armed.set(e.id, { at, resetsAt: at, reason: 'resumed with others, one at a time on its account', cid: session.claudeSessionId || null, fired: false, lane: null, bucket: null, scopedName: null, watch: false, cause: null, ofPress: true, stop: e.kind === 'overload' ? 'overload' : 'quota' });
+    armed.set(e.id, { at, resetsAt: at, reason: 'resumed with others, one at a time on its account', cid: session.claudeSessionId || null, fired: false, lane: null, bucket: null, scopedName: null, watch: false, cause: null, ofPress: batchId, stopAt: e.at, stop: e.kind === 'overload' ? 'overload' : 'quota' });
     save(); emit(e.id); log(`[auto-resume] ${e.id}: of the bulk resume ${batchId}, waits behind the turn before it on ${journalWordOf(bill && bill.key)} — goes by itself`);
   }
   const mayGoOn = (id, session, a = armed.get(id)) => enabledFor(session) || !!(a && a.ofPress && !(offAt.get(id) >= a.at));
@@ -1870,6 +1872,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
    *  (undefined: a session the engine never judged) is not judged here; a removed member's hold arms at a cut turn's END with no
    *  stop fact and keeps its own rule (the Workflow read's «a wall's arm only» is the same test) */
   const outlived = (session, a) => {
+    if (session && a && a.ofPress) { const f = session._stoppedBy ? normalizeStoppedBy(session._stoppedBy) : null; return !f || f.at !== a.stopAt; }   // B-574d U2b: a press continues each kind of stop (planBatch), and waits for that very one
     if (!session || (a && a.cause && (a.cause.kind === 'removed-member' || a.cause.kind === 'pool-waits'))) return false;
     const sb = session._stoppedBy;
     if (sb === undefined) return false;

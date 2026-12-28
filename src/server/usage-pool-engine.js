@@ -1119,6 +1119,8 @@ const spendGuard = require('./spend-guard.js').create({
   onPicture: (facts, how) => (keepersRun() ? PICTURE.known(facts, how) : null),
   readPicture: (lacks) => readPictureAgain(lacks),
   runs: (s) => activeSessions.get(s._webuiId) === s,
+  turnsNow: () => [...activeSessions.values()].filter((s) => s && s._isStreaming === true),   // B-574d U2b (N4): whose turn runs now, whoever began it
+  twinsOf: (key) => usageIdentityAccountIds(key),
   listHeld: () => accountsHeld(),   // r3088: a refusal while the accounts list is unread names that cause
   readCacheFor: (key) => readRawReading(key),   // r3136: the guard reads the UNREAD mark as «overage unknown by name»
   readingItemOpen: (key, kind) => usageReadingForYou.noteHeld(key, kind),   // r3285 (1): the producer's item, truly OPEN (filed when not)

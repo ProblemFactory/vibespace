@@ -138,7 +138,7 @@ function noticeExpiry(about, now = Date.now()) {
  * @param deps.log                console.log
  * @param deps.writer             the store writer (default: the hub's own)
  */
-function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, identityOf = null, listHeld = null, readCacheFor = null, readingItemOpen = null, credentialStateOf = null, poolWaitsNow = null, noMemberOf = null, payerUnknownOf = null, payerAnswers = null, onPicture = null, readPicture = null, runs = null, getUserTodos = () => null, log = () => { }, schedule = (fn, ms) => { const t = setTimeout(fn, ms); if (t && t.unref) t.unref(); return t; }, unschedule = (t) => clearTimeout(t) , readLedgerSync = null, readLedgerAsync = null, lockSchedule = null, lockUnschedule = null, writer: givenWriter = null } = {}) {
+function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, identityOf = null, listHeld = null, readCacheFor = null, readingItemOpen = null, credentialStateOf = null, poolWaitsNow = null, noMemberOf = null, payerUnknownOf = null, payerAnswers = null, onPicture = null, readPicture = null, runs = null, turnsNow = null, twinsOf = null, getUserTodos = () => null, log = () => { }, schedule = (fn, ms) => { const t = setTimeout(fn, ms); if (t && t.unref) t.unref(); return t; }, unschedule = (t) => clearTimeout(t) , readLedgerSync = null, readLedgerAsync = null, lockSchedule = null, lockUnschedule = null, writer: givenWriter = null } = {}) {
   const writer = givenWriter || require('../store-writer.js').storeWriter();   // B-574d: the ledger's one writer (a suite hands one over a disk of its own)
   // B-ef83: the LOCK's own timers (its heartbeat and its retry), apart from the guard's — a suite that counts the guard's timers
   // never meets them
@@ -1098,12 +1098,29 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
   const PROVE_MS = 10 * 60 * 1000;
   const unproven = new Set(), provenHooks = new Set(), unprovenWaits = new Set(), takenHooks = new Set();   // `unprovenWaits`: those of them a turn nobody typed has waited for
   const wordMs = (key) => (unproven.has(key) ? PROVE_MS : FIRST_WORD_MS);
+  /** the rows of the account's own sign-in (the machine's login and the same one in a pool are one payer): their turns stand in one line */
+  const lineOf = (key) => { let l = null; try { l = typeof twinsOf === 'function' ? twinsOf(key) : null; } catch { l = null; } return Array.isArray(l) && l.includes(key) ? l : [key]; };
+  /** …AND WHO RUNS THERE WITHOUT A YES OF THIS HUB'S: a turn that this start found running, one that a person typed, one that a pool moved there, the next of a
+   *  conversation's own queue. Each is waited for as a turn before it is, ten minutes at the most, counted from the first time somebody had to */
+  const ranSince = new Map();   // `<account> <conversation>` → when it was first met running there
+  function runsThere(key, mine) {
+    let all = []; try { all = typeof turnsNow === 'function' ? turnsNow() : []; } catch { all = []; }
+    const line = new Set(lineOf(key)), met = new Set(); let busy = false;
+    for (const s of all) {
+      const names = namesOf(s), who = [...names][0]; if (!who || names.has(mine)) continue;
+      const id = identityFor(s, null); if (!id || !line.has(id.key)) continue;
+      const at = `${key} ${who}`; met.add(at); if (!ranSince.has(at)) ranSince.set(at, AGE.stamp());
+      if (AGE.ageOf(ranSince.get(at)) < PROVE_MS) busy = true;
+    }
+    for (const at of ranSince.keys()) if (at.startsWith(`${key} `) && !met.has(at)) ranSince.delete(at);
+    return busy;
+  }
   /** the start's list (src/server/readings-mark.js): none of them is proven · → how many are held */
   function prove(keys) { for (const k of keys || []) if (k && !NO_ACCOUNT.test(k)) unproven.add(String(k)); return unproven.size; }
   /** THE WORD THAT STATES OVERAGE, by the accounts its reading was booked to (never by the link as it stands then) */
   function overageStated(keys) {
     let any = false; for (const k of [].concat(keys || [])) if (unproven.delete(String(k))) any = true;
-    if (!any) return false;
+    if (!any) return false; if (!unproven.size) ranSince.clear();
     lookSoon(); tellProven();
     return true;
   }
@@ -1111,8 +1128,8 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
   /** N9 (主开发 r18262): A PERSON'S PRESS OF MANY passes the ceilings and the named holds, not this line: on an account nobody has proven the first of them goes and the
    *  others wait their turn. `items` = [{ identity }] in the press's order → those that wait (a turn is out there, or one of them goes before) */
   function laterOf(items) {
-    const first = new Set(), out = (key) => (lastYes.get(key) || []).some((y) => !y.spoke && AGE.ageOf(y.mark) < PROVE_MS);
-    return items.filter((it) => { const k = it.identity.key; if (!unproven.has(k)) return false; if (out(k) || first.has(k)) return true; first.add(k); return false; });
+    const first = new Set(), out = (key) => lineOf(key).some((k) => (lastYes.get(k) || []).some((y) => !y.spoke && AGE.ageOf(y.mark) < PROVE_MS)) || runsThere(key, '');
+    return items.filter((it) => { const k = lineOf(it.identity.key).find((x) => unproven.has(x)) || it.identity.key; if (!unproven.has(k)) return false; if (out(k) || first.has(k)) return true; first.add(k); return false; });
   }
   const goesInLine = (reason) => waitsAsked(reason) && reason !== 'codex-reset-credit';
   const NO_ACCOUNT = /^(?:automation:|host:|__unattributed__$|__no-identity__$)/;   // the key an automation is billed under, the buckets of a conversation another machine runs
@@ -1124,9 +1141,10 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
   /** → null: nothing before it to wait for · { lacks }: it waits, and `lacks` of the account are older than the last yes (none: that turn has not said its word) */
   function nextFact(key, place) {
     if (!key || NO_ACCOUNT.test(key) || !RR.onPicture()) return null;   // no look runs: asked of the disk, as ever
-    const first = goesNext.get(key), ys = lastYes.get(key) || [], y = ys[ys.length - 1], held = unproven.has(key), out = ys.filter((x) => !x.spoke && AGE.ageOf(x.mark) < wordMs(key));
+    const first = goesNext.get(key), held = unproven.has(key), own = lastYes.get(key) || [], y = own[own.length - 1], ys = held ? lineOf(key).flatMap((k) => lastYes.get(k) || []) : own, out = ys.filter((x) => !x.spoke && AGE.ageOf(x.mark) < wordMs(key));
     if (first && first.who !== whoseWait(place) && AGE.ageOf(first.mark) < PICTURE_LOOK_MS) return { lacks: [], unproven: held };
-    if (!y) return null;
+    if (held && !out.length && runsThere(key, whoseWait(place).slice(5))) return { lacks: [], unproven: true };
+    if (!y && !out.length) return null;
     if (out.length) return out.every((x) => x.turn && x.who.has(whoseWait(place).slice(5))) ? null : { lacks: [], unproven: held };
     const r = onPicture(() => { overageFor(key); credentialFor(key); }, { mostMs: AGE.ageOf(y.mark) - READ_AFTER_MS }), lacks = r ? r.missing.filter((m) => !UNKEPT.has(m.why)) : [];
     return lacks.length ? { lacks, unproven: held } : null;
@@ -1142,7 +1160,13 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
   function yesOver(hold, givenBack) { for (const y of [...lastYes.values()].flat()) if (hold && y.hold === hold && !y.spoke && (givenBack || !y.turn)) { y.spoke = true; lookSoon(); } }
   /** THE FIRST WORD of a turn: its harness stated its limits (`ended: false`), or it ended — told by whoever reads that off the harness's own row (usage-pool-engine.js). Limits
    *  alone say nothing for an account that waits to be proven */
-  function turnSpoke(session, { ended = true } = {}) { const names = namesOf(session); for (const [k, ys] of lastYes) for (const y of ys) if (!y.spoke && (ended || !unproven.has(k)) && [...y.who].some((n) => names.has(n))) { y.spoke = true; lookSoon(); } }
+  function turnSpoke(session, { ended = true } = {}) {
+    const names = namesOf(session); if (ended && unproven.size) lookSoon();   // …a turn no yes of this hub let go may have been waited for (runsThere)
+    for (const [k, ys] of lastYes) for (const y of ys) {
+      if (y.spoke || !(ended || !unproven.has(k)) || ![...y.who].some((n) => names.has(n))) continue;
+      y.spoke = true; lookSoon(); if (unproven.has(k)) break;   // one end is one turn: the next of that conversation's queue has its own
+    }
+  }
   /** MAY A TURN STILL GO ON A YES GIVEN BEFORE (a parked message tried again, with the hold of its first try)? Only while it is the newest on its account, its turn has said
    *  nothing and a first word's time is not over (nobody else was let go meanwhile), and the hub knows that this account is the one it would bill now. Else its holder gives it back and asks anew.
    *  Its turn begins with this try, so its minute begins anew: who waits behind it waits for the turn that goes, not for the one that did not.
@@ -1440,8 +1464,9 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
     if (v.attended) {
       const off = new Map((v.refusedSlots || []).filter((r) => r && r.identity && r.identity.key).map((r) => [String(r.identity.key), r]));
       for (const r of off.values()) log(`[spend] bulk-resume: ${r.n} on ${journalWordOf(r.identity.key)} left stopped — ${r.why}: ${r.detailJournal || r.detail || ''}`);   // B-ae8c unit 2b (r12056): by the row's word, the detail's journal twin
-      const goes = named.filter((it) => !off.has(it.identity.key));
-      return { ...v, later: laterOf(goes).map((it) => ({ sessionId: it.sessionId || null, identity: it.identity })), holds: goes.map((it) => ({ sessionId: it.sessionId || null, identity: it.identity, hold: null })),
+      const goes = named.filter((it) => !off.has(it.identity.key)), later = laterOf(goes), one = goes.length === 1 && !later.length && unproven.has(goes[0].identity.key) ? goes[0] : null;
+      let hold = null; if (one) { hold = `p${++holdSeq}-${myToken}`; saidYes({ key: one.identity.key, hold, reason, names: namesOf(one.session || null, one.sessionId) }); }   // it is out from here, not from its delivery: its record is on its way to the disk first. Given back, it was none (yesOver)
+      return { ...v, later: later.map((it) => ({ sessionId: it.sessionId || null, identity: it.identity })), holds: goes.map((it) => ({ sessionId: it.sessionId || null, identity: it.identity, hold: it === one ? hold : null })),
         skipped: [...named.filter((it) => off.has(it.identity.key)).map((it) => ({ sessionId: it.sessionId || null, identity: it.identity, why: off.get(it.identity.key).why })),
           ...resolved.filter((it) => !(it.identity && it.identity.key)).map((it) => ({ sessionId: it.sessionId || null, identity: null, why: it.nm ? 'no-member' : it.pu ? 'payer-unknown' : 'identity-unknown', ...(it.nm || it.pu ? { pool: String((it.nm || it.pu).pool || '').slice(0, 80) } : {}), ...(it.pu ? { payerCause: A.payerCauseOf(it.pu) } : {}) }))] };
     }
@@ -1472,7 +1497,7 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
     const overageAllowed = overagePolicy() === 'allow';
     const off = new Set(refusedSlots.map((r) => r && r.identity && r.identity.key).filter(Boolean));
     const overageBilled = overageAllowed ? [...byKey.values()].filter((g) => !off.has(g.identity.key)).filter((g) => { const o = overageFor(g.identity.key); return !!o && o.inUse === 'yes'; }).map((g) => ({ identity: g.identity, n: g.n })) : [];
-    const inLine = new Map(); for (const it of laterOf(resolved.filter((x) => !off.has(x.identity.key)))) { const g = inLine.get(it.identity.key) || { identity: it.identity, n: 0 }; g.n++; inLine.set(it.identity.key, g); }   // N9: said before the press
+    const inLine = new Map(), goes = resolved.filter((x) => !off.has(x.identity.key)); for (const it of goes.length > 1 ? laterOf(goes) : []) { const g = inLine.get(it.identity.key) || { identity: it.identity, n: 0 }; g.n++; inLine.set(it.identity.key, g); }   // N9: said before the press
     return { refusedSlots, overageAllowed, overageBilled, inLine: [...inLine.values()], ...heldFact() };
   }
 
@@ -1517,7 +1542,7 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
     // B-574d: a hold ANOTHER process gave — a turn a stop cut, told by the name it was let go under: the stamp the start made of that hold
     // is this turn (settled), or this one carries the name and the count of the open slots passes it (countLeft)
     const theirs = hold && !String(hold).endsWith(`-${myToken}`) ? String(hold) : null;
-    if (identity && unproven.has(identity.key) && session && A.isAttended(reason) && A.SPEND_REASONS[reason].turn !== false) saidYes({ key: identity.key, hold: null, reason, names: namesOf(session) });   // N9: a turn a person pressed is the one before the next in that line
+    if (identity && unproven.has(identity.key) && session && A.isAttended(reason) && A.SPEND_REASONS[reason].turn !== false && !(hold && (lastYes.get(identity.key) || []).some((y) => y.hold === hold))) saidYes({ key: identity.key, hold: null, reason, names: namesOf(session) });   // N9: a turn a person pressed is the one before the next in that line
     const r = A.noteUnattendedSpend(state, { identity, at: now, limits: limits(), reason, rid: reservation, hid: theirs, carried: !!carried, drain: !!drain, ended: !!ended, behind, press });
     state = r.state;
     const bare = r.stamped && !live && freeSlots() <= 0;   // …and no booked slot covers it (a turn told only now): its write is not put off

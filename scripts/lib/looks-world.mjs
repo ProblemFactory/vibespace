@@ -57,7 +57,7 @@ const keeps = (v, G = GUARD) => { if (!v.ok && v.places) G.noteGateWait(v.why, v
 /** THE GUARD over that scene's own facts: `says` its answers, `read` what its keepers were asked for, `land` those keepers read again, `next` its own next look */
 function handed(sc, { G = GUARD, more = {} } = {}) {
   const H = { says: [], read: [], out: [], looked: 0 };
-  const g = guardOf(sc, { G, more: { readCacheFor: (k) => sc.eng.readRawReading(k), credentialStateOf: (k) => sc.eng.accountCredentialState(k), poolWaitsNow: (s, i) => sc.eng.poolWaitsNow(s, i), runs: (s) => sc.sessions.get(s._webuiId) === s,
+  const g = guardOf(sc, { G, more: { readCacheFor: (k) => sc.eng.readRawReading(k), credentialStateOf: (k) => sc.eng.accountCredentialState(k), poolWaitsNow: (s, i) => sc.eng.poolWaitsNow(s, i), runs: (s) => sc.sessions.get(s._webuiId) === s, turnsNow: () => [...sc.sessions.values()].filter((s) => s._isStreaming === true),
     onPicture: (facts, how) => { H.looked++; return KP.known(facts, how); }, readPicture: (lacks) => { H.read.push([...new Set(lacks.map((m) => m.what))].sort().join('+')); return new Promise((r) => { H.out.push(r); }); }, ...more } });
   const own = g.g.authorize; g.g.authorize = (o) => { const v = own(o); H.says.push(v.ok ? 'allowed' : v.why); return v; };
   if (G !== GUARD) G.onGateFree((x) => GUARD.noteGateFree(x.whys, x.at, x.places || null));   // a copy's listeners are its own: what it says is said to the hub's

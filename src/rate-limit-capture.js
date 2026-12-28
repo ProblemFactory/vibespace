@@ -486,6 +486,8 @@ function captureRateLimitEvent({ cacheDir, key, identityIds, ownIds = null, ev, 
     const guessMarks = ev.guess && ev.kind === 'scoped' ? { lanes: refused.filter((k) => /^model:/.test(k)), guess: ev.guess } : null;
     // r3200: overage is STATED by this event's own fields only — the object above spreads the freshest sibling's copy
     const overageStated = !!(ev.overage && Object.values(ev.overage).some((v) => v !== undefined));
+    // B-574d U2b (N4): …and whether it says that paid overage is in use, or is not, or cannot be: a status or a reset alone leaves the stored word as it was
+    const overageProven = !!(ev.overage && (typeof ev.overage.inUse === 'boolean' || ev.overage.status === 'rejected' || ev.overage.disabledReason));
     const w = usageWrite.writeCacheObject({
       cacheDir, key, obj: cache, measuredAt: now, spreadFrom,
       source: reading ? (source || 'rate-limit-event') : null, familyOf, backend: 'claude', passiveAnswer: passive, stated, refused, refusalMarks, overageStated, guessMarks, ownAfter,   // L3: a reading's word is its request's instant
@@ -503,7 +505,7 @@ function captureRateLimitEvent({ cacheDir, key, identityIds, ownIds = null, ev, 
         usageWrite.writeCacheObject({ cacheDir, key: id, obj: c2, measuredAt: now, familyOf, backend: 'claude', passiveAnswer: passive, stated, refused, refusalMarks, overageStated, guessMarks, ownAfter });   // r8387 (b): the identity's twin takes the same floor (its word is the same request's)
       } catch { }
     }
-    return { ok: true, ...(w.unsaved ? { unsaved: w.unsaved } : {}), ...(overageStated ? { overageStated: true } : {}), dead, wroteReading: reading, lanes: lanes.map((l) => (l.kind === 'scoped' ? 'scoped:' + l.scopedName : l.kind)), modelCapLane: ev.modelCapLane || null };
+    return { ok: true, ...(w.unsaved ? { unsaved: w.unsaved } : {}), ...(overageProven ? { overageStated: true } : {}), dead, wroteReading: reading, lanes: lanes.map((l) => (l.kind === 'scoped' ? 'scoped:' + l.scopedName : l.kind)), modelCapLane: ev.modelCapLane || null };
   } catch (e) {
     // 主开发 r13008 (2): the try reads the account's own reading file, whose path carries the key's file spelling — a storage error's
     // message quotes that path and the callers journal this error: its code, else its name, never its message
