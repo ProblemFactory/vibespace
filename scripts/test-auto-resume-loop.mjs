@@ -1115,10 +1115,10 @@ if (!probe) {
   else {
     ok('§4i FRESH READING: the switch lands on m-spare (its window just landed), the probe of m-spare says spent again, m-ok can serve ⇒ the decision is re-made ONCE and the continue goes to m-ok — never into m-spare\'s wall', g.did === true && g.link === 'm-ok' && g.probed.length === 1 && g.probed[0] === 'm-spare', JSON.stringify(g));
     const esrc = read('src/server/usage-pool-engine.js'), cut = '        maybePoolAutoSwitch(session, { now: at, force: true });\n';
-    const last = '    const lv = pooled && !v.held ? linkHold(session, scope, model, v, at) : null;\n';
+    const last = '      const lv = pooled && !v.held && v.usable !== false ? linkHold(session, scope, model, v, at) : null;\n';
     ok('§4i RED CONTROL: the patches (the re-decision taken out — 9d53db09\'s gate; the fire\'s last check taken out — b552c972\'s) hit', gateOf(esrc.includes(cut)) && verdictOf(esrc.includes(last)));
     if (esrc.includes(cut) && esrc.includes(last)) {
-      const r = await fire(MG.load('src/server/usage-pool-engine.js', editAnchor(editAnchor(esrc, cut, '', "src/server/usage-pool-engine.js"), last, '    const lv = null;\n', "src/server/usage-pool-engine.js"), 'no-redecide'));
+      const r = await fire(MG.load('src/server/usage-pool-engine.js', editAnchor(editAnchor(esrc, cut, '', "src/server/usage-pool-engine.js"), last, '      const lv = null;\n', "src/server/usage-pool-engine.js"), 'no-redecide'));
       ok('§4i RED CONTROL: without the re-decision AND the last check the SAME fire continues into m-spare — the member its own fresh probe just called spent (the wall again)', gateOf(r) && r.did === true && r.link === 'm-spare', JSON.stringify(r));
       // THE FIRE'S LAST CHECK IS THE LINK'S MEMBER (acceptance r3): with the re-decision out, the belt alone still holds it
       const h = await fire(MG.load('src/server/usage-pool-engine.js', editAnchor(esrc, cut, '', "src/server/usage-pool-engine.js"), 'no-redecide-belt'));

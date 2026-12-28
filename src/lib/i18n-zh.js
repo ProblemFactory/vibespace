@@ -8865,6 +8865,7 @@ export default {
   "it refused them a moment ago": "它刚刚拒绝了这些对话",
   "it does not serve their model": "它不提供这些对话用的模型",
   "{n} move there now.": "{n} 个现在就移过去。",
+  "{n} are still on their way there.": "{n} 个还在切换途中。",
   "{n} move at their next restart (this pool cannot switch a running conversation in place).": "{n} 个在下次重启时移过去（这个池不能在运行中切换对话）。",
   "{n} wait until it can serve them: {why}.": "{n} 个等到它能服务时再移：{why}。",
   "{n} of them were pinned to another member — «Back to automatic» will not bring that pin back.": "其中 {n} 个原本固定在其他成员上 ——「恢复自动」不会恢复那个固定。",

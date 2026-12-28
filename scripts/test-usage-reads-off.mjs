@@ -723,7 +723,7 @@ if (!LADDER) console.log('  · B-7e49 (主开发 r8156): the world-level proofs 
   // L8 — THE LINK'S HOLD IS A TIME TOO (r5863 (4)): the pool's verdict names another member while the conversation's link stays on the
   // spent one, no reset known. The scene's copy takes the switch and the re-decision out so the link stays (as test-auto-resume-loop §4i
   // reaches this branch); the branch itself is the product's: the arm re-armed ONCE, to after the account's next rung, and said
-  const cutSwitch = (src) => anchored(anchored(src, "    maybePoolAutoSwitch(session, { now });\n", "    /* the scene: the switch out (the link stays) */\n", 'the switch out'),
+  const cutSwitch = (src) => anchored(anchored(src, "() => { maybePoolAutoSwitch(session, { now }); }, whose", "() => { /* the scene: the switch out (the link stays) */ }, whose", 'the switch out'),
     "        maybePoolAutoSwitch(session, { now: at, force: true });\n", "        /* the scene: the re-decision out */\n", 'the re-decision out');
   const linkScene = async (engine) => {
     const w = world({ engine, probe: deadProbe }); if (!w) return null;

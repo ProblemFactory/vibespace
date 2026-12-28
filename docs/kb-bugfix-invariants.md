@@ -1289,6 +1289,8 @@
 - (2026-12-26) A COMPACTION WAS SAID TO BE DONE AS IT WAS ASKED FOR, and once more when it was (row B-18d9, by reading). 不变量 = an answer to a request says that it was taken; that a thing is done is said by the thing's own end ⇒ «COMPACTED, SAID AS IT WAS ASKED FOR»
 - (2026-12-26) A SEARCH IN A CODEX CONVERSATION THAT RUNS FOUND EACH MESSAGE TWICE (row B-dec5, by reading), and the newest hit «could not be shown»: the file and the list name it differently. 不变量 = two readers of one thing by its name say what each names it by ⇒ «FOUND TWICE»
 - (2026-12-25) EACH MESSAGE OF A CODEX AGENT STOOD TWICE after a hub start (主开发 r17797, the owner's word): the file's copy and the stream's were compared by all that was left of them; the program had gained three fields. 不变量 = two copies are joined by the fields a reader needs, NAMED ⇒ «STOOD TWICE»
+- (2026-12-27) A TURN'S END ASKED EVERY ACCOUNT OF ITS POOL ON THE LOOP, AND A MOVE WROTE THERE (row B-f8f8): 24 calls twice a turn with 3 accounts, 73 with 10. 不变量 = decide on what is kept, once the facts are known; tell a move at its landing ⇒ «A TURN'S END ASKED EVERY ACCOUNT»
+- (2026-12-27) A MEMBER'S PAST READINGS WERE READ BACK ON THE LOOP AT EVERY DECISION (row B-f8f8), 14 calls each after the hub's own line. 不变量 = who writes a file alone keeps its lines; not read yet is «not known», never «none» ⇒ «PAST READINGS WERE READ BACK»
 - (2026-12-26) THE USAGE LEDGER WAS LOOKED AT IN ITS READER'S TURN (row B-9a2a): once a second a reader listed the folder and sized each month: a disk that did not answer held the hub. 不变量 = the hub's readers never ask the disk ⇒ «THE USAGE LEDGER WAS LOOKED AT IN ITS READER'S TURN»
 - (2026-12-26) THE CHANNELS' START WALKED THE INDEX TWICE FOR A HANDFUL OF ROWS (row B-9a2a): both passes over the open access requests read every conversation, in one turn. 不变量 = one walk finds the rows, in slices; who acts reads them live ⇒ «THE CHANNELS' START WALKED THE INDEX TWICE»
 - (2026-12-25) LISTING THE JOBS HELD THE LOOP (row B-9a2a): each time in words made its formatters anew, and the list told every ended job in one turn. 不变量 = a formatter is made once a zone; a list has a bound, says what it leaves out, and is built in slices ⇒ «LISTING THE JOBS HELD THE LOOP»
@@ -1371,6 +1373,26 @@ WHAT TO KEEP:
 - What left in one turn had its order for nothing. Spread over several, whatever goes last (here the heal, which deletes by the names the cards wear NOW) must first send what came between (a card's new name): else it judges the old rows by the new names.
 
 GATE: scripts/test-search-live-portions.mjs (cards that count who looks at them, and in which turn; it asks no clock).
+
+## A TURN'S END ASKED EVERY ACCOUNT OF ITS POOL ON THE LOOP, AND A MOVE WROTE THERE (row B-f8f8 steps 2 and 3, 主开发 r18183 (4) / r18220, lane hub-loop-stalls, 2026-12-27)
+
+**Symptom.** On a slow disk every window stood still for seconds whenever a conversation on a pool of accounts finished a turn: 2.4 s at 50 ms a call with three accounts, 7.3 s with ten.
+
+**Cause.** The pool's pass asked, in the hub's one loop, which account each conversation bills and whether each member is signed in and has room; Claude's turn ends in two records, and each ran the whole pass. Where it moved a conversation it made the link there as well.
+
+**Fix.** The pass takes its facts from what the hub keeps (the links, the sign-ins, the readings) and decides in the same step; what is not known, or older than two minutes, is owed to a round that reads off the loop. A move is handed off, one at a time a link, and everything that says «moved», books it or follows it stands at its landing. A Codex account's sign-in was opened by its parser itself, so each round of its pool, every 30 seconds, asked it on the loop, once an account: that parser asks src/run-reads.js now, as Claude's does, and a round finds the file read ahead (test-pool-pass-reads ⑰). ⇒ kb-file-structure «A POOL'S DECISION ON WHAT THE HUB KEEPS, AND A MOVE THAT LANDS».
+
+**Invariant.** (1) A decision names its facts first; what it did not name is asked of the disk and counted, never read as «not there». (2) Nothing tells, books, arms or restarts at the decision of a move: at its landing, or not at all. (3) A new caller of a move goes through the engine's `moveLink` and hands in what follows as `landed`; test-pass-known ⑧ counts the places. (4) A person waits five seconds at the most for any of it, and is never refused by it. (5) A harness's sign-in parser with no snapshot handed to it asks run-reads, never the file itself.
+
+## A MEMBER'S PAST READINGS WERE READ BACK ON THE LOOP AT EVERY DECISION (row B-f8f8 step 1, 主开发 r18183 (2) / r18220, lane hub-loop-stalls, 2026-12-27)
+
+**Symptom.** On a slow data folder every window stood still for a moment whenever a conversation on a pool of accounts finished a turn, answered, met a limit or was about to go on: the decision asks the estimate of each member, and each estimate looked at that member's file of past readings, in the hub's one loop.
+
+**Cause.** The estimator proved at every ask that the lines it knew were still the file's, by the file's times; after a new line it opened the file, compared ten places and read the tail. Every line of those files is the hub's own: it read back what it had just handed to its queue.
+
+**Fix.** The estimator keeps the lines and is told of each as it is queued (`keepWith`); the file is read once, off the loop. What it answers before that read is «not known», and the pool reads all its members raw until then. A line the queue gives up, or a rewrite, drops what is kept. ⇒ kb-file-structure «THE KEPT READINGS».
+
+**Invariant.** Who is the only writer of a file keeps its lines and is told of every line, of every line given up and of every rewrite; nobody asks the disk for what the writer knows. A new writer of data/usage-anchors/ that does not say so (`noteAnchorsRewritten`) is not seen by any estimate until the hub starts again.
 
 ## THE USAGE LEDGER WAS LOOKED AT IN ITS READER'S TURN (row B-9a2a, 主开发 r17908, lane hub-loop-stalls, 2026-12-26)
 

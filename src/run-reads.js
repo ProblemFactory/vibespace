@@ -98,7 +98,7 @@ let by = null;
 const answeredBy = (f) => { const was = by; by = f; return was; };
 const onPicture = () => !!by;
 function ask(kind, p, fn) {
-  if (by) return by(kind, p);
+  if (by) return by(kind, p, fn);   // `fn`: this module's own road to the disk, for a decision that meets a question no keeper answers (known-picture.js decided)
   if (!watched(p)) return fn();
   const m = scope(), k = kind + '\0' + path.resolve(p);
   noteAsk(k);
@@ -116,8 +116,18 @@ const begunAt = (kind, p) => { const a = !by && run && typeof p === 'string' && 
 
 /** a file's text (utf-8) */
 const readText = (p) => ask('text', p, () => fs.readFileSync(p, 'utf-8'));
-/** a link's target */
-const readlink = (p) => ask('link', p, () => fs.readlinkSync(p));
+/** a link's target. `spare` (row B-f8f8): what its asker keeps of it → { val } | { err } | null, see spares */
+const readlink = (p, spare = null) => { if (spare) spares('link', p, spare); return ask('link', p, () => fs.readlinkSync(p)); };
+/** A ROUND THAT IS THE FIRST TO ASK A FILE (READ AHEAD): it reads ahead what the rounds before it asked, so the link of a conversation that began since stood on
+ *  the loop. What its asker keeps of it is laid as the run's answer, and the next round reads it ahead. Never outside a round, and not where this process wrote or a
+ *  look-again was asked in the run (`again`): there the disk answers, as ever. No time of a read rides on such an answer (begunAt: null) */
+function spares(kind, p, spare) {
+  if (!recorder || by || !watched(p)) return;
+  const m = scope(), k = kind + '\0' + path.resolve(p);
+  const kept = m.again || m.has(k) ? null : spare();
+  if (kept) m.set(k, 'err' in kept ? { err: kept.err, at: null } : { val: kept.val, at: null });
+}
+const lookAgain = () => { if (recorder) scope().again = true; };
 /** an entry exists at `p` — answered by the SAME ask as its readlink (an entry that is not a link answers EINVAL: it exists —
  *  readlink(2) on Linux and macOS, the only platforms pools run on: poolSupported); any other failure is «no», as the lstat
  *  it replaces answered */
@@ -165,7 +175,10 @@ function signature(p) {
 /** A LOOK-AGAIN READ: forget what this run knows of `p` and of everything under it — the next ask of it asks the mount, and
  *  that answer is the run's from then on */
 function forget(p) {
-  if (!run || typeof p !== 'string' || !p) return;
+  if (typeof p !== 'string' || !p) return;
+  if (by && by.again) by.again(path.resolve(p));   // a decision on what is known looks again at the disk too
+  lookAgain();
+  if (!run) return;
   const r = path.resolve(p);
   for (const k of [...run.keys()]) { const kp = k.slice(k.indexOf('\0') + 1); if (kp === r || kp.startsWith(r + path.sep)) run.delete(k); }
 }
@@ -187,8 +200,8 @@ const pathOf = (p) => (typeof p === 'string' ? p : Buffer.isBuffer(p) ? p.toStri
 // a write through it — these, and a writeFileSync / appendFileSync handed it — drops the memo as a path write does
 const FD_WRITES = Object.freeze(['writeSync', 'writevSync', 'ftruncateSync', 'futimesSync', 'fchmodSync', 'fchownSync']);
 /** THIS copy, as the process-wide wrappers see it */
-const self = { touches: (p) => watched(p), clear: () => { if (run) run.clear(); } };
-self.wrote = (paths) => wroteUnderRead(paths);   // READ AHEAD: what a write of this process makes old in the read that is out now
+const self = { touches: (p) => watched(p), clear: () => { if (run) run.clear(); if (by && by.wrote) by.wrote(); } };
+self.wrote = (paths) => { lookAgain(); wroteUnderRead(paths); };   // READ AHEAD: what a write of this process makes old in the read that is out now
 // ONE wrapper per write function per PROCESS, found by a process-wide key; a write any copy watches drops EVERY copy's memo.
 // Installed by the first watch() of any copy — never by a require.
 const KEY = Symbol.for('vibespace.run-reads.writes');
@@ -229,12 +242,13 @@ function arm() {
   n += install('closeSync', (orig) => function (...a) { G.fds.delete(a[0]); if (G.fdPaths) G.fdPaths.delete(a[0]); return orig.apply(this, a); });
   if (n) { try { require('module').syncBuiltinESMExports(); } catch { } }   // an ESM `import { writeFileSync } from 'fs'` sees the wrapper too
 }
-/** A WRITE NO WRAPPER SEES, handed off by this thread (a worker's write behind a synchronous flush): every copy's memo goes */
-function dropRun() {
+/** A WRITE NO WRAPPER SEES, handed off by this thread (a worker's write behind a synchronous flush; one of this process's own through fs.promises, at its
+ *  landing): every copy's memo goes. `paths`: where it wrote, so that a round's read that is out asks only those again (READ AHEAD); none: anywhere */
+function dropRun(paths = null) {
   const G = globalThis[KEY];
-  if (G) for (const c of G.copies) { try { c.clear(); } catch { } try { if (c.wrote) c.wrote(null); } catch { } }
+  if (G) for (const c of G.copies) { try { c.clear(); } catch { } try { if (c.wrote) c.wrote(paths); } catch { } }
   self.clear();
-  self.wrote(null);
+  self.wrote(paths);
 }
 
 // ── READ AHEAD: a round's files off the loop (B-54e3, 主开发 r15710) ──

@@ -164,9 +164,12 @@ console.log('\n§7 WIRING PINS (code only, comments stripped)');
   // r2: …and a cold conversation's switch that moved NOTHING asks the rung again
   // at the verdict's `after-switch` position (the 2.355.0 unwired class: the
   // PURE verdict accepted it, no call site passed it)
-  const SITE = (args) => new RegExp(`const rcArgs = \\{ resetsAtSec: ${args},[^\\n]*\\n\\s*const rung = resetCreditRung\\(session, rcArgs\\);\\s*\\n\\s*if \\(rung === 'consumed'\\) return;\\s*\\n\\s*const poolBefore = poolDefaultOf\\(session\\);\\s*\\n\\s*maybePoolAutoSwitch\\(session\\);\\s*\\n\\s*if \\(rung === 'switch-first' && poolDefaultOf\\(session\\) === poolBefore && resetCreditRung\\(session, \\{ \\.\\.\\.rcArgs, ladderPosition: 'after-switch' \\}\\) === 'consumed'\\) return;`);
+  const SITE = (args) => new RegExp(`const rcArgs = \\{ resetsAtSec: ${args},[^\\n]*\\n\\s*const rung = resetCreditRung\\(session, rcArgs\\);\\s*\\n\\s*if \\(rung === 'consumed'\\) return;\\s*\\n\\s*behindSwitch\\(session, rung === 'switch-first' \\? \\(\\) => resetCreditRung\\(session, \\{ \\.\\.\\.rcArgs, ladderPosition: 'after-switch' \\}\\) === 'consumed' : null, \\(\\) => \\{`);
   ok('BOTH exhaustion sites run the rung BEFORE the switch rung, only a consumed credit stops the ladder, and a switch that moved nothing re-asks at after-switch',
     gateOf(SITE('tripped\\?\\.resetsAt').test(eng)) && verdictOf(SITE('resets').test(eng)), 'site shape changed');
+  // row B-f8f8: where the pool's decision is owed, both wait for it; the credit is asked only where the switch was decided and moved nothing
+  ok('…the after-switch re-ask stands where the pool was asked, decided, and moved nothing — then the wall is noted',
+    gateOf(/function behindSwitch\(session, credit, wall\) \{\n\s*const before = poolDefaultOf\(session\), out = maybePoolAutoSwitch\(session\)/.test(eng)) && verdictOf(/if \(credit && decided !== false && !linkMoves\(session\._accountId\) && poolDefaultOf\(session\) === before && credit\(\)\) return;[^\n]*\n\s*wall\(\);/.test(eng)));
   ok('…NEGATIVE CONTROL: the pre-r2 site (no after-switch re-ask) does not satisfy the pin', !SITE('resets').test("        if (resetCreditRung(session, { resetsAtSec: resets, lane: x }) === 'consumed') return;\n        maybePoolAutoSwitch(session);\n"));
   ok('the old opt-in closure is gone (one rung, one verdict)', !/tryResetCredit/.test(eng));
   // lane reset-path: the CHARGE moved from the write to the SEND — the authorizer's hold rides the

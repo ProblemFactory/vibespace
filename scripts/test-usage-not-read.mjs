@@ -392,10 +392,10 @@ try {
     const s = await sceneView(EST, 257);
     ok(s.ok0 === true && s.ok1 === true && s.seeded && s.met >= 1 && s.inView.length >= 1 && s.inView.every(Boolean) && s.unchanged && s.keptOthers,
       `A's first learn landed in a TURN (its persist under the turn's view: ${JSON.stringify(s.inView)}), the view's reads of the rates file failed (${s.met}): NOTHING written, every identity's rates kept`, s);
-    const R = red([["      if (!bad) { try { rst = await fsp.stat(rf); whole = await fsp.readFile(rf); } catch (err) { rst = null; whole = null; bad = !(err && err.code === 'ENOENT');",
-      "      if (!bad) { try { rst = await fsp.stat(rf); whole = await fsp.readFile(rf); } catch (err) { rst = null; whole = null; bad = false;"],
-      ["let rst = null, whole = null, bad = false; try { rst = await fsp.stat(rf); whole = await fsp.readFile(rf); } catch (err) { rst = null; whole = null; bad = !(err && err.code === 'ENOENT');",
-      "let rst = null, whole = null, bad = false; try { rst = await fsp.stat(rf); whole = await fsp.readFile(rf); } catch (err) { rst = null; whole = null; bad = false;"]], 'view-absent');
+    const R = red([["      if (!bad) { const ms = this.viewReadMs || VIEW_READ_MS; try { rst = await answered(fsp.stat(rf), ms); whole = await answered(fsp.readFile(rf), ms); } catch (err) { rst = null; whole = null; bad = !(err && err.code === 'ENOENT');",
+      "      if (!bad) { const ms = this.viewReadMs || VIEW_READ_MS; try { rst = await answered(fsp.stat(rf), ms); whole = await answered(fsp.readFile(rf), ms); } catch (err) { rst = null; whole = null; bad = false;"],
+      ["let rst = null, whole = null, bad = false; const ms = this.viewReadMs || VIEW_READ_MS; try { rst = await answered(fsp.stat(rf), ms); whole = await answered(fsp.readFile(rf), ms); } catch (err) { rst = null; whole = null; bad = !(err && err.code === 'ENOENT');",
+      "let rst = null, whole = null, bad = false; const ms = this.viewReadMs || VIEW_READ_MS; try { rst = await answered(fsp.stat(rf), ms); whole = await answered(fsp.readFile(rf), ms); } catch (err) { rst = null; whole = null; bad = false;"]], 'view-absent');
     const r = R ? await sceneView(R, 263) : null;
     ok(!!r && r.ok1 === true && r.met >= 1 && r.inView.some(Boolean) && !r.unchanged && r.onlyA, `RED (the views' failed read taken for «no such file») — its scene read first (a landing in a turn, the view's reads failed: ${r ? r.met : '—'}): the file REWRITTEN holding one identity`, r);
   }

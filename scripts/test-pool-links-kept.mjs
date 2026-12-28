@@ -11,7 +11,7 @@
 //   ⑦ the age is that of the oldest fact the answer stands on
 //   ⑧ a call that never answers holds no other pool, no next beat and no deciding round; four threads out: nothing new is read, said once
 //   ⑨ the age on two clocks; a read held 40 s lands 40 s old
-//   ⑩ on the loop: the first beat, and a link another hand added, ask the disk nothing there
+//   ⑩ on the loop: the first beat, a link another hand added, and a round that meets the link of a new conversation, ask the disk nothing there
 //   ⑪ the shapes: a member read off an answer that names none throws; nobody in the product asks it yet; the writers are nine: eight in their own step, an end's removal at its ask and at its landing
 //   ⑫ the file door's two calls, the notice of a device's own switch (the member the device chose), and the wiring
 //   ⑬ seen is not moved: a row the beat wrote says when the link was seen, and a request that went out before it is the link's
@@ -216,6 +216,21 @@ console.log('③ A REMOVAL AGAINST A READ THAT WAS OUT; A REMOVAL HANDED OFF THE
   ok(askFloor.landed === 'gone' && askFloor.after === 'A', 'RED CONTROL: a copy that sets the floor at the ask brings back a link that is gone', askFloor);
   const dropped = scene(keptWith('  function wrote(pool, name, to) { const at = now();', '  function wrote(pool, name, to) { if (!to) { slot(pool).links.delete(name); return; } const at = now();', 'floor-dropped'));
   ok(dropped.step === 'A', 'RED CONTROL: a copy whose removal keeps no floor is overwritten by the read that was out', dropped);
+  // A MOVE HANDED OFF (row B-f8f8, 主开发 r18220): the same two instants, and the names of the folder as known
+  const moves = (K) => {
+    const c = handClocks(), k = K.create({ clocks: c }), at = () => { c.go(10); return k.begin(); }, out = {}, word = (n) => { const x = k.known('p', n); return x.unknown ? `${x.unknown}${x.code ? ' ' + x.code : ''}` : x.gone ? 'gone' : x.to; }, list = () => { const l = k.listing('p'); return l.unknown || l.names.sort().join(); };
+    out.none = list(); k.landList('p', ['a', 'b'], at()); for (const n of ['a', 'b']) k.landLink('p', n, { to: 'A' }, at()); out.listed = list();
+    const done = k.moving('p', 'a', 'B'); out.asked = word('a'); out.shown = k.shown('p', 'a'); out.during = list(); const rd = at(); c.go(10); out.says = done(); out.landed = word('a'); k.landLink('p', 'a', { to: 'A' }, rd); out.after = word('a'); out.then = list();
+    const fails = k.moving('p', 'b', 'C'); c.go(10); fails(Object.assign(new Error('x'), { code: 'EIO' })); out.failed = word('b');
+    const slow = k.moving('p', 'a', 'C'); c.go(10); k.wrote('p', 'a', 'D'); out.late = slow(); out.stands = word('a');
+    k.wrote('p', 'n', 'A'); out.made = list(); k.wrote('p', 'n', null); out.unmade = list(); return out;
+  };
+  const m = moves(LINKS);
+  ok(m.asked === 'writing' && m.says === true && m.landed === 'B' && m.after === 'B', 'a move handed off: not known from the ask to the landing, then the new name; a read begun between the two, which found the old one, lands nothing', m);
+  ok(m.failed === 'unread EIO' && m.late === false && m.stands === 'D', '…one that failed leaves the link to be read, by the disk\'s word; a write made meanwhile stands against its landing, which says so', m);
+  ok(m.none === 'never' && m.listed === 'a,b' && m.during === 'writing' && m.then === 'a,b' && m.made.includes('n') && !m.unmade.includes('n'), 'the names of a pool\'s folder: the last whole listing\'s with what this hub wrote since; while a link is being written, not known', m);
+  const early = moves(keptWith("{ to: was ? was.to : null, seen: null, floor: at.steady, out: 'writing', since: at, code: null });\n    return (err = null) => { if (entry(pool, name) !== mine) return false;", "{ to, seen: at, floor: at.steady, out: null, since: null, code: null });\n    return (err = null) => { if (entry(pool, name) !== mine) return false;", 'moved-at-the-ask'));
+  ok(early.asked === 'B', 'RED CONTROL (it counts at the ask): the link is said to name an account nothing has moved it to', early);
   // A HARNESS WHOSE CONVERSATIONS HAVE NO LINK OF THEIR OWN: its folder is never listed, so «gone» of each conversation it ever had would stay for good
   const codex = (AMC) => {
     const w = world({ AMC }); process.env.CODEX_HOME = path.join(w.dataDir, 'shared-codex');
@@ -456,6 +471,18 @@ console.log('⑩ ON THE LOOP: the hub\'s first beat, and a link another hand add
     const v = world({ at: w.dataDir }), n = v.am.slotTransitions.all().length, x = beatOf({ ...w, am: v.am }, { held: ['s', 'same'] }); await v.am.displaySettled(); await x.beat();
     const rows = () => v.am.slotTransitions.all().slice(n).map((q) => `${q.sessionId} ${w.nameOf(q.from)}>${w.nameOf(q.to)} ${q.why}`).join(' · '), one = rows(); await x.beat();
     ok(one === 's B>C start-check' && rows() === one && x.said.some((m) => /1 link\(s\) and the slot record differed/.test(m)), 'a link moved while no hub was up: its row is written at the first beat, once, and said', { one, said: x.said }); }
+  // A ROUND THAT IS THE FIRST TO ASK A LINK (row B-f8f8): the conversation began since the round before, which read ahead what it knew
+  const meets = async (AMC = AccountManager) => {
+    const w = world({ AMC }), dirs = [w.am.poolLinksDir(w.P[0])], x = beatOf(w, { held: ['old'] }), lane = RR.lane('a round that meets a new link'), on = (sid) => w.nameOf(w.am.poolCurrentFor(w.P[0], sid)), o = {};
+    w.place('old', 'B'); await x.beat(); await lane.ahead(() => on('old')); w.place('new', 'C'); w.place('moved', 'B'); await turn();
+    o.met = (await counted(dirs, () => lane.ahead(() => { o.on = on('new'); }))).length; o.next = (await counted(dirs, () => lane.ahead(() => { o.then = on('new'); }))).length;
+    hand.move(w.link('moved'), w.am.subDir(w.id.A)); o.again = (await counted(dirs, () => lane.ahead(() => { RR.forget(w.link('moved')); o.looked = on('moved'); }))).length;   // another hand's move no beat has seen
+    return o;
+  };
+  const m = await meets(), noSpare = await meets(amWith('return f.unknown || f.age == null || f.age > PICTURE.MOST_MS ? null : f;', 'return null;', 'no-spare'));
+  ok(m.met === 0 && m.on === 'C' && m.next === 0 && m.then === 'C', 'a round that is the first to ask the link of a conversation that began since the last one takes what is kept of it, and the next round reads it ahead', m);
+  ok(m.again === 1 && m.looked === 'A', '…but a look again inside a round is the disk\'s to answer, whatever is kept', m);
+  ok(noSpare.met === 1 && noSpare.on === 'C', 'RED CONTROL (nothing kept is asked): that link is read on the loop', noSpare);
 }
 
 console.log('⑪ THE SHAPES, WHO ASKS, AND THE WRITERS');
@@ -483,7 +510,7 @@ console.log('⑪ THE SHAPES, WHO ASKS, AND THE WRITERS');
   const n = (k) => sites.filter((s) => s.kind === k).length;
   ok(n('re-point') === 4 && n('removal') === 3 && n('handed') === 1 && n('word') === 1 && sites.every((s) => s.step), 'nine writers, each IN THE STEP that writes: four re-points, three removals, a device\'s word, and a conversation\'s end, which hands its removal off the loop and says so before it asks — a tenth is judged here first', sites);
   const strayUnlinks = L.map((l, i) => [i + 1, l]).filter(([, l]) => /unlinkSync\(/.test(l) && /_poolLinkDir|sessionPoolLinkPath|poolLinksDir|\bl\.path\b/.test(l));
-  ok(strayUnlinks.length === 1 && /this\._acctType\(a\) === 'pooled'/.test(strayUnlinks[0][1]) && /this\._links\.drop\(id\)/.test(L.slice(strayUnlinks[0][0] - 12, strayUnlinks[0][0] + 12).join('\n')) && /_takeLink\(poolId, sessKey, at\) \{\n    let err = null; try \{ fs\.unlinkSync\(at\); \}/.test(SRC.am), 'beside that door only a whole pool\'s removal takes links away, and what was kept of them goes in the same step', strayUnlinks);
+  ok(strayUnlinks.length === 1 && /this\._acctType\(a\) === 'pooled'/.test(strayUnlinks[0][1]) && /this\._links\.drop\(id\)/.test(L.slice(strayUnlinks[0][0] - 12, strayUnlinks[0][0] + 12).join('\n')) && /_takeLink\(poolId, sessKey, at\) \{\n    this\._overtakes\(poolId, sessKey, null\);\n    let err = null; try \{ fs\.unlinkSync\(at\); \}/.test(SRC.am), 'beside that door only a whole pool\'s removal takes links away, and what was kept of them goes in the same step', strayUnlinks);
 }
 
 console.log('⑫ THE FILE DOOR\'S TWO CALLS, AND THE NOTICE OF A DEVICE\'S WORD');
@@ -511,7 +538,8 @@ console.log('⑫ THE FILE DOOR\'S TWO CALLS, AND THE NOTICE OF A DEVICE\'S WORD'
   const notice = async (engMod) => {
     const v = world(), said = []; let hand1 = null; v.place('s', 'A'); await beatOf(v, { held: ['s'] }).beat();
     const eng = engineOver(engMod, v, { serverNotice: (key, text) => { if (/^sealed-orders-/.test(key)) said.push(String(text)); }, getHosts: () => ({ device: async () => ({ poolOrders: async (o, f) => { hand1 = f; }, ackPoolOrdersLog() { } }) }) });
-    v.am.updatePool(v.P[0], { auto: true }); await quietly(() => eng.pushSealedOrders(v.P[0])).catch(() => { }); if (!hand1) return { said: ['the device was handed no order'] };
+    v.am.updatePool(v.P[0], { auto: true }); for (const k of [...Object.values(v.id), v.P[0]]) v.am.displayRefresh(k); await v.am.displaySettled(); await eng.usageFolder.refresh();   // an order is made on what the hub keeps
+    await quietly(() => eng.pushSealedOrders(v.P[0])).catch(() => { }); if (!hand1) return { said: ['the device was handed no order'] };
     hand.move(v.link('s'), v.am.subDir(v.id.C)); const ev = (to, ts) => ({ poolId: v.P[0], link: v.link('s'), from: v.am.subDir(v.id.A), to: v.id[to], ts });
     quietly(() => hand1([ev('A', 1), ev('B', 2)], 'r')); const atOnce = said.length; await v.am.linkSettled(v.P[0], 's'); await turn();
     return { atOnce, said: said.map((m) => (m.match(/acct-[ABC]/g) || []).join()), link: v.says('s') };

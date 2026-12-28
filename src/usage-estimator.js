@@ -386,6 +386,8 @@ const PROOF_WIN = 64, PROOF_SAMPLES = 8, PROOF_MAX = 24;
 const sigOf = (st) => st ? `${st.ino}:${st.size}:${st.mtimeMs}:${st.ctimeMs}:${st.birthtimeMs || 0}` : 'absent';
 /** B-6604: a read that failed for a cause other than «no such file» — never an empty read. */
 const notReadError = (code) => Object.assign(new Error(`not read (${code})`), { code, notRead: true });
+/** B-f8f8: the code of kept readings whose one read has not landed yet (or was dropped): asked off the loop, «not known» meanwhile. */
+const UNREAD = 'UNREAD';
 /** A view's bytes at [pos, pos+len) copied into buf at off → how many (a short count at the end of the file, as a read gives),
  *  or -1 when the view does not hold them (the B-360d U1 view: the whole file, or its parts). */
 function viewCopy(v, buf, off, len, pos) {
@@ -432,6 +434,9 @@ function rateTtlMs(identityKey) {
   return Math.round(600000 * (0.75 + 0.5 * (h / 4294967296)));
 }
 const BURN_WINDOW_MS = 10 * 60e3;
+const VIEW_READ_MS = 10e3;   // B-f8f8: a call of a view's read that does not answer is a read that failed after this long (its window, then asked anew) — never one everybody joins for good
+/** `p`, or a failure by the storage's own word once VIEW_READ_MS is over */
+function answered(p, ms) { let t = null; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(Object.assign(new Error('the storage did not answer'), { code: 'ETIMEDOUT' })), ms); })]).finally(() => clearTimeout(t)); }
 function burnRates({ rates, costFn, nowMs, windowMs = BURN_WINDOW_MS }) {
   if (!rates || !costFn || !(windowMs > 0)) return {};
   let c = null;
@@ -667,13 +672,14 @@ class UsageEstimator {
   _file(key) { return path.join(this.dir, 'anchors-' + String(key).replace(/[^\w.@-]/g, '_').slice(0, 80) + '.ndjson'); }
   lines(identityKey) {
     const fp = this._file(identityKey);
-    let st; try { st = this._stat(fp); } catch (e) {
+    let st; try { st = this._stat(fp, identityKey); } catch (e) {
       if (!(e && e.code === 'ENOENT')) { const sig = `error:${(e && e.code) || 'error'}`, held = this._notReadHeld(fp, sig); if (held) throw notReadError(held.code); this._notRead(identityKey, fp, e, sig); }   // B-6604: only «no such file» is absent
       this._lastRead = { key: identityKey, sig: 'absent' }; if (this._meta) this._meta.delete(identityKey); return [];
     }
     const c = this._lineCache.get(identityKey);
     if (c && c.sig === sigOf(st)) { this._lineCache.delete(identityKey); this._lineCache.set(identityKey, c); c.usedAt = Date.now(); this._readDone(identityKey, st, c.lines, c.wins, c.endsNl); return c.lines; }
     { const held = this._notReadHeld(fp, sigOf(st)); if (held) throw notReadError(held.code); }   // B-6604: inside a not-read window, no read (its one stat only)
+    if (this._keptLacks(identityKey)) throw this._keptAsk(identityKey, fp);   // B-f8f8: lines the cache let go are read again off the loop
     const parse = (l) => { try { return JSON.parse(l); } catch { return null; } }, byAt = (a, b) => (a.fetchedAt || 0) - (b.fetchedAt || 0);
     let lines = null, wins = null;
     // APPENDED (lane usage-relearn-stepped — an anchor sweep appends one record and a relearn re-parsed the whole file: 11 286
@@ -720,6 +726,11 @@ class UsageEstimator {
       if (!this.wholeReadsOf) this.wholeReadsOf = new Map(); this.wholeReadsOf.set(identityKey, (this.wholeReadsOf.get(identityKey) || 0) + 1);
     }
     if (this._notReadMarks) this._notReadMarks.delete(fp);   // B-6604: read — its not-read mark goes
+    this._cachePut(identityKey, st, lines, wins, endsNl);
+    return lines;
+  }
+  /** The lines of an identity and the stat they are of → the line cache (as it admits them) and the meta. */
+  _cachePut(identityKey, st, lines, wins, endsNl) {
     this._lineCache.delete(identityKey);
     this._lineCache.set(identityKey, { mtimeMs: st.mtimeMs, size: st.size, ino: st.ino, btime: st.birthtimeMs || 0, sig: sigOf(st), endsNl, lines, wins, usedAt: Date.now() });
     // r2 (verify #3/#11): every identity asked for in the last 30 min stays (a sweep reads each one — a byte
@@ -727,7 +738,6 @@ class UsageEstimator {
     const r = evictIdle(this._lineCache, { floorBytes: ESTIMATOR_LINES_MAX_BYTES, maxEntries: 256, idleMs: ESTIMATOR_LINES_IDLE_MS, liveMaxBytes: ESTIMATOR_LIVE_MAX_BYTES, ...(this.linesLiveMaxBytes ? { liveMaxBytes: this.linesLiveMaxBytes } : {}) /* a suite's scaled cap (round 3) */, now: Date.now(), sizeOf: (e) => e.size, usedAt: (e) => e.usedAt });
     this._lineBytes = r.bytes; this._lineLive = r.live; this._lineLiveEvicted = (this._lineLiveEvicted || 0) + r.liveEvicted;
     this._readDone(identityKey, st, lines, wins, endsNl);
-    return lines;
   }
   /** After every read of an identity's lines: the read's own stat (a fold's proof of what it read — round 3: «moved» is a
    *  statement about the file since the fold began, never «the cache has no entry») and the identity's meta (kept whether or
@@ -739,7 +749,7 @@ class UsageEstimator {
   }
   /** The identity's meta now: by its file's signature (one stat), else one read of its lines. */
   _metaOf(key) {
-    let st = null; try { st = this._stat(this._file(key)); } catch { }
+    let st = null; try { st = this._stat(this._file(key), key); } catch { }
     const m = this._meta && this._meta.get(key);
     if (m && m.sig === sigOf(st)) return m;
     if (!st) return null;
@@ -763,18 +773,24 @@ class UsageEstimator {
       while (got < len) { const n = fd.read(buf, got, len - got, m.size + got); if (!n) break; got += n; }
       const text = buf.toString('utf-8', 0, got); if (got !== len || !text.endsWith('\n')) return null;
       const add = []; for (const l of text.split('\n')) { if (!l) continue; try { add.push(JSON.parse(l)); } catch { } }
-      const named = new Set(m.named); let { lastTs, lastGlobalTs, last } = m;
-      for (const l of add) { const ts = l.ts || l.fetchedAt || 0; if (ts > lastTs) lastTs = ts; if (l.accountId === undefined || l.accountId === null || l.accountId === '__global__') { if (ts > lastGlobalTs) lastGlobalTs = ts; } else named.add(l.accountId); if (!last || (l.fetchedAt || 0) >= (last.fetchedAt || 0)) last = l; }
       const tw = proofWindows(buf, m.size, st.size, 2), base = m.wins.slice(0, PROOF_SAMPLES + 2), tails = m.wins.slice(PROOF_SAMPLES + 2).concat(tw);
-      // law B1 (the look of 2026-11-15): a meta GROWN by its tail keeps the pairs it had and adds the tail's — one pair set,
-      // whatever road read the file (it lost them: the verdict fell to learning, an OFF lane of 80 read ON with 40)
-      const since = UP.keepSince(Date.now()), predict = (m.predict || []).filter((p) => p.t >= since);
-      for (const l of add) if (l && l.calib) for (const p of UP.pairsOf(l, since)) predict.push(p);
-      const nm = { sig: sigOf(st), ino: st.ino, btime: st.birthtimeMs || 0, size: st.size, endsNl: true, wins: base.concat(tails.slice(Math.max(0, tails.length - (PROOF_MAX - base.length)))), named: [...named], lastTs, lastGlobalTs, last, n: m.n + add.length, predict };
-      if (this._predictMemo) this._predictMemo.clear();
-      this._meta.set(key, nm); this.metaTailReads = (this.metaTailReads || 0) + 1;
+      const nm = this._metaGrown(key, m, add, st, base.concat(tails.slice(Math.max(0, tails.length - (PROOF_MAX - base.length)))));
+      this.metaTailReads = (this.metaTailReads || 0) + 1;
       return nm;
     } catch { return null; } finally { if (fd !== null) fd.close(); }
+  }
+  /** An identity's meta and the records behind it (its file's tail as read back, or — B-f8f8 — the hub's own line as it was queued). */
+  _metaGrown(key, m, add, st, wins) {
+    const named = new Set(m.named); let { lastTs, lastGlobalTs, last } = m;
+    for (const l of add) { const ts = l.ts || l.fetchedAt || 0; if (ts > lastTs) lastTs = ts; if (l.accountId === undefined || l.accountId === null || l.accountId === '__global__') { if (ts > lastGlobalTs) lastGlobalTs = ts; } else named.add(l.accountId); if (!last || (l.fetchedAt || 0) >= (last.fetchedAt || 0)) last = l; }
+    // law B1 (the look of 2026-11-15): a meta GROWN by its tail keeps the pairs it had and adds the tail's — one pair set,
+    // whatever road read the file (it lost them: the verdict fell to learning, an OFF lane of 80 read ON with 40)
+    const since = UP.keepSince(Date.now()), predict = (m.predict || []).filter((p) => p.t >= since);
+    for (const l of add) if (l && l.calib) for (const p of UP.pairsOf(l, since)) predict.push(p);
+    const nm = { sig: sigOf(st), ino: st.ino, btime: st.birthtimeMs || 0, size: st.size, endsNl: true, wins, named: [...named], lastTs, lastGlobalTs, last, n: m.n + add.length, predict };
+    if (this._predictMemo) this._predictMemo.clear();
+    this._meta.set(key, nm);
+    return nm;
   }
   /** The census row (anchor-file bytes; the parsed lines cost ~1.6× that, measured on the owner's snapshot). */
   /** B-360d (A) (主开发 r1358): the memory census's tick — the idle trim with no newcomer (a cache drop; the live set is the put's). */
@@ -904,7 +920,7 @@ class UsageEstimator {
     // turn's cold-read budget (COLD_READ_TURN_BYTES): a limit named in the kb beside basisRaw's and the backoff check's reads
     const cachedNow = this._readsNoFile(identityKey); // unchanged (no read) or provably grown (its tail) — never cold (round 4, small 3); a REWRITE is cold (round 5)
     const firstsWaiting = !f.first && this._firstsQueued();
-    if (!firstsWaiting && (cachedNow || (!own && (this._coldBytes || 0) < COLD_READ_TURN_BYTES))) { try { f.open(); } catch (e) { this._foldThrew(identityKey, e); return null; } } // B-6604: an open whose read failed ends as a throw (its last rates served, marked stale; a backoff) · a cached identity (no read), or a cold read inside the turn's budget: open now — a re-fold never while a first learn waits
+    if (!firstsWaiting && !this._keptLacks(identityKey) && (cachedNow || (!own && (this._coldBytes || 0) < COLD_READ_TURN_BYTES))) { try { f.open(); } catch (e) { this._foldThrew(identityKey, e); return null; } } // B-6604: an open whose read failed ends as a throw (its last rates served, marked stale; a backoff) · a cached identity (no read), or a cold read inside the turn's budget: open now — a re-fold never while a first learn waits
     this._folds.set(identityKey, f);
     this.foldsStarted = (this.foldsStarted || 0) + 1;
     if (firstsWaiting || !this._foldRun(f)) { this._relearnQueue.push(f); } // a re-fold waits in the queue while a first learn does
@@ -919,7 +935,7 @@ class UsageEstimator {
       for (;;) {
         if (f.done) return true;
         if (this._view && this._view.failed && this._view.failed.has(this._file(f.key))) return false;   // r11678 E1: its file could not be read this turn (not absent): it waits, nothing lands
-        if (!f.steps) { const own = this._ownFold && !this._ownFold.done && this._ownFold !== f; if (own || this._viewLacks(f.key) || (!this._readsNoFile(f.key) && (this._coldBytes || 0) >= COLD_READ_TURN_BYTES) || (!f.first && this._firstsQueued(f))) return false; f.open(); } // queued unread: opens when the fold that holds uncached lines ended, inside the turn's cold-read budget, a re-fold after the first learns
+        if (!f.steps) { const own = this._ownFold && !this._ownFold.done && this._ownFold !== f; if (own || this._viewLacks(f.key) || this._keptLacks(f.key) || (!this._readsNoFile(f.key) && (this._coldBytes || 0) >= COLD_READ_TURN_BYTES) || (!f.first && this._firstsQueued(f))) return false; f.open(); } // queued unread: opens when the fold that holds uncached lines ended, inside the turn's cold-read budget, a re-fold after the first learns
         if (f.chunks && this._ownJudge(f)) return true; // the cache let its lines go mid-fold: yielded (another holds the slot)
         if (f.chunks && f.moved()) { if (this._sigNow(f.key) !== f.file) { if (!this._movedN) this._movedN = new Map(); this._movedN.set(f.key, (this._movedN.get(f.key) || 0) + 1); } this._foldEnd(f, false); this.foldsAbandoned = (this.foldsAbandoned || 0) + 1; return true; } // abandoned: the next ask folds again (a moved file counted: the basis line's reason — round 6)
         if (this._turnLeft <= 0) return false;
@@ -989,7 +1005,8 @@ class UsageEstimator {
    *  cold read, bound by the turn's budget (round 5, small: the 4 MB stop did not bind a cached identity's open after a rewrite). */
   _readsNoFile(key) {
     const e = this._lineCache.get(key); if (!e) return false;
-    let st = null; try { st = this._stat(this._file(key)); } catch { return false; }
+    let st = null; try { st = this._stat(this._file(key), key); } catch { return false; }
+    if (this._keeps(this._file(key))) return e.sig === sigOf(st);   // B-f8f8: kept lines are current or they are not here — no tail to read
     return e.sig === sigOf(st) || (e.ino === st.ino && (e.btime || 0) === (st.birthtimeMs || 0) && st.size > e.size && e.endsNl);
   }
   // ── NOT READ IS NEVER EMPTY (row B-6604, 主开发 r11680 / r11681, lane hub-loop-stalls) ──
@@ -999,6 +1016,7 @@ class UsageEstimator {
   // STAT failed — no signature to move: _stat, r11852 F3); a signature that moved reads again at once. Nothing enters the cache, nothing lands, nothing is written; the last rates stay, marked stale. Said
   // ONCE a process a file: the identity's key (the rates file by that name), the code beside it — never a label, never a path.
   _notRead(identityKey, fp, e, sig) {
+    if (e && e.code === UNREAD) throw e;   // B-f8f8: its first read is on its way off the loop — no failure, no mark, nothing said
     if (!this._notReadMarks) this._notReadMarks = new Map();
     const was = this._notReadMarks.get(fp), n = was && was.fresh ? was.n : (was ? was.n : 0) + 1, code = String((e && e.code) || 'error').slice(0, 40);
     // 主开发 r11886 (2): a FRESH mark (a failed stat's, opened by _stat) is taken over with its window unchanged — its length AND its end
@@ -1008,7 +1026,7 @@ class UsageEstimator {
     this.notReadN = (this.notReadN || 0) + 1;
     if (identityKey) { const c = this._rateCache.get(identityKey); if (c) c.stale = true; }   // the last rates stay, marked stale
     if (!this._notReadSaid) this._notReadSaid = new Set();
-    if (!this._notReadSaid.has(fp)) { this._notReadSaid.add(fp); try { console.warn(`[usage] ${identityKey ? `the anchors of ${identityKey}` : 'the rates file'} could not be read (${code}) — nothing is learned or written from it${identityKey ? '; its last rates are served' : ''}; read again after ${Math.round(wait / 1000)} s, then doubling to ≤ ${FOLD_RETRY_MAX_MS / 60e3} min (or at once when the file changes)`); } catch { } }
+    if (!this._notReadSaid.has(fp)) { this._notReadSaid.add(fp); try { console.warn(`[usage] ${identityKey ? `the anchors of ${identityKey}` : 'the rates file'} could not be read (${code}) — nothing is learned or written from it${identityKey ? '; its last rates are served' : ''}; read again after ${Math.round(wait / 1000)} s, then doubling to ≤ ${FOLD_RETRY_MAX_MS / 60e3} min${this._keeps(fp) ? '' : ' (or at once when the file changes)'}`); } catch { } }
     throw notReadError(code);
   }
   /** The not-read mark of `fp` while its window stands and its signature is `sig` → the mark | null (read it). */
@@ -1034,8 +1052,13 @@ class UsageEstimator {
   // either has no entry or cannot prove an append) — and rates.json while it is unread; withView(view, fn) serves those reads
   // from it while fn runs. Without a view, and for any other file, every read is the file's, as before. A byte a view does
   // not hold is read from the file and COUNTED (viewMisses): the sweep's legs hold it at 0.
-  _stat(fp) {
+  _stat(fp, key = null) {
     const v = this._view && this._view.files.get(fp); if (v) { if (!v.st) throw Object.assign(new Error(`ENOENT: no such file (the view): ${fp}`), { code: 'ENOENT' }); return v.st; }
+    if (this._keeps(fp)) {   // B-f8f8: the hub's own lines are known here — no look at the file, its times included
+      const K = this._kept.get(fp); if (!K) throw this._keptAsk(key, fp);
+      if (!K.st) throw Object.assign(new Error(`ENOENT: no such file (kept): ${fp}`), { code: 'ENOENT' });
+      return K.st;
+    }
     // B-6604 follow (主开发 r11852 F3): WHERE THE STAT ITSELF FAILED THERE IS NO SIGNATURE TO MOVE — a failed stat (not «no such
     // file») opens its window HERE, whoever asked; inside it the synchronous road does not stat either (one touch a window, whoever
     // asks: the seed, a persist, the lines, the meta, the fold's open and backoff) — it answers as that stat did. The reader that
@@ -1054,12 +1077,13 @@ class UsageEstimator {
   _readAll(fp) {
     const v = this._view && this._view.files.get(fp);
     if (v) { if (!v.st) throw Object.assign(new Error(`ENOENT: no such file (the view): ${fp}`), { code: 'ENOENT' }); if (v.whole) return v.whole; this.viewMisses = (this.viewMisses || 0) + 1; }
+    if (this._keeps(fp)) throw notReadError(UNREAD);
     return fs.readFileSync(fp);
   }
   _openRead(fp) {
     const v = this._view && this._view.files.get(fp);
     let fd = null;
-    const real = () => (fd === null ? (fd = fs.openSync(fp, 'r')) : fd);
+    const real = () => { if (fd === null) { if (this._keeps(fp)) throw notReadError(UNREAD); fd = fs.openSync(fp, 'r'); } return fd; };
     if (!v) real();
     return {
       read: (buf, off, len, pos) => {
@@ -1071,12 +1095,18 @@ class UsageEstimator {
   }
   async viewFor(identityKey) {
     const fsp = fs.promises, files = new Map(), ratesFailed = new Set(), codes = new Map(), fp = this._file(identityKey), inv = this._invOf(identityKey);   // r11615 M1: the invalidations counted when its read began
+    const keeps = this._keeps(fp), kept = keeps ? await this._keptView(identityKey, fp, inv).catch((err) => {   // B-f8f8: a read that failed is no view of the file, and marked as every not-read is (its next try's time)
+      const code = String((err && err.code) || 'error'); ratesFailed.add(fp); codes.set(fp, code); this.viewFailed = (this.viewFailed || 0) + 1;
+      if (!(err && err.notRead)) { try { this._notRead(identityKey, fp, { code }, `error:${code}`); } catch { /* the mark is what is wanted here */ } }
+      return null;
+    }) : null;
+    if (kept) files.set(fp, kept);
     // r11615 M2: A VIEW's BYTES AND ITS STAT ARE OF ONE MOMENT — one handle and its own stat (a rename between cannot pair one file's
     // stat with another's bytes), then never a byte past that size and never fewer: a read that comes back short (a rewrite between)
     // is no view of that file — no entry (a turn's fold waits for the next turn's view; a sweep's step reads it as with no view)
     // r11678 E1: ABSENT IS THE ONE ANSWER «NO SUCH FILE» — any other failure of the open, of the handle's stat or of a read is NO
     // VIEW of that file (no entry, counted): a turn's fold waits, a sweep's step reads it as with no view; nothing lands from it
-    let fh = null, failed = false; try { fh = await fsp.open(fp, 'r'); } catch (err) { fh = null; failed = !(err && err.code === 'ENOENT'); }
+    let fh = null, failed = false; if (!keeps) { try { fh = await fsp.open(fp, 'r'); } catch (err) { fh = null; failed = !(err && err.code === 'ENOENT'); } }
     let e = { st: null, whole: null, parts: [], inv }, torn = false;
     if (fh) {
       try {
@@ -1094,19 +1124,117 @@ class UsageEstimator {
       } catch { failed = true; } finally { await fh.close(); }
     }
     if (failed) { e = null; this.viewFailed = (this.viewFailed || 0) + 1; } else if (torn) { e = null; this.viewTorn = (this.viewTorn || 0) + 1; }
-    if (e) files.set(fp, e);
+    if (e && !keeps) files.set(fp, e);
     if (!this._seeded || !this._ratesAll) {
       const rf = path.join(this.dir, 'rates.json');
       const rm = this._notReadMarks && this._notReadMarks.get(rf);   // B-6604: inside its not-read window the view reads it not either
       let rst = null, whole = null, bad = !!(rm && Date.now() < rm.retryAt); if (bad) codes.set(rf, rm.code);
-      if (!bad) { try { rst = await fsp.stat(rf); whole = await fsp.readFile(rf); } catch (err) { rst = null; whole = null; bad = !(err && err.code === 'ENOENT'); if (bad) codes.set(rf, String((err && err.code) || 'error')); } }
+      if (!bad) { const ms = this.viewReadMs || VIEW_READ_MS; try { rst = await answered(fsp.stat(rf), ms); whole = await answered(fsp.readFile(rf), ms); } catch (err) { rst = null; whole = null; bad = !(err && err.code === 'ENOENT'); if (bad) codes.set(rf, String((err && err.code) || 'error')); } }
       if (bad) ratesFailed.add(rf); else files.set(rf, { st: rst, whole, parts: [] });   // B-6604: the rates file not read is no view of it
     }
     return { key: identityKey, files, failed: ratesFailed, codes };
   }
+  // ── THE KEPT READINGS (row B-f8f8 step 1, 主开发 r18183 (2) / r18220 (5), lane hub-loop-stalls) ──
+  // Every decision of a pool asks the estimate of each member, and the estimate asked that member's file of past readings on the loop: one
+  // look at its times, and 13 calls more to read a line back that THE HUB ITSELF HAD JUST WRITTEN (the open, ten looks that the bytes known
+  // are still the bytes, the tail, the close). One module writes these files (src/usage-anchors.js, through its one queue), and a repair of
+  // this process says when it rewrote one (noteAnchorsRewritten): no other program does. So `keepWith(store)` makes this estimator their
+  // KEEPER: each file is read whole ONCE, off the loop; a line of the hub's enters the kept lines and the meta IN THE STEP THAT QUEUES IT;
+  // and nothing that decides looks at the file again, its times included (`_stat` answers from `_kept`, a made-up stat that moves with every
+  // line — every rule that compares signatures stands as it was).
+  //   NOT KNOWN: a file whose read has not landed, or was dropped, answers «not read» (UNREAD): no meta, no estimate, the raw reading decides
+  //   (the pool reads its members raw meanwhile: basisRaw), and the read is on its way. A read that fails keeps B-6604's mark and its times.
+  //   WHAT DROPS THEM (r18220 (5)): the kept lines are the file's and the queue's together. A write that failed leaves its line in the queue:
+  //   it is a true reading and stays. A line the queue GIVES UP (its bound, on a storage that does not answer) is on no disk and never will
+  //   be: `gone` drops what is kept of that file, and it is read again, off the loop. A REWRITE drops it too. A stop ends the memory with the
+  //   process, and the next start reads the disk: the next sweep records the reading anew, its cost since the last line that landed.
+  keepWith(store) {
+    this._store = store; this._kept = new Map(); this._keptReads = new Map(); this._keptEpoch = 0;
+    store.keeper = this._keeper = {
+      queued: (key, line) => this._keptQueued(key, line),
+      gone: (key) => this._keptDrop(this._file(key)),
+      rewritten: (file) => this._keptDrop(file ? path.resolve(String(file)) : null),
+    };
+  }
+  /** Is this file one whose lines are kept here? (never the rates file: this estimator's own) */
+  _keeps(fp) { return !!this._store && fp !== path.join(this.dir, 'rates.json'); }
+  /** what is kept of a file (of all: null) goes: its next ask reads it again, off the loop — a read under way begins anew (its epoch) */
+  _keptDrop(fp) {
+    this._keptEpoch++; this.basisGen = (this.basisGen || 0) + 1;
+    for (const f of fp ? [fp] : [...this._kept.keys()]) this._kept.delete(f);
+  }
+  /** the stat of the kept lines: it is no file's, and it moves with every line */
+  _keptStat(size, was = null) { const n = this._keptN = (this._keptN || 0) + 1; return { ino: was ? was.ino : `kept${n}`, size, mtimeMs: n, ctimeMs: n, birthtimeMs: 0 }; }
+  /** A line of the hub's, in the step that queued it: the kept lines and the meta grow by it. */
+  _keptQueued(key, line) {
+    const fp = this._file(key), out = this._keptReads.get(fp), K = this._kept.get(fp);
+    if (out) out.since.push(line);   // a read under way may not have seen it
+    if (!K) return;                  // not read yet: the read brings what is queued with it
+    const from = sigOf(K.st), st = this._keptStat((K.st ? K.st.size : 0) + Buffer.byteLength(line), K.st), rec = JSON.parse(line);
+    this._kept.set(fp, { st });
+    if (from === 'absent') { this._cachePut(key, st, [rec], null, true); return; }
+    const c = this._lineCache.get(key), m = this._meta && this._meta.get(key);
+    if (m && m.sig === from) this._metaGrown(key, m, [rec], st, m.wins);
+    if (c && c.sig === from) {
+      const last = c.lines.length ? (c.lines[c.lines.length - 1].fetchedAt || 0) : -Infinity, lines = c.lines.concat([rec]);   // a NEW array: a fold in flight keeps the one it began with
+      if ((rec.fetchedAt || 0) < last) lines.sort((a, b) => (a.fetchedAt || 0) - (b.fetchedAt || 0));
+      this._lineCache.set(key, { ...c, size: st.size, mtimeMs: st.mtimeMs, sig: sigOf(st), lines });
+    }
+  }
+  /** The file's lines are not here: the read is asked (one at a time a file, none inside a failed one's window) → the «not read» to throw. */
+  _keptAsk(key, fp) {
+    const m = this._notReadMarks && this._notReadMarks.get(fp);
+    if (m && Date.now() < m.retryAt) return notReadError(m.code);
+    if (key && !this._closed && !(this._keptAsked || (this._keptAsked = new Set())).has(fp)) {
+      this._keptAsked.add(fp);
+      this.viewFor(key).then((view) => {
+        const e = view.files.get(fp); if (!e) return;   // not read: marked (viewFor)
+        if (e.whole) this._coldSpent(e.whole.length);
+        this.withView(view, () => { try { this.lines(key); } catch { } });   // the lines (as the cache admits them) and the meta, from the bytes in hand
+        this.basisGen = (this.basisGen || 0) + 1;   // a member read raw until now is known: the pools' basis is decided again at its next read
+      }).catch(() => { }).finally(() => { this._keptAsked.delete(fp); });
+    }
+    return notReadError(UNREAD);
+  }
+  /** Lines this estimator must not open now: kept files' whose lines are not here (let go by the cache, or never read) — a turn reads them. */
+  _keptLacks(key) {
+    const fp = this._file(key);
+    if (!this._keeps(fp) || (this._view && this._view.files.has(fp))) return false;   // its view speaks (_viewLacks)
+    const K = this._kept.get(fp); if (!K) return true;
+    const c = this._lineCache.get(key);
+    return !!K.st && !(c && c.sig === sigOf(K.st));
+  }
+  /** What a view holds of a kept file: its stat alone where the lines and the meta stand, else its bytes too, read off the loop. */
+  async _keptView(key, fp, inv) {
+    const held = this._notReadMarks && this._notReadMarks.get(fp); if (held && Date.now() < held.retryAt) throw notReadError(held.code);   // inside its window: no read, whoever asks
+    const K = this._kept.get(fp), sig = K && sigOf(K.st), c = this._lineCache.get(key), m = this._meta && this._meta.get(key);
+    if (K && (!K.st || (c && c.sig === sig && m && m.sig === sig))) return { st: K.st, whole: null, parts: [], inv };
+    let out = this._keptReads.get(fp);
+    if (!out) { out = { since: [], p: null }; this._keptReads.set(fp, out); out.p = this._keptBytes(key, fp, out).finally(() => { if (this._keptReads.get(fp) === out) this._keptReads.delete(fp); }); }
+    return { ...(await out.p), parts: [], inv };
+  }
+  /** THE ONE READ of a kept file, off the loop: its bytes, and behind them the lines the queue owes it that they do not hold (queued before
+   *  the read, or while it was out: a line that landed meanwhile stands in the bytes or it does not, told by the line itself). */
+  async _keptBytes(key, fp, out) {
+    for (;;) {
+      const epoch = this._keptEpoch, before = this._store.owedLines(key); out.since = [];
+      let buf = null; try { buf = await answered(fs.promises.readFile(fp), this.viewReadMs || VIEW_READ_MS); } catch (e) { if (!(e && e.code === 'ENOENT')) throw e; }
+      if (epoch !== this._keptEpoch) continue;   // dropped under the read (a rewrite, a line given up): read again
+      if (this._notReadMarks) this._notReadMarks.delete(fp);
+      const owed = [...before, ...out.since], had = new Set();
+      if (owed.length && buf) { let at = buf.length; for (let n = owed.length + 2; n > 0 && at > 0; n--) at = buf.lastIndexOf(10, at - 1); for (const l of buf.toString('utf-8', Math.max(0, at)).split('\n')) had.add(l); }
+      const missing = owed.filter((l) => !had.has(l.replace(/\n$/, ''))).join('');
+      const whole = buf || missing ? Buffer.concat([buf || Buffer.alloc(0), Buffer.from((missing && buf && buf.length && buf[buf.length - 1] !== 10 ? '\n' : '') + missing)]) : null;
+      if (!this._kept.has(fp)) this._kept.set(fp, { st: whole ? this._keptStat(whole.length) : null });
+      const K = this._kept.get(fp);
+      return { st: K.st, whole };
+    }
+  }
   withView(view, fn) { const was = this._view; this._view = view || null; try { return fn(); } finally { this._view = was; } }
   /** The identity's anchor file's signature now (one stat). */
-  _sigNow(key) { let st = null; try { st = this._stat(this._file(key)); } catch { } return sigOf(st); }
+  _sigNow(key) { let st = null; try { st = this._stat(this._file(key), key); } catch (e) { if (this._keeps(this._file(key)) && e && e.notRead) return 'unread'; } return sigOf(st); }   // B-f8f8: «not read yet» is never «no such file» (the pools' basis passes over an identity with none)
+  /** An identity without its meta: are its lines on their way (never read, or read and not taken in yet)? Which accounts it has is not known until then */
+  _metaOwed(key) { return this._keeps(this._file(key)) && this._sigNow(key) !== 'absent'; }
   /** The rates of `key` landed: its version moves — an estimate memoized on an older version (or on none) is never served again. */
   _ratesLanded(key) { if (!this._ratesVer) this._ratesVer = new Map(); this._ratesVer.set(key, (this._ratesVer.get(key) || 0) + 1); this.basisGen = (this.basisGen || 0) + 1; } // basisGen (lane account-reset-door K1): the pools' basis is decided again at its next read
   _ratesVerOf(key) { return (this._ratesVer && this._ratesVer.get(key)) || 0; }
@@ -1174,7 +1302,7 @@ class UsageEstimator {
   /** Let go (round 2, small 4 — a dropped estimator's fold went on and wrote rates.json after its successor): every fold in
    *  flight ends, the queue empties, nothing more is folded or persisted by this estimator (the slot backfill closes its own).
    *  One NOT closed keeps folding until its queue drains, and its copy's text is what the store writer writes last. */
-  close() { this._closed = true; if (this._folds) for (const f of [...this._folds.values()]) this._foldEnd(f, false); if (this._relearnQueue) this._relearnQueue.length = 0; }
+  close() { this._closed = true; if (this._store && this._store.keeper === this._keeper) this._store.keeper = null; if (this._folds) for (const f of [...this._folds.values()]) this._foldEnd(f, false); if (this._relearnQueue) this._relearnQueue.length = 0; }
   /** ONE scheduler: a turn spends what the asks left of its budget on the queue's oldest folds, then resets it for the next. */
   _armTurn() {
     if (this._turnArmed) return; this._turnArmed = true;
@@ -1212,13 +1340,14 @@ class UsageEstimator {
         if (e) { for (const [k, x] of v.files) if (!files.has(k)) files.set(k, x); if (e.whole) bytes += e.whole.length; continue; }
       }
       const inv = this._invOf(f.key); let st = null;
+      if (this._keeps(fp)) { const K = this._kept.get(fp); if (K) files.set(fp, { st: K.st, whole: null, parts: [], inv }); continue; }   // B-f8f8: what is kept of it says whether it moved; none kept: it waits for a turn that reads it
       try { st = await fsp.stat(fp); } catch (err) { if (!(err && err.code === 'ENOENT')) { failed.add(fp); this.viewFailed = (this.viewFailed || 0) + 1; continue; } st = null; }   // r11678 E1: absent only on «no such file»; another failure: no view of that file, its fold waits (opened or not)
       files.set(fp, { st, whole: null, parts: [], inv });
     }
     if (!this._seeded || !this._ratesAll) {
       const rf = path.join(this.dir, 'rates.json');
       const rm = this._notReadMarks && this._notReadMarks.get(rf); if (rm && Date.now() < rm.retryAt && !files.has(rf)) { failed.add(rf); codes.set(rf, rm.code); }   // B-6604: inside its not-read window, not read
-      if (!files.has(rf) && !failed.has(rf)) { let rst = null, whole = null, bad = false; try { rst = await fsp.stat(rf); whole = await fsp.readFile(rf); } catch (err) { rst = null; whole = null; bad = !(err && err.code === 'ENOENT'); if (bad) codes.set(rf, String((err && err.code) || 'error')); } if (bad) failed.add(rf); else files.set(rf, { st: rst, whole, parts: [] }); }   // B-6604
+      if (!files.has(rf) && !failed.has(rf)) { let rst = null, whole = null, bad = false; const ms = this.viewReadMs || VIEW_READ_MS; try { rst = await answered(fsp.stat(rf), ms); whole = await answered(fsp.readFile(rf), ms); } catch (err) { rst = null; whole = null; bad = !(err && err.code === 'ENOENT'); if (bad) codes.set(rf, String((err && err.code) || 'error')); } if (bad) failed.add(rf); else files.set(rf, { st: rst, whole, parts: [] }); }   // B-6604
     }
     return { key: 'relearn-turn', turn: true, files, failed, codes };
   }
@@ -1286,7 +1415,8 @@ class UsageEstimator {
     const uh = typeof this._usageHistory === 'function' ? this._usageHistory() : this._usageHistory;
     let ep = null; try { ep = costMemoEpoch(uh); } catch { ep = null; }
     if (ep == null || ep === this._primedEpoch || (this._priming && !this._priming.done && this._priming.epoch === ep)) return;
-    let files = []; try { files = fs.readdirSync(this.dir).filter((f) => /^anchors-.*\.ndjson$/.test(f)); } catch { }
+    const keeps = !!this._store;   // B-f8f8: kept files — the folder's identities and each one's lines are read off the loop (its own store's list, a view a step), never on the small road
+    let files = keeps ? null : []; if (!keeps) { try { files = fs.readdirSync(this.dir).filter((f) => /^anchors-.*\.ndjson$/.test(f)); } catch { } }
     const pr = { epoch: ep, done: false, at: Date.now() };
     this._priming = pr;
     // a landing marks the epoch learned; so does a THROW (failed — master's road for this epoch, as A5); a stall or a moved epoch
@@ -1297,7 +1427,9 @@ class UsageEstimator {
     const groupOf = (f) => { // one identity: its anchor file's pairs (a step's work — B3: never all files on the first ask)
       let key = null;
       try { const data = fs.readFileSync(path.join(this.dir, f), 'utf-8'); const nl = data.lastIndexOf('\n', data.length - 2); key = JSON.parse(data.slice(nl + 1)).identityKey || null; } catch { key = null; }
-      if (!key || this._file(key) !== path.join(this.dir, f)) return null;
+      return !key || this._file(key) !== path.join(this.dir, f) ? null : groupFor(key);
+    };
+    const groupFor = (key) => {
       const lines = this.lines(key), at = new Set(lines.map((l) => l.fetchedAt)), intervals = [];
       for (const l of lines) if (l && l.prevFetchedAt && l.costSince && at.has(l.prevFetchedAt) && l.fetchedAt > l.prevFetchedAt) intervals.push([l.prevFetchedAt, l.fetchedAt]);
       return intervals.length ? { ids: this.accountIdsFor(key), intervals } : null;
@@ -1306,7 +1438,7 @@ class UsageEstimator {
       let p; try { p = primeCostsStepped(uh, groups, opts); } catch { p = null; }
       if (p && typeof p.then === 'function') p.then((r) => { land(r); release(); }, () => { land(null); release(); }); else { land(p); release(); } // r4: land first, release after (no gap between the hold and the verdict)
     };
-    let small = true; try { small = !(uh && typeof uh._evCountUpTo === 'function') || uh._evCountUpTo(Infinity) <= (opts.syncMaxRows ?? 50000); } catch { small = true; }
+    let small = !keeps; if (small) try { small = !(uh && typeof uh._evCountUpTo === 'function') || uh._evCountUpTo(Infinity) <= (opts.syncMaxRows ?? 50000); } catch { small = true; }
     // a throw in a file step (an anchor file not read — B-6604 — or the epoch's own read) ENDS this priming: master's road for this
     // epoch, said once an epoch, naming the step (A5 / B r3) — the small path's and the stepped path's one answer (r11852 F2: the small
     // path left its prime pending for good, every later ask of the epoch returning early, nothing said)
@@ -1335,7 +1467,7 @@ class UsageEstimator {
       if (pr.done) return;
       if (fsteps === fseen) { try { sayP(`[usage] the first cost sweep made no step for ${winMs} ms — it is dropped; the next ask starts a new one (stepped)`); } catch { } try { global.__vsEvent?.('usage-prime-dropped', 'the anchor files'); } catch { } land({ abandoned: true, stalled: true }); release(); return; } // r4: land first, release after
       fseen = fsteps;
-      if (!fslow) { fslow = true; try { sayP(`[usage] the first cost sweep is slow (reading the anchor files: ${fsteps} of ${files.length} in ${winMs} ms — the loop is busy) — estimates wait for it; it goes on`); } catch { } }
+      if (!fslow) { fslow = true; try { sayP(`[usage] the first cost sweep is slow (reading the anchor files: ${fsteps} of ${files ? files.length : '?'} in ${winMs} ms — the loop is busy) — estimates wait for it; it goes on`); } catch { } }
       bound = setTimeout(watch, winMs); if (bound && typeof bound.unref === 'function') bound.unref();
     };
     bound = setTimeout(watch, winMs);
@@ -1347,13 +1479,16 @@ class UsageEstimator {
       fsteps++;
       try {
         if (costMemoEpoch(uh) !== ep) { clearTimeout(bound); land({ abandoned: true, moved: true }); release(); return; } // B r3: the memo's epoch moved during the file steps — this priming ends; the next ask primes the new epoch (a throw: the guard below)
+        if (keeps && !files) { this._store.identities().then((ids) => { files = ids; next(step); }).catch(thrown); return; }
+        if (keeps && k < files.length) { const key = files[k++]; this.viewFor(key).then((view) => { const g = this.withView(view, () => groupFor(key)); if (g) groups.push(g); next(step); }).catch(thrown); return; }
         if (k < files.length) { const g = groupOf(files[k++]); if (g) groups.push(g); next(step); return; }
         clearTimeout(bound);
         finish(groups, release);
-      } catch (e) { // A5 / B r3: a throw in a file step (an anchor file, the epoch's own read) ends this priming — master's road, said once an epoch, naming the step
-        clearTimeout(bound);
-        stopped(e, k > 0 ? `reading anchor file ${k} of ${files.length}` : "the memo epoch's read"); release();
-      }
+      } catch (e) { thrown(e); }
+    };
+    const thrown = (e) => { // A5 / B r3: a throw in a file step (an anchor file, the epoch's own read) ends this priming — master's road, said once an epoch, naming the step
+      clearTimeout(bound);
+      stopped(e, k > 0 ? `reading anchor file ${k} of ${files.length}` : "the memo epoch's read"); release();
     };
     try { next(step); } catch { clearTimeout(bound); land(null); release(); }
   }
@@ -1457,7 +1592,7 @@ class UsageEstimator {
   settleRates() { this.flushRates(); }
   /** AFTER the boot's migrations: the copy read before them is dropped (the next persist re-reads what they left), the rates
    *  learned from the anchors before them re-learned at the next ask */
-  reloadRates() { this._seeded = false; this._ratesAll = null; this._rateCache.clear(); this._lineCache.clear(); this._estMemo.clear(); }
+  reloadRates() { this._seeded = false; this._ratesAll = null; this._rateCache.clear(); this._lineCache.clear(); this._estMemo.clear(); if (this._store) this._keptDrop(null); }
   _costFn(accountIds) {
     const { costBetweenMulti } = require('./usage-anchors.js');
     const uh = typeof this._usageHistory === 'function' ? this._usageHistory() : this._usageHistory;
@@ -1488,6 +1623,7 @@ class UsageEstimator {
       const ident = this.resolveIdentity(accountId);
       if (!ident?.identityKey) return {};
       const rates = this.ratesFor(ident.identityKey);
+      if (rates && !this._metaOf(ident.identityKey) && this._metaOwed(ident.identityKey)) return {};   // B-f8f8: as estimateFor — no claim from part of its accounts
       const accountIds = this.accountIdsFor(ident.identityKey, [accountId || '__global__']);
       return burnRates({ rates, costFn: this._costFn(accountIds), nowMs, windowMs });
     } catch { return {}; }
@@ -1526,6 +1662,7 @@ class UsageEstimator {
         // file is never read for one; then the last record from the meta (no whole read of a file the cache refused)
         rates0 = this.ratesFor(ident.identityKey);
         const meta = rates0 ? this._metaOf(ident.identityKey) : null;
+        if (rates0 && !meta && this._metaOwed(ident.identityKey)) return null;   // B-f8f8: its past readings are on their way — an estimate now would count the cost of the accounts it can name alone; the raw reading decides, nothing is memoized
         if (meta && meta.last) anchor = meta.last;
         if (rawCache?.fetchedAt && (!anchor || rawCache.fetchedAt > anchor.fetchedAt)) {
           anchor = {

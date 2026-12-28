@@ -9,7 +9,7 @@
 //     and the program's own source with its packages (a module loaded once). THE CHECKOUT'S OWN data/ IS ONE, and so is the machine's temp folder: a hub's data folder stands
 //     there in life, and a module that names it from its own place in the tree asks that disk (placeOf).
 //   · THE WORLD IS A HUB THAT HAS RUN: two months of its usage ledger, the readings kept of each member and what was learned of them, a few
-//     transcripts it has counted, each with its cursor (madeHistory below). EVERY hub's ledger is in memory and each member was judged once before
+//     transcripts it has counted, each with its cursor (madeHistory below). EVERY hub's ledger is in memory and each member was judged before
 //     its first step, whatever its accounts are; one whose ledger still loads is thrown. `grow` = the newest month, each member's readings and one transcript, longer since the last look.
 //   · THE HUB'S TIMERS ARE HELD while a world lives: a timer of TIMER_HELD_MS or more is noted by its length and who armed it, and fires
 //     when a step says so — so what a step costs does not depend on how loaded the machine is. WHAT A STEP ARMS IS ITS OWN COST, LATER:
@@ -306,8 +306,11 @@ function madeHistory({ dataDir, backend, members, addresses, pool, used, words }
   fs.writeFileSync(path.join(anch, 'rates.json'), JSON.stringify(rates));
   return { month, keys, files, shard: shard(month), name, now, used, talks };
 }
-/** the newest month of the ledger, each member's readings and one transcript, one line longer than the hub last saw them (by a hand that is not its own) */
-export function grow(w) { unseen(() => { const { shard, files, keys, name, now, used, talks } = w.past; fs.appendFileSync(talks[0].file, answerLine(talks[0].id, now - 1000)); w.members.forEach((id, i) => { fs.appendFileSync(shard, ledgerLine(w.backend, id, w.P, name(i), now - 1000)); fs.appendFileSync(files[i], anchorLine(id, keys[i], used[i], now, 0, now - 18e5)); }); }); }
+/** the newest month of the ledger, each member's readings and one transcript, one line longer than the hub last saw them (by a hand that is not its own: the readings by
+ *  a repair of this hub's, which says so at its write — B-f8f8: a line nobody tells the hub of is no line of its past readings) */
+export function grow(w) { unseen(() => { const { shard, files, keys, name, now, used, talks } = w.past; fs.appendFileSync(talks[0].file, answerLine(talks[0].id, now - 1000)); w.members.forEach((id, i) => { fs.appendFileSync(shard, ledgerLine(w.backend, id, w.P, name(i), now - 1000)); fs.appendFileSync(files[i], anchorLine(id, keys[i], used[i], now, 0, now - 18e5)); }); }); const { noteAnchorsRewritten } = require(path.join(REPO, 'src/usage-anchors.js')); w.past.files.forEach((f) => noteAnchorsRewritten(path.dirname(f), f)); }
+/** THE KEPT READINGS TAKEN AWAY (a red control's half): this hub's estimator asks the files on the loop, as it did before the hub kept their lines */
+export const unkept = (w) => { w.E.app.locals.usageEstimator._store = null; };
 
 /** why no hub is made in this checkout, or null: the search for a transcript reads its data/remote-jsonl. One that is empty changes no number (a suite of this
  *  tree may have left it); one that holds something does, and is named */
@@ -449,11 +452,11 @@ export async function makeHub({ backend = 'claude', pooled = true, hot = true, u
   const links = evaluator({ require: (p) => { const M = require(path.join(REPO, p)); return M.doorOver ? { ...M, doorOver: () => ({ readlink: (at) => fs.promises.readlink(at), names: (at) => fs.promises.readdir(at), ends: () => 0 }) } : M; }, accounts: am, activeSessions: E.activeSessions, app: E.app })(wiring('named', 'poolLinksBeat'));
   const w = { root, dataDir, am, eng, so, E, P, members, missing, words, backend, pooled, past, ev, feedDevice, links, sessions: E.activeSessions, waits: new Set() };
   // a hub that has run for a while: its folder replies in, its walk made and its ledger in memory (server.js: eight seconds after a start, whatever its accounts
-  // are), each member judged once — so what was learned of it is read —, one pass of its pools made, every module loaded
+  // are), each member judged twice — its past readings are read off the loop at the first ask (B-f8f8), and what they teach is learned at the next —, one pass of its pools made, every module loaded
   await keeps(w);
   quietly(() => E.usageHistory.scan()); await settle(w); quietly(() => E.usageHistory.warmStepped()); await settle(w);
   if (E.usageHistory.ledgerLoading()) throw new Error('the usage ledger of this hub still loads: what its first step asks would be a hub\'s first seconds');
-  for (const id of members) quietly(() => eng.quotaVerdictFor(id, { model: modelOf(backend) })); await settle(w);
+  for (let i = 0; i < 2; i++) { for (const id of members) quietly(() => eng.quotaVerdictFor(id, { model: modelOf(backend) })); await settle(w); }
   if (P) { await quiet(async () => { await eng.maybePoolAutoSwitchForPool(P, { force: true }); }); await settle(w); }
   const groups = quietly(() => [...eng.usageIdentityGroupsCached().keys()]).sort(), kept = [...past.keys].sort();
   if (groups.join() !== kept.join()) throw new Error(`the readings kept in this world are not those of the hub's own accounts: ${kept.length} kept, ${groups.length} asked for (${groups.filter((k) => !kept.includes(k)).map((k) => k.split(':')[0]).join(', ')})`);

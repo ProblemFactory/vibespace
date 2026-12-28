@@ -22,10 +22,12 @@ const ENGINE = engineOf(engText, 'facts');
 
 /** every call of the runtime that asks a disk on the loop while `fn` runs */
 const ASKS = ['readFileSync', 'readlinkSync', 'statSync', 'lstatSync', 'openSync', 'readdirSync', 'existsSync', 'realpathSync', 'accessSync', 'readSync', 'fstatSync'];
+/** the product's own lines behind an ask of the disk */
+const behind = () => String(new Error().stack).split('\n').filter((l) => /\/src\/|\.cjs:\d/.test(l) && !/run-reads|safe-fs/.test(l)).slice(0, 7).map((l) => l.trim().replace(/\(.*\/src\//, '(src/').replace(/\(\/.*\/(?=[^/]+\.cjs:)/, '(a copy of ')).join(' < ');   // the engine of these worlds is a copy
 function onTheLoop(fn) {
-  const was = {}, asked = [];
-  for (const n of ASKS) { was[n] = fs[n]; fs[n] = Object.assign(function (...a) { asked.push(`${n} ${path.basename(String(a[0]))}`); return was[n].apply(fs, a); }, was[n]); }
-  try { return { value: fn(), asked }; } finally { for (const n of ASKS) fs[n] = was[n]; }
+  const was = {}, asked = [], where = [];   // `where`: the product's line behind each ask, for a leg that is red
+  for (const n of ASKS) { was[n] = fs[n]; fs[n] = Object.assign(function (...a) { asked.push(`${n} ${path.basename(String(a[0]))}`); where.push(behind()); return was[n].apply(fs, a); }, was[n]); }
+  try { return { value: fn(), asked, where }; } finally { for (const n of ASKS) fs[n] = was[n]; }
 }
 let ahead = 0; const clock = Date.now;
 const later = (ms) => { ahead += ms; Date.now = () => clock() + ahead; }, now = () => { ahead = 0; Date.now = clock; };
@@ -92,4 +94,4 @@ async function talks(n, { G = GUARD, E = ENGINE, backend = 'claude', own = false
     again: () => anew(a, H, backend === 'codex' ? a.id.A : a.id.B) };
 }
 
-export { word, anew, talks, joins, KP, MU, CONTINUE_KEPT, guardWith, engineOf, ENGINE, ASKS, onTheLoop, later, sec, reading, NEVER, OLD, JUST, REFUSED, awake, ask, keeps, handed, heard, paidOn, restarts, RR, engText, AR_REL, now };
+export { word, anew, talks, joins, KP, MU, CONTINUE_KEPT, guardWith, engineOf, ENGINE, ASKS, behind, onTheLoop, later, sec, reading, NEVER, OLD, JUST, REFUSED, awake, ask, keeps, handed, heard, paidOn, restarts, RR, engText, AR_REL, now };

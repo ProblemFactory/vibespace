@@ -546,7 +546,7 @@ app.post('/api/accounts/pool', (req, res) => {
   catch (e) { failAcct(res, e); }
 });
 const isAgentBearer = (req) => /^Bearer\s+(vsst_|jbt_)/i.test(String((req.headers && req.headers.authorization) || '')); // the pool's placement is the owner's to set — an agent's session/job token is refused
-app.patch('/api/accounts/pool/:id', (req, res) => {
+app.patch('/api/accounts/pool/:id', async (req, res) => {
   try {
     const id = req.params.id;
     if (isAgentBearer(req)) return res.status(403).json({ error: 'human-triggered only', code: 'agent_forbidden' });
@@ -605,6 +605,8 @@ app.patch('/api/accounts/pool/:id', (req, res) => {
     // …and so does the pool's own «When no account with quota left can take the work» (r5525): the pass, forced, and with it the device's sealed list
     // …and the keys, their switch and the bound move: each of them came with the order while a save sent it always (B-6f71), and asked the pass so
     if (['priority', 'billedLastResort', 'crossProvider', 'fallbackProviders', 'boundMove'].some((k) => req.body?.[k] !== undefined) && typeof engine.maybePoolAutoSwitchForPool === 'function') { try { engine.maybePoolAutoSwitchForPool(id, { force: true }); } catch { } }
+    // row B-f8f8 (主开发 r18220 (7)): the links it moved are on their way to the disk: the answer says what has landed, 5 s at most (none on its way: in this step)
+    const lands = typeof engine.editLands === 'function' ? engine.editLands(id, evicted) : null; if (lands) await lands;
     const after = accounts.poolCurrent(id);
     const affected = [];
     // WHO THIS ANSWER HANDS TO THE CLIENT FOR A RESTART (verify r1, money): the FOLLOWERS of the
@@ -880,7 +882,7 @@ app.post('/api/accounts/pool-terminal/move', (req, res) => {
     res.json(r);
   } catch (e) { res.status(500).json({ ok: false, code: 'failed', error: e.message }); }
 });
-app.post('/api/accounts/:poolId/pin', (req, res) => {
+app.post('/api/accounts/:poolId/pin', async (req, res) => {
   try {
     if (isAgentBearer(req)) return res.status(403).json({ error: 'human-triggered only', code: 'agent_forbidden' });
     if (typeof engine.setConversationPin !== 'function') return res.status(503).json({ error: 'pool engine unavailable', code: 'no_engine' });
@@ -894,7 +896,7 @@ app.post('/api/accounts/:poolId/pin', (req, res) => {
     if (s._accountId !== poolId) return res.status(400).json({ error: 'this conversation does not bill this pool', code: 'not_on_pool' });
     const memberId = req.body?.memberId == null || req.body.memberId === '' ? null : String(req.body.memberId);
     const press = require('../write-origin.js').pressOf(req), handed = { poolId: null, affected: [] }, toPage = (m) => { try { const x = JSON.parse(m); handed.poolId = handed.poolId || x.poolId || null; handed.affected.push(...(x.affected || [])); } catch { } };   // B-ca30 (r13566 (6), (8)): this door keeps what it admits — a program's pin gets no press (pressOf answers null for any bearer) and stays counted; a person's cross pin hands its restart to THIS page
-    const r = engine.setConversationPin(sid, memberId, { by: 'user', pressed: press, toPage });
+    const r = engine.setConversationPin(sid, memberId, { by: 'user', pressed: press, toPage }); if (r && r.landing) await engine.whenMoved(r);   // row B-f8f8: «placed» at the landing of its link, 5 s at most
     if (!r || !r.ok) return res.status((r && r.status) || 400).json({ error: (r && r.error) || 'refused', code: (r && r.code) || 'refused' });
     try { broadcastActiveSessions(); } catch { }
     res.json({ success: true, pinned: r.pinned, placed: r.placed, reason: r.reason, code: r.code || null, current: r.current || null, restart: handed.affected.length ? handed : null });   // restart: the cross pin's restart handed to THIS page (it runs it)
@@ -1366,7 +1368,7 @@ app.post('/api/accounts/home-subscription/:id/usage', async (req, res) => {
  * pinConversation) — the pin route's own two calls: the ONE writer (engine.setConversationPin), then the session list's broadcast.
  * `guard(memberId)` is the verb's money law (src/automation-keys.js pinMoneyVerdict): asked only for a member of a LOCAL conversation's own
  * pool, so every other target or member gets the writer's own refusal by its name; a guard that refuses ⇒ its refusal, nothing written.
- * → (sid, memberId|null, {by, guard}) => the writer's answer.
+ * → (sid, memberId|null, {by, guard}) => the writer's answer; a promise of it where the conversation's link is on its way (5 s at most).
  */
 function pinRoad({ engine, activeSessions, accounts, broadcastActiveSessions = () => { } }) {
   return (sid, memberId, { by, guard = null } = {}) => {
@@ -1380,8 +1382,8 @@ function pinRoad({ engine, activeSessions, accounts, broadcastActiveSessions = (
       if (members.includes(memberId)) { const g = guard(memberId); if (!g || !g.ok) return g || { ok: false, code: 'paid_member', why: 'the money law refused it' }; }
     }
     const r = engine.setConversationPin(sid, memberId, { by });
-    if (r && r.ok) { try { broadcastActiveSessions(); } catch { } }
-    return r;
+    const told = () => { if (r && r.ok) { try { broadcastActiveSessions(); } catch { } } return r; };
+    return r && r.landing && typeof engine.whenMoved === 'function' ? engine.whenMoved(r).then(told) : told();
   };
 }
 module.exports = { create, answerAfterLanding, failAcct, notDurable, pinRoad };

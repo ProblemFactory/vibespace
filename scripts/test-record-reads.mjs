@@ -6,7 +6,7 @@
 // typed, a start and the pools' own rounds ask is test-look-reads; that every kind of record and every name of the engine a parser calls has
 // a row is test-reads-askers (quick). The world: scripts/lib/record-reads-world.mjs; the judge: record-reads-rows.mjs.
 //   ① every row · ② the judge, the watch and the world: RED CONTROLS (a read put into a road, a second one of the same file, a write, a
-//   program run on the loop; a month's size of the usage ledger asked on the loop again; beside the tail of a member's kept readings; in what a step leaves
+//   program run on the loop; a month's size of the usage ledger asked on the loop again; where a member's past readings are asked; in what a step leaves
 //   running, behind a timer it arms, in the checkout's own data folder; a name of the wiring the world has not; two timers of one name; a
 //   door, a step that throws, a row the table has not, a number that fell).
 import { anchored, scratchDir } from './scratch.mjs';
@@ -15,7 +15,7 @@ import os from 'node:os';
 import path from 'node:path';
 import cp from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { REPO, FAR, WATCHED, makeHub, converse, measure, endHub, quietly, quiet, grow, beside, standing, comes, foundIn } from './lib/record-reads-world.mjs';
+import { REPO, FAR, WATCHED, makeHub, converse, measure, endHub, quietly, quiet, grow, unkept, beside, standing, comes, foundIn } from './lib/record-reads-world.mjs';
 import { runRows, differs, rowOf, tableOf, hearAll, say, feed } from './lib/record-reads-rows.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 
@@ -208,12 +208,13 @@ console.log('\n② THE JUDGE, THE WATCH AND THE WORLD: RED CONTROLS');
 {
   let F = null;
   let plant = null;   // done once, where every record's road asks the conversation for its message store
-  /** one record on a hub of its own: `p` planted in its road · `on` a read beside each call of that place · `grows` the files longer than the hub last saw them · `ledger` a cut copy's class for its usage ledger */
-  const row = async (p, { line = (c) => C.answer(c), on = null, grows = false, ledger = null } = {}) => {
+  /** one record on a hub of its own: `p` planted in its road · `on` a read beside each call of that place · `grows` the files longer than the hub last saw them · `ledger` a cut copy's class for its usage ledger · `asks` its kept readings taken away */
+  const row = async (p, { line = (c) => C.answer(c), on = null, grows = false, ledger = null, asks = false } = {}) => {
     const w = await makeHub({ backend: 'claude' }); if (ledger) Object.setPrototypeOf(w.E.usageHistory, ledger.prototype); F = path.join(w.dataDir, 'planted.json'); fs.writeFileSync(F, '{}');
     const c = await converse(w), store = c.s._normalizer; quietly(() => c.attach());
     Object.defineProperty(c.s, '_normalizer', { configurable: true, enumerable: true, get() { if (plant) { const f = plant; plant = null; f(); } return store; } });
     for (const l of midTurn(c)) quietly(() => say(c, l));
+    if (asks) unkept(w);
     if (grows) grow(w);
     const l = line(c); plant = p; const ride = on ? beside(on, () => fs.readFileSync(F)) : null;
     const m = await measure(w, c.s, () => say(c, l)); const took = plant === null && (!ride || ride.times > 0); plant = null; beside(null); endHub(w); return { m, took };
@@ -240,13 +241,15 @@ console.log('\n② THE JUDGE, THE WATCH AND THE WORLD: RED CONTROLS');
   red(/reads data\/planted\.json ×1 in the timers it armed/, late, 'a read behind a timer of two seconds the record arms');
   red(/a timer it had not: a timer of 2 s, /, late, '…and the timer itself, by its length and who armed it');
   red(/a timer behind its timers it had not: a timer of 5 s, /, await words(() => setTimeout(() => setTimeout(() => { }, 5000), 2000)), 'a timer that one arms in its turn');
-  // the files a hub that has run has: the usage ledger's months are looked at off the loop (row B-9a2a), and one asked for its size on it again is said by its file; a read beside the tail of a member's kept readings
+  // the files a hub that has run has: the usage ledger's months are looked at off the loop (row B-9a2a), and one asked for its size on it again is said by its file; a read where a member's past readings are asked
   const LOOK = '      was = this._lanes.standing(); caps = this._commitCaps;', onLoop = mutantCopies('record-reads', REPO).load('src/usage-history.js', anchored(fs.readFileSync(path.join(REPO, 'src/usage-history.js'), 'utf8'), LOOK, `      for (const fn of c.consumed.keys()) fs.statSync(path.join(this.dir, fn));\n${LOOK}`, 'months-on-the-loop'), 'months-on-the-loop').UsageHistory;
   const months = await words(null, { ledger: onLoop }); red(/reads data\/usage-history\/events-<this month>\.ndjson ×1/, months, 'the size of the usage ledger\'s newest month asked on the loop again, at an answer: said by its file'); red(/reads data\/usage-history\/events-<a month before>\.ndjson ×1/, months, '…and so is the month before');
-  const result = { line: (c) => C.result(c), grows: true }, before = rowOf((await row(null, result)).m);
-  red(/reads data\/planted\.json ×[1-9]/, await words(null, { ...result, on: (name, place) => name === 'readSync' && /^data\/usage-anchors\/anchors-/.test(place) }, before), 'a read put where the tail of a member\'s kept readings is read, at a result');
+  // B-f8f8: a member's past readings are kept by the hub, which writes them: no record asks their files. With what is kept taken away each is asked again, and a read beside that one is counted
+  const result = { line: (c) => C.result(c), grows: true, asks: true }, before = rowOf((await row(null, result)).m), anchorsOf = (r) => JSON.stringify(r).split('data/usage-anchors/anchors-').length - 1;
+  { const now = anchorsOf(rowOf((await row(null, { ...result, asks: false })).m)); ok(now === 0 && anchorsOf(before) > 0, `no file of a member's past readings is asked at a result, their files rewritten since; RED: what is kept taken away, they are (${anchorsOf(before)} places)`, { now, before }); }
+  red(/reads data\/planted\.json ×[1-9]/, await words(null, { ...result, on: (name, place) => /^data\/usage-anchors\/anchors-/.test(place) }, before), 'a read put where a member\'s past readings are asked, at a result');
   // the world learns: each member's own readings gave a rate, by the hub's own fold and not by the file it stood up with — in every hub, one account or a pool, the
-  // engine's to decide or not: its ledger is in memory and each member was judged once before its first row (makeHub)
+  // engine's to decide or not: its ledger is in memory and each member was judged before its first row, once its past readings were home (makeHub)
   const taught = {}; for (const [k, hub] of new Map(GROUPS.map((g) => [`${g.hub.backend}, ${g.hub.pooled === false ? 'one account' : 'a pool'}`, g.hub]))) { const h = await makeHub(hub), all = JSON.parse(fs.readFileSync(path.join(h.dataDir, 'usage-anchors/rates.json'), 'utf8')); taught[k] = h.past.keys.map((k) => { const r = all[k] || {}, five = (r.buckets || {}).fiveHour || {}; return r.computedAt >= h.past.now && five.rate > 0 ? five.nPairs : 0; }); endHub(h); }
   ok(Object.keys(taught).length > 4 && Object.values(taught).every((x) => x.length === 3 && x.every((n) => n >= 5)), `the hub of every group (${Object.keys(taught).length} kinds) has learned what each member's five-hour window costs from the readings it kept: how many pairs of them taught it`, taught);
   // the world: a name it has not, two timers of one name

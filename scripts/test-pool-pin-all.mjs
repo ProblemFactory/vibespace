@@ -252,7 +252,7 @@ console.log('§9 ONE RULE FOR THE PLAN AND THE PRESS (r5294 MUST 2) — a cold p
     if (c.plan.now !== 2) { console.log('  ⊘ SKIP the cold road\'s restart — the placed road was not in force (the plan said ' + J(counts(c.plan)) + ')'); }
     else ok(c.r.restart === 2 && c.r.now === 0 && Object.keys(c.r.waits).length === 0, 'the witness (the plan said «2 now» on a cold pool): the writer answered «at restart» and the press counts them so — never «waits: not usable»', { plan: counts(c.plan), press: counts(c.r) });
   }
-  const OLDCOUNT = M.load(ENG_REL, anchored(anchored(SRC, ROAD, PLACED, 'road-now-cold'), "if (r.reason === 'applies-at-restart') out.restart++; else { const w = r.reason || 'pin-member-unknown'; out.waits[w] = (out.waits[w] || 0) + 1; }",
+  const OLDCOUNT = M.load(ENG_REL, anchored(anchored(SRC, ROAD, PLACED, 'road-now-cold'), "if (r.reason === 'applies-at-restart') out.restart++; else if (r.pending) out.moving++; else { const w = r.reason || 'pin-member-unknown'; out.waits[w] = (out.waits[w] || 0) + 1; }",
     "const w = r.reason || 'pin-member-unknown'; out.waits[w] = (out.waits[w] || 0) + 1;", 'old-cold-count'), 'old-cold-count');
   const oc = world(OLDCOUNT, { hot: false });
   if (oc) {

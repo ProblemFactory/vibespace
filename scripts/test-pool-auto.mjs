@@ -623,7 +623,7 @@ ck('auth: hostile/empty input is quiet', classifyAuthFailure({}) === false && cl
   ck('WIRING PIN: the authoritative idle record re-decides every pooled conversation\'s stop (noteTurnStopped is not gated on an owed move — LOW-2)',
     verdictOf(/function noteTurnStopped\(session\) \{\n\s*try \{\n\s*(?:if \(session\) noteTurnOver\(session\);[^\n]*\n\s*)?if \(!session \|\| !session\._accountId\) return;\n\s*maybePoolAutoSwitch\(session, \{ stop: true \}\);/.test(eng)));   // (+ the turn's end counted first: B-4b27)
   ck('WIRING PIN: a per-session re-point clears that conversation\'s two hold/defer throttle keys (a new deferral episode speaks — LOW-3)',
-    verdictOf(/accounts\.ensureSessionPoolLink\(poolId, sid, ds\.to, \{ why: 'per-session-switch' \}\);\n\s*_warmHoldLogAt\.delete\(poolId \+ ':' \+ sid\); _warmHoldLogAt\.delete\(poolId \+ ':' \+ sid \+ ':soft'\);/.test(eng)));
+    verdictOf(/moveLink\(poolId, sid, ds\.to, \{ why: [^\n]*'per-session-switch', failed, landed: \(\{ at \}\) => \{ if \(activeSessions\.get\(sid\) !== s2\) return; try \{\n\s*_warmHoldLogAt\.delete\(poolId \+ ':' \+ sid\); _warmHoldLogAt\.delete\(poolId \+ ':' \+ sid \+ ':soft'\);/.test(eng)));
   ck('WIRING PIN: all five journal lines (warm hold, soft defer, the paying member\'s soft defer — B-87fd (1), priority hold, pin hold) name the target by its row\'s id, never its name (B-ae8c, 主开发 r11972: the journal names no person; was by its NAME, verifier INFO-a)',
     (eng.match(/\$\{d\.wouldTo\}/g) || []).length === 5 && !/\$\{[^}]*wouldToName/.test(eng));
   const parse = strip('src/server/stdout/claude-stream-json.js');

@@ -31,8 +31,8 @@ const require = createRequire(import.meta.url);
 const { ok, report } = checker();
 const engText = read(ENG), accText = read('src/accounts.js');
 
-const pinDeaf = M.load(ENG, withExports(anchored(engText, "  if (d && d.reason === 'pin' && !d.to && payerUnknownNow(s)) d.to = memberId;", '', 'a pick of the account the record already names writes nothing')), 'pin-deaf');
-const coldDeaf = M.load(ENG, withExports(anchored(engText, '    out.placed = current === memberId && !payerUnknownNow(s);', '    out.placed = current === memberId;', 'a pick on a pool that moves nothing while it runs, answered by the record')), 'cold-deaf');
+const pinDeaf = M.load(ENG, withExports(anchored(engText, "  if (d && d.reason === 'pin' && !d.to && (payerUnknownNow(s) || moves)) d.to = memberId;", '', 'a pick of the account the record already names writes nothing')), 'pin-deaf');
+const coldDeaf = M.load(ENG, withExports(anchored(engText, '    out.placed = current === memberId && !moves && !payerUnknownNow(s);', '    out.placed = current === memberId && !moves;', 'a pick on a pool that moves nothing while it runs, answered by the record')), 'cold-deaf');
 const evictDeaf = M.load(ENG, withExports(anchored(engText, "    const astray = !linkId && told.why === 'nobody' && told.own === true;", '    const astray = false;', 'a sign-in failure leaves a link that names nobody')), 'evict-deaf');
 const unreadDeaf = M.load(ENG, withExports(anchored(engText, '    if (!linkId && !astray) { const pu', '    if (false) { const pu', 'a sign-in failure behind a link that was not read goes on')), 'unread-deaf');
 

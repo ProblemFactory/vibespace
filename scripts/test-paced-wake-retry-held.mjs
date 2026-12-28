@@ -373,7 +373,7 @@ await leg(149, async () => {
   // B-f276 1c FOLLOW (its round whfrsuwsp lens 3, 主开发 r1588 (1) — MONEY): a GROUP's wake parked while groups.json is held, the hold
   // lifted, is posted EXACTLY ONCE — never dropped, never twice (the real groups engine over its real store: the hold read off the file)
   const DSRC1 = fs.readFileSync(path.join(REPO, 'src/server/conversation-deliver.js'), 'utf8');
-  const liftRun = async (DL, tag, { GE = GE0 } = {}) => {   // GE: the restarted hub's groups engine (its round wy3zr6ym5's control)
+  const liftRun = async (DL, tag, { GE = GE0, toSecond = false } = {}) => {   // GE: the restarted hub's groups engine (its round wy3zr6ym5's control); toSecond: a copy that posts at every pass is walked to its second post alone (two hours of them were three of this suite's ten seconds, 主开发 r18423)
     const c = { now: T0, timers: [] };
     const R1 = rig(`held1c-glift-${tag}`, { shared: c, DELIVER: DL });
     const g = await R1.group('lift', A, [B]);
@@ -390,9 +390,10 @@ await leg(149, async () => {
     fs.rmSync(gj, { recursive: true, force: true }); fs.writeFileSync(gj, good);
     let read = false; R2.store.whenRead(['groups.json'], () => { read = true; });
     const end = Date.now() + 5000; while (!read && Date.now() < end) await sleep(5);   // the bound is a red line, never the wait
-    await R2.advanceTo(T0 + 80 * 60e3);
+    const walk = async (to) => { if (!toSecond) return R2.advanceTo(to); for (let t = c.now; R2.posts.length < 2 && t < to;) { t = Math.min(to, t + 60e3); await R2.advanceTo(t); } };
+    await walk(T0 + 80 * 60e3);
     const after = { read, posts: R2.posts.length, carried: R2.posts.filter((p) => /two/.test(p.text)).length, owed: R2.owed(B).length };
-    await R2.advanceTo(T0 + 200 * 60e3);
+    await walk(T0 + 200 * 60e3);
     const later = R2.posts.length;
     R2.close();
     return { parked, during, after, later };
@@ -410,7 +411,7 @@ await leg(149, async () => {
   // landing moved the member's report marker, so the next pass's render answers «carried» (no post). Two marks in series, so the copy
   // cuts both: the wake kept, its marker not moved at the landing — the next pass posts the BILLED wake again
   const GSRC1 = fs.readFileSync(path.join(REPO, 'src/server/groups-engine.js'), 'utf8');
-  const gkx = await liftRun(MHF.load('src/server/conversation-deliver.js', anchored(DSRC1, 'e.charged = null; e.retries = e.attempts.length; removeRetry(e); }', 'e.charged = null; e.retries = e.attempts.length; }', 'the posted wake kept in the park'), 'kept-in-park'), 'kept-cut', { GE: MHF.load('src/server/groups-engine.js', anchored(GSRC1, 'try { await markReported(gid, cid, rep.upTo, way.from); } finally', 'try { } finally', 'the landing moves no marker'), 'landing-no-marker') });
+  const gkx = await liftRun(MHF.load('src/server/conversation-deliver.js', anchored(DSRC1, 'e.charged = null; e.retries = e.attempts.length; removeRetry(e); }', 'e.charged = null; e.retries = e.attempts.length; }', 'the posted wake kept in the park'), 'kept-in-park'), 'kept-cut', { GE: MHF.load('src/server/groups-engine.js', anchored(GSRC1, 'try { await markReported(gid, cid, rep.upTo, way.from); } finally', 'try { } finally', 'the landing moves no marker'), 'landing-no-marker'), toSecond: true });
   ok(gkx.after.posts > 1 || gkx.later > 1, 'its round wy3zr6ym5 (r2285 (2)) CONTROL (THE POSTED WAKE KEPT after the lift, its report\'s marker not moved at the landing, in a copy): the next pass posts the BILLED wake again — red', JSON.stringify(gkx));
 });
 

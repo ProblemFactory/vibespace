@@ -161,6 +161,8 @@ console.log('B-2083 unit B — THE MEMBER ROW\'s ONE PRESS «Move every conversa
     const eng = Object.fromEntries([...ENG.slice(ENG.indexOf('const PIN_WAIT_WHY_KEYS = {'), ENG.indexOf('const pinWaitWhyKey')).matchAll(/'(pin-[a-z-]+)': i18nKey\('([^']+)'\)/g)].map((m) => [m[1], m[2]]));
     const mod = Object.fromEntries([...MOD.slice(MOD.indexOf('const pinWaitWhy = '), MOD.indexOf('const pinCountParts')).matchAll(/why === '(pin-[a-z-]+)' \? t\(i18nKey\('([^']+)'\)\)/g)].map((m) => [m[1], m[2]]));
     ok(Object.keys(eng).length === 6 && JSON.stringify(eng) === JSON.stringify(mod), 'the notice\'s plain whys (the engine) and the reply\'s (the page) are ONE table: the same six keys and words', { eng, mod });
+    { const said = M.pinAllWords({ ok: true, now: 1, moving: 2 }, tEn, { poolName: 'P', memberName: 'A' }).text, key = '{n} are still on their way there.', part = ENG.includes(`moving: i18nKey('${key}')`);
+      ok(/^3 conversation/.test(said) && said.includes('1 move there now. 2 are still on their way there.') && part && M.pinAllWords({ ok: true, moving: 2 }, tZh, { poolName: 'P', memberName: 'A' }).text.includes('2 个还在切换途中。'), 'the ones the press saw no landing of are counted among the pinned, with a sentence of their own (B-f8f8), the same in the notice and the reply', { said, part }); }
   }
   ok(M.pinAllWords({ ok: false, code: 'press_running', error: 'x' }, tEn).text === 'A press on this pool is still running — its answer comes when every conversation is done.'
     && M.pinClearWords({ ok: false, code: 'press_running', error: 'x' }, tZh).text === '这个池的一次操作仍在进行——所有对话处理完后会给出结果。', 'a second press while one runs: refused in the page\'s words (en, zh)');

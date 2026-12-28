@@ -107,8 +107,8 @@ function memberAnswerFor(session, { shown = false } = {}) {   // `shown`: a list
 // Attribution log: dedup'd per (sid,acct) so a resume under a DIFFERENT account
 // is captured with its timestamp (per-request-by-time attribution). Called from
 // writeSessionMeta whenever a session has both a claudeSessionId and account.
-const _lastAttrib = new Map();
-function recordUsageAttribution(meta, { sockName = null } = {}) {
+const _lastAttrib = new Map();   // a conversation's own id → its line in force: { key, ts }
+function recordUsageAttribution(meta, { sockName = null, at = null } = {}) {   // `at`: the instant of the rename a pool's move landed with (B-f8f8): from it on the program may read the new account
   const sid = meta && (meta.claudeSessionId || meta.backendSessionId);
   if (!sid) return;
   let acct = meta.accountId || null;
@@ -147,12 +147,13 @@ function recordUsageAttribution(meta, { sockName = null } = {}) {
     }
   } catch {}
   const attribKey = (acct || '') + '|' + (pool || '');
-  if (_lastAttrib.get(sid) === attribKey) return;
-  _lastAttrib.set(sid, attribKey);
+  const was = _lastAttrib.get(sid); if (was && was.key === attribKey) return;
+  const ts = at ? Math.max(at, was ? was.ts + 1 : 0) : Date.now();   // the log goes by time: a line written between a move's rename and its landing would stand for good over one dated before it
+  _lastAttrib.set(sid, { key: attribKey, ts });
   // Cap only — never delete-on-kill: kill→resume of the same sid (terminate/
   // resume, billing switch) would re-append a duplicate attribution line.
   if (_lastAttrib.size > 4096) _lastAttrib.delete(_lastAttrib.keys().next().value);
-  usageHistory.recordAttribution({ sid, acct, pool, ts: Date.now() });
+  usageHistory.recordAttribution({ sid, acct, pool, ts });
 }
 
 function create(deps) {

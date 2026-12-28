@@ -1973,7 +1973,9 @@ app.post('/api/accounts/:id/reset-claim', (req, res) => {
     if (body.test) body.refresh = false;   // 主开发 r8829 (7): NO USAGE READ FOLLOWS A MARK's PRESS, whatever its answer — a stale reading would end the mark before anything tried it
   }
   const notDurable = () => res.status(503).json({ ...body, code: 'not-durable', error: NOT_DURABLE_WORDS });
-  resetClaims.persisted().then((durable) => {
+  // row B-f8f8 (主开发 r18220 (7)): the conversation that tries it is on its way to the account: «continues on it now» is said once its link has landed, or, 5 s on, that it is being checked
+  const kept = resetClaims.persisted(), tried = typeof (body.test && body.test.then) === 'function' ? body.test.then((x) => { body.test = x || undefined; }, () => { delete body.test; }) : null;
+  (tried ? Promise.all([kept, tried]).then(([d]) => d) : kept).then((durable) => {
   console.log(`[reset-claim] ${keyJournal(key)}: a person says ${r.lanes.join(', ')} ${r.lanes.length === 1 ? 'was' : 'were'} reset on the vendor's site — reset, unconfirmed until ${r.lanes.length === 1 ? 'its' : 'their'} next reading${wall ? ` (and it stays unplaceable: ${unplaceableText(wall)})` : ''}`);
   if (durable === false) return notDurable();
   res.json(body);
@@ -1994,7 +1996,9 @@ app.post('/api/accounts/:id/reset-claim/try', (req, res) => {
   if (!left.length) return res.status(409).json({ ok: false, code: 'no-mark', error: 'this account carries no reset mark to try' });
   let test = null;
   try { test = typeof claimPressTest === 'function' ? claimPressTest(key, left, { pressed: press }) : null; } catch (e) { console.warn(`[reset-claim] the try again threw: ${((e && (e.code || e.name)) || 'error')}`); }
-  res.json({ ok: !!test, ...(test ? { test } : { code: 'no-try' }) });
+  const said = (x) => res.json({ ok: !!x, ...(x ? { test: x } : { code: 'no-try' }) });
+  if (test && typeof test.then === 'function') return test.then(said, () => said(null));   // (r18220 (7)) its link is on its way: 5 s at most
+  said(test);
 });
 app.post('/api/accounts/:id/reset-claim/undo', (req, res) => {
   if (pressBearer(req.headers)) return res.status(403).json({ error: 'human-triggered only', code: 'agent_forbidden' });

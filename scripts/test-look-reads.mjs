@@ -12,7 +12,7 @@ import './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { REPO, makeHub, converse, settle, quiet, quietly, measure, endHub, unseen, aPage, grow, beside, standing, comes, later as goesOn } from './lib/record-reads-world.mjs';
+import { REPO, makeHub, converse, settle, quiet, quietly, measure, endHub, unseen, aPage, grow, unkept, beside, standing, comes, later as goesOn } from './lib/record-reads-world.mjs';
 import { runRows, against, differs, rowOf, pictureOf, tableOf, hearAll } from './lib/record-reads-rows.mjs';
 const require = createRequire(import.meta.url);
 
@@ -173,10 +173,11 @@ console.log('\n② RED CONTROLS: A BEAT, A LISTENER, A BRIDGE THAT NEVER SPOKE')
   ok(/reads data\/planted\.json ×1 in its run/.test(planted), 'RED: a read behind a beat that stands is counted when the beat comes', planted);
   const reads = (c) => { c.next = later(c); }, wrote = rowOf(await step(write, reads)), heard = differs(await step(write, (c, F) => { reads(c); return UW.onWritten(() => { fs.readFileSync(F); }); }), wrote).join(' · ');
   ok(/reads data\/planted\.json ×1/.test(heard), 'RED: a read of one who listens to a written reading is counted at the write', heard);
-  // where a member's readings are read again, one line longer: a read put beside the opening of that file
-  const look = kept([STARTS[0]])[0], relearnt = async (on, of = look) => { let F0 = null, times = 0; const m = await step(of.step, async (c, F) => { F0 = F; for (const b of of.before(c)) { await quiet(async () => b()); await settle(c.w); } if (!on) return null; const r = beside(on, () => fs.readFileSync(F0)); return () => { times = r.times; beside(null); }; }); return { m, times }; };
+  // where a member's readings would be read again, one line longer, if the hub did not keep them (B-f8f8: what is kept taken away): a read put beside the opening of that file
+  const plainLook = kept([STARTS[0]])[0], look = { ...plainLook, before: (c) => [() => unkept(c.w), ...plainLook.before(c)] }, relearnt = async (on, of = look) => { let F0 = null, times = 0; const m = await step(of.step, async (c, F) => { F0 = F; for (const b of of.before(c)) { await quiet(async () => b()); await settle(c.w); } if (!on) return null; const r = beside(on, () => fs.readFileSync(F0)); return () => { times = r.times; beside(null); }; }); return { m, times }; };
   const learnt = await relearnt(null), put = await relearnt((name, place) => /^(?:open|read)Sync$/.test(name) && /^data\/usage-anchors\/anchors-/.test(place)), more = differs(put.m, rowOf(learnt.m)).join(' · ');
-  ok(put.times > 0 && /reads data\/planted\.json ×[1-9]/.test(more), 'RED: a read put where a member\'s kept readings are read again after the hub kept one more is counted', { times: put.times, more });
+  ok(put.times > 0 && /reads data\/planted\.json ×[1-9]/.test(more), 'RED: what the hub keeps of a member\'s past readings taken away, their file is opened again after it wrote one more, and a read put beside that is counted', { times: put.times, more });
+  { const none = await relearnt((name, place) => /^data\/usage-anchors\/anchors-/.test(place), plainLook); ok(none.times === 0, 'no look asks a file of past readings on the loop after the hub wrote one more: it keeps the line it queued', none.times); }
   // where the pass asks, once an hour, for each transcript the ledger has a cursor of: a read put beside it, once a transcript
   const plainHour = await relearnt(null, THE_HOUR), eachTalk = await relearnt((name, place) => name === 'statSync' && /^~\/\.(?:claude\/projects|codex\/sessions)\/.+\.jsonl$/.test(place), THE_HOUR), hour = differs(eachTalk.m, rowOf(plainHour.m)).join(' · ');
   ok(eachTalk.times > 5 && new RegExp(`reads data/planted\\.json ×${eachTalk.times} `).test(hour), `RED: a read put where the pass asks for each transcript counted (${eachTalk.times} here) is counted as often`, { times: eachTalk.times, hour });

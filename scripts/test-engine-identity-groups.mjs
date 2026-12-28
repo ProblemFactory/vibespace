@@ -537,4 +537,20 @@ for (const [mod, red] of [[null, false], ...(RByAccount.err ? [] : [[RByAccount,
     "10. the route hands the hub's memo (never a build on a request) and the roster's row draws the list's own field (never a comparison of the page's)");
   await W.close(); }
 
+// ── 12. THE GROUPS' OWN BUILD NEVER ASKS ITSELF (row B-f8f8, 主开发 r18220): the build asks the accounts' rows, a pool's row asks its
+// fallback's state, that asks the pool's basis, and the basis whose account each member is — these very groups. While a build is out
+// they answer as they stood last. RED: a build with no such word builds again inside itself (here cut at the eighth) ──
+for (const red of [false, true]) {
+  const O = org(), O2 = org(), RAgain = red ? redCopy('src/server/usage-pool-engine.js', engSrc, [['  if (_identGroupsMemo.building) return _identGroupsMemo.groups || new Map();\n', '']], 'a build that asks itself (RED)') : null;
+  const W = await world([{ as: { address: `build-a${red ? 'r' : ''}@example.invalid`, orgId: O }, cache: { ago: 60, u5: 0.1, orgId: O } }, { as: { address: `build-b${red ? 'r' : ''}@example.invalid`, orgId: O2 }, cache: { ago: 30, u5: 0.2, orgId: O2 } }], { copies: red && !RAgain.err ? { m: RAgain } : {} });
+  const e = red ? W.copy.m && W.copy.m.eng : W.eng, [A, B] = W.ids, P = W.am.createPool({ name: 'Build', members: [A, B] }).id;
+  if (e) await e.usageFolder.fresh();   // the folder's reply drops the groups: the next ask builds them
+  let depth = 0, deepest = 0, asks = 0;
+  W.am.setFallbackStatusLookup((id) => { asks++; depth++; deepest = Math.max(deepest, depth); try { if (depth < 8) e.poolReadCache(id)(A); } finally { depth--; } return []; });   // as the pool's row asks it (account-usage-routes hands the engine's)
+  const g = e ? e.usageIdentityGroupsCached() : null, inBuild = { asks, deepest };
+  W.am.setFallbackStatusLookup(null);
+  if (!red) ok(!!g && g.size === 2 && inBuild.asks > 0 && inBuild.deepest === 1 && !!e.poolReadCache(P)(B), '12. a pool\'s row asked inside the groups\' build is answered by the last groups: one build, both accounts in it, and the pool reads its members right after', JSON.stringify({ size: g && g.size, ...inBuild }));
+  else ok(!!e && inBuild.deepest === 8, 'RED: a build that asks itself goes down as far as it is let', JSON.stringify({ err: RAgain.err || null, ...inBuild }));
+  await W.close(); }
+
 report();

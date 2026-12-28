@@ -99,7 +99,10 @@ export const world = ({ engM = null, cross = null, aHealthy = false, bHealthy = 
   const settle = () => new Promise((r) => setTimeout(r, 25));
   // the members' sign-in DISPLAY LANDINGS settle first and after (B-87fd unit 4: a member's reading is read through its identity group,
   // judged from those landings — before them two rows can share one group and the other's walled reading can stand for A)
-  const pass = async (pool = poolIds[0]) => { await wam.displaySettled(); mute(() => { eng._poolAutoLast.clear(); eng._poolSwitchAt.clear(); eng.maybePoolAutoSwitchForPool(pool, { force: true }); }); await settle(); await wam.displaySettled(); };
+  // (row B-f8f8) the hub keeps the past readings it wrote and reads each file of them ONCE, off the loop: until then a member is «not known yet» and its pool decides
+  // on the raw readings, then once more. These scenes begin after a start's first seconds
+  const keptRead = async () => { const e = eng.usageEstimator; mute(() => e.basisRaw([WA, WB])); for (let t = 0; t < 400 && e._keptAsked && e._keptAsked.size; t++) await new Promise((r) => setTimeout(r, 5)); };
+  const pass = async (pool = poolIds[0]) => { await wam.displaySettled(); await keptRead(); mute(() => { eng._poolAutoLast.clear(); eng._poolSwitchAt.clear(); eng.maybePoolAutoSwitchForPool(pool, { force: true }); }); await settle(); await wam.displaySettled(); };
   const restarts = () => sent.filter((m) => m.type === 'pool-auto-switched').flatMap((m) => m.affected);
   const client = () => clients.add({ readyState: 1, send: (p) => sent.push(JSON.parse(p)) });
   return { am: wam, eng, A: WA, B: WB, P: poolIds[0], P2: poolIds[1], pools: poolIds, cacheDir, sessions, notices, sent, items, cards, metas, meta, mk, pass, settle, mute, restarts, client, todos, lists, dataDir };

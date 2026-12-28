@@ -552,7 +552,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     };
     const r = failScene(engReal);
     ck(`mark proof (r7270 (1)) the link's write fails after the near arm: the near arm is taken back, the wall's own wait armed after it, no «tries» said, the conversation still on Work (${J(r)})`, !!r && r.taken && r.last !== 'mark-proof' && r.tries === 0 && r.on === 'X');
-    const red = engRed('near-arm-kept', [["    if (!attended) { try { ar.noteRecovered(id, 'the proof of a reset mark was not placed', { worked: false }); } catch { } }\n", ""]]);
+    const red = engRed('near-arm-kept', [["      if (step && !attended) { try { ar.noteRecovered(id, 'the proof of a reset mark was not placed', { worked: false }); } catch { } }\n", ""]]);
     const b = red ? failScene(red) : null;
     ck(`mark proof RED (r7270 (1)): without the take-back the near arm stands for a proof never placed (${J(b && { taken: b.taken })})`, !!b && !b.taken);
   }
@@ -627,7 +627,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     // the mark WRONG: the rider's try is refused on Home — the row says it, its record cleared, nobody else moved. RED: a press that takes
     // every rider leaves the others on the refused Home
     const rw = await riders(engReal, { wrong: true });
-    const everyRider = engRed('pick-every-rider', [["  try { accounts.ensureSessionPoolLink(pick.poolId, sid, key, { why: 'mark-try' }); }\n", "  try { for (const [sid2, s2] of activeSessions) if (sid2 !== sid && s2 && s2._stoppedBy && s2._accountId === pick.poolId) accounts.ensureSessionPoolLink(pick.poolId, sid2, key, { why: 'mark-try' }); accounts.ensureSessionPoolLink(pick.poolId, sid, key, { why: 'mark-try' }); }   /* RED: every rider taken */\n"]]);
+    const everyRider = engRed('pick-every-rider', [["  const end = moveLink(pick.poolId, sid, key, { why: 'mark-try',\n", "  for (const [sid2, s2] of activeSessions) if (sid2 !== sid && s2 && s2._stoppedBy && s2._accountId === pick.poolId) moveLink(pick.poolId, sid2, key, { why: 'mark-try' });   /* RED: every rider taken */\n  const end = moveLink(pick.poolId, sid, key, { why: 'mark-try',\n"]]);
     const rwR = everyRider ? await riders(everyRider, { wrong: true }) : null;
     ck(`mark proof (r8256 (i)) THE MARK WRONG: the rider's try is refused on Home — the row says it (${J(rw && rw.after && rw.after.row)}), its record cleared, nobody else on Home (${J(rw && rw.after && rw.after.others)})`, !!rw && !!rw.after && rw.after.row === 'failed' && rw.after.others === 0 && rw.after.record === false);
     ck(`mark proof RED (r8256 (i)): a press that takes every rider leaves the others on the refused Home (${J(rwR && rwR.after && rwR.after.others)})`, !!rwR && !!rwR.after && rwR.after.others > 0);
@@ -834,7 +834,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
       const cUnR = noBack ? await contScene(noBack, 'unsent') : null;
       ck(`mark try RED (the round's lens three: markProofEnded's link back without its attended case): the passed-over Continue stays on Home — its link not put back (${J(cUnR && { end: cUnR.end, on: cUnR.on })})`, !!cUnR && !!cUnR.end && cUnR.end.kind === 'not-run' && cUnR.on === 'M');
     }
-    const noAttended = engRed('attended-branch-removed', [["      if (personAsked && pooled && markProofPlace(id, session, null, at, { attended: true })) { const mpA = _markProofs.get(id); return !!mpA && markProofGate(id, session, mpA, at) && await markProofSpentFirst(id, mpA); }", '      /* RED: the attended branch removed */']]);
+    const noAttended = engRed('attended-branch-removed', [["      if (personAsked && pooled && markProofPlace(id, session, null, at, { attended: true })) { await settled(); const mpA = _markProofs.get(id); return !!mpA && markProofGate(id, session, mpA, at) && await markProofSpentFirst(id, mpA); }", '      /* RED: the attended branch removed */']]);
     const c0R = noAttended ? await contScene(noAttended) : null;
     ck(`mark try RED (r8865 (5), the attended branch removed): the person's Continue is held on Work's wait — nothing tried, no row (${J(c0R)})`, !!c0R && c0R.gate === false && c0R.placed === 'X' && c0R.tries === 0 && c0R.row === null);
     const refUnsaid = engRed('refused-unsaid', [["markProofLine(session, mp, kept0 ? 'refusedKept' : 'refused');", '/* RED: the refusal said in the journal alone */']]);
@@ -1625,7 +1625,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
       await redCell('fallback-served', [['  if (mp.fallback || !famOk) {', '  if (false) { /* RED: another model counted as served */']], { lanes: 'cap', world: 'one Fable, armed', outcome: 'fallback' }, (g) => g.row === 'served' || g.confirmed.length > 0),
       await redCell('paying-tried', [["  if (pay && pay.code !== 'paying-unknown') {", "  if (false) { /* RED: a member KNOWN to bill is tried */"]], { lanes: 'week', world: 'one Fable, armed', outcome: 'served', paying: true }, (g) => g.code === 'moved'),
       await redCell('not-sent-as-failed', [['  markTryRow(mp.member, { ...row, title: mp.title || null });', "  markTryRow(mp.member, { kind: 'failed', words: '', title: mp.title || null });   // RED: a try that never went said as failed"]], { lanes: 'week', world: 'one Fable, armed', outcome: 'breaker' }, (g) => g.row === 'failed'),
-      await redCell('no-link-back', [["  if (!mp.sentAt && mp.prev && mp.prev !== mp.member) { try { accounts.ensureSessionPoolLink(mp.poolId, sid, mp.prev, { why: 'mark-try-back' }); } catch (e) { console.warn(`[pool] ${sid}: the mark's try could not", "  if (false) { try { accounts.ensureSessionPoolLink(mp.poolId, sid, mp.prev, { why: 'mark-try-back' }); } catch (e) { console.warn(`[pool] ${sid}: the mark's try could not"]], { lanes: 'week', world: 'one Fable, armed', outcome: 'breaker' }, (g) => g.back === false),
+      await redCell('no-link-back', [["  if (!mp.sentAt && mp.prev && mp.prev !== mp.member) moveLink(mp.poolId, sid, mp.prev, { why: 'mark-try-back', failed: (e) => console.warn(`[pool] ${sid}: the mark's try could not", "  if (false) moveLink(mp.poolId, sid, mp.prev, { why: 'mark-try-back', failed: (e) => console.warn(`[pool] ${sid}: the mark's try could not"]], { lanes: 'week', world: 'one Fable, armed', outcome: 'breaker' }, (g) => g.back === false),
     ];
     for (const r of reds) ck(`mark try RED (${r.tag}): the table reads the copy (${J(r.got && { code: r.got.code, row: r.got.row, confirmed: r.got.confirmed, back: r.got.back })})`, r.red);
     // ══ THE CURE ROUND (主开发 r8829, wf_8b216a57-bdf): THE TABLE's SECOND AXIS — each outcome of a try × what comes next, through the REAL

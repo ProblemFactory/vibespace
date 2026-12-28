@@ -18,6 +18,9 @@
  * A REMOVAL IS A WRITE: «gone» stands with its floor until a whole listing that BEGAN after it. A removal HANDED OFF THE LOOP has two
  * instants (r16656): from the ask to the landing the link is not known (`writing`), and the floor is set at the landing. A conversation's end
  * hands its own so (r15881); the others are made in their step.
+ *
+ * A MOVE HANDED OFF THE LOOP (row B-f8f8, 主开发 r18220) has the same two instants: from the decision to the landing the link is not known (`moving`), and at the
+ * landing it carries its new name; a move that failed leaves what the link says to be read again.
  */
 const AGE = require('./kept-age');
 
@@ -42,6 +45,12 @@ function create({ clocks = AGE.CLOCKS } = {}) {
   function writing(pool, name) {
     const was = entry(pool, name), at = now(), mine = put(pool, name, { to: was ? was.to : null, seen: null, floor: at.steady, out: 'writing', since: at, code: null });
     return (err = null) => { if (entry(pool, name) !== mine) return; if (err && err.code !== 'ENOENT') unsure(pool, name, err.code || err.name); else wrote(pool, name, null); };   // a write made since stands
+  }
+  /** A MOVE HANDED OFF THE LOOP: not known from now until `done(err)` at its landing; then the link carries `to`, or, where it failed, wants a read → false: a
+   *  write made since stands, and nothing was changed here */
+  function moving(pool, name, to) {
+    const was = entry(pool, name), at = now(), mine = put(pool, name, { to: was ? was.to : null, seen: null, floor: at.steady, out: 'writing', since: at, code: null });
+    return (err = null) => { if (entry(pool, name) !== mine) return false; if (err) unsure(pool, name, err.code || err.name); else wrote(pool, name, to); return true; };
   }
   /** A DEVICE'S WORD: it moved this link to `to`. Never the answer: a reason to read. Where it says what is kept, nothing changes here.
    *  Else the link is not known until a read that begins after this moment lands. → whether it said something else */
@@ -89,6 +98,15 @@ function create({ clocks = AGE.CLOCKS } = {}) {
     const code = (name !== '' && p && !p.names && p.code) || null;   // no listing was ever whole, and the last one failed
     return { unknown: code ? 'unread' : 'never', since: null, code, last: null, age: null };
   }
+  /** THE NAMES OF A POOL'S LINK FOLDER, as known: the last whole listing's, with what this hub wrote or read since. A link that is being written, or that a
+   *  device's word waits on, makes the listing not known: whoever asks it asks where each link leads next. → `{ names, age }` · `{ unknown, code, age }` */
+  function listing(pool) {
+    const p = pools.get(pool);
+    if (!p || !p.names) return { unknown: p && p.code ? 'unread' : 'never', code: (p && p.code) || null, age: null };
+    const names = new Set(p.names), age = AGE.ageOf(p.listed, clocks);
+    for (const [name, e] of p.links) { if (name === '') continue; if (e.out) return { unknown: e.out, code: null, age }; if (e.seen) { if (e.to) names.add(name); else names.delete(name); } }
+    return { names: [...names], age };
+  }
   /** WHAT A LIST SHOWS of one link, however old: the raw name · null (it is not there, as far as anything told) · undefined (nothing told) */
   function shown(pool, name) {
     const p = pools.get(pool), e = p && p.links.get(name);
@@ -98,7 +116,7 @@ function create({ clocks = AGE.CLOCKS } = {}) {
   const drop = (pool) => pools.delete(pool);
   /** the pools something is kept of, and what a journal line or a suite counts */
   const facts = (pool) => { const p = pools.get(pool); return p ? { links: p.links.size, names: p.names ? p.names.size : null, listedAge: AGE.ageOf(p.listed, clocks), code: p.code } : null; };
-  return { begin, wrote, unsure, writing, word, landLink, landList, known, shown, drop, facts, pools: () => [...pools.keys()] };
+  return { begin, wrote, unsure, writing, moving, word, landLink, landList, known, listing, shown, drop, facts, pools: () => [...pools.keys()] };
 }
 
 module.exports = { create };

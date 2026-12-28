@@ -558,7 +558,7 @@ setInterval(() => {}, 1e3);
     };
     const c3 = await three(LIVE);
     ok(c3.early === 0 && c3.third === 0 && c3.oks && c3.order === 'file:m-1 line:m-2 file:m-3', '4b ③ ORDER: a small message and a second big one wait behind the first, though the second one\'s file stood earlier — the three go in the order they came', JSON.stringify(c3));
-    const c3R = await three(cut('    if (!made && !line) return null;', '    if (!made) return null;', 'a small one waits for nothing'));
+    const c3R = await three(cut('    if (!made && !line && !out) return null;', '    if (!made && !out) return null;', 'a small one waits for nothing'));
     ok(c3R.early === 1 && c3R.order.startsWith('line:m-2'), 'RED (a small message waits for nothing): it passes the one sent before it', JSON.stringify(c3R));
     // ④ a Stop while the file is being written: at once, and nothing it met goes after it
     const four = async (Mod) => {

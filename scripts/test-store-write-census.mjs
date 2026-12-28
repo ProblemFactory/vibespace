@@ -1697,7 +1697,7 @@ console.log('⑨ the Task Groups store: a store that could not be read is never 
           ["src/server/spend-guard.js", "{ reason, groups: [...byKey.values()], state, limi", 2, "other"],
           ["src/server/task-groups-wiring.js", "{ resources: [], groups: new Set() }", 1, "named"],   // row B-96a4: a delete's batch for one signal — the DELETED groups' ids beside the resources they left, never a caller
           ["src/server/team-act.js", "{ conversationId: 'a-worker', groups: of.ids, inhe", 1, "afterHold"],   // row B-5418: what a worker of this team would hold besides, for the plan a person reads; the store's reader throws while held
-          ["src/server/usage-pool-engine.js", "{ at: 0, groups: null }", 1, "other"],
+          ["src/server/usage-pool-engine.js", "{ at: 0, groups: null, building: false }", 1, "other"],
           ["src/server/usage-pool-engine.js", "{ accounts: () => accounts, todos: () => getUserTo", 1, "other"],
           ["src/server/window-standing.js", "{ is: 'older', why: n.resumed ? 'resumed' : 'befor", 1, "record"],   // row B-0848: a conversation a window brought back is older than the window: its start's groups are not its own (named as none, never read from the held store)
           ["src/server/window-targets-engine.js", "{ sessionKeys: [], groupIds: [] }", 1, "narrows"],

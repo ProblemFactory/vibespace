@@ -233,6 +233,7 @@ const pinWaitWhy = (why, t) => (why === 'pin-exhausted' ? t(i18nKey('out of quot
 const pinCountParts = (r, t) => {
   const parts = [];
   if (r.now > 0) parts.push(t(i18nKey('{n} move there now.'), { n: r.now }));
+  if (r.moving > 0) parts.push(t(i18nKey('{n} are still on their way there.'), { n: r.moving }));   // B-f8f8: the press saw no end of their moves
   if (r.restart > 0) parts.push(t(i18nKey('{n} move at their next restart (this pool cannot switch a running conversation in place).'), { n: r.restart }));
   for (const [why, n] of Object.entries(r.waits || {})) if (n > 0) parts.push(t(i18nKey('{n} wait until it can serve them: {why}.'), { n, why: pinWaitWhy(why, t) }));
   if (r.elsewhere > 0) parts.push(t(i18nKey('{n} of them were pinned to another member — «Back to automatic» will not bring that pin back.'), { n: r.elsewhere }));
@@ -266,7 +267,7 @@ export function pinAllConfirmWords(plan, t, { poolName = '', memberName = '' } =
 /** The answer of the press (POST …/pin-all), in the same plain counts → {text, type} */
 export function pinAllWords(r, t, { poolName = '', memberName = '' } = {}) {
   if (!r || r.ok === false || r.error) return { type: 'error', text: pinBusy(r, t) || (r && r.error) || t(i18nKey('Nothing was pinned — try again.')) };
-  const pinned = (Number(r.now) || 0) + (Number(r.restart) || 0) + pinWaitTotal(r);
+  const pinned = (Number(r.now) || 0) + (Number(r.moving) || 0) + (Number(r.restart) || 0) + pinWaitTotal(r);
   const head = t(i18nKey('{n} conversation(s) of “{pool}” pinned to {name}.'), { n: pinned, pool: poolName, name: memberName });
   const refused = Object.values(r.refused || {}).reduce((x, y) => x + (Number(y) || 0), 0);
   const tail = Object.entries(r.refused || {}).filter(([, n]) => Number(n) > 0).map(([code, n]) => t(i18nKey('{n} could not be pinned: {why} — try again.'), { n, why: pinRefusedWhy(code, t) }));

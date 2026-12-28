@@ -67,7 +67,7 @@ function noteAnchorsRewritten(dir, file = null) {
   require('./device-audit.js').rewrote(String(file || dir || ''));   // B-574d: what the queues knew of the ends — of every file here, or of the ONE that moved (`file`) — is no longer so
   const set = _storesByDir.get(path.resolve(String(dir || '')));
   if (!set) return 0;
-  for (const st of set) st._rewritten();
+  for (const st of set) st._rewritten(file);
   return set.size;
 }
 
@@ -78,6 +78,9 @@ class UsageAnchors {
     this._kept = new Map();   // file name → its last record as lastAnchor reads it (null: none, partial, or no file)
     this._ready = false; this._primeP = null; this._epoch = 0; this._since = new Map();
     this._queues = new Map();   // file name → its one queue (_queue)
+    /** WHO KEEPS THESE FILES' LINES (B-f8f8, 主开发 r18220: usage-estimator keepWith): told of every line as it is QUEUED, of one the
+     *  queue gave up, and of a rewrite — so the estimate of a member looks at no file on the loop, its times included */
+    this.keeper = null;       // { queued(key, record, bytes), gone(key), rewritten(file | null) }
     this.syncReads = 0;       // lastAnchor's whole reads (before a prime landed, or after a rewrite until its read did)
     const d = path.resolve(this.dir); let set = _storesByDir.get(d); if (!set) _storesByDir.set(d, set = new Set()); set.add(this);
   }
@@ -122,7 +125,7 @@ class UsageAnchors {
     this._primeP = p;
     return p;
   }
-  _rewritten() { this._epoch++; this._ready = false; this._kept = new Map(); this._primeP = null; this.prime().catch(() => { }); }
+  _rewritten(file = null) { this._epoch++; this._ready = false; this._kept = new Map(); this._primeP = null; if (this.keeper) this.keeper.rewritten(file); this.prime().catch(() => { }); }
   // Last recorded anchor for a key (tail line) — used by the engine to compute
   // the cost delta window and by future prediction code as the base point.
   lastAnchor(key) {
@@ -186,8 +189,9 @@ class UsageAnchors {
     if (calib) rec.calib = calib;
     if (Array.isArray(accountIds) && accountIds.length > 1) rec.accountIds = accountIds;
     try {
-      const name = this._name(identityKey);
-      this._queue(name).append(JSON.stringify(rec) + '\n', { landed: typeof landed === 'function' ? () => landed() : null });
+      const name = this._name(identityKey), line = JSON.stringify(rec) + '\n';
+      this._queue(name).append(line, { landed: typeof landed === 'function' ? () => landed() : null, gone: () => { if (this.keeper) this.keeper.gone(identityKey); } });
+      if (this.keeper) this.keeper.queued(identityKey, line);
       this._last.set(identityKey, cache.fetchedAt);
       // the file's new last line, kept as lastAnchor's read would answer it (and over a prime still reading)
       const kept = JSON.parse(JSON.stringify(rec));
@@ -217,6 +221,10 @@ class UsageAnchors {
   }
   /** the newest record still queued for a file — its last record once it lands; null: none is queued */
   _queuedLast(name) { const p = this._queue(name).pending(); return p.length ? JSON.parse(p[p.length - 1]) : null; }
+  /** the lines of `key` not known on disk yet, oldest first (a reader of the file adds the ones it does not hold) */
+  owedLines(key) { return this._queue(this._name(key)).pending(); }
+  /** every identity with a file here (its last record's own name), once the one read landed */
+  async identities() { if (!this._ready) await this.prime(); return [...this._kept].filter(([name, r]) => r && r.identityKey && this._name(r.identityKey) === name).map(([, r]) => r.identityKey); }
   /** every record of `key` queued before this call on disk (true), or one is still owed (false) — before its file is moved away */
   settled(key) { return this._queue(this._name(key)).whenWritten(); }
 }

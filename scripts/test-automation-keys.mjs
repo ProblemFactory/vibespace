@@ -2948,7 +2948,7 @@ console.log('㉓ B-2083 unit A — conversations.pin: the person\'s pin road for
   // (a) a body that passes the person's road through (its guard judges no money): the paying member is PINNED; and the body that
   // hands NO guard at all is now stopped by the road itself (the round's fail-closed, r5363) — end to end through the engine
   const OSRC = fs.readFileSync(path.join(ROOT, 'src/server/conversation-ops.js'), 'utf8');
-  const PIN_CALL = "const r = O().pinConversation(t.id, member, { by: `automation:${ctx.keyId}`, guard });";
+  const PIN_CALL = "const r = await O().pinConversation(t.id, member, { by: `automation:${ctx.keyId}`, guard });";
   const bodyCopy = async (to, tag) => {
     const OPSX = M.load('src/server/conversation-ops.js', editAnchor(OSRC, PIN_CALL, to, 'src/server/conversation-ops.js'), tag);
     OPSX.provide({ pin: road(), spendGuard: { overageFor } });
@@ -2958,11 +2958,11 @@ console.log('㉓ B-2083 unit A — conversations.pin: the person\'s pin road for
     { const g = wx.engine.list().keys[0].grants[0]; wx.engine.setReach(g.id, 'instance', { by: 'user', base: g.stamp }); }
     return wx;
   };
-  const wPass = await bodyCopy("const r = O().pinConversation(t.id, member, { by: `automation:${ctx.keyId}`, guard: () => ({ ok: true }) });", 'pin-no-money');
+  const wPass = await bodyCopy("const r = await O().pinConversation(t.id, member, { by: `automation:${ctx.keyId}`, guard: () => ({ ok: true }) });", 'pin-no-money');
   const nWa = writes.length;
   const xr = await wPass.engine.use({ caller: CP(), verb: PIN, args: { target: 'worker-p', member: 'sub-00000000010d' } });
   ok(xr.ok === true && writes.length === nWa + 1 && writes.at(-1)[1] === 'sub-00000000010d', 'RED CONTROL (the person\'s road passed through, a guard that judges no money — in a copy): a key pins the conversation onto a member billing usage credits — the MONEY LAW legs above tell the two apart', xr);
-  const wNone = await bodyCopy("const r = O().pinConversation(t.id, member, { by: `automation:${ctx.keyId}` });", 'pin-no-guard');
+  const wNone = await bodyCopy("const r = await O().pinConversation(t.id, member, { by: `automation:${ctx.keyId}` });", 'pin-no-guard');
   const nWb = writes.length;
   const xn = await wNone.engine.use({ caller: CP(), verb: PIN, args: { target: 'worker-p', member: 'sub-00000000010d' } });
   ok(xn.ok === false && xn.code === 'no_money_guard' && writes.length === nWb, 'FAIL CLOSED end to end: a verb body that hands NO money guard (in a copy) is refused by the road itself — 503 no_money_guard, nothing written', xn);

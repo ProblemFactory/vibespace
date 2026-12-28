@@ -1788,13 +1788,13 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
     // other refusal is the writer's own, by its name (not_pooled · remote_session · not_member · no_session · pin_not_saved).
     // «automatic» clears the pin (no member: the pool's own placement decides again, no money judged here). Nothing starts a turn.
     // The reply says how long the pin holds (PIN_HOLDS): the page's own resume carrier is the page's to write.
-    'conversations.pin': (args, ctx) => {
+    'conversations.pin': async (args, ctx) => {
       const t = reached(args.target, ctx);
       if (!t.ok) return t;
       const label = t.s.name || args.target || null;
       const member = args.automatic ? null : args.member;
       const guard = (id) => require('../automation-keys.js').pinMoneyVerdict(O().memberOverage(id), id);
-      const r = O().pinConversation(t.id, member, { by: `automation:${ctx.keyId}`, guard });
+      const r = await O().pinConversation(t.id, member, { by: `automation:${ctx.keyId}`, guard });
       if (!r || !r.ok) return { ok: false, code: (r && r.code) || 'failed', why: (r && (r.why || r.error)) || 'the pin was not changed', noticeName: label };
       return { ok: true, target: idOf(t.s) || t.id, member: (r.pinned && r.pinned.memberId) || null, placed: !!r.placed, reason: r.reason || null, ...(r.code ? { note: r.code } : {}), current: r.current || null, holds: PIN_HOLDS };
     },

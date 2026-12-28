@@ -820,6 +820,8 @@ const I_RECV = {
   'src/server/usage-pool-engine.js|out': ['pool verdict', 'a pin\'s placement reason (the engine\'s verdict words)'],
   'src/server/usage-pool-engine.js|ds': ['pool verdict', 'a per-session switch decision (member ids and numbers)'],
   'src/server/usage-pool-engine.js|s': ['session', 'the conversation a removed member held (its own name on the For-you item) — lane pool-pin'],
+  'src/server/usage-pool-engine.js|s2': ['session', 'B-f8f8: the conversation whose link has moved — its own name on the restart row handed to sendColdRestart and in its switch notice, as `s` and `session` (its words stand inside the move\'s landing now)'],
+  'src/server/usage-pool-engine.js|pc': ['quota', 'B-f8f8: the crossing an early move goes by (projectionCrossing) — its `label` is a limit\'s own name in the notice, never a person\'s words'],
   // the 2.369.202 integration: lane reset-path's skip notices, judged by the receiver census .200 widened (r8/r9)
   'src/server/usage-pool-engine.js|nt': ['quota', 'the reset-credit skip notice (resetCreditSkipNotice: the engine\'s own sentence + its i18n, no record\'s text) — lane reset-path'],
   'src/server/usage-pool-engine.js|n': ['quota', 'the helper path\'s reset-credit skip notice (resetCreditSkipNotice, the same words) — lane reset-path'],

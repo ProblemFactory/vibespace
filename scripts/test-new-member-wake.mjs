@@ -1033,7 +1033,7 @@ console.log('\n§8 half ② fires only the conversations nothing could move (r2)
         "      const cold = false; // PRE-FIX"],
       // (lane pool-silent-members acceptance r3) the pre-fire gate's LAST CHECK — the link's member on the reading at the
       // fire — now holds this very continue on its own (a belt below the wake's filter): the pre-fix copy takes it out too
-      ["    const lv = pooled && !v.held ? linkHold(session, scope, model, v, at) : null;", "    const lv = null; // PRE-FIX"],
+      ["      const lv = pooled && !v.held && v.usable !== false ? linkHold(session, scope, model, v, at) : null;", "      const lv = null; // PRE-FIX"],
       // B-9a24 U2b-1: the wake's continue is judged by the gate's OFFERED branch (gateOnFiled, its own link hold) — the pre-fix world had none
       ["  const lv = pooled && !v.held ? linkHold(session, scope, model, v, now) : null;", "  const lv = null; // PRE-FIX"],
       // …and U2b's at-turn landing check (a queued wake dropped when it lands on another account): the pre-fix world had no landing filter
@@ -1318,7 +1318,7 @@ console.log('\n§8 half ② fires only the conversations nothing could move (r2)
       C({ kind: 'now', armReason: 'account usable again', label: 'X' }) === '账号池已切换到 X，已自动继续这个任务。');
     ok('…and the engine really writes both halves of that pair (drift pin: the near-arm reason and a kind:\'now\' switch fire)',
       gateOf(/armIfEnabled\?\.\(id, session, Date\.now\(\) \+ 45000, 'account usable again'\)/.test(engSrc0))
-      && gateOf(/if \(a\.hot( && ds\.reason !== 'not-a-member')?\) \{ try \{ if \(paceContinue\(sid, ds\.to, 'move', `账号池已切换到 \$\{toName\}`, null, `账号池已切换到 \$\{journalWordOf\(ds\.to\)\}`\)\) offerNext\(\); \} catch \{ \} \}/.test(engSrc0))
+      && gateOf(/if \(a\.hot( && ds\.reason !== 'not-a-member')?\) \{ try \{ if \(paceContinue\(sid, on, 'move', `账号池已切换到 \$\{memberWord\(poolId, on\)\}`, null, `账号池已切换到 \$\{journalWordOf\(on\)\}`\)\) offerNext\(\); \} catch \{ \} \}/.test(engSrc0))
       && verdictOf(/return \{ fired: !!ar\.fireNow\(q\.id, q\.why, \{ cause: q\.cause, requeue, \.\.\.\(q\.whyJournal \? \{ whyJournal: q\.whyJournal \} : \{\}\) \}\) \};/.test(engSrc0))); // 2026-09-28: a REMOVED member's eviction never fires the continue (it starts no turn); B-9a24 U2b-2: the switch's continue queued, then fired as kind 'now' with its words
     ok('the account that came back BY ITSELF (timed path) still reads as a recovery',
       C({ kind: 'timed', armReason: 'account usable again', label: 'X' }) === '账号 X 已恢复可用，已自动继续这个任务。');

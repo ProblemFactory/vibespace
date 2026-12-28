@@ -145,6 +145,7 @@ ${sweepSharedRun()}`;
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const RR = require('../run-reads.js'); // one ask per file of the mount per synchronous run
 
 // Decode a JWT payload without verifying (identity display only — never trust
 // for auth). Returns {} on any malformation.
@@ -154,9 +155,9 @@ function jwtPayload(tok) {
 /** Read-only parse of a codex auth.json (never refreshes): loggedIn + auth
  *  mode + identity (email/plan) from the id_token claims. `subscriptionType`
  *  mirrors `plan` so every harness reports the same shape. */
-function parseCodexAuthFile(file, rd = null) {   // rd: the accounts list's kept snapshot (B-360d, src/account-display-facts.js); none = the file itself
+function parseCodexAuthFile(file, rd = RR) {   // rd: run-reads (the decision roads: a pool's round finds the file read ahead, B-f8f8), or the accounts list's kept snapshot (B-360d, src/account-display-facts.js)
   try {
-    const raw = rd && typeof rd.json === 'function' ? rd.json(file) : JSON.parse(rd ? rd.readText(file) : fs.readFileSync(file, 'utf-8'));   // a landing's snapshot parses it ONCE (rd.json)
+    const raw = typeof rd.json === 'function' ? rd.json(file) : JSON.parse(rd.readText(file));   // a landing's snapshot parses it ONCE (rd.json)
     const mode = raw.auth_mode || (raw.tokens ? 'chatgpt' : (raw.OPENAI_API_KEY ? 'apikey' : null));
     const hasTok = !!(raw.tokens?.access_token || raw.tokens?.id_token || raw.OPENAI_API_KEY);
     if (!hasTok) return { loggedIn: false };
@@ -170,7 +171,7 @@ function parseCodexAuthFile(file, rd = null) {   // rd: the accounts list's kept
     return { loggedIn: true, authMode: mode, email, plan, subscriptionType: plan };
   } catch { return { loggedIn: false }; }
 }
-const parseCodexAuth = (dir, rd = null) => parseCodexAuthFile(path.join(dir, 'auth.json'), rd);
+const parseCodexAuth = (dir, rd = RR) => parseCodexAuthFile(path.join(dir, 'auth.json'), rd);
 /** WHO THIS SIGN-IN FOLDER IS SIGNED IN AS (row B-87fd unit 2, src/account-identity.js): `{ email, seat, orgId }` or null —
  *  the id_token's address; the seat = the ChatGPT user (chatgpt_user_id, else user_id) and orgId = its workspace
  *  (chatgpt_account_id), kept APART (the record pairs them: one person holds a seat in each workspace). No id_token (an API key

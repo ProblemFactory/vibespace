@@ -95,7 +95,7 @@ function wordsOfFrame(text) { try { const j = JSON.parse(text); if (j && j.type 
 /** B-574d «big message»: under this many characters a text's frame is under 64 KiB in every harness's form, however it is escaped (a
  *  character becomes 6 at the most, plus the marks) — such a send is never weighed; the wait for a frame's file is bounded by the second */
 const SURELY_SMALL = 8 * 1024, LAND_BOUND_MS = 10 * 1000;
-function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, broadcastToSession, feedLive, autoResume, reattachLocalPty, ptyQuietSince, writeSessionInput = (s, line) => { s.pty.write(line + '\n'); }, takeUngiven = () => [], giveBack = feedLive, log = console.log, noteTurnSending = null, framesDir = path.join(__dirname, '..', '..', 'data', 'chat-frames'), landBoundMs = LAND_BOUND_MS }) {
+function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, broadcastToSession, feedLive, autoResume, reattachLocalPty, ptyQuietSince, writeSessionInput = (s, line) => { s.pty.write(line + '\n'); }, takeUngiven = () => [], giveBack = feedLive, log = console.log, noteTurnSending = null, linkOut = null, framesDir = path.join(__dirname, '..', '..', 'data', 'chat-frames'), landBoundMs = LAND_BOUND_MS }) {
   // B-9a2e: the hub's record of what VibeSpace sent, installed once beside the conversations' metadata (data/) — a suite's scratch buffers dir installs none
   if (!SENT.isInstalled() && BUFFERS_DIR && require('path').basename(String(BUFFERS_DIR)) === 'session-buffers') SENT.install({ dataDir: require('path').dirname(String(BUFFERS_DIR)), log: (...a) => log(...a) });
   /** THE CONVERSATION'S OWN ENTER DOOR (lane reply-door-follows-enter — the owner, 2026-11-13: a For-you reply sat «queued»
@@ -121,7 +121,10 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
    *  carry a big text (a design or doc comment, a dispatch, a group hand-over) do not stand in it.
    *  A STOP WAITS FOR NO DISK: it goes to the agent at once (ws-handler), and `stopAsked` marks what stands in the line — those messages
    *  are not sent after it (send() answers `stopped_first`, the words go back), as the wrapper gives back what it still holds at a Stop.
-   *  THE BOUND: a storage that does not answer within `landBoundMs` did not take it; the file it may still write is removed. */
+   *  THE BOUND: a storage that does not answer within `landBoundMs` did not take it; the file it may still write is removed.
+   *  A LINK ON ITS WAY (row B-f8f8, 主开发 r18220 (3) (7)): where the pool is moving this conversation to another account, a message stands in the same line until
+   *  that has landed, whatever its size (`linkOut`: usage-pool-engine linkOutFor, which bounds it at 5 s; null = nothing to wait for). Handed over in front of
+   *  it, it would run on one account and could be booked on the other. */
   const LINES = new WeakMap();   // conversation → { q: [ticket…], at: the ticket whose send is due in this very step | null }
   let frameSeq = 0;
   const dropFrame = (file) => { fs.promises.unlink(file).catch(() => { /* never made, or its reader took it */ }); };
@@ -141,14 +144,16 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
     if (!session || typeof text !== 'string') return null;
     let line = LINES.get(session);
     const made = weigh(sessionId, session, text, { msgId, steer, door });
-    if (!made && !line) return null;
+    let out = null; try { out = linkOut ? linkOut(session) : null; } catch { out = null; }
+    if (!made && !line && !out) return null;
     session._userInputAt = Date.now();   // a person's message has come (stamped again at its send): no dispatch compacts the conversation meanwhile
-    const T = { msgId, text, made, file: null, failed: null, stopped: false, sent: false, ready: !made, go: null, settle: null };
+    const T = { msgId, text, made, file: null, failed: null, stopped: false, sent: false, ready: !made, moves: !!out, go: null, settle: null };
     const due = new Promise((res) => { T.go = res; });
     if (!line) LINES.set(session, line = { q: [], at: null });
     line.q.push(T);
     if (made) store(sessionId, session, line, T);
-    return due;   // a small one always stands behind another: that one's end calls it
+    if (out) { const over = () => { T.moves = false; callNext(session, line); }; out.then(over, over); }
+    return due;   // one that waits for nothing of its own stands behind another: that one's end calls it
   }
   async function store(sessionId, session, line, T) {
     const file = path.join(framesDir, `${sessionId}-${Date.now()}-${++frameSeq}.json`);
@@ -164,7 +169,7 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
   /** The head of the line, once its file stands (or will not): its door is called, and the next one only after that door's step ended. */
   function callNext(session, line) {
     const T = line.q[0];
-    if (line.at || !T || !T.ready) return;
+    if (line.at || !T || !T.ready || T.moves) return;
     line.at = T;
     T.go();
     setImmediate(() => {
@@ -181,7 +186,8 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
     if (!line) return 0;
     const out = line.q.filter((T) => T !== line.at);   // (what was picked behind them goes all the same, `behind`: it is not the turn's)
     for (const T of out) T.stopped = true;
-    for (const T of out) if (!T.ready) T.settle('stopped');
+    for (const T of out) { T.moves = false; if (!T.ready) T.settle('stopped'); }
+    callNext(session, line);   // …told now: the link's landing is waited for no more
     return out.length;
   }
   /** WHAT IS PICKED BEHIND SUCH A MESSAGE — a mode, a model, an effort, a style (row B-b79a) — goes to the program behind it: in front of it, that message would run in what was picked after it was typed.

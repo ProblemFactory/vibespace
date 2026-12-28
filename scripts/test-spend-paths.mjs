@@ -1320,6 +1320,18 @@ function pressCensus(override = {}) {
     }
     return { hole: `${name}: not resolved` };
   };
+  // B-f8f8: a named closure that hands on the press of the function it is WRITTEN IN (what follows a link's landing: `landed`, `off`, `restarts`) has it from there: the walk
+  // goes on at the first function outwards that takes one, as the name itself resolves; never past a `pressed` declared on the way
+  const closedOver = (f, parents) => {
+    for (let at = parents.length - 1; at >= 0; at--) {
+      const fn = parents[at]; if (!isFnNode(fn)) continue;
+      const pp = pressedParamOf(fn);
+      if (pp) { const name = fnNameOf(fn, parents.slice(0, at)); return name ? { f, fn, name, i: pp.i, mode: pp.mode } : null; }
+      let own = false; astVisit(fn.body, (n) => { if (n.type === 'VariableDeclarator' && ((n.id.type === 'Identifier' && n.id.name === 'pressed') || patternHasPressed(n.id))) own = true; });
+      if (own) return null;
+    }
+    return null;
+  };
   const handle = (f, parents, v, enqueue, from) => {   // a value handed on as the press, in unit (f, parents)
     const k = pressKind(v);
     if (k === 'mint') return noteDoor(f, parents, v);
@@ -1334,6 +1346,7 @@ function pressCensus(override = {}) {
       const pp = pressedParamOf(fn);
       if (!pp) {   // a local `pressed` (a destructured param of an anonymous listener) → an event
         if (inner && inner.fn !== fn && pressedParamOf(inner.fn)) { enqueue({ event: true }); return null; }
+        const outer = closedOver(f, parents); if (outer) { enqueue(outer); return null; }
         holes.push(`${from}: passes \`pressed\` its unit ${u.name} never receives`); return null;
       }
       enqueue({ f, fn, name: u.kind === 'fn' ? u.name : null, i: pp.i, mode: pp.mode });
@@ -1512,6 +1525,13 @@ function pressCensus(override = {}) {
   const m4 = pressCensus({ 'src/server/zz-held-deliver.js': "function deliverHeld(cid, { pressed = null } = {}) { return deliver.deliverToConversation(cid, 't', isPress(pressed) ? { spendReason: 'held-deliver' } : { spendReason: 'channel-message' }); }\nmodule.exports = { deliverHeld };\n" });
   const m4n = m4.sites.filter((s) => s.reason === 'held-deliver').length;
   ok('§2b CONTROL: a SECOND site of one attended reason is red (`held-deliver`, planted beside the channels engine\'s own), and so is a site beside a DEFERRED row', (bySite['held-deliver'] || []).length === 1 && m4n === 2 && !placedRight(m4n, false) && !placedRight(1, true) && placedRight(0, true) && placedRight(1, false), String(m4n));
+  // B-f8f8: a closure's press is its outer function's: read through; with none there, or another `pressed` declared on the way, a hole as ever
+  { const inner = "function zzIn(cid, { pressed = null } = {}) { return deliver.deliverToConversation(cid, 't', isPress(pressed) ? { spendReason: 'held-deliver' } : { spendReason: 'channel-message' }); }\n";
+    const says = pressCensus({ 'src/server/zz-closure.js': inner
+      + 'function zzTakes(cid, { pressed = null } = {}) { const laterRead = () => { zzIn(cid, { pressed }); }; laterRead(); }\n'
+      + 'function zzNone(cid) { const laterNone = () => { zzIn(cid, { pressed }); }; laterNone(); }\n'
+      + 'function zzOther(cid, { pressed = null } = {}) { const laterOther = () => { const pressed = cid.pressed; zzIn(cid, { pressed }); }; laterOther(); }\n' }).holes.filter((h) => /zz-closure\.js/.test(h)), of = (n) => says.filter((h) => h.endsWith(`its unit ${n} never receives`)).length;
+    ok('§2b CONTROL (B-f8f8): the press of a closure is read from the function it is written in; where that takes none, or the closure declares another `pressed`, the hop is unreadable, by name', says.length === 2 && of('laterRead') === 0 && of('laterNone') === 1 && of('laterOther') === 1, JSON.stringify(says)); }
   const ch = read('src/routes/channels.js');
   const cut = ch.replace("router.post('/api/channel-groups/:id/:verb', async (req, res) => {\n  try {\n    if (refuseAgentBearer(req, res, PRESS_IS_OWNERS)) return;\n", "router.post('/api/channel-groups/:id/:verb', async (req, res) => {\n  try {\n");
   const m5 = pressCensus({ 'src/routes/channels.js': cut });

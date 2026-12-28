@@ -214,12 +214,12 @@ for (const { S, M } of SIZES) {
   ok(gateOf(ridesNot(planted(CR, ['openSync', 'statSync']))) && !twoKinds(planted(CR, ['openSync', 'statSync'])) && gateOf(twoKinds(planted(CR, ['statSync', 'openSync']))) && !ridesNot(planted(CR, ['statSync', 'openSync'])) && !twoKinds(planted('/w/usage-cache/m1.json', ['statSync', 'openSync'])), 'RED CONTROL: a sign-in file asked open-then-stat is NAMED (the signature did not ride the content ask), never counted as the two kinds; stat-then-open is the one allowed pair, and only for a sign-in file');
   const steadyRates = memo.steady.rows.filter(ONCE).reduce((x, r) => x + r.n, 0);
   const sTwo = memo.steady.rows.filter((r) => r.m.size > 1).length;
-  const STEADY = { '3x2': 13, '12x6': 38 };   // measured alone on the test machine, both zones (b3de847b3): every file once, no sign-in file twice
+  const STEADY = { '3x2': 11, '12x6': 32 };   // every file once, no sign-in file twice (measured on the test machine: 13 / 38 at b3de847b3; one a member less since the hub keeps the past readings it wrote, row B-f8f8)
   ok(memo.steady.max <= 2 && memo.steady.asks === memo.steady.files + sTwo && steadyRates === 0 && memo.steady.asks === STEADY[`${S}x${M}`] && memo.steady.files === STEADY[`${S}x${M}`] && sTwo === 0, `S=${S} M=${M} THE STEADY PASS (production's): ${memo.steady.asks} asks over ${memo.steady.files} files — every file once per question (${sTwo} sign-in file(s) a signature and a content) — and rates.json not at all (once per process)`, { asks: memo.steady.asks, files: memo.steady.files, sTwo, steadyRates });
   // THE PER-RECORD AND PER-BROADCAST NUMBERS, stated: one stdout usage record (the model) asks its link, its member's sign-in
   // file, that member's .claude.json and its reading — once each; one broadcast asks each conversation's link once
   const rk = memo.record.kindTotals;
-  ok(memo.record.files === 4 && rk.readlink === 1 && rk.open === 1 && rk.readFile === 2 && !rk.stat && memo.record.asks === 4 && today.record.asks >= 11, `S=${S} M=${M} ONE RECORD: at least ${today.record.asks} asks today → ${memo.record.asks} with the memo (the link a readlink, the sign-in file an open${rk.stat ? ' and its signature a stat' : ''}, its .claude.json and the reading a read each)`, { memo: rk, today: today.record.asks });
+  ok(memo.record.files === 4 && rk.readlink === 1 && rk.open === 1 && rk.readFile === 2 && !rk.stat && memo.record.asks === 4 && today.record.asks >= 9, `S=${S} M=${M} ONE RECORD: at least ${today.record.asks} asks today → ${memo.record.asks} with the memo (the link a readlink, the sign-in file an open${rk.stat ? ' and its signature a stat' : ''}, its .claude.json and the reading a read each)`, { memo: rk, today: today.record.asks });
   ok(memo.broadcast.asks === S && memo.broadcast.files === S && memo.broadcast.kindTotals.readlink === S, `S=${S} M=${M} ONE BROADCAST: ${S} asks — each conversation's link once (a readlink)`, memo.broadcast.kindTotals);
   // THE FLOOR: the pass ran — every member's reading and sign-in file and every conversation's link was asked, by its kind
   const rel = (p) => path.relative(w.root, p);
@@ -304,7 +304,7 @@ const afterWrites = (rr) => {
   ok(verdictOf(r.sawWrite), 'a bare fs.writeFileSync under a watched folder (a writer nobody listed) is seen by the next read in the SAME run', r);
   ok(verdictOf(r.linkMoved), 'a link the link writer re-points is seen by the next read of it in the SAME run', r);
   ok(verdictOf(r.sawLogin), 'a sign-in file written between two asks in the SAME run is seen by the second', r);
-  const f = copyOf('src/run-reads.js', RR_SRC, 'clear: () => { if (run) run.clear(); } };', 'clear: () => { } };', 'blind');
+  const f = copyOf('src/run-reads.js', RR_SRC, 'clear: () => { if (run) run.clear(); if (by && by.wrote) by.wrote(); } };', 'clear: () => { } };', 'blind');
   ok(!!f, 'RED CONTROL: the drop\'s needle hits once in a copy of the helper');
   if (f) {
     const blind = require(f);
@@ -869,6 +869,13 @@ console.log('⑰ A ROUND\'S FILES ARE READ OFF THE LOOP — the second round of 
   await turn(); quiet(() => decide(bySync));
   await turn(); const r = await RR.lane('the leg\'s move', { log() { } }).ahead(() => quiet(() => decide(byRound)));
   ok(r.ran === true && JSON.stringify(placed(byRound)) === JSON.stringify(placed(bySync)) && JSON.stringify(placed(bySync)) !== JSON.stringify(before), 'a member at its limit: the round moves the same conversations to the same members as the synchronous pass does', { before, sync: placed(bySync), round: placed(byRound) });
+  // …and a Codex account's sign-in goes the same road (row B-f8f8): its parser opened the file itself, so each round of its pool asked it on the loop
+  const CXf = 'src/harnesses/codex.js', CX_SRC = fs.readFileSync(path.join(REPO, CXf), 'utf8'), cxRoot = tmpdir('vs-codex-ahead-'), cxDir = path.join(cxRoot, 'codex-subs', 'one'), auth = (t) => fs.writeFileSync(path.join(cxDir, 'auth.json'), JSON.stringify(t));
+  fs.mkdirSync(cxDir, { recursive: true }); auth({ auth_mode: 'chatgpt', tokens: { access_token: 'made-up' } }); RR.watch(path.join(cxRoot, 'codex-subs'));
+  const cxRounds = async (parse) => { const lane = RR.lane('the leg\'s codex round', { log() { } }), out = []; for (let i = 0; i < 3; i++) { await turn(); if (i === 2) auth({}); let c = null, a = null; const x = await lane.ahead(() => { c = countRun(cxRoot, () => { a = parse(cxDir); parse(cxDir); }); }); out.push(x.ran ? `${c.asks} ${a.loggedIn}` : 'left out'); } auth({ auth_mode: 'chatgpt', tokens: { access_token: 'made-up' } }); return out; };
+  const cxNow = await cxRounds(require(path.join(REPO, CXf)).creds.parseAuth), cxWas = await cxRounds(require(copyOf(CXf, CX_SRC, "JSON.parse(rd.readText(file));   // a landing's", "JSON.parse(fs.readFileSync(file, 'utf-8'));   // a landing's", 'codex-opens-itself')).creds.parseAuth);
+  ok(cxNow.join() === '1 true,0 true,0 false', `a Codex account's sign-in: asked once by the first round that meets it, on the loop never again, and a round sees what the file says then (${cxNow.join(' → ')})`, cxNow);
+  ok(cxWas.join() === '2 true,2 true,2 false', `RED CONTROL: a copy whose parser opens the file itself asks it on the loop at every look of every round (${cxWas.join(' → ')})`, cxWas);
 }
 
 console.log('⑱ THE POOL\'S OWN ROUNDS: the 30-second pass, an owed kick and the ledger\'s warm end ask nothing on the loop once a round has run; a kick every gate holds reads no file at all and reaches the gates');
@@ -908,7 +915,7 @@ const ownRounds = async (mods) => {
   ok(r.owed.on === 0 && r.owed.off > 0 && r.owed.decided === true, `an owed kick after those passes: ${r.owed.on} asks on the loop, ${r.owed.off} off it, and it decided the pool`, r.owed.rows);
   ok(r.held.on === 0 && r.held.off === 0 && r.gates.held === 1 && r.gates.again === true, `a kick that every pool's gate holds asks for no file, on the loop or off it (${r.held.on} / ${r.held.off}), and the gates had it: counted once, its one re-run armed`, { ...r.gates, rows: r.held.rows });
   ok(r.end.early === false && r.end.on === 0 && r.end.off > 0 && r.end.decided === true, `the ledger's warm end, after a decision its loading skipped: ${r.end.on} asks on the loop, ${r.end.off} off it, and it decided the pool`, r.end);
-  const d = await ownRounds(engCopy([['const p = poolReads.ahead(fn).catch(', 'const p = Promise.resolve().then(() => ({ ran: true, value: fn() })).catch(']], 'rounds-direct'));
+  const d = await ownRounds(engCopy([['const p = poolReads.ahead(inIt).catch(', 'const p = Promise.resolve().then(() => ({ ran: true, value: inIt() })).catch(']], 'rounds-direct'));
   ok(d.passes[2].on > 0 && d.owed.on > 0 && d.end.on > 0 && d.passed === true && d.owed.decided === true, `RED CONTROL: an engine whose rounds decide with nothing read ahead asks on the loop in its pass, its owed kick and at the warm's end (${d.passes[2].on} / ${d.owed.on} / ${d.end.on})`, { pass: d.passes[2], owed: d.owed, end: d.end });
   const e = await ownRounds(engCopy([['  onWhole: (asks, all) => {\n    poolRound(() => {\n', '  onWhole: (asks, all) => {\n    ((f) => f())(() => {\n']], 'warm-end-direct'));
   ok(e.end.on > 0 && e.end.decided === true && e.owed.on === 0, `RED CONTROL: an engine that decides at the ledger's warm end by itself asks its files on the loop (${e.end.on} asks)`, e.end);
@@ -1505,7 +1512,7 @@ console.log('㉗ THE LIST OF CONVERSATIONS ASKS NO LINK OF THE DISK — whom a c
     ['default', 'sub = path.basename(this._readLink(id, null, lp));', 'sub = path.basename(RR.readlink(lp));', 'keeps nothing of a default it read goes on showing its member'],
     ['nobody,default', '    if (!start || !this._poolOfLinks(poolId)) return false;\n', '    if (!start || !this._poolOfLinks(poolId) || (ans.to && !this.get(ans.to))) return false;\n', 'keeps nothing where a link names no account goes on showing the member before'],
     ['over', 'if (away) { this._links.wrote(poolId, this._linkName(sessKey), null);', 'if (away) {', 'says nothing of a link it took away goes on showing it'],
-    ['removed', '{ this._links.drop(id); for (', '{ for (', 'forgets nothing keeps a removed pool\'s links'],
+    ['removed', '      this._links.drop(id); for (', '      for (', 'forgets nothing keeps a removed pool\'s links'],
     ['ended', '      const before = this.linkShown(poolId, sessKey); landed(why ? { code: why } : null);\n', '      const before = this.linkShown(poolId, sessKey); if (why) landed({ code: why });\n', 'says nothing at the landing goes on showing a link that is gone'],
     ['ended', '? this._links.writing(poolId, name) : null;', '? (e) => (e ? this._links.unsure(poolId, name, e.code) : this._links.wrote(poolId, name, null)) : null;', 'says a link is known while its removal is on its way', 'ended-known'],
     ['ended', "r.removed !== false || r.why === 'absent' ? null", 'r.removed !== false ? null', 'hears only its own removal goes on showing a link that another hand took first', 'ended-absent'],

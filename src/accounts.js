@@ -33,6 +33,8 @@ const ACCOUNTS_TORN_TEXT = 'The accounts file is damaged — its bytes are kept 
 const ACCOUNTS_HELD_TEXT = 'The accounts could not be read — none is shown as gone. Nothing is changed and no conversation starts on another login until they read; VibeSpace reads them again by itself.';   // r3046: ONE notice while the list is unread
 const { tokenTieOf } = require('./login-tie.js'); // the refresh token's fingerprint, kept in MEMORY only (row B-87fd identity unit 3, r2779)
 const accountIdentity = require('./account-identity.js'); // PURE (row B-87fd unit 2): the ONE identity record + the ONE «same account?» comparison
+const MOVES_AT_ONCE = 4;   // B-f8f8: the moves of pools' links that are out at once (moveLink)
+const LAID_BESIDE = /\.swap-[0-9a-f]+$/;   // the name a link has beside the one it goes over, until its rename (src/account-material.js): nobody's link. While a move is with the disk it stands there for as long as that takes
 const LINKS = require('./pool-links-kept.js');   // B-54e3 U1c: the pools' links as this hub knows them, each with its age
 const AGE = require('./kept-age.js');
 const PICTURE = require('./known-picture.js');
@@ -169,6 +171,8 @@ const doneHere = (why, e) => {
 /** B-54e3 U1c: an answer of the links' keeper that names no member. Reading one off it throws: neither «nobody» nor «not known» can pass for a name */
 const noMember = (o) => Object.freeze(Object.defineProperty(o, 'member', { get() { throw new Error(`this answer names no member (${o.nobody || o.unknown})`); } }));
 const notThere = () => Object.assign(new Error('not there'), { code: 'ENOENT' });   // a kept link that is not there, as the disk says it
+/** a member that may not carry a pool's link: the words for who asked, the code for the journal (a message may name a person) */
+const refused = (code, text) => Object.assign(new Error(text), { code });
 /** B-b189: a link reader's «nobody», with its reason for a caller that asks why (see poolCurrentFor's `told`) */
 const nobodyFor = (told, why, e = null, own = false) => { if (told) { told.why = why; told.code = (e && (e.code || e.name)) || null; told.own = own; } return null; };
 class AccountManager {
@@ -203,6 +207,7 @@ class AccountManager {
     // with its age), fed by this store's own writes, by what a reader that decides has read, and by the beat (src/server/pool-links-beat.js, setLinkReader).
     // `linkClocks`: a suite's; its steady clock starts far ahead of the process's own, so that a reader's landing here never passes for a newer one
     this._links = LINKS.create(linkClocks ? { clocks: linkClocks } : {}); this._linkReader = null;
+    this._moves = new Map(); this._movesOut = 0; this._movesWait = [];   // «pool|link» → the move that is out and the one that waits (moveLink); how many are out; who waits for a place
     this._linkAsks = new Map();    // «pool|link» → the read a device's word asked for, while it is out (linkSettled)
     this._linkRowed = new Map();   // «pool|link» → the target last compared with the slot record (linkLanded)
     // THE MATERIALIZED LONG-LIVED TOKEN (lane pool-oat-materialize): the hub's CLI
@@ -262,8 +267,11 @@ class AccountManager {
   _acctDir(be, id) { return path.join(this._dataDir, this._credsOf(be).subsDirName, id); }
   _readAuthFor(be, id) { return this._signInAnswer(this.get(id), () => (PICTURE.running() ? this._authKnown(be, id) : this._credsOf(be).parseAuth(this._acctDir(be, id)))); }
   /** …inside a look on what is known (src/known-picture.js): what the harness's own parse answered at the folder's last landing, no token in it. One that is not
-   *  known answers as a file that cannot be read does; the look has it written down */
-  _authKnown(be, id) { try { return { ...PICTURE.ask('auth', this._acctDir(be, id)) }; } catch { return { loggedIn: false }; } }
+   *  known answers as a file that cannot be read does; the look has it written down. A decision on what is known (`acting`) reads the folder then */
+  _authKnown(be, id) {
+    const dir = this._acctDir(be, id);
+    try { return { ...PICTURE.ask('auth', dir) }; } catch (e) { return PICTURE.acting() && e && e.code === 'EUNKNOWN' ? this._credsOf(be).parseAuth(dir) : { loggedIn: false }; }
+  }
   /** 主开发 r4177 (1) / r4200 (1)(2) — THE ONE CHOKE POINT: every read of a row's sign-in folder that decides «signed in» (readSubCreds,
    *  the pool's placement, the remote ship, the pool-to-subscription link, the engine's read) and the list's display rows answer through
    *  this rule: while a row ASKS, the signed-out shape ONLY — no token, no identity of the sign-in in question, whatever its folder
@@ -2119,7 +2127,10 @@ class AccountManager {
       const failed = this._healPoolsAfterRemoval(id, { ...opts, removedProvider: goneProvider });
       if (failed.length) { kept = { pools: failed.length, codes: [...new Set(failed.map((f) => f.code))] }; if (owedRow) owedRow.pools = failed.length; }
     }
-    if (this._acctType(a) === 'pooled') { this._links.drop(id); for (const k of [...this._linkRowed.keys()]) if (k.startsWith(id + '|')) this._linkRowed.delete(k); }   // B-54e3 U1c: what was kept of its links goes with the pool
+    if (this._acctType(a) === 'pooled') {   // B-54e3 U1c: what was kept of its links goes with the pool; B-f8f8: a move of one that is out brings none back
+      for (const { sessKey } of this._movesOf(id)) this._overtakes(id, sessKey, null);
+      this._links.drop(id); for (const k of [...this._linkRowed.keys()]) if (k.startsWith(id + '|')) this._linkRowed.delete(k);
+    }
     // Isolated-login accounts own a creds dir — wipe it (best-effort).
     if (this._acctType(a) === 'pooled') { try { fs.unlinkSync(this._acctDir(this._acctBackend(a), id)); } catch { } try { fs.rmSync(this.poolLinksDir(id), { recursive: true, force: true }); } catch { } } // unlink ONLY — the target is a real account's dir; the links dir holds only symlinks (rm never follows)
     else if (this._acctType(a) === 'subscription') {
@@ -2164,7 +2175,7 @@ class AccountManager {
     const reads = (p) => { try { return path.basename(fs.readlinkSync(p)) === id; } catch (e) { return !(e && (e.code === 'ENOENT' || e.code === 'EINVAL' || e.code === 'ENOTDIR')); } };
     let n = reads(this._poolLinkDir(pool)) ? 1 : 0;
     let names = []; try { names = fs.readdirSync(this.poolLinksDir(pool.id)); } catch (e) { if (!(e && (e.code === 'ENOENT' || e.code === 'ENOTDIR'))) n++; }
-    for (const k of names) if (reads(this.sessionPoolLinkPath(pool.id, k))) n++;
+    for (const k of names) if (!LAID_BESIDE.test(k) && reads(this.sessionPoolLinkPath(pool.id, k))) n++;
     return n;
   }
   /** (r5296) the provider a kept row's CODE names, with its label (an unplaced mark says the provider's words, never its raw code):
@@ -2246,6 +2257,7 @@ class AccountManager {
         if (Array.isArray(pool.priority)) pool.priority = pool.priority.filter((m) => m !== removedId); // a deleted account has no place in the manual order
         const alive = this.poolMembers(pool.id);
         const aliveSame = alive.filter((m) => sameProv(m.id)); // (q-055 M2) the deleted member's OWN provider only
+        this._movesTurnBack(pool, removedId, (sessKey) => { if (alive.length) this._unplace(pool, sessKey, removedId, removedProvider); });   // B-f8f8: a move onto it that has not landed is not made; one whose rename is behind it already is read below as any link that names it
         if (readTarget(this._poolLinkDir(pool)) === removedId) {   // B-e381: the POOL's own link (its harness's folder), never Claude's path
           if (aliveSame.length) {
             // the ENGINE's decision when it is wired (verify r2) — `aliveSame[0]` only as the no-engine fallback
@@ -3326,7 +3338,7 @@ class AccountManager {
    *  → { dir, bump, auth() } */
   _memberSignIn(member) {
     const be = this._acctBackend(member), creds = this._credsOf(be);
-    if (!creds || typeof creds.parseAuth !== 'function') throw new Error(`pool member's harness keeps no sign-in here (${be}): ` + member.name);
+    if (!creds || typeof creds.parseAuth !== 'function') throw refused('no-sign-in-kept', `pool member's harness keeps no sign-in here (${be}): ` + member.name);
     const dir = this._acctDir(be, member.id);
     return { dir, bump: creds.bumpFile ? path.join(dir, creds.bumpFile) : null, auth: () => this._readAuthFor(be, member.id) };
   }
@@ -3359,20 +3371,24 @@ class AccountManager {
   // reconciled at boot (a link whose session is gone is unlinked).
   poolLinksDir(poolId) { return path.join(this.dataDir, 'pool-links', String(poolId).replace(/[^\w-]/g, '')); }
   sessionPoolLinkPath(poolId, sessKey) { return path.join(this.poolLinksDir(poolId), String(sessKey).replace(/[^\w.-]/g, '')); }
-  ensureSessionPoolLink(poolId, sessKey, memberId, { why = 'session-link' } = {}) {
+  /** may this member carry a conversation's link in this pool → its sign-in (folder, reader); refused by name */
+  _sessionLinkTo(poolId, memberId) {
     const target = this.get(memberId);
-    if (!target || this._acctType(target) !== 'subscription') throw new Error('not a subscription: ' + memberId);
+    if (!target || this._acctType(target) !== 'subscription') throw refused('not-a-subscription', 'not a subscription: ' + memberId);
     // B-e381 (主开发 r4614): THE POOL's HARNESS decides — a member of another harness is refused by name (the pool's default writer's own
     // words), and a per-session link is written ONLY where its harness's process reads one: the capability row's planC (the row the
     // engine tests before its per-session loop) — never a harness's name. A harness without it holds its member for life on the pool's
     // default; a link written there would credit the conversation to a member its process does not bill.
     const pool = this.get(poolId), poolBe = pool && this._acctType(pool) === 'pooled' ? this._acctBackend(pool) : null;
     if (poolBe != null) {
-      if (this._acctBackend(target) !== poolBe) throw new Error(`not a ${poolBe} subscription: ` + memberId);
-      if (!capsOf(poolBe).planC) throw new Error(`no per-session pool link for this harness (${poolBe}): its conversations read the pool's default`);
+      if (this._acctBackend(target) !== poolBe) throw refused('other-harness', `not a ${poolBe} subscription: ` + memberId);
+      if (!capsOf(poolBe).planC) throw refused('no-link-of-its-own', `no per-session pool link for this harness (${poolBe}): its conversations read the pool's default`);
     }
-    const signIn = this._memberSignIn(target);   // B-e381: judged by its OWN harness (its reader and folder)
-    if (!signIn.auth().loggedIn) throw new Error('pool member not logged in: ' + target.name);
+    return this._memberSignIn(target);   // B-e381: judged by its OWN harness (its reader and folder)
+  }
+  ensureSessionPoolLink(poolId, sessKey, memberId, { why = 'session-link' } = {}) {
+    const signIn = this._sessionLinkTo(poolId, memberId);
+    if (!signIn.auth().loggedIn) throw new Error('pool member not logged in: ' + this.get(memberId).name);
     const link = this.sessionPoolLinkPath(poolId, sessKey);
     const from = this.poolCurrentFor(poolId, sessKey); // read BEFORE the re-point — the ledger records a transition, not a state
     fs.mkdirSync(path.dirname(link), { recursive: true });
@@ -3382,6 +3398,123 @@ class AccountManager {
     this._notifyLinks(); // the payload's auth.poolTarget just changed — every client caches it (lane badge-stale)
     return link;
   }
+  // ── A MOVE LEAVES THE LOOP (row B-f8f8, 主开发 r18183 (4) / r18220, lane hub-loop-stalls) ──
+  // The pools' moves are asked at the end of a turn and at a limit: a look at the sign-in, a folder, a link laid beside, its rename over the old one, the
+  // sign-in file's new time. Done in the step they stood on the loop, and on a slow disk everybody's windows with them. `moveLink` hands the same steps on:
+  //   - ONE MOVE AT A TIME A LINK, THE LAST ONE ASKED WINS: one that waited behind it is dropped and tells nobody ('superseded'). One that asks for the account
+  //     the last one asked for already JOINS it: both are told at the one landing.
+  //   - EACH BEGINS FROM WHAT THE LINK SAYS ON THE DISK AT THAT MOMENT, never from what the one before meant to write, and looks at the sign-in again. One that
+  //     fails leaves the link as it was, and the next goes all the same.
+  //   - IT COUNTS WHEN IT HAS LANDED: the kept link, the record's row (who pays is judged by its instant: requestSlotFor, rejectionStampFor), the pages' word and
+  //     its asker's `landed` are all of that step. Until then the link is not known ('writing'): a turn nobody typed is refused on it and asked again.
+  //   - A WRITE THIS HUB MAKES IN ITS OWN STEP OVER A MOVE THAT IS OUT (a start, a removal, a person's gathering) stands: the move tells nobody, and where its
+  //     rename came after that write, the link is written again as that write said.
+  //   - WHILE IT IS OUT, WHAT IS ASKED ABOUT THE LINK IS ASKED OF WHERE IT GOES (`linkGoesTo`): a person's hold on the member it is leaving, a member taken out, an
+  //     account deleted. An account that goes away takes the moves onto it with it, a pool that goes away all of its own.
+  //   - AT MOST MOVES_AT_ONCE of them are out at once: a disk that does not answer costs that many threads of the pool, whatever waits.
+  //   - A RESTART FORGETS IT: nothing was booked and nobody told; the link on the disk is the truth, and the first pass decides anew.
+  /** is a move of this link out, or waiting */
+  linkMoving(poolId, sessKey = null) { const m = this._moves.get(`${poolId}|${this._linkName(sessKey)}`); return !!(m && (m.out || m.next)); }
+  /** …and the account it will name once they have landed (one that a write of this hub took over leads nowhere); null: none is out */
+  linkGoesTo(poolId, sessKey = null) { const m = this._moves.get(`${poolId}|${this._linkName(sessKey)}`), job = m && (m.next || (m.out && !m.out.gone ? m.out : null)); return job ? job.memberId : null; }
+  _movesOf(poolId) { return [...this._moves.keys()].filter((k) => k.startsWith(poolId + '|')).map((k) => ({ sessKey: k.slice(poolId.length + 1) || null, m: this._moves.get(k) })); }
+  /** AN ACCOUNT GOES AWAY: every move onto it in this pool. One that waits is dropped. One that is out is overtaken by what the link says on the disk now: its
+   *  rename, if it still comes, is written over with that (its folder is gone). Where neither the disk nor what is kept says what that was, the link is taken away and `lost` is told */
+  _movesTurnBack(pool, removedId, lost) {
+    for (const { sessKey, m } of this._movesOf(pool.id)) {
+      if (m.next && m.next.memberId === removedId) { m.next.end('superseded'); m.next = null; }
+      const goes = !m.out ? null : !m.out.gone ? m.out.memberId : m.over !== undefined ? m.over : m.writes;   // one that was taken over is written again as that write said: onto the removed one, too
+      if (!goes || goes !== removedId) continue;
+      let to = null, err = null; try { to = path.basename(fs.readlinkSync(sessKey == null ? this._poolLinkDir(pool) : this.sessionPoolLinkPath(pool.id, sessKey))); } catch (e) { if (!e || e.code !== 'ENOENT') err = e || new Error('not read'); }
+      if (to === removedId) continue;
+      if (err) { const was = this._links.shown(pool.id, this._linkName(sessKey)); to = was && was !== removedId && this.get(was) ? was : null; }   // the disk does not say: as it was last known
+      const waits = m.next; m.next = null; this._overtakes(pool.id, sessKey, to); m.next = waits;   // what waits behind it goes to another account: it stands
+      if (err && to === null) lost(sessKey);
+      if (err) this._links.unsure(pool.id, this._linkName(sessKey), err.code || err.name); else this._links.wrote(pool.id, this._linkName(sessKey), to);
+    }
+  }
+  /** settles when no move of this link is out or waits (at once where none is) */
+  moveSettled(poolId, sessKey = null) { const m = this._moves.get(`${poolId}|${this._linkName(sessKey)}`); return m ? m.settled : Promise.resolve(); }
+  /** MOVE a conversation's link (`sessKey` null: the pool's default) to `memberId`. Refused by name in this step where the member may not carry it (throws), else
+   *  exactly one of: `landed({ from, to })` at its landing · `failed(err)` · neither, where a later write took its place → a promise of which: 'landed' | 'failed' | 'superseded' */
+  moveLink(poolId, sessKey, memberId, { why = 'session-link', landed = null, failed = null } = {}) {
+    const signIn = sessKey == null ? this._defaultLinkTo(poolId, memberId) : this._sessionLinkTo(poolId, memberId);
+    const key = `${poolId}|${this._linkName(sessKey)}`, m = this._moves.get(key), last = m && (m.next || (m.out && !m.out.gone ? m.out : null)), asker = { landed, failed };   // one that was taken over tells nobody: it is joined by nobody
+    if (last && last.memberId === memberId) { last.askers.push(asker); return last.done; }
+    const job = { poolId, sessKey, memberId, signIn, why, askers: [asker] };
+    job.done = new Promise((r) => { job.end = r; });
+    if (m) { if (m.next) m.next.end('superseded'); m.next = job; return job.done; }
+    const mine = { out: job, next: null, over: undefined, told: null }; mine.settled = new Promise((r) => { mine.settle = r; });
+    this._moves.set(key, mine);
+    mine.told = this._links.moving(poolId, this._linkName(sessKey), memberId);
+    this._moveRuns(key, mine).catch((e) => { console.warn('[pool] a move\'s end failed:', (e && (e.code || e.name)) || 'error'); }).then(() => { if (this._moves.get(key) === mine) this._moves.delete(key); if (mine.next) mine.next.end('failed'); mine.settle(); });
+    return job.done;
+  }
+  async _moveRuns(key, m) {
+    for (; m.out; m.out = m.next, m.next = null, m.over = m.writes = undefined) {
+      const job = m.out, at = job.sessKey == null ? this._poolLinkDir(this.get(job.poolId) || { id: job.poolId }) : this.sessionPoolLinkPath(job.poolId, job.sessKey);
+      if (!m.told) m.told = this._links.moving(job.poolId, this._linkName(job.sessKey), job.memberId);
+      let r = null, err = null;
+      await this._movePlace();
+      try {
+        if (m.over === undefined) {
+          await this._signedInNow(job.memberId);
+          if (m.over === undefined) r = await require('./account-material.js').repointPoolSymlinkAside(at, job.signIn.dir, job.signIn.bump, { folder: job.sessKey != null, still: () => !job.gone });
+        }
+      } catch (e) { err = e; } finally { this._movePlaceFree(); }
+      const told = m.told; m.told = null;
+      if (m.over !== undefined) {   // a write of this hub's own step stands; one that comes while the link is written again is honoured in its turn
+        for (let over = m.over; r && over !== undefined; over = m.over) { m.over = undefined; m.writes = over; await this._writeAgain(job, at, over); }
+        m.out = null; job.end('superseded'); continue;
+      }
+      m.out = null;   // from here on it is out no more: what its landing asks finds the link as it is, and a move asked there waits for this step alone
+      RR.dropRun([at, ...(job.signIn.bump ? [job.signIn.bump] : [])]);
+      this._moveLands(job, told, r, err);
+    }
+    this._moves.delete(key);
+  }
+  /** its landing, in one step */
+  _moveLands(job, told, r, err) {
+    const { poolId, sessKey, memberId } = job, tell = (how, x) => { for (const a of job.askers) { if (!a[how]) continue; try { a[how](x); } catch (e) { console.warn('[pool] what follows a move\'s landing failed:', (e && (e.code || e.name)) || 'error'); } } };
+    try {
+      told(err);
+      if (err) { this._askLink(poolId, sessKey); tell('failed', err); return; }
+      const raw = r.from ? path.basename(r.from) : null, def = raw || sessKey == null ? null : this.linkShown(poolId).id;   // a conversation with no link of its own yet ran on the pool's default
+      const from = raw ? (this.get(raw) ? raw : null) : def;
+      this._linkBumpNote(poolId, sessKey, memberId, r);
+      if (sessKey == null) { const pool = this.get(poolId); this._displayForget(pool); this._displayRead(pool, { after: this._display.clock() }); }   // its row shows the new member's facts once they are read, off the loop, and never the old one's
+      this._noteSlot({ sessionId: sessKey, poolId, from, to: memberId, why: job.why, landing: true, at: r.at });
+      if (sessKey == null) this._notify(); else this._notifyLinks();
+      tell('landed', { from, to: memberId, at: r.at });
+    } catch (e) { console.warn('[pool] a move\'s landing was not written down whole:', (e && (e.code || e.name)) || 'error'); } finally { job.end(err ? 'failed' : 'landed'); }
+  }
+  /** the sign-in a move is about to name, read again now, off the loop: signed out, not read, or its account on its way out, and the move is not made */
+  async _signedInNow(id) {
+    const a = this.get(id); if (!a) throw refused('not-a-subscription', 'not a subscription: ' + id);
+    await this.readSignInAgain(id);
+    const look = PICTURE.known(() => this._readAuthFor(this._acctBackend(a), id));
+    if (look.missing.length) throw Object.assign(new Error('the sign-in of the member could not be read'), { code: look.missing[0].code || 'ENOTREAD' });
+    if (leavingHow(this, id) || !look.value || !look.value.loggedIn) throw refused('signed-out', 'pool member not logged in: ' + a.name);   // …nor onto one that is on its way out by now, or whose folder holds a sign-in not known to be its own (`_leaving`)
+  }
+  /** a move whose rename came behind a write of this hub's own step: the link is written as that write said (`over`: the member; null: it was taken away) */
+  async _writeAgain(job, at, over) {
+    try {
+      if (over === null) await fs.promises.unlink(at).catch((e) => { if (!e || e.code !== 'ENOENT') throw e; });
+      else { const s = this._memberSignIn(this.get(over)); await require('./account-material.js').repointPoolSymlinkAside(at, s.dir, s.bump); }
+      RR.dropRun([at]);
+    } catch (e) { console.warn(`[pool] a link could not be written again behind a move that was overtaken (${(e && (e.code || e.name)) || 'error'}) — it is read again`); this._links.unsure(job.poolId, this._linkName(job.sessKey), (e && (e.code || e.name)) || 'error'); this._askLink(job.poolId, job.sessKey); }
+  }
+  /** a write of this hub's own step: a move of the same link that is out, or waits, is overtaken by it (`to` null: the link was taken away) → is one out */
+  _overtakes(poolId, sessKey, to) {
+    const m = this._moves.get(`${poolId}|${this._linkName(sessKey)}`); if (!m) return null;
+    if (m.next) { m.next.end('superseded'); m.next = null; }   // one asked in the step of a landing waits with none out
+    if (!m.out) return null;
+    m.over = to || null; m.out.gone = true;
+    return m;
+  }
+  /** one of MOVES_AT_ONCE places */
+  _movePlace() { if (this._movesOut < MOVES_AT_ONCE) { this._movesOut++; return Promise.resolve(); } return new Promise((r) => { this._movesWait.push(r); }); }
+  _movePlaceFree() { const next = this._movesWait.shift(); if (next) next(); else this._movesOut--; }
   /** L2 (主开发 r8287 / r8297 (1), lane bl-accounts): A SWITCH THAT MAY NOT HAVE REACHED THE PROGRAM. A running claude re-reads its
    *  sign-in only when the file's time it sees through the link CHANGED (account-material repointPoolSymlink, measured 2.1.281); a bump
    *  that failed leaves the program on the member before while the link names `memberId`. Kept per link (`poolId|sessKey`, the pool
@@ -3409,10 +3542,11 @@ class AccountManager {
    *  a missing record degrades a later attribution to "unknown", it must never
    *  fail the re-point itself (routing around a dead account is the pool's
    *  whole job). */
-  _noteSlot({ sessionId = null, poolId = null, from = null, to = null, why = null } = {}) {
+  _noteSlot({ sessionId = null, poolId = null, from = null, to = null, why = null, landing = false, at = Date.now() } = {}) {   // `landing`: a move that went off the loop, at its end; `at`: its rename's instant, from which the program may follow
+    if (poolId && !landing) this._overtakes(poolId, sessionId, to);
     if (poolId) this._links.wrote(poolId, this._linkName(sessionId), to);
     if (poolId) this._linkRowed.delete(`${poolId}|${this._linkName(sessionId)}`);   // the beat compares it with the record again: a row the record could not take is written then, and a hand that moves the link back is seen
-    try { this.slotTransitions.record({ sessionId, poolId, from, to, at: Date.now(), why }); } catch { }
+    try { this.slotTransitions.record({ sessionId, poolId, from, to, at, why }); } catch { }
   }
   /** B-87fd (3) (B), 主开发 r6417 / r6418: THE RECORD CARRIES THE HOLD. A local process of a pool whose harness cannot switch a login
    *  while it runs (capsOf(backend).hotSwitch not 'verified': codex) HOLDS the member it started on; that member is written to the
@@ -3598,9 +3732,14 @@ class AccountManager {
     return d.gone ? noMember({ nobody: mark ? 'unplaced' : 'no-default', own: false, mark, raw: null, age }) : named(d.to, false, age, mark);
   }
   /** ONE QUESTION OF A LOOK ON WHAT IS KNOWN (src/known-picture.js), under pool-links: a conversation's own link, by its place («pool/conversation»). A pool
-   *  whose harness's process reads none has none: not there, as linkKnown has it */
+   *  whose harness's process reads none has none: not there, as linkKnown has it. The folder of a pool's links: its names */
   _linkAnswer(dir, kind, p) {
     const [poolId, name, ...rest] = path.relative(path.resolve(dir), p).split(path.sep);
+    if (kind === 'dir' && poolId && !name && this._poolOfLinks(poolId)) {
+      if (!this._linksItsOwn(poolId)) return { key: poolId, err: notThere(), age: 0 };
+      const l = this._links.listing(poolId);
+      return { key: poolId, ...(l.unknown ? l : { val: l.names, age: l.age }) };
+    }
     if (kind !== 'link' || !name || rest.length || !this._poolOfLinks(poolId)) return null;
     return { key: `${poolId}/${name}`, ...(this._linksItsOwn(poolId) ? this._linkFact(poolId, name) : { err: notThere(), age: 0 }) };
   }
@@ -3620,6 +3759,7 @@ class AccountManager {
   /** A LINK TAKEN AWAY, in this step: «gone» only where it went or was not there; where the disk refused, what it says is not known, and it is
    *  read (three writers swallowed that failure, and the lists showed a conversation following the default while its program billed its link) */
   _takeLink(poolId, sessKey, at) {
+    this._overtakes(poolId, sessKey, null);
     let err = null; try { fs.unlinkSync(at); } catch (e) { err = e; }
     const away = !err || err.code === 'ENOENT';
     if (!this._poolOfLinks(poolId) || (sessKey != null && !this._linksItsOwn(poolId))) return away;
@@ -3628,12 +3768,18 @@ class AccountManager {
   }
   /** A READER THAT DECIDES READS THE LINK (this run's one ask of it, src/run-reads.js), and what it read is kept with the start of that read: a
    *  round's answers are read ahead of it, so an older read never lands over a newer one. Where the lists showed another answer, a hand that is
-   *  not this process's moved the link, and they are corrected and told. Answers and throws as RR.readlink */
+   *  not this process's moved the link, and they are corrected and told. Answers and throws as RR.readlink. A link a round is the first to ask
+   *  (a conversation that began since the last one) is answered by what its beat keeps, of the age a decision may stand on (row B-f8f8, _linkSpare) */
   _readLink(poolId, sessKey, at) {
-    let to, err = null; try { to = RR.readlink(at); } catch (e) { err = e; }
+    let to, err = null; try { to = RR.readlink(at, () => this._linkSpare(poolId, sessKey)); } catch (e) { err = e; }
     this._landLink(poolId, sessKey, err ? (err.code === 'ENOENT' ? { gone: true } : { code: err.code || err.name || 'error' }) : { to: path.basename(to) }, RR.begunAt('link', at));
     if (err) throw err;
     return to;
+  }
+  _linkSpare(poolId, sessKey) {
+    if (!this._linkReader || !this._poolOfLinks(poolId) || (sessKey != null && !this._linksItsOwn(poolId))) return null;
+    const f = this._linkFact(poolId, this._linkName(sessKey));
+    return f.unknown || f.age == null || f.age > PICTURE.MOST_MS ? null : f;
   }
   /** one read's answer lands ({ to } | { gone } | { code }, with its start): the keeper judges whether it is new; the pages are told only where
    *  what a list SHOWS changed. `words`: the beat's round, whose words are gathered (linksRound). → whether what is kept of the target changed */
@@ -3689,7 +3835,7 @@ class AccountManager {
   linksRead() { return !!this._linkReader; }
   /** …and what such a look missed, read again now, off the loop: a link by its place («pool/conversation»; a pool's default: «pool»), a sign-in by its
    *  account; a read that is out already is the one waited for → settles with it */
-  readLinkAgain(place) { const [poolId, name = ''] = String(place).split('/'); return this._linkAsks.get(`${poolId}|${name}`) || this._askLink(poolId, name || null); }
+  readLinkAgain(place) { const [poolId, name = ''] = String(place).split('/'); if (this.linkMoving(poolId, name || null)) return this.moveSettled(poolId, name || null); return this._linkAsks.get(`${poolId}|${name}`) || this._askLink(poolId, name || null); }
   readSignInAgain(id) { const a = this.get(id); return a ? this._displayRead(a, { after: this._display.clock() }) : Promise.resolve(null); }   // …a read that begins now
   _askLink(poolId, sessKey) {
     const key = `${poolId}|${this._linkName(sessKey)}`, p = Promise.resolve().then(() => (this._linkReader ? this._linkReader(poolId, sessKey) : null)).catch(() => null).then(() => { if (this._linkAsks.get(key) === p) this._linkAsks.delete(key); });
@@ -3720,10 +3866,11 @@ class AccountManager {
    *  Every other pool session (a hot pool, a remote one) bills its own link / the
    *  default (origin 'link', held false). `session` may be null (no live process).
    *  → {id, held, origin} */
-  poolMemberOfSession(poolId, session, sessKey = null, { shown = false } = {}) {
+  poolMemberOfSession(poolId, session, sessKey = null, { shown = false, heldOnly = false } = {}) {
     // `shown` (B-54e3 U1c): a list's ask — the same rule, its link from memory (linkShown)
+    // `heldOnly` (row B-f8f8): only whether the process HOLDS its member is asked — where the link would be the answer it is not read, and `id` is null
     const key = sessKey || (session && session._webuiId) || null;
-    const link = () => (shown ? this.linkShown(poolId, key).id : this.poolCurrentFor(poolId, key)) || null;
+    const link = () => (heldOnly ? null : shown ? this.linkShown(poolId, key).id : this.poolCurrentFor(poolId, key)) || null;
     const a = this.get(poolId);
     if (!a || a.type !== 'pooled' || !session || session._accountId !== poolId || session.host) return { id: a && a.type === 'pooled' ? link() : null, held: false, origin: 'link' };
     const stamp = typeof session._heldPoolMember === 'string' ? session._heldPoolMember : null;
@@ -3776,6 +3923,7 @@ class AccountManager {
     // LANDING what the link says is not known, and no read of that time lands (主开发 r16656): the lists go on showing what they showed. At the landing it is
     // gone, the pages told — or, where the disk refused, it stands, and is read again; a throw where that is told is nobody's rejection. The key is minted
     // once, for one window (src/ws-create.js: the hub's count and the instant, at a resume too): no other conversation's link is taken for it
+    this._overtakes(poolId, sessKey, null);   // a move that is out does not bring it back
     const name = this._linkName(sessKey), landed = this._poolOfLinks(poolId) && this._linksItsOwn(poolId) ? this._links.writing(poolId, name) : null;
     const end = (why) => {
       if (!landed) return;
@@ -3821,22 +3969,27 @@ class AccountManager {
    *  keep matching only the default link — reduced coverage, never a wrong
    *  re-point). */
   sessionPoolLinks(poolId) {
-    try { return RR.readdir(this.poolLinksDir(poolId)).map((k) => ({ sessKey: k, path: this.sessionPoolLinkPath(poolId, k) })); } catch { return []; }
+    try { return RR.readdir(this.poolLinksDir(poolId)).filter((k) => !LAID_BESIDE.test(k)).map((k) => ({ sessKey: k, path: this.sessionPoolLinkPath(poolId, k) })); } catch { return []; }
   }
 
-  // Atomically re-point the pool at `subId`. symlink-to-temp + rename so a
-  // concurrent spawn either sees the old target or the new one, never a gap.
-  // The target's creds mtime is bumped because the CLI's credential cache is
-  // mtime-gated and two accounts could otherwise share an mtimeMs.
-  setPoolTarget(id, subId, { sweepSessionLinks = false, skipSessKeys = null, why = 'pool-target' } = {}) {
+  /** may this member be the pool's default → its sign-in (folder, reader); refused by name */
+  _defaultLinkTo(id, subId) {
     const a = this.get(id);
     if (!a || this._acctType(a) !== 'pooled') throw new Error('not a pooled account');
     // B-4373 unit A: THE ONE LINK WRITER refuses a member-bound pool by name — every caller (the store's verbs, the engine's passes, the
     // gather route) is fenced here at one place: no link ever lies over a per-account history
     if (this.memberBoundPool(a)) throw Object.assign(new Error(`pool "${a.name}" starts each conversation on one of its own accounts — it has no current account to point at`), { code: 'member_bound' });
-    const be = this._acctBackend(a) || 'claude';
-    const target = this.get(subId);
-    if (!target || this._acctType(target) !== 'subscription' || this._acctBackend(target) !== be) throw new Error(`not a ${be} subscription: ` + subId);
+    const be = this._acctBackend(a) || 'claude', target = this.get(subId);
+    if (!target || this._acctType(target) !== 'subscription' || this._acctBackend(target) !== be) throw refused('not-a-subscription', `not a ${be} subscription: ` + subId);
+    return this._memberSignIn(target);
+  }
+  // Atomically re-point the pool at `subId`. symlink-to-temp + rename so a
+  // concurrent spawn either sees the old target or the new one, never a gap.
+  // The target's creds mtime is bumped because the CLI's credential cache is
+  // mtime-gated and two accounts could otherwise share an mtimeMs.
+  setPoolTarget(id, subId, { sweepSessionLinks = false, skipSessKeys = null, why = 'pool-target' } = {}) {
+    this._defaultLinkTo(id, subId);
+    const a = this.get(id), be = this._acctBackend(a) || 'claude', target = this.get(subId);
     if (!this._readAuthFor(be, subId).loggedIn) throw new Error('subscription not logged in: ' + target.name);
     // ONE material implementation (src/account-material.js, 2.298.0): the
     // same primitive the daemon's sealed-orders reflex executes — data/subs

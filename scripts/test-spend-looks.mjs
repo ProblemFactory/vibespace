@@ -14,7 +14,7 @@
 import { anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47): the suite runs on a temp home of its own
 import { checker } from './lib/check.mjs';
 import { REPO, read, sleep, until, ROOT, GUARD, SA, AR, quietly, scene, timedRig, wakeRig, DWO, diskBack } from './lib/payer-world.mjs';   // the world of the who-pays suites
-import { MU, CONTINUE_KEPT, guardWith, engineOf, ENGINE, ASKS, onTheLoop, later, reading, NEVER, OLD, REFUSED, awake, ask, keeps, handed, heard, paidOn, restarts, RR, engText, AR_REL, now } from './lib/looks-world.mjs';   // …and the ONE world of the two suites of the look
+import { MU, CONTINUE_KEPT, guardWith, engineOf, ENGINE, ASKS, behind, onTheLoop, later, reading, NEVER, OLD, REFUSED, awake, ask, keeps, handed, heard, paidOn, restarts, RR, engText, AR_REL, now } from './lib/looks-world.mjs';   // …and the ONE world of the two suites of the look
 import { pageSaysYes } from './pool-never-bill-world.mjs';   // the restarts' own: the hub's road, a page that has it open
 import fs from 'node:fs';
 import path from 'node:path';
@@ -140,7 +140,7 @@ console.log('④ one question, its answer handed on: to the guard, to the send, 
 /** what the loop asks the disk for in that scene's own folder (its links, sign-ins, readings, slot record), from an asker's first line until `done` */
 async function asksOf(sc, start, done) {
   const was = {}, asked = [], o = [console.log, console.warn];
-  for (const n of ASKS) { was[n] = fs[n]; fs[n] = Object.assign(function (...a) { if (String(a[0]).startsWith(sc.dataDir)) asked.push(`${n} ${path.relative(sc.dataDir, String(a[0]))}`); return was[n].apply(fs, a); }, was[n]); }
+  for (const n of ASKS) { was[n] = fs[n]; fs[n] = Object.assign(function (...a) { if (String(a[0]).startsWith(sc.dataDir)) asked.push(`${n} ${path.relative(sc.dataDir, String(a[0]))} by ${behind()}`); return was[n].apply(fs, a); }, was[n]); }
   console.log = console.warn = () => { };
   try { await start(); return { went: await until(done, 300), asked }; } finally { [console.log, console.warn] = o; for (const n of ASKS) fs[n] = was[n]; }
 }

@@ -8864,6 +8864,7 @@ export default {
   "it refused them a moment ago": "少し前にこれらの会話を拒否しました",
   "it does not serve their model": "これらの会話のモデルを提供していません",
   "{n} move there now.": "{n} 件は今すぐ移ります。",
+  "{n} are still on their way there.": "{n} 件はまだ切り替えの途中です。",
   "{n} move at their next restart (this pool cannot switch a running conversation in place).": "{n} 件は次の再起動で移ります（このプールは実行中の会話をその場で切り替えられません）。",
   "{n} wait until it can serve them: {why}.": "{n} 件は使えるようになるまで待ちます：{why}。",
   "{n} of them were pinned to another member — «Back to automatic» will not bring that pin back.": "そのうち {n} 件は別のメンバーに固定されていました ——「自動に戻す」でもその固定は戻りません。",

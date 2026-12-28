@@ -103,6 +103,7 @@ export const STORES = [
   ['src/server/usage-pool-engine.js', 'ids', 'released', "which windows wait for the reading of an account's limit: each of them is an armed continue", 'by hand'],
   ['src/server/usage-pool-engine.js', 'followers', 'chat', "a chat's press for a limit's early reset, waiting on another's"],
   ['src/server/usage-pool-engine.js', 'sids', 'run', "which runs an account's question is asked for"],
+  ['src/server/usage-pool-engine.js', 'quiet', 'run', "one removal's own: which runs' restart already waits for the person, so its lines are written once (row B-f8f8: asked again where the default has landed)"],
   ['src/server/browser-bindings.js', 'known', 'other', "a conversation's key"],
   ['src/server/engine-distribution.js', 'running measuring userKernelSaid restoring asked putBackFacts gates saidRead saidAside untrustedRunSaid', 'other', "a browser engine's id"],
   ['src/server/otel-ingest.js', 'lastApi', 'other', "a conversation's own id"],

@@ -394,7 +394,7 @@ console.log('§3b the attribution record (B-574d, 主开发 r15071 / r15081): it
   ok(rel.calls >= 4, `CONTROL (the release's writer, run): the same three moves and asks make ${rel.calls} synchronous calls on the data folder`, rel);
   const late = await moves(copy('    if (list.length > 1 && list[list.length - 2].ts > e.ts) list.sort((a, b) => a.ts - b.ts);\n', '', 'attrib-unsorted'), 'unsorted');
   ok(late.now !== now.now, `CONTROL (kept in the order recorded, not by time): requests billed to the wrong member (${late.now})`, late);
-  const lost = await moves(copy('filter((l) => l && !queued.has(l)), ...owed]', 'filter((l) => l && !queued.has(l))]', 'attrib-no-queue'), 'no-queue');
+  const lost = await moves(copy('filter((l) => l && !queued.has(l)), ...queued]', 'filter((l) => l && !queued.has(l))]', 'attrib-no-queue'), 'no-queue');
   ok(lost.other === null, 'CONTROL (a read that leaves the queued lines out): the second reader knows no member', lost);
 
   // A READ THAT FAILED is no empty log for long: asked again 5 s later, never at each ask
@@ -403,7 +403,7 @@ console.log('§3b the attribution record (B-574d, 主开发 r15071 / r15081): it
     const now0 = Date.now; r.reads = pr.seen.sync; r.within = who(w.u, 10); Date.now = () => now0() + 6000; try { r.later = who(w.u, 10); } finally { Date.now = now0; }
     return r;
   };
-  const un = unread(UH, 'unread'), unRed = unread(copy('this._attribUnread = Date.now(); }', 'void 0; }', 'attrib-unread-kept'), 'unread-red');
+  const un = unread(UH, 'unread'), unRed = unread(copy("e.code !== 'ENOENT') unread = Date.now(); }", "e.code !== 'ENOENT') void 0; }", 'attrib-unread-kept'), 'unread-red');
   ok(un.reads === 1 && un.refused.join() === [null, null].join() && un.within === null && un.later === 'm-a', 'UNREADABLE (a placed EIO): read once, not at each ask, and again after 5 s — the member is known again', un);
   ok(unRed.later === null, 'CONTROL (the release: the empty map kept until the next move): the readable log is never read again', unRed);
 

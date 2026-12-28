@@ -11,7 +11,8 @@
 //   ⑥ before a keeper's first read nothing is known; a file the disk refused is not known, by its code
 //   ⑦ a look writes nothing: a reading that waits, one that is torn, a removal's mark, a held login's stamp, a lapse that is over; the slot record's rows
 //   ⑧ the wait of these suites: for the disk's answer, never for a count of turns (主开发 r18391); a fact that never comes ends it by name
-//   ⑨ one door of the product runs a look on it, the spend guard's (test-spend-looks), and each folder a look reads has its keeper
+//   ⑨ who runs a look on it: the spend guard's door (test-spend-looks), a pool's snapshot, a move; and each folder a look reads has its keeper
+//   ⑩ the second door (row B-f8f8): a decision asks its facts first and acts on those answers in the same step; one fact not known, and nothing is decided
 // Every account, sign-in, link and reading is made up; the clocks are handed in.
 import { scratchDir, anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47): the suite runs on a temp home of its own
 import { mutantCopies } from './mutant-copy.mjs';
@@ -101,7 +102,7 @@ console.log('② no disk, no effect');
   ok(RR.onPicture() === false && KP.known(() => RR.onPicture()).value === true, 'who reads can tell that a look runs, and only while it runs');
   said(() => KP.known(() => { throw new Error('x'); }));
   ok(RR.onPicture() === false && RR.readText(f) === 'the disk', 'a look that threw is over');
-  const K = redOf('src/known-picture.js', '} finally { open = outer; RR.answeredBy(was); }', '} finally { open = outer; }', 'never-over'); K.keeps(dir, 'reading', () => ({ key: 'one', val: 'kept', age: 0 })); K.known(() => 1);
+  const K = redOf('src/known-picture.js', 'catch (e) { failed = true; threw = e; } finally { open = outer; RR.answeredBy(was); }', 'catch (e) { failed = true; threw = e; } finally { open = outer; }', 'never-over'); K.keeps(dir, 'reading', () => ({ key: 'one', val: 'kept', age: 0 })); K.known(() => 1);
   ok(RR.onPicture() === true, 'RED (the door not given back): every later reader of the hub is answered by a picture'); RR.answeredBy(null);
   off();
 }
@@ -344,12 +345,47 @@ console.log('⑨ the wiring');
   const src = (d) => fs.readdirSync(path.join(REPO, d), { recursive: true }).map(String).filter((f) => f.endsWith('.js') && !f.startsWith('vendor')).map((f) => path.join(d, f));
   const files = [...src('src'), 'server.js'], who = (word) => files.filter((f) => read(f).includes(word));
   const runs = who('/known-picture.js').flatMap((f) => [...read(f).matchAll(/(?:known-picture\.js'\)|\bKP|\bPICTURE)\.known\(/g)].map(() => f));
-  ok(same(runs, ['src/server/usage-pool-engine.js']), 'one door of the product runs a look on it: the engine\'s, handed to the spend guard', runs);
+  ok(same(runs.sort(), ['src/accounts.js', 'src/server/usage-pool-engine.js', 'src/server/usage-pool-engine.js']), 'three doors of the product run a look on it: the engine\'s, handed to the spend guard; its snapshot of a pool for the device, made in a decision; a move\'s, of the sign-in it has just read again (row B-f8f8)', runs);
+  const decides = who('/known-picture.js').flatMap((f) => [...read(f).matchAll(/(?:\bKP|\bPICTURE)\.decided\(/g)].map(() => f));
+  ok(same(decides, ['src/server/usage-pool-engine.js']), '…and one decides on it: the engine\'s onWhatIsKnown', decides);
   const says = files.filter((f) => { const s = read(f), m = /(\w+) = require\('[./]*\/known-picture\.js'\)/.exec(s); return s.includes("/known-picture.js').keeps(") || (!!m && s.includes(`${m[1]}.keeps(`)); }).sort();
   ok(same(says, ['src/accounts.js', 'src/server/usage-pool-engine.js']), 'the two stores that watch these folders say who keeps them', says);
   const subs = require(path.join(REPO, 'src/harnesses/index.js')).list().map((h) => h.creds && h.creds.subsDirName).filter(Boolean), w = await world();
   const kept = (d) => KP.known(() => said(() => RR.facts(path.join(w.dataDir, d, 'x', 'y')))).missing[0];
   ok(subs.length >= 3 && subs.every((d) => kept(d).what === 'signIn' && kept(d).why === 'never') && KP.known(() => said(() => RR.readlink(path.join(w.dataDir, 'pool-links', w.P, 'x')))).missing[0].what === 'link', `every harness's sign-in folder (${subs.length}) and the links' have a keeper`, subs);
   w.am.close();
+}
+
+console.log('⑩ a decision on what is known: its facts first, then its acts, in one step');
+{
+  const dir = path.join(ROOT, 'decided'), at = (n) => path.join(dir, n), F = {}; fs.mkdirSync(dir, { recursive: true }); for (const n of ['a', 'b', 'c', 'd']) fs.writeFileSync(at(n), 'the disk of ' + n); RR.watch(dir);
+  let asked = []; const keeper = (kind, p) => { const n = path.basename(p); asked.push(n); return F[n] ? { key: n, ...F[n] } : { key: n, unknown: 'never', code: null, age: null }; };
+  const kept = (o) => { for (const k of Object.keys(F)) delete F[k]; Object.assign(F, o); asked = []; }, off = KP.keeps(dir, 'reading', keeper), rd = (n) => said(() => RR.readText(at(n))), count = () => KP.decidedAsks().reading || 0;
+  const over = (facts, act, K = KP) => { const d0 = (K.decidedAsks().reading || 0); const r = onTheLoop(() => K.decided(() => { for (const n of facts) rd(n); }, act)); return { ...r.value, disk: r.asked.length, counted: (K.decidedAsks().reading || 0) - d0 }; };
+  kept({ a: { val: 'kept a', age: 30e3 }, b: { err: Object.assign(new Error('gone'), { code: 'ENOENT' }), age: 5e3 } });
+  const g = over(['a', 'b'], () => [rd('a'), rd('a'), rd('b')]);
+  ok(g.ran && same(g.value, [{ val: 'kept a' }, { val: 'kept a' }, { err: 'ENOENT' }]) && g.disk === 0 && asked.join() === 'a,b', 'all of it known: the acts run in the same step on the very answers of the facts, no keeper is asked twice, no disk at all', { g, asked });
+  let began = 0; const n1 = over(['a', 'c'], () => { began++; });
+  ok(n1.ran === false && began === 0 && same(n1.missing.map((m) => `${m.what} ${m.key} ${m.why}`), ['reading c never']), 'one fact is not known: the acts are not begun, and it says which', n1);
+  kept({ a: { val: 'kept a', age: 120e3 + 1 } }); const n2 = over(['a'], () => { began++; });
+  ok(n2.ran === false && began === 0 && n2.missing[0].why === 'old', '…nor where one is older than two minutes', n2);
+  kept({ a: { val: 'kept a', age: 0 }, d: { unknown: 'unread', code: 'EIO', age: 5e3 } }); const r = over(['a', 'd'], () => rd('d'));
+  ok(r.ran && r.value.err === 'EIO' && r.disk === 0, 'a file the disk refused by its own word is an answer: the acts run and meet that refusal, and the disk is not asked again', r);
+  kept({ a: { val: 'kept a', age: 0 } }); const x = over(['a'], () => [rd('c'), rd('c')]);
+  ok(x.ran && same(x.value, [{ val: 'the disk of c' }, { val: 'the disk of c' }]) && x.counted === 1 && x.disk > 0, 'a question the facts did not name is asked of the disk, once, and counted by its kind: it never passes for «not there»', x);
+  const w1 = over(['a'], () => { const one = rd('a').val; F.a = { val: 'written', age: 0 }; fs.writeFileSync(at('d'), 'a write of this step'); return [one, rd('a').val]; });
+  ok(same(w1.value, ['kept a', 'written']), 'the acts write under a kept folder: what was answered before is asked of the keepers again', w1);
+  kept({ a: { val: 'kept a', age: 0 } }); const f1 = over(['a'], () => { const one = rd('a').val; RR.forget(at('a')); return [one, rd('a').val]; });
+  ok(same(f1.value, ['kept a', 'the disk of a']), 'a reader that says «look again» hears the disk', f1);
+  kept({ a: { val: 'kept a', age: 0 }, b: { val: 'kept b', age: 0 } });
+  const in1 = over(['a'], () => { const l = KP.known(() => [rd('a'), rd('c')]), d = KP.decided(() => { rd('b'); }, () => rd('b').val); return { l: l.missing.length, first: l.value[0], d }; });
+  ok(in1.value.l === 1 && in1.value.first.val === 'kept a' && in1.value.d.ran && in1.value.d.value === 'kept b', 'inside the acts a look is as strict as ever, and a decision within a decision stands on its own facts', in1);
+  ok(said(() => KP.known(() => KP.decided(() => { }, () => 1))).err === 'TypeError' && RR.onPicture() === false, 'inside a look nothing is decided: refused, and the door is given back');
+  ok(said(() => KP.decided(() => { }, () => { throw new RangeError('its own'); })).err === 'RangeError' && RR.onPicture() === false && KP.running() === false, 'an act that throws is thrown, and the decision is over');
+  const K = redOf('src/known-picture.js', '  if (lacking.length) return { ran: false, missing: lacking };\n', '', 'decides-anyway'); K.keeps(dir, 'reading', keeper); kept({ a: { val: 'kept a', age: 0 } });
+  const red = over(['a', 'c'], () => 'decided', K); ok(red.ran === true && red.value === 'decided', 'RED CONTROL (what is missing is not looked at): it decides on what it does not know', red);
+  const K2 = redOf('src/known-picture.js', "  byDisk.set(a.what, (byDisk.get(a.what) || 0) + 1);\n", "  throw Object.assign(new Error('gone'), { code: 'ENOENT' });\n", 'unnamed-is-gone'); K2.keeps(dir, 'reading', keeper); kept({ a: { val: 'kept a', age: 0 } });
+  const red2 = over(['a'], () => rd('c'), K2); ok(red2.value.err === 'ENOENT', 'RED CONTROL (an unnamed question answered «gone»): a file that is there passes for one that is not', red2);
+  off(); RR.answeredBy(null); ok(count() >= 1, 'the count is told by kind');
 }
 report();

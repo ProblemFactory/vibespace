@@ -64,6 +64,24 @@ function repointPoolSymlink(linkPath, targetDir, credsPath = null) {
   return { bumped: null };
 }
 
+/** THE SAME FOUR STEPS IN THE SAME ORDER, OFF THE LOOP (row B-f8f8, 主开发 r18220): a move of the hub's own, at a turn's end or a limit, on a disk that takes its
+ *  time. The folder of the link is made with it (`folder`). `still` is asked before the folder and before the rename: not any more, and nothing is written (→ null).
+ *  → { from: what the link said on the disk just before (its target; null: it was not there), at: the instant of the rename, bumped } */
+async function repointPoolSymlinkAside(linkPath, targetDir, credsPath = null, { folder = false, still = () => true } = {}) {
+  let from = null;
+  try { from = await fsp.readlink(linkPath); } catch (e) { if (e.code === 'EINVAL') throw new Error('pool path is a real directory, refusing to replace: ' + linkPath); if (e.code !== 'ENOENT') throw e; }
+  if (!still()) return null;
+  if (folder) await fsp.mkdir(path.dirname(linkPath), { recursive: true });
+  const tmp = linkPath + '.swap-' + crypto.randomBytes(4).toString('hex'), away = () => fsp.unlink(tmp).catch(() => { });
+  await fsp.symlink(targetDir, tmp);
+  if (!still()) { await away(); return null; }
+  try { await fsp.rename(tmp, linkPath); } catch (e) { await away(); throw e; }
+  const at = Date.now();
+  if (!credsPath) return { from, at, bumped: null };
+  try { const now = Date.now() / 1000; await fsp.utimes(credsPath, now, now); } catch { return { from, at, bumped: false }; }
+  return { from, at, bumped: true };
+}
+
 /** Write `bytes` to `dest` atomically, 0600, never through a half-written file.
  *  The tmp is opened O_EXCL (`wx`) so a planted file/symlink at its name is an
  *  error, not a target; the mode is re-asserted on the fd and checked (a umask
@@ -412,4 +430,4 @@ function credsMergeVerdict({ intoFile = null, intoOurs = false, fromFile = null,
   return { fold: true, write: { ...kept, ...folded }, archive: aside != null, aside, keep, why: intoOurs ? 'survivor-ours' : 'survivor-file' };
 }
 
-module.exports = { repointPoolSymlink, writePrivateFile, writePrivateFileAsync, readCredentialFile, writeCredentialFile, archiveCredentialFile, removeCredentialFile, moveCredentialArchives, credsMergeVerdict };
+module.exports = { repointPoolSymlink, repointPoolSymlinkAside, writePrivateFile, writePrivateFileAsync, readCredentialFile, writeCredentialFile, archiveCredentialFile, removeCredentialFile, moveCredentialArchives, credsMergeVerdict };

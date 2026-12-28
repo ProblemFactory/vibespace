@@ -487,6 +487,7 @@ class UsageHistory {
     if (!sid) return;
     const e = { sid, acct: acct || null, pool: pool || null, ts: ts || Date.now() };
     this._attribQueue().append(JSON.stringify(e) + '\n', { keep: true, act: true });
+    this._attribTold = (this._attribTold || 0) + 1;
     const list = this._attrib && (this._attrib[sid] = this._attrib[sid] || []);
     if (!list) return;   // no map kept: the next asker reads the log and what is queued
     list.push({ ts: e.ts, acct: e.acct, pool: e.pool });
@@ -498,10 +499,25 @@ class UsageHistory {
   _attribMap() {
     const q = this._attribQueue();
     if (this._attrib && this._attribAt === q.rewrites() && !(this._attribUnread && Date.now() - this._attribUnread >= ATTRIB_AGAIN_MS)) return this._attrib;
-    const map = {}, owed = q.pending().map((t) => t.replace(/\n$/, '')), queued = new Set(owed);   // a queued line may stand on disk already: read once, from the queue
-    let data = ''; this._attribUnread = 0;
-    try { data = fs.readFileSync(this.attribFile, 'utf-8'); } catch (e) { if (!e || e.code !== 'ENOENT') this._attribUnread = Date.now(); }
-    for (const line of [...data.split('\n').filter((l) => l && !queued.has(l)), ...owed]) {
+    let data = '', unread = 0;
+    try { data = fs.readFileSync(this.attribFile, 'utf-8'); } catch (e) { if (!e || e.code !== 'ENOENT') unread = Date.now(); }
+    return this._attribTake(data, unread);
+  }
+  /** B-f8f8 (主开发 r18220): THE WALK READS IT OFF THE LOOP — the first walk of a hub's life (and the first after a rewrite) asked the whole log
+   *  of every conversation's accounts on the loop. What the queue owes is asked BEFORE the read (an entry that lands while it is out stands in the bytes or it does
+   *  not: told by its line); entries recorded while the read is out: read again. */
+  async _attribReady() {
+    const q = this._attribQueue();
+    for (let n = 0; n < 3 && !(this._attrib && this._attribAt === q.rewrites()); n++) {
+      const told = this._attribTold || 0, at = q.rewrites(), owed = q.pending();
+      let data = ''; try { data = await fs.promises.readFile(this.attribFile, 'utf-8'); } catch (e) { if (!e || e.code !== 'ENOENT') return; }   // not read: the ask behind this says so, by its own road
+      if (told === (this._attribTold || 0) && at === q.rewrites() && !(this._attrib && this._attribAt === at)) this._attribTake(data, 0, owed);
+    }
+  }
+  _attribTake(data, unread, before = []) {
+    const q = this._attribQueue(), map = {}, queued = new Set([...before, ...q.pending()].map((t) => t.replace(/\n$/, '')));   // a queued line may stand on disk already: read once, from the queue
+    this._attribUnread = unread;
+    for (const line of [...data.split('\n').filter((l) => l && !queued.has(l)), ...queued]) {
       let e; try { e = JSON.parse(line); } catch { continue; }
       if (!e.sid) continue;
       (map[e.sid] = map[e.sid] || []).push({ ts: e.ts || 0, acct: e.acct || null, pool: e.pool || null });
@@ -748,7 +764,8 @@ class UsageHistory {
   _accountsListHeld() { try { const r = this._resolveAccount ? this._resolveAccount(null) : null; return !!(r && r.held); } catch { return true; } }   // a resolver that throws is held (fail closed, r3197)
   _maybeRebakeAttribution() {
     const marker = path.join(this.dir, '.attrib-rebake-v1');
-    try { if (fs.existsSync(marker)) return; } catch {}
+    if (this._rebaked) return;   // B-f8f8: done once, for good — its mark is looked for once a life of the hub, never at every walk
+    try { if (fs.existsSync(marker)) { this._rebaked = true; return; } } catch {}
     if (this._rebakeRefused) return;   // B-574d (the slice's own read, F7): a rebake whose write failed waits for the next start — said once
     if (this._accountsListHeld()) return;   // r3060 Q1: never re-baked against an unread list (its marker NOT written: it runs at a later start)
     if (this._emptiedHeldUntil && Date.now() < this._emptiedHeldUntil) return;   // HELD: asked again only on the ladder (no read a scan)
@@ -798,7 +815,7 @@ class UsageHistory {
       }
     }
     if (changed) { this._rebuildInWorker('a re-attribution rewrote shards'); } // sizes may match — force a clean reload (the index re-checks its marks)
-    try { fs.writeFileSync(marker, JSON.stringify({ at: Date.now(), changed })); } catch {}
+    try { fs.writeFileSync(marker, JSON.stringify({ at: Date.now(), changed })); this._rebaked = true; } catch {}
     if (changed) console.log(`[usage-history] re-attributed ${changed} events (pre-binding history → global)`);
   }
 
@@ -936,6 +953,7 @@ class UsageHistory {
       // now; scripts/test-usage-walk-parity.mjs pins it against the shipped
       // scanner (the one remaining, documented copy).
       const cursorsAtStart = this._cursors;
+      await this._walkWait('which account each conversation spent on', () => this._attribReady());   // B-f8f8: that log off the loop, before the walk's first row asks it
       const walk = await runUsageWalk({
         projectsDir: this.projectsDir,
         codexSessionsDir: this.codexSessionsDir,

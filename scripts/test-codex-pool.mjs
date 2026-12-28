@@ -92,7 +92,7 @@ ok('a signed-out target self-heals to a live member at spawn', gateOf(r2) && am.
   // refused `cold-switch-first`, so the switch rung moves it). The wiring pins
   // live in test-reset-credit-verdict §7; the behaviour is driven in §R below.
   // r2: the rung's args ride `rcArgs` so a switch that moved nothing re-asks at `after-switch` (pinned exactly in test-reset-credit-verdict §7)
-  ok('exhaustion ladder: the credit rung → ② pool switch → ③ auto-resume (both sites)', gateOf(/const rcArgs = \{ resetsAtSec: tripped\?\.resetsAt, lane: arSignal\.laneOf\(w\.snap\)[^\n]*\n\s*const rung = resetCreditRung\(session, rcArgs\);\s*\n\s*if \(rung === 'consumed'\) return;[\s\S]{0,300}maybePoolAutoSwitch\(session\)/.test(eng)) && verdictOf(/const rcArgs = \{ resetsAtSec: resets, lane: arSignal\.laneOf\(w2\?\.snap \|\| snap\)[^\n]*\n\s*const rung = resetCreditRung\(session, rcArgs\);\s*\n\s*if \(rung === 'consumed'\) return;[\s\S]{0,300}maybePoolAutoSwitch\(session\)/.test(eng)));
+  ok('exhaustion ladder: the credit rung → ② pool switch → ③ auto-resume (both sites; the pool is asked, and the wall noted behind it, by behindSwitch: row B-f8f8)', gateOf(/function behindSwitch\(session, credit, wall\) \{\n[^\n]*out = maybePoolAutoSwitch\(session\)[\s\S]{0,500}\n\s*wall\(\);/.test(eng)) && gateOf(/const rcArgs = \{ resetsAtSec: tripped\?\.resetsAt, lane: arSignal\.laneOf\(w\.snap\)[^\n]*\n\s*const rung = resetCreditRung\(session, rcArgs\);\s*\n\s*if \(rung === 'consumed'\) return;[\s\S]{0,300}behindSwitch\(session, /.test(eng)) && verdictOf(/const rcArgs = \{ resetsAtSec: resets, lane: arSignal\.laneOf\(w2\?\.snap \|\| snap\)[^\n]*\n\s*const rung = resetCreditRung\(session, rcArgs\);\s*\n\s*if \(rung === 'consumed'\) return;[\s\S]{0,300}behindSwitch\(session, /.test(eng)));
   // 2.369.123 (design-harness-settings §5): the row is read through the DESCRIPTOR of the session's own backend — never a literal harness id (test-architecture §46 censuses the old spelling)
   ok("…the mode (off | ask | auto, default off) is read through the session's harness; the one-try floor is the verdict's cooldown", gateOf(/harnessDeclares\(session\.backend, 'limitResetCredit'\)\) return null;\s*\n\s*return harnessSetting\(session\.backend, 'limitResetCredit'\) \|\| 'off';/.test(eng)) && gateOf(/cooldownUntilSec: blockUntil \? Math\.floor\(blockUntil \/ 1000\) : null,/.test(eng)) && gateOf(/const blockUntil = resetCredit\.rungBlockUntil\(t, \{ now, eventKey, resetsAtSec: R \|\| null, floorMs: RESET_CREDIT_FLOOR_MS, ackMs: RESET_CREDIT_ACK_MS \}\);/.test(eng)) && gateOf(/const RESET_CREDIT_FLOOR_MS = resetCredit\.RESET_CREDIT_FLOOR_MS;/.test(eng)) && require(path.join(REPO, 'src/reset-credit.js')).RESET_CREDIT_FLOOR_MS === 10 * 60e3); // lane reset-path: the floor's rule + constant are the PURE module's (armed only by a consume that WENT OUT)
   // round 4: the recovery call also CLASSIFIES itself — a redeemed credit
@@ -123,7 +123,7 @@ ok('a signed-out target self-heals to a live member at spawn', gateOf(r2) && am.
   const um2 = read('src/lib/usage-meter.js');
   ok('the popup shows the stored reset-credit count', verdictOf(/Reset credits'\)\)\}<\/span> \$\{Number\(codex\.resetCredits\.availableCount\)/.test(um2)));
   ok("…and the codex ⟳ is CAPABILITY-gated (quotaRefresh 'session-rpc'), riding a live session's app-server", gateOf(/backendFeatureCaps\('codex'\)\.quotaRefresh === 'session-rpc'/.test(um2)) && gateOf(/_refreshCodexQuota\(btn\)/.test(um2)) && verdictOf(/fetchJson\('\/api\/usage\/codex-refresh'/.test(um2))); // lane reset-path R4: the press is ANSWERED (the route waits for the session's round trip)
-  ok('recordCodexQuotaSignal exists: readings write the member cache, exhaustion switches then feeds the WALL MACHINE (2.369.0)', verdictOf(/function recordCodexQuotaSignal[\s\S]{0,14000}maybePoolAutoSwitch\(session\); \/\/ another ChatGPT account[\s\S]{0,800}noteWallSignal/.test(eng))); // window 9000→9500 in 2.369.123: tryResetCredit reads the row through the descriptor (harnessDeclares + harnessSetting), +~80 chars inside the function; →14000/800 in r2 (the credit result's followers + superseded check, the after-switch re-ask)
+  ok('recordCodexQuotaSignal exists: readings write the member cache, exhaustion switches then feeds the WALL MACHINE (2.369.0)', verdictOf(/function recordCodexQuotaSignal[\s\S]{0,14000}behindSwitch\(session, [^\n]*\/\/ another ChatGPT account[\s\S]{0,800}noteWallSignal/.test(eng))); // window 9000→9500 in 2.369.123: tryResetCredit reads the row through the descriptor (harnessDeclares + harnessSetting), +~80 chars inside the function; →14000/800 in r2 (the credit result's followers + superseded check, the after-switch re-ask)
   ok('…typed exhaustion enum covers the workspace variants (owned by the codex harness since S4)', gateOf(/usage_limit_reached\|quota_exceeded\|usage_not_included\|workspace_owner_usage_limit_reached\|workspace_member_usage_limit_reached\|workspace_member_credits_depleted/.test(read('src/harnesses/codex-quota.js'))) && !/CODEX_EXHAUSTION_RE/.test(eng));
   // r2: …on the member the process HOLDS when it was stamped at spawn (a codex wrapper cannot follow a re-point), else the current member
   ok('…a pool-billed reading lands on the member (the held one, else the CURRENT one), never the pool wrapper', verdictOf(/a\.type === 'pooled'\) key = heldPoolMemberFor\(session, key\) \|\| \(unplacedOfSession\(session, key\) \? null : wallSlotFor\(session\)\.key\)/.test(eng)));
@@ -625,7 +625,7 @@ ok('a signed-out target self-heals to a live member at spawn', gateOf(r2) && am.
     ok('R9 …and the fire identity / wall key name A (where a continue into this process would really land)', w.eng.fireIdentityFor(w.s1)?.key === w.A, JSON.stringify(w.eng.fireIdentityFor(w.s1)));
     // NEGATIVE CONTROL: the SAME sequence with the held rule removed (an engine that
     // bills the pool's current member — the pre-r2 shape) reproduces the misattribution
-    const noHeld = patchedEngine('noHeldRule', [['    const r = accounts.poolMemberOfSession(pid, session);\n', '    const r = null;\n']]);
+    const noHeld = patchedEngine('noHeldRule', [['    const r = accounts.poolMemberOfSession(pid, session, null, { heldOnly });\n', '    const r = null;\n']]);
     ok('R9 NEGATIVE CONTROL: the patch hit the product source', !!noHeld);
     if (noHeld) { const { w: wn } = run(true, noHeld); ok('R9 NEGATIVE CONTROL: without the held rule the second credit is written and charged to B — the leg sees the rule', wn.verbs() === 2 && JSON.stringify(wn.charges()) === '{"A":1,"B":1}', `verbs=${wn.verbs()} ${JSON.stringify(wn.charges())}`); }
     // r3: an UNSTAMPED process spawned after the ledger began is answered by it — the same A
@@ -653,7 +653,7 @@ ok('a signed-out target self-heals to a live member at spawn', gateOf(r2) && am.
     const c = wo.cards[0];
     const r2 = routesOf(wo)('POST', c?.resetCredit?.accountKey, { sessionId: 'cx1' });
     ok('R10 off: the wall card\'s button (offer on A) POSTs ⇒ 200 after the pool moved to B', wo.current() === wo.B && c?.resetCredit?.accountKey === wo.A && r2.code === 200, `${r2.code} ${JSON.stringify(r2.body)}`);
-    const noHeld10 = patchedEngine('noHeldRule10', [['    const r = accounts.poolMemberOfSession(pid, session);\n', '    const r = null;\n']]);
+    const noHeld10 = patchedEngine('noHeldRule10', [['    const r = accounts.poolMemberOfSession(pid, session, null, { heldOnly });\n', '    const r = null;\n']]);
     ok('R10 NEGATIVE CONTROL: the patch hit the product source', !!noHeld10);
     if (noHeld10) {
       const wn = world({ mode: 'ask', held: true, engineModule: noHeld10 });
@@ -734,7 +734,7 @@ ok('a signed-out target self-heals to a live member at spawn', gateOf(r2) && am.
     const wc = read('src/ws-create.js'), br = read('src/server/boot-restore.js');
     ok('R13 WIRING: ws-create stamps the held member for a LOCAL pool on a backend that cannot hot-switch (caps row, never an id)', gateOf(/if \(pa && pa\.type === 'pooled' && capsOf\(backend\)\.hotSwitch !== 'verified'\) heldPoolMember = (spawnAccount\.pinnedMember \|\| )?accounts\.poolCurrent\(pa\.id\) \|\| null;/.test(wc)) && verdictOf(/_heldPoolMember: heldPoolMember,/.test(wc)));
     ok('R13 WIRING: …persisted in the session meta and restored by the dtach AND the pipe restore paths', gateOf(/heldPoolMember: session\._heldPoolMember \|\| undefined,/.test(wc)) && (br.match(/_heldPoolMember: typeof meta\.heldPoolMember === 'string' \? meta\.heldPoolMember : null,/g) || []).length === 2);
-    ok('R13 the ONE rule (accounts.poolMemberOfSession) honours the stamp only for a non-hot pool (a claude pool re-reads its link; the stamp is ignored there) and the engine resolves through it', gateOf(/if \(capsOf\(a\.backend \|\| session\.backend \|\| 'claude'\)\.hotSwitch === 'verified'\) return \{ id: link\(\), held: false, origin: 'link' \};/.test(read('src/accounts.js'))) && verdictOf(/const r = accounts\.poolMemberOfSession\(pid, session\);/.test(read('src/server/usage-pool-engine.js'))));
+    ok('R13 the ONE rule (accounts.poolMemberOfSession) honours the stamp only for a non-hot pool (a claude pool re-reads its link; the stamp is ignored there) and the engine resolves through it', gateOf(/if \(capsOf\(a\.backend \|\| session\.backend \|\| 'claude'\)\.hotSwitch === 'verified'\) return \{ id: link\(\), held: false, origin: 'link' \};/.test(read('src/accounts.js'))) && verdictOf(/const r = accounts\.poolMemberOfSession\(pid, session, null, \{ heldOnly \}\);/.test(read('src/server/usage-pool-engine.js'))));
     { const held = (backend, hot) => { const fake = Object.create(AccountManager.prototype); fake.get = (id) => (id === 'P' ? { id: 'P', type: 'pooled', backend } : id === 'A' ? { id: 'A' } : null); fake.poolCurrentFor = () => 'B'; return fake.poolMemberOfSession('P', { _accountId: 'P', _webuiId: 'w', _heldPoolMember: 'A', backend }); };
       ok('R13 …a codex pool session with a stamp holds it; a claude pool session with the same stamp bills its link', held('codex').id === 'A' && held('codex').held === true && held('claude').id === 'B' && held('claude').held === false, JSON.stringify({ codex: held('codex'), claude: held('claude') })); }
   }
@@ -1073,7 +1073,7 @@ ok('a signed-out target self-heals to a live member at spawn', gateOf(r2) && am.
   {
     const srv = read('src/server/usage-attribution.js');
     const a0 = srv.indexOf("const { isLedgerHeld } = require('../slot-transitions.js');");
-    const endMark = 'usageHistory.recordAttribution({ sid, acct, pool, ts: Date.now() });\n}';
+    const endMark = 'usageHistory.recordAttribution({ sid, acct, pool, ts });\n}';
     const b0 = srv.indexOf(endMark, a0);
     const body = a0 > 0 && b0 > a0 ? srv.slice(a0, b0 + endMark.length) : '';
     ok('R16 the production recordUsageAttribution text was found in src/server/usage-attribution.js', !!body);
@@ -1094,7 +1094,7 @@ ok('a signed-out target self-heals to a live member at spawn', gateOf(r2) && am.
     ok('R16 NEGATIVE CONTROL: the patch hit the production text', oldTxt !== body);
     const rowsN = []; resolver(oldTxt, w, rowsN)({ backendSessionId: 'thread-1', accountId: w.P });
     ok('R16 NEGATIVE CONTROL: the pre-r3 resolver bills the held process to B — the leg sees the rule', rowsN.length === 1 && rowsN[0].acct === w.B, JSON.stringify(rowsN));
-    const pre = patchedEngine('reattribHeld', [['      if (!heldPoolMemberFor(s, poolId)) { try { recordUsageAttribution({ claudeSessionId: s.claudeSessionId || s.backendSessionId, accountId: poolId }); } catch {} }', '      try { recordUsageAttribution({ claudeSessionId: s.claudeSessionId || s.backendSessionId, accountId: poolId }); } catch {}']]);
+    const pre = patchedEngine('reattribHeld', [['      if (!heldPoolMemberFor(s, poolId)) { try { recordUsageAttribution({ claudeSessionId: s.claudeSessionId || s.backendSessionId, accountId: poolId }, { at }); } catch {} }', '      try { recordUsageAttribution({ claudeSessionId: s.claudeSessionId || s.backendSessionId, accountId: poolId }, { at }); } catch {}']]);
     ok('R16 NEGATIVE CONTROL: the switch-loop patch hit the product source', !!pre);
     if (pre) { const wc = world({ mode: 'off', sessions: 2, held: true, engineModule: pre }); quietly(() => wc.wall(wc.ss[1])); ok('R16 NEGATIVE CONTROL: without the skip the switch re-records the held followers — the leg sees it', verdictOf(wc.attrib.some((m) => m.claudeSessionId === 'thread-1')), JSON.stringify(wc.attrib)); }
   }
@@ -1390,7 +1390,7 @@ ok('a signed-out target self-heals to a live member at spawn', gateOf(r2) && am.
       };
       const { w, later } = run();
       ok('R17b a transiently unreadable ledger does not pin the process unknown for life: the next resolution names A', later === w.A, String(later));
-      const pre = patchedEngine('memoUnknown', [["    if (!pid || pid !== session._accountId) return null;\n    const r = accounts.poolMemberOfSession(pid, session);\n", "    if (!pid || pid !== session._accountId) return null;\n    if (session._heldPoolOrigin === 'unknown' && !session._heldPoolMember) return { id: accounts.poolCurrent(pid) || null, held: false, origin: 'unknown' };\n    const r = accounts.poolMemberOfSession(pid, session);\n"]]);
+      const pre = patchedEngine('memoUnknown', [["    if (!pid || pid !== session._accountId) return null;\n    const r = accounts.poolMemberOfSession(pid, session, null, { heldOnly });\n", "    if (!pid || pid !== session._accountId) return null;\n    if (session._heldPoolOrigin === 'unknown' && !session._heldPoolMember) return { id: accounts.poolCurrent(pid) || null, held: false, origin: 'unknown' };\n    const r = accounts.poolMemberOfSession(pid, session);\n"]]);
       ok('R17b NEGATIVE CONTROL: the patch hit the product source', !!pre);
       if (pre) { const c = run(pre); ok('R17b NEGATIVE CONTROL: the r3 memo keeps it unknown — the leg sees the rule', c.later === null, String(c.later)); }
     }

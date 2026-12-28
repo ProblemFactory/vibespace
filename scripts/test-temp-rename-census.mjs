@@ -176,7 +176,7 @@ export function judge(sites, rows, families = FAMILIES, { stated = false } = {})
 
 // ── THE ROWS: [file, class, family, note, ...one scope per site] ─────────────────────────────────────────────────────────────
 const ROWS = [
-  ["src/account-material.js", "move", "move", "", "repointPoolSymlink", "moveAside", "swapSync", "archiveCredentialFile", "moveCredentialArchives"],   // r2697 (lane bl-loop-b): − linkInto — its no-hard-link fallback is an exclusive copy now, never a check-then-rename
+  ["src/account-material.js", "move", "move", "", "repointPoolSymlink", "repointPoolSymlinkAside", "moveAside", "swapSync", "archiveCredentialFile", "moveCredentialArchives"],   // r2697 (lane bl-loop-b): − linkInto — its no-hard-link fallback is an exclusive copy now, never a check-then-rename
   ["src/account-material.js", "synced", "self-synced", "", "writePrivateFile", "writePrivateFileAsync"],
   ["src/accounts.js", "move", "move", "", "AccountManager._moveLogin", "AccountManager.merging"],   // r2822 (lane bl-loop-b): the folded row's file set aside as an archive when the survivor's file stood   // B-87fd identity unit 3: the relogin's moves (out, held, back) through ONE method
   ["src/zst-plain.js", "unsynced", "derived", "a decompressed copy of a .zst transcript (made again from it) — B-574d (主开发 r15547): moved here out of src/adapters/codex.js plainJsonlPath, its calls awaited", "landPlain"],

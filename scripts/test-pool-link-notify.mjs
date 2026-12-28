@@ -147,7 +147,7 @@ const MUT = mutantCopies('badge-link', REPO);
 {
   const src = fs.readFileSync(path.join(REPO, 'src/accounts.js'), 'utf8');
   const NOTIFY = /\n[ \t]*this\._notifyLinks\(\);[^\n]*(\n[ \t]*return link;)/;
-  ok(gateOf(NOTIFY.test(src)) && src.match(/this\._notifyLinks\(\);/g).length === 5, 'the notify is spelled once in ensureSessionPoolLink (+ once in noteCkptMeasured — B-437e U1: the files check\'s state rides the session list, + once in linksListed and once in _tellShown — B-54e3 U1c: a link a listing no longer holds; a read that shows another member, whoever read it, + once in linksRound: what one round of the links\' beat gathered) — the control patches exactly it');
+  ok(gateOf(NOTIFY.test(src)) && src.match(/this\._notifyLinks\(\);/g).length === 6, 'the notify is spelled once in ensureSessionPoolLink (+ once in moveLink — B-f8f8: a link moved beside the loop, told as it has landed; + once in noteCkptMeasured — B-437e U1: the files check\'s state rides the session list, + once in linksListed and once in _tellShown — B-54e3 U1c: a link a listing no longer holds; a read that shows another member, whoever read it, + once in linksRound: what one round of the links\' beat gathered) — the control patches exactly it');
   const { AccountManager: Pre } = MUT.load('src/accounts.js', editAnchor(src, NOTIFY, '$1', "src/accounts.js"), 'pre-fix');
   const { am, B, pool, seen } = mk(Pre);
   await settledOf(am, '§3');   // r4434: the set-up settled — never one tick

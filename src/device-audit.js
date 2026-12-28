@@ -72,8 +72,9 @@ function durationMs(s) {
  *  the owner says which way it falls: `unread: 'again'` (the default, an AUDIT: a line twice is a smaller harm than an act with no
  *  line) sends the batch again; `unread: 'wait'` (a MONEY fact) keeps it and looks again until the end is read — at a stop, where
  *  nothing can wait, `atStop` decides: 'again', or 'leave' (not written, counted in lost()).
- *  `append(text, { landed, act })`: `landed({ first, n, bytes })` once, when that line is known on disk (`first`: the first of its batch,
- *  `n` and `bytes`: the batch's); `act`: the writer's next write, its pace set aside. `roll` = the owner's own step over the file (an async
+ *  `append(text, { landed, gone, act })`: `landed({ first, n, bytes })` once, when that line is known on disk (`first`: the first of its batch,
+ *  `n` and `bytes`: the batch's); `gone()` once instead, when it is given up (the queue's bound, a stop that leaves it out): it is not on
+ *  disk and nothing writes it any more (B-f8f8: whoever kept it in memory lets it go); `act`: the writer's next write, its pace set aside. `roll` = the owner's own step over the file (an async
  *  rename of a full archive) run after a landing with no append of it out; it answers true when it moved the file. `changed()` = the
  *  file was rewritten by its owner: what this journal knew of its end is forgotten (`rewrites()` counts them, for an owner that keeps what
  *  it read of the file).
@@ -187,6 +188,8 @@ function journal({ file, word = file, bound = AUDIT_MAX_BYTES, mode = null, ask,
     if (dropped) { log(`[audit] ${word}: written again — ${dropped} line${dropped === 1 ? ' was' : 's were'} dropped while the storage did not answer`); dropped = 0; }
     out.forEach((x, i) => { if (x.landed) { try { x.landed({ first: i === 0, n: out.length, bytes }); } catch (e) { log(`[audit] ${word}: a line's own step after its landing failed (${(e && (e.code || e.name)) || 'error'})`); } } });
   }
+  /** a line given up: told, once — its own step never stops the queue */
+  function goneOf(x) { if (x.gone) { try { x.gone(); } catch (e) { log(`[audit] ${word}: a line's own step after it was given up failed (${(e && (e.code || e.name)) || 'error'})`); } } }
   const wantOf = (d) => Buffer.byteLength(d.text) + (known ? known.length : 0) + 1;
   /** the end of the file is read (or not: `err`): the lines of the batch in doubt that stand there are on disk, the rest go again */
   function judge(end, err, stop = false) {
@@ -195,7 +198,7 @@ function journal({ file, word = file, bound = AUDIT_MAX_BYTES, mode = null, ask,
       known = null; lead = '\n';   // what stands is not known: a torn half may be there
       const leave = stop && unread === 'wait' && atStop === 'leave';
       if (stop) log(`[audit] ${word}: the last append was not answered and the end of the file could not be read at the stop (${(err && err.code) || 'error'}) — its ${d.n} line${d.n === 1 ? '' : 's'} ${leave ? 'not written: they may stand there already' : 'written again'}`);
-      if (leave) { for (const x of q.splice(0, d.n)) { queuedBytes -= x.bytes; lostTotal++; } lostAt = Date.now(); }
+      if (leave) { const left = q.splice(0, d.n); for (const x of left) { queuedBytes -= x.bytes; lostTotal++; } lostAt = Date.now(); left.forEach(goneOf); }
       return;
     }
     lookSaid = false;
@@ -231,19 +234,21 @@ function journal({ file, word = file, bound = AUDIT_MAX_BYTES, mode = null, ask,
   // `keep` (B-574d family 2's follow, 主开发 r11562 G5): a line its owner ANSWERED for — a write the vendor ran (its agent told
   // «kept» when it is owed), a person's press — OUTLIVES the pace's lines under the bound: the oldest line NOT kept goes first; while
   // only kept lines are left (each a call or a press, bounded by those) they all stay, past the bound
-  function append(text, { id = null, keep = false, landed = null, act = false } = {}) {
+  function append(text, { id = null, keep = false, landed = null, gone = null, act = false } = {}) {
     const t = String(text);
     const bytes = Buffer.byteLength(t);
-    q.push({ seq: ++seq, text: t, bytes, id, keep: keep === true, act: act === true, landed: typeof landed === 'function' ? landed : null });
+    q.push({ seq: ++seq, text: t, bytes, id, keep: keep === true, act: act === true, landed: typeof landed === 'function' ? landed : null, gone: typeof gone === 'function' ? gone : null });
     queuedBytes += bytes;
+    const over = [];
     while (queuedBytes > QUEUE_MAX) {
       let at = inFlight ? inFlight.n : doubt ? doubt.n : 0;     // never a line an append in flight carries (nor one the file's end is asked about)
       while (at < q.length - 1 && (q[at].keep || q[at].rest)) at++;
       if (q.length <= at + 1) break;          // the newest line always stays
-      const [x] = q.splice(at, 1); queuedBytes -= x.bytes; lostTotal++; lostAt = Date.now();
+      const [x] = q.splice(at, 1); queuedBytes -= x.bytes; lostTotal++; lostAt = Date.now(); over.push(x);
       if (dropped++ === 0) log(`[audit] ${word}: the storage has not answered — the oldest unwritten lines are dropped (bound ${Math.round(QUEUE_MAX / 1048576)} MB; said once until a line lands)`);
     }
     ask(act ? { ...opts, urgent: true } : opts);
+    over.forEach(goneOf);   // last: the queue is whole again when a line's owner hears it
   }
   const pending = () => q.map((x) => x.text);
   /** every line queued before the call on disk NOW (the writer's pace set aside); false = an append failed (its lines kept) */

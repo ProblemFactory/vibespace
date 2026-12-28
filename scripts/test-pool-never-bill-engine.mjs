@@ -142,7 +142,7 @@ const PAYING_OUT = { paying: true, u5: 0.1, u7: 0.99 };   // a paying member pas
 { const src = fs.readFileSync(path.join(REPO, ENG_REL), 'utf8');
   const body = (fn) => { const i = src.indexOf(`\nasync function ${fn}(`) >= 0 ? src.indexOf(`\nasync function ${fn}(`) : src.indexOf(`\nfunction ${fn}(`); const j = src.indexOf('\nfunction ', i + 10); return i < 0 ? '' : src.slice(i, j < 0 ? undefined : j); };
   ck('⑥ every decision takes the setting through providerIn (one reader: poolBillingOf)', /function providerIn\(a, session = null, model = null\) \{\n  return \{[^\n]*billing: poolBillingOf\(a\) \};/.test(src));
-  ck('⑥ the device\'s sealed orders rank with the setting (pushSealedOrders)', /billing: poolBillingOf\(a\)/.test(body('pushSealedOrders')));
+  ck('⑥ the device\'s sealed orders rank with the setting (pushSealedOrders)', /billing: poolBillingOf\(a\)/.test(body('sealedOrdersFor')) && (body('pushSealedOrders').match(/sealedOrdersFor\(poolId, a\)/g) || []).length === 2);   // B-f8f8: the orders are made by sealedOrdersFor, on what the hub keeps or on the files; both are pushed here
   ck('⑥ the auth-failure walk reads the setting only where the release\'s move bills (r5491 (A)), and ranks free members only then', /const waits = poolBillingOf\(a\) === 'never' && memberBills\(relTo, /.test(body('notePoolAuthFailure')) && /const freeRanked = waits \? rankAs\('never'\) : null;/.test(body('notePoolAuthFailure')) && /const to = waits \? /.test(body('notePoolAuthFailure')));
   ck('⑥ the default\'s fallback walks with it (fallbackDefaultTarget)', /billing: poolBillingOf\(a\)/.test(body('fallbackDefaultTarget'))); }
 
@@ -832,7 +832,7 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
       ck(`B-ca30 r9431 ③ the 30-second PASS itself, with NO automatic pool (no pool at all): the ended conversation's notice closes, and the notice of a conversation whose pool is GONE closes (${JSON.stringify(g)})`,
         g.before[0] === 1 && g.before[1] === 1 && g.pools.length === 0 && g.ended === 0 && g.wordsChanged === 0 && g.why === 'pool', g); }
     { const src0 = engText.split("      try { closeTerminalPayingItems(); } catch { }   // B-ca30 unit 1 (r9431 must 3): the terminal-paying notice's end on EVERY pass, before the «no automatic pool» return — its filing roads need no automatic pool\n").join('');
-      const engLate = M.load(ENG_REL, anchored(src0, "    await poolRound(() => { for (const a of pools) { try { maybePoolAutoSwitchForPool(a.id, { rosters }); } catch { } } });\n", "    await poolRound(() => { for (const a of pools) { try { maybePoolAutoSwitchForPool(a.id, { rosters }); } catch { } } });\n    try { closeTerminalPayingItems(); } catch { }   /* RED: the release's order — after the return */\n", 'the close after the return'), 'terminal-paying-late-close');
+      const engLate = M.load(ENG_REL, anchored(src0, "    await poolRound(() => { for (const a of pools) { try { payPass(a.id, { rosters }); } catch { } } });\n", "    await poolRound(() => { for (const a of pools) { try { payPass(a.id, { rosters }); } catch { } } });\n    try { closeTerminalPayingItems(); } catch { }   /* RED: the release's order — after the return */\n", 'the close after the return'), 'terminal-paying-late-close');
       const r = await passLeg(engLate);
       ck(`B-ca30 RED r9431 ③ (the release's order: the close after the «no automatic pool» return): the pass leaves both notices OPEN (${JSON.stringify(r)})`, r.pools.length === 0 && r.ended === 1 && r.wordsChanged === 1, r); }
     // B-ca30 unit 2 (主开发 r9427 fork (a), r9429, r9382 (3)) — THE PRESS «Move now…» on the terminal notice. The plan (read-only) names the
@@ -1103,7 +1103,7 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
   const standing = async (E, { waits = 0 } = {}) => {   // `waits`: how long nothing is to happen, once the three stand there; 0 = until the pools are judged
     let scans = 0, judged = 0, back = 0;
     const there = () => untilFact(() => scans + back >= 3, 'three ticks, each at the walk or gone home', { mostMs: 60e3 });   // …each one's sweep has its files by then, however long the disk took (主开发 r18391)
-    const uh = { _cost: () => 0, ingestRemoteEvents() { }, scan() { scans++; return { skipped: true }; }, _scanPromise: new Promise(() => { }), async scanSettled(...ms) { await there(); return UsageHistory.prototype.scanSettled.apply(this, ms); }, passWalkMs: 800 };   // the three ticks' sweeps read their files off the loop, one after another: the first one's bound begins once all three stand before the wait
+    const uh = { _cost: () => 0, ingestRemoteEvents() { }, scan() { scans++; return { skipped: true }; }, _scanPromise: new Promise(() => { }), async scanSettled(...ms) { await there(); return UsageHistory.prototype.scanSettled.apply(this, ms); }, passWalkMs: 150 };   // the three ticks' sweeps read their files off the loop, one after another: the first one's bound begins once all three stand before the wait
     const w = world({ D: LIVE, Q: LIVE }, undefined, E, AccountManager, { getUsageHistory: () => uh }), alive = setInterval(() => { }, 1000);   // the bound's timer holds no process
     await quiet(async () => {
       const ticks = [1, 2, 3].map(() => w.eng._poolPass().finally(() => { back++; })), get0 = w.am.get;
@@ -1119,7 +1119,7 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
   ck(`B-54e3 three ticks behind a usage walk that never ends: ONE pass waited for it (${g.scans}), and past its bound the pools were judged`, g.scans === 1 && g.judged, g);
   const all3 = await standing(M.load(ENG_REL, anchored(engText, '    if (passWaits) return;\n', '', 'every tick waits'), 'pass-every-tick'));
   ck(`B-54e3 RED (every tick waits): ${all3.scans} passes behind one walk`, all3.scans === 3 && all3.judged, all3);
-  const never = await standing(M.load(ENG_REL, anchored(engText, 'usageHistory.scanSettled(usageHistory.passWalkMs || POOL_PASS_WALK_MS)', 'usageHistory.scanSettled()', 'a wait with no bound'), 'pass-no-bound'), { waits: 1200 });
+  const never = await standing(M.load(ENG_REL, anchored(engText, 'usageHistory.scanSettled(usageHistory.passWalkMs || POOL_PASS_WALK_MS)', 'usageHistory.scanSettled()', 'a wait with no bound'), 'pass-no-bound'), { waits: 450 });
   ck('B-54e3 RED (a wait with no bound): no pool judged while the walk stands', never.scans === 1 && !never.judged, never);
 }
 

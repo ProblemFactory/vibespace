@@ -783,7 +783,7 @@ console.log('§14 THE VIEW\'s FOLLOW (主开发 r11615) — a learn from older b
     ok(e2.ok0 === true && e2.queuedB && !!e2.during.atHit && e2.during.atHit.unopened && e2.during.torn === 1 && !!e2.during.afterHit && !e2.during.afterHit.opened && e2.during.afterHit.landed === 0 && e2.settled === true && e2.n === 0 && e2.sync,
       `E2 (r11678): B's file cut between the handle's stat and its read — the read came back short: no entry, counted (${e2.during.torn}); B's fold waited that turn (opened ${e2.during.afterHit && e2.during.afterHit.opened}) and the next turn's view read the cut file; no synchronous read (${e2.n})`, e2);
     // THE REDS, each reading its scene first (B queued unopened when the stand-in met it), then the harm
-    const E1R = red("    let fh = null, failed = false; try { fh = await fsp.open(fp, 'r'); } catch (err) { fh = null; failed = !(err && err.code === 'ENOENT'); }\n",
+    const E1R = red("    let fh = null, failed = false; if (!keeps) { try { fh = await fsp.open(fp, 'r'); } catch (err) { fh = null; failed = !(err && err.code === 'ENOENT'); } }\n",
       "    let fh = null, failed = false; try { fh = await fsp.open(fp, 'r'); } catch { fh = null; }\n", 'e1-open-absent');
     const e1r = E1R ? await sceneSeam(E1R, 179, 'emfile') : null;
     ok(!!e1r && e1r.queuedB && !!e1r.during.atHit && e1r.during.atHit.unopened && e1r.during.landed >= 1 && e1r.during.persisted >= 1 && !e1r.during.stale && e1r.priorsOnly,

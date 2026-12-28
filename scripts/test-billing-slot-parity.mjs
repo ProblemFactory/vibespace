@@ -76,9 +76,11 @@ export const ROWS = Object.freeze([
   ['setConversationPin', 'src/server/usage-pool-engine.js', 'clearPinsTo', 'pool', 1],
   ['poolCurrentFor', 'src/server/usage-pool-engine.js', 'linkMemberOf', 'pool', 1],
   ['poolCurrentFor', 'src/server/usage-pool-engine.js', 'refreshCodexForPerson', 'readings', 1],
-  ['poolCurrentFor', 'src/server/usage-pool-engine.js', 'maybePoolAutoSwitchForPool', 'pool', 2],
+  // row B-f8f8: the pools' pass is cut in two (poolFacts asks, decidePool decides), and what stands behind a removal is told at its landing (conversations, off, parked)
+  ['poolCurrentFor', 'src/server/usage-pool-engine.js', 'poolFacts', 'pool', 1],
+  ['poolCurrentFor', 'src/server/usage-pool-engine.js', 'decidePool', 'pool', 2],
   ['poolCurrentFor', 'src/server/usage-pool-engine.js', 'notePoolAuthFailure', 'pool', 1],
-  ['poolCurrentFor', 'src/server/usage-pool-engine.js', 'memberRemoved', 'pool', 1],
+  ['poolCurrentFor', 'src/server/usage-pool-engine.js', 'conversations', 'pool', 1],
   ['poolCurrentFor', 'src/server/usage-pool-engine.js', 'sweepNonMemberLinks', 'pool', 1],
   ['poolMemberOfSession', 'src/server/usage-pool-engine.js', 'poolMemberOfSessionFor', 'pool', 1],
   ['sessionBillingMember', 'src/server/usage-pool-engine.js', 'crossVerdictNow', 'pool', 1],   // B-d578 F2: crossMoveNow's verdict, shared with the fallback queue's re-judgement
@@ -90,7 +92,8 @@ export const ROWS = Object.freeze([
   ['sessionBillingMember', 'src/server/usage-pool-engine.js', 'markProofEnded', 'pool', 1],   // r7999 (3): an unsent try's link goes back only while it still names the marked member
   ['sessionBillingMember', 'src/server/usage-pool-engine.js', 'claimPressTest', 'pool', 1],   // the owner's ruling of 2026-12-03: the press's try remembers the member its pick's link named, to put it back if the try does not go
   ['sessionBillingMember', 'src/server/usage-pool-engine.js', 'markTryAnswered', 'pool', 1],   // …and its answer asks whether the link still names the marked member at the turn's end (r8810 (a): served on that member)   // 主开发 r6978: the reset mark's proof at a wall skips the member the conversation is on
-  ['sessionBillingMember', 'src/server/usage-pool-engine.js', 'maybePoolAutoSwitchForPool', 'pool', 2],
+  ['sessionBillingMember', 'src/server/usage-pool-engine.js', 'poolFacts', 'pool', 1],
+  ['sessionBillingMember', 'src/server/usage-pool-engine.js', 'decidePool', 'pool', 2],
   ['sessionBillingMember', 'src/server/usage-pool-engine.js', 'payerUnknownNow', 'spend', 1],   // B-b189: does the conversation's link say who pays — asked before a turn nobody typed; never a member
   ['poolCurrentFor', 'src/server/usage-pool-engine.js', 'payerAnswers', 'spend', 1],   // B-b189: …and does a place a refusal waits for say it again
   ['sessionBillingMember', 'src/server/usage-pool-engine.js', 'quotaVerdictFor', 'spend', 1],   // the verdict that authorises a billed continue (its own comment: «authorises money»)
@@ -128,7 +131,8 @@ export const ROWS = Object.freeze([
   ['poolMemberOfSession', 'src/server/account-usage-routes.js', '(module)', 'routes', 1],
   ['fireIdentityFor', 'server.js', 'fireIdentity', 'spend', 1],   // auto-resume's dependency row on server.js's wiring line
   ['fireIdentityFor', 'src/server/usage-pool-engine.js', 'identityOf', 'spend', 1],
-  ['fireIdentityFor', 'src/server/usage-pool-engine.js', 'onMemberReadingFresh', 'spend', 2],
+  ['fireIdentityFor', 'src/server/usage-pool-engine.js', 'onMemberReadingFresh', 'spend', 1],
+  ['fireIdentityFor', 'src/server/usage-pool-engine.js', 'wakeWaiting', 'spend', 1],
   ['fireIdentityFor', 'src/server/usage-pool-engine.js', 'lands', 'spend', 3],   // B-9a24 U1: the press's gate and its one test ask where a conversation's continue lands; + 主开发 r6978: the reset mark's proof's own gate (markProofGate) asks the same; + 主开发 r9062 (2): that gate's landing asked again after its spent fact's write (markProofLandsStill)
   ['fireIdentityFor', 'src/server/usage-pool-engine.js', 'noteTurnEnd', 'pool', 1],   // B-87fd (1) r5584 (s5): a standing pool-waits stop is kept while the gate's fact of now holds — asked of the gate's own member
   ['fireIdentityFor', 'src/server/usage-pool-engine.js', 'offerWalk', 'spend', 1],   // B-9a24 U2: an offered reading goes only to the conversations whose continue lands on its account
@@ -146,11 +150,12 @@ export const ROWS = Object.freeze([
   ['creditIdentityFor', 'src/server/usage-pool-engine.js', 'writeResetCredit', 'spend', 1],
   ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'creditIdentityFor', 'pile', 1],
   ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'holdRemoved', 'pool', 1],
+  ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'off', 'pool', 1],
   ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'leavingTo', 'pool', 1],
   ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'noMemberNow', 'spend', 1],   // B-87fd (3) (A) follow (主开发 r6464 3.): the one no-member fact asks the held member first
   ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'liveQuotaKeyFor', 'pile', 1],
-  ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'maybePoolAutoSwitchForPool', 'pool', 1],
-  ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'memberRemoved', 'pool', 1],
+  ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'decidePool', 'pool', 1],
+  ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'conversations', 'pool', 1],
   ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'payerAnswers', 'spend', 1],   // 主开发 r18003: a program that holds a member says who pays, whatever its pool's link does: its wait is over
   ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'quotaVerdictFor', 'spend', 1],   // the verdict that authorises a billed continue
   ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'requestHeldRestart', 'pool', 1],
@@ -209,12 +214,15 @@ export const ROWS = Object.freeze([
   ['poolCurrent', 'src/server/usage-pool-engine.js', 'fallbackDefaultTarget', 'pool', 1],
   ['poolCurrent', 'src/server/usage-pool-engine.js', 'holdRemoved', 'pool', 1],
   ['poolCurrent', 'src/server/usage-pool-engine.js', 'leavingTo', 'pool', 2],
-  ['poolCurrent', 'src/server/usage-pool-engine.js', 'maybePoolAutoSwitchForPool', 'pool', 1],
-  ['poolCurrent', 'src/server/usage-pool-engine.js', 'memberRemoved', 'pool', 2],
+  ['poolCurrent', 'src/server/usage-pool-engine.js', 'poolFacts', 'pool', 1],
+  ['poolCurrent', 'src/server/usage-pool-engine.js', 'decidePool', 'pool', 1],
+  ['poolCurrent', 'src/server/usage-pool-engine.js', 'memberRemoved', 'pool', 1],
+  ['poolCurrent', 'src/server/usage-pool-engine.js', 'conversations', 'pool', 1],
   ['poolCurrent', 'src/server/usage-pool-engine.js', 'notePoolAuthFailure', 'pool', 1],
+  ['poolCurrent', 'src/server/usage-pool-engine.js', 'ownLanded', 'pool', 1],   // row B-f8f8: …and asked again where the conversation's own link has landed
   ['poolCurrent', 'src/server/usage-pool-engine.js', 'poolChooserForModel', 'pool', 1],
   ['poolCurrent', 'src/server/usage-pool-engine.js', 'poolDefaultOf', 'pool', 1],
-  ['poolCurrent', 'src/server/usage-pool-engine.js', 'pushSealedOrders', 'pool', 2],
+  ['poolCurrent', 'src/server/usage-pool-engine.js', 'sealedOrdersFor', 'pool', 2],
   ['poolCurrent', 'src/server/usage-pool-engine.js', 'refreshCodexForPerson', 'readings', 1],
   ['linkMemberOf', 'src/server/usage-pool-engine.js', 'requestHeldRestart', 'pool', 1],   // the held road's target with no cross carry: the conversation's link now (B-87fd r5961 (b))
   ['poolCurrent', 'src/server/usage-pool-engine.js', 'resetCreditPreview', 'spend', 1],
@@ -225,7 +233,7 @@ export const ROWS = Object.freeze([
   ['_wallScope', 'src/server/usage-pool-engine.js', 'beforeAutoResumeFire', 'spend', 1],
   ['_wallScope', 'src/server/usage-pool-engine.js', 'beforeClaimFire', 'spend', 1],   // B-9a24 U1: the press's own gate
   ['_wallScope', 'src/server/usage-pool-engine.js', 'gateOnFiled', 'spend', 1],   // r5798: the offer road's gate on the filed reading (no read)
-  ['_wallScope', 'src/server/usage-pool-engine.js', 'holdRemoved', 'pool', 1],
+  ['_wallScope', 'src/server/usage-pool-engine.js', 'parked', 'pool', 1],
   ['_wallScope', 'src/server/usage-pool-engine.js', 'onWalledTurn', 'readings', 1],
   ['_wallScope', 'src/server/usage-pool-engine.js', 'sessionWallVerdict', 'readings', 1],
   ['authorizeSpendBatch', 'src/server/auto-resume.js', 'resumeBatch', 'spend', 2],
@@ -281,7 +289,7 @@ export const ROWS = Object.freeze([
   ['identityOf@src/server/spend-guard.js', 'src/server/spend-guard.js', 'identityFor', 'pile', 1],
   ['poolAuth@src/harnesses/claude.js', 'src/harnesses/claude.js', 'claudeBillingIdentity', 'pile', 1],
   ['poolAuth@src/harnesses/codex.js', 'src/harnesses/codex.js', 'codexBillingIdentity', 'pile', 1],
-  ['poolDefaultOf', 'src/server/usage-pool-engine.js', 'recordCodexQuotaSignal', 'readings', 4],
+  ['poolDefaultOf', 'src/server/usage-pool-engine.js', 'behindSwitch', 'readings', 2],
   ['projectionBillingIndex', 'src/server/auto-cli-loop.js', 'billingIndex', 'pile', 1],
   ['projectionBillingIndex', 'src/server/usage-pool-engine.js', 'projectionRereadFor', 'readings', 1],
   ['refreshCodexForPerson', 'src/routes/reset-credit.js', 'registerResetCreditRoutes', 'routes', 1],
@@ -324,10 +332,10 @@ export const ROWS = Object.freeze([
   ['pinLands', 'src/server/usage-pool-engine.js', 'notMade', 'pool', 1],   // …the place its line names
   ['pinLands', 'src/server/usage-pool-engine.js', 'wayNow', 'pool', 1],   // …the place the door's words name
   ['pinLands', 'src/server/usage-pool-engine.js', 'terminalMovePlan', 'pool', 1],   // …the place a terminal's confirm names
-  ['pinLands', 'src/server/usage-pool-engine.js', 'memberRemoved', 'pool', 1],   // …of one off a member that was taken out
+  ['pinLands', 'src/server/usage-pool-engine.js', 'conversations', 'pool', 1],   // …of one off a member that was taken out
   ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'sendColdRestart', 'pool', 1],   // …and none is asked where its process is with its pin
   ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'hubStart', 'pool', 1],   // …the same at its start in the line
-  ['linkMemberOf', 'src/server/usage-pool-engine.js', 'memberRemoved', 'pool', 1],   // B-3fc9: does the own link of a conversation whose process holds a member that was taken out name one too
+  ['linkMemberOf', 'src/server/usage-pool-engine.js', 'conversations', 'pool', 1],   // B-3fc9: does the own link of a conversation whose process holds a member that was taken out name one too
   ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'askRestartsOwed', 'pool', 1],   // …and whether that still differs from the member it holds
   ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'thereAlready', 'pool', 1],   // B-4b27: is a plain restart's process with the member it is to land on already: the one it holds
   ['linkMemberOf', 'src/server/usage-pool-engine.js', 'thereAlready', 'pool', 1],   // …else the link it reads
@@ -748,7 +756,14 @@ export const CONSUMERS = Object.freeze({
   "listOnce": {"file": "src/server/cli-models-door.js", "fields": [], "why": "Lists a CLI's models under resolveForSpawn's spawn env for the account; returns only the store's save promise, no account."},
   "logControlProbe": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Appends one probe-log line whose sessionKey field is resolveUsageKey(session), a journal write; returns nothing."},
   "markLimitBannerNow": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "The slot resolvers pick which cache file a limit banner's wall mark is written on and the wall signal's key; returns nothing."},
-  "maybePoolAutoSwitchForPool": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Decides and applies a pool's per-conversation and default switches from the resolved current members; returns nothing."},
+  "decidePool": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Decides and applies a pool's per-conversation and default switches from the resolved current members; returns nothing."},
+  "poolFacts": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Row B-f8f8: asks what decidePool will ask, in one look on what the hub keeps, so that a missing fact is written down; returns nothing."},
+  "ownLanded": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Row B-f8f8: notePoolAuthFailure's second half, run where the conversation's own link has landed: is the default still on the member whose sign-in failed; returns nothing."},
+  "conversations": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Row B-f8f8: memberRemoved's own second half, run where the default has landed: evicts the conversations off the removed members into its report; returns nothing."},
+  "off": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Row B-f8f8: holdRemoved's restart onto the parked default, asked at its landing; heldPoolMemberFor only says that the process still holds the member it left; returns nothing."},
+  "parked": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Row B-f8f8: what holdRemoved tells and arms where the parking has landed; _wallScope only names whose limit the armed continue waits for; returns nothing."},
+  "wakeWaiting": {"file": "src/server/usage-pool-engine.js", "fields": ["member", "pools", "skipped"], "why": "Half two of the member wake (row B-f8f8: behind a decision that was owed): fireIdentityFor decides which armed continues fire; it fills and hands back onMemberReadingFresh's own report."},
+  "behindSwitch": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Row B-f8f8: the credit rung behind the pool's switch; poolDefaultOf is only compared before and after it; returns nothing."},
   "memberRemoved": {"file": "src/server/usage-pool-engine.js", "fields": ["pool", "removed", "moved", "stayed", "held", "defaultMoved"], "why": "Evicts conversations off removed members; its report echoes each one's member (moved[].from, stayed[].on, held[].on) for the route and suites."},
   "migrateManualPools": {"file": "src/accounts.js", "fields": ["id", "name", "priority"], "why": "One-shot reshape: returns [{id, name, priority}] with poolCurrent seeded first in each new priority order, an ordering not a spend's account."},
   "oneAnswerFor": {"file": "src/server/usage-attribution.js", "fields": ["id"], "why": "The attribution writer's answer from the slot record (B-87fd (3), the cost stage): where the record has no row of the pool's default, it answers the default member (poolCurrentFor) as {write, id}; recordUsageAttribution writes that id into the attribution ledger."},
@@ -776,10 +791,10 @@ export const CONSUMERS = Object.freeze({
   "probeUsageForAccountKey": {"file": "src/server/usage-pool-engine.js", "fields": ["target"], "why": "resolveUsageKey only selects which live session to ask; the detail's target is the window guard's write target from guardReadingTarget."},
   "probeUsageViaSession": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Returns the parsed get_usage reply or null; resolveUsageKey only labels the timeout/unparsed probe-log lines."},
   "projectionRereadFor": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Returns a burn projection (inMs, label, band, fam); the billing index only names which conversations' families to project."},
-  "pushSealedOrders": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Pushes the pool's ranked sealed orders (currentId = poolCurrent) to the device daemon, a write; returns nothing."},
+  "sealedOrdersFor": {"file": "src/server/usage-pool-engine.js", "fields": ["currentId", "ranked"], "why": "The pool's ranked sealed orders (currentId = poolCurrent) as pushSealedOrders hands them to the device daemon; read by nothing else."},
   "quotaVerdictFor": {"file": "src/server/usage-pool-engine.js", "fields": ["on", "linked", "held", "via", "viaId", "soonest", "rejector"], "why": "The quota verdict: on/linked/held echo sessionBillingMember for the journal and tests; callers decide on usable/blockedUntil, never file a spend."},
   "readOnce": {"file": "src/server/cli-usage-door.js", "fields": ["key"], "why": "Runs one on-demand usage read in resolveForSpawn's spawn env; returns {ok, key, ...} where key echoes its input account id."},
-  "recordCodexQuotaSignal": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Writes codex readings, notes walls and runs credit rungs; poolDefaultOf is only compared around the switch; returns nothing."},
+  "recordCodexQuotaSignal": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Writes codex readings, notes walls and asks the pools to decide (the credit rung stands behind their switch: behindSwitch); returns nothing."},
   "recordRateLimitEventNow": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "The slot resolvers pick where a reading or rejection is written and stamp session._turnReadingSlot; returns nothing."},
   "guardReadingTarget": {"file": "src/server/usage-pool-engine.js", "fields": null, "why": "r8298 (B) / 主开发 r8302 (the turn-wall unit): its one read of the link (wallSlotFor) is a CHECK — the link moved to the very member the reading's window names; it hands back the key it was given or that WINDOW's member (readingLag.decideReadingTarget), never the link's answer", "gap": "it returns a cache key (a string) or null, not an object: no field to follow"},
   "rejectionStampFor": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "L2 (主开发 r8287 / r8297 (1), the turn-wall unit): heldPoolMemberFor only says a process holds its member (nothing to judge); returns null or {unknown: <why>} — a verdict on the stamp, never an account"},

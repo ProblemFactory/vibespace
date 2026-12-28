@@ -284,7 +284,7 @@ try {
       for (const m of src.matchAll(new RegExp(`(?:const|let|var)\\s*\\{([^}]*)\\}\\s*=\\s*${CPQ}`, 'g'))) for (const part of m[1].split(',')) { const [k, v] = part.split(':').map((x) => x.trim()); if (['spawn', 'fork', 'execFile'].includes(k)) bare.set(v || k, k); }
       // B-147f (the read's MUST): a start handed IN — a function's parameter named spawn / fork / execFile (destructured, or by
       // position: the agent's stream and sound modules get child_process's own from agentd.js) is that form in this file
-      for (const m of src.matchAll(/\(\s*\{([^{}]*)\}\s*(?:=\s*\{\s*\})?\s*\)/g)) for (const part of m[1].split(',')) { const k = part.split(/[:=]/)[0].trim(), al = (/:\s*([A-Za-z_$][\w$]*)/.exec(part) || [])[1]; if (['spawn', 'fork', 'execFile'].includes(k)) bare.set(al || k, k); }
+      for (const m of src.matchAll(/\(\s*\{([^{}]*)\}\s*(?:=\s*\{\s*\})?\s*\)/g)) for (const part of m[1].split(',')) { const k = part.split(/[:=]/)[0].trim(), al = (/:\s*([A-Za-z_$][\w$]*)(?![\w$]*\s*\.)/.exec(part) || [])[1]; if (['spawn', 'fork', 'execFile'].includes(k) && (al || !part.includes(':'))) bare.set(al || k, k); }   // `fork: f.name`, a value read off an object, is a call's argument and names no parameter
       for (const m of src.matchAll(/(?:\bfunction\b[^(]*\(([^)]*)\)|\(([^()]*)\)\s*=>)/g)) for (const part of String(m[1] || m[2] || '').split(',')) { const k = part.split('=')[0].trim(); if (['spawn', 'fork', 'execFile'].includes(k)) bare.set(k, k); }
       // an alias is the form it names: a default `spawnImpl = spawn`, `x = opts.spawn || spawn`, `x = cp.spawn` (the injected doors)
       const forms = new Map(bare); for (const n of ns) for (const f of ['spawn', 'fork', 'execFile']) forms.set(n + '.' + f, f);
@@ -406,6 +406,7 @@ try {
       'a sync fs call in a SIBLING branch': "const { spawn } = require('child_process'); const fs = require('fs');\nfunction f(a) { let c; if (a) { c = spawn('x', []); } else { fs.mkdirSync('d'); c = spawn('y', []); } c.on('error', () => {}); }",
       'a one-line try around a sync close': "const { spawn } = require('child_process'); const fs = require('fs');\nfunction f(fd) { const c = spawn('x', [], { stdio: ['ignore', fd, fd] }); try { fs.closeSync(fd); } catch { } c.on('error', () => {}); }",
       'the listener on the child\'s alias, first': "const { spawn } = require('child_process');\nfunction f() { const child = spawn('x', []); const me = child; me.on('error', () => {}); if (me.stdout) me.stdout.on('data', () => {}); }",
+      'a value read off an object under a start\'s name (a call\'s argument, no parameter)': "function f(r) { note({ id: 1, fork: r.name }); r('x', [], { stdio: 'pipe' }); }",
       'pipes listed in an array': "const cp = require('child_process');\nfunction f() { const c = cp.spawn('x', []); for (const p of [c.stdin, c.stdout]) if (p) p.destroy(); c.on('error', () => {}); }",
     };
     const reds = [

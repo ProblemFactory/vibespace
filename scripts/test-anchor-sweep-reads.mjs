@@ -17,8 +17,10 @@
 //     parses the short text: an earlier line kept as the last)
 //  ⑪ (B-9a2a) rows of the hub's own that come behind the sweep's gate: the step waits for them; late, or the ledger loading: nothing is
 //     written, the next sweep writes it (RED: no wait; written though late)
+//  ⑫ (B-f8f8) the past readings of the fresh account cannot be read: no anchor is written (one without the accounts they name would stay for
+//     good), the next sweep after the disk answers writes it (RED: written at once)
 //  ⑤ RED CONTROLS (copies through scratch.mjs anchored): the kept line cut (the release's whole read every minute), the view
-//     cut (the fresh step's estimator stats the file), the repair's notice cut (a stale kept line: the release records, it not)
+//     and the kept lines cut (the fresh step's estimator stats the file), the repair's notice cut (a stale kept line: the release records, it not)
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -103,6 +105,8 @@ const E_SRC = fs.readFileSync(path.join(REPO, 'src/server/usage-pool-engine.js')
 const R_SRC = fs.readFileSync(path.join(REPO, 'src/reading-repair.js'), 'utf8');
 const KEPT_READ = "    if (this._ready && !(this._unread && this._unread.has(this._name(key)))) { const r = this._kept.get(this._name(key)); return r ? JSON.parse(JSON.stringify(r)) : null; }\n";   // r7436 (2): a file «not read» at the prime is read whole when asked
 const VIEW_STEP = '      usageEstimator.withView(view, () => step(k, g));\n';
+const KEPT_WITH = /usageEstimator\.keepWith\(usageAnchors\);[^\n]*\n/.exec(E_SRC)[0];   // B-f8f8: the estimator keeps the files' lines, told by the store at each append
+const VIEW_FAILED = /      if \(!view \|\| view\.failed[^\n]*\n/.exec(E_SRC)[0];   // B-f8f8: no anchor is written over past readings that could not be read
 const REPAIR_NOTE = "    if (res.files) require('./usage-anchors.js').noteAnchorsRewritten(anchorsDir);\n";   // r1976 (e): in a finally
 const WINDOW_NOTE = "    require('./usage-anchors.js').noteAnchorsRewritten(anchorsDir);\n";   // repairAnchorsByWindow's, in its finally
 const PURGE_NOTE = "    if (report.anchorFiles && !dryRun) require('./usage-anchors.js').noteAnchorsRewritten(anchorsDir);\n";
@@ -112,7 +116,8 @@ const engineWith = (anchorsSrc, engineSrc, tag) => {
   return M.load('src/server/usage-pool-engine.js', anchored(engineSrc, ANCHORS_REQ, `costBetweenMulti } = require(${JSON.stringify(aPath)})`, `${tag}: the engine's anchors store is the copy`), tag + '-engine');
 };
 const releaseAnchors = anchored(A_SRC, KEPT_READ, '', 'the release: lastAnchor reads the file whole');
-const releaseEngine = () => engineWith(releaseAnchors, anchored(E_SRC, VIEW_STEP, '      step(k, g);\n', 'the release: no view'), 'release');
+const noView = (what) => anchored(anchored(E_SRC, VIEW_STEP, '      step(k, g);\n', what), KEPT_WITH, '', what + ', no line kept');
+const releaseEngine = () => engineWith(releaseAnchors, noView('the release: no view'), 'release');
 const ENG = require(path.join(REPO, 'src/server/usage-pool-engine.js'));
 
 // ═══ ① the boot reads the last lines off the loop; the steady sweep makes no synchronous call ═══
@@ -185,7 +190,7 @@ console.log('\n— ⑤ red controls');
 }
 {
   const D6 = seedData();
-  const W6 = await quiet(async () => engineOf(engineWith(A_SRC, anchored(E_SRC, VIEW_STEP, '      step(k, g);\n', 'the fresh step without its view'), 'view-cut'), D6));
+  const W6 = await quiet(async () => engineOf(engineWith(A_SRC, noView('the fresh step without its view'), 'view-cut'), D6));
   await W6.eng.usageAnchors.prime();
   moveCache(D6, 'A', D6.last.A.fetchedAt + 600e3);
   const c = await counting(D6.aDir, () => quiet(() => W6.eng.sweepUsageAnchors()));
@@ -392,5 +397,24 @@ const rowsCome = async (E, how = 'soon') => {
   const noSkip = anchored(E_SRC, SKIP, '      ', 'written whatever the ledger says'), r1 = await rowsCome(M.load('src/server/usage-pool-engine.js', anchored(noSkip, WAIT, '        break;\n', 'the step does not wait'), 'sweep-no-wait')), r2 = await rowsCome(M.load('src/server/usage-pool-engine.js', noSkip, 'sweep-late'), 'late');
   ok(!r1.waits && r1.meanwhile === 1, '⑪ RED CONTROL (no wait): the line is written without the rows', r1);
   ok(!r2.waits && r2.after === 1, '⑪ RED CONTROL (the wait alone): with the rows late, the line is written without them', r2);
+}
+// ═══ ⑫ B-f8f8: the past readings of the fresh account cannot be read ═══
+console.log('\n— ⑫ past readings that cannot be read: no anchor is written over them; the next sweep after the disk answers writes it');
+const unreadScene = async (E) => {
+  const d = seedData(), f = d.last.A.file, o = {}, real = fs.promises.readFile, grew = () => lineCount(landedFile(f)) - ANCHORS; let broken = true;
+  fs.promises.readFile = async function (p0, ...a) { if (broken && typeof p0 === 'string' && path.resolve(p0) === f) throw Object.assign(new Error('EIO'), { code: 'EIO' }); return real.call(this, p0, ...a); };
+  try {
+    const w = await quiet(async () => engineOf(E, d));
+    await quiet(() => w.eng.usageAnchors.prime()); moveCache(d, 'A', d.last.A.fetchedAt + 600e3);
+    await quiet(() => w.eng.sweepUsageAnchors()); o.unread = grew();
+    broken = false; const m = w.est._notReadMarks && w.est._notReadMarks.get(f); o.marked = !!m; if (m) m.retryAt = 0;   // its window is over
+    await quiet(() => w.eng.sweepUsageAnchors()); o.after = grew();
+    return o;
+  } finally { fs.promises.readFile = real; }
+};
+{
+  const cure = await unreadScene(ENG), cut = await unreadScene(M.load('src/server/usage-pool-engine.js', anchored(E_SRC, VIEW_FAILED, '', 'an anchor over readings that could not be read'), 'unread-written'));
+  ok(cure.unread === 0 && cure.marked && cure.after === 1, `⑫ A's past readings cannot be read (EIO): ${cure.unread} lines written over them; the next sweep, once the disk answers, writes its one (${cure.after})`, cure);
+  ok(cut.unread === 1, '⑫ RED CONTROL (the look at the view cut): the anchor is written without the accounts its past readings name', cut);
 }
 report();
