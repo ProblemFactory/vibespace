@@ -52,7 +52,11 @@ function create({ where, memberOf, called, person = false, now = () => Date.now(
     return acts.flatMap((act) => { const h = S.has(key, act) || (given ? { over: [], pass: [] } : null); if (!h) return []; if (free(act)) return [{ act, pass: h.pass }]; const over = h.over.filter((k) => k !== key), pass = h.pass.filter((k) => k !== key); return [{ act, over: over.map(nameNow), ...(over.length && over.length === others ? { all: true } : {}), pass: pass.length === over.length ? !!pass.length : pass.length ? pass.map(nameNow) : false }]; });
   }
   const standingNow = (w) => { const team = w.tk.ledOf(w.T); return RIGHTS.standing(team, w.here); };
-  /** whom a taking touched beside `key` → { fell: who has one of the rights no more at all, less: who has it over fewer, or over others } */
+  /** …and what hangs on what: the same, and while nobody leads as if somebody did, for what was taken is gone for whoever has it once somebody leads */
+  const hangs = (w, team = w.tk.ledOf(w.T)) => RIGHTS.standing(team, w.here, { place: true });
+  /** WHO IS ARCHIVED AND STILL RUNS has had its rights taken with the press, and is given nothing new: null | a refusal by name */
+  const away = (w, key) => (w.tk.archivedNow(key) ? no('member_away', `${called(key)} is archived and runs only to its end, so it is given no right: the user brings it back first`) : null);
+  /** whom a taking touched beside `key`, by two readings of `hangs` → { fell: who has one of the rights no more at all, less: who has it over fewer, or over others } */
   const fellOf = (was, is, w, key) => {
     const how = (k) => Math.max(0, ...TR.ACTS.map((act) => { const a = was.has(k, act), b = is.has(k, act); return !a ? 0 : !b ? 2 : a.over.some((x) => !b.over.includes(x)) ? 1 : 0; })), of = (n) => w.here.filter((k) => k !== key && k !== is.lead && how(k) === n).map(nameNow), fell = of(2), less = of(1);
     return { ...(fell.length ? { fell } : {}), ...(less.length ? { less } : {}) };
@@ -62,7 +66,7 @@ function create({ where, memberOf, called, person = false, now = () => Date.now(
 
   const give = ({ member, what, over = null, pass = false } = {}, caller) => {
     const w = where(caller); if (!w.ok) return w; const m = memberOf(w, member); if (!m.ok) return m; const a = actsOf(what); if (!a.ok) return a;
-    if (a.all) return no('what_missing', `say which right: manage:${list()}, several with commas between them`);
+    if (a.all) return no('what_missing', `say which right: manage:${list()}, several with commas between them`); const off = away(w, m.key); if (off) return off;
     if (over === null && a.acts.some((act) => !free(act))) return no('over_missing', `say over whom ${nameNow(m.key)} may do that: --over team, --over own (whom it opens itself), or names with commas between them`);
     const o = over === null ? { ok: true, over: [] } : overOf(w, over); if (!o.ok) return o;
     let bound = false; const rows = []; for (const act of a.acts) {
@@ -82,7 +86,7 @@ function create({ where, memberOf, called, person = false, now = () => Date.now(
     if (over !== null && pass) return no('bad_args', '--over takes a right back over some, and --pass that it may be passed on: one at a time');
     const v = RIGHTS.mayTake(w.team, w.here, { by: w.me, from: m.key, person }); if (!v.ok) return v;
     const o = over === null ? { ok: true, over: 'team' } : overOf(w, over); if (!o.ok) return o; const from = o.over === 'team' ? null : o.over;
-    const mine = (k) => v.mine(k) && (by === undefined || (by === null ? k === null : k !== null && sameConversation(k, by))), was = RIGHTS.standing(w.team, w.here), all = was.rowsOf(m.key).filter((r) => a.all || a.acts.includes(r.act)), its = all.filter((r) => mine(r.by) && (!pass || r.pass));
+    const mine = (k) => v.mine(k) && (by === undefined || (by === null ? k === null : k !== null && sameConversation(k, by))), was = hangs(w, w.team), all = was.rowsOf(m.key).filter((r) => a.all || a.acts.includes(r.act)), its = all.filter((r) => mine(r.by) && (!pass || r.pass));
     /** why there is nothing to take of `list`, the rows of what was asked for */
     const none = (list, word) => { const theirs = list.filter((r) => !v.mine(r.by)), who = [...new Set(theirs.map((r) => (r.by === null ? 'its lead' : called(r.by))))]; return no('nothing_to_take', theirs.length ? `${called(m.key)} has ${word} from ${who.join(' and ')}: one takes back what it gave itself, and whoever leads anything` : pass && list.length ? `${called(m.key)} passes ${word} on to nobody already` : `${called(m.key)} has no such right${word === 'that' ? '' : ` (${word})`}: there is nothing to take`, { ask: w.team.lead }); };
     if (!its.length) return none(all, 'that');
@@ -97,7 +101,7 @@ function create({ where, memberOf, called, person = false, now = () => Date.now(
       if (odd.length) return no('nothing_to_take', `${called(m.key)} was not given ${a.all || a.acts.length === 1 ? 'that' : 'all of that'} over ${word(odd)}: there is nothing to take`, { ask: w.team.lead });
     }
     const acts = touched; write(w, (led) => acts.reduce((l, act) => TR.withoutManage(l, { to: m.key, act, mine, from, pass }, now()), led)); log(`${w.T}: ${w.me || 'the person'} took back from ${m.key} ${acts.join(', ')}${pass ? ' (to pass on)' : from ? ' (over some)' : ''}`);
-    const S = standingNow(w), still = hasNow(S, w, m.key, acts).filter((x) => !pass || x.pass), touched2 = fellOf(was, S, w, m.key);
+    const S = standingNow(w), still = hasNow(S, w, m.key, acts).filter((x) => !pass || x.pass), touched2 = fellOf(was, hangs(w), w, m.key);
     return { ok: true, manage: true, member: m.key, name: nameNow(m.key), took: acts, ...(pass ? { pass: true } : {}), ...(from ? { over: from.map((k) => (k === TR.OWN ? TR.OWN : nameNow(k))) } : {}), still, ...touched2 };
   };
 
@@ -105,17 +109,18 @@ function create({ where, memberOf, called, person = false, now = () => Date.now(
   const placed = (S, key) => S.rowsOf(key).filter((r) => r.by === null).map(({ act, over, pass }) => ({ act, over, pass })), stampOf = (rows) => STAMP.stampOf(TR.rightsFacts(rows));
   /** WHAT ONE MEMBER MAY DO, AS THE PAGE DRAWS IT: from the lead's place (`rows`, with their `stamp`), and what members gave it, each with whom that reaches now. As it is STORED, also while nobody leads and it gives nothing: a page that did not show it would save over it unseen */
   const rowsFor = (S, key) => { const rows = placed(S, key); return { rows, stamp: stampOf(rows), by: S.rowsOf(key).filter((r) => r.by !== null).map((r) => ({ act: r.act, by: S.at(r.by), over: r.now.length ? r.now : r.over, pass: r.pass })) }; };
-  /** what one has from the lead's place, saved whole over what the page read. A No that has to do with who is in the team now says whom a right can be over (`others`), so the form that hears it can be put right */
+  /** what one has from the lead's place, saved whole over what the page read. A No that has to do with who is in the team now says whom a right can be over (`others`), and what stands with its stamp, so the form that hears it is put right and the next press saves */
   function save({ member, rights, base } = {}, caller) {
     const w = where(caller); if (!w.ok) return w; const m = memberOf(w, member); if (!m.ok) return m; const S = RIGHTS.standing(w.team, w.here), me = S.at(m.key), others = w.here.filter((k) => k !== S.lead && k !== me);
     if (S.lead && me === S.lead) return no('on_lead', 'that conversation leads the team and may do all of it: there is nothing to give');
     if (!Array.isArray(rights) || rights.length > TR.ACTS.length || !rights.every((r) => r && typeof r === 'object' && typeof r.act === 'string' && (r.pass === undefined || typeof r.pass === 'boolean') && (r.over === undefined || r.over === 'team' || (Array.isArray(r.over) && r.over.length <= 200 && r.over.every((k) => typeof k === 'string' && k)))) || new Set(rights.map((r) => r.act)).size !== rights.length) return no('bad_args', 'rights is a list of { act, over, pass }, each act once');
-    const off = rights.flatMap((r) => (Array.isArray(r.over) ? r.over : [])).find((k) => k !== TR.OWN && (!S.at(k) || S.at(k) === S.lead)); if (off !== undefined) return S.at(off) ? no('over_leads', 'nobody acts on whoever leads the team', { who: off, others }) : no('over_gone', 'one of those is not in this team', { who: off, others });
+    const off = rights.flatMap((r) => (Array.isArray(r.over) ? r.over : [])).find((k) => k !== TR.OWN && (!S.at(k) || S.at(k) === S.lead)); if (off !== undefined) return S.at(off) ? no('over_leads', 'nobody acts on whoever leads the team', { who: off, ...rowsFor(S, m.key), others }) : no('over_gone', 'one of those is not in this team', { who: off, ...rowsFor(S, m.key), others });
+    const gone = rights.length ? away(w, m.key) : null; if (gone) return gone;
     const rows = []; for (const r of rights) { const v = RIGHTS.mayPass(w.team, w.here, { act: r.act, to: m.key, over: r.over || [], person: true }); if (!v.ok) return v; rows.push({ act: r.act, over: v.over, pass: r.pass === true }); }
     const had = placed(S, m.key), stands = stampOf(had), asks = stampOf(rows), said = (more) => ({ ok: true, member: m.key, ...more, ...rowsFor(standingNow(w), m.key) }); if (asks === stands) return said({ already: true });   // (the second press of one, or its answer was lost)
     const v = STAMP.baseVerdict({ base, now: stands, gives: () => { const is = new Set(stands.split('\n')); return asks.split('\n').filter((l) => l && !is.has(l)); } }); if (!v.ok) return no(v.code, STAMP.WORDS[v.code], { ...rowsFor(S, m.key), others });
     if (!TR.manageRoom(TR.withRights(w.raw.led, m.key, []), rows.map((r) => ({ ...r, to: m.key, by: null })))) return full();   // (the rows that go make room)
-    write(w, (led) => TR.withRights(led, m.key, rows, now())); const is = standingNow(w), others2 = fellOf(S, is, w, m.key); log(`${w.T}: the person set what ${m.key} may do`); return said(others2);
+    write(w, (led) => TR.withRights(led, m.key, rows, now())); const others2 = fellOf(hangs(w, w.team), hangs(w), w, m.key); log(`${w.T}: the person set what ${m.key} may do`); return said(others2);
   }
 
   return { give, take, save, rowsFor };

@@ -185,7 +185,8 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
     const words = partOf(line); if (!String(name || '').trim()) return no('name_missing', 'give the new member a name');
     if (!words) return no('for_missing', 'say with --for, in one line, what this member is for: the person reads it on the team\'s page, and the member is told it as its part');
     if (words.length > TR.WORDS_MAX) return no('for_too_long', `--for is one line of at most ${TR.WORDS_MAX} characters`);
-    const lead = liveOf(w.team.lead), home = lead ? lead.s.cwd : null, program = agent || agentOf(w.team.lead), F = agentFacts(program);
+    // …where the lead works: while it does not run, by what is kept of its end, for its members go on, and one with this right opens others then. What is not said is as it is for whoever ASKS: its own program, and its own folder
+    const led = w.team.lead, lead = liveOf(led), was = lead ? null : await kept(led).catch(() => null), home = lead ? lead.s.cwd : (was && !was.hostId && was.cwd) || null, program = agent || agentOf(w.me), F = agentFacts(program);
     if (!F || !F.chat) return no('agent_unknown', `"${belt(program, 40)}" is no agent program that VibeSpace can open in a chat here`);
     // (a path that is not whole would be looked up in VibeSpace's own folder: it is refused here, before anything reads it)
     if (cwd !== null && !String(cwd).startsWith('/')) return no('bad_cwd', `--cwd is a full path, one that begins with "/", and "${belt(cwd, 300)}" is none: nothing was opened. Left out, the member works where you do`);
@@ -200,8 +201,8 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
     const runsOn = model || G.model || null, v = OPENING.opening({ limits: w.team.limits, agent: program, model: runsOn, effort, account: { named: !!account, type: paid }, members: taken(w), rows: G.rows, takes: G.takesOf(runsOn), fixed: G.fixedOf(runsOn) });
     if (!v.ok) return v;
     const c = CEILING.ceiling({ agent: program, want: mode, bounds, alone: w.team.limits.alone, fence: fenced }); if (!c.ok) return c;
-    // …the person is asked last, for what no other limit stands against, and for both at once
-    const by = { key: w.me, name: nameNow(w.me) }, asked = [OPENING.folderFits({ cwd: real, home: homeReal, allowed: w.team.folders, free: !!bounds && bounds.every((s) => s.free.includes('all')) }) ? null : ask({ T: w.T, team: w.raw.title, by, what: 'folder', folder: real }), settled(w.T, program, found, by)].filter(Boolean);
+    // …the person is asked last, for what no other limit stands against, and for both at once. (Where another one leads by now the folder of the one before is nobody's leave)
+    const by = { key: w.me, name: nameNow(w.me) }, asked = [OPENING.folderFits({ cwd: real, home: sameConversation(w.team.lead, led) ? homeReal : null, allowed: w.team.folders, free: !!bounds && bounds.every((s) => s.free.includes('all')) }) ? null : ask({ T: w.T, team: w.raw.title, by, what: 'folder', folder: real }), settled(w.T, program, found, by)].filter(Boolean);
     if (asked.length) return { ...asked[0], ...(asked[1] ? { why: `${asked[0].why}. Beside that: ${asked[1].why}`, also: asked[1].code } : {}) };
     const mine = { T: w.T, webuiId: null }; coming.add(mine); let stays = false;
     try {
@@ -321,15 +322,15 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
 
   /** HOW MUCH THEY WROTE TO EACH OTHER in the last seven days (src/team-talk.js), for whoever may see the counts: the lead of everybody, another of the members its right is over, each with all whom that one wrote to → { talk: [{ a, b,
    *  direct, named, handed, group, last }] }, the most first; { talk: null }: it cannot be read now; nothing at all without the right */
-  function counts(w, only) {
-    const h = RIGHTS.standing(w.team, w.here).has(w.me, 'counts'); if (!h) return {};
+  function counts(w, only, S) {
+    const h = S.has(w.me, 'counts'); if (!h) return {};
     const at = (id) => w.here.find((k) => sameConversation(k, id)) || null, sees = (k) => w.me === w.team.lead || h.over.includes(k); let rows = null;
     try { rows = talk(w.T, (id) => !!at(id)); } catch (e) { const cause = (e && e.code) || 'no code'; log(`${w.T}: how much its members wrote to each other could not be read (${cause})`); }
     return { talk: rows && rows.map((r) => ({ a: at(r.a), b: at(r.b), direct: r.direct, named: r.named, handed: r.handed, group: r.group, last: new Date(r.last).toISOString() })).filter((r) => (only ? [r.a, r.b].includes(only) : true) && (sees(r.a) || sees(r.b))) };
   }
 
   /** what one may do → [{ act, over: [keys], pass: true | [keys] }]: `pass` where it may pass that on, over all of those or over these; an act done to nobody has no `over` */
-  const mayOf = (w, key) => RIGHTS.rightsOf(w.team, w.here, key).map((r) => { const pass = r.pass === true || (Array.isArray(r.pass) && r.over.length && r.over.every((k) => r.pass.includes(k))) ? true : Array.isArray(r.pass) ? r.over.filter((k) => r.pass.includes(k)) : false; return { act: r.act, ...(TR.TO_NOBODY.includes(r.act) ? {} : { over: r.over }), ...(pass === true || (pass && pass.length) ? { pass } : {}) }; });
+  const mayOf = (w, key, S) => RIGHTS.rightsOf(w.team, w.here, key, S).map((r) => { const pass = r.pass === true || (Array.isArray(r.pass) && r.over.length && r.over.every((k) => r.pass.includes(k))) ? true : Array.isArray(r.pass) ? r.over.filter((k) => r.pass.includes(k)) : false; return { act: r.act, ...(TR.TO_NOBODY.includes(r.act) ? {} : { over: r.over }), ...(pass === true || (pass && pass.length) ? { pass } : {}) }; });
   /** WHO IS HERE, WHAT EACH IS FOR AND DOES, WHO MAY DO WHAT, AND WHAT THE PERSON ALLOWS. Every member may ask */
   function show({ member = null } = {}, caller, { agents = [] } = {}) {
     const w = where(caller); if (!w.ok) return w; const only = member ? memberOf(w, member) : null; if (only && !only.ok) return only;
@@ -337,10 +338,10 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
     const rowFor = (key) => {
       const m = said.get(conversationOf(key)) || null, hit = liveOf(key), r = hit ? rowOf(hit.id) : null, lead = key === w.team.lead;
       return { key, name: belt(nameNow(key) || key, 80), role: lead ? 'lead' : 'member', ...(key === w.me ? { you: true } : {}), agent: agentOf(key), ...(m && m.for ? { for: belt(m.for, TR.WORDS_MAX) } : {}), state: !hit ? 'stopped' : r && r.asks > 0 ? 'waits for the person' : r && r.turn === 'running' ? 'works' : r && r.turn === 'waiting' ? 'waits for the person' : r && r.turn ? 'idle' : 'runs',
-        ...(hit ? { cwd: hit.s.cwd ? belt(hit.s.cwd, 300) : null, model: hit.s._servedModel || modelOf(hit.s), effort: hit.s._effort || null, mode: typeof hit.s._permissionMode === 'string' ? hit.s._permissionMode || 'default' : null } : m && m.mode ? { mode: m.mode } : {}), ...(m && m.by ? { openedBy: m.by } : {}), ...(m && m.goneOn ? { goneOn: m.goneOn } : {}), ...(lead ? {} : { managedBy: RIGHTS.whoMay(w.team, w.here, 'end', key), may: mayOf(w, key) }) };
+        ...(hit ? { cwd: hit.s.cwd ? belt(hit.s.cwd, 300) : null, model: hit.s._servedModel || modelOf(hit.s), effort: hit.s._effort || null, mode: typeof hit.s._permissionMode === 'string' ? hit.s._permissionMode || 'default' : null } : m && m.mode ? { mode: m.mode } : {}), ...(m && m.by ? { openedBy: m.by } : {}), ...(m && m.goneOn ? { goneOn: m.goneOn } : {}), ...(lead ? {} : { managedBy: RIGHTS.whoMay(w.team, w.here, 'end', key, S), may: mayOf(w, key, S) }) };
     };
     const rows = (only ? [only.key] : [...w.here].sort((a, b) => (a === w.team.lead ? -1 : b === w.team.lead ? 1 : 0))).map(rowFor), soon = only ? [] : owes(w.T).map(({ id, s }) => ({ key: `webui:${id}`, name: belt(s.name || '', 80), role: 'member', state: 'starting' }));
-    return { ok: true, team: { id: w.T, title: belt(w.raw.title, 200), lead: w.team.lead, limits: OPENING.limitsSaid(w.team.limits, agents), most: w.team.limits.most, taken: taken(w) }, you: { role: w.me === S.lead ? 'lead' : 'member', may: mayOf(w, w.me) }, members: [...rows, ...soon], ...counts(w, only && only.key) };
+    return { ok: true, team: { id: w.T, title: belt(w.raw.title, 200), lead: w.team.lead, limits: OPENING.limitsSaid(w.team.limits, agents), most: w.team.limits.most, taken: taken(w) }, you: { role: w.me === S.lead ? 'lead' : 'member', may: mayOf(w, w.me, S) }, members: [...rows, ...soon], ...counts(w, only && only.key, S) };
   }
 
   /** WHAT CONVERSATION `s` OF WINDOW `id` IS TOLD OF ITS PLACE, as it stands now (src/team-told.js) → { mark, text }, or null: the Task Groups are not read, so nobody can say. One that was opened a moment ago hears it before it has an id:

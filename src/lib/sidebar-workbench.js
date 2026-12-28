@@ -612,10 +612,10 @@ export function installSidebarWorkbench(Sidebar) {
         return;
       }
       const about = tr('About to {what}. Terminating kills the running agent process.', { what: parts.join(' + ') })
-          + (skipped ? ' ' + tr('{n} marked session(s) will be skipped — they are no longer in the list.', { n: skipped }) : ''), lost = this._teamsLedBy?.(archList) || [];   // row B-5418: a team that loses its lead by it is named
+          + (skipped ? ' ' + tr('{n} marked session(s) will be skipped — they are no longer in the list.', { n: skipped }) : ''), lost = this._awayWords?.(archList) || [];   // row B-5418: a team that loses its lead by it is named, and a member whose rights go
       const ok = await showConfirmDialog({
         title: tr('Apply batch actions'),
-        message: lost.length ? [about, ...this._leadAwayWords(lost)] : about,
+        message: lost.length ? [about, ...lost] : about,
         confirmText: tr('Apply'), danger: true,
       });
       if (!ok) return;

@@ -30,10 +30,15 @@ export function rightChips(m, nameOf) {
   const all = [...list(r.rows).map((x) => chip(x, null)), ...list(r.by).map((x) => chip(x, x.by))];
   return `<div class="team-w-chips">${all.join('') || `<span class="team-w-none">${escHtml(t('Manages nobody'))}</span>`}</div>`;
 }
-/** may it open, direct or end others by a right of its own */
-export const managesSome = (m) => [...list((m.rights || {}).rows), ...list((m.rights || {}).by)].some((x) => ['open', 'end', 'set'].includes(x.act));
+/** may it open, direct or end others by a right of its own? `acts`: one of these */
+export const managesSome = (m, acts = ['open', 'end', 'set']) => [...list((m.rights || {}).rows), ...list((m.rights || {}).by)].some((x) => acts.includes(x.act));
 /** may it speak to the person first */
 export const speaksFirst = (m) => [...list((m.rights || {}).rows), ...list((m.rights || {}).by)].some((x) => x.act === 'report');
+
+/** ONE PRESS AFTER THE OTHER: a Save that comes while something is being taken back waits for its answer, and so the other way round. None is swallowed, and one that fails holds up nobody */
+export const inTurn = () => { let last = Promise.resolve(); return (act) => { const r = last.then(act); last = r.catch(() => { }); return r; }; };
+/** …and SAVE PRESSED TWICE is one save; what was ticked between the two goes with the second, once the first is done. Where that one was refused nothing more is sent: the person looks at what stands first */
+export const savePress = (turn, saves, dirty) => { let on = null; const save = (...a) => (on ? on.then((ok) => (ok && dirty() ? save(...a) : ok)) : (on = turn(() => saves(...a)).finally(() => { on = null; }))); return save; };
 
 /** the form of what stands: { act: { k: '' | 'has' | 'own' | 'pick' | 'team', ids, own, pass } }. `here`: the keys of whom it can be over; `own`: whom that member opens itself, by itself or beside names */
 export function formOfRights(rows, here) {
@@ -61,6 +66,7 @@ const NO = {
   over_leads: (r, nameOf) => t('Nothing was saved yet: “{name}” leads the team by now, and nobody acts on the lead. The lists are without it now.', { name: nameOf(r.who) }),
   over_gone: (r, nameOf) => t('Nothing was saved yet: “{name}” is not in this team any more. The lists are without it now.', { name: nameOf(r.who) }),
   nothing_to_take: () => t('It does not have that any more'),
+  member_away: () => t('It is archived, so nothing is given to it. Bring it back first.'),
   list_full: () => t('This team has as many rights given as its record can hold. Take one back first.'),
   on_lead: () => t('It leads the team by now, and may do all of it. Nothing was saved.'),
 };
@@ -76,7 +82,7 @@ const said = (r) => {
  */
 export async function askRights({ teamId, member, name, others, nameOf, moved }) {
   const url = `/api/teams/${encodeURIComponent(teamId)}/rights`, call = (method, body) => fetchJson(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }), names = new Map(others.map((o) => [o.key, o.name])), called = (k) => names.get(k) || nameOf(k);
-  let r = member.rights || {}, whom = others, busy = false, beside = {};   // `whom`: over whom a right can be now; `beside`: what stands at the hub where the person's pick is another
+  let r = member.rights || {}, whom = others, beside = {};   // `whom`: over whom a right can be now; `beside`: what stands at the hub where the person's pick is another
   const here = () => whom.map((o) => o.key); let read = formOfRights(r.rows, here()), form = formOfRights(r.rows, here());   // `read`: the form as it was drawn from the hub
   const dirty = () => JSON.stringify(rightsFrom(form)) !== JSON.stringify(rightsFrom(read));
   // not the subject: others — whom a right can be over, the team's other members as they are now (asked again for the same member it is raised as it stands)
@@ -89,9 +95,9 @@ export async function askRights({ teamId, member, name, others, nameOf, moved })
   const rowHtml = (act) => {
     const v = form[act], hint = RIGHT[act][1], choices = free(act) ? [['', t('No')], ['has', t('Yes')]] : [['', t('No')], ['own', t('Those it opens')], ['pick', t('By name')], ['team', t('The whole team')]];
     const seg = choices.map(([k, words]) => `<button type="button" class="${v.k === k ? 'on' : ''}" data-k="${k}" aria-pressed="${v.k === k}">${escHtml(words)}</button>`).join('');
-    const tick = (attr, on, words) => `<label class="team-r-tick"><input type="checkbox" ${attr}${on ? ' checked' : ''}><span>${escHtml(words)}</span></label>`, picks = v.k !== 'pick' ? '' : `${tick('data-own', v.own, t('Those it opens'))}${whom.map((o) => tick(`data-id="${escHtml(o.key)}"`, v.ids.includes(o.key), o.name)).join('')}`;
+    const tick = (attr, on, words, more = '') => `<label class="team-r-tick"><input type="checkbox" ${attr}${on ? ' checked' : ''}><span>${escHtml(words)}${more ? ` <span class="ns-lab-hint">${escHtml(more)}</span>` : ''}</span></label>`, picks = v.k !== 'pick' ? '' : `${tick('data-own', v.own, t('Those it opens'))}${whom.map((o) => tick(`data-id="${escHtml(o.key)}"`, v.ids.includes(o.key), o.name)).join('')}`;
     const none = v.k === 'pick' && !v.ids.length && !v.own ? `<span class="team-r-none">${escHtml(whom.length ? t('Nobody is ticked, so it is not given.') : t('There is nobody else in this team yet, so it is not given.'))}</span>` : '';
-    return `<div class="team-r-what">${escHtml(rightName(act))}${hint ? ` <span class="ns-lab-hint">${escHtml(hint())}</span>` : ''}</div><span class="ns-seg" role="group" aria-label="${escHtml(rightName(act))}">${seg}</span>${v.k ? `<div class="team-r-sub">${picks}${none}${tick('data-pass', v.pass, t('It may pass this on'))}</div>` : ''}${Object.hasOwn(beside, act) ? `<div class="team-r-now">${escHtml(standing(beside[act]))}</div>` : ''}`;
+    return `<div class="team-r-what">${escHtml(rightName(act))}${hint ? ` <span class="ns-lab-hint">${escHtml(hint())}</span>` : ''}</div><span class="ns-seg" role="group" aria-label="${escHtml(rightName(act))}">${seg}</span>${v.k ? `<div class="team-r-sub">${picks}${none}${tick('data-pass', v.pass, t('It may pass this on'), v.k === 'team' ? t('given on for the whole team, it holds over this one too') : '')}</div>` : ''}${Object.hasOwn(beside, act) ? `<div class="team-r-now">${escHtml(standing(beside[act]))}</div>` : ''}`;
   };
   const byHtml = () => (list(r.by).length ? `<div class="team-r-by"><span>${escHtml(t('From other members'))}</span>${r.by.map((x, i) => `<div><span>${escHtml(`${rightName(x.act)}${free(x.act) ? '' : ` · ${reach(x.over, called)}`}`)}</span><span class="team-w-by">${escHtml(t('from “{name}”', { name: called(x.by) }))}</span><button type="button" class="agent-btn" data-cut="${i}">${escHtml(t('Take back'))}</button></div>`).join('')}</div>` : '');
   function draw(since) {
@@ -100,17 +106,18 @@ export async function askRights({ teamId, member, name, others, nameOf, moved })
   }
   /** one right drawn anew; the hand stays on what it held there */
   const redraw = (row, find) => { row.innerHTML = rowHtml(row.dataset.act); (row.querySelector(find) || row.querySelector('button.on'))?.focus(); };
-  async function save() {
-    if (busy) return false; busy = true; const since = startNow();
-    try { const a = await call('POST', { member: member.key, rights: rightsFrom(form), base: r.stamp }); if (a && a.ok) { said(a); read = form; moved(); return true; } refused(a, called); if (a && Array.isArray(a.others)) again(a, since); moved(); return false; } finally { busy = false; }
+  const turn = inTurn();
+  const press = savePress(turn, saves, dirty), save = () => press(startNow());
+  async function saves(since) {
+    const sent = structuredClone(form), a = await call('POST', { member: member.key, rights: rightsFrom(sent), base: r.stamp }); if (a && a.ok) { said(a); read = sent; r = { ...r, rows: a.rows, stamp: a.stamp }; beside = {}; moved(); if (dirty()) draw(since); return true; } refused(a, called); if (a && Array.isArray(a.others)) again(a, since); moved(); return false;
   }
-  async function cut(x) {
-    if (busy) return; busy = true;
-    try { const a = await call('DELETE', { member: member.key, act: x.act, by: x.by }); if (a && a.ok) said(a); else refused(a, called); if ((a && a.ok) || (a && a.code === 'nothing_to_take')) { r = { ...r, by: r.by.filter((y) => y !== x) }; const at = body.querySelector('.team-r-by'); if (at) at.outerHTML = byHtml(); } moved(); } finally { busy = false; }
+  const cut = (x) => { if (!x || x.goes) return; x.goes = true; turn(() => cuts(x)).finally(() => { x.goes = false; }); };
+  async function cuts(x) {
+    const a = await call('DELETE', { member: member.key, act: x.act, by: x.by }); if (a && a.ok) said(a); else refused(a, called); if ((a && a.ok) || (a && a.code === 'nothing_to_take')) { r = { ...r, by: list(r.by).filter((y) => y.act !== x.act || y.by !== x.by) }; const at = body.querySelector('.team-r-by'); if (at) at.outerHTML = byHtml(); } moved();
   }
   body.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return; const row = b.closest('[data-act]');
-    if (row && b.dataset.k !== undefined) { const v = form[row.dataset.act]; if (v.k === b.dataset.k) return; if (b.dataset.k === 'pick' && v.k === 'own') v.own = true; v.k = b.dataset.k; if (!v.k) v.pass = false; redraw(row, `[data-k="${v.k}"]`); } else if (b.dataset.cut !== undefined) cut(r.by[Number(b.dataset.cut)]); else if (b.matches('[data-shut]')) close(); else if (b.matches('[data-save]')) save().then((done) => { if (done) close(); });
+    if (row && b.dataset.k !== undefined) { const v = form[row.dataset.act]; if (v.k === b.dataset.k) return; if (b.dataset.k === 'pick' && v.k === 'own') v.own = true; v.k = b.dataset.k; if (!v.k) v.pass = false; redraw(row, `[data-k="${v.k}"]`); } else if (b.dataset.cut !== undefined) cut(r.by[Number(b.dataset.cut)]); else if (b.matches('[data-shut]')) close(); else if (b.matches('[data-save]')) save().then((done) => { if (done && !dirty()) close(); });
   });
   body.addEventListener('change', (e) => {
     const x = e.target, row = x.closest('[data-act]'); if (!row) return; const v = form[row.dataset.act];

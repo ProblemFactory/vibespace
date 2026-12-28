@@ -4369,6 +4369,8 @@ class TaskGroupManager {
   }
   /** row B-5418: A LEAD THAT IS ARCHIVED WHILE IT RUNS leads no more from that moment on, for that is what the person was told before the press; it stays a member until it ends, as in every group. Once a press: whoever is put back in the lead after it keeps the place */
   _leadsNoMore(key) { for (const t of Object.values(this._state.tasks)) if (TR.isTeam(t)) { if (t.led.lead && sameConversation(t.led.lead, key)) this.setTeamLead(t.id, null); this.writeLed(t.id, 'who may do what in a team', (led) => TR.managesNoMore(led, key)); } }
+  /** …and is it on the archive list, as that was handed in last, or read at the start? One that runs still is of its groups until it ends, and is given nothing new there (src/server/team-manage.js) */
+  archivedNow(key) { const l = this._archList || this._archSeen, k = String(key || ''); return !!k && !!l && [...l].some((x) => sameConversation(x, k)); }
   /** row B-34bd: whoever the archive list names no more is set aside no more: the archive's mark goes (never a person's, never an agent's), so it is
    *  of the group it was started in as before its archive, and a job it left is judged by that. The list it left is not written back */
   _liftUnarchived(now) {

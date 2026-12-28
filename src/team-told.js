@@ -9,7 +9,9 @@
 // Names and the words about a member come from the person or from another agent; the caller hands them as an agent may be told them (src/server/team-acts.js `told`).
 /** ANEW: the mark of a place that was told and is forgotten, where a program begins anew and hears nothing at its start. No place has this mark, nor has being in none: so what holds now is told once more, and that it was taken out as well. Whoever was never told of a team has none, and hears of none */
 const { sigDigest, TOLD_ANEW: ANEW } = require('./seen-marks.js');
-const { DOES } = require('./team-rights.js');
+
+/** WHAT ONE MAY DO TO THE OTHERS, as it reads it: each a piece of a sentence that ends (src/team-rights.js DOES has the words of a refusal, which go on with whom) */
+const MAY = Object.freeze({ open: 'open new members', end: 'stop, bring back and archive others', set: 'change the model, the effort and the mode of others', give: 'keep things from others, and take back what they were let use or do', words: 'rewrite the names of others and the lines about them', context: 'say what the others are told by themselves', counts: 'see how much the others write to each other' });
 
 /** the limits in one line; of a long list as much as three lines may hold, and where the rest stands */
 const ALLOWED_MAX = 700;
@@ -30,7 +32,7 @@ const NONE = Object.freeze({ mark: '', text: block(['This conversation is in no 
  * @returns {{mark: string, text: string}}
  */
 function told({ id, title, leads, lead = null, line = null, allowed = [], above = [], may = [] }) {
-  const reports = may.includes('report'), acts = may.filter((a) => a !== 'report' && DOES[a]);
+  const reports = may.includes('report'), acts = may.filter((a) => MAY[a]);
   const T = `the team "${title}" (${id})`, mark = sigDigest(JSON.stringify(leads ? [id, 'lead', allowed, ...(above.length ? [above.map((g) => g.id)] : [])] : [id, 'member', lead ? lead.key : null, line || null, ...(reports ? ['report'] : []), ...(acts.length ? [acts] : [])]));
   if (leads) return { mark, text: block([
     `You lead ${T}. You open its members, say what each is for, stop them, bring them back and put them away: \`vibespace-team open "<name>" --for "<one line>" --say "<its first task>"\`; \`vibespace-team show\` says who is here and what each does.`,
@@ -39,7 +41,7 @@ function told({ id, title, leads, lead = null, line = null, allowed = [], above 
   return { mark, text: block([
     lead ? `You are a member of ${T}, and "${lead.name}" (${lead.key}) leads it: that conversation gives you your work.` : `You are a member of ${T}. Nobody leads it now: the person says who does.`,
     line ? `What you are here for: ${line}` : null,
-    `${lead ? `Report to your lead with \`vibespace-msg send ${lead.key.slice(lead.key.indexOf(':') + 1)} "…"\`. ` : ''}${reports ? 'You may speak to the user unasked: `vibespace-team report team "…"`, or `report user` to the user alone. ' : ''}${acts.length ? `You may do this here as well: ${acts.map((a) => DOES[a]).join('; ')}. ` : ''}Who else is here and what each is for${acts.length ? ', and to whom you may do it' : ''}: \`vibespace-team show\`. Manual: \`vibespace-docs team\`.`]) };
+    `${lead ? `Report to your lead with \`vibespace-msg send ${lead.key.slice(lead.key.indexOf(':') + 1)} "…"\`. ` : ''}${reports ? 'You may speak to the user unasked: `vibespace-team report team "…"`, or `report user` to the user alone. ' : ''}${acts.length ? `You may do this here as well: ${acts.map((a) => MAY[a]).join('; ')}. ` : ''}Who else is here and what each is for${acts.length ? ', and to whom you may do it' : ''}: \`vibespace-team show\`. Manual: \`vibespace-docs team\`.`]) };
 }
 
 

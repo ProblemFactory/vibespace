@@ -110,10 +110,17 @@ export function installSidebarTeam(Sidebar) {
     return (this._tasks || []).filter((g) => isTeam(g) && !g.archived && g.led.lead && keys.some((k) => sameConversation(k, g.led.lead)));
   };
   proto._leadAwayWords = (teams) => teams.map((g) => tr('The team “{team}” is without a lead from then on: its members stay as they are, and nobody opens, directs or ends them until you choose another.', { team: g.title }));
-  /** `go`: what archives them. It runs at once where no team loses its lead, else after a yes */
+  /** …and what a member may do to the others of its team goes with it for good, with what it had given on (src/team-record.js managesNoMore): said before the press too, a line a team */
+  proto._rightsAwayWords = function (rows) {
+    const gone = rows.filter((r) => r && !this.isArchived(r)).map((r) => { const key = typeof r === 'object' ? this._memberKey(r) : this._getSessionStateKey(r), s = typeof r === 'object' ? r : (this._allSessions || []).find((x) => sameConversation(this._memberKey(x), key)); return { key, name: this.getCustomName?.(r) || s?.webuiName || s?.name || key }; });
+    return (this._tasks || []).filter((g) => isTeam(g) && !g.archived).flatMap((g) => { const names = gone.filter(({ key }) => key && (g.led.manage || []).some((x) => sameConversation(x.to, key))).map((x) => `“${x.name}”`); return names.length ? [tr('The rights of {names} in the team “{team}” end with that, and do not come back when it is unarchived.', { names: names.join(tr(', ')), team: g.title })] : []; });
+  };
+  /** all that is said before these are archived */
+  proto._awayWords = function (rows) { return [...this._leadAwayWords(this._teamsLedBy(rows)), ...this._rightsAwayWords(rows)]; };
+  /** `go`: what archives them. It runs at once where no team loses its lead and nobody a right, else after a yes */
   proto._archiveAsks = function (rows, go) {
-    const teams = this._teamsLedBy(rows); if (!teams.length) return go();
-    return void showConfirmDialog({ title: tr('Archive the lead of a team'), message: this._leadAwayWords(teams), confirmText: tr('Archive') }).then((yes) => { if (yes) go(); });
+    const words = this._awayWords(rows); if (!words.length) return go();
+    return void showConfirmDialog({ title: this._teamsLedBy(rows).length ? tr('Archive the lead of a team') : tr('Archive a member of a team'), message: words, confirmText: tr('Archive') }).then((yes) => { if (yes) go(); });
   };
 
   /** is it of a team that is at work (it leads or it is led): a conversation is of one team alone */

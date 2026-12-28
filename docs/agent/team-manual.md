@@ -108,13 +108,15 @@ vibespace-team take "Web page" manage:end --over "Prices"
 
 - `--over team` is everybody but the lead, who joins later among them; `own` is whom that member opens itself, now and later;
   else names or ids with commas between them. `open` and `report` need none. Whoever has a right over some alone gives it over
-  those with `--over team`, by their names.
-- **`--pass`: it may give that right on, over the same ones and no others.** Without it the right ends there (`not_to_pass_on`).
+  those with `--over team`, and with `--over own` over whom that member opened among them, by their names in both.
+- **`--pass`: it may give that right on, over the same ones and no others.** Without it the right ends there (`not_to_pass_on`). Given on
+  over the whole team, it holds over the one that gave it as well.
 - Nobody gives what it has not got, and nobody has a right over the lead or over itself.
 - **What is taken back is gone for whoever had it by that one too**, and the answer names them. It does not come back by itself
   when that one is given the right again. Two who gave a right to each other hold up nothing. When another one leads, what was given
   from the lead's place stands, and what a member gave hangs on that member.
 - Whoever leaves the team or is archived has no right in it, and nobody has one over it by name; coming back gives nothing back.
+  One that is archived and still runs to its end is given nothing new (`member_away`).
 - `give` adds to what it has; `take manage:<right>` takes that right back whole, `--over` over some alone, `--pass` only that it
   may be given on, and `take manage` all of it. You take back what you gave; the lead takes back anything.
 - Whether a right may be given on is said once for all of it: over some with `--pass` and over others without is refused
