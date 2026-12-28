@@ -1647,7 +1647,7 @@ console.log('⑬ THE PIN (lane foryou-plugin-notices, owner 2026-10-19: 「这�
     const act = fs.readFileSync(path.join(ROOT, 'src/lib/user-todos-actions.js'), 'utf8');
     const jumpAt = act.indexOf('const jump = (key, item');
     const doorAt = act.indexOf("if (item?.open?.kind === 'plugin-settings') { close(); app.openPluginDoor?.(item.open); return; }");
-    ok(jumpAt > 0 && doorAt > jumpAt && doorAt < act.indexOf('const s = sessionFor(key);', jumpAt), 'THE CLICK: jump() opens an item\'s declared door BEFORE the session lookup (a plugin key is no session — it ended in "Session not found")');
+    ok(jumpAt > 0 && doorAt > jumpAt && doorAt < act.indexOf(' sessionFor(key);\n', jumpAt), 'THE CLICK: jump() opens an item\'s declared door BEFORE the session lookup (a plugin key is no session — it ended in "Session not found")');
   }
 }
 

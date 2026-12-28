@@ -128,6 +128,9 @@ const LIVE_SESSION_FACTS = Object.freeze({
   // row B-1c52: { is, kind } what a Claude terminal says of itself, null: not known (src/server/terminal-says.js). A wait's begin and end GATE (its card
   // moves up); working and idle change with every turn, so the chip is patched in place then (terminal-says-view.js patchSays), as `stash` is
   says: { digest: (v) => (v && v.is === 'waiting' ? `waits ${v.kind || ''}` : '') },
+  // …and the id of the window that a conversation is which a start of the hub has not read yet: it stands in the list under its socket's name (row B-6cfa). CARRIED-ONLY: the press on a For-you item finds that window by it
+  // (user-todos-actions.js jump)
+  standsFor: { digest: null },
   outputStyle: { digest: (v) => v || '' },            // 2.369.58 response-style row
   // lane peer-card-sender: the live name was GIVEN (at creation / by a rename) — the card shows it before the first
   // message; a scalar that flips at most once per session (a rename), so it gates the re-render

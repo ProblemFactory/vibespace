@@ -37,6 +37,7 @@ const T = require('../terminal-says.js');
 const W = require('../window-standing.js');
 const P = require('../terminal-word.js');
 const { capsOf } = require('../backend-caps.js');
+const { listedFor } = require('./session-meta-verdict.js');   // (node builtins only)
 const { MAIN_ASK_INBOX_MS } = require('../main-ask.js');   // one clock for whoever waits for the person
 
 const WAIT_MS = MAIN_ASK_INBOX_MS;
@@ -64,7 +65,7 @@ function create({ activeSessions, standing = () => require('./window-standing.js
   const KEPT = new WeakMap();
   const of = (s) => { let k = KEPT.get(s); if (!k) KEPT.set(s, k = { says: null, wait: null, timer: null, torn: 0, readAt: 0, seen: false, met: false }); return k; };
   const here = (s) => W.standsFor(s) && !s.host, there = (s) => W.standsFor(s) && !!s.host;   // a terminal of this computer · of a paired machine, whose agent reads its record (askThere)
-  const tells = (s) => (s && s.mode === 'terminal' && !s.isTmuxView && capsOf(s.backend).terminalWord) || null;   // …and one whose own program tells its terminal, wherever it runs → the name that program says
+  const tells = (s) => (s && s.mode === 'terminal' && !s.isTmuxView && !s._metaUnread && capsOf(s.backend).terminalWord) || null;   // …and one whose own program tells its terminal, wherever it runs → the name that program says
   const ours = (s) => here(s) || there(s) || !!tells(s);
   const stands = (id, s) => activeSessions.get(id) === s;
   const strangers = new Map();   // number → until when nobody asks whose it is
@@ -267,6 +268,7 @@ function create({ activeSessions, standing = () => require('./window-standing.js
     if (fresh.length) { strangers.clear(); arm(); inTurn(() => lookAll(fresh)); }
     for (const it of itemsOf(T.KEY)) {   // whose window is gone; or whose window waits no more (a person opened it again after its end)
       const sid = it.action && it.action.sessionId, s = activeSessions.get(sid), k = s && KEPT.get(s); if (it.status !== 'open' || !sid) continue;
+      if (!s && listedFor(activeSessions, sid)) continue;   // (a start of the hub has not read it yet: it runs, under its socket's name. The one that is read then finds its item, or ends it)
       if (!activeSessions.has(sid) ? known.has(sid) || !young : k && k.met && !k.torn && !k.wait) takeBack([it], s ? 'wait-over' : 'ended');
     }
     for (const id of known) if (!activeSessions.has(id)) known.delete(id);
