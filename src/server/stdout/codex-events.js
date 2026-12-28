@@ -30,6 +30,7 @@ function sayHandBackNotOnDisk(deliverRef, id, cid, n) {
 function create({ engine, deliverRef, permissionRulesRef }) {
   const { noteTurnEnd, recordCodexQuotaSignal, catchUpResetCreditFromBuffer, noteTurnRunning, noteTurnStart, noteTurnError, recordIsLate } = engine;
   function attach(session, id, ptyProcess, { feedLive, broadcastToSession, broadcastActiveSessions, readSessionMeta, writeSessionMeta, patchSessionMeta, updateSessionTodos }) {
+    const compactionSaid = (() => { try { return require('../../harnesses').get(session.backend || '').compactionSaid; } catch { return null; } })();   // how its program says that what it was told may be gone, or null
     // THE WORD A RESTART LOSES (lane reset-path verify r10): before this bridge's first live byte, the keyed reset-credit
     // records the wrapper wrote to its own buffer file while no server was attached (a press that straddled the restart:
     // its read pushed, its `skipped`, its consume sent / answered) are read back for THIS session's open attempts — dtach
@@ -266,17 +267,18 @@ function create({ engine, deliverRef, permissionRulesRef }) {
                 delete session._turnOpenSaidAt;   // the cut (D): the opening said is the turn running NOW — cleared at its end record
                 try { const qc = session.backendSessionId || session.claudeSessionId; if (qc) deliverRef?.noteTurnEnded?.(qc); } catch (e) { console.warn(`[deliver] ${id}: turn-end note failed: ${e.message}`); }
               }
-              if (evType === 'queue_changed') { try { const qc = session.backendSessionId || session.claudeSessionId; if (qc) deliverRef?.noteQueueItems?.(qc, payload.items, { fresh: payload.fresh === true, read: payload.read === true, keeps: true, session }); } catch (e) { console.warn(`[deliver] ${id}: queue note failed: ${e.message}`); } }
-              // B-0ec4: the wrapper's own answer to a queue edit — a frame its sender takes back is taken, or had already started, by THIS word
-              else if (evType === 'queue_op_result') { try { const qc = session.backendSessionId || session.claudeSessionId; if (qc) deliverRef?.noteQueueOp?.(qc, payload); } catch (e) { console.warn(`[deliver] ${id}: queue answer note failed: ${(e && (e.code || e.name)) || 'an error'}`); } }
               // 主开发 r18315: A COMPACTION TOOK THE TASK GROUPS' TEXTS OUT OF THE THREAD (Codex keeps the person's messages and a summary; ours are a developer's), so nothing counts as told from here on and the next turn tells it
               // again, as behind one of Claude's (src/agent-routes.js startCameIn). The program's own word at its END, once a compaction; an older wrapper's `rpc` was said as it was asked for. Not judged by its age: a record out of a stream
-              // that stood still tells of a compaction all the same, and the hub was asked meanwhile. IN THE MIDDLE of a turn: the rest of that turn goes without them
-              else if (evType === 'context_compacted' && payload.source === 'item' && payload.item_id && SEEN.compacted(session, payload.item_id, msg.timestamp)) {
+              // that stood still tells of a compaction all the same, and the hub was asked meanwhile. IN THE MIDDLE of a turn: the rest of that turn goes without them. …and where turns are taken back (row B-74ae) what rode on them went with them: the descriptor says which records tell of either
+              const gone = compactionSaid && compactionSaid.of(msg);
+              if (gone && SEEN.compacted(session, gone.id, gone.at)) {
                 untell(session);
                 // saved HERE, one write a compaction, by a patch (the record is not read on the loop): the wrapper's file is a ring, and the rest of a long turn, or a goal's turns, push this record out of it before the next prompt saves anything
                 if (session.sockName && typeof patchSessionMeta === 'function') Promise.resolve(patchSessionMeta(session.sockName, { seenMarks: SEEN.marksOf(session) }, { owner: id })).catch(() => { });
               }
+              if (evType === 'queue_changed') { try { const qc = session.backendSessionId || session.claudeSessionId; if (qc) deliverRef?.noteQueueItems?.(qc, payload.items, { fresh: payload.fresh === true, read: payload.read === true, keeps: true, session }); } catch (e) { console.warn(`[deliver] ${id}: queue note failed: ${e.message}`); } }
+              // B-0ec4: the wrapper's own answer to a queue edit — a frame its sender takes back is taken, or had already started, by THIS word
+              else if (evType === 'queue_op_result') { try { const qc = session.backendSessionId || session.claudeSessionId; if (qc) deliverRef?.noteQueueOp?.(qc, payload); } catch (e) { console.warn(`[deliver] ${id}: queue answer note failed: ${(e && (e.code || e.name)) || 'an error'}`); } }
               else if (evType === 'rewind_answer') { if (!session.host && payload.result && payload.result.path) noteCodexTakenBack([payload.result.path]); }   // B-437e unit 3a: the file the conversation goes on in, known at once (a paired machine's comes with its fetch)
               else if (evType === 'goal_updated' && payload.goal) {
                 session._goal = payload.goal.objective || null;

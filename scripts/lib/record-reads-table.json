@@ -171,7 +171,7 @@
   "antigravity, one account · a frame was taken": {"stamps":["_lastPtyDataAt","_stdinAckReceived"]},
   "antigravity, one account · a frame was not taken": {"stamps":["_lastPtyDataAt","_stdinAckReceived"]},
   "codex, a pool of three · an edit of the frames held is answered": {"doors":["the delivery ladder: noteQueueOp"],"stamps":["_lastPtyDataAt"]},
-  "codex, a pool of three · a turn taken back is answered, with the file the conversation goes on in": {"stamps":["_lastPtyDataAt"]},
+  "codex, a pool of three · a turn taken back is answered, with the file the conversation goes on in": {"stamps":["_compactionHeard","_lastPtyDataAt"]},
   "codex, a pool of three · the conversation was compacted": {"stamps":["_compactionHeard","_lastPtyDataAt"]},
   "antigravity, one account · an edit of the frames held is answered": {"doors":["the delivery ladder: noteQueueOp"],"stamps":["_lastPtyDataAt"]}
 },

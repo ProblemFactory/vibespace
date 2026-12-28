@@ -37,6 +37,7 @@ const path = require('path');
 const RCP = require('../../remote-command.js');   // B-3972 (主开发 r14384 / r14399): the remote worktree probe's command, the one builder's
 const { execFile } = require('child_process');
 const { MessageManager, peerOriginOf } = require('../../message-manager');
+const SEEN = require('../../seen-marks.js'), { untell } = require('../../turn-carry.js');   // what the agent counts as told, and what of it a rewind takes (row B-74ae)
 const { runsNow, wentOnIn } = require('../../window-conversation.js');   // row B-8c35: the live list is told when a program goes on in another conversation
 const { cwdToProjectDir, findSessionJsonlPath } = require('../../session-store');
 const { feedPeerCard, seedHelperView, noteHelperResults } = require('../../normalizers'); // the rebuild-gated peer-card writer (same gate as feedLive); seedHelperView = a helper view created after its ask gets it (lane S1)
@@ -451,6 +452,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
 
   function attach(session, id, ptyProcess, { feedLive, broadcastToSession, broadcastActiveSessions, readSessionMeta, writeSessionMeta, patchSessionMeta, updateSessionTodos, applyTaskToolUpdate, emitTaskListTodos }) {
     try { require('../session-brain.js').noteTurnAttach(session); } catch { }   // B-d868: after an attach the opener is UNKNOWN until a turn starts in its sight
+    const compactionSaid = (() => { try { return require('../../harnesses').get(session.backend || 'claude').compactionSaid; } catch { return null; } })();   // how its program says that what it was told may be gone, or null
     session._turnLive = false;   // B-02a3: a fresh attach has seen no init — no group press until the CLI's next one (a re-attach whose bridge swallowed a result never keeps a stale «live»)
     let lineBuf = '';
     // 2.369.402: the conversation's cost fold (src/cost-segments.js) KEPT on its own meta after each result (`costKept`) —
@@ -1042,6 +1044,14 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
                 applyWorktreeVerdict(linked);
               }).catch(() => { });
             }
+          }
+
+          // 主开发 r18634 (row B-74ae): A REWIND TOOK MESSAGES BACK, and with them what the prompt hook had added to them (the Task Groups, their changes); what the start's hook added stands. Which of the two a text was the marks do
+          // not say, so nothing counts as told from here on and the next prompt tells it all, once: two in a row cost one telling. A refused one took nothing. Saved here, as behind a compaction of Codex (codex-events.js, with its reasons)
+          const gone = compactionSaid && compactionSaid.of(msg);
+          if (gone && SEEN.compacted(session, gone.id, gone.at)) {
+            untell(session);
+            if (session.sockName && typeof patchSessionMeta === 'function') Promise.resolve(patchSessionMeta(session.sockName, { seenMarks: SEEN.marksOf(session) }, { owner: id })).catch(() => { });
           }
 
           // get_usage control-response (vsu- ids are OURS): payload nests at

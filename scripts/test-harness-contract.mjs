@@ -74,7 +74,7 @@ for (const id of harnessIds()) {
   }
   // row B-c19d: HOW ITS PROGRAM SAYS THAT A COMPACTION ENDED: each declares its reader ({words, of}) or null (it says none, or another road hears it); a reader answers every foreign record with none, never a throw
   {
-    const cs = h.compactionSaid, FOREIGN = [null, {}, { type: 'event_msg' }, { type: 'event_msg', payload: { type: 'context_compacted', source: 'rpc', item_id: 'x' } }, { type: 'acp', kind: 'update' }, { type: 'acp', kind: 'update', update: { sessionUpdate: 'compaction_update', status: 'in_progress', compactionId: 'x' } }];
+    const cs = h.compactionSaid, FOREIGN = [null, {}, { type: 'event_msg' }, { type: 'event_msg', payload: { type: 'context_compacted', source: 'rpc', item_id: 'x' } }, { type: 'control_response' }, { type: 'control_response', response: { subtype: 'success', request_id: 'vsf-1', response: { rewound: true } } }, { type: 'event_msg', payload: { type: 'rewind_answer', request_id: 'x', refused: 'queued' } }, { type: 'acp', kind: 'update' }, { type: 'acp', kind: 'update', update: { sessionUpdate: 'compaction_update', status: 'in_progress', compactionId: 'x' } }];
     ok('compactionSaid' in h && (cs === null || (cs.words.length > 0 && typeof cs.of === 'function' && verdictOf(FOREIGN.every((r) => { try { return cs.of(r) === null; } catch { return false; } })))), `${id}: declares compactionSaid (${cs === null ? 'null' : 'a reader: none on a foreign record'})`);
   }
   const ad = registry.get(id);

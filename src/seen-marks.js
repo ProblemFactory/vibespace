@@ -142,7 +142,7 @@ function forget(s, ids = null, { taught = false } = {}) {
   return n > 0;
 }
 
-/** …AND WHERE A CONVERSATION'S OWN RECORDS TELL OF ITS COMPACTION (主开发 r18315: a Codex chat, whose start call comes a turn late and is answered to nobody). `id`: the program's of it (some are numbers that begin anew), `at`: when
+/** …AND WHERE A CONVERSATION'S OWN RECORDS TELL OF ITS COMPACTION, or of a rewind (row B-74ae: Claude's answer bears no time, so the last one is known by its id alone) (主开发 r18315: a Codex chat, whose start call comes a turn late and is answered to nobody). `id`: the program's of it (some are numbers that begin anew), `at`: when
  *  its record was written. ONCE A COMPACTION: both are kept with the marks, and a record not later than the last one heard takes back nothing told since, however many come again (a stream that stood still, a restart of the hub). → whether it was a new one: the caller saves the marks then and there (`marksOf` needs neither a build nor a name there: no group and no intro is left) */
 function compacted(s, id, at) {
   const which = `${at || ''} ${id}`, last = (s && s._compactionHeard) || '';

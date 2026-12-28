@@ -1637,13 +1637,13 @@ console.log('§6c a folder that is late twice in a row: its group is told withou
   for (const V of worlds) V.close();
 }
 
-// ════════ §6d A CODEX CONVERSATION THAT COMPACTED (主开发 r18315), AND AN OPENCODE ONE (row B-c19d) ════════
+// ════════ §6d A CODEX CONVERSATION THAT COMPACTED (主开发 r18315), AN OPENCODE ONE (row B-c19d), AND ONE THAT WAS REWOUND (row B-74ae) ════════
 // Codex keeps the person's own messages and a summary; the texts of the groups are a developer's, and go. A chat tells the hub so in its records (the wrapper's
 // `context_compacted`, written as the program's own item ends), a terminal by its start hook; neither was heard for this, and the groups counted as told for good.
-console.log('§6d a Codex or an OpenCode conversation that compacted: what it was told counts as not told, and the next turn tells it, once');
+console.log('§6d a Codex or an OpenCode conversation that compacted, a Claude or a Codex one that was rewound: what it was told counts as not told, and the next turn tells it, once');
 {
   const TC = require('../src/turn-carry.js'), { itemToRecords } = require('../src/codex-thread-read.js'), { createMessageManager } = require('../src/normalizers.js'), { chatHarnessIds, harnessOf, has: hasHarness } = require('../src/harnesses');
-  const READER = 'src/server/stdout/codex-events.js', ROUTE = 'src/agent-routes.js', HEARD = 'SEEN.compacted(session, payload.item_id, msg.timestamp)';
+  const READER = 'src/server/stdout/codex-events.js', ROUTE = 'src/agent-routes.js', HEARD = 'SEEN.compacted(session, gone.id, gone.at)', SAYS = 'compactionSaid && compactionSaid.of(msg)';
   // boot-restore's REAL reading of a wrapper's buffer into the session it brings back (its two sources evaluated, as sessionFromMeta's above)
   const srcOf = (name) => (brSrc.match(new RegExp(`\\nfunction ${name}\\([\\s\\S]*?\\n\\}\\n`)) || [''])[0], lastCompactionOf = new Function(`${srcOf('lastCompactionOf')}\nreturn lastCompactionOf;`)(), awrSrc = srcOf('applyWrapperRead'), TAKES = 'if (c && compacted(session, c.id, c.at))', KEEPS = 'patchSessionMeta?.(session.sockName, kept, { owner: id })?.catch?.(() => { });';
   let store = null; const patch = (sock, o) => { store.writeSessionMeta(sock, { ...(store.readSessionMeta(sock) || {}), ...o }); return Promise.resolve(true); };   // the session record of the talk at hand
@@ -1676,7 +1676,7 @@ console.log('§6d a Codex or an OpenCode conversation that compacted: what it wa
     return k;
   };
   const short = (xs) => xs.map((x) => (typeof x === 'string' ? x.replace(/\s+/g, ' ').slice(0, 110) : x)), told = (xs) => xs.map((x) => (whole(x, gA, gB) ? 'whole' : none(x) ? '-' : 'part')).join(' ');
-  const Deaf = loadPatched(READER, [["payload.source === 'item' && payload.item_id", 'false && payload.item_id']]);
+  const Deaf = loadPatched(READER, [[SAYS, 'null']]);
 
   // ── a chat: the record of a compaction's end, between two turns or in the middle of one ──
   const chat = async (o, { within = false } = {}) => {
@@ -1754,7 +1754,7 @@ console.log('§6d a Codex or an OpenCode conversation that compacted: what it wa
     }
     return out;
   };
-  const q1 = await quiet(null), q2 = await quiet(loadPatched(READER, [["payload.source === 'item' && ", '']]));
+  const q1 = await quiet(null), q2 = await quiet(loadPatched(READER, [[SAYS, "evType === 'context_compacted' && payload.item_id && { id: payload.item_id, at: msg.timestamp }"]]));
   ok(gateOf(past.length === 1) && Object.values(q1).every(Boolean), 'a history that is built again from the program\'s file, a conversation that is resumed or started, an older wrapper that says so as it asks, and a record that names no item: every mark stands, and the next turn tells nothing', q1);
   ok(!q2['a rebuild'] && !q2['an older wrapper'], 'CONTROL (whoever says it): the rebuilt record and the early word take both back', q2);
 
@@ -1874,6 +1874,43 @@ console.log('§6d a Codex or an OpenCode conversation that compacted: what it wa
   const v1 = await cutToo(require('../' + ACP)), vR = await cutToo(loadPatched(ACP, [[SAVES, ';']]));
   ok(v1.t === 'whole whole -', 'one that was heard, its record out of the wrapper\'s file, and the hub started again: the next turn tells both whole, for it was saved as it was heard', { ...v1, x: short(v1.x) });
   ok(vR.t === 'whole part -', 'CONTROL (not saved there): both are called unchanged', { ...vR, x: short(vR.x) });
+
+  // ── «REWIND TO HERE» (row B-74ae, 主开发 r18634): what a prompt's hook added to a message goes with the message; what the start's hook added stays, and the marks do not say which was which ──
+  const CLAUDE = 'src/server/stdout/claude-stream-json.js', clauded = (m) => ({ create: () => m.create({ activeSessions: new Map(), engine: new Proxy({}, { get: (_, name) => (name === '_vsuPending' ? new Map() : () => { }) }), CLAUDE_STREAM_TYPES: new Set(['control_response']), _seenStreamTypes: new Set(),
+    USAGE_SCANNER_PATH: path.join(tmp, 'none'), checkClaudeGoalStatus() { }, noteModelSeen() { }, sbSeenFirst: () => true, hosts: null, usageHistory: null, pagesRef: { current: null } }) });
+  const took = (n, response = { rewound: true, targetMessageUuid: 'u-1', prefillText: 'a made-up word', removedUserMessageUuids: ['u-1'] }) => ({ type: 'control_response', response: { subtype: 'success', request_id: `vsr-${n}`, response } });
+  const claude = (mod) => talk('chat', { backend: 'claude', reader: clauded(mod || require('../' + CLAUDE)) }), DEAF = loadPatched(CLAUDE, [[SAYS, 'null']]), KEPT = loadPatched(CLAUDE, [['untell(session);', ';']]);
+  const rewound = async (mod) => {
+    const k = claude(mod), x = [await k.start('startup'), await k.prompt()]; tasks.addProgress(gB, { note: 'a peer moved it on', session: 'claude:P1' }); x.push(await k.prompt());
+    k.feeds(took(1)); const left = k.marked(), kept = k.kept(); x.push(await k.prompt()); k.feeds(took(1)); x.push(await k.prompt()); return { t: told(x), left, kept, x };
+  };
+  const wa = await rewound(), waR = await rewound(DEAF);
+  ok(wa.t === 'whole - part whole -' && wa.left === 0 && wa.kept === 0, 'a Claude chat that was told both groups as it began and a change of one with a prompt, and is then rewound: nothing counts as told, that is saved, the next prompt tells both whole, and the same answer once more takes back nothing', { ...wa, x: short(wa.x) });
+  ok(waR.t === 'whole - part - -' && waR.left > 0, 'CONTROL (the answer not heard, as before): the change went with its message, and nothing tells it again', { ...waR, x: short(waR.x) });
+  const twiceBack = async () => { const k = claude(), x = [await k.prompt()]; k.feeds(took(1)); k.feeds(took(2)); x.push(await k.prompt(), await k.prompt()); return { t: told(x), x }; }, wb = await twiceBack();
+  ok(wb.t === 'whole whole -', 'two rewinds, one behind the other: told once', { ...wb, x: short(wb.x) });
+  const NOTHING_TOOK = { 'it refuses': took(3, { rewound: false, reason: 'a made-up reason' }), 'it errs': { type: 'control_response', response: { subtype: 'error', request_id: 'vsr-4', error: 'a made-up error' } }, 'the files alone': { type: 'control_response', response: { subtype: 'success', request_id: 'vsf-5', response: { rewound: true } } }, 'an answer to something else': { type: 'control_response', response: { subtype: 'success', request_id: 'vsu-6', response: {} } } };
+  const stood = async (mod) => { const out = {}; for (const [name, r] of Object.entries(NOTHING_TOOK)) { const k = claude(mod); await k.prompt(); const n = k.marked(); k.feeds(r); out[name] = n > 0 && k.marked() === n && none(await k.prompt()); } return out; };
+  const wc = await stood(), wcR = await stood(loadPatched(CLAUDE, [[SAYS, "msg.type === 'control_response' && { id: msg.response.request_id }"]]));
+  ok(Object.values(wc).every(Boolean), 'one that is refused or fails, one of the files alone, and an answer to another question: every mark stands', wc);
+  ok(Object.values(wcR).every((y) => !y), 'CONTROL (any answer counts): each of them takes the groups back', wcR);
+  const unheardBack = async (reads) => { const k = claude(), x = [await k.prompt()]; k.unheard(took(7)); k.again(reads); x.push(await k.prompt(), await k.prompt()); k.again(reads); x.push(await k.prompt(), await k.prompt()); return { t: told(x), x }; };
+  const wd = await unheardBack(applyRead), wdR = await unheardBack(applyDeaf);
+  ok(wd.t === 'whole whole - part -', 'one that is answered while the hub is not running: the hub that starts again finds it in the wrapper\'s file and tells both whole, and the next start calls both unchanged', { ...wd, x: short(wd.x) });
+  ok(wdR.t === 'whole part - part -', 'CONTROL (the file not asked): both are called unchanged', { ...wdR, x: short(wdR.x) });
+  const confirmedBack = async (mod) => { const k = claude(mod), a = await k.asked(); k.feeds(took(8)); k.carried(a.delivery); const left = k.marked(), b = await k.asked(); k.carried(b.delivery); const c = await k.asked(); return { t: told([a.context, b.context, c.context]), left }; };
+  const we = await confirmedBack(), weR = await confirmedBack(KEPT);
+  ok(we.t === 'whole whole -' && we.left === 0, 'a confirm that comes in only behind the rewind marks nothing: both are told again', we);
+  ok(weR.t === 'whole - -' && weR.left > 0, 'CONTROL (what was sent before may still be marked): both count as told', weR);
+  const revert = async (type, more, reader) => { const k = talk('chat', reader ? { reader } : {}), x = [await k.prompt()]; k.says(type, more); x.push(await k.prompt(), await k.prompt()); return told(x); };
+  const OURS = { request_id: 'r-1', before_turn_id: 't-1' }, wf = [await revert('rewind_answer', { ...OURS, result: { path: null } }), await revert('thread_reverted', { thread_id: 'D', at: 1 }), await revert('rewind_answer', { ...OURS, refused: 'queued' }), await revert('rewind_answer', { ...OURS, error: { message: 'a made-up error' } })];
+  const LIST = (after) => ({ thread_id: 'D', at: 1, unsure: true, after_turn_id: after, through_turn_id: 't-2' }), wg = [await revert('thread_reverted', LIST('t-2')), await revert('thread_reverted', LIST('t-1')), await revert('thread_reverted', { thread_id: 'D', at: 1, unsure: true })];
+  const wgR = await revert('thread_reverted', LIST('t-2'), loadPatched(READER, [[SAYS, "evType === 'thread_reverted' && { id: 'x', at: msg.timestamp }"]]));
+  const wfR = [await revert('rewind_answer', { ...OURS, result: { path: null } }, Deaf), await revert('thread_reverted', { thread_id: 'D', at: 1 }, Deaf)];
+  ok(wf.join(' | ') === 'whole whole - | whole whole - | whole - - | whole - -', 'Codex, whose turns are taken back by our press or by somebody else: both are told again; not where it refuses, nor by the error itself (the list of what stands, read behind it, says so)', wf);
+  ok(wfR.join(' | ') === 'whole - - | whole - -', 'CONTROL (the two records not heard): nothing tells them again', wfR);
+  ok(wg.join(' | ') === 'whole - - | whole whole - | whole whole -', '…and that list, behind an ask that ended in an error: where the last turn of before stands nothing went, and nothing is told again; where it does not, or nobody could read the list, both are', wg);
+  ok(wgR === 'whole whole -', 'CONTROL (any such list counts): told again though nothing went', wgR);
   close();
 }
 

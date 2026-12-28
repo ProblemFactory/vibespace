@@ -157,7 +157,7 @@ function validate(h, { full = true } = {}) {
   // model» (src/harnesses/model-refusals.js; the core src/model-refusal.js marks the failed turn's message). OPTIONAL: absent or null =
   // NOT MEASURED (no card, the raw words as today); declared, it must be a reader
   if (h.refusalOf !== undefined && h.refusalOf !== null && typeof h.refusalOf !== 'function') throw new Error(`harness '${h.id}': refusalOf must be a function or null (NOT MEASURED) when declared`);
-  // row B-c19d: `compactionSaid` — how its program says that a compaction ended: the words to look for in its wrapper's file, and a reader of one record. Absent or null = it says none
+  // row B-c19d: `compactionSaid` — how its program says that a compaction ended, or that a rewind took messages back (row B-74ae): what it was told may have gone with them. The words to look for in its wrapper's file (with more than one, each such record bears its time), and a reader of one record. Absent or null = it says none
   const cs = h.compactionSaid;
   if (cs !== undefined && cs !== null && !(Array.isArray(cs.words) && cs.words.length && typeof cs.of === 'function')) throw new Error(`harness '${h.id}': compactionSaid must be {words: [...], of(record)} or null when declared`);
   // THE AUTO-RESUME CAPS ROW IS DERIVED HERE, from what the descriptor really

@@ -547,7 +547,8 @@ module.exports = {
   // B-e243 (lane lg-providers, 主开发 r12733): the vendor refused the conversation's model — THE recogniser the model ask stands on (the
   // tree's measured note at CLI 2.1.321; its probe file is not in the tree): src/harnesses/model-refusals.js
   refusalOf: require('./model-refusals.js').claudeRefusalOf,
-  compactionSaid: null,   // its start hook says it, and is answered there and then (src/agent-routes.js startCameIn)
+  // its compaction is said by its start hook, and answered there and then (src/agent-routes.js startCameIn). A REWIND by its answer to our request (row B-74ae): what a hook added to a message goes with it (主开发 r18634, measured at 2.1.358). It bears no time
+  compactionSaid: Object.freeze({ words: ['"rewound":true'], of: (r) => { const a = (r && r.type === 'control_response' && r.response) || {}; return a.response && a.response.rewound === true && String(a.request_id).startsWith('vsr-') ? { id: a.request_id } : null; } }),
   artifactsOf: require('./artifacts-of.js').claude, // lane artifacts-model: Write / Edit / MultiEdit / NotebookEdit → the deliverable rows (src/artifacts.js)
   helperTranscriptsOf: require('./helper-transcripts.js').claude, // lane artifacts-handover: a Task / workflow agent's own transcript at its end → the parent's rows (via: subagent)
   // CONTEXT INJECTION strategy (S6): the CLI's own hooks carry task context

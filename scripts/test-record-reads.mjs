@@ -150,7 +150,7 @@ const CODEX = [
   { name: 'the frames held are named', before: xTurn, line: () => X.ev('queue_changed', { items: [] }) },
   { name: 'a message of a peer is answered', before: xTurn, line: () => X.ev('peer_message_result', { ok: true, id: 'p-made-up' }) },
   { name: 'an edit of the frames held is answered', before: xTurn, line: () => X.ev('queue_op_result', { op: 'remove', id: 'q-made-up', ok: true, msg_id: 'm-made-up' }) },
-  { name: 'a turn taken back is answered, with the file the conversation goes on in', before: xTurn, line: (c) => X.ev('rewind_answer', { result: { path: `${process.env.HOME}/.codex/sessions/2026/12/24/rollout-2026-12-24T00-00-00-${c.cid}_${uu()}.jsonl` } }) },
+  { name: 'a turn taken back is answered, with the file the conversation goes on in', before: xTurn, line: (c) => X.ev('rewind_answer', { request_id: 'r-made-up', before_turn_id: 't1', result: { path: `${process.env.HOME}/.codex/sessions/2026/12/24/rollout-2026-12-24T00-00-00-${c.cid}_${uu()}.jsonl` } }) },
   { name: 'the rules of permission', before: xTurn, line: () => X.ev('permission_rules', { rules: [] }) },
   { name: 'the conversation was compacted', before: xTurn, line: () => X.ev('context_compacted', { item_id: 'cmp_made_up', source: 'item' }) },
   { name: 'a long conversation is loaded', before: () => [], line: () => X.ev('_resume_loading', { state: 'loaded', bytes: 1000 }) },
