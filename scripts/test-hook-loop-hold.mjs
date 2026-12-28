@@ -140,7 +140,7 @@ console.log('③ the off-thread road — the SafeFs workers\' fs slowed the same
 const pool = new SafeFs({ poolSize: 2, name: 'hookhold', workerPath: workerOf(SLOW_MS) });
 const rigN = mkRig(); rigN.activeSessions.set('A', mkSession('A'));
 road = pool; fresh();
-const restoreN = slowMain();   // 主开发 r18331: the main thread's own calls on that root as slow as in ② (that it makes none of them is test-seen-marks §6e's to say)
+const restoreN = slowMain();   // 主开发 r18331: the main thread's own calls on that root as slow as in ② (that it makes none of them is test-seen-marks-late §6e's to say)
 const now = await measure('now', () => rigN.prompt('A'));
 restoreN();
 console.log(`    now: the same prompt answered in ${now.ms} ms; the loop's worst gap ${gapWords(now.j.top)}`);
