@@ -1069,7 +1069,7 @@ patchSessionMeta.waits = (sockName) => {
 };
 // the fields a patch may carry WITHOUT the identity work a meta write does (the usage attribution, the browser binding): a
 // flag the person or the engine sets — it changes neither the conversation, the account nor the browser the record names
-const META_FLAG_KEYS = new Set(['autoResume', 'stoppedBy', 'waitedBack']);
+const META_FLAG_KEYS = new Set(['autoResume', 'stoppedBy', 'waitedBack', 'interactive']);   // (interactive: what is known of a conversation of the third mode, written by its road alone, interactive-road.js)
 function patchMetaOnce(sockName, fp, patch, tries, owner, tok = null) {
   if (tok && tok.dead) return Promise.resolve(false);   // its link timed out: a late answer never writes behind a later patch
   const flagOnly = Object.keys(patch || {}).every((k) => META_FLAG_KEYS.has(k));

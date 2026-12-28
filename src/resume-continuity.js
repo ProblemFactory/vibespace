@@ -286,7 +286,7 @@ function keptRunValues(meta, { id = '', at = 0 } = {}) {
 function keptRunFacts(s) {
   if (s && s._valuesNotKnown && !s._metaUnread) return { valuesNotKnown: s._valuesNotKnown, ...(s._argsLeftOut === true ? { argsLeftOut: true } : {}) };
   const v = runValuesOf(s); if (!v) return {};
-  return { permissionMode: v.permission, effort: v.effort, effortOrigin: v.effortOrigin, savedAtStart: v.saved, ...(v.beforePlan ? { beforePlan: v.beforePlan } : {}), ...(v.savedAtFallback === null ? {} : { savedAtFallback: v.savedAtFallback }), ...(v.byKey === null ? {} : { startedByKey: v.byKey }), ...(v.argsLeft ? { argsLeftOut: true } : {}), ...(v.billingHow === null ? {} : { billingHow: v.billingHow }), ...(v.owes ? { startOwes: v.owes.mark, begunNot: v.owes.begunNot, begunId: v.owes.begunId, ...(v.owes.ticked ? { ticked: v.owes.ticked } : {}) } : {}), ...(v.ticksHere ? { ticksHere: v.ticksHere } : {}) };
+  return { permissionMode: v.permission, effort: v.effort, effortOrigin: v.effortOrigin, savedAtStart: v.saved, ...(v.form ? { form: v.form } : {}), ...(v.beforePlan ? { beforePlan: v.beforePlan } : {}), ...(v.savedAtFallback === null ? {} : { savedAtFallback: v.savedAtFallback }), ...(v.byKey === null ? {} : { startedByKey: v.byKey }), ...(v.argsLeft ? { argsLeftOut: true } : {}), ...(v.billingHow === null ? {} : { billingHow: v.billingHow }), ...(v.owes ? { startOwes: v.owes.mark, begunNot: v.owes.begunNot, begunId: v.owes.begunId, ...(v.owes.ticked ? { ticked: v.owes.ticked } : {}) } : {}), ...(v.ticksHere ? { ticksHere: v.ticksHere } : {}) };
 }
 
 /** Has nobody read which permission mode such a window's run is in? Neither that run's own word (its init, a pick it confirmed) stands on the record nor a start's: the page

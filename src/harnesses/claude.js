@@ -60,7 +60,7 @@ vs_marked_other() {
   case " $OTHERS " in *" $mark "*) ;; *) return 1;; esac
   up=$(vs_up "$1"); gap=
   while [ "\${up:-0}" -gt 1 ] 2>/dev/null && [ "$(vs_mark "$up")" = "$mark" ]; do
-    case "$(vs_argv "$up" 1)" in *"/chat-wrapper.js"|*"/pty-wrapper.js") return 0;; esac
+    case "$(vs_argv "$up" 1)" in *"/chat-wrapper.js"|*"/pty-wrapper.js"|*"/interactive-wrapper.js") return 0;; esac
     if vs_is_cli "$up" claude; then [ -z "$gap" ] || return 1; else gap=1; fi
     up=$(vs_up "$up")
   done

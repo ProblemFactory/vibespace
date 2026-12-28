@@ -187,7 +187,7 @@ async function captureLocal(dir, { dataDir, cids, terminalIds = [] }) {
 
   // process table: the whole session tree (dtach / wrappers / every harness's
   // declared process word / node) — a user's kill erases it and it is THE liveness evidence
-  const procRe = new RegExp(['dtach', 'chat-wrapper', 'pty-wrapper', ...scenes().filter((s) => s.process).map((s) => reWord(s.process)), 'agentd', 'node server\\.js', 'PID'].join('|'));
+  const procRe = new RegExp(['dtach', 'chat-wrapper', 'pty-wrapper', 'interactive-wrapper', ...scenes().filter((s) => s.process).map((s) => reWord(s.process)), 'agentd', 'node server\\.js', 'PID'].join('|'));
   out.processes = (await sh('ps', ['-eo', 'pid,ppid,lstart,etime,rss,stat,args'], 10000))
     .split('\n').filter((l) => procRe.test(l))
     .slice(0, 400).map((l) => l.slice(0, 400));

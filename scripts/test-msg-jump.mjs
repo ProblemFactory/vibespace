@@ -115,7 +115,7 @@ function world({ AR = AR0, DELIVER = D0, GE = GE0, routeDeliver = (d) => d, engi
   const moving = (cid, on = true) => { for (const s of sessions.values()) if (s.claudeSessionId === cid) s._moveHold = on; };   // r13239: a move in flight (the rung's own exclusion)
   let n = 0;
   const send = (to, jump, token) => call('/api/agent/msg/send', { to, text: `a jump ${++n}`, ...(jump === undefined ? {} : { jump }) }, token);
-  return { call, send, busy, stop, moving, posts, auths, parked, deliver, eng, store, frames, spends, releases };
+  return { call, send, busy, stop, moving, posts, auths, parked, deliver, eng, store, frames, spends, releases, sessions };
 }
 /** a red copy of ONE product module, the named line taken out */
 const red = (file, from, to, tag) => M.load(file, editAnchor(SRC(file), from, to, file), tag);
@@ -248,6 +248,14 @@ const leg11 = async (w) => { w.busy(B, true); const r = await w.deliver.deliverT
   const z = 'ffffffff-6666-4000-8000-000000000006';   // runs nowhere: a stopped conversation
   const seen = { idle: v(B, 'kill'), stopped: v(z, 'now'), bad: v(B, 'soon') };
   ok(seen.idle === 'idle' && seen.stopped === 'idle' && seen.bad === 'bad-jump', '(12) the verdict: an idle or STOPPED target is served as a wake (its resume owed), an unknown level refused', seen);
+}
+
+{ // row B-1c52: a conversation of the third mode (Chat (interactive)): its program has an inbox, and a message put into it would start a turn nobody typed there
+  const sent = async (more) => { const w = world(), s = [...w.sessions.values()].find((x) => x.claudeSessionId === B); Object.assign(s, more); w.busy(B, true); const v = w.deliver.jumpVerdict(B, 'gap'), r = await w.deliver.deliverToConversation(B, 'the report', { kind: 'peer', spendReason: 'peer-message' }); return { jump: v.ok ? v.outcome : v.code, why: v.why || '', ok: r.ok, reason: r.reason || '', posts: w.posts.length, auths: w.auths.length }; };
+  const third = await sent({ mode: 'terminal', form: 'interactive' }), plain = await sent({});
+  ok(third.ok === false && /takes no message mid-session/.test(third.reason) && third.posts === 0, '(12b) a message to an interactive conversation is posted into no inbox: it waits, and the sender is told that it runs and takes none', third);
+  ok(third.jump === 'jump-unserved' && /Chat \(interactive\)/.test(third.why) && /nothing was sent/.test(third.why), '(12b) a jump is refused before anything is posted, by words of its own', third);
+  ok(plain.ok === true && plain.posts === 1 && plain.jump === 'into-turn', '(12b) CONTROL: the same conversation without that form gets both', plain);
 }
 
 console.log('§3 THE ENGINE — the one target\'s outcome, from the ladder\'s own answer');

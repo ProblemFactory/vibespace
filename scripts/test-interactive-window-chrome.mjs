@@ -137,7 +137,7 @@ try {
   console.log('⑤ a restart');
   await waitFor(`!!${ROW}.webuiId`); const n = starts().length; await evalJs(`(app.restartConversationInPlace({ webuiId: ${J(sid)} }), window.__sid = null, true)`);
   const anew = await waitFor(`(() => { const v = [...app.sessions.values()].find((x) => x && x.interactive && x.sessionId !== ${J(sid)} && !x.winInfo.exited); if (!v) return false; window.__sid = v.sessionId; return true; })()`, 40000), stands2 = anew && await has('Claude Code v2.1.358'), last = starts().at(-1);
-  ok(stands2 && starts().length === n + 1 && last.argv.includes('--resume') && last.plain === '1', 'ended and started again: it comes back in the same form, by what the hub knows of the run it ended', { anew, starts: starts().map((s) => [s.argv.includes('--resume'), s.plain]), seen: await seen() });
+  ok(stands2 && starts().length === n + 1 && last.argv.includes('--resume') && last.plain === '1', 'ended and started again: it comes back in the same form, which its window names', { anew, starts: starts().map((s) => [s.argv.includes('--resume'), s.plain]), seen: await seen() });
 
   console.log('⑥ 390 px, a phone, in Chinese');
   const sid2 = await evalJs('window.__sid'); await sleep(3500); await evalJs(`localStorage.setItem('vibespace.lang', 'zh'); localStorage.removeItem('vibespace.terminalFace'); true`);

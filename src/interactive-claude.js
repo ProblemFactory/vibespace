@@ -32,7 +32,7 @@ const CALLS = Object.freeze({
 });
 const VOCABULARY = Object.freeze({
   FORM, PAGE, WORD, readWord, FIRST: 'SessionStart', ANEW: ['startup', 'resume', 'clear', 'fork'], ASKS: 'PermissionRequest', TOOL: 'tool_name', INPUT: 'tool_input', AGENT: 'agent_id', HELPER_ENDS: 'SubagentStop',
-  LISTED: 'allowedHttpHookUrls',   // its own words where a list of the person's stops a call of ours by http
+  LISTED: (words) => /^[A-Z][A-Za-z]+ hook failed: HTTP hook blocked: .*\ballowedHttpHookUrls\b/.test(words.split(' · ')[0]),   // its own sentence where a list of the person's stops a call of ours by http: it stands before what it asks about, and a command that names the setting begins otherwise («approve Bash: …»)
 });
 
 // ── our part of a start ──

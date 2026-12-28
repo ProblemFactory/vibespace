@@ -5,7 +5,7 @@
 // pressed in · do our calls reach us, and if not why, as far as known · what it waits for, in its own words · which asks are open.
 // No letter of a screen comes in here. What the program calls things is the table `V` of its own module (src/interactive-claude.js).
 // NOTHING IS CONCLUDED FROM SILENCE BEFORE ITS TIME: `due` says when to look again. A call that comes late is believed all the same.
-const PAGE_MS = 2000, FORM_MS = 2000, CALLS_MS = 10000, TURN_MS = 60000, OPEN_MAX = 100;   // (a command of its own, a compaction, works for long and calls nobody)
+const PAGE_MS = 2000, FORM_MS = 2000, CALLS_MS = 10000, TURN_MS = 60000, OPEN_MAX = 100, TEXT_MAX = 2000, ASK_MAX = 8000, PARTS_MAX = 40, DEPTH_MAX = 5;   // (a command of its own, a compaction, works for long and calls nobody)
 const plain = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
 
 /** `form` = the letters of the start line came · `said` = the program's last word of itself, since `saidAt` · `ranAt` = since when it surely runs ·
@@ -15,13 +15,21 @@ const plain = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
 const fresh = (now) => ({ since: now, formAt: null, said: null, saidAt: null, words: '', kind: '', ranAt: null, pageAt: null, first: false, http: false, listed: false, turnAt: null, waitAt: null, open: [], stood: null, ended: false });
 const runs = (f, now) => { if (f.ranAt === null) f.ranAt = now; };
 const drop = (f, which) => { f.open = f.open.filter((o) => !which(o)); };
+/** the input of an ask as a card shows it: no text longer than TEXT_MAX letters, all of them ASK_MAX, lists and fields up to PARTS_MAX. It goes to every page and into the session's record; the whole
+ *  stands in the wrapper's journal, which its person alone may read. `room.cut` = something was left out */
+function asShown(v, room, deep = 0) {
+  if (typeof v === 'string') { const n = Math.min(TEXT_MAX, room.left); if (v.length <= n) { room.left -= v.length; return v; } room.left -= n; room.cut = true; return v.slice(0, n).replace(/[\uD800-\uDBFF]$/, '') + '…'; }
+  if (!v || typeof v !== 'object') return v;
+  const all = Array.isArray(v) ? v : Object.entries(v).filter(([k]) => k.length <= 200), of = Array.isArray(v) ? v.length : Object.keys(v).length, some = deep < DEPTH_MAX ? all.slice(0, PARTS_MAX) : []; if (some.length < of) room.cut = true;
+  return Array.isArray(v) ? some.map((x) => asShown(x, room, deep + 1)) : Object.fromEntries(some.map(([k, x]) => [k, asShown(x, room, deep + 1)]));
+}
 /** they are asked one behind the other, the oldest first */
 const stands = (f) => { f.stood = f.open.length ? f.open[0].id : null; };
 
 /** one word the program says of itself. One with an id speaks of a helper or a command in the background, never of the conversation */
 function word(f, w, V, now) {
   if (!w || w.id) return; const before = f.said;
-  if (V.LISTED && w.words.includes(V.LISTED)) { f.listed = true; f.http = false; }   // (it takes up a change of its settings while it runs)
+  if (V.LISTED(w.words)) { f.listed = true; f.http = false; }   // (it takes up a change of its settings while it runs)
   if (w.state === 'clear') { if (before === 'blocked') drop(f, (o) => o.id === f.stood); f.stood = null; f.said = null; f.saidAt = now; f.words = f.kind = ''; f.waitAt = null; return; }
   if (before === 'blocked' && (w.state !== 'blocked' || w.words !== f.words)) { drop(f, (o) => o.id === f.stood); f.stood = null; }   // what stood is answered
   if (w.state !== before || w.words !== f.words) f.saidAt = now;
@@ -35,7 +43,7 @@ function call(f, o, V, now) {
   const b = plain(o.body) ? o.body : {}; runs(f, now);
   if (o.name === V.FIRST) { f.first = true; if (V.ANEW.includes(b.source)) { f.open = []; f.stood = null; } return; }
   f.http = true; f.listed = false; f.turnAt = null;
-  if (o.name === V.ASKS) { f.open = [...f.open, { id: o.id, tool: String(b[V.TOOL] || ''), input: plain(b[V.INPUT]) ? b[V.INPUT] : {}, agentId: b[V.AGENT] ? String(b[V.AGENT]) : null, at: o.at }].slice(-OPEN_MAX); if (f.said === 'blocked' && f.stood === null) stands(f); }
+  if (o.name === V.ASKS) { const room = { left: ASK_MAX, cut: false }, input = plain(b[V.INPUT]) ? asShown(b[V.INPUT], room) : {}; f.open = [...f.open, { id: o.id, tool: String(b[V.TOOL] || ''), input, agentId: b[V.AGENT] ? String(b[V.AGENT]) : null, at: o.at, ...(room.cut ? { cut: true } : {}) }].slice(-OPEN_MAX); if (f.said === 'blocked' && f.stood === null) stands(f); }
   else if (o.name === V.HELPER_ENDS && b[V.AGENT]) drop(f, (x) => x.agentId === String(b[V.AGENT]));
 }
 /** one kept line of the wrapper → the same facts, moved on */

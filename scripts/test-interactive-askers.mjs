@@ -32,6 +32,8 @@ ok(all.every((r) => Object.keys(r).length && Object.keys(r).every((k) => KINDS.i
 console.log('② where this form gets something else than a terminal');
 const OWN = { 'src/server/session-stdout.js': 'its terminal is guarded and carries its wrapper’s lines', 'src/server/interactive-door.js': 'keys by a frame of their own', 'src/server/boot-restore.js': 'it comes back with its form', 'src/server/window-standing.js': 'no inbox for others', 'src/agent-routes.js': 'no reminder at a turn’s end', 'src/server/conversation-deliver.js': 'messages wait for the next prompt', 'src/team-plan.js': 'it leads no team', 'src/local-index.js': 'no buffer to read', 'data/bin/vibespace': 'no attach from a shell' };
 for (const [f, what] of Object.entries(OWN)) { const t = fs.readFileSync(path.join(REPO, f), 'utf8'); ok(/form === 'interactive'|isInteractive\(|\bs\.form\b/.test(t), `${f}: ${what}`); }
+{ const lists = ['src/harnesses/claude.js', 'src/incident.js'].map((f) => [f, fs.readFileSync(path.join(REPO, f), 'utf8').split('\n').filter((l) => l.includes('chat-wrapper') && l.includes('pty-wrapper') && !/^\s*(?:\/\/|\*)/.test(l))]);
+  ok(lists.every(([, l]) => l.length === 1 && l[0].includes('interactive-wrapper')), 'where the wrappers of a window are named as a closed list, its own is one of them', lists); }
 console.log('RED');
 { const f = Object.keys(found)[0], more = judge({ ...found, [f]: askers(fs.readFileSync(path.join(REPO, f), 'utf8') + "\nconst made = planted.mode === 'chat';\n") }, table), less = judge(found, { ...table, 'src/made.js': { "s.mode === 'chat'": { verb: 1 } } }); ok(more.unsaid.length === 1 && less.gone.length === 1, 'RED: a place that says nothing, and a row nobody stands for, are named', [more, less]); }
 report();

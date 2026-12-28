@@ -121,6 +121,12 @@ realStatus.setByAgent('codex:x1', { state: 'working' });
   const r2 = await stop(C);
   ok('…and the cooldown then holds (the old rule, unchanged)', r2.block === false && r2.why === 'cooldown', r2);
 }
+{ // row B-1c52: what this answer starts is a turn nobody typed, and for a conversation of the third mode (Chat (interactive)) that road is closed until its person decides
+  const T = { agentToken: 'vsst_t1', backend: 'claude', cwd: work, name: 'third', mode: 'terminal' }; sessions.set('t1', T); realStatus.setByAgent('claude:t1', { state: 'working' });
+  const due = async (form) => { fresh(T); if (form) T.form = form; else delete T.form; const now = Date.now(); T._userInputAt = now - 20 * MIN; T._bookkeptAt = now - 30 * MIN; statusAge.set('claude:t1', now - 30 * MIN); const a0 = asked, c0 = charged, r = await stop(T); return [r.block, r.why || '', asked - a0, charged - c0]; };
+  const third = await due('interactive'), plain = await due('');
+  ok('an interactive conversation is never reminded, and nobody asks for money', third.join() === 'false,interactive,0,0', third); ok('…CONTROL: the same terminal without that form is, at the same hour', plain[0] === true && plain[2] === 1 && plain[3] === 1, plain); sessions.delete('t1');
+}
 {
   fresh(C); const now = Date.now();
   C._machineInputAt = now - 40 * MIN; C._bookkeptAt = now - 39 * MIN; statusAge.set('claude:c1', now - 39 * MIN);

@@ -51,7 +51,7 @@ const OLD_KEYS = i18nKey('“{name}” takes no keys from this window: nothing w
 function refuseOldKeys(ws, session, sessionId) {
   const said = (ws._oldKeys ||= new WeakMap()), at = performance.now(), name = String(session.name || sessionId).slice(0, 80); try { ws.send(JSON.stringify({ type: 'interactive-keys-result', sessionId, reqId: null, ok: false, code: 'old-keys' })); } catch { }
   if (at - said.get(session) < OLD_KEYS_MS) return; said.set(session, at);
-  try { ws.send(JSON.stringify({ type: 'server-notice', key: `interactive-old-keys:${sessionId}`, text: OLD_KEYS.replace('{name}', name), level: 2, i18n: { key: OLD_KEYS, params: { name } } })); } catch { }
+  try { ws.send(JSON.stringify({ type: 'server-notice', key: `interactive-old-keys:${sessionId}`, text: OLD_KEYS.replace('{name}', () => name), level: 2, i18n: { key: OLD_KEYS, params: { name } } })); } catch { }
 }
 /** a closed socket looks at nothing any more */
 function socketClosed(ws) { for (const half of (ws._screens || new Map()).keys()) half.leave(ws); ws._screens = null; }
