@@ -70,7 +70,8 @@ class MessageWindow {
     // A LOAD's OWN TABLE (主开发 r18268), or null: which card was made of the record that begins at which byte { at, byte, cards, end }; and the lowest position whose card a page was handed (_noteByte, _handedOut)
     this._load = null;
     this._handedFrom = Infinity;
-    // …AND ONE ROW OF EACH (src/history-rows.js; written by src/server/history-floor.js cutHead, by position: as many as `_headCut`), or null while none has left. Asked by a rewind alone, which goes over them as over the list
+    // …AND ONE ROW OF EACH (src/history-rows.js; written by src/server/history-floor.js cutHead, by position: as many as `_headCut`), or null while none has left. In front of them, where the list begins inside its file, those of the
+    // cards above that begin (its `base`: src/server/short-load.js). A rewind goes over them as over the list; a page's card finds its own by its name or its record (src/server/card-lines.js)
     this._leftRows = null;
   }
   /** a list index → its position in the epoch (E8 cut (i)) */

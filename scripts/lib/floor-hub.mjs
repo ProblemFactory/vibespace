@@ -128,11 +128,11 @@ export const lineAll = async (w) => { for (let i = 0; i < 4; i++) { const r = aw
 export const sessionOf = (w, by, more = {}) => ({ backend: 'claude', claudeSessionId: w.conv, backendSessionId: w.conv, cwd: CWD, clients: new Map(), _normalizer: by.createMessageManager('claude', w.sid, { threadId: w.conv }), ...more });
 export const listening = (w) => { w.ops = []; w.mm = () => w.session._normalizer; w.list = () => w.mm().messages; w.mm().onOp((op) => w.ops.push(op)); return w; };
 /** LOADED: from line `from` on (0 = the whole file). */
-export const loaded = async (recs, { from = 0, stores = () => { }, session = {}, live = true, lines = true, records = (r) => r, by = N } = {}) => {
+export const loaded = async (recs, { from = 0, stores = () => { }, session = {}, live = true, lines = true, records = (r) => r, stamp = {}, by = N } = {}) => {
   const w = file(recs); w.from = from; w.session = sessionOf(w, by, session);
   stores(w.session);
   const all = records(recs.slice(from).map((r) => JSON.parse(J(r))));
-  await by.rebuildHistory(w.session, w.sid, SS.SessionMessages.prototype.raw.call({ _whole() { }, _residentStart: { ino: w.st.ino, dev: w.st.dev, byte: bytesTo(recs, from), skipped: 0, runCut: null, held: false }, _all: all }), { fromStart: from === 0 });
+  await by.rebuildHistory(w.session, w.sid, SS.SessionMessages.prototype.raw.call({ _whole() { }, _residentStart: { ino: w.st.ino, dev: w.st.dev, byte: bytesTo(recs, from), skipped: 0, runCut: null, held: false, ...stamp }, _all: all }), { fromStart: from === 0 });
   if (live) LIVE.set(w.sid, w.session);
   listening(w);
   if (lines) await lineAll(w);

@@ -65,6 +65,7 @@ const ROWS = {
 
   'src/channels/gmail.js': { in: 'server.js', why: CHANNEL }, 'src/channels/lark.js': { in: 'server.js', why: CHANNEL }, 'src/channels/slack.js': { in: 'server.js', why: CHANNEL },
   'src/transcript-search.js': { in: 'src/transcript-worker.js', why: 'the Codex rows load it by a path they build, in the transcript thread: it reads what it is handed' },
+  'src/walk-made.js': { in: 'src/transcript-worker.js', why: 'the Codex rows load it by a path they build, in the transcript thread: it asks the harnesses\' rows what a record made' },
 };
 
 // ── THE READER (PURE over { file: text }) ──

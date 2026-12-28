@@ -489,17 +489,20 @@ try {
     const one = await alone(Page);
     ok(J(one) === '[true,["asks"]]', 'where the window holds no message to the agent, one long turn alone, it names the last card it has shown, and the press is taken', one);
     // what a cut above the list leaves standing, and whose lines it speaks of: by hand, over the pages of one window
-    const byHand = async (Of) => {
+    const byHand = async (Of, base = 0) => {   // `base`: how many rows stand in front of those that left (src/history-rows.js): a page is told places less that many
       const y = await ready({ of: chat(200, { 31: (t) => ({ ...typed(t, 'This session is being continued from a previous conversation that ran out of context.'), isCompactSummary: true }) }) }), q = await opened(Of, y, { newest: 130 }); y.floor(60); await toTop(q);
       const el = (line) => of(q).find((x) => Number(x.dataset.line) === line || q.v._recordOf(x)?.srcLine === line), names = {}; for (const line of [29, 30, 31, 32, 34, 35, 36, 37, 59, 60]) names[line] = el(line);   // a summary's element keeps a stub of its record: its line stands on it
       delete names[32].dataset.line; for (const m of [names[34]._rawMsg, names[34]._gapRecord]) if (m) m.noticeKind = 'rewound'; for (const line of [35, 36]) names[line]._lineFile = 'another:file:1';
       for (const line of [30, 31, 32, 35]) for (const m of [names[line]._rawMsg, names[line]._gapRecord]) if (m) delete m.rowAt;   // the hub said no row of these: the line speaks
       const rows = y.mm()._leftRows, at = Array.from(rows.lines.subarray(0, rows.n)).indexOf(30);
-      q.v._applyRewound({ ids: [], above: { at, line: 30, to: rows.n, toLine: 60 }, kind: 'rollback' });
+      for (const m of new Set(of(q).flatMap((x) => [x._rawMsg, x._gapRecord]))) if (m && Number.isInteger(m.rowAt)) m.rowAt -= base;
+      q.v._applyRewound({ ids: [], above: { at: at - base, line: 30, to: rows.n - base, toLine: 60 }, kind: 'rollback' });
       return Object.entries(names).filter(([, x]) => x.classList.contains('chat-msg-rewound')).map(([line]) => Number(line));
     };
     const hand = await byHand(Page);
     ok(J(hand) === '[30,32,36,37,59]', 'a compaction\'s summary (31), an earlier rewind\'s notice (34) and a card of another file that the hub has no row of (35) stay as they are; one of another file whose row it said (36) goes by its place; one that knows no line (32) goes with the one before it; the list\'s own first card (60) is not said by it', hand);
+    const below = await byHand(Page, 1000);
+    ok(J(below) === '[30,32,36]', 'the same where the places are below nought, of cards that stood above the list from the first (src/server/short-load.js): and none of the window\'s own (from 37 on) goes with them', below);
 
     const REDS = {
       'the hub\'s row not asked': [await viewWithout('rows-unasked', [['return msg.inList === true || msg.inRows === true; }', 'return msg.inList === true; }']]), async (Of) => { const y = await ready(), q = await pressing(Of, y, { newest: 130 }); y.floor(60); await toTop(q); return q.v._rewindHeld(q.v._recordOf(of(q).find((x) => q.v._recordOf(x)?.srcLine === 30))); }, false],

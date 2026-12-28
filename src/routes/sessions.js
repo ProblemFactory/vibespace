@@ -242,7 +242,7 @@ function setup(ctx) {
     if (fileQ && gap.file && fileQ !== gap.file) { paged('moved'); return res.json({ refused: 'file-moved', file: gap.file, tailStartLine: gap.tailStartLine, totalLines: gap.totalLines }); }
     // E4 line 6 (主开发 r9600): A PERSON's FIRST TURN TOWARD OLDER HISTORY (the page's `walk=1`, once a load: the view within two viewports
     // of its first card) walks the conversation's pass — a walk in flight is joined, never a second (law b); no history answers it
-    if (req.query.walk) { const w = await createTranscriptService.firstTurnWalk({ fp, backend: ref.backend, prefix: seam.prefix, threadId: resolvedSessionId }); return res.json({ walk: !!w.walk, joined: !!w.joined }); }
+    if (req.query.walk) { const w = await require('../server/short-load.js').walkFor(whose().session, { prefix: seam.prefix, conv: resolvedSessionId }, (rows) => createTranscriptService.firstTurnWalk({ fp, backend: ref.backend, prefix: seam.prefix, threadId: resolvedSessionId, rows })); return res.json({ walk: !!w.walk, joined: !!w.joined }); }
 
     if (req.query.fullturnmap) {
       let turns;

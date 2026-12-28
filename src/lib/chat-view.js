@@ -2,7 +2,7 @@ import { isScopedRefusal, whenRead } from './ws.js';   // 主开发 r11325 G2: t
 import { workflowNameFromAck, shortWorkflowName } from '../workflow-name.js';
 import { quietOpenVerdict, teachVerdict, TAUGHT_KEY } from './artifact-auto-open.js'; // lane artifacts-auto-open-quiet: the doc's automatic open is quiet
 import { agentUpdateDoor, agentUpdateAction, isAgentOld } from './agent-update-door.js';   // B-bd27: «Update its agent…» on the row that says a machine's agent is too old
-import { copyText, escHtml, showToast, showConfirmDialog, collectDroppedFiles, showImageOverlay, askInit, fetchJson, showContextMenu, onOutsidePress, hostsHeldWords, pagesListHeldWords, uiScale, toLayoutPx } from './utils.js';
+import { copyText, escHtml, showToast, showConfirmDialog, collectDroppedFiles, showImageOverlay, askInit, fetchJson, showContextMenu, onOutsidePress, hostsHeldWords, pagesListHeldWords, uiScale, toLayoutPx, lastPersonAct } from './utils.js';
 import { installChatSeek } from './chat-view-seek.js';
 import { installChatPicture } from './chat-picture.js';   // 主开发 r16897 (2a prime): the old cards stay while the reader's page is on its way
 import { installChatFloor } from './chat-floor.js';   // E8 cut (ii): the hub's list may begin later than the conversation
@@ -82,6 +82,7 @@ import { askUntilFound } from './usage-ledger-note.js'; // B-54e3: a message the
 import { badgeTail } from './account-tails.js'; // B-ba7d: the badge carries no key tail — the person's read does (by account id)
 import { lateFocus, openClock, PAGE_START, asksByItself, itselfWord, owe } from './late-focus.js'; // B-c87d: the rewind answer's focus goes through THE door (the keyboard stays where the person last put it)
 const REWIND_FILES_ASK_MS = 20000;     // B-437e U3: the files dry run's bound (the door's own: its dry run 15 s + the file times 5 s)
+const REWIND_ROW_WAIT_MS = 12000;      // …and in front of it, for a message whose row is on its way, the hub's wait for that row (src/server/short-load.js WAIT_MS)
 const LOOK_TURN_ASKS = 3;   // 主开发 r14036 (round 323's word): a look card's record is asked again at three turn ends at most — a long cell's line lands within a turn or two
 const REWIND_FILES_PRESS_MS = 150000;  // the files press's (the keep 60 s, the dry run again, the press 60 s)
 
@@ -1640,7 +1641,7 @@ class ChatView {
         this._statusBar?.notePagePublished?.(msg.page);
         showToast(t('Page published: {name}', { name: msg.page?.name || '' }));
       } else if (msg.type === 'artifacts-changed' && msg.sessionId === sessionId) {
-        this._refreshArtifacts(); // lane pages-chip-groups: a page shown here was born / re-resolved (published, gone) — the chips re-read the ONE feed
+        this._refreshArtifacts({ grew: msg.above === true }); // lane pages-chip-groups: a page shown here was born / re-resolved (published, gone) — the chips re-read the ONE feed
       } else if (msg.type === 'designs-updated') {
         // the hub's registry changed (a design registered / opened / retitled — lane design-window): a live window
         // re-reads its own list (coalesced: one broadcast per write, many windows)
@@ -1815,6 +1816,7 @@ class ChatView {
       if (this._chatInput) this._chatInput.setDisconnected(!connected);
       if (!connected) {
         this._hideTyping();
+        this._rowWait?.leave(true);
         this._connNotice.down();
       } else if (this._hasConnected) {
         this._connNotice.up();
@@ -2672,13 +2674,14 @@ class ChatView {
    *  null draws today's confirm — the conversation step is never held by the files ask past its bound */
   _askRewindFiles(msg) {
     let done = false;
+    const wait = msg.inRows === true && !Number.isInteger(msg.rowAt) ? REWIND_ROW_WAIT_MS : 0;
     const asked = new Promise((resolve) => {
       const end = (v) => { if (!done) { done = true; resolve(v); } };
       const reqId = 'rwf-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
       try {
         this.ws.request({ type: 'rewind-files', sessionId: this.sessionId, msgId: msg.id, reqId, dryRun: true },
           (m) => { if (!m || m.type !== 'rewind-files-result' || m.sessionId !== this.sessionId || m.reqId !== reqId) return false; end(m.ok ? m : null); return true; },
-          { isAlive: () => !this._disposed, timeoutMs: REWIND_FILES_ASK_MS, onTimeout: () => end(null) });
+          { isAlive: () => !this._disposed, timeoutMs: REWIND_FILES_ASK_MS + wait, onTimeout: () => end(null) });
       } catch { end(null); }
     });
     Object.defineProperty(asked, 'settled', { get: () => done });   // answered (or given up) already: no «checking» line
@@ -2880,6 +2883,7 @@ class ChatView {
     if (this._readOnly) { this._sayRewindRefusal('stopped', 'resume'); return; }   // resumable: «Resume … first»
     if (!rewindPointOf(row, msg)) { showToast(t('This message cannot be rewound to.'), { type: 'error' }); return; }
     if (this._rewindOff) { this._sayRewindRefusal(this._rewindOff, 'cannot'); return; }   // the harness can, this one conversation cannot
+    if (this._rowWait && this._rowWait.id !== msg.id) this._rowWait.leave();   // the press on another message whose row was on its way is over: this one counts, and no question comes about that one
     if (this._rewindInFlight) { this._sayRewindRefusal('pending', 'busy'); return; }  // one at a time (the server says it too)
     if (this._chatInput?.isStreaming) { showToast(t('Stop the current answer first, then rewind.'), { type: 'error' }); return; } // the composer holds the live turn fact
     const plan = rewindPlanOf(row, this._planOver(msg), msg.id, { live: true });   // the page's own
@@ -2895,20 +2899,55 @@ class ChatView {
     this._rewindInFlight = true;
     const dryId = 'rwd-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     const free = () => { this._rewindInFlight = false; };
+    const due = msg.inRows === true && !Number.isInteger(msg.rowAt);   // its row was on its way to the hub when the page drew it (_awaitRow)
     const files = this._fileCheckpoints === true ? this._askRewindFiles(msg) : null;   // B-437e U3: the files dry run beside it — ONLY where the conversation's files fact is on
+    const came = due ? this._awaitRow(msg.id, () => { this._rewindCancel?.(); free(); }) : () => true;
     this._rewindCancel = this.ws.request(
       { type: 'rewind', sessionId: this.sessionId, msgId: msg.id, reqId: dryId, ...this._shownNow(row), dryRun: true },
       (m) => {
         if (!m || m.type !== 'rewind-result' || m.sessionId !== this.sessionId || m.reqId !== dryId) return false;
-        if (!m.ok) { free(); this._sayRewindRefusal(m.reason, m.cls); return true; }
+        if (!came()) { free(); showToast(t('You went on with something else, so you are not asked about the rewind any more. Nothing was taken back.')); return true; }
+        if (!m.ok) {
+          free();
+          if (due && m.noRows === true) { this._noRows(); showToast(t('This message is too far back in the conversation to be rewound to.'), { type: 'error' }); } else this._sayRewindRefusal(m.reason, m.cls);
+          return true;
+        }
         if (!files) { this._confirmRewind(msg, plan, m); return true; }   // still one in flight while the confirm is open (one dialog)
         const note = files.settled ? null : showToast(t('Checking the files…'), { pinned: true });   // r2245 (4): a person's press is attended while the files dry run is out (≤ 20 s)
         this._filesCheckNote = note;   // the view's end takes it away too (_endKeptView)
         files.then((f) => { if (note && typeof note.remove === 'function') note.remove(); if (this._filesCheckNote === note) this._filesCheckNote = null; if (this._disposed) { free(); return; } this._confirmRewind(msg, plan, m, f); });   // a window closed meanwhile draws no dialog
         return true;
       },
-      { isAlive: () => !this._disposed, timeoutMs: 15000, onTimeout: () => { this._rewindCancel?.(); if (this._disposed) return; free(); showToast(t('No answer to the rewind yet — the conversation is as you see it.'), { type: 'error' }); } },
+      { isAlive: () => !this._disposed, timeoutMs: 15000, onTimeout: () => { this._rewindCancel?.(); came(); if (this._disposed) return; free(); showToast(t('No answer to the rewind yet — the conversation is as you see it.'), { type: 'error' }); } },
     );
+  }
+  /** A PRESS ON A MESSAGE THE HUB HAS NOT READ YET (主开发 r18380): right behind the open of a long conversation, what stands above the part it began with is on its way to the hub, which holds the answer back till then (src/server/short-load.js
+   *  `awaited`). That is said, once it takes longer than a blink, and the question then comes by itself. → `came()`, asked at the answer: false = the person went on meanwhile (behind that note they pressed or typed somewhere else), and is not asked any more, which is said. Not gone on: a press on the note itself, or in this
+   *  conversation's own messages (the button once more, a finger that scrolls them, whatever it came down on), but a click on what opens or answers something there, and what is written there. While it waits, `_rowWait` = the message it is about, and `leave()`: it is over with no question
+   *  («Rewind to here» on another message; `lost`: the connection went, and its answer with it, which is said) */
+  _awaitRow(id, drop) {
+    const pressed = openClock(), list = this._messageList, writes = (el) => !!el.closest?.('input, textarea, select');
+    let note = null, opened = false;
+    const click = (e) => { const el = e.target; if (el?.closest?.('a, button, summary, [role="button"], .chat-link') && !el.closest('.chat-rewind-btn')) opened = true; };
+    list?.addEventListener?.('click', click, true);
+    const said = setTimeout(() => { if (!this._disposed) note = this._filesCheckNote = showToast(t('This part of the conversation is still being read. The question comes by itself in a moment.'), { pinned: true }); }, 400);
+    const over = () => { clearTimeout(said); list?.removeEventListener?.('click', click, true); note?.remove?.(); if (note && this._filesCheckNote === note) this._filesCheckNote = null; if (this._rowWait === wait) this._rowWait = null; };
+    const wait = this._rowWait = { id, leave: (lost = false) => { over(); drop(); if (lost) showToast(t('No answer to the rewind yet — the conversation is as you see it.'), { type: 'error' }); } };
+    return () => {
+      over();
+      if (!note) return true;
+      const act = lastPersonAct();
+      return !opened && (!(act?.at > pressed) || !!act.target && (!!note.contains?.(act.target) || !!list?.contains?.(act.target) && !writes(act.target)));
+    };
+  }
+
+  /** THE ROWS THESE BUTTONS WAITED FOR DO NOT COME (the hub's word, src/server/short-load.js rowless): «Rewind to here» goes from each message that was drawn on their account */
+  _noRows() {
+    for (const el of this._messageList?.querySelectorAll?.('.chat-gap-msg') || []) {
+      const rec = this._recordOf(el); if (rec?.inRows !== true || Number.isInteger(rec.rowAt)) continue;
+      for (const m of [el._rawMsg, el._gapRecord]) if (m) m.inRows = false;
+      el.querySelector(':scope > .chat-rewind-btn')?.remove();
+    }
   }
 
   /** THE RECORD OF A DRAWN CARD, whichever road drew it: the window's by its id, one drawn by its file line (`.chat-gap-msg`, in none of the window's
@@ -2919,7 +2958,7 @@ class ChatView {
     return (id && this._messages.find((m) => String(m.id) === id)) || null;
   }
   /** 主开发 r16782: NO DOOR OFFERS WHAT THE PRESS REFUSES. A message can be rewound to where the hub knows it: every card of this window, and one drawn by its file line that the hub itself said it
-   *  holds (`inList`: src/server/card-lines.js asHeld), or has a row of (`inRows`: its list let go of it, src/history-rows.js) */
+   *  holds (`inList`: src/server/card-lines.js asHeld), or has a row of (`inRows`: its list let go of it, or it stands above that list and its row is here or on its way, src/history-rows.js) */
   _hubKnows(msg) { return msg.inList === true || msg.inRows === true; }
   _rewindHeld(msg) { return this._hubKnows(msg) || this._messages.some((m) => m.id === msg.id); }
   /** …and what the page's own look before the press is read over: the window's cards, or that one card alone. What else goes, how many turns, and
@@ -6856,14 +6895,16 @@ class ChatView {
   /** The Artifacts chip: the server's list for the WHOLE conversation (debounced; a burst of edits = one read).
    *  B-360d: `open` = the view's own open (its build, its attach): a hidden view OWES that read (_chipRead). A live
    *  re-read (a born or re-resolved artifact) is asked hidden or not: an open Artifacts window of this conversation
-   *  follows it (publishArtifacts). One live call inside the debounce window makes the read a live one. */
-  _refreshArtifacts({ open = false } = {}) {
+   *  follows it (publishArtifacts). One live call inside the debounce window makes the read a live one. `grew`: what stands above the list joined
+   *  it (主开发 r18380 c), and that answer says so (`v.grew`): an open list keeps the row under the pointer where it is (artifact-card.js holdUnderPointer) */
+  _refreshArtifacts({ open = false, grew = false } = {}) {
     if (this._readOnly || !this.sessionId) return;
+    if (grew) this._artifactsGrew = true;
     clearTimeout(this._artifactsTimer);
     if (!open) this._artifactsLive = true;
     this._artifactsTimer = setTimeout(() => {
-      const live = !!this._artifactsLive; this._artifactsLive = false;
-      const ask = () => fetch(`/api/artifacts?sessionId=${encodeURIComponent(this.sessionId)}`).then((r) => r.json()).then((v) => { this._statusBar?.setArtifacts(v); publishArtifacts(this.sessionId, v); }).catch(() => { }); // lane artifacts-list-scale: an open Artifacts window of this conversation follows
+      const live = !!this._artifactsLive, older = !!this._artifactsGrew; this._artifactsLive = this._artifactsGrew = false;
+      const ask = () => fetch(`/api/artifacts?sessionId=${encodeURIComponent(this.sessionId)}`).then((r) => r.json()).then((v) => { if (older && v) v.grew = true; this._statusBar?.setArtifacts(v); publishArtifacts(this.sessionId, v); }).catch(() => { }); // lane artifacts-list-scale: an open Artifacts window of this conversation follows
       if (live) { this._chipsOwed?.delete('artifacts'); ask(); } else this._chipRead('artifacts', ask);
     }, 250);
   }

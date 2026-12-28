@@ -476,7 +476,7 @@ try {
     standIn = (op, payload, opts) => (['boundedParsedPage', 'jsonlTail', 'boundedParsed'].includes(op) ? until(() => both._thin === true, 3000).then((x) => { thinMeanwhile = thinMeanwhile || x; standIn = null; return realCall(op, payload, opts); }) : undefined);
     let recs2, quick; try { [recs2, quick] = await Promise.all([both.rawAsync(), both.rawAsync({ statusOnly: true })]); } finally { standIn = null; }
     ok(thinMeanwhile && !J(quick).includes(PAD.slice(0, 40)) && J(recs2).includes(PAD.slice(0, 40)) && both._thin === false, 'one reader asked for its records and for its status at once: the status from the facts, the records from the file');
-    const LEAKS = MC.load('src/session-store.js', anchored(SSRC, '  _letFactsGo() { if (!this._thin) return;', '  _letFactsGo() { return;', 'whole records from the facts'), 'facts-leak');
+    const LEAKS = MC.load('src/session-store.js', anchored(SSRC, '  _letFactsGo(all = false) { if (!this._thin && !all) return;', '  _letFactsGo() { return;', 'whole records from the facts'), 'facts-leak');
     LEAKS.setFactsStanding(() => ENF.loadedOf(A.sessions)); await LEAKS.warmSessionJsonlAsync(a, CWD); await LEAKS.letTailGo(a);
     const smx = new LEAKS.SessionMessages(A.sessions.get(a), a, { buffersDir: BUF, permissionModes: [] }); await smx.rawAsync({ statusOnly: true });
     ok(!J(smx.raw()).includes(PAD.slice(0, 40)), 'RED (a reader that keeps what it answered a status from): its records are the thin ones');

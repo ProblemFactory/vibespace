@@ -741,6 +741,7 @@ const I_RECV = {
   'src/server/vault-engine.js|it': ['migration', 'a key file the vault seals (its constant name)'], 'src/server/vault-engine.js|k': ['migration', 'a STORE_KEYS row (a key file\'s constant name)'],
   'src/vault-run.js|x': ['run reference', 'lane vault-run-model: a reference scanRefs found in a run\'s command — `x.name` is the `--file NAME` the agent typed (an env variable\'s name), never a record\'s words'],
   'src/migration-runner.js|m': ['migration', 'a migration\'s own note'],
+  'src/normalizers.js|c': ['group-message', 'a group message\'s card on its way into the conversation (feedGroupCard → feedPeerCardNow): its sender\'s name; the ring copy is re-worded by the groups door\'s onCleared, as src/server/groups-engine.js says'],
   'src/normalizers.js|e': ['chat card', 'a rebuild queue entry — its `card` is a chat card the transcript already holds (peer / browser / group / proposal), never a For-you item\'s card (design 009 named that field `card` too)'],
   // lane stream-mic-road: a machine's AUDIO DEVICE names (the microphone road) — a device's own label, never a record's words
   'src/desktop-mic.js|st.mic': ['audio device', 'the virtual microphone\'s name the machine reports («CABLE Output», «VibeSpace Microphone»)'],
@@ -1034,6 +1035,7 @@ const I_SITES = {
   'src/server/conversation-deliver.js|peer|one.fromName': ['transcript', 'the parked delivery\'s landing card: the entry\'s name as it stands after any clear (the park is rewritten by the door)'],
   'src/server/conversation-deliver.js|peer|one.cardText': ['transcript', 'the parked delivery\'s landing card: the entry\'s card text as it stands (dropped by a clear)'],
   'src/server/conversation-deliver.js|peer|one.text': ['transcript', 'the parked delivery\'s landing card: the entry\'s words as they stand after any clear (a mid-flight clear = the sentence; the frame the CLI holds is `recorded`)'],
+  'src/normalizers.js|peer|c.fromName': ['transcript', 'the same card one step on: its sender\'s name as feedGroupCard kept it, on the card drawn for what the agent received'],
   'src/server/groups-engine.js|peer|rep.text': ['transcript', 'a wake report delivered to a member (a refused one rides the next report; a handed-back one is the stash the door rewrites)'],
   'src/server/groups-engine.js|peer|wc.text': ['transcript', 'a group message delivered to a member (the wake card\'s words — B-9fd6)'],
   'src/server/session-brain.js|status|fact.branch': ['own', 'the vcs entry\'s own write (the door drops its branch)'],

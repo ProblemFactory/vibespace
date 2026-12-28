@@ -1,0 +1,44 @@
+'use strict';
+/**
+ * walk-rows.js — PURE: THE ROWS OF WHAT STANDS ABOVE A LIST, WRITTEN BY THE WALK (主开发 r18345, r18380; lane lg-vault-file) ⇒ kb-file-structure «THE SHORT LOAD».
+ *
+ * A list that begins inside its file has no row of the cards above its begin: the hub never drew them. The walk (src/history-pass.js) draws every card of the file, in the hub's reader, and a card that leaves its window is
+ * whole there: so its row is written there, by the function a cut writes one with (src/history-rows.js `stage`), every name exact. The mark a LATER record of the file set is the walk's own word (its ledger). Once the walk
+ * stands at the file's end the rows are put in the order their cards were made, and the hub takes them over in portions (src/server/short-load.js).
+ * The hub's reader alone loads this file, by a computed path (src/adapters/codex.js): a paired machine's agent carries the walk and not this.
+ * WHAT ELSE THE HUB WANTS OF EVERY RECORD goes the same way (`made`, handed in: the deliverables, src/walk-made.js).
+ */
+const { HistoryRows } = require('./history-rows.js');
+const { fileLine } = require('./card-homes.js');
+
+const stage = (rows, card) => rows.stage(card, Number.isInteger(card.srcLine) ? card.srcLine : null, { record: fileLine(card) });
+
+class WalkRows {
+  /** `byte` = where the list begins in its file; `prefix` = what the names of its cards begin with */
+  constructor({ prefix, byte, made = null }) {
+    this.made = made; this.byte = byte; this.to = Infinity;   // `to` = the number of the first card made at or behind that byte: it and all behind it are the list's
+    this.left = new HistoryRows({ lead: `${prefix}:` }); this.of = [];   // the rows in the order their cards left the walk's window, and the place of each in its ledger
+    this.table = null;
+  }
+  /** the walk comes to the record that begins at `start`; the next card gets the number `ord` */
+  reads(start, ord, record) { if (start >= this.byte && ord < this.to) this.to = ord; if (this.made) this.made.reads(record, start); }
+  /** a card leaves the walk's window, and is row `i` of its ledger. Behind the close (the file grew before the hub had taken all of the table) it has its row there */
+  leaves(card, i) { if (this.left && card.__ord < this.to && stage(this.left, card)) this.of.push(i); }
+  /** THE TABLE, once the walk stands at the file's end: these rows and those of the cards it still holds whole (a later record may reach them), in the order the cards were made. `later(line)` = that line is the second
+   *  place of a record the file holds twice: such a card is drawn at the first one alone. A rewind whose own record is the file's last one is not made yet in the walk, for the next record may take it back; the list, which was
+   *  drawn to its end, has it, so it is made here too */
+  close({ ledger, mm }, later) {
+    const { left, of } = this, n = left.written, kept = mm.messages.filter((m) => m.__ord < this.to), table = new HistoryRows({ lead: left.lead });
+    const ord = (x) => (x < n ? ledger.ord[of[x]] : kept[x - n].__ord), order = Array.from({ length: n + kept.length }, (_, x) => x).sort((a, b) => ord(a) - ord(b));
+    for (const x of order) {
+      if (x < n) table.take(left, x); else if (!stage(table, kept[x - n])) continue;
+      const line = table.recordLine(table.commit() - 1), mark = x < n ? ledger.markAt(of[x]) : null;
+      if (line !== null && later(line)) table.sift(table.n - 1, () => false); else if (mark) table.strike(table.n - 1, mark);
+    }
+    if (mm._pendingRowCut) table.over([]).cut(mm._pendingRowCut, { strike: 'rollback' });
+    this.table = table; this.left = null; this.of = [];
+  }
+  bytes() { return (this.table || this.left).bytes() + 8 * this.of.length + (this.made ? this.made.bytes() : 0); }
+}
+
+module.exports = { WalkRows };

@@ -166,6 +166,23 @@ function claude(record, ctx = {}) {
   if (ctx.kept) return each(keptLook).flat();
   return Promise.all(each(look)).then((all) => all.flat(), () => []);
 }
+/** WHAT OF A RECORD THIS DOOR ASKS → a record of its own, small, of which the door answers the same; null: it neither ends a helper nor starts a run, so nobody need ask. PURE. The hub's reader walks a whole file and hands the hub
+ *  these alone (src/walk-made.js), for the door looks into folders */
+claude.partOf = (record) => {
+  const r = record || {};
+  if (r.type !== 'user' || !r.message) return null;
+  const c = r.message.content, res = r.toolUseResult || r.tool_use_result, agent = res && typeof res === 'object' && typeof res.agentId === 'string' && res.agentId ? res.agentId : null;
+  const own = { type: 'user', timestamp: r.timestamp, sessionId: r.sessionId || r.session_id };
+  if (Array.isArray(c)) {
+    const blocks = [];
+    for (const b of c) if (b && b.type === 'tool_result' && typeof b.tool_use_id === 'string') { const m = RUN_ID.exec(textOf(b.content)); if (m || agent) blocks.push({ type: 'tool_result', tool_use_id: b.tool_use_id, content: m ? m[0] : '' }); }
+    return blocks.length ? { ...own, ...(agent ? { toolUseResult: { agentId: agent } } : {}), message: { content: blocks } } : null;
+  }
+  const t = typeof c === 'string' ? c : '';
+  if (!(r.origin && r.origin.kind === 'task-notification') && !/^\s*<task-notification>/.test(t)) return null;
+  const { call, status } = noticeOf(t);
+  return call && status ? { ...own, message: { content: `<task-notification>\n<tool-use-id>${call}</tool-use-id>\n<status>${status}</status>\n</task-notification>` } } : null;
+};
 /** tests only: what is kept → [{dir, sides, listed}], the folder asked last at the end */
 const _keptForTest = () => [...FOLDERS].map(([dir, F]) => ({ dir, sides: F.sides.size, listed: !!F.list }));
 module.exports = { claude, subagentsDir, _keptForTest };

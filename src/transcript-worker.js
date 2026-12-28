@@ -42,6 +42,7 @@ function _codex() { return require('./adapters/codex'); }
 // E8 unit 11 (主开发 r16307): 'view' — a View History's own read of the part of the file above what the store holds (codex.js readJsonlPart), one at a time (readJsonlPartAsync)
 const PAGE_SLOTS = new Set(['', 'helper', 'warm', 'warm2', 'subagent', 'view']);
 const _pageSnaps = new Map();   // slot → snapshot
+const shortOf = (payload) => (payload.short ? { short: true, reach: Number(payload.short.reach) || 0 } : {});   // the short tail (src/adapters/codex.js readJsonlTail)
 const slotOf = (payload) => (payload && PAGE_SLOTS.has(payload.slot) ? payload.slot : '');
 // B-f3f9: the merged history of ONE conversation, kept for its pages (codexHistoryMergedPage) — its own snapshot beside the lines'
 let _mergedSnap = null;
@@ -156,7 +157,7 @@ function runOp(op, payload = {}) {
           // entry's other facts (the span, the probes, partial, incr) — the main thread yields between pages (measured: ONE clone of a
           // 100 MB conversation's entry held the hub's loop ~1 s at its deserialize)
           const t = payload.part ? _codex().readJsonlPart(payload.fp, { ...payload.part, dropSubagent: !!payload.dropSubagent })   // E8 unit 11: a part by its bytes, in the same pages
-            : _codex().readJsonlTail(payload.fp, null, { dropSubagent: !!payload.dropSubagent });
+            : _codex().readJsonlTail(payload.fp, null, { dropSubagent: !!payload.dropSubagent, ...shortOf(payload) });
           snap = { token, fp: payload.fp, slot, entry: t.entry, mode: t.mode, bytes: t.bytes, lines: null, timer: null };
         } else {
           if (payload.whole) snap = { token, fp: payload.fp, slot, whole: wholeOpen(payload.fp), timer: null };   // B-12e0: the sub-agent viewer's read, the file entire, in byte pages (below)
@@ -327,7 +328,7 @@ function runOp(op, payload = {}) {
       // entry that crosses back carries its byte span and the next change to
       // the file is folded in as an append on the main thread. Same function
       // as the sync reader — zero duplication.
-      return { result: _codex().readJsonlTail(payload.fp, null, { dropSubagent: !!payload.dropSubagent }) };
+      return { result: _codex().readJsonlTail(payload.fp, null, { dropSubagent: !!payload.dropSubagent, ...shortOf(payload) }) };
     }
     case 'tailFacts': {
       // B-54e3 unit 7 (主开发 r15241): a loaded conversation's status asks what its transcript gained. THE SAME reader as every other tail

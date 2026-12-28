@@ -472,9 +472,9 @@ try {
     const STEP = 'src/server/history-floor.js';
     const FACTS = {
       'a call of the step': [/\bcutHead\b/, [STEP, TRIM]],
-      'a load of the step\'s file': [/require\([^)]*history-floor(?:\.js)?'\)/, ['server.js', 'src/ws-create.js', 'src/ws-handler.js', 'src/server/history-release.js', TRIM]],   // each but the trim for the mark of a page without the word
+      'a load of the step\'s file': [/require\([^)]*history-floor(?:\.js)?'\)/, ['server.js', 'src/ws-create.js', 'src/ws-handler.js', 'src/server/history-release.js', 'src/server/short-load.js', TRIM]],   // each but the trim for the mark of a page without the word (short-load.js: and for how many cards must stay)
       'a write of the count of cards cut': [/\._headCut\s*(?:=(?!=)|\+=|\+\+)/, [STEP, 'src/message-window.js']],                     // message-window: nought at a list's birth
-      'a write of the rows of the cards that left': [/\._leftRows\s*=(?!=)/, [STEP, 'src/message-window.js']],                      // message-window: none at a list's birth
+      'a write of the rows of the cards that left': [/\._leftRows\s*=(?!=)/, [STEP, 'src/message-window.js', 'src/server/short-load.js']],                      // message-window: none at a list's birth; short-load.js: with those of the cards above where the list was loaded in front of them
       'a write of the floor': [/\._historyFloor\s*=(?!=)/, [STEP, 'src/normalizers.js', 'src/lib/chat-floor.js']],                 // normalizers: none at a load's start; chat-floor.js: the page's own word of it
       'a write of where the list begins': [/\bsession\._residentStart\s*=(?!=)/, [STEP, 'src/normalizers.js', 'src/server/card-lines.js']],   // the load's own stamp; the one a list born here is given
     };

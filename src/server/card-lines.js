@@ -209,7 +209,7 @@ const REKEY_HOLDERS = [
   row('mm', '_placeTx', 'cannot', 'the conversation\'s thread id'),
   ...['seq', 'turnIndex', 'fedChars', 'initsHeard', 'initsCarded', '_floatSeqN', '_handOrder', '_asksVer', '_asksLetGo', '_replayAt', '_permOps', '_headCut', 'leftChars', '_handedFrom'].map((n) => row('mm', n, 'cannot', NUM)),   // _headCut: E8 cut (i), the cards trimmed from the head (a count) · leftChars: of the characters fed, those its cards hold no more (src/server/history-trim.js) · _handedFrom: a position
   row('mm', '_load', 'cannot', 'a load\'s own table till its cards\' lines are known (主开发 r18268): the cards themselves, by the byte their record begins at — no id'),
-  row('mm', '_leftRows', 'cannot', 'one row of each card that left the list (src/history-rows.js): a re-key is of a card the list holds'),
+  row('mm', '_leftRows', 'cannot', 'one row of each card that stands above the list, let go of or never in it (src/history-rows.js): a re-key is of a card the list holds'),
   ...['_live', '_subView', '_farResults', '_queuePublished', '_turnLive', '_turnStartPending'].map((n) => row('mm', n, 'cannot', BOOL)),
   // ── the hub's session ──
   row('session', '_searchIx', 'moved', 'the search index\'s live cursor (src/server/search-index.js): the ids it sent and walked move, so the re-keyed card is never sent as a second row', (x, from, to) => { if (x && typeof x === 'object') { MAPSET(x.sent, from, to); MAPSET(x.walked, from, to); } }),
@@ -650,8 +650,9 @@ function nowNamed(session, id) {
  *  from a line above it is none of the list's, whatever name it wears: it stays what the file says, and where the list holds that name it goes
  *  out under one of its own (placeOf). BUT FOR ONE THE LIST HAS FROM THE OUTPUT RING ALONE (`ring`, the stamp's word: src/session-store.js _seamCut; a page of a jump is asked without it, for
  *  no list stands beside it): no line of the list's own part is that record, so the one above is no second place of it but the held card itself, and stands once (ofRing)
- *  A CARD THAT LEFT THE LIST (a floor) is the file's from there on, but for three things its row says (`ofRows`): the name the list had it under, the mark of a rewind made since, and that
- *  the hub knows it: `inRows: true`, by which «Rewind to here» stands on it as on one the list holds, with the row's place (`rowAt`), by which a rewind made later strikes it whatever file it was read from */
+ *  A CARD THAT LEFT THE LIST (a floor), or stands above the begin of a list that has the rows of what is above it (src/server/short-load.js), is the file's, but for three things its row says (`ofRows`): the name the list had it under, the mark of a rewind made since, and that
+ *  the hub knows it: `inRows: true`, by which «Rewind to here» stands on it as on one the list holds, with the row's place (`rowAt`), by which a rewind made later strikes it whatever file it was read from. A person's
+ *  message whose row is on its way says the first and no place yet: a press on it waits for the row (src/server/short-load.js `awaited`) */
 function asHeld(mm, cards, { from = null, ring = null } = {}) {
   if (!mm || !Array.isArray(mm.messages) || !mm.messageIndex || !Array.isArray(cards) || !cards.length) return cards;
   const own = `${mm.sessionId}:`, sent = new Set(), out = [];
@@ -670,15 +671,18 @@ function asHeld(mm, cards, { from = null, ring = null } = {}) {
     if (!held.length) { out.push(c); continue; }
     for (const h of held) put(h, c);
   }
-  return mm._leftRows ? ofRows(mm, out) : out;
+  const page = mm._leftRows ? ofRows(mm, out) : out;
+  return require('./short-load.js').onWay(mm) ? page.map((c) => (rowDue(c, from) ? { ...c, inRows: true } : c)) : page;
 }
+/** a person's message above the list, by its record; one that wears its line in its name has none of its own (placeOf) */
+const rowDue = (c, from) => !!c && !c.inList && !c.inRows && c.role === 'user' && anchorable(c.uuid) && c.srcLine < from && !/@L\d+/.test(c.id);
 /** …the page's cards that stand in the rows, each a copy. Never a name twice on a page: where another card of it wears the row's, this one keeps the file's, and no press finds it by that */
 function ofRows(mm, cards) {
   const out = cards.map((c) => (c && !c.inList ? { ...c } : c)), names = new Set(out.map((c) => c && c.id)), rows = mm._leftRows;
   for (const [c, i] of rows.over(mm.messages).page(out.filter((c) => c && !c.inList)).at) {
     const id = rows.idOf(i);
     if (id !== c.id && names.has(id)) continue;
-    names.add(id); c.id = id; c.inRows = true; c.rowAt = i;
+    names.add(id); c.id = id; c.inRows = true; c.rowAt = rows.place(i);
   }
   return out;
 }
@@ -981,12 +985,14 @@ async function dueLines(mm, { fp, backend = 'claude', end } = {}, { waitMs = CUT
 const duesAt = (mm, end, on) => (mm && mm.olderDues ? [...mm.olderDues.values()].filter((d) => placed(d, end) && on(d.pos, d)) : []);
 const duesUnread = (mm, end) => !!(mm && mm.olderDues) && [...mm.olderDues.values()].some((d) => !placed(d, end));
 const wentAway = (gone) => !!gone && require('../normalizers.js').keptAside(gone);
-/** has the hub a card of that name in its list, or had it one there (a floor's rows) */
-const listed = (mm) => (id) => mm.messageIndex.has(id) || !!(mm._leftRows && mm._leftRows.findId(id) >= 0);
+/** the row of a card of that name that the list HELD (a floor's; those from above its begin were never in it: src/history-rows.js `base`), or -1 */
+const leftAt = (rows, id) => (rows ? rows.findId(id, { from: rows.base }) : -1);
+/** has the hub a card of that name in its list, or had it one there */
+const listed = (mm) => (id) => mm.messageIndex.has(id) || leftAt(mm._leftRows, id) >= 0;
 /** …each that left the list itself (a floor) with what its row says: was it taken back since */
 function byRow(mm, due) {
   const rows = mm._leftRows, held = rows && rows.over(mm.messages);
-  return !rows ? due : due.map((d) => { const i = rows.findId(d.card.id); return i < 0 ? d : { ...d, taken: held.markAt(i) !== null }; });
+  return !rows ? due : due.map((d) => { const i = leftAt(rows, d.card.id); return i < 0 ? d : { ...d, taken: held.markAt(i) !== null }; });
 }
 /** DID A CUT BEGIN AT THIS MESSAGE of the page, as far as the hub knows? A card that a page begins with has none above it: it stands where the message below was the one gone back to, and went with it where the cut
  *  began farther up. The presses the hub heard say it: the last one on this very message, and of each later one that it went back to a message below it (on this page, or in the list). A later one on a message nobody

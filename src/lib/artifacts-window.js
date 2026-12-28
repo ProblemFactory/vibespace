@@ -21,7 +21,7 @@ import { registerWindowType, svgIcon16 } from './window-types.js';
 import { UI_ICONS } from './icons.js';
 import { showContextMenu } from './utils.js';
 import { rowsOfView, filterRows, sortRows, railOf, railRows, countLine, listCtx, pathWord, bandOf, INTENT_ORDER } from './artifacts-list-model.js';
-import { artifactRowIcon, artifactRowWords, paintArtifactName, artifactRowMenu, artifactHeadWords, artifactKindWord, onArtifacts, serviceOpenSpec } from './artifact-card.js';
+import { artifactRowIcon, artifactRowWords, paintArtifactName, artifactRowMenu, artifactHeadWords, artifactKindWord, onArtifacts, serviceOpenSpec, holdUnderPointer } from './artifact-card.js';
 
 const div = (cls) => { const n = document.createElement('div'); n.className = cls; return n; };
 const span = (cls) => { const n = document.createElement('span'); n.className = cls; return n; };
@@ -154,7 +154,7 @@ export function mountArtifactsWindow(root, { app = null, sessionId = '', signal 
   input.addEventListener('input', () => { st.q = input.value; draw(); });
   input.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.isComposing && input.value) { e.stopPropagation(); input.value = ''; st.q = ''; draw(); } });
   root.addEventListener('keydown', (e) => { if (e.key === '/' && e.target !== input) { e.preventDefault(); input.focus(); } });
-  const update = (v) => { st.v = v && v.ok !== false ? v : st.v; const live = new Set(rowsOfView(st.v).map((b) => b.key)); for (const [k, el] of rowEls) if (!live.has(k)) { rowEls.delete(k); el.remove(); } draw(); };
+  const update = (v) => holdUnderPointer(v, table, tbody, null, () => { st.v = v && v.ok !== false ? v : st.v; const live = new Set(rowsOfView(st.v).map((b) => b.key)); for (const [k, el] of rowEls) if (!live.has(k)) { rowEls.delete(k); el.remove(); } draw(); });
   const off = sessionId ? onArtifacts(sessionId, update) : null;
   if (signal && off) signal.addEventListener('abort', off, { once: true });
   draw();

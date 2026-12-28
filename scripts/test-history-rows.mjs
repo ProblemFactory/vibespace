@@ -17,7 +17,7 @@
 //   §4 a card owed stands in its row's place and answers for it, may go from it, and is written anew into it; the file's line at a position
 //   §5 what cannot be held is refused, a role the table does not know among it; staged rows are nobody's until they are shown; every id comes back as it was, never by a hash alone
 //   §6 75 000 ROWS: the longest turn of the loop, stated and held; the bytes a row costs. CONTROL: a step that stands still is over it
-//   §7 one file of the product loads it: the step that lets cards go
+//   §7 three files of the product load it: the step that lets cards go, the walk that writes the rows of what stands above a list, and the hub's half that lays them
 import './scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
 import fs from 'node:fs';
 import path from 'node:path';
@@ -133,8 +133,8 @@ function twins(M, seeds) {
     ['a row that forgets that it is a summary', '    if (isSummary(card)) f |= SUMMARY;\n', ''],
     ['a cut in the list\'s order, whenever a message was said', '  if (!above.length) return null;\n', '  return null;\n'],
     ['a cut that calls the list\'s first one its first row', 'if (i < held.rows.n) { if (out.row < 0) out.row = i; out.rowEnd = i + 1; }', '{ if (out.row < 0) out.row = i; out.rowEnd = i + 1; }'],
-    ['a cut told to go on to the floor, whatever its own end was', 'to: c.rowEnd, toLine: this.lineFrom(c.rowEnd) }', 'to: this.rows.n, toLine: this.lineFrom(this.rows.n) }'],   // stale-pins: kept — the red copy's own text
-    ['a first row that says no line where the card itself had none', '? { at: c.row, line: this.lineFrom(c.row),', '? { at: c.row, line: this.at(c.row).srcLine,'],
+    ['a cut told to go on to the floor, whatever its own end was', 'to: this.rows.place(c.rowEnd), toLine: this.lineFrom(c.rowEnd) }', 'to: this.rows.place(this.rows.n), toLine: this.lineFrom(this.rows.n) }'],   // stale-pins: kept — the red copy's own text
+    ['a first row that says no line where the card itself had none', '? { at: this.rows.place(c.row), line: this.lineFrom(c.row),', '? { at: this.rows.place(c.row), line: this.at(c.row).srcLine,'],
     ['an owed card left unmarked beside its row', '    if (m) m.rewound = kindOf(markOf(kind));\n', '    if (m && i >= this.rows.n) m.rewound = kindOf(markOf(kind));\n'],
     ['a search that asks the older row and not the card owed', 'const i = last ? n - 1 - k : k, own = card && flags[i] & OWED ? card(i) : null;', 'const i = last ? n - 1 - k : k, own = null;'],
   ];
@@ -571,11 +571,11 @@ console.log('— §6 75 000 rows: the longest turn of the loop');
 }
 
 // ═══ §7 WHO LOADS IT ═══
-console.log('— §7 one file of the product loads it: the step that lets cards go');
+console.log('— §7 who loads it: the step that lets cards go, and the two halves of the rows above a list');
 {
   const PRODUCT = trackedFiles(REPO, 'src', 'server.js', 'data/bin').filter((f) => /\.(m?js|cjs)$/.test(f) || /^data\/bin\/[^.]+$/.test(f));
   const loads = (t) => t.split('\n').some((l) => /\b(?:require|import|from)\b/.test(l) && /\/history-rows(?:\.js)?['"`)]/.test(l));
   const users = PRODUCT.filter((f) => f !== 'src/history-rows.js' && loads(src(f)));
-  ok(J(users) === J(['src/server/history-floor.js']) && PRODUCT.length > 300 && loads("const H = require('./history-rows.js');") && loads("import H from '../src/history-rows.js'"), `src/server/history-floor.js alone loads src/history-rows.js (${PRODUCT.length} files read; the two spellings of a load are caught by the same reading): the manager, which a paired machine's agent carries too, and the doors ask the rows themselves`, users);
+  ok(J(users.sort()) === J(['src/server/history-floor.js', 'src/server/short-load.js', 'src/walk-rows.js']) && PRODUCT.length > 300 && loads("const H = require('./history-rows.js');") && loads("import H from '../src/history-rows.js'"), `src/server/history-floor.js, src/server/short-load.js and src/walk-rows.js alone load src/history-rows.js (${PRODUCT.length} files read; the two spellings of a load are caught by the same reading): the manager and the pass, which a paired machine's agent carries too, and the doors ask the rows themselves`, users);
 }
 report();

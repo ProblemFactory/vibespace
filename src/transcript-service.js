@@ -423,7 +423,7 @@ async function walkTurn(key, why, make, { attended = false, deadline = Infinity 
     const left = deadline - Date.now(); if (!(left > 0)) return { joined: true, late: true };
     if (attended) w.waiting++;   // a person's ask joins: the walk's pages go first WHILE it waits (law c; r9835 (c)) — counted once it waits (r9990: a join past its deadline never raises it)
     let t = null;
-    const out = await Promise.race([w.done.then(() => 'done', () => 'done'), new Promise((res) => { t = setTimeout(() => res('late'), left); })]);
+    const end = w.done.then(() => 'done', () => 'done'), out = await (left === Infinity ? end : Promise.race([end, new Promise((res) => { t = setTimeout(() => res('late'), left); })]));   // with no bound (rowsAbove) no timer: one that is told «Infinity» is over at once
     clearTimeout(t); if (attended) w.waiting--;   // r9835 (c): A PERSON's PRIORITY ENDS WITH THE PERSON's WAIT (done or given up)
     if (out === 'late') return { joined: true, late: true };
   }
@@ -436,12 +436,25 @@ async function walkTurn(key, why, make, { attended = false, deadline = Infinity 
   return { done: w.done };
 }
 /** a walk nobody waits on (an attach's, a first turn's): joined at once when one is in flight; every page a page until a person joins */
-function walkPass(fp, backend, { prefix, threadId, why }) {
+const unattended = (w) => ({
+  pageOf: () => !(w.waiting > 0),
+  onPage: (m) => { if (m && Number.isFinite(m.pos)) { w.pos = m.walked ?? m.pos; if (Number.isFinite(m.size)) w.size = m.size; } },   // `walked`: a page of the line index, which the walk builds first, says how far the walk itself has come
+});
+function walkPass(fp, backend, { prefix, threadId, why, rows = null }) {   // `rows` = { byte, cwd } of a list that wants the rows of what stands above it (rowsAbove): where it begins, and the conversation's folder
   const key = walkKey(fp, prefix, threadId);
-  return walkTurn(key, why, (w) => convertAsk(key, fp, backend, { kind: 'pass', prefix, threadId, ...(why === 'page' ? { person: true } : {}), ...walkInputs(threadId) }, {
-    pageOf: () => !(w.waiting > 0),
-    onPage: (m) => { if (m && Number.isFinite(m.pos)) { w.pos = m.walked ?? m.pos; if (Number.isFinite(m.size)) w.size = m.size; } },   // `walked`: a page of the line index, which the walk builds first, says how far the walk itself has come
-  }), { attended: false, deadline: Date.now() });
+  return walkTurn(key, why, (w) => convertAsk(key, fp, backend, { kind: 'pass', prefix, threadId, ...(rows ? { rows: rows.byte, cwd: rows.cwd } : {}), ...(why === 'page' ? { person: true } : {}), ...walkInputs(threadId) }, unattended(w)), { attended: false, deadline: Date.now() });
+}
+/** THE ROWS OF WHAT STANDS ABOVE A LIST THAT BEGINS AT `byte` (主开发 r18345; src/walk-rows.js): the walk's, once it stands at the file's end, a portion at a time, each behind whoever drives that walk (law b). `on(part)`: false = no more of them.
+ *  → null: all of them were handed over; else why not: 'over-budget' (the walk of so long a file is given up), 'left' (`on` said so), 'no-answer' */
+async function rowsAbove(fp, backend, { prefix, threadId, byte, cwd = '' }, on) {
+  const key = walkKey(fp, prefix, threadId);
+  for (let from = 0; ;) {
+    const part = await (await walkTurn(key, 'rows', (w) => convertAsk(key, fp, backend, { kind: 'rows', rows: byte, cwd, from, prefix, threadId, ...walkInputs(threadId) }, unattended(w)))).done;
+    if (!part || part.overBudget) return part ? 'over-budget' : 'no-answer';
+    if (on(part) === false) return 'left';
+    from += part.n;
+    if (from >= part.of) return null;
+  }
 }
 /** a promise raced against a bound → its value, or undefined when the bound came first */
 /** THE SLAB's RESULTS (主开发 r10436 / r10571, lane lg-rewind): the tool calls a slab's own records leave open — a tool_use whose
@@ -488,22 +501,22 @@ function statOnce(fp) {
 }
 /** LINE 6 (law a): a SHOWN window's attach walks its conversation's pass — only when the PAGE stated that a person sees that window
  *  now (`seen`); an attach that states nothing walks nothing. → { walk } (a walk started) | { joined } (one was in flight) */
-async function attachWalk({ backend = 'claude', conv = null, cwd = '', host = null, prefix, seen, stamp = null, fp: fpGiven = null }) {   // `stamp`: of the list, where it is loaded
+async function attachWalk({ backend = 'claude', conv = null, cwd = '', host = null, prefix, seen, stamp = null, fp: fpGiven = null, rows = null }) {   // `stamp`: of the list, where it is loaded
   if (!conv || !wantsWalk({ seen, host, backend })) return { walk: false };
   let fp = fpGiven;
   if (!fp) { try { fp = await attachPlace(backend, conv, cwd); } catch { return { walk: false, why: 'no-place' }; } }   // r10056 (v): a locator that threw is no «no-file»
   if (!fp) return { walk: false, why: 'no-file' };
   const none = await noOlderPart(fp, stamp); if (none) return { walk: false, why: none };
-  const t = await walkPass(fp, backend, { prefix, threadId: conv, why: 'attach' });
+  const t = await walkPass(fp, backend, { prefix, threadId: conv, why: 'attach', rows });
   if (t.done) t.done.catch(() => { });
   return { walk: !t.joined, joined: !!t.joined, fp };
 }
 /** LINE 6, the second form: a person's first turn toward older history (the route's `walk=1`) walks the pass — joined if in flight */
-async function firstTurnWalk({ fp, backend = 'claude', prefix, threadId }) {
+async function firstTurnWalk({ fp, backend = 'claude', prefix, threadId, rows = null }) {
   if (!fp || isDeviceHandle(fp) || !require('./history-pass.js').passable(backend || 'claude')) return { walk: false };
-  const t = await walkPass(fp, backend, { prefix, threadId, why: 'first-turn' });
+  const t = await walkPass(fp, backend, { prefix, threadId, why: 'first-turn', rows });
   if (t.done) t.done.catch(() => { });
-  return { walk: !t.joined, joined: !!t.joined };
+  return { walk: !t.joined, joined: !!t.joined, fp };
 }
 /** 主开发 r9835 (g), r18016: THE ROAD OF AN OLDER PAGE, the route's ONE decision: the range's cards, as the whole conversation draws them, wherever the harness has a pass and the file is this machine's,
  *  WHATEVER THE LIST BELOW IT WAS READ WITH: the pages are fitted to the list, never the list to them (src/history-pass.js rangeIn). Any other harness, a paired machine's file: E1's slab, and nothing is said of it.
@@ -2053,5 +2066,5 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
 // the route reads these through the service's own import (its require line is pinned): one name, no second require of this module
 createTranscriptService.rangeRoad = rangeRoad;
 createTranscriptService.firstTurnWalk = firstTurnWalk;
-module.exports = { NOT_LOOKED, markNotLooked, ownListOf, lateInList, createTranscriptService, namedRefusal, gatedRead, rescuesView, copyBoundOf, RESCUE_BOUNDS, fileMark, withMark, deviceWaitOf, agentWaitOf, DEVICE_STALL_MS, DEVICE_WAIT_MAX, NAMED_CAUSES, WHY_MAX, _resAsksForTest: () => RES_ASKS, _setRescueLineBoundForTest: (n) => { rescueLineBound = n == null ? LINE_BOUND : n; }, rangeRoad, attachPlace, attachWalk, firstTurnWalk,
+module.exports = { NOT_LOOKED, markNotLooked, ownListOf, lateInList, createTranscriptService, namedRefusal, gatedRead, rescuesView, copyBoundOf, RESCUE_BOUNDS, fileMark, withMark, deviceWaitOf, agentWaitOf, DEVICE_STALL_MS, DEVICE_WAIT_MAX, NAMED_CAUSES, WHY_MAX, _resAsksForTest: () => RES_ASKS, _setRescueLineBoundForTest: (n) => { rescueLineBound = n == null ? LINE_BOUND : n; }, rangeRoad, attachPlace, attachWalk, rowsAbove, firstTurnWalk,
   _walksForTest: { WALKING, WALK_COUNT, walkKey, walkTurn, reset: () => { WALKING.clear(); INFLIGHT.clear(); Object.assign(WALK_COUNT, { drives: 0, joined: 0, twoAtOnce: 0, why: {} }); } } };

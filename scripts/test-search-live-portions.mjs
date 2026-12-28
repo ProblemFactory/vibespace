@@ -18,6 +18,7 @@
 //   §9 WHAT THE INDEX HAS ALREADY is not handed over again (row B-07ae): the first walk asks by the names, and the words of the missing ones go, one turn's share a portion (reds: nobody asked; a card of no record asked for; what is over
 //      a share forgotten; what was asked for forgotten beside a refusal; the list said to be handed over while the question is out; a card that left meanwhile told to nobody; a count of refusals begun anew by what goes beside the question,
 //      or carried past a share that stands by now; a place named twice; what was missing dropped by a throw, or not kept at the sixth; a list that changed not looked through at the end; no line behind a share); over the real worker, a second start of the hub
+//   §10 CARDS THAT STAND ABOVE A LIST AND WERE NEVER IN IT (主开发 r18345): asked for by their names; one that is missing keeps the conversation for the backfill (red: nobody told)
 import './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -446,6 +447,31 @@ console.log('§9 what the index has already');
   const words = many(700, (i) => ({ id: `u:${i}`, text: `${i === 650 ? 'oldlantern' : 'plain'} words ${i}` })), first = await start([...words, { id: 's9', role: 'user', text: 'the harbour lamp' }], ['oldlantern', 'harbour']).catch((e) => String((e && e.stack) || e));
   const second = await start([...words, { id: 's9', role: 'user', text: 'the shed key' }, { id: 'u:new', text: 'a newlantern' }], ['oldlantern', 'newlantern', 'harbour', 'shed']).catch((e) => String((e && e.stack) || e));
   ok(first.stood === 0 && first.appended === 701 && second.stood === 700 && second.appended === 2 && second.hits.oldlantern === 'u:650' && second.hits.newlantern === 'u:new' && second.hits.shed === 's9' && !!second.hits.harbour, 'the real worker, and a second start over its index: seven hundred stand and are not handed over, the one that came is found, and so is what a name of the list\'s own said before and says now', { first, second });
+}
+console.log('§10 cards that stand above a list and were never in it');
+{
+  const ids = Array.from({ length: 40 }, (_, i) => `a:u:old-${i}`), KEEPS = "      if (gone && gone.length) { keepFor(host + '|' + sid, gone); counts.aboveKept";
+  const scene = (stands, { Mod = SI, mute = false } = {}) => { let c = null; return door({ cards: 100 }, async (d) => {
+    c = chat('a', many(3)); await d.x.call('stands', { ids: stands, mute });
+    const said = []; for (const share of [ids.slice(0, 20), [...ids.slice(20), 'a:s4'], ['a:s5']]) said.push(await d.x.askAbove(c.s, share));
+    return { said, asked: (await d.x.call('asked', {})).map((a) => a.length).join(), handed: (await d.told('appendMessages')).length, kept: d.x.stats().aboveKept || 0, reads: await d.reads() };
+  }, { Mod, ...running(() => c) }); };
+  const all = await scene(ids), one = await scene(ids.filter((id) => id !== 'a:u:old-33')), mute = await scene(ids, { mute: true }), untold = await scene(ids.slice(1), { Mod: red('above-untold', [KEEPS, '      if (gone && gone.length) { counts.aboveKept']) });
+  ok(J(all) === J({ said: [true, true, true], asked: '20,20', handed: 0, kept: 0, reads: ['passed over', 'passed over'] }), 'they all stand: said so, one of no record is not asked for, and the conversation\'s file is not read', all);
+  ok(J(one) === J({ said: [true, false, true], asked: '20,20', handed: 0, kept: 1, reads: ['read', 'passed over'] }), 'one of them is missing: said so, and the backfill reads the file, once', one);
+  ok(J(mute) === J({ said: [false, false, true], asked: '20,20', handed: 0, kept: 0, reads: ['passed over', 'passed over'] }), 'no answer: nothing is said of them, and nobody reads for it', mute);
+  ok(untold.said[0] === false && J(untold.reads) === J(['passed over', 'passed over']), 'RED (the backfill not told): the missing one is found by nobody while the conversation runs', untold);
+  const unnamed = await (async () => { let c = null; return door({ cards: 100 }, async (d) => { c = chat('a', many(3)); d.x.keepAbove(c.s); return { asked: (await d.x.call('asked', {})).length, kept: d.x.stats().aboveKept || 0, reads: await d.reads() }; }, running(() => c)); })();
+  ok(J(unnamed) === J({ asked: 0, kept: 1, reads: ['read', 'passed over'] }), 'no name to ask by (their file is too long for the walk): the conversation is kept unasked, and the backfill reads the file, once', unnamed);
+  // the real worker over an index of an earlier start
+  const at = path.join(ROOT, 'above'), sid = '0f5e1a00-0000-4000-8000-0000000de104', quiet = { log() { }, warn() { }, error() { } }; fs.mkdirSync(path.join(at, 'data'), { recursive: true }); fs.mkdirSync(path.join(at, 'home'));
+  const start = async (cards, shares) => {
+    const x = SI.create({ dataDir: path.join(at, 'data'), homeDir: path.join(at, 'home'), log: quiet, exitHook: false, bootDelayMs: 1e9, liveDebounceMs: 1 });
+    try { const c = chat(sid, cards); x.noteLive(c.s); for (let i = 0; i < 400000 && !(c.s._searchIx && !x.stats().liveWalks); i++) await nextTurn(); const said = []; for (const s of shares) said.push(await x.askAbove(c.s, s.map((id) => `${sid}:${id}`))); return said; }
+    finally { await x.close({ final: true }); }
+  };
+  const old = many(300, (i) => ({ id: `u:${i}` })), said = [await start(old, []), await start(old.slice(200), [old.slice(0, 200).map((c) => c.id), ['u:3', 'u:never']])];
+  ok(J(said) === '[[],[true,false]]', 'the real worker: a hub that holds the last hundred of three hundred messages is told that the two hundred above stand, and that one it never had does not', said);
 }
 beating = false;
 report();

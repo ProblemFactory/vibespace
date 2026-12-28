@@ -355,6 +355,8 @@ const PURE = new Set(['src/conversation-facts.js' /* row B-939e: a conversation'
   'src/rewind-door.js', // B-437e: the rewind door — the verdict (refusal by name), the plan (the cut before the target), the harness's answer; imports only rewind-cut (PURE → PURE)
   'src/history-at.js', // B-54e3: the two words a page says about the older history, and what a record's id looks like; imports nothing
   'src/history-rows.js', // B-54e3 (E8 cut (ii), unit 13's pure half): one row for each card that left, the cut and the older page's marks over them; imports only rewind-cut, rewind-ops and history-at (PURE → PURE)
+  'src/card-homes.js', // B-54e3 (E8 cut (ii), unit 10's pure half): the closed table of where each kind of card is read back from; imports nothing
+  'src/walk-rows.js', // B-54e3 (主开发 r18345): the same rows of the cards above a list that begins inside its file, written by the walk as each leaves its window; imports only history-rows and card-homes (PURE → PURE)
   'src/rewind-cut.js', // B-437e: the cut a rewind makes + the person rule + the request prefix — the part the normalizer (and so the device agent) carries; imports only assistant-note (PURE → PURE)
   // THE FRESH-WINDOW EDGE (2026-09-08): does a normalized quota reading say the
   // wall a conversation is waiting on is gone? PURE because both producers ask

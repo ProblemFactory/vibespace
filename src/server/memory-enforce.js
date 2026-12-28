@@ -39,13 +39,13 @@ function loadedOf(activeSessions) {
   return out;
 }
 
-/** …and where the list of one of them begins once its oldest cards left (主开发 r17826; src/server/history-floor.js) → { byte, ino, dev }, or null: no floor, or another live session of the conversation holds it
+/** …and where the list of one of them begins once its oldest cards left (主开发 r17826; src/server/history-floor.js), or where only its newest part was read (r18345; src/server/short-load.js) → { byte, ino, dev }, or null: neither, or another live session of the conversation holds it
  *  from its load's beginning on. Of several floors the one furthest up: each one's status is read from the same facts */
 function floorOf(activeSessions, id) {
   let out = null;
   for (const s of activeSessions.values()) {
     if (!s || s._historyLoaded !== true || (String(s.claudeSessionId) !== id && String(s.backendSessionId) !== id)) continue;
-    const at = s._historyFloor ? s._residentStart : null;
+    const at = s._historyFloor || (s._residentStart && s._residentStart.short === true) ? s._residentStart : null;
     if (!at) return null;
     if (!out || at.byte < out.byte) out = at;
   }

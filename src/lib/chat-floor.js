@@ -37,7 +37,7 @@ export function installChatFloor(ChatView) {
     /** A REWIND WENT ABOVE THE FLOOR. Its op names the cards of the hub's list; those that left it before are said from the first one taken back up to the floor, by place (`at`, `to`: this
      *  window's own) and by line (`line`, `toLine`: one drawn by its line in the file). Struck as the cut itself does it: no notice of an earlier rewind, no compaction's summary, nothing
      *  that is struck. A card the hub said its row of (`rowAt`) is judged by that place, whatever file its page was read from. One that knows no line (a card the hub laid among them) goes with
-     *  the one before it. One of another file than the list's, and with no row, stands: its line says nothing here */
+     *  the one before it. One of another file than the list's, and with no row, stands, where a floor tells the list's file: its line says nothing here */
     _strikeAbove({ at, to, line, toLine, kind }) {
       const stands = (m) => !!m && !m.rewound && m.noticeKind !== 'rewound' && !isSummary(m), file = this._historyFloor?.file || null;
       (this._messages || []).forEach((m, i) => {

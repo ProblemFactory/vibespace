@@ -53,7 +53,8 @@ class N {
   addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); }
   focus() { DOC.activeElement = this; } click() { fire(this, 'click'); }
   getBoundingClientRect() { return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 }; }
-  matches(sel) { const p = selOf(sel); return p.cls.every((c) => this._cls.has(c)) && (!p.data || this.dataset[p.data] !== undefined); }
+  get offsetTop() { return this.parentNode ? this.parentNode.children.indexOf(this) * 40 : 0; } // every row 40 px high (the hold of the row under the pointer, ⑧c)
+  matches(sel) { if (sel === ':hover') return this._hover === true; const p = selOf(sel); return p.cls.every((c) => this._cls.has(c)) && (!p.data || this.dataset[p.data] !== undefined); }
   querySelectorAll(sel) { const out = [], sels = selsOf(sel); const walk = (n) => { for (const c of n.childNodes) if (c.tagName !== '#text') { if (sels.some((s) => c.matches(s))) out.push(c); walk(c); } }; walk(this); return out; }
   querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
 }
@@ -521,6 +522,44 @@ ok(r3Rail !== SRC.win && !wRc.recent, 'CONTROL r3\'s pickRail («Recent» keeps 
 const savedPeek = SRC.card.replace("if (queryOf(st.q)) peek(s.key, h.dataset.fold === 'shut'); else toggle(s.key);", "if (!st.q || h.dataset.fold === 'shut') toggle(s.key);");
 const pkR = await legPeek(await load({ 'artifact-card.js': savedPeek }), SMALL);
 ok(savedPeek !== SRC.card && !(pkR.peekOpen && pkR.cleared && pkR.fresh), 'CONTROL a tap while filtering through the SAVED toggle (r2) ⇒ «touched» stays open after the filter and in a new popover — RED', JSON.stringify(pkR));
+
+console.log('⑧c older files that join a list (the walk of a long conversation brings them a second behind its window) leave the row under the pointer where it stands');
+async function legHold(mod) {
+  STORE.clear(); kindView();
+  const doc = (i) => ({ key: `local:/w/out/hold_${i}.md`, kind: 'doc', name: `hold_${i}.md`, path: `/w/out/hold_${i}.md`, lastAt: T0 - i * 60e3, writes: 1, edits: 0 });
+  const page = (i) => ({ key: `local:/w/web/old_${i}.html`, kind: 'page', name: `old_${i}.html`, path: `/w/web/old_${i}.html`, lastAt: T0 - 9 * H - i, writes: 1, edits: 0 });
+  const few = Array.from({ length: 10 }, (_, i) => doc(i)), more = [...few, page(0), page(1), page(2), doc(900), doc(901)]; // three rows and a head ABOVE the documents, two below
+  const stands = (n, sc) => n.offsetTop - (sc.scrollTop || 0), older = (rows) => ({ ...viewOf(rows), grew: true });   // the page's word for that change (chat-view.js _refreshArtifacts)
+  const box = new N('div'); box.offsetHeight = 480; const c = mod.renderArtifactList(box, viewOf(few), { app: APP }); c.list.scrollTop = 0;
+  const under = rowsIn(box).filter((n) => n.dataset.key === doc(7).key).at(-1); under._hover = box._hover = true;
+  const was = stands(under, c.list); c.update(older(more));
+  const out = { popover: stands(under, c.list) - was, grew: rowsIn(box).some((n) => n.dataset.key === page(2).key), scrolled: c.list.scrollTop, held: box.style.height || '' };
+  fire(box, 'mouseleave'); out.freed = box.style.height || ''; under._hover = false;
+  // the pointer in the popover and on no row (its search, its buttons): nothing is scrolled, and it does not grow under it; typing into the search lets it have its own height
+  c.update(viewOf(few)); c.list.scrollTop = 0; c.update(older(more)); out.beside = [c.list.scrollTop, box.style.height || '']; c.input.value = 'hold'; fire(c.input, 'input'); out.typed = box.style.height || ''; c.input.value = ''; fire(c.input, 'input');
+  box._hover = false; c.update(viewOf(few)); c.list.scrollTop = 0; c.update(older(more)); out.nobody = c.list.scrollTop === 0 && !box.style.height; // nobody there: nothing is scrolled, no height is held
+  // every other change of a list is drawn as it always was; a finger's sheet has no height to hold
+  box._hover = true; const at7 = () => rowsIn(box).filter((n) => n.dataset.key === doc(7).key).at(-1); c.update(viewOf(few)); c.list.scrollTop = 0; at7()._hover = true; c.update(viewOf(more)); out.other = [c.list.scrollTop, box.style.height || ''];
+  globalThis.matchMedia = () => ({ matches: true }); c.update(viewOf(few)); c.list.scrollTop = 0; at7()._hover = true; c.update(older(more)); out.finger = [c.list.scrollTop > 0, box.style.height || '']; delete globalThis.matchMedia;
+  const root = new N('div'); const w = mod.W.mountArtifactsWindow(root, { app: APP, sessionId: 's-hold' });
+  const table = root.querySelector('.af-table'); table.scrollTop = 0;
+  mod.publishArtifacts('s-hold', viewOf(few)); fire(root.querySelectorAll('.af-th[data-col]').find((n) => n.dataset.col === 'kind'), 'click');
+  const wu = w.tbody.querySelectorAll('.af-trow')[7]; wu._hover = true; const w0 = stands(wu, table);
+  mod.publishArtifacts('s-hold', older(more));
+  out.window = stands(wu, table) - w0; out.windowScrolled = table.scrollTop;
+  return out;
+}
+const hd = await legHold(mod);
+ok(hd.grew && hd.scrolled > 0 && hd.windowScrolled > 0, 'the leg reads: rows came in ABOVE the one under the pointer, in the popover and in the window', JSON.stringify(hd));
+ok(hd.popover === 0 && hd.window === 0, 'the row under the pointer stands where it stood, in both', JSON.stringify(hd));
+ok(hd.held === '480px' && hd.freed === '' && hd.nobody, 'the popover (it grows upward from its chip) keeps its height till the pointer leaves it; with no pointer in it nothing is held', JSON.stringify(hd));
+ok(JSON.stringify([hd.beside, hd.typed]) === '[[0,"480px"],""]' && JSON.stringify([hd.other, hd.finger]) === '[[0,""],[true,""]]', 'its search and its buttons stay under the pointer too, and typing ends that; any other change moves nothing and holds nothing, and a finger\'s sheet keeps the height of the screen', JSON.stringify(hd));
+const noHold = SRC.card.replace('  if (moved) scroller.scrollTop += moved;\n', ''), noHeight = SRC.card.replace("panel.style.height = panel.offsetHeight + 'px';", '');
+const hdR = await legHold(await load({ 'artifact-card.js': noHold })), hdH = await legHold(await load({ 'artifact-card.js': noHeight }));
+ok(noHold !== SRC.card && hdR.popover > 0 && hdR.window > 0 && noHeight !== SRC.card && hdH.held === '', 'RED CONTROL without the hold the row slides down by what came in above it; without the height the popover grows under the pointer', JSON.stringify({ hdR, hdH }));
+const anyChange = SRC.card.replace('  if (!v || v.grew !== true) { change(); return; }\n', ''), onRowAlone = SRC.card.replace("if (panel && panel.matches(':hover') &&", 'if (panel && row &&'), noTouch = SRC.card.replace(' && !noHover()) {', ') {');
+const hdA = await legHold(await load({ 'artifact-card.js': anyChange })), hdB = await legHold(await load({ 'artifact-card.js': onRowAlone })), hdT = await legHold(await load({ 'artifact-card.js': noTouch }));
+ok(hdA.other[0] > 0 && hdB.beside[1] === '' && hdT.finger[1] === '480px', 'RED CONTROL every change held; the height held for a row alone; a finger\'s sheet given a height', JSON.stringify({ hdA, hdB, hdT }));
 
 await BUILD.dispose();
 console.log(`\n${fail ? fail + ' FAILED' : 'ALL PASSED'} (${pass} passed)`);

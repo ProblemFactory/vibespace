@@ -12,7 +12,7 @@
  * HOW FAR: down to the card that reaches `keep`, counted from the newest, and no further than the last turn's first card, STAY_MIN cards, what the search index was sent, and the oldest card that something still
  *   waits on (an open question, a helper that runs: `keeper`).
  * WHAT IT ASKS THE FILE: the lines still missing above that place (linesLeft), then the places where a list could begin, PLACES at most, in ONE walk (recordsAt).
- * IN PORTIONS, a turn of the loop each: how many cards leave at one step follows what the last one took, for no step may hold the loop HOLD_MS (r17826). What the hub knows is read again before each: a list read
+ * IN PORTIONS, a turn of the loop each: how many cards leave at one step follows from the time the last one took, for a step is to stay under 25 ms (r18380) and none may hold the loop HOLD_MS (r17826). What the hub knows is read again before each: a list read
  *   anew, a page that cannot read about a floor, a rewind on its way, the switch, how far the search index was handed the cards. One step that is over the bound though no smaller one could be made ends the pass, and is counted.
  * TO NO END, NOT EACH MINUTE: a conversation whose file was read and whose list was cut nowhere is left alone for a minute, then two, four, up to REST_MAX of them; a cut ends that.
  * A REFUSAL is no fault and gets no journal line (one that waits for a helper comes each minute): it is counted by its word (`stats`). A conversation that was cut gets one line.
@@ -39,8 +39,8 @@ const { loadBusy } = require('./history-release.js');
 const { rewindOut } = require('./rewind-requests.js');
 const { KEPT_CARD } = require('../normalizers.js');
 
-/** no step holds the loop longer (主开发 r17826): the portion is halved well before that, and grows while a step takes little of it */
-const HOLD_MS = 50, SLOW_MS = HOLD_MS * 0.7, QUICK_MS = HOLD_MS * 0.3;
+/** no step holds the loop longer than HOLD_MS (主开发 r17826); each is made as large as AIM_MS are enough for, so that one that takes twice as long is still under 25 (r18380 a) */
+const HOLD_MS = 50, AIM_MS = 12;
 const SLICE_MS = 8;           // the reading over the cards between two steps: the loop's turn after so much of it
 const PORTION = Object.freeze({ first: 500, least: 50 });
 const PLACES = 64;            // the places asked for in one walk over the file (it looks for each of them in every stretch it reads)
@@ -55,7 +55,7 @@ const SLOW_MOST = 3, DAY_MS = 86400000;   // so many steps past HOLD_MS within a
 const AGAIN_MS = 60000, FORGOT_MS = 3600000;   // a page above a cut that was not given for a cause that may pass is a fault of the cut's when it is asked for again so much later, and is not given again; after an hour it is a new one
 
 let deps = null, window = WINDOW;
-let inPass = null, stopped = false, portion = PORTION.first;
+let inPass = null, stopped = false, first = PORTION.first, portion = first;
 const CLOCK = () => performance.now(), JOURNAL = (line) => { try { console.log(line); } catch { } };
 let clock = CLOCK, journal = JOURNAL;
 /** the figures of an hour: `slow` = steps past HOLD_MS · `turn` = the longest stretch the reading held the loop, beside the steps · `short` = what a cut that let something go stopped at, above the part that is to stay, `stops` = what let nothing go: each by its word, a conversation in one of the two */
@@ -92,6 +92,8 @@ function quit(word, code = '') {
 /** { activeSessions, serverSetting }: the hub's, once (src/ws-handler.js) */
 function wire(d) { deps = d && typeof d === 'object' ? d : null; }
 const isOn = () => { try { return !!deps && deps.serverSetting('history.trimWindow') === true; } catch { return false; } };
+/** may a list begin inside its file for the hub's sake at all: the switch, and the trim did not stop by itself (src/server/short-load.js asks it too) */
+const mayCut = () => isOn() && !off && !stopped;
 
 /** MAY THIS LIST BE CUT AT ALL, as the hub knows it now (the step has its own verdicts; these two it does not read, or reads after a walk over the file) */
 function bar(session) {
@@ -161,10 +163,13 @@ function placesUpTo(mm, end) {
 
 const ABOVE = new Set(['still-open', 'homeless', 'not-in-file', 'no-row', 'unread-block']);   // the step names a card that stays: no floor stands below it
 const HERE = new Set(['not-a-record-start', 'floor-no-line', 'other-line']);                  // the step refuses this one place
+/** HOW MANY CARDS THE NEXT STEP TAKES: as many as AIM_MS are enough for, by what this one took over its own `cards`, and never more than twice what this one was allowed (`was`) */
+const portionAfter = (cards, ms, was) => Math.max(PORTION.least, Math.min(FLOOR.CUT_MAX, was * 2, ms > 0 ? Math.floor(cards * AIM_MS / ms) : Infinity));
 
 /** THE STEPS over `places` ([{ id, pos, line, byte, ino, dev }]), the topmost first → { steps, cards, longest, why } (`why`: the last refusal's word, null when the last place was reached). `trial`: a rehearsal's (cutHead) */
 async function cutAt(session, places, goes, trial = null) {
   const mm = session._normalizer, done = { steps: 0, cards: 0, longest: 0, why: null };
+  portion = Math.min(portion, first);   // another conversation's cards may cost more
   let left = places;
   while (left.length) {
     await over(yieldTurn());
@@ -172,8 +177,9 @@ async function cutAt(session, places, goes, trial = null) {
     // how far the index was handed the cards is asked at EACH step, in its own turn: a batch refused while the file was read is owed again, and of what would leave above that place nobody would send the words
     const sent = trial ? Infinity : SEARCH.sentTo(session); left = left.filter((p) => p.pos <= sent);
     if (!left.length) { done.why = 'unsent'; break; }
+    const from = mm.posOf(trial ? trial.past : 0);
     let k = 0;
-    while (k + 1 < left.length && left[k + 1].pos - mm.posOf(trial ? trial.past : 0) <= portion) k++;
+    while (k + 1 < left.length && left[k + 1].pos - from <= portion) k++;
     held();
     const { pos, ...at } = left[k], t0 = clock();
     let r;
@@ -183,11 +189,11 @@ async function cutAt(session, places, goes, trial = null) {
     turn.from = clock();
     if (ms > HOLD_MS) tooLong(trial);
     if (r.untold) quit('untold', r.untold);
-    if (ms > SLOW_MS) portion = Math.max(PORTION.least, Math.floor(portion / 2));
+    const next = portionAfter(pos - from, ms, portion);
+    if (r.ok || next < portion) portion = next;   // a refused one did not do all of a step's work: it makes none larger
     if (ms > HOLD_MS && k === 0) { if (r.ok) { done.steps++; done.cards += r.gone; } done.why = 'slow'; break; }   // the places stand no closer: the next step would take as long
     if (r.ok) {
       done.steps++; done.cards += r.gone; done.why = null;
-      if (ms < QUICK_MS) portion = Math.min(FLOOR.CUT_MAX, portion * 2);
       left = left.slice(k + 1);
       continue;
     }
@@ -392,8 +398,8 @@ function stop() { stopped = true; }
 const stats = () => ({ ...st, stops: { ...st.stops }, portion, off, still, pages: { ...pages }, round });
 /** the suites' own: other marks than the hub's, another clock, a journal they read, a first portion, how many steps past the bound are the last; what is not named is the hub's own again, and the figures begin anew */
 function seams({ window: w, clock: c, journal: j, portion: p, slowMost: s } = {}) {
-  window = w || WINDOW; clock = c || CLOCK; journal = j || JOURNAL; portion = p || PORTION.first; slowMost = s || SLOW_MOST;
+  window = w || WINDOW; clock = c || CLOCK; journal = j || JOURNAL; first = portion = p || PORTION.first; slowMost = s || SLOW_MOST;
   st = fresh(); stopped = false; off = null; still = false; slows = { cut: [], tried: [] }; minutes = 0; pages = none(); round = null; unreached = []; dry = p || PORTION.first; silent = 0; slowAt = new WeakMap(); faults = new WeakMap();
 }
 
-module.exports = { wire, isOn, tick, trim, trialOf, stop, paged, stats, seams, HOLD_MS, PORTION, PLACES, WORTH, REST_MAX, HOUR, BEGIN, AGAIN_MS };
+module.exports = { wire, isOn, mayCut, lastTurn, tick, trim, trialOf, stop, paged, stats, seams, HOLD_MS, PORTION, PLACES, WORTH, REST_MAX, HOUR, BEGIN, AGAIN_MS };

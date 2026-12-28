@@ -230,6 +230,22 @@ export const artifactHeadWords = (h) => (h.group === 'recent' ? t('Recent') : h.
 /** A head's whole line: "<words> · <count>"; the touched band says what it holds ("顺带改了 41 个代码文件"). */
 export const artifactHeadLine = (h) => (h.group === 'intent' && h.label === 'touched' ? (h.count === 1 ? (h.code ? t('Touched 1 code file') : t('Touched 1 file')) : h.code === h.count ? t('Touched {n} code files', { n: h.count }) : t('Touched {n} files', { n: h.count })) : `${artifactHeadWords(h)} · ${h.count}`);
 
+/** OLDER FILES THAT JOIN A LIST NEVER MOVE THE ROW UNDER THE POINTER (主开发 r18380 c): the walk of a long conversation comes home a second or two behind its window, while a person may be about to press a row, and that row
+ *  stays where it stands. `v.grew` says that it is this change (chat-view.js _refreshArtifacts); every other one is drawn as it always was. `rows` = the element whose children are the rows, `scroller` = what scrolls them,
+ *  `change` = the change itself. `panel` = a popover that grows with its list: it stands on its chip and grows UPWARD, so a row more would lift everything in it, its search and its buttons too. Its height is held while the
+ *  pointer is anywhere in it, till it leaves or the person types into the search, and the room the rows need is found by scrolling. A finger's sheet fills the screen and has no such height */
+export function holdUnderPointer(v, scroller, rows, panel, change) {
+  if (!v || v.grew !== true) { change(); return; }
+  const row = [...rows.children].find((n) => n.matches(':hover')) || null;
+  if (panel && panel.matches(':hover') && !panel.style.height && !noHover()) { panel.style.height = panel.offsetHeight + 'px'; panel.addEventListener('mouseleave', () => letHeight(panel), { once: true }); }
+  const stood = row ? row.offsetTop - scroller.scrollTop : 0;
+  change();
+  const moved = row && row.parentNode === rows ? row.offsetTop - scroller.scrollTop - stood : 0; // a row the change took away holds nothing
+  if (moved) scroller.scrollTop += moved;
+}
+const noHover = () => { try { return matchMedia('(pointer: coarse)').matches; } catch { return false; } };
+const letHeight = (panel) => { if (panel.style.height) panel.style.height = ''; };
+
 /** THE POPOVER (`renderArtifactList(box, v, {onOpen, close, app, onExpand})` keeps its signature): mounts the bounded
  *  list into `box` and returns its controller {update(v)} (also `box._afList` — the chip's live refresh patches it). */
 export function renderArtifactList(box, v, { onOpen = null, close = null, app = null, onExpand = null, onNewDesign = null, onAllDesigns = null } = {}) {
@@ -279,7 +295,7 @@ export function renderArtifactList(box, v, { onOpen = null, close = null, app = 
   // «All designs…» the Design window's home. Only where the bar has a design door (a view-only window has none).
   if (onNewDesign || onAllDesigns) {
     const acts = div('af-design-acts');
-    if (onNewDesign) { const b = button('af-new-design', t('New design')); const ic = span('af-act-ic'); ic.setAttribute('aria-hidden', 'true'); ic.innerHTML = UI_ICONS.plus || ''; const w = span('af-act-word'); w.textContent = t('New design'); b.append(ic, w); b.addEventListener('click', (e) => { e.stopPropagation(); onNewDesign(); }); acts.appendChild(b); }
+    if (onNewDesign) { const b = button('af-new-design', t('New design')); const ic = span('af-act-ic'); ic.setAttribute('aria-hidden', 'true'); ic.innerHTML = UI_ICONS.plus || ''; const w = span('af-act-word'); w.textContent = t('New design'); b.append(ic, w); b.addEventListener('click', (e) => { e.stopPropagation(); box.style.height = ''; onNewDesign(); }); acts.appendChild(b); }
     if (onAllDesigns) { const a = button('af-all-designs', t('All designs…')); a.textContent = t('All designs…'); a.addEventListener('click', (e) => { e.stopPropagation(); if (close) close(); onAllDesigns(); }); acts.appendChild(a); }
     box.insertBefore(acts, list);
   }
@@ -345,7 +361,7 @@ export function renderArtifactList(box, v, { onOpen = null, close = null, app = 
   }
   gBtn.addEventListener('click', (e) => pickMenu(e, GROUP_WORDS, st.view.group, (g) => { if (GROUPS.includes(g)) { st.view.group = g; save(); draw(); } }));
   sBtn.addEventListener('click', (e) => pickMenu(e, SORT_WORDS, st.view.sort, (s) => { if (SORTS.includes(s)) { st.view.sort = s; save(); draw(); } }));
-  input.addEventListener('input', () => { query(input.value); list.scrollTop = 0; });
+  input.addEventListener('input', () => { letHeight(box); query(input.value); list.scrollTop = 0; });
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && !e.isComposing && input.value) { e.stopPropagation(); input.value = ''; query(''); } // Esc clears; the next Esc closes (the data-popover protocol)
     else if (e.key === 'ArrowDown') { e.preventDefault(); const r = list.querySelector('.chat-artifact-row'); if (r) r.focus(); }
@@ -359,7 +375,7 @@ export function renderArtifactList(box, v, { onOpen = null, close = null, app = 
   });
   draw();
   const ctrl = {
-    update(nv) { st.v = nv; const live = new Set(rowsOfView(nv).map((b) => b.key)); for (const [k, el] of rowEls) if (!live.has(k.slice(k.indexOf('\u0001') + 1))) { rowEls.delete(k); el.remove(); } draw(); },
+    update(nv) { holdUnderPointer(nv, list, list, box, () => { st.v = nv; const live = new Set(rowsOfView(nv).map((b) => b.key)); for (const [k, el] of rowEls) if (!live.has(k.slice(k.indexOf('\u0001') + 1))) { rowEls.delete(k); el.remove(); } draw(); }); },
     draw, state: st, input, list,
   };
   box._afList = ctrl;

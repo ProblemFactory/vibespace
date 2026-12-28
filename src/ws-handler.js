@@ -6,6 +6,7 @@ const i18nKey = (k) => k;   // marks a dictionary key (the i18n check reads it) 
 
 const { MessageManager } = require('./message-manager');
 const { refusedByName } = require('./device-acts.js');   // row B-0577: a machine's «no» to a look nobody pressed, by its name
+const SHORT = require('./server/short-load.js');   // 主开发 r18345: a long conversation is loaded from its newest part alone, where that part may be its list (history.trimWindow, off)
 const STANDS = require('./copy-stands.js');   // B-1309 step A: the copies of paired machines' files that stand still
 const LC = require('./server/loop-counts.js');   // loop-day-report M5: the hour's counts — bound ONCE (a bump on a hot path is an add)
 const { createMessageManager, feedLive, feedPeerCard, rebuildHistory, seedHelperView, convertWithCards, browserCardsFor, browserCardsOwed, browserCardsLate, artifactDeriveOpts } = require('./normalizers');
@@ -276,7 +277,7 @@ async function warmTaskStateFor(session) {
   try {
     const wts = harnessOf(session.backend || 'claude').store?.warmTaskState;
     if (!wts) return;
-    await Promise.race([Promise.resolve().then(() => wts(session.claudeSessionId || session.backendSessionId, session.cwd, { bulk: BULK.isBulk(session), standing: session._historyLoaded === true })).catch(() => { }), new Promise((r) => { t = setTimeout(r, ATTACH_TASK_WARM_MS); })]);   // r935: a bulk resume's first attach warms in the bulk line
+    await Promise.race([Promise.resolve().then(() => wts(session.claudeSessionId || session.backendSessionId, session.cwd, { bulk: BULK.isBulk(session), standing: session._historyLoaded === true, short: SHORT.wants(session) })).catch(() => { }), new Promise((r) => { t = setTimeout(r, ATTACH_TASK_WARM_MS); })]);   // r935: a bulk resume's first attach warms in the bulk line
   } catch { } finally { if (t) clearTimeout(t); }
 }
 
@@ -1929,16 +1930,18 @@ function registerWsHandler(wss, ctx) {
         // THE REWIND (B-437e): the person's «Rewind to here» on one of their own messages — the verdict, the plan and the
         // harness's request in src/server/rewind-requests.js; the answer rides the conversation's stream (`rewind-answer`)
         case 'rewind': {
-          const session = activeSessions.get(data.sessionId);
-          const r = require('./server/rewind-requests.js').requestRewind({ session, msgId: data.msgId, lastSeenUuid: data.lastSeenUuid, shownTo: data.shownTo, by: ws._personPage === true ? byOfWs(ws) : null, reqId: typeof data.reqId === 'string' ? data.reqId : null, dryRun: data.dryRun === true, expectTaken: Number.isFinite(data.expectTaken) ? data.expectTaken : null, expectTurns: Number.isFinite(data.expectTurns) ? data.expectTurns : null });
-          try { ws.send(JSON.stringify({ type: 'rewind-result', sessionId: data.sessionId, reqId: data.reqId ?? null, msgId: data.msgId ?? null, ...r })); } catch { }
+          const { nowNamed } = require('./server/card-lines.js'), due = SHORT.awaited(activeSessions.get(data.sessionId), nowNamed(activeSessions.get(data.sessionId), data.msgId));   // its row is on its way: waited for (主开发 r18380)
+          const came = !due || await due, session = activeSessions.get(data.sessionId);
+          const r = !came ? { ok: false, reason: 'rebuilding', cls: 'busy' } : require('./server/rewind-requests.js').requestRewind({ session, msgId: data.msgId, lastSeenUuid: data.lastSeenUuid, shownTo: data.shownTo, by: ws._personPage === true ? byOfWs(ws) : null, reqId: typeof data.reqId === 'string' ? data.reqId : null, dryRun: data.dryRun === true, expectTaken: Number.isFinite(data.expectTaken) ? data.expectTaken : null, expectTurns: Number.isFinite(data.expectTurns) ? data.expectTurns : null });
+          try { ws.send(JSON.stringify({ type: 'rewind-result', sessionId: data.sessionId, reqId: data.reqId ?? null, msgId: data.msgId ?? null, ...r, ...(r.reason === 'target-not-found' && SHORT.rowless(session) ? { noRows: true } : {}) })); } catch { }
           break;
         }
 
         case 'rewind-files': {   // B-437e files tier: the confirm's facts (dryRun) or a press with its choice — src/server/rewind-files-door.js; the PERSON only
           const session = activeSessions.get(data.sessionId), D = require('./server/rewind-files-door.js'), by = ws._personPage === true ? byOfWs(ws) : null;
           const conv = require('./server/rewind-kept-door.js').convKeyOf(session);   // the CONVERSATION's own folder (the kept copies follow it across a resume — r2372 (1))
-          const job = data.dryRun === true ? D.filesConfirmOf({ session, msgId: data.msgId, by, hosts, conv })
+          const due = data.dryRun === true ? SHORT.awaited(session, require('./server/card-lines.js').nowNamed(session, data.msgId)) : null, confirm = () => D.filesConfirmOf({ session: activeSessions.get(data.sessionId) || session, msgId: data.msgId, by, hosts, conv });   // …as the confirm it stands in
+          const job = data.dryRun === true ? (due ? due.then(confirm) : confirm())
             : D.pressFiles({ session, msgId: data.msgId, by, hosts, conv, choice: data.choice, drawn: data.drawn || null, lastSeenUuid: data.lastSeenUuid, shownTo: data.shownTo, expectTaken: Number.isFinite(data.expectTaken) ? data.expectTaken : null, expectTurns: Number.isFinite(data.expectTurns) ? data.expectTurns : null, reqId: typeof data.reqId === 'string' ? data.reqId : null });
           const reply = (r) => { try { ws.send(JSON.stringify({ type: 'rewind-files-result', sessionId: data.sessionId, reqId: data.reqId ?? null, msgId: data.msgId ?? null, ...r })); } catch { } };
           job.then((r) => { reply(r); if (data.dryRun !== true) require('./server/rewind-kept-door.js').afterFilesPress(session, conv, r, { broadcastToSession, hosts, msgId: require('./server/card-lines.js').nowNamed(session, data.msgId), sid: data.sessionId }); }, (e) => { console.error('[rewind-files] the door failed:', e && e.message); reply({ ok: false, reason: 'door-failed', cls: 'failed' }); });   // a throw is said, never a silent page
@@ -2296,7 +2299,7 @@ function registerWsHandler(wss, ctx) {
             sm = createSessionMessages({ backend: data.backend || 'claude', backendSessionId: bsid, claudeSessionId: data.claudeSessionId || bsid, cwd: data.cwd || '', host: data.host || '', buffer: '' });
             viewHid = SSH.getHistorySessionId({ backendSessionId: bsid, claudeSessionId: data.claudeSessionId || bsid });
           } else break;
-          await readOffLoop(sm, { label: `history-ask ${data.sessionId}`, wanted: current, bulk: live ? BULK.isBulk(live) : false });   // the mark read through its one place (never consumed here)
+          await readOffLoop(sm, { label: `history-ask ${data.sessionId}`, wanted: current, bulk: live ? BULK.isBulk(live) : false, anew: !!live && SHORT.owed(live) });   // the mark read through its one place (never consumed here); `anew`: its newest part was looked at and is no history (src/server/short-load.js)
           if (!current()) break;
           let parsed = true;
           try { sm.raw(); } catch (e) { parsed = false; console.warn(`[ws] history-ask ${data.sessionId}: its read failed — ${(e && e.message) || e}`); }   // a reader with no off-loop read (claude's): its parse — the warm's copy, or the refusal from memory
@@ -2597,12 +2600,14 @@ function registerWsHandler(wss, ctx) {
                   const p = session._rebuildProgress;
                   try { ws.send(JSON.stringify({ type: 'attach-ack', sessionId: data.sessionId, progress: p ? { done: p.done, total: p.total } : null, queued: !p, ...(attachId != null ? { attachId } : {}) })); } catch { }
                 }, ATTACH_ACK_MS);
+                const asShort = SHORT.wants(session);   // this read may bring the newest part alone
                 try {
-                  try { const warm = harnessOf(session.backend || 'claude').store?.warmTranscript; if (warm) await warm(session.claudeSessionId || session.backendSessionId, session.cwd, { remote: !!session.host, session, attach: true, bulk: bulkRead }); } catch {} // lane agy-harness-fixes: + the session (agy reads its account's transcript); attach: an ATTACH waits the live bound for agy's cards, never the history page's (the agy chain's cure)
+                  try { const warm = harnessOf(session.backend || 'claude').store?.warmTranscript; if (warm) await warm(session.claudeSessionId || session.backendSessionId, session.cwd, { remote: !!session.host, session, attach: true, bulk: bulkRead, short: SHORT.wants(session) }); } catch {} // lane agy-harness-fixes: + the session (agy reads its account's transcript); attach: an ATTACH waits the live bound for agy's cards, never the history page's (the agy chain's cure)
                   // lane resume-all-paced (L2): a store that can read its records OFF the loop does so first (codex: the parse in the
                   // transcript worker, the merge in slices — measured 380–880 ms of one sync hold per 120 MB rollout); raw() then reads it.
                   // L3: its turn in the hub's line — a person's window first, the first attach of a bulk resume's conversation after them
-                  await readOffLoop(sm, { bulk: bulkRead, label: data.sessionId, wanted: () => ws.readyState === WS_OPEN && activeSessions.get(data.sessionId) === session });   // r6974 belt: a socket gone (or a session replaced) while its read waited reads nothing
+                  const anew = SHORT.owed(session);   // its newest part was looked at and refused: this read is of the whole, whoever asks
+                  await readOffLoop(sm, { bulk: bulkRead, label: data.sessionId, short: asShort && !anew, anew, wanted: () => ws.readyState === WS_OPEN && activeSessions.get(data.sessionId) === session });   // r6974 belt: a socket gone (or a session replaced) while its read waited reads nothing
                   if (ws.readyState !== WS_OPEN) break;   // r6974 belt: no rebuild started for a socket that is gone (nor its records parsed on the loop by raw())
                   if (activeSessions.get(data.sessionId) !== session) { ws.send(JSON.stringify({ type: 'error', sessionId: data.sessionId, code: 'ended-during-attach', message: `Session ${data.sessionId} ended while its history was loading` })); break; }   // r7039 (1): stopped or replaced while its read waited — no read ON THE LOOP (raw()), no rebuild of a dead history; the release's own answer
                   // STAGE B, THE LAW (r7927 (2)): a SHOWN attach is never answered by a RING rebuild — one another page's hidden attach began
@@ -2624,7 +2629,20 @@ function registerWsHandler(wss, ctx) {
                   if (over) { if (ws.readyState === WS_OPEN) ws.send(JSON.stringify({ type: 'error', sessionId: data.sessionId, code: 'ended-during-attach', message: `Session ${data.sessionId} ended while its history was loading` })); break; }
                   if (look.held && !session._historyLoaded && !settleSaid) require('./transcript-service').markNotLooked(sm);   // row B-0577: what the kept copy holds is drawn, and the history is NOT loaded by it — the next look that a person asks for loads it
                   const draws = !session._historyLoaded && !settleSaid;   // B-1309 step A: this attach's own read is what the history is drawn from (another page's may have loaded it meanwhile, and said so)
-                  if (!session._historyLoaded && !settleSaid) await rebuildHistory(session, data.sessionId, sm.raw(), { of: sm.readId || null, helperResults: typeof sm.helperResults === 'function' ? sm.helperResults() : null, fromStart: sm.fromStart === true && !session.host, notLoaded: sm.notLoaded || null, notLoadedInfo: sm.notLoaded ? { storageHung: !!sm.notLoadedStorage, retryAt: sm.notLoadedRetryAt || null, readerGone: !!sm.notLoadedReaderGone, readerCause: sm.notLoadedReaderCause || null, ...(sm.notLoadedDetail ? { readerDetail: sm.notLoadedDetail } : {}), notKnownYet: sm.notLoadedNotKnown || false } : null }); // B-437e: a paired machine's copy may be a stale fetch: never whole on a rebuild // verify r3: the helpers' tool_results (skipped from the record list) settle an asked ask the table's result rows
+                  const read = () => ({ of: sm.readId || null, helperResults: typeof sm.helperResults === 'function' ? sm.helperResults() : null, fromStart: sm.fromStart === true && !session.host, notLoaded: sm.notLoaded || null, notLoadedInfo: sm.notLoaded ? { storageHung: !!sm.notLoadedStorage, retryAt: sm.notLoadedRetryAt || null, readerGone: !!sm.notLoadedReaderGone, readerCause: sm.notLoadedReaderCause || null, ...(sm.notLoadedDetail ? { readerDetail: sm.notLoadedDetail } : {}), notKnownYet: sm.notLoadedNotKnown || false } : null });   // B-437e: a paired machine's copy may be a stale fetch: never whole on a rebuild // verify r3: the helpers' tool_results (skipped from the record list) settle an asked ask the table's result rows
+                  if (!session._historyLoaded && !settleSaid && !(asShort && !anew && SHORT.owed(session))) await rebuildHistory(session, data.sessionId, sm.raw(), { ...read(), may: SHORT.may });   // …another page's drawing said so already: that part is not drawn once more
+                  // …READ FROM ITS NEWEST PART ALONE, AND THAT PART MAY NOT BE ITS LIST (主开发 r18345, src/server/short-load.js): the same conversation once more, whole, as ever. Nothing was answered yet. (Also where this read asked for the
+                  // whole and was handed the short copy that is kept, for the reader took nothing: never the answer as if it were the conversation)
+                  if (draws && !anew && !session._historyLoaded && SHORT.owed(session)) {
+                      for (let j = 0; j < 8 && !session._historyLoaded; j++) {   // …read again behind another page's rebuild (as above): what came while that one was drawn went into its list, and stands in no record read before it
+                        await readOffLoop(sm, { bulk: bulkRead, label: data.sessionId, anew: true, wanted: () => ws.readyState === WS_OPEN && activeSessions.get(data.sessionId) === session });
+                        if (!session._rebuildPromise && !sm.readOfAnother?.()) break;   // (row B-8656: the chat was cleared while this one waited, as above)
+                        try { await session._rebuildPromise; } catch { }
+                      }
+                      if (ws.readyState !== WS_OPEN || activeSessions.get(data.sessionId) !== session) { if (ws.readyState === WS_OPEN) ws.send(JSON.stringify({ type: 'error', sessionId: data.sessionId, code: 'ended-during-attach', message: `Session ${data.sessionId} ended while its history was loading` })); break; }
+                      if (session._rebuildPromise) settleSaid = settleSpent(data.sessionId, 'the whole load');
+                      if (SHORT.owed(session) && !session._historyLoaded && !settleSaid) await rebuildHistory(session, data.sessionId, sm.raw(), { ...read(), may: SHORT.may });
+                  }
                   if (draws && session.host) copyDrawn(session, data.sessionId, sm.raw(), copyAt);
                 }
                 finally { clearInterval(progressTimer); if (loadTicket) loadTicket.leave(); }   // r6974: the slot leaves at «rebuild settled» (or at a throw in it)
@@ -2882,7 +2900,7 @@ function registerWsHandler(wss, ctx) {
               if (ws.readyState === WS_OPEN && !livePayload.historyNotLoaded) BULK.replied(session);   // B-cd4b r1093, THE DOOR: the attach replied the history (whatever served it: its read, the hub's copy, a replay) — a socket gone first keeps the mark   // row B-422c at the move: a «not loaded» reply is a refusal said — it consumes nothing (bulk-read.js: the retry is still the first read)
               // THE OLDER PART IS READ BEHIND THE OPEN, NEVER BEFORE IT (主开发 r9600 law a, r18016): the answer has gone, and only then is this conversation's pass walked, so that its older pages come as the
               // whole conversation draws them. Only when the PAGE stated that a person sees it now (`seen`); one walk a conversation (src/transcript-service.js attachWalk)
-              if (ws.readyState === WS_OPEN) require('./transcript-service').attachWalk({ backend: session.backend || 'claude', conv: session.claudeSessionId || session.backendSessionId || null, cwd: session.cwd || '', host: session.host || null, prefix: data.sessionId, seen: data.seen, stamp: session._residentStart || (require('./server/card-lines.js').bornHere(session) ? { byte: 0 } : null) }).catch(() => { });   // …and a conversation begun here is held from its first line before any stamp says so
+              if (ws.readyState === WS_OPEN) { const conv = session.claudeSessionId || session.backendSessionId || null; SHORT.walkFor(session, { prefix: data.sessionId, conv }, (rows) => require('./transcript-service').attachWalk({ backend: session.backend || 'claude', conv, cwd: session.cwd || '', host: session.host || null, prefix: data.sessionId, seen: data.seen, stamp: session._residentStart || (require('./server/card-lines.js').bornHere(session) ? { byte: 0 } : null), rows })).catch(() => { }); }   // …and a conversation begun here is held from its first line before any stamp says so
               require('./server/card-lines.js').loadLines(session).catch(() => { });   // …and the lines of the cards this load made (主开发 r18268): nothing where none was loaded since
               copyMovedMeanwhile(session, data.sessionId, ws, !hidden && (!livePayload.historyNotLoaded || notLooked(livePayload.historyNotLoadedInfo)));
               armResume(session, ws);

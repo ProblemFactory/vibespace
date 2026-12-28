@@ -52,14 +52,14 @@ async function readSideFile(sm, { boundMs = SIDE_FILE_MS, label: readKey = '' } 
   return got;
 }
 
-async function readOffLoop(sm, { ack = null, ackMs = ATTACH_ACK_MS, bulk = false, label: readKey = '', wanted = null, sideFileMs = SIDE_FILE_MS, today = false } = {}) {   // `today`: asked for a status alone, of a conversation whose history is loaded (src/session-store.js rawAsync: its kept facts, never its tail again)
+async function readOffLoop(sm, { ack = null, ackMs = ATTACH_ACK_MS, bulk = false, label: readKey = '', wanted = null, sideFileMs = SIDE_FILE_MS, today = false, short = false, anew = false } = {}) {   // `short`, `anew`: a first load that may begin nearer its end, and the whole one behind it where it may not (rawAsync) · `today`: asked for a status alone, of a conversation whose history is loaded (src/session-store.js rawAsync: its kept facts, never its tail again)
   const hasRecords = !!sm && typeof sm.rawAsync === 'function', hasSide = !!sm && typeof sm.loadWrapperMeta === 'function';
   if (!hasRecords && !hasSide) return false;
   const timer = ack ? setInterval(() => { try { ack(); } catch { } }, ackMs) : null;
   try {
     if (hasSide) await readSideFile(sm, { boundMs: sideFileMs, label: readKey });
     if (hasRecords) {
-      try { await sm.rawAsync({ bulk, wanted, ...(today ? { today: true } : {}) }); }
+      try { await sm.rawAsync({ bulk, wanted, ...(today ? { today: true } : {}), ...(short ? { short: true } : {}), ...(anew ? { anew: true } : {}) }); }
       catch (e) { console.warn(`[attach] ${readKey}: off-loop history read failed — ${(e && e.message) || e}`); }
     }
   } finally { if (timer) clearInterval(timer); }

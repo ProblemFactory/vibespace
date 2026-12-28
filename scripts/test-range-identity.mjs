@@ -1355,7 +1355,7 @@ console.log('§26 THE WALK BEHIND THE ATTACH, AND WHO WAITS FOR IT (主开发 r9
       && SLs.includes("}, pageSeen(shown === false, typeof document !== 'undefined' ? document.visibilityState : null) ? { seen: true } : {}), (msg) => {")
       && SLs.includes("this.ws.request(Object.assign({}, viewSpec, itselfWord(asksByItself(winInfo, this)), askId != null ? { askId } : {}, pageSeen(!!chatView._suspended, typeof document !== 'undefined' ? document.visibilityState : null) ? { seen: true } : {}), (msg) => {")
       && CVs.includes("this._historyReloadCancel = this.ws.request(Object.assign({}, spec, { askId }, askedAgain(this, press), pageSeen(this._suspended, typeof document !== 'undefined' ? document.visibilityState : null) ? { seen: true } : {}), (msg) => {")
-      && (WSs.match(/attachWalk\(\{[^\n]*seen: data\.seen(?:, stamp: session\._residentStart \|\| \(require\('\.\/server\/card-lines\.js'\)\.bornHere\(session\) \? \{ byte: 0 \} : null\)|, stamp: viewStamp) \}\)/g) || []).length === 2,
+      && (WSs.match(/attachWalk\(\{[^\n]*seen: data\.seen(?:, stamp: session\._residentStart \|\| \(require\('\.\/server\/card-lines\.js'\)\.bornHere\(session\) \? \{ byte: 0 \} : null\), rows|, stamp: viewStamp) \}\)/g) || []).length === 2,
       `(a) SHOWN IS THE PAGE's OWN WORD: an attach that states nothing walks ${a.nothing}, «not shown» ${a.notShown}, a word that is not «true» ${a.aString}, «seen» ${a.seen}; the live window's attach frames and a VIEW's (its first send and its reload, each the word at its own time; the kept spec carries none) say it only when a person can see the window (the page in front, the window not held off-screen) and the hub's two walk calls (the live attach, the view's) read data.seen alone — RED (a copy reading «not false» as shown): an attach that stated nothing walks ${aRed.nothing}`, { a, aRed });
 
     // (b) ONE WALK A CONVERSATION: an attach's walk in flight; the page and a first turn of that conversation join it
@@ -1395,7 +1395,7 @@ console.log('§26 THE WALK BEHIND THE ATTACH, AND WHO WAITS FOR IT (主开发 r9
         return { order, cards: pg && pg.cards };
       } finally { CX._setPageForTest(null); CX._setTranscriptPoolForTest(null); try { pool.close(); } catch { } }
     };
-    const c = await personFirst(TSM, 'g'), cRed = await personFirst(copyOf([['    pageOf: () => !(w.waiting > 0),\n', '    pageOf: (n) => n > 0,\n']]), 'r');
+    const c = await personFirst(TSM, 'g'), cRed = await personFirst(copyOf([['  pageOf: () => !(w.waiting > 0),\n', '  pageOf: (n) => n > 0,\n']]), 'r');
     const WSAFE = read('src/safe-fs.js');
     ok(c.order[0] === 'page' && c.cards === 'range' && cRed.order.indexOf('page') === 3 && WSAFE.includes('const at = job.page ? -1 : this._waiting.findIndex((j) => j.page);'),
       `(c) A PERSON's PAGE GOES FIRST: three attach walks queued behind the lane's held worker, then a person's older page in another conversation — answered first (${c.order.join(' → ')}; «${c.cards}»): a walk nobody waits on asks even its first page as a page, and the pool serves any other job before a page — RED (a copy whose walk asks its first page as a person's): ${cRed.order.join(' → ')}`, { c, cRed });
@@ -1771,7 +1771,7 @@ console.log('§26 THE WALK BEHIND THE ATTACH, AND WHO WAITS FOR IT (主开发 r9
     ok(behindSend(WSs) && [early, waited].every((x) => calls(x) === 2 && !behindSend(x)), 'NO OPEN WAITS FOR ITS OLDER PART: the live attach and the view each begin the walk of it behind the answer they have sent, with no wait between the two; REDS: the live walk moved above its answer, a wait put between the answer and the walk');
   } finally { CX.transcriptConvertAsync = real; TSM._walksForTest.reset(); }
   // …and by the route's own line: a person's first turn walks
-  ok(/if \(req\.query\.walk\) \{ const w = await createTranscriptService\.firstTurnWalk\(/.test(read('src/routes/sessions.js')), 'a first turn toward older history walks (walk=1)');
+  ok(/if \(req\.query\.walk\) \{ const w = await require\('\.\.\/server\/short-load\.js'\)\.walkFor\(whose\(\)\.session, \{[^}]*\}, \(rows\) => createTranscriptService\.firstTurnWalk\(/.test(read('src/routes/sessions.js')), 'a first turn toward older history walks (walk=1)');
 }
 
 console.log('§29 E8 (b0) (主开发 r12233): TWO CLASSES MORE — E «a compaction» (its boundary and its summary record) and F «a person\'s message the agent took while it worked» (its queued record below the records written while it waited): the whole forms each; E1\'s slab is RED on each (the red control); the range op equals the whole on each witness and on every range at three bounds');

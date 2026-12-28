@@ -4,8 +4,10 @@
 // A hub that lets the oldest cards of a conversation go keeps ONE ROW for each: its id, its record's id, its line in the file, what kind of
 // card it was, and whether it was taken back. A row's place in the table IS the card's position, so positions count on as if nothing had
 // left: rows first, then the list (`Held`). Nothing here knows when a card may leave (src/server/history-trim.js) or what a page is told (units 11 and 12).
-// THE ONE FILE THAT LOADS IT is src/server/history-floor.js: the step that lets cards go writes their rows and leaves them on the conversation's
-// manager (`_leftRows`). WHO ASKS THEM there asks the object itself: the cut (src/message-manager.js), the plan of a press (src/rewind-door.js),
+// ROWS OF CARDS THE LIST NEVER HELD may stand in front of those (主开发 r18345: a list that begins inside its file; the walk writes them, src/walk-rows.js), `base` of them. They come behind the page's first answer, and no
+// position told before may move: so a POSITION, as a page is told it, is the place in the table less `base` (`place`), below nought for these, while everything here counts by the place in the table.
+// WHO LOADS IT: src/server/history-floor.js, the step that lets cards go: it writes their rows and leaves them on the conversation's
+// manager (`_leftRows`); src/walk-rows.js, the reader's half, whose tables cross to the hub; and src/server/short-load.js, which puts them there too. WHO ASKS THEM there asks the object itself: the cut (src/message-manager.js), the plan of a press (src/rewind-door.js),
 // the files door (src/server/rewind-files-door.js), an older page's cards (src/server/card-lines.js asHeld). So the manager, which a paired machine's agent carries too, loads nothing for it.
 //
 // - EVERY ID IS HELD EXACTLY, never as a hash alone (主开发 r9480's law for a mark): a record's uuid as its sixteen bytes, any other word
@@ -83,6 +85,7 @@ class HistoryRows {
   /** `lead` = the head every id of this view begins with (`<conversation>:`) */
   constructor({ lead = '' } = {}) {
     this.lead = String(lead); this.n = 0; this.written = 0; this.struck = 0;
+    this.base = 0;   // how many of the first rows are of cards the list never held (above)
     this.side = new Map();   // the few rows with a word no column holds, by the place of their id's bytes (it never moves)
     this.cap = 0; this._grow(256); this.text = Buffer.alloc(8192); this.used = 0;   // `text`: the ids' bytes; those of a row that went stay, unread
   }
@@ -96,8 +99,9 @@ class HistoryRows {
     const own = this._own(id), bytes = Buffer.byteLength(own);
     return bytes > ID_MAX || (bytes !== own.length && Buffer.from(own).toString() !== own) ? null : { own, bytes, led: own !== id };
   }
+  _room(bytes) { if (this.used + bytes > this.text.length) { const t = Buffer.alloc(Math.ceil((this.used + bytes) * 1.25)); this.text.copy(t, 0, 0, this.used); this.text = t; } }
   _write({ own, bytes }) {
-    if (this.used + bytes > this.text.length) { const t = Buffer.alloc(Math.ceil((this.used + bytes) * 1.25)); this.text.copy(t, 0, 0, this.used); this.text = t; }
+    this._room(bytes);
     const at = this.used;
     this.used += this.text.write(own, at);
     return at;
@@ -161,7 +165,46 @@ class HistoryRows {
     this.side.delete(this.idAt[i]);
     for (const [f] of COLUMNS) this[f].copyWithin(i, i + 1, this.n);
     this.n--; this.written--;
+    if (i < this.base) this.base--;
     return true;
+  }
+  /** row `i` of another table of this view, written behind the last one: nobody's before `commit`, as a staged one */
+  take(rows, i) {
+    const from = rows.idAt[i], bytes = rows.idLen[i], at = this.used, side = rows.side.get(from);
+    if (this.written === this.cap) this._grow(Math.ceil(this.cap * 1.25));
+    this._room(bytes);
+    rows.text.copy(this.text, at, from, from + bytes); this.used += bytes;
+    for (const [f] of COLUMNS) this[f][this.written] = rows[f][i];
+    this.idAt[this.written++] = at;
+    if (side) this.side.set(at, side);
+  }
+  /** WHAT CROSSES BETWEEN TWO THREADS: the rows `from` on, at most so many, as plain columns. Of a table written in one go alone (`stage`, `take`): the names' bytes stand in the order of the rows there */
+  part(from, most) {
+    const to = Math.min(this.n, from + most), n = Math.max(0, to - from), first = n ? this.idAt[from] : 0, end = n ? this.idAt[to - 1] + this.idLen[to - 1] : 0;
+    return { n, of: this.n, cols: Object.fromEntries(COLUMNS.map(([f]) => [f, this[f].slice(from, from + n)])), text: Uint8Array.from(this.text.subarray(first, end)), first, side: [...this.side].filter(([at]) => at >= first && at < end) };
+  }
+  /** …and laid behind the last row here. A whole table goes the same way (`all`), whatever became of its rows */
+  add({ n, cols, text, first, side }) {
+    const k = this.written, off = this.used - first;
+    if (this.cap < k + n) this._grow(Math.max(k + n, Math.ceil(this.cap * 1.25)));
+    this._room(text.length);
+    this.text.set(text, this.used); this.used += text.length;
+    for (const [f] of COLUMNS) this[f].set(cols[f], k);
+    for (let i = k; i < k + n; i++) this.idAt[i] += off;
+    for (const [at, words] of side) this.side.set(at + off, words);
+    this.written += n;
+    return this.commit();
+  }
+  all() { return { n: this.n, cols: Object.fromEntries(COLUMNS.map(([f]) => [f, this[f].subarray(0, this.n)])), text: this.text.subarray(0, this.used), first: 0, side: this.side }; }
+  /** of the rows `from` on, those alone that `stays(i)` says: before anybody was told of one of them, and never while staged rows wait */
+  sift(from, stays) {
+    let k = from;
+    for (let i = from; i < this.n; i++) {
+      if (!stays(i)) { if (this.marks[i]) this.struck--; this.side.delete(this.idAt[i]); continue; }
+      if (k < i) for (const [f] of COLUMNS) this[f][k] = this[f][i];
+      k++;
+    }
+    this.n = this.written = k;
   }
   /** the owed card at `i` is owed no longer: its row is written anew from the card as it is now (its id may have been renamed, its record's
    *  id come late). `line` = what the caller knows now; null: the card's own, else the row's. Never while staged rows wait */
@@ -184,6 +227,14 @@ class HistoryRows {
     return `${hex8(this.u0[i])}-${b.slice(0, 4)}-${b.slice(4)}-${c.slice(0, 4)}-${c.slice(4)}${hex8(this.u3[i])}`;
   }
   isOwed(i) { return (this.flags[i] & OWED) !== 0; }
+  /** a place in the table → the position a page is told (`base`, above) */
+  place(i) { return i - this.base; }
+  /** the line of a card's record, wherever the card stood; null: not known */
+  recordLine(i) { const l = this.lines[i], side = l < 0 ? this.side.get(this.idAt[i]) : null; return l >= 0 ? l : side && Number.isInteger(side.record) ? side.record : null; }
+  /** had the card words of its own (as src/search-model.js textOf counts them)? */
+  hadWords(i) { return (this.flags[i] & SAID) !== 0; }
+  /** what a name is looked for by, before it is compared whole (`idHash`) */
+  hash(id) { return hashOf(this._own(id)); }
   /** the row of a record's uuid: the first, or the last (`last`: one record may be several cards); `standing` = only one not taken back.
    *  `card(i)` = the owed card of row i, asked instead of its row. -1 = none */
   findUuid(uuid, { last = false, standing = false, card = null } = {}) {
@@ -196,10 +247,11 @@ class HistoryRows {
     }
     return -1;
   }
-  findId(id, { card = null } = {}) {
+  /** `from` = the first row looked at (`base`: of the cards the list held) */
+  findId(id, { card = null, from = 0 } = {}) {
     if (!isText(id)) return -1;
-    const h = hashOf(this._own(id));
-    for (let i = 0; i < this.n; i++) {
+    const h = this.hash(id);
+    for (let i = from; i < this.n; i++) {
       const own = card && this.flags[i] & OWED ? card(i) : null;
       if (own ? own.id === id : this.idHash[i] === h && this.idOf(i) === id) return i;
     }
@@ -279,7 +331,7 @@ class Held {
   page(cards) { return strikePage(this, cards); }
   /** WHAT OF A CUT LIES ABOVE THE LIST, as the pages are told it, who hold such cards by their place or by their line: from the first card taken back there (`at`, `line`) up to the place
    *  behind the last one (`to`, `toLine`): where the list begins, or before it, where the cut had an end of its own there (an answer that came late takes nothing said after the press). A card of no record says no line: that of the next one that has one, for the page's cards of no line go with those beside them. null: nothing */
-  above(c) { return c && c.row >= 0 ? { at: c.row, line: this.lineFrom(c.row), to: c.rowEnd, toLine: this.lineFrom(c.rowEnd) } : null; }
+  above(c) { return c && c.row >= 0 ? { at: this.rows.place(c.row), line: this.lineFrom(c.row), to: this.rows.place(c.rowEnd), toLine: this.lineFrom(c.rowEnd) } : null; }
   /** the mark at a position ('rollback', 'superseded'), or null */
   markAt(i) { const m = this.cardAt(i); return (m ? m.rewound : i >= 0 && i < this.rows.n ? kindOf(this.rows.marks[i]) : null) || null; }
   /** taken back, wherever it stands: a card owed is marked with its row. → did it change */

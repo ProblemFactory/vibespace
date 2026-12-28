@@ -768,6 +768,8 @@ class MessageManager extends MessageWindow {
   /** B-54e3 unit 6: A HELPER'S ASKS WHOSE CALL CARD IS NOT IN THE LIST (its helper's launch not drawn yet, a helper's own helper, a card above
    *  what was loaded) — each `_helperOrphans` entry, in the order they came… */
   _heldAsks() { const out = []; if (this._helperOrphans) for (const list of this._helperOrphans.values()) out.push(...list); return out; }
+  /** …and does a question wait here, a helper's or this conversation's own (`_askStash`), whose card is not in the list (src/server/short-load.js) */
+  asksWithNoCard() { return !!(this._askStash && this._askStash.size) || this._heldAsks().some((a) => isWaiting(askState(a, null))); }
   /** …and one of them by its request id → the ask, or null (the server answers and judges it as one on a card) */
   heldAskById(requestId) { return requestId == null ? null : this._heldAsks().find((a) => a.requestId === String(requestId)) || null; }
 

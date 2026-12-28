@@ -200,19 +200,30 @@ function feedPeerCardNow(session, card) {
   // and replayed after the rebuild (a harness-delivered message carries a msgId and its JSONL record; the transcript renders it)
   const own = NR.isOwnNotice(card);
   if (!session._historyLoaded && card && !card.msgId && !own) {   // C1: only a `recorded` card is held now — an own notice has the ring
-    const held = session._heldPeerCards || (session._heldPeerCards = []);
     card = { ...card, cameAt: Date.now() };   // 主开发 r16354: drawn now, and at each rebuild that finds no record of it: one card, one moment
-    held.push(card);
-    if (held.length > HELD_PEER_CARDS_CAP) {
-      // verify r6: the bound drops the OLDEST and says so (once at the first drop, then every 32nd — a storm never floods the journal)
-      const n = held.length - HELD_PEER_CARDS_CAP; held.splice(0, n);
-      held.dropped = (held.dropped || 0) + n;
-      if (held.dropped === n || held.dropped % HELD_PEER_CARDS_CAP === 0) console.log(`[normalizer] held peer cards for ${session.backendSessionId || session.claudeSessionId || session.id || '?'}: the bound (${HELD_PEER_CARDS_CAP}) dropped the oldest ${n} (${held.dropped} dropped so far before the first attach)`);
-    }
+    holdPeerCard(session, card);
   }
   const msg = session._normalizer.injectPeerCard(own ? asOwn(card) : card);
   if (own) ringNotice(session, card, msg);
   return true;
+}
+/** …held for the next draw, the newest of them */
+function holdPeerCard(session, card) {
+  const held = session._heldPeerCards || (session._heldPeerCards = []);
+  held.push(card);
+  if (held.length > HELD_PEER_CARDS_CAP) {
+    // verify r6: the bound drops the OLDEST and says so (once at the first drop, then every 32nd — a storm never floods the journal)
+    const n = held.length - HELD_PEER_CARDS_CAP; held.splice(0, n);
+    held.dropped = (held.dropped || 0) + n;
+    if (held.dropped === n || held.dropped % HELD_PEER_CARDS_CAP === 0) console.log(`[normalizer] held peer cards for ${session.backendSessionId || session.claudeSessionId || session.id || '?'}: the bound (${HELD_PEER_CARDS_CAP}) dropped the oldest ${n} (${held.dropped} dropped so far before the first attach)`);
+  }
+}
+/** A DRAW THAT IS NOBODY's (src/server/short-load.js; round 917). Another agent's message that came while it was made stands in its queue alone: the program writes its record once it takes the message, and nobody says
+ *  it again. It is held for the next draw, as one that came before the first. Whatever else the queue has is said again: by the program's output, the rings, the stores, the kept rows */
+function holdQueued(session) {
+  const alone = (e) => e.kind === 'peer' && !!e.card && !e.card.msgId && !NR.isOwnNotice(e.card), queue = session._rebuildQueue || [];
+  for (const e of queue) if (alone(e)) holdPeerCard(session, { ...e.card, cameAt: e.at });
+  session._rebuildQueue = queue.filter((e) => !alone(e));
 }
 const HELD_PEER_CARDS_CAP = 32;
 /** Row B-422c: the normalizer a person sees was REBUILT — the history loaded, or the transcript reader refused it (the rebuild ran
@@ -464,7 +475,7 @@ function feedArtifactCard(session, block) {
 // (message-window convertHistoryAsync), so the rows and the cards are the unpaced fold's, in the same order and the same places.
 const DERIVE_PACED = 64, DERIVE_TURN_MS = 20;
 /** `from` (E8 unit 11): what an earlier derivation of this very list knew where it ended ({ rows, runs, seen }); it goes on from there. `laid(block)` = who places a card made here */
-function artifactDeriver(mm, { artifactsOf, cwd = '', host = '', helper = null, quoted = undefined }, { from = null, laid = (b) => placeArtifactCard(mm, b) } = {}) {
+function artifactDeriver(mm, { artifactsOf, cwd = '', host = '', helper = null, quoted = undefined, above = false }, { from = null, laid = (b) => placeArtifactCard(mm, b) } = {}) {
   let rows = from ? from.rows : {};
   let prev = null;
   const hstate = from ? { runs: from.runs, seen: from.seen } : { runs: new Map(), seen: new Set() }; // lane artifacts-handover: the helper door's state for THIS derivation
@@ -485,15 +496,27 @@ function artifactDeriver(mm, { artifactsOf, cwd = '', host = '', helper = null, 
     const r = AF.apply(rows, { host, cwd, ...o, at: recordAt(raw), by: AF.opAuthor(o) }); // the person's own page link stays theirs (lane artifacts-by-intent)
     if (r.skipped || !r.row) return;
     rows = r.rows;
-    if (AF.cardWorthy(r.row)) { const b = AF.cardBlock(r.row); if (!patchArtifactCard(mm, b, { emit: false })) laid(b); }
+    if (mm && AF.cardWorthy(r.row)) { const b = AF.cardBlock(r.row); if (!patchArtifactCard(mm, b, { emit: false })) laid(b); }   // no `mm`: rows alone (artifactsAbove)
   }
   const prefetch = async (records) => {
     if (!who || !artifactHelperPrefetch) return;
     const runs = new Map(hstate.runs);   // the helpers started before these records; the walk adds the ones they start, and the next answer goes on from both
-    try { read = await artifactHelperPrefetch(who, records, { runs }); if (read) hstate.runs = runs; } catch { read = null; }
+    try { read = await artifactHelperPrefetch(who, records, { runs, ...(above ? { above } : {}) }); if (read) hstate.runs = runs; } catch { read = null; }
   };
   // `before` answers the previous record's fold — a promise when it is paced (the conversion awaits it); `end` is awaited
   return { prefetch, before: (raw) => { const p = prev ? fold(prev) : null; prev = raw; return p; }, end: async () => { if (prev) await fold(prev); prev = null; return rows; }, state: () => ({ rows, runs: hstate.runs, seen: hstate.seen }) };
+}
+/** THE ROWS OF A WHOLE FILE, as the reader's walk folded them (主开发 r18345 c; src/walk-made.js), finished here → the rows | null. What a tray answer quotes and what a helper wrote is folded as a rebuild folds it, by itself, for it stands among the
+ *  walk's own by its time and not behind them: the two parts are joined (AF.join: who made a file first, who changed it last, the counts added) */
+async function artifactsAbove(session, { rows, asks }) {
+  const mm = session && session._normalizer, o = mm ? artifactsOptsOf(session, mm.sessionId) : null;
+  if (!o) return null;
+  if (!asks.length) return rows;
+  const derive = artifactDeriver(null, { ...o, above: true, artifactsOf: (x) => x.quotes || [] });
+  await derive.prefetch(asks);
+  let from = Date.now();
+  for (const x of asks) { await derive.before(x); if (Date.now() - from < DERIVE_TURN_MS) continue; await new Promise((r) => setImmediate(r)); from = Date.now(); }   // a turn of the loop once that much of one went
+  return AF.join(rows, await derive.end(), { sum: true });
 }
 // lane artifacts-registries: the pages / designs rows a rebuild reads from THEIR stores (src/server/artifact-registry.js
 // storeRowsOf, set by its configure) — the third merge input beside the transcript's derivation and the persisted rows
@@ -530,6 +553,15 @@ function settleArtifactCards(mm, rows) {
     if (!AF.cardWorthy(row)) continue;
     const b = AF.cardBlock(row);
     if (!patchArtifactCard(mm, b, { emit: false })) placeArtifactCard(mm, b, { rebuilt: true, marks: marks || (marks = typeof mm.pressMarks === 'function' ? mm.pressMarks() : []) });
+  }
+}
+/** …and of the rows that moved because the records above the list were read (artifactsAbove), a list that stands: a drawn card says its row's new counts where it is; one from before the list goes to its older page. NONE IS LAID INTO THE LIST:
+ *  the pages know its places. Such a one (a helper's file that was not read in time for the load) is in the Artifacts list, and drawn by the next load */
+function settleLearned(mm, rows) {
+  for (const row of rows) {
+    if (!AF.cardWorthy(row)) continue;
+    const b = AF.cardBlock(row);
+    if (!patchArtifactCard(mm, b) && AF.cardPlacement(b, mm.artifactSlab || {}) === 'none') placeArtifactCard(mm, b, { rebuilt: true });
   }
 }
 /** THE ONE writer of a browser-session card into a normalizer (any harness: every normalizer keeps `messages`,
@@ -967,7 +999,7 @@ function artifactDeriveOpts({ backend, cwd, host, sessionId = null } = {}) {
   return typeof of === 'function' ? { artifactsOf: of, cwd: cwd || '', host: host || '', helper: { backend: backend || 'claude', sessionId } } : null;
 }
 const artifactsOptsOf = (session, sessionId) => { const o = artifactDeriveOpts({ backend: session.backend, cwd: session.cwd, host: session.host, sessionId: session.claudeSessionId || session.backendSessionId || null }); return o && artifactQuoteSource ? { ...o, quoted: artifactQuoteSource(session, sessionId || session.sockName) } : o; }; // r10: + whose item a tray answer quotes
-function rebuildHistory(session, sessionId, records, { budgetMs, onProgress, replay = null, helperResults = null, fromStart = false, notLoaded = null, notLoadedInfo = null, of = null } = {}) {
+function rebuildHistory(session, sessionId, records, { budgetMs, onProgress, replay = null, helperResults = null, fromStart = false, notLoaded = null, notLoadedInfo = null, of = null, may = null } = {}) {
   if (session._rebuildPromise) return session._rebuildPromise;
   const opHandlers = [...(session._normalizer?.listeners || [])], conv = of || session.claudeSessionId || session.backendSessionId || (session._nobody && session._nobody.named) || null;   // whose records these are (`of`: the reader's own word, whose file it read): cleared before they are drawn, the line of the next one is not first here, it comes behind them (the queue)
   // 2.369.402: the conversation's cost fold rides the rebuild — the old normalizer's (the kept fact the boot resumed + every
@@ -1002,10 +1034,12 @@ function rebuildHistory(session, sessionId, records, { budgetMs, onProgress, rep
       // 2026-09-27: the browser-session cards, read from the trace markers NOW and placed by time between the records
       // lane group-report-card: + the group messages this conversation was handed with a turn (the ring's report cards)
       await convertWithCards(mm, records, [...browserCardsFor({ session }), ...GC.ringCards(session._groupCards), ...noticeDues(session)], { artifacts: artifactsOptsOf(session, sessionId), of: conv, ...(budgetMs ? { budgetMs } : {}), onSlice: (done) => { session._rebuildProgress = { done, total: records?.length || 0 }; try { onProgress?.(session._rebuildProgress); } catch { } } });
+      if (may && !notLoaded && may(session, mm)) { holdQueued(session); return; }   // 主开发 r18345: read from its newest part alone, and that part may not be its list (src/server/short-load.js): NOT loaded, and nothing below is spent on it. Its attach reads the conversation whole
       // lane artifacts-model: the re-derived deliverable rows ∪ the persisted ones (the user's saves) — every card says the merge
       // lane artifacts-registries: ∪ the pages / designs rows from their own stores (a page published twice = one row)
       // lane artifacts-by-intent r6: ∪ the asks the For-you store keeps (the same store-rows seam); a stamp the merge gained is persisted
-      try { const was = session._artifacts || {}; session._artifacts = AF.merge(AF.merge(mm.derivedArtifacts || {}, session._artifacts || {}), artifactStoreRows(session, sessionId)); if (artifactPersistSink && AF.stampsGained(was, session._artifacts)) artifactPersistSink(session); settleArtifactCards(mm, session._artifacts); settleArtifactCards(mm, artifactServiceRows(session)); } catch (err) { console.error('[normalizer] deliverable rows not merged:', err.message); }
+      // …and a list read from its newest part alone knows less of a file than the kept row does (that it was written, its size): joined first (src/server/short-load.js)
+      try { if (session._residentStart && session._residentStart.short === true) mm.derivedArtifacts = AF.join(mm.derivedArtifacts || {}, session._artifacts || {}); const was = session._artifacts || {}; session._artifacts = AF.merge(AF.merge(mm.derivedArtifacts || {}, session._artifacts || {}), artifactStoreRows(session, sessionId)); if (artifactPersistSink && AF.stampsGained(was, session._artifacts)) artifactPersistSink(session); settleArtifactCards(mm, session._artifacts); settleArtifactCards(mm, artifactServiceRows(session)); } catch (err) { console.error('[normalizer] deliverable rows not merged:', err.message); }
       // the persisted task records (2.369.140) — silent, after the history, before the live queue; `since`: heard after these records' ring was read
       // (a shown attach waits a moment between the two), so an end that came in between is not passed by
       const ringAt = require('./session-store').ringReadOf(records);
@@ -1061,3 +1095,4 @@ module.exports = { createMessageManager, NORMALIZERS, feedLive, feedPeerCard, re
   drawDues, keptAside, placeArtifactCard, patchArtifactCard, feedArtifactCard, artifactCardId, artifactDeriveOpts, setArtifactStoreSource, setArtifactHelperSource, artifactStoreRows, setArtifactServiceSource, setArtifactPersistSink, setArtifactQuoteSource, // lane artifacts-model: the deliverable card // lane browser-propose: the proposal card
   setGroupCardPersist, feedGroupCard, placeGroupCard, upgradeWakeCards, redactGroupCards, resolveOffersOf };
 Object.assign(module.exports, { Dues, duesFor, dueWaits, noteAside, KEPT_CARD });   // the step that sets a floor (src/server/history-floor.js)
+Object.assign(module.exports, { recordAt, artifactsAbove, settleLearned });   // the deliverables of what stands above a list (src/walk-made.js, src/server/artifact-registry.js learnAbove)

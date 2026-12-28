@@ -387,6 +387,24 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
     if (out.length) await sendRows(session, cur, sid, host, out, outCards);
     else if (lacks || rows) liveCur(session, cur).liveRefusals = 0;   // nothing was missing: that share waits no more, and its refusals are no later one's
   }
+  /** CARDS THAT STAND ABOVE A LIST AND WERE NEVER IN IT (主开发 r18345; src/server/short-load.js): no walk of this hub meets them. Most have a row from before the start. Asked by their names, a share at a time (`ids`: of cards
+   *  that had words); one that is missing keeps the conversation for the backfill, which reads its file again, as far up as a whole load does. → true: these all stand, or none was to be asked for; false: ask no further (it is kept now, or there was no answer:
+   *  the next start asks again) */
+  function askAbove(session, ids) {
+    const sid = sidOf(session), host = (session && session.host) || '', mids = ids.filter((id) => !M.bareMid(nameOf(id)));
+    if (!sid || st === 'disabled' || st === 'closed') return Promise.resolve(false);
+    if (!mids.length) return Promise.resolve(true);
+    return call('missingOf', { sid, host, mids }).then((r) => {
+      const gone = r && Array.isArray(r.missing) ? r.missing.map((k) => mids[k]) : null;
+      if (gone && gone.length) { keepFor(host + '|' + sid, gone); counts.aboveKept = (counts.aboveKept || 0) + 1; }
+      return !!gone && !gone.length;
+    }, () => false);
+  }
+  /** …and where nothing can name them: the conversation is kept unasked */
+  function keepAbove(session) {
+    const sid = sidOf(session); if (!sid || st === 'disabled' || st === 'closed') return;
+    keepFor(((session && session.host) || '') + '|' + sid, []); counts.aboveKept = (counts.aboveKept || 0) + 1;
+  }
   /** the place of the first card of these names that a list holds below a place; none: that place */
   const firstOf = (mm, ids, below) => { const list = mm.messages || []; for (let i = 0; i < list.length && posOf(mm, i) < below; i++) if (list[i] && ids.has(list[i].id)) return posOf(mm, i); return below; };
   /** A CARD THE INDEX COULD MAKE NO WORDS OF (its drawing threw, or its text): passed, so that it holds back no card behind it, and said in one line a minute, by the count alone */
@@ -668,7 +686,7 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
     return r;
   }
 
-  const api = { start, schedule, backfill, noteLive, sentTo, noteRekeys, noteArtifact, noteCleared, search, status, rebuild, forget, close, call, stats: () => ({ state: st, reason, code, dir, ready, lastBuild: lastBuildAt, clearedPartial: clearedPartial || partialGroups.size > 0, liveWalks: walks.size, ...counts, backfill: { ...progress } }), get dir() { return dir; } };
+  const api = { start, schedule, backfill, noteLive, sentTo, askAbove, keepAbove, noteRekeys, noteArtifact, noteCleared, search, status, rebuild, forget, close, call, stats: () => ({ state: st, reason, code, dir, ready, lastBuild: lastBuildAt, clearedPartial: clearedPartial || partialGroups.size > 0, liveWalks: walks.size, ...counts, backfill: { ...progress } }), get dir() { return dir; } };
   return api;
 }
 
@@ -729,6 +747,8 @@ const use = (ix) => { wired = ix; return ix; }; // a suite points the live / art
 // the live gate + the artifact registry call these; both are no-ops before wire()
 const noteLive = (session) => { if (wired) wired.noteLive(session); };
 const sentTo = (session) => (wired && typeof wired.sentTo === 'function' ? wired.sentTo(session) : Infinity);
+const askAbove = (session, ids) => (wired && typeof wired.askAbove === 'function' ? wired.askAbove(session, ids) : Promise.resolve(false));
+const keepAbove = (session) => { if (wired && typeof wired.keepAbove === 'function') wired.keepAbove(session); };
 const noteArtifact = (a) => { if (wired) wired.noteArtifact(a); };
 const noteRekeys = (session, rekeys) => { if (wired && typeof wired.noteRekeys === 'function') wired.noteRekeys(session, rekeys); };   // E7 step four unit A (S1): the hub's re-key
 // B-b291: the channels wiring sets the source (the groups engine's clearedCopies) and tells every clear
@@ -736,4 +756,4 @@ let clearedSource = null, clearedSourceAll = null;
 const setClearedSource = (fn, all = null) => { clearedSource = typeof fn === 'function' ? fn : null; clearedSourceAll = typeof all === 'function' ? all : null; };
 const noteCleared = (gid) => { if (wired && typeof wired.noteCleared === 'function') wired.noteCleared(gid); };
 
-module.exports = { create, mount, wire, get, use, noteLive, sentTo, noteRekeys, noteArtifact, noteCleared, setClearedSource, indexDirFor, localDiskVerdict, REASON, PORTION };
+module.exports = { create, mount, wire, get, use, noteLive, sentTo, askAbove, keepAbove, noteRekeys, noteArtifact, noteCleared, setClearedSource, indexDirFor, localDiskVerdict, REASON, PORTION };

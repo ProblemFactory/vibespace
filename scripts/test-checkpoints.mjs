@@ -1036,7 +1036,7 @@ say('— §9 the page\'s door');
       REWIND_LIFE_MS: door.REWIND_LIFE_MS, POINT_FIELDS: door.POINT_FIELDS, REWIND_REQUEST_PREFIX: door.REWIND_REQUEST_PREFIX, textOf: door.textOf, wordsBack, setTimeout: stubSet, clearTimeout: stubClear, sessionStorage: store,
       // B-c87d: chat-view's rewind answer focuses the composer through the late-focus door (its own gate: test-late-focus); here a
       // stand-in door that takes the keys, over the scene's clock
-      openClock: () => clock.now, PAGE_START: 0, lateFocus: (v) => { if (v && typeof v.focus === 'function') v.focus(); return true; },
+      openClock: () => clock.now, lastPersonAct: () => (box.actAt === undefined ? null : { at: box.actAt, target: box.actOn || null }), PAGE_START: 0, lateFocus: (v) => { if (v && typeof v.focus === 'function') v.focus(); return true; },
       showToast: (m, o) => said.push([m, o && o.type]),
       sendRefusedWords: new Function('t', 'return ' + (() => { const cv0 = read('src/lib/chat-view.js'), a = cv0.indexOf('function sendRefusedWords(m) {'); return cv0.slice(a, cv0.indexOf('\n}\n', a) + 2); })())(T),
       pressRefusedWords: new Function('t', 'return ' + (() => { const cv0 = read('src/lib/chat-view.js'), a = cv0.indexOf('function pressRefusedWords(m) {'); return cv0.slice(a, cv0.indexOf('\n}\n', a) + 2); })())(T),   // 主开发 r11325 G3
@@ -1185,6 +1185,52 @@ say('— §9 the page\'s door');
   await press('vsr-twin', 3); said.length = 0; box._textarea.value = '';
   view._onRewindAnswer({ requestId: 'vsr-twin', answer: { rewound: true, targetMessageUuid: U(31), prefillText: 'ask' }, taken: 0, already: true });
   if (!said.some((x) => /^Rewound to before your message\. Your words are back in the box\.$/.test(x[0])) || said.some((x) => /could not mark/.test(x[0]))) bad.push(`view:a-twin-answer-is-a-plain-success (${said.map((x) => x[0])})`);
+  // A MESSAGE WHOSE ROW IS ON ITS WAY TO THE HUB (主开发 r18380; src/server/short-load.js): the hub holds the answer back; the page says so once it takes longer than a blink, and the question then comes by itself, unless the person went on: then that is said
+  {
+    view._yes = false;   // the question comes, and is answered with no: what goes out behind a yes is told of elsewhere
+    const older = { ...person, id: 'above-1', inRows: true }, notes = [], WAITS = /still being read/, WENT = /^You went on with something else, .* Nothing was taken back\.$/, heard = new Set(), scene = async (of, { after = 0, act = null, on = null, click = false, answer = {}, msg = older, doors = [] } = {}) => {
+      Object.assign(of, { _messages: convo2, _yes: false, _rewindInFlight: false, _disposed: false, _filesCheckNote: null, _messageList: { contains: (x) => x === 'a message' || x?.inList === true, querySelectorAll: () => doors, addEventListener: (_, go) => heard.add(go), removeEventListener: (_, go) => heard.delete(go) } }); said.length = 0; notes.length = 0; box.actAt = clock.now; clock.now += 5; const was = clock.timers.length;
+      of._rewindFromMessage(msg); await tick();
+      const q = reqs[reqs.length - 1], early = said.filter((x) => WAITS.test(x[0])).length;
+      advance(after); if (act !== null) { box.actAt = clock.now + act; box.actOn = on; } if (click) for (const go of [...heard]) go({ target: on });
+      const note = said.filter((x) => WAITS.test(x[0])).length;
+      if (answer) q.match({ type: 'rewind-result', sessionId: 'sess-1', reqId: q.msg.reqId, ok: true, dryRun: true, taken: 3, turns: 2, files: false, ...answer }); else q.opts.onTimeout();
+      await tick(); const timers = clock.timers.length - was + heard.size; delete box.actAt; delete box.actOn;
+      return JSON.stringify([early, note, notes.length ? notes.every((n) => n.gone) : null, of._filesCheckNote === null, said.some((x) => x[0] === 'confirm'), said.some((x) => /No answer to the rewind yet/.test(x[0])), of._rewindInFlight, timers]);
+    };
+    const noting = LIFTED.map((x) => (x && x.showToast ? { ...x, showToast: (m, o) => { said.push([m, o && o.type]); const n = { gone: false, remove() { this.gone = true; }, contains: (x) => x === 'the note' }; if (WAITS.test(m)) notes.push(n); return n; } } : x)), viewOf = (...edit) => Object.assign(new (noFloor(lift(...noting, ...(edit.length ? [edit] : []))))(), view);
+    const v = viewOf(), got = { quick: await scene(v, { after: 300 }), slow: await scene(v, { after: 900 }), gone: await scene(v, { after: 900, act: -10 }), scrolled: await scene(v, { after: 900, act: -2000 }), quickAct: await scene(v, { after: 300, act: -10 }), never: await scene(v, { after: 900, answer: false }), known: await scene(v, { after: 900, act: -10, msg: { ...older, rowAt: -40 } }) };
+    const want = { quick: '[0,0,null,true,true,false,false,0]', slow: '[0,1,true,true,true,false,false,0]', gone: '[0,1,true,true,false,false,false,0]', scrolled: '[0,1,true,true,true,false,false,0]', quickAct: '[0,0,null,true,true,false,false,0]', never: '[0,1,true,true,false,true,false,0]', known: '[0,0,null,true,true,false,false,0]' };
+    for (const k of Object.keys(want)) if (got[k] !== want[k]) bad.push(`view:a-row-on-its-way-${k} (${got[k]})`);
+    // gone on: said in a line of its own. The same button once more, a finger on the conversation, the note itself: no going on
+    const words = () => said.map((x) => x[0]), HERE = '(!(act?.at > pressed) || !!act.target &&', stays = async (of, on, click = false) => { const s = await scene(of, { after: 900, act: -10, on, click }); return [s === want.slow, words().some((x) => WENT.test(x))]; };
+    await scene(v, { after: 900, act: -10, on: 'the box' }); const went = words().filter((x) => WENT.test(x)).length, on = (...is) => ({ inList: true, closest: (q) => (q.split(', ').some((x) => is.includes(x)) ? {} : null) }), here = [await stays(v, 'a message'), await stays(v, 'the note'), await stays(v, on('button', '.chat-rewind-btn'), true)], far = await stays(viewOf(HERE, '(!(act?.at > pressed) || false &&'), 'a message');
+    // a finger that scrolls comes down on a card's head, or on a link, and clicks neither; whoever opens one, or writes in a card, has gone on
+    const slid = [await stays(v, on('summary')), await stays(v, on('.chat-link'))], opens = [await stays(v, on('summary'), true), await stays(v, on('.chat-link'), true), await stays(v, on('textarea'))], down = await stays(viewOf('&& !writes(act.target)', "&& !act.target.closest?.('summary')"), on('summary'));
+    if (went !== 1 || JSON.stringify(here) !== '[[true,false],[true,false],[true,false]]' || JSON.stringify([slid, opens, far, down]) !== '[[[true,false],[true,false]],[[false,true],[false,true],[false,true]],[false,true],[false,true]]') bad.push(`view:who-goes-on-is-told-and-who-stays-is-asked (${JSON.stringify([went, here, slid, opens, far, down])})`);
+    // «Rewind to here» on another message meanwhile: that is the press, and its question the one that comes; and the connection goes meanwhile: said, and the door is free
+    const second = async (of) => {
+      Object.assign(of, { _messages: convo2, _yes: false, _rewindInFlight: false, _disposed: false, _filesCheckNote: null, _rowWait: null, _messageList: { contains: () => false, querySelectorAll: () => [] } }); said.length = 0; notes.length = 0; box.actAt = clock.now; clock.now += 5; const was = clock.timers.length;
+      of._rewindFromMessage(older); await tick(); const a = reqs[reqs.length - 1]; advance(900); of._rewindFromMessage({ ...older, id: 'above-2' }); await tick(); const b = reqs[reqs.length - 1], out = [b.msg.msgId, a.done, notes.length > 0 && notes[0].gone];
+      b.match({ type: 'rewind-result', sessionId: 'sess-1', reqId: b.msg.reqId, ok: true, dryRun: true, taken: 1, turns: 1, files: false }); await tick();
+      const asked = said.filter((x) => x[0] === 'confirm').length; clock.timers.length = was; delete box.actAt; return JSON.stringify([...out, asked]);
+    };
+    const newest = await second(v), first = await second(viewOf('if (this._rowWait && this._rowWait.id !== msg.id) this._rowWait.leave();', ''));
+    if (newest !== '["above-2",true,true,1]' || first === newest || !first.startsWith('["above-1",false')) bad.push(`view:another-message-pressed-meanwhile (${newest} ${first})`);
+    await scene(v, { after: 0, answer: false }); said.length = 0; box.actAt = clock.now; v._rewindFromMessage(older); await tick(); const lone = reqs[reqs.length - 1]; advance(900); v._rowWait?.leave(true); const gone2 = [lone.done, v._rewindInFlight, v._rowWait, said.filter((x) => /No answer to the rewind yet/.test(x[0])).length, notes.every((n) => n.gone)]; delete box.actAt;
+    if (JSON.stringify(gone2) !== '[true,false,null,1,true]') bad.push(`view:the-connection-goes-while-it-waits (${JSON.stringify(gone2)})`);
+    // …told by the window's own handler of its connection, as it was made (round 917)
+    const HAND = read('src/lib/chat-view.js').split('    this._stateHandler = (connected) => {')[1].split('\n    };')[0], ENDS = '        this._rowWait?.leave(true);\n', left = (src) => { const left2 = [], w = { _hideTyping() { }, _connNotice: { down() { }, up() { } }, _rowWait: { leave: (x) => left2.push(x) }, _reconnectAttach() { } }; new Function('connected', 'container', src).call(w, false, { classList: { toggle() { } } }); return JSON.stringify(left2); };
+    if (left(HAND) !== '[true]' || left(anchored(HAND, ENDS, '')) !== '[]') bad.push(`view:a-lost-connection-ends-the-wait (${left(HAND)})`);
+    // not yet, after twelve seconds; and no row comes at all: said so, and the button goes from every message that was drawn on that account, from no other
+    const drawn = (rec) => { const el = { classList: { contains: (c) => c === 'chat-gap-msg' }, _rawMsg: rec, door: true, querySelector: () => ({ remove() { el.door = false; } }) }; return el; }, doors = [older, { ...older, id: 'above-2' }, { ...older, id: 'above-3', rowAt: -40 }, { ...person, id: 'held', inList: true }].map((rec) => drawn({ ...rec }));
+    await scene(v, { after: 900, answer: { ok: false, reason: 'rebuilding', cls: 'busy' }, doors }); const later = [words().filter((x) => /still loading/.test(x)).length, doors.filter((el) => el.door).length];
+    await scene(v, { after: 900, answer: { ok: false, reason: 'target-not-found', cls: 'moved', noRows: true }, doors }); const none = [words().filter((x) => /too far back/.test(x)).length, JSON.stringify(doors.map((el) => [el.door, el._rawMsg.inRows === true])), v._rewindInFlight];
+    if (JSON.stringify([later, none]) !== JSON.stringify([[1, 4], [1, '[[false,false],[false,false],[true,true],[true,false]]', false]])) bad.push(`view:a-row-that-does-not-come (${JSON.stringify([later, none])})`);
+    const pushy = await scene(viewOf(HERE, '(true ||'), { after: 900, act: -10 }), mute = await scene(viewOf('due ? this._awaitRow(msg.id, () => { this._rewindCancel?.(); free(); }) : () => true;', '() => true;'), { after: 900 });
+    if (pushy === want.gone || mute === want.slow) bad.push('CONTROL:view:a-row-on-its-way');
+    view._yes = true;
+  }
   // BOUND BEFORE IT IS SENT: the result frame never comes (lost in a drop) — the CLI's answer under the page's own id binds
   view._yes = true; view._rewindInFlight = false; said.length = 0; view._rewindFromMessage(person); await tick();
   { const d = reqs[reqs.length - 1]; d.match({ type: 'rewind-result', sessionId: 'sess-1', reqId: d.msg.reqId, ok: true, dryRun: true, taken: 3, turns: 2, files: false }); await tick(); }

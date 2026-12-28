@@ -644,6 +644,16 @@ const JSONL_TAIL_BYTES = 32 * 1024 * 1024;
 /** WILL A FIRST LOAD TAKE A CONVERSATION OF THIS SIZE WHOLE (the whole rule of jsonlGapInfo below)? Then nothing of it stands
  *  above the hub's list (主开发 r17789, src/transcript-service.js noOlderPart) */
 const wholeAtLoad = (size) => size <= JSONL_HEAD_BYTES + JSONL_TAIL_BYTES;
+/** THE SHORT TAIL (主开发 r18345): what a first load reads of a file longer than `over` where the oldest cards of a conversation may go (src/server/short-load.js says of which). THE ONE PLACE OF BOTH FIGURES:
+ *  whoever asks where such a list begins asks its stamp (src/session-store.js _seamCut), as of any list that begins inside its file */
+const SHORT_TAIL = Object.freeze({ over: 12 * 1048576, keep: 8 * 1048576 });
+/** …AND WHAT IS ASKED OF THE LINES BETWEEN ITS BEGIN AND TODAY's, by their bytes, not one of them read: does one say which model a turn asked for, before another one served it. A status looks for that through its newest
+ *  `reach` records (src/session-store.js chatStatus); a text that quotes such a record has its quotes escaped, and is none */
+const FALLBACK_WORD = Buffer.from('"type":"fallback"'), SHORT_LOOK = 1 << 20;
+function askedBetween(fd, from, to) {
+  for (let at = from; at < to; at += SHORT_LOOK) if (_preadAll(fd, at, Math.min(to, at + SHORT_LOOK + FALLBACK_WORD.length - 1)).includes(FALLBACK_WORD)) return true;
+  return false;
+}
 /** B-437e unit 1 B1 — CUT BEFORE TAIL: where an EARLIER file ends for a history that went on from inside it. `cut` = { untilOrdinal,
  *  endOffset } — the first ordinal that is no longer part of it, and (Codex 0.177.3) that record's byte place. The place is taken where
  *  it fits: a line begins there and carries that ordinal (or a later one). Anything else — the file's end, no place given (an older
@@ -879,7 +889,9 @@ const _PROBE = 4096;
  *  the cached span re-read equal (the append-only check); anything else is a
  *  full read. `opts.appendOnly` = return null instead of a full read (the
  *  async warm hands the full read to the worker). Never a new array in place:
- *  a caller holding the old `messages` never sees it change. */
+ *  a caller holding the old `messages` never sees it change.
+ *  `opts.short` = a full read takes the SHORT TAIL (above) where the file is longer than that one's bound. Its entry says so: `short` = { asked } (`asked`: a record between its begin and today's names the model a
+ *  turn asked for; looked for where the entry's own do not say one and are fewer than `opts.reach`), and keeps the word while it grows, till it is as long as any other. */
 function readJsonlTail(fp, prev, opts = {}) {
   const dropSubagent = !!opts.dropSubagent;
   const stat0 = opts.stat || fs.statSync(fp);
@@ -922,20 +934,21 @@ function readJsonlTail(fp, prev, opts = {}) {
           ? buf.toString('latin1', tailFrom - prev.spanEnd, end - prev.spanEnd)
           : _preadAll(fd, tailFrom, end).toString('latin1');
         const readEnd = prev.spanEnd + buf.length;
-        const entry = { mtimeMs: readEnd === size ? stat.mtimeMs : -1, size: readEnd, ino: stat.ino, dev: stat.dev, spanStart, spanEnd: end, messages, starts, partial: got.partial !== undefined ? 1 : 0, headProbe, tailProbe, incr: true };
+        const entry = { mtimeMs: readEnd === size ? stat.mtimeMs : -1, size: readEnd, ino: stat.ino, dev: stat.dev, spanStart, spanEnd: end, messages, starts, partial: got.partial !== undefined ? 1 : 0, headProbe, tailProbe, incr: true, ...(prev.short && lower < prev.spanStart ? { short: prev.short } : {}) };
         return { entry, mode: 'append', bytes: buf.length };
       }
     }
     if (opts.appendOnly) return null;
     // FULL: exactly readJsonlBounded's tailOnly rule, on bytes
-    const from = Math.max(lower, 0);
-    const raw = _preadAll(fd, from, size);
+    let from = Math.max(lower, 0), short = opts.short === true && size > SHORT_TAIL.over, raw = _preadAll(fd, short ? size - SHORT_TAIL.keep : from, size);
+    if (short && raw.subarray(0, -1).indexOf(10) === -1) { short = false; raw = _preadAll(fd, from, size); }   // no line begins in it, its last one is longer than all of it: today's tail
+    if (short) from = size - SHORT_TAIL.keep;
     let start = from, buf = raw, incr = true;
-    if (lower >= 0) {
+    if (lower >= 0 || short) {
       const nl = raw.indexOf(10);
       if (nl === -1) incr = false;              // one line longer than the tail: the string path keeps the fragment — never extended
       else { buf = raw.subarray(nl + 1); start = from + nl + 1; }
-      if (opts.warnLarge !== false) console.warn(`[jsonl] large session file ${fp} (${Math.round(size / 1048576)}MB): tail-only display (last ${JSONL_TAIL_BYTES / 1048576}MB), earlier history seek-loaded on scroll`);
+      if (opts.warnLarge !== false && !short) console.warn(`[jsonl] large session file ${fp} (${Math.round(size / 1048576)}MB): tail-only display (last ${JSONL_TAIL_BYTES / 1048576}MB), earlier history seek-loaded on scroll`);
     }
     const got = _parseJsonlLines(buf, start, dropSubagent);
     const messages = got.records;
@@ -949,6 +962,7 @@ function readJsonlTail(fp, prev, opts = {}) {
       headProbe: buf.toString('latin1', 0, Math.min(end - start, _PROBE)),
       tailProbe: buf.toString('latin1', Math.max(0, end - start - _PROBE), end - start),
       incr,
+      ...(short ? { short: { asked: !(messages.length >= opts.reach) && !messages.some(require('../tail-facts.js').saysAsked) && askedBetween(fd, Math.max(lower, 0), start) } } : {}),
     };
     return { entry, mode: 'full', bytes: raw.length };
   } finally { fs.closeSync(fd); }
@@ -1126,6 +1140,9 @@ let _foldCalls = 0;   // r7846 (a): each driver call's stamp — the folds ask a
 // it the least recently asked pass goes (one asked within its minute and not ended stays: two pages in turn never undo each other).
 const PASSES = new Map();
 const HISTORY_PASS = path.join(__dirname, '..', 'history-pass.js');   // the HUB's lane only: a computed path is never an input of the device bundle (§107)
+const WALK_ROWS = path.join(__dirname, '..', 'walk-rows.js');   // …and the table of what stands above a list that begins inside its file (主开发 r18345), the same way
+const WALK_MADE = path.join(__dirname, '..', 'walk-made.js');   // …and the deliverables every record of the file says, folded beside it (the same)
+const ROWS_PART = 10000;   // the most rows one answer hands over
 const PASS_BUDGET = 64 * 1024 * 1024, PASS_HELD_MS = 60000, CARD_BYTES = 512;
 let passBudget = PASS_BUDGET, passEvery = null;   // tests only: the budget, a checkpoint spacing
 // 主开发 r8943 (A): THE BOUND STANDS, 64 MiB a lane, whatever the file. A pass that alone passes it with a single checkpoint left (its
@@ -1142,8 +1159,13 @@ const CONVERT_LANE = { hungMs: 0 };   // no heap cap (row B-12e0): the lane's bo
 // leaves (src/history-weight.js recordWeight), two bytes a character, plus CARD_BYTES for its frame — never a flat figure a card
 const cardsBytes = (cards) => { let n = 0; for (const m of cards || []) n += CARD_BYTES + 2 * HW_WEIGHT(m); return n; };
 const HW_WEIGHT = (m) => require('../history-weight.js').recordWeight(m);
-const passBytes = (e) => e.pass.mints.bytes() + (e.pass.ledger ? e.pass.ledger.bytes() : 0) + e.pass.checkpoints.reduce((x, c) => x + c.blob.length, 0) + cardsBytes(e.pass.mm.messages) + (e.pass.marks ? e.pass.marks.size * 48 + (e.pass.marks.exactBytes || 0) : 0) + (typeof e.pass.foldBytes === 'function' ? e.pass.foldBytes() : 0);   // stage 2a: the marks by ord, about 48 bytes an entry; r9612: the fold lines too
+const passBytes = (e) => e.pass.mints.bytes() + (e.pass.ledger ? e.pass.ledger.bytes() : 0) + e.pass.checkpoints.reduce((x, c) => x + c.blob.length, 0) + cardsBytes(e.pass.mm.messages) + (e.pass.marks ? e.pass.marks.size * 48 + (e.pass.marks.exactBytes || 0) : 0) + (typeof e.pass.foldBytes === 'function' ? e.pass.foldBytes() : 0) + (e.pass.rows ? e.pass.rows.bytes() : 0);   // stage 2a: the marks by ord, about 48 bytes an entry; r9612: the fold lines too
+const cpBytes = (e) => e.pass.checkpoints.reduce((x, c) => x + c.blob.length, 0);
+const thinnest = (e) => passBytes(e) - cpBytes(e) + Math.max(0, ...e.pass.checkpoints.map((c) => c.blob.length));   // what it holds with one checkpoint left
 function passTrim(keep, personAsk = false) {
+  // what a walk writes BESIDE itself goes before the walk does, and before another file's (round 917): the rows of what stands above a list, and the deliverables with them. Who asks for those hears «over-budget»; the older
+  // pages keep their walk. Only where the second step below could not make the room: a long file's checkpoints weigh most, and thinned they leave the rows their place
+  if (keep && keep.pass.rows && thinnest(keep) > passBudget) { keep.pass.rows = null; keep.noRows = true; }
   let all = 0; for (const e of PASSES.values()) all += passBytes(e);
   for (const [k, e] of [...PASSES].sort((x, y) => x[1].at - y[1].at)) {
     if (all <= passBudget) break;
@@ -1154,7 +1176,6 @@ function passTrim(keep, personAsk = false) {
   // THE SECOND STEP (the ten lines §6: «past it the oldest checkpoints go first»; the probe: one pass of 1 GiB counted 106.8 MiB, 82.3 of
   // them checkpoints): still past the budget, the pass with the most checkpoint bytes is thinned — every other checkpoint goes and its
   // spacing doubles — until the counted bytes fit or no pass has two left. A range's warm-up grows with the spacing, never its answer
-  const cpBytes = (e) => e.pass.checkpoints.reduce((x, c) => x + c.blob.length, 0);
   while (all > passBudget) {
     let big = null; for (const e of PASSES.values()) if (e.pass.checkpoints.length >= 2 && (!big || cpBytes(e) > cpBytes(big))) big = e;
     if (!big) break;
@@ -1174,13 +1195,15 @@ function writtenInto(fd, e, st) {
   return readExactSync(fd, one, 0, 1, e.byte - 1) !== 1 || one[0] !== 0x0a;
 }
 /** the convert op (in the lane's worker). q.kind: 'pass' (advance to the file's end), 'range' {a, b} (advance to b, then its cards),
- *  'status'. `page` {bytes, ms}: the page this ask may spend (FOLDS.paged runs it; «more» ends it) */
+ *  'rows' {from} (advance to the file's end, then a portion of the rows of what stands above the list), 'status'. `page` {bytes, ms}: the page this ask may spend (FOLDS.paged runs it; «more» ends it).
+ *  `q.rows` (of 'pass' and 'rows') = the byte that list begins at; `q.cwd` = the conversation's folder. The last portion brings the deliverables too (`made`). A walk that writes no such rows, or handed them over already, is begun again: a row is written where its card leaves the walk */
 function transcriptConvert(fp, backend, q = {}, page = null) {
   const HP = require(HISTORY_PASS);
   if (!HP.passable(backend || 'claude')) return { noPass: 'harness' };   // this harness's converter has no pass (its hooks): E1's slab, by name
   fp = plainJsonlPath(fp);
   const kind = q && q.kind, st = fs.statSync(fp);
   const inputs = { sent: Array.isArray(q && q.sent) ? q.sent : [], hideEmptyHooks: !(q && q.hideEmptyHooks === false) }, prefix = (q && q.prefix) || 'gap', threadId = (q && q.threadId) || null;
+  const begins = Number.isInteger(q && q.rows) && q.rows > 0 ? q.rows : null;
   const key = `${fp}\n${prefix}\n${threadId || ''}`;   // (r9089 (2)) ONE WALK a file, prefix and thread: a live window and a history view of one file never restart each other's, and a send never starts a walk again
   const over = OVER.get(key);
   if (over) { if (over.dev === st.dev && over.ino === st.ino) return { overBudget: true }; if (kind !== 'status') OVER.delete(key); }   // the same file: at once, nothing walked; a replaced one walks again
@@ -1190,9 +1213,10 @@ function transcriptConvert(fp, backend, q = {}, page = null) {
     const head = headOf(fd0, Math.min(4096, st.size));
     if (e && (e.dev !== st.dev || e.ino !== st.ino || st.size < e.size || !head.subarray(0, e.head.length).equals(e.head) || writtenInto(fd0, e, st))) { if (kind === 'status') return { held: false, at: 0, byte: 0 }; PASSES.delete(key); e = null; }   // r9990: a status of a replaced file drops nothing
     else if (e && kind !== 'status' && e.pass.inputs && e.pass.inputs.hideEmptyHooks !== inputs.hideEmptyHooks) { PASSES.delete(key); e = null; }   // the setting flipped: every record draws otherwise — the walk starts again
+    if (e && kind !== 'status' && begins !== null && !e.noRows && !(e.pass.rows && e.pass.rows.byte === begins)) { PASSES.delete(key); e = null; }
     if (e && kind !== 'status' && e.pass.inputs) { e.pass.inputs.sent = inputs.sent; e.pass.sig = HP.inputsSig(e.pass.inputs); }   // new sent rows HANDED to the walk: a row matches only records after its send
     if (!e && kind === 'status') return { held: false, at: 0, byte: 0 };   // 主开发 r9835 MUST TWO: a status creates nothing
-    if (!e) { WALKS.n++; e = { pass: HP.createPass({ backend: backend || 'claude', prefix, threadId, inputs, ...(passEvery ? { every: passEvery } : {}) }), dev: st.dev, ino: st.ino, head, size: st.size, mtimeMs: st.mtimeMs, pos: 0, byte: 0, at: Date.now() }; PASSES.set(key, e); }
+    if (!e) { WALKS.n++; e = { pass: HP.createPass({ backend: backend || 'claude', prefix, threadId, inputs, ...(passEvery ? { every: passEvery } : {}), ...(begins !== null ? { rows: new (require(WALK_ROWS).WalkRows)({ prefix, byte: begins, made: new (require(WALK_MADE).WalkMade)({ backend: backend || 'claude', cwd: (q && q.cwd) || '' }) }) } : {}) }), dev: st.dev, ino: st.ino, head, size: st.size, mtimeMs: st.mtimeMs, pos: 0, byte: 0, at: Date.now() }; PASSES.set(key, e); }
   } finally { fs.closeSync(fd0); }
   if (kind !== 'status') e.at = Date.now();   // a status is no use of the pass (r9835)
   if (kind !== 'status') e.size = Math.max(e.size, st.size);   // r9990: a status grows no size either — it touches nothing
@@ -1231,6 +1255,7 @@ function transcriptConvert(fp, backend, q = {}, page = null) {
     e.atEnd = e.pos >= whole;
     passTrim(e, personAsk);
     if (e.over) return { overBudget: true };
+    const lineFrom = (byte) => { let lo = 0, hi = ent.totalLines; while (lo < hi) { const m = (lo + hi) >>> 1; if (ent.offsets[m] < byte) lo = m + 1; else hi = m; } return lo; };   // the first line that begins at that byte or behind it
     if (kind === 'range') {
       let a = Math.max(0, Math.min(whole, Number(q.a) || 0)), b = Math.max(a, Math.min(whole, Number(q.b) || 0));
       // THE PAGE's BYTE BOUND (the ten lines §7): a range carries at most q.maxBytes of records (one line at least) — an upward read keeps
@@ -1241,9 +1266,17 @@ function transcriptConvert(fp, backend, q = {}, page = null) {
       // is still paired (the resident draws no card for a result whose call it never saw)
       const ceil = Number.isFinite(Number(q.ceil)) && Number(q.ceil) > 0 ? Math.min(whole, Number(q.ceil)) : null;
       if (q.down) { while (b - a > 1 && endOf(b) - endOf(a) > lim) b--; } else { while (b - a > 1 && endOf(b) - endOf(a) > lim) a++; }
-      const lineFrom = (byte) => { let lo = 0, hi = ent.totalLines; while (lo < hi) { const m = (lo + hi) >>> 1; if (ent.offsets[m] < byte) lo = m + 1; else hi = m; } return lo; };   // the first line that begins at that byte or behind it
       const r = HP.rangeAt(e.pass, lineAt, a, b, { ceil, own: ceil !== null && Number.isFinite(q.began) ? lineFrom(q.began) : null, apartBelow: q.apart === true && !q.down, apartAbove: q.apart === true && !!q.down, anew: true });   // `apart`: the page it joins was drawn by itself
       return { messages: r.messages, from: r.from, to: r.to, cp: r.cp };
+    }
+    if (kind === 'rows') {
+      if (e.noRows) return { overBudget: true };   // …of the rows alone
+      const R = e.pass.rows, from = Math.max(0, Math.trunc(Number(q.from)) || 0);
+      if (!R.table) { const twice = _folds.repeats(fp).runs, { firstOf } = require('../read-once.js'); R.close(e.pass, (k) => firstOf(twice, k) !== k); }   // (the second places may take pages of their own)
+      const part = R.table.part(from, ROWS_PART), last = from + part.n >= part.of;
+      if (last) e.pass.rows = null;   // handed over: they are the hub's
+      const lower = jsonlTailLower(e.size);   // a whole load would read what begins behind that byte
+      return { ...part, dev: e.dev, ino: e.ino, ...(last ? { tail: lineFrom(lower + 1), ...(R.made ? { made: R.made.hand(Math.max(0, lower)) } : {}) } : {}) };
     }
     return { at: e.pos, lines: whole, done: e.pos >= whole && whole === ent.totalLines, checkpoints: e.pass.checkpoints.length, bytes: passBytes(e) };
   } finally { fs.closeSync(fd); }
@@ -1622,8 +1655,8 @@ async function scanJsonlUserTurnsAsync(fp, backend, sent = null) { return poolRe
  *  failure REJECTS with the refusal by name (the caller keeps its kept copy or
  *  says «not loaded yet» — never parses inline on the loop); null = an answer
  *  with no entry. */
-async function readJsonlTailAsync(fp, { dropSubagent = false } = {}) {
-  return poolRead('jsonlTail', { fp, dropSubagent });
+async function readJsonlTailAsync(fp, { dropSubagent = false, short = null } = {}) {
+  return poolRead('jsonlTail', { fp, dropSubagent, ...(short ? { short } : {}) });
 }
 /** jsonlHeadAt in the worker: a stat and at most a few KiB of the file */
 async function jsonlHeadAtAsync(fp, byte, len, end = null) { return poolRead('viewHead', { fp, byte, len, end }); }
@@ -1765,8 +1798,9 @@ async function wholePagedAsync(pool, fp, { slot = '', dropSubagent = false, seen
  *  `onPart({ shownBytes, totalBytes, why, skipped })` — `why` 'too-large' (WHOLE_MAX_BYTES) or 'bound' (the worker's soft heap
  *  check after its first page), `skipped` { n, bytes } the lines longer than the worker reads alone (never decoded).
  *  `door: false` (r15844: a caller in the read line): a compressed record with no copy yet is answered { needs: fp }, never waited for.
+ *  `short` (with `entry`; 主开发 r18345) = { reach }: the short tail (readJsonlTail `short`), on the one-shot's road too.
  *  → the records (or, with `entry`, { entry, mode, bytes }), or null */
-async function readJsonlBoundedParsedPagedAsync(fp, { tailOnly = true, page = PAGE_LINES, onFail = null, slot = '', entry = false, dropSubagent = false, note = true, whole = false, lane = null, onPart = null, cut = null, door = true } = {}) {   // cut: an earlier file's end (cutPlace) · note: false — a caller whose refusals say nothing of the file's history (the artifact pass's whole-file read) · B-80cb cure: `lane` — the claude warm's own (src/session-store.js pumpWarm: 'warm' / 'warm2'); unset = the history lane
+async function readJsonlBoundedParsedPagedAsync(fp, { tailOnly = true, page = PAGE_LINES, onFail = null, slot = '', entry = false, dropSubagent = false, note = true, whole = false, lane = null, onPart = null, cut = null, door = true, short = null } = {}) {   // cut: an earlier file's end (cutPlace) · note: false — a caller whose refusals say nothing of the file's history (the artifact pass's whole-file read) · B-80cb cure: `lane` — the claude warm's own (src/session-store.js pumpWarm: 'warm' / 'warm2'); unset = the history lane
   const sent = lane || !door ? { ...(lane ? { lane } : {}), ...(door ? {} : { door: false }) } : undefined;
   let refusal = null;   // the LAST pool failure on this road (a later op error clears it: then the op's failure is the answer)
   // ownCall: page 0 (it reads the FILE — later pages parse its snapshot in memory) is the history lane's own call; the one-shot runs in
@@ -1789,7 +1823,7 @@ async function readJsonlBoundedParsedPagedAsync(fp, { tailOnly = true, page = PA
       const out = [], startsOut = [];
       let total = Infinity, start = 0, gone = false, head = null;
       while (start < total) {
-        const r = await pool.call('boundedParsedPage', { fp, tailOnly, ...(whole ? { whole: true } : {}), ...(!token && cutOf(cut) ? { cut: cutOf(cut) } : {}), start, count: page, maxBytes: PAGE_BYTES, capMb: HISTORY_SOFT_CHECK && !pool.inPlace ? HISTORY_HEAP_MB : 0, ...(token ? { token } : {}), ...(slot ? { slot } : {}), ...(entry ? { entry: true } : {}), ...(dropSubagent ? { dropSubagent: true } : {}) }, sent);   // B-80cb cure: every page in the lane that read page 0
+        const r = await pool.call('boundedParsedPage', { fp, tailOnly, ...(whole ? { whole: true } : {}), ...(!token && cutOf(cut) ? { cut: cutOf(cut) } : {}), start, count: page, maxBytes: PAGE_BYTES, capMb: HISTORY_SOFT_CHECK && !pool.inPlace ? HISTORY_HEAP_MB : 0, ...(token ? { token } : {}), ...(slot ? { slot } : {}), ...(entry ? { entry: true, ...(short ? { short } : {}) } : {}), ...(dropSubagent ? { dropSubagent: true } : {}) }, sent);   // B-80cb cure: every page in the lane that read page 0
         if (!r || r.gone) { gone = true; _pagedStats.gone++; why = 'its snapshot was gone twice (another read replaced it)'; break; }
         _pagedStats.pages++;
         token = r.token; total = r.total;
@@ -1816,7 +1850,7 @@ async function readJsonlBoundedParsedPagedAsync(fp, { tailOnly = true, page = PA
   if (entry) { try { onFail?.(`${why} — the entry read in one piece on the general pool`); } catch { } }   // B-cd4b unit 2: a warm refused by the history lane (its heap bound too) is read as before the unit, never parsed on the loop
   // row B-422c: the one-shot read never parses on this loop — the warm's entry through readJsonlTailAsync (a pool failure there
   // refuses BY NAME, thrown: the warm notes it), the records through the pool's own op (its failure seen: the refusal by name)
-  if (entry) { const e1 = await readJsonlTailAsync(fp, { dropSubagent }); return e1 == null ? said(`${why}; then the one-shot read answered nothing`) : e1; }
+  if (entry) { const e1 = await readJsonlTailAsync(fp, { dropSubagent, short }); return e1 == null ? said(`${why}; then the one-shot read answered nothing`) : e1; }
   let r = null;
   try { r = await pool.call('boundedParsed', { fp, tailOnly, dropSubagent: !!dropSubagent, ...(whole ? { whole: true } : {}), ...(cutOf(cut) ? { cut: cutOf(cut) } : {}) }, door ? undefined : { door: false }); } catch (e) { if (!door && e && e.needs) return { needs: e.needs }; seen(e, false); why = `${why}; then the one-shot read failed too (${(e && e.message) || e})`; return said(why); }
   if (r == null) return said(`${why}; then the one-shot read answered nothing`);
@@ -3022,7 +3056,7 @@ module.exports = { codexTranscriptIndex, transcriptPool: _transcriptPoolGet, kno
   readJsonlPart,
   jsonlHeadAtAsync,
   readJsonlPartAsync,
-  wholeAtLoad,
+  wholeAtLoad, SHORT_TAIL,
   jsonlGapInfo,
   readJsonlLineRange,
   scanJsonlUserTurns,

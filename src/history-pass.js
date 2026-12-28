@@ -133,6 +133,8 @@ class Ledger {
   /** a tool card's id seen (the repeated tool_use's guard reads it «as of» a line) */
   noteToolId(id, line) { if (this._ids.countBefore(id) === 0) this._ids.mint(id, line); }   // its FIRST line only: a second sighting moves no row
   bytes() { return this.cap * 31 + this._ids.bytes(); }
+  /** the mark of a row, as every record read so far left it */
+  markAt(i) { return RW_NAME[this.rw[i]] || null; }
 }
 /** what the converter's hook reads: the ledger «as of» line L (Infinity: the live pass), its marks written globally (live) or into an
  *  overlay (a restored manager's own) */
@@ -270,7 +272,7 @@ function namedIds(mm) {
 }
 /** the live pass: every new card stamped (mint order, mint line — non-enumerable: never on a card that leaves the hub); then, past
  *  twice the window, the cards older than the last WINDOW and named by nothing become rows */
-function stampAndTrim(mm, ledger, st, line, windowSize) {
+function stampAndTrim(mm, ledger, st, line, windowSize, rows) {
   const ms = mm.messages;
   for (const m of ms) if (!Number.isFinite(m.__ord)) {
     Object.defineProperty(m, '__ord', { value: st.ord++, enumerable: false, configurable: true, writable: true });
@@ -282,7 +284,7 @@ function stampAndTrim(mm, ledger, st, line, windowSize) {
   for (let i = 0; i < ms.length; i++) {
     const m = ms[i];
     if (i >= from || named.has(m.id)) { keep.push(m); continue; }
-    ledger.put(m, line); mm.messageIndex.delete(m.id);
+    ledger.put(m, line); if (rows) rows.leaves(m, ledger.n - 1); mm.messageIndex.delete(m.id);
   }
   mm.messages = keep;
 }
@@ -335,8 +337,9 @@ function feedOne(mm, rec) {
 }
 
 /** THE PASS. `entries`: the file's records in order, each { line, start, rec } (start: its byte offset). → the pass:
- *  { feed(entries), finish(), checkpoints: [{ line, start, blob, peers }], results: Map(toolUseId → its first result line), fed } */
-function createPass({ backend = 'claude', prefix = 'gap', threadId = null, every = CHECKPOINT_EVERY, window: windowSize = WINDOW, inputs = null } = {}) {
+ *  { feed(entries), finish(), checkpoints: [{ line, start, blob, peers }], results: Map(toolUseId → its first result line), fed }.
+ *  `rows` (src/walk-rows.js, handed in: a paired machine's agent carries this file and not that one) = the table a list that begins inside the file wants of what stands above it */
+function createPass({ backend = 'claude', prefix = 'gap', threadId = null, every = CHECKPOINT_EVERY, window: windowSize = WINDOW, inputs = null, rows = null } = {}) {
   const mm = createMessageManager(backend, prefix, threadId ? { threadId } : undefined);
   mm._live = false;
   const mints = new MintTable(), ledger = windowSize > 0 ? new Ledger() : null, st = { ord: 0 };
@@ -354,7 +357,7 @@ function createPass({ backend = 'claude', prefix = 'gap', threadId = null, every
   mm._chain = chainOf(chain, backs, () => liveLine);
   let lastCp = -Infinity, prevKey, fed = 0, done = false, lastLine = -1;
   const pass = {
-    backend, prefix, threadId, every, checkpoints, results, mm, mints, ledger, inputs, sig: inputsSig(inputs), marks, folds, backs,
+    backend, prefix, threadId, every, checkpoints, results, mm, mints, ledger, inputs, sig: inputsSig(inputs), marks, folds, backs, rows,
     /** the fold lines' bytes and the chain's, counted in the pass's bound (codex.js passBytes) */
     foldBytes() { let n = chain.bytes() + 256 * backs.size; for (const a of folds.values()) n += 64 + 8 * a.length; return n; },
     get fed() { return fed; },
@@ -389,9 +392,10 @@ function createPass({ backend = 'claude', prefix = 'gap', threadId = null, every
       }
       for (const id of resultIdsOf(rec)) if (!results.has(id)) results.set(id, e.line);
       liveLine = e.line;
+      if (pass.rows) pass.rows.reads(e.start, st.ord, rec);
       feedOne(mm, withLine(rec, e.line));
       const ord = st.ord;
-      if (ledger) stampAndTrim(mm, ledger, st, e.line, windowSize);
+      if (ledger) stampAndTrim(mm, ledger, st, e.line, windowSize, pass.rows);
       if (st.ord > ord && backs.has(e.line)) for (const b of backs.values()) if (b.by === e.line) b.ord = ord;
       prevKey = key; fed++; lastLine = e.line;
     }

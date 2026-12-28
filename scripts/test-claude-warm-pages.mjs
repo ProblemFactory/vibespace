@@ -76,7 +76,7 @@ try {
   const pagesG = g.ops.filter((o) => o === 'boundedParsedPage').length, tailG = g.ops.filter((o) => o === 'jsonlTail').length;
   ok(g.r === true && pagesG >= 3 && tailG === 0 && isDeepStrictEqual(msgs, want),
     `the warm asks the pager (${pagesG} pages, ${tailG} one-shot reply) and caches the SAME records (${msgs.length}) — the sync parse after it is a hit, equal`);
-  const oneShotSrc = anchored(anchored(ssSrc, '        const q = warmPaged(fp, { fresh, bulk }); w.job = q.job;', '        ', 'warm-one-shot-unqueued'), '        const r = await q.p;', "        const r = await require('./adapters/codex').readJsonlTailAsync(fp, { dropSubagent: true });", 'warm-one-shot');
+  const oneShotSrc = anchored(anchored(ssSrc, '        const q = warmPaged(fp, { fresh, bulk, short }); w.job = q.job;', '        ', 'warm-one-shot-unqueued'), '        const r = await q.p;', "        const r = await require('./adapters/codex').readJsonlTailAsync(fp, { dropSubagent: true });", 'warm-one-shot');
   const SR = require(M.write('src/session-store.js', oneShotSrc, 'warm-one-shot'));
   const rr = await warmOf(SR, 'a0b10000-0000-4000-8000-00000000c4d3');
   ok(rr.ops.filter((o) => o === 'jsonlTail').length === 1 && rr.ops.filter((o) => o === 'boundedParsedPage').length === 0,
@@ -202,7 +202,7 @@ try {
       } finally { codex.readJsonlBoundedParsedPagedAsync = real; }
     };
     const g8 = await rej(S, 'a');
-    const held = require(M.write('src/session-store.js', anchored(ssSrc, 'Promise.resolve().then(() => warmTurn(job.fp, job.fresh, lane)).then(job.resolve, job.reject).finally(() => { _warmQ.free.push(lane); pumpWarm(); });', 'Promise.resolve().then(() => warmTurn(job.fp, job.fresh, lane)).then((v) => { job.resolve(v); _warmQ.free.push(lane); pumpWarm(); }, job.reject);', 'warm-held-on-reject'), 'warm-held-on-reject'));
+    const held = require(M.write('src/session-store.js', anchored(ssSrc, 'Promise.resolve().then(() => warmTurn(job.fp, job.fresh, lane, job.short)).then(job.resolve, job.reject).finally(() => { _warmQ.free.push(lane); pumpWarm(); });', 'Promise.resolve().then(() => warmTurn(job.fp, job.fresh, lane, job.short)).then((v) => { job.resolve(v); _warmQ.free.push(lane); pumpWarm(); }, job.reject);', 'warm-held-on-reject'), 'warm-held-on-reject'));
     const r8 = await rej(held, 'b');
     ok(g8.ra === false && g8.rb === false && g8.asked === 3 && g8.rc === true, `two warms whose reads reject answer false (their callers read the old road) and the warm behind them asks its read and runs (${g8.rc})`, g8);
     ok(r8.ra === false && r8.rb === false && r8.asked === 2 && r8.rc === null, 'RED: the lanes let go only on success ⇒ the warm behind two rejected ones never asks its read', r8);
@@ -451,7 +451,7 @@ try {
       return { n: sends.length, unlisted, wrong };
     };
     const ss = sendsCensus(wsS), ssPlanted = sendsCensus(wsS + "\n      ws.send(JSON.stringify({ type: 'attached', sessionId: planted }));");
-    ok(!ss.unlisted.length && !ss.wrong.length && ss.n === 6 && ssPlanted.unlisted.length === 1 && /const bulkRead = BULK\.isBulk\(session\);/.test(wsS) && /\{ bulk: BULK\.isBulk\(session\), standing: session\._historyLoaded === true \}/.test(wsS),   // B-54e3 unit 7: …and whether its history is loaded
+    ok(!ss.unlisted.length && !ss.wrong.length && ss.n === 6 && ssPlanted.unlisted.length === 1 && /const bulkRead = BULK\.isBulk\(session\);/.test(wsS) && /\{ bulk: BULK\.isBulk\(session\), standing: session\._historyLoaded === true, short: SHORT\.wants\(session\) \}/.test(wsS),   // B-54e3 unit 7: …and whether its history is loaded
       `THE SOCKET: its ${ss.n} history replies classified — a chat attach, a terminal's attach and View History consume right after their send, while the socket is open (a hang-up keeps the mark); the subagents' three are no door (${ss.wrong.join(', ') || 'each as pinned'}); CONTROL a planted reply named (${ssPlanted.unlisted.join()}); its first attach and task warm read through isBulk`, { ss, ssPlanted });
     const rsSrc = fs.readFileSync(path.join(REPO, 'src/routes/sessions.js'), 'utf8');
     ok((rsSrc.match(/gone: \(\) => !!\(req\.socket && req\.socket\.destroyed\)/g) || []).length === 2 && /try \{ page = await transcripts\.searchPage\(ref, fp, String\(req\.query\.search\), /.test(rsSrc) && !/transcripts\.searchFull(?:Stream)?\(/.test(rsSrc),   // stale-pins: kept (a negative pin: the retired whole-file calls stay ABSENT from the routes)

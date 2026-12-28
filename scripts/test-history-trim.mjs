@@ -5,7 +5,7 @@
 //      once, not each minute; and what a list was fed is no bound of what it holds)
 //   §2 DOWN TO THE NEWEST PART, for a list loaded from its file's tail, one loaded whole and one told live, none of whose cards knows its line yet: what stays is at least `keep`, begins at a turn's own first card,
 //      and the older pages and the list are the conversation that was never cut; the kept reading and the search index are told
-//   §3 IN PORTIONS, a turn of the loop each: they grow while a step is quick and are halved where one was slow, one over the bound with no smaller one to be had ends the pass; and how long a step holds the loop over
+//   §3 IN PORTIONS, a turn of the loop each: they grow while a step is quick and follow the time it took where it was not, one over the bound with no smaller one to be had ends the pass; and how long a step holds the loop over
 //      a hundred thousand cards (printed)
 //   §4 WHAT ENDS IT ABOVE THAT: a call that still runs, the last turn, what the search index was not sent; each gone, the next pass goes on. A place is no card that hangs together with the one above it
 //   §5 WHAT CHANGES MEANWHILE: a page without the word, the switch, the hub's stop, a list read anew, a place the file does not know, a step that throws, one that names a card that stays, a batch the search index refused; a conversation whose file is
@@ -106,9 +106,23 @@ try {
     const quick = await steps(T, { portion: 60, clock: () => 0 }), grown = quick.sizes.every((n, i) => i < 1 || i === quick.sizes.length - 1 || n > quick.sizes[i - 1] * 1.4);
     ok(quick.why === null && quick.sizes.length >= 3 && quick.sizes[0] <= 60 && grown && quick.turns, 'steps that take no time grow, each in a turn of the loop of its own', quick);
     let t = 0; const slow = await steps(T, { portion: 400, clock: () => (t += 40) });
-    ok(slow.why === null && slow.sizes[0] > 300 && slow.sizes[0] <= 400 && slow.sizes[1] <= 200 && slow.sizes.at(-2) <= 110 && slow.sizes.length > quick.sizes.length && T.stats().portion === T.PORTION.least, 'a step that takes long halves the next one, down to the least', slow);
-    const red = await steps(MUTE('fixed', [['portion = Math.max(PORTION.least, Math.floor(portion / 2));', ';']]), { portion: 400, clock: () => (t += 40) });
+    ok(slow.why === null && slow.sizes[0] > 300 && slow.sizes[0] <= 400 && slow.sizes[1] <= 200 && slow.sizes.at(-2) <= 110 && slow.sizes.length > quick.sizes.length && T.stats().portion === T.PORTION.least, 'a step that takes long makes the next one smaller, down to the least', slow);
+    const red = await steps(MUTE('fixed', [['if (r.ok || next < portion) portion = next;', ';']]), { portion: 400, clock: () => (t += 40) });
     ok(red.sizes[1] > 300, 'RED (the portion left as it is): the next step is as large', red);
+    // BY THE TIME A CARD COSTS (主开发 r18380 a): a clock that goes on by what the step before it cut. Its steps come to the time they are made for, whatever they began with, and none is twice that
+    const priced = async (of, each, portion) => {
+      const w = await loaded(chat(1200), { from: 20 }), step = FL.cutHead, took = []; let now = 0;
+      FL.cutHead = (...a) => { const r = step(...a); if (r.ok) { took.push(r.gone * each); now += r.gone * each; } return r; };
+      try { return { why: await trim(w, { of, portion, clock: () => now }), took: took.map((ms) => Math.round(ms)) }; } finally { FL.cutHead = step; }
+    };
+    const dear = await priced(T, 0.1, 60), cheap = await priced(T, 0.02, 60), blind = await priced(MUTE('by-count', [['ms > 0 ? Math.floor(cards * AIM_MS / ms) : Infinity', 'Infinity']]), 0.1, 60);
+    ok(dear.why === null && dear.took.length > 5 && Math.max(...dear.took) < 25 && Math.max(...dear.took) >= 8 && cheap.took.length < dear.took.length && Math.max(...cheap.took) < 25, 'cards that cost much leave in more steps, and no step comes to 25 ms', { dear, cheap });
+    ok(Math.max(...blind.took) >= 25, 'RED (twice as many each time, whatever it took): a step holds the loop past that', blind);
+    // …and a conversation begins with no more than the first portion, whatever the one before it had come to
+    const after = async (of) => { const a = await loaded(chat(1200), { from: 20 }), b = await loaded(chat(1200), { from: 20 }), at = []; b.mm().onOp((op) => { if (op.op === 'historyFloor') at.push(op.historyFloor.at); }); await trim(a, { of, portion: 60, clock: () => 0 }); const grew = of.stats().portion; await of.trim(b.session, b.sid); return { grew, first: at[0] }; };
+    const anew = await after(T), kept = await after(MUTE('carried-on', [['  portion = Math.min(portion, first);   // another conversation\'s cards may cost more\n', '']]));
+    ok(anew.grew > 200 && anew.first <= 60, 'the next conversation begins with the first portion again', anew);
+    ok(kept.first > 60, 'RED (carried on): its first step takes what the last one\'s cards allowed', kept);
     // over the bound, and no nearer place to be had: the pass ends there, and it is counted
     const over = await steps(T, { portion: 60, clock: () => (t += 60) }), counted = T.stats().slow, on = await steps(MUTE('heedless', [['if (ms > HOLD_MS && k === 0)', 'if (false)']]), { portion: 60, clock: () => (t += 60), slowMost: Infinity });
     ok(over.why === 'slow' && over.sizes.length <= 2 && counted === over.sizes.length, 'a step over the bound with no nearer place ends the pass, and each over it is counted', { over, counted });

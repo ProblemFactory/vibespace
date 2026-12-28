@@ -75,7 +75,7 @@ console.log('A) the claude reader\'s door: a re-attach reads its transcript off 
   const one = new SS.SessionMessages(session(), 'w-door-one', {}), o = await opensDuring(async () => { const rows = await one.rawOf(FP); return { rows: rows.length, again: one.raw().length }; });
   ok(o.v.rows === r.v.rows && o.v.again === o.v.rows && o.n === 0, `the same file by its path (rawOf): ${o.v.rows} records, ${o.n} open(s) of it on this thread`, o);
   let SSx = null, why = null;
-  try { SSx = mutantCopies('transcript-door-none', REPO).load(SS_REL, anchored(SS_SRC, '  async rawAsync({ wanted = null, bulk = false, today = false, statusOnly = false } = {}) {', '  async rawAsyncGone({ wanted = null, bulk = false, today = false, statusOnly = false } = {}) {', 'the claude reader has no door'), 'nodoor'); } catch (e) { why = e.message; }
+  try { SSx = mutantCopies('transcript-door-none', REPO).load(SS_REL, anchored(SS_SRC, '  async rawAsync({ wanted = null, bulk = false, today = false, statusOnly = false, short = false, anew = false } = {}) {', '  async rawAsyncGone({ wanted = null, bulk = false, today = false, statusOnly = false } = {}) {', 'the claude reader has no door'), 'nodoor'); } catch (e) { why = e.message; }
   let x = null;
   if (SSx) {
     SSx.jsonlCacheClear();
@@ -279,7 +279,7 @@ console.log('F) the warm\'s read is never thrown away (主开发 r1524): a tail 
   const bulkDoor = async (M) => { M.jsonlCacheClear(); const C = small(16), l0 = M.warmLineStats(); await readerOf(M, C.id, 'w-bulk').rawAsync({ bulk: true }); const l1 = M.warmLineStats(); M.jsonlCacheClear(); return { turns: l1.turns - l0.turns, bulk: l1.bulkTurns - l0.bulkTurns }; };
   const bd = await bulkDoor(SS);
   ok(bd.turns === 1 && bd.bulk === 1, `the door's own warm of a bulk resume's first attach waits in the BULK line (${bd.bulk} bulk turn of ${bd.turns})`, bd);
-  const noWord = ssCopy('door-no-bulk', '    if (id) { try { await warmSessionJsonlAsync(id, this._session.cwd, bulk === true ? { bulk: true } : null); } catch { } }', '    if (id) { try { await warmSessionJsonlAsync(id, this._session.cwd); } catch { } }', 'the door without the bulk word');   // stale-pins: kept — the RED plants the cut before this cure back into a copy
+  const noWord = ssCopy('door-no-bulk', '    if (id) { try { await warmSessionJsonlAsync(id, this._session.cwd, bulk === true || short === true ? { bulk: bulk === true, short: short === true } : null); } catch { } }', '    if (id) { try { await warmSessionJsonlAsync(id, this._session.cwd); } catch { } }', 'the door without the bulk word');   // stale-pins: kept — the RED plants the cut before this cure back into a copy
   const bdx = noWord.M ? await bulkDoor(noWord.M) : null;
   ok(!!bdx && bdx.turns === 1 && bdx.bulk === 0, `RED CONTROL (the door without the bulk word — the cut before this cure): its warm took a PERSON's turn (${bdx ? bdx.bulk : '?'} bulk)`, bdx || noWord.why);
   // F5 (r2195 (b)): A HANDED TAIL GOES AT ITS TIME — the census tick (jsonlCacheTrim, the memory census's minute) drops one nobody came

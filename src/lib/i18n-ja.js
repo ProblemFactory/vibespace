@@ -2472,7 +2472,7 @@ export default {
   "Hide hooks with no output": "出力のないフックを隠す",
   "Hooks like PostToolUse fire on every tool call with nothing to show — by default those render no card at all. Turn off to see every hook event. Applies to newly loaded history (reopen the window for existing views).": "PostToolUse などのフックはツール呼び出しごとに発火しますが表示する内容がありません — デフォルトではカード自体を表示しません。オフにするとすべてのフックイベントが見えます。新しく読み込む履歴に適用されます（既存ビューはウィンドウを開き直してください）。",
   "Keep only the newest part of a long conversation in memory": "長い会話は最新の部分だけをメモリに残す",   // E8 cut (ii): the held trimWindow row
-  "Once a conversation holds more than about 8 million characters, VibeSpace keeps the newest 4 million in memory and reads older messages from its file as you scroll up to them. Off keeps all of it in memory.": "会話が約 800 万文字を超えると、VibeSpace は最新の 400 万文字だけをメモリに残し、それより古いメッセージは上へスクロールしたときに会話のファイルから読み込みます。オフでは会話全体をメモリに残します。",
+  "Once a conversation holds more than about 8 million characters, VibeSpace keeps the newest 4 million in memory and reads older messages from its file as you scroll up to them. A conversation whose file is larger than 12 MiB opens with its newest 8 MiB. Off keeps all of it in memory.": "会話が約 800 万文字を超えると、VibeSpace は最新の 400 万文字だけをメモリに残し、それより古いメッセージは上へスクロールしたときに会話のファイルから読み込みます。ファイルが 12 MiB を超える会話は、最新の 8 MiB で開きます。オフでは会話全体をメモリに残します。",
   "Only for a Claude conversation on this machine.": "このマシン上の Claude の会話だけに効きます。",
   "This history was read again while this window was open, so the window is drawn again from it.": "このウィンドウを開いている間に履歴が読み直されたため、ウィンドウを読み直した内容で描き直します。",   // B-1309 step A: a copy of a paired machine's file that moved
   "This window lost its place in the history, so it is drawn again from the newest messages.": "このウィンドウは履歴の中での位置を見失ったため、最新のメッセージから表示し直します。",   // E8 (b) (主开发 r12487 (b), r16307): a View History drawn anew
@@ -18191,6 +18191,8 @@ export default {
   "This conversation is not running here — resume it, then put its files back.": "この会話はここで動いていません — 再開してからファイルを元に戻してください。",
   "A put-back on {date} left {m} file(s) not put back — the kept copy still holds them.": "{date} の復元で {m} 件のファイルが戻りませんでした — 保存したコピーにはまだ残っています。",
   "Checking the files…": "ファイルを確認中…",
+  "This part of the conversation is still being read. The question comes by itself in a moment.": "会話のこの部分はまだ読み込み中です。読み終わると確認が自動で表示されます。",
+  "You went on with something else, so you are not asked about the rewind any more. Nothing was taken back.": "ほかの操作に進んだため、戻すかどうかの確認は表示しません。何も取り消していません。",
   "Files were put back by {which} — a copy of {n} file(s) as they were before it is kept {where} until {date}.": "{which}でファイルを元に戻しました — それ以前の {n} 件のファイルのコピーを{where}に {date} まで保存しています。",
   "No files were put back by {which} — the copy of {n} file(s) kept before it stays {where} until {date}.": "{which}ではファイルを元に戻していません — その前に保存した {n} 件のファイルのコピーは{where}に {date} まで残ります。",
   "Some files may have been put back by {which} — a copy of {n} file(s) as they were before it is kept {where} until {date}.": "{which}で一部のファイルが元に戻った可能性があります — それ以前の {n} 件のファイルのコピーを{where}に {date} まで保存しています。",

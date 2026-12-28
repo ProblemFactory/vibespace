@@ -2472,7 +2472,7 @@ export default {
   "Hide hooks with no output": "隐藏无输出的 hook",
   "Hooks like PostToolUse fire on every tool call with nothing to show — by default those render no card at all. Turn off to see every hook event. Applies to newly loaded history (reopen the window for existing views).": "PostToolUse 这类 hook 每次工具调用都触发但没有可展示内容——默认完全不渲染卡片。关闭此项可看到每个 hook 事件。对新加载的历史生效（已打开的视图需重开窗口）。",
   "Keep only the newest part of a long conversation in memory": "长会话只把最新的部分留在内存里",   // E8 cut (ii): the held trimWindow row
-  "Once a conversation holds more than about 8 million characters, VibeSpace keeps the newest 4 million in memory and reads older messages from its file as you scroll up to them. Off keeps all of it in memory.": "会话超过约 800 万个字符后，VibeSpace 只在内存里保留最新的 400 万个字符，更早的消息在你往上滚动时从会话文件里读取。关闭时整个会话都留在内存里。",
+  "Once a conversation holds more than about 8 million characters, VibeSpace keeps the newest 4 million in memory and reads older messages from its file as you scroll up to them. A conversation whose file is larger than 12 MiB opens with its newest 8 MiB. Off keeps all of it in memory.": "会话超过约 800 万个字符后，VibeSpace 只在内存里保留最新的 400 万个字符，更早的消息在你往上滚动时从会话文件里读取。文件大于 12 MiB 的对话，打开时先只读最新的 8 MiB。关闭时整个会话都留在内存里。",
   "Only for a Claude conversation on this machine.": "仅适用于本机上的 Claude 会话。",
   "This history was read again while this window was open, so the window is drawn again from it.": "此窗口打开期间，这段历史被重新读取，因此窗口按新的读取重新绘制。",   // B-1309 step A: a copy of a paired machine's file that moved
   "This window lost its place in the history, so it is drawn again from the newest messages.": "这个窗口找不到自己在历史中的位置了，将从最新的消息重新显示。",   // E8 (b) (主开发 r12487 (b), r16307): a View History drawn anew
@@ -18192,6 +18192,8 @@ export default {
   "This conversation is not running here — resume it, then put its files back.": "这个对话没有在这里运行 —— 先恢复对话，再恢复它的文件。",
   "A put-back on {date} left {m} file(s) not put back — the kept copy still holds them.": "{date} 的恢复有 {m} 个文件没有恢复 —— 保留的副本里仍有它们。",
   "Checking the files…": "正在检查文件…",
+  "This part of the conversation is still being read. The question comes by itself in a moment.": "对话的这一段还在读取，读完后会自动弹出确认。",
+  "You went on with something else, so you are not asked about the rewind any more. Nothing was taken back.": "你已经去做别的了，所以不再询问要不要回到那条消息。没有撤回任何内容。",
   "Files were put back by {which} — a copy of {n} file(s) as they were before it is kept {where} until {date}.": "{which}已恢复文件 —— 之前 {n} 个文件的副本保留{where}，到 {date} 为止。",
   "No files were put back by {which} — the copy of {n} file(s) kept before it stays {where} until {date}.": "{which}没有恢复任何文件 —— 之前保留的 {n} 个文件副本仍保留{where}，到 {date} 为止。",
   "Some files may have been put back by {which} — a copy of {n} file(s) as they were before it is kept {where} until {date}.": "{which}可能已恢复部分文件 —— 之前 {n} 个文件的副本保留{where}，到 {date} 为止。",

@@ -9,7 +9,7 @@
 //      literal writes has a row; their class stamps no record's id, so (§6) none of it is the file's
 //   §2 WHO READS THE TABLE: the page of the older history (src/server/card-lines.js) and the step that sets a floor (src/server/history-floor.js)
 //   §3 «THE FILE GIVES IT BACK», one leg a kind and a carrier: the real maker draws the card from the live record, the list drops it, the
-//      older page's own reader (src/transcript-service.js gapSlabAt) draws it again: the same words but what the row says is less
+//      older page's own reader (src/transcript-service.js gapSlabAt) draws it again: the same words but what the row says is less; and above a list that begins behind it, the row the walk writes of it is a cut's own
 //   §4 «A NAMED STORE GIVES IT BACK», one leg a kind: fed live, the list dropped by a rebuild, back from its store with the same words;
 //      with empty stores none is back; the bounds, and what a hub restart keeps
 //   §5 WHAT STAYS: drawn by its own maker from a record no transcript carries; the size its maker lets it reach
@@ -217,7 +217,7 @@ console.log('— §2 who reads the table');
 {
   const loads = (t) => t.split('\n').some((l) => /\b(?:require|import|from)\b/.test(l) && /\/card-homes(?:\.js)?['"`)]/.test(l));
   const users = PRODUCT.filter((f) => f !== 'src/card-homes.js' && loads(src(f)));
-  ok(J(users) === J(['src/server/card-lines.js', 'src/server/history-floor.js', 'src/server/history-release.js']) && loads("const H = require('./card-homes.js');") && loads("import H from '../src/card-homes.js'"), `three files of the product load src/card-homes.js, the page of the older history (src/server/card-lines.js), the step that sets a floor (src/server/history-floor.js) and the reading over the live lists (src/server/history-release.js; ${PRODUCT.length} files read; the two spellings of a load are caught by the same reading)`, users);
+  ok(J(users) === J(['src/server/card-lines.js', 'src/server/history-floor.js', 'src/server/history-release.js', 'src/walk-rows.js']) && loads("const H = require('./card-homes.js');") && loads("import H from '../src/card-homes.js'"), `four files of the product load src/card-homes.js, the page of the older history (src/server/card-lines.js), the step that sets a floor (src/server/history-floor.js), the reading over the live lists (src/server/history-release.js) and the walk's table of what stands above a list (src/walk-rows.js; ${PRODUCT.length} files read; the two spellings of a load are caught by the same reading)`, users);
 }
 
 // ═══ §3 THE FILE GIVES IT BACK ═══
@@ -262,7 +262,8 @@ const machineCard = (mm) => mm.injectPeerCard({ fromName: 'Machines · shed', te
 const URL_ = 'https://example.com/shed/pull/608', PR = { provider: 'github', url: URL_, repo: 'shed/lanterns', identifier: '608', action: 'pushed', branch: 'wick' };
 const REFUSED = { snake: { original_model: 'claude-a', fallback_model: 'claude-b', api_refusal_category: 'other', api_refusal_explanation: 'a rule was met', content: 'the CLI moved on' }, camel: { originalModel: 'claude-a', fallbackModel: 'claude-b', apiRefusalCategory: 'other', content: 'the CLI moved on' } };
 const CONTINUE = 'go on with the shed';
-SP.setSource((id) => (id === SID ? [SP.rowOf(CONTINUE, 'auto-resume', T0 + 1000)] : null));   // the hub's own record of what it sent (src/server/sent-record.js holds it): a digest, never the words
+let anyones = false;   // …of the conversations that are made of these records under an id of their own too (the leg above a list, below)
+SP.setSource((id) => (id === SID || anyones ? [SP.rowOf(CONTINUE, 'auto-resume', T0 + 1000)] : null));   // the hub's own record of what it sent (src/server/sent-record.js holds it): a digest, never the words
 const without = (o, k) => { const c = { ...o }; delete c[k]; return c; };
 const same = (kind, carrier, rec) => ({ kind, carrier: [carrier], live: [F(1, rec)], rows: [F(1, rec)] });   // a record only the file has: a running conversation's card of it was drawn from the file too
 const CALL = [{ type: 'tool_use', id: 'toolu_ca1', name: 'Bash', input: { command: 'ls shed' } }], GOT = [{ type: 'tool_result', tool_use_id: 'toolu_ca1', content: 'lantern' }];
@@ -334,6 +335,17 @@ async function fileLeg(leg, { drawn = null, page = null } = {}) {
     { live: card ? card.id : null, more: more.length, back: back.map((m) => m.id), diff, line: got ? got.srcLine : null, liveLine: card ? card.srcLine : null, kinds: { live: mm.messages.map((m) => kindOf(m)) } });
 }
 for (const leg of LEGS) await fileLeg(leg);
+{
+  // …AND EACH ABOVE A LIST THAT BEGINS BEHIND IT (src/walk-rows.js, 主开发 r18345): the walk writes a row of it, whether it left the walk's window or not, and that row is the one a cut of the whole list would leave
+  const { headed, judged } = await import('./lib/rows-above.mjs'), bad = []; let n = 0; anyones = true;
+  for (const leg of LEGS) for (const behind of [100, 0]) {
+    const { recs, from } = headed([F(0, user(OPEN, { promptSource: 'sdk' })), ...leg.rows, F(90, user(CLOSE, { promptSource: 'sdk' }))].map((r) => JSON.parse(J(r))), behind), x = await judged(recs, from);
+    if (x.word !== 'home' || x.d.bad.length || x.a.bare.length || x.d.n < 3) bad.push([leg.kind, leg.carrier.join('+'), behind, x.word, x.a.bare, ...x.d.bad.slice(0, 3)]);
+    n += x.d.n;
+  }
+  anyones = false;
+  ok(bad.length === 0 && n > 1500, `each of these ${LEGS.length} above a list that begins behind it: the row the walk writes of it says all that a cut of the whole list would say (${n} rows)`, bad.slice(0, 6));
+}
 {
   // the reader's stand-in for a line past its bound: the bound handed small, the line read by the resident's tail and by the page alike
   CX._setLineBoundForTest(2000);

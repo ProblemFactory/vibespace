@@ -220,6 +220,18 @@ function mergeRows(a, b) {
   evictPresented(out, null);
   return out;
 }
+/** TWO SETS OF ROWS OF ONE CONVERSATION OF WHICH EITHER MAY HOLD A FILE's FIRST CHANGE (主开发 r18345 c; src/walk-made.js): merged as above, and a row in both is what its FIRST change made it (`kindOf`: a README is a document where it was
+ *  written, code where it was only edited), unless a registry knows its kind better; and its size is the one either knows. `sum`: they are two parts of what was done, so their counts are added; else `a` is told by the file's own
+ *  records and `b` is what was kept, two tellings of the same: the larger count stands, and an earlier change that `b` alone knows says a document, never code (it may be the person's own edit, which a load would not ask) */
+function join(a, b, { sum = false } = {}) {
+  const x = dotsFolded(a) || {}, y = dotsFolded(b) || {}, out = mergeRows(x, y);
+  for (const [k, r] of Object.entries(y)) {
+    const p = x[k], o = out[k]; if (!p || !r || !o) continue;
+    const first = !!r.firstAt && r.firstAt < (p.firstAt || Infinity) && (sum || r.kind !== 'code'), kind = outranks(r.kind, p.kind) ? r.kind : outranks(p.kind, r.kind) || !first ? p.kind : r.kind;
+    out[k] = { ...o, kind, bytes: o.bytes ?? p.bytes ?? r.bytes ?? null, ...(sum ? { writes: (p.writes || 0) + (r.writes || 0), edits: (p.edits || 0) + (r.edits || 0) } : {}) };
+  }
+  return out;
+}
 /** WAS THE ROW PUT IN FRONT OF THE PERSON (lane artifacts-by-intent — sticky forward): its `shown` — the reducer writes
  *  it at every showing. A row WITHOUT it (kept by a tree before the field) is read only from a fact that tells the
  *  person from the agent (r5): that tree wrote every op `by: 'agent'`, the person's paste included, so its `by` and
@@ -596,7 +608,7 @@ const INTENT_WORDS = Object.freeze({
 });
 const intentWord = (band, lang = 'en') => (INTENT_WORDS[band] || INTENT_WORDS.touched)[lang] || (INTENT_WORDS[band] || INTENT_WORDS.touched).en;
 
-module.exports = { KINDS, VIEW_ORDER, OPS, REG_OPS, KIND_RANK, BY, MAX_ROWS, CATEGORY_KIND, KIND_WORDS, kindOf, absPath, normDots, keyOf, apply, fold, merge, view,
+module.exports = { KINDS, VIEW_ORDER, OPS, REG_OPS, KIND_RANK, BY, MAX_ROWS, CATEGORY_KIND, KIND_WORDS, kindOf, absPath, normDots, keyOf, apply, fold, merge, join, view,
   INTENTS, SHOWN_OPS, INTENT_WORDS, intentOf, intentWord, opAuthor, quotedOps, wasShown,
   DELIVERABLE_ORDER, DELIVERABLE_WORDS, deliverableKind, deliverableWord,
   cardWorthy, cardBlock, cardPlacement, timeSlot, cardFacts, autoOpenVerdict, ownerOfIn, holdersIn, editNoteText, lineDelta, kindWord, baseName,

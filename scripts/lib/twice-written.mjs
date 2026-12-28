@@ -76,11 +76,11 @@ export const APART = 'a copy with other words in it', SHORTER = Object.fromEntri
 /** the lines of a file as its bytes, and each line's first byte */
 export const line = (r) => J(r) + '\n';
 /** THE JUDGE of a whole file: each line whose record stands further up already → that record's first line; a row with no id goes with the record it stands behind, where the same row stands
- *  behind that one's first place. `lines` = how many of the file are asked */
+ *  behind that one's first place. `lines` = how many of the file are asked. A record nobody here named is itself: laid down twice, the same object stands twice */
 export const laterOf = (recs, lines = recs.length) => {
   const first = new Map(), out = new Map(), behind = (i) => { const l = []; for (let j = i + 1; j < lines && !recs[j].uuid; j++) l.push(j); return l; };
   for (let i = 0; i < lines; i++) {
-    const w = recs[i].uuid ? WHO.get(recs[i]) : null; if (!w) continue;
+    const w = recs[i].uuid ? WHO.get(recs[i]) || recs[i] : null; if (!w) continue;
     if (!first.has(w)) { first.set(w, i); continue; }
     out.set(i, first.get(w)); const there = behind(first.get(w));
     for (const j of behind(i)) { const at = there.find((k) => J(recs[k]) === J(recs[j])); if (at !== undefined) out.set(j, at); }

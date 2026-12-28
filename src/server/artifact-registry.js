@@ -354,8 +354,8 @@ const helperSettled = (session) => Promise.resolve(session && session._helperArt
  *  looks through the conversation's subagents folder: that folder is listed at most ONCE for the whole walk (`looked` — every record here is
  *  past), whatever number of helpers the history names. */
 const NO_FILES = Object.freeze([]);
-/** `runs` (E8 unit 11): the helpers started before these records, in a list whose first part was walked already */
-async function helperPrefetch(session, records, { runs = new Map() } = {}) {
+/** `runs` (E8 unit 11): the helpers started before these records, in a list whose first part was walked already. `above`: asked for what stands above an open list (learnAbove), which no window waits for */
+async function helperPrefetch(session, records, { runs = new Map(), above = false } = {}) {
   const h = session && harnessHooks(session);
   if (!h || !Array.isArray(records) || (session.host && session.host !== 'local')) return null;
   const state = { runs, looked: new Map(), chain: null }, files = new WeakMap(), names = new Set(), looks = [], dates = new Map();
@@ -398,7 +398,7 @@ async function helperPrefetch(session, records, { runs = new Map() } = {}) {
   if (left) {
     _helperStats.left += left;
     const before = [unlooked && `${unlooked} of ${looks.length} ended helpers or workflows were looked up`, unread && `${unread} of ${names.size} helper transcripts were read`].filter(Boolean).join(' and ');
-    deps.log.log?.(`[artifacts] ${session.claudeSessionId || session.backendSessionId || '?'}: the history opened before ${before} (${HELPER_PREFETCH_MS} ms) — the rows the conversation kept stand; the looks and the reads go on, the next open folds what they brought`);
+    deps.log.log?.(`[artifacts] ${session.claudeSessionId || session.backendSessionId || '?'}: ${above ? `what stands above its list was told before ${before}` : `the history opened before ${before}`} (${HELPER_PREFETCH_MS} ms) — the rows the conversation kept stand; the looks and the reads go on, the next open folds what they brought`);
   }
   return { files, ops: now, left, done };
 }
@@ -407,6 +407,22 @@ function helperOps(session, record, state = { runs: new Map(), seen: new Set() }
   const out = [], named = (read && read.files && record && typeof record === 'object' && read.files.get(record)) || NO_FILES;   // no answer of the prefetch ⇒ no rows: the hook is never asked here
   for (const { file, via } of named) for (const o of helperTagged(session, read.ops && read.ops.get(file), via, state)) out.push(o);
   return out;
+}
+
+/** WHAT THE RECORDS ABOVE A LIST KNOW ALONE (主开发 r18345 c, r18380 c). A list that begins inside its file made its rows of the records it was read from; `made` = those of the whole file, as the walk behind a shown window's answer folded them
+ *  (src/walk-made.js; src/server/short-load.js hands them on). They join the rows the conversation has by the rebuild's own merge, and what moved is told ONCE: one word to the pages, whose chip and list read the list again. Nothing
+ *  moved (the rows were kept with the conversation): nothing is said. KEPT with it, so the next start has them at once. `same()` = it is still that list, and the conversation is asked for beside it: one that ended meanwhile keeps its list → was anything new */
+async function learnAbove(session, made, same) {
+  const found = await normalizers().artifactsAbove(session, made);
+  if (!found || !same() || !stands(session)) return false;
+  const was = session._artifacts || {}, now = AF.join(found, was), plain = (r) => JSON.stringify(Object.entries(r || {}).sort(([a], [b]) => (a < b ? -1 : 1)));
+  const moved = Object.values(now).filter((r) => plain(r) !== plain(was[r.key]));
+  if (!moved.length) return false;
+  session._artifacts = now;
+  normalizers().settleLearned(session._normalizer, moved);
+  persistSoon(session);
+  tellChanged(session, { above: true });
+  return true;
 }
 
 // ── THE HAND-OVER (lane artifacts-handover) — a helper CONVERSATION's own rows → its upstream conversation ──
@@ -683,9 +699,9 @@ function touch({ sessionId, host, path, summary } = {}) {
 }
 
 /** lane pages-chip-groups: the conversation's clients re-read the list (the chat view's GET /api/artifacts) — no payload. */
-function tellChanged(session) {
+function tellChanged(session, more = {}) {   // `above: true`: older files joined the list (learnAbove); a page keeps the row under the pointer where it stands
   if (!session || !session.sockName || typeof deps.toSession !== 'function') return;
-  try { deps.toSession(session, session.sockName, { type: 'artifacts-changed', sessionId: session.sockName }); } catch (e) { deps.log.warn?.(`[artifacts] artifacts-changed not sent: ${e.message}`); }
+  try { deps.toSession(session, session.sockName, { type: 'artifacts-changed', sessionId: session.sockName, ...more }); } catch (e) { deps.log.warn?.(`[artifacts] artifacts-changed not sent: ${e.message}`); }
 }
 /** The presented page rows of `s`, resolved against the pages store NOW (AF.resolvePresented): this conversation's own
  *  page (its session id or conversation id) drops out; the publisher's name = its live session's. */
@@ -717,5 +733,5 @@ function hostNamesOf(ids) {
 }
 function mount(app) { app.get('/api/artifacts', (req, res) => res.json(listFor(req.query && req.query.sessionId))); return api; }
 
-const api = { configure, mount, listFor, observe, helperOps, helperPrefetch, helperSettled, helperReadStats, _setHelperPrefetchMsForTest, _setHelperClockForTest, _pacerForTest: pacer, _helperShareForTest: () => ({ fgLive: _fgLive, fgOpen: _fgOpen, bgBudget: bgBudget() }), handover, judgeAsk, presentAsk, ownerOf, holdersOf, noteEdit, touch, notePage, noteDesign, noteUploads, storeRowsOf, servicesOf, noteService, noteForwards, DOC_EDIT_FROM };
+const api = { configure, mount, listFor, observe, learnAbove, helperOps, helperPrefetch, helperSettled, helperReadStats, _setHelperPrefetchMsForTest, _setHelperClockForTest, _pacerForTest: pacer, _helperShareForTest: () => ({ fgLive: _fgLive, fgOpen: _fgOpen, bgBudget: bgBudget() }), handover, judgeAsk, presentAsk, ownerOf, holdersOf, noteEdit, touch, notePage, noteDesign, noteUploads, storeRowsOf, servicesOf, noteService, noteForwards, DOC_EDIT_FROM };
 module.exports = api;

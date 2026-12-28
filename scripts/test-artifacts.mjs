@@ -182,6 +182,12 @@ ok(AF.view(mixed).items.map((b) => b.kind + ':' + AF.intentOf(b)).join(',') === 
 const stale = AF.merge({ [pk]: { ...rr[pk], lastAt: Date.parse(T(70)) } }, AF.storeRows({ pages: [PG] }));
 const back = AF.merge({ [pk]: { ...rr[pk] } }, AF.storeRows({ pages: [{ ...PG, updatedAt: Date.parse(T(80)) }] }));
 ok(stale[pk].state === 'unpublished' && back[pk].state === 'published', 'the merge: the LATER fact wins (a persisted unpublish over an older store record; a re-publish after it)', [stale[pk].state, back[pk].state]);
+{ // two sets of which either may hold a file's first change (AF.join; 主开发 r18345 c)
+  const p = CWD + '/README.md', k = ':' + p, wrote = AF.apply({}, { op: 'write', path: p, host: '', at: 10 }).rows, changed = AF.apply({}, { op: 'edit', path: p, host: '', at: 20 }).rows, says = (rows) => [rows[k].kind, rows[k].writes, rows[k].edits, rows[k].firstAt, rows[k].lastAt].join();
+  ok(says(changed) === 'code,0,1,20,20' && [AF.join(wrote, changed), AF.join(changed, wrote)].every((r) => says(r) === 'doc,1,1,10,20') && says(AF.merge(changed, wrote)) === 'code,1,1,10,20', 'a README that was written, then changed: a document whichever set comes first (AF.join); a merge takes the first set\'s word', [says(AF.join(changed, wrote)), says(AF.merge(changed, wrote))]);
+  const page = { [k]: { ...changed[k], kind: 'page', url: '/p/pg9' } };
+  ok(says(AF.join(wrote, wrote)) === 'doc,1,0,10,10' && says(AF.join(wrote, wrote, { sum: true })) === 'doc,2,0,10,10' && [AF.join(wrote, page), AF.join(page, wrote)].every((r) => r[k].kind === 'page'), 'two tellings of the same: the larger count; two parts of what was done: their sum; and a registry\'s kind stands', [says(AF.join(wrote, wrote)), says(AF.join(wrote, wrote, { sum: true }))]);
+}
 // the live registry: each store's notification → its conversation's row + ONE card (patched in place)
 const s5 = { backend: 'claude', cwd: CWD, host: '', sockName: null, _historyLoaded: true, _normalizer: N.createMessageManager('claude', 's5') };
 const em5 = []; s5._normalizer.onOp((o) => em5.push(JSON.parse(JSON.stringify(o))));
@@ -535,7 +541,7 @@ console.log('⑪ a page ANOTHER conversation published, shown here by its /p/<id
     ok(g.bd[3] === 'touched' && g.bd[5] === 'foryou' && g.tl[3] === 1 && g.tl[5] === 1, 'a code row: born by an Edit ⇒ told +1; an ask attaching it ⇒ told +1, «touched» → «for you»', g);
     ok(g.tl[2] === 0 && g.tl[4] === 0 && g.tl[6] === 0 && g.tl[7] === 0, 'an op that moves nothing tells nothing — a second ask on a row already «for you», a second Edit, the same op twice, an Edit after the ask (no storm)', g.tl);
     const csrc = (await import('node:fs')).readFileSync(path.join(REPO, 'src/lib/chat-view.js'), 'utf8');
-    ok(gateOf(/msg\.type === 'artifacts-changed' && msg\.sessionId === sessionId\) \{\s*this\._refreshArtifacts\(\);/.test(csrc)) && verdictOf(/_refreshArtifacts\(\{ open = false \} = \{\}\) \{[\s\S]{0,400}fetch\(`\/api\/artifacts\?sessionId=[\s\S]{0,200}setArtifacts\(v\); publishArtifacts\(this\.sessionId, v\)/.test(csrc)),
+    ok(gateOf(/msg\.type === 'artifacts-changed' && msg\.sessionId === sessionId\) \{\s*this\._refreshArtifacts\(\{ grew: msg\.above === true \}\);/.test(csrc)) && verdictOf(/_refreshArtifacts\(\{ open = false, grew = false \} = \{\}\) \{[\s\S]{0,400}fetch\(`\/api\/artifacts\?sessionId=[\s\S]{0,200}setArtifacts\(v\); publishArtifacts\(this\.sessionId, v\)/.test(csrc)),
       'census: the client hears it — chat-view re-reads GET /api/artifacts on artifacts-changed; the chip and an open Artifacts window (publishArtifacts) draw the answer');
     const rsrcV = (await import('node:fs')).readFileSync(path.join(REPO, 'src/server/artifact-registry.js'), 'utf8');
     const oneRule = "  if (r.born || AF.intentOf(before[r.row.key]) !== AF.intentOf(r.row)) tellChanged(session);";
