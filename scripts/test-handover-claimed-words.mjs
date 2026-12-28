@@ -63,8 +63,8 @@ let seq = 0;
 const dirOf = (tag) => { const d = path.join(ROOT, `${tag}-${++seq}`); fs.mkdirSync(path.join(d, 'jobs'), { recursive: true }); return d; };
 
 /** ONE HUB PROCESS over `dir`: `S` / `W` = the hand-over view and the resume's start (the REAL ones, or a red copy); `c` = the clock two processes share */
-function hub(dir, { S = SH, W = DWO, J = JobManager, c = { now: Date.now() }, bound = null } = {}) {   // `bound`: the resume line's bound of one start, ms
-  c.timers = [];
+function hub(dir, { S = SH, W = DWO, J = JobManager, c = { now: Date.now() }, bound = null, slow = 0 } = {}) {   // `bound`: the resume line's bound of one start, ms; `slow`: a machine whose timers run this much late, ms
+  c.timers = []; let near = 0;   // the looks of under a second that are armed and have not begun
   const writer = roomyDoors(SWM.create({ workerPath: STAND.path, log: { warn() { }, log() { }, error() { } } }), STAND);
   const sessions = new Map(), inbox = new Set(), posts = [], units = [], logs = [], later = [], wakes = [], windowLines = [], gate = { refuse: false, unjudged: false, misses: false, unsure: null, hold: null, held: false }, groups = { pending: 0 };
   const log = (...a) => logs.push(a.join(' '));
@@ -80,7 +80,7 @@ function hub(dir, { S = SH, W = DWO, J = JobManager, c = { now: Date.now() }, bo
   jm.init(); for (const t of jm._timers || []) { clearInterval(t); clearTimeout(t); } jm._timers = [];
   const ge = { reportsForTurn: (cid, { preview = false } = {}) => (preview ? { pending: Array.from({ length: groups.pending }, (_, i) => ({ group: 'g-1', name: 'a made-up group', n: i })), text: '', marks: [] } : { text: '', marks: [] }) };
   const view = S.create({ activeSessions: sessions, getDeliver: () => deliver, getJobs: () => jm, getGroups: () => ge, broadcastSessions: () => { }, renderMsgStash: AR.renderMsgStash, renderNotifStash: JM_MODEL.renderNotifStash, debounceMs: 5, handoverLandMs: 2000, writer, log: { log, warn: log }, now: () => c.now, dataDir: dir,
-    schedule: (fn, ms) => { if (ms < 1000) { const t = setTimeout(fn, ms); t.unref?.(); return t; } later.push({ fn, ms }); return null; } });   // its own looks of a second and more: kept, run by `looks`
+    schedule: (fn, ms) => { if (ms < 1000) { near++; const t = setTimeout(() => { near--; fn(); }, ms + slow); t.unref?.(); return t; } later.push({ fn, ms }); return null; } });   // its own looks of a second and more: kept, run by `looks`
   deliver.registerFrameRestorer((cid, text, meta) => view.restoreHandedOver(cid, text, meta));
   deliver.registerOwedWake('test-claimed', { render: () => ({ text: '', kind: 'peer', fromName: 'a stand-in' }), fell: () => true, cancelled: () => { } });
   deliver.onRetry((ev, cid, e, x) => { if (ev !== 'wake') return; wakes.push({ outcome: x.outcome, code: x.code, why: x.why }); jm._onRetryEvent(ev, cid, e, x); });   // the job's log hears a wake's end as in the hub
@@ -103,7 +103,8 @@ function hub(dir, { S = SH, W = DWO, J = JobManager, c = { now: Date.now() }, bo
   H.confirm = (delivery) => call(`POST ${TC.CONFIRM_ROUTE}`, { headers: { authorization: `Bearer ${TOKEN}` }, body: { delivery } });
   H.press = () => call('POST /api/sessions/:id/stash/hand-over', { headers: PAGE, params: { id: WID } });
   H.landed = async () => { await deliver.whenStashOnDisk({ timeoutMs: 8000 }); await deliver.whenRetryOnDisk({ timeoutMs: 8000 }); await jm.whenNotifsLanded({ timeoutMs: 8000 }); await new Promise((r) => setImmediate(r)); };
-  H.quiet = () => until(() => view.inFlightCount() === 0, 'the hand-overs in flight are over').then(H.landed);
+  /** nothing is armed for now and nothing is on its way (主开发 r18945: a count read right behind a lift asked neither, and a slow machine had not begun the look yet: a look, once begun, is in flight in the same step) */
+  H.quiet = () => until(() => near === 0 && view.inFlightCount() === 0, 'the looks armed for now have begun, and the hand-overs in flight are over').then(H.landed);
   H.looks = async () => { const n = later.length; for (const t of later.splice(0)) await t.fn(); await sleep(5); await H.quiet(); return n; };
   H.advance = async (ms) => { const to = c.now + ms; for (;;) { c.timers.sort((a, b) => a.at - b.at); const t = c.timers[0]; if (!t || t.at > to) break; c.timers.shift(); c.now = Math.max(c.now, t.at); t.fn(); await sleep(2); await parkLanding(deliver, path.join(dir, 'msg-retry.json'), writer); } c.now = to; await sleep(2); await H.quiet(); };
   H.turnEnds = async () => { await deliver.noteTurnEnd(sessions.get(WID)); await H.quiet(); };
@@ -540,8 +541,8 @@ await run('⑦ only what was passed by', async () => {
 });
 
 console.log('⑧ the spend gate cannot judge yet (its record\'s own write), and words left to another answer');
-/** the hold that refused lifts: said to every listener as the guard says it, after its own call; a look armed for now runs before this answers */
-const lift = async (H, judged = true) => { H.gate.unjudged = !judged; SG.noteGateFree(['ledger-unwritten']); await new Promise((r) => setImmediate(r)); await sleep(5); await H.quiet(); };
+/** the hold that refused lifts: said to every listener as the guard says it, after its own call; a look armed for now has run and ended before this answers */
+const lift = async (H, judged = true) => { H.gate.unjudged = !judged; SG.noteGateFree(['ledger-unwritten']); await new Promise((r) => setImmediate(r)); await H.quiet(); };
 await run('⑧ after a turn', async () => {
   const go = (S) => over('heldturn', S, async (H, minutes, form) => {
     const s = H.goLive(); STORES.message.put(H, 'WORD-HELD'); await H.answer(); STORES.message.put(H, 'WORD-FREE');
@@ -578,15 +579,16 @@ await run('⑧ two lifts in a row, the same words left (主开发 r16356)', asyn
   ok(red.one === '1/1' && red.posts === 2, 'RED CONTROL (a frame written at a lift reads as never sent): one post a lift, each billed', red);
 });
 await run('⑧ a look for a job\'s notice, beside a word an answer holds', async () => {
-  const go = (S, { gone = false } = {}) => over('heldowed', S, async (H, minutes, form) => {
+  const go = (S, { gone = false, slow = 0 } = {}) => over('heldowed', S, async (H, minutes, form) => {
     const s = H.goLive(); STORES.message.put(H, 'WORD-HELD'); await H.answer(); STORES.notice.put(H, 'WORD-OWED', OWED); H.gate.unjudged = true; await minutes(1);
     form(H.units.join() === 'stash-reachable' && H.posts.length === 0 && H.later.length === 0, `the look for the notice is refused by a gate that cannot judge (${H.units.join()}, ${H.later.length})`);
     if (gone) { H.jm.drainNotifs(CID); form(STORES.notice.all(H).length === 0, 'the notice leaves by another road before the lift'); }
     await lift(H); const first = `${times(H.posts, 'WORD-OWED')}/${times(H.posts, 'WORD-HELD')}`; lost(s); await minutes(3);
     return { first, posts: H.posts.length, held: times(H.posts, 'WORD-HELD'), units: H.units.join(), left: STORES.message.all(H).length + STORES.notice.all(H).length };
-  });
-  const x = await go(SH), gone = await go(SH, { gone: true }), red = await go(copyOf(SP, [['leave(cid, passed); quietUntilLift(', 'quietUntilLift(']], 'a held look forgets what it passed by'), { gone: true });
+  }, { slow });
+  const x = await go(SH), late = await go(SH, { slow: 60 }), gone = await go(SH, { gone: true }), red = await go(copyOf(SP, [['leave(cid, passed); quietUntilLift(', 'quietUntilLift(']], 'a held look forgets what it passed by'), { gone: true });
   ok(x.first === '1/0' && x.held === 1 && x.posts === 2 && x.units === 'stash-reachable,stash-reachable,stash-reachable' && x.left === 0, 'the notice goes at the lift, alone; the word beside it is come back for once its answer is lost — each posted once', x);
+  ok(JSON.stringify(late) === JSON.stringify(x), '…and the same is read on a machine whose timers run 60 ms late (red on a hosted one, r18945: the count behind the lift was taken before the look had begun)', late);
   ok(gone.first === '0/0' && gone.held === 1 && gone.posts === 1 && gone.units === 'stash-reachable,stash-reachable' && gone.left === 0, 'the notice gone by the lift: the word it had passed by is looked for all the same, handed once', gone);
   ok(red.posts === 0 && red.left === 1, 'RED CONTROL (a held look forgets what it passed by): the word waits for a prompt nobody types', red);
 });
