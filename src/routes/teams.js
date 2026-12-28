@@ -16,7 +16,7 @@
  *   GET    /api/teams/places?door=&resource=   who has that thing by a place in a team; DELETE with { door, resource, place }: one of them goes → { ok, lost: the names of those who have it no more by that besides }
  *   POST   /api/teams/asks/:askId  { answer: 'allow' | 'deny' } → { ok, outcome, say }: what the team asked for in For you (src/server/team-asks.js); a question that is over = `ask_unknown`
  *   DELETE /api/teams/:id          a team whose lead never started. One that is made ends by DELETE /api/tasks/:id; its name, its parents and what it is about are that group's own
- * THE FOUR LOOKS ARE NO PRESS (as src/routes/browser-peer-links.js, 主开发 r12480 M1): over plain http at a network address a browser says neither of the two headers a press is known by, so the person's own page would be refused its
+ * THE FIVE LOOKS ARE NO PRESS (as src/routes/browser-peer-links.js, 主开发 r12480 M1): over plain http at a network address a browser says neither of the two headers a press is known by, so the person's own page would be refused its
  * own team, and each page of a thing would say «cannot be told right now» also to whoever has none. A bearer is refused there too, and a page that says it is another site's; what changes something stays with the strict verdict.
  * Every refusal carries its code, and `error` in words.
  */

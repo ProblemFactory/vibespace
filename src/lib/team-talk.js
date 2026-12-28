@@ -15,20 +15,22 @@ import { isTeam } from './team-model.js';
 import { stands, nameOf, openChatOf } from './team-window.js';
 import { openPrivateRoom } from './team-private-room.js';
 import { teamFeed } from './team-feed.js';
-import { callsFor, roomBy, roomsOf, withTyped, writing } from './team-rooms.js';
+import { callsFor, chatInstead, roomBy, roomsOf, withTyped, writing } from './team-rooms.js';
 
 const LOOK_MS = 300;   // a burst of lists is one look
 const post = (id, verb, body) => fetchJson(`/api/channel-groups${id ? `/${encodeURIComponent(id)}/${verb}` : ''}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 const chip = (cls, words) => el('span', `session-card-badge ${cls}`, words);
 
-/** THE WINDOW. One a team; asked for again it comes to the front, in the room that was asked for (`room`: 'all', a member's conversation or a group's id) */
-export function openTeamTalk(app, id, { syncId, room = null } = {}) {
-  const sidebar = app.sidebar, had = [...app.wm.windows.values()].find((w) => w._talkOf === id); if (had) { app.wm.revealWindow(had.id, { replay: !!syncId }); if (room) had._talkRoom(room); return had; }
+/** THE WINDOW. One a team; asked for again it comes to the front, in the room that was asked for (`room`: 'all', a member's conversation or a group's id). One of the team that has no room there: its own chat is opened, and nothing moves in the
+ *  talk (./team-rooms.js chatInstead). `laid`: a layout brings the window back, no press asked for anybody */
+export function openTeamTalk(app, id, { syncId, room = null, laid = false } = {}) {
+  const sidebar = app.sidebar, chatOnly = (want) => { const key = want ? chatInstead(teamFeed(app).now(), sidebar._taskById(id), want) : null; if (key) openChatOf(app, key, nameOf(app, { key })); return !!key; };
+  if (!laid && chatOnly(room)) return null; const had = [...app.wm.windows.values()].find((w) => w._talkOf === id); if (had) { app.wm.revealWindow(had.id, { replay: !!syncId }); if (room) had._talkRoom(room); return had; }
   const feed = teamFeed(app), team = () => { const g = sidebar._taskById(id); return g && isTeam(g) ? g : null; }, openSpec = { action: 'openTeamTalk', teamId: id, room: room || 'all' };
   const win = app.wm.createWindow({ title: t('Team talk'), type: 'team-talk', syncId, openSpec, width: 780, height: 620 }), signal = win._listenerCtl.signal; win._talkOf = id;
   const root = el('div', 'team-t'), side = el('div', 'team-t-side'), thread = el('div', 'team-t-thr'), top = el('div', 'team-t-top'), box = el('div', 'team-t-rooms'), wait = el('div', 'empty-hint team-t-wait'); box.setAttribute('role', 'list');
   top.appendChild(btn(t('Talk to…'), () => people(), 'team-t-new')).prepend(icon('plus', 12)); side.append(top, box); root.append(side, thread, wait); win.content.appendChild(root); if (room) root.classList.add('in-room');
-  const panes = new Map(); let want = room || 'all', at = null, known = false, timer = null, unfolded = false, drawn = '', list = { rooms: [], others: [] };
+  const panes = new Map(); let want = room || 'all', asked = laid ? null : room, own = !!asked, at = null, known = false, timer = null, unfolded = false, drawn = '', list = { rooms: [], others: [] };   // `asked`: whom a press asked for, until the rooms are read; `own`: the window was opened for that one alone
 
   // ── who is who ──
   const keyFor = (cid) => { const g = team(); return (g && [g.led.lead, ...(g.led.members || []).map((m) => m.key)].find((k) => k && k.slice(k.indexOf(':') + 1) === cid)) || `claude:${cid}`; };
@@ -80,9 +82,11 @@ export function openTeamTalk(app, id, { syncId, room = null } = {}) {
     }); }
     return p;
   }
+  /** how the layout names it: by whom it is with, for a member's own room goes along when its chat is cleared */
+  const specOf = (r) => (r.kind === 'all' ? 'all' : r.kind === 'one' ? r.cid : r.id);
   /** into the room `to`: 'all', a member's conversation or a group's id. `hand`: a press of the person's here */
   function go(to, { hand = false } = {}) {
-    want = to; const r = roomBy(list, to); if (!r) return draw(); at = r.id; unfolded = unfolded || list.others.includes(r); openSpec.room = r.kind === 'all' ? 'all' : r.kind === 'one' ? r.cid : r.id; if (hand) root.classList.add('in-room');
+    want = to; const r = roomBy(list, to); if (!r) return draw(); at = r.id; unfolded = unfolded || list.others.includes(r); openSpec.room = specOf(r); if (hand) root.classList.add('in-room');
     const stood = panes.has(r.id), p = paneOf(r); if (hand && stood && r.news && !r.out) post(r.id, 'read', {});   // (one that is opened for the first time says so itself)
     for (const x of panes.values()) { x.element.inert = x !== p; x.element.classList.toggle('on', x === p); } drawRooms(); const write = hand && !isTouchDevice() ? p.element.querySelector('.chanwin-foot textarea') : null; if (write) write.focus({ preventScroll: true }); return undefined;
   }
@@ -92,7 +96,7 @@ export function openTeamTalk(app, id, { syncId, room = null } = {}) {
     const g = team(), all = list.rooms.find((r) => r.kind === 'all'); if (!g) return; if (g.archived || !all || all.away) return void showToast(all || g.archived ? t('This team is archived: bring it back first') : t('Nobody is in this team yet.')); const picks = el('div', 'team-t-picks');
     for (const m of all.group.members) { const l = el('label', 'team-t-pick'), c = document.createElement('input'), d = el('span', 'team-dot'); c.type = 'checkbox'; c.value = m.member; d.dataset.does = seenAs(m.member).does || 'off'; const who = el('span', 'team-t-picked'); who.append(d, el('span', 'team-t-name', named(m)), m.member === leadCid() ? chip('badge-team-lead', t('Lead')) : el('span', 'team-t-said', forOf(m.member))); l.append(c, who); picks.appendChild(l); }
     if (!(await showConfirmDialog({ title: t('Talk to…'), message: t('One of them is a private talk, several are a group.'), confirmText: t('Start talking'), extra: picks })) || signal.aborted) return;
-    const ids = [...picks.querySelectorAll('input:checked')].map((c) => c.value); if (!ids.length) return void showToast(t('Nobody was chosen.')); if (ids.length === 1) return void go(ids[0], { hand: true });
+    const ids = [...picks.querySelectorAll('input:checked')].map((c) => c.value); if (!ids.length) return void showToast(t('Nobody was chosen.')); if (ids.length === 1) return void (chatOnly(ids[0]) || go(ids[0], { hand: true }));
     const same = list.rooms.find((r) => r.kind === 'few' && r.group.members.length === ids.length && ids.every((x) => r.group.members.some((m) => m.member === x))); if (same) return void go(same.id, { hand: true });
     const r = await post(null, null, { name: all.group.members.filter((m) => ids.includes(m.member)).map(named).join(', '), members: ids, quiet: true, expectWakes: 0 }); if (signal.aborted) return; if (!r || !r.ok || !r.group) return void showToast(groupErrorText(r), { type: 'error' }); root.classList.add('in-room'); go(r.group.id, { hand: true });
   }
@@ -101,16 +105,18 @@ export function openTeamTalk(app, id, { syncId, room = null } = {}) {
   const typed = (p) => [...p.element.querySelectorAll('textarea')].some((x) => x.value.trim());
   function draw() {
     if (signal.aborted) return; const g = team(), v = windowVerdict(g, { loaded: sidebar._tasksLoaded, unread: sidebar._tasksUnread }), data = feed.now(); known = known || !!g; if (v === 'gone' && known) return void app.wm.closeWindow(win.id);
+    if (g && data && asked) { const one = asked; asked = null; if (chatOnly(one)) { if (own) return void app.wm.closeWindow(win.id); want = 'all'; } }   // (the rooms are read only now, and that one has none)
     if (g) app.wm.setTitle(win.id, t('{team}: talk', { team: g.title })); list = withTyped(roomsOf(data || {}, g), [...panes.values()].filter(typed).map((p) => p.row)); const none = !list.rooms.length && !list.others.length;
     root.classList.toggle('is-waiting', none); if (none) { const no = v === 'show' && !data ? feed.no() : null; wait.textContent = v === 'held' ? t('Task Groups cannot be read right now — this window stays and fills in when they read again') : no ? groupErrorText(no) : v === 'show' && data ? t('Nobody is in this team yet.') : t('Loading…'); if (no) wait.append(' ', btn(t('Try again'), feed.read)); return; }
     const all = [...list.rooms, ...list.others]; for (const [rid, p] of [...panes]) if (!all.some((r) => r.id === rid)) { p._listenerCtl.abort(); p.element.remove(); panes.delete(rid); if (at === rid) at = null; }
-    const to = roomBy(list, want); if (!to ? !at : to.id !== at) go((to || list.rooms[0] || list.others[0]).id); else drawRooms();   // (a group that was just made is not in the list yet: what is open stays until it is)
+    const to = roomBy(list, want); if (!to && !at) root.classList.remove('in-room');   // (nobody asked for the first room there is: a phone shows the list)
+    if (!to ? !at : to.id !== at) go((to || list.rooms[0] || list.others[0]).id); else { openSpec.room = specOf(roomNow(at)); drawRooms(); }   // (a group that was just made is not in the list yet: what is open stays until it is)
     for (const [rid, p] of panes) { const r = roomNow(rid); p.row = r; const names = writing(r, (cid) => seenAs(cid).turns); p.typ.textContent = names.length ? t('{names}: writing…', { names: names.join(t(', ')) }) : ''; if (p.own) p.own.moved(); else headOf(p.bar, rid); }
   }
   const look = () => { if (!timer) timer = setTimeout(() => { timer = null; draw(); }, LOOK_MS); };
   const heard = (msg) => { if (msg.type === 'tasks-updated' ? touches(msg, id) || metaChanged(msg) : ['active-sessions', 'user-todos-updated', 'session-status-updated', 'user-state-updated'].includes(msg.type)) look(); };
   const unhear = sidebar.hearList(look);   // (whoever stopped is on the list as that with a later poll, and no message says so)
-  app.ws.onGlobal(heard); feed.on(draw, signal); win._talkRoom = (to) => { go(to, { hand: true }); };
+  app.ws.onGlobal(heard); feed.on(draw, signal); win._talkRoom = (to) => { asked = feed.now() ? null : to; own = false; go(to, { hand: true }); };
   signal.addEventListener('abort', () => { clearTimeout(timer); app.ws.offGlobal(heard); unhear(); for (const p of panes.values()) p._listenerCtl.abort(); });
   draw(); return win;
 }
@@ -119,5 +125,5 @@ registerWindowType({
   // ui-words: the name of the type, worded where it is drawn (window-types.js windowKindWords)
   type: 'team-talk', label: 'Team talk',
   icon: svgIcon16('<path d="M2.2 3.2h8.6v5.6H6L3.6 11V8.800H2.200z"/><path d="M12.200 6h1.600v5.400h-1.200v2l-2.200-2H7.400v-1"/>'),
-  action: 'openTeamTalk', replay: (app, spec, { syncId } = {}) => app.openTeamTalk(spec.teamId, { syncId, room: spec.room }),
+  action: 'openTeamTalk', replay: (app, spec, { syncId } = {}) => app.openTeamTalk(spec.teamId, { syncId, room: spec.room, laid: true }),
 });

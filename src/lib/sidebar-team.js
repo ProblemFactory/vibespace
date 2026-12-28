@@ -139,7 +139,7 @@ export function installSidebarTeam(Sidebar) {
   /** …and at the box of a team's own chat it is said that its lead reads what is typed there, with the press that leads to the talk (./chat-input.js setTeam). `sid`: the window's running session → { lead, open() } | null: it is of no team */
   proto._teamAtBox = function (sid) {
     const s = this.app.openTeamTalk ? (this._allSessions || []).find((x) => x.webuiId === sid) : null, key = s && this._memberKey(s); if (!key || key.startsWith('webui:')) return null;
-    const team = (this._tasks || []).find((g) => isTeam(g) && !g.archived && [g.led.lead, ...(g.led.members || []).map((m) => m.key)].some((k) => k && sameConversation(k, key)));
+    const team = (this._tasks || []).find((g) => isTeam(g) && !g.archived && (g.sessions || []).some((k) => sameConversation(k, key)));   // (who is in it: the record keeps the rows of those who left)
     return team ? { lead: !!team.led.lead && sameConversation(team.led.lead, key), open: () => this.app.openTeamTalk(team.id, { room: key }) } : null;
   };
 

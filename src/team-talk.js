@@ -32,7 +32,7 @@ function withMessage(talk, { from, to, kind, at, teamOf }) {
 function pairsOf(groups, { team, at, nowOf = (g, id) => id, here = () => true }) {
   const sum = new Map();
   for (const g of groups) for (const [day, rows] of Object.entries((g && g.talk) || {})) if (day > gone(at)) for (const [key, row] of Object.entries(rows)) {
-    const [T, ...two] = key.split(' '), [a, b] = two.map((id) => nowOf(g, id)).sort(); if (T !== team || !a || !b || a === b || !here(a) || !here(b)) continue;
+    const [T, ...two] = key.split(' '); if (T !== team) continue; const [a, b] = two.map((id) => nowOf(g, id)).sort(); if (!a || !b || a === b || !here(a) || !here(b)) continue;
     const s = sum.get(`${a} ${b}`) || { a, b, direct: 0, named: 0, handed: 0, group: 0, share: 0, last: 0 };
     for (const k of [...KINDS, 'share']) s[k] += Number(row[k]) || 0;
     s.last = Math.max(s.last, Number(row.last) || 0); sum.set(`${a} ${b}`, s);

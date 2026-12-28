@@ -33,6 +33,14 @@ export const newsOf = ({ rooms }) => rooms.reduce((n, r) => n + (r.away ? 0 : r.
 export const answeredIn = ({ alone = [] } = {}, cids) => alone.filter((g) => g && g.answered && !g.archivedAt && (g.members || []).some((m) => cids.includes(m.member))).map((g) => g.id);
 /** the room asked for, by its id, its member's conversation or 'all' → a room | null */
 export const roomBy = ({ rooms, others }, want) => { const list = [...rooms, ...others], w = String(want || ''); return list.find((r) => r.id === w) || (w === 'all' ? list.find((r) => r.kind === 'all') : list.find((r) => r.kind === 'one' && r.cid === cidOf(w))) || null; };
+/**
+ * THE TALK WITH ONE OF A TEAM WHERE THERE IS NO SUCH ROOM (主开发 r18931). Of a chat that was cleared the room went along with its window, and a team that is put away has none for whoever never reported. No other room takes its place: what a person writes to one, all of
+ * them would read. `data`: the groups as the page read them, null: not yet; `want`: whom a press asked for → the key of that one, whose own chat is to be opened, or null: the room is there, or nobody of the team was asked for
+ */
+export function chatInstead(data, team, want) {
+  if (!data || !team || !team.led || roomBy(roomsOf(data, team), want)) return null; const cid = cidOf(want);
+  return (cid && [team.led.lead, ...(team.led.members || []).map((m) => m.key), ...(team.sessions || [])].find((k) => k && cidOf(k) === cid)) || null;
+}
 
 /**
  * A PRIVATE TALK IS READ ANEW, AND WHAT STOOD ON THE SCREEN ABOVE THE NEW PAGE STAYS. `had`: { records, more, next } as it stood, `page`: the newest page as the hub gave it. What the page holds down to its floor (`next`) is the page's; what is

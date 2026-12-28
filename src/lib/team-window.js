@@ -18,6 +18,7 @@ import { usesOf } from './team-uses.js';
 import { askRights, managesSome, rightChips, speaksFirst } from './team-managing.js';
 import { chartOf } from './team-chart-view.js';
 import { teamFeed } from './team-feed.js';
+import { roomBy, roomsOf } from './team-rooms.js';
 
 const TABS = ['chart', 'members', 'settings'];   // (the first is where a page opens that nobody asked a tab of)
 const LIST_MS = 300;   // a burst of lists is one look
@@ -135,13 +136,13 @@ export function openTeam(app, id, { syncId, tab } = {}) {
     return `${top}${rest.length ? `<ul class="team-w-list">${rest.map((m) => memberHtml(m, on)).join('')}</ul>` : `<div class="empty-hint">${escHtml(t('No members yet'))}</div>`}<p class="team-w-hint">${escHtml(t('The lead sees to them, and you can do it yourself any time. At most {n} members; archived ones do not count.', { n: facts.limits.most }))}</p>`;
   }
 
-  /** the chart: made at its first showing. Beside a card stand its presses: the talk with it, where it is no terminal; its own chat; and what the members' tab does */
+  /** the chart: made at its first showing. Beside a card stand its presses: the talk with it, where it is no terminal and has a room (a chat that was cleared has none, nor has a team that is put away); its own chat; and what the members' tab does */
   const picture = () => {
     const stateOf = (m) => { const s = rowOf(sidebar, m.key), does = doing(m, live()), away = !!s && sidebar.isArchived(s); return { does: away ? null : does, words: away ? t('archived') : [m.runs ? null : t('stopped'), does ? DOES[does]() : null].filter(Boolean).join(' · ') || t('Running') }; };
-    const whereOf = (key) => { const s = rowOf(sidebar, key); return s ? [uiName(s.backend || 'claude'), s.cwd].filter(Boolean) : []; }, talks = (m) => app.openTeamTalk && !m.key.startsWith('webui:') && stands(app, m.key).at !== 'terminal';
+    const whereOf = (key) => { const s = rowOf(sidebar, key); return s ? [uiName(s.backend || 'claude'), s.cwd].filter(Boolean) : []; }, talks = (m) => app.openTeamTalk && !m.key.startsWith('webui:') && stands(app, m.key).at !== 'terminal' && hasRoom(m.key), hasRoom = (key) => { const d = teamFeed(app).now(); return !d || !!roomBy(roomsOf(d, task()), key); }, isNow = (was, is) => was.startsWith('webui:') && (sidebar._webuiSessions || []).some((w) => w.id === was.slice(6) && (w.backendSessionId || w.claudeSessionId) === is.slice(is.indexOf(':') + 1));
     const actsOf = (m) => `${talks(m) ? press('talk', t('Private talk')) : ''}${press('open', t('Its own chat'))}${m.lead ? `${!m.runs && rowOf(sidebar, m.key) ? press('resume', t('Resume')) : ''}${press('swap', t('Change the lead…'))}` : doesTo(m)}`;
     const note = () => { const lead = facts.members.find((m) => m.lead); return !lead ? `<span>${escHtml(NOBODY_LEADS())}</span> ${press('swap', t('Choose a lead…'))}` : lead.runs && !lead.terminal ? '' : `<span>${escHtml(lead.runs ? leadTyped() : leadStops())}</span>`; };
-    const c = chartOf({ teamId: id, facts: () => facts, nameOf: called, stateOf, whereOf, actsOf, saysOf, note, uses, press, put }); teamFeed(app).on(c.heard, win._listenerCtl.signal); return c;
+    const c = chartOf({ teamId: id, facts: () => facts, nameOf: called, stateOf, whereOf, actsOf, saysOf, isNow, note, uses, press, put }); teamFeed(app).on(c.heard, win._listenerCtl.signal); return c;
   };
 
   /** the settings: built once, and then each part follows what is known, never under a hand that writes there */

@@ -1,7 +1,8 @@
 // THE CHART OF A TEAM, ON ITS OWN PAGE (row B-5418; 主开发 r18278 / r18279 after the owner's picture, lane bl-design): the first tab of ./team-window.js. Who deals with whom, how much, and who manages whom; the same as a table;
 // and beside either, behind a press on a card or a line, what there is to say of it and to do with it.
 // THE HUB LAYS IT OUT (GET /api/teams/:id/chart, src/server/team-chart.js), so every page shows one picture. Here it is drawn as it was given: the cards keep their size, and what is wider than the window is moved to, by hand.
-//   ASKED FOR ONLY WHILE SOMEBODY LOOKS: at the tab's opening, and when a group of the page's list or the team itself moved meanwhile. What came while the window was out of sight is asked for when it is seen again; one question at a time.
+//   ASKED FOR ONLY WHILE SOMEBODY LOOKS (PURE `asker`): at the tab's opening, when a group of the page's list or the team itself moved meanwhile, and as long as the hub says that the picture goes on (`more`). What came while the window was
+//   out of sight is asked for when it is seen again; one question at a time.
 //   A NEW PICTURE IS GONE TO, NOT JUMPED TO: `pos` says where the picture's zero stands on the screen, and it stays there (PURE inView), so whoever did not move does not. On the way the lines are straight; at rest each goes round the
 //   cards that are in its way.
 //   WHAT IS TOLD OF ONE stands BESIDE the picture, never over it, and what was pressed is moved to where it is seen. It is written part by part: what changed in one of them takes no button from under the hand in another.
@@ -10,8 +11,8 @@ import { t, tc, resolveLang } from './i18n.js';
 import { ago, num } from './page-time.js';
 import { UI_ICONS } from './icons.js';
 import { teamNo } from './team-words.js';
-import { rightName, rightsList } from './team-managing.js';
-import { W, H, inView, few } from '../team-chart.js';
+import { managesSome, rightName, rightsList } from './team-managing.js';
+import { W, H, inView, few, asker } from '../team-chart.js';
 import { sameConversation } from '../task-membership.js';
 
 const HEARD_MS = 700, MOVE_MS = 420, LEAST = 0.8;   // a burst of messages is one look; how long a new picture is gone to; no card is drawn smaller than this
@@ -20,31 +21,28 @@ let made = 0;
 
 /**
  * `teamId`; `facts()`: the team as GET /api/teams/:id gave it; `nameOf(key)`; `stateOf(member)` → { does, words }; `whereOf(key)`: its agent and its folder, in words; `actsOf(member)`: the presses of that one, drawn; `saysOf(member)`: what
- * that page says under its line, drawn; `note()`: what it says of the whole team (nobody leads it, its lead is stopped), drawn; `uses`: the page's ./team-uses.js; `press`, `put`: a button as that page draws it, and how it writes what moved
+ * that page says under its line, drawn; `isNow(was, is)`: is that conversation the one that was called `was` before it had an id of its own; `note()`: what it says of the whole team (nobody leads it, its lead is stopped), drawn; `uses`: the page's ./team-uses.js; `press`, `put`: a button as that page draws it, and how it writes what moved
  * → { el, shown(on), follow(), heard(), anew(): what stands beside is written again whatever it held, act(name, el), drop() }
  */
-export function chartOf({ teamId, facts, nameOf, stateOf, whereOf, actsOf, saysOf, note, uses, press, put }) {
+export function chartOf({ teamId, facts, nameOf, stateOf, whereOf, actsOf, saysOf, isNow = () => false, note, uses, press, put }) {
   const url = `/api/teams/${encodeURIComponent(teamId)}/chart`, head = `team-c-head-${++made}`, and = (l) => l.join(resolveLang() === 'en' ? ', ' : '、');
   const el = document.createElement('div'); el.className = 'team-c';
   el.innerHTML = `<div class="team-c-bar"><div class="ns-seg" role="group">${['chart', 'table'].map((m) => `<button type="button" data-act="c-${m}">${escHtml(m === 'chart' ? tc('team', 'Picture') : tc('team', 'Table'))}</button>`).join('')}</div><span>${escHtml(t('Last 7 days'))}</span><span class="team-c-no" role="status"></span></div>
     <div class="team-c-note" role="note"></div><div class="team-c-view"><div class="team-c-scroll"><div class="team-c-size"><div class="team-c-plane"><svg><defs><marker id="${head}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path class="team-c-tip" d="M0 0L10 5L0 10z"/></marker></defs></svg></div></div></div><p class="team-c-empty" hidden></p><div class="team-c-table" hidden></div><aside class="team-c-side" tabindex="-1" hidden></aside></div>
-    <div class="team-c-legend"><span><svg width="38" height="12" aria-hidden="true"><path class="team-c-v managed" d="M0 6H27" stroke-width="2"/><path class="team-c-tip" d="M26 1l11 5-11 5z"/></svg>${escHtml(t('may manage the other'))}</span><span><svg width="30" height="8" aria-hidden="true"><path class="team-c-v" d="M0 4H30" stroke-width="3"/></svg>${escHtml(t('only write to each other'))}</span><span>${escHtml(t('The closer and the thicker, the more they write'))}</span><span class="team-c-dim">${escHtml(t('The lead may manage everybody. It has an arrow to whom it writes with, and to whom nobody else manages. Press a card or a line for more.'))}</span></div>`;
+    <div class="team-c-legend"><span><svg width="38" height="12" aria-hidden="true"><path class="team-c-v managed" d="M0 6H27" stroke-width="2"/><path class="team-c-tip" d="M26 1l11 5-11 5z"/></svg>${escHtml(t('may manage the other'))}</span><span><svg width="30" height="8" aria-hidden="true"><path class="team-c-v" d="M0 4H30" stroke-width="3"/></svg>${escHtml(t('neither manages the other'))}</span><span>${escHtml(t('The closer and the thicker, the more they write'))}</span><span class="team-c-dim" data-led hidden>${escHtml(t('The lead may manage everybody. It has an arrow to whom it writes with, and to whom nobody else manages.'))}</span><span class="team-c-dim">${escHtml(t('Press a card or a line for more.'))}</span></div>`;
   const $ = (cls) => el.querySelector(`.team-c-${cls}`), scroll = $('scroll'), size = $('size'), plane = $('plane'), svg = plane.querySelector('svg'), side = $('side'), table = $('table'), empty = $('empty'), says = $('no'), top = $('note');
   plane.style.setProperty('--card-w', `${W}px`); plane.style.setProperty('--card-h', `${H}px`);
-  let chart = null, no = null, timer = null, asks = false, owed = false, on = false, closed = false, mode = 'chart', sel = null, mine = false;   // `asks`: the hub is being asked; `owed`: …and is to be asked again; `on`: the tab is shown; `sel`: { key } | { a, b }, what the panel tells of; `mine`: what that one may use was opened by its panel
+  let chart = null, no = null, on = false, closed = false, mode = 'chart', sel = null, mine = false;   // `on`: the tab is shown; `sel`: { key } | { a, b }, what the panel tells of; `mine`: what that one may use was opened by its panel
   let pos = null, zoom = 1, drawn = 1, away = false, raf = 0, rests = false; const off = { x: 0, y: 0 };   // `pos`: where the picture's zero is on the screen, null: nobody has seen it yet; `zoom`: as large as it is to be drawn, `drawn`: as large as it is just now; `off`: the frame's place where the window is larger; `away`: it takes no room on the screen now, and what the browser says then of how far it is moved is no hand's; `rests`: every card is at its place
   const cards = new Map(), lines = new Map(), now = new Map();   // key → its card · «a b» → its line · key → where its card is drawn now
 
   // ── what is known ──
   /** is it on the screen: its window may be put away, on another desktop, behind another tab of its group, and the browser's own tab hidden */
   const seen = () => !document.hidden && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
-  async function read() {
-    clearTimeout(timer); timer = null; if (asks) { owed = true; return; } asks = true; owed = false;
-    const r = await fetchJson(url); asks = false; if (closed) return;
-    if (r && r.ok) { const was = chart; chart = r; no = null; take(was); } else no = teamNo(r); follow(); if (owed) heard();
-  }
-  const heard = () => { if (!on || timer) return; if (!seen()) { owed = true; return; } timer = setTimeout(read, HEARD_MS); };
-  const wakes = () => { if (on && owed && !asks && !timer && seen()) read(); };
+  const when = asker({ seen, later: (fn) => { const id = setTimeout(fn, HEARD_MS); return () => clearTimeout(id); }, ask: async () => {
+    const r = await fetchJson(url); if (closed) return false; const came = !!(r && r.ok);
+    if (came) { const was = chart; chart = r; no = null; take(was); } else no = teamNo(r); follow(); return came && r.more === true;
+  } });
   const memberOf = (key) => facts().members.find((m) => sameConversation(m.key, key)) || null;
   const lineOf = (a, b) => chart.lines.find((l) => l.a === a && l.b === b) || null;
   const talkOf = (a, b) => (chart.talk || []).find((r) => (r.a === a && r.b === b) || (r.a === b && r.b === a)) || { direct: 0, named: 0, handed: 0, group: 0, last: 0 };
@@ -65,8 +63,16 @@ export function chartOf({ teamId, facts, nameOf, stateOf, whereOf, actsOf, saysO
   }
   /** what a hand moves */
   scroll.addEventListener('scroll', () => { if (chart && pos && !away && scroll.clientWidth) for (const [x, , , by] of AXES) pos[x] = off[x] - scroll[by] - chart.box[x] * zoom; });
+  /** the conversation `k` has an id of its own from now on, `n`: the same card, the same lines, and what is told of it stays open */
+  function called(k, n) {
+    const c = cards.get(k); cards.delete(k); cards.set(n, c); c.dataset.key = n; if (now.has(k)) { now.set(n, now.get(k)); now.delete(k); } const of = (x) => (x === k ? n : x);
+    for (const [two, g] of [...lines]) { const as = two.split(' ').map(of).join(' '); if (as !== two) { lines.delete(two); lines.set(as, g); g.dataset.key = as; } }
+    if (!sel) return; if (sel.key === k && mine) { uses.show(k, false); uses.show(n, true); } sel = sel.key ? { key: of(sel.key) } : { a: of(sel.a), b: of(sel.b) };
+    if (side._of) { side._of = side._of.split(' ').map(of).join(' '); side.firstElementChild.dataset.key = side._of; }
+  }
   /** a new one takes the place of `was`: each card begins where it is on the screen now */
   function take(was) {
+    for (const k of [...cards.keys()]) if (!Object.hasOwn(chart.at, k)) { const n = Object.keys(chart.at).find((x) => !cards.has(x) && isNow(k, x)); if (n) called(k, n); }
     const o = was && was.box, from = !o || !cards.size || pos === null ? null : new Map([...now].map(([k, p]) => [k, { x: pos.x + o.x * zoom + (p.x - o.x) * drawn, y: pos.y + o.y * zoom + (p.y - o.y) * drawn }]));
     if (sel && (sel.key ? !chart.at[sel.key] : !lineOf(sel.a, sel.b))) choose(null); scroll.hidden = mode !== 'chart'; settle(); drawCards(); drawLines(); go(from);
   }
@@ -99,7 +105,7 @@ export function chartOf({ teamId, facts, nameOf, stateOf, whereOf, actsOf, saysO
     }
   }
   /** a line in words */
-  const lineWords = (l) => `${nameOf(l.a)}, ${nameOf(l.b)}: ${and([l.ab && [l.a, l.b], l.ba && [l.b, l.a]].filter(Boolean).map(([x, y]) => t('“{one}” may manage “{other}”', { one: nameOf(x), other: nameOf(y) }))) || t('only write to each other')}`;
+  const lineWords = (l) => `${nameOf(l.a)}, ${nameOf(l.b)}: ${and([l.ab && [l.a, l.b], l.ba && [l.b, l.a]].filter(Boolean).map(([x, y]) => t('“{one}” may manage “{other}”', { one: nameOf(x), other: nameOf(y) }))) || t('neither manages the other')}`;
   function drawLines() {
     const want = new Map(chart.lines.map((l) => [`${l.a} ${l.b}`, l])); for (const [k, g] of lines) if (!want.has(k)) { g.remove(); lines.delete(k); }
     for (const [k, l] of want) {
@@ -120,14 +126,16 @@ export function chartOf({ teamId, facts, nameOf, stateOf, whereOf, actsOf, saysO
 
   // ── what is told of one, beside the picture ──
   const shut = () => `<button type="button" class="team-c-x" data-act="c-shut" aria-label="${escHtml(t('Close'))}">${UI_ICONS.close}</button>`, part = (words, inner) => `<h4>${escHtml(words)}</h4>${inner}`, rowsHtml = (rows) => `<ul>${rows.map(([a, b]) => `<li><span>${escHtml(a)}</span>${b ? `<span class="team-c-dim">${escHtml(b)}</span>` : ''}</li>`).join('')}</ul>`, plain = (words) => `<p>${escHtml(words)}</p>`;
+  /** WHAT IS LISTED AND DOES NOT HOLD NOW, under the list: only a chat leads. In a terminal whoever leads opens, directs and ends nobody, and nobody at all opens members or changes what they run in (src/server/team-acts.js `allowed`). `m`: whose list it is; `acts`: what stands in it */
+  const typed = (m, acts = []) => { const lead = facts().members.find((x) => x.lead); if (!m || !lead || !lead.runs || !lead.terminal) return ''; return m.lead ? plain(t('While its conversation is in a terminal it opens, directs and ends nobody. That holds again once it is a chat.')) : acts.some((a) => a === 'open' || a === 'set') ? plain(t('While the lead is in a terminal, nobody opens members or changes their model, effort or mode. That holds again once the lead is a chat.')) : ''; }, actsIn = (m) => ['open', 'set'].filter((a) => managesSome(m, [a]));
   function ofMember(m) {
     const s = stateOf(m), has = rightsList(m, nameOf), by = chart.managed[m.key] || [], where = whereOf(m.key);
     return { head: `<h3><span class="team-dot" data-does="${s.does || 'off'}" aria-hidden="true"></span><span class="team-c-name">${escHtml(nameOf(m.key))}</span>${m.lead ? `<span class="badge-team-lead session-card-badge">${escHtml(t('Lead'))}</span>` : ''}${shut()}</h3>${m.for ? plain(m.for) : ''}<p class="team-c-dim">${escHtml([s.words, ...where].filter(Boolean).join(' · '))}</p>`,
       says: saysOf(m), acts: actsOf(m), uses: part(t('What it may use'), uses.html(m)),
-      tells: `${part(t('What it may do'), m.lead ? plain(t('Everything there is to do in the team. That goes with the lead’s place.')) : has.length ? `${rowsHtml(has.map((r) => [r.name, [r.over, r.by ? t('from “{name}”', { name: r.by }) : '', r.pass ? t('may pass it on') : ''].filter(Boolean).join(' · ')]))}${facts().lead ? '' : plain(t('While nobody leads it may do none of this. It holds again once somebody leads.'))}` : plain(t('Manages nobody')))}${m.lead ? '' : part(t('Who may manage it'), plain(by.length ? and(by.map(nameOf)) : t('Nobody but you')))}` };
+      tells: `${part(t('What it may do'), m.lead ? `${plain(t('Everything there is to do in the team. That goes with the lead’s place.'))}${typed(m)}` : has.length ? `${rowsHtml(has.map((r) => [r.name, [r.over, r.by ? t('from “{name}”', { name: r.by }) : '', r.pass ? t('may pass it on') : ''].filter(Boolean).join(' · ')]))}${facts().lead ? typed(m, actsIn(m)) : plain(t('While nobody leads it may do none of this. It holds again once somebody leads.'))}` : plain(t('Manages nobody')))}${m.lead ? '' : part(t('Who may manage it'), plain(by.length ? and(by.map(nameOf)) : t('Nobody but you')))}` };
   }
   function ofLine(l) {
-    const r = talkOf(l.a, l.b), can = (x, y, acts) => (acts.length ? part(t('What “{one}” may do to “{other}”', { one: nameOf(x), other: nameOf(y) }), rowsHtml(acts.map((a) => [rightName(a)]))) : '');
+    const r = talkOf(l.a, l.b), can = (x, y, acts) => (acts.length ? part(t('What “{one}” may do to “{other}”', { one: nameOf(x), other: nameOf(y) }), `${rowsHtml(acts.map((a) => [rightName(a)]))}${typed(memberOf(x), acts)}`) : '');
     return { head: `<h3><span class="team-c-name">${escHtml(`${nameOf(l.a)} · ${nameOf(l.b)}`)}</span>${shut()}</h3>`, says: '', acts: '', uses: '',
       tells: `${part(t('Messages of the last 7 days'), chart.talk ? rowsHtml([[t('Directly or by name'), num(r.direct + r.named)], [t('In a group'), num(r.group)], [t('Tasks handed over'), num(r.handed)], [t('Last time'), r.last ? ago(r.last) : t('none')]]) : plain(t('How much they write to each other cannot be read now.')))}${can(l.a, l.b, l.can.ab)}${can(l.b, l.a, l.can.ba)}${l.can.ab.length || l.can.ba.length ? '' : part(t('Who manages whom'), plain(t('Neither manages the other: they only write to each other.')))}` };
   }
@@ -141,22 +149,22 @@ export function chartOf({ teamId, facts, nameOf, stateOf, whereOf, actsOf, saysO
 
   // ── what is drawn ──
   function follow() {
-    if (closed || !facts()) return; wakes(); const pic = mode === 'chart'; for (const b of el.querySelectorAll('.ns-seg button')) { const here = b.dataset.act === `c-${mode}`; b.classList.toggle('on', here); b.setAttribute('aria-pressed', String(here)); }
+    if (closed || !facts()) return; when.wakes(); const pic = mode === 'chart'; for (const b of el.querySelectorAll('.ns-seg button')) { const here = b.dataset.act === `c-${mode}`; b.classList.toggle('on', here); b.setAttribute('aria-pressed', String(here)); }
     put(says, chart && no ? `${escHtml(t('It could not be read again just now: this is how it stood before.'))} ${press('c-again', t('Try again'))}` : chart && !chart.talk ? escHtml(t('How much they write to each other cannot be read now.')) : ''); put(top, note());
-    const alone = chart && few(Object.keys(chart.at).length, !!facts().lead), was = side.hidden; scroll.hidden = !chart || !pic; table.hidden = !chart || pic; $('legend').hidden = !chart || !pic; empty.hidden = !!chart && (!(pic && alone) || !!sel);   // (what is told of the one that stands there takes its place)
+    const alone = chart && few(Object.keys(chart.at).length, !!facts().lead), was = side.hidden; scroll.hidden = !chart || !pic; table.hidden = !chart || pic; $('legend').hidden = !chart || !pic; $('legend').querySelector('[data-led]').hidden = !facts().lead; empty.hidden = !!chart && (!(pic && alone) || !!sel);   // (what is told of the one that stands there takes its place)
     put(empty, !chart ? (no ? `${escHtml(no)} ${press('c-again', t('Try again'))}` : escHtml(t('Loading…'))) : escHtml(alone === 'lead' ? t('Only the lead is here now. Tell it what you want done: it brings in others, and they come up here by themselves.') : t('No members yet')));
     if (!chart) { side.hidden = true; return; } if (!pic) { side.hidden = true; return void put(table, tableHtml()); } drawCards(); drawLines();
-    const m = sel && sel.key ? memberOf(sel.key) : null, l = sel && !sel.key ? lineOf(sel.a, sel.b) : null; if (sel && !m && !l) { choose(null); return follow(); }
-    if (m && !uses.has(m.key)) { mine = true; uses.show(m.key, true); } side.hidden = !sel; if (sel) tell(m, l); else { side._of = null; side.innerHTML = ''; } if (was !== side.hidden) refit(!!sel);
+    const m = sel && sel.key ? memberOf(sel.key) : null, l = sel && !sel.key ? lineOf(sel.a, sel.b) : null, waits = !!sel && !!sel.key && !m && side._of === sel.key && Object.hasOwn(chart.at, sel.key); if (sel && !m && !l && !waits) { choose(null); return follow(); }   // (`waits`: the team's list and the chart come one after the other, and only one of them has its new name yet, or knows that it left: what is told of it stands until both have)
+    if (on && m && !uses.has(m.key)) { mine = true; uses.show(m.key, true); } side.hidden = !sel; if (waits) return; if (sel) tell(m, l); else { side._of = null; side.innerHTML = ''; } if (was !== side.hidden) refit(!!sel);
   }
   function act(name, x) {
-    if (name === 'c-again') return read(); if (name === 'c-chart' || name === 'c-table') { if (mode === name.slice(2)) return undefined; mode = name.slice(2); follow(); refit(!!sel); return undefined; }
+    if (name === 'c-again') return when.read(); if (name === 'c-chart' || name === 'c-table') { if (mode === name.slice(2)) return undefined; mode = name.slice(2); follow(); refit(!!sel); return undefined; }
     if (name === 'c-shut') { const back = sel && (sel.key ? cards.get(sel.key) : lines.get(`${sel.a} ${sel.b}`)); choose(null); follow(); back?.focus({ preventScroll: true }); return undefined; }
     const key = x.dataset.key, l = name === 'c-line' ? chart.lines.find((r) => `${r.a} ${r.b}` === key) : null, same = !!sel && (l ? sel.a === l.a && sel.b === l.b : sel.key === key); choose(same ? null : l ? { a: l.a, b: l.b } : { key }); follow(); if (sel) { refit(true); side.focus({ preventScroll: true }); } return undefined;
   }
   el.addEventListener('keydown', (e) => { const x = e.target.closest('.team-c-line'); if (x && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); act('c-line', x); } else if (e.key === 'Escape' && sel && mode === 'chart') { e.stopPropagation(); act('c-shut'); } });
-  const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { if (!scroll.clientWidth) { away = true; return; } refit(); away = false; wakes(); }) : null, back = () => wakes(); ro?.observe(scroll); document.addEventListener('visibilitychange', back);
-  return { el, follow, heard, act, anew() { for (const p of side.querySelectorAll('.team-c-part')) p._html = null; },
-    shown(yes) { if (on === yes) return; on = yes; if (on) { refit(); read(); } else { clearTimeout(timer); timer = null; } },
-    drop() { closed = true; clearTimeout(timer); cancelAnimationFrame(raf); ro?.disconnect(); document.removeEventListener('visibilitychange', back); } };
+  const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { if (!scroll.clientWidth) { away = true; return; } refit(); away = false; when.wakes(); }) : null, back = () => when.wakes(); ro?.observe(scroll); document.addEventListener('visibilitychange', back);
+  return { el, follow, heard: when.heard, act, anew() { for (const p of side.querySelectorAll('.team-c-part')) p._html = null; },
+    shown(yes) { if (on === yes) return; on = yes; if (on) refit(); else if (mine) { uses.show(sel.key, false); mine = false; } when.shown(yes); },   // (left: what the panel opened of what that one may use is no press on the members' tab)
+    drop() { closed = true; when.shown(false); cancelAnimationFrame(raf); ro?.disconnect(); document.removeEventListener('visibilitychange', back); } };
 }
