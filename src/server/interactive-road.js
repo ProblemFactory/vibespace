@@ -31,8 +31,8 @@ function guard(session, id, pty) {
 /** what is known of it, for whoever asks: the facts now, or nothing where it is no such conversation */
 const factsOf = (session) => (session && session._interactive ? F.view(session._interactive.facts, performance.now()) : null);
 const openCalls = (session) => (session && session._interactive ? session._interactive.facts.open : []);
-/** the few words of it a list's row carries: never what stands on its screen, never an input */
-function rowOf(session) { const v = factsOf(session); return v ? { stage: v.stage, waits: v.waits ? { kind: v.waits.kind, words: v.waits.words } : null, calls: v.calls, ...(v.why ? { why: v.why } : {}) } : null; }
+/** the few words of it a list's row carries: never what stands on its screen, never an input. To a credential (an agent's, a job's) that it waits and for which kind: the words name what a person is asked */
+function rowOf(session, { page = true } = {}) { const v = factsOf(session); return v ? { stage: v.stage, waits: v.waits ? { kind: v.waits.kind, ...(page ? { words: v.waits.words } : {}) } : null, calls: v.calls, ...(v.why ? { why: v.why } : {}) } : null; }
 const frameOf = (id, v, now) => ({ type: 'interactive-facts', sessionId: id, stage: v.stage, form: v.form, calls: v.calls, why: v.why || null, says: v.says, waits: v.waits ? { kind: v.waits.kind, words: v.waits.words, ms: Math.round(now - v.waits.since) } : null, open: v.open });
 /** the state of now to one page that has just come */
 function greet(session, id, send) { const v = factsOf(session); if (v) send(frameOf(id, v, performance.now())); }

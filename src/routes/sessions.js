@@ -1121,7 +1121,7 @@ function setup(ctx) {
         accountTail: null,   // B-ba7d: NO key tail (GET /api/active is read by any credential) — the page lays the person's read on by accountId
         todo: s._todos || null,
         auth: ctx.sessionAuth ? ctx.sessionAuth(s) : null,
-        mode: s.mode || 'terminal', ...(s.form ? { form: s.form, interactive: INTERACTIVE.rowOf(s) } : {}),   // row B-1c52: the third mode: what it waits for in its own words, or that a page of its own stands before its start
+        mode: s.mode || 'terminal', ...(s.form ? { form: s.form, interactive: INTERACTIVE.rowOf(s, { page }) } : {}),   // row B-1c52: the third mode: what it waits for in its own words, or that a page of its own stands before its start
         host: s.host || null,
         hostName: (s.host && hosts && typeof hosts.nameOf === 'function' && hosts.nameOf(s.host)) || s.hostName || null,   // the rename's U1: from the record by id (the kept copy for a machine gone)
       });
