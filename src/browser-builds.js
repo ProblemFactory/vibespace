@@ -39,7 +39,7 @@ const VERSION_RE = /^\d{2,4}(?:\.\d{1,6}){2,3}$/;
 /** The listing's bound (a directory a person fills by hand stays small; a runaway one is cut, said by `cut`). */
 const BUILDS_MAX = 64;
 /** Every refusal this module answers — a closed set the routes' STATUS table mirrors. */
-const BUILD_CODES = Object.freeze(['browser_choice_invalid', 'browser_choice_user_only', 'browser_choice_provider', 'builds_unsupported', 'builds_unreadable', 'browser_build_missing', 'browser_build_not_executable', 'browser_path_missing', 'browser_path_not_executable', 'downgrade_refused', 'downgrade_unknown',
+const BUILD_CODES = Object.freeze(['browser_choice_invalid', 'browser_choice_user_only', 'browser_choice_provider', 'builds_unsupported', 'builds_unreadable', 'browser_build_missing', 'browser_build_not_executable', 'browser_path_missing', 'browser_path_not_executable', 'downgrade_refused', 'downgrade_unknown', 'browser_engine_older',
   // lane chrome-builds-download (design 004): the download's refusals, each said by name
   'build_platform_unsupported', 'disk', 'build_present', 'build_version_invalid', 'build_version_unknown', 'build_list_invalid', 'build_list_unreachable', 'build_url_offhost', 'build_fetch_failed', 'build_check_failed', 'build_zip_shape', 'build_unpack_failed', 'build_verify_failed', 'build_in_use', 'build_not_downloaded', 'build_removing', 'build_being_removed', 'unzip_unavailable', 'install_running', 'build_stalled',
   // lane engine-plugin: a browser ENGINE's refusals (src/browser-engines.js ENGINE_CODES), each said by name
@@ -240,8 +240,9 @@ function liveKernelNotice({ engineLabel = '', id = '', version = null, verdict =
  *  carries its `i18n` too (the client says it in its language). `source` / `why` = the engine's kernel source and the core's verdict
  *  on the owner's program (L1b r2); `launcher` = the launcher switch a launch answer named (L1b r3 — either source); `rule` / `arg` =
  *  the launch rule the verdict refused by and what it named (L1b r6: proxy · own · padded · switch-only — each said as itself). */
-function missingNotice({ label = 'a profile', choice = null, code = null, engineLabel = '', source = null, why = null, launcher = null, rule = null, arg = null } = {}) {
+function missingNotice({ label = 'a profile', choice = null, code = null, engineLabel = '', source = null, why = null, launcher = null, rule = null, arg = null, wrote = null } = {}) {
   const c = normalizeBrowserChoice(choice) || { kind: 'default' };
+  if (code === 'browser_engine_older') { const params = { task: String(label), wrote: String(wrote) }; return { text: fillKey(OLDER_NOTICE_WORDS.text, params), detail: fillKey(OLDER_NOTICE_WORDS.detail, params), i18n: { text: { key: OLDER_NOTICE_WORDS.text, params }, detail: [{ key: OLDER_NOTICE_WORDS.detail, params }] } }; }
   if (c.kind === 'plugin' && !launcher && (rule === 'proxy' || rule === 'own' || rule === 'padded' || rule === 'switch-only')) {
     const plugin = String(engineLabel || c.id || '').replace(/[\0-\x1f\x7f]/g, ' ').slice(0, 80), task = String(label), named = String(arg == null ? '' : arg).replace(/[\0-\x1f\x7f]/g, ' ').slice(0, 40);
     const key = PROGRAM_NOTICE_WORDS[rule], params = { task, plugin, ...(rule === 'proxy' || rule === 'own' ? { switch: named } : { arg: named }) };
@@ -278,6 +279,18 @@ function missingNotice({ label = 'a profile', choice = null, code = null, engine
     detail: `The profile "${label}" is set to run ${what}, and it is not there any more, so its browser did not start (VibeSpace never switches it to another build by itself). Open the Agent browser panel and choose Change build… on "${label}" to pick another build or the default one — or install ${what} again, and the next command starts it.`,
   };
 }
+/** AT EVERY START (row B-e523): the program that is about to be started against what wrote the profile's folder last, by the version ladder. Only what is known to be older refuses → { wrote, major } | null */
+function olderThanFolder({ major = null, recordedMajor = null, dirMajor = null } = {}) {
+  if (!Number.isInteger(major)) return null;
+  const l = SW.versionLadder({ targetMajor: major, recordedMajor, dirMajor });
+  return !l.ok && l.code === 'downgrade_refused' ? { wrote: l.wrote, major } : null;
+}
+/** …what is said of it: to whoever asked for the start, and once in For you for a saved profile (keys the client says in its language) */
+const olderStartText = ({ label, name, major, wrote }) => `"${label}" was not started: ${name} here is Chromium ${major}, and Chromium ${wrote} was the last to write its folder. An older browser damages what a newer one left there`;
+const OLDER_NOTICE_WORDS = Object.freeze({
+  text: '"{task}" cannot start: the browser it runs is older than the one that last opened it',
+  detail: 'An older browser damages what a newer one left in a profile, so nothing was started. In the Agent browser panel, choose Change build… on "{task}" and pick version {wrote} or newer, or bring the browser that it runs up to date.',
+});
 /** Row B-e523: A CONVERSATION's OWN BROWSER THAT CANNOT START — its engine's plugin is off, or its program cannot be had. A named profile's words send to Change build…,
  *  which such a browser does not have: these name the press that it has. `task` = the conversation's name; keys the client says in its language (the item's `i18n`). */
 const OWN_NOTICE_WORDS = Object.freeze({
@@ -354,7 +367,7 @@ const ownMovedText = ({ from, to, emptied = false } = {}) => (emptied && from &&
 const FOREIGN_CAUSES = Object.freeze(['config_refused', 'socket_path_too_long', 'tmp_dir_unwritable']);
 const ownStartFailed = (code, reason = null) => /^browser_engine_|^launch_failed$/.test(String(code || '')) && !FOREIGN_CAUSES.includes(reason);
 /** …and why, for its row: 'silent' (its plugin gives no answer) | 'failed' (it was started and did not come up) | 'older' (every engine here is older than what wrote its folder) | 'asked' (which one opens it is a person's to say) | 'broken' */
-const ownFailedOf = (code) => (code === 'browser_engine_unanswered' ? 'silent' : code === 'launch_failed' ? 'failed' : code === 'own_engine_older' ? 'older' : code === 'own_engine_asked' ? 'asked' : ownCannotOf(code));
+const ownFailedOf = (code) => (code === 'browser_engine_unanswered' ? 'silent' : code === 'launch_failed' ? 'failed' : code === 'own_engine_older' || code === 'browser_engine_older' ? 'older' : code === 'own_engine_asked' ? 'asked' : ownCannotOf(code));
 /** AN ENGINE THAT WROTE THERE AND DOES NOT START, with the one before it too old for the folder by now: tried twice, then not at every command: this long after its last failure. `f` = the mark (p.engineFailed) → ms left, 0: try */
 const OWN_RETRY_MS = 5 * 60000;
 const ownRetryLeft = (f, now) => (f && f.noWayBack === true && Number(f.n) >= 2 ? Math.min(OWN_RETRY_MS, Math.max(0, Number(f.at) + OWN_RETRY_MS - now)) : 0);
@@ -545,7 +558,7 @@ function versionSays(out, version) {
   return { ok: !!m && m[1] === String(version), says: m ? m[1] : null };
 }
 
-module.exports = { buildWords, missingNotice, OWN_NOTICE_WORDS, ownCannotOf, ownMissingNotice, ownMoveVerdict, ownEngineKept, ownEngineFacts, ownEngineBack, ownEngineOfFolder, ownEngineOffers, ownFolderAskedText, ownFailedOf, ownRetryLeft, ownNotTriedText, ownFolderNewerText, OWN_RETRY_MS, versionIn, engineSaid, ownMovedText, ownNextVerdict, ownStartFailed, PROGRAM_NOTICE_WORDS, PROGRAM_WHY_WORDS, LIVE_KERNEL_WORDS, liveKernelNotice, BUILDS_REL, BUILD_DIR_RE, BUILDS_MAX, BUILD_CODES, parseBuildDir, compareVersions, buildExecutable, fileFact, listBuilds, normalizeBrowserChoice, sameChoice, browserChoiceVerdict, runningBuildOf, choiceView, agentChoiceView, agentMissingView, buildsView,
+module.exports = { buildWords, missingNotice, olderThanFolder, olderStartText, OLDER_NOTICE_WORDS, OWN_NOTICE_WORDS, ownCannotOf, ownMissingNotice, ownMoveVerdict, ownEngineKept, ownEngineFacts, ownEngineBack, ownEngineOfFolder, ownEngineOffers, ownFolderAskedText, ownFailedOf, ownRetryLeft, ownNotTriedText, ownFolderNewerText, OWN_RETRY_MS, versionIn, engineSaid, ownMovedText, ownNextVerdict, ownStartFailed, PROGRAM_NOTICE_WORDS, PROGRAM_WHY_WORDS, LIVE_KERNEL_WORDS, liveKernelNotice, BUILDS_REL, BUILD_DIR_RE, BUILDS_MAX, BUILD_CODES, parseBuildDir, compareVersions, buildExecutable, fileFact, listBuilds, normalizeBrowserChoice, sameChoice, browserChoiceVerdict, runningBuildOf, choiceView, agentChoiceView, agentMissingView, buildsView,
   // lane chrome-builds-download (design 004)
   CFT_CHANNELS, DOWNLOAD_PLATFORM, DISK_FACTOR, WITNESS_FILE, VERSION_RE, downloadUrlVerdict, parseLastKnownGood, parseKnownGood, majorsOf, buildCompatVerdict, downloadPlan, removingVersionOf, parseZipListing, zipShapeVerdict, versionSays,
   downloadHardRows }; // lane engine-distribution: the two hard rows, shared with a browser engine's kernel download

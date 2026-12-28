@@ -311,6 +311,7 @@ export function engineOptions(r, stored, t) {
 export function cardBuildLine({ buildChoice = true, choice = null, running = null, missing = null, live = false, kernelLive = null } = {}, t) {
   if (!buildChoice) return null;
   const c = normalize(choice);
+  if (missing && missing.code === 'browser_engine_older') return { text: t(i18nKey('{build} here is older than the browser that last opened this profile, so it does not start: pick a newer one (Change build…).'), { build: choiceWords(c, t) }), warn: true };
   if (missing && c.kind !== 'default') return { text: t(i18nKey("{build} is no longer on this computer — it won't start until you choose another build (Change build…)."), { build: choiceWords(c, t) }), warn: true };
   const base = c.kind === 'default' ? choiceWords(c, t) : t(i18nKey('{build} (pinned)'), { build: choiceWords(c, t) });
   const r = typeof running === 'string' && running ? running : null;
@@ -441,6 +442,7 @@ export function buildRefusalWords(r, t, { label: doorLabel = '' } = {}) {   // r
     case 'browser_choice_user_only': case 'agent_forbidden': return t(i18nKey('Only you can do this, not an agent.'));
     case 'builds_unsupported': return t(i18nKey("That machine's VibeSpace agent can't list Chrome builds yet — update the agent on it."));
     case 'builds_unreadable': return t(i18nKey('The list of Chrome builds could not be read.'));
+    case 'browser_engine_older': return t(i18nKey('Not started: this browser is older than the one that last opened this profile, and would damage its sign-ins.'));
     case 'downgrade_refused': return t(i18nKey('That build is older than the Chrome that last opened this profile — opening it would damage its saved logins.'));
     case 'downgrade_unknown': return t(i18nKey("VibeSpace can't tell whether that build is older than the Chrome that last opened this profile. Tick the box to use it anyway."));
     case 'build_noop': return t(i18nKey('The profile already runs that build.'));

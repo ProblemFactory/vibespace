@@ -22,6 +22,8 @@
 //   ⑨ AN ENGINE THAT FAILS: whatever it failed by, its row says so and has the press that the refusal names; one with no way back is tried twice, then not at every command; the engine before it is asked again
 //     each time, and is never let at a folder that a newer one wrote; an engine that gives no answer holds a start up for seconds; one failed start is one, however many commands waited for it; a cause that is not
 //     the engine's is not laid to it; a browser that another command started meanwhile is not moved. RED each
+//   ⑩ AN OLDER BROWSER IS NEVER LET AT A FOLDER THAT A NEWER ONE WROTE, at every start: an engine that went back to an earlier version, the automatic Chrome, a saved profile; refused by name, the way out on its
+//     row; a conversation's browser that is kept as a saved profile stays on its engine. RED each
 // Run: node scripts/test-browser-own-engine.mjs
 import { scratch, anchored } from './scratch.mjs';
 import fs from 'node:fs';
@@ -438,5 +440,37 @@ console.log('⑨ AN ENGINE THAT FAILS');
   ok(unmarked === null && re.codes[2] === 'launch_failed' && rn === 'Chrome' && rc === 'Chrome' && ro.runs !== 'the engine' && rh.first === 'waits on', 'RED each: no mark, so no press on its row; the same engine tried at every command; an older Chrome let at the folder, and where the record alone is asked for the version; the engine before it never asked; a start that waits as long as the engine does', { unmarked, codes: re.codes, rn, rc, ro, rh });
 }
 
-for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 56, label: 'B-e523 ' })) ok(r.pass, r.name, r.detail);
+console.log('⑩ AN OLDER BROWSER IS NEVER LET AT A FOLDER THAT A NEWER ONE WROTE');
+{
+  const starts = () => fake.launches().length, stamp = (dir, v) => { fs.mkdirSync(path.join(dir, 'Default'), { recursive: true }); fs.writeFileSync(path.join(dir, 'Last Version'), v); }, at150 = async (fn) => { table.version = 'Chromium 150.0.7871.186'; try { return await fn(); } finally { table.version = 'Chromium 154.0.8012.20'; } };
+  /** the engine's own program goes back to an earlier version, and nobody moved anything */
+  const back = async (x, wrote) => { const c = await conversation(x, 'Book the flights', { wrote }), n0 = starts(), e = await at150(() => thrown(c.command)); return { c, code: e && e.code, said: e && e.message, started: starts() - n0, cannot: c.row().cannot }; };
+  const w = world('older'), a = await back(w, '154.0.8012.20'), signs = a.c.signIn(); await a.c.command();
+  ok(a.code === 'browser_engine_older' && a.started === 0 && a.said.includes(`«Start empty on ${NAME}…»`) && J(a.cannot) === J({ name: NAME, why: 'older', to: { engine: ENGINE, name: NAME, empty: true } }) && signs && a.c.runs() === 'the engine' && a.c.row().cannot === null, 'its engine went back to an earlier version: the start is refused by name and nothing runs, its row has the press; the engine is new enough again: it starts, with its sign-ins', { code: a.code, said: a.said, cannot: a.cannot });
+  const b = await back(w, '152.0.1.2'), way = await press(w, b.c); await at150(() => b.c.command());
+  ok(b.code === 'browser_engine_older' && b.said.includes('«Use Chrome…»') && J(b.cannot) === J({ name: NAME, why: 'older', to: { engine: 'default', name: 'Chrome' } }) && way === null && b.c.runs() === 'Chrome' && b.c.signIn(), 'Chrome here is new enough: that is the way out, and nothing is lost', { said: b.said, cannot: b.cannot, way });
+  w.fleet = onChrome; const c = await conversation(w, 'Read the invoices', { wrote: '153.0.7990.11' }); stamp(c.dir, '154.0.8012.20'); w.fleet = onEngine; w.k.list(); const ce = await thrown(c.command), cc = c.row().cannot, cw = await toEngine(w, c); await c.command();
+  ok(ce && ce.code === 'browser_engine_older' && cc.why === 'older' && cc.to.engine === ENGINE && !cc.to.empty && cw === null && c.runs() === 'the engine' && c.signIn(), 'and the other way round: Chrome is the older one, the default engine can open it', { said: ce && ce.message, cc, cw });
+  // a saved profile, on an engine and on the automatic Chrome
+  const saved = async (x, choice, wrote) => { const p = x.k.createProfile({ label: 'Work', browser: choice }, choice.kind === 'plugin' ? { engine: await x.k.engineFactOf(EID) } : {}), rec = x.k.profile(p.id), n0 = starts(); stamp(rec.dir, wrote); const go = () => thrown(() => x.k.start(p.id, { why: 'test' })); return { rec, go, n0 }; };
+  const s = await saved(w, { kind: 'plugin', id: EID }, '154.0.8012.20'), se = await at150(s.go), again = await at150(s.go), mark = s.rec.buildMissing && s.rec.buildMissing.code, sn = starts() - s.n0, filed = w.todos.filter((t) => t.text.includes('older than the one that last opened it')); const fine = await s.go();
+  ok(se && se.code === 'browser_engine_older' && again && sn === 0 && se.message.includes('Change build…') && mark === 'browser_engine_older' && filed.length === 1 && filed[0].text === '"Work" cannot start: the browser it runs is older than the one that last opened it' && filed[0].detail.includes('version 154 or newer') && fine === null && !s.rec.buildMissing, 'a saved profile: refused at every start, told once, with Change build… as the way out; new enough again: it starts, and its row says nothing more', { said: se && se.message, mark, filed, fine: fine && fine.message });
+  await w.k.stop(s.rec.id, { why: 'user' }); const wd = world('older-saved'), d = await saved(wd, { kind: 'default' }, '154.0.8012.20'), de = await d.go(), de2 = await d.go(), dn = starts() - d.n0; stamp(d.rec.dir, '153.0.7990.11'); const dg = await d.go();
+  ok(de && de.code === 'browser_engine_older' && de2 && dn === 0 && wd.todos.length === 1 && dg === null && !d.rec.buildMissing, 'the automatic Chrome too: the newest build here is asked by its folder\'s name', { said: de && de.message, todos: wd.todos.length, dg: dg && dg.message });
+  // no build is installed: the Chrome on the PATH says its version itself, once
+  const AWAY = BUILDS + '-away', PATHED = path.join(ROOT, 'bin', 'google-chrome'), ASKED = path.join(ROOT, 'asked'); fs.writeFileSync(PATHED, `#!/bin/sh\necho x >> '${ASKED}'\necho "Google Chrome 152.0.1.2"\n`, { mode: 0o755 }); fs.renameSync(BUILDS, AWAY);
+  const wp = world('older-path'), p = await saved(wp, { kind: 'default' }, '154.0.8012.20'), pe = await p.go(), pe2 = await p.go(); fs.renameSync(AWAY, BUILDS); fs.rmSync(PATHED); const times = fs.existsSync(ASKED) ? fs.readFileSync(ASKED, 'utf8').trim().split('\n').length : 0;
+  ok(pe && pe.code === 'browser_engine_older' && pe.message.includes('Chromium 152') && pe2 && times === 1, 'no build is installed: the Chrome that would be started is asked for its version, once for that file', { said: pe && pe.message, times });
+  // kept as a saved profile: the engine goes along with the folder
+  const keep = async (x) => { x.fleet = onEngine; const k = await conversation(x, 'Plan the trip'), v = x.k.adoptScratch({ label: 'Trips', scratchDir: k.dir, createdBy: k.key }); await v.landing; const rec = x.k.profile(v.id), e = await thrown(() => x.k.start(v.id, { why: 'test' })); return { browser: rec.browser || null, major: rec.lastChromiumMajor, e: e && e.code }; };
+  const k = await keep(w);
+  ok(J(k) === J({ browser: { kind: 'plugin', id: EID }, major: 154, e: null }), 'a conversation\'s browser that is kept as a saved profile stays on the engine that wrote its folder', k);
+  // RED each: not asked
+  const kr = (tag, from, to) => M.load(KEEPER, anchored(read(KEEPER), from, to, 'the ladder RED ' + tag), tag);
+  const r1 = await back(world('engine-not-asked', kr('engine-not-asked', '    await noOlder(p, c, { major: v.major, engine });\n', '')), '154.0.8012.20'), wr2 = world('chrome-not-asked', kr('chrome-not-asked', '      if (!ec) await noOlder(p, null,', '      if (false) await noOlder(p, null,')); wr2.fleet = onChrome; const r2 = await conversation(wr2, 'Read the invoices', { wrote: '153.0.7990.11' }); stamp(r2.dir, '154.0.8012.20'); const r2e = await thrown(r2.command);
+  const r3 = await saved(world('saved-not-asked', kr('saved-not-asked', '      if (asked) await noOlder(p, stockChoice, { exe: () =>', '      if (false) await noOlder(p, stockChoice, { exe: () =>')), { kind: 'default' }, '154.0.8012.20'), r3e = await r3.go(), r4 = await keep(world('kept-on-chrome', kr('kept-on-chrome', '    ownEngineOnto(rec, ', '    if (false) ownEngineOnto(rec, ')));
+  ok(r1.code === null && r1.started === 1 && r2e === null && r3e === null && r4.browser === null && r4.e === 'browser_engine_older', 'RED each: an older engine, an older Chrome let at the folder of a conversation; an older Chrome at a saved profile\'s; one that is kept goes on Chrome, and is refused at its first start', { r1: r1.code, r2: r2e && r2e.code, r3: r3e && r3e.code, r4 });
+}
+
+for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 60, label: 'B-e523 ' })) ok(r.pass, r.name, r.detail);
 report();

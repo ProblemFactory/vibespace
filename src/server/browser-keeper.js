@@ -1609,7 +1609,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     const own = S0.pairsToEnv(Array.isArray(pairs) ? pairs : [])[VERBS.CONFIG_KEY];
     if (typeof own !== 'string' || !own.startsWith('/')) return { profile: null, fenced: false };
     // row B-1c15: `language` the one its browser is started with (the last word of its switches), `pair` the one VibeSpace's own two switches there name, `proxied` does a proxy stand in it
-    try { const c = JSON.parse(fs.readFileSync(own, 'utf8')) || {}, a = VERBS.driverArgsList(c.args); return { profile: typeof c.profile === 'string' && c.profile ? c.profile : null, fenced: !!B.configFence(c), language: (a.map((x) => /^--accept-lang=(.+)$/.exec(x)).filter(Boolean).pop() || [])[1] || null, pair: ENV.languagePairOf(a), proxied: proxyIn(c) }; } catch { return { profile: null, fenced: false }; }
+    try { const c = JSON.parse(fs.readFileSync(own, 'utf8')) || {}, a = VERBS.driverArgsList(c.args); return { profile: typeof c.profile === 'string' && c.profile ? c.profile : null, fenced: !!B.configFence(c), exe: c.executablePath || null, language: (a.map((x) => /^--accept-lang=(.+)$/.exec(x)).filter(Boolean).pop() || [])[1] || null, pair: ENV.languagePairOf(a), proxied: proxyIn(c) }; } catch { return { profile: null, fenced: false }; }
   }
   /** Rung D's kept directory, ACCEPTED only when the config the pairs name gives the conversation's OWN one (named by its
    *  key) — never a directory a pin handed it before owner ruling A (clearPinnedDir's class): that one is not kept. */
@@ -3163,10 +3163,10 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
    *  → `{executablePath}` ({} for the default). Throws by name. */
   function launchBuildOf(p) {
     const c = BB.normalizeBrowserChoice(p.browser);
-    if (!c || c.kind === 'default' || !(B.providerRow(p.provider) || {}).buildChoice) { if (p.buildMissing) { delete p.buildMissing; dirty = true; } return {}; }
+    if (!c || c.kind === 'default' || !(B.providerRow(p.provider) || {}).buildChoice) { if (p.buildMissing && p.buildMissing.code !== 'browser_engine_older') { delete p.buildMissing; dirty = true; } return {}; }
     if (c.kind === 'plugin') return { engineChoice: c }; // lane engine-plugin: judged inside the in-flight start (launchEngineOf — its asks are I/O)
     const v = BB.browserChoiceVerdict({ choice: c, provider: p.provider, by: 'user', builds: c.kind === 'build' ? buildsHere() : null, pathFact: c.kind === 'path' ? BB.fileFact(c.path) : null, label: p.label });
-    if (v.ok) { if (p.buildMissing) { delete p.buildMissing; dirty = true; log.log?.(`[browser] ${p.id}: its chosen Chrome build is back (${c.kind === 'build' ? c.version : c.path})`); } return { executablePath: v.executablePath }; }
+    if (v.ok) { if (p.buildMissing && p.buildMissing.code !== 'browser_engine_older') { delete p.buildMissing; dirty = true; log.log?.(`[browser] ${p.id}: its chosen Chrome build is back (${c.kind === 'build' ? c.version : c.path})`); } return { executablePath: v.executablePath }; }
     noteBuildMissing(p, c, v);
     throw namedError(v.code === 'browser_path_missing' || v.code === 'browser_path_not_executable' ? v.code : 'browser_build_missing', v.error, { version: c.kind === 'build' ? c.version : null });
   }
@@ -3588,6 +3588,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     if (!v.ok && fetching && fetching.answered === false && v.code === 'browser_engine_kernel_missing') v.error = `${v.error} — VibeSpace has asked ${fetching.host} for it and has no answer yet; start the browser again in a moment`;
     else if (!v.ok && fetching && v.code === 'browser_engine_kernel_missing') v.error = `${v.error} — VibeSpace is downloading it now (${fetching.total || fetching.bytes ? `${Math.round(Number(fetching.total || fetching.bytes) / 1e6)} MB` : 'its kernel.json\'s archive'}); start the browser again when it is done`;
     if (!v.ok) { if (v.code !== 'browser_engine_unanswered') noteBuildMissing(p, c, v, engine); throw namedError(v.code, v.error, { engine: c.id, ...(v.failed ? { failed: v.failed } : {}) }); }
+    await noOlder(p, c, { major: v.major, engine });
     if (statesEnv !== true && !(typeof engs().statesEnvironment === 'function' && engs().statesEnvironment(c.id) === true)) throw unread();   // the belt past the verdict (r1120: asked ONCE MORE — a plugin turned on meanwhile is no refusal; r1707 (1): anything but a stated «true» refuses, as at the release — a list that cannot be read never starts an engine in this machine's environment
     // the exit check (the owner 2026-11-17): the profile's KEPT exit rides resolve-launch as `egress` {publicIp, country, timezone,
     // checkedAt, source} — the names settled with the plugin's conversation; absent when none is kept. NO request is made here.
@@ -3686,7 +3687,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     if (why === 'off' && engineTable().some((x) => x.id === m.what)) return null;   // its plugin is on again: the next command tries it
     if (why === 'gone') { try { const k = eds().kernelFact(m.what); if (k.state === 'downloading') why = 'coming'; else if (Number(k.installedAt) > Number(m.at)) return null; /* it has come since */ } catch { /* its record says nothing: it is missing */ } }
     if (why === 'asked') { const [first, second] = (m.offers || []).map((x) => ({ engine: x.engine, name: engineNameFor(p, ENG.choiceOfDefault(x.engine)), ...(x.empty ? { empty: true } : {}) })); return { name: engineNameFor(p), why, wrote: m.wrote || null, to: first || null, ...(second ? { also: second } : {}) }; }   // which of them opens its folder is a person's to say
-    return { name: engineNameFor(p), why, to: why === 'older' ? { engine: has, name: engineNameFor(p), empty: true } : to };
+    return { name: engineNameFor(p), why, to: why !== 'older' || (m.way && m.way !== has) ? to : { engine: has, name: engineNameFor(p), empty: true } };
   }
   /** ONE mark + ONE For-you item per (profile, choice) until it is resolved (the build is back, or the user picks another). */
   function noteBuildMissing(p, c, v, engine = null) {
@@ -3694,12 +3695,13 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     const had = p.buildMissing && p.buildMissing.what === what;
     if (!had) { p.buildMissing = { what, kind: c.kind, code: v.code, at: now(), filed: false }; commit(); }
     if (p.buildMissing.filed && !(isEph(p) && !p.buildMissing.noticeId)) return;   // (row B-e523: one filed before it sent to a door that such a browser does not have: told again, once)
-    if (!userTodos || typeof userTodos.add !== 'function') { if (!had) log.warn?.(`[browser] ${p.id}: its Chrome build ${what} is missing — ${v.error} (no For-you store is wired, so only this journal says so)`); return; }
+    const line = v.code === 'browser_engine_older' ? `${BB.buildWords(c)} here is Chromium ${v.major}, older than Chromium ${v.wrote}, which last wrote its folder: not started` : `its Chrome build ${what} is missing — ${v.error}`;
+    if (!userTodos || typeof userTodos.add !== 'function') { if (!had) log.warn?.(`[browser] ${p.id}: ${line} (no For-you store is wired, so only this journal says so)`); return; }
     // L1b r2: an OWNER's program refused is said as that (its Program file row), never as a kernel to install — by the engine's source
-    const n = isEph(p) ? BB.ownMissingNotice({ label: p.label, name: engineNameFor(p, c), code: v.code }) : BB.missingNotice({ label: p.label, choice: c, code: v.code, engineLabel: engine && engine.label ? engine.label : '', source: engine && engine.source ? engine.source : null, why: engine && engine.userBinary ? engine.userBinary.why : null, launcher: v.launcher || null, rule: v.rule || null, arg: v.arg || null }); // L1b r3: a launcher switch said by its name — r6: every launch rule as itself
+    const n = isEph(p) ? BB.ownMissingNotice({ label: p.label, name: engineNameFor(p, c), code: v.code }) : BB.missingNotice({ label: p.label, choice: c, code: v.code, wrote: v.wrote || null, engineLabel: engine && engine.label ? engine.label : '', source: engine && engine.source ? engine.source : null, why: engine && engine.userBinary ? engine.userBinary.why : null, launcher: v.launcher || null, rule: v.rule || null, arg: v.arg || null }); // L1b r3: a launcher switch said by its name — r6: every launch rule as itself
     try { const it = userTodos.add('browser', { origin: 'browser', kind: 'notice', urgency: 'normal', by: 'agent', text: n.text, detail: n.detail, sessionName: 'Agent browser', ...(n.i18n ? { i18n: n.i18n } : {}) }); p.buildMissing.filed = true; if (isEph(p)) p.buildMissing.noticeId = String((it && it.id) || 'none'); commit(); }
     catch (e) { log.warn?.(`[browser] ${p.id}: the missing-build notice was not filed (${e && e.message}) — tried again at the next launch`); }
-    log.warn?.(`[browser] ${p.id}: its Chrome build ${what} is missing — ${v.error}`);
+    log.warn?.(`[browser] ${p.id}: ${line}`);
   }
   /** B-cf42: an ENGINE profile's two answers about its kernel — its plugin's probe and the running browser's own
    *  VibeSpace.getVersion (handed in by the dialog watch, src/server/browser-dialogs.js crossCheckEngine) — said where the owner
@@ -6802,6 +6804,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
       const ec = (() => { const c = BB.normalizeBrowserChoice(p.browser); return c && c.kind === 'plugin' ? c : null; })();
       const facts = pairsConfigFacts(pairs);   // row B-1c15: what this conversation's own browser file says: its road is judged by that file, not by the person's config of today
       const engineLaunch = ec ? await launchEngineOf(p, ec, { proxied: facts.proxied }) : null;
+      if (!ec) await noOlder(p, null, { exe: () => automaticOf(pairsConfigFacts(pairs).exe) });   // row B-e523
       const ns = nsOf(profileId);
       const env0 = pairsEnv(pairs);
       const prev = reg.browsers[profileId] || null;
@@ -7008,10 +7011,38 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     starting.set(profileId, p0);
     return p0.finally(() => { if (starting.get(profileId) === p0) starting.delete(profileId); dropPlaceHold(profileId); }); // r2 (N3): the start settled — its kernel hold ends
   }
+  /** row B-e523: AN OLDER BROWSER IS NEVER LET AT A FOLDER THAT A NEWER ONE WROTE, asked at EVERY start on this computer, right before it: a saved profile's and a conversation's own, on an engine whose program went back
+   *  to an earlier version, on a build that was changed by hand, on the automatic Chrome. `major`: the program's, where its caller knows it; else `exe` is asked for its version, once for each file. What is not known
+   *  refuses nothing. Refused by name; its row says why and has the way out: Change build… for a saved profile, the press of its own row for a conversation's */
+  async function noOlder(p, c, { major = null, exe = null, engine = null, fail = null } = {}) {
+    if (p.host || !p.dir) return;
+    const f = await installs.api.folderFact(p.dir), dirMajor = f ? f.major : null, recordedMajor = Number.isInteger(p.lastChromiumMajor) ? p.lastChromiumMajor : null;
+    if ((f && !f.written) || (dirMajor === null && recordedMajor === null)) return;   // nothing lies there, whatever the record remembers
+    const own = c && c.kind === 'plugin', m = Number.isInteger(major) || own ? major : await majorOfProgram(typeof exe === 'function' ? exe() : exe), o = BB.olderThanFolder({ major: m, recordedMajor, dirMajor }), was = p.buildMissing;
+    if (!o) { if (was && was.code === 'browser_engine_older') { missingOver(p, 'new-enough-again'); delete p.buildMissing; dirty = true; } return; }
+    const text = BB.olderStartText({ label: p.label, name: engineNameFor(p, c), ...o });
+    if (!isEph(p)) { noteBuildMissing(p, c || { kind: 'default' }, { code: 'browser_engine_older', error: text, ...o }, engine); const words = `${text}; choose version ${o.wrote} or newer for it: Change build… on its row in the Agent browser panel`; throw fail ? fail('browser_engine_older', words) : namedError('browser_engine_older', words, { wrote: o.wrote, major: o.major }); }
+    const d = own ? null : defaultNow(), top = own ? installs.api.newestHere() : null, way = top && top.major >= o.wrote ? 'default' : d && d.want !== 'default' && d.there && d.major >= o.wrote ? d.want : null;   // (another engine is the way out where it can open that folder; else only an emptied one starts)
+    throw namedError('browser_engine_older', text + ENG.ownRowDoor(`${way ? `Use ${engineNameFor(null, ENG.choiceOfDefault(way))}` : `Start empty on ${engineNameFor(p, c)}`}…`), { wrote: o.wrote, major: o.major, way });
+  }
+  /** a program's major: a downloaded build says it by its folder's name, any other file by itself (asked again only when the file changed) */
+  async function majorOfProgram(exe) {
+    if (!exe) return null;
+    const b = BB.BUILD_DIR_RE.exec(path.basename(path.dirname(String(exe)))), said = b ? b[1] : await cliVersionAt(String(exe)).catch(() => null), m = /^(\d{2,4})\./.exec(String(said || ''));
+    return m ? Number(m[1]) : null;
+  }
+  /** which program the driver starts for the automatic choice: the one that a config names, the newest build here, else a Chrome on the PATH */
+  const automaticOf = (named) => (typeof named === 'string' && named.startsWith('/') ? named : (installs.api.newestHere() || {}).path || ATL.chromeExecutable({ PATH: (env() || {}).PATH || '' }));
   /** row B-e523: THE RECORD GOES, THE FOLDER STAYS: what it says of its engine is noted beside the folder first, on the disk → false: not written, so the record waits for the next pass */
   async function ownKeptNoted(p) {
     const ks = keptStore(), facts = () => BB.ownEngineKept(p, { ranSince: !!p.engineWas && Number(p.lastUsedAt) > Number(p.engineWas.at) }); if (!ks || typeof ks.noteEngine !== 'function' || !B.isBrowserKey(p.owner.id) || p.engineUnsure) return true;
     try { for (;;) { const f = facts(); if ((await ks.noteEngine(p.owner.id, f)) === false) return false; if (JSON.stringify(facts()) === JSON.stringify(f)) return true; } /* a press that came while it was written is noted too */ } catch (e) { log.warn?.(`[browser] ${p.id}: the engine of this conversation's browser could not be noted (${(e && e.code) || 'an error with no code'})`); return false; }
+  }
+  /** …and it goes with a folder that is kept as a saved profile: the engine that wrote it, its name, the version it was; by the conversation's record, else by what was noted as that went. Nothing noted: Chrome, as ever,
+   *  and its first start asks the folder (noOlder) */
+  function ownEngineOnto(rec, was, key) {
+    let f = null; try { const ks = keptStore(); f = was && !was.engineUnsure ? BB.ownEngineKept(was) : ks && typeof ks.engineOf === 'function' ? ks.engineOf(String(key || '')) : null; } catch { f = null; }
+    if (f && f.browser) rec.browser = { ...f.browser }; if (f && f.name) rec.engineName = { ...f.name }; if (f && f.major) rec.lastChromiumMajor = f.major;
   }
   /** …and given back to the record that its next command makes → was anything noted? */
   function ownKeptBack(p) { const ks = keptStore(); if (!ks || typeof ks.engineOf !== 'function' || !B.isBrowserKey(p.owner.id)) return false; try { return BB.ownEngineBack(p, ks.engineOf(p.owner.id)); } catch { return false; } }
@@ -8813,7 +8844,9 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
       // B-9584 U2b: the stock browser's own environment (an engine's is its hand-over) — resolved ONCE a start (round wyx4vuerd 9): the
       // attach road takes this answer, and a display that did not come up falls back to the driver road with the same one
       const stockEnv = buildEnv && buildEnv.engine ? null : stockEnvFor(p);
-      if (road.launch === 'attach') { const a = await attachStart(p, rec, prevRec, { exe: attachExe, why, ns, engineLaunch: buildEnv.engine ? buildEnv : null, stockEnv, signinOff: await signinRide('attach') }); if (a) return a; } // null ⇒ its display did not come up: the driver road, said
+      const stockChoice = buildEnv.engine ? null : BB.normalizeBrowserChoice(p.browser) || { kind: 'default' }, asked = !!prow.buildChoice && !!stockChoice;   // row B-e523 (an engine was asked as it was resolved)
+      if (road.launch === 'attach') { if (asked) await noOlder(p, stockChoice, { exe: attachExe, fail: failed }); const a = await attachStart(p, rec, prevRec, { exe: attachExe, why, ns, engineLaunch: buildEnv.engine ? buildEnv : null, stockEnv, signinOff: await signinRide('attach') }); if (a) return a; } // null ⇒ its display did not come up: the driver road, said
+      if (asked) await noOlder(p, stockChoice, { exe: () => buildEnv.executablePath || automaticOf((userRead.user || {}).executablePath), fail: failed });
       // lane headless-fallback: THE DISPLAY IS A FACT — probed now, here (the launch's view carries the plan: HEADED and the
       // planned config every call of this record names); the fact rides the record
       rec.display = await displays.factFor({ baseFile: machineConfigFile('machine', p.id, { read: userRead }), headedEnv: headed0, prev: prevRec && prevRec.display, mode: noDisplayMode(), preference: headed0 }); // H5: an unset preference resolved against this probe
@@ -11949,6 +11982,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     const on = handedOn(reg.profiles.find((x) => isEph(x) && (x.owner.id === createdBy || (x.dir && x.dir === scratchDir))) || { ephemeral: true });   // row B-1c15: the conversation's browser goes on as this profile
     const rec = B.newProfileRecord({ id, ...v.value, dir: target, owner, legacy: false, now: now(), createdBy, followsServer: on.follows });
     if (on.environment) rec.environment = on.environment; if (on.languageTold) rec.languageTold = true;
+    ownEngineOnto(rec, reg.profiles.find((x) => isEph(x) && (x.owner.id === createdBy || (x.dir && x.dir === scratchDir))) || null, createdBy);   // row B-e523
     reg.profiles.push(rec);
     bornWithRow(rec, useRow, 'user');   // lane grants-unify
     commit();

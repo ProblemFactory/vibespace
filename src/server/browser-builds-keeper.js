@@ -546,6 +546,8 @@ function create(ctx, slot) {
     const major = r.v[0] === null ? null : SW.parseLastVersion(r.v[0]);
     return { written: r.v[0] !== null || r.v[1] !== null, major: Number.isInteger(major) ? major : null };
   }
+  /** …and that alone, for a start (src/server/browser-keeper.js noOlder): null where it gives no answer */
+  const folderFact = async (dir) => { try { return await ownFolderOf(dir); } catch { return null; } };
   /** …of every folder it has or may be given again: the one of its start, and the conversation's kept one, which lies there also while keeping is off or a start went without it. One of them whose writer is not known: not known */
   async function ownFoldersOf(p, dir) {
     const kept = B.isBrowserKey(p.owner.id) ? keptDirFor(p.owner.id) : null, wrote = (await Promise.all([...new Set([dir, kept].filter(Boolean).map(String))].map(ownFolderOf))).filter((f) => f.written);
@@ -665,13 +667,13 @@ function create(ctx, slot) {
    *  waited for it: they all get the same error */
   const failures = new WeakSet();
   const ownRecord = (browserKey) => ctx.reg.profiles.find((x) => isEph(x) && x.owner.id === browserKey) || null;
-  function noteOwnFailed(browserKey, e) {
-    const code = e && e.code, p = ownRecord(browserKey), w = p && p.engineWas; if (!p || !BB.ownStartFailed(code, e && e.reason) || failures.has(e)) return;
+  function noteOwnFailed(browserKey, e) {   // `e.way`: another engine here that can open its folder, where this one is too old for it
+    const code = e && e.code, way = (e && e.way) || null, p = ownRecord(browserKey), w = p && p.engineWas; if (!p || !BB.ownStartFailed(code, e && e.reason) || failures.has(e)) return;
     failures.add(e);
     if (w && !ranSince(p, w)) w.failed = String(code);
     // …and against the engine itself, for the row: ONE MARK for every such start (buildMissing has its own notice). A browser that is ready takes it away
     const f = p.engineFailed, what = engineValue(p.browser);
-    p.engineFailed = { what, code: String(code), at: now(), n: f && f.what === what ? (Number(f.n) || 0) + 1 : 1, ...(f && f.what === what && f.noWayBack ? { noWayBack: true } : {}) }; commit();
+    p.engineFailed = { what, code: String(code), at: now(), n: f && f.what === what ? (Number(f.n) || 0) + 1 : 1, ...(f && f.what === what && f.noWayBack ? { noWayBack: true } : {}), ...(way ? { way } : {}) }; commit();
   }
   function noteOwnReady(browserKey) { const p = ownRecord(browserKey); if (p && p.engineFailed) { delete p.engineFailed; commit(); } }
   /** a refusal of the look itself, which the start says as it is, with the buttons that its row has (`offers`: the engines, by name) */
@@ -786,7 +788,7 @@ function create(ctx, slot) {
     beforeReattach: (m) => Object.assign(cbState, { version: String(m.version || ''), url: m.url || null, bytes: 0, total: m.bytes || null, etag: m.etag || null, code: null, abort: null }),
     afterRestart: finishChromeBuildAfterRestart,
     shutdown: () => { if (cbState.abort) { cbState.run++; try { cbState.abort.abort(); } catch { /* none */ } } } };
-  return { row: ROW, api: { buildsView, machineBuilds, setBrowserChoice, ownEngineView, ownEngines, setOwnEngine, ownEngineAtStart, noteOwnFailed, noteOwnReady, onRelaunch, announceRelaunch, chromeBuildFacts, chromeBuildsAvailable, installChromeBuild, removeChromeBuild, finishCutRemovals, fallBackFromChange, downloadOffer, installCommandFor } };
+  return { row: ROW, api: { newestHere, folderFact, buildsView, machineBuilds, setBrowserChoice, ownEngineView, ownEngines, setOwnEngine, ownEngineAtStart, noteOwnFailed, noteOwnReady, onRelaunch, announceRelaunch, chromeBuildFacts, chromeBuildsAvailable, installChromeBuild, removeChromeBuild, finishCutRemovals, fallBackFromChange, downloadOffer, installCommandFor } };
 }
 
 module.exports = { create };
