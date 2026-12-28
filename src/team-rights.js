@@ -70,7 +70,7 @@ function shares(team, here, { by, on } = {}) {
   return { ok: true, all: ((s.has(who, 'give') || {}).over || []).includes(to) };
 }
 /** MAY IT GIVE THAT RIGHT TO THAT MEMBER, OVER WHOM IT SAYS? Whoever leads gives each, from its place (`by` null), and so does the person (`person`). Another one gives what it has itself with «may be passed on», over those it may pass it on
- *  over: over the whole `team` it says «all of those, whoever they are». `over`: 'team', or a list of names and OWN → { ok: true, by, over } | a refusal by name */
+ *  over: over the whole `team` where it has it over the whole team itself, else over the ones it has, by their names. `over`: 'team', or a list of names and OWN → { ok: true, by, over } | a refusal by name */
 function mayPass(team, here, { act, by = null, to, over = [], person = false } = {}) {
   if (!team) return no('no_team', 'that Task Group is no team');
   if (!TO_GIVE.includes(act)) return no('no_such_right', `there is no right "${String(act).slice(0, 40)}" to give: ${TO_GIVE.join(', ')}`);
@@ -85,6 +85,8 @@ function mayPass(team, here, { act, by = null, to, over = [], person = false } =
   const h = s.has(who, act), on1 = s.goesOn(who, act); if (!h && on1) return no('not_to_pass_on', 'it may pass that on, and has it over nobody so far', { ask: s.lead }); if (!h) return no('no_right', `this conversation has no right to ${DOES[act]}${free(act) ? ' in this team' : ' anybody here'}, so it cannot give it: ask its lead`, { ask: s.lead });
   if (free(act) ? !h.pass : !h.pass.length) return no('not_to_pass_on', `this conversation may ${DOES[act]}${free(act) ? '' : ' members'} and may not pass that on: ask its lead`, { ask: s.lead });
   const beyond = Array.isArray(names) && !free(act) ? names.filter((k) => k !== OWN && !h.pass.includes(k)) : []; if (beyond.length) return no('not_to_pass_on', 'it may not pass that on over', { ask: s.lead, beyond });
+  // over the whole team, whoever comes: from one that has it so. Whoever has it over some gives it over those, by their names: said as the whole team it would grow with the giver's own right, and come back whole after that was made less
+  if (names === 'team' && !on1.wide) { names = h.pass.filter((k) => k !== on); return names.length ? { ok: true, by: who, over: names, bound: true } : no('not_to_pass_on', 'it may pass that on over that very member alone, and nobody acts on itself', { ask: s.lead }); }
   // over whom that member opens itself: whoever has it over names alone gives it over those of them that are there now, never over the ones to come
   if (names.includes(OWN) && !on1.wide && names.length === 1 && !team.members.some((m) => s.at(m.by) === on && h.pass.includes(s.at(m.key)))) return no('not_to_pass_on', 'it may pass that on over some by name, and whom that member opens itself is none of them', { ask: s.lead });
   return { ok: true, by: who, over: names, ...(names.includes(OWN) && !on1.wide ? { bound: true } : {}) };
@@ -100,13 +102,14 @@ function mayTake(team, here, { by = null, from, person = false } = {}) {
 /** WHAT ONE MEMBER MAY DO, for `show` and for the page → [{ act, over: [members], pass }], whom it may act on alone. `pass` = the ones it may pass that right on over */
 function rightsOf(team, here, key) { const s = standing(team, here); return ACTS.map((act) => ({ act, ...s.has(key, act) })).filter((r) => r.over).map((r) => ({ ...r, over: r.over.filter((k) => k !== s.at(key)) })).filter((r) => free(r.act) || r.over.length); }
 /** WHAT HUNG ON A RIGHT THAT IS GONE GOES WITH IT, and does not wake when its giver is given that right again: of a team's record as it is stored (`raw`), the rows of members are left out whose giver may not pass that right on any more, and
- *  in the others the names that it may not pass it on over. While nobody leads nothing can be said of any right, and all of it stays → raw, or a new one */
+ *  in the others the names that it may not pass it on over; one over the whole team, whose giver has it over some by now, is over those. While nobody leads nothing can be said of any right, and all of it stays → raw, or a new one */
 function pruned(raw, here) {
   const list = raw && Array.isArray(raw.manage) ? raw.manage : [], given = (r) => !!r && typeof r === 'object' && r.by !== null; if (!list.some(given)) return raw;
   const s = standing(TR.read(raw, here), here); if (!s.lead) return raw; let moved = false;
   const next = list.flatMap((r) => {
     const row = given(r) ? TR.manageRow(r) : null; if (!row) return [r]; const all = [r], on = s.goesOn(row.by, row.act); if (!on) { moved = true; return []; }
-    if (free(row.act) || row.over === 'team') return all; const left = row.over.filter((k) => k === OWN || on.over.includes(s.at(k))); if (left.length === row.over.length) return all; moved = true; return left.length ? [{ ...r, over: left }] : [];
+    if (free(row.act) || (row.over === 'team' && on.wide)) return all; if (row.over === 'team') { moved = true; const some = on.over.filter((k) => k !== s.at(row.to)); return some.length ? [{ ...r, over: some }] : []; }
+    const left = row.over.filter((k) => k === OWN || on.over.includes(s.at(k))); if (left.length === row.over.length) return all; moved = true; return left.length ? [{ ...r, over: left }] : [];
   });
   return moved ? { ...raw, manage: next } : raw;
 }

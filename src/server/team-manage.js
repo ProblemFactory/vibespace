@@ -52,8 +52,11 @@ function create({ where, memberOf, called, person = false, now = () => Date.now(
     return acts.flatMap((act) => { const h = S.has(key, act) || (given ? { over: [], pass: [] } : null); if (!h) return []; if (free(act)) return [{ act, pass: h.pass }]; const over = h.over.filter((k) => k !== key), pass = h.pass.filter((k) => k !== key); return [{ act, over: over.map(nameNow), ...(over.length && over.length === others ? { all: true } : {}), pass: pass.length === over.length ? !!pass.length : pass.length ? pass.map(nameNow) : false }]; });
   }
   const standingNow = (w) => { const team = w.tk.ledOf(w.T); return RIGHTS.standing(team, w.here); };
-  /** whose rights over whom are fewer than they were: the members beside `key` that a taking touched */
-  const fellOf = (was, is, w, key) => w.here.filter((k) => k !== key && k !== is.lead && TR.ACTS.some((act) => { const a = was.has(k, act), b = is.has(k, act); return !!a && (!b || b.over.length < a.over.length); }));
+  /** whom a taking touched beside `key` → { fell: who has one of the rights no more at all, less: who has it over fewer, or over others } */
+  const fellOf = (was, is, w, key) => {
+    const how = (k) => Math.max(0, ...TR.ACTS.map((act) => { const a = was.has(k, act), b = is.has(k, act); return !a ? 0 : !b ? 2 : a.over.some((x) => !b.over.includes(x)) ? 1 : 0; })), of = (n) => w.here.filter((k) => k !== key && k !== is.lead && how(k) === n).map(nameNow), fell = of(2), less = of(1);
+    return { ...(fell.length ? { fell } : {}), ...(less.length ? { less } : {}) };
+  };
   const full = () => no('list_full', 'the team\'s record holds as many rights as it can: nothing was given. Take back what nobody needs any more');
   const write = (w, fn) => w.tk.writeLed(w.T, ACT, fn);
 
@@ -94,8 +97,8 @@ function create({ where, memberOf, called, person = false, now = () => Date.now(
       if (odd.length) return no('nothing_to_take', `${called(m.key)} was not given ${a.all || a.acts.length === 1 ? 'that' : 'all of that'} over ${word(odd)}: there is nothing to take`, { ask: w.team.lead });
     }
     const acts = touched; write(w, (led) => acts.reduce((l, act) => TR.withoutManage(l, { to: m.key, act, mine, from, pass }, now()), led)); log(`${w.T}: ${w.me || 'the person'} took back from ${m.key} ${acts.join(', ')}${pass ? ' (to pass on)' : from ? ' (over some)' : ''}`);
-    const S = standingNow(w), still = hasNow(S, w, m.key, acts).filter((x) => !pass || x.pass), fell = fellOf(was, S, w, m.key);
-    return { ok: true, manage: true, member: m.key, name: nameNow(m.key), took: acts, ...(pass ? { pass: true } : {}), ...(from ? { over: from.map((k) => (k === TR.OWN ? TR.OWN : nameNow(k))) } : {}), still, ...(fell.length ? { fell: fell.map(nameNow) } : {}) };
+    const S = standingNow(w), still = hasNow(S, w, m.key, acts).filter((x) => !pass || x.pass), touched2 = fellOf(was, S, w, m.key);
+    return { ok: true, manage: true, member: m.key, name: nameNow(m.key), took: acts, ...(pass ? { pass: true } : {}), ...(from ? { over: from.map((k) => (k === TR.OWN ? TR.OWN : nameNow(k))) } : {}), still, ...touched2 };
   };
 
   // ── THE PERSON'S FORM ──
@@ -112,7 +115,7 @@ function create({ where, memberOf, called, person = false, now = () => Date.now(
     const had = placed(S, m.key), stands = stampOf(had), asks = stampOf(rows), said = (more) => ({ ok: true, member: m.key, ...more, ...rowsFor(standingNow(w), m.key) }); if (asks === stands) return said({ already: true });   // (the second press of one, or its answer was lost)
     const v = STAMP.baseVerdict({ base, now: stands, gives: () => { const is = new Set(stands.split('\n')); return asks.split('\n').filter((l) => l && !is.has(l)); } }); if (!v.ok) return no(v.code, STAMP.WORDS[v.code], { ...rowsFor(S, m.key), others });
     if (!TR.manageRoom(TR.withRights(w.raw.led, m.key, []), rows.map((r) => ({ ...r, to: m.key, by: null })))) return full();   // (the rows that go make room)
-    write(w, (led) => TR.withRights(led, m.key, rows, now())); const is = standingNow(w), fell = fellOf(S, is, w, m.key); log(`${w.T}: the person set what ${m.key} may do`); return said(fell.length ? { fell: fell.map(nameNow) } : {});
+    write(w, (led) => TR.withRights(led, m.key, rows, now())); const is = standingNow(w), others2 = fellOf(S, is, w, m.key); log(`${w.T}: the person set what ${m.key} may do`); return said(others2);
   }
 
   return { give, take, save, rowsFor };

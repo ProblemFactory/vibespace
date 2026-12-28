@@ -1640,6 +1640,7 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
         if (listed === null) return notYet('store_unread', LIST_UNREAD);
       }
       if (open.length && !args.resolveAsks && !listed) return notYet('asks_open', `${asksWords(idsOf(open))}, filed while it was ended — ${closes}`, { asks: idsOf(open) });
+      if (f.s && ctx.team) { const is = reach(targetOf({ conversationId: f.conversationId, webuiId: f.id, groups: f.groups, ...unknownOf(f), ...require('./groups-hold.js').fact() }, f.inherited !== undefined ? f.inherited : lineageOfIds(f.groups || []))); if (!is || !is.ok) return notYet((is && is.code) || 'no_right', (is && is.why) || 'whoever asked for it may not do that any more'); }   // row B-5418: the end took its time, and the right may be gone by now
       let left = idsOf(open);
       if (open.length && args.resolveAsks) {
         let failed = '', owners = []; try { const d = resolveAsks(idsOf(open), by) || {}; resolved = d.changed || []; owners = d.decisions || []; } catch (e) { failed = `: ${(e && e.code) || 'an error'}`; }

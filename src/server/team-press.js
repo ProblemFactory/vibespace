@@ -188,10 +188,10 @@ function create({ shares = {}, tasks, sessions, keyOf, copyWaits = () => false, 
 
   // ── WHAT A MEMBER MAY USE, AND WHAT IT MAY DO TO THE OTHERS ──
   /** the team `id` as the person's page asks about it, and which of it a key names */
-  const place = (act) => ({ team: id, me = null }) => { const h = teamIn(act, id); if (!h.ok) return h; const here = Array.isArray(h.raw.sessions) ? h.raw.sessions : []; return { ok: true, tk: h.tk, T: id, raw: h.raw, team: h.team, here, me: me === null ? null : here.find((k) => sameConversation(k, me)) || null }; };
+  const place = (act, { stands = false } = {}) => ({ team: id, me = null }) => { const h = teamIn(act, id); if (!h.ok) return h; if (stands && h.raw.archived) return no('team_away', 'that team is put away: bring it back first'); const here = Array.isArray(h.raw.sessions) ? h.raw.sessions : []; return { ok: true, tk: h.tk, T: id, raw: h.raw, team: h.team, here, me: me === null ? null : here.find((k) => sameConversation(k, me)) || null }; };
   const memberOf = (w, key) => { const k = w.here.find((x) => sameConversation(x, String(key || ''))); return k ? { ok: true, key: k } : no('no_member', 'that conversation is not in this team'); };
   const nameNow = (key) => { const hit = liveOf(key); return (hit && hit.s.name) || nameOf(key) || null; };
-  const called = (key) => nameNow(key) || key, own = GIVES.create({ ...shares, person: true, log, called, where: place('what a member of a team may use'), memberOf }), managing = MANAGE.create({ person: true, called, where: place('who may do what in a team'), memberOf, now, log });
+  const called = (key) => nameNow(key) || key, own = GIVES.create({ ...shares, person: true, log, called, where: place('what a member of a team may use'), memberOf }), managing = MANAGE.create({ person: true, called, where: place('who may do what in a team', { stands: true }), memberOf, now, log });
   /** `rights`: all that one has from the lead's place from now on, over the stamp the page read (`base`) */
   const setRights = async (id, { member, rights, base } = {}) => { if (typeof member !== 'string' || !member) return no('bad_args', 'say which member'); const r = managing.save({ member, rights, base }, { team: id }); return r.ok ? { ...r, ...(await landed(tasks())) } : r; };
   /** what the member `by` gave it of the right `act` goes */

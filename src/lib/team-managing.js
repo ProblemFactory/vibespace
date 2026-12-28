@@ -15,7 +15,7 @@ const RIGHT = {
   open: [() => t('Open new members'), () => t('its folder and its agent are chosen as it is opened')],
   end: [() => t('Stop, resume and archive')],
   set: [() => t('Change the model, the effort and the mode')],
-  give: [() => t('Give and take rights to use things'), () => t('Everybody may let the others use what it has. With this one it may also take that back from somebody, or keep a thing from them')],
+  give: [() => t('Give and take rights to use things'), () => t('Everybody may let the others use what it has. With this one it may also take that back from somebody, keep a thing from them, and take away what another member let them do')],
   words: [() => t('Rewrite the name and the line you read about them')],
   counts: [() => t('See how much they write to each other'), () => t('only how many messages, no words of them')],
   report: [() => t('Speak to you first'), () => t('without it, it can still answer you')],
@@ -30,6 +30,8 @@ export function rightChips(m, nameOf) {
   const all = [...list(r.rows).map((x) => chip(x, null)), ...list(r.by).map((x) => chip(x, x.by))];
   return `<div class="team-w-chips">${all.join('') || `<span class="team-w-none">${escHtml(t('Manages nobody'))}</span>`}</div>`;
 }
+/** may it open, direct or end others by a right of its own */
+export const managesSome = (m) => [...list((m.rights || {}).rows), ...list((m.rights || {}).by)].some((x) => ['open', 'end', 'set'].includes(x.act));
 /** may it speak to the person first */
 export const speaksFirst = (m) => [...list((m.rights || {}).rows), ...list((m.rights || {}).by)].some((x) => x.act === 'report');
 
@@ -64,7 +66,10 @@ const NO = {
 };
 const refused = (r, nameOf) => showToast(r && Object.hasOwn(NO, r.code) ? NO[r.code](r, nameOf) : teamNo(r), { type: 'error' });
 /** what went with it from others is said once */
-const said = (r) => { if (list(r.fell).length) showToast(t('Who had it through this member has it no more: {names}', { names: and(r.fell) }), { type: 'info', duration: 9000 }); };
+const said = (r) => {
+  if (list(r.fell).length) showToast(t('Who had it through this member has it no more: {names}', { names: and(r.fell) }), { type: 'info', duration: 9000 });
+  if (list(r.less).length) showToast(t('Who had it through this member has it over fewer now: {names}', { names: and(r.less) }), { type: 'info', duration: 9000 });
+};
 
 /**
  * THE FORM. `member`: as GET /api/teams/:id gave it; `others`: whom it can be over ([{ key, name }]); `nameOf(key)`; `moved()`: something was changed, the page reads the team again

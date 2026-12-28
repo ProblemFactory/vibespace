@@ -107,7 +107,8 @@ vibespace-team take "Web page" manage:end --over "Prices"
 | `report` | speak first to the person | nobody |
 
 - `--over team` is everybody but the lead, who joins later among them; `own` is whom that member opens itself, now and later;
-  else names or ids with commas between them. `open` and `report` need none.
+  else names or ids with commas between them. `open` and `report` need none. Whoever has a right over some alone gives it over
+  those with `--over team`, by their names.
 - **`--pass`: it may give that right on, over the same ones and no others.** Without it the right ends there (`not_to_pass_on`).
 - Nobody gives what it has not got, and nobody has a right over the lead or over itself.
 - **What is taken back is gone for whoever had it by that one too**, and the answer names them. It does not come back by itself

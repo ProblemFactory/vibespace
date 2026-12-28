@@ -232,7 +232,7 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
     const t = target(caller, member, 'end'); if (!t.ok) return t; const T = t.w.T;
     if (liveOf(t.key)) return { ok: true, already: true, sessionKey: t.key };
     let ran = null;
-    const judge = async ({ ranIn, saved, hostId = null, cwd = null }) => { const a = allowed(caller, 'end', { on: t.key, T }); return a.ok ? started(t.key, { ranIn, saved, hostId, cwd, T, by: a.me }) : a; };
+    const judge = async ({ ranIn, saved, hostId = null, cwd = null }) => { const a = allowed(caller, 'end', { on: t.key, T }); if (!a.ok) return a; const r = await started(t.key, { ranIn, saved, hostId, cwd, T, by: a.me }), is = allowed(caller, 'end', { on: t.key, T }); return is.ok ? r : is; };   // (…and once more behind what was read for it: a right that was taken back meanwhile starts nobody)
     return verbs['conversations.resume']({ target: t.key }, ctxOf(caller, t.w, 'end', t.key, {
       reopenMode: async (f) => (ran = await judge(f)),
       // its turn in the hub's line has come, and minutes may have passed
