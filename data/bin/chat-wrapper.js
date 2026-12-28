@@ -1503,6 +1503,13 @@ let awaitingStart = false;
  *    with ({ lines, entry }), kept until the model speaks or the turn ends, for the result's word · `openEntry`: the queue's row that opens it, if one does · `begins`: the program has said that it took the message up
  *  AN INTERRUPT READ BEFORE «started» STOPS NOTHING: it is answered with success, the message listed as still queued, and the turn runs to its end. So a Stop pressed that early waits for the word (holdEarlyStop). */
 let stopOut = false, hookCut = false, opening = null, openEntry = null, begins = false, earlyStop = null;
+/** WRITTEN WHILE THE HOOK ON ANOTHER ONE'S PROMPT RAN (another agent's message, by the program's own inbox): the first word of that turn does not name them, so their own turn is still to come, and may be stopped in ITS hook
+ *  (r18895). The program rests: nothing is to come */
+let ownTurn = [];
+function notNamed(line, names) {
+  if (!names || names.some((u) => line.includes(u))) return false;   // (looked for before it is read: a line may hold pictures)
+  const o = lineOf(line); return !!o && !!o.uuid && (names.length > 0 || !isCommandFrame(o));
+}
 const PROMPT_CHECK = /^prompt_check:/;
 let cliState = null;     // the CLI's last session_state_changed word ('running' | 'requires_action' | 'idle'), null = none yet
 const opensTurn = (o) => !!(o && o.type === 'user' && o.message && (typeof o.message.content === 'string' || Array.isArray(o.message.content)));
@@ -2570,7 +2577,7 @@ function openGateAfterKill() {
   if (stopping) settleStop("its CLI was ended by a jump's kill");   // the Stop window's own settle (its frames, its held interrupt)
   turnBusy = false; awaitingStart = false; cliOwesTurn = false; handed.length = 0; landedThisTurn = []; cliState = null;
   if (earlyStop) dropEarly();   // B-2f5a: nothing of the ended CLI's turn is waited for
-  stopOut = hookCut = begins = false; opening = openEntry = null;
+  stopOut = hookCut = begins = false; opening = openEntry = null; ownTurn = [];
   clearTimeout(boundTimer); boundTimer = null; boundUntil = null;
 }
 /** The jump's message reached the CLI: its act ends. */
@@ -2858,15 +2865,16 @@ function processLine(line) {
     noteBegins(msg);   // B-2f5a, down to the end of `if (over)`: before anything below takes this turn's first word for a proof
     const first = msg.type === 'system' && msg.subtype === 'init', cut = first && hookCut, over = msg.type === 'result' || (msg.type === 'system' && msg.subtype === 'session_state_changed' && msg.state === 'idle');
     if (first) {
-      const lines = openers.map((x) => x.line).filter(Boolean), entry = openEntry; openEntry = null;
+      const names = initNames(msg, initNamesSeen), lines = ownTurn.concat(openers.map((x) => x.line).filter(Boolean)), entry = openEntry; openEntry = null; ownTurn = lines.filter((l) => notNamed(l, names));
       if (earlyStop && stopping && stopping.held > 0) { stopping.heldInterrupt = earlyStop.line; dropEarly(); } else earlyGoes('the turn has begun');   // (a window that interrupts this very line has one interrupt: that one)
-      const names = initNames(msg, initNamesSeen); opening = cut ? null : { lines, entry, names }; stopOut = hookCut = false; begins = true;
+      opening = cut ? null : { lines, entry, names }; stopOut = hookCut = false; begins = true;
       if (cut) neverChecked(names, lines, entry);
     } else if (msg.type === 'assistant') opening = null;
     if (msg.type === 'result' && opening && Array.isArray(msg.errors) && PROMPT_CHECK.test(String(msg.errors[0]))) neverChecked(opening.names, opening.lines, opening.entry);   // no hook said it: the result does
     if (over) {
       if (hookCut && awaitingStart) { hookCut = false; neverChecked(null, openers.map((x) => x.line).filter(Boolean), openEntry); openEntry = null; }   // it ended with no first word
       if (msg.type === 'result' || !awaitingStart) { opening = null; stopOut = hookCut = false; if (earlyStop) earlyOver(); }
+      if (msg.type !== 'result') ownTurn = [];
     }
     if (OFFSET_MODE) noteNames(msg);
     if (JUMP_THERE && initNamesSeen) advertJump();
