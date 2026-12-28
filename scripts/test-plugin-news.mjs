@@ -378,10 +378,10 @@ console.log('H. what a look may cost, with nobody there');
   ok(same(ride, { own: '', asked: 8, rows: ['10.1.0', '10.1.0'] }) && same(fork, { own: 'git-stand-in git-stand-in git-stand-in git-stand-in git-stand-in unzip unzip unzip', asked: 0, rows: ['10.1.0', '10.1.0'] }), 'H a look over a git plugin and a release plugin: its eight programs are the starter\'s, none is started by this process (RED CONTROL, the direct road: all eight)', { ride, fork });
 
   // A FETCH THAT DOES NOT END: this git writes for as long as it is let; the package may hold one megabyte here
-  const small = { packageBounds: { bytes: 1024 * 1024, everyMs: 40 } }, left = (x) => fs.readdirSync(path.join(x.dir, 'data/plugins-staging')).length;
-  push('11.0.0'); const f = await world(create, { install: [KIT], more: small }); f.L.setEnabled('acme.kit', true); push('11.1.0'); fs.writeFileSync(FLOOD, 'fetch'); asked();
+  const small = { packageBounds: { bytes: 1024 * 1024, files: 50, everyMs: 40 } }, left = (x) => fs.readdirSync(path.join(x.dir, 'data/plugins-staging')).length;
+  push('11.0.0'); const f = await world(create, { install: [KIT], more: small }); f.L.setEnabled('acme.kit', true); push('11.0.5'); await f.look(); const before = f.row('acme.kit').version; push('11.1.0'); fs.writeFileSync(FLOOD, 'fetch'); asked();
   await f.look(); const cut = f.row('acme.kit'), a1 = asked(), at = f.L.list().find((p) => p.id === 'acme.kit'), gone = left(f); await f.look(); const again = f.row('acme.kit'), a2 = asked();
-  ok(cut.code === 'plugin_too_large' && /larger than 1 MB/.test(cut.why) && cut.state === null && a1 === 'ls-remote fetch' && gone === 0 && at.version === '11.0.0' && at.enabled === true, 'H a package that grows past its cap: git is ended while it writes (its own limit is a minute away), the stage is gone, the installed one stands, and the row says why', { cut, a1, gone, at: [at.version, at.enabled] });
+  ok(before === '11.0.5' && cut.code === 'plugin_too_large' && /larger than 1 MB/.test(cut.why) && cut.state === null && a1 === 'ls-remote fetch' && gone === 0 && at.version === '11.0.0' && at.enabled === true, 'H a package that grows past its cap: git is ended while it writes (its own limit is a minute away), the stage is gone, the installed one stands, and the row says why, no more the version that an earlier look had found', { before, cut, a1, gone, at: [at.version, at.enabled] });
   ok(a2 === 'ls-remote' && again.code === 'plugin_too_large' && again.why === cut.why, 'H the next look fetches nothing: that commit was refused already, and the row still says why', { a2, again });
   fs.writeFileSync(DOOR, 'fatal: unable to access\n'); await f.look(); fs.rmSync(DOOR); asked(); await f.look(); const after = asked();
   f.L.shutdown(); const newer = await world(create, { dir: f.dir, hostVersion: '2.369.999', more: small }); await newer.look(); const other = asked(); fs.rmSync(FLOOD); push('11.2.0'); await newer.look();
@@ -392,6 +392,20 @@ console.log('H. what a look may cost, with nobody there');
   // …and the titles, whose host sends the files with them; the dialog is drawn without
   fs.writeFileSync(FLOOD, '--filter'); const t = await world(create, { dir: u.dir, more: small }), bare_ = await t.L.news.open('acme.kit'); fs.rmSync(FLOOD);
   ok(bare_.version === '11.4.0' && bare_.notes.kind === 'none' && left(t) === 0, 'H a history of titles that weighs too much is let go: the dialog says what changed without them', { version: bare_.version, notes: bare_.notes, left: left(t) });
+  // …THE CHECKOUT too: a small pack may hold files that are far larger
+  push('11.5.0'); const c0 = await world(create, { install: [KIT], more: small }); push('11.6.0'); fs.writeFileSync(FLOOD, 'checkout'); await c0.look(); const c5 = c0.row('acme.kit'), cLeft = left(c0);
+  const NO_CHECK = madeOf('checkout-without-a-bound', { inst: [['await within(dest, { most: bytes * 2.2 + files * 4096, cap: bytes, everyMs }, (signal) => gitRun(gitBin, [\'-C\', dest, \'checkout\', \'--quiet\', \'--detach\', \'FETCH_HEAD\'], { signal }));', "await gitRun(gitBin, ['-C', dest, 'checkout', '--quiet', '--detach', 'FETCH_HEAD'], { timeout: 900 });"]] });
+  const c6 = await world(NO_CHECK, { dir: c0.dir, more: small, hostVersion: '2.369.998' }); await c6.look(); const c7 = c6.row('acme.kit'); fs.rmSync(FLOOD);
+  ok(c5.code === 'plugin_too_large' && cLeft === 0 && c7.code === 'plugin_git_timeout', 'H the checkout is held to its bound as the fetch is (RED CONTROL, that half without it: it writes until its time is over)', { c5, cLeft, c7 });
+  // A GOOD PACKAGE ON A DISK THAT SAYS MORE THAN IT HOLDS (XFS, of a file that is still written: up to three times its size)
+  const fsp = require('node:fs/promises'), lstat0 = fsp.lstat, noise = path.join(work, 'noise.bin');
+  const thrice = async (make) => {
+    push('11.7.0'); const x0 = await world(create, { install: [KIT] }); x0.L.shutdown(); fs.writeFileSync(noise, require('node:crypto').randomBytes(600 * 1024)); push('11.8.0'); const x = await world(make, { dir: x0.dir, more: small });
+    fsp.lstat = async (...a) => { const st = await lstat0(...a); st.blocks = 3 * Math.ceil(st.size / 512); return st; }; try { await x.look(); } finally { fsp.lstat = lstat0; fs.rmSync(noise); }
+    const r = x.row('acme.kit'); return r.code || `${r.state} ${r.version}`;
+  };
+  const by1 = await thrice(create), by3 = await thrice(madeOf('by-the-disk', { inst: [['Math.ceil(Math.max(st.size, 1) / 4096) * 4096', 'Math.max(st.size, st.blocks * 512)']] }));
+  ok(by1 === 'new 11.8.0' && by3 === 'plugin_too_large', 'H a package below its cap, on a disk that names three times its blocks: it comes in (RED CONTROL, counted by the disk: called too large)', { by1, by3 });
 
   // A RELEASE THAT WAS REFUSED is fetched once, until its author puts another file under that tag; what is NO fault of the package is asked for again: a disk that is
   // full (unzip's own code for it), another page in the place of the file
@@ -448,9 +462,18 @@ console.log('H. what a look may cost, with nobody there');
     const z = await world(more.make || create, { dir: x.dir }), first = () => z.L.list()[0] || null; await (more.make ? z.look() : until(first)); const p = first();   // (the red copy: a whole look later it is not back)
     return { empty, now: p && [p.version, p.enabled, p.valid], left: fs.readdirSync(path.join(trash, fs.readdirSync(trash)[0])).sort(), z };
   };
-  const b = await cutShort('stop'), br = await cutShort('stop-red', { make: madeOf('never-put-back', { load: [['installer.putBack()', 'Promise.resolve([])']] }) }); await b.z.L.update('acme.kit'); const trash = path.join(b.z.dir, 'data/plugins-trash'), marks = fs.readdirSync(trash).map((n) => fs.readdirSync(path.join(trash, n)).includes('moving'));
+  const b = await cutShort('stop'), br = await cutShort('stop-red', { make: madeOf('never-put-back', { load: [['installer.putBack((id) => !!registry.installs[id])', 'Promise.resolve([])']] }) }); await b.z.L.update('acme.kit'); const trash = path.join(b.z.dir, 'data/plugins-trash'), marks = fs.readdirSync(trash).map((n) => fs.readdirSync(path.join(trash, n)).includes('moving'));
   ok(b.empty && same(b.now, ['15.0.0', true, true]) && !b.left.includes('moving') && !b.left.includes('plugin') && br.now === null, 'H the hub stops after the old folder left its place and before the new one stands: the next start puts it back, on as it was (RED CONTROL: the plugin is gone)', { b: { ...b, z: 0 }, br: { ...br, z: 0 } });
   ok(b.z.L.list()[0].version === '15.1.0' && marks.length === 2 && !marks.includes(true), 'H …and a good update leaves no such mark behind', marks);
+
+  // WHICH COPY, AND WHOSE: the newest one; none of a plugin that is not installed any more; and a removal takes its marks along
+  const plant = (dir, stamp, version) => { const at = path.join(dir, 'data/plugins-trash', `acme.kit-${stamp}`); pack(path.join(at, 'plugin'), 'acme.kit', version); fs.writeFileSync(path.join(at, 'moving'), 'acme.kit'); return at; };
+  const twoCopies = async (make) => { const x = await world(create, { install: [KIT] }); x.L.shutdown(); fs.rmSync(path.join(x.dir, 'data/plugins/acme.kit'), { recursive: true }); const l = [plant(x.dir, '2026-01-01T00-00-00-000Z', '0.0.1'), plant(x.dir, '2026-02-01T00-00-00-000Z', '0.0.2')], z = await world(make, { dir: x.dir }); await until(() => z.L.list()[0] && !l.some((d) => fs.existsSync(path.join(d, 'moving')))); return z.L.list()[0]?.version; };
+  const n9 = await twoCopies(create), o9 = await twoCopies(madeOf('the-oldest', { inst: [['.sort().reverse()) {', '.sort()) {']] }));
+  const g9 = await world(create, { install: [KIT] }), at9 = plant(g9.dir, '2026-01-01T00-00-00-000Z', '0.0.1'); await g9.L.uninstall('acme.kit'); const marked = fs.existsSync(path.join(at9, 'moving')); g9.L.shutdown();
+  const goneBack = async (make) => { fs.writeFileSync(path.join(at9, 'moving'), 'acme.kit'); const z = await world(make, { dir: g9.dir }); await until(() => !fs.existsSync(path.join(at9, 'moving'))); await z.look(); const n = z.L.list().length; z.L.shutdown(); return n; };
+  const none9 = await goneBack(create), some9 = await goneBack(madeOf('whoever-it-was', { load: [['(id) => !!registry.installs[id]', '() => true']] }));
+  ok(n9 === '0.0.2' && o9 === '0.0.1' && marked === false && none9 === 0 && some9 === 1, 'H of two such copies the newest is put back; a plugin that was removed is not, and its removal takes the marks along (RED CONTROLS: the oldest; a removed one is back)', { n9, o9, marked, none9, some9 });
 
   // THE JOURNAL HOLDS NO WORD OF THE NOTES, whichever of the three they are, nor does the record
   const WORD = 'Zebrafinch', lines = [], ear = Object.fromEntries(['log', 'warn', 'error'].map((k) => [k, (...a) => lines.push(a.map(String).join(' '))]));

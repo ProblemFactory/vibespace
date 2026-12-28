@@ -45,10 +45,11 @@ function create({ news, save, held = () => false, ids, installed, asks, on = () 
   }
   const another = (pkg, id) => Object.assign(new Error(`the package at its source is "${pkg.id}" now, not "${id}"`), { code: 'another_plugin' });
   const codeOf = (e) => (e && e.whyCode === LOCKED ? LOCKED : String((e && e.code) || 'failed').slice(0, 60)), whyOf = (e) => String((e && e.message) || e).slice(0, 300);
-  /** a source that gave no answer, or a package that was refused → what is written down: why, and what an earlier look found and refused stays */
+  /** a source that gave no answer → what is written down: why, and what an earlier look found and refused stays. A package that was refused: why, and nothing found,
+   *  for an Update takes what stands there now, never the version an earlier look found */
   function failedOf(e, id, have) {
     const was = entry(id), same = was && was.have === have.id ? was : {}, refused = (e && e.refused) || same.refused;
-    return { at: now(), code: codeOf(e), why: whyOf(e), found: same.found || null, ...(refused ? { refused } : {}) };
+    return { at: now(), code: codeOf(e), why: whyOf(e), found: (e && e.refused) ? null : same.found || null, ...(refused ? { refused } : {}) };
   }
 
   /** ONE plugin's source asked → what is to be written down of it: {found} | {found: null} | throws the refusal, by its code */

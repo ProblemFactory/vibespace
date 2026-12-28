@@ -182,7 +182,7 @@ function create({ rootDir, app, broadcast = () => {}, agentEnv = () => ({ ...pro
   function lifted(v, facts) {
     registry = normalize(v);
     if (!v && facts && facts.setAside) saveRegistry();   // torn bytes kept aside: the empty shape written ONCE (nothing else rebuilds it)
-    reload();
+    reload(); mendCut();
     for (const fn of [...liftWaiters]) { liftWaiters.delete(fn); try { fn(); } catch { /* the waiter's own */ } }
   }
   // r3634 (line 740's follow): THE HOLD AND A TORN START RIDE BESIDE THE LIST — a page keys its drops on them, never on a row's flag
@@ -597,6 +597,9 @@ fetch(api + '/api/agent/plugin-tool/${rec.id}/${t.name}', { method: 'POST', head
     return { plugin: list().find((p) => p.id === id), previous: r.previous, warnings: r.warnings, unchanged, ...(saved ? {} : { unsaved: true }) };
   }
 
+  /** an update that a stop of the hub cut in two is put right (row B-44c1): at the start, or once the registry reads: it says which plugins are installed */
+  const mendCut = () => { if (autoStart && !hold.held()) installer.putBack((id) => !!registry.installs[id]).then((ids) => { if (ids.length) reload(); }).catch((e) => log.warn?.(`[plugins] the trash could not be read for an update that was cut short (${(e && e.code) || 'error'})`)); };
+
   // ── routes ──
   if (app) {
     const sendErr = (res, e) => res.status(e.status || 500).json({ error: e.message, ...(e.payload || {}) });
@@ -735,8 +738,7 @@ fetch(api + '/api/agent/plugin-tool/${rec.id}/${t.name}', { method: 'POST', head
   discover();
   if (autoStart) {
     for (const rec of plugins.values()) if (rec.enabled) startChild(rec);
-    installer.putBack().then((ids) => { if (ids.length) reload(); }).catch((e) => log.warn?.(`[plugins] the trash could not be read for an update that was cut short (${(e && e.code) || 'error'})`));   // row B-44c1
-    news.start();
+    mendCut(); news.start();
   }
   syncShims();
   // lane engine-distribution: the Plugin Git credential's Test — `git ls-remote` of a repository this instance knows on the

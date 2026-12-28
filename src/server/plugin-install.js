@@ -95,13 +95,14 @@ async function run(cmd, args, { timeout = 30000 } = {}) {
   throw Object.assign(new Error((String((r && r.stderr) || '').trim() || endWords(cmd, r)).split('\n')[0].slice(0, 300)), { code: r ? r.code : null, own: !!r && !r.timedOut && ARCHIVE_FAULTS.includes(r.code) });
 }
 
-/** what a folder takes of the disk, in bytes, counted no further than past `most`: a small file takes its whole block (a file that goes meanwhile is nothing) */
+/** what a folder holds, in bytes, counted no further than past `most`: each file by its own size, rounded up to 4 KiB (many small ones fill a disk too), never by
+ *  the blocks the disk names: XFS tells a file that is still written at up to three times its size. A file that goes meanwhile is nothing */
 async function bytesIn(dir, most) {
   let n = 0;
   const walk = async (d) => {
     for (const e of await fsp.readdir(d, { withFileTypes: true }).catch(() => [])) {
       if (n > most) return;
-      const p = path.join(d, e.name); if (e.isDirectory()) await walk(p); else n += await fsp.lstat(p).then((st) => Math.max(st.size, (st.blocks || 0) * 512), () => 0);
+      const p = path.join(d, e.name); if (e.isDirectory()) await walk(p); else n += await fsp.lstat(p).then((st) => Math.ceil(Math.max(st.size, 1) / 4096) * 4096, () => 0);
     }
   };
   await walk(dir); return n;
@@ -259,6 +260,8 @@ async function gitRun(gitBin, args, { add = {}, timeout = GIT_TIMEOUT_MS, net = 
   if (!r || r.unknown) throw codedErr(503, 'plugin_git_failed', `git: ${endWords('git', r)} — try again in a moment`);
   throw Object.assign(new Error(String(r.stderr || '').trim().slice(0, 600) || endWords('git', r)), { killed: !!r.timedOut || r.signal === 'SIGTERM', exit: r.code });
 }
+/** is it the proxy that git's children are handed (serviceEnv's egress door)? */
+const isProxy = (host) => ['https_proxy', 'HTTPS_PROXY', 'http_proxy', 'HTTP_PROXY', 'all_proxy', 'ALL_PROXY'].some((k) => { const v = process.env[k]; if (!v) return false; try { return new URL(v.includes('://') ? v : `http://${v}`).host.toLowerCase() === host.replace(/:80$/, ''); } catch { return false; } });
 /** A git failure → its NAMED code + the owner's words (the first line of git's own, never a value). */
 function gitFailure(e, { url, ref, cred, timeout = GIT_TIMEOUT_MS }) {
   const t = String((e && e.message) || '');
@@ -286,8 +289,9 @@ function gitFailure(e, { url, ref, cred, timeout = GIT_TIMEOUT_MS }) {
     return codedErr(400, 'plugin_git_hostkey', `git: ${host} ${what} — nothing was fetched; compare the keys the host publishes${fp ? ` (it showed ${fp[1]})` : ''}, then ${door} (${said.slice(0, 160)})`);
   }
   if (e && e.killed) return codedErr(504, 'plugin_git_timeout', `git: ${gitHostOf(url) || 'the host'} did not finish within ${+(timeout / 1000).toFixed(1)} s (its limit) — nothing was installed`);
-  const asked = cred && cred.kind === 'token' ? /could not read (?:Username|Password) for 'https?:\/\/(?:[^@'\/]*@)?([^'\/]+)/i.exec(t) : null;   // whom git asked for: the credential answers its own host alone (credentialFiles)
-  if (asked && asked[1].toLowerCase().replace(/:443$/, '') !== cred.host) return codedErr(400, 'plugin_git_sent_on', `git: ${cred.host} sent git on to ${asked[1].slice(0, 100)}, and the Plugin Git credential is for ${cred.host} alone — if the repository has moved, install the plugin from its new address`);
+  const asked = /could not read (?:Username|Password) for '(https?):\/\/(?:[^@'\/]*@)?([^'\/]+)/i.exec(t), whom = asked && asked[2].toLowerCase();   // git's question names who asked for a sign-in
+  if (whom && isProxy(whom)) return codedErr(400, 'plugin_git_failed', `git: the proxy ${whom.slice(0, 100)} asks for a sign-in that this instance's proxy setting does not hold (HTTPS_PROXY / HTTP_PROXY)`);
+  if (whom && cred && cred.kind === 'token' && (asked[1].toLowerCase() !== 'https' || whom.replace(/:443$/, '') !== cred.host)) return codedErr(400, 'plugin_git_sent_on', `git: ${cred.host} sent git on to ${asked[1].toLowerCase()}://${whom.slice(0, 100)}, and the Plugin Git credential is for https://${cred.host} alone — if the repository has moved, install the plugin from its new address`);
   if (/could not read (?:Username|Password)|Authentication failed|terminal prompts disabled|Permission denied \(publickey|HTTP Basic: Access denied|Invalid username or password|\b40[13]\b|not authorized|access denied|Repository not found|repository '.*' not found|Host key verification failed/i.test(t))
     return codedErr(400, 'plugin_git_auth', `git: ${gitHostOf(url) || 'the host'} refused ${cred ? `the ${cred.kind === 'key' ? 'deploy key' : 'token'} of the Plugin Git credential (${cred.host})` : 'an anonymous clone'} — ${cred ? 'check that it can read this repository' : 'a private repository needs the Plugin Git credential (Integrations → Plugins, or the cluster\'s preset)'} (${line.slice(0, 160)})`);
   if (/couldn't find remote ref|not our ref|no such remote ref|unknown revision|Could not find remote branch|invalid refspec|did not match any|no matching remote head/i.test(t))
@@ -333,7 +337,7 @@ async function shredCredentials(c) {
 const rejected = (e) => (e.unfit ? e : Object.assign(e, { code: 'plugin_tree_rejected', payload: { code: 'plugin_tree_rejected' } }));
 /** THE CLONE: an empty repository, ONE ref fetched at depth 1 (the remote's HEAD when none is named; a tag, a branch or a full
  *  sha otherwise), checked out detached; the sha recorded (a named sha must be what arrived); `.git` removed. */
-async function stageFromGit(value, stage, { ref: refIn = null, cred = null, gitBin = 'git', timeout = GIT_TIMEOUT_MS, bytes = MAX_PACKAGE_BYTES, everyMs = MEASURE_MS } = {}) {
+async function stageFromGit(value, stage, { ref: refIn = null, cred = null, gitBin = 'git', timeout = GIT_TIMEOUT_MS, bytes = MAX_PACKAGE_BYTES, files = MAX_PACKAGE_FILES, everyMs = MEASURE_MS } = {}) {
   const spec = gitSpecOf(value, refIn);
   const dest = path.join(stage, 'pkg');
   let c = null, sha = null;
@@ -341,16 +345,16 @@ async function stageFromGit(value, stage, { ref: refIn = null, cred = null, gitB
     if (cred) c = await credentialFiles(stage, cred);
     const add = c ? c.add : {};
     await gitRun(gitBin, ['init', '--quiet', dest]);
-    // the pack (about as large as the files are, at most), then the files beside it, each up to a block larger on the disk than it says
+    // the pack (about as large as the files are, at most), then the files beside it, each rounded up as they are counted
     await within(dest, { most: bytes * 1.1, cap: bytes, everyMs }, (signal) => gitRun(gitBin, ['-C', dest, '-c', 'credential.helper=', 'fetch', '--depth', '1', '--quiet', '--no-tags', '--', spec.url, spec.ref || 'HEAD'], { add, timeout, net: true, signal }));
-    await within(dest, { most: bytes * 2.2 + MAX_PACKAGE_FILES * 4096, cap: bytes, everyMs }, (signal) => gitRun(gitBin, ['-C', dest, 'checkout', '--quiet', '--detach', 'FETCH_HEAD'], { signal }));
+    await within(dest, { most: bytes * 2.2 + files * 4096, cap: bytes, everyMs }, (signal) => gitRun(gitBin, ['-C', dest, 'checkout', '--quiet', '--detach', 'FETCH_HEAD'], { signal }));
     sha = (await gitRun(gitBin, ['-C', dest, 'rev-parse', 'HEAD'])).stdout.trim();
   } catch (e) { throw e && e.code && GIT_CODES.includes(e.code) ? e : gitFailure(e, { url: spec.url, ref: spec.ref, cred, timeout }); }
   finally { await shredCredentials(c); }
   if (!GIT_SHA_RE.test(sha || '')) throw codedErr(400, 'plugin_git_failed', 'git: the clone names no commit');
   if (spec.ref && GIT_SHA_RE.test(spec.ref) && sha !== spec.ref) throw codedErr(400, 'plugin_git_ref_missing', `git: asked for ${spec.ref}, the repository answered ${sha}`);
   await fsp.rm(path.join(dest, '.git'), { recursive: true, force: true }).catch(() => {});
-  try { await auditTree(dest, { hash: false, maxBytes: bytes }); } catch (e) { throw rejected(e); }
+  try { await auditTree(dest, { hash: false, maxBytes: bytes, maxFiles: files }); } catch (e) { throw rejected(e); }
   return { dir: dest, ref: spec.ref, sha, url: spec.url };
 }
 /** ONE `git ls-remote <url> <patterns>` with the credential (the same files, the same shredding): the credential row's Test asks for HEAD, the
@@ -458,7 +462,7 @@ async function moveDir(from, to) {
   await fsp.rm(from, { recursive: true, force: true }); // only after the copy succeeded — a move, never a delete
 }
 
-function create({ rootDir, hostVersion = null, forbiddenRoots = [], log = console, integrations = () => null, gitBin = 'git', gitTimeoutMs = GIT_TIMEOUT_MS, filePool = () => null, bounds = {} } = {}) {   // `bounds` = {bytes, everyMs}: a suite's small package cap
+function create({ rootDir, hostVersion = null, forbiddenRoots = [], log = console, integrations = () => null, gitBin = 'git', gitTimeoutMs = GIT_TIMEOUT_MS, filePool = () => null, bounds = {} } = {}) {   // `bounds` = {bytes, files, everyMs}: a suite's small package cap
   const pluginsDir = path.join(rootDir, 'data', 'plugins');
   const stateDir = path.join(rootDir, 'data', 'plugins-state');
   const stagingDir = path.join(rootDir, 'data', 'plugins-staging');
@@ -509,16 +513,21 @@ function create({ rootDir, hostVersion = null, forbiddenRoots = [], log = consol
     }
   })().catch((e) => log.warn?.(`[plugins] the staging folder could not be swept (${(e && e.code) || 'error'})`));
 
+  /** the trash copies that still hold the mark of a move, the newest first → [{id, dir, mark}] */
+  async function markedCopies() {
+    const out = [];
+    for (const n of (await fsp.readdir(trashDir).catch(() => [])).sort().reverse()) { const dir = path.join(trashDir, n), mark = path.join(dir, MOVING), id = await fsp.readFile(mark, 'utf8').then((x) => path.basename(x), () => null); if (id) out.push({ id, dir, mark }); }
+    return out;
+  }
   /** A STOP IN THE MIDDLE OF AN UPDATE: the old folder was taken from its place and the new one was not there yet (its trash copy still holds the mark of that move).
-   *  At the next start the old one is put back → the ids */
-  async function putBack() {
+   *  At the next start the old one is put back, the newest where there are more, and only of a plugin that is `installed` still → the ids */
+  async function putBack(installed) {
     const back = [];
-    for (const n of await fsp.readdir(trashDir).catch(() => [])) {
-      const mark = path.join(trashDir, n, MOVING), old = path.join(trashDir, n, 'plugin'), id = await fsp.readFile(mark, 'utf8').then((x) => path.basename(x), () => null);
-      if (!id || moving.has(id)) continue;
+    for (const { id, dir, mark } of await markedCopies()) {
+      if (moving.has(id)) continue;
+      const old = path.join(dir, 'plugin'), place = path.join(pluginsDir, id);
       try {
-        const place = path.join(pluginsDir, id);
-        if (!(await stands(place)) && await stands(old)) { await holdFor(id, () => moveDir(old, place)); back.push(id); log.warn?.(`[plugins] ${id}: VibeSpace stopped in the middle of its update — the version before is back in its place`); }
+        if (installed(id) && !(await stands(place)) && await stands(old)) { await holdFor(id, () => moveDir(old, place)); back.push(id); log.warn?.(`[plugins] ${id}: VibeSpace stopped in the middle of its update — the version before is back in its place`); }
         await fsp.rm(mark, { force: true });
       } catch (e) { log.warn?.(`[plugins] ESPECIAL: ${id}: an update was cut short and the version before could not be put back (${(e && e.code) || 'error'}) — it is in ${old}`); }
     }
@@ -534,7 +543,10 @@ function create({ rootDir, hostVersion = null, forbiddenRoots = [], log = consol
     try { return await fn(); } finally { moving.delete(id); }
   };
   /** Move a plugin's dir + state dir to the trash (never rmSync). Returns the trash path or null. */
-  const trash = (id, { reason = 'uninstall' } = {}) => holdFor(id, () => trashNow(id, reason));
+  const trash = (id, { reason = 'uninstall' } = {}) => holdFor(id, async () => {
+    const dest = await trashNow(id, reason); if (reason === 'uninstall') for (const m of await markedCopies()) if (m.id === id) await fsp.rm(m.mark, { force: true }).catch(() => { });   // (a plugin that is removed is put back by no start)
+    return dest;
+  });
   async function trashNow(id, reason) {
     const pdir = path.join(pluginsDir, id), sdir = path.join(stateDir, id);
     const hasDir = await stands(pdir), hasState = await stands(sdir);

@@ -153,7 +153,7 @@ try {
   const lh = law(hubSrc), lp = law(psSrc);
   const S3 = CS.createChildStarter();
   await S3.run(process.execPath, ['-e', '0'], { timeoutMs: 10000 });
-  S3._proc().stdin.write(JSON.stringify({ op: 'kill', id: 999999 }) + '\n');   // an op it does not know (the starter has no kill verb: it kills only at a bound or at its end)
+  S3._proc().stdin.write(JSON.stringify({ op: 'kill', id: 999999 }) + '\n');   // an op it does not know (its one word for an end is `end`, by a request's id: ③b)
   const after = await S3.run(process.execPath, ['-e', 'process.stdout.write("still")'], { timeoutMs: 10000, capture: true });
   S3.closePipe();
   ok(!lh.bare && !lh.pattern && lh.held > 0 && lh.held === lh.ofHeld && !lp.bare && !lp.pattern && lp.held > 0 && lp.held === lp.ofHeld && lh.own === 1 && lp.own === 1 && lh.ownGuard && lp.ownGuard && after.stdout === 'still',
@@ -184,28 +184,44 @@ try {
 
   console.log('③b the early end: a request whose site learned that its child must not go on (row B-44c1)');
   const gone_ = (pid) => { try { const s = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'); return / Z /.test(s.slice(s.lastIndexOf(')'), s.lastIndexOf(')') + 4)); } catch { return true; } };
+  const UNTIL_TOLD = 'echo $$ > "$0"; while [ ! -e "$0.stop" ]; do sleep 0.1; done';   // a child that lives until this suite says so, however slow the machine is
   const early = async (S, n, timeoutMs = 20000) => {
     const note = path.join(T, `early-${n}`), cut = new AbortController(), beside = S.run('sh', ['-c', 'sleep 0.5; echo on'], { timeoutMs: 20000, capture: true });
-    const run = S.run('sh', ['-c', 'sleep 4 & echo "$! $$" > "$0"; wait', note], { timeoutMs, capture: true, session: {}, signal: cut.signal });
-    await until(() => { try { return / \d+\n/.test(fs.readFileSync(note, 'utf8')); } catch { return false; } }); const pids = fs.readFileSync(note, 'utf8').trim().split(' ').map(Number); cut.abort();
-    const r = await run, never = await S.run('sleep', ['1'], { timeoutMs: 20000, signal: AbortSignal.abort() }); return { how: [r.code, r.signal, !!r.timedOut, !!r.unknown], both: await until(() => pids.length === 2 && pids.every(gone_), 1000), beside: String((await beside).stdout).trim(), never: never.signal };
+    const run = S.run('sh', ['-c', 'sleep 30 & echo "$! $$" > "$0"; wait', note], { timeoutMs, capture: true, session: {}, signal: cut.signal });
+    await until(() => { try { return / \d+\n/.test(fs.readFileSync(note, 'utf8')); } catch { return false; } }, 20000); const pids = fs.readFileSync(note, 'utf8').trim().split(' ').map(Number); cut.abort();
+    const r = await run, never = await S.run('sleep', ['30'], { timeoutMs: 20000, signal: AbortSignal.abort() }); return { how: [r.code, r.signal, !!r.timedOut, !!r.unknown], both: await until(() => pids.length === 2 && pids.every(gone_), 10000), beside: String((await beside).stdout).trim(), never: never.signal };
   };
   const Sa = CS.createChildStarter(), Sb = CS.createChildStarter({ script: SILENT, guardMs: 20, log: { warn: () => { } } }), PS_END = psSrc.split('\n').find((l) => l.startsWith("  if (m.op === 'end') {")) || '';
   for (let i = 0; i < 2; i++) await Sb.run('true', [], { timeoutMs: 20 });   // two faults: the old road
-  const Sc = CS.createChildStarter({ script: MC.write('src/server/child-starter-proc.js', editAnchor(psSrc, PS_END + '\n', () => '', "src/server/child-starter-proc.js"), 'no-early-end') });
-  // a starter that is given up while a child of it still writes: this one never answers a request for `mute`
+  // the red one is asked by order, not by a clock: a later request of the same pipe is answered, so the word was read, and the child lives on
+  const deaf = async () => {
+    const S = CS.createChildStarter({ script: MC.write('src/server/child-starter-proc.js', editAnchor(psSrc, PS_END + '\n', () => '', "src/server/child-starter-proc.js"), 'no-early-end') }), cut = new AbortController(), note = path.join(T, 'early-deaf');
+    S.run('sh', ['-c', UNTIL_TOLD, note], { timeoutMs: 20000, session: {}, signal: cut.signal }); await until(() => { try { return /\d\n/.test(fs.readFileSync(note, 'utf8')); } catch { return false; } }, 20000); const pid = Number(fs.readFileSync(note, 'utf8'));
+    cut.abort(); const later = await S.run('true', [], { timeoutMs: 20000 }), lives = !gone_(pid); fs.writeFileSync(note + '.stop', ''); S.closePipe(); left.push(() => gone_(pid)); return { later: later.code, lives };
+  };
+  // A STARTER THAT IS GIVEN UP while a child of it still writes: this one never answers a request for `mute`. Its end is waited for, never guessed: by itself (code 0) when
+  // its pipe is closed first (it has a minute here), by the signal when it is ended at once
   const MUTE = MC.write('src/server/child-starter-proc.js', editAnchor(psSrc, "  if (m.op !== 'run') return;\n", () => "  if (m.op !== 'run' || m.cmd === 'mute') return;\n", "src/server/child-starter-proc.js"), 'mute');
   const givenUp = async (Mod, n) => {
-    const S = Mod.createChildStarter({ script: MUTE, guardMs: 60 }), note = path.join(T, `given-up-${n}`), run = S.run('sh', ['-c', 'echo $$ > "$0"; sleep 4', note], { timeoutMs: 20000, session: {} });
-    await until(() => { try { return /\d\n/.test(fs.readFileSync(note, 'utf8')); } catch { return false; } }); const pid = Number(fs.readFileSync(note, 'utf8')), mute = await S.run('mute', [], { timeoutMs: 60 }); return { unknown: [(await run).unknown, mute.unknown], gone: await until(() => gone_(pid), 1500) };
+    const S = Mod.createChildStarter({ script: MUTE, guardMs: 60 }), note = path.join(T, `given-up-${n}`), run = S.run('sh', ['-c', UNTIL_TOLD, note], { timeoutMs: 20000, session: {} });
+    await until(() => { try { return /\d\n/.test(fs.readFileSync(note, 'utf8')); } catch { return false; } }, 20000); const pid = Number(fs.readFileSync(note, 'utf8')), sp = S._proc(), end = new Promise((r) => sp.once('exit', (code, signal) => r([code, signal])));
+    const mute = await S.run('mute', [], { timeoutMs: 60 }), how = await end, lives = how[1] === null ? !(await until(() => gone_(pid), 10000)) : !gone_(pid); fs.writeFileSync(note + '.stop', ''); left.push(() => gone_(pid)); return { unknown: [(await run).unknown, mute.unknown], how, lives };
   };
-  const AT_ONCE = MC.load('src/server/child-starter.js', editAnchor(hubSrc, 'try { if (!p.stdin.listenerCount(\'error\')) p.stdin.on(\'error\', () => { }); p.stdin.end(); } catch { } const t = setTimeout(() => { try { p.kill(\'SIGKILL\'); } catch { } }, BYE_MS); t.unref?.();', () => "try { p.kill('SIGKILL'); } catch { }", "src/server/child-starter.js"), 'given-up-at-once');
-  const [ea, eb, ec, ga, gb] = await Promise.all([early(Sa, 'a'), early(Sb, 'b'), early(Sc, 'c', 700), givenUp(CS, 'a'), givenUp(AT_ONCE, 'b')]);   // (side by side: each has a starter of its own)
-  for (const s of [Sa, Sb, Sc]) s.closePipe();
+  const GIVES = 'try { if (!p.stdin.listenerCount(\'error\')) p.stdin.on(\'error\', () => { }); p.stdin.end(); } catch { } const t = setTimeout(() => { try { p.kill(\'SIGKILL\'); } catch { } }, BYE_MS); t.unref?.();';
+  const PATIENT = MC.load('src/server/child-starter.js', editAnchor(hubSrc, 'const BYE_MS = 500;', () => 'const BYE_MS = 60000;', "src/server/child-starter.js"), 'given-up-with-time'), AT_ONCE = MC.load('src/server/child-starter.js', editAnchor(hubSrc, GIVES, () => "try { p.kill('SIGKILL'); } catch { }", "src/server/child-starter.js"), 'given-up-at-once');
+  // WHAT IT READS TOO LATE it does not begin: a request whose asker has heard «unknown» already (a starter that stood still and wakes). The order again: a later one is answered
+  const late = async (script, n) => {
+    const S = CS.createChildStarter(script ? { script } : {}), lines = [], w = (S.run('true', [], { timeoutMs: 20000 }), S._proc().stdin), write0 = w.write.bind(w); w.write = (l) => { lines.push(JSON.parse(l)); return write0(l); };
+    const mark = (k) => path.join(T, `late-${n}-${k}`), now = Number(process.hrtime.bigint()) / 1e6; let id = 900000; for (const [k, by] of [['past', now - 1], ['ahead', now + 60000]]) for (const op of ['run', 'detach']) write0(JSON.stringify({ op, id: ++id, by, cmd: 'touch', args: [mark(`${op}-${k}`)], env: {}, quiet: true, timeoutMs: 20000 }) + '\n');
+    await S.run('true', [], { timeoutMs: 20000 }); await until(() => ['run', 'detach'].every((o) => fs.existsSync(mark(`${o}-ahead`))), 20000); if (script) await until(() => ['run', 'detach'].every((o) => fs.existsSync(mark(`${o}-past`))), 20000); else await S.run('sleep', ['0.2'], { timeoutMs: 20000 }); const begun = ['run-past', 'detach-past'].filter((k) => fs.existsSync(mark(k))); S.closePipe(); return { begun, by: Math.round((lines[0].by - now) / 1000) };
+  };
+  const NO_BY = editAnchor(psSrc, psSrc.split('\n').find((l) => l.startsWith('  if (Number(m.by) > 0')) + '\n', () => '', "src/server/child-starter-proc.js");
+  const [ea, eb, ec, ga, gb, la, lb] = await Promise.all([early(Sa, 'a'), early(Sb, 'b'), deaf(), givenUp(PATIENT, 'a'), givenUp(AT_ONCE, 'b'), late(null, 'a'), late(MC.write('src/server/child-starter-proc.js', NO_BY, 'no-instant'), 'b')]);   // (side by side: each has a starter of its own)
+  for (const s of [Sa, Sb]) s.closePipe();
   const ENDED = { how: [null, 'SIGKILL', false, false], both: true, beside: 'on', never: 'SIGKILL' };
-  ok(Sb.stats().direct && JSON.stringify(ea) === JSON.stringify(ENDED) && JSON.stringify(eb) === JSON.stringify(ENDED) && ec.how[2] === true && ec.never !== 'SIGKILL', `an aborted request: its child and what that had started are ended, the answer is its own end (${ea.how[1]}), the request beside it answered «${ea.beside}»; one aborted before its start ends at once; the same on the old road; RED (the starter does not know the word): it ran to its bound`, { ea, eb, ec });
-
-  ok(JSON.stringify(ga) === JSON.stringify({ unknown: [true, true], gone: true }) && gb.gone === false, 'a starter that is given up ends the children it holds: its pipe is closed first, and it is ended itself only when it does not hear that; RED (ended at once): its child runs on, with nobody left to end it', { ga, gb });
+  ok(Sb.stats().direct && JSON.stringify(ea) === JSON.stringify(ENDED) && JSON.stringify(eb) === JSON.stringify(ENDED) && JSON.stringify(ec) === JSON.stringify({ later: 0, lives: true }), `an aborted request: its child and what that had started are ended, the answer is its own end (${ea.how[1]}), the request beside it answered «${ea.beside}»; one aborted before its start ends at once; the same on the old road; RED (the starter does not know the word): its child lives on`, { ea, eb, ec });
+  ok(JSON.stringify(ga) === JSON.stringify({ unknown: [true, true], how: [0, null], lives: false }) && JSON.stringify(gb) === JSON.stringify({ unknown: [true, true], how: [null, 'SIGKILL'], lives: true }), 'a starter that is given up ends the children it holds, then itself: its pipe is closed first; RED (ended at once): its child runs on, with nobody left to end it', { ga, gb });
+  ok(JSON.stringify(la) === JSON.stringify({ begun: [], by: 24 }) && lb.begun.length === 2, 'each request carries the instant past which its asker has heard «unknown» (its bound and two guards), and a starter that reads it later begins nothing, neither a held child nor a detached one; RED: both are begun', { la, lb });
 
   console.log('④b the held mark (its read, M1): set at the timeout itself; a held child whose end is lost is asked of /proc');
   const BURST = path.join(T, 'burst-starter.js');   // started, timeout and exit in ONE write (a killable child that ended at its kill)

@@ -2389,7 +2389,7 @@ export default {
   "the host showed another key than the saved one": "ホストの鍵が保存済みのものと違います",
   "the host did not answer in time": "ホストが時間内に応答しませんでした",
   "the package is larger than a plugin may be": "パッケージがプラグインの上限サイズを超えています",
-  "the host sent VibeSpace on to another one, and the saved credential is not given there": "ホストが別のホストへ転送しましたが、保存した認証情報はそこには渡されません",
+  "the host sent VibeSpace on to another one, and the saved credential is not given there; if the repository has moved, install the plugin from its new address": "ホストが別のホストへ転送しましたが、保存した認証情報はそこには渡されません。リポジトリが移動した場合は、新しいアドレスからプラグインをインストールしてください",
   "the cluster updates this plugin": "このプラグインはクラスターが更新します",
   "what it was installed from is not there any more": "インストール元がもうありません",
   "its source gave no usable answer": "入手元から有効な応答がありませんでした",

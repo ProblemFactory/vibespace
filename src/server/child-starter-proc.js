@@ -41,6 +41,7 @@ function bye() {
 function handle(line) {
   let m; try { m = JSON.parse(line); } catch { return; }
   if (!m || typeof m !== 'object') return;
+  if (Number(m.by) > 0 && Number(process.hrtime.bigint()) / 1e6 > m.by) return;   // row B-44c1 (主开发 r18766): this process stood still past the request's bound; its asker has heard «unknown», and nothing is begun behind that
   if (m.op === 'detach') { detach(m); return; }   // B-323e: never held (below)
   if (m.op === 'end') { const c = held.get(m.id); if (c) { try { c.kill('SIGKILL'); } catch { } endOwnGroup(c); } return; }   // row B-44c1: the early end of the child this process holds for that request; its exit is the answer
   if (m.op !== 'run') return;

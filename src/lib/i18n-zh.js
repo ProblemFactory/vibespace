@@ -2389,7 +2389,7 @@ export default {
   "the host showed another key than the saved one": "主机出示的密钥和保存的不一样",
   "the host did not answer in time": "主机没有及时回应",
   "the package is larger than a plugin may be": "这个插件包超过了允许的大小",
-  "the host sent VibeSpace on to another one, and the saved credential is not given there": "主机让 VibeSpace 转到另一个主机，保存的凭据不会交给那里",
+  "the host sent VibeSpace on to another one, and the saved credential is not given there; if the repository has moved, install the plugin from its new address": "主机让 VibeSpace 转到另一个主机，保存的凭据不会交给那里；如果仓库搬了家，请从新地址安装这个插件",
   "the cluster updates this plugin": "这个插件由集群更新",
   "what it was installed from is not there any more": "它的安装来源已经不在了",
   "its source gave no usable answer": "来源没有给出可用的回应",

@@ -53,7 +53,7 @@ const { serviceEnv, SECRET_SHAPE } = require('../agent-env');
 
 const STARTER_SCRIPT = path.join(__dirname, 'child-starter-proc.js');
 const GUARD_MS = 2000;            // a request's answer may come this long after its own bound (the starter's turn, the pipe)
-const BYE_MS = 500;               // a faulted starter's own time to end the children it holds, before it is ended itself
+const BYE_MS = 500;               // a faulted starter's own time to end the children it holds, before it is ended itself (what it still reads in it and whose asker has given up, it does not begin: `by`)
 const NO_BOUND_MS = 60000;        // a request with no bound of its own is answered `unknown` past this
 const REARM_MS = 60 * 60000;      // the old road is not for the process's life: a fresh starter is tried again AT MOST once an hour (a fault after a re-arm falls back for the hour)
 const SECRET_NAME = SECRET_SHAPE;   // its read (S): THE one secret shape (src/agent-env.js), never a second, weaker copy
@@ -137,6 +137,7 @@ function createChildStarter({ script = STARTER_SCRIPT, log = console, guardMs = 
     if (!o.wholeEnv) for (const [k, v] of Object.entries(o.envAdd || {})) if ((typeof v === 'string' || v === null) && (!SECRET_NAME.test(k) || PLAN_MARKS.has(k))) add[k] = v;   // null = the site's env lacks it (removed); a PLAN MARK kept by its whole name (below)
     return new Promise((resolve) => {
       const bound = (o.timeoutMs > 0 ? o.timeoutMs : NO_BOUND_MS) + guardMs;
+      const by = Math.ceil(machineMs() + bound + guardMs);   // row B-44c1 (主开发 r18766): past this instant its asker has heard «unknown» (the bound, and one guard more), and no starter begins it any more
       const q = { resolve, settled: false, started: false, pid: 0, onTimeout: o.onTimeout || null, onLateExit: o.onLateExit || null, onLost: o.onLost || null, timer: null, detach: !!o.detach };
       // its read (S): a timer runs before the loop reads its pipe — a hub held past the bound would fault a working starter; the
       // check waits one turn (setImmediate runs after the poll phase), so an answer already in the pipe is read first
@@ -148,8 +149,8 @@ function createChildStarter({ script = STARTER_SCRIPT, log = console, guardMs = 
       const p = proc;
       if (!p.stdin.listenerCount('error')) p.stdin.on('error', () => { });   // a pipe the starter closed is never an uncaught 'error' (§101)
       try { p.stdin.write(JSON.stringify(o.detach
-        ? { op: 'detach', id, cmd: String(cmd), args: (args || []).map(String), env: add, ...(o.wholeEnv ? { whole: true } : {}), log: String(o.detach.log || ''), ...(o.detach.quiet ? { quiet: true } : {}) }   // B-323e: never held there; a job's start: no log
-        : { op: 'run', id, cmd: String(cmd), args: (args || []).map(String), env: add, ...(o.wholeEnv ? { whole: true } : {}), ...(o.session ? { session: { cwd: typeof o.session.cwd === 'string' ? o.session.cwd : '' } } : {}), ...(typeof o.input === 'string' ? { input: o.input } : {}), timeoutMs: o.timeoutMs > 0 ? o.timeoutMs : 0, maxBuffer: o.maxBuffer || 1048576, capture: !!o.capture, ...(o.handCut ? { handCut: true } : {}), ...(o.termFirst > 0 ? { termFirst: Number(o.termFirst) } : {}) }) + '\n'); }   // r11921 (R1): `handCut` — a cut child's output handed to the caller that ASKS for it (the walk alone)
+        ? { op: 'detach', id, by, cmd: String(cmd), args: (args || []).map(String), env: add, ...(o.wholeEnv ? { whole: true } : {}), log: String(o.detach.log || ''), ...(o.detach.quiet ? { quiet: true } : {}) }   // B-323e: never held there; a job's start: no log
+        : { op: 'run', id, by, cmd: String(cmd), args: (args || []).map(String), env: add, ...(o.wholeEnv ? { whole: true } : {}), ...(o.session ? { session: { cwd: typeof o.session.cwd === 'string' ? o.session.cwd : '' } } : {}), ...(typeof o.input === 'string' ? { input: o.input } : {}), timeoutMs: o.timeoutMs > 0 ? o.timeoutMs : 0, maxBuffer: o.maxBuffer || 1048576, capture: !!o.capture, ...(o.handCut ? { handCut: true } : {}), ...(o.termFirst > 0 ? { termFirst: Number(o.termFirst) } : {}) }) + '\n'); }   // r11921 (R1): `handCut` — a cut child's output handed to the caller that ASKS for it (the walk alone)
       catch { fault('the pipe to the starter broke'); }
       if (o.signal && !o.detach) onAbort(o.signal, () => { if (!q.settled && proc === p) { try { p.stdin.write(JSON.stringify({ op: 'end', id }) + '\n'); } catch { } } });   // row B-44c1: the early end
     });
@@ -211,6 +212,8 @@ function createChildStarter({ script = STARTER_SCRIPT, log = console, guardMs = 
  *  (started detached: its pid is its group's id) — ended by its own handle, ONCE (`vsSession` cleared in the same step: nothing is sent to
  *  that number again after the child's exit); never a name, never a pattern */
 function endOwnGroup(c) { if (c && c.vsSession && Number.isInteger(c.pid) && c.pid > 1) { c.vsSession = false; try { process.kill(-c.pid, 'SIGKILL'); } catch { } } }
+/** the machine's own clock since its boot, in ms: the same in every process, and never set by anybody */
+const machineMs = () => Number(process.hrtime.bigint()) / 1e6;
 /** once, now or when it comes */
 const onAbort = (signal, fn) => { if (signal.aborted) fn(); else signal.addEventListener('abort', fn, { once: true }); };
 const EXITED_GRACE_MS = 100;   // 主开发 r6233 (lane nl-mounts): the old road's grace for a child that EXITED at its time-out — its own close answers (its pipes close at the end of that turn); a pipe a grandchild still holds answers «timed out» as before, this much later — never no answer

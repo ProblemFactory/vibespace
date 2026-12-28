@@ -18,7 +18,7 @@ export function whyWords(code, stored = false, again = false) {
     case 'plugin_git_ref_missing': return t('what it was installed from is not there any more');
     case 'plugin_gone': return t('this plugin is not installed any more');
     case 'plugin_too_large': return t('the package is larger than a plugin may be');
-    case 'plugin_git_sent_on': return t('the host sent VibeSpace on to another one, and the saved credential is not given there');
+    case 'plugin_git_sent_on': return t('the host sent VibeSpace on to another one, and the saved credential is not given there; if the repository has moved, install the plugin from its new address');
     case 'updated_by_cluster': return t('the cluster updates this plugin');
     case 'no_update_here': return t('there is no source to update it from');
     case 'another_plugin': return t('its source holds another plugin now');
