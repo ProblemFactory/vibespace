@@ -1,8 +1,5 @@
 # This conversation's team — `vibespace-team`
 
-Teams are **built and not open yet**: in this version of VibeSpace nobody can make a new one, so do not send the person to look for
-it. This page is for a conversation that is in a team already.
-
 A team is a few conversations that work on one thing: one **leads**, the others are its **members**. The person makes it,
 says who leads, and sets what it may use. Whoever leads opens the members and tells each what it is for. You are told your
 place when your program starts, and again when it changed. `vibespace-team show` always says how it stands now.

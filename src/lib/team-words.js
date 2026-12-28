@@ -48,7 +48,7 @@ const NO = {
   not_written: () => t('It could not be saved, so nothing was changed. Try again.'),
   TASK_GROUPS_UNREAD: () => t('Task Groups cannot be read right now — nothing was recorded. For you says why and what to do.'),
   not_ready: () => t('VibeSpace is still starting. Try again in a moment.'),
-  teams_not_open: () => t('Teams are not open yet: nothing was made'),
+  teams_not_open: () => t('Nobody makes a team in this version: nothing was made'),
   cross_site: () => t('Only a press on this page can do that'),
   human_only: () => t('Only a press on this page can do that'),
 };

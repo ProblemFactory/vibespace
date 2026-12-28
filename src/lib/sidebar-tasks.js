@@ -314,7 +314,7 @@ export function installSidebarTasks(SidebarClass) {
       if (!res.ok) throw new Error(`${res.status} ${res.statusText || 'request failed'}`);
       const data = await res.json();
       if (data?.error) throw new Error(String(data.error));
-      this._teamsOpen = data.teamsOpen === true;   // row B-5418: may a person make a team here (src/team-record.js); not said = no
+      if (this._teamsOpen !== (data.teamsOpen === true)) { this._teamsOpen = data.teamsOpen === true; this.app?._nsPaintTeam?.(); }   // row B-5418: may a person make a team here (src/team-record.js); not said = no. A form that was opened before this answer has its switch from now on
       // lane task-group-fanout: …in the hub's order — the answer says where it sits ({epoch, seq}); it is dropped only when
       // a broadcast NEWER than it is already in the mirror, and the frames held while it was in flight are replayed after it
       if ((this._tasksGen || 0) !== gen && fetchVerdict(this._tasksMark, data) === 'drop') { this._tasksLoaded = true; this._tasksLoadErr = null; return; }

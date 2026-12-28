@@ -77,7 +77,7 @@ const hears = (caps) => ['cli-inbox', 'rpc-queue'].includes(caps.peerDelivery);
  * @param {(said: { text: string, i18n: object }) => void} o.notice   a line for the open pages: who has a thing no more, because the person took somebody else off its list
  * @param {object} o.shares   what src/server/team-gives.js asks beside this: { grants, teams, answers, groupName, doors }
  */
-function create({ shares = {}, tasks, sessions, keyOf, copyWaits = () => false, program, programs = () => [], nameOf = () => null, wider = async () => [], picked = () => [], accountOf = () => null, beside = async () => [], tighten = () => { }, talk = () => null, bindWindow = () => { }, open = () => TR.teamsOpen(process.env), notice = () => { }, now = Date.now, log = () => { } } = {}) {
+function create({ shares = {}, tasks, sessions, keyOf, copyWaits = () => false, program, programs = () => [], nameOf = () => null, wider = async () => [], picked = () => [], accountOf = () => null, beside = async () => [], tighten = () => { }, talk = () => null, bindWindow = () => { }, open = TR.teamsOpen, notice = () => { }, now = Date.now, log = () => { } } = {}) {
   const began = now();   // (this start of VibeSpace: what a page makes from here on has that page behind it)
   /** the store, or why nothing can be done to it now */
   const store = (act) => { const tk = tasks(); return !tk ? no('not_ready', 'the server is still starting: try again in a moment') : tk.isHeldUnread() ? no('TASK_GROUPS_UNREAD', tk.unreadRefusal(act)) : { ok: true, tk }; };
@@ -118,7 +118,7 @@ function create({ shares = {}, tasks, sessions, keyOf, copyWaits = () => false, 
   }
   /** `lead`: the key of a conversation that runs; none: the page starts a new one, and the group waits for it */
   async function make({ title, objective, parents, limits, lead = null } = {}) {
-    if (!open()) return no('teams_not_open', 'teams are not open in this version of VibeSpace yet: nothing was made');
+    if (!open()) return no('teams_not_open', 'nobody makes a team in this version of VibeSpace: nothing was made');
     const h = store('a new team'); if (!h.ok) return h; const tk = h.tk;
     if (typeof title !== 'string' || !title.trim()) return no('title_missing', 'give the team a name');
     if (objective !== undefined && typeof objective !== 'string') return no('bad_args', 'what a team is about is a text');

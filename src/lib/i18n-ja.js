@@ -20762,7 +20762,7 @@ export default {
   "a conversation that runs": "動いている会話",
   "chosen like a new conversation": "新しい会話と同じように選ぶ",
   "VibeSpace is still starting. Try again in a moment.": "VibeSpace はまだ起動中です。少し待ってからもう一度お試しください。",
-  "Teams are not open yet: nothing was made": "チームはまだ使えません。何も作成していません",
+  "Nobody makes a team in this version: nothing was made": "このバージョンではチームを作れません。何も作成していません",
   "Which Task Group it belongs to": "どのタスクグループに属するか",
   "belongs to “{groups}”": "「{groups}」に属する",
   "a Task Group by itself": "それ自身がタスクグループ",

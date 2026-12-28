@@ -17,7 +17,7 @@
 //     the form with what was entered a press away
 //   ⑨ RED: the question of ⑤ taken out: the lead goes unasked
 //   ⑩ loaded again, in zh: the page stands on the tab it stood on, in Chinese; ⑪ a phone: the form, the list and the page, nothing wider than the screen
-//   ⑬ (before ⑫) CLOSED, AS IT SHIPS (主开发 r18771): the hub started again without the knob. No door to a new team is drawn or answers, and the teams that stand are whole; ⑫ runs over that hub
+//   ⑬ (before ⑫) CLOSED AGAIN BY ONE WORD (主开发 r18771; src/team-record.js): the hub started again over it. No door to a new team is drawn or answers, and the teams that stand are whole; ⑫ runs over that hub
 //   ⑫ RED: ③'s rules about what was typed, and the one question of ④, taken out of the page and built anew: each of the four loses it, and two questions stand; a chart that does not hear of the team stands as it was
 // What can be judged without a page ⇒ test-team-page (fast); a store that cannot be read ⇒ there too, and test-task-detail-chrome for the window's own words.
 //   SHOTS (--shots <dir> or VS_UI_SHOTS_DIR): form, list, chart, members, settings, who leads, the question before an archive, the phone; en and zh
@@ -63,9 +63,8 @@ execSync('npm run build:bundles', { cwd: wt, stdio: 'ignore' });
 const STUB = path.join(stubDir, 'claude'), STARTS = path.join(stubDir, 'starts.log'); fs.writeFileSync(STARTS, ''); fs.writeFileSync(STUB, teamStandIn({ dir: stubDir, sid: fixtureSid('0').slice(0, -12) }), { mode: 0o755 });
 const starts = () => fs.readFileSync(STARTS, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
 
-/** teams are not open yet (src/team-record.js): the knob opens them for this suite; ⑬ reads how it ships */
-const start = (log, open) => startHub({ root, tree: wt, port: PORT, log, env: { ...strippedEnv(), ...VNC_ENV, HOME: fakeHome, CLAUDE_CMD: STUB, VIBESPACE_SKIP_AGENT_HOOKS: '1', VS_NO_REAL_CLI: '1', VIBESPACE_PASSWORD: '', NO_AUTO_UPDATE: '1', ...(open ? { VIBESPACE_TEAMS_OPEN: '1' } : {}) } });
-let hub = start('hub', true);
+const start = (log) => startHub({ root, tree: wt, port: PORT, log, env: { ...strippedEnv(), ...VNC_ENV, HOME: fakeHome, CLAUDE_CMD: STUB, VIBESPACE_SKIP_AGENT_HOOKS: '1', VS_NO_REAL_CLI: '1', VIBESPACE_PASSWORD: '', NO_AUTO_UPDATE: '1' } });
+let hub = start('hub');
 const { child: chrome, target } = await startChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--window-size=1440,960', `--user-data-dir=${profile}`, 'about:blank'], { env: { ...driverEnv(process.env, { runnerNames: false, tmp: SCRUB_TMP }), HOME: chromeHome }, polls: 40, everyMs: 250 });
 let cleaned = false; const cleanup = () => { if (cleaned) return; cleaned = true; try { chrome.kill('SIGKILL'); } catch { } }; process.on('exit', cleanup);   // (the hub and everything it started end with hub-boot's own end)
 const pend = new Map(), pageErrors = [];
@@ -424,7 +423,7 @@ try {
   await evalJs(`(app.openTeam(${J(Q)}, { tab: 'chart' }), true)`); await see('that of the eight: no wider than the screen, and none on another', `({ wide: document.documentElement.scrollWidth - innerWidth, chart: ${CHART(Q)} })`, (v) => v.wide <= 0 && v.chart && v.chart.cards.length === 8 && free(v.chart) && v.chart.view.r <= 391); await shot('chart-eight-phone-zh');
 
   await cdp('Emulation.clearDeviceMetricsOverride'); await cdp('Emulation.setTouchEmulationEnabled', { enabled: false }); await boot('en');
-  console.log('⑬ closed, as it ships');
+  console.log('⑬ closed again by one word');
   {
     const LINES = `[...document.querySelectorAll('.context-menu > *')].map((e) => e.textContent.trim()).filter(Boolean)`, put = `(document.querySelectorAll('.context-menu').forEach((e) => e.remove()), true)`;
     const menu = async (expr) => { await evalJs(put); await evalJs(`(() => { const e = ${expr}, r = e.getBoundingClientRect(); e.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 40, clientY: r.top + 12 })); return true; })()`); const l = await evalJs(LINES); await evalJs(put); return l; };
@@ -433,7 +432,7 @@ try {
     const wide = { group: await menu(GROUP), card: await menu(HAND) }; ok(wide.group.includes(NEW) && wide.card.includes(LEADS), 'open, the menu of a group and the menu of its card each have their line', wide);
     const stood = (await teams()).filter((g) => !g.led.making).map((g) => g.id).sort();   // (one that was never made whole goes at a start of the hub, open or closed: ⑧'s)
     await cdp('Page.navigate', { url: 'about:blank' }); hub.stop({ signal: 'SIGTERM', hubOnly: true }); await see('the hub ended, and its conversations run on', () => hub.child.exitCode !== null || hub.child.signalCode !== null, (v) => v === true);
-    hub = start('hub-closed', false); ok(await hub.ready(), 'the hub answers, started as it ships', hub.notReady); await boot('en');
+    { const at = path.join(wt, 'src/team-record.js'); fs.writeFileSync(at, anchored(fs.readFileSync(at, 'utf8'), 'const OPEN = true;', 'const OPEN = false;', 'closed-again')); } hub = start('hub-closed'); ok(await hub.ready(), 'the hub answers, started with that word turned', hub.notReady); await boot('en');
     await see('the conversation is in its group', `${CARDS('Deckhand')}.length`, (v) => v === 1, 60000); await see('and it runs', () => menu(HAND), (v) => v.includes('Terminate'), 60000);
     const shut = { group: await menu(GROUP), card: await menu(HAND) }; ok(J(shut.group) === J(wide.group.filter((l) => l !== NEW)) && !shut.card.includes(LEADS), 'closed, the menu of the group has that one line less, and the card does not offer to lead', { wide, shut });
     await openForm(); const HEAD = `({ first: ([...${FORM}.querySelector('.ns-body').children].find((e) => e.getClientRects().length) || {}).className, what: ${shown('#ns-what')}, team: ${FORM}.classList.contains('ns-team'), go: ${CREATE}.textContent })`, ordinary = (v) => v.first === 'ns-cols' && !v.what && !v.team && v.go === 'Create Session';

@@ -24,11 +24,10 @@
 // answers that very argument where nothing changes, so a caller knows by `===` that there is nothing to write.
 const { sameConversation, conversationOf } = require('./task-membership.js');
 
-/** ARE TEAMS OPEN TO PEOPLE (主开发 r18771). They are built and NOT OPEN YET: their parts come one by one, and a person gets them together. This is the one place that says so, and `OPEN = true` is what opens them.
- *  Closed, nobody makes a team: the hub refuses it by name (src/server/team-press.js make) and tells the page (GET /api/tasks `teamsOpen`), which draws none of its doors to a new one. A team that stands is whole either way.
- *  No setting says it. The knob in the hub's own environment is for the suites */
-const OPEN = false;
-const teamsOpen = (env) => OPEN || env.VIBESPACE_TEAMS_OPEN === '1';
+/** ARE TEAMS OPEN TO PEOPLE (主开发 r18771): yes, since their last part is there. This is the one place that says so, and one word here closes them again: then nobody makes a team, the hub refuses it by name (src/server/team-press.js make)
+ *  and does not tell the page (GET /api/tasks `teamsOpen`), which draws none of its doors to a new one. A team that stands is whole either way. No setting says it */
+const OPEN = true;
+const teamsOpen = () => OPEN;
 
 const MOST = Object.freeze({ least: 1, most: 50, usual: 5 });
 const ROWS_MAX = 400, NOTS_MAX = 400, TOLD_MAX = 400, LIST_MAX = 40, WORDS_MAX = 300, FOLDERS_MAX = 200, SEEN_MAX = 200;
