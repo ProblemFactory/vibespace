@@ -22,7 +22,7 @@ export function wrapped({ hub = require('../../src/server/interactive-session.js
     const pty = require('node-pty'), journal = path.join(world.ROOT, 'wrapper.journal'), meta = path.join(world.ROOT, 'wrapper.json');
     const start = { calls: calls || Object.fromEntries(events.map((ev) => [ev, { hold: hold[ev] || 0 }])), words: [133, 7501], answers: [{ osc: 7501, ask: '?', say: '?' }] };
     const argv = [process.execPath, wrapper, journal, meta, process.execPath, program || FAKE, ...(program ? ['__VIBESPACE_DOOR__'] : args)], sock = path.join(world.ROOT, 'data', 'sockets', 'one'); let proc = null, gone = false, first = null;
-    let shown = null, asked = false, counts = null, keysOut = 0, deaf = false, facts = null, last = Date.now(), lines = 0, half = 0; const open = new Map(), told = [], heard = [], wrote = [];
+    let shown = null, asked = false, counts = null, keysOut = 0, deaf = false, facts = null, last = Date.now(), lines = 0, half = 0, answers = 0; const open = new Map(), told = [], heard = [], wrote = [];
     /** this hub's own end of it: the wrapper itself, or a client of dtach */
     function join([file, ...rest], more = {}) {
       const p = proc = pty.spawn(file, rest, { ...size, cwd: world.PROJ, env: { ...env, ...more }, name: 'xterm-256color' });
@@ -47,7 +47,7 @@ export function wrapped({ hub = require('../../src/server/interactive-session.js
       alive: () => !gone, unread: () => 0, last: () => last,
       // the wrapper says with each whole screen how much it has read and pressed: when the stand-in counts the same, this is its last screen
       // …and a call it has the answer to is heard here too, or its line is still on the way (a call prints nothing, so no byte says so)
-      agrees: (s) => { if (keysOut || deaf || (!loses && byHttp() < (s.answered || 0))) return false; if (counts && counts.given === s.in && counts.read === s.out) return true; ask(); return false; },
+      agrees: (s) => { if (keysOut || deaf || (!loses && !trusting && answers < (s.answered || 0))) return false; if (counts && counts.given === s.in && counts.read === s.out) return true; ask(); return false; },
       kill: (s) => { if (kept) endRootedProcesses(world.ROOT); else proc.kill(s); }, close: () => { },
       /** the hub goes, its client with it; what the wrapper says now is heard by nobody, and what the hub waited for is answered to nobody → up to which number it had heard */
       cut: () => { const p = proc, n = session.state().heard; proc = null; half++; keysOut = 0; p.kill('SIGKILL'); return n; }, sock,
@@ -64,13 +64,12 @@ export function wrapped({ hub = require('../../src/server/interactive-session.js
       /** a new hub over the same wrapper; `n` = up to where the one before it had heard */
       again: (n = session.state().heard) => { T.next(n); session.joined(); session.hello(); },
     };
-    const byHttp = () => (trusting ? Infinity : told.filter((o) => o.type === 'call' && o.name !== 'SessionStart').length);   // (that one goes by a command, and the stand-in counts what went by http)
     const ask = () => { if (!asked && T.session) { asked = true; counts = null; session.look(page); } };
     // whoever presses, by the bench, a page's door or a plan: a screen from before it says nothing about what came after
     const counted = (s) => { const mine = half; for (const k of ['keys', 'play']) { const own = s[k]; s[k] = (...x) => { counts = null; keysOut++; return own(...x).finally(() => { if (mine === half) { keysOut--; counts = null; } }); }; } return s; };
     const make = (n, who = '') => { const mine = half; return counted(hub({ sessionId: 'made', journal, heard: n, who, write: (t) => { if (!proc || mine !== half) return false; wrote.push((/"type":"([\w-]+)"/.exec(t) || [])[1]); proc.write(t); return true; }, log: (l) => { heard.push(l); say('HUB', l); }, told: (o) => { if (mine === half) hear(o); } })); };
     function hear(o) {
-      told.push(o); last = Date.now();
+      told.push(o); last = Date.now(); if (o.type === 'call' ? !o.until && o.name !== 'SessionStart' : o.type === 'call-end' && o.by !== 'program') answers++;   // the calls that have their answer: what was held once it ended, unless the program itself closed it. (The first call goes by a command, and the stand-in counts what went by http)
       if (o.type === 'facts') { facts = o; if (!asked) { looks(); session.hello(); } }
       else if (o.type === 'now') facts = o.facts;
       else if (o.type === 'word') word(o.osc, o.text);

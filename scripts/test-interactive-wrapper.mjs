@@ -54,9 +54,13 @@ async function unheard(a) {
   await a.until(() => a.asked().length === 1, 'the model is asked'); for (const end = Date.now() + 5000; Date.now() < end && !((a.side() || {}).hooks === 1);) await a.sleep(5); await a.sleep(300);
   a.unheard = a.came('PermissionRequest').length; a.t.deaf(false); a.t.again(heard); await a.until(() => a.t.told.filter((o) => o.type === 'now').length > 1, 'the wrapper’s answer to a new hub'); a.now = a.t.told.filter((o) => o.type === 'now').pop();
 }
-/** a call that begins a moment behind the last letter and is heard late: whoever judges by the bytes alone is at rest before it is known (first try of a whole run, 12-28: the scene «late» at load 63) */
-const lateHub = (o) => { const s = create(o), feed = s.feed; let line = Promise.resolve(); s.feed = (d) => { const late = /"type":"call","id":\d+,"name":"Interrupt"/.test(d); line = line.then(() => (late ? new Promise((r) => setTimeout(r, 150)) : null)).then(() => feed(d)); }; return s; };
-const refusesOne = (how, judge) => world(how.trusting ? 'red-rest' : 'rests', ASK, async (a) => { a.onCall('PermissionRequest', () => a.HOLD); await a.ready(); await a.ask('go N'); await a.until(a.dialog, 'the dialog'); await a.type('4'); a.key('enter'); await a.until(() => !a.dialog(), 'the answer'); await a.rest(); const n = a.came('Interrupt').length; await a.until(() => a.came('Interrupt').length, 'its call'); judge(n); }, { ...how, hub: lateHub, faults: { callLate: 60 } });
+/** a call that begins a moment behind the last letter and is heard late: whoever judges by the bytes alone is at rest before it is known (first try of a whole run, 12-28: the scene «late» at load 63, behind a No in the terminal, as here). `hold` = who lets it through, and when */
+const lateHub = (hold) => (o) => create({ ...o, told: (f) => (f.type === 'call' && f.name === 'Interrupt' ? hold(() => o.told(f)) : o.told(f)) });
+const refusesOne = (name, how, hold, judge) => world(name, ASK, async (a) => {
+  a.onCall('PermissionRequest', () => a.HOLD); await a.ready(); await a.ask('go N'); await a.until(() => a.dialog() && a.came('PermissionRequest').length === 1, 'the dialog, and its call'); await a.rest();
+  await a.type('4'); a.key('enter'); await a.until(() => !a.dialog(), 'the answer'); await a.rest();   // the program closes the call it held itself: that one has no answer, and is counted as none
+  judge(a.came('Interrupt').length); await a.until(() => a.came('Interrupt').length, 'its call');
+}, { ...how, hub: lateHub(hold), faults: { callLate: 60 } });
 const { create } = require('../src/server/interactive-session.js'), blind = (o) => create({ ...o, read: () => Promise.reject(Object.assign(new Error('made'), { code: 'EIO' })) });
 await Promise.all([
   world('away', ASK, async (a) => {
@@ -69,7 +73,7 @@ await Promise.all([
   world('unread', ASK, async (a) => { await unheard(a); await a.until(() => a.came('PermissionRequest').length === 1, 'the question'); ok(a.t.told.filter((o) => o.type === 'missing').length === 0 && a.t.heard.some((l) => /could not be read/.test(l)), 'a journal nobody can read: the wrapper itself says its lines once more', JSON.stringify(a.t.heard)); }, { hub: blind, loses: true }),   // (and at the end, when the wrapper is no more, nobody can say what it said last)
 ]);
 
-await refusesOne({}, (n) => ok(n === 1, 'at rest means: every call that has its answer is heard here too', String(n)));
+await refusesOne('rests', {}, (go) => { setTimeout(go, 150); }, (n) => ok(n === 1, 'at rest means: every call that has its answer is heard here too', String(n)));
 console.log('③ a plan');
 await Promise.all([
   world('sends', { model: ({ n }) => (n === 1 ? [{ text: ['first words\n', { hold: 'more' }, 'last words'] }] : null) }, async (a) => {
@@ -121,7 +125,8 @@ await Promise.all([
 part('④ ⑤');
 
 console.log('⑥ RED');
-await refusesOne({ trusting: true }, (n) => ok(n === 0, 'RED: judged by the bytes alone it is at rest while a call is still on its way', String(n)));
+{ let go = null, judged = false;   // no clock: the leg itself lets the call through, once it has judged
+  await refusesOne('red-rest', { trusting: true }, (f) => { if (judged) f(); else go = f; }, (n) => { ok(n === 0, 'RED: judged by the bytes alone it is at rest while a call that has its answer is not heard', String(n)); judged = true; if (go) go(); }); }
 const HUB = path.join(ROOT, 'hub.cjs'), hubSrc = fs.readFileSync(require.resolve('../src/server/interactive-session.js'), 'utf8').replace("require('../interactive-words.js')", `require(${JSON.stringify(require.resolve('../src/interactive-words.js'))})`);
 fs.writeFileSync(HUB, anchored(hubSrc, 'if (n <= last || (alive && !here)) return;', 'if (n <= Infinity) return;', 'the missed lines are not fetched'));
 await world('red-hub', ASK, async (a) => { await unheard(a); await a.until(a.dialog, 'its screen'); ok(a.now.held.length === 1 && a.came('PermissionRequest').length === 0, 'a hub that does not fetch what it missed has the screen, and never hears of the question', JSON.stringify([a.now, a.came('PermissionRequest').length])); }, { hub: require(HUB).create, loses: true });
