@@ -20885,6 +20885,7 @@ export default {
   "They are not on the list above.": "上のリストには入っていません。",
   "They are not on the list above, and saving it leaves them as they are.": "上のリストには入っておらず、リストを保存してもそのまま残ります。",
   "They are not on the list above. Saving «Nobody» takes this from them too; any other list leaves them as they are.": "上のリストには入っていません。「誰も使えない」で保存するとこの相手からも取り上げます。ほかのリストを保存してもそのまま残ります。",
+  "it cannot let others use it": "ほかの会話には使わせられません",
   "stored by itself": "この会話自身が保存",
   "{kind}: {name}": "{kind}：{name}",
   "{name} ({part})": "{name}（{part}）",

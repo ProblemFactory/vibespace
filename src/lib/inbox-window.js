@@ -449,7 +449,7 @@ export function openInboxWindow(app, { itemId = null, sessionKey = null, scope: 
     const w = teamWordsOf(it);
     if (a.endsWith('-alone')) return actBtn(a, null, t(w.alone.key), t(w.hint.key), 'iw-act-exit');
     const b = (ACT[a] || ((x) => btnAct(a, x)))(it);
-    if (w && w.allow && LASTING_ACTS.includes(a)) { b.querySelector('.iw-act-label').textContent = t(w.allow.key, w.allow.params); b.title = t(w.line.key); }
+    if (w && LASTING_ACTS.includes(a)) { if (w.allow) b.querySelector('.iw-act-label').textContent = t(w.allow.key, w.allow.params); b.title = t(w.line.key); }
     return b;
   };
   const viewOf = (it, e) => itemView(it, { buttonsOf, team: teamWordsOf(it),   // lane queued-is-not-woke: a row's declared buttons (the layout imports nothing)

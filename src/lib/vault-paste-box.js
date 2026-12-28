@@ -521,8 +521,9 @@ export function loginBoxTeam(box, item) {
 }
 async function submitLoginBox(model, item, box, answer) {
   const q = (s) => box.querySelector(s);
-  if (answer === 'store' && loginBoxTeam(box, typeof model.byId === 'function' ? model.byId(item.id) : null)) { applySecretBox(box, { error: t(PLACE_SAYS.place_moved), code: 'place_moved' }); return false; }
-  const only = q('input.ut-login-alone-box'), ticked = q('input.ut-login-allow-box'), team = ticked && ticked.checked && box._teamItem ? saidWith(box._teamItem, 'store', !!(only && only.checked)) : {};
+  const only = q('input.ut-login-alone-box'), ticked = q('input.ut-login-allow-box'), gives = !!(ticked && ticked.checked);
+  if (answer === 'store' && loginBoxTeam(box, typeof model.byId === 'function' ? model.byId(item.id) : null) && gives) { applySecretBox(box, { error: t(PLACE_SAYS.place_moved), code: 'place_moved' }); return false; }
+  const team = gives && box._teamItem ? saidWith(box._teamItem, 'store', !!(only && only.checked)) : {};   // (saved only, it is given to nobody: who leads by now is no matter)
   const user = q('input.vault-login-user'), pw = q('input.vault-login-pass'), otp = q('input.vault-login-otp'), allow = q('input.ut-login-allow-box');
   const using = box.dataset.use || '';   // one login, several sites: the picked login — no password on this road
   const login = answer !== 'store' ? null : using ? { useLogin: using, username: user ? user.value.trim() : '', allow: !!(allow && allow.checked), ...team }

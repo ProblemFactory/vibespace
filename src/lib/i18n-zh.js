@@ -20886,6 +20886,7 @@ export default {
   "They are not on the list above.": "他们不在上面的名单里。",
   "They are not on the list above, and saving it leaves them as they are.": "他们不在上面的名单里，保存名单不会动到他们。",
   "They are not on the list above. Saving «Nobody» takes this from them too; any other list leaves them as they are.": "他们不在上面的名单里。选「没有人」并保存，也会把他们的收回；保存别的名单不会动到他们。",
+  "it cannot let others use it": "它不能让别人用",
   "stored by itself": "它自己存的",
   "{kind}: {name}": "{kind}：{name}",
   "{name} ({part})": "{name}（{part}）",

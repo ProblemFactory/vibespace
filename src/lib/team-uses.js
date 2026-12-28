@@ -24,6 +24,7 @@ export function byWords(from, lead) {
 /** the press that takes it away: 'cut' the shares (or the lead's place) · 'keep' it from this one · 'props': it is taken where it was given · null: there is none */
 export function cutOf(x, { leads = false } = {}) {
   const by = new Set(list(x.from).map((s) => s.by)); if (x.own || !by.size) return null; if (x.rule) return by.has('user') ? 'props' : null;   // (a rule gives many chats at once: no one thing that is taken from one member)
+  if (leads && by.has('lead')) return 'cut';   // (what the person gave it by its name besides stands, the answer says so, and its press is there next)
   if (by.has('user') || by.has('everyone')) return 'props'; if (by.has('group')) return leads ? 'props' : 'keep'; return 'cut';
 }
 const CUT = { cut: () => t('Take back'), keep: () => t('Not for this one'), props: () => t('Change…') };
@@ -46,7 +47,7 @@ export function usesOf(teamId, { drawn, props, press, leadOf }) {
     const st = open.get(m.key); if (!st) return ''; const d = st.data, box = (inner) => `<div class="team-w-use" data-of="${escHtml(m.key)}">${inner}</div>`;
     if (!d) return box(`<div class="team-w-by" role="status">${escHtml(st.no || t('Reading what it may use…'))}</div>${st.no ? press('use-again', t('Try again')) : ''}`);
     const row = (what, words, by, act, button1) => `<li data-key="${escHtml(`${m.key} ${what}`)}" data-what="${escHtml(what)}"><span class="team-w-thing">${escHtml(words)}</span><span class="team-w-by">${escHtml(by)}</span>${act ? press(`use-${act}`, button1) : ''}</li>`;
-    const things = list(d.things).map((x) => { const act = cutOf(x, { leads: m.lead }); return row(x.what, thingWords(x), x.own ? t('stored by itself') : byWords(x.from, leadOf()), act, act && CUT[act]()); });
+    const things = list(d.things).map((x) => { const act = cutOf(x, { leads: m.lead }); return row(x.what, thingWords(x), x.own ? t('stored by itself') : `${byWords(x.from, leadOf())}${x.alone ? ` · ${t('it cannot let others use it')}` : ''}`, act, act && CUT[act]()); });
     const kept = list(d.kept).map((k) => (k.all ? row('', t('Everything the team has'), t('a line of its record cannot be read'), null) : row(k.what, thingWords(k), k.key ? t('kept by “{name}”', { name: k.by }) : t('kept by the lead or by you'), 'let', t('Let it have it again'))));
     const dark = list(d.unknown).map((u) => (u.code === 'vault_locked' ? t('the vault is locked') : t(KIND_NAME[GROUP_DOOR_KIND[u.door]] || u.door)));
     return box(`${st.no ? `<div class="team-w-says" role="status">${escHtml(t('It could not be read again just now: this is how it stood before.'))} ${press('use-again', t('Try again'))}</div>` : ''}${things.length ? `<ul class="team-w-things">${things.join('')}</ul>` : `<div class="team-w-by">${escHtml(t('Nothing was given to it so far.'))}</div>`}${d.more ? `<div class="team-w-by">${escHtml(t('and {n} more', { n: d.more }))}</div>` : ''}`
