@@ -238,10 +238,20 @@ function create({ grants = () => GS.store(), vault = null, now = () => Date.now(
   // last one this hub knew, and a Save is refused vault_locked anyway
   const revNow = (id) => Number(genByRes[String(id)]) || 0;
   const revOf = (id) => { loadGen(); return revNow(id); };
-  const revSeen = (id) => { if (!genLoaded) loadGen(); return revNow(id); };
+  const revSeen = (id) => { if (!genLoaded) loadGen(); pageSays(id); return revNow(id); };
+  /** …AND THE PLACES IN A TEAM ARE NO PART OF IT, as of no other door's stamp (src/grant-save.js; row B-5418, 主开发 r18925): a page's list says nothing of them, and the one writer keeps them. Each write marks the row anew, so its number moves with them all the same: with the number stands what a page
+   *  reads of the row (`text`), and the numbers before it under which that was the very same (`olds`). A person's own Save takes the lead off, the hub clears what hung on it behind that, and the next Save of that dialog is no «somebody else changed it». In memory: after a start a page reads the row anew */
+  const pages = new Map(), OLDS_MAX = 32;
+  function pageSays(id, wrote = false) {
+    const k = String(id), gen = revNow(k), was = pages.get(k); if (was && was.gen === gen) return was;
+    const r = rowOf(k), text = JSON.stringify(r ? [(Array.isArray(r.to) ? r.to : []).filter((e) => !GM.ofTeam(e)).map((e) => [GM.principalKey(e), e.only === true, e.keeps === true, U.scopesOf(e).map((s) => [s.kind, s.key, s.until || null, s.tool || null])]), (Array.isArray(r.except) ? r.except : []).map((e) => GM.principalKey(e))] : [[], []]);
+    const is = { gen, text, olds: wrote && was && was.text === text ? [...was.olds, was.gen].slice(-OLDS_MAX) : [] }; pages.set(k, is); return is;
+  }
+  /** is this the number of the row as it stands, or one under which a page read the very same */
+  const revHolds = (id, rev) => rev === revOf(id) || pageSays(id).olds.includes(rev);
   /** `w` = the grants store's answer to that write: one that changed no byte of a row that is on the disk has no landing of its own (and one of a store that has no word for a landing had it already); of a row that is
    *  still on its way (`waits`) it goes with that one */
-  const commitGen = (id, gen, w = null) => { const g = Number(gen) || 0; genSeq = Math.max(genSeq, g); genByRes[String(id)] = g; undecided.delete(String(id)); staleNoted.delete(String(id)); if (!tiedTo || !w || (w.changed === false && !w.waits)) landedMarks([{ resource: String(id), note: { gen: g } }]); else signAhead(); return g; };   // a fresh owner write clears the stale notice for this resource
+  const commitGen = (id, gen, w = null) => { const g = Number(gen) || 0; genSeq = Math.max(genSeq, g); genByRes[String(id)] = g; undecided.delete(String(id)); staleNoted.delete(String(id)); if (!tiedTo || !w || (w.changed === false && !w.waits)) landedMarks([{ resource: String(id), note: { gen: g } }]); else signAhead(); pageSays(id, true); return g; };   // a fresh owner write clears the stale notice for this resource
   /** these rows are on disk, each made at its `note.gen`: the sidecar says so, once for all of them */
   const landedMarks = (list) => {
     for (const { resource, note } of list) if (note) { due.set(resource, { gen: note.gen || 0, undecided: !!note.undecided }); genSeq = Math.max(genSeq, note.gen || 0); }
@@ -264,7 +274,7 @@ function create({ grants = () => GS.store(), vault = null, now = () => Date.now(
     const to = d.undecided || !Array.isArray(row.to) ? [] : row.to.filter((e) => verifyMember(id, e, xc, d.gen)); return to.length || xc.length ? { ...row, to } : null;
   };
   /** …and one that is narrower than both (GM.narrower) is marked anew → { row, note } | null while the vault is locked or its marks are held (the store then keeps the marks the disk has, or leaves the row undecided) */
-  const markAnew = (id, row) => { if (!unlocked()) return null; const gen = nextGen(); if (gen === null) return null; const to = stamp(id, row.to, row.except, gen); if (!to.every((e) => e.mac)) return null; commitGen(id, gen, { changed: true }); said(); return { row: { ...row, to }, note: { gen } }; };
+  const markAnew = (id, row) => { if (!unlocked()) return null; const gen = nextGen(); if (gen === null) return null; const to = stamp(id, row.to, row.except, gen); if (!to.every((e) => e.mac)) return null; commitGen(id, gen, { changed: true }); pages.delete(String(id)); said(); return { row: { ...row, to }, note: { gen } }; };
   /** the store every write goes to, told once how a row of this door is marked (grants-store marksOf) */
   let tiedTo = null;
   const writing = () => { const g = store(); if (g !== tiedTo) { tiedTo = null; if (typeof g.marksOf === 'function') { g.marksOf(U.DOOR, { entry: U.meetMember, says: U.saysMember, mark: markAnew, back: backToFile, undecide, lost: (id) => fileHas(id).undecided, vouched, landed: landedMarks }); tiedTo = g; } } return g; };
@@ -349,7 +359,7 @@ function create({ grants = () => GS.store(), vault = null, now = () => Date.now(
     // here, before anything else this Save does, and nothing is awaited from here to the write below. A stamp is an integer (a
     // string or a boolean is no stamp the row could have: refused the same). null: a page or a script that names no stamp — it may take
     // away, and is refused below where it would give (row B-708a). undefined: the hub's own writer
-    if (rev !== undefined && rev !== null && !(Number.isSafeInteger(rev) && rev === revOf(id))) return named('row_changed', { use: landedUse(id) });
+    if (rev !== undefined && rev !== null && !(Number.isSafeInteger(rev) && revHolds(id, rev))) return named('row_changed', { use: landedUse(id) });
     const was = rowOf(id);
     // r7: a WINDOW scope is the CARD's (its «Allow for 1 hour») — a Save never mints one or moves its end (a page naming one the
     // stored member does not hold with that end is refused `window_card_only`). r8 (the r7 acceptance MINOR 4/5): the Save

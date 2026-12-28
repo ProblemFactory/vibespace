@@ -30,10 +30,12 @@ const AWAY = i18nKey('This team is archived, so nothing was started. Bring it ba
 const NOT_READY = i18nKey('VibeSpace is still starting, so the team could not be made. Try again in a moment.');
 
 const TOO = i18nKey('Taken from {names} too: they had it through that.'), UNSURE = i18nKey('Whether somebody else had it through that cannot be told right now.'), STAYS = i18nKey('The share of {names} could not be taken off the list. It can be taken back on the page of that thing.');
-/** who else has a thing no more, as a line that each page says in its own language (src/lib/team-words.js lostWords says the same of a press on a page) */
-const takenToo = (names, unsure = false, stays = []) => {
-  const quoted = (key, l) => ({ text: key.replace('{names}', l.map((n) => `“${n}”`).join(', ')), i18n: { key, params: { names: { list: l.map((n) => ({ quote: `“${n}”` })) } } } });
-  const [first, ...then] = [...(names.length ? [quoted(TOO, names)] : []), ...(unsure || !(names.length || stays.length) ? [{ text: UNSURE, i18n: { key: UNSURE } }] : []), ...(stays.length ? [quoted(STAYS, stays)] : [])];
+const CHANGED = i18nKey('Who may use {things} was changed.'), A_THING = i18nKey('{kind}: {name}'), THINGS_MOST = 3;
+/** who else has a thing no more, as a line that each page says in its own language (src/lib/team-words.js lostWords says the same of a press on a page). `things`: [{ kind, name }] whose list it was, for a page that did not press: said first */
+const takenToo = (names, unsure = false, stays = [], things = []) => {
+  const quoted = (key, l) => ({ text: key.replace('{names}', () => l.map((n) => `“${n}”`).join(', ')), i18n: { key, params: { names: { list: l.map((n) => ({ quote: `“${n}”` })) } } } });
+  const some = things.slice(0, THINGS_MOST), more = things.length - some.length, whose = { text: CHANGED.replace('{things}', () => `${some.map((x) => (x.name ? `${x.kind}: ${x.name}` : x.kind)).join(', ')}${more > 0 ? ` and ${more} more` : ''}`), i18n: { key: CHANGED, params: { things: { list: some.map((x) => (x.name ? { key: A_THING, params: { kind: { key: x.kind }, name: { quote: x.name } } } : { key: x.kind })), ...(more > 0 ? { more } : {}) } } } };
+  const [first, ...then] = [...(some.length ? [whose] : []), ...(names.length ? [quoted(TOO, names)] : []), ...(unsure || !(names.length || stays.length) ? [{ text: UNSURE, i18n: { key: UNSURE } }] : []), ...(stays.length ? [quoted(STAYS, stays)] : [])];
   return { text: [first, ...then].map((x) => x.text).join(' '), i18n: { ...first.i18n, ...(then.length ? { then: then.map((x) => x.i18n) } : {}) } };
 };
 
@@ -212,7 +214,7 @@ function create({ shares = {}, tasks, sessions, keyOf, copyWaits = () => false, 
   const cutPlace = async (what = {}) => { const h = store('taking a thing back from a place in a team'); if (!h.ok) return h; const r = await own.cutPlace(what); if (!r.ok || r.already) return r; log(`the person took ${what.door} from a place in a team`); const called = (k) => { const at = keyIn(tasks(), r.team, k); return nameNow(at) || at; }; return { ok: true, lost: r.lost.map(called), ...(r.unsure ? { unsure: true } : {}), ...(r.stays ? { stays: r.stays.map(called) } : {}) }; };
 
   /** a row of the grants changed (grants-store onChange): where the person took somebody off it, what hung on that one goes too, and the pages are told who has it no more (src/server/team-gives.js below) */
-  const listChanged = own.below(({ lost, unsure, stays }) => { const called = ([team, k]) => { const at = keyIn(tasks(), team, k); return nameNow(at) || at; }; notice(takenToo(lost.map(called), unsure, stays.map(called))); });
+  const listChanged = own.below(({ lost, unsure, stays, things }) => { const called = ([team, k]) => { const at = keyIn(tasks(), team, k); return nameNow(at) || at; }; notice(takenToo(lost.map(called), unsure, stays.map(called), typeof shares.named === 'function' ? things.map((x) => shares.named(x)).filter(Boolean) : [])); });
 
   return { make, mayStart, begins, drop, clear, leaders, state, limits, lead, takeBack, uses, setUse, places, cutPlace, ways, listChanged, setRights, cutRight };
 }

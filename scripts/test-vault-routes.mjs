@@ -943,18 +943,18 @@ console.log('⑮ (lane vault-standing-request r11, MINOR 2) THE «谁可以用�
   const DOOR_REL0 = 'src/server/vault-run-door.js', DOORsrc = fs.readFileSync(path.join(REPO, DOOR_REL0), 'utf8');
   const mdir = path.join(ROOT, 'stamp-mutant'); fs.mkdirSync(mdir, { recursive: true });
   const mutant = (rel, name, src) => { const f = path.join(mdir, name); fs.writeFileSync(f, at(rel)(src)); return require(f); };
-  const UGnone = mutant(UG_REL, 'vault-use-grants-none.js', anchored(UGsrc, "    if (rev !== undefined && rev !== null && !(Number.isSafeInteger(rev) && rev === revOf(id))) return named('row_changed', { use: landedUse(id) });\n", '', '⑯ RED the writer judges no stamp'));
+  const UGnone = mutant(UG_REL, 'vault-use-grants-none.js', anchored(UGsrc, "    if (rev !== undefined && rev !== null && !(Number.isSafeInteger(rev) && revHolds(id, rev))) return named('row_changed', { use: landedUse(id) });\n", '', '⑯ RED the writer judges no stamp'));
   const sr = await stampHub(UGnone, 'red');
   ok(sr.b1.status === 200 && J(sr.afterB) === J(['cid-a', 'cid-d']) && sr.c1.status === 200 && J(sr.afterC) === J(ADE),
     `RED control: the writer that judges no stamp (the release) ⇒ B's Save over a row it never saw lands — A's member e lost — and the dialog's Save drops the card's member f — ${J({ b1: sr.b1, afterB: sr.afterB, c1: sr.c1, afterC: sr.afterC })}`, sr);
   const UGfree = mutant(UG_REL, 'vault-use-grants-free.js', anchored(UGsrc, "    if (gives && rev === null) return named(BASE_NEEDED);", '', '⑯ RED a Save with no stamp gives'));
   const srF = await stampHub(UGfree, 'red-free');
   ok(srF.oldGives.status === 200 && srF.afterOldGives.includes('cid-z'), `RED control: a Save that sends no stamp written whatever it gives ⇒ a member is let in over a row nobody says was read — ${J({ oldGives: srF.oldGives, afterOldGives: srF.afterOldGives })}`, srF.oldGives);
-  const UGtyped = mutant(UG_REL, 'vault-use-grants-typed.js', anchored(UGsrc, '!(Number.isSafeInteger(rev) && rev === revOf(id))', 'Number(rev) !== revOf(id)', '⑯ RED a stamp read as a number'));
+  const UGtyped = mutant(UG_REL, 'vault-use-grants-typed.js', anchored(UGsrc, '!(Number.isSafeInteger(rev) && revHolds(id, rev))', 'Number(rev) !== revOf(id)', '⑯ RED a stamp read as a number'));
   const sr2 = await stampHub(UGtyped, 'red-typed');
   ok(sr2.typed.status === 200, `RED control: a stamp read as a number ⇒ the string stamp is taken as the row's — ${J({ typed: sr2.typed })}`, sr2.typed);
   const DOORgone = mutant(DOOR_REL0, 'vault-run-door-gone.js', anchored(DOORsrc, "    if (vaultState() === 'unlocked' && Array.isArray(to) && to.length && !(sref && rowOf(sref))) return named('entry_unknown');\n", '', '⑯ RED a Save for a deleted entry written'));
-  const UGmem = mutant(UG_REL, 'vault-use-grants-memory.js', anchored(UGsrc, '  const revSeen = (id) => { if (!genLoaded) loadGen(); return revNow(id); };', '  const revSeen = (id) => revNow(id);', '⑯ RED the page\'s stamp from memory alone'));
+  const UGmem = mutant(UG_REL, 'vault-use-grants-memory.js', anchored(UGsrc, '  const revSeen = (id) => { if (!genLoaded) loadGen(); pageSays(id); return revNow(id); };', '  const revSeen = (id) => revNow(id);', '⑯ RED the page\'s stamp from memory alone'));
   const sr4 = await stampHub(UGmem, 'red-memory');
   ok(sr4.restart.restartRev === 0 && sr4.restart.save === 'row_changed', `RED control: the page's stamp from memory alone ⇒ after a restart the page is handed 0 and its Save is refused over a stamp it was given — ${J(sr4.restart)}`, sr4.restart);
   const sr3 = await stampHub(UGC, 'red-gone', DOORgone);

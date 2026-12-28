@@ -38,15 +38,15 @@ function teamsOver(getTasks) {
     speaksFirst: (team, cid) => { const tk = read(), led = tk && team ? tk.ledOf(team) : null; if (!led) return null; const here = tk.get(team).sessions || [], k = here.find((x) => own(x) && conversationOf(x) === cid); return !!k && !!RIGHTS.standing(led, here).has(k, 'report'); },
   };
 }
-/** …AND WHO IS OF A TEAM, AND WHAT IT IS, for the rights that go along in one (src/grant-held.js; the grants store asks it once a reading) → () => { of(team), facts(team, member), kept() → the things that whoever leads a team keeps from one of it }. It throws while the Task Groups are not read: nobody can say then.
+/** …AND WHO IS OF A TEAM, AND WHAT IT IS, for the rights that go along in one (src/grant-held.js; the grants store asks it once a reading) → () => { of(team), facts(team, member), kept() → the things that whoever leads a team keeps from one of it }. It throws while the Task Groups are not read: nobody can say then. `away`: a team that is put away as it would be were it back; nobody has anything by it, and only whoever clears a list asks so (HELD.wordless).
  *  `sessions` = the live ones, `statusKey` = a live one's name on a group's list, `ended` = the groups of one that does not run (mounts-plugins-wiring endedGroupsOf): a member that is stopped keeps what it may use, and so does whoever it let use it */
 function placesOver({ tasks, sessions, statusKey, ended }) {
-  return () => {
+  return ({ away = false } = {}) => {
     const tk = tasks(); if (!tk || tk.isHeldUnread()) throw Object.assign(new Error(tk ? tk.unreadRefusal('who may use what in a team') : 'the Task Groups are not read yet'), { code: 'TASK_GROUPS_UNREAD' });
     let live = null; const liveOf = (k) => { if (!live) { live = new Map(); for (const [id, s] of sessions()) live.set(conversationOf(statusKey(s, id)), { id, s }); } return live.get(conversationOf(k)) || null; };
     return {
       of: (team) => {
-        const led = tk.ledOf(team), t = led ? tk.get(team) : null; if (!t || t.archived) return null;
+        const led = tk.ledOf(team), t = led ? tk.get(team) : null; if (!t || (t.archived && !away)) return null;
         const members = (t.sessions || []).map((k) => { const on = liveOf(k), own = keyFromSessionKey(k) || String(k), keys = on ? CF.namesOf(on.s, on.id).conversationKeys : []; return { key: keys[0] || own, keys: [...new Set([...keys, own])], on, ...(mayShare(led, k) ? {} : { shares: false }) }; });
         return { lead: led.lead ? keyFromSessionKey(led.lead) || String(led.lead) : null, members };
       },

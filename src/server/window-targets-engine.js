@@ -2257,7 +2257,9 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
     try { b = await backendsFor(rec); } catch (e) { return { ok: false, code: (e && e.code) || 'no-display' }; }
     return wt.injectTypeStdin({ bins: b.bins, xenv: b.xenv, text, signal, python });
   }
-  return { fillInfoOf, fillReach, fillSpanStart, fillSpanEnd, fillOpen, typeForPerson, factsForToken, mayUseFor, list, open, openAgentBrowser, agentBrowserFor, stopOwn, setSize, setLaunchMode, setViewerCount, attach, attachWithMode, isHumanBrowser, detach, dropSession, reconcile, boot, tick, shutdown, snapshot, act: actKept, screenshot, watch,
+  /** …and one by its name, '' where there is none by that id */
+  const nameOf = (id) => { const rec = (keeper.listApps() || []).find((r) => r && String(r.id) === String(id)); return rec ? String(rec.label || '') : ''; };
+  return { nameOf, fillInfoOf, fillReach, fillSpanStart, fillSpanEnd, fillOpen, typeForPerson, factsForToken, mayUseFor, list, open, openAgentBrowser, agentBrowserFor, stopOwn, setSize, setLaunchMode, setViewerCount, attach, attachWithMode, isHumanBrowser, detach, dropSession, reconcile, boot, tick, shutdown, snapshot, act: actKept, screenshot, watch,
     // lane E: reach + the share mode (the user's side)
     reachOf, reachViews, groupDeleted, grantReach, grantReachLanded, revokeReach, setReachOnly, setReachExcept, setShareMode, shareAtLaunch, endHold, addressable, modeInfo, reachFile, resolvePrincipal, shareAct, [Symbol.for('vibespace:window targets:handed')]: (which) => HANDED.get(which === 'lease' ? leaseFile : reachFile), storesLanded: () => storesLandedNow([leaseFile, reachFile]),   // 5/8 (+ follow 1, suites only — a Symbol key: a file's record, the writer's states staged on it)
     takeover, handback, noteUserInput, inputPolicy, leaseInput, viewerLeft, sweepIdleTakeovers, onInput, setViewerProbe, inputStateFor, inputSummaryFor, takeoverIdleMs, leaseOf,

@@ -30,6 +30,7 @@
 const M = require('../may-use-model.js');
 const CF = require('../caller-facts.js');   // row B-f7b2: who the conversation is, by the one builder every door asks
 const VJ = require('../vault-job.js');
+const BL = require('../browser-login.js');
 const BUDGET_MS = 50;
 /** B-5b8a (主开发 r7479): CAN THIS CONVERSATION MEET THE SIGN-IN NOTICE AT ALL — its backend's harness declares the notice's hook
  *  (inject.localHooks, a PreToolUse hook: B-1bdf unit 1's, the one local hook the hub registers in its OWN machine's settings;
@@ -181,6 +182,13 @@ function create({
     const at = accounts.find((a) => `account:${a.id}` === id), hit = at ? { name: at.label } : answers.find((a) => M.placeOf(a).id === id || (a.door === 'browser-login' && a.detail && `${a.detail.origin}#${a.detail.user}` === res));
     const name = str(hit && hit.name); return { kind: word, name: !name || id.endsWith(name) || (hit.detail || {}).keyId === name ? '' : name.slice(0, 200) };
   }
+  /** …AND A THING BY ITSELF, as its own window calls it (row B-5418: the line to all open pages that says whose list was changed) → { kind: the word that window goes by, name: '' where there is none to say } | null. `id`: as src/server/team-gives.js has it, a key by its id and a login as origin#user */
+  function thingName({ door, id } = {}) {
+    const kind = M.KIND_NAME[M.GROUP_DOOR_KIND[door]], s = str(id), at = (k) => (typeof doors[k] === 'function' ? doors[k]() : doors[k]), cut = s.lastIndexOf('#'); if (!kind) return null;
+    const by = { 'channel-reach': () => at('channels').thingNow(s).name, 'channel-api': () => at('channels').thingNow(`account:${s}`).name, 'browser-profile': () => at('browser').profile(s).label, 'browser-login': () => `${BL.hostOf(s.slice(0, cut)) || s.slice(0, cut)} · ${s.slice(cut + 1)}`, 'vault-use': () => at('vaultUse').labelOf(s),
+      'automation-key-use': () => at('automation').keyNameOf(s), connection: () => at('connections').get(s).label, exit: () => at('exits').nameOf(s.slice(0, s.lastIndexOf(':'))), window: () => at('windows').nameOf(s) };
+    let name = ''; try { name = str(by[door]()); } catch { /* it is gone, or its door is not up yet: the word of its window alone */ } return { kind, name: name.slice(0, 200) };
+  }
   /** what was ticked for it and is not given: { ticked: { owed, offered, unread? } }, or nothing to say. By its live window, and by its own settings where it has an id */
   function tickedOf(f) {
     if (!ticks) return {};
@@ -228,7 +236,7 @@ function create({
       catch (e) { log(`[may-use] a press on what was ticked failed: ${(e && e.code) || 'an error'}`); res.status(500).json({ ok: false, code: 'failed', error: 'that could not be done; try again' }); }
     });
   }
-  return { factsOf, answersOf, rowName, viewFor, pressTicked, mount };
+  return { factsOf, answersOf, rowName, thingName, viewFor, pressTicked, mount };
 }
 
 module.exports = { create, BUDGET_MS };

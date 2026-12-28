@@ -20884,6 +20884,7 @@ export default {
   "for the lead alone": "只给组长自己用",
   "it gives nothing now": "现在不起作用",
   "The share of {names} could not be taken off the list. It can be taken back on the page of that thing.": "{names} 的那一份没能从名单里去掉，可以在那样东西的页面上收回。",
+  "Who may use {things} was changed.": "{things} 的使用名单改了。",
   "Taken from {names} too: they had it through that.": "{names} 也跟着没有了：它们是通过那里得到的。",
   "Whether somebody else had it through that cannot be told right now.": "现在还看不出，是否还有别人是通过那里得到的。",
   "It has the raw API of that account, which reaches this chat too.": "它有这个账号的原始 API，用它也能读到这个聊天。",

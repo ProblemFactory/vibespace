@@ -226,6 +226,8 @@ class ExitProxyManager {
     }
     return out;
   }
+  /** a machine by the name the person gave it, '' where there is none by that id */
+  nameOf(hostId) { const h = this._hosts().find((x) => x && String(x.id) === String(hostId)); return h ? String(h.name || h.label || '') : ''; }
   keyOf(session, sessionId) { return addressableId(session) ? R.sessionKeyOf(session, sessionId) : `webui:${sessionId}`; }
   // ── B-36d1: A BACKGROUND JOB AS A CALLER (`as` = { job: { id } } — the route resolved its own jbt_ to the job and its OWNER's live
   //    session, and every verdict below is the owner's: ctxFor(session, sessionId) is the owner's). What is the job's: its holder key

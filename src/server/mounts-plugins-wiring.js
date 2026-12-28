@@ -760,7 +760,7 @@ const teamLine = require('./team-line-read.js').create({ call: (op, p, o) => { c
 // row B-5418: …and what one of a team lets another use, or takes back (src/server/team-gives.js): the one store of the grants, who is of a team now, and what the doors say themselves
 const teamShares = {
   grants: () => require('./grants-store.js').store(), vault: () => vault, teams: require('./team-facts.js').placesOver({ tasks: () => getTasks && getTasks(), sessions: () => activeSessions, statusKey: (s, id) => sessionStatusKey(s, id), ended: endedGroupsOf }),
-  answers: (f) => { if (!mayUseNow) throw Object.assign(new Error('the hub is still starting: nothing was done, ask again in a moment'), { paused: true }); return mayUseNow.answersOf(f); }, groupName: (id) => { const tk = getTasks && getTasks(); return (tk && tk.lineageNameOf(id)) || ''; },
+  answers: (f) => { if (!mayUseNow) throw Object.assign(new Error('the hub is still starting: nothing was done, ask again in a moment'), { paused: true }); return mayUseNow.answersOf(f); }, named: (x) => (mayUseNow ? mayUseNow.thingName(x) : null), groupName: (id) => { const tk = getTasks && getTasks(); return (tk && tk.lineageNameOf(id)) || ''; },
   doors: { channels: () => (mayUseDoors ? mayUseDoors() || {} : {}).channels || null, connections: () => (mayUseDoors ? mayUseDoors() || {} : {}).connections || null, vault: () => vaultUseGrants, keyOfGrant: (id, how) => automation.keyOfGrant(id, how) },
 };
 // row B-5418: WHAT AN AGENT DOES IN ITS TEAM, by the verbs that a key's calls go through; and in which mode a member comes back when nobody pressed (src/server/inbox-reopen.js asks `teamStart`)
@@ -2400,7 +2400,7 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
       grants: () => require('./grants-store.js').store(), groupTitleOf: (id) => { const tasks = getTasks ? getTasks() : null; return tasks ? tasks.lineageNameOf(id) : null; },
       teamWays: (key) => teamPress.ways(key),   // row B-5418: what of it comes by its team
       ticks: startTicks,   // row B-604a: what its start owes it still, and what is only offered with it
-      doors: { channels: () => later().channels, browser: () => browserKeeper, logins: browserLogins, vaultUse: vaultRun, automation, exits: () => later().exitProxy, windows: () => later().windows, jobs: () => (getJobs ? getJobs() : null) },
+      doors: { channels: () => later().channels, browser: () => browserKeeper, logins: browserLogins, vaultUse: vaultRun, automation, exits: () => later().exitProxy, windows: () => later().windows, connections: () => later().connections, jobs: () => (getJobs ? getJobs() : null) },
       log: (m) => console.log(m),
     });
     mayUse.mount(app, { personVerdict: require('../routes/vault.js').personVerdict }); rowNameFn = mayUse.rowName; mayUseNow = mayUse;

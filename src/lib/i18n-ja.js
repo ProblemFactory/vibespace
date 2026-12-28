@@ -20883,6 +20883,7 @@ export default {
   "for the lead alone": "リーダーだけが使えます",
   "it gives nothing now": "今は効いていません",
   "The share of {names} could not be taken off the list. It can be taken back on the page of that thing.": "{names} の共有分は一覧から外せませんでした。そのもののページで取り消せます。",
+  "Who may use {things} was changed.": "{things} を使える相手が変わりました。",
   "Taken from {names} too: they had it through that.": "{names} も使えなくなりました：そこから得ていたためです。",
   "Whether somebody else had it through that cannot be told right now.": "そこから得ていた人がほかにもいるかどうかは、今は分かりません。",
   "It has the raw API of that account, which reaches this chat too.": "このアカウントの生の API を持っているため、そこからこのチャットも読めます。",

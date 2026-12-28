@@ -32,7 +32,7 @@ const STEPS_MAX = 4000;
 const handsOn = (e, team) => e.kind === 'conversation' && !e.keeps && !(e.worked && e.worked.team && e.worked.team !== team);
 /** the facts of one of a team without what is kept from it */
 const unkept = (facts) => { const of = (l) => { const g = GM.splitGroups(l); return [...g.living, ...g.out.map(GM.markOut), ...g.reading.map(GM.markReading)]; }; return { ...facts, groupIds: of(facts.groupIds), inheritedGroupIds: of(facts.inheritedGroupIds) }; };
-/** THE TEAMS AS THEY WOULD BE HAD NOBODY SAID «not for this one» OR «lets nobody use what it has»: those are pairs with a way back. Whoever clears a list asks what stands or falls by the list alone (src/server/team-gives.js); no judge asks this */
+/** THE TEAMS AS THEY WOULD BE HAD NOBODY SAID «not for this one» OR «lets nobody use what it has», and were a team that is put away back (the caller hands them so): those are pairs with a way back. Whoever clears a list asks what stands or falls by the list alone (src/server/team-gives.js); no judge asks this */
 const wordless = (teams) => ({ ...teams, of: (id) => { const t = teams.of(id); return t && { ...t, members: t.members.map(({ shares: _s, ...m }) => m) }; }, facts: (id, m) => unkept(teams.facts(id, m)) });
 
 /** ONE ROW, AS STORED → the rows it stands for today: the very same one where it names no place in a team.

@@ -962,12 +962,13 @@ function create(engineCtx) {
     return [CG.RES.conversation(en.key), CG.RES.user(en.key), CG.RES.request(en.key), ...rules, ...aboveOf(en.adapterId)];
   }
   const grantsIn = (homes, key, adapterId) => homes.flatMap((res, i) => CG.teamGrants(res, /^account:/.test(res) ? inAccount(adapterId) : { kind: 'conversation', id: key }, homes.slice(i + 1), GM.channelThings({ key, adapterId }), homes.slice(0, i)));
-  /** THE LEAD'S PLACE WHILE NO TASK GROUP CAN BE READ names nobody, and it may be anybody's then. It is laid down for each conversation that a notification stored there names as well: such a one is not taken for one that has no access, whose notification is asleep, and waits with
-   *  what comes (shareUnjudged). It lets none of them in: to every judge that place is «not known now». Not on an account that judges each message by itself: nobody would ask of them whether they may read. `en`: the chat; none: the account */
+  /** THE LEAD'S PLACE WHILE NO TASK GROUP CAN BE READ names nobody, and it may be anybody's then. It is laid down for each conversation that runs and that a notification stored there names as well: such a one is not taken for one that has no access, whose notification is asleep, and waits with
+   *  what comes (shareUnjudged). It lets none of them in: to every judge that place is «not known now». Not on an account that judges each message by itself: nobody would ask of them whether they may read. NOR FOR ONE THAT DOES NOT RUN: nothing is known of it, so the filter of a wake lets it through (wakeEffOf), and one that led long ago, with its notification left there, would be woken with
+   *  the words of this chat, and billed. `en`: the chat; none: the account */
   function placedFor(grants, adapterId, en = null) {
     const open = (g) => g.principal.kind === 'post' && !g.principal.key; if (!grants.some(open)) return grants;
     const rec = adapterRecords().adapters.find((r) => r.id === adapterId); if (!rec || msgAclAdapter(rec)) return grants;
-    const stored = [...(en ? [F.grainRowsOf({ watchers: en.watchers }, legacyConvAssignment(en))] : []), ...rawPatternsOf(adapterId).map((p) => F.grainRowsOf(p)), F.grainRowsOf(accountGrainOf(adapterId))], cids = new Set(stored.flatMap((r) => r.watchers).filter((w) => w.principal.kind === 'agent').map((w) => String(w.principal.id)));
+    const live = new Set(membersNow().map((x) => x.cid)), stored = [...(en ? [F.grainRowsOf({ watchers: en.watchers }, legacyConvAssignment(en))] : []), ...rawPatternsOf(adapterId).map((p) => F.grainRowsOf(p)), F.grainRowsOf(accountGrainOf(adapterId))], cids = new Set(stored.flatMap((r) => r.watchers).filter((w) => w.principal.kind === 'agent').map((w) => String(w.principal.id)).filter((id) => live.has(id)));
     return grants.flatMap((g) => (open(g) ? [g, ...[...cids].map((key) => ({ ...g, principal: { ...g.principal, key } }))] : [g]));
   }
   const teamGrantsOf = (en) => (CG.anyPlace() ? placedFor(grantsIn(homesOf(en), en.key, en.adapterId), en.adapterId, en) : NOTHING), teamGrantsAt = (adapterId) => (CG.anyPlace() ? placedFor(grantsIn(aboveOf(adapterId), '', adapterId), adapterId) : NOTHING);
