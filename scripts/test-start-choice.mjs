@@ -35,9 +35,10 @@ for (const n of ['open', 'readFile', 'readlink', 'stat', 'readdir', 'access']) f
 let landed = null;   // what a scene does the moment a link stands
 fs.promises.rename = async function (a, b, ...x) { await holds(b); await holds(b, late); const r = await real.rename.call(this, a, b, ...x); renamed.push(String(b)); if (landed) landed(String(b)); return r; };
 const ASKS = Object.keys(fs).filter((n) => n.endsWith('Sync') && typeof fs[n] === 'function');
-function onTheLoop(dir) {
+/** `but`: whose asks are not the leg's, by a function's name on the way to them */
+function onTheLoop(dir, but = null) {
   const was = {}, asked = [];
-  for (const n of ASKS) { was[n] = fs[n]; fs[n] = Object.assign(function (...a) { if (String(a[0]).startsWith(dir) || String(a[1]).startsWith(dir)) asked.push(`${n} ${path.relative(dir, String(a[0]))}`); return was[n].apply(fs, a); }, was[n]); }
+  for (const n of ASKS) { was[n] = fs[n]; fs[n] = Object.assign(function (...a) { if ((String(a[0]).startsWith(dir) || String(a[1]).startsWith(dir)) && !(but && but.test(new Error().stack))) asked.push(`${n} ${path.relative(dir, String(a[0]))}`); return was[n].apply(fs, a); }, was[n]); }
   return () => { for (const n of ASKS) fs[n] = was[n]; return asked; };
 }
 const AG = require(path.join(REPO, 'src/harnesses/antigravity.js')), { AccountManager } = require(path.join(REPO, AMF)), { waitEverySave } = require('./lib/accounts-landed.cjs');
@@ -132,7 +133,8 @@ console.log('② THE DISK IS READ FOR THIS PRESS');
   ok(s.end === 'starts' && s.at === 'A', 'B signed out before the read came: the start is not on B, whatever the hub knew of it when it was pressed', { end: s.end, at: s.at });
 }
 {
-  const w = await world(), h = hubOver(w), asks = async (sid) => { const end = onTheLoop(w.dataDir), s = h.start(sid); await quietly(() => s.p); return { end: s.end, at: s.at, asked: end() }; };
+  const w = await world(), h = hubOver(w), asks = async (sid) => { const end = onTheLoop(w.dataDir, /\bsealedOrdersFor\b/), s = h.start(sid);   // (the pools' first round behind a change of the pool hands the device its picture; on a slow machine it falls into this start)
+    await quietly(() => s.p); return { end: s.end, at: s.at, asked: end() }; };
   await asks('s0');   // (the estimate reads what it learned once, at a hub's first question)
   const named = await asks('s1');
   ok(named.end === 'starts' && named.at === 'A' && named.asked.length === 0, 'the hub\'s own chooser: what it asks of the members, their sign-ins and their readings, is named by the pools\' engine and read ahead with the rest', named);
