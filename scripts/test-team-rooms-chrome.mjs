@@ -42,6 +42,7 @@ if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
 const [PORT, CDP_PORT] = await freePorts(2), BASE = `http://127.0.0.1:${PORT}`;
 const root = mintRoot('team-rooms-chrome'), wt = path.join(root, 't'), fakeHome = path.join(root, 'home'), stubDir = path.join(root, 'stub'), CWD = path.join(fakeHome, 'harbour'), chromeHome = path.join(root, 'chrome-home'), profile = path.join(root, 'chrome-profile');
 for (const d of [stubDir, CWD, chromeHome, profile, ...['.claude/projects', '.claude/sessions', '.config', '.vibespace'].map((x) => path.join(fakeHome, x))]) fs.mkdirSync(d, { recursive: true });
+fs.writeFileSync(path.join(fakeHome, '.claude.json'), JSON.stringify({ oauthAccount: { emailAddress: 'person@example.test' } }));   // (the program's own sign-in, as a Mac says it: a subscription, so members may run on it)
 const { fixtureLitter } = require('../src/fixture-guard.js'), REAL_PROJECTS = path.join(os.homedir(), '.claude', 'projects');
 const realBefore = (() => { try { return new Set(fs.readdirSync(REAL_PROJECTS)); } catch { return new Set(); } })();
 execSync(`git worktree add --detach ${wt} HEAD`, { cwd: repo, stdio: 'ignore' });
