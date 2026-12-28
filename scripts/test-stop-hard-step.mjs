@@ -507,10 +507,15 @@ console.log('§15 主开发 r12408 / r12417 / r12425 — THE STOP AT ITS INTENT\
     const NOTMEM = [D, ROOT].find(notMemory) || null;
     const kindOf = (d) => { try { return '0x' + (Number(fs.statfsSync(d).type) >>> 0).toString(16); } catch (e) { return `unread (${(e && e.code) || e})`; } };
     const NOTMEM_WORDS = NOTMEM === D ? `this suite's scratch (statfs ${kindOf(D)})` : NOTMEM === ROOT ? `this tree — this suite's scratch is memory here (statfs ${kindOf(D)}; the tree ${kindOf(ROOT)})` : 'none';   // r14028: said in its check, the place by its kind (never its path)
+    const stopLine = (x) => (/\[job-wrapper\] stop: SIG[A-Z]+ — [\d.]+ s to end \(([^)]*)/.exec(x.log || '') || [])[1] || '';
+    // B-b610: on a full machine the hold can land in the very turn the job's main was born in; the wrapper says so in its own words, and signals that main by itself: another road than the one this scene is about. Not formed: it is
+    // formed again, three tries at most, and then said by name
+    const heldScene = async (tag, o) => { for (let n = 1; ; n++) { const x = await boundScene(n > 1 ? `${tag}-${n}` : tag, { hold: true, ...o }), formed = !/its main process was only just started/.test(stopLine(x)); if (formed || n === 3) return { ...x, formed, tries: n }; } };
+    const heldOk = (x, cond, words, seen) => ok(x.formed && cond, x.formed ? words : `NOT FORMED — (iii): in each of ${x.tries} tries the wrapper was held in the turn its job was born in — nothing of it is judged`, { ...seen, tries: x.tries });
     const [A, H, Hr, L, S, Sr, O, N, J, Jr, P, Pr, T, Tr, X, Xr, E, Er, U, Ur, Q, Qr, K, Kr, Wr] = await Promise.all([
       boundScene('w-bound'),                                                 // (i) the bound: its word, then the group's signal
-      boundScene('w-held', { hold: true }),                                  // (iii) the wrapper held across the signal: the word is there when it runs
-      boundScene('w-held-red', { hold: true, jobsMod: NO_WORD }),            //       RED: today's bound (no word) — the held wrapper walks
+      heldScene('w-held'),                                  // (iii) the wrapper held across the signal: the word is there when it runs
+      heldScene('w-held-red', { jobsMod: NO_WORD }),            //       RED: today's bound (no word) — the held wrapper walks
       boundScene('w-landed', { landed: true }),                              // (ii) the landing: the intent on disk (the control)
       boundScene('w-stray', { alone: true, plantWord: stray }),              // (iv) another run's word; the wrapper signalled alone
       boundScene('w-stray-red', { alone: true, wrapper: ANY_WORD, plantWord: stray }),
@@ -534,12 +539,11 @@ console.log('§15 主开发 r12408 / r12417 / r12425 — THE STOP AT ITS INTENT\
       boundScene('w-hubrec-red', { outside: true, wrapper: (dd) => koHeldAt(KO_LINES, dd), go: true, goAt: 'ko' }), //      RED: the guard as it stood — read at the main door
       boundScene('w-words-red', { jobsMod: NO_MARK }),                                                  // (xv) r13200 (2) RED: the bound's words with no road read
     ]);
-    const stopLine = (x) => (/\[job-wrapper\] stop: SIG[A-Z]+ — [\d.]+ s to end \(([^)]*)/.exec(x.log || '') || [])[1] || '';
     ok(A.helper === 1 && A.groups.length === 1 && A.groups[0].only && /at its intent's bound — its word in memory said so/.test(stopLine(A)) && !!A.exit && A.exit.stopWord === true,
       `(i) THE BOUND: the engine wrote its word, then made the group's signal (group-only); the wrapper took it and walked none — the helper heard the stop ONCE (${A.helper})`, { helper: A.helper, groups: A.groups, line: stopLine(A).slice(0, 140), exit: A.exit && A.exit.stopBy });
-    ok(H.helper === 1 && H.heldHeard && /its word in memory said so/.test(stopLine(H)),
+    heldOk(H, H.helper === 1 && H.heldHeard && /its word in memory said so/.test(stopLine(H)),
       `(iii) THE WRAPPER HELD ACROSS THE SIGNAL (its TERM pending when it continued): it found the word — ONE telling (${H.helper})`, { helper: H.helper, heldHeard: H.heldHeard, line: stopLine(H).slice(0, 140) });
-    ok(Hr.helper === 2 && Hr.heldHeard && /a signal/.test(stopLine(Hr)),
+    heldOk(Hr, Hr.helper === 2 && Hr.heldHeard && /a signal/.test(stopLine(Hr)),
       `(iii) RED, today's bound (no word): the held wrapper found no intent and walked — the helper heard the stop TWICE (${Hr.helper}): the hosted red, formed`, { helper: Hr.helper, line: stopLine(Hr).slice(0, 140) });
     ok(L.helper === 1 && L.groups.length === 1 && !L.groups[0].only && /the engine signalled its process group/.test(stopLine(L)) && !/its word/.test(stopLine(L)),
       `(ii) THE LANDING (the control: the tellings are read at all): the intent on disk, the engine's road — ONE telling (${L.helper}), no word`, { helper: L.helper, groups: L.groups, line: stopLine(L).slice(0, 140) });

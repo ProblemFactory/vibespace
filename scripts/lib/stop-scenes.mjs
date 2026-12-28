@@ -49,6 +49,13 @@ const settleOn = async (id, what) => {
 // once says «held». With nothing left the scene waits for the lock itself; with something left it reads once, as before
 const takesLock = (marker) => spawnSync('flock', ['-n', marker, 'true']).status === 0;
 const lockFree = async (marker, ms = SETTLE_MS) => { let reads = 0; const free = await until(() => { reads++; return takesLock(marker); }, ms); return { free, reads }; };
+// B-b610: THE NEXT RED SAYS MORE. Once (034ccde6d-20261224075909-both, a machine at load 2.9) a forced stop said that it killed the re-parented child, the wait on that child's fact ended, and the child was read alive; green ever since, the
+// cause not known. So an escapee that is alive says what was sent to it, by whom it is taken for the same process, and how it stood in that moment and a quarter of a second on
+const SENT = [], signalIdentity = PI.signalIdentity;
+PI.signalIdentity = (id, sig, o) => { const r = signalIdentity(id, sig, o); SENT.push({ pid: Number(id && id.pid), start: id && id.starttime, sig, ok: !!(r && r.ok), why: (r && r.why) || null, at: Date.now() }); if (SENT.length > 2000) SENT.shift(); return r; };
+const standOf = (id) => { const of = (f) => { try { return fs.readFileSync(`/proc/${Number(id.pid)}/${f}`, 'latin1'); } catch (e) { return `unread (${(e && e.code) || e})`; } }, st = of('stat'), f = st.slice(st.lastIndexOf(')') + 2).split(' ');
+  return { at: Date.now(), alive: PI.aliveIdentity(id), state: f[0], ppid: f[1], pgid: f[2], flags: f[6], start: f[19], comm: of('comm').trim().slice(0, 40), signals: of('status').split('\n').filter((l) => /^(State|SigPnd|ShdPnd|SigIgn):/.test(l)).join('; '), run: (of('environ').split('\0').find((x) => x.startsWith('VIBESPACE_JOB_RUN=')) || '').slice(18, 80) }; };
+const lifeOf = async (id) => { const now = standOf(id); await new Promise((r) => setTimeout(r, 250)); return { id: { pid: id.pid, start: id.starttime }, sent: SENT.filter((x) => x.pid === Number(id.pid)), now, then: standOf(id) }; };
 const jobScene = async (wrapperText, tag, { force = false, argv = null, signalAlone = false, before = null, ready = null, jobsMod = null, deps = {}, refusal = null } = {}) => {
   const dd = path.join(D, tag); fs.mkdirSync(path.join(dd, 'bin'), { recursive: true });
   fs.writeFileSync(path.join(dd, 'bin', 'job-wrapper.js'), wrapperText);
@@ -135,11 +142,12 @@ const escScene = timed(async (wrapperText, tag, opts = {}) => {
       return { after: async () => {
         await settleOn(id, `${tag}: the escapee`); await settleOn(sid, `${tag}: the stranger`);   // r4294: each read on its fact (gone, or quiet), never at once
         const alive = PI.aliveIdentity(id) === true, stranger = PI.aliveIdentity(sid) === true, run = job && job.runs[job.runs.length - 1];
+        const life = alive && opts.force ? await lifeOf(id) : null;   // (B-b610)
         if (alive) PI.signalIdentity(id, 'SIGKILL');
         if (stranger) PI.signalIdentity(sid, 'SIGKILL');
         let view = null; try { view = ((jm.snapshot(job) || {}).run || {}).left || null; } catch (e) { view = { threw: String(e && e.message) }; }   // the API's view (the card's row reads it)
         let viewCut = null; if (opts.viewMod) { try { viewCut = ((opts.viewMod.JobManager.prototype.snapshot.call(jm, job) || {}).run || {}).left || null; } catch (e) { viewCut = { threw: String(e && e.message) }; } }   // the control's view, over THIS run (no scene of its own)
-        return { pid, alive, stranger, strangerOwn, inTree, ownGroup, left: (run && run.left) || null, view, viewCut, settled };
+        return { pid, alive, stranger, strangerOwn, inTree, ownGroup, left: (run && run.left) || null, view, viewCut, settled, ...(life ? { life } : {}) };
       } };
     } });
 });

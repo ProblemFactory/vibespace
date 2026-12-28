@@ -402,7 +402,7 @@ const levelCallers = (files) => {
     const plain = await w.call('/api/agent/msg/send', { to: 'beta', text: 'a plain wake', wake: true });
     const c = await w.call('/api/agent/msg/group', { op: 'create', name: 'crew', members: ['beta', 'gamma'], quiet: true });
     const post = await w.call('/api/agent/msg/send', { to: c.body.group && c.body.group.id, text: 'to the crew', wake: true });
-    const norm = (x) => JSON.stringify(x).replace(/g-[0-9a-f]{8}/g, 'G').replace(/"at":\d+/g, '"at":0').replace(/"(retryAt|retryInMs|since|ts)":\d+/g, '"$1":0');   // clock readings: a window's remaining ms differs by the call's own instant
+    const norm = (x) => JSON.stringify(x).replace(/g-[0-9a-f]{8}/g, 'G').replace(/"at":\d+/g, '"at":0').replace(/"(retryAt|retryInMs|since|ts)":\d+/g, '"$1":0').replace(/\bsent in 2\d s\b/g, 'sent in 30 s');   // clock readings: a window's remaining ms differs by the call's own instant, and so do its seconds in words (the kept text's 30; a full machine reads a few less: B-b610)
     const strip = (r) => { const { waiting, ...rest } = r.body || {}; return { status: r.status, body: rest }; };
     return { reply: norm([strip(plain), strip(post)]), audit: norm(w.store.auditTail({ limit: 200 }).map((a) => { const { groupId, ...rest } = a; return rest; })), pace: norm(w.store.pace.live()).replace(/\d{10,}/g, 'T') };
   };
