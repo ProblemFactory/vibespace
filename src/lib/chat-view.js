@@ -781,7 +781,7 @@ class ChatView {
       getSessionCtx: () => this._getSessionIds(), // view-only/terminated windows keep host+cwd via openSpec
       resumeCancelWords: (c) => this._resumeCancelSay(c), // r12958 (6): this page's Cancel ended the load — «You cancelled», said once
       // lane door-healthy-chat: how many permission prompts this conversation has shown (the loaded ones + the pending set) — the third offers «let it work in this folder»
-      getPermissionPromptCount: () => { const ids = new Set(); for (const m of this._messages || []) { const p = m?.permission; if (p && p.requestId != null && p.kind !== 'user_input' && m.toolName !== 'AskUserQuestion') ids.add(String(p.requestId)); } for (const a of this._pendingAsks || []) if (a && a.kind === 'main') ids.add(String(a.requestId)); return ids.size; },
+      getPermissionPromptCount: () => { if (this._asksEach) return 0; const ids = new Set(); for (const m of this._messages || []) { const p = m?.permission; if (p && p.requestId != null && p.kind !== 'user_input' && m.toolName !== 'AskUserQuestion') ids.add(String(p.requestId)); } for (const a of this._pendingAsks || []) if (a && a.kind === 'main') ids.add(String(a.requestId)); return ids.size; },
       getSourceWinId: () => this.winInfo?.id || null, // split tabs v2 (F2): a path opened here is born beside THIS window — never the active one
       onOpenArtifact: (b) => this._openArtifact(b, { pressed: true }), // lane artifacts-registries: the card and the chip's row share ONE door (B-23e5: pressed)
       undeliveredActsOf: (m) => this._undeliveredActsOf(m), // B-5a4d root unit 3 (r4682 M2): every render and re-render asks the view — the two acts, or the stopped view's words
@@ -2604,6 +2604,7 @@ class ChatView {
     if (!meta) return;
     if ('rewindOff' in meta) this._rewindOff = meta.rewindOff || null;   // B-437e unit 3: why THIS conversation cannot be rewound though its harness can (null: it can)
     if ('permissionNotKnown' in meta) this._statusBar?.setPermNotKnown?.(meta.permissionNotKnown === true);   // B-a69b: this window went into a run whose permission mode nobody has read
+    if ('asksEach' in meta) this._asksEach = meta.asksEach === true;   // row B-36ef U3: its key asks also where a file allows it, so «without asking in this folder» would change nothing here and is not offered
     if ('folderBrings' in meta) this._folderBrings = meta.folderBrings || null;
     if ('folderWithout' in meta && meta.folderWithout === true) { this._folderBrings = this._folderBrings || null; this._folderNote(); }   // row B-d4c0
     if ('fileCheckpoints' in meta) this._fileCheckpoints = meta.fileCheckpoints === true;   // B-437e U3: the conversation's own files fact (U1 sets it) — the files confirm is asked only then

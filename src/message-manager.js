@@ -3367,6 +3367,7 @@ class MessageManager extends MessageWindow {
         break;
       }
     }
+    if (raw.own === true) return;   // (VibeSpace's own command, which the start allows by name: no line for each)
     const tool = String(raw.tool || '?').slice(0, 80), head = String(raw.head || '').slice(0, 120);
     const params = { tool, head, reasonType: raw.reason_type || null, reason: typeof raw.reason === 'string' ? raw.reason.slice(0, 300) : null, helper: !!raw.agent_id };
     const msg = this._create({ role: 'system', status: 'complete', noticeKind: 'harness-informational', content: [{ type: 'harness_informational', text: `Auto-allowed (bypass): ${tool}${head ? ' — ' + head : ''}`, level: 'notice', say: 'bypass-auto-allow', params }] });

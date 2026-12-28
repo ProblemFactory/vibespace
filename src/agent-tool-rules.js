@@ -251,6 +251,33 @@ function coveredByAgentToolRules(command) {
   return claudeAllowRules().some((r) => ruleMatchesCommand(r, command));
 }
 
+/** MAY THE HUB ITSELF SAY YES TO THIS LINE, with nobody looking at it (src/server/bypass-auto-allow.js ownAsk)? Only where it is, for whichever shell reads it, ONE call of a tool of ours that the table lets through, and nothing beside it. `splitShell`
+ *  finds words for a card and passes over what it cannot tell; this door refuses there. Outside of quotes: letters, numbers and the few signs that no shell gives a meaning to, so no line end, backslash, comment, redirection, pattern or
+ *  variable. In double quotes: nothing that a shell reads there, but such a sign behind a backslash. In single ones: all but their end. So the quotes open and close where every shell says they do, and what stands in them is a word */
+const OWN_PLAIN = /[\p{L}\p{N}_@%+=:,.~/-]/u, OWN_MAX = 32 * 1024;
+function oneOwnCall(command) {
+  const s = typeof command === 'string' ? command : '', words = []; if (!s || s.length > OWN_MAX) return false;
+  let w = null;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === ' ' || c === '\t') { if (w !== null) words.push(w); w = null; continue; }
+    if (w === null) w = '';
+    if (c === "'") { const end = s.indexOf("'", i + 1); if (end < 0) return false; w += s.slice(i + 1, end); i = end; continue; }
+    if (c === '"') {
+      for (i++; s[i] !== '"'; i++) {
+        if (s[i] === '\\' && i + 1 < s.length && '\\"$`'.includes(s[i + 1])) i++; else if (i >= s.length || s[i] === '\\' || s[i] === '$' || s[i] === '`') return false;
+        w += s[i];
+      }
+      continue;
+    }
+    if (!OWN_PLAIN.test(c)) return false; w += c;
+  }
+  if (w !== null) words.push(w);
+  if (!tableRow(words[0]) || !s.startsWith(words[0])) return false;
+  const line = words.join(' '), some = (rules, x) => rules.some((r) => ruleMatchesCommand(r, x));   // (as it is written, and as the shell hands it on: a verb may stand in quotes)
+  return !some(claudeAskRules(), s) && !some(claudeAskRules(), line) && some(claudeAllowRules(), s) && some(claudeAllowRules(), line);
+}
+
 const tableRow = (tool) => AGENT_TOOL_RULES.find((r) => r.tool === tool) || null;
 
 const hasOwn = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
@@ -789,7 +816,7 @@ function vendorBypassOf(command) {
 module.exports = {
   VENDOR_BYPASS, vendorBypassOf,
   AGENT_TOOL_RULES, HELD_TOOLS, JOB_VERBS, PAGE_VERBS, DESIGN_VERBS, APP_VERBS, CODEX_NOTE, SCOPE_CLOSE_ALL, WITHHELD_ASK, WITHHELD_HELD, SAFE_ENV,
-  claudeAllowRules, claudeAskRules, ASK_RULE_MODES, spawnPermissionMode, claudeAskRulesFor, parseRule, ruleMatchesCommand, coveredByAgentToolRules,
+  claudeAllowRules, claudeAskRules, ASK_RULE_MODES, spawnPermissionMode, claudeAskRulesFor, parseRule, ruleMatchesCommand, coveredByAgentToolRules, oneOwnCall,
   widenSuggestions, alwaysAllowFor, rulesText, splitShell, describeAgentCommand, agentCommandText,
   // verify r6: the inert-tail census (F4), every update in words (F5), the ONE offer + the server's own answer (F6/F7)
   FILTER_ARGS, QUIET_ARGS, inertArgs, updatesText, WITHHELD_HIDDEN, alwaysOfferFor, isQuestionRecord, answerFromRecord,

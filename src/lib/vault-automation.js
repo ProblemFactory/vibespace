@@ -93,7 +93,7 @@ const nowTitle = (now) => (now.layer && now.layer.file ? t('Set in {file}', { fi
 const limitWords = (ch) => ({
   accounts: (id) => (id === SUBSCRIPTION ? t("The CLI's own login") : ((ch.accounts || []).find((a) => a.id === id) || {}).name || id),
   permissionModes: (v) => { const r = choiceRows(ch.permissionModes, [v]).find((x) => x.value === v); return r ? choiceWord(r) : v; },
-  models: (x) => (x === 'default' ? t("The CLI's own setting") : x), modes: (m) => (MODE_WORDS[m] ? MODE_WORDS[m]() : m), scopes: verbWord, brings: () => t('not allowed'),
+  models: (x) => (x === 'default' ? t("The CLI's own setting") : x), modes: (m) => (MODE_WORDS[m] ? MODE_WORDS[m]() : m), scopes: verbWord, brings: () => t('not allowed'), asks: () => t('Yes'),
 });
 /** the agents the tables offer permission modes or models for (row B-5418: «any» of a key limited to all of them) */
 const agentIds = (ch) => [...new Set([...((ch && ch.permissionModes) || []), ...((ch && ch.models) || [])].map((r) => r && r.backend).filter(Boolean))];
@@ -213,6 +213,9 @@ function limitsEditor(initial, data, now = null, beside = {}) {   // beside: a f
   permPart.append(...sec('permissionModes', t('Permission modes')), permList,
     el('div', 'vw-ak-hint', t("A folder's own allow rules and hooks still apply in every mode: where they allow everything, a conversation asks nothing. A conversation this key resumes starts in the mode you saved for it, else in the one it ran in, if that mode is ticked here.")),
     ...itselfLines(ch, L));   // row B-36ef: a program that has no way to ask, or asks by its own setting alone, says so here
+  // …AND THE CURE BESIDE WHAT THE FILES SAY (row B-36ef U3, 主开发 r18726): off for every key. Under Edit… the files' own lines stand right above it
+  const each = limitPick('each', t('Ask me also where a file allows every command, or a whole tool'), !!L.asks && L.asks !== 'any', 'vw-ak-pick vw-ak-asks-each');
+  permPart.append(...(beside.asks ? [beside.asks] : []), each.node, el('div', 'vw-ak-hint', t('For chats of Claude Code on this machine, in a mode that asks. What a file allows for one command alone, such as “git push”, goes on without a question, and so may what a skill, a hook or Claude Code’s own sandbox lets through. The rules of Codex are not asked about.')));
   box.append(permPart);
   // MODELS — any, or chips: the harness tables' models + another id typed in
   const modelAny = limitPick('any', t('Any model'), L.models === 'any', 'vw-ak-pick vw-ak-model-any');
@@ -242,7 +245,7 @@ function limitsEditor(initial, data, now = null, beside = {}) {   // beside: a f
   box.append(...sec('brings', t('A folder nobody here knows')), brings.node, el('div', 'vw-ak-hint', t('Hooks, servers and the like, which run as soon as a chat opens there. Without this tick such a chat opens without them, and the answer to the key says so.')));
   return {
     node: box,
-    value: () => ({ cwdRoots: allPick.rb.checked ? [ALL_PATHS] : roots.slice(), accounts: acctAny.cb.checked ? 'any' : checked(acctBoxes), permissionModes: checked(permBoxes), models: modelAny.cb.checked ? 'any' : checked(modelBoxes), modes: checked(modeBoxes), brings: brings.cb.checked ? 'any' : ['without'] }),   // which agents and how many at a time (row B-5418) have no field here before the team's page: a save that leaves them out keeps what stands (src/automation-keys.js editPlan)
+    value: () => ({ cwdRoots: allPick.rb.checked ? [ALL_PATHS] : roots.slice(), accounts: acctAny.cb.checked ? 'any' : checked(acctBoxes), permissionModes: checked(permBoxes), models: modelAny.cb.checked ? 'any' : checked(modelBoxes), modes: checked(modeBoxes), brings: brings.cb.checked ? 'any' : ['without'], asks: each.cb.checked ? ['each'] : 'any' }),   // which agents and how many at a time (row B-5418) have no field here before the team's page: a save that leaves them out keeps what stands (src/automation-keys.js editPlan)
   };
 }
 
@@ -289,14 +292,16 @@ export function showEditDialog(key, data, { refresh } = {}) {
   body.append(changed.node, form);
   // row B-acf4: the form is of the key AS IT WAS READ (`at`); a Save sends that key's stamp, and one the hub refuses because the key was changed elsewhere reads it again and draws anew
   let at = key, stamp = key.stamp, vp = null, ed = null, base = '', openSeen = false, asRead = null;   // `stamp`: the one its next Save goes over; `asRead`: the limits that stand, as the form shows them
-  // (a key without that bound: the hub's record leaves it out, and the form says «any»)
-  const shape = (scopes, lim) => JSON.stringify([scopes.slice().sort(), Object.keys(lim).filter((f) => !(f === 'brings' && lim[f] === 'any')).sort().map((f) => [f, !Array.isArray(lim[f]) ? lim[f] : f === 'cwdRoots' && lim[f].includes(ALL_PATHS) ? [ALL_PATHS] : lim[f].slice().sort()])]);
+  const SPARE = ['brings', 'asks'];   // (a bound that a key does not have, by its word or by none: the hub's record leaves it out)
+  /** what a key that resumes and does not open has on its page: which modes, and whether its chats ask where a file allows it (limitsFollowOpen) */
+  const ofResume = (v) => ({ permissionModes: v.permissionModes, asks: v.asks });
+  const shape = (scopes, lim) => JSON.stringify([scopes.slice().sort(), Object.keys(lim).filter((f) => !(SPARE.includes(f) && lim[f] === 'any')).sort().map((f) => [f, !Array.isArray(lim[f]) ? lim[f] : f === 'cwdRoots' && lim[f].includes(ALL_PATHS) ? [ALL_PATHS] : lim[f].slice().sort()])]);
   const ticked = () => vp.boxes.filter((b) => b.checked).map((b) => b.value), drawn = () => shape(ticked(), ed.value());
-  /** the limits a Save sends: those the person has had in sight since the form was drawn. Where the verb that opens was not ticked in it, that is the permission modes alone (limitsFollowOpen), and the
+  /** the limits a Save sends: those the person has had in sight since the form was drawn. Where the verb that opens was not ticked in it, that is what stands beside the permission modes (limitsFollowOpen), and the
    *  others go as they were read. Drawn anew with the person's own un-tick of that verb, it still counts as seen: what they took out before it goes with the next Save */
-  const limitsShown = () => (openSeen ? ed.value() : { ...at.limits, permissionModes: ed.value().permissionModes });
+  const limitsShown = () => (openSeen ? ed.value() : { ...at.limits, ...ofResume(ed.value()) });
   /** the person changed a limit that a Save would not send as the verbs are ticked now: said beside the verb it hangs on (主开发 r17813), never lost under «Saved» without a word */
-  const unsent = () => { const mine = ed.value(), goes = !limited(ticked()) ? asRead : openSeen ? mine : { ...asRead, permissionModes: mine.permissionModes }; return shape([], mine) !== shape([], goes); };
+  const unsent = () => { const mine = ed.value(), goes = !limited(ticked()) ? asRead : openSeen ? mine : { ...asRead, ...ofResume(mine) }; return shape([], mine) !== shape([], goes); };
   const draw = (scopes, limits, beside = {}) => {
     vp = verbPicks(scopes);
     form.replaceChildren(el('div', 'vw-ak-sec', t('What it may do')), ...(beside.scopes ? [beside.scopes] : []), vp.node,
@@ -305,7 +310,7 @@ export function showEditDialog(key, data, { refresh } = {}) {
     if (!at.limits.cwdRoots.length) limWrap.append(el('div', 'vw-ak-hint vw-ak-first', t('This key has no folders yet — what you save here becomes its bounds. Until you set at least one folder, every conversation it would open is refused.')));
     ed = limitsEditor(limits, data, at.permissionNow === undefined ? ((data && data.limitChoices) || {}).permissionNow || null : at.permissionNow, beside);   // q-049 M2: resolved for the key's first folder (null: not known there, and never the hub's own folder's in its place)
     limWrap.append(el('div', 'vw-ak-sec', t('What the conversations it opens may use')), ed.node);
-    ed.node.querySelector('.vw-ak-permpart').append(asksOnPage(at));   // row B-36ef: of the folders that stand saved, beside the modes they answer for
+    ed.node.querySelector('.vw-ak-permpart').insertBefore(asksOnPage(at), ed.node.querySelector('.vw-ak-asks-each'));   // row B-36ef: of the folders that stand saved, beside the modes they answer for
     form.append(limWrap);
     limitsFollowOpen(vp.boxes, limWrap);
     const opens = vp.boxes.find((b) => b.value === OPEN_VERB); openSeen = opens.checked || (openSeen && at.scopes.includes(OPEN_VERB)); opens.addEventListener('change', () => { openSeen = openSeen || opens.checked; });
@@ -316,7 +321,7 @@ export function showEditDialog(key, data, { refresh } = {}) {
   draw(key.scopes, key.limits); base = drawn();
   /** its Saves (save-over.js savesOver). A field is compared as the hub keeps it: a folder typed with a `/` behind it is the same one, typed twice it is one, and «all paths» is a word */
   const one = (f, v) => (f !== 'cwdRoots' || !Array.isArray(v) ? v : v.includes(ALL_PATHS) ? ALL_PATHS : [...new Set(v.map((p) => normPath(p) || p))]);
-  const whole = (limits, scopes) => Object.fromEntries(Object.entries({ ...limits, brings: limits.brings || 'any', scopes }).map(([f, v]) => [f, one(f, v)]));
+  const whole = (limits, scopes) => Object.fromEntries(Object.entries({ ...limits, brings: limits.brings || 'any', asks: limits.asks || 'any', scopes }).map(([f, v]) => [f, one(f, v)]));
   /** `mine`: the key as this Save leaves it, whole (limits that do not go with it stand as they were read) */
   const see = (read, air, mine, s) => { const now = whole(s.limits, s.scopes), as = (p) => Object.keys(now).every((f) => sameField(p[f], now[f])); return { same: as(mine), as, own: [read, ...air], now }; };
   const saves = savesOver({ read: () => whole(at.limits, at.scopes), picks: () => whole({ ...at.limits, ...(limited(ticked()) ? limitsShown() : {}) }, ticked()), see, left: () => changed.left(), hush: () => { changed.node.hidden = true; }, ok: (r) => !!r && !!r.ok,
@@ -324,13 +329,13 @@ export function showEditDialog(key, data, { refresh } = {}) {
     stands: async () => { const l = await loadAutomation(), now = thereOf(l, key.id); if (now && !now.gone) data = l; return now; }, move: (s) => { at = s; stamp = s.stamp; asRead = s.limits; },   // (`data`: the names of what is new since)
     draw: (s, { own, now }, _mine, since) => {   // what stands, with the person's picks over it, tick by tick; a limit changed here that this Save would not send is one of them
       const has = whole(ed.value(), ticked()), over = {}, beside = {}, words = limitWords((data && data.limitChoices) || {});
-      const saysNow = (f) => nowLine(f === 'cwdRoots' ? folderWords(s.limits[f]) : now[f] === 'any' ? (f === 'brings' ? t('allowed') : t('any')) : now[f].map(words[f]).join(', ') || t('none'));
+      const saysNow = (f) => nowLine(f === 'cwdRoots' ? folderWords(s.limits[f]) : now[f] === 'any' ? (f === 'brings' ? t('allowed') : f === 'asks' ? t('No') : t('any')) : now[f].map(words[f]).join(', ') || t('none'));
       for (const f of Object.keys(has)) {
         const v = laidAgain(own.map((p) => p[f]), has[f], now[f]); over[f] = v === ALL_PATHS ? [ALL_PATHS] : v;
         if (!sameField(v, now[f])) beside[f] = saysNow(f);
       }
       // a limit changed here that the form does not show any more (its verb was taken away elsewhere): the verbs say what stands, so the person sees why. It stands here again when they tick that verb
-      if (!over.scopes.includes(OPEN_VERB) && Object.keys(beside).some((f) => f !== 'scopes' && !(f === 'permissionModes' && over.scopes.includes(RESUME_VERB)))) beside.scopes = beside.scopes || saysNow('scopes');
+      if (!over.scopes.includes(OPEN_VERB) && Object.keys(beside).some((f) => f !== 'scopes' && !(['permissionModes', 'asks'].includes(f) && over.scopes.includes(RESUME_VERB)))) beside.scopes = beside.scopes || saysNow('scopes');
       at = s; stamp = s.stamp; asRead = s.limits; base = shape(s.scopes, s.limits); draw(over.scopes, { ...s.limits, ...over }, beside); if (since) changed.say(since);
     } });
   const f = el('div', 'dialog-footer');

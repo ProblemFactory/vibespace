@@ -177,7 +177,7 @@ function startThrough(road) {
     // (`ok: true`: what they wait for is so already, the conversation runs: that is the end of it, and no refusal)
     if (!p) return { ok: false, code: no.code, why: no.why, ...(L.restsNow(no) ? { rests: true } : {}) };   // (one of them cannot be answered now: it is asked again, no refusal yet)
     if (!road || typeof road.reopen !== 'function') return Promise.resolve({ ok: false, why: 'this server cannot resume conversations yet (still booting) — try again in a moment' });
-    return road.reopen({ sessionKey: e.target, cwd: p.cwd || '', hostId: p.hostId || undefined }, { by: p.actBy || null, judged: p.judged && p.mayFolder === true ? { ...p.judged, mayFolder: true } : p.judged || null, byKey: p.byKey === true, still: p.still || null });   // (`still`: its asker's last word, asked by the reopen itself)   // `judged` {permission}: a KEY's resume starts in the mode its limits judged
+    return road.reopen({ sessionKey: e.target, cwd: p.cwd || '', hostId: p.hostId || undefined }, { by: p.actBy || null, judged: p.judged && (p.mayFolder || p.asksEach) ? { ...p.judged, mayFolder: p.mayFolder === true, asksEach: p.asksEach === true } : p.judged || null, byKey: p.byKey === true, still: p.still || null });   // (`still`: its asker's last word, asked by the reopen itself)   // `judged` {permission}: a KEY's resume starts in the mode its limits judged
   };
 }
 

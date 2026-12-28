@@ -665,12 +665,13 @@ const identityOf = (keyId) => `automation:${keyId}`;
 
 // ── LIMITS (lane automation-open-limits — the q-048 verify's M2: an open key had NO bounds — any cwd incl. `/` and an
 // unnormalized `/tmp/../etc`, any account, any model, bypassPermissions, terminal — the grant was the only fence) ──
-const LIMIT_FIELDS = Object.freeze(['cwdRoots', 'agents', 'accounts', 'permissionModes', 'models', 'modes', 'running', 'brings']);
+const LIMIT_FIELDS = Object.freeze(['cwdRoots', 'agents', 'accounts', 'permissionModes', 'models', 'modes', 'running', 'brings', 'asks']);
 /** One refusal code per field (403 at the door — CODES below). */
 const LIMIT_CODES = Object.freeze({ cwdRoots: 'cwd_outside_roots', agents: 'agent_not_allowed', accounts: 'account_not_allowed', permissionModes: 'permission_not_allowed', models: 'model_not_allowed', modes: 'mode_not_allowed', running: 'running_full', brings: 'folder_programs_not_allowed' });
 /** `brings` (row B-d4c0, 主开发 r18836): ['without'] = a chat of this key in a folder that nobody here knows opens without the programs and settings that folder brings (src/server/folder-door.js). A fresh key has that bound, a key from before it none.
+ *  `asks` (row B-36ef U3, 主开发 r18726): ['each'] = its chats ask also where a file of the folder or of the home allows a whole tool or every command (src/server/asks-said.js rulesFor). Off for every key until the owner ticks it; it refuses nothing, so it has no code.
  *  row B-5418 (U3): the ones a key may have or not. Not there = no such bound, as every key before them; a value nobody can read is the NARROW one (no agent, no place), never none */
-const LIMITS_SPARE = Object.freeze({ agents: 'any', running: null, brings: 'any' });   // field → what takes the bound away (the owner's word; it is not stored)
+const LIMITS_SPARE = Object.freeze({ agents: 'any', running: null, brings: 'any', asks: 'any' });   // field → what takes the bound away (the owner's word; it is not stored)
 const OPEN_MODES = Object.freeze(['chat', 'terminal']);
 const HARNESS_DEFAULT = 'default';     // a permission mode / model the open did not name: the harness's own choice (no flag)
 const SUBSCRIPTION = 'subscription';   // the CLI's own login — the account an open bills when it names none and no default is set
@@ -716,6 +717,7 @@ function limitsOf(raw) {
     ...(raw.agents === undefined || raw.agents === LIMITS_SPARE.agents ? {} : { agents: ids(raw.agents, limitIdOk) }),
     ...(raw.running === undefined || raw.running === LIMITS_SPARE.running ? {} : { running: Number.isInteger(raw.running) && raw.running >= 1 && raw.running <= RUNNING_MAX ? raw.running : 0 }),
     ...(raw.brings === undefined || raw.brings === LIMITS_SPARE.brings ? {} : { brings: ['without'] }),
+    ...(raw.asks === undefined || raw.asks === LIMITS_SPARE.asks ? {} : { asks: ['each'] }),
   };
 }
 /**
@@ -747,7 +749,8 @@ function limitsPlan(raw, scopes = []) {
       || listOf('modes', (x) => OPEN_MODES.includes(x), 'chat or terminal')
       || (v.agents === undefined ? null : listOf('agents', limitIdOk, 'an agent', { any: true }) || (Array.isArray(v.agents) && !v.agents.length ? bad('agents names at least one agent, or any') : null))
       || (v.running === undefined || v.running === LIMITS_SPARE.running || (Number.isInteger(v.running) && v.running >= 1 && v.running <= RUNNING_MAX) ? null : bad(`running is a whole number from 1 to ${RUNNING_MAX}, or null for no such limit`))
-      || (v.brings === undefined || v.brings === LIMITS_SPARE.brings || (Array.isArray(v.brings) && v.brings.length === 1 && v.brings[0] === 'without') ? null : bad('brings is ["without"], or any'));
+      || (v.brings === undefined || v.brings === LIMITS_SPARE.brings || (Array.isArray(v.brings) && v.brings.length === 1 && v.brings[0] === 'without') ? null : bad('brings is ["without"], or any'))
+      || (v.asks === undefined || v.asks === LIMITS_SPARE.asks || (Array.isArray(v.asks) && v.asks.length === 1 && v.asks[0] === 'each') ? null : bad('asks is ["each"], or any'));
   })();
   if (e) return e;
   const lim = limitsOf(v);
@@ -784,6 +787,7 @@ function keyGives(standing, next, { realpath = null } = {}) {
   const passes = (lim, f, say, how) => openLimitsVerdict({ ...ANY_LIMITS, [f]: lim[f] }, { cwd: ALL_PATHS, ...say }, how).ok;
   for (const r of N.cwdRoots) if (!L.cwdRoots.includes(r) && !L.cwdRoots.includes(ALL_PATHS) && !(typeof realpath === 'function' && passes(L, 'cwdRoots', { cwd: r }, { realpath }))) out.push(`cwdRoots ${r}`);
   for (const [f, says] of Object.entries(ASKED_AS)) for (const v of Array.isArray(N[f]) ? N[f] : [ONE_MORE]) if (passes(N, f, { [says]: v }) && !passes(L, f, { [says]: v })) out.push(`${f} ${v === ONE_MORE ? 'any' : v}`);
+  if (L.asks && !N.asks) out.push('asks any');   // (no open is refused for it, so no judge is asked)
   if (L.running !== undefined && !runningVerdict(N, Array(L.running).fill('-'))) out.push('running');   // as many as the standing number run: the standing key starts no more
   return out;
 }
@@ -836,7 +840,7 @@ function limitsWords(limits, tables = null) {
   const said = (v, table) => { const w = limitSetView(v, table); return w.any ? 'any' : w.names.join(', ') || 'none'; };
   // lane key-folder-picker-all: `/` is said as all paths, never a bare slash; a root covers its subfolders and says so
   const folders = L.cwdRoots.includes(ALL_PATHS) ? 'all paths' : L.cwdRoots.length ? `${L.cwdRoots.join(', ')} (with subfolders)` : 'none';
-  return `folders ${folders} · accounts ${said(L.accounts, tb.accounts)} · permission modes ${said(L.permissionModes, tb.permissionModes)} · models ${said(L.models, tb.models)} · modes ${said(L.modes, OPEN_MODES)}${L.agents ? ` · agents ${L.agents.join(', ') || 'none'}` : ''}${L.running === undefined ? '' : ` · at most ${L.running} running at a time`}${L.brings ? ' · in a folder that is not known here, without the programs and settings the folder brings' : ''}`;
+  return `folders ${folders} · accounts ${said(L.accounts, tb.accounts)} · permission modes ${said(L.permissionModes, tb.permissionModes)} · models ${said(L.models, tb.models)} · modes ${said(L.modes, OPEN_MODES)}${L.agents ? ` · agents ${L.agents.join(', ') || 'none'}` : ''}${L.running === undefined ? '' : ` · at most ${L.running} running at a time`}${L.brings ? ' · in a folder that is not known here, without the programs and settings the folder brings' : ''}${L.asks ? ' · asks also where a file allows every command or a whole tool' : ''}`;
 }
 /**
  * THE JUDGMENT OF AN OPEN AGAINST ITS KEY'S LIMITS (on the hub — src/server/automation-engine.js use(): after the grant,

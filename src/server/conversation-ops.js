@@ -293,13 +293,13 @@ function opsOver(getDeps) {
    *  handler's very first refusal carries no reqId); the sink leaves the new session's clients the moment it answers, so
    *  nothing the session prints is ever queued for it. Defined as an arrow (`= async (`) so the spend census counts its
    *  ONE call site (below, under the authorizer), never its definition. */
-  const createHeadless = async (spec, by, birthBy = null, { unattended = false, modeNamed = true, pick = null, mayFolder = false } = {}) => {   // B-4373 unit C (主开发 r7362, unit B's should): the CALLER says nobody pressed — never this helper for every caller
+  const createHeadless = async (spec, by, birthBy = null, { unattended = false, modeNamed = true, pick = null, mayFolder = false, asksEach = false } = {}) => {   // B-4373 unit C (主开发 r7362, unit B's should): the CALLER says nobody pressed — never this helper for every caller
     const reqId = 'auto-' + crypto.randomBytes(6).toString('hex');
     let answer = null, settle = null;
     const answered = new Promise((res) => { settle = res; });
     const sink = {
       readyState: D().WS_OPEN === undefined ? 1 : D().WS_OPEN,
-      _actBy: SPEC.actByOf(by), _headless: true, ...(by && by.kind === 'team' ? { _ofTeam: true } : {}), _byKey: !!(by && SPEC.UNPRESSED.includes(by.kind)), ...(mayFolder ? { _mayFolder: true } : {}),   // 主开发 r16359: a key's run says so for its restarts (ws-create), and so does one a team opened (row B-5418)
+      _actBy: SPEC.actByOf(by), _headless: true, ...(by && by.kind === 'team' ? { _ofTeam: true } : {}), _byKey: !!(by && SPEC.UNPRESSED.includes(by.kind)), ...(mayFolder ? { _mayFolder: true } : {}), ...(asksEach ? { _asksEach: true } : {}),   // 主开发 r16359: a key's run says so for its restarts (ws-create), and so does one a team opened (row B-5418)
       send(frame) {
         if (answer) return;
         let m = null;
@@ -343,7 +343,7 @@ function opsOver(getDeps) {
   }
   /** OPEN A CONVERSATION. A ws caller: its own create, byte-identical. No ws: only an automation (a person opens from a
    *  window), its spec judged, the spend guard asked before anything spawns. */
-  async function openConversation(spec, by, { ws = null, attachedSessions = null, birthBy = null, modeNamed = true, pick = null, mayFolder = false } = {}) {   // `pick` (row B-5418): the sandbox and the approval that a mode of a team's member is picked with (src/team-ceiling.js), never an argument of a verb
+  async function openConversation(spec, by, { ws = null, attachedSessions = null, birthBy = null, modeNamed = true, pick = null, mayFolder = false, asksEach = false } = {}) {   // `pick` (row B-5418): the sandbox and the approval that a mode of a team's member is picked with (src/team-ceiling.js), never an argument of a verb
     if (ws) return D().handleCreate(ws, spec, attachedSessions);
     const b = SPEC.byVerdict(by);
     if (!b.ok) return b;
@@ -360,7 +360,7 @@ function opsOver(getDeps) {
     const g = await require('./spend-guard.js').askAtLandings(askSpend);
     if (!g || !g.ok) return refusal('spend_refused', agentSpendWords(g) || 'the spend guard refused', { bucket: (g && g.why) || 'unknown', retryAfter: (g && g.retryAfter) || 0 });
     let r;
-    try { r = await createHeadless(v.spec, b.by, birthBy, { unattended: true, modeNamed, pick, mayFolder }); }   // B-4373 unit C (r7362): an automation key's open, or a team's — NOBODY PRESSED, named here at its caller
+    try { r = await createHeadless(v.spec, b.by, birthBy, { unattended: true, modeNamed, pick, mayFolder, asksEach }); }   // B-4373 unit C (r7362): an automation key's open, or a team's — NOBODY PRESSED, named here at its caller
     catch (e) { try { spendGuard.release({ hold: g.hold }); } catch { } throw e; }
     const settled = (opened) => { try { if (opened) spendGuard.note({ reason: OPEN_REASON, identity, hold: g.hold }); else spendGuard.release({ hold: g.hold }); } catch { } };
     // B-574d (主开发 r16329): NOT ANSWERED IN TIME IS NOT «NOT OPENED» — the create is still out, and what it opens is a turn: its place in the
@@ -1503,7 +1503,7 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
     return { ok: true, s, id, by: (v && v.by) || null };   // lane end-obeys-verdict: how the key reached it (`opener` = it opened it)
   }
   return {
-    'conversations.open': async (args, { caller, keyId, team = null, says = null, pick = null, opened = null, modeNamed = true, keeps = null, over = null, mayFolder = false }) => {   // `says`, `pick` (row B-5418): what a team's record says of its new member; the sandbox and the approval its mode is picked with
+    'conversations.open': async (args, { caller, keyId, team = null, says = null, pick = null, opened = null, modeNamed = true, keeps = null, over = null, mayFolder = false, asksEach = false }) => {   // `says`, `pick` (row B-5418): what a team's record says of its new member; the sandbox and the approval its mode is picked with
       const spec = { cwd: args.cwd };
       for (const [from, to] of [['backend', 'backend'], ['mode', 'mode'], ['name', 'name'], ['model', 'model'], ['effort', 'effort'], ['permission', 'permissionMode'], ['task', 'taskId'], ['pool', 'accountId']]) if (args[from] != null) spec[to] = args[from];
       // --task: the Task Group is one the CALLER belongs to — conversations.bind's own rule (lane open-task-binds: the open now
@@ -1511,7 +1511,7 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
       if (spec.taskId) { const held = O().tasksUnread ? O().tasksUnread('opening a conversation in a Task Group') : null; if (held) return { ok: false, code: 'TASK_GROUPS_UNREAD', why: held }; }   // THE STORE HELD UNREAD (lane bl-windows): by its name, never «not in that Task Group»
       if (spec.taskId && !livingOf(caller.groups).includes(spec.taskId)) return { ok: false, code: 'not_granted', reach: 'member', callerMistake: true, why: 'the calling conversation is not in that Task Group' };   // B-3190 follow-up r2: its own cause on the For-you card (no grant cures it)
       const birthBy = spec.taskId ? { name: caller.name || caller.sessionKey || caller.conversationId, key: keyId, session: caller.sessionKey || null, ...(team ? { says: says || {} } : {}) } : null;
-      const r = await O().openConversation(spec, byOf(caller, keyId, team), { birthBy, modeNamed, pick: team ? pick : null, mayFolder });
+      const r = await O().openConversation(spec, byOf(caller, keyId, team), { birthBy, modeNamed, pick: team ? pick : null, mayFolder, asksEach });
       if (r && !r.ok && r.later) {   // row B-5418: no answer in time, and its create goes on: its place is its own until that has ended, and what it opened after all has its opener's row
         if (typeof keeps === 'function') keeps();
         r.later.then((late) => { const wid = late && late.type === 'created' && late.sessionId; if (wid && typeof opened === 'function') opened(wid); }).finally(() => { if (typeof over === 'function') over(); }).catch((e) => console.warn(`[automation] an opening that answered late could not be written down: ${(e && e.code) || 'an error'}`));
@@ -1774,7 +1774,7 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
       let mine = null; const asked = async () => { mine = await yet(); return mine; };   // (of several who asked for the same one, each hears its own reason)
       const slot = `${asker.id} ${d.sessionKey}`, before = tells.get(slot) || null;
       const ended = (r) => { if (tells.get(slot) !== asked) return; tells.delete(slot); if (!owed || r.ok !== false) return; const no = mine || r; try { tellAsker(asker, { key: d.sessionKey, code: no.code || null, why: (no.away || RENAMED[no.code] ? renamedWords(no) : no.why) || null }); } catch { /* the journal has the end, with its reason */ } };
-      const q = resumeLine.submit({ target: d.sessionKey, by: ctx.team ? `team:${ctx.team}` : ctx.keyId, payload: { cwd: (facts && facts.cwd) || '', hostId: (facts && facts.hostId) || null, actBy: SPEC.actByOf(ctx.team ? byOf(ctx.caller, null, ctx.team) : { kind: 'automation', key: ctx.keyId }), judged: { permission: mode.mode || null, ...(ctx.team ? { here: true, ...(mode.pick === undefined ? {} : { tools: mode.pick }) } : {}) }, byKey: true, yet: asked, mayFolder: ctx.mayFolder === true, over: (r) => { rested = true; if (typeof ctx.over === 'function') ctx.over(); if (r) ended(r); else mine = null; }, still: (at) => { const n = goneOn(at); if (n && n.away && typeof askAway === 'function') void hearsOf(d.conversationId, at ? at.hostId : null); return n; } } });   // (row B-7c5e: …on the machine this start will be on; the one that may run it is asked meanwhile, for the next time)
+      const q = resumeLine.submit({ target: d.sessionKey, by: ctx.team ? `team:${ctx.team}` : ctx.keyId, payload: { cwd: (facts && facts.cwd) || '', hostId: (facts && facts.hostId) || null, actBy: SPEC.actByOf(ctx.team ? byOf(ctx.caller, null, ctx.team) : { kind: 'automation', key: ctx.keyId }), judged: { permission: mode.mode || null, ...(ctx.team ? { here: true, ...(mode.pick === undefined ? {} : { tools: mode.pick }) } : {}) }, byKey: true, yet: asked, mayFolder: ctx.mayFolder === true, asksEach: ctx.asksEach === true, over: (r) => { rested = true; if (typeof ctx.over === 'function') ctx.over(); if (r) ended(r); else mine = null; }, still: (at) => { const n = goneOn(at); if (n && n.away && typeof askAway === 'function') void hearsOf(d.conversationId, at ? at.hostId : null); return n; } } });   // (row B-7c5e: …on the machine this start will be on; the one that may run it is asked meanwhile, for the next time)
       waits = !!(q.ok && q.position > 0);
       if (!q.ok) return { ok: false, code: q.code, why: `${q.count} of this ${ctx.team ? 'team' : 'key'}'s resumes wait their turn — ask again once one of them has started (conversations status names it live)`, count: q.count, noticeName: label };
       if (typeof ctx.keeps === 'function') ctx.keeps();   // the line says when its start has ended (`over`), also past the bound of this answer

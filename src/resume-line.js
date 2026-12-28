@@ -140,9 +140,10 @@ function rowDesktopOf(layouts, sessionKey) {
  *  `named`: what this start names; `again`: it resumes or forks a conversation, whose fact is `prior`. A start that names a mode is a new beginning, except where it names the
  *  opening's own word (a key's resume does).
  *  `ofTeam: true` = whoever may in a TEAM opened it (row B-5418). Said at its opening, it stands on every later start; a fork is another conversation, and none of the team's */
-function openedAs({ named = null, again = false, prior = null, ofTeam = false, fork = false, folder = undefined, apart = undefined } = {}) {
+function openedAs({ named = null, again = false, prior = null, ofTeam = false, fork = false, folder = undefined, apart = undefined, asks = undefined } = {}) {
   const f = { ...openedFact({ named, again, prior }), ...(ofTeam || (again && !fork && prior && prior.ofTeam === true) ? { ofTeam: true } : {}) }, its = folder !== undefined ? folder : again && !fork && prior && prior.folder ? prior.folder : null, away = apart !== undefined ? apart : again && !fork && prior ? prior.apart : null;
-  return { ...f, ...(its ? { folder: its } : {}), ...(typeof away === 'string' ? { apart: away } : {}) };   // `folder`: 'without' what its folder brings, or 'with' it on the person's word (src/server/folder-door.js); undefined: nobody judged that at this start, and the run before says it. `apart`: this run is without them, on whoever's word, and which of the folder's own instructions is not read either ('' none)
+  const each = asks !== undefined ? asks === true : again && !fork && !!prior && prior.asks === true;
+  return { ...f, ...(its ? { folder: its } : {}), ...(typeof away === 'string' ? { apart: away } : {}), ...(each ? { asks: true } : {}) };   // `folder`: 'without' what its folder brings, or 'with' it on the person's word (src/server/folder-door.js); undefined: nobody judged that at this start, and the run before says it. `apart`: this run is without them, on whoever's word, and which of the folder's own instructions is not read either ('' none). `asks`: it asks at each step, also where a file allows it (src/server/asks-said.js rulesFor), judged and kept as `folder` is
 }
 /** does a conversation run without what its folder brings → the instructions that are not read either ('' none) · null: it does not */
 const apartOf = (fact) => (!fact ? null : typeof fact.apart === 'string' ? fact.apart : fact.folder === 'without' ? '' : null);

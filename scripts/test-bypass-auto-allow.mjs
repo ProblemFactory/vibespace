@@ -59,6 +59,27 @@ function rig({ mode = 'bypassPermissions', setting, pty = true } = {}) {
   return { mm, ops, writes, logs, session, opts, ask, card, lines };
 }
 
+console.log('§0 a key that asks where files allow it: VibeSpace\'s own commands go on, one plain call at a time, where nothing but the start\'s own rule asks (row B-36ef U3)');
+{
+  const LINES = { yes: ['vibespace-task progress "done"', 'vibespace-page list', 'vibespace-msg send g-1 "hello"', 'vibespace-msg send g-1 \'two\nlines; "quoted" > and #\'', 'vibespace-ask "it costs \\$5" --detail "a \\"b\\" \\\\"', 'vibespace-task progress 完成 --detail x=1'],
+    no: ['ls', 'vibespace-page publish x', 'vibespace-job run "rm -rf /"', 'vibespace-task progress x && rm -rf y', 'vibespace-task progress "$(rm -rf y)"', 'vibespace-task progress x\nrm y', 'env vibespace-task show', 'vibespace-task\u202e show', '',
+      // a second command behind what looks like one, by a comment, a quote, a line's end; a file that is written; a held verb in quotes
+      'vibespace-task x #\\\nrm -rf ~', "vibespace-task x #'\nrm -rf ~ #'", "vibespace-task $'\\'' ; rm -rf ~ #'", 'vibespace-task x "$\\\n(rm -rf ~)"', 'vibespace-task "a\\\nb"', 'vibespace-task "`rm y`"', 'vibespace-docs x > ~/.bashrc', 'vibespace-docs x 2>&1', 'vibespace-task *', 'vibespace-task x &', 'vibespace-task {a,b}', "vibespace-task 'open", './vibespace-task x', '\u00a0vibespace-task x', "vibespace-page 'pub''lish' x", 'vibespace-page "publish" x', `vibespace-task ${'x'.repeat(40 * 1024)}`] };
+  // THE MEASURED ASK (2.1.358, a start that holds the rule `Bash` to ask; 主开发 r18943), and each other one it wrote where somebody else asks as well
+  const ruled = (rid, tuid, command, over = {}) => ({ type: 'control_request', request_id: rid, request: { subtype: 'can_use_tool', tool_name: 'Bash', display_name: 'Bash', input: { command, description: 'made words' }, description: 'made words', decision_reason_type: 'rule', decision_reason_rule_source: 'flagSettings', server_policy_ask_only: false, tool_use_id: tuid, ...over } }), START = { matched_ask_rule: { source: 'flagSettings', tool_name: 'Bash' } };
+  const one = (command, { asks = true, over = {}, extra = {}, said = null, door = D } = {}) => { const r = rig({ mode: 'default', ...extra }); r.session._openedMode = { named: '', is: null, ...(asks ? { asks: true } : {}) }; r.session._modeSaid = said; r.mm.processLive(callOf('T1', 'Bash', { command })); return r.ask(ruled('R1', 'T1', command, over), door) && !r.lines().length && !r.session._autoAllowed; };
+  const own = (o) => JSON.stringify([LINES.yes.map((l) => one(l, o)), LINES.no.map((l) => one(l, o))]), ALL = JSON.stringify([LINES.yes.map(() => true), LINES.no.map(() => false)]), NONE = JSON.stringify([LINES.yes.map(() => false), LINES.no.map(() => false)]);
+  ok('one plain call of VibeSpace\'s own goes on, with no line for it and no count; another\'s, one the table holds back, and every line in which a shell finds more than that one call: the person is asked', own() === ALL, LINES.no.filter((l) => one(l)).concat(LINES.yes.filter((l) => !one(l))));
+  ok('the switch of the bypass mode says nothing about it, and a conversation of no such key asks as ever', own({ extra: { setting: false } }) === ALL && own({ asks: false }) === NONE, [own({ extra: { setting: false } }), own({ asks: false })]);
+  ok('RED (any line that begins so): a command behind one of ours goes on unasked', own({ door: patchedDoor('&& oneOwnCall(i.command)', "&& String(i.command).startsWith('vibespace-')") }) !== ALL);
+  const L0 = LINES.yes[0], ELSE = { 'the home asks as well': { over: { decision_reason_rule_source: 'userSettings', ...START } }, 'the folder asks as well': { over: { decision_reason_rule_source: 'projectSettings', ...START } }, 'the folder alone asks': { over: { decision_reason_rule_source: 'projectSettings' } }, 'the start asks twice': { over: START },
+    'a hook asks': { over: { hook_asked: true, hook_ask_reason: 'made' } }, 'a path': { over: { decision_reason_type: undefined, decision_reason_rule_source: undefined, blocked_path: '/x', ...START } }, 'its own safety check': { over: { decision_reason_type: 'safetyCheck', decision_reason: 'x' } }, 'an older program, which names no source': { over: { decision_reason_rule_source: undefined } }, 'a word nobody here knows': { over: { new_word: 1 } },
+    'an administrator\'s wish': { over: { server_policy_ask_only: true } }, 'a start that was not handed our rules': { said: { oursAsked: true } }, 'outside of the sandbox': { over: { input: { command: L0, dangerouslyDisableSandbox: true } } } }, goes = (o = {}) => Object.keys(ELSE).filter((k) => one(L0, { ...ELSE[k], ...o }));
+  ok(`it goes on only where nothing but that rule asks: ${Object.keys(ELSE).join(' · ')}: a card each`, goes().length === 0 && one(L0), goes());
+  ok('RED (whatever else the record holds): the person\'s own rule about that command is answered by the hub', goes({ door: patchedDoor('Object.keys(r).every((k) => OWN_ASK.has(k))', 'true') }).includes('the start asks twice'));
+  const r = rig({ mode: 'default' }); r.session._openedMode = { asks: true }; r.mm.processLive(callOf('T9', 'Edit', { file_path: '/x' })); ok('a tool that is no command is the person\'s to answer', r.ask(askOf('R9', 'T9', { file_path: '/x' }, { tool_name: 'Edit' })) === false && gateOf(r.card('T9').permission));
+}
+
 console.log('§1 an ask under bypass + switch on ⇒ allowed at once with the exact input, no card, no For-you, the quiet line, the audit row');
 {
   const r = rig();

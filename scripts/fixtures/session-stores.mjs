@@ -17,6 +17,7 @@ export const STORES = [
   ['src/claude-lock-capture.js', 'ARMED', 'window', 'the first-id capture is armed once a session'],
   ['src/codex-session-store.js', 'WITNESS_ARMED PROGRAMS_OPENED', 'window', "a Codex window's witness of its own program"],
   ['src/codex-session-store.js', 'BELLS waits', 'window', "…until it has its first conversation: what wakes that witness, and who waits for a change in a folder of locks (row B-9a0f)"],
+  ['src/server/asks-said.js', 'asking', 'run', "which rules its key's start asks for by itself, for the answer of that very start"],
   ['src/server/after-turn-read.js', 'turnOf', 'turn', 'the account the running turn started on'],
   ['src/server/auto-resume.js', 'armed fires wfOf wfNotReadSaid deferredAt flying _refuseNotified _armNotifyTimers goneHeld ledgerWaits', 'released', 'the armed continue, and what it waits for at the spend guard: left standing it types the words owed to the one that was left into the next one, billed'],
   ['src/server/auto-resume.js', 'offAt', 'window', "when a person last switched auto-continue off there: the switch is the window's, and the instant is read only against a wait that began before it"],

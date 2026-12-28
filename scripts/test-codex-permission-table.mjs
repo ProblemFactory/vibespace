@@ -80,10 +80,10 @@ process.stdin.on('data', (d) => { buf += d; let i;
 let runs = 0;
 /** one wrapper, one thread, one message → what thread/start and turn/start carried: «approval sandbox · approval policy network»; `chat`: with it, the notices of a missing table
  *  it wrote into the conversation, read once its first word on the queue stands there (the boot writes that after the notice's place) */
-async function wrapperSays({ mode = '', tools = true, pick = '', live = null, wrapper = path.join(REPO, WRAPPER), chat = false, folder = null, resume = '', fork = '' } = {}) {
+async function wrapperSays({ mode = '', tools = true, pick = '', live = null, wrapper = path.join(REPO, WRAPPER), chat = false, folder = null, resume = '', fork = '', reviewer = '' } = {}) {
   const dir = path.join(TMP, `r${++runs}`), rpc = path.join(dir, 'rpc.log'); fs.mkdirSync(dir, { recursive: true });
   const w = spawn(process.execPath, [wrapper, path.join(dir, 'w.buf'), path.join(dir, 'w.json'), process.execPath, '-e', STUB], { stdio: ['pipe', 'pipe', 'ignore'],
-    env: { ...process.env, CODEX_WEBUI_CWD: dir, CODEX_WEBUI_RESUME_ID: resume, CODEX_WEBUI_FORK: fork, CODEX_WEBUI_FOLDER: folder || '', CODEX_WEBUI_PERMISSION_MODE: mode, CODEX_WEBUI_TOOLS_PICK: pick, VIBESPACE_API: tools ? 'http://hub.invalid' : '', VIBESPACE_SESSION_TOKEN: '', VIBESPACE_SKIP_AGENT_HOOKS: '1', CX_RPC: rpc } });
+    env: { ...process.env, CODEX_WEBUI_CWD: dir, CODEX_WEBUI_RESUME_ID: resume, CODEX_WEBUI_FORK: fork, CODEX_WEBUI_FOLDER: folder || '', CODEX_WEBUI_REVIEWER: reviewer, CODEX_WEBUI_PERMISSION_MODE: mode, CODEX_WEBUI_TOOLS_PICK: pick, VIBESPACE_API: tools ? 'http://hub.invalid' : '', VIBESPACE_SESSION_TOKEN: '', VIBESPACE_SKIP_AGENT_HOOKS: '1', CX_RPC: rpc } });
   let out = ''; w.stdout.setEncoding('utf8'); w.stdout.on('data', (d) => { out += d; });
   const events = () => out.split('\n').slice(0, -1).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((r) => r && r.type === 'event_msg').map((r) => r.payload);
   LIVE.add(w); const ended = new Promise((r) => w.on('exit', () => { LIVE.delete(w); r(); })), of = (method) => { try { return fs.readFileSync(rpc, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).find((x) => x.method === method) || null; } catch { return null; } };
@@ -93,7 +93,7 @@ async function wrapperSays({ mode = '', tools = true, pick = '', live = null, wr
     if (live !== null) w.stdin.write(JSON.stringify({ type: 'set-permission-mode', mode: live }) + '\n');
     w.stdin.write(JSON.stringify({ type: 'chat-input', text: 'hello', msgId: 'm-1' }) + '\n');
     const turn = await until(() => of('turn/start')); if (!turn) return 'no turn/start';
-    const p = turn.params.sandboxPolicy || {}, first = live === null ? of('thread/settings/update') : null, then = first ? ` then ${first.params.approvalPolicy} ${(first.params.sandboxPolicy || {}).type}` : '', says = `${start.params.approvalPolicy} ${start.params.sandbox}${then} · ${turn.params.approvalPolicy} ${p.type} ${'networkAccess' in p ? p.networkAccess : '-'}`; if (folder !== null) return `${start.method} ${JSON.stringify((start.params.config || {}).projects || null)} ${says}`; if (!chat) return says;
+    const p = turn.params.sandboxPolicy || {}, first = live === null ? of('thread/settings/update') : null, then = first ? ` then ${first.params.approvalPolicy} ${(first.params.sandboxPolicy || {}).type}` : '', says = `${start.params.approvalPolicy} ${start.params.sandbox}${then} · ${turn.params.approvalPolicy} ${p.type} ${'networkAccess' in p ? p.networkAccess : '-'}`; if (folder !== null) return `${start.method} ${JSON.stringify((start.params.config || {}).projects || null)} ${says}${start.params.approvalsReviewer ? ` asks ${start.params.approvalsReviewer}` : ''}`; if (!chat) return says;
     return (await until(() => events().some((e) => e.type === 'queue_changed'))) ? { says, chat: events().filter((e) => e.type === 'mode_table_missing') } : 'no word on the queue';
   } finally { w.kill('SIGKILL'); await ended; }
 }
@@ -111,6 +111,10 @@ const said = (approval, sandbox, type, network) => { const p = policy(type, netw
   const F = (is) => P({ is, dirs: ['/a', '/b c'] }), its = (is) => P({ '/a': { trust_level: is }, '/b c': { trust_level: is } }), W = 'on-request workspace-write · on-request workspaceWrite true';
   const words = await each([{ folder: F('trusted') }, { folder: F('untrusted') }, { folder: F('trusted'), resume: 'th-old' }, { folder: F('trusted'), resume: 'th-old', fork: '1' }]), none = await each([{ folder: '' }, { folder: '{"is":"yes","dirs":["/a"]}' }, { folder: 'not json' }, { folder: F('trusted'), wrapper: MK.write(WRAPPER, anchored(text(WRAPPER), "  if (folderTrust) params.config = { ...params.config, ...folderTrust };\n", '', 'the word is not sent'), 'word-not-sent') }]);
   ok(same(words, [`thread/start ${its('trusted')} ${W}`, `thread/start ${its('untrusted')} ${W}`, `thread/resume ${its('trusted')} ${W}`, `thread/fork ${its('trusted')} ${W}`]), 'a yes, or a no, about the folder goes with a start, a resume and a fork', words);
+  const asked = await each([{ folder: '', reviewer: 'user' }, { folder: F('trusted'), reviewer: 'user', resume: 'th-old' }, { folder: F('trusted'), reviewer: 'user', resume: 'th-old', fork: '1' }, { folder: '', reviewer: 'guardian' }]);
+  ok(same(asked.map((x) => / asks (.*)$/.exec(x)?.[1] || null), ['user', 'user', 'user', null]), 'who is asked goes with each of them too, where the start says that it is the person (row B-36ef U4)', asked);
+  const kx = (o) => new (require('../src/adapters/codex.js').CodexAdapter)({ codexCmd: 'codex', ptyWrapper: '/w/pty', chatWrapper: '/w/codex' }).buildSessionArgs({ cwd: '/tmp', mode: 'chat', settings: {}, ...o }).env.CODEX_WEBUI_REVIEWER;
+  ok(same([kx({ byKey: true, permissionMode: 'default' }), kx({ byKey: true, permissionMode: 'safe-yolo' }), kx({ byKey: true, permissionMode: 'yolo' }), kx({ byKey: true, permissionMode: 'read-only' }), kx({ permissionMode: 'default' })], ['user', 'user', '', '', '']), 'an automation key\'s start says so in a mode that asks; a person\'s own goes by the person\'s own settings');
   const plain = `thread/start null ${said('on-request', 'workspace-write', 'workspaceWrite', true)}`; ok(same(none, [plain, plain, plain, `thread/start null ${W}`]), 'with none, or one that is no word, the start is one that writes nothing; RED (the word stays with the wrapper): a start that may write goes without it, and Codex trusts the folder for good', none);
 }
 

@@ -313,6 +313,8 @@ class ClaudeCodeAdapter extends BackendAdapter {
         if (goes) args.push('--permission-mode', its); if (Object.keys(switches).length || (free && !goes && W.fileMode === null)) standDown('folderSwitch', 'the folder\'s narrower mode, or its switch against a wider one,');
       } else if (deny.length + ask.length + Object.keys(more).length) mergeSettings({ permissions: { ...more, ...(deny.length ? { deny } : {}), ...(ask.length ? { ask } : {}) } });   // (the one merge rule keeps a person's own rules beside them)
     }
+    // A KEY THAT ASKS AT EACH STEP (`askRules`: src/server/asks-said.js rulesFor): the very rules that a file allows, named to ask. The program asks before it allows, so these hold back what the files let through, and nothing else
+    if (options.askRules && options.askRules.length) { if (fileGoverns) notes.push('the rules a key asks for stand down: the session\'s own --settings file governs'); else mergeSettings({ permissions: { ask: options.askRules } }); }
     if (effort === 'ultracode') {
       if (userSettingsMergeable) mergeSettings({ ultracode: true });
       else notes.push(`ultracode stands down: the session's own --settings ${JSON.stringify(String(xa[xa.indexOf('--settings') + 1] || ''))} is not inline JSON, so its file governs — effort runs as xhigh without the ultracode mode (add "ultracode": true to that file to have it)`);

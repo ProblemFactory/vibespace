@@ -1748,6 +1748,9 @@ const folderTrust = (() => {
   const dirs = v && ['trusted', 'untrusted'].includes(v.is) && Array.isArray(v.dirs) ? v.dirs.filter((d) => typeof d === 'string' && d) : []; return dirs.length ? { projects: Object.fromEntries(dirs.map((d) => [d, { trust_level: v.is }])) } : null;
 })();
 
+/** …and who answers what this chat asks: 'user', the person, where an automation key opened it (src/adapters/codex.js) · null: whoever the config.toml names */
+const reviewer = process.env.CODEX_WEBUI_REVIEWER === 'user' ? 'user' : null;
+
 async function startThread() {
   const picked = intoARun ? NOT_READ : currentPermission;   // one picked before the resume went is for what is typed behind it: named here it would reach the message before it, which names none
   const perm = resumeId || intoARun || picked.sandbox === 'read-only' || folderTrust ? picked : permissionRow(picked.approvalPolicy, 'read-only');   // a new thread that carries no word about its folder: tellFirst
@@ -1763,6 +1766,7 @@ async function startThread() {
   if (model) params.model = model;
   if (sessionName && !intoARun) params.config = { 'thread.name': sessionName };
   if (folderTrust) params.config = { ...params.config, ...folderTrust };
+  if (reviewer) params.approvalsReviewer = reviewer;
   const method = resumeId ? (isFork ? 'thread/fork' : 'thread/resume') : 'thread/start';
   if (resumeId) params.threadId = resumeId;
   let resp;
@@ -3888,6 +3892,7 @@ async function jumpRestartGo(r) {
   { const pinned = meta.modelPinned === false ? null : (meta.model || model); if (pinned) params.model = pinned; }   // r14198 F6: a model only where one is pinned now (the person's «no model» passes none)
   if (asksExcludeTurns()) params.excludeTurns = true;
   if (folderTrust) params.config = folderTrust;
+  if (reviewer) params.approvalsReviewer = reviewer;
   restartWatch = true; restartTurnCount = 0; restartTurnIds.length = 0; restartCid = r.entry ? r.entry.cid : '';   // B-60a0 U5: the new process's turns, from its resume on
   const resp = await request('thread/resume', params, JUMP_RESTART_BOUND_MS, (e, has) => { if (!e) threadTaken(params, has); });
   updateMetaFromThread(resp || {});
