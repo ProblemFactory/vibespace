@@ -81,7 +81,7 @@ let ended = false;
 function cleanup() {
   if (ended) return; ended = true;
   for (const c of spawned) if (c) endOwn(c, 'a child of this suite');
-  endLogged('launches.log', 'connects.log');
+  endLogged('births.log');
   try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { /* next run */ }
 }
 process.on('exit', cleanup);
@@ -115,11 +115,13 @@ const view = process.env.AGENT_BROWSER_IDLE_TIMEOUT_MS || '';
 const failDirs = (() => { try { return fs.readFileSync(path.join(st, 'fail-dirs'), 'utf8').split('\\n').filter(Boolean); } catch { return []; } })();
 const daemon = (by) => {
   let s = read(); if (s && alive(s.pid)) return s;
-  if (cdp) { const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); s = { pid: c.pid, start: startOf(c.pid), cdp, view }; writeState(s); log('connects.log', { ns, sess, cdp, by, pid: c.pid, start: s.start }); return s; }
+  // EVERY BIRTH IS WRITTEN DOWN BEFORE ANYTHING ELSE (主开发 r18731): over a folder it may not write (two controls: a keeper that launches there) this program dies at its lock, behind the birth and before the launch's own line
+  const born = (x) => log('births.log', { ns, sess, by, pid: x.pid, start: x.start });
+  if (cdp) { const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); s = { pid: c.pid, start: startOf(c.pid), cdp, view }; born(s); writeState(s); log('connects.log', { ns, sess, cdp, by, pid: c.pid, start: s.start }); return s; }
   if (prof && failDirs.includes(prof)) { log('failed.log', { ns, sess, by, prof }); return { refused: 'Chrome exited early (exit code: 1) — fake: this profile cannot start' }; }
   const lock = prof ? path.join(prof, 'SingletonLock.fake') : null;
   if (lock) { let h = null; try { h = Number(fs.readFileSync(lock, 'utf8')); } catch { } if (h && alive(h)) { log('refused.log', { ns, sess, by, prof }); return { refused: 'Chrome exited early (exit code: 21) ... Failed to create ' + prof + '/SingletonLock: File exists (17)' }; } }
-  const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); s = { pid: c.pid, start: startOf(c.pid), profile: prof, view }; writeState(s);
+  const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); s = { pid: c.pid, start: startOf(c.pid), profile: prof, view }; born(s); writeState(s);
   if (lock) fs.writeFileSync(lock, String(c.pid));
   log('launches.log', { ns, sess, by, profile: prof, pid: c.pid, start: s.start });
   return s;
@@ -2844,7 +2846,9 @@ for (const x of copiesCensus(M.files, M.dir, REPO, { minCopies: 44 })) ok(verdic
 try { for (const p of k.list().profiles) await k.stop(p.id).catch(() => { }); } catch { /* none */ }
 k.shutdown();
 srv.close();
-{ const rest = await endRest([...[...spawned].map((c) => [c, 'a child of this suite']), ...loggedIn('launches.log', 'connects.log').map((id) => [id, 'a browser of the stand-in'])]);   // B-a2fc (r16009): what still runs is said by name, ended and read again
+{ const births = loggedIn('births.log'), told = new Set(loggedIn('launches.log', 'connects.log').map((x) => `${x.pid}:${x.starttime}`)), untold = births.filter((x) => !told.has(`${x.pid}:${x.starttime}`)).length, asRoot = !!(process.getuid && process.getuid() === 0);
+  ok(births.length > 0 && births.length === told.size + untold && (asRoot || untold >= 2), `every process of the stand-in is held from its birth on: ${births.length} born, ${untold} of them never told as a launch or a connection (it died at its lock in a folder it may not write: the two controls over a read-only folder), which stood behind this suite until now`, { births: births.length, told: told.size, untold }); }
+{ const rest = await endRest([...[...spawned].map((c) => [c, 'a child of this suite']), ...loggedIn('births.log').map((id) => [id, 'a browser of the stand-in'])]);   // B-a2fc (r16009): what still runs is said by name, ended and read again
   ok(rest.ok, `the end: nothing this suite started runs on (${rest.held} held by number and start)`, rest); }
 cleanup();   // before the count: an end that was not sent is counted
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
