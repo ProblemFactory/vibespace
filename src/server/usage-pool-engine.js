@@ -2936,14 +2936,19 @@ function rejectionStampFor(session, at = Date.now(), w = null) {
     const t0 = Number(session._turnStartedAt) || Number(session._lastRequestOutAt) || 0;
     if (!(t0 > 0) || t0 > at) return null;
     let rows; try { rows = slotTransitions.all(); } catch (e) { if (!isLedgerHeld(e)) console.warn('[wall] the refusal\'s stamp: the slot ledger could not be read:', e.message); return null; }   // HELD: no stamp of its own — the wall's held road (wallRecordTarget) books the refusal on no account
+    let placed = false;
     for (let i = rows.length - 1; i >= 0; i--) {
       const r = rows[i];
       if (r.at > at) continue;
       if (r.at <= t0) break;
       if (r.poolId && r.poolId !== poolId) continue;
+      const its = own ? r.sessionId === sid : !r.sessionId;
+      if (its && r.unplaced) return { unknown: `the conversation was left without an account (${OF.when(r.at)}) while its turn's requests were out — the hub cannot tell which sign-in the refused request used` };
+      if (its && !r.from) placed = true;
       if (!r.from || r.from === r.to) continue;
-      if (own ? r.sessionId === sid : !r.sessionId) return { unknown: `the conversation's link moved (${journalWordOf(r.from)} → ${journalWordOf(r.to)} ${seenOnly(r) ? 'by another hand, seen at' : 'at'} ${OF.when(r.at)}) while its turn's requests were out — the hub cannot tell which sign-in the refused request used` };
+      if (its) return { unknown: `the conversation's link moved (${journalWordOf(r.from)} → ${journalWordOf(r.to)} ${seenOnly(r) ? 'by another hand, seen at' : 'at'} ${OF.when(r.at)}) while its turn's requests were out — the hub cannot tell which sign-in the refused request used` };
     }
+    if (placed && stoodOnNobody(poolId, own ? sid : null, t0)) return { unknown: 'the conversation stood on no account as its turn began — the hub cannot tell which sign-in the refused request used' };
   } catch { }
   return null;
 }
@@ -3109,6 +3114,9 @@ function putBackWallWindows(key, wb) {
  *  lifetimes would re-create the two-answers-one-question shape this change
  *  exists to remove, and a time box would be a cliff (2.369.63's lesson). If
  *  this ever needs a belt, it belongs on noteTurnEnd — one bound, both pins. */
+/** DID IT STAND ON NO ACCOUNT AT THAT MOMENT, by the slot record's own word (`unplaced`; 主开发 r18765 / r18768)? A row that names no account it came from is not that word: a process that holds its sign-in is
+ *  noted without one, a device's word may name an account nobody knows here, a default is set for the first time. Asked where the first thing behind the request is such a row */
+const stoodOnNobody = (poolId, sid, at) => { const was = slotTransitions.slotAt(sid || null, at, { poolId }); return !!(was && was.unplaced); };
 /** THE ACCOUNT A READING'S REQUEST WENT OUT ON (lane readings-attribution-2 P1, 主开发 2026-11-15 law 1: «a reading lands only on
  *  the account that the request which produced it was billed to»). MEASURED (P0, scripts/fixtures/claude-cred-read-midturn-
  *  2.1.322.json): a running claude 2.1.322 / 2.1.321 spends a re-pointed credential on its NEXT REQUEST — inside a turn too;
@@ -3117,6 +3125,8 @@ function putBackWallWindows(key, wb) {
  *  conversation's FIRST re-point after it (its own rows, the same rule lastRepointRow reads), else the link now. This is the
  *  live answer the turn's own requests give — never the walked usage ledger, which lags. Null when no request of this hub's
  *  life is known (a restore before its first request, a producer with no request road): the caller keeps its own ladder.
+ *  A CONVERSATION LEFT WITHOUT A PLACE while its request was out (主开发 r18765): that row names the account it stood on until then, and the request is that one's. NOBODY'S (`nobody`, and `held`: filed nowhere, as
+ *  where that record cannot be read) where that account is no more, or where the conversation stood on none as the request left. Never the account it is placed on now: that one has answered nothing yet.
  *  `login: false`: the account's NAME alone (wallSlotFor) — an answer of the model asks who, at every record, and never whether
  *  that sign-in is still good (noteTurnAsk, liveCostKeyFor) */
 function requestSlotFor(session, at = Date.now(), { requestOutAt = null, login = true } = {}) {
@@ -3134,21 +3144,26 @@ function requestSlotFor(session, at = Date.now(), { requestOutAt = null, login =
     const hasOwnLink = sessionHasOwnLink(poolId, sid);
     let rows;
     try { rows = slotTransitions.all(); } catch (e) { if (isLedgerHeld(e)) return { key: null, held: true, reqAt: t }; throw e; }   // HELD: the request's account cannot be read — filed nowhere (readingSlotFor)
-    let first = null; // rows ascend: walking back from the newest, the last row seen after the request is the FIRST move after it
+    let first = null, placed = false; // rows ascend: walking back from the newest, the last row seen after the request is the FIRST move after it
     for (let i = rows.length - 1; i >= 0; i--) {
       const r = rows[i];
       if (r.at > at) continue;
       if (r.at <= t) break;
       if (poolId && r.poolId && r.poolId !== poolId) continue;
+      const its = hasOwnLink ? !!sid && r.sessionId === sid : !r.sessionId;
+      if (its && r.unplaced) { first = r; placed = false; continue; }
+      if (its && !r.from) placed = true;
       if (!r.from || r.from === r.to) continue;   // a row that moved nothing (a re-link to the same member) is no move: walk on to the first that did
       if (seenOnly(r)) continue;   // …nor is the moment a link was seen moved by another hand: the request may have gone out on the member it was moved to
-      if (hasOwnLink ? (sid && r.sessionId === sid) : !r.sessionId) first = r;
+      if (its) { first = r; placed = false; }
     }
-    const w = first ? null : wallSlotFor(session, { login }), stood = w && w.key ? stoodOn(poolId, sid, hasOwnLink) : null;
+    const nobody = placed ? stoodOnNobody(poolId, hasOwnLink ? sid : null, t) : !!(first && first.unplaced) && !accounts.get(first.from);
+    const w = first || nobody ? null : wallSlotFor(session, { login }), stood = w && w.key ? stoodOn(poolId, sid, hasOwnLink) : undefined;
+    if (nobody || stood === null) return { key: null, held: true, nobody: true, reqAt: t };
     const from = first ? first.from : stood && stood !== w.key ? stood : null;   // B-f8f8: a move renamed and not told yet is the first move after it as well; behind the landing its row says the same
     if (from) {
       let ok = null; if (login) { try { ok = !!validateBillingSlot(poolId, from).ok; } catch { ok = false; } }
-      return { key: from, slotOk: ok, reqAt: t, ...(first ? { movedAt: first.at, movedTo: first.to } : {}) };   // movedTo: 主开发 r8626 (the row's «where it went»)
+      return { key: from, slotOk: ok, reqAt: t, ...(first ? { movedAt: first.at, movedTo: first.unplaced ? null : first.to } : {}) };   // movedTo: 主开发 r8626 (the row's «where it went»)
     }
     return { key: w.key, slotOk: w.slotOk === null ? null : !!w.slotOk, reqAt: t };
   } catch { return null; }
@@ -3166,7 +3181,7 @@ function saidUnknownHolderReading(session, what, why = null) {
   if (unknownHolderDropped.size > 2000 && !unknownHolderDropped.has(sid)) unknownHolderDropped.clear();
   unknownHolderDropped.set(sid, n);
   if (!/^10*$/.test(String(n))) return;
-  console.log(why === 'ledger-held' ? `[pool] a ${what} reading is filed nowhere (${n} so far) — the slot ledger (slot-transitions.jsonl) could not be read — no move is read from it until it reads again` : `[pool] ${sid}: a ${what} reading is filed nowhere (${n} so far) — this process's held member cannot be named (no spawn stamp, no ledger row before its start), so it is never filed under the pool's current member`);
+  console.log(why === 'ledger-held' ? `[pool] a ${what} reading is filed nowhere (${n} so far) — the slot ledger (slot-transitions.jsonl) could not be read — no move is read from it until it reads again` : why === 'unplaced' ? `[pool] ${sid}: the reading of a ${what} is filed nowhere (${n} so far) — the conversation stood on no account while it was out` : `[pool] ${sid}: a ${what} reading is filed nowhere (${n} so far) — this process's held member cannot be named (no spawn stamp, no ledger row before its start), so it is never filed under the pool's current member`);
 }
 // B-f276 slot-ledger-gap (主开发 r4989 / r4993): a reading whose slot the HELD ledger would decide is filed NOWHERE — never put on an
 // account by a guess, and never later (the lift attributes nothing back). Said with its COUNT at the 1st, 10th, 100th … reading,
@@ -3182,6 +3197,7 @@ function readingSlotFor(session, at = Date.now(), opts = {}) {
   // request is known (the shape the owner's instance showed: a pin re-made by a reading that trailed the turn's result outlived the turn,
   // the deferred move fired at its stop, and the next turn's readings — the new member's — were filed on the old one)
   const req = requestSlotFor(session, at);
+  if (req && req.nobody) { saidUnknownHolderReading(session, 'request', 'unplaced'); return { key: null, slotOk: false, slotReason: 'unplaced', at, held: true }; }   // …nor on the account it is placed on now
   if (req && req.held) return ledgerHeldSlot(session, at);   // B-f276: the slot ledger held — filed nowhere, never the pin nor the link now
   if (req && req.key) return { key: req.key, slotOk: !!req.slotOk, slotReason: 'request-stamped', at, reqAt: req.reqAt, ...(req.movedAt ? { movedAt: req.movedAt, movedTo: req.movedTo || null } : {}) };
   try {
@@ -8247,7 +8263,7 @@ function liveCostKeyFor(session, opts = {}) {
   if (accountsHeld()) return liveCostDropped('the accounts list unread');
   const handed = !!opts && Object.prototype.hasOwnProperty.call(opts, 'requestOutAt');
   const req = handed && !(Number(opts.requestOutAt) > 0) ? null : requestSlotFor(session, Date.now(), { requestOutAt: handed ? opts.requestOutAt : null, login: false });
-  if (req && req.held) return liveCostDropped('the slot record held');
+  if (req && req.held) return liveCostDropped(req.nobody ? 'placed anew while its request was out' : 'the slot record held');
   if (req && req.movedAt && req.key) return req.key;
   const one = servedMemberOf(session);
   return one != null ? one : liveCostDropped('no member the record can name');

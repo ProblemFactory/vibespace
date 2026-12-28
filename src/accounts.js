@@ -3069,6 +3069,8 @@ class AccountManager {
     if (placed) { if (!RR.onPicture() && !this.linkMoving(poolId, sessKey) && this._clearUnplaced(poolId, sessKey)) this._save(); return null; }   // B-54e3 c3a: a look on what the hub knows takes no mark down — the next ask outside one does; nor does one between a move's rename and its landing (B-f8f8, 主开发 r18701): it is all that says that this conversation stood on nobody until then
     return row;
   }
+  /** …its own mark alone, from memory: does it stand on nobody (until a move that places it has landed: unplacedOf) */
+  _leftWithoutPlace(poolId, sessKey) { const u = this.get(poolId)?.unplaced; return !!(u && u.links && u.links[String(sessKey)]); }
   /** THE SAME MARK FROM MEMORY, for a list's ask (a row a conversation): its own, else the pool default's. No link is read and nothing is
    *  taken down; the asker has seen from memory that the link names nobody (linkShown). → the mark's row, or null */
   unplacedShown(poolId, sessKey) {
@@ -3499,7 +3501,7 @@ class AccountManager {
     try {
       told(err);
       if (err) { this._askLink(poolId, sessKey); tell('failed', err); return; }
-      const raw = r.from ? path.basename(r.from) : null, def = raw || sessKey == null ? null : this.linkShown(poolId).id;   // a conversation with no link of its own yet ran on the pool's default
+      const raw = r.from ? path.basename(r.from) : null, def = raw || sessKey == null || this._leftWithoutPlace(poolId, sessKey) ? null : this.linkShown(poolId).id;   // a conversation with no link of its own yet ran on the pool's default; one that was left without a place, on nobody
       const from = raw ? (this.get(raw) ? raw : null) : def;
       this._linkBumpNote(poolId, sessKey, memberId, r);
       if (sessKey == null) { const pool = this.get(poolId); this._displayForget(pool); this._displayRead(pool, { after: this._display.clock() }); }   // its row shows the new member's facts once they are read, off the loop, and never the old one's
