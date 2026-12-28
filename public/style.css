@@ -10858,6 +10858,12 @@ button.vw-chip { cursor: pointer; }
 .vw-ak-dir { border: 1px solid var(--border); border-radius: var(--radius-sm); background: none; color: var(--text); cursor: pointer; padding: 2px 8px; font: inherit; }
 .vw-ak-dir:hover { border-color: var(--text-dim); }
 .vw-ak-limits-line { color: var(--text-dim); overflow-wrap: anywhere; }
+/* row B-36ef: what of the files answers in the person's place, on the key's row and beside its permission modes */
+.vw-ak-asks { display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.vw-ak-asks-allows { color: var(--warn-text); }
+.vw-ak-asks-may, .vw-ak-asks-not, .vw-ak-asks-more { color: var(--text-dim); }
+.vw-ak-asks-page { padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 12px; }
+.vw-ak-asks-head { color: var(--text-secondary); font-weight: 500; }
 .vw-ak-unbounded { display: inline-block; padding: 0 8px; border: 1px solid var(--warn-text); border-radius: 10px; color: var(--warn-text); }
 .vw-ak-audit-list { display: flex; flex-direction: column; gap: 2px; }
 .vw-ak-audit-line { display: flex; flex-wrap: wrap; gap: 4px 10px; padding: 3px 0; border-bottom: 1px solid var(--border); }

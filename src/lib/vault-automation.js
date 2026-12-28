@@ -43,6 +43,7 @@ import { vaultWaitLine } from './vault-unlock.js'; // lane vault-slow-load: the 
 import { principalPicker } from './principal-picker.js'; // lane grants-unify: 授权给… is THE picker (with its «除了» row)
 import { goneGroupWords, subjectsNamed } from './task-delete-words.js'; // row B-96a4: an archived or a deleted group in a grant
 import { rowToPick, principalOfRow, exceptRemoved, seenAgain } from './principal-picker-model.js'; // lane grants-unify: a stored exception drawn, a pick written
+import { asksOnRow, asksOnPage, itselfLines } from './vault-asks.js'; // row B-36ef: what of the files there answers in the person's place
 import { REACH_CHOICES, reachWord, reachTitle, kindOf, groupsOf } from './automation-reach.js'; // lane key-instance-scope: ONE spelling of the reach's words
 import { teamPlaces } from './team-places.js';   // row B-5418: who has it through a team, under the list
 import { teamChip } from './team-words.js';   // …and in the key's row
@@ -210,7 +211,8 @@ function limitsEditor(initial, data, now = null, beside = {}) {   // beside: a f
   const permBoxes = choiceRows(ch.permissionModes, L.permissionModes).map((r) => { const p = limitPick(r.value, pickWord(r, now, ch) + whose(r), (L.permissionModes || []).includes(r.value)); if (r.value === 'default' && now) { p.node.title = nowTitle(now); p.node.dataset.now = now.mode; } permList.append(p.node); return p.cb; });
   const permPart = el('div', 'vw-ak-permpart');   // (alone on the page while the key resumes and does not open: limitsFollowOpen)
   permPart.append(...sec('permissionModes', t('Permission modes')), permList,
-    el('div', 'vw-ak-hint', t("A folder's own allow rules and hooks still apply in every mode: where they allow everything, a conversation asks nothing. A conversation this key resumes starts in the mode you saved for it, else in the one it ran in, if that mode is ticked here.")));
+    el('div', 'vw-ak-hint', t("A folder's own allow rules and hooks still apply in every mode: where they allow everything, a conversation asks nothing. A conversation this key resumes starts in the mode you saved for it, else in the one it ran in, if that mode is ticked here.")),
+    ...itselfLines(ch, L));   // row B-36ef: a program that has no way to ask, or asks by its own setting alone, says so here
   box.append(permPart);
   // MODELS — any, or chips: the harness tables' models + another id typed in
   const modelAny = limitPick('any', t('Any model'), L.models === 'any', 'vw-ak-pick vw-ak-model-any');
@@ -299,6 +301,7 @@ export function showEditDialog(key, data, { refresh } = {}) {
     if (!at.limits.cwdRoots.length) limWrap.append(el('div', 'vw-ak-hint vw-ak-first', t('This key has no folders yet — what you save here becomes its bounds. Until you set at least one folder, every conversation it would open is refused.')));
     ed = limitsEditor(limits, data, at.permissionNow === undefined ? ((data && data.limitChoices) || {}).permissionNow || null : at.permissionNow, beside);   // q-049 M2: resolved for the key's first folder (null: not known there, and never the hub's own folder's in its place)
     limWrap.append(el('div', 'vw-ak-sec', t('What the conversations it opens may use')), ed.node);
+    ed.node.querySelector('.vw-ak-permpart').append(asksOnPage(key));   // row B-36ef: of the folders that stand saved, beside the modes they answer for
     form.append(limWrap);
     limitsFollowOpen(vp.boxes, limWrap);
     const opens = vp.boxes.find((b) => b.value === OPEN_VERB); openSeen = opens.checked || (openSeen && at.scopes.includes(OPEN_VERB)); opens.addEventListener('change', () => { openSeen = openSeen || opens.checked; });
@@ -566,6 +569,7 @@ export function automationExtras(row, data, { refresh } = {}) {
       if (key.limits.cwdRoots.includes(ALL_PATHS)) { const fl = line.firstChild; fl.classList.add('vw-ak-allpaths'); fl.title = t('Any folder on this VibeSpace, including your home'); }   // 「所有路径」 red-tinted
     }
     box.append(line);
+    if (key.limits.cwdRoots.length) box.append(asksOnRow(key));   // row B-36ef: a file that lets it go on without asking, by name
   } else if (key.scopes.includes(RESUME_VERB)) {   // round 567 (1): a key that resumes and does not open is judged by its permission modes alone, so its row says them (as its form does)
     const line = el('div', 'vw-ak-limits-line');
     line.append(...limitsParts(key.limits, data).filter((p) => p.dataset.field === 'permissionModes'));

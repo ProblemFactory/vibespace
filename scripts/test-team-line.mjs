@@ -116,7 +116,7 @@ console.log('③ a share that stands still');
 console.log('④ a program that keeps its rules elsewhere');
 {
   const none = READ.create({ call: () => { throw new Error('no file is asked for it'); } });
-  ok(same([await none.lineOf('codex', '/nowhere'), await none.lineOf('antigravity', '/nowhere'), await none.lineOf('toString', '/nowhere')], [null, null, null]), 'Codex, Antigravity and a name nobody knows: no file is asked, and the answer is no line');
+  ok(same([await none.lineOf('opencode', '/nowhere'), await none.lineOf('antigravity', '/nowhere'), await none.lineOf('toString', '/nowhere')], [null, null, null]), 'OpenCode, Antigravity and a name nobody knows: no file is asked, and the answer is no line');   // (Codex's files are read: test-asks-said ⑤)
 }
 
 console.log('⑤ one mark of all of it');

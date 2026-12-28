@@ -1482,6 +1482,9 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
       if (moved) return moved; const target = typeof now.target === 'function' ? await now.target() : { conversationId: (asked0 || {}).conversationId || null };
       return admitsNow(target);   // (asked last, over what was read before: a person may have taken the grant back while those files were read)
     };
+    // WHO ANSWERS IN THE PERSON'S PLACE THERE (row B-36ef): the files are read beside the opening, which waits for them only once it is made (bounded: src/server/team-line-read.js). A look that fails says nothing of the opening
+    const looked = (what) => (openFacts.asks ? openFacts.asks.started(what).catch((e) => { log(`what the files of a conversation's folder allow could not be told: ${(e && (e.code || e.name)) || 'an error'}`); return null; }) : null);
+    const seen = verb === 'conversations.open' ? looked({ agent: runArgs.backend || 'claude', folder: runArgs.cwd, mode: runArgs.permission || null, terminal: runArgs.mode === 'terminal' }) : null;
     try { result = await impl(runArgs, { caller, keyId: key.id, scopes: Array.isArray(key.scopes) ? key.scopes.slice() : [], identity: A.identityOf(key.id), grant: verdict.grant, reach, opened, modeNamed: v0.args.permission != null, reopenMode: comesBack, still, keeps: () => { keeps = true; }, over: () => { hasRested = true; if (place) { place.over(); gaveBack = true; } } }); }   // `keeps`: its start may go on after this answer, and `over` says when it has ended   // scopes: lane login-request-card (a refusal teaches only a verb the key holds)
     catch (e) { return done({ ...named('failed', String((e && e.message) || e).slice(0, 200)), args: v0.args }, key.id, asked ? { ask: asked } : {}); }
     finally { if (place && !keeps) place.over(); }   // what runs is counted by itself now; one whose start still waits or runs keeps its place until that has ended (`over`: the resume line's, or an opening's own)
@@ -1504,6 +1507,8 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     // WHAT RAN, never only what was asked: the mode the limits judged (an opening's, a resume's) is the audit line's
     const ranMode = runArgs.permission || (result && typeof result.permission === 'string' ? result.permission : null);
     done({ ok: true, args: ranMode ? { ...v0.args, permission: ranMode } : v0.args }, key.id, asked ? { ask: asked } : {});
+    const told = seen ? await seen : ran0 && ran0.ok ? await looked({ agent: asked0.backend || 'claude', folder: asked0.cwd || '', mode: ran0.mode, elsewhere: !!asked0.hostId }) : null;   // (a resume comes back as a chat, whatever it was)
+    if (told) { result = { ...result, asks: openFacts.asks.toAgent(told) }; if (seen && result.sessionId) openFacts.asks.inChat(result.sessionId, told); }
     return { ok: true, keyId: key.id, key: key.name, verb, result, ms: now() - t0 };
   }
 
@@ -1613,6 +1618,14 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     return { ok: true, ...(lost.total ? { lost } : {}), ...(all.unread ? { unread: all.unread } : {}), lines: own.slice(-Math.max(1, Math.min(200, Number(limit) || 50))).reverse() };
   }
 
+  /** WHAT THE FILES OF A KEY'S OWN FOLDERS ANSWER IN THE PERSON'S PLACE (row B-36ef, src/server/asks-said.js ofKey): read when a person looks at the key, by the limits as they stand → { ok, rows } */
+  async function asksOfKey(keyId) {
+    db = read();
+    if (db.bad) return named('failed', unreadWords());
+    const k = keyById(keyId); if (!k) return named('not_found');
+    return { ok: true, rows: openFacts.asks && !k.revokedAt && k.scopes.includes('conversations.open') ? await openFacts.asks.ofKey(A.limitsOf(k.limits)) : [] };
+  }
+
   /** a key's name from the store this engine holds in memory (no file read — the end record names the key that ended a conversation) */
   const keyNameOf = (id) => { const k = db && Array.isArray(db.keys) ? db.keys.find((x) => x && x.id === id) : null; return k && typeof k.name === 'string' ? k.name : null; };
   /** row B-604a (src/server/start-ticks.js): HOW SOME CONVERSATIONS STAND WITH A KEY, by the key's id → of each of `cids`, by one reading, { given: it has a grant of its own, left: a grant to more than itself leaves it out } · null while the record is marked bad; and the key a grant's id is of, or null. By the rows as they stand NOW (row B-574d: one that did not reach the disk is taken back, and its record alone lets nobody in); a yes that is on its way in either of the two files is noted for whoever asks behind the landing (`stillOut`) */
@@ -1627,7 +1640,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
    *  list without asking it (the agent's keys route) */
   const held = () => (db && db.bad ? { code: 'automation_unread', why: unreadWords(), file: db.badFile || 'data/automation-keys.json' } : null);
   db = read();   // r5716 (2): the start settles every key whose vault value is gone, before any door is handed out
-  return { _keysHold: keysHold, _formAgain: formAgain, _formHeld: () => !!formHeld, _taken: () => [...taken.keys()], held, openedLive, openedMoved, placeOfWake, endOldTeams, list, keyNameOf, keyStands, keyOfGrant, onNo: (fn, takes = null) => { noHeard = fn; noTakes = takes; }, keyOpened, mint, revoke, grant, ungrant, pruneEnded, endGrants, setReach, setExcept, setOnly, edit, save, use, useMaintainer, answer, reconcile, keysFor, mayUseFor, auditFor, auditOfKey, vaultRows, vaultReveal, listAsks, stop, ACTION_TYPE, _asks: asks };
+  return { _keysHold: keysHold, _formAgain: formAgain, _formHeld: () => !!formHeld, _taken: () => [...taken.keys()], held, openedLive, openedMoved, placeOfWake, endOldTeams, list, keyNameOf, keyStands, keyOfGrant, onNo: (fn, takes = null) => { noHeard = fn; noTakes = takes; }, keyOpened, mint, revoke, grant, ungrant, pruneEnded, endGrants, setReach, setExcept, setOnly, edit, save, use, useMaintainer, answer, reconcile, keysFor, mayUseFor, auditFor, auditOfKey, asksOfKey, vaultRows, vaultReveal, listAsks, stop, ACTION_TYPE, _asks: asks };
 }
 
 module.exports = { create, ACTION_TYPE };

@@ -8,7 +8,11 @@
 //   read    what the folder's OWN files set, counted and named, and one mark of all of it (`is`; '' = nothing). What stands in the person's own file, or in a machine's managed one, is no other program's to write in that
 //           folder and is not here. Never the text of a rule: a settings file may hold a secret, and a record and a card are no place for it
 //   unread  a file that has a say was not read. Never «sets nothing»
+//
+// CODEX's files stand elsewhere and count the same way (row B-36ef, 主开发 r18726 (4)): .codex/config.toml, .codex/rules and .codex/hooks.json, in the folder and above it up to the one its repository starts in. Codex keeps `.codex` read-only for
+// itself alone, and a chat of it that may write calls a repository it does not know trusted by itself (its source, rust-v0.177.3), so what another program wrote there counts for whoever is opened next.
 const PR = require('./permission-rules.js');
+const UN = require('./unasked.js');   // PURE: the one reading of a Codex rule
 
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const list = (v) => (Array.isArray(v) ? v : []);
@@ -17,6 +21,10 @@ const NO_RIGHT = Object.freeze(['$schema', 'alwaysThinkingEnabled', 'attribution
 /** …and what the head of an agent's, a skill's or a command's file says of itself, or takes away. By the program's own table of these heads */
 const NO_RIGHT_HEAD = Object.freeze(['agent', 'argument-hint', 'arguments', 'autoCompactWindow', 'background', 'color', 'compatibility', 'context', 'description', 'disable-model-invocation', 'disallowed-tools', 'disallowedTools', 'effort', 'isolation', 'license',
   'maxTurns', 'metadata', 'model', 'name', 'omitClaudeMd', 'paths', 'shell', 'skills', 'tools', 'user-invocable', 'version', 'when_to_use']);
+/** …and of a Codex file of settings: how it looks, which model answers and how; the approval and the sandbox, which each start of a member names itself; and what Codex does not take from a folder's file (its own list) */
+const NO_RIGHT_CODEX = Object.freeze(['$schema', 'approval_policy', 'apps_mcp_product_sku', 'chatgpt_base_url', 'experimental_realtime_webrtc_call_base_url', 'experimental_realtime_ws_base_url', 'file_opener', 'hide_agent_reasoning', 'model', 'model_auto_compact_token_limit',
+  'model_context_window', 'model_provider', 'model_providers', 'model_reasoning_effort', 'model_reasoning_summary', 'model_verbosity', 'notify', 'openai_base_url', 'otel', 'personality', 'profile', 'profiles', 'project_doc_max_bytes', 'responses_api_metadata',
+  'review_model', 'sandbox_mode', 'show_raw_agent_reasoning', 'tui']);
 /** the layers of the settings that stand in the folder itself */
 const OWN_LAYERS = Object.freeze(PR.CLAUDE_LAYERS.filter((l) => l.base === 'cwd').map((l) => l.id));
 
@@ -34,12 +42,15 @@ function settingsFacts(settings) {
 }
 /** …A FILE OF SERVERS (.mcp.json): every key of it */
 const serverFacts = (json) => ({ facts: Object.keys(json).map((k) => `servers ${k} ${canon(json[k])}`), rules: 0, names: Object.keys(json) });
-/** …AND THE HEAD OF AN AGENT'S, A SKILL'S OR A COMMAND'S FILE (between its two lines of dashes): each entry at its first column that is not one of NO_RIGHT_HEAD, with the lines under it. A head without its end goes to the end */
-function headFacts(text) {
-  const lines = String(text).replace(/^\uFEFF/, '').split(/\r?\n/); if (lines[0].trim() !== '---') return { facts: [], rules: 0, names: [] };
+/** …AND THE HEAD OF AN AGENT'S, A SKILL'S OR A COMMAND'S FILE (between its two lines of dashes): each entry at its first column with the lines under it. A head without its end goes to the end. What counts of it: whatever is not one of NO_RIGHT_HEAD */
+function headEntries(text) {
+  const lines = String(text).replace(/^\uFEFF/, '').split(/\r?\n/); if (lines[0].trim() !== '---') return [];
   const end = lines.findIndex((l, i) => i > 0 && l.trim() === '---'), out = []; let at = null;
   for (const l of lines.slice(1, end < 0 ? undefined : end)) { const m = /^([A-Za-z_][\w-]*)\s*:/.exec(l); if (m) out.push(at = { key: m[1], text: l }); else if (/^\S/.test(l) && !/^[-#]/.test(l)) out.push(at = { key: '?', text: l }); else if (at) at.text += `\n${l}`; }
-  const count = out.filter((e) => !NO_RIGHT_HEAD.includes(e.key)); return { facts: count.map((e) => `head ${e.text.trimEnd()}`), rules: 0, names: count.map((e) => e.key) };
+  return out;
+}
+function headFacts(text) {
+  const count = headEntries(text).filter((e) => !NO_RIGHT_HEAD.includes(e.key)); return { facts: count.map((e) => `head ${e.text.trimEnd()}`), rules: 0, names: count.map((e) => e.key) };
 }
 
 /**
@@ -56,4 +67,15 @@ function readLine(agent, { layers, files = [] }, { folder, digest }) {
   return { agent, how: 'read', folder, rules: said.reduce((n, p) => n + p.rules, 0), names: [...new Set(said.flatMap((p) => p.names))].sort(), files: said.map((p) => p.file), is: facts.length ? digest(facts.join('\n')) : '' };
 }
 
-module.exports = { NO_RIGHT, NO_RIGHT_HEAD, settingsFacts, headFacts, readLine };
+/** THE LINE OF CODEX, from what was read of the folder's own files: `configs` [{ file, entries: [{ path, raw }] }], `rules` [{ file, text }], `hooks` [{ file, json }], each with `error` in the place of what was not read → as readLine */
+function codexLine(agent, { configs = [], rules = [], hooks = [] }, { folder, digest }) {
+  const torn = [...configs, ...rules, ...hooks].find((f) => f.error); if (torn) return { agent, how: 'unread', folder, file: torn.file, why: String(torn.error).slice(0, 300) };
+  const said = [
+    ...configs.map((c) => { const count = c.entries.filter((e) => !NO_RIGHT_CODEX.includes(e.path[0])); return { file: c.file, rules: 0, names: count.map((e) => e.path[0]), facts: count.map((e) => `config ${JSON.stringify(e.path)} ${e.raw}`) }; }),
+    ...rules.map((f) => { const r = UN.codexRules(f.text); return { file: f.file, rules: r.rules.filter((x) => x.decision === 'allow').length, names: r.odd || r.rules.some((x) => x.decision !== 'allow') ? ['rules'] : [], facts: r.odd ? [`rules ${f.text}`] : r.rules.map((x) => `rule ${x.text}`) }; }),
+    ...hooks.map((h) => ({ file: h.file, rules: 0, names: ['hooks'], facts: [`hooks ${canon(h.json)}`] })),
+  ].filter((p) => p.facts.length), facts = [...new Set(said.flatMap((p) => p.facts))].sort();
+  return { agent, how: 'read', folder, rules: said.reduce((n, p) => n + p.rules, 0), names: [...new Set(said.flatMap((p) => p.names))].sort(), files: said.map((p) => p.file), is: facts.length ? digest(facts.join('\n')) : '' };
+}
+
+module.exports = { NO_RIGHT, NO_RIGHT_HEAD, NO_RIGHT_CODEX, settingsFacts, headEntries, headFacts, readLine, codexLine };

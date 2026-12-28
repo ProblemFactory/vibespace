@@ -13500,6 +13500,38 @@ export default {
   "Audit…": "审计…", // lane automation-open-limits
   "What the conversations it opens may use": "它开的对话能用什么", // lane automation-open-limits
   "A folder's own allow rules and hooks still apply in every mode: where they allow everything, a conversation asks nothing. A conversation this key resumes starts in the mode you saved for it, else in the one it ran in, if that mode is ticked here.": "不管哪种模式，文件夹自己的允许规则和钩子都照样生效：它们要是允许一切，对话就什么都不问。这把 key 恢复一个对话时，按你为那个对话保存的模式启动，没有保存过就按它原来的模式，前提是这里勾选了那种模式。", // lane bl-design (r16199)
+  "{file} allows every command without asking you ({rule}).": "{file} 允许不问你就运行任何命令（{rule}）。", // row B-36ef (lane bl-tests-chrome): what of the files answers in the person's place
+  "{file} allows every change to a file without asking you ({rule}).": "{file} 允许不问你就改任何文件（{rule}）。",
+  "{file} allows every web page without asking you ({rule}).": "{file} 允许不问你就打开任何网页（{rule}）。",
+  "{file} allows every tool of the server {name} without asking you.": "{file} 允许不问你就用服务器 {name} 的任何工具。",
+  "{file} allows the tool {name} without asking you.": "{file} 允许不问你就用工具 {name}。",
+  "{file} allows every command that runs in Claude Code's sandbox without asking you.": "{file} 允许在 Claude Code 沙盒里运行的任何命令都不问你。",
+  "{file} lets these commands run outside Codex's sandbox without asking you: {names}": "{file} 允许这些命令不问你就在 Codex 沙盒外运行：{names}",
+  "{file} has a program decide what you would be asked about ({rule}).": "{file} 让一个程序替你决定本来要问你的事（{rule}）。",
+  "This counts once Claude Code trusts the folder.": "Claude Code 信任这个文件夹之后才算数。",
+  "{file} has a hook that may answer in your place ({on}).": "{file} 里有一个钩子，可能会替你回答（{on}）。",
+  "{file} has a hook that may answer in your place once you have trusted it ({on}).": "{file} 里有一个钩子，你信任它之后，它可能会替你回答（{on}）。",
+  "{file} switches on 1 plugin. A hook of it may answer in your place.": "{file} 启用了 1 个插件，它的钩子可能会替你回答。",
+  "{file} switches on {n} plugins. A hook of theirs may answer in your place.": "{file} 启用了 {n} 个插件，它们的钩子可能会替你回答。",
+  "While {file} is in use, some steps may not be asked about ({on}).": "用到 {file} 的时候，有些步骤可能不会问你（{on}）。",
+  "{file} opens a helper in the permission mode {on}, which may ask less.": "{file} 会用权限模式 {on} 开一个帮手，它可能问得更少。",
+  "Not looked at: {file} ({why}).": "没有查看：{file}（{why}）。",
+  "Not looked at: this conversation runs on another machine, and what its files there allow is not known here.": "没有查看：这个对话在另一台机器上运行，那里的文件允许什么，这边不知道。",
+  "Not looked at: which files let {agent} go on without asking is not known here.": "没有查看：哪些文件会让 {agent} 不问就继续，这边不知道。",
+  "{agent} runs by its own setting, which may do more without asking.": "{agent} 按它自己的设置运行，不问就做的事可能更多。",
+  "In a chat {agent} has no way to ask you: a step that needs your yes is left out.": "在聊天里 {agent} 没有办法问你：需要你同意的步骤会被跳过。",
+  "{agent} runs by its own setting: it asks you only where its own configuration says so.": "{agent} 按它自己的设置运行：只有它自己的配置要求问的时候才会问你。",
+  "An automation key started this conversation. Some steps go on here without asking you, whatever its permission mode says.": "这个对话是一把自动化 key 开的。不管权限模式怎么写，有些步骤在这里不会问你。",
+  "The key's page in the Vault window lists {n} more.": "保险库窗口里这把 key 的页面还列着 {n} 条。",
+  "{n} more under Edit…": "还有 {n} 条，见“编辑…”",
+  "What the files in its folders allow could not be read.": "没能读到它那些文件夹里的文件允许什么。",
+  "No file in its folders lets a conversation go on without asking you. A folder below them may bring files of its own.": "它那些文件夹里没有哪个文件让对话不问你就继续。下面的子文件夹可能另有自己的文件。",
+  "What the files in its folders change about that": "它那些文件夹里的文件对此有什么影响",
+  "Not looked at: 1 more of its folders.": "没有查看：它的另外 1 个文件夹。",
+  "Not looked at: {n} more of its folders.": "没有查看：它的另外 {n} 个文件夹。",
+  "1 rule there allows a single command or tool.": "那里有 1 条规则，只允许某一个命令或工具。",
+  "{n} rules there allow a single command or tool each.": "那里有 {n} 条规则，每条只允许某一个命令或工具。",
+  "A folder below them may bring files of its own: each start says what it found.": "下面的子文件夹可能另有自己的文件：每次启动都会说明查到了什么。",
   "waiting for the relay admin to register it": "等待中继管理员登记", // lane relay-token-per-instance
   "the relay holds another token — send the registration line again": "中继上登记的是另一个 token——把登记行再发给管理员", // lane relay-token-per-instance
   "the relay revoked it — mint a new token": "中继已吊销它——铸造一个新 token", // lane relay-token-per-instance

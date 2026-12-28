@@ -13499,6 +13499,38 @@ export default {
   "Audit…": "監査ログ…", // lane automation-open-limits
   "What the conversations it opens may use": "開く会話が使えるもの", // lane automation-open-limits
   "A folder's own allow rules and hooks still apply in every mode: where they allow everything, a conversation asks nothing. A conversation this key resumes starts in the mode you saved for it, else in the one it ran in, if that mode is ticked here.": "どのモードでも、フォルダー自身の許可ルールとフックはそのまま有効です。すべてを許可している場合、会話は何も確認しません。このキーが再開する会話は、あなたがその会話に保存したモード、なければ実行していたモードで始まります。そのモードがここで選ばれている場合に限ります。", // lane bl-design (r16199)
+  "{file} allows every command without asking you ({rule}).": "{file} は、すべてのコマンドを確認なしで許可しています（{rule}）。", // row B-36ef (lane bl-tests-chrome): what of the files answers in the person's place
+  "{file} allows every change to a file without asking you ({rule}).": "{file} は、すべてのファイル変更を確認なしで許可しています（{rule}）。",
+  "{file} allows every web page without asking you ({rule}).": "{file} は、すべてのウェブページを確認なしで許可しています（{rule}）。",
+  "{file} allows every tool of the server {name} without asking you.": "{file} は、サーバー {name} のすべてのツールを確認なしで許可しています。",
+  "{file} allows the tool {name} without asking you.": "{file} は、ツール {name} を確認なしで許可しています。",
+  "{file} allows every command that runs in Claude Code's sandbox without asking you.": "{file} は、Claude Code のサンドボックス内で動くすべてのコマンドを確認なしで許可しています。",
+  "{file} lets these commands run outside Codex's sandbox without asking you: {names}": "{file} は、次のコマンドを Codex のサンドボックスの外で確認なしに実行させます：{names}",
+  "{file} has a program decide what you would be asked about ({rule}).": "{file} は、本来あなたに確認する内容をプログラムに判断させています（{rule}）。",
+  "This counts once Claude Code trusts the folder.": "Claude Code がこのフォルダーを信頼してから有効になります。",
+  "{file} has a hook that may answer in your place ({on}).": "{file} には、あなたの代わりに答える可能性のあるフックがあります（{on}）。",
+  "{file} has a hook that may answer in your place once you have trusted it ({on}).": "{file} には、あなたが信頼すると代わりに答える可能性のあるフックがあります（{on}）。",
+  "{file} switches on 1 plugin. A hook of it may answer in your place.": "{file} は 1 個のプラグインを有効にしています。そのフックがあなたの代わりに答える可能性があります。",
+  "{file} switches on {n} plugins. A hook of theirs may answer in your place.": "{file} は {n} 個のプラグインを有効にしています。それらのフックがあなたの代わりに答える可能性があります。",
+  "While {file} is in use, some steps may not be asked about ({on}).": "{file} の使用中は、一部の操作が確認されない可能性があります（{on}）。",
+  "{file} opens a helper in the permission mode {on}, which may ask less.": "{file} は権限モード {on} でヘルパーを開きます。確認が少なくなる可能性があります。",
+  "Not looked at: {file} ({why}).": "未確認：{file}（{why}）。",
+  "Not looked at: this conversation runs on another machine, and what its files there allow is not known here.": "未確認：この会話は別のマシンで動いており、そこのファイルが何を許可しているかはここでは分かりません。",
+  "Not looked at: which files let {agent} go on without asking is not known here.": "未確認：どのファイルが {agent} に確認なしの続行を許すかは、ここでは分かりません。",
+  "{agent} runs by its own setting, which may do more without asking.": "{agent} は自身の設定で動くため、確認なしで行うことが多くなる可能性があります。",
+  "In a chat {agent} has no way to ask you: a step that needs your yes is left out.": "チャットでは {agent} はあなたに確認できません。同意が必要な操作は飛ばされます。",
+  "{agent} runs by its own setting: it asks you only where its own configuration says so.": "{agent} は自身の設定で動きます。自身の設定で求められている場合にだけ確認します。",
+  "An automation key started this conversation. Some steps go on here without asking you, whatever its permission mode says.": "この会話は自動化キーが開始しました。権限モードにかかわらず、ここでは一部の操作が確認なしで進みます。",
+  "The key's page in the Vault window lists {n} more.": "保管庫ウィンドウのこのキーのページに、あと {n} 件あります。",
+  "{n} more under Edit…": "あと {n} 件（「編集…」）",
+  "What the files in its folders allow could not be read.": "このキーのフォルダーにあるファイルが何を許可しているか、読み取れませんでした。",
+  "No file in its folders lets a conversation go on without asking you. A folder below them may bring files of its own.": "このキーのフォルダーには、会話を確認なしで進めさせるファイルはありません。下のフォルダーに別のファイルがある可能性はあります。",
+  "What the files in its folders change about that": "このキーのフォルダーにあるファイルによる違い",
+  "Not looked at: 1 more of its folders.": "未確認：このキーのほかのフォルダー 1 個。",
+  "Not looked at: {n} more of its folders.": "未確認：このキーのほかのフォルダー {n} 個。",
+  "1 rule there allows a single command or tool.": "そこには、1 つのコマンドまたはツールだけを許可するルールが 1 件あります。",
+  "{n} rules there allow a single command or tool each.": "そこには、それぞれ 1 つのコマンドまたはツールだけを許可するルールが {n} 件あります。",
+  "A folder below them may bring files of its own: each start says what it found.": "下のフォルダーに別のファイルがある可能性があります。開始するたびに、見つかった内容が示されます。",
   "waiting for the relay admin to register it": "リレー管理者の登録待ち", // lane relay-token-per-instance
   "the relay holds another token — send the registration line again": "リレーには別のトークンが登録されています — 登録行をもう一度送ってください", // lane relay-token-per-instance
   "the relay revoked it — mint a new token": "リレーが取り消しました — 新しいトークンを発行してください", // lane relay-token-per-instance

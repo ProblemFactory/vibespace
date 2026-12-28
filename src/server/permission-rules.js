@@ -111,6 +111,26 @@ async function readOneSettings(file, files) {
     return { present: false, ...(CLI_TOO.includes(e.code) ? {} : { unread: true }), error: `${e.code || 'read failed'}: ${e.message}` };
   }
 }
+/** THE LOCAL FILE OF A REPOSITORY STANDS AT ITS ROOT (row B-36ef; code.claude.com/docs/en/settings «Where Claude Code keeps the local file in a git repository», read 2026-12-28; since 2.1.211): started in a folder below, the CLI reads
+ *  `.claude/settings.local.json` there, in a linked worktree at the MAIN checkout's root, beside one that an earlier version left where it was started. Not so on Windows, outside a repository, or where the root is the home folder.
+ *  → that file, null where the folder's own is the one, or { file, error } where the way to it could not be read. Not looked at: whose the root is (the CLI goes by one of the person's own alone) */
+async function localAtRoot(cwd, home, files) {
+  if (!cwd || process.platform === 'win32') return null;
+  const gone = (e) => !!e && ['ENOENT', 'ENOTDIR'].includes(e.code);
+  for (let d = cwd; ; d = path.dirname(d)) {
+    const git = path.join(d, '.git'); let st = null;
+    try { st = await files.stat(git); } catch (e) { if (!gone(e)) return CLI_TOO.includes(e.code) ? null : { file: git, error: `${e.code || 'read failed'}: ${e.message}` }; }
+    if (st) {
+      let root = d;
+      if (st.isFile) {   // a linked worktree names its own folder in the main checkout's .git, and that one names the .git they share; a submodule names no such one
+        try { const own = path.resolve(d, String(await files.text(git)).replace(/^gitdir:\s*/, '').trim()), shared = path.resolve(own, String(await files.text(path.join(own, 'commondir'))).trim()); if (path.basename(shared) === '.git') root = path.dirname(shared); }
+        catch (e) { if (!gone(e)) return CLI_TOO.includes(e.code) ? null : { file: git, error: `${e.code || 'read failed'}: ${e.message}` }; }
+      }
+      return root === cwd || root === home ? null : path.join(root, '.claude', 'settings.local.json');
+    }
+    if (path.dirname(d) === d) return null;
+  }
+}
 /** every layer of claude's settings for a folder, as read: [{layer, file, dir, dropInDir, present, settings?, error?, unread?, dropIns?, dropInsUnread?, dropInsLeft?}] */
 async function readClaudeLayers({ cwd = '', home = os.homedir(), configDir = '', flagSettings = '', managed = '', files = HUB_FILES } = {}) {
   const layers = PR.claudeSettingsPaths({ cwd, home, platform: process.platform, configDir, sep: path.sep, flagSettings, managed });
@@ -136,6 +156,10 @@ async function readClaudeLayers({ cwd = '', home = os.homedir(), configDir = '',
       if (left.length) entry.dropInsLeft = left;
     }
     reads.push(entry);
+    if (l.id === 'localSettings') {   // …and the repository's own, which has the last word of the two
+      const at = await localAtRoot(cwd, home, files);
+      if (at) { const file = at.file || at, dir = path.dirname(file); reads.push({ layer: l.id, file, dir, dropInDir: null, ...(at.error ? { present: false, unread: true, error: at.error } : await readOneSettings(file, files)) }); }
+    }
   }
   return reads;
 }

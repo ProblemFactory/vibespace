@@ -131,6 +131,7 @@ function registerAutomationRoutes(app, { engine, callerOf, subjects = () => ({ s
   app.post('/api/automation/keys/:id/edit', person((req) => engine.save(String(req.params.id), { scopes: body(req).scopes, limits: body(req).limits }, { by: byOf(req), base: body(req).base })));
   app.post('/api/automation/keys/:id/limits', person((req) => engine.save(String(req.params.id), { limits: body(req).limits === undefined ? null : body(req).limits }, { by: byOf(req), base: body(req).base })));
   app.get('/api/automation/keys/:id/audit', person((req) => engine.auditOfKey(String(req.params.id), { limit: req.query && req.query.limit })));
+  app.get('/api/automation/keys/:id/asks', person((req) => engine.asksOfKey(String(req.params.id))));   // row B-36ef: what the files of its folders answer in the person's place; asked by the page behind the list, for a share may take its time
   app.post('/api/automation/keys/:id/revoke', person((req) => engine.revoke(String(req.params.id), { by: byOf(req) })));
   // (row B-604a: a page from before that change writes its form's ticks here by itself, whichever conversation its window shows: asked first)
   const formOf = async (req) => require('../server/conversation-ops.js').oldPageGives('key', req.params.id, (Array.isArray(body(req).subjects) ? body(req).subjects : []).map((x) => String(x).replace(/^session:/, '')));

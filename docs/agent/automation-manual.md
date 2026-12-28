@@ -38,6 +38,13 @@ vibespace-api audit [--key <name|id>] [--since <ISO time>] [--limit N]   this co
   ask the user to change them (the Vault window's Limits…). A key minted before limits existed prints `none set`. The
   permission modes also judge the conversations a key resumes. They are the modes a conversation runs in, and no more: the
   folder's own allow rules and hooks still apply in every mode, and where they allow everything it asks nothing.
+- **What answers in the user's place.** Such files are no reason to refuse a start; the start says them. The answer of `open`
+  and of `resume` carries `asks`: `allows` (what a file lets the conversation do without asking, by file and rule), `mayAnswer` (a
+  hook, a plugin or a skill that may answer instead of the user: the file does not say whether it does), `notLookedAt` (a file
+  that was not read, a folder on another machine, a program whose files are not read here: never take it for «nothing»),
+  `narrowRules` (how many rules allow one command or tool), and `itself` where the program has no way to ask in a chat, or asks by
+  its own setting alone. `looked` is `whole`, `in part` or `no`. No `asks` at all: the mode you named promises no question. If the
+  work needs the user's yes at each step and `allows` is not empty, tell the user before you go on.
 
 ## Calling a verb
 

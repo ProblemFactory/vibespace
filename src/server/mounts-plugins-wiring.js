@@ -708,6 +708,9 @@ if (jobsWiring && typeof jobsWiring.setProposalDoor === 'function') jobsWiring.s
 require('../routes/end-proposals.js').registerEndProposalRoutes(app, { proposals: endProposals });
 const openedNamesNow = require('./groups-hold.js').namesOver({ getTasks, begun: whenRoadsKnown });   // the roads are known after the one-shot repair of the member lists has begun (server.js: the migrations, then the restore)
 let convVerbs = null;   // …the verbs that act on a conversation, for a team too (row B-5418, below)
+// row B-36ef (主开发 r18726): WHAT ANSWERS IN THE PERSON'S PLACE where a key starts a conversation, said in the start's answer, in the chat and on the key's page. `teamLine`, further down, is the one reader of those files
+const asksSaid = require('./asks-said.js').create({ look: (agent, folder, o) => teamLine.answersOf(agent, folder, o), sessionOf: (id) => activeSessions.get(id) || null, feed: (s, card) => require('../normalizers').feedPeerCard(s, card),
+  labelOf: (a) => { const H = require('../harnesses'); return (H.has(a) && H.get(a).label) || a; }, agents: () => require('../harnesses').ids() });
 const automation = require('./automation-engine.js').create({ dataDir: path.join(rootDir, 'data'), vault, userTodos, attention: vaultAttention, told: () => vault.contentsChanged('keys'), groupNameOf: (id) => { const tk = getTasks && getTasks(); return tk ? tk.lineageNameOf(id) : null; }, groupsNow: (ids, who) => { const tk = getTasks && getTasks(); if (!tk) throw new Error('the Task Group store is not ready'); return tk.grantGroupsOf(ids, who); }, log: (m) => console.log(`[automation] ${m}`),
   // the conversations set aside, by their bare ids, less what runs now (the opened rows' bound: a row goes with an archived one alone); a list that cannot be read throws: none is let go
   archivedIds: () => require('../automation-keys.js').asideIds((persistenceRouter.readUserState() || {}).archivedSessions, [...activeSessions.values()].map((s) => require('../claude-lock-capture.js').addressableId(s))),
@@ -748,6 +751,7 @@ const automation = require('./automation-engine.js').create({ dataDir: path.join
     permissionDefault: (cwd, backend) => require('./permission-rules.js').resolveDefaultMode({ backend, cwd }),
     // row B-73e4: what a mode really runs as on this machine, by its harness's own adapter (null: as it is named)
     permissionReally: (backend, mode, o) => { const ad = adapterRegistry && adapterRegistry.get(backend); return ad && typeof ad.permissionReally === 'function' ? ad.permissionReally(mode, o) : null; },
+    asks: asksSaid,   // row B-36ef
     // 2.369.359 (userW): the folder judge's real paths come from the SafeFs worker, bounded — the loop never waits on a storage mount
     realpathAsync: async (p) => { const sf = app.locals && app.locals.safeFs; if (!sf) throw Object.assign(new Error('the SafeFs pool is not up'), { code: 'safefs_down' }); const r = await sf.call('realpath', { path: p }, { timeoutMs: 8000 }); return r && typeof r.path === 'string' ? r.path : null; } } });
 process.once('exit', () => { try { automation.stop(); } catch { } });   // behind the store writer's last pass: the audit lines that reached no disk, told once
@@ -811,7 +815,8 @@ const startTicks = (() => {
     awaited: () => GE.awaitedOf({ sessions: [...activeSessions.values()], records, owed: () => store().leftOutOwed().map((to) => ({ to, ...store().leftOutWaits(to) })) }) }).start(); }
 openedNamesNow.first(() => { const tk = getTasks(); if (tk && tk.oldTeamsStand() === false) automation.endOldTeams(); teamPress.clear({ all: true }); });   // row B-5418: the keys of the teams of 2.369.462, once the migration that reads them has landed (where it could not run at this start, the next one reads them still), and the teams whose making a stop of the hub cut short
 require('../routes/automation.js').registerAutomationRoutes(app, { engine: automation, who: (req) => require('../auth.js').Auth.signInHandle(req),
-  limitChoices: () => require('./conversation-ops.js').limitChoices({ accounts: getAccounts() }),   // lane automation-open-limits: the limit pickers
+  limitChoices: () => ({ ...require('./conversation-ops.js').limitChoices({ accounts: getAccounts() }), itself: asksSaid.ofPrograms() }),   // (`itself`, row B-36ef: what a program says of its own asking)
+    // lane automation-open-limits: the limit pickers
   permissionNow: (cwd) => require('./permission-rules.js').resolveDefaultMode({ backend: 'claude', cwd: cwd || process.cwd() }),   // q-049 M2: the picker's 「CLI 自己的设置（现在是 X）」 — the key's first folder, else the hub's own
   callerOf: sessionCallerOf, subjects: conversationSubjects,
   // lane vault-key-row-compact: an ended grant's words — the names the sidebar kept (user-state customNames, keyed <backend>:<id>)
