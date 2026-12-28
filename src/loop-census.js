@@ -212,6 +212,7 @@ const OWNERS = Object.freeze([
       name('load-line'),   // r6974 THE LOAD LINE: at most two histories in the making hub-wide (src/load-line.js PURE + src/server/load-line.js, the attach's queue)
       name('billing-pick'),   // unit «billing pick alive»: a subscription pick sets the machine's key helper aside (PURE; the create)
       name('settings-merge|settings-merge-device'),   // B-e7c0 (paired machine): the create's ONE bounded ask of a paired machine's agent to merge the person's settings file there
+      name('claude-letters'),   // row B-f955: Claude's reply letter by letter, from the program's stream to a line of the wrapper's, and the ring that never holds one (SHARED, PURE; the chat wrapper, the claude reader)
       name('said-journal'),   // B-cd4b (the wrapper's hold): every said line on disk before it is said — the wrappers' journal, the restore's fence (SHARED)
       name('handed-records'),   // B-5a4d's root (unit 1): a handed frame's record by its conversation, and its pictures beside it (row B-3a40) — read off the loop beside the transcript, drawn by the history read
       name('handed-sweep'),   // B-5a4d's root (the age sweep, r3249): the handed records' only remover — one boot pass beside the aged wrapper files, off the loop

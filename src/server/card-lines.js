@@ -144,6 +144,8 @@ const REKEY_HOLDERS = [
   row('mm', '_lastHookCard', 'cannot', 'the last HOOK card ({msgId}: a system card)'),
   row('mm', '_openSafetyStop', 'cannot', 'the open SAFETY STOP card ({id}: a system card)'),
   row('mm', '_openText', 'cannot', 'the text card of an answer still open, the card itself: never a typed message\'s'),
+  row('mm', '_writing', 'cannot', 'the text whose letters come before its record (row B-f955), the card itself: never a typed message\'s'),
+  row('mm', '_blocks', 'cannot', 'a count of the newest answer\'s blocks, by its message\'s id: no card'),
   row('mm', '_initMsgId', 'cannot', 'the INIT card\'s id'),
   row('mm', '_rcOffers', 'cannot', 'the open reset-credit offers: the hub\'s own cards'),
   row('mm', '_outcomeDriftStash', 'cannot', 'a rebuild\'s pending drift notes (no live card)'),

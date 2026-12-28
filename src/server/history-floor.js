@@ -50,6 +50,7 @@ const BESIDE = Object.freeze([
   ['_backAt', 'window', 'the last card above the first row written after a rewind in the terminal, for as long as the file has not proven it (a few rows)'],
   ['_rcOffers', 'window', 'the offers of a credit (one still open never leaves)'],
   ['_openText', 'window', 'the text of an answer still being written, the card itself (while it is open it never leaves)'],
+  ['_writing', 'window', 'the text whose letters come before its record (row B-f955): its card, the newest of the list'],
   ['_cliUserUuids', 'row', 'a record\'s uuid → its card: the wrapper\'s late copy of a message whose own record was drawn draws no second bubble, also where that card left'],
   ['_rkCounts', 'row', 'how many cards a record\'s key has: a later record of a card that left mints the next number, never its id again'],
 ]);

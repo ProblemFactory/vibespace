@@ -298,7 +298,7 @@ setInterval(() => {}, 1e3);
     const recClaude = (k) => JSON.stringify({ type: 'system', subtype: 'informational', level: 'info', content: `GAP-${k}` });
     // r4664: the codex consumer's own shape (src/server/stdout/codex-events.js parses the codex wrapper's records): an agent message
     const recCodex = (k) => JSON.stringify({ type: 'event_msg', timestamp: `2026-11-26T00:00:0${k}.000Z`, payload: { type: 'agent_message', message: `GAP-${k}` } });
-    const run = async (so, { fence = true, answer = true, split = false, backend = 'claude' } = {}) => {
+    const run = async (so, { fence = true, answer = true, split = false, backend = 'claude', torn = false, window = false } = {}) => {
       const rec = backend === 'codex' ? recCodex : recClaude;
       const dir = fs.mkdtempSync(path.join(HOME, 'gate-')), file = path.join(dir, 'w.buf');
       fs.writeFileSync(file, rec(0) + '\n');                                   // what the catch-up read
@@ -307,12 +307,13 @@ setInterval(() => {}, 1e3);
       const Ld = ptyListeners(), Le = ptyListeners(), writes = [];
       const duck = { pid: noProcessPid(0), onData: (cb) => Ld.on(cb), onExit: (cb) => Le.on(cb), write(s) { writes.push(String(s)); }, resize() { }, kill() { } };
       const sid = 'w-fence7';
-      const sess = { mode: 'chat', backend, buffer: rec(0) + '\n', sockName: null, clients: new Set(), _normalizer: createMessageManager(backend, sid) };
+      const sess = { mode: 'chat', backend, buffer: window ? '' : rec(0) + '\n', sockName: null, clients: new Set(), _normalizer: createMessageManager(backend, sid) };
       const warns = [], w0 = console.warn; console.warn = (...a) => { warns.push(a.map(String).join(' ')); };
       let threw = null;
       try {
-        try { so.setupSessionPty(sess, sid, duck, { fence: fence ? { rb, read: BR.restoreCatchUp } : null }); } catch (e) { threw = String((e && e.stack) || e); }
+        try { so.setupSessionPty(sess, sid, duck, { ...(window ? { catchUp: { text: rec(0) + '\n', rb } } : {}), fence: fence ? { rb, read: BR.restoreCatchUp } : null }); } catch (e) { threw = String((e && e.stack) || e); }
         Ld.emit('\x1b[H\x1b[J');                                               // dtach's preamble: the client is connected, raw
+        if (torn) Ld.emit('"at":0,"from":40,"text":"half of the letters"}\r\n'); if (window) Ld.emit(rec(0) + '\r\n');   // row B-f955: the end of a line that is in no file · a line the catch-up fed, live again
         const ask = writes.map((x) => { try { return JSON.parse(x); } catch { return null; } }).find((o) => o && o.type === 'webui_fence');
         fs.appendFileSync(file, rec(2) + '\n'); Ld.emit(rec(2) + '\r\n');      // said after the connect: in the file, then on the live stream
         if (answer) {
@@ -322,7 +323,7 @@ setInterval(() => {}, 1e3);
           else Ld.emit(fl + '\r\n' + rec(3) + '\r\n');   // the fence, then a line after it
         } else await until(() => sess.buffer.includes('GAP-2'), 3000);           // no fence: the bound
         const b = sess.buffer;
-        return { threw, asked: !!ask, at: [1, 2, 3].map((k) => b.indexOf(`GAP-${k}`)), n: [1, 2, 3].map((k) => b.split(`GAP-${k}`).length - 1), fence: b.includes(SJ.FENCE_TYPE), warns };
+        return { threw, asked: !!ask, at: [1, 2, 3].map((k) => b.indexOf(`GAP-${k}`)), n: [1, 2, 3].map((k) => b.split(`GAP-${k}`).length - 1), fence: b.includes(SJ.FENCE_TYPE), torn: b.includes('half of the letters'), warns };
       } finally { console.warn = w0; }
     };
     const SO = require(path.join(REPO, 'src/server/session-stdout.js'));
@@ -338,6 +339,11 @@ setInterval(() => {}, 1e3);
     ok(!nf.threw && !nf.asked && nf.n[1] === 1, 'a wrapper with no fence (its sidecar adverts none): no ask, the live lines as before', nf);
     ok(!sp.threw && sp.asked && sp.n.join() === '1,1,1' && sp.at[0] < sp.at[1] && sp.at[1] < sp.at[2] && !sp.fence, `a fence SPLIT across two chunks is found (the previous tail + the new bytes), the order kept (${sp.at.join(' < ')})`, sp);
     ok(!bd.threw && bd.asked && bd.n[1] === 1 && bd.n[0] === 0 && bd.warns.some((w) => /no fence came back in \d+ ms/.test(w)), 'the bound: no fence back ⇒ the held bytes are fed as they came, and that is SAID', bd);
+    // row B-f955: letters of a text that is being written go to the hub ten times a second and stand in no file, so the connect often tears one: its end is fed to nobody, and the gap closes around it, in the accepted window too
+    const letTorn = await run(soOf(SO, 't1'), { torn: true }), letWindow = await run(soOf(SO, 't2'), { torn: true, window: true }), letFed = await run(soOf(require(M.write('src/server/session-stdout.js', anchored(soSrc, '      if (gap.torn) before = SJ.dropSaid(before, 1);', '', 'torn-letters-fed'), 'torn-letters-fed')), 'tr1'), { torn: true });
+    const allOnce = (x) => !x.threw && x.asked && x.n.join() === '1,1,1' && x.at[0] < x.at[1] && x.at[1] < x.at[2] && !x.warns.some((w) => /was not read/.test(w));
+    ok(allOnce(letTorn) && !letTorn.torn && allOnce(letWindow) && !letWindow.torn, 'a line of letters torn by the connect, alone and in front of a line the catch-up fed: every said line once and in its order, the torn end nowhere', { letTorn, letWindow });
+    ok(allOnce(letFed) && letFed.torn, 'RED: a gate that feeds it as it came has the torn end in the ring', letFed);
     // r4664: THE SAME GATE WITH THE CODEX CONSUMER — the gate is session-stdout's chat-mode code with no backend branch; the line said
     // between the catch-up and the connect is placed by ORDER as above (appended after the catch-up's read, before the connect)
     const gx = await run(soOf(SO, 'gx'), { backend: 'codex' });
@@ -383,11 +389,12 @@ setInterval(() => {}, 1e3);
       `A DAEMON PIPE (attached at its END, no preamble): the fence asked AT ONCE (no byte had come); the line said between the read and the attach fed FROM THE FILE, the line the attach tore COMPLETED from the file (whole once, never torn), each line once, in order (${pg.at.join(' < ')})`, pg);
     const pr = await pipeRun(soOf(require(M.write('src/server/session-stdout.js', anchored(anchored(soSrc, '    if (ptyProcess._pipe && !gate.id) askFence();\n', '', 'pipe-ask-cut'), 'const FENCE_WAIT_MS = 3000,', 'const FENCE_WAIT_MS = 50,', 'pipe-ask-cut-bound'), 'pipe-ask-cut')), 'pr'));
     ok(!pr.threw && !pr.askedAtOnce && pr.n[0] === 0 && pr.warns.some((w) => /no fence came back in \d+ ms/.test(w)), 'RED: the release\'s gate on a pipe (its fence asked only at a first byte that never comes) — past the bound, the line said between the read and the attach is NEVER drawn', pr);
-    // r5852 (1): A LONG LINE ALREADY WHOLE IN THE READ, its write to the stream still running at the attach — the gap is skipped (its tail
-    // is no line past the read); the leading fragment is DROPPED, never fed to the ring. RED: a gate without the drop
+    // r5852 (1): A LONG LINE ALREADY WHOLE IN THE READ, its write to the stream still running at the attach — its tail is no line past the read, so it is
+    // set aside and the gap closes around it (row B-f955); where the gap cannot be closed all the same (`stray`: a line that is in no file), the leading
+    // fragment is DROPPED, never fed to the ring. RED each: a gate without the drop
     const pipeDuck = (writes, Ld, Le) => ({ _pipe: true, pid: noProcessPid(0), onData: (cb) => Ld.on(cb), onExit: (cb) => Le.on(cb), write(x) { writes.push(String(x)); }, resize() { }, kill() { } });
     const askOf = (writes) => writes.map((x) => { try { return JSON.parse(x); } catch { return null; } }).find((o) => o && o.type === 'webui_fence');
-    const tornReadRun = async (so) => {
+    const tornReadRun = async (so, { stray = false } = {}) => {
       const dir = fs.mkdtempSync(path.join(HOME, 'gate-torn-')), file = path.join(dir, 'w.buf');
       const X = recClaude(5).replace('GAP-5', 'GAP-5-' + 'x'.repeat(4000));
       fs.writeFileSync(file, recClaude(0) + '\n' + X + '\n');                                // the restore's read holds X WHOLE
@@ -400,15 +407,18 @@ setInterval(() => {}, 1e3);
         const ask = askOf(writes), fl = SJ.fenceLine(ask ? ask.id : 'none');
         fs.appendFileSync(file, fl + '\n' + recClaude(6) + '\n');
         Ld.emit(X.slice(X.length - 900) + '\n');                                            // the END fell inside X's stdout write: its last 900 bytes
+        if (stray) Ld.emit(recClaude(8) + '\n');
         Ld.emit(fl + '\n' + recClaude(6) + '\n');
         const lines = sess.buffer.split('\n');
         return { asked: !!ask, frag: lines.filter((l) => !!l && l !== X && X.endsWith(l)).length, whole: lines.filter((l) => l === X).length, n6: sess.buffer.split('GAP-6').length - 1, skipped: warns.some((w) => /not in the file/.test(w)) };
       } finally { console.warn = w0; }
     };
     const tg = await tornReadRun(soOf(SO, 'tg'));
-    ok(tg.asked && tg.skipped && tg.frag === 0 && tg.whole === 1 && tg.n6 === 1, `A PIPE whose END fell inside a line the read already held WHOLE (its 4 000-byte write still running): the gap is skipped (said), the fragment is DROPPED — the ring holds that line once, whole (${tg.whole}), no fragment (${tg.frag}), and the line after the fence once`, tg);
-    const tr = await tornReadRun(soOf(require(M.write('src/server/session-stdout.js', anchored(soSrc, '      const lead = gap.skipped && ptyProcess._pipe ? SJ.dropTornHead(before, session.buffer) : ', '      const lead = /* MUTANT: the torn head fed */ ', 'pipe-torn-fed'), 'pipe-torn-fed')), 'tr'));
-    ok(tr.frag === 1, 'RED: a gate without the drop — the torn fragment of that line reaches the ring (it will not parse)', tr);
+    const ts = await tornReadRun(soOf(SO, 'ts'), { stray: true });
+    ok(tg.asked && !tg.skipped && [tg, ts].every((x) => x.frag === 0 && x.whole === 1 && x.n6 === 1) && ts.skipped, `A PIPE whose END fell inside a line the read already held WHOLE (its 4 000-byte write still running): the fragment is set aside and the gap closed; beside a line that is in no file the gap is skipped (said) and the fragment DROPPED — the ring holds that line once, whole (${tg.whole}, ${ts.whole}), no fragment (${tg.frag}, ${ts.frag}), and the line after the fence once`, { tg, ts });
+    const tr = await tornReadRun(soOf(require(M.write('src/server/session-stdout.js', anchored(soSrc, '      const lead = gap.skipped && ptyProcess._pipe ? SJ.dropTornHead(before, session.buffer) : ', '      const lead = /* MUTANT: the torn head fed */ ', 'pipe-torn-fed'), 'pipe-torn-fed')), 'tr'), { stray: true });
+    const tu = await tornReadRun(soOf(require(M.write('src/server/session-stdout.js', anchored(soSrc, '      if (gap.torn) before = SJ.dropSaid(before, 1);', '', 'pipe-torn-kept'), 'pipe-torn-kept')), 'tu'));
+    ok(tr.frag === 1 && tu.frag === 1, 'RED: a gate without the one drop or without the other — the torn fragment of that line reaches the ring (it will not parse)', { tr, tu });
     // r5852 (2): A CONVERSATION THAT ENDS INSIDE THE WINDOW — its last lines said and in its file after the read, then it EXITS: the fence is
     // never answered; at the exit the file is read ONCE more from the fence's mark and its whole lines fed. RED: the exit opens the gate unread
     const exitRun = async (so) => {
@@ -1118,7 +1128,7 @@ setInterval(() => { }, 1e3);
     const ha = await headless(() => gate(HUB, halfAgy)), har = await headless(() => gate(GLUED, halfAgy));
     ok(ha.kept === '034' && har.kept === '04', `a half line the read met, its gap not closed: the records after it are whole in such a ring (${ha.kept}); RED: the first of them glued to it (${har.kept})`, { ha, har });
     // A LINE THE CONNECT TORE, behind dtach's preamble: its head from the file, its tail from the stream, one line. RED: the held bytes fed as they came
-    const RAW_HELD = hubWith(anchored(anchored(soA, 'const before = SJ.sinceConnect(all.slice(0, k)),', 'const before = all.slice(0, k),   /* MUTANT: as they came */', 'acp-raw-fence'), "let held = SJ.sinceConnect(gate.held.join(''));", "let held = gate.held.join('');", 'acp-raw-exit'), 'acp-raw-held');
+    const RAW_HELD = hubWith(anchored(anchored(soA, 'let before = SJ.sinceConnect(all.slice(0, k));', 'let before = all.slice(0, k);   /* MUTANT: as they came */', 'acp-raw-fence'), "let held = SJ.sinceConnect(gate.held.join(''));", "let held = gate.held.join('');", 'acp-raw-exit'), 'acp-raw-held');
     const tornAt = { lost: [T(2), T(3)], live: [T(3).slice(-60)] }, tornEnd = { ...tornAt, ends: 'exit', after: [] };
     const cc = await gate(HUB, tornAt), cx = await gate(HUB, tornEnd), ccr = await gate(RAW_HELD, tornAt), cxr = await gate(RAW_HELD, tornEnd);
     ok(cc.ring === '01234' && !cc.broken && cc.page === '1234' && !cc.marks.length && cx.ring === '0123' && !cx.broken && cx.page === '123' && ccr.broken === 1 && ccr.page === '124' && cxr.broken === 1 && cxr.page === '12',
@@ -1134,8 +1144,8 @@ setInterval(() => { }, 1e3);
     // an edge INSIDE a character of several bytes (ordinary for Chinese text): the marks its last bytes decode to are no part of the line
     const ZHL = JSON.stringify({ type: 'acp', kind: 'update', text: '重启的那一刻，它正写到一句话的中间' }), zb = Buffer.from(ZHL + '\r\n'); let zk = zb.length - 24; while ((zb[zk] & 0xc0) !== 0x80) zk--;
     const zl = `\x1b[H\x1b[J${zb.subarray(zk).toString('utf8')}`, zf = SJ.fenceLine('Z'), zg = SJ.fenceGap({ text: `${T(2)}\n${ZHL}\n${zf}\n` }, zf, SJ.sinceConnect(zl)), zr = SJ.fenceGap({ text: `${T(2)}\n${ZHL}\n${zf}\n` }, zf, zl);
-    ok(zl.includes('\u{fffd}') && zg.lost + SJ.sinceConnect(zl) === `${T(2)}\n${ZHL}\r\n` && !!zr.skipped && SJ.sinceConnect(`${T(1)}\n`) === `${T(1)}\n` && SJ.sinceConnect('') === '',
-      'sinceConnect (PURE): a line torn inside a Chinese character is whole again; what holds no preamble is as it came; RED (as it came): the line reads as one the file does not hold', { zg, zr });
+    ok(zl.includes('\u{fffd}') && zg.lost + SJ.sinceConnect(zl) === `${T(2)}\n${ZHL}\r\n` && !zg.torn && zr.torn === true && zr.lost === `${T(2)}\n${ZHL}\n` && SJ.sinceConnect(`${T(1)}\n`) === `${T(1)}\n` && SJ.sinceConnect('') === '',
+      'sinceConnect (PURE): a line torn inside a Chinese character is whole again; what holds no preamble is as it came; as it came, its end is taken for no line of the file and set aside, and the whole one is read from there', { zg, zr });
 
     // THE READER's OWN BELT — the same ask read twice by any road is one card, and an answered one never opens again; another process's ask with the
     // same number is another ask; a question a store states again is taken again

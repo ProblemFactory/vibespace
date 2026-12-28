@@ -33,6 +33,8 @@ const { helperWaits, noticeOf } = require('./conversation-facts.js'); // PURE (B
 const { permissionOutcome, outcomeHead, isStoppedRun, isAgentCutOff, callEndWhy } = require('./permission-outcome.js'); // PURE (lane S1 verify r5): the CENSUS of the CLI's own permission-outcome sentences — the ONE reader of a tool_result's word
 const { safetyStopOf } = require('./safety-stop.js'); // PURE (lane classifier-stop-card): the CENSUS of the CLI's own safety-stop sentences — the stop card's one reader
 
+// The program's own words that an answer it was writing is given up and made anew (row B-f955: _writingMeets)
+const givenUp = (raw) => raw.type === 'system' && (raw.subtype === 'api_retry' || raw.subtype === 'model_refusal_fallback');
 // System subtypes _processSystem actually renders/consumes — anything else
 // trips the unhandled-subtype breadcrumb (2.227.5). Keep in sync when adding
 // a branch; task_* are handled under the tool_use_id path.
@@ -1118,6 +1120,49 @@ class MessageManager extends MessageWindow {
     if (over.rows && this._chain) for (const r of over.rows) this._chain.read(r, { again: true, tail: this._isTail() });   // a record's last place in the file is where a later row hangs on it
   }
 
+  // ── A TEXT THAT IS BEING WRITTEN (row B-f955, unit two, 主开发 r18932 / r18936; src/claude-letters.js) ⇒ kb-file-structure «CLAUDE'S REPLY LETTER BY LETTER» ──
+  /** A line of the wrapper's, no record of the program's: letters of the text block `at` of the message `id`. The card gets the very name its record would give it (recordKey: the message's id), so the record, a rebuild and
+   *  every mark by name meet one card. `end`: the block is over without its record; the next line tells why (_writingMeets) */
+  letters(rec, emit = true) {
+    if (!rec || typeof rec.id !== 'string' || !rec.id) return;
+    const w = this._writing, mine = !!w && w.of === rec.id && w.at === rec.at;
+    if (rec.end) { if (mine) w.over = true; return; }
+    const text = typeof rec.text === 'string' ? rec.text : '', from = Number(rec.from) || 0;
+    if (mine) {
+      const own = w.card.content[0].text, more = from > own.length ? '' : text.slice(own.length - from);
+      if (more) { this._openText = w.card; this._grow(w.card, 'text', more, emit); }
+      return;
+    }
+    if (w) this._leftOut(emit, w.of !== rec.id);
+    if (from || !text) return;   // its beginning was said before this list listened, and it is said again whole behind the fence; else the record brings it
+    if (this._blocks && this._blocks.id === rec.id && this._blocks.n > rec.at) return;   // …and has brought it: that block's record was read from the file a moment before the live stream said its letters
+    this._finalizeStreaming(emit); this._leaveRecord('m:' + rec.id); this._currentTs = Date.now();
+    const card = this._openText = this._create({ role: 'assistant', status: 'streaming', content: [{ type: 'text', text }] });
+    this._writing = { id: card.id, card, of: rec.id, at: rec.at, over: false };   // `of` the message `at` its block
+    if (emit) this._emit({ op: 'create', message: card });
+  }
+  /** …as one line, for the list that takes this one's place (src/normalizers.js rebuildHistory), or null */
+  lettersSoFar() { const w = this._writing; return w && !w.over ? { type: '_letters', id: w.of, at: w.at, from: 0, text: w.card.content[0].text } : null; }
+  /** WHAT THE NEXT RECORD SAYS OF IT. The attempt was given up, and its text comes once more under another id: this card is taken back. The program says so (givenUp), or the answer simply goes on under another id: a message whose
+   *  last text has no record is followed by no other one of the same turn. Its block is over, no record of it came and ITS message goes on, or the turn ends: the program left it out of its record. A program that ended in its middle
+   *  says neither, and what the next one says at the begin of its turn (init) tells nothing of it: the card stands as it is. (The record of the block itself settles the card: _processAssistant) */
+  _writingMeets(raw, emit) {
+    const w = this._writing;
+    if (raw.type === 'system' && raw.subtype === 'init') { this._writing = null; this._finalizeStreaming(emit); return; }
+    if (givenUp(raw)) { if (w.over) this._leftOut(emit, true); return; }   // (a text that goes on was not given up: that is another request's word, a helper's)
+    if (raw.parent_tool_use_id || raw.isSidechain || raw._fromWebui || !['assistant', 'user', 'result'].includes(raw.type)) return;
+    const says = raw.type === 'assistant' ? raw.message || {} : null, other = !!says && says.id !== w.of;
+    if (says && !other && Array.isArray(says.content) && says.content.some((b) => b?.type === 'text')) return;
+    if (w.over || other) this._leftOut(emit, other && says.model !== '<synthetic>'); else if (raw.type === 'result') this._writing = null;   // (a line that the program writes itself, that it gave up for good, is no text made anew)
+  }
+  _leftOut(emit, again = false) {
+    const { card } = this._writing; this._writing = null;
+    if (this.messageIndex.get(card.id) !== card) return;
+    if (again) { if (card.status === 'streaming') this._finalizeStreaming(emit); const ids = applyRewound(this.messages, [card.id], 'superseded'); if (ids.length && emit) this._emit(rewoundOp({ harness: 'claude', toMessageId: ids[0], ids, kind: 'superseded', ts: this._currentTs })); return; }
+    card.notKept = this.harnessLabel; card.status = 'complete'; if (this._openText === card) this._openText = null;
+    if (emit) this._emit({ op: 'edit', id: card.id, fields: { status: 'complete', notKept: card.notKept } });
+  }
+
   _finalizeStreaming(emit) {
     const close = (m) => {
       if (m.status !== 'streaming') return;
@@ -1171,6 +1216,7 @@ class MessageManager extends MessageWindow {
     // Extract timestamp from raw message for _create
     this._currentTs = this._recordTs(raw, emit);
     this._currentLine = Number.isFinite(raw.__line) ? raw.__line : null; // source file line (gap loads only)
+    if (this._writing) this._writingMeets(raw, emit);
     if (this._load) this._load.byte = this._load.at ? this._load.at(raw) : null;   // …a load knows the byte alone (_noteByte)
     // 主开发 r9410: THE RECORDS THIS VIEW WAS FED — a tail resident's conversion (recordsFromStart false, no op said) keeps the ids of the
     // records it feeds while it runs, so a cut's anchor on a record IN this view that makes no card is never taken for one before it
@@ -3015,6 +3061,7 @@ class MessageManager extends MessageWindow {
   _processAssistant(raw, emit) {
     const content = raw.message?.content;
     if (!Array.isArray(content) || !content.length) return;
+    { const id = raw.message.id, b = this._blocks; if (b && b.id === id) b.n += content.length; else this._blocks = { id, n: content.length }; }   // row B-f955: how many blocks of the newest message have come whole (`letters` asks)
 
     // Per-turn serving model — lets the UI detect silent auto-fallback
     // (harness swapped models mid-session; e.g. fable-5 → opus under load).
@@ -3055,12 +3102,14 @@ class MessageManager extends MessageWindow {
         // below it is not «last» in the turn: lane midturn-order). It reads ROLE and STATUS, never the message id (the CLI's several
         // records of ONE message): a text record of a NEW id never follows another id's with nothing between in the CLI's own
         // transcript — measured by the coordinator on real data, 2026-12-03: none (主开发 r8040)
-        const last = this._lastPlaced();
+        // …but of a text whose letters were drawn (row B-f955) the id is asked: its record settles that card, wherever it stands by now (another message's record has closed it before this: _writingMeets)
+        const w = this._writing, own = w && raw.message?.id === w.of ? w.card : null, last = own || this._lastPlaced();
+        if (own) { this._writing = null; own.status = 'streaming'; own.uuid = this._currentUuid; this._openText = own; }
         if (last && last.role === 'assistant' && last.status === 'streaming' && last.content[0]?.type === 'text') {
           last.content = [{ type: 'text', text: block.text || '' }];
           last.meta = recMeta; // later records of the same message carry the final usage
           if (this._load && !`${last.id}.`.startsWith(`${this.sessionId}:${this._currentRk}.`)) this._load.cards.delete(last);   // another message's words now: the byte noted for the card is not where they stand (a landing finds none for it either)
-          if (emit) this._emit({ op: 'edit', id: last.id, fields: { content: last.content, meta: recMeta } });
+          if (emit) this._emit({ op: 'edit', id: last.id, fields: { content: last.content, meta: recMeta, ...(own ? { status: 'streaming', uuid: own.uuid } : {}) } });
         } else {
           this._finalizeStreaming(emit);
           const msg = this._openText = this._create({ role: 'assistant', status: 'streaming', content: [{ type: 'text', text: block.text || '' }], meta: recMeta });
@@ -3715,6 +3764,7 @@ function jumpNoticeFacts(j) {
 const KNOWN_IGNORED_RECORD_TYPES = new Set([
   // live stream, consumed by the server consumer
   'tool_progress', 'set_in_progress_tool_use_ids', 'rate_limit_event', 'compact_progress', 'command_lifecycle', 'stream_event', 'keep_alive',
+  '_letters',   // row B-f955: letters of a text that is being written (src/claude-letters.js), never a record
   '_fence',   // B-cd4b: a wrapper's answer to a restoring hub's fence (src/said-journal.js) — the catch-up's mark, never content
   '_stdin_ack', '_stdin_nack', '_remote_state',   // _stdin_nack: a torn stdin line's receipt (lane human-cli r2) — its warning is a system/informational record
   'conversation_reset',   // row B-8c35: a chat's /clear, or a plan accepted with a fresh start: which conversation the window runs from here on (claude-stream-json reads it); what it cleared stays in the window's view

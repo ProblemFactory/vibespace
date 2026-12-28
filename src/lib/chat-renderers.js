@@ -1979,7 +1979,8 @@ class ChatRenderers {
       html = `<details class="chat-thinking"${msg.status === 'streaming' ? ' open' : ''}><summary><span class="chat-thinking-label">${t('Thinking')}</span></summary><pre>${escHtml(thinkTxt)}</pre></details>`;
     } else if (block.type === 'text') {
       html = `<div class="chat-text">${this.renderMarkdown(stripAnsi(block.text || ''), { vsLinks: true })}</div>`   // the conversation's own words: the scheme's links (the option)
-        + (msg.backendMeta?.cutOff ? `<div class="chat-cut-off">${escHtml(t('Cut off: the agent stopped before the end of this message'))}</div>` : '');   // row B-1970: Codex marks it so in its own file
+        + (msg.backendMeta?.cutOff ? `<div class="chat-cut-off">${escHtml(t('Cut off: the agent stopped before the end of this message'))}</div>` : '')   // row B-1970: Codex marks it so in its own file
+        + (msg.notKept ? `<div class="chat-cut-off" title="${escHtml(t('{name} left this text out of its own record of the conversation. It can be gone the next time VibeSpace loads the conversation.', { name: msg.notKept }))}">${escHtml(t('Not kept by {name}', { name: msg.notKept }))}</div>` : '');   // row B-f955: its letters came, its record did not (src/message-manager.js _leftOut)
     } else {
       return null;
     }

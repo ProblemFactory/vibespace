@@ -478,6 +478,13 @@ const SETTINGS_SCHEMA = {
     tier: 'advanced',
     category: t('Session'), liveApply: true,
   },
+  // row B-f955 (the owner, 2026-12-28): read by the hub at a chat's start (src/ws-create.js)
+  'chat.replyLetters': {
+    type: 'boolean', default: true,
+    label: t('Show Claude\'s replies letter by letter'),
+    description: t('Claude\'s answers appear while they are written, no longer a paragraph at a time. Costs no usage. Holds from a chat\'s next start. Chats on a paired computer still show a paragraph at a time.'),
+    category: t('Chat'), liveApply: true,
+  },
   'chat.showHookCards': {
     type: 'boolean', default: true,
     label: t('Show hook cards in chat'),

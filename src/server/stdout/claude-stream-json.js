@@ -30,6 +30,7 @@ const fs = require('fs');
 const { readExact, readWhole } = require('../../read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
 const TAIL = require('../transcript-tail.js');   // row B-1c52: a file followed as it grows, the helpers' watch's own way of reading
 const WF = require('../../server/wrapper-files.js');   // (f) r6410: the held caps renewed on the wrapper's own verbs publication
+const CL = require('../../claude-letters.js');   // row B-f955: the wrapper's line of the letters of a text that is being written (PURE)
 const { trimRing } = require('../../chat-ring.js');   // B-5a4d: THE ONE TRIM of a claude chat's ring (a held message's copy + its queue records are carried while owed)
 const WD = require('../../watch-door.js');   // 主开发 2026-11-19: every file watch through the one door (a refused watch is a poll, never a throw)
 const os = require('os');
@@ -803,12 +804,13 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
     // unstamped record with no stamped neighbour behind it is judged by the one
     // ahead (bounded in src/record-lateness.js, never a timer).
     session._peekStamp = () => nextStampIn(lineBuf);
+    const kept = CL.createCut();   // row B-f955: the ring never holds a line of letters: whoever reads it finds the whole records alone
 
     ptyProcess.onData((output) => {
       // B-5a4d (lane bl-keys-misc): past 750 000 chars of text that is not owed the ring keeps its last 500 000 at a line, and
       // the records a person's HELD message still needs (its copy, its queue records) are carried in front, whatever their size —
       // never cut while owed (src/chat-ring.js)
-      session.buffer = trimRing(session.buffer + output, session, id);
+      session.buffer = trimRing(session.buffer + kept(output), session, id);
       lineBuf += output;
       let nlIdx;
       while ((nlIdx = lineBuf.indexOf('\n')) !== -1) {
@@ -824,6 +826,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
         try {
           const msg = JSON.parse(line);
           parsed = true; parsedMsg = msg;
+          if (msg.type === CL.LINE) { feedLive(session, msg); continue; }   // B-f955: no record: nobody below counts one
           // EVERY record shows its stamp to the stream clock FIRST (lane-hot-
           // switch): the live-fact consumers below ask the engine whether a
           // record is a backlog's before they act on it.

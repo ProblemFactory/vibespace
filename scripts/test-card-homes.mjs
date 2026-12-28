@@ -115,6 +115,7 @@ const PLACES = [
   [CLAUDE, '_processAssistant', "noticeKind: 'model-fallback'", ['model-fallback']],
   [CLAUDE, '_processAssistant', "type: 'thinking'", ['thinking']],
   [CLAUDE, '_processAssistant', "status: 'streaming'", ['text']],
+  [CLAUDE, 'letters', "status: 'streaming'", ['text']],   // row B-f955: the same card, made before its record comes
   [CLAUDE, '_processAssistant', 'this._place(msg)', ['tool']],
   [CLAUDE, '_processResult', 'const pm = ', ['peer']],
   [CLAUDE, '_processResult', 'const lm = ', ['result-line']],

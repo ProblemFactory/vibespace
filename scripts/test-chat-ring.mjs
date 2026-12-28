@@ -286,7 +286,7 @@ WD.section('⑥');
 // too — one whose store keeps heads they only append to (B-54e3, 主开发 r15075; its row below, its scenes in test-attach-rebuild)
 const WRITES = [
   ['server.js', 's.buffer = require(\'./src/chat-ring.js\').trimRing(s.buffer + JSON.stringify(userMsg) + \'\\n\', s, id);', 1, 'ring', 'the automatic resume\'s send (the fifth writer, r1488 (3))'],
-  ['src/server/stdout/claude-stream-json.js', 'session.buffer = trimRing(session.buffer + output, session, id);', 1, 'ring', 'the stream parser'],
+  ['src/server/stdout/claude-stream-json.js', 'session.buffer = trimRing(session.buffer + kept(output), session, id);', 1, 'ring', 'the stream parser (`kept`: no line of letters, row B-f955)'],
   ['src/server/user-input.js', 'session.buffer = trimRing(session.buffer + JSON.stringify(userMsg) + \'\\n\', session, sessionId);', 1, 'ring', 'the person\'s send record'],
   ['src/server/user-input.js', 'session.buffer = trimRing(session.buffer + JSON.stringify(record) + \'\\n\', session, sessionId);', 1, 'ring', 'what the hub gives back of its own: what a Stop took (row B-b4bf), what its program never heard (row B-fea9)'],
   ['src/server/permission-answer.js', 'session.buffer = trimRing(session.buffer + payload + \'\\n\', session);', 1, 'ring', 'a permission answer'],

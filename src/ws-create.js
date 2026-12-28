@@ -1616,6 +1616,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // LOCAL spawns only (the remote field is data.hostId — a data.host
             // guard was a dead check, caught by the 2.344.0 review): accept
             // only where our peer-messaging can actually deliver.
+            replyLetters: !third && (() => { try { return !data.hostId && serverSetting('chat.replyLetters') !== false; } catch { return !data.hostId; } })(),   // row B-f955: a chat of this computer, from this start on (the claude adapter reads it alone); not the third mode, whose program says no pieces
             acceptPeerMessages: !third && (() => { try { return !data.hostId && serverSetting('agents.jobNotify') !== false; } catch { return !data.hostId; } })(),
             // unit «billing pick alive» (src/billing-pick.js): a subscription the person picked sets the machine's key helper aside —
             // false for the bare «the CLI's own login» case, whose argv stays the release's byte for byte

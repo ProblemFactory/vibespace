@@ -261,6 +261,7 @@ const CONVERTER_LOCALS = [
   { name: '(a temporary)', why: 'a set spread or iterated in the same expression ([...new Set(x)], for (… of new Set(x))): it lives for that expression only' },
 ];
 const RUN_STATE = [
+  { name: '_blocks', why: 'how many blocks of the newest message have come whole (row B-f955): that message\'s own id and a count, made anew with each message: never a card, never a key a later record folds by' },
   { name: 'messages', why: 'the cards themselves, in their order: the window\'s own list (messageIndex is its index), never a key a later record folds by; the last one placed takes a document\'s next page pictures by its place alone, which the page above draws (pass.folds)' },
   { name: '_queue', why: 'the wrapper\'s prompt queue as last published (the hub\'s live queue, replaced whole at each publish): never a transcript\'s fold, never a card' },
 ];

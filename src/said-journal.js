@@ -42,7 +42,7 @@ const FENCE_VERSION = 1;   // a wrapper's sidecar adverts `caps.fence` = this: t
 /** the fence record a wrapper says for a hub's ask (its id bounded: an ask's id is the hub's own random word) */
 function fenceLine(id) { return JSON.stringify({ type: FENCE_TYPE, id: String(id == null ? '' : id).slice(0, 64) }); }
 /** the hub's ask of a fence (a stdin frame; never forwarded to a CLI) */
-function fenceAsk(id) { return JSON.stringify({ type: 'webui_fence', id: String(id == null ? '' : id).slice(0, 64) }); }
+function fenceAsk(id) { return JSON.stringify({ type: 'webui_fence', id: String(id == null ? '' : id).slice(0, 64), letters: true }); }   // `letters` (row B-f955): this hub reads the letters of a text that is being written; one that does not say it gets none (data/bin/chat-wrapper.js)
 /** B-54e3 (主开发 r15182, r15257): THE FENCE OF AN ACP OR ANTIGRAVITY WRAPPER FROM BEFORE THE JOURNAL that still runs. It says no `_fence`, but it states
  *  its queue when asked (`caps.queueResync`), and that statement is a record of its ring like any other: a file of it that holds the statement
  *  holds every line said before it — by the wrapper's own order, never by a clock. The ask (a stdin frame): */
@@ -164,6 +164,9 @@ function fenceGap(cu, line, live, fed = '') {
       if (same) { const m2 = match(L.slice(t)); if (m2.miss === undefined) { m = m2; twice = t; } }
     }
   }
+  // …or its first line is the end of one that is in no file: a transport's, letters of a text that is being written (row B-f955, some ten a second), torn by the connect. Every SAID line is in the file, so what matches none of them is none:
+  // the rest is read as if it had not come, and `torn` tells the caller to feed it to nobody (dropSaid, one line)
+  if (m.miss !== undefined && L.length && L[0][0] !== '{' && (L.length < 2 || L[1][0] === '{')) { const r = fenceGap(cu, line, L.slice(1).map((l) => l + '\n').join(''), fed); if (!r.skipped) return { ...r, torn: true }; }
   if (m.miss !== undefined) return { skipped: `a line the live stream brought is not in the file (${m.miss} bytes)` };
   return { lost: m.lost, rest: m.rest || '', drop: cu.drop || '', twice };   // rest (r5965 (3)): what the file holds after the stream's last line
 }

@@ -191,6 +191,10 @@ meta.caps.undeliveredActs = 1;   // B-5a4d root unit 3 (r4664): this process end
 let SJ = null; try { SJ = require(path.join(__dirname, '..', '..', 'src', 'said-journal.js')); } catch { SJ = null; }
 const JOURNAL = SJ ? SJ.create({ file: bufferFile, rewrite: () => persistNow(), say: log }) : null;
 if (JOURNAL) meta.caps.fence = SJ.FENCE_VERSION;   // a restoring hub asks this wrapper's fence (session-stdout's gate)
+// THE REPLY LETTER BY LETTER (row B-f955, unit two, 主开发 r18932 / r18936; src/claude-letters.js says the law): a chat whose start asked for them (the hub's
+// argument) has the program say each piece of its text too. They end here: joined, and said to the hub as a line of our own that is in no file and in no ring
+let CL = null; try { CL = require(path.join(__dirname, '..', '..', 'src', 'claude-letters.js')); } catch { CL = null; }
+const LETTERS = CL && SJ && SJ.createPieces ? CL.createReader({ pieces: SJ.createPieces({ write: (rec) => tell(rec), alone: true }), tell: (rec) => tell(rec) }) : null;
 // THE CONVERSATION'S FACTS, KEPT WHERE THEY ARE BORN (lane conversation-facts, majordomo piece 2 — 主开发's ruling, road A):
 // this process reads every record from the CLI's first line and outlives every hub restart, so it keeps what a restarted hub
 // cannot read back — OBSERVATIONS only (it never updates; the hub judges them at read time): whether it saw the CLI's first
@@ -1482,6 +1486,10 @@ function laid(line) {
   if (JOURNAL) JOURNAL.add(line + '\n');
   if (!batchDepth) onDisk();
 }
+/** a line of letters, for the hub that listens now and for nobody after it: in no file. `lettersHeard`: that hub knows such a line. The one that started this program does, or it had not asked for them; the next one says so
+ *  with its fence, and to one that does not (VibeSpace put back to an earlier version while this chat runs) each would be a record of a kind it does not know, ten a second */
+let lettersHeard = true;
+function tell(rec) { if (!lettersHeard) return; const line = JSON.stringify(rec); if (batchDepth) batchOut.push(line); else { try { process.stdout.write(line + '\n'); } catch {} } }
 function say(line) { if (batchDepth) batchOut.push(line); else { onDisk(); try { process.stdout.write(line + '\n'); } catch {} } }   // B-cd4b: on disk (the journal's append) before it is said
 function beginBatch() { batchDepth++; }
 function endBatch() {
@@ -1513,11 +1521,13 @@ function record(type, fields = {}) {
 // FENCE_KEEP_MS — a whole rewrite in that window keeps it at its place — then leaves it; every reader ignores the record
 // (src/message-manager.js KNOWN_IGNORED_RECORD_TYPES).
 const FENCE_KEEP_MS = 10000;
-function sayFence(id) {
+function sayFence(id, letters) {
+  lettersHeard = letters === true;
   const line = SJ.fenceLine(id);
   buffer += line + '\n';
   JOURNAL.add(line + '\n');
   say(line);
+  const sofar = LETTERS?.soFar(); if (sofar) tell(sofar);   // a hub that starts in the middle of a text: no file has its beginning (row B-f955)
   const t = setTimeout(() => { const at = buffer.indexOf(line + '\n'); if (at < 0) return; buffer = buffer.slice(0, at) + buffer.slice(at + line.length + 1); schedulePersist(true); }, FENCE_KEEP_MS);
   if (t && t.unref) t.unref();
 }
@@ -2628,6 +2638,7 @@ function restartFailed(why) {
  *  'killed': its view closes); its turn's end — `result` error_during_execution, then 'idle' — what every reader already reads for an
  *  interrupted turn; each marked `webui_jump`. The turn gate: nothing runs, nothing owed (its handed frames were settled by its exit). */
 function endKilledTurn() {
+  LETTERS?.ended();
   const mark = { level: 'kill' };
   for (const id of openAsks) record('control_cancel_request', { request_id: id, webui_jump: mark });
   openAsks.clear();
@@ -2824,6 +2835,10 @@ function processLine(line) {
     log(`Non-JSON line: ${line.substring(0, 100)}`);
     return;
   }
+  // row B-f955: the pieces of a text end here, in front of every reader below: none of them ever counts one. A status «requesting» in front of each request comes with them alone (the program holds it back otherwise)
+  if (msg.type === 'stream_event') { LETTERS?.event(msg); return; }
+  LETTERS?.record(msg);
+  if (msg.type === 'system' && msg.subtype === 'status' && msg.status === 'requesting') return;
 
   // Keeper sentinel: claude exited ON THE HOST — the session is really over.
   // Not teed/buffered (it's transport metadata, not conversation content).
@@ -3387,9 +3402,10 @@ function finalize(exitCode, signal) {
   shuttingDown = true;
   // Flush any remaining partial line
   const rest = lineBufB.toString('utf8').trim();
+  LETTERS?.ended();
   if (rest) {
     try {
-      JSON.parse(rest);
+      if (JSON.parse(rest)?.type === 'stream_event') throw new Error('a piece of a text');   // (row B-f955: it ends here, whole or not)
       buffer += rest + '\n';
       if (JOURNAL) { JOURNAL.add(rest + '\n'); JOURNAL.flush(); }   // B-cd4b: on disk before it is said
       try { process.stdout.write(rest + '\n'); } catch {}
@@ -3530,7 +3546,7 @@ try {
       }
       // Immediately ack on stdout so the server knows stdin is alive — before claude processes the message, so it works
       // even when the model takes 30+ seconds to respond. A receipt's key is the CLI's ask, never Claude's: stripped.
-      if (parsed.type === 'webui_fence') { if (JOURNAL) sayFence(parsed.id); continue; }   // B-cd4b: a restoring hub's fence — never acked, never the CLI's
+      if (parsed.type === 'webui_fence') { if (JOURNAL) sayFence(parsed.id, parsed.letters); continue; }   // B-cd4b: a restoring hub's fence — never acked, never the CLI's
       const receipt = parsed.webui_receipt === true;
       if (receipt) { delete parsed.webui_receipt; line = JSON.stringify(parsed); }
       ackLine(parsed.webui_msg_id || parsed.request_id || null, receipt, parsed.type === 'control_request' && !!parsed.request && parsed.request.subtype === 'interrupt');

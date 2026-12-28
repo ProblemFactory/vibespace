@@ -53,6 +53,7 @@ function createMessageManager(backend, sessionId, opts) {
 function feedLive(session, msg) {
   if (!session?._normalizer) return;
   if (session._rebuildQueue) { session._rebuildQueue.push({ kind: 'live', msg }); return; }
+  if (msg && msg.type === '_letters') { session._normalizer.letters?.(msg); return; }   // row B-f955 (src/claude-letters.js): letters of a text that is being written, no record
   const v0 = session._normalizer.pendingAsksVersion;
   const p0 = session._normalizer.permissionOpsVersion; // lane parked-ask-inbox: codex / ACP keep no pending level — a permission op is their change
   session._normalizer.processLive(msg);
@@ -956,6 +957,7 @@ function drainQueue(session, mm, ctx = null) {
       else if (e.kind === 'perm-stale') applyPermissionStale(mm, e.requestId, e.staleBy);
       else if (e.kind === 'ask-redraw') redrawInViews(session, mm, e.requestId);
       else if (e.kind === 'helper-result') applyHelperResults(session, mm, e.msg);
+      else if (e.msg && e.msg.type === '_letters') mm.letters?.(e.msg);
       else { mm.processLive(e.msg); if (session._normalizer === mm) routeToHelperView(session, e.msg); }
     } catch (err) { console.error('[normalizer] queued record skipped after rebuild:', err.message); }
   }
@@ -1018,6 +1020,7 @@ function rebuildHistory(session, sessionId, records, { budgetMs, onProgress, rep
   // what says that the older pages can bring a card older than this load (leftToPages); a message never delivered, drawn above the first record, is no record of the file
   const seam = require('./history-seam.js').seamOfAsk({ sid: sessionId, host: session.host, conv: session.claudeSessionId || session.backendSessionId, active: session }), paged = seam.by === 'live' && !!seam.stamp && seam.stamp.byte > 0 && mm.constructor.CARD_UUID === true;
   const inFile = paged ? records.filter((r) => !(r && (r.undelivered || r.unconfirmed))) : records;
+  const written = session._normalizer?.lettersSoFar?.() || null;   // row B-f955: a text that is being written stands in no record yet: the new list goes on with it
   session._normalizer = mm;
   session._normEpoch = Math.max(Date.now(), (Number(session._normEpoch) || 0) + 1);   // r8028: it MOVES at every rebuild — two in one millisecond never share one (a resume by seq would keep the first's slab)
   mm.artifactSlab = slabOf(inFile, !!(factsOf(records) || {}).above); // lane artifacts-settle-position: a rebuild's deliverable card lands inside THIS slab or nowhere (or on its older page: leftToPages)
@@ -1026,7 +1029,7 @@ function rebuildHistory(session, sessionId, records, { budgetMs, onProgress, rep
   // the OLD normalizer's ids; a client resuming by seq names the old epoch and
   // takes the full attach. seq itself stays monotonic (a reset never reuses one).
   if (session._opRing) session._opRing.reset();
-  session._rebuildQueue = [];
+  session._rebuildQueue = written ? [{ kind: 'live', msg: written }] : [];
   session._rebuildProgress = { done: 0, total: records?.length || 0 };
   const run = async () => {
     try {

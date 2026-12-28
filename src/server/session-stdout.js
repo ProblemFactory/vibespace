@@ -355,6 +355,7 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
         if (gx && gx.twice) console.warn(`[${id}] the restore's fence: ${gx.twice} line(s) the catch-up fed came live again before its end (${windowSaid()}) — nothing was lost`);
         // B-54e3: the read's half line leaves the ring whether or not a line was lost — left there, the same line come whole on the stream was glued behind it
         if (gx && !gx.skipped && gx.drop && session.buffer.endsWith(gx.drop)) session.buffer = session.buffer.slice(0, session.buffer.length - gx.drop.length);
+        if (gx && gx.torn) held = SJ.dropSaid(held, 1);
         if (gx && gx.twice) held = windowOnce(held, gx.twice);
         if (gx && gx.lost) feedAll(gx.lost);
       }
@@ -379,11 +380,12 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     // is fed after it begins (past a `_fence`, which is no record; AT an older wrapper's answer, which is one)
     const closeGap = (readOn, line, all, k, end) => {
       gate.held = []; gate.size = 0; gate.tail = ''; gate.lineTail = ''; gate.answer = null;
-      const before = SJ.sinceConnect(all.slice(0, k)), after = all.slice(end);   // B-54e3: nothing of the connect itself is fed — its preamble stood inside a line the connect tore
+      let before = SJ.sinceConnect(all.slice(0, k)); const after = all.slice(end);   // B-54e3: nothing of the connect itself is fed — its preamble stood inside a line the connect tore
       gate.open = true; if (gate.timer) { clearTimeout(gate.timer); gate.timer = null; }
       let gap; try { gap = SJ.fenceGap(readOn(), line, before, gate.fed); } catch (e) { gap = { skipped: `its file could not be read (${(e && e.message) || e})` }; }
       if (gap.twice) console.warn(`[${id}] the restore's fence: ${gap.twice} line(s) the catch-up fed came live again (${windowSaid()}) — nothing was lost`);
       if (!gap.skipped && gap.drop && session.buffer.endsWith(gap.drop)) session.buffer = session.buffer.slice(0, session.buffer.length - gap.drop.length);   // B-54e3: whether or not a line was lost (the exit road's word)
+      if (gap.torn) before = SJ.dropSaid(before, 1);   // row B-f955: the end of a line that is in no file, torn by the connect
       const own = gap.twice ? windowOnce(before, gap.twice) : before;
       gate.fed = '';
       if (gap.skipped) console.warn(`[${id}] the restore's fence: ${gap.skipped} — what the survivor said between its catch-up and its connect was not read`);

@@ -13,6 +13,7 @@
  */
 
 const { BackendAdapter } = require('./base');
+const { LETTERS_FLAG } = require('../claude-letters.js');   // PURE
 const { CHAT_TRANSPORT_ARGS, CLAUDE_RESUME_FLAG, CLAUDE_FORK_FLAG, CLAUDE_FORK_AT_FLAG, claudeSpawnMode, claudeRestartArgs, VALUE_FLAGS, flagsEnd, flagWords } = require('../harnesses/claude-transport'); // the ONE spelling (chat-wrapper reads it too) — B-60a0 U3: the fork / resume flags and the in-wrapper restart's list (claudeRestartArgs) with it
 const { worktreeSpawnArgs, toolAllowlistArgs } = require('../backend-caps');
 const { claudeAllowRules, claudeAskRulesFor, spawnPermissionMode } = require('../agent-tool-rules.js'); // lane L: VibeSpace's own agent tools never ask per command (publish asks in a mode that asks anyway)
@@ -270,6 +271,9 @@ class ClaudeCodeAdapter extends BackendAdapter {
     // renders as a highlighted card (src/user-channel.js). A boolean switch,
     // no value, so nothing user-typed reaches argv.
     if (S.brief === true) args.push('--brief');
+    // THE REPLY LETTER BY LETTER (row B-f955, 主开发 r18932; the setting chat.replyLetters): the program says each piece of its text too, and the chat's wrapper reads them. Only where the caller asks: a chat of this computer
+    // (src/ws-create.js). A paired computer keeps what its program says in a file that nothing bounds yet, so it is no flag of the transport's list
+    if (options.replyLetters === true && mode === 'chat' && !args.includes(LETTERS_FLAG)) args.push(LETTERS_FLAG);
     // Prompt-cache levers — each an explicit setting, each validated against
     // the CLI's own accepted vocabulary before it becomes an argv token.
     for (const row of PROMPT_CACHE_FLAGS) {

@@ -268,7 +268,7 @@ try {
     // every method of the claude normalizer that mints a card through `this._create(`: classed by its KEY (the record it came from
     // decides: kindOf), or HUB-ONLY (no record ever: the wrapper's own records, a peer's card)
     const ROWS = { _processAssistant: 'key', _processUser: 'key', _processSystem: 'key', _initCard: 'key', _processResult: 'key', _processAttachment: 'key', _processCodeChange: 'key',
-      _processRewindCut: 'key', _noteUnknownRecord: 'key', _noteDrift: 'key', _autoAllowLine: 'key', _safetyStopCard: 'key',
+      _processRewindCut: 'key', letters: 'key', _noteUnknownRecord: 'key', _noteDrift: 'key', _autoAllowLine: 'key', _safetyStopCard: 'key',
       _processQueuedInput: 'hub', _processQueueOpResult: 'hub', _processQueueSettle: 'hub', _processJumpNotice: 'hub', injectPeerCard: 'hub' };   // _processJumpNotice: B-60a0 U3 — the chat wrapper's own jump_notice
     const sites = {};
     let fn = null;

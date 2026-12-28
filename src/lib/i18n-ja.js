@@ -21405,4 +21405,8 @@ export default {
   "Not taken: {path}. The row keeps {old}. Press Enter in the box to try again": "反映されていません: {path}。行は {old} のままです。欄で Enter を押すと再試行します",
   "Not taken: {path}. Press Enter in the box to try again": "反映されていません: {path}。欄で Enter を押すと再試行します",
   "The row {path} is open to more groups by now than when you typed: its new path was not taken. Look at its tags, then press Enter again": "{path} の行は、入力したときより多くのタスクグループに公開されています。新しいパスは反映していません。タグを確認してから、もう一度 Enter を押してください",
+  "Show Claude's replies letter by letter": "Claude の返信を一文字ずつ表示",
+  "Claude's answers appear while they are written, no longer a paragraph at a time. Costs no usage. Holds from a chat's next start. Chats on a paired computer still show a paragraph at a time.": "Claude の回答を、段落が書き終わるのを待たずに、書かれるそばから表示します。使用量は増えません。チャットの次の開始から有効です。ペアリングしたコンピューターのチャットは、これまでどおり段落ごとに表示されます。",
+  "Not kept by {name}": "{name} はこの文章を残していません",
+  "{name} left this text out of its own record of the conversation. It can be gone the next time VibeSpace loads the conversation.": "{name} が自分の会話記録にこの文章を書き込みませんでした。VibeSpace が次にこの会話を読み込むと、表示されなくなることがあります。",
 };
