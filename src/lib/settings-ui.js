@@ -978,7 +978,7 @@ class SettingsUI {
     fetchJson('/api/browser/display').then((r) => { if (line.isConnected || line.parentNode) line.textContent = machineDisplayText(r); });
   }
 
-  /** row B-1c15: this server's own exit — the line (src/lib/server-exit-words.js) and its door; asked when the row draws, once a change of the switch, of the service or of its address is SAVED, and when any page or VibeSpace itself changes what is kept (`browser-server-exit`) */
+  /** row B-1c15: this server's own exit — the line (src/lib/server-exit-words.js) and its door; asked when the row draws, once a change of the switch, of the service or of its address is SAVED or comes from another page, and when any page or VibeSpace itself changes what is kept (`browser-server-exit`) */
   _renderServerExitFact(info) {
     const line = document.createElement('div'), ws = this.app && this.app.ws;
     line.className = 'settings-row-fact settings-server-exit-fact';
@@ -987,7 +987,11 @@ class SettingsUI {
     const read = () => { const mine = ++n; readServerExit().then((r) => { if (mine === n && (line.isConnected || line.parentNode)) line.textContent = serverExitLine(r && r.ok ? r.exit : null, t, { lang: deviceLocale() }).text; }); };
     const onMsg = (m) => { if (!m || m.type !== 'browser-server-exit') return; if (line.isConnected) read(); else ws?.offGlobal?.(onMsg); };   // (a row that was drawn anew leaves its ear behind: taken off at the next word)
     ws?.onGlobal?.(onMsg);
-    const off = this.settings.onSaveState?.((p, state) => { if (!line.isConnected) { off?.(); return; } if (state === 'saved' && SERVER_EXIT_ROWS.includes(p)) read(); });
+    // another page's change is the server's already: read at once. This page's own is told before it is on its way (the store marks it behind that word), and is read once it is saved
+    const heard = () => queueMicrotask(() => { if (!gone() && !SERVER_EXIT_ROWS.some((p) => ['pending', 'saving'].includes(this.settings.saveStateOf?.(p)))) read(); });
+    const off = this.settings.onSaveState?.((p, state) => { if (!gone() && state === 'saved' && SERVER_EXIT_ROWS.includes(p)) read(); });
+    const gone = () => { if (line.isConnected) return false; off?.(); for (const p of SERVER_EXIT_ROWS) this.settings.off?.(p, heard); return true; };
+    for (const p of SERVER_EXIT_ROWS) this.settings.on?.(p, heard);
     info.append(line, needDoorButton({ label: t('Check or set it…'), kind: 'secondary', door: 'server-exit', run: () => openServerExitDialog(this.app, { onDone: read }) }));
     read();
   }

@@ -45,7 +45,7 @@ function create({ setting, state, direct = () => true, changed = () => { }, now 
     try {
       const may = (road) => X.ownAskVerdict({ on: on(), kept: kept(), lastAskAt: Number(state.get().lastAskAt) || 0, asked, direct: road, now: now() });
       let v = may(true); if (v.ask) v = may(look());   // (the road is looked at only where the rest allows an ask)
-      if (v.why === 'today' && Number(state.get().lastAskAt) > now()) state.put({ lastAskAt: now() });   // a day that lies ahead of the clock is one of today, and tomorrow it is yesterday's
+      if (v.why === 'today' && Number(state.get().lastAskAt) > now()) { state.put({ lastAskAt: now() }); asked = true; }   // a day that lies ahead of the clock is one of today, and tomorrow it is yesterday's; in this life nobody is asked, for the clock may go forward again
       if (!v.ask) return v;
       const s = service(); if (!s.ok) return { ask: false, why: s.code };
       const overtaken = () => { const held = kept(); return !!(held && held.by !== 'itself') || !on(); };   // a person's word that came meanwhile, or the switch
@@ -78,7 +78,7 @@ function create({ setting, state, direct = () => true, changed = () => { }, now 
   /** what the settings' row and its dialog draw */
   function view() {
     const s = service(), st = state.get(), l = st.last && typeof st.last === 'object' ? st.last : null;
-    return { ...(state.held && state.held() ? { unread: true } : {}), kept: kept(), auto: on(), service: s.ok ? { id: s.id, name: s.name } : { id: 'own', name: '', code: s.code }, last: l && Number(l.at) > 0 ? { at: Number(l.at), service: X.SERVICE_IDS.includes(l.service) ? l.service : null, code: String(l.code || '').slice(0, 60) } : null, direct: look(), own: { timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || null } };
+    return { ...(state.held && state.held() ? { unread: true } : {}), kept: kept(), auto: on(), service: s.ok ? { id: s.id, name: s.name } : { id: 'own', name: '', code: s.code }, last: l && Number(l.at) > 0 ? { at: Number(l.at), service: X.SERVICE_IDS.includes(l.service) ? l.service : null, code: String(l.code || '').slice(0, 60) } : null, spent: asked || !!(Number(st.lastAskAt) && now() - Number(st.lastAskAt) < X.DAY_MS) /* the ask of this life, or of today, is made */, direct: look(), own: { timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || null } };
   }
   return { kept, inForce, byItself, check, keep, view };
 }

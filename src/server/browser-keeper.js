@@ -740,7 +740,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
   /** the exit a browser's «Automatic» follows: its profile's own, or this server's where it leaves by this server */
   const leavesHere = (p) => { const row = ENV.byThisServer(p) ? rowOf(p.provider) : null; return !!row && row.starts === true && row.tier === 1; };   // (one that this keeper starts and drives itself: a vendor's own leaves by its vendor, one that is only attached to by its own settings, an application's window is started by the app road)
   /** …does it run on an engine that does not state that it takes a time zone and a language? (its «Automatic» tells it nothing, and the form says so) */
-  const engineTakesNoPlace = (p) => { const c = p.browser; if (!c || c.kind !== 'plugin') return false; try { return engs().statesEnvironment(c.id) !== true; } catch { return true; } };
+  const engineTakesNoPlace = (p) => { const c = p.browser; if (!c || c.kind !== 'plugin') return false; try { return engs().statesEnvironment(c.id) === false; } catch { return false; } };   // (a plain no: one that is off, or that nobody could ask, says nothing)
   const exitOf = (p, proxied) => ENV.keptExitOf(p, serverExit && leavesHere(p) ? serverExit.inForce(true, proxied) : null);   // (`proxied`: what a conversation's own browser file says of its road; without it the person's config of today)
   const pview = (p) => (p ? { ...B.publicProfileView(p), ...(serverExit && leavesHere(p) ? { serverExit: serverExit.inForce(false), ...(engineTakesNoPlace(p) ? { engineTakesNoPlace: true } : {}) } : {}) /* row B-1c15: what its «Automatic» follows, for the person's dialog (no row of the agent's view names it) */, ...((kf) => (kf ? { keepsFolder: kf, ...(kf === 'held' && !(B.providerRow(p.provider) || {}).starts ? { keepsNoFolder: true } : {}) } : {}))(keepsFolderOf(p.id, p)) /* r12690 (1): a provider that no longer starts keeps no folder there — the page names none */, ...(proxyLiveOf(p) !== undefined ? { proxyLive: proxyLiveOf(p), proxyLiveLogin: proxyLiveLoginOf(p) } : {}), mediated: isMediated(p), agentRoad: dialogRoadOf(p).why, scope: B.scopeOf(p), use: B.useDigestOf(p), createdBy: p.createdBy || null, ...(B.isEphemeralProfile(p) ? {} : { recordMine: HM.recordsMine(p), disk: disk.diskOf(p) }) } : null); // (a conversation's own temporary browser is never browsed by the person — no switch of theirs rides its record: verify r1 H1)
   // ── lane grants-unify: "Who can use it" = the profile's row of the ONE grants store, mirrored as `p.grantUse` ──
@@ -3082,7 +3082,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
    * made 0700 under ~/.agent-browser/ (the CLI's own root, so `agent-browser
    * profiles` lists it too); an adopted directory keeps its path.
    */
-  function createProfile(input = {}, { owner = null, dir = null, legacy = false, createdBy = null, use = null, knownKeys = null, by = 'user', builds = null, engine = null, id: mintedId = null, clonedFrom = null, signinOffSince = null, follows = false, languageTold = false } = {}) {
+  function createProfile(input = {}, { owner = null, dir = null, legacy = false, createdBy = null, use = null, knownKeys = null, by = 'user', builds = null, engine = null, id: mintedId = null, clonedFrom = null, signinOffSince = null, follows = false, languageTold = false, environment = null } = {}) {
     refuseIfHeld('creating a profile');   // the B-f276 remainder: refused by name while the registry is held (nothing minted, nothing written)
     ensureLoaded();
     const v = B.validateProfileInput(input, { existing: named(), control, mediation: mediationOn() });
@@ -3110,8 +3110,8 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     const d = dir ? String(dir) : (ownsHere ? path.join(homeDir, '.agent-browser', B.profileDirName(id)) : null);
     if (!dir && d) { try { fs.mkdirSync(d, { recursive: true, mode: 0o700 }); } catch (e) { throw namedError('dir_unwritable', `cannot create the profile directory ${d}: ${e.message}`); } }
     const { ownsDir, ...fields } = v.value;
-    const rec = B.newProfileRecord({ id, ...fields, dir: d, owner, legacy, now: now(), createdBy, followsServer: !legacy && (dir == null || follows === true) && leavesHere({ provider: v.value.provider, host: v.value.host }) });   // row B-1c15: (asked with its proxy at each start: one that gets a proxy goes by that). A folder with logins of its own is no new profile: a copy goes on as its source, one that is taken in keeps this machine's clock
-    if (languageTold === true || (dir != null && !clonedFrom && !legacy && serverExitTold())) rec.languageTold = true;   // …and its browser may go on with a language it was told: this machine's own is said then
+    const rec = B.newProfileRecord({ id, ...fields, dir: d, owner, legacy, now: now(), createdBy, followsServer: !legacy && (dir == null || follows === true) && leavesHere({ provider: v.value.provider, host: v.value.host }) });   // row B-1c15: (asked with its proxy at each start: one that gets a proxy goes by that). A folder with logins of its own is no new profile: a copy goes on as its source, one that is taken in as the conversation's browser it was (adoptDirectory); one that nobody knows is told nothing
+    if (languageTold === true) rec.languageTold = true; if (environment) rec.environment = environment;   // …a browser that was told a language may go on with it: this machine's own is said then
     rec.agentUsedAt = Number(rec.createdAt) || now();   // 主开发 r15012: a profile CREATED here is stamped by its creation (E's clock never starts unknown for it)
     if (typeof signinOffSince === 'string' && signinOffSince) rec.signinOffSince = signinOffSince;   // r13425 (2): a copy's stamp, in the same write as its record
     if (choice.kind !== 'default') rec.browser = choice;
@@ -3313,7 +3313,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     const set = ENV.environmentOf(p), envR = ENV.resolveEnvironment(set.environment, exitOf(p, proxied));   // row B-1c15: + the default of a browser that nobody set anything for (this server's own exit); with nothing to follow it says and does nothing
     let st = ENV.stockLaunchOf(envR, { languageTold: !!p.languageTold, machineTag: ENV.machineLanguageTag() });
     if (isEph(p) && serverExitTold()) st = ENV.stockLaunchOf(envR, { languageTold: true, machineTag: ENV.machineLanguageTag() });   // (a conversation's record is made anew with each of its lives, its kept folder is not)
-    if (set.byDefault && namesLanguage()) st = { ...st, args: [], language: null, languageTold: !!p.languageTold };   // (a language in the person's own browser config stands, over this machine's own said again as well)
+    if (st.args.length && namesNoLanguage(set, envR) && namesLanguage()) st = { ...st, args: [], language: null, languageTold: !!p.languageTold };   // (a language in the person's own browser config stands wherever this browser is set to none, over this machine's own said again as well)
     if (st.language && ENV.fromServer(p, envR).includes('language')) st.languageByServer = true;
     const geolocation = geoPlanFor(p, envR);   // B-9584 U2c: a place (the stored denial + the hold on top) or «blocked» (the stored denial alone); null ⇒ nothing written, nothing armed — r1707 (4): ONE function for the record and the arm
     const notApplied = !geolocation && !!envR.geolocation;   // an ephemeral or a paired machine's profile: nothing written, no hold — said as not applied, never «blocked» or «fixed»
@@ -3497,14 +3497,16 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
    *  what a person set for that browser, else this server's own exit. Once a browser may have been told a language here, one that is told none gets the machine's own said: a kept folder's Chrome would go on with the old one. A browser of
    *  the conversation that RUNS keeps what it was started with: another launch view would start it again under its page */
   function spawnEnvArgs(key, { user = null } = {}) {
-    ensureLoaded(); const p = (key && reg.profiles.find((x) => isEph(x) && x.owner.id === key)) || { ephemeral: true }, set = ENV.environmentOf(p);
+    ensureLoaded(); const p = (key && reg.profiles.find((x) => isEph(x) && x.owner.id === key)) || { ephemeral: true }, set = ENV.environmentOf(p), envR = ENV.resolveEnvironment(set.environment, ENV.keptExitOf(p, serverExit.inForce(false, proxyIn(user))));
     const rec = p.id ? reg.browsers[p.id] : null, runs = !!rec && (rec.state === 'ready' || rec.state === 'starting'), choice = p.id ? p.browser : policyChoice();
     if (runs ? rec.engineView : choice && choice.kind === 'plugin') return [];   // an engine has its place by the hand-over alone (launchEngineOf): one that takes none, or refused it, starts as this machine's
-    if (set.byDefault && languageIn(user)) return [];
+    if (namesNoLanguage(set, envR) && languageIn(user)) return [];
     const l = rec && rec.environment && rec.environment.applied ? rec.environment.applied.language : null;
     if (runs) return l ? [`--lang=${l}`, `--accept-lang=${l}`] : [];
-    return ENV.stockLaunchOf(ENV.resolveEnvironment(set.environment, ENV.keptExitOf(p, serverExit.inForce(false, proxyIn(user)))), { languageTold: serverExitTold() || !!p.languageTold, machineTag: ENV.machineLanguageTag() }).args;
+    return ENV.stockLaunchOf(envR, { languageTold: serverExitTold() || !!p.languageTold, machineTag: ENV.machineLanguageTag() }).args;
   }
+  /** does nobody say a language for this browser itself: it follows by default, or what it is set to names none? Then the one in the person's own browser config stands */
+  const namesNoLanguage = (set, envR) => set.byDefault || !(envR.told && envR.told.language);
   const ownLanguagePair = () => { try { return ENV.languagePairOf(VERBS.driverArgsList((userConfigRead().user || {}).args)); } catch { return null; } };
   /** has a browser here ever been started with a language by this server's exit? */
   const serverExitTold = () => !!(reg.serverExit && reg.serverExit.told);
@@ -3673,13 +3675,18 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
   /** row B-456e U2: this computer may itself be another VibeSpace's paired machine — a profile's folder there carries whose it is
    *  (`.vibespace-owner`, src/browser-serve.js) → 'none' | 'mine' | 'another' | 'unreadable'. One small file; asked at a door or a listing. */
   function folderOwner(dir) { const o = require('../browser-serve.js').ownerOf(String(dir)); return o.state !== 'named' ? o.state : hub.id && o.hub === hub.id ? 'mine' : 'another'; }
+  /** row B-1c15: what a conversation's own browser hands on to the profile that its folder becomes, with the sites it has signed in to: it follows this server's exit where it did, has what a person set for it, and is told this machine's own
+   *  language where it was told another */
+  const handedOn = (was) => ({ follows: ENV.followsServer(was), environment: was.environment ? JSON.parse(JSON.stringify(was.environment)) : null, languageTold: !!was.languageTold || serverExitTold() });
   function adoptDirectory({ label, dir, legacy = false, owner = null, createdBy = null }) {
     ensureLoaded();
-    const have = reg.profiles.find((p) => !p.host && (p.dir === String(dir) || (p.dir && F.sameRealDir(p.dir, dir) === true))); // verify F1: one identity per directory — verify r2 (Y1e): never a paired machine's record (its path names another machine)
+    const here = (p) => p.dir === String(dir) || (!!p.dir && F.sameRealDir(p.dir, dir) === true), have = named().find((p) => !p.host && here(p)); // verify F1: one identity per directory — verify r2 (Y1e): never a paired machine's record (its path names another machine)
     if (have) return { profile: pview(have), created: false };
     try { if (!fs.statSync(dir).isDirectory()) return { profile: null, created: false, why: `${dir} is not a directory` }; } catch { return { profile: null, created: false, why: `${dir} does not exist` }; }
     { const o = folderOwner(dir); if (o === 'another' || o === 'unreadable') return { profile: null, created: false, why: o === 'another' ? `${dir} is a browser profile of another VibeSpace, which uses this computer as a paired machine` : `${dir} says whose browser profile it is, and that could not be read` }; }
-    const p = createProfile({ label }, { owner, dir, legacy, createdBy });
+    // row B-1c15: a conversation's own browser had this folder (its agent takes in the one it keeps): the record of that browser is no profile, one is made here, and it goes on as that browser did. A folder that no record names is told nothing
+    const was = legacy ? null : reg.profiles.find((x) => isEph(x) && here(x));
+    const p = createProfile({ label }, { owner, dir, legacy, createdBy, ...(was ? handedOn(was) : {}) });
     return { profile: p, created: true };
   }
   // ── lane browser-profile-clone (B-9669, the owner 2026-10-08): NEW PROFILE… COPIED FROM a named profile on the same machine.
@@ -6841,8 +6848,8 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
         // name were written at the conversation's start: src/server/browser-env.js). A driver found running already keeps what it was started with
         if (!engineLaunch) { delete rec.envArgs; delete rec.environment; } const stockE = engineLaunch ? null : stockEnvFor(p, { proxied: facts.proxied }), named = !!env0[VERBS.CONFIG_KEY]; if (stockE) Object.assign(env0, stockE.env); if (stockE && stockE.args.length && !named) rec.envArgs = stockE.args;
         if (stockE && stockE.environment) rec.environment = named ? { ...stockE.environment, applied: { ...stockE.environment.applied, language: facts.language || null } } : stockE.environment;
-        // …the language it really starts with is remembered for its kept folder: by this launch's switches, or by those its own file names
-        if (stockE && !named) markLanguageTold(p, stockE); if (stockE && named && facts.pair && facts.pair !== ENV.machineLanguageTag()) { p.languageTold = true; if (!(p.environment && p.environment.language && p.environment.language.mode === ENV.MODES.VALUE)) markServerTold(facts.pair); }
+        // …the language it really starts with is remembered for its kept folder: by this launch's switches, or by those its own file names (one that the person's browser config names is no word of VibeSpace's)
+        if (stockE && !named) markLanguageTold(p, stockE); if (stockE && named && facts.pair && facts.pair !== ENV.machineLanguageTag() && facts.pair !== ownLanguagePair()) { p.languageTold = true; if (!(p.environment && p.environment.language && p.environment.language.mode === ENV.MODES.VALUE)) markServerTold(facts.pair); }
         // an engine has its language by the hand-over alone: VibeSpace's two switches that its file has from when its browser was a Chrome stay out of its view (the person's own stay in)
         if (engineLaunch && rec.engineView) { if (facts.pair && facts.pair !== ownLanguagePair()) rec.engineView.languageOut = true; else delete rec.engineView.languageOut; }
         webmcpLaunch(rec, { config: env0[VERBS.CONFIG_KEY] || ephemeralConfigFor(env0), args: env0.AGENT_BROWSER_ARGS }); // row B-4112 (r15036): this launch's WebMCP pair, stamped before the landing below
@@ -11802,11 +11809,9 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     // the move cannot happen ⇒ refused NOW, nothing recorded (a folder on another filesystem is judged before the record is made)
     try { fs.mkdirSync(path.dirname(target), { recursive: true, mode: 0o700 }); if (fs.statSync(path.dirname(target)).dev !== fs.statSync(path.dirname(scratchDir)).dev) throw Object.assign(new Error('different filesystems'), { code: 'EXDEV' }); }
     catch (e) { throw namedError('adopt_failed', `could not move ${scratchDir} to ${target}: ${e.message}${e.code === 'EXDEV' ? ' (different filesystems — create a new profile and log in again instead)' : ''}`); }
-    // row B-1c15: the conversation's browser goes on as this profile, with the sites it has signed in to: it follows this server's exit where it did, has what a person set for it, and is told this machine's own language where it was told another
-    const was = reg.profiles.find((x) => isEph(x) && (x.owner.id === createdBy || (x.dir && x.dir === scratchDir))) || { ephemeral: true };
-    const rec = B.newProfileRecord({ id, ...v.value, dir: target, owner, legacy: false, now: now(), createdBy, followsServer: ENV.followsServer(was) });
-    if (was.environment) rec.environment = JSON.parse(JSON.stringify(was.environment));
-    if (was.languageTold || serverExitTold()) rec.languageTold = true;
+    const on = handedOn(reg.profiles.find((x) => isEph(x) && (x.owner.id === createdBy || (x.dir && x.dir === scratchDir))) || { ephemeral: true });   // row B-1c15: the conversation's browser goes on as this profile
+    const rec = B.newProfileRecord({ id, ...v.value, dir: target, owner, legacy: false, now: now(), createdBy, followsServer: on.follows });
+    if (on.environment) rec.environment = on.environment; if (on.languageTold) rec.languageTold = true;
     reg.profiles.push(rec);
     bornWithRow(rec, useRow, 'user');   // lane grants-unify
     commit();

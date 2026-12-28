@@ -17594,6 +17594,7 @@ export default {
   "Not asked: your own exit check address is empty or cannot be used.": "没有询问：你自己的出口检查地址是空的，或不能用。", // row B-1c15: where this server goes out
   "{service} gave no answer, {age}. VibeSpace asks again after its own next start, a day later at the earliest.": "{service} 没有给出结果（{age}）。VibeSpace 下次启动后会再问，最早也要隔一天。", // row B-1c15: where this server goes out
   "Not known yet. VibeSpace asks once, after the next browser without a proxy has started.": "还不知道。等下一个没有代理的浏览器启动之后，VibeSpace 会问一次。", // row B-1c15: where this server goes out
+  "Not known yet. VibeSpace asks again after its own next start, a day after its last ask at the earliest.": "还不知道。VibeSpace 会在它自己下次启动之后再问，离上次询问至少一天。", // row B-1c15: where this server goes out
   "This server's exit": "这台服务器的出口", // row B-1c15: where this server goes out
   "An agent's browser without a proxy shows sites this time zone, and the language of this country. A conversation's browser takes it at its next start, its language when the conversation starts again.": "没有代理的 Agent 浏览器，会向网站显示这个时区和这个国家的语言。对话的浏览器在下次启动时采用时区，语言则等对话重新开始时采用。", // row B-1c15: where this server goes out
   "Country (two letters)": "国家（两个字母）", // row B-1c15: where this server goes out
@@ -17610,7 +17611,7 @@ export default {
   "ON (default): an agent's browser without a proxy shows sites the time zone and language of the place where this server goes out to the internet, not a bare server clock. VibeSpace asks for that place once, by itself.": "开（默认）：没有代理的 Agent 浏览器，会向网站显示这台服务器上网出口所在地的时区和语言，而不是服务器自己的时钟。VibeSpace 会自己问一次这个地点。", // row B-1c15: where this server goes out
   "When it asks: after the first browser without a proxy has started, and later only once VibeSpace itself has started again, at most once a day. No browser waits for it, and where no answer comes everything stays as it was.": "什么时候问：第一个没有代理的浏览器启动之后；以后只在 VibeSpace 自己重新启动之后才再问，一天最多一次。没有浏览器会等它，得不到回答时一切照旧。", // row B-1c15: where this server goes out
   "What it asks: one request to the chosen service. That service learns this server's public address and the time of the request, and nothing about you, your browsers or your profiles. VibeSpace keeps the time zone, the country and the day, never the address.": "问什么：向选定的服务发一次请求。那个服务会知道这台服务器的公网地址和请求的时间，不会知道你、你的浏览器或配置的任何信息。VibeSpace 只保存时区、国家和日期，从不保存地址。", // row B-1c15
-  "Who follows it: the browsers of conversations, and profiles made from now on that have no proxy and no setting of their own; a copy goes on as the profile it was made from. A profile you already have keeps what it has, unless its time zone or language is set to Automatic. A browser that runs is not touched, and a profile with a proxy is never checked by itself.": "谁会采用：对话的浏览器，以及从现在起新建的、没有代理也没有自己设置的配置；复制出来的配置与原来那个一样。你已有的配置保持原样，除非它的时区或语言设成了「自动」。正在运行的浏览器不受影响，带代理的配置从不会被自动检查。", // row B-1c15: where this server goes out
+  "Who follows it: the browsers of conversations, and profiles made from now on that have no proxy and no setting of their own; a copy of a profile that follows goes on following, a copy of any other does not. A profile you already have keeps what it has, unless its time zone or language is set to Automatic. A browser that runs is not touched, and a profile with a proxy is never checked by itself.": "谁会采用：对话的浏览器，以及从现在起新建的、没有代理也没有自己设置的配置；复制一个会采用的配置，复制出来的也会采用；复制别的配置则不会。你已有的配置保持原样，除非它的时区或语言设成了「自动」。正在运行的浏览器不受影响，带代理的配置从不会被自动检查。", // row B-1c15: where this server goes out
   "OFF: VibeSpace asks nothing by itself. What is kept already stays until you clear it.": "关：VibeSpace 不会自己询问任何东西。已经保存的会留着，直到你清除。", // row B-1c15: where this server goes out
   "GeoJS, the service at get.geojs.io": "GeoJS（get.geojs.io 上的服务）", // row B-1c15: where this server goes out
   "ipwho.is, another such service": "ipwho.is（另一个同类服务）", // row B-1c15: where this server goes out
@@ -17621,7 +17622,7 @@ export default {
   "The country is two letters, like JP.": "国家是两个字母，例如 JP。", // row B-1c15: where this server goes out
   "Automatic now: {value}, from this server's exit": "现在的「自动」：{value}，来自这台服务器的出口", // row B-1c15
   "Automatic follows this server's exit. That does not name it yet, so it acts as this machine's": "「自动」跟随这台服务器的出口。那里还没有这一项，所以现在和这台机器一样", // row B-1c15: where this server goes out
-  "The browser this profile runs on takes no time zone or language from VibeSpace, so it acts as this machine's": "这个配置所用的浏览器不接受 VibeSpace 给的时区和语言，所以和这台机器一样", // row B-1c15: where this server goes out
+  "The browser this profile runs on takes no time zone or language from VibeSpace. With «Automatic» set by you it cannot start: choose «This machine's».": "这个配置所用的浏览器不接受 VibeSpace 给的时区和语言。由你设成「自动」时它无法启动：请选「本机的」。", // row B-1c15: where this server goes out
   "Choose who is asked…": "选择向谁询问…", // row B-1c15
   "One moment: an answer is on its way.": "请稍等：正在等待回答。", // row B-1c15
   "Check or set it…": "检查或设置…", // row B-1c15: where this server goes out

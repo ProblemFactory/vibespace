@@ -37,7 +37,7 @@ export function placeText(kept, lang = 'en') {
   return [c, kept.timezone].filter(Boolean).join(' · ');
 }
 
-/** THE ROW'S LINE → { text, found } from the server's view ({ kept, auto, service, last, direct, own }): what is known, how old it is and whose word it is; or what browsers show meanwhile and when VibeSpace asks. */
+/** THE ROW'S LINE → { text, found } from the server's view ({ kept, auto, service, last, spent, direct, own }): what is known, how old it is and whose word it is; or what browsers show meanwhile and when VibeSpace asks. */
 export function serverExitLine(v, t, { now = Date.now(), lang = 'en' } = {}) {
   if (!v || typeof v !== 'object' || v.unread) return { text: t('This server\'s exit could not be read.'), found: false };
   const k = v.kept, place = placeText(k, lang), age = (at) => exitAgeText(now - Number(at), t), clock = (v.own && v.own.timezone) || 'UTC';
@@ -53,6 +53,7 @@ export function serverExitLine(v, t, { now = Date.now(), lang = 'en' } = {}) {
   if (v.auto !== true) return say(t('Not known, and VibeSpace does not look by itself.'));
   if (v.service && v.service.code) return say(t('Not asked: your own exit check address is empty or cannot be used.'));
   if (v.last) return say(t('{service} gave no answer, {age}. VibeSpace asks again after its own next start, a day later at the earliest.', { service: serviceName(v.last.service, t), age: age(v.last.at) }));
+  if (v.spent === true) return say(t('Not known yet. VibeSpace asks again after its own next start, a day after its last ask at the earliest.'));   // (an ask that nobody answered yet, or that a stop of VibeSpace cut short)
   return say(t('Not known yet. VibeSpace asks once, after the next browser without a proxy has started.'));
 }
 
