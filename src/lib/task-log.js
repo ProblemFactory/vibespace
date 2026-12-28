@@ -11,7 +11,7 @@ import { clearRecords, isCleared, clearedText } from './record-clear-ui.js';
 import { touches, windowVerdict } from '../task-delta.js'; // PURE (lane task-group-fanout): does a tasks-updated delta concern this group
 import { matchSnippet } from '../record-clear.js'; // PURE: why a Find matched a row whose note does not say it (the dialog's line)
 import { enterSubmits } from './chat-enter-keys.js';
-import { afterPointerUp, blurCommits } from './blur-commit.js';
+import { left, blurCommits } from './blur-commit.js';
 import { personInput, personPut, fillHeld, holdFill, PROSE } from './person-input.js';   // B-b589: the add boxes commit on blur only what a person put there (lane task-group-context: they save when left, after the release)
 import { whenOn, timeOn, pageZone } from './owner-facts.js'; // B-7960 a: the board's times = the agents' words (the owner's zone, named)
 
@@ -27,6 +27,8 @@ import { whenOn, timeOn, pageZone } from './owner-facts.js'; // B-7960 a: the bo
  * filed them; backlog items show who parked them and who resolved them.
  * Clicking a session chip filters the view to that session.
  */
+
+const OWED = new Map();   // Task Group id → a note the hub refused while its box was gone (the person's own words, this page's memory)
 
 export function openTaskLog(app, taskId, { tab, syncId } = {}) {
   const sidebar = app.sidebar;
@@ -143,20 +145,24 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
   const closeGoneMenu = (items2) => { const m = state.blMenu; if (!m || !m.el || !m.el.isConnected) return; const now = items2.find((x) => x.id === m.id); if (!now || (now.status || 'open') !== m.status) { m.el.remove(); state.blMenu = null; } };
   const blEdits = () => state.blEdits || (state.blEdits = new Map());   // row id → its open editor's draft (opened values + what is typed)
   const clip80 = (v) => { const x = String(v || ''); return x.length > 80 ? x.slice(0, 79) + '…' : x; };
-  // the Activity tab's own note box (it was the detail window's; lane task-group-context: leaving it saves it, like Enter). MADE ONCE a window (row
-  // B-b4ff): a conversation's first line in the group draws the tab whole, and the box went with it, half a sentence in it. Taken out by a draw is not left
+  // the Activity tab's own note box (it was the detail window's; lane task-group-context: leaving it saves it, like Enter). MADE ONCE a viewer (row
+  // B-b4ff): a conversation's first line in the group draws the tab whole, and the box went with it, half a sentence in it, which was SENT (r18867)
   const makeNoteBox = () => {
     const progAdd = document.createElement('input');
     progAdd.className = 'task-detail-input task-log-add task-log-progadd';
     progAdd.placeholder = t('+ Add activity note (Enter)');
+    progAdd.value = OWED.get(taskId) || '';
     personInput(progAdd, PROSE);   // r6188: a note is prose (wired before blurCommits, which names no list)
     blurCommits(progAdd, async (how) => {
-      if (how === 'blur' && state.rerendering) return;
       const note = progAdd.value.trim();
       if (!note) return;
-      progAdd.value = '';
+      progAdd.value = ''; OWED.delete(taskId);
       const r = await sidebar._taskApi('POST', `/api/tasks/${encodeURIComponent(taskId)}/progress`, { note });
-      if (r && r.error) { progAdd.value = [note, progAdd.value].filter(Boolean).join(' '); return; }   // refused: it comes back before what was typed since
+      if (!r || r.error) {   // refused, or nobody answered (_taskApi said why): it comes back before what was typed since; its box gone meanwhile (another tab, ✕), into the next one
+        progAdd.value = [note, progAdd.value].filter(Boolean).join(' ');
+        if (!progAdd.isConnected) OWED.set(taskId, progAdd.value);
+        return;
+      }
       if (how === 'blur') showToast(t('Saved when you left the box — no Enter needed'));
     });
     return progAdd;
@@ -166,6 +172,7 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
     state.rerendering = true; queueMicrotask(() => { state.rerendering = false; });   // the rebuild below removes the boxes: their blur is no press
     task = sidebar._taskById(taskId);
     if (!task) {
+      state.blFocus = null;   // the caret goes nowhere at the lift: the person may be typing elsewhere by then
       const v = windowVerdict(task, { loaded: sidebar._tasksLoaded, unread: sidebar._tasksUnread });   // THE STORE HELD UNREAD: a held mirror keeps the window
       if (v !== 'gone') { root.innerHTML = `<div class="empty-hint">${escHtml(v === 'held' ? t("Task Groups cannot be read right now — this window stays and fills in when they read again") : t('Loading task…'))}</div>`; return; }
       onGone?.();
@@ -862,8 +869,8 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
     personInput(add, PROSE); personInput(addDetail, PROSE);   // r6188: prose boxes keep the keyboard's capitals and correction
     const titleOwn = () => personPut(add);   // r6191 (a): the blur judges the box whose text is committed — the title (a fill in the detail never holds back a typed title, and a typed detail never carries a filled title)
     add.addEventListener('keydown', (e) => { if (enterSubmits(e)) { e.preventDefault(); commit('enter'); } });
-    add.addEventListener('blur', (e) => { if (!state.rerendering && add.value.trim() && titleOwn() && e.relatedTarget !== addDetail && e.relatedTarget !== dToggle) afterPointerUp(() => commit('blur')); });
-    addDetail.addEventListener('blur', (e) => { if (!state.rerendering && add.value.trim() && titleOwn() && e.relatedTarget !== add && e.relatedTarget !== dToggle) afterPointerUp(() => commit('blur')); });
+    add.addEventListener('blur', (e) => { if (!state.rerendering && add.value.trim() && titleOwn() && e.relatedTarget !== addDetail && e.relatedTarget !== dToggle) left(add, () => commit('blur')); });
+    addDetail.addEventListener('blur', (e) => { if (!state.rerendering && add.value.trim() && titleOwn() && e.relatedTarget !== add && e.relatedTarget !== dToggle) left(addDetail, () => commit('blur')); });
     addLine.append(add, dToggle);
     addWrap.append(addLine, addDetail);
     body.appendChild(addWrap);

@@ -768,7 +768,7 @@ console.log('(10) the claim chip\'s × pressed on a stand-in page (r12128)');
     './window-types.js': { registerOpenAction: () => { } },
     './record-clear-ui.js': { clearRecords: async () => null, isCleared: () => false, clearedText: () => '' },
     './chat-enter-keys.js': { enterSubmits: () => false },
-    './blur-commit.js': { afterPointerUp: (fn) => fn(), blurCommits: () => { } },
+    './blur-commit.js': { left: (input, fn) => fn(), blurCommits: () => { } },
     './person-input.js': { personInput: () => { }, personPut: () => true, fillHeld: () => false, holdFill: () => { }, PROSE: 'prose' },
     './owner-facts.js': { whenOn: () => '12:00 PT', timeOn: () => '12:00 PT', pageZone: () => 'America/Los_Angeles' },
   };

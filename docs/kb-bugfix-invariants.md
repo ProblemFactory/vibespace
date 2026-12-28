@@ -1321,7 +1321,7 @@
 - (2026-12-28) A HELPER WAS HANDED WHAT WAITED FOR THE PERSON'S CONVERSATION, in a Codex terminal (row B-5d2f): messages and results, confirmed as carried, and gone. 不变量 = who asks is asked first: a hook's call names its helper, and a helper takes nothing by it ⇒ «HANDED TO A HELPER»
 - (2026-12-27) AFTER /clear THE OLD ACCOUNT'S FIVE HOURS WERE TAKEN FOR THE NEW ONE'S (row B-d67f): its refusal there was then kept apart, unseen by the pool. 不变量 = whose a window is, is learnt from where it was HEARD, never from where it is painted ⇒ «A STATUS LINE PAINTED AGAIN»
 - (2026-12-27) A PAIRED MACHINE'S CLOCK RAN FAST, and its row said «just now» for hours while true readings were dropped as older (row B-8119, by reading). 不变量 = what another clock is ahead by is taken off before a time of it is compared; a time ahead of now is no word ⇒ «ITS CLOCK RAN FAST»
-- (2026-12-28) HALF A SENTENCE WENT TO A WHOLE TASK GROUP BY ITSELF (主开发 r18867; by reading, then on a page). 不变量 = a box that a draw takes out was not left: nothing is sent, and what was typed stands ⇒ «TAKEN OUT BY A DRAW IS NOT LEFT»
+- (2026-12-28) HALF A SENTENCE WENT TO A WHOLE TASK GROUP BY ITSELF (主开发 r18867; by reading, then on a page). 不变量 = a box the page takes out, or whose page goes to the back, was not left: nothing is sent ⇒ «TAKEN OUT BY A DRAW IS NOT LEFT»
 
 ## A WINDOW'S ANSWER WAS MADE IN THE TURN OF ITS READING (row B-88e9, 主开发 r18380, lane lg-vault-file, 2026-12-27)
 
@@ -14985,11 +14985,15 @@ GATE: test-new-session-form ⑪ (the hold over a made page, with its red copies;
 - the log's own (src/lib/task-log.js `render`), in either window: a conversation that writes its first line in the group changes the list of the filter, and the tab was drawn whole.
 - the Task Group window's (src/lib/task-detail.js `render`): it opens its tab anew when its body holds nothing but a hint, and it found the hint of an EMPTY LOG («No matching entries», also under a Find that matches nothing) instead of its own. Any group's name, members or table changing was enough.
 
-**What holds.** The box is made once a window (`makeNoteBox`) and the tab is drawn round it, so it keeps its words, its caret and its focus; a «left» that comes while the page draws sends nothing (`state.rerendering`, as the Backlog's boxes do); the window looks at its own hint alone. Left by the person, by a press elsewhere or by Tab, a note is sent as before. A note the hub refused comes back in front of what was typed since.
+**And where nobody drew.** A page that goes to the back (another program, another tab of the browser) makes its box say «left» too, while the box is still the one in use: whoever went to look something up in the middle of a note had sent it. And a window closed on another device took the box out with the half sentence, and sent it; so did a window hidden while it is dragged over another one's tabs.
 
-**What it does not do.** While the Task Groups cannot be read at all, the Task Group window still puts its words over the tab: the hub refuses the note then (nothing is recorded, and it is said), but the half sentence is gone from the box.
+**What holds.** ONE RULE says whether a box was left, src/lib/blur-commit.js `left`: not while it is the one in use, asked at the event and again as the press is released; and behind the script that runs now, only if it is still in the page and drawn. The note, a Context row's key file and the Backlog's «+ Park an item» all ask it. A person's own leaving (a press, Tab, another tab of the window, its ✕) sends as before, once; so does leaving it in earnest after coming back.
+- src/lib/task-log.js: the note's box is made once a viewer (`makeNoteBox`) and the tab is drawn round it, so it keeps its words, its caret and its focus. src/lib/task-detail.js looks at its own hint alone, and while the groups cannot be read it lets the log say so itself (`viewer.render()`), so what stands in its boxes is there again when they read, unless another tab of it was pressed meanwhile; the caret goes nowhere then.
+- REFUSED, or nobody answered: the words come back into the box, in front of what was typed since, and the write says why (its box gone by then, by a press on another tab or ✕: into the next one, `OWED`); «Saved when you left the box» stands behind a yes alone. It was said over a refusal, and the words were gone (`_taskApi` answers a refusal with null; the note asked for an answer with an error in it). A key file's name comes back too (`keyTyped`), and stands over a draw.
 
-GATE: scripts/test-typed-stands-chrome.mjs, real presses and typing over a scratch hub's own groups, both windows; beside each the same on a copy with the old fault put back, whose half sentence is read IN THE GROUP.
+**What it does not do.** A window that another device moves into another group of tabs takes its box along with a «left» that looks like any other: the note is sent. A window closed by a key command sends nothing, and its half sentence goes with it.
+
+GATE: scripts/test-typed-stands-chrome.mjs, real presses and typing over a scratch hub's own groups, each beside the same on copies with the old faults put back, the focus really taken from the page (another tab in front); the rule by itself in scripts/test-vault-otp-field.mjs ⑧p (fast).
 
 ## DRAWN OVER BY A PUSH: WHAT A PERSON SET IN A DIALOG (主开发 r18451, lane bl-tests-a, 2026-12-27; found by reading, no case of it known)
 

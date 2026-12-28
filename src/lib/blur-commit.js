@@ -20,11 +20,25 @@ export function afterPointerUp(fn) {
   document.addEventListener('pointerup', () => setTimeout(fn, 0), { once: true, capture: true });
 }
 
+const inUse = (input) => typeof document !== 'undefined' && document.activeElement === input;
+/**
+ * `fn` for a box that was LEFT, asked in its `blur` (主开发 r18867 / r18875). A browser says «blur» also where nobody left the box: its page went to the back
+ * (another program, another tab of the browser: the box is still the one in use) and the page took it out while it was in use (a draw, a window closed on
+ * another device) or out of sight (a window hidden while it is dragged over another one's tabs). So: not while it is the one in use, at the event and again
+ * when the press is released; and behind the script that runs now, only if it is still in the page and drawn. (Not asked at the release: a person's own press on
+ * a tab takes the box out by then, and that is a leaving.)
+ */
+const drawn = (input) => input.isConnected !== false && !(input.getClientRects && !input.getClientRects().length);
+export function left(input, fn) {
+  if (inUse(input)) return;
+  queueMicrotask(() => { if (drawn(input)) afterPointerUp(() => { if (!inUse(input)) fn(); }); });
+}
+
 /** a free-text box: Enter commits (`commit('enter')`), leaving it commits (`commit('blur')`, after the release); an empty
  *  box does nothing. B-b589: leaving it commits ONLY what a person put there (src/lib/person-input.js — a browser's fill stays in the
  *  box, uncommitted), and the box wears the «not a sign-in» marks */
 export function blurCommits(input, commit) {
   personInput(input);
   input.addEventListener('keydown', (e) => { if (enterSubmits(e)) { e.preventDefault(); commit('enter'); } });
-  input.addEventListener('blur', () => { if (input.value.trim() && personPut(input)) afterPointerUp(() => commit('blur')); });
+  input.addEventListener('blur', () => { if (input.value.trim() && personPut(input)) left(input, () => commit('blur')); });
 }

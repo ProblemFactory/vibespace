@@ -196,9 +196,9 @@ console.log('⑧ B-b589 (主开发 r6115): A BROWSER\'s FILL NEVER BECOMES A PER
     const bad = [];
     const say = (c, name, detail) => { if (!c) bad.push(name); report(c, name, detail); };
     { const b = stand(), got = []; blur.blurCommits(b, (how) => got.push(how));
-      fill(b, 'Vault Password'); b.fire('blur');
+      fill(b, 'Vault Password'); b.fire('blur'); await turn();
       say(got.length === 0 && b.value === 'Vault Password', '⑧a a FILL (value + input/change, no key) and the focus leaves: NO commit — the text stays in the box', { got, value: b.value });
-      const n = got.length; typed(b, '月底核对报销单'); b.fire('blur');
+      const n = got.length; typed(b, '月底核对报销单'); b.fire('blur'); await turn();
       say(got.length === n + 1 && got[n] === 'blur', '⑧b the person TYPES in that box and leaves: it commits as before (a fill never locks the box)', got);
       say(PI.NOT_SIGN_IN_ATTRS.every(([k, v]) => b.getAttribute(k) === v), '⑧c the box wears THE «not a sign-in» marks (the one list)', b.attrs); }
     return bad;
@@ -243,7 +243,7 @@ console.log('⑧ B-b589 (主开发 r6115): A BROWSER\'s FILL NEVER BECOMES A PER
   const SITES = [   // [file, the site's own words, its list] — the 23 boxes, the add box first
     ['src/lib/task-log.js', "personInput(add, PROSE); personInput(addDetail, PROSE);", 'prose ×2: the Backlog add box and its detail'],
     ['src/lib/task-log.js', "personInput(progAdd, PROSE);   // r6188: a note is prose (wired before blurCommits, which names no list)\n    blurCommits(progAdd,", 'prose: the Activity note'],
-    ['src/lib/task-detail.js', "      blurCommits(add, () => {", 'whole: a Context row\'s key-file name'],
+    ['src/lib/task-detail.js', "      blurCommits(add, async () => {", 'whole: a Context row\'s key-file name'],
     ['src/lib/task-detail.js', "note.onchange = personChange(note, () => { const rows = rowsOf(); rows[i] = { ...rows[i], note: note.value.trim() }; writeRows(rows); }, PROSE);", 'prose ×2: the Context notes'],
     ['src/lib/task-detail.js', "patch({ title: title.value.trim() }); }, PROSE);", 'prose: the group\'s Name'],
     ['src/lib/task-detail.js', "markLanded(obj); }, () => { }); }, PROSE);", 'prose: the Description'],
@@ -303,11 +303,31 @@ console.log('⑧ B-b589 (主开发 r6115): A BROWSER\'s FILL NEVER BECOMES A PER
     ok(names.length === 2 && names.every((l) => /name\.autocomplete = 'off'; notSignIn\(name\);/.test(l)), '⑧o the paste box\'s two name boxes (the secret card\'s and the file card\'s) wear the whole marks list', names.length); }
   // RED: the release's form (2.369.425: blurCommits committed whatever stood in the box when left) — a copy without the helper's word
   const BCSRC = read('src/lib/blur-commit.js');
-  const relFrom = "input.addEventListener('blur', () => { if (input.value.trim() && personPut(input)) afterPointerUp(() => commit('blur')); });";
+  const relFrom = "input.addEventListener('blur', () => { if (input.value.trim() && personPut(input)) left(input, () => commit('blur')); });";
   const MCB = mutantCopies('person-input-red', REPO);
-  const release = await import(pathToFileURL(MCB.write('src/lib/blur-commit.js', anchored(BCSRC, relFrom, "input.addEventListener('blur', () => { if (input.value.trim()) afterPointerUp(() => commit('blur')); });", 'the release\'s blurCommits'), 'release-blur')).href);
+  const release = await import(pathToFileURL(MCB.write('src/lib/blur-commit.js', anchored(BCSRC, relFrom, "input.addEventListener('blur', () => { if (input.value.trim()) left(input, () => commit('blur')); });", 'the release\'s blurCommits'), 'release-blur')).href);
   const red = await legs8({ blurCommits: release.blurCommits }, quiet).then((x) => x, (e) => [String(e)]);
   ok(red.length === 1 && red[0].startsWith('⑧a'), 'RED: the release\'s blurCommits (no helper\'s word) commits the FILL when the box is left — caught by ⑧a, and only by it', red);
+  // r18867 / r18875: WAS THE BOX LEFT? The rule over a stand-in page: which box is in use, and a press that is down
+  {
+    const was = globalThis.document, D = { L: {}, activeElement: null, addEventListener(ev, fn, o) { (this.L[ev] = this.L[ev] || []).push([fn, !!(o && o.once)]); }, fire(ev) { const l = this.L[ev] || []; this.L[ev] = l.filter(([, once]) => !once); for (const [fn] of l) fn({ type: ev }); } };
+    const legsLeft = async (blur) => {
+      const bad = [], say = (c, name) => { if (!c) bad.push(name); }, box = () => { const b = stand(), got = []; b.isConnected = true; blur.blurCommits(b, (how) => got.push(how)); typed(b, 'half a sen'); return { b, got }; };
+      const away = box(); D.activeElement = away.b; away.b.fire('blur'); await turn(); say(away.got.length === 0, 'its page went to the back, the box still the one in use');
+      D.activeElement = null; away.b.fire('blur'); await turn(); say(away.got.join() === 'blur', '…back, then left in earnest');
+      const out = box(); out.b.fire('blur'); out.b.isConnected = false; await turn(); say(out.got.length === 0, 'taken out by the script that runs');
+      const hid = box(); hid.b.getClientRects = () => []; hid.b.fire('blur'); await turn(); say(hid.got.length === 0, 'hidden with its window');
+      const tab = box(); D.fire('pointerdown'); tab.b.fire('blur'); await turn(); say(tab.got.length === 0, 'a press still down'); D.fire('pointerup'); tab.b.isConnected = false; await turn(); say(tab.got.join() === 'blur', 'left by a press on a tab, whose click takes the box out');
+      const back = box(); D.fire('pointerdown'); back.b.fire('blur'); await turn(); D.activeElement = back.b; D.fire('pointerup'); await turn(); say(back.got.length === 0, 'in use again as the press is released'); D.activeElement = null;
+      return bad;
+    };
+    globalThis.document = D;
+    try {
+      const fresh = await import(`${pathToFileURL(path.join(REPO, 'src/lib/blur-commit.js')).href}?left`), old = await import(pathToFileURL(MCB.write('src/lib/blur-commit.js', anchored(BCSRC, relFrom, relFrom.replace('left(input, ', 'afterPointerUp('), 'any blur is a leaving'), 'any-blur')).href);
+      const now = await legsLeft(fresh), any = await legsLeft(old);
+      ok(now.length === 0 && any.length === 5, '⑧p a box is LEFT by a person: not when its page goes to the back, nor when a script takes it out or hides its window, nor when it is in use again at the release; left in earnest afterwards, or by a press on a tab, it commits as ever (RED: every blur a leaving: it commits at each of those four, and a second time in earnest)', { now, any });
+    } finally { if (was === undefined) delete globalThis.document; else globalThis.document = was; }
+  }
 }
 
 console.log(failed ? `\nFAILED (${passed} passed, ${failed} failed)` : `\nALL PASS (${passed})`);

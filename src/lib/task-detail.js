@@ -117,6 +117,7 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
   // a pick in the first wrote nothing, in silence — measured on 37c1b566); a field whose row is gone is destroyed (its picker closes, said)
   let byRow = new Map();
   const unresolved = new Map(); // row key → the typed text that did not take (it stays in its box, saying 未生效)
+  const keyTyped = new Map(); // row key → a key file's name typed and not taken yet (it stands over a repaint, and comes back when the hub refuses it)
   const unresolvedFill = new Map(); // B-b589: row key → the text a browser's FILL left in its box (a repaint that refills that text keeps it a fill's: never committed when left)
   let preview = null;         // the last GET /api/tasks/:id/context answer
   let lostNow = [];           // B-06de cure (MUST 2): this paint's conversations on another machine in a hub row's folder, not gathered
@@ -326,12 +327,18 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
       }
       const add = document.createElement('input');
       add.className = 'ctx-key-add';
-      add.placeholder = t('+ file name');
-      blurCommits(add, () => {
+      add.placeholder = t('+ file name'); add.dataset.keysOf = rk; add.value = keyTyped.get(rk) || '';
+      blurCommits(add, async () => {
         const v = add.value.trim();
-        if (!v || v.includes('/')) { add.value = ''; return; }
-        const rows = rowsOf(); rows[i] = { ...rows[i], keys: [...keys.filter((k) => k !== v), v] }; add.value = ''; writeRows(rows);
+        add.value = ''; keyTyped.delete(rk);
+        if (!v || v.includes('/')) return;
+        const rows = rowsOf(); rows[i] = { ...rows[i], keys: [...keys.filter((k) => k !== v), v] };
+        if (await writeRows(rows)) return;
+        // refused, or nobody answered (the write said why): it comes back, before what was typed since, in the box that stands there now
+        keyTyped.set(rk, [v, keyTyped.get(rk)].filter(Boolean).join(' '));
+        const box = body.querySelector(`.ctx-key-add[data-keys-of="${CSS.escape(rk)}"]`); if (box) box.value = keyTyped.get(rk);
       });
+      add.addEventListener('input', () => { if (add.value && !fillHeld(add)) keyTyped.set(rk, add.value); else keyTyped.delete(rk); });
       kc.appendChild(add);
       tc_.appendChild(kc);
     }
@@ -974,8 +981,9 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
     footer.appendChild(arch);
   };
 
+  const sayHeld = () => { body.innerHTML = `<div class="empty-hint">${escHtml(held === 'held' ? t("Task Groups cannot be read right now — this window stays and fills in when they read again") : t('Loading task…'))}</div>`; };
   const mountTab = () => {
-    if (!task || held) { if (task) paintTabs(); return; }   // the groups cannot be read: the window keeps saying so; the tab pressed is marked, and opens at the lift (render)
+    if (!task || held) { if (task) paintTabs(); if (viewer) { viewer.destroy(); viewer = null; sayHeld(); } return; }   // the groups cannot be read: the window keeps saying so; the tab pressed is marked, and opens at the lift (render)
     viewer?.destroy(); viewer = null;
     destroyFields();
     paintTabs();
@@ -997,15 +1005,16 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
       // Layout restore can replay this window before the initial /api/tasks
       // fetch lands — show a placeholder and let tasks-updated re-render.
       const v = windowVerdict(now, { loaded: sidebar._tasksLoaded, unread: sidebar._tasksUnread });   // THE STORE HELD UNREAD: a held mirror keeps the window (never closed as «deleted elsewhere»)
-      if (v !== 'gone') { held = true; body.innerHTML = `<div class="empty-hint">${escHtml(v === 'held' ? t("Task Groups cannot be read right now — this window stays and fills in when they read again") : t('Loading task…'))}</div>`; return; }
+      if (v !== 'gone') { held = v; if (viewer) viewer.render(); else sayHeld(); return; }   // the Backlog and Activity tabs say it themselves, and keep what is typed in them for the lift
       app.wm.closeWindow(winInfo.id); // deleted elsewhere
       return;
     }
-    task = now; held = false;
+    const lifted = held; task = now; held = false;
     app.wm.setTitle(winInfo.id, task.title);
     paintTabs();
     paintFooter();
     if (!body.children.length || body.querySelector(':scope > .empty-hint:only-child')) { mountTab(); return; }   // (this window's own hint: an empty log's «No matching entries» drew the tab anew at any word, half a note in it)
+    if (lifted) viewer?.render();
     if (state.tab === 'settings') renderSettings();
     else if (state.tab === 'members') renderMembers();
   };

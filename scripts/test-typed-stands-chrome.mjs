@@ -2,15 +2,18 @@
 // test-typed-stands-chrome — WHAT A PERSON TYPED STANDS WHILE THE PAGE DRAWS AGAIN, and goes only by their own press (row B-b4ff; 主开发 r18867: the Activity
 // note of a Task Group, first). Heavy, chrome: a scratch hub, its page, its own groups, real presses and typing. Beside each scene its RED: the same presses on
 // a copy of that file with the old fault put back.
-//   the log window: half a sentence in the note's box over a conversation's first line in that group: it stands, still in use, and NOTHING IS SENT.
-//   the Task Group window, its log empty: the same over another group's new name, and over the first line of its own log.
+//   A DRAW takes the box out: the log window at a conversation's first line in that group; the Task Group window, its log empty, at another group's new name
+//     and at the first line of its own log; the same window while the groups cannot be read. It stands, and NOTHING IS SENT.
+//   NOBODY LEFT IT: the page goes to the back (another tab in front), the window is closed on another device. Nothing is sent; back, then left: sent, once.
+//   REFUSED, or no hub: the words come back and it is said why; «Saved…» stands behind a yes alone.
+//   …and the other boxes that save as they are left: a Context row's key file, the Backlog's «+ Park an item».
 // Run: node scripts/test-typed-stands-chrome.mjs [--shots <dir>]   (SKIPs without chrome)
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { anchored, freePorts, ONBOARDED_SOURCE, vncEnv, CHROME_QUIET, realClicker, scratchDir } from './scratch.mjs';
+import { anchored, freePorts, ONBOARDED_SOURCE, vncEnv, CHROME_QUIET, realClicker, stillPresser, scratchDir } from './scratch.mjs';
 import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
 import { startChrome } from './cdp-page-target.mjs';
 import { loadPage } from './cdp-page-load.mjs';
@@ -36,8 +39,10 @@ fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
 fs.writeFileSync(path.join(wt, 'src/lib/build-version.js'), `export const BUILD_VERSION = ${J(require(path.join(repo, 'package.json')).version)};\n`);
 const lib = (f) => path.join(wt, 'src/lib', f), NO_TYPE = ["import { registerWindowType, svgIcon16 } from './window-types.js';\n", "import { svgIcon16 } from './window-types.js';\nconst registerWindowType = () => {};\n"];   // (a window type is named once a page)
 for (const [file, edits] of Object.entries({
-  'task-detail.js': [NO_TYPE, ["':scope > .empty-hint:only-child'", "'.empty-hint:only-child'"]],
-  'task-log.js': [["import { registerOpenAction } from './window-types.js';\n", 'const registerOpenAction = () => {};\n'], ['(state.noteBox || (state.noteBox = makeNoteBox()))', 'makeNoteBox()'], ["if (how === 'blur' && state.rerendering) return;", '']],
+  'blur-commit.js': [["left(input, () => commit('blur')); });", "afterPointerUp(() => commit('blur')); });"], ['export function left(input, fn) {\n', 'export function left(input, fn) {\n  if (fn) { afterPointerUp(fn); return; }\n']],   // every «blur» a leaving
+  'task-detail.js': [NO_TYPE, ["from './task-log.js';", "from './task-log-before.js';"], ["from './blur-commit.js';", "from './blur-commit-before.js';"], ["':scope > .empty-hint:only-child'", "'.empty-hint:only-child'"], ['if (viewer) viewer.render(); else sayHeld();', 'sayHeld();'],
+    ['if (await writeRows(rows)) return;', 'await writeRows(rows); if (rows) return;'], ["add.value = keyTyped.get(rk) || '';", '']],
+  'task-log.js': [["import { registerOpenAction } from './window-types.js';\n", 'const registerOpenAction = () => {};\n'], ["from './blur-commit.js';", "from './blur-commit-before.js';"], ['(state.noteBox || (state.noteBox = makeNoteBox()))', 'makeNoteBox()'], ['if (!r || r.error) {', 'if (r && r.error) {']],
 })) fs.writeFileSync(lib(file.replace('.js', '-before.js')), edits.reduce((s, [from, to]) => anchored(s, from, to, `the old ${file}`), fs.readFileSync(lib(file), 'utf8')));
 const PROBE = `export { openTaskDetail as detailBefore } from './src/lib/task-detail-before.js'; export { openTaskLog as logBefore } from './src/lib/task-log-before.js';`;
 const build = (args, input) => execFileSync(path.join(repo, 'node_modules/.bin/esbuild'), ['--bundle', '--platform=browser', '--target=es2020', '--format=iife', '--log-level=error', ...args], { cwd: wt, input, stdio: ['pipe', 'ignore', 'inherit'] });
@@ -65,19 +70,28 @@ const press = async (sel) => { await noToasts(); const hit = !!(await realClick(
 const type = async (text) => { await cdp('Input.insertText', { text }); await sleep(120); };
 const key = async (k, vk) => { for (const type of ['rawKeyDown', 'keyUp']) await cdp('Input.dispatchKeyEvent', { type, key: k, code: k, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk, ...(k === 'Enter' && type === 'rawKeyDown' ? { type: 'keyDown', text: '\r' } : {}) }); await sleep(150); };
 const val = (sel) => evalJs(`document.querySelector(${J(sel)})?.value ?? null`), inUse = (sel) => evalJs(`(() => { const e = document.querySelector(${J(sel)}); return !!e && e === document.activeElement; })()`);
-const sent = () => evalJs('__ts.sent.splice(0)');
+const sent = () => evalJs('__ts.sent.splice(0)'), toasts = () => evalJs(`[...document.querySelectorAll('#global-toasts .global-toast-body')].map((x) => x.textContent).join(' | ')`);
+/** what a box's words were sent as since the last look: a note, a Backlog row, a row's key files */
+const sentWords = async () => (await sent()).map((x) => x.body?.note || x.body?.backlogAdd?.text || (x.body?.ctx && x.body.ctx.flatMap((c) => c.keys || []).join())).filter(Boolean);
+/** a finger on `sel`: the release comes before the press the browser makes of it, and with that press the box is left → what the page heard */
+const finger = stillPresser({ evalJs, cdp }), tap = async (sel) => { await run(`window.__finger = null; document.addEventListener('pointerdown', (e) => { window.__finger = e.pointerType; }, { once: true, capture: true })`); const hit = await finger(sel, { touch: true }); await sleep(400); return hit && evalJs('window.__finger'); };
+/** another tab of the browser in front of the page, and back. Counted in the page: the «blur» its box heard while it was still the one in use */
+const away = async (sel) => {
+  await run(`const b = document.querySelector(${J(sel)}); window.__heard = 0; b.addEventListener('blur', () => { if (document.activeElement === b) window.__heard++; })`);
+  const tab = async (what, how = 'GET') => (await fetch(`http://127.0.0.1:${CDP_PORT}/json/${what}`, { method: how })).text(), { id } = JSON.parse(await tab('new?about:blank', 'PUT')); await tab(`activate/${id}`); let how = 'another tab', heard = await until('window.__heard > 0', 3000);
+  if (!heard) { how = 'the focus taken from the page'; await cdp('Emulation.setFocusEmulationEnabled', { enabled: true }); await sleep(200); await cdp('Emulation.setFocusEmulationEnabled', { enabled: false }); heard = await until('window.__heard > 0', 3000); }
+  await sleep(500); return { heard, how, back: async () => { await tab(`close/${id}`); await tab(`activate/${target.id}`); await cdp('Page.bringToFront'); await sleep(400); } };
+};
 
-// ── what the page asks is counted, and an answer planted or held where a scene says so; every other ask goes to the hub ──
+// ── what the page asks is counted, and an answer planted, or none given, where a scene says so; every other ask goes to the hub ──
 const WORLD = `(() => {
-  const ts = window.__ts = { on: {}, hold: null, held: [], sent: [], asked: {}, real: window.fetch.bind(window) };
-  ts.go = () => { ts.hold = null; for (const f of ts.held.splice(0)) f(); };
+  const ts = window.__ts = { on: {}, gone: null, sent: [], real: window.fetch.bind(window) };
   window.fetch = (u, o) => {
     const p = new URL(String((u && u.url) || u), location.origin).pathname, m = (o && o.method) || 'GET', at = m + ' ' + p, a = ts.on[at];
-    ts.asked[at] = (ts.asked[at] || 0) + 1;
     if (m !== 'GET') { let body = null; try { body = JSON.parse(o.body); } catch { } ts.sent.push({ to: p, body }); }
-    const words = a === undefined ? null : JSON.stringify(typeof a === 'function' ? a() : a);   // (what the hub knew as it was asked, however late it answers)
-    const answer = () => (words === null ? ts.real(u, o) : Promise.resolve(new Response(words, { headers: { 'Content-Type': 'application/json' } })));
-    return ts.hold === at ? new Promise((res) => ts.held.push(() => res(answer()))) : answer();
+    if (ts.gone === at) return Promise.reject(new TypeError('the scene: no hub'));
+    const words = a === undefined ? null : JSON.stringify(a);
+    return words === null ? ts.real(u, o) : Promise.resolve(new Response(words, { status: (a && a.status) || 200, headers: { 'Content-Type': 'application/json' } }));
   };
   return true; })()`;
 await cdp('Page.enable'); await cdp('Runtime.enable'); await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
@@ -93,57 +107,138 @@ const scene = async (name, fn) => {
   const s = seen[name] = {};
   for (const form of ['before', 'now']) {
     missed = []; const one = s[form] = {};
-    try { await run('Object.assign(__ts, { on: {}, hold: null, held: [], sent: [], asked: {} })'); await noToasts(); await fn(one, form === 'now'); } catch (e) { one.threw = String(e && e.message).slice(0, 300); }
+    try { await run('Object.assign(__ts, { on: {}, gone: null, sent: [] })'); await noToasts(); await fn(one, form === 'now'); } catch (e) { one.threw = String(e && e.message).slice(0, 300); }
     one.missed = missed;
-    await run(`__ts.go(); for (const w of [...app.wm.windows.values()]) { w.onCloseRequest = null; app.wm.closeWindow(w.id); } for (let i = 0; i < 6 && document.querySelector('.dialog-overlay:not(.hidden) .dialog-close'); i++) { (document.querySelector('.dialog-unsaved-discard') || document.querySelector('.dialog-overlay:not(.hidden) .dialog-close')).click(); await new Promise((r) => setTimeout(r, 120)); }`);
+    await run(`for (const w of [...app.wm.windows.values()]) { w.onCloseRequest = null; app.wm.closeWindow(w.id); } for (let i = 0; i < 6 && document.querySelector('.dialog-overlay:not(.hidden) .dialog-close'); i++) { (document.querySelector('.dialog-unsaved-discard') || document.querySelector('.dialog-overlay:not(.hidden) .dialog-close')).click(); await new Promise((r) => setTimeout(r, 120)); }`);
     console.log(`  ${name} ${form}: ${J(one)}`);
   }
   ok([s.before, s.now].every((x) => !x.threw && !x.missed.length), `${name} premise, both forms: every press landed and the scene ran to its end`, [s.before, s.now].map((x) => [x.threw, x.missed]));
   return [s.now, s.before];
 };
-const all = (xs, f) => xs.every(f);
+const all = (xs, f) => xs.every(f), holds = (f) => { try { return f() === true; } catch { return false; } };   // (a scene that did not run to its end is red by its premise, and the walk goes on)
 
 const group = async (title) => { const dir = path.join(GROUPS, title); fs.mkdirSync(dir, { recursive: true }); return evalJs(`(async () => { const r = await (await __ts.real('/api/tasks', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: ${J(J({ title, contextDir: dir }))} })).json(); for (let i = 0; i < 60 && !app.sidebar._taskById(r.task.id); i++) await new Promise((z) => setTimeout(z, 100)); return r.task.id; })()`); };
 const line = (id, note, session) => run(`await __ts.real('/api/tasks/${id}/progress', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: ${J(J({ note, session }))} })`);
-// ── the Activity note, over the hub's own groups ──
+const notesOf = (id) => evalJs(`(async () => (await (await __ts.real('/api/tasks/${id}/progress')).json()).entries.map((p) => p.note))()`), rowOf = (id) => evalJs(`(async () => (await (await __ts.real('/api/tasks')).json()).tasks.find((x) => x.id === ${J(id)}))()`);
+const change = (id, patch) => run(`await __ts.real('/api/tasks/${id}', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: ${J(J(patch))} })`);
+const BOX = '.task-log-progadd', PARK = '.task-log-add:not(.task-log-progadd)', HALF = 'half a sen', FIND = '.task-log-search', SAVED = 'Saved when you left the box', TAB = (k) => `.task-detail-tabs .sidebar-subtab[data-tab="${k}"]`;
+const openLog = async (now, id, tab = 'activity') => { await run(`${now ? 'app.openTaskLog' : '__typedProbe.logBefore.bind(null, app)'}(${J(id)}, { tab: '${tab}' })`); const there = await until(`!!document.querySelector('.task-log-body')`); await sleep(300); return there; };
+const openGroup = async (now, id, tab) => { await run(`${now ? 'app.openTaskDetail' : '__typedProbe.detailBefore.bind(null, app)'}(${J(id)}, { tab: '${tab}', full: true })`); const there = await until(`!!document.querySelector('.task-detail-tabs')`); await sleep(300); return there; };
+const half = async (sel = BOX, words = HALF) => { await press(sel); await type(words); await run(`document.querySelector(${J(sel)}).dataset.was = '1'`); await sent(); };
+const stands = async (sel = BOX) => ({ same: await evalJs(`document.querySelector(${J(sel)})?.dataset.was === '1'`), inUse: await inUse(sel), words: await val(sel), sent: await sentWords() });
+const whole = (x) => !!x && x.same && x.inUse && x.words === HALF && x.sent.length === 0;
+
+// ── A DRAW takes the box out ──
 {
-  const BOX = '.task-log-progadd';
-  const [N, O] = await scene('the log window:', async (s, now) => {
-    const id = await group(now ? 'note-now' : 'note-before'), notes = () => evalJs(`(async () => { const r = await (await __ts.real('/api/tasks/${id}/progress')).json(); return r.entries.map((p) => p.note); })()`);
-    await line(id, 'the first', 'one'); await run(`${now ? 'app.openTaskLog' : '__typedProbe.logBefore.bind(null, app)'}(${J(id)}, { tab: 'activity' })`); await until(`!!document.querySelector('${BOX}') && document.querySelector('.task-log-body').textContent.includes('the first')`); await sleep(300);
-    await press(BOX); await type('half a sen'); await run(`document.querySelector('.task-log-head').dataset.was = '1'`); await sent();
+  const [N, O] = await scene('the log window, a conversation\'s first line:', async (s, now) => {
+    const id = await group(now ? 'note-now' : 'note-before'); await line(id, 'the first', 'one'); await openLog(now, id); await half(); await run(`document.querySelector('.task-log-head').dataset.was = '1'`);
     await line(id, 'from another conversation', 'two'); s.drawn = await until(`!!document.querySelector('.task-log-head') && !document.querySelector('.task-log-head[data-was]')`, 5000); await sleep(600);
-    s.inUse = await inUse(BOX); s.words = await val(BOX); s.sentAtTheDraw = (await sent()).map((x) => x.body?.note).filter(Boolean); s.inTheGroup = (await notes()).includes('half a sen'); if (now) await shot('note-log-window');
-    if (now) {
-      await type('tence'); await key('Enter', 13); await sleep(500); s.whole = await notes(); s.empty = await val(BOX);
-      // …left by the person: sent, as before
-      await press(BOX); await type('left by hand'); await press('.task-log-search'); await sleep(700); s.left = (await notes()).includes('left by hand');
-      // …refused: it comes back in front of what was typed since
-      await run(`__ts.on['POST /api/tasks/${id}/progress'] = { error: 'refused by the scene' }; __ts.hold = 'POST /api/tasks/${id}/progress'`); await press(BOX); await type('not taken'); await key('Enter', 13); await type('the next'); await run('__ts.go()'); await sleep(300); s.refused = await val(BOX); await run(`document.querySelector('${BOX}').value = ''`);
-    }
+    s.is = await stands(); s.inTheGroup = (await notesOf(id)).includes(HALF); if (now) { await shot('note-log-window'); await type('tence'); await key('Enter', 13); await sleep(500); s.notes = await notesOf(id); s.empty = await val(BOX); }
   });
-  ok(all([N, O], (s) => s.drawn), 'the log window: premise, both: a conversation\'s first line in the group drew the tab anew', [N, O]);
-  ok(N.inUse && N.words === 'half a sen' && N.sentAtTheDraw.length === 0 && !N.inTheGroup, 'the log window: half a sentence stands over it, still in use, and NOTHING IS SENT', N);
-  ok((N.whole || []).includes('half a sentence') && N.empty === '' && N.left, 'the log window: …ended with Enter it is in the group whole; left by the person, a note is sent as before', N);
-  ok(N.refused === 'not taken the next', 'the log window: a note the hub refused comes back in front of what was typed since', N.refused);
-  ok(!O.inUse && O.words !== 'half a sen' && O.inTheGroup === true && J(O.sentAtTheDraw) === J(['half a sen']), 'the log window: RED: the box is made anew, and what stood in it is IN THE GROUP, nobody having pressed anything', O);
-  // …in the Task Group window, whose log is empty: any group's new name drew that tab anew
+  ok(holds(() => N.drawn && O.drawn), 'the log window: premise, both: a conversation\'s first line in the group drew the tab anew', [N, O]);
+  ok(holds(() => whole(N.is) && !N.inTheGroup), 'the log window: half a sentence stands over it, still in use, and NOTHING IS SENT', N);
+  ok(holds(() => J(N.notes.filter((x) => x.startsWith('half'))) === J(['half a sentence']) && N.empty === ''), 'the log window: …ended with Enter it is in the group, whole and once', N.notes);
+  ok(holds(() => !O.is?.inUse && O.inTheGroup === true && J(O.is.sent) === J([HALF])), 'the log window: RED: what stood in the box is IN THE GROUP, nobody having pressed anything', O);
+
   const other = await group('another-group');
-  const [G, H] = await scene('the Task Group window:', async (s, now) => {
-    const title = now ? 'empty-now' : 'empty-before', id = await group(title), HINT = '.task-detail-body .task-log-body .empty-hint:only-child';
-    await run(`${now ? 'app.openTaskDetail' : '__typedProbe.detailBefore.bind(null, app)'}(${J(id)}, { tab: 'activity' })`); s.empty = await until(`!!document.querySelector('${BOX}') && !!document.querySelector('${HINT}')`); await sleep(300);
-    await press(BOX); await type('half a sen'); await sent(); await run(`document.querySelector('${BOX}').dataset.was = '1'`);
-    await run(`await __ts.real('/api/tasks/${other}', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: 'renamed ${title}' }) })`); s.told = await until(`app.sidebar._taskById(${J(other)}).title === 'renamed ${title}'`, 5000); await sleep(500);
-    s.same = await evalJs(`document.querySelector('${BOX}')?.dataset.was === '1'`); s.inUse = await inUse(BOX); s.words = await val(BOX); s.sentAtTheDraw = (await sent()).map((x) => x.body?.note).filter(Boolean);
-    if (now) {   // …and the first line of its own log, of a conversation nobody saw here before
-      await line(id, 'the first line here', 'one'); s.line = await until(`document.querySelector('.task-detail-body .task-log-body').textContent.includes('the first line here')`, 5000); await sleep(500);
-      s.overLine = [await evalJs(`document.querySelector('${BOX}')?.dataset.was === '1'`), await inUse(BOX), await val(BOX), (await sent()).filter((x) => x.body?.note).length]; await shot('note-group-window'); await run(`document.querySelector('${BOX}').value = ''`);
+  const [G, H] = await scene('the Task Group window, its log empty:', async (s, now) => {
+    const title = now ? 'empty-now' : 'empty-before', id = await group(title); await openGroup(now, id, 'activity'); s.empty = await until(`!!document.querySelector('.task-detail-body .task-log-body .empty-hint:only-child')`); await half();
+    await change(other, { title: `renamed ${title}` }); s.told = await until(`app.sidebar._taskById(${J(other)}).title === 'renamed ${title}'`, 5000); await sleep(500); s.is = await stands();
+    if (now) { await run(`document.querySelector('.task-log-head').dataset.was = '1'`); await line(id, 'the first line here', 'one'); s.line = await until(`document.querySelector('.task-detail-body .task-log-body').textContent.includes('the first line here') && !document.querySelector('.task-log-head[data-was]')`, 5000); await sleep(500); s.overLine = await stands(); await shot('note-group-window'); await run(`document.querySelector('${BOX}').value = ''`); }
+  });
+  ok(holds(() => G.empty && H.empty && G.told && H.told), 'the Task Group window: premise, both: an empty log, half a sentence in its box, another group renamed', [G, H]);
+  ok(holds(() => whole(G.is)), 'the Task Group window: the same box, still in use, nothing sent', G);
+  ok(holds(() => G.line && !!G.overLine && whole(G.overLine)), 'the Task Group window: …and over the first line of its own log, which drew the tab anew', G.overLine);
+  ok(holds(() => !H.is?.same && J(H.is?.sent) === J([HALF])), 'the Task Group window: RED: it opens its tab anew at another group\'s new name, and the half sentence is sent', H);
+
+  const [K, L] = await scene('the groups cannot be read for a while:', async (s, now) => {
+    const id = await group(now ? 'held-now' : 'held-before'); await line(id, 'the first', 'one'); await openGroup(now, id, 'settings'); await press(TAB('activity')); await until(`!!document.querySelector('${BOX}')`); await half();
+    await run(`__ts.on['GET /api/tasks'] = { unread: { code: 'torn' } }; app.sidebar._fetchTasks()`); s.held = await until(`document.querySelector('.task-detail-body').textContent.includes('cannot be read right now') && !document.querySelector('${BOX}')`, 5000); await sleep(400); s.sent = await sentWords();
+    await run(`delete __ts.on['GET /api/tasks']; app.sidebar._fetchTasks()`); s.lifted = await until(`!!document.querySelector('${BOX}')`, 5000); await sleep(300); s.words = await val(BOX); s.after = await sentWords(); s.inTheGroup = (await notesOf(id)).includes(HALF); await run(`document.querySelector('${BOX}').value = ''`);
+    if (now) {   // …the caret goes nowhere as they read again: a person who typed in the Backlog's box, and went to another one meanwhile, types on there
+      await press(TAB('backlog')); await until(`!!document.querySelector('${PARK}')`); await half(PARK); await run(`__ts.on['GET /api/tasks'] = { unread: { code: 'torn' } }; app.sidebar._fetchTasks()`); await until(`!document.querySelector('${PARK}')`, 5000); await run(`document.body.insertAdjacentHTML('beforeend', '<textarea id="ts-else" style="position:fixed;left:0;bottom:0;z-index:99999"></textarea>'); document.getElementById('ts-else').focus()`);
+      await run(`delete __ts.on['GET /api/tasks']; app.sidebar._fetchTasks()`); await until(`!!document.querySelector('${PARK}')`, 5000); await sleep(300); s.caret = await inUse('#ts-else'); s.parked = await val(PARK); await run(`document.getElementById('ts-else').remove(); document.querySelector('${PARK}').value = ''`);
     }
   });
-  ok(all([G, H], (s) => s.empty && s.told), 'the Task Group window: premise, both: an empty log, half a sentence in its box, another group renamed', [G, H]);
-  ok(G.same && G.inUse && G.words === 'half a sen' && G.sentAtTheDraw.length === 0, 'the Task Group window: the same box, still in use, nothing sent', G);
-  ok(G.line && J(G.overLine) === J([true, true, 'half a sen', 0]), 'the Task Group window: …and over the first line of its own log: the same box, still in use, nothing sent', G.overLine);
-  ok(!H.same && H.words !== 'half a sen' && J(H.sentAtTheDraw) === J(['half a sen']), 'the Task Group window: RED: it draws its tab anew at another group\'s new name, and the half sentence is sent', H);
+  ok(holds(() => K.held && L.held && K.lifted && L.lifted), 'the groups cannot be read: premise, both: the window said so over the half sentence, and filled in again', [K, L]);
+  ok(holds(() => K.sent.length === 0 && K.after.length === 0 && K.words === HALF && !K.inTheGroup), 'the groups cannot be read: nothing is sent, and the half sentence is in its box when they read again', K);
+  ok(holds(() => K.caret === true && K.parked === HALF), 'the groups cannot be read: …half an item in the Backlog\'s box is kept as well, and the caret stays where the person went meanwhile', K);
+  ok(holds(() => J(L.sent) === J([HALF]) && L.words === ''), 'the groups cannot be read: RED: it is sent, and gone from the box', L);
+}
+// ── NOBODY LEFT IT ──
+{
+  const [N, O] = await scene('another tab in front:', async (s, now) => {
+    const id = await group(now ? 'away-now' : 'away-before'); await line(id, 'the first', 'one'); await openLog(now, id); await half();
+    const a = await away(BOX); s.heard = a.heard; s.how = a.how; s.sentAway = await sentWords(); await a.back(); s.is = await stands();
+    if (now) { await type('tence'); await press(FIND); await sleep(600); s.notes = await notesOf(id); s.said = await toasts(); s.empty = await val(BOX); }
+  });
+  ok(holds(() => N.heard && O.heard), 'another tab in front: premise, both: the box heard «blur» while it was still the one in use', [N, O]);
+  ok(holds(() => N.sentAway.length === 0 && whole(N.is)), 'another tab in front: nothing is sent, and back in front the half sentence is there, the box in use', N);
+  ok(holds(() => J((N.notes || []).filter((x) => x.startsWith('half'))) === J(['half a sentence']) && N.empty === '' && N.said.includes(SAVED)), 'another tab in front: …then ended and left in earnest: it is sent as ever, whole and once, and that is said', N);
+  ok(holds(() => J(O.sentAway) === J([HALF])), 'another tab in front: RED: the half sentence is sent as the page goes to the back', O);
+
+  const [C, D] = await scene('the window closed on another device:', async (s, now) => {
+    const id = await group(now ? 'closed-now' : 'closed-before'); await line(id, 'the first', 'one'); await openLog(now, id); await half();
+    await run(`for (const w of [...app.wm.windows.values()]) if (w._taskLogId === ${J(id)}) app.wm.closeWindow(w.id)`); s.closed = await until(`!document.querySelector('${BOX}')`, 3000); await sleep(500); s.sent = await sentWords(); s.inTheGroup = (await notesOf(id)).includes(HALF);
+  });
+  ok(holds(() => C.closed && D.closed && C.sent.length === 0 && !C.inTheGroup), 'the window closed on another device: nothing is sent', [C, D]);
+  ok(holds(() => D.inTheGroup === true), 'the window closed on another device: RED: the half sentence is in the group', D);
+}
+{
+  const [N, O] = await scene('its window hidden by the page:', async (s, now) => {
+    const id = await group(now ? 'hidden-now' : 'hidden-before'), show = (how) => run(`for (const w of [...app.wm.windows.values()]) if (w._taskLogId === ${J(id)}) w.element.style.display = '${how}'`); await line(id, 'the first', 'one'); await openLog(now, id); await half();
+    await run(`window.__heard = 0; document.querySelector('${BOX}').addEventListener('blur', () => { window.__heard++; })`); await show('none'); s.heard = await until('window.__heard > 0', 3000); await sleep(500); s.sent = await sentWords(); await show(''); await sleep(200); s.words = await val(BOX); s.inTheGroup = (await notesOf(id)).includes(HALF); await run(`document.querySelector('${BOX}').value = ''`);
+  });
+  ok(holds(() => N.heard && O.heard), 'its window hidden by the page: premise, both: the box heard «blur»', [N, O]);
+  ok(holds(() => N.sent.length === 0 && N.words === HALF && !N.inTheGroup && O.inTheGroup === true), 'its window hidden by the page (as a drag over another window\'s tabs does): nothing is sent and the words stand; RED: the half sentence is in the group', [N, O]);
+}
+// ── LEFT BY THE PERSON, each way there is ──
+{
+  const [N, O] = await scene('left by the person:', async (s, now) => {
+    const id = await group(now ? 'left-now' : 'left-before'), WIN = '.window:has(.task-detail-tabs) .win-close'; await line(id, 'the first', 'one'); await openGroup(now, id, 'activity'); await until(`!!document.querySelector('${BOX}')`);
+    await press(BOX); await type('by a press'); await press(FIND); await sleep(500); await press(BOX); await type('by touch'); await noToasts(); await cdp('Emulation.setTouchEmulationEnabled', { enabled: true }); s.touched = await tap(FIND); await cdp('Emulation.setTouchEmulationEnabled', { enabled: false }); await sleep(600); await press(BOX); await type('by Tab'); await key('Tab', 9); await sleep(500); await press(BOX); await type('by another tab of the window'); await press(TAB('backlog')); await sleep(600);
+    await press(TAB('activity')); await until(`!!document.querySelector('${BOX}')`); await sleep(300); await press(BOX); await type('by closing the window'); await press(WIN); await sleep(700); s.notes = (await notesOf(id)).filter((x) => x.startsWith('by ')).reverse();
+  });
+  ok(holds(() => all([N, O], (s) => s.touched === 'touch' && J(s.notes) === J(['by a press', 'by touch', 'by Tab', 'by another tab of the window', 'by closing the window']))), 'left by the person, by a press, by touch, by Tab, by another tab of the window or by closing it: the note is sent once, as before', [N.notes, O.notes]);
+}
+// ── REFUSED, or no hub ──
+{
+  const [N, O] = await scene('refused:', async (s, now) => {
+    const id = await group(now ? 'refused-now' : 'refused-before'), at = `POST /api/tasks/${id}/progress`; await line(id, 'the first', 'one'); await openLog(now, id);
+    await run(`__ts.on[${J(at)}] = { status: 503, code: 'TASK_GROUPS_UNREAD', error: 'unread' }`); await press(BOX); await type('not taken'); await press(FIND); await sleep(700); s.words = await val(BOX); s.said = await toasts(); if (now) await shot('note-refused'); await run(`document.querySelector('${BOX}').value = ''`);
+    await run(`delete __ts.on[${J(at)}]; __ts.gone = ${J(at)}`); await press(BOX); await type('nobody there'); await press(FIND); await sleep(700); s.words2 = await val(BOX); s.said2 = await toasts();
+    await run('__ts.gone = null'); if (now) { await press(BOX); await press(FIND); await sleep(600); s.notes = await notesOf(id); s.said3 = await toasts(); }
+    // …its box gone by the time the refusal comes: a press on another tab of the Task Group window
+    const id2 = await group(now ? 'refused-tab-now' : 'refused-tab-before'); await line(id2, 'the first', 'one'); await openGroup(now, id2, 'activity'); await until(`!!document.querySelector('.task-detail-tabs') && !!document.querySelector('.task-detail-body ${BOX}')`); await run(`__ts.on['POST /api/tasks/${id2}/progress'] = { status: 503, error: 'the scene refuses' }`);
+    await press(`.task-detail-body ${BOX}`); await type('refused behind the tab'); await press(TAB('backlog')); await sleep(700); await press(TAB('activity')); await until(`!!document.querySelector('.task-detail-body ${BOX}')`); await sleep(200); s.behindTheTab = await val(`.task-detail-body ${BOX}`); await run(`delete __ts.on['POST /api/tasks/${id2}/progress']; document.querySelector('.task-detail-body ${BOX}').value = ''`);
+  });
+  ok(holds(() => N.words === 'not taken' && N.said.includes('cannot be read right now') && !N.said.includes(SAVED)), 'refused: the words come back, and it is said why, never «Saved…»', N);
+  ok(holds(() => N.words2 === 'nobody there' && N.said2.includes('server unreachable') && !N.said2.includes(SAVED)), 'no hub: the same', N);
+  ok(holds(() => (N.notes || []).includes('nobody there') && !!N.said3 && N.said3.includes(SAVED)), '…and left again with the hub there: it is sent, and «Saved…» is said', N);
+  ok(holds(() => N.behindTheTab === 'refused behind the tab' && O.behindTheTab === ''), 'refused as another tab of the window was pressed: the words stand in the box when that tab is opened again; RED: they are gone', [N.behindTheTab, O.behindTheTab]);
+  ok(holds(() => O.words === '' && O.words2 === '' && O.said.includes(SAVED) && O.said2.includes(SAVED)), 'refused, or no hub: RED: the words are gone, and the page says «Saved…»', O);
+}
+// ── the other boxes that save as they are left ──
+{
+  const KEY = '.ctx-key-add', NAME = 'NOTES-HERE.md';
+  const [N, O] = await scene('a Context row\'s key file:', async (s, now) => {
+    const id = await group(now ? 'key-now' : 'key-before'), ctx = (await rowOf(id)).ctx; await change(id, { ctx: ctx.map((r, k) => (k ? r : { ...r, tell: 'index' })) }); await sleep(400); await openGroup(now, id, 'settings'); s.there = await until(`!!document.querySelector('${KEY}')`); await run(`document.querySelector('${KEY}').scrollIntoView({ block: 'center' })`); await sleep(300);
+    const at = `PATCH /api/tasks/${id}`, keys = async () => ((await rowOf(id)).ctx[0].keys || []).includes(NAME);
+    await half(KEY, 'NOTES-'); const a = await away(KEY); s.heard = a.heard; s.sentAway = await sentWords(); await a.back(); s.keysAway = ((await rowOf(id)).ctx[0].keys || []).includes('NOTES-'); await run(`document.querySelector('${KEY}').value = ''`);
+    await run(`__ts.on[${J(at)}] = { status: 503, code: 'TASK_GROUPS_UNREAD', error: 'unread' }`); await press(KEY); await type(NAME); await press('.ctx-keys .task-detail-hint'); await sleep(700); s.words = await val(KEY); s.said = await toasts(); await run(`delete __ts.on[${J(at)}]`);
+    await run(`document.querySelector('${KEY}').dataset.old = '1'`); await line(id, 'said meanwhile', 'one'); s.drawn = await until(`!!document.querySelector('${KEY}:not([data-old])')`, 5000); await sleep(300); s.overADraw = await val(KEY); if (now) { await press(KEY); await key('Enter', 13); for (let i = 0; i < 20 && !(await keys()); i++) await sleep(150); s.taken = await keys(); s.empty = await val(KEY); }
+  });
+  ok(holds(() => N.there && O.there && N.heard && O.heard), 'a Context row\'s key file: premise, both: the box is there, and heard «blur» as another tab came in front', [N, O]);
+  ok(holds(() => N.sentAway.length === 0 && !N.keysAway && O.keysAway === true), 'a Context row\'s key file: half a name is not written as the page goes to the back; RED: it is', [N, O]);
+  ok(holds(() => N.words === NAME && N.said.includes('nothing was recorded') && N.drawn === true && N.overADraw === NAME && N.taken === true && N.empty === ''), 'a Context row\'s key file: refused, the name comes back, stands over a draw, and Enter writes it', N);
+  ok(holds(() => O.words === '' && O.drawn === true && O.overADraw === ''), 'a Context row\'s key file: RED: refused, it is gone', O);
+
+  const [P, Q] = await scene('the Backlog\'s «+ Park an item»:', async (s, now) => {
+    const id = await group(now ? 'park-now' : 'park-before'), parked = async () => ((await rowOf(id)).backlog || []).map((b) => b.text); await openLog(now, id, 'backlog'); await half(PARK);
+    const a = await away(PARK); s.heard = a.heard; s.away = await parked(); await a.back(); if (now) { await type('tence'); await press(FIND); await sleep(700); s.left = await parked(); }
+  });
+  ok(holds(() => P.heard && Q.heard), 'the Backlog\'s «+ Park an item»: premise, both: the box heard «blur» as another tab came in front', [P, Q]);
+  ok(holds(() => P.away.length === 0 && J(P.left) === J(['half a sentence']) && J(Q.away) === J([HALF])), 'the Backlog\'s «+ Park an item»: half an item is not parked as the page goes to the back; left in earnest it is, once; RED: the half one is parked', [P, Q]);
 }
 ok(pageErrors.length === 0, 'no uncaught error in the page', pageErrors.slice(0, 5));
 console.log(`  pictures in ${SHOTS}`);
