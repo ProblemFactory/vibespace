@@ -4316,6 +4316,7 @@ export default {
   "Job not found": "任务不存在",
   "Nothing to answer — the job continues.": "没有待回答的内容——任务继续运行。",
   "Submitted — the job continues.": "已提交——任务继续运行。",
+  "What you had typed for the question before this one:": "你为上一个问题输入的内容：",
   "Agent tool: vibespace-job (background work)": "Agent 工具: vibespace-job（后台工作）",
   "Lets agents register services, long tasks and cron schedules that outlive their conversation (Background Work window). OFF: not taught, endpoints refuse with skip-and-continue guidance; existing jobs keep running and stay visible to you.": "允许 agent 注册可脱离对话存活的服务/长任务/定时任务（后台工作窗口）。关闭后：不教授该工具，端点拒绝并引导跳过；已存在的任务继续运行且你仍可见。",
   "New background job": "新建后台任务",

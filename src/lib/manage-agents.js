@@ -4081,7 +4081,6 @@ export function installManageAgents(App, ctx = {}) {
           // (markLandedOnSave: true when its own words landed) — one «Not saved» when any did not; ONE answer per press: a later press
           // within the debounce speaks instead (one POST, one toast)
           adv.follow();   // a box nobody touched never sends an older text over a newer one
-          for (const [, box] of [...tas, ...numInputs]) if (box.value !== drawn.get(box)) drawn.delete(box);   // a touched one is the person's until its words land, also when they take them back
           const press = adv.press = (adv.press || 0) + 1;
           const answers = [];
           for (const [key, ta] of tas) { const v = ta.value.trim(); this.settings.set(key, v); answers.push(markLandedOnSave(this.settings, key, ta, v)); }   // released only when the store's POST for the key LANDED with these words
@@ -4094,30 +4093,37 @@ export function installManageAgents(App, ctx = {}) {
             inp.value = v;
             this.settings.set(key, v); answers.push(markLandedOnSave(this.settings, key, inp, v));
           }
-          [...tas, ...numInputs].forEach(([, box], i) => { const sent = box.value; Promise.resolve(answers[i]).then((a) => { if ((a === 'landed' || a === null) && box.value === sent) drawn.set(box, sent); }); });   // saved: from now on it follows; a refused save leaves it the person's
-          if (typeof this.settings.onSaveState !== 'function') { showToast(t('Saved — new/updated sessions receive it on their next turn')); return; }
-          Promise.all(answers).then((got) => {
+          const all = Promise.all(answers);
+          if (typeof this.settings.onSaveState !== 'function') { showToast(t('Saved — new/updated sessions receive it on their next turn')); return all; }
+          all.then((got) => {
             if (adv.press !== press) return;
             if (got.every((a) => a === 'landed')) showToast(t('Saved — new/updated sessions receive it on their next turn'));
             else if (got.includes('failed')) showToast(t('Not saved — the server did not answer; press Save again'), { type: 'error' });
             // else 'other' — a box changed before the answer, or another door's words landed: no «Saved»; the box holds and closing asks
           });
+          return all;
         };
         adv.dirty = () => { adv.follow(); return tas.some(([key, ta]) => ta.value.trim() !== String(this.settings.get(key) || '').trim())
           || [...tas, ...numInputs].some(([key]) => stateIn(key, ['failed']))
           || numInputs.some(([key, inp, schema]) => String(inp.value).trim() !== String(this.settings.get(key) ?? schema.default)); };
-        adv.save = () => { save.onclick(); return true; };
-        // drawn again: a box nobody touched since it was drawn (or saved) takes the words as they are saved now; a touched one stands
+        adv.save = async () => { const got = await save.onclick(); return got.every((a) => a === 'landed' || a === null) || (got.includes('failed') && t('the server did not answer')); };   // the «unsaved changes» sheet closes the form only once the hub has the words
         const stateIn = (key, states) => typeof this.settings.saveStateOf === 'function' && states.includes(this.settings.saveStateOf(key));
-        const drawn = new Map([...tas, ...numInputs].filter(([key]) => !stateIn(key, ['failed', 'refused'])).map(([, box]) => [box, box.value]));   // (a form drawn from words the hub refused holds them as typed)
-        // …drawn while they were on their way: they follow as any other, unless the hub refuses them after all
-        for (const [key, box] of [...tas, ...numInputs]) if (stateIn(key, ['pending', 'saving'])) { const words = box.value; markLandedOnSave(this.settings, key, box, this.settings.get(key))?.then((a) => { if (a === 'failed' && box.value === words) drawn.delete(box); }); }
+        // A BOX IS THE PERSON'S WHILE IT SAYS SOMETHING ELSE THAN THE STORE GAVE IT, or once the hub has refused words it does not hold; every other box takes the
+        // words as they are now. `drawn` = what the store gave it (or what the person's own Save gave the store; a Save sends them trimmed)
+        const drawn = new Map(), says = (v) => String(v ?? '').trim();
         adv.follow = () => {
-          for (const [key, box, saved] of [...tas.map(([key, ta]) => [key, ta, this.settings.get(key) || '']), ...numInputs.map(([key, inp, schema]) => [key, inp, this.settings.get(key) ?? schema.default])]) {
-            if (box.value === drawn.get(box)) { if (box.value !== String(saved)) box.value = saved; drawn.set(box, box.value); }
-            else if (box.value === String(saved) && stateIn(key, ['idle', 'saved'])) drawn.set(box, box.value);
+          for (const [key, box, schema] of [...tas, ...numInputs]) {
+            const now = this.settings.get(key) ?? schema?.default ?? '', hub = this.settings.serverValue?.(key) ?? schema?.default ?? '';
+            if (stateIn(key, ['failed', 'refused']) && says(now) !== says(hub)) { drawn.delete(box); continue; }
+            if (box.value === drawn.get(box) && says(box.value) !== says(now)) box.value = now;
+            if (says(box.value) === says(now)) drawn.set(box, box.value);
           }
         };
+        adv.follow();
+        // …at once when another device's save arrives, and when a save lands or is refused: behind the store's own turn, so a Save has put all its words down first
+        const keys = [...tas, ...numInputs].map(([key]) => key), soon = () => queueMicrotask(adv.follow), quiet = this.settings.onSaveState?.((p) => { if (keys.includes(p)) soon(); });
+        for (const key of keys) this.settings.on?.(key, soon);
+        surface.signal.addEventListener('abort', () => { quiet?.(); for (const key of keys) this.settings.off?.(key, soon); }, { once: true });
         adv.form = advEl;
         btnRow.appendChild(save);
         body2.appendChild(btnRow);

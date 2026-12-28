@@ -3,7 +3,7 @@
 // agent-/process-controlled and synced to all clients — EVERYTHING renders via
 // textContent; agent markup NEVER touches our DOM (panel md → sanitizeHtml, src/lib/safe-html.js).
 import { railRow } from './rail-row.js'; // lane ui-phone-and-fit M2: THE RAIL ROW
-import { escHtml, fetchJson, showConfirmDialog, showToast, createModalShell, showContextMenu, stateLanded } from './utils.js';
+import { escHtml, fetchJson, showConfirmDialog, showToast, createModalShell, showContextMenu, stateLanded, markTyped } from './utils.js';
 import { clearRecords, isCleared, clearedText } from './record-clear-ui.js'; // "Clear content…" (2026-09-28): a job's menu + the cleared sentence
 import { CLEARED_TEXT } from '../record-clear.js'; // PURE: a family of cleared jobs is named by the stored key — worded here
 import { grantByWords } from './wake-grant-rows.js'; // the manager design's piece 7: who allowed a job's grant, and when
@@ -18,7 +18,7 @@ import { sanitizeHtml } from './safe-html.js';
 import { mountDiagrams } from './mermaid-render.js'; // lane chat-mermaid: a panel's ```mermaid fence draws
 import { registerWindowType } from './window-types.js';
 import { nameOrGone } from './plain-words.js'; // lane ui-plain-words M2a: a gone conversation / group is named in words, its id in the tooltip
-import { badgeCounts, foldTasks, pruneFolds, listToDraw, heldText, ackableIds, isFoldKey, familyKey, publishBlockedNote, termOwedNote, memoryChip, hubBoundNote, memoryEndWords, memorySourceWords, memoryWords, memoryFieldValue, memorySetValue, memoryCapWords, memoryEffectiveWords, nodeHeapWords, budgetWords, budgetRefusalPersonWords, runLeftWords, runReachWords, deliveryReasonWords } from './jobs-layout.js';
+import { badgeCounts, foldTasks, pruneFolds, listToDraw, heldText, ackableIds, isFoldKey, publishBlockedNote, termOwedNote, memoryChip, hubBoundNote, memoryEndWords, memorySourceWords, memoryWords, memoryFieldValue, memorySetValue, memoryCapWords, memoryEffectiveWords, nodeHeapWords, budgetWords, budgetRefusalPersonWords, runLeftWords, runReachWords, deliveryReasonWords } from './jobs-layout.js';
 import { attachDictation, voiceField } from './voice-input.js'; // lane voice-everywhere: the microphone on every message box
 
 const GLYPH = { 'awaiting-user': '⚑', failed: '✖', unverified: '?', missed: '✖', up: '●', starting: '◌', waiting: '◌', down: '○', scheduled: '◷', interrupted: '⚠', done: '✔' }; // text glyphs only — emoji ban
@@ -48,18 +48,21 @@ function saidJobNotKnown(box, a) {
 // collapse what the user opened every time the engine broadcasts)
 const EXPANDED = new Set();
 /** WHAT A PERSON TYPED IN A JOB'S CARD STANDS OVER A PUSH (r18451): every change of any job draws the list anew. The half filled answer (job id
- *  → { version, set: block id → the words typed, a tick, the PLACE of a choice; asked: block id → a digest of its label }: the person's own, never the
- *  job's words) and the typed memory bound are kept here until they are sent; the card a person is typing in is never taken off the page (`relist`). */
+ *  → { version, set: block id → the words typed, a tick, the PLACE of a choice; before: the words typed for an earlier question, `of` that version }: the
+ *  person's own, never the job's words) and the typed memory bound are kept here until they are sent; the card a person is typing in is never taken off
+ *  the page (`relist`). */
 const ANSWERS = new Map();
 const BOUNDS = new Map();
 const clearOf = (j) => String(Math.max(Number(j && j.clearedAt) || 0, Number(j && j.reclearedAt) || 0) || '');   // when the job's content was cleared last ('' = never): a clear is news once
 const noAnswer = (r) => (!r || r.error ? (r && r.error) || t('server unreachable') : '');   // a press the hub refused or never answered: said, and what was typed stands
+/** the box somebody is at in this list: the one the caret is in, or the one a microphone listens for (a press on it does not move the caret) */
+const inUse = (root) => { const box = document.activeElement; return box && root.contains(box) && box.matches('textarea, input:not([type=checkbox])') ? box : root.querySelector('.jobs-detail .voice-btn.recording, .jobs-detail .voice-btn.waiting'); };
 /** Draw a list anew round the card somebody types in. `make(into, held)` fills the new list; the card `held` opens no detail there: it keeps the one on
  *  the page, under its new head (its log and facts wait until the box is left). `jobs` = the list as it is now, null: not read. A job CLEARED since its
  *  card was drawn, or a list not read (it may be cleared), holds nothing: its words leave the screen with the clear. */
 function relist(root, jobs, make) {
-  for (const j of jobs || []) if (ANSWERS.has(j.id) && (j.head || j.pendingPanel === false || ANSWERS.get(j.id).cleared !== clearOf(j))) ANSWERS.delete(j.id);   // cleared since, or it waits for no answer any more
-  const box = document.activeElement, own = box && root.contains(box) && box.matches('textarea, input:not([type=checkbox])') ? box.closest('.jobs-detail') : null;
+  for (const j of jobs || []) if (ANSWERS.has(j.id) && ANSWERS.get(j.id).cleared !== clearOf(j)) ANSWERS.delete(j.id);   // cleared since
+  const box = inUse(root), own = box ? box.closest('.jobs-detail') : null;
   const card = own && own.parentNode.parentNode === root ? own.parentNode : null, id = card && card.dataset.job;
   const held = card && (jobs || []).some((j) => j.id === id && clearOf(j) === card.dataset.clear) ? id : null;
   // the headings it stands under, the nearest first: its family, its conversation, its section
@@ -71,6 +74,7 @@ function relist(root, jobs, make) {
   const into = document.createDocumentFragment();
   make(into, held);
   if (!held) { root.replaceChildren(into); return; }
+  card._told?.(jobs.find((j) => j.id === id));
   for (const n of [...root.childNodes]) if (n !== card) n.remove();
   const twin = [...into.children].find((x) => x.dataset.job === id);
   if (!twin) {   // its group is folded now: the card stays while it is typed in, under the nearest heading that is still there
@@ -568,6 +572,7 @@ async function expandDetail(app, el, j, refresh) {
   memIn.value = BOUNDS.has(job.id) ? BOUNDS.get(job.id) : memoryFieldValue(job); // the STORED bound exactly — never a rounded one Set would write back, never the effective one
   memIn.oninput = () => { if (memIn.value === memoryFieldValue(job)) BOUNDS.delete(job.id); else BOUNDS.set(job.id, memIn.value); };   // typed back to what is stored: nothing of the person's is left in it
   memIn.placeholder = (job.memoryAskedMb ?? job.memoryMb) ? memoryWords(job.memoryAskedMb ?? job.memoryMb) : t('unbounded'); // what an empty field asks: the ladder's
+  const bound = el._told = (now) => { if (!now.head) Object.assign(job, { memoryMb: now.memoryMb, memoryAskedMb: now.memoryAskedMb, memorySource: now.memorySource }); };   // what a landed Set answers, or a later list says while this card stays under the hand: Set compares with that
   const memSet = document.createElement('button'); memSet.className = 'jobs-btn'; memSet.textContent = t('Set');
   const memFact = document.createElement('span'); memFact.className = 'jobs-memory-fact';
   memFact.textContent = `${memorySourceWords(job, t)}${job.memoryBound ? ' · ' + (memoryChip(job, t) || '') : ''} · ${t('from its next run')}`;
@@ -575,7 +580,7 @@ async function expandDetail(app, el, j, refresh) {
     const typed = memIn.value, value = memorySetValue(job, typed);
     if (value === null) { BOUNDS.delete(job.id); showToast(t('Memory bound: {size}', { size: job.memoryMb ? memoryWords(job.memoryMb) : t('unbounded') })); return; } // unchanged: nothing is written
     const r2 = await fetchJson(`/api/jobs/${j.id}/memory`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value }) });
-    const no = noAnswer(r2); if (no) showToast(no, { type: 'error' }); else { if (BOUNDS.get(job.id) === typed) BOUNDS.delete(job.id); showToast(t('Memory bound: {size}', { size: r2.memoryMb ? memoryWords(r2.memoryMb) : t('unbounded') }) + (r2.memoryCap?.limitMb ? ' · ' + memoryCapWords(r2.memoryCap, t) : '')); refresh?.(); } // the effective bound, and the limit that lowered the asked one
+    const no = noAnswer(r2); if (no) showToast(no, { type: 'error' }); else { bound(r2); if (memIn.isConnected && memIn.value !== typed) memIn.oninput(); else if (BOUNDS.get(job.id) === typed) BOUNDS.delete(job.id); showToast(t('Memory bound: {size}', { size: r2.memoryMb ? memoryWords(r2.memoryMb) : t('unbounded') }) + (r2.memoryCap?.limitMb ? ' · ' + memoryCapWords(r2.memoryCap, t) : '')); refresh?.(); } // the effective bound, and the limit that lowered the asked one
   };
   // round 4: beside the stored value, read-only — the bound the next run gets and the limit that lowers it («effective 6 GB ·
   // the instance’s limit 8 GB»)
@@ -814,7 +819,7 @@ openJobsWindow.renderRail = (app, c) => {
   // a push draws the list anew in the panel that stands (sidebar-rail). A clear (`gone`: the jobs it names) takes what is drawn off the page at once,
   // before the list answers; only the card somebody types in stays, unless it is one of them
   c._jobsRedraw = (gone) => {
-    if (Array.isArray(gone)) for (const n of [...root.children]) if (gone.includes(n.dataset.job) || !(n.dataset.job && n.contains(document.activeElement))) n.remove();
+    if (Array.isArray(gone)) for (const n of [...root.children]) if (gone.includes(n.dataset.job) || !(n.dataset.job && n.contains(inUse(root)))) n.remove();
     render();
   };
   render();
@@ -828,11 +833,15 @@ function renderPanelBlocks(app, root, jobId, pending, { cleared = '', onAnswered
   const p = pending.panel;
   const title = document.createElement('div'); title.style.cssText = 'font-weight:600;font-size:13px'; title.textContent = p.title || ''; if (title.textContent) root.appendChild(title);
   const values = {};
-  // what was answered so far in THIS panel stands; a new panel of the job (its version moved) takes only the words typed to the same question (its title and its
-  // label, both as they were; a question without a label is none to know again); a clear since then takes all
-  const kept = ANSWERS.get(jobId), was = kept && kept.cleared === cleared ? kept : null, same = !!was && was.version === version, set = same ? was.set : {}, asked = {};
-  const typed = (b) => { asked[b.id] = b.label ? familyKey(`${p.title || ''}\n${b.label}`) : null; const w = same ? set[b.id] : was && asked[b.id] && was.asked[b.id] === asked[b.id] ? was.set[b.id] : null; return typeof w === 'string' ? w : null; };
-  ANSWERS.set(jobId, { version, set, asked, cleared });
+  // what was answered so far in THIS question stands. The job's next one (its version moved) starts empty, whether it reads the same or not: what was typed for
+  // the one before stands over it as words to read and copy, never in a box nor in what a press sends. A clear since then takes all
+  const kept = ANSWERS.get(jobId), was = kept && kept.cleared === cleared ? kept : null, same = !!was && was.version === version, set = same ? was.set : {};
+  const left = !was || same ? '' : Object.values(was.set).filter((w) => typeof w === 'string' && w.trim()).join('\n'), before = left || (was && was.before) || '', of = left ? was.version : was && was.of;
+  ANSWERS.set(jobId, { version, set, before, of, cleared });
+  if (before) {
+    const l = document.createElement('div'), w = document.createElement('pre'); l.className = 'jobs-meta'; l.textContent = t('What you had typed for the question before this one:');
+    w.className = 'jobs-payload'; w.textContent = before; root.prepend(l, w);
+  }
   for (const b of p.blocks || []) {
       if (b.type === 'md') { const el = document.createElement('div'); el.className = 'markdown-preview'; el.innerHTML = sanitizeHtml(marked.parse(String(b.text || ''))); mountDiagrams(el); root.appendChild(el); }
       else if (b.type === 'image') { const img = document.createElement('img'); img.style.cssText = 'max-width:100%;border-radius:var(--radius-sm)'; img.src = '/api/file/raw?path=' + encodeURIComponent(b.path); root.appendChild(img); }
@@ -842,7 +851,8 @@ function renderPanelBlocks(app, root, jobId, pending, { cleared = '', onAnswered
         if (b.label) { const l = document.createElement('div'); l.textContent = b.label; l.style.cssText = 'font-size:11px;color:var(--text-dim);margin-bottom:2px'; w.appendChild(l); }
         const inp = document.createElement(b.type === 'input' ? 'input' : 'textarea');
         inp.placeholder = b.placeholder || ''; inp.style.cssText = 'width:100%;box-sizing:border-box';
-        const own = typed(b); if (own !== null) inp.value = values[b.id] = set[b.id] = own;
+        if (typeof set[b.id] === 'string') inp.value = values[b.id] = set[b.id];
+        if (inp.value) markTyped(inp);   // the person's own words, carried into the rebuilt box: they still hold a stale page's reload
         inp.oninput = () => { values[b.id] = set[b.id] = inp.value; };
         w.appendChild(b.type === 'textarea' ? voiceField(inp, attachDictation(inp)) : inp); root.appendChild(w);
       }
@@ -872,7 +882,8 @@ function renderPanelBlocks(app, root, jobId, pending, { cleared = '', onAnswered
             // r6 D-F5: an answer names its panel (`version`, which only grows per job); a panel the job no longer waits on
             // is refused by name (stale-panel) — the toast says so and the form re-reads the panel the job DOES wait on
             const no = noAnswer(r2); if (no) { showToast(no, { type: 'error' }); if (r2 && (r2.code === 'stale-panel' || r2.code === 'no-pending-panel')) onAnswered?.(); return; }
-            if (ANSWERS.get(jobId)?.version === version) ANSWERS.delete(jobId);   // (a newer question's words, typed meanwhile, stand)
+            const now = ANSWERS.get(jobId); if (now?.version === version) ANSWERS.delete(jobId); else if (now?.of === version) now.before = '';   // (a newer question's words, typed meanwhile, stand)
+            if (!btn.isConnected) return;   // the next question is drawn in its place already
             root.textContent = '';
             const okEl = document.createElement('div'); okEl.className = 'empty-hint'; okEl.textContent = t('Submitted — the job continues.');
             root.appendChild(okEl);
@@ -912,7 +923,7 @@ export function openInteractWindow(app, jobId, opts = {}) {
     // data/layouts.json, replayed on every device and copied into an incident's scene snapshot
     app.wm.setTitle(winInfo.id, (isCleared(job) ? clearedText() : job.name) + ' — ' + t('needs your input'));
     if (stays) return;
-    if (!pending) { ANSWERS.delete(jobId); const e = document.createElement('div'); e.className = 'empty-hint'; e.textContent = t('Nothing to answer — the job continues.'); root.appendChild(e); return; }
+    if (!pending) { const e = document.createElement('div'); e.className = 'empty-hint'; e.textContent = t('Nothing to answer — the job continues.'); root.appendChild(e); return; }
     shown = is;
     renderPanelBlocks(app, root, jobId, pending, { cleared: clearOf(job), onAnswered: () => { shown = null; setTimeout(render, 2500); } });
   }

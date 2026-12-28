@@ -4316,6 +4316,7 @@ export default {
   "Job not found": "ジョブが見つかりません",
   "Nothing to answer — the job continues.": "回答するものはありません — ジョブは継続します。",
   "Submitted — the job continues.": "送信しました — ジョブは継続します。",
+  "What you had typed for the question before this one:": "前の質問に入力していた内容：",
   "Agent tool: vibespace-job (background work)": "エージェントツール: vibespace-job（バックグラウンド作業）",
   "Lets agents register services, long tasks and cron schedules that outlive their conversation (Background Work window). OFF: not taught, endpoints refuse with skip-and-continue guidance; existing jobs keep running and stay visible to you.": "会話より長く生きるサービス・長時間タスク・スケジュールの登録を許可します（バックグラウンド作業ウィンドウ）。OFF: ツールは教えられず、エンドポイントはスキップ案内付きで拒否。既存ジョブは動き続け、あなたには見えたままです。",
   "New background job": "新規バックグラウンドジョブ",

@@ -169,16 +169,29 @@ execSync('npx esbuild src/doc-editor-entry.js --bundle --outfile=public/doc-edit
 for (const [file, copy, RED] of [
   ['jobs-panel.js', 'jobs-panel-release.js', [
     ["import { registerWindowType } from './window-types.js';\n", 'const registerWindowType = () => {};\n'],   // the tree's own file has named the two window types: a second one of a name is refused, and the whole probe with it
-    ["  for (const j of jobs || []) if (ANSWERS.has(j.id) && (j.head || j.pendingPanel === false || ANSWERS.get(j.id).cleared !== clearOf(j))) ANSWERS.delete(j.id);   // cleared since, or it waits for no answer any more\n", "  { root.textContent = ''; make(root, null); return; }\n"],
-    ['  ANSWERS.set(jobId, { version, set, asked, cleared });\n', ''],
+    ["  for (const j of jobs || []) if (ANSWERS.has(j.id) && ANSWERS.get(j.id).cleared !== clearOf(j)) ANSWERS.delete(j.id);   // cleared since\n", "  { root.textContent = ''; make(root, null); return; }\n"],
+    ['  ANSWERS.set(jobId, { version, set, before, of, cleared });\n', ''],
     ["  memIn.oninput = () => { if (memIn.value === memoryFieldValue(job)) BOUNDS.delete(job.id); else BOUNDS.set(job.id, memIn.value); };   // typed back to what is stored: nothing of the person's is left in it\n", ''],
     ['stays = !!is && is === shown;', 'stays = false;'],
     ['const no = noAnswer(r2); if (no) { showToast(no,', 'const no = r2?.error; if (no) { showToast(no,'],
+  ]],
+  // r18646: the tree's own panel with the faults its last reading found planted back (㉝ m)
+  ['jobs-panel.js', 'jobs-panel-before.js', [
+    ["import { registerWindowType } from './window-types.js';\n", 'const registerWindowType = () => {};\n'],
+    ['set = same ? was.set : {};', 'set = was ? was.set : {};'],   // a newer question takes over what was typed for the one before
+    ['if (ANSWERS.has(j.id) && ANSWERS.get(j.id).cleared !== clearOf(j))', 'if (ANSWERS.has(j.id) && (j.head || ANSWERS.get(j.id).cleared !== clearOf(j)))'],   // an ended task, folded away, «waits for no answer»
+    [": root.querySelector('.jobs-detail .voice-btn.recording, .jobs-detail .voice-btn.waiting')", ': null'],   // only the caret holds a card
+    ["            if (!btn.isConnected) return;   // the next question is drawn in its place already\n", ''],
+    ["        if (inp.value) markTyped(inp);   // the person's own words, carried into the rebuilt box: they still hold a stale page's reload\n", ''],
+    ['bound(r2); if (memIn.isConnected && memIn.value !== typed) memIn.oninput(); else ', ''],   // Set compares with the bound the card was drawn from
+    ['  card._told?.(jobs.find((j) => j.id === id));\n', ''],
   ]],
   ['manage-agents.js', 'manage-agents-release.js', [
     ['const stays = adv.form && adv.form.parentNode === body ? adv.form : null;', 'const stays = null;'],
     ["      if (tab === 'instructions' && adv.form) { adv.follow(); if (!stays) body.appendChild(adv.form); }\n      else if (tab === 'instructions') {", "      if (tab === 'instructions') {"],
     ["        if (stale() || surface.signal.aborted) return;   // a newer pass (another tab, a push) has drawn meanwhile: this one adds nothing under it\n", ''],
+    ["adv.save = async () => { const got = await save.onclick(); return got.every((a) => a === 'landed' || a === null) || (got.includes('failed') && t('the server did not answer')); };", 'adv.save = () => { save.onclick(); return true; };'],
+    ['soon = () => queueMicrotask(adv.follow)', 'soon = () => {}'],
   ]],
   ['desktop-app-launcher.js', 'desktop-app-launcher-release.js', [
     ['if (!labelIn.value) labelIn.value =', 'labelIn.value ='],
@@ -195,7 +208,7 @@ for (const [file, copy, RED] of [
   for (const [from, to] of RED) old = anchored(old, from, to, `the release's ${file}`);
   fs.writeFileSync(path.join(wt, 'src/lib', copy), old);
 }
-execSync('npx esbuild --bundle --format=iife --global-name=__dyProbe --platform=browser --target=es2020 --outfile=public/dy-probe.js', { cwd: wt, stdio: ['pipe', 'ignore', 'ignore'], input: "export { showConfirmDialog } from './src/lib/utils.js'; export { showTokenOnce, showPairCodeOnce } from './src/lib/channel-webhook.js'; export { showReachDialog } from './src/lib/channel-reach-editor.js'; export { showReachDialog as showReachRelease } from './src/lib/channel-reach-release.js'; export { openJobsWindow, openInteractWindow } from './src/lib/jobs-panel.js'; export { openJobsWindow as openJobsRelease, openInteractWindow as openInteractRelease } from './src/lib/jobs-panel-release.js'; export { installManageAgents } from './src/lib/manage-agents.js'; export { installManageAgents as installManageAgentsRelease } from './src/lib/manage-agents-release.js'; export { showAdoptDialog } from './src/lib/desktop-app-launcher.js'; export { showAdoptDialog as showAdoptRelease } from './src/lib/desktop-app-launcher-release.js'; export { openNewProfileDialog } from './src/lib/browser-new-profile.js'; export { openNewProfileDialog as openNewProfileRelease } from './src/lib/browser-new-profile-release.js'; export { openAccountModelsDialog } from './src/lib/account-models.js'; export { pathField } from './src/lib/path-field.js'; export { showInstallDialog } from './src/lib/desktop-app-launcher.js'; export { openAgentHelp } from './src/lib/app-install-dialog.js';" }); // (r3: the real webhook token / code dialogs and Reach & policy — sheets of the probe's own shell; r4: the real Models dialog, path field and install form; r5: the helper form)
+execSync('npx esbuild --bundle --format=iife --global-name=__dyProbe --platform=browser --target=es2020 --outfile=public/dy-probe.js', { cwd: wt, stdio: ['pipe', 'ignore', 'ignore'], input: "export { showConfirmDialog } from './src/lib/utils.js'; export { showTokenOnce, showPairCodeOnce } from './src/lib/channel-webhook.js'; export { showReachDialog } from './src/lib/channel-reach-editor.js'; export { showReachDialog as showReachRelease } from './src/lib/channel-reach-release.js'; export { openJobsWindow, openInteractWindow } from './src/lib/jobs-panel.js'; export { openJobsWindow as openJobsRelease, openInteractWindow as openInteractRelease } from './src/lib/jobs-panel-release.js'; export { openJobsWindow as openJobsBefore, openInteractWindow as openInteractBefore } from './src/lib/jobs-panel-before.js'; export { wasTyped } from './src/lib/stale-watch.js'; export { installManageAgents } from './src/lib/manage-agents.js'; export { installManageAgents as installManageAgentsRelease } from './src/lib/manage-agents-release.js'; export { showAdoptDialog } from './src/lib/desktop-app-launcher.js'; export { showAdoptDialog as showAdoptRelease } from './src/lib/desktop-app-launcher-release.js'; export { openNewProfileDialog } from './src/lib/browser-new-profile.js'; export { openNewProfileDialog as openNewProfileRelease } from './src/lib/browser-new-profile-release.js'; export { openAccountModelsDialog } from './src/lib/account-models.js'; export { pathField } from './src/lib/path-field.js'; export { showInstallDialog } from './src/lib/desktop-app-launcher.js'; export { openAgentHelp } from './src/lib/app-install-dialog.js';" }); // (r3: the real webhook token / code dialogs and Reach & policy — sheets of the probe's own shell; r4: the real Models dialog, path field and install form; r5: the helper form)
 
 const port = await freePort();
 const home = scratchHome('dialog-yield-home', fs); homes.push(home);
@@ -1088,7 +1101,7 @@ await step('㉝ i–l', async () => {
   await evalJs(`(() => {
     const ty = window.__ty = { real: window.fetch };
     ty.reset = () => {
-      Object.assign(ty, { H: [], sent: [], asked: {}, answered: {}, hold: null, late: null, held: [], dead: false });
+      Object.assign(ty, { H: [], sent: [], asked: {}, answered: {}, hold: null, late: null, slow: null, told: (j) => j, held: [], dead: false });
       ty.app = { settings: app.settings, wm: app.wm, isMobile: false, ws: { onGlobal: (h) => { ty.H.push(h); return () => {}; }, offGlobal: (h) => { ty.H = ty.H.filter((x) => x !== h); } }, sidebar: { _tasks: [], _webuiSessions: [], _allSessions: [] } };
       ty.job = { id: 'job-ty1', kind: 'service', name: 'deploy', state: 'awaiting-user', createdAt: Date.now() - 60000, owner: { groups: [] }, access: { view: 'all', control: 'all' }, memoryMb: 4096, memorySource: 'default', context: { payload: 'the words of the ask' }, ports: [],
         interaction: { pending: { version: 1, panel: { title: 'Where to', blocks: [{ type: 'input', id: 'where', label: 'Which machine' }, { type: 'choice', id: 'how', label: 'How', options: ['slow', 'fast'] }, { type: 'checkbox', id: 'sure', label: 'Really' }, { type: 'buttons', options: [{ id: 'go', label: 'Go', style: 'primary' }] }] } } } };
@@ -1100,10 +1113,10 @@ await step('㉝ i–l', async () => {
     };
     ty.say = (m) => { for (const h of [...ty.H]) h(m); };
     ty.toasts = () => [...document.querySelectorAll('#global-toasts .global-toast-body')].map((x) => x.textContent);
-    const answers = (p, fresh) => {
+    const answers = (p, fresh, heads) => {
       if (p === '/api/user-state') return {};
-      if (p === '/api/jobs') return { jobs: ty.jobs, archivedCount: 0 };
-      if (p === '/api/jobs/job-ty1') return { job: ty.job };
+      if (p === '/api/jobs') return { jobs: heads ? ty.jobs.map(ty.told) : ty.jobs, archivedCount: 0 };
+      if (p === '/api/jobs/' + ty.job.id) return { job: ty.job };
       if (p === '/api/jobs-escapes') return { systemd: [], crontab: [] };
       if (p === '/api/desktop/apps/adopt-prefill') return { ok: true, label: 'Read by the machine', launch: [{ id: 'open', label: 'Open', exec: '/opt/x/run', args: [] }], remove: { exec: '/opt/x/away', args: [] }, witness: 'its own menu' };
       if (p === '/api/browser/providers') return { providers: ty.browsers };
@@ -1113,9 +1126,9 @@ await step('㉝ i–l', async () => {
       return null;
     };
     window.fetch = (u, o) => {
-      const url = new URL(String((u && u.url) || u), location.origin), p = url.pathname, m = (o && o.method) || 'GET', a = ty.on ? answers(p, url.searchParams.has('fresh')) : null;
+      const url = new URL(String((u && u.url) || u), location.origin), p = url.pathname, m = (o && o.method) || 'GET', a = ty.on ? answers(p, url.searchParams.has('fresh'), url.searchParams.has('heads')) : null;
       if (ty.dead && m !== 'GET') return Promise.reject(new TypeError('the scene: no hub'));
-      if (ty.on && m !== 'GET' && /^\\/api\\/(jobs|browser|desktop|user-state)/.test(p)) { ty.sent.push({ to: p, ...JSON.parse(o.body || '{}') }); return Promise.resolve(new Response(JSON.stringify(/\\/profiles$/.test(p) ? { error: 'refused by the scene', code: 'scene' } : { ok: true, memoryMb: 8192 }), { headers: { 'Content-Type': 'application/json' } })); }
+      if (ty.on && m !== 'GET' && /^\\/api\\/(jobs|browser|desktop|user-state)/.test(p)) { const body = JSON.parse(o.body || '{}'), mb = parseInt(body.value, 10) * 1024 || 4096; ty.sent.push({ to: p, ...body }); const said = () => new Response(JSON.stringify(/\\/profiles$/.test(p) ? { error: 'refused by the scene', code: 'scene' } : { ok: true, memoryMb: mb, memoryAskedMb: mb, memorySource: 'job' }), { headers: { 'Content-Type': 'application/json' } }); return ty.slow === p ? new Promise((res) => ty.held.push(() => res(said()))) : Promise.resolve(said()); }
       if (ty.refuse && m === 'POST' && p === '/api/settings') { const no = () => new Response('{}', { status: 500, headers: { 'Content-Type': 'application/json' } }); return ty.refuse === 'later' ? new Promise((res) => ty.held.push(() => res(no()))) : Promise.resolve(no()); }
       if (ty.late === p) return new Promise((res) => ty.held.push(() => res(ty.real(u, o))));   // the hub's own answer, later
       if (!a) return ty.real(u, o);
@@ -1165,10 +1178,10 @@ await step('㉝ i–l', async () => {
     // …a job whose content was cleared once, and that asks again: its answer stands over a push as any other's
     await push(`__ty.job = { ...__ty.job, clearedAt: 1000 }; __ty.jobs = [__ty.job];`); s.oIn = await press(IN); await typeText('after '); s.oPush = await push(); s.oFocus = await focusKept(IN); await typeText('the clear'); s.oWords = await val(IN);
     s.o2Push = await push(`__ty.job = { ...__ty.job, reclearedAt: 2000 }; __ty.jobs = [__ty.job];`); s.o2 = await val(IN);   // cleared once more, with no new words in the record: the later stamp alone says so
-    // …a question that went unanswered, and later one of the same words: its box is empty
+    // …a question that went unanswered (a list drawn with none open), and later one of the same words: its box is empty
     await press(IN); await typeText('old code'); await evalJs('(() => { document.activeElement.blur(); return true; })()'); const asks = await evalJs('JSON.stringify(__ty.job.interaction)');
     const drawnWith = async (js, want) => { await evalJs(`(() => { ${js}; __ty.jobs = [__ty.job]; const c = document.getElementById('dy-ty-rail'); if (c._jobsRedraw && ${N}) c._jobsRedraw(); else ${draw}; return true; })()`); const ok = await waitFor(`!!document.querySelector('${BOX}.jobs-card .jobs-meta') && !!document.querySelector(${J(IN)}) === ${want}`, 8000); await sleep(250); return ok; };
-    s.qGone = await drawnWith(`__ty.job = { ...__ty.job, interaction: null, pendingPanel: false }`, false); s.qNew = await drawnWith(`__ty.job = { ...__ty.job, interaction: ${asks}, pendingPanel: true }; __ty.job.interaction.pending.version = 7`, true); s.qWords = await val(IN);
+    s.qGone = await drawnWith(`__ty.job = { ...__ty.job, interaction: null, pendingPanel: false }`, false); s.qNew = await drawnWith(`__ty.job = { ...__ty.job, interaction: ${asks}, pendingPanel: true }; __ty.job.interaction.pending.version = 7`, true); s.qWords = await val(IN); s.qBefore = await evalJs(`document.querySelector('${BOX}.jobs-inline-panel .jobs-payload')?.textContent ?? null`);
     // a cleared job's words leave the page, also from under the hand
     // …and at once: the clear's news is here, the list has not answered yet
     const words = () => evalJs(`(() => { const x = document.querySelector('#dy-ty-rail').textContent; return { ask: x.includes('the words of the ask'), panel: x.includes('Where to'), cards: document.querySelectorAll('${BOX}.jobs-card').length }; })()`);
@@ -1182,11 +1195,11 @@ await step('㉝ i–l', async () => {
     await evalJs(`(() => { __ty.reset(); const w = __dyProbe.${N ? 'openInteractWindow' : 'openInteractRelease'}(__ty.app, 'job-ty1', { forceWindow: true }); w.element.dataset.dyTy = '1'; return true; })()`);
     const WIN = '[data-dy-ty] input:not([type=checkbox])'; await waitFor(`!!document.querySelector(${J(WIN)})`, 8000); s.wIn = await press(WIN); await typeText('the one ');
     await evalJs(`(() => { const n = __ty.answered['/api/jobs/job-ty1']; __ty.was = n; __ty.say({ type: 'jobs-updated', id: 'job-ty1' }); return true; })()`); s.wRead = await waitFor(`__ty.answered['/api/jobs/job-ty1'] > __ty.was`, 5000); await sleep(300); await typeText('upstairs'); s.wWords = await val(WIN);
-    // …and the job asks anew (another panel): the words typed under the same label go with it, a tick does not
+    // …and the job asks anew (another panel): its boxes are empty, what was typed for the one before stands over them to read
     s.wTick = await press('[data-dy-ty] input[type=checkbox]'); await evalJs(`(() => { const j = JSON.parse(JSON.stringify(__ty.job)); j.interaction.pending.version = 2; j.interaction.pending.panel.blocks.unshift({ type: 'checkbox', id: 'more', label: 'Asked again' }); __ty.job = j; __ty.say({ type: 'jobs-updated', id: 'job-ty1' }); return true; })()`);
-    s.wAnew = await waitFor(`document.querySelector('[data-dy-ty]').textContent.includes('Asked again')`, 5000); s.w2 = { words: await val(WIN), tick: await evalJs(`[...document.querySelectorAll('[data-dy-ty] input[type=checkbox]')].some((x) => x.checked)`) };
+    s.wAnew = await waitFor(`document.querySelector('[data-dy-ty]').textContent.includes('Asked again')`, 5000); s.w2 = { words: await val(WIN), before: await evalJs(`document.querySelector('[data-dy-ty] .jobs-payload')?.textContent ?? null`), tick: await evalJs(`[...document.querySelectorAll('[data-dy-ty] input[type=checkbox]')].some((x) => x.checked)`) };
     await evalJs(`(() => { const j = JSON.parse(JSON.stringify(__ty.job)); j.interaction.pending.version = 3; j.interaction.pending.panel.title = 'What to delete'; __ty.job = j; __ty.say({ type: 'jobs-updated', id: 'job-ty1' }); return true; })()`);
-    s.wOther = await waitFor(`document.querySelector('[data-dy-ty]').textContent.includes('What to delete')`, 5000); s.w3 = await val(WIN);   // another question under the same label
+    s.wOther = await waitFor(`document.querySelector('[data-dy-ty]').textContent.includes('What to delete')`, 5000); s.w3 = { words: await val(WIN), before: await evalJs(`document.querySelector('[data-dy-ty] .jobs-payload')?.textContent ?? null`) };   // another one, before anything was typed for the second
     await closeForms(); await evalJs(`(() => { const w = [...app.wm.windows.values()].find((x) => x.element.dataset.dyTy === '1'); if (w) app.wm.closeWindow(w.id); return true; })()`); await sleep(300);
     // ── j: the agents' instructions: an accounts push while they are typed, a look at another tab
     // (the probe's own shell draws a sheet, which closeForms does not see: closed by its ✕, and Discard where it asks)
@@ -1231,6 +1244,21 @@ await step('㉝ i–l', async () => {
       await again(`document.querySelectorAll('${D}.agents-tab')[0].click()`); await evalJs(`(() => { app.settings.set('agents.stopNudgeExtra', 'newer elsewhere'); document.querySelector('${D}.dialog-close').click(); return true; })()`); await sleep(400);
       s.jQuiet = await evalJs(`({ asked: !!document.querySelector('${D}.dialog-unsaved'), open: !!document.querySelector('#agents-dialog-overlay'), stored: app.settings.get('agents.stopNudgeExtra') })`);
     }
+    // …the «unsaved changes» sheet's own Save: refused, then (the tree) pressed again and held on its way
+    const AG = '#agents-dialog-overlay ', pre = (k) => `app.settings.${k}('agents.injectPreamble')`, fresh = async () => { await closeAgents(); await evalJs(`(() => { localStorage.setItem('vibespace.agentsTab', 'instructions'); __ty.agents._showAgentsDialog({ forceModal: true }); return true; })()`); return waitFor(`document.querySelectorAll(${J(TA)}).length === 3`, 15000); };
+    await fresh(); await press(TA); await evalJs(`(() => { document.querySelector(${J(TA)}).select(); return true; })()`); await typeText('From the sheet');
+    await evalJs(`(() => { __ty.refuse = true; document.querySelector('${AG}.dialog-close').click(); return true; })()`); await waitFor(`!!document.querySelector('${AG}.dialog-unsaved-save')`, 5000);
+    s.jSheet = await press(AG + '.dialog-unsaved-save'); s.jSheetNo = await waitFor(`${pre('saveStateOf')} === 'failed'`, 8000); await sleep(400);
+    s.jSheetIs = await evalJs(`(() => { const o = document.querySelector('#agents-dialog-overlay'), e = o?.querySelector('.dialog-unsaved-err'); return { open: !!o, said: e && !e.hidden ? e.textContent : null, words: document.querySelector(${J(TA)})?.value ?? null }; })()`);
+    await evalJs(`(() => { __ty.refuse = false; return true; })()`);
+    if (N) {
+      await shot('33j-sheet-not-saved'); await evalJs(`(() => { __ty.late = '/api/settings'; return true; })()`); s.jSheetGo = await press(AG + '.dialog-unsaved-save') && await waitFor('__ty.held.length > 0', 8000); s.jSheetOn = await evalJs(`!!document.querySelector('#agents-dialog-overlay')`);
+      await evalJs(`(() => { __ty.late = null; for (const f of __ty.held.splice(0)) f(); return true; })()`); s.jSheetGone = await waitFor(`!document.querySelector('#agents-dialog-overlay')`, 8000); s.jSheetHub = await evalJs(pre('serverValue'));
+    }
+    // …another page's save arrives while the form stands: the box nobody touched takes it, the one in use does not
+    await evalJs(`(() => { app.settings.set('agents.injectPreamble', ''); app.settings.set('agents.stopNudgeExtra', ''); return true; })()`); await waitFor(`${pre('saveStateOf')} === 'saved' && !${pre('serverValue')}`, 8000); await fresh(); await press(TA); await typeText('typed here');
+    const doc = await (await fetch(`${origin}/api/settings`)).json(); await fetch(`${origin}/api/settings`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: J({ ...doc, 'agents.stopNudgeExtra': 'from the phone' }) });
+    s.jPhone = await waitFor(`app.settings.get('agents.stopNudgeExtra') === 'from the phone'`, 8000); await sleep(200); s.jPhoneIs = await evalJs(`(() => { const x = [...document.querySelectorAll(${J(TA)})].map((e) => e.value); return [x[0], x[2]]; })()`);
     await evalJs(`(() => { app.settings.set('agents.stopNudgeExtra', ''); localStorage.setItem('vibespace.agentsTab', 'accounts'); return true; })()`); await closeAgents(); await closeForms(); await sleep(300);
     // ── k: Add … to VibeSpace: typed while the machine is still read
     await evalJs(`(() => { __ty.reset(); __ty.on = true; __ty.hold = '/api/desktop/apps/adopt-prefill'; __dyProbe.${N ? 'showAdoptDialog' : 'showAdoptRelease'}({ id: 'seen-ty', name: 'x', label: 'x', exec: '/opt/x/run', args: [] }, {}); return true; })()`);
@@ -1275,8 +1303,8 @@ await step('㉝ i–l', async () => {
   check('㉝i a clear takes a job\'s words off the page before the list has answered, as the release did', both((s) => s.clearedBefore.panel === true && s.clearedNow.ask === false && s.clearedNow.panel === false && s.clearedNow.cards === 0), { N: [N.clearedBefore, N.clearedNow], O: [O.clearedBefore, O.clearedNow] });
   check('㉝i a cleared job\'s words leave the page also from under the hand (the card in use is not held then)', both((s) => s.cleared.ask === false && s.cleared.panel === false && s.cleared.cards === 1), { N: N.cleared, O: O.cleared });
   check('㉝i the answer in its own window stands over the job\'s own news; RED: the release draws it empty', both((s) => gateOf(s.wIn) && gateOf(s.wRead)) && N.wWords === 'the one upstairs' && O.wWords === '', { N: N.wWords, O: O.wWords });
-  check('㉝i a job that asks the same anew takes over the words typed to it, never a tick; another question under the same label takes none', gateOf(N.wTick) && gateOf(N.wAnew) && N.w2.words === 'the one upstairs' && N.w2.tick === false && gateOf(N.wOther) && N.w3 === '', [N.w2, N.wOther, N.w3]);
-  check('㉝i a question that went unanswered leaves nothing for a later one of the same words', both((s) => gateOf(s.qGone) && gateOf(s.qNew) && s.qWords === ''), { N: [N.qGone, N.qNew, N.qWords], O: [O.qGone, O.qNew, O.qWords] });
+  check('㉝i a job that asks anew: every box and tick of the new question is empty, and what was typed for the one before stands over it to read, over a third one too', gateOf(N.wTick) && gateOf(N.wAnew) && J(N.w2) === J({ words: '', before: 'the one upstairs', tick: false }) && gateOf(N.wOther) && J(N.w3) === J({ words: '', before: 'the one upstairs' }), [N.w2, N.wOther, N.w3]);
+  check('㉝i a question that went unanswered puts nothing in the box of a later one of the same words; what was typed for it is there to read', both((s) => gateOf(s.qGone) && gateOf(s.qNew) && s.qWords === '') && N.qBefore === 'old code' && O.qBefore === null, { N: [N.qGone, N.qNew, N.qWords, N.qBefore], O: [O.qGone, O.qNew, O.qWords, O.qBefore] });
   check('㉝i a memory bound typed and typed back is nobody\'s: the box takes the one another device sets', both((s) => s.bBack === '' && s.bNew === '16G'), { N: [N.bBack, N.bNew], O: [O.bBack, O.bNew] });
   check('㉝j the agents\' instructions stand over an accounts push, still in use, and a box nobody touched takes what was saved elsewhere', both((s) => gateOf(s.jOpen) && gateOf(s.jIn) && gateOf(s.jPush)) && gateOf(N.jFocus) && N.jWords === 'Always answer in one line' && N.jOther[2] === 'said elsewhere', { N: [N.jFocus, N.jWords, N.jOther] });
   check('㉝j …and over a look at another tab; RED: the release loses them at the push', both((s) => gateOf(s.jAway) && gateOf(s.jBack)) && N.jWords2 === 'Always answer in one line' && O.jFocus === false && O.jWords === '' && O.jWords2 === '', { N: N.jWords2, O: [O.jFocus, O.jWords, O.jWords2] });
@@ -1284,6 +1312,9 @@ await step('㉝ i–l', async () => {
   check('㉝j a Save the hub did not take leaves the words the person\'s: they stand over a reconnect\'s read and a look at another tab, and closing from there asks', gateOf(N.jOlder) && gateOf(N.jSave) && gateOf(N.jRefused) && gateOf(N.jAway2) && gateOf(N.jBack2) && N.jServer === 'older words' && N.jWords3 === 'Always answer in one line' && gateOf(N.jAsks) && gateOf(N.jGone), { refused: N.jRefused, server: N.jServer, words: N.jWords3, asks: N.jAsks, gone: N.jGone });
   check('㉝j a form made anew from words the hub refused, a reconnect\'s read behind it, then Save: the hub gets the words, never the older ones with «Saved»', gateOf(N.jAnew) && N.jAnew0 === 'Once more' && N.jAnew1 === 'older words' && gateOf(N.jAnewGo) && gateOf(N.jAnewSaved) && N.jAnew2.box === 'Once more' && N.jAnew2.hub === 'Once more', [N.jAnew0, N.jAnew1, N.jAnewSaved, N.jAnew2]);
   check('㉝j a form drawn while its words are on their way, which the hub then refuses: they stand over a reconnect\'s read as typed ones do', gateOf(N.jWay) && N.jWay0 === 'On its way' && gateOf(N.jWayNo) && N.jWay1 === 'Once more' && N.jWay2 === 'On its way', [N.jWay, N.jWay0, N.jWayNo, N.jWay1, N.jWay2]);
+  check('㉝j Save on the «unsaved changes» sheet, refused by the hub: the form stays with its words and says so; RED: it closes before the hub has answered', both((s) => gateOf(s.jSheet) && gateOf(s.jSheetNo)) && gateOf(N.jSheetIs.open) && N.jSheetIs.said === 'Not saved: the server did not answer' && N.jSheetIs.words === 'From the sheet' && O.jSheetIs.open === false, { N: N.jSheetIs, O: O.jSheetIs });
+  check('㉝j …pressed again with the hub there: it lands, and only then is the form gone', gateOf(N.jSheetGo) && N.jSheetOn === true && gateOf(N.jSheetGone) && N.jSheetHub === 'From the sheet', [N.jSheetGo, N.jSheetOn, N.jSheetGone, N.jSheetHub]);
+  check('㉝j a box nobody touched takes what another page saves as it arrives, with nothing drawn anew, and a box somebody types in stands; RED: it shows the older words', both((s) => gateOf(s.jPhone)) && J(N.jPhoneIs) === J(['typed here', 'from the phone']) && O.jPhoneIs[1] !== 'from the phone', { N: N.jPhoneIs, O: O.jPhoneIs });
   check('㉝j under another tab the instructions are hidden, not gone: what is typed in them holds a stale page\'s reload; RED: the release has let go of both', N.jHidden.on === true && N.jHidden.shown === false && gateOf(N.jHidden.holds) && O.jHidden.on === false, { N: N.jHidden, O: O.jHidden });
   check('㉝j a number whose Save was refused: closing asks for it, and typed back to what it was Save sends that, never the refused one', gateOf(N.jNumNo) && gateOf(N.jNumAsks) && gateOf(N.jNumSaved) && N.jNum.box === N.jNum0 && N.jNum.hub === N.jNum0 && N.jNum0 !== '33', [N.jNum0, N.jNumNo, N.jNumAsks, N.jNumSaved, N.jNum]);
   check('㉝j instructions nobody touched, changed elsewhere meanwhile: closing from another tab asks nothing and writes nothing back', gateOf(N.jOpen2) && N.jQuiet.asked === false && N.jQuiet.open === false && N.jQuiet.stored === 'newer elsewhere', N.jQuiet);
@@ -1294,6 +1325,60 @@ await step('㉝ i–l', async () => {
   check('㉝l a picked browser that has left the list is said by name as well, and Create sends nothing the first time; RED: the release says nothing and sends', both((s) => gateOf(s.l5In) && gateOf(s.l5Push) && s.l5.name.length > 0 && s.l5.now === 'chromium') && N.l5.said.includes(`“${N.l5.name}” is no longer on offer`) && N.l5.sent === 0 && !O.l5.said.includes('no longer on offer') && O.l5.sent === 1, { N: N.l5, O: O.l5 });
   check('㉝l a picked machine that cannot run a browser after all: said by name, Create makes nothing on this computer in its place; RED: the release says nothing and sends', both((s) => gateOf(s.l6Push) && gateOf(s.l6In) && gateOf(s.l6Read) && s.l6.now === 'local') && N.l6.said.includes('“Lab” is no longer on offer') && N.l6.sent === 0 && !O.l6.said.includes('no longer on offer') && O.l6.sent === 1, { N: N.l6, O: O.l6 });
   check('㉝l a path being typed keeps its caret over a push; RED: the release takes the box out and in again', both((s) => gateOf(s.l7In) && gateOf(s.l7Push)) && N.l7 === '/opt/chrome' && O.l7 === '/opt/', { N: N.l7, O: O.l7 });
+});
+
+// ── ㉝ m (主开发 r18646) WHERE TYPED WORDS GO when the question is another one, ends unseen, or folds away; beside it the tree's own panel with those faults planted back ──
+await step('㉝ m', async () => {
+  const seen = {}, BOX = '#dy-ty-rail ', Q = BOX + '.jobs-inline-panel ', IN = Q + 'textarea', MEM = BOX + '.jobs-memory-input', SET = BOX + '.jobs-memory .jobs-btn', GO = Q + '.jobs-btn-ok', GROUP = BOX + '.jobs-group';
+  const tell = (js) => evalJs(`(() => { ${js}; return true; })()`), blur = () => tell('document.activeElement.blur()');
+  const read = () => evalJs(`(() => { const b = document.querySelector(${J(IN)}); return { box: b?.value ?? null, before: document.querySelector('${Q}.jobs-payload')?.textContent ?? null, held: !!b && __dyProbe.wasTyped(b) }; })()`);
+  for (const form of ['before', 'tree']) {
+    const s = seen[form] = { missed: [] }, press = async (sel) => { const hit = await realClick(sel); if (!hit) s.missed.push(`${sel}: ${(realClick.lastMiss && realClick.lastMiss.why) || 'no such element'}`); return hit; };
+    const type = async (sel, words) => { await press(sel); await tell(`document.querySelector(${J(sel)}).select()`); await typeText(words); };
+    const draw = async (js = '') => { await tell(`${js}; __ty.jobs = [__ty.job]; document.querySelectorAll('${BOX}.jobs-sec-head').forEach((x) => { x.dataset.dyOld = '1'; }); document.getElementById('dy-ty-rail')._jobsRedraw()`); await waitFor(`!!document.querySelector('${BOX}.jobs-sec-head') && !document.querySelector('${BOX}.jobs-sec-head[data-dy-old]')`, 8000); await sleep(250); };
+    const sent = async (what) => (await evalJs('__ty.sent.splice(0)')).filter((x) => x.to.endsWith(what)), release = (js = '') => tell(`${js}; __ty.slow = null; for (const f of __ty.held.splice(0)) f()`);
+    // a question with a text over its box; what ended before it stands in the job's own record
+    await tell(`__ty.reset(); __ty.on = true; __ty.ask = (version, text, answers = []) => ({ answers, pending: { version, panel: { title: 'Deploy approval', blocks: [{ type: 'md', text }, { type: 'textarea', id: 'note', label: 'Comment' }, { type: 'buttons', options: [{ id: 'go', label: 'Go', style: 'primary' }] }] } } });
+      __ty.job = { ...__ty.job, id: 'job-ty2', memoryAskedMb: 4096, memorySource: 'job', pendingPanel: true, interaction: __ty.ask(1, 'Deploy build 512?') }; __ty.jobs = [__ty.job];
+      const c = document.createElement('div'); c.id = 'dy-ty-rail'; c.className = 'rail-panel rail-panel-jobs'; c.style.cssText = 'position:fixed;right:20px;top:60px;width:420px;height:560px;overflow:auto;z-index:99999;background:var(--bg-main)'; document.body.appendChild(c); __dyProbe.${form === 'tree' ? 'openJobsWindow' : 'openJobsBefore'}.renderRail(__ty.app, c)`);
+    await waitFor(`!!document.querySelector('${BOX}.jobs-card')`, 8000); s.open = await press(BOX + '.jobs-card .jobs-name') && await waitFor(`!!document.querySelector(${J(IN)})`, 8000);
+    // the same title and label under another text, in the place of the one still open
+    await type(IN, 'not before the backup'); await blur(); await draw(`__ty.job = { ...__ty.job, interaction: __ty.ask(2, 'Deploy build 513?') }`); s.other = await read(); if (form === 'tree') await shot('33m-question-before'); await press(GO); await waitFor('__ty.sent.length > 0', 5000); s.otherSent = await sent('/answer');
+    // a question that ran out while nothing drew a list, and the next one, word for word the same
+    await draw(); await type(IN, 'for the old one'); await blur(); await draw(`__ty.job = { ...__ty.job, interaction: __ty.ask(3, 'Deploy build 513?', [{ expired: true, version: 2 }]) }`); s.over = await read(); await press(GO); await waitFor('__ty.sent.length > 0', 5000); s.overSent = await sent('/answer');
+    // the box filled anew is one somebody typed in
+    await draw(); await type(IN, 'half a thought'); await blur(); await draw(); s.again = await read();
+    // typed on while Set is on its way, back to the bound of before; and typed after it landed, in the card that stayed under the hand
+    const bound = `document.querySelector(${J(MEM)})?.value ?? null`, land = `__ty.job = { ...__ty.job, memoryMb: 8192, memoryAskedMb: 8192 }; __ty.jobs = [__ty.job]`, back = `__ty.job = { ...__ty.job, memoryMb: 4096, memoryAskedMb: 4096 }`, setTo = async (v) => { await type(MEM, v); await tell(`__ty.slow = '/api/jobs/job-ty2/memory'`); await press(SET); return waitFor('__ty.held.length > 0', 5000); }, landed = () => waitFor(`__ty.toasts().some((x) => x.startsWith('Memory bound: 8 GB'))`, 5000);
+    s.set1 = await setTo('8G'); await type(MEM, '4G'); await release(land); s.landed1 = await landed(); await sleep(300); await blur(); await draw(); s.bound = await evalJs(bound); await press(SET); await sleep(400); s.boundSent = (await sent('/memory')).map((x) => x.value);
+    await draw(back); await tell(`document.querySelectorAll('#global-toasts .global-toast').forEach((x) => x.remove())`); s.set2 = await setTo('8G'); await press(MEM); await release(land); s.landed2 = await landed(); await sleep(300); await type(MEM, '4G'); await press(SET); await sleep(400); s.heldSent = (await sent('/memory')).map((x) => x.value);
+    await draw(back); await press(MEM); await draw(land); await type(MEM, '4G'); await press(SET); await sleep(400); s.otherDevice = (await sent('/memory')).map((x) => x.value);
+    // a microphone listening for the answer, the caret nowhere: another job's news leaves its box on the page
+    await draw(back); await blur(); await tell(`const x = document.querySelector(${J(IN)}); x.dataset.dyMic = '1'; x.parentElement.querySelector('.voice-btn').classList.add('recording')`); await draw(); s.mic = await evalJs(`document.querySelector(${J(IN)})?.dataset.dyMic === '1'`); await tell(`document.querySelectorAll('${Q}.voice-btn').forEach((x) => x.classList.remove('recording'))`);
+    // an ended task whose question is still open: half typed, its group folded and opened again
+    await tell(`__ty.told = (j) => ({ id: j.id, head: true, kind: j.kind, name: j.name, state: j.state, createdAt: j.createdAt, clearedAt: null, reclearedAt: null, run: j.run, ack: j.ack })`); await blur();
+    await draw(`${back}; __ty.job = { ...__ty.job, kind: 'task', state: 'done', run: { startedAt: Date.now() - 50000, endedAt: Date.now() - 1000 }, ack: { acked: true }, interaction: __ty.ask(4, 'Keep the log?') }`);
+    const shown = (on) => waitFor(`!!document.querySelector(${J(IN)}) === ${on}`, 8000); s.folded = await shown(false); await press(GROUP); s.unfolded = await shown(true); await sleep(250);
+    await type(IN, 'half typed'); await blur(); await press(GROUP); s.folded2 = await shown(false); await press(GROUP); s.unfolded2 = await shown(true); await sleep(250); s.ended = await read();
+    await tell(`document.getElementById('dy-ty-rail').remove()`);
+    // the answer in its own window: the press is still on its way when the next question is drawn, and words are typed to that one
+    const WIN = '[data-dy-ty] '; await tell(`__ty.told = (j) => j; __ty.job = { ...__ty.job, id: 'job-ty3', interaction: __ty.ask(1, 'Deploy build 600?') }; __ty.jobs = [__ty.job]; const w = __dyProbe.${form === 'tree' ? 'openInteractWindow' : 'openInteractBefore'}(__ty.app, 'job-ty3', { forceWindow: true }); w.element.dataset.dyTy = '1'`);
+    s.win = await waitFor(`!!document.querySelector('${WIN}textarea')`, 8000); await type(WIN + 'textarea', 'for 600'); await tell(`__ty.slow = '/api/jobs/job-ty3/answer'`); await press(WIN + '.jobs-btn-ok'); s.winHeld = await waitFor('__ty.held.length > 0', 5000);
+    await tell(`__ty.job = { ...__ty.job, interaction: __ty.ask(2, 'Deploy build 601?') }; __ty.say({ type: 'jobs-updated', id: 'job-ty3' })`); s.winNext = await waitFor(`document.querySelector('[data-dy-ty]').textContent.includes('build 601')`, 5000); await type(WIN + 'textarea', 'for 601'); await release(); await sleep(600);
+    s.late = await evalJs(`(() => { const b = document.querySelector('${WIN}textarea'); return { box: b?.value ?? null, focus: !!b && b === document.activeElement }; })()`); s.lateSent = await sent('/answer');
+    await tell(`const w = [...app.wm.windows.values()].find((x) => x.element.dataset.dyTy === '1'); if (w) app.wm.closeWindow(w.id)`); await sleep(300); console.log(`  ㉝ m ${form}: ` + J(s));
+  }
+  const N = seen.tree, O = seen.before, both = (f) => [N, O].every(f), note = (x) => x.length === 1 ? [x[0].answers.version, x[0].answers.note ?? null] : x;
+  check('㉝m premise, both forms: every press landed, the card opened, both Sets were held and landed, and the group folded and opened', both((s) => s.missed.length === 0 && gateOf(s.open) && [s.set1, s.landed1, s.set2, s.landed2, s.folded, s.unfolded, s.folded2, s.unfolded2, s.win, s.winHeld, s.winNext].every((x) => gateOf(x))), { N, O });
+  check('㉝m the same title and label under another text: the box is empty, what was typed for the question before is there to read, and the press sends none of it; RED: it goes out for the other build', N.other.box === '' && N.other.before === 'not before the backup' && J(note(N.otherSent)) === J([2, null]) && O.other.box === 'not before the backup' && J(note(O.otherSent)) === J([2, 'not before the backup']), { N: [N.other, N.otherSent], O: [O.other, O.otherSent] });
+  check('㉝m a question that ended with no list drawn between it and the next one, the same word for word: nothing of it in the box nor in the press; RED: both have it', N.over.box === '' && N.over.before === 'for the old one' && J(note(N.overSent)) === J([3, null]) && O.over.box === 'for the old one' && J(note(O.overSent)) === J([3, 'for the old one']), { N: [N.over, N.overSent], O: [O.over, O.overSent] });
+  check('㉝m a box filled anew with typed words is marked as typed, so a stale page does not reload over it; RED: it is not', both((s) => s.again.box === 'half a thought' && s.again.before === null) && N.again.held === true && O.again.held === false, { N: N.again, O: O.again });
+  check('㉝m a bound typed on while Set is on its way, back to the one of before, stands over the landing and is what the next Set sends; RED: the box takes the landed one and nothing goes out', N.bound === '4G' && J(N.boundSent) === J(['8G', '4G']) && O.bound === '8G' && J(O.boundSent) === J(['8G']), { N: [N.bound, N.boundSent], O: [O.bound, O.boundSent] });
+  check('㉝m …typed after the landing in the card that stayed under the hand: Set compares with the bound that landed; RED: with the one of before, and sends nothing', J(N.heldSent) === J(['8G', '4G']) && J(O.heldSent) === J(['8G']), { N: N.heldSent, O: O.heldSent });
+  check('㉝m …another device\'s bound comes while the box is in use: what is typed then is what Set sends; RED: it is taken for unchanged, and nothing goes out', J(N.otherDevice) === J(['4G']) && J(O.otherDevice) === J([]), { N: N.otherDevice, O: O.otherDevice });
+  check('㉝m a microphone listens for the answer, the caret nowhere: its box stays on the page over another job\'s news; RED: it is taken away, and the recording with it', N.mic === true && O.mic === false, { N: N.mic, O: O.mic });
+  check('㉝m a press whose answer comes after the next question was drawn: that one stays, its words and the caret too; RED: the page says «Submitted» in its place', J(N.late) === J({ box: 'for 601', focus: true }) && O.late.box === null && both((s) => J(note(s.lateSent)) === J([1, 'for 600'])), { N: [N.late, N.lateSent], O: [O.late, O.lateSent] });
+  check('㉝m an ended task whose question is still open: the half typed answer stands over its group folded and opened again; RED: a folded row counts as one that waits for no answer', N.ended.box === 'half typed' && N.ended.before === null && O.ended.box === '', { N: N.ended, O: O.ended });
   await evalJs(`(() => { window.fetch = __ty.real; delete window.__ty; return true; })()`);
 });
 

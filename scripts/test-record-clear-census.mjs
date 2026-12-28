@@ -1270,7 +1270,7 @@ const CACHES = {
   'src/lib/task-detail.js|byRow': 'lane dialog-yield r5: a Context row\'s key (its path) → that row\'s live path field, carried across repaints so its open picker survives a tasks-updated (per window; the fields of rows gone are destroyed at the paint — never a record\'s words)',
   'src/lib/inbox-window.js|tailIds': 'the resolved tail\'s ids',
   'src/lib/jobs-panel.js|EXPANDED': 'expanded job ids',
-  'src/lib/jobs-panel.js|ANSWERS': 'r18451: job id → the PERSON\'s own unsent answer (the words they typed, a tick, the place of a choice) and a DIGEST of each question\'s title and label — never a record\'s words; deleted by the sent answer and when a list draws the job cleared since, ended, or waiting for no answer',
+  'src/lib/jobs-panel.js|ANSWERS': 'r18451: job id → the PERSON\'s own unsent answer (the words they typed, a tick, the place of a choice; the words they typed for the question before) — never a record\'s words; deleted by the sent answer and when a list draws the job cleared since',
   'src/lib/jobs-panel.js|BOUNDS': 'r18451: job id → the memory bound the PERSON typed and has not set yet; deleted by Set, by typing the stored one back and by closing the card',
   'src/lib/channel-window.js|placed': 'vendor ids placed (an adapter conversation)',
   'src/lib/channel-window.js|folds': 'quote-fold state by key',

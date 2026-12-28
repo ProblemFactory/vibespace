@@ -442,7 +442,7 @@ console.log('⑩ A SAVE RELEASES ONLY WHEN IT LANDED — every release site read
     'RED CONTROL — the release\'s toast at the press (before any answer) planted back is caught');
   // every mark a file calls is IMPORTED there (the tree has no undefined-name lint: a dropped import throws only at the press)
   const IMPORTS = [['src/lib/settings-ui.js', ['markTyped', 'markLandedOnSave', 'carryUnsaved']], ['src/lib/manage-agents.js', ['markLandedOnSave', 'carryUnsaved']],
-    ['src/lib/learn-card.js', ['markTyped']], ['src/lib/inbox-window.js', ['markTyped']], ['src/lib/user-todos-panel.js', ['markTyped']], ['src/lib/channel-window.js', ['markTyped']],
+    ['src/lib/learn-card.js', ['markTyped']], ['src/lib/inbox-window.js', ['markTyped']], ['src/lib/user-todos-panel.js', ['markTyped']], ['src/lib/jobs-panel.js', ['markTyped']], ['src/lib/channel-window.js', ['markTyped']],
     ['src/lib/channel-thread-pane.js', ['markTyped']], ['src/lib/task-detail.js', ['markLanded']], ['src/lib/app.js', ['markTyped', 'wasTyped']]];
   const importLine = (src) => (src.split('\n').filter((l) => /^import \{[^}]*\} from '\.\/(utils|stale-watch)\.js';/.test(l)).join(' '));
   const imported = (src, name) => new RegExp(`[{,]\\s*${name}\\s*[,}]`).test(importLine(src));
@@ -483,6 +483,7 @@ console.log('⑩ A SAVE RELEASES ONLY WHEN IT LANDED — every release site read
     ['the thread reply', 'src/lib/channel-thread-pane.js', /ta\.value = drafts\.get\(at\.key\) \|\| '';\n\s*if \(ta\.value\) markTyped\(ta\);/, 'if (ta.value) markTyped(ta);'],
     ['the Inbox reply', 'src/lib/inbox-window.js', /ta\.value = model\.drafts\.get\(id\) \|\| '';\n\s*if \(ta\.value\) markTyped\(ta\);/, 'if (ta.value) markTyped(ta);'],
     ['the For-you reply', 'src/lib/user-todos-panel.js', /ta\.value = drafts\.get\(i\.id\) \|\| '';\n\s*if \(ta\.value\) markTyped\(ta\);/, 'if (ta.value) markTyped(ta);'],
+    ['the answer to a job', 'src/lib/jobs-panel.js', /inp\.value = values\[b\.id\] = set\[b\.id\];\n\s*if \(inp\.value\) markTyped\(inp\);/, 'if (inp.value) markTyped(inp);'],
   ].map(([n, f, re, line]) => [n, rd(f), re, line]);
   ok(CARRIES.every(([, src, re]) => re.test(src)), `the composers that rebuild with the person's own words carry the mark: ${CARRIES.map(([n]) => n).join(', ')}`);
   const carryReds = CARRIES.map(([n, src, re, line]) => { const red = swapped(src, line, '', `${n} without its carry`); return [n, red !== null && !re.test(red)]; });
