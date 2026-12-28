@@ -394,6 +394,31 @@ console.log('I an import');
   })();
   ok(J(s) === J({ answer: '503 settings_not_written', applied: J(['bookmarks']), not: J(['settings']), says: true, runs: 'light' }), 'the settings that the disk refused are named, beside what was imported; the hub keeps its own', s);
 }
+{
+  // an import that breaks off at the Task Groups, behind its settings: its answer waits for their landing as every other end of an import does
+  const groups = () => ({ importBundle() { throw Object.assign(new Error('a fault of the groups'), { code: 'ESTANDIN' }); } });
+  const file = { app: 'vibespace-config', sections: { settings: { [THEME]: 'imported' }, tasks: { groups: [] } } }, body = { file, sections: ['settings', 'tasks'] };
+  const tells = (w, a) => ({ answer: said(a.r), applied: J(a.r.body.applied || []), not: J(a.r.body.notImported || []), says: /a fault of the groups; the settings section was not imported/.test(a.r.body.error || ''), runs: w.runs() });
+  const broken = H.leg(async (P) => {
+    const w = world({ P, getTasks: groups }); w.hold();
+    const a = w.ask('post', '/api/config/import', body); await w.inHand(); await turn(); const early = said(a.r);
+    w.lift(); await a.done(); const taken = tells(w, a); await w.over();
+    const x = world({ P, getTasks: groups }); x.refuses(true); const b = x.ask('post', '/api/config/import', body); await b.done(); const refused = tells(x, b); x.takes();
+    return { early, taken, refused };
+  });
+  const [s, red] = await Promise.all([broken(), broken(copy(PF, 'thrown-at-once', ['      landingsNow = movedOf;\n', '']))]);
+  ok(J(s) === J({ early: 'no answer yet', taken: { answer: '500 ESTANDIN', applied: J(['settings']), not: '[]', says: false, runs: 'imported' }, refused: { answer: '500 ESTANDIN', applied: '[]', not: J(['settings']), says: true, runs: 'light' } }), 'an import that breaks off behind its settings is answered once they are on the disk and in force; refused by the disk, they are named as not imported', s);
+  ok(red.early === '500 ESTANDIN' && red.refused.applied === J(['settings']) && red.refused.runs === 'light', 'RED (answered at the break): the settings are named as imported, and the hub never takes them', red);
+}
+{
+  // a change that is refused at the call never lands, so nobody waits for it
+  const s = await H.leg(async () => {
+    const w = world({ stored: null }); fs.writeFileSync(w.F, J({ [THEME]: 'put there by hand' }));
+    const a = w.ask('post', '/api/config/import', { file: { app: 'vibespace-config', sections: { settings: { [THEME]: 'imported' } } }, sections: ['settings'] }); await a.done();
+    return { code: a.r.body.code, applied: J(a.r.body.applied || []), disk: w.disk()[THEME] };
+  })();
+  ok(J(s) === J({ code: 'store_appeared', applied: '[]', disk: 'put there by hand' }), 'settings refused at the call itself (a file stands where the start found none) are answered by name at once', s);
+}
 
 clearInterval(OPEN); H.over();
 report();

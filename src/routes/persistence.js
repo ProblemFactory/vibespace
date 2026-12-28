@@ -210,13 +210,14 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
   const turnEnds = (res, done) => { const end0 = res.end; let fired = false; res.end = function (...a) { const r = end0.apply(this, a); if (!fired) { fired = true; try { done(); } catch { /* the turn's own end */ } } return r; }; };
   /** an import's step that THREW (its awaited part included): after it set a damaged store's bytes aside it says so (B-225b, the route's
    *  wrapper's words), else its own words — never left unanswered (a throw on the writer's road reaches no wrapper) */
-  const importThrew = (req, res, e, applied = []) => {   // r13240 (5): the answer carries the sections applied before the throw
+  const importThrew = (req, res, e, applied = [], { unlanded = null, bad = [] } = {}) => {   // r13240 (5): the answer carries the sections applied before the throw · `unlanded`: the settings' refused landing · `bad`: the files not on the disk yet
     if (res.headersSent) return undefined;
     exitSafe(res);
     const aside = asideOf.get(req) || [];
-    const ap = applied && applied.length ? { applied: applied.slice() } : {};
-    if (!aside.length) return res.status((e && e.status) || 500).json({ error: (e && e.message) || String(e), code: (e && e.code) || 'import_failed', ...ap });
-    return res.status((e && e.status) || 500).json({ error: `the import stopped (${(e && (e.code || e.message)) || e}) — ${aside.join(', ')} had been set aside under a dated name first (kept whole, nothing deleted)`, code: (e && e.code) || 'import_failed', setAside: aside, ...ap });
+    const ap = { ...(applied && applied.length ? { applied: applied.slice() } : {}), ...(unlanded ? { notImported: ['settings'] } : {}), ...(bad.length ? { storesNotOnDisk: bad } : {}) };
+    const left = `${unlanded ? `; the settings section was not imported: ${unlanded.message}` : ''}${bad.length ? `; not on disk yet: ${bad.join(', ')} — kept and written again` : ''}`;
+    if (!aside.length) return res.status((e && e.status) || 500).json({ error: ((e && e.message) || String(e)) + left, code: (e && e.code) || 'import_failed', ...ap });
+    return res.status((e && e.status) || 500).json({ error: `the import stopped (${(e && (e.code || e.message)) || e}) — ${aside.join(', ')} had been set aside under a dated name first (kept whole, nothing deleted)${left}`, code: (e && e.code) || 'import_failed', setAside: aside, ...ap });
   };
   /** a door's answer AFTER its store's landing: `ok200()` once on disk, else 503 not-durable by name */
   const answerAfter = (hold, res, ok200) => hold.after((ok) => { exitSafe(res); if (ok) ok200(); else notOnDisk(res, hold); });
@@ -2689,10 +2690,17 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     // sections applied so far (a throw's answer and the exit's part answer carry them)
     let turn = { applied: false, stopped: false }, appliedNow = [];
     const appliedHere = [];   // r13320 (3): what THIS hub applied (every section and sensitive store; never a skip's note, nor clientPrefs — the page applies those)
-    const guard = (fn) => (...a) => { try { return fn(...a); } catch (e) { return importThrew(req, res, e, appliedNow); } };
+    // B-574d: a step that THREW is answered behind the landings of what this import applied before it, as its other stops are — `applied` names no
+    // section whose write the disk refuses a moment later. Once: a throw out of an answer made behind them is answered as it is
+    let settingsUnlanded = null, landingsNow = () => [];   // the settings section's refused landing (nothing of it is in force, nothing of it is kept) · the stores to wait for, as they are at the throw
+    const threw = (e) => {
+      const holds = landingsNow(), answer = (bad) => importThrew(req, res, e, appliedNow, { unlanded: settingsUnlanded, bad }); landingsNow = () => [];
+      try { return afterAll(holds, answer); } catch { return answer([]); }
+    };
+    const guard = (fn) => (...a) => { try { return fn(...a); } catch (e) { return threw(e); } };
     // r13240 (2) THE BELT: every final answer after the stores' landings (afterAll's callbacks, on the writer's road) answers through the
     // guard — a throw there is answered and the turn ends — and a stopped turn's late landing answers nothing
-    const guardedAnswer = (fn) => guard((...a) => (turn.stopped ? undefined : fn(...a)));
+    const guardedAnswer = (fn) => guard((...a) => { landingsNow = () => []; return turn.stopped ? undefined : fn(...a); });
     const afterAllG = (holds, answer) => afterAll(holds, guardedAnswer(answer));
     const body = () => {
       { const held = tasksHeld(); if (held) return res.status(503).json({ error: held, code: 'TASK_GROUPS_UNREAD' }); }   // THE STORE HELD UNREAD: refused BY NAME before anything moves
@@ -2726,9 +2734,10 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
       // (+ B-0248 (a): the desktops — a person's import is an act: its layouts flushed now and landed, never «imported» on the debounce)
       const layoutsLanding = { file: LAYOUTS_FILE, after: (cb) => flushLayouts({ press: true }, cb) };
       // (+ B-574d unit 1: the accounts section — accounts.json is written by the store writer; the import answers after its landing)
-      let settingsUnlanded = null, settingsLanding = null;   // B-574d: the settings section's refused landing (nothing of it is in force, nothing of it is kept)
+      let settingsLanding = null;
       let accountsUnlanded = null, mountsLanding = null, machinesLanding = null;   // r3977 (1): the accounts section's failed landing (nothing of it kept: the list never had it)
       const movedOf = () => [['customThemes', themesHold], ['layouts', layoutsLanding], ['userState', userStateHold], ['bookmarks', bookmarksHold]].filter(([n]) => applied.includes(n)).map(([, h]) => h).concat(settingsLanding ? [settingsLanding] : [], mountsLanding ? [mountsLanding] : [], machinesLanding ? [machinesLanding] : []);
+      landingsNow = movedOf;
       const apply = (name, fn) => {
         if (!sections.includes(name) || file.sections[name] === undefined) return;
         fn(file.sections[name]);
@@ -2738,12 +2747,12 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
       apply('settings', (d) => {
         if (!d || typeof d !== 'object') return;
         const waits = []; let over = false;
-        settingsLanding = { file: SETTINGS_FILE, after: (cb) => { if (over) cb(true); else waits.push(cb); } };   // (true either way: a refusal has its own words, `settingsUnlanded`, never «kept and written again»)
         writeSettings(d, (e) => {
           over = true;
           if (e) { settingsUnlanded = e; for (const l of [applied, appliedHere]) { const i = l.indexOf('settings'); if (i >= 0) l.splice(i, 1); } }
           for (const cb of waits.splice(0)) cb(true);
         });
+        settingsLanding = { file: SETTINGS_FILE, after: (cb) => { if (over) cb(true); else waits.push(cb); } };   // (true either way: a refusal has its own words, `settingsUnlanded`, never «kept and written again» · behind the call: one it refuses by a throw never lands, and nobody may wait for it)
       });
       if (settingsUnlanded) for (const l of [applied, appliedHere]) { const i = l.indexOf('settings'); if (i >= 0) l.splice(i, 1); }   // (refused at the call itself)
       // B-225b (round wyzvr7567's cure 4): an import that REPLACED damaged settings ended their hold — that IS the lift: the setting
