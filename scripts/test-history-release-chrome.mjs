@@ -64,7 +64,7 @@ for (const f of ['src', 'public', 'package.json', 'server.js']) execSync(`rm -rf
 fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
 fs.mkdirSync(path.join(wt, 'data'), { recursive: true });
 
-// THE STAND-IN CLAUDE: init with the id it resumes, then idles (exec keeps its pid)
+// THE STAND-IN CLAUDE: init with the id it resumes, then idles (exec keeps its pid). A line that sets something (a hub writes one to every open chat 60 s after its start) gets its receipt and no message, as in test-history-at-chrome: it takes no reply's number
 const FAKE_BIN = path.join(fakeHome, 'fake-bin'); fs.mkdirSync(FAKE_BIN, { recursive: true });
 const FAKE_CLAUDE = path.join(FAKE_BIN, 'claude');
 fs.writeFileSync(FAKE_CLAUDE, `#!/bin/sh
@@ -73,6 +73,10 @@ for a in "$@"; do [ "$prev" = "--resume" ] && sid="$a"; prev="$a"; done
 case " $* " in *" --output-format "*) sleep 1; printf '{"type":"system","subtype":"init","session_id":"%s","cwd":"%s","model":"claude-fable-5","apiKeySource":"none","tools":[],"mcp_servers":[]}\\n' "$sid" "$PWD";; esac
 n=0
 while IFS= read -r line; do
+  case "$line" in *'"type":"control_request"'*)
+    printf '{"type":"control_response","response":{"subtype":"success","request_id":"%s","response":{}}}\\n' "$(printf '%s' "$line" | sed 's/.*"request_id":"\\([^"]*\\)".*/\\1/')"
+    continue;;
+  esac
   n=$((n+1)); ts=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
   rec="{\\"type\\":\\"assistant\\",\\"uuid\\":\\"a-reply-$n-$sid\\",\\"timestamp\\":\\"$ts\\",\\"sessionId\\":\\"$sid\\",\\"cwd\\":\\"$PWD\\",\\"session_id\\":\\"$sid\\",\\"message\\":{\\"id\\":\\"msg_reply_$n\\",\\"role\\":\\"assistant\\",\\"model\\":\\"claude-fable-5\\",\\"content\\":[{\\"type\\":\\"text\\",\\"text\\":\\"REPLY-after-let-go $n\\"}]}}"
   printf '%s\\n' "$rec" >> ${JSON.stringify(path.join(fakeHome, '.claude', 'projects'))}"/$(printf '%s' "$PWD" | sed 's#[/._]#-#g')/$sid.jsonl"

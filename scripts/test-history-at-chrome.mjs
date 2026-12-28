@@ -73,12 +73,17 @@ fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
 // THE FIRST LOAD's TWO BOUNDS, LOWERED IN THIS RUN's COPY: a file of up to 64 KiB is loaded whole, of a longer one the last 48 KiB, by the product's own reads
 const LOADER = path.join(wt, 'src/adapters/codex.js'), BOUNDS = [['const JSONL_HEAD_BYTES = 2 * 1024 * 1024;', 'const JSONL_HEAD_BYTES = 16 * 1024;'], ['const JSONL_TAIL_BYTES = 32 * 1024 * 1024;', 'const JSONL_TAIL_BYTES = 48 * 1024;']], WHOLE_AT = 64 * 1024;
 { const was = fs.readFileSync(LOADER, 'utf8'); check('the two bounds of the first load stand once each in the loader (this run\'s copy lowers them)', BOUNDS.every(([a]) => was.split(a).length === 2)); fs.writeFileSync(LOADER, BOUNDS.reduce((s, [a, b]) => s.replace(a, b), was)); }
+// THE LINE A HUB WRITES TO EVERY OPEN CHAT 60 s AFTER ITS START, by its own function, ASKED FOR HERE (this run's copy looks for a file in place of that clock): so it falls into the scene of M1r in every run, not into whichever stands open then
+const LINES = path.join(wt, 'src/server/jobs-wiring.js'), BY_CLOCK = 'const t2 = setTimeout(pushAcceptToLiveSessions, 60_000);', LINE_NOW = path.join(ADOPT_DIR, 'settings-line');
+{ const was = fs.readFileSync(LINES, 'utf8'); check('the settings line of the 60th second stands once in the hub (this run\'s copy asks for it by a file)', was.split(BY_CLOCK).length === 2);
+  fs.writeFileSync(LINES, was.replace(BY_CLOCK, () => `const t2 = setInterval(() => { const at = ${JSON.stringify(LINE_NOW)}, fsHere = require('fs'); if (fsHere.existsSync(at)) { pushAcceptToLiveSessions(); fsHere.unlinkSync(at); } }, 100);`)); }
 fs.mkdirSync(path.join(wt, 'data'), { recursive: true });
 
 // THE STAND-IN CLAUDE: init with the id it resumes, then idles (exec keeps its pid)
 // 主开发 r14403 (1), a speed unit of the heavy tier: its init comes AT ONCE — the 1 s sleep it carried (from this file's first commit,
 // as the stand-ins of other suites carry it) was no fact any leg waits on: every open waits on the create's and the attach's answers,
 // the view taking them, stillness and the drawn window; the adoption scenes wait on their own files (the .go files)
+// It speaks for the conversation it says in that init, in every message; and a line that sets something is answered by its receipt, with no message, as the program does
 const FAKE_BIN = path.join(fakeHome, 'fake-bin'); fs.mkdirSync(FAKE_BIN, { recursive: true });
 const FAKE_CLAUDE = path.join(FAKE_BIN, 'claude');
 fs.writeFileSync(FAKE_CLAUDE, `#!/bin/sh
@@ -86,8 +91,14 @@ sid=""; prev=""
 for a in "$@"; do [ "$prev" = "--resume" ] && sid="$a"; prev="$a"; done
 out="$sid"; if [ -f "${ADOPT_DIR}/$sid.to" ]; then while [ ! -f "${ADOPT_DIR}/$sid.go" ]; do sleep 0.2; done; out=$(cat "${ADOPT_DIR}/$sid.to"); fi
 case " $* " in *" --output-format "*) printf '{"type":"system","subtype":"init","session_id":"%s","cwd":"%s","model":"claude-fable-5","apiKeySource":"none","tools":[],"mcp_servers":[]}\\n' "$out" "$PWD";; esac
+sid="$out"
 n=0
 while IFS= read -r line; do
+  case "$line" in *'"type":"control_request"'*)
+    printf '%s\\n' "$sid" >> "${ADOPT_DIR}/receipts"
+    printf '{"type":"control_response","response":{"subtype":"success","request_id":"%s","response":{}}}\\n' "$(printf '%s' "$line" | sed 's/.*"request_id":"\\([^"]*\\)".*/\\1/')"
+    continue;;
+  esac
   n=$((n+1)); ts=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
   case "$line" in *OPEN-ASK*)
     arec="{\\"type\\":\\"assistant\\",\\"uuid\\":\\"a-ask-$n-$sid\\",\\"timestamp\\":\\"$ts\\",\\"sessionId\\":\\"$sid\\",\\"cwd\\":\\"$PWD\\",\\"session_id\\":\\"$sid\\",\\"message\\":{\\"id\\":\\"msg_ask_$n\\",\\"role\\":\\"assistant\\",\\"model\\":\\"claude-fable-5\\",\\"content\\":[{\\"type\\":\\"tool_use\\",\\"id\\":\\"toolu_ask_$n\\",\\"name\\":\\"Bash\\",\\"input\\":{\\"command\\":\\"ls\\"}}]}}"
@@ -103,6 +114,18 @@ while IFS= read -r line; do
 done
 exec sleep 900
 `, { mode: 0o755 });
+// …RUN ALONE, with no hub. RED: the stand-in as it was answered such a line (LINES above) with a message of the conversation it had LEFT, and one second later the hub held the window as that one's again, whichever scene
+// was open then: M1r's page asked the old file (the hosted run 52219273801, both tries)
+{
+  const whole = fs.readFileSync(FAKE_CLAUDE, 'utf8'), ended = whole.replace('exec sleep 900', 'exit 0'), dir = path.join(fakeHome, 'alone'), was = fixtureSid('e7d0f1'), is = fixtureSid('e7d0f2'); fs.mkdirSync(dir);
+  for (const [end, text] of [['.to', is], ['.go', '1']]) fs.writeFileSync(path.join(ADOPT_DIR, was + end), text);
+  const lines = [{ type: 'control_request', request_id: 'vs-csi-1', request: { subtype: 'apply_flag_settings', settings: { crossSessionInbound: 'accept' } } }, { type: 'user', message: { role: 'user', content: 'Go on' } }].map((l) => JSON.stringify(l) + '\n').join('');
+  const says = (name, text) => { const bin = path.join(dir, name); fs.writeFileSync(bin, text, { mode: 0o755 });
+    return execSync(`'${bin}' --resume ${was} --output-format stream-json`, { cwd: dir, input: lines, encoding: 'utf8', timeout: 20000, stdio: ['pipe', 'pipe', 'ignore'] }).split('\n').filter(Boolean).map((l) => JSON.parse(l)).map((x) => (x.type === 'control_response' ? `receipt ${x.response.request_id}` : `${x.type} ${x.session_id === is ? 'new' : x.session_id === was ? 'old' : 'nobody'}`)).join(', '); };
+  const now = says('now', ended), before = ended.replace('\nsid="$out"\n', '\n').replace(/\n  case "\$line" in \*'"type":"control_request"'[\s\S]*?\n  esac/, ''), old = says('before', before);
+  check(`the stand-in, gone on in a new conversation: a line that sets something gets its receipt and no message, and what it says names the new one («${now}»)`, ended !== whole && now === 'system new, receipt vs-csi-1, assistant new, result new', { now });
+  check(`…RED CONTROL (as it was): it answers that line with a message of the conversation it had left («${old}»)`, before.length < ended.length - 200 && old === 'system new, assistant old, result old, assistant old, result old', { old });
+}
 
 // THE HISTORIES: every record with a REAL uuid (the id column reads «"uuid":"<36>"»), each message saying its number and whose it is
 const CWD = path.join(fakeHome, 'work', 'planning'); fs.mkdirSync(CWD, { recursive: true });
@@ -531,8 +554,9 @@ try {
   // file's, and asked ONCE by the record the window stands at: it reads on in the present file, no message missing and none twice. M1, «ma»: the file holds OTHER ids: nothing of it is drawn,
   // the row says it with its press. RED (M1r, «mb»): the road's mark only its own answers' (nothing seeded from the probe): the first ask carries no mark, the hub refuses nothing, and
   // lines of the other file are drawn above the window
-  const adoptBefore = (key) => async (H) => {
+  const adoptBefore = (key, { line = false } = {}) => async (H) => {   // `line`: the hub's settings line is written first, and the program reads it right behind the init that names the new id
     const seeded = await waitFor(`the probe of ${key} (the road's seed)`, () => P.ev(`${VIEW(H.S0)}._gapStartFile || null`), 30000, 100), hubMark = await markOf(SIDS[key]);   // stale-pins: kept — the page's own field, read there
+    if (line) { fs.writeFileSync(LINE_NOW, '1'); await waitFor(`the hub's settings line to ${key}`, async () => !fs.existsSync(LINE_NOW), 10000, 50); }
     fs.writeFileSync(path.join(ADOPT_DIR, SIDS[key] + '.go'), '1');
     const adopted = await waitFor(`the hub's adoption of ${key}'s new id`, () => P.ev(`(() => { const v = ${VIEW(H.S0)}; const ids = v && v._getSessionIds(); return ids && ids.backendSessionId === ${JSON.stringify(NEW_ID[key])} ? ids.backendSessionId : null; })()`), 30000, 200);
     H.m = { seeded, hubMark, adopted };
@@ -561,8 +585,11 @@ try {
     check(`M1: the press, focused (tab stop ${focused && focused.tab}) and pressed by Enter, no mouse, opens it again: the window's own reload (${reopened || 0} attach answer), the row gone (${rowAfter ? '«' + rowAfter + '»' : 'none'})`, !!focused && focused.on === true && !!reopened && !(rowAfter && /saved history moved/.test(rowAfter)), { focused, reopened, rowAfter });
   }
   await closeOpened();
-  const M1r = await wheeled('mb', 'v._atHeldFile = (m) => (m && m._gapFile) || null', NONE, { before: adoptBefore('mb'), stopOn: LINE_ASKED });
+  const M1r = await wheeled('mb', 'v._atHeldFile = (m) => (m && m._gapFile) || null', NONE, { before: adoptBefore('mb', { line: true }), stopOn: LINE_ASKED });
   const mmr = M1r.H.m || {}, m1rLine = firstLine(M1r), m1rOther = await otherDrawn(M1r);
+  const m1rNow = M1r.H.S0 ? await P.ev(`${VIEW(M1r.H.S0)}._getSessionIds().backendSessionId`) : null;   // (read more than 1.5 s behind the ask: a hub that takes a message for the older conversation holds the window as that one's a second later)
+  const m1rTook = fs.existsSync(path.join(ADOPT_DIR, 'receipts')) && fs.readFileSync(path.join(ADOPT_DIR, 'receipts'), 'utf8').split('\n').includes(NEW_ID.mb);   // (the program's own note of it: a line that never came moves nothing either)
+  check(`M1r: the settings line the hub wrote to it (${m1rTook ? 'read by its program' : 'NEVER read by its program'}) moves nothing — the page asked for the conversation it goes on in (${m1rLine && m1rLine.includes(NEW_ID.mb) ? 'the new one' : 'NOT the new one'}), and the window is that one's still (${m1rNow === NEW_ID.mb ? 'it is' : 'it is NOT'})`, m1rTook && mmr.adopted === NEW_ID.mb && !!m1rLine && m1rLine.includes(NEW_ID.mb) && m1rNow === NEW_ID.mb, { m: mmr, m1rLine, m1rNow, m1rTook });
   check(`M1r — RED CONTROL (nothing seeded from the probe): after the same adoption (${mmr.adopted === NEW_ID.mb ? 'adopted' : 'NOT adopted'}) the first ask carries NO mark (${m1rLine && /[?&]file=/.test(m1rLine) ? 'a mark' : 'none'}), the hub refuses nothing (${M1r.moved} file-moved), and messages of the other file are drawn above the window (${m1rOther}) with no word of it (${M1r.row})`,
     mmr.adopted === NEW_ID.mb && !!m1rLine && !/[?&]file=/.test(m1rLine) && M1r.moved === 0 && m1rOther === true && !/^error/.test(M1r.row || ''), { m: mmr, m1rLine, moved: M1r.moved, row: M1r.row, m1rOther });
   // MUST TWO — A START BELONGS TO THE WINDOW IT WAS LEARNED FOR. PLANTED: the start the page held for the window BEFORE a redraw (line 20: the list's start of a file since changed); the
