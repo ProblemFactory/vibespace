@@ -129,7 +129,7 @@ async function readClaudeLayers({ cwd = '', home = os.homedir(), configDir = '',
         const f = path.join(l.dropInDir, n);
         const g = await readOneSettings(f, files);
         if (g.present && !g.error) dropIns.push({ file: f, settings: g.settings });
-        else if (g.error) (g.unread ? unread : left).push({ file: f, error: g.error });
+        else if (g.error) (g.unread ? unread : left).push({ file: f, error: g.error, ...(g.present ? { present: true } : {}) });   // (`present`: it is there and does not parse)
       }
       if (dropIns.length) entry.dropIns = dropIns;
       if (unread.length) entry.dropInsUnread = unread;

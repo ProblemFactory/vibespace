@@ -83,7 +83,7 @@ const VS_KH_ONE = 'vs_kh_one() { if [ -f "$1" ] && [ -r "$1" ]; then vs_q=0; gre
   + 'elif [ $vs_q -ne 1 ]; then echo unread; else vs_b=0; grep -q apiKeyHelper "$1" || vs_b=$?; if [ $vs_b -ne 1 ]; then echo unread; else echo none; fi; fi; '
   + 'elif [ -e "$1" ]; then echo unread; else echo none; fi; }; ';
 /** THE REPOSITORY'S OWN LOCAL FILE, FOUND BY A SHELL (sh, bash, zsh; row B-487f): `vs_root_local <folder>` prints it, or nothing. The rule is src/claude-local-root.js's, step for step (scripts/test-helper-root.mjs holds the two beside each other). No `git` is
- *  asked for: a machine may have none */
+ *  asked for: a machine may have none. One thing it cannot say: a disk that fails on the way reads as «no such file» here (the node roads say «cannot be read»), as for the other files of this rung */
 const ROOT_LOCAL_SH = 'vs_line() { [ -f "$1" ] && [ -r "$1" ] && [ "$(wc -c < "$1")" -le 4096 ] && sed -n 1p "$1"; }; '
   + 'vs_root_local() { vs_c=$(CDPATH= cd -- "$1" 2>/dev/null && pwd -P) || return 0; vs_d=$vs_c; '
   + 'while [ ! -e "${vs_d%/}/.git" ]; do [ "$vs_d" = / ] && return 0; vs_d=${vs_d%/*}; [ -n "$vs_d" ] || vs_d=/; done; vs_r=$vs_d; '
@@ -111,8 +111,7 @@ function sshHelperRungFor(start = null) {
       + 'for vs_kh in "$@"; do vs_kh_all="$vs_kh_all $(vs_kh_one "$vs_kh")"; done; '
       + 'case "$vs_kh_all" in *yes*) echo "claude-helper|yes";; *unread*) echo "claude-helper|unread";; esac; ';
   }
-  const { files: words, unplaced } = startFilesOf(start, shellAt);
-  const base = startFilesOf(start, shellAt).base;
+  const { files: words, unplaced, base } = startFilesOf(start, shellAt);
   // THE LOGIN SHELL'S ASK, both branches written out (主开发's round w38ycpn6z): no command kept in a variable — zsh never splits an
   // unquoted parameter, so «$cmd -lc» ran a program named «timeout 3 sh» there. The rung's text runs the same under sh, bash, zsh
   const ask = `-lc 'printf "\\n__VS_CCD__%s\\n" "$CLAUDE_CONFIG_DIR"' </dev/null 2>/dev/null`;

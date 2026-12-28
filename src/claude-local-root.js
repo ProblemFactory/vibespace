@@ -45,7 +45,7 @@ async function localAtRoot(cwd, home, files) {
  *  mount that hangs join it, and hold no thread more each */
 const looks = new Map();
 function rootLocalOf(cwd, home, files = FILES) {
-  if (!cwd) return Promise.resolve(null);
+  if (!cwd || process.platform === 'win32') return Promise.resolve(null);   // (before any disk is asked: a drive there may give no real path at all, and nothing hangs on it)
   const key = `${cwd}\u0000${home}`, had = looks.get(key); if (had) return had;
   const p = (async () => {
     let real; try { real = await files.real(cwd); } catch (e) { return e && ['ENOENT', ...CLI_TOO].includes(e.code) ? null : { unread: true }; }

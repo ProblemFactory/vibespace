@@ -16,7 +16,7 @@ const SUBS_MAX = 500, EMAIL_MAX = 320;
  * in-process by the server for its own machine (shared implementation, no
  * socket transit — CS amendment #2).
  *
- * Deliberately bundle-safe: node builtins and the PURE cli-caps / helper-fact only. NOTHING here may
+ * Deliberately bundle-safe: node builtins, the PURE cli-caps / helper-fact and the SHARED claude-local-root only. NOTHING here may
  * originate a vendor API call (§ban-safety whitelist — probes read FILES).
  */
 const fs = require('fs');
@@ -142,14 +142,14 @@ async function startHelperFact({ cwd = null, ownFile = null } = {}, o = {}) {
   const readOff = o.readOff || settingsReadOff, bound = Number(o.boundMs) > 0 ? Number(o.boundMs) : START_FACT_MS;
   const work = (async () => {
     const placed = startFilesOf({ cwd, ownFile }, nodeAt(path, os.homedir())), unplaced = placed.unplaced;   // ONE placement for every road (src/helper-fact.js)
-    const atRoot = LOCAL_ROOT.rootLocalOf(placed.base, os.homedir());   // row B-487f: …and the repository's own local file, where the folder is below its root
     const login = await loginConfigDir();
     const dirs = [path.join(os.homedir(), '.claude')], dirsUnread = login === null;
     let badDir = false;
     for (const d of [String(process.env.CLAUDE_CONFIG_DIR || '').trim(), login || '']) { if (!d) continue; if (path.isAbsolute(d)) dirs.push(path.normalize(d)); else badDir = true; }
     const files = [...new Set(dirs)].map((d) => path.join(d, HELPER_ROW.file)).concat(placed.files);
     const facts = await Promise.all(files.map(async (p) => helperFactOfText(await readOffOnce(p, readOff), HELPER_ROW)));
-    { const r = await atRoot; if (r) facts.push(r.file ? helperFactOfText(await readOffOnce(r.file, readOff), HELPER_ROW) : null); }
+    // row B-487f: …and the repository's own local file, where the folder is below its root. Looked for once the folder's own two have answered: this agent has four threads for its files, and a folder that hangs holds no more of them than those
+    { const r = await LOCAL_ROOT.rootLocalOf(placed.base, os.homedir()); if (r) facts.push(r.file ? helperFactOfText(await readOffOnce(r.file, readOff), HELPER_ROW) : null); }
     if (unplaced || dirsUnread || badDir) facts.push(null);   // what could not be placed or asked: cannot be read
     const f = combinedFact(facts);
     return f === true ? 'named' : f === null ? 'unread' : 'none';

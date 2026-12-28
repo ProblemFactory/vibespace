@@ -37,15 +37,17 @@ function accountsStub({ defaultId = null } = {}) {
   };
 }
 const SOCK = scratchDir(`${tag}-sock`), BUF = buffersOf(`${tag}-hub`), CWD = scratchDir(`${tag}-cwd`);
+const LR = require(path.join(REPO, 'src/claude-local-root.js'));
 // THE FACT A LEG WAITS ON (the cure: never a fixed window): the create's read of the machine's settings file — its open refused, or
 // its handle closed — or a paired machine's backend status answered or failed; `factDone` settles a turn after that (the create's
 // own continuation — judge, then say or not — runs first)
-function factSpy({ hangOpen = false } = {}) {
+// …and, since row B-487f, its look for a repository's own local file, which begins as those reads end and asks node's own fs, unseen by this spy: `look` joins it, and a file that it names is one read more (主开发 r19021)
+function factSpy({ hangOpen = false, look = async () => null } = {}) {
   let done = null; const settled = new Promise((r) => { done = r; });
   // every open the create makes is a read of THE FACT (ws-create opens no other file through fs.promises.open) — since cure 2 one start
   // reads several files at once (the config dir's, the project's two, the person's own): the fact is settled when ALL have finished
   let pending = 0;
-  const turn = () => setImmediate(() => setImmediate(done));
+  const turn = () => setImmediate(() => setImmediate(() => look().then(() => setImmediate(() => { if (pending === 0) done(); }))));
   const end = () => { if (--pending === 0) turn(); };
   const reads = [];
   const open = async (file, ...rest) => {
@@ -62,8 +64,9 @@ function factSpy({ hangOpen = false } = {}) {
   return { fs: new Proxy(fs, { get: (t, k) => (k === 'promises' ? promises : t[k]) }), reads, settled, turn };
 }
 const within = (p, ms = 5000) => Promise.race([p.then(() => true), new Promise((r) => setTimeout(() => r(false), ms))]);
+const NONE_CAME_MS = 250;   // a leg that waits for a notice waits for the notice itself; where none is due it is told so this long after the fact
 /** ONE create handler (its own said-once memo, as one hub run) — `create` runs one create through it */
-function makeCreate(mod, { accounts = accountsStub(), pipe = false, hosts: hostsIn = null, env = {}, helperFactMs = undefined, hangOpen = false, failSpawn = false, Claude = null } = {}) {
+function makeCreate(mod, { accounts = accountsStub(), pipe = false, hosts: hostsIn = null, env = {}, helperFactMs = undefined, hangOpen = false, failSpawn = false, Claude = null, managedDir = null } = {}) {
   const active = new Map(), noop = () => undefined, pipes = [];
   let st = null;   // the current create's record
   const hosts = hostsIn || (pipe ? { device: async () => ({ openPipeSession: async (spec) => { pipes.push(spec); return { pid: noProcessPid(4343), write() { }, kill() { } }; } }) } : null);
@@ -77,7 +80,7 @@ function makeCreate(mod, { accounts = accountsStub(), pipe = false, hosts: hosts
     cliCmds: { forSpawn: async (b, c) => c }, USAGE_STATUSLINE_CMD: '/stub/vibespace-usage', userStatuslineCmd: () => '',
     serverSetting: (k) => (pipe && k === 'agentd.localPipeSessions' ? true : undefined), harnessSetting: noop, harnessDeclares: () => false, harnessSpawnSettings: () => ({}),
     integrationEnabled: () => true, readSessionMeta: () => null, readLayouts: () => ({}), getSyncStore: () => null,
-    serverNotice: (key, text, o) => { st.notices.push({ key, text, ...(o || {}) }); return 1; },
+    serverNotice: (key, text, o) => { st.notices.push({ key, text, ...(o || {}) }); st.heard(); return 1; },
     pty: { spawn: (cmd, args, opts) => { if (failSpawn) throw new Error('the pty refused the spawn (stand-in)'); st.spawned.push({ cmd, args, env: opts.env }); return { pid: noProcessPid(4242), onData() { }, onExit() { }, write() { }, resize() { }, kill() { } }; } },
     setupSessionPty: (s, id, p) => { s.pty = p; },
   }, { get: (t, k) => (k in t ? t[k] : (typeof k === 'string' && /^[a-z]/.test(k) ? noop : undefined)) });
@@ -85,18 +88,19 @@ function makeCreate(mod, { accounts = accountsStub(), pipe = false, hosts: hosts
     ctx, agentEnv: () => ({ PATH: '/usr/bin:/bin', HOME: os.homedir(), ...env }), crashLoopRef: { map: new Map() }, noConvoRef: { map: new Map() },
     execFileAsync: async () => ({ stdout: '', stderr: '' }), pickCodexThreadCandidate: () => null,
     getSessionKey: (s) => `${s.backend}:${s.backendSessionId}`, normalizeComparablePath: (p) => p,
-    ...(helperFactMs ? { helperFactMs } : {}),   // the factory's seam: the bound's own legs
+    ...(helperFactMs ? { helperFactMs } : {}), ...(managedDir ? { managedClaudeDir: managedDir } : {}),   // the factory's seams: the bound's own legs, a managed folder of a leg's own
   });
   return {
     hosts,
     async create(data, { wait = 0, ws = null } = {}) {   // `ws`: the creating socket (C3 follow: a headless sink)
-      spy = factSpy({ hangOpen });
+      spy = factSpy({ hangOpen, look: () => LR.rootLocalOf((data && data.cwd) || CWD, env.HOME || os.homedir()) });
+      let heard = null; const noticed = new Promise((r) => { heard = r; });
       if (hosts && hosts._onFact) hosts._onFact = spy.turn;
-      st = { sent: [], spawned: [], pipes, notices: [], accounts, reads: spy.reads, factDone: spy.settled };
+      st = { sent: [], spawned: [], pipes, notices: [], accounts, reads: spy.reads, factDone: spy.settled, heard };
       const before = new Set(active.keys());
       await handler(ws || { readyState: 1, send: (t) => st.sent.push(JSON.parse(t)) }, { type: 'create', mode: 'chat', backend: 'claude', cwd: CWD, reqId: 'r1', ...data }, new Set());
-      // a leg that asks for the notice waits for THE FACT (the read settled), bounded — never a fixed window
-      if (wait) await within(st.factDone, wait);
+      // a leg that asks for the notice waits for THE FACT (the read settled) and then for the notice, bounded — never a fixed window
+      if (wait) await within(st.factDone.then(() => within(noticed, NONE_CAME_MS)), wait);
       const [id, session] = [...active.entries()].find(([k]) => !before.has(k)) || [];
       return { ...st, id, session };
     },
