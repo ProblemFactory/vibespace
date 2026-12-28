@@ -240,7 +240,7 @@ function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
             // lane queued-is-not-woke (law 1): the turn's start is a fact the ladder says («running since») and the edge a queued
             // frame waits for — PROPERTY ACCESS on the lazy ref, never a call
             session._turnOpenedAt = Date.now();   // not _turnStartedAt (turn-state's request-out instant, its two writers only)
-            opensLate(session, !!recordIsLate?.(session, msg.timestamp ? msg : { ...msg, timestamp: msg.ts }));   // row B-5418
+            opensLate(session, !!recordIsLate?.(session, msg.timestamp ? msg : { ...msg, timestamp: msg.ts }), msg.timestamp || msg.ts);   // row B-5418
             session._turnOpenSaidAt = Date.parse(msg.ts) || null;   // lane queued-is-not-woke laws 2 + 3 (Shape B): the opening AS THE RECORD STATES IT (src/server/wait-watch.js «its turn opened at»); none ⇒ «it is in a turn»
             try { if (session.backendSessionId) deliverRef?.noteTurnStarted?.(session.backendSessionId); } catch (e) { console.warn(`[deliver] ${id}: turn-start note failed: ${e.message}`); }
             // a turn of the account runs: its account is kept for the turn, and its owed usage read is dropped (the owner's ruling of 2026-12-01)

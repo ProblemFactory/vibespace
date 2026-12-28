@@ -6,7 +6,8 @@
 //   took   its agent took the line in from here on (a report or a wake that a turn carried). Before that nothing is owed
 //   into   it was handed into a turn that ran (Claude Code alone takes a line so). Whether that turn took it in is read off the chat's list (`seenAt`); where it did not, the line opens the turn after it, and what the turn before said last is no answer to it
 //   end    how that turn ended, where it gave no answer: stopped | failed | silent (no word after the line); endedAt: when. Still owed, and answered by a line of its own there alone: a later turn is about something else. But for one, the hub's own «continue» of the turn that was cut (`goesOn`)
-//   aside  more than one place waited for that turn's words, so they stayed in its own chat (`settle`). Nothing is owed any more, and the line says where the answer is. 'terminal': it runs in one, where nobody hears a turn end (`tookIn`)
+//   apart  its agent was told with the line that what it says last stays in its own chat (`tellOwed`, `isTold`). `settle` goes by that: who waits is asked as the line goes out, and the turn that carries it may be another one than the turn that runs then (a queue: Codex, the ACP programs; Claude Code where it comes too late)
+//   aside  more than one place waited for that turn's words, so they stayed in its own chat (`settle`). Nothing is owed any more, and the line says where the answer is. 'terminal': it ran in one, where nobody hears a turn end (`tookIn`)
 // …and `answers`: how many lines to the person it may still write there because the person wrote to it (ANSWERS_MAX, anew with each line). Whoever has the right to speak first asks nobody (src/server/groups-engine.js).
 // Paid by a line of its own there that names no other member; else by the last words of its turn (src/server/room-answers.js). Such words are no report: `wordsOnly` keeps that, until the agent was told so once, or reported.
 const { OWNER, memberOf, memberNow, ofOneTeam, queuedFor } = require('./channel-groups.js');
@@ -36,6 +37,8 @@ function whomAsks(group, rec) {
 function note(group, rec) { for (const id of whomAsks(group, rec)) { const m = memberOf(group, id); if (m) { keep(m, [...askedOf(m), { at: rec.at }]); m.answers = ANSWERS_MAX; } } }
 /** A turn carried what stands up to `upTo`; `t`: an instant before the agent could answer it; `into`: it was handed into a turn that ran, or may have been · `terminal`: its agent runs in one, so what it says last is heard by nobody here. What waits in its queue still is not taken in */
 function tookIn(m, upTo, t, { into = false, terminal = false } = {}) { for (const x of askedOf(m)) if (x.at <= upTo && !Number.isFinite(x.took) && !queuedFor(m, x.at)) { x.took = t; if (into) x.into = true; if (terminal) x.aside = 'terminal'; } }
+/** ITS AGENT WAS TOLD, beside a line that it has now, what becomes of its last words (`tellOwed`, for every room in which the person waits: `rows`): the newest word counts. `apart`: they stay in its own chat */
+function isTold(rows, apart) { for (const { m } of rows) for (const x of owed(m)) if (apart) x.apart = true; else delete x.apart; }
 /** A LINE OF ITS OWN in that group: to the person where it names nobody (naming a member it speaks to that one). It answers whatever it took in, and is a report */
 function spoke(m, rec) { if (!m || (Array.isArray(rec.mentions) && rec.mentions.length)) return; keep(m, askedOf(m).filter((x) => !Number.isFinite(x.took))); delete m.wordsOnly; if (m.answers > 1) m.answers -= 1; else delete m.answers; }
 
@@ -70,14 +73,15 @@ function goesOn(cards, since, until) {
 
 /** A TURN OF THIS MEMBER ENDED. `rows`: [{ id: the group's, m: its row there }] · `how`: stopped | failed, null: it ended well · `words`: lastWords, or 'unread': its chat's list is not at hand · `typed`: the person wrote in its own chat too since its turn before
  *  · `endAt`: the end's own stamp, where its record has one: a line taken in later belongs to the turn after it · `opened`: when that turn began · `cards`: its chat's list, for a line that was handed into a turn · `after`: the end that this turn goes on from by the hub's «continue»
- *  · `used`: the room that had these words already
+ *  · `used`: the room that had these words already · `whole`: its list has all of that turn. In one that has not, what is not found is not known, so what was handed into it counts as its, and its words stay aside
  *  → [{ id, lines: [at], to: 'room' | 'aside' | 'end', end? }]: where the words go. ONE place waits: there. More than one: whose they are cannot be known, and what was meant for its own chat must not stand before the team, so they stay in that chat */
-function settle(rows, { how = null, words = null, typed = false, endAt = null, opened = 0, cards = null, after = null, used = null } = {}) {
-  const until = Number.isFinite(endAt) ? endAt : Infinity, from = (x) => (!x.into || opened > x.took || words === 'unread' ? x.took : seenAt(cards, x.took, until));   // from when on this turn had the line, null: never
+function settle(rows, { how = null, words = null, typed = false, endAt = null, opened = 0, cards = null, after = null, used = null, whole = true } = {}) {
+  const until = Number.isFinite(endAt) ? endAt : Infinity, dark = (x) => !!x.into && !(opened > x.took) && !whole && seenAt(cards, x.took, until) === null;
+  const from = (x) => (!x.into || opened > x.took || words === 'unread' || dark(x) ? x.took : seenAt(cards, x.took, until));   // from when on this turn had the line, null: never
   const of = (x) => (waits(x) || (!!x.end && !x.aside && after !== null && x.endedAt === after)) && x.took <= until && (how === 'stopped' || from(x) !== null);   // (a line that a stopped turn had not taken in yet: nobody can say whether its program kept it)
   const mine = rows.map(({ id, m }) => ({ id, lines: askedOf(m).filter(of) })).filter((r) => r.lines.length), ats = (l) => l.map((x) => x.at), out = [];
   if (how) return mine.map((r) => ({ id: r.id, lines: ats(r.lines), to: 'end', end: how }));
-  const under = (x) => words === 'unread' || (!!words && words.ts >= from(x)), heard = mine.map((r) => ({ id: r.id, lines: r.lines.filter(under) })).filter((r) => r.lines.length), alone = heard.length === 1 && !typed && words !== 'unread' && (!used || used === heard[0].id);
+  const under = (x) => words === 'unread' || (!!words && words.ts >= from(x)), heard = mine.map((r) => ({ id: r.id, lines: r.lines.filter(under) })).filter((r) => r.lines.length), alone = heard.length === 1 && !typed && words !== 'unread' && !heard[0].lines.some((x) => x.apart || dark(x)) && (!used || used === heard[0].id);
   for (const r of heard) out.push({ id: r.id, lines: ats(r.lines), to: alone ? 'room' : 'aside' });
   for (const r of mine) { const left = r.lines.filter((x) => !under(x)); if (left.length) out.push({ id: r.id, lines: ats(left), to: 'end', end: 'silent' }); }
   return out;
@@ -86,7 +90,7 @@ function settle(rows, { how = null, words = null, typed = false, endAt = null, o
 function apply(m, { lines, to, end }, at = null, endedAt = null) {
   const on = new Set(lines), all = askedOf(m);
   if (to === 'room') { keep(m, all.filter((x) => !on.has(x.at))); m.wordsOnly = at; return; }
-  for (const x of all) if (on.has(x.at)) { if (to === 'aside') { x.aside = true; delete x.end; delete x.endedAt; } else { x.end = end; if (Number.isFinite(endedAt)) x.endedAt = endedAt; } }
+  for (const x of all) if (on.has(x.at)) { if (to === 'aside') { x.aside = true; delete x.end; delete x.endedAt; delete x.apart; } else { x.end = end; if (Number.isFinite(endedAt)) x.endedAt = endedAt; } }
 }
 
 /** THE GROUP IS OF THE TEAM NO MORE (somebody left it, one of another place came in, the team was put away), or is again: no turn's last words answer there what was taken in before. Its answer stands in the agent's own chat, and the line says so → the row, the very same where nothing waited */
@@ -107,4 +111,4 @@ const tellWordsOnly = (rooms) => (rooms.length ? `In ${listed(rooms)} the user h
 /** the rows of this member, in the groups where the person wrote to it → [{ id, m, group }] */
 const rowsOf = (groups, cid, at) => Object.values(groups || {}).filter((g) => g && !g.archivedAt && ofOneTeam(g)).map((group) => ({ id: group.id, group, m: memberOf(group, cid) || memberOf(group, memberNow(group, cid, at)) })).filter((r) => r.m && (askedOf(r.m).length || r.m.wordsOnly));
 
-module.exports = { ENDS, ANSWERS_MAX, ASKED_MAX, askedOf, owed, cut, whomAsks, note, tookIn, spoke, clipped, lastWords, seenAt, waitsThere, goesOn, settle, apply, letGo, tellOwed, tellWordsOnly, rowsOf };
+module.exports = { ENDS, ANSWERS_MAX, ASKED_MAX, askedOf, owed, cut, whomAsks, note, tookIn, isTold, spoke, clipped, lastWords, seenAt, waitsThere, goesOn, settle, apply, letGo, tellOwed, tellWordsOnly, rowsOf };

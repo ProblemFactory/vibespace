@@ -468,11 +468,14 @@ function create({
   /** its agent took lines in there, and that is written: was the turn that carried them over before? */
   const tookLate = (gid, member) => { if (!G.ofOneTeam(getGroup(gid))) return; answers.takenLate(member, chatOf(member)).catch((e) => (log.warn || log.log || (() => {})).call(log, `[groups] a turn that had ended before was not read for the room ${gid} (${(e && (e.code || e.name)) || 'an error'})`)); };
   const forAgent = (rows) => rows.map((r) => ({ id: r.id, name: agentText(r.group.name, { kind: 'line', max: G.NAME_MAX * 4 }) }));
-  /** what its agent is told of that beside the lines a turn is about to carry (`upTo`: { group id: up to where }), '' where none of them asks it anything. `typed`: is it a turn that the person began in its own chat (not given: did the person write there since the turn before) */
+  /** what its agent is told of that beside the lines a turn is about to carry (`upTo`: { group id: up to where }) → { words, apart: is it told that what it says last stays in its own chat }, null where none of them asks it anything. `typed`: is it a turn that the person began in its own chat (null: that is asked, 'begins': of a turn that begins now and that nobody typed: src/server/room-answers.js typedIn) */
   function tellIn(cid, upTo, typed = null) {
-    const rows = ROOM_OWED.rowsOf(all(), cid, now()), fresh = (r, x) => !x.aside && !Number.isFinite(x.took) && x.at <= (upTo[r.id] || 0), has = (r, is) => ROOM_OWED.askedOf(r.m).some((x) => is(r, x)); if (!rows.some((r) => has(r, fresh))) return '';
-    const waiting = (r) => has(r, fresh) || ROOM_OWED.owed(r.m).length > 0; return ROOM_OWED.tellOwed(forAgent(rows.filter(waiting)), { typed: typed === null ? answers.typedIn(cid, chatOf(cid), rows) : typed, left: forAgent(rows.filter((r) => !waiting(r) && ROOM_OWED.cut(r.m).length)), terminal: inTerminal(cid) });
+    const rows = ROOM_OWED.rowsOf(all(), cid, now()), fresh = (r, x) => !x.aside && !Number.isFinite(x.took) && x.at <= (upTo[r.id] || 0), has = (r, is) => ROOM_OWED.askedOf(r.m).some((x) => is(r, x)); if (!rows.some((r) => has(r, fresh))) return null;
+    const waiting = (r) => has(r, fresh) || ROOM_OWED.owed(r.m).length > 0, rooms = forAgent(rows.filter(waiting)), own = typed === true || answers.typedIn(cid, chatOf(cid), rows, { begins: typed === 'begins' });
+    return { words: ROOM_OWED.tellOwed(rooms, { typed: own, left: forAgent(rows.filter((r) => !waiting(r) && ROOM_OWED.cut(r.m).length)), terminal: inTerminal(cid) }), apart: own || rooms.length > 1 };
   }
+  /** …and it has them now: that word goes with the lines (`apart` not given: it was told nothing) */
+  const isTold = (gr, m, apart) => { if (m && typeof apart === 'boolean') ROOM_OWED.isTold(ROOM_OWED.rowsOf(gr.groups, m.member, now()), apart); };
   /** what stands of such a start, on the member's row: told while it is not running, or runs and was not told */
   const startOf = (g, cid) => { const s = roomStarts.of(g.id, cid); return s && (s.state === 'starting' || s.started || !sessionOf(cid)) ? { start: s } : {}; };
   /** …and what its reader needs of one (src/server/private-rooms.js): the ids of its chat, the newest first, each with the time from which on it is another conversation's, and the times in which it was the team's → { id, backend, member, name, spans, archived, ended, ids: [[conversation id, until]] } | null: it is none */
@@ -677,9 +680,10 @@ function create({
     }).then(() => { setImmediate(done); });
   }
 
-  async function markReported(gid, member, upTo, from = null, { into = false } = {}) {   // `from` (B-0ec4): the marker its words were composed from · `into` (row B-5418): it went into a turn that ran
+  const wayFor = (gid, member, upTo) => (onWay.get(gid + '|' + nowOf(gid, member, upTo)) || []).filter((x) => x.upTo === upTo).pop() || null;   // the wake that carries them, until it is said what became of it
+  async function markReported(gid, member, upTo, from = null, { into = false, apart = null } = {}) {   // `from` (B-0ec4): the marker its words were composed from · `into` (row B-5418): it went into a turn that ran · `apart`: what its agent was told beside it (tellIn): a report says it as it lands, of a wake its way has it
     if (!Number.isFinite(upTo)) return;
-    let moved = false; const went = (onWay.get(gid + '|' + nowOf(gid, member, upTo)) || []).filter((x) => x.upTo === upTo).pop(), took = went ? went.since : now();   // row B-5418: from before its agent could answer it
+    let moved = false; const went = wayFor(gid, member, upTo), took = went ? went.since : now();   // row B-5418: from before its agent could answer it
     await store.groups.update((gr) => {
       const g = gr.groups[gid];
       const m = rowAt(g, member, upTo);
@@ -687,7 +691,7 @@ function create({
       // actually went out is its own field — persisted with the row through the same door; a legacy row has none
       if (m && !(Number(m.reportedUpTo) >= upTo)) { m.reportedUpTo = upTo; m.reportedAt = now(); moved = true; }
       G.readBeside(m, from, upTo);   // B-0ec4: read by this report, whatever frame still holds a copy
-      ROOM_OWED.tookIn(m, upTo, took, { into, terminal: !!m && inTerminal(m.member) });
+      ROOM_OWED.tookIn(m, upTo, took, { into, terminal: !!m && inTerminal(m.member) }); isTold(gr, m, apart === null && went ? went.apart : apart);
     });
     // lane group-pending: a marker that MOVED is announced through the one broadcast (the view carries it) — the
     // sender's window flips "waiting for beta's next turn" to "read by beta" without a reload; an unmoved marker
@@ -709,17 +713,17 @@ function create({
   const earlyKey = (gid, member, upTo) => `${gid}|${member}|${Number(upTo)}`;
   const noteEarly = (gid, member, upTo, what) => { earlyQueued.set(earlyKey(gid, member, upTo), { what, at: now() }); if (earlyQueued.size > 500) earlyQueued.delete(earlyQueued.keys().next().value); };
   async function markQueued(gid, member, upTo, { since = null, jump = false, held = null, own = null } = {}) {   // `own` (r18753): the place of a jump's one message, where its frame holds others too
-    if (!Number.isFinite(upTo)) return;
+    if (!Number.isFinite(upTo)) return; const { apart = null } = wayFor(gid, member, upTo) || {};   // row B-5418: what its agent is told in it
     await store.groups.update((gr) => {
       const g = gr.groups[gid];
       const m = rowAt(g, member, upTo);
       if (!m) return;
       const heard = idsOf(g, m.member).map((id) => earlyQueued.get(earlyKey(gid, id, upTo))).find(Boolean) || null, early = heard && heard.what;   // read INSIDE the update: the store runs them in order
       for (const id of idsOf(g, m.member)) earlyQueued.delete(earlyKey(gid, id, upTo));
-      if (early === 'carried') { if (!(Number(m.reportedUpTo) >= upTo)) m.reportedUpTo = upTo; m.reportedAt = now(); G.readBeside(m, held, upTo); ROOM_OWED.tookIn(m, upTo, heard.at, { terminal: inTerminal(m.member) }); return; }   // a turn already carried it
+      if (early === 'carried') { if (!(Number(m.reportedUpTo) >= upTo)) m.reportedUpTo = upTo; m.reportedAt = now(); G.readBeside(m, held, upTo); ROOM_OWED.tookIn(m, upTo, heard.at, { terminal: inTerminal(m.member) }); isTold(gr, m, apart); return; }   // a turn already carried it
       const from = Number.isFinite(m.reportedUpTo) ? m.reportedUpTo : null;   // the records after it went out in this wake
       if (!(Number(m.reportedUpTo) >= upTo)) m.reportedUpTo = upTo;
-      m.queued = (Array.isArray(m.queued) ? m.queued : []).filter((q) => q && Number(q.upTo) !== upTo).concat([{ from, upTo, at: now(), since: Number.isFinite(since) ? since : null, state: early === 'restashed' ? 'restashed' : 'queued', ...(jump ? { jump: true } : {}), ...(Number.isFinite(own) ? { own } : {}), ...(m.notify === 'mention' ? { reach: 'mention' } : {}), ...(Number.isFinite(held) && Number.isFinite(from) && held < from ? { held } : {}) }]);   // `held` (B-0ec4): another wake's answer moved the marker while this one was posted — its words begin before `from`. Never trimmed: the ladder bounds at the send (round 2)
+      m.queued = (Array.isArray(m.queued) ? m.queued : []).filter((q) => q && Number(q.upTo) !== upTo).concat([{ from, upTo, at: now(), since: Number.isFinite(since) ? since : null, state: early === 'restashed' ? 'restashed' : 'queued', ...(jump ? { jump: true } : {}), ...(Number.isFinite(own) ? { own } : {}), ...(typeof apart === 'boolean' ? { apart } : {}), ...(m.notify === 'mention' ? { reach: 'mention' } : {}), ...(Number.isFinite(held) && Number.isFinite(from) && held < from ? { held } : {}) }]);   // `held` (B-0ec4): another wake's answer moved the marker while this one was posted — its words begin before `from`. Never trimmed: the ladder bounds at the send (round 2)
     });
     announce([gid]);
     settleOwed(gid, nowOf(gid, member, upTo));   // B-3a0a: it went out under the id it had
@@ -735,7 +739,7 @@ function create({
       m.queued = rest.length ? rest : undefined;
       G.readBeside(m, Number.isFinite(run.held) ? run.held : run.from, Number(upTo));   // B-0ec4: read now, also what another frame holds
       m.reportedAt = now(); moved = true;   // the hand-over clock = the turn that carried it
-      ROOM_OWED.tookIn(m, upTo, took, { terminal: inTerminal(m.member) });
+      ROOM_OWED.tookIn(m, upTo, took, { terminal: inTerminal(m.member) }); isTold(gr, m, run.apart);
     });
     if (moved) { announce([gid]); tookLate(gid, nowOf(gid, member, upTo)); }
   }
@@ -1082,10 +1086,11 @@ function create({
     let logW; try { logW = readLog(gid); } catch (e) { sayUnreadable(gid, e); return { ok: false, reason: 'the group\'s messages could not be read', refused: 'log-unread', ...(e && e.code === 'ELATE' ? { late: true, cardText: rec.text } : {}), ...early('log-unread') }; }   // r7157: no wake from a log not read (one that did not come back in time: owedLate)
     const also = reachFor(g, member, awaitAt != null ? { from: awaitAt, to: rec.at } : null);
     const tell = tellIn(member, { [gid]: rec.at });   // row B-5418
-    const rep = G.reportFor(g, logW, member, { budget: WAKE_BUDGET - (tell ? Buffer.byteLength(tell, 'utf-8') + 2 : 0), lead, also });   // an awaited reply reaches the asker whatever its mode, on every road and whatever this wake is about (acceptance r4, P14; r7, P25)
+    const rep = G.reportFor(g, logW, member, { budget: WAKE_BUDGET - (tell ? Buffer.byteLength(tell.words, 'utf-8') + 2 : 0), lead, also });   // an awaited reply reaches the asker whatever its mode, on every road and whatever this wake is about (acceptance r4, P14; r7, P25)
     if (!rep || rep.fits === false) return { ok: false, reason: rep ? 'the report does not fit a wake' : 'nothing to deliver', ...early(rep ? 'report-unfit' : 'nothing') };
     const ran = midTurn(member);   // row B-5418: as it goes out
     const way = noteOnItsWay(gid, member, rep.upTo);   // B-0ec4: composed ⇒ no longer its sender's to take back, until the ladder says what became of it
+    if (tell) way.apart = tell.apart;   // row B-5418
     flight.handed = handedIn(logW, G.memberOf(g, member), rep.upTo, also); flight.out = performance.now();
     let r, wcText = null;   // wcText: the wake card's text — a stopped member's owed wake carries the SAME card (piece 7)
     if (!deliver || typeof deliver.deliverToConversation !== 'function') r = { ok: false, reason: 'no delivery ladder wired' };
@@ -1101,7 +1106,7 @@ function create({
         // literals spelled (the spend census reads them); ONE ladder site. r2: and only with its door's PRESS (`pressed`,
         // write-origin isPress) — an owner record woken later by nobody's press (a timer) is peer-message
         const paid = self && isPress(pressed) ? { spendReason: 'owner-group-wake' } : { spendReason: 'peer-message' };
-        r = await deliver.deliverToConversation(member, tell ? `${rep.text}\n\n${tell}` : rep.text, { kind: 'peer', ...paid, ...(jump ? { jump, jumpId: rec.id || null, jumpFrom: (rec.author && rec.author.id) || null, jumpShared: sharesGroup(rec.author && rec.author.id, member) } : { parksPicture: true }), wakeMark: { gid, upTo: rep.upTo }, fromName: `${displayName(g, rec.author.id)} · ${g.name}`, cardText: wc.text, group: { id: g.id, name: g.name, at: rec.at, from: self ? null : displayName(g, rec.author.id), self, via: 'wake', ...wc.authors } });
+        r = await deliver.deliverToConversation(member, tell ? `${rep.text}\n\n${tell.words}` : rep.text, { kind: 'peer', ...paid, ...(jump ? { jump, jumpId: rec.id || null, jumpFrom: (rec.author && rec.author.id) || null, jumpShared: sharesGroup(rec.author && rec.author.id, member) } : { parksPicture: true }), wakeMark: { gid, upTo: rep.upTo }, fromName: `${displayName(g, rec.author.id)} · ${g.name}`, cardText: wc.text, group: { id: g.id, name: g.name, at: rec.at, from: self ? null : displayName(g, rec.author.id), self, via: 'wake', ...wc.authors } });
       } catch (e) { r = { ok: false, reason: 'delivery threw: ' + (e && e.message) }; }
     }
     const line = { kind: 'group-wake', groupId: gid, member, why, ok: !!(r && r.ok), lane: (r && r.lane) || null, reason: r && !r.ok ? r.reason || null : null, refused: (r && r.refused) || null, spendWhy: (r && r.why) || null, ...(jump ? { jump } : {}) };   // B-60a0 (r12134): who jumped whom at which level is read here
@@ -1355,7 +1360,7 @@ function create({
     } catch (err) { (log.warn || log.log || (() => {})).call(log, `[groups] an owed frame's senders could not be read (${(err && err.message) || err})`); }
     const base = awaited ? G.awaitLead(awaitAt, why) : WAKE_LEAD[nowWhy] || 'You were woken', also = reachFor(g, cid, awaited ? { from: awaitAt, to: at } : null);
     const tell = tellIn(cid, { [gid]: Number(at) });   // row B-5418
-    const rep = G.reportFor(g, records, cid, { budget: WAKE_BUDGET - (tell ? Buffer.byteLength(tell, 'utf-8') + 2 : 0), lead: `${base} (${causeOf(e.meta).lead}) — group messages (vibespace-msg):`, also });
+    const rep = G.reportFor(g, records, cid, { budget: WAKE_BUDGET - (tell ? Buffer.byteLength(tell.words, 'utf-8') + 2 : 0), lead: `${base} (${causeOf(e.meta).lead}) — group messages (vibespace-msg):`, also });
     if (!rep) return { fall: 'no report would reach it' };   // the marker has not passed it, so nothing carried it: never a silent end (acceptance r4, P14)
     if (rep.fits === false) return { fall: 'the report does not fit a wake' };
     const shown = (Array.isArray(rep.lines) ? rep.lines : []).map((x) => x && x.rec).filter(Boolean);
@@ -1363,12 +1368,13 @@ function create({
     if (!rec) return { fall: 'no report would reach it' };
     const ran = midTurn(cid);   // row B-5418: as it goes out
     const way = noteOnItsWay(gid, cid, rep.upTo);   // B-0ec4
+    if (tell) way.apart = tell.apart;   // row B-5418
     let went = null;
     const flight = takeFlight(g, cid); flight.handed = handedIn(records, m, rep.upTo, also); flight.out = performance.now();
     const self = !!(rec.author && rec.author.id === G.OWNER);
     const wc = wakeCardOf(rep, rec);
     return {
-      text: tell ? `${rep.text}\n\n${tell}` : rep.text, kind: 'peer', fromName: `${displayName(g, rec.author.id)} · ${g.name}`, cardText: wc.text,
+      text: tell ? `${rep.text}\n\n${tell.words}` : rep.text, kind: 'peer', fromName: `${displayName(g, rec.author.id)} · ${g.name}`, cardText: wc.text,
       group: { id: g.id, name: g.name, at: rec.at, from: self ? null : displayName(g, rec.author.id), self, via: 'wake', ...wc.authors },
       landed: async ({ lane = null } = {}) => {
         went = true; flight.went = { lane }; flight.landed = { from: way.from, upTo: rep.upTo, at: null, vids: e.meta.vids || [] };
@@ -3021,7 +3027,7 @@ function create({
     if (previewMemo.size > 1000) previewMemo.delete(previewMemo.keys().next().value);
     return value;
   }
-  function composeReports(cid, budget, aside = false, news = false, own = news ? null : !aside) {   // `news`: only where messages wait: that the person had last words alone is no reason for a frame of its own (row B-5418); such a frame goes into a turn that runs, so whose that is, is asked (`own`)
+  function composeReports(cid, budget, aside = false, news = false, own = news ? null : aside ? 'begins' : true) {   // `news`: only where messages wait: that the person had last words alone is no reason for a frame of its own (row B-5418) · `own`: whose that turn is. It is asked but for one that the person begins: the hub's own continue may go on with the person's
     const cands = [];
     for (const g of Object.values(all())) {
       const m = G.memberOf(g, cid);
@@ -3043,7 +3049,7 @@ function create({
     const widest = cands.slice().sort((a, b) => Buffer.byteLength(clipName(inertFrames(b.name)), 'utf-8') - Buffer.byteLength(clipName(inertFrames(a.name)), 'utf-8'));
     const trailerReserve = cands.length > 1 ? Buffer.byteLength(waitingLine(widest), 'utf-8') + 2 : 0;   // a lone group can never need the trailer
     // …and what is told beside the lines themselves: at its widest, where the reports keep room for themselves
-    const wide = [tellIn(cid, Object.fromEntries(cands.map((g) => [g.id, Infinity])), own), onceLine].filter(Boolean).join('\n\n'), beside = wide && cap - Buffer.byteLength(wide, 'utf-8') >= 3 * MIN_REPORT_ROOM;
+    const wide = [(tellIn(cid, Object.fromEntries(cands.map((g) => [g.id, Infinity])), own) || {}).words, onceLine].filter(Boolean).join('\n\n'), beside = wide && cap - Buffer.byteLength(wide, 'utf-8') >= 3 * MIN_REPORT_ROOM;
     let room = cap - Buffer.byteLength(head, 'utf-8') - trailerReserve - (beside ? Buffer.byteLength(wide, 'utf-8') + 2 : 0);
     const entries = [], quiet = [], waiting = [];
     const notRead = new Set();   // r7390 (7): the waiting groups whose log could not be read (the trailer says so)
@@ -3057,11 +3063,13 @@ function create({
       entries.push({ g, text: rep.text, mark: { groupId: g.id, upTo: rep.upTo, words: true, cards: cardsOf(g, rep) } });   // words (B-0ec4): this mark's report hands messages out (a quiet one only moves the marker)
       room -= Buffer.byteLength(rep.text, 'utf-8') + 2;
     }
+    let told = null;
     const compose = () => {
+      told = beside && entries.length ? tellIn(cid, Object.fromEntries(entries.map((e) => [e.g.id, e.mark.upTo])), own) : null;
       if (!entries.length && !waiting.length) return beside && !news ? onceLine : '';
       const parts = [head, ...entries.map((e) => e.text)];
       if (waiting.length) parts.push(waitingLine(waiting, WAITING_NAMED, notRead));
-      if (beside) parts.push(...[tellIn(cid, Object.fromEntries(entries.map((e) => [e.g.id, e.mark.upTo])), own), onceLine].filter(Boolean));
+      if (beside) parts.push(...[told && told.words, onceLine].filter(Boolean));
       return parts.join('\n\n');
     };
     let text = compose();
@@ -3079,7 +3087,7 @@ function create({
         if (Buffer.byteLength(t, 'utf-8') <= cap) text = t;
       }
     }
-    const cards = entries.flatMap((e) => e.mark.cards).sort((a, b) => a.group.at - b.group.at);
+    const cards = entries.flatMap((e) => e.mark.cards).sort((a, b) => a.group.at - b.group.at); if (told) for (const e of entries) e.mark.apart = told.apart;
     return { text, marks: [...entries.map((e) => e.mark), ...quiet, ...(beside && onceLine && text.includes(onceLine) ? onceMarks : [])], cards };
   }
   /** The trailer: at most WAITING_NAMED groups named (each name clipped), the
@@ -3110,7 +3118,7 @@ function create({
     if (cards.length && !(deliver && typeof deliver.emitPeerCard === 'function')) (log.warn || log.log || (() => {})).call(log, `[groups] ${cards.length} group message card(s) for ${String(cid).slice(0, 8)} not drawn — no card door wired`);
     else for (const c of cards) { try { deliver.emitPeerCard(cid, { fromName: c.fromName, text: c.text, kind: 'group', group: c.group, ...(handOver ? { handOver } : {}) }); } catch (e) { (log.warn || log.log || (() => {})).call(log, '[groups] a group message card failed:', e && e.message); } }
     const told = (marks || []).filter((mk) => mk && mk.told); if (told.length) await store.groups.update((gr) => { let n = 0; for (const mk of told) { const m = rowAt(gr.groups[mk.groupId], cid, mk.told); if (m && m.wordsOnly === mk.told) { delete m.wordsOnly; n++; } } return n ? undefined : store.groups.unchanged; });   // row B-5418
-    for (const mk of (marks || []).filter((x) => !told.includes(x))) { try { await markReported(mk.groupId, cid, mk.upTo, mk.from, { into }); } finally { turnsEnd(mk.groupId, cid, mk.upTo); } }
+    for (const mk of (marks || []).filter((x) => !told.includes(x))) { try { await markReported(mk.groupId, cid, mk.upTo, mk.from, { into, apart: mk.apart }); } finally { turnsEnd(mk.groupId, cid, mk.upTo); } }
   }
 
   // warm the unread memo off the boot path (B-b17f: at 300 groups × 2 000 records the old warm-up held the loop 80–100 ms

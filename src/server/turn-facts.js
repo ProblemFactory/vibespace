@@ -53,12 +53,13 @@ function turnDigest(map) {
 /**
  * WHAT IS KNOWN OF A TURN AS ITS END IS HEARD (row B-5418), read at once: by the time a listener is asked the next one may have begun.
  * → { at, opened, typedAt, stopped: a person stopped it, reason: how an ACP program says that it ended }. `opened`: when it began; 0 where this hub did not see
- * it begin: it began again meanwhile, or that record came out of a backlog (`_turnOpenLate`), and who began such a turn is not known here.
+ * it begin: it began again meanwhile, or that record came out of a backlog or is older than this hub (`_turnOpenLate`), and who began such a turn is not known here.
  */
 function endFacts(s, at = Date.now()) {
   return { at, opened: s._turnOpenLate ? 0 : Number(s._turnOpenedAt) || 0, typedAt: Number(s._userInputAt) || 0, stopped: s._turnPersonStop === true, reason: s._promptStopReason || null };
 }
-/** a turn's beginning was read: is it one of before (`late`)? A turn that begins as it is read leaves no mark */
-function opensLate(s, late) { if (late) s._turnOpenLate = true; else if (s._turnOpenLate) delete s._turnOpenLate; }
+const BEGAN = Date.now();   // (read as the hub begins)
+/** a turn's beginning was read: is it one of before? `late`: it came out of a backlog, by its reader's own bound · `stamp`: the record's own time, where it has one. A machine that was away hands over what came meanwhile, and what began before this hub did was seen to begin by nobody here. A turn that begins as it is read leaves no mark */
+function opensLate(s, late, stamp = null, began = BEGAN) { const at = typeof stamp === 'string' ? Date.parse(stamp) : Number(stamp || NaN); if (late || at < began) s._turnOpenLate = true; else if (s._turnOpenLate) delete s._turnOpenLate; }
 
 module.exports = { turnOf, turnKnown, turnDigest, endFacts, opensLate };

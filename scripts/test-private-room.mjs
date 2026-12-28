@@ -72,18 +72,21 @@ say('① what of a chat is talk, and which words answer it');
   const T = [
     ['VibeSpace\'s note at the turn\'s end: what is said behind it is no answer', ['the pumps?', 'They run.', NOTE.uuid, 'Status set.'], 'They run.'],
     ['a note before any words ends nothing', ['the pumps?', NOTE.uuid, 'They run.', NOTE.uuid, 'Status set.'], 'They run.'],
+    ['what a hook of the person\'s own says as the agent stops is such a note', ['the pumps?', 'They run.', 'a hook', 'Noted.'], 'They run.'],
+    ['…also before any words', ['the pumps?', 'a hook', 'They run.'], 'They run.'],
     ['a continue after a limit goes on with it', ['the pumps?', 'Looking.', 'mo-auto-resume-1', 'They run.'], 'They run.'],
     ['so does a compaction', ['the pumps?', 'Looking.', 'mo-compact-1', 'They run.'], 'They run.'],
     ['a message of another conversation begins something else', ['the pumps?', 'They run.', 'mo-peer-group', 'Told it.'], 'They run.'],
     ['a command too', ['the pumps?', 'They run.', 'mo-command-1', 'Compacted.'], 'They run.'],
     ['nothing was said yet', ['the pumps?'], null],
-  ], chat = (steps) => steps.flatMap((s, m) => (s === 'the pumps?' ? [claude.typed(m, s), ...claude.tool(m)] : s.startsWith('mo-') ? [rec(s, m)] : [claude.says(m, s)]));
+  ], chat = (steps) => steps.flatMap((s, m) => (s === 'the pumps?' ? [claude.typed(m, s), ...claude.tool(m)] : s.startsWith('mo-') ? [rec(s, m)] : s === 'a hook' ? [{ type: 'user', isMeta: true, uuid: `u-${++made}`, timestamp: iso(m), message: { role: 'user', content: 'Stop hook feedback:\nRemember to update the notes before you stop.' } }] : [claude.says(m, s)]));
   const wordsOf = async (steps, P = ROOM, R = READS) => { const recs = chat(steps), id = newId(); claude.file(id, recs); const l = P.turnsOf(listOf('claude', recs)).map((t) => (t.said ? t.said.text : null)), f = (await read({ R, ids: [id] })).records.filter((r) => r.raw.words).map((r) => r.text); return { list: l[0], file: f[0] || null, n: l.length }; };
   for (const [what, steps, want] of T) { const g = await wordsOf(steps); ok(g.n === 1 && g.list === want && g.file === want, what, g); }
+  const hookOn = [(await wordsOf(['the pumps?', 'a hook', 'They run.'], cut(PF, 'if (userNoteOf(m) || hookSaid(m))', 'if (userNoteOf(m))', 'a-hook-begins-something'))).list, (await wordsOf(['the pumps?', 'a hook', 'They run.'], ROOM, under(cut(PF, "r.note || (r.other === 'notification' && HOOK_RE.test(r.preview || ''))", 'r.note', 'a-hook-in-the-file')))).file]; ok(same(hookOn, [null, null]), 'RED (a hook begins something else, in the list and in the file): what the agent said behind it is not there', hookOn);
   const any = cut(PF, "if (!who.person || who.why === 'command') return null;", 'if (!who.person) return null;', 'commands-are-talk'); ok(ROOM.turnsOf(listOf('claude', cl)).length === 6 && any.turnsOf(listOf('claude', cl)).length === 7, 'RED (a command is talk): /compact stands in the room as a line of the person\'s');
   const on = await wordsOf(T[0][1], cut(PF, "else if (how === 'words' && open && open.said) shut = true;", '', 'a-note-ends-nothing')); ok(on.list === 'Status set.', 'RED (a note ends nothing): what the agent said about its bookkeeping stands as its answer', on);
   const pic = cut(PF, "if (m.synthetic && m.startsTurn === false) return 'no';", '', 'its-own-line-ends-it'); ok(words(pic.turnsOf(listOf('claude', cl)))[2] === 'mo-typed-picture', 'RED (the program\'s line beside a picture ends the turn): what was said of the picture is not there');
-  const all = await wordsOf(T[2][1], ROOM, under(cut(PF, "r.other ? endsBy(r.other) : 'typed'", "'typed'", 'whoever-typed-it'))); ok(all.file === 'Looking.' && all.list === 'They run.', 'RED (the file\'s map is not asked who typed): a continue ends the answer in the file, and not in the list', all);
+  const all = await wordsOf(T.find(([what]) => what === 'a continue after a limit goes on with it')[1], ROOM, under(cut(PF, "r.other ? endsBy(r.other) : 'typed'", "'typed'", 'whoever-typed-it'))); ok(all.file === 'Looking.' && all.list === 'They run.', 'RED (the file\'s map is not asked who typed): a continue ends the answer in the file, and not in the list', all);
 }
 
 /** `n` turns of the person's, ten minutes apart, `tools` calls in each */
@@ -239,6 +242,10 @@ say('⑪ what is typed while it works, a picture without a word, what was taken 
 
 say('⑫ a chat in which the person typed nothing for long');
 {
+  // …and that runs: whoever came into the team lately has a long chat behind it, of which few turns are the team's
+  { const id = newId(), recs = [...long(4), ...Array.from({ length: 3000 }, (_, i) => claude.tool(100 + i / 100)).flat(), claude.typed(200, 'ask 20'), claude.says(202, 'answer 20')]; let most = 0;
+    const looked = async (R) => { most = 0; const list = listOf('claude', recs, id), n = list.length; list.slice = (a) => { most = Math.max(most, a < 0 ? -a : n); return Array.prototype.slice.call(list, a); }; list.map = (f) => { most = n; return Array.prototype.map.call(list, f); }; const p = await read({ ids: [id], since: when(190), live: running(id, list), S: { ...svc, gapInfo: async () => ({ gap: null, fp: null, hostFetchError: null }), page: async () => ({ messages: [], total: 0 }) }, ...(R ? { R } : {}) }, { limit: 10 }); return { said: lines(p), most, n }; };
+    const near = await looked(), all = await looked(cut(RF, ' || before()) return got;', ') return got;', 'to-its-first-word')); ok(same(near.said, ['200 me: ask 20', '202 it: answer 20']) && near.most < near.n / 2 && same(all.said, near.said) && all.most === all.n, 'its list is read from its end, and no further than the talk is the team\'s. RED (that is not asked): all of it, at each look', { near, all: all.most }); }
   const id = newId(); claude.file(id, [...long(3), ...Array.from({ length: 4000 }, (_, i) => claude.tool(100 + i / 100)).flat()]); let read2 = 0;   // (each call a card of its own; words that follow words are one)
   const S = { ...svc, gapInfo: async () => ({ gap: null, fp: null, hostFetchError: null }), page: async (ref, o) => { const p = await svc.page(ref, o); read2 += p.messages.length; return p; } }, sum = () => { const n = read2; read2 = 0; return n; };
   const first = await read({ ids: [id], S }, { limit: 10 }), n = sum(); ok(first.ok && first.more && !first.records.length && n < 3600, 'nothing of the person\'s near its end: a bounded part is read, and the page says that there is more', { n, more: first.more });

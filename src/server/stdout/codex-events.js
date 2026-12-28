@@ -260,7 +260,7 @@ function create({ engine, deliverRef, permissionRulesRef }) {
                 if (session._turnPersonStop && !recordIsLate?.(session, msg)) session._turnPersonStop = false;   // B-60a0 U4 follow (r14198 F5): the next turn's start ends a person's Stop mark
                 // lane queued-is-not-woke (law 1): the turn's start (said as «running since»), the edge a queued frame waits for
                 session._turnOpenedAt = Date.now();   // not _turnStartedAt (turn-state's request-out instant, its two writers only)
-                opensLate(session, !!recordIsLate?.(session, msg));   // row B-5418
+                opensLate(session, !!recordIsLate?.(session, msg), msg.timestamp);   // row B-5418
                 session._turnOpenSaidAt = Date.parse(msg.timestamp) || null;   // lane queued-is-not-woke laws 2 + 3 (Shape B): the opening AS THE RECORD STATES IT (src/server/wait-watch.js «its turn opened at»); none ⇒ «it is in a turn»
                 try { const qc = session.backendSessionId || session.claudeSessionId; if (qc) deliverRef?.noteTurnStarted?.(qc); } catch (e) { console.warn(`[deliver] ${id}: turn-start note failed: ${e.message}`); }
               }
@@ -315,8 +315,8 @@ function create({ engine, deliverRef, permissionRulesRef }) {
           // OVERLOAD ended it (serverOverloaded ⇒ the stop fact); a usage wall was already taken by the wall machine above
           // (a backlog's record is not why it stopped NOW; an error the app-server says it will RETRY ended nothing; the stop's
           // instant is the record's own)
+          if (msg.type === 'event_msg' && msg.payload?.type === 'task_failed' && msg.payload.turn_id && msg.payload.willRetry !== true && msg.payload.will_retry !== true) { try { deliverRef?.noteTurnFailed?.(session, msg, { late: !!recordIsLate?.(session, msg) }); } catch (e) { console.warn(`[deliver] ${id}: the end of a failed turn was not told (${(e && (e.code || e.name)) || 'an error'})`); } }   // row B-5418: it has no end record behind it. (an error in the middle of a turn, and a line that never reached the program, name no turn). One out of a backlog closes what waited for that turn, and nothing else
           if (msg.type === 'event_msg' && msg.payload?.type === 'task_failed' && !recordIsLate?.(session, msg) && msg.payload.willRetry !== true && msg.payload.will_retry !== true) {
-            if (msg.payload.turn_id) { try { deliverRef?.noteTurnFailed?.(session, msg); } catch (e) { console.warn(`[deliver] ${id}: the end of a failed turn was not told (${(e && (e.code || e.name)) || 'an error'})`); } }   // row B-5418: it has no end record behind it. (an error in the middle of a turn, and a line that never reached the program, name no turn)
             try { const p = msg.payload; const said = typeof p.error === 'string' ? p.error : (p.error && typeof p.error.message === 'string' ? p.error.message : null); noteTurnError?.(session, codexErrorEnum(p.codexErrorInfo ?? p.codex_error_info).name || null, said, { final: true, at: Date.parse(msg.timestamp) || null }); } catch { }
           }
           // B-e243 (lane lg-providers, 主开发 r12733): the vendor REFUSED this conversation's model — said ONCE in the journal by its codes and

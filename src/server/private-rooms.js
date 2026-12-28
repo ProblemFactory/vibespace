@@ -50,8 +50,13 @@ function create({ aloneAt, readGroup, roomsFor = null, roomPage = null, transcri
     const all = ROOM.turnsOf(cards.map((c) => handedOver(c, conv))).filter((t) => open(t.at) && t.at < before).reverse(), turns = all.slice(0, limit);
     return { turns, first: oldest(cards), floor: all.length > limit ? turns[turns.length - 1].at : -Infinity };
   }
-  /** …of the list of a chat that runs here: from its end, and no further back than the page needs */
-  function ofLive(cards, q) { for (let n = PIECE; ; n *= 4) { const all = n >= cards.length, got = ofCards(all ? cards : cards.slice(-n), q); if (all || got.floor > -Infinity) return got; } }
+  /** …of the list of a chat that runs here: from its end, and no further back than the page needs, or than the talk is the team's (`since`: a member that came with a long chat behind it has few turns in it) */
+  function ofLive(cards, q) {
+    for (let n = PIECE; ; n *= 4) {
+      const all = n >= cards.length, piece = all ? cards : cards.slice(-n), got = ofCards(piece, q), before = () => { const head = piece.find((c) => Number(c && c.ts) > 0); return !!head && Number(head.ts) < q.since; };
+      if (all || got.floor > -Infinity || before()) return got;
+    }
+  }
   async function ofFile(ref, q) {
     const g = await transcripts.gapInfo(ref, { always: true, press: ref.press }), far = causeOf(g) === NOT_LOOKED ? NOT_LOOKED : g.hostFetchError ? 'machine' : null;
     if (g.refused || g.unreadable) return { turns: [], first: Infinity, floor: -Infinity, unread: causeOf(g) };

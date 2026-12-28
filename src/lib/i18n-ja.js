@@ -20383,7 +20383,7 @@ export default {
   "The last words of its turn": "このターンの最後の発言",
   "The last words of its turn, cut short. The rest is in its chat.": "このターンの最後の発言です。長いため冒頭だけを載せています。全文はその会話にあります。",
   "{name} answered it in its own chat": "{name} は自分の会話の中で答えました",
-  "{name} read it, and runs in a terminal: what it says last stays there": "{name} が読みました。ターミナルで動いているため、最後の言葉はそちらに残ります",
+  "{name} read it, and ran in a terminal then: what it said last stays there": "{name} が読みました。そのときはターミナルで動いていたため、最後の言葉はそちらに残っています",
   "Runs in a terminal, so what it says last stays there: {names}": "ターミナルで動いているため、最後の言葉はそちらに残ります：{names}",
   "{name} read it, and ended its turn without a word on it": "{name} は読みましたが、何も答えずにターンを終えました",
   "{name} read it, and its turn failed before it answered": "{name} は読みましたが、答える前にターンがエラーで終わりました",

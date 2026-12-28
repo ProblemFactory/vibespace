@@ -3056,11 +3056,11 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     scheduleRetry();
   }
   /** ROW B-5418: A TURN THAT ITS PROGRAM FAILED (a Codex turn: no other end record follows it) is told to whoever keeps what a turn owes, and to nobody else: the pool has its own reading of that record, and the park and the hand-over their own steps.
-   *  `rec`: that record, which its reader has judged: of now, and no try of its own follows */
-  function noteTurnFailed(session, rec = null) {
+   *  `rec`: that record, which its reader has judged: no try of its own follows · `late`: it came out of a backlog */
+  function noteTurnFailed(session, rec = null, { late = false } = {}) {
     let cid = null; try { cid = session ? addressableId(session) : null; } catch { cid = null; }
     if (!cid) return;
-    const facts = endFacts(session);
+    const facts = { ...endFacts(session), ...(late ? { late } : {}) };
     for (const fn of turnFailedListeners) { try { fn(cid, session, rec, facts); } catch (e) { log('[deliver] a listener for a failed turn threw:', (e && (e.code || e.name)) || 'an error'); } }
   }
   /** the hand-over / a drain took these parked entries (`retryEntries` views or their originals): their holds go

@@ -3,7 +3,7 @@
 // member reported to the person alone (the lines of its small group: src/team-room.js `alone`). Read by src/server/private-rooms.js from the chat's list in memory, or from its file; nothing of it is kept.
 //
 // WHAT IS NOT TALK: a command (/compact), a line run in the program's shell, a continue after a limit, whatever another conversation or a job sent, VibeSpace's own notes. Who typed a card is the tree's one verdict (src/assistant-note.js personRow).
-// WHICH WORDS ANSWER WHAT THE PERSON TYPED: the newest text of the agent before the next card in a person's place that begins something else. A note of VibeSpace's that follows words ends them (the reminder at a turn's end asks for bookkeeping, and what is
+// WHICH WORDS ANSWER WHAT THE PERSON TYPED: the newest text of the agent before the next card in a person's place that begins something else. A note of VibeSpace's that follows words ends them, and so does one of a hook of the person's own (the reminder at a turn's end asks for bookkeeping, and what is
 // said behind it is no answer); one that comes before any words does not, nor does a continue, a summary, or the context a program adds by itself. What somebody else wrote INTO the turn as it ran ends nothing either: the turn goes on, and says its last words behind it; where it
 // waited instead and began a turn of its own, that turn's first card says so (`turnStart`), and there it ends. Where that leaves none, none is shown: words are left out sooner than laid under the wrong line.
 const { personRow, userNoteOf } = require('./assistant-note.js');
@@ -30,7 +30,9 @@ function typedOn(m) {
 const isTalk = (text) => !!typedOn({ role: 'user', typed: true, content: [{ type: 'text', text }] });
 /** a card in a person's place that nobody typed: does it end what was open? 'no' (it is passed over), 'words' (it ends the words where there are some), 'stopped', 'yes' */
 function endsBy(why, own = false) { return why === 'note' ? 'words' : why === 'interrupt' ? 'stopped' : ['auto-resume', 'compact', 'attachment'].includes(why) || (why === 'notification' && own) ? 'no' : 'yes'; }
-const endOf = (m) => { if (userNoteOf(m)) return 'words'; if (m.synthetic && m.startsTurn === false) return 'no';   // (the program's line beside a picture, a skill's text)
+/** what a hook of the person's own says as the agent stops: a note like VibeSpace's, whatever it asks for */
+const HOOK_RE = /^\s*Stop hook feedback:/, hookSaid = (c) => HOOK_RE.test(textOf(c)) && personRow(c).why === 'notification';
+const endOf = (m) => { if (userNoteOf(m) || hookSaid(m)) return 'words'; if (m.synthetic && m.startsTurn === false) return 'no';   // (the program's line beside a picture, a skill's text)
   const who = personRow(m); return who.person ? 'yes' : endsBy(who.why, m.originKind === 'program-note'); };
 
 /** A CHAT'S LIST, as all four programs fill it → its turns that the person began, the oldest first: [{ at, card, text, quote?, pictures?, said: { text, at, card } | null, until: when something else began (Infinity: nothing yet), stopped? }] */
@@ -52,14 +54,12 @@ function turnsOf(cards) {
 function lastTurn(cards, { as = (c) => c, until = Infinity, most = 4000 } = {}) {
   const list = Array.isArray(cards) ? cards : [], by = (c) => !(Number(c && c.ts) > until); for (let i = list.length - 1, n = 0; i >= 0 && n < most; i--, n++) if (by(list[i]) && typedOn(as(list[i]))) return turnsOf(list.slice(i).filter(by).map(as)).pop() || null; return null;
 }
-/** what a hook of the person's own says as the agent stops: a note like VibeSpace's, whatever it asks for */
-const hookSaid = (c) => /^\s*Stop hook feedback:/.test(textOf(c)) && personRow(c).why === 'notification';
 /** THE LAST WORDS OF ONE TURN, by the same rule (src/room-owed.js, for the groups of a team): the newest text of the agent between `since` and `until`, but for what it says behind a note of VibeSpace's, or of a hook of the person's own, that followed words. What somebody writes into the turn after such a note is worked on again, and those words count → { text, ts, id } | null */
 function lastSaid(cards, { since = 0, until = Infinity, most = Infinity } = {}) {
   const list = Array.isArray(cards) ? cards : []; let said = null, shut = false;
   for (const c of most < list.length ? list.slice(-most) : list) {
     const ts = Number(c && c.ts); if (!c || !(ts >= since) || !(ts <= until)) continue;
-    if (c.role === 'user') { if (!c.content || (Array.isArray(c.content) && c.content.some((b) => b && b.type === 'tool_result'))) continue; const how = typedOn(c) ? 'yes' : hookSaid(c) ? 'words' : endOf(c); if (how === 'words') shut = shut || !!said; else if (how !== 'no') shut = false; }
+    if (c.role === 'user') { if (!c.content || (Array.isArray(c.content) && c.content.some((b) => b && b.type === 'tool_result'))) continue; const how = typedOn(c) ? 'yes' : endOf(c); if (how === 'words') shut = shut || !!said; else if (how !== 'no') shut = false; }
     else if (!shut && c.role === 'assistant' && isTextCard(c)) { const text = textOf(c); if (text) said = { text, ts, id: c.id || null }; }
   }
   return said;
@@ -72,7 +72,7 @@ function wordsIn(cards) { for (let i = (cards || []).length - 1; i >= 0; i--) { 
 function stretches(rows, { total, since = 0, before = Infinity } = {}) {
   const out = []; let open = null; const end = (r, how) => { if (open) { open.ends.push(r ? r.line : total); open.until = r ? Number(r.ts) || open.at : Infinity; if (how) open.stopped = true; } open = null; };
   for (const r of rows || []) {
-    const how = r.note ? 'words' : r.isCompact ? 'no' : r.other ? endsBy(r.other) : 'typed';
+    const how = r.note || (r.other === 'notification' && HOOK_RE.test(r.preview || '')) ? 'words' : r.isCompact ? 'no' : r.other ? endsBy(r.other) : 'typed';
     if (how === 'typed') { end(r); open = { line: r.line, at: Number(r.ts) || 0, until: Infinity, ends: [] }; out.push(open); }
     else if (how === 'words') { if (open) open.ends.push(r.line); } else if (how !== 'no') end(r, how === 'stopped');
   }
