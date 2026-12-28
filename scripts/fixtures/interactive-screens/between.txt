@@ -1,0 +1,87 @@
+# between · Claude Code 2.1.358, its plain form · 240 x 400 · recorded 2026-12-27; made-up names and folders
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {"permission_mode":"default","prompt":"go"}
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+record busy
+call PreToolUse {"tool_name":"Bash","tool_input":{"command":"sleep 6 && echo ran-b","description":"Make it"}}
+call MessageDisplay {"delta":"I run it."}
+call PostToolUse {"tool_name":"Bash"}
+call UserPromptSubmit {"permission_mode":"default","prompt":"words in between"}
+file user text
+file assistant text
+file assistant tool_use
+file user tool_result
+file queue-operation enqueue
+screen waiting cursor=1,12
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go
+|claude: I run it.
+|tool: Bash (sleep 6 && echo ran-b)
+|ran-b
+|you: words in between
+|Queued  ·  ctrl+x ctrl+s to send now
+|Working…
+|manual mode on  ·  esc to interrupt
+|$
+verdict OK it waits
+screen taken cursor=1,12
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go
+|claude: I run it.
+|tool: Bash (sleep 6 && echo ran-b)
+|ran-b
+|you: words in between
+|Queued  ·  ctrl+x ctrl+s to send now
+|Working…
+|manual mode on  ·  esc to interrupt
+|$
+verdict RED the next step carries it
+verdict OK beside the result of the command
+verdict RED letter for letter, with no words of the program round it
+call MessageDisplay {"delta":"I read it. Done."}
+call Stop {"last_assistant_message":"I read it. Done."}
+word 133 C
+word 133 D
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+call MessageDisplay {"delta":"answer 3"}
+call Stop {"last_assistant_message":"answer 3"}
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+record idle
+file assistant text
+file queue-operation dequeue
+file system stop_hook_summary
+file system turn_duration
+file user text
+file assistant text
+file system stop_hook_summary
+file system turn_duration
+screen end cursor=1,14
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go
+|claude: I run it.
+|tool: Bash (sleep 6 && echo ran-b)
+|ran-b
+|claude: I read it. Done.
+|Baked for 10s · done 2:31 PM
+|you: words in between
+|claude: answer 3
+|Crunched for 0s · done 2:31 PM
+|manual mode on
+|$
+verdict RED it made no turn of its own

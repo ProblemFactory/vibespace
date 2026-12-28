@@ -1,0 +1,74 @@
+[Screen Reader Mode: on via env]
+7[r8[?25h[?2004h[?2031h[?1004h]0;Claude CodeClaude Code v2.1.358
+Sonnet 5.6 · API Usage Billing
+/made/world/proj
+manual mode on
+effort: medium · /effort
+$[2G]0;✳ Claude Code[>0q[?u]7501;?[c]7501;state=idle:app=claude-code]0;Claude Code[2G  g[5G[5Go[6G[6G [7G[7Gm[8G[8Ga[9G[9Gk[10G[10Ge[11G]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[Gyou: go make
+error: UserPromptSubmit hook failed
+HTTP hook blocked: our-call UserPromptSubmit does not match any pattern in allowedHttpHookUrls
+Working…
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G]7501;state=blocked:app=claude-code:kind=permission:msg=UGVybWlzc2lvblJlcXVlc3QgaG9vayBmYWlsZWQ6IEhUVFAgaG9vayBibG9ja2VkOiBvdXItY2FsbCBQZXJtaXNzaW9uUmVxdWVzdCBkb2VzIG5vdCBtYXRjaCBhbnkgcGF0dGVybiBpbiBhbGxvd2VkSHR0cEhvb2tVcmxzIMK3IGFwcHJvdmUgQmFzaDogdG91Y2ggby50eHQgJiYgZWNobyByYW4tbw==[2K[1A[2K[1A[2K[1A[2K[Gtool: Bash (touch o.txt && echo ran-o)
+Waiting…
+Waiting for permission…
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[1A[2K[GPermission Required: Bash command
+> Make it
+> touch o.txt && echo ran-o
+Do you want to proceed?
+1. Yes
+2. Yes, and always allow access to /made/world/proj from this project
+3. Yes, and switch to auto mode — · auto mode handles these prompts for you
+4. No
+Select with numbers [1-4]. Then Enter to submit or Escape to cancel:
+tab to amend · esc to cancel[70G[1A[69G 1[71G]7501;state=working:app=claude-code[1B[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[GRunning…
+Working…
+manual mode on  ·  esc to interrupt
+$[2G[2K[1A[2K[1A[2K[1A[2K[GPreToolUse:Bash hook failed
+HTTP hook blocked: our-call PreToolUse does not match any pattern in allowedHttpHookUrls
+ran-o
+error: PostToolUse:Bash hook failed
+HTTP hook blocked: our-call PostToolUse does not match any pattern in allowedHttpHookUrls
+Working…
+manual mode on  ·  esc to interrupt
+$[2G]133;C]133;D]7501;state=done:app=claude-code[2K[1A[2K[1A[2K[Gclaude: done with it
+Ran 1 stop hook (ctrl+o to expand)
+Stop hook failed
+HTTP hook blocked: our-call Stop does not match any pattern in allowedHttpHookUrls
+Brewed for 0s · done 2:29 PM
+manual mode on
+stop hook problem · ctrl+o to see
+$[2G[2G  g[5G[5Go[6G[6G [7G[7Gq[8G[8Gu[9G[9Ge[10G[10Gs[11G[11Gt[12G[12Gi[13G[13Go[14G[14Gn[15G]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[Gyou: go question
+error: UserPromptSubmit hook failed
+HTTP hook blocked: our-call UserPromptSubmit does not match any pattern in allowedHttpHookUrls
+Working…
+manual mode on  ·  esc to interrupt
+stop hook problem · ctrl+o to see
+$[2G]7501;state=blocked:app=claude-code:kind=question:msg=UGVybWlzc2lvblJlcXVlc3QgaG9vayBmYWlsZWQ6IEhUVFAgaG9vayBibG9ja2VkOiBvdXItY2FsbCBQZXJtaXNzaW9uUmVxdWVzdCBkb2VzIG5vdCBtYXRjaCBhbnkgcGF0dGVybiBpbiBhbGxvd2VkSHR0cEhvb2tVcmxzIMK3IGFuc3dlcjogV2hpY2ggY29sb3VyPyAoUmVkIMK3IEJsdWUp[2K[1A[2K[1A[2K[1A[2K[GWaiting for permission…
+manual mode on  ·  esc to interrupt
+stop hook problem · ctrl+o to see
+$[2G]0;A made title[2K[1A[2K[1A[2K[1A[2K[GQuestion: Colour
+> Which colour?
+1. Red — fire
+2. Blue — sea
+3. Other
+Select with numbers [1-3]. Then Enter to submit or Escape to cancel:[70G[69G 2[71G]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[GPreToolUse:AskUserQuestion hook failed
+HTTP hook blocked: our-call PreToolUse does not match any pattern in allowedHttpHookUrls
+Answered Claude's questions:
+· Which colour? → Blue
+error: PostToolUse:AskUserQuestion hook failed
+HTTP hook blocked: our-call PostToolUse does not match any pattern in allowedHttpHookUrls
+Working…
+manual mode on  ·  esc to interrupt
+stop hook problem · ctrl+o to see
+$[2G]133;C]133;D]7501;state=done:app=claude-code[2K[1A[2K[1A[2K[1A[2K[Gclaude: done with it
+Ran 1 stop hook (ctrl+o to expand)
+Stop hook failed
+HTTP hook blocked: our-call Stop does not match any pattern in allowedHttpHookUrls
+Cogitated for 0s · done 2:29 PM
+manual mode on
+stop hook problem · ctrl+o to see
+$[2G

@@ -1,0 +1,31 @@
+[Screen Reader Mode: on via env]
+7[r8[?25h[?2004h[?2031h[?1004h]0;A made titleClaude Code v2.1.358
+Sonnet 5.6 · API Usage Billing
+/made/world/proj
+you: the first old words
+claude: I make it.
+tool: Bash (touch o.txt && echo ran-o)
+ran-o
+Allowed by PermissionRequest hook
+claude: an old answer 2
+Baked for 0s · done 2:29 PM
+you: the second old words
+claude: an old answer 3
+Worked for 0s · done 2:29 PM
+manual mode on
+effort: medium · /effort
+$[2G]0;✳ A made title[>0q[?u]7501;?[c]7501;state=idle:app=claude-code]0;A made title[2G  n[5G[5Gew[7G[7G [8G[8Gw[9G[9Go[10G[10Gr[11G[11Gd[12G[12Gs[13G]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[Gyou: new words
+Working…   ( running UserPromptSubmit hook )
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[1A[2K[GWorking…
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G]133;C]133;D[2K[1A[2K[1A[2K[1A[2K[Gclaude: a new answer
+Working…   ( running Stop hook )
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G]7501;state=done:app=claude-code[2K[1A[2K[1A[2K[1A[2K[GCooked for 0s · done 2:29 PM
+manual mode on
+effort: medium · /effort
+$[2G

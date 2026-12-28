@@ -1,0 +1,58 @@
+# stop-queue · Claude Code 2.1.358, its plain form · 240 x 400 · recorded 2026-12-27; made-up names and folders
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {"permission_mode":"default","prompt":"go"}
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+record busy
+call UserPromptSubmit {"permission_mode":"default","prompt":"the waiting one"}
+file user text
+file queue-operation enqueue
+screen waiting cursor=1,10
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go
+|you: the waiting one
+|Queued  ·  ctrl+x ctrl+s to send now
+|Working…
+|manual mode on  ·  esc to interrupt
+|effort: medium · /effort
+|$
+word 133 C
+word 133 D
+call Interrupt {"source":"user","reason":"stop","via":"terminal"}
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+call MessageDisplay {"delta":"answer 2"}
+call Stop {"last_assistant_message":"answer 2"}
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+record idle
+file queue-operation dequeue
+file assistant text
+file user text
+file user text
+file assistant text
+file system stop_hook_summary
+file system turn_duration
+screen stopped cursor=1,11
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go
+|Interrupted · What should Claude do instead?
+|you: the waiting one
+|claude: answer 2
+|Cooked for 0s · done 2:31 PM
+|manual mode on
+|effort: medium · /effort
+|$
+verdict OK the waiting message goes by itself
+verdict RED it stands in the box
+verdict OK the call Interrupt came

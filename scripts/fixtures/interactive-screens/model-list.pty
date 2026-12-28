@@ -1,0 +1,465 @@
+[Screen Reader Mode: on via env]
+7[r8[?25h[?2004h[?2031h[?1004h]0;Claude CodeClaude Code v2.1.358
+Sonnet 5.6 · API Usage Billing
+/made/world/proj
+manual mode on
+effort: medium · /effort
+$[2G]0;✳ Claude Code[>0q[?u]7501;?[c]7501;state=idle:app=claude-code]0;Claude Code[2G  g[5G[5Go[6G]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[Gyou: go
+Working…   ( running UserPromptSubmit hook )
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[1A[2K[GWorking…
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G]133;C]133;D]7501;state=done:app=claude-code[2K[1A[2K[1A[2K[1A[2K[Gclaude: answer to inder>
+ ¦ go
+Sautéed for 0s · done 2:37 PM
+manual mode on
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[G
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+$  /[5G[5Gmo[7G[7Gd[8G[8Ge[9G[9Gl[10G[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[Gyou: /model
+Select model
+Your pick is the default for new sessions. For other models, use --model.
+1. Default (recommended) — Use the default model (currently Opus 5.6) · $4/$20 per Mtok
+2. Opus — Opus 5.6 · For complex work and everyday tasks · $4/$20 per Mtok
+3. Fable — Fable 5.2 · For your toughest challenges · $8/$40 per Mtok
+4. (selected) Sonnet — Sonnet 5.6 · Most efficient for simpler tasks · $2/$10 per Mtok
+5. Haiku — Haiku 5.5 · Fastest for quick answers · $0.10/$0.50 per Mtok ($0.50/$2.50 for prompts over 100k)
+Select with numbers [1-5]. Then Enter to submit or Escape to cancel:
+◐ Medium effort (default) ←/→ to adjust
+s to use this session only · esc to cancel[70G[2A[69G 5[71G[2B[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[GSwitch model?
+Your next response will be slower and use more tokens
+This conversation is cached for the current model. Switching to Haiku 5.5 means the full history gets re-read.
+y. Yes, switch to Haiku 5.5
+n. No, go back
+Enter y/n:
+enter to confirm · esc to cancel[12G[1A[11G y[13G[1B[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[GHaiku 5.5 · API Usage Billing
+/made/world/proj
+you: go
+claude: answer to inder>
+ ¦ go
+Sautéed for 0s · done 2:37 PM
+you: /model[12G]133;A;redraw=0]133;C]133;D]7501;state=done:app=claude-code
+Set model to Haiku 5.5 and saved as your default for new sessions
+manual mode on
+$[2G[2G  a[5G[5Gn[6G[6Gd [8G[8Gn[9G[9Go[10G[10Gw[11G]7501;state=working:app=claude-code[2K[1A[2K[Gyou: and now
+Working…
+manual mode on  ·  esc to interrupt
+$[2G]133;A;redraw=0[2A[9G   ( running UserPromptSubmit hook )[2G[2B]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[GWorking…
+manual mode on  ·  esc to interrupt
+$[2G]133;C]133;D]7501;state=done:app=claude-code[2K[1A[2K[1A[2K[Gclaude: answer to >
+ ¦ and now
+Baked for 0s · done 2:37 PM
+manual mode on
+$[2G[2K[1A[2K[G
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+$  /[5G[5Gmo[7G[7Gd[8G[8Ge[9G[9Gl[10G[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[Gyou: /model
+Select model
+Your pick is the default for new sessions. For other models, use --model.
+1. Default (recommended) — Use the default model (currently Opus 5.6) · $4/$20 per Mtok
+2. Opus — Opus 5.6 · For complex work and everyday tasks · $4/$20 per Mtok
+3. Fable — Fable 5.2 · For your toughest challenges · $8/$40 per Mtok
+4. Sonnet — Sonnet 5.6 · Most efficient for simpler tasks · $2/$10 per Mtok
+5. (selected) Haiku — Haiku 5.5 · Fastest for quick answers · $0.10/$0.50 per Mtok ($0.50/$2.50 for prompts over 100k)
+Select with numbers [1-5]. Then Enter to submit or Escape to cancel:
+◐ Medium effort (default) ←/→ to adjust
+s to use this session only · esc to cancel[70G[2A]133;A;redraw=0]133;C]133;D]7501;state=done:app=claude-code[2B[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[GKept model as Haiku 5.5
+manual mode on
+$[2G

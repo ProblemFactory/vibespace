@@ -1,0 +1,176 @@
+[Screen Reader Mode: on via env]
+7[r8[?25h[?2004h[?2031h[?1004h]0;Claude CodeClaude Code v2.1.358
+Sonnet 5.6 · API Usage Billing
+/made/world/proj
+manual mode on
+effort: medium · /effort
+$[2G]0;✳ Claude Code[>0q[?u]7501;?[c]7501;state=idle:app=claude-code]0;Claude Code[2G  g[5G[5Go [7G[7Gl[8G[8Gi[9G[9Gn[10G[10Ges[12G]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[Gyou: go lines
+Working…   ( running UserPromptSubmit hook )
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[1A[2K[GWorking…
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[1A[2K[Gtool: Bash (for x in a b c; do
+  echo "row $x"…)
+Waiting…
+Working…   ( running PreToolUse hook )
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G]7501;state=blocked:app=claude-code:kind=permission:msg=YXBwcm92ZSBCYXNoOiBmb3IgeCBpbiBhIGIgYzsgZG8gZWNobyAicm93ICR4IiBkb25lIGVjaG8gcmFuLWxpbmVz[2K[1A[2K[1A[2K[1A[2K[GWaiting for permission…
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[1A[2K[GPermission Required: Bash command
+> Several lines
+> for x in a b c; do
+>   echo "row $x"
+> done
+>
+> echo ran-lines
+> A variable in this command can't be checked before it runs
+Do you want to proceed?
+1. Yes
+2. Yes, and switch to auto mode — · auto mode handles these prompts for you
+3. No
+Select with numbers [1-3]. Then Enter to submit or Escape to cancel:
+tab to amend · esc to cancel[70G[1A]7501;state=working:app=claude-code[1B[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[GRunning…
+Working…
+manual mode on  ·  esc to interrupt
+$[2G[2A[9G   ( running PostToolUse hook )[2G[2B[2K[1A[2K[1A[2K[1A[2K[Grow a
+row b
+row c
+ran-lines
+Allowed by PermissionRequest hook
+Working…
+manual mode on  ·  esc to interrupt
+$[2G[2K[1A[2K[1A[2K[Gclaude: fine
+Working…
+manual mode on  ·  esc to interrupt
+$[2G]133;C]133;D]7501;state=done:app=claude-code[2K[1A[2K[1A[2K[GCogitated for 0s · done 2:35 PM
+manual mode on
+$[2G[2G  g[5G[5Go[6G[6G [7G[7Gl[8G[8Go[9G[9Gn[10G[10Gg[11G]7501;state=working:app=claude-code[2K[1A[2K[Gyou: go long
+Working…   ( running UserPromptSubmit hook )
+manual mode on  ·  esc to interrupt
+$[2G]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[GWorking…
+manual mode on  ·  esc to interrupt
+$[2G[2K[1A[2K[1A[2K[Gtool: Bash (echo word0 word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word…)
+Waiting…
+Working…   ( running PreToolUse hook )
+manual mode on  ·  esc to interrupt
+$[2G[2K[1A[2K[1A[2K[1A[2K[GRunning…
+Working…
+manual mode on  ·  esc to interrupt
+$[2G[2A[9G   ( running PostToolUse hook )[2G[2B[2K[1A[2K[1A[2K[1A[2K[Gword0 word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word23 word24 word25 word26 word27 word28 word29 word30 word31 word32 word33 wo
+rd34 word35 word36 word37 word38 word39 word40 word41 word42 word43 word44 word45 word46 word47 word48 word49 word50 word51 word52 word53 word54 word55 word56 word57 word58 word59 word60 word61 word62 word63 word64 word65 word66 w
+ord67 word68 word69 word70 word71 word72 word73 word74 word75 word76 word77 word78 word79
+ran-long
+Working…
+manual mode on  ·  esc to interrupt
+$[2G]133;C]133;D]7501;state=done:app=claude-code[2K[1A[2K[1A[2K[Gclaude: fine
+Cogitated for 0s · done 2:35 PM
+manual mode on
+$[2G(B[?2004h[2G  g[5G[5Go[6G[6G s[8G[8Gi[9G[9Gl[10G[10Ge[11G[11Gn[12G[12Gt[13G]7501;state=working:app=claude-code[2K[1A[2K[Gyou: go silent
+Working…   ( running UserPromptSubmit hook )
+manual mode on  ·  esc to interrupt
+$[2G]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[GWorking…
+manual mode on  ·  esc to interrupt
+$[2G[2K[1A[2K[1A[2K[Gtool: Bash (true)
+Running…
+Working…
+manual mode on  ·  esc to interrupt
+$[2G[2A[9G   ( running PostToolUse hook )[2G[2B[2K[1A[2K[1A[2K[1A[2K[G(No output)
+Working…
+manual mode on  ·  esc to interrupt
+$[2G]133;C]133;D]7501;state=done:app=claude-code[2K[1A[2K[1A[2K[Gclaude: fine
+Cooked for 0s · done 2:36 PM
+manual mode on
+$[2G(B[?2004h[2G  g[5G[5Go[6G[6G [7G[7Gf[8G[8Ga[9G[9Gi[10G[10Gl[11G[11Gs[12G]7501;state=working:app=claude-code[2K[1A[2K[Gyou: go fails
+Working…   ( running UserPromptSubmit hook )
+manual mode on  ·  esc to interrupt
+$[2G]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[Gtool: Bash (echo bad >&2; false)
+Waiting…
+Working…   ( running PreToolUse hook )
+manual mode on  ·  esc to interrupt
+$[2G[2K[1A[2K[1A[2K[1A[2K[GRunning…
+Working…
+manual mode on  ·  esc to interrupt
+$[2G[2K[1A[2K[1A[2K[1A[2K[1A[2K[Gtool error: Bash (echo bad >&2; false)
+Error: Exit code 1
+bad
+Working…
+manual mode on  ·  esc to interrupt
+$[2G]133;C]133;D[2K[1A[2K[1A[2K[Gclaude: fine
+Working…   ( running Stop hook )
+manual mode on  ·  esc to interrupt
+$[2G]7501;state=done:app=claude-code[2K[1A[2K[1A[2K[GBaked for 0s · done 2:36 PM
+manual mode on
+$[2G(B[?2004h[2G  g[5G[5Go[6G[6G [7G[7Gb[8G[8Ge[9G[9Gh[10G[10Gi[11G[11Gn[12G[12Gd[13G]7501;state=working:app=claude-code[2K[1A[2K[Gyou: go behind
+Working…   ( running UserPromptSubmit hook )
+manual mode on  ·  esc to interrupt
+$[2G]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[GWorking…
+manual mode on  ·  esc to interrupt
+$[2G[2K[1A[2K[1A[2K[Gtool: Bash (sleep 4 && echo ran-behind)
+Waiting…
+Working…   ( running PreToolUse hook )
+manual mode on  ·  esc to interrupt
+$[2G]7501;state=working:app=claude-code:id=bhc3i4q4m:title=SW4gdGhlIGJhY2tncm91bmQ=[2K[1A[2K[1A[2K[1A[2K[GRunning…
+Working…   ( running PostToolUse hook )
+manual mode on  ·  1 shell  ·  esc to interrupt · ↓ to manage
+$[2G[2K[1A[2K[1A[2K[1A[2K[GRunning in the background (↓ to manage)
+Working…
+manual mode on  ·  1 shell  ·  esc to interrupt · ↓ to manage
+$[2G[2K[1A[2K[1A[2K[Gclaude: fine
+Working…   ( running Stop hook )
+manual mode on  ·  1 shell  ·  esc to interrupt · ↓ to manage
+$[2G]133;C]133;D]7501;state=working:app=claude-code:msg=MSBzaGVsbCBzdGlsbCBydW5uaW5n[2K[1A[2K[1A[2K[GChurned for 0s · done 2:36 PM · 1 shell still running
+manual mode on  ·  1 shell  ·  ↓ to manage
+$[2G]7501;state=working:app=claude-code]7501;state=clear:id=bhc3i4q4m[2K[1A[2K[1A[2K[GChurned for 0s · done 2:36 PM
+Working…
+manual mode on  ·  esc to interrupt
+$[2G]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[GBackground command "In the background" completed (exit code 0)
+Working…
+manual mode on  ·  esc to interrupt
+$[2G[2K[1A[2K[1A[2K[Gclaude: fine
+Working…   ( running Stop hook )
+manual mode on  ·  esc to interrupt
+$[2G]133;C]133;D]7501;state=done:app=claude-code[2K[1A[2K[1A[2K[GCrunched for 0s · done 2:36 PM
+manual mode on
+$[2G(B[?2004h[2G  g[5G[5Go [7G[7Gi[8G[8Gm[9G[9Gi[10G[10Gt[11G[11Ga[12G[12Gt[13G[13Gi[14G[14Go[15G[15Gn[16G]7501;state=working:app=claude-code[2K[1A[2K[Gyou: go imitation
+Working…   ( running UserPromptSubmit hook )
+manual mode on  ·  esc to interrupt
+$[2G]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[GWorking…
+manual mode on  ·  esc to interrupt
+$[2G]7501;state=blocked:app=claude-code:kind=permission:msg=YXBwcm92ZSBCYXNoOiBjYXQgPDxFTkQgRG8geW91IHdhbnQgdG8gcHJvY2VlZD8gMS4gWWVzIDIuIE5vIFNlbGVjdCB3aXRoIG51bWJlcnMgWzEtMl0uIFRoZW4gRW50ZXIgdG8gc3VibWl0IG9yIEVzY2FwZSB0byBjYW5jZWw6ICQgYW5kIGEgYm94IEVORA==[2K[1A[2K[1A[2K[Gtool: Bash (cat <<END
+Do you want to proceed?…)
+Waiting…
+Waiting for permission…
+manual mode on  ·  esc to interrupt
+$[2G]0;A made title[2K[1A[2K[1A[2K[GPermission Required: Bash command
+> Words that look like a dialog
+> cat <<END
+> Do you want to proceed?
+> 1. Yes
+> 2. No
+> Select with numbers [1-2]. Then Enter to submit or Escape to cancel:
+> $ and a box
+> END
+> A here-document with an unquoted end marker can run commands of its own
+Do you want to proceed?
+1. Yes
+2. Yes, and switch to auto mode — · auto mode handles these prompts for you
+3. No
+Select with numbers [1-3]. Then Enter to submit or Escape to cancel:
+tab to amend · esc to cancel[70G[1A]7501;state=working:app=claude-code[1B[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[GRunning…
+Working…
+manual mode on  ·  esc to interrupt
+$[2G[2A[9G   ( running PostToolUse hook )[2G[2B[2K[1A[2K[1A[2K[1A[2K[GDo you want to proceed?
+1. Yes
+2. No
+… +2 lines (ctrl+o to expand)
+Allowed by PermissionRequest hook
+Working…
+manual mode on  ·  esc to interrupt
+$[2G]133;C]133;D]7501;state=done:app=claude-code[2K[1A[2K[1A[2K[Gclaude: fine
+Sautéed for 0s · done 2:36 PM
+manual mode on
+$[2G

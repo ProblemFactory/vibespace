@@ -25,12 +25,27 @@ const require = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url)), SCENES = path.join(HERE, 'interactive-scenes');
 export const FIXTURES = path.join(HERE, 'fixtures', 'interactive-screens');
 /** recording → its scene file and which of its scenes; `build` of the stand-in; `excused` = lines of the recording the stand-in does not
- *  play, each with its reason; `unkept` = fields of a call that recording did not keep, so nothing is said about them */
+ *  play, each with its reason; `unkept` = fields of a call that recording did not keep, so nothing is said about them; `tail: false` = its scene was over
+ *  while the program went on; `faults` = the stand-in's clock where a scene looks in between */
 export const RECORDED = Object.freeze({
   start: {}, dialogs: {}, keys: {}, late: {}, calls: { unkept: ['permission_suggestions'] }, draft: {}, helper: {}, three: {}, plan: {}, rewind: {}, refused: {}, trust: {}, queue: {}, wall: {}, tall: {}, box: {}, widths: {}, guard: {}, walk: {},
   clear: { excused: { 'call SubagentStop {"last_assistant_message":"ok 3","helper":true}': 'the program lets two side conversations write the summary', 'call SubagentStop {"last_assistant_message":"ok 4","helper":true}': 'the second of them' } },
   'ends-hup': { file: 'ends', pick: 'hup' }, 'ends-term': { file: 'ends', pick: 'term' }, 'walk-319': { file: 'walk', pick: 'older', build: '2.1.319' },
+  // asked for by name, for what the mode needed to know (three sittings and a short fourth one)
+  'calls-listed': { file: 'opened', pick: 'callsListed' }, 'calls-off': { file: 'opened', pick: 'callsOff' }, resume: { file: 'opened', pick: 'resume' }, bypass: { file: 'opened', pick: 'bypass' }, 'status-line': { file: 'opened', pick: 'statusLine' }, auto: { file: 'opened', pick: 'auto' }, 'dont-ask': { file: 'opened', pick: 'dontAsk' }, 'plan-mode': { file: 'opened', pick: 'plan' }, fork: { file: 'opened', pick: 'fork' },
+  pieces: { file: 'pieces' }, 'alt-keys': { file: 'pieces', pick: 'alt', faults: { escTimes: 6, escNote: 20 } }, picture: { file: 'pieces', pick: 'picture', tail: false },
+  exit: { file: 'leaving', pick: 'exit' }, 'ctrl-c': { file: 'leaving', pick: 'ctrlC', faults: { notes: 6 } }, 'exit-held': { file: 'leaving', pick: 'exitHeld' },
+  'resume-list': { file: 'lists', pick: 'conversation' }, 'no-trust': { file: 'lists', pick: 'noTrust' }, 'model-list': { file: 'lists', pick: 'model' }, rewinds: { file: 'lists', pick: 'rewinds', excused: { 'call SubagentStop {"last_assistant_message":"answer to il the task.","helper":true}': 'the program lets a side conversation write the summary' } },
+  'stop-ask': { file: 'stop', pick: 'ask' }, 'stop-words': { file: 'stop', pick: 'words' }, 'stop-queue': { file: 'stop', pick: 'queue' }, 'stop-draft': { file: 'stop', pick: 'draft' }, 'stop-tool': { file: 'stop', pick: 'tool' }, 'stop-late': { file: 'stop', pick: 'late' },
+  between: { file: 'waiting', pick: 'between' }, 'two-waiting': { file: 'waiting', pick: 'two' }, 'take-back': { file: 'waiting', pick: 'back' },
+  'server-error': { file: 'errors', pick: 'server', faults: { tries: 10 } }, 'sign-in': { file: 'errors', pick: 'signIn', faults: { tries: 0.5, lastTry: 7 } },   // its waits are the program's, the looks between them the bench's: a clock ten times as fast has no room for both
+  'behind-the-wall': { file: 'errors', pick: 'behindTheWall' },
+  always: { file: 'answers', pick: 'always' }, 'own-words': { file: 'answers', pick: 'ownWords', tail: false }, 'question-keys': { file: 'answers', pick: 'questionKeys' }, 'plan-keys': { file: 'answers', pick: 'planKeys' }, 'helper-keys': { file: 'answers', pick: 'helperKeys' }, 'question-other': { file: 'answers', pick: 'questionOther' }, 'bash-keys': { file: 'answers', pick: 'bashKeys' }, 'file-keys': { file: 'answers', pick: 'fileKeys' }, 'one-no': { file: 'answers', pick: 'oneNo' },
+  commands: { file: 'commands' },
+  'always-rule': { file: 'again', pick: 'alwaysRule' }, 'between-now': { file: 'again', pick: 'betweenNow' }, 'behind-quiet': { file: 'again', pick: 'quiet' }, 'backslash-busy': { file: 'again', pick: 'backslash' },
 });
+/** the second lot, asked for by name: played by two suites of its own (test-interactive-more, -more-wrapped) */
+export const MORE = Object.freeze(Object.keys(RECORDED).filter((n) => ['opened', 'pieces', 'leaving', 'lists', 'stop', 'waiting', 'errors', 'answers', 'commands', 'again'].includes(RECORDED[n].file)));
 export async function sceneOf(name) { const r = RECORDED[name]; if (!r) return null; const m = await import(new URL(`./interactive-scenes/${r.file || name}.mjs`, import.meta.url)); return { ...r, scene: m[r.pick || 'default'] }; }
 
 export const REAL_SWITCH = '--start-the-real-program-in-a-made-up-world';
@@ -106,22 +121,24 @@ export function mayStart(program, sure, env = process.env, has = fs.existsSync) 
 
 /** plays one recording's scene → { text, bytes, faults, differs, assumed, outside }. `enough` = the first fault ends it (who only asks
  *  whether there is one). `terminal` = the wrapper of the product in place of the bench's own terminal (lib/interactive-wrapped.mjs) */
-export async function playScene(name, { program = null, sure = false, build = null, pace = 1, faults = {}, enough = false, terminal = null, root, say = () => { } } = {}) {
+export async function playScene(name, { program = null, sure = false, build = null, pace = 1, faults = {}, enough = false, terminal = null, root, say = () => { }, before = false } = {}) {
   const why = program ? mayStart(program, sure) : null; if (why) throw new Error(why);
-  const r = await sceneOf(name), tracer = program ? traced(program, path.join(root, 'trace.txt')) : null; let outside = null, a = null, watch = null;
-  a = await openBench({ root: path.join(root, 'world'), scene: r.scene, knobs: { build: build || r.build || '2.1.358', pace, faults }, launch: tracer && tracer.launch, sure, terminal, say });
+  const r = await sceneOf(name), scene = before ? r.scene.before : r.scene, bound = scene.bound || 60000;
+  if (scene.before) { const p = await playScene(name, { program, sure, build, pace, faults, terminal, root, say, before: true }); if (p.outside || p.faults.length) return p; }   // an earlier start in the same made-up world, under a tracer of its own
+  const tracer = program ? traced(program, path.join(root, before ? 'trace-before.txt' : 'trace.txt')) : null; let outside = null, a = null, watch = null;
+  a = await openBench({ root: path.join(root, 'world'), scene, knobs: { build: build || r.build || '2.1.358', pace, faults: { ...(r.faults || {}), ...faults } }, launch: tracer && tracer.launch, sure, terminal, say });
   const stop = new Promise((done) => {
     const over = (why) => { if (!outside) { outside = why; say('!!', `${why}: the program is ended`); a.end().then(done); } };
     if (tracer) watch = setInterval(() => tracer.look(say, over), 50); else if (enough) watch = setInterval(() => { if (a.faults.length) done(); }, 10);
-    const limit = setTimeout(() => { a.faults.push(`the scene ${name} did not end in ${r.scene.bound || 60000} ms`); done(); }, r.scene.bound || 60000); limit.unref();
+    const limit = setTimeout(() => { a.faults.push(`the scene ${name} did not end in ${bound} ms`); done(); }, bound); limit.unref();
   });
-  try { await Promise.race([r.scene.drive(a), stop]); } catch (e) { a.faults.push(`the scene ${name} broke: ${e.stack}`); }
+  try { await Promise.race([scene.drive(a), stop]); } catch (e) { a.faults.push(`the scene ${name} broke: ${e.stack}`); }
   clearInterval(watch); const text = a.timeline(name); await a.end(); const bytes = a.bytes(), side = a.side() || {}; if (!program && !side.unmeasured) a.faults.push('the stand-in left no word of what it was asked for');
   if (tracer && !outside) tracer.look(say, (w) => { outside = w; say('!!', `${w}: seen when it had ended`); }, true);   // the last of the trace is read when nobody writes it any more
   const file = path.join(FIXTURES, `${name}.txt`), recorded = fs.existsSync(file) ? readTimeline(fs.readFileSync(file, 'utf8')) : null, played = readTimeline(text);
   if (recorded && !program) for (const s of [...recorded.screens, recorded.after]) s.calls = s.calls.filter((c) => !(r.excused || {})[c]);
   if (r.unkept) for (const s of [...played.screens, played.after]) s.calls = s.calls.map((l) => { const m = /^(call \w+ )(\{.*\})$/.exec(l); if (!m) return l; const o = JSON.parse(m[2]); for (const k of r.unkept) delete o[k]; return m[1] + JSON.stringify(o); });
-  return { text, bytes, played, recorded, outside, state: a.state, assumed: side.assumed || [], faults: [...a.faults, ...(side.unmeasured || []).map((u) => `the stand-in was asked for something no recording shows: ${u}`)], differs: recorded ? differences(recorded, played, { order: r.scene.order !== false }) : ['there is no recording of this scene'] };
+  return { text, bytes, played, recorded, outside, state: a.state, assumed: side.assumed || [], faults: [...a.faults, ...(side.unmeasured || []).map((u) => `the stand-in was asked for something no recording shows: ${u}`)], differs: recorded ? differences(recorded, played, { order: scene.order !== false, tail: r.tail !== false }) : ['there is no recording of this scene'] };
 }
 
 async function main() {

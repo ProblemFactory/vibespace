@@ -1,0 +1,120 @@
+[Screen Reader Mode: on via env]
+7[r8[?25h[?2004h[?2031h[?1004h]0;Claude CodeClaude Code v2.1.358
+Sonnet 5.6 · API Usage Billing
+/made/world/proj
+manual mode on
+effort: medium · /effort
+$[2G]0;✳ Claude Code[>0q[?u]7501;?[c]7501;state=idle:app=claude-code]0;Claude Code[2G  g[5G[5Go[6G[6G a[8G[8Gl[9G[9Gw[10G[10Ga[11G[11Gy[12G[12Gs[13G]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[Gyou: go always
+Working…   ( running UserPromptSubmit hook )
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[1A[2K[GWorking…
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[1A[2K[Gtool: Bash (touch a.txt && echo ran-a)
+Waiting…
+Working…   ( running PreToolUse hook )
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G]7501;state=blocked:app=claude-code:kind=permission:msg=YXBwcm92ZSBCYXNoOiB0b3VjaCBhLnR4dCAmJiBlY2hvIHJhbi1h[2K[1A[2K[1A[2K[1A[2K[GWaiting for permission…
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[1A[2K[GPermission Required: Bash command
+> Make it
+> touch a.txt && echo ran-a
+Do you want to proceed?
+1. Yes
+2. Yes, and always allow access to /made/world/proj from this project
+3. Yes, and switch to auto mode — · auto mode handles these prompts for you
+4. No
+Select with numbers [1-4]. Then Enter to submit or Escape to cancel:
+tab to amend · esc to cancel[70G[1A[69G 2[71G]7501;state=working:app=claude-code[1B[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[GRunning…
+Working…   ( running PermissionRequest hook )
+manual mode on  ·  esc to interrupt
+$[2G[2K[1A[2K[1A[2K[GWorking…   ( running PostToolUse hook )
+manual mode on  ·  esc to interrupt
+$[2G[2K[1A[2K[1A[2K[1A[2K[Gran-a
+Working…   ( running PermissionRequest hook )
+manual mode on  ·  esc to interrupt
+$[2G[2K[1A[2K[1A[2K[Gclaude: fine
+Working…   ( running PermissionRequest hook )
+manual mode on  ·  esc to interrupt
+$[2G]133;C]133;D[2K[1A[2K[1A[2K[GWorking…   ( running Stop hook )
+manual mode on  ·  esc to interrupt
+$[2G]7501;state=done:app=claude-code[2K[1A[2K[1A[2K[GBaked for 0s · done 2:36 PM
+manual mode on
+$[2G[2G  g[5G[5Go [7G[7Ga[8G[8Gg[9G[9Ga[10G[10Gi[11G[11Gn[12G]7501;state=working:app=claude-code[2K[1A[2K[Gyou: go again
+Working…   ( running UserPromptSubmit hook )
+manual mode on  ·  esc to interrupt
+$[2G]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[Gtool: Bash (touch a.txt && echo ran-a)
+Waiting…
+Working…   ( running PreToolUse hook )
+manual mode on  ·  esc to interrupt
+$[2G]7501;state=blocked:app=claude-code:kind=permission:msg=YXBwcm92ZSBCYXNoOiB0b3VjaCBhLnR4dCAmJiBlY2hvIHJhbi1h[2K[1A[2K[1A[2K[GWaiting for permission…
+manual mode on  ·  esc to interrupt
+$[2G[2K[1A[2K[1A[2K[GPermission Required: Bash command
+> Make it
+> touch a.txt && echo ran-a
+Do you want to proceed?
+1. Yes
+2. Yes, and always allow access to /made/world/proj from this project
+3. Yes, and switch to auto mode — · auto mode handles these prompts for you
+4. No
+Select with numbers [1-4]. Then Enter to submit or Escape to cancel:
+tab to amend · esc to cancel[70G[1A[69G 1[71G]7501;state=working:app=claude-code[1B[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[GRunning…
+Working…   ( running PermissionRequest hook )
+manual mode on  ·  esc to interrupt
+$[2G[2K[1A[2K[1A[2K[1A[2K[Gran-a
+Working…   ( running PermissionRequest hook )
+manual mode on  ·  esc to interrupt
+$[2G]133;C]133;D]7501;state=done:app=claude-code[2K[1A[2K[1A[2K[Gclaude: fine
+Baked for 0s · done 2:36 PM
+manual mode on
+$[2G[2G  g[5G[5Go[6G[6G [7G[7Ga[8G[8Gu[9G[9Gt[10G[10Go[11G]7501;state=working:app=claude-code[2K[1A[2K[Gyou: go auto
+Working…   ( running UserPromptSubmit hook )
+manual mode on  ·  esc to interrupt
+$[2G]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[Gtool: Bash (touch a.txt && echo ran-a)
+Waiting…
+Working…   ( running PreToolUse hook )
+manual mode on  ·  esc to interrupt
+$[2G]7501;state=blocked:app=claude-code:kind=permission:msg=YXBwcm92ZSBCYXNoOiB0b3VjaCBhLnR4dCAmJiBlY2hvIHJhbi1h[2K[1A[2K[1A[2K[GWaiting for permission…
+manual mode on  ·  esc to interrupt
+$[2G[2K[1A[2K[1A[2K[GPermission Required: Bash command
+> Make it
+> touch a.txt && echo ran-a
+Do you want to proceed?
+1. Yes
+2. Yes, and always allow access to /made/world/proj from this project
+3. Yes, and switch to auto mode — · auto mode handles these prompts for you
+4. No
+Select with numbers [1-4]. Then Enter to submit or Escape to cancel:
+tab to amend · esc to cancel[70G[1A[69G 3[71G]7501;state=working:app=claude-code[1B[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[GRunning…
+Working…   ( running PermissionRequest hook )
+auto mode on (shift+tab to cycle)  ·  esc to interrupt
+$[2G[2K[1A[2K[1A[2K[GWorking…   ( running PostToolUse hook )
+auto mode on (shift+tab to cycle)  ·  esc to interrupt
+$[2G[2K[1A[2K[1A[2K[1A[2K[Gran-a
+Working…   ( running PermissionRequest hook )
+auto mode on (shift+tab to cycle)  ·  esc to interrupt
+$[2G]133;C]133;D]7501;state=done:app=claude-code[2K[1A[2K[1A[2K[Gclaude: fine
+Worked for 0s · done 2:36 PM
+auto mode on (shift+tab to cycle)
+$[2G[2G  g[5G[5Go[6G[6G a[8G[8Gf[9G[9Gt[10G[10Ge[11G[11Gr[12G]7501;state=working:app=claude-code[2K[1A[2K[Gyou: go after
+Working…   ( running UserPromptSubmit hook )
+auto mode on (shift+tab to cycle)  ·  esc to interrupt
+$[2G]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[GWorking…
+auto mode on (shift+tab to cycle)  ·  esc to interrupt
+$[2G[2K[1A[2K[1A[2K[Gtool: Bash (touch a.txt && echo ran-a)
+Waiting…
+Working…   ( running PreToolUse hook )
+auto mode on (shift+tab to cycle)  ·  esc to interrupt
+$[2G[2K[1A[2K[1A[2K[1A[2K[GRunning…
+Working…
+auto mode on (shift+tab to cycle)  ·  esc to interrupt
+$[2G[2K[1A[2K[1A[2K[1A[2K[Gran-a
+Working…
+auto mode on (shift+tab to cycle)  ·  esc to interrupt
+$[2G]133;C]133;D]7501;state=done:app=claude-code[2K[1A[2K[1A[2K[Gclaude: fine
+Brewed for 0s · done 2:36 PM
+auto mode on (shift+tab to cycle)
+$[2G

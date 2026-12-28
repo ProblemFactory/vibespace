@@ -1,0 +1,299 @@
+# always · Claude Code 2.1.358, its plain form · 240 x 400 · recorded 2026-12-27; made-up names and folders
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {"permission_mode":"default","prompt":"go same"}
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+record busy
+call PreToolUse {"tool_name":"Bash","tool_input":{"command":"touch a.txt && echo ran-a","description":"Make it"}}
+call PermissionRequest {"tool_name":"Bash","tool_input":{"command":"touch a.txt && echo ran-a","description":"Make it"},"permission_suggestions":[{"type":"addDirectories","directories":["/made/world/proj"],"destination":"session"},{"type":"setMode","mode":"acceptEdits","destination":"session"}]}
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve Bash: touch a.txt && echo ran-a)
+record waiting · permission prompt
+verdict OK first-entry: it asks
+word 7501 state=working:app=claude-code
+call PostToolUse {"tool_name":"Bash"}
+record busy
+call MessageDisplay {"delta":"fine"}
+call Stop {"last_assistant_message":"fine"}
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+record idle
+file user text
+file assistant tool_use
+file user tool_result
+file assistant text
+file system stop_hook_summary
+file system turn_duration
+screen first-entry cursor=1,11
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go same
+|tool: Bash (touch a.txt && echo ran-a)
+|ran-a
+|Allowed by PermissionRequest hook
+|claude: fine
+|Cogitated for 0s · done 2:34 PM
+|manual mode on
+|$
+call UserPromptSubmit {"permission_mode":"default","prompt":"go same"}
+word 7501 state=working:app=claude-code
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+record busy
+call PreToolUse {"tool_name":"Bash","tool_input":{"command":"touch a.txt && echo ran-a","description":"Make it"}}
+call PermissionRequest {"tool_name":"Bash","tool_input":{"command":"touch a.txt && echo ran-a","description":"Make it"},"permission_suggestions":[{"type":"addDirectories","directories":["/made/world/proj"],"destination":"session"},{"type":"setMode","mode":"acceptEdits","destination":"session"}]}
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve Bash: touch a.txt && echo ran-a)
+record waiting · permission prompt
+verdict OK second-entry: it asks
+word 7501 state=working:app=claude-code
+call PostToolUse {"tool_name":"Bash"}
+record busy
+call MessageDisplay {"delta":"fine"}
+call Stop {"last_assistant_message":"fine"}
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+record idle
+file user text
+file assistant tool_use
+file user tool_result
+file assistant text
+file system stop_hook_summary
+file system turn_duration
+screen second-entry cursor=1,17
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go same
+|tool: Bash (touch a.txt && echo ran-a)
+|ran-a
+|Allowed by PermissionRequest hook
+|claude: fine
+|Cogitated for 0s · done 2:34 PM
+|you: go same
+|tool: Bash (touch a.txt && echo ran-a)
+|ran-a
+|Allowed by PermissionRequest hook
+|claude: fine
+|Baked for 0s · done 2:34 PM
+|accept edits on (shift+tab to cycle)
+|$
+call UserPromptSubmit {"permission_mode":"acceptEdits","prompt":"go same"}
+word 7501 state=working:app=claude-code
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+record busy
+call PreToolUse {"tool_name":"Bash","tool_input":{"command":"touch a.txt && echo ran-a","description":"Make it"}}
+call PostToolUse {"tool_name":"Bash"}
+call MessageDisplay {"delta":"fine"}
+call Stop {"last_assistant_message":"fine"}
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+record idle
+verdict RED own-rule: it asks
+file user text
+file assistant tool_use
+file user tool_result
+file assistant text
+file system stop_hook_summary
+file system turn_duration
+screen own-rule cursor=1,22
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go same
+|tool: Bash (touch a.txt && echo ran-a)
+|ran-a
+|Allowed by PermissionRequest hook
+|claude: fine
+|Cogitated for 0s · done 2:34 PM
+|you: go same
+|tool: Bash (touch a.txt && echo ran-a)
+|ran-a
+|Allowed by PermissionRequest hook
+|claude: fine
+|Baked for 0s · done 2:34 PM
+|you: go same
+|tool: Bash (touch a.txt && echo ran-a)
+|ran-a
+|claude: fine
+|Worked for 0s · done 2:34 PM
+|accept edits on (shift+tab to cycle)
+|$
+call UserPromptSubmit {"permission_mode":"acceptEdits","prompt":"go same"}
+word 7501 state=working:app=claude-code
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+record busy
+call PreToolUse {"tool_name":"Bash","tool_input":{"command":"touch a.txt && echo ran-a","description":"Make it"}}
+call PostToolUse {"tool_name":"Bash"}
+call MessageDisplay {"delta":"fine"}
+call Stop {"last_assistant_message":"fine"}
+verdict RED after-the-rule: it asks
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+record idle
+file user text
+file assistant tool_use
+file user tool_result
+file assistant text
+file system stop_hook_summary
+file system turn_duration
+screen after-the-rule cursor=1,27
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go same
+|tool: Bash (touch a.txt && echo ran-a)
+|ran-a
+|Allowed by PermissionRequest hook
+|claude: fine
+|Cogitated for 0s · done 2:34 PM
+|you: go same
+|tool: Bash (touch a.txt && echo ran-a)
+|ran-a
+|Allowed by PermissionRequest hook
+|claude: fine
+|Baked for 0s · done 2:34 PM
+|you: go same
+|tool: Bash (touch a.txt && echo ran-a)
+|ran-a
+|claude: fine
+|Worked for 0s · done 2:34 PM
+|you: go same
+|tool: Bash (touch a.txt && echo ran-a)
+|ran-a
+|claude: fine
+|Cogitated for 0s · done 2:34 PM
+|accept edits on (shift+tab to cycle)
+|$
+call UserPromptSubmit {"permission_mode":"acceptEdits","prompt":"go file"}
+word 7501 state=working:app=claude-code
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+record busy
+call PreToolUse {"tool_name":"Write","tool_input":{"file_path":"/made/world/proj/f9.txt","content":"f\n"}}
+call PostToolUse {"tool_name":"Write"}
+call MessageDisplay {"delta":"fine"}
+call Stop {"last_assistant_message":"fine"}
+verdict RED file: it asks
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+record idle
+file user text
+file assistant tool_use
+file user tool_result
+file assistant text
+file system stop_hook_summary
+file system turn_duration
+screen file cursor=1,34
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go same
+|tool: Bash (touch a.txt && echo ran-a)
+|ran-a
+|Allowed by PermissionRequest hook
+|claude: fine
+|Cogitated for 0s · done 2:34 PM
+|you: go same
+|tool: Bash (touch a.txt && echo ran-a)
+|ran-a
+|Allowed by PermissionRequest hook
+|claude: fine
+|Baked for 0s · done 2:34 PM
+|you: go same
+|tool: Bash (touch a.txt && echo ran-a)
+|ran-a
+|claude: fine
+|Worked for 0s · done 2:34 PM
+|you: go same
+|tool: Bash (touch a.txt && echo ran-a)
+|ran-a
+|claude: fine
+|Cogitated for 0s · done 2:34 PM
+|you: go file
+|tool: Write (f9.txt)
+|Wrote 1 line to f9.txt
+|f
+|
+|claude: fine
+|Worked for 0s · done 2:34 PM
+|accept edits on (shift+tab to cycle)
+|$
+call UserPromptSubmit {"permission_mode":"acceptEdits","prompt":"go file"}
+word 7501 state=working:app=claude-code
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+record busy
+call PreToolUse {"tool_name":"Write","tool_input":{"file_path":"/made/world/proj/f11.txt","content":"f\n"}}
+call PostToolUse {"tool_name":"Write"}
+call MessageDisplay {"delta":"fine"}
+call Stop {"last_assistant_message":"fine"}
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+record idle
+verdict RED file-again: it asks
+file user text
+file assistant tool_use
+file user tool_result
+file assistant text
+file system stop_hook_summary
+file system turn_duration
+screen file-again cursor=1,41
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go same
+|tool: Bash (touch a.txt && echo ran-a)
+|ran-a
+|Allowed by PermissionRequest hook
+|claude: fine
+|Cogitated for 0s · done 2:34 PM
+|you: go same
+|tool: Bash (touch a.txt && echo ran-a)
+|ran-a
+|Allowed by PermissionRequest hook
+|claude: fine
+|Baked for 0s · done 2:34 PM
+|you: go same
+|tool: Bash (touch a.txt && echo ran-a)
+|ran-a
+|claude: fine
+|Worked for 0s · done 2:34 PM
+|you: go same
+|tool: Bash (touch a.txt && echo ran-a)
+|ran-a
+|claude: fine
+|Cogitated for 0s · done 2:34 PM
+|you: go file
+|tool: Write (f9.txt)
+|Wrote 1 line to f9.txt
+|f
+|
+|claude: fine
+|Worked for 0s · done 2:34 PM
+|you: go file
+|tool: Write (f11.txt)
+|Wrote 1 line to f11.txt
+|f
+|
+|claude: fine
+|Crunched for 0s · done 2:34 PM
+|accept edits on (shift+tab to cycle)
+|$
+verdict RED something is written into the settings of the folder

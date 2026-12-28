@@ -1,0 +1,185 @@
+# alt-keys · Claude Code 2.1.358, its plain form · 240 x 400 · recorded 2026-12-27; made-up names and folders
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+screen alt-b cursor=8,6
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|manual mode on
+|effort: medium · /effort
+|$  one Xtwo
+verdict OK alt-b: the first row of the box holds «one Xtwo»
+verdict OK alt-b: nothing was sent
+screen alt-d cursor=7,6
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|manual mode on
+|effort: medium · /effort
+|$  one 
+|two
+verdict OK alt-d: the first row of the box holds «one»
+verdict OK alt-d: nothing was sent
+screen alt-backspace cursor=7,6
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|manual mode on
+|effort: medium · /effort
+|$  one 
+|two
+verdict OK alt-backspace: the first row of the box holds «one»
+verdict OK alt-backspace: nothing was sent
+screen alt-enter cursor=3,7
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|manual mode on
+|effort: medium · /effort
+|$  one
+|two
+verdict OK alt-enter: the first row of the box holds «one»
+verdict OK alt-enter: nothing was sent
+verdict OK alt-enter: a second row holds «two»
+screen line-feed cursor=3,7
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|manual mode on
+|effort: medium · /effort
+|$  one
+|two
+verdict OK line-feed: a second row holds «two»
+screen esc-5 cursor=6,5
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|manual mode on
+|$  abc
+verdict RED an Esc and a letter 5 ms behind it are two keys
+screen esc-30 cursor=6,5
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|manual mode on
+|$  abc
+verdict RED an Esc and a letter 30 ms behind it are two keys
+screen esc-80 cursor=7,6
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|manual mode on
+|esc again to clear
+|$  abcd
+verdict OK an Esc and a letter 80 ms behind it are two keys
+screen esc-200 cursor=7,6
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|manual mode on
+|esc again to clear
+|$  abcd
+verdict OK an Esc and a letter 200 ms behind it are two keys
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {"permission_mode":"default","prompt":"go Y"}
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+record busy
+call PreToolUse {"tool_name":"Bash","tool_input":{"command":"touch tY.txt && echo ran-Y","description":"Make it"}}
+call PermissionRequest {"tool_name":"Bash","tool_input":{"command":"touch tY.txt && echo ran-Y","description":"Make it"},"permission_suggestions":[{"type":"addDirectories","directories":["/made/world/proj"],"destination":"session"},{"type":"setMode","mode":"acceptEdits","destination":"session"}]}
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve Bash: touch tY.txt && echo ran-Y)
+record waiting · permission prompt
+file user text
+file assistant tool_use
+screen dialog cursor=69,15
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go Y
+|tool: Bash (touch tY.txt && echo ran-Y)
+|Waiting…
+|Permission Required: Bash command
+|> Make it
+|> touch tY.txt && echo ran-Y
+|Do you want to proceed?
+|1. Yes
+|2. Yes, and always allow access to /made/world/proj from this project
+|3. Yes, and switch to auto mode — · auto mode handles these prompts for you
+|4. No
+|Select with numbers [1-4]. Then Enter to submit or Escape to cancel:
+|tab to amend · esc to cancel
+screen dialog-line-feed cursor=69,15
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go Y
+|tool: Bash (touch tY.txt && echo ran-Y)
+|Waiting…
+|Permission Required: Bash command
+|> Make it
+|> touch tY.txt && echo ran-Y
+|Do you want to proceed?
+|1. Yes
+|2. Yes, and always allow access to /made/world/proj from this project
+|3. Yes, and switch to auto mode — · auto mode handles these prompts for you
+|4. No
+|Select with numbers [1-4]. Then Enter to submit or Escape to cancel:
+|tab to amend · esc to cancel
+verdict OK a line feed over an open list leaves it open
+screen dialog-number-line-feed cursor=70,15
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go Y
+|tool: Bash (touch tY.txt && echo ran-Y)
+|Waiting…
+|Permission Required: Bash command
+|> Make it
+|> touch tY.txt && echo ran-Y
+|Do you want to proceed?
+|1. Yes
+|2. Yes, and always allow access to /made/world/proj from this project
+|3. Yes, and switch to auto mode — · auto mode handles these prompts for you
+|4. No
+|Select with numbers [1-4]. Then Enter to submit or Escape to cancel: 1
+|tab to amend · esc to cancel
+verdict OK a number and a line feed leave the list open
+word 7501 state=working:app=claude-code
+call PostToolUse {"tool_name":"Bash"}
+record busy
+call MessageDisplay {"delta":"fine"}
+call Stop {"last_assistant_message":"fine"}
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+record idle
+file user tool_result
+file assistant text
+file system stop_hook_summary
+file system turn_duration
+screen dialog-end cursor=1,10
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go Y
+|tool: Bash (touch tY.txt && echo ran-Y)
+|ran-Y
+|claude: fine
+|Churned for 0s · done 2:30 PM
+|manual mode on
+|$
+verdict OK the command ran

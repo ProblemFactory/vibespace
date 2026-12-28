@@ -1,0 +1,97 @@
+# status-line · Claude Code 2.1.358, its plain form · 240 x 400 · recorded 2026-12-27; made-up names and folders
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+screen start cursor=1,8
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|$ a made status line
+|its second row
+|manual mode on
+|effort: medium · /effort
+|$
+screen typed cursor=16,8
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|$ a made status line
+|its second row
+|manual mode on
+|effort: medium · /effort
+|$  words of mine
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {"permission_mode":"default","prompt":"words of mine"}
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+record busy
+file user text
+screen busy cursor=1,10
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: words of mine
+|Working…
+|$ a made status line
+|its second row
+|manual mode on  ·  esc to interrupt
+|effort: medium · /effort
+|$
+call PreToolUse {"tool_name":"Bash","tool_input":{"command":"touch o.txt && echo ran-o","description":"Make it"}}
+call MessageDisplay {"delta":"Words. More."}
+call PermissionRequest {"tool_name":"Bash","tool_input":{"command":"touch o.txt && echo ran-o","description":"Make it"},"permission_suggestions":[{"type":"addDirectories","directories":["/made/world/proj"],"destination":"session"},{"type":"setMode","mode":"acceptEdits","destination":"session"}]}
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve Bash: touch o.txt && echo ran-o)
+record waiting · permission prompt
+file assistant text
+file assistant tool_use
+screen asks cursor=69,16
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: words of mine
+|claude: Words. More.
+|tool: Bash (touch o.txt && echo ran-o)
+|Waiting…
+|Permission Required: Bash command
+|> Make it
+|> touch o.txt && echo ran-o
+|Do you want to proceed?
+|1. Yes
+|2. Yes, and always allow access to /made/world/proj from this project
+|3. Yes, and switch to auto mode — · auto mode handles these prompts for you
+|4. No
+|Select with numbers [1-4]. Then Enter to submit or Escape to cancel:
+|tab to amend · esc to cancel
+word 7501 state=working:app=claude-code
+call PostToolUse {"tool_name":"Bash"}
+record busy
+call MessageDisplay {"delta":"fine"}
+call Stop {"last_assistant_message":"fine"}
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+record idle
+file user tool_result
+file assistant text
+file system stop_hook_summary
+file system turn_duration
+screen end cursor=1,14
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: words of mine
+|claude: Words. More.
+|tool: Bash (touch o.txt && echo ran-o)
+|ran-o
+|Allowed by PermissionRequest hook
+|claude: fine
+|Worked for 8s · done 2:30 PM
+|$ a made status line
+|its second row
+|manual mode on
+|$

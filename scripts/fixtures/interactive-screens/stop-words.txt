@@ -1,0 +1,69 @@
+# stop-words · Claude Code 2.1.358, its plain form · 240 x 400 · recorded 2026-12-27; made-up names and folders
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {"permission_mode":"default","prompt":"go"}
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+record busy
+file user text
+screen speaking cursor=1,8
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go
+|Working…
+|manual mode on  ·  esc to interrupt
+|effort: medium · /effort
+|$
+word 133 C
+word 133 D
+word 7501 state=idle:app=claude-code
+call Interrupt {"source":"user","reason":"stop","via":"terminal"}
+record idle
+file assistant text
+file user text
+screen stopped cursor=1,8
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go
+|Interrupted · What should Claude do instead?
+|manual mode on
+|effort: medium · /effort
+|$
+verdict OK the call Interrupt came
+verdict RED the words went back into the box
+call UserPromptSubmit {"permission_mode":"default","prompt":"and now"}
+word 7501 state=working:app=claude-code
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+record busy
+call MessageDisplay {"delta":"fine"}
+call Stop {"last_assistant_message":"fine"}
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+record idle
+file user text
+file assistant text
+file system stop_hook_summary
+file system turn_duration
+screen next cursor=1,11
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go
+|Interrupted · What should Claude do instead?
+|you: and now
+|claude: fine
+|Brewed for 0s · done 2:31 PM
+|manual mode on
+|effort: medium · /effort
+|$
+verdict OK the model reads the half reply
+verdict OK and that a person stopped it

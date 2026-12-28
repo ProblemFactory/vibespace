@@ -1,0 +1,86 @@
+# fork · Claude Code 2.1.358, its plain form · 240 x 400 · recorded 2026-12-27; made-up names and folders
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"fork"}
+record idle
+file user text
+file assistant text
+file assistant tool_use
+file user tool_result
+file assistant text
+file system stop_hook_summary
+file system turn_duration
+file user text
+file assistant text
+file system stop_hook_summary
+file system turn_duration
+screen opened cursor=1,16
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: the first old words
+|claude: I make it.
+|tool: Bash (touch o.txt && echo ran-o)
+|ran-o
+|Allowed by PermissionRequest hook
+|claude: an old answer 2
+|Baked for 0s · done 2:31 PM
+|you: the second old words
+|claude: an old answer 3
+|Worked for 0s · done 2:31 PM
+|manual mode on
+|effort: medium · /effort
+|$
+verdict OK our first call comes
+verdict RED it says resume
+verdict OK the conversation has the id we named
+verdict OK its record names the same one
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {"permission_mode":"default","prompt":"new words"}
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+record busy
+call MessageDisplay {"delta":"a new answer"}
+call Stop {"last_assistant_message":"a new answer"}
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+record idle
+file user text
+file assistant text
+file assistant tool_use
+file user tool_result
+file assistant text
+file system stop_hook_summary
+file system turn_duration
+file user text
+file assistant text
+file system stop_hook_summary
+file system turn_duration
+file user text
+file assistant text
+file system stop_hook_summary
+file system turn_duration
+screen next cursor=1,19
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: the first old words
+|claude: I make it.
+|tool: Bash (touch o.txt && echo ran-o)
+|ran-o
+|Allowed by PermissionRequest hook
+|claude: an old answer 2
+|Baked for 0s · done 2:31 PM
+|you: the second old words
+|claude: an old answer 3
+|Worked for 0s · done 2:31 PM
+|you: new words
+|claude: a new answer
+|Crunched for 0s · done 2:31 PM
+|manual mode on
+|effort: medium · /effort
+|$
+verdict OK the model reads the old words
+verdict OK the calls name the same conversation

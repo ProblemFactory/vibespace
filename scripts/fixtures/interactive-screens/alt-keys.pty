@@ -1,0 +1,73 @@
+[Screen Reader Mode: on via env]
+7[r8[?25h[?2004h[?2031h[?1004h]0;Claude CodeClaude Code v2.1.358
+Sonnet 5.6 · API Usage Billing
+/made/world/proj
+manual mode on
+effort: medium · /effort
+$[2G]0;✳ Claude Code[>0q[?u]7501;?[c]7501;state=idle:app=claude-code]0;Claude Code[2G  one two[11G[8G[2K[G$  one Xtwo[9G[2K[1A[2K[1A[2K[Gctrl+c again to exit
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[Gmanual mode on
+effort: medium · /effort
+$[2G[2G  one two[11G[8G[2K[G$  one 
+two[8G[1A[1B[2K[G[1A[8G[2K[1A[2K[1A[2K[Gctrl+c again to exit
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[Gmanual mode on
+effort: medium · /effort
+$[2G[2G  one two[11G[2K[G$  one 
+two[8G[1A[1B[2K[G[1A[8G[2K[1A[2K[1A[2K[Gctrl+c again to exit
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[Gmanual mode on
+effort: medium · /effort
+$[2G[2G  one[7G
+[1G[1Gtwo[4G[2K[1A[2K[1A[2K[1A[2K[Gctrl+c again to exit
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[Gmanual mode on
+effort: medium · /effort
+$[2G[2G  o[5G[5Gn[6G[6Ge[7G
+t[2G[2Gw[3G[3Go[4G[2K[1A[2K[1A[2K[1A[2K[Gctrl+c again to exit
+effort: medium · /effort
+$[2G[2K[1A[2K[G$[2G[2K[1A[2K[Gmanual mode on
+$[2G[2G  a[5G[5Gb[6G[6Gc[7G[2K[1A[2K[Gctrl+c again to exit
+$[2G[2K[1A[2K[Gmanual mode on
+$[2G[2G  a[5G[5Gb[6G[6Gc[7G[2K[1A[2K[Gctrl+c again to exit
+$[2G[2K[1A[2K[Gmanual mode on
+$[2G[2G  a[5G[5Gbc[7G[2K[Gesc again to clear
+$  abc[7G[7Gd[8G[2K[1A[2K[1A[2K[Gctrl+c again to exit
+esc again to clear
+$[2G[2K[1A[2K[G$[2G[2K[1A[2K[Gmanual mode on
+$[2G[2G  a[5G[5Gb[6G[6Gc[7G[2K[Gesc again to clear
+$  abc[7G[7Gd[8G[2K[1A[2K[1A[2K[Gctrl+c again to exit
+esc again to clear
+$[2G[2K[1A[2K[G$[2G[2K[1A[2K[Gmanual mode on
+$[2G[2G  g[5G[5Go[6G[6G [7G[7GY[8G]7501;state=working:app=claude-code[2K[1A[2K[Gyou: go Y
+Working…   ( running UserPromptSubmit hook )
+manual mode on  ·  esc to interrupt
+$[2G]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[GWorking…
+manual mode on  ·  esc to interrupt
+$[2G[2K[1A[2K[1A[2K[Gtool: Bash (touch tY.txt && echo ran-Y)
+Waiting…
+Working…   ( running PreToolUse hook )
+manual mode on  ·  esc to interrupt
+$[2G]7501;state=blocked:app=claude-code:kind=permission:msg=YXBwcm92ZSBCYXNoOiB0b3VjaCB0WS50eHQgJiYgZWNobyByYW4tWQ==[2K[1A[2K[1A[2K[GWaiting for permission…
+manual mode on  ·  esc to interrupt
+$[2G[2K[1A[2K[1A[2K[GPermission Required: Bash command
+> Make it
+> touch tY.txt && echo ran-Y
+Do you want to proceed?
+1. Yes
+2. Yes, and always allow access to /made/world/proj from this project
+3. Yes, and switch to auto mode — · auto mode handles these prompts for you
+4. No
+Select with numbers [1-4]. Then Enter to submit or Escape to cancel:
+tab to amend · esc to cancel[70G[1A[69G 1[71G]7501;state=working:app=claude-code[1B[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[GRunning…
+Working…
+manual mode on  ·  esc to interrupt
+$[2G[2A[9G   ( running PostToolUse hook )[2G[2B[2K[1A[2K[1A[2K[1A[2K[Gran-Y
+Working…
+manual mode on  ·  esc to interrupt
+$[2G]133;C]133;D[2K[1A[2K[1A[2K[Gclaude: fine
+Working…   ( running Stop hook )
+manual mode on  ·  esc to interrupt
+$[2G]7501;state=done:app=claude-code[2K[1A[2K[1A[2K[GChurned for 0s · done 2:30 PM
+manual mode on
+$[2G

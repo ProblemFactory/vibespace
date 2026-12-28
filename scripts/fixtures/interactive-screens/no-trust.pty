@@ -1,0 +1,11 @@
+[Screen Reader Mode: on via env]
+7[r8[?25h[?2004h[?2031h[?1004hPermission Required: Trust this folder?
+> /made/world/proj
+Files here can run code without asking.
+Learn more: https://code.claude.com/docs/en/permissions
+y. Yes, I trust this folder
+n. No, exit
+Enter y/n:
+enter to confirm · esc to cancel[12G[1A[>0q[?u]7501;?[c]7501;state=blocked:app=claude-code:kind=permission:msg=dHJ1c3QgdGhpcyBmb2xkZXI=[11G n[13G[?1004l[>4m[?2031l[?2004l(B[0m[?1016l[?1006l[?1003l[?1002l[?1000l[?7h[?25h7[r8]7501;state=clear
+Claude Code didn't start because this folder isn't trusted.
+Run claude again and choose Yes, or run it in another folder.

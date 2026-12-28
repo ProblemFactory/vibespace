@@ -1,0 +1,59 @@
+[Screen Reader Mode: on via env]
+7[r8[?25h[?2004h[?2031h[?1004h]0;Claude CodeClaude Code v2.1.358
+Sonnet 5.6 · API Usage Billing
+/made/world/proj
+manual mode on
+effort: medium · /effort
+$[2G]0;✳ Claude Code[>0q[?u]7501;?[c]7501;state=idle:app=claude-code]0;Claude Code[2G  g[5G[5Go[6G]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[Gyou: go
+Working…   ( running UserPromptSubmit hook )
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[1A[2K[GWorking…
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[1A[2K[Gtool: Bash (sleep 4 && echo ran-behind)
+Waiting…
+Working…   ( running PreToolUse hook )
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[1A[2K[1A[2K[GRunning…
+Working…
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G]7501;state=working:app=claude-code:id=bvx0limpq:title=SW4gdGhlIGJhY2tncm91bmQ=[2K[1A[2K[1A[2K[1A[2K[GWorking…   ( running PostToolUse hook )
+manual mode on  ·  1 shell  ·  esc to interrupt · ↓ to manage
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[1A[2K[1A[2K[GRunning in the background (↓ to manage)
+Working…
+manual mode on  ·  1 shell  ·  esc to interrupt · ↓ to manage
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[1A[2K[Gclaude: answer 2
+Working…   ( running Stop hook )
+manual mode on  ·  1 shell  ·  esc to interrupt · ↓ to manage
+effort: medium · /effort
+$[2G]133;C]133;D]7501;state=working:app=claude-code:msg=MSBzaGVsbCBzdGlsbCBydW5uaW5n[2K[1A[2K[1A[2K[1A[2K[GChurned for 0s · done 5:18 PM · 1 shell still running
+manual mode on  ·  1 shell  ·  ↓ to manage
+effort: medium · /effort
+$[2G]7501;state=working:app=claude-code]7501;state=clear:id=bvx0limpq[2K[1A[2K[1A[2K[1A[2K[GChurned for 0s · done 5:18 PM
+Working…
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G]133;A;redraw=0[3A[9G   ( running UserPromptSubmit hook )[2G[3B]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[1A[2K[GBackground command "In the background" completed (exit code 0)
+Working…
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G]133;C]133;D]7501;state=done:app=claude-code[2K[1A[2K[1A[2K[1A[2K[Gclaude: answer 3
+Baked for 0s · done 5:18 PM
+manual mode on
+effort: medium · /effort
+$[2G[2K[1A[2K[G$[2G(B[?2004h[2G  a[5G[5Gn[6G[6Gd[7G[7G [8G[8Gn[9G[9Go[10G[10Gw[11G]7501;state=working:app=claude-code[2K[1A[2K[Gyou: and now
+Working…   ( running UserPromptSubmit hook )
+manual mode on  ·  esc to interrupt
+$[2G]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[GWorking…
+manual mode on  ·  esc to interrupt
+$[2G]133;C]133;D[2K[1A[2K[1A[2K[Gclaude: answer 4
+Working…   ( running Stop hook )
+manual mode on  ·  esc to interrupt
+$[2G]7501;state=done:app=claude-code[2K[1A[2K[1A[2K[GChurned for 0s · done 5:19 PM
+manual mode on
+$[2G

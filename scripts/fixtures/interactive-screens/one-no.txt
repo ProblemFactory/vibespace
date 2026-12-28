@@ -1,0 +1,105 @@
+# one-no · Claude Code 2.1.358, its plain form · 240 x 400 · recorded 2026-12-27; made-up names and folders
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {"permission_mode":"default","prompt":"go"}
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+record busy
+call PreToolUse {"tool_name":"Bash","tool_input":{"command":"touch one.txt && echo one","description":"one"}}
+call PermissionRequest {"tool_name":"Bash","tool_input":{"command":"touch one.txt && echo one","description":"one"},"permission_suggestions":[{"type":"addDirectories","directories":["/made/world/proj"],"destination":"session"},{"type":"setMode","mode":"acceptEdits","destination":"session"}]}
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve Bash: touch one.txt && echo one)
+record waiting · permission prompt
+verdict OK the number of «1. Yes» stands behind the question
+word 7501 state=working:app=claude-code
+call PostToolUse {"tool_name":"Bash"}
+call PreToolUse {"tool_name":"Bash","tool_input":{"command":"touch two.txt && echo two","description":"two"}}
+call PermissionRequest {"tool_name":"Bash","tool_input":{"command":"touch two.txt && echo two","description":"two"},"permission_suggestions":[{"type":"addDirectories","directories":["/made/world/proj"],"destination":"session"},{"type":"setMode","mode":"acceptEdits","destination":"session"}]}
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve Bash: touch two.txt && echo two)
+file user text
+file assistant tool_use
+file assistant tool_use
+file assistant tool_use
+file user tool_result
+screen second cursor=69,19
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go
+|tool: Bash (touch one.txt && echo one)
+|one
+|tool: Bash (touch two.txt && echo two)
+|Waiting…
+|tool: Bash (touch three.txt && echo three)
+|Waiting…
+|Permission Required: Bash command
+|> two
+|> touch two.txt && echo two
+|Do you want to proceed?
+|1. Yes
+|2. Yes, and always allow access to /made/world/proj from this project
+|3. Yes, and switch to auto mode — · auto mode handles these prompts for you
+|4. No
+|Select with numbers [1-4]. Then Enter to submit or Escape to cancel:
+|tab to amend · esc to cancel
+verdict OK the number of «4. No» stands behind the question
+end PermissionRequest by the program
+word 133 C
+word 133 D
+word 7501 state=idle:app=claude-code
+call Interrupt {"source":"user","reason":"permission_denied","via":"terminal"}
+record idle
+verdict RED the third still asks
+file user tool_result
+file user tool_result
+file user text
+screen refused cursor=1,12
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go
+|tool: Bash (touch one.txt && echo one)
+|one
+|tool error: Bash (touch two.txt && echo two)
+|Interrupted · What should Claude do instead?
+|tool error: Bash (touch three.txt && echo three)
+|Interrupted · What should Claude do instead?
+|manual mode on
+|$
+verdict OK the box is free
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {"permission_mode":"default","prompt":"and now"}
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+record busy
+call MessageDisplay {"delta":"fine"}
+call Stop {"last_assistant_message":"fine"}
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+record idle
+file user text
+file assistant text
+file system stop_hook_summary
+file system turn_duration
+screen end cursor=1,15
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go
+|tool: Bash (touch one.txt && echo one)
+|one
+|tool error: Bash (touch two.txt && echo two)
+|Interrupted · What should Claude do instead?
+|tool error: Bash (touch three.txt && echo three)
+|Interrupted · What should Claude do instead?
+|you: and now
+|claude: fine
+|Worked for 0s · done 2:37 PM
+|manual mode on
+|$
+verdict OK the model reads the result of the first

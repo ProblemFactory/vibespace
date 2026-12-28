@@ -1,0 +1,144 @@
+# plan-mode · Claude Code 2.1.358, its plain form · 240 x 400 · recorded 2026-12-27; made-up names and folders
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+screen start cursor=1,6
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|plan mode on (shift+tab to cycle)
+|effort: medium · /effort
+|$
+verdict OK the call SessionStart came
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {"permission_mode":"plan","prompt":"go make"}
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+record busy
+call PreToolUse {"tool_name":"Bash","tool_input":{"command":"touch o.txt && echo ran-o","description":"Make it"}}
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve Bash: touch o.txt && echo ran-o)
+record waiting · permission prompt
+file user text
+file assistant tool_use
+file system informational
+screen make cursor=69,17
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go make
+|tool: Bash (touch o.txt && echo ran-o)
+|Waiting…
+|warning: Auto mode can't check actions in this session. Its safety check runs on the server, and your requests go through 127.0.0.1:34681, which doesn't pass it through. Actions that need the check now ask for your approval. To work without
+| these prompts, use another permission mode (shift+tab to switch). To use auto mode, use a Claude model and ask whoever runs 127.0.0.1:34681 to pass Claude Code's server-side safety check through:
+|https://code.claude.com/docs/en/llm-gateway-protocol#feature-pass-through
+|Permission Required: Bash command
+|> Make it
+|> touch o.txt && echo ran-o
+|> Auto mode can't check actions in this session, so this one needs your approval
+|Do you want to proceed?
+|1. No
+|2. Yes
+|Select with numbers [1-2]. Then Enter to submit or Escape to cancel:
+|tab to amend · esc to cancel
+verdict RED make: a call asks for a permission
+verdict OK make: a dialog stands
+verdict OK the number of «2. Yes» stands behind the question
+word 7501 state=working:app=claude-code
+call PostToolUse {"tool_name":"Bash"}
+record busy
+call MessageDisplay {"delta":"done with it"}
+call Stop {"last_assistant_message":"done with it"}
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+record idle
+file user tool_result
+file assistant text
+file system stop_hook_summary
+file system turn_duration
+screen make-end cursor=1,13
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go make
+|tool: Bash (touch o.txt && echo ran-o)
+|ran-o
+|warning: Auto mode can't check actions in this session. Its safety check runs on the server, and your requests go through 127.0.0.1:34681, which doesn't pass it through. Actions that need the check now ask for your approval. To work without
+| these prompts, use another permission mode (shift+tab to switch). To use auto mode, use a Claude model and ask whoever runs 127.0.0.1:34681 to pass Claude Code's server-side safety check through:
+|https://code.claude.com/docs/en/llm-gateway-protocol#feature-pass-through
+|claude: done with it
+|Cogitated for 0s · done 2:30 PM
+|plan mode on (shift+tab to cycle)
+|$
+call UserPromptSubmit {"permission_mode":"plan","prompt":"go question"}
+word 7501 state=working:app=claude-code
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+record busy
+call PreToolUse {"tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":"Which colour?","header":"Colour","options":[{"label":"Red","description":"fire"},{"label":"Blue","description":"sea"}],"multiSelect":false}]}}
+call PermissionRequest {"tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":"Which colour?","header":"Colour","options":[{"label":"Red","description":"fire"},{"label":"Blue","description":"sea"}],"multiSelect":false}]}}
+word 7501 state=blocked:app=claude-code:kind=question:msg=(answer: Which colour? (Red · Blue))
+record waiting · input needed
+file user text
+file assistant tool_use
+screen question cursor=69,19
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go make
+|tool: Bash (touch o.txt && echo ran-o)
+|ran-o
+|warning: Auto mode can't check actions in this session. Its safety check runs on the server, and your requests go through 127.0.0.1:34681, which doesn't pass it through. Actions that need the check now ask for your approval. To work without
+| these prompts, use another permission mode (shift+tab to switch). To use auto mode, use a Claude model and ask whoever runs 127.0.0.1:34681 to pass Claude Code's server-side safety check through:
+|https://code.claude.com/docs/en/llm-gateway-protocol#feature-pass-through
+|claude: done with it
+|Cogitated for 0s · done 2:30 PM
+|you: go question
+|Planning: /made/world/cfg/plans/quiet-walking-teapot.md
+|Question: Colour
+|> Which colour?
+|1. Red — fire
+|2. Blue — sea
+|3. Other
+|Select with numbers [1-3]. Then Enter to submit or Escape to cancel:
+verdict OK question: a call asks for a permission
+verdict OK question: a dialog stands
+verdict OK the number of «2. Blue — sea» stands behind the question
+word 7501 state=working:app=claude-code
+call PostToolUse {"tool_name":"AskUserQuestion"}
+record busy
+call MessageDisplay {"delta":"done with it"}
+call Stop {"last_assistant_message":"done with it"}
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+record idle
+file user tool_result
+file assistant text
+file system stop_hook_summary
+file system turn_duration
+screen question-end cursor=1,18
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go make
+|tool: Bash (touch o.txt && echo ran-o)
+|ran-o
+|warning: Auto mode can't check actions in this session. Its safety check runs on the server, and your requests go through 127.0.0.1:34681, which doesn't pass it through. Actions that need the check now ask for your approval. To work without
+| these prompts, use another permission mode (shift+tab to switch). To use auto mode, use a Claude model and ask whoever runs 127.0.0.1:34681 to pass Claude Code's server-side safety check through:
+|https://code.claude.com/docs/en/llm-gateway-protocol#feature-pass-through
+|claude: done with it
+|Cogitated for 0s · done 2:30 PM
+|you: go question
+|Answered Claude's questions:
+|· Which colour? → Blue
+|claude: done with it
+|Churned for 0s · done 2:31 PM
+|plan mode on (shift+tab to cycle)
+|$
+verdict OK the calls that came: SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, MessageDisplay, Stop, PermissionRequest

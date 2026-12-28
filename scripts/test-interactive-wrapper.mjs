@@ -2,7 +2,7 @@
 // THE WRAPPER OF AN INTERACTIVE CONVERSATION, AND THE HUB'S HALF OF IT (data/bin/interactive-wrapper.js, src/server/interactive-session.js; row
 // B-1c52: the third mode, Chat (interactive)). The stand-in for Claude Code runs behind the real wrapper, and what is judged is what a hub
 // hears. No program of a vendor is started.
-//   ① every recorded scene plays through the wrapper as recorded: its screens put together from a snapshot and changes, its calls, its words
+//   ① every recorded scene of the first lot (the second: test-interactive-more-wrapped) plays through the wrapper as recorded: its screens put together from a snapshot and changes, its calls, its words
 //   ② nobody listens for a while, then a new hub comes: the same screen, no call and no end of a plan lost, from the journal or, where that
 //     cannot be read, from the wrapper itself
 //   ③ a plan: typed and sent while the answer still comes; stopped where one letter differs, nothing pressed to clean up; halted
@@ -19,16 +19,16 @@ import { checker } from './lib/check.mjs';
 import { openBench } from './lib/interactive-bench.mjs';
 import { cleaner, readTimeline } from './lib/interactive-timeline.mjs';
 import { wrapped } from './lib/interactive-wrapped.mjs';
-import { FIXTURES, RECORDED, playScene } from './interactive-scenes.mjs';
+import { FIXTURES, MORE, RECORDED, playScene } from './interactive-scenes.mjs';
 import { SIGNS } from './interactive-scenes/widths.mjs';
 const require = createRequire(import.meta.url), W = require('../src/interactive-words.js');
 const { ok, report } = checker({ whole: true }), ROOT = scratchDir('interactive-wrapper'); endScratchAtExit(ROOT);
 const PACE = 0.1, T0 = Date.now(), parts = [], part = (n) => parts.push(`${n} ${Date.now() - T0}`), left = (l) => (l.length ? l.join('\n      ') : '');
 const BOX = '$\u00a0 ';   // what the program sets before the first letter of its box
 
-console.log('① every recorded scene through the wrapper');
+console.log('① every recorded scene of the first lot through the wrapper');
 const NOT = { widths: 'the recording’s terminal counted other cells than the program, ours counts as the program does: below', calls: 'the door of the wrapper refuses no call that has the token, nor breaks one off', 'ends-hup': 'a signal to the program itself', 'ends-term': 'the same' };
-const names = Object.keys(RECORDED).filter((n) => !NOT[n]), waiting = [...names];
+const names = Object.keys(RECORDED).filter((n) => !NOT[n] && !MORE.includes(n)), waiting = [...names];
 await Promise.all(Array.from({ length: 4 }, async () => {
   for (let name; (name = waiting.shift());) {
     const began = Date.now(), p = await playScene(name, { root: path.join(ROOT, name), pace: PACE, terminal: wrapped() });

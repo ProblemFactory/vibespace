@@ -1,0 +1,81 @@
+# stop-late · Claude Code 2.1.358, its plain form · 240 x 400 · recorded 2026-12-27; made-up names and folders
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {"permission_mode":"default","prompt":"go"}
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+record busy
+call MessageDisplay {"delta":"fine"}
+call Stop {"last_assistant_message":"fine"}
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+record idle
+file user text
+file assistant text
+file system stop_hook_summary
+file system turn_duration
+screen empty-box cursor=1,9
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go
+|claude: fine
+|Sautéed for 0s · done 2:32 PM
+|manual mode on
+|effort: medium · /effort
+|$
+verdict RED a call Interrupt came at rest
+screen over-words cursor=16,9
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go
+|claude: fine
+|Sautéed for 0s · done 2:32 PM
+|manual mode on
+|esc again to clear
+|$  words of mine
+verdict OK the words stand
+screen over-words-later cursor=16,9
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go
+|claude: fine
+|Sautéed for 0s · done 2:32 PM
+|manual mode on
+|effort: medium · /effort
+|$  words of mine
+record waiting · dialog open
+screen twice cursor=49,12
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go
+|claude: fine
+|Sautéed for 0s · done 2:32 PM
+|Rewind
+|Restore the code and/or conversation to the point before…
+|1. go
+|No code changes
+|2. (current)
+|Select with numbers [1-2]. Then Enter to submit:
+|esc to cancel
+record idle
+screen twice-closed cursor=1,8
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go
+|claude: fine
+|Sautéed for 0s · done 2:32 PM
+|manual mode on
+|$

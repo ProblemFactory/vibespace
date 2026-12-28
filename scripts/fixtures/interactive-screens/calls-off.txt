@@ -1,0 +1,115 @@
+# calls-off · Claude Code 2.1.358, its plain form · 240 x 400 · recorded 2026-12-27; made-up names and folders
+word 7501 state=idle:app=claude-code
+record idle
+screen start cursor=1,6
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|manual mode on
+|effort: medium · /effort
+|$
+verdict RED the call SessionStart came
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+record busy
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve Bash: touch o.txt && echo ran-o)
+record waiting · permission prompt
+file user text
+file assistant tool_use
+screen make cursor=69,15
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go make
+|tool: Bash (touch o.txt && echo ran-o)
+|Waiting…
+|Permission Required: Bash command
+|> Make it
+|> touch o.txt && echo ran-o
+|Do you want to proceed?
+|1. Yes
+|2. Yes, and always allow access to /made/world/proj from this project
+|3. Yes, and switch to auto mode — · auto mode handles these prompts for you
+|4. No
+|Select with numbers [1-4]. Then Enter to submit or Escape to cancel:
+|tab to amend · esc to cancel
+verdict RED make: a call asks for a permission
+verdict OK make: a dialog stands
+verdict OK the number of «1. Yes» stands behind the question
+word 7501 state=working:app=claude-code
+record busy
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+record idle
+file user tool_result
+file assistant text
+file system turn_duration
+screen make-end cursor=1,10
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go make
+|tool: Bash (touch o.txt && echo ran-o)
+|ran-o
+|claude: done with it
+|Crunched for 0s · done 2:29 PM
+|manual mode on
+|$
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+record busy
+word 7501 state=blocked:app=claude-code:kind=question:msg=(answer: Which colour? (Red · Blue))
+record waiting · input needed
+file user text
+file assistant tool_use
+screen question cursor=69,15
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go make
+|tool: Bash (touch o.txt && echo ran-o)
+|ran-o
+|claude: done with it
+|Crunched for 0s · done 2:29 PM
+|you: go question
+|Question: Colour
+|> Which colour?
+|1. Red — fire
+|2. Blue — sea
+|3. Other
+|Select with numbers [1-3]. Then Enter to submit or Escape to cancel:
+verdict RED question: a call asks for a permission
+verdict OK question: a dialog stands
+verdict OK the number of «2. Blue — sea» stands behind the question
+word 7501 state=working:app=claude-code
+record busy
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+record idle
+file user tool_result
+file assistant text
+file system turn_duration
+screen question-end cursor=1,15
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go make
+|tool: Bash (touch o.txt && echo ran-o)
+|ran-o
+|claude: done with it
+|Crunched for 0s · done 2:29 PM
+|you: go question
+|Answered Claude's questions:
+|· Which colour? → Blue
+|claude: done with it
+|Baked for 0s · done 2:29 PM
+|manual mode on
+|$
+verdict OK the calls that came: 

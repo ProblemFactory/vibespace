@@ -1,0 +1,377 @@
+# file-keys · Claude Code 2.1.358, its plain form · 240 x 400 · recorded 2026-12-27; made-up names and folders
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {"permission_mode":"default","prompt":"go new"}
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+record busy
+call PreToolUse {"tool_name":"Write","tool_input":{"file_path":"/made/world/proj/f.js","content":"const a = 1;\nconst b = 2;\nconst c = 3;\nconst d = 4;\n"}}
+call PermissionRequest {"tool_name":"Write","tool_input":{"file_path":"/made/world/proj/f.js","content":"const a = 1;\nconst b = 2;\nconst c = 3;\nconst d = 4;\n"},"permission_suggestions":[{"type":"setMode","mode":"acceptEdits","destination":"session"}]}
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve Write: /made/world/proj/f.js)
+record waiting · permission prompt
+file user text
+file assistant tool_use
+screen new-asks cursor=69,17
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go new
+|tool: Write (f.js)
+|Permission Required: Create file
+|f.js
+|const a = 1;
+|const b = 2;
+|const c = 3;
+|const d = 4;
+|
+|Do you want to create f.js?
+|1. Yes
+|2. Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session (shift+tab)
+|3. No
+|Select with numbers [1-3]. Then Enter to submit or Escape to cancel:
+|tab to amend · esc to cancel
+verdict OK new: it asks
+verdict OK the number of «1. Yes» stands behind the question
+word 7501 state=working:app=claude-code
+call PostToolUse {"tool_name":"Write"}
+record busy
+call MessageDisplay {"delta":"fine"}
+call Stop {"last_assistant_message":"fine"}
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+record idle
+file user tool_result
+file assistant text
+file system stop_hook_summary
+file system turn_duration
+screen new cursor=1,15
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go new
+|tool: Write (f.js)
+|Wrote 4 lines to f.js
+|const a = 1;
+|const b = 2;
+|const c = 3;
+|const d = 4;
+|
+|claude: fine
+|Crunched for 0s · done 2:36 PM
+|manual mode on
+|$
+call UserPromptSubmit {"permission_mode":"default","prompt":"go change"}
+word 7501 state=working:app=claude-code
+word 133 A;redraw=0
+record busy
+word 7501 state=working:app=claude-code
+call PreToolUse {"tool_name":"Edit","tool_input":{"file_path":"/made/world/proj/f.js","old_string":"const b = 2;\nconst c = 3;","new_string":"const b = 20;\nconst b2 = 21;\nconst c = 30;","replace_all":false}}
+call PermissionRequest {"tool_name":"Edit","tool_input":{"file_path":"/made/world/proj/f.js","old_string":"const b = 2;\nconst c = 3;","new_string":"const b = 20;\nconst b2 = 21;\nconst c = 30;","replace_all":false},"permission_suggestions":[{"type":"setMode","mode":"acceptEdits","destination":"session"}]}
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve Update: /made/world/proj/f.js)
+record waiting · permission prompt
+file user text
+file assistant tool_use
+screen change-asks cursor=69,29
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go new
+|tool: Write (f.js)
+|Wrote 4 lines to f.js
+|const a = 1;
+|const b = 2;
+|const c = 3;
+|const d = 4;
+|
+|claude: fine
+|Crunched for 0s · done 2:36 PM
+|you: go change
+|tool: Update (f.js)
+|Permission Required: Edit file
+|f.js
+| 1   const a = 1;
+| 2 - const b = 2;
+| 3 - const c = 3;
+| 2 + const b = 20;
+| 3 + const b2 = 21;
+| 4 + const c = 30;
+| 5   const d = 4;
+|Do you want to make this edit to f.js?
+|1. Yes
+|2. Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session (shift+tab)
+|3. No
+|Select with numbers [1-3]. Then Enter to submit or Escape to cancel:
+|tab to amend · esc to cancel
+verdict OK change: it asks
+verdict OK the number of «1. Yes» stands behind the question
+word 7501 state=working:app=claude-code
+call PostToolUse {"tool_name":"Edit"}
+record busy
+call MessageDisplay {"delta":"fine"}
+call Stop {"last_assistant_message":"fine"}
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+record idle
+file user tool_result
+file assistant text
+file system stop_hook_summary
+file system turn_duration
+screen change cursor=1,27
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go new
+|tool: Write (f.js)
+|Wrote 4 lines to f.js
+|const a = 1;
+|const b = 2;
+|const c = 3;
+|const d = 4;
+|
+|claude: fine
+|Crunched for 0s · done 2:36 PM
+|you: go change
+|tool: Update (f.js)
+|Added 3 lines, removed 2 lines
+| 1   const a = 1;
+| 2 - const b = 2;
+| 3 - const c = 3;
+| 2 + const b = 20;
+| 3 + const b2 = 21;
+| 4 + const c = 30;
+| 5   const d = 4;
+|claude: fine
+|Sautéed for 0s · done 2:36 PM
+|manual mode on
+|$
+call UserPromptSubmit {"permission_mode":"default","prompt":"go over"}
+word 7501 state=working:app=claude-code
+word 133 A;redraw=0
+record busy
+word 7501 state=working:app=claude-code
+call PreToolUse {"tool_name":"Write","tool_input":{"file_path":"/made/world/proj/f.js","content":"const z = 0;\n"}}
+call PermissionRequest {"tool_name":"Write","tool_input":{"file_path":"/made/world/proj/f.js","content":"const z = 0;\n"},"permission_suggestions":[{"type":"setMode","mode":"acceptEdits","destination":"session"}]}
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve Write: /made/world/proj/f.js)
+record waiting · permission prompt
+file user text
+file assistant tool_use
+screen over-asks cursor=69,40
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go new
+|tool: Write (f.js)
+|Wrote 4 lines to f.js
+|const a = 1;
+|const b = 2;
+|const c = 3;
+|const d = 4;
+|
+|claude: fine
+|Crunched for 0s · done 2:36 PM
+|you: go change
+|tool: Update (f.js)
+|Added 3 lines, removed 2 lines
+| 1   const a = 1;
+| 2 - const b = 2;
+| 3 - const c = 3;
+| 2 + const b = 20;
+| 3 + const b2 = 21;
+| 4 + const c = 30;
+| 5   const d = 4;
+|claude: fine
+|Sautéed for 0s · done 2:36 PM
+|you: go over
+|tool: Write (f.js)
+|Permission Required: Overwrite file
+|f.js
+| 1 - const a = 1;
+| 2 - const b = 20;
+| 3 - const b2 = 21;
+| 4 - const c = 30;
+| 5 - const d = 4;
+| 1 + const z = 0;
+|Do you want to overwrite f.js?
+|1. Yes
+|2. Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session (shift+tab)
+|3. No
+|Select with numbers [1-3]. Then Enter to submit or Escape to cancel:
+|tab to amend · esc to cancel
+verdict OK over: it asks
+verdict OK the number of «2. Yes, and switch to accept edits (auto-approve file edits » stands behind the question
+word 7501 state=working:app=claude-code
+call PostToolUse {"tool_name":"Write"}
+record busy
+call MessageDisplay {"delta":"fine"}
+call Stop {"last_assistant_message":"fine"}
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+record idle
+file user tool_result
+file assistant text
+file system stop_hook_summary
+file system turn_duration
+screen over cursor=1,38
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go new
+|tool: Write (f.js)
+|Wrote 4 lines to f.js
+|const a = 1;
+|const b = 2;
+|const c = 3;
+|const d = 4;
+|
+|claude: fine
+|Crunched for 0s · done 2:36 PM
+|you: go change
+|tool: Update (f.js)
+|Added 3 lines, removed 2 lines
+| 1   const a = 1;
+| 2 - const b = 2;
+| 3 - const c = 3;
+| 2 + const b = 20;
+| 3 + const b2 = 21;
+| 4 + const c = 30;
+| 5   const d = 4;
+|claude: fine
+|Sautéed for 0s · done 2:36 PM
+|you: go over
+|tool: Write (f.js)
+|Added 1 line, removed 5 lines
+| 1 - const a = 1;
+| 2 - const b = 20;
+| 3 - const b2 = 21;
+| 4 - const c = 30;
+| 5 - const d = 4;
+| 1 + const z = 0;
+|claude: fine
+|Crunched for 0s · done 2:36 PM
+|accept edits on (shift+tab to cycle)
+|$
+call UserPromptSubmit {"permission_mode":"acceptEdits","prompt":"go last"}
+word 7501 state=working:app=claude-code
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+record busy
+call PreToolUse {"tool_name":"Write","tool_input":{"file_path":"/made/world/proj/g.js","content":"const g = 1;\n"}}
+call PostToolUse {"tool_name":"Write"}
+call MessageDisplay {"delta":"fine"}
+call Stop {"last_assistant_message":"fine"}
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+record idle
+file user text
+file assistant tool_use
+file user tool_result
+file assistant text
+file system stop_hook_summary
+file system turn_duration
+screen last-asks cursor=1,45
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go new
+|tool: Write (f.js)
+|Wrote 4 lines to f.js
+|const a = 1;
+|const b = 2;
+|const c = 3;
+|const d = 4;
+|
+|claude: fine
+|Crunched for 0s · done 2:36 PM
+|you: go change
+|tool: Update (f.js)
+|Added 3 lines, removed 2 lines
+| 1   const a = 1;
+| 2 - const b = 2;
+| 3 - const c = 3;
+| 2 + const b = 20;
+| 3 + const b2 = 21;
+| 4 + const c = 30;
+| 5   const d = 4;
+|claude: fine
+|Sautéed for 0s · done 2:36 PM
+|you: go over
+|tool: Write (f.js)
+|Added 1 line, removed 5 lines
+| 1 - const a = 1;
+| 2 - const b = 20;
+| 3 - const b2 = 21;
+| 4 - const c = 30;
+| 5 - const d = 4;
+| 1 + const z = 0;
+|claude: fine
+|Crunched for 0s · done 2:36 PM
+|you: go last
+|tool: Write (g.js)
+|Wrote 1 line to g.js
+|const g = 1;
+|
+|claude: fine
+|Baked for 0s · done 2:36 PM
+|accept edits on (shift+tab to cycle)
+|$
+verdict RED last: it asks
+screen last cursor=1,45
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go new
+|tool: Write (f.js)
+|Wrote 4 lines to f.js
+|const a = 1;
+|const b = 2;
+|const c = 3;
+|const d = 4;
+|
+|claude: fine
+|Crunched for 0s · done 2:36 PM
+|you: go change
+|tool: Update (f.js)
+|Added 3 lines, removed 2 lines
+| 1   const a = 1;
+| 2 - const b = 2;
+| 3 - const c = 3;
+| 2 + const b = 20;
+| 3 + const b2 = 21;
+| 4 + const c = 30;
+| 5   const d = 4;
+|claude: fine
+|Sautéed for 0s · done 2:36 PM
+|you: go over
+|tool: Write (f.js)
+|Added 1 line, removed 5 lines
+| 1 - const a = 1;
+| 2 - const b = 20;
+| 3 - const b2 = 21;
+| 4 - const c = 30;
+| 5 - const d = 4;
+| 1 + const z = 0;
+|claude: fine
+|Crunched for 0s · done 2:36 PM
+|you: go last
+|tool: Write (g.js)
+|Wrote 1 line to g.js
+|const g = 1;
+|
+|claude: fine
+|Baked for 0s · done 2:36 PM
+|accept edits on (shift+tab to cycle)
+|$

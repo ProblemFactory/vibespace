@@ -1,0 +1,30 @@
+[Screen Reader Mode: on via env]
+7[r8[?25h[?2004h[?2031h[?1004h]0;Claude CodeClaude Code v2.1.358
+Sonnet 5.6 · API Usage Billing
+/made/world/proj
+manual mode on
+effort: medium · /effort
+$[2G]0;✳ Claude Code[>0q[?u]7501;?[c]7501;state=idle:app=claude-code]0;Claude Code[2G  [Image #1][14G[14G [15G[15Gl[16G[16Go[17G[17Go[18G[18Gk[19G[19G [20G[20Ga[21G[21Gt[22G[22G [23G[23Gi[24G[24Gt[25G]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[Gyou: [Image #1] look at it
+Working…
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G]133;A;redraw=0[3A[9G   ( running UserPromptSubmit hook )[2G[3B]7501;state=working:app=claude-code]0;A made title[2K[1A[2K[1A[2K[1A[2K[G[Image #1]
+Working…
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G]133;C]133;D]7501;state=done:app=claude-code[2K[1A[2K[1A[2K[1A[2K[Gclaude: fine
+Cogitated for 0s · done 2:38 PM
+manual mode on
+effort: medium · /effort
+$[2G[2G  a[5G[5Gn[6G[6Gd[7G[7G [8G[8Gn[9G[9Go[10G[10Gw[11G]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[Gyou: and now
+Working…   ( running UserPromptSubmit hook )
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[1A[2K[GWorking…
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G[3A[9G   ( running Stop hook )[2G[3B]133;C]133;D]7501;state=done:app=claude-code[2K[1A[2K[1A[2K[1A[2K[Gclaude: fine
+Brewed for 0s · done 2:38 PM
+manual mode on
+effort: medium · /effort
+$[2G

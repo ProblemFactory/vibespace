@@ -24,17 +24,17 @@ import { anchored, scratchDir, endScratchAtExit } from './scratch.mjs';
 import { checker } from './lib/check.mjs';
 import { COLS, ROWS, openBench } from './lib/interactive-bench.mjs';
 import { differences, readTimeline, sequencesOf } from './lib/interactive-timeline.mjs';
-import { FIXTURES, REAL_SWITCH, RECORDED, halves, judgeLine, mayStart, playScene, readArgs } from './interactive-scenes.mjs';
+import { FIXTURES, MORE, REAL_SWITCH, RECORDED, halves, judgeLine, mayStart, playScene, readArgs } from './interactive-scenes.mjs';
 const require = createRequire(import.meta.url), { Terminal } = require('@xterm/headless');
 const { ok, report } = checker({ whole: true }), ROOT = scratchDir('interactive-fake'); endScratchAtExit(ROOT);
 const PACE = 0.1;   // the stand-in's own waits (its dialog after 330 ms, its chords of three seconds) run ten times as fast
 const T0 = Date.now(), parts = [], part = (n) => parts.push(`${n} ${Date.now() - T0}`), left = (l) => (l.length ? l.join('\n      ') : '');
 
 // ── ① ──
-console.log('① every recorded scene, played on the stand-in');
+console.log('① every recorded scene of the first lot, played on the stand-in');
 /** widths was typed while the row about the effort stood (it goes ten seconds behind the start). Where a slow machine loses that row in the middle of the typing, the row of the box is drawn anew in one go, and the blanks that each wide sign had left behind it stand together in one place: so it stays there */
 const FAULTS = { widths: { effortGoes: 1e6 } };
-const names = Object.keys(RECORDED), printed = new Map(), waiting = [...names], leaning = [], text = (n) => fs.readFileSync(path.join(FIXTURES, `${n}.txt`), 'utf8');
+const all = Object.keys(RECORDED), names = all.filter((n) => !MORE.includes(n)), printed = new Map(), waiting = [...names], leaning = [], text = (n) => fs.readFileSync(path.join(FIXTURES, `${n}.txt`), 'utf8');
 async function player() {
   for (let name; (name = waiting.shift());) {
     const began = Date.now(), p = await playScene(name, { root: path.join(ROOT, name), pace: PACE, faults: FAULTS[name] }); printed.set(name, p.bytes);
@@ -45,7 +45,7 @@ async function player() {
 }
 await Promise.all(Array.from({ length: 4 }, player));
 part('①'); ok(leaning.length === 0, 'no recorded scene leans on something the stand-in only assumes', left(leaning));
-ok(names.length === fs.readdirSync(FIXTURES).filter((f) => f.endsWith('.txt')).length, `every recording has its scene (${names.length})`);
+ok(all.length === fs.readdirSync(FIXTURES).filter((f) => f.endsWith('.txt')).length, `every recording has its scene (${all.length}; ${MORE.length} of them are played by test-interactive-more)`);
 const fileOf = (name) => { const dir = path.join(ROOT, name, 'cfg', 'projects'); return fs.readdirSync(dir, { recursive: true }).filter((f) => f.endsWith('.jsonl')).flatMap((f) => fs.readFileSync(path.join(dir, f), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l))); };
 { const rows = fileOf(path.join('rewind', 'world')), said = (t) => rows.find((r) => r.type === 'user' && r.message.content === t) || {}, two = said('second words'), on = said('fourth, another way'), next = rows[rows.indexOf(on) + 1] || {};
   ok(!!on.uuid && on.parentUuid === two.parentUuid && JSON.stringify([two.turnPosition, on.turnPosition]) === '[{"promptIndex":2,"turnIndex":2},{"promptIndex":2,"turnIndex":2}]' && next.type === 'last-prompt' && next.explicit === true && /^0{8}-/.test(next.leafUuid) && rows.filter((r) => r.explicit).length === 1, 'a rewind in its file, as measured: the next message hangs on the row before the one taken back, with its number, one row of zeros behind it', JSON.stringify([two, on, next]).slice(0, 700)); }
@@ -65,9 +65,9 @@ fs.writeFileSync(unread, anchored(fs.readFileSync(TIMELINE, 'utf8'), 'return mor
 
 // ── ② ──
 console.log('② the recordings against themselves');
-const known = new Set(), without = names.filter((n) => !fs.existsSync(path.join(FIXTURES, `${n}.pty`)));
+const known = new Set(), without = all.filter((n) => !fs.existsSync(path.join(FIXTURES, `${n}.pty`)));
 ok(!without.length, 'every recording has its printed bytes', without.join());
-for (const name of names.filter((n) => !without.includes(n))) {
+for (const name of all.filter((n) => !without.includes(n))) {
   const bytes = fs.readFileSync(path.join(FIXTURES, `${name}.pty`), 'utf8'), want = readTimeline(text(name)).screens; for (const s of sequencesOf(bytes)) known.add(s);
   if (!want.length) { ok(sequencesOf(bytes).size > 0, `${name}: no screen was recorded, its bytes give their sequences alone`); continue; }
   const term = new Terminal({ cols: COLS, rows: ROWS, scrollback: 0, allowProposedApi: true }), b = term.buffer.active; for (const n of [133, 7501]) term.parser.registerOscHandler(n, () => true);
@@ -115,9 +115,9 @@ await Promise.all([
     { model: ({ n }) => (n === 1 ? [{ hold: 'words' }, { text: 'I make it.' }, { tool: 'Bash', input: { command: 'touch q.txt && echo ran-q', description: 'Make it' } }] : null) }).then((a) => {
     const rows = fileOf('sent-between'), i = rows.findIndex((r) => r.operation === 'remove'), [gone, result, taken] = rows.slice(i, i + 3);
     ok(i > 0 && a.asked().length === 2 && /while it steps/.test(a.last()) && result.message.content[0].type === 'tool_result' && taken.attachment.type === 'queued_command' && taken.attachment.prompt === 'while it steps' && taken.parentUuid === result.uuid && !rows.some((r) => r.operation === 'dequeue') && a.shown === 1, 'a message sent while a turn runs goes into its next step, its rows as measured', JSON.stringify([a.asked().length, a.shown, gone, result, taken]).slice(0, 700));
-    ok(a.assumed.join() === 'a message taken in between two steps: its place on the screen, its wrapping for the model' && !a.unmeasured.length, '… what of it is not measured is named', [...a.assumed, ...a.unmeasured].join()); }),
+    ok(!a.assumed.length && !a.unmeasured.length && !a.asked().at(-1).body.messages.flatMap((m) => m.content).some((c) => c.text === 'while it steps'), '… never letter for letter alone: words of the program stand round it for the model', [...a.assumed, ...a.unmeasured].join()); }),
   asked('no-such-command', {}, async (a) => { await a.type('/frobnicate'); a.key('enter'); await a.rest(); }).then((a) => ok(a.unmeasured.join() === 'the command /frobnicate', 'a command no recording shows', a.unmeasured.join())),
-  asked('assumed', {}, async (a) => { await a.ask('go'); await a.until(a.dialog, 'the dialog'); await a.type('1'); a.key('enter'); await a.until(() => a.asked().length > 1, 'the model is told'); await a.rest(); }, { model: ({ n }) => (n === 1 ? [{ tool: 'Bash', input: { command: 'touch q.txt', description: 'Make it' } }] : null) }).then((a) => ok(a.assumed.join() === 'a command without output' && !a.unmeasured.length, 'a thing that is only assumed is played, and named', [...a.assumed, ...a.unmeasured].join())),
+  asked('assumed', {}, async (a) => { await a.ask('go'); await a.until(a.dialog, 'the dialog'); await a.type('1'); a.key('enter'); await a.until(() => a.asked().length > 1, 'the model is told'); await a.rest(); }, { model: ({ n }) => (n === 1 ? [{ tool: 'Bash', input: { command: 'make q', description: 'Make it' } }] : null) }).then((a) => ok(a.assumed.join() === 'a command whose words this stand-in cannot say' && !a.unmeasured.length, 'a thing that is only assumed is played, and named', [...a.assumed, ...a.unmeasured].join())),
   asked('no-such-tool', {}, async (a) => { await a.ask('go'); await a.until(() => a.has(/^UNMEASURED/), 'said on its screen'); await a.rest(); }, { model: ({ n }) => (n === 1 ? [{ tool: 'WebSearch', input: { query: 'x' } }] : null) }).then((a) => ok(a.unmeasured.some((u) => /WebSearch/.test(u)), 'a tool no recording shows', a.unmeasured.join())),
 ]);
 
@@ -126,7 +126,7 @@ part('③ ④');
 // ── ⑤ ──
 console.log('⑤ RED: one thing changed is one difference, and a stand-in with one fault is caught');
 const first = (re, to) => (s) => { const n = s.replace(re, to); if (n === s) throw new Error(`nothing to change: ${re}`); return n; }, held = (n, turn) => differences(readTimeline(text(n)), readTimeline(turn(text(n))));
-ok(names.every((n) => held(n, (s) => s).length === 0), 'every recording agrees with itself');
+ok(all.every((n) => held(n, (s) => s).length === 0), 'every recording agrees with itself');
 for (const [n, what, turn] of [
   ['dialogs', 'a letter of a row', first(/^\|1\. Yes$/m, '|1. Yes.')], ['dialogs', 'a row more', first(/^\|1\. Yes$/m, '|1. Yes\n|')], ['late', 'the cursor', first(/cursor=(\d+),/, 'cursor=239,')], ['late', 'the record’s word', first(/^record \S+/m, 'record made-up')],
   ['late', 'a call left out', first(/^call PermissionRequest .*\n/m, '')], ['late', 'a word left out', first(/^word 7501.*\n/m, '')], ['late', 'a row of the conversation’s file', first(/^file assistant tool_use\n/m, '')], ['ends-term', 'a call behind the last screen', first(/^call SessionEnd .*\n/m, '')], ['ends-term', 'how it ended', first(/^exit .*$/m, 'exit {"code":0,"signal":0}')],

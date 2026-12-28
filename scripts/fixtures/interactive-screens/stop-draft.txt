@@ -1,0 +1,28 @@
+# stop-draft · Claude Code 2.1.358, its plain form · 240 x 400 · recorded 2026-12-27; made-up names and folders
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {"permission_mode":"default","prompt":"go"}
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+record busy
+word 133 C
+word 133 D
+word 7501 state=idle:app=claude-code
+call Interrupt {"source":"user","reason":"stop","via":"terminal"}
+record idle
+file user text
+file assistant text
+file user text
+screen once cursor=16,7
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go
+|Interrupted · What should Claude do instead?
+|manual mode on
+|$  words of mine
+verdict OK one Esc stopped the turn
+verdict OK the words stand

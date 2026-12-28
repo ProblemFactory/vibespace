@@ -1,0 +1,152 @@
+# rewinds · Claude Code 2.1.358, its plain form · 240 x 400 · recorded 2026-12-27; made-up names and folders
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {"permission_mode":"default","prompt":"first words"}
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+record busy
+call MessageDisplay {"delta":"answer to  first words"}
+call Stop {"last_assistant_message":"answer to  first words"}
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+call UserPromptSubmit {"permission_mode":"default","prompt":"second words"}
+word 7501 state=working:app=claude-code
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+call MessageDisplay {"delta":"answer to second words"}
+call Stop {"last_assistant_message":"answer to second words"}
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+call UserPromptSubmit {"permission_mode":"default","prompt":"third words"}
+word 7501 state=working:app=claude-code
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+call MessageDisplay {"delta":"answer to third words"}
+call Stop {"last_assistant_message":"answer to third words"}
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+record waiting · dialog open
+verdict OK the number of «2. second words» stands behind the question
+verdict OK the number of «4. Never mind» stands behind the question
+file user text
+file assistant text
+file system stop_hook_summary
+file system turn_duration
+file user text
+file assistant text
+file system stop_hook_summary
+file system turn_duration
+file user text
+file assistant text
+file system stop_hook_summary
+file system turn_duration
+screen never-mind cursor=49,22
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: first words
+|claude: answer to  first words
+|Brewed for 0s · done 2:37 PM
+|you: second words
+|claude: answer to second words
+|Churned for 0s · done 2:37 PM
+|you: third words
+|claude: answer to third words
+|Brewed for 0s · done 2:37 PM
+|Rewind
+|Restore the code and/or conversation to the point before…
+|1. first words
+|No code changes
+|2. second words
+|No code changes
+|3. third words
+|No code changes
+|4. (current)
+|Select with numbers [1-4]. Then Enter to submit:
+|esc to cancel
+verdict OK the number of «2. second words» stands behind the question
+screen esc cursor=49,22
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: first words
+|claude: answer to  first words
+|Brewed for 0s · done 2:37 PM
+|you: second words
+|claude: answer to second words
+|Churned for 0s · done 2:37 PM
+|you: third words
+|claude: answer to third words
+|Brewed for 0s · done 2:37 PM
+|Rewind
+|Restore the code and/or conversation to the point before…
+|1. first words
+|No code changes
+|2. second words
+|No code changes
+|3. third words
+|No code changes
+|4. (current)
+|Select with numbers [1-4]. Then Enter to submit:
+|esc to cancel
+record idle
+screen esc-twice cursor=1,14
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: first words
+|claude: answer to  first words
+|Brewed for 0s · done 2:37 PM
+|you: second words
+|claude: answer to second words
+|Churned for 0s · done 2:37 PM
+|you: third words
+|claude: answer to third words
+|Brewed for 0s · done 2:37 PM
+|manual mode on
+|$
+record waiting · dialog open
+verdict OK the number of «2. second words» stands behind the question
+verdict OK the number of «2. Summarize from here» stands behind the question
+screen from-here cursor=6,23
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: first words
+|claude: answer to  first words
+|Brewed for 0s · done 2:37 PM
+|you: second words
+|claude: answer to second words
+|Churned for 0s · done 2:37 PM
+|you: third words
+|claude: answer to third words
+|Brewed for 0s · done 2:37 PM
+|Rewind
+|Restore to the point before you sent this message:
+|second words
+|(6s ago)
+|Messages after this point will be summarized.
+|1. Restore conversation
+|2. Summarize from here
+|3. Summarize up to here
+|4. Never mind
+|Enter text for option 2 (Summarize from here), or Escape for the list.
+|Text: 
+|enter to confirm · esc to go back
+call PreCompact {"trigger":"manual"}
+call SubagentStop {"last_assistant_message":"answer to il the task.","helper":true}
+call SessionStart {"source":"compact"}
+call PostCompact {"trigger":"manual"}
+record idle
+verdict RED the list has a row second words
+file system compact_boundary
+file user text

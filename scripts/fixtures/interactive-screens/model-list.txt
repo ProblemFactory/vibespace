@@ -1,0 +1,159 @@
+# model-list · Claude Code 2.1.358, its plain form · 240 x 400 · recorded 2026-12-27; made-up names and folders
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {"permission_mode":"default","prompt":"go"}
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+record busy
+call MessageDisplay {"delta":"answer to inder>\n ¦ go"}
+call Stop {"last_assistant_message":"answer to inder>\n ¦ go"}
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+record waiting · dialog open
+file user text
+file assistant text
+file system stop_hook_summary
+file system turn_duration
+screen list cursor=69,16
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go
+|claude: answer to inder>
+| ¦ go
+|Sautéed for 0s · done 2:37 PM
+|you: /model
+|Select model
+|Your pick is the default for new sessions. For other models, use --model.
+|1. Default (recommended) — Use the default model (currently Opus 5.6) · $4/$20 per Mtok
+|2. Opus — Opus 5.6 · For complex work and everyday tasks · $4/$20 per Mtok
+|3. Fable — Fable 5.2 · For your toughest challenges · $8/$40 per Mtok
+|4. (selected) Sonnet — Sonnet 5.6 · Most efficient for simpler tasks · $2/$10 per Mtok
+|5. Haiku — Haiku 5.5 · Fastest for quick answers · $0.10/$0.50 per Mtok ($0.50/$2.50 for prompts over 100k)
+|Select with numbers [1-5]. Then Enter to submit or Escape to cancel:
+|◐ Medium effort (default) ←/→ to adjust
+|s to use this session only · esc to cancel
+screen number cursor=70,16
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go
+|claude: answer to inder>
+| ¦ go
+|Sautéed for 0s · done 2:37 PM
+|you: /model
+|Select model
+|Your pick is the default for new sessions. For other models, use --model.
+|1. Default (recommended) — Use the default model (currently Opus 5.6) · $4/$20 per Mtok
+|2. Opus — Opus 5.6 · For complex work and everyday tasks · $4/$20 per Mtok
+|3. Fable — Fable 5.2 · For your toughest challenges · $8/$40 per Mtok
+|4. (selected) Sonnet — Sonnet 5.6 · Most efficient for simpler tasks · $2/$10 per Mtok
+|5. Haiku — Haiku 5.5 · Fastest for quick answers · $0.10/$0.50 per Mtok ($0.50/$2.50 for prompts over 100k)
+|Select with numbers [1-5]. Then Enter to submit or Escape to cancel: 5
+|◐ Medium effort (default) ←/→ to adjust
+|s to use this session only · esc to cancel
+verdict OK the number of «5. Haiku — Haiku 5.5 · Fastest for quick answers · $0.10/$0.» stands behind the question
+screen picked cursor=11,14
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go
+|claude: answer to inder>
+| ¦ go
+|Sautéed for 0s · done 2:37 PM
+|you: /model
+|Switch model?
+|Your next response will be slower and use more tokens
+|This conversation is cached for the current model. Switching to Haiku 5.5 means the full history gets re-read.
+|y. Yes, switch to Haiku 5.5
+|n. No, go back
+|Enter y/n:
+|enter to confirm · esc to cancel
+verdict OK a second question stands
+verdict OK the number of «y. Yes, switch to Haiku 5.5» stands behind the question
+word 133 A;redraw=0
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+record idle
+file user text
+file user text
+screen second cursor=1,11
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Haiku 5.5 · API Usage Billing
+|/made/world/proj
+|you: go
+|claude: answer to inder>
+| ¦ go
+|Sautéed for 0s · done 2:37 PM
+|you: /model
+|Set model to Haiku 5.5 and saved as your default for new sessions
+|manual mode on
+|$
+verdict OK it is kept as the default of the person
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {"permission_mode":"default","prompt":"and now"}
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+record busy
+call MessageDisplay {"delta":"answer to >\n ¦ and now"}
+call Stop {"last_assistant_message":"answer to >\n ¦ and now"}
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+record idle
+file user text
+file assistant text
+file system stop_hook_summary
+file system turn_duration
+screen next cursor=1,15
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Haiku 5.5 · API Usage Billing
+|/made/world/proj
+|you: go
+|claude: answer to inder>
+| ¦ go
+|Sautéed for 0s · done 2:37 PM
+|you: /model
+|Set model to Haiku 5.5 and saved as your default for new sessions
+|you: and now
+|claude: answer to >
+| ¦ and now
+|Baked for 0s · done 2:37 PM
+|manual mode on
+|$
+verdict OK the next request names another model
+word 133 A;redraw=0
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+file system local_command
+file system local_command
+screen closed cursor=1,17
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Haiku 5.5 · API Usage Billing
+|/made/world/proj
+|you: go
+|claude: answer to inder>
+| ¦ go
+|Sautéed for 0s · done 2:37 PM
+|you: /model
+|Set model to Haiku 5.5 and saved as your default for new sessions
+|you: and now
+|claude: answer to >
+| ¦ and now
+|Baked for 0s · done 2:37 PM
+|you: /model
+|Kept model as Haiku 5.5
+|manual mode on
+|$
+verdict OK the box is free

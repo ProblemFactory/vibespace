@@ -1,0 +1,66 @@
+[Screen Reader Mode: on via env]
+7[r8[?25h[?2004h[?2031h[?1004h]0;Claude CodeClaude Code v2.1.358
+Sonnet 5.6 · API Usage Billing
+/made/world/proj
+manual mode on
+effort: medium · /effort
+$[2G]0;✳ Claude Code[>0q[?u]7501;?[c]7501;state=idle:app=claude-code[2K[1A[2K[1A[2K[G$ a made status line
+its second row
+manual mode on
+effort: medium · /effort
+$[2G]0;Claude Code[2G  w[5G[5Gor[7G[7Gd[8G[8Gs[9G[9G [10G[10Go[11G[11Gf[12G[12G [13G[13Gm[14G[14Gi[15G[15Gn[16G[16Ge[17G]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[1A[2K[1A[2K[Gyou: words of mine
+Working…   ( running UserPromptSubmit hook )
+$ a made status line
+its second row
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[GWorking…
+$ a made status line
+its second row
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G]0;A made title[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[Gtool: Bash (touch o.txt && echo ran-o)
+Waiting…
+Working…   ( running PreToolUse hook )
+$ a made status line
+its second row
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G]7501;state=blocked:app=claude-code:kind=permission:msg=YXBwcm92ZSBCYXNoOiB0b3VjaCBvLnR4dCAmJiBlY2hvIHJhbi1v[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[GPermission Required: Bash command
+> Make it
+> touch o.txt && echo ran-o
+Do you want to proceed?
+1. Yes
+2. Yes, and always allow access to /made/world/proj from this project
+3. Yes, and switch to auto mode — · auto mode handles these prompts for you
+4. No
+Select with numbers [1-4]. Then Enter to submit or Escape to cancel:
+tab to amend · esc to cancel[70G[1A[1B[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[Gclaude: Words. More.
+tool: Bash (touch o.txt && echo ran-o)
+Waiting…
+Permission Required: Bash command
+> Make it
+> touch o.txt && echo ran-o
+Do you want to proceed?
+1. Yes
+2. Yes, and always allow access to /made/world/proj from this project
+3. Yes, and switch to auto mode — · auto mode handles these prompts for you
+4. No
+Select with numbers [1-4]. Then Enter to submit or Escape to cancel:
+tab to amend · esc to cancel[70G[1A]7501;state=working:app=claude-code[1B[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[GRunning…
+Working…
+$ a made status line
+its second row
+manual mode on  ·  esc to interrupt
+$[2G[4A[9G   ( running PostToolUse hook )[2G[4B[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[Gran-o
+Allowed by PermissionRequest hook
+Working…
+$ a made status line
+its second row
+manual mode on  ·  esc to interrupt
+$[2G]133;C]133;D]7501;state=done:app=claude-code[2K[1A[2K[1A[2K[1A[2K[1A[2K[Gclaude: fine
+Worked for 8s · done 2:30 PM
+$ a made status line
+its second row
+manual mode on
+$[2G

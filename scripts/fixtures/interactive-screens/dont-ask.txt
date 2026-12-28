@@ -1,0 +1,114 @@
+# dont-ask · Claude Code 2.1.358, its plain form · 240 x 400 · recorded 2026-12-27; made-up names and folders
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+screen start cursor=1,6
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|don't ask on (shift+tab to cycle)
+|effort: medium · /effort
+|$
+verdict OK the call SessionStart came
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {"permission_mode":"dontAsk","prompt":"go make"}
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+record busy
+call PreToolUse {"tool_name":"Bash","tool_input":{"command":"touch o.txt && echo ran-o","description":"Make it"}}
+call MessageDisplay {"delta":"done with it"}
+call Stop {"last_assistant_message":"done with it"}
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+record idle
+file user text
+file assistant tool_use
+file user tool_result
+file assistant text
+file system stop_hook_summary
+file system turn_duration
+screen make cursor=1,11
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go make
+|tool error: Bash (touch o.txt && echo ran-o)
+|Error: Permission to use Bash has been denied because Claude Code is running in don't ask mode.
+|claude: done with it
+|Brewed for 0s · done 2:30 PM
+|don't ask on (shift+tab to cycle)
+|effort: medium · /effort
+|$
+verdict RED make: a call asks for a permission
+verdict RED make: a dialog stands
+screen make-end cursor=1,11
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go make
+|tool error: Bash (touch o.txt && echo ran-o)
+|Error: Permission to use Bash has been denied because Claude Code is running in don't ask mode.
+|claude: done with it
+|Brewed for 0s · done 2:30 PM
+|don't ask on (shift+tab to cycle)
+|effort: medium · /effort
+|$
+call UserPromptSubmit {"permission_mode":"dontAsk","prompt":"go question"}
+word 7501 state=working:app=claude-code
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+record busy
+call PreToolUse {"tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":"Which colour?","header":"Colour","options":[{"label":"Red","description":"fire"},{"label":"Blue","description":"sea"}],"multiSelect":false}]}}
+call MessageDisplay {"delta":"done with it"}
+call Stop {"last_assistant_message":"done with it"}
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+record idle
+file user text
+file assistant tool_use
+file user tool_result
+file assistant text
+file system stop_hook_summary
+file system turn_duration
+screen question cursor=1,15
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go make
+|tool error: Bash (touch o.txt && echo ran-o)
+|Error: Permission to use Bash has been denied because Claude Code is running in don't ask mode.
+|claude: done with it
+|Brewed for 0s · done 2:30 PM
+|you: go question
+|Error: Permission to use AskUserQuestion has been denied because Claude Code is running in don't ask mode.
+|claude: done with it
+|Baked for 0s · done 2:30 PM
+|don't ask on (shift+tab to cycle)
+|effort: medium · /effort
+|$
+verdict RED question: a call asks for a permission
+verdict RED question: a dialog stands
+screen question-end cursor=1,15
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go make
+|tool error: Bash (touch o.txt && echo ran-o)
+|Error: Permission to use Bash has been denied because Claude Code is running in don't ask mode.
+|claude: done with it
+|Brewed for 0s · done 2:30 PM
+|you: go question
+|Error: Permission to use AskUserQuestion has been denied because Claude Code is running in don't ask mode.
+|claude: done with it
+|Baked for 0s · done 2:30 PM
+|don't ask on (shift+tab to cycle)
+|effort: medium · /effort
+|$
+verdict OK the calls that came: SessionStart, UserPromptSubmit, PreToolUse, MessageDisplay, Stop

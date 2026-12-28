@@ -79,7 +79,7 @@ export function steadyRows(rows, y = 0) {
   const out = []; let at = y;
   rows.forEach((r, i) => {
     if (EFFORT.test(r)) { if (i < y) at--; return; }
-    out.push(r.replace(/^\p{Lu}\p{L}+ for \d+s · done \d+:\d\d [AP]M$/u, '(the end of a turn)').replace(/^(tool: Thinking|Thought) for \d+s/, '$1 for Ns').replace(/^(Agent ".*" finished) · \d+s$/, '$1 · Ns').replace(/^\(\d+s ago\)$/, '(Ns ago)'));
+    out.push(r.replace(/^\p{Lu}\p{L}+ for \d+s · done \d+:\d\d [AP]M$/u, '(the end of a turn)').replace(/^(tool: Thinking|Thought) for \d+s/, '$1 for Ns').replace(/^(Agent ".*" finished) · \d+s$/, '$1 · Ns').replace(/^\(\d+s ago\)$/, '(Ns ago)').replace(/ — \d+ seconds? ago · (\S+) · [\d.]+KB$/, ' — N seconds ago · $1 · N KB').replace(/127\.0\.0\.1:\d+/g, 'our-model'));
   });
   return { rows: out, y: at };
 }
@@ -93,9 +93,10 @@ function besides({ rows, cursor }, other) {
 }
 
 /** the recorded timeline against the played one → a list of sentences, empty when they agree. `skip` = screens
- *  left out, `order: false` = words and calls are compared as a set (helpers run beside the turn) */
-export function differences(recorded, played, { order = true, files = true, skip = [] } = {}) {
-  const out = [], sorted = (l) => [...l].sort(), noId = (l) => l.map((x) => x.replace(/\ba0{8}\d{8}\b/g, 'a-helper')), same = (a, b) => JSON.stringify(a) === JSON.stringify(b), byName = new Map(played.screens.map((s) => [s.name, s]));
+ *  left out, `order: false` = words and calls are compared as a set (helpers run beside the turn), `tail: false` = the scene was over while the program went on: what comes
+ *  behind the last screen is not compared, and of the file only as many rows as both hold */
+export function differences(recorded, played, { order = true, files = true, skip = [], tail = true } = {}) {
+  const out = [], sorted = (l) => [...l].sort(), noId = (l) => l.map((x) => x.replace(/\ba0{8}\d{8}\b/g, 'a-helper').replace(/\bid=b[0-9a-z]{8}\b/, 'id=a-shell')), same = (a, b) => JSON.stringify(a) === JSON.stringify(b), byName = new Map(played.screens.map((s) => [s.name, s]));
   const lists = (where, what, a, b, inOrder) => { const [x, y] = inOrder ? [noId(a), noId(b)] : [sorted(noId(a)), sorted(noId(b))]; if (same(x, y)) return; const left = [...y], miss = x.filter((l) => { const i = left.indexOf(l); if (i < 0) return true; left.splice(i, 1); return false; }); out.push(`${where}: ${what} ${miss.length || left.length ? `missing ${JSON.stringify(miss).slice(0, 400)} too many ${JSON.stringify(left).slice(0, 400)}` : `in another order: ${JSON.stringify(y).slice(0, 400)}`}`); };
   // calls race, the program does not wait for each; what it closes itself comes before it says that it ends
   const calls = (where, a, b) => { lists(where, 'calls', a, b, false); const ends = (l) => l.filter((x) => /^(?:end |call SessionEnd )/.test(x)).join('\n'); if (ends(a) !== ends(b) && same(sorted(a), sorted(b))) out.push(`${where}: what the program closes and its end come in another order: ${ends(b)}`); };
@@ -111,11 +112,11 @@ export function differences(recorded, played, { order = true, files = true, skip
     lists(a.name, 'words', a.words, b.words, order);
   }
   for (const b of played.screens) if (!skip.includes(b.name) && !recorded.screens.some((a) => a.name === b.name)) out.push(`${b.name}: this screen is not in the recording`);
-  for (const r of new Set(recorded.after.records)) if (!played.after.records.includes(r)) out.push(`behind the last screen: the record never says «${r}»`);   // which of its words it says, not when: it is read from time to time
-  calls('behind the last screen', recorded.after.calls, played.after.calls); lists('behind the last screen', 'words', recorded.after.words, played.after.words, order);
+  if (tail) for (const r of new Set(recorded.after.records)) if (!played.after.records.includes(r)) out.push(`behind the last screen: the record never says «${r}»`);   // which of its words it says, not when: it is read from time to time
+  if (tail) calls('behind the last screen', recorded.after.calls, played.after.calls); if (tail) lists('behind the last screen', 'words', recorded.after.words, played.after.words, order);
   if (recorded.exit !== played.exit) out.push(`it ends with ${played.exit || 'nothing'}, recorded ${recorded.exit || 'nothing'}`);
-  if (files) lists('the conversation’s file', 'rows', recorded.files, played.files, order);
-  if (!same(recorded.verdicts, played.verdicts)) lists('the walk', 'verdicts', recorded.verdicts, played.verdicts, true);
+  const both = tail ? undefined : Math.min(recorded.files.length, played.files.length); if (files) lists('the conversation’s file', 'rows', recorded.files.slice(0, both), played.files.slice(0, both), order);
+  const [said, now] = [recorded, played].map((t) => t.verdicts.map((v) => v.replace(/(always allow access to )\/[^»]*/, '$1(the folder)'))); if (!same(said, now)) lists('the walk', 'verdicts', said, now, true);
   return out;
 }
 

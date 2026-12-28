@@ -1,0 +1,69 @@
+[Screen Reader Mode: on via env]
+7[r8[?25h[?2004h[?2031h[?1004hWARNING: Claude Code running in Bypass Permissions mode
+In Bypass Permissions mode, Claude Code will not ask for your approval before running potentially dangerous commands.
+This mode should only be used in a sandboxed container/VM that has restricted internet access and can easily be restored if damaged.
+By proceeding, you accept all responsibility for actions taken while running in Bypass Permissions mode.
+https://code.claude.com/docs/en/security
+y. Yes, I accept
+n. No, exit
+Enter y/n:
+enter to confirm · esc to cancel[12G[1A[>0q[?u]7501;?[c[11G y[13G[>4m[?1004l[?2031l[?2004l[1B[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1G[?2004h[?2031h[?1004h]7501;state=idle:app=claude-code]0;Claude CodeClaude Code v2.1.358
+Sonnet 5.6 · API Usage Billing
+/made/world/proj
+bypass permissions on
+effort: medium · /effort
+$[2G[2A[22G (shift+tab to cycle)[2G[2B[>0q[c[2G  g[5G[5Go[6G[6G [7G[7Gm[8G[8Ga[9G[9Gk[10G[10Ge[11G]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[Gyou: go make
+Working…   ( running UserPromptSubmit hook )
+bypass permissions on (shift+tab to cycle)  ·  esc to interrupt
+effort: medium · /effort
+$[2G]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[1A[2K[GWorking…
+bypass permissions on (shift+tab to cycle)  ·  esc to interrupt
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[1A[2K[Gtool: Bash (touch o.txt && echo ran-o)
+Waiting…
+Working…   ( running PreToolUse hook )
+bypass permissions on (shift+tab to cycle)  ·  esc to interrupt
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[1A[2K[GWorking…
+bypass permissions on (shift+tab to cycle)  ·  esc to interrupt
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[1A[2K[1A[2K[GRunning…
+Working…
+bypass permissions on (shift+tab to cycle)  ·  esc to interrupt
+effort: medium · /effort
+$[2G[3A[9G   ( running PostToolUse hook )[2G[3B[2K[1A[2K[1A[2K[1A[2K[1A[2K[Gran-o
+Working…
+bypass permissions on (shift+tab to cycle)  ·  esc to interrupt
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[1A[2K[Gclaude: done with it
+Working…   ( running Stop hook )
+bypass permissions on (shift+tab to cycle)  ·  esc to interrupt
+effort: medium · /effort
+$[2G]133;C]133;D]7501;state=done:app=claude-code[2K[1A[2K[1A[2K[1A[2K[GChurned for 0s · done 2:29 PM
+bypass permissions on (shift+tab to cycle)
+effort: medium · /effort
+$[2G[2G  g[5G[5Go[6G[6G [7G[7Gq[8G[8Gu[9G[9Ge[10G[10Gs[11G[11Gt[12G[12Gi[13G[13Go[14G[14Gn[15G]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[Gyou: go question
+Working…   ( running UserPromptSubmit hook )
+bypass permissions on (shift+tab to cycle)  ·  esc to interrupt
+effort: medium · /effort
+$[2G]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[1A[2K[GWorking…
+bypass permissions on (shift+tab to cycle)  ·  esc to interrupt
+effort: medium · /effort
+$[2G[3A[9G   ( running PreToolUse hook )[2G[3B]7501;state=blocked:app=claude-code:kind=question:msg=YW5zd2VyOiBXaGljaCBjb2xvdXI/IChSZWQgwrcgQmx1ZSk=]0;A made title[2K[1A[2K[1A[2K[1A[2K[GWaiting for permission…
+bypass permissions on (shift+tab to cycle)  ·  esc to interrupt
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[1A[2K[GQuestion: Colour
+> Which colour?
+1. Red — fire
+2. Blue — sea
+3. Other
+Select with numbers [1-3]. Then Enter to submit or Escape to cancel:[70G[69G 2[71G]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[GWorking…   ( running PostToolUse hook )
+bypass permissions on (shift+tab to cycle)  ·  esc to interrupt
+$[2G[2K[1A[2K[1A[2K[GAnswered Claude's questions:
+· Which colour? → Blue
+Working…   ( running PermissionRequest hook )
+bypass permissions on (shift+tab to cycle)  ·  esc to interrupt
+$[2G]133;C]133;D]7501;state=done:app=claude-code[2K[1A[2K[1A[2K[Gclaude: done with it
+Brewed for 0s · done 2:29 PM
+bypass permissions on (shift+tab to cycle)
+$[2G

@@ -1,0 +1,85 @@
+# ctrl-c · Claude Code 2.1.358, its plain form · 240 x 400 · recorded 2026-12-27; made-up names and folders
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {"permission_mode":"default","prompt":"go make"}
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+record busy
+call PreToolUse {"tool_name":"Bash","tool_input":{"command":"touch c.txt && echo ran-c","description":"Make it"}}
+call PermissionRequest {"tool_name":"Bash","tool_input":{"command":"touch c.txt && echo ran-c","description":"Make it"},"permission_suggestions":[{"type":"addDirectories","directories":["/made/world/proj"],"destination":"session"},{"type":"setMode","mode":"acceptEdits","destination":"session"}]}
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(approve Bash: touch c.txt && echo ran-c)
+record waiting · permission prompt
+file user text
+file assistant tool_use
+screen in-a-dialog cursor=69,15
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go make
+|tool: Bash (touch c.txt && echo ran-c)
+|Waiting…
+|Permission Required: Bash command
+|> Make it
+|> touch c.txt && echo ran-c
+|Do you want to proceed?
+|1. Yes
+|2. Yes, and always allow access to /made/world/proj from this project
+|3. Yes, and switch to auto mode — · auto mode handles these prompts for you
+|4. No
+|Select with numbers [1-4]. Then Enter to submit or Escape to cancel:
+|tab to amend · esc to cancel
+verdict RED the dialog is gone
+end PermissionRequest by the program
+word 133 C
+word 133 D
+word 7501 state=idle:app=claude-code
+call Interrupt {"source":"user","reason":"permission_denied","via":"terminal"}
+call UserPromptSubmit {"permission_mode":"default","prompt":"go talk"}
+word 7501 state=working:app=claude-code
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+record busy
+word 133 C
+word 133 D
+word 7501 state=idle:app=claude-code
+call Interrupt {"source":"user","reason":"stop","via":"terminal"}
+record idle
+file user tool_result
+file user text
+file user text
+file assistant text
+file user text
+screen in-a-turn cursor=1,10
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go make
+|tool error: Bash (touch c.txt && echo ran-c)
+|Interrupted · What should Claude do instead?
+|you: go talk
+|Interrupted · What should Claude do instead?
+|manual mode on
+|$
+verdict OK the turn is stopped
+verdict OK one at rest does not end it
+screen once cursor=1,10
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go make
+|tool error: Bash (touch c.txt && echo ran-c)
+|Interrupted · What should Claude do instead?
+|you: go talk
+|Interrupted · What should Claude do instead?
+|ctrl+c again to exit
+|$
+word 7501 state=clear
+call SessionEnd {"reason":"prompt_input_exit"}
+exit {"exitCode":0,"signal":0}
+verdict OK two at rest end it
+verdict OK its record is gone

@@ -1,0 +1,46 @@
+[Screen Reader Mode: on via env]
+7[r8[?25h[?2004h[?2031h[?1004h]0;Claude CodeClaude Code v2.1.358
+Sonnet 5.6 · API Usage Billing
+/made/world/proj
+don't ask on
+effort: medium · /effort
+$[2G]0;✳ Claude Code[2A[13G (shift+tab to cycle)[2G[2B[>0q[?u]7501;?[c]7501;state=idle:app=claude-code]0;Claude Code[2G  g[5G[5Go[6G[6G [7G[7Gm[8G[8Ga[9G[9Gk[10G[10Ge[11G]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[Gyou: go make
+Working…   ( running UserPromptSubmit hook )
+don't ask on (shift+tab to cycle)  ·  esc to interrupt
+effort: medium · /effort
+$[2G]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[1A[2K[GWorking…
+don't ask on (shift+tab to cycle)  ·  esc to interrupt
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[1A[2K[Gtool: Bash (touch o.txt && echo ran-o)
+Waiting…
+Working…   ( running PreToolUse hook )
+don't ask on (shift+tab to cycle)  ·  esc to interrupt
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[Gtool error: Bash (touch o.txt && echo ran-o)
+Error: Permission to use Bash has been denied because Claude Code is running in don't ask mode.
+Working…
+don't ask on (shift+tab to cycle)  ·  esc to interrupt
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[1A[2K[Gclaude: done with it
+Working…
+don't ask on (shift+tab to cycle)  ·  esc to interrupt
+effort: medium · /effort
+$[2G]133;C]133;D]7501;state=done:app=claude-code[2K[1A[2K[1A[2K[1A[2K[GBrewed for 0s · done 2:30 PM
+don't ask on (shift+tab to cycle)
+effort: medium · /effort
+$[2G[2G  g[5G[5Go[6G[6G [7G[7Gq[8G[8Gu[9G[9Ge[10G[10Gs[11G[11Gt[12G[12Gi[13G[13Go[14G[14Gn[15G]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[Gyou: go question
+Working…   ( running UserPromptSubmit hook )
+don't ask on (shift+tab to cycle)  ·  esc to interrupt
+effort: medium · /effort
+$[2G]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[1A[2K[GWorking…
+don't ask on (shift+tab to cycle)  ·  esc to interrupt
+effort: medium · /effort
+$[2G]0;A made title[3A[9G   ( running PreToolUse hook )[2G[3B[2K[1A[2K[1A[2K[1A[2K[GError: Permission to use AskUserQuestion has been denied because Claude Code is running in don't ask mode.
+claude: done with it
+Working…   ( running Stop hook )
+don't ask on (shift+tab to cycle)  ·  esc to interrupt
+effort: medium · /effort
+$[2G]133;C]133;D]7501;state=done:app=claude-code[2K[1A[2K[1A[2K[1A[2K[GBaked for 0s · done 2:30 PM
+don't ask on (shift+tab to cycle)
+effort: medium · /effort
+$[2G

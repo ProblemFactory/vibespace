@@ -1,0 +1,160 @@
+# calls-listed · Claude Code 2.1.358, its plain form · 240 x 400 · recorded 2026-12-27; made-up names and folders
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+screen start cursor=1,6
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|manual mode on
+|effort: medium · /effort
+|$
+verdict OK the call SessionStart came
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+record busy
+word 7501 state=blocked:app=claude-code:kind=permission:msg=(PermissionRequest hook failed: HTTP hook blocked: our-call PermissionRequest does not match any pattern in allowedHttpHookUrls · approve Bash: touch o.txt && ec…)
+record waiting · permission prompt
+file user text
+file assistant tool_use
+screen make cursor=69,17
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go make
+|error: UserPromptSubmit hook failed
+|HTTP hook blocked: our-call UserPromptSubmit does not match any pattern in allowedHttpHookUrls
+|tool: Bash (touch o.txt && echo ran-o)
+|Waiting…
+|Permission Required: Bash command
+|> Make it
+|> touch o.txt && echo ran-o
+|Do you want to proceed?
+|1. Yes
+|2. Yes, and always allow access to /made/world/proj from this project
+|3. Yes, and switch to auto mode — · auto mode handles these prompts for you
+|4. No
+|Select with numbers [1-4]. Then Enter to submit or Escape to cancel:
+|tab to amend · esc to cancel
+verdict RED make: a call asks for a permission
+verdict OK make: a dialog stands
+verdict OK the number of «1. Yes» stands behind the question
+word 7501 state=working:app=claude-code
+record busy
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+record idle
+file user tool_result
+file assistant text
+file system stop_hook_summary
+file system turn_duration
+screen make-end cursor=1,20
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go make
+|error: UserPromptSubmit hook failed
+|HTTP hook blocked: our-call UserPromptSubmit does not match any pattern in allowedHttpHookUrls
+|tool: Bash (touch o.txt && echo ran-o)
+|PreToolUse:Bash hook failed
+|HTTP hook blocked: our-call PreToolUse does not match any pattern in allowedHttpHookUrls
+|ran-o
+|error: PostToolUse:Bash hook failed
+|HTTP hook blocked: our-call PostToolUse does not match any pattern in allowedHttpHookUrls
+|claude: done with it
+|Ran 1 stop hook (ctrl+o to expand)
+|Stop hook failed
+|HTTP hook blocked: our-call Stop does not match any pattern in allowedHttpHookUrls
+|Brewed for 0s · done 2:29 PM
+|manual mode on
+|stop hook problem · ctrl+o to see
+|$
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+record busy
+word 7501 state=blocked:app=claude-code:kind=question:msg=(PermissionRequest hook failed: HTTP hook blocked: our-call PermissionRequest does not match any pattern in allowedHttpHookUrls · answer: Which colour? (Red · Bl…)
+record waiting · input needed
+file user text
+file assistant tool_use
+screen question cursor=69,26
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go make
+|error: UserPromptSubmit hook failed
+|HTTP hook blocked: our-call UserPromptSubmit does not match any pattern in allowedHttpHookUrls
+|tool: Bash (touch o.txt && echo ran-o)
+|PreToolUse:Bash hook failed
+|HTTP hook blocked: our-call PreToolUse does not match any pattern in allowedHttpHookUrls
+|ran-o
+|error: PostToolUse:Bash hook failed
+|HTTP hook blocked: our-call PostToolUse does not match any pattern in allowedHttpHookUrls
+|claude: done with it
+|Ran 1 stop hook (ctrl+o to expand)
+|Stop hook failed
+|HTTP hook blocked: our-call Stop does not match any pattern in allowedHttpHookUrls
+|Brewed for 0s · done 2:29 PM
+|you: go question
+|error: UserPromptSubmit hook failed
+|HTTP hook blocked: our-call UserPromptSubmit does not match any pattern in allowedHttpHookUrls
+|Question: Colour
+|> Which colour?
+|1. Red — fire
+|2. Blue — sea
+|3. Other
+|Select with numbers [1-3]. Then Enter to submit or Escape to cancel:
+verdict RED question: a call asks for a permission
+verdict OK question: a dialog stands
+verdict OK the number of «2. Blue — sea» stands behind the question
+word 7501 state=working:app=claude-code
+record busy
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+record idle
+file user tool_result
+file assistant text
+file system stop_hook_summary
+file system turn_duration
+screen question-end cursor=1,34
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go make
+|error: UserPromptSubmit hook failed
+|HTTP hook blocked: our-call UserPromptSubmit does not match any pattern in allowedHttpHookUrls
+|tool: Bash (touch o.txt && echo ran-o)
+|PreToolUse:Bash hook failed
+|HTTP hook blocked: our-call PreToolUse does not match any pattern in allowedHttpHookUrls
+|ran-o
+|error: PostToolUse:Bash hook failed
+|HTTP hook blocked: our-call PostToolUse does not match any pattern in allowedHttpHookUrls
+|claude: done with it
+|Ran 1 stop hook (ctrl+o to expand)
+|Stop hook failed
+|HTTP hook blocked: our-call Stop does not match any pattern in allowedHttpHookUrls
+|Brewed for 0s · done 2:29 PM
+|you: go question
+|error: UserPromptSubmit hook failed
+|HTTP hook blocked: our-call UserPromptSubmit does not match any pattern in allowedHttpHookUrls
+|PreToolUse:AskUserQuestion hook failed
+|HTTP hook blocked: our-call PreToolUse does not match any pattern in allowedHttpHookUrls
+|Answered Claude's questions:
+|· Which colour? → Blue
+|error: PostToolUse:AskUserQuestion hook failed
+|HTTP hook blocked: our-call PostToolUse does not match any pattern in allowedHttpHookUrls
+|claude: done with it
+|Ran 1 stop hook (ctrl+o to expand)
+|Stop hook failed
+|HTTP hook blocked: our-call Stop does not match any pattern in allowedHttpHookUrls
+|Cogitated for 0s · done 2:29 PM
+|manual mode on
+|stop hook problem · ctrl+o to see
+|$
+verdict OK the calls that came: SessionStart

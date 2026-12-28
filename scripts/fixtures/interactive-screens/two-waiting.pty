@@ -1,0 +1,45 @@
+[Screen Reader Mode: on via env]
+7[r8[?25h[?2004h[?2031h[?1004h]0;Claude CodeClaude Code v2.1.358
+Sonnet 5.6 · API Usage Billing
+/made/world/proj
+manual mode on
+effort: medium · /effort
+$[2G]0;✳ Claude Code[>0q[?u]7501;?[c]7501;state=idle:app=claude-code]0;Claude Code[2G  g[5G[5Go[6G]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[Gyou: go
+Working…   ( running UserPromptSubmit hook )
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[1A[2K[GWorking…
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G(B[?2004h[2K[1A[2K[1A[2K[Gmanual mode on
+effort: medium · /effort
+$  w[5G[5Gai[7G[7Gt[8G[8Gi[9G[9Gn[10G[10Gg[11G[11G [12G[12Go[13G[13Gn[14G[14Ge[15G[2K[1A[2K[1A[2K[1A[2K[Gyou: waiting one
+Working…
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G[3A[9G   ( running UserPromptSubmit hook )[2G[3B[2K[1A[2K[1A[2K[1A[2K[GQueued  ·  ctrl+x ctrl+s to send now
+Working…
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[Gmanual mode on
+effort: medium · /effort
+$  w[5G[5Ga[6G[6Gi[7G[7Gt[8G[8Gi[9G[9Gn[10G[10Gg[11G[11G [12G[12Gt[13G[13Gw[14G[14Go[15G[2K[1A[2K[1A[2K[1A[2K[1A[2K[Gyou: waiting two
+Working…
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G[2K[1A[2K[1A[2K[1A[2K[GQueued  ·  ctrl+x ctrl+s to send now
+Working…
+manual mode on  ·  esc to interrupt
+effort: medium · /effort
+$[2G[2K[1A[2K[G$[2G[2A[9G   ( running Stop hook )[2G[2B]133;C]133;D[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[Gclaude: The first words. The late words.
+Baked for 9s · done 2:32 PM
+you: waiting one
+you: waiting two
+Working…
+manual mode on  ·  esc to interrupt
+$[2G]133;A;redraw=0]7501;state=working:app=claude-code[2K[1A[2K[1A[2K[Gclaude: answer 2
+Working…   ( running Stop hook )
+manual mode on  ·  esc to interrupt
+$[2G]133;C]133;D]7501;state=done:app=claude-code[2K[1A[2K[1A[2K[GChurned for 0s · done 2:32 PM
+manual mode on
+$[2G]0;A made title

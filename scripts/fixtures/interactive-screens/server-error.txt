@@ -1,0 +1,52 @@
+# server-error · Claude Code 2.1.358, its plain form · 240 x 400 · recorded 2026-12-27; made-up names and folders
+word 7501 state=idle:app=claude-code
+call SessionStart {"source":"startup"}
+record idle
+word 7501 state=working:app=claude-code
+call UserPromptSubmit {"permission_mode":"default","prompt":"go"}
+word 133 A;redraw=0
+word 7501 state=working:app=claude-code
+record busy
+file user text
+screen first cursor=1,8
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go
+|API error · retrying in 1s · attempt 1/10
+|manual mode on  ·  esc to interrupt
+|effort: medium · /effort
+|$
+verdict OK it asks again by itself
+screen second cursor=1,8
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go
+|API error · retrying in 2s · attempt 2/10
+|manual mode on  ·  esc to interrupt
+|effort: medium · /effort
+|$
+call MessageDisplay {"delta":"a good answer"}
+call Stop {"last_assistant_message":"a good answer"}
+word 133 C
+word 133 D
+word 7501 state=done:app=claude-code
+record idle
+file assistant text
+file system stop_hook_summary
+file system turn_duration
+screen end cursor=1,9
+|[Screen Reader Mode: on via env]
+|Claude Code v2.1.358
+|Sonnet 5.6 · API Usage Billing
+|/made/world/proj
+|you: go
+|claude: a good answer
+|Cogitated for 1s · done 2:32 PM
+|manual mode on
+|effort: medium · /effort
+|$
+verdict OK the turn ended well
