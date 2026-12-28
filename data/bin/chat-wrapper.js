@@ -1145,6 +1145,7 @@ function flushRefused() {
     const acts = lostActs[why]; lostActs[why] = 0;
     if (rows.length || acts) record('queue_dropped', { ...(why === 'exit' && rows.length ? LEFT.ends(rows) : droppedRecordFor(rows, { dropId: `${process.pid}-${++dropSeq}`, turnId: null })), by: why, ...(acts ? { acts } : {}) });
   }
+  noteLeft();   // their record is kept
   const over = openedBack && !turnBusy && !cliOwesTurn && !(stopping && stopping.held); openedBack = false;
   if (over) saysIdle();
 }
@@ -1183,12 +1184,13 @@ const unbegun = () => awaitingStart && !openers.includes(BEGUN) && openers.some(
 const openerRow = (x) => { if (x.row === undefined) { const o = lineOf(x.line); x.row = isPersons(o) && !isCommandFrame(o) ? { id: '', msgId: o.webui_msg_id, ts: x.at || null, text: frameText(o), attachments: frameAttachments(o) } : null; } return x.row; };
 /** THE PROGRAM ENDED BEFORE ITS TURN'S FIRST WORD (主开发 r18857): the hooks on a prompt run before that word, and the program writes the message down behind them. So nobody read it, and no file has it. A person's words go
  *  into the same record as those that waited behind it, in front of them. One that was sent again has a record of its own, which has told what became of it */
-function openerBack() {
-  for (const x of ownTurn.splice(0).concat(unbegun() ? openers.splice(0) : [])) {
-    const row = x.gone ? null : openerRow(x), r = row && HR.get(row.msgId);
-    if (!row || (r && r.state !== 'handed')) continue;
-    refusedRows.exit.push(neverReached(lineOf(x.line), 'exit'));
-    log(`the CLI ended before its turn's first word: the person's message ${row.msgId} goes back into the input box`);
+function openerBack() { unreadBack(ownTurn.splice(0).concat(unbegun() ? openers.splice(0) : []), 'exit'); }
+function unreadBack(list, why) {
+  for (const x of list) {
+    const o = x.line && !x.gone ? lineOf(x.line) : null, r = isPersons(o) ? HR.get(o.webui_msg_id) : null;
+    if (!isPersons(o) || (why === 'exit' && isCommandFrame(o)) || (r && r.state !== 'handed')) continue;
+    refusedRows[why].push(neverReached(o, why));
+    log(`the CLI ended before it had read the person's message ${o.webui_msg_id}: it goes back into the input box`);
   }
 }
 /** THE PROGRAM NEVER READ THEM (row B-2f5a, above): what the cut turn was opened with, `names`: the stamps its own word gives (null: a program that writes none, so all of `lines`; none at all of one that does: nothing that bears a stamp is ours, but a command, which it may not name). A person's words go back into
@@ -1516,10 +1518,12 @@ let awaitingStart = false;
  *  AN INTERRUPT READ BEFORE «started» STOPS NOTHING: it is answered with success, the message listed as still queued, and the turn runs to its end. So a Stop pressed that early waits for the word (holdEarlyStop). */
 let stopOut = false, hookCut = false, opening = null, openEntry = null, begins = false, earlyStop = null;
 /** WRITTEN WHILE THE HOOK ON ANOTHER ONE'S PROMPT RAN (another agent's message, by the program's own inbox): the first word of that turn does not name them, so their own turn is still to come, and may be stopped in ITS hook
- *  (r18895). The program rests: nothing is to come. Nor of one that the turn which runs has taken in at a step of its own (r18857's follow): the program says so, by its stamp */
+ *  (r18895). The program rests: nothing is to come. Nor of one that the turn which runs has taken in at a step of its own (r18857's follow): the program says so, by its stamp. «Started» says it
+ *  within a turn that runs alone: where one is waited for, it is the word of a turn of its own, whichever line of ours the wait is for (as noteNames and jumpNamed have it). The record of the message (`attachment`) is known of one that
+ *  was handed over; that the queue's two words, `started` and `completed`, come of one typed in another prompt's hook rests on no recording */
 let ownTurn = [];
 function joined(msg) {
-  const u = msg.type === 'attachment' ? msg.attachment && msg.attachment.source_uuid : msg.type === 'command_lifecycle' && (msg.state === 'completed' || (msg.state === 'started' && turnBusy)) ? msg.command_uuid : '';
+  const u = msg.type === 'attachment' ? msg.attachment && msg.attachment.source_uuid : msg.type === 'command_lifecycle' && (msg.state === 'completed' || (msg.state === 'started' && turnBusy && !awaitingStart)) ? msg.command_uuid : '';
   if (typeof u === 'string' && u) ownTurn = ownTurn.filter((x) => !x.line.includes(u));
 }
 function notNamed(line, names) {
@@ -1693,14 +1697,20 @@ function droppedRecordFor(rows, { dropId, turnId } = {}) {
 /** …AND THE FILE SAYS THE PERSON'S WORDS THAT WAIT, whole, as the record this wrapper writes at the program's end (`left`: src/waits-as-typed.js `leftIn`, 主开发 r18857): what is held, and in front of it the message that
  *  opens a turn which has not said its first word, or whose own turn is still to come (ownTurn). (Not that one over a link: the program there lives on, and may read it. Not one sent again: its own record tells of it.) A program on this machine may outlive its wrapper
  *  by the turn it is in, and read it all the same: then the words stand in the box, and in the conversation */
-const leftRows = () => [...refusedRows.exit, ...(OFFSET_MODE ? [] : ownTurn.concat(unbegun() ? openers : []).filter((x) => x.line && !x.gone).map(openerRow).filter((r) => r && !HR.has(r.msgId))), ...promptQueue.filter((q) => !q.origin && !q.jump).map((q) => ({ id: q.id, msgId: q.msgId, ts: q.ts, text: q.text, attachments: q.attachments }))];
-const LEFT = require(path.join(__dirname, '..', '..', 'src', 'waits-as-typed.js')).leftIn(meta, { rows: leftRows });
-/** in the file the moment it changes: this process may be ended from outside the next. Behind each piece of input and of the program's output: behind a Stop's interrupt, which waits for no disk, and before the list that names them is said (endBatch) */
-let leftSaid = '';
+const leftRows = () => [...refusedRows.held, ...refusedRows.exit, ...refusedRows.unread, ...(OFFSET_MODE ? [] : ownTurn.concat(unbegun() ? openers : []).filter((x) => x.line && !x.gone).map(openerRow).filter((r) => r && !HR.has(r.msgId))),
+  ...promptQueue.filter((q) => !q.origin && !q.jump && !HR.has(q.msgId)).map((q) => ({ id: q.id, msgId: q.msgId, ts: q.ts, text: q.text, attachments: q.attachments }))];
+let leftLast = [];
+const inBatch = () => batchDepth > 0, going = (now) => (inBatch() ? leftLast.filter((x) => !now.some((r) => r.msgId === x.msgId)) : []);   // said by the file, and gone since: the record that carries them is said, and not kept yet
+const LEFT = require(path.join(__dirname, '..', '..', 'src', 'waits-as-typed.js')).leftIn(meta, { rows: () => { const now = leftRows(); return going(now).concat(now); } });
+const sameRow = (a, b) => a.msgId === b.msgId && a.text === b.text, sameRows = (a, b) => a.length === b.length && a.every((r, i) => sameRow(r, b[i]));
+/** in the file the moment it changes, for this process may be ended from outside the next: behind each piece of input and of the program's output, so behind a Stop's interrupt, which waits for no disk. WORDS THAT COME IN are
+ *  written before the list that names them is said (endBatch comes next). WORDS THAT GO stay in the file, whoever writes it, until the record that carries them is kept (endBatch, flushRefused): a process that is ended between
+ *  the two leaves them twice, never nowhere */
 function noteLeft() {
   try {
-    const now = leftRows().map((r) => `${r.msgId}:${r.text.length}`).join(); if (now === leftSaid || shuttingDown) return;
-    leftSaid = now; clearTimeout(metaTimer); if (persistMeta()) scheduleMeta();
+    const now = leftRows(); if (sameRows(now, leftLast) || shuttingDown) return;
+    if (inBatch() && now.every((r) => leftLast.some((x) => sameRow(x, r)))) return;
+    leftLast = going(now).concat(now); clearTimeout(metaTimer); if (persistMeta()) scheduleMeta();   // what waits
   } catch (e) { log(`what waits could not be written down (${(e && e.code) || 'an error'})`); }
 }
 
@@ -2607,7 +2617,8 @@ function openGateAfterKill() {
   if (stopping) settleStop("its CLI was ended by a jump's kill");   // the Stop window's own settle (its frames, its held interrupt)
   turnBusy = false; awaitingStart = false; cliOwesTurn = false; handed.length = 0; landedThisTurn = []; cliState = null;
   if (earlyStop) dropEarly();   // B-2f5a: nothing of the ended CLI's turn is waited for
-  stopOut = hookCut = begins = false; opening = openEntry = null; ownTurn = [];
+  stopOut = hookCut = begins = false; opening = openEntry = null;
+  if (ownTurn.length) { unreadBack(ownTurn.splice(0), 'held'); if (!refusedFlush) refusedFlush = setImmediate(flushRefused); }   // typed beside another one's message: the program that had them is over, and the new one never hears of them
   clearTimeout(boundTimer); boundTimer = null; boundUntil = null;
 }
 /** The jump's message reached the CLI: its act ends. */
@@ -2903,7 +2914,7 @@ function processLine(line) {
     } else if (msg.type === 'assistant') opening = null;
     if (msg.type === 'result' && opening && Array.isArray(msg.errors) && PROMPT_CHECK.test(String(msg.errors[0]))) neverChecked(opening.names, opening.lines, opening.entry);   // no hook said it: the result does
     if (over) {
-      if (hookCut && awaitingStart) { hookCut = false; neverChecked(null, openers.map((x) => x.line).filter(Boolean), openEntry); openEntry = null; }   // it ended with no first word
+      if (hookCut && awaitingStart) { hookCut = false; neverChecked(null, openers.map((x) => x.line).filter(Boolean), openEntry); openEntry = null; openers = []; if (msg.type !== 'result') awaitingStart = false; }   // it ended with no first word: none of these is waited for any longer
       if (msg.type === 'result' || !awaitingStart) { opening = null; stopOut = hookCut = false; if (earlyStop) earlyOver(); }
       if (msg.type !== 'result') ownTurn = [];
     }
@@ -3207,7 +3218,7 @@ function startChild() {
     // Trim buffer if too large (keep last MAX_BUFFER chars, aligned to line boundary)
     trimBuffer();
     schedulePersist();
-    } finally { noteLeft(); endBatch(); }
+    } finally { noteLeft(); endBatch(); noteLeft(); }
   });
 
   // Child stderr → log + kept as the LAST ERROR the UI can show. "host
@@ -3565,7 +3576,7 @@ try {
         log(`stdin frame not handled (${e && e.message}) — a parsed frame is never re-sent as text`);
       }
     }
-    } finally { noteLeft(); endBatch(); }
+    } finally { noteLeft(); endBatch(); noteLeft(); }
   });
 } catch (err) {
   log(`stdin setup failed: ${err.message}`);

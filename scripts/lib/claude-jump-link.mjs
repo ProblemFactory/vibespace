@@ -5,12 +5,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { scratchDir, anchored } from '../scratch.mjs';
 import { mutantCopies } from '../mutant-copy.mjs';
 
 export const J = JSON.stringify, LONG = 20000, HOLD = 500, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..'), FG = createRequire(import.meta.url)('../../src/fixture-guard.js');
 export const until = async (fn, ms = LONG) => { for (const end = Date.now() + ms; ; await sleep(10)) { const v = fn(); if (v || Date.now() > end) return !!v; } };
 
 // ── the wrapper and its copies ──
@@ -46,16 +47,22 @@ export const stage = (tag) => {
   const LINK_FILE = path.join(T, 'link.cjs'); fs.writeFileSync(LINK_FILE, LINK);
   let seq = 0;
   /** one conversation over such links → its scene's facts · `given`: what the program was given, by kind, in its order · `told`: the receiver's lines · `back`: what the hub is told of the message · `listed`: how often it stands in the last list */
-  const scene = async (wrapper, run, { word = AGENT, names = true, bound = 60000, here = false } = {}) => {   // `here`: the program runs on this machine, with no link between
+  const scene = async (wrapper, run, { word = AGENT, names = true, bound = 60000, here = false, again = false } = {}) => {   // `here`: the program runs on this machine, with no link between · `again`: the message `old` is known not to have been delivered, by its record and by the conversation's own file
     const d = path.join(T, 's' + ++seq), f = {}; fs.mkdirSync(d); const at = (n) => path.join(d, n), text = (n) => { try { return fs.readFileSync(at(n), 'utf8'); } catch { return ''; } };
     fs.writeFileSync(at('err'), ''); fs.writeFileSync(at('out'), [state('running'), init(...(names ? [U('z0')] : [])), RESULT, state('idle')].map((x) => J(x) + '\n').join(''));
-    const w = spawn(process.execPath, [wrapper, at('s.buf'), at('s.json'), process.execPath, LINK_FILE, here ? '0' : '__VS_OFFSET__'], { env: { ...CLEAN, ...(here ? {} : { VIBESPACE_REMOTE_SID: 'jt-' + seq }), LD_DIR: d, LD_WORD: here ? '' : word, CLAUDE_WEBUI_JUMP_STOP_MS: String(bound) }, stdio: ['pipe', 'pipe', 'pipe'] });
+    if (again) {
+      const file = path.join(d, 'cfg', 'projects', FG.encodeCwd(process.cwd()), CONV + '.jsonl'), day = '2026-01-01T00:00:00.000Z'; for (const x of [path.dirname(file), at('handed')]) fs.mkdirSync(x, { recursive: true });
+      fs.writeFileSync(file, J({ type: 'user', uuid: U('z0'), timestamp: day, message: { role: 'user', content: 'an earlier one' } }) + '\n');
+      fs.writeFileSync(at('handed/' + CONV + '.json'), J({ v: 1, conv: CONV, frames: [{ msgId: 'old', cliUuid: U('old'), copy: J({ type: 'user', msgId: 'old', message: { role: 'user', content: [{ type: 'text', text: 'the words of old' }] } }), cli: null, state: 'undelivered', at: Date.parse(day), settledAt: Date.parse(day), via: 'exit' }] }));
+    }
+    const w = spawn(process.execPath, [wrapper, at('s.buf'), at('s.json'), process.execPath, LINK_FILE, here ? '0' : '__VS_OFFSET__'], { env: { ...CLEAN, ...(here ? {} : { VIBESPACE_REMOTE_SID: 'jt-' + seq }), LD_DIR: d, ...(again ? { CLAUDE_CONFIG_DIR: path.join(d, 'cfg') } : {}), LD_WORD: here ? '' : word, CLAUDE_WEBUI_JUMP_STOP_MS: String(bound) }, stdio: ['pipe', 'pipe', 'pipe'] });
     kids.add(w); const recs = [], ended = new Promise((r) => w.on('close', r)); let part = '', marks = 0;
     w.stdout.on('data', (x) => { part += x; for (let i; (i = part.indexOf('\n')) >= 0; part = part.slice(i + 1)) { try { recs.push(JSON.parse(part.slice(0, i))); } catch { } } }); w.stderr.on('data', () => { }); w.stdin.on('error', () => { });
     const lines = (file) => text(file).split('\n').slice(0, -1).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
     const kind = (o) => (o.webui_msg_id ? o.webui_msg_id : o.webui_origin === 'jump' ? ({ [WORDS]: 'message', [OTHER]: 'other', '/goal clear': 'clear' }[o.message.content[0].text] || 'MESSAGE') : /^vs-jump-\d/.test(o.request_id) ? 'stop' : o.request_id);   // `MESSAGE`: with the line that says that a turn was stopped for it
+    const over = () => w.exitCode !== null || w.signalCode !== null;
     const S = {
-      recs, text, journal: () => text('chat-wrapper.log'), tells: (l) => fs.appendFileSync(at('err'), l + '\n'), mark: (n) => fs.writeFileSync(at(n), ''), clear: (n) => fs.unlinkSync(at(n)), ended: () => until(() => w.exitCode !== null),
+      recs, text, journal: () => text('chat-wrapper.log'), tells: (l) => fs.appendFileSync(at('err'), l + '\n'), mark: (n) => fs.writeFileSync(at(n), ''), clear: (n) => fs.unlinkSync(at(n)), ended: () => until(over), signal: (s) => w.kill(s),
       raw: (o) => w.stdin.write((typeof o === 'string' ? o : J(o)) + '\n'), of: (file, k) => lines(file).filter((o) => kind(o) === k), has: (file, k, ms) => until(() => S.of(file, k).length > 0, ms), kinds: (file) => lines(file).map(kind),
       says: async (...xs) => { const m = 'jt-' + ++marks; fs.appendFileSync(at('out'), xs.concat({ type: 'system', subtype: 'status', ld: m }).map((x) => J(x) + '\n').join('')); return until(() => recs.some((r) => r.ld === m)); },
       writes: (...xs) => fs.appendFileSync(at('out'), xs.map((x) => J(x) + '\n').join('')),
@@ -65,9 +72,9 @@ export const stage = (tag) => {
     };
     f.up = await until(() => recs.some((r) => r.state === 'idle')) && (here || await until(() => S.journal().includes('attached sid='))); if (names && !here && word === AGENT) f.served = await until(() => J(S.caps()) === '["now"]');
     Object.assign(f, await run(S));
-    if (w.exitCode === null) { S.raw({ type: 'control_request', request_id: 'probe', request: { subtype: 'mcp_status' } }); f.probe = await S.has('in', 'probe'); }   // whatever it was to give before this one has been given
+    if (!over()) { S.raw({ type: 'control_request', request_id: 'probe', request: { subtype: 'mcp_status' } }); f.probe = await S.has('in', 'probe'); }   // whatever it was to give before this one has been given
     const out = { f, given: S.kinds('in').filter((k) => k !== 'probe').join(' '), told: S.told().join(), back: S.back().join(), listed: S.listed(), box: recs.filter((r) => r.type === 'queue_dropped').flatMap((r) => (r.items || []).map((x) => x.msgId)).join(), recs, note: S.note, tail: S.journal().split('\n').filter((l) => /jump|input |link|exited/.test(l)).slice(-7).map((l) => l.slice(25, 210)) };
-    if (w.exitCode === null) w.kill('SIGKILL'); await ended; return out;
+    if (!over()) w.kill('SIGKILL'); await ended; return out;
   };
   return { CW, red, scene };
 };
