@@ -32,6 +32,7 @@ const FASTBIN_RETRY_MS = 15 * 60e3;   // B-323e (r1381 (4)): a FAILED local copy
 // THE DRIVE WITH THE HUB's DATA MAY NOT ANSWER (主开发 r18809, lane bl-storage): nothing that runs here by a clock or a reconnect asks it on the hub's thread
 const PROG_EVERY_MS = 5 * 60e3;   // how often the sweep looks where the program is (_lookProg)
 const DISK_WAIT_MS = 5000;        // how long a question to a disk is waited for
+const DISK_ASK_PATH = '/usr/bin:/bin:/usr/sbin:/sbin';   // where the program of that question is looked for
 const GIVE_UP_MS = 5 * 60e3;      // when a question that stands is given up and asked anew (oneOut, _dataAnswers)
 const DATA_FRESH_MS = 1000;       // how long an answer of the drive with the data holds for the next asker
 const NOT_THERE = new Set(['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM']);   // a disk's own «there is no such file» (or none for us); any other failure says nothing of the file
@@ -777,15 +778,16 @@ class MountManager {
       });
       return;
     }
-    execFile(local, ['version'], { timeout: require('./rclone-pin.js').STAGE_ASK_MS }, (err, out) => {   // the bound the new copy is asked in: a program this size starts slowly from a network folder, and its silence kept the old one with no word
-      const have = String(out || '').match(/rclone (v[\d.]+)/)?.[1] || null;
-      if (err || !have) { console.warn(`[mounts] data/bin/rclone did not say its version (${!err ? 'no version in its answer' : err.killed ? 'no answer in time' : `it failed: ${err.code || err.signal || 'no code'}`}) — it is kept, asked again at the next start`); return; }
-      if (have === MountManager.RCLONE_PIN) return;
-      console.log(`[mounts] pinned rclone ${have} → ${MountManager.RCLONE_PIN} (upgrading data/bin copy)`);
-      this.installRclone({ runs: have }).then(   // the row's line is the install's own (r10398 (1))
-        (r) => { console.log(`[mounts] rclone upgraded to ${r.version}`); },
-        (e) => { console.warn(`[mounts] rclone upgrade failed (keeping ${have}): ${e.message}`); });
-    });
+    // by the starter, as every start of it: a start from this process waits on the hub's thread for the drive the program lies on. The bound the new copy is
+    // asked in: a program this size starts slowly from a network folder, and its silence kept the old one with no word
+    const r = await viaStarter(local, ['version'], { timeoutMs: require('./rclone-pin.js').STAGE_ASK_MS, capture: true, maxBuffer: 64 * 1024, envAdd: { PATH: process.env.PATH || '' } });
+    const have = (endedOk(r) && String(r.stdout || '').match(/rclone (v[\d.]+)/)?.[1]) || null;
+    if (!have) { console.warn(`[mounts] data/bin/rclone did not say its version (${endedOk(r) ? 'no version in its answer' : noAnswer(r) ? 'no answer in time' : `it failed: ${r.code != null ? r.code : failWords(r)}`}) — it is kept, asked again at the next start`); return; }
+    if (have === MountManager.RCLONE_PIN) return;
+    console.log(`[mounts] pinned rclone ${have} → ${MountManager.RCLONE_PIN} (upgrading data/bin copy)`);
+    this.installRclone({ runs: have }).then(   // the row's line is the install's own (r10398 (1))
+      (r) => { console.log(`[mounts] rclone upgraded to ${r.version}`); },
+      (e) => { console.warn(`[mounts] rclone upgrade failed (keeping ${have}): ${e.message}`); });
   }
 
   /** 主开发 r10320 (7): THE ROW's ONE PROGRAM LINE — set only when the hub could NOT install its pin (which program runs instead —
@@ -1818,7 +1820,7 @@ class MountManager {
   }
   async update(id, patch = {}) {
     const m = this._get(id);
-    const wasMounted = this.isMounted(m) || m.desired === 'mounted';
+    const wasMounted = this._wanted(m);
     let reseeded = false;   // item six: this edit changed a sync worker's scope — its cursor's removal is awaited before any reconnect
     if (patch.name && patch.name !== m.name) {
       if (this._state.mounts.some(x => x.id !== id && x.name === patch.name)) throw new Error('A mount with that name exists');
@@ -1847,7 +1849,11 @@ class MountManager {
       if (cpNew && !path.isAbsolute(cpNew)) throw new Error('Custom path must be absolute');
       if (cpNew && cpNew !== (m.customPath || '')) await this._ensureMountpointDir(cpNew, { id: m.id });
     }
-    if (this._upOrComing(m)) await this.unmount(id);
+    // The edit's own unmount moves the person's word at its call: what moves it behind that is a person's Disconnect, pressed while this edit waits (for
+    // the unmount, the landing). It stands, and nothing reconnects against it (r13011 (2))
+    if (wasMounted) this._goesOn(id);
+    const down = this._upOrComing(m) ? this.unmount(id) : null, word0 = this._word?.get(id) || 0;
+    await down;
     if (patch.name) m.name = String(patch.name).slice(0, 60);
     if (patch.mode === 'ro' || patch.mode === 'rw') m.mode = patch.mode;
     if (patch.customPath !== undefined) {
@@ -1880,8 +1886,11 @@ class MountManager {
       // item six (主开发 r12289 / r12293 / r12393): then REMOVED ON THE WRITER's THREAD, never on the hub's loop (_cursorOwe, _cursorWait)
       if (said === 'reseed' && row.syncStateFile) { reseeded = true; this._cursorOwe(m.id, path.join(this.pathOf(m), row.syncStateFile)); }
     }
-    const word0 = this._word?.get(id) || 0;   // its follow (r13011 (2)): the person's word (their Disconnects) as the edit begins its waits
-    this._save({ now: true, why: 'a storage edited' }); await this._landed('a storage edited');   // B-574d S-mounts: awaited — its remount and bounce come after it
+    // STILL WANTED: written with the edit, so that an edit whose landing fails (a drive that does not answer) leaves a storage that the sweep starts. One whose old
+    // sync point goes first says at its end whether it is connected again: there only a landing that fails writes it
+    const wish = () => { if (wasMounted && (this._word?.get(id) || 0) === word0) m.desired = 'mounted'; };
+    if (!reseeded) wish();
+    try { this._save({ now: true, why: 'a storage edited' }); await this._landed('a storage edited'); } catch (e) { wish(); throw e; }   // B-574d S-mounts: awaited — its remount and bounce come after it
     // its follow (r13011 (3)): NO WAIT WHERE NOTHING RECONNECTS — a storage that was not connected is answered saved at once; its removal is
     // handed now (after its record lands, (1)) and the connect's own gate (mount) holds the owed mark
     if (reseeded && !wasMounted) this._cursorWait(id);
@@ -1894,7 +1903,7 @@ class MountManager {
     // swallowed catch here was why an unwritable path change looked like a
     // successful save; no-silent-failure rule).
     // its follow (r13011 (2)): THE PERSON's WORD READ AGAIN AFTER THE WAITS — a Disconnect pressed meanwhile (another page) stands: nothing
-    // reconnects against it (the edit's own unmount above moved the word before word0 was read)
+    // reconnects against it (word0, above)
     if (wasMounted && (this._word?.get(id) || 0) === word0) {
       try { await this.mount(id); }
       catch (e) { if (!this._errors.get(id)) { this._errors.set(id, this._sayE(id, e)); this._notify(); } }
@@ -1902,11 +1911,7 @@ class MountManager {
     // Editing a CREDENTIAL (token refresh, endpoint change) must reach every
     // mount point that resolves through it — bounce the mounted children.
     if (this._kindOf(m) === 'credential') {
-      for (const c of this._childrenOf(id)) {
-        if (this.isMounted(c) || c.desired === 'mounted') {
-          try { await this.unmount(c.id); await this.mount(c.id); } catch {}
-        }
-      }
+      for (const c of this._childrenOf(id)) await this._bounce(c);
     }
     return m.id;
   }
@@ -2037,6 +2042,7 @@ class MountManager {
     // mountpoint — it used to answer false, which the client called a failure).
     this._connecting = this._connecting || new Set();
     this._joins = this._joins || new Map();
+    (this._askedUnder = this._askedUnder || new Map()).set(id, this._word?.get(id) || 0);   // the person's word this ask came under, one that joins below too (_wanted)
     if (this._connecting.has(id)) {
       const j = this._joins.get(id), w = this._word?.get(id) || 0;
       if (j && (this._connWord?.get(id) || 0) !== w) return j.catch(() => { }).then(() => ((this._word?.get(id) || 0) !== w || !this._state.mounts.some((x) => x.id === id) ? false : this.mount(id)));   // its follow: an Unmount since that connect began — this Connect is the last word: once that one ends, a connect anew, unless a later Unmount or a removal came
@@ -2045,7 +2051,7 @@ class MountManager {
     this._connecting.add(id); (this._connWord || (this._connWord = new Map())).set(id, this._word?.get(id) || 0);   // its follow: the person's word this connect began under
     this._notify(); // every client shows "Connecting…" for the whole window
     const p = (async () => {
-      try { return await this._mountInner(id); }
+      let on = false; try { const r = await this._mountInner(id).finally(() => { on = !!this._endedByEdit?.delete(id); }); return r === false && on ? 'starting' : r; }   // an edit ended it and connects it anew: its press did not fail
       finally { this._connecting.delete(id); this._joins.delete(id); this._connWord?.delete(id); this._notify(); }
     })();
     this._joins.set(id, p);
@@ -2085,7 +2091,7 @@ class MountManager {
       this._errors.set(id, lostAt != null ? this._sayW(id, 'start_lost_wait', { min: String(leftMin) }) : 'could not tell whether this storage’s previous connection still runs (a process did not answer) — it is tried again by itself');
       this._notify(); return false;
     }
-    if (pid0) { m.desired = 'mounted'; this._save(); return this._watchStart(m, this.pathOf(m), pid0, opts); }
+    if (pid0) { if (moved()) return false; m.desired = 'mounted'; this._save(); return this._watchStart(m, this.pathOf(m), pid0, opts); }
     // The row's own pre-flight (OneDrive resolves its drive through Graph; a VibeSpace bridge refuses a token THIS
     // instance minted — a self-mount deadlocks the server): `undefined` = go on, anything else is the answer.
     // a child's pre-flight runs on its parent (the record that holds the connection)
@@ -2099,7 +2105,9 @@ class MountManager {
     // guidance instead of mounting a dead folder.
     if (!m.parentId && prow.rootMayBeDenied?.(m, MountManager) && !m.remotePath) {
       if (!(await this._dataAnswers())) return moved() ? false : this._startDataAway(m);
-      if (await this._probeRootDenied(m)) {
+      const denied = await this._probeRootDenied(m);
+      if (moved()) return false;   // converted, edited, disconnected or removed while the root was asked (up to 20 s): that act has the last word
+      if (denied) {
         m.kind = 'credential';
         m.desired = 'unmounted';
         this._errors.delete(id);
@@ -2229,7 +2237,12 @@ class MountManager {
       if (this._state.mounts.some((x) => x.id === id) && this.isMounted(m)) await Promise.resolve(this.unmount(id, { internal: true })).catch(() => { });   // its read (S2): it mounted before it was ended — the dead endpoint released, the person's word unchanged
       return false;
     }
-    if (st && (st.error === 'LOG_AWAY' || st.away)) return this._startDataAway(m);   // its log did not open in time, or the program's place is not known: nothing was started, and nothing will be by this ask
+    if (st && (st.error === 'LOG_AWAY' || st.away)) {   // its log did not open in time, or the program's place is not known: nothing was started, and nothing will be by this ask
+      const away = !!st.away || !(await this._dataAnswers());
+      if (moved()) return false;
+      if (away) return this._startDataAway(m);
+      st.error = 'LOG ETIMEDOUT';   // the drive answers and that one file does not: a log refused as by a disk (its own words, below), with the backoff of a start that failed
+    }
     m.desired = 'mounted';
     if (!st || !st.started || !st.pid) {
       // NO REPLY IS NO VERDICT (law 5): «could not be started», never «died» — the person's words are today's for a start that never ran;
@@ -2315,6 +2328,17 @@ class MountManager {
 
   /** Mounted, or on its way there: what an edit, a removal or a conversion takes down first. One still coming up went on with the old settings, or without its record */
   _upOrComing(m) { return this.isMounted(m) || !!this._starting?.has(m.id) || !!this._connecting?.has(m.id); }
+  /** Meant to be up, asked before an edit takes it down: mounted, wanted by its record, or a Connect in flight that no Disconnect ended (a first Connect is written
+   *  as wanted only behind its start; before that an edit ended it and connected nothing in its place) */
+  _wanted(m) { return this.isMounted(m) || m.desired === 'mounted' || (!!this._connecting?.has(m.id) && this._askedUnder?.get(m.id) === (this._word?.get(m.id) || 0)); }
+  /** A connect in flight that is ended now by an edit, which connects it anew: its press is answered «on its way» */
+  _goesOn(id) { if (this._connecting?.has(id)) (this._endedByEdit = this._endedByEdit || new Set()).add(id); }
+  /** Taken down and connected anew with what was just saved, where it is wanted; a person's Disconnect meanwhile has the last word */
+  async _bounce(m) {
+    if (!this._wanted(m)) return;
+    this._goesOn(m.id);
+    try { const down = this.unmount(m.id), word = this._word?.get(m.id) || 0; await down; if ((this._word?.get(m.id) || 0) === word) await this.mount(m.id); } catch { }
+  }
   /** Wait for the fuse mount WHILE ITS DAEMON LIVES (never a fixed 5 s):
    *  'mounted' | 'died' (pid gone) | 'hung' (no CPU progress for hungMs) |
    *  'ceiling' — the last two SIGKILL it. Progress = utime+stime. */
@@ -3193,7 +3217,7 @@ class MountManager {
    *  THE STARTER as every check of a mount is: a hung storage may hold every file thread of the hub, and its rescue waits on none of them (r9718 M4). Any
    *  answer is one, a refusal too → true, good for a second; none within DISK_WAIT_MS → false. A child that stands there past its end IS the witness: no second one
    *  beside it, until it ends or is given up (after five minutes, then ten, then every twenty: a drive taken off and mounted anew never answers the old one). A starter with
-   *  no answer: a file thread is asked. Asked before all that a clock or a reconnect does with a storage: its sign-in is opened with the key file that
+   *  no answer: a file thread is asked. Its program is looked for in the system's folders alone (DISK_ASK_PATH): the hub's own path may name a folder of that drive. Asked before all that a clock or a reconnect does with a storage: its sign-in is opened with the key file that
    *  lies there, read on the hub's thread (src/secret-box.js), and a check made while that drive is away would judge a storage that is well. */
   _dataAnswers() {
     if (this._dataOkAt && performance.now() - this._dataOkAt < DATA_FRESH_MS) return Promise.resolve(true);
@@ -3201,7 +3225,7 @@ class MountManager {
       const held = this._dataHeld; if (held && performance.now() - held.at < held.patience) return false;
       const name = path.join(this.dataDir, `.does-it-answer-${process.pid}-${this._dataAskN = (this._dataAskN || 0) + 1}`);
       let mine = null; const ended = () => { if (mine && this._dataHeld === mine) this._dataHeld = null; };
-      const r = await viaStarter('test', ['-e', name], { timeoutMs: DISK_WAIT_MS, envAdd: { PATH: process.env.PATH || '' }, onLateExit: ended, onLost: ended,
+      const r = await viaStarter('test', ['-e', name], { timeoutMs: DISK_WAIT_MS, envAdd: { PATH: DISK_ASK_PATH }, onLateExit: ended, onLost: ended,
         onTimeout: () => { mine = this._dataHeld = { at: performance.now(), patience: held ? Math.min(held.patience * 2, 4 * GIVE_UP_MS) : GIVE_UP_MS }; } });
       const there = !!r && !!r.timedOut ? false : !!r && !r.unknown && r.started !== false ? true : await waited(oneOut(this, 'data by a thread', () => fs.promises.stat(name).then(() => true, () => true)), false);
       if (there) { this._dataOkAt = performance.now(); this._dataHeld = null; }
@@ -3209,10 +3233,12 @@ class MountManager {
     }).catch(() => true);
   }
 
-  /** A start that met it away: said on the row. No try is counted, so the first sweep behind its answer starts the storage. */
+  /** A start that met it away: said on the row. No try is counted, so the first sweep behind its answer starts the storage: through the block that a teardown left on
+   *  its path too (each round without an answer renews it), as the teardown's own first try goes (`afterSweep`, r9714 (8)) */
   _startDataAway(m) {
     m.desired = 'mounted';
-    this._reconnects?.delete(m.id);
+    if (!m.parked && this.pathBlocked(this.pathOf(m))) (this._reconnects = this._reconnects || new Map()).set(m.id, { attempts: 0, nextAt: 0, afterSweep: this._sweepN || 0 });
+    else this._reconnects?.delete(m.id);
     if (m.parked && m.parked.trying) {   // a parked storage's own try: not counted either
       m.parked.trying = false; m.parked.nextAt = this._nowMs();
       try { this.onPark?.(m, { ...this._parkInfo(m), update: true }); } catch { }
@@ -3242,11 +3268,12 @@ class MountManager {
     try { const { pruneSignIns } = require('./gmail-sync'); pruneSignIns(this._driveSignIns); pruneSignIns(this.gmail && this.gmail._signIns); } catch { }   // B-e40d: a sign-in's client leaves at its day's end
     this._sweepBusy = true;
     try {
-      if (!(await this._dataThere())) return;
+      const any = this._state.mounts.length > 0;   // no storage: nothing here rests on that drive, and nobody is asked (the look for the program below has a bound of its own)
+      if (any ? !(await this._dataThere()) : (this._dataAwayAt = 0)) return;
       this._sweepN = (this._sweepN || 0) + 1;   // 主开发 r9714 (8): a teardown's first try comes at the sweep after its own
       if (this._pinOwed) void this.maybeUpgradePinnedRclone();
       if (Date.now() - (this._progAt || 0) >= PROG_EVERY_MS) void this._lookProg();
-      if (this._keyNo !== undefined) { const was = JSON.stringify(this._keyNo); this._keyNo = undefined; if (JSON.stringify(this._keyFact()) !== was) this._notify(); }   // the key file laid back, or lost: said within a round
+      if (any && this._keyNo !== undefined) { const was = JSON.stringify(this._keyNo); this._keyNo = undefined; if (JSON.stringify(this._keyFact()) !== was) this._notify(); }   // the key file laid back, or lost: said within a round
       const all = [...this._state.mounts], from = Math.max(0, all.findIndex((x) => x.id === this._sweepAt)); this._sweepAt = null;   // a round that the drive cut short goes on where it ended
       for (const m of [...all.slice(from), ...all.slice(0, from)]) {
         if (this._kindOf(m) === 'credential') continue;
@@ -3581,12 +3608,12 @@ class MountManager {
   }
 
   async _mountCephfs(id) {
-    const m = this._get(id), gen = this._mountGen?.get(id);
+    const m = this._get(id), gen = this._mountGen?.get(id), moved = () => this._mountGen?.get(id) !== gen || (!!this._state && !this._state.mounts.includes(m));   // (a suite calls it on a bare `this`)
     const mp = this.pathOf(m);
     const dest = await this._ensureMountpointDir(mp, { quarantine: true, id }).catch((e) => { this._strandedRefused(m, e); this._errors.set(id, this._sayE(id, e)); this._notify(); throw e; }); // sudo -n fallback covers root-owned parents
     if (dest) this._noteStranded(m, dest);   // B-5ce7 (B-f230, r1 #19): a CephFS mount's stranded files reach For-you too
     await this._ensureModprobeShim(); // 3.5.0-class images lack kmod — see above
-    if (!(await dataAnswers(this))) return this._mountGen?.get(id) !== gen || !this._state.mounts.includes(m) ? false : this._startDataAway(m);   // its key is opened next (主开发 r18809)
+    if (!(await dataAnswers(this))) return moved() ? false : this._startDataAway(m);   // its key is opened next (主开发 r18809)
     // `sudo mount -t ceph <mons>:<path> <mp> -o name=<user>,secret=<key>,mds_namespace=<fs>`
     // Root-only, so sudo (the container has passwordless sudo). Secret rides in
     // the -o options (argv is world-readable in /proc for the ~1s the mount
@@ -3598,7 +3625,9 @@ class MountManager {
     return new Promise((resolve) => {
       // B-323e's part 3 remainder: asked of the starter (the secret rides its argv as before — the starter writes no argv anywhere). An
       // ended failure is cephfs_failed as before; a start with NO ANSWER is judged by the mount table alone (mounted ⇒ mounted)
-      viaStarter('sudo', ['-n', 'mount', '-t', 'ceph', src, mp, '-o', opts], { timeoutMs: 30000, termFirst: SUDO_TERM_GRACE_MS, capture: true, maxBuffer: 1024 * 1024, envAdd: { PATH: process.env.PATH || '' } }).then((r) => {   // the buffer: execFile's own default, as the release had it
+      viaStarter('sudo', ['-n', 'mount', '-t', 'ceph', src, mp, '-o', opts], { timeoutMs: 30000, termFirst: SUDO_TERM_GRACE_MS, capture: true, maxBuffer: 1024 * 1024, envAdd: { PATH: process.env.PATH || '' } }).then(async (r) => {   // the buffer: execFile's own default, as the release had it
+        // Disconnected, edited or removed while it ran (up to 30 s): that act found nothing to take down. What is mounted by now is let go, and nothing is written
+        if (moved()) { if (endedOk(r) || noAnswer(r)) await this._kernelUnmount(m, mp, () => true); return resolve(false); }
         // B-98a7 (主开发 r9359 / r9420): the program's own error output is taken with the -o word and its key CUT OUT (the one helper of
         // both sites: src/mount-argv.js cutMountSecret), before any cut of length — sudo's refusal («Sorry, user … is not allowed to
         // execute '<the command>' …») quotes every argument; the starter's own words (codes, «no answer») carry none
@@ -5026,16 +5055,11 @@ class MountManager {
     if (!this._state.mounts.some((x) => x.id === holder.id)) throw MW.refusal('storage_removed_meanwhile');   // R2 (r12289 S2): removed (another page) while its landing waited — said by name; no follow-up, nothing bounced
     this._notify();
     if (hrow.afterToken) await hrow.afterToken(holder, this);   // the row's follow-up (OneDrive resolves its drive now)
-    const bounce = async (m) => {
-      if (this.isMounted(m) || m.desired === 'mounted') {
-        try { await this.unmount(m.id); await this.mount(m.id); } catch {}
-      }
-    };
-    if (this._kindOf(holder) === 'credential') { for (const c of this._childrenOf(holder.id)) await bounce(c); }
+    if (this._kindOf(holder) === 'credential') { for (const c of this._childrenOf(holder.id)) await this._bounce(c); }
     else {
-      await bounce(holder);
+      await this._bounce(holder);
       // r16266: a folder under a connected storage reads the sign-in that storage keeps; one whose own row waits for it is started by nobody else, one that works is left alone
-      for (const c of this._childrenOf(holder.id)) if (this._authRefused(c)) await bounce(c);
+      for (const c of this._childrenOf(holder.id)) if (this._authRefused(c)) await this._bounce(c);
     }
     return holder.id;
   }

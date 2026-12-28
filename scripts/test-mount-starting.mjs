@@ -16,6 +16,8 @@
 //     the next daemon mounts (the log was reopened 'w' at every spawn)
 //   ⑨ the VFS cache moves across a remount only when clean (lane vfs-cache-local): dirty ⇒ kept; clean ⇒ the local dir,
 //     the old one removed by a child after the mount; a witness-skipping mutant moves a dirty cache (red)
+//   ⑩ an act of a person on a storage that is still starting (主开发 r18910): an edit leaves ONE program, with the new settings; a removal none
+//     (red: the release's look, «mounted» alone: the program goes on without a record)
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -206,6 +208,16 @@ try {
     const cm = msrc.includes(from) ? await cacheRun(require(MCc.write('src/mounts.js', editAnchor(msrc, from, "witness: { dirty: false, items: 0, why: 'clean' } }", "src/mounts.js"), 'nowitness')).MountManager, 'm', true) : null;
     ok(gateOf(cm) && cm.given === cm.local && !cm.oldAfter, '⑨ NEGATIVE CONTROL: the witness skipped ⇒ the DIRTY cache moves and its old dir (the un-uploaded write) is deleted (red)', JSON.stringify(cm));
   }
+
+  // ── ⑩ an edit and a removal of a storage whose daemon is still starting ──
+  const argvOf = (pid) => { try { return fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0'); } catch { return []; } };
+  const ge = makeMgr(MountManager, 'acts', [rec('E', { FAKE_SCAN_S: '30' }), rec('R', { FAKE_SCAN_S: '30' })]); all.push(ge);
+  const mpE = ge.pathOf(ge._get('E')), s1 = await ge.mount('E'), e1 = await ge._daemonPids(mpE); await ge.update('E', { mode: 'ro' }); const e2 = await ge._daemonPids(mpE);
+  ok(s1 === 'starting' && e1.length === 1 && e2.length === 1 && e1[0] !== e2[0] && !argvOf(e1[0]).filter(Boolean).length && argvOf(e2[0]).includes('--read-only') && spawns(mpE) === 2 && verdictOf(row(ge, 'E').starting) && ge._get('E').desired === 'mounted', '⑩ an edit of a starting storage: its program is ended and ONE other starts, with the new settings (read-only)', JSON.stringify({ s1, e1, e2, spawns: spawns(mpE), argv: argvOf(e2[0]).slice(2, 6) }));
+  const removal = async (g, id) => { const mp = g.pathOf(g._get(id)), s = await g.mount(id), was = await g._daemonPids(mp); await g.remove(id); const left = await g._daemonPids(mp), r = { s, was: was.length, left: left.length, row: !!row(g, id), spawns: spawns(mp) }; await g._killMountDaemon(mp); return r; };
+  const gone = await removal(ge, 'R'); ok(gone.s === 'starting' && gone.was === 1 && gone.left === 0 && !gone.row && gone.spawns === 1, '⑩ a removal of a starting storage: its program is ended, and none comes after it', JSON.stringify(gone));
+  const MR = require(MC.write('src/mounts.js', editAnchor(src, "  _upOrComing(m) { return this.isMounted(m) || !!this._starting?.has(m.id) || !!this._connecting?.has(m.id); }", '  _upOrComing(m) { return this.isMounted(m); }', 'src/mounts.js'), 'mounted-alone')).MountManager, gr = makeMgr(MR, 'acts-red', [rec('Q', { FAKE_SCAN_S: '30' })]); all.push(gr);
+  const stays = await removal(gr, 'Q'); ok(stays.was === 1 && stays.left === 1 && !stays.row, '⑩ NEGATIVE CONTROL: only a mounted storage taken down first ⇒ the removed one\'s program goes on without a record (red)', JSON.stringify(stays));
 
   // (the row's source pins of src/lib/sidebar-mounts.js + the zh/ja words: MOVED to the fast scripts/test-mount-starting-pins.mjs — lane lg-text-legs-2, B-94d3: a leg that reads only source text runs in every lane's gate)
 } finally {

@@ -9,17 +9,18 @@
 //     never returns; an Unmount while it is out; what a mail folder, a CephFS, the evidence of a hang and a start that is coming up do meanwhile; the paths that are blocked stay so.
 //     RED: the question left out and the release's look for the program; the key's state asked of the file for every list; a mail folder's sign-in renewed with no question
 //   ② where the program is: remembered; gone at a start ⇒ one new look and one more try, then the start's own refusal; laid by hand ⇒ met by a look of the sweep
-//   ③ the log of a start, in the real starter: one that does not open holds that start alone, and what opens later starts nothing; the marker and the rotation; the old road
-//     (after two faults) the same; the starter ends with the hub though a log still stands. RED: the log opened on the starter's own thread; its last word cut
-//   ④ the last lines of a log that does not answer are none, asked beside the loop; the two sentences of the row in three languages; a parked storage's own try is not counted;
+//   ③ the last lines of a log that does not answer are none, asked beside the loop; the two sentences of the row in three languages; a parked storage's own try is not counted;
 //     the person's word against a start that is coming up: Unmount, Connect, a removal, an edit
+//   ④ (主开发 r18910, round 956) an act while a Connect is still «Connecting…»: an edit ends in one mount with the new settings, an Unmount between them in none; an edit whose
+//     landing fails leaves the storage wanted; a conversion, an adoption, a kernel mount meet the act that came meanwhile. A log that does not open while the drive answers
+//     keeps the backoff; the block of a teardown; the key's state each round; no storage, no question; a hub born while the drive is away; three wanted storages and one that
+//     is removed while the round is cut; a question whose child ends at its kill. RED: every scene over the lines as they were
 // THE DRIVE IS IN THE LEG's HAND: a call beside the loop on the folder waits while it is `away`; one on the thread is written down and stands HOLD_MS (as the thread would, only for ever).
-// ③ and ④ use a pipe nobody reads or writes: its opening stands in the kernel, as on such a drive. Run: node scripts/test-mounts-data-away.mjs
+// The log of a start, in the real starter: scripts/test-mount-start-log.mjs. Run: node scripts/test-mounts-data-away.mjs
 import { anchored, scratchDir } from './scratch.mjs';   // FIRST of the lib imports (B-ba47)
 import { checker } from './lib/check.mjs';
 import { diskAnswered, untilFact } from './lib/disk-answers.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
-import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -29,19 +30,18 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), J
 const { ok, report } = checker(), MC = mutantCopies('storages-data-away', REPO), read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
 const HOLD_MS = 25, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // the product waits up to five seconds for a disk (a mail folder asks every fifteen): here a moment, while the drive is away and never else (its own number is read from its text below); `real`: a leg whose drive comes back meanwhile
-const later = globalThis.setTimeout; globalThis.setTimeout = Object.assign((fn, ms, ...a) => later(fn, ms >= 1000 && ms <= 15000 && drive.away && !drive.real ? 60 : ms, ...a), later);
+const later = globalThis.setTimeout; globalThis.setTimeout = Object.assign((fn, ms, ...a) => later(fn, ms >= 1000 && ms <= 15000 && (drive.away || drive.short) && !drive.real ? 60 : ms, ...a), later);
 
 // ── the drive ──
 // onLoop: calls of the hub's thread there; out: calls beside the loop, one file thread each; kids: the children that stand at it. `full`: the drive is well and no file thread is free
-const drive = { dir: null, away: null, real: false, full: null, onLoop: [], out: [], kids: [] };
+const drive = { dir: null, away: null, real: false, short: false, full: null, onLoop: [], out: [], kids: [] };
 const on = (p) => typeof p === 'string' && (p === drive.dir || p.startsWith(drive.dir + path.sep)), there = (p) => !!drive.away && on(p);
 const stand = new Int32Array(new SharedArrayBuffer(4));
 for (const name of Object.keys(fs).filter((k) => k.endsWith('Sync') && typeof fs[k] === 'function')) {
   const real = fs[name]; fs[name] = Object.assign(function (p, ...a) { if (there(p)) { drive.onLoop.push(`${name} ${path.relative(drive.dir, p) || '.'}`); Atomics.wait(stand, 0, 0, HOLD_MS); } return real.call(this, p, ...a); }, real);
 }
-const opened = [];   // every opening beside the loop, away or not
 for (const name of ['stat', 'lstat', 'open', 'readFile', 'readdir', 'realpath', 'access', 'mkdir', 'rename', 'unlink']) {
-  const real = fs.promises[name]; fs.promises[name] = async function (p, ...a) { if (name === 'open') opened.push(String(p)); if (there(p) || (drive.full && on(p))) { const q = `${name} ${path.relative(drive.dir, p) || '.'}`; drive.out.push(q); try { await (drive.away || drive.full).p; } finally { drive.out.splice(drive.out.indexOf(q), 1); } } return real.call(this, p, ...a); };
+  const real = fs.promises[name]; fs.promises[name] = async function (p, ...a) { if (there(p) || (drive.full && on(p))) { const q = `${name} ${path.relative(drive.dir, p) || '.'}`; drive.out.push(q); try { await (drive.away || drive.full).p; } finally { drive.out.splice(drive.out.indexOf(q), 1); } } return real.call(this, p, ...a); };
 }
 const gate = () => { let open; const p = new Promise((r) => { open = r; }); return { p, open }; };
 const goes = (mm) => { drive.away = gate(); drive.onLoop = []; if (mm) mm._dataOkAt = 0; };   // (…a second after its last answer)
@@ -61,17 +61,17 @@ function world(M, { program = true } = {}) {
   const data = path.join(ROOT, `w${++worlds}`, 'data'), own = path.join(data, 'bin', 'rclone'); fs.mkdirSync(path.dirname(own), { recursive: true }); if (program) fs.writeFileSync(own, 'the program');
   // the owner's case: the vault's engine is there and no second password is set, so the key file is read at every use
   const off = BOX.registerVault(data, { keyFor: (name, o) => o.legacy(), state: () => 'not_set_up' });
-  const mm = new M({ dataDir: data }), asks = [], w = { mm, data, own, asks, off, questions: 0, hold: null, dead: false, answer: () => ({ started: true, code: 0, stdout: 'f.txt\n', stderr: '' }) };
+  const mm = new M({ dataDir: data }), asks = [], w = { mm, data, own, asks, off, questions: 0, hold: null, dead: false, ends: false, fuse: null, path: null, up: null, answer: () => ({ started: true, code: 0, stdout: 'f.txt\n', stderr: '' }) };
   const enc = (t) => mm._enc(t);
   mm._state.mounts.push({ id: 'share', name: 'share', type: 's3', origin: 'imported', desired: 'mounted', endpoint: 'https://s3.example.test', bucket: 'b', accessKey: 'made-up', secretKeyEnc: enc('made up') },
     { id: 'od', name: 'od', type: 'onedrive', desired: 'mounted', driveId: 'd1', tokenEnc: enc(J({ access_token: 'made', refresh_token: 'up' })) },
     { id: 'down', name: 'down', type: 'sftp', desired: 'mounted', sshHost: 'files.example.test', sshUser: 'u', passEnc: enc('made up') });
-  const up = new Set(['share', 'od']);
+  const up = w.up = new Set(['share', 'od']);
   Object.assign(mm, { _rcloneFlagsHelp: '--rc-addr', _save() { }, isMounted: (m) => up.has(m.id), _daemonAlive: async () => true, _probeMountpoint: async () => ({ health: 'ok', ms: 1 }), _daemonPids: async () => [],
     _adoptable: async () => 0, _ensureMountpointDir: async () => null, _carryCache: async () => true, _rcSocketReady: () => null, _watchStart: async (m) => { up.add(m.id); return true; } });
-  CS.setChildStarter({ stats: () => ({}), run: async (cmd, args, o = {}) => { if (/^fusermount/.test(cmd)) return { started: true, code: 0 };
-    if (cmd === 'test') { w.questions++; if (w.hold) await w.hold.p; if (w.dead) return { unknown: true, why: 'no starter' }; if (!there(args[1])) return { started: true, code: 1 }; o.onTimeout?.(0); drive.kids.push(o); return { started: true, timedOut: true }; }   // the question: a child that stands past its end is told and stays
-    asks.push({ cmd, what: o.detach ? 'start' : args[0], type: (o.env || {}).RCLONE_CONFIG_VS_TYPE || '', log: o.detach || null }); const r = w.answer(cmd, args, o); return o.detach && r.started ? { ...r, pid: 1, starttime: 1 } : r; } });
+  CS.setChildStarter({ stats: () => ({}), run: async (cmd, args, o = {}) => { if (/^fusermount/.test(cmd)) { w.fuse?.(); return { started: true, code: 0 }; }
+    if (cmd === 'test') { w.questions++; w.path = (o.envAdd || {}).PATH; if (w.hold) await w.hold.p; if (w.dead) return { unknown: true, why: 'no starter' }; if (!there(args[1])) return { started: true, code: 1 }; o.onTimeout?.(0); if (w.ends) { o.onLateExit?.(); return { started: true, timedOut: true }; } drive.kids.push(o); return { started: true, timedOut: true }; }   // the question: a child that stands past its end is told and stays
+    asks.push({ cmd, args, what: o.detach ? 'start' : args[0], type: (o.env || {}).RCLONE_CONFIG_VS_TYPE || '', host: (o.env || {}).RCLONE_CONFIG_VS_HOST || '', log: o.detach || null }); const r = w.answer(cmd, args, o); return o.detach && r.started ? { ...r, pid: 1, starttime: 1 } : r; } });
   drive.dir = data; mm.list();   // a page has been open
   w.what = () => asks.splice(0).map((a) => `${a.what} ${a.type}`).sort();
   w.rows = () => Object.fromEntries(mm._state.mounts.map((m) => [m.id, mm._errors.get(m.id) ? mm._errorCodeOf(m.id).errorCode || mm._errors.get(m.id) : '']));
@@ -144,9 +144,10 @@ const round = async (M) => {
   ok(rc === false && ck.length === 0 && cr === 'start_data_away', 'a CephFS storage whose drive goes while its start is made ready: its key is not read, its row says why', { rc, ck, cr });
   // a mail folder: its worker renews its sign-in once an hour, by its own clock, with a client whose sealed half is opened with the key
   const mail = { id: 'mail', name: 'mail', type: 'gmail', desired: 'mounted', tokenEnc: mm._enc(J({ refresh_token: 'made up' })), mintedClient: { id: 'c-old', sealed: mm._enc('made up') } }; mm._state.mounts.push(mail); let cfg = null; const start = mm.gmail.start; mm.gmail.start = (c) => { cfg = c; }; mm._mountGmail('mail'); mm.gmail.start = start; mm.gmail._presets = () => [{ key: 'default', clientId: 'c-new', clientSecret: 'made up' }];
-  const net = globalThis.fetch, sent = []; globalThis.fetch = async (u, o) => { sent.push(String(o.body)); return { ok: true, json: async () => ({ access_token: 'renewed', expires_in: 3600 }) }; }; const worker = (c) => ({ cfg: c, tok: { refresh_token: 'made up' } });
-  goes(mm); const p1 = mm.gmail._accessToken(worker(cfg)); await sleep(200); const waitsM = { onLoop: [...drive.onLoop], sent: sent.length }; await comes(); const tok = await p1, by = sent.splice(0).join(); goes(mm); await mm.gmail._accessToken(worker({ ...cfg, ready: null })); const redM = [...drive.onLoop]; await comes(); globalThis.fetch = net; mm._state.mounts.pop();
+  const net = globalThis.fetch, sent = []; globalThis.fetch = async (u, o) => { sent.push(String(o.body)); return { ok: true, json: async () => ({ access_token: 'renewed', expires_in: 3600 }) }; }; const worker = (c) => ({ cfg: c, state: 'syncing', tok: { refresh_token: 'made up' } }); let told = 0; mm.gmail._onProgress = () => { told++; };
+  goes(mm); const box = worker(cfg), p1 = mm.gmail._accessToken(box); await sleep(200); const waitsM = { onLoop: [...drive.onLoop], sent: sent.length, state: box.state, told }; await comes(); const tok = await p1, by = sent.splice(0).join(); goes(mm); await mm.gmail._accessToken(worker({ ...cfg, ready: null })); const redM = [...drive.onLoop]; await comes(); globalThis.fetch = net; mm._state.mounts.pop();
   ok(waitsM.onLoop.length === 0 && waitsM.sent === 0 && tok === 'renewed' && /client_id=c-old/.test(by), 'a mail folder\'s sign-in is renewed behind the drive\'s answer, with the client it was made with', { waitsM, tok, by });
+  ok(waitsM.state === 'waiting' && waitsM.told === 1 && box.state === 'syncing' && told === 2, 'its row is told that the pass waits, and that it goes on, once each', { waitsM, is: box.state, told });
   ok(redM.some((c) => /\.mounts-key$/.test(c)), 'RED: with no question the key is read on the hub\'s thread, by the worker\'s own clock', redM); w.off();
 }
 
@@ -164,46 +165,16 @@ part('② WHERE THE PROGRAM IS');
   w.answer = (cmd) => (cmd === 'rclone' ? gone : fine()); fs.unlinkSync(w.own); await mm._lookProg(); mm._tools = new Map(); const no = await mm.rcloneAvailable(); fs.writeFileSync(w.own, 'x'); const yes = await mm.rcloneAvailable(); ok(no === false && yes === true, '«not there» on the Storage page looks once more: laid by hand, it is there at the next read', { no, yes }); w.off();
 }
 
-part('③ THE LOG OF A START');
-const PROC = 'src/server/child-starter-proc.js', PSRC = read(PROC), pipes = [];
-const pipe = (name) => { const p = path.join(ROOT, name); execFileSync('mkfifo', [p], { stdio: 'ignore' }); return p; }, letGo = (p) => { const fd = fs.openSync(p, fs.constants.O_RDWR | fs.constants.O_NONBLOCK); pipes.push(fd); return fd; };   // both ends held: whoever stands at its opening goes on
-const mark = (name) => path.join(ROOT, name), starts = (S, log, file, timeoutMs, more = {}) => S.run('sh', ['-c', 'echo up; echo ran >> "$1"', 'sh', mark(file)], { detach: { log, ...more }, wholeEnv: true, env: { PATH: process.env.PATH }, timeoutMs });
-const quietLog = { warn() { } }, own = [];
-/** one start whose log stands, one of another storage beside it; then the first one's log opens after all */
-const two = async (S, tag) => {
-  const stuck = pipe(`${tag}.stuck`), a = starts(S, stuck, `${tag}.a`, 400), b = starts(S, path.join(ROOT, tag, 'logs', 'b.log'), `${tag}.b`, 20000), rb = await b, ra = await a, again = await starts(S, stuck, `${tag}.again`, 700);
-  const once = opened.filter((p) => p === stuck).length; letGo(stuck); let next; await untilFact(() => next && next.started, 'the log that opened after all', { step: async () => { next = await starts(S, stuck, `${tag}.next`, 20000); await sleep(20); } });
-  if (rb.started) await untilFact(() => fs.existsSync(mark(`${tag}.b`)), 'the other storage\'s program'); await untilFact(() => fs.existsSync(mark(`${tag}.next`)), 'the next start\'s program');
-  await untilFact(() => CS.standing.n === 0, 'its logs closed'); const held = fs.readdirSync('/proc/self/fd').filter((n) => { try { return fs.readlinkSync('/proc/self/fd/' + n) === stuck; } catch { return false; } }).length;
-  return { a: ra.error || J(ra), b: rb.started === true, once, held, again: again.error, later: [`${tag}.a`, `${tag}.again`].filter((f) => fs.existsSync(mark(f))) };
-};
-{
-  const S = CS.createChildStarter({ log: quietLog }); own.push(S); const r = await two(S, 'now'); part('  one road');
-  ok(r.a === 'LOG_AWAY' && r.b === true, 'a log that does not open: that start is answered «not started» at its bound, and another storage\'s start beside it goes on', r);
-  ok(r.again === 'LOG_AWAY' && r.later.length === 0, 'asked again meanwhile: the same word; and what the drive opens later starts nothing', r);
-  const log = path.join(ROOT, 'turn', 'logs', 't.log'); fs.mkdirSync(path.dirname(log), { recursive: true }); fs.writeFileSync(log, 'the words of an earlier one\n'); const t = await starts(S, log, 'turn.ran', 20000, { mark: '=== a marker', rotateAt: 10 });
-  await untilFact(() => /up/.test(fs.readFileSync(log, 'utf8')), 'the program\'s own line'); ok(t.started && fs.readFileSync(log, 'utf8') === '=== a marker\nup\n' && fs.readFileSync(log + '.1', 'utf8') === 'the words of an earlier one\n', 'past its size the log is moved aside; the marker stands first, the program\'s lines behind it', fs.readFileSync(log, 'utf8'));
-  fs.writeFileSync(path.join(ROOT, 'a-file'), ''); const no = await starts(S, path.join(ROOT, 'a-file', 'x.log'), 'none', 20000); ok(no.started === false && /^LOG E[A-Z]+$/.test(no.error), 'a disk that refuses the log: its own code', no);
-  const fault = path.join(ROOT, 'fault.js'); fs.writeFileSync(fault, 'process.exit(3);\n'); const O = CS.createChildStarter({ script: fault, log: quietLog }); own.push(O); for (let k = 0; k < 2; k++) await O.run('true', [], { timeoutMs: 3000 });
-  const o = await two(O, 'old'); ok(O.stats().direct === true && o.a === 'LOG_AWAY' && o.b === true && o.again === 'LOG_AWAY' && o.later.length === 0 && o.once === 1 && o.held === 1, 'the old road, in the hub\'s own process, the same: the log asked once for the two starts, and what it opened later closed again (this suite\'s own end is left)', o);
-  part('  both roads'); const OPENS = "  openStartLog({ log: m.log, mark: m.mark, rotateAt: m.rotateAt }, Number(m.timeoutMs)).then(go, no);\n", SYNC = "  let h = null; try { const fd = require('fs').openSync(String(m.log), 'a'); h = { fd, close: async () => require('fs').closeSync(fd) }; } catch (e) { return no(e); }\n  go(h);\n";
-  const R = CS.createChildStarter({ script: MC.write(PROC, anchored(PSRC, OPENS, SYNC, 'on-its-thread'), 'on-its-thread'), log: quietLog, guardMs: 300 }); own.push(R); await R.run('true', [], { timeoutMs: 20000 });   // it is up
-  const stuck = pipe('red.stuck'), ra = starts(R, stuck, 'red.a', 500), rb = await starts(R, path.join(ROOT, 'red', 'b.log'), 'red.b', 500); letGo(stuck); await ra;
-  ok(rb.started !== true, 'RED: the log opened on the starter\'s own thread: the other storage\'s start has no answer either', rb);
-  const ends = async (script, tag) => { const E = CS.createChildStarter({ ...(script ? { script } : {}), log: quietLog }), at = pipe(`${tag}.stuck`); await starts(E, at, tag, 300); const p = E.closePipe(), over = new Promise((r) => p.once('exit', () => r('ended')));
-    let t; const is = await Promise.race([over, new Promise((r) => { t = setTimeout(() => r('stands'), script ? 1000 : 20000); })]); clearTimeout(t); letGo(at); await over; return is; };
-  const LAST = "  if (standing.n) process.kill(process.pid, 'SIGKILL');", e = await ends(null, 'end'), eR = await ends(MC.write(PROC, anchored(PSRC, LAST, '  ', 'no-last-word'), 'no-last-word'), 'end-red');
-  ok(e === 'ended' && eR === 'stands', `the hub is gone while a log still stands: the starter ends (${e}). RED: without its last word it waits for the drive (${eR})`, { e, eR });
-}
-
-part('④ THE LAST LINES, THE WORDS, A PARKED STORAGE');
+part('③ THE LAST LINES, THE WORDS, A PARKED STORAGE');
 {
   const w = world(MountManager), { mm } = w; await mm._lookProg(); fs.mkdirSync(path.join(w.data, 'mount-logs'), { recursive: true }); fs.writeFileSync(path.join(w.data, 'mount-logs', 'down.log'), 'one\ntwo\n');
   const lines = await mm.tailMountLog('down', 5); goes(mm); const none = await mm.tailMountLog('down', 5), asked = [...drive.onLoop]; await comes();
   ok(J(lines) === J(['one', 'two']) && none.length === 0 && asked.length === 0, 'the last lines of a log; none while its drive is away, and nothing asked on the thread', { lines, none, asked });
   const code = async (error) => { w.answer = (cmd, args, o) => (o.detach ? { started: false, code: null, error } : { started: true, code: 0 }); const r = await mm.mount('down'); const c = mm._errorCodeOf('down'); return { r, code: c.errorCode, why: (c.errorParams || {}).why || '' }; };
-  const away = await code('LOG_AWAY'), full = await code('LOG ENOSPC'); ok(away.r === false && away.code === 'start_data_away' && full.code === 'start_log_refused' && full.why === 'ENOSPC', 'a start whose log did not open says so on its row; one whose log the disk refused, with the disk\'s word', { away, full });
+  const late = await code('LOG_AWAY'), full = await code('LOG ENOSPC'); ok(late.r === false && late.code === 'start_log_refused' && late.why === 'ETIMEDOUT' && full.code === 'start_log_refused' && full.why === 'ENOSPC', 'a start whose log did not open in time, or was refused by the disk, says so on its row, with the reason', { late, full });
   const D = {}; for (const l of ['zh', 'ja']) D[l] = (await import(path.join(REPO, `src/lib/i18n-${l}.js`))).default;
+  const SB = read('src/lib/sidebar-mounts.js'), WAIT = (/m\.gmailState === 'waiting'\) \{[^\n]*\n\s*sync\.textContent = tr\('([^']+)'\);/.exec(SB) || [])[1];
+  ok(!!WAIT && !!D.zh[WAIT] && !!D.ja[WAIT] && SB.indexOf("m.gmailState === 'waiting'") < SB.indexOf('prog && prog.total > 0'), 'the page: a mail folder that waits says so in three languages, before the count of a pass that stands still', WAIT);
   const K = ['start_data_away', 'start_log_refused'].map((c) => MW.WORDS[c]); ok(K.every((k) => k && D.zh[k] && D.ja[k]) && /磁盘/.test(D.zh[K[0]]) && /ディスク/.test(D.ja[K[0]]), 'both sentences in Chinese and Japanese', K);
   const mine = mm._state.mounts[2], reads = ['start_data_away', 'start_log_refused'].map((c) => { mm._errors.set('down', mm._sayW('down', c, { why: 'ENOSPC' })); return mm._authRefused(mine); }); mm._errors.set('down', 'login expired'); ok(J(reads) === J([false, false]) && mm._authRefused(mine), 'neither reads as a refused sign-in, which the sweep would leave to the person', reads);
   const m = mm._state.mounts[2]; m.parked = { n: 2, trying: true, triedAt: 1, nextAt: 9e15, mp: mm.pathOf(m) }; goes(mm); await mm.mount('down', { via: 'parkTry' }); await comes(); ok(m.parked && m.parked.trying === false && m.parked.n === 2 && m.parked.nextAt <= Date.now(), 'a parked storage\'s own try that met the drive away is not counted, and is due again', m.parked); delete m.parked;
@@ -226,6 +197,78 @@ part('④ THE LAST LINES, THE WORDS, A PARKED STORAGE');
   ok(joins.again === 'starting' && anew.again === false && anew.asked === 'start_data_away', 'a Connect meanwhile joins it; one behind an Unmount is a connect of its own', { joins, anew }); w.off();
 }
 
-part('the end'); CS.setChildStarter(null); for (const S of own) { try { S.closePipe(); } catch { } } for (const fd of pipes) fs.closeSync(fd);
+part('④ AN ACT WHILE A STORAGE IS COMING UP, AND WHAT A ROUND OWES');
+/** every scene of this part over one MountManager; `starts`: the hosts of the programs that were started, in turn */
+const acts = async (M) => {
+  const out = {}, w = world(M), { mm } = w, fine = w.answer, down = mm._state.mounts[2]; await mm._lookProg(); mm._landed = async () => { }; mm._afterSave = (f) => f();
+  const others = mm._state.mounts.slice(0, 2).map((m) => mm.pathOf(m)), alive = mm._daemonAlive = async (mp) => others.includes(mp);   // the two that are well have their programs, and nothing runs where a start or an end is looked at
+  const starts = () => w.asks.splice(0).filter((a) => a.what === 'start').map((a) => a.host || a.type), pushed = (m) => { mm._state.mounts.push(m); return m; };
+  const anew = (desired) => { w.up.delete('down'); down.desired = desired; mm._errors.clear(); mm._reconnects?.clear(); w.asks.length = 0; w.answer = fine; };
+  let edited = 0; const edit = (sshHost) => { const p = mm.update('down', { sshHost }); edited++; return p; };
+  // a first Connect stands at the drive's question while the person acts; the edit is the last act
+  const first = async (act) => { anew('unmounted'); mm._dataOkAt = 0; w.hold = gate(); const n = w.questions, e = edited, p = mm.mount('down'); await untilFact(() => w.questions > n, 'the question'); const rest = act(); await untilFact(() => edited > e, 'the edit');
+    w.hold.open(); w.hold = null; const said = await p; await rest; await diskAnswered(); return { said, desired: down.desired, starts: starts() }; };
+  out.edit = await first(() => edit('one.example.test'));
+  out.stopped = await first(async () => { await mm.unmount('down'); await edit('two.example.test'); });
+  out.last = await first(async () => { await mm.unmount('down'); void mm.mount('down'); await edit('three.example.test'); });
+  { anew('mounted'); w.up.add('down'); const g = gate(); mm._daemonAlive = async () => { await g.p; w.up.delete('down'); return false; }; const p = edit('four.example.test'), q = mm.unmount('down'); g.open(); await Promise.all([p, q]); mm._daemonAlive = alive; await diskAnswered(); out.during = { desired: down.desired, starts: starts() }; }
+  { anew('mounted'); (mm._starting = mm._starting || new Map()).set('down', { pid: 1 }); mm._daemonAlive = async () => { mm._starting.delete('down'); return false; }; const land = mm._landed; mm._landed = async () => { throw new Error('not on the disk'); };
+    const said = await edit('five.example.test').then(() => '', (e) => e.message); mm._landed = land; mm._daemonAlive = alive; const desired = down.desired; await mm._healthSweep(); out.unlanded = { said, desired, starts: starts() }; }
+  { anew('unmounted'); const root = pushed({ id: 'root', name: 'root', type: 'rclone', rcloneType: 'b2', paramsEnc: {}, desired: 'unmounted' }), g = gate(); let at = false; mm._probeRootDenied = async () => { at = true; await g.p; return false; };
+    const p = mm.mount('root'); await untilFact(() => at, 'the look at its root'); await mm.convert('root', 'credential'); g.open(); await p; delete mm._probeRootDenied; mm._state.mounts.pop(); out.convert = { kind: root.kind || '', desired: root.desired, starts: starts() }; }
+  { anew('unmounted'); const g = gate(), adopt = mm._adoptable; let at = false; mm._adoptable = async () => { at = true; await g.p; return 7; }; const p = mm.mount('down'); await untilFact(() => at, 'the look for its program'); await mm.unmount('down'); g.open(); await p; mm._adoptable = adopt; out.adopted = { desired: down.desired, up: w.up.has('down') }; }
+  const log = async (away) => { anew('mounted'); w.answer = (cmd, args, o) => { if (!o.detach) return fine(); if (away) goes(mm); return { started: false, code: null, error: 'LOG_AWAY' }; }; await mm._maybeAutoRemount(down); const r = { code: mm._errorCodeOf('down').errorCode, tries: mm._reconnects.get('down')?.attempts || 0 }; if (away) await comes(); return r; };
+  out.log = await log(false); out.logAway = await log(true);
+  { anew('unmounted'); mm._dataOkAt = 0; await mm._dataAnswers(); const all = mm._state.mounts.splice(0), n = w.questions; goes(mm); mm._keyNo = null; await mm._healthSweep(); out.none = { path: w.path, asked: w.questions - n, onLoop: [...drive.onLoop] }; await comes(); mm._state.mounts.push(...all); }
+  { anew('mounted'); const mp = mm.pathOf(down); mm._noteReconnectBackoff('down', { sweep: mm._sweepN || 0 }); mm.blockPath(mp, 90e3); w.fuse = () => { w.fuse = null; goes(mm); }; await mm._healthSweep(); const met = w.rows().down; starts(); await comes(); await mm._healthSweep(); out.torn = { met, starts: starts() }; mm.unblockPath(mp); }
+  { anew('unmounted'); const ceph = pushed({ id: 'ceph', name: 'ceph', type: 'cephfs', desired: 'unmounted', cephMonHosts: 'mon.example.test', cephUser: 'u', cephSecretEnc: mm._enc('made up') }), g = gate(); let at = false; mm._ensureModprobeShim = async () => { };
+    w.answer = async (cmd, args) => { if (cmd === 'sudo' && args[1] === 'mount') { at = true; await g.p; w.up.add('ceph'); } return fine(); }; const p = mm.mount('ceph'); await untilFact(() => at, 'its mount'); await mm.unmount('ceph'); g.open(); const said = await p; delete mm._ensureModprobeShim; mm._state.mounts.pop(); w.up.delete('ceph');
+    out.kernel = { said, desired: ceph.desired, umounts: w.asks.splice(0).filter((a) => a.args[1] === 'umount').length }; }
+  { anew('unmounted'); const share = mm._state.mounts.shift(), file = path.join(w.data, '.mounts-key'), row = () => (mm.list().find((r) => r.id === 'od').keyFile || {}).code || ''; await mm._healthSweep(); const before = row(); fs.renameSync(file, `${file}.kept`); await mm._healthSweep(); const gone = row(); fs.renameSync(`${file}.kept`, file); await mm._healthSweep(); out.key = { before, gone, back: row() }; mm._state.mounts.unshift(share); }
+  w.off(); return out;
+};
+{
+  const now = await acts(MountManager); part('  over the lines as they were');
+  const WERE = [["const wasMounted = this._wanted(m);", "const wasMounted = this.isMounted(m) || m.desired === 'mounted';"], ['    if (!reseeded) wish();\n', ''], ['catch (e) { wish(); throw e; }', 'catch (e) { throw e; }'],
+    ['const down = this._upOrComing(m) ? this.unmount(id) : null, word0 = this._word?.get(id) || 0;\n    await down;\n', 'const down = this._upOrComing(m) ? this.unmount(id) : null; await down; const word0 = this._word?.get(id) || 0;\n'],
+    ['      if (moved()) return false;   // converted, edited, disconnected or removed while the root was asked (up to 20 s): that act has the last word\n', ''], ['if (pid0) { if (moved()) return false; ', 'if (pid0) { '], ['const away = !!st.away || !(await this._dataAnswers());', 'const away = true;'],
+    ['envAdd: { PATH: DISK_ASK_PATH }', "envAdd: { PATH: process.env.PATH || '' }"], ['if (any ? !(await this._dataThere()) : (this._dataAwayAt = 0)) return;', 'if (!(await this._dataThere())) return;'],
+    ['    if (!m.parked && this.pathBlocked(this.pathOf(m))) (this._reconnects = this._reconnects || new Map()).set(m.id, { attempts: 0, nextAt: 0, afterSweep: this._sweepN || 0 });\n    else this', '    this'],
+    ['        if (moved()) { if (endedOk(r) || noAnswer(r)) await this._kernelUnmount(m, mp, () => true); return resolve(false); }\n', ''],
+    ['      if (any && this._keyNo !== undefined) { const was = JSON.stringify(this._keyNo); this._keyNo = undefined; if (JSON.stringify(this._keyFact()) !== was) this._notify(); }', '      ']];
+  const was = await acts(MC.load('src/mounts.js', WERE.reduce((t, [from, to], i) => anchored(t, from, to, `as-it-was ${i + 1}`), MSRC), 'as-it-was').MountManager), both = (k) => ({ now: now[k], was: was[k] });
+  ok(J(now.edit) === J({ said: 'starting', desired: 'mounted', starts: ['one.example.test'] }) && was.edit.starts.length === 0 && was.edit.desired === 'unmounted', 'an edit saved while a first Connect still says «Connecting…» ends in ONE mount with the new settings, and the press is answered «on its way»; RED (today\'s line): nothing is started in its place', both('edit'));
+  ok(now.stopped.starts.length === 0 && now.stopped.desired === 'unmounted', 'with an Unmount between them: none', now.stopped);
+  ok(J(now.last.starts) === J(['three.example.test']) && now.last.desired === 'mounted' && was.last.starts.length === 0, 'an Unmount and a Connect again before the edit: that Connect is the last word, one mount with the new settings', both('last'));
+  ok(now.during.starts.length === 0 && now.during.desired === 'unmounted' && was.during.starts.length === 1, 'an Unmount pressed while the edit takes its storage down has the last word; RED: connected against it', both('during'));
+  ok(now.unlanded.said === 'not on the disk' && now.unlanded.desired === 'mounted' && J(now.unlanded.starts) === J(['five.example.test']) && was.unlanded.desired === 'unmounted' && was.unlanded.starts.length === 0, 'an edit of one that is coming up whose landing fails keeps the wish: the sweep starts it, with the new settings; RED: lost', both('unlanded'));
+  ok(J(now.convert) === J({ kind: 'credential', desired: 'unmounted', starts: [] }) && was.convert.kind === '', 'a Convert pressed while the root is asked stands; RED: undone', both('convert'));
+  ok(now.adopted.desired === 'unmounted' && !now.adopted.up && was.adopted.up, 'an Unmount pressed while its program is looked for: nothing is adopted; RED: adopted and wanted again', both('adopted'));
+  ok(J(now.log) === J({ code: 'start_log_refused', tries: 1 }) && J(now.logAway) === J({ code: 'start_data_away', tries: 0 }) && was.log.code === 'start_data_away' && was.log.tries === 0, 'one log that does not open while the drive answers: said of the log, and the try is counted; with the drive away the row says so, and none is; RED: the drive blamed, and a whole connect each minute', { ...both('log'), away: now.logAway });
+  ok(now.none.asked === 0 && now.none.onLoop.length === 0 && now.none.path.split(':').every((d) => /^\/usr\/s?bin$|^\/s?bin$/.test(d)) && was.none.asked === 1 && was.none.path === process.env.PATH, 'no storage at all: nobody asks the drive, and nothing there is read; the question\'s program is looked for in the system\'s folders alone', both('none'));
+  ok(now.torn.met === 'start_data_away' && J(now.torn.starts) === J(['five.example.test']) && was.torn.met === 'start_data_away' && was.torn.starts.length === 0, 'a storage taken down just before the drive went: its block, which every round renews, does not hold it past the first round behind the answer; RED: one round late', both('torn'));
+  ok(now.kernel.said === false && now.kernel.desired === 'unmounted' && now.kernel.umounts === 2 && was.kernel.desired === 'mounted' && was.kernel.umounts === 1, 'an Unmount pressed while the kernel mount runs: what it mounted all the same is let go, nothing is written; RED: mounted against the person\'s word', both('kernel'));
+  ok(now.key.before === '' && now.key.gone === 'key-missing' && now.key.back === '' && was.key.gone === '', 'the key\'s file taken away, and laid back: the rows say each within a round, though no sign-in is opened; RED (the line cut): not said', both('key'));
+}
+{
+  // a hub that is born while the drive is away: the program's place is not known yet, and its version is still to be asked
+  const w = world(MountManager), { mm } = w, fine = w.answer, versions = () => w.asks.splice(0).filter((a) => a.what === 'version').map((a) => (a.cmd === w.own ? 'own' : a.cmd)); w.answer = (cmd, args) => (args[0] === 'version' ? { started: true, code: 0, stdout: `rclone ${MountManager.RCLONE_PIN}\n` } : fine());
+  goes(mm); await mm.maybeUpgradePinnedRclone(); const born = { owed: mm._pinOwed, has: await mm.rcloneAvailable(), asked: versions(), onLoop: [...drive.onLoop] }; await comes(); mm._state.mounts[2].desired = 'unmounted'; await mm._healthSweep(); await diskAnswered(); const then = { owed: mm._pinOwed, asked: versions() }; await mm._healthSweep(); const once = versions();
+  ok(born.owed === true && born.has === null && born.asked.length === 0 && born.onLoop.length === 0 && then.owed === false && J(then.asked) === J(['own']) && once.length === 0, 'born while the drive is away: whether the program is there is not known, and is not said; its version, owed since the start, is asked by the first round with an answer, by the starter, once', { born, then, once });
+  // …and the drive answers while that one look is not home: nothing is started from a place nobody knows
+  const x = world(MountManager), mx = x.mm, g = gate(), d = mx._state.mounts[2]; await mx._lookProg(); mx._prog = null; mx._outs = { prog: { at: performance.now(), patience: 1e9, p: g.p } }; drive.short = true; const said = await mx.mount('down'), row = x.rows().down, early = x.asks.splice(0).filter((a) => a.what === 'start').length; drive.short = false; delete mx._outs.prog; g.open(null); await mx._lookProg(); await mx._healthSweep();
+  const starts = x.asks.splice(0).filter((a) => a.what === 'start').map((a) => a.host); ok(said === false && row === 'start_data_away' && early === 0 && d.desired === 'mounted' && J(starts) === J(['files.example.test']), 'the first look for the program is not home: no start, the row waits, and the first round behind it starts the storage', { said, row, early, starts }); x.off(); w.off();
+}
+{
+  // three wanted storages are down, and a fourth one is removed while the round is cut short right before it
+  const w = world(MountManager), { mm } = w, fine = w.answer, s = mm._state.mounts; await mm._lookProg(); mm._afterSave = (f) => f(); s.push({ ...s[2], id: 'last', name: 'last', sshHost: 'last.example.test' }); w.up.clear(); w.answer = (cmd, args, o) => { if (o.detach && !drive.away) goes(mm); return fine(); };
+  const starts = () => w.asks.splice(0).filter((a) => a.what === 'start').map((a) => a.host || a.type); await mm._healthSweep(); const cut = { starts: starts(), at: mm._sweepAt }; await mm.remove('od'); await mm._healthSweep(); const away = starts(); w.answer = fine; await comes(); await mm._healthSweep(); const back = starts(); await mm._healthSweep(); const after = starts();
+  ok(J(cut) === J({ starts: ['s3'], at: 'od' }) && away.length === 0 && J(back) === J(['files.example.test', 'last.example.test']) && after.length === 0, 'three wanted storages, and one removed where the round was cut short: each is started once, in its order, none is forgotten', { cut, away, back, after });
+  // a drive whose waiting call ends at the kill: no child stands, so each question is a new one, one at a time
+  w.ends = true; goes(mm); const n = w.questions, two = await Promise.all([mm._dataAnswers(), mm._dataAnswers()]), one = w.questions - n, held = mm._dataHeld || null, more = [await mm._dataAnswers(), await mm._dataAnswers()], three = w.questions - n; await comes(); const well = await mm._dataAnswers(); w.ends = false;
+  ok(![...two, ...more].some(Boolean) && one === 1 && three === 3 && held === null && well === true, 'a question whose child ends at its kill: no answer all the same, one child for all who ask meanwhile, a new one for the next, and well again at once', { two, one, more, three, well }); w.off();
+}
+
+part('the end'); CS.setChildStarter(null);
 console.warn = warn; globalThis.setTimeout = later; clearInterval(up);
 report();

@@ -249,10 +249,14 @@ class GmailSync {
     }
   }
 
+  /** The row says that a pass waits for that drive, and that it goes on, once each */
+  _waits(w, yes) { if (w.state !== (yes ? 'syncing' : 'waiting')) return; w.state = yes ? 'waiting' : 'syncing'; try { this._onProgress(); } catch { } }
+
   async _accessToken(w) {
     if (w.tok.access_token && (w.tok.expiry || 0) > Date.now() + 60000) return w.tok.access_token;
     // a worker's client is opened below with the key file that lies with the hub's data: while that drive does not answer (src/mounts.js _dataAnswers), the pass waits
-    for (const ready = w.cfg && w.cfg.ready; ready && !(await ready());) { await new Promise((r) => { setTimeout(r, READY_WAIT_MS).unref?.(); }); if (w.stopped) throw new Error('stopped'); }
+    for (const ready = w.cfg && w.cfg.ready; ready && !(await ready());) { this._waits(w, true); await new Promise((r) => { setTimeout(r, READY_WAIT_MS).unref?.(); }); if (w.stopped) throw new Error('stopped'); }
+    this._waits(w, false);
     const client = this._client(w.cfg);
     const body = new URLSearchParams({
       refresh_token: w.tok.refresh_token, client_id: client.clientId,

@@ -72,7 +72,6 @@ export const ROWS = Object.freeze([
   ['src/mounts.js', "'sh'", 'start', 1, 'the rclone binary\'s local copy, once per binary (a failed one is remembered since B-323e)'],
   ['src/mounts.js', "'curl'", 'start', 1, 'the pinned rclone\'s download at a restore'], ['src/mounts.js', "'curl'", 'press', 2, 'the Drive sign-in'],
   ['src/mounts.js', "'unzip'", 'start', 1, 'the pinned rclone\'s unpack'],
-  ['src/mounts.js', 'local', 'start', 1, '`rclone version` at every restore (boot, each vault unlock)'],
   ['src/mounts.js', 'this.rcloneBin()', 'long', 1, '`rclone authorize` (the mount daemon starts through the starter\'s detached ask since lane bl-machines-b\'s 3b9625657)'],
   ['src/mounts.js', 'this.rcloneBin()', 'press', 1, 'the Shared-Drive picker'],
   ['src/mounts.js', "'rmdir'", 'press', 1, 'Unmount / remove / a path edit'],

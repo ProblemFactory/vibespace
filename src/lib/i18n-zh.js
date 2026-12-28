@@ -3636,6 +3636,7 @@ export default {
   "Files that were not uploaded: at least {n}. They are deleted with it.": "至少有 {n} 个文件没有上传，会随它一起删除。",   // r15269 (3)
   "It is not known whether files still wait to be uploaded. Any that do are deleted with it.": "不知道是否还有文件等待上传；如果有，会随它一起删除。",   // r15269 (3)
   "Not started: the drive that holds VibeSpace’s data does not answer. It is started by itself once the drive answers.": "没有启动：存放 VibeSpace 数据的磁盘没有响应。磁盘恢复响应后会自动启动。",
+  "Waiting: the drive that holds VibeSpace’s data does not answer. It goes on by itself once the drive answers.": "正在等待：存放 VibeSpace 数据的磁盘没有响应。磁盘恢复响应后会自动继续。",
   "Not started: the file for its log could not be opened ({why}). It is tried again by itself.": "没有启动：它的日志文件打不开（{why}）。会自动重试。",
   "Could not start the storage’s connection — VibeSpace’s own helper did not start; it is tried again by itself": "无法启动这个存储的连接——VibeSpace 自己的辅助进程没有启动；会自动重试",   // B-323e line 385's small follow (lane bl-machines-b)
   "Waiting for an earlier start of this storage that may still run — up to {min} min, then it connects again by itself": "正在等待这个存储之前的一次启动（它可能仍在运行）——最多 {min} 分钟，之后会自动重新连接",   // B-323e (lane bl-machines-b)

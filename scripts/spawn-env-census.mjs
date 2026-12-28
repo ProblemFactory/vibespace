@@ -509,7 +509,6 @@ export const ROWS = Object.freeze([
   ['src/mounts.js', "'sh'", 'probe', 1, PROBE + ' (the rclone binary copy; the modprobe shim rides the starter since B-323e\'s part 3 remainder)'],
   ['src/mounts.js', "'curl'", 'probe', 3, PROBE + ' (the rclone download, two OAuth callback pokes)'],
   ['src/mounts.js', "'unzip'", 'probe', 1, PROBE],
-  ['src/mounts.js', 'local', 'probe', 1, PROBE + ' (rclone version)'],
   ['src/mounts.js', "'rmdir'", 'probe', 1, PROBE],
   ['src/mounts.js', "'mc'", 'probe', 1, PROBE + " (mc --version: B-323e — only a share's act (a mint, a revoke) whose ask the starter left unanswered; every other ask rides the starter)"],
   ['src/opslog.js', "'sudo'", 'probe', 2, PROBE + ' (the ops log ceph mount, sudo -n)'],
