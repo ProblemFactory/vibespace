@@ -1881,6 +1881,7 @@ function registerWsHandler(wss, ctx) {
           const SEND_ANSWERS = { input_rejected: 'input-rejected', too_large: 'input-rejected', rewind_out: 'rewind-out', no_session: 'send-refused', not_chat: 'send-refused', attach_failed: 'send-refused', reconnecting: 'send-refused', send_failed: 'send-refused', conversation_moving: 'send-refused', stopped_first: 'send-refused', not_stored: 'send-refused' };
           const NOT_THIS_ROAD = { not_mid_turn: 'a group hand-over\'s own (origin group-handover): this road never hands over', stopping: 'a group hand-over\'s own', not_steerable: 'a group hand-over\'s own' };
           if (!r.ok && (SEND_ANSWERS[r.code] === 'send-refused' || (!SEND_ANSWERS[r.code] && !NOT_THIS_ROAD[r.code]))) { try { ws.send(JSON.stringify({ type: 'error', code: 'send-refused', scope: 'action', reason: r.code, sessionId: data.sessionId, msgId: data.msgId ?? null, error: r.error, message: r.error })); } catch { } }
+          if (r.ok && ws._personPage === true) require('./server/delivery-wake-line.js').current()?.spoke(data.sessionId);   // row B-ae0a: who writes there has seen what stands above the box
           if (r.ok && Array.isArray(data.draftPictures)) require('./server/draft-pictures.js').current()?.takeOut(data.draftPictures);   // row B-1e68: the pictures that had come back into the box went with it: their rows are over, on every page
           data.answered = r;   // a message the hub held (above): its answer reaches its page on whatever socket it stands now
           break;
@@ -1964,6 +1965,7 @@ function registerWsHandler(wss, ctx) {
           const session = activeSessions.get(data.sessionId), D = require('./server/undelivered-door.js'), by = ws._personPage === true ? byOfWs(ws) : null;
           const msgId = typeof data.msgId === 'string' ? data.msgId : null;
           const r = data.type === 'undelivered-resend' ? await D.resend(session, data.sessionId, { by, msgId, sendUserInput }) : D.dismiss(session, data.sessionId, { by, msgId });
+          if (r.ok && by && data.type === 'undelivered-resend') require('./server/delivery-wake-line.js').current()?.spoke(data.sessionId);   // row B-ae0a: …as a message typed there
           try { ws.send(JSON.stringify({ type: data.type + '-result', sessionId: data.sessionId, reqId: data.reqId ?? null, msgId, ...r })); } catch { }
           break;
         }

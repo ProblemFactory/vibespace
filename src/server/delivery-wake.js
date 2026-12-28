@@ -32,6 +32,7 @@ const D = require('../delivery-wake.js');
 const { agentSpendWords } = require('../spend-words.js');   // B-ef83 unit 2 (r4696): THE ONE DOOR for a verdict's words to a caller that is not a person
 const { isHeldWhy, liftCovers } = require('../spend-authorizer.js');
 const { STILL_RUNS } = require('../resume-line.js');
+const { itemsOf } = require('./delivery-wake-line.js');
 const SG = require('./spend-guard.js');   // the ledger's landing (B-574d)
 const BY = 'system:deliveries';   // the resume's actor in the activity log: «VibeSpace, by itself» (device-acts-dialog whoText) — never a person
 
@@ -53,7 +54,7 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     const metas = Array.isArray(entry.metas) ? entry.metas : entry.meta ? [entry.meta] : [];
     const out = metas.map((m) => (m && m.jobName) || null).filter(Boolean);
     if ((Array.isArray(entry.producers) ? entry.producers : [entry.producer]).includes('groups') && entry.fromName) out.push(String(entry.fromName));
-    return out;
+    return (Array.isArray(entry.riders) ? entry.riders : []).reduce((all, d) => all.concat(namesOf(d)), out);   // …and of whoever rides it (row B-ae0a): the one turn carries them all
   }
 
   // the owed wakes whose start passed the line's bound (resume-line's code start_bound): their late rest records its own end
@@ -290,6 +291,8 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     // THE HAND-OVER GOES TO THAT SESSION (place-8 — the law: a reopen that succeeded is never followed by «no live inbox» as an end):
     // it waits for the resumed session's inbox; a miss gives the claim back (the words keep waiting, owed to its next turn), said by name
     const inbox = await inboxOpened(cid, r.sessionId);
+    // RULE 3: the line the window shows, with everything it is about: every name by its id, how the conversation had ended, who allowed its start (row B-ae0a, ./delivery-wake-line.js)
+    const saysLine = (line) => { try { if (!line || typeof seams.noteResumed !== 'function') return; const items = itemsOf(entry), what = D.shownNames(items.map((x) => x.name), items.length) || line.params.what; seams.noteResumed(r.sessionId, { ...line, params: { ...line.params, what }, rule: rule || null, jobs: jobs || [], allowed: grantBy || null, items }); } catch (e) { const why = (e && (e.code || e.name)) || 'an error'; log(`[delivery-wake] ${cid}: the resumed line could not be set (${why})`); } };
     // B-0ec4: taken back while its session was being resumed — the session stands, idle; no frame, no turn, no charge. Asked AFTER the wait
     // alone: until then a delivery that asks for the conversation takes this start over (the park's `onStart`), claim and all
     const takenBack = { ok: true, outcome: 'running', code: 'taken-back', sessionId: r.sessionId, why: 'the message it was resumed for was taken back by its sender — nothing was handed over' };
@@ -300,7 +303,7 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
       const why = `it was resumed as ${r.sessionId}, but ${missed} — the message waits for its next turn${inbox.code === 'inbox_not_open' ? ' (sending anything starts it, or end and resume it)' : inbox.code === 'no_mid_session' ? ' (sending anything starts it)' : ''}`;
       const line = D.resumedRefusedLine(namesOf(entry), now(), { code: inbox.code, why });
       line.params.seconds = INBOX_WAIT_MS / 1000;   // the window's words name the bound (主开发 03:44Z condition 2)
-      try { if (typeof seams.noteResumed === 'function') seams.noteResumed(r.sessionId, line); } catch { }
+      saysLine(line);
       return { ok: false, outcome: 'failed', code: inbox.code, why, sessionId: r.sessionId };
     }
     // the POSTING mark goes on the entry, durably, before the frame can land (a hard kill now ⇒ «maybe delivered» at the boot)
@@ -318,7 +321,7 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
       sh.releaseWake(cid, claim);
       // r10846 L2: the window says what the inbox road says (the words wait for its next turn; sending anything starts it) — the park
       // marks the entry with THIS session and these facts (`resumedAs`) and its next attempt hands the frame to it: never a second reopen
-      try { if (typeof seams.noteResumed === 'function') seams.noteResumed(r.sessionId, D.resumedRefusedLine(namesOf(entry), now(), { code: 'stamp-not-landed', why: notPostedWhy(r.sessionId) })); } catch { }
+      saysLine(D.resumedRefusedLine(namesOf(entry), now(), { code: 'stamp-not-landed', why: notPostedWhy(r.sessionId) }));
       return { ok: false, outcome: 'not-posted', code: 'stamp-not-landed', why: 'the posting mark did not land on disk', sessionId: r.sessionId, rule: rule || null, grantBy, jobs };
     }
     const hand = (c) => sh.handOverWake(c.cid || cid, c, { reason: entry.spendReason, tail: D.FRAME_TAIL, lead: peer ? D.peerLead(entry.fromName) : '', from: entry.fromName || null, card: entry.cardText || null, sessionId: r.sessionId, ...(inbox.remote ? { inboxWaitMs: INBOX_WAIT_MS } : {}), heldMeans: 'lift' });   // B-b189: held there, it is asked at the lift — by the park, or here (a late start)
@@ -340,10 +343,7 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
       ho = await hand(anew);
     }
     // RULE 3: the wake is SEEN — the window's line and the System panel's row read this fact (no For-you item per wake)
-    const seen = () => {
-      const line = D.resumedLine(namesOf(entry), now(), { by: grantBy, afterError: rule === 'after-error-once' });   // B-882d
-      try { if (line && typeof seams.noteResumed === 'function') seams.noteResumed(r.sessionId, { ...line, rule, jobs: jobs || [] }); } catch (e) { log(`[delivery-wake] ${cid}: the resumed line could not be set — ${(e && e.message) || e}`); }
-    };
+    const seen = () => saysLine(D.resumedLine(namesOf(entry), now(), { by: grantBy, afterError: rule === 'after-error-once' }));   // B-882d
     if (ho && ho.ok) {
       seen();
       return { ok: true, outcome: 'delivered', sessionId: r.sessionId, delivered: ho.delivered || 0, rule: rule || null };
@@ -355,7 +355,7 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     // B-95fc follow-up (主开发 r491): the paired machine could not READ its conversations' registry — said by name, not as a closed inbox
     if (ho && ho.code === 'registry_unread') {
       const why = `it was resumed as ${r.sessionId}, but its machine could not read its conversations' registry — the message waits for its next turn`;
-      try { if (typeof seams.noteResumed === 'function') seams.noteResumed(r.sessionId, D.resumedRefusedLine(namesOf(entry), now(), { code: 'registry_unread', why })); } catch { }
+      saysLine(D.resumedRefusedLine(namesOf(entry), now(), { code: 'registry_unread', why }));
       return { ok: false, outcome: 'failed', code: 'registry_unread', why, sessionId: r.sessionId };
     }
     // B-95fc U2: the paired machine waited for the resumed CLI's inbox and it did not open — the same words as this machine's own wait
@@ -363,12 +363,12 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
       const why = `it was resumed as ${r.sessionId}, but its agent did not open its inbox within ${INBOX_WAIT_MS / 1000} s on its machine — the message waits for its next turn (sending anything starts it, or end and resume it)`;
       const line = D.resumedRefusedLine(namesOf(entry), now(), { code: 'inbox_not_open', why });
       line.params.seconds = INBOX_WAIT_MS / 1000;
-      try { if (typeof seams.noteResumed === 'function') seams.noteResumed(r.sessionId, line); } catch { }
+      saysLine(line);
       return { ok: false, outcome: 'failed', code: 'inbox_not_open', why, sessionId: r.sessionId };
     }
     const code = ho && ho.code === 'spend_refused' ? 'spend' : 'handover_failed';
     const why = (ho && ho.error) || 'the hand-over did not land';
-    try { if (typeof seams.noteResumed === 'function') seams.noteResumed(r.sessionId, D.resumedRefusedLine(namesOf(entry), now(), { code, why })); } catch { }
+    saysLine(D.resumedRefusedLine(namesOf(entry), now(), { code, why }));
     return { ok: false, outcome: code === 'spend' ? 'refused' : 'failed', code, why, sessionId: r.sessionId };
   }
 

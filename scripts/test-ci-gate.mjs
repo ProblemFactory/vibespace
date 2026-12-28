@@ -1952,6 +1952,7 @@ console.log('\n§2o a picture is of the page in front: every script that opens a
     'scripts/test-phone-composer-chrome.mjs': ['front', "every shot is of the newest page() (its close() drops only the socket, but no older page is shot again)", "async function page(w, h, { phone, theme = 'dark', css = 'real', lang = 'zh' })"],
     'scripts/test-refresh-note-chrome.mjs': ['front', OWN_WINDOW, "Target.createTarget', { url: 'about:blank', newWindow: true }"],
     'scripts/test-remoteapp-card.mjs': ['front', "every shot is of the newest page(): p, then ph, then en", "const p = await page(1100, 1700, 'zh');"],
+    'scripts/test-resumed-line-chrome.mjs': ['front', OWN_WINDOW, "Target.createTarget', { url: 'about:blank', newWindow: true }"],
     'scripts/test-resume-account-chrome.mjs': ['front', OWN_WINDOW, "Target.createTarget', { url: 'about:blank', newWindow: true }"],
     'scripts/test-slack-search-chrome.mjs': ['front', "the pr shots come before the second tab pp opens, and pp is the newest at its shot", "const pp = await CDP('zh', 390, 844);"],
     'scripts/test-task-detail-chrome.mjs': ['front', OWN_WINDOW, "Target.createTarget', { url: 'about:blank', newWindow: true }"],

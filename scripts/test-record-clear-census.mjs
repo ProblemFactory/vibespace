@@ -421,6 +421,7 @@ const ROUTES = {
   'POST /api/sessions/:id/stash/hand-over': 'writes',  // src/server/stash-handover.js: reads BOTH stashes (peekNotifs / stashEntries) and delivers them as ONE turn; answers counts; a hand-over after a clear carries the sentence (the walk hands over after its clear)
   'POST /api/sessions/:id/stash/hand-over-groups': 'writes',  // B-02a3 (src/server/stash-handover.js handOverGroups): the groups engine's next-turn report for the member typed into its RUNNING turn (THE typing path), the engine's marks committed on the wrapper's word; answers counts + the hand-over id, never a message's words
   'POST /api/sessions/:id/stash/dropped-seen': 'meta',  // r10175 (3) (src/server/stash-handover.js droppedSeen): the person opened the strip — the deliver's count of the drops at the cap taken; answers {ok, cleared}, never a record's words
+  'GET /api/sessions/:id/resumed-by': 'exception: row B-ae0a — the names of the jobs a delivery resumed this conversation for, each looked up live at the press (delivery-wake-line.js itemNow): a cleared job answers the cleared word, and the line\'s own copy goes with the clear (`cleared`, a registered redactor); the walk\'s hub resumes nobody — test-resumed-line §3 clears one and reads both',
   'POST /api/sessions/refresh-note': 'writes',  // lane refresh-live-sessions (src/server/stash-handover.js refreshLive): the OWNER's typed note stashed into each live conversation (a waiting refresh note taken out by identity — its own words, never a record's); answers counts + session ids
   'GET /api/agent/channels/list': 'meta',              // msgCaller: the caller's identity + its group ids (jobByToken / groupsForSession) — adapter conversations, never a store's text
   'GET /api/agent/channels/read': 'meta',
@@ -625,6 +626,8 @@ const HOLDERS = [
   ['…asked by the ladder\'s door after its own queue', 'src/server/conversation-deliver.js', 'for (const fn of redactors) { try { fn(match, scope || {}); }'],
   ['…registered on the ladder at boot', 'server.js', 'deliver.registerRedactor((match, scope) => stashView.redactDelivered(match, scope));'],
   ['…the jobs door names its ids (a jobs-store original has no ladder name)', 'src/jobs.js', '{ jobIds: [...gone] }'],
+  ['the line of a conversation a delivery resumed (row B-ae0a) — a job\'s name in it, and in its sheet', 'src/server/delivery-wake-line.js', 'for (const x of its) x.name = CLEARED_TEXT;'],
+  ['…registered on the ladder at boot', 'server.js', 'deliver.registerRedactor((match, scope) => resumedLine.cleared(scope.jobIds));'],
   // verify r3 on the merged tree: a clear racing a hand-over in flight (the record written after the delivery judges its own
   // entries), a spent record's frame naming a job as a whole token (the ladder form), the agent caller's ONE fork predicate
   ['…a clear that lands while a hand-over is in flight: the record written after the delivery judges its entries', 'src/server/stash-handover.js', 'if (readsCleared(rec.msg, rec.jobs)) {'],

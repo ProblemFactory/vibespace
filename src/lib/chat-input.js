@@ -15,9 +15,8 @@ import { fsErrorText } from './file-explorer-ops.js';   // B-3b03 follow-up: a r
 import { askUploadStands, skippedWords } from './upload-ask.js';   // B-1db4: a name that stands where it lands is asked about first
 import { listNames } from '../upload-plan.js';
 import { uploadOutcomeWords } from './refusal-doors.js';
-import { stampAt } from './page-time.js'; // piece 7 rule 3: the resumed line's time, in the viewer's zone
+import { createResumedLine } from './resumed-line.js'; // piece 7 rule 3: what a delivery started this conversation again for
 import { waitHeadWords } from './wait-words.js'; // B-f3d9 U2b (主开发 r10243 (2)): the strip's head says the wait and its age (the running turn's facts)
-import { refusalWords } from './wake-grant-rows.js'; // piece 7: a hand-over refused after the resume, in the person's words
 import { startPointerDrag } from './drag-feed.js'; // THE feed for every drag door (lane-drag-release verify r2 census)
 import { isNotificationQueueItem } from '../notification-senders.js';
 import { keyboardOwned, keyboardYielded, onKeyboardChange } from './keyboard-owner.js'; // lane J r2: a driven live view owns the keyboard — focus() stands down; lane takeover-keyboard: …unless the user pressed this box (the line above it says so)
@@ -616,11 +615,8 @@ export class ChatInput {
     // place from the session's `stash` fact (ChatView _onActiveSessions → setStash); hidden when nothing waits.
     this._stashStrip = createStashStrip({ sessionId });
     // the manager design's piece 7, RULE 3 — EVERY WAKE BY A DELIVERY IS SEEN: a conversation a delivery resumed says what
-    // resumed it and when (the session's `resumedBy` fact; the System panel's row reads the same) — one line, no For-you item
-    this._resumedLine = document.createElement('div');
-    this._resumedLine.className = 'chat-resumed-line';
-    this._resumedLine.hidden = true;
-    this._resumedLine.setAttribute('role', 'status');
+    // resumed it and when (the session's `resumedBy` fact) — one line, no For-you item, until somebody has seen it (row B-ae0a)
+    this._resumedLine = createResumedLine({ sessionId, keys: () => this.focus() });
     // THE AGENT'S CARDS (lane agent-window-no-pop, inc-mvhebl4n-rkvr): an agent's Design for a chat the person is not looking
     // at opens NO window — its card waits here (title + Open, the person's door); first in the input area, above the stash.
     this._agentCards = createAgentCards();
@@ -653,7 +649,7 @@ export class ChatInput {
 
     inputArea.append(this._stashStrip.el, this._queueStrip, this._attachArea, this._todoDisplay, this._streamStatus, this._kbdLine, inputWrap, this._steerBtn, this._holdBtn, sendCol, this._sendHint, this._imeHint);
     this._queueStrip.after(this._putbackLine);   // r11558 T5: the put-back line right under the queue strip (the strip stays the input area's second child)
-    inputArea.prepend(this._resumedLine);   // piece 7 rule 3: what resumed it — above everything that waits
+    inputArea.prepend(this._resumedLine.el);   // piece 7 rule 3: what resumed it — above everything that waits
     inputArea.prepend(this._agentCards.el); // lane agent-window-no-pop: the agent's cards come first, above the stash strip
   }
 
@@ -2203,26 +2199,8 @@ export class ChatInput {
    *  `queueVerbs` is the table, `steer`/`queueOps` its derived view. */
   /** 2026-09-27: the session's `stash` fact ({count, items} | null) + its turn — the strip patches in place. */
   setStash(summary, opts = {}) { this._stashArgs = [summary, opts]; this._stashStrip?.set(summary || null, { ...opts, steers: this._sendModes().enterDoor === 'steer' }); }   // B-02a3: the group press follows this composer's own Enter door
-  /** piece 7 rule 3: `{key, params:{what}, at}` | null — «Resumed {when} to deliver: {what}», the time in the viewer's zone */
-  setResumedBy(line) {
-    const el = this._resumedLine;
-    if (!el) return;
-    const ok = !!(line && line.at && line.params && line.params.what);
-    el.hidden = !ok;
-    const p = ok ? { when: stampAt(line.at), what: String(line.params.what) } : null;
-    // who ALLOWED it, when the conversation had been ended on purpose (the job's grant — the person, or a manager key by name);
-    // a hand-over refused AFTER the resume says why (the words wait for its next turn)
-    // place-8 (主开发 2026-11-20 03:44Z): resumed, but its agent never took the message — said as that, with the way on
-    const miss = ok && line.refused ? line.refused.code : null, q = ok ? { ...p, seconds: String(Number(line.params.seconds) || 60) } : null;
-    if (miss === 'inbox_not_open') { el.textContent = t('Resumed {when} to deliver: {what} — its agent did not open its inbox within {seconds} s, so the message waits for its next turn: send anything to start it, or end and resume it', q); return; }
-    if (miss === 'no_mid_session') { el.textContent = t('Resumed {when} to deliver: {what} — its agent takes no message mid-session, so the message waits for its next turn: send anything to start it', q); return; }
-    if (miss === 'inbox_gone') { el.textContent = t('Resumed {when} to deliver: {what} — it ended again before its agent opened its inbox; the message waits: resume it to receive it', q); return; }
-    el.textContent = !ok ? '' : line.refused ? t('Resumed {when} to deliver: {what} — but the hand-over was refused: {why}', { ...p, why: refusalWords(line.refused.code, line.refused) })
-      : line.afterError ? t('Started {when} after the vendor\'s error to deliver: {what} — once; if it stops the same way again, only your Resume starts it', p)   // B-882d
-      : line.by && line.by.kind === 'person' ? t('Resumed {when} to deliver: {what} — you allowed it', p)
-      : line.by && line.by.kind === 'key' ? t('Resumed {when} to deliver: {what} — allowed by the key «{by}»', { ...p, by: String(line.params.by || '') })
-        : t('Resumed {when} to deliver: {what}', p);
-  }
+  /** piece 7 rule 3: `{key, params:{what}, at, seen?}` | null — what a delivery started this conversation again for (./resumed-line.js) */
+  setResumedBy(line) { this._resumedLine?.set(line); }
   /** lane agent-window-no-pop: `{key, title, open}` — the card an agent's window leaves (src/lib/agent-card.js). */
   showAgentCard(card) { return this._agentCards?.show(card) || null; }
 

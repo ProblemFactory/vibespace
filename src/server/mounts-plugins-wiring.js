@@ -638,8 +638,8 @@ const deliveryWakeSeams = { namesNow: (list) => openedNamesNow.owners(list), /* 
   // place-8 follow-up: a start that answered after the line's bound records its own end (the record says what happened)
   noteLateWake: (cid, entry, answer) => (deliver && typeof deliver.noteLateWake === 'function' ? deliver.noteLateWake(cid, entry, answer) : false),
   forgetLateStart: (cid, entry) => { if (deliver && typeof deliver.forgetLateStart === 'function') deliver.forgetLateStart(cid, entry); },   // B-0ec4: a late start with no hand-over to run
-  // rule 3 (every wake is SEEN): the resumed session carries the line its window shows and the System panel's row repeats
-  noteResumed: (sid, line) => { const s = activeSessions && activeSessions.get(sid); if (!s) return; s._resumedBy = line; if (typeof broadcastActiveSessions === 'function') broadcastActiveSessions(); },
+  // rule 3 (every wake is SEEN): the resumed session carries the line its window shows (./delivery-wake-line.js: what takes it away)
+  noteResumed: (sid, line) => { const s = activeSessions && activeSessions.get(sid); if (!s) return; s._resumedBy = require('./delivery-wake-line.js').next(s._resumedBy, line); if (typeof broadcastActiveSessions === 'function') broadcastActiveSessions(); },
   placeOf: (cid, facts) => automation.placeOfWake(cid, facts),   // row B-5418: the bound of the key that opened it
   isArchived: isArchivedKey, rowOf: resumeRowOf, reopen: (item, o) => (typeof resumeRoad.reopen === 'function' ? reopenRoads(item, o) : Promise.resolve({ ok: false, why: 'this server cannot resume conversations yet (still booting) — try again in a moment' })) };   // the two roads' one seam
 // THE MANAGER DESIGN'S PIECE 7 — DELIVERIES RESUME THEIR ADDRESSEE (the owner, narrowed 2026-11-17: a conversation a RESTART ended;

@@ -453,6 +453,7 @@ const S1_ROWS = {
   'src/routes/design.js': [1, 'HOLD tokenHeldAnswer'], 'src/routes/feedback.js': [1, 'HOLD tokenHeldAnswer'],
   'src/routes/vault.js': [4, 'PAST the vault doors\' gate (app.use over /api/vault and /api/agent/vault: tokenHeldAnswer) answers EVERY jbt_ bearer the hold by name, the lock\'s too since r4994, before any door runs — its four lookups (bearerOf, agentOk, agentPrincipal, runCallerOf) are reached only past it'],
   'src/server/delivery-wake.js': [2, 'HOLD the wake grant (its gate) · PAST a cron parent'],
+  'src/server/delivery-wake-line.js': [1, 'VIEW itemNow (row B-ae0a: the name of a job that resumed a conversation, for the sheet a person opens) — held (heldReason): the name the line has, never «removed»'],
   'src/exit-proxy.js': [1, 'VIEW _jobOf (B-36d1): a job\'s name and its conversation\'s for the Commands / Activity / Last-run words — held: no name («a background job of …»); its liveness asks jobRunningIn (KEPT: «cannot say» keeps a job\'s pair, never dropped on the store\'s silence)'],
   'src/server/exit-routes.js': [1, 'HOLD exitCallerOr401 (B-36d1: a job\'s bearer at the exit\'s door — tokenHeldAnswer by name; not ready: the lock\'s words)'],
   'src/server/connection-door.js': [1, 'HOLD callerOf (row B-2565 U3: a job\'s bearer at the connection door — tokenHeldAnswer by name; not ready: the lock\'s words)'],

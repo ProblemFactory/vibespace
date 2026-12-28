@@ -500,7 +500,7 @@ const SESSION_NO_CARD = [
   ["_resumeSpawn", "a yes or no"],
   ["_resumeSwept", "process ids"],
   ["_resumeWarning", "a note text"],
-  ["_resumedBy", "a delivery key, a rule and a time"],
+  ["_resumedBy", "a delivery key, names and ids of jobs and message groups, a rule and a time"],
   ["_retireCompaction", "a bound function"],
   ["_ringAt", "a time in ms"],
   ["_ringChars", "a character count"],

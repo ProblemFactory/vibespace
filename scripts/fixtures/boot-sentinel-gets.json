@@ -358,6 +358,7 @@
   "/api/channels/api/files/orphans",
   "/api/sessions/stopped",
   "/api/sessions/resume-stopped/:batchId",
+  "/api/sessions/:id/resumed-by",
   "/api/upload/resume/status"
  ],
  "windows": {

@@ -133,6 +133,11 @@ const page = async (folds, { answer = null, ...o } = {}) => { const asked = []; 
   const old = await L.listToDraw(WHOLE, { whole: () => { throw new Error('asked'); } });
   ok(same(old.jobs, WHOLE.jobs), 'a list that is whole already is drawn as it came: no second ask');
 }
+{
+  // a press that asks for one job (row B-ae0a, src/lib/jobs-panel.js unfoldWanted): everything is folded, and its card is drawn all the same
+  const tasks = HEADS.jobs.filter((x) => x.kind === 'task'), one = tasks.filter((x) => ended.some((e) => e.id === x.id))[7], shut = { ...fold(false), ...Object.fromEntries(all.sessions.map((s) => [s.key, false])) }, keys = L.foldKeysOf(one), open = { ...shut, ...Object.fromEntries(keys.map((k) => [k, true])) };
+  ok(keys.length === 2 && L.drawnHeads(HEADS.jobs, shut).length === 0 && L.drawnHeads(HEADS.jobs, open).includes(one.id) && L.foldTasks(tasks, { expanded: open }).groups.filter((g) => g.expanded).length === 1, 'the two folds one job stands in, its conversation\'s and its family\'s, are opened by its row alone, and no other group with them', { keys });
+}
 
 // ════════ §3 THE BELT ════════
 console.log('§3 the belt reads no further than it keeps');

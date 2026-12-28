@@ -279,20 +279,25 @@ function waitingRow(n, refusal = null) {
 }
 
 /**
- * RULE 3 — EVERY WAKE BY A DELIVERY IS SEEN: the line the resumed conversation's window shows and the System panel's row repeats
- * (no For-you item per wake). `what` = the names of what resumed it (a job's or schedule's name; a peer's name), `at` = the
+ * RULE 3 — EVERY WAKE BY A DELIVERY IS SEEN: the line the resumed conversation's window shows until somebody has seen it (row B-ae0a:
+ * src/server/delivery-wake-line.js; no For-you item per wake). `what` = the names of what resumed it (a job's or schedule's name; a peer's name), `at` = the
  * instant (the PAGE renders it in the viewer's zone), `by` = who GRANTED it when the conversation was ended on purpose (the
  * job row's wakeGrantBy: {kind: 'person' | 'key', name}) — the line names it (主开发 05:13Z). → { key, params, at, by? } | null
  */
 function resumedLine(what = [], at = null, { by = null, afterError = false } = {}) {
-  const names = [...new Set((what || []).map((x) => String(x || '').trim()).filter(Boolean))];
-  if (!names.length || !Number(at)) return null;
-  const shown = names.slice(0, 3).join(', ') + (names.length > 3 ? ` +${names.length - 3}` : '');
+  const shown = shownNames(what);
+  if (!shown || !Number(at)) return null;
   // B-882d: the ONE start a waiting delivery may make after the vendor's error — said as that, with what happens next
   if (afterError) return { key: 'Started {when} after the vendor\'s error to deliver: {what} — once; if it stops the same way again, only your Resume starts it', params: { what: shown }, at: Number(at), afterError: true };
   if (by && by.kind === 'person') return { key: 'Resumed {when} to deliver: {what} — you allowed it', params: { what: shown }, at: Number(at), by: { kind: 'person' } };
   if (by && by.kind === 'key') return { key: 'Resumed {when} to deliver: {what} — allowed by the key «{by}»', params: { what: shown, by: String(by.name || by.by || 'a key') }, at: Number(at), by: { kind: 'key', name: by.name || null } };
   return { key: 'Resumed {when} to deliver: {what}', params: { what: shown }, at: Number(at) };
+}
+
+/** …the names in it: three, each once, and how many more there are (`of` = how many it is about, where two may have one name, or one has none; every one of them: the sheet a press on the line opens, src/server/delivery-wake-line.js) */
+function shownNames(what = [], of = 0) {
+  const names = [...new Set((what || []).map((x) => String(x || '').trim()).filter(Boolean))], shown = names.slice(0, 3), more = Math.max(names.length, of) - shown.length;
+  return shown.length ? shown.join(', ') + (more > 0 ? ` +${more}` : '') : '';
 }
 
 /** the BARE peer frame's lead (the sender's and the group's names — peer-chosen words: the hand-over BELTS them at the frame) */
@@ -301,8 +306,7 @@ function peerLead(fromName) { return `${String(fromName || '').trim() || 'an age
 /** RULE 3 when the hand-over is refused or fails AFTER the resume (主开发 12:46Z): the now-live conversation says why — the words
  *  wait for its next turn. → { key, params, at, refused: {code} } (the page words the code) */
 function resumedRefusedLine(what = [], at = null, { code = 'handover_failed', why = '' } = {}) {
-  const names = [...new Set((what || []).map((x) => String(x || '').trim()).filter(Boolean))];
-  return { key: 'Resumed {when} to deliver: {what} — but the hand-over was refused: {why}', params: { what: names.slice(0, 3).join(', ') || '—', why: String(why || '').slice(0, 200) }, at: Number(at) || null, refused: { code } };
+  return { key: 'Resumed {when} to deliver: {what} — but the hand-over was refused: {why}', params: { what: shownNames(what) || '—', why: String(why || '').slice(0, 200) }, at: Number(at) || null, refused: { code } };
 }
 
 /** THE ONE CONDITION of «it was sent, and nobody can say whether it was read» (主开发 r16352): a post whose frame WENT and got no verdict — its
@@ -324,4 +328,4 @@ function repeatMark(held) { return !held || held.maybeDelivered !== true ? '' : 
  *  old id nothing waits that could be counted — and a person looking at the earlier row still has to learn why nothing started it (主开发 r16961 (c)). */
 const SAID_ALONE = new Set(['id_changed', 'id_not_shown', 'still_runs_there', 'look_unheard']);   // (the last two, row B-de11: a program that VibeSpace does not know runs it, or nobody could look)
 
-module.exports = { owedCase, LEFT_WHY, SAID_ALONE, sentUnanswered, mayHaveRead, readMark, repeatMark, WAKE_REASONS, peerLead, resumedRefusedLine, JOB_KINDS, RESTART_REASON, ENDED_REASON, AFTER_ERROR_REASON, BY_ITSELF_REASON, GRANT_FIELD, GRANT_REFUSAL, GRANT_REFUSAL_CREATE, owesWake, endedHow, endedRule, whoEnded, wakeChoiceRows, deliveryResumeVerdict, gate, FRAME_TAIL, senderWords, journalWords, waitingRow, resumedLine };
+module.exports = { owedCase, LEFT_WHY, SAID_ALONE, sentUnanswered, mayHaveRead, readMark, repeatMark, WAKE_REASONS, peerLead, resumedRefusedLine, JOB_KINDS, RESTART_REASON, ENDED_REASON, AFTER_ERROR_REASON, BY_ITSELF_REASON, GRANT_FIELD, GRANT_REFUSAL, GRANT_REFUSAL_CREATE, owesWake, endedHow, endedRule, whoEnded, wakeChoiceRows, deliveryResumeVerdict, gate, FRAME_TAIL, senderWords, journalWords, waitingRow, resumedLine, shownNames };

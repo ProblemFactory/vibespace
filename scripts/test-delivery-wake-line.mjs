@@ -261,6 +261,7 @@ console.log('① a restart-ended conversation: the probe, then ONE resume, ONE f
   ok(R.deliver.stashCount(X) === 0 && R.deliver.endedEntries(X).length === 0 && R.wakes.some((w) => w.cid === X && w.outcome === 'delivered'), 'the stash drained, the owed wake ended, the producers told «delivered»', { stash: R.deliver.stashCount(X), wakes: R.wakes });
   const ln = R.lines[0] && R.lines[0].line;
   ok(!!ln && ln.key === 'Resumed {when} to deliver: {what}' && ln.params.what === 'nightly report' && ln.at >= T0 && ln.at <= R.c.now && ln.rule === 'restart' && !ln.by, 'rule 3: the resumed session carries the line its window shows — what resumed it and when', R.lines);
+  ok(!!ln && JSON.stringify(ln.items) === JSON.stringify([{ kind: 'job', id: 'jb-n1', name: 'nightly report' }]), '…and what it is about by its id, for the sheet a press on it opens (row B-ae0a)', ln && ln.items);
   ok(Array.isArray(R.stampAsked) && R.stampAsked.length >= 1 && Number.isInteger(PRODUCT_STAMP_MS) && PRODUCT_STAMP_MS > 0 && R.stampAsked.every((b) => b === PRODUCT_STAMP_MS),
     'r11759 the rig\'s own stamp budget: the posting mark asked the product\'s own bound (stampLandMs, read from its source, untouched) and the rig\'s writer gave it RIG_STAMP_BUDGET_MS — the scene reads the road, never the disk\'s speed', { asked: R.stampAsked, product: PRODUCT_STAMP_MS });
 
@@ -304,7 +305,7 @@ console.log('③ ended on purpose: only a delivery carrying the grant resumes it
   G.result(P, 'jb-sched', 'morning digest', 'the morning digest is ready');
   await G.at(10);
   const gl = G.lines[0] && G.lines[0].line;
-  ok(G.reopens.length === 1 && G.framesTo(P).length === 1 && G.notes.length === 1 && !!gl && /you allowed it/.test(gl.key) && !!gl.by && gl.by.kind === 'person' && gl.rule === 'granted' && gl.jobs[0] === 'jb-sched', 'the same schedule WITH the person\'s grant resumes it ONCE, and the window\'s line says the person allowed it', { reopens: G.reopens, lines: G.lines });
+  ok(G.reopens.length === 1 && G.framesTo(P).length === 1 && G.notes.length === 1 && !!gl && /you allowed it/.test(gl.key) && !!gl.by && gl.by.kind === 'person' && gl.rule === 'granted' && gl.jobs[0] === 'jb-sched' && !!gl.allowed && gl.allowed.kind === 'person', 'the same schedule WITH the person\'s grant resumes it ONCE, and the window\'s line says the person allowed it', { reopens: G.reopens, lines: G.lines });
   const A = cidOf(5);
   const Ag = rig('agent', { kept: { [A]: AGENT } });
   Ag.result(A, 'jb-build', 'build', 'build failed');
@@ -1252,7 +1253,7 @@ console.log('㉕ B-87fd (3) (A) follow\'s cure (主开发 r6490): a wake refused
   ok(!!arR.w && !!epR.w && arR.w.code === 'no-member' && epR.w.code === 'no-member', `r6490 (b) RED: the follow's order (the fact first) reads «${arR.w && arR.w.code}» / «${epR.w && epR.w.code}»`, { ar: arR.w, ep: epR.w });
   // B-87fd (3), the cost cure's follow (主开发 r6570 5.): THE RESUMED LINE's REFUSAL names its pool — the chat's own stopped line hands the
   // reply's facts to the row's words (r6505 (3)). RED: the call without its facts says «?» for the pool
-  const ciText = fs.readFileSync(path.join(REPO, 'src/lib/chat-input.js'), 'utf8');
+  const ciText = fs.readFileSync(path.join(REPO, 'src/lib/resumed-line.js'), 'utf8');
   const callNow = /refusalWords\(line\.refused\.code, line\.refused\)/.test(ciText), callOld = /refusalWords\(line\.refused\.code\)\s*\}\)/.test(ciText);
   const refused = { code: 'no-member', pool: 'Team pool' };
   const wNow = WG.refusalWords(refused.code, refused), wOld = WG.refusalWords(refused.code);

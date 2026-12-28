@@ -162,6 +162,9 @@ export function foldTasks(tasks, { expanded = {}, sessionNames = {} } = {}) {
   return { sessions: out, groups: flat };
 }
 
+/** The two folds one task stands in: its owner session's, and its name's group there (a press that asks for one job opens both). */
+export const foldKeysOf = (j) => foldTasks([j]).sessions.flatMap((s) => [s.key, ...s.groups.map((g) => g.key)]);
+
 /** The persisted fold map must not outlive its groups: keep only the keys
  *  the current layout still holds (a stale key would grow user state without
  *  bound). Returns a NEW object. */

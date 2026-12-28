@@ -18,7 +18,7 @@ import { sanitizeHtml } from './safe-html.js';
 import { mountDiagrams } from './mermaid-render.js'; // lane chat-mermaid: a panel's ```mermaid fence draws
 import { registerWindowType } from './window-types.js';
 import { nameOrGone } from './plain-words.js'; // lane ui-plain-words M2a: a gone conversation / group is named in words, its id in the tooltip
-import { badgeCounts, foldTasks, pruneFolds, listToDraw, heldText, ackableIds, isFoldKey, publishBlockedNote, termOwedNote, memoryChip, hubBoundNote, memoryEndWords, memorySourceWords, memoryWords, memoryFieldValue, memorySetValue, memoryCapWords, memoryEffectiveWords, nodeHeapWords, budgetWords, budgetRefusalPersonWords, runLeftWords, runReachWords, deliveryReasonWords } from './jobs-layout.js';
+import { badgeCounts, foldTasks, foldKeysOf, pruneFolds, listToDraw, heldText, ackableIds, isFoldKey, publishBlockedNote, termOwedNote, memoryChip, hubBoundNote, memoryEndWords, memorySourceWords, memoryWords, memoryFieldValue, memorySetValue, memoryCapWords, memoryEffectiveWords, nodeHeapWords, budgetWords, budgetRefusalPersonWords, runLeftWords, runReachWords, deliveryReasonWords } from './jobs-layout.js';
 import { attachDictation, voiceField } from './voice-input.js'; // lane voice-everywhere: the microphone on every message box
 
 const GLYPH = { 'awaiting-user': '⚑', failed: '✖', unverified: '?', missed: '✖', up: '●', starting: '◌', waiting: '◌', down: '○', scheduled: '◷', interrupted: '⚠', done: '✔' }; // text glyphs only — emoji ban
@@ -110,14 +110,14 @@ let foldsCleaned = false;
 async function loadFolds(app) {
   if (!foldsWired) {
     foldsWired = true;
-    app.ws.onGlobal((msg) => { if (msg.type === 'user-state-updated' && msg.state && msg.state.jobsPanelFolds && typeof msg.state.jobsPanelFolds === 'object') { FOLDS_READ = true; FOLDS = foldsOf(msg.state.jobsPanelFolds).folds; } });
+    app.ws.onGlobal((msg) => { if (msg.type === 'user-state-updated' && msg.state && msg.state.jobsPanelFolds && typeof msg.state.jobsPanelFolds === 'object') { FOLDS_READ = true; FOLDS = foldsOf(msg.state.jobsPanelFolds).folds; layOpened(); } });
   }
   if (FOLDS && FOLDS_READ) return FOLDS;
   const st = await fetchJson('/api/user-state');
   if (!stateLanded(st)) return FOLDS || {};   // B-225b R4: no map read (a held list) — the view's own folds, nothing written
   const { folds, dropped } = foldsOf(st.jobsPanelFolds);
-  FOLDS = folds; FOLDS_READ = true;
-  if (dropped && !foldsCleaned) { foldsCleaned = true; fetch('/api/user-state', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jobsPanelFolds: FOLDS }) }).catch(() => {}); }
+  FOLDS = folds; FOLDS_READ = true; layOpened();
+  if (dropped && !foldsCleaned) { foldsCleaned = true; fetch('/api/user-state', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jobsPanelFolds: KEPT }) }).catch(() => {}); }
   return FOLDS;
 }
 /** row B-9a2a: THE PANEL'S LIST. The hub tells an ended task by its head alone (a list can hold thousands, a page draws few of them); those that stand in an
@@ -127,7 +127,31 @@ async function askJobs(app, stands) {
   const [r] = await Promise.all([fetchJson('/api/jobs?heads=1'), loadFolds(app)]);
   if (!stands()) return null;
   if (!answered(r)) return r;
+  unfoldWanted(r.jobs || []);
   return listToDraw(r, { stands, folds: () => FOLDS, whole: (ids) => fetchJson(`/api/jobs?ids=${encodeURIComponent(ids.join(','))}`) });
+}
+/** A PRESS THAT ASKED FOR ONE JOB (a name on the sheet of a resumed conversation, a For-you notice, a service's card, Session Properties): its card is open and IN SIGHT wherever it stands, in the rail's list and in
+ *  the window a phone has: the folded group it is in is opened (row B-ae0a: an ended task was drawn nowhere, and nothing said so), and the archive's list where it stands there. One that no list holds is said (sayIfGone).
+ *  It is shown anew for a moment, for opening it is news that draws the list again; it is over at the person's next press in the list, and after a minute in which no list came. */
+let WANTED = null;   // { id, end, till: shown, and anew until then; asked: what the hub said of it }
+const SHOWN_MS = 4000, WANT_MS = 60000, OPENED = new Set();   // OPENED: the folds such a press opened, on this page till the person folds them
+let KEPT = null;     // the person's own folds, as the hub has them: these alone are written there. FOLDS = as they are drawn, with OPENED over them
+function layOpened() { KEPT = FOLDS; if (OPENED.size) FOLDS = { ...(KEPT || {}), ...Object.fromEntries([...OPENED].map((k) => [k, true])) }; }
+const want = (id) => { if (id) { EXPANDED.add(id); WANTED = { id: String(id), end: Date.now() + WANT_MS, till: 0, asked: null }; } };
+/** the person's own press on «Archived»: whoever closes it goes on, and it is not opened again for what was asked for before */
+const turnArchive = () => { WANTED = null; ARCHIVE_OPEN = !ARCHIVE_OPEN; };
+/** the one that is asked for still, or null; one that was never shown does not stand open the next time either */
+function wanted() { const w = WANTED; if (w && Date.now() > (w.till || w.end)) { if (!w.till) EXPANDED.delete(w.id); WANTED = null; } return WANTED; }
+function unfoldWanted(jobs) {
+  const w = wanted(), j = w && !w.till ? jobs.find((x) => x.id === w.id) : null; if (!j || j.kind !== 'task') return;
+  for (const k of foldKeysOf(j)) OPENED.add(k); FOLDS = KEPT; layOpened();
+}
+async function showWanted(root, jobs, again) {
+  const w = wanted(); if (!w) return;
+  const el = root.querySelector(`[data-job="${CSS.escape(w.id)}"]`);
+  if (el) { if (!w.till || !inUse(root)) el.scrollIntoView({ block: 'center' }); el.classList.add('jobs-focus'); w.till ||= Date.now() + SHOWN_MS; return; }
+  const focusId = w.id, open = ARCHIVE_OPEN, job = await (w.asked ||= sayIfGone(focusId, jobs));   // (asked once; a list that is drawn anew meanwhile waits for the same answer)
+  if (job && job.archived && !open && wanted() === w && root.isConnected) { ARCHIVE_OPEN = true; again?.(); }
 }
 /** BATCH "Mark all seen" (2.369.121, owner: 批量已读): ONE request for every
  *  ackable id (a terminal one-shot not yet seen); the server acknowledges them
@@ -153,9 +177,9 @@ function seenAllButton(ids, refresh, { compact = false } = {}) {
  *  expanded): the map is pruned to the keys that still exist, so a fold can
  *  never outlive its group/session and grow user state without bound */
 function setFold(g, layout) {
-  FOLDS = pruneFolds({ ...(FOLDS || {}), [g.key]: !g.expanded }, layout);
+  WANTED = null; OPENED.delete(g.key); FOLDS = pruneFolds({ ...(KEPT || FOLDS || {}), [g.key]: !g.expanded }, layout); layOpened();
   if (!FOLDS_READ) return;   // B-225b R4: the map was never read (a held list) — this fold is the view's only, never written WHOLE over the hub's
-  fetch('/api/user-state', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jobsPanelFolds: FOLDS }) }).catch(() => {});
+  fetch('/api/user-state', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jobsPanelFolds: KEPT }) }).catch(() => {});
 }
 /** conversation id / webui id → the sidebar's own display name for the session */
 function sessionNameMap(app) {
@@ -183,26 +207,27 @@ function summaryText(counts, held) {
 /** Focus the sidebar-native jobs panel (optionally on one job). Returns false
  *  when there is no rail (mobile / activityRail off) so callers fall back to
  *  the window. NOTE _railGo collapses on re-click of the active tab — the
- *  already-active case rebuilds the panel instead. */
+ *  already-active case draws the panel anew instead, in place. */
 export function focusJobsPanel(app, jobId) {
   const sb = app.sidebar;
   if (!sb?._railEl || !sb.listEl) return false;
-  if (jobId) { sb._jobsFocusId = jobId; EXPANDED.add(jobId); }
+  want(jobId);
   if (sb._activeTab !== 'jobs') sb._railShow('jobs');   // the rail's one show door (never the re-click's collapse; a collapsed sidebar opens)
   else {
     if (!sb.isOpen) sb.toggle(true);
-    sb.listEl.querySelector('.rail-panel-jobs')?.remove();
-    sb._renderRailPanel();
+    const p = sb.listEl.querySelector('.rail-panel-jobs');
+    if (p?._jobsRedraw) p._jobsRedraw(); else { p?.remove(); sb._renderRailPanel(); }   // drawn anew in the panel that stands: the box a person is at is not taken away (r18451)
   }
   return true;
 }
 
 /** row B-dffb: a For-you notice can outlive its job (an agent removed it). A press that came from one, over a list without it, asks
- *  the hub for that ONE job and says «not found» where the hub knows none (an archived job, or a schedule's run, is answered) */
+ *  the hub for that ONE job and says «not found» where the hub knows none (an archived job, or a schedule's run, is answered) → the job, or null */
 async function sayIfGone(id, jobs) {
-  if (jobs.some((j) => j.id === id)) return;
+  if (jobs.some((j) => j.id === id)) return null;
   const a = await fetchJson(`/api/jobs/${id}`);
   if (a?.error === 'no such job') showToast(t('Job not found'));
+  return a?.job || null;
 }
 
 function stateLine(j) {
@@ -385,7 +410,7 @@ function renderArchivedRow(app, root, n, { compact, refresh }) {
   const chev = document.createElement('span'); chev.className = 'jobs-group-chev'; chev.textContent = ARCHIVE_OPEN ? '▾' : '▸';
   const lab = document.createElement('span'); lab.className = 'jobs-group-name'; lab.textContent = n === null ? t('Archived') : `${t('Archived')} · ${n}`;
   btn.append(chev, lab);
-  btn.onclick = () => { ARCHIVE_OPEN = !ARCHIVE_OPEN; refresh?.(); };
+  btn.onclick = () => { turnArchive(); refresh?.(); };
   root.appendChild(btn);
   if (!ARCHIVE_OPEN) return;
   const box = document.createElement('div'); box.className = 'jobs-archived-list';
@@ -396,6 +421,7 @@ function renderArchivedRow(app, root, n, { compact, refresh }) {
     const rows = r.jobs || [];
     for (const j of rows) renderCard(app, box, j, { compact, refresh, archived: true });
     if (!rows.length) { const e = document.createElement('div'); e.className = 'jobs-empty'; e.textContent = t('none'); box.appendChild(e); }
+    showWanted(box, rows);
   });
 }
 
@@ -464,6 +490,7 @@ function renderCard(app, root, j, { compact, refresh, archived = false, held = n
     showContextMenu(ev.clientX, ev.clientY, rowMenuItems(app, j, refresh, { archived }));
   };
   el.onclick = () => {
+    WANTED = null;   // the person goes on: nothing scrolls back to what was asked for before
     if (el.classList.contains('jobs-open')) { EXPANDED.delete(j.id); BOUNDS.delete(j.id); el.classList.remove('jobs-open'); el.querySelector('.jobs-detail')?.remove(); }
     else { EXPANDED.add(j.id); expandDetail(app, el, j, refresh); }
   };
@@ -726,7 +753,8 @@ export function openJobsWindow(app, opts = {}) {
   // rail panel) — every entry point lands on the rail panel when it exists;
   // the window remains only for mobile / activityRail-off
   if (!opts.forceWindow && focusJobsPanel(app, opts.focusJobId)) return null;
-  for (const [, w] of app.wm.windows) if (w.type === 'jobs') { app.wm.revealWindow(w.id, { replay: !!opts.syncId }); return w; }
+  want(opts.focusJobId);
+  for (const [, w] of app.wm.windows) if (w.type === 'jobs') { app.wm.revealWindow(w.id, { replay: !!opts.syncId }); if (opts.focusJobId) w._jobsRender?.(); return w; }
   const winInfo = app.wm.createWindow({ title: t('Background Work'), type: 'jobs', syncId: opts.syncId, openSpec: { action: 'openJobs' }, width: 760, height: 540 });
   const shell = document.createElement('div'); shell.className = 'jobs-win';
   const bar = document.createElement('div'); bar.className = 'jobs-toolbar btn-bar'; // THE BUTTON BAR (lane ui-phone-and-fit #59: «新建» squeezed one character per line on a phone)
@@ -758,6 +786,7 @@ export function openJobsWindow(app, opts = {}) {
     const seenAll = seenAllButton(ackableIds(jobs), render);
     if (seenAll) seenSlot.appendChild(seenAll);
     relist(root, jobs, (into, held) => renderList(app, into, jobs, { compact: false, refresh: render, archivedCount: archivedOf(r), held }));
+    showWanted(root, jobs, render);
     const esc = await fetchJson('/api/jobs-escapes' + (fresh === true ? '?fresh=1' : ''));
     if (seq !== renderSeq) return;
     if (esc && (esc.systemd?.length || esc.crontab?.length)) {
@@ -771,7 +800,7 @@ export function openJobsWindow(app, opts = {}) {
   const off = app.ws.onGlobal((msg) => { if (msg.type === 'jobs-updated') render(); });
   const tick = setInterval(() => { if (!document.hidden) render(); }, 30000);
   winInfo._listenerCtl?.signal.addEventListener('abort', () => { try { off?.(); } catch { } clearInterval(tick); });
-  render();
+  winInfo._jobsRender = render; render();
   return winInfo;
 }
 
@@ -787,9 +816,6 @@ openJobsWindow.renderRail = (app, c) => {
   bar.append(summary, btnNew, btnRefresh);
   const root = document.createElement('div'); root.className = 'jobs-rail-list';
   c.append(bar, root);
-  let focusId = app.sidebar?._jobsFocusId || null;
-  if (app.sidebar) app.sidebar._jobsFocusId = null;
-  let asked = !focusId;   // B-dffb: once a press
   let renderSeq = 0;   // the LATEST render paints, as in the window: the panel stands over a push now
   async function render(fresh) {   // fresh === true: a person's Refresh (B-323e r1381 (3))
     const seq = ++renderSeq, stands = () => c.isConnected && seq === renderSeq;
@@ -797,13 +823,13 @@ openJobsWindow.renderRail = (app, c) => {
     if (!stands()) return;
     if (!answered(r)) { summary.textContent = summary.title = ''; return relist(root, null, (into) => sayRed(into, listErrorText(r))); }   // (no count above a list not read)
     const jobs = r.jobs || [];
-    if (!asked) { asked = true; sayIfGone(focusId, jobs); }
     const counts = badgeCounts(jobs);
     summary.textContent = summaryText(counts, r?.held);
     summary.title = r?.held && r.held.total ? heldText(r.held, { t }) : '';
     summary.classList.toggle('jobs-summary-held', !!(r?.held && r.held.total));
-    if (!jobs.length && archivedOf(r) === 0) { const e = document.createElement('div'); e.className = 'jobs-empty'; e.textContent = t('No background jobs yet — agents register them with vibespace-job'); root.replaceChildren(e); return; }
+    if (!jobs.length && archivedOf(r) === 0) { const e = document.createElement('div'); e.className = 'jobs-empty'; e.textContent = t('No background jobs yet — agents register them with vibespace-job'); root.replaceChildren(e); showWanted(root, jobs, render); return; }
     relist(root, jobs, (into, held) => renderList(app, into, jobs, { compact: true, refresh: render, archivedCount: archivedOf(r), held }));
+    showWanted(root, jobs, render);
     const esc = await fetchJson('/api/jobs-escapes' + (fresh === true ? '?fresh=1' : ''));
     if (!stands()) return;
     if (esc && (esc.systemd?.length || esc.crontab?.length)) {
@@ -812,7 +838,6 @@ openJobsWindow.renderRail = (app, c) => {
       for (const line of [...(esc.systemd || []), ...(esc.crontab || [])]) root.appendChild(escLine(line));
     }
     if (esc && esc.unread && esc.unread.length) { const u = document.createElement('div'); u.className = 'jobs-empty jobs-esc-unread'; u.textContent = t('Outside the registry: not read just now — ⟳ reads it again'); root.appendChild(u); }   // B-323e (r1381 (3)): a read that got no answer says so
-    if (focusId) { const el = root.querySelector(`[data-job="${CSS.escape(focusId)}"]`); el?.scrollIntoView({ block: 'center' }); el?.classList.add('jobs-focus'); focusId = null; }   // once a press
   }
   btnNew.onclick = () => openCreateDialog(app, render);
   btnRefresh.onclick = () => render(true);

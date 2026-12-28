@@ -1063,8 +1063,29 @@
 /* its row of its own is THE ROW's LAW above («THE BOX KEEPS ITS WIDTH»: every note takes a line, the box a floor) — B-882d's own rule for
    this one line (主开发 r7701, its pictures: a long line, a CJK one breaks anywhere, never shares the box's row) is folded into it, ONE law
    for the row (主开发 r8952: two cures of one row met on the train, and the leg's red could strip only one of them) */
-.chat-resumed-line { box-sizing: border-box; padding: 3px 10px; font-size: 12px; color: var(--text-secondary); overflow-wrap: anywhere; }
+.chat-resumed-line { box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 4px; padding: 1px 4px 1px 4px; font-size: 12px; color: var(--text-secondary); overflow-wrap: anywhere; }
 .chat-resumed-line[hidden] { display: none; }
+/* …its sentence is one press (the sheet with every name), the ✕ its own (src/lib/resumed-line.js) */
+.chat-resumed-open { min-width: 0; padding: 2px 6px; border: 0; border-radius: var(--radius-sm); background: transparent; color: inherit; font: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.chat-resumed-open:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--text); }
+.chat-resumed-x { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-dim); cursor: pointer; }
+.chat-resumed-x:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--text); }
+.chat-resumed-x svg { width: 12px; height: 12px; }
+@media (max-width: 768px), (pointer: coarse) and (max-width: 1023px) { .chat-resumed-open { min-height: 40px; } .chat-resumed-x { width: 40px; height: 40px; } }
+/* the sheet: why, when, who allowed it, and every name, one a line */
+.resumed-sheet { font-size: 13px; line-height: 1.5; color: var(--text); }
+.resumed-sheet p { margin: 0 0 8px; overflow-wrap: anywhere; }
+.resumed-sheet .resumed-sheet-line ~ .resumed-sheet-line, .resumed-sheet .resumed-sheet-wait { color: var(--text-secondary); }
+.resumed-sheet .resumed-sheet-head { margin: 12px 0 4px; font-size: 12px; color: var(--text-secondary); }
+.resumed-sheet-list { margin: 0; padding: 0; list-style: none; }
+.resumed-sheet-item { box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 4px 8px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-secondary); font: inherit; text-align: left; }
+button.resumed-sheet-item { color: var(--text); cursor: pointer; }
+button.resumed-sheet-item:hover { background: var(--hover-overlay); }
+.resumed-sheet-ic { display: inline-flex; flex: none; color: var(--text-dim); }
+.resumed-sheet-ic svg { width: 14px; height: 14px; }
+.resumed-sheet-name { min-width: 0; overflow-wrap: anywhere; }
+.resumed-sheet-more { margin-left: auto; flex: none; max-width: 50%; font-size: 12px; color: var(--text-dim); }
+@media (max-width: 768px), (pointer: coarse) and (max-width: 1023px) { .resumed-sheet-item { min-height: 44px; } }
 .chat-stash-icon { display: inline-flex; flex-shrink: 0; color: var(--accent); }
 .chat-stash-icon svg { width: 12px; height: 12px; }
 .chat-stash-text { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* basis 0 (the .197 integration): the strip WRAPS for its details list, so an auto basis wrapped the button onto a 2nd line on a phone — the text yields and ellipsizes instead */

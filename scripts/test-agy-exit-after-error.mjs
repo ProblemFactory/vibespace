@@ -214,7 +214,7 @@ console.log('⑤ the words, three surfaces, three languages; the exit rule uncha
     "1 notice is waiting — not woken yet: VibeSpace could not judge its spending limits just now; it asks again once that clears"];
   const zh = (await import(pathToFileURL(path.join(REPO, 'src/lib/i18n-zh.js')).href)).default, ja = (await import(pathToFileURL(path.join(REPO, 'src/lib/i18n-ja.js')).href)).default;
   const src = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
-  const NW = src('src/lib/notice-words.js'), CI = src('src/lib/chat-input.js'), WG = src('src/lib/wake-grant-rows.js'), CR = src('src/lib/chat-renderers.js'), AM = src('src/acp-message-manager.js');
+  const NW = src('src/lib/notice-words.js'), CI = src('src/lib/chat-input.js') + src('src/lib/resumed-line.js'), WG = src('src/lib/wake-grant-rows.js'), CR = src('src/lib/chat-renderers.js'), AM = src('src/acp-message-manager.js');
   const SWsrc = src('src/lib/stopped-why.js');
   const used = (k) => [NW, CI, WG, SWsrc].some((s) => s.includes(k.replace(/'/g, "\\'")));
   ok(KEYS.every((k) => zh[k] && ja[k] && used(k)) && zh[KEYS[0]].includes('{error}') && ja[KEYS[0]].includes('{error}'), 'the sentences (the notice, the window\'s line, the wake row, the stopped row\'s three — r7701 (3)) stand in en, zh and ja, each used by its page door', KEYS.map((k) => [!!zh[k], !!ja[k], used(k)]));

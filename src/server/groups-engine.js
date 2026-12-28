@@ -1083,7 +1083,8 @@ function create({
     if (!v.owe) return { code: v.code };
     if (!deliver || typeof deliver.parkEndedWake !== 'function') return null;
     try {
-      const p = deliver.parkEndedWake(member, { producer: OWED, spendReason: 'peer-message', kind: 'peer', fromName: `${displayName(g, rec.author.id)} · ${g.name}`, cardText: cardText || rec.text, sender: from, reason: 'a message with a wake', meta: { gid: g.id, at: rec.at, why, memberName: displayName(g, member) } });
+      const fromName = `${displayName(g, rec.author.id)} · ${g.name}`;
+      const p = deliver.parkEndedWake(member, { producer: OWED, spendReason: 'peer-message', kind: 'peer', fromName, cardText: cardText || rec.text, sender: from, reason: 'a message with a wake', meta: { gid: g.id, at: rec.at, why, fromName, memberName: displayName(g, member) } });   // (`fromName` in its own mark: a wake that several messages share has one for each, row B-ae0a)
       return p && p.parked ? p : null;
     } catch (e) { (log.warn || log.log || (() => {})).call(log, `[groups] the wake owed to stopped ${String(member).slice(0, 8)} in ${g.id} could not be parked: ${(e && e.message) || e} — it rides that member's next report`); return null; }
   }
