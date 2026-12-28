@@ -52,6 +52,7 @@ function editAnchor(text, from, to, file, mode = 'one') {
 }
 const B = (t) => Buffer.byteLength(String(t || ''), 'utf-8');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-seenmarks-'));
+const KEY_DOC = 'README.md';   // a made-up folder's key file; beside a path.join the whole name reads as the repository's own (scripts/test-ci-gate-push.mjs, the derivation)
 const quiet = console.log;   // the routes' own [inject] journal lines are not the suite's output
 const routeLog = [];
 const hush = (fn) => { const l = console.log, w = console.warn; console.log = (...a) => routeLog.push(a.join(' ')); console.warn = (...a) => routeLog.push(a.join(' ')); try { return fn(); } finally { console.log = l; console.warn = w; } };
@@ -1353,13 +1354,13 @@ console.log('§6c a folder that is late twice in a row: its group is told withou
   // whole server. Now one call a row, beside it, reads them all, and the text is made of what they answered.
   console.log('§6e what a row is and the contents it is told with are read beside the main thread too; a folder that may not be read says so');
   const kinds = async (V) => {
-    const cwd = await V.place('kinds'), far = await V.place('kinds-far'), base = V.dir('kinds-base'), R = V.dir('kinds-base/notes', 'r-one.md'), N = V.dir('kinds-names', 'n-one.md'), I = V.dir('kinds-index', 'README.md', 'i-two.md'), A = V.dir('kinds-all', 't-one.md', 't-two.md'), X = V.dir('kinds-shared', 'x-one.md'), P = V.dir('kinds-parent', 'p-one.md');
+    const cwd = await V.place('kinds'), far = await V.place('kinds-far'), base = V.dir('kinds-base'), R = V.dir('kinds-base/notes', 'r-one.md'), N = V.dir('kinds-names', 'n-one.md'), I = V.dir('kinds-index', KEY_DOC, 'i-two.md'), A = V.dir('kinds-all', 't-one.md', 't-two.md'), X = V.dir('kinds-shared', 'x-one.md'), P = V.dir('kinds-parent', 'p-one.md');
     const F = path.join(V.dir('kinds-files', 'brief.md', 'size.md'), 'brief.md'), shared = V.group('Kinds shared', far, { path: X, tell: 'names', share: 'ro' }), parent = V.group('Kinds parent', far, { path: P, tell: 'names', children: true });
-    fs.writeFileSync(path.join(I, 'README.md'), 'the words of the key file'); fs.writeFileSync(path.join(A, 't-two.md'), 'the words of the second'); fs.writeFileSync(F, 'the words of the brief');
+    fs.writeFileSync(path.join(I, KEY_DOC), 'the words of the key file'); fs.writeFileSync(path.join(A, 't-two.md'), 'the words of the second'); fs.writeFileSync(F, 'the words of the brief');
     const g = V.group('Kinds', cwd, { path: base, tell: 'note' }, 'notes', N, { path: I, tell: 'index' }, { path: A, tell: 'contents' }, { path: F, tell: 'contents' }, { path: path.join(path.dirname(F), 'size.md'), tell: 'names' }, V.at('kinds-gone'), { ref: shared }); V.tasks.update(g, { parents: [parent] });
     const k = V.talk(cwd); V.asked.length = 0; const x = [await k.start(), await k.prompt()]; let asks = V.asked.splice(0);
     for (const d of [R, N, X, P]) fs.writeFileSync(path.join(d, 'z-new.md'), textOf(200, 3)); V.asked.length = 0; x.push(await k.prompt()); asks.push(...V.asked);
-    fs.writeFileSync(path.join(I, 'README.md'), 'other words of the key file'); V.asked.length = 0; x.push(await k.prompt(), await k.prompt()); asks.push(...V.asked);
+    fs.writeFileSync(path.join(I, KEY_DOC), 'other words of the key file'); V.asked.length = 0; x.push(await k.prompt(), await k.prompt()); asks.push(...V.asked);
     const y = [await V.talk(cwd).start()], reader = V.tasks._mirrorFs; try { V.tasks._mirrorFs = () => null; y.push(await V.talk(cwd).start()); } finally { V.tasks._mirrorFs = reader; } return { x, y, g, asks: [...new Set(asks.map((l) => l.replace(V.root, '…')))], dirs: [R, N, X, P] };
   };
   const E = await world('f6e'), kd = await kinds(E), SAID = ['the words of the key file', 'the words of the second', 'the words of the brief'], ON_LOOP = [['this._turnIs(this._sigReader() ? new Map() : null, fn)', 'this._turnIs(null, fn)'], ['_beside() { return !!this._sigReader(); }', '_beside() { return false; }']], Off = await world('f6e-off', ON_LOOP);
@@ -1420,7 +1421,7 @@ console.log('§6c a folder that is late twice in a row: its group is told withou
   const ow = await onlyWords(E), owR = await onlyWords(await world('f6e-no-words', [[") === 'note' && !no) continue;", ") === 'note') continue;"]]));
   ok(ow.ok && !owR.ok && owR.f.x.slice(1).every(none), 'a row that is told by its words alone, and may not be looked at: said, and told again as that changes, in either way; CONTROL (no mark holds it): the change is never told', { x: masked(ow.f.x), red: masked(owR.f.x.slice(1)) });
   const unopened = async (V, name, tell) => {   // two files whose words are told, and one of them may not be opened
-    const cwd = await V.place(name), S = V.dir(`${name}-top`, 'README.md', 'CLAUDE.md'), g = V.group(`Unopened ${name}`, cwd, { path: S, tell }), k = V.talk(cwd), at = `openSync ${path.join(S, 'CLAUDE.md')}`, say = (n, w) => fs.writeFileSync(path.join(S, n), w); say('README.md', 'the words that may be read'); say('CLAUDE.md', 'the words that may not');
+    const cwd = await V.place(name), S = V.dir(`${name}-top`, KEY_DOC, 'CLAUDE.md'), g = V.group(`Unopened ${name}`, cwd, { path: S, tell }), k = V.talk(cwd), at = `openSync ${path.join(S, 'CLAUDE.md')}`, say = (n, w) => fs.writeFileSync(path.join(S, n), w); say(KEY_DOC, 'the words that may be read'); say('CLAUDE.md', 'the words that may not');
     V.faults.set(at, 'EACCES'); const x = [await k.start(), await k.prompt()]; V.faults.delete(at); x.push(await k.prompt(), await k.prompt());
     for (const f of [at, at.replace('openSync', 'accessSync')]) V.faults.set(f, 'EACCES'); x.push(await k.prompt(), await k.prompt(), await V.talk(cwd).start()); V.faults.clear();   // (the file itself is as it was: a permission moves neither its size nor its time)
     return { x, g, S, part: ` — the machine "${HOST}" could not read a part of it (CLAUDE.md) — ` };
@@ -1691,8 +1692,8 @@ console.log('§6c a folder that is late twice in a row: its group is told withou
   ok(none(fR.x[0]) && waitsLine(fR.x[0]).length === 1, 'CONTROL (a read that was not made): the start goes without the whole group', short(fR.x.slice(0, 1)));
 
   const textFault = async (V) => {   // …and at the words of a file alone: a key file of a folder, and a file with a row of its own
-    const cwd = await V.place('faulty-text'), S = V.dir('faulty-text-top', 'README.md', 'a-one.md'), F = path.join(V.dir('faulty-text-file', 'brief.md'), 'brief.md'), g = V.group('Faulty text', cwd, { path: S, tell: 'index' }, { path: F, tell: 'contents' }), k = V.talk(cwd), said = ['the words that the key file has', 'the words that the brief has'];
-    [path.join(S, 'README.md'), F].forEach((f, i) => { fs.writeFileSync(f, said[i]); V.faults.set(`openSync ${f}`, 'EIO'); }); const x = [await k.start(), await k.prompt()]; V.faults.clear(); x.push(await k.prompt(), await k.prompt()); return { x, S, F, g, came: said.filter((w) => x[2].includes(w)).length };
+    const cwd = await V.place('faulty-text'), S = V.dir('faulty-text-top', KEY_DOC, 'a-one.md'), F = path.join(V.dir('faulty-text-file', 'brief.md'), 'brief.md'), g = V.group('Faulty text', cwd, { path: S, tell: 'index' }, { path: F, tell: 'contents' }), k = V.talk(cwd), said = ['the words that the key file has', 'the words that the brief has'];
+    [path.join(S, KEY_DOC), F].forEach((f, i) => { fs.writeFileSync(f, said[i]); V.faults.set(`openSync ${f}`, 'EIO'); }); const x = [await k.start(), await k.prompt()]; V.faults.clear(); x.push(await k.prompt(), await k.prompt()); return { x, S, F, g, came: said.filter((w) => x[2].includes(w)).length };
   };
   const tf = await textFault(E), tfR = await textFault(await world('f6e-text-fault', null, [['if (no || FAULTY.has(e && e.code)) {', 'if (no) {']]));
   ok(E.whole(tf.x[0], tf.g) && row(tf.x[0], tf.S).includes('could not read a part of it (README.md)') && row(tf.x[0], tf.F).endsWith(NOT_ANSWERING) && none(tf.x[1]) && tf.came === 2 && none(tf.x[3]), 'a file whose words the disk does not give (a fault as it is opened): its folder\'s row names it, a row of its own says that its storage does not answer, and the words come once it does', masked(tf.x));
