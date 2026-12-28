@@ -185,6 +185,7 @@ eq(CN.filedLine({ origin: 'jobs', jobId: 'j-1', sessionKey: 'jobs', text: 'Appro
   // EVERY registry row's line names its real surface: a chat row = the card here (a group row with no `about`: the tray only), a
   // card: 'inbox-window' row = the For-you window, a chat: false row = the card that answers it (its `on`, required) — and
   // only a row the chat card draws may say «on the card in this conversation»
+  const placed = (r) => typeof r.on === 'string' && (r.onScreen ? /^the screen of this terminal$/ : / in this conversation$/).test(r.on);   // (row B-1c52: a row told by a terminal's own screen is answered there; that terminal has no chat view)
   const want = (r) => (!r.chat ? 'owner' : r.card === 'inbox-window' ? 'window' : r.scope === 'group' ? 'tray' : 'card');
   const bad = [];
   const surfaceOf = typeof CN.surfaceOf === 'function' ? CN.surfaceOf : () => ({ at: '(no surfaceOf — the line is not read off the row)' });
@@ -192,10 +193,12 @@ eq(CN.filedLine({ origin: 'jobs', jobId: 'j-1', sessionKey: 'jobs', text: 'Appro
     const s = surfaceOf(r.type), line = CN.filedLine(r.type, 'x-1', TRAY);
     if (s.at !== want(r)) bad.push(`${r.type}: surface ${s.at}, its row says ${want(r)}`);
     if (/on the card in this conversation/.test(line) !== (s.at === 'card')) bad.push(`${r.type}: «${line}»`);
-    if (s.at === 'owner' && !(typeof r.on === 'string' && (r.onScreen ? /^the screen of this terminal$/ : / in this conversation$/).test(r.on))) bad.push(`${r.type}: a chat: false row names no \`on\` (where it is answered)`);   // (row B-1c52: a row told by a terminal's own screen is answered there; that terminal has no chat view)
+    if (s.at === 'owner' && !placed(r)) bad.push(`${r.type}: a chat: false row names no \`on\` (where it is answered)`);
     if (s.at === 'window' && !/the For-you window/.test(line)) bad.push(`${r.type}: «${line}»`);
   }
   ok(!bad.length, `every registry row (${CN.ROWS.length}) is worded from its row — ${['card', 'tray', 'window', 'owner'].map((k) => `${CN.ROWS.filter((r) => want(r) === k).length} ${k}`).join(', ')}; only a row the chat card draws says «on the card in this conversation»`, bad);
+  const screen = CN.ROW_OF['terminal-waits'], turn = CN.ROW_OF['messages-waiting'];
+  ok(placed(screen) && placed(turn) && ![{ ...turn, on: screen.on }, { ...screen, on: turn.on }, { ...screen, on: undefined }, { ...turn, on: undefined }].some(placed), 'a terminal\'s own reminder names that terminal\'s screen, every other row that no chat card draws a place in this conversation (CONTROL: the two places exchanged, and none at all, are refused)', { terminal: screen.on, messages: turn.on });
   // with an `about` (a group-key item addressing this conversation) a group row IS drawn here
   eq(surfaceOf({ action: { type: 'hub-act-ask', askId: 'a-1' }, about: 'claude:a1', origin: 'machines' }).at, 'card', 'a group row filed with `about`: its card in the conversation it addresses');
   ok(Object.keys(CN.FILED || {}).sort().join() === 'card,notice,owner,tray,window', 'ONE words table, one line per surface (FILED)');
