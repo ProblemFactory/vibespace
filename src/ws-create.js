@@ -81,36 +81,18 @@ const ACCT_GONE_FORK_OWN = i18nKey('{name}: the account of the conversation it w
  * user driving another VCS through the hook the CLI's error text recommends is
  * not refused by a preflight that only looked for `.git`.
  *
- * Deliberately a CHEAP, WIDE read rather than a reimplementation of the CLI's
- * settings merge: the three files a user can put it in, size-capped, async
- * (never block the event loop), and any parse/IO failure answers `null` =
- * "could not tell" rather than `false`. Only the presence of the event key
- * matters — we never execute, inspect or report the hook's command.
+ * Asked of the ONE reader of Claude's settings (row B-487f: src/server/permission-rules.js readClaudeLayers — the managed ones, their drop-ins, the
+ * person's, the project's, the local ones), off the loop and size-capped; a file that could not be read or does not parse answers `null` =
+ * "could not tell" rather than `false`. Only the presence of the event key matters — we never execute, inspect or report the hook's command.
+ * (Asked only where the folder is in no git repository, so a local file at a repository's root never comes into it.)
  * @returns {Promise<boolean|null>}
  */
 async function claudeWorktreeHookConfigured(cwd) {
-  const fsp = require('fs').promises;
-  const path = require('path');
-  const home = process.env.CLAUDE_CONFIG_DIR || path.join(require('os').homedir(), '.claude');
-  const files = [
-    path.join(home, 'settings.json'),
-    path.join(cwd || '.', '.claude', 'settings.json'),
-    path.join(cwd || '.', '.claude', 'settings.local.json'),
-  ];
-  for (const fp of files) {
-    let txt;
-    try {
-      const st = await fsp.stat(fp);
-      if (!st.isFile() || st.size > 512 * 1024) continue;   // a settings file that big is not one we can reason about
-      txt = await fsp.readFile(fp, 'utf8');
-    } catch { continue; }                                    // absent is not a failure — it simply has no hook
-    try {
-      const j = JSON.parse(txt);
-      const h = j && j.hooks && j.hooks.WorktreeCreate;
-      if (Array.isArray(h) ? h.length > 0 : !!h) return true;
-    } catch { return null; }                                 // unparseable ⇒ we genuinely cannot tell
-  }
-  return false;  // every readable settings file was silent about the event
+  const has = (o) => { const h = o && o.hooks && o.hooks.WorktreeCreate; return Array.isArray(h) ? h.length > 0 : !!h; };
+  let layers;
+  try { layers = await require('./server/permission-rules.js').readClaudeLayers({ cwd: cwd || '', configDir: process.env.CLAUDE_CONFIG_DIR || '' }); } catch { return null; }
+  if (layers.some((l) => has(l.settings) || (l.dropIns || []).some((d) => has(d.settings)))) return true;
+  return layers.some((l) => l.error || l.dropInsUnread || l.dropInsLeft) ? null : false;
 }
 
 /** THE PIN A RESUME CARRIES (2026-09-28; verify r1): `data.poolPin` = the conversation's own pin from
@@ -177,11 +159,13 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
     if (!file) return null;
     // cure 2 (主开发 11:18Z): every file the CLI reads a helper from on this machine — its config dir's, the project's two, the person's own
     const placed = BILLPICK.startFilesOf({ cwd, ownFile }, BILLPICK.nodeAt(path, (env && env.HOME) || os.homedir()));   // B-77ed: ONE placement for every road
+    const atRoot = require('./claude-local-root.js').rootLocalOf(placed.base, (env && env.HOME) || os.homedir());   // row B-487f: …and the repository's own local file, where the folder is below its root
     const files = [file, ...placed.files];
     const reads = await Promise.all(files.map((f) => readOneFactOnce(f, row)));
     const own = BILLPICK.ownSettingsPathOf(cwd, ownFile), k = own ? files.indexOf(own) : -1;
     if (sink) sink.text = k >= 0 ? reads[k].text : null;   // B-e7c0: the person's own file's text, for THIS start (a late read lands after it moved on)
     const facts = reads.map((x) => x.fact);
+    { const r = await atRoot; if (r) facts.push(r.file ? (await readOneFactOnce(r.file, row)).fact : null); }
     return BILLPICK.combinedFact(placed.unplaced ? facts.concat([null]) : facts);
   };
   // ONE READ IN FLIGHT PER FILE across starts (cure 2, its readers' should): a start that finds a read of the same file still pending

@@ -617,6 +617,8 @@ const SHARED = new Set(['src/agentd/durable-file.js' /* B-93e7: THE device's one
   // row B-8656: which lock of a Claude is a terminal's own, one rule for the hub's own computer and for a paired machine, whose
   // agent runs it in a child of its own: nothing at its load, later files the agent carries already
   'src/claude-lock-rule.js',
+  // row B-487f: where the local settings file of a repository stands (fs/path only) — the hub's reader of the settings, a start, and a paired machine's agent, which bundles it
+  'src/claude-local-root.js',
   // AGENT BROWSER machine FACTS (design-agent-browser-v2 §3.6 row 2): the installed-version
   // probe (P0) + a recorded daemon's identity/usage and the four CLI calls a profile
   // browser's lifecycle needs (P1) — node builtins + the PURE model + cli-identity

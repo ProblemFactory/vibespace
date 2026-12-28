@@ -24,7 +24,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const { SafeFs } = require('../src/safe-fs.js'), UN = require('../src/unasked.js'), READ = require('../src/server/team-line-read.js'), SAID = require('../src/server/asks-said.js'), PR = require('../src/server/permission-rules.js');
 const { capsOf } = require('../src/backend-caps.js'), { ASK_RULE_MODES } = require('../src/agent-tool-rules.js'), { CODEX_MODES } = require('../src/codex-permission-table.js'), ENG = require('../src/server/automation-engine.js'), { HOOK_MARKER } = require('../src/harness-config.js');
 const MK = mutantCopies('asks-said', REPO), TMP = (() => { const d = scratch('asks-said'); fs.rmSync(d, { recursive: true, force: true }); fs.mkdirSync(d, { recursive: true }); return fs.realpathSync(d); })();
-const PURE = 'src/unasked.js', READER = 'src/server/team-line-read.js', RULES = 'src/server/permission-rules.js', SAY = 'src/server/asks-said.js', ENGINE = 'src/server/automation-engine.js';
+const PURE = 'src/unasked.js', READER = 'src/server/team-line-read.js', RULES = 'src/server/permission-rules.js', ROOT = 'src/claude-local-root.js', SAY = 'src/server/asks-said.js', ENGINE = 'src/server/automation-engine.js';
 const pool = new SafeFs({ poolSize: 1, name: 'asks-said' });
 process.on('exit', () => { try { fs.rmSync(TMP, { recursive: true, force: true }); } catch { } });
 
@@ -156,7 +156,8 @@ console.log('④ the local file of a repository stands at its root');
   const owned = async (theirs, F = PR) => { const files = { stat: async (f) => { const s = fs.statSync(f); return { isFile: s.isFile(), isDirectory: s.isDirectory(), size: s.size, uid: f === theirs ? s.uid + 1 : s.uid }; }, text: async (f) => fs.readFileSync(f, 'utf8'), names: async (d) => fs.readdirSync(d), real: async (f) => fs.realpathSync(f) }; return (await F.readClaudeLayers({ cwd: deep, home: w.home, managed: path.join(w.at, 'none'), files })).filter((l) => l.layer === 'localSettings').length; };
   const whose = []; for (const x of [null, w.proj, path.join(w.proj, '.git'), path.join(w.proj, '.claude'), path.join(w.proj, 'a')]) whose.push(await owned(x));
   ok(same(whose, [2, 1, 1, 1, 2]), 'a root, a `.git` or a `.claude` there that is somebody else\'s: the folder\'s own file alone', whose);
-  const anybodys = MK.load(RULES, anchored(text(RULES), 'if (me !== null && Number.isInteger(s.uid) && s.uid !== me) return null;', '', RULES), 'whoever-owns-it');
+  globalThis.__VS_ROOT_COPY = MK.load(ROOT, anchored(text(ROOT), 'if (me !== null && Number.isInteger(s.uid) && s.uid !== me) return null;', '', ROOT), 'whoever-owns-the-root');   // (the rule stands in a file of its own, row B-487f: the reader's copy takes the copy of it)
+  const anybodys = MK.load(RULES, anchored(text(RULES), "require('../claude-local-root.js')", 'globalThis.__VS_ROOT_COPY', RULES), 'whoever-owns-it');
   ok(await owned(w.proj, anybodys) === 2, 'RED (whoever owns it): a file the program does not read has a say');
   const none = world({ [ROOTS]: allow('Bash'), 'proj/a/keep': '' }), inHome = world({ 'home/.git/HEAD': 'x', 'home/.claude/settings.local.json': allow('Bash'), 'home/p/keep': '' });
   ok(!brief(none, await answers(none, 'claude', {}, path.join(none.proj, 'a'))).allows.length && !brief(inHome, await answers(inHome, 'claude', {}, path.join(inHome.home, 'p'))).allows.length, 'outside a repository, and where the home folder is one: the folder\'s own file alone');

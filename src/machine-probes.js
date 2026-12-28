@@ -25,6 +25,7 @@ const path = require('path');
 const { execFile } = require('child_process');
 const crypto = require('crypto'); // lane cli-self-measure: the CLI binary's sha256 (cliBinary)
 const { cliVersionOf } = require('./cli-caps.js'); // PURE: the one version spelling the long-lived-token gate reads
+const LOCAL_ROOT = require('./claude-local-root.js');   // row B-487f
 const { helperFactOfText, SETTINGS_READ_MAX, combinedFact, startFilesOf, nodeAt } = require('./helper-fact.js'); // PURE: a settings file's key-helper fact — the hub's own rule (B-bc9f)
 const DTACH = require('./dtach-fact.js'); // PURE: can this machine keep a terminal (B-fb3d) — the search a terminal's own start runs too
 
@@ -141,12 +142,14 @@ async function startHelperFact({ cwd = null, ownFile = null } = {}, o = {}) {
   const readOff = o.readOff || settingsReadOff, bound = Number(o.boundMs) > 0 ? Number(o.boundMs) : START_FACT_MS;
   const work = (async () => {
     const placed = startFilesOf({ cwd, ownFile }, nodeAt(path, os.homedir())), unplaced = placed.unplaced;   // ONE placement for every road (src/helper-fact.js)
+    const atRoot = LOCAL_ROOT.rootLocalOf(placed.base, os.homedir());   // row B-487f: …and the repository's own local file, where the folder is below its root
     const login = await loginConfigDir();
     const dirs = [path.join(os.homedir(), '.claude')], dirsUnread = login === null;
     let badDir = false;
     for (const d of [String(process.env.CLAUDE_CONFIG_DIR || '').trim(), login || '']) { if (!d) continue; if (path.isAbsolute(d)) dirs.push(path.normalize(d)); else badDir = true; }
     const files = [...new Set(dirs)].map((d) => path.join(d, HELPER_ROW.file)).concat(placed.files);
     const facts = await Promise.all(files.map(async (p) => helperFactOfText(await readOffOnce(p, readOff), HELPER_ROW)));
+    { const r = await atRoot; if (r) facts.push(r.file ? helperFactOfText(await readOffOnce(r.file, readOff), HELPER_ROW) : null); }
     if (unplaced || dirsUnread || badDir) facts.push(null);   // what could not be placed or asked: cannot be read
     const f = combinedFact(facts);
     return f === true ? 'named' : f === null ? 'unread' : 'none';

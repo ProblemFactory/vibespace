@@ -58,8 +58,7 @@ const harnesses = require('../harnesses');
 const SETTINGS_MAX_BYTES = 1 << 20;
 /** How many files of managed-settings.d/ are read, in their order. */
 const DROP_INS_MAX = 50;
-/** The refusals the CLI meets too (the same user, the same path): it leaves that file out of its settings as we do. Any other error is this read's alone. */
-const CLI_TOO = Object.freeze(['ENOTDIR', 'EACCES', 'EPERM', 'ELOOP']);
+const { localAtRoot, CLI_TOO } = require('../claude-local-root.js');   // the repository's own local file, by the one rule that a start and a paired machine go by too (rows B-36ef, B-487f)
 /** How long one bounded `codex app-server` config read may take. */
 const CODEX_READ_TIMEOUT_MS = 20000;
 /** An oracle's output is shown in a modal; cap what we read out of it. */
@@ -110,33 +109,6 @@ async function readOneSettings(file, files) {
   } catch (e) {
     if (e && e.code === 'ENOENT') return { present: false };
     return { present: false, ...(CLI_TOO.includes(e.code) ? {} : { unread: true }), error: `${e.code || 'read failed'}: ${e.message}` };
-  }
-}
-/** THE LOCAL FILE OF A REPOSITORY STANDS AT ITS ROOT (row B-36ef; code.claude.com/docs/en/settings «Where Claude Code keeps the local file in a git repository», read 2026-12-28; since 2.1.211): started in a folder below, the CLI reads
- *  `.claude/settings.local.json` there, in a linked worktree at the MAIN checkout's root, beside one that an earlier version left where it was started. Not so on Windows, outside a repository, where the root is the home folder, «or when
- *  the repository root or its .git or .claude entry isn't owned by your user».
- *  → that file, null where the folder's own is the one, or { file, error } where the way to it could not be read. What names the way is a plain file of a
- *  line: anything else there (a pipe, a long text, no path) is no way, for the program neither */
-const WAY_MAX = 4096;
-async function localAtRoot(cwd, home, files) {
-  if (!cwd || process.platform === 'win32') return null; const me = typeof process.getuid === 'function' ? process.getuid() : null;
-  const none = (e) => !!e && ['ENOENT', 'ENOTDIR', 'ENAMETOOLONG', 'EINVAL', 'ERR_INVALID_ARG_VALUE', ...CLI_TOO].includes(e.code), away = (file, e) => (none(e) ? null : { file, error: `${e.code || 'read failed'}: ${e.message}` });
-  const way = async (f) => { const s = await files.stat(f); if (!s.isFile || s.size > WAY_MAX) throw Object.assign(new Error('no way'), { code: 'ENOENT' }); return String(await files.text(f)).trim(); };
-  let mine = home; try { mine = await files.real(home); } catch { /* as it is named */ }
-  for (let d = cwd; ; d = path.dirname(d)) {
-    const git = path.join(d, '.git'); let st = null;
-    try { st = await files.stat(git); } catch (e) { if (!['ENOENT', 'ENOTDIR'].includes(e && e.code)) return away(git, e); }
-    if (st) {
-      let root = d;
-      if (!st.isDirectory) {   // a linked worktree names its own folder in the main checkout's .git, and that one names the .git they share; a submodule names no such one
-        try { const own = path.resolve(d, (await way(git)).replace(/^gitdir:\s*/, '')), shared = path.resolve(own, await way(path.join(own, 'commondir'))); if (path.basename(shared) === '.git') root = path.dirname(shared); }
-        catch (e) { if (!none(e)) return away(git, e); }
-      }
-      if (root === cwd || root === home || root === mine) return null;
-      for (const x of [root, path.join(root, '.git'), path.join(root, '.claude')]) { try { const s = await files.stat(x); if (me !== null && Number.isInteger(s.uid) && s.uid !== me) return null; } catch (e) { if (!none(e)) return away(x, e); } }
-      return path.join(root, '.claude', 'settings.local.json');
-    }
-    if (path.dirname(d) === d) return null;
   }
 }
 /** every layer of claude's settings for a folder, as read: [{layer, file, dir, dropInDir, present, settings?, error?, unread?, dropIns?, dropInsUnread?, dropInsLeft?}] */

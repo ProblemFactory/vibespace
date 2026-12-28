@@ -218,6 +218,7 @@ const OWNERS = Object.freeze([
       name('draft-pictures'),   // row B-1e68: the pictures that come back into the box with a waiting message (the files, their list, the route that shows one) — written and read off the loop
       name('undelivered-door'),   // B-5a4d root unit 3: the person's Send again / Dismiss on a message proven not delivered — reads no file on the loop (the attach's advert, the normalizer's bubble; row B-3a40: a picture that could not be read is looked at again through handed-records, off the loop)
       name('utf8-stream'),   // B-b968: ONE UTF-8 decoder per terminal / conversation output stream (PURE; pty-duck, the re-attach shim, the agent's chat tail)
+      name('claude-local-root'),   // row B-487f: where the local settings file of a repository stands — asked at a start, off the loop
       name('helper-fact'),   // B-bc9f: a Claude settings file's key-helper fact — ONE rule for the create and a paired machine's probe (PURE)
       name('ckpt-switch'),   // row B-437e U0: the checkpoint switch's PURE verdict (the probe, the release road, their suites)
       name('file-checkpoint-chains'),   // row B-437e U1b: the files switch's chain a conversation (its store, read once at boot, written off the loop)
