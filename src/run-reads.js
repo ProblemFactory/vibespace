@@ -217,7 +217,7 @@ const pathOf = (p) => (typeof p === 'string' ? p : Buffer.isBuffer(p) ? p.toStri
 const FD_WRITES = Object.freeze(['writeSync', 'writevSync', 'ftruncateSync', 'futimesSync', 'fchmodSync', 'fchownSync']);
 /** THIS copy, as the process-wide wrappers see it */
 const self = { touches: (p) => watched(p), clear: () => { if (run) run.clear(); if (by && by.wrote) by.wrote(); } };
-self.wrote = (paths) => { lookAgain(); wroteUnderRead(paths); };   // READ AHEAD: what a write of this process makes old in the read that is out now
+self.wrote = (paths, read = true) => { lookAgain(); if (read) wroteUnderRead(paths); };   // READ AHEAD: what a write of this process makes old in the read that is out now
 // ONE wrapper per write function per PROCESS, found by a process-wide key; a write any copy watches drops EVERY copy's memo.
 // Installed by the first watch() of any copy — never by a require.
 const KEY = Symbol.for('vibespace.run-reads.writes');
@@ -259,12 +259,14 @@ function arm() {
   if (n) { try { require('module').syncBuiltinESMExports(); } catch { } }   // an ESM `import { writeFileSync } from 'fs'` sees the wrapper too
 }
 /** A WRITE NO WRAPPER SEES (a worker's, at its hand-off and at its landing; one of this process's own through fs.promises, at its
- *  landing): every copy's memo goes. `paths`: where it wrote, so that a round's read that is out asks only those again (READ AHEAD); none: anywhere */
-function dropRun(paths = null) {
+ *  landing): every copy's memo goes. `paths`: where it wrote, so that a round's read that is out asks only those again (READ AHEAD); none: anywhere.
+ *  `read: false` — a hand-off after which the file still shows the older text, and whoever reads that gets the text in hand for it (the usage readings: their
+ *  holder's `told`): a round's read that is out stays whole, and only the landing makes it ask again (主开发 r18975) */
+function dropRun(paths = null, { read = true } = {}) {
   const G = globalThis[KEY];
-  if (G) for (const c of G.copies) { try { c.clear(); } catch { } try { if (c.wrote) c.wrote(paths); } catch { } }
+  if (G) for (const c of G.copies) { try { c.clear(); } catch { } try { if (c.wrote) c.wrote(paths, read); } catch { } }
   self.clear();
-  self.wrote(paths);
+  self.wrote(paths, read);
 }
 
 // ── READ AHEAD: a round's files off the loop (B-54e3, 主开发 r15710) ──

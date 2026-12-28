@@ -169,10 +169,10 @@ function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, lo
   const whole = (t) => (typeof t === 'string' && parsed(t) ? t : null);
   /** the text the hub last knew in the file: what its landing may go over without a word (null: none, or torn bytes, which are kept aside first) */
   const diskOf = (n) => { const o = owing.get(n); return whole(o ? o.disk : reply ? reply.texts.get(n) : null); };
-  /** another text stands for this file from now on, and no call of this thread said so: a decision that runs asks it anew (a limit that is MET counts in its own step), and a round's read that is out asks this file again */
-  const another = (n) => RR.dropRun([fileOf(n)]);
+  /** another text stands for this file from now on, and no call of this thread said so: a decision that runs asks it anew (a limit that is MET counts in its own step), and a round's read that is out asks this file again: at the landing alone, for until then the file shows the older text and `told` answers the held one for it */
+  const another = (n, landing = true) => RR.dropRun([fileOf(n)], { read: landing });
   function hand(n) {
-    if (!W) return; const at = fileOf(n); another(n);
+    if (!W) return; const at = fileOf(n); another(n, false);
     W.dirty(at, { name: 'usage-readings.write', debounceMs: 0, makeDir: folder === null, onWritten: (good, e) => landed(n, good, e),
       produce: (o) => { const w = owing.get(n); if (!w) return null; if (skipped.has(n) && !(o && o.sync && isReading(n))) return o && o.sync ? null : LATER; w.out = w.text; return w.text; },   // a file that cannot be read waits for a pass that can; a stop waits for none: it tries, and the thread's look goes over nothing it cannot read
       ...(isReading(n) ? { look: { was: () => diskOf(n), found: (f) => foundAt(n, f), aside: usageWrite.TORN_MARK } } : {}) });

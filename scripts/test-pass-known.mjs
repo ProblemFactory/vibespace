@@ -4,7 +4,7 @@
 //   ① a turn's end decides on what is kept, asks no disk on the loop, and everything that tells of the move is of the step of its landing
 //   ② a kept fact that is missing, or older than two minutes: nothing is decided, the decision is owed, one a pool, and made once the files have answered
 //   ③ a reading up to 30 s old chooses a member; a limit that is MET is never missed: it marks the member in the same step
-//     …also as the hub has it: the reading reaches the disk on the store writer's thread, and the pass in that step goes by it (主开发 r18964)
+//     …also as the hub has it: the reading reaches the disk on the store writer's thread, and the pass in that step goes by it (主开发 r18964), no disk asked on the loop
 //   ④ who paid, in the seconds of a move: the request, its reading and its refusal by ONE moment, when the request went out
 //   ⑤ a person's message to a conversation whose link is on its way goes out behind the landing; a Stop and five seconds end that wait
 //   ⑥ a continue nobody pressed goes out behind the landing
@@ -88,11 +88,12 @@ console.log('③ A READING UP TO 30 s OLD CHOOSES; A LIMIT THAT IS MET IS NEVER 
   const handed = async (tells) => {
     const S = STAND.make(path.join(ROOT, tells ? 'told' : 'untold')); F.landBy(SW.create({ log: { log() { }, warn() { }, error() { } }, workerPath: S.path })); let m; try { m = await talk(); } finally { F.landBy(null); }
     await m.begins(); const held = () => JSON.parse(m.eng.usageFolder.kept(m.id.B + '.json').text).fiveHour.utilization, was = held();
-    if (!tells) RR.dropRun = () => { }; try { m.meets(); } finally { RR.dropRun = says; }
-    const step = { was, held: held(), moving: m.am.linkMoving(m.P, m.sid) }; await m.landed(); return { ...step, on: m.on(), lands: m.eng.usageFolder.lands };   // …and the turn still runs
+    if (!tells) RR.dropRun = () => { }; let look = null; try { look = onTheLoop(() => m.meets()); } finally { RR.dropRun = says; }
+    const by = split(look), step = { asks: [...by.left, ...by.writer], was, held: held(), moving: m.am.linkMoving(m.P, m.sid) }; await m.landed(); return { ...step, on: m.on(), lands: m.eng.usageFolder.lands };   // …and the turn still runs
   };
   const h = await handed(true), hx = await handed(false);
   ok(h.lands && h.was === 0.1 && h.held === 1 && h.moving && h.on === 'A', 'the store writer lands the readings: the step in which B meets its limit goes by the figure it has just taken, and the conversation leaves B while its turn runs', h);
+  ok(h.asks.length === 0, '…and that step asks no disk on the loop, the reading\'s own writer none either', h.asks);
   ok(hx.lands && hx.held === 1 && !hx.moving && hx.on === 'B', 'RED CONTROL (the hand-over tells nobody): that step decides on the figure from before the limit, and the conversation stays on B', hx);
 }
 
