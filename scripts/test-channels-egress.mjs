@@ -277,6 +277,16 @@ console.log('§2 controls: the rule over synthetic files');
     'the exit check: a redirect is an answer (never followed), the body capped, a deadline, TLS verified as the check host itself');
   ok((ks.match(/EXC\.requestThrough\(/g) || []).length === 1 && gateOf(/const url = EXIT\.checkUrlVerdict\(readSetting\(EXIT\.EXIT_URL_KEY\)\.v\);/.test(ks)) && gateOf(/const readSetting = \(k\) => \{[\s\S]{0,200}v = serverSetting\(k\)/.test(ks)) && gateOf(/router\.post\('\/api\/browser\/profiles\/:id\/exit-check'[\s\S]{0,200}refuseAgentBearer\(req, res, EXIT_IS_USERS\)/.test(rb)) && verdictOf(/const DEADLINE_MS = 8000;/.test(ex)),
     'the exit check\'s gates: its one caller the keeper\'s exitCheck, the address read from the owner\'s setting (judged by checkUrlVerdict), the route a person\'s (an agent\'s token refused) — never a timer');
+
+  // ── THIS SERVER'S OWN EXIT (row B-1c15; the owner 2026-12-28 «D», 主开发 r18630): WHAT VIBESPACE ASKS BY ITSELF. Two services built in, by name; the same one request; ONE switch (browser.serverExitAuto). Its two hosts stand in a file
+  // that makes no request, so the walk above sees no egress in them: they are listed here, each a decision ──
+  const SERVICES = { 'get.geojs.io': 'the first service: the time zone and the country of the place this server goes out from, for browsers without a proxy (it learns this server\'s public address and the hour)', 'ipwho.is': 'the one beside it, by the person\'s choice in the settings' };
+  const se = fs.readFileSync(path.join(REPO, 'src/server/server-exit.js'), 'utf-8'), named = [...hostsOf(blankComments(ex))].sort();
+  ok(verdictOf(JSON.stringify(named) === JSON.stringify(Object.keys(SERVICES).sort())) && gateOf(Object.values(SERVICES).every((w) => w.length > 40)) && hostsOf(blankComments(se)).size === 0,
+    `this server's own exit: the hosts its rules name are exactly these ${named.length} (${named.join(', ')}), and the file that asks names none`, named);
+  const asks = [...ks.matchAll(/serverExit\.byItself\(\)/g)].length, behind = /if \(serverExitBySelf === true\) onLease\(\(ev\) => \{ if \(!ev \|\| ev\.kind !== 'browser-ready' \|\| !ev\.local \|\| ev\.adopted\) return;[^\n]*leavesHere\(p\)[^\n]*serverExit\.byItself\(\); \}\);/.test(ks);
+  ok((se.match(/EXC\.requestThrough\(/g) || []).length === 1 && !PRIMITIVE.test(blankComments(se)) && !/setInterval|setTimeout/.test(blankComments(se)) && asks === 1 && verdictOf(behind) && !/server-exit'[^\n]*byItself/.test(rb),
+    'this server\'s own exit: the same ONE request and no other, no timer, begun by itself at ONE place (behind the start of a browser that leaves by this server), and no route makes it ask by itself', { asks, behind });
 }
 
 console.log(fail ? `\nFAILED (${pass} passed, ${fail} failed)` : `\nALL PASS (${pass})`);

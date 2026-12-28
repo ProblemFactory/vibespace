@@ -123,6 +123,7 @@ const SP = require('../storage-path.js'); // lane hub-fuse-sync-guard: the witne
 const os = require('os');
 const crypto = require('crypto');
 const B = require('../browser-profiles.js');
+const ENV = require('../browser-environment.js');
 // 主开发 r14803 (3) / r14847 (row B-ae8c's end, lane lg-vault-file): what this file journals — and what its telemetry carries — of a
 // failure is the error's code, else its name, else a closed word (the house form, r13010); never its message (a read error's message
 // names a path, a parse error's quotes the file). The short socket folder's refusal is said by its KIND (src/socket-dir.js's), each
@@ -228,7 +229,7 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
   keepOn = null, keptKeys = null,
   // row B-456e U3 (主开发 r10240): THE HUB's SWITCH beside the launch mark — this hub's id, only while its own mark is settled (null
   // otherwise: no switch is written). By default asked of THIS process's keeper (its hubSwitch), lazily, as ws-create asks its kept store
-  hubSwitchId = null,
+  hubSwitchId = null, spawnEnvArgs = null /* row B-1c15: a suite's */,
   // r3786 (LAW 4): the kept store's facts for the boot sweep — the keys whose folder's true note names a conversation (null = unknown;
   // undefined = no live store in this process: then a folder holding a note file is never removed by age)
   keptNoted = null,
@@ -241,6 +242,8 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
   // the bounds of one step on the data folder's disk, of one look into the project's folder and of the look at the person's own config (a suite's are its own)
   stepMs = LINE.STEP_MS, lookMs = LINE.LOOK_MS, homeMs = LINE.STEP_MS } = {}) {
   /** row B-456e U3: the hub's switch id NOW (a suite's seam, else THIS process's keeper, asked lazily; null: no switch) */
+  // row B-1c15: the language switches of the conversation's own browser (this server's own exit, or what a person set for it), asked of THIS process's keeper the same way
+  const spawnEnvArgsNow = (key, user) => { try { if (typeof spawnEnvArgs === 'function') return spawnEnvArgs(key, { user }) || []; const k = require('./browser-keeper.js').keeper(); return k && typeof k.spawnEnvArgs === 'function' ? k.spawnEnvArgs(key, { user }) || [] : []; } catch (e) { log.warn?.(`[browser] a conversation's browser starts without this server's language (${(e && e.code) || 'an error'})`); return []; } };
   const hubIdNow = () => { try { if (typeof hubSwitchId === 'function') return hubSwitchId() || null; const k = require('./browser-keeper.js').keeper(); return k && typeof k.hubSwitch === 'function' ? (k.hubSwitch() || null) : null; } catch { return null; } };
   const ENV_DIR = path.join(dataDir, 'browser-env');        // generated configs + pin symlinks (+ the C rung's `<key>.cwd`)
   const PROFILE_DIR = path.join(dataDir, 'browser-profiles'); // variant C scratch dirs (ours, swept)
@@ -559,7 +562,7 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
       // VibeSpace's by its own command line (the binary scrubs the Chrome's environment; a directory proves nothing)
       // lane browser-stuck: a new spawn's browser holds page dialogs; lane browser-propose: …and stops announcing automation;
       // lane browser-resume: its kept directory
-      composed = B.generatedConfigParts({ userConfig: eff.user, projectConfig: eff.projectFile, pinnedDir: pin, keptDir, headed: headedSetting(), mark: key, hub: hubIdNow(), holdDialogs: true, automationFlag: automationFlagOn() });   // row B-456e U3: the pair (the conversation's own)
+      composed = B.generatedConfigParts({ userConfig: eff.user, projectConfig: eff.projectFile, pinnedDir: pin, keptDir, headed: headedSetting(), mark: key, hub: hubIdNow(), moreArgs: pin ? null : (a) => ENV.withEnvironmentArgs(a, spawnEnvArgsNow(key, eff.user)), holdDialogs: true, automationFlag: automationFlagOn() });   // row B-456e U3: the pair (the conversation's own) · row B-1c15: its language (a pinned folder is a profile's: that keeps what it has)
       const cfg = composed.config;
       // B-1789 (a sub-agent's child browser stopped answering ~20–25 s after its start, fb-a0d05b52b6 / fb-9427a5f43a): lane
       // browser-stderr-pipe's defence in depth (Chrome's logging off: QUIET_LOG_ARGS) never reached this spawn file. The

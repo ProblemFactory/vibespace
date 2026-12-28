@@ -10,7 +10,9 @@ import { codexWindowWords } from './value-words.js'; // B-e670: the Codex window
 import { machineDisplayText } from './browser-display-words.js'; // lane headless-fallback: the display fact beside the headed preference
 import { kernelDoors, kernelDownloadWords, kernelPollStep, kernelSaidStep } from './browser-build-model.js'; // B-0bc7: the engine row's «Download kernel» doors and their answer in words
 import { engineFactText, engineFactDoor, fillEngineSelect } from './browser-build-model.js'; // lane engine-plugin: the default engine's fact line (where it came from, the engines here); lane engine-spi-egress: its options
-import { t } from './i18n.js';
+import { t, deviceLocale } from './i18n.js';
+import { openServerExitDialog, readServerExit } from './server-exit-dialog.js'; // row B-1c15: where this server goes out
+import { serverExitLine } from './server-exit-words.js';
 import { settingModeArgs, modeArgsRows } from './mode-args-said.js'; // row B-4492: a default permission mode the default extra args stand over
 import { needLine, needDoorButton, reloadDoor, pluginDoor, pluginsDoor } from './need-line.js'; // lane ui-needs-a-button (settings-13): the reload a changed row waits for, on its line
 import { techFold } from './plain-words.js'; // lane ui-plain-words: a row's long explanation (schema `details:`) under ONE «详情» fold
@@ -559,6 +561,7 @@ class SettingsUI {
     if (schema.apply) this._renderApplyChip(info, path, schema);
     else if (schema.channel) this._renderChannelChip(info, schema);
     if (schema.fact === 'browser-display') this._renderDisplayFact(info);
+    if (schema.fact === 'server-exit') this._renderServerExitFact(info, row);   // row B-1c15: what is known of where this server goes out, whose word it is, and the door to check, type or clear it
     if (schema.fact === 'browser-engine') this._renderEngineFact(info, row, path); // lane engine-plugin: where the default engine comes from + the engines here
     if (schema.fact === 'attention-today') this._renderAttentionToday(info);
     if (schema.fact === 'entry-label') this._renderEntryLabelFact(info, row, path);   // 主开发 r4483: what the stored value makes the next chat start pass
@@ -972,6 +975,20 @@ class SettingsUI {
     line.textContent = t('checking…');
     info.appendChild(line);
     fetchJson('/api/browser/display').then((r) => { if (line.isConnected || line.parentNode) line.textContent = machineDisplayText(r); });
+  }
+
+  /** row B-1c15: this server's own exit — the line (src/lib/server-exit-words.js) and its door; asked when the row draws, after a change of the switch, and when any page or VibeSpace itself changes what is kept (`browser-server-exit`) */
+  _renderServerExitFact(info, row) {
+    const line = document.createElement('div'), ws = this.app && this.app.ws;
+    line.className = 'settings-row-fact settings-server-exit-fact';
+    line.textContent = t('checking…');
+    let n = 0;
+    const read = () => { const mine = ++n; readServerExit().then((r) => { if (mine === n && (line.isConnected || line.parentNode)) line.textContent = serverExitLine(r && r.ok ? r.exit : null, t, { lang: deviceLocale() }).text; }); };
+    const onMsg = (m) => { if (!m || m.type !== 'browser-server-exit') return; if (line.isConnected) read(); else ws?.offGlobal?.(onMsg); };   // (a row that was drawn anew leaves its ear behind: taken off at the next word)
+    ws?.onGlobal?.(onMsg);
+    info.append(line, needDoorButton({ label: t('Check or set it…'), kind: 'secondary', door: 'server-exit', run: () => openServerExitDialog(this.app, { onDone: read }) }));
+    if (row) row.addEventListener('change', () => setTimeout(read, 300));   // (the switch is saved first)
+    read();
   }
 
   /** 主开发 r4483: the entry label's fact line — the verdict of the STORED value (off, the name the next chat start reports, or a

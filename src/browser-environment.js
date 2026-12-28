@@ -177,11 +177,26 @@ function environmentVerdict(input) {
 }
 
 /** THE ONE READER of «the kept exit»: the profile's `egress` (kept by «Check the exit…», src/browser-exit.js egressRecordOf) — or null. */
-function keptExitOf(profile) {
+function keptExitOf(profile, server = null) {   // `server`: this server's own exit (serverExitFor below), for a browser that leaves by it and has none of its own kept
   const e = profile && typeof profile === 'object' ? profile.egress : null;
-  if (!e || typeof e !== 'object' || Array.isArray(e)) return null;
+  if (!e || typeof e !== 'object' || Array.isArray(e)) return serverExitFor(profile, server);
   return { publicIp: str(e.publicIp), country: str(e.country), timezone: str(e.timezone), checkedAt: Number(e.checkedAt) || 0, source: e.source === 'measured' ? 'measured' : 'typed' };
 }
+
+// ── THIS SERVER'S OWN EXIT (row B-1c15; the owner 2026-12-28 «D», 主开发 r18630) ──
+/** does this browser leave by this server's own road, as far as its record says: no proxy, on no paired machine, by no paired computer? (that it is one started here, no vendor's own and none that is only attached to: the keeper's leavesHere) */
+const byThisServer = (p) => !!p && typeof p === 'object' && !p.proxy && !p.host && (p.exitVia === undefined || p.exitVia === null);
+/** …and then the exit kept for the whole server (src/browser-exit.js serverExitOf's row) in the shape of a profile's own → or null: none is kept, a person cleared it, or this browser goes another way */
+function serverExitFor(profile, server) {
+  if (!byThisServer(profile) || !server || typeof server !== 'object' || server.none === true || (!server.timezone && !server.country)) return null;
+  return { publicIp: '', country: str(server.country), timezone: str(server.timezone), checkedAt: Number(server.at) || 0, source: server.how === 'service' ? 'measured' : 'typed' };
+}
+/** WHAT A BROWSER THAT NOBODY SET ANYTHING FOR FOLLOWS: the time zone and the language, «Automatic». */
+const FOLLOWS = Object.freeze({ timezone: Object.freeze({ mode: MODES.AUTO }), language: Object.freeze({ mode: MODES.AUTO }) });
+/** …which are a conversation's own browser, and a profile made since then without a proxy (`followsServer`, written at its creation: one that existed keeps what it has). A person's own setting, whatever it is, is no default any more */
+const followsServer = (p) => byThisServer(p) && !p.environment && (p.ephemeral === true ? p.followsServer !== false : p.followsServer === true);
+/** the environment a start resolves → { environment, byDefault }: the person's, or the default above. A default says nothing where there is nothing to follow, and never keeps a browser from starting */
+function environmentOf(p) { const d = followsServer(p); return { environment: d ? FOLLOWS : (p && p.environment) || null, byDefault: d }; }
 
 /** What each setting IS now → { settings: [{ key, mode, from, value, said }], told, geolocation, unfollowed } (the contract: the head).
  *  `from`: 'machine' (nothing told) · 'value' (the person's) · 'exit' (Automatic, from the kept exit) · 'block' (location blocked).
@@ -369,4 +384,7 @@ function environmentLogView(environment) {
   return out;
 }
 
-module.exports = { siteVerdict, sitesVerdict, SITES_MAX, stockLaunchOf, machineLanguageTag, canonicalZone, canonicalTag, geoStoredDenial, geoStoredRestore, geoKeptMerge, GEO_BLOCK, withEnvironmentArgs, MODES, PLACE_ACCURACY_M, KERNEL_TAG, LANGUAGE_ROWS, languageOfCountry, SETTINGS, SETTING_KEYS, environmentVerdict, keptExitOf, resolveEnvironment, environmentLogView, languageVerdict, placeVerdict, timezoneVerdict };
+/** a save that changes nothing of a browser that follows: «Automatic» for both, and no word on its place */
+const isFollows = (env) => !!env && typeof env === 'object' && Object.keys(env).every((k) => !env[k] || (FOLLOWS[k] && env[k].mode === MODES.AUTO)) && Object.keys(FOLLOWS).every((k) => !!env[k]);
+
+module.exports = { isFollows, environmentOf, followsServer, byThisServer, serverExitFor, FOLLOWS, siteVerdict, sitesVerdict, SITES_MAX, stockLaunchOf, machineLanguageTag, canonicalZone, canonicalTag, geoStoredDenial, geoStoredRestore, geoKeptMerge, GEO_BLOCK, withEnvironmentArgs, MODES, PLACE_ACCURACY_M, KERNEL_TAG, LANGUAGE_ROWS, languageOfCountry, SETTINGS, SETTING_KEYS, environmentVerdict, keptExitOf, resolveEnvironment, environmentLogView, languageVerdict, placeVerdict, timezoneVerdict };

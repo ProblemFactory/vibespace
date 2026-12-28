@@ -215,6 +215,7 @@ export const CENSUS = [
   ['resume-account-bar.js', 'select', 'choice', 'the resume bar\'s Use another account picker (pre-filled with the first account that can serve; lane resume-account-door — composed at the 2.369.276 integration)'],
   ['search-window.js', 'input', 'text', 'the Search everything box (type=search, lane global-search — composed at the 2.369.221 integration)'],
   ['search-window.js', 'combobox', 'widget', 'the Search everything results (role=listbox; Enter / a click opens a hit)'],
+  ['server-exit-dialog.js', 'input', 'text', 'row B-1c15: «This server\'s exit» — the time zone and the country that browsers without a proxy show, read or typed (text: a person\'s, never driven by an agent)'],
   ['session-card.js', 'input', 'text+control', 'the per-session config input; checkboxes'],
   ['session-card.js', 'select', 'choice', 'the per-session config select'],
   ['session-palette.js', 'input', 'text', 'the Ctrl+K palette'],

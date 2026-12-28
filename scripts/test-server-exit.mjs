@@ -1,0 +1,268 @@
+#!/usr/bin/env node
+// THIS SERVER'S OWN EXIT, FOUND BY ITSELF (row B-1c15; the owner 2026-12-28 «D», 主开发 r18630). Stand-ins only: a loopback service behind the TLS seam, a lookup of its own, the fake agent-browser under the REAL keeper. No service is asked.
+//   ① THE RULES (src/browser-exit.js): both services' answers read; may it ask by itself; an answer without a known zone AND country is none; what is kept judged again at every read
+//   ② WHO FOLLOWS (src/browser-environment.js): a conversation's own browser and a profile made since then, without a proxy; never one that existed, with a proxy, elsewhere, or set by a person
+//   ③ THE ASKER (src/server/server-exit.js): one request, straight, to a judged address; once a life, once a day, an ask without an answer counted; never over a person's word; nothing kept by a check
+//   ④ THE REAL KEEPER: asked BEHIND the first start (the start is home while the service is still silent), the next start carries the zone and the language; a keeper that nobody told to ask asks nothing
+//   ⑤ THE CONVERSATION'S OWN CONFIG FILE (src/server/browser-env.js) carries the language; a pinned folder, and a language of the person's own, stay as they are
+//   ⑥ THE ROUTES: a person's alone · ⑦ THE WORDS: every answer has the page's sentence, in three languages · ⑧ THE WIRING: the hub says yes, a throwaway hub no
+import './scratch.mjs';   // FIRST (B-ba47)
+import fs from 'node:fs';
+import path from 'node:path';
+import http from 'node:http';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { scratch, anchored, driverArgs } from './scratch.mjs';
+import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
+import { writeFakeAgentBrowser } from './fixtures/fake-agent-browser.mjs';
+import { checker } from './lib/check.mjs';
+import { socketPlaces } from './lib/keeper-record-ends.mjs';   // every keeper here on the run's own short socket folder
+const require = createRequire(import.meta.url);
+const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
+const { ok, report } = checker(), J = JSON.stringify;
+const X = require('../src/browser-exit.js'), ENV = require('../src/browser-environment.js'), SE = require('../src/server/server-exit.js'), B = require('../src/browser-profiles.js');
+const ROOT = scratch('server-exit'); fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(path.join(ROOT, 'home'), { recursive: true });
+const MUT = mutantCopies('server-exit', REPO), DAY = X.DAY_MS, T0 = 1_800_000_000_000;
+const until = async (f, ms = 5000) => { const end = Date.now() + ms; while (!f() && Date.now() < end) await new Promise((r) => setTimeout(r, 5)); return !!f(); };
+
+console.log('① THE RULES');
+const GEOJS = { ip: '203.0.113.9', country: 'Japan', country_code: 'JP', timezone: 'Asia/Tokyo', latitude: '0', longitude: '0' }, WHOIS = { ip: '203.0.113.9', success: true, country: 'Germany', country_code: 'DE', timezone: { id: 'Europe/Berlin', utc: '+01:00' } };
+{
+  const ans = (b, status = 200) => ({ status, contentType: 'application/json', body: J(b) }), f = (b, s) => X.foundOf(ans(b, s));
+  ok(J([f(GEOJS), f(WHOIS)]) === J([{ ok: true, timezone: 'Asia/Tokyo', country: 'JP' }, { ok: true, timezone: 'Europe/Berlin', country: 'DE' }]), 'both services\' answers: the zone and the two letters of the country, and nothing else of them', [f(GEOJS), f(WHOIS)]);
+  const none = [f({ ...GEOJS, timezone: 'Mars/Olympus' }), f({ ...GEOJS, country_code: 'ZZ' }), f({ timezone: 'Asia/Tokyo' }), f({ country_code: 'JP' }), f({ ...GEOJS, country_code: 'Japan' }), f(GEOJS, 429)];
+  ok(none.every((r) => r.ok === false) && none.slice(0, 5).every((r) => r.code === 'exit_answer_unknown') && none[5].kind === 'status', 'an unknown zone, an unknown country, one of the two alone, a refusal by its status: no answer', none);
+  const v = (o) => { const r = X.ownAskVerdict({ on: true, direct: true, now: T0, ...o }); return r.ask ? 'ask' : r.why; }, itself = { timezone: 'Asia/Tokyo', by: 'itself' };
+  ok(J([v({}), v({ on: false }), v({ on: undefined }), v({ kept: itself }), v({ kept: { timezone: 'Asia/Tokyo', by: 'person' } }), v({ kept: { none: true, by: 'person' } }), v({ asked: true }), v({ lastAskAt: T0 - DAY + 1 }), v({ lastAskAt: T0 - DAY }), v({ lastAskAt: T0 + 60000 }), v({ direct: false })])
+    === J(['ask', 'off', 'off', 'ask', 'by_hand', 'by_hand', 'asked', 'today', 'ask', 'today', 'not_direct']), 'may it ask by itself: only switched on, never over a person\'s word (a clear is one), once a life, once a day (a clock that went back too), never by a road that is not direct');
+  const s = X.serverExitOf, kept = { timezone: 'asia/tokyo', country: 'jp', at: T0, by: 'itself', how: 'service', service: 'geojs' };
+  ok(J(s(kept)) === J({ timezone: 'Asia/Tokyo', country: 'JP', at: T0, by: 'itself', how: 'service', service: 'geojs' }) && s(null) === null && s([]) === null && s('x') === null && s({ timezone: '+05:00', country: 'Japan' }) === null
+    && s({ timezone: 'Asia/Tokyo', by: 'itself', how: 'typed' }).by === 'person' && s({ timezone: 'Asia/Tokyo', how: 'service', service: 'elsewhere' }).service === null && J(s({ none: true, at: T0, timezone: 'Asia/Tokyo' })) === J({ none: true, by: 'person', at: T0 }),
+    'what is kept is judged at every read of the file: canonical, a foreign shape is nothing, «by itself» only what a service answered, a clear keeps no place');
+  const r = (o) => { const x = X.serverRecordOf(o, { now: T0 }); return x.ok ? [x.value.timezone, x.value.country, x.value.by, x.value.how] : x.code; };
+  ok(J([r({ timezone: 'Asia/Tokyo' }), r({ country: 'jp', how: 'page' }), r({}), r({ timezone: 'JST' }), r({ country: 'Japan' }), r({ timezone: 'Asia/Tokyo', by: 'itself' })])
+    === J([['Asia/Tokyo', '', 'person', 'typed'], ['', 'JP', 'person', 'page'], 'exit_empty', 'exit_timezone_invalid', 'exit_country_code_invalid', ['Asia/Tokyo', '', 'person', 'typed']]), 'a person\'s word: either field, refused by name, and never «by itself»');
+  ok(X.serviceOf('geojs').url === 'https://get.geojs.io/v1/ip/geo.json' && X.serviceOf('ipwhois').url === 'https://ipwho.is/' && X.serviceOf('no-such').id === 'geojs' && X.serviceOf('own', '').code === 'exit_url_unset' && X.serviceOf('own', 'http://a.example').code === 'exit_url_invalid' && X.serviceOf('own', 'https://check.example.org/json').name === 'check.example.org'
+    && Object.values(X.SERVICES).every((x) => X.checkUrlVerdict(x.url).ok), 'the service that is asked: one of the two built in, or the owner\'s own address, which must be there and be one that may be asked');
+}
+
+console.log('② WHO FOLLOWS');
+{
+  const srv = { timezone: 'Asia/Tokyo', country: 'JP', at: T0, by: 'itself', how: 'service', service: 'geojs' }, EPH = { ephemeral: true }, NEW = { followsServer: true }, OLD = {}, SET = { environment: { timezone: { mode: 'value', value: 'Europe/Paris' } }, followsServer: true };
+  const of = (m, p, s = srv) => { const e = m.environmentOf(p), r = m.resolveEnvironment(e.environment, m.keptExitOf(p, s)); return `${e.byDefault ? 'default' : 'own'}:${(r.told && r.told.timezone) || '-'}/${(r.told && r.told.language) || '-'}`; };
+  const rows = [['a conversation\'s own browser', EPH, 'default:Asia/Tokyo/ja-JP'], ['a profile made since then', NEW, 'default:Asia/Tokyo/ja-JP'], ['one that existed', OLD, 'own:-/-'], ['a person\'s zone', SET, 'own:Europe/Paris/-'],
+    ['with a proxy', { ...NEW, proxy: 'http://p.example:1' }, 'own:-/-'], ['on a paired machine', { ...NEW, host: 'h-1' }, 'own:-/-'], ['by a paired computer', { ...NEW, exitVia: { host: 'h-1', reach: 'public' } }, 'own:-/-'], ['a conversation\'s that a person set back', { ephemeral: true, followsServer: false }, 'own:-/-'],
+    ['«Automatic» by a person, no proxy', { environment: { timezone: { mode: 'auto' } } }, 'own:Asia/Tokyo/-'], ['«Automatic» with a proxy', { proxy: 'http://p.example:1', environment: { timezone: { mode: 'auto' } } }, 'own:-/-']];
+  const got = rows.map(([w, p]) => [w, of(ENV, p)]), want = rows.map(([w, , r]) => [w, r]);
+  ok(J(got) === J(want), 'who follows this server\'s exit, and who does not', got);
+  ok(of(ENV, EPH, null) === 'default:-/-' && of(ENV, EPH, { none: true, by: 'person', at: T0 }) === 'default:-/-' && of(ENV, EPH, { ...srv, country: '' }) === 'default:Asia/Tokyo/-', 'nothing known, or cleared by a person: nothing told; a zone alone: no language');
+  ok([{ timezone: { mode: 'auto' }, language: { mode: 'auto' } }, { timezone: { mode: 'auto' }, language: { mode: 'auto' }, location: null }].every(ENV.isFollows) && [null, {}, { timezone: { mode: 'auto' } }, { timezone: { mode: 'auto' }, language: { mode: 'value', value: 'ja' } }, { timezone: { mode: 'auto' }, language: { mode: 'auto' }, location: { mode: 'block' } }].every((e) => !ENV.isFollows(e)), 'the dialog\'s own «Automatic» for both, and no word on the place, is no change; anything else is');
+  const own = { proxy: 'http://p.example:1', egress: { timezone: 'Europe/Berlin', country: 'DE' }, environment: { timezone: { mode: 'auto' }, language: { mode: 'auto' } } };
+  ok(of(ENV, own) === 'own:Europe/Berlin/de-DE', 'a profile\'s own kept exit is its own, whatever this server\'s is');
+  const red = MUT.load('src/browser-environment.js', anchored(read('src/browser-environment.js'), '!!p && typeof p === \'object\' && !p.proxy && !p.host &&', '!!p && typeof p === \'object\' && !p.host &&', '② RED'), 'env-proxy');
+  ok(of(red, rows[4][1]) === 'default:Asia/Tokyo/ja-JP', 'RED: a rule that forgets the proxy gives a profile behind one the place of this server');
+}
+
+// ── the stand-in service, and the asker over it ──
+const seen = []; let answer = GEOJS, gate = null, status = 200;
+const service = http.createServer(async (q, s) => { seen.push({ url: q.url, raw: q.rawHeaders.slice() }); if (gate) await gate; s.statusCode = status; s.setHeader('Content-Type', 'application/json'); s.end(J(answer)); });
+await new Promise((r) => service.listen(0, '127.0.0.1', r));
+process.on('exit', () => { try { service.close(); } catch { /* over */ } });
+/** the seams: names are looked up here, a judged address is «dialled» at the stand-in */
+const net = require('net'), looked = [], dialled = [];
+const REAL_CONNECT = net.connect; const PLAIN = (o) => o.socket;
+let addresses = [{ address: '8.8.8.8' }];
+const seams = () => ({ lookup: async (n) => { looked.push(n); return addresses; }, dial: (h) => { dialled.push(h); return '127.0.0.1'; }, tlsConnect: PLAIN, deadlineMs: 3000 });
+net.connect = function (...a) { const o = a[0]; return o && typeof o === 'object' && o.port === 443 && o.host === '127.0.0.1' ? REAL_CONNECT.call(net, { host: '127.0.0.1', port: service.address().port }) : REAL_CONNECT.apply(net, a); };   // (443 on the loopback is nobody's here: the stand-in's own port)
+const reset = () => { seen.length = 0; looked.length = 0; dialled.length = 0; answer = GEOJS; gate = null; status = 200; addresses = [{ address: '8.8.8.8' }]; };
+const asker = (mod = SE, o = {}) => {
+  const w = { state: o.state || {}, set: { ...(o.set || {}) }, at: T0, lines: [], told: 0, held: false, direct: o.direct !== false };
+  const x = mod.create({ setting: (k, d, safe) => (w.held ? (safe === undefined ? d : safe) : w.set[k] === undefined ? d : w.set[k]), state: { get: () => w.state, held: () => !!w.unread, put: (p) => { if (w.unread) throw Object.assign(new Error('held'), { code: 'store_unread' }); w.state = { ...w.state, ...p }; } }, direct: () => w.direct, changed: () => { w.told++; }, now: () => w.at,
+    log: { log: (l) => w.lines.push(l), warn: (l) => w.lines.push(l) }, ...seams(), ...(o.seams || {}) });
+  return Object.assign(w, { x });
+};
+
+console.log('③ THE ASKER');
+{
+  reset(); const w = asker(), r = await w.x.byItself();
+  const names = seen[0] ? seen[0].raw.filter((_, i) => i % 2 === 0) : [];
+  ok(r.found === true && seen.length === 1 && seen[0].url === '/v1/ip/geo.json' && J(looked) === J(['get.geojs.io']) && J(dialled) === J(['8.8.8.8']) && J(names) === J(['Host', 'Accept', 'User-Agent', 'Connection']) && seen[0].raw[5] === 'exit-check',
+    'ONE request, straight from this server: the name looked up once, the judged address dialled, the four short header lines and nothing of this server', { r, looked, dialled, raw: seen[0] && seen[0].raw });
+  ok(J(w.state) === J({ lastAskAt: T0, kept: { timezone: 'Asia/Tokyo', country: 'JP', at: T0, by: 'itself', how: 'service', service: 'geojs' }, last: null }) && w.told === 1 && w.lines.length === 1 && !/203\.0\.113|Tokyo|JP/.test(J([w.state.last, w.lines])) && !J(w.state).includes('203.0.113'),
+    'kept: the zone, the country, the day, by whom and by which service; the pages hear it; the address stands neither in the record nor in the journal', { state: w.state, lines: w.lines });
+  w.at += 3 * DAY; const again = await w.x.byItself(); const next = asker(SE, { state: w.state }); next.at = T0 + DAY - 1; const today = await next.x.byItself(); next.at = T0 + DAY; answer = WHOIS; const later = await next.x.byItself();
+  ok(again.why === 'asked' && today.why === 'today' && later.found === true && next.state.kept.timezone === 'Europe/Berlin' && seen.length === 2, 'once in a life of the hub, however long; in the next life not on the same day; then once more, and its own finding is renewed', { again, today, later });
+
+  reset(); status = 503; const f = asker(), rf = await f.x.byItself(); f.at += 5; const rf2 = await f.x.byItself(), f2 = asker(SE, { state: f.state }); f2.at = T0 + 1000; const rf3 = await f2.x.byItself();
+  ok(rf.found === false && rf2.why === 'asked' && rf3.why === 'today' && seen.length === 1 && !f.state.kept && f.state.last.code === 'exit_answer_unreadable' && f.told === 1, 'no answer changes nothing and is not asked again in a row: not in this life, not in the next one on the same day; the row learns why', { state: f.state, rf2, rf3 });
+
+  reset(); const q = [];
+  for (const [why, o] of [['off', { set: { [X.SERVER_AUTO_KEY]: false } }], ['by_hand', { state: { kept: { timezone: 'Europe/Paris', by: 'person', how: 'typed', at: 1 } } }], ['by_hand', { state: { kept: { none: true, by: 'person', at: 1 } } }], ['not_direct', { direct: false }], ['exit_url_unset', { set: { [X.SERVER_SERVICE_KEY]: 'own' } }]]) { const a = asker(SE, o), before = J(a.state), v = await a.x.byItself(); q.push([v.why === why, J(a.state) === before]); }
+  const h = asker(); h.held = true; const rh = await h.x.byItself();
+  ok(q.every(([a, b]) => a && b) && rh.why === 'off' && seen.length === 0 && looked.length === 0, 'switched off, a person\'s word (a clear too), a road by a proxy, an own service without its address, settings that cannot be read: nobody is asked, no name looked up, nothing written', { q, rh });
+
+  reset(); const priv = []; for (const a of [[{ address: '10.0.0.7' }], [{ address: '8.8.8.8' }, { address: '169.254.169.254' }], [{ address: '::1' }], []]) { addresses = a; const p = asker(); await p.x.byItself(); priv.push([p.state.kept || null, p.state.last && p.state.last.code]); }
+  ok(priv.every(([k, c]) => k === null && c === 'exit_check_refused') && dialled.length === 0 && seen.length === 0, 'a name that answers with an address inside a network, even one beside a public one: nothing is dialled', { priv, dialled });
+  addresses = [{ address: '10.0.0.7' }]; const Rp = asker(MUT.load('src/server/server-exit.js', anchored(read('src/server/server-exit.js'), 'all.length && all.every((a) => addressVerdict(a) === null)', 'all.length', '③ RED address'), 'se-private')); await Rp.x.byItself();
+  ok(J(dialled) === J(['10.0.0.7']), 'RED: an asker that does not judge the answers dials an address inside the network', dialled);
+
+  // the road is not this server's own any more: what a service answered rests, a person's own word stands
+  { const w = asker(SE, { state: { kept: { timezone: 'Asia/Tokyo', country: 'JP', at: T0, by: 'itself', how: 'service', service: 'geojs' } } }), a = w.x.inForce(); w.direct = false; const b = w.x.inForce(), c0 = w.x.view(), listed = w.x.inForce(false); w.x.keep({ timezone: 'Europe/Paris' }); const d = w.x.inForce(); w.x.keep({ clear: true }); const e = w.x.inForce(); w.direct = true; w.x.keep({ auto: true });
+    ok(a.timezone === 'Asia/Tokyo' && b === null && listed === null && c0.kept.timezone === 'Asia/Tokyo' && c0.direct === false && d.timezone === 'Europe/Paris' && e.none === true && w.x.inForce() === null, 'browsers that go out through a proxy now do not show the place this server was found at: it rests, and is still said; a typed one stands for whichever road they take', { a, b, d, e }); }
+
+  // a person's word that comes while the service is still thinking
+  const race = async (mod) => { reset(); let open; gate = new Promise((r) => { open = r; }); const p = asker(mod), going = p.x.byItself(); await until(() => seen.length === 1); const k = p.x.keep({ timezone: 'Europe/Paris', country: 'FR' }); open(); const r = await going; return { k: k.ok, why: r.why || null, zone: p.state.kept.timezone, by: p.state.kept.by }; };
+  const r1 = await race(SE), r2 = await race(MUT.load('src/server/server-exit.js', anchored(read('src/server/server-exit.js'), "if ((held && held.by !== 'itself') || !on()) return { ask: true, found: false, why: 'overtaken' };", '', '③ RED race'), 'se-race'));
+  ok(J(r1) === J({ k: true, why: 'overtaken', zone: 'Europe/Paris', by: 'person' }) && r2.zone === 'Asia/Tokyo', 'a person\'s word that comes while the service still thinks stands. RED: without the second look the answer writes over it', { r1, r2 });
+
+  reset(); const c = asker(), rc = await c.x.check(), empty = J(c.state); answer = { hello: 1 }; const rc2 = await c.x.check(); answer = { timezone: 'Mars/Olympus', country: 'Olympia', ip: '203.0.113.9' }; const rc3 = await c.x.check(); c.direct = false; const rc4 = await c.x.check(); c.direct = true; c.held = true; const rc5 = await c.x.check();
+  ok(J(rc) === J({ ok: true, read: { timezone: 'Asia/Tokyo', country: 'JP' }, service: 'geojs' }) && empty === '{}' && J(c.state) === '{}' && J([rc2.code, rc2.kind, rc3.code, rc4.code, rc5.code]) === J(['exit_answer_unreadable', 'json', 'exit_answer_unknown', 'exit_road_not_direct', 'browser_settings_unread']) && seen.length === 3,
+    'a person\'s check reads and keeps nothing; what it cannot read is said by its name; a road by a proxy and settings that cannot be read ask nobody', [rc, rc2.code, rc3.code, rc4.code, rc5.code]);
+  const kp = c.x.keep({ ...rc.read, how: 'service', service: rc.service }), v1 = c.x.view(), cl = c.x.keep({ clear: true }), after = await c.x.byItself(), au = c.x.keep({ auto: true }), bad = c.x.keep({ timezone: 'JST' });
+  c.held = false; const found = await c.x.byItself();
+  ok(kp.ok && v1.kept.by === 'person' && v1.kept.how === 'service' && v1.service.name === 'GeoJS' && cl.exit.kept.none === true && after.ask === false && au.exit.kept === null && bad.code === 'exit_timezone_invalid' && found.ask === true, 'Keep is a person\'s word; Clear keeps this server\'s own clock and is not filled again; «Let VibeSpace find it» gives the row back at once', { kp, cl, after, au, found });
+}
+
+console.log('④ THE REAL KEEPER');
+const fake = writeFakeAgentBrowser(path.join(ROOT, 'bin'), path.join(ROOT, 'ab-state')), keepers = [];
+process.on('exit', () => { for (const k of keepers) { try { k.shutdown?.(); } catch { /* over */ } } fake.reap(); try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { /* the suite's own */ } });
+const cdp = http.createServer((q, s) => { s.writeHead(200, { 'Content-Type': 'application/json' }); s.end(J({ Browser: 'Chrome/149.0.1.1' })); });
+const CDP = await new Promise((r) => cdp.listen(0, '127.0.0.1', () => r(cdp.address().port)));
+process.on('exit', () => { try { cdp.close(); } catch { /* over */ } });
+// (no /usr/bin on the PATH: a machine with a desktop and a Chrome would start those, and nothing here is about them; the stand-in's `sleep` alone is taken along)
+const SYS = path.join(ROOT, 'sys'); fs.mkdirSync(SYS, { recursive: true }); for (const d of ['/usr/bin', '/bin']) { try { if (fs.statSync(path.join(d, 'sleep')).isFile()) { fs.symlinkSync(path.join(d, 'sleep'), path.join(SYS, 'sleep')); break; } } catch { /* the next one */ } }
+const HOME = path.join(ROOT, 'home'), KENV = { PATH: `${path.join(ROOT, 'bin')}:${path.dirname(process.execPath)}:${SYS}`, HOME, FAKE_AB_STATE: path.join(ROOT, 'ab-state'), FAKE_AB_CDP_PORT: String(CDP) };
+const K = require('../src/server/browser-keeper.js');
+const mkK = (tag, o = {}, mod = K) => { const said = [], k = mod.create({ ...socketPlaces(), dataDir: path.join(ROOT, `data-${tag}`), homeDir: HOME, env: () => ({ ...KENV, ...(o.env || {}) }), serverSetting: (x) => (o.settings || {})[x], liveKeys: () => new Set(o.live || []), install: false, tickMs: 3600e3, log: { log() { }, warn() { }, error() { } }, hostKnown: () => false, userTodos: { add: () => ({ id: 'u1' }) },
+  broadcast: (m) => said.push(m.type), serverExitSeams: seams(), ...(o.asks === false ? {} : { serverExitBySelf: true }) }); keepers.push(k); return Object.assign(k, { said }); };
+const launchOf = (ns) => fake.launches().filter((l) => l.ns === ns).at(-1) || {}, argsOf = (l) => { const a = l && l.config && l.config.args; return Array.isArray(a) ? a.map(String) : String(a || '').split(/[,\n]/).map((x) => x.trim()).filter(Boolean); };
+const told = (l) => ({ tz: l.tz || null, lang: argsOf(l).filter((a) => /^--(accept-)?lang=/.test(a)) }), JA = { tz: 'Asia/Tokyo', lang: ['--lang=ja-JP', '--accept-lang=ja-JP'] }, NONE = { tz: null, lang: [] };
+const recOf = (k, id) => k._reg().profiles.find((x) => x && x.id === id);
+{
+  reset(); let open; gate = new Promise((r) => { open = r; });
+  const k = mkK('a'), p = k.createProfile({ label: 'New' }), pOld = k.createProfile({ label: 'Existed' }), pSet = k.createProfile({ label: 'Set by a person' });
+  delete recOf(k, pOld.id).followsServer; const sv = await k.setEnvironment(pSet.id, { environment: { timezone: null, language: null } });
+  await k.start(p.id, { why: 'user' });
+  const asked = await until(() => seen.length === 1), whileSilent = k.serverExit.kept(), first = told(launchOf('vs-' + p.id));
+  ok(recOf(k, p.id).followsServer === true && asked && whileSilent === null && J(first) === J(NONE), 'the first browser without a proxy is home while the service has not answered yet: it waited for nothing, and shows this machine\'s own clock', { asked, whileSilent, first });
+  open(); const home = await until(() => k.serverExit.kept()), at = J(k.serverExit.kept());
+  ok(home && k.serverExit.kept().by === 'itself' && k.said.includes('browser-server-exit') && J(told(launchOf('vs-' + p.id))) === J(NONE), 'then it is known, the pages hear it, and the browser that runs is not touched');
+  await k.stop(p.id, { why: 'user' }); await k.start(p.id, { why: 'user' }); const second = told(launchOf('vs-' + p.id)), rec = k._reg().browsers[p.id];
+  await k.start(pOld.id, { why: 'user' }); await k.start(pSet.id, { why: 'user' });
+  ok(J(second) === J(JA) && rec.environment && rec.environment.byDefault === true && rec.environment.applied.timezone === 'Asia/Tokyo' && J(rec.environment.unfollowed) === '[]' && sv.ok && !('followsServer' in recOf(k, pSet.id)) && J([told(launchOf('vs-' + pOld.id)), told(launchOf('vs-' + pSet.id))]) === J([NONE, NONE]) && seen.length === 1,
+    'its next start has the zone and the language; a profile that existed, and one a person set to «this machine\'s», start as before; three more starts ask nobody', { second, old: told(launchOf('vs-' + pOld.id)), set: told(launchOf('vs-' + pSet.id)), n: seen.length });
+  require('../src/store-writer.js').storeWriter().flushSync();
+  const disk = JSON.parse(read0(path.join(ROOT, 'data-a', 'browser-profiles.json'))), row = B.normalizeRegistry(disk).serverExit;
+  ok(J(row.kept) === at && !J(disk.serverExit).includes('203.0.113') && !('serverExit' in B.normalizeRegistry({})), 'it is kept in the browsers\' own file, without the address, and a file from before has no such row', row);
+  const view = k.list().profiles.find((x) => x.id === p.id), ag = B.agentProfileView(view, {});
+  ok(view.followsServer === true && view.serverExit.timezone === 'Asia/Tokyo' && !('serverExit' in ag) && !('followsServer' in ag), 'the person\'s row says what it follows; an agent\'s view names neither');
+  for (const x of [p, pOld, pSet]) await k.stop(x.id, { why: 'user' });
+
+  // the dialog opened and saved as it stood: it goes on following
+  const same = await k.setEnvironment(p.id, { environment: { timezone: { mode: 'auto' }, language: { mode: 'auto' }, location: null } }), still = recOf(k, p.id).followsServer;
+  const kSame = mkK('same', {}, MUT.load('src/server/browser-keeper.js', anchored(read('src/server/browser-keeper.js'), "if (wasDefault && ENV.isFollows(next)) return { ok: true, changed: false, restartNeeded: false, profile: pview(p) };", '', '④ RED same'), 'k-same')), pSame = kSame.createProfile({ label: 'Same' }); await kSame.setEnvironment(pSame.id, { environment: { timezone: { mode: 'auto' }, language: { mode: 'auto' }, location: null } });
+  ok(same.ok && same.changed === false && still === true && !recOf(k, p.id).environment && !recOf(kSame, pSame.id).followsServer && !!recOf(kSame, pSame.id).environment, 'its «Environment…» saved as it stood changes nothing. RED: without that look the default has become a person\'s own setting', { same, still });
+  // a new life of the hub over the same records, the same day; and a proxy that the person's own browser config names since then
+  k.shutdown?.(); require('../src/store-writer.js').storeWriter().flushSync(); reset(); const kb = mkK('a');
+  const run = async () => { await kb.start(p.id, { why: 'user' }); const l = told(launchOf('vs-' + p.id)); await kb.stop(p.id, { why: 'user' }); return l; }, r1 = await run();
+  const uc = path.join(HOME, '.agent-browser', 'config.json'); fs.mkdirSync(path.dirname(uc), { recursive: true }); fs.writeFileSync(uc, J({ args: driverArgs(), proxy: 'http://127.0.0.1:9' }));
+  const r2 = await run(), v2 = kb.serverExit.view(), listed = kb.list().profiles.find((x) => x.id === p.id).serverExit; fs.rmSync(uc); const r3 = await run();
+  ok(J(r1) === J(JA) && r2.tz === null && !r2.lang.includes('--lang=ja-JP') && v2.direct === false && v2.kept.timezone === 'Asia/Tokyo' && listed === null && J(r3) === J(JA) && seen.length === 0, 'the next life of the hub on the same day has it still and asks nobody; while the person\'s own browser config names a proxy, a browser does not show the place this server was found at', { r1, r2, r3, n: seen.length });
+
+  // a profile with a proxy: its start asks nobody, and it gets nothing
+  reset(); const kp = mkK('proxy'), pp = kp.createProfile({ label: 'Proxied', proxy: 'http://127.0.0.1:9' }); await kp.start(pp.id, { why: 'user' }); await new Promise((r) => setImmediate(r));
+  ok(seen.length === 0 && looked.length === 0 && !kp._reg().serverExit, 'the start of a profile with a proxy looks for nothing (the word of 2026-11-17)'); await kp.stop(pp.id, { why: 'user' });
+  // a browser that is only attached to, and a vendor's own, do not leave by this server, whatever their record says
+  const kv = mkK('others'), pa = kv.createProfile({ label: 'Attached', provider: 'cdp', cdpPort: 9 }), pc = kv.createProfile({ label: 'Theirs' }); recOf(kv, pc.id).provider = 'cloud:kernel'; kv.serverExit.keep({ timezone: 'Asia/Tokyo', country: 'JP' });
+  kv.createProfile({ label: 'Mine' }); const rows = Object.fromEntries(kv.list().profiles.map((x) => [x.label, 'serverExit' in x]));
+  ok(!recOf(kv, pa.id).followsServer && rows.Attached === false && rows.Theirs === false && rows.Mine === true, 'a browser that is only attached to and a vendor\'s own are given no place of this server', rows);
+  // a proxy in the environment: the road is not this server's own
+  const ke = mkK('envproxy', { env: { HTTPS_PROXY: 'http://127.0.0.1:9' } }), pe = ke.createProfile({ label: 'Env' }); await ke.start(pe.id, { why: 'user' }); const ce = await ke.serverExit.check();
+  ok(seen.length === 0 && ce.code === 'exit_road_not_direct' && ke.serverExit.view().direct === false, 'a proxy in this server\'s environment: nobody is asked, by itself or by a press', ce); await ke.stop(pe.id, { why: 'user' });
+  // nobody told it to ask
+  const kn = mkK('quiet', { asks: false }), pn = kn.createProfile({ label: 'Quiet' }); await kn.start(pn.id, { why: 'user' }); await new Promise((r) => setImmediate(r));
+  ok(seen.length === 0 && kn.serverExit.kept() === null, 'a keeper that nobody told to look asks nobody'); await kn.stop(pn.id, { why: 'user' });
+}
+function read0(f) { return fs.readFileSync(f, 'utf8'); }
+
+console.log('⑤ A CONVERSATION\'S OWN BROWSER');
+{
+  const KEY = 'bk-00000d01', KEY0 = 'bk-00000d00';
+  { reset(); let open; gate = new Promise((r) => { open = r; }); const k0 = mkK('conv0', { live: [KEY0] }), pairs0 = B.browserEnvFor({ browserKey: KEY0, variant: B.VARIANTS.N, idleMs: 600000 }), go = () => k0.ensureEphemeral({ browserKey: KEY0, sessionId: 's-0', envPairs: pairs0, sessionName: 'First', variant: 'N' });
+    const e0 = await go(), asked = await until(() => seen.length === 1), l0 = told(launchOf(`vs-${KEY0}`)), none = k0.spawnEnvArgs(KEY0); open(); await until(() => k0.serverExit.kept());
+    const file = () => argsOf({ config: JSON.parse(read0(k0.configFileFor({ ephemeral: true, pairs: pairs0 }))) }).filter((x) => /lang=/.test(x));
+    ok(asked && J(l0) === J(NONE) && none.length === 0 && file().length === 0 && k0.spawnEnvArgs(KEY0).length === 0 && J(k0.spawnEnvArgs('bk-00000d08')) === J(JA.lang), 'a conversation\'s first browser is home while the service is silent; what is found then leaves the running one as it was started, its files too, and the next conversation has it', { l0, file: file() });
+    await k0.stop(e0.profile.id, { why: 'user' }); const e1 = await go(), l1 = told(launchOf(`vs-${KEY0}`)), n1 = fake.launches().length;
+    k0.shutdown?.(); require('../src/store-writer.js').storeWriter().flushSync(); const k9 = mkK('conv0', { live: [KEY0] }), e2 = await k9.ensureEphemeral({ browserKey: KEY0, sessionId: 's-0', envPairs: pairs0, sessionName: 'First', variant: 'N' }), rec2 = k9._reg().browsers[e2.profile.id], f2 = argsOf({ config: JSON.parse(read0(k9.configFileFor({ ephemeral: true, pairs: pairs0 }))) }).filter((x) => /lang=/.test(x));
+    ok(J(l1) === J(JA) && fake.launches().length === n1 && J(f2) === J(JA.lang) && rec2.environment && rec2.environment.applied.timezone === 'Asia/Tokyo' && J(k9.spawnEnvArgs(KEY0)) === J(JA.lang) && seen.length === 1, 'its next start has both; a hub that starts again takes the running one over with the very view it was started with, and starts none', { l1, f2, env: rec2.environment, n: [fake.launches().length, n1] });
+    await k9.stop(e2.profile.id, { why: 'user' }).catch(() => { }); }
+  reset(); const k = mkK('conv', { live: [KEY] }); k.serverExit.keep({ timezone: 'Asia/Tokyo', country: 'JP' });
+  const bare = B.browserEnvFor({ browserKey: KEY, variant: B.VARIANTS.N, idleMs: 600000 });
+  const e = await k.ensureEphemeral({ browserKey: KEY, sessionId: 's-1', envPairs: bare, sessionName: 'Talk', variant: 'N' }), l1 = told(launchOf(`vs-${KEY}`)), r1 = k._reg().browsers[e.profile.id];
+  ok(J(l1) === J(JA) && r1.environment && r1.environment.applied.language === 'ja-JP', 'a conversation\'s browser whose spawn named no config: the zone in its environment, the language in the keeper\'s file for it', { l1, env: r1.environment });
+  await k.stop(e.profile.id, { why: 'user' }).catch(() => { });
+  const BE = require('../src/server/browser-env.js'), be = (mod = BE, o = {}) => mod.create({ ...socketPlaces(), dataDir: path.join(ROOT, 'be-' + (o.tag || 'a')), homeDir: o.home || HOME, serverSetting: () => undefined, log: { log() { }, warn() { }, error() { } }, env: {}, facts: { floor: async () => ({ state: 'ok' }) }, spawnEnvArgs: (key, x) => k.spawnEnvArgs(key, x), ...(o.with || {}) });
+  const cfgOf = async (b, key, o = {}) => { const r = await b.envFor({ browserKey: key, ...o }), f = (r.pairs.find((x) => x.startsWith('AGENT_BROWSER_CONFIG=')) || '').slice(21); return { r, args: argsOf({ config: JSON.parse(read0(f)) }) }; }, langs = (a) => a.filter((x) => /lang=/.test(x));
+  const KEY2 = 'bk-00000d02', c1 = await cfgOf(be(), KEY2);
+  ok(J(langs(c1.args)) === J(JA.lang) && c1.args.at(-1).startsWith('--vibespace-') === true && c1.args.indexOf('--lang=ja-JP') < c1.args.length - 1, 'the config file made at a conversation\'s start carries the language, before the launch\'s own tail', c1.args);
+  const k2 = mkK('conv2', { live: [KEY2] }); k2.serverExit.keep({ timezone: 'Asia/Tokyo', country: 'JP' });
+  const e2 = await k2.ensureEphemeral({ browserKey: KEY2, sessionId: 's-2', envPairs: c1.r.pairs, sessionName: 'Talk 2', variant: c1.r.variant }), r2 = k2._reg().browsers[e2.profile.id];
+  ok(J(told(launchOf(`vs-${KEY2}`))) === J(JA) && r2.environment.applied.language === 'ja-JP' && !r2.envArgs, 'its browser: the zone in the environment, the language by that file and said as what the file names', { l: told(launchOf(`vs-${KEY2}`)), env: r2.environment });
+  const MINE = [`--lang=${ENV.machineLanguageTag()}`, `--accept-lang=${ENV.machineLanguageTag()}`], sv = await k2.setEnvironment(e2.profile.id, { environment: { timezone: null, language: null } }), runs = k2.spawnEnvArgs(KEY2); await k2.stop(e2.profile.id, { why: 'user' });
+  ok(sv.ok && recOf(k2, e2.profile.id).followsServer === false && J(runs) === J(JA.lang) && J(k2.spawnEnvArgs(KEY2)) === J(MINE) && J(k2.spawnEnvArgs('bk-00000d09')) === J(JA.lang), 'a person who sets that browser back to «this machine\'s» ends it for that conversation alone: from its next start the machine\'s own language is said, for its kept folder was told another', { sv, runs });
+  k.serverExit.keep({ clear: true }); const cleared = k.spawnEnvArgs('bk-00000d03'); k.serverExit.keep({ timezone: 'Asia/Tokyo' }); const zoneOnly = k.spawnEnvArgs('bk-00000d03'); k.serverExit.keep({ timezone: 'Asia/Tokyo', country: 'JP', how: 'service', service: 'geojs' }); const byProxy = k.spawnEnvArgs('bk-00000d03', { user: { proxy: 'http://127.0.0.1:9' } }), straight = k.spawnEnvArgs('bk-00000d03', { user: {} }); k.serverExit.keep({ timezone: 'Asia/Tokyo', country: 'JP' });
+  const kz = mkK('zone'); kz.serverExit.keep({ timezone: 'Asia/Tokyo' });
+  ok([cleared, zoneOnly, byProxy].every((a) => J(a) === J(MINE)) && J(straight) === J(JA.lang) && kz.spawnEnvArgs('bk-00000d03').length === 0, 'cleared, a zone alone, or a start whose own config names a proxy: the machine\'s own language is said once another was told here (a kept folder would go on with the old one), and nothing where none ever was', { cleared, zoneOnly, byProxy });
+  // the person's own browser config names a language
+  fs.mkdirSync(path.join(HOME, '.agent-browser'), { recursive: true }); const uf = path.join(HOME, '.agent-browser', 'config.json'); fs.writeFileSync(uf, J({ args: driverArgs('--accept-lang=fr-FR') }));
+  const c3 = await cfgOf(be(BE, { tag: 'user' }), 'bk-00000d04'); fs.rmSync(uf);
+  ok(J(langs(c3.args)) === J(['--accept-lang=fr-FR']), 'a language in the person\'s own browser config stands alone', c3.args);
+  const none = await cfgOf(be(BE, { tag: 'none', with: { spawnEnvArgs: () => { throw new Error('planted'); } } }), 'bk-00000d05');
+  ok(langs(none.args).length === 0 && none.args.length > 0, 'what cannot be asked names no language, and the conversation has its file all the same');
+}
+
+console.log('⑥ THE ROUTES');
+{
+  const RB = read('src/routes/browser.js'), at = RB.indexOf('const SERVER_EXIT_IS_USERS'), body = RB.slice(at, RB.indexOf('// B-9584 U3 — A PROFILE', at));
+  const mk = (bearer) => { const routes = {}, res = () => { const o = { code: 200, body: null, status(c) { o.code = c; return o; }, json(b) { o.body = b; return o; } }; return o; };
+    const w = asker(); const tbl = /const EXIT_STATUS = Object\.freeze\((\{[\s\S]*?\})\);/.exec(RB)[1];
+    new Function('router', 'refuseHost', 'refuseAgentBearer', 'keeperOr503', 'EXIT_STATUS', 'landedOf', 'FINISHES', 'STATUS', 'fail', body)({ get: (p, h) => { routes['GET ' + p] = h; }, post: (p, h) => { routes['POST ' + p] = h; } }, () => false, (q, r, e) => { if (!bearer) return false; r.status(403).json({ error: e, code: 'agent_forbidden' }); return true; }, () => ({ serverExit: w.x }), new Function(`return ${tbl}`)(), async () => ({ landed: true }), {}, { store_unread: 503 }, (r, e) => r.status(503).json({ error: e.message, code: e.code }));
+    return { w, call: async (n, b) => { const r = res(); await routes[n]({ body: b }, r); return { code: r.code, body: r.body }; }, names: Object.keys(routes) }; };
+  reset(); const a = mk(true), refused = []; for (const n of a.names) refused.push((await a.call(n, { timezone: 'Asia/Tokyo' })).code);
+  ok(a.names.length === 3 && refused.every((c) => c === 403) && J(a.w.state) === '{}' && seen.length === 0, 'an agent\'s token is refused at all three, and nothing is asked or written', { names: a.names, refused });
+  const p = mk(false), U = '/api/browser/server-exit', g = await p.call('GET ' + U), c = await p.call(`POST ${U}/check`), kp = await p.call(`POST ${U}/keep`, { ...c.body.read, how: 'service', service: c.body.service }), bad = await p.call(`POST ${U}/keep`, { country: 'Japan' }), none = await p.call(`POST ${U}/keep`, null);
+  p.w.direct = false; const nd = await p.call(`POST ${U}/check`); p.w.unread = true; const hk = await p.call(`POST ${U}/keep`, { country: 'JP' }), hg = await p.call('GET ' + U); p.w.unread = false; p.w.direct = true;
+  const u = asker(); u.unread = true; reset(); const ru = await u.x.byItself(); u.unread = false; const ru2 = await u.x.byItself();
+  ok(hk.code === 503 && hk.body.code === 'store_unread' && hg.body.exit.unread === true && ru.why === 'failed' && ru2.found === true && seen.length === 1, 'while the browsers\' records cannot be read: a word is refused by that name, the row says so, and nobody is asked by itself; once they read, it is asked', { hk, ru, ru2, n: seen.length });
+  ok(g.code === 200 && g.body.exit.kept === null && c.code === 200 && c.body.read.timezone === 'Asia/Tokyo' && kp.body.exit.kept.by === 'person' && J([bad.code, bad.body.code, none.code, none.body.code, nd.code]) === J([400, 'exit_country_code_invalid', 400, 'exit_empty', 409]), 'a person looks, checks and keeps; each refusal by its name and its status', { g: g.code, c: c.code, bad, none, nd: nd.code });
+}
+
+console.log('⑦ THE WORDS');
+{
+  const W = await import(new URL('../src/lib/server-exit-words.js', import.meta.url).href), F = await import(new URL('../src/lib/browser-environment-form.js', import.meta.url).href), EW = await import(new URL('../src/lib/browser-environment-words.js', import.meta.url).href);
+  const used = new Set(), T = (k, v) => { used.add(k); return String(k).replace(/\{(\w+)\}/g, (_, n) => (v && v[n] !== undefined ? String(v[n]) : `{${n}}`)); };
+  const codes = [...new Set([...read('src/server/server-exit.js').matchAll(/code: '([a-z_]+)'/g), ...read('src/server/browser-exit-check.js').matchAll(/code: '([a-z_]+)'/g), ...read('src/browser-exit.js').matchAll(/code: '(exit_(?:url|answer|country_code|timezone|empty)[a-z_]*)'/g)].map((m) => m[1]).concat('agent_forbidden', 'unavailable', 'error', 'bad-request', 'store_unread', 'store_in_use'))];
+  const said = codes.map((c) => [c, W.serverExitWords(c, T, { kind: 'html', detail: 'the far side' })]), unknown = said.filter(([, w]) => !w.known).map(([c]) => c), proxy = said.filter(([, w]) => /profile's (?:own )?proxy|Type the exit by hand/.test(w.text)).map(([c]) => c);
+  ok(codes.length >= 16 && !unknown.length && !proxy.length && said.every(([, w]) => !w.text.includes('the far side')), `each of the ${codes.length} codes has the page's own sentence, and none speaks of a profile's proxy`, { unknown, proxy });
+  const KS1 = { timezone: 'Asia/Tokyo', country: 'JP', at: T0 - 3 * 3600e3, by: 'itself', how: 'service', service: 'geojs' }; const V = (o) => ({ kept: null, auto: true, service: { id: 'geojs', name: 'GeoJS' }, last: null, direct: true, own: { timezone: 'UTC' }, ...o }), kept = { timezone: 'Asia/Tokyo', country: 'JP', at: T0 - 3 * 3600e3 }, L = (o) => W.serverExitLine(V(o), T, { now: T0, lang: 'en' });
+  const lines = { itself: L({ kept: { ...kept, by: 'itself', how: 'service', service: 'geojs' } }), checked: L({ kept: { ...kept, by: 'person', how: 'service', service: 'ipwhois' } }), page: L({ kept: { ...kept, by: 'person', how: 'page' } }), typed: L({ kept: { ...kept, by: 'person', how: 'typed' } }), cleared: L({ kept: { none: true, by: 'person', at: T0 } }), off: L({ auto: false }), road: L({ direct: false }), own: L({ service: { id: 'own', name: '', code: 'exit_url_unset' } }), silent: L({ last: { at: T0 - 60000, service: 'geojs', code: 'exit_check_timeout' } }), waits: L({}), unread: W.serverExitLine(null, T), rests: L({ kept: KS1, direct: false }) };
+  ok(new Set(Object.values(lines).map((l) => l.text)).size === 12 && lines.itself.text === 'Japan · Asia/Tokyo. VibeSpace found this by itself: it asked GeoJS, 3 h ago.' && ['itself', 'checked', 'page', 'typed'].every((n) => lines[n].found) && ['cleared', 'off', 'road', 'own', 'silent', 'waits', 'unread', 'rests'].every((n) => !lines[n].found) && /^Japan · Asia\/Tokyo\. Found 3 h ago, and not used now/.test(lines.rests.text) && ['off', 'road', 'own', 'silent', 'waits', 'cleared', 'rests'].every((n) => /this server's own clock \(UTC\)/.test(lines[n].text)),
+    'the row says what is known, since when and whose word it is; where nothing is known, what browsers show meanwhile and why', lines);
+  const srv = { timezone: 'Asia/Tokyo', country: 'JP', at: T0, by: 'itself', how: 'service', service: 'geojs' }, row = { id: 'bp-1', followsServer: true, serverExit: srv }, au = F.autoSaidOf(row), f = F.fieldsOf(row);
+  ok(f.timezone.mode === 'auto' && f.language.mode === 'auto' && au.timezone.value === 'Asia/Tokyo' && au.language.value === 'ja-JP' && F.changedFrom(row, f) === false && /this server's exit/.test(EW.autoWords(au.timezone, T)) && /acts as this machine's/.test(EW.autoWords(F.autoSaidOf({ ...row, serverExit: null }).timezone, T)) && F.fieldsOf({ id: 'bp-2' }).timezone.mode === 'machine'
+    && !F.autoSaidOf({ proxy: 'http://p.example:1', serverExit: srv }).timezone.value, 'the «Environment…» dialog shows a profile that follows as «Automatic» and says from where; one that existed as this machine\'s; one with a proxy never this server\'s place', { f, au });
+  const DLG = read('src/lib/server-exit-dialog.js'); for (const m of DLG.matchAll(/\bt\('((?:[^'\\]|\\.)*)'/g)) used.add(m[1].replace(/\\'/g, "'"));
+  const missing = []; for (const l of ['zh', 'ja']) { const d = read(`src/lib/i18n-${l}.js`); for (const k of used) if (!d.includes(`  ${J(k)}:`)) missing.push(`${l}: ${k}`); }
+  ok(used.size > 45 && !missing.length, `each of the ${used.size} sentences used here stands in Chinese and in Japanese`, missing);
+}
+
+console.log('⑧ THE WIRING');
+{
+  const WI = read('src/server/mounts-plugins-wiring.js'), KS = read('src/server/browser-keeper.js'), SC = read('src/lib/settings-schema.js');
+  ok(/\n      serverExitBySelf: !process\.env\.VIBESPACE_SKIP_AGENT_HOOKS,/.test(WI) && /serverExitBySelf = false/.test(KS) && (KS.match(/serverExit\.byItself\(\)/g) || []).length === 1, 'the hub\'s own wiring says yes, a throwaway hub and every other keeper no; one place begins it');
+  ok(/'browser\.serverExitAuto': \{\n    type: 'boolean', default: true,/.test(SC) && /'browser\.serverExitService': \{\n    type: 'enum', default: 'geojs',/.test(SC) && X.SERVICE_IDS.every((id) => SC.includes(`{ value: '${id}', label:`)), 'the switch is on and the service is named in the settings, each with the very values the rules know');
+}
+for (const c of copiesCensus(MUT.files, MUT.dir, REPO, { label: 'controls: ' })) ok(c.pass, c.name, c.detail);
+report();
+process.exit(process.exitCode || 0);

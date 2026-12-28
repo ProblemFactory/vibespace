@@ -11,6 +11,15 @@
  *     (top level, or ONE nested object `location` / `geo`); anything else is said for what it is, never guessed
  *   · zoneVerdict     — a real IANA zone name, judged by the runtime's own date formatter; an offset or an abbreviation refused
  *   · egressRecordOf  — what is kept on the profile, under the hand-over's own names (no mapping to get wrong)
+ *
+ * …AND THIS SERVER'S OWN EXIT (row B-1c15; the owner 2026-12-28 «D», 主开发 r18630) — for the browsers WITHOUT a proxy, one row for the whole
+ * server. The word of 2026-11-17 above stands for every profile with a proxy: by a press alone. This one VibeSpace finds BY ITSELF: once, behind
+ * the first start of a browser without a proxy while the row is empty; after that only in a new life of the hub, and once a day at most (an ask
+ * that nobody answered counts). No start waits for it, no answer changes nothing, one switch turns it off (`browser.serverExitAuto`).
+ *   · SERVICES        — who may be asked: two built in, by their public names, or the owner's own check address; one is chosen in the settings
+ *   · ownAskVerdict   — may it ask by itself now, or why not
+ *   · foundOf         — the answer of an ask by itself → a time zone AND a country that are known, or it is no answer. The address is never kept
+ *   · serverExitOf    — what is kept, judged again at every read of the file · serverRecordOf: what a person types or confirms
  */
 const EXIT_URL_KEY = 'browser.exitCheckUrl';
 const DEADLINE_MS = 8000;
@@ -106,4 +115,56 @@ function egressRecordOf({ publicIp = '', country = '', timezone = '', source = '
   if (!ip && !c && !tz.value) return { ok: false, code: 'exit_empty', error: 'give at least one of the public address, the country or the time zone' };
   return { ok: true, value: { publicIp: ip, country: c, timezone: tz.value, checkedAt: Number(now) || 0, source: source === 'measured' ? 'measured' : 'typed' } };
 }
-module.exports = { EXIT_URL_KEY, DEADLINE_MS, BODY_CAP, REQUEST_HEADERS, KEYS, NESTED, checkUrlVerdict, readExitAnswer, zoneVerdict, egressRecordOf, privateHost, ipLiteral };
+// ── THIS SERVER'S OWN EXIT ──
+const SERVER_AUTO_KEY = 'browser.serverExitAuto', SERVER_SERVICE_KEY = 'browser.serverExitService', DAY_MS = 24 * 3600 * 1000;
+/** who is asked: one GET of its address, with the headers above and nothing else. `own`: the owner's check address (EXIT_URL_KEY) */
+const SERVICES = Object.freeze({
+  geojs: Object.freeze({ name: 'GeoJS', url: 'https://get.geojs.io/v1/ip/geo.json' }),
+  ipwhois: Object.freeze({ name: 'ipwho.is', url: 'https://ipwho.is/' }),
+});
+const SERVICE_IDS = Object.freeze([...Object.keys(SERVICES), 'own']);
+/** the service the settings name → { ok: true, id, name, url } | { ok: false, code } — an unknown word is the first one */
+function serviceOf(id, ownUrl = '') {
+  if (id !== 'own') { const k = Object.prototype.hasOwnProperty.call(SERVICES, id) ? id : 'geojs'; return { ok: true, id: k, ...SERVICES[k] }; }
+  const u = checkUrlVerdict(ownUrl); if (!u.ok) return { ok: false, code: u.code, error: u.error };
+  return u.value ? { ok: true, id: 'own', name: new URL(u.value).hostname, url: u.value } : { ok: false, code: 'exit_url_unset', error: 'no exit check address is set' };
+}
+/** a country by its ISO code (two letters that the runtime has a name for) → 'JP', or '' */
+function countryCode(v) {
+  const c = str(v).trim().toUpperCase(); if (!/^[A-Z]{2}$/.test(c)) return '';
+  try { const n = new Intl.DisplayNames(['en'], { type: 'region', fallback: 'none' }).of(c); return n && n !== c && c !== 'ZZ' ? c : ''; } catch { return ''; }
+}
+/** MAY VIBESPACE ASK BY ITSELF NOW → { ask: true } | { ask: false, why }. `kept`: serverExitOf's row or null · `lastAskAt`: the last ask by itself, answered or not · `asked`: one was made in this life of the hub · `direct`: the road of
+ *  a browser without a proxy is this server's own (no proxy in its environment, none in the person's own browser config) */
+function ownAskVerdict({ on = false, kept = null, lastAskAt = 0, asked = false, direct = false, now = 0 } = {}) {
+  if (on !== true) return { ask: false, why: 'off' };
+  if (kept && kept.by !== 'itself') return { ask: false, why: 'by_hand' };   // typed, checked or cleared by a person: that stands
+  if (asked) return { ask: false, why: 'asked' };
+  if (lastAskAt && Math.abs(now - lastAskAt) < DAY_MS) return { ask: false, why: 'today' };
+  return direct === true ? { ask: true } : { ask: false, why: 'not_direct' };
+}
+/** the answer of an ask by itself → { ok: true, timezone, country } | { ok: false, code } */
+function foundOf(answer) {
+  const a = readExitAnswer(answer || {}); if (!a.ok) return { ok: false, code: 'exit_answer_unreadable', kind: a.kind };
+  const country = countryCode(a.read.country); return a.read.timezone && country ? { ok: true, timezone: a.read.timezone, country } : { ok: false, code: 'exit_answer_unknown' };
+}
+/** WHAT IS KEPT, from the file or from anybody → the row, or null (nothing kept, or not to be read): { timezone, country, at, by: 'itself' | 'person', how: 'service' | 'typed' | 'page', service }, or { none: true, by: 'person', at }: a
+ *  person cleared it, so browsers keep this server's own clock and it is not filled again by itself */
+function serverExitOf(v) {
+  const o = v && typeof v === 'object' && !Array.isArray(v) ? v : null; if (!o) return null; const at = Number(o.at) > 0 ? Number(o.at) : 0;
+  if (o.none === true) return { none: true, by: 'person', at };
+  const z = zoneVerdict(o.timezone), timezone = z.ok ? z.value : '', country = countryCode(o.country); if (!timezone && !country) return null;
+  const how = ['service', 'typed', 'page'].includes(o.how) ? o.how : 'typed';
+  return { timezone, country, at, by: o.by === 'itself' && how === 'service' ? 'itself' : 'person', how, service: how === 'service' && SERVICE_IDS.includes(o.service) ? o.service : null };
+}
+/** …AS BROWSERS TAKE IT NOW: what a service answered is the place of this server's OWN road. Where browsers without a proxy go out through one (`direct` false) that is not their place, and it rests until the road is this server's again;
+ *  a person's own word (typed, taken from the page) stands for whichever road they take */
+const inForce = (kept, direct) => (kept && !kept.none && kept.how === 'service' && direct === false ? null : kept || null);
+/** what a person types, takes from the page or confirms behind a check → { ok: true, value } | refused by name */
+function serverRecordOf({ timezone = '', country = '', how = 'typed', service = null } = {}, { now = 0 } = {}) {
+  const z = zoneVerdict(timezone); if (!z.ok) return z;
+  const c = countryCode(country); if (str(country).trim() && !c) return { ok: false, code: 'exit_country_code_invalid', error: `«${str(country).trim().slice(0, 40)}» is not a country code — give two letters like JP` };
+  if (!z.value && !c) return { ok: false, code: 'exit_empty', error: 'give at least one of the country or the time zone' };
+  return { ok: true, value: serverExitOf({ timezone: z.value, country: c, at: Number(now) || 0, by: 'person', how, service }) };
+}
+module.exports = { inForce, SERVER_AUTO_KEY, SERVER_SERVICE_KEY, SERVICES, SERVICE_IDS, DAY_MS, serviceOf, countryCode, ownAskVerdict, foundOf, serverExitOf, serverRecordOf, EXIT_URL_KEY, DEADLINE_MS, BODY_CAP, REQUEST_HEADERS, KEYS, NESTED, checkUrlVerdict, readExitAnswer, zoneVerdict, egressRecordOf, privateHost, ipLiteral };

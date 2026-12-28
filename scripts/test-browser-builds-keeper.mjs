@@ -1865,6 +1865,25 @@ console.log('— ⑦e B-9584 U2a: a profile\'s own environment on an engine — 
   ok(PMm.capabilitiesHash(m1.manifest) !== PMm.capabilitiesHash(m0.manifest), '⑦e RED — the word list inside the consent hash: the unchanged plugin\'s hash moves (the loader switches it off at the update)', null);
   const ra = await roadOf(Kal, 'red-always');
   ok(!!ra.in0 && 'environment' in ra.in0, '⑦e RED — the keeper that always hands `environment`: an untouched profile\'s hand-over carries the key (the kernel would read it as ruling all three)', ra.in0);
+  // row B-1c15: THIS SERVER'S OWN EXIT on an engine's profile that nobody set anything for — taken along where the engine states the word, and taken back where it refuses it or answers another: a default never keeps a browser from starting
+  const defaultOf = async (Kmod, tag, reply, word = true) => {
+    const kd = mkKeeper(path.join(ROOT, `data-eng-def-${tag}`), { engines: ENGW, serverSetting: (k) => settingsE[k], fleetFacts: () => fleetE, liveKeys: () => new Set([KEY_A, KEY_E]) }, Kmod);
+    const pd = kd.createProfile({ label: `Kernel default ${tag}`, browser: { kind: 'plugin', id: EID } }, { engine: await kd.engineFactOf(EID) });
+    kd.serverExit.keep({ timezone: 'Asia/Tokyo', country: 'JP' });
+    const told = []; states = word; answer = async (id, input) => { told.push(input.environment ? input.environment.timezone || '?' : null); return reply(input.environment || null, () => ENGR.launchOptions(id, input)); };
+    const e = await thr(() => kd.start(pd.id, { why: 'test' })); answer = null; states = true;
+    const b = kd._reg().browsers[pd.id] || {}, out = { code: (e && e.code) || null, told, ready: b.state === 'ready', env: b.environment ? [b.environment.applied && b.environment.applied.timezone, b.environment.byDefault === true] : null };
+    if (!e) await kd.stop(pd.id, { why: 'user' });
+    return out;
+  };
+  const echoing = (zone) => async (env, real) => { const r0 = await real(); return r0.ok && env ? { ...r0, launch: { ...r0.launch, applied: { timezone: zone || env.timezone, language: env.language || null, location: 'machine' } } } : r0; };
+  const refusing = async (env, real) => (env ? { ok: false, code: 'browser_engine_environment_refused', error: 'a planted refusal' } : real());
+  const dfl = { takes: await defaultOf(K, 'takes', echoing(null)), refuses: await defaultOf(K, 'refuses', refusing), other: await defaultOf(K, 'other', echoing('Europe/Paris')), silent: await defaultOf(K, 'silent', refusing, false) };
+  ok(JSON.stringify(dfl) === JSON.stringify({ takes: { code: null, told: ['Asia/Tokyo'], ready: true, env: ['Asia/Tokyo', true] }, refuses: { code: null, told: ['Asia/Tokyo', null], ready: true, env: null }, other: { code: null, told: ['Asia/Tokyo', null], ready: true, env: null }, silent: { code: null, told: [null], ready: true, env: null } }),
+    '⑦e row B-1c15: an engine takes this server\'s own exit where it states the word; where it refuses it, or answers another zone, its browser starts without; one that does not state the word is not asked to', dfl);
+  const Kdfl = MUTe.load('src/server/browser-keeper.js', anchored(ksE, 'envR = ENV.resolveEnvironment(null); lo = await options(); }', '}', '⑦e RED default taken back'), 'env-default-stays');
+  const dRed = await defaultOf(Kdfl, 'red', refusing);
+  ok(dRed.code === 'browser_engine_environment_refused' && !dRed.ready, '⑦e RED row B-1c15 — a default that is not taken back: the engine\'s refusal keeps the browser from starting', dRed);
   // ═══ round wyx4vuerd on U2a's cure ═══
   // MUST — A REFUSAL NAMES ITS DOOR: «does not state the word» only for an engine the loader lists valid, enabled and trusted; a plugin
   // switched OFF, UNTRUSTED (its capabilities drifted since its consent) or NOT INSTALLED is refused as at the release —
@@ -2064,7 +2083,7 @@ console.log('— ⑦f B-9584 U2b: the stock browser\'s own language and zone —
   // (signinRide); the pin takes options after it and never the definition's default (stockEnv = null). Its RED: a copy whose call
   // drops the stock environment
   { const ks9 = read('src/server/browser-keeper.js'); const ATTACH_HANDS = /attachStart\(p, rec, prevRec, \{[^}]*\bstockEnv(?! = )(?:, [^}]*)? \}\)/;
-    ok((ks9.match(/: stockEnvFor\(p\)/g) || []).length === 1 && (ks9.match(/stockEnvFor\(/g) || []).length === 2 && verdictOf(ATTACH_HANDS.test(ks9)), '⑦f (round wyx4vuerd 9): ONE resolve of the stock environment a start (its definition and one call), handed to the attach road', (ks9.match(/stockEnvFor\(/g) || []).length);
+    ok((ks9.match(/: stockEnvFor\(p\)/g) || []).length === 2 && (ks9.match(/stockEnvFor\(/g) || []).length === 3 && verdictOf(ATTACH_HANDS.test(ks9)), '⑦f (round wyx4vuerd 9): ONE resolve of the stock environment a start (its definition, the named start\'s call and, since row B-1c15, the temporary one\'s), handed to the attach road', (ks9.match(/stockEnvFor\(/g) || []).length);
     const A9 = "stockEnv, signinOff: await signinRide('attach') })", red9 = ks9.includes(A9) ? ks9.replace(A9, "signinOff: await signinRide('attach') })") : null;
     ok(gateOf(red9) && !ATTACH_HANDS.test(red9), '⑦f (round wyx4vuerd 9) RED — a copy whose attach call drops the stock environment (the switch still after the options): the pin is false on it', { anchored: red9 !== null }); }
   const MUTs = mutantCopies('envs-builds', REPO), ksS = read('src/server/browser-keeper.js');

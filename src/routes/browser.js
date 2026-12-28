@@ -855,6 +855,15 @@ router.post('/api/browser/profiles/:id/egress', async (req, res) => {
   try { const r = await k.keepEgress(req.params.id, req.body && typeof req.body === 'object' ? req.body : {}); return res.status(r.ok ? 200 : EXIT_STATUS[r.code] || 422).json(r); }
   catch (e) { return res.status(500).json({ error: String((e && e.message) || e), code: 'error' }); }
 });
+// row B-1c15 (the owner 2026-12-28 «D», 主开发 r18630): THIS SERVER'S OWN EXIT, for the browsers without a proxy (src/server/server-exit.js) — what is kept and why, a person's check, a person's word (typed · confirmed · cleared · handed back to
+// VibeSpace). What VibeSpace asks by itself has no route: nobody can make it ask. No agent's token, no CLI verb, no automation verb
+const SERVER_EXIT_IS_USERS = 'where this server goes out is the user\'s to look at, check and set — an agent\'s token cannot';
+const serverExitDoor = (req, res) => { if (refuseHost(req, res) || refuseAgentBearer(req, res, SERVER_EXIT_IS_USERS)) return null; const k = keeperOr503(res); if (!k) return null; if (!k.serverExit) { res.status(503).json({ error: 'this server cannot check where it goes out', code: 'unavailable' }); return null; } return k.serverExit; };
+const SERVER_EXIT_STATUS = Object.freeze({ ...EXIT_STATUS, exit_road_not_direct: 409, exit_answer_unknown: 502, exit_country_code_invalid: 400 });
+const serverExitAnswer = async (res, ask) => { try { const r = await ask(); return res.status(r.ok ? 200 : SERVER_EXIT_STATUS[r.code] || 422).json(r); } catch (e) { return e && e.code && STATUS[e.code] ? fail(res, e) : res.status(500).json({ error: 'the server failed', code: 'error' }); } };   // (the records held: refused by that name)
+router.get('/api/browser/server-exit', (req, res) => { const x = serverExitDoor(req, res); if (x) return serverExitAnswer(res, () => ({ ok: true, exit: x.view() })); });
+router.post('/api/browser/server-exit/check', (req, res) => { const x = serverExitDoor(req, res); if (x) return serverExitAnswer(res, () => x.check()); });
+router.post('/api/browser/server-exit/keep', (req, res) => { const x = serverExitDoor(req, res); if (x) return serverExitAnswer(res, async () => { const r = x.keep(req.body && typeof req.body === 'object' ? req.body : {}); if (!r.ok) return r; const L = await landedOf(keeperOr503(res)); return { ...r, ...(L && L.landed ? {} : FINISHES) }; }); });
 // B-9584 U3 — A PROFILE's ENVIRONMENT (time zone, language, location and its sites): the PERSON's save in the profile's «Environment…»
 // dialog. No agent's token, no CLI verb, no automation verb (the cookie write's same-origin verdict runs before it, src/auth.js).
 const ENV_IS_USERS = 'setting a browser profile\'s environment is the user\'s act — an agent\'s token cannot set it';

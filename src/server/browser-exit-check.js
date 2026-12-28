@@ -11,7 +11,9 @@
  * WHY NOT src/egress-fence.js fenceFetch: the fence pins the address IT resolved and refuses loopback — this request's name is the
  * proxy's to resolve, and its first hop is the forwarder on loopback. The fence's URL rules apply to the setting itself
  * (checkUrlVerdict: https only, no login, no private literal) and its answer rules here (no redirect, a deadline, a byte cap).
- * Its ONE caller is the keeper's exitCheck (a person's press — never a timer, never a launch).
+ * TWO CALLERS: the keeper's exitCheck (a person's press, through the profile's proxy — never a timer, never a launch), and
+ * src/server/server-exit.js (row B-1c15, the owner 2026-12-28 «D»): THIS SERVER'S OWN EXIT, for the browsers without a proxy — through a
+ * forwarder of its own straight from this server, by a person's press or once by itself behind such a browser's start.
  */
 const net = require('net');
 const tls = require('tls');

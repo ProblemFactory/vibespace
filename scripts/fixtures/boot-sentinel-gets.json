@@ -132,6 +132,7 @@
   "/api/browser/providers",
   "/api/browser/recordings/:profileId",
   "/api/browser/recordings/:profileId/:file",
+  "/api/browser/server-exit",
   "/api/browser/session/:sessionId",
   "/api/browser/sessions",
   "/api/browser/site-hints",

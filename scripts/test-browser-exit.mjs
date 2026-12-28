@@ -180,9 +180,9 @@ const k = mkK();
   const KS = read('src/server/browser-keeper.js');
   ok(!!((KS.match(/EXC\.requestThrough\(/g) || []).length === 1 && /async function exitCheck\(/.test(KS) && !/setInterval\([^)]*exitCheck|setTimeout\([^)]*exitCheck/.test(KS)),
     'never a timer, never at a launch: the one request module has ONE call site — the keeper\'s exitCheck, which only the person\'s route calls');
-  // (12) THE LAW, not one file: in the whole product exactly ONE caller of requestThrough — the keeper's press road
+  // (12) THE LAW, not one file: in the whole product exactly ONE caller of requestThrough for a PROFILE's exit — the keeper's press road — and one for this server's own (row B-1c15, the owner 2026-12-28 «D»: test-server-exit)
   const callers = execFileSync('git', ['-C', REPO, 'grep', '-l', 'requestThrough(', '--', 'src'], { encoding: 'utf8' }).trim().split('\n').filter(Boolean).sort();
-  ok(JSON.stringify(callers) === JSON.stringify(['src/server/browser-exit-check.js', 'src/server/browser-keeper.js']), 'the product holds exactly ONE caller of the request (src/server/browser-keeper.js — the press road) besides its own module', callers);
+  ok(JSON.stringify(callers) === JSON.stringify(['src/server/browser-exit-check.js', 'src/server/browser-keeper.js', 'src/server/server-exit.js']), 'the product holds exactly TWO callers of the request besides its own module: src/server/browser-keeper.js (a profile\'s exit, a person\'s press) and src/server/server-exit.js (this server\'s own)', callers);
   // 主开发 17:04Z M1 — A KEPT EXIT BELONGS TO THE ROAD IT WAS KEPT FOR: every change of the proxy forgets it, said in the answer
   const store = (id) => JSON.parse((landed(), fs).readFileSync(path.join(ROOT, 'data', 'browser-profiles.json'), 'utf8')).profiles.find((x) => x.id === id);
   const keepTyped = (id) => k.keepEgress(id, { country: 'JP', timezone: 'Asia/Tokyo', source: 'typed' });

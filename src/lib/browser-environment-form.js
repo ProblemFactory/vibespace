@@ -3,7 +3,7 @@
 // from the profile's kept exit — U1's own resolver and verdict (src/browser-environment.js), never a second copy of their rules.
 //   · location «this machine's» or «blocked» DROPS the list of sites (主开发 r2497 (5)) — the verdict refuses a list beside them by name
 //   · a field left empty in a «value» choice stays empty in the body: the verdict names what is missing, the page never guesses
-import { resolveEnvironment, environmentVerdict, keptExitOf, SITES_MAX } from '../browser-environment.js';
+import { resolveEnvironment, environmentVerdict, keptExitOf, environmentOf, SITES_MAX } from '../browser-environment.js';
 
 export const ENV_KEYS = Object.freeze(['timezone', 'language', 'location']);
 /** B-9584, the owner's decision (主开发 r2911 / r2916 / r3795): may the page say «cannot leak»? ONLY the server's own verdict for this
@@ -74,7 +74,7 @@ const s = (x) => (x == null ? '' : String(x));
 
 /** The kept environment of a profile row (its public view carries `environment`) → the form's fields. */
 export function fieldsOf(r) {
-  const e = r && r.environment && typeof r.environment === 'object' ? r.environment : {};
+  const own = environmentOf(r || {}).environment, e = own && typeof own === 'object' ? own : {};   // row B-1c15: a profile that nobody set anything for shows what it follows, «Automatic»
   const tz = e.timezone || null, lang = e.language || null, loc = e.location || null;
   const placed = !!(loc && loc.mode === 'value' && loc.value && typeof loc.value === 'object');
   return {
@@ -112,8 +112,9 @@ export function checkOf(f) { return environmentVerdict(bodyOf(f).environment); }
 /** What «Automatic» means RIGHT NOW for the time zone and the language, from the profile's kept exit: { value, from: 'exit' } or
  *  { value: null, said } (nothing to follow: no exit kept, or it lacks what the setting needs — then it acts as this machine's). */
 export function autoSaidOf(r) {
-  const res = resolveEnvironment({ timezone: { mode: 'auto' }, language: { mode: 'auto' } }, keptExitOf(r || {}));
-  const at = (k) => { const x = (res.settings || []).find((y) => y.key === k) || {}; return x.from === 'exit' ? { value: x.value, from: 'exit' } : { value: null, said: x.said || 'no_exit' }; };
+  const res = resolveEnvironment({ timezone: { mode: 'auto' }, language: { mode: 'auto' } }, keptExitOf(r || {}, (r && r.serverExit) || null));
+  const server = r && 'serverExit' in r && !r.egress ? { server: true } : {};   // row B-1c15: one that leaves by this server (the keeper says which) follows where that goes out
+  const at = (k) => { const x = (res.settings || []).find((y) => y.key === k) || {}; return x.from === 'exit' ? { value: x.value, from: 'exit', ...server } : { value: null, said: x.said || 'no_exit', ...server }; };
   return { timezone: at('timezone'), language: at('language') };
 }
 

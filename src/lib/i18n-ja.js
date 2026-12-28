@@ -17566,7 +17566,63 @@ export default {
   "No browser profile {id} here": "ここにはブラウザのプロファイル {id} がありません", // B-acb9: a plugin asked for a profile this instance does not have
   "The browser profiles could not be read — the server did not answer; try again": "ブラウザのプロファイルを読み込めませんでした——サーバーが応答しません。もう一度お試しください", // B-acb9 r226: the profiles list failed, never «missing»
   "Read this profile's public address, country and time zone through its own proxy — kept only when you press Keep": "このプロファイル自身のプロキシ経由で公開アドレス・国・タイムゾーンを読み取ります——「保持」を押したときだけ保存されます", // the exit check (the owner 2026-11-17)
-  "An https address that answers a browser profile's public address, country and time zone as JSON. It is asked only when you press «Check the exit…» on a profile, and only through that profile's own proxy. Empty: no check — type the exit by hand.": "ブラウザのプロファイルの公開アドレス・国・タイムゾーンを JSON で返す https アドレスです。プロファイルで「出口を確認…」を押したときだけ、そのプロファイル自身のプロキシ経由で問い合わせます。空欄：確認しない——出口を手入力します。", // the exit check (the owner 2026-11-17)
+  "An https address that answers a public address, a country and a time zone as JSON. It is asked only when you press «Check the exit…» on a profile, and only through that profile's own proxy; and for this server's own exit, once you choose it as the service for that. Empty: no check — type the exit by hand.": "公開アドレス・国・タイムゾーンを JSON で返す https アドレスです。プロファイルで「出口を確認…」を押したときだけ、そのプロファイル自身のプロキシ経由で問い合わせます。このサーバーの出口を調べるサービスとして選んだ場合は、そのときにも問い合わせます。空：確認しません——出口は手で入力してください。", // row B-1c15
+  "your own exit check address": "自分の出口確認アドレス", // row B-1c15: where this server goes out
+  "Browsers without a proxy of their own go out through a proxy here: this server's environment or your own browser configuration names one. A check from this server would name a place they do not go out from. Type it instead.": "ここでは、専用のプロキシを持たないブラウザもプロキシを通ります。このサーバーの環境、またはあなた自身のブラウザ設定がプロキシを指定しています。このサーバーから確認しても、実際の出口とは違う場所になります。手で入力してください。", // row B-1c15: where this server goes out
+  "Your own exit check address is empty, so there is nobody to ask. Type the place by hand.": "自分の出口確認アドレスが空なので、問い合わせ先がありません。手で入力してください。", // row B-1c15
+  "Your own exit check address cannot be used. It must be a public https address with no user name or password in it.": "自分の出口確認アドレスは使えません。ユーザー名やパスワードを含まない、公開された https アドレスにしてください。", // row B-1c15: where this server goes out
+  "The service did not answer in time. Try again later, or type the place by hand.": "サービスが時間内に応答しませんでした。あとでもう一度試すか、手で入力してください。", // row B-1c15
+  "The service could not be reached from this server. Try again later, or type the place by hand.": "このサーバーからサービスに接続できませんでした。あとでもう一度試すか、手で入力してください。", // row B-1c15
+  "The service answered more than this check reads (64 KiB).": "サービスの応答が、この確認で読み取る量（64 KiB）を超えました。", // row B-1c15: where this server goes out
+  "Try again later, or type the place by hand.": "あとでもう一度試すか、手で入力してください。", // row B-1c15
+  "VibeSpace's browser records cannot be read right now. Nothing was kept. Try again once they can be read.": "いまは VibeSpace のブラウザの記録を読み取れません。何も保存していません。読み取れるようになったら、もう一度お試しください。", // row B-1c15
+  "Give a time zone, a country, or both.": "タイムゾーンか国、またはその両方を入力してください。", // row B-1c15: where this server goes out
+  "Only a person sets this server's exit. An agent's token cannot.": "このサーバーの出口を設定できるのは人だけです。エージェントのトークンではできません。", // row B-1c15: where this server goes out
+  "This server cannot check its exit.": "このサーバーは自分の出口を確認できません。", // row B-1c15: where this server goes out
+  "This server's exit could not be read.": "このサーバーの出口を読み取れませんでした。", // row B-1c15: where this server goes out
+  "Cleared by you, {age}. Browsers show this server's own clock ({zone}), and VibeSpace does not look by itself.": "あなたがクリアしました（{age}）。ブラウザはこのサーバー自身の時計（{zone}）を示し、VibeSpace が自動で調べることはありません。", // row B-1c15: where this server goes out
+  "{place}. VibeSpace found this by itself: it asked {service}, {age}.": "{place}。VibeSpace が {service} に問い合わせて自動で調べました（{age}）。", // row B-1c15: where this server goes out
+  "{place}. Kept by you after a check with {service}, {age}.": "{place}。{service} で確認し、あなたが保持しました（{age}）。", // row B-1c15: where this server goes out
+  "{place}. Taken by you from the computer you were at, {age}.": "{place}。そのとき使っていたコンピューターから、あなたが取り込みました（{age}）。", // row B-1c15: where this server goes out
+  "{place}. Typed by you, {age}.": "{place}。あなたが手で入力しました（{age}）。", // row B-1c15: where this server goes out
+  "Until it is known, browsers show this server's own clock ({zone}).": "わかるまで、ブラウザはこのサーバー自身の時計（{zone}）を示します。", // row B-1c15: where this server goes out
+  "Not asked by itself: browsers here go out through a proxy that this server's environment or your own browser configuration names.": "自動では問い合わせません。ここのブラウザは、このサーバーの環境またはあなた自身のブラウザ設定が指定するプロキシを通ります。", // row B-1c15: where this server goes out
+  "{place}. Found {age}, and not used now: browsers without a proxy of their own go out through one here, which this server's environment or your own browser configuration names.": "{place}。{age}に調べたものですが、いまは使っていません。ここでは専用のプロキシがないブラウザも、このサーバーの環境またはあなた自身のブラウザ設定が指定するプロキシを通ります。", // row B-1c15
+  "They show this server's own clock ({zone}). If you know where that proxy goes out, type it.": "それらはこのサーバー自身の時計（{zone}）を示します。そのプロキシの出口がわかる場合は、手で入力してください。", // row B-1c15
+  "Not known, and VibeSpace does not look by itself.": "まだわかりません。VibeSpace が自動で調べることもありません。", // row B-1c15: where this server goes out
+  "Not asked: your own exit check address is empty or cannot be used.": "問い合わせていません。自分の出口確認アドレスが空か、使えません。", // row B-1c15: where this server goes out
+  "{service} gave no answer, {age}. VibeSpace asks again after its own next start, a day later at the earliest.": "{service} から答えが得られませんでした（{age}）。VibeSpace は次に起動したあと、早くても一日後にもう一度問い合わせます。", // row B-1c15: where this server goes out
+  "Not known yet. VibeSpace asks once, after the next browser without a proxy has started.": "まだわかりません。次にプロキシなしのブラウザが起動したあと、VibeSpace が一度だけ問い合わせます。", // row B-1c15: where this server goes out
+  "This server's exit": "このサーバーの出口", // row B-1c15: where this server goes out
+  "An agent's browser without a proxy shows sites this time zone, and the language of this country. A conversation's browser takes it at its next start, its language when the conversation starts again.": "プロキシのないエージェントのブラウザは、サイトにこのタイムゾーンと、この国の言語を示します。会話のブラウザは次の起動時にタイムゾーンを、会話を始め直したときに言語を取り入れます。", // row B-1c15: where this server goes out
+  "Country (two letters)": "国（2文字）", // row B-1c15: where this server goes out
+  "Cleared: browsers show this server's own clock": "クリアしました。ブラウザはこのサーバー自身の時計を示します", // row B-1c15: where this server goes out
+  "Let VibeSpace find it": "VibeSpace に調べさせる", // row B-1c15: where this server goes out
+  "VibeSpace asks once, after the next browser without a proxy has started": "次にプロキシなしのブラウザが起動したあと、VibeSpace が一度だけ問い合わせます", // row B-1c15: where this server goes out
+  "Same as this computer": "このコンピューターと同じ", // row B-1c15: where this server goes out
+  "This computer's time zone. Give its country too if browsers should take its language, then press Keep.": "このコンピューターのタイムゾーンです。言語も合わせるなら国も入力し、「保持」を押してください。", // row B-1c15: where this server goes out
+  "One request to {service} now. Nothing is kept until you press Keep.": "いま {service} に一度だけ問い合わせます。「保持」を押すまで何も保存されません。", // row B-1c15: where this server goes out
+  "Asking {service}…": "{service} に問い合わせています…", // row B-1c15: where this server goes out
+  "Read. Look at both fields, then press Keep.": "読み取りました。2つの欄を確かめて「保持」を押してください。", // row B-1c15: where this server goes out
+  "Kept: browsers without a proxy follow it from their next start": "保持しました。プロキシのないブラウザは次の起動からこれに従います", // row B-1c15: where this server goes out
+  "This server's exit: find it by itself": "このサーバーの出口：自動で調べる", // row B-1c15: where this server goes out
+  "ON (default): an agent's browser without a proxy shows sites the time zone and language of the place where this server goes out to the internet, not a bare server clock. VibeSpace asks for that place once, by itself.": "オン（既定）：プロキシのないエージェントのブラウザは、サーバー自身の時計ではなく、このサーバーがインターネットに出る場所のタイムゾーンと言語をサイトに示します。その場所は VibeSpace が自動で一度だけ問い合わせます。", // row B-1c15: where this server goes out
+  "When it asks: after the first browser without a proxy has started, and later only once VibeSpace itself has started again, at most once a day. No browser waits for it, and where no answer comes everything stays as it was.": "問い合わせる時：プロキシのない最初のブラウザが起動したあと。その後は VibeSpace 自身が起動し直したあとだけで、多くても一日一回です。ブラウザが待つことはなく、答えがなければ何も変わりません。", // row B-1c15: where this server goes out
+  "What it asks: one request to the chosen service. That service learns this server's public address and the time of the request, and nothing about you, your browsers or your profiles. VibeSpace keeps the time zone, the country and the day, never the address.": "問い合わせの内容：選んだサービスへの一度のリクエストです。そのサービスに伝わるのは、このサーバーの公開アドレスと時刻だけで、あなたやブラウザ、プロファイルのことは何も伝わりません。VibeSpace が保存するのはタイムゾーンと国と日付で、アドレスは保存しません。", // row B-1c15
+  "Who follows it: the browsers of conversations, and profiles made from now on that have no proxy and no setting of their own. A profile you already have keeps what it has, a browser that runs is not touched, and a profile with a proxy is never checked by itself.": "従うもの：会話のブラウザと、これから作るプロファイルのうち、プロキシも独自の設定もないもの。すでにあるプロファイルはそのままで、動いているブラウザには触れません。プロキシのあるプロファイルが自動で確認されることはありません。", // row B-1c15: where this server goes out
+  "OFF: VibeSpace asks nothing by itself. What is kept already stays until you clear it.": "オフ：VibeSpace は自動では何も問い合わせません。すでに保存されたものは、あなたがクリアするまで残ります。", // row B-1c15: where this server goes out
+  "GeoJS, the service at get.geojs.io": "GeoJS（get.geojs.io のサービス）", // row B-1c15: where this server goes out
+  "ipwho.is, another such service": "ipwho.is（同じ種類の別のサービス）", // row B-1c15: where this server goes out
+  "Your own exit check address": "自分の出口確認アドレス", // row B-1c15: where this server goes out
+  "This server's exit: who is asked": "このサーバーの出口：問い合わせ先", // row B-1c15: where this server goes out
+  "The public service that VibeSpace asks for this server's exit, by itself or when you press Check. «Your own exit check address» takes the one given as «Exit check address»; while that is empty, nobody is asked.": "VibeSpace が自動で、またはあなたが「確認」を押したときに、このサーバーの出口を問い合わせる公開サービスです。「自分の出口確認アドレス」を選ぶと「出口チェックのアドレス」に入力したものを使い、空の間はどこにも問い合わせません。", // row B-1c15
+  "The service answered, but with no time zone and country that are known here. Type the place by hand.": "サービスは応答しましたが、ここで認識できるタイムゾーンと国がありませんでした。手で入力してください。", // row B-1c15
+  "The country is two letters, like JP.": "国は JP のような2文字です。", // row B-1c15: where this server goes out
+  "Automatic now: {value}, from this server's exit": "いまの「自動」：{value}。このサーバーの出口に合わせています", // row B-1c15
+  "Automatic follows this server's exit. That does not name it yet, so it acts as this machine's": "「自動」はこのサーバーの出口に従います。そこにこの項目がまだないため、いまはこのマシンと同じです", // row B-1c15: where this server goes out
+  "Choose who is asked…": "問い合わせ先を選ぶ…", // row B-1c15
+  "One moment: an answer is on its way.": "少しお待ちください。答えを待っています。", // row B-1c15
+  "Check or set it…": "確認または設定…", // row B-1c15: where this server goes out
   // lane ui-needs-a-button (pick 1): the need line, the seven majors
   "Open in Settings…": "設定で開く…",
   "Open Integrations…": "「統合とキー」を開く…",

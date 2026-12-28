@@ -17567,7 +17567,63 @@ export default {
   "No browser profile {id} here": "这里没有浏览器配置 {id}", // B-acb9: a plugin asked for a profile this instance does not have
   "The browser profiles could not be read — the server did not answer; try again": "读不到浏览器配置——服务器没有回应；请再试一次", // B-acb9 r226: the profiles list failed, never «missing»
   "Read this profile's public address, country and time zone through its own proxy — kept only when you press Keep": "经这个配置自己的代理读取它的公网地址、国家和时区——只有按「保留」才会保存", // the exit check (the owner 2026-11-17)
-  "An https address that answers a browser profile's public address, country and time zone as JSON. It is asked only when you press «Check the exit…» on a profile, and only through that profile's own proxy. Empty: no check — type the exit by hand.": "一个以 JSON 回答浏览器配置的公网地址、国家和时区的 https 地址。只有你在某个配置上按「检查出口…」时才会访问，而且只经那个配置自己的代理。留空：不检查——手动填写出口。", // the exit check (the owner 2026-11-17)
+  "An https address that answers a public address, a country and a time zone as JSON. It is asked only when you press «Check the exit…» on a profile, and only through that profile's own proxy; and for this server's own exit, once you choose it as the service for that. Empty: no check — type the exit by hand.": "一个以 JSON 回答公网地址、国家和时区的 https 地址。只有你在某个配置上按「检查出口…」时才会问它，并且只经那个配置自己的代理；如果你选它来查这台服务器的出口，那时也会问它。留空：不检查——请手动填写出口。", // row B-1c15
+  "your own exit check address": "你自己的出口检查地址", // row B-1c15: where this server goes out
+  "Browsers without a proxy of their own go out through a proxy here: this server's environment or your own browser configuration names one. A check from this server would name a place they do not go out from. Type it instead.": "这里没有自己代理的浏览器也会走代理：这台服务器的环境，或你自己的浏览器配置，指定了一个。从这台服务器检查，得到的不是它们真正的出口。请手动填写。", // row B-1c15: where this server goes out
+  "Your own exit check address is empty, so there is nobody to ask. Type the place by hand.": "你自己的出口检查地址是空的，所以没有可以询问的地方。请手动填写。", // row B-1c15
+  "Your own exit check address cannot be used. It must be a public https address with no user name or password in it.": "你自己的出口检查地址不能用。它必须是公网 https 地址，里面不带用户名和密码。", // row B-1c15: where this server goes out
+  "The service did not answer in time. Try again later, or type the place by hand.": "服务没有及时回应。请稍后再试，或手动填写。", // row B-1c15
+  "The service could not be reached from this server. Try again later, or type the place by hand.": "这台服务器连不上这个服务。请稍后再试，或手动填写。", // row B-1c15
+  "The service answered more than this check reads (64 KiB).": "服务的回答超过了这项检查会读取的大小（64 KiB）。", // row B-1c15: where this server goes out
+  "Try again later, or type the place by hand.": "请稍后再试，或手动填写。", // row B-1c15
+  "VibeSpace's browser records cannot be read right now. Nothing was kept. Try again once they can be read.": "现在读不到 VibeSpace 的浏览器记录，什么都没有保存。等能读到之后请再试一次。", // row B-1c15
+  "Give a time zone, a country, or both.": "请填写时区、国家，或两者都填。", // row B-1c15: where this server goes out
+  "Only a person sets this server's exit. An agent's token cannot.": "这台服务器的出口只能由人来设置，Agent 的令牌不行。", // row B-1c15: where this server goes out
+  "This server cannot check its exit.": "这台服务器无法检查自己的出口。", // row B-1c15: where this server goes out
+  "This server's exit could not be read.": "读不到这台服务器的出口。", // row B-1c15: where this server goes out
+  "Cleared by you, {age}. Browsers show this server's own clock ({zone}), and VibeSpace does not look by itself.": "已由你清除（{age}）。浏览器显示这台服务器自己的时钟（{zone}），VibeSpace 不会自己去查。", // row B-1c15: where this server goes out
+  "{place}. VibeSpace found this by itself: it asked {service}, {age}.": "{place}。VibeSpace 自己查到的：问的是 {service}（{age}）。", // row B-1c15: where this server goes out
+  "{place}. Kept by you after a check with {service}, {age}.": "{place}。你用 {service} 检查后保留的（{age}）。", // row B-1c15: where this server goes out
+  "{place}. Taken by you from the computer you were at, {age}.": "{place}。你从当时用的电脑取来的（{age}）。", // row B-1c15: where this server goes out
+  "{place}. Typed by you, {age}.": "{place}。你手动填写的（{age}）。", // row B-1c15: where this server goes out
+  "Until it is known, browsers show this server's own clock ({zone}).": "在查到之前，浏览器显示这台服务器自己的时钟（{zone}）。", // row B-1c15: where this server goes out
+  "Not asked by itself: browsers here go out through a proxy that this server's environment or your own browser configuration names.": "不会自动询问：这里的浏览器走的是代理，由这台服务器的环境或你自己的浏览器配置指定。", // row B-1c15: where this server goes out
+  "{place}. Found {age}, and not used now: browsers without a proxy of their own go out through one here, which this server's environment or your own browser configuration names.": "{place}。{age}查到，但现在没有采用：这里没有自己代理的浏览器也会走代理，由这台服务器的环境或你自己的浏览器配置指定。", // row B-1c15
+  "They show this server's own clock ({zone}). If you know where that proxy goes out, type it.": "它们显示这台服务器自己的时钟（{zone}）。如果你知道那个代理的出口在哪里，请手动填写。", // row B-1c15
+  "Not known, and VibeSpace does not look by itself.": "还不知道，VibeSpace 也不会自己去查。", // row B-1c15: where this server goes out
+  "Not asked: your own exit check address is empty or cannot be used.": "没有询问：你自己的出口检查地址是空的，或不能用。", // row B-1c15: where this server goes out
+  "{service} gave no answer, {age}. VibeSpace asks again after its own next start, a day later at the earliest.": "{service} 没有给出结果（{age}）。VibeSpace 下次启动后会再问，最早也要隔一天。", // row B-1c15: where this server goes out
+  "Not known yet. VibeSpace asks once, after the next browser without a proxy has started.": "还不知道。等下一个没有代理的浏览器启动之后，VibeSpace 会问一次。", // row B-1c15: where this server goes out
+  "This server's exit": "这台服务器的出口", // row B-1c15: where this server goes out
+  "An agent's browser without a proxy shows sites this time zone, and the language of this country. A conversation's browser takes it at its next start, its language when the conversation starts again.": "没有代理的 Agent 浏览器，会向网站显示这个时区和这个国家的语言。对话的浏览器在下次启动时采用时区，语言则等对话重新开始时采用。", // row B-1c15: where this server goes out
+  "Country (two letters)": "国家（两个字母）", // row B-1c15: where this server goes out
+  "Cleared: browsers show this server's own clock": "已清除：浏览器显示这台服务器自己的时钟", // row B-1c15: where this server goes out
+  "Let VibeSpace find it": "让 VibeSpace 自己查", // row B-1c15: where this server goes out
+  "VibeSpace asks once, after the next browser without a proxy has started": "等下一个没有代理的浏览器启动之后，VibeSpace 会问一次", // row B-1c15: where this server goes out
+  "Same as this computer": "和这台电脑一样", // row B-1c15: where this server goes out
+  "This computer's time zone. Give its country too if browsers should take its language, then press Keep.": "这是这台电脑的时区。如果浏览器也要用它的语言，请再填上国家，然后点「保留」。", // row B-1c15: where this server goes out
+  "One request to {service} now. Nothing is kept until you press Keep.": "现在向 {service} 发一次请求。点「保留」之前什么都不会保存。", // row B-1c15: where this server goes out
+  "Asking {service}…": "正在询问 {service}…", // row B-1c15: where this server goes out
+  "Read. Look at both fields, then press Keep.": "已读到。请核对这两项，然后点「保留」。", // row B-1c15: where this server goes out
+  "Kept: browsers without a proxy follow it from their next start": "已保留：没有代理的浏览器从下次启动起采用它", // row B-1c15: where this server goes out
+  "This server's exit: find it by itself": "这台服务器的出口：自动查找", // row B-1c15: where this server goes out
+  "ON (default): an agent's browser without a proxy shows sites the time zone and language of the place where this server goes out to the internet, not a bare server clock. VibeSpace asks for that place once, by itself.": "开（默认）：没有代理的 Agent 浏览器，会向网站显示这台服务器上网出口所在地的时区和语言，而不是服务器自己的时钟。VibeSpace 会自己问一次这个地点。", // row B-1c15: where this server goes out
+  "When it asks: after the first browser without a proxy has started, and later only once VibeSpace itself has started again, at most once a day. No browser waits for it, and where no answer comes everything stays as it was.": "什么时候问：第一个没有代理的浏览器启动之后；以后只在 VibeSpace 自己重新启动之后才再问，一天最多一次。没有浏览器会等它，得不到回答时一切照旧。", // row B-1c15: where this server goes out
+  "What it asks: one request to the chosen service. That service learns this server's public address and the time of the request, and nothing about you, your browsers or your profiles. VibeSpace keeps the time zone, the country and the day, never the address.": "问什么：向选定的服务发一次请求。那个服务会知道这台服务器的公网地址和请求的时间，不会知道你、你的浏览器或配置的任何信息。VibeSpace 只保存时区、国家和日期，从不保存地址。", // row B-1c15
+  "Who follows it: the browsers of conversations, and profiles made from now on that have no proxy and no setting of their own. A profile you already have keeps what it has, a browser that runs is not touched, and a profile with a proxy is never checked by itself.": "谁会采用：对话的浏览器，以及从现在起新建的、没有代理也没有自己设置的配置。你已有的配置保持原样，正在运行的浏览器不受影响，带代理的配置从不会被自动检查。", // row B-1c15: where this server goes out
+  "OFF: VibeSpace asks nothing by itself. What is kept already stays until you clear it.": "关：VibeSpace 不会自己询问任何东西。已经保存的会留着，直到你清除。", // row B-1c15: where this server goes out
+  "GeoJS, the service at get.geojs.io": "GeoJS（get.geojs.io 上的服务）", // row B-1c15: where this server goes out
+  "ipwho.is, another such service": "ipwho.is（另一个同类服务）", // row B-1c15: where this server goes out
+  "Your own exit check address": "你自己的出口检查地址", // row B-1c15: where this server goes out
+  "This server's exit: who is asked": "这台服务器的出口：向谁询问", // row B-1c15: where this server goes out
+  "The public service that VibeSpace asks for this server's exit, by itself or when you press Check. «Your own exit check address» takes the one given as «Exit check address»; while that is empty, nobody is asked.": "VibeSpace 自动询问，或你点「检查」时，向这个公共服务询问这台服务器的出口。选「你自己的出口检查地址」时，用的是「出口检查地址」里填的那一个；它为空时，谁都不会问。", // row B-1c15
+  "The service answered, but with no time zone and country that are known here. Type the place by hand.": "服务回应了，但里面没有这里认得的时区和国家。请手动填写。", // row B-1c15
+  "The country is two letters, like JP.": "国家是两个字母，例如 JP。", // row B-1c15: where this server goes out
+  "Automatic now: {value}, from this server's exit": "现在的「自动」：{value}，来自这台服务器的出口", // row B-1c15
+  "Automatic follows this server's exit. That does not name it yet, so it acts as this machine's": "「自动」跟随这台服务器的出口。那里还没有这一项，所以现在和这台机器一样", // row B-1c15: where this server goes out
+  "Choose who is asked…": "选择向谁询问…", // row B-1c15
+  "One moment: an answer is on its way.": "请稍等：正在等待回答。", // row B-1c15
+  "Check or set it…": "检查或设置…", // row B-1c15: where this server goes out
   // lane ui-needs-a-button (pick 1): the need line, the seven majors
   "Open in Settings…": "在设置中打开…",
   "Open Integrations…": "打开「集成与密钥」…",

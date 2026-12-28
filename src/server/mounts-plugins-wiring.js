@@ -1758,6 +1758,7 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
       ...(sockBase.base ? { socketDirBase: sockBase.base, attachSocketBase: sockBase.base } : {}),   // 主开发 r9809: BOTH places, or none (today's)
       homeDir: require('os').homedir(),   // row B-456e U1 (主开发 r9829 (1)): the home HANDED to the keeper — its claim's place (the keeper never reads one)
       ...(testEgressMap.size ? { egressResolve: (h) => testEgressMap.get(String(h || '').toLowerCase()) || h } : {}),
+      serverExitBySelf: !process.env.VIBESPACE_SKIP_AGENT_HOOKS,   // row B-1c15: this hub looks for its own exit by itself (the person's switch: browser.serverExitAuto); a throwaway hub (a lane's, a suite's) asks nobody
       // lane chrome-builds-download: the same HEAVY-GATE aid for the build download's own fetch — a RESERVED `.test` name only
       // (a real host is never in the map), its url fetched over plain http on loopback at the url's own port
       ...(testEgressMap.size ? { chromeBuildsResolve: (u) => { try { const x = new URL(u); const ip = testEgressMap.get(x.hostname.toLowerCase()); return ip ? `http://${ip}:${x.port || 80}${x.pathname}${x.search}` : u; } catch { return u; } } } : {}),

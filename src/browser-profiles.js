@@ -945,7 +945,7 @@ function pinFenceConflict({ userConfig = {}, pinnedDir = null }) {
  * watched browser (measured). `userConfig` alone (no `projectConfig`) is the
  * pre-r3 call shape and composes the same way.
  */
-function generatedConfigParts({ userConfig = {}, projectConfig = null, pinnedDir = null, keptDir = null, headed = null, mark = null, hub = null, holdDialogs = false, automationFlag = false, quietLog = true , signinOff = false }) {
+function generatedConfigParts({ userConfig = {}, projectConfig = null, pinnedDir = null, keptDir = null, headed = null, mark = null, hub = null, holdDialogs = false, automationFlag = false, quietLog = true , signinOff = false, moreArgs = null }) {
   const r = VERBS.sanctionedConfig({ user: userConfig, project: projectConfig, deny: Object.keys(EPHEMERAL_DENY) });
   const out = r.config;
   // OUR value is ours to coerce; the user's rides across verbatim.
@@ -965,6 +965,7 @@ function generatedConfigParts({ userConfig = {}, projectConfig = null, pinnedDir
   // lane H verify r4: the keeper's launch MARK (the browser key this config's browser runs for) — how its Chrome is
   // proven VibeSpace's by its command line after its daemon is gone (a user/project file's own mark was dropped above);
   // B-1789 cure: it rides THE LAUNCH TAIL, Chrome's logging off before it (quietLog: false only for a record launched without)
+  if (typeof moreArgs === 'function') out.args = moreArgs(out.args);   // row B-1c15: the language switches of this server's own exit (src/browser-environment.js withEnvironmentArgs), before the tail
   if (mark || quietLog || signinOff) out.args = launchTail(out.args, mark, { quiet: quietLog, hub, signinOff });   // row B-456e U3: + the hub's switch beside the mark; r13289: signinOff = the record's stamp (the guard's give at its launch)
   return { config: out, dropped: r.dropped, automationFlag: flag.why };
 }
@@ -1454,7 +1455,7 @@ function validateProfileInput(input = {}, { existing = [], control = null, media
 /** `dir` is null for a row that owns no directory (`cdp`) and for a profile
  *  on a PAIRED machine (the device composes and owns its directory — the hub
  *  records what the device answered on the BROWSER record, never here). */
-function newProfileRecord({ id, label, dir, provider = 'chromium', proxy = null, proxyCredential = null, notes = '', record = false, fingerprintSeed = null, owner = null, legacy = false, now = 0, host = null, cdpPort = null, defaultBackend = null, sharing = null, ephemeral = false, createdBy = null } = {}) {
+function newProfileRecord({ id, label, dir, provider = 'chromium', proxy = null, proxyCredential = null, notes = '', record = false, fingerprintSeed = null, owner = null, legacy = false, now = 0, host = null, cdpPort = null, defaultBackend = null, sharing = null, ephemeral = false, createdBy = null, followsServer = false } = {}) {
   // takeover C3 (design-browser-takeover §5.1): a MANAGED EPHEMERAL record is
   // owned by its CONVERSATION (kind 'conversation', id = the browser key — a
   // child key included) and by nothing else: never mediated, never legacy,
@@ -1487,6 +1488,7 @@ function newProfileRecord({ id, label, dir, provider = 'chromium', proxy = null,
     // backend, said once; null = the instance's plain chromium
     defaultBackend: defaultBackend == null || defaultBackend === '' ? null : String(defaultBackend), lastSwitchAt: 0,
     createdAt: Number(now) || 0, lastUsedAt: 0, notes: String(notes || ''),
+    ...(followsServer === true ? { followsServer: true } : {}),   // row B-1c15: a new one follows this server's own exit while nobody sets its time zone and language (src/browser-environment.js environmentOf)
   };
 }
 /** The registry document, normalised — a missing or foreign file is an empty
@@ -1556,6 +1558,8 @@ function normalizeRegistry(doc) {
     // row B-456e (主开发 r10882): THE PERSON's ANSWER STAGED — written, NOT IN FORCE; read only by the keeper's answer (its step into force, a
     // start's completion): every other reader reads the doubt as it stood. Kept only when present (a registry without one is unchanged)
     ...((x) => (x ? { hubAnswer: x } : {}))(stagedHubAnswerOf(d.hubAnswer)),
+    // row B-1c15: THIS SERVER'S OWN EXIT (src/server/server-exit.js; its row is judged at each read by src/browser-exit.js serverExitOf). Kept only when present, as above
+    ...((x) => (x && typeof x === 'object' && !Array.isArray(x) ? { serverExit: { kept: x.kept && typeof x.kept === 'object' ? x.kept : null, lastAskAt: Number(x.lastAskAt) || 0, last: x.last && typeof x.last === 'object' ? x.last : null, ...(x.told === true ? { told: true } : {}) } } : {}))(d.serverExit),
     // verify r4 (S26b): the launch hosts per DIRECTORY — the lineage that outlives a retired record (bounded; the keeper prunes
     // directories that are gone at load)
     //  verify r5 (S35): the bound keeps the NEWEST by `at` (never the last by insertion order); (S32a) the inode witness rides along

@@ -649,13 +649,38 @@ const SETTINGS_SCHEMA = {
   // kill switch exists because every path in this feature falls back
   // structurally: OFF restores exactly today's behaviour (one shared profile,
   // one shared session) for sessions spawned after the change.
+  // row B-1c15 (the owner 2026-12-28 «D», 主开发 r18630): THIS SERVER'S OWN EXIT, for the browsers without a proxy (src/server/server-exit.js; PURE src/browser-exit.js). THE ONE SWITCH of what VibeSpace asks by itself, who is asked, and on
+  // the switch's row what was found, when, by whom, with the door to check, type or clear it
+  'browser.serverExitAuto': {
+    type: 'boolean', default: true,
+    label: t('This server\'s exit: find it by itself'),
+    description: t('ON (default): an agent\'s browser without a proxy shows sites the time zone and language of the place where this server goes out to the internet, not a bare server clock. VibeSpace asks for that place once, by itself.'),
+    details: [
+      t('When it asks: after the first browser without a proxy has started, and later only once VibeSpace itself has started again, at most once a day. No browser waits for it, and where no answer comes everything stays as it was.'),
+      t('What it asks: one request to the chosen service. That service learns this server\'s public address and the time of the request, and nothing about you, your browsers or your profiles. VibeSpace keeps the time zone, the country and the day, never the address.'),
+      t('Who follows it: the browsers of conversations, and profiles made from now on that have no proxy and no setting of their own. A profile you already have keeps what it has, a browser that runs is not touched, and a profile with a proxy is never checked by itself.'),
+      t('OFF: VibeSpace asks nothing by itself. What is kept already stays until you clear it.'),
+    ],
+    category: t('Agent browser'), liveApply: true,
+    fact: 'server-exit',
+  },
+  'browser.serverExitService': {
+    type: 'enum', default: 'geojs', options: [
+      { value: 'geojs', label: t('GeoJS, the service at get.geojs.io') },
+      { value: 'ipwhois', label: t('ipwho.is, another such service') },
+      { value: 'own', label: t('Your own exit check address') },
+    ],
+    label: t('This server\'s exit: who is asked'),
+    description: t('The public service that VibeSpace asks for this server\'s exit, by itself or when you press Check. «Your own exit check address» takes the one given as «Exit check address»; while that is empty, nobody is asked.'),
+    category: t('Agent browser'), liveApply: true,
+  },
   // the exit check (lane cli-update-needs-nothing; the owner 2026-11-17 «A就行»): THE ONE check address — asked only at a person's
   // press, only through the profile's own proxy (src/server/browser-keeper.js exitCheck); empty by default, the tree names no
   // address; a person's write only (src/routes/persistence.js refuseExitUrl — https only, no login, no private literal)
   'browser.exitCheckUrl': {
     type: 'text', default: '',
     label: t('Exit check address'),
-    description: t('An https address that answers a browser profile\'s public address, country and time zone as JSON. It is asked only when you press «Check the exit…» on a profile, and only through that profile\'s own proxy. Empty: no check — type the exit by hand.'),
+    description: t('An https address that answers a public address, a country and a time zone as JSON. It is asked only when you press «Check the exit…» on a profile, and only through that profile\'s own proxy; and for this server\'s own exit, once you choose it as the service for that. Empty: no check — type the exit by hand.'),
     category: t('Agent browser'), liveApply: true, tier: 'advanced',
     serverVerdict: true,   // the server judges it (https, no login, no private literal): a refused value is said at the row, never blocks another row
   },

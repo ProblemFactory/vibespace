@@ -44,6 +44,8 @@ export function exitWords(code, t, { kind = '', status = 0, detail = '' } = {}) 
     case 'exit_check_too_big': return row(t('The exit check address answered more than this check reads (64 KiB).'));
     case 'exit_check_failed': return row(t('The exit check could not reach the check address through the profile\'s proxy.'), detail);
     case 'exit_answer_unreadable': return row(joinSentences(exitKindWords(kind, t), t('Type the exit by hand, or give another check address in the field above and press Check.')), kind === 'status' && status ? String(status) : '');
+    case 'exit_answer_unknown': return row(t('The service answered, but with no time zone and country that are known here. Type the place by hand.'));   // row B-1c15: this server's own exit
+    case 'exit_country_code_invalid': return row(t('The country is two letters, like JP.'));   // …the same
     case 'exit_timezone_invalid': return row(t('That is not a time zone — give a zone name like Asia/Shanghai.'));
     case 'exit_ip_invalid': return row(t('The public address is one IP address, like 203.0.113.7 or 2001:db8::1.'));
     case 'exit_country_invalid': return row(t('The country is at most 64 characters.'));

@@ -120,6 +120,7 @@ const OWNERS = Object.freeze([
       name('design'), but('design-', 'fs')] },
   { id: 'machines', words: 'the machines registry: hosts and pairing, browser records and leases, jobs records, mounts, desktop apps and windows, plugins, exits',
     rules: [dir('app-kinds|mount-providers|plugins|browser-backends'),
+      name('server-exit'),   // row B-1c15 (lane lg-providers): where this server goes out, found once by itself for the browsers without a proxy (its rules: browser-exit)
       name('x-display-leftovers'),   // r7311 (lane bl-windows): an ended display's own socket + lock (desktop apps and the Desktop)
       name('loopback-share'),   // row B-4893 (lane bl-storage): the one place every dial passes — a loopback connection of ours keeps no number from a program (the storage sign-in's port)
       name('machine-name'),   // record 3948 (lane nl-mounts, 主开发 r12020 (C)): the one rule of a machine's name — PURE, nothing kept (the hosts registry, the rename door and the page read it)
