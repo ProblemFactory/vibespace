@@ -724,7 +724,8 @@ const p2 = await newPage();
 
   // (j2) (主开发 r18617) Re-authorize… and Duplicate… in Edit closed it at the press, what was typed in it gone without a word: they ask first
   const J2 = `({ edit: !!${DLG('edit')}, asks: !!document.querySelector('.dialog:has([data-chan-dialog="edit"]) .dialog-unsaved'), name: ${DLG('edit')}?.querySelector(':scope > input').value ?? null, reauth: !!${DLG('reauth')}, dup: !!${DLG('duplicate')} })`;
-  const j2Open = async (typed) => { await p1.evaljs(`${card(A.id)}.querySelector('.chan-sec-head .mounts-icon-btn').click(); 1`); await p1.evaljs(WAIT_DLG('edit')); if (typed) await p1.evaljs(`(() => { const n = ${DLG('edit')}.querySelector(':scope > input'); n.focus(); n.value = ${JSON.stringify(typed)}; n.dispatchEvent(new Event('input', { bubbles: true })); return 1; })()`); };
+  const j2Front = FS.front; if (!j2Front || j2Front.key !== p1.key) { await p1.bring(); becameFront(FS, p1.key, p1.bring); await sleep(200); }   // words are typed into the page in front: a hidden one hears no focus
+  const j2Open = async (typed) => { await p1.evaljs(`${card(A.id)}.querySelector('.chan-sec-head .mounts-icon-btn').click(); 1`); await p1.evaljs(WAIT_DLG('edit')); if (typed) await p1.evaljs(`(() => { const n = ${DLG('edit')}.querySelector(':scope > input'); n.focus(); n.select(); return 1; })()`); if (typed) await p1.cdp('Input.insertText', { text: typed }); };
   const j2Door = async (act) => { await p1.evaljs(`${DLG('edit')}.querySelector('.dialog-actions button[data-act="${act}"]').click(); 1`); await sleep(1200); return p1.evaljs(J2); };
   const j2Say = async (b) => { await p1.evaljs(`document.querySelector('.dialog:has([data-chan-dialog="edit"]) .dialog-unsaved-${b}').click(); 1`); await sleep(1200); return p1.evaljs(J2); };
   const j2Shut = async (kind) => { await p1.evaljs(`${DLG(kind)}?.closest('.dialog').querySelector('.dialog-close').click(); 1`); await sleep(300); };
@@ -734,14 +735,20 @@ const p2 = await newPage();
   await j2Shut('duplicate');
   await j2Open('Gmail typed'); const j22 = await j2Door('reauth');
   ok(gateOf(j22.edit) && gateOf(j22.asks) && j22.name === 'Gmail typed' && !j22.reauth, `(j2) a name typed + Re-authorize… ⇒ Edit stays and asks, the name in it, Re-authorize is not open (${JSON.stringify(j22)})`);
-  await j2Say('keep'); await j2Shut('edit'); const j23 = await j2Say('discard');
-  ok(!j23.edit && !j23.reauth && !j23.dup, `(j2) Keep editing puts the door away too: ✕ and Discard later open nothing (${JSON.stringify(j23)})`);
+  const j23a = await j2Say('keep'); await j2Shut('edit'); await sleep(1200); const j23 = await p1.evaljs(J2);
+  ok(gateOf(j23a.edit) && !j23a.asks && j23a.name === 'Gmail typed' && !j23.edit && !j23.reauth && !j23.dup, `(j2) Keep editing puts the door away too: the form's ✕ later opens nothing (${JSON.stringify([j23a, j23])})`);
   await j2Open('Gmail typed'); const j24a = await j2Door('duplicate'); const j24 = await j2Say('discard');
   ok(gateOf(j24a.asks) && !j24a.dup && gateOf(j24.dup) && !j24.edit && typeof j2Was === 'string' && (await j2Label()) === j2Was, `(j2) Discard ⇒ Edit closes with nothing written, then Duplicate… opens (${JSON.stringify([j24a, j24])})`);
   await j2Shut('duplicate');
-  await j2Open(''); const j25 = await j2Door('reauth');
+  await j2Open(''); await p1.evaljs(`(() => { const s = ${DLG('edit')}.querySelector(':scope > select'); s.value = 'channels'; s.dispatchEvent(new Event('change', { bubbles: true })); return 1; })()`); const j26a = await j2Door('duplicate'); const j26 = await j2Say('discard');
+  ok(gateOf(j26a.edit) && gateOf(j26a.asks) && !j26a.dup && gateOf(j26.dup) && ((await accounts()).find((a) => a.id === A.id) || {}).credentialKey === 'cluster:org1', `(j2) a list changed (it applies on Save only) + Duplicate… ⇒ the same question; Discard writes nothing (${JSON.stringify([j26a, j26])})`);
+  await j2Shut('duplicate');
+  await j2Open(''); await j2Open(''); await sleep(1000); const j27 = await p1.evaljs(`[...${DLG('edit')}.querySelectorAll('.dialog-actions button')].map((b) => b.textContent)`);
+  ok(j27.length === 5 && new Set(j27).size === 5, `(j2) ✎ pressed again while Edit is open: the same form, each of its buttons once (${JSON.stringify(j27)})`);
+  const j25 = await j2Door('reauth');
   ok(gateOf(j25.reauth) && !j25.edit, `(j2) nothing typed ⇒ Re-authorize… opens at once (${JSON.stringify(j25)})`);
   await j2Shut('reauth');
+  if (j2Front && j2Front.key !== p1.key) { await j2Front.bring(); becameFront(FS, j2Front.key, j2Front.bring); }
 
   // (k) Duplicate: settings copied, token not, its own consent; switched to a custom client
   await p1.evaljs(`(async () => { ${card(A.id)}.querySelector('.chan-sec-more').click(); await new Promise((r) => setTimeout(r, 200)); [...document.querySelectorAll('.context-menu .context-menu-item')].find((e) => e.textContent.trim() === 'Duplicate…').click(); return 1; })()`);

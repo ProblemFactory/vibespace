@@ -281,7 +281,7 @@ function copyLine(value) {
 // mount, the account). The same id + key opened again is RAISED and its ctx comes back.
 export function mountsDialog(title, fields, submitLabel, onSubmit, opts = {}) {
   // not the subject: fields — the caller's opts.key names them (every mountsDialog call is a census row of its own, r5)
-  const shell = createModalShell({ id: opts.id, key: opts.key, title, onClose: opts.onClose, escapeToClose: true, kind: 'form' });
+  const shell = createModalShell({ id: opts.id, key: opts.key, title, onClose: opts.onClose, changed: opts.changed, escapeToClose: true, kind: 'form' });
   if (shell.raised) return shell.overlay._mountsCtx || { body: shell.body, close: shell.close, raised: true, asked: shell.asked, ready: shell.ready, live: shell.live };
   const { body, close } = shell;
   const { inputs, applyConds, hasWhen } = renderFields(body, fields);

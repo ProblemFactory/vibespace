@@ -899,13 +899,15 @@ export async function showEditAccountDialog(app, a, { kinds = null } = {}) {
     // SWITCHING THE CLIENT IS A RE-AUTHORIZATION (the mount semantics, D2's twin): never a silent re-point
     if (switching) showReauthAccountDialog(app, a, { kinds, preselect: { client: v.client, appId: v.cid, appSecret: v.csec } });
     else if (Object.keys(patch).length) showToast(tr('Saved.'));
-  }, { id: 'chan-account-edit', key: a.id });
+  }, { id: 'chan-account-edit', key: a.id, changed: () => Object.entries(ctx.inputs).some(([k, x]) => x.tagName === 'SELECT' && x.value !== drawn[k]) });   // its lists apply on Save only: a changed one is a draft like a typed word
+  if (ctx.body.dataset.chanDialog) return ctx;   // raised: the same account's form, as it was (its doors were drawn a second time)
+  const drawn = Object.fromEntries(Object.entries(ctx.inputs).map(([k, x]) => [k, x.value]));
   ctx.body.dataset.chanDialog = 'edit';
   ctx.body.dataset.adapter = a.id;
   const acts = ctx.body.querySelector('.dialog-actions');
   const note = el('div', 'mounts-note', tr('Applied on save — the account re-reads with the new settings; switching the client opens Re-authorize first.'));
   ctx.body.querySelector('.cfg-err').before(note);
-  // two doors into another form: something typed here and not saved ⇒ this one asks first, as its ✕ does (r18617)
+  // two doors into another form: something typed or picked here and not saved ⇒ this one asks first (r18617)
   const reauthB = btn(tr('Re-authorize {provider}…', { provider }), () => ctx.leave(() => showReauthAccountDialog(app, a, { kinds })));
   const dupB = btn(tr('Duplicate…'), () => ctx.leave(() => showDuplicateAccountDialog(app, a, { kinds })));
   const delB = btn(tr('Remove…'), async () => { if (await removeAccount(app, a)) ctx.close(); }, 'mounts-btn-danger');
@@ -973,6 +975,7 @@ export async function showDuplicateAccountDialog(app, a, { kinds = null } = {}) 
       fetchJson(`/api/channels/adapters/${enc(dupId)}`, { method: 'DELETE' }).catch(() => {});
     },
   });
+  if (ctx.body.dataset.chanDialog) return ctx;   // raised: the same account's copy, as it was
   ctx.body.dataset.chanDialog = 'duplicate';
   dupBlock = wireOAuthConnect(ctx, {
     tokenKey: 'flow', backend: a.kind, label: tr('Connect {label}', { label: signin }), provider: signin, ...pasteOpts(spec),

@@ -66,7 +66,8 @@ export function announceModal(overlay) {
 //     the close. A caller never puts its own Escape listener on the root (§103 reds it): the shell's ran first and closed the
 //     OAT sign-in under its own «Cancel the sign-in?». An unguarded FORM with something TYPED never loses it to an Escape: the
 //     shell asks (Keep editing / Discard — PURE typedVerdict over the text-like fields: a select or a box that applies at once
-//     is no draft — round 3: the vault Filter's Sort made Escape claim «unsaved changes»).
+//     is no draft — round 3: the vault Filter's Sort made Escape claim «unsaved changes»; a list that applies on Save only is one:
+//     the caller's `changed` says so, r18617).
 //   • «Opened by the person» is the CALLER's fact: `opener: 'person' | 'system'` (default person; a broadcast / poll / wake
 //     path says 'system' — it opens behind). Whatever it says, a form never takes the keys from a field the person was typing in.
 // Round 3 (acceptance r2 — three regressions of round 2 and a hole):
@@ -120,10 +121,10 @@ const TEXT_SKIP = /^(button|submit|reset|image|hidden|search|checkbox|radio|rang
 const fieldOf = (el) => { try { if (!el || el.nodeType !== 1) return false; if (el.isContentEditable) return true; if (el.tagName === 'TEXTAREA') return !el.disabled; return el.tagName === 'INPUT' && !el.disabled && !TEXT_SKIP.test(el.type || ''); } catch { return false; } };
 const fieldValue = (f) => (f.isContentEditable ? f.textContent : f.value);
 /** WHAT WAS TYPED in a form (round 2): each text-like field's value when the person first entered it; dirty = one differs now */
-function typedWatch(scope) {
+function typedWatch(scope, changed = null) {   // `changed`: what else of the form is a draft (a list that applies on its Save only), the caller's word
   const was = new Map();
   scope.addEventListener('focusin', (e) => { const f = e.target; if (fieldOf(f) && !was.has(f)) was.set(f, fieldValue(f)); }, true);
-  return { dirty: () => typedVerdict([...was].filter(([f]) => f.isConnected).map(([f, w]) => ({ was: w, now: fieldValue(f) }))) };
+  return { dirty: () => typedVerdict([...was].filter(([f]) => f.isConnected).map(([f, w]) => ({ was: w, now: fieldValue(f) }))) || (typeof changed === 'function' && !!changed()) };
 }
 /** THE FAMILY (round 4): id → the shells open under it (the one at the id, every one beside it, a queued one) — found by key */
 const families = new Map();
@@ -152,7 +153,7 @@ export function createModalShell(opts = {}) {
   if (id) { const old = document.getElementById(id); if (old && !(old._shell && old._shell.live() && old._shell.base)) old.remove(); }   // a decision's singleton dedup (and a dead root left under the id)
   return buildShell({ ...opts, id, base, from }, false).api;
 }
-function buildShell({ kind, id, base = null, key = null, title = '', dialogClass = '', bodyClass = '', minWidth = null, closeOnBackdrop = true, escapeToClose = false, onClose = null, unsaved = null, onEscape = null, opener = 'person', from = null, undismissable = false } = {}, deferred = false) {
+function buildShell({ kind, id, base = null, key = null, title = '', dialogClass = '', bodyClass = '', minWidth = null, closeOnBackdrop = true, escapeToClose = false, onClose = null, unsaved = null, onEscape = null, opener = 'person', from = null, undismissable = false, changed = null } = {}, deferred = false) {
   const hosted = kind === 'form' && !!formHost;   // a form the host draws (else the sheet: a page without app.js)
   let fh = null;
   const overlay = document.createElement('div');
@@ -204,7 +205,7 @@ function buildShell({ kind, id, base = null, key = null, title = '', dialogClass
   const guard = unsaved && typeof unsaved === 'object' ? unsavedGuard({ overlay, dialog, body, unsaved, close, onKept: dropQueued }) : null;
   const dismiss = guard ? guard.dismiss : close;   // the person's own ✕ / Escape / backdrop — asks first when dirty
   // an unguarded FORM: what the person typed is watched, and an Escape (or another form under its id) asks before it goes
-  const typed = kind === 'form' && !guard && unsaved !== false ? typedWatch(body) : null;
+  const typed = kind === 'form' && !guard && unsaved !== false ? typedWatch(body, changed) : null;
   let soft = null;
   const softAsk = () => { soft = soft || unsavedGuard({ overlay, dialog, body, unsaved: { isDirty: () => !!typed && typed.dirty() }, close, soft: true, onKept: dropQueued }); soft.dismiss(); };
   /** THE ONE ESCAPE DOOR (PURE escapeVerdict) → the verdict ('none' = not this shell's key) */

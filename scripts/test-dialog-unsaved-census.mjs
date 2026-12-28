@@ -202,7 +202,7 @@ if (isMain) {
   ok(pinned(U).length === 0, "✕, the backdrop and both Escapes call the guard's dismiss (never `close` straight)", pinned(U));
   const mut = U.replace('closeBtn.onclick = () => dismiss();', 'closeBtn.onclick = close;');
   ok(mut !== U && verdictOf(pinned(mut).includes('✕')), 'MUTANT ✕ straight to close ⇒ the pin is RED');
-  ok(gateOf(/unsaved = null, onEscape = null, opener = 'person', from = null, undismissable = false \} = \{\}, deferred = false\) \{/.test(U)) && verdictOf(/function unsavedGuard\(/.test(U)), 'createModalShell takes `unsaved` and owns the ONE guard (unsavedGuard)');
+  ok(gateOf(/unsaved = null, onEscape = null, opener = 'person', from = null, undismissable = false, changed = null \} = \{\}, deferred = false\) \{/.test(U)) && verdictOf(/function unsavedGuard\(/.test(U)), 'createModalShell takes `unsaved` and owns the ONE guard (unsavedGuard)');
 
   console.log(`\n${fail ? 'FAILED' : 'ALL PASS'} (${pass} passed, ${fail} failed)`);
   process.exit(fail ? 1 : 0);
