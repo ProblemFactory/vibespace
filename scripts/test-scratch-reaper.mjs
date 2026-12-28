@@ -645,10 +645,13 @@ console.log('\n§6b the CLI\'s report reaches a reader that lags (B-8b81: proces
 {
   const P = fakeProc('flush');
   const LONG = sib('flush-' + 'x'.repeat(200) + '.log'); fs.writeFileSync(LONG, 'a log\n'); made.push(LONG);
-  for (let k = 0; k < 2000; k++) P.mk(50000 + k, { name: 'sh', argv: ['sh', LONG], born: OLD });
+  // 主开发 r18927: THE TABLE'S NUMBERS ARE ONES NO PROCESS CAN HOLD. The child that judges it leaves out its own number and its ancestors'; at 50000 .. 51999 that number stood in the
+  // table on a runner that had counted so far (50529, 51339), and one line of the 2000 was missing
+  for (let k = 0; k < 2000; k++) P.mk(noProcessPid(k), { name: 'sh', argv: ['sh', LONG], born: OLD });
   const CIURL = pathToFileURL(path.join(REPO, 'scripts', 'ci.mjs')).href;
+  const OWN = `(await import('node:fs')).renameSync(${JSON.stringify(path.join(P.root, String(noProcessPid(1999))))}, ${JSON.stringify(P.root + '/')} + process.pid); `;   // the child's own number takes the place of one of the table's
   const lagged = async (how) => {
-    const code = `const m = await import(${JSON.stringify(CIURL)}); const r = m.reapByHand({ dryRun: true, procRoot: ${JSON.stringify(P.root)} }); process.stderr.write('AT-EXIT\\n'); ${how === 'pre' ? 'process.exit(r)' : 'm.exitFlushed(r)'};`;
+    const code = `${how === 'own' ? OWN : ''}const m = await import(${JSON.stringify(CIURL)}); const r = m.reapByHand({ dryRun: true, procRoot: ${JSON.stringify(P.root)} }); process.stderr.write('AT-EXIT\\n'); ${how === 'pre' ? 'process.exit(r)' : 'm.exitFlushed(r)'};`;
     const ch = spawn(process.execPath, ['--input-type=module', '-e', code], { cwd: QUIET_CWD, env: QUIET_ENV, stdio: ['ignore', 'pipe', 'pipe'] });
     ch.stdout.pause();                                                            // the reader that lags: nothing read yet
     let err = ''; ch.stderr.on('data', (b) => { err += b; });
@@ -669,6 +672,9 @@ console.log('\n§6b the CLI\'s report reaches a reader that lags (B-8b81: proces
   const C = await lagged('pre');
   ok(C.atExit === true && C.exitedUnread === true && C.ignored < 2000 && !/^\[ci\] --dry-run: /.test(C.last),
     `CONTROL: the pre-fix \`process.exit(reapByHand(…))\` exits with its queue unread — the reader then gets ${C.ignored} of 2000 "not a root" lines (${C.bytes} bytes), no closing line (§6's red, on purpose)`, { ...C, last: C.last.slice(0, 120) });
+  const N = await lagged('own');
+  ok(N.atExit === true && N.code === 0 && N.ignored === 1999 && N.last === '[ci] --dry-run: nothing to reap (0 spared, 1999 naming no scratch root), none signalled',
+    `CONTROL: a table of 2000 with the judging child's OWN number in it says ${N.ignored} lines — the 2000 above stand on numbers past the kernel's limit (r18927)`, { ...N, last: N.last.slice(0, 160) });
   const CISRC = fs.readFileSync(path.join(REPO, 'scripts', 'ci.mjs'), 'utf8');
   const mainBody = CISRC.slice(CISRC.indexOf('\nfunction main(argv) {'), CISRC.indexOf('\n// Only run when EXECUTED'));
   ok(gateOf(/if \(arg\('reap'\)\) return exitFlushed\(reapByHand\(\{ dryRun: !!arg\('dry-run'\) \}\)\);/.test(mainBody)) && mainBody.length > 1000 && !/process\.exit\(/.test(mainBody) && (mainBody.match(/exitFlushed\(/g) || []).length >= 15,

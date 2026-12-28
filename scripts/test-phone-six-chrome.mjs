@@ -624,7 +624,10 @@ try {
     const TABS = `(() => { const win = document.querySelector('.window.window-active'); const vis = (e) => !!e && getComputedStyle(e).display !== 'none' && getComputedStyle(e).visibility !== 'hidden' && e.getBoundingClientRect().width > 0;
       const tabs = [...(win?.querySelectorAll(':scope > .window-titlebar .tab-item') || [])]; return { tabs: tabs.map((t) => ({ id: t.dataset.winId, vis: vis(t), h: Math.round(t.getBoundingClientRect().height), active: t.classList.contains('active') })), shownWin: app.wm.activeWindowId }; })()`;
     for (const [w, h, vc] of [[844, 390, 'regular'], [390, 844, 'compact']]) {
-      await phone(w, h); await load(); await windowArea(); await settled(vc); await chipsOn('⑤');
+      // 主开发 r18927: THE TURN IS SETTLED BEFORE THE LOAD, on every machine. ④ leaves the list closed; a turn to landscape that settles (120 ms) keeps it so as this tab's own choice, and
+      // every landscape page after it starts with the column hidden. A load that began first left no choice: which of the two a run read was the runner's pace (hosted red in ⑥d, twice)
+      await phone(w, h); await came(`the page turned to ${w} × ${h} before it is loaded anew`, `document.documentElement.dataset.vc === ${JSON.stringify(vc)}`);
+      await load(); await windowArea(); await settled(vc); await chipsOn('⑤');
       await evalJs(`app.wm.revealWindow(${JSON.stringify(C)}); true`); await sleep(1200);
       const t0 = await evalJs(TABS);
       await shot(`tabs-${w}.png`);
@@ -694,6 +697,14 @@ try {
       }
       await windowArea();
     };
+    /** THE LIST BESIDE THE SWITCHER'S COLUMN is this scene's own premise: where this tab's last choice hides it, ☰ shows it, as a person would */
+    const listBeside = async (where) => {
+      const SHOWN = `(() => { const l = document.getElementById('sidebar').getBoundingClientRect(); return !document.documentElement.classList.contains('vs-list-hidden') && l.width > 100 && l.left > -1; })()`;
+      const kept = await evalJs(`sessionStorage.getItem('vibespace.listHidden')`), was = await evalJs(SHOWN); let pressed = null;
+      if (!was) { pressed = !!(await realClick('#mobile-nav-menu')); await came(`the list beside the window, shown by ☰ at ${where}${pressed ? '' : ' (☰ could not be pressed)'}`, SHOWN); }
+      await still(`the list column at ${where}`, `(() => { const l = document.getElementById('sidebar').getBoundingClientRect(); return [l.left, l.width].map(Math.round); })()`, 1200);
+      console.log(`  (⑥d ${where}: the list ${was ? 'shown' : 'hidden, ☰ pressed'} — this tab's own choice said ${kept === '1' ? 'hidden' : kept === '0' ? 'shown' : 'nothing'})`);
+    };
     const chipped = () => evalJs(`[...document.querySelectorAll('.mobile-win-row')].filter((r) => r.querySelector('.mobile-win-billing')).length`);
     const centres = [], withChip = [];
     for (const lang of ['zh', 'en']) for (const w of [320, 360, 390, 430]) {
@@ -720,6 +731,7 @@ try {
     const yields = []; let menu = null, menuYield = '', menuBox = null;
     for (const lang of ['zh', 'en']) for (const [w, h] of [[320, 844], [360, 844], [390, 844], [430, 932], [700, 390]]) {
       await pageAt('⑥d', lang, w, h, w === 320);
+      if (w === 700) await listBeside(`700 × 390 (${lang})`);
       await openSwitcher(`{ const ws = [...app.wm.windows.values()], chips = ${JSON.stringify(CHIPS)}; ws.forEach((x, i) => { x.title = ${JSON.stringify(LONG[lang])}; if (chips[i]) x._authBadge = chips[i]; }); }`);
       // each row is brought on screen first (the 700 × 390 column shows three of the five rows; a point below the screen hits nothing)
       const rows = await evalJs(`[...document.querySelectorAll('.mobile-win-row')].map((r) => { r.scrollIntoView({ block: 'nearest' }); const b = r.getBoundingClientRect(), h = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2), part = h && h.closest('.mobile-win-row > *');
