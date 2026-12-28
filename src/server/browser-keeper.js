@@ -3782,7 +3782,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
   }
   /** Removal is refused while anything holds or runs it — a cookie jar is
    *  somebody's login; the directory itself is NEVER deleted by this (D8). */
-  function removeProfile(id, { unpin = false, machine = null, replyMs = null, lineageMoved = false, act = null } = {}) {
+  function removeProfile(id, { unpin = false, machine = null, replyMs = null, lineageMoved = false, act = null, aside = null } = {}) {   // `aside` (row B-10dd): what a Forget does with the folder, in the step of the landing
     ensureLoaded();
     const p = profile(id);
     if (!p) throw namedError('not-found', `no profile ${id}`);
@@ -3837,6 +3837,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
       let passkeys = 0; try { passkeys = passkeyDrop ? Number(passkeyDrop(id)) || 0 : 0; } catch (e) { log.warn?.(`[browser] the passkeys of ${id} were not removed — ${e && e.message}`); }
       for (const fn of [...profileDropListeners]) { try { fn(id); } catch { /* best effort */ } }
       if (passkeys) log.log?.(`[browser] profile ${id}: its ${passkeys} passkey(s) removed with it`);
+      if (aside) { try { aside(); } catch (e) { log.warn?.(`[browser] profile ${id}: its folder was not moved aside at its removal's landing (${(e && e.code) || 'error'})`); } }
       const onMachine = machine ? (keeps ? Promise.resolve(keptOnMachine(machine, keeps)) : removeOnMachine(id, { profile: machine, act })) : null;   // a promise: the machine's own op, asked only now — or nothing asked (r12468)
       return { passkeys, onMachine };
     };
@@ -12136,7 +12137,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
       // back, the answer says it finishes by itself
       const landed = act.saved && await registryKept();   // row B-10dd: beside the loop
       const failed = !landed && (() => { const nd = typeof writerOf().whyNotDurable === 'function' ? writerOf().whyNotDurable(storeKey) : null; return !!(nd && nd.why === 'failed'); })() && p.proxy === act.now && p.proxyCredential === r.name;   // (never over what the person set meanwhile)
-      if (failed) { p.proxy = was.proxy; p.proxyCredential = was.proxyCredential; save(); log.warn?.(`[browser] ${p.id}: its proxy's password is in the vault, but the profiles store could not be written — it still holds the password`); return { ok: false, code: 'not_written', credential: r.name, error: `"${p.label}"'s proxy login is saved in the vault, but the profiles store could not be written — it still holds the password; press «Move the password to the vault» again` }; }
+      if (failed) { p.proxy = was.proxy; p.proxyCredential = was.proxyCredential; save(); notify(); log.warn?.(`[browser] ${p.id}: its proxy's password is in the vault, but the profiles store could not be written — it still holds the password`); return { ok: false, code: 'not_written', credential: r.name, error: `"${p.label}"'s proxy login is saved in the vault, but the profiles store could not be written — it still holds the password; press «Move the password to the vault» again` }; }
       notify();
       log.log?.(`[browser] ${p.id}: its proxy's password moved to the vault — the profiles store no longer holds it${landed ? '' : ' (once the storage answers: not on disk yet)'}`);
       return { ok: true, profile: pview(p), credential: r.name, ...(landed ? {} : { notOnDisk: true, code: 'finishes-on-landing' }) };
@@ -12588,7 +12589,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
       log.log?.(`[browser] ${p.id}: switch ${from} → ${to} proposed by ${by.kind}${browserKey ? ' ' + browserKey : ''} (${v.reason})`);
       return { ok: true, mode: 'proposal', from, to, reason: v.reason, affected: v.affected, seats: v.seats, text: `switch "${p.label}" from ${from} to ${to}`, detail: `${v.reason}. Sessions affected: ${v.affected.join(', ') || 'none'}.${v.fingerprint ? ' ' + v.fingerprint : ''}` };
     }
-    switching.add(p.id);
+    switching.add(p.id); let done = null;
     const reopened = [];
     try {
       const rec0 = reg.browsers[p.id];
@@ -12622,8 +12623,8 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
       if (v.ladder && Number.isInteger(v.ladder.recordMajor)) p.lastChromiumMajor = Math.max(Number(p.lastChromiumMajor) || 0, v.ladder.recordMajor);
       commit();
       log.log?.(`[browser] ${p.id} switched ${from} → ${to} by ${by.kind}${browserKey ? ' ' + browserKey : ''}: ${reopened.length} lease tab(s) re-opened${v.ladder && v.ladder.disagreement ? ', version stamps disagreed (' + v.ladder.disagreement.recorded + ' vs ' + v.ladder.disagreement.dir + ', took ' + v.ladder.disagreement.taken + ')' : ''}`);
-      return { ok: true, mode: 'switch', from, to, ladder: v.ladder, seats: v.seats, reopened, browser, chip: chipFor(p), profile: B.publicProfileView(p) };
-    } finally { switching.delete(p.id); await commitKept(); }   // the answer waits for the landing
+      return done = { ok: true, mode: 'switch', from, to, ladder: v.ladder, seats: v.seats, reopened, browser, chip: chipFor(p), profile: B.publicProfileView(p) };
+    } finally { switching.delete(p.id); if (!(await commitKept()) && done) Object.assign(done, { notOnDisk: true, code: 'finishes-on-landing' }); }   // the answer waits for the landing, and says where it is not there
   }
   /** §7.4 step 4, shared by the backend switch and Change build… (lane browser-admin 2a): every lease's tab re-opened in
    *  the NEW browser at its last URL, under the lease's own session over the CDP url (never the directory), the SAME

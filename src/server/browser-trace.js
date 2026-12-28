@@ -1458,11 +1458,10 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
       : await keeper.removeOnMachine(id, { profile: p, act });   // a keeper without the law (a suite's stand-in)
     const why = m ? (m.removed ? `deleted by the user (its folder ${m.dir} on ${m.host} deleted there)` : m.left ? `deleted by the user — ${m.left}` : `deleted by the user (its folder on ${m.host} was already gone)`)
       : exists ? 'forgotten by the user (directory moved aside, never deleted by itself)' : 'forgotten by the user (its directory was already gone)';
-    const r = r0 || keeper.removeProfile(id, { unpin, replyMs: 20000, lineageMoved: exists });
-    if (!r0 && !(r && r.landing) && typeof keeper.landNow === 'function') { try { keeper.landNow(); } catch { /* said by the reply below */ } }   // (a stand-in's: the keeper's own removal answers its landing, awaited below)
-    const L = L0 || (r && r.landing ? await r.landing : null);
-    let row = null, left = null, rowLanding = null;
+    // row B-10dd: the folder goes aside IN THE STEP of the record's landing (`aside`; a hub that stops lands it in its last write): nothing comes between the two
+    let row = null, left = null, rowLanding = null, went = false;
     const moveAside = () => {
+      if (went) return; went = true;
       if (exists) {
         try { fs.renameSync(p.dir, dest); to = dest; }
         catch (e) { if (mv && mv.moved) { try { keeper.moveDirLineage(mv.key, p.dir); } catch { /* said by the keeper */ } } left = `its folder could not be moved aside (${(e && e.message) || e}) — it stays at ${p.dir}; Housekeeping lists it`; }
@@ -1471,7 +1470,10 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
       log.log?.(`[browser-trace] profile ${id} forgotten: ${p.dir} → ${to || '(no directory)'} (ledger ${row.id})`);
       bc({ type: 'browser-housekeeping-updated', forgotten: row });
     };
-    if (!L || L.landed) moveAside();
+    const r = r0 || keeper.removeProfile(id, { unpin, replyMs: 20000, lineageMoved: exists, aside: moveAside });
+    if (!r0 && !(r && r.landing) && typeof keeper.landNow === 'function') { try { keeper.landNow(); } catch { /* said by the reply below */ } }   // (a stand-in's: the keeper's own removal answers its landing, awaited below)
+    const L = L0 || (r && r.landing ? await r.landing : null);
+    if (!L || L.landed) moveAside();   // (a paired machine's, and a stand-in keeper's: that one knows no `aside`)
     else if (typeof keeper.whenLanded === 'function') keeper.whenLanded({ timeoutMs: null }).then((L2) => { if (L2 && L2.landed) { try { moveAside(); } catch (e) { log.warn?.(`[browser-trace] profile ${id}: its folder was not moved aside at the record's landing (${(e && e.message) || e})`); } } });
     // B-574d «browser-trace»: the move ran now ⇒ its row's landing is awaited (bounded) — not landed ⇒ said by its code, never «done» alone
     const rowLanded = rowLanding ? await rowLanding : true;

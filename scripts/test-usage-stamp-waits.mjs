@@ -13,6 +13,7 @@
 //   ④ a stamp cut by its tick's bound: no read, the gate says «next tick» (never a refusal of the wall), and the next gate reads.
 //   ⑤ the stamp by itself (auto-resume's askUnpressedRead; until row B-10dd section U of test-auto-resume-record): allowed only with the stamp in
 //      the file, one stamp an account at a time, none left behind by a storage that refuses. RED copy: the stamp only queued.
+//   ⑦ the account's ladder asks while a gate's stamp is out: it is refused by the minute, and the gate's read counts as the ladder's. RED copy: its own mark put back over it.
 //   ⑥ a tick's stamps go out side by side, and the time they are out together is spent once. RED copy: each counted alone.
 // Run: node scripts/test-usage-stamp-waits.mjs
 import { scratch, anchored } from './scratch.mjs';   // FIRST: the re-home comes before any of this suite's code
@@ -63,7 +64,7 @@ function world(engine = ENG) {
   }));
   /** a conversation's gate, asked as auto-resume asks it; `done` once it has answered */
   const gate = (id, o) => { const g = { done: false, says: null }; g.p = hush(() => eng.beforeAutoResumeFire(id, sessions.get(id), o)).then((v) => { g.done = true; g.says = v; }); return g; };
-  return { M, sessions, W, ar, reads, stamped, gate, flushes: () => flushes, stop: () => { SAND.unhold(STORE); try { W.stop(); } catch { } } };
+  return { M, sessions, W, ar, eng, reads, stamped, gate, flushes: () => flushes, stop: () => { SAND.unhold(STORE); try { W.stop(); } catch { } } };
 }
 const held = () => SAND.applied(STORE).includes('hold');
 const seen = (w, ...gates) => ({ reads: w.reads.slice(), gates: gates.map((g) => [g.done, g.says]), flushes: w.flushes(), stamped: w.stamped() });
@@ -104,6 +105,20 @@ say('① the storage keeps the stamp\'s write: nothing is read before it stands 
   ok(p.after.reads.length === 1 && p.after.gates[0][0] === true && p.after.gates[0][1] === true, 'the stamp landed: the waiting gate takes the press\'s reading — no second read of the account', p);
   const px = await pressRun(MC.load('src/server/usage-pool-engine.js', anchored(SRC, 'if (p && p.stamp && !personAsked) return', "if (p && p.stamp && (globalThis.__usStampPlant('P'), true)) return", 'the press with the others'), 'press-waits'), false);
   redIf('P', px.whileHeld.reads.length === 0 && px.whileHeld.gates[1][0] === false, 'RED CONTROL (the press waiting with the others): a person\'s press stands as long as the storage keeps a stamp that is not its own', px);
+}
+
+say('⑦ the ladder behind a gate\'s stamp: the read that was made stands');
+{
+  const MC = mutantCopies('usage-stamp-ladder', REPO), SRC = fs.readFileSync(path.join(REPO, 'src/server/usage-pool-engine.js'), 'utf8');
+  const both = async (engine) => {
+    const w = world(engine), s1 = w.sessions.get('s1'); s1._autoResume = true; SAND.holdUntil(STORE);
+    const a = w.gate('s1'); await waitFor(held, 'the stamp\'s write to reach the storage');
+    hush(() => w.eng._scheduleWallProbe(s1, w.M, null, 1)); const L = w.eng._ladderOf(w.M); clearTimeout(L.timer); L.timer = null; const rung = hush(() => w.eng._ladderRung(w.M)); await sleep(20); const asks = L.reading === true;
+    SAND.unhold(STORE); await a.p; await rung; clearTimeout(L.timer); const r = { asks, reads: w.reads.length, marked: L.readAt > 0, counted: L.reads || 0 }; w.stop(); return r;
+  };
+  const r = await both(ENG), x = await both(MC.load('src/server/usage-pool-engine.js', anchored(SRC, 'if (L.readAt === mark) L.readAt = readAt0;', "globalThis.__usStampPlant('L'); L.readAt = readAt0;", 'the rung puts its mark back'), 'mark-put-back'));
+  ok(r.asks && r.reads === 1 && r.marked && r.counted === 0, 'a gate has read the account while the ladder\'s own ask waited: one read, the ladder counts none of its own, and knows that its account has been read', r);
+  redIf('L', x.marked === false, 'RED CONTROL (the rung puts back what stood before it asked): the ladder forgets that read, and a gate of its own conversation may make another', x);
 }
 
 say('② the storage refuses the stamp: no read, and nothing is left behind');

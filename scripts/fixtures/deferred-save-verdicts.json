@@ -1291,7 +1291,7 @@
   "key": "browser-keeper · src/server/browser-keeper.js · create > switchBackend · commit()",
   "verdict": "waits",
   "why": "the new backend's start lands its record before Chrome; the switch's answer waits for the last landing",
-  "at": "src/server/browser-keeper.js:finally { switching.delete(p.id); await commitKept(); }",
+  "at": "src/server/browser-keeper.js:finally { switching.delete(p.id); if (!(await commitKept()) && done)",
   "branch": "src/server/browser-keeper.js:      if (!(await commitKept())) throw failed('launch_not_on_disk', LAUNCH_NOT_ON_DISK);",
   "stops": "the new backend's launch (start lands its record first)"
  },
@@ -1299,7 +1299,7 @@
   "key": "browser-keeper · src/server/browser-keeper.js · create > switchBackend · commitKept()",
   "verdict": "waits",
   "why": "the new backend's start lands its record before Chrome; the switch's answer waits for the last landing",
-  "at": "src/server/browser-keeper.js:finally { switching.delete(p.id); await commitKept(); }",
+  "at": "src/server/browser-keeper.js:finally { switching.delete(p.id); if (!(await commitKept()) && done)",
   "branch": "src/server/browser-keeper.js:      if (!(await commitKept())) throw failed('launch_not_on_disk', LAUNCH_NOT_ON_DISK);",
   "stops": "the new backend's launch (start lands its record first)"
  },

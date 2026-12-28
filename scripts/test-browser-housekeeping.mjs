@@ -858,6 +858,22 @@ console.log('— ⑤b the moved line\'s must 3: a Forget\'s four steps carry the
   const KX = mutantCopies('hk-forget-walk', REPO3).load('src/server/browser-keeper.js', anchored(KSRC3, SKIP, '    {\n', 'hk-no-forget-skip'), 'no-forget-skip');
   const wx = await walk(KX, 'forget-walk-mut');
   ok(gateOf(wx.steps.includes('removeProfile:old')) && wx.onDisk === 'old', 'CONTROL (the removal\'s skip cut, in a copy): its retire remember re-keys the lineage BACK to the old path, and the disk names a path the rename emptied — RED', wx);
+  // row B-10dd: THE HUB STOPS RIGHT BEHIND THE REMOVAL. Its last write (the writer's flush, in that very step) lands the removal, and nothing runs any more behind an await: the folder is aside by then, under the name its lineage has
+  const stops = async (Rmod, name) => {
+    const D4 = path.join(ROOT, name), H4 = path.join(ROOT, name + '-home'), FD = path.join(H4, '.agent-browser', 'vs-forget-stop'); fs.mkdirSync(D4, { recursive: true }); fs.mkdirSync(FD, { recursive: true, mode: 0o700 });
+    const env4 = { FAKE_AB_STATE: AB_STATE, PATH: PATH_ENV, HOME: H4 }, writer = require(path.join(REPO3, 'src/store-writer.js')).storeWriter();
+    const kb = K.create({ dataDir: D4, homeDir: H4, env: () => env4, broadcast: () => { }, serverSetting: (k) => settings[k], serverNotice: null, getTelemetry: () => null, liveKeys: () => new Set(), runtime: F.createBrowserRuntime({ env: env4 }), facts: F.createBrowserFacts({ env: env4 }), log: quiet, now, install: false });
+    const file = path.join(D4, 'browser-profiles.json'), disk = () => { try { return JSON.parse(fs.readFileSync(file, 'utf8')).profiles; } catch (e) { return e.code; } }, p = kb.adoptDirectory({ label: 'to-forget', dir: FD }).profile, own = kb.removeProfile; let at = null;
+    writer.flushSync(); const first = Array.isArray(disk()) && disk().length;   // the folder's record is on the disk before it is forgotten
+    kb.removeProfile = (...a) => { const r = own(...a), w = writer.flushSync(), now4 = disk(); at = { first, left: w.left.length, record: !Array.isArray(now4) || now4.some((x) => x.id === p.id), old: fs.existsSync(FD), aside: fs.readdirSync(path.dirname(FD)).filter((n) => /\.forgotten-/.test(n)).length }; return r; };
+    const bt = Rmod.create({ dataDir: D4, homeDir: H4, keeper: kb, bridge: fakeBridge(), serverSetting: (k) => settings[k], broadcast: () => { }, log: quiet, now, execFileImpl: fakeDu, sweepEveryMs: 0 });
+    const fr = await bt.forgetProfile(p.id); try { kb.shutdown(); } catch { } return { at, to: !!(fr && fr.to) && fs.existsSync(fr.to), left: fr && fr.left || null };
+  };
+  const stopped = await stops(R, 'forget-stop');
+  const TSRC3 = fs.readFileSync(path.join(REPO3, 'src/server/browser-trace.js'), 'utf8');
+  const stoppedX = await stops(mutantCopies('hk-forget-stop', REPO3).load('src/server/browser-trace.js', anchored(TSRC3, 'lineageMoved: exists, aside: moveAside });', 'lineageMoved: exists });', 'the folder behind an await'), 'behind-an-await'), 'forget-stop-mut');
+  ok(!!stopped.at && stopped.at.first === 1 && !stopped.at.record && !stopped.at.old && stopped.at.aside === 1 && stopped.to, 'the hub stops right behind a Forget\'s removal: the record is gone from the disk, and the folder stands aside in the same step', stopped);
+  ok(!!stoppedX.at && !stoppedX.at.record && stoppedX.at.old && stoppedX.at.aside === 0 && stoppedX.to, 'RED (the folder moved behind an await): the record is gone and the folder stands at its old path, named by nobody', stoppedX);
 }
 BORN.sceneEnd('⑤ the real keeper and ⑤b the walk of a Forget', { last: true });
 

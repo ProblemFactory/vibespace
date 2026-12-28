@@ -5801,7 +5801,7 @@ function unpressedReadDoor(target, { road = 'ladder', id = null, session = null,
   if (!quotaReaderWired(target, session)) return { ok: false, why: 'no-reader' };   // r6130 (a): no reader, no stamp
   let r;
   try { const ar = getAutoResume(); r = ar && typeof ar.askUnpressedRead === 'function' ? ar.askUnpressedRead(target, tick ? { tick } : undefined) : { ok: false, why: 'no-door' }; } catch { r = { ok: false, why: 'door-threw' }; }   // r5863 (3): no door wired ⇒ NO read, never «no floor»
-  const said = (x) => { const L = x && x.ok && road === 'gate' ? ladderOf(target) : null; if (L) L.readAt = Date.now(); return x || { ok: false, why: 'no-door' }; };   // (the ladder as it stands then)
+  const said = (x) => { const L = x && x.ok && road === 'gate' ? ladderOf(target) : null; if (L) L.readAt = Math.max(Date.now(), (L.readAt || 0) + 1); return x || { ok: false, why: 'no-door' }; };   // (the ladder as it stands then; another mark than a rung's that waits meanwhile)
   return r && typeof r.then === 'function' ? r.then(said, () => ({ ok: false, why: 'door-threw' })) : said(r);
 }
 function ladderTargetOf(session, scope) { const a = accounts.get(scope); return a && a.type === 'pooled' ? sessionBillingMember(session, scope).id : scope; }
@@ -5885,13 +5885,13 @@ async function ladderRung(target) {
   // r6226 (c): the count and the state are saved when a read STARTS — noted before the door, so the stamp's own landing writes them (no
   // added write); a restart while the read is out neither repeats the rung uncounted nor reads sooner. The door refusing ⇒ put back
   const reads0 = L.reads || 0, readAt0 = L.readAt || 0;
-  L.reads = reads0 + 1; L.readAt = Date.now(); L.reading = true;   // r5863 MUST: while its read is out the ladder STANDS (a join reads this mark)
+  const mark = Date.now(); L.reads = reads0 + 1; L.readAt = mark; L.reading = true;   // r5863 MUST: while its read is out the ladder STANDS (a join reads this mark)
   // r6279 (1): saved as the ladder WILL stand if this read changes nothing — the NEXT rung at its time (past the read's own bound), or the
   // give-up after the last rung — so a restart while the read is out never reads sooner than that rung would have (a join keeps it)
   { const nx = L.rung + 1; L.after = nx < WALL_PROBE_BACKOFF.length ? { rung: nx, nextAt: L.readAt + ladderReadBoundMs + WALL_PROBE_BACKOFF[nx] } : { gaveUp: true }; }
   ladderSaved(target);
   const door = await unpressedReadDoor(target, { session });   // row B-10dd: `reading` stands meanwhile, so a join finds the rung as it finds one whose read is out
-  if (!door.ok) { L.reads = reads0; L.readAt = readAt0; L.after = null; ladderSaved(target); }   // no read: the count and the mark as they were (the page's V6: reads, never rungs)
+  if (!door.ok) { L.reads = reads0; if (L.readAt === mark) L.readAt = readAt0; L.after = null; ladderSaved(target); }   // no read: the count and the mark as they were (the page's V6: reads, never rungs); a gate whose stamp was out before this one has read by now: its mark stands (B-10dd)
   let pr = null;
   try { if (door.ok) { let bt = null; pr = await Promise.race([probeQuotaForKey(target, { session }).catch(() => null), new Promise((res) => { bt = setTimeout(() => res({ ok: false, reason: 'the read did not answer in time' }), ladderReadBoundMs); if (bt.unref) bt.unref(); })]).finally(() => clearTimeout(bt)); } } finally { L.reading = false; L.after = null; } // caps-routed: never a claude spawn for a codex identity
   // B-5279: the door refused by the row — this ladder asks NO MORE (a known reset still arms the continue below, as ever);

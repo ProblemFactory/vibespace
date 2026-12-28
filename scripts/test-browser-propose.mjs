@@ -264,8 +264,8 @@ console.log('— ⑧c the conversation that asked is left in its window (a clear
   const fails = async (host, S = SW, PRM = null, stays = false) => {
     const by = PRM ? PRM.create({ keeper, activeSessions: active, userTodos: todos, sessionKeyFor: (s) => sessionKeyFor(s), log: quiet, notice: (...a) => { others.push(a); } }) : null;
     try {
-      const id = asks(host).entry.id; let over = null; clears = () => new Promise((z) => { over = z; }); runner.approve(id, { shown: P(id).digest }); await until(() => !!over);
-      if (!stays) keeper.conversationLeft(K1); const runs = P(id).state; over({ ok: false, error: 'the browser did not answer' }); await until(() => P(id).state === 'failed'); const block = SW.proposalCardBlock(keeper.proposalEntry(id));
+      const id = asks(host).entry.id; await until(() => !!item(id)); let over = null; clears = () => new Promise((z) => { over = z; }); runner.approve(id, { shown: P(id).digest }); await until(() => !!over);
+      if (!stays) keeper.conversationLeft(K1); const runs = P(id).state; over({ ok: false, error: 'the browser did not answer' }); const told = () => broadcasts.some((m) => m.type === 'browser-proposal-updated' && m.id === id && m.state === 'failed'); await until(() => P(id).state === 'failed' && told()); const block = SW.proposalCardBlock(keeper.proposalEntry(id));
       const press = ['approve', 'reject'].map((event) => S.proposalStep(P(id), { event, by: 'user', shown: P(id).digest }).ok); return Object.assign([runs, item(id).status, S.mayDecide(block), ...press, broadcasts.some((m) => m.type === 'browser-proposal-updated' && m.id === id && m.state === 'failed' && !!m.left === !stays)], { id });
     } finally { by?.shutdown(); }
   };

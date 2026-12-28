@@ -415,7 +415,11 @@ const seenWriting = (kk, major = 146) => kk.reshapeStore((reg) => { reg.majors[F
   ok(pp.provider === FIXTURE_ID && pp.lastChromiumMajor === 146 && pp.lastSwitchAt === clock && k._reg().majors[FIXTURE_ID].major === 146, 'the profile records the new backend, the major, and when it switched; the target\'s launch re-recorded its major');
   ok(k.chipFor(pp) === 'fixture-browser 146', 'the chip now reads `fixture-browser 146`');
   // a switch BACK: both 146 ⇒ ok
-  const back = await k.switchBackend({ profileId: p.id, target: 'chromium', by: { kind: 'user' } });
+  // row B-10dd: the last write of a switch is not there at the bound: the answer says so by its code (the writer's own answer made «not there» for the one ask behind the re-opened tabs)
+  const SWK = require(path.join(REPO, 'src/store-writer.js')).storeWriter(), durable = SWK.durable, tabs = opens().length; let late = 0;
+  SWK.durable = function (key, o = {}) { if (/browser-profiles/.test(String(key)) && opens().length > tabs && k._reg().browsers[p.id] && k.profile(p.id).provider === 'chromium') { late++; if (typeof o.answer === 'function') { o.answer(false); return Promise.resolve(false); } } return durable.apply(this, arguments); };
+  let back; try { back = await k.switchBackend({ profileId: p.id, target: 'chromium', by: { kind: 'user' } }); } finally { SWK.durable = durable; }
+  ok(sw.notOnDisk === undefined && late > 0 && back.ok === true && back.notOnDisk === true && back.code === 'finishes-on-landing', 'a switch whose last write is not on the disk yet says so; one that landed says nothing of it', { late, says: back.code });
   ok(gateOf(back.ok) && back.to === 'chromium' && launches().length === 3 && launches()[2].exe === null && launches()[2].vendor.browserbase === null, 'switching back starts chromium on the same directory, and the row\'s key does not ride its env');
   // the version ladder on a REAL directory: the dir's own Last Version outranks the registry
   fs.writeFileSync(path.join(p.dir, 'Last Version'), '151.0.7100.0\n');
