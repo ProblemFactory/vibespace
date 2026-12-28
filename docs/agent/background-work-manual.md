@@ -445,8 +445,8 @@ an error in your call). Owner = conversation lineage (survives resume).
 Mutations (access/notify/rm of others' jobs) need ownership; `announce` needs
 control; `subscribe` needs view only.
 
-**Your conversation's permission mode counts here too.** In a mode that changes
-nothing (Plan only, Read only), where your program did not ask the user about the
+**Your conversation's permission mode counts here too.** In Plan only and in Read
+only VibeSpace's own tools change nothing: where your program did not ask the user about the
 command or check it itself, `run`, a schedule, `start` and `restart`, and `stop` / `rm` of a job
 that runs or may still run, are refused by name (`mode_changes_nothing`): nothing was
 started and nothing was ended. In Claude's Plan, `start` and `restart` of a job another

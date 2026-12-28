@@ -4,7 +4,7 @@
 // FACT OF A MODE AT A DOOR, never of the mode alone: the door says whether the program was handed this very command as allowed.
 //   own      the program answers for this command itself (it asks, refuses or checks it, or lets it through by a rule of the person's own), or the person chose never to be asked: the door adds nothing
 //   folder   nobody asked, and the person did not choose that: the mode's promise is its folder
-//   nothing  nobody asked, and the mode changes nothing
+//   nothing  nobody asked, and the mode is one in which no door here changes anything (row B-11ef: the program itself may let a command through there that does)
 //   unknown  no mode was told, or no row names it
 // PURE: its requires are PURE tables. What each mode of each program promises is its row in src/backend-caps.js (`modeReach`: the words are explained there), what Codex's modes run under its one
 // table (src/codex-permission-table.js), which commands are handed over as allowed theirs (src/agent-tool-rules.js)
@@ -147,7 +147,7 @@ const TURN_KEEPS = 'a mode picked while a turn runs does not reach that turn', A
 /** `did`: what was not done, a whole sentence · `person`: what the person can do beside changing the mode · `goOn`: what still works */
 function nothingSays(r, { backend, terminal = false, did = 'Nothing was done.', person = '', goOn = 'go on with what changes nothing' } = {}) {
   const said = (capsOf(backend).modeReach || {}).nothing, [face, way] = (!r.byHand && own(said, r.mode) && said[r.mode]) || [null, ANOTHER];
-  const what = face ? `in «${face}», a mode that changes nothing` : `${terminal ? 'with' : 'in'} a read-only sandbox${terminal ? ' picked for it' : ''}, which changes nothing`;
+  const what = face ? `in «${face}», where VibeSpace's own tools change nothing` : `${terminal ? 'with' : 'in'} a read-only sandbox${terminal ? ' picked for it' : ''}, which changes nothing`;
   const why = terminal ? `This terminal was started ${what}, and VibeSpace does not hear a mode changed inside a terminal.`
     : r.turn ? `This turn began ${what}, and this command follows it: ${TURN_KEEPS}.`
       : `${r.itself ? 'You went into a plan by yourself: you are' : 'This conversation is'} ${what}, and this command follows it.`;

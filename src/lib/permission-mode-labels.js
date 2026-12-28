@@ -7,6 +7,9 @@
 // changes, and it keeps the raw value as a hint after a middle dot, so the
 // words a manual or an error message uses can still be matched.
 
+/** PLAN, SAID TRULY (row B-11ef, by the vendors' own pages, read 2026-12-28): Claude Code holds back the edits of its file tools until a person approves, but a command that runs meanwhile, let through by its
+ *  own check, can change files; OpenCode's plan edits no project file, and its commands go by their own rules; Antigravity's is an instruction put before the message, and the rules of its tools stay as they are.
+ *  None of them «changes nothing». Codex has no such mode here: «Read only» is a sandbox, which does */
 /** The human words for one mode, or null when the mode is not one we know
  *  (a newer CLI's mode is shown by its raw value, never hidden). */
 export function permissionModeWords(backend, value, t) {
@@ -24,7 +27,7 @@ export function permissionModeWords(backend, value, t) {
     switch (v) {
       case '': return t('Default');
       case 'build': return t('Build — make changes');
-      case 'plan': return t('Plan only — read and propose, change nothing');
+      case 'plan': return t('Plan only — proposes before it edits; a command can still change files');
       default: return null;
     }
   }
@@ -35,7 +38,7 @@ export function permissionModeWords(backend, value, t) {
       case '': case 'default': return t('Default (your saved Antigravity mode, else Auto where available)');   // `default` = the bar's word for none picked, none named yet
       case 'accept-edits': return t('Edit files freely, ask before commands');
       case 'auto': return t('Auto — a safety check decides');
-      case 'plan': return t('Plan only — read and propose, change nothing');
+      case 'plan': return t('Plan only — proposes before it edits; a command can still change files');
       case 'bypassPermissions': return t('Never ask (full access)');
       default: return null;
     }
@@ -47,7 +50,7 @@ export function permissionModeWords(backend, value, t) {
     case 'auto': return t('Auto — a safety check decides');
     case 'bypassPermissions': return t('Never ask (full access)');
     case 'dontAsk': return t('Never ask — refuse what is not pre-approved');
-    case 'plan': return t('Plan only — read and propose, change nothing');
+    case 'plan': return t('Plan only — proposes before it edits; a command can still change files');
     default: return null;
   }
 }

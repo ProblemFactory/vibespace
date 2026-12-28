@@ -889,7 +889,7 @@ vibespace-channels api log <cred>                # your own calls on that creden
 - Give a PATH (and `--host` for Google's other API hosts), never a URL; `Authorization` / `Cookie` / `Host` are
   VibeSpace's to set and are refused by name. A body is at most 1 MiB; an answer at most 4 MiB (`"truncated": true`
   says so); a binary answer needs `--out <file>` (under the project, the temp dir or ~/Downloads).
-  In a permission mode that changes nothing `--out` is refused (`mode_changes_nothing`, also with `--stream`): nothing was
+  In the permission modes Plan only and Read only `--out` is refused (`mode_changes_nothing`, also with `--stream`): nothing was
   asked for and nothing was saved. Leave it out, and an answer in text comes back in the reply. On a wait (`api wait`, `--wait`)
   only the file is refused: that call may have run, so do not file it again; the same wait without `--out` prints its outcome.
   Where the mode turned while a `--stream` read came, the file is refused too: make that read again once the mode allows it.

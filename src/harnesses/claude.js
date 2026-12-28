@@ -511,7 +511,7 @@ module.exports = {
   // SPAWN FACTS (lane dc-ws-create): what src/ws-create.js used to ask as
   // `backend === 'claude'` — rows/hooks of the spawn contract (./index.js SPAWN_ROWS).
   spawn: {
-    strictestPermission: 'default', // it asks before an edit or a command; «plan» changes nothing and does not carry the work on, so «default»
+    strictestPermission: 'default', // it asks before an edit or a command; «plan» holds its edits back and does not carry the work on, so «default»
     permissionOrder: BACKEND_CAPS.claude.modeOrder,
     conversationIdField: 'claudeSessionId', // the resume guard + the session's stamp read it beside backendSessionId
     // a host-less resume of a conversation NOT here is looked for in the remote caches (2.297.0)

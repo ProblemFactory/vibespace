@@ -440,7 +440,7 @@ now fails the build if a category ever goes unlisted again.
 | Setting | Type | Default | Description |
 |---------|------|---------|-------------|
 | `opencode.defaultModel` | enum | `''` | **Default model** — A model id the agent offers (provider/model, e.g. opencode/big-pickle) — the list fills from the agent once a session has started; empty keeps the agent default. Applies to NEW sessions: a resumed conversation keeps the model OpenCode’s own session record names (that needs the OpenCode background service; without it the default applies and the server log says which rung it used). |
-| `opencode.defaultPermissionMode` | enum | `''` | **Default permission mode** — Default OpenCode session mode for new sessions: build executes tools per its permission rules, plan disallows edits. |
+| `opencode.defaultPermissionMode` | enum | `''` | **Default permission mode** — Default OpenCode session mode for new sessions: build executes tools per its permission rules, plan proposes without editing the project’s files (a command can still change them). |
 | `opencode.defaultExtraArgs` | text | `''` | **Default extra args** — Extra OpenCode CLI args appended when starting an OpenCode session. |
 <!-- /settings-table -->
 

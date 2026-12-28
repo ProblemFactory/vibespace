@@ -299,7 +299,7 @@ const CODEX_TOOL_ALLOWLIST = Object.freeze({ kind: 'sandbox', sandboxFlag: '--sa
 
 // modeReach (主开发 r16807, lane bl-storage) says WHAT EACH PERMISSION MODE PROMISES WHERE NOBODY WAS ASKED, for what the hub itself does for a
 // conversation of this harness (its one reader: src/mode-reach.js, the essay too). null = the harness has no permission mode.
-//   kind 'modes'   — `rows`: mode → { reach, asks }. reach: 'folder' (it writes in its folder) · 'nothing' (it changes nothing) · 'own' (its person
+//   kind 'modes'   — `rows`: mode → { reach, asks }. reach: 'folder' (it writes in its folder) · 'nothing' (nothing is changed for it by a door here) · 'own' (its person
 //                    chose never to be asked). asks = what the program answers for by itself: 'held' a command VibeSpace's rules did not hand it as
 //                    allowed (it asks, or refuses it) · 'seen' the same, by a check that reads the command line, so only where the line shows the
 //                    whole of what runs (Claude's Auto, and its Plan: there too the check reads the command, as it ships, and no card comes) · 'every' each command · null none. A mode with no row is «not known»
@@ -309,7 +309,7 @@ const CODEX_TOOL_ALLOWLIST = Object.freeze({ kind: 'sandbox', sandboxFlag: '--sa
 //   named          — where no mode was picked, the one its start NAMED counts (stdout consumer → session._modeSaid)
 //   within         — its agent may go into a mode by itself inside a turn, and says so: that word goes before the mode the run is on, except an 'own' one
 //   terminal false — a terminal is handed no mode, whatever the start named
-//   nothing        — mode → [its badge's word (src/lib/agent-meta.js permissionModeFaces), what its person can do]: each mode that changes nothing
+//   nothing        — mode → [its badge's word (src/lib/agent-meta.js permissionModeFaces), what its person can do]: each mode of that reach
 const reachRow = (reach, asks = null) => Object.freeze({ reach, asks });
 const ANOTHER_MODE = 'pick another mode in this chat';
 const CLAUDE_MODE_REACH = Object.freeze({
@@ -545,7 +545,7 @@ const BACKEND_CAPS = {
     teamStart: null, // its settings files say what a team's worker may do (permissionRules.source)
     toolAllowlist: CLAUDE_TOOL_ALLOWLIST, // --allowedTools / --disallowedTools (essay at CLAUDE_TOOL_ALLOWLIST)
     modeReach: CLAUDE_MODE_REACH,
-    modeOrder: 'plan < dontAsk < default = manual < acceptEdits < auto < bypassPermissions', // THE ORDER of its permission modes, the one place it is written (read as `spawn.permissionOrder` on the hub, src/harnesses/index.js): plan changes nothing · dontAsk refuses what default asks about · auto lets a check of its own say yes
+    modeOrder: 'plan < dontAsk < default = manual < acceptEdits < auto < bypassPermissions', // THE ORDER of its permission modes, the one place it is written (read as `spawn.permissionOrder` on the hub, src/harnesses/index.js): plan proposes before it edits (a command that its own check lets through can still change files: row B-11ef) · dontAsk refuses what default asks about · auto lets a check of its own say yes
     modeArgs: { skip: ['--dangerously-skip-permissions'], skipIs: 'bypassPermissions', flags: ['--permission-mode'], valued: true, wins: true, asks: 'default' }, // row B-4492: which arguments of a start name a permission mode (src/mode-args.js)
     // The documented settings hierarchy read straight off disk (managed /
     // user / project / local settings.json + permissions.allow|deny|ask).

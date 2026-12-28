@@ -207,7 +207,7 @@ const HARNESS_SETTINGS_WORDS = {
       },
       defaultPermissionMode: {
         label: t("Default permission mode"),
-        description: t("Default OpenCode session mode for new sessions: build executes tools per its permission rules, plan disallows edits."),
+        description: t("Default OpenCode session mode for new sessions: build executes tools per its permission rules, plan proposes without editing the project’s files (a command can still change them)."),
         how: '--permission-mode',
         options: { [""]: t("Default"), ["build"]: t("Build"), ["plan"]: t("Plan") },
       },
@@ -244,7 +244,7 @@ const HARNESS_SETTINGS_WORDS = {
         label: t("Default permission mode"),
         description: t("How a new Antigravity session handles tools that need approval. In a chat, Antigravity cannot ask — a tool it would ask about is skipped and said in the chat; “Never ask” runs everything."),
         how: '--mode · --dangerously-skip-permissions',
-        options: { [""]: t("Default"), ["accept-edits"]: t("Edit files freely, ask before commands"), ["auto"]: t("Auto — a safety check decides"), ["plan"]: t("Plan only — read and propose, change nothing"), ["bypassPermissions"]: t("Never ask (full access)") },
+        options: { [""]: t("Default"), ["accept-edits"]: t("Edit files freely, ask before commands"), ["auto"]: t("Auto — a safety check decides"), ["plan"]: t("Plan only — proposes before it edits; a command can still change files"), ["bypassPermissions"]: t("Never ask (full access)") },
       },
       defaultExtraArgs: {
         label: t("Default extra args"),

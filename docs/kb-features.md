@@ -1355,7 +1355,7 @@ impossible rather than a review promise.
   |---|---|---|
   | `default` / `manual` (2.1.281's alias of default) | carried | asks every time — even when the user's own settings hold a broader allow rule |
   | `acceptEdits` | carried | asks every time |
-  | `plan` | carried | asks (plan mode asks for commands anyway) |
+  | `plan` | carried | asks, by that rule (without one Claude Code's own check may let a plan's command through unasked: row B-11ef) |
   | `bypassPermissions` ("Never ask (full access)"), or `--dangerously-skip-permissions` in the session's own args | NOT carried | runs without asking, as it did before lane L |
   | `dontAsk` | not carried (nothing to add) | refused — it is not pre-approved, exactly as it always was |
   | `auto` | not carried | the mode's own safety check decides, as before lane L |
