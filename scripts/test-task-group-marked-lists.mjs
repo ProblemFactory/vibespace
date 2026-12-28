@@ -37,7 +37,7 @@ const MAKERS = {
   },
   'src/server/team-facts.js': {
     groupIdsForGrant: [1, 'facts', 'a member of a team that shared a thing: its own groups, for the judge of whether it may use the thing itself'],
-    grantGroupsOf: [1, 'facts', 'the groups above, for the same judge'],
+    grantGroupsOf: [2, 'facts', 'the groups above, for the same judge: of one that runs, and of one that does not, whose team is read from the team\'s own record'],
   },
   'src/server/team-gives.js': {
     grantGroupsOf: [1, 'living', 'a team and the groups above it, by the store\'s own ids: a thing that one of them has is the whole team\'s, so nobody hands it on'],

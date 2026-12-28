@@ -177,10 +177,10 @@ function create({ grants = null, dataDir = null, now = () => Date.now() } = {}) 
   /** …the entries that stand in row `res` today by such a place, each by name. One that nobody can work out now stays a place: the channel's judge says «not known now» of it. `wider` = the grains this one lies in, the nearest
    *  first (a rule's, the account's): whoever shares one chat may have it by one of them. `things` = WHAT IS ASKED ABOUT (GM.channelThings: the chat and its account): a share of the account gives a member no chat that is kept from
    *  it, and none that is kept from whoever shares it. Only those that somebody is kept from count, so a walk over every chat asks a row once.
-   *  `nearer` = the grains of that chat that are nearer than this one: whom the person left out of one of them no share of this one reaches. Only those that leave somebody out count, for the same reason */
+   *  `nearer` = the grains of that chat that are nearer than this one: whom the person left out of one of them no share of this one reaches. Only those that leave somebody out count, for the same reason, and one that this release cannot read: it may leave out anybody */
   function inTeams(door, res, wider = [], things = [], nearer = []) {
     if (!anyPlace(door, res)) return NO_GRANTS;
-    const m = inRun(), its = things.length && keptNow().size ? things.filter((x) => keptNow().has(GM.thingOf(x.door, x.resource))) : [], closer = nearer.filter((r) => rowOf(door, r).except.length);
+    const m = inRun(), its = things.length && keptNow().size ? things.filter((x) => keptNow().has(GM.thingOf(x.door, x.resource))) : [], closer = nearer.filter((r) => rowOf(door, r).except.length || rowOf(door, r).unknown);
     const k = [door, res, ...wider, '', ...its.map((x) => x.resource), '', ...closer].join('\u0000'); let v = m.get(k);
     if (!v) m.set(k, v = S().heldRows(door, String(res), wider, its, closer).flatMap((r) => r.to).filter((e) => GM.ofTeam(e) || (e.worked && e.worked.team)).map((e) => ({ e, principal: GM.toChannelPrincipal(e) || { ...GM.bareOf(e), ...(e.kind === 'post' && e.key ? { key: String(e.key) } : {}) } })));   // (the lead's place, undecided: who leads now is said beside it)
     return v;

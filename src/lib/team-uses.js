@@ -64,7 +64,7 @@ export function usesOf(teamId, { drawn, props, press, leadOf }) {
     try {
       const r = await fetchJson(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); if (closed) return undefined;
       if (!r || !r.ok) showToast(teamNo(r), { type: 'error' });
-      else { const says = [body.act !== 'let' && list(r.still).length ? t('It may still use “{thing}”: {by}', { thing: r.thing || what, by: byWords(r.still, leadOf()) }) : '', r.raw ? t('It has the raw API of that account, which reaches this chat too.') : '', lostWords(list(r.lost).map((x) => x.name), !!r.unsure)].filter(Boolean); if (says.length) showToast(says.join(' · '), { type: 'info', duration: 9000 }); }
+      else { const says = [body.act !== 'let' && list(r.still).length ? t('It may still use “{thing}”: {by}', { thing: r.thing || what, by: byWords(r.still, leadOf()) }) : '', r.raw ? t('It has the raw API of that account, which reaches this chat too.') : '', lostWords(list(r.lost).map((x) => x.name), !!r.unsure, list(r.stays).map((x) => x.name))].filter(Boolean); if (says.length) showToast(says.join(' · '), { type: 'info', duration: 9000 }); }
     } finally { st.busy = false; }
     drawn(true); return read(key);
   }

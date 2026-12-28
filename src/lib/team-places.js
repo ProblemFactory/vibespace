@@ -54,7 +54,7 @@ export function teamPlaces(things, { live = () => true, hint = 'save', on = null
   const busy = new Set();
   async function cut({ key, door, resource, place }) {
     if (busy.has(key)) return; busy.add(key);
-    try { const r = await fetchJson(URL, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ door, resource, place }) }); if (!r || !r.ok) showToast(teamNo(r), { type: 'error' }); else if (lostWords(r.lost, !!r.unsure)) showToast(lostWords(r.lost, !!r.unsure), { type: 'info', duration: 9000 }); } finally { busy.delete(key); }
+    try { const r = await fetchJson(URL, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ door, resource, place }) }); if (!r || !r.ok) showToast(teamNo(r), { type: 'error' }); else { const says = lostWords(r.lost, !!r.unsure, r.stays); if (says) showToast(says, { type: 'info', duration: 9000 }); } } finally { busy.delete(key); }
     await read();
   }
   const sync = getStateSync(), ws = (sync && sync.ws) || null, ends = () => { try { sync.off('grants', '*', heard); } catch { /* none */ } if (ws) ws.offGlobal(ofTeams); }, heard = () => { if (!live()) { ends(); return; } if (!timer) timer = setTimeout(() => { timer = null; if (live()) read(); }, LATER_MS); };

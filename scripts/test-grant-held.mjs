@@ -106,7 +106,7 @@ console.log('②b a share of less than its giver has');
 console.log('②d a share of the wider thing, asked about a part of it');
 {
   const SEEN = { level: 'visible', authority: 'draft' }, reach = (to, except, resource) => row(to.map((e) => ({ ...e, ...SEEN })), except, 'channel-reach', resource), chat = 'conversation:lark-1/c1', acct = 'account:lark-1', ACCT = [conv(L), share(A, L), share(B, A)];
-  const by = (nearer, w = world(), held = H, to = ACCT) => { const rows = held.heldRows(reach(to, [], acct), w, { nearer: nearer.map((r) => ({ ...r })) }); return ALL.map((k) => { const v = GM.admits(rows, w.ask(k)); return v.ok ? k : v.code === 'groups_unreadable' ? `${k}?` : ''; }).filter(Boolean); }, out = (...who) => [reach([], who, chat)];
+  const by = (nearer, w = world(), held = H, to = ACCT) => { const rows = held.heldRows(reach(to, [], acct), w, { nearer: nearer.map((r) => ({ ...r })) }); return ALL.map((k) => { const v = GM.admits(rows, w.ask(k)); return v.ok ? k : v.code === 'groups_unreadable' ? `${k}?` : ''; }).filter(Boolean); }, out = (...who) => [reach([], who, chat)], LATER = { ...reach([], [], chat), to: 'in the words of a later release' }; if (GM.normRow(LATER).ok) throw new Error('NOT FORMED: a row that this release cannot read');
   const cases = [
     ['nobody is left out of the chat', by([reach([], [], chat)]), [L, A, B]],
     ['the member is: the account reaches it there by no share, nor whoever has it from that one', by(out(conv(A))), [L]],
@@ -117,6 +117,7 @@ console.log('②d a share of the wider thing, asked about a part of it');
     ['the lead\'s place in the account is the person\'s word too', by(out(conv(L)), world(), H, [post(), share(A, L)]), [L, A]],
     ['the member has the account by the person\'s word as well', by(out(conv(A)), world(), H, [conv(L), conv(A), share(A, L), share(B, A)]), [L, A, B]],
     ['that list cannot be read', by([{ door: 'channel-reach', resource: chat, to: null, unreadable: true }]), [L]],
+    ['a later release wrote that list in another shape, and it says that it leaves out nobody', by([LATER]), [L]],
     ['while its groups are read, a list that leaves a group out: not known now, for the next one either', by(out(group('G')), world({ dark: [A] })), [L, `${A}?`, `${B}?`]],
     ['…one that leaves out somebody else by name', by(out(conv(C)), world({ dark: [A] })), [L, A, B]],
   ];
@@ -169,6 +170,9 @@ console.log('④ what is not passed on');
     ['a terminal that is nobody now passes on nothing', row([conv(C), share(A, C)]), (() => { const w = world(); return { ...w, facts: (id, m) => ({ ...w.facts(id, m), ...(m.key === C ? { nobody: true } : {}) }) }; })(), [C]],
   ];
   for (const [what, r, w, want] of cases) ok(same(inn(r, w).sort(), [...want].sort()), what, inn(r, w));
+  // …nor what it has by its place in another team. The store has no such state (⑦ says why); of a list and teams that say otherwise nothing travels
+  const inner = { ...world(), of: (id) => (id === 'IN' ? { lead: A, members: [A, B].map((key) => ({ key, keys: [key] })) } : world({ here: [L, A] }).of(id)) }, two = row([post(), share(A, L), { kind: 'member', team: 'IN', key: B, from: A }]), ANY = without(' && e.worked.team !== team', ' && false', 'any-team-is-this-one');
+  const wide = (Mod) => { const rows = Mod.heldRows(row([{ kind: 'member', team: 'IN', key: B, from: A }]), inner, { wider: () => Mod.heldRows(row([post(), share(A, L)], [], 'connection', 'cn-000000000002'), inner) }); return [A, B].filter((k) => GM.admits(rows, inner.ask(k)).ok); }; ok(same(inn(two, inner), [L, A]) && same(wide(H), []), 'what one has by its place in one team goes no further in another one: neither in the same list nor from the list of a wider thing', [inn(two, inner), wide(H)]); ok(same(wide(ANY), [B]), 'RED (it is not asked which team it is): it does', wide(ANY));
   const R = without('!e.keeps && ', '', 'only-this-one-is-a-word');
   ok(same(inn(cases[0][1], world(), R), [A, C]), 'RED (the word is not read): what the person gave to one goes on to others', inn(cases[0][1], world(), R));
 }
@@ -219,6 +223,14 @@ console.log('⑦ the store of the groups, the live conversations, a door');
   const was = live.get('w-0'); live.delete('w-0'); ok(asks(ONE) === 'in', 'the lead is stopped: the member goes on with it'); live.set('w-0', was);
   tg.setTeamLead(T, key(TWO)); ok(all() === `${NO} ${NO} in ${NO}`, 'another leads, by the person\'s press and with no write of the row: that one may use it, and the one before shares nothing any more', all());
   tg.setTeamLead(T, key(LE)); tg.unbind(T, key(ONE), { by: 'person' }); ok(all() === `in ${NO} ${NO} ${NO}`, 'the member is out of the team, and out of this with it', all()); tg.bind(T, key(ONE), { by: 'person' });
+  // WHAT THE LEAD KEEPS FROM A MEMBER STANDS IN THE TEAM'S OWN RECORD, so it counts also while nothing else can be said of that member's groups: a start of the hub has not brought it back, or its machine does not answer
+  { const TR = require('../src/team-record.js'), dim = (tk, cid) => (cid === ONE ? { groups: [], inherited: null, groupsUnreadable: true, folderUnknown: 'running' } : ended(tk, cid)), gone = live.get('w-1'), chain = [place, given, { kind: 'member', team: T, key: TWO, from: ONE }], teamsBy = (Mod) => Mod.placesOver({ tasks: () => store, sessions: () => live, statusKey, ended: dim }), next = (Mod) => { st.setTeams(teamsBy(Mod)); return [asks(TWO), st.heldRows('connection', RES).flatMap((r) => r.to).some((e) => e.kind === 'conversation' && e.key === ONE)]; };
+    set(chain); live.delete('w-1'); const free = next(TF); tg.writeLed(T, 'a trial', (l) => TR.withNot(l, key(ONE), { door: 'connection', resource: RES })); const kept = next(TF), OLD = MK.load(FF, anchored(text(FF), 'its = tk.grantGroupsOf([team, ...g.groups], key);', 'its = { ids: g.groups, inherited: g.inherited || [] };', 'what its team keeps from it'), 'by-its-groups-alone'), red = next(OLD);
+    ok(same(free, ['in', true]) && same(kept, [NO, false]), 'a member that this start has not brought back: what it was given it has, and the next one by it; what the lead keeps from it neither of them has', { free, kept }); ok(same(red, ['in', true]), 'RED (its own Task Groups alone are asked, and nobody can tell them now): the word of the lead is not seen, and both have it', red);
+    // …and of a group above, that it reaches by the team alone; one that it is in by itself gives what it gives
+    const UP = tg.create({ title: 'Harbour' }).id; tg.update(T, { parents: [UP] }); const at = teamsBy(TF)(), f = at.facts(T, { key: ONE, keys: [ONE], on: null }); ok(f.groupIds.includes(T) && f.groupIds.includes(GM.markNot(T, { door: 'connection', resource: RES })) && f.inheritedGroupIds.includes(UP) && f.inheritedGroupIds.includes(GM.markNot(UP, { door: 'connection', resource: RES })) && f.groupsUnreadable === true, 'its facts say the team and the group above it, what is kept from it by both, and that the rest is not known', f);
+    const refused = (fn) => { try { fn(); return 'done'; } catch (e) { return e.code; } }, T9 = tg.createTeam({ title: 'Inner quay' }).id; ok(same([refused(() => tg.update(T9, { parents: [T] })), refused(() => tg.bind(T9, key(ONE)))], ['team_no_parent', 'in_other_team']), 'no team lies under another one, and nobody is of two: so nobody has a place in a team above its own, and the judge has no road for it'); tg.remove(T9, { answer: () => { } });
+    tg.update(T, { parents: [] }); tg.writeLed(T, 'a trial', (l) => TR.withoutNot(l, key(ONE), { door: 'connection', resource: RES })); live.set('w-1', gone); st.setTeams(TF.placesOver({ tasks: () => store, sessions: () => live, statusKey, ended })); set([place, given]); }
   unread = true; const dark = door.judge(RES, { s: live.get('w-1'), id: 'w-1' }); ok(dark.code === NO && /cannot be read right now/.test(dark.error), 'while the Task Groups are not read the door says so, and not that it was never given', dark); unread = false;
   tg.update(T, { archived: true }); ok(all() === `${NO} ${NO} ${NO} ${NO}`, 'a team that is put away holds nobody\'s right', all()); tg.update(T, { archived: false });
   // …one with no id of its own yet, by its window's name

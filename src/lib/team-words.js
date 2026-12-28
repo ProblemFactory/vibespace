@@ -23,8 +23,8 @@ export const andThroughTeam = (who) => (who ? t('{who}, and through a team', { w
 /** …and the chip that stands for them in a row of chips */
 export const teamChip = () => ({ name: t('Through a team'), tip: t('Whoever leads a team, or somebody that one of a team lets use it. Where you choose who may use this, each is named.') });
 
-/** WHO ELSE HAS A THING NO MORE, once it was taken back from one of a team: whoever had it from that one (row B-5418, 主开发 r18803). `names` · `unsure`: of somebody it cannot be told now · '' = nobody else */
-export const lostWords = (names, unsure = false) => [Array.isArray(names) && names.length ? t('Taken from {names} too: they had it through that.', { names: names.map((n) => `“${n}”`).join(t(', ')) }) : '', unsure ? t('Whether somebody else had it through that cannot be told right now.') : ''].filter(Boolean).join(' · ');
+/** WHO ELSE HAS A THING NO MORE, once it was taken back from one of a team: whoever had it from that one (row B-5418, 主开发 r18803). `names` · `unsure`: of somebody it cannot be told now · `stays`: whose place the list did not let go · '' = nobody else */
+export const lostWords = (names, unsure = false, stays = []) => [Array.isArray(names) && names.length ? t('Taken from {names} too: they had it through that.', { names: names.map((n) => `“${n}”`).join(t(', ')) }) : '', unsure ? t('Whether somebody else had it through that cannot be told right now.') : '', Array.isArray(stays) && stays.length ? t('The share of {names} could not be taken off the list. It can be taken back on the page of that thing.', { names: stays.map((n) => `“${n}”`).join(t(', ')) }) : ''].filter(Boolean).join(' · ');
 
 const NO = {
   title_missing: () => t('Give the team a name first'),

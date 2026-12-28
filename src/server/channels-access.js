@@ -353,7 +353,7 @@ function create(engineCtx) {
   }
   /** …is there a share that is not every chat's here: one kept from somebody, or one that nobody can work out now? Then who hears of this chat is asked what it may read */
   const shareAsked = (en, grants = null) => CG.keptChat(en.key) || (CG.anyPlace() && (grants || teamGrantsOf(en)).some((g) => GM.ofTeam(g.principal)));
-  /** …one for this very conversation, that nobody can work out now (a Task Group's folder is still being read)? What it would hear waits for that */
+  /** …one for this very conversation, that nobody can work out now (a Task Group's folder is still being read)? What it would hear waits for that; so it does where the lead's place names nobody, for each that has a notification here (placedFor) */
   const shareUnjudged = (en, cid) => CG.anyPlace() && teamGrantsOf(en).some((g) => GM.ofTeam(g.principal) && String(g.principal.key || '') === String(cid));
   /** Who holds access ABOVE one conversation: the account grain's rows + its grants, every matching rule's rows, and
    *  every visible grant that reaches it (an approved request, a hand-written grant) — `skipOwn` leaves out the
@@ -957,16 +957,25 @@ function create(engineCtx) {
   // ── AND WHAT A TEAM HANDS ON THERE (row B-5418): the verdicts' reading beside the lists'. A page that shows a list, or saves one, asks the ones above ──
   const NOTHING = Object.freeze([]), aboveOf = (adapterId) => [CG.RES.account(adapterId), CG.RES.accountUser(adapterId)], inAccount = (adapterId) => ({ kind: 'adapter', id: adapterId });
   /** the grains that reach ONE conversation, the nearest first: its own rows, the rules it falls under that hold a row, its account */
-  function homesOf(en) {
-    const ids = CG.ruleIdsWithRows(), rules = ids.size ? rankedPatternsOf(en.adapterId).filter((pa) => pa && pa.pattern && ids.has(String(pa.id)) && F.matchConversation(pa.pattern, convFacts(en)).hit).map((pa) => CG.RES.rule(pa.id)) : [];
+  function homesOf(en, { bare = false } = {}) {   // `bare`: the rules that hold no row by now as well
+    const ids = CG.ruleIdsWithRows(), rules = ids.size || bare ? rankedPatternsOf(en.adapterId).filter((pa) => pa && pa.pattern && (bare || ids.has(String(pa.id))) && F.matchConversation(pa.pattern, convFacts(en)).hit).map((pa) => CG.RES.rule(pa.id)) : [];
     return [CG.RES.conversation(en.key), CG.RES.user(en.key), CG.RES.request(en.key), ...rules, ...aboveOf(en.adapterId)];
   }
   const grantsIn = (homes, key, adapterId) => homes.flatMap((res, i) => CG.teamGrants(res, /^account:/.test(res) ? inAccount(adapterId) : { kind: 'conversation', id: key }, homes.slice(i + 1), GM.channelThings({ key, adapterId }), homes.slice(0, i)));
-  const teamGrantsOf = (en) => (CG.anyPlace() ? grantsIn(homesOf(en), en.key, en.adapterId) : NOTHING), teamGrantsAt = (adapterId) => (CG.anyPlace() ? grantsIn(aboveOf(adapterId), '', adapterId) : NOTHING);
+  /** THE LEAD'S PLACE WHILE NO TASK GROUP CAN BE READ names nobody, and it may be anybody's then. It is laid down for each conversation that a notification stored there names as well: such a one is not taken for one that has no access, whose notification is asleep, and waits with
+   *  what comes (shareUnjudged). It lets none of them in: to every judge that place is «not known now». Not on an account that judges each message by itself: nobody would ask of them whether they may read. `en`: the chat; none: the account */
+  function placedFor(grants, adapterId, en = null) {
+    const open = (g) => g.principal.kind === 'post' && !g.principal.key; if (!grants.some(open)) return grants;
+    const rec = adapterRecords().adapters.find((r) => r.id === adapterId); if (!rec || msgAclAdapter(rec)) return grants;
+    const stored = [...(en ? [F.grainRowsOf({ watchers: en.watchers }, legacyConvAssignment(en))] : []), ...rawPatternsOf(adapterId).map((p) => F.grainRowsOf(p)), F.grainRowsOf(accountGrainOf(adapterId))], cids = new Set(stored.flatMap((r) => r.watchers).filter((w) => w.principal.kind === 'agent').map((w) => String(w.principal.id)));
+    return grants.flatMap((g) => (open(g) ? [g, ...[...cids].map((key) => ({ ...g, principal: { ...g.principal, key } }))] : [g]));
+  }
+  const teamGrantsOf = (en) => (CG.anyPlace() ? placedFor(grantsIn(homesOf(en), en.key, en.adapterId), en.adapterId, en) : NOTHING), teamGrantsAt = (adapterId) => (CG.anyPlace() ? placedFor(grantsIn(aboveOf(adapterId), '', adapterId), adapterId) : NOTHING);
   /** …every grant a VERDICT asks: of one conversation, of an account, of a rule on a conversation it matches, of a key whose line is not read */
   const judgedGrantsOf = (en, target, opts) => [...grantsOfConversation(en, target, opts), ...teamGrantsOf(en)], judgedAccountGrants = (adapterId) => [...accountScopeGrants(adapterId), ...teamGrantsAt(adapterId)];
   const judgedRuleGrants = (pa, key) => [...CG.ruleGrants(pa.id, key), ...CG.teamGrants(CG.RES.rule(pa.id), { kind: 'conversation', id: key }, aboveOf(pa.adapterId), GM.channelThings({ key, adapterId: pa.adapterId }), [CG.RES.conversation(key), CG.RES.user(key), CG.RES.request(key)])];
-  const judgedKeyGrants = (key, adapterId) => [...CG.conversationGrants(key), ...grantsIn([CG.RES.conversation(key), CG.RES.user(key), CG.RES.request(key), ...aboveOf(adapterId)], key, adapterId).filter((g) => g.scope.kind === 'conversation')];
+  /** (`en`: its line, where that is read: a rule that it falls under may leave out whom a share of this chat is for) */
+  const judgedKeyGrants = (key, adapterId, en = null) => { const own = [CG.RES.conversation(key), CG.RES.user(key), CG.RES.request(key)], homes = en ? homesOf(en) : [...own, ...aboveOf(adapterId)], things = GM.channelThings({ key, adapterId }); return [...CG.conversationGrants(key), ...own.flatMap((res, i) => CG.teamGrants(res, { kind: 'conversation', id: key }, homes.slice(i + 1), things, homes.slice(0, i)))]; };
   /** MAY THIS ASKER SEND HERE WITH NOBODY ASKED: by a row of the lists in effect (`eff`, the finest grain's per principal) that names it, clamped by `caps` (none: as the row says). Else by what a team hands on, of the nearest grain
    *  that hands it anything; a line of its own by name in the lists stands before that, wider or narrower. `at`: the conversation, or the account of one not yet begun ({ adapterId }) */
   function maySendBy(ctx, eff, at, caps = null) {
@@ -4659,7 +4668,7 @@ function create(engineCtx) {
   function thingNow(res) {
     const m = /^(?:account:([^#]+)|conversation:([^/#]+)\/([^#]+))$/.exec(String(res)), rec = m ? (adapterRecords().adapters || []).find((r) => r.id === (m[1] || m[2])) : null; if (!rec) return null;
     if (m[1]) return { name: String(rec.label || rec.id), homes: aboveOf(rec.id), things: GM.channelThings({ adapterId: rec.id }) };
-    const key = `${m[2]}/${m[3]}`, en = store.index.live()[key] || null; return en ? { name: String(humanNameOf(rec, en) || m[3]), homes: homesOf(en), things: GM.channelThings({ key, adapterId: rec.id }) } : null;
+    const key = `${m[2]}/${m[3]}`, en = store.index.live()[key] || null; return en ? { name: String(humanNameOf(rec, en) || m[3]), homes: homesOf(en, { bare: true }), things: GM.channelThings({ key, adapterId: rec.id }) } : null;
   }
   function mayUseFor(facts = {}) {
     const cid = String(facts.cid || (facts.conversationKeys || [])[0] || '');   // row B-f7b2: one with no id of its own is asked by its page's name, as the channel door asks it
@@ -4717,9 +4726,9 @@ function create(engineCtx) {
       if (listed(v)) answers.push({ door: 'channel-reach', resource: res, name: g.name, parent: g.parent, ...v });
     }
     for (const [key, g] of convKeys) {
-      const its = String(g.parent).slice('account:'.length), at = { key, adapterId: its }, hits = cid ? judgedKeyGrants(key, its).filter((x) => ACL.principalApplies(ctx, x, at)) : [];
+      const its = String(g.parent).slice('account:'.length), at = { key, adapterId: its }, shared = cid && [CG.RES.conversation(key), CG.RES.user(key), CG.RES.request(key)].some((r) => CG.anyPlace(CG.DOORS.reach, r)), en = shared ? live[key] || null : null, hits = cid ? judgedKeyGrants(key, its, en).filter((x) => ACL.principalApplies(ctx, x, at)) : [];
       const sees = hits.filter((x) => ACL.canSee(x.level)), asks = hits.filter((x) => ACL.canRequest(x.level));
-      const named = accessNamed(CG.RES.conversation(key), at, aboveOf(its));
+      const named = accessNamed(CG.RES.conversation(key), at, en ? homesOf(en).slice(1) : aboveOf(its));
       let v;
       if (sees.length) v = okOf(sees.map((x) => x.principal), named.length ? { detail: { authority: authorityOf(named) } } : {});
       else if (asks.length) v = okOf(asks.map((x) => x.principal), { request: true });   // MUST 2: it may only ASK — said as that, never «may see»

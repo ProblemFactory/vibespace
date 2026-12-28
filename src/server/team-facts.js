@@ -52,7 +52,8 @@ function placesOver({ tasks, sessions, statusKey, ended }) {
       },
       facts: (team, { key, keys, on }) => {
         if (on) return CF.callerFacts(on.s, on.id, { groupsOf: (s, id) => tk.groupIdsForGrant({ sessionKey: statusKey(s, id), cwd: s.cwd, hostId: s.host || null, initialGroupId: s._initialGroupId, initialGroupIds: s._initialGroupIds }, 'team'), lineageOf: (ids) => tk.grantGroupsOf(ids).inherited });
-        const g = ended(tk, key); return { conversationKeys: keys, groupIds: g.groups, inheritedGroupIds: g.inherited || [], groupsUnreadable: !!g.groupsUnreadable || !g.inherited };
+        // …one that does not run: its team is on the hub's own record, and what the lead keeps from it with it. Both count, also while nobody can say what else it is in (a start of the hub that has not brought it back yet, a machine that does not answer)
+        const g = ended(tk, key), its = tk.grantGroupsOf([team, ...g.groups], key); return { conversationKeys: keys, groupIds: its.ids, inheritedGroupIds: its.inherited, groupsUnreadable: !!g.groupsUnreadable || !g.inherited };
       },
       kept: () => new Set(tk.teams().flatMap((id) => (tk.ledOf(id).notFor || []).filter((n) => n.door).map((n) => thingOf(n.door, n.resource)))),
     };

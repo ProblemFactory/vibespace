@@ -9970,8 +9970,8 @@ function create(deps = {}) {
   const readsHere = { lives: livesNow, gives: (id) => CG.groupsGiven().has(id) && livesNow(id), leavesOut: (id) => CG.groupsLeftOut().has(id) };
   const endsOf = (x) => (untold(x) ? null : GM.readEnds(...listsOf(x), readsHere));   // null = nothing can be said of what the read may end in: it is waited for
   /** …for a reach: `may(groups, inherited)` = does the member hear it, by such lists */
-  const reachWaits = (cid, may) => {
-    const x = rosterRow(cid);
+  const reachWaits = (cid, may, en) => {
+    const x = rosterRow(cid); if (x && en && shareUnjudged(en, cid) && !may(...listsOf(x))) return true;   // (row B-5418: it may hear it by what another one of its team lets it use, and of that one nobody can say it now)
     if (!beingRead(x)) return false;
     if (untold(x)) return true;
     const ends = endsOf(x);
@@ -10073,7 +10073,7 @@ function create(deps = {}) {
   const stays = (look, pk, t) => look.waits(pk) || (look.away(pk) && look.there(pk) && !look.stands(pk) && !goneLong(cidOfPk(pk), t));
   /** …and for a recall's note or a reaction's line, which no watcher's row names (`may` = hearsAt): away, and not one that hears it whatever its groups are. One
    *  that does is let go here, stopped or not: it is laid beside its next turn, where the stash's gate decides once more */
-  const noteStays = (cid, may, t) => reachWaits(cid, may) || (!rosterRow(cid) && !may([], []) && !goneLong(cid, t));
+  const noteStays = (cid, may, t, en) => reachWaits(cid, may, en) || (!rosterRow(cid) && !may([], []) && !goneLong(cid, t));
   function tidyAway() {
     if (!awaySince.size) return;
     const kept = new Set([...[...heldUnread.values()].flatMap((h) => [...h.cids]), ...[...heldFlush.values()].map((o) => cidOfPk(o.pk)), ...[...heldDigest.values()].flatMap((h) => [...h.cids])]);
@@ -10081,7 +10081,7 @@ function create(deps = {}) {
   }
   /** What `h` keeps that waits for no read any more, taken out of it — null = nothing yet. EACH WATCHER AND EACH MEMBER ON ITS OWN: a folder that never
    *  answers holds back nobody else's, and nothing that another group decides */
-  function takeRead(h, look, hears, t) {
+  function takeRead(h, look, hears, t, en) {
     const due = { wake: new Map(), notes: new Map() }, gone = new Set();
     for (const [id, e0] of [...h.wake]) {
       const pks = [...e0.pks].filter((pk) => !stays(look, pk, t));
@@ -10090,7 +10090,7 @@ function create(deps = {}) {
       if (!e0.pks.size) h.wake.delete(id);
     }
     for (const [vid, c0] of [...h.notes]) {
-      const cs = [...c0].filter((c) => !noteStays(c, hears(c), t));
+      const cs = [...c0].filter((c) => !noteStays(c, hears(c), t, en));
       if (cs.length) due.notes.set(vid, new Set(cs));
       for (const c of cs) { c0.delete(c); if (!rosterRow(c) && !hears(c)([], [])) gone.add(c); }
       if (!c0.size) h.notes.delete(vid);
@@ -10196,7 +10196,7 @@ function create(deps = {}) {
         const rec = adapterRecords().adapters.find((x) => x.id === h.adapterId), en = store.index.peek(key);
         if (!rec || !en) { heldUnread.delete(key); continue; }
         if (rec.enabled === false) continue;
-        const due = takeRead(h, wakeLook(en), (c) => hearsAt(rec, en, c), now());
+        const due = takeRead(h, wakeLook(en), (c) => hearsAt(rec, en, c), now(), en);
         if (!h.wake.size && !h.notes.size && heldUnread.get(key) === h) heldUnread.delete(key);
         if (!due) continue;   // still being read: kept for the next signal / look
         if (due.wake.size) { n += due.wake.size; try { await onFresh(rec, h.convId, [...due.wake.values()].map((e) => e.r), { origin: 'unread', owed: due.wake }); } catch (err) { log.warn(`[channels] ${key}: a kept wake failed — ${(err && err.message) || err}`); } }
@@ -10242,7 +10242,7 @@ function create(deps = {}) {
   function heldDigestPass() {
     tidyAway();
     for (const [key, h] of [...heldDigest]) {
-      const t = now(), rec = adapterRecords().adapters.find((x) => x.id === h.adapterId), en = store.index.live()[key], wait = new Set(rec && en ? [...h.cids].filter((c) => noteStays(c, hearsAt(rec, en, c), t)) : []);
+      const t = now(), rec = adapterRecords().adapters.find((x) => x.id === h.adapterId), en = store.index.live()[key], wait = new Set(rec && en ? [...h.cids].filter((c) => noteStays(c, hearsAt(rec, en, c), t, en)) : []);
       const due = [...h.vids].filter(([, c]) => !wait.has(c)).map(([vid]) => vid);   // each member on its own, by the question it was kept by (row B-96a4)
       if (!due.length) continue;   // still being read: kept (the digest's flush itself reads first)
       const gone = rec && en ? [...h.cids].filter((c) => !wait.has(c) && !rosterRow(c) && !hearsAt(rec, en, c)([], [])) : [];
@@ -10596,7 +10596,7 @@ function create(deps = {}) {
     for (const vid of ids) {
       const cid = whose.get(String(vid));
       if (!cid) continue;
-      if (digestDue.has(`${rec.id}/${convId}#${vid}`) ? noteStays(cid, hears(cid), t) : reachWaits(cid, hears(cid))) { keptFor.push([String(vid), cid]); continue; }
+      if (digestDue.has(`${rec.id}/${convId}#${vid}`) ? noteStays(cid, hears(cid), t, en) : reachWaits(cid, hears(cid), en)) { keptFor.push([String(vid), cid]); continue; }
       if (!mayHear(cid)) continue;
       const list = folded.get(vid) || [];
       const sig = list.map((x) => `${x.key}:${x.count}`).join(',');
@@ -11196,7 +11196,7 @@ function create(deps = {}) {
     const hears = (cid, at) => hearsAt(rec, at, cid);
     // one it is kept for already is asked by the rule that keeps it, whoever's read brought this pass here: it may have stopped (the note for the others goes)
     const waiting = (heldUnread.get(`${rec.id}/${convId}`) || { notes: new Map() }).notes.get(String(vid));
-    const still = new Set(cand.filter((c) => ((mind && mind.has(c)) || (waiting && waiting.has(c)) ? noteStays(c, hears(c, en0), now()) : reachWaits(c, hears(c, en0)))));
+    const still = new Set(cand.filter((c) => ((mind && mind.has(c)) || (waiting && waiting.has(c)) ? noteStays(c, hears(c, en0), now(), en0) : reachWaits(c, hears(c, en0), en0))));
     // round 3 (smaller 2): the note goes WITH the mark — a durable update that failed (not-durable: applied in memory, not on
     // disk yet) still sends the notes; round 2 rejected before them and the agent never heard of the recall (master sent it)
     let notDurable = null;

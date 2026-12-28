@@ -953,7 +953,7 @@ console.log('⑧ B-43bc: a member still being read is read first — the wake an
   const dg = await digestLeg(ENG, 'kept-digest');
   ok(dg.ok === 3 && dg.then === 0 && dg.said >= 1 && dg.over === 1 && dg.after === 2 && dg.twice === 2,
     `the DIGEST: reactions on three messages agent-1 sent, while it is being read — KEPT (0 then, said), the third past the bound of 2 said ONCE, the 2 kept lines delivered ONCE after the read (${dg.after}, ${dg.twice} in all)`, J(dg));
-  const DG_KEEP = '      if (digestDue.has(`${rec.id}/${convId}#${vid}`) ? noteStays(cid, hears(cid), t) : reachWaits(cid, hears(cid))) { keptFor.push([String(vid), cid]); continue; }\n';
+  const DG_KEEP = '      if (digestDue.has(`${rec.id}/${convId}#${vid}`) ? noteStays(cid, hears(cid), t, en) : reachWaits(cid, hears(cid), en)) { keptFor.push([String(vid), cid]); continue; }\n';
   const DG_HOLD = '    if (keptFor.length) holdDigestFor(rec, convId, keptFor);\n';
   ok(src.split(DG_KEEP).length === 2 && src.split(DG_HOLD).length === 2, 'control setup: the digest\'s keep and hold are present once each');
   const dgR = await digestLeg(MUT.load('src/server/channels-engine.js', src.replace(DG_KEEP, '').replace(DG_HOLD, ''), 'no-digest-hold'), 'kept-digest-red');

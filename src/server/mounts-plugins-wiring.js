@@ -785,8 +785,9 @@ const teamPress = (() => {
   return require('./team-press.js').create({ shares: teamShares, tasks: () => getTasks && getTasks(), sessions: () => activeSessions, keyOf: (s) => { const c = LOCK.addressableId(s); return c ? `${s.backend || 'claude'}:${c}` : null; }, copyWaits: LOCK.liveForkPending,
     program: (agent) => ({ caps: require('../backend-caps.js').capsOf(agent), told: H.has(agent) && !!H.get(agent).inject }), programs: () => H.chatHarnessIds(), wider: (id) => teamActs.wider(id), picked: (id) => teamActs.picked(id), accountOf: async (agent) => { try { const f = teamFacts(agent); return f ? await f.accountType(f.accountId) : null; } catch { return null; } }, beside: (id) => teamActs.beside(id), tighten: (id) => { teamActs.tighten(id).catch((e) => console.warn(`[team] ${id}: its members were not put under its lead (${(e && (e.code || (e.constructor && e.constructor.name))) || 'an error'})`)); },
     nameOf: (key) => { try { const l = names(); return l[key] || l[key.slice(key.indexOf(':') + 1)] || null; } catch { return null; } },
-    bindWindow: (key, team) => OPS.bindConversation({ sessionKey: key }, team, { kind: 'human', actBy: null }), log: (m) => console.log(`[team] ${m}`) });
+    bindWindow: (key, team) => OPS.bindConversation({ sessionKey: key }, team, { kind: 'human', actBy: null }), notice: (said) => bcastAll({ type: 'server-notice', key: `team-taken:${Date.now()}`, level: 1, ...said }), log: (m) => console.log(`[team] ${m}`) });
 })();
+teamShares.grants().onChange(teamPress.listChanged);   // (主开发 r18854: whoever is taken off a thing's list, by whichever page, takes along what hung on it)
 require('./conversation-ops.js').provide({ teamPress });
 require('../routes/teams.js').registerTeamRoutes(app, { teams: teamPress, asks: teamAsks });
 require('../routes/team-agent.js').registerTeamAgentRoutes(app, { acts: teamActs, callerOf: (token) => sessionCallerOf(token), programs: () => require('../harnesses').chatHarnessIds() });   // …and the door of whoever is in one (data/bin/vibespace-team)

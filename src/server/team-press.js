@@ -26,6 +26,14 @@ const TAKEN = i18nKey('Another conversation leads this team by now, so nothing w
 const AWAY = i18nKey('This team is archived, so nothing was started. Bring it back first, then press again.');
 const NOT_READY = i18nKey('VibeSpace is still starting, so the team could not be made. Try again in a moment.');
 
+const TOO = i18nKey('Taken from {names} too: they had it through that.'), UNSURE = i18nKey('Whether somebody else had it through that cannot be told right now.'), STAYS = i18nKey('The share of {names} could not be taken off the list. It can be taken back on the page of that thing.');
+/** who else has a thing no more, as a line that each page says in its own language (src/lib/team-words.js lostWords says the same of a press on a page) */
+const takenToo = (names, unsure = false, stays = []) => {
+  const quoted = (key, l) => ({ text: key.replace('{names}', l.map((n) => `“${n}”`).join(', ')), i18n: { key, params: { names: { list: l.map((n) => ({ quote: `“${n}”` })) } } } });
+  const [first, ...then] = [...(names.length ? [quoted(TOO, names)] : []), ...(unsure || !(names.length || stays.length) ? [{ text: UNSURE, i18n: { key: UNSURE } }] : []), ...(stays.length ? [quoted(STAYS, stays)] : [])];
+  return { text: [first, ...then].map((x) => x.text).join(' '), i18n: { ...first.i18n, ...(then.length ? { then: then.map((x) => x.i18n) } : {}) } };
+};
+
 /** a team that is being made for longer than this has no page behind it any more */
 const MAKING_MS = 3600 * 1000;
 /** why a conversation cannot lead: the code for the page, and the sentence for whoever reads the answer */
@@ -58,9 +66,10 @@ const hears = (caps) => ['cli-inbox', 'rpc-queue'].includes(caps.peerDelivery);
  * @param {(team: string) => void} o.tighten        …and is put under it
  * @param {() => boolean} o.open   may a person make a team here (src/team-record.js teamsOpen)
  * @param {(key: string, team: string) => void} o.bindWindow   a window with no id yet, by its name, is put into a group by the person (src/server/conversation-ops.js bindConversation): its start owes that add no more
+ * @param {(said: { text: string, i18n: object }) => void} o.notice   a line for the open pages: who has a thing no more, because the person took somebody else off its list
  * @param {object} o.shares   what src/server/team-gives.js asks beside this: { grants, teams, answers, groupName, doors }
  */
-function create({ shares = {}, tasks, sessions, keyOf, copyWaits = () => false, program, programs = () => [], nameOf = () => null, wider = async () => [], picked = () => [], accountOf = () => null, beside = async () => [], tighten = () => { }, bindWindow = () => { }, open = () => TR.teamsOpen(process.env), now = Date.now, log = () => { } } = {}) {
+function create({ shares = {}, tasks, sessions, keyOf, copyWaits = () => false, program, programs = () => [], nameOf = () => null, wider = async () => [], picked = () => [], accountOf = () => null, beside = async () => [], tighten = () => { }, bindWindow = () => { }, open = () => TR.teamsOpen(process.env), notice = () => { }, now = Date.now, log = () => { } } = {}) {
   const began = now();   // (this start of VibeSpace: what a page makes from here on has that page behind it)
   /** the store, or why nothing can be done to it now */
   const store = (act) => { const tk = tasks(); return !tk ? no('not_ready', 'the server is still starting: try again in a moment') : tk.isHeldUnread() ? no('TASK_GROUPS_UNREAD', tk.unreadRefusal(act)) : { ok: true, tk }; };
@@ -176,7 +185,7 @@ function create({ shares = {}, tasks, sessions, keyOf, copyWaits = () => false, 
 
   // ── WHAT A MEMBER MAY USE ──
   const nameNow = (key) => { const hit = liveOf(key); return (hit && hit.s.name) || nameOf(key) || null; };
-  const own = GIVES.create({ ...shares, person: true, called: (key) => nameNow(key) || key,
+  const own = GIVES.create({ ...shares, person: true, log, called: (key) => nameNow(key) || key,
     where: ({ team: id, me = null }) => { const h = teamIn('what a member of a team may use', id); if (!h.ok) return h; const here = Array.isArray(h.raw.sessions) ? h.raw.sessions : []; return { ok: true, tk: h.tk, T: id, raw: h.raw, team: h.team, here, me: me === null ? null : here.find((k) => sameConversation(k, me)) || null }; },
     memberOf: (w, key) => { const k = w.here.find((x) => sameConversation(x, String(key || ''))); return k ? { ok: true, key: k } : no('no_member', 'that conversation is not in this team'); } });
   /** all that one of the team may use, and by whom; what is kept from it, and by whom (`key` null: whoever leads, or the person); what it lets others use */
@@ -192,9 +201,12 @@ function create({ shares = {}, tasks, sessions, keyOf, copyWaits = () => false, 
   /** who has a thing by a place in a team, by name: for the page of that thing; and one of the places goes */
   const places = ({ door, resource } = {}) => { const h = store('who has it in a team'); if (!h.ok) return h; const r = own.places({ door, resource }); return r.ok ? { ok: true, places: r.places.map((p) => ({ ...p, title: (h.tk.get(p.team) || {}).title || p.team, ...(p.lead ? {} : { toName: nameNow(keyIn(h.tk, p.team, p.to)), fromName: nameNow(keyIn(h.tk, p.team, p.from)) }) })) } : r; };
   const keyIn = (tk, id, cid) => ((tk.get(id) || {}).sessions || []).find((k) => sameConversation(k, cid)) || cid;
-  const cutPlace = async (what = {}) => { const h = store('taking a thing back from a place in a team'); if (!h.ok) return h; const r = await own.cutPlace(what); if (!r.ok || r.already) return r; log(`the person took ${what.door} from a place in a team`); return { ok: true, lost: r.lost.map((k) => nameNow(keyIn(tasks(), r.team, k))), ...(r.unsure ? { unsure: true } : {}) }; };
+  const cutPlace = async (what = {}) => { const h = store('taking a thing back from a place in a team'); if (!h.ok) return h; const r = await own.cutPlace(what); if (!r.ok || r.already) return r; log(`the person took ${what.door} from a place in a team`); const called = (k) => { const at = keyIn(tasks(), r.team, k); return nameNow(at) || at; }; return { ok: true, lost: r.lost.map(called), ...(r.unsure ? { unsure: true } : {}), ...(r.stays ? { stays: r.stays.map(called) } : {}) }; };
 
-  return { make, mayStart, begins, drop, clear, leaders, state, limits, lead, takeBack, uses, setUse, places, cutPlace, ways };
+  /** a row of the grants changed (grants-store onChange): where the person took somebody off it, what hung on that one goes too, and the pages are told who has it no more (src/server/team-gives.js below) */
+  const listChanged = own.below(({ lost, unsure, stays }) => { const called = ([team, k]) => { const at = keyIn(tasks(), team, k); return nameNow(at) || at; }; notice(takenToo(lost.map(called), unsure, stays.map(called))); });
+
+  return { make, mayStart, begins, drop, clear, leaders, state, limits, lead, takeBack, uses, setUse, places, cutPlace, ways, listChanged };
 }
 
-module.exports = { create, CANNOT_LEAD, MAKING_MS };
+module.exports = { create, takenToo, CANNOT_LEAD, MAKING_MS };

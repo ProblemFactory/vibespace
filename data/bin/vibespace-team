@@ -74,7 +74,7 @@ function parse(argv, { read = (p) => require('node:fs').readFileSync(p, 'utf8'),
   return { verb, args, say, json };
 }
 
-const list = (l) => (Array.isArray(l) ? l : []), goneWith = (r) => `${list(r.lost).length ? `\n  gone with it, for they had it from there: ${r.lost.map((k) => k.name).join(', ')}` : ''}${r.unsure ? '\n  whether somebody else had it from there cannot be told now' : ''}`, said = (...parts) => parts.filter(Boolean).join(' · ');
+const list = (l) => (Array.isArray(l) ? l : []), goneWith = (r) => `${list(r.lost).length ? `\n  gone with it, for they had it from there: ${r.lost.map((k) => k.name).join(', ')}` : ''}${r.unsure ? '\n  whether somebody else had it from there cannot be told now' : ''}${list(r.stays).length ? `\n  STILL ON THE LIST, for that change of it was refused: the share of ${r.stays.map((k) => k.name).join(', ')}. Take it back again` : ''}`, said = (...parts) => parts.filter(Boolean).join(' · ');
 /** what `show` answers, as an agent reads it */
 function showWords(r) {
   const t = r.team || {}, may = list(r.you && r.you.may), out = [`team "${t.title}" (${t.id}): ${t.taken} of at most ${t.most} members${t.lead ? '' : '. NOBODY LEADS IT NOW: the person says who does'}`];
