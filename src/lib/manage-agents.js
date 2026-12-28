@@ -4106,12 +4106,14 @@ export function installManageAgents(App, ctx = {}) {
           || numInputs.some(([key, inp, schema]) => String(inp.value).trim() !== String(this.settings.get(key) ?? schema.default)); };
         adv.save = () => { save.onclick(); return true; };
         // drawn again: a box nobody touched since it was drawn (or saved) takes the words as they are saved now; a touched one stands
-        const unsaved = (key) => typeof this.settings.saveStateOf === 'function' && !['idle', 'saved'].includes(this.settings.saveStateOf(key));   // on its way, or refused: still the person's
-        const drawn = new Map([...tas, ...numInputs].filter(([key]) => !unsaved(key)).map(([, box]) => [box, box.value]));   // (a form drawn from words the hub refused holds them as typed)
+        const stateIn = (key, states) => typeof this.settings.saveStateOf === 'function' && states.includes(this.settings.saveStateOf(key));
+        const drawn = new Map([...tas, ...numInputs].filter(([key]) => !stateIn(key, ['failed', 'refused'])).map(([, box]) => [box, box.value]));   // (a form drawn from words the hub refused holds them as typed)
+        // …drawn while they were on their way: they follow as any other, unless the hub refuses them after all
+        for (const [key, box] of [...tas, ...numInputs]) if (stateIn(key, ['pending', 'saving'])) { const words = box.value; markLandedOnSave(this.settings, key, box, this.settings.get(key))?.then((a) => { if (a === 'failed' && box.value === words) drawn.delete(box); }); }
         adv.follow = () => {
           for (const [key, box, saved] of [...tas.map(([key, ta]) => [key, ta, this.settings.get(key) || '']), ...numInputs.map(([key, inp, schema]) => [key, inp, this.settings.get(key) ?? schema.default])]) {
-            if (box.value === drawn.get(box) && box.value !== String(saved)) box.value = saved;
-            if (box.value === String(saved) && !unsaved(key)) drawn.set(box, box.value);
+            if (box.value === drawn.get(box)) { if (box.value !== String(saved)) box.value = saved; drawn.set(box, box.value); }
+            else if (box.value === String(saved) && stateIn(key, ['idle', 'saved'])) drawn.set(box, box.value);
           }
         };
         adv.form = advEl;
