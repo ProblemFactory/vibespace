@@ -15,11 +15,11 @@ import path from 'node:path';
 import './scratch.mjs';
 import { typedPage, NO_TYPE } from './lib/typed-page.mjs';
 
-const { ok, end, J, sleep, GROUPS, evalJs, until, run, shot, press, type, key, val, text, inUse, over, sent, sends, scene, all, group, line, missed } = await typedPage('typed-dialogs', { synced: true, copies: { before: {
+const { ok, end, J, sleep, GROUPS, evalJs, until, run, shot, press, type, key, val, text, inUse, over, sent, sends, scene, all, holds, group, line, missed } = await typedPage('typed-dialogs', { synced: true, copies: { before: {
   'frontends-dialog.js': [['if (old && old.state === f.state) old.draw(f); else made.set(', 'made.set('], ['if (!live || mine !== asked) return;', 'if (!live) return;']],
   'browser-exit-dialog.js': [['follow(ipInput, read.publicIp); follow(countryInput, read.country); follow(zoneInput, read.timezone);', "ipInput.value = read.publicIp || ''; countryInput.value = read.country || ''; zoneInput.value = read.timezone || '';"]],
-  'channel-webhook.js': [['if (row && row.revoked === v.revoked) row.draw(v); else rows.set(', 'rows.set(']],
-  'sidebar-mounts.js': [['        layRows(body, [...parts, manual, listWrap]);\n        try {', "        inp.value = ''; body.replaceChildren(...parts, manual, listWrap);\n        try {"]],
+  'channel-webhook.js': [['if (row && row.revoked === v.revoked) row.draw(v); else rows.set(', 'rows.set('], ['if (mine !== asked) return;', '']],
+  'sidebar-mounts.js': [['stale = () => mine !== drawing || !live()', 'stale = () => !live()'], ['        layRows(body, [...parts, manual, listWrap]);\n        try {', "        inp.value = ''; body.replaceChildren(...parts, manual, listWrap);\n        try {"]],
   'task-detail.js': [NO_TYPE, ['if (!exportRow || (exportRow.suggested !== suggested && exportRow.input.value === exportRow.suggested)) {', '{'], ['    else exportRow.pf.refresh();', '    '], ["':scope > .empty-hint:only-child'", "'.empty-hint:only-child'"], ['if (viewer) viewer.render(); else sayHeld();', 'sayHeld();']],
   'channel-account-dialogs.js': [["if (key !== now && (now !== drawn || held('cid') || held('csec'))) return null;", '']],
   'settings-ui.js': [NO_TYPE, ['if (typed.has(own)) return typed.get(own);', ''], ["if (inp.value === sent) inp.value = '';", "inp.value = '';"]],
@@ -48,10 +48,10 @@ export { showConnectAccountDialog as connectBefore } from './src/lib/channel-acc
     await run(`__ts.hold = 'GET /api/frontends'`); await push('__ts.fe.limitPerMinute = 100'); await run('__ts.hold = null'); await push('__ts.fe.limitPerMinute = 120'); await run('__ts.go()'); await sleep(300); s.late = await val(LIMIT);
     await sent(); await press(F + '.frontend-rename'); s.sent = (await sends('/api/frontends/'))[0]; await push(`__ts.fe.name = 'Kitchen'`); s.after = await val(NAME);   // what the hub took is the page's again
   });
-  ok(N.heard && N.inUse && N.name === 'My desk' && N.sent?.body.name === 'My desk', '① a name half typed stands over the mirror\'s next word, still in use, and Rename sends it whole', N);
-  ok(O.heard && !O.inUse && O.name !== 'My desk', '① RED: the row made anew takes the box from under the hand', O);
-  ok(N.seenMoved && N.limit === '90' && N.after === 'Kitchen', '① …«last seen» moves beside it, the limit nobody typed in follows, and so does the name once the hub has taken it', N);
-  ok(N.late === '120' && O.late === '100', '① a read that answers behind a newer one draws nothing; RED: the older limit is drawn', { now: N.late, before: O.late });
+  ok(holds(() => N.heard && N.inUse && N.name === 'My desk' && N.sent?.body.name === 'My desk'), '① a name half typed stands over the mirror\'s next word, still in use, and Rename sends it whole', N);
+  ok(holds(() => O.heard && !O.inUse && O.name !== 'My desk'), '① RED: the row made anew takes the box from under the hand', O);
+  ok(holds(() => N.seenMoved && N.limit === '90' && N.after === 'Kitchen'), '① …«last seen» moves beside it, the limit nobody typed in follows, and so does the name once the hub has taken it', N);
+  ok(holds(() => N.late === '120' && O.late === '100'), '① a read that answers behind a newer one draws nothing; RED: the older limit is drawn', { now: N.late, before: O.late });
 }
 // ── ② The way out of a browser ──
 {
@@ -63,10 +63,10 @@ export { showConnectAccountDialog as connectBefore } from './src/lib/channel-acc
     s.boxes = [await val('.bexit-ip'), await val('.bexit-country'), await val('.bexit-tz')]; s.said = await text('.bnew-refusal'); if (now) await shot('2-exit');
     await sent(); await press('.bexit-keep'); s.kept = (await sends('/egress'))[0]?.body;
   });
-  ok(all([N, O], (s) => s.held && s.read), '② premise, both: the answer was held until a country stood typed', [N, O]);
-  ok(J(N.boxes) === J(['203.0.113.9', 'DE', 'America/New_York']) && N.kept?.country === 'DE' && N.kept.source === 'typed', '② a country typed while Check is on its way stands, the rest is filled in, and Keep keeps it as typed', N);
-  ok(!!N.said && N.said.includes('what you typed meanwhile stands; there it read US.'), '② …and the line says what was read there', N.said);
-  ok(O.boxes[1] !== 'DE', '② RED: the answer writes over it', O.boxes);
+  ok(holds(() => all([N, O], (s) => s.held && s.read)), '② premise, both: the answer was held until a country stood typed', [N, O]);
+  ok(holds(() => J(N.boxes) === J(['203.0.113.9', 'DE', 'America/New_York']) && N.kept?.country === 'DE' && N.kept.source === 'typed'), '② a country typed while Check is on its way stands, the rest is filled in, and Keep keeps it as typed', N);
+  ok(holds(() => !!N.said && N.said.includes('what you typed meanwhile stands; there it read US.')), '② …and the line says what was read there', N.said);
+  ok(holds(() => O.boxes[1] !== 'DE'), '② RED: the answer writes over it', O.boxes);
 }
 // ── ③ A webhook's callers ──
 {
@@ -84,12 +84,15 @@ export { showConnectAccountDialog as connectBefore } from './src/lib/channel-acc
     s.heard = await push(`__ts.callers = [__ts.c('c0', 'First'), { ...__ts.callers[0], lastCallAt: Date.now() - 60000 }, { ...__ts.callers[1], delivery: { mode: 'reply-url', replyUrl: 'https://moved.example/in' } }, __ts.callers[2]]`);
     s.inUse = await inUse(URL_); await type('example/in'); s.url = await val(URL_); s.moved = await text(C + '.chan-wh-dim') !== was; s.order = await evalJs(`[...document.querySelectorAll('[data-wh-caller]')].map((x) => x.dataset.whCaller)`); s.other = await val(C2 + '.chan-wh-delivery input'); if (now) await shot('3-callers');
     await run(`document.querySelector(${J(C)} + '.chan-wh-delivery .mounts-btn-primary')?.setAttribute('data-save', '1')`); s.saved = await evalJs(`!!document.querySelector('[data-save]')`) && await press('[data-save]'); s.sent = (await sends('/delivery', s.saved ? 4000 : 10))[0]?.body.delivery; await sleep(400); s.gone = await evalJs(`!document.querySelector(${J(URL_)})`); s.line = await text(C + '.chan-wh-caller-line');
+    // an older read answers behind a newer one
+    const named = (n) => push(`__ts.callers = __ts.callers.map((x) => (x.id === 'c2' ? { ...x, name: '${n}' } : x))`); await run(`__ts.hold = 'GET /api/channels/webhook/paths'`); s.overlap = await named('Older'); await run('__ts.hold = null'); s.overlap = await named('Newer') && s.overlap && await evalJs('__ts.held.length') === 1; await run('__ts.go()'); await sleep(400); s.late = await text(C2 + '.chan-wh-caller-name');
   });
-  ok(all([N, O], (s) => s.heard && J(s.order) === J(['c0', 'c1', 'c2', 'c3'])), '③ premise, both: that caller called, and another one was registered above it', [N, O]);
-  ok(N.inUse && N.url === 'https://new.example/in' && N.moved && N.sent?.replyUrl === 'https://new.example/in', '③ an open Delivery… stands over that caller\'s next call, still in use, its «last call» moves above it, and Save sends the address whole', N);
-  ok(N.gone && !!N.line && N.line.includes('https://new.example/in') && N.other === 'https://moved.example/in', '③ …saved, it folds and the line says the new address; one nobody typed in shows what another device saved', N);
-  ok(N.aside && N.asideUrl === 'https://aside.example/', '③ …and an address typed, then put aside for «no replies», is still in its box after a call', N.asideUrl);
-  ok(!O.inUse && O.url === null, '③ RED: the row made anew takes the editor with it', O);
+  ok(holds(() => all([N, O], (s) => s.heard && J(s.order) === J(['c0', 'c1', 'c2', 'c3']))), '③ premise, both: that caller called, and another one was registered above it', [N, O]);
+  ok(holds(() => N.inUse && N.url === 'https://new.example/in' && N.moved && N.sent?.replyUrl === 'https://new.example/in'), '③ an open Delivery… stands over that caller\'s next call, still in use, its «last call» moves above it, and Save sends the address whole', N);
+  ok(holds(() => N.gone && !!N.line && N.line.includes('https://new.example/in') && N.other === 'https://moved.example/in'), '③ …saved, it folds and the line says the new address; one nobody typed in shows what another device saved', N);
+  ok(holds(() => N.aside && N.asideUrl === 'https://aside.example/'), '③ …and an address typed, then put aside for «no replies», is still in its box after a call', N.asideUrl);
+  ok(holds(() => !O.inUse && O.url === null), '③ RED: the row made anew takes the editor with it', O);
+  ok(holds(() => N.overlap && O.overlap && N.late === 'Newer' && O.late === 'Older'), '③ a read that answers behind a newer one draws nothing; RED: the older name is drawn', { now: N.late, before: O.late });
 }
 // ── ④ Ports ──
 {
@@ -104,10 +107,14 @@ export { showConnectAccountDialog as connectBefore } from './src/lib/channel-acc
     s.inUse = await inUse(BOX); await type('80'); s.port = await val(BOX); if (now) await shot('4-ports');
     await run(`[...document.querySelectorAll('#ports-dialog .mounts-btn')].find((b) => b.textContent === 'Stop').dataset.stop = '1'`); await press('[data-stop]'); s.stopped = await until(`!document.querySelector('#ports-dialog [data-stop]')`, 5000); await sleep(200); s.port2 = await val(BOX); s.boxes = await evalJs(`document.querySelectorAll(${J(BOX)}).length`);
     await sent(); await press('#ports-dialog input[type=text] + .btn-create'); s.sent = (await sends('/port-forward', 2000))[0]?.body; await sleep(300); s.after = await val(BOX);
+    // an older read answers behind a newer one
+    const again = async (ports) => { const was = await evalJs(`__ts.asked['GET /api/hosts/h1/ports'] || 0`); await run(`__ts.ports = ${J(ports)}; __ts.sidebar._portsDialogRefresh('h1')`); return until(`(__ts.asked['GET /api/hosts/h1/ports'] || 0) > ${was}`, 4000); };
+    await run(`__ts.hold = 'GET /api/hosts/h1/ports'`); s.overlap = await again([{ port: 6001, proc: 'older' }]); await run('__ts.hold = null'); s.overlap = await again([{ port: 6002, proc: 'newer' }]) && s.overlap && await listed(':6002') && await evalJs('__ts.held.length') === 1; await run('__ts.go()'); await sleep(400); s.late = await evalJs(`[6001, 6002].filter((p) => document.querySelector('#ports-dialog').textContent.includes(':' + p))`);
   });
-  ok(all([N, O], (s) => s.listed && s.stopped), '④ premise, both: the new port came into the list, and the Stop on another row landed', [N, O]);
-  ok(N.inUse && N.port === '8080' && N.port2 === '8080' && N.boxes === 1 && N.sent?.port === 8080 && N.after === '', '④ a port half typed stands over a program that begins to listen there and over a Stop on another row, once; Forward sends it, and the box is empty behind it', N);
-  ok(!O.inUse && O.port !== '8080', '④ RED: the parts drawn anew take it', O);
+  ok(holds(() => all([N, O], (s) => s.listed && s.stopped)), '④ premise, both: the new port came into the list, and the Stop on another row landed', [N, O]);
+  ok(holds(() => N.inUse && N.port === '8080' && N.port2 === '8080' && N.boxes === 1 && N.sent?.port === 8080 && N.after === ''), '④ a port half typed stands over a program that begins to listen there and over a Stop on another row, once; Forward sends it, and the box is empty behind it', N);
+  ok(holds(() => !O.inUse && O.port !== '8080'), '④ RED: the parts drawn anew take it', O);
+  ok(holds(() => N.overlap && O.overlap && J(N.late) === J([6002]) && J(O.late) !== J([6002])), '④ a list that answers behind a newer one draws nothing; RED: the older one is drawn', { now: N.late, before: O.late });
 }
 // ── ⑤ A Task Group's export path, over the hub's own groups and files ──
 {
@@ -127,11 +134,17 @@ export { showConnectAccountDialog as connectBefore } from './src/lib/channel-acc
     // a file that is not there yet: Import says so, and finds it once it has come and the window was drawn again
     if (now) { const late = path.join(dir, 'late.md'); await over(BOX, late); await sleep(500); await left(); await run(`document.querySelectorAll('[data-more-row="export"] .task-detail-acwrap > button')[1].dataset.imp = '1'`); await sent(); await press('[data-imp]'); await sleep(900); s.notThere = (await sent()).filter((x) => x.to === '/api/tasks/import').length; fs.copyFileSync(mine, late); await line(id, 'the file has come', 'one'); await sleep(500); await press('[data-imp]'); await until(`__ts.sent.some((x) => x.to === '/api/tasks/import')`, 5000); s.imported = (await sent()).filter((x) => x.to === '/api/tasks/import').map((x) => path.basename(x.body.path)); }
   });
-  ok(all([N, O], (s) => s.id && s.suggested && s.told && s.left), '⑤ premise, both: the box opens on the suggested file, a line of the group came while the path was typed, and Tab left the box', [N, O]);
-  ok(N.path === 'typed.md' && N.typedWritten && !N.otherWritten, '⑤ typed, left by Tab, Export ⇒ the file that was typed is written, no other', N);
-  ok(N.focus && !O.focus && N.typedOverMove === 'typed.md', '⑤ …the focus is where that Tab went (RED: nowhere), and the typed path stands as the group\'s own folder moves', N);
-  ok(N.notThere === 0 && J(N.imported) === J(['late.md']), '⑤ …a file that was not there is asked for again once the window was drawn again: Import reads it', [N.notThere, N.imported]);
-  ok(O.path !== 'typed.md' && !O.typedWritten && O.otherWritten, '⑤ RED: the path goes back to the suggested one, and Export writes THAT file', O);
+  ok(holds(() => all([N, O], (s) => s.id && s.suggested && s.told && s.left)), '⑤ premise, both: the box opens on the suggested file, a line of the group came while the path was typed, and Tab left the box', [N, O]);
+  ok(holds(() => N.path === 'typed.md' && N.typedWritten && !N.otherWritten), '⑤ typed, left by Tab, Export ⇒ the file that was typed is written, no other', N);
+  ok(holds(() => N.focus && !O.focus && N.typedOverMove === 'typed.md'), '⑤ …the focus is where that Tab went (RED: nowhere), and the typed path stands as the group\'s own folder moves', N);
+  ok(holds(() => N.notThere === 0 && J(N.imported) === J(['late.md'])), '⑤ …a file that was not there is asked for again once the window was drawn again: Import reads it', [N.notThere, N.imported]);
+  ok(holds(() => O.path !== 'typed.md' && !O.typedWritten && O.otherWritten), '⑤ RED: the path goes back to the suggested one, and Export writes THAT file', O);
+  const [G5] = await scene('⑤ nobody typed', async (s, now) => {
+    const name = now ? 'untyped-now' : 'untyped-before', id = await group(name), moved = path.join(GROUPS, `${name}-moved`), file = (dir) => path.join(dir, `${id}.md`); fs.mkdirSync(moved);
+    await run(`${now ? 'app.openTaskDetail' : '__typedProbe.detailBefore.bind(null, app)'}(${J(id)}, { tab: 'settings', full: true })`); await until(`!!document.querySelector('.task-detail-more')`); await run(`document.querySelector('.task-detail-more').open = true`); await sleep(300); s.first = await val(BOX) === file(path.join(GROUPS, name));
+    await run(`await __ts.real('/api/tasks/${id}', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: ${J(J({ contextDir: moved }))} })`); s.follows = await until(`document.querySelector(${J(BOX)})?.value === ${J(file(moved))}`, 5000);
+  });
+  ok(holds(() => G5.first && G5.follows), '⑤ …a path nobody typed goes with the group\'s own folder', G5);
 }
 // ── ⑥ A new channel account ──
 {
@@ -146,14 +159,14 @@ export { showConnectAccountDialog as connectBefore } from './src/lib/channel-acc
     await open(now); s.open = await drawn(); s.first = await val(APP);
     await run(`document.querySelector(${J(APP)}).focus()`); await key('ArrowDown', 40); await key('ArrowDown', 40); s.picked = await val(APP); await run('__ts.go()'); await sleep(600); s.stands = await val(APP); s.shown = await shown(); if (now) await shot('6-account');
   });
-  ok(all([N, O], (s) => s.open && s.first === 'company' && s.picked === 'custom'), '⑥ premise, both: another app was picked before the running sign-in\'s answer', [N, O]);
-  ok(N.stands === 'custom' && N.shown === false, '⑥ the picked app stands, and the other app\'s sign-in is not laid under it', N);
-  ok(O.stands === 'other' && O.shown === true, '⑥ RED: the running sign-in\'s app is set over it', O);
+  ok(holds(() => all([N, O], (s) => s.open && s.first === 'company' && s.picked === 'custom')), '⑥ premise, both: another app was picked before the running sign-in\'s answer', [N, O]);
+  ok(holds(() => N.stands === 'custom' && N.shown === false), '⑥ the picked app stands, and the other app\'s sign-in is not laid under it', N);
+  ok(holds(() => O.stands === 'other' && O.shown === true), '⑥ RED: the running sign-in\'s app is set over it', O);
   // (the hub names a typed app's sign-in, and one under a storage mount's client, by one word)
   const [T, U] = await scene('⑥ typed app', async (s, now) => { await open(now, { ...running, credentialKey: 'custom' }); s.open = await drawn(); await run(`document.querySelector(${J(APP)}).focus()`); await key('ArrowDown', 40); s.picked = await val(APP); await run('__ts.go()'); await sleep(600); s.stands = await val(APP); s.shown = await shown(); });
-  ok(T.open && T.picked === 'other' && T.stands === 'other' && T.shown === false && U.shown === true, '⑥ …nor is a sign-in under a typed app laid under the company\'s one just picked; RED: it is', [T, U]);
+  ok(holds(() => T.open && T.picked === 'other' && T.stands === 'other' && T.shown === false && U.shown === true), '⑥ …nor is a sign-in under a typed app laid under the company\'s one just picked; RED: it is', [T, U]);
   missed.clear(); await run('Object.assign(__ts, { on: {}, hold: null, held: [], sent: [], asked: {} })'); await open(true); await drawn(); await run('__ts.go()'); await sleep(600);
-  ok(await val(APP) === 'other' && await shown(), '⑥ nobody picked: the running sign-in is shown, under its own app', await val(APP));
+  const app0 = await val(APP), shown0 = await shown(); ok(app0 === 'other' && shown0 === true, '⑥ nobody picked: the running sign-in is shown, under its own app', [app0, shown0]);
   await run(`for (const w of [...app.wm.windows.values()]) { w.onCloseRequest = null; app.wm.closeWindow(w.id); }`);
 }
 // ── ⑦ A plugin's hidden value in Settings ──
@@ -172,10 +185,10 @@ export { showConnectAccountDialog as connectBefore } from './src/lib/channel-acc
     // typed on while a Save is on its way
     await run(`const b = document.querySelector(${J(ROW + 'button')}); b.dataset.save = '1'; const at = 'POST /api/plugins/' + (document.querySelector(${J(ROW)}).dataset.secretOf || 'frp/token').split('/')[0] + '/config'; __ts.on[at] = { ok: true }; __ts.hold = at`); await over(BOX, 'first'); await press('[data-save]'); s.way = await until('__ts.held.length > 0', 4000); await press(BOX); await key('End', 35); await type('-more'); await run('__ts.go()'); await sleep(300); s.on = await val(BOX);
   });
-  ok(all([N, O], (s) => s.open && s.drawn), '⑦ premise, both: the list of accounts answered while a hidden value was half typed, and the rows were drawn anew', [N, O]);
-  ok(N.inUse && N.whole && N.search && N.back && N.advanced && N.once === 1, '⑦ a plugin\'s hidden value half typed stands over the late answer, still in use, over a search that leaves its section out and over the advanced switch', N);
-  ok(N.elsewhere === false && N.sent === true && N.after === '', '⑦ …it is in its box and nowhere else in the page, Save sends it, and the box is empty behind it', N);
-  ok(N.way && O.way && N.on === 'first-more' && O.on === '', '⑦ typed on while Save is on its way: it stands; RED: «Saved» empties the box', [N.on, O.on]);
-  ok(!O.inUse && !O.whole, '⑦ RED: the rows drawn anew lose it', O);
+  ok(holds(() => all([N, O], (s) => s.open && s.drawn)), '⑦ premise, both: the list of accounts answered while a hidden value was half typed, and the rows were drawn anew', [N, O]);
+  ok(holds(() => N.inUse && N.whole && N.search && N.back && N.advanced && N.once === 1), '⑦ a plugin\'s hidden value half typed stands over the late answer, still in use, over a search that leaves its section out and over the advanced switch', N);
+  ok(holds(() => N.elsewhere === false && N.sent === true && N.after === ''), '⑦ …it is in its box and nowhere else in the page, Save sends it, and the box is empty behind it', N);
+  ok(holds(() => N.way && O.way && N.on === 'first-more' && O.on === ''), '⑦ typed on while Save is on its way: it stands; RED: «Saved» empties the box', [N.on, O.on]);
+  ok(holds(() => !O.inUse && !O.whole), '⑦ RED: the rows drawn anew lose it', O);
 }
 end();

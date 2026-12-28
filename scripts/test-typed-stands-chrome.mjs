@@ -11,7 +11,7 @@
 import { stillPresser } from './scratch.mjs';
 import { typedPage, NO_TYPE, NO_ACTION } from './lib/typed-page.mjs';
 
-const { ok, end, J, sleep, CDP_PORT, target, cdp, evalJs, until, run, shot, press, type, key, val, inUse, sent, noToasts, scene, all, group, line } = await typedPage('typed-stands', { copies: { before: {
+const { ok, end, J, sleep, CDP_PORT, target, cdp, evalJs, until, run, shot, press, type, key, val, inUse, sent, noToasts, scene, all, holds, group, line } = await typedPage('typed-stands', { copies: { before: {
   'blur-commit.js': [["left(input, () => commit('blur')); });", "afterPointerUp(() => commit('blur')); });"], ['export function left(input, fn) {\n', 'export function left(input, fn) {\n  if (fn) { afterPointerUp(fn); return; }\n']],   // every «blur» a leaving
   'task-detail.js': [NO_TYPE, ["from './task-log.js';", "from './task-log-before.js';"], ["from './blur-commit.js';", "from './blur-commit-before.js';"], ["':scope > .empty-hint:only-child'", "'.empty-hint:only-child'"], ['if (viewer) viewer.render(); else sayHeld();', 'sayHeld();'],
     ['if (await writeRows(rows)) return;', 'await writeRows(rows); if (rows) return;'], ["add.value = keyTyped.get(rk) || '';", '']],
@@ -20,7 +20,6 @@ const { ok, end, J, sleep, CDP_PORT, target, cdp, evalJs, until, run, shot, pres
   'blur-commit.js': [['if (inUse(input) || !drawn(input)) return;', 'if (inUse(input)) return;'], ['if (input.isConnected !== false) afterPointerUp(', 'if (input.isConnected !== false && drawn(input)) afterPointerUp(']],
   'task-log.js': [NO_ACTION, ["from './blur-commit.js';", "from './blur-commit-late.js';"]],
 } }, probe: `export { openTaskDetail as detailBefore } from './src/lib/task-detail-before.js'; export { openTaskLog as logBefore } from './src/lib/task-log-before.js'; export { openTaskLog as logLate } from './src/lib/task-log-late.js';` });
-const holds = (f) => { try { return f() === true; } catch { return false; } };   // (a scene that did not run to its end is red by its premise, and the walk goes on)
 const toasts = () => evalJs(`[...document.querySelectorAll('#global-toasts .global-toast-body')].map((x) => x.textContent).join(' | ')`);
 /** what a box's words were sent as since the last look: a note, a Backlog row, a row's key files */
 const sentWords = async () => (await sent()).map((x) => x.body?.note || x.body?.backlogAdd?.text || (x.body?.ctx && x.body.ctx.flatMap((c) => c.keys || []).join())).filter(Boolean);
@@ -71,13 +70,13 @@ const whole = (x) => !!x && x.same && x.inUse && x.words === HALF && x.sent.leng
     await run(`__ts.on['GET /api/tasks'] = { unread: { code: 'torn' } }; app.sidebar._fetchTasks()`); s.held = await until(`document.querySelector('.task-detail-body').textContent.includes('cannot be read right now') && !document.querySelector('${BOX}')`, 5000); await sleep(400); s.sent = await sentWords();
     await run(`delete __ts.on['GET /api/tasks']; app.sidebar._fetchTasks()`); s.lifted = await until(`!!document.querySelector('${BOX}')`, 5000); await sleep(300); s.words = await val(BOX); s.after = await sentWords(); s.inTheGroup = (await notesOf(id)).includes(HALF); await run(`document.querySelector('${BOX}').value = ''`);
     if (now) {   // …the caret goes nowhere as they read again: a person who typed in the Backlog's box, and went to another one meanwhile, types on there
-      await press(TAB('backlog')); await until(`!!document.querySelector('${PARK}')`); await half(PARK); await run(`__ts.on['GET /api/tasks'] = { unread: { code: 'torn' } }; app.sidebar._fetchTasks()`); await until(`!document.querySelector('${PARK}')`, 5000); await run(`document.body.insertAdjacentHTML('beforeend', '<textarea id="ts-else" style="position:fixed;left:0;bottom:0;z-index:99999"></textarea>'); document.getElementById('ts-else').focus()`);
-      await run(`delete __ts.on['GET /api/tasks']; app.sidebar._fetchTasks()`); await until(`!!document.querySelector('${PARK}')`, 5000); await sleep(300); s.caret = await inUse('#ts-else'); s.parked = await val(PARK); await run(`document.getElementById('ts-else').remove(); document.querySelector('${PARK}').value = ''`);
+      await press(TAB('backlog')); await until(`!!document.querySelector('${PARK}')`); await half(PARK); await run(`__ts.on['GET /api/tasks'] = { unread: { code: 'torn' } }; app.sidebar._fetchTasks()`); s.boxWent = await until(`!document.querySelector('${PARK}')`, 5000); await run(`document.body.insertAdjacentHTML('beforeend', '<textarea id="ts-else" style="position:fixed;left:0;bottom:0;z-index:99999"></textarea>'); document.getElementById('ts-else').focus()`);
+      await run(`delete __ts.on['GET /api/tasks']; app.sidebar._fetchTasks()`); s.boxBack = await until(`!!document.querySelector('${PARK}')`, 5000); await sleep(300); s.caret = await inUse('#ts-else'); s.parked = await val(PARK); await run(`document.getElementById('ts-else').remove(); document.querySelector('${PARK}').value = ''`);
     }
   });
   ok(holds(() => K.held && L.held && K.lifted && L.lifted), 'the groups cannot be read: premise, both: the window said so over the half sentence, and filled in again', [K, L]);
   ok(holds(() => K.sent.length === 0 && K.after.length === 0 && K.words === HALF && !K.inTheGroup), 'the groups cannot be read: nothing is sent, and the half sentence is in its box when they read again', K);
-  ok(holds(() => K.caret === true && K.parked === HALF), 'the groups cannot be read: …half an item in the Backlog\'s box is kept as well, and the caret stays where the person went meanwhile', K);
+  ok(holds(() => K.boxWent && K.boxBack && K.caret === true && K.parked === HALF), 'the groups cannot be read: …half an item in the Backlog\'s box is kept as well, and the caret stays where the person went meanwhile', K);
   ok(holds(() => J(L.sent) === J([HALF]) && L.words === ''), 'the groups cannot be read: RED: it is sent, and gone from the box', L);
 }
 // ── NOBODY LEFT IT ──
@@ -124,12 +123,12 @@ const whole = (x) => !!x && x.same && x.inUse && x.words === HALF && x.sent.leng
   const [S, R] = await scene('left by the person, another window\'s tab in the same frame:', async (s, now) => {
     const id = await group(now ? 'strip-now' : 'strip-late'), id2 = await group(now ? 'strip-other-now' : 'strip-other-late'); await line(id, 'the first', 'one'); await openLog(now, id, 'activity', 'logLate'); await openLog(true, id2);
     await run(`const a = ${winOf(id)}; a.content.dataset.host = '1'; app.wm.createTabChain(a, ${winOf(id2)}, { show: false })`); await until(`!!document.querySelector('${await tabOf(id2)}')`); await sleep(300); const own = await tabOf(id), other = await tabOf(id2), seenNow = () => evalJs(`document.querySelector('${FRAME}${BOX}').getClientRects().length > 0`);
-    await press(FRAME + BOX); await type('by the strip'); await press(other); await sleep(600); s.hidden = !(await seenNow()); s.notes = [(await notesOf(id)).filter((x) => x === 'by the strip').length]; await press(own); await sleep(300); s.shown = [await seenNow(), await val(FRAME + BOX)]; await run(`document.querySelector('${FRAME}${BOX}').value = ''`);
+    await press(FRAME + BOX); await type('by the strip'); await press(other); await sleep(600); s.said = await toasts(); s.hidden = !(await seenNow()); s.notes = [(await notesOf(id)).filter((x) => x === 'by the strip').length]; await press(own); await sleep(300); s.shown = [await seenNow(), await val(FRAME + BOX)]; await run(`document.querySelector('${FRAME}${BOX}').value = ''`);
     await press(FRAME + BOX); await type('by a finger there'); await noToasts(); await cdp('Emulation.setTouchEmulationEnabled', { enabled: true }); s.touched = await tap(other); await cdp('Emulation.setTouchEmulationEnabled', { enabled: false }); await sleep(600); s.hidden2 = !(await seenNow()); s.notes.push((await notesOf(id)).filter((x) => x === 'by a finger there').length); await press(own); await sleep(300); s.shown2 = await val(FRAME + BOX); await run(`document.querySelector('${FRAME}${BOX}').value = ''`);
   }, 'late');
   ok(holds(() => all([S, R], (s) => s.hidden && s.hidden2 && s.shown[0] && s.touched === 'touch')), 'another window\'s tab in the same frame: premise, both: pressed by mouse and by finger, the pane went, and came back at its own tab', [S, R]);
-  ok(holds(() => J(S.notes) === J([1, 1]) && S.shown[1] === '' && S.shown2 === ''), 'another window\'s tab in the same frame: the note is sent once each time, and the box is empty behind it', S);
-  ok(holds(() => J(R.notes) === J([0, 0])), 'another window\'s tab in the same frame: RED, «is it drawn» asked behind the press: nothing is sent, and nothing is said', R);
+  ok(holds(() => J(S.notes) === J([1, 1]) && S.shown[1] === '' && S.shown2 === '' && S.said.includes(SAVED)), 'another window\'s tab in the same frame: the note is sent once each time, and the box is empty behind it', S);
+  ok(holds(() => J(R.notes) === J([0, 0]) && R.said === ''), 'another window\'s tab in the same frame: RED, «is it drawn» asked behind the press: nothing is sent, and nothing is said', R);
 
   const [Y] = await scene('side by side, a tab of the other side pressed:', async (s, now) => {
     const ids = []; for (const k of ['left', 'right', 'right-two']) { ids.push(await group(`${k}-${now ? 'now' : 'before'}`)); await openLog(now || k !== 'left', ids.at(-1)); }
@@ -172,6 +171,11 @@ const whole = (x) => !!x && x.same && x.inUse && x.words === HALF && x.sent.leng
     await press(BOX); await type('one'); await key('Enter', 13); await type('two'); await key('Enter', 13); await type('three'); s.held = await evalJs('__ts.held.length'); await run('__ts.go()'); await sleep(500); s.words = await val(BOX); await run(`document.querySelector('${BOX}').value = ''`);
   });
   ok(holds(() => E.held === 2 && F.held === 2 && E.words === 'one two three' && F.words === 'three'), 'two notes refused one behind the other come back in the order they were written, before what was typed since; RED: both are gone', [E, F]);
+  const [M1] = await scene('refused late, the log open in two windows:', async (s, now) => {
+    const id = await group(now ? 'late-two-now' : 'late-two-before'), at = `POST /api/tasks/${id}/progress`, HERE = `.task-detail-body ${BOX}`, THERE = `.task-log:not(.task-log-embedded) ${BOX}`; await line(id, 'the first', 'one'); await openLog(now, id); await openGroup(now, id, 'activity'); s.two = await until(`document.querySelectorAll('${BOX}').length === 2`, 5000);
+    await run(`__ts.on[${J(at)}] = { status: 503, error: 'the scene refuses' }; __ts.hold = ${J(at)}`); await press(HERE); await type('sent from there'); await press('.window:has(.task-detail-tabs) .win-close'); s.gone = await until(`document.querySelectorAll('${BOX}').length === 1`, 5000); s.held = await evalJs('__ts.held.length'); await run('__ts.go()'); await sleep(500); s.words = await val(THERE); await run(`document.querySelector('${BOX}').value = ''`);
+  });
+  ok(holds(() => M1.two && M1.gone && M1.held === 1 && M1.words === 'sent from there'), 'refused late, the log open in two windows, the one it was sent from closed meanwhile: the words come back into the box that stands', M1);
   ok(holds(() => O.words === '' && O.words2 === '' && O.said.includes(SAVED) && O.said2.includes(SAVED)), 'refused, or no hub: RED: the words are gone, and the page says «Saved…»', O);
 }
 // ── the other boxes that save as they are left ──
@@ -209,8 +213,25 @@ const whole = (x) => !!x && x.same && x.inUse && x.words === HALF && x.sent.leng
     const id = await group(now ? 'park2-now' : 'park2-before'), at = `PATCH /api/tasks/${id}`, parked = async () => ((await rowOf(id)).backlog || []).map((b) => b.text), back = async () => { await until(`!!document.querySelector('${PARK}')`); await sleep(300); return val(PARK); }; await openGroup(now, id, 'backlog'); await back();
     await run(`__ts.on[${J(at)}] = { status: 503, error: 'the scene refuses' }`); await press(PARK); await type('refused behind the tab'); await press(TAB('members')); await sleep(600); await press(TAB('backlog')); s.words = [await back()]; await press('.window:has(.task-detail-tabs) .win-close'); await sleep(500); await openGroup(now, id, 'backlog'); s.words.push(await back());
     await run(`delete __ts.on[${J(at)}]`); if (now) { await press(PARK); await press(TAB('members')); await sleep(700); s.parked = await parked(); await press(TAB('backlog')); s.after = await back(); }
+    if (now) {   // the answer comes two viewers later: the words are shown in each meanwhile, sent from the second as well, and leave the third
+      await run(`__ts.hold = ${J(at)}`); await press(PARK); await type('answered late'); await press(TAB('members')); await sleep(400); await press(TAB('backlog')); s.walk = [await back()]; await press(PARK); await press(TAB('members')); await sleep(400); await press(TAB('backlog')); s.walk.push(await back()); s.held = await evalJs('__ts.held.length');
+      await run('__ts.go()'); s.left = await until(`document.querySelector('${PARK}').value === ''`, 5000); await sleep(400); s.once = (await parked()).filter((x) => x === 'answered late').length;
+      // …and the same words again, once the hub has them: another item
+      await sleep(5); await press(PARK); await type('answered late'); await key('Enter', 13); for (let i = 0; i < 20 && (await parked()).filter((x) => x === 'answered late').length < 2; i++) await sleep(150); s.twice = (await parked()).filter((x) => x === 'answered late').length;
+    }
   });
   ok(holds(() => J(P2.words) === J(['refused behind the tab', 'refused behind the tab']) && J(Q2.words) === J(['', ''])), 'the Backlog\'s «+ Park an item»: refused as another tab of the window was pressed, the words stand there when it is opened again, and over ✕; RED: they are gone', [P2, Q2]);
   ok(holds(() => J(P2.parked) === J(['refused behind the tab']) && P2.after === ''), '…then left by a press on another tab: parked once, and the box is empty behind it', P2);
+  ok(holds(() => P2.held === 2 && J(P2.walk) === J(['answered late', 'answered late']) && P2.left === true && P2.once === 1), '…the hub answers two openings of that tab later: the words stood in each, sent twice they are ONE item, and they leave the box that shows them', P2);
+  ok(holds(() => P2.twice === 2), '…the same words typed again behind that are a second item', P2.twice);
+
+  // two windows on one group end with an item half typed in each: neither is lost
+  const [T2] = await scene('the Backlog\'s «+ Park an item», in two windows:', async (s, now) => {
+    const id = await group(now ? 'park3-now' : 'park3-before'), HERE = `.task-detail-body ${PARK}`, THERE = `.task-log:not(.task-log-embedded) ${PARK}`, put = (sel, words) => run(`document.querySelector(${J(sel)}).focus()`).then(() => type(words)); await openLog(now, id, 'backlog'); await openGroup(now, id, 'backlog'); await until(`!!document.querySelector(${J(HERE)})`);
+    const quiet = () => run(`__ts.on['PATCH /api/tasks/${id}'] = { status: 503, error: 'the scene refuses' }`); await quiet(); await put(THERE, 'from the log window'); await put(HERE, 'from the group window'); await sleep(500);
+    await run(`for (const w of [...app.wm.windows.values()]) app.wm.closeWindow(w.id)`); await until(`!document.querySelector('${PARK}')`, 3000); await sleep(400); const back = async () => { await openLog(now, id, 'backlog'); await until(`!!document.querySelector('${PARK}')`); await sleep(300); return val(PARK); };
+    s.first = await back(); await run(`delete __ts.on['PATCH /api/tasks/${id}']`); await press(PARK); await key('Enter', 13); await sleep(900); s.second = await val(PARK); await press(PARK); await key('Enter', 13); await sleep(900); s.empty = await val(PARK); s.parked = ((await rowOf(id)).backlog || []).map((b) => b.text).sort();
+  });
+  ok(holds(() => J([T2.first, T2.second].sort()) === J(['from the group window', 'from the log window']) && T2.empty === '' && J(T2.parked) === J(['from the group window', 'from the log window'])), 'the Backlog\'s «+ Park an item», half typed in two windows of one group, both closed: one item stands in the box, the other one behind it, and none is lost', T2);
 }
 end();
