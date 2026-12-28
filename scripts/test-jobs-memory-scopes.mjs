@@ -1373,7 +1373,7 @@ leg('§3 REAL ㉓ THE RECORD SAYS WHAT IT COULD NOT SEE — a process that left 
   // THE OLD WAIT, PLACED (r8881): the plant in force is read in the product's own words (the end's scan could not read 1 process) — else a
   // NAMED SKIP; the old wait's run then keeps no `left` (the master run's second try, at will) and this wait's is judged right
   if (!TP || !OP) { skip++; ok.say('  - SKIP the placed exec window (r8881): no mkfifo here'); }
-  else if (!OP.scanWords.some((l) => /could not read 1 process/.test(l))) { skip++; ok.say(`  - SKIP the placed exec window (r8881): the plant was not in force — its scan said no «could not read 1 process» (${JSON.stringify(OP.scanWords).slice(0, 200)})`); }
+  else if (!OP.scanWords.some((l) => /could not read \d+ process/.test(l))) { skip++; ok.say(`  - SKIP the placed exec window (r8881): the plant was not in force — its scan said no «could not read 1 process» (${JSON.stringify(OP.scanWords).slice(0, 200)})`); }
   else {
     ok(OP.sid === OP.cpid && !OP.ex.left && !taskGreen(OP), `PLACED (r8881): the OLD wait (the session only), the child held inside its exec window — its main ended there: the end's scan said «${OP.scanWords[0].slice(0, 80)}» and kept no row — left ${JSON.stringify(OP.ex.left)} (the master run's second try, at will)`, { left: OP.ex.left, sid: OP.sid, child: OP.cpid });
     ok(TP.sid === TP.cpid && taskGreen(TP), `…and THIS wait, in the same placed window, waits for the exec: «${TP.snap.run.endWords}», left ${JSON.stringify(TP.ex.left)}`, { left: TP.ex.left, sid: TP.sid, child: TP.cpid });
@@ -1887,8 +1887,10 @@ leg('§3 REAL ㊶ WHO SIGNALLED WHOM — a pod\'s task whose helper ends cleanly
     // round 11: the job ends ON THE LEG'S WORD, after its intent (it ended at 0.5 s on its own: the runner's load wrote the intent
     // after that end — the member SIGTERMed by the end's drain −260 ms «after» the intent, stopBy null: red)
     const E = engineIn(dir)({ memoryRungs: ['rlimit-data'], memorySample: { stopMs: 2000 } });
-    // (race: the intent near the job's own end at 0.5 s, the order NOT the leg's — the record names one of two outcomes)
-    const j = E.jobs.get(E.create({ kind: 'task', name: `who-${how}`, cmd: { argv: ['sh', '-c', `${MEMBER} echo ready; ${how === 'alone' ? 'exec sleep 30' : how === 'race' ? 'sleep 0.5' : `while [ ! -e ${go} ]; do sleep 0.02; done`}`] }, memoryMb: 1024, owner }, caller).job.id);
+    // (race: the intent near the job's own end at 0.5 s, the order NOT the leg's — the record names one of two outcomes. The PLACED race
+    // ends on the leg's word, so its neighbour stands before the end's scan by order: at 0.5 s of its own the job can be over before the
+    // neighbour is started, on a busy runner, and the control skips itself — it did in the hosted runs of 2.369.463)
+    const j = E.jobs.get(E.create({ kind: 'task', name: `who-${how}`, cmd: { argv: ['sh', '-c', `${MEMBER} echo ready; ${how === 'alone' ? 'exec sleep 30' : how === 'race' && !placeUnread ? 'sleep 0.5' : `while [ ! -e ${go} ]; do sleep 0.02; done`}`] }, memoryMb: 1024, owner }, caller).job.id);
     const pidOf = () => { try { const t = fs.readFileSync(pidF, 'utf8'); return /^\d+\s*$/.test(t) ? Number(t) : 0; } catch { return 0; } };
     const formed = await until(() => ready(j) && pidOf() > 0, 30000, 10);   // FORMED: the member stands with its trap set
     const member = pidOf(), memberId = PI.identityOf(member), st = (await E.pressReady(j), E._readStamp(j));
@@ -1933,12 +1935,13 @@ leg('§3 REAL ㊶ WHO SIGNALLED WHOM — a pod\'s task whose helper ends cleanly
   const RO = outcomeOf(R);
   if (R.formed) ok((RO.a || RO.b) && R.heard && !R.forced && !(R.left && R.left.force),
     `a Stop racing the job's own end names ONE of two outcomes — ${RO.words}${RO.scanWords.length ? ` (its end's scan said its own word: «${RO.scanWords[0].slice(0, 120)}»)` : ''} — the helper heard a SIGTERM, nothing by force`, R);
-  // THE PLACEMENT (r5663), law 1: the plant in force is read in the product's own words — the scan said it could not read 1 process; else
-  // a NAMED SKIP. Its job ends on its own (no intent written: outcome B, the hosted red's, by construction). Then the RELEASE's judge (no
+  // THE PLACEMENT (r5663), law 1: the plant in force is read in the product's own words — the scan said it could not read
+  // a process (a busy runner may add one of its own to the count); else a NAMED SKIP. Its job ends with no intent written
+  // (outcome B, the hosted red's, by construction). Then the RELEASE's judge (no
   // stop line at all for B) reads NEITHER over a scene whose outcome is right — the hosted first-try red, made at will — and THIS judge
   // names the outcome, the scan's word beside it
   const PO = outcomeOf(P);
-  const plantIn = PO.scanWords.some((l) => /could not read 1 process/.test(l));
+  const plantIn = PO.scanWords.some((l) => /could not read \d+ process/.test(l));
   if (!P.formed) { /* said above, NOT FORMED */ } else if (!plantIn) { skip++; ok.say(`  - SKIP the placed-unread race (r5663): the plant was not in force — its scan said no «could not read 1 process» (${JSON.stringify(P.saids).slice(0, 200)})`); }
   else {
     const releaseB = !P.stopBy && !P.said && P.code === 0, releaseA = P.stopBy === 'intent' && INTENT_LINE.test(P.said);
@@ -2251,7 +2254,7 @@ const oK=process.kill;process.kill=function(pid,sig){if(main&&reaped&&pid===main
   }
   // THE OLD JUDGE, PLACED (r8881): the plant in force is read in the product's own words — else a NAMED SKIP; then the old judge (the first
   // «stop:» line) reads the scan's word and goes red over a scene whose stop is right — the master run's first try, at will
-  const P46 = R46[3], plant46 = P46.scanWords.some((l) => /could not read 1 process/.test(l));
+  const P46 = R46[3], plant46 = P46.scanWords.some((l) => /could not read \d+ process/.test(l));
   if (!plant46) { skip++; ok.say(`  - SKIP the placed drain (r8881): the plant was not in force — its scan said no «could not read 1 process» (${JSON.stringify(P46.scanWords).slice(0, 200)})`); }
   else ok(SCAN_WORD.test(P46.first) && !/its main process had already ended\)$/.test(P46.first) && /its main process had already ended\)$/.test(P46.line), `PLACED (r8881): the drain's scan said its own word first («${P46.first.slice(0, 90)}») — the OLD judge (the first «stop:» line) reads it and goes red; this judge reads the stop's own line «${P46.line.slice(0, 110)}»`, P46);
 });
