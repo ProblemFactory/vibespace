@@ -20935,7 +20935,7 @@ export default {
   "those it opens": "自己开的",
   "Those it opens": "自己开的",
   "By name": "点名",
-  "given on for the whole team, it holds over this one too": "再分给别人时若对整个小组，对它自己也有效",
+  "given on for the whole team, it holds over this one too": "如果再分出去时是对整个小组，对它自己也同样有效",
   "It may pass this on": "可以再分给别人",
   "from “{name}”": "「{name}」给的",
   "Manages nobody": "没有管理权",
