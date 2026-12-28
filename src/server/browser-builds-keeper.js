@@ -683,7 +683,7 @@ function create(ctx, slot) {
     const want = ctx.defaultEngineNow().value, top = newestHere(), engines = [{ value: 'default', major: top ? top.major : null }], wrote = folder.major;
     const others = [want, ...ctx.engineIds().map((id) => 'plugin:' + id)].filter((x, i, all) => x !== 'default' && all.indexOf(x) === i);
     if (Number.isInteger(wrote) && engines[0].major !== wrote) for (const value of others) {
-      const id = ENG.choiceOfDefault(value).id, r = await engineSoon(id), v = BB.browserChoiceVerdict({ choice: { kind: 'plugin', id }, provider: p.provider, by: 'user', engine: r, label: p.label });
+      const id = ENG.choiceOfDefault(value).id, asked = await engineSoon(id), v = BB.browserChoiceVerdict({ choice: { kind: 'plugin', id }, provider: p.provider, by: 'user', engine: asked, label: p.label });
       if (v.ok) engines.push({ value, major: Number.isInteger(v.major) ? v.major : null }); else if (value === want) throw refusedOwn(v.code, ENG.ownRefusalText(v.error));
       if (v.ok && v.major === wrote) break;
     }
