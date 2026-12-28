@@ -70,11 +70,11 @@ console.log('⑤ RED controls (each plant through anchored())');
   // (d) THE CENSUS LEARNS (b): a «sync» row whose failure branch is gone — a copy of the keeper whose start lands its record
   // and IGNORES the answer — is RED by name (a landing whose answer nobody reads holds nothing)
   const ksrc = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
-  const KB = "      if (!commitSync()) throw failed('launch_not_on_disk', LAUNCH_NOT_ON_DISK);";
-  const ignored = anchored(ksrc, KB, "      commitSync();   // CONTROL: the landing's answer ignored", 'the start\'s failure branch');
+  const KB = "      if (!(await commitKept())) throw failed('launch_not_on_disk', LAUNCH_NOT_ON_DISK);";
+  const ignored = anchored(ksrc, KB, "      await commitKept();   // CONTROL: the landing's answer ignored", 'the start\'s failure branch');
   const s5 = sites.filter((s) => s.file !== 'src/server/browser-keeper.js').concat(siteOfFile(REPO, 'src/server/browser-keeper.js', { src: ignored }));
   const j5 = judge(s5, ROWS);
-  ok(j5.wrong.some((w) => w.startsWith('browser-keeper · src/server/browser-keeper.js · create > start · commitSync()') && /\(b\)/.test(w)), 'CONTROL (b) (a «sync» row whose failure branch is gone — the landing\'s answer ignored): RED by name', j5.wrong.slice(0, 3));
+  ok(j5.wrong.some((w) => w.startsWith('browser-keeper · src/server/browser-keeper.js · create > start · commitKept()') && /\(b\)/.test(w)), 'CONTROL (b) (a «waits» row whose failure branch is gone — the landing\'s answer ignored): RED by name', j5.wrong.slice(0, 3));
   // (e) THE CENSUS LEARNS (c) and (e): a «rides» row without its crash / readers reasons, and a why that borrows a suite's law
   const r6 = ROWS.map((r) => (r === rideRow ? { ...r, crash: '', readers: '' } : r.verdict === 'none' && r === ROWS.find((x) => x.verdict === 'none') ? { ...r, why: 'as test-something says' } : r));
   const j6 = judge(sites, r6);

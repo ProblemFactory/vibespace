@@ -363,11 +363,13 @@
   "key": "jobs · src/jobs.js · JobManager._spawnLanded · _save()",
   "verdict": "none",
   "why": "its stamp: the next write"
- }, {
+ },
+ {
   "key": "jobs · src/jobs.js · JobManager._bootAdoptOne · _save()",
   "verdict": "none",
   "why": "an adopted run's mark cleared"
- }, {
+ },
+ {
   "key": "jobs · src/jobs.js · JobManager._startAnswered · _dirty = true",
   "verdict": "none",
   "why": "the next paced save carries it"
@@ -702,11 +704,12 @@
   "why": "batch end; callers judged per row"
  },
  {
-  "key": "browser-keeper · src/server/browser-keeper.js · create > commitSync · commit()",
-  "verdict": "sync",
-  "why": "the helper: commit, then the bounded landing (landNow)",
-  "branch": "commit(); return landNow();",
-  "stops": "answers its landing to its caller"
+  "key": "browser-keeper · src/server/browser-keeper.js · create > commitKept · commit()",
+  "verdict": "waits",
+  "why": "the helper: commit, then what follows awaits the landing",
+  "at": "src/server/browser-keeper.js:function commitKept() { commit(); return registryKept(); }",
+  "branch": "src/server/browser-keeper.js:if (!(await commitKept())) throw failed('launch_not_on_disk', LAUNCH_NOT_ON_DISK);",
+  "stops": "Chrome's launch: refused by name"
  },
  {
   "key": "browser-keeper · src/server/browser-keeper.js · create > signinFactLanded · commit()",
@@ -730,11 +733,6 @@
   "key": "browser-keeper · src/server/browser-keeper.js · create > copyLeftCap · commit()",
   "verdict": "none",
   "why": "its start waits for no disk"
- },
- {
-  "key": "browser-keeper · src/server/browser-keeper.js · create > copyLeftCap · commitSync()",
-  "verdict": "sync-last",
-  "why": "its act's last step: the release's own synchronous save"
  },
  {
   "key": "browser-keeper · src/server/browser-keeper.js · create > conversationLeft · commit()",
@@ -809,9 +807,12 @@
   "readers": "the routes wait the landing; a second press finds it gone"
  },
  {
-  "key": "browser-keeper · src/server/browser-keeper.js · create > updateProfileNow · commitSync()",
-  "verdict": "sync-last",
-  "why": "its act's last step: the release's own synchronous save"
+  "key": "browser-keeper · src/server/browser-keeper.js · create > updateProfileNow · commit()",
+  "verdict": "waits",
+  "why": "the answer goes out once the act is on disk, waited for beside the loop (keptAnswer)",
+  "at": "src/routes/browser-trace.js:require('./browser.js').answerKept(k, res, r);",
+  "branch": "src/routes/browser.js:res.json(ok ? body : { ...body, ...FINISHES })",
+  "stops": "the answer's «done»: it says it finishes on landing"
  },
  {
   "key": "browser-keeper · src/server/browser-keeper.js · create > clearPin · commit()",
@@ -828,28 +829,21 @@
  },
  {
   "key": "browser-keeper · src/server/browser-keeper.js · create > setPin · commit()",
+  "verdict": "waits",
+  "why": "the answer goes out once the act is on disk, waited for beside the loop (keptAnswer)",
+  "at": "src/routes/browser.js:answerKept(k, res, pinAnswer(k, f, req.body?.profile, { by: 'user' }));",
+  "branch": "src/routes/browser.js:res.json(ok ? body : { ...body, ...FINISHES })",
+  "stops": "the answer's «done»: it says it finishes on landing"
+ },
+ {
+  "key": "browser-keeper · src/server/browser-keeper.js · create > restorePin · commit()",
   "verdict": "none",
-  "why": "its start waits for no disk"
- },
- {
-  "key": "browser-keeper · src/server/browser-keeper.js · create > setPin · commitSync()",
-  "verdict": "sync-last",
-  "why": "its act's last step: the release's own synchronous save"
- },
- {
-  "key": "browser-keeper · src/server/browser-keeper.js · create > restorePin · commitSync()",
-  "verdict": "sync-last",
-  "why": "its act's last step: the release's own synchronous save"
+  "why": "written before the conversation's own record"
  },
  {
   "key": "browser-keeper · src/server/browser-keeper.js · create > copyPin · commit()",
   "verdict": "none",
-  "why": "its start waits for no disk"
- },
- {
-  "key": "browser-keeper · src/server/browser-keeper.js · create > copyPin · commitSync()",
-  "verdict": "sync-last",
-  "why": "its act's last step: the release's own synchronous save"
+  "why": "written before the conversation's own record"
  },
  {
   "key": "browser-keeper · src/server/browser-keeper.js · create > stampGroupCap · commit()",
@@ -857,9 +851,12 @@
   "why": "cap stamp; next start stamps again"
  },
  {
-  "key": "browser-keeper · src/server/browser-keeper.js · create > setCap · commitSync()",
-  "verdict": "sync-last",
-  "why": "its act's last step: the release's own synchronous save"
+  "key": "browser-keeper · src/server/browser-keeper.js · create > setCap · commit()",
+  "verdict": "waits",
+  "why": "the answer goes out once the act is on disk, waited for beside the loop (keptAnswer)",
+  "at": "src/routes/browser.js:answerKept(k, res, r);",
+  "branch": "src/routes/browser.js:res.json(ok ? body : { ...body, ...FINISHES })",
+  "stops": "the answer's «done»: it says it finishes on landing"
  },
  {
   "key": "browser-keeper · src/server/browser-keeper.js · create > settleClose · commit()",
@@ -934,17 +931,19 @@
  },
  {
   "key": "browser-keeper · src/server/browser-keeper.js · create > userStoppedDisplay · dirty = true",
-  "verdict": "sync",
-  "why": "the person's stop lands before the display is torn down (commitSync)",
-  "branch": "if (!landed) return { ...view, landing: whenLanded({ timeoutMs: STOP_LAND_MS }) };",
-  "stops": "the display's teardown, until the stamp lands (bounded)"
+  "verdict": "rides",
+  "why": "the display's teardown waits for the stamp's landing, bounded, beside the loop",
+  "at": "src/server/desktop-app-keeper.js:if (waits.length) await Promise.all(waits); return machine.stop(id, opts);",
+  "crash": "the teardown had not begun: the browser still runs",
+  "readers": "the stamp is in memory; the teardown alone waits"
  },
  {
-  "key": "browser-keeper · src/server/browser-keeper.js · create > userStoppedDisplay · commitSync()",
-  "verdict": "sync",
-  "why": "a person's or agent's act lands before its reply or next step (commitSync)",
-  "branch": "if (!landed) return { ...view, landing: whenLanded({ timeoutMs: STOP_LAND_MS }) };",
-  "stops": "the display's teardown, until the stamp lands (bounded)"
+  "key": "browser-keeper · src/server/browser-keeper.js · create > userStoppedDisplay · commit()",
+  "verdict": "rides",
+  "why": "the display's teardown waits for the stamp's landing, bounded, beside the loop",
+  "at": "src/server/desktop-app-keeper.js:if (waits.length) await Promise.all(waits); return machine.stop(id, opts);",
+  "crash": "the teardown had not begun: the browser still runs",
+  "readers": "the stamp is in memory; the teardown alone waits"
  },
  {
   "key": "browser-keeper · src/server/browser-keeper.js · create > setClosed · dirty = true",
@@ -1232,9 +1231,12 @@
   "why": "told fingerprint; worst case retold"
  },
  {
-  "key": "browser-keeper · src/server/browser-keeper.js · create > newChild · commitSync()",
-  "verdict": "sync-last",
-  "why": "its act's last step: the release's own synchronous save"
+  "key": "browser-keeper · src/server/browser-keeper.js · create > newChild · commit()",
+  "verdict": "waits",
+  "why": "the answer goes out once the act is on disk, waited for beside the loop (keptAnswer)",
+  "at": "src/routes/browser.js:answerKept(k, res, { ...c, env: env.pairs",
+  "branch": "src/routes/browser.js:res.json(ok ? body : { ...body, ...FINISHES })",
+  "stops": "the answer's «done»: it says it finishes on landing"
  },
  {
   "key": "browser-keeper · src/server/browser-keeper.js · create > dropChild · commit()",
@@ -1254,16 +1256,12 @@
   "readers": "a start is refused while the adoption rides (adopt_pending)"
  },
  {
-  "key": "browser-keeper · src/server/browser-keeper.js · create > adoptScratch · commitSync()",
-  "verdict": "sync",
-  "why": "a person's or agent's act lands before its reply or next step (commitSync)",
-  "branch": "if (commitSync()) dropRow(); else rideLanding(dropRow",
-  "stops": "the failed adoption's grant row removal, until the record lands"
- },
- {
-  "key": "browser-keeper · src/server/browser-keeper.js · create > keepEgress · commitSync()",
-  "verdict": "sync-last",
-  "why": "its act's last step: the release's own synchronous save"
+  "key": "browser-keeper · src/server/browser-keeper.js · create > keepEgress · commit()",
+  "verdict": "waits",
+  "why": "the answer goes out once the act is on disk, waited for beside the loop (keptAnswer)",
+  "at": "src/routes/browser.js:if (r.ok) return answerKept(k, res, r);",
+  "branch": "src/routes/browser.js:res.json(ok ? body : { ...body, ...FINISHES })",
+  "stops": "the answer's «done»: it says it finishes on landing"
  },
  {
   "key": "browser-keeper · src/server/browser-keeper.js · create > putServerExit · commit()",
@@ -1283,31 +1281,35 @@
  },
  {
   "key": "browser-keeper · src/server/browser-keeper.js · create > moveProxyPassword · save()",
-  "verdict": "sync",
-  "why": "the answer waits for the landing (landNow); a FAILED write puts the row back (not_written), a held one says it finishes by itself",
+  "verdict": "waits",
+  "why": "the answer waits for the landing beside the loop; a FAILED write puts the row back (not_written), a held one says it finishes by itself",
+  "at": "src/server/browser-keeper.js:const landed = act.saved && await registryKept();",
   "branch": "...(landed ? {} : { notOnDisk: true, code: 'finishes-on-landing' })",
   "stops": "the answer's «done»: it says it finishes on landing"
  },
  {
-  "key": "browser-keeper · src/server/browser-keeper.js · create > switchBackend · commitSync()",
-  "verdict": "sync",
-  "why": "a person's or agent's act lands before its reply or next step (commitSync)",
-  "branch": "src/server/browser-keeper.js:      if (!commitSync()) throw failed('launch_not_on_disk', LAUNCH_NOT_ON_DISK);",
+  "key": "browser-keeper · src/server/browser-keeper.js · create > switchBackend · commit()",
+  "verdict": "waits",
+  "why": "the new backend's start lands its record before Chrome; the switch's answer waits for the last landing",
+  "at": "src/server/browser-keeper.js:finally { switching.delete(p.id); await commitKept(); }",
+  "branch": "src/server/browser-keeper.js:      if (!(await commitKept())) throw failed('launch_not_on_disk', LAUNCH_NOT_ON_DISK);",
   "stops": "the new backend's launch (start lands its record first)"
  },
  {
-  "key": "browser-keeper · src/server/browser-keeper.js · create > blocked · commitSync()",
-  "verdict": "sync",
-  "why": "a person's or agent's act lands before its reply or next step (commitSync)",
-  "branch": "src/server/browser-keeper.js:  function cardOnLanding(entry, what, landed = commitSync()) { if (landed) emitProposal(entry); else rideLanding(",
-  "stops": "the proposal's card to the person, until the claim lands"
+  "key": "browser-keeper · src/server/browser-keeper.js · create > switchBackend · commitKept()",
+  "verdict": "waits",
+  "why": "the new backend's start lands its record before Chrome; the switch's answer waits for the last landing",
+  "at": "src/server/browser-keeper.js:finally { switching.delete(p.id); await commitKept(); }",
+  "branch": "src/server/browser-keeper.js:      if (!(await commitKept())) throw failed('launch_not_on_disk', LAUNCH_NOT_ON_DISK);",
+  "stops": "the new backend's launch (start lands its record first)"
  },
  {
-  "key": "browser-keeper · src/server/browser-keeper.js · create > stepProposal · commitSync()",
-  "verdict": "sync",
-  "why": "a person's or agent's act lands before its reply or next step (commitSync)",
-  "branch": "src/server/browser-keeper.js:  function cardOnLanding(entry, what, landed = commitSync()) { if (landed) emitProposal(entry); else rideLanding(",
-  "stops": "the card, and an approve's run (it waits for landing)"
+  "key": "browser-keeper · src/server/browser-keeper.js · create > blocked · commit()",
+  "verdict": "waits",
+  "why": "the answer goes out once the act is on disk, waited for beside the loop (keptAnswer)",
+  "at": "src/routes/browser.js:const card = (ok) => { if (r.proposal && (ok || r.duplicate))",
+  "branch": "src/routes/browser.js:res.json(ok ? body : { ...body, ...FINISHES })",
+  "stops": "the answer's «done»: it says it finishes on landing"
  },
  {
   "key": "browser-keeper · src/server/browser-keeper.js · create > noteProposal · commit()",
@@ -1363,31 +1365,33 @@
   "stops": "the login fill: nothing typed"
  },
  {
-  "key": "browser-keeper · src/server/browser-keeper.js · create > proposeSiteReset · commitSync()",
-  "verdict": "sync",
-  "why": "a person's or agent's act lands before its reply or next step (commitSync)",
-  "branch": "src/server/browser-keeper.js:  function cardOnLanding(entry, what, landed = commitSync()) { if (landed) emitProposal(entry); else rideLanding(",
-  "stops": "the proposal's card to the person, until it lands"
- },
- {
   "key": "browser-keeper · src/server/browser-keeper.js · create > openInLease · commit()",
   "verdict": "none",
   "why": "lease tab id; the tab exists"
  },
  {
-  "key": "browser-keeper · src/server/browser-keeper.js · create > clearBlocked · commitSync()",
-  "verdict": "sync-last",
-  "why": "its act's last step: the release's own synchronous save"
+  "key": "browser-keeper · src/server/browser-keeper.js · create > clearBlocked · commit()",
+  "verdict": "waits",
+  "why": "the answer goes out once the act is on disk, waited for beside the loop (keptAnswer)",
+  "at": "src/routes/browser.js:answerKept(k, res, { removed: k.clearBlocked(",
+  "branch": "src/routes/browser.js:res.json(ok ? body : { ...body, ...FINISHES })",
+  "stops": "the answer's «done»: it says it finishes on landing"
  },
  {
-  "key": "browser-keeper · src/server/browser-keeper.js · create > addSiteHint · commitSync()",
-  "verdict": "sync-last",
-  "why": "its act's last step: the release's own synchronous save"
+  "key": "browser-keeper · src/server/browser-keeper.js · create > addSiteHint · commit()",
+  "verdict": "waits",
+  "why": "the answer goes out once the act is on disk, waited for beside the loop (keptAnswer)",
+  "at": "src/routes/browser.js:answerKept(k, res, { hint: k.addSiteHint(",
+  "branch": "src/routes/browser.js:res.json(ok ? body : { ...body, ...FINISHES })",
+  "stops": "the answer's «done»: it says it finishes on landing"
  },
  {
-  "key": "browser-keeper · src/server/browser-keeper.js · create > dropSiteHint · commitSync()",
-  "verdict": "sync-last",
-  "why": "its act's last step: the release's own synchronous save"
+  "key": "browser-keeper · src/server/browser-keeper.js · create > dropSiteHint · commit()",
+  "verdict": "waits",
+  "why": "the answer goes out once the act is on disk, waited for beside the loop (keptAnswer)",
+  "at": "src/routes/browser.js:answerKept(k, res, { removed: k.dropSiteHint(",
+  "branch": "src/routes/browser.js:res.json(ok ? body : { ...body, ...FINISHES })",
+  "stops": "the answer's «done»: it says it finishes on landing"
  },
  {
   "key": "browser-keeper · src/server/browser-keeper.js · create > endMarked · dirty = true",
@@ -1454,31 +1458,34 @@
   "stops": "the person's «done»: it says not on disk"
  },
  {
-  "key": "browser-keeper · src/server/browser-keeper.js · create > cardOnLanding · commitSync()",
-  "verdict": "sync",
-  "why": "a told proposal's card over a record on disk",
-  "branch": "if (landed) emitProposal(entry); else rideLanding(",
-  "stops": "the card to the person, until the record lands"
+  "key": "browser-keeper · src/server/browser-keeper.js · create > cardOnLanding · commit()",
+  "verdict": "rides",
+  "why": "a proposal's card is shown over a record on disk",
+  "crash": "no card was shown: the record on disk stands as it was",
+  "readers": "an approve's run waits for the landing by itself"
  },
  {
-  "key": "browser-keeper · src/server/browser-keeper.js · create > start · commitSync()",
-  "verdict": "sync",
-  "why": "the launch record on disk before Chrome",
-  "branch": "if (!commitSync()) throw failed('launch_not_on_disk', LAUNCH_NOT_ON_DISK);",
+  "key": "browser-keeper · src/server/browser-keeper.js · create > start · commitKept()",
+  "verdict": "waits",
+  "why": "the launch record on disk before Chrome, waited for beside the loop",
+  "at": "src/server/browser-keeper.js:function commitKept() { commit(); return registryKept(); }",
+  "branch": "if (!(await commitKept())) throw failed('launch_not_on_disk', LAUNCH_NOT_ON_DISK);",
   "stops": "Chrome's launch: refused by name"
  },
  {
-  "key": "browser-keeper · src/server/browser-keeper.js · create > attachStart · commitSync()",
-  "verdict": "sync",
-  "why": "the launch record on disk before Chrome",
-  "branch": "if (!commitSync()) throw await refused('launch_not_on_disk', LAUNCH_NOT_ON_DISK);",
+  "key": "browser-keeper · src/server/browser-keeper.js · create > attachStart · commitKept()",
+  "verdict": "waits",
+  "why": "the launch record on disk before Chrome, waited for beside the loop",
+  "at": "src/server/browser-keeper.js:function commitKept() { commit(); return registryKept(); }",
+  "branch": "if (!(await commitKept())) throw await refused('launch_not_on_disk', LAUNCH_NOT_ON_DISK);",
   "stops": "Chrome's launch: refused by name"
  },
  {
-  "key": "browser-keeper · src/server/browser-keeper.js · create > startEphemeral > once · commitSync()",
-  "verdict": "sync",
-  "why": "the launch record on disk before Chrome",
-  "branch": "if (!commitSync()) { rec.state = 'failed'; rec.endedAt = now(); rec.lastError = LAUNCH_NOT_ON_DISK; commit(); throw namedError('launch_not_on_disk'",
+  "key": "browser-keeper · src/server/browser-keeper.js · create > startEphemeral > once · commitKept()",
+  "verdict": "waits",
+  "why": "the launch record on disk before Chrome, waited for beside the loop",
+  "at": "src/server/browser-keeper.js:function commitKept() { commit(); return registryKept(); }",
+  "branch": "if (!(await commitKept())) { rec.state = 'failed'; rec.endedAt = now(); rec.lastError = LAUNCH_NOT_ON_DISK; commit(); throw namedError('launch_not_on_disk'",
   "stops": "Chrome's launch: refused by name"
  },
  {

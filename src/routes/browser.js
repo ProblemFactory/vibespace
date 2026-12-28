@@ -147,6 +147,13 @@ const REPLY_LAND_MS = 20000;
 const FINISHES = Object.freeze({ notOnDisk: true, code: 'finishes-on-landing' });
 /** the registry as it is now, LANDED (bounded) — a create's answer waits for it (the deferred-save census: «created» never said for a queued record) */
 const landedOf = (k) => (typeof k.whenLanded === 'function' ? k.whenLanded({ timeoutMs: REPLY_LAND_MS }) : Promise.resolve({ landed: true }));
+/** row B-10dd — AN ACT'S ANSWER GOES OUT ONCE THE REGISTRY AS IT IS NOW IS ON DISK, waited for beside the loop (the keeper's keptAnswer: landed,
+ *  failed, or not there at the reply's bound: a write that failed is said at once), at the hub's stop too. Not on disk ⇒ the body with
+ *  `finishes-on-landing` (the page and the CLI say it). `then(ok)` runs first: a card is shown over a record on disk. */
+function answerKept(k, res, body, then = null) {
+  const send = (ok) => { try { if (then) then(ok); } catch { /* said by the step itself */ } try { require('../store-writer.js').identityAtExit(res); res.json(ok ? body : { ...body, ...FINISHES }); } catch { /* the answer could not go out */ } };
+  if (typeof k.keptAnswer === 'function') k.keptAnswer(send, { timeoutMs: REPLY_LAND_MS }); else send(true);
+}
 function setup(deps) {
   ctx = deps;
   vaultFillTickets.clear();
@@ -852,7 +859,7 @@ router.post('/api/browser/profiles/:id/egress', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
   if (!ID_RE.test(req.params.id)) return res.status(400).json({ error: 'bad id', code: 'bad-request' });
   if (typeof k.keepEgress !== 'function') return res.status(503).json({ error: 'the exit check is not available on this server', code: 'unavailable' });
-  try { const r = await k.keepEgress(req.params.id, req.body && typeof req.body === 'object' ? req.body : {}); return res.status(r.ok ? 200 : EXIT_STATUS[r.code] || 422).json(r); }
+  try { const r = await k.keepEgress(req.params.id, req.body && typeof req.body === 'object' ? req.body : {}); if (r.ok) return answerKept(k, res, r); return res.status(EXIT_STATUS[r.code] || 422).json(r); }
   catch (e) { return res.status(500).json({ error: String((e && e.message) || e), code: 'error' }); }
 });
 // row B-1c15 (the owner 2026-12-28 «D», 主开发 r18630): THIS SERVER'S OWN EXIT, for the browsers without a proxy (src/server/server-exit.js) — what is kept and why, a person's check, a person's word (typed · confirmed · cleared · handed back to
@@ -1263,7 +1270,7 @@ router.post('/api/browser/cap', async (req, res) => {
     f.session._browserCap = r.explicit;
     try { ctx.persistCap?.(f.session, r.explicit); } catch (e) { console.warn('[browser] cap not persisted — ' + (e && e.message)); }
     try { ctx.onLiveFactsChanged?.(f.sessionId, f.session); } catch { /* optional */ }
-    res.json(r);
+    answerKept(k, res, r);
   } catch (e) { fail(res, e); }
 });
 /** MULTIVIEW D4 / B-325a: stop ONE of this session's own browsers from the chip's
@@ -1396,7 +1403,7 @@ router.post('/api/browser/pin', async (req, res) => {
   if (refuseHost(req, res)) return;
   const k = keeperOr503(res); if (!k) return;
   const f = await needKey(res, sessionFacts(String(req.body?.sessionId || ''))); if (!f) return;
-  try { res.json(pinAnswer(k, f, req.body?.profile, { by: 'user' })); } catch (e) { fail(res, e); }
+  try { answerKept(k, res, pinAnswer(k, f, req.body?.profile, { by: 'user' })); } catch (e) { fail(res, e); }
 });
 // ── P4 second half (§7.4): the live backend switch, blocked claims, per-site memory ──
 /** The profile a switch names: an id, a label, or (with a session) one of its handles. */
@@ -1470,7 +1477,7 @@ router.post('/api/browser/proposals/:id/reject', (req, res) => {
   const pr = proposalsOr503(res); if (!pr) return;
   if (!PROPOSAL_ID_RE.test(String(req.params.id || ''))) return res.status(400).json({ error: 'bad id', code: 'bad-request' });
   if (String(req.params.id).startsWith('pk-')) return passkeyAnswer(req, res, 'no', null); // lane passkey-store-core
-  try { const r = pr.reject(req.params.id, { by: 'user' }); if (!r.ok) return failVerdict(res, r); res.json(r); } catch (e) { fail(res, e); }
+  try { const r = pr.reject(req.params.id, { by: 'user' }); if (!r.ok) return failVerdict(res, r); answerKept((ctx && ctx.keeper) || {}, res, r); } catch (e) { fail(res, e); }
 });
 /** lane passkey-store-core: THE OWNER's answer on a passkey card — register: allow once (a 10-min one-time grant) | no;
  *  sign-in: once | always | no | never (always / never remembered on the key). Only the person's session reaches here. */
@@ -1542,7 +1549,7 @@ router.put('/api/browser/passkeys/:profile/switch', (req, res) => { const t = pa
 router.delete('/api/browser/blocked/:id', (req, res) => {
   if (refuseHost(req, res)) return;
   const k = keeperOr503(res); if (!k) return;
-  try { res.json({ removed: k.clearBlocked(String(req.params.id || '')) }); } catch (e) { fail(res, e); }
+  try { answerKept(k, res, { removed: k.clearBlocked(String(req.params.id || '')) }); } catch (e) { fail(res, e); }
 });
 router.get('/api/browser/site-hints', (req, res) => {
   if (refuseHost(req, res)) return;
@@ -1552,12 +1559,12 @@ router.get('/api/browser/site-hints', (req, res) => {
 router.post('/api/browser/site-hints', (req, res) => {
   if (refuseHost(req, res)) return;
   const k = keeperOr503(res); if (!k) return;
-  try { res.json({ hint: k.addSiteHint({ host: req.body?.site || req.body?.url, tier: req.body?.tier, backend: req.body?.backend, why: req.body?.why, by: 'user' }), siteHints: k.siteHints() }); } catch (e) { fail(res, e); }
+  try { answerKept(k, res, { hint: k.addSiteHint({ host: req.body?.site || req.body?.url, tier: req.body?.tier, backend: req.body?.backend, why: req.body?.why, by: 'user' }), siteHints: k.siteHints() }); } catch (e) { fail(res, e); }
 });
 router.delete('/api/browser/site-hints/:host', (req, res) => {
   if (refuseHost(req, res)) return;
   const k = keeperOr503(res); if (!k) return;
-  try { res.json({ removed: k.dropSiteHint(String(req.params.host || '')), siteHints: k.siteHints() }); } catch (e) { fail(res, e); }
+  try { answerKept(k, res, { removed: k.dropSiteHint(String(req.params.host || '')), siteHints: k.siteHints() }); } catch (e) { fail(res, e); }
 });
 /** lane browser-admin 2b: THE BROWSER CLI VIBESPACE DRIVES — GET = the facts the panel row says (the version the flag table
  *  was measured on + its download numbers, the choice `browser.cli`, the pinned install, the one on PATH, the one in use and
@@ -2289,7 +2296,7 @@ router.post('/api/agent/browser/new-child', async (req, res) => {
     require('../server/browser-helpers.js').noteChild(f.session, c.handle); // MULTIVIEW §4: the mint half of the witness pairing
     const env = await childEnvOf(f, c.handle);
     k.tell(f.browserKey);
-    res.json({ ...c, env: env.pairs, unset: env.unset, handles: k.setFor(f.browserKey).handles });
+    answerKept(k, res, { ...c, env: env.pairs, unset: env.unset, handles: k.setFor(f.browserKey).handles });
   } catch (e) { fail(res, e); }
 });
 /** 主开发 r15413: the verbs whose work the hub does itself (its watch, its vault, its stores) — the browser's driver runs no command for them, so its
@@ -3077,7 +3084,7 @@ router.post('/api/agent/browser/site-reset', async (req, res) => {
       const pr = typeof ctx.siteResets?.propose === 'function' ? ctx.siteResets.propose({ f, t, profile: p, host: v.host, url: onHost ? onHost.url : '' }) : null;
       if (!pr) return res.status(409).json({ error: `this profile is shared (other conversations, or the user's own browsing, use it) — ${v.host}'s login is cleared there only by the user's Approve, and no proposal can be filed on this server`, code: 'shared_profile' });
       if (!pr.ok) return failVerdict(res, pr);
-      return res.json({ ok: true, proposal: pr.proposal, text: pr.text });
+      return answerKept(k, res, { ok: true, proposal: pr.proposal, text: pr.text });
     }
     const r = await D.clearSite(t.profileId, { host: v.host });
     if (!r.ok) return res.status(STATUS[r.code] || 502).json({ error: r.error, code: r.code });
@@ -3214,7 +3221,7 @@ async function statusNoDisplayOf(k, f, st) {
 router.post('/api/agent/browser/pin', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
   const f = await agentFacts(req, res); if (!f) return;
-  try { res.json(pinAnswer(k, f, req.body?.profile, { by: 'agent' })); } catch (e) { fail(res, e); }
+  try { answerKept(k, res, pinAnswer(k, f, req.body?.profile, { by: 'agent' })); } catch (e) { fail(res, e); }
 });
 /** lane browser-propose step 3: what the agent is told when its claim filed (or found) a PROPOSAL — the ONE next step
  *  (tell the user in one sentence) and what it must not do (work around the refusal). lane engine-spi-egress L3 (D1 / D5):
@@ -3346,8 +3353,6 @@ router.post('/api/agent/browser/blocked', async (req, res) => {
     // view of a kept profile never shows a stranger's claim with a one-click switch beside it)
     if (named && !named.ambiguous) { const B = require('../browser-profiles.js'); const may = B.mayAttach(named, agentFactsOf(f)); if (!may.ok) return res.status(STATUS[may.code] || 409).json({ error: may.error, code: may.code, ...(may.remedy ? { remedy: may.remedy } : {}) }); }
     const r = k.blocked({ url: req.body?.url, why: req.body?.why, evidence: req.body?.evidence, tier: req.body?.tier, browserKey: f.browserKey, sessionId: f.sessionId, profileId, sessionName: String(f.session?.webuiName || f.session?.name || ''), remote: !!f.remote });
-    // lane browser-propose step 3: a tier-2 claim is ONE proposal — its card in the chat + its For-you item (the runner shows them)
-    if (r.proposal) { try { ctx.proposals?.filed?.(r); } catch (e) { console.warn('[browser] the proposal card was not shown — ' + (e && e.message)); } }
     let remembered = null;
     if (req.body?.remember === true) { try { remembered = k.addSiteHint({ host: r.claim.host, tier: r.claim.tier, backend: null, why: r.claim.why || 'blocked (agent claim)', by: 'agent' }); } catch (e) { remembered = { error: String(e && e.message), code: e && e.code }; } }
     // the rebuilt dialog: the live view offers the switch ONLY when another browser is available for this profile
@@ -3359,13 +3364,16 @@ router.post('/api/agent/browser/blocked', async (req, res) => {
         ? 'the user sees your claim in the live view with a one-click switch — the switch is THEIR act; `vibespace-browser backend <name>` proposes it yourself'
         : 'the user sees your claim in the live view; no other browser is available on this instance, so the switch is not offered there — it is THEIR act to arrange one; `vibespace-browser backend` lists the rows';
     const { proposal, ...rest } = r;
-    res.json({ ...rest, ...(proposal ? { proposal: { id: r.claim.id, state: proposal.state, plan: { kind: proposal.plan.kind, why: proposal.plan.why || null, label: proposal.plan.label || proposal.plan.profileLabel || null }, site: proposal.site } } : {}), remembered, next });
+    // lane browser-propose step 3: a tier-2 claim is ONE proposal — its card in the chat + its For-you item (the runner shows them), over a claim
+    // on disk (not there yet: the keeper's card rides the landing); a second claim changed nothing: its one card is shown again as it stands
+    const card = (ok) => { if (r.proposal && (ok || r.duplicate)) { try { ctx.proposals?.filed?.(r); } catch (e) { console.warn('[browser] the proposal card was not shown — ' + (e && e.message)); } } };
+    answerKept(k, res, { ...rest, ...(proposal ? { proposal: { id: r.claim.id, state: proposal.state, plan: { kind: proposal.plan.kind, why: proposal.plan.why || null, label: proposal.plan.label || proposal.plan.profileLabel || null }, site: proposal.site } } : {}), remembered, next }, card);
   } catch (e) { fail(res, e); }
 });
 router.post('/api/agent/browser/site-hint', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
   const f = await agentFacts(req, res); if (!f) return;
-  try { res.json({ hint: k.addSiteHint({ host: req.body?.site || req.body?.url, tier: req.body?.tier, backend: req.body?.backend, why: req.body?.why, by: 'agent' }) }); } catch (e) { fail(res, e); }
+  try { answerKept(k, res, { hint: k.addSiteHint({ host: req.body?.site || req.body?.url, tier: req.body?.tier, backend: req.body?.backend, why: req.body?.why, by: 'agent' }) }); } catch (e) { fail(res, e); }
 });
 
-module.exports = { foldDriverEnv /* row B-4112: the one fold, read by its leg */, setPeerClient /* row B-98ea lane B */, passkeyStatusReply /* r3632 */, learnTabVerdict, noteLearntTab /* B-23e3 follow 5 */, router, setup, fail, AGENT_PATH_WORDS, setWindowEngine, unpinProfile, pinFilesBack, pinGuardFor, healDanglingPins, pinHoldersOf, releaseProfile, convertPinnedDirs, keyForPickedSession, exceptKeyForPicked, sessionFacts, pinAnswer, STATUS, foreignOf, dialogAnswerFor, dialogTargetFor, endVerb /* row B-98ea (主开发 r6996): lane A's in-process door reads the route's own helpers, never a copy */ }; // + "Who can use it": the ONE resolver of a picked live session (the trace routes' PATCH calls it) // lane S2: the delete's refuse-or-warn + the one unpin (+ the boot heal); owner ruling A: Delete…'s release; the boot conversion of pre-ruling pins
+module.exports = { answerKept /* row B-10dd: the housekeeping door's too */, foldDriverEnv /* row B-4112: the one fold, read by its leg */, setPeerClient /* row B-98ea lane B */, passkeyStatusReply /* r3632 */, learnTabVerdict, noteLearntTab /* B-23e3 follow 5 */, router, setup, fail, AGENT_PATH_WORDS, setWindowEngine, unpinProfile, pinFilesBack, pinGuardFor, healDanglingPins, pinHoldersOf, releaseProfile, convertPinnedDirs, keyForPickedSession, exceptKeyForPicked, sessionFacts, pinAnswer, STATUS, foreignOf, dialogAnswerFor, dialogTargetFor, endVerb /* row B-98ea (主开发 r6996): lane A's in-process door reads the route's own helpers, never a copy */ }; // + "Who can use it": the ONE resolver of a picked live session (the trace routes' PATCH calls it) // lane S2: the delete's refuse-or-warn + the one unpin (+ the boot heal); owner ruling A: Delete…'s release; the boot conversion of pre-ruling pins

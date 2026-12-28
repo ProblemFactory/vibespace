@@ -87,10 +87,10 @@ function recordAt(text, i) {
 }
 
 const API_RE = /\/api\/([A-Za-z0-9_.-]+)(?:\/([A-Za-z0-9_.-]+))?/g;
+const API_ONE = new RegExp(API_RE.source);   // one path's token, never by API_RE itself: an exec leaves its place in a /g pattern, and matchAll begins at that place — the file read next lost a route in its first characters
 /** '/api/channels/send' → 'api:channels/send'; '/api/sessions/:id' (or `${id}`) → 'api:sessions'. */
 export function apiToken(p) {
-  API_RE.lastIndex = 0;
-  const m = API_RE.exec(String(p || ''));
+  const m = API_ONE.exec(String(p || ''));
   return m ? `api:${m[1]}${m[2] ? '/' + m[2] : ''}` : null;
 }
 const apiTokens = (text, out) => { for (const m of text.matchAll(API_RE)) out.add(`api:${m[1]}${m[2] ? '/' + m[2] : ''}`); };

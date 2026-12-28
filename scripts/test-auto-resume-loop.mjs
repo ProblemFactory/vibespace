@@ -1245,15 +1245,16 @@ const fireRecorded = async (ar, sid, ms = 5000) => { const t0 = Date.now(); whil
   ok("POSITIVE CONTROL: the user's own prompt clears it (a human at the keyboard is who the budget was protecting)", !w.ar._fires.has(w.SID));
 }
 {
-  // r6018 PLACEMENT, at will (never load): a 60 ms stall PLACED in the store writer's synchronous flush — the fire's gate lands the
-  // unpressed-read stamp through it before the fire's record lands (through it too). The OLD fixed 30 ms wait reads BEFORE the record:
-  // the proof's first-try red, formed every run (witness: the stall was hit). Waiting FOR the record holds, and the leg then passes.
+  // r6018 PLACEMENT, at will (never load): each answer of the disk comes 60 ms LATE — the fire's gate waits for the unpressed-read stamp
+  // to land before the fire's record goes out (it lands so too), beside the loop since row B-10dd; before that the stall was placed in the
+  // writer's synchronous flush, which neither of them takes any more. The OLD fixed 30 ms wait reads BEFORE the record: the proof's first-try
+  // red, formed every run (witness: an answer was held). Waiting FOR the record holds, and the leg then passes.
   // THE STAMP NEEDS A READER (the ladder-state follow: no reader, no stamp): this world wires a quota reader that answers nothing new,
-  // so the gate lands its stamp through the placed flush before the fire's record — the release's own premise of this placement
+  // so the gate lands its stamp behind the late answer before the fire's record — the release's own premise of this placement
   const SWm = require(path.join(REPO, 'src/store-writer.js')).storeWriter();
-  const origFlush = SWm.flushSync, sab = new Int32Array(new SharedArrayBuffer(4));
+  const origDurable = SWm.durable;
   let stalls = 0;
-  SWm.flushSync = function (...a) { stalls++; Atomics.wait(sab, 0, 0, 60); return origFlush.apply(this, a); };
+  SWm.durable = function (file, o = {}) { if (typeof o.answer !== 'function') return origDurable.call(this, file, o); stalls++; return origDurable.call(this, file, { ...o, answer: (...a) => { setTimeout(() => o.answer(...a), 60); } }); };
   let early = null, landed = false, remembered = false, cleared = false;
   try {
     const w = mkWorld({ quotaProbe: async () => false });
@@ -1266,9 +1267,9 @@ const fireRecorded = async (ar, sid, ms = 5000) => { const t0 = Date.now(); whil
     remembered = w.ar.recentFireFailures(w.SID).length === 1;
     w.ar.noteRecovered(w.SID, 'user sent a prompt');
     cleared = !w.ar._fires.has(w.SID);
-  } finally { SWm.flushSync = origFlush; }
-  ok('PLACEMENT r6018: the placed stall is hit in the fire\'s window (the flush the gate\'s stamp and the record land through)', stalls >= 1, JSON.stringify({ stalls }));
-  ok('PLACEMENT r6018 (formed at will): with the stall placed in the flush, the old fixed 30 ms read comes BEFORE the fire\'s record (the proof\'s first-try red)', stalls >= 1 && early === false, JSON.stringify({ early, stalls }));
+  } finally { SWm.durable = origDurable; }
+  ok('PLACEMENT r6018: the late answer is met in the fire\'s window (the landing that the gate\'s stamp and the record wait for)', stalls >= 1, JSON.stringify({ stalls }));
+  ok('PLACEMENT r6018 (formed at will): with the disk\'s answers late, the old fixed 30 ms read comes BEFORE the fire\'s record (the proof\'s first-try red)', stalls >= 1 && early === false, JSON.stringify({ early, stalls }));
   ok('PLACEMENT r6018 (the cure): waiting FOR the record, the failed fire is remembered and the user\'s prompt clears it — under the same stall', gateOf(landed) && gateOf(remembered) && verdictOf(cleared), JSON.stringify({ landed, remembered, cleared, stalls }));
 }
 {

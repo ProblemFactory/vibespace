@@ -307,7 +307,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const namedError = (code, msg, extra = {}) => { const e = new Error(msg); e.code = code; Object.assign(e, extra); return e; };
 /** THE LAUNCH RECORD ON DISK BEFORE CHROME (the census cure, 主开发 2026-11-19 08:56Z — the hunt's finding 6): a launch stamps THIS
  *  machine's name on the record (stampLaunchHost — the lineage the next start reads to judge the profile's lock) and lands it
- *  synchronously (commitSync, under the writer's bound) before Chrome writes its lock into the folder; not landed ⇒ refused by name,
+ *  (commitKept, under the writer's bound, waited for beside the loop) before Chrome writes its lock into the folder; not landed ⇒ refused by name,
  *  nothing started (a kill after Chrome's lock and before the record would leave a lock the next pod on another name refuses) */
 const LAUNCH_NOT_ON_DISK = 'its launch record (this machine\'s name on the profile, which the next start reads to judge the profile\'s lock) is not on disk yet — the storage has not written it, so nothing was started; try again in a moment';
 
@@ -1325,17 +1325,25 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
   function batched(fn) {
     batchDepth++;
     try { return fn(); }
-    finally { if (--batchDepth === 0 && batchDirty) { batchDirty = false; save(); notify(); if (batchSync) { batchSync = false; landNow(); } } }
+    finally { if (--batchDepth === 0 && batchDirty) { batchDirty = false; save(); notify(); } }
   }
-  /** THIS SITE'S SAVE STAYS SYNCHRONOUS (lane lg-store-writes — the deferred-save census, a verdict of its table, 主开发 03:00Z): a
-   *  person's or an agent's act whose reply or next step (a session started, a meta written, a card filed, a display stopped) follows
-   *  at once — its registry write LANDS before that, under the writer's own bound (landNow), as the release's synchronous save did;
-   *  inside a batch the batch's one commit lands. → whether it is on disk (false: held past the bound or failed — owed, said) */
-  let batchSync = false;
-  function commitSync() { if (batchDepth > 0) { batchDirty = true; batchSync = true; return true; } commit(); return landNow(); }
-  /** the census cure ((b) — a word to a person follows the save): a proposal's card is shown over a record ON DISK — landed now,
-   *  or the card rides the landing (never a card whose press would find nothing after a kill) */
-  function cardOnLanding(entry, what, landed = commitSync()) { if (landed) emitProposal(entry); else rideLanding(() => emitProposal(entry), { what, timeoutMs: null }); }   // `landed`: a caller that already landed its record passes the answer
+  /** A SAVE IS WAITED FOR BESIDE THE LOOP (row B-10dd): a person's or an agent's act whose reply or next step follows its registry write
+   *  (a browser started, a card shown, «saved» said) changes memory and commits; what follows waits for the writer's answer, and nobody
+   *  else does. Each of these acts stood ON the loop until then, every window with it, for as long as the storage took (landNow, the
+   *  writer's bound: 30 s, 10 s in a pod). `keptAnswer(answer)`: the registry as it is now is on disk ⇒ answer(true); its write failed,
+   *  or is not there at the bound (the same; a route hands its reply's own) ⇒ answer(false): owed, the writer retries. ONCE, on the
+   *  writer's synchronous road (its durable): an answer made while the hub stops goes out inside the exit's flush. The writer takes acts in
+   *  the order they came: a new conversation's first record, handed to it later, goes behind the registry with its pin. */
+  function keptAnswer(answer, { timeoutMs = null } = {}) {
+    let said = false; const say = (ok) => { if (said) return; said = true; answer(ok); };
+    try { const W = writerOf(), bound = timeoutMs || (Number.isFinite(W.graceMs) && W.graceMs > 0 ? require('../store-pace.js').syncBoundMs(W.graceMs) : 30000), p = W.durable(storeKey, { timeoutMs: bound, answer: (ok) => say(ok === true) }); if (p && typeof p.then === 'function') p.then((ok) => say(ok === true), () => say(false)); } catch { say(false); }   // (a stand-in's promise alone answers too)
+  }
+  const registryKept = () => new Promise((resolve) => { keptAnswer(resolve); });
+  /** commit, then what follows the save awaits its landing (a launch; a switch's answer) → whether it is on disk */
+  function commitKept() { commit(); return registryKept(); }
+  /** the census cure ((b) — a word to a person follows the save): a proposal's card is shown over a record ON DISK — it rides the
+   *  landing (never a card whose press would find nothing after a kill) */
+  function cardOnLanding(entry, what) { commit(); rideLanding(() => emitProposal(entry), { what, timeoutMs: null }); }
 
   // ── views ──
   /** The daemon namespace of a profile's browser: `vs-<profileId>` — or, for a
@@ -3029,7 +3037,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
   /** row B-4112 (主开发 r15036): THE LAUNCH DECIDES, ONCE — does the browser this start launches get the pair? The ONE rule
    *  (webmcpPairsFor) over the config the launch names, its engine's arguments (`rec.engineView`, or in `args` on a named profile's
    *  roads, whose record keeps none) and its own switches (`args`); written
-   *  on the record as `rec.webmcpOff` BEFORE the launch's commitSync, on every road that launches (the ephemeral start, the driver road,
+   *  on the record as `rec.webmcpOff` BEFORE the launch's landing, on every road that launches (the ephemeral start, the driver road,
    *  attachStart). A config file nobody of this hub life composed (a conversation's spawn file from before a restart) is read here, once
    *  — a launch, where pairsHoldDialogs and pairsAutomationFlag read the same file; never on a call or an answer (round 378). */
   function webmcpLaunch(rec, { config = null, args = '' } = {}) {
@@ -3479,8 +3487,8 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
       file('down', `"${label}": ${what} cannot be given to its tabs right now — sites are denied the location`, `VibeSpace's hold on the browser ${ev.after === 'restart' ? 'could not be armed after VibeSpace restarted' : 'dropped and could not be armed again'}. The browser goes on with the profile's own setting: sites are denied the location, never given this machine's. A tab that was opening at that moment may stay frozen (blank) until the browser restarts. Restart the browser to have ${what} again.`);
     }
   }
-  /** B-9584 U2b: the store's mark, set by the LAUNCH that tells a language — on each road right before its OWN synchronous landing
-   *  (commitSync before Chrome): on disk before the browser could keep a language, no deferred save of its own; a start refused
+  /** B-9584 U2b: the store's mark, set by the LAUNCH that tells a language — on each road right before its OWN landing
+   *  (commitKept before Chrome): on disk before the browser could keep a language, no deferred save of its own; a start refused
    *  before its launch marks nothing (the resolve itself is read-only — round wyx4vuerd 9 resolves ONCE, before the road). */
   function markLanguageTold(p, stockEnv) { if (stockEnv && stockEnv.languageTold && !p.languageTold) p.languageTold = true; if (stockEnv && stockEnv.languageByServer) markServerTold(stockEnv.language); }
   /** row B-1c15: …and that a browser here was started with another language than this machine's by this server's exit (`told` in its row, at the launch that carries it): from then on this machine's own is said where nothing else is, for a
@@ -3989,7 +3997,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
         changed.sharing = { was: p.sharing, now: sv.value }; p.sharing = sv.value;
       }
     }
-    if (Object.keys(changed).length) { commitSync(); log.log?.(`[browser] profile ${id} updated: ${Object.keys(changed).join(', ')}${changed.use ? ` (who can use it: ${whoWords(p)})` : ''}${detached.length ? ` (narrowed: ${detached.length} conversation(s) detached — ${detached.map((d) => d.browserKey).join(', ')})` : ''}${undecided.length ? ` (kept, undecided — the Task Group list could not be read: ${undecided.join(', ')})` : ''}`); emitLease({ kind: 'profile-updated', profileId: id, changed }); }
+    if (Object.keys(changed).length) { commit(); log.log?.(`[browser] profile ${id} updated: ${Object.keys(changed).join(', ')}${changed.use ? ` (who can use it: ${whoWords(p)})` : ''}${detached.length ? ` (narrowed: ${detached.length} conversation(s) detached — ${detached.map((d) => d.browserKey).join(', ')})` : ''}${undecided.length ? ` (kept, undecided — the Task Group list could not be read: ${undecided.join(', ')})` : ''}`); emitLease({ kind: 'profile-updated', profileId: id, changed }); }
     return { profile: pview(p), changed, detached, undecided, added };
   }
 
@@ -4394,13 +4402,13 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
    * conversation is added when the list does not admit it (`added` on the answer); a default the spawn ladder applied
    * (`conversation`, `task-group`, `instance`) never adds; an AGENT's pin must itself be admitted (refused `not_owner`
    * with the button sentence otherwise). `taskIds` / `groupsUnreadable` = the caller's read of the conversation's Task
-   * Groups (else the keeper's own). `land: false` (row B-d63b; `copyPin` too): the start whose disk did not answer: its save goes in
-   * its turn, for a landing waited for on the loop would hold the whole hub for that same disk.
+   * Groups (else the keeper's own). Its save goes in its turn (`copyPin`'s too): a landing waited for on the loop would hold the whole
+   * hub for one disk; whoever answers a person waits for it beside the loop (`keptAnswer`, row B-10dd).
    */
-  function setPin(browserKey, profileId, { origin = 'chosen', by = 'user', taskIds = null, groupsUnreadable = false, remote = false, land = true } = {}) {
+  function setPin(browserKey, profileId, { origin = 'chosen', by = 'user', taskIds = null, groupsUnreadable = false, remote = false } = {}) {
     ensureLoaded();
     if (!B.isBrowserKey(browserKey)) throw namedError('bad-request', 'a pin needs a browser key');
-    if (!profileId) { const had = !!reg.pins[browserKey]; delete reg.pins[browserKey]; pinFailures.delete(browserKey); if (had) commitSync(); return null; }
+    if (!profileId) { const had = !!reg.pins[browserKey]; delete reg.pins[browserKey]; pinFailures.delete(browserKey); if (had) commit(); return null; }
     const p = profile(profileId);
     if (!p || isEph(p)) throw namedError('not-found', `no profile ${profileId}`);
     const facts = Array.isArray(taskIds) ? { ids: taskIds.map(String), unreadable: !!groupsUnreadable } : null;
@@ -4408,7 +4416,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     const added = by !== 'agent' && origin === 'chosen' ? addConversation(p, browserKey, facts, { remote }) : null;
     reg.pins[browserKey] = { profileId: p.id, origin, at: now(), by: by === 'agent' ? 'agent' : 'user' };
     pinFailures.delete(browserKey);
-    if (land) commitSync(); else commit();
+    commit();
     const out = pinFor(browserKey);
     return added && out ? { ...out, added } : out;
   }
@@ -4430,7 +4438,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     if (!p || isEph(p)) return null;
     reg.pins[browserKey] = { profileId: p.id, origin: witness.origin, at: Math.min(now(), Number(witness.at) || 0), by: witness.by === 'agent' ? 'agent' : 'user' };
     pinFailures.delete(browserKey);
-    commitSync();
+    commit();
     return pinFor(browserKey);
   }
   /**
@@ -4441,7 +4449,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
    * pin as the default ATTACHMENT the keeper's record is the ONLY carrier, and a fork whose Session properties said
    * "Pinned: work" browsed in a temporary browser, silently — the study's path B in a new coat. → the copy, or null.
    */
-  function copyPin(fromKey, toKey, { land = true } = {}) {
+  function copyPin(fromKey, toKey) {
     ensureLoaded();
     if (!(B.isBrowserKey(fromKey) || GO.leftIn(fromKey)) || !B.isBrowserKey(toKey) || fromKey === toKey) return null;   // (or a conversation that was left: `leftOf`)
     const v = pinRow(fromKey);
@@ -4450,16 +4458,16 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     if (!p || isEph(p)) return null;
     reg.pins[toKey] = { profileId: p.id, origin: 'conversation', at: Number(v.at) || 0, by: v.by === 'agent' ? 'agent' : 'user' };
     pinFailures.delete(toKey);
-    if (land) commitSync(); else commit();
+    commit();
     log.log?.(`[browser] ${toKey}: inherits the pin of ${fromKey} (${p.id}, ${reg.pins[toKey].by}'s) — a fork's copy`);
     return pinFor(toKey);
   }
   /** …and the number of browsers a person had set for a conversation that was left, under the key it has from here on: asked before its group's number is stamped there → that number, or null */
-  function copyLeftCap(ref, toKey, { land = true } = {}) {
+  function copyLeftCap(ref, toKey) {
     ensureLoaded(); const l = heldReg || !B.isBrowserKey(toKey) ? null : leftOf(ref); if (!l) return null;
     const cap = l.cap === undefined ? capOf(l.key) : l.cap, v = reg.caps[toKey] || null; if (!Number.isInteger(cap) || (v && Number.isInteger(v.cap))) return null;
     reg.caps[toKey] = { ...(v || { group: null }), cap, at: now() };
-    if (land) commitSync(); else commit();
+    commit();
     return cap;
   }
 
@@ -4685,7 +4693,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     const group = groupCapOf(bk);
     const w = reg.caps[bk] && reg.caps[bk].waiting === true ? { waiting: true, facts: reg.caps[bk].facts || {} } : {};   // a person's cap never ends a group cap's wait
     if (c === null && group === null && !w.waiting) delete reg.caps[bk]; else reg.caps[bk] = { cap: c, group, at: now(), ...w };
-    commitSync();
+    commit();
     return { ...capFor(bk), own: ownLive(bk), explicit: c };
   }
   /** Is this live browser record THIS conversation's (its ephemeral, a helper's, or a profile it or a helper leases)?
@@ -5279,13 +5287,11 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     const holders = B.attachedHolders(leasesOn(rec.profileId));
     log.log?.(`[browser] ${rec.profileId}: the person stopped its display window (${displayId}) — its Chrome goes with it and is NOT started again by itself (user-stopped); ${holders.length} holding conversation(s) told: their next browser command starts it`);
     emitLease({ kind: 'browser-user-stopped', profileId: rec.profileId, label, holders, displayId, local: true });
-    const landed = commitSync();
-    const view = browserView(rec);
+    commit();
     // the census cure ((b) — 主开发 09:18Z: a step after the save that cannot be undone): the desktop keeper tears the display down
-    // (its Chrome dies with it) right after this save — not on disk at the bound ⇒ the teardown waits for the stamp's landing
-    // (bounded): a kill after the teardown never leaves a browser the person stopped without its stamp (the boot would heal it)
-    if (!landed) return { ...view, landing: whenLanded({ timeoutMs: STOP_LAND_MS }) };
-    return view;
+    // (its Chrome dies with it) right after this save: the teardown waits for the stamp's landing (bounded), beside the loop — a kill
+    // after the teardown never leaves a browser the person stopped without its stamp (the boot would heal it)
+    return { ...browserView(rec), landing: whenLanded({ timeoutMs: STOP_LAND_MS }) };
   }
   /** The desktop keeper's reader: who holds the browser whose display record is `displayId` — the conversations attached
    *  to its profile, and the person's stop while it stands for THAT display (a newer start's display carries none). */
@@ -6856,7 +6862,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
         if (!(info && info.ok)) delete rec.webmcpOff; // …never where the ask above was not ANSWERED: a daemon nobody recorded may run under these pairs, and this «open» with the pair would start its browser again
         rec.cli = await cliNow(); // verify r2 (H1): the CLI this launch runs — every later call of this browser runs that version
         cliKeptByLaunch(rec); // B-7a30: the keeper's own act — that file is the answer, kept now
-        if (!commitSync()) { rec.state = 'failed'; rec.endedAt = now(); rec.lastError = LAUNCH_NOT_ON_DISK; commit(); throw namedError('launch_not_on_disk', LAUNCH_NOT_ON_DISK); }   // the census cure (finding 6): the stamped lineage on disk before Chrome
+        if (!(await commitKept())) { rec.state = 'failed'; rec.endedAt = now(); rec.lastError = LAUNCH_NOT_ON_DISK; commit(); throw namedError('launch_not_on_disk', LAUNCH_NOT_ON_DISK); }   // the census cure (finding 6): the stamped lineage on disk before Chrome
         openAtE = await openMoment(); runDirE = runDirOf(socketRootOf(pairs).socketDir, env0.AGENT_BROWSER_NAMESPACE || null);   // 主开发 r9685 (row B-d62d): before the open
         const r = await rt.launch(null, { idleMs: launchIdle, headed: null, extraEnv: { ...env0, ...rec.display.env } });
         if (!r.ok) {
@@ -8722,12 +8728,12 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
       webmcpLaunch(rec, { config: launchFile, args: [providerEnv.AGENT_BROWSER_ARGS, ...(buildEnv && buildEnv.engine ? ENG.engineArgs(buildEnv) : [])] }); // row B-4112 (r15036): this launch's WebMCP pair, over the file every call of this record names (its mark is set above); an engine's own switches ride the keeper's wrapper on this road (engineProgramOf), so they are named here
       rec.launchFlags = !!prow.launchFlags && (argvPrefix.length > 0 || Object.keys(providerEnv).length > 0); // r4: a provider's own launch flags (its env pair; the row's `launchFlags`) — a heal never relaunches it. lane browser-admin 2a: a chromium build pin is NOT one — the heal's `get cdp-url` carries rec.launchEnv (the executable included), so it relaunches the SAME build
       if (stockEnv && stockEnv.args.length) rec.envArgs = stockEnv.args; // stamped: the config file carries them until the next launch
-      markLanguageTold(p, stockEnv);   // B-9584 U2b: with the landing below (commitSync before Chrome)
+      markLanguageTold(p, stockEnv);   // B-9584 U2b: with the landing below (before Chrome)
       rec.browserChoice = recordedChoice(p, buildEnv); if (buildEnv && buildEnv.environment) rec.environment = buildEnv.environment; if (stockEnv && stockEnv.environment) rec.environment = stockEnv.environment; // B-9584 U2a (only when there is something to say: an untouched profile's record is the release's): the start's word on the profile's environment (an engine's echo, its unfollowed list) · what this launch was asked to run (the running build is `cdpBrowser`, the browser's own answer; lane engine-plugin: + an engine's version)
       const stamp0 = F.dirLaunchStamp(p.dir); // r5 MAJOR 1 (iii): the directory before this launch
       rec.cli = await cliNow(); // verify r2 (H1): the CLI this launch runs — every later call of this browser runs that version
       cliKeptByLaunch(rec); // B-7a30: the keeper's own act — that file is the answer, kept now
-      if (!commitSync()) throw failed('launch_not_on_disk', LAUNCH_NOT_ON_DISK);   // the census cure (finding 6): the stamped lineage on disk before Chrome
+      if (!(await commitKept())) throw failed('launch_not_on_disk', LAUNCH_NOT_ON_DISK);   // the census cure (finding 6): the stamped lineage on disk before Chrome
       const openAtN = await openMoment();   // 主开发 r9685 (row B-d62d): before the open
       const r = await rt.launch(ns, { dir: p.dir, idleMs: 0, headed: headed0, extraEnv: { ...vendorEnv, ...providerEnv, ...(stockEnv ? stockEnv.env : {}), ...rec.display.env }, argvPrefix });   // the .197 integration: the provider pair + the display fact's env (last: DISPLAY / XAUTHORITY are the machine's)
       // r15352: what the record carries of an EARLIER open stays on it, whole, until this one's own end is known: a hub that ends meanwhile has kept it. A
@@ -9157,7 +9163,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     rec.cli = await cliNow(); // the CLI every later call of this browser runs (it attaches; it never launches)
     cliKeptByLaunch(rec); // B-7a30: the keeper's own act — that file is the answer, kept now
     markLanguageTold(p, stockEnv);   // B-9584 U2b: with the landing below
-    if (!commitSync()) throw await refused('launch_not_on_disk', LAUNCH_NOT_ON_DISK);   // the census cure (finding 6): the stamped lineage on disk before Chrome
+    if (!(await commitKept())) throw await refused('launch_not_on_disk', LAUNCH_NOT_ON_DISK);   // the census cure (finding 6): the stamped lineage on disk before Chrome
     const engineArgs = engineLaunch && Array.isArray(engineLaunch.args) ? ENG.engineArgs(engineLaunch) : []; // lane engine-plugin: the engine's own arguments, censused by the builder (lane engine-spi-egress: + the keeper's proxy arguments when wrapped)
     if (rec.tailnet && rec.tailnet.arg) engineArgs.push(rec.tailnet.arg);
     if (rec.proxyRoad && rec.proxyRoad.arg) engineArgs.push(rec.proxyRoad.arg, ENG.PROXY_UDP_ARG); // B-8b87 (+ 14:25Z: the WebRTC policy beside it — UDP only through a proxy): the profile's proxy — its forwarder's loopback port, IN through the builder // lane tailnet-names: the keeper's tailnet PAC (never on an engine's launch) — IN through the builder
@@ -11690,7 +11696,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     if (n > 999) throw namedError('cap', 'this conversation has minted 999 child handles — detach some');
     const handle = B.childHandleFor(browserKey, n);
     reg.children[handle] = { parent: browserKey, since: now(), sessionId: sessionId || null, carrierLostAt: null };
-    commitSync();
+    commit();
     ensureTimer();
     log.log?.(`[browser] ${browserKey}: child handle ${handle} minted (its own ephemeral browser; reaped with the parent)`);
     return { handle, parent: browserKey, n };
@@ -11834,9 +11840,9 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
         log.warn?.(`[browser] profile ${id}: its folder could not be moved from ${scratchDir} (${e.message}) — the record goes again; the conversation's browser keeps its folder`);
         reg.profiles = reg.profiles.filter((x) => x.id !== id);
         // the moved2 census: the record's removal LANDS before its grant row goes (a kill between never leaves a record nobody may use) —
-        // the census cure ((b)): not landed at the bound ⇒ the row goes AT the landing, never before it
+        // the census cure ((b)): the row goes AT the landing, never before it
         const dropRow = () => { try { const g = grantsOf(); if (g) g.remove('browser-profile', id, 'user'); } catch { /* the row of a gone record admits nobody */ } };
-        if (commitSync()) dropRow(); else rideLanding(dropRow, { what: `profile ${id}'s failed adoption`, timeoutMs: null });
+        commit(); rideLanding(dropRow, { what: `profile ${id}'s failed adoption`, timeoutMs: null });
         // (the moved2 cure 3: a late failure is BROADCAST — commit() above republishes the list without it — and said in the log line)
         return { moved: false, error: `could not move ${scratchDir} to ${target}: ${e.message}` };
       }
@@ -12015,11 +12021,11 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
       ensureLoaded();
       const p = profile(profileId);
       if (!p || isEph(p)) return { ok: false, code: 'not-found', error: `no profile ${profileId}` };
-      if (input && input.clear === true) { if (p.egress) { delete p.egress; commitSync(); } return { ok: true, profile: pview(p) }; }
+      if (input && input.clear === true) { if (p.egress) { delete p.egress; commit(); } return { ok: true, profile: pview(p) }; }
       const v = EXIT.egressRecordOf(input || {}, { now: now() });
       if (!v.ok) return v;
       p.egress = v.value;
-      commitSync();
+      commit();
       log.log?.(`[browser] ${p.id}: its exit kept (${v.value.source})`);
       return { ok: true, profile: pview(p) };
     });
@@ -12102,8 +12108,8 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
   /** «Move the password to the vault» — the profile card's ONE press (a person's: src/routes/vault.js person()). An address saved
    *  WITH its user name and password (before the proxy law) → the vault's proxy-login entry, the row rewritten to the address alone
    *  + that entry, the password gone from the profiles store — one act, the vault first (a locked vault changes nothing). */
-  function moveProxyPassword(profileId) {
-    return batched(() => {
+  async function moveProxyPassword(profileId) {
+    const act = batched(() => {
       ensureLoaded();
       const p = profile(profileId);
       if (!p || isEph(p)) return { ok: false, code: 'not-found', error: `no profile ${profileId}` };
@@ -12120,17 +12126,21 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
       if (!r.ok) return r;
       const was = { proxy: p.proxy, proxyCredential: p.proxyCredential };
       p.proxy = addr.value; p.proxyCredential = r.name;
+      return { ok: true, p, r, was, now: addr.value, saved: save() !== false };
+    });
+    if (!act.ok) return act;
+    { const { p, r, was } = act;
       // B-8b87 cure: the write ASKED — the moved2 census (its keeper pass: save() only marks now, so this guard was dead): the write is
       // LANDED (bounded) first; a FAILED write (the storage refused it) is the cure's road — the row put back (the writer's retry then
       // writes what memory holds), the vault entry kept, not_written said; a write HELD past the bound is not a failed one: nothing put
       // back, the answer says it finishes by itself
-      const landed = save() !== false && landNow();
-      const failed = !landed && (() => { const nd = typeof writerOf().whyNotDurable === 'function' ? writerOf().whyNotDurable(storeKey) : null; return !!(nd && nd.why === 'failed'); })();
+      const landed = act.saved && await registryKept();   // row B-10dd: beside the loop
+      const failed = !landed && (() => { const nd = typeof writerOf().whyNotDurable === 'function' ? writerOf().whyNotDurable(storeKey) : null; return !!(nd && nd.why === 'failed'); })() && p.proxy === act.now && p.proxyCredential === r.name;   // (never over what the person set meanwhile)
       if (failed) { p.proxy = was.proxy; p.proxyCredential = was.proxyCredential; save(); log.warn?.(`[browser] ${p.id}: its proxy's password is in the vault, but the profiles store could not be written — it still holds the password`); return { ok: false, code: 'not_written', credential: r.name, error: `"${p.label}"'s proxy login is saved in the vault, but the profiles store could not be written — it still holds the password; press «Move the password to the vault» again` }; }
       notify();
       log.log?.(`[browser] ${p.id}: its proxy's password moved to the vault — the profiles store no longer holds it${landed ? '' : ' (once the storage answers: not on disk yet)'}`);
       return { ok: true, profile: pview(p), credential: r.name, ...(landed ? {} : { notOnDisk: true, code: 'finishes-on-landing' }) };
-    });
+    }
   }
   /** What ONE profile's wrapped browser may reach right now and what was refused (no secrets): its proxy's url, the list it
    *  admits, the sites its row names, the counts and the last refusals; nothing for a profile with no proxy. */
@@ -12587,7 +12597,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
       p.provider = to;
       if (makeDefault) p.defaultBackend = to;
       p.lastSwitchAt = now();
-      commitSync();
+      commit();   // (the start below lands it with its own record, before Chrome)
       let browser;
       try { browser = await start(p.id, { why: `switch ${from} → ${to}`, act }); }
       catch (e) {
@@ -12596,7 +12606,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
         // arrived with the profile stranded on a backend that cannot start. Put it back, try the old one ONCE, and
         // answer the original refusal with the facts: restored (did the old backend come back), from, to.
         p.provider = from;
-        commitSync();
+        commit();
         // `restored` = the profile is as it was: back on `from`, and its browser running again when it ran before the
         // switch (a browser that was not running is not started by a rollback — nobody asked for it)
         let restored = !wasLive;
@@ -12610,10 +12620,10 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
       }
       reopened.push(...await reopenLeaseTabs(p, leases));
       if (v.ladder && Number.isInteger(v.ladder.recordMajor)) p.lastChromiumMajor = Math.max(Number(p.lastChromiumMajor) || 0, v.ladder.recordMajor);
-      commitSync();
+      commit();
       log.log?.(`[browser] ${p.id} switched ${from} → ${to} by ${by.kind}${browserKey ? ' ' + browserKey : ''}: ${reopened.length} lease tab(s) re-opened${v.ladder && v.ladder.disagreement ? ', version stamps disagreed (' + v.ladder.disagreement.recorded + ' vs ' + v.ladder.disagreement.dir + ', took ' + v.ladder.disagreement.taken + ')' : ''}`);
       return { ok: true, mode: 'switch', from, to, ladder: v.ladder, seats: v.seats, reopened, browser, chip: chipFor(p), profile: B.publicProfileView(p) };
-    } finally { switching.delete(p.id); commitSync(); }
+    } finally { switching.delete(p.id); await commitKept(); }   // the answer waits for the landing
   }
   /** §7.4 step 4, shared by the backend switch and Change build… (lane browser-admin 2a): every lease's tab re-opened in
    *  the NEW browser at its last URL, under the lease's own session over the CDP url (never the directory), the SAME
@@ -12688,10 +12698,9 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     // proposal to make room for a claim; one that must still go (50 undecided) is SAID: its listeners hear `dropped`
     const kept = SW.blockedKeep([...reg.blocked.filter((b) => !(mineOn(b) && !b.proposal)), entry]);
     reg.blocked = kept.keep;
-    const claimLanded = commitSync();
     for (const d of kept.dropped) if (d.proposal && SW.blockedRank(d) >= 2) { log.warn?.(`[browser] the claim store is full — proposal ${d.id} (${d.proposal.state}) was dropped to make room`); emitProposal({ ...d, dropped: true }); }   // B-ae8c (r12136 (2)): never the site (a person's browsing): the proposal's record holds it
     log.log?.(`[browser] ${browserKey || '?'} claims blocked on a site, suggests tier ${v.value.tier}${proposal ? ` — proposal ${entry.id}: ${proposal.plan.kind}${proposal.plan.why ? ' (' + proposal.plan.why + ')' : ''}` : ''}`);
-    if (proposal) cardOnLanding(entry, 'a blocked claim\'s card', claimLanded);   // the census cure ((b)): the card over a claim on disk
+    if (proposal) cardOnLanding(entry, 'a blocked claim\'s card'); else commit();   // the census cure ((b)): the card over a claim on disk
     return { claim: v.value, text: SW.blockedText(v.value), hint: SW.siteHintFor(reg.siteHints, v.value.host), ...(proposal ? { proposal: { ...proposal } } : {}) };
   }
   /** lane browser-propose: the facts the PLAN reads about THIS conversation's browser — its named profile (a lease it
@@ -12724,10 +12733,10 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     const v = SW.proposalStep(e.proposal, { ...ev, at: ev.at || now() });
     if (!v.ok) return v;
     e.proposal = v.next;
-    const landed = commitSync();
-    // the census cure ((b)): the card over a step on disk, and the step answers its landing — an APPROVE not on disk runs nothing
+    // the census cure ((b)): the card over a step on disk, and the step says whether it is there yet — an APPROVE not on disk runs nothing
     // until it is (browser-propose waits: its run clears a site's stored login, which cannot be undone)
-    cardOnLanding(e, 'a proposal\'s step', landed);
+    cardOnLanding(e, 'a proposal\'s step');
+    let landed = false; try { landed = !writerOf().pending(storeKey); } catch { landed = false; }
     return { ok: true, entry: { ...e, proposal: { ...e.proposal } }, ...(landed ? {} : { landed: false, notOnDisk: true }) };
   }
   /** A field of the proposal record that is NOT a transition (the For-you item it filed). */
@@ -13002,10 +13011,9 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     const entry = { id, at: now(), browserKey: browserKey || null, sessionId: sessionId || null, profileId: p.id, host: h, url: proposal.url, by: 'agent', proposal };
     const kept = SW.blockedKeep([...reg.siteResets, entry]);
     reg.siteResets = kept.keep;
-    const resetLanded = commitSync();
     for (const d of kept.dropped) if (d.proposal && SW.blockedRank(d) >= 2) { log.warn?.(`[browser] the site-reset store is full — proposal ${d.id} (${d.proposal.state}) was dropped to make room`); emitProposal({ ...d, dropped: true }); }   // B-ae8c (r12136 (2)): never the site
     log.log?.(`[browser] ${browserKey || '?'} proposes clearing ${h}'s stored login in the shared profile ${p.id} — proposal ${id}, ${held.holders} conversation(s)${held.human ? ' + the user\'s own tab' : ''}`);
-    cardOnLanding(entry, 'a site reset\'s card', resetLanded);   // the census cure ((b)): the card over a proposal on disk
+    cardOnLanding(entry, 'a site reset\'s card');   // the census cure ((b)): the card over a proposal on disk
     return { ok: true, entry: { ...entry, proposal: { ...proposal } }, duplicate: false, rejected: false };
   }
   /** Open `url` in THIS lease's own tab of profile `profileId` (the switch's re-open, for one lease): `tab new` under the
@@ -13032,7 +13040,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     ensureLoaded();
     const n = reg.blocked.length;
     reg.blocked = reg.blocked.filter((b) => b.id !== String(id));
-    if (reg.blocked.length !== n) commitSync();
+    if (reg.blocked.length !== n) commit();
     return reg.blocked.length !== n;
   }
   /** Per-site memory (§7.4 / §7.6 rule 2): a claim keyed by EXACT host, with
@@ -13043,7 +13051,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     const v = SW.siteHintVerdict({ ...h, at: now(), providerIds: providerIds() });
     if (!v.ok) throw namedError(v.code, v.error);
     reg.siteHints = [...reg.siteHints.filter((x) => x.host !== v.value.host), v.value];
-    commitSync();
+    commit();
     return { ...v.value };
   }
   function dropSiteHint(host) {
@@ -13051,7 +13059,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     const h = SW.normalizeHost(host);
     const n = reg.siteHints.length;
     reg.siteHints = reg.siteHints.filter((x) => x.host !== h);
-    if (reg.siteHints.length !== n) commitSync();
+    if (reg.siteHints.length !== n) commit();
     return reg.siteHints.length !== n;
   }
   function siteHints() { ensureLoaded(); return reg.siteHints.map((h) => ({ ...h })); }
@@ -14049,6 +14057,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     floorFacts, checkFloorNow, // B-0b8c (lane browser-probe-transient): the facts API + the For-you notice's Check again
     detachGrants, // lane lg-store-writes, the moved2 cure 2: a keeper that ends (a migration's private one) answers no grant change
     whenLanded, // lane lg-store-writes, the moved2 cure 2: a reply / a login fill waits (bounded) for the registry as it is now
+    keptAnswer, // row B-10dd: a route's answer after an act, once the registry as it is now is on disk (or its write failed)
     _ledgerLanded: ledgerLanded, // B-574d browser-stores 6/8: a suite's read of the lineage ledger after an act (its lines on disk)
     requestsAnswer, // B-574d browser-stores 8/8: a person's Done's answer road (after the takeover queue landed)
     _recordsLanded: () => recordsLanded(), // 8/8: a suite's read of a record after an act (this keeper's records on disk)

@@ -596,7 +596,9 @@ console.log('— 主开发 r14958: a lease follows its conversation (a resume\'s
     const dataDir = path.join(ROOT, 'lease-held'); fs.mkdirSync(dataDir, { recursive: true });
     const mkAt = (live) => K.create({ dataDir, homeDir: HOME, env: () => rtEnv, serverSetting: (x) => settings[x], liveKeys: () => live, runtime: F.createBrowserRuntime({ env: rtEnv }), facts: F.createBrowserFacts({ env: rtEnv }), limits: { ...LIMITS, CONCURRENT_CAP: 8 }, log: quiet, tickMs: 3600e3, install: false });
     const k1 = mkAt(new Set([KEY_A])); const c = k1.newChild({ browserKey: KEY_A, sessionId: 'sess-a' }); k1.shutdown();
-    const SF = path.join(dataDir, K.STORE_FILE), before = fs.readFileSync(SF, 'utf8');
+    const SF = path.join(dataDir, K.STORE_FILE);
+    await until(() => { try { return fs.readFileSync(SF, 'utf8').includes(c.handle); } catch { return false; } }, 5000);   // B-10dd: the handle's write lands beside the loop
+    const before = fs.readFileSync(SF, 'utf8');
     const asRoot = typeof process.getuid === 'function' && process.getuid() === 0;   // root reads a 000 file: a folder stands in its place instead
     if (asRoot) { fs.renameSync(SF, SF + '.aside'); fs.mkdirSync(SF); } else fs.chmodSync(SF, 0o000);
     let heldNow = null, marked = null, threwCode = null, k2 = null;

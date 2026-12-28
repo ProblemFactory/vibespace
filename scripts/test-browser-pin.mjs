@@ -157,12 +157,12 @@ const HALVES = ['main', 'socket-root'], TWIN = { main: 'test-browser-pin-socket-
 const PART = globalThis.__VS_BROWSER_PIN_PART === undefined ? 'main' : globalThis.__VS_BROWSER_PIN_PART;
 const SECTIONS = [['①', 'main'], ['②', 'main'], ['③', 'main'], ['③a', 'main'], ['③b', 'main'], ['③c', 'main'], ['④', 'main'], ['⑤', 'main'],
   ['⑤ U5b', 'main'], ['⑥', 'main'], ['⑦', 'socket-root'], ['⑧', 'main'], ['⑨', 'main']];
-const MET = new Map();
+const MET = new Map(), SPENT = [];   // SPENT: what each section took, printed at the end and judged by nobody — this suite reads 8 s alone and 26 s in some asks
 const section = async (id, fn) => {
   MET.set(id, (MET.get(id) || 0) + 1);
   const row = SECTIONS.find(([x]) => x === id);
   if (!row || row[1] !== PART) { console.log(`    (${id}: ${row ? `the ${row[1]} half — ${TWIN[PART]}` : 'OFF THE TABLE'})`); return; }
-  CUR = id; try { await fn(); } finally { CUR = null; }
+  const at = performance.now(); CUR = id; try { await fn(); } finally { CUR = null; SPENT.push(`${id} ${Math.round(performance.now() - at)}`); }
 };
 // this run's half and its twin's are disjoint, their union the whole table (a pure check, its controls planted)
 const halvesOf = (table, part) => {
@@ -862,14 +862,17 @@ await section('⑤ U5b', async () => {
   // the next start reads to judge the profile's lock) and LANDS it before Chrome writes its lock into the folder — the storage
   // refusing the registry ⇒ the start is REFUSED by name (launch_not_on_disk) and nothing is launched. The three stamping roads
   // (start, attachStart, the ephemeral launch) carry the same landing; the leg drives start(). RED (anchored): its landing skipped
+  // (row B-10dd: a synchronous flush of the registry's file IS the hub's loop standing still for the storage — counted at the writer's own door)
+  const standsOn = (W, key) => { const real = W.flushSync; let n = 0; W.flushSync = (names, ...o) => { if (!names || names.includes(key)) n++; return real(names, ...o); }; return { n: () => n, end: () => { W.flushSync = real; return n; } }; };
   const launchLeg = async (Kmod, tag) => {
     const { k5 } = await scene(Kmod, 'launch-' + tag);
     const key = path.resolve(k5.storeFile), W = SWb.storeWriter(); W.flushSync([key]);
     const id = k5._reg().profiles.find((x) => x.label === 'U5b Team').id;
     const tmps = [`${key}.tmp-${process.pid}-w`, `${key}.tmp-${process.pid}`]; for (const t of tmps) fs.mkdirSync(t, { recursive: true });   // the storage refuses: its write FAILS (EISDIR)
+    const stood = standsOn(W, key);
     let code = null, st = null; try { st = await k5.start(id); } catch (e) { code = (e && e.code) || String(e && e.message); }
     const rec = k5._reg().browsers[id] || null;
-    const out = { code, state: rec ? rec.state : null, pid: rec ? rec.pid : null, ready: !!(st && st.state === 'ready') };
+    const out = { stood: stood.end(), code, state: rec ? rec.state : null, pid: rec ? rec.pid : null, ready: !!(st && st.state === 'ready') };
     for (const t of tmps) fs.rmSync(t, { recursive: true, force: true });
     try { if (out.ready) await k5.stop(id); } catch { }
     try { k5.shutdown(); } catch { }
@@ -878,16 +881,65 @@ await section('⑤ U5b', async () => {
   };
   const lnOk = await launchLeg(K, 'real');
   ok(lnOk.code === 'launch_not_on_disk' && lnOk.state === 'failed' && !lnOk.pid && !lnOk.ready, 'FINDING 6: a start whose stamped launch record cannot land is REFUSED by name (launch_not_on_disk) — the record failed, NO browser launched (no lock of this machine left in the folder ahead of its lineage)', lnOk);
-  const LAND_START = "      if (!commitSync()) throw failed('launch_not_on_disk', LAUNCH_NOT_ON_DISK);";
-  ok((kSrc.match(/if \(!commitSync\(\)\) (?:throw|\{ rec\.state = 'failed')[^\n]*'launch_not_on_disk'/g) || []).length === 3, 'FINDING 6: all three stamping roads (start, attachStart, the ephemeral launch) land the record before Chrome, refused by name');
-  const LAND_ATTACH = "    if (!commitSync()) throw await refused('launch_not_on_disk', LAUNCH_NOT_ON_DISK);";
-  const LAND_EPH = "        if (!commitSync()) { rec.state = 'failed'; rec.endedAt = now(); rec.lastError = LAUNCH_NOT_ON_DISK; commit(); throw namedError('launch_not_on_disk', LAUNCH_NOT_ON_DISK); }";
+  const LAND_START = "      if (!(await commitKept())) throw failed('launch_not_on_disk', LAUNCH_NOT_ON_DISK);";
+  ok(lnOk.stood === 0, `ROW B-10dd: …and that landing is waited for BESIDE the loop: the registry's file was flushed on it ${lnOk.stood} times while the start waited`, lnOk);
+  ok((kSrc.match(/if \(!\(await commitKept\(\)\)\) (?:throw|\{ rec\.state = 'failed')[^\n]*'launch_not_on_disk'/g) || []).length === 3, 'FINDING 6: all three stamping roads (start, attachStart, the ephemeral launch) land the record before Chrome, refused by name');
+  const LAND_ATTACH = "    if (!(await commitKept())) throw await refused('launch_not_on_disk', LAUNCH_NOT_ON_DISK);";
+  const LAND_EPH = "        if (!(await commitKept())) { rec.state = 'failed'; rec.endedAt = now(); rec.lastError = LAUNCH_NOT_ON_DISK; commit(); throw namedError('launch_not_on_disk', LAUNCH_NOT_ON_DISK); }";
   const owedSrc = anchored(anchored(anchored(kSrc, LAND_START, "      commit();   // MUTANT: the record left owed when Chrome starts", 'the start lands its launch record first'),
     LAND_ATTACH, "    commit();   // MUTANT: the record left owed when Chrome starts", 'the attach start lands its launch record first'),
     LAND_EPH, "        commit();   // MUTANT: the record left owed when Chrome starts", 'the ephemeral launch lands its record first');
   const NoLandK = mutantCopies('browser-pin-launch', path.resolve(path.dirname(new URL(import.meta.url).pathname), '..')).load('src/server/browser-keeper.js', owedSrc, 'launch-owed');
   const lnX = await launchLeg(NoLandK, 'red');
   ok(lnX.code !== 'launch_not_on_disk' && (verdictOf(lnX.ready) || !!lnX.pid), 'CONTROL (a copy whose start leaves the record owed): the browser LAUNCHES while the disk does not hold this machine\'s name on it (red)', lnX);
+  // ═══ ROW B-10dd (主开发 r18183): AN ACT'S ANSWER, OR ITS CARD, WAITS FOR THE REGISTRY'S WRITE — THE HUB DOES NOT ═══ Each of these acts landed the
+  // registry on the loop before it returned (up to the writer's bound, every window with it). Now the act returns with its write owed, never
+  // flushed on the loop, and `keptAnswer` answers once the file holds it. RED: the release's order (a commit that lands where it stands)
+  const LANDS_HERE = "  function commit() { if (batchDepth > 0) { batchDirty = true; return; } save(); notify(); }";
+  const actsLeg = async (Kmod, tag) => {
+    const { k5 } = await scene(Kmod, 'acts-' + tag), key = path.resolve(k5.storeFile), W = SWb.storeWriter(); W.flushSync([key]);
+    const id = k5._reg().profiles.find((x) => x.label === 'U5b Team').id, disk = () => JSON.parse(fs.readFileSync(key, 'utf8')), here = (d) => d.profiles.find((x) => x.id === id);
+    const cards = []; k5.onProposal((e) => cards.push({ id: e.id, onDisk: (disk().blocked || []).some((b) => b.id === e.id) }));
+    const ACTS = [
+      ['a pin', () => k5.setPin(KEY_A, id), (d) => !!d.pins[KEY_A]],
+      ["a fork's copy of it", () => k5.copyPin(KEY_A, KEY_B), (d) => !!d.pins[KEY_B]],
+      ["a late key's pin", () => k5.restorePin(KEY_C, { profileId: id, origin: 'chosen', at: 1, by: 'user' }), (d) => !!d.pins[KEY_C]],
+      ['a pin taken away', () => k5.setPin(KEY_B, null), (d) => !d.pins[KEY_B]],
+      ['a cap', () => k5.setCap(KEY_A, 2), (d) => d.caps[KEY_A].cap === 2],
+      ['a profile changed', () => k5.updateProfile(id, { label: 'U5b Renamed' }), (d) => here(d).label === 'U5b Renamed'],
+      ["a helper's handle", () => k5.newChild({ browserKey: KEY_A }), (d) => Object.values(d.children).some((c) => c.parent === KEY_A)],
+      ['a site hint', () => k5.addSiteHint({ host: 'shop.example', tier: 2, by: 'user' }), (d) => d.siteHints.some((h) => h.host === 'shop.example')],
+      ['a site hint dropped', () => k5.dropSiteHint('shop.example'), (d) => !d.siteHints.length],
+      ['a claim with its card', () => k5.blocked({ url: 'https://shop.example/a', why: '403', browserKey: KEY_A }), (d) => d.blocked.some((b) => b.proposal)],
+      ['a claim taken away', () => k5.clearBlocked(k5._reg().blocked[0].id), (d) => !d.blocked.length],
+    ];
+    const rows = [];
+    for (const [what, act, holds] of ACTS) {
+      const stood = standsOn(W, key), had = cards.length; let r = null, err = null;
+      try { act(); r = { owed: W.pending(key), cardAtOnce: cards.length > had }; } catch (e) { err = (e && (e.code || e.message)) || 'threw'; }
+      const n = stood.end(), kept = typeof k5.keptAnswer === 'function' ? await new Promise((resolve) => k5.keptAnswer(resolve)) : null;
+      let on = false; try { on = holds(disk()) === true; } catch { }
+      rows.push({ what, stood: n, ...r, err, kept, on });
+    }
+    try { k5.shutdown(); } catch { }
+    return { rows, cards };
+  };
+  const acOk = await actsLeg(K, 'real');
+  ok(acOk.rows.length === 11 && acOk.rows.every((r) => !r.err && r.stood === 0 && r.owed === true && r.kept === true && r.on === true), 'ROW B-10dd: eleven acts of a person or an agent on the registry (pins, a cap, a profile, a handle, hints, claims) each return with the write owed and NOT flushed on the hub\'s loop; the answer comes once the file holds it', acOk.rows.filter((r) => r.err || r.stood || !r.owed || !r.kept || !r.on));
+  ok(!acOk.rows.some((r) => r.cardAtOnce) && acOk.cards.length === 1 && acOk.cards[0].onDisk === true, '…and a claim\'s card is shown once, over a claim the file holds', acOk.cards);
+  const HereK = mutantCopies('browser-pin-acts', path.resolve(path.dirname(new URL(import.meta.url).pathname), '..')).load('src/server/browser-keeper.js', anchored(kSrc, LANDS_HERE, "  function commit() { if (batchDepth > 0) { batchDirty = true; return; } save(); landNow(); notify(); }", 'a commit hands its write to the writer and goes on'), 'acts-here');
+  const acX = await actsLeg(HereK, 'red');
+  ok(acX.rows.length === 11 && acX.rows.filter((r) => r.stood > 0).length >= 10, 'CONTROL (a copy whose commit lands where it stands, the release\'s order): the acts stand on the loop for the storage (red)', acX.rows.map((r) => [r.what, r.stood]));
+  // (its own copy, one landing on the loop: under the copy above every commit of a start stands for a storage that refuses, 18 s of it)
+  const landHere = await launchLeg(mutantCopies('browser-pin-launch-here', path.resolve(path.dirname(new URL(import.meta.url).pathname), '..')).load('src/server/browser-keeper.js', anchored(kSrc, "  function commitKept() { commit(); return registryKept(); }", "  function commitKept() { commit(); return Promise.resolve(landNow()); }", 'a launch awaits its record\'s landing'), 'launch-here'), 'here');
+  ok(landHere.code === 'launch_not_on_disk' && landHere.stood > 0, 'CONTROL (a copy whose launch lands its record where it stands): the same refusal, the loop standing for it (red)', landHere);
+  // …THE ROUTES' ONE ANSWER: nothing goes out before the keeper's answer; a write not on disk is said by its code; the card's step runs first
+  {
+    const { answerKept } = require('../src/routes/browser.js'), said = (kk, then) => { const out = []; answerKept(kk, { headersSent: false, setHeader() { }, json: (b) => out.push(b) }, { n: 1 }, then ? (v) => out.push(['card', v]) : null); return out; };
+    let tell = null; const late = said({ keptAnswer: (fn) => { tell = fn; } }, true), before = late.length; tell(false);
+    ok(before === 0 && JSON.stringify(late) === JSON.stringify([['card', false], { n: 1, notOnDisk: true, code: 'finishes-on-landing' }]), 'ROW B-10dd: a route\'s answer waits for the keeper\'s; a write that is not on disk is said by its code (the page and the command line word it)', { before, late });
+    ok(JSON.stringify([said({ keptAnswer: (fn) => fn(true) }), said({})]) === JSON.stringify([[{ n: 1 }], [{ n: 1 }]]), '…one that landed goes out as it is, and a keeper without the word (a stand-in) answers at once');
+  }
   SWb.storeWriter().flushSync();
 });
 
@@ -1376,7 +1428,7 @@ CUR = 'the table';   // r14411: every row of the table met ONE section call, non
 const unmet = SECTIONS.map(([x]) => x).filter((x) => MET.get(x) !== 1), offTable = [...MET.keys()].filter((x) => !SECTIONS.some(([y]) => y === x));
 ok(unmet.length === 0 && offTable.length === 0 && STRAY.length === 0, `r14411 NO LEG FALLS BETWEEN THE TWO: each of the table's ${SECTIONS.length} rows met ONE section call (${H.mine} run here, ${H.theirs} named for the twin), none off the table, no leg outside a section${unmet.length || offTable.length || STRAY.length ? ' — ' + JSON.stringify({ unmet, offTable, stray: STRAY.slice(0, 4) }) : ''}`);
 CUR = null;
-console.log(`the ${PART} half (r14411) — its twin: ${TWIN[PART]}`);
+console.log(`the ${PART} half (r14411) — its twin: ${TWIN[PART]} · its sections, ms: ${SPENT.join(' · ')}`);
 reapAll();
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

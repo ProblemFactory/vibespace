@@ -1459,7 +1459,7 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
     const why = m ? (m.removed ? `deleted by the user (its folder ${m.dir} on ${m.host} deleted there)` : m.left ? `deleted by the user — ${m.left}` : `deleted by the user (its folder on ${m.host} was already gone)`)
       : exists ? 'forgotten by the user (directory moved aside, never deleted by itself)' : 'forgotten by the user (its directory was already gone)';
     const r = r0 || keeper.removeProfile(id, { unpin, replyMs: 20000, lineageMoved: exists });
-    if (!r0 && typeof keeper.landNow === 'function') { try { keeper.landNow(); } catch { /* said by the reply below */ } }
+    if (!r0 && !(r && r.landing) && typeof keeper.landNow === 'function') { try { keeper.landNow(); } catch { /* said by the reply below */ } }   // (a stand-in's: the keeper's own removal answers its landing, awaited below)
     const L = L0 || (r && r.landing ? await r.landing : null);
     let row = null, left = null, rowLanding = null;
     const moveAside = () => {

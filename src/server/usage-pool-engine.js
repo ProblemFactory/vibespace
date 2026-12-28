@@ -5784,6 +5784,7 @@ function quotaReaderWired(target, session) {
     return false;
   } catch { return false; }
 }
+/** → its refusal at once, or a PROMISE of the answer (row B-10dd): the stamp is on its way to the disk beside the loop, and nothing is read before it stands there. It never rejects */
 function unpressedReadDoor(target, { road = 'ladder', id = null, session = null, tick = null } = {}) {
   const L0 = ladderOf(target);
   // r5966: the ladder's state binds ITS OWN conversations and its rungs — never the gate of a conversation that is not on it (one armed
@@ -5800,8 +5801,8 @@ function unpressedReadDoor(target, { road = 'ladder', id = null, session = null,
   if (!quotaReaderWired(target, session)) return { ok: false, why: 'no-reader' };   // r6130 (a): no reader, no stamp
   let r;
   try { const ar = getAutoResume(); r = ar && typeof ar.askUnpressedRead === 'function' ? ar.askUnpressedRead(target, tick ? { tick } : undefined) : { ok: false, why: 'no-door' }; } catch { r = { ok: false, why: 'door-threw' }; }   // r5863 (3): no door wired ⇒ NO read, never «no floor»
-  if (r && r.ok && road === 'gate' && L0) L0.readAt = Date.now();
-  return r;
+  const said = (x) => { const L = x && x.ok && road === 'gate' ? ladderOf(target) : null; if (L) L.readAt = Date.now(); return x || { ok: false, why: 'no-door' }; };   // (the ladder as it stands then)
+  return r && typeof r.then === 'function' ? r.then(said, () => ({ ok: false, why: 'door-threw' })) : said(r);
 }
 function ladderTargetOf(session, scope) { const a = accounts.get(scope); return a && a.type === 'pooled' ? sessionBillingMember(session, scope).id : scope; }
 // the follow (r5957): THE LADDER's STATE BESIDE THE STAMP — every change of an account's ladder is noted on disk (auto-resume.json, beside
@@ -5889,7 +5890,7 @@ async function ladderRung(target) {
   // give-up after the last rung — so a restart while the read is out never reads sooner than that rung would have (a join keeps it)
   { const nx = L.rung + 1; L.after = nx < WALL_PROBE_BACKOFF.length ? { rung: nx, nextAt: L.readAt + ladderReadBoundMs + WALL_PROBE_BACKOFF[nx] } : { gaveUp: true }; }
   ladderSaved(target);
-  const door = unpressedReadDoor(target, { session });
+  const door = await unpressedReadDoor(target, { session });   // row B-10dd: `reading` stands meanwhile, so a join finds the rung as it finds one whose read is out
   if (!door.ok) { L.reads = reads0; L.readAt = readAt0; L.after = null; ladderSaved(target); }   // no read: the count and the mark as they were (the page's V6: reads, never rungs)
   let pr = null;
   try { if (door.ok) { let bt = null; pr = await Promise.race([probeQuotaForKey(target, { session }).catch(() => null), new Promise((res) => { bt = setTimeout(() => res({ ok: false, reason: 'the read did not answer in time' }), ladderReadBoundMs); if (bt.unref) bt.unref(); })]).finally(() => clearTimeout(bt)); } } finally { L.reading = false; L.after = null; } // caps-routed: never a claude spawn for a codex identity
@@ -5997,9 +5998,13 @@ function heldWordsLifted() {
 // judged the pre-probe cache: of N conversations armed for one reset, N−1 continued into the member the probe had just
 // named spent. The in-flight probe is a PROMISE every gate for that target awaits; the floor still spawns at most one
 // panel per target per minute, and every gate re-decides on the reading after it.
-const _preFireProbe = new Map(); // probe target → {at, pending, done} — the last pre-fire probe (60s floor) and its promise
+// Row B-10dd: it is out from the moment its stamp goes to the disk (`stamp`), so a gate that comes then shares it as well. A stamp that did not land is no
+// read: the record goes, and each gate that waited asks for itself — a person's press reads, one of the same tick is told «next tick» by its own door.
+const _preFireProbe = new Map(); // probe target → {at, pending, done, stamp} — the last pre-fire probe (60s floor) and its promise
 function preFireProbe(target, session, { personAsked = false, tick = null } = {}) {
-  const p = _preFireProbe.get(target);
+  let p = _preFireProbe.get(target);
+  if (p && p.stamp && !personAsked) return p.done.then(() => (p.refused ? preFireProbe(target, session, { tick }) : undefined));
+  if (p && p.stamp) p = null;   // a person's press asks no stamp, so it waits behind none: it reads now, and the gate whose stamp is out shares that read
   if (p && (p.pending || Date.now() - p.at <= 60e3)) return p.done || Promise.resolve();
   // r5819 / r5879: THE CONTINUE IS THE TEST — onto an account that cannot bill (a fact as young as the wall) no read comes before a
   // continue nobody typed; a refused one states its reset and is armed to it (onWalledTurn), nothing spent
@@ -6007,11 +6012,17 @@ function preFireProbe(target, session, { personAsked = false, tick = null } = {}
   // usable: its stated reset is behind it); a far block of another window, or unusable with no time, keeps the base's one read
   if (!personAsked && cannotBillSinceWall(target, session) && quotaVerdictFor(target, { model: sessionModelFor(session), session }).usable === true) { console.log(`[auto-resume] ${session && session._webuiId}: no usage read before this continue — ${journalWordOf(target)} cannot be charged (its own record says so since the wall); the continue is the test`); return Promise.resolve(); }
   const door = personAsked ? { ok: true } : unpressedReadDoor(target, { road: 'gate', id: session && session._webuiId, session, tick });   // r5806 law C: the on-disk floor of a read nobody pressed — refused ⇒ the gate decides on the filed reading
-  if (!door.ok) { if (door.why === 'tick-bound' && session) session._gateDeferred = { why: 'tick-bound', tick }; return Promise.resolve(); }   // r6130: a stamp the tick's bound refused ⇒ no read, and the gate asks again next tick (r6279 (3): with the tick it was handed)
-  const rec = { at: Date.now(), pending: true, done: null };
+  const refusedBy = (d) => { if (d.why === 'tick-bound' && session) session._gateDeferred = { why: 'tick-bound', tick }; };   // r6130: a stamp the tick's bound refused ⇒ no read, and the gate asks again next tick (r6279 (3): with the tick it was handed)
+  const waits = typeof door.then === 'function';
+  if (!waits && !door.ok) { refusedBy(door); return Promise.resolve(); }
+  const rec = { at: Date.now(), pending: true, done: null, stamp: waits };
   _preFireProbe.set(target, rec);
-  let run = null;
-  try { run = Promise.resolve(probeQuotaForKey(target, { session })); } catch { run = Promise.resolve(); } // caps-routed (S4): the identity's harness picks the rung
+  const read = () => { rec.at = Date.now(); rec.stamp = false; try { return Promise.resolve(probeQuotaForKey(target, { session })); } catch { return Promise.resolve(); } };   // caps-routed (S4): the identity's harness picks the rung
+  const run = !waits ? read() : door.then((d) => {
+    const q = _preFireProbe.get(target);
+    if (d.ok) return q && q !== rec ? q.done : read();
+    rec.refused = true; if (q === rec) _preFireProbe.delete(target); refusedBy(d);
+  });
   rec.done = run.catch(() => { }).finally(() => { rec.pending = false; });
   return rec.done;
 }

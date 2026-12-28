@@ -454,7 +454,7 @@ router.patch('/api/browser/profiles/:id', async (req, res) => {
       if (!s || typeof ctx?.notice !== 'function') continue;
       try { ctx.notice(d.sessionId, s, { ...B.profileChangeNotice({ was: r.profile.label, now: '', by: 'user', handles: [] }), kind: 'browser-profile' }); } catch { /* optional */ }
     }
-    res.json(r);
+    require('./browser.js').answerKept(k, res, r);   // row B-10dd: once the profile is on disk
   } catch (e) { fail(res, e); }
 });
 router.post('/api/browser/profiles/:id/forget', async (req, res) => {

@@ -4,7 +4,7 @@
 // scripts/sync-fs-census.mjs names it): the save, the commit, the hand-off, and the marks a tick turns into a save.
 //   jobs           src/jobs.js `this._save(` / `this._saveNotifs(` / `this._dirty = true`; elsewhere `<jm>._save(` / `<jm>._saveNotifs(`
 //   task-groups    src/task-groups.js `this._save(`; elsewhere `<tasks>._save(`
-//   browser-keeper src/server/browser-keeper.js `commit(` / `commitSync(` / `save(` / `saveNow(` / `dirty = true` / `sweepDirty = true`
+//   browser-keeper src/server/browser-keeper.js `commit(` / `commitKept(` / `save(` / `saveNow(` / `dirty = true` / `sweepDirty = true`
 //   msg-stash      src/server/conversation-deliver.js `handStash(` / `writeStashNow(` / `flush(` (B-574d U3b, 主开发 r7856: the list of messages
 //                  waiting for a conversation's next turn, handed to the store writer on every road)
 // (the usage readings left the census with the usage cache's move: 主开发 2026-11-19 08:56Z — their synchronous road is the release's)
@@ -51,7 +51,7 @@ export function siteOfFile(repo, rel, { acorn = null, src: given = null } = {}) 
     if (n.type !== 'CallExpression') return;
     const c = n.callee;
     if (c.type === 'Identifier') {
-      if (rel === 'src/server/browser-keeper.js' && (c.name === 'commit' || c.name === 'commitSync' || c.name === 'save' || c.name === 'saveNow')) add('browser-keeper', n, parents, `${c.name}()`);
+      if (rel === 'src/server/browser-keeper.js' && (c.name === 'commit' || c.name === 'commitKept' || c.name === 'save' || c.name === 'saveNow')) add('browser-keeper', n, parents, `${c.name}()`);
       if (rel === 'src/server/conversation-deliver.js' && (c.name === 'handStash' || c.name === 'writeStashNow' || c.name === 'flush')) add('msg-stash', n, parents, `${c.name}()`);   // B-574d U3b
       return;
     }
@@ -74,9 +74,9 @@ export function deferredSaveSites(repo, opts = {}) {
 
 const VERDICTS = new Set(['waits', 'rides', 'none', 'sync', 'sync-last']);   // sync-last = «sync, nothing follows» (主开发 2026-11-19 09:18Z): a synchronous save that is the last thing its act does — the release's own behaviour (a failed write is said by the writer's line)
 const RIDE_RE = /\b(?:_ride|rideLanding|ride|afterLanding|afterNotifsLanded)\(/;
-const SYNC_RE = /\b(?:landNow|_onDisk|_landNow|flushSync|commitSync)\(/;   // (a): no save call is its own landing (saveNow, _saveNotifs left)
+const SYNC_RE = /\b(?:landNow|_onDisk|_landNow|flushSync)\(/;   // (a): no save call is its own landing (saveNow, _saveNotifs left)
 // (b) a failure branch TESTS a landing's answer and STOPS what follows
-const BRANCH_TEST = /if \(\s*!|\.ok\b|\.landed\b|\(saved\)|\bsaved \?|\blanded \?|\bok \?|\? \{\} :|if \((?:\w*[Ll]anded|commitSync\(\)|saveNow\(\))\)|\breturn (?:this\.)?_?landNow\(|\(\) && landNow\(\)/;   // + a helper that ANSWERS its landing to its caller
+const BRANCH_TEST = /if \(\s*!|\.ok\b|\.landed\b|\(saved\)|\bsaved \?|\blanded \?|\bok \?|\? \{\} :|if \((?:\w*[Ll]anded|saveNow\(\))\)|\breturn (?:this\.)?_?landNow\(|\(\) && landNow\(\)/;   // + a helper that ANSWERS its landing to its caller
 const BRANCH_STOP = /\b(?:throw|return)\b|notOnDisk|not_on_disk|not-on-disk|FINISHES|finishes-on-landing|_archOwed\.add|\b_?ride\(|\brideLanding\(/;   // + what follows RIDES the landing
 const SUITE_NAMED = /\btest-[a-z0-9][a-z0-9-]*/;   // (e)
 const words = (t) => String(t || '').trim().split(/\s+/).filter(Boolean).length;

@@ -138,14 +138,14 @@ const keyOf = (s) => (s && (s._browserKey || s._browserKeyOwed)) || null;
  *  start decided stood in the session's record alone, which a Terminate deletes: a profile picked for a new conversation was lost at its resume, without a word. So it is written AT THE START, where
  *  an answered start writes it: the key (`_browserKeyOwed`, the record's `browserKeyOwed`: the one choke point binds it to the conversation), the pick or a fork's copy under that key (the group's cap: src/ws-create.js, beside the call).
  *  The first browser command finds the key by its conversation and the pick by the conversation's own rung (`priorKeyFor`, `pinForCreate`), and so does a resume; and while the session lives,
- *  the leases that key has are carried. NOTHING HERE WAITS FOR A DISK: this one has just not answered (`land: false`; the binding goes through the store writer) */
+ *  the leases that key has are carried. NOTHING HERE WAITS FOR A DISK: this one has just not answered (the keeper's saves go in their turn, the binding through the store writer) */
 function oweKey(session, { key, pin, pinOwed = null, parentKey = '', keeper = null, log = console }) {
   session._browserKeyOwed = key;
   if (!keeper) return;
   try {
     if (pinOwed) keeper.owePin(key, pinOwed);   // the profiles' list not read: judged at its read, whatever becomes of this session
-    else if (pin.profileId && pin.origin !== 'conversation') keeper.setPin(key, pin.profileId, { origin: pin.origin, land: false });
-    else if (pin.profileId && parentKey && parentKey !== key) keeper.copyPin(parentKey, key, { land: false });
+    else if (pin.profileId && pin.origin !== 'conversation') keeper.setPin(key, pin.profileId, { origin: pin.origin });
+    else if (pin.profileId && parentKey && parentKey !== key) keeper.copyPin(parentKey, key);
   } catch (e) { log.warn?.(`[browser] ${key}: what its start picked was not written under it (${(e && e.code) || 'an error'}) — the session's record alone has it`); }
 }
 

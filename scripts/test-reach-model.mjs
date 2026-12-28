@@ -105,6 +105,13 @@ console.log('§1 the token derivation (three real suites, their closures)');
   ok(toolNamed("export async function f() { const { scratchRootOf } = await import('./ci.mjs'); return scratchRootOf; }").join() === 'scripts/ci.mjs' && toolNamed("import { x } from '../scripts/reach-model.mjs';").join() === 'scripts/reach-model.mjs'
     && toolNamed("const u = new URL('./affected-model.mjs', import.meta.url);").join() === 'scripts/affected-model.mjs' && toolNamed("// const { x } = await import('./ci.mjs');\nconsole.error('run node scripts/ci.mjs --reap');").length === 0,
     'CONTROL: line 46\'s spelling (a dynamic import of ./ci.mjs), a static import of reach-model.mjs and a new URL of affected-model.mjs are named; a comment and a message naming a command are not');
+  // A FILE'S ROUTES ARE READ FROM ITS FIRST CHARACTER, whatever was read before it (2026-12-27, lane hub-loop-stalls): the token of ONE path left its place in the
+  // shared /g pattern, and the next file's matchAll began there. A route in a file's first characters was lost, or not, by which file came before
+  const firstRoute = (M) => { M.apiToken('/api/a-longer-name/and-its-verb'); return [...M.ownTokens('src/routes/x.js', "router.get('/api/foo/list', h);\n")].join(' '); };
+  const RMSRC = fs.readFileSync(path.join(REPO, 'scripts/reach-model.mjs'), 'utf-8'), ONE = 'const m = API_ONE.exec(';
+  const LEFT = await import(pathToFileURL(mutantCopies('reach-one-path', REPO).write('scripts/reach-model.mjs', RMSRC.replace(ONE, 'API_RE.lastIndex = 0; const m = API_RE.exec('), 'place-left', { esm: true })).href);
+  ok(firstRoute(RM) === 'mod:src/routes/x.js api:foo/list', `a file read right after one path was named gives the route in its first characters (${firstRoute(RM)})`);
+  ok(RMSRC.split(ONE).length === 2 && firstRoute(LEFT) === 'mod:src/routes/x.js', `RED (the copy that names one path by the shared pattern): that route is lost (${firstRoute(LEFT)})`);
   // the window-type literal rule: a transcript record's `type: 'system'` names no window; createWindow / a hyphenated type does
   const ctx = RM.tokenContext({ types: new Map([['system', {}], ['browser-live', {}]]), actionType: new Map([['openSystem', 'system']]) });
   const t1 = RM.suiteTokens("{ type: 'system', subtype: 'init' }", ctx), t2 = RM.suiteTokens("wm.createWindow({ id, type: 'system' }); w.type === 'browser-live'; app.openSystem();", ctx);
@@ -206,7 +213,7 @@ console.log('\n§5 the rails (ci.mjs affectedSuites over a stub repository)');
   ok(gateOf(a1.selected.some((s) => s.name === RM.SENTINEL)) && verdictOf(/boot sentinel/.test(a1.why.get(RM.SENTINEL))), 'the sentinel is always in');
   ok(!run(['docs/x.md'], S.map((s) => (s.name === RM.SENTINEL ? { name: s.name } : s))).selected.length && sel(run(['docs/x.md'])) === RM.SENTINEL, 'CONTROL: without always: a change nothing reads selects no sentinel — always is what carries it');
   const a2 = run(['src/routes/foo.js']);
-  ok(gateOf(a2.selected.some((s) => s.name === 'test-srv')) && !a2.selected.some((s) => s.name === 'test-doc-ui') && verdictOf(/reach api:foo\/list ∩ src\/routes\/foo\.js/.test(a2.why.get('test-srv'))), 'a routes module reaches the suites that call its route — a server-only one too — and not a doc suite');
+  ok(gateOf(a2.selected.some((s) => s.name === 'test-srv')) && !a2.selected.some((s) => s.name === 'test-doc-ui') && verdictOf(/reach api:foo\/list ∩ src\/routes\/foo\.js/.test(a2.why.get('test-srv'))), 'a routes module reaches the suites that call its route — a server-only one too — and not a doc suite', JSON.stringify({ selected: sel(a2), why: a2.why.get('test-srv') || null, dropped: a2.dropped.get('test-srv') || null }));
   const a3 = run(['src/foo-model.js']);
   const rcs = reachContext({ suites: S, root: repo });
   ok(gateOf(a3.selected.some((s) => s.name === 'test-loader')) && gateOf(/^loads src\/foo-model\.js/.test(a3.why.get('test-loader'))) && !rc0(rcs, 'test-loader', 'src/foo-model.js'),

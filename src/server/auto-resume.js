@@ -657,57 +657,25 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
   // r6130 / r6226 (主开发; THE LAW: ONE TICK's FIRES HOLD THE LOOP FOR STORAGE AT MOST ONE BOUND IN ALL): the tick's context { bound,
   // held, left } is HANDED through the calls to its own fires' landings (attemptFire → the gate → the stamp; deliver → the record) —
   // never read from a shared place, so a person's press, a pool's fire and the bulk keep their own bound. Each landing of the tick's
-  // fires gets what is LEFT of the one bound (bound − held: the TIME the loop was held, the writer's own clock — never the clock since
-  // the tick's start: the gate before a continue is asynchronous); refused at once only when the tick's fires have held a whole bound,
+  // fires gets what is LEFT of the one bound (bound − held: the time its landings were OUT, beside the loop since row B-10dd — never the clock since
+  // the tick's start: the gate before a continue is asynchronous); refused at once only when those landings have taken a whole bound,
   // and that refusal sets no shared flag. `left` counts what it left for the next tick (said once, by code words)
   let tickCtx = null;
   let lastRefusal = null;   // r6226 (e): the reason word of THIS landing's refusal, set where it is made (a stamp's answer reads it)
   const deferredAt = new Map();
   // r6130: what the tick's one bound left (a timed fire's record not landed, or its gate's stamp) — first next tick, oldest first; counted for the journal
   function tickLeft(id, tick, what) { if (!tick) return; if (!deferredAt.has(id)) deferredAt.set(id, Date.now()); if (tick.left) tick.left[what === 'stamp' ? 'stamp' : 'record']++; }   // r6226: only a fire the TICK made (a press passes none)   // r6130 NO STARVING: id → when the bound first left its continue (the next tick takes these first, oldest first)
-  let laneCut = false;   // r6279: the writer's lane is held by a TICK's landing cut short of a whole bound — a fact of that write, never read as a stall
   let landingRefused = false, refusedWhy = null, refusedAtOnce = false;   // refusedAtOnce (r5209): this refusal waited on nothing — the tick's journal says a stall once
   // r11891 F3: THE JOURNAL's REASON RIDES ITS OWN CALL — the module-wide words above are rewritten by every landing, and a record's answer
   // comes later (another record may be out meanwhile): the reason is TAKEN where the refusal is made and handed with that call's answer
   const reasonNow = () => ({ atOnce: refusedAtOnce, why: lastRefusal === 'tick-bound' ? 'tick-bound' : refusedWhy || 'not-durable' });
-  function landRecord(why, { tick = null, kind = 'record' } = {}) {
-    refusedAtOnce = true;
-    lastRefusal = hold.held() ? 'held' : landingRefused ? 'refused-this-tick' : null;
-    if (hold.held()) { refusedWhy = 'held'; return false; }   // held: nothing is written over its file (no record, so no continue — r3004 already refuses there)
-    if (landingRefused) return false;
-    const W = writer();
-    const wNow = () => (typeof W.flushDeadline === 'function' ? W.flushDeadline(0) : Date.now());
-    const budget = tick ? tick.bound - tick.held : null;
-    if (tick && !(budget > 0)) { lastRefusal = 'tick-bound'; return false; }   // r6226: this tick's fires held a whole bound — refused at once, NO shared flag (r6279: asked BEFORE the lane's mark)
-    if (laneCut && !(typeof W.laneHeld === 'function' && W.laneHeld(file))) laneCut = false;   // r6279: the cut write has settled
-    if (!laneCut && typeof W.laneHeld === 'function' && W.laneHeld(file)) { landingRefused = true; refusedWhy = lastRefusal = 'lane-held'; return false; }   // F1: the writer already reports that lane held — refused at once, without the wait
-    // r6279: a lane held by a TICK's landing cut short of a whole bound is no stall — this landing waits its own bound (the flush settles that write first)
-    refusedAtOnce = false;   // from here the landing waits (bounded) or fails on its own write
-    const was = saveHeld; saveHeld = 0;   // a bulk flip's batching never holds back the record a delivery waits on
-    try { save(); } finally { saveHeld = was; }
-    let r = null;
-    const t0 = wNow();
-    try { r = W.flushSync([file], { waitedBy: `auto-resume.json: ${why}`, ...(budget != null ? { budgetMs: budget } : {}) }); } catch (e) { r = { left: [{ file, why: `the writer threw (${(e && (e.code || e.name)) || 'an error'})` }] }; }   // r14809 (6): the twin of accounts' catch — the code, else the name
-    const waited = Math.max(0, wNow() - t0);
-    if (tick) tick.held += waited;   // r6226: what this landing HELD the loop
-    // r4812 REQUIRED 2: LANDED means this store is among the files the flush WROTE — a flush that wrote nothing and left nothing (the
-    // save's hand-over threw, the producer gave nothing) is no landing; r5209: AND NOT AMONG THOSE IT LEFT — the flush can write an OLDER
-    // job of this file made earlier (parked behind a busy lane) and then leave the CURRENT version at the bound
-    const landed = !!r && !r.deferred && Array.isArray(r.written) && r.written.includes('auto-resume.write') && !(r.left || []).some((x) => x && x.file === file);
-    // r6226 M2: a landing CUT SHORT — it waited all that was LEFT of its tick's bound and gave up — is the tick's own refusal: no shared flag
-    // (a press, a pool's fire, the bulk keep their own bound); one that had its WHOLE bound and gave up, or whose write FAILED, is a stall (F1)
-    if (!landed && tick && budget < tick.bound && !(r && r.deferred) && waited + 1 >= budget) { lastRefusal = 'tick-bound'; refusedAtOnce = true; tick.held = Math.max(tick.held, tick.bound); laneCut = true; }   // r6279: the tick's later landings refused by its own word
-    else if (!landed) { landingRefused = true; refusedWhy = r && r.deferred ? 'stopping' : 'not-durable'; lastRefusal = refusedWhy; laneCut = false; }   // a landing that WAITED its whole bound and gave up is a stall, said as ever
-    if (landed) putBacksOwed = 0;   // r5209 (a should): a landing writes the whole file — every put-back owed before is on disk with it
-    return landed;
-  }
-  /** r11645 / r11646 (B-574d family 4, the auto-resume record): A CONTINUE's RECORD — AND ITS PUT-BACK — LAND WITHOUT HOLDING THE LOOP.
-   *  The same refusals at once as landRecord (held; F1's one refused wait a tick; the tick's bound spent; the lane already held), the
-   *  same save, the same bound (the tick's remaining bound, else the writer's flush bound — R1); then the writer's durable() REPLY
+  /** r11645 / r11646 (B-574d family 4, the auto-resume record): WHAT THIS FILE OWES THE DISK BEFORE SOMETHING IS DONE — a continue's record,
+   *  its put-back, and the stamp of a usage read nobody pressed (row B-10dd: it held the loop to the last) — LANDS WITHOUT HOLDING THE LOOP.
+   *  Refused at once: the store is held; F1's one refused wait a tick; the tick's bound spent; the lane already held. Else the save, bounded
+   *  by what is left of the tick's bound or by the writer's flush bound (R1); then the writer's durable() REPLY
    *  ROAD: `then(landed)` is called ONCE, inside the writer's own settle (the write landing, its failure, the bound, the exit's
    *  flush) — never a microtask later, so at the hub's stop it runs inside the exit's flush. → false: refused at once (`then` is
-   *  never called; lastRefusal / refusedWhy say why, as landRecord's) | true: the landing is out, `then` follows. The stamp keeps
-   *  landRecord (a named serving wait, r11645). */
+   *  never called; lastRefusal / refusedWhy say why) | true: the landing is out, `then` follows. */
   function landRecordThen(why, { tick = null } = {}, then) {
     refusedAtOnce = true;
     lastRefusal = hold.held() ? 'held' : landingRefused ? 'refused-this-tick' : null;
@@ -716,8 +684,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     const W = writer();
     const budget = tick ? tick.bound - tick.held : null;
     if (tick && !(budget > 0)) { lastRefusal = 'tick-bound'; return false; }   // r6226: this tick's landings spent a whole bound — refused at once
-    if (laneCut && !(typeof W.laneHeld === 'function' && W.laneHeld(file))) laneCut = false;   // r6279: the cut write has settled
-    if (!laneCut && typeof W.laneHeld === 'function' && W.laneHeld(file)) { landingRefused = true; refusedWhy = lastRefusal = 'lane-held'; return false; }   // F1
+    if (typeof W.laneHeld === 'function' && W.laneHeld(file)) { landingRefused = true; refusedWhy = lastRefusal = 'lane-held'; return false; }   // F1: some store's wait on the loop gave up on this lane's write (a landing asked here never marks it: nothing waits)
     refusedAtOnce = false;
     const was = saveHeld; saveHeld = 0;   // a bulk flip's batching never holds back the record a delivery waits on
     let handed = false;
@@ -725,21 +692,25 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     let bound = budget;
     if (bound == null) { try { bound = typeof W.flushDeadline === 'function' ? W.flushDeadline() - W.flushDeadline(0) : null; } catch { bound = null; } }
     const t0 = Date.now();
+    if (tick) { if (!(tick.out > 0)) { tick.out = 0; tick.since = t0; } tick.out++; }
     let answered = false;
-    const end = (ok) => {
+    const end = (ok, atBound = false) => {
       if (answered) return; answered = true;
-      const waited = Math.max(0, Date.now() - t0);
-      if (tick) tick.held += waited;   // r6226: the tick's one bound, spent by the time its landings were out
+      const now = Date.now();
+      if (tick) { tick.held += Math.max(0, now - tick.since); tick.since = now; tick.out--; }   // r6226: the tick's one bound, spent by the time its landings were out — those out together counted ONCE (row B-10dd: a tick's stamps, one an account, go out side by side)
       const stopping = (() => { try { return typeof W.exitStartedAt === 'function' && W.exitStartedAt() != null; } catch { return false; } })();
       if (ok) putBacksOwed = 0;   // r5209: a landing writes the whole file — every put-back owed before is on disk with it
-      else if (tick && budget < tick.bound && !stopping && waited + 1 >= budget) { lastRefusal = 'tick-bound'; refusedAtOnce = true; tick.held = Math.max(tick.held, tick.bound); laneCut = true; }   // r6279: cut short by its tick
+      else if (tick && budget < tick.bound && !stopping && atBound) { lastRefusal = 'tick-bound'; refusedAtOnce = true; tick.held = Math.max(tick.held, tick.bound); }   // r6279: cut short by its tick
       else if (landingRefused && !stopping) { refusedAtOnce = true; lastRefusal = 'refused-this-tick'; }   // r11652: another landing of this tick, out with it, already said this stall — the tick's own word, said once
-      else { landingRefused = true; refusedWhy = stopping ? 'stopping' : 'not-durable'; lastRefusal = refusedWhy; laneCut = false; }   // F1: a stall (or the stop), said as ever
+      else { landingRefused = true; refusedWhy = stopping ? 'stopping' : 'not-durable'; lastRefusal = refusedWhy; }   // F1: a stall (or the stop), said as ever
       then(!!ok, ok ? null : reasonNow());   // r11891 F3: its own refusal's reason, with its answer
     };
     if (!handed) { end(false); return true; }   // r4812 REQUIRED 2: LANDED means WRITTEN — a save the writer was never handed has nothing to land
     if (typeof W.durable !== 'function') { end(true); return true; }   // a writer without the reply road writes in place (ride's law)
-    try { W.durable(file, { ...(Number.isFinite(bound) && bound > 0 ? { timeoutMs: bound } : {}), answer: end }); } catch { end(false); }   // a durable() that threw: not on disk (a bound that is not finite: the writer's own)
+    // whether a landing ended at its BOUND is the writer's own word («queued»), never this clock's: a timer may ring a ms or two early by it, and
+    // then a tick's own cut was told as a disk that stands (row B-10dd: a person's press right after it was refused)
+    const cutHere = () => { try { const w = typeof W.whyNotDurable === 'function' ? W.whyNotDurable(file) : null; if (w) return w.why === 'queued'; } catch { } return Date.now() - t0 + 1 >= budget; };
+    try { W.durable(file, { ...(Number.isFinite(bound) && bound > 0 ? { timeoutMs: bound } : {}), answer: (ok) => end(ok, !ok && cutHere()) }); } catch { end(false); }   // a durable() that threw: not on disk (a bound that is not finite: the writer's own)
     return true;
   }
   /** r11646 (ii): a continue's record in flight, by conversation — forget() takes it (the conversation gone: nothing is delivered and
@@ -2152,20 +2123,28 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
    *   · a READING-driven attempt HOLDS its wall (see noteQuotaReading). Not
    *     spends: the reading may well be right and the gate merely early. */
   /** r5806 (law C): THE DOOR OF A USAGE READ NOBODY PRESSED — asked by the engine's pre-fire gate, its wall ladder and its blocked-entry
-   *  check BEFORE each starts the account's usage read. → { ok: true } with the account's stamp LANDED on disk (the store writer's durable
-   *  road, as a continue's record lands before its delivery) | { ok: false, why: 'floor' (a read of this account was allowed inside the
-   *  last UNPRESSED_READ_FLOOR_MS — on disk, so a restart does not reopen it) | 'held' | 'not-on-disk' (the stamp did not land: no read) }.
+   *  check BEFORE each starts the account's usage read. → a refusal at once, { ok: false, why: 'floor' (a read of this account was allowed
+   *  inside the last UNPRESSED_READ_FLOOR_MS — on disk, so a restart does not reopen it) | 'held' | 'no-account' }, or A PROMISE (row B-10dd):
+   *  the account's stamp is on its way to the disk beside the loop, as a continue's record is before its delivery → { ok: true } once it has
+   *  LANDED | { ok: false, why: 'tick-bound' | 'not-on-disk' }: it did not land, so no read. It never rejects. One stamp of an account at a
+   *  time: who asks while it is out is answered behind it — the floor where it landed, a try of its own where it did not.
    *  A person's ⟳, the login check, the reset claim's test and the auto-cli loop's own door are not asked here. */
   function askUnpressedRead(key, { now = Date.now(), tick = null } = {}) {
     const k = key == null ? '' : String(key);
     if (!k) return { ok: false, why: 'no-account' };
     if (hold.held()) return { ok: false, why: 'held' };
+    if (stamping.has(k)) return stamping.get(k).then(() => askUnpressedRead(k, { tick }));
     const at = reads.get(k) || 0;
     if (now - at < UNPRESSED_READ_FLOOR_MS) return { ok: false, why: 'floor', until: at + UNPRESSED_READ_FLOOR_MS };
     reads.set(k, now);
-    if (!landRecord(`the usage-read stamp of ${k}`, { tick, kind: 'stamp' })) { if (at) reads.set(k, at); else reads.delete(k); save(); return { ok: false, why: lastRefusal === 'tick-bound' ? 'tick-bound' : 'not-on-disk' }; }   // r6130: a stamp the tick's bound refused ⇒ NO READ, asked again next tick
-    return { ok: true };
+    const out = new Promise((said) => {
+      const no = (why) => { if (reads.get(k) === now) { if (at) reads.set(k, at); else reads.delete(k); save(); } said({ ok: false, why: why === 'tick-bound' ? 'tick-bound' : 'not-on-disk' }); };   // r6130: a stamp the tick's bound refused ⇒ NO READ, asked again next tick
+      if (!landRecordThen(`the usage-read stamp of ${k}`, { tick }, (landed, r) => (landed ? said({ ok: true }) : no(r && r.why)))) no(lastRefusal);
+    });
+    stamping.set(k, out); out.then(() => { stamping.delete(k); });
+    return track(out);
   }
+  const stamping = new Map();   // account → its stamp's landing while it is out
   function noteGateRefusal(id, kind, origin) {
     const now = Date.now();
     // r6130: a gate the tick's bound stopped before its stamp landed is NO refusal of the wall (no read; the arm stands; first next tick)

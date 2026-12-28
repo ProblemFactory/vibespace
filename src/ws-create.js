@@ -2107,7 +2107,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             if (!be.variant && be.unanswered && !data.hostId && !priorHolder && !notKept) {
               let kq = null; try { kq = require('./server/browser-keeper.js').keeper(); } catch { }
               browserKeyMod.oweKey(session, { key: bk.key, pin, pinOwed, parentKey: data.fork || left ? forkParentKey : '', keeper: kq });
-              try { if (kq && left && !data.fork) kq.copyLeftCap?.(left, bk.key, { land: false }); } catch { }
+              try { if (kq && left && !data.fork) kq.copyLeftCap?.(left, bk.key); } catch { }
               try { if (kq) kq.stampGroupCap(bk.key, { ...groupName, cwd, hostId: data.hostId || null, initialGroupId: spawnGroups[0] || null, initialGroupIds: spawnGroups }); } catch { }   // the group's cap, as above
               if (bk.origin === 'resume-unknown' && keptOrder && keptOrder.code) { try { liveKeptStore()?.noteStartCode?.(bk.key, keptOrder.code); } catch { } }   // its first browser command finds a key, and asks nobody why there was none before
               console.log(`[browser] ${id}: its disk did not answer: ${bk.key} is kept for its first browser command${pin.profileId ? `, with profile ${pin.profileId}` : ''}`);
