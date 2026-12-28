@@ -3699,7 +3699,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     if (!userTodos || typeof userTodos.add !== 'function') { if (!had) log.warn?.(`[browser] ${p.id}: ${line} (no For-you store is wired, so only this journal says so)`); return; }
     // L1b r2: an OWNER's program refused is said as that (its Program file row), never as a kernel to install — by the engine's source
     const n = isEph(p) ? BB.ownMissingNotice({ label: p.label, name: engineNameFor(p, c), code: v.code }) : BB.missingNotice({ label: p.label, choice: c, code: v.code, wrote: v.wrote || null, engineLabel: engine && engine.label ? engine.label : '', source: engine && engine.source ? engine.source : null, why: engine && engine.userBinary ? engine.userBinary.why : null, launcher: v.launcher || null, rule: v.rule || null, arg: v.arg || null }); // L1b r3: a launcher switch said by its name — r6: every launch rule as itself
-    try { const it = userTodos.add('browser', { origin: 'browser', kind: 'notice', urgency: 'normal', by: 'agent', text: n.text, detail: n.detail, sessionName: 'Agent browser', ...(n.i18n ? { i18n: n.i18n } : {}) }); p.buildMissing.filed = true; if (isEph(p)) p.buildMissing.noticeId = String((it && it.id) || 'none'); commit(); }
+    try { const it = userTodos.add('browser', { origin: 'browser', kind: 'notice', urgency: 'normal', by: 'agent', text: n.text, detail: n.detail, sessionName: 'Agent browser', ...(n.i18n ? { i18n: n.i18n } : {}) }); p.buildMissing.filed = true; if (isEph(p) || v.code === 'browser_engine_older') p.buildMissing.noticeId = String((it && it.id) || 'none'); commit(); }
     catch (e) { log.warn?.(`[browser] ${p.id}: the missing-build notice was not filed (${e && e.message}) — tried again at the next launch`); }
     log.warn?.(`[browser] ${p.id}: ${line}`);
   }
@@ -5650,6 +5650,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
         if (reg.browsers[p.id] !== rec || rec.state !== 'ready') return null;
         if (B.freshDaemonDue({ failed: L.failed, launched: DSP.displayKey(rec.display), now: dk })) return freshDaemon(rec, p, seenBy, `${L.failed.count} relaunch asks failed through daemon ${rec.pid}, launched under the display ${DSP.displayKey(rec.display)} — the display now is ${dk}`);
       }
+      { const o = await olderAgain(p); if (reg.browsers[p.id] !== rec || rec.state !== 'ready') return null; if (o) { setClosed(rec, o); commit(); return null; } }   // row B-e523
       const tAsk = now();
       const t0 = Date.now();
       rec.cdpUrl = null;
@@ -7017,19 +7018,36 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
   async function noOlder(p, c, { major = null, exe = null, engine = null, fail = null } = {}) {
     if (p.host || !p.dir) return;
     const f = await installs.api.folderFact(p.dir), dirMajor = f ? f.major : null, recordedMajor = Number.isInteger(p.lastChromiumMajor) ? p.lastChromiumMajor : null;
-    if ((f && !f.written) || (dirMajor === null && recordedMajor === null)) return;   // nothing lies there, whatever the record remembers
+    if (f && !f.written) { if (recordedMajor !== null) { p.lastChromiumMajor = null; dirty = true; } return; }   // nothing lies there, whatever the record remembers
+    if (dirMajor === null && recordedMajor === null) return;
     const own = c && c.kind === 'plugin', m = Number.isInteger(major) || own ? major : await majorOfProgram(typeof exe === 'function' ? exe() : exe), o = BB.olderThanFolder({ major: m, recordedMajor, dirMajor }), was = p.buildMissing;
     if (!o) { if (was && was.code === 'browser_engine_older') { missingOver(p, 'new-enough-again'); delete p.buildMissing; dirty = true; } return; }
+    if (was && was.code !== 'browser_engine_older') { missingOver(p, 'here-again-and-older'); delete p.buildMissing; }   // (its program was missing, and is here now)
     const text = BB.olderStartText({ label: p.label, name: engineNameFor(p, c), ...o });
     if (!isEph(p)) { noteBuildMissing(p, c || { kind: 'default' }, { code: 'browser_engine_older', error: text, ...o }, engine); const words = `${text}; choose version ${o.wrote} or newer for it: Change build… on its row in the Agent browser panel`; throw fail ? fail('browser_engine_older', words) : namedError('browser_engine_older', words, { wrote: o.wrote, major: o.major }); }
-    const d = own ? null : defaultNow(), top = own ? installs.api.newestHere() : null, way = top && top.major >= o.wrote ? 'default' : d && d.want !== 'default' && d.there && d.major >= o.wrote ? d.want : null;   // (another engine is the way out where it can open that folder; else only an emptied one starts)
+    // another engine is the way out where it can open that folder, as it is now; else only an emptied one starts
+    const want = defaultEngineNow().value, other = own ? 'default' : want === 'default' ? null : want, there = own ? await chromeFor(p) : other ? await installs.api.engineSoon(ENG.choiceOfDefault(other).id) : null, way = there && (own ? there.major : ENG.majorOfVersion(there.measuredVersion || there.version)) >= o.wrote ? other : null;
     throw namedError('browser_engine_older', text + ENG.ownRowDoor(`${way ? `Use ${engineNameFor(null, ENG.choiceOfDefault(way))}` : `Start empty on ${engineNameFor(p, c)}`}…`), { wrote: o.wrote, major: o.major, way });
   }
   /** a program's major: a downloaded build says it by its folder's name, any other file by itself (asked again only when the file changed) */
-  async function majorOfProgram(exe) {
-    if (!exe) return null;
-    const b = BB.BUILD_DIR_RE.exec(path.basename(path.dirname(String(exe)))), said = b ? b[1] : await cliVersionAt(String(exe)).catch(() => null), m = /^(\d{2,4})\./.exec(String(said || ''));
-    return m ? Number(m[1]) : null;
+  async function versionOfProgram(exe) {
+    const b = exe ? BB.BUILD_DIR_RE.exec(path.basename(path.dirname(String(exe)))) : null, said = String((b ? b[1] : exe ? await cliVersionAt(String(exe)).catch(() => null) : null) || '');
+    return /^\d{2,4}\./.test(said) ? said : null;
+  }
+  const majorOfProgram = async (exe) => { const v = await versionOfProgram(exe); return v ? Number(v.split('.')[0]) : null; };
+  /** THE CHROME that a conversation's own browser would be started on, with its version: what a press, the look at a start and a refusal are judged by. No `p`: by the person's own driver config, once for all of them */
+  async function chromeFor(p = null) {
+    const version = await versionOfProgram(automaticOf(p ? pairsConfigFacts(pairsOf(p.id) || []).exe : (userConfigRead().user || {}).executablePath));
+    return version ? { version, major: Number(version.split('.')[0]) } : null;
+  }
+  /** …and before the driver opens a browser again by itself, whose program may be another by now (a heal) → a refusal, or null */
+  async function olderAgain(p) {
+    const c = BB.normalizeBrowserChoice(p.browser) || { kind: 'default' }; if (!(rowOf(p.provider) || {}).buildChoice) return null;
+    try {
+      if (c.kind === 'plugin') { const r = await installs.api.engineSoon(c.id); await noOlder(p, c, { major: ENG.majorOfVersion(r.measuredVersion || r.version) }); }
+      else await noOlder(p, c, { exe: () => (c.kind === 'path' ? c.path : c.kind === 'build' ? (buildsHere().builds || []).filter((b) => b.version === c.version).map((b) => b.path)[0] : automaticOf((userConfigRead().user || {}).executablePath)) });
+      return null;
+    } catch (e) { return { code: e.code, error: e.message }; }
   }
   /** which program the driver starts for the automatic choice: the one that a config names, the newest build here, else a Chrome on the PATH */
   const automaticOf = (named) => (typeof named === 'string' && named.startsWith('/') ? named : (installs.api.newestHere() || {}).path || ATL.chromeExecutable({ PATH: (env() || {}).PATH || '' }));
@@ -7042,7 +7060,8 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
    *  and its first start asks the folder (noOlder) */
   function ownEngineOnto(rec, was, key) {
     let f = null; try { const ks = keptStore(); f = was && !was.engineUnsure ? BB.ownEngineKept(was) : ks && typeof ks.engineOf === 'function' ? ks.engineOf(String(key || '')) : null; } catch { f = null; }
-    if (f && f.browser) rec.browser = { ...f.browser }; if (f && f.name) rec.engineName = { ...f.name }; if (f && f.major) rec.lastChromiumMajor = f.major;
+    const e = f && f.was && f.was.failed ? f.was.browser : f && f.browser;   // (one that it was moved to and that did not come up has not made this folder)
+    if (e) rec.browser = { ...e }; if (e && f.name && f.name.id === e.id) rec.engineName = { ...f.name }; if (f && f.major) rec.lastChromiumMajor = f.major;
   }
   /** …and given back to the record that its next command makes → was anything noted? */
   function ownKeptBack(p) { const ks = keptStore(); if (!ks || typeof ks.engineOf !== 'function' || !B.isBrowserKey(p.owner.id)) return false; try { return BB.ownEngineBack(p, ks.engineOf(p.owner.id)); } catch { return false; } }
@@ -12342,7 +12361,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
   // rv-browser F7 (lane dc-browser-installs): the slot is src/server/browser-installs.js and each installable is a row its
   // own file declares (browser-cli-install.js, browser-builds-keeper.js — one INSTALLERS line
   // each); this keeper hands them what they read (its later consts and its reassigned lets at call time) and names no kind.
-  const installs = BI.create({ refuseIfHeld /* the B-f276 remainder: a build's removal reads the registry's choices */, dataDir, installDir, installTimeoutMs, egressResolve, env, hereTag, log, namedError, notify, now, usableExe, whichOnPath, writeJsonAtomic, writeRecord, writeRecordSynced, forgetRecord, recordOf, bf, bfPath, cliFolderOf, cliPin, installedCliOf, runningClis, browsing, buildsFor, buildsHere, boundedRead, defaultEngineNow, engineFactFor, engineFactOf, engineNameFor, engineValue, ownNextOf, ownCannot, engineIds: () => engineTable().map((x) => x.id), engineRowsView, ensuring, chromeBuildsResolve, commit, ensureLoaded, healing, homeDir, humans, isEph, isLocalRec, isMediated, keptDirFor, onKeptDir, keptStore, mediator, missingOver, named, profile, pview, readDirMajor, reopenLeaseTabs, start, starting, stop, stopping, switching, userTodos,
+  const installs = BI.create({ refuseIfHeld /* the B-f276 remainder: a build's removal reads the registry's choices */, dataDir, installDir, installTimeoutMs, egressResolve, env, hereTag, log, namedError, notify, now, usableExe, whichOnPath, writeJsonAtomic, writeRecord, writeRecordSynced, forgetRecord, recordOf, bf, bfPath, cliFolderOf, cliPin, installedCliOf, runningClis, browsing, buildsFor, buildsHere, boundedRead, defaultEngineNow, engineFactFor, engineFactOf, engineNameFor, engineValue, ownNextOf, ownCannot, chromeFor, engineIds: () => engineTable().map((x) => x.id), engineRowsView, ensuring, chromeBuildsResolve, commit, ensureLoaded, healing, homeDir, humans, isEph, isLocalRec, isMediated, keptDirFor, onKeptDir, keptStore, mediator, missingOver, named, profile, pview, readDirMajor, reopenLeaseTabs, start, starting, stop, stopping, switching, userTodos,
     get cliPrefix() { return cliPrefix; }, get cliWitnessOf() { return cliWitnessOf; }, get isMusl() { return isMusl; }, get inputsView() { return inputsView; },
     get reg() { return reg; }, get dirty() { return dirty; }, set dirty(v) { dirty = v; }, get inFlightReader() { return inFlightReader; },
     get cliGen() { return cliGen; }, set cliGen(v) { cliGen = v; }, get cliMemo() { return cliMemo; }, set cliMemo(v) { cliMemo = v; } });

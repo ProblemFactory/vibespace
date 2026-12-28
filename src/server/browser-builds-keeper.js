@@ -553,7 +553,7 @@ function create(ctx, slot) {
     const kept = B.isBrowserKey(p.owner.id) ? keptDirFor(p.owner.id) : null, wrote = (await Promise.all([...new Set([dir, kept].filter(Boolean).map(String))].map(ownFolderOf))).filter((f) => f.written);
     return { written: wrote.length > 0, major: wrote.length && wrote.every((f) => f.major !== null) ? Math.max(...wrote.map((f) => f.major)) : null };
   }
-  /** `engine` = a value of the setting «Default browser engine» ('default' = Chrome | 'plugin:<id>'). The automatic choice is judged by the newest build installed here, which it usually is */
+  /** `engine` = a value of the setting «Default browser engine» ('default' = Chrome | 'plugin:<id>'). The automatic choice is judged by the program that its start would run (the keeper's chromeFor) */
   async function ownEngineOf(profileId, engine, dir = undefined, { fact = null, here: top = undefined, soon = false } = {}) {   // `fact`, `here`: read once by the caller for many; `soon`: a start asks, which waits a few seconds for an engine and no longer
     ensureLoaded();
     const p = profile(String(profileId || ''));
@@ -561,7 +561,7 @@ function create(ctx, slot) {
     if (!ENG.isDefaultEngineValue(engine)) throw namedError('browser_choice_invalid', 'an engine is "default" (Chrome) or "plugin:<id>"');
     const to = ENG.choiceOfDefault(engine) || { kind: 'default' }, v = BB.browserChoiceVerdict({ choice: to, provider: p.provider, by: 'user', engine: to.kind === 'plugin' ? fact || await (soon ? engineSoon(to.id) : engineFactOf(to.id)) : null, label: p.label });
     if (!v.ok) throw namedError(v.code, v.error, { engine: to.id, ...(v.failed ? { failed: v.failed } : {}) });
-    const here = to.kind === 'default' ? (top === undefined ? newestHere() : top) : v, folder = await ownFoldersOf(p, dir === undefined ? p.dir : dir);
+    const here = to.kind === 'default' ? (top === undefined ? await ctx.chromeFor(p) : top) : v, folder = await ownFoldersOf(p, dir === undefined ? p.dir : dir);
     return { p, to, folder, version: here ? here.version : null, verdict: BB.ownMoveVerdict({ written: folder.written, dirMajor: folder.major, recordedMajor: Number.isInteger(p.lastChromiumMajor) ? p.lastChromiumMajor : null, major: here && Number.isInteger(here.major) ? here.major : null }) };
   }
   /** an engine asked at a start: its plugin has a few seconds, for the browser that the start may go on with waits meanwhile */
@@ -615,7 +615,7 @@ function create(ctx, slot) {
     const want = ctx.defaultEngineNow().value, to = ENG.choiceOfDefault(want) || { kind: 'default' }, go = [], stay = []; let oneWay = false, at = 0;
     if (act && String(engine) !== want) throw namedError('default_engine_moved', 'the default engine was changed meanwhile: look at the setting again');
     const isOlder = (nx) => !!nx && nx.engine === want && ['stays', 'back', 'older'].includes(nx.is), counted = new Set(act && Array.isArray(ids) ? ids.map(String).slice(0, 5000) : []);
-    const fact = to.kind === 'plugin' ? await engineFactOf(to.id) : null, here = to.kind === 'plugin' ? undefined : newestHere(), all = ctx.reg.profiles.filter((p) => isEph(p) && (act ? counted.has(p.id) : isOlder(ownNextOf(p))));
+    const fact = to.kind === 'plugin' ? await engineFactOf(to.id) : null, here = to.kind === 'plugin' ? undefined : await ctx.chromeFor(), all = ctx.reg.profiles.filter((p) => isEph(p) && (act ? counted.has(p.id) : isOlder(ownNextOf(p))));
     const one = async (p) => {
       let v = null;
       try { v = (await ownEngineOf(p.id, want, undefined, { fact, here })).verdict; } catch (e) { if (!e || (e.code !== 'kept_unconfirmed' && e.code !== 'not-found')) throw e; }
@@ -693,7 +693,7 @@ function create(ctx, slot) {
     let folder = null; try { folder = await ownFoldersOf(p, dir); } catch (e) { if (!last) return; commit(); throw refusedOwn((e && e.code) || 'kept_unconfirmed', String((e && e.message) || 'its folder did not answer')); }
     if (!standsStill(p) || !p.engineUnsure) return;
     if (!folder.written) { delete p.engineUnsure; ctx.dirty = true; return; }
-    const want = ctx.defaultEngineNow().value, top = newestHere(), engines = [{ value: 'default', major: top ? top.major : null }], wrote = folder.major;
+    const want = ctx.defaultEngineNow().value, top = await ctx.chromeFor(p), engines = [{ value: 'default', major: top ? top.major : null }], wrote = folder.major;
     const others = [want, ...ctx.engineIds().map((id) => 'plugin:' + id)].filter((x, i, all) => x !== 'default' && all.indexOf(x) === i);
     for (const value of !Number.isInteger(wrote) ? others.filter((x) => x === want) : engines[0].major !== wrote ? others : []) {   // (nobody knows what wrote there: the default alone, whether it can run)
       const id = ENG.choiceOfDefault(value).id, asked = await engineSoon(id), v = BB.browserChoiceVerdict({ choice: { kind: 'plugin', id }, provider: p.provider, by: 'user', engine: asked, label: p.label });
@@ -788,7 +788,7 @@ function create(ctx, slot) {
     beforeReattach: (m) => Object.assign(cbState, { version: String(m.version || ''), url: m.url || null, bytes: 0, total: m.bytes || null, etag: m.etag || null, code: null, abort: null }),
     afterRestart: finishChromeBuildAfterRestart,
     shutdown: () => { if (cbState.abort) { cbState.run++; try { cbState.abort.abort(); } catch { /* none */ } } } };
-  return { row: ROW, api: { newestHere, folderFact, buildsView, machineBuilds, setBrowserChoice, ownEngineView, ownEngines, setOwnEngine, ownEngineAtStart, noteOwnFailed, noteOwnReady, onRelaunch, announceRelaunch, chromeBuildFacts, chromeBuildsAvailable, installChromeBuild, removeChromeBuild, finishCutRemovals, fallBackFromChange, downloadOffer, installCommandFor } };
+  return { row: ROW, api: { newestHere, folderFact, engineSoon, buildsView, machineBuilds, setBrowserChoice, ownEngineView, ownEngines, setOwnEngine, ownEngineAtStart, noteOwnFailed, noteOwnReady, onRelaunch, announceRelaunch, chromeBuildFacts, chromeBuildsAvailable, installChromeBuild, removeChromeBuild, finishCutRemovals, fallBackFromChange, downloadOffer, installCommandFor } };
 }
 
 module.exports = { create };
