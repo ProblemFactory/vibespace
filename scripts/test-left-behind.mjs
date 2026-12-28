@@ -72,40 +72,41 @@ const record = (o) => { const f = path.join(fs.mkdtempSync(path.join(ROOT, 'rec-
 const MARK = 'CLAUDE_WEBUI_SESSION_ID=sess-lb-1', OTHER = 'CLAUDE_WEBUI_SESSION_ID=sess-lb-2';
 const TURN_AGE = 60000, AFTER = ticksAt(NOW - 30000), BEFORE = ticksAt(NOW - 120000);
 const SECRET = ['tok', 'en', '-', 'value'].join('');
+// (the numbers lie past the kernel's highest, 4194304: the read leaves its own number out, so that number must never be one of these; r18927)
 const PROC = [
-  { pid: 9101, comm: 'MainThread', exe: '/opt/node-v24.22.1/bin/node', start: AFTER, ppid: 1, env: [MARK, `API_TOKEN=${SECRET}`] },   // left: its MAIN THREAD renamed (Node 24), its program node
-  { pid: 9102, comm: 'python3', start: AFTER + 5, ppid: 1, env: [MARK] },                           // left: no program link readable — its stat's name
-  { pid: 9103, comm: 'sleep', start: AFTER, ppid: 1, env: [OTHER] },                                // another conversation's
-  { pid: 9104, comm: 'old', start: BEFORE, ppid: 1, env: [MARK] },                                  // started before this turn
-  { pid: 9105, comm: 'gone', start: AFTER, ppid: 1, env: [MARK], state: 'Z' },                      // a zombie
-  { pid: 9106, comm: 'jobd', start: AFTER, ppid: 1, env: [MARK, 'VIBESPACE_JOB_ID=j-1'] },          // a job's re-parented child
-  { pid: 9107, comm: 'orphan', start: AFTER, ppid: 4242, env: [MARK] },                             // its chain breaks mid-read
-  { pid: 9108, comm: 'orphan2', start: AFTER, ppid: 4243, env: [OTHER] },                           // a broken chain, not this conversation's: not counted
+  { pid: 9009101, comm: 'MainThread', exe: '/opt/node-v24.22.1/bin/node', start: AFTER, ppid: 1, env: [MARK, `API_TOKEN=${SECRET}`] },   // left: its MAIN THREAD renamed (Node 24), its program node
+  { pid: 9009102, comm: 'python3', start: AFTER + 5, ppid: 1, env: [MARK] },                           // left: no program link readable — its stat's name
+  { pid: 9009103, comm: 'sleep', start: AFTER, ppid: 1, env: [OTHER] },                                // another conversation's
+  { pid: 9009104, comm: 'old', start: BEFORE, ppid: 1, env: [MARK] },                                  // started before this turn
+  { pid: 9009105, comm: 'gone', start: AFTER, ppid: 1, env: [MARK], state: 'Z' },                      // a zombie
+  { pid: 9009106, comm: 'jobd', start: AFTER, ppid: 1, env: [MARK, 'VIBESPACE_JOB_ID=j-1'] },          // a job's re-parented child
+  { pid: 9009107, comm: 'orphan', start: AFTER, ppid: 4242, env: [MARK] },                             // its chain breaks mid-read
+  { pid: 9009108, comm: 'orphan2', start: AFTER, ppid: 4243, env: [OTHER] },                           // a broken chain, not this conversation's: not counted
   { pid: process.ppid, comm: 'supervisor', start: AFTER, ppid: 1, env: [MARK] },                    // the reader's own parent
-  { pid: 9200, comm: 'job-wrapper', start: BEFORE, ppid: 1, env: [] },                               // a HELD root (the hub's job)
-  { pid: 9201, comm: 'jobchild', start: AFTER, ppid: 9200, env: [MARK] },                           // under the held root: never named
-  { pid: 9300, comm: 'holder', start: BEFORE, ppid: 1, env: [MARK] },                               // THIS conversation's CLI (the record)
-  { pid: 9301, comm: 'bash', start: AFTER, ppid: 9300, env: [MARK] },                               // the CLI's own background shell: kept
-  { pid: 9302, comm: 'node', start: AFTER, ppid: 1, env: [MARK] },                                  // a paired machine's keeper ATTACH client (by its record only)
-  { pid: 9601, comm: 'stuckd', start: AFTER, ppid: 1, env: [MARK], state: 'D' },                    // in D: never read, counted
-  { pid: 9602, comm: 'fusey', start: AFTER, ppid: 1, env: [MARK], threadD: true },                  // a thread in D: never read, counted
+  { pid: 9009200, comm: 'job-wrapper', start: BEFORE, ppid: 1, env: [] },                               // a HELD root (the hub's job)
+  { pid: 9009201, comm: 'jobchild', start: AFTER, ppid: 9009200, env: [MARK] },                           // under the held root: never named
+  { pid: 9009300, comm: 'holder', start: BEFORE, ppid: 1, env: [MARK] },                               // THIS conversation's CLI (the record)
+  { pid: 9009301, comm: 'bash', start: AFTER, ppid: 9009300, env: [MARK] },                               // the CLI's own background shell: kept
+  { pid: 9009302, comm: 'node', start: AFTER, ppid: 1, env: [MARK] },                                  // a paired machine's keeper ATTACH client (by its record only)
+  { pid: 9009601, comm: 'stuckd', start: AFTER, ppid: 1, env: [MARK], state: 'D' },                    // in D: never read, counted
+  { pid: 9009602, comm: 'fusey', start: AFTER, ppid: 1, env: [MARK], threadD: true },                  // a thread in D: never read, counted
 ];
 const ids = (l) => l.map((x) => x.pid).join(',');
-const ATT = record({ pid: 9302, pidStart: 'l' + AFTER });   // the attach client's own record (a keeper's `.attach`)
-const READ = { mark: MARK, ageMs: TURN_AGE, keep: [[9200, 0]], recordPids: [9300], records: [ATT], now: NOW, maxMs: CEIL };
+const ATT = record({ pid: 9009302, pidStart: 'l' + AFTER });   // the attach client's own record (a keeper's `.attach`)
+const READ = { mark: MARK, ageMs: TURN_AGE, keep: [[9009200, 0]], recordPids: [9009300], records: [ATT], now: NOW, maxMs: CEIL };
 console.log('— ① the read over a stand-in /proc');
 const root = fakeProc(PROC);
 {
   const r = await LB.leftBehind({ ...READ, procRoot: root });
-  ok(ids(r.left) === '9101,9102' && r.left.map((x) => x.comm).join(',') === 'node,python3', '① this conversation\'s leftovers only: re-parented, its mark, started after the turn (node, python3) — never another conversation\'s, one started before, a zombie, the reader\'s own supervisor — each NAMED BY ITS PROGRAM (a stat saying «MainThread» with the link /opt/node-v24.22.1/bin/node reads «node»; no readable link: the stat\'s name)', r);
-  ok(!r.left.concat(r.kept).some((x) => x.pid === 9201) && r.scan.held === 1 && ids(r.kept) === '9301', '① a process under a HELD root (the hub\'s own records — a job) is never named (counted held); under THIS conversation\'s CLI (its record) it is the CLI\'s own: KEPT, named apart', { kept: r.kept, scan: r.scan });
-  ok(ids(r.jobs) === '9106' && !r.left.some((x) => x.pid === 9106), '① a JOB\'s re-parented child (the job\'s own mark beside the conversation\'s) is named as a job\'s, never offered for ending', r.jobs);
-  ok(r.scan.unreadable === 3 && !r.left.concat(r.kept).some((x) => [9601, 9602, 9107].includes(x.pid)), '① a process in D, with a thread in D, or whose parent chain broke mid-read (and still breaks when read again) is never named — counted unreadable only when it is this conversation\'s, so the caller SAYS it', r.scan);
+  ok(ids(r.left) === '9009101,9009102' && r.left.map((x) => x.comm).join(',') === 'node,python3', '① this conversation\'s leftovers only: re-parented, its mark, started after the turn (node, python3) — never another conversation\'s, one started before, a zombie, the reader\'s own supervisor — each NAMED BY ITS PROGRAM (a stat saying «MainThread» with the link /opt/node-v24.22.1/bin/node reads «node»; no readable link: the stat\'s name)', r);
+  ok(!r.left.concat(r.kept).some((x) => x.pid === 9009201) && r.scan.held === 1 && ids(r.kept) === '9009301', '① a process under a HELD root (the hub\'s own records — a job) is never named (counted held); under THIS conversation\'s CLI (its record) it is the CLI\'s own: KEPT, named apart', { kept: r.kept, scan: r.scan });
+  ok(ids(r.jobs) === '9009106' && !r.left.some((x) => x.pid === 9009106), '① a JOB\'s re-parented child (the job\'s own mark beside the conversation\'s) is named as a job\'s, never offered for ending', r.jobs);
+  ok(r.scan.unreadable === 3 && !r.left.concat(r.kept).some((x) => [9009601, 9009602, 9009107].includes(x.pid)), '① a process in D, with a thread in D, or whose parent chain broke mid-read (and still breaks when read again) is never named — counted unreadable only when it is this conversation\'s, so the caller SAYS it', r.scan);
   ok(r.left.every((x) => JSON.stringify(Object.keys(x).sort()) === JSON.stringify([...LB.ROW_KEYS].sort())) && !JSON.stringify(r).includes(SECRET), '① ONLY pid, command name and start time leave the read — never an environment\'s bytes (the token), never arguments', r.left);
   ok(LB.nameOf('MainThread', '/usr/local/bin/node') === 'node' && LB.nameOf('MainThread', '/usr/bin/python3.12 (deleted)') === 'python3.12' && LB.nameOf('MainThread', null) === 'MainThread' && LB.nameOf('x', '/' + 'a'.repeat(40)).length === 32, '① PURE nameOf: the program\'s base name (a deleted program\'s too), bounded as the row; no link: the stat\'s name', [LB.nameOf('MainThread', '/usr/local/bin/node'), LB.nameOf('MainThread', null)]);
   const statOnly = M.load('src/left-behind.js', anchored(SRC, "comm: nameOf(s.comm, await exeOf(procRoot, p)), start: s.start, startedAt:", "comm: String(s.comm).slice(0, 32), start: s.start, startedAt:", 'B-69a7 the program name (the release candidate\'s stat-only read)'), 'statonly');
   const ro = await statOnly.leftBehind({ ...READ, procRoot: root });
-  ok(ro.left.some((x) => x.pid === 9101 && x.comm === 'MainThread'), '① RED CONTROL (the release candidate\'s read — the stat\'s name alone): the node process left behind is named «MainThread»', ro.left.map((x) => x.comm));
+  ok(ro.left.some((x) => x.pid === 9009101 && x.comm === 'MainThread'), '① RED CONTROL (the release candidate\'s read — the stat\'s name alone): the node process left behind is named «MainThread»', ro.left.map((x) => x.comm));
   const cut = await LB.leftBehind({ ...READ, procRoot: root, maxRows: 1 });
   ok(cut.scan.cut === true && cut.scan.scanned === 1, '① a read past its ROW bound reads no more than the bound and says CUT (the caller says «could not be read», never «nothing left»)', cut.scan);
   const none = await LB.leftBehind({ mark: MARK, ageMs: 0, procRoot: path.join(ROOT, 'no-such-proc'), now: NOW });
@@ -117,34 +118,34 @@ const root = fakeProc(PROC);
 console.log('— ① the conversation\'s own chain, by record');
 const C = 'CLAUDE_WEBUI_SESSION_ID=sess-lb-3';
 const fresh = fakeProc([
-  { pid: 9500, comm: 'systemd', start: BEFORE, ppid: 1, env: ['HOME=/x'] },                         // the user's manager (a subreaper), unmarked
-  { pid: 9501, comm: 'dtach', start: AFTER, ppid: 9500, env: [C] },                                 // the dtach master, re-parented to it
-  { pid: 9502, comm: 'node', start: AFTER, ppid: 9501, env: [C] },                                  // the wrapper (the meta's pid)
-  { pid: 9503, comm: 'claude', start: AFTER, ppid: 9502, env: [C] },                                // the CLI (the meta's childPid)
-  { pid: 9504, comm: 'bash', start: AFTER + 3, ppid: 9503, env: [C] },                              // a background shell it keeps
-  { pid: 9505, comm: 'vite', start: AFTER + 4, ppid: 9500, env: [C] },                              // a leftover, re-parented to the manager
-  { pid: 9510, comm: 'dtach', start: AFTER, ppid: 1, env: [C] },                                    // the pty: a dtach client, no proof alone
+  { pid: 9009500, comm: 'systemd', start: BEFORE, ppid: 1, env: ['HOME=/x'] },                         // the user's manager (a subreaper), unmarked
+  { pid: 9009501, comm: 'dtach', start: AFTER, ppid: 9009500, env: [C] },                                 // the dtach master, re-parented to it
+  { pid: 9009502, comm: 'node', start: AFTER, ppid: 9009501, env: [C] },                                  // the wrapper (the meta's pid)
+  { pid: 9009503, comm: 'claude', start: AFTER, ppid: 9009502, env: [C] },                                // the CLI (the meta's childPid)
+  { pid: 9009504, comm: 'bash', start: AFTER + 3, ppid: 9009503, env: [C] },                              // a background shell it keeps
+  { pid: 9009505, comm: 'vite', start: AFTER + 4, ppid: 9009500, env: [C] },                              // a leftover, re-parented to the manager
+  { pid: 9009510, comm: 'dtach', start: AFTER, ppid: 1, env: [C] },                                    // the pty: a dtach client, no proof alone
 ]);
-const META = record({ pid: 9502, childPid: 9503, startedAt: NOW });
+const META = record({ pid: 9009502, childPid: 9009503, startedAt: NOW });
 {
-  const r = await LB.leftBehind({ mark: C, ageMs: TURN_AGE, own: [9510], records: [META], procRoot: fresh, now: NOW, maxMs: CEIL });
-  ok(ids(r.left) === '9505' && ids(r.kept) === '9504', '① the chain KNOWN by its record (the wrapper\'s meta: pid + childPid): the CLI, the wrapper, the dtach master and the pty are never named; the CLI\'s shell is kept; the re-parented leftover is named', { left: r.left, kept: r.kept });
-  const only = await LB.leftBehind({ mark: C, ageMs: TURN_AGE, own: [9510], records: [path.join(ROOT, 'no-such-meta.json')], procRoot: fresh, now: NOW, maxMs: CEIL });
+  const r = await LB.leftBehind({ mark: C, ageMs: TURN_AGE, own: [9009510], records: [META], procRoot: fresh, now: NOW, maxMs: CEIL });
+  ok(ids(r.left) === '9009505' && ids(r.kept) === '9009504', '① the chain KNOWN by its record (the wrapper\'s meta: pid + childPid): the CLI, the wrapper, the dtach master and the pty are never named; the CLI\'s shell is kept; the re-parented leftover is named', { left: r.left, kept: r.kept });
+  const only = await LB.leftBehind({ mark: C, ageMs: TURN_AGE, own: [9009510], records: [path.join(ROOT, 'no-such-meta.json')], procRoot: fresh, now: NOW, maxMs: CEIL });
   ok(only.unread === 'own-unknown' && !only.left.length && !only.kept.length, '① a FRESH chain known only by its pty (no record yet): «could not be read» (own-unknown) — nothing named, nothing endable', only);
-  const stale = await LB.leftBehind({ mark: C, ageMs: TURN_AGE, own: [9510], recordPids: [9103], procRoot: root, now: NOW, maxMs: CEIL });
-  const reborn = await LB.leftBehind({ mark: C, ageMs: TURN_AGE, own: [9510], records: [record({ childPid: 9503, childStart: 'l1' })], procRoot: fresh, now: NOW, maxMs: CEIL });
-  const born = await LB.leftBehind({ mark: C, ageMs: TURN_AGE, own: [9510], records: [record({ childPid: 9503, childStart: 'l' + AFTER })], procRoot: fresh, now: NOW, maxMs: CEIL });
-  ok(stale.unread === 'own-unknown' && reborn.unread === 'own-unknown' && ids(born.left) === '9505', '① a recorded pid proves the chain only while it is this conversation\'s (another mark: no) and of its recorded birth (a recycled pid: no; its birth: yes)', { stale: stale.unread, reborn: reborn.unread, born: ids(born.left) });
+  const stale = await LB.leftBehind({ mark: C, ageMs: TURN_AGE, own: [9009510], recordPids: [9009103], procRoot: root, now: NOW, maxMs: CEIL });
+  const reborn = await LB.leftBehind({ mark: C, ageMs: TURN_AGE, own: [9009510], records: [record({ childPid: 9009503, childStart: 'l1' })], procRoot: fresh, now: NOW, maxMs: CEIL });
+  const born = await LB.leftBehind({ mark: C, ageMs: TURN_AGE, own: [9009510], records: [record({ childPid: 9009503, childStart: 'l' + AFTER })], procRoot: fresh, now: NOW, maxMs: CEIL });
+  ok(stale.unread === 'own-unknown' && reborn.unread === 'own-unknown' && ids(born.left) === '9009505', '① a recorded pid proves the chain only while it is this conversation\'s (another mark: no) and of its recorded birth (a recycled pid: no; its birth: yes)', { stale: stale.unread, reborn: reborn.unread, born: ids(born.left) });
   const noLaw = M.load('src/left-behind.js', anchored(SRC, "  if (!known) { closed = true; envPrune(); out.unread = 'own-unknown'; return out; }", '', 'B-69a7 the own-chain law'), 'nolaw');
-  const rl = await noLaw.leftBehind({ mark: C, ageMs: TURN_AGE, own: [9510], records: [], procRoot: fresh, now: NOW, maxMs: CEIL });
-  ok(rl.left.some((x) => x.pid === 9501) && rl.left.some((x) => x.pid === 9503), '① RED CONTROL (no own-chain law): the conversation\'s own dtach master and CLI are named as leftovers', ids(rl.left));
+  const rl = await noLaw.leftBehind({ mark: C, ageMs: TURN_AGE, own: [9009510], records: [], procRoot: fresh, now: NOW, maxMs: CEIL });
+  ok(rl.left.some((x) => x.pid === 9009501) && rl.left.some((x) => x.pid === 9009503), '① RED CONTROL (no own-chain law): the conversation\'s own dtach master and CLI are named as leftovers', ids(rl.left));
   const noWalk = M.load('src/left-behind.js', anchored(SRC, "        if (k && ((await env(q)) || {}).mark !== true) break;\n        ownSet.add(q);", "        if (k) break;\n        ownSet.add(q);", 'B-69a7 the marked-ancestor walk'), 'nowalk');
-  const rw = await noWalk.leftBehind({ mark: C, ageMs: TURN_AGE, own: [9510], records: [META], procRoot: fresh, now: NOW, maxMs: CEIL });
-  ok(rw.left.some((x) => x.pid === 9501), '① RED CONTROL (no marked-ancestor walk): the dtach master is named as a leftover', ids(rw.left));
+  const rw = await noWalk.leftBehind({ mark: C, ageMs: TURN_AGE, own: [9009510], records: [META], procRoot: fresh, now: NOW, maxMs: CEIL });
+  ok(rw.left.some((x) => x.pid === 9009501), '① RED CONTROL (no marked-ancestor walk): the dtach master is named as a leftover', ids(rw.left));
 }
 console.log('— ① a read stuck in the kernel: cut at its bound; the environ reads never hold more than their slots');
 {
-  const stuck = (n) => fakeProc([{ pid: 9300, comm: 'holder', start: BEFORE, ppid: 1, env: [MARK] }, { pid: 9700 + n, comm: 'stuck', start: AFTER, ppid: 1, fifo: true }]);
+  const stuck = (n) => fakeProc([{ pid: 9009300, comm: 'holder', start: BEFORE, ppid: 1, env: [MARK] }, { pid: 9009700 + n, comm: 'stuck', start: AFTER, ppid: 1, fifo: true }]);
   const a = stuck(1), b = stuck(2);
   const holds = (n) => (r) => r.scan.scanned > 0 && LB.envSlotsBusy() === n;   // past the chain's own walk (its ordinary read gave its slot back): what is held now is the stuck read's
   const ra = await cutRead(holds(1), (maxMs) => LB.leftBehind({ ...READ, procRoot: a, maxMs }), 300);   // it RETURNS while the FIFO is still unreleased
@@ -165,15 +166,15 @@ console.log('— ① a read stuck in the kernel: cut at its bound; the environ r
   ok(rc.scan.cut === true && rc.left.length === 0 && LB.envSlotsWaiting() === 0, '① with every environ slot held by the kernel, the next read takes none — cut, said «could not be read» (never a third pool thread), and its waiter is dropped at its close', { scan: rc.scan, waiting: LB.envSlotsWaiting() });
   await freed();
   const rd = await LB.leftBehind({ ...READ, procRoot: root });
-  ok(LB.envSlotsBusy() === 0 && ids(rd.left) === '9101,9102' && JSON.stringify(ra) === before, '① released, the slots come back and the next read answers; a late answer changed nothing returned', { busy: LB.envSlotsBusy(), left: ids(rd.left) });
+  ok(LB.envSlotsBusy() === 0 && ids(rd.left) === '9009101,9009102' && JSON.stringify(ra) === before, '① released, the slots come back and the next read answers; a late answer changed nothing returned', { busy: LB.envSlotsBusy(), left: ids(rd.left) });
 }
 console.log('— ② the device agent\'s op');
 {
-  const rec = record({ keeperPid: 9300 }), att = ATT;
-  const op = await LB.leftBehindOp({ mark: MARK, ageMs: TURN_AGE }, { procRoot: root, keep: [[9200, 0]], records: [rec, att] });
-  const local = await LB.leftBehind({ mark: MARK, ageMs: TURN_AGE, keep: [process.pid, 9200], records: [rec, att], procRoot: root });
+  const rec = record({ keeperPid: 9009300 }), att = ATT;
+  const op = await LB.leftBehindOp({ mark: MARK, ageMs: TURN_AGE }, { procRoot: root, keep: [[9009200, 0]], records: [rec, att] });
+  const local = await LB.leftBehind({ mark: MARK, ageMs: TURN_AGE, keep: [process.pid, 9009200], records: [rec, att], procRoot: root });
   const rows = (l) => JSON.stringify(l.map((x) => [x.pid, x.comm, x.start]));
-  ok(rows(op.left) === rows(local.left) && rows(op.kept) === rows(local.kept) && op.left.length === 2 && ids(op.kept) === '9301' && ids(op.jobs) === '9106' && !JSON.stringify(op).includes(SECRET), '② PARITY: the device agent\'s READ-ONLY op answers the same rows as the hub\'s read (its own tree and records held out; the chain known by the keeper\'s record; the keeper\'s attach client — a reconnect\'s — never named), the row keys only', { op: op.left, local: local.left });
+  ok(rows(op.left) === rows(local.left) && rows(op.kept) === rows(local.kept) && op.left.length === 2 && ids(op.kept) === '9009301' && ids(op.jobs) === '9009106' && !JSON.stringify(op).includes(SECRET), '② PARITY: the device agent\'s READ-ONLY op answers the same rows as the hub\'s read (its own tree and records held out; the chain known by the keeper\'s record; the keeper\'s attach client — a reconnect\'s — never named), the row keys only', { op: op.left, local: local.left });
   const noRec = await LB.leftBehindOp({ mark: MARK, ageMs: TURN_AGE }, { procRoot: root });
   const opProbe = await LB.leftBehindOp({ mark: 'PATH=/usr/bin', ageMs: TURN_AGE }, { procRoot: root, records: [rec] });
   ok(noRec.unread === 'own-unknown' && noRec.left.length === 0 && opProbe.unread === 'no-mark', '② the op with no record of the chain answers own-unknown (nothing named); it refuses any variable but a conversation\'s mark', { noRec, opProbe });
@@ -184,8 +185,8 @@ console.log('— ① red controls');
   const noHeld = M.load('src/left-behind.js', anchored(SRC, "    if (by === 'held') { put(() => { out.scan.held++; }); return; }\n", '', 'B-69a7 the held exclusion'), 'noheld');
   const rm = await noMark.leftBehind({ ...READ, procRoot: root });
   const rh = await noHeld.leftBehind({ ...READ, procRoot: root });
-  ok(rm.left.some((x) => x.pid === 9103), '① RED CONTROL (no mark filter): another conversation\'s process is named', ids(rm.left));
-  ok(rh.left.some((x) => x.pid === 9201), '① RED CONTROL (no held exclusion): the hub job\'s child is named', ids(rh.left));
+  ok(rm.left.some((x) => x.pid === 9009103), '① RED CONTROL (no mark filter): another conversation\'s process is named', ids(rm.left));
+  ok(rh.left.some((x) => x.pid === 9009201), '① RED CONTROL (no held exclusion): the hub job\'s child is named', ids(rh.left));
 }
 
 console.log('— ③ the hub\'s one read after a settled Stop');
@@ -194,15 +195,15 @@ console.log('— ③ the hub\'s one read after a settled Stop');
   const bcast = (s, id, m) => said.push(m);
   const now = () => NOW;
   const BUF = fs.mkdtempSync(path.join(ROOT, 'buffers-'));
-  const sess = (o = {}) => ({ backend: 'claude', _userInputAt: NOW - TURN_AGE, pty: { pid: 9300 }, _childPid: 9303, ...o });
+  const sess = (o = {}) => ({ backend: 'claude', _userInputAt: NOW - TURN_AGE, pty: { pid: 9009300 }, _childPid: 9009303, ...o });
   const nothing = await DOOR.afterStop(sess(), 'sess-lb-1', { broadcastToSession: bcast, now, buffersDir: BUF, read: async () => ({ left: [], kept: [], scan: { cut: false, unreadable: 0 } }) });
   ok(nothing === null && said.length === 0, '③ nothing left ⇒ nothing said', said);
   const s1 = sess();
   let asked = null;
-  const d = await DOOR.afterStop(s1, 'sess-lb-1', { broadcastToSession: bcast, now, buffersDir: BUF, read: async (o) => { asked = o; return { left: [{ pid: 9101, comm: 'node', start: AFTER }], kept: [{ pid: 9301, comm: 'bash', start: AFTER }], jobs: [{ pid: 9106, comm: 'jobd', start: AFTER }], scan: { cut: false } }; } });
+  const d = await DOOR.afterStop(s1, 'sess-lb-1', { broadcastToSession: bcast, now, buffersDir: BUF, read: async (o) => { asked = o; return { left: [{ pid: 9009101, comm: 'node', start: AFTER }], kept: [{ pid: 9009301, comm: 'bash', start: AFTER }], jobs: [{ pid: 9009106, comm: 'jobd', start: AFTER }], scan: { cut: false } }; } });
   const m = said[0];
   ok(said.length === 1 && m.op === 'meta' && m.subtype === 'left-behind' && m.sessionId === 'sess-lb-1' && d.door === true && d.at === NOW && d.left[0].comm === 'node' && d.kept[0].comm === 'bash' && d.jobs[0].comm === 'jobd' && Array.isArray(s1._leftBehind) && s1._leftBehind.length === 1 && s1._leftBehind[0].at === NOW && s1._leftBehind[0].rows.length === 1, '③ left, kept and a job\'s ⇒ said ONCE as a meta line of THIS conversation (names + pids; the door on this machine; the line\'s `at`), only the left rows on its End list', { m, s: s1._leftBehind });
-  ok(!!asked && JSON.stringify(asked.recordPids) === '[9303]' && JSON.stringify(asked.own) === '[9300]' && asked.records.length === 1 && asked.records[0] === path.join(BUF, 'sess-lb-1.json') && asked.ageMs === TURN_AGE, '③ the read is asked with THIS conversation\'s RECORDS (the wrapper\'s own meta file, the recorded CLI pid) and its pty beside them (no proof alone), and the turn\'s age', asked && { own: asked.own, recordPids: asked.recordPids, records: asked.records });
+  ok(!!asked && JSON.stringify(asked.recordPids) === '[9009303]' && JSON.stringify(asked.own) === '[9009300]' && asked.records.length === 1 && asked.records[0] === path.join(BUF, 'sess-lb-1.json') && asked.ageMs === TURN_AGE, '③ the read is asked with THIS conversation\'s RECORDS (the wrapper\'s own meta file, the recorded CLI pid) and its pty beside them (no proof alone), and the turn\'s age', asked && { own: asked.own, recordPids: asked.recordPids, records: asked.records });
   said.length = 0;
   const later = await DOOR.afterStop(s1, 'sess-lb-1', { broadcastToSession: bcast, now: () => NOW + 5000, buffersDir: BUF, read: async () => ({ left: [], kept: [], scan: { cut: false } }) });
   ok(later === null && said.length === 0 && s1._leftBehind.length === 1 && s1._leftBehind[0].at === NOW, '③ a later Stop whose read finds nothing NEW says nothing and keeps the earlier line\'s list', s1._leftBehind);
@@ -225,11 +226,11 @@ console.log('— ③ the hub\'s one read after a settled Stop');
   // the REAL read through the door over the fresh chain: no meta file of the conversation's ⇒ said «could not be read», no door
   said.length = 0;
   const realRead = (o) => LB.leftBehind({ ...o, procRoot: fresh, now: NOW, maxMs: CEIL });
-  const f1 = sess({ pty: { pid: 9510 }, _childPid: undefined });
+  const f1 = sess({ pty: { pid: 9009510 }, _childPid: undefined });
   const unknown = await DOOR.afterStop(f1, 'sess-lb-3', { broadcastToSession: bcast, now, buffersDir: BUF, read: realRead });
   ok(!!unknown && unknown.unread === 'own-unknown' && unknown.door === false && unknown.left.length === 0 && !f1._leftBehind && said.length === 1, '③ a FIRST-TURN Stop before the wrapper\'s record is read (the CLI pid learned seconds later): «could not be read», nothing named, NO door', unknown);
-  fs.writeFileSync(path.join(BUF, 'sess-lb-3.json'), JSON.stringify({ pid: 9502, childPid: 9503 }));
-  const known = await DOOR.afterStop(sess({ pty: { pid: 9510 }, _childPid: undefined }), 'sess-lb-3', { broadcastToSession: bcast, now, buffersDir: BUF, read: realRead });
+  fs.writeFileSync(path.join(BUF, 'sess-lb-3.json'), JSON.stringify({ pid: 9009502, childPid: 9009503 }));
+  const known = await DOOR.afterStop(sess({ pty: { pid: 9009510 }, _childPid: undefined }), 'sess-lb-3', { broadcastToSession: bcast, now, buffersDir: BUF, read: realRead });
   ok(!!known && known.door === true && known.left.map((x) => x.comm).join(',') === 'vite' && known.kept.map((x) => x.comm).join(',') === 'bash', '③ the wrapper\'s own meta (the file the pid refresh reads) makes the chain known: only the leftover is named, with its door', known);
   said.length = 0;
   const s2 = sess();
@@ -237,7 +238,7 @@ console.log('— ③ the hub\'s one read after a settled Stop');
   const cut2 = await DOOR.afterStop(s2, 'sess-lb-1', { broadcastToSession: bcast, now, buffersDir: BUF, read: async () => ({ left: [], kept: [], scan: { cut: true } }) });
   const unr = await DOOR.afterStop(s2, 'sess-lb-1', { broadcastToSession: bcast, now, buffersDir: BUF, read: async () => ({ left: [], kept: [], scan: { cut: false, unreadable: 2 } }) });
   ok(!!cut1 && cut1.unread === 'cut' && cut2 === null && !!unr && unr.unreadable === 2 && said.length === 2, '③ «could not be read» is said ONCE per conversation and reason (a second cut says nothing; a new reason — 2 unreadable — is said)', { cut1, cut2, unr, said: said.length });
-  const rowsCut = async () => DOOR.afterStop(s2, 'sess-lb-1', { broadcastToSession: bcast, now, buffersDir: BUF, read: async () => ({ left: [{ pid: 9101, comm: 'node', start: AFTER }], kept: [], scan: { cut: true } }) });
+  const rowsCut = async () => DOOR.afterStop(s2, 'sess-lb-1', { broadcastToSession: bcast, now, buffersDir: BUF, read: async () => ({ left: [{ pid: 9009101, comm: 'node', start: AFTER }], kept: [], scan: { cut: true } }) });
   const withRows = await rowsCut();
   ok(!!withRows && withRows.unread === 'cut' && withRows.left.length === 1, '③ beside NAMED rows the caveat is always carried (a cut list never reads as a whole one), whatever was said before', withRows);
   said.length = 0;
@@ -363,20 +364,20 @@ console.log('— ⑥ a reload draws the line again (B-69a7 remainder (d)): the h
 {
   const said = [];
   const bcast = (s, id, m) => said.push(m);
-  const sess = { backend: 'claude', _userInputAt: NOW - TURN_AGE, pty: { pid: 9300 }, _childPid: 9303 };
+  const sess = { backend: 'claude', _userInputAt: NOW - TURN_AGE, pty: { pid: 9009300 }, _childPid: 9009303 };
   const opts = (at, left) => ({ broadcastToSession: bcast, now: () => at, buffersDir: ROOT, read: async () => ({ left, kept: [], scan: { cut: false } }) });
-  await DOOR.afterStop(sess, 'sess-lb-1', opts(NOW, [{ pid: 9101, comm: 'node', start: AFTER }]));
+  await DOOR.afterStop(sess, 'sess-lb-1', opts(NOW, [{ pid: 9009101, comm: 'node', start: AFTER }]));
   const l1 = DOOR.linesOf(sess);
   console.log(`    (after a Stop the attach would carry: ${JSON.stringify(l1)})`);
   ok(l1.length === 1 && l1[0].at === NOW && l1[0].door === true && l1[0].left[0].comm === 'node' && JSON.stringify(l1[0]) === JSON.stringify(said[0].data),
     '⑥ the line a settled Stop SAID is kept: an attach (a reload) carries it as it was said, with its door while its End list stands', l1);
   const pressed = await DOOR.endLeft(sess, { by: { kind: 'human' }, at: NOW, still: async (rw) => ({ pid: rw.pid, starttime: rw.start, comm: rw.comm }), end: async (m) => ({ ended: m, left: [], stale: 0 }) });
   ok(pressed.ok && DOOR.linesOf(sess).length === 0, '⑥ a press that ended everything the line named: the line is no longer kept (a reload has nothing of it left to tell)', DOOR.linesOf(sess));
-  await DOOR.afterStop(sess, 'sess-lb-1', opts(NOW + 1, [{ pid: 9102, comm: 'python3', start: AFTER }]));
+  await DOOR.afterStop(sess, 'sess-lb-1', opts(NOW + 1, [{ pid: 9009102, comm: 'python3', start: AFTER }]));
   await DOOR.endLeft(sess, { by: { kind: 'human' }, at: NOW + 1, still: async () => 'unread' });
   const l2 = DOOR.linesOf(sess);
   ok(l2.length === 1 && l2[0].door === true, '⑥ a press that could not read a row again keeps the line and its door (press again — after a reload too)', l2);
-  for (let k = 2; k < 7; k++) await DOOR.afterStop(sess, 'sess-lb-1', opts(NOW + k, [{ pid: 9200 + k, comm: 'sleep', start: AFTER }]));
+  for (let k = 2; k < 7; k++) await DOOR.afterStop(sess, 'sess-lb-1', opts(NOW + k, [{ pid: 9009200 + k, comm: 'sleep', start: AFTER }]));
   const l3 = DOOR.linesOf(sess);
   ok(l3.length === 4 && l3[0].at === NOW + 3 && l3[3].at === NOW + 6, '⑥ at most four lines are kept, newest last (as the End lists)', l3.map((x) => x.at));
   const paired = { backend: 'claude', host: 'h-2', _userInputAt: NOW - TURN_AGE };
@@ -408,8 +409,8 @@ console.log('— ⑦ the End door on a paired machine (B-69a7 remainder (b)): th
   ok(!!cut && cut.door === true && cut.unread === 'cut' && ps2._leftBehind.length === 1, '⑦ a read cut at its bound (the real shape: scan.cut) says so beside its rows and keeps its door, as on this machine — every row is proven again at the press', cut);
   const ps3 = { backend: 'claude', host: 'h-2', _userInputAt: NOW - TURN_AGE };
   const refusing = await DOOR.afterStop(ps3, 'sess-lb-1', { broadcastToSession: bcast, now: () => NOW, hosts: reader({ canEnd: false }) });
-  const opNo = await LB.leftBehindOp({ mark: MARK, ageMs: TURN_AGE }, { procRoot: root, records: [record({ keeperPid: 9300 }), ATT], canEnd: false });
-  const opYes = await LB.leftBehindOp({ mark: MARK, ageMs: TURN_AGE }, { procRoot: root, records: [record({ keeperPid: 9300 }), ATT] });
+  const opNo = await LB.leftBehindOp({ mark: MARK, ageMs: TURN_AGE }, { procRoot: root, records: [record({ keeperPid: 9009300 }), ATT], canEnd: false });
+  const opYes = await LB.leftBehindOp({ mark: MARK, ageMs: TURN_AGE }, { procRoot: root, records: [record({ keeperPid: 9009300 }), ATT] });
   ok(!!refusing && refusing.door === false && !ps3._leftBehind && opNo.canEnd === false && opYes.canEnd === true, '⑦ an agent whose own allow list refuses the act says canEnd: false (agentd asks its policy verdict for left-behind-end) — no door is drawn for a press it would refuse', { refusing, opNo: opNo.canEnd, opYes: opYes.canEnd });
   let asked = null, waited = null;
   const dmOf = (answer) => ({ leftBehindEnd: async (o) => { asked = o; return typeof answer === 'function' ? answer(o) : answer; } });
@@ -453,36 +454,36 @@ console.log('— ⑦ the End door on a paired machine (B-69a7 remainder (b)): th
   // the device op itself over a stand-in /proc: the hub's own press (endListed) — the mark the only key, rows bounded, its own records held
   const ended = [];
   const fakeEnd = async (m) => { ended.push(...m.map((x) => x.pid)); return { ended: m, left: [], stale: 0 }; };
-  const OPROC = fakeProc([{ pid: 9401, comm: 'node', start: AFTER, ppid: 1, env: [MARK] }, { pid: 9402, comm: 'node', start: AFTER, ppid: 1, env: [OTHER] }, { pid: 9403, comm: 'keeper', start: AFTER, ppid: 1, env: [MARK] }]);
-  const opRows = [{ pid: 9401, start: AFTER, comm: 'node' }, { pid: 9402, start: AFTER, comm: 'node' }, { pid: 9403, start: AFTER, comm: 'keeper' }, { pid: 9401, start: AFTER + 1, comm: 'node' }];
-  const viaOp = await LB.endListed({ rows: opRows, mark: MARK, keep: [9403], procRoot: OPROC, end: fakeEnd });
-  ok(ended.join() === '9401' && viaOp.ended.join() === 'node' && viaOp.gone === 2 && viaOp.held === 1 && viaOp.unread === 0,
+  const OPROC = fakeProc([{ pid: 9009401, comm: 'node', start: AFTER, ppid: 1, env: [MARK] }, { pid: 9009402, comm: 'node', start: AFTER, ppid: 1, env: [OTHER] }, { pid: 9009403, comm: 'keeper', start: AFTER, ppid: 1, env: [MARK] }]);
+  const opRows = [{ pid: 9009401, start: AFTER, comm: 'node' }, { pid: 9009402, start: AFTER, comm: 'node' }, { pid: 9009403, start: AFTER, comm: 'keeper' }, { pid: 9009401, start: AFTER + 1, comm: 'node' }];
+  const viaOp = await LB.endListed({ rows: opRows, mark: MARK, keep: [9009403], procRoot: OPROC, end: fakeEnd });
+  ok(ended.join() === '9009401' && viaOp.ended.join() === 'node' && viaOp.gone === 2 && viaOp.held === 1 && viaOp.unread === 0,
     '⑦ the press\'s ONE implementation (endListed, run by the agent): only the row still carrying this conversation\'s mark with its own start is ended; another conversation\'s and a reused pid are «already ended», a held one is held', viaOp);
   const noMark = await LB.endLeftOp({ mark: 'PATH=/usr/bin', rows: opRows }, { procRoot: OPROC, end: fakeEnd });
   const none = await LB.endLeftOp({ mark: MARK, rows: [{ pid: 1, start: 0 }, { pid: 'x', start: 1 }] }, { procRoot: OPROC, end: fakeEnd });
   const many = Array.from({ length: 70 }, (_, k) => ({ pid: 20000 + k, start: 1, comm: 'n' }));
-  const rec0 = record({ keeperPid: 9499 });
+  const rec0 = record({ keeperPid: 9009499 });
   const bounded = await LB.endLeftOp({ mark: MARK, rows: many }, { procRoot: OPROC, records: [rec0], end: fakeEnd });
   const blind = await LB.endLeftOp({ mark: MARK, rows: [opRows[0]] }, { procRoot: OPROC, end: fakeEnd });
   const deadRec = path.join(ROOT, 'no-such-record.json');
   const blind2 = await LB.endLeftOp({ mark: MARK, rows: [opRows[0]] }, { procRoot: OPROC, records: [deadRec, record({ note: 'no pid' })], end: fakeEnd });
   ok(blind2.ok === false && blind2.reason === 'own-unknown', '⑦ records that name no pid (missing, or no pid field — a keeper gone) = the chain not known: own-unknown, nothing ended (the hub always sends a sid: the files are what is judged)', blind2);
-  ok(noMark.ok === false && noMark.reason === 'no-mark' && none.ok === false && none.reason === 'nothing-listed' && bounded.ok && bounded.gone === 64 && bounded.unread === 6 && bounded.unreadRows.length === 6 && bounded.unreadRows[0].pid === 20064 && blind.ok === false && blind.reason === 'own-unknown' && ended.join() === '9401',
+  ok(noMark.ok === false && noMark.reason === 'no-mark' && none.ok === false && none.reason === 'nothing-listed' && bounded.ok && bounded.gone === 64 && bounded.unread === 6 && bounded.unreadRows.length === 6 && bounded.unreadRows[0].pid === 20064 && blind.ok === false && blind.reason === 'own-unknown' && ended.join() === '9009401',
     '⑦ the device op refuses any variable but a conversation\'s mark (no-mark), rows that name no process (nothing-listed) and a press with no record of the conversation\'s own chain (own-unknown: nothing ended); it judges at most 64 rows a press and answers the rest back unread (the hub keeps them listed)', { noMark, none, bounded: [bounded.gone, bounded.unread], blind });
-  const ownRec = record({ keeperPid: 9401 });
+  const ownRec = record({ keeperPid: 9009401 });
   const ownOp = await LB.endLeftOp({ mark: MARK, rows: [opRows[0]] }, { procRoot: OPROC, records: [ownRec], end: fakeEnd });
   ok(ownOp.ok && ownOp.held === 1 && ownOp.ended.length === 0, '⑦ the device op holds the conversation\'s own chain known by the agent\'s records (a keeper\'s pid is never ended)', ownOp);
   // THE RECORDS READ INSIDE THE PRESS'S DEADLINE (主开发 r1056 1): a PLACED STALL in the read of the conversation's records (a home
   // on a hung mount) — the press answers every row back unread (still listed), a second press while it is out starts no second read
   // (no pile of stuck pool threads), and once it returns the next press reads again and ends what is proven
-  const stall = () => { let calls = 0, release = null; const f = () => { calls++; return new Promise((r) => { release = () => r([{ pid: 9499, birth: null }]); }); }; return { f, calls: () => calls, release: () => release && release() }; };
+  const stall = () => { let calls = 0, release = null; const f = () => { calls++; return new Promise((r) => { release = () => r([{ pid: 9009499, birth: null }]); }); }; return { f, calls: () => calls, release: () => release && release() }; };
   const st = stall();
   const sT1 = await LB.endLeftOp({ mark: MARK, rows: [opRows[0]] }, { procRoot: OPROC, records: [rec0], end: fakeEnd, pressMs: 50, recordsOf: st.f });
   const sT2 = await LB.endLeftOp({ mark: MARK, rows: [opRows[0]] }, { procRoot: OPROC, records: [rec0], end: fakeEnd, pressMs: 50, recordsOf: st.f });
   const before = ended.length;
   st.release(); await new Promise((r) => setImmediate(r));
   const sT3 = await LB.endLeftOp({ mark: MARK, rows: [opRows[0]] }, { procRoot: OPROC, records: [rec0], end: fakeEnd });
-  ok(sT1.ok && sT1.unread === 1 && sT1.unreadRows[0].pid === 9401 && sT1.ended.length === 0 && sT2.ok && sT2.unread === 1 && st.calls() === 1 && before === ended.length - 1 && sT3.ok && sT3.ended.join() === 'node',
+  ok(sT1.ok && sT1.unread === 1 && sT1.unreadRows[0].pid === 9009401 && sT1.ended.length === 0 && sT2.ok && sT2.unread === 1 && st.calls() === 1 && before === ended.length - 1 && sT3.ok && sT3.ended.join() === 'node',
     '⑦ a stalled records read: the press answers its rows back unread inside its bound, a second press starts no second read (one at a time), and after the read returns the next press ends what is proven', { sT1, sT2, calls: st.calls(), sT3 });
   const noOne = M.load('src/left-behind.js', anchored(SRC, "  if (recordsOut) return allBack();   // the last press's records read is still out: no second one\n", '', 'B-69a7 (b) one records read at a time'), 'nooneread');
   const sm = stall();

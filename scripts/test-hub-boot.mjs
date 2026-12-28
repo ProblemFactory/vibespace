@@ -214,6 +214,7 @@ console.log('⑥ selected on RESOLVED paths, the HOME before the daemon root; a 
 const R = HB.mintRoot('hb-r'); fs.mkdirSync(path.join(R, 'in')); fs.symlinkSync(OUT, path.join(R, 'out')); fs.symlinkSync(path.join(R, 'in'), path.join(OUT, 'into'));
 const FAKE = scratchDir('hb-fake');
 // r7706: a stand-in's parent is THIS run by default (the run's own processes, as every scene here models them); a stranger says ppid 1
+// (every number of these tables lies past the kernel's highest, 4194304: the reader leaves its own number and its parents' out, and one of those must never stand in the table; r18927)
 const fakeIn = (dir) => (pid, { cwd = null, env = null, argv = null, starttime = 1000, state = 'S', threads = null, ppid = process.pid, comm = null } = {}) => {
   const d = path.join(dir, String(pid)); fs.mkdirSync(d, { recursive: true });
   fs.writeFileSync(path.join(d, 'stat'), `${pid} (x) ${state} ${ppid} ${pid} ${pid} 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 ${starttime} 0 0`);
@@ -224,40 +225,40 @@ const fakeIn = (dir) => (pid, { cwd = null, env = null, argv = null, starttime =
   if (argv) fs.writeFileSync(path.join(d, 'cmdline'), argv.join('\0') + '\0');
 };
 const fake = fakeIn(FAKE);
-fake(5001, { cwd: path.join(R, 'in'), env: { HOME: OUT } });                         // a cwd only (a person's shell)
-fake(5002, { cwd: OUT, env: { HOME: path.join(R, 'out') } });                         // a HOME that is a link OUT of the root
-fake(5003, { cwd: OUT, env: { HOME: path.join(OUT, 'into') } });                      // a HOME that is a link INTO the root
-fake(5004, { argv: ['chrome', `--user-data-dir=${path.join(R, 'in', 'p')}`] });       // an argv only, nothing readable
-fake(5005, { cwd: OUT, env: { HOME: OUT }, argv: ['x', path.join(R, 'in')] });        // an argv only
-fake(5006, { env: { VIBESPACE_DEVICE_ROOT: path.join(R, 'dev') } });                  // the daemon root
-fake(5007, { cwd: `${path.join(R, 'in')} (deleted)` });                               // a deleted cwd in the root, only
-fake(5008, { cwd: path.join(R, 'in'), env: { HOME: path.join(R, 'out', 'h') } });     // a cwd + a HOME linked out
-fake(5009, { env: { HOME: path.join(R, 'h'), VIBESPACE_AGENTD_ROOT: path.join(R, 'd') } });   // both: the HOME is read first
-fake(5010, { env: { HOME: path.join(R, 'h2') } });
-fake(5011, { cwd: OUT, env: { HOME: OUT, VIBESPACE_DEVICE_ROOT: OUT } });             // nothing of the root
+fake(9005001, { cwd: path.join(R, 'in'), env: { HOME: OUT } });                         // a cwd only (a person's shell)
+fake(9005002, { cwd: OUT, env: { HOME: path.join(R, 'out') } });                         // a HOME that is a link OUT of the root
+fake(9005003, { cwd: OUT, env: { HOME: path.join(OUT, 'into') } });                      // a HOME that is a link INTO the root
+fake(9005004, { argv: ['chrome', `--user-data-dir=${path.join(R, 'in', 'p')}`] });       // an argv only, nothing readable
+fake(9005005, { cwd: OUT, env: { HOME: OUT }, argv: ['x', path.join(R, 'in')] });        // an argv only
+fake(9005006, { env: { VIBESPACE_DEVICE_ROOT: path.join(R, 'dev') } });                  // the daemon root
+fake(9005007, { cwd: `${path.join(R, 'in')} (deleted)` });                               // a deleted cwd in the root, only
+fake(9005008, { cwd: path.join(R, 'in'), env: { HOME: path.join(R, 'out', 'h') } });     // a cwd + a HOME linked out
+fake(9005009, { env: { HOME: path.join(R, 'h'), VIBESPACE_AGENTD_ROOT: path.join(R, 'd') } });   // both: the HOME is read first
+fake(9005010, { env: { HOME: path.join(R, 'h2') } });
+fake(9005011, { cwd: OUT, env: { HOME: OUT, VIBESPACE_DEVICE_ROOT: OUT } });             // nothing of the root
 const jF = (H) => { const near = []; const sel = Object.fromEntries(H.rootedProcesses(R, { procRoot: FAKE, near }).map((x) => [x.pid, x.via])); return { sel, near: Object.fromEntries(near.map((x) => [x.pid, x.near])) }; };
 const f6 = jF(HB);
-ok(JSON.stringify(f6.sel) === JSON.stringify({ 5006: 'daemon-root', 5009: 'home', 5010: 'home' }), 'selected: the daemon root (5006), the HOME — read before the daemon root (5009) — and nothing reached through a link out (5002) or in (5003)', f6.sel);
-ok(JSON.stringify(f6.near) === JSON.stringify({ 5001: 'cwd', 5004: 'argv', 5005: 'argv', 5007: 'cwd', 5008: 'cwd' }), 'near (said, never signalled): a cwd only, an argv only, a deleted cwd, a cwd beside a HOME linked out', f6.near);
-fakeIn(FAKE)(5012, { env: { HOME: path.join(R, 'h3') } }); fs.rmSync(path.join(FAKE, '5012', 'stat'));
-ok(!('5012' in jF(HB).sel), 'a pid whose start time cannot be read is never listed (the judgement is bound to one process)');
+ok(JSON.stringify(f6.sel) === JSON.stringify({ 9005006: 'daemon-root', 9005009: 'home', 9005010: 'home' }), 'selected: the daemon root (9005006), the HOME — read before the daemon root (9005009) — and nothing reached through a link out (9005002) or in (9005003)', f6.sel);
+ok(JSON.stringify(f6.near) === JSON.stringify({ 9005001: 'cwd', 9005004: 'argv', 9005005: 'argv', 9005007: 'cwd', 9005008: 'cwd' }), 'near (said, never signalled): a cwd only, an argv only, a deleted cwd, a cwd beside a HOME linked out', f6.near);
+fakeIn(FAKE)(9005012, { env: { HOME: path.join(R, 'h3') } }); fs.rmSync(path.join(FAKE, '9005012', 'stat'));
+ok(!('9005012' in jF(HB).sel), 'a pid whose start time cannot be read is never listed (the judgement is bound to one process)');
 // MUST B — a process in an uninterruptible wait (state D, wedged on a network mount) holds the lock an environ read waits on
 const FAKE3 = scratchDir('hb-fake3'), fake3 = fakeIn(FAKE3);
-fake3(5101, { env: { HOME: path.join(R, 'h') }, cwd: path.join(R, 'in'), argv: ['x', path.join(R, 'in')], state: 'D' });
-fake3(5102, { cwd: OUT, env: { HOME: OUT }, argv: ['chrome', `--user-data-dir=${path.join(R, 'in', 'p')}`] });
-fake3(5103, { env: { HOME: path.join(R, 'h') }, threads: ['S', 'D', 'S'] });   // the leader runs; ONE of its threads is in D
+fake3(9005101, { env: { HOME: path.join(R, 'h') }, cwd: path.join(R, 'in'), argv: ['x', path.join(R, 'in')], state: 'D' });
+fake3(9005102, { cwd: OUT, env: { HOME: OUT }, argv: ['chrome', `--user-data-dir=${path.join(R, 'in', 'p')}`] });
+fake3(9005103, { env: { HOME: path.join(R, 'h') }, threads: ['S', 'D', 'S'] });   // the leader runs; ONE of its threads is in D
 const readsOf = (fn) => { const seen = [], r0 = fs.readFileSync, l0 = fs.readlinkSync, d0 = fs.readdirSync, m0 = fs.rmSync;
   fs.readFileSync = (f, ...a) => { seen.push(String(f)); return r0(f, ...a); }; fs.readlinkSync = (f, ...a) => { seen.push(String(f)); return l0(f, ...a); };
   fs.readdirSync = (f, ...a) => { seen.push('readdir ' + String(f)); return d0(f, ...a); }; fs.rmSync = (f, ...a) => { seen.push('rm ' + String(f)); return m0(f, ...a); };
   let out; try { out = fn(); } finally { fs.readFileSync = r0; fs.readlinkSync = l0; fs.readdirSync = d0; fs.rmSync = m0; } return { out, seen }; };
 const rec8 = [];
 const { out: b8, seen: seen8 } = readsOf(() => saidDuring(() => HB.endRooted(R, { procRoot: FAKE3, graceMs: 0, kill: (pid) => rec8.push(pid) })));
-ok(!rec8.includes(5101) && gateOf(b8.out.left.some((x) => x.pid === 5101 && x.why === 'in an uninterruptible wait')) && !seen8.some((f) => /\/5101\/(environ|cwd|cmdline)$/.test(f)),
-  'MUST B: a process in state D is never read (not its environ, cwd or argv) and never signalled — it is retried by the next passes and left', { rec8, seen: seen8.filter((f) => f.includes('/5101/')) });
-ok(gateOf(b8.said.some((s) => s.startsWith('hub-boot: left pid 5101 (?) unjudged — it is in an uninterruptible wait (state D'))) && b8.said.filter((s) => s.includes(' 5101 ')).length === 1, 'and SAID once, after the last pass', b8.said);
-ok(!rec8.includes(5103) && gateOf(b8.out.left.some((x) => x.pid === 5103 && x.why === 'in an uninterruptible wait')) && !seen8.some((f) => /\/5103\/(environ|cwd|cmdline)$/.test(f)),
-  'a process whose LEADER runs but ONE THREAD is in state D is stuck too (its task/<tid>/stat read, never its environ)', seen8.filter((f) => f.includes('/5103/')));
-ok(verdictOf(b8.said.some((s) => s === `hub-boot: left pid 5102 (?) alone — its argv lies in ${R}, but its environ carries no HOME or daemon root the helper handed out\n`)), 'an argv-only match is said in those words', b8.said);
+ok(!rec8.includes(9005101) && gateOf(b8.out.left.some((x) => x.pid === 9005101 && x.why === 'in an uninterruptible wait')) && !seen8.some((f) => /\/9005101\/(environ|cwd|cmdline)$/.test(f)),
+  'MUST B: a process in state D is never read (not its environ, cwd or argv) and never signalled — it is retried by the next passes and left', { rec8, seen: seen8.filter((f) => f.includes('/9005101/')) });
+ok(gateOf(b8.said.some((s) => s.startsWith('hub-boot: left pid 9005101 (?) unjudged — it is in an uninterruptible wait (state D'))) && b8.said.filter((s) => s.includes(' 9005101 ')).length === 1, 'and SAID once, after the last pass', b8.said);
+ok(!rec8.includes(9005103) && gateOf(b8.out.left.some((x) => x.pid === 9005103 && x.why === 'in an uninterruptible wait')) && !seen8.some((f) => /\/9005103\/(environ|cwd|cmdline)$/.test(f)),
+  'a process whose LEADER runs but ONE THREAD is in state D is stuck too (its task/<tid>/stat read, never its environ)', seen8.filter((f) => f.includes('/9005103/')));
+ok(verdictOf(b8.said.some((s) => s === `hub-boot: left pid 9005102 (?) alone — its argv lies in ${R}, but its environ carries no HOME or daemon root the helper handed out\n`)), 'an argv-only match is said in those words', b8.said);
 // THE ENDS REFUSE A ROOT THE HELPER DID NOT MINT — handed the scratch area or a home by a mistake, nothing is read or signalled
 for (const bad of ['/tmp', os.homedir(), path.join('/tmp', String(undefined))]) {
   const recE = [];
@@ -277,22 +278,22 @@ ok(HB.rootedProcesses(R, { procRoot: FAKE, uid: process.getuid() + 1 }).length =
 lap('⑦');
 console.log('⑦ the identity re-read and the answers of the end');
 const listed = HB.rootedProcesses(R, { procRoot: FAKE });
-fs.writeFileSync(path.join(FAKE, '5009', 'stat'), `5009 (x) S 1 5009 5009 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 2000 0 0`);
-fs.rmSync(path.join(FAKE, '5010'), { recursive: true });
+fs.writeFileSync(path.join(FAKE, '9005009', 'stat'), `9005009 (x) S 1 9005009 9005009 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 2000 0 0`);
+fs.rmSync(path.join(FAKE, '9005010'), { recursive: true });
 const rec = [];
 const { out: r7, said } = saidDuring(() => HB.endByIdentity(listed, { procRoot: FAKE, kill: (pid) => rec.push(pid) }));
-ok(!rec.includes(5009) && verdictOf(r7.left.some((x) => x.pid === 5009 && x.why === 'start time changed')), 'the recycled pid 5009 is left alone', r7);
-ok(said.length === 1 && verdictOf(/left pid 5009 alone — listed with start time 1000, it reads 2000 now/.test(said[0])), 'and SAID on stderr — one line, the gone 5010 silent', said);
-ok(!rec.includes(5010) && gateOf(r7.left.some((x) => x.pid === 5010 && x.why === 'gone')) && JSON.stringify(rec) === '[5006]', 'the gone pid is not signalled; the unchanged one is');
+ok(!rec.includes(9005009) && verdictOf(r7.left.some((x) => x.pid === 9005009 && x.why === 'start time changed')), 'the recycled pid 9005009 is left alone', r7);
+ok(said.length === 1 && verdictOf(/left pid 9005009 alone — listed with start time 1000, it reads 2000 now/.test(said[0])), 'and SAID on stderr — one line, the gone 9005010 silent', said);
+ok(!rec.includes(9005010) && gateOf(r7.left.some((x) => x.pid === 9005010 && x.why === 'gone')) && JSON.stringify(rec) === '[9005006]', 'the gone pid is not signalled; the unchanged one is');
 const FAKE2 = scratchDir('hb-fake2'), fake2 = fakeIn(FAKE2);
-fake2(6001, { env: { HOME: path.join(R, 'h') } });
+fake2(9006001, { env: { HOME: path.join(R, 'h') } });
 const rec2 = [];
-const r7b = HB.endRooted(R, { procRoot: FAKE2, graceMs: 0, kill: (pid) => { rec2.push(pid); if (pid === 6001) fake2(6002, { env: { HOME: path.join(R, 'h') } }); } });
-ok(JSON.stringify(rec2) === '[6001,6002]' && r7b.signalled.length === 2, 'the re-list: a process forked between the first list and its signal (6002) is ended by the next pass', rec2);
-const r7c = HB.endByIdentity([{ pid: 6001, starttime: 1000 }], { procRoot: FAKE2, kill: () => { const e = new Error('denied'); e.code = 'EPERM'; throw e; } });
+const r7b = HB.endRooted(R, { procRoot: FAKE2, graceMs: 0, kill: (pid) => { rec2.push(pid); if (pid === 9006001) fake2(9006002, { env: { HOME: path.join(R, 'h') } }); } });
+ok(JSON.stringify(rec2) === '[9006001,9006002]' && r7b.signalled.length === 2, 'the re-list: a process forked between the first list and its signal (9006002) is ended by the next pass', rec2);
+const r7c = HB.endByIdentity([{ pid: 9006001, starttime: 1000 }], { procRoot: FAKE2, kill: () => { const e = new Error('denied'); e.code = 'EPERM'; throw e; } });
 ok(r7c.left.length === 1 && r7c.left[0].why === 'not ours to signal' && !r7c.signalled.length, 'a signal the kernel refuses is answered «not ours to signal»', r7c);
 const rec3 = [];
-const r7d = HB.endHub({ pid: 6001, starttime: null, root: R, hubOnly: true, procRoot: FAKE2, graceMs: 0, kill: (pid) => rec3.push(pid) });
+const r7d = HB.endHub({ pid: 9006001, starttime: null, root: R, hubOnly: true, procRoot: FAKE2, graceMs: 0, kill: (pid) => rec3.push(pid) });
 ok(!rec3.length && r7d.left.length === 1 && r7d.left[0].why === 'no start time recorded at its spawn', 'a hub with no start time recorded at its spawn is never signalled by its pid', r7d);
 // 主开发 r7011 / r7012 (lane lg-store-writes — a hosted red of test-deliveries-resume-hub placed): A HUB MID-EXIT IS NOT «LEFT». endHub signals
 // the hub, then endRooted lists the root; SIGKILLed, a process's memory goes before its files, so its environ reads EMPTY while its cwd
@@ -300,18 +301,18 @@ ok(!rec3.length && r7d.left.length === 1 && r7d.left[0].why === 'no start time r
 // stop signalled (pid AND start time) is never reported left; a NEW process on that pid and a cwd-only stranger never signalled still are
 const hubMidExit = (H, tag, { newOwner = false } = {}) => {
   const F = scratchDir('hb-fake-' + tag), f = fakeIn(F);
-  f(7001, { cwd: path.join(R, 'in'), env: { HOME: path.join(R, 'h') }, starttime: 1000 });   // the hub, its HOME in the root
-  f(7002, { cwd: path.join(R, 'in'), starttime: 1000 });                                      // a cwd-only stranger, never signalled
+  f(9007001, { cwd: path.join(R, 'in'), env: { HOME: path.join(R, 'h') }, starttime: 1000 });   // the hub, its HOME in the root
+  f(9007002, { cwd: path.join(R, 'in'), starttime: 1000 });                                      // a cwd-only stranger, never signalled
   const recK = [];
-  const kill = (pid) => { recK.push(pid); if (pid !== 7001) return; fs.rmSync(path.join(F, '7001', 'environ'), { force: true });   // mid-exit: its environ empty, its cwd stays
-    if (newOwner) fs.writeFileSync(path.join(F, '7001', 'stat'), '7001 (x) S 1 7001 7001 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 2000 0 0'); };   // …or the pid already another process's
-  const { out, said: s9 } = saidDuring(() => H.endHub({ pid: 7001, starttime: 1000, root: R, procRoot: F, kill, graceMs: 0 }));   // the scene is the listing after the signal, not record 2977's grace (r7893): ONE hard signal
+  const kill = (pid) => { recK.push(pid); if (pid !== 9007001) return; fs.rmSync(path.join(F, '9007001', 'environ'), { force: true });   // mid-exit: its environ empty, its cwd stays
+    if (newOwner) fs.writeFileSync(path.join(F, '9007001', 'stat'), '9007001 (x) S 1 9007001 9007001 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 2000 0 0'); };   // …or the pid already another process's
+  const { out, said: s9 } = saidDuring(() => H.endHub({ pid: 9007001, starttime: 1000, root: R, procRoot: F, kill, graceMs: 0 }));   // the scene is the listing after the signal, not record 2977's grace (r7893): ONE hard signal
   return { killed: recK, left: out.left.map((x) => `${x.pid}:${x.why}`), said: s9.filter((l) => /left pid 700[12]/.test(l)).map((l) => (/left pid (\d+)/.exec(l) || [])[1]) };
 };
 const m9 = hubMidExit(HB, 'midexit');
-ok(JSON.stringify(m9.killed) === '[7001]' && JSON.stringify(m9.left) === '["7002:its cwd only"]' && JSON.stringify(m9.said) === '["7002"]', 'THE HUB MID-EXIT (signalled, its environ empty, its cwd in the root) is NOT reported left; the cwd-only stranger never signalled is left and said — who is signalled unchanged (the hub only)', m9);
+ok(JSON.stringify(m9.killed) === '[9007001]' && JSON.stringify(m9.left) === '["9007002:its cwd only"]' && JSON.stringify(m9.said) === '["9007002"]', 'THE HUB MID-EXIT (signalled, its environ empty, its cwd in the root) is NOT reported left; the cwd-only stranger never signalled is left and said — who is signalled unchanged (the hub only)', m9);
 const n9 = hubMidExit(HB, 'newowner', { newOwner: true });
-ok(JSON.stringify(n9.killed) === '[7001]' && gateOf(n9.left.includes('7001:its cwd only')) && verdictOf(n9.said.includes('7001')), 'a NEW process on the signalled pid (another start time) is a stranger: left and said', n9);
+ok(JSON.stringify(n9.killed) === '[9007001]' && gateOf(n9.left.includes('9007001:its cwd only')) && verdictOf(n9.said.includes('9007001')), 'a NEW process on the signalled pid (another start time) is a stranger: left and said', n9);
 
 // ── ⑧ THE EXIT ────────────────────────────────────────────────────────────────
 lap('⑧');
@@ -461,11 +462,11 @@ const mutant = async (tag, src) => import(pathToFileURL(mutantFile(tag, src)).hr
   const rowsOf = () => { try { return fs.readFileSync(heldFile, 'utf8').trim().split('\n').map((l) => JSON.parse(l)); } catch { return null; } };
   saidDuring(() => HB.endRooted(R, { procRoot: FAKE3, kill: () => {}, held: { VIBESPACE_SUITE_HANG_REPORT: hang } }));
   const rows = rowsOf();
-  ok(!!rows && rows.length === 2 && rows.map((x) => x.pid).join() === '5101,5103' && rows.every((x) => Number.isFinite(x.starttime) && x.comm === '?'),
-    'r7531: the processes endRooted LEFT in an uninterruptible wait are handed by pid and start, beside the try\'s hang report (5101 in D, 5103 with a thread in D)', rows);
+  ok(!!rows && rows.length === 2 && rows.map((x) => x.pid).join() === '9005101,9005103' && rows.every((x) => Number.isFinite(x.starttime) && x.comm === '?'),
+    'r7531: the processes endRooted LEFT in an uninterruptible wait are handed by pid and start, beside the try\'s hang report (9005101 in D, 9005103 with a thread in D)', rows);
   fs.rmSync(heldFile, { force: true });
   saidDuring(() => HB.endRooted(R, { procRoot: FAKE3, kill: () => {} }));
-  ok(rowsOf() === null && HB.heldNote([{ pid: 5101, starttime: 1 }], { procRoot: FAKE3, env: {} }) === null && HB.heldNote([], { procRoot: FAKE3, env: { VIBESPACE_SUITE_HANG_REPORT: hang } }) === null,
+  ok(rowsOf() === null && HB.heldNote([{ pid: 9005101, starttime: 1 }], { procRoot: FAKE3, env: {} }) === null && HB.heldNote([], { procRoot: FAKE3, env: { VIBESPACE_SUITE_HANG_REPORT: hang } }) === null,
     '…and nothing is written over a fake /proc with no env named, with no hang report named (an older runner, a hand run), or with nothing held');
   const CUT = await mutant('held-writer-cut', patch('  if (held) heldNote(stuck, { procRoot, env: held });\n', ''));
   saidDuring(() => CUT.endRooted(R, { procRoot: FAKE3, kill: () => {}, held: { VIBESPACE_SUITE_HANG_REPORT: hang } }));
@@ -480,23 +481,23 @@ const same = (s) => s.size === aSet.size && [...aSet].every((p) => s.has(p));
 {
   console.log('⑫b r7311: the grace before the hard end');
   const FG = scratchDir('hb-grace'), fg = fakeIn(FG), HOMEG = path.join(R, 'h');
-  fg(7001, { env: { HOME: HOMEG } }); fg(7002, { env: { HOME: HOMEG } }); fg(7003, { env: { HOME: HOMEG } });
+  fg(9007001, { env: { HOME: HOMEG } }); fg(9007002, { env: { HOME: HOMEG } }); fg(9007003, { env: { HOME: HOMEG } });
   const sigG = [];
-  const killG = (pid, s) => { sigG.push([pid, s]); if (s === 'SIGTERM' && pid === 7001) fs.rmSync(path.join(FG, '7001'), { recursive: true, force: true }); if (s === 'SIGTERM' && pid === 7003) fg(7003, { env: { HOME: HOMEG }, state: 'Z' }); };
+  const killG = (pid, s) => { sigG.push([pid, s]); if (s === 'SIGTERM' && pid === 9007001) fs.rmSync(path.join(FG, '9007001'), { recursive: true, force: true }); if (s === 'SIGTERM' && pid === 9007003) fg(9007003, { env: { HOME: HOMEG }, state: 'Z' }); };
   saidDuring(() => HB.endRooted(R, { procRoot: FG, kill: killG, graceMs: 80 }));
   const terms = sigG.filter(([, s]) => s === 'SIGTERM').map(([p]) => p).sort(), kills = sigG.filter(([, s]) => s === 'SIGKILL').map(([p]) => p);
   const lastTerm = sigG.map(([, s]) => s).lastIndexOf('SIGTERM'), firstKill = sigG.map(([, s]) => s).indexOf('SIGKILL');
-  ok(terms.join() === '7001,7002,7003' && kills.join() === '7002' && firstKill > lastTerm, 'SIGTERM to every rooted identity first; the hard signal ONLY to the one still alive after the grace (not the one gone, not the zombie)', sigG);
-  const FE = scratchDir('hb-grace-early'), fe = fakeIn(FE); fe(7101, { env: { HOME: HOMEG } });
+  ok(terms.join() === '9007001,9007002,9007003' && kills.join() === '9007002' && firstKill > lastTerm, 'SIGTERM to every rooted identity first; the hard signal ONLY to the one still alive after the grace (not the one gone, not the zombie)', sigG);
+  const FE = scratchDir('hb-grace-early'), fe = fakeIn(FE); fe(9007101, { env: { HOME: HOMEG } });
   const sigE = [];
-  saidDuring(() => HB.endRooted(R, { procRoot: FE, graceMs: 60000, kill: (pid, s) => { sigE.push(s); if (s === 'SIGTERM') fs.rmSync(path.join(FE, '7101'), { recursive: true, force: true }); } }));
+  saidDuring(() => HB.endRooted(R, { procRoot: FE, graceMs: 60000, kill: (pid, s) => { sigE.push(s); if (s === 'SIGTERM') fs.rmSync(path.join(FE, '9007101'), { recursive: true, force: true }); } }));
   ok(sigE.join(' ') === 'SIGTERM', 'r7311 (4): the wait ENDS EARLY when everything is gone — a sixty-second grace returns at once, no hard signal (a wait that ran its bound would hold this suite for a minute)', sigE);
-  const FH = scratchDir('hb-grace-hub'), fh = fakeIn(FH); fh(7201, { env: { HOME: HOMEG } });
+  const FH = scratchDir('hb-grace-hub'), fh = fakeIn(FH); fh(9007201, { env: { HOME: HOMEG } });
   const sigH = [];
-  saidDuring(() => HB.endHub({ pid: 7201, starttime: 1000, root: R, hubOnly: true, procRoot: FH, graceMs: 80, kill: (pid, s) => { sigH.push(s); if (s === 'SIGTERM') fh(7201, { env: { HOME: HOMEG }, state: 'Z' }); } }));
+  saidDuring(() => HB.endHub({ pid: 9007201, starttime: 1000, root: R, hubOnly: true, procRoot: FH, graceMs: 80, kill: (pid, s) => { sigH.push(s); if (s === 'SIGTERM') fh(9007201, { env: { HOME: HOMEG }, state: 'Z' }); } }));
   ok(sigH.join(' ') === 'SIGTERM', 'the hub itself: SIGTERM first, and a hub that is a zombie of this process (nothing reaps it inside the exit hook) is GONE — never waited for, never killed again', sigH);
   const NOGRACE = await mutant('no-grace', patch("  if (signal !== 'SIGKILL') return endByIdentity(list, { signal, procRoot, kill });", "  return endByIdentity(list, { signal, procRoot, kill });"));
-  const FN = scratchDir('hb-grace-red'), fn = fakeIn(FN); fn(7301, { env: { HOME: HOMEG } });
+  const FN = scratchDir('hb-grace-red'), fn = fakeIn(FN); fn(9007301, { env: { HOME: HOMEG } });
   const sigN = [];
   saidDuring(() => NOGRACE.endRooted(R, { procRoot: FN, graceMs: 80, kill: (pid, s) => sigN.push(s) }));
   ok(sigN.join(' ') === 'SIGKILL', 'RED: with the grace cut the first signal is the hard one (an X server ended so leaves its socket and lock)', sigN);
@@ -509,9 +510,9 @@ const same = (s) => s.size === aSet.size && [...aSet].every((p) => s.has(p));
   console.log('⑫c r8930 (a): a process gone before its signal is not «left»');
   const HOMEG = path.join(R, 'h');
   const scene = (H, tag, graceMs) => {
-    const D = scratchDir(tag), fk = fakeIn(D); fk(7401, { env: { HOME: HOMEG } }); fk(7402, { env: { HOME: HOMEG } });
+    const D = scratchDir(tag), fk = fakeIn(D); fk(9007401, { env: { HOME: HOMEG } }); fk(9007402, { env: { HOME: HOMEG } });
     const sig = [];
-    const kill = (pid, s) => { sig.push([pid, s]); fs.rmSync(path.join(D, String(pid === 7401 ? 7402 : 7401)), { recursive: true, force: true }); };   // the first signalled takes the other with it
+    const kill = (pid, s) => { sig.push([pid, s]); fs.rmSync(path.join(D, String(pid === 9007401 ? 9007402 : 9007401)), { recursive: true, force: true }); };   // the first signalled takes the other with it
     const { out } = saidDuring(() => H.endRooted(R, { procRoot: D, graceMs, kill }));
     return { left: out.left.map((x) => `${x.pid}:${x.why}`), signalled: out.signalled.map((x) => x.pid), sig };
   };
@@ -525,10 +526,10 @@ const same = (s) => s.size === aSet.size && [...aSet].every((p) => s.has(p));
 ok(verdictOf(same(endedOver(HB))), 'THE HELPER over the snapshot: exactly A\'s four (the hub, g1, g2, g3), never the outsider — the snapshot controls are judged against this');
 const NEAR = await mutant('near-unfiltered', patch("      if (done.has(`${n.pid}:${n.starttime}`)) continue;\n", ''));
 const m9x = hubMidExit(NEAR, 'midexit-red');
-ok(gateOf(m9x.left.includes('7001:its cwd only')) && verdictOf(m9x.said.includes('7001')), 'CONTROL (the release\'s near list, not filtered by what this stop signalled): RED — the hub it had just signalled is reported «left … its cwd only» and said', m9x);
+ok(gateOf(m9x.left.includes('9007001:its cwd only')) && verdictOf(m9x.said.includes('9007001')), 'CONTROL (the release\'s near list, not filtered by what this stop signalled): RED — the hub it had just signalled is reported «left … its cwd only» and said', m9x);
 const CWD = await mutant('cwd-selects', patch("return { via: null, near: 'cwd' };", "return { via: 'cwd', near: null };"));
 const sC = endedOver(CWD);
-ok(gateOf(sC.has(O.pid)) && '5001' in jF(CWD).sel, 'CONTROL (snapshot) a cwd selects — RED: the outsider is signalled (and the fake shell 5001 is selected)', [...sC]);
+ok(gateOf(sC.has(O.pid)) && '9005001' in jF(CWD).sel, 'CONTROL (snapshot) a cwd selects — RED: the outsider is signalled (and the fake shell 9005001 is selected)', [...sC]);
 const PAT = await mutant('pattern', patch('  let env = null; try {', "  try { if (fs.readFileSync(`${procRoot}/${pid}/cmdline`, 'utf8').split('\\0').includes('server.js')) return { via: 'argv', near: null }; } catch { /* control */ }\n  let env = null; try {"));
 const sP = endedOver(PAT);
 ok(!same(sP) && verdictOf(sP.has(b1.hub.pid)), 'CONTROL (snapshot) a pattern stop (argv names server.js) — RED: it reaches the look-alike hub in B', [...sP]);
@@ -536,22 +537,22 @@ const PPID = await mutant('ppid', patch('  const rest = endRooted(root, { signal
 const sQ = endedOver(PPID);
 ok(!same(sQ) && !sQ.has(a1.kids.g1.pid), 'CONTROL (snapshot) a parent-id stop — RED: the detached grandchild g1 is missed', [...sQ]);
 const ARGVSEL = await mutant('argv-selects', patch("return { via: null, near: 'argv' };", "return { via: 'argv', near: null };"));
-ok('5005' in jF(ARGVSEL).sel, 'CONTROL (fake /proc) the argv selects — RED: 5005, whose HOME is outside, is selected by an argument', jF(ARGVSEL).sel);
+ok('9005005' in jF(ARGVSEL).sel, 'CONTROL (fake /proc) the argv selects — RED: 9005005, whose HOME is outside, is selected by an argument', jF(ARGVSEL).sel);
 const STUCK = await mutant('stuck-read', patch("    if (f.state === 'D' || anyThreadStuck(pid, procRoot)) { if (stuck) stuck.push({ pid, starttime: st0 }); continue; }   // an uninterruptible wait: its environ is not read\n", ''));
 const { seen: seenS } = readsOf(() => STUCK.rootedProcesses(R, { procRoot: FAKE3 }));
 const LEADER = await mutant('leader-only', patch("    if (f.state === 'D' || anyThreadStuck(pid, procRoot)) {", "    if (f.state === 'D') {"));
 const { seen: seenL } = readsOf(() => LEADER.rootedProcesses(R, { procRoot: FAKE3 }));
-ok(gateOf(seenL.some((f) => f.endsWith('/5103/environ'))) && !seenL.some((f) => f.endsWith('/5101/environ')), 'CONTROL (fake /proc) the leader\'s state only — RED: the process whose one thread is in D is read', seenL.filter((f) => f.includes('/510')));
-ok(verdictOf(seenS.some((f) => f.endsWith('/5101/environ'))), 'CONTROL (fake /proc) a stuck process read — RED: the environ of the process in state D is read (on the box, that read can hang the exit)', seenS.filter((f) => f.includes('/5101/')));
+ok(gateOf(seenL.some((f) => f.endsWith('/9005103/environ'))) && !seenL.some((f) => f.endsWith('/9005101/environ')), 'CONTROL (fake /proc) the leader\'s state only — RED: the process whose one thread is in D is read', seenL.filter((f) => f.includes('/510')));
+ok(verdictOf(seenS.some((f) => f.endsWith('/9005101/environ'))), 'CONTROL (fake /proc) a stuck process read — RED: the environ of the process in state D is read (on the box, that read can hang the exit)', seenS.filter((f) => f.includes('/9005101/')));
 const NOREREAD = await mutant('noreread', patch('    if (now !== starttime) {', '    if (false) {'));
-const recN = []; NOREREAD.endByIdentity([{ pid: 5009, starttime: 1000 }], { procRoot: FAKE, kill: (pid) => recN.push(pid) });
-const recO = []; saidDuring(() => HB.endByIdentity([{ pid: 5009, starttime: 1000 }], { procRoot: FAKE, kill: (pid) => recO.push(pid) }));
-ok(recN.includes(5009) && !recO.includes(5009), 'CONTROL (fake /proc) no start-time re-read — RED: the recycled pid 5009 is signalled (the helper: not)', { mutant: recN, helper: recO });
+const recN = []; NOREREAD.endByIdentity([{ pid: 9005009, starttime: 1000 }], { procRoot: FAKE, kill: (pid) => recN.push(pid) });
+const recO = []; saidDuring(() => HB.endByIdentity([{ pid: 9005009, starttime: 1000 }], { procRoot: FAKE, kill: (pid) => recO.push(pid) }));
+ok(recN.includes(9005009) && !recO.includes(9005009), 'CONTROL (fake /proc) no start-time re-read — RED: the recycled pid 9005009 is signalled (the helper: not)', { mutant: recN, helper: recO });
 const TIE_NOW = 'const insideRoot = (v, r) => insideRootOf(v, r);';   // r8010: hub-boot's binding of the ONE tie rule (scratch.mjs insideRoot)
 const LEX = await mutant('lexical', patch(TIE_NOW, 'const insideRoot = (v, r) => { if (!v || !path.isAbsolute(v)) return false; return isIn(path.resolve(v), r); };'));
 const REAL = await mutant('realpath', patch(TIE_NOW, 'const insideRoot = (v, r) => { if (!v || !path.isAbsolute(v)) return false; return isIn(real(path.resolve(v)), r); };'));
-ok('5002' in jF(LEX).sel, 'CONTROL (fake /proc) a lexical-only path — RED: the HOME linked OUT of the root (5002) counts as inside', jF(LEX).sel);
-ok('5003' in jF(REAL).sel, 'CONTROL (fake /proc) a realpath-only path — RED: the HOME linked INTO the root (5003) makes an insider', jF(REAL).sel);
+ok('9005002' in jF(LEX).sel, 'CONTROL (fake /proc) a lexical-only path — RED: the HOME linked OUT of the root (9005002) counts as inside', jF(LEX).sel);
+ok('9005003' in jF(REAL).sel, 'CONTROL (fake /proc) a realpath-only path — RED: the HOME linked INTO the root (9005003) makes an insider', jF(REAL).sel);
 const NOMINT = await mutant('nomint', patch('  if (!MINTED.has(r)) throw', '  if (false) throw'));
 let eN = ''; try { NOMINT.startHub({ root: foreign, tree: path.join(foreign, 'none'), port: 1, env: envFor(foreign, 'x') }); } catch (e) { eN = String(e.message); }
 ok(!/did not mint it/.test(eN) && verdictOf(/no server\.js in the tree/.test(eN)), 'CONTROL (no /proc) no minted check — RED: a root the helper did not make passes that gate and stops only at the NEXT one (no server.js in the tree)', eN);
@@ -802,69 +803,69 @@ const envReads = (seen) => [...new Set(seen.filter((f) => /\/(\d+)\/environ$/.te
   const FT = scratchDir('hb-narrow'), ft = fakeIn(FT), RN = HB.mintRoot('hb-narrow');
   fs.mkdirSync(path.join(FT, 'sys', 'kernel', 'random'), { recursive: true }); fs.writeFileSync(path.join(FT, 'sys', 'kernel', 'random', 'boot_id'), 'b00710');   // the stand-in table is a /proc to the identity judge
   const SINCE = 900, HOMEN = path.join(RN, 'h');
-  ft(9101, { starttime: 500, ppid: 1, cwd: RN, env: { HOME: HOMEN }, argv: ['x', RN] });          // a STRANGER older than the root (a person's long-lived process)
-  ft(9102, { starttime: 1000, ppid: 1, cwd: OUT, env: { HOME: HOMEN }, argv: ['x'] });             // a stranger BORN SINCE, no lineage, nothing near (its HOME planted: never to be seen)
-  ft(9103, { starttime: 1001, cwd: OUT, env: { HOME: HOMEN }, argv: ['x'] });                      // a DESCENDANT of this run (its parent is this process)
-  ft(9104, { starttime: 1002, ppid: 9103, cwd: OUT, env: { HOME: HOMEN }, argv: ['x'] });          // its child (lineage through a selected parent)
-  ft(9105, { starttime: 1003, ppid: 1, comm: 'vibespace-devic', cwd: OUT, env: { VIBESPACE_DEVICE_ROOT: path.join(RN, 'dev') } });   // the device DAEMON's shape, detached, NO tie without its environment (its folder outside, its title hides its script): r7906 — never opened (the ruling is asked)
-  ft(9106, { starttime: 1004, ppid: 1, cwd: path.join(RN, 'in'), env: { HOME: OUT } });           // a stranger's SHELL sitting in the root (its cwd in it; its own HOME)
-  ft(9107, { starttime: 1005, ppid: 1, cwd: OUT, env: { HOME: HOMEN }, argv: ['dtach', '-n', path.join(RN, 't', 'data', 'sockets', 'cw-9107'), 'node', 'wrapper.js'] });   // r7711: a SESSION KEEPER re-parented away from the run
-  ft(9108, { starttime: 1006, ppid: 9107, cwd: OUT, env: { HOME: HOMEN }, argv: ['node', 'wrapper.js'] });   // the wrapper under it
+  ft(9009101, { starttime: 500, ppid: 1, cwd: RN, env: { HOME: HOMEN }, argv: ['x', RN] });          // a STRANGER older than the root (a person's long-lived process)
+  ft(9009102, { starttime: 1000, ppid: 1, cwd: OUT, env: { HOME: HOMEN }, argv: ['x'] });             // a stranger BORN SINCE, no lineage, nothing near (its HOME planted: never to be seen)
+  ft(9009103, { starttime: 1001, cwd: OUT, env: { HOME: HOMEN }, argv: ['x'] });                      // a DESCENDANT of this run (its parent is this process)
+  ft(9009104, { starttime: 1002, ppid: 9009103, cwd: OUT, env: { HOME: HOMEN }, argv: ['x'] });          // its child (lineage through a selected parent)
+  ft(9009105, { starttime: 1003, ppid: 1, comm: 'vibespace-devic', cwd: OUT, env: { VIBESPACE_DEVICE_ROOT: path.join(RN, 'dev') } });   // the device DAEMON's shape, detached, NO tie without its environment (its folder outside, its title hides its script): r7906 — never opened (the ruling is asked)
+  ft(9009106, { starttime: 1004, ppid: 1, cwd: path.join(RN, 'in'), env: { HOME: OUT } });           // a stranger's SHELL sitting in the root (its cwd in it; its own HOME)
+  ft(9009107, { starttime: 1005, ppid: 1, cwd: OUT, env: { HOME: HOMEN }, argv: ['dtach', '-n', path.join(RN, 't', 'data', 'sockets', 'cw-9107'), 'node', 'wrapper.js'] });   // r7711: a SESSION KEEPER re-parented away from the run
+  ft(9009108, { starttime: 1006, ppid: 9009107, cwd: OUT, env: { HOME: HOMEN }, argv: ['node', 'wrapper.js'] });   // the wrapper under it
   // r7906 (3): made-up pids at or above 2^22 (as lane bl-jobs' fixture has them): no live process on any box carries one
   const ED = 4194304, SH = 4194305;
   ft(ED, { starttime: 1007, ppid: 1, comm: 'vim', cwd: path.join(RN, 'in'), env: { HOME: HOMEN }, argv: ['vim', path.join(RN, 't', 'src', 'agentd', 'agentd.js')] });   // a person's EDITOR on the bundle's file, sitting in the root (its HOME planted: never to be seen)
   ft(SH, { starttime: 1008, ppid: 1, comm: 'bash', cwd: path.join(RN, 'in'), env: { HOME: HOMEN }, argv: ['bash', '-c', 'git diff src/agentd/agentd.js'] });   // an agent's SHELL command naming it, in the root
-  ft(9109, { starttime: 1009, ppid: 1, comm: 'vibespace-devic', cwd: path.join(RN, 't'), env: { VIBESPACE_DEVICE_ROOT: path.join(RN, 'dev') } });   // r7906: the DAEMON's shape, its working folder in the root (its hub's): placed, nothing opened
-  ft(9110, { starttime: 1010, ppid: 1, cwd: OUT, env: { VIBESPACE_AGENTD_ROOT: path.join(RN, 'dev') }, argv: [process.execPath, path.join(RN, 'dev', '9.9.9', 'agentd.js')] });   // r7906: the runtime with the bundle at the SCRIPT's position, the script in the root (a re-exec child before it renames itself)
+  ft(9009109, { starttime: 1009, ppid: 1, comm: 'vibespace-devic', cwd: path.join(RN, 't'), env: { VIBESPACE_DEVICE_ROOT: path.join(RN, 'dev') } });   // r7906: the DAEMON's shape, its working folder in the root (its hub's): placed, nothing opened
+  ft(9009110, { starttime: 1010, ppid: 1, cwd: OUT, env: { VIBESPACE_AGENTD_ROOT: path.join(RN, 'dev') }, argv: [process.execPath, path.join(RN, 'dev', '9.9.9', 'agentd.js')] });   // r7906: the runtime with the bundle at the SCRIPT's position, the script in the root (a re-exec child before it renames itself)
   // r8010 (1): THE ONE TIE RULE — by path segments, through no link: a script word that leads OUT by dot-dot, and one through a link IN
   // the root that points out, are NOT tied (said and left); r8010 (2): a working folder the kernel marks «(deleted)» (the root itself) is
   // read past its suffix, in both enders the same way
   fs.symlinkSync(OUT, path.join(RN, 'lnk'));   // a link in the root, pointing OUT of it
-  ft(9111, { starttime: 1011, ppid: 1, cwd: OUT, env: { VIBESPACE_AGENTD_ROOT: path.join(RN, 'dev') }, argv: [process.execPath, `${RN}/../elsewhere/agentd.js`] });
-  ft(9112, { starttime: 1012, ppid: 1, cwd: OUT, env: { VIBESPACE_AGENTD_ROOT: path.join(RN, 'dev') }, argv: [process.execPath, path.join(RN, 'lnk', 'agentd.js')] });
-  ft(9113, { starttime: 1013, ppid: 1, comm: 'vibespace-devic', cwd: `${RN} (deleted)`, env: { VIBESPACE_DEVICE_ROOT: path.join(RN, 'dev') } });
+  ft(9009111, { starttime: 1011, ppid: 1, cwd: OUT, env: { VIBESPACE_AGENTD_ROOT: path.join(RN, 'dev') }, argv: [process.execPath, `${RN}/../elsewhere/agentd.js`] });
+  ft(9009112, { starttime: 1012, ppid: 1, cwd: OUT, env: { VIBESPACE_AGENTD_ROOT: path.join(RN, 'dev') }, argv: [process.execPath, path.join(RN, 'lnk', 'agentd.js')] });
+  ft(9009113, { starttime: 1013, ppid: 1, comm: 'vibespace-devic', cwd: `${RN} (deleted)`, env: { VIBESPACE_DEVICE_ROOT: path.join(RN, 'dev') } });
   fs.mkdirSync(path.join(RN, 'in'), { recursive: true });
   const readsOfPid = (seen, pid) => seen.filter((f) => f.includes(`/${pid}/`) && !/\/stat$/.test(f));
   // hub-boot's rootedProcesses (the gate's selection by the HOME / daemon root it handed out)
   const hbNear = [];
   const { out: hbSel, seen: hbSeen } = readsOf(() => HB.rootedProcesses(RN, { procRoot: FT, since: SINCE, near: hbNear }));
   const hbPick = hbSel.map((x) => `${x.pid}:${x.via}`).sort().join();
-  ok(readsOfPid(hbSeen, 9101).length === 0 && hbPick === '9103:home,9104:home,9107:session-socket,9108:home,9109:daemon-shape,9110:daemon-shape,9113:daemon-shape', `hub-boot: the stranger OLDER than the root — nothing of it read but its start; selected: the descendant, its child (through its selected parent), the re-parented session keeper by its command and socket, the wrapper under it by its parent, the daemon by its SHAPE tied by its working folder (9109; 9113 the root itself, «(deleted)») or its script (9110) — r7906 / r8010 (${hbPick})`, { hbPick, reads9101: readsOfPid(hbSeen, 9101) });
-  ok(JSON.stringify(envReads(hbSeen)) === JSON.stringify([9103, 9104, 9108]), 'hub-boot: environments opened — the descendant, its child, the wrapper under the keeper (its parent placed); the session keeper, the daemon placed by its shape and tie, the daemon with no tie (9105), the editor and the shell naming the bundle, the stranger born since and the stranger\'s shell in the root: NEVER opened (the reads are counted)', envReads(hbSeen));
+  ok(readsOfPid(hbSeen, 9009101).length === 0 && hbPick === '9009103:home,9009104:home,9009107:session-socket,9009108:home,9009109:daemon-shape,9009110:daemon-shape,9009113:daemon-shape', `hub-boot: the stranger OLDER than the root — nothing of it read but its start; selected: the descendant, its child (through its selected parent), the re-parented session keeper by its command and socket, the wrapper under it by its parent, the daemon by its SHAPE tied by its working folder (9009109; 9009113 the root itself, «(deleted)») or its script (9009110) — r7906 / r8010 (${hbPick})`, { hbPick, reads9101: readsOfPid(hbSeen, 9009101) });
+  ok(JSON.stringify(envReads(hbSeen)) === JSON.stringify([9009103, 9009104, 9009108]), 'hub-boot: environments opened — the descendant, its child, the wrapper under the keeper (its parent placed); the session keeper, the daemon placed by its shape and tie, the daemon with no tie (9009105), the editor and the shell naming the bundle, the stranger born since and the stranger\'s shell in the root: NEVER opened (the reads are counted)', envReads(hbSeen));
   const nED = hbNear.find((x) => x.pid === ED), nSH = hbNear.find((x) => x.pid === SH);
-  const n9105 = hbNear.find((x) => x.pid === 9105);
+  const n9105 = hbNear.find((x) => x.pid === 9009105);
   ok(!!nED && nED.opened === false && !!nSH && nSH.opened === false && !hbSel.some((x) => x.pid === ED || x.pid === SH), 'r7906 (3): an EDITOR on the bundle\'s file and a SHELL command naming it, born since, sitting in the root — said as near, NEITHER opened NOR selected', { nED, nSH });
-  ok(!!n9105 && n9105.near === 'daemon' && n9105.opened === false && !hbSel.some((x) => x.pid === 9105), 'r7914 (the ruling): the daemon\'s SHAPE that nothing the run holds ties to the root (no lineage, no kin, its folder outside, its script hidden) is handed back to be SAID — never opened, never selected', n9105);
-  const nOut = hbNear.filter((x) => x.pid === 9111 || x.pid === 9112).map((x) => `${x.pid}:${x.near}:${x.opened}`).sort().join();
-  ok(nOut === '9111:daemon:false,9112:daemon:false' && !hbSel.some((x) => x.pid === 9111 || x.pid === 9112), 'r8010 (1) (hub-boot): a script word leading OUT of the root by dot-dot (9111), and one through a link IN the root pointing out (9112) — NOT tied: said and left, never opened, never selected', nOut);
+  ok(!!n9105 && n9105.near === 'daemon' && n9105.opened === false && !hbSel.some((x) => x.pid === 9009105), 'r7914 (the ruling): the daemon\'s SHAPE that nothing the run holds ties to the root (no lineage, no kin, its folder outside, its script hidden) is handed back to be SAID — never opened, never selected', n9105);
+  const nOut = hbNear.filter((x) => x.pid === 9009111 || x.pid === 9009112).map((x) => `${x.pid}:${x.near}:${x.opened}`).sort().join();
+  ok(nOut === '9009111:daemon:false,9009112:daemon:false' && !hbSel.some((x) => x.pid === 9009111 || x.pid === 9009112), 'r8010 (1) (hub-boot): a script word leading OUT of the root by dot-dot (9009111), and one through a link IN the root pointing out (9009112) — NOT tied: said and left, never opened, never selected', nOut);
   const commReads = (seen, pid) => seen.filter((f) => f.endsWith(`/${pid}/comm`)).length;
-  ok(commReads(hbSeen, 9105) === 1, `r8010 (3) (hub-boot): the daemon's shape is asked ONCE a process — 9105's comm read ${commReads(hbSeen, 9105)} time(s)`);
+  ok(commReads(hbSeen, 9009105) === 1, `r8010 (3) (hub-boot): the daemon's shape is asked ONCE a process — 9009105's comm read ${commReads(hbSeen, 9009105)} time(s)`);
   const { out: eR, said: sR } = saidDuring(() => HB.endRooted(RN, { procRoot: FT, kill: () => { }, graceMs: 0 }));
-  ok(sR.some((l) => /left pid 9105 \(vibespace-devic\) alone — the device daemon's shape, but nothing this run holds ties it to /.test(l)) && !eR.left.some((x) => x.pid === 9105), 'r7914: hub-boot\'s end SAYS that daemon and leaves it — and keeps it out of its `left` list (it is no process of this root)', { said: sR.filter((l) => / 9105 /.test(l)), left: eR.left });
-  const n9106 = hbNear.find((x) => x.pid === 9106);
-  ok(!!n9106 && n9106.opened === false && !hbSel.some((x) => x.pid === 9106), 'r7711: the stranger\'s shell sitting in the root is SAID as near and left — never opened, never signalled (as the outsider\'s shell must be)', hbNear);
+  ok(sR.some((l) => /left pid 9009105 \(vibespace-devic\) alone — the device daemon's shape, but nothing this run holds ties it to /.test(l)) && !eR.left.some((x) => x.pid === 9009105), 'r7914: hub-boot\'s end SAYS that daemon and leaves it — and keeps it out of its `left` list (it is no process of this root)', { said: sR.filter((l) => / 9009105 /.test(l)), left: eR.left });
+  const n9106 = hbNear.find((x) => x.pid === 9009106);
+  ok(!!n9106 && n9106.opened === false && !hbSel.some((x) => x.pid === 9009106), 'r7711: the stranger\'s shell sitting in the root is SAID as near and left — never opened, never signalled (as the outsider\'s shell must be)', hbNear);
   const SEL_NOW = "    const j = keeper ? { via: 'session-socket', near: null } : own ? rootedVia(pid, r, procRoot) : rec ? { via: 'birth-record', near: null } : dn && daemonTiedTo(pid, r, procRoot) ? { via: 'daemon-shape', near: null } : { via: null, near: nr || (dn ? 'daemon' : null), opened: false };";
   const HB_OPEN = await mutant('narrow-off', patch(SEL_NOW, "    const j = rootedVia(pid, r, procRoot);"));
   const { out: hbSelR, seen: hbSeenR } = readsOf(() => HB_OPEN.rootedProcesses(RN, { procRoot: FT, since: SINCE }));
-  ok(envReads(hbSeenR).includes(9102) && envReads(hbSeenR).includes(9106) && hbSelR.some((x) => x.pid === 9102), 'RED CONTROL (hub-boot, the listing before r7706): the stranger born since and the stranger\'s shell in the root are OPENED — the one is selected by the HOME planted in it (it would be signalled)', envReads(hbSeenR));
+  ok(envReads(hbSeenR).includes(9009102) && envReads(hbSeenR).includes(9009106) && hbSelR.some((x) => x.pid === 9009102), 'RED CONTROL (hub-boot, the listing before r7706): the stranger born since and the stranger\'s shell in the root are OPENED — the one is selected by the HOME planted in it (it would be signalled)', envReads(hbSeenR));
   // r7906 (3) RED: TODAY's GATE (42c728c1b) — the daemon's NAME from ANY word of a command line opens the environment
   const ANY_WORD = "const anyWord = (pid, procRoot) => { let comm = '', argv = []; try { comm = fs.readFileSync(`${procRoot}/${pid}/comm`, 'utf8').trim(); } catch { } try { argv = fs.readFileSync(`${procRoot}/${pid}/cmdline`, 'utf8').split('\\0'); } catch { } return comm.startsWith('vibespace-devic') || argv.some((a) => /(?:^|\\/)(?:vibespace-)?agentd\\.js$/.test(a)); };\n";
   const HB_WORD = await mutant('name-any-word', patch(SEL_NOW, "    const j = nr && sessionKeeperOf(pid, r, procRoot) ? { via: 'session-socket', near: null } : leadsHere(f.ppid) || kin.has(`${pid}:${st0}`) || anyWord(pid, procRoot) ? rootedVia(pid, r, procRoot) : { via: null, near: nr, opened: false };").replace('const selfSince = ', ANY_WORD + 'const selfSince = '));
   const { out: hbSelW, seen: hbSeenW } = readsOf(() => HB_WORD.rootedProcesses(RN, { procRoot: FT, since: SINCE }));
-  ok(envReads(hbSeenW).includes(ED) && envReads(hbSeenW).includes(SH) && hbSelW.some((x) => x.pid === ED) && envReads(hbSeenW).includes(9105), 'RED CONTROL (hub-boot, today\'s gate — the name from any word): the editor and the shell command are OPENED, the editor SELECTED by the HOME planted in it, and the daemon with no tie opened', { env: envReads(hbSeenW), sel: hbSelW.map((x) => x.pid) });
+  ok(envReads(hbSeenW).includes(ED) && envReads(hbSeenW).includes(SH) && hbSelW.some((x) => x.pid === ED) && envReads(hbSeenW).includes(9009105), 'RED CONTROL (hub-boot, today\'s gate — the name from any word): the editor and the shell command are OPENED, the editor SELECTED by the HOME planted in it, and the daemon with no tie opened', { env: envReads(hbSeenW), sel: hbSelW.map((x) => x.pid) });
   const HB_PREFIX = await mutant('tie-prefix', patch(TIE_NOW, "const insideRoot = (v, r) => { const s = String(v || ''); return s === r || s.startsWith(r + '/'); };"));
   const hbSelP = HB_PREFIX.rootedProcesses(RN, { procRoot: FT, since: SINCE });
-  ok(hbSelP.some((x) => x.pid === 9111) && hbSelP.some((x) => x.pid === 9112), 'RED CONTROL (r8010 (1), hub-boot, the tie a plain string prefix): the dot-dot word and the word through the link are TIED — the daemons placed (they would be signalled)', hbSelP.map((x) => `${x.pid}:${x.via}`));
+  ok(hbSelP.some((x) => x.pid === 9009111) && hbSelP.some((x) => x.pid === 9009112), 'RED CONTROL (r8010 (1), hub-boot, the tie a plain string prefix): the dot-dot word and the word through the link are TIED — the daemons placed (they would be signalled)', hbSelP.map((x) => `${x.pid}:${x.via}`));
   const HB_OLD = await mutant('since-off', patch("    if (!f || f.starttime < since) continue;", "    if (!f) continue;"));
   const { seen: hbSeenO } = readsOf(() => HB_OLD.rootedProcesses(RN, { procRoot: FT, since: SINCE }));
-  ok(readsOfPid(hbSeenO, 9101).length > 0, 'RED CONTROL (hub-boot without «born since»): the stranger older than the root is read', readsOfPid(hbSeenO, 9101));
+  ok(readsOfPid(hbSeenO, 9009101).length > 0, 'RED CONTROL (hub-boot without «born since»): the stranger older than the root is read', readsOfPid(hbSeenO, 9009101));
   // scratch.mjs's rooted listing (endRootedProcesses / the late listing), the same laws — it signals nothing here (a pure listing)
   const counted = [], cread = (f, ...a) => { counted.push(String(f)); return fs.readFileSync(f, ...a); };
   const scNear = [];
   const scPick = rootedIdsOf(RN, { procRoot: FT, since: SINCE, read: cread, near: scNear }).map((x) => x.pid).sort().join();
-  ok(readsOfPid(counted, 9101).length === 0 && scPick === '9103,9104,9107,9108,9109,9110,9113', `scratch: the stranger OLDER than the root — nothing of it read but its start; placed: the descendant, its child, the session keeper by its command and socket (r7711), the wrapper under the keeper by its parent, the daemon by its SHAPE tied by its working folder (9109; 9113 the root itself, «(deleted)» read past) or its script (9110) — r7906 / r8010 (${scPick})`, { scPick });
-  ok(JSON.stringify(scNear.map((x) => `${x.pid}:${x.near}`)) === JSON.stringify(['9105:daemon', '9106:cwd', `${ED}:cwd`, `${SH}:cwd`, '9111:daemon', '9112:daemon']), 'r7726 / r7906 (3) / r7914 (scratch, as hub-boot): the daemon\'s shape with no tie, the stranger\'s shell in the root, the EDITOR on the bundle\'s file and the SHELL command naming it — no lineage, not the keeper, not the daemon tied — are handed back to be SAID (the end says them) and never placed: never signalled', scNear);
-  ok(JSON.stringify(envReads(counted)) === JSON.stringify([9103, 9104, 9108]), 'scratch: environments opened — the descendant, its child, the wrapper under the placed keeper; the keeper, the daemons placed by shape and tie, the daemon with no tie (9105), the editor, the shell command, the stranger born since and the shell in the root NEVER (the reads are counted)', envReads(counted));
+  ok(readsOfPid(counted, 9009101).length === 0 && scPick === '9009103,9009104,9009107,9009108,9009109,9009110,9009113', `scratch: the stranger OLDER than the root — nothing of it read but its start; placed: the descendant, its child, the session keeper by its command and socket (r7711), the wrapper under the keeper by its parent, the daemon by its SHAPE tied by its working folder (9009109; 9009113 the root itself, «(deleted)» read past) or its script (9009110) — r7906 / r8010 (${scPick})`, { scPick });
+  ok(JSON.stringify(scNear.map((x) => `${x.pid}:${x.near}`)) === JSON.stringify(['9009105:daemon', '9009106:cwd', `${ED}:cwd`, `${SH}:cwd`, '9009111:daemon', '9009112:daemon']), 'r7726 / r7906 (3) / r7914 (scratch, as hub-boot): the daemon\'s shape with no tie, the stranger\'s shell in the root, the EDITOR on the bundle\'s file and the SHELL command naming it — no lineage, not the keeper, not the daemon tied — are handed back to be SAID (the end says them) and never placed: never signalled', scNear);
+  ok(JSON.stringify(envReads(counted)) === JSON.stringify([9009103, 9009104, 9009108]), 'scratch: environments opened — the descendant, its child, the wrapper under the placed keeper; the keeper, the daemons placed by shape and tie, the daemon with no tie (9009105), the editor, the shell command, the stranger born since and the shell in the root NEVER (the reads are counted)', envReads(counted));
   // r7906 (3) RED: TODAY's GATE in scratch (a mutant copy of scratch.mjs: the name from ANY word, and a named process placed by its folder)
   const SCSRC = fs.readFileSync(path.join(REPO, 'scripts', 'scratch.mjs'), 'utf8');
   const OWN_NOW = "    const own = !narrow || leadsHere(ppid) || (kin && kin.has(`${pid}:${id.starttime}`));";
@@ -873,17 +874,17 @@ const envReads = (seen) => [...new Set(seen.filter((f) => /\/(\d+)\/environ$/.te
   const SC_WORD = await import(pathToFileURL(M.write('scripts/scratch.mjs', SCSRC.replace(OWN_NOW, OWN_NOW.replace('));', ')) || daemonNamed(pid, procRoot, read);')).replace(SHAPE_NOW, "  try { argv = String(read(`${procRoot}/${pid}/cmdline`, 'utf8')).split('\\0'); } catch { }\n  return comm.startsWith(DAEMON_COMM) || argv.some((a) => DAEMON_ARGV.test(a));"), 'name-any-word-scratch', { esm: true })).href);
   const counted3 = [], cread3 = (f, ...a) => { counted3.push(String(f)); return fs.readFileSync(f, ...a); };
   const scWord = SC_WORD.rootedIdsOf(RN, { procRoot: FT, since: SINCE, read: cread3 }).map((x) => x.pid);
-  ok(scWord.includes(ED) && scWord.includes(SH) && envReads(counted3).includes(9105), 'RED CONTROL (scratch, today\'s gate — the name from any word): the editor and the shell command sitting in the root are PLACED (they would be signalled), and the daemon with no tie is OPENED', { placed: scWord, env: envReads(counted3) });
-  ok(commReads(counted, 9105) === 1, `r8010 (3) (scratch): the daemon's shape is asked ONCE a process — 9105's comm read ${commReads(counted, 9105)} time(s)`);
+  ok(scWord.includes(ED) && scWord.includes(SH) && envReads(counted3).includes(9009105), 'RED CONTROL (scratch, today\'s gate — the name from any word): the editor and the shell command sitting in the root are PLACED (they would be signalled), and the daemon with no tie is OPENED', { placed: scWord, env: envReads(counted3) });
+  ok(commReads(counted, 9009105) === 1, `r8010 (3) (scratch): the daemon's shape is asked ONCE a process — 9009105's comm read ${commReads(counted, 9009105)} time(s)`);
   // r8010 (1) RED: scratch's tie AS IT STOOD at 51020dc16 — a plain string prefix, the «(deleted)» suffix not read past (a mutant copy)
   const TIE_SC = "  const under = (x) => insideRoot(x, rr);", CWD_SC = "under(cwdTarget(fs.readlinkSync(";
   ok(SCSRC.includes(TIE_SC) && SCSRC.includes(CWD_SC), 'CONTROL: the lines scratch\'s old tie is rebuilt from are in scratch.mjs');
   const SC_PREFIX = await import(pathToFileURL(M.write('scripts/scratch.mjs', SCSRC.replace(TIE_SC, "  const under = (x) => { const v = String(x || ''); return v === r || v.startsWith(r + '/'); };").replace(CWD_SC, 'under((fs.readlinkSync('), 'tie-prefix-scratch', { esm: true })).href);
   const scPre = SC_PREFIX.rootedIdsOf(RN, { procRoot: FT, since: SINCE }).map((x) => x.pid);
-  ok(scPre.includes(9111) && scPre.includes(9112) && !scPre.includes(9113), 'RED CONTROL (r8010, scratch, its tie as it stood — a plain prefix): the dot-dot word and the word through the link are PLACED (they would be signalled), and the deleted root\'s daemon is not', scPre);
+  ok(scPre.includes(9009111) && scPre.includes(9009112) && !scPre.includes(9009113), 'RED CONTROL (r8010, scratch, its tie as it stood — a plain prefix): the dot-dot word and the word through the link are PLACED (they would be signalled), and the deleted root\'s daemon is not', scPre);
   const counted2 = [], cread2 = (f, ...a) => { counted2.push(String(f)); return fs.readFileSync(f, ...a); };
   const scOld = rootedIdsOf(RN, { procRoot: FT, since: SINCE, read: cread2, narrow: false }).map((x) => x.pid);
-  ok(envReads(counted2).includes(9102) && scOld.includes(9102) && scOld.includes(9101) && scOld.includes(9106), 'RED CONTROL (scratch, the listing before r7706): the stranger born since is OPENED and placed by its planted HOME, the one older than the root is judged, and the stranger\'s shell in the root is placed by its folder alone (it would be signalled)', { env: envReads(counted2), placed: scOld });
+  ok(envReads(counted2).includes(9009102) && scOld.includes(9009102) && scOld.includes(9009101) && scOld.includes(9009106), 'RED CONTROL (scratch, the listing before r7706): the stranger born since is OPENED and placed by its planted HOME, the one older than the root is judged, and the stranger\'s shell in the root is placed by its folder alone (it would be signalled)', { env: envReads(counted2), placed: scOld });
 }
 
 // ── ⑫e 主开发 r8020 (1), THE AGENT's OWN BIRTH RECORD (the cost r7914 accepted, closed): both rooted enders read the device agent's own
@@ -969,20 +970,20 @@ const envReads = (seen) => [...new Set(seen.filter((f) => /\/(\d+)\/environ$/.te
   console.log('⑫d r7726: the hub\'s children, recorded while it lives, are the run\'s after its end (a fact the run holds)');
   const FK = scratchDir('hb-kin'), fk = fakeIn(FK), RK = HB.mintRoot('hb-kin'), HOMEK = path.join(RK, 'h');
   fs.mkdirSync(path.join(FK, 'sys', 'kernel', 'random'), { recursive: true }); fs.writeFileSync(path.join(FK, 'sys', 'kernel', 'random', 'boot_id'), 'b00710');
-  fk(9201, { starttime: 1000, ppid: 1, cwd: OUT, env: { HOME: HOMEK }, argv: ['node', 'server.js'] });   // the stand-in HUB, detached (no lineage to this run)
-  fk(9202, { starttime: 1001, ppid: 9201, cwd: OUT, env: { HOME: HOMEK }, argv: ['x'] });              // its child
-  fk(9203, { starttime: 1002, ppid: 1, cwd: OUT, env: { HOME: HOMEK }, argv: ['x'] });                 // a stranger born since (no lineage to the hub)
-  const orphan = () => { fs.rmSync(path.join(FK, '9201'), { recursive: true, force: true }); fs.writeFileSync(path.join(FK, '9202', 'stat'), `9202 (x) S 1 9202 9202 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 1001 0 0`); };
-  HB.recordKin(RK, 9201, FK);
+  fk(9009201, { starttime: 1000, ppid: 1, cwd: OUT, env: { HOME: HOMEK }, argv: ['node', 'server.js'] });   // the stand-in HUB, detached (no lineage to this run)
+  fk(9009202, { starttime: 1001, ppid: 9009201, cwd: OUT, env: { HOME: HOMEK }, argv: ['x'] });              // its child
+  fk(9009203, { starttime: 1002, ppid: 1, cwd: OUT, env: { HOME: HOMEK }, argv: ['x'] });                 // a stranger born since (no lineage to the hub)
+  const orphan = () => { fs.rmSync(path.join(FK, '9009201'), { recursive: true, force: true }); fs.writeFileSync(path.join(FK, '9009202', 'stat'), `9009202 (x) S 1 9009202 9009202 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 1001 0 0`); };
+  HB.recordKin(RK, 9009201, FK);
   orphan();   // the hub ends: its child's parent is gone
   const { out: kSel, seen: kSeen } = readsOf(() => HB.rootedProcesses(RK, { procRoot: FK, since: 900 }));
-  ok(kSel.map((x) => `${x.pid}:${x.via}`).join() === '9202:home' && envReads(kSeen).join() === '9202', 'the hub\'s orphaned child is selected by its RECORD (and only then opened); the stranger born since is never opened', { sel: kSel, env: envReads(kSeen) });
-  fk(9201, { starttime: 1000, ppid: 1, cwd: OUT, env: { HOME: HOMEK }, argv: ['node', 'server.js'] }); fs.writeFileSync(path.join(FK, '9202', 'stat'), `9202 (x) S 9201 9202 9202 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 1001 0 0`);
+  ok(kSel.map((x) => `${x.pid}:${x.via}`).join() === '9009202:home' && envReads(kSeen).join() === '9009202', 'the hub\'s orphaned child is selected by its RECORD (and only then opened); the stranger born since is never opened', { sel: kSel, env: envReads(kSeen) });
+  fk(9009201, { starttime: 1000, ppid: 1, cwd: OUT, env: { HOME: HOMEK }, argv: ['node', 'server.js'] }); fs.writeFileSync(path.join(FK, '9009202', 'stat'), `9009202 (x) S 9009201 9009202 9009202 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 1001 0 0`);
   const HB_NOKIN = await mutant('kin-off', patch(" || kin.has(`${pid}:${st0}`)", ''));
-  HB_NOKIN.recordKin(RK, 9201, FK);
+  HB_NOKIN.recordKin(RK, 9009201, FK);
   orphan();
   const { out: kSelR, seen: kSeenR } = readsOf(() => HB_NOKIN.rootedProcesses(RK, { procRoot: FK, since: 900 }));
-  ok(!kSelR.some((x) => x.pid === 9202) && !envReads(kSeenR).includes(9202), 'RED CONTROL (the record unread): the orphaned child is lost to the run — never opened, never selected (it would be left behind)', { sel: kSelR, env: envReads(kSeenR) });
+  ok(!kSelR.some((x) => x.pid === 9009202) && !envReads(kSeenR).includes(9009202), 'RED CONTROL (the record unread): the orphaned child is lost to the run — never opened, never selected (it would be left behind)', { sel: kSelR, env: envReads(kSeenR) });
 }
 // ── 主开发 r9166 (B): A «NEAR» PROCESS IS SAID «LEFT ALONE» ONLY IF IT STILL STANDS after the graced end's wait — REAL stand-ins (the
 // crashpad measure: Chrome's handlers leave by themselves within milliseconds of their Chrome, and the end's listing in that instant
