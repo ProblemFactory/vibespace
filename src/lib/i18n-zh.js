@@ -20398,6 +20398,7 @@ export default {
   "{name} runs again, but your message has not reached it ({why}): it reads it on its next turn.": "{name} 又跑起来了，但你的消息没有送到（{why}）：它下一轮会读到。",
   "What its lead may do without asking is not known now.": "它的组长现在不问就能做到哪一步，还不清楚。",
   "No permission mode of its agent fits what you allow this team.": "它的智能体没有一种权限模式合乎你允许这个小组的范围。",
+  "Its lead runs in a terminal, and there VibeSpace does not hear what the lead may do without asking.": "它的组长跑在终端里，在那里 VibeSpace 听不到组长不用问就能做什么。",
   "You do not allow its agent in this team any more.": "你已经不允许这个小组用它的智能体了。",
   "It was last seen on another machine, and a team runs on VibeSpace's own machine alone.": "上次是在另一台机器上看到它的，而小组只在 VibeSpace 自己的机器上运行。",
   "Its folder has settings that you have not allowed for this team yet: the question is in For you.": "它的文件夹自带设置，你还没有允许这个小组用这些设置：问题在「待你处理」里。",

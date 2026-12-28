@@ -21,6 +21,7 @@ const WHY = Object.freeze({
   team_here_only: i18nKey('It was last seen on another machine, and a team runs on VibeSpace\'s own machine alone.'),
   settings_not_allowed: i18nKey('Its folder has settings that you have not allowed for this team yet: the question is in For you.'),
   settings_unread: i18nKey('The settings in its folder could not be read.'),
+  lead_in_terminal: i18nKey('Its lead runs in a terminal, and there VibeSpace does not hear what the lead may do without asking.'),
   not_ready: i18nKey('VibeSpace does not know yet whether it is of a team: write again in a moment.'),
   inbox_gone: i18nKey('Its program ended again before it took the message.'),
   inbox_not_open: i18nKey('It took no message for a minute after its start.'),

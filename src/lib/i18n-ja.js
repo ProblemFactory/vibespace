@@ -20397,6 +20397,7 @@ export default {
   "{name} runs again, but your message has not reached it ({why}): it reads it on its next turn.": "{name} は再び動いていますが、メッセージは届いていません（{why}）。次のターンで読みます。",
   "What its lead may do without asking is not known now.": "リーダーが確認なしで行える範囲が、今は分かりません。",
   "No permission mode of its agent fits what you allow this team.": "このエージェントには、このチームに許可した範囲に合う権限モードがありません。",
+  "Its lead runs in a terminal, and there VibeSpace does not hear what the lead may do without asking.": "リーダーがターミナルで動いているため、リーダーが確認なしに何を実行できるかが VibeSpace に伝わりません。",
   "You do not allow its agent in this team any more.": "このチームでは、このエージェントはもう許可されていません。",
   "It was last seen on another machine, and a team runs on VibeSpace's own machine alone.": "最後に確認されたのは別のマシンで、チームは VibeSpace 自身のマシンだけで動きます。",
   "Its folder has settings that you have not allowed for this team yet: the question is in For you.": "そのフォルダには、このチームに対してまだ許可していない設定があります。確認は「あなた宛て」にあります。",
