@@ -21,6 +21,7 @@
 //     enterSaysYes        Enter alone takes the first option                 noSelectRow          a dialog without its last rows
 //     together            letters and Enter that arrive as one are a paste   lateDisplay ms       the words' call comes behind the others
 //     silentFrom n        nothing more is printed from the n-th frame on     chunk n              printed n bytes at a time
+//     effortGoes ms       the row about the effort goes then, not after ten seconds (what a slow machine sees)
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -751,7 +752,7 @@ export function runFake({ argv = process.argv.slice(2), env = process.env, stdin
     S.page = null; S.started = true;
     S.header.push(`Claude Code v${BUILD}`, `${older(BUILD, '2.1.335') ? MODEL : 'Sonnet 5.6'} · API Usage Billing`, CWD, ...(older(BUILD, '2.1.335') ? wrapRows(`warning: Model "${MODEL}" isn't recognized · update Claude Code`, COLS) : []));
     write('\x1b]0;Claude Code\x07'); note('idle'); paint(); if (S.words) say7501('idle:app=claude-code');
-    later(10000, () => { S.effort = false; paint(); }, { counted: false });
+    later(F.effortGoes || 10000, () => { S.effort = false; paint(); }, { counted: false });
     hook('SessionStart', { source: flag('resume') ? 'resume' : 'startup' }, { shown: false });
   }
   let leaving = false;

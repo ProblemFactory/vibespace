@@ -5,7 +5,8 @@
 // world with a loopback model. Every scene is played here on the stand-in, in a real terminal of 240 by 400, the screen read by the headless
 // xterm; no program of a vendor is started, nothing leaves this machine.
 //   ① each recorded scene: the rows and the cursor at every screen, the record's word, the calls and the words to the terminal (behind the
-//     last screen too), the conversation's file, how it ended; and nothing the stand-in only assumes was needed for it
+//     last screen too), the conversation's file, how it ended; and nothing the stand-in only assumes was needed for it. On a machine so slow that
+//     the row about the effort is gone before a screen fills, too: that screen has one row more at its top, and no other row may differ
 //   ② the recordings themselves: every recorded screen is one their printed bytes pass through; the stand-in prints no kind of sequence they do not hold
 //   ③ older and newer than the recordings: an untaught row, a renamed label, an untaught option above the first, a yes that is not taken, silence
 //   ④ what no recording shows is refused by name; what is only assumed is played and named
@@ -18,7 +19,8 @@ import http from 'node:http';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { scratchDir, endScratchAtExit } from './scratch.mjs';
+import { pathToFileURL } from 'node:url';
+import { anchored, scratchDir, endScratchAtExit } from './scratch.mjs';
 import { checker } from './lib/check.mjs';
 import { COLS, ROWS, openBench } from './lib/interactive-bench.mjs';
 import { differences, readTimeline, sequencesOf } from './lib/interactive-timeline.mjs';
@@ -45,6 +47,19 @@ ok(names.length === fs.readdirSync(FIXTURES).filter((f) => f.endsWith('.txt')).l
 const fileOf = (name) => { const dir = path.join(ROOT, name, 'cfg', 'projects'); return fs.readdirSync(dir, { recursive: true }).filter((f) => f.endsWith('.jsonl')).flatMap((f) => fs.readFileSync(path.join(dir, f), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l))); };
 { const rows = fileOf(path.join('rewind', 'world')), said = (t) => rows.find((r) => r.type === 'user' && r.message.content === t) || {}, two = said('second words'), on = said('fourth, another way'), next = rows[rows.indexOf(on) + 1] || {};
   ok(!!on.uuid && on.parentUuid === two.parentUuid && JSON.stringify([two.turnPosition, on.turnPosition]) === '[{"promptIndex":2,"turnIndex":2},{"promptIndex":2,"turnIndex":2}]' && next.type === 'last-prompt' && next.explicit === true && /^0{8}-/.test(next.leafUuid) && rows.filter((r) => r.explicit).length === 1, 'a rewind in its file, as measured: the next message hangs on the row before the one taken back, with its number, one row of zeros behind it', JSON.stringify([two, on, next]).slice(0, 700)); }
+
+// ── ① on a slow machine ── the row about the effort goes ten seconds behind the start, wherever a scene stands by then (a hosted run of 2.369.463 needed two
+// seconds where that clock runs ten times as fast: it was gone before the text taller than the screen stood)
+const TIMELINE = new URL('./lib/interactive-timeline.mjs', import.meta.url), EFFORT = /^effort: /, lastOf = (t) => t.screens[t.screens.length - 1], unread = path.join(ROOT, 'timeline-red.mjs');
+fs.writeFileSync(unread, anchored(fs.readFileSync(TIMELINE, 'utf8'), 'return more ? steadyRows(rows.slice(1), cursor.y - 1) : steadyRows(rows, cursor.y);', 'return steadyRows(rows, cursor.y);', 'the row more is not known')); const RED = await import(pathToFileURL(unread).href);
+{ const p = await playScene('box', { root: path.join(ROOT, 'box-slow'), pace: PACE, faults: { effortGoes: 100 } }), s = lastOf(p.played), r = lastOf(p.recorded), why = RED.differences(p.recorded, p.played);
+  ok(p.faults.length === 0 && s.rows.length === ROWS && !s.rows.some((x) => EFFORT.test(x)) && r.rows.length === ROWS && r.rows.some((x) => EFFORT.test(x)) && s.rows[1] === r.rows[0], 'box, the row about the effort gone before the tall text: its full screen has one row more at the top', left([...p.faults, JSON.stringify([s.rows.length, s.rows.slice(0, 2), r.rows.slice(0, 1)])]));
+  ok(p.differs.length === 0, '…and it is as recorded', left(p.differs)); ok(why.some((l) => /^after-tall: row 0 is "row 55 of the text", recorded "row 56 of the text"$/.test(l)) && why.some((l) => /^after-tall: the cursor stands at/.test(l)), 'RED: a comparison that does not know it takes every row for another one', left(why)); }
+{ const pair = (turn, back = false) => { const a = readTimeline(text('box')), b = readTimeline(text('box')), s = lastOf(b), i = s.rows.findIndex((x) => EFFORT.test(x)); s.rows.splice(i, 1); s.rows.unshift('row 55 of the text'); turn(s); return back ? differences(b, a) : differences(a, b); };
+  ok(pair(() => { }).length === 0 && pair(() => { }, true).length === 0, 'the same of a planted pair, whichever of the two still has the row');
+  ok(pair((s) => { s.rows.shift(); s.cursor.y--; }).length === 0, 'gone while the full screen stands: nothing comes in at the top, and that is no difference either');
+  for (const [what, turn] of [['a row missing in the middle', (s) => { s.rows.splice(200, 1); s.cursor.y--; }], ['a row missing in the middle, the screen full', (s) => { s.rows.splice(200, 1); s.rows.unshift('row 54 of the text'); }], ['two rows missing at the top', (s) => { s.rows.splice(0, 2); s.cursor.y -= 2; }], ['a row missing at the top, the screen full', (s) => { s.rows.splice(1, 1); s.rows.push('$'); }],
+    ['two rows more at the top', (s) => { s.rows.unshift('row 54 of the text'); s.rows.pop(); }], ['the cursor a row off', (s) => { s.cursor.y--; }], ['the row about the mode gone too', (s) => { s.rows.splice(s.rows.indexOf('manual mode on'), 1); s.rows.unshift('row 54 of the text'); }]]) ok(pair(turn).length > 0 && pair(turn, true).length > 0, `RED: beside it ${what}: it differs`); }
 
 // ── ② ──
 console.log('② the recordings against themselves');

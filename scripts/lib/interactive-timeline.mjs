@@ -74,13 +74,22 @@ export function readTimeline(text) {
 
 /** what differs from run to run of the REAL program and says nothing: seconds, clocks, the verb at a turn's end, the row about the
  *  effort (it goes after ten seconds) → the rows without them; `y` = the cursor's row, moved with them */
+const EFFORT = /^effort: \w+ · \/effort$/, FULL = 400;   // the rows of the terminal every recording was made in
 export function steadyRows(rows, y = 0) {
   const out = []; let at = y;
   rows.forEach((r, i) => {
-    if (/^effort: \w+ · \/effort$/.test(r)) { if (i < y) at--; return; }
+    if (EFFORT.test(r)) { if (i < y) at--; return; }
     out.push(r.replace(/^\p{Lu}\p{L}+ for \d+s · done \d+:\d\d [AP]M$/u, '(the end of a turn)').replace(/^(tool: Thinking|Thought) for \d+s/, '$1 for Ns').replace(/^(Agent ".*" finished) · \d+s$/, '$1 · Ns').replace(/^\(\d+s ago\)$/, '(Ns ago)'));
   });
   return { rows: out, y: at };
+}
+
+/** THE ROW ABOUT THE EFFORT GOES TEN SECONDS BEHIND THE START, wherever a scene stands by then. Where it went BEFORE a screen was filled, that screen holds one
+ *  row more at its top than one that still has it: of two FULL screens, one of them with that row, the top row of the other is no difference, and its cursor
+ *  goes up with it. (Where it goes while the full screen stands, nothing comes in at the top: a row less, and the two agree as they are.) */
+function besides({ rows, cursor }, other) {
+  const has = (l) => l.some((r) => EFFORT.test(r)), more = rows.length === FULL && other.rows.length === FULL && has(other.rows) && !has(rows);
+  return more ? steadyRows(rows.slice(1), cursor.y - 1) : steadyRows(rows, cursor.y);
 }
 
 /** the recorded timeline against the played one → a list of sentences, empty when they agree. `skip` = screens
@@ -93,7 +102,7 @@ export function differences(recorded, played, { order = true, files = true, skip
   for (const a of recorded.screens) {
     if (skip.includes(a.name)) continue;
     const b = byName.get(a.name); if (!b) { out.push(`${a.name}: no such screen was played`); continue; }
-    const x = steadyRows(a.rows, a.cursor.y), y = steadyRows(b.rows, b.cursor.y);
+    const x = besides(a, b), y = besides(b, a);
     const n = Math.max(x.rows.length, y.rows.length); let told = 0;
     for (let i = 0; i < n && told < 4; i++) if (x.rows[i] !== y.rows[i]) { told++; out.push(`${a.name}: row ${i} is ${JSON.stringify(y.rows[i])}, recorded ${JSON.stringify(x.rows[i])}`.slice(0, 500)); }
     if (x.y !== y.y || a.cursor.x !== b.cursor.x) out.push(`${a.name}: the cursor stands at ${b.cursor.x},${y.y}, recorded ${a.cursor.x},${x.y}`);
