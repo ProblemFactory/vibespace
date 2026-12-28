@@ -108,6 +108,8 @@ const tab = async (lang, width, height, mobile) => {
   await cdp('Page.navigate', { url: hub.url('/') }); await sleep(300);
   await ev(`(localStorage.setItem('vibespace.lang', ${J(lang)}), window.__before = true)`); await cdp('Page.reload');
   const up = await until(() => ev(`!window.__before && !!(window.app && app.ws && app.ws.connected && app.sidebar) && !document.getElementById('loading-screen')`), 40000, 250);
+  // Two pages of one person share their desktop: a window closed in one closes in the other. Here each shows what the suite opens in it, so none of them says what stands on its desktop
+  await ev(`((ws) => { const send = ws.send.bind(ws); ws.send = (m) => (m && m.type === 'layout-sync' ? false : send(m)); return true; })(app.ws)`);
   const p = {
     t, ev, press, up: !!up, front: () => cdp('Page.bringToFront'),
     reveal: () => ev(`([...app.wm.windows.keys()].forEach((id) => app.wm.revealWindow(id)), true)`),
@@ -126,6 +128,8 @@ const tab = async (lang, width, height, mobile) => {
     bar: () => ev(`(() => { const w = ${LIVE}, l = w && w._browserLive.el().querySelector('.browser-live-backend-label'); return l ? { name: l.textContent, seen: l.getClientRects().length > 0, tip: l.title } : null; })()`),
     named: async (name, tip) => { const is = (b) => !!b && b.name === name && (!tip || b.tip === tip), got = await until(async () => { const b = await p.bar(); return is(b) ? b : null; }, 12000); return got ? true : { want: { name, tip }, got: await p.bar() }; },
     more: async () => { const open = await until(() => press(`((${LIVE})._browserLive.el().querySelector('.browser-live-more'))`), 5000); return open ? ev(`[...document.querySelectorAll('.browser-live-more-menu .context-menu-caption')].map((x) => x.textContent)`) : null; },
+    /** …closed again, as Escape closes it: else it stands over what is looked at next */
+    less: async () => { for (const type of ['rawKeyDown', 'keyUp']) await cdp('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); return until(() => ev(`!document.querySelector('.browser-live-more-menu')`), 5000); },
     shot: async (name) => { if (!SHOTS) return; await p.front(); await sleep(400); const r = await cdp('Page.captureScreenshot', { format: 'png' }); fs.mkdirSync(SHOTS, { recursive: true }); fs.writeFileSync(path.join(SHOTS, `${name}-${lang}-${width}.png`), Buffer.from(r.data, 'base64')); shots.push(`${name}-${lang}-${width}.png`); },
   };
   return p;
@@ -155,7 +159,7 @@ try {
   console.log('① Chrome is the default');
   const tipOf = (p, engine, version, more) => p.t('Running: {engine} {version}', { engine, version }) + ' · ' + more;
   const l1 = await each((p) => p.live(flights.sid)), b1 = await each((p) => p.named('Chrome 153', tipOf(p, 'Chrome', CHROME_IS, p.t('Your default for new browsers')))); await each((p) => p.shot('live-chrome'));
-  const m1 = await phone.bar(), folded = m1.seen ? null : await phone.more(), said1 = m1.seen || (folded || []).includes(phone.t("Your agent's browser: {name}", { name: 'Chrome 153' })); if (!m1.seen) await phone.shot('live-chrome-more');
+  const m1 = await phone.bar(), folded = m1.seen ? null : await phone.more(), said1 = m1.seen || (folded || []).includes(phone.t("Your agent's browser: {name}", { name: 'Chrome 153' })); if (!m1.seen) { await phone.shot('live-chrome-more'); await phone.less(); }
   ok(all(l1) && all(b1) && (await desk.bar()).seen && said1, 'the live view names it by the browser\'s own word, «Chrome 153», whole in the hover; on the phone in the bar or behind its «⋯»', { l1, b1, m1, folded });
   const o1 = await each((p) => p.panel(flights.id)), r1 = await each(async (p) => [await p.reads(flights.id, 'Chrome 153', ''), await p.reads(look.id, 'Chrome 153', '')]); await each((p) => p.shot('panel-chrome'));
   ok(all(o1) && all(r1.flat()), 'so do both rows of the panel, with nothing more to say', { o1, r1 });
@@ -184,7 +188,7 @@ try {
   ok(all(still) && [a4, b4, c4].every((x) => x.code === 0) && J([runs(flights.key), runs(look.key)]) === J(['the engine', 'the engine']) && signIn(), 'both run the engine, and the sign-ins stand', { still, a4, b4, c4, runs: [runs(flights.key), runs(look.key)], signIn: signIn() });
   ok(J([a4.told, b4.told, c4.told]) === J([told, told, []]), 'each agent hears it in the answer to that command, once', [a4.told, b4.told, c4.told, a4.err]);
   await each((p) => p.panel(flights.id)); const r4 = await each(async (p) => [await p.reads(flights.id, `${NAME} 154`, ''), await p.reads(look.id, `${NAME} 154`, '')]); await each((p) => p.shot('panel-on-the-engine'));
-  const l4 = await each((p) => p.live(flights.sid)), b4s = await each((p) => p.named(`${NAME} 154`, tipOf(p, NAME, ENGINE_IS, p.t('Your default for new browsers')))); await each((p) => p.shot('live-on-the-engine')); const m4 = await phone.bar(); if (!m4.seen) { await phone.more(); await phone.shot('live-on-the-engine-more'); }
+  const l4 = await each((p) => p.live(flights.sid)), b4s = await each((p) => p.named(`${NAME} 154`, tipOf(p, NAME, ENGINE_IS, p.t('Your default for new browsers')))); await each((p) => p.shot('live-on-the-engine')); const m4 = await phone.bar(); if (!m4.seen) { await phone.more(); await phone.shot('live-on-the-engine-more'); await phone.less(); }
   ok(all(r4.flat()) && all(l4) && all(b4s), 'the rows and the live view name the engine and its version', { r4, l4, b4s });
 
   console.log('⑤ the plugin is turned off');

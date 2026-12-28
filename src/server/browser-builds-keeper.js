@@ -584,7 +584,7 @@ function create(ctx, slot) {
     const { p, to, verdict } = await ownEngineOf(profileId, engine), name = engineNameFor(p, to);
     if (BB.sameChoice(to, p.browser)) {   // a press that waits is taken back by one for the engine it has
       if (!p.engineNext) throw namedError('build_noop', `this conversation's browser runs ${name} already`);
-      delete p.engineNext; commit(); notify(); return { ok: true, profileId: p.id, label: p.label, to: { name }, emptied: false };
+      delete p.engineNext; commit(); return { ok: true, profileId: p.id, label: p.label, to: { name }, emptied: false };
     }
     const still = () => { if (profile(p.id) !== p) throw namedError('own_engine_moved', 'this conversation\'s browser is not there any more: look at the panel again'); };
     still();
@@ -617,13 +617,13 @@ function create(ctx, slot) {
       oneWay = oneWay || v.oneWay === true; go.push(row);
     };
     try { await Promise.all(Array.from({ length: Math.min(6, all.length) }, async () => { while (at < all.length) { const p = all[at++]; await (act ? inTurn(p.id, () => one(p)) : one(p)); } })); }
-    finally { if (act && go.length) { commit(); notify(); } }   // told once, for all of them
+    finally { if (act && go.length) commit(); }   // written and told once, for all of them
     return { ok: true, engine: want, name: engineNameFor(null, to), go, stay, ...(oneWay ? { oneWay } : {}) };
   }
   /** a press that is taken: at once where nothing of it runs, else by its next start. One that runs is never restarted for this, least of all in the middle of a turn */
   function takeOwn(p, to, { engine, confirmed = false, emptied = false, quiet = false } = {}) {   // quiet: the caller commits and tells once
     if (!runsNow(p)) { moveOwn(p, to, { by: 'the user', confirmed, emptied, quiet }); return; }
-    p.engineNext = { engine: String(engine), confirmed, ...(emptied ? { emptied } : {}) }; delete p.engineBack; if (!quiet) { commit(); notify(); }
+    p.engineNext = { engine: String(engine), confirmed, ...(emptied ? { emptied } : {}) }; delete p.engineBack; if (!quiet) commit();
     log.log?.(`[browser] ${p.id}: this conversation's own browser goes on ${BB.buildWords(to)} at its next start, by the user (it runs ${BB.buildWords(BB.choiceView(p.browser))} now)`);
   }
   /** ITS ENGINE IS ANOTHER ONE FROM ITS NEXT START. `engineWas` = the one that ran last, till the new one has run: it is put back where the new one does not start, or is too old by then (`stuck`: that one cannot run
@@ -637,7 +637,7 @@ function create(ctx, slot) {
     if (emptied || !BB.sameChoice(to, was.browser)) p.engineWas = { ...was, at: now(), ...(confirmed ? { confirmed: true } : {}), ...(emptied ? { emptied: true } : {}) };
     if (emptied || !last || last.name !== engineNameFor(p, to)) p.engineTell = { from: last || { name: engineNameFor(p, was.browser), version: null }, ...(emptied ? { emptied: true } : {}) };
     p.engineOf = ctx.defaultEngineNow().value;
-    if (!quiet) { commit(); notify(); }
+    if (!quiet) commit();
     log.log?.(`[browser] ${p.id}: this conversation's own browser runs ${BB.buildWords(to)} from its next start (was ${BB.buildWords(from)}), by ${by}${emptied ? '; what it kept is removed' : ''}`);
   }
   /** has the engine it was moved to run since? `lastUsedAt` is written as a browser gets ready, so a later loss of it is no failed start */
@@ -659,7 +659,7 @@ function create(ctx, slot) {
       const to = p.browser, tried = { name: engineNameFor(p), engine: engineValue(p.browser), ...(older ? { older } : {}) };
       if (p.buildMissing) { missingOver(p, 'put-back'); delete p.buildMissing; }
       if (w.browser) p.browser = { ...w.browser }; else delete p.browser;
-      delete p.engineWas; delete p.engineTell; if (w.failed || older) p.engineBack = tried; commit(); notify();
+      delete p.engineWas; delete p.engineTell; if (w.failed || older) p.engineBack = tried; commit();
       log.warn?.(`[browser] ${p.id}: ${BB.buildWords(BB.choiceView(to))} did not start for this conversation, or is too old for its folder by now, so its browser has ${BB.buildWords(BB.choiceView(p.browser))} again`);
       return;
     }
@@ -667,7 +667,7 @@ function create(ctx, slot) {
     if (ask) {
       const { to, verdict: v } = await ownEngineOf(p.id, ask.engine, dir);   // (an engine that cannot be asked just now: the press waits on)
       if (goes(v, ask.confirmed)) { moveOwn(p, to, { by: 'the user', confirmed: ask.confirmed, emptied: ask.emptied === true }); return; }
-      delete p.engineNext; if (v.is === 'older') p.engineBack = { name: engineNameFor(p, to), engine: ask.engine, older: v.major }; commit(); notify();
+      delete p.engineNext; if (v.is === 'older') p.engineBack = { name: engineNameFor(p, to), engine: ask.engine, older: v.major }; commit();
       return;
     }
     if (want === (p.engineOf || engineValue(p.browser)) || BB.sameChoice(ENG.choiceOfDefault(want), p.browser)) return;

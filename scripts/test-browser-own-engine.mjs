@@ -19,6 +19,7 @@
 import { scratch, anchored } from './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
+import { setImmediate } from 'node:timers/promises';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { socketPlaces } from './lib/keeper-record-ends.mjs';
@@ -238,7 +239,9 @@ console.log('⑥ WHAT RUNS IS NAMED');
   await stop(w, c); const stopped = c.row().engine, late = w.k.noteRunning(c.id, 'Chrome/1.2.3.4'), named = w.k.createProfile({ label: 'Work', browser: { kind: 'default' } }); await w.k.start(named.id, { why: 'test' });
   ok(measured.every((x) => J(x) === J({ name: NAME, version: '154.0.8012.20' })) && odd === false && own === true && twice === false && after.every((x) => J(x) === J({ name: NAME, version: '154.0.8012.99' })), 'until it has answered, the version its program was measured with; then its own word, once; a word with no version says nothing', { measured, odd, own, after });
   ok(J(stopped) === J({ name: NAME, version: '154.0.8012.99' }) && late === false && J(w.k.list().defaultEngine) === J({ value: ENGINE, name: NAME }) && w.k.list().browsers[named.id].engine.name === 'Chrome', 'stopped: what it ran last; the default by its name, for the hover; a saved profile has its engine too', { stopped, late, def: w.k.list().defaultEngine });
-  table.off = true; const none = w.k.list().defaultEngine; table.off = false; const told0 = w.told.length; w.k.noteEngines(); w.k.noteEngines(); const same = w.told.length - told0; table.off = true; w.k.noteEngines(); table.off = false; w.k.noteEngines(); const moved = w.told.length - told0;
+  // (the table is read once for all that asks in one go: each of these turns of the plugin is a moment of its own, as the loader's are)
+  const turned = async (off) => { await setImmediate(); table.off = off; }, tell = async () => { await setImmediate(); w.k.noteEngines(); };
+  await turned(true); const none = w.k.list().defaultEngine; await turned(false); const told0 = w.told.length; await tell(); await tell(); const same = w.told.length - told0; await turned(true); await tell(); await turned(false); await tell(); const moved = w.told.length - told0;
   ok(J(none) === J({ value: ENGINE, name: null }) && same === 0 && moved === 2, 'a default that is off here has no name to show; its plugin turned off and on is told to the pages, another change of the plugins is not', { none, same, moved });
 }
 

@@ -3644,7 +3644,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     const rec = reg.browsers[String(profileId || '')], p = rec ? profile(rec.profileId) : null, said = String(product || '').slice(0, 80);
     if (!p || !isEph(p) || !B.isLiveBrowser(rec) || !BB.runningBuildOf(said) || rec.cdpBrowser === said) return false;
     rec.cdpBrowser = said; if (p.dir) p.lastChromiumMajor = SW.majorOfBrowserString(said);   // what wrote its folder last
-    commit(); notify(); return true;
+    commit(); return true;
   }
   /** WHERE A CONVERSATION's OWN BROWSER STANDS TO THE DEFAULT (row B-e523), for its row: BB.ownNextVerdict over what is in memory. `engineOf` = the default's value as its engine was set: while the
    *  default is still that one, another engine is a person's own pick, and stays. One made before that was noted has the engine that was the default then */
