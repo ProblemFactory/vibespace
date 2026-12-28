@@ -258,7 +258,7 @@ const parentShellFn = () => `vs_up() { sed -n 's/^.*) [^ ]* \\([0-9]*\\) .*/\\1/
  *  resume it guards is REFUSED by name — sweepBlock — and a later Resume reads again). */
 function sweepSharedLegs() { return `${sweepSharedFns()}\n${sweepSharedRun()}`; }
 /** `vs_others_run <record>`: is it the run of such a window? `vs_spared_run <pid> <program>`: is this program, or one that stands above it, the process of a living record that the
- *  harness's own `vs_spared <record>` leaves alone (one that recorded no birth proves no program its own: it spares nobody)? Another program of that name in between = a tool's inside that run, a writer of its own: no. */
+ *  harness's own `vs_spared <record>` leaves alone (one that recorded no birth proves no program its own: it spares nobody)? Another program of that name in between = a tool's inside that run, a writer of its own: no. (`vs_run`: that record's name, the window's) */
 function sweepSharedFns() {
   return `${procIdentityShellFns()}
 ${recordShellFns()}
@@ -269,16 +269,18 @@ vs_spared_pids() {
   for kf in "$HOME"/.vibespace/*/state/sessions/*.json "$HOME"/.vibespace/run/*.json; do
     [ -f "$kf" ] && ! grep -q '"exited"' "$kf" 2>/dev/null && vs_spared "$kf" || continue
     cpid=$(sed -n 's/.*"childPid":\\([0-9]*\\).*/\\1/p' "$kf" 2>/dev/null | head -1)
-    [ -n "$cpid" ] && vs_rec_lives "$kf" "$cpid" && [ -n "$cst" ] && echo "$cpid"
+    [ -n "$cpid" ] && vs_rec_lives "$kf" "$cpid" && [ -n "$cst" ] && echo "$cpid:$(basename "$kf" .json)"
   done
 }
+vs_run=
 vs_spared_run() {
   [ -n "$spared" ] || spared=". $(vs_spared_pids | tr '\\n' ' ')"
   [ "$spared" = '. ' ] && return 1
   up=$1; line=; hops=0
   while [ "$hops" -lt 40 ] && [ "\${up:-0}" -gt 1 ] 2>/dev/null; do
     line="$line $up"
-    case "$spared" in *" $up "*)
+    case "$spared" in *" $up:"*)
+      vs_run=\${spared#*" $up:"}; vs_run=\${vs_run%% *}
       gap=
       for up in $line; do if vs_is_cli "$up" "$2"; then [ -z "$gap" ] || return 1; else gap=1; fi; done
       return 0;;
@@ -351,7 +353,7 @@ const wayOf = (look, hostId, ends = '') => ({ said: (text, q) => (look ? `${LOOK
  *  unless what came names a program that refuses the start by itself. `cut`: it ran, and was stopped at its bound or by a signal; else its shell did not start */
 const wholeOf = (heard, out, via, cut = false) => {
   const r = heard(out, via);
-  if (new RegExp(`^${SWEEP_END}$`, 'm').test(String(out || '')) || sweepBlock(r) || r.refused.some((x) => x.why === 'in-terminal')) return r;
+  if (new RegExp(`^${SWEEP_END}$`, 'm').test(String(out || '')) || sweepBlock(r) || r.held.length || r.refused.some((x) => x.why === 'in-terminal')) return r;
   throw Object.assign(new Error('the writer sweep did not run to its end on that machine (its end mark is missing)'), { cut, swept: r.swept });
 };
 /** `look` = nobody is ended: a start whose sender did not ask for a Resume in so many words (a flag typed among the extra arguments), or that nobody pressed at all (an automation's, row B-de11). What the sweep would have ended comes back as `unproven`, by which sweepBlock refuses that start and names it; `stands` = those of them it is sure of · `ends` (a look alone) = the ended run whose own program goes all the same (`lookBut`) */
@@ -443,7 +445,18 @@ function sayRefused(stdout, hostId) {
     console.warn(`[writer-sweep] ${where}: pid ${x.pid} — the daemon meta's recorded birth no longer names it (${x.why}), not signalled`);
   }
   for (const pid of r.unproven) console.warn(`[writer-sweep] ${where}: pid ${pid} — a daemon meta with no recorded birth names this conversation and the pid answers: not signalled, the resume refused`);
-  return r;
+  const held = parseHeld(stdout);
+  for (const x of held) console.warn(`[writer-sweep] ${where}: pid ${x.pid} — the program of an open window (${x.sid}) holds this conversation's file: not signalled, the resume refused`);
+  return { ...r, held };
+}
+/** HELD:<pid>:<window> lines (row B-449d) → [{ pid, sid }], a window once: the program of a LIVING window of this hub holds this very conversation open. It was passed by in silence, and the start went on beside it. Who asked is answered by that window's name (src/resume-store.js heldRefusal) */
+function parseHeld(stdout) {
+  const out = [];
+  for (const line of String(stdout || '').split('\n')) {
+    const m = /^HELD:(\d{1,16}):([\w-]{1,128})$/.exec(line.trim());
+    if (m && pidOk(m[1]) && !out.some((x) => x.sid === m[2])) out.push({ pid: m[1], sid: m[2] });
+  }
+  return out;
 }
 
 function parseSwept(stdout, word = 'SWEPT') {

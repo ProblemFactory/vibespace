@@ -655,6 +655,7 @@ export function installSessionLifecycle(App, ctx = {}) {
           if (pressed || last === undefined || now - last > 30000) { at[msg.code] = now; showToast(text, { type: 'error' }); }
         }
         else if (heldDoor) { const k = held.hostId + ' ' + held.accountId, now = Date.now(), at = (this._heldToastAt ||= {}); if (!at[k] || now - at[k] > 30000) { at[k] = now; showToast(text, { type: 'error', duration: 12000, action: heldDoor }); } }   // …and ONE toast for a burst of them (a resume-all), as above
+        else if (msg.code === 'resume-in-chat' && msg.inId) this._sayHeldInChat(msg, text);   // row B-449d: a chat holds it open: said with the way there
         else if (msg.code === 'cli-missing') { try { openCliMissingDialog(this, msg); } catch { showToast(text, { type: 'error' }); } }
         // B-ce65 (its read, 4): a refusal names its DOOR — the sidebar opens on its Remote tab at the row of the mount that is down
         else if (msg.code === 'mount_down' && msg.waitsFor && !msg.held) showToast(text, { type: 'error', action: { label: t('Show in Remote'), run: () => this._openMountsAt(msg.waitsFor) } });

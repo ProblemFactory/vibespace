@@ -18,7 +18,7 @@ const { sweepWriters, sweepBlock } = require('../writer-sweep');   // B-0bd4 U1:
 const { askFirst, actGoes, agentWay } = require('../server/hub-act-ask.js'), { SAYS } = require('../hub-act-policy.js'); // row B-0577: what the hub does on that machine by itself asks the machine's own list first
 const { refusedByName } = require('../device-acts.js');   // PURE
 const { strangerRefusal } = require('../resume-line.js');   // PURE (row B-de11): an automation's own start ends nobody
-const { locksOf, hasWriterSweep } = require('../resume-store'); // B-fb3d: where a harness's own locks name a conversation (a held terminal's look), and whether it declares a sweep
+const { locksOf, hasWriterSweep, heldRefusal } = require('../resume-store'); // B-fb3d: where a harness's own locks name a conversation (a held terminal's look), and whether it declares a sweep
 const SPRI = require('../server/spawn-priority.js'); // B-460d's remainder (its ssh half): the ONE start verdict, fed by the machine's own answer
 const { priorityArgv, withPriority, splitExtraArgs, sshChatRoad, heldLoginCard, asksRun, paysThere, runVerdict, terminalStands, endAskedOf, endUnheard, lookUnheard, sweptByThen, sweepUnrun, toolsUnlaid, warnStart, startedBy, pressed, lookBroke, endWaitOf } = require('./line.js'); // …and the ONE composer (PURE): the line from the hub's own constants; the chat's ONE road verdict (r12036 (S1))
 
@@ -437,6 +437,7 @@ function sshLadder(c) {
       if (r.swept.length) session._resumeSwept = { host: h.name, pids: r.swept };
       sweepRefused = sweepBlock(r, h.name);
       sweepRefused = strangerRefusal(ws, sweepRefused, r);
+      sweepRefused = heldRefusal(r, sweepOpts(h.id).windowOf, data, h.name) || sweepRefused;   // row B-449d: a living window's program there holds it open
       // 主开发 r7941 (4): ADMITTED (the sweep refused nothing: a may-run pid read gone) — a kept may-run record of this conversation goes now
       if (!sweepRefused) require('../server/boot-restore.js').dropMayRunNow((session && session.backend) || 'claude', data.resumeId, data._typedHere).catch(() => { });
       hosts.invalidateDiscovery(h.id);
@@ -455,7 +456,7 @@ function sshLadder(c) {
         warnStart(session, sweepUnrun(h, e));
       }
     }
-    if (sweepRefused) { console.warn(`[remote] resume of ${data.resumeId} refused: ${sweepRefused.message}`); ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, sessionId: id, ...sweepRefused })); return true; }
+    if (sweepRefused) { console.warn(`[remote] resume of ${data.resumeId} refused: ${sweepRefused.unnamed || sweepRefused.message}`); ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, sessionId: id, ...sweepRefused })); return true; }
     return false;
   };
   async function terminal() {

@@ -15,7 +15,7 @@
 const { sweepWriters, sweepBlock } = require('../writer-sweep');   // B-0bd4 U1: sweepBlock — a resume beside an unproven writer is refused by name
 const { inTerminalRefusal } = require('../window-standing.js');   // row B-0848
 const { capsOf } = require('../backend-caps.js');
-const { hasWriterSweep } = require('../resume-store'), { refusedByName } = require('../device-acts.js');
+const { hasWriterSweep, heldRefusal } = require('../resume-store'), { refusedByName } = require('../device-acts.js');
 const { strangerRefusal } = require('../resume-line.js'), { lookUnheard, sweptByThen } = require('./line.js');   // PURE (row B-de11): an automation's own start ends nobody
 /** …and WHO LOOKS on this machine where its own device daemon did not come up at the boot (a start goes on by its pty then), or came up and answers no more: a plain shell. An answer that was cut at its bound is one: nobody is asked behind it, nor behind a refusal by name.
  *  A person's sweep is left out there, as ever */
@@ -109,6 +109,7 @@ async function prepare(c) {
               sweepRefused = sweepBlock(r, 'this machine');   // B-0bd4 U1 (r6722 (i)): an unproven writer here ⇒ the resume refused by name
               sweepRefused = strangerRefusal(c.ws, sweepRefused, r);   // …to an automation in its own words
               if (inside) sweepRefused = inTerminalRefusal({ id: data.resumeId, name: data.sessionName, window: own && own.name, inId: own ? w.id : null });
+              sweepRefused = heldRefusal(r, sweepOpts(null).windowOf, data, 'this machine') || sweepRefused;   // row B-449d: …and a program that lets go of none it had open (Codex), by the file it holds
               // 主开发 r7941 (4): ADMITTED — a kept may-run record of this conversation goes now (never past an admitted Resume)
               if (!sweepRefused) require('../server/boot-restore.js').dropMayRunNow((session && session.backend) || 'claude', data.resumeId, data._typedHere).catch(() => { });
             } catch (e) {

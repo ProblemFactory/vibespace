@@ -13,6 +13,8 @@
  *    class; a harness whose legs ignore the list loses nothing)
  *    + `onOther(id)`: those of them that run ANOTHER conversation than `id`
  *    now, for the look before the sweep and for the sweep itself (B-a69b).
+ *    + `windowOf(sid)`: the window that such a holder belongs to, for the
+ *    refusal of a start beside it (heldRefusal, row B-449d).
  *  · forkChainEnv → `store.forkChain(id)` (the persisted forked-from chain the
  *    wrapper merges on resume) handed to the wrapper under the env name the
  *    harness declares (`store.forkChainEnv`).
@@ -41,7 +43,15 @@ function writerSweepOpts(backend, activeSessions, hostId, { ends = null } = {}) 
   const sidsOf = (rows) => rows.flatMap(([eid, es]) => (es.keeperSid && es.keeperSid !== eid ? [eid, String(es.keeperSid)] : [eid]));   // a window that went back into a run stands for that run, a chat's or a held terminal's (B-a69b, B-fb3d)
   const field = spawnOf(backend).conversationIdField || null, idsOf = (es) => [field && es[field], es.backendSessionId, es._cliSaidId].filter(Boolean);
   const another = (es, id) => idsOf(es).length > 0 && !idsOf(es).includes(id);
-  return { sweep, protectSids: sidsOf(live), onOther: (id) => sidsOf(live.filter(([, es]) => another(es, id))).filter((sid) => sid !== ends) };
+  return { sweep, protectSids: sidsOf(live), onOther: (id) => sidsOf(live.filter(([, es]) => another(es, id))).filter((sid) => sid !== ends), windowOf: (sid) => live.find((w) => sidsOf([w]).includes(sid)) || null };
+}
+
+/** A START OF A CONVERSATION THAT A LIVING WINDOW OF OURS HOLDS OPEN (row B-449d) → the refusal by that window's name, or null: nobody holds it. `r` = the sweep's answer (`held`), `windowOf` = writerSweepOpts' own, `data` = the start's frame, `machine` = its name.
+ *  One rule for this computer, a paired machine and one over ssh. A window that ended in this very moment has no name any more: its program is said by its number, as any other that could not be proven gone */
+function heldRefusal(r, windowOf, data, machine) {
+  const x = ((r && r.held) || [])[0]; if (!x) return null;
+  const win = typeof windowOf === 'function' ? windowOf(x.sid) : null;
+  return win ? require('./window-standing.js').heldInWindow({ id: data.resumeId, name: data.sessionName, win }) : require('./writer-sweep.js').sweepBlock({ unproven: [x.pid] }, machine);
 }
 
 /** → env entries for a resume of `resumeId` ({} when the harness declares no chain). */
@@ -63,4 +73,4 @@ async function forkChainEnvAsync(backend, resumeId) {
   return { [st.forkChainEnv]: chain.join(',') };
 }
 
-module.exports = { hasWriterSweep, locksOf, writerSweepOpts, forkChainEnv, forkChainEnvAsync };
+module.exports = { hasWriterSweep, locksOf, writerSweepOpts, heldRefusal, forkChainEnv, forkChainEnvAsync };

@@ -189,6 +189,14 @@ function inTerminalRefusal({ id, name, window, inId, cannotTell = false }) {
   return { code: 'resume-in-terminal', resumeId: id, inId, maybe: cannotTell, unnamed: cannotTell ? 'an open terminal may still run this conversation: the user ends that terminal before it is resumed' : 'this conversation runs in an open terminal: the user ends it there before it is resumed',
     i18n: { key, params }, message: key.replace(/\{(\w+)\}/g, (m, k) => params[k]) };
 }
+/** …AND OF ONE THAT THE PROGRAM OF A LIVING WINDOW HOLDS OPEN, whichever it has in front (row B-449d: Codex lets go of none it had open, a helper's among them; found by the conversation's own file, src/writer-sweep.js `held`). A terminal is ended for it as above, on a person's
+ *  yes; a chat is not: the way is that chat, or a copy (`resume-in-chat`). `win` = [its id, the session] */
+const HELD_IN_TERMINAL = i18nKey('“{name}” is open in the terminal “{window}”. To open it here, that terminal is terminated, and what its program is doing now ends.');
+const HELD_IN_CHAT = i18nKey('“{name}” is open in the chat “{window}”, and two programs must not write one conversation. Go to that chat, or make a copy (Fork…).');
+function heldInWindow({ id, name, win: [wid, s] }) {
+  const chat = s.mode === 'chat', key = chat ? HELD_IN_CHAT : HELD_IN_TERMINAL, r = inTerminalRefusal({ id, name, window: s.name, inId: wid }), message = key.replace(/\{(\w+)\}/g, (m, k) => r.i18n.params[k]);
+  return { ...r, message, i18n: { ...r.i18n, key }, ...(chat ? { code: 'resume-in-chat', unnamed: 'this conversation is open in a chat: the user ends that chat, or makes a copy of the conversation' } : {}) };
+}
 /** …of the live window [wid, s] that may run `id` */
 const refusedBy = ([wid, s], id, name) => inTerminalRefusal({ id, name, window: s.name, inId: wid, cannotTell: !!(nobodyOf(s) && nobodyOf(s).named !== id) });
 
@@ -264,8 +272,8 @@ function typedBack(args) {
   });
   return { ids, last, any: any || !(last || ids.length) };
 }
-/** the two refusals of a start that end by themselves: who asked for it by itself waits (a wake: src/server/delivery-wake.js) */
-const WAITS_FOR_WINDOW = Object.freeze(['resume-in-terminal', 'resume-left-out']);
+/** the refusals of a start that end by themselves: who asked for it by itself waits (a wake: src/server/delivery-wake.js) */
+const WAITS_FOR_WINDOW = Object.freeze(['resume-in-terminal', 'resume-in-chat', 'resume-left-out']);
 /** what a window that is nobody stands at → a key of SENTENCE, or null: it is somebody */
 const standsAt = (s) => { const n = nobodyOf(s); return !n ? null : !n.why ? 'checking' : n.left ? 'went-on' : 'unknown'; };
 
@@ -336,4 +344,4 @@ function wentOn(s, listing = () => []) {
   return { was, hand };
 }
 
-module.exports = { sentenceOf, endsIn, hasLeft, leftOf, helperRan, LEFT_MS, justLeft, LOOKS_MS, FIRST_MS, firstWaits, IN_TERMINAL, MAY_BE_IN_TERMINAL, wentOn, startAs, startAsRan, startAsNew, startAsNow, startOver, START_NOT_KNOWN, START_NOT_KNOWN_SAID, answeredIn, OUT_WHY, outOwedBack, outOwedKept, owedMarks, windowKeys, leftOutRefusal, typedBack, nobodyYet, WAITS_FOR_WINDOW, RAN_MAX, goneOn, saysFor, idOk, windowSince, windowScope, rightsOf, copyNoted, windowNames, CALL_MS, GRACE_MS, SAID_MS, WHY, runsNow, leftWith, leftWithToo, ranSince, UNPROVEN, HEADER, PARENTS_MAX, agentTokenOf, OPEN_PATHS, SPEAKS, SENTENCE, standsAt, standsFor, nobodyOf, nobodyKept, nobodyBack, standingBack, heldIdOf, mayRunIds, windowMayRun, inTerminalRefusal, refusedBy, callOf, whoseCall, lockSays, headOf, beganHere, lookSays, standingShown };
+module.exports = { sentenceOf, endsIn, hasLeft, leftOf, helperRan, LEFT_MS, justLeft, LOOKS_MS, FIRST_MS, firstWaits, IN_TERMINAL, MAY_BE_IN_TERMINAL, wentOn, startAs, startAsRan, startAsNew, startAsNow, startOver, START_NOT_KNOWN, START_NOT_KNOWN_SAID, answeredIn, OUT_WHY, outOwedBack, outOwedKept, owedMarks, windowKeys, leftOutRefusal, typedBack, nobodyYet, WAITS_FOR_WINDOW, RAN_MAX, goneOn, saysFor, idOk, windowSince, windowScope, rightsOf, copyNoted, windowNames, CALL_MS, GRACE_MS, SAID_MS, WHY, runsNow, leftWith, leftWithToo, ranSince, UNPROVEN, HEADER, PARENTS_MAX, agentTokenOf, OPEN_PATHS, SPEAKS, SENTENCE, standsAt, standsFor, nobodyOf, nobodyKept, nobodyBack, standingBack, heldIdOf, mayRunIds, windowMayRun, inTerminalRefusal, heldInWindow, refusedBy, callOf, whoseCall, lockSays, headOf, beganHere, lookSays, standingShown };

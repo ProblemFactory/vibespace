@@ -122,11 +122,17 @@ vs_spared() { case " $PROTECT " in *" $(basename "$1" .json) "*) return 0;; esac
 # that matches is a VibeSpace wrapper/dtach master that is not the codex binary).
 vs_codex_kill() {
   sid=$(vs_sid_of "$1")
-  if [ -n "$sid" ]; then case " $PROTECT " in *" $sid "*) return 0;; esac; fi
-  vs_spared_run "$1" codex && return 0
+  if [ -n "$sid" ]; then case " $PROTECT " in *" $sid "*) vs_codex_held "$1" "$sid"; return 0;; esac; fi
+  vs_spared_run "$1" codex && vs_codex_held "$1" "$vs_run" && return 0
   kill -TERM "$1" 2>/dev/null && echo "SWEPT:$1"
 }
+# row B-449d: a LIVE window's program that holds this very conversation's file open is never ended, AND IT IS SAID. Codex lets go of none it had open: after a /new or a
+# /resume inside, the one before and the one the hub has not heard of are both held, and in another account's home nothing of its own refuses a second program.
+# An argv alone (the leg below) proves no open file: passed by, as ever.
+vs_codex_held() { [ -z "$vs_holds" ] || echo "HELD:$1:$2"; return 0; }
+vs_holds=1
 ${holderLegs('vs_codex_kill')}
+vs_holds=
 # argv leg: \`codex resume <threadId>\` (a TUI in an external terminal) names the thread
 # on its command line; so does an orphaned VibeSpace wrapper (CODEX_WEBUI_RESUME_ID=).
 # On the device road the sweep's own shell carries RID in argv too (sh -c <this

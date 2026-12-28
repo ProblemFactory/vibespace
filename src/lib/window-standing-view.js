@@ -233,6 +233,11 @@ export function installWindowStanding(App) {
       else if (!quiet) this.askOpenInstead({ ...inside, id, name: name || x.name, cwd: cwd || x.cwd, hostId, mode, fromWin, go, no });
       return inside.text;
     },
+    /** …THAT A CHAT HOLDS OPEN (row B-449d, `resume-in-chat`): no chat is ended for it. Said with a press that shows that chat, where this page has its row */
+    _sayHeldInChat(msg, text) {
+      const row = this._rowOfWindow(msg.inId), name = (msg.i18n && msg.i18n.params && msg.i18n.params.window) || 'Session';
+      showToast(text, { type: 'error', duration: 12000, ...(row ? { action: { label: t('Go to “{window}”', { window: name }), run: () => this.attachSession(row.webuiId, row.webuiName || name, row.cwd, { mode: row.webuiMode, backend: row.backend || 'claude', backendSessionId: idOf(row), hostId: row.host || undefined }) } } : {}) });
+    },
     async askOpenInstead(ask) {
       const yes = await showConfirmDialog({ title: t('Terminate and open'), message: ask.text, confirmText: t('Terminate and open') });
       if (yes) await this.openInsteadOf(ask); else if (ask.no) ask.no(ask.text);

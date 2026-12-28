@@ -963,16 +963,21 @@ const c = require('child_process').spawn(now.cmd, now.args, { argv0: now.as || n
 
   const h2 = holder(rollout, { CLAUDE_WEBUI_SESSION_ID: 'sess-live-1' });
   await sleep(300);
-  // row B-de11: WHOM A LOOK NAMES IS WHOM THE SWEEP WOULD END, nobody else: a holder under a live window, a reader that is no agent program, and a record of a program that has ended (its number asked by the same question
-  // of the kernel that says no for another user's) refuse no automation's start. RED: a look that takes every number it is handed for a living one
+  // row B-de11: WHOM A LOOK NAMES FOR ITS END IS WHOM THE SWEEP WOULD END, nobody else: a holder under a live window (told apart, by its window: row B-449d below), a reader that is no agent program, and a record of a program that has ended (its number asked by the same question
+  // of the kernel that says no for another user's) are not among them. RED: a look that takes every number it is handed for a living one
   {
     const reader = holder(rollout, {}, process.execPath), dead = note(spawn(process.execPath, ['-e', ''], { stdio: 'ignore' })); await exited(dead); live.delete(dead.pid);
     const rec = path.join(home, '.vibespace', 'agent-1', 'state', 'sessions', 'k-dead.json'); fs.mkdirSync(path.dirname(rec), { recursive: true }); fs.writeFileSync(rec, JSON.stringify({ sid: 'k-dead', argv: ['codex', 'resume', tid], childPid: dead.pid })); await sleep(200);
-    const looks = async (hosts = hostsHere) => { const r = await sweepWriters(hosts, null, tid, { shq, backend: 'codex', protectSids: ['sess-live-1'], look: true }); return { unproven: r.unproven, refused: r.refused }; };
+    const looks = async (hosts = hostsHere) => { const r = await sweepWriters(hosts, null, tid, { shq, backend: 'codex', protectSids: ['sess-live-1'], look: true }); return { unproven: r.unproven, refused: r.refused, held: r.held.map((x) => `${x.pid} ${x.sid}`).join() }; };
     const EVERY = { deviceBounded: async () => ({ runCmd: async (sh, a) => (await hostsHere.deviceBounded()).runCmd(sh, [a[0], anchored(a[1], 'command kill "$@"; }', 'true; }', 'every number is a living one')]) }) };
     const left = await looks(), all = await looks(EVERY);
-    ok(left.unproven.length === 0 && left.refused.length === 0 && verdictOf([h2, reader].every((p) => alive(p.pid))), 'a look names none of those whom the sweep leaves by its own rules: a holder under a live window, a reader that is no agent program, a record whose program has ended', left);
+    ok(left.unproven.length === 0 && left.refused.length === 0 && verdictOf([h2, reader].every((p) => alive(p.pid))), 'a look names for its end none of those whom the sweep leaves by its own rules: a holder under a live window, a reader that is no agent program, a record whose program has ended', left);
     ok(verdictOf(all.unproven.includes(String(dead.pid))), 'RED (every number taken for a living one): the record of an ended program refuses the start, for ever', all);
+    // row B-449d: …but the holder under a live window is SAID, by that window's id, by a look and by the sweep alike: the start beside it wrote into the same file, and in another account's home nothing of Codex refuses it. A program that holds this one's file no more, or never did, is no such holder
+    const swept = await sweepWriters(hostsHere, null, tid, { shq, backend: 'codex', protectSids: ['sess-live-1'] }), other = await sweepWriters(hostsHere, null, crypto.randomUUID(), { shq, backend: 'codex', protectSids: ['sess-live-1'] }), SAID = `${h2.pid} sess-live-1`;
+    const MUTE = { deviceBounded: async () => ({ runCmd: async (sh, a) => (await hostsHere.deviceBounded()).runCmd(sh, [a[0], anchored(a[1], 'echo "HELD:$1:$2"', ':', 'spared in silence')]) }) }, mute = await looks(MUTE);
+    ok(left.held === SAID && swept.held.map((x) => `${x.pid} ${x.sid}`).join() === SAID && swept.swept.length === 0 && other.held.length === 0 && verdictOf(alive(h2.pid)), 'a holder under a live window is named with that window, by a look and by the sweep, and lives; another conversation\'s start hears nothing of it', { left, swept, other });
+    ok(mute.held === '' && mute.unproven.length === 0 && mute.refused.length === 0, 'RED (passed by in silence, as it was): nobody is named, and the start goes on beside it', mute);
     reader.kill('SIGKILL'); await exited(reader); fs.rmSync(rec);
   }
   ok(!runSweep({ protectSids: ['sess-live-1'] }).includes(String(h2.pid)) && verdictOf(alive(h2.pid)), 'a holder under a LIVE VibeSpace codex session (protect list) is NEVER swept');

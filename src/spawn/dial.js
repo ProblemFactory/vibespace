@@ -21,7 +21,7 @@ const { S0_SH } = require('../login-shell'); // the login-shell ladder, spelled 
 const SPRI = require('../server/spawn-priority.js'); // B-460d's remainder: a paired machine's start, the hub's SAME verdict
 const { withPriority, pairedLoginCard, asksRun, goesInto, paysThere, runVerdict, endUnheard, lookUnheard, sweptByThen, sweepUnrun, toolsUnlaid, warnStart, startedBy, pressed, lookBroke, endWaitOf, endWaited } = require('./line.js'); // …and the SAME words in front of the device's spec (PURE) · the refusal of a sign-in here (B-a69b)
 const HOLD = require('./dial-hold.js'); // B-fb3d: dtach on the machine holds a terminal's program; its start line runs once
-const { hasWriterSweep } = require('../resume-store'); // B-fb3d: a terminal's harness may declare no sweep of its own
+const { hasWriterSweep, heldRefusal } = require('../resume-store'); // B-fb3d: a terminal's harness may declare no sweep of its own
 const i18nKey = (k) => k;   // marks a dictionary key (the i18n check reads it)
 const HOLD_DARK_KEY = i18nKey('This server could not read or clear its own record of a terminal on {machine}. The cause is this server’s disk, not {machine}: nothing was opened or ended there. Retry in a moment.');
 const holdDark = (machine) => ({ code: 'hold-records-unread', message: HOLD_DARK_KEY.replace(/\{machine\}/g, () => machine), i18n: { key: HOLD_DARK_KEY, params: { machine } } });   // B-fb3d (主开发 r15214): never «isn’t responding» for this hub's own fault
@@ -211,6 +211,7 @@ function dialLadder(c) {
                     if (r.swept.length) session._resumeSwept = { host: h.name, pids: r.swept };
                     sweepRefused = sweepBlock(r, h.name);
                     sweepRefused = strangerRefusal(ws, sweepRefused, r);
+                    sweepRefused = heldRefusal(r, sweepOpts(h.id).windowOf, data, h.name) || sweepRefused;   // row B-449d: a living window's program there holds it open
                     // 主开发 r7941 (4): ADMITTED — a kept may-run record of this conversation goes now (never past an admitted Resume)
                     if (!sweepRefused) require('../server/boot-restore.js').dropMayRunNow((session && session.backend) || 'claude', data.resumeId, data._typedHere).catch(() => { });
                     hosts.invalidateDiscovery(h.id);
@@ -222,7 +223,7 @@ function dialLadder(c) {
                       warnStart(session, sweepUnrun(h, e));
                     }
                   }
-                  if (sweepRefused) { console.warn(`[dial] resume of ${data.resumeId} refused: ${sweepRefused.message}`); ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, sessionId: id, ...sweepRefused })); return null; }
+                  if (sweepRefused) { console.warn(`[dial] resume of ${data.resumeId} refused: ${sweepRefused.unnamed || sweepRefused.message}`); ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, sessionId: id, ...sweepRefused })); return null; }
                 }
                 return true;
               };
