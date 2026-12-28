@@ -38,7 +38,7 @@
 // On 160045063 (the base — run this file on a `git archive` copy) ③ ④ ⑤ ⑥ are RED, in both variants (15 rows); on 63f59d572
 // ⑨ is RED (no 更新… on the row, 更新 in the chip's menu, the press finds no button); on f6ad84f50 (B-db5d's checkpoint) ⑨ is RED
 // (更新… / 卸载… drawn inline, no «⋯» on the row).
-// PNGs: PLUGIN_CONSENT_PNG_DIR (default: the scratch root) <prefix>-consent.png / <prefix>-readonly.png, prefix =
+// PNGs: PLUGIN_CONSENT_PNG_DIR, else VS_UI_SHOTS_DIR (default: the scratch root) <prefix>-consent.png / <prefix>-readonly.png, prefix =
 // PLUGIN_CONSENT_SHOT_PREFIX (default 'run'). This box's own fonts (the zh words need a CJK face; the runner's DejaVu has none).
 // Requires google-chrome (SKIP without). Run: node scripts/test-plugin-consent-chrome.mjs
 import { execSync, spawn } from 'node:child_process';
@@ -66,7 +66,7 @@ const J = JSON.stringify;
 
 const VNC_ENV = await vncEnv();
 const ROOT = scratch('plugin-consent');
-const SHOTS = process.env.PLUGIN_CONSENT_PNG_DIR || ROOT;
+const SHOTS = process.env.PLUGIN_CONSENT_PNG_DIR || process.env.VS_UI_SHOTS_DIR || ROOT;
 const PREFIX = process.env.PLUGIN_CONSENT_SHOT_PREFIX || 'run';
 const BIN = path.join(ROOT, 'bin');
 for (const d of [BIN, SHOTS]) fs.mkdirSync(d, { recursive: true });
@@ -349,7 +349,8 @@ await step('⑨', async () => {
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1000, height: 600, deviceScaleFactor: 1, mobile: false });
   await waitFor(`innerWidth === 1000`, 4000); await sleep(400);
   const sk11 = await realClick('#plugin-update-dialog .plugin-update-skip'), skipped11 = await waitFor(SHUT, 8000);
-  const back11 = await waitFor(`(() => { const r = document.querySelector('${hrow}'); return !!r && r.textContent.includes('0.2.0') && ![...r.querySelectorAll('button')].some((b) => b.textContent.trim() === '更新…' && b.getClientRects().length); })()`, 15000);
+  await evalJs('app.openPluginsDialog(); true');   // the window that was a phone's for a moment stands without its panel: opened again, as a person does
+  const back11 = await waitFor(`(() => { const r = document.querySelector('${hrow}'), m = r && r.querySelector('.rail-row-more'); return !!m && m.getClientRects().length > 0 && r.textContent.includes('0.2.0') && ![...r.querySelectorAll('button')].some((b) => b.textContent.trim() === '更新…' && b.getClientRects().length); })()`, 15000);
   check('⑪ «跳过这个版本»: the dialog closes, the row says it quietly, and «更新…» stands in the «⋯» again', !!sk11 && verdictOf(skipped11) && verdictOf(back11), { sk11, skipped11, back11, miss: realClick.lastMiss, row: await evalJs(`(document.querySelector('${hrow}') || {}).textContent`) });
 
   // ⑩ B-6944's round ① — THE FIRST FOCUS IS THE FIRST STOP: an update HELD in flight (its POST paused at the page's door, its dialog closed: Update…
@@ -366,11 +367,13 @@ await step('⑨', async () => {
     await key('Enter', ON('更新…'));
     await key('Enter');   // opens the dialog; its press is held at the page's door, then the dialog is closed: the update goes on
     await waitFor(`(() => { const b = document.querySelector('#plugin-update-dialog .plugin-update-go'); return !!b && !b.disabled; })()`, 20000);
-    await realClick('#plugin-update-dialog .plugin-update-go');
+    await evalJs(`(() => { const r = document.querySelector('${hrow}'); if (r) r.dataset.k11held = '1'; return !!r; })()`);
+    const went = await realClick('#plugin-update-dialog .plugin-update-go');
+    check('⑩ ① «同意并更新到 0.2.0» is pressed', !!went, { went, miss: realClick.lastMiss });
     for (let i = 0; i < 80 && !heldReqs.length; i++) await sleep(100);
     held = heldReqs[0] || null;
     await key('Escape', SHUT);
-    await waitFor(`(() => { const b = document.querySelector('${hrow} .plugin-update'); return !!b && b.disabled; })()`, 8000);   // the row redrawn, its «更新…» off
+    await waitFor(`(() => { const r = document.querySelector('${hrow}'), m = r && !r.dataset.k11held && r.querySelector('.rail-row-more'); return !!m && m.getClientRects().length > 0; })()`, 8000);   // the row redrawn since the press (its «更新…», in the «⋯», is off now)
     await evalJs(`(() => { document.querySelectorAll('.context-menu').forEach((e) => e.remove()); const b = document.querySelector('${hrow} .rail-row-more'); if (b) b.focus(); return document.activeElement === b; })()`);
     await key('Enter', `!!document.activeElement && !!document.activeElement.closest('.context-menu')`);
     const r1 = await evalJs(`(() => { const a = document.activeElement, m = a && a.closest('.context-menu'); if (m) m.dataset.k10 = '1'; window.__k10clicks = 0; if (a) a.addEventListener('click', () => { window.__k10clicks++; }); const w = a && a.getAttribute('aria-describedby') ? document.getElementById(a.getAttribute('aria-describedby')) : null; return a ? { text: (a.textContent || '').trim(), off: a.getAttribute('aria-disabled') === 'true', why: w ? w.textContent.trim() : null, rows: m ? [...m.querySelectorAll('[data-menu-stop]')].map((x) => (x.textContent || '').trim()) : null } : null; })()`);
