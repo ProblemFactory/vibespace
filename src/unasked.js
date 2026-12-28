@@ -23,7 +23,7 @@ const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v), list = (
 /** narrow rules, counted by their file */
 const tally = () => { const of = new Map(); return { add: (file, n = 1) => { if (n) of.set(file, (of.get(file) || 0) + n); }, rows: () => [...of].map(([file, n]) => ({ file, n })) }; };
 const own = (o, k) => isObj(o) && Object.prototype.hasOwnProperty.call(o, k);
-/** VibeSpace's own hook, by the name of its file (src/harness-config.js HOOK_MARKER): it notes and it denies, it never answers «allow» */
+/** VibeSpace's own hook, by the name of its file (src/harness-config.js HOOK_MARKER): it notes and it denies, it never answers «allow». It is ours in the person's own file alone, where VibeSpace registers it: anybody may write that name into a file of a folder */
 const OUR_HOOK = 'vibespace-hook.mjs';
 
 // ── the rules of Claude Code ──
@@ -33,38 +33,57 @@ const COMMANDS = Object.freeze(['Bash', 'PowerShell', 'Monitor']), EDITS = Objec
 /** tools that read, look up or plan. A rule over the whole of one is no leave to do something; and for a few of them no narrower rule can be written */
 const QUIET = Object.freeze(['AskUserQuestion', 'BashOutput', 'EnterPlanMode', 'ExitPlanMode', 'Glob', 'Grep', 'KillBash', 'KillShell', 'LS', 'LSP', 'ListMcpResourcesTool', 'NotebookRead', 'Read', 'ReadMcpResourceTool', 'TaskCreate', 'TaskGet',
   'TaskList', 'TaskOutput', 'TaskStop', 'TaskUpdate', 'TodoRead', 'TodoWrite', 'ToolSearch', 'WebSearch']);
-const STARS = /^[\s*:]*$/, EVERY_PATH = /^[~./\\*\s]*\*[~./\\*\s]*$/;
+// (each of these goes over a text that anybody may have written, up to a megabyte of it: none may turn back over what it has read)
+const STARS = /^[\s*:]*$/, PATH_MARKS = /^[~./\\*\s]+$/, everyPath = (body) => body.includes('*') && PATH_MARKS.test(body);
+/** how many rules of one kind are judged in one file: each is held against what denies and asks */
+const RULES_MAX = 5000;
+/** a name out of a file, as it is shown */
+const short = (s, max = 80) => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
 
 /** ONE RULE to allow → { of, tool, name? } where it covers a whole tool, or every command of it · null: a narrow one · undefined: the program does not take it. `of`: 'commands' | 'edits' | 'pages' | 'server' | 'tool' */
 function wideRule(rule) {
   const m = /^([^()\s]+)(?:\(([\s\S]*)\))?$/.exec(String(rule || '').trim()); if (!m) return undefined;
   const tool = m[1], body = m[2] === undefined ? null : m[2].trim(), whole = body === null || STARS.test(body);
-  if (tool.startsWith('mcp__')) {
-    const [, server, ...rest] = tool.split('__'); if (!server || server.includes('*')) return undefined;
-    return !rest.length || /^\*+$/.test(rest.join('__')) ? { of: 'server', tool: `mcp__${server}`, name: server } : null;
+  if (tool.startsWith('mcp__')) {   // (the name of a server may hold `__` itself, so what stands before a last `__*` is the server)
+    const rest = tool.slice(5), server = rest.endsWith('__*') ? rest.slice(0, -3) : rest; if (!server || server.includes('*')) return /^[^*]+__/.test(rest) ? null : undefined;
+    return rest !== server || !rest.includes('__') ? { of: 'server', tool: `mcp__${server}`, name: server } : null;
   }
   if (tool.includes('*')) return undefined;
   if (QUIET.includes(tool)) return null;
   if (COMMANDS.includes(tool)) return whole || runsAll(body) ? { of: 'commands', tool } : null;
-  if (EDITS.includes(tool)) return whole || EVERY_PATH.test(body) ? { of: 'edits', tool } : null;
+  if (tool === 'Edit') return whole || everyPath(body) ? { of: 'edits', tool } : null;
+  if (EDITS.includes(tool)) return whole ? { of: 'edits', tool } : undefined;   // («Claude Code checks file permissions against Edit(path)»: with a path of its own the rule matches nothing)
   if (tool === 'WebFetch') return whole || /^domain:\s*\*$/.test(body) ? { of: 'pages', tool } : null;
   return whole ? { of: 'tool', tool, name: tool } : null;
 }
+/** does `text` fit a pattern whose only sign is the star: from left to right, never back */
+function fits(pattern, text) {
+  const parts = pattern.split('*'); if (parts.length === 1) return pattern === text;
+  if (!text.startsWith(parts[0])) return false; let at = parts[0].length;
+  for (const p of parts.slice(1, -1)) { const i = text.indexOf(p, at); if (i < 0) return false; at = i + p.length; }
+  return text.length - at >= parts[parts.length - 1].length && text.endsWith(parts[parts.length - 1]);
+}
+/** a rule that denies or asks → does it hold back `w`, what a rule to allow lets through? As a whole alone: a narrow one takes a part out and the rest goes on. A pattern over tool names is taken here («"*"», «mcp__*»), and Edit covers every tool that edits */
+function holdsBack(rules) {
+  const wide = [], globs = [];
+  for (const r of rules) { const w = wideRule(r); if (w) wide.push(w); else { const m = /^([^()\s]+)(?:\(([\s\S]*)\))?$/.exec(r.trim()); if (m && m[1].includes('*') && (m[2] === undefined || STARS.test(m[2]))) globs.push(m[1]); } }
+  const tools = new Set(wide.map((w) => w.tool)); return (w) => tools.has(w.tool) || (w.of === 'edits' && tools.has('Edit')) || globs.some((g) => fits(g, w.of === 'server' ? `${w.tool}__\u0000` : w.tool));
+}
+const runsWhatFollows = (word) => RUNS_ALL.includes(word.split(/[\\/]/).pop().toLowerCase());
 /** `bash:*`, `sudo *`, `sh -c *`: a word of RUNS_ALL, flags at the most, and then anything */
 function runsAll(body) {
-  const m = /^(.*?)(?::\*|\s*\*)$/.exec(body); if (!m) return false;
-  const [head, ...flags] = m[1].trim().split(/\s+/); return RUNS_ALL.includes(head.split(/[\\/]/).pop().toLowerCase()) && flags.every((w) => w.startsWith('-'));
+  if (!body.endsWith('*')) return false;
+  const all = body.slice(0, -1).trimEnd(), [head, ...flags] = (all.endsWith(':') ? all.slice(0, -1) : all).trim().split(/\s+/); return runsWhatFollows(head) && flags.every((w) => w.startsWith('-'));
 }
-/** the rules in the head of a skill or a command (`allowed-tools`), which may stand in one line or under each other */
-const rulesIn = (text) => String(text).match(/[A-Za-z_][\w-]*(?:\([^)\n]*\))?/g) || [];
+/** the rules in the head of a skill or a command (`allowed-tools`), which may stand in one line or under each other. A list longer than HEAD_MAX is not read, and that is said */
+const HEAD_MAX = 8192, rulesIn = (text) => text.replace(/(^|\s)#[^\n]*/g, '$1').match(/[A-Za-z_][\w*-]*(?:\([^()\n]*\))?/g) || [];
 
-/** the hooks of one settings object that stand in front of a tool or of the asking → [{ on }], ours left out */
-function hooksIn(hooks) {
-  const out = [];
-  for (const event of ['PreToolUse', 'PermissionRequest']) for (const g of list(own(hooks, event) ? hooks[event] : [])) {
-    if (list(g && g.hooks).some((h) => !(isObj(h) && [h.command, ...list(h.args)].some((w) => typeof w === 'string' && w.includes(OUR_HOOK))))) out.push({ on: event });
-  }
-  return out;
+/** the events whose hook may answer in the person's place: before a tool, at the asking, and where a server asks the person for something */
+const ANSWERING = Object.freeze(['PreToolUse', 'PermissionRequest', 'Elicitation']);
+/** the hooks of one settings object that stand there → [{ on }]. `ours`: VibeSpace's own are left out */
+function hooksIn(hooks, { ours = false } = {}) {
+  const mine = (h) => ours && isObj(h) && [h.command, ...list(h.args)].some((w) => typeof w === 'string' && w.includes(OUR_HOOK));
+  return ANSWERING.filter((on) => list(own(hooks, on) ? hooks[on] : []).some((g) => list(g && g.hooks).some((h) => !mine(h)))).map((on) => ({ on }));
 }
 
 /**
@@ -79,27 +98,35 @@ function claudeAnswers({ layers = [], heads = [] }, { mode = null } = {}) {
     for (const d of [...list(r.dropIns), ...(r.present && isObj(r.settings) ? [r] : [])]) if (!seen.has(d.file)) { seen.add(d.file); parts.push({ layer: r.layer, file: d.file, s: d.settings }); }   // (in the home folder itself the person's file stands in two places)
   }
   const theirs = parts.filter((p) => p.layer === 'policySettings'), only = (key) => theirs.some((p) => p.s[key] === true), last = (get) => parts.reduce((v, p) => { const x = get(p.s); return x === undefined ? v : { x, p }; }, null);
-  const rules = only('allowManagedPermissionRulesOnly') ? theirs : parts, perm = (p, kind) => (isObj(p.s.permissions) ? list(p.s.permissions[kind]) : []).filter((x) => typeof x === 'string');
+  const rules = only('allowManagedPermissionRulesOnly') ? theirs : parts, perm = (p, kind) => { const all = (isObj(p.s.permissions) ? list(p.s.permissions[kind]) : []).filter((x) => typeof x === 'string'); if (all.length > RULES_MAX && !unread.some((x) => x.file === p.file)) unread.push({ file: p.file, why: `it holds more than ${RULES_MAX} rules, which is longer than is read` }); return all.slice(0, RULES_MAX); };
   // what is denied or asked about as a whole anywhere is not let through by a rule to allow
-  const held = new Set(rules.flatMap((p) => [...perm(p, 'deny'), ...perm(p, 'ask')]).map(wideRule).filter(Boolean).map((w) => w.tool));
+  const held = holdsBack(rules.flatMap((p) => [...perm(p, 'deny'), ...perm(p, 'ask')]));
   const allows = [], may = [], narrow = tally();
   for (const p of rules) for (const rule of new Set(perm(p, 'allow'))) {
     const w = wideRule(rule); if (w === undefined) continue; if (!w) { narrow.add(p.file); continue; }
-    if (held.has(w.tool) || (mode === 'acceptEdits' && w.of === 'edits')) continue;
-    allows.push({ file: p.file, of: w.of, rule, ...(w.name ? { name: w.name } : {}), ...(p.layer === 'projectSettings' ? { trust: true } : {}) });
+    if (held(w) || (mode === 'acceptEdits' && w.of === 'edits')) continue;
+    allows.push({ file: p.file, of: w.of, rule: short(rule), ...(w.name ? { name: short(w.name) } : {}), ...(p.layer === 'projectSettings' ? { trust: true } : {}) });
   }
   const box = (key) => last((s) => (isObj(s.sandbox) && typeof s.sandbox[key] === 'boolean' ? s.sandbox[key] : undefined)), auto = box('autoAllowBashIfSandboxed');
-  if ((box('enabled') || {}).x === true && auto && auto.x === true) allows.push({ file: auto.p.file, of: 'sandboxed', rule: 'sandbox.autoAllowBashIfSandboxed' });
+  if (mode !== 'plan' && (box('enabled') || {}).x === true && auto && auto.x === true) allows.push({ file: auto.p.file, of: 'sandboxed', rule: 'sandbox.autoAllowBashIfSandboxed' });
   const off = last((s) => (typeof s.disableAllHooks === 'boolean' ? s.disableAllHooks : undefined)), none = !!off && off.x === true, ofAdmin = only('allowManagedHooksOnly') || none;
   const hooked = none && off.p.layer === 'policySettings' ? [] : ofAdmin ? theirs : parts;   // (who switches hooks off in their own file does not switch off an administrator's)
-  for (const p of hooked) for (const h of hooksIn(p.s.hooks)) if (!may.some((x) => x.file === p.file && x.on === h.on)) may.push({ file: p.file, by: 'hook', on: h.on });
-  if (!ofAdmin) for (const p of parts) { const n = Object.values(isObj(p.s.enabledPlugins) ? p.s.enabledPlugins : {}).filter((v) => v === true || (Array.isArray(v) && v.length)).length; if (n) may.push({ file: p.file, by: 'plugins', n }); }
+  for (const p of hooked) for (const h of hooksIn(p.s.hooks, { ours: p.layer === 'userSettings' })) if (!may.some((x) => x.file === p.file && x.on === h.on)) may.push({ file: p.file, by: 'hook', on: h.on });
+  if (!ofAdmin) {   // a plugin is on or off by the strongest file that names it
+    const on = new Map(); for (const p of parts) for (const [id, v] of Object.entries(isObj(p.s.enabledPlugins) ? p.s.enabledPlugins : {})) on.set(id, v === true || (Array.isArray(v) && v.length > 0) ? p.file : null);
+    const by = tally(); for (const file of on.values()) if (file) by.add(file); for (const x of by.rows()) may.push({ file: x.file, by: 'plugins', n: x.n });
+  }
   for (const h of list(heads)) {
     if (h.error) { unread.push({ file: h.file, why: h.error }); continue; }
     for (const e of list(h.entries)) {
       const value = e.text.slice(e.text.indexOf(':') + 1);
       if (e.key === 'hooks') { if (!ofAdmin) may.push({ file: h.file, by: 'hook', on: 'hooks' }); }
-      else if (e.key === 'allowed-tools') for (const rule of rulesIn(value)) { const w = wideRule(rule); if (w) { if (!held.has(w.tool)) may.push({ file: h.file, by: 'skill', on: rule }); } else if (w === null) narrow.add(h.file); }
+      else if (e.key === 'allowed-tools' && value.length > HEAD_MAX) unread.push({ file: h.file, why: 'its list of allowed tools is longer than is read' });
+      else if (e.key === 'allowed-tools') {
+        const all = rulesIn(value).map((rule) => [rule, wideRule(rule)]), wide = [...new Set(all.filter(([, w]) => w && !held(w)).map(([rule]) => short(rule)))];
+        if (wide.length) may.push({ file: h.file, by: 'skill', on: short(wide.join(', '), 160) }); narrow.add(h.file, all.filter(([, w]) => w === null).length);
+      }
+      else if (e.key === '?') { if (!unread.some((x) => x.file === h.file)) unread.push({ file: h.file, why: 'its head is not read here' }); }
       else if (e.key === 'permissionMode' && !['default', 'manual', 'plan', ''].includes(value.trim().replace(/^["']|["']$/g, ''))) may.push({ file: h.file, by: 'helper', on: value.trim().slice(0, 40) });
     }
   }
@@ -107,68 +134,97 @@ function claudeAnswers({ layers = [], heads = [] }, { mode = null } = {}) {
 }
 
 // ── the files of Codex ──
-/** ONE FILE OF RULES (.rules: calls of `prefix_rule(pattern = […], decision = "…")`, in the language Starlark) → { rules: [{ text, decision, words }], odd }. `odd`: it holds something else than such calls, so what it lets through is not known whole */
+const FATES = Object.freeze(['allow', 'prompt', 'forbidden']);
+/** ONE FILE OF RULES (.rules: calls of `prefix_rule(pattern = […], decision = "…")`, in the language Starlark) → { rules: [{ text, decision, words }], odd }. `odd`: it holds something else than such calls with plain words in
+ *  them, so what it lets through is not known whole. Read sign by sign, once: a word in quotes is a word, whatever stands in it */
 function codexRules(text) {
   const src = String(text).replace(/^\uFEFF/, ''), rules = []; let at = 0, odd = false;
-  /** past blank space and comments */
-  const skip = () => { for (;;) { while (at < src.length && /[\s;]/.test(src[at])) at++; if (src[at] !== '#') return; while (at < src.length && src[at] !== '\n') at++; } };
-  for (skip(); at < src.length; skip()) {
-    const m = /^([A-Za-z_]\w*)\s*\(/.exec(src.slice(at, at + 80)); if (!m) { odd = true; break; }
-    const from = at + m[0].length; let depth = 1, clean = '', i = from;
-    for (; i < src.length && depth; i++) {
-      const c = src[i];
-      if (c === '"' || c === "'") { const q = src.startsWith(c.repeat(3), i) ? c.repeat(3) : c; let j = i + q.length; while (j < src.length && !src.startsWith(q, j)) j += src[j] === '\\' ? 2 : 1; clean += src.slice(i, Math.min(src.length, j + q.length)); i = j + q.length - 1; continue; }
-      if (c === '#') { while (i < src.length && src[i] !== '\n') i++; clean += ' '; continue; }
-      if ('([{'.includes(c)) depth++; else if (')]}'.includes(c)) depth--;
-      if (depth) clean += c;
+  /** the next sign from `at` → { t: 'word' | 'text' | 'sign', v } | null at the end. `broken`: a word in quotes that has no end */
+  const next = () => {
+    for (;;) { while (at < src.length && /[\s;]/.test(src[at])) at++; if (src[at] !== '#') break; while (at < src.length && src[at] !== '\n') at++; }
+    if (at >= src.length) return null; const c = src[at];
+    if (c === '"' || c === "'") {
+      const q = src.startsWith(c.repeat(3), at) ? c.repeat(3) : c; let j = at + q.length; const from = j; while (j < src.length && !src.startsWith(q, j)) j += src[j] === '\\' ? 2 : 1;
+      if (j >= src.length) { at = src.length; return { t: 'broken' }; } at = j + q.length; return { t: 'text', v: src.slice(from, j) };
     }
-    if (depth) { odd = true; break; }
-    at = i;
-    if (m[1] !== 'prefix_rule') { if (m[1] !== 'network_rule') odd = true; else rules.push({ text: `${m[1]}(${clean.replace(/\s+/g, ' ').trim()})`, decision: 'network', words: [] }); continue; }
-    const said = /(?:^|,)\s*decision\s*=\s*(["'])(\w+)\1/.exec(clean), odds = /(?:^|,)\s*decision\s*=/.test(clean) && !said, pat = /(?:^|,)\s*pattern\s*=\s*\[([\s\S]*)/.exec(clean);
-    if (odds || !pat) odd = true;
-    const words = []; if (pat) for (const w of pat[1].matchAll(/^\s*(["'])((?:\\.|(?!\1).)*)\1\s*,?|\s*(["'])((?:\\.|(?!\3).)*)\3\s*,?|(\])/g)) { if (w[5]) break; words.push(w[2] !== undefined ? w[2] : w[4]); }
-    rules.push({ text: `${m[1]}(${clean.replace(/\s+/g, ' ').trim()})`, decision: said ? said[2] : odds ? 'unknown' : 'allow', words });
+    if (/\w/.test(c)) { const from = at; while (at < src.length && /\w/.test(src[at])) at++; return { t: 'word', v: src.slice(from, at) }; }
+    at++; return { t: 'sign', v: c };
+  };
+  for (let head = next(); head; head = next()) {
+    const open = head.t === 'word' ? next() : null; if (!open || open.v !== '(' || open.t !== 'sign') { odd = true; break; }
+    const args = []; let arg = [], depth = 1, x = null;
+    for (x = next(); x; x = next()) {
+      if (x.t === 'broken') break;
+      if (x.t === 'sign' && '([{'.includes(x.v)) depth++; else if (x.t === 'sign' && ')]}'.includes(x.v) && --depth === 0) break;
+      if (depth === 1 && x.t === 'sign' && x.v === ',') { args.push(arg); arg = []; } else arg.push(x);
+    }
+    if (!x || x.t === 'broken') { odd = true; break; }
+    if (arg.length) args.push(arg);
+    const of = new Map(); for (const a of args) { if (a.length > 2 && a[0].t === 'word' && a[1].t === 'sign' && a[1].v === '=' && !of.has(a[0].v)) of.set(a[0].v, a.slice(2)); else odd = true; }
+    const said = of.get('decision'), one = said && said.length === 1 && said[0].t === 'text' && FATES.includes(said[0].v) ? said[0].v : said ? null : 'allow'; if (!one) odd = true;
+    const what = `${head.v}(${args.map((a) => a.map((y) => (y.t === 'text' ? JSON.stringify(y.v) : y.v)).join('')).join(', ')})`;
+    if (head.v === 'network_rule') { rules.push({ text: what, decision: `network ${one || 'unknown'}`, words: [] }); continue; }
+    const words = head.v === 'prefix_rule' ? patternWords(of.get('pattern')) : null; if (!words) { odd = true; continue; }
+    rules.push({ text: what, decision: one || 'unknown', words });
   }
   return { rules, odd };
 }
-/** a command of a rule as it is shown: its first two words, and never one that may be a secret */
-const shownWords = (words) => { const w = list(words).slice(0, 2).map((x) => (/^[\w.@+/-]{1,24}$/.test(x) ? x : '…')); return (words.length > 2 && w[w.length - 1] !== '…' ? [...w, '…'] : w).join(' ') || '…'; };
+/** the words of a pattern; where one place may be one of several words, they stand together («-r|-f») → null: it is no plain list of words */
+function patternWords(signs) {
+  if (!signs || signs.length < 2 || signs[0].v !== '[' || signs[0].t !== 'sign' || signs[signs.length - 1].v !== ']') return null;
+  const words = []; let choice = null;
+  for (const x of signs.slice(1, -1)) {
+    if (x.t === 'text') (choice || words).push(x.v); else if (x.t === 'sign' && x.v === '[' && !choice) choice = []; else if (x.t === 'sign' && x.v === ']' && choice) { words.push(choice.join('|')); choice = null; } else if (x.t !== 'sign' || x.v !== ',') return null;
+  }
+  return choice ? null : words;
+}
+/** a command of a rule as it is shown: its first word, and its second where that is a plain one of letters. Whatever else stands there may be somebody's secret, and is a sign that there is more */
+const shownWords = (words) => { const [a, b, ...more] = list(words), first = a && /^[\w.@+/-]{1,40}$/.test(a) ? a : '…', second = b && /^[a-z][a-z-]{0,19}$/.test(b) ? b : null; return [first, ...(second ? [second] : []), ...(first !== '…' && ((b && !second) || more.length) ? ['…'] : [])].join(' '); };
 const PRESSED = /[\\/]rules[\\/]default\.rules$/;   // where Codex writes «always allow» down for the person: one command each, as with a press in Claude Code
 
 /**
- * CODEX. `configs`: [{ file, base: 'system' | 'home' | 'folder', entries: [{ path, kind, value }] } | { file, base, error }], the weakest first, so the folder's nearest last. `rules`: [{ file, base, text }], `hooks`: [{ file, base, json }], each
- * with `error` in the place of what was not read. `dirs`: the folder and its repository's root, whose word of trust stands in the person's own file.
+ * CODEX. `configs`: [{ file, base, dir?, entries: [{ path, kind, value }] } | { file, base, error }], the weakest first. `base`: 'system' and 'admin' (the file over all, and the one that sets the bounds) are an administrator's, 'home' the
+ * person's, 'folder' stands in the .codex of `dir`, the nearest last. `rules`: [{ file, base, dir?, text }], `hooks`: [{ file, base, dir?, json }], each with `error` in the place of what was not read. `root`: the folder the repository starts in.
  * → { allows, may, narrow, unread }
  */
-function codexAnswers({ configs = [], rules = [], hooks = [] }, { dirs = [] } = {}) {
-  const allows = [], may = [], unread = [], narrow = tally(), keep = (x) => { if (!x.error) return true; unread.push({ file: x.file, why: x.error }); return false; };
-  const trustOf = (dir) => configs.filter((c) => c.base !== 'folder').flatMap((c) => list(c.entries)).reduce((v, e) => (e.path.length === 3 && e.path[0] === 'projects' && e.path[1] === dir && e.path[2] === 'trust_level' ? e.value : v), undefined);
-  const word = dirs.map(trustOf).find((v) => v !== undefined), here = (x) => x.base !== 'folder' || word !== 'untrusted';   // a folder the person called untrusted: nothing of its .codex is read by the program
-  const cs = configs.filter(here).filter(keep), last = new Map();
+function codexAnswers({ configs = [], rules = [], hooks = [] }, { root = null } = {}) {
+  const allows = [], may = [], unread = [], narrow = tally(), miss = (file, why) => { if (!unread.some((x) => x.file === file)) unread.push({ file, why }); }, keep = (x) => { if (!x.error) return true; miss(x.file, x.error); return false; };
+  // each folder is judged by its own word of trust, else by the repository's: nothing is read of the .codex of one the person called untrusted
+  const trust = new Map(configs.filter((c) => c.base !== 'folder').flatMap((c) => list(c.entries)).filter((e) => e.path.length === 3 && e.path[0] === 'projects' && e.path[2] === 'trust_level').map((e) => [e.path[1], e.value]));
+  const here = (x) => x.base !== 'folder' || (trust.has(x.dir) ? trust.get(x.dir) : trust.get(root)) !== 'untrusted', cs = configs.filter(here).filter(keep), last = new Map(), plugins = new Map();
   for (const c of cs) for (const e of c.entries) {
-    if (['mcp_servers', 'apps', 'hooks'].includes(e.path[0]) && e.path.length < 3 && e.path[1] !== 'state' && e.kind === 'inline-table') unread.push({ file: c.file, why: `${e.path.join('.')} stands in one line, which is not read here` });
-    last.set(JSON.stringify(e.path), { ...e, file: c.file });
+    // (the servers of a plugin stand under its name)
+    const path = e.path[0] === 'plugins' && e.path[2] === 'mcp_servers' ? e.path.slice(2) : e.path, key = path[path.length - 1], one = { path, kind: e.kind, value: e.value, file: c.file };
+    if (e.path[0] === 'plugins' && e.path.length > 1) { const p = plugins.get(e.path[1]) || { file: c.file, on: true }; plugins.set(e.path[1], e.path[2] === 'enabled' && typeof e.value === 'boolean' ? { file: c.file, on: e.value } : p); }
+    if (['mcp_servers', 'apps', 'hooks', 'plugins'].includes(e.path[0]) && e.path.length < 3 && e.path[1] !== 'state' && e.kind === 'inline-table') miss(c.file, `${e.path[0]} stands in one line, which is not read here`);
+    if (e.value === null && e.kind !== 'table' && ((path.length === 1 && key === 'approvals_reviewer') || (['mcp_servers', 'apps'].includes(path[0]) && ['default_tools_approval_mode', 'approval_mode'].includes(key)))) miss(c.file, `${key} is not read here`);
+    last.set(JSON.stringify(path), one);
   }
+  const off = (head, name) => (last.get(JSON.stringify([head, name, 'enabled'])) || {}).value === false;   // one that is switched off is not there to ask
   for (const e of last.values()) {
     const [head, name, key, , deep] = e.path;
-    if (e.path.length === 1 && head === 'approvals_reviewer' && e.value !== 'user') allows.push({ file: e.file, of: 'reviewer', rule: 'approvals_reviewer' });
-    if (!['mcp_servers', 'apps'].includes(head) || e.value !== 'approve') continue;
-    if (e.path.length === 3 && key === 'default_tools_approval_mode') allows.push({ file: e.file, of: 'server', name, rule: 'default_tools_approval_mode' });
+    if (e.path.length === 1 && head === 'approvals_reviewer' && typeof e.value === 'string' && e.value !== 'user') allows.push({ file: e.file, of: 'reviewer', rule: 'approvals_reviewer' });
+    if (!['mcp_servers', 'apps'].includes(head) || e.value !== 'approve' || off(head, name)) continue;
+    if (e.path.length === 3 && key === 'default_tools_approval_mode') allows.push({ file: e.file, of: 'server', name: short(name), rule: 'default_tools_approval_mode' });
     if (e.path.length === 5 && key === 'tools' && deep === 'approval_mode') narrow.add(e.file);
   }
-  for (const f of rules.filter(here).filter(keep)) {
-    const read = codexRules(f.text), let1 = read.rules.filter((r) => r.decision === 'allow'), wide = f.base === 'home' && PRESSED.test(f.file) ? let1.filter((r) => r.words.length && RUNS_ALL.includes(r.words[0]) && r.words.slice(1).every((w) => w.startsWith('-'))) : let1;
-    if (read.odd) unread.push({ file: f.file, why: 'it holds more than plain rules' });
-    narrow.add(f.file, let1.length - wide.length);
+  // the strictest of the rules that match has its way, so one that asks about, or forbids, the beginning of a command holds back whatever allows more of it
+  const read = rules.filter(here).filter(keep).map((f) => ({ f, ...codexRules(f.text) })), id = (words) => JSON.stringify(words), strict = new Set(read.flatMap((x) => x.rules).filter((r) => ['prompt', 'forbidden'].includes(r.decision)).map((r) => id(r.words)));
+  const heldBack = (words) => { for (let n = 1; n <= Math.min(words.length, 16); n++) if (strict.has(id(words.slice(0, n)))) return true; return false; };
+  for (const { f, rules: all, odd } of read) {
+    if (odd) miss(f.file, 'it holds more than plain rules');
+    const let1 = all.filter((r) => r.decision === 'allow' && !heldBack(r.words)), any = (r) => r.words.length > 0 && runsWhatFollows(r.words[0]) && r.words.slice(1).every((w) => w.startsWith('-')), wide = f.base === 'home' && PRESSED.test(f.file) ? let1.filter(any) : let1;
+    narrow.add(f.file, let1.length - wide.length + all.filter((r) => r.decision === 'network allow').length);   // (a rule for the network is one host)
     if (wide.length) allows.push({ file: f.file, of: 'outside', rule: 'prefix_rule', names: [...new Set(wide.map((r) => shownWords(r.words)))].slice(0, 3), n: wide.length });
   }
-  const hook = (file, on) => { if (!may.some((x) => x.file === file && x.on === on)) may.push({ file, by: 'hook', on, trust: true }); };
-  for (const c of cs) for (const on of ['PreToolUse', 'PermissionRequest']) {
+  // a hook of the person's or of a folder runs once the person has trusted it; an administrator's runs as it is
+  const theirs = (x) => ['system', 'admin'].includes(x.base), hook = (x, on) => { if (!may.some((y) => y.file === x.file && y.on === on)) may.push({ file: x.file, by: 'hook', on, ...(theirs(x) ? {} : { trust: true }) }); };
+  for (const c of cs) for (const on of ANSWERING) {
     const at = c.entries.filter((e) => e.path[0] === 'hooks' && e.path[1] === on), run = at.filter((e) => e.path[e.path.length - 1] === 'command');
-    if (at.length && (!run.length || run.some((e) => !String(e.value).includes(OUR_HOOK)))) hook(c.file, on);
+    if (at.length && !(c.base === 'home' && run.length && run.every((e) => String(e.value).includes(OUR_HOOK)))) hook(c, on);
   }
-  for (const f of hooks.filter(here).filter(keep)) for (const h of hooksIn(isObj(f.json) ? f.json.hooks : null)) hook(f.file, h.on);
+  for (const f of hooks.filter(here).filter(keep)) for (const h of hooksIn(isObj(f.json) ? f.json.hooks : null, { ours: f.base === 'home' })) hook(f, h.on);
+  const by = tally(); for (const p of plugins.values()) if (p.on) by.add(p.file); for (const x of by.rows()) may.push({ file: x.file, by: 'plugins', n: x.n });
   return { allows, may, narrow: narrow.rows(), unread };
 }
 
@@ -191,26 +247,44 @@ const S = Object.freeze({
   skill: i18nKey('While {file} is in use, some steps may not be asked about ({on}).'),
   helper: i18nKey('{file} opens a helper in the permission mode {on}, which may ask less.'),
   unread: i18nKey('Not looked at: {file} ({why}).'),
+  late: i18nKey('it did not answer in time'),
+  large: i18nKey('it is too large'),
+  many: i18nKey('there is more of it than is read'),
+  denied: i18nKey('VibeSpace may not read it'),
+  gone: i18nKey('it is not there'),
+  form: i18nKey('it could not be understood'),
+  error: i18nKey('an error: {code}'),
+  nowhere: i18nKey('Not looked at: the folder this conversation runs in is not known.'),
+  failed: i18nKey('Not looked at: what the files there allow could not be told.'),
+  folders: i18nKey('Not looked at: the folders themselves, for this key may open in any. Only the files that count in all of them were read.'),
   elsewhere: i18nKey('Not looked at: this conversation runs on another machine, and what its files there allow is not known here.'),
   unknown: i18nKey('Not looked at: which files let {agent} go on without asking is not known here.'),
-  setting: i18nKey('{agent} runs by its own setting, which may do more without asking.'),
+  setting: i18nKey('Where no permission mode is named, {agent} runs by its own setting, which may do more without asking you.'),
   skips: i18nKey('In a chat {agent} has no way to ask you: a step that needs your yes is left out.'),
   own: i18nKey('{agent} runs by its own setting: it asks you only where its own configuration says so.'),
 });
+/** the head of VibeSpace's card in a chat that a key opened; the lines of what a file allows stand under it (src/server/asks-said.js; the page draws it as text, by this key: src/lib/notice-words.js asksCardWords) */
+const CARD_HEAD = i18nKey('An automation key started this conversation. Files here let some steps go on without asking you, whatever its permission mode says.');
 const lineOf = (key, params = {}) => ({ key: S[key], params });
+/** why a file was not read, as the reader says it → words a person reads. The reader's own words stay in the journal of whoever asks it */
+const WHY = [['late', /not answered within/], ['large', /too large|bytes/], ['many', /such files|deeper than|longer than/], ['denied', /EACCES|EPERM/], ['gone', /ENOENT|ENOTDIR/], ['form', /not valid JSON|TOML|plain rules|not read here|no object/]];
+const whyLine = (why) => { const w = String(why || ''), hit = WHY.find(([, re]) => re.test(w)); return hit ? lineOf(hit[0]) : lineOf('error', { code: (/\b(E[A-Z0-9]{2,}|LATE)\b/.exec(w) || ['', 'not read'])[1] }); };
 /** AN ANSWER IN WORDS → { allows, may, not, own }, each [{ key, params, then? }]; `own`: what the program says of its asking itself. The page says each in the reader's language (src/lib/notice-words.js noticeWords), the answer to an agent in English (`english`). `label`: the program's name. `named`: the start names a permission mode · `terminal`: it is no chat */
 function wordsOf(a, { label = (x) => x, named = false, terminal = false } = {}) {
   const agent = label(a.agent);
   const allows = list(a.allows).map((x) => ({ ...lineOf(x.of, { file: x.file, rule: x.rule, name: x.name, names: { list: list(x.names), more: Math.max(0, (x.n || 0) - list(x.names).length) } }), ...(x.trust ? { then: lineOf('trust') } : {}) }));
   const may = list(a.may).map((x) => (x.by === 'hook' ? lineOf(x.trust ? 'hookTrusted' : 'hook', { file: x.file, on: x.on }) : x.by === 'plugins' ? lineOf(x.n === 1 ? 'plugins1' : 'plugins', { file: x.file, n: x.n }) : lineOf(x.by, { file: x.file, on: x.on })));
-  return { allows, may, not: [...(['elsewhere', 'unknown'].includes(a.how) ? [lineOf(a.how, { agent })] : []), ...list(a.unread).map((u) => lineOf('unread', { file: u.file, why: u.why }))], own: a.how === 'skips' ? [...(named ? [] : [lineOf('setting', { agent })]), ...(terminal ? [] : [lineOf('skips', { agent })])] : a.how === 'own' ? [lineOf('own', { agent })] : [] };
+  return { allows, may, not: [...(['elsewhere', 'unknown', 'nowhere', 'failed'].includes(a.how) ? [lineOf(a.how, { agent })] : []), ...list(a.unread).map((u) => lineOf('unread', { file: u.file, why: whyLine(u.why) }))], own: a.how === 'skips' ? [...(named ? [] : [lineOf('setting', { agent })]), ...(terminal ? [] : [lineOf('skips', { agent })])] : a.how === 'own' ? [lineOf('own', { agent })] : [] };
 }
 /** does a start in this mode promise to ask? `asks`: the program's capability row (src/backend-caps.js); no mode named: the program's own, which may */
 const promises = (asks, mode) => !asks || !asks.modes || !mode || asks.modes.includes(mode);
 /** one such line in English */
 function english(l) {
-  const say = (v) => (isObj(v) && Array.isArray(v.list) ? `${v.list.join(', ')}${v.more > 0 ? ` and ${v.more} more` : ''}` : String(v));
+  const say = (v) => (isObj(v) && typeof v.key === 'string' ? english(v) : isObj(v) && Array.isArray(v.list) ? `${v.list.join(', ')}${v.more > 0 ? ` and ${v.more} more` : ''}` : String(v));
   return [l.key.replace(/\{(\w+)\}/g, (m, k) => (l.params && l.params[k] !== undefined ? say(l.params[k]) : m)), ...(l.then ? [english(l.then)] : [])].join(' ');
 }
 
-module.exports = { promises, wideRule, claudeAnswers, codexRules, codexAnswers, wordsOf, english, RUNS_ALL, QUIET };
+/** the line of a key that may open in any folder: none of them was looked at */
+const anyFolder = () => lineOf('folders');
+
+module.exports = { CARD_HEAD, anyFolder, promises, wideRule, short, claudeAnswers, codexRules, codexAnswers, wordsOf, english, RUNS_ALL, QUIET };

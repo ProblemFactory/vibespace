@@ -10,6 +10,7 @@
 import { permissionModeWords } from './permission-mode-labels.js';
 import { effortFace } from './strip-faces.js';
 import { activityParts } from '../turn-state.js';
+import UN from '../unasked.js'; // PURE (row B-36ef): the head of the card that says what the files of a folder let a conversation do without asking
 const OWN = new Set();
 const OWN_MAX = 64;
 
@@ -55,6 +56,13 @@ export function noticeWords(msg, t, { when = null, dur = null } = {}) {
   }
   if (!(m.i18n && typeof m.i18n.key === 'string' && m.i18n.key)) return m.text;
   return sayOne(m.i18n);
+}
+
+/** WHAT THE FILES ALLOW, IN A CHAT THAT AN AUTOMATION KEY OPENED (row B-36ef, src/server/asks-said.js inChat): → { title, lines } in this page's words · null: another card. Its lines hold paths, rules and names of servers out of files that
+ *  anybody may have written: the page draws them as TEXT, one under the other and never folded, so that no star is taken for a mark and no name for a link */
+export function asksCardWords(i18n, t) {
+  if (!i18n || i18n.key !== UN.CARD_HEAD) return null;
+  return { title: t(i18n.key), lines: [].concat(i18n.then || []).map((l) => noticeWords({ i18n: l }, t)) };
 }
 
 /** THE COMMAND SANDBOX CARD in the reader's language (lane lg-providers, 主开发 r5751 / r6248 / r6378 / r6384): the card an

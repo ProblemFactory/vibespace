@@ -14,7 +14,7 @@
  *   answersOf  what of the folder, of the home and of an administrator ANSWERS IN THE PERSON'S PLACE (src/unasked.js): the start of an automation key says it. A program whose files nobody reads here, a file that was not
  *              read, another machine: each is an answer of its own, never «nothing»
  * CODEX's files: config.toml, rules/*.rules and hooks.json, in the `.codex` of the folder and of each one above it up to the one its repository starts in (outside a repository in the folder's own alone), and for `answersOf` those of its home and
- * of /etc/codex. Not read, and so not covered: what a paired machine or a cloud policy hands Codex, and the hooks of the main checkout for a linked worktree.
+ * of /etc/codex. Not read, and so not covered: what a paired machine, a cloud policy or a device's management hands Codex; for a linked worktree the main checkout's hooks and its word of trust.
  * Nothing here writes, and no agent program is started.
  */
 const crypto = require('crypto');
@@ -32,22 +32,36 @@ const BOUND_MS = 5000;
 const ASK_MIN_MS = 200;
 /** what one line reads, all its files together: they are parsed on the hub's loop */
 const BYTES_MAX = 4 << 20, FILES_MAX = 400, DEPTH_MAX = 6;
-/** the words of a name in a TOML file: bare, or in quotes, which may hold a dot (`projects."/srv/a.b"`) */
-const nameParts = (text) => [...String(text).matchAll(/"((?:\\.|[^"\\])*)"|'([^']*)'|([\w-]+)/g)].map((m) => m[1] ?? m[2] ?? m[3]);
-/** A FILE OF SETTINGS OF CODEX → [{ path, kind, value, raw }], each key by its whole name. `value`: a word or a switch; of anything else `raw` alone. Throws where the text is no such file */
+/** the words of a table's heading in a TOML file: bare, or in quotes, which may hold a dot or a bracket (`[projects."/srv/a.b"]`). One pass, for the text may be anybody's */
+function headingParts(line) {
+  const out = [], next = /"((?:\\.|[^"\\])*)"|'([^']*)'|([\w-]+)|(\])|[^\]]/y; next.lastIndex = line.indexOf('[') + 1; if (line[next.lastIndex] === '[') next.lastIndex++;
+  for (let m = next.exec(line); m && !m[4]; m = next.exec(line)) { const w = m[1] ?? m[2] ?? m[3]; if (w !== undefined) out.push(w); }
+  return out;
+}
+/** does a value that goes over several lines end? Its brackets are counted outside of words in quotes */
+function ends(raw, kind) {
+  if (kind === 'multiline-open') { const q = raw.slice(0, 3); return raw.indexOf(q, 3) > 0; }
+  let depth = 0, q = null;
+  for (let i = 0; i < raw.length; i++) { const c = raw[i]; if (q) { if (c === '\\' && q === '"') i++; else if (c === q || c === '\n') q = null; } else if (c === '"' || c === "'") q = c; else if (c === '#') { while (i < raw.length && raw[i] !== '\n') i++; } else if (c === '[') depth++; else if (c === ']') depth--; }
+  return depth === 0;
+}
+/** A FILE OF SETTINGS OF CODEX → [{ path, kind, value, raw }], each key by its whole name, and each heading (`kind` 'table'), for a table without a key says something too. `value`: a word or a switch; of anything else `raw` alone.
+ *  Throws where the text is no such file, or is written in a way that is not followed here: what it sets is not known then, and that is said */
+const HEADING_MAX = 2000, LONG_TEXT = /"{3}|'{3}/;
 function configEntries(text) {
   const tk = tomlTokenize(text.replace(/^\uFEFF/, '')); if (tk.error) throw new Error(`not read as TOML, ${tk.error}`);
-  const out = []; let at = [];
+  const out = [], odd = (n, why) => { throw new Error(`not read as TOML, line ${n + 1}: ${why}`); }; let at = [], open = null;
   for (const t of tk.toks) {
     const line = tk.lines[t.n].replace(/\r$/, '');
-    if (t.kind === 'table' || t.kind === 'aot') at = nameParts((/^\s*\[\[?((?:"(?:\\.|[^"\\])*"|'[^']*'|[\w-]+|[\s.])+)\]/.exec(line) || ['', ''])[1]);
-    else if (t.kind === 'opaque' && out.length) out[out.length - 1].raw += `\n${line.trim()}`;
+    if (t.kind === 'table' || t.kind === 'aot') { if (line.length > HEADING_MAX) odd(t.n, 'its heading is longer than is read'); at = headingParts(line); out.push({ path: at, kind: 'table', value: null, raw: '' }); }
+    else if (t.kind === 'opaque' && open) { open.raw.push(line.trim()); if (open.kind === 'array-open' && LONG_TEXT.test(line)) odd(t.n, 'a long text in a list'); }
     else if (t.kind === 'kv') {
-      const raw = line.slice(t.eq + 1).trim(), word = t.value.raw || ''; let value = null;
+      const raw = line.slice(t.eq + 1).trim(), word = t.value.raw || ''; let value = null; if (t.value.kind.startsWith('array') && LONG_TEXT.test(raw)) odd(t.n, 'a long text in a list');
       if (t.value.kind === 'string') { try { value = word[0] === '"' ? JSON.parse(word) : word.slice(1, -1); } catch { value = word.slice(1, -1); } } else if (t.value.kind === 'boolean') value = word === 'true';
-      out.push({ path: [...at, ...t.keyParts], kind: t.value.kind, value, raw });
+      out.push(open = { path: [...at, ...t.keyParts], kind: t.value.kind, value, raw: [raw], n: t.n });
     }
   }
+  for (const e of out) if (e.kind !== 'table') { e.raw = e.raw.join('\n'); if (['array-open', 'multiline-open'].includes(e.kind) && !ends(e.raw, e.kind)) odd(e.n, 'a value without an end'); delete e.n; }
   return out;
 }
 const digest = (text) => crypto.createHash('sha256').update(String(text)).digest('hex').slice(0, 32);
@@ -95,42 +109,59 @@ function create({ call, home = os.homedir, configDir = () => process.env.CLAUDE_
     return { out, torn, done, one };
   }
 
+  /** THE HEADS of the agents, commands and skills under one `.claude` into `r` (reading). `whole`: it ends at the first that was not read */
+  async function headsUnder(dir, files, { out, torn, done, one }, whole) {
+    const md = (n) => n.endsWith('.md'), under = async (d, wanted, deep) => {
+      let l = []; try { l = await files.list(d); } catch (e) { return torn(d, e); }
+      for (const e of l) { if (whole && done()) return; const f = path.join(d, e.name); if (!e.isDirectory) { if (wanted(e.name)) await one(f, { kind: 'head' }, (text) => ({ text })); } else if (deep < DEPTH_MAX) await under(f, wanted, deep + 1); else out.push({ file: f, error: 'the folders stand deeper than is read' }); }
+    };
+    for (const [sub, wanted] of [['agents', md], ['commands', md], ['skills', (n) => n === 'SKILL.md']]) if (!whole || !done()) await under(path.join(dir, sub), wanted, 0);
+  }
   /** what stands beside the settings files of Claude Code → [{ file, kind, json | text } | { file, error }]. Ends at the first that was not read */
   async function besides(real, files, person) {
-    const { out, torn, done, one } = reading(files);
-    const heads = async (dir, wanted, deep = 0) => {
-      let l = []; try { l = await files.list(dir); } catch (e) { return torn(dir, e); }
-      for (const e of l) { if (done()) return; const f = path.join(dir, e.name); if (!e.isDirectory) { if (wanted(e.name)) await one(f, { kind: 'head' }, (text) => ({ text })); } else if (deep < DEPTH_MAX) await heads(f, wanted, deep + 1); else out.push({ file: f, error: 'the folders stand deeper than is read' }); }
-    };
-    const md = (n) => n.endsWith('.md');
+    const r = reading(files), { out, torn, done, one } = r;
     for (let d = real, inside = true; !done(); d = path.dirname(d)) {
       await one(path.join(d, '.mcp.json'), { kind: 'servers' }, json);
-      if (inside && d !== person) for (const [sub, wanted] of [['agents', md], ['commands', md], ['skills', (n) => n === 'SKILL.md']]) if (!done()) await heads(path.join(d, '.claude', sub), wanted);
+      if (inside && d !== person) await headsUnder(path.join(d, '.claude'), files, r, true);
       if (inside) try { await files.stat(path.join(d, '.git')); inside = false; } catch (e) { torn(path.join(d, '.git'), e); }
       if (path.dirname(d) === d) break;
     }
     return out;
   }
-
-  /** the files of Codex, the weakest first → { configs, rules, hooks, dirs }. `real`: the folder (null: none is named) · `all`: those of its home and of an administrator too. `dirs`: the folders whose word of trust counts for this one */
-  async function codexFiles(real, files, { all = false } = {}) {
-    const mine = codexHome() || path.join(home(), '.codex'), homeReal = await files.real(mine).catch(() => mine), chain = []; let inside = false;
-    const configs = reading(files), rules = reading(files), hooks = reading(files), torn = () => [configs, rules, hooks].some((x) => x.done());
-    for (let d = real; d && !inside; d = path.dirname(d)) {
-      chain.unshift(d);
-      try { await files.stat(path.join(d, '.git')); inside = true; } catch (e) { configs.torn(path.join(d, '.git'), e); if (!absent(e)) break; }
+  /** the heads that count for a start in `real` (null: any folder): the person's own in `mine`, those of the folder and above it up to its repository's → [{ file, text } | { file, error }]. One that was not read hides no other */
+  async function headsFor(real, files, person, mine) {
+    const r = reading(files); await headsUnder(mine, files, r, false);
+    for (let d = real; d; d = path.dirname(d)) {
+      if (d !== person) await headsUnder(path.join(d, '.claude'), files, r, false);
+      try { await files.stat(path.join(d, '.git')); break; } catch (e) { r.torn(path.join(d, '.git'), e); if (!absent(e)) break; }
       if (path.dirname(d) === d) break;
     }
-    const dirs = !real ? [] : inside ? chain : [real];
-    for (const [at, base] of [...(all ? [[codexSystem, 'system'], [mine, 'home']] : []), ...dirs.map((d) => [path.join(d, '.codex'), 'folder'])]) {
-      if (torn() && !all) break;   // (the mark of a folder that was not read whole is none; who answers there is said as far as it was read)
-      if (base === 'folder' && (at === mine || at === homeReal)) continue;   // (opened in the home folder: its .codex is the person's own)
-      await configs.one(path.join(at, 'config.toml'), { base }, (text) => ({ entries: configEntries(text) }));
-      await hooks.one(path.join(at, 'hooks.json'), { base }, json);
+    return r.out;
+  }
+
+  /** the files of Codex, the weakest first → { configs, rules, hooks, root }. `real`: the folder (null: any) · `all`: those of its home and of an administrator too. Each of a folder's says of which (`dir`); `root`: where its project starts, by
+   *  the marks the person's own file names (`project_root_markers`), else by `.git`, and a `.git` folder without a HEAD is none (the program's own way: rust-v0.177.3, discover_project_root) */
+  async function codexFiles(real, files, { all = false } = {}) {
+    const mine = codexHome() || path.join(home(), '.codex'), homeReal = await files.real(mine).catch(() => mine), configs = reading(files), rules = reading(files), hooks = reading(files), torn = () => [configs, rules, hooks].some((x) => x.done());
+    const config = (file, more) => configs.one(file, more, (text) => ({ entries: configEntries(text) })), from = async (at, more) => {
+      await config(path.join(at, 'config.toml'), more);
+      await hooks.one(path.join(at, 'hooks.json'), more, json);
       const dir = path.join(at, 'rules'); let names = []; try { names = (await files.names(dir)).filter((n) => n.endsWith('.rules')).sort(); } catch (e) { rules.torn(dir, e); }
-      for (const n of names) await rules.one(path.join(dir, n), { base }, (text) => ({ text }));
+      for (const n of names) await rules.one(path.join(dir, n), more, (text) => ({ text }));
+    };
+    if (all) { await from(codexSystem, { base: 'system' }); await from(mine, { base: 'home' }); }
+    const named = configs.out.flatMap((c) => c.entries || []).filter((e) => e.path.length === 1 && e.path[0] === 'project_root_markers').pop(); let marks = ['.git'];
+    if (named) { try { const l = JSON.parse(named.raw.replace(/#[^\n]*/g, '').replace(/,\s*\]/, ']')); if (Array.isArray(l) && l.every((x) => typeof x === 'string')) marks = l; } catch { /* as if none were named */ } }
+    const marked = async (d) => { for (const m of marks) { const f = path.join(d, m); try { const s = await files.stat(f); if (m === '.git' && s.isDirectory) await files.stat(path.join(f, 'HEAD')); return true; } catch (e) { if (!absent(e)) { configs.torn(f, e); return null; } } } return false; };
+    let chain = [], root = null;
+    for (let d = real; d && marks.length; d = path.dirname(d)) { chain.unshift(d); const is = await marked(d); if (is) root = d; if (is !== false || path.dirname(d) === d) break; }
+    if (real && !root) { chain = [real]; root = real; }
+    for (const d of real ? chain : []) {
+      if (torn() && !all) break;   // (the mark of a folder that was not read whole is none; who answers there is said as far as it was read)
+      const at = path.join(d, '.codex'); if (at !== mine && at !== homeReal) await from(at, { base: 'folder', dir: d });   // (opened in the home folder: its .codex is the person's own)
     }
-    return { configs: configs.out, rules: rules.out, hooks: hooks.out, dirs: [...dirs].reverse() };
+    if (all) { await config(path.join(codexSystem, 'managed_config.toml'), { base: 'admin' }); await config(path.join(codexSystem, 'requirements.toml'), { base: 'admin' }); }   // (over every other file; the second sets bounds, and may bring hooks)
+    return { configs: configs.out, rules: rules.out, hooks: hooks.out, root };
   }
 
   const sourceOf = (agent) => (capsOf(agent).permissionRules || {}).source;
@@ -148,22 +179,22 @@ function create({ call, home = os.homedir, configDir = () => process.env.CLAUDE_
 
   /**
    * WHO ANSWERS IN THE PERSON'S PLACE where this agent starts → { agent, how, folder, allows, may, narrow, unread } (src/unasked.js), never throws. `how`: 'read' · 'unread', some of it was not · 'skips' | 'own', the program's own way of asking
-   * (`asks` of its capability row) · 'elsewhere', another machine · 'unknown', a program whose files nobody reads here. `folder` null: every folder, so the home's files and an administrator's alone; '': nobody knows which. `mode`: the one it starts in
+   * (`asks` of its capability row) · 'elsewhere', another machine · 'nowhere', the folder is not known · 'unknown', a program whose files nobody reads here. `folder` null: every folder, so the home's files and an administrator's alone; '': nobody knows which. `mode`: the one it starts in
    */
   async function answersOf(agent, folder = null, { mode = null, elsewhere = false } = {}) {
     const said = (how, more = {}) => ({ agent, how, folder, allows: [], may: [], narrow: [], unread: [], ...more }), asks = (capsOf(agent).asks || {}).by;
     if (['skips', 'own'].includes(asks)) return said(asks);
     if (asks !== 'files') return said('unknown');
     if (elsewhere) return said('elsewhere');
-    if (folder === '') return said('unread', { unread: [{ file: 'the folder it runs in', why: 'its record does not name it' }] });
+    if (folder === '') return said('nowhere');
     const files = filesUntil(now() + boundMs); let real = null;
     try { real = folder ? await files.real(folder) : null; } catch (e) { return said('unread', { unread: [{ file: folder, why: `the folder could not be read (${e.code || 'error'})` }] }); }
     try {
       let got = null;
-      if (sourceOf(agent) === 'config-read') { const f = await codexFiles(real, files, { all: true }); got = UN.codexAnswers(f, { dirs: f.dirs }); }
+      if (sourceOf(agent) === 'config-read') { const f = await codexFiles(real, files, { all: true }); got = UN.codexAnswers(f, { root: f.root }); }
       else {
-        const layers = await RULES.readClaudeLayers({ cwd: real || '', home: home(), configDir: configDir(), files }), beside = real ? await besides(real, files, await files.real(home()).catch(() => home())) : [];
-        got = UN.claudeAnswers({ layers, heads: beside.filter((f) => f.error || f.kind === 'head').map((f) => (f.error ? f : { file: f.file, entries: TL.headEntries(f.text) })) }, { mode });
+        const layers = await RULES.readClaudeLayers({ cwd: real || '', home: home(), configDir: configDir(), files }), heads = await headsFor(real, files, await files.real(home()).catch(() => home()), configDir() || path.join(home(), '.claude'));
+        got = UN.claudeAnswers({ layers, heads: heads.map((f) => (f.error ? f : { file: f.file, entries: TL.headEntries(f.text) })) }, { mode });
       }
       return said(got.unread.length ? 'unread' : 'read', { folder: real, ...got });
     } catch (e) { return said('unread', { folder: real, unread: [{ file: real || home(), why: `the settings could not be read (${e.code || 'error'})` }] }); }

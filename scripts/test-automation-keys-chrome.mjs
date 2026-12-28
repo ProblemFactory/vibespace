@@ -360,7 +360,7 @@ try {
   fs.writeFileSync(path.join(CWD, '.claude/settings.json'), JSON.stringify({ permissions: { defaultMode: 'acceptEdits' } }));
   // row B-36ef: the folder below brings a rule over every command, a narrow one, and a hook (⑨b2)
   fs.mkdirSync(path.join(SUB, '.claude'), { recursive: true });
-  fs.writeFileSync(path.join(SUB, '.claude/settings.local.json'), JSON.stringify({ permissions: { allow: ['Bash', 'Bash(npm test:*)'] } }));
+  fs.writeFileSync(path.join(SUB, '.claude/settings.local.json'), JSON.stringify({ permissions: { allow: ['Bash(*)', 'WebFetch(*)', 'Bash(npm test:*)'] } }));
   fs.writeFileSync(path.join(SUB, '.claude/settings.json'), JSON.stringify({ hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: 'true' }] }] } }));
   await closeWindows(); await openWindow();
   await click('.vw-ak-mint');
@@ -372,7 +372,7 @@ try {
   check('ticking 恢复一个对话 alone shows the permission modes and no folder, account, model or mode; unticked, nothing', secs0 === '' && secs1 === '权限模式' && modesShown > 0 && secs2 === '', { secs0, secs1, modesShown, secs2 });
   await evalJs(`document.querySelector('#vault-ak-mint input[value="conversations.open"]').click()`);
   const itself = await evalJs(`[...document.querySelectorAll('#vault-ak-mint .vw-ak-permpart .vw-ak-itself')].map((e) => e.dataset.agent + ': ' + e.textContent)`);
-  check('铸造…: under the permission modes the programs that cannot ask, or ask by their own setting alone, say so (row B-36ef)', Array.isArray(itself) && itself.length === 2 && itself[0] === 'antigravity: Antigravity 按它自己的设置运行，不问就做的事可能更多。在聊天里 Antigravity 没有办法问你：需要你同意的步骤会被跳过。' && /^opencode: OpenCode 按它自己的设置运行：只有它自己的配置要求问的时候才会问你。$/.test(itself[1]), itself);
+  check('铸造…: under the permission modes the programs that cannot ask, or ask by their own setting alone, say so (row B-36ef)', Array.isArray(itself) && itself.length === 2 && itself[0] === 'antigravity: 没有指定权限模式时，Antigravity 按它自己的设置运行，不问你就做的事可能更多。在聊天里 Antigravity 没有办法问你：需要你同意的步骤会被跳过。' && /^opencode: OpenCode 按它自己的设置运行：只有它自己的配置要求问的时候才会问你。$/.test(itself[1]), itself);
   const mintDefaultRow = await until(`(() => { const i = document.querySelector('#vault-ak-mint .vw-ak-perms input[value="default"]'); return i ? { words: i.parentNode.textContent, title: i.parentNode.title, now: i.parentNode.dataset.now } : null; })()`, 5000);
   check('铸造…: the `default` row says what the CLI\'s own setting is NOW for the hub\'s own folder — no settings file there ⇒ 「CLI 自己的设置（现在是 内置默认）」', gateOf(mintDefaultRow) && mintDefaultRow.words === 'CLI 自己的设置（现在是 内置默认）' && mintDefaultRow.now === 'default' && verdictOf(/没有设置文件/.test(mintDefaultRow.title)), mintDefaultRow);
   check('ticking 开一个对话 shows the limits (folders · accounts · permission modes · models · modes; which agents and how many at a time have no field before the team\'s page, row B-5418) — absent before',
@@ -444,24 +444,24 @@ try {
 
   console.log('⑨b2 WHAT ANSWERS IN YOUR PLACE (row B-36ef, 主开发 r18726): on the row, on its page, in the answer of a start and in the chat it opens');
   {
-    const RULE = `${SUB}/.claude/settings.local.json 允许不问你就运行任何命令（Bash）。`, HOOK = `${SUB}/.claude/settings.json 里有一个钩子，可能会替你回答（PreToolUse）。`;
+    const RULE = `${SUB}/.claude/settings.local.json 允许不问你就运行任何命令（Bash(*)）。`, WEB = `${SUB}/.claude/settings.local.json 允许不问你就打开任何网页（WebFetch(*)）。`, HOOK = `${SUB}/.claude/settings.json 里有一个钩子，可能会替你回答（PreToolUse）。`;
     await closeWindows(); await openWindow();
     const inOpener = (js) => `(() => { const r = [...document.querySelectorAll(${JSON.stringify(ROW)})].find((x) => (x.querySelector('.vw-label') || {}).textContent === 'Opener'); return r ? (${js})(r) : null; })()`;
     const row = await until(inOpener(`(r) => { const l = [...r.querySelectorAll('.vw-ak-asks > *')].map((e) => e.textContent); return l.length ? { l, seen: r.querySelector('.vw-ak-asks').getClientRects().length > 0 } : null; }`), 10000);
-    check('the row names the file and the rule that lets it go on without asking; a hook that may answer is no line there', gateOf(row) && gateOf(row.seen) && JSON.stringify(row.l) === JSON.stringify([RULE]), row);
+    check('the row names the file and the rule that lets it go on without asking; a hook that may answer is no line there', gateOf(row) && gateOf(row.seen) && JSON.stringify(row.l) === JSON.stringify([RULE, WEB]), row);
     await until(inOpener(`(r) => { r.scrollIntoView({ block: 'center' }); return true; }`)); await shot('ak-9b-row-asks.png');
     await until(inOpener(`(r) => { r.querySelector('.vw-ak-edit').click(); return true; }`));
     const page = await until(`(() => { const b = document.querySelector('#vault-ak-edit .vw-ak-permpart .vw-ak-asks-page'); return b && b.children.length > 1 ? [...b.children].map((e) => e.textContent) : null; })()`, 10000);
-    check('编辑…: beside the permission modes both grades, each by its file, the narrow rules as a number, and that a folder below may bring its own', gateOf(page) && JSON.stringify(page) === JSON.stringify(['它那些文件夹里的文件对此有什么影响', RULE, HOOK, '那里有 1 条规则，只允许某一个命令或工具。', '下面的子文件夹可能另有自己的文件：每次启动都会说明查到了什么。']), page);
+    check('编辑…: beside the permission modes both grades, each by its file, the narrow rules as a number, and that a folder below may bring its own', gateOf(page) && JSON.stringify(page) === JSON.stringify(['这把 key 已保存的文件夹里的文件对此有什么影响', RULE, WEB, HOOK, '那里有 1 条规则，只允许某一个命令或工具。', '下面的子文件夹可能另有自己的文件：每次启动都会说明查到了什么。']), page);
     await evalJs(`(() => { document.querySelector('#vault-ak-edit .vw-ak-asks-page').scrollIntoView({ block: 'center' }); return true; })()`); await shot('ak-9c-page-asks.png');
     await evalJs(`(() => { document.querySelector('#vault-ak-edit .btn-cancel').click(); return true; })()`); await until(`!document.querySelector('#vault-ak-edit')`, 5000);
     const at = await cli(['conversations', 'open', '--key', 'Opener', '--cwd', SUB, '--name', 'asks probe', '--permission', 'default'], { token });
     let opened = null; try { opened = JSON.parse(at.out); } catch { /* said below */ }
-    check('the start goes on, and its answer says both grades to the agent, in English', at.code === 0 && gateOf(opened) && gateOf(opened.asks) && opened.asks.looked === 'whole' && JSON.stringify(opened.asks.allows) === JSON.stringify([`${SUB}/.claude/settings.local.json allows every command without asking you (Bash).`]) && opened.asks.mayAnswer.length === 1 && opened.asks.narrowRules === 1 && !opened.asks.notLookedAt.length, { code: at.code, opened, err: String(at.err).slice(0, 300) });
-    const sid = opened && opened.sessionId, CARD = '这个对话是一把自动化 key 开的。不管权限模式怎么写，有些步骤在这里不会问你。';
+    check('the start goes on, and its answer says both grades to the agent, in English', at.code === 0 && gateOf(opened) && gateOf(opened.asks) && opened.asks.looked === 'whole' && JSON.stringify(opened.asks.allows) === JSON.stringify([`${SUB}/.claude/settings.local.json allows every command without asking you (Bash(*)).`, `${SUB}/.claude/settings.local.json allows every web page without asking you (WebFetch(*)).`]) && opened.asks.mayAnswer.length === 1 && opened.asks.narrowRules === 1 && !opened.asks.notLookedAt.length, { code: at.code, opened, err: String(at.err).slice(0, 300) });
+    const sid = opened && opened.sessionId, CARD = '这个对话是一把自动化 key 开的。不管权限模式怎么写，这里有文件让一些步骤不问你就继续。';
     if (sid) await evalJs(`(app.attachSession(${JSON.stringify(sid)}, 'asks probe', ${JSON.stringify(SUB)}, { mode: 'chat' }), true)`);
-    const inChat = async () => until(`(() => { const v = [...app.sessions.values()].find((x) => x && x.sessionId === ${JSON.stringify(sid)} && x.chatView) || null; const root = (v && v.chatView.el) || document; const l = [...root.querySelectorAll('.chat-msg, [class*="peer"]')].map((e) => e.textContent).filter((x) => x.includes(${JSON.stringify(CARD)})); return l.length ? l[0] : null; })()`, 15000), card = sid ? await inChat() : null;
-    check('…and the chat it opened says once what the file allows, with no word of the hook', gateOf(card) && card.includes(RULE) && !card.includes('PreToolUse'), card);
+    const inChat = async () => until(`(() => { const v = [...app.sessions.values()].find((x) => x && x.sessionId === ${JSON.stringify(sid)} && x.chatView) || null; const root = (v && v.chatView.el) || document; const l = [...root.querySelectorAll('.chat-msg.chat-vs-notice')].filter((e) => e.textContent.includes(${JSON.stringify(CARD)})); return l.length ? { n: l.length, lines: [...l[0].querySelectorAll('.chat-text > div')].map((e) => e.innerText), fold: !!l[0].querySelector('details'), marks: l[0].querySelectorAll('.chat-text a, .chat-text em').length } : null; })()`, 15000), card = sid ? await inChat() : null;
+    check('…and the chat it opened says once what the file allows, each rule a line in sight as it stands in the file (its stars too), with no word of the hook', gateOf(card) && card.n === 1 && JSON.stringify(card.lines) === JSON.stringify([RULE, WEB]) && !card.fold && card.marks === 0, card);
     await shot('ak-9d-chat-asks.png');
     if (sid) { await evalJs(`(app.ws.send({ type: 'kill', sessionId: ${JSON.stringify(sid)} }), true)`); await until(`(() => { for (const [id, w] of app.wm.windows) if (w && w.type !== 'vault' && /asks probe/.test(w.title || '')) app.wm.closeWindow(id); return true; })()`, 3000); }
   }

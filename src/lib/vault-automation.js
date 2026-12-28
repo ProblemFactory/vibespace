@@ -301,7 +301,7 @@ export function showEditDialog(key, data, { refresh } = {}) {
     if (!at.limits.cwdRoots.length) limWrap.append(el('div', 'vw-ak-hint vw-ak-first', t('This key has no folders yet — what you save here becomes its bounds. Until you set at least one folder, every conversation it would open is refused.')));
     ed = limitsEditor(limits, data, at.permissionNow === undefined ? ((data && data.limitChoices) || {}).permissionNow || null : at.permissionNow, beside);   // q-049 M2: resolved for the key's first folder (null: not known there, and never the hub's own folder's in its place)
     limWrap.append(el('div', 'vw-ak-sec', t('What the conversations it opens may use')), ed.node);
-    ed.node.querySelector('.vw-ak-permpart').append(asksOnPage(key));   // row B-36ef: of the folders that stand saved, beside the modes they answer for
+    ed.node.querySelector('.vw-ak-permpart').append(asksOnPage(at));   // row B-36ef: of the folders that stand saved, beside the modes they answer for
     form.append(limWrap);
     limitsFollowOpen(vp.boxes, limWrap);
     const opens = vp.boxes.find((b) => b.value === OPEN_VERB); openSeen = opens.checked || (openSeen && at.scopes.includes(OPEN_VERB)); opens.addEventListener('change', () => { openSeen = openSeen || opens.checked; });

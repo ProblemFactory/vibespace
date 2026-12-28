@@ -97,6 +97,7 @@ const HUB_FILES = Object.freeze({
   stat: async (f) => { const s = await fsp.stat(f); return { isFile: s.isFile(), isDirectory: s.isDirectory(), size: s.size }; },
   text: (f) => fsp.readFile(f, 'utf-8'),
   names: (d) => fsp.readdir(d),
+  real: (f) => fsp.realpath(f),
 });
 async function readOneSettings(file, files) {
   try {
@@ -113,20 +114,24 @@ async function readOneSettings(file, files) {
 }
 /** THE LOCAL FILE OF A REPOSITORY STANDS AT ITS ROOT (row B-36ef; code.claude.com/docs/en/settings «Where Claude Code keeps the local file in a git repository», read 2026-12-28; since 2.1.211): started in a folder below, the CLI reads
  *  `.claude/settings.local.json` there, in a linked worktree at the MAIN checkout's root, beside one that an earlier version left where it was started. Not so on Windows, outside a repository, or where the root is the home folder.
- *  → that file, null where the folder's own is the one, or { file, error } where the way to it could not be read. Not looked at: whose the root is (the CLI goes by one of the person's own alone) */
+ *  → that file, null where the folder's own is the one, or { file, error } where the way to it could not be read. Not looked at: whose the root is (the CLI goes by one of the person's own alone). What names the way is a plain file of a
+ *  line: anything else there (a pipe, a long text, no path) is no way, for the program neither */
+const WAY_MAX = 4096;
 async function localAtRoot(cwd, home, files) {
   if (!cwd || process.platform === 'win32') return null;
-  const gone = (e) => !!e && ['ENOENT', 'ENOTDIR'].includes(e.code);
+  const none = (e) => !!e && ['ENOENT', 'ENOTDIR', 'ENAMETOOLONG', 'EINVAL', 'ERR_INVALID_ARG_VALUE', ...CLI_TOO].includes(e.code), away = (file, e) => (none(e) ? null : { file, error: `${e.code || 'read failed'}: ${e.message}` });
+  const way = async (f) => { const s = await files.stat(f); if (!s.isFile || s.size > WAY_MAX) throw Object.assign(new Error('no way'), { code: 'ENOENT' }); return String(await files.text(f)).trim(); };
+  let mine = home; try { mine = await files.real(home); } catch { /* as it is named */ }
   for (let d = cwd; ; d = path.dirname(d)) {
     const git = path.join(d, '.git'); let st = null;
-    try { st = await files.stat(git); } catch (e) { if (!gone(e)) return CLI_TOO.includes(e.code) ? null : { file: git, error: `${e.code || 'read failed'}: ${e.message}` }; }
+    try { st = await files.stat(git); } catch (e) { if (!['ENOENT', 'ENOTDIR'].includes(e && e.code)) return away(git, e); }
     if (st) {
       let root = d;
-      if (st.isFile) {   // a linked worktree names its own folder in the main checkout's .git, and that one names the .git they share; a submodule names no such one
-        try { const own = path.resolve(d, String(await files.text(git)).replace(/^gitdir:\s*/, '').trim()), shared = path.resolve(own, String(await files.text(path.join(own, 'commondir'))).trim()); if (path.basename(shared) === '.git') root = path.dirname(shared); }
-        catch (e) { if (!gone(e)) return CLI_TOO.includes(e.code) ? null : { file: git, error: `${e.code || 'read failed'}: ${e.message}` }; }
+      if (!st.isDirectory) {   // a linked worktree names its own folder in the main checkout's .git, and that one names the .git they share; a submodule names no such one
+        try { const own = path.resolve(d, (await way(git)).replace(/^gitdir:\s*/, '')), shared = path.resolve(own, await way(path.join(own, 'commondir'))); if (path.basename(shared) === '.git') root = path.dirname(shared); }
+        catch (e) { if (!none(e)) return away(git, e); }
       }
-      return root === cwd || root === home ? null : path.join(root, '.claude', 'settings.local.json');
+      return root === cwd || root === home || root === mine ? null : path.join(root, '.claude', 'settings.local.json');
     }
     if (path.dirname(d) === d) return null;
   }

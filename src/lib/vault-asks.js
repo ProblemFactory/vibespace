@@ -3,8 +3,8 @@
 //   asksOnRow     the key's row in the Vault window: what a file ALLOWS, two lines at the most
 //   asksOnPage    the key's own page (Edit…), beside its permission modes: that, what MAY answer, what was not looked at, and how many narrow rules there are
 //   itselfLines   what a program says of its own asking: it has no way to ask in a chat, or it asks by its own setting alone
-// The hub reads the files when a person looks: a folder may stand on a share that takes its time, so the list is drawn without it and the lines come behind. Until they are here nothing is said, and a look that did not come
-// back says that it did not.
+// The hub reads the files when a person looks: a folder may stand on a share that takes its time, so the list is drawn without it and the lines come behind. Until they are here the page says that they are read, and a look that
+// did not come back says that it did not. What is said is of the folders as they stand SAVED, never of a pick in the form. Every line is text (el's textContent): it holds words out of files that anybody may have written.
 import { t } from './i18n.js';
 import { fetchJson } from './utils.js';
 import { noticeWords } from './notice-words.js';
@@ -12,17 +12,18 @@ import { noticeWords } from './notice-words.js';
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined && text !== null) n.textContent = text; return n; };
 const words = (line) => noticeWords({ i18n: line }, t);
 /** a look is asked once for as long as this, however often the list is drawn anew; a key whose limits were saved meanwhile is asked anew (`stamp`) */
-const FRESH_MS = 20 * 1000, ROW_LINES = 2;
+const FRESH_MS = 20 * 1000, ROW_LINES = 2, KEYS_KEPT = 200;
 const seen = new Map();   // key id → { stamp, at, got: the last answer, wait }
 function look(key) {
   const had = seen.get(key.id); if (had && had.stamp === key.stamp && Date.now() - had.at < FRESH_MS) return had;
   const s = { stamp: key.stamp, at: Date.now(), got: had && had.stamp === key.stamp ? had.got : null, wait: null };
   s.wait = fetchJson(`/api/automation/keys/${encodeURIComponent(key.id)}/asks`).then((r) => { s.got = r && r.ok && Array.isArray(r.rows) ? r.rows : { failed: true }; return s.got; });
-  seen.set(key.id, s); return s;
+  seen.delete(key.id); seen.set(key.id, s); for (const id of seen.keys()) { if (seen.size <= KEYS_KEPT) break; seen.delete(id); }   // (the oldest go)
+  return s;
 }
-/** a box that draws what is known now, and again when the answer is here */
-function box(key, cls, draw) {
-  const node = el('div', cls), s = look(key), put = (got) => { const lines = got ? draw(got) : []; node.replaceChildren(...lines); node.style.display = lines.length ? '' : 'none'; };
+/** a box that draws what is known now, and again when the answer is here. `meanwhile`: the line that stands till then */
+function box(key, cls, draw, meanwhile = null) {
+  const node = el('div', cls), s = look(key), put = (got) => { const lines = got ? draw(got) : meanwhile ? [meanwhile()] : []; node.replaceChildren(...lines); node.style.display = lines.length ? '' : 'none'; };
   put(s.got); s.wait.then(put); return node;
 }
 const line = (cls, text, title) => { const n = el('div', cls, text); if (title) n.title = title; return n; };
@@ -39,15 +40,15 @@ export function asksOnPage(key) {
   return box(key, 'vw-ak-asks vw-ak-asks-page', (rows) => {
     if (rows.failed) return [line('vw-ak-asks-not', t('What the files in its folders allow could not be read.'))];
     const of = (f) => [...new Set(rows.flatMap((r) => r[f]).map(words))], allows = of('allows'), may = of('may'), not = of('not'), narrow = rows.reduce((n, r) => n + r.narrow, 0), left = Math.max(0, ...rows.map((r) => r.left));
-    if (!allows.length && !may.length && !not.length && !narrow && !left) return rows.length ? [line('vw-ak-hint', t('No file in its folders lets a conversation go on without asking you. A folder below them may bring files of its own.'))] : [];
+    if (!allows.length && !may.length && !not.length && !narrow && !left) return rows.length ? [line('vw-ak-hint', t('No file in the folders saved for this key lets a conversation go on without asking you. A folder below them may bring files of its own.'))] : [];
     return [
-      el('div', 'vw-ak-asks-head', t('What the files in its folders change about that')),
+      el('div', 'vw-ak-asks-head', t('What the files in the folders saved for this key change about that')),
       ...allows.map((x) => line('vw-ak-asks-allows', x)), ...may.map((x) => line('vw-ak-asks-may', x)), ...not.map((x) => line('vw-ak-asks-not', x)),
       ...(left ? [line('vw-ak-asks-not', left === 1 ? t('Not looked at: 1 more of its folders.') : t('Not looked at: {n} more of its folders.', { n: left }))] : []),
       ...(narrow ? [line('vw-ak-hint', narrow === 1 ? t('1 rule there allows a single command or tool.') : t('{n} rules there allow a single command or tool each.', { n: narrow }))] : []),
       line('vw-ak-hint', t('A folder below them may bring files of its own: each start says what it found.')),
     ];
-  });
+  }, () => line('vw-ak-hint', t('Reading what the files in its folders allow…')));
 }
 
 /** `ch`: the choices the hub offers (its `itself`: a program's own words) · `limits`: the key's. Said for each program that this key may open */

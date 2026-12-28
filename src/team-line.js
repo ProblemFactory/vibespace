@@ -42,11 +42,11 @@ function settingsFacts(settings) {
 }
 /** …A FILE OF SERVERS (.mcp.json): every key of it */
 const serverFacts = (json) => ({ facts: Object.keys(json).map((k) => `servers ${k} ${canon(json[k])}`), rules: 0, names: Object.keys(json) });
-/** …AND THE HEAD OF AN AGENT'S, A SKILL'S OR A COMMAND'S FILE (between its two lines of dashes): each entry at its first column with the lines under it. A head without its end goes to the end. What counts of it: whatever is not one of NO_RIGHT_HEAD */
+/** …AND THE HEAD OF AN AGENT'S, A SKILL'S OR A COMMAND'S FILE (between its two lines of dashes): each entry at its first column with the lines under it; what is no such entry stands as `?`. A head without its end goes to the end. What counts of it: whatever is not one of NO_RIGHT_HEAD */
 function headEntries(text) {
   const lines = String(text).replace(/^\uFEFF/, '').split(/\r?\n/); if (lines[0].trim() !== '---') return [];
   const end = lines.findIndex((l, i) => i > 0 && l.trim() === '---'), out = []; let at = null;
-  for (const l of lines.slice(1, end < 0 ? undefined : end)) { const m = /^([A-Za-z_][\w-]*)\s*:/.exec(l); if (m) out.push(at = { key: m[1], text: l }); else if (/^\S/.test(l) && !/^[-#]/.test(l)) out.push(at = { key: '?', text: l }); else if (at) at.text += `\n${l}`; }
+  for (const l of lines.slice(1, end < 0 ? undefined : end)) { const m = /^([A-Za-z_][\w-]*)\s*:/.exec(l); if (m) out.push(at = { key: m[1], text: l }); else if (/^\S/.test(l) && !/^[-#]/.test(l)) out.push(at = { key: '?', text: l }); else if (at) at.text += `\n${l}`; else if (/\S/.test(l) && !/^\s*#/.test(l)) out.push(at = { key: '?', text: l }); }
   return out;
 }
 function headFacts(text) {

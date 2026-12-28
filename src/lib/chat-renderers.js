@@ -12,7 +12,7 @@ import { diagramFences, mayHoldDiagram, isMermaidLang } from './mermaid-model.js
 import { escHtml, copyText, showContextMenu, showToast, absUrl, onOutsidePress, fetchJson, pressSays, formatSize, createModalShell } from './utils.js';
 import { pressVerdict } from './press-arm.js'; // B-54e3 unit 6: a box opened under a press — its Allow counts once it sat still
 import { routeErrorText } from './channel-words.js'; // B-f37d C4a: a stored id under older mail not read is said by its own code
-import { sandboxCardWords, afterErrorWords, noticeWords } from './notice-words.js'; // lane lg-providers (r6384): the command sandbox card in the reader's language
+import { sandboxCardWords, afterErrorWords, noticeWords, asksCardWords } from './notice-words.js'; // lane lg-providers (r6384): the command sandbox card in the reader's language
 import { poolMarkUnsavedWords, jumpNoticeWords, wrapperWords, rowWords, skippedToolWords, skippedToolAnswered } from './notice-words.js'; // B-4373 unit C: a conversation's pool mark not saved, in the reader's language
 import { agyErrorWentOnWords } from './notice-words.js'; // B-f3d9 U2a (主开发 r10243 (3)): an error inside a turn that went on, in the reader's language
 import { stepErrorWords } from './notice-words.js'; // B-f3d9 U3 (主开发 r10543 line 2): an error step Antigravity gave no words for, in the reader's language
@@ -1592,7 +1592,8 @@ class ChatRenderers {
     const el = document.createElement('div');
     el.className = 'chat-msg chat-msg-system chat-vs-notice';
     el._rawMsg = msg;
-    const view = noticeCardView(msg.peerFrom, rawText, { facts: noticeFacts });
+    const plain = msg ? asksCardWords(msg.peerI18n, t) : null;   // row B-36ef: its words come out of files: text, whole
+    const view = plain ? { title: { text: plain.title }, body: plain.lines.join('\n'), folded: false } : noticeCardView(msg.peerFrom, rawText, { facts: noticeFacts });
     const what = view.title.key ? t(view.title.key, Object.fromEntries(Object.entries(view.title.params || {}).map(([k, v]) => [k, v && typeof v === 'object' && v.key ? t(v.key, v.params || {}) : v]))) : String(view.title.text || '');   // a param that is itself a key is translated (the hand-over's "why it waited", lane notify-retry)
     const head = what ? t('VibeSpace · {what}', { what }) : t('VibeSpace');
     // B-c127 (the owner: "oc_e53d…: 1 message"): a CHANNEL notice names its conversation — the server's ref
@@ -1613,7 +1614,7 @@ class ChatRenderers {
     // command (its length, its paths) is in the run block's 技术细节 fold, never in the words (a command is not prose)
     const runWords = machineRunWords(msg);
     // 主开发 r7877 (5): a card whose producer says its sentence is read WHOLE (the reset mark's proof cards) is never folded to a preview
-    const whole = !runWords && view.body && !view.folded && !ref ? (view.whole ? { html: `<div class="chat-text">${demoteHeadings(this.renderMarkdown(String(view.body).trim()))}</div>`, who: 'VibeSpace', folded: false } : this._peerBodyHtml(msg, view.body, 'VibeSpace')) : null;
+    const whole = plain ? { html: `<div class="chat-text">${plain.lines.map((l) => `<div>${escHtml(l)}</div>`).join('')}</div>`, who: 'VibeSpace', folded: false } : !runWords && view.body && !view.folded && !ref ? (view.whole ? { html: `<div class="chat-text">${demoteHeadings(this.renderMarkdown(String(view.body).trim()))}</div>`, who: 'VibeSpace', folded: false } : this._peerBodyHtml(msg, view.body, 'VibeSpace')) : null;
     el.innerHTML = `<div class="chat-vs-notice-head">${UI_ICONS.info || ''}<span class="chat-vs-notice-title">${escHtml(head)}</span></div>${ref ? '<div class="chat-vs-notice-conv-line"></div>' : ''}${runWords ? `<div class="chat-text">${escHtml(runWords)}</div>` : whole ? whole.html : body || ''}`;
     if (whole) this._wirePeerFold(el, msg, whole.who);
     if (ref) this._channelRefLine(el.querySelector('.chat-vs-notice-conv-line'), ref, lead ? lead.rest : '');

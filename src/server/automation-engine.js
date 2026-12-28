@@ -1453,7 +1453,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     // + the GRANT'S REACH this use rides (lane key-instance-scope: the widest of the caller's always-grants, else the once-grant's — useVerdict)
     // + no key acts on a team (row B-5418, notATeams)
     const reach = (target) => { const r = A.reachVerdict({ keyId: key.id, caller: caller.conversationId, target, opened: openedAtStamp, reach: verdict.reach, reachRows: verdict.reachRows, nameOf: groupNameOf }); return (r.ok && notATeams(target, verb, caller.conversationId)) || r; };
-    const opener = { keyId: key.id, asker: caller && caller.conversationId ? String(caller.conversationId) : null }, opened = (webuiId) => { if (place) place.stands(String(webuiId)); return noteOpened({ ...opener, webuiId: String(webuiId) }); };   // an open says its live session the moment it stands: a restart while it waits for the id leaves the row
+    const opener = { keyId: key.id, asker: caller && caller.conversationId ? String(caller.conversationId) : null }, opened = (webuiId) => { if (place) place.stands(String(webuiId)); const kept = noteOpened({ ...opener, webuiId: String(webuiId) }); tellChat(String(webuiId)).catch(() => { }); return kept; };   // an open says its live session the moment it stands: a restart while it waits for the id leaves the row
     // A RESUME MAY WAIT ITS TURN in the hub's line: what it was judged by is asked once more when its turn comes (`still`) → null | the refusal it ends with, or one that says no more than «not read now», after which it is asked again (src/resume-line.js unreadNow)
     let asked0 = null, ran0 = null, keeps = false, gaveBack = false, hasRested = false; const comesBack = async (facts) => { asked0 = facts; ran0 = await reopenRuns(keyById(key.id) || key, facts); if (!ran0.ok) return ran0;
       const by = placedBy(facts.conversationId), room = by ? placeFor(by, { conversationId: facts.conversationId }) : null;   // (the bound is that of the key that opened it, whichever key brings it back; one no key opened is in no count)
@@ -1483,8 +1483,11 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
       return admitsNow(target);   // (asked last, over what was read before: a person may have taken the grant back while those files were read)
     };
     // WHO ANSWERS IN THE PERSON'S PLACE THERE (row B-36ef): the files are read beside the opening, which waits for them only once it is made (bounded: src/server/team-line-read.js). A look that fails says nothing of the opening
-    const looked = (what) => (openFacts.asks ? openFacts.asks.started(what).catch((e) => { log(`what the files of a conversation's folder allow could not be told: ${(e && (e.code || e.name)) || 'an error'}`); return null; }) : null);
+    const really = async (agent, mode, o) => { if (typeof openFacts.permissionReally !== 'function') return mode; try { const r = await openFacts.permissionReally(agent, mode || A.HARNESS_DEFAULT, o); return r ? r.mode : mode; } catch { return mode; } };   // (what the mode runs as here was judged above; this says which it is)
+    const looked = async ({ agent, terminal = false, elsewhere = false, ...at }) => (openFacts.asks ? openFacts.asks.started({ agent, terminal, elsewhere, ...at, mode: await really(agent, at.mode, { terminal, elsewhere }) }) : null);
     const seen = verb === 'conversations.open' ? looked({ agent: runArgs.backend || 'claude', folder: runArgs.cwd, mode: runArgs.permission || null, terminal: runArgs.mode === 'terminal' }) : null;
+    // the chat that is opened is told once, also one whose opening answered after all (`opened` hears it then); asked again below, where it could not be drawn yet
+    let chatTold = false; const tellChat = async (webuiId) => { const s = seen ? await seen : null; if (s && !chatTold && openFacts.asks.inChat(webuiId, s)) chatTold = true; };
     try { result = await impl(runArgs, { caller, keyId: key.id, scopes: Array.isArray(key.scopes) ? key.scopes.slice() : [], identity: A.identityOf(key.id), grant: verdict.grant, reach, opened, modeNamed: v0.args.permission != null, reopenMode: comesBack, still, keeps: () => { keeps = true; }, over: () => { hasRested = true; if (place) { place.over(); gaveBack = true; } } }); }   // `keeps`: its start may go on after this answer, and `over` says when it has ended   // scopes: lane login-request-card (a refusal teaches only a verb the key holds)
     catch (e) { return done({ ...named('failed', String((e && e.message) || e).slice(0, 200)), args: v0.args }, key.id, asked ? { ask: asked } : {}); }
     finally { if (place && !keeps) place.over(); }   // what runs is counted by itself now; one whose start still waits or runs keeps its place until that has ended (`over`: the resume line's, or an opening's own)
@@ -1507,8 +1510,9 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     // WHAT RAN, never only what was asked: the mode the limits judged (an opening's, a resume's) is the audit line's
     const ranMode = runArgs.permission || (result && typeof result.permission === 'string' ? result.permission : null);
     done({ ok: true, args: ranMode ? { ...v0.args, permission: ranMode } : v0.args }, key.id, asked ? { ask: asked } : {});
-    const told = seen ? await seen : ran0 && ran0.ok ? await looked({ agent: asked0.backend || 'claude', folder: asked0.cwd || '', mode: ran0.mode, elsewhere: !!asked0.hostId }) : null;   // (a resume comes back as a chat, whatever it was)
-    if (told) { result = { ...result, asks: openFacts.asks.toAgent(told) }; if (seen && result.sessionId) openFacts.asks.inChat(result.sessionId, told); }
+    const told = seen ? await seen : ran0 && ran0.ok ? await looked({ agent: asked0.backend || 'claude', folder: asked0.cwd || '', mode: result.already || result.joined ? null : ran0.mode, elsewhere: !!asked0.hostId }) : null;   // (a resume comes back as a chat, whatever it was; one that somebody else had started already runs in a mode not known here)
+    if (told) { try { result = { ...result, asks: openFacts.asks.toAgent(told) }; } catch (e) { log(`what the files of a conversation's folder allow could not be worded: ${(e && (e.code || e.name)) || 'an error'}`); } }   // (the conversation stands: nothing here takes its answer away)
+    if (seen && result.sessionId) await tellChat(String(result.sessionId));
     return { ok: true, keyId: key.id, key: key.name, verb, result, ms: now() - t0 };
   }
 
