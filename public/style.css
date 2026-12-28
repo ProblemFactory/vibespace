@@ -9248,6 +9248,7 @@ label.chan-cap-row { cursor: default; }
 .connection-field-said, .connection-form-said, .connection-who-refusal, .connection-record-unread, .connection-who-unread { color: var(--red); }   /* r10989 P2: a refusal reads as one */
 .bwho-footer { display: flex; justify-content: flex-end; gap: 8px; }
 .bwho-footer .mounts-btn { min-height: 28px; padding: 4px 14px; font-size: 12px; }
+.sexit-dialog .bwho-footer { flex-wrap: wrap; }   /* row B-1c15: «This server's exit» has six acts: on a phone they stand in rows, or the first one, Cancel, lies past the edge */
 /* lane browser-admin: THE New profile… dialog (src/lib/browser-new-profile.js) — the who dialog's shell + answer rows,
    a name field, the browser and machine lists (a row that cannot be picked here stays visible, its reason in words) */
 .dialog.bnew-dialog { width: min(560px, calc(92vw / var(--ui-scale, 1))); }
