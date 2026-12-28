@@ -282,8 +282,8 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
       }
       session.buffer += output;
       if (session.buffer.length > 75000) session.buffer = session.buffer.slice(-50000);
-      if (ear) ear(output);
       broadcastToSession(session, id, { type: 'output', sessionId: id, data: output });
+      if (ear) ear(output);   // (behind the broadcast: a fault there keeps nothing from a page)
     });
   }
 

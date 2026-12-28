@@ -26,6 +26,7 @@ const CONVERSATION_ENV = Object.freeze([
   'VIBESPACE_SESSION_CWD',      // the conversation's folder (create, remote shell)
   'VIBESPACE_REMOTE_SID',       // a remote conversation's id on its machine (create)
   'VIBESPACE_REMOTE_RETRY',     // a remote start's retry mark (create)
+  'VIBESPACE_TERMINAL_WORD',    // a terminal whose own program tells its terminal of itself: its wrapper listens, and takes the mark out (create)
   'VIBESPACE_CLI_CONFIG',       // the remote CLI's config the ssh and dial roads hand (ssh, dial, the remote hook-register run)
   'VIBESPACE_ACCOUNT_KEY',      // the conversation's account key, fixed at its spawn (create, the local spawn)
   'VIBESPACE_ACCOUNT_LINK',     // a pooled account's link path, the status line's (the local spawn)

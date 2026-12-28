@@ -2367,6 +2367,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                   // survive ssh death — chat reconnects the keeper pipe with
                   // an offset; terminal respawns ssh (remote dtach -A reattaches).
                   ...(session.host ? (sessionMode === 'chat' ? { VIBESPACE_REMOTE_SID: id } : { VIBESPACE_REMOTE_RETRY: '1' }) : {}),
+                  ...(sessionMode === 'terminal' && capsOf(backend).terminalWord ? { VIBESPACE_TERMINAL_WORD: '1' } : {}),   // row B-1c52: its own program tells its terminal whether it works: the terminal's wrapper listens (data/bin/pty-wrapper.js), and takes this mark out before that program starts
                 };
                 // Billing identity: the key rides the PROCESS-ENV channel only
                 // (dtach → wrapper `env: process.env` → CLI), never argv — argv

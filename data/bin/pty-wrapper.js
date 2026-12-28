@@ -16,9 +16,11 @@ let PI = null; try { PI = require(path.join(__dirname, '..', '..', 'src', 'proc-
 const birthOf = (pid) => { try { const r = PI && pid ? PI.startTokenOf(pid) : null; return r && r.token ? { start: r.token, boot: PI.bootToken() } : (r && r.unread ? { start: '', boot: '', unread: true } : null); } catch { return null; } };   // B-0bd4 U1: a birth the kernel could not give NOW is said (unread), never guessed
 const closeWritten = FC ? FC.closeWritten : (fd, where, say) => { if (fd === null || fd === undefined) return null; try { fs.closeSync(fd); } catch (e) { try { say(`${where}: the file could not be closed (${(e && e.code) || 'error'}) — what was written may not be on disk`); } catch { } } return null; };
 const os = require('os');
-// WHAT ITS PROGRAM TELLS THE TERMINAL OF ITSELF (row B-1c52, unit 3: src/terminal-word.js) is kept in this record, `told`: this process hears every byte and outlives the hub, and the program says each state once. A record
-// without that field is of a wrapper from before it; null: nothing was said yet. A tree without the file: nothing is kept, as before
-let TW = null; try { TW = require(path.join(__dirname, '..', '..', 'src', 'terminal-word.js')); } catch { TW = null; }
+// WHAT ITS PROGRAM TELLS THE TERMINAL OF ITSELF (row B-1c52, unit 3: src/terminal-word.js) is kept in this record, `told`: this process hears every byte and outlives the hub, and the program says each state once. ONLY FOR A
+// WINDOW WHOSE OWN PROGRAM DOES SO: the hub's create says it with this mark (src/backend-caps.js `terminalWord`), which no program inside ever sees. Without it, and in a tree without the file, nothing is loaded, searched, kept
+// or written, and the record has no such field, as that of a wrapper from before; null: it listens, and nothing was said yet
+let TW = null; if (process.env.VIBESPACE_TERMINAL_WORD) try { TW = require(path.join(__dirname, '..', '..', 'src', 'terminal-word.js')); } catch { TW = null; }
+delete process.env.VIBESPACE_TERMINAL_WORD;
 
 // Debug log to file (since stdout goes to dtach PTY, errors are invisible)
 const logFile = path.join(path.dirname(process.argv[2] || '/tmp/pty-wrapper'), 'pty-wrapper.log');
@@ -111,7 +113,7 @@ function spawnChild() {
   // Update metadata with child PID — server reads this for direct PID matching
   meta.childPid = child.pid;
   { const b = birthOf(child.pid); meta.childStart = b ? b.start : ''; meta.childBoot = b ? b.boot : ''; if (b && b.unread) meta.childBirth = 'unread'; else delete meta.childBirth; }   // its child's birth, with the pid
-  try { fs.writeFileSync(metaFile, JSON.stringify(meta)); } catch { if (meta.told) keepTold(); }   // (a later try, whose record holds what was said: it is written again)
+  try { fs.writeFileSync(metaFile, JSON.stringify(meta)); } catch { if (meta.told) keepTold(0); }   // (a later try, whose record holds what was said: it is written again)
   child.onData(onChildData);
   child.onExit(onChildExit);
 }
@@ -132,46 +134,43 @@ function persistBuffer() {
   try { fs.writeFileSync(bufferFile, buffer); } catch {}
 }
 
-// row B-1c52: a word that is said goes into the record BEFORE its bytes go out, so whoever hears it there finds it here. One write in TOLD_MS however
-// many are said (the hub waits for longer than that); one that failed is written again until it stands, or the next word is
+// row B-1c52: THE BYTES GO FIRST. What was said in them goes into the record behind them, by a timer: never in the turn of the output, which waits for no storage. (No asynchronous write: one that is still out as the program
+// ends could land over its exit record.) One write in TOLD_MS however many words are said: the hub reads later than that, and again where the record is behind what it heard. One that failed is written again until it stands
 const TOLD_MS = 250, TOLD_AGAIN_MS = [5000, 5000, 5000, 60000];
 let ear = TW && TW.reader(), toldAt = 0, toldTimer = null, toldFails = 0;
-function keepTold() {
-  if (toldTimer) return;
-  const wait = toldAt + TOLD_MS - Date.now();
-  if (wait > 0 && wait <= TOLD_MS) { toldTimer = setTimeout(() => { toldTimer = null; keepTold(); }, wait); return; }
-  toldAt = Date.now(); let why = '';
-  try { if (!overwriteIfPresent(metaFile, JSON.stringify(meta), { pad: true })) why = 'it did not open'; } catch (e) { why = (e && e.code) || 'error'; }
-  if (!why) { if (toldFails) tellHub(meta.told || []); toldFails = 0; return; }   // (somebody may have read the old one meanwhile)
+function keepTold(ms) { if (!toldTimer) toldTimer = setTimeout(writeTold, ms); }
+function writeTold() {
+  toldTimer = null; toldAt = Date.now(); let why = '';
+  try { if (!overwriteIfPresent(metaFile, JSON.stringify(meta), { pad: true, sure: true })) why = 'it did not open, or not all of it was taken'; } catch (e) { why = (e && e.code) || 'error'; }
+  if (!why) { toldFails = 0; return; }
   if (!toldFails) log(`what the program says of itself was not written (${why}); it is written again`);
-  toldTimer = setTimeout(() => { toldTimer = null; keepTold(); }, TOLD_AGAIN_MS[Math.min(toldFails++, TOLD_AGAIN_MS.length - 1)]);
+  keepTold(TOLD_AGAIN_MS[Math.min(toldFails++, TOLD_AGAIN_MS.length - 1)]);
 }
 function toldNow(told) {
-  meta.told = told;
+  meta.told = told; const wait = toldAt + TOLD_MS - Date.now();
   if (toldFails && toldTimer) { clearTimeout(toldTimer); toldTimer = null; }   // (a new word waits for no pause of a write that failed)
-  keepTold();
+  keepTold(wait > 0 && wait <= TOLD_MS ? wait : 0);
 }
 function hear(data) {
   try { const told = TW.takeAll(meta.told, ear.feed(data), Date.now()); if (told !== meta.told) toldNow(told); }
   catch (e) { ear = TW.reader(); log(`what the program says of itself was not read (${(e && e.message) || e})`); }   // (the terminal's output goes on)
 }
-/** …and said once more in the output, which no terminal draws, where the record went on without a word of the program: whoever listens there reads it then */
-function tellHub(words) { if (words.length) try { process.stdout.write(words.map(TW.lineOf).join('')); } catch {} }
-/** The road to a program on another machine was cut (src/terminal-word.js cutOff) */
+/** The road to a program on another machine was cut (src/terminal-word.js cutOff): what is taken back is said in the output too, which no terminal draws, for the hub knows of the cut by nothing else. It breaks no line of the
+ *  program's: that one ended with its road, and this wrapper's own words about the link stand here as well */
 function toldCut() {
   if (!TW) return;
   const told = meta.told || [], stands = TW.cutOff(told); if (stands === told) return;
   toldNow(stands);
-  tellHub(told.filter((x) => !stands.some((y) => y.app === x.app && y.id === x.id)).map((x) => TW.over(x)));
+  const gone = told.filter((x) => !stands.some((y) => y.app === x.app && y.id === x.id)); if (gone.length) try { process.stdout.write(gone.map((x) => TW.lineOf(TW.over(x))).join('')); } catch {}
 }
 
 // Child output → stdout (dtach PTY) + buffer file
 function onChildData(data) {
-  if (TW) hear(data);
   // NOTE: deliberately no ladder reset here — the child is ssh, whose own
   // stderr diagnostics are pty data; the reset lives in onChildExit, gated on
   // the child having LIVED (uptime), which bytes can't fake.
   try { process.stdout.write(data); } catch {}
+  if (TW) hear(data);   // (behind the bytes)
   lastWaitLine = '';
   buffer = (buffer + data).slice(-MAX_BUFFER);
   if (!writeTimer) writeTimer = setTimeout(persistBuffer, 2000);
@@ -272,8 +271,10 @@ function onChildExit({ exitCode, signal }) {
 // reader never sees the empty or half-written file an ftruncate-then-write
 // left readable between two syscalls (measured torn on the FUSE workspace).
 // A buffer (`pad` off) may legitimately shrink and keeps the truncating form.
-function overwriteIfPresent(file, data, { pad = false } = {}) {
-  let fd;
+// `sure` (row B-1c52: what the program says of itself, which is written again until it stands): true only where all of it was
+// taken and the close said nothing; a full quota on a network folder is often told at the close alone.
+function overwriteIfPresent(file, data, { pad = false, sure = false } = {}) {
+  let fd, whole = true;
   try { fd = fs.openSync(file, 'r+'); } catch { return false; }
   try {
     let b = Buffer.from(data);
@@ -281,9 +282,9 @@ function overwriteIfPresent(file, data, { pad = false } = {}) {
       const old = fs.fstatSync(fd).size;
       if (b.length < old) b = Buffer.concat([b, Buffer.alloc(old - b.length, 0x20)]);
     } else fs.ftruncateSync(fd, 0);
-    fs.writeSync(fd, b, 0, b.length, 0);
-  } finally { fd = closeWritten(fd, `${path.basename(file)} (rewritten in place)`, log); }   // B-15ac: a failed close SAID in this wrapper's log, the number forgotten
-  return true;
+    whole = fs.writeSync(fd, b, 0, b.length, 0) === b.length;
+  } finally { fd = closeWritten(fd, `${path.basename(file)} (rewritten in place)`, (l) => { whole = false; log(l); }); }   // B-15ac: a failed close SAID in this wrapper's log, the number forgotten
+  return whole || !sure;
 }
 const WRAPPER_SIGNO = { SIGHUP: 1, SIGINT: 2, SIGTERM: 15 };
 function onWrapperSignal(sig) {

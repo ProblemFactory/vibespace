@@ -435,7 +435,7 @@ console.log('⑤ a close of a written file says a failed close once (its code, w
     channels: P('src/channel-store.js', /journalFd = FC\.closeWritten\(journalFd, 'the channels journal', \(l\) => warn\(`\[channels\] \$\{l\}`\)\);/),
     chat: P('data/bin/chat-wrapper.js', /\} finally \{ fd = closeWritten\(fd, `\$\{path\.basename\(file\)\} \(rewritten in place\)`, log\); \}/),
     codex: P('data/bin/codex-chat-wrapper.js', /\} finally \{ fd = closeWritten\(fd, `\$\{path\.basename\(file\)\} \(rewritten in place\)`, log\); \}/),
-    pty: P('data/bin/pty-wrapper.js', /\} finally \{ fd = closeWritten\(fd, `\$\{path\.basename\(file\)\} \(rewritten in place\)`, log\); \}/),
+    pty: P('data/bin/pty-wrapper.js', /\} finally \{ fd = closeWritten\(fd, `\$\{path\.basename\(file\)\} \(rewritten in place\)`, \(l\) => \{ whole = false; log\(l\); \}\); \}[^\n]*\n\s*return whole \|\| !sure;/),
     job: P('data/bin/job-wrapper.js', /logFd = closeWritten\(logFd, "the job's log \(its rotation\)", \(l\) => \{ logOwed = l; \}\);/) && !/fs\.closeSync\(logFd\)/.test(FILES['data/bin/job-wrapper.js'] || '') && !/fs\.writeSync\(logFd, /.test((FILES['data/bin/job-wrapper.js'] || '').replace(/function logOpen\(\) \{[\s\S]*?\n\}\n/, '')),
     cli: P('data/bin/vibespace-channels', /if \(fh\) fh = await closeWrittenHandle\(fh, 'the attachment being saved', \(w\) => \{ closeSaid = w; \}\);\n\s*if \(closeSaid\) console\.error\(`vibespace-channels: \$\{closeSaid\}`\);/),
   };
@@ -498,7 +498,7 @@ console.log('⑤b every close road, driven: the channels journal, a wrapper\'s r
   const PTY = FILES['data/bin/pty-wrapper.js'];
   const ow = owScene(PTY, 'real');
   ok(ow.refused === 1 && ow.said === 1 && ow.bytes === '{"new":1}', '⑤b a wrapper\'s rewrite in place (pty-wrapper overwriteIfPresent, from its own text): its close refused (placed) is SAID once in the wrapper\'s own log, the meta rewritten', ow);
-  const xow = owScene(PTY.replace(/\} finally \{ fd = closeWritten\(fd, `\$\{path\.basename\(file\)\} \(rewritten in place\)`, log\); \}[^\n]*/, '} finally { try { fs.closeSync(fd); } catch {} }'), 'red');
+  const xow = owScene(PTY.replace(/\} finally \{ fd = closeWritten\(fd, `\$\{path\.basename\(file\)\} \(rewritten in place\)`, \(l\) => \{ whole = false; log\(l\); \}\); \}[^\n]*/, '} finally { try { fs.closeSync(fd); } catch {} }'), 'red');
   ok(xow.refused === 1 && xow.said === 0, 'CONTROL (the wrapper\'s old swallow, in its text): its close refused and NOTHING said — red', xow);
   // THE JOB LOG'S ROTATION (job-wrapper's logOpen + writeLog, from its own text): the close refused AND the reopen throws — the
   // sentence is OWED and written at the next open, the number never a closed one

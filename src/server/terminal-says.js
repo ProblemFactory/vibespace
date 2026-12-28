@@ -16,8 +16,8 @@
  * step again and again for as long as the storage gives no answer at all. A terminal whose item stands has its one record read once a minute: a change that nobody told must not leave it there.
  *
  * A PROGRAM THAT KEEPS NO SUCH RECORD BUT TELLS ITS TERMINAL (Codex, unit 3; src/terminal-word.js has the form, what of it is measured and what only read; src/backend-caps.js `terminalWord` says whose words count): the terminal's own
- * wrapper keeps what was said, on this computer whatever machine the program runs on, and its record is read here as the other is: at the terminal's first look, HEARD_MS after a word was heard, once more behind each attach
- * (ATTACH_MS: a word may have been said, or written, just before anybody listened), and once more before an item is filed. What was heard says WHEN to read, and that the record is not behind it; the record says what
+ * wrapper keeps what was said, on this computer whatever machine the program runs on, and its record is read here as the other is: at the terminal's first look, HEARD_MS after a word was heard, a few times more behind each attach
+ * for as long as nothing was heard (ATTACH_MS: a word may have been said just before anybody listened, and one that the wrapper could not write stands later), and once more before an item is filed. What was heard says WHEN to read, and that the record is not behind it; the record says what
  * stands, and since when: so a hub that starts anew finds the same wait. A wrapper from before that keeps nothing: then what this hub heard since its attach counts, of a terminal of this computer alone (elsewhere the link
  * may be cut, and such a wrapper does not say so), and nothing is known until the next word.
  *
@@ -45,7 +45,7 @@ const NOTE_MS = 250;                   // …and so are the calls of the list's 
 const TORN_MS = [500, 2000, 10000, 60000];   // what could not be read is read again, the last step for as long as it cannot (one record, of one terminal)
 const READ_MS = 5000, HUNG_MAX = 3;    // one question of the records takes no longer; who has one that never answered asks no other, and with three of those nobody does until one of them is answered
 const HEARD_MS = 300;                  // a word was heard: the wrapper has written it by then (its TOLD_MS), and a flood of them is one reading in that time
-const ATTACH_MS = 10 * 1000;
+const ATTACH_MS = [10 * 1000, 60 * 1000, 5 * 60 * 1000];   // since that attach, or since the look before
 const STRANGER_MS = 60 * 1000;
 const YOUNG_MS = 5000;                 // …or this long, while a terminal's own wrapper has not said its number yet
 const STRANGERS_MAX = 2000;
@@ -148,19 +148,20 @@ function create({ activeSessions, standing = () => require('./window-standing.js
     const k = of(s), rec = await askOf(hangsTold, id, () => sidecar(id)); if (!stands(id, s) || stopped) return;
     const older = !!rec && rec.told === undefined, unread = !rec || (!older && !P.holds(rec.told, k.heard, app, now())), told = older ? (s.host ? null : k.told) : rec && rec.told, says = unread || (older && !told) ? undefined : P.saysIn(told, app);
     k.says = says || null;
-    if (says === undefined) {   // not known now, and no end of a wait. A record that could not be read, or is behind what was heard, is asked again; what nobody knows is over with the next word
+    if (unread || (older && !told)) {   // not known now, and no end of a wait. A record that could not be read, or is behind what was heard, is asked again
       if (unread) askAgain(id, s, k);
       k.torn++; return;
     }
-    k.torn = 0; judge(id, s, { fresh: true });
+    k.torn = 0; judge(id, s, { fresh: true });   // (a word that nobody knows is one all the same: the wait before it is over, as it is where a Claude's record says one)
   }
   function heardFrom(id, s) {
     const k = of(s); if (stopped || k.more) return; if (k.hears) { k.more = true; return; }   // (one that is said while a reading is due may come behind it in the record: one more reading then)
     k.hears = timer(() => { const more = k.more; k.hears = null; k.more = false; inTurn(() => readTold(id, s)); if (more) heardFrom(id, s); }, HEARD_MS);
   }
+  const lookLate = (id, s, k, nth = 0) => { k.late = nth < ATTACH_MS.length ? timer(() => { if (nth && k.heard) return; inTurn(() => readTold(id, s)); lookLate(id, s, k, nth + 1); }, ATTACH_MS[nth]) : null; };
   function ear(id, s) {
     const app = tells(s); if (!app || stopped) return null;
-    const k = of(s), r = P.reader(); k.heard = null; k.told = null; drop(k.late); k.late = timer(() => { k.late = null; inTurn(() => readTold(id, s)); }, ATTACH_MS); heardFrom(id, s);   // (what was said while nobody was attached is in the record alone)
+    const k = of(s), r = P.reader(); k.heard = null; k.told = null; drop(k.late); lookLate(id, s, k); heardFrom(id, s);   // (what was said while nobody was attached is in the record alone)
     return (piece) => {
       const words = r.feed(piece).map(P.wordOf).filter((w) => w && (!w.app || w.app === app)), at = now(); if (!words.length) return;
       k.told = words.reduce((l, w) => P.take(l, w, at), k.told || []); k.heard = { ...words[words.length - 1], at }; heardFrom(id, s);
