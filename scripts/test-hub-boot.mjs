@@ -307,7 +307,7 @@ const hubMidExit = (H, tag, { newOwner = false } = {}) => {
   const kill = (pid) => { recK.push(pid); if (pid !== 9007001) return; fs.rmSync(path.join(F, '9007001', 'environ'), { force: true });   // mid-exit: its environ empty, its cwd stays
     if (newOwner) fs.writeFileSync(path.join(F, '9007001', 'stat'), '9007001 (x) S 1 9007001 9007001 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 2000 0 0'); };   // …or the pid already another process's
   const { out, said: s9 } = saidDuring(() => H.endHub({ pid: 9007001, starttime: 1000, root: R, procRoot: F, kill, graceMs: 0 }));   // the scene is the listing after the signal, not record 2977's grace (r7893): ONE hard signal
-  return { killed: recK, left: out.left.map((x) => `${x.pid}:${x.why}`), said: s9.filter((l) => /left pid 700[12]/.test(l)).map((l) => (/left pid (\d+)/.exec(l) || [])[1]) };
+  return { killed: recK, left: out.left.map((x) => `${x.pid}:${x.why}`), said: s9.filter((l) => /left pid 900700[12]/.test(l)).map((l) => (/left pid (\d+)/.exec(l) || [])[1]) };
 };
 const m9 = hubMidExit(HB, 'midexit');
 ok(JSON.stringify(m9.killed) === '[9007001]' && JSON.stringify(m9.left) === '["9007002:its cwd only"]' && JSON.stringify(m9.said) === '["9007002"]', 'THE HUB MID-EXIT (signalled, its environ empty, its cwd in the root) is NOT reported left; the cwd-only stranger never signalled is left and said — who is signalled unchanged (the hub only)', m9);

@@ -319,14 +319,14 @@ console.log('— ④ real processes and the End door');
     const budgets = [];
     await DOOR.endLeft({ _leftBehind: [{ at: 4, mark, rows: [row(mine), row(theirs)] }] }, { by: { kind: 'human' }, at: 4, still: async (rw, mk, o) => { budgets.push(o.maxMs); return 'gone'; } });
     ok(budgets.length === 2 && budgets.every((b) => b > 0 && b <= 1500) && budgets[1] <= budgets[0], '④ the press\'s re-checks share ONE deadline (each row gets what is left of it, never a fresh bound each)', budgets);
-    const dProc = fakeProc([{ pid: 9810, comm: 'fusey', start: AFTER, ppid: 1, env: [MARK], threadD: true }]);
-    const dCheck = await LB.stillLeft({ pid: 9810, start: AFTER }, MARK, { procRoot: dProc, maxMs: CEIL });   // «unread» by the D check, never by the bound
+    const dProc = fakeProc([{ pid: 9009810, comm: 'fusey', start: AFTER, ppid: 1, env: [MARK], threadD: true }]);
+    const dCheck = await LB.stillLeft({ pid: 9009810, start: AFTER }, MARK, { procRoot: dProc, maxMs: CEIL });   // «unread» by the D check, never by the bound
     const noD = M.load('src/left-behind.js', anchored(SRC, "if (s && s.state === 'D') return null; }", '}', 'B-69a7 the D-thread check'), 'nod');
-    const dMut = await noD.stillLeft({ pid: 9810, start: AFTER }, MARK, { procRoot: dProc, maxMs: CEIL });
+    const dMut = await noD.stillLeft({ pid: 9009810, start: AFTER }, MARK, { procRoot: dProc, maxMs: CEIL });
     ok(dCheck === 'unread' && !!dMut && typeof dMut === 'object', '④ the press\'s own environ read has the scan\'s stuck check: a process with a thread in D is never read at the press («unread») — RED CONTROL: without the check it is read', { dCheck, dMut });
-    const fifoProc = fakeProc([{ pid: 9800, comm: 'held', start: AFTER, ppid: 1, fifo: true }]);
+    const fifoProc = fakeProc([{ pid: 9009800, comm: 'held', start: AFTER, ppid: 1, fifo: true }]);
     await freed();
-    const stuckCheck = await cutRead(() => LB.envSlotsBusy() === 1, (maxMs) => LB.stillLeft({ pid: 9800, start: AFTER }, MARK, { procRoot: fifoProc, maxMs }), 200);
+    const stuckCheck = await cutRead(() => LB.envSlotsBusy() === 1, (maxMs) => LB.stillLeft({ pid: 9009800, start: AFTER }, MARK, { procRoot: fifoProc, maxMs }), 200);
     ok(LB.envSlotsBusy() === 1, '④ FORMED: the press\'s stuck read had opened its file when it was cut (its slot is held)', { stuckCheck, busy: LB.envSlotsBusy() });
     await freed();
     ok(stuckCheck === 'unread', '④ the press\'s own environ read has the scan\'s stuck check and time bound: a read that never returns answers «unread», never hangs the press', stuckCheck);
