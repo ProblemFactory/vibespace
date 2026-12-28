@@ -2304,7 +2304,8 @@ function create({
     const rg = resolveGroup(group.id, by, { archived: true }); if (!rg.ok) return rg;   // …and it may have left, or the group be gone
     const g = rg.group;
     if (by !== G.OWNER) noteReadByItself(g, by, records);
-    return { ok: true, group: view(g, records.map((r) => r.vendorId)), records: records.map((r) => G.recordFor(g, by, r)) };   // B-0ec4: a member reads who took a message back from it and when, never its words
+    // (`unread`, as the list says it: behind a lost connection, and in a window that a layout laid again, this page is all that a window hears of its group, and the person's first touch marks as read what is new in it)
+    return { ok: true, group: { ...view(g, records.map((r) => r.vendorId)), ...(by === G.OWNER ? { unread: ownerUnread(g) } : {}) }, records: records.map((r) => G.recordFor(g, by, r)) };   // B-0ec4: a member reads who took a message back from it and when, never its words
   }
   // r7157: the window's and the agent's read answer a log not read BY NAME, as a platform conversation's page does — never «no messages»
   const pageUnread = (gid, e) => { sayUnreadable(gid, e); return { ok: false, code: 'page-unreadable', error: 'this group\'s messages could not be read just now — nothing was read; try again' }; };
