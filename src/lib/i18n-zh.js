@@ -17658,6 +17658,7 @@ export default {
   "Keep": "保留", // the exit check (the owner 2026-11-17)
   "Checking through this profile's proxy…": "正在经这个配置的代理检查…", // the exit check (the owner 2026-11-17)
   "Read — check each field, then Keep.": "已读到——请核对每一项，然后点「保留」。", // the exit check (the owner 2026-11-17)
+  "Read — what you typed meanwhile stands; there it read {read}. Check each field, then Keep.": "已读到——你在此期间输入的内容保持不变，那里读到的是 {read}。请核对每一项，然后点「保留」。",
   "{label}'s exit is kept — an engine plugin reads it when the browser starts": "已保留 {label} 的出口——浏览器启动时引擎插件会读取它", // the exit check (the owner 2026-11-17)
   "exit {where}": "出口 {where}", // the exit check (the owner 2026-11-17)
   "Its exit: {ip} · {where} — {how}, {age}": "它的出口：{ip} · {where}——{how}，{age}", // the exit check (the owner 2026-11-17)

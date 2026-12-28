@@ -14,6 +14,7 @@ import { icon, el, btn } from './channel-chrome.js';
 import { routeErrorText } from './channel-words.js';
 import * as V from './webhook-view.js';
 import { attachDictation, voiceField } from './voice-input.js'; // lane voice-everywhere: the microphone on every message box
+import { follow, layRows, settle } from './person-input.js';
 
 const JSON_HDR = { 'Content-Type': 'application/json' };
 const BASE = '/api/channels/webhook/paths';
@@ -180,9 +181,10 @@ export function showCallersDialog(app, slug, { adapterId = 'webhook', title = ''
   list.dataset.whCallers = slug;
   m.body.appendChild(list);
   const rows = new Map();
-  let callers = [];
+  let callers = [], asked = 0;
   async function load() {
-    const r = await fetchJson(BASE);
+    const mine = ++asked, r = await fetchJson(BASE);
+    if (mine !== asked) return;   // a newer read draws
     // r3145: a held list is said IN PLACE (the list's own place), once — never «No caller yet»
     const hw = V.heldWords(r);
     list.querySelector('.chan-wh-held')?.remove();
@@ -201,25 +203,23 @@ export function showCallersDialog(app, slug, { adapterId = 'webhook', title = ''
     for (const c of callers) {
       const v = V.callerRow(c);
       seen.add(v.id);
-      const sig = JSON.stringify(v);
-      let row = rows.get(v.id);
-      if (row && row.dataset.sig === sig) { list.appendChild(row); continue; }
-      const fresh = callerEl(v);
-      fresh.dataset.sig = sig;
-      if (row) row.replaceWith(fresh); else list.appendChild(fresh);
-      rows.set(v.id, fresh);
+      const row = rows.get(v.id);
+      if (row && row.revoked === v.revoked) row.draw(v); else rows.set(v.id, callerEl(v));   // a row is made once: each call of that caller moves its «last call», and an open Delivery… stands (row B-b4ff)
     }
-    for (const [id, row] of rows) if (!seen.has(id)) { row.remove(); rows.delete(id); }
+    for (const id of [...rows.keys()]) if (!seen.has(id)) rows.delete(id);
+    layRows(list, [...[...list.children].filter((n) => !n.dataset.whCaller), ...callers.map((c) => rows.get(String(c.id)).el)]);
   }
+  /** one caller's row, made once → { el, revoked, draw(v) } */
   function callerEl(v) {
     const r = el('div', 'chan-wh-caller' + (v.revoked ? ' chan-wh-revoked' : ''));
     r.dataset.whCaller = v.id;
-    const head = el('div', 'chan-wh-caller-head');
-    head.append(icon('robot', 12), el('b', 'chan-wh-caller-name', v.name), el('span', 'chan-wh-chip', v.id), el('span', 'chan-wh-chip', v.auth));
-    r.appendChild(head);
-    r.appendChild(el('div', 'chan-wh-caller-line', v.delivery));
-    r.appendChild(el('div', 'chan-wh-caller-line chan-wh-dim', v.facts.join(' · ')));
-    if (v.revoked) return r;
+    const head = el('div', 'chan-wh-caller-head'), name = el('b', 'chan-wh-caller-name', v.name), auth = el('span', 'chan-wh-chip', v.auth);
+    head.append(icon('robot', 12), name, el('span', 'chan-wh-chip', v.id), auth);
+    const delivery = el('div', 'chan-wh-caller-line', v.delivery), facts = el('div', 'chan-wh-caller-line chan-wh-dim', v.facts.join(' · '));
+    r.append(head, delivery, facts);
+    let editing = null;   // its Delivery… while it stands open
+    const made = { el: r, revoked: v.revoked, draw: (now) => { v = now; name.textContent = v.name; auth.textContent = v.auth; delivery.textContent = v.delivery; facts.textContent = v.facts.join(' · '); editing?.follow(); } };
+    if (v.revoked) return made;
     const acts = el('div', 'chan-wh-acts');
     const rot = btn(t('Rotate…'), async () => {
       if (!(await showConfirmDialog({ title: t('Rotate the token'), message: t('Rotate the token of {name}? Its old token stops working at once.', { name: v.name }), confirmText: t('Rotate'), danger: true }))) return;
@@ -238,15 +238,17 @@ export function showCallersDialog(app, slug, { adapterId = 'webhook', title = ''
     });
     rev.prepend(icon('block', 11)); rev.dataset.whRevoke = v.id;
     const edit = btn(t('Delivery…'), () => {
-      if (r.querySelector('.chan-wh-delivery')) return;
-      const dp = deliveryPicker({ mode: v.mode, replyUrl: v.replyUrl });
-      const was = JSON.stringify(dp.value());
-      const ed = {
+      if (editing) return;
+      const dp = deliveryPicker({ mode: v.mode, replyUrl: v.replyUrl }), stored = () => JSON.stringify(v.mode === 'reply-url' ? { mode: v.mode, replyUrl: v.replyUrl } : { mode: v.mode });
+      let was = stored(); settle(dp.url);
+      const ed = editing = {
         dirty: () => dp.box.isConnected && JSON.stringify(dp.value()) !== was,
+        follow: () => { if (ed.dirty()) return; dp.sel.value = v.mode; follow(dp.url, v.replyUrl); dp.sel.onchange(); was = stored(); },   // nobody typed: another device's save is shown (an address typed and put aside for another choice stands in its box)
         save: async () => {
-          const a = await post(`${BASE}/${enc(slug)}/callers/${enc(v.id)}/delivery`, { delivery: dp.value() });
+          const sent = dp.value(), a = await post(`${BASE}/${enc(slug)}/callers/${enc(v.id)}/delivery`, { delivery: sent });
           if (!a || !a.ok) { const w = t('Delivery not saved: {why}', { why: why(a) }); showToast(w, { type: 'error' }); return w; }
-          edits.delete(ed);
+          was = JSON.stringify(sent); if (sent.replyUrl) settle(dp.url, sent.replyUrl);
+          if (!ed.dirty()) { edits.delete(ed); dp.box.remove(); editing = null; }   // typed on meanwhile: it stands
           showToast(t('Delivery saved'));
           load();
           return true;
@@ -260,7 +262,7 @@ export function showCallersDialog(app, slug, { adapterId = 'webhook', title = ''
     edit.dataset.whDelivery = v.id;
     acts.append(edit, rot, rev);
     r.appendChild(acts);
-    return r;
+    return made;
   }
   // REGISTER — folded under its button; the answer's token goes straight to showTokenOnce
   const form = el('div', 'chan-wh-register');

@@ -61,7 +61,7 @@ const WSRC = read('src/lib/channel-webhook.js');
 const census = tokenCensus(WSRC);
 const handOffs = (WSRC.match(/showTokenOnce\(\{ caller: a\.caller, token: a\.token/g) || []).length;
 ok(census.start > 0 && census.bad.length === 0 && handOffs === 2, `the token is read ONLY as the hand-off to showTokenOnce (register + rotate = ${handOffs}); no storage, no state`, census.bad);
-const MUT = WSRC.replace("r.appendChild(el('div', 'chan-wh-caller-line', v.delivery));", "r.appendChild(el('div', 'chan-wh-caller-line', v.delivery + (c.token || '')));");
+const MUT = WSRC.replace("const delivery = el('div', 'chan-wh-caller-line', v.delivery),", "const delivery = el('div', 'chan-wh-caller-line', v.delivery + (c.token || '')),");
 ok(MUT !== WSRC && tokenCensus(MUT).bad.length === 1, 'RED CONTROL: a caller row that re-reads the token (a mutant) is caught by the census');
 const shown = WSRC.slice(WSRC.indexOf('export function showTokenOnce('));
 ok(gateOf(/onClose: \(\) => \{ secret = ''; \}/.test(shown)) && gateOf(/closeOnBackdrop: false/.test(shown)) && verdictOf(/'Shown once — rotate to get a new one\.'/.test(shown)), 'the dialog: "Shown once — rotate to get a new one.", no backdrop close, its copy of the secret dropped on close');

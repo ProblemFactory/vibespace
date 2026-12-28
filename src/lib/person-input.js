@@ -89,3 +89,18 @@ export function holdFill(box) { if (!box) return; personInput(box); BOX.get(box)
 /** A box that commits ON CHANGE: `box.onchange = personChange(box, (e) => …)` — the commit runs only when `personPut(box)` (a fill's
  *  value stays in the box, uncommitted; the person's next act in it makes its next change theirs). → the handler */
 export function personChange(box, fn, kind) { personInput(box, kind); return function onPersonChange(e) { if (!personPut(box)) return undefined; return fn.call(this, e); }; }
+
+/* ── WHAT A PERSON TYPED STANDS while the page draws again (rows of r18451 and B-b4ff) ── */
+const GIVEN = new WeakMap();   // box → the words the page last gave it (never what a person typed)
+/** The box takes `value` only while it still says what it was last given; from then on `value` is what it was given. */
+export function follow(box, value) { const v = String(value ?? ''); if (box.value === given(box) && box.value !== v) box.value = v; GIVEN.set(box, v); }
+/** What the box was last given ('' = nothing yet): a box that says something else is the person's. */
+export const given = (box) => GIVEN.get(box) ?? '';
+/** What the hub took from the box, or what stood in it at a press: these words are as given ones now. */
+export function settle(box, words = box.value) { GIVEN.set(box, String(words ?? '')); }
+/** Lay `want` in `list`, in this order: what is not in it goes, and a row that keeps its place is never taken out and in again (its box would lose the caret). */
+export function layRows(list, want) {
+  for (const n of [...list.childNodes]) if (!want.includes(n)) n.remove();
+  let at = list.firstChild;
+  for (const n of want) if (n === at) at = at.nextSibling; else list.insertBefore(n, at);
+}

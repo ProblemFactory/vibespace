@@ -201,7 +201,7 @@ for (const [file, copy, RED] of [
   ['browser-new-profile.js', 'browser-new-profile-release.js', [
     ['again = st.cloneFor === h && st.cloneSources;', 'again = null;'],
     ['    if (!picks || st.closed) return;\n', '    return;\n'],
-    ['if (order.length !== list.children.length || order.some((n, i) => n !== list.children[i])) list.replaceChildren(', 'list.replaceChildren('],
+    ["import { layRows } from './person-input.js';", 'const layRows = (list, order) => list.replaceChildren(...order);'],
     ['before = whoBefore ? whoBefore.selected : null;', 'before = null;'],
     ["const gone = whoMode() === 'only' ? sel.filter((k) => !canPick(k)) : [];", 'const gone = [];'],
   ]],

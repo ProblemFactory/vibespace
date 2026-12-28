@@ -18,6 +18,7 @@ import { ALLOWLIST_COMMAND, GPU_COMMAND } from '../remoteapp.js';
 import { enterSubmits } from './chat-enter-keys.js';
 import { agentUpdateDoor } from './agent-update-door.js'; // B-bd27 X1: «Update its agent…» where the agent cannot read the settings
 import { settingsDoor } from './machine-settings-door.js'; // lane machine-needs-at-pairing pick 2: the settings page's door on the line that states the need
+import { follow, given, settle } from './person-input.js';   // what a person typed stands over an answer
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const btn = (cls, text, onclick) => { const b = el('button', cls, text); b.type = 'button'; b.onclick = onclick; return b; };
@@ -115,13 +116,12 @@ export function openRemoteappSettings(app, m) {
     factsBox.append(ready);
   }
   // WHAT THE PERSON TYPED STANDS OVER AN ANSWER (r18451): a box takes the saved value only while it holds what the last answer (or a landed
-  // Save) left in it; the password is emptied by the Save that landed with it, by nothing else
-  const follow = (f, value) => { if (f.i.value === (f.was || '')) f.i.value = value; f.was = value; };
+  // Save) left in it (`follow`); the password is emptied by the Save that landed with it, by nothing else
   function drawSetup() {
     const v = (setup && setup.values) || {};
     const set = (setup && setup.set) || {};
-    follow(fu, v.user || '');
-    follow(fd, v.domain || '');
+    follow(fu.i, v.user);
+    follow(fd.i, v.domain);
     fp.i.placeholder = set.password ? t('Saved — type to replace') : '';
     const pinned = !!v.certFp;
     if (setup && setup.refused) certLine.textContent = t('{machine} showed a different certificate at the last launch, so the launch was refused. If the machine was reinstalled, trust it again.', { machine });
@@ -147,14 +147,14 @@ export function openRemoteappSettings(app, m) {
   }
   async function doSave() {
     const patch = {};   // only what the person changed: a name saved on another device, or one not read yet, is not written over
-    if (fu.i.value !== (fu.was || '')) patch.user = fu.i.value;
-    if (fd.i.value !== (fd.was || '')) patch.domain = fd.i.value;
+    if (fu.i.value !== given(fu.i)) patch.user = fu.i.value;
+    if (fd.i.value !== given(fd.i)) patch.domain = fd.i.value;
     if (fp.i.value) patch.password = fp.i.value;
     save.disabled = true;
     const r = await post('/api/desktop/machine-desktop/remoteapp/setup', { host: m.hostId, ...patch });
     save.disabled = false;
     if (!r || r.error) { showToast(remoteappCardRefusal(r, machine), { type: 'error' }); return; }
-    if ('user' in patch) fu.was = patch.user; if ('domain' in patch) fd.was = patch.domain; if (fp.i.value === patch.password) fp.i.value = '';   // typed on meanwhile: it stands
+    if ('user' in patch) settle(fu.i, patch.user); if ('domain' in patch) settle(fd.i, patch.domain); if (fp.i.value === patch.password) fp.i.value = '';   // typed on meanwhile: it stands
     setup = { ...r.setup, refused: setup && setup.refused }; drawSetup();
     showToast(t('Saved {machine}’s sign-in', { machine }));
   }

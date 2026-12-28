@@ -37,6 +37,7 @@ const SETTINGS_DOORS = Object.freeze({
   frontends: { label: () => t('Paired frontends…'), when: (app) => typeof app._openFrontends === 'function', run: (app) => app._openFrontends() },
   connections: { label: () => t('Connections…'), when: (app) => typeof app._openConnections === 'function', run: (app) => app._openConnections() },   // row B-2565 U4: the declared connections (src/lib/connections-dialog.js)
 });
+const secretOf = (l) => (l.to.kind === 'plugin-secret' ? `${l.to.id}/${l.to.key}` : '');   // a link row that holds a plugin's hidden value: its name
 const DECISION_BUDGET_PATH = 'plugin.llm.dailyBudgetUsd';   // src/plugin-settings.js: the judge's daily cap row
 const SERVER_EXIT_ROWS = Object.freeze(['browser.serverExitAuto', 'browser.serverExitService', 'browser.exitCheckUrl']);   // row B-1c15: what the line of this server's exit goes by
 const VOICE_SUGGEST_PATH = 'plugin.voice-input.suggest';     // src/plugin-settings.js: 「词典建议」 — its row lists the words suggested now
@@ -271,9 +272,11 @@ class SettingsUI {
   /** a plugin section's LINK row (src/plugin-settings.js linksOf — no value, never in settings.json): the on-switch's
    *  place (the Plugins list), the key's place (Services › Integrations) or a plugin-held secret (written to the
    *  plugin itself, never shown again) */
-  _pluginLinkRow(l) {
+  _pluginLinkRow(l, typed) {
+    const own = secretOf(l);
+    if (typed.has(own)) return typed.get(own);   // somebody typed in it: the same row, for its words are in its box and nowhere else (row B-b4ff)
     const row = document.createElement('div');
-    row.className = 'settings-row settings-link-row'; row.dataset.link = l.to.kind;
+    row.className = 'settings-row settings-link-row'; row.dataset.link = l.to.kind; if (own) row.dataset.secretOf = own;
     const info = document.createElement('div'); info.className = 'settings-row-info';
     info.append(Object.assign(document.createElement('div'), { className: 'settings-row-label', textContent: t(l.label) }), Object.assign(document.createElement('div'), { className: 'settings-row-desc', textContent: t(l.description || '') }));
     const ctl = document.createElement('div'); ctl.className = 'settings-row-control';
@@ -282,9 +285,10 @@ class SettingsUI {
       const inp = document.createElement('input'); inp.type = 'password'; inp.className = 'settings-input-text'; inp.autocomplete = 'off'; inp.placeholder = '••••••••';
       b.textContent = t('Save');
       b.onclick = async () => {
-        const r = await fetchJson(`/api/plugins/${encodeURIComponent(l.to.id)}/config`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ [l.to.key]: inp.value }) });
+        const sent = inp.value, r = await fetchJson(`/api/plugins/${encodeURIComponent(l.to.id)}/config`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ [l.to.key]: sent }) });
         if (!r || r.error) { showToast((r && r.error) || t('Server unreachable — nothing was changed'), { type: 'error' }); return; }
-        inp.value = ''; showToast(t('Saved'));
+        if (inp.value === sent) inp.value = '';   // typed on meanwhile: it stands
+        showToast(t('Saved'));
       };
       ctl.append(inp, b);
     } else {
@@ -299,6 +303,10 @@ class SettingsUI {
   _renderContent(content, nav) {
     this._drawFoot();   // B-225b: the foot follows the hold at every draw
     this._dropReloadSubs();   // verifier #1: the rows drawn last time leave with their listeners
+    // a hidden value somebody is typing outlives the draw in its own row: its section is drawn whatever the search leaves out, and under a hold the row stands alone (row B-b4ff)
+    const typed = new Map([...content.querySelectorAll('.settings-link-row[data-secret-of]')].filter((x) => x.querySelector('input').value).map((x) => [x.dataset.secretOf, x]));
+    const at = document.activeElement, inTyped = [...typed.values()].some((x) => x.contains(at)), caret = inTyped && at.matches('input') ? [at.selectionStart, at.selectionEnd] : null;
+    const backToTyped = () => { if (inTyped) { at.focus({ preventScroll: true }); if (caret) at.setSelectionRange(...caret); } };
     content.innerHTML = '';
     nav.innerHTML = '';
 
@@ -308,7 +316,8 @@ class SettingsUI {
       const p = document.createElement('p');
       p.className = 'settings-held';
       p.textContent = storeHeldWords(this.settings.held);
-      content.append(p);
+      content.append(p, ...typed.values());
+      backToTyped();
       return;
     }
     const query = this._search;
@@ -325,6 +334,7 @@ class SettingsUI {
     const vm = settingsViewModel(SETTINGS_SCHEMA, { categories: SETTINGS_CATEGORIES, query, showAdvanced: this._showAdvanced, ctx: this._viewCtx(), isModified: (p) => this.settings.isModified(p), t, reveal: this._reveal || '' });   // reveal: lane setting-doors pick 1
     const grouped = {};
     for (const cat of SETTINGS_CATEGORIES) grouped[cat] = this._onlyCategory && cat !== this._onlyCategory ? { ...vm.byCategory[cat], show: false } : vm.byCategory[cat];
+    if (typed.size) for (const cat of SETTINGS_CATEGORIES) if (pluginSectionFor(cat)?.links.some((l) => typed.has(secretOf(l)))) grouped[cat] = { ...grouped[cat], show: true };
 
     // THE NAV IS A TREE (2.369.132, owner "设置分级"): one head per group, the
     // categories under it. Desktop heads fold (persisted per device); a search
@@ -431,7 +441,7 @@ class SettingsUI {
       if (sec.hiddenAdvanced) section.appendChild(this._hiddenAdvancedLine(sec.hiddenAdvanced, content, nav));
       // a built-in plugin's section ends with its LINK rows (src/plugin-settings.js linksOf — lane plugin-settings-p0)
       const ps = pluginSectionFor(cat);
-      if (ps) for (const l of ps.links) section.appendChild(this._pluginLinkRow(l));
+      if (ps) for (const l of ps.links) section.appendChild(this._pluginLinkRow(l, typed));
 
       content.appendChild(section);
     }
@@ -457,6 +467,7 @@ class SettingsUI {
     };
     content.onscroll = spy;
     spy();
+    backToTyped();
   }
 
   /** "N advanced settings hidden · Show" — the end of a category while the header switch is off. Show turns the

@@ -111,9 +111,9 @@ const cardSrc = fs.readFileSync(path.join(REPO, 'src/lib/remoteapp-card.js'), 'u
 const anchor = '  const takeover = el(\'p\', \'ra-takeover\', consoleTakeoverWords());';
 ok(cardSrc.split(anchor).length === 2, 'the control\'s anchor is found once in the card');
 // r18451: the same control card also writes an answer over what is typed, as the release did
-const OVER = [["    follow(fu, v.user || '');\n    follow(fd, v.domain || '');\n", "    if (document.activeElement !== fu.i) fu.i.value = v.user || '';\n    if (document.activeElement !== fd.i) fd.i.value = v.domain || '';\n    fp.i.value = '';\n"],
+const OVER = [["    follow(fu.i, v.user);\n    follow(fd.i, v.domain);\n", "    if (document.activeElement !== fu.i) fu.i.value = v.user || '';\n    if (document.activeElement !== fd.i) fd.i.value = v.domain || '';\n    fp.i.value = '';\n"],
   ["    save.disabled = false;\n    if (!r || r.error) {", "    save.disabled = false;\n    fp.i.value = '';\n    if (!r || r.error) {"],
-  ["    if (fu.i.value !== (fu.was || '')) patch.user = fu.i.value;\n    if (fd.i.value !== (fd.was || '')) patch.domain = fd.i.value;\n", '    patch.user = fu.i.value; patch.domain = fd.i.value;\n']];
+  ["    if (fu.i.value !== given(fu.i)) patch.user = fu.i.value;\n    if (fd.i.value !== given(fd.i)) patch.domain = fd.i.value;\n", '    patch.user = fu.i.value; patch.domain = fd.i.value;\n']];
 ok(OVER.every(([from]) => cardSrc.split(from).length === 2), 'the control\'s three anchors of what is typed are found once in the card');
 const mutCard = OVER.reduce((src, [from, to]) => src.replace(from, () => to), cardSrc).replace(anchor, "  const takeover = el('p', 'ra-takeover-gone', '');").replace('export function openRemoteappSettings(', 'export function openRemoteappSettingsMut(');
 const entry = `import { showMachineDesktopDialog } from ${JSON.stringify(path.join(REPO, 'src/lib/machine-desktop.js'))};

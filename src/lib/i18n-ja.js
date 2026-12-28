@@ -17657,6 +17657,7 @@ export default {
   "Keep": "保持", // the exit check (the owner 2026-11-17)
   "Checking through this profile's proxy…": "このプロファイルのプロキシ経由で確認しています…", // the exit check (the owner 2026-11-17)
   "Read — check each field, then Keep.": "読み取りました——各項目を確認してから「保持」を押してください。", // the exit check (the owner 2026-11-17)
+  "Read — what you typed meanwhile stands; there it read {read}. Check each field, then Keep.": "読み取りました——その間に入力した内容はそのまま残しています（読み取った値は {read}）。各項目を確認してから「保持」を押してください。",
   "{label}'s exit is kept — an engine plugin reads it when the browser starts": "{label} の出口を保持しました——ブラウザの起動時にエンジンのプラグインが読み取ります", // the exit check (the owner 2026-11-17)
   "exit {where}": "出口 {where}", // the exit check (the owner 2026-11-17)
   "Its exit: {ip} · {where} — {how}, {age}": "出口：{ip} · {where}——{how}、{age}", // the exit check (the owner 2026-11-17)

@@ -503,6 +503,54 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
     }, again ? 4000 : 200);
   };
 
+  let exportRow = null;   // Export / Import's row, for as long as the window stands: { el, input, pf, suggested }
+  const makeExportRow = (suggested) => {
+    const repoRow = document.createElement('div'); repoRow.className = 'task-detail-section'; repoRow.dataset.moreRow = 'export';
+    repoRow.innerHTML = `<div class="task-detail-label">${escHtml(t('Export / Import'))}<span class="task-detail-hint">${escHtml(t('a self-contained markdown file (frontmatter + objective + activity) — commit it into a git repo so the task travels with the code, or move it between machines'))}</span></div>`;
+    const repoWrap = document.createElement('div'); repoWrap.className = 'task-detail-acwrap task-detail-ctxrow';
+    const repoInput = document.createElement('input'); repoInput.className = 'task-detail-input';
+    repoInput.placeholder = t('Absolute path for the .md file');
+    repoInput.value = suggested;
+    // lane path-field: the file field — a relative path resolves, a missing file is made only once ticked, and what does not
+    // take is said under the field (「未生效：…」) — the export / import buttons read its resolution
+    // B-5736's follow (r1218 1): the box's prefill is the PRODUCT's suggestion — a first export writes it in one press (the field gives the
+    // «create» choice for that path while the box holds it untouched); a path the person types keeps the tick rule
+    const repoPf = pathField(repoInput, { kind: 'file', create: 'ask', id: 'task-export-file', createWhen: t('Create this file when exporting'), suggests: repoInput.value });
+    // the field's resolution (a relative one too) — B-5736: one that does not take is said under the field and nothing is sent: never the
+    // box's raw text (it skipped the field's judge and its «create» tick)
+    const repoAnswer = async () => { if (!repoInput.value.trim()) return ''; const v = await repoPf.commit(); if (!v) { const vd = repoPf.verdict(); if (vd?.text) showToast(vd.text, vd.status === 'pending' ? {} : { type: 'error' }); return null; } return v; };   // r1279 c: «Asking the machine…» is information
+    const exportBtn = document.createElement('button'); exportBtn.className = 'task-detail-btn'; exportBtn.textContent = t('Export');
+    exportBtn.onclick = async () => {
+      const v = await repoAnswer();
+      if (v === null) return;   // said under the field (and in the toast)
+      if (!v) { showToast(t('Enter a file path first'), { type: 'error' }); return; }
+      const p = v.path;
+      try {
+        const res = await fetch(`/api/tasks/${encodeURIComponent(taskId)}/export`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: p }) });
+        const d = await res.json().catch(() => ({}));
+        if (res.ok) { showToast(t('Exported to {path}', { path: d.path })); repoPf.refresh(); }   // the file is there now: the field's «absent» answer is stale (an Import next is asked again, never refused on it)
+        else showToast(d.code === 'TASK_GROUPS_UNREAD' ? t("Task Groups cannot be read right now — nothing was recorded. For you says why and what to do.") : (d.error || t('Export failed')), { type: 'error' });   // THE STORE HELD UNREAD: the page's own words   // r1279: a refused export SAYS its error (a comment once swallowed this branch)
+      } catch { showToast(t('Export failed — server unreachable'), { type: 'error' }); }
+    };
+    const importBtn = document.createElement('button'); importBtn.className = 'task-detail-btn'; importBtn.textContent = t('Import');
+    importBtn.title = t('Read a task markdown file back into the store (its frontmatter id/title/status are authoritative; existing sessions/folders/progress are preserved)');
+    importBtn.onclick = async () => {
+      const v = await repoAnswer();
+      if (v === null) return;   // said under the field (and in the toast)
+      if (!v) { showToast(t('Enter the .md file path first'), { type: 'error' }); return; }
+      // r1218 3: the one field is Export's too — its «create» answer is no file to read: Import refuses it by name, in its own words
+      if (v.create) { showToast(t('There is no file at {path} to import', { path: v.display || v.path }), { type: 'error' }); return; }
+      const p = v.path;
+      try {
+        const res = await fetch('/api/tasks/import', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: p }) });
+        const d = await res.json().catch(() => ({}));
+        if (res.ok) { showToast(t('Imported {id}', { id: d.task?.id || '' })); sayNotOnDisk(d); } else showToast(d.code === 'TASK_GROUPS_UNREAD' ? t("Task Groups cannot be read right now — nothing was recorded. For you says why and what to do.") : d.code === 'EVSARCHIVEBUSY' ? t('The Activity log is still being written to its storage — nothing was changed. Try again in a moment.') : d.code === 'EVSARCHIVEFAILING' ? t("The Activity log's archive write keeps failing — nothing was imported. Its entries are kept, and the write is retried.") : d.code === 'EVSIMPORTSTOPPED' ? ((d.applied || []).length ? t('VibeSpace was stopping before this import finished. Already applied: {applied}. Import the same file again once VibeSpace is back.', { applied: d.applied.join(', ') }) : t('VibeSpace was stopping — nothing of this import was applied. Import it again once VibeSpace is back.')) : d.code === 'EVSIMPORTBUSY' ? t('Another import is still being applied — nothing of this one was applied. Import again once that one has finished.') : (d.error || t('Import failed')), { type: 'error' });
+      } catch { showToast(t('Import failed — server unreachable'), { type: 'error' }); }
+    };
+    repoWrap.append(repoPf.el, exportBtn, importBtn);
+    repoRow.append(repoWrap);
+    return { el: repoRow, input: repoInput, pf: repoPf, suggested };
+  };
   const renderSettings = (to = null) => {
     if (held || closed) return;   // held: drawn at the lift (render); closed: a box left as its window goes draws nothing
     // B-292f: `to` = where the focus is going (a focusout's relatedTarget) — a repaint the typing guard held back runs INSIDE the
@@ -696,6 +744,7 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
 
     for (const f of was.values()) { try { f.destroy(); } catch { } }   // their rows are gone (an open picker closes, said)
     if (refocus) { const el = body.querySelector(refocus); if (el && document.activeElement !== el) el.focus(); }
+    else if (exportRow?.el.contains(_ae) && document.activeElement !== _ae) _ae.focus({ preventScroll: true });   // on its way to Export: the button is the one of before
     body.scrollTop = scrollTop;
     paintPlan();
     fetchPreview();
@@ -845,51 +894,12 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
     colorRow.appendChild(texRow);
     inner.appendChild(colorRow);
     // Export / Import (P4): a task ⇄ a committable markdown file — the path takes effect only when its folder is there
-    const repoRow = document.createElement('div'); repoRow.className = 'task-detail-section'; repoRow.dataset.moreRow = 'export';
-    repoRow.innerHTML = `<div class="task-detail-label">${escHtml(t('Export / Import'))}<span class="task-detail-hint">${escHtml(t('a self-contained markdown file (frontmatter + objective + activity) — commit it into a git repo so the task travels with the code, or move it between machines'))}</span></div>`;
-    const repoWrap = document.createElement('div'); repoWrap.className = 'task-detail-acwrap task-detail-ctxrow';
-    const repoInput = document.createElement('input'); repoInput.className = 'task-detail-input';
-    repoInput.placeholder = t('Absolute path for the .md file');
-    repoInput.value = task.contextDir ? `${task.contextDir}/${task.id}.md` : '';
-    // lane path-field: the file field — a relative path resolves, a missing file is made only once ticked, and what does not
-    // take is said under the field (「未生效：…」) — the export / import buttons read its resolution
-    // B-5736's follow (r1218 1): the box's prefill is the PRODUCT's suggestion — a first export writes it in one press (the field gives the
-    // «create» choice for that path while the box holds it untouched); a path the person types keeps the tick rule
-    const repoPf = pathField(repoInput, { kind: 'file', create: 'ask', id: 'task-export-file', createWhen: t('Create this file when exporting'), suggests: repoInput.value });
-    // the field's resolution (a relative one too) — B-5736: one that does not take is said under the field and nothing is sent: never the
-    // box's raw text (it skipped the field's judge and its «create» tick)
-    const repoAnswer = async () => { if (!repoInput.value.trim()) return ''; const v = await repoPf.commit(); if (!v) { const vd = repoPf.verdict(); if (vd?.text) showToast(vd.text, vd.status === 'pending' ? {} : { type: 'error' }); return null; } return v; };   // r1279 c: «Asking the machine…» is information
-    const exportBtn = document.createElement('button'); exportBtn.className = 'task-detail-btn'; exportBtn.textContent = t('Export');
-    exportBtn.onclick = async () => {
-      const v = await repoAnswer();
-      if (v === null) return;   // said under the field (and in the toast)
-      if (!v) { showToast(t('Enter a file path first'), { type: 'error' }); return; }
-      const p = v.path;
-      try {
-        const res = await fetch(`/api/tasks/${encodeURIComponent(taskId)}/export`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: p }) });
-        const d = await res.json().catch(() => ({}));
-        if (res.ok) { showToast(t('Exported to {path}', { path: d.path })); repoPf.refresh(); }   // the file is there now: the field's «absent» answer is stale (an Import next is asked again, never refused on it)
-        else showToast(d.code === 'TASK_GROUPS_UNREAD' ? t("Task Groups cannot be read right now — nothing was recorded. For you says why and what to do.") : (d.error || t('Export failed')), { type: 'error' });   // THE STORE HELD UNREAD: the page's own words   // r1279: a refused export SAYS its error (a comment once swallowed this branch)
-      } catch { showToast(t('Export failed — server unreachable'), { type: 'error' }); }
-    };
-    const importBtn = document.createElement('button'); importBtn.className = 'task-detail-btn'; importBtn.textContent = t('Import');
-    importBtn.title = t('Read a task markdown file back into the store (its frontmatter id/title/status are authoritative; existing sessions/folders/progress are preserved)');
-    importBtn.onclick = async () => {
-      const v = await repoAnswer();
-      if (v === null) return;   // said under the field (and in the toast)
-      if (!v) { showToast(t('Enter the .md file path first'), { type: 'error' }); return; }
-      // r1218 3: the one field is Export's too — its «create» answer is no file to read: Import refuses it by name, in its own words
-      if (v.create) { showToast(t('There is no file at {path} to import', { path: v.display || v.path }), { type: 'error' }); return; }
-      const p = v.path;
-      try {
-        const res = await fetch('/api/tasks/import', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: p }) });
-        const d = await res.json().catch(() => ({}));
-        if (res.ok) { showToast(t('Imported {id}', { id: d.task?.id || '' })); sayNotOnDisk(d); } else showToast(d.code === 'TASK_GROUPS_UNREAD' ? t("Task Groups cannot be read right now — nothing was recorded. For you says why and what to do.") : d.code === 'EVSARCHIVEBUSY' ? t('The Activity log is still being written to its storage — nothing was changed. Try again in a moment.') : d.code === 'EVSARCHIVEFAILING' ? t("The Activity log's archive write keeps failing — nothing was imported. Its entries are kept, and the write is retried.") : d.code === 'EVSIMPORTSTOPPED' ? ((d.applied || []).length ? t('VibeSpace was stopping before this import finished. Already applied: {applied}. Import the same file again once VibeSpace is back.', { applied: d.applied.join(', ') }) : t('VibeSpace was stopping — nothing of this import was applied. Import it again once VibeSpace is back.')) : d.code === 'EVSIMPORTBUSY' ? t('Another import is still being applied — nothing of this one was applied. Import again once that one has finished.') : (d.error || t('Import failed')), { type: 'error' });
-      } catch { showToast(t('Import failed — server unreachable'), { type: 'error' }); }
-    };
-    repoWrap.append(repoPf.el, exportBtn, importBtn);
-    repoRow.append(repoWrap);
-    inner.appendChild(repoRow);
+    // THE ROW IS MADE ONCE (row B-b4ff): drawn anew at each word of the group, a typed path went back to the suggested one as the box was left, and Export
+    // wrote there. Another suggestion (the group's own folder moved) makes it anew only while nobody typed in it
+    const suggested = task.contextDir ? `${task.contextDir}/${task.id}.md` : '';
+    if (!exportRow || (exportRow.suggested !== suggested && exportRow.input.value === exportRow.suggested)) { exportRow?.pf.destroy(); exportRow = makeExportRow(suggested); }
+    else exportRow.pf.refresh();   // what its machine said before is old by now: the next press asks again, as a field made anew would
+    inner.appendChild(exportRow.el);
     // Danger
     const del = document.createElement('button');
     del.className = 'task-detail-btn task-detail-delete';
@@ -1042,7 +1052,7 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
   const onOrderChange = () => { try { render(); } catch {} };
   app.settings?.on?.('tasks.autoStyleOrder', onOrderChange);
   const prevClose = winInfo.onClose;
-  winInfo.onClose = () => { closed = true; app.ws.offGlobal(onTasksMsg); app.ws.offGlobal(onListMsg); clearTimeout(listTimer); app.settings?.off?.('tasks.autoStyleOrder', onOrderChange); viewer?.destroy(); destroyFields(); ro?.disconnect(); clearTimeout(previewTimer); prevClose?.(); };
+  winInfo.onClose = () => { closed = true; app.ws.offGlobal(onTasksMsg); app.ws.offGlobal(onListMsg); clearTimeout(listTimer); app.settings?.off?.('tasks.autoStyleOrder', onOrderChange); viewer?.destroy(); destroyFields(); exportRow?.pf.destroy(); ro?.disconnect(); clearTimeout(previewTimer); prevClose?.(); };
 
   return winInfo;
 }

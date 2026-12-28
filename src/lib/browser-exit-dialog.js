@@ -5,6 +5,7 @@
 import { t } from './i18n.js';
 import { fetchJson, showToast, createModalShell } from './utils.js';
 import { btn, el, noteLine, noteText } from './channel-chrome.js';
+import { follow, given, settle } from './person-input.js';
 import { exitSay, exitAgeText, exitWords } from './browser-exit-words.js';
 import { proxyWords, proxyDoor } from './browser-proxy-model.js';   // B-7aef: the move's own refusal words and press (a locked vault: unlock, then move again)
 import { showUnlock, showSetup } from './vault-unlock.js';   // B-7aef (主开发 r2863): the vault's own press, the proxy dialog's door
@@ -96,6 +97,7 @@ export function openExitDialog(app, r, { onDone = null, onClose = null } = {}) {
   async function doCheck() {
     if (busy) return;
     busy = true; check.disabled = true; say(t('Checking through this profile\'s proxy…'));
+    for (const i of [ipInput, countryInput, zoneInput]) settle(i);   // the press takes what stands now; what is typed while it is on its way stands over the answer (row B-b4ff)
     try {
       if (urlRow.style.display !== 'none') {
         const u = urlIn.value.trim();
@@ -113,9 +115,10 @@ export function openExitDialog(app, r, { onDone = null, onClose = null } = {}) {
         return;
       }
       read = res.read; source = 'measured';
-      ipInput.value = read.publicIp || ''; countryInput.value = read.country || ''; zoneInput.value = read.timezone || '';
+      follow(ipInput, read.publicIp); follow(countryInput, read.country); follow(zoneInput, read.timezone);
       fields.style.display = ''; keep.style.display = '';
-      say(t('Read — check each field, then Keep.'));
+      const typed = [ipInput, countryInput, zoneInput].filter((i) => i.value !== given(i)).map((i) => given(i) || '—');
+      say(typed.length ? t('Read — what you typed meanwhile stands; there it read {read}. Check each field, then Keep.', { read: typed.join(' · ') }) : t('Read — check each field, then Keep.'));
     } finally { busy = false; check.disabled = false; }
   }
   async function doForget() {

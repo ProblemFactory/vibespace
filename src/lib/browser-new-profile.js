@@ -23,6 +23,7 @@ import { providerRowsShown, roadOfChoice, copyLeftOutWords } from './browser-new
 import { buildRows, choiceOfRow, installHint, buildRefusalWords, buildRefusalDoorOf } from './browser-build-model.js'; // lane browser-admin 2a: the build section
 import { downloadRow, mountDownloadPicker } from './browser-build-dialog.js'; // lane chrome-builds-download: "Download another build…"
 import { enterSubmits } from './chat-enter-keys.js';
+import { layRows } from './person-input.js';   // a row that stays is never taken out: a box in use keeps its caret
 import { mountProxyField } from './browser-proxy-field.js'; // B-8b87: the proxy and its login (kept in the vault)
 import { proxyWords, proxyDoor, PROXY_REFUSALS } from './browser-proxy-model.js';
 import { showUnlock, showSetup } from './vault-unlock.js';
@@ -165,7 +166,6 @@ export function openNewProfileDialog(app, { label = '', fromSession = null, who:
   say(ended.map((name) => t('{name} cannot be picked any more', { name })).join(' · '));
 
   // ── drawing the two lists (keyed by id: a re-draw after a broadcast patches the rows, the choice stays) ──
-  const lay = (list, order) => { if (order.length !== list.children.length || order.some((n, i) => n !== list.children[i])) list.replaceChildren(...order); };   // nothing moved: a box in use keeps its caret
   function providerRowsNow() {
     const rows = st.host ? (st.hostRows || st.providers) : st.providers;
     return providerRowsShown(providerChoices({ providers: rows, host: st.host, t }), rows, { host: st.host });
@@ -201,7 +201,7 @@ export function openNewProfileDialog(app, { label = '', fromSession = null, who:
       const nt = c.note || ''; if (note.textContent !== nt) note.textContent = nt; note.style.display = nt ? '' : 'none';
       order.push(row);
     }
-    lay(list, order);
+    layRows(list, order);
     const needsBox = provWrap.querySelector('.bnew-provider-needs');
     if (needsBox) needsBox.replaceChildren(...providerNeedsOf(choices, { chosen: st.provider, t }).map((n) => needLine({ words: n.words, tone: 'need', doors: [n.integration ? integrationDoor(app, n.integration, { label: t('Open Integrations…'), kind: 'secondary' }) : settingsDoor(app, n.setting, { label: t('Turn on…'), kind: 'secondary' })] })));
     portRow.style.display = st.provider === 'cdp' ? '' : 'none';
@@ -238,7 +238,7 @@ export function openNewProfileDialog(app, { label = '', fromSession = null, who:
       if (sp) { sp.style.display = m.step ? '' : 'none'; const code = sp.querySelector('.bnew-step-cmd'); const cmd = m.step ? m.step.command : ''; if (code.textContent !== cmd) code.textContent = cmd; }
       order.push(row);
     }
-    lay(list, order);
+    layRows(list, order);
     // one machine (this one) says nothing worth a choice — the section is shown only when there is something to pick
     machWrap.style.display = choices.length > 1 ? '' : 'none';
     try { syncWho(); } catch { /* drawn before the picker */ }   // B-19a9 r2669 (3): the provider or the machine changed — the sentence follows ITS road
@@ -279,7 +279,7 @@ export function openNewProfileDialog(app, { label = '', fromSession = null, who:
       const nt = r.note || ''; if (note.textContent !== nt) note.textContent = nt; note.style.display = nt ? '' : 'none';
       order.push(row);
     }
-    lay(buildList, order);
+    layRows(buildList, order);
     const h = installHint({ command: st.buildHint, local: !st.host, download: st.buildDownload || null }, t) || '';
     if (buildHint.textContent !== h) buildHint.textContent = h;
     buildHint.style.display = h ? '' : 'none';
@@ -311,7 +311,7 @@ export function openNewProfileDialog(app, { label = '', fromSession = null, who:
       const nt = r.note || ''; if (note.textContent !== nt) note.textContent = nt; note.style.display = nt ? '' : 'none';
       order.push(row);
     }
-    lay(cloneList, order);
+    layRows(cloneList, order);
     const src = rows.find((r) => r.key === st.cloneKey && r.id);
     const hint = !mv.ok ? mv.note
       : st.cloneSources === null ? t('Reading the profiles on this machine…')

@@ -13,12 +13,15 @@
 //     a dropped connection) is said the same way — never «No frontend is paired» (主开发 r8901 (1)).
 //   · A press's answer (refused, or done but not yet saved) is KEPT per row across the list's redraws, and a refusal is also a toast:
 //     the redraw after the press never erases what the hub said (r8901 (1)).
+//   · A ROW IS MADE ONCE BY ITS ID (row B-b4ff): the mirror speaks at least once a minute while a frontend reads («last seen»), and each word
+//     drew the list whole, a name or a limit half typed in it. Its texts are drawn; its two boxes take the hub's words only while nobody typed.
 //   · Each frontend — and each pairing request — is a BOUNDED row of its own (public/style.css), so a person sees where one ends (r8901 (4)).
 // Every string a frontend supplied (its name, its origin) is drawn as TEXT (textContent), never markup.
 import { t } from './i18n.js';
 import { fetchJson, showToast, createModalShell, getStateSync } from './utils.js';
 import { btn, el } from './channel-chrome.js';
 import { stampAt, clockOf } from './page-time.js';   // the ONE formatter of a time a person reads
+import { follow, layRows, settle } from './person-input.js';
 
 const post = (url, body) => fetchJson(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
 const at = (ms) => (Number.isFinite(ms) ? stampAt(ms, { words: true }) : '');
@@ -39,21 +42,23 @@ function requestWords(r) {
   return q.freesAt ? t('At its limit until {time}', { time: clock(q.freesAt) }) : t('{count} of {limit} requests this minute', { count: q.count, limit: q.limit });
 }
 
-function drawRow(r, refresh, kept) {
+/** One row, made once → { el, state, draw(r) }; a frontend revoked meanwhile gets another (its doors are others). */
+function makeRow(r, refresh, kept) {
   const row = el('div', 'frontend-row' + (r.state === 'revoked' ? ' revoked' : ''), '');
   row.dataset.id = r.id;
-  const name = el('div', 'frontend-name', '');
-  name.textContent = r.name ? t('Calls itself “{name}”', { name: r.name }) : t('A frontend with no name');
-  const origin = el('div', 'bnew-hint frontend-origin', '');
-  origin.textContent = r.origin ? t('It states the origin {origin}', { origin: r.origin }) : t('Not a web page: no origin');
-  const words = el('div', 'frontend-keywords', ''); words.textContent = r.keyWords || '';
-  const state = el('div', 'bnew-hint frontend-state', '');
-  state.textContent = r.state === 'revoked' ? t('Revoked {when}', { when: at(r.revokedAt) }) : t('Pinned {when}', { when: at(r.pinnedAt) });
-  const seen = el('div', 'bnew-hint frontend-seen', ''); seen.textContent = r.lastSeen ? t('Last seen {when}', { when: at(r.lastSeen) }) : t('Not seen yet');
-  const reqs = el('div', 'bnew-hint frontend-requests' + (r.requests && r.requests.freesAt ? ' at-limit' : ''), ''); reqs.textContent = requestWords(r);
-  const acts = el('div', 'frontend-acts', '');
-  const said = el('div', 'bnew-hint frontend-said', '');
-  said.textContent = kept.get(r.id) || '';   // the last answer this dialog got for this row, kept across the redraws
+  const name = el('div', 'frontend-name', ''), origin = el('div', 'bnew-hint frontend-origin', ''), words = el('div', 'frontend-keywords', ''), state = el('div', 'bnew-hint frontend-state', '');
+  const seen = el('div', 'bnew-hint frontend-seen', ''), reqs = el('div', 'bnew-hint frontend-requests', ''), acts = el('div', 'frontend-acts', ''), said = el('div', 'bnew-hint frontend-said', '');
+  let boxes = () => {};
+  const draw = (q) => {
+    name.textContent = q.name ? t('Calls itself “{name}”', { name: q.name }) : t('A frontend with no name');
+    origin.textContent = q.origin ? t('It states the origin {origin}', { origin: q.origin }) : t('Not a web page: no origin');
+    words.textContent = q.keyWords || '';
+    state.textContent = q.state === 'revoked' ? t('Revoked {when}', { when: at(q.revokedAt) }) : t('Pinned {when}', { when: at(q.pinnedAt) });
+    seen.textContent = q.lastSeen ? t('Last seen {when}', { when: at(q.lastSeen) }) : t('Not seen yet');
+    reqs.textContent = requestWords(q); reqs.classList.toggle('at-limit', !!(q.requests && q.requests.freesAt));
+    said.textContent = kept.get(q.id) || '';   // the last answer this dialog got for this row, kept across the redraws
+    boxes(q);
+  };
   const say = (a, ok) => {
     const text = a && a.ok ? ok : a && a.code === 'not_written' ? t('Done here, not yet saved: VibeSpace writes it again by itself.') : (a && REFUSED[a.code] && REFUSED[a.code]()) || (a && a.error) || t('That did not go through.');
     kept.set(r.id, text); said.textContent = text;
@@ -61,18 +66,21 @@ function drawRow(r, refresh, kept) {
     refresh();
   };
   if (r.state === 'pinned') {
-    const nameIn = document.createElement('input'); nameIn.type = 'text'; nameIn.maxLength = 40; nameIn.className = 'frontend-name-input'; nameIn.value = r.name || ''; nameIn.setAttribute('aria-label', t('Its name here'));
-    const limitIn = document.createElement('input'); limitIn.type = 'number'; limitIn.min = '1'; limitIn.max = '600'; limitIn.className = 'frontend-limit-input'; limitIn.value = r.limitPerMinute ? String(r.limitPerMinute) : ''; limitIn.setAttribute('aria-label', t('Requests a minute'));
+    const nameIn = document.createElement('input'); nameIn.type = 'text'; nameIn.maxLength = 40; nameIn.className = 'frontend-name-input'; nameIn.setAttribute('aria-label', t('Its name here'));
+    const limitIn = document.createElement('input'); limitIn.type = 'number'; limitIn.min = '1'; limitIn.max = '600'; limitIn.className = 'frontend-limit-input'; limitIn.setAttribute('aria-label', t('Requests a minute'));
+    boxes = (q) => { follow(nameIn, q.name); follow(limitIn, q.limitPerMinute || ''); };
+    const send = async (box, act, body, ok) => { const sent = box.value, a = await post(`/api/frontends/${encodeURIComponent(r.id)}/${act}`, body(sent)); if (a && a.ok) settle(box, sent); say(a, ok); };   // what the hub took is the page's again; typed on meanwhile, it stands
     acts.append(
-      nameIn, btn(t('Rename'), async () => say(await post(`/api/frontends/${encodeURIComponent(r.id)}/rename`, { name: nameIn.value }), t('Renamed.')), 'frontend-rename'),
-      limitIn, btn(t('Set the limit'), async () => say(await post(`/api/frontends/${encodeURIComponent(r.id)}/limit`, { perMinute: Number(limitIn.value) }), t('The limit is set.')), 'frontend-limit'),
+      nameIn, btn(t('Rename'), () => send(nameIn, 'rename', (name) => ({ name }), t('Renamed.')), 'frontend-rename'),
+      limitIn, btn(t('Set the limit'), () => send(limitIn, 'limit', (v) => ({ perMinute: Number(v) }), t('The limit is set.')), 'frontend-limit'),
       btn(t('Revoke'), async () => say(await post(`/api/frontends/${encodeURIComponent(r.id)}/revoke`), t('Revoked: it can no longer read anything.')), 'frontend-revoke'),
     );
   } else {
     acts.append(btn(t('Forget'), async () => say(await post(`/api/frontends/${encodeURIComponent(r.id)}/forget`), t('Forgotten.')), 'frontend-forget'));
   }
   row.append(name, origin, words, state, seen, reqs, acts, said);
-  return row;
+  draw(r);
+  return { el: row, state: r.state, draw };
 }
 
 /** one pairing request: who it says it is, where from, when it ends, and the way to the card page that decides it */
@@ -108,7 +116,8 @@ function drawWord(host, a) {
 export function openFrontendsDialog() {
   const ss = getStateSync();
   const kept = new Map();   // row id → the last answer a press got here (r8901 (1): a redraw never erases it)
-  let live = true;
+  const made = new Map();   // row id → its row, made once
+  let live = true, asked = 0;
   const onAny = () => { refresh(); };
   // one subject: the person's one list of paired frontends — whichever door opens it, it is the same list
   const shell = createModalShell({ id: 'frontends-dialog', opener: 'person', title: t('Paired frontends'), dialogClass: 'bwho-dialog frontends-dialog', kind: 'form',
@@ -120,19 +129,23 @@ export function openFrontendsDialog() {
   const addBtn = btn(t('Add a frontend'), async () => drawWord(wordHost, await post('/api/frontends/word')), 'frontends-add');
   shell.body.append(intro, list, addBtn, wordHost);
   async function refresh() {
-    const r = await fetchJson('/api/frontends');
-    if (!live) return;
-    list.replaceChildren();
+    const mine = ++asked, r = await fetchJson('/api/frontends');
+    if (!live || mine !== asked) return;   // a newer read draws
     const why = r && (r.unread || r.error);   // the store held, or the read itself failed: said as NOT READ, never as an empty list
-    if (why || !r || !Array.isArray(r.frontends)) { list.append(el('div', 'bwho-refusal frontends-unread', t('The paired frontends could not be read: {why}', { why: why || t('VibeSpace did not answer') }))); addBtn.hidden = true; return; }
+    if (why || !r || !Array.isArray(r.frontends)) { layRows(list, [el('div', 'bwho-refusal frontends-unread', t('The paired frontends could not be read: {why}', { why: why || t('VibeSpace did not answer') }))]); addBtn.hidden = true; return; }
     addBtn.hidden = !!(r && r.on === false);   // off: its sentence below, never a control that cannot act
     const asks = r && Array.isArray(r.pairing) ? r.pairing : [];
-    if (asks.length) list.appendChild(el('div', 'frontends-asking', t('Asking to be paired')));
-    for (const q of asks) list.appendChild(drawRequest(q));
+    const want = asks.length ? [el('div', 'frontends-asking', t('Asking to be paired')), ...asks.map(drawRequest)] : [];
     const rows = r && Array.isArray(r.frontends) ? r.frontends : [];
-    for (const f of rows) list.appendChild(drawRow(f, refresh, kept));
-    if (!rows.length) list.appendChild(el('div', 'bnew-hint', t('No frontend is paired.')));
-    if (r && r.on === false) list.appendChild(el('div', 'bnew-hint frontends-off', t('Pairing is off, so no word can be made.')));
+    for (const f of rows) {
+      const old = made.get(f.id);
+      if (old && old.state === f.state) old.draw(f); else made.set(f.id, makeRow(f, refresh, kept));
+      want.push(made.get(f.id).el);
+    }
+    for (const id of [...made.keys()]) if (!rows.some((f) => f.id === id)) made.delete(id);
+    if (!rows.length) want.push(el('div', 'bnew-hint', t('No frontend is paired.')));
+    if (r && r.on === false) want.push(el('div', 'bnew-hint frontends-off', t('Pairing is off, so no word can be made.')));
+    layRows(list, want);
   }
   try { ss?.init?.('frontends').then(() => { if (live) ss?.on?.('frontends', '*', onAny); }).catch(() => {}); } catch { /* the list reads by itself */ }   // closed before the mirror answered: no listener is left behind
   refresh();

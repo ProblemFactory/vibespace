@@ -672,7 +672,7 @@ export async function showConnectAccountDialog(app, kinds, { kind = null, flowId
     if (sel) sel.addEventListener('change', () => { const p = (k.presets || []).find((x) => x.key === sel.value); for (const [key, v] of Object.entries(presetFacts(p))) { const o = ctx.inputs[`opt.${k.kind}:${key}`]; if (o && [...(o.options || [])].some((x) => x.value === v)) o.value = v; } });
   }
   for (const k of list) {
-    const sfx = `.${k.kind}`;
+    const sfx = `.${k.kind}`, held = (key) => (ctx.inputs[`${key}${sfx}`] || {}).value || '', drawn = held('client');   // the app as the form was drawn with
     if (isPasteSpec(k)) { const s = wirePasteSteps(ctx, { tokenKey: `pflow${sfx}`, kind: k.kind, paste: pasteOf(k) }); if (s) steppers.set(k.kind, s); }   // design 017; design 018: the workspace app's Connect is wired below too
     let flowId = null;
     // lane pod-oauth-callback: a consent landing here carries its other road — the same start, asking that road (lane
@@ -720,6 +720,8 @@ export async function showConnectAccountDialog(app, kinds, { kind = null, flowId
           if (!st || !st.flow || !(st.running || (st.done && st.ok))) return null;
           const sel = ctx.inputs[`client${sfx}`];
           const key = String(st.credentialKey || '').startsWith('cluster:') ? String(st.credentialKey).slice('cluster:'.length) : null;
+          // another app picked, or one typed, since the form was drawn: that stands, a sign-in under any other one is not laid over it, and Connect starts its own (row B-b4ff)
+          const now = held('client'); if (key !== now && (now !== drawn || held('cid') || held('csec'))) return null;
           if (sel && key && [...sel.options].some((o) => o.value === key)) { sel.value = key; sel.dispatchEvent(new Event('change')); }
           if (st.done && st.ok) { flowId = st.flowId; return { token: st.token, user: st.user || null }; }
           return block({ flowId: st.flowId, flow: st.flow }, bodyNow());

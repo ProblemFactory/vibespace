@@ -31,7 +31,7 @@ import * as MDM from '../machine-desktop-model.js'; // lane machine-needs-at-pai
 import * as MN from '../machine-name.js'; // the machine rename's follow (主开发 r11541 G2 / G3 / G7): THE one rule of a machine's name (PURE CJS, shared with src/hosts.js)
 import * as MW from '../mount-error-words.js'; // B-af94: a mount's words BY CODE (the hub's one table) — worded here in the reader's language
 import { refusedByName } from '../device-acts.js'; // row B-0577: a machine's «no» to an ask nobody pressed, by its name
-import { personChange } from './person-input.js'; // B-b589: a box that commits on change commits only what a person put there
+import { personChange, layRows } from './person-input.js'; // B-b589: a box that commits on change commits only what a person put there
 import { coalesce, singleFlight, patchLastRunRow, rowsByHost, noteLastRun, overlayLastRuns, slowNote, patchHostFace } from './mounts-live.js'; // B-a31a: the panel under a burst — a row patch, one refresh at a time
 /** the machine rename's last commit (主开发 r11586): a refused character NAMED in the person's language, its code beside it — the rule's own
  *  names (src/machine-name.js CHAR_NAMES) are the server's English; each has its row here (test-host-rename pins the two tables equal) */
@@ -1854,6 +1854,38 @@ export function installSidebarMounts(Sidebar) {
       const frpOk = await pluginProvides('relay');
       if (!(await ready)) return null;   // r4: queued behind another machine's open Ports (its ask) — drawn when it opens; null: the person kept that one
       let read = null;   // the ports as this window read them last
+      let drawing = 0;   // the newest draw alone goes on
+      const intro = document.createElement('p'); intro.className = 'empty-hint'; intro.style.margin = '0 0 8px';
+      intro.textContent = tr('A service listening on this machine’s 127.0.0.1 becomes reachable here (opened through the app’s proxy). Runs over the device link — no public exposure.');
+      const listWrap = document.createElement('div');
+      listWrap.innerHTML = `<div class="usage-section-title">${escHtml(tr('Detected listening ports'))}</div><div class="empty-hint">${escHtml(tr('scanning…'))}</div>`;
+      // THE BOX FOR A PORT IS MADE ONCE (row B-b4ff): a program that begins to listen there, or a Stop on another row, draws the parts round it. Accepts a bare port (a service on THIS machine) OR
+      // ip:port / host:port to reach ANOTHER machine on this machine's LAN —
+      // the machine becomes a jump host into its internal network.
+      const manual = document.createElement('div'); manual.style.display = 'flex'; manual.style.gap = '6px'; manual.style.margin = '4px 0 10px';
+      const inp = document.createElement('input'); inp.type = 'text'; inp.placeholder = tr('port or ip:port (e.g. 5173, or 10.0.0.5:8080 for a LAN machine)'); inp.className = 'settings-input-text'; inp.style.flex = '1';
+      const fwd = document.createElement('button'); fwd.className = 'btn-create'; fwd.textContent = tr('Forward');
+      const parseTarget = (v) => {
+        v = String(v || '').trim();
+        const m = v.match(/^(?:(\[[0-9a-fA-F:]+\]|[A-Za-z0-9._-]+):)?(\d{1,5})$/); // [host:]port
+        if (!m) return null;
+        const port = Number(m[2]); if (port < 1 || port > 65535) return null;
+        return { port, targetHost: (m[1] || '').replace(/^\[|\]$/g, '') };
+      };
+      const doForward = async (raw) => {
+        const t = parseTarget(raw);
+        if (!t) { showToast(tr('Enter a port (5173) or ip:port (10.0.0.5:8080)'), { type: 'error' }); return; }
+        fwd.disabled = true;
+        try { const r = await api(`/api/hosts/${h.id}/port-forward`, { method: 'POST', body: JSON.stringify({ port: t.port, targetHost: t.targetHost }) });
+          if (r?.error) throw new Error(r.error);
+          const label = t.targetHost ? `${t.targetHost}:${t.port}` : `:${t.port}`;
+          fwd.disabled = false; if (inp.value === String(raw)) inp.value = '';
+          if (r.url) { showToast(tr('Forwarded {p} → {u}', { p: label, u: r.url })); openForward(r.url); } else render();
+        } catch (e) { showToast(e.message, { type: 'error' }); fwd.disabled = false; }
+      };
+      fwd.onclick = () => doForward(inp.value);
+      inp.onkeydown = (e) => { if (enterSubmits(e)) doForward(inp.value); };
+      manual.append(inp, fwd);
       const render = async ({ byItself = false } = {}) => {   // `byItself` (row B-0577): drawn again at the hub's word of a new port, nobody pressed
         // live refresh hook: the machine-ports-new broadcast re-renders an
         // OPEN dialog for this machine; self-clears once the dialog is gone
@@ -1861,12 +1893,15 @@ export function installSidebarMounts(Sidebar) {
           if (!live()) { this._portsDialogRefresh = null; return; }   // r4: THE liveness predicate (never the body's isConnected)
           if (hid === h.id) render({ byItself: true }).catch(() => {});
         };
-        body.innerHTML = `<p class="empty-hint" style="margin:0 0 8px">${escHtml(tr('A service listening on this machine’s 127.0.0.1 becomes reachable here (opened through the app’s proxy). Runs over the device link — no public exposure.'))}</p>`;
+        const mine = ++drawing, stale = () => mine !== drawing || !live(), parts = [intro];
+        const hint = (text) => { const p = document.createElement('p'); p.className = 'empty-hint'; p.style.margin = '0 0 8px'; p.textContent = text; parts.push(p); };
+        if (mine === 1) layRows(body, [intro, manual, listWrap]);
         // active forwards for this machine
         let active = [], fwHeld = null, fwTorn = null;   // r3228: the list held (unread, never «none») or torn — said here as on the Ports panel
         try { const fr = (await api('/api/port-forwards')) || {}; active = (fr.forwards || []).filter((f) => f.hostId === h.id); fwHeld = fr.held || null; fwTorn = fr.torn || null; } catch {}
-        if (fwHeld) body.innerHTML += `<p class="empty-hint" style="margin:0 0 8px">${escHtml(tr('VibeSpace could not read its list of port forwards; it reads it again every few minutes. Nothing is lost: new forwards wait until it reads. Addresses published before stay published at the relay; to take them all down now, stop the relay plugin.'))}</p>`;
-        else if (fwTorn) body.innerHTML += `<p class="empty-hint" style="margin:0 0 8px">${escHtml(tr('The list of port forwards was damaged; its damaged bytes are kept beside it as {name}. Addresses published before stay published at the relay and keep their names: a forward added again for the same port takes its old address back; one on another port that chooses one of those names is refused by the relay until you stop the relay plugin (which takes them all down) or choose another name. Add the forwards again, or mend the file by hand and restart VibeSpace.', { name: fwTorn }))}</p>`;
+        if (stale()) return;
+        if (fwHeld) hint(tr('VibeSpace could not read its list of port forwards; it reads it again every few minutes. Nothing is lost: new forwards wait until it reads. Addresses published before stay published at the relay; to take them all down now, stop the relay plugin.'));
+        else if (fwTorn) hint(tr('The list of port forwards was damaged; its damaged bytes are kept beside it as {name}. Addresses published before stay published at the relay and keep their names: a forward added again for the same port takes its old address back; one on another port that chooses one of those names is refused by the relay until you stop the relay plugin (which takes them all down) or choose another name. Add the forwards again, or mend the file by hand and restart VibeSpace.', { name: fwTorn }));
         if (active.length) {
           const sec = document.createElement('div'); sec.style.marginBottom = '10px';
           sec.innerHTML = `<div class="usage-section-title">${escHtml(tr('Active'))}</div>`;
@@ -1914,40 +1949,12 @@ export function installSidebarMounts(Sidebar) {
             }
             sec.append(r);
           }
-          body.append(sec);
+          parts.push(sec);
         }
-        // detect + manual. Accepts a bare port (a service on THIS machine) OR
-        // ip:port / host:port to reach ANOTHER machine on this machine's LAN —
-        // the machine becomes a jump host into its internal network.
-        const manual = document.createElement('div'); manual.style.display = 'flex'; manual.style.gap = '6px'; manual.style.margin = '4px 0 10px';
-        const inp = document.createElement('input'); inp.type = 'text'; inp.placeholder = tr('port or ip:port (e.g. 5173, or 10.0.0.5:8080 for a LAN machine)'); inp.className = 'settings-input-text'; inp.style.flex = '1';
-        const fwd = document.createElement('button'); fwd.className = 'btn-create'; fwd.textContent = tr('Forward');
-        const parseTarget = (v) => {
-          v = String(v || '').trim();
-          const m = v.match(/^(?:(\[[0-9a-fA-F:]+\]|[A-Za-z0-9._-]+):)?(\d{1,5})$/); // [host:]port
-          if (!m) return null;
-          const port = Number(m[2]); if (port < 1 || port > 65535) return null;
-          return { port, targetHost: (m[1] || '').replace(/^\[|\]$/g, '') };
-        };
-        const doForward = async (raw) => {
-          const t = parseTarget(raw);
-          if (!t) { showToast(tr('Enter a port (5173) or ip:port (10.0.0.5:8080)'), { type: 'error' }); return; }
-          fwd.disabled = true;
-          try { const r = await api(`/api/hosts/${h.id}/port-forward`, { method: 'POST', body: JSON.stringify({ port: t.port, targetHost: t.targetHost }) });
-            if (r?.error) throw new Error(r.error);
-            const label = t.targetHost ? `${t.targetHost}:${t.port}` : `:${t.port}`;
-            if (r.url) { showToast(tr('Forwarded {p} → {u}', { p: label, u: r.url })); openForward(r.url); } else render();
-          } catch (e) { showToast(e.message, { type: 'error' }); fwd.disabled = false; }
-        };
-        fwd.onclick = () => doForward(inp.value);
-        inp.onkeydown = (e) => { if (enterSubmits(e)) doForward(inp.value); };
-        manual.append(inp, fwd); body.append(manual);
-
-        const listWrap = document.createElement('div');
-        listWrap.innerHTML = `<div class="usage-section-title">${escHtml(tr('Detected listening ports'))}</div><div class="empty-hint">${escHtml(tr('scanning…'))}</div>`;
-        body.append(listWrap);
+        layRows(body, [...parts, manual, listWrap]);
         try {
           const got = await api(`/api/hosts/${h.id}/ports`, { byItself }).catch((e) => { if (byItself && read && refusedByName(e)) return read; throw e; });   // that machine's «no» to a look of the page's own takes nothing away
+          if (stale()) return;
           const ports = (read = got).ports || [];
           const forwarded = new Set(active.map((f) => f.remotePort));
           listWrap.innerHTML = `<div class="usage-section-title">${escHtml(tr('Detected listening ports'))}</div>`;
@@ -1987,6 +1994,7 @@ export function installSidebarMounts(Sidebar) {
             listWrap.append(ex);
           }
         } catch (e) {
+          if (stale()) return;
           listWrap.innerHTML = `<div class="usage-section-title">${escHtml(tr('Detected listening ports'))}</div><div class="empty-hint" style="color:var(--red,#e55)">${escHtml(e.message)}</div>`;
         }
       };

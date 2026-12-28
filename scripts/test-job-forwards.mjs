@@ -221,7 +221,7 @@ console.log('§8 THE READER TABLE\'s empty states (主开发 r3230): the machine
 {
   const SM = read('src/lib/sidebar-mounts.js'), RAIL = read('src/lib/sidebar-rail.js');
   const held = /tr\('(VibeSpace could not read its list of port forwards;[^']*)'\)/.exec(RAIL), torn = /tr\('(The list of port forwards was damaged;[^']*)'/.exec(RAIL);
-  ok(!!held && !!torn && SM.includes("fwHeld = fr.held || null; fwTorn = fr.torn || null;") && SM.includes(`if (fwHeld) body.innerHTML += \`<p class="empty-hint" style="margin:0 0 8px">\${escHtml(tr('${held && held[1]}'))}</p>\`;`) && SM.includes(`tr('${torn && torn[1]}', { name: fwTorn })`), 'the machine dialog reads the list\'s held / torn fields and says them in the Ports panel\'s own sentences (never an empty «Active» as if none)');
+  ok(!!held && !!torn && SM.includes("fwHeld = fr.held || null; fwTorn = fr.torn || null;") && SM.includes(`if (fwHeld) hint(tr('${held && held[1]}'));`) && SM.includes(`tr('${torn && torn[1]}', { name: fwTorn })`), 'the machine dialog reads the list\'s held / torn fields and says them in the Ports panel\'s own sentences (never an empty «Active» as if none)');
 }
 // (b) the artifact cards (src/server/artifact-registry.js noteForwards): an UNREAD list re-feeds no link — judged by whether it asks
 // for the jobs at all (the cards are fed from them)
