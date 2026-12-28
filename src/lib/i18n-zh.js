@@ -13541,6 +13541,11 @@ export default {
   "Not looked at: 1 more of its folders.": "没有查看：它的另外 1 个文件夹。",
   "Not looked at: {n} more of its folders.": "没有查看：它的另外 {n} 个文件夹。",
   "1 rule there allows a single command or tool.": "那里有 1 条规则，只允许某一个命令或工具。",
+  "{file} switches on Claude Code's sandbox. Before version 2.1.324 it lets commands run there without asking you.": "{file} 打开了 Claude Code 的沙盒。2.1.324 之前的版本会让沙盒里的命令不问你就运行。",
+  "{file} makes this skill a plugin of its own. A hook of it may answer in your place.": "{file} 让这个技能成为一个独立的插件，它的钩子可能会替你回答。",
+  "Not looked at: the rules and hooks {agent} keeps for the account this conversation runs on.": "没有查看：{agent} 为这个对话所用的账号单独存放的规则和钩子。",
+  "Not looked at: the rules and hooks {agent} keeps apart for each of these accounts: {names}": "没有查看：{agent} 为这些账号各自单独存放的规则和钩子：{names}",
+  "Not looked at: the rules and hooks of {agent} itself. They may let steps go on without asking you.": "没有查看：{agent} 自己的规则和钩子。它们可能让一些步骤不问你就继续。",
   "{n} rules there allow a single command or tool each.": "那里有 {n} 条规则，每条只允许某一个命令或工具。",
   "waiting for the relay admin to register it": "等待中继管理员登记", // lane relay-token-per-instance
   "the relay holds another token — send the registration line again": "中继上登记的是另一个 token——把登记行再发给管理员", // lane relay-token-per-instance

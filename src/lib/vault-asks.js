@@ -14,16 +14,25 @@ const words = (line) => noticeWords({ i18n: line }, t);
 /** a look is asked once for as long as this, however often the list is drawn anew; a key whose limits were saved meanwhile is asked anew (`stamp`) */
 const FRESH_MS = 20 * 1000, ROW_LINES = 2, KEYS_KEPT = 200;
 const seen = new Map();   // key id → { stamp, at, got: the last answer, wait }
-function look(key) {
-  const had = seen.get(key.id); if (had && had.stamp === key.stamp && Date.now() - had.at < FRESH_MS) return had;
-  const s = { stamp: key.stamp, at: Date.now(), got: had && had.stamp === key.stamp ? had.got : null, wait: null };
-  s.wait = fetchJson(`/api/automation/keys/${encodeURIComponent(key.id)}/asks`).then((r) => { s.got = r && r.ok && Array.isArray(r.rows) ? r.rows : { failed: true }; return s.got; });
+/** ONE KEY AT A TIME: the hub looks at them one after another anyway, and a browser holds six connections to a host, so a list of keys over a slow share would keep every other request of the page waiting. The key whose own page is opened goes first */
+const queue = []; let asking = false;
+async function ask() {
+  if (asking) return; asking = true;
+  while (queue.length) { const s = queue.shift(), r = await fetchJson(`/api/automation/keys/${encodeURIComponent(s.id)}/asks`); s.got = r && r.ok && Array.isArray(r.rows) ? r.rows : { failed: true }; s.at = Date.now(); s.done(s.got); }
+  asking = false;
+}
+function look(key, first) {
+  const had = seen.get(key.id), i = had ? queue.indexOf(had) : -1; if (first && i > 0) queue.unshift(...queue.splice(i, 1));
+  if (had && had.stamp === key.stamp && (had.at === null || Date.now() - had.at < FRESH_MS)) return had;
+  if (i >= 0) queue.splice(queue.indexOf(had), 1);   // (its limits were saved since: asked anew)
+  const s = { id: key.id, stamp: key.stamp, at: null, got: had && had.stamp === key.stamp ? had.got : null, wait: null, done: null };   // (`at` null: it has not been answered yet)
+  s.wait = new Promise((r) => { s.done = r; }); if (first) queue.unshift(s); else queue.push(s); ask();
   seen.delete(key.id); seen.set(key.id, s); for (const id of seen.keys()) { if (seen.size <= KEYS_KEPT) break; seen.delete(id); }   // (the oldest go)
   return s;
 }
-/** a box that draws what is known now, and again when the answer is here. `meanwhile`: the line that stands till then */
+/** a box that draws what is known now, and again when the answer is here. `meanwhile`: the line that stands till then, on the key's own page */
 function box(key, cls, draw, meanwhile = null) {
-  const node = el('div', cls), s = look(key), put = (got) => { const lines = got ? draw(got) : meanwhile ? [meanwhile()] : []; node.replaceChildren(...lines); node.style.display = lines.length ? '' : 'none'; };
+  const node = el('div', cls), s = look(key, !!meanwhile), put = (got) => { const lines = got ? draw(got) : meanwhile ? [meanwhile()] : []; node.replaceChildren(...lines); node.style.display = lines.length ? '' : 'none'; };
   put(s.got); s.wait.then(put); return node;
 }
 const line = (cls, text, title) => { const n = el('div', cls, text); if (title) n.title = title; return n; };

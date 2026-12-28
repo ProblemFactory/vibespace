@@ -586,6 +586,8 @@ function ruleTreeSummary(record, { t } = {}) {
 const CLAUDE_DEFAULT_MODE = 'default';
 /** The CLI's other word for a mode, read as the mode (`manual` is its alias of the built-in one: src/agent-tool-rules.js ASK_RULE_MODES). */
 const CLAUDE_MODE_ALIAS = Object.freeze({ __proto__: null, manual: CLAUDE_DEFAULT_MODE });
+// (NOT KNOWN HERE, row B-36ef: since 2.1.257 the values `auto` and `bypassPermissions` do not count from a project's or a local file (code.claude.com/docs/en/settings-reference, read 2026-12-28). They are taken from any file here, as that
+// program did before. A start by a key that names no mode is judged by this answer and started in it, so such a file still has its say there: never past the key's own list, but wider than the program by itself would run)
 function claudeDefaultMode(record) {
   const rec = isObj(record) ? record : null;
   const base = { backend: rec && rec.backend ? String(rec.backend) : 'claude', cwd: rec && rec.cwd ? rec.cwd : null, mode: CLAUDE_DEFAULT_MODE, layer: null, disabledBy: null };

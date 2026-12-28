@@ -73,15 +73,17 @@ const digest = (text) => crypto.createHash('sha256').update(String(text)).digest
  * @param {() => string} [o.configDir]   the config folder a start of Claude Code will use: the hub's own CLAUDE_CONFIG_DIR, which every start inherits; '' = ~/.claude
  * @param {() => string} [o.codexHome]   the folder Codex keeps its own files in: CODEX_HOME as the hub has it; '' = ~/.codex
  * @param {string} [o.codexSystem]       where an administrator's stand
+ * @param {() => string} [o.cliVersion]  the version of Claude Code that runs here, '' where nobody knows it
  */
-function create({ call, home = os.homedir, configDir = () => process.env.CLAUDE_CONFIG_DIR || '', codexHome = () => process.env.CODEX_HOME || '', codexSystem = '/etc/codex', now = Date.now, boundMs = BOUND_MS } = {}) {
+function create({ call, home = os.homedir, configDir = () => process.env.CLAUDE_CONFIG_DIR || '', codexHome = () => process.env.CODEX_HOME || '', codexSystem = '/etc/codex', cliVersion = () => '', now = Date.now, boundMs = BOUND_MS } = {}) {
   /** the reader's questions, asked of the pool until `until` */
   const filesUntil = (until) => {
     let bytes = 0;
     const ask = async (op, p, more = {}) => {
       const left = until - now();
       if (left < ASK_MIN_MS) throw Object.assign(new Error(`not answered within ${boundMs / 1000} s`), { code: 'LATE' });
-      return call(op, { path: p, ...more }, { timeoutMs: left });
+      try { return await call(op, { path: p, ...more }, { timeoutMs: left }); }
+      catch (e) { if (e && (e.safeFsTimeout || e.code === 'path-hung')) throw Object.assign(new Error(`not answered within ${boundMs / 1000} s`), { code: 'LATE' }); throw e; }   // (the pool's own word for a share that stands still)
     };
     return {
       real: async (p) => (await ask('realpath', p)).path,
@@ -95,56 +97,74 @@ function create({ call, home = os.homedir, configDir = () => process.env.CLAUDE_
   const absent = (e) => !!e && ['ENOENT', 'ENOTDIR'].includes(e.code);
 
   const json = (text) => { try { return { json: JSON.parse(text.replace(/^\uFEFF/, '')) }; } catch { throw new Error('not valid JSON'); } };
-  /** WHAT IS READ, FILE BY FILE, into one list `out` → { out, torn(file, error), done(): something was not read, one(file, more, of) }: `of(text)` says what of its text goes along */
+  /** WHAT IS READ, FILE BY FILE, into one list `out` → { out, torn(file, error), done(): something was not read, one(file, more, of) → was it there, listed(folder) → its entries }: `of(text)` says what of its text goes along. Past the first
+   *  FILES_MAX files, or folders, it is said once that there are more */
   function reading(files) {
-    const out = [], torn = (file, e) => { if (!absent(e)) out.push({ file, error: `${e.code || 'not read'}: ${e.message}` }); }, done = () => out.some((x) => x.error); let seen = 0;
+    const out = [], torn = (file, e) => { if (!absent(e)) out.push({ file, error: `${e.code || 'not read'}: ${e.message}` }); }, done = () => out.some((x) => x.error); let seen = 0, dirs = 0;
     const one = async (file, more, of) => {
+      if (seen > FILES_MAX) return true;
       try {
-        const s = await files.stat(file); if (s.isDirectory) return; if (!s.isFile) throw new Error('not a plain file');
+        const s = await files.stat(file); if (s.isDirectory) return false; if (!s.isFile) throw new Error('not a plain file');
         if (++seen > FILES_MAX) throw new Error(`there are more than ${FILES_MAX} such files`);
         if (s.size > RULES.SETTINGS_MAX_BYTES) throw new Error(`it holds ${s.size} bytes, more than is read of one file`);
-        out.push({ file, ...more, ...of(await files.text(file)) });
-      } catch (e) { torn(file, e); }
+        out.push({ file, ...more, ...of(await files.text(file)) }); return true;
+      } catch (e) { torn(file, e); return !absent(e); }
     };
-    return { out, torn, done, one };
+    // what stands beside a skill (its packages, a `.git`, the `.trash` of those that were switched off) is no skill
+    const listed = async (d) => { if (++dirs > FILES_MAX) { if (dirs === FILES_MAX + 1) out.push({ file: d, error: `there are more than ${FILES_MAX} such folders` }); return []; } try { return (await files.list(d)).filter((e) => e.name !== 'node_modules' && !e.name.startsWith('.')); } catch (e) { torn(d, e); return []; } };
+    return { out, torn, done, one, listed };
   }
 
-  /** THE HEADS of the agents, commands and skills under one `.claude` into `r` (reading). `whole`: it ends at the first that was not read */
-  async function headsUnder(dir, files, { out, torn, done, one }, whole) {
-    const md = (n) => n.endsWith('.md'), under = async (d, wanted, deep) => {
-      let l = []; try { l = await files.list(d); } catch (e) { return torn(d, e); }
-      for (const e of l) { if (whole && done()) return; const f = path.join(d, e.name); if (!e.isDirectory) { if (wanted(e.name)) await one(f, { kind: 'head' }, (text) => ({ text })); } else if (deep < DEPTH_MAX) await under(f, wanted, deep + 1); else out.push({ file: f, error: 'the folders stand deeper than is read' }); }
+  /** THE HEADS of the helpers, commands and skills under one `.claude` into `r` (reading), as deep as the program itself looks (code.claude.com/docs/en/sub-agents, /skills, read 2026-12-28): it scans `agents` «recursively», a command may stand
+   *  in folders of folders, and a skill is `skills/<name>/SKILL.md`, in the home also `skills/synced/<name>/SKILL.md`. A skill with a `.claude-plugin/plugin.json` is a plugin of its own and brings the skills of its own `skills`.
+   *  `whole`: a team's line, which ends at the first that was not read. `person`: the home's */
+  async function headsUnder(dir, { out, done, one, listed }, { whole = false, person = false } = {}) {
+    const enough = () => whole && done(), head = (f) => one(f, { kind: 'head' }, (text) => ({ text }));
+    for (const sub of ['agents', 'commands']) {
+      let deeper = false; const under = async (d, deep) => { for (const e of enough() ? [] : await listed(d)) { if (enough()) return; const f = path.join(d, e.name); if (!e.isDirectory) { if (e.name.endsWith('.md')) await head(f); } else if (deep < DEPTH_MAX) await under(f, deep + 1); else deeper = true; } };
+      await under(path.join(dir, sub), 0); if (deeper) out.push({ file: path.join(dir, sub), error: 'its folders stand deeper than is read' });
+    }
+    const skills = async (d, first) => {
+      for (const e of enough() ? [] : await listed(d)) {
+        if (enough()) return; if (!e.isDirectory) continue; const f = path.join(d, e.name);
+        if (first && e.name.toLowerCase() === 'synced') { if (person) await skills(f, false); continue; }
+        await head(path.join(f, 'SKILL.md')); if (!first || enough()) continue;
+        const n = out.length; if (!(await one(path.join(f, '.claude-plugin', 'plugin.json'), { kind: 'plugin', person }, () => ({})))) continue;
+        if (whole && out[n] && !out[n].error) out.splice(n, 1); await skills(path.join(f, 'skills'), false);   // (a team's line goes by what the heads say)
+      }
     };
-    for (const [sub, wanted] of [['agents', md], ['commands', md], ['skills', (n) => n === 'SKILL.md']]) if (!whole || !done()) await under(path.join(dir, sub), wanted, 0);
+    await skills(path.join(dir, 'skills'), true);
   }
   /** what stands beside the settings files of Claude Code → [{ file, kind, json | text } | { file, error }]. Ends at the first that was not read */
   async function besides(real, files, person) {
     const r = reading(files), { out, torn, done, one } = r;
     for (let d = real, inside = true; !done(); d = path.dirname(d)) {
       await one(path.join(d, '.mcp.json'), { kind: 'servers' }, json);
-      if (inside && d !== person) await headsUnder(path.join(d, '.claude'), files, r, true);
+      if (inside && d !== person) await headsUnder(path.join(d, '.claude'), r, { whole: true });
       if (inside) try { await files.stat(path.join(d, '.git')); inside = false; } catch (e) { torn(path.join(d, '.git'), e); }
       if (path.dirname(d) === d) break;
     }
     return out;
   }
-  /** the heads that count for a start in `real` (null: any folder): the person's own in `mine`, those of the folder and above it up to its repository's → [{ file, text } | { file, error }]. One that was not read hides no other */
+  /** the heads that count for a start in `real` (null: any folder): those of the folder and above it up to its repository's, and behind them the person's own in `mine` (null: they are not asked for), so that a slow home hides nothing of the
+   *  folder → [{ file, kind, text } | { file, error }]. One that was not read hides no other */
   async function headsFor(real, files, person, mine) {
-    const r = reading(files); await headsUnder(mine, files, r, false);
+    const r = reading(files);
     for (let d = real; d; d = path.dirname(d)) {
-      if (d !== person) await headsUnder(path.join(d, '.claude'), files, r, false);
+      if (d !== person) await headsUnder(path.join(d, '.claude'), r);
       try { await files.stat(path.join(d, '.git')); break; } catch (e) { r.torn(path.join(d, '.git'), e); if (!absent(e)) break; }
       if (d === path.dirname(d)) break;
     }
-    return r.out;
+    if (mine) await headsUnder(mine, r, { person: true }); return r.out;
   }
 
-  /** the files of Codex, the weakest first → { configs, rules, hooks, root }. `real`: the folder (null: any) · `all`: those of its home and of an administrator too. Each of a folder's says of which (`dir`); `root`: where its project starts, by
+  /** the files of Codex, the weakest first → { configs, rules, hooks, root }. `real`: the folder (null: any) · `all`: those of its home and of an administrator too. `own`: the home of the account that pays, where it is not the hub's own login: its
+   *  rules and hooks stand there apart, its config.toml is a link to the hub's (src/harnesses/codex.js seedDir) · null: nobody knows which account, so the home's rules and hooks are left out. Each of a folder's says of which (`dir`); `root`: where its project starts, by
    *  the marks the person's own file names (`project_root_markers`), else by `.git`, and a `.git` folder without a HEAD is none (the program's own way: rust-v0.177.3, discover_project_root) */
-  async function codexFiles(real, files, { all = false } = {}) {
-    const mine = codexHome() || path.join(home(), '.codex'), homeReal = await files.real(mine).catch(() => mine), configs = reading(files), rules = reading(files), hooks = reading(files), torn = () => [configs, rules, hooks].some((x) => x.done());
+  async function codexFiles(real, files, { all = false, own } = {}) {
+    const mine = own || codexHome() || path.join(home(), '.codex'), homeReal = await files.real(mine).catch(() => mine), configs = reading(files), rules = reading(files), hooks = reading(files), torn = () => [configs, rules, hooks].some((x) => x.done());
     const config = (file, more) => configs.one(file, more, (text) => ({ entries: configEntries(text) })), from = async (at, more) => {
-      await config(path.join(at, 'config.toml'), more);
+      const conf = path.join(at, 'config.toml'); await config(own && at === mine ? await files.real(conf).catch(() => conf) : conf, more); if (own === null && at === mine) return;
       await hooks.one(path.join(at, 'hooks.json'), more, json);
       const dir = path.join(at, 'rules'); let names = []; try { names = (await files.names(dir)).filter((n) => n.endsWith('.rules')).sort(); } catch (e) { rules.torn(dir, e); }
       for (const n of names) await rules.one(path.join(dir, n), more, (text) => ({ text, got: UN.codexRules(text) }));   // (each where it was read: the hub goes on between two of them)
@@ -180,8 +200,9 @@ function create({ call, home = os.homedir, configDir = () => process.env.CLAUDE_
   /**
    * WHO ANSWERS IN THE PERSON'S PLACE where this agent starts → { agent, how, folder, allows, may, narrow, unread } (src/unasked.js), never throws. `how`: 'read' · 'unread', some of it was not · 'skips' | 'own', the program's own way of asking
    * (`asks` of its capability row) · 'elsewhere', another machine · 'nowhere', the folder is not known · 'unknown', a program whose files nobody reads here. `folder` null: every folder, so the home's files and an administrator's alone; '': nobody knows which. `mode`: the one it starts in
+   * `own`: { dir, show }, the home of the account that pays, whose files are named by `show`, or null: nobody knows which account it is (`noHome` of the answer) · undefined: the hub's own login · `heads` false: the home's skills were told already
    */
-  async function answersOf(agent, folder = null, { mode = null, elsewhere = false } = {}) {
+  async function answersOf(agent, folder = null, { mode = null, elsewhere = false, own, heads = true } = {}) {
     const said = (how, more = {}) => ({ agent, how, folder, allows: [], may: [], narrow: [], unread: [], ...more }), asks = (capsOf(agent).asks || {}).by;
     if (['skips', 'own'].includes(asks)) return said(asks);
     if (asks !== 'files') return said('unknown');
@@ -191,12 +212,16 @@ function create({ call, home = os.homedir, configDir = () => process.env.CLAUDE_
     try { real = folder ? await files.real(folder) : null; } catch (e) { return said('unread', { unread: [{ file: folder, why: `the folder could not be read (${e.code || 'error'})` }] }); }
     try {
       let got = null;
-      if (sourceOf(agent) === 'config-read') { const f = await codexFiles(real, files, { all: true }); got = UN.codexAnswers(f, { root: f.root }); }
-      else {
-        const layers = await RULES.readClaudeLayers({ cwd: real || '', home: home(), configDir: configDir(), files }), heads = await headsFor(real, files, await files.real(home()).catch(() => home()), configDir() || path.join(home(), '.claude'));
-        got = UN.claudeAnswers({ layers, heads: heads.map((f) => (f.error ? f : { file: f.file, entries: TL.headEntries(f.text) })) }, { mode });
+      if (sourceOf(agent) === 'config-read') {
+        const f = await codexFiles(real, files, { all: true, own: own ? own.dir : own }), dirs = own ? [own.dir, await files.real(own.dir).catch(() => own.dir)] : [];
+        const as = (x) => { const d = dirs.find((y) => x.file.startsWith(y + path.sep)); return d ? { ...x, file: own.show + x.file.slice(d.length) } : x; }; got = UN.codexAnswers(f, { root: f.root });
+        for (const k of ['allows', 'may', 'narrow', 'unread']) got[k] = got[k].map(as); if (own === null) got.noHome = true;
       }
-      return said(got.unread.length ? 'unread' : 'read', { folder: real, ...got });
+      else {
+        const layers = await RULES.readClaudeLayers({ cwd: real || '', home: home(), configDir: configDir(), files }), found = await headsFor(real, files, await files.real(home()).catch(() => home()), heads ? configDir() || path.join(home(), '.claude') : null);
+        got = UN.claudeAnswers({ layers, heads: found.map((f) => (f.error ? f : f.kind === 'plugin' ? { file: f.file, plugin: true, ...(f.person ? {} : { trust: true }) } : { file: f.file, entries: TL.headEntries(f.text) })) }, { mode, version: cliVersion() });
+      }
+      return said(got.unread.length || got.noHome ? 'unread' : 'read', { folder: real, ...got });
     } catch (e) { return said('unread', { folder: real, unread: [{ file: real || home(), why: `the settings could not be read (${e.code || 'error'})` }] }); }
   }
   return { lineOf, answersOf };

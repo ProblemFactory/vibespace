@@ -81,7 +81,7 @@ console.log('② what was not read is said');
     ['servers that are no JSON', { 'proj/.mcp.json': '{' }, 'proj/.mcp.json', /not valid JSON/],
     ['servers that are a list', { 'proj/.mcp.json': '[]' }, 'proj/.mcp.json', /no object/],
     ['a skill over the size', { 'proj/.claude/skills/s/SKILL.md': md('name: s', 'x'.repeat(1 << 20)) }, 'proj/.claude/skills/s/SKILL.md', /more than is read of one file/],
-    ['more folders under one another than are read', { 'proj/.claude/agents/1/2/3/4/5/6/7/a.md': md('name: a') }, 'proj/.claude/agents/1/2/3/4/5/6/7', /deeper than is read/],
+    ['more folders under one another than are read', { 'proj/.claude/agents/1/2/3/4/5/6/7/a.md': md('name: a') }, 'proj/.claude/agents', /deeper than is read/],
   ];
   for (const [name, files, file, why] of cases) { const [how, at, said] = await says(files); ok(how === 'unread' && at === file && why.test(said), `${name}: not read, by the file's name`, { how, at, said: String(said).slice(0, 120) }); }
   const theirs = await says({ [U]: '{' }); ok(theirs[0] === 'read', 'the person\'s own file is not asked about here, so one that is torn says nothing of the folder', theirs);

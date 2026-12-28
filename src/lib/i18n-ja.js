@@ -13540,6 +13540,11 @@ export default {
   "Not looked at: 1 more of its folders.": "未確認：このキーのほかのフォルダー 1 個。",
   "Not looked at: {n} more of its folders.": "未確認：このキーのほかのフォルダー {n} 個。",
   "1 rule there allows a single command or tool.": "そこには、1 つのコマンドまたはツールだけを許可するルールが 1 件あります。",
+  "{file} switches on Claude Code's sandbox. Before version 2.1.324 it lets commands run there without asking you.": "{file} は Claude Code のサンドボックスを有効にしています。2.1.324 より前のバージョンでは、その中のコマンドを確認なしで実行します。",
+  "{file} makes this skill a plugin of its own. A hook of it may answer in your place.": "{file} により、このスキルは独立したプラグインになります。そのフックがあなたの代わりに答える可能性があります。",
+  "Not looked at: the rules and hooks {agent} keeps for the account this conversation runs on.": "未確認：この会話で使うアカウント用に {agent} が別に保存しているルールとフック。",
+  "Not looked at: the rules and hooks {agent} keeps apart for each of these accounts: {names}": "未確認：{agent} が次の各アカウント用に別に保存しているルールとフック：{names}",
+  "Not looked at: the rules and hooks of {agent} itself. They may let steps go on without asking you.": "未確認：{agent} 自身のルールとフック。一部の操作が確認なしで進む可能性があります。",
   "{n} rules there allow a single command or tool each.": "そこには、それぞれ 1 つのコマンドまたはツールだけを許可するルールが {n} 件あります。",
   "waiting for the relay admin to register it": "リレー管理者の登録待ち", // lane relay-token-per-instance
   "the relay holds another token — send the registration line again": "リレーには別のトークンが登録されています — 登録行をもう一度送ってください", // lane relay-token-per-instance

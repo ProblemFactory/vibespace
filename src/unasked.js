@@ -16,7 +16,10 @@
 // THE VENDORS' OWN WORDS, read 2026-12-28 (code.claude.com/docs/en/permissions, /settings, /hooks, /sandbox-setup; learn.chatgpt.com/docs/config-file, /agent-configuration/rules, /hooks; Codex's source at rust-v0.177.3):
 //   Claude Code  rules of every level are added up; deny goes before ask before allow. «Bash(*) is equivalent to Bash». «mcp__server» and «mcp__server__*» are every tool of that server; an allow glob over tool
 //                names («*», «B*», «mcp__*») «is skipped». The rules to allow of a folder's settings.json wait for the folder to be trusted, and a chat asks nobody whether it is; hooks do not wait. The file
-//                settings.local.json stands at the repository's root. An administrator may let only their own rules or hooks count. A `PreToolUse` hook may answer «allow», a `PermissionRequest` hook answers in the person's place
+//                settings.local.json stands at the repository's root. An administrator may let only their own rules or hooks count. A `PreToolUse` hook may answer «allow», a `PermissionRequest` hook answers in the person's place.
+//                THE SANDBOX (/settings-reference, /permissions, read 2026-12-28): `sandbox.autoAllowBashIfSandboxed` is «Default: false. Before v2.1.324, the default was true», so a sandbox that is merely switched on answers by itself
+//                in an older version alone. «That applies even with a bare Bash ask rule», in plan mode «Claude Code skips this substitution». A plugin is on by `true` alone. What a skill lists in `allowed-tools` counts «even in a -p run
+//                in a folder you've never trusted», and since 2.1.282 not where only an administrator's rules do
 //   Codex        a rule without a decision allows, and what it allows is run «outside the sandbox without prompting»; the strictest of those that match wins. The folder's files stand above the home's, the nearest first,
 //                and count where the folder is trusted. A hook runs once the person has trusted it by its hash
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v), list = (v) => (Array.isArray(v) ? v : []);
@@ -29,6 +32,8 @@ const OUR_HOOK = 'vibespace-hook.mjs';
 // ── the rules of Claude Code ──
 /** a word that runs whatever stands behind it, so that a rule for it is a rule for every command. An interpreter of one language is none: that is one command, as somebody pressed it */
 const RUNS_ALL = Object.freeze(['sh', 'bash', 'zsh', 'dash', 'ksh', 'fish', 'pwsh', 'powershell', 'cmd', 'cmd.exe', 'eval', 'sudo', 'env']);
+/** what may stand between such a word and the command: flags, for these two a flag with its value (`sudo -u deploy`), and NAME=value */
+const WITH_VALUE = Object.freeze({ sudo: ['-u', '-g', '-h', '-p', '-C', '-D', '-R', '-T', '-U', '-r', '-t'], env: ['-u', '-C'] });
 const COMMANDS = Object.freeze(['Bash', 'PowerShell', 'Monitor']), EDITS = Object.freeze(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 /** tools that read, look up or plan. A rule over the whole of one is no leave to do something; and for a few of them no narrower rule can be written */
 const QUIET = Object.freeze(['AskUserQuestion', 'BashOutput', 'EnterPlanMode', 'ExitPlanMode', 'Glob', 'Grep', 'KillBash', 'KillShell', 'LS', 'LSP', 'ListMcpResourcesTool', 'NotebookRead', 'Read', 'ReadMcpResourceTool', 'TaskCreate', 'TaskGet',
@@ -72,14 +77,34 @@ function holdsBack(rules) {
   const tools = new Set(wide.map((w) => w.tool)), globs = [...names];
   return { held: (w) => tools.has(w.tool) || (w.of === 'edits' && tools.has('Edit')) || (w.tool.length <= NAME_MAX && globs.some((g) => left-- > 0 && fits(g, w.of === 'server' ? `${w.tool}__\u0000` : w.tool))), short: () => long || left < 0 };
 }
-const runsWhatFollows = (word) => RUNS_ALL.includes(word.split(/[\\/]/).pop().toLowerCase());
-/** `bash:*`, `sudo *`, `sh -c *`: a word of RUNS_ALL, flags at the most, and then anything */
+/** do these words run whatever stands behind them? A word of RUNS_ALL, what may stand between, and then nothing; behind sudo, env and eval also another such word (`sudo bash`; behind a shell stands the name of a file) */
+function runsWhatFollows(words) {
+  for (let i = 0; ;) {
+    const name = words[i].split(/[\\/]/).pop().toLowerCase(); if (!RUNS_ALL.includes(name)) return false; const values = own(WITH_VALUE, name) ? WITH_VALUE[name] : null;
+    for (i++; i < words.length; i++) { if (words[i].startsWith('-') || (name.startsWith('cmd') && words[i].startsWith('/'))) { if (values && values.includes(words[i])) i++; } else if (!values || !/^[A-Za-z_]\w*=/.test(words[i])) break; }
+    if (i >= words.length) return true; if (!values && name !== 'eval') return false;
+  }
+}
+/** `bash:*`, `sudo *`, `sh -c *`: such words, and then anything */
 function runsAll(body) {
   if (!body.endsWith('*')) return false;
-  const all = body.slice(0, -1).trimEnd(), [head, ...flags] = (all.endsWith(':') ? all.slice(0, -1) : all).trim().split(/\s+/); return runsWhatFollows(head) && flags.every((w) => w.startsWith('-'));
+  const all = body.slice(0, -1).trimEnd(); return runsWhatFollows((all.endsWith(':') ? all.slice(0, -1) : all).trim().split(/\s+/));
 }
-/** the rules in the head of a skill or a command (`allowed-tools`), which may stand in one line or under each other. A list longer than HEAD_MAX is not read, and that is said */
-const HEAD_MAX = 8192, rulesIn = (text) => text.replace(/(^|\s)#[^\n]*/g, '$1').match(/[A-Za-z_][\w*-]*(?:\([^()\n]*\))?/g) || [];
+/** the rules in the head of a skill or a command (`allowed-tools`), which may stand in one line or under each other. «Parentheses inside the content are literal», so a rule ends at the bracket that closes its own. A list longer than HEAD_MAX is not read, and that is said */
+const HEAD_MAX = 8192;
+function rulesIn(text) {
+  const out = [];
+  for (let i = 0; i < text.length;) {
+    if (text[i] === '#' && (i === 0 || /\s/.test(text[i - 1]))) { while (i < text.length && text[i] !== '\n') i++; continue; }
+    if (!/[A-Za-z_]/.test(text[i])) { i++; continue; }
+    const from = i; while (i < text.length && /[\w*-]/.test(text[i])) i++;
+    if (text[i] === '(') for (let depth = 0; i < text.length && text[i] !== '\n';) { const c = text[i++]; if (c === '(') depth++; else if (c === ')' && --depth === 0) break; }
+    out.push(text.slice(from, i));
+  }
+  return out;
+}
+/** is this version of Claude Code older than `than`? null: nobody knows which one runs */
+function older(version, than) { const m = /(\d+)\.(\d+)\.(\d+)/.exec(String(version || '')), t = than.split('.').map(Number); if (!m) return null; for (let i = 0; i < 3; i++) if (Number(m[i + 1]) !== t[i]) return Number(m[i + 1]) < t[i]; return false; }
 
 /** the events whose hook may answer in the person's place: before a tool, at the asking, and where a server asks the person for something */
 const ANSWERING = Object.freeze(['PreToolUse', 'PermissionRequest', 'Elicitation']);
@@ -90,17 +115,17 @@ function hooksIn(hooks, { ours = false } = {}) {
 }
 
 /**
- * CLAUDE CODE. `layers`: as src/server/permission-rules.js readClaudeLayers answers them, all of them. `heads`: the skills, commands and helpers of the folder, their heads taken apart ([{ file, entries: [{ key, text }] } | { file, error }]).
- * `mode`: the one it starts in. Where edits are not asked about anyway, a rule for edits is no news.
+ * CLAUDE CODE. `layers`: as src/server/permission-rules.js readClaudeLayers answers them, all of them. `heads`: the skills, commands and helpers of the folder and of the home, their heads taken apart ([{ file, entries: [{ key, text }] } |
+ * { file, error } | { file, plugin: true, trust? }, a skill that is a plugin of its own]). `mode`: the one it starts in. Where edits are not asked about anyway, a rule for edits is no news. `version`: the program's, '' where nobody knows it
  * → { allows, may, narrow, unread }
  */
-function claudeAnswers({ layers = [], heads = [] }, { mode = null } = {}) {
+function claudeAnswers({ layers = [], heads = [] }, { mode = null, version = '' } = {}) {
   const parts = [], unread = [], seen = new Set();
   for (const r of list(layers)) {
     for (const d of [...list(r.dropInsUnread), ...(r.unread ? [r] : [])]) unread.push({ file: d.file, why: d.error || 'not read' });
     for (const d of [...list(r.dropIns), ...(r.present && isObj(r.settings) ? [r] : [])]) if (!seen.has(d.file)) { seen.add(d.file); parts.push({ layer: r.layer, file: d.file, s: d.settings }); }   // (in the home folder itself the person's file stands in two places)
   }
-  const theirs = parts.filter((p) => p.layer === 'policySettings'), only = (key) => theirs.some((p) => p.s[key] === true), last = (get) => parts.reduce((v, p) => { const x = get(p.s); return x === undefined ? v : { x, p }; }, null);
+  const theirs = parts.filter((p) => p.layer === 'policySettings'), only = (key) => theirs.some((p) => p.s[key] === true), last = (get, of = parts) => of.reduce((v, p) => { const x = get(p.s); return x === undefined ? v : { x, p }; }, null);
   const rules = only('allowManagedPermissionRulesOnly') ? theirs : parts, perm = (p, kind) => { const all = (isObj(p.s.permissions) ? list(p.s.permissions[kind]) : []).filter((x) => typeof x === 'string'); if (all.length > RULES_MAX && !unread.some((x) => x.file === p.file)) unread.push({ file: p.file, why: `it holds more than ${RULES_MAX} rules, which is longer than is read` }); return all.slice(0, RULES_MAX); };
   // what is denied or asked about as a whole anywhere is not let through by a rule to allow
   const back = holdsBack(rules.flatMap((p) => [...perm(p, 'deny'), ...perm(p, 'ask')])), held = back.held;
@@ -110,20 +135,27 @@ function claudeAnswers({ layers = [], heads = [] }, { mode = null } = {}) {
     if (held(w) || (mode === 'acceptEdits' && w.of === 'edits')) continue;
     allows.push({ file: p.file, of: w.of, rule: short(rule), ...(w.name ? { name: short(w.name) } : {}), ...(p.layer === 'projectSettings' ? { trust: true } : {}) });
   }
-  const box = (key) => last((s) => (isObj(s.sandbox) && typeof s.sandbox[key] === 'boolean' ? s.sandbox[key] : undefined)), auto = box('autoAllowBashIfSandboxed');
-  if (mode !== 'plan' && (box('enabled') || {}).x === true && auto && auto.x === true) allows.push({ file: auto.p.file, of: 'sandboxed', rule: 'sandbox.autoAllowBashIfSandboxed' });
+  // the sandbox that answers by itself: told to, or merely switched on in a version whose default that was. A rule that asks about every command does not hold it back, one that denies them does. Where the files of the folder alone say so
+  // it waits for the folder to be trusted (the program's own text of its settings: «a sandbox that only they turn on lets no command skip a prompt»)
+  const once = older(version, '2.1.324'), answers = (of) => {
+    const box = (key) => last((s) => (isObj(s.sandbox) && typeof s.sandbox[key] === 'boolean' ? s.sandbox[key] : undefined), of), on = box('enabled'), auto = box('autoAllowBashIfSandboxed'); if (!on || on.x !== true) return null;
+    return auto ? (auto.x ? { file: auto.p.file, rule: 'sandbox.autoAllowBashIfSandboxed' } : null) : once === false ? null : { file: on.p.file, rule: 'sandbox.enabled', may: once === null };
+  }, boxed = mode === 'plan' || holdsBack(rules.flatMap((p) => perm(p, 'deny'))).held({ of: 'commands', tool: 'Bash' }) ? null : answers(parts);
+  if (boxed) { const waits = answers(parts.filter((p) => !['projectSettings', 'localSettings'].includes(p.layer))) ? {} : { trust: true }; if (boxed.may) may.push({ file: boxed.file, by: 'sandbox', ...waits }); else allows.push({ file: boxed.file, of: 'sandboxed', rule: boxed.rule, ...waits }); }
   const off = last((s) => (typeof s.disableAllHooks === 'boolean' ? s.disableAllHooks : undefined)), none = !!off && off.x === true, ofAdmin = only('allowManagedHooksOnly') || none;
   const hooked = none && off.p.layer === 'policySettings' ? [] : ofAdmin ? theirs : parts;   // (who switches hooks off in their own file does not switch off an administrator's)
   for (const p of hooked) for (const h of hooksIn(p.s.hooks, { ours: p.layer === 'userSettings' })) if (!may.some((x) => x.file === p.file && x.on === h.on)) may.push({ file: p.file, by: 'hook', on: h.on });
-  if (!ofAdmin) {   // a plugin is on or off by the strongest file that names it
-    const on = new Map(); for (const p of parts) for (const [id, v] of Object.entries(isObj(p.s.enabledPlugins) ? p.s.enabledPlugins : {})) on.set(id, v === true || (Array.isArray(v) && v.length > 0) ? p.file : null);
-    const by = tally(); for (const file of on.values()) if (file) by.count(file); for (const x of by.rows()) may.push({ file: x.file, by: 'plugins', n: x.n });
-  }
+  // a plugin is on or off by the strongest file that names it; where only an administrator's hooks run, those of the plugins they switch on do too
+  const on = new Map(), by = tally(); for (const p of hooked) for (const [id, v] of Object.entries(isObj(p.s.enabledPlugins) ? p.s.enabledPlugins : {})) on.set(id, v === true ? p.file : null);
+  for (const file of on.values()) if (file) by.count(file); for (const x of by.rows()) may.push({ file: x.file, by: 'plugins', n: x.n });
+  const lists = !only('allowManagedPermissionRulesOnly') || older(version, '2.1.282') === true;   // do the tools count that a skill lists for itself?
   for (const h of list(heads)) {
     if (h.error) { unread.push({ file: h.file, why: h.error }); continue; }
+    if (h.plugin) { if (!ofAdmin) may.push({ file: h.file, by: 'skillPlugin', ...(h.trust ? { trust: true } : {}) }); continue; }
     for (const e of list(h.entries)) {
       const value = e.text.slice(e.text.indexOf(':') + 1);
       if (e.key === 'hooks') { if (!ofAdmin) may.push({ file: h.file, by: 'hook', on: 'hooks' }); }
+      else if (e.key === 'allowed-tools' && !lists) continue;
       else if (e.key === 'allowed-tools' && value.length > HEAD_MAX) unread.push({ file: h.file, why: 'its list of allowed tools is longer than is read' });
       else if (e.key === 'allowed-tools') {
         const all = rulesIn(value).map((rule) => [rule, wideRule(rule)]), wide = [...new Set(all.filter(([, w]) => w && !held(w)).map(([rule]) => short(rule)))];
@@ -168,20 +200,23 @@ function codexRules(text) {
     const said = of.get('decision'), one = said && said.length === 1 && said[0].t === 'text' && FATES.includes(said[0].v) ? said[0].v : said ? null : 'allow'; if (!one) odd = true;
     const what = `${head.v}(${args.map((a) => a.map((y) => (y.t === 'text' ? JSON.stringify(y.v) : y.v)).join('')).join(', ')})`;
     if (head.v === 'network_rule') { rules.push({ text: what, decision: `network ${one || 'unknown'}`, words: [] }); continue; }
-    const words = head.v === 'prefix_rule' ? patternWords(of.get('pattern')) : null; if (!words) { odd = true; continue; }
-    rules.push({ text: what, decision: one || 'unknown', words });
+    const each = head.v === 'prefix_rule' ? patternWords(of.get('pattern')) : null; if (!each) { odd = true; continue; }
+    rules.push({ text: what, decision: one || 'unknown', words: each.map((x) => x.join('|')), each });
   }
   return { rules, odd };
 }
-/** the words of a pattern; where one place may be one of several words, they stand together («-r|-f») → null: it is no plain list of words */
+/** the words of a pattern, for each place those that may stand there → null: it is no plain list of words */
 function patternWords(signs) {
   if (!signs || signs.length < 2 || signs[0].v !== '[' || signs[0].t !== 'sign' || signs[signs.length - 1].v !== ']') return null;
   const words = []; let choice = null;
   for (const x of signs.slice(1, -1)) {
-    if (x.t === 'text') (choice || words).push(x.v); else if (x.t === 'sign' && x.v === '[' && !choice) choice = []; else if (x.t === 'sign' && x.v === ']' && choice) { words.push(choice.join('|')); choice = null; } else if (x.t !== 'sign' || x.v !== ',') return null;
+    if (x.t === 'text') { if (choice) choice.push(x.v); else words.push([x.v]); } else if (x.t === 'sign' && x.v === '[' && !choice) choice = []; else if (x.t === 'sign' && x.v === ']' && choice) { words.push(choice); choice = null; } else if (x.t !== 'sign' || x.v !== ',') return null;
   }
   return choice ? null : words;
 }
+/** every command such a pattern stands for, as a key each; more than CHOICES_MAX of them → null */
+const CHOICES_MAX = 64, id = (words) => JSON.stringify(words);
+function commandsOf(each) { let out = [[]]; for (const place of each) { if (out.length * place.length > CHOICES_MAX) return null; out = out.flatMap((a) => place.map((w) => [...a, w])); } return out; }
 /** a command of a rule as it is shown: its first word, and its second where that is a plain one of letters. Whatever else stands there may be somebody's secret, and is a sign that there is more */
 const shownWords = (words) => { const [a, b, ...more] = list(words), first = a && /^[\w.@+/-]{1,40}$/.test(a) ? a : '…', second = b && /^[a-z][a-z-]{0,19}$/.test(b) ? b : null; return [first, ...(second ? [second] : []), ...(first !== '…' && ((b && !second) || more.length) ? ['…'] : [])].join(' '); };
 const PRESSED = /[\\/]rules[\\/]default\.rules$/;   // where Codex writes «always allow» down for the person: one command each, as with a press in Claude Code
@@ -213,11 +248,13 @@ function codexAnswers({ configs = [], rules = [], hooks = [] }, { root = null } 
     if (e.path.length === 5 && key === 'tools' && deep === 'approval_mode') narrow.count(e.file);
   }
   // the strictest of the rules that match has its way, so one that asks about, or forbids, the beginning of a command holds back whatever allows more of it
-  const read = rules.filter(here).filter(keep).map((f) => ({ f, ...(f.got || codexRules(f.text)) })), id = (words) => JSON.stringify(words), strict = new Set(read.flatMap((x) => x.rules).filter((r) => ['prompt', 'forbidden'].includes(r.decision)).map((r) => id(r.words)));
-  const heldBack = (words) => { for (let n = 1; n <= Math.min(words.length, 16); n++) if (strict.has(id(words.slice(0, n)))) return true; return false; };
+  const read = rules.filter(here).filter(keep).map((f) => ({ f, ...(f.got || codexRules(f.text)) })), strict = new Set();
+  let left = FITS_MAX; const spelled = (r, f) => { const all = commandsOf(r.each); if (all && (left -= all.length) >= 0) return all; miss(f.file, 'its rules are longer than is read'); return null; };
+  for (const { f, rules: all } of read) for (const r of all) if (['prompt', 'forbidden'].includes(r.decision)) for (const w of spelled(r, f) || []) strict.add(id(w));
+  const stopped = (words) => { for (let n = 1; n <= Math.min(words.length, 16); n++) if (strict.has(id(words.slice(0, n)))) return true; return false; }, heldBack = (r, f) => { const all = strict.size ? spelled(r, f) : null; return !!all && all.every(stopped); };
   for (const { f, rules: all, odd } of read) {
     if (odd) miss(f.file, 'it holds more than plain rules');
-    const let1 = all.filter((r) => r.decision === 'allow' && !heldBack(r.words)), any = (r) => r.words.length > 0 && runsWhatFollows(r.words[0]) && r.words.slice(1).every((w) => w.startsWith('-')), wide = f.base === 'home' && PRESSED.test(f.file) ? let1.filter(any) : let1;
+    const let1 = all.filter((r) => r.decision === 'allow' && !heldBack(r, f)), any = (r) => r.words.length > 0 && runsWhatFollows(r.words), wide = f.base === 'home' && PRESSED.test(f.file) ? let1.filter(any) : let1;
     narrow.count(f.file, let1.length - wide.length + all.filter((r) => r.decision === 'network allow').length);   // (a rule for the network is one host)
     if (wide.length) allows.push({ file: f.file, of: 'outside', rule: 'prefix_rule', names: [...new Set(wide.map((r) => shownWords(r.words)))].slice(0, 3), n: wide.length });
   }
@@ -244,10 +281,12 @@ const S = Object.freeze({
   outside: i18nKey('{file} lets these commands run outside Codex\'s sandbox without asking you: {names}'),
   reviewer: i18nKey('{file} has a program decide what you would be asked about ({rule}).'),
   trust: i18nKey('This counts once Claude Code trusts the folder.'),
+  sandbox: i18nKey('{file} switches on Claude Code\'s sandbox. Before version 2.1.324 it lets commands run there without asking you.'),
   hook: i18nKey('{file} has a hook that may answer in your place ({on}).'),
   hookTrusted: i18nKey('{file} has a hook that may answer in your place once you have trusted it ({on}).'),
   plugins1: i18nKey('{file} switches on 1 plugin. A hook of it may answer in your place.'),
   plugins: i18nKey('{file} switches on {n} plugins. A hook of theirs may answer in your place.'),
+  skillPlugin: i18nKey('{file} makes this skill a plugin of its own. A hook of it may answer in your place.'),
   skill: i18nKey('While {file} is in use, some steps may not be asked about ({on}).'),
   helper: i18nKey('{file} opens a helper in the permission mode {on}, which may ask less.'),
   unread: i18nKey('Not looked at: {file} ({why}).'),
@@ -263,6 +302,9 @@ const S = Object.freeze({
   folders: i18nKey('Not looked at: the folders themselves, for this key may open in any. Only the files that count in all of them were read.'),
   elsewhere: i18nKey('Not looked at: this conversation runs on another machine, and what its files there allow is not known here.'),
   unknown: i18nKey('Not looked at: which files let {agent} go on without asking is not known here.'),
+  home: i18nKey('Not looked at: the rules and hooks {agent} keeps for the account this conversation runs on.'),
+  homes: i18nKey('Not looked at: the rules and hooks {agent} keeps apart for each of these accounts: {names}'),
+  ofItsOwn: i18nKey('Not looked at: the rules and hooks of {agent} itself. They may let steps go on without asking you.'),
   setting: i18nKey('Where no permission mode is named, {agent} runs by its own setting, which may do more without asking you.'),
   skips: i18nKey('In a chat {agent} has no way to ask you: a step it would ask you about is left out.'),
   own: i18nKey('{agent} runs by its own setting: it asks you only where its own configuration says so.'),
@@ -271,14 +313,14 @@ const S = Object.freeze({
 const CARD_HEAD = i18nKey('An automation key started this conversation. Files here let some steps go on without asking you, whatever its permission mode says.');
 const lineOf = (key, params = {}) => ({ key: S[key], params });
 /** why a file was not read, as the reader says it → words a person reads. The reader's own words stay in the journal of whoever asks it */
-const WHY = [['late', /not answered within/], ['large', /too large|bytes/], ['many', /such files|deeper than|longer than/], ['denied', /EACCES|EPERM/], ['gone', /ENOENT|ENOTDIR/], ['form', /not valid JSON|TOML|plain rules|not read here|no object/]];
+const WHY = [['late', /not answered within|not responding|did not answer in time/], ['large', /too large|bytes/], ['many', /such files|such folders|deeper than|longer than/], ['denied', /EACCES|EPERM/], ['gone', /ENOENT|ENOTDIR/], ['form', /not valid JSON|TOML|plain rules|not read here|no object/]];
 const whyLine = (why) => { const w = String(why || ''), hit = WHY.find(([, re]) => re.test(w)); return hit ? lineOf(hit[0]) : lineOf('error', { code: (/\b(E[A-Z0-9]{2,}|LATE)\b/.exec(w) || ['', 'not read'])[1] }); };
 /** AN ANSWER IN WORDS → { allows, may, not, own }, each [{ key, params, then? }]; `own`: what the program says of its asking itself. The page says each in the reader's language (src/lib/notice-words.js noticeWords), the answer to an agent in English (`english`). `label`: the program's name. `named`: the start names a permission mode · `terminal`: it is no chat */
 function wordsOf(a, { label = (x) => x, named = false, terminal = false } = {}) {
   const agent = label(a.agent);
   const allows = list(a.allows).map((x) => ({ ...lineOf(x.of, { file: x.file, rule: x.rule, name: x.name, names: { list: list(x.names), more: Math.max(0, (x.n || 0) - list(x.names).length) } }), ...(x.trust ? { then: lineOf('trust') } : {}) }));
-  const may = list(a.may).map((x) => (x.by === 'hook' ? lineOf(x.trust ? 'hookTrusted' : 'hook', { file: x.file, on: x.on }) : x.by === 'plugins' ? lineOf(x.n === 1 ? 'plugins1' : 'plugins', { file: x.file, n: x.n }) : lineOf(x.by, { file: x.file, on: x.on })));
-  return { allows, may, not: [...(['elsewhere', 'unknown', 'nowhere', 'failed'].includes(a.how) ? [lineOf(a.how, { agent })] : []), ...list(a.unread).map((u) => lineOf('unread', { file: u.file, why: whyLine(u.why) }))], own: a.how === 'skips' ? [...(named ? [] : [lineOf('setting', { agent })]), ...(terminal ? [] : [lineOf('skips', { agent })])] : a.how === 'own' ? [lineOf('own', { agent })] : [] };
+  const may = list(a.may).map((x) => (x.by === 'hook' ? lineOf(x.trust ? 'hookTrusted' : 'hook', { file: x.file, on: x.on }) : x.by === 'plugins' ? lineOf(x.n === 1 ? 'plugins1' : 'plugins', { file: x.file, n: x.n }) : { ...lineOf(x.by, { file: x.file, on: x.on }), ...(x.trust ? { then: lineOf('trust') } : {}) }));
+  return { allows, may, not: [...(['elsewhere', 'unknown', 'nowhere', 'failed'].includes(a.how) ? [lineOf(a.how, { agent })] : a.how === 'skips' ? [lineOf('ofItsOwn', { agent })] : []), ...(a.noHome ? [lineOf('home', { agent })] : []), ...list(a.unread).map((u) => lineOf('unread', { file: u.file, why: whyLine(u.why) }))], own: a.how === 'skips' ? [...(named ? [] : [lineOf('setting', { agent })]), ...(terminal ? [] : [lineOf('skips', { agent })])] : a.how === 'own' ? [lineOf('own', { agent })] : [] };
 }
 /** does a start in this mode promise to ask? `asks`: the program's capability row (src/backend-caps.js); no mode named: the program's own, which may */
 const promises = (asks, mode) => !asks || !asks.modes || !mode || asks.modes.includes(mode);
@@ -290,5 +332,7 @@ function english(l) {
 
 /** the line of a key that may open in any folder: none of them was looked at */
 const anyFolder = () => lineOf('folders');
+/** the line of a key that may open on accounts whose own rules and hooks were not looked at. `agent`: the program's name · `names`: theirs */
+const accountsLeft = (agent, names) => lineOf('homes', { agent, names: { list: names.slice(0, 6), more: Math.max(0, names.length - 6) } });
 
-module.exports = { CARD_HEAD, anyFolder, promises, wideRule, short, claudeAnswers, codexRules, codexAnswers, wordsOf, english, RUNS_ALL, QUIET };
+module.exports = { CARD_HEAD, RULES_MAX, HEAD_MAX, accountsLeft, anyFolder, promises, wideRule, short, claudeAnswers, codexRules, codexAnswers, wordsOf, english };
