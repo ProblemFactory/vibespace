@@ -81,12 +81,12 @@ function lettersOut(session, open) {
   const now = Date.now(), texts = new Map(); let waits = false, seq = 0;
   for (const [client, entry] of session.clients) {
     if (client.readyState !== WS_OPEN || (entry && (entry.lagged || entry.pending))) continue;   // (cut, or not answered yet: its attach brings the card)
-    const owed = open.owed(client); if (!owed.length) continue;
+    const late = open.late(client); if (!late.length) continue;
     if (Number(client.bufferedAmount) > ROOM_BYTES && entry) { if (!entry.fullSince) entry.fullSince = now; if (now - entry.fullSince < LATE_MS) { waits = true; continue; } }
     if (entry) entry.fullSince = 0;
     const knows = !!entry && (entry.letters === true || (Array.isArray(entry.caps) && entry.caps.includes(LETTERS_CAP)));
     if (!knows && !seq) { open.step = open.at === session._opRing.seq ? open.step + 1 : 1; open.at = session._opRing.seq; seq = stepOf(session); }
-    for (const o of owed) {
+    for (const o of late) {
       const k = `${o.sid}\n${o.id}\n${knows ? o.at : 'whole'}`;
       if (!texts.has(k)) texts.set(k, JSON.stringify(knows ? { type: 'msg', sessionId: o.sid, op: 'letters', id: o.id, at: o.at, text: o.block.text.slice(o.at) }
         : { type: 'msg', sessionId: o.sid, op: 'edit', id: o.id, fields: { content: [o.block] }, ...(o.sid === open.own ? { seq } : {}) }));

@@ -40,7 +40,7 @@ function createOpenCards() {
     /** what a page has is not known any more: of one card, or of all → was one of them open? */
     forget(client, sid = null, id = null) { let any = false; for (const c of cards.values()) if (id === null || (c.sid === sid && c.id === id)) { c.sent.delete(client); any = true; } return any; },
     /** what a page has not been sent yet: [{ sid, id, at, block }] */
-    owed(client) { const out = []; for (const c of cards.values()) { const at = c.sent.get(client) || 0; if (at !== c.block.text.length) out.push({ sid: c.sid, id: c.id, at, block: c.block }); } return out; },
+    late(client) { const out = []; for (const c of cards.values()) { const at = c.sent.get(client) || 0; if (at !== c.block.text.length) out.push({ sid: c.sid, id: c.id, at, block: c.block }); } return out; },
     took(client, o) { const c = cards.get(key(o.sid, o.id)); if (c) c.sent.set(client, o.block.text.length); },
   };
 }
