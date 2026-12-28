@@ -154,7 +154,7 @@ export const ROWS = Object.freeze([
   ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'leavingTo', 'pool', 1],
   ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'noMemberNow', 'spend', 1],   // B-87fd (3) (A) follow (主开发 r6464 3.): the one no-member fact asks the held member first
   ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'liveQuotaKeyFor', 'pile', 1],
-  ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'decidePool', 'pool', 1],
+  ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'decidePool', 'pool', 2],   // …and row B-bdfd: does the process hold another member than the one its link is put on (what is told of the move, never where it goes)
   ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'conversations', 'pool', 1],
   ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'payerAnswers', 'spend', 1],   // 主开发 r18003: a program that holds a member says who pays, whatever its pool's link does: its wait is over
   ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'quotaVerdictFor', 'spend', 1],   // the verdict that authorises a billed continue

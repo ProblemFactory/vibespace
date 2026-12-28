@@ -14512,6 +14512,10 @@ function decidePool(poolId, a, { now, rosters = null, only = null }) {
         if (a.hot && ds.reason !== 'not-a-member') { try { if (paceContinue(sid, on, 'move', `账号池已切换到 ${memberWord(poolId, on)}`, null, `账号池已切换到 ${journalWordOf(on)}`)) offerNext(); } catch { } }
         if (!a.hot) restartsBehind(poolId, [{ serverId: sid, backend: s2.backend || 'claude', backendSessionId: s2.claudeSessionId || s2.backendSessionId || null, cwd: s2.cwd || null, name: s2.name || null, host: s2.host || null, to: on }], now, late, turns);
       };
+      // row B-bdfd (主开发 r18984): A POOL THAT RESTARTS TO MOVE, and a process that holds another member for its life. Where the link names the place already, that move was made and told: the link is not written
+      // again, nobody is told anew at every round, and its restart alone is asked, as ever. Where it does not, nobody hears yet that it «is back on» its pin: the restart's own line says where it runs, once, when it has landed
+      const held = a.hot ? null : heldPoolMemberFor(s2, poolId), leaves = !!held && held !== ds.to;
+      if (leaves && ds.to === linkCur) { if (ds.pinExhausted) keepAside(poolId, s2, ds.to); follow(ds.to, false); continue; }
       const m = moveLink(poolId, sid, ds.to, { why: ds.reason === 'not-a-member' || ds.escape === 'not-a-member' ? 'removed-from-pool' : 'per-session-switch', failed, landed: ({ at }) => { if (activeSessions.get(sid) !== s2) return; try {
         _warmHoldLogAt.delete(poolId + ':' + sid); _warmHoldLogAt.delete(poolId + ':' + sid + ':soft'); // a re-point ends this conversation's deferral episode (LOW-3)
         _warmHoldLogAt.delete(poolId + ':' + sid + ':prio'); // …and its priority-return episode
@@ -14531,8 +14535,8 @@ function decidePool(poolId, a, { now, rosters = null, only = null }) {
         if (ds.toCredits) noteCreditsParking(poolId, ds.to, poolCreditsSaid({ toCredits: ds.toCredits, toRemaining: ds.toRemaining }, { poolName: a.name, memberName: toName }), now, { toRemaining: ds.toRemaining });
         if (ds.pinExhausted) keepAside(poolId, s2, ds.to);   // B-3fc9: the person is told so below; a restart that comes later goes by it (pinLands)
         if (ds.reason === 'not-a-member' && !ds.pinExhausted) removedMemberNotice(poolId, sid, s2, curFor, ds.to, !a.hot); // the removed-member words, whoever sees the removal first
-        else if (ds.reason === 'pin-return') pinNotice(poolId, sid, s2, 'back', { member: ds.to }, !a.hot); // back on the pinned member at its stop
-        else if (ds.pinExhausted && ds.to === ds.pinned) pinNotice(poolId, sid, s2, 'back', { member: ds.to }, !a.hot); // the automatic rules landed it ON its pin (the most headroom when nobody settles): it is back on it — never "X is out of quota — running on X" (verify r2)
+        else if (ds.reason === 'pin-return') { if (!leaves) pinNotice(poolId, sid, s2, 'back', { member: ds.to }, !a.hot); } // back on the pinned member at its stop
+        else if (ds.pinExhausted && ds.to === ds.pinned) { if (!leaves) pinNotice(poolId, sid, s2, 'back', { member: ds.to }, !a.hot); } // the automatic rules landed it ON its pin (the most headroom when nobody settles): it is back on it — never "X is out of quota — running on X" (verify r2)
         else if (ds.pinExhausted) pinNotice(poolId, sid, s2, ds.pinWhy, { member: ds.pinned, target: ds.to }, !a.hot); // the pin cannot serve: running on the automatic pick, the pin kept
         else if (ds.reason === 'priority-return') priorityReturnNotice(poolId, sid, s2, ds, !a.hot); // manual priority: back on the higher-ranked member at its stop
         else if (ds.reason === 'spare-lane' && ds.to !== linkCur) spareLaneNotice(poolId, sid, s2, ds, curFor); // B-8a65 S5: an idle conversation moved off a member rich in a cap it does not use

@@ -213,5 +213,15 @@ const resting = async (eng, { later = false } = {}) => { const pg = page(), w = 
   const l = await resting(engMod, { later: true }), y = await resting(E(' && missedSince(sid, poolPinOf(s, poolId).at)) continue;', ') continue;', 'a rest that holds a newer pin back', 'sweep-rest-holds-a-new-pin'), { later: true });
   ck('…but a pin that is made after those misses, and that the guard does not refuse, is asked for at the next pass: that rest is for the other place', l.asked === 'QQ' && l.more === 1 && l.then === 'R', l);
   ck('CONTROL (loaded, run): an engine copy that does not look when the pin was made holds it back for as long as the page rests', y.asked === 'QQ' && y.more === 0, y); }
+/** (row B-bdfd, 主开发 r18984) D, which its process holds, is taken out, and the pool puts its link onto the pin, R, which the hour's limit refuses; four rounds of thirty seconds later that hour is over
+ *  → how often it was told that it is back on its pin while it was not, how often the link was written, whether it still names R, what the wait says, and where its page is asked to restart it then, and with which line */
+const rounds = async (eng) => { const pg = page(), w = cold(eng, { scene: D3 }), sid = 'sess-pin-' + (++n), clock = Date.now, write = w.am.ensureSessionPoolLink; let gone = 0, wrote = 0; conv(w, sid, { page: pg }); holds(w, 'D'); guardOf(w, 'R'); w.eng.usageEstimator.basisRaw = () => false;
+  w.am.updatePool(w.P, { members: [w.id.Q, w.id.R] }); quietSync(() => w.am.setPoolTarget(w.P, w.id.Q)); pinTo(w, sid, 'R'); w.am.ensureSessionPoolLink = function (...a) { wrote++; return write.apply(this, a); };
+  const round = () => { quietSync(() => { w.eng.maybePoolAutoSwitchForPool(w.P, { force: true }); }); gone += 30e3; }; Date.now = () => clock() + gone;
+  try { for (let i = 0; i < 5; i++) round(); const back = w.notices.filter((x) => x.key.includes('-back-')).length, waits = w.notices.filter((x) => /-waitsHour-/.test(x.key)).length, on = w.tagOf(w.am.poolCurrentFor(w.P, sid)), sent = pg.sent.length, writes = wrote;
+    guardOf(w); gone += 3600e3; round(); return { back, wrote: writes, on, waits, sent, then: askedFor(w, pg, 'c-' + sid), line: ((w.eng._crossLinesOwed.get('c-' + sid) || {}).text || '').includes(' was restarted on acct-r ') }; } finally { Date.now = clock; } };
+{ const r = await rounds(engMod), x = await rounds(E('leaves = !!held && held !== ds.to;', 'leaves = false;', 'told at every round', 'told-at-every-round')), want = (z) => z.on === 'R' && z.waits === 1 && z.sent === 0 && z.then === 'R' && z.line;
+  ck('(row B-bdfd) its link goes onto the pin once, and while the hour\'s limit keeps it from being restarted nobody is told that it is back there; when that hour is over it is asked for, and the restart\'s own line says where it runs', want(r) && r.back === 0 && r.wrote === 1, r);
+  ck('RED (told and written at every round; loaded, run): «is back on» its pin five times, while its process holds the member that was taken out', want(x) && x.back === 5 && x.wrote === 5, x); }
 console.log(fail ? `FAILED: ${fail}` : `ALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);
