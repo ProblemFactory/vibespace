@@ -811,6 +811,16 @@
    "suite": "test-rewind-files",
    "match": "version-literal",
    "sites": 1
+  },
+  {
+   "id": "asks-by-version",
+   "file": "src/unasked.js",
+   "keyedOn": "version",
+   "needsReleaseOnOrdinaryUpdate": false,
+   "road": "two answers that changed with a build (row B-36ef): a sandbox that is merely switched on lets commands run unasked before 2.1.324, and what a skill lists for itself counted beside an administrator's rules before 2.1.282. Every later build has today's answer; one nobody can name reads «may», never «no»",
+   "suite": "test-asks-said",
+   "match": "version-literal",
+   "sites": 2
   }
  ]
 }
