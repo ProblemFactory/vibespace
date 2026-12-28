@@ -20,9 +20,10 @@ export const agyWorld = (name, ORDER) => {
   if (A.includes('--version')) { console.log('1.5.32'); process.exit(0); }
   const mode = A.includes('--dangerously-skip-permissions') ? 'all' : flag('--mode') || 'own', under = [mode, flag('--model') || '-', flag('--effort') || '-'].join(' '), id = flag('--conversation') || 'c0000000-0000-4000-8000-000000000001';
   const note = (f, l) => fs.appendFileSync(D + '/' + f, l + '\\n'), put = (o) => process.stdout.write(JSON.stringify(o) + '\\n'), there = (f) => fs.existsSync(D + '/' + f);
+  if (process.env.STAYS) process.on('SIGTERM', () => { });   // before its first word: the wrapper answers a sign-in link with that signal at once, and one that came first ended both (a hosted first try, 12-28)
   let b = '', runs = false, said = false; note('started', under); if (process.env.SAYS) process.stderr.write(process.env.SAYS + '\\n');
   process.stdin.on('data', (x) => { b += x; let i; while ((i = b.indexOf('\\n')) >= 0) { const t = JSON.parse(b.slice(0, i)).message.content; b = b.slice(i + 1); runs = true; note('ran', (/^The user allowed/.test(t) ? 'again' : t.split('\\n').pop()) + ': ' + under); (t.match(/deny/g) || []).forEach((x, i) => process.stderr.write('Tool "run_command(ls' + (i || '') + ')" requires approval and was skipped.\\n')); } });
-  process.stdin.on('end', () => process.exit(0)); if (process.env.STAYS) process.on('SIGTERM', () => { });
+  process.stdin.on('end', () => process.exit(0));
   setInterval(() => { if (!said && (!['1', mode].includes(process.env.HOLD) || there('opens'))) { said = true; put({ event: 'init', conversation_id: id, init: { cwd: D, tools: [], permission_mode: process.env.NAMES || mode } }); } if (there('dies')) { process.exit(Number(process.env.ENDS) || 3); }
     if (runs && there('end')) { fs.unlinkSync(D + '/end'); runs = false; put({ event: 'result', result: { conversation_id: id, status: 'SUCCESS', response: 'done' } }); } }, 10);
   `, { mode: 0o755 });
