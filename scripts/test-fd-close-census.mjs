@@ -746,7 +746,7 @@ console.log('⑥ a record takes its name after ONE sync — a failed sync is a F
   {
     const t = FILES['data/bin/chat-wrapper.js'] || '';
     const parts = [t.split('\n').find((l) => l.startsWith('const DURABLE_RECORDS = new Set([')), fnText(t, 'function persistBuffer() {'), fnText(t, 'function persistNow() {'),
-      t.split('\n').find((l) => l.startsWith('let batchDepth = 0, batchOut = [], durableDue = false, handedAfterStop = false, handedDue = false, stopOwed = [];')), fnText(t, 'function say(line) {'), fnText(t, 'function beginBatch() {'),
+      t.split('\n').find((l) => l.startsWith('let batchDepth = 0, batchOut = [], durableDue = false, handedAfterStop = false, handedDue = false, stopOwed = [];')), fnText(t, 'function onDisk(must = false) {'), fnText(t, 'function say(line) {'), fnText(t, 'function beginBatch() {'),
       fnText(t, 'function endBatch() {'), fnText(t, 'function durable() {'), fnText(t, 'function record(type, fields = {}) {')];
     let ord = 'its code or its anchor is gone';
     if (parts.every(Boolean) && fbOf(t)) {
@@ -754,7 +754,7 @@ console.log('⑥ a record takes its name after ONE sync — a failed sync is a F
         const d = scratchDir(`fdc-ord-${++k6}`), ev = [], bf = path.join(d, 'chat.buf'); fs.writeFileSync(bf, OLD);
         const proc = { pid: process.pid, stdout: { write: (s) => { ev.push({ said: s.trim(), onDisk: fs.readFileSync(bf, 'utf8') }); return true; } } };
         const r = placed6(() => { const api = F('fs', 'path', 'process', 'bufferFile', 'JOURNAL', 'renameSynced', 'log', 'schedulePersist', 'trimBuffer', 'noteHandWord',
-          `let buffer = 'history\\n'; let writeTimer = null;\n${parts.join('\n')}\nreturn { record, beginBatch, endBatch };`)(fs, path, proc, bf, null, rs, (l) => ev.push({ log: l }), () => { }, () => { }, () => { });
+          `let buffer = 'history\\n'; let writeTimer = null, ringEdited = false;\n${parts.join('\n')}\nreturn { record, beginBatch, endBatch };`)(fs, path, proc, bf, null, rs, (l) => ev.push({ log: l }), () => { }, () => { }, () => { });
           if (batched) { api.beginBatch(); api.record('queue_changed', { items: [] }); api.endBatch(); } else api.record('queue_changed', { items: [] }); }, placed);
         return { r, ev, tmps: fs.readdirSync(d).filter((x) => x.endsWith('.tmp')), now: fs.readFileSync(bf, 'utf8') };
       };

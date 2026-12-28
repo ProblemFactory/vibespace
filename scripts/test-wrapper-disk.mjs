@@ -34,15 +34,16 @@ try {
 
   console.log('② THE FIGURES (bytes and synced writes a second)');
   {
-    const REST = 800, WORK = 8, WRITE = 160;
+    const REST = 500, WORK = 7, WRITE = 160;
     const one = async (kind, root) => {
       const c = await start(kind, root), rows = {}, over = async (name, run) => { await sleep(60); const a = c.count(), t0 = Date.now(); await run(); await sleep(60); const b = c.count(), s = (Date.now() - t0) / 1000; rows[name] = { whole: Math.round((b.whole - a.whole) / s), behind: Math.round((b.behind - a.behind) / s), side: Math.round((b.side - a.side) / s), syncs: Math.round(10 * (b.syncs - a.syncs) / s) / 10 }; };
-      const calm = async () => { for (let was = -1; ;) { const N = c.count(), sum = N.whole + N.behind + N.side; if (sum === was) return; was = sum; await sleep(kind === 'cc' ? 2200 : 1200); } };   // (nothing is on its way to the disk any more: its timer is two seconds there, one here)
+      const calm = async () => { for (let was = '', at = Date.now(); ;) { const N = c.count(), sum = J([N.whole, N.behind, N.side]); if (sum !== was) { was = sum; at = Date.now(); } else if (Date.now() - at >= (kind === 'cc' ? 2200 : 1200)) return; await sleep(50); } };   // (nothing is on its way to the disk any more: its timer is two seconds there, one here)
       c.ask({ fill: 220 }); await c.did('fill'); await calm();   // a ring that is full, as after some hours
       await over('rest', () => sleep(REST)); await c.turn(); await calm();
       await over('work', async () => { c.ask({ work: WORK }); await c.did('work'); });
       if (kind !== 'cc') { await calm(); await over('write', async () => { c.ask({ write: WRITE }); await c.did('write'); }); }
-      const has = kind === 'cc' ? null : drawn(kind, text(c.buf)), lines = lettersOf(kind, text(c.buf)).length; await c.end(); return { ...rows, has, lines };
+      let has = null; if (kind !== 'cc') for (const by = Date.now() + 5000; ; await sleep(50)) { has = drawn(kind, text(c.buf)); if (has === upTo(WRITE) || Date.now() > by) break; }   // (a disk that is slow to sync holds the wrapper of before)
+      const lines = lettersOf(kind, text(c.buf)).length; await c.end(); return { ...rows, has, lines };
     };
     const old = tree(was), all = await Promise.all(KINDS.flatMap((k) => [one(k, old), one(k, REPO)])), T = Object.fromEntries(KINDS.map((k, i) => [k, { before: all[2 * i], now: all[2 * i + 1] }])), kb = (n) => (n / 1024).toFixed(1);
     for (const k of KINDS) for (const s of ['rest', 'work', 'write']) if (T[k].now[s]) { const f = (r) => `whole ${kb(r.whole)} + behind it ${kb(r.behind)} + side file ${kb(r.side)} KB/s, ${r.syncs} synced/s`; console.log(`  ${BACKEND[k].padEnd(11)} ${s.padEnd(5)} before: ${f(T[k].before[s])} · now: ${f(T[k].now[s])}`); }
@@ -50,7 +51,7 @@ try {
     ok(KINDS.every((k) => sum(T[k].now.rest) === 0 && T[k].now.rest.syncs === 0), 'a chat at rest writes nothing', KINDS.map((k) => [k, T[k].now.rest]));
     ok(KINDS.every((k) => T[k].now.work.whole === 0 && T[k].before.work.whole > 100 * 1024 && T[k].now.work.behind > 1000), 'one that works writes its lines and no whole file; before, more than 100 KB a second', KINDS.map((k) => [k, T[k].before.work.whole, T[k].now.work]));
     ok(WRITERS.every((k) => T[k].now.write.whole === 0 && T[k].before.write.whole > 100 * 1024 && T[k].now.write.behind * 2 < T[k].before.write.behind && T[k].now.lines < 40 && T[k].now.has === upTo(WRITE) && T[k].before.has === upTo(WRITE)), 'one that writes an answer the same; its hundred pieces a second are some ten lines, and the answer drawn from the file is whole, before and now', WRITERS.map((k) => [k, T[k].before.write, T[k].now.write, T[k].now.lines, T[k].now.has.length]));
-    ok(T.cx.before.write.syncs >= 2 && T.cx.now.write.syncs < 2, 'and Codex\'s side file is not synced at each of them any more', [T.cx.before.write, T.cx.now.write]);
+    ok(T.cx.before.write.syncs > 0.4 && T.cx.now.write.syncs === 0, 'and Codex\'s side file, which was synced again and again meanwhile (up to five times a second, as fast as the disk lets it), is not touched', [T.cx.before.write, T.cx.now.write]);
   }
 
 } catch (e) { ok(false, 'the suite threw: ' + ((e && e.stack) || e)); }

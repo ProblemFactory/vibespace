@@ -869,10 +869,10 @@ await guard('§8c', async () => {
   const fnText = (text, header) => { const i = text.indexOf(header); if (i < 0) return null; const eol = text.indexOf('\n', i), line = text.slice(i, eol); if ((line.match(/\{/g) || []).length === (line.match(/\}/g) || []).length) return line; const j = text.indexOf('\n}\n', i); return j > i ? text.slice(i, j + 2) : null; };
   const lift = (s) => {
     const parts = [s.split('\n').find((l) => l.startsWith('let batchDepth = 0, batchOut = [],')), s.split('\n').find((l) => l.startsWith('const owedOnStop = ')),
-      fnText(s, 'function say(line) {'), fnText(s, 'function beginBatch() {'), fnText(s, 'function endBatch() {')];
+      fnText(s, 'function onDisk(must = false) {'), fnText(s, 'function say(line) {'), fnText(s, 'function beginBatch() {'), fnText(s, 'function endBatch() {')];
     if (!parts.every(Boolean)) throw new Error('a lifted part of the wrapper is gone (its anchor moved)');
     return new Function('JOURNAL', 'process', 'writeRecords', 'log', 'trimBuffer', 'persistNow',   // eslint-disable-line no-new-func
-      `${parts.join('\n')}\nreturn { beginBatch, endBatch, say, owedOnStop, onStop: (v) => { handedAfterStop = v; }, owe: () => { handedDue = true; }, mark: () => handedDue };`);
+      `let ringEdited = false; const schedulePersist = () => { };\n${parts.join('\n')}\nreturn { beginBatch, endBatch, say, owedOnStop, onStop: (v) => { handedAfterStop = v; }, owe: () => { handedDue = true; }, mark: () => handedDue };`);
   };
   const run = (s, owedThrows) => {
     const ev = []; let writes = 0;
@@ -915,11 +915,11 @@ await guard('§8c', async () => {
   const RLINE = 'if (receipt) writeReceipt(ack, stop);';
   const liftR = (s) => {
     const parts = [s.split('\n').find((l) => l.startsWith('let batchDepth = 0, batchOut = [],')), s.split('\n').find((l) => l.startsWith('const owedOnStop = ')),
-      fnText(s, 'function say(line) {'), fnText(s, 'function beginBatch() {'), fnText(s, 'function endBatch() {'), fnText(s, 'function writeReceipt(rec, owed = false) {'),
+      fnText(s, 'function onDisk(must = false) {'), fnText(s, 'function say(line) {'), fnText(s, 'function beginBatch() {'), fnText(s, 'function endBatch() {'), fnText(s, 'function writeReceipt(rec, owed = false) {'),
       fnText(s, 'function writeReceiptsFile() {'), fnText(s, 'function ackLine(id, receipt, stop = false) {')];
     if (!parts.every(Boolean)) throw new Error('a lifted part of the receipt road is gone (its anchor moved)');
     return new Function('fs', 'receiptsFile', 'JOURNAL', 'process', 'writeRecords', 'log', 'trimBuffer', 'persistNow',   // eslint-disable-line no-new-func
-      `const receiptLines = []; var lastReceiptAt = 0;\n${parts.join('\n')}\nreturn { beginBatch, endBatch, ackLine, stamp: () => lastReceiptAt, ring: () => receiptLines.map((l) => JSON.parse(l).msg_id) };`);
+      `let ringEdited = false; const schedulePersist = () => { };\nconst receiptLines = []; var lastReceiptAt = 0;\n${parts.join('\n')}\nreturn { beginBatch, endBatch, ackLine, stamp: () => lastReceiptAt, ring: () => receiptLines.map((l) => JSON.parse(l).msg_id) };`);
   };
   const runR = (s) => {
     const files = [], api = liftR(s)({ writeFileSync: (f, t) => files.push(t.trim().split('\n').map((l) => JSON.parse(l).msg_id).join(',')) }, '/r.receipts', null,
