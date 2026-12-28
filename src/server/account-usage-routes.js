@@ -55,7 +55,7 @@ const failAcct = (res, e) => (e && (e.code === 'accounts_unread' || e.code === '
 
 function create({ app, rootDir, HOST, CLAUDE_CMD, cliCmds = null, NODE_CMD,
   CLAUDE_SUBSCRIPTION_LOGIN_HELPER, activeSessions, auth, engine,
-  serverSetting, recordUsageAttribution, liveAccountIdSet, broadcastActiveSessions = () => { }, broadcastAll = () => { },
+  serverSetting, recordUsageAttribution, liveAccountIdSet, serverNotice = () => 0, openPages = () => 0, broadcastActiveSessions = () => { }, broadcastAll = () => { },
   buildClaudeSubscriptionLoginCommand, getAccounts, getHosts, getMounts, getModels = () => ({}), refreshModels = () => { }, getIntegrations = () => null,
   getTelemetry, getUsageHistory, getLoginExpiryWatch, getCliCmds = () => null, harnessSetting = null }) {
   const { clearSealedOrders } = engine;
@@ -1301,6 +1301,32 @@ app.post('/api/accounts/codex-subscription/:id/finalize', (req, res) => {
     if (fin?.loggedIn) sweepLoginExpiry('codex device-auth');
     if (fin?.loggedIn) wakeOnLoginSuccess(req.params.id, fin, 'codex device-auth');
     res.json({ success: true, ...fin });
+  } catch (e) { failAcct(res, e); }
+});
+
+// ── SIGN IN AGAIN ON AN ACCOUNT THAT STANDS (row B-8764, 主开发 r18776; src/server/signin-again.js): a Codex account's row and its ⋯ menu. The answer is the line the page runs in a terminal;
+// what comes of it that page asks for itself, and every other page hears it by a notice. Behind a landing the refusal that stood against the old one is lifted and nothing else: no reading is asked, nobody is continued
+const inWords = (tpl, params) => tpl.replace(/\{(\w+)\}/g, (m, k) => (params[k] !== undefined ? String(params[k]) : m));
+const signInAgain = require('./signin-again.js').create({
+  accounts, harnessOf: (b) => require('../harnesses').get(b), signedIn: (id) => { engine.noteSignedIn?.(id); },
+  programOf: (b) => { const c = cliCmds || getCliCmds(); return c && typeof c.current === 'function' ? c.current(b) : null; },   // the program its conversations run
+  pages: openPages, notice: (key, tpl, params, { level, journal }) => serverNotice(key, inWords(tpl, params), { level, i18n: { key: tpl, params }, journal, keep: false }),
+});
+{ const t = setTimeout(() => { signInAgain.resume().catch(() => { }); }, 3000); if (t.unref) t.unref(); }   // a sign-in the hub's stop cut
+app.post('/api/accounts/:id/signin-again', async (req, res) => {
+  if (isAgentBearer(req)) return res.status(403).json({ error: 'human-triggered only', code: 'agent_forbidden' });   // a person's sign-in: never an agent's or a job's
+  try {
+    const r = await signInAgain.begin(req.params.id, { over: req.body && typeof req.body.over === 'string' ? req.body.over : null });
+    if (r.ok) return res.json({ success: true, id: req.params.id, attempt: r.attempt, loginCmd: r.loginCmd });
+    return res.status(r.status).json({ code: r.code, ...(r.at ? { at: r.at } : {}), ...(r.attempt ? { attempt: r.attempt } : {}), error: r.code === 'signin_open' ? 'a sign-in for this account is open in a terminal already' : r.code === 'signin_done' ? 'the sign-in this one would end was finished just now and stands' : r.code === 'signin_unmatched' ? 'whose account this is cannot be told, so a new sign-in could not be matched to it: add the account anew' : 'this account has no sign-in VibeSpace can open here' });
+  } catch (e) { failAcct(res, e); }
+});
+app.get('/api/accounts/:id/signin-again/:attempt', async (req, res) => {
+  if (isAgentBearer(req)) return res.status(403).json({ error: 'human-triggered only', code: 'agent_forbidden' });   // it names the address that signed in
+  try {
+    const r = await signInAgain.outcome(req.params.id, req.params.attempt);
+    if (!r) return res.status(404).json({ error: 'this sign-in counts for nothing any more', code: 'signin_gone' });
+    return res.json(r.open ? { open: true } : { ended: r.what, key: r.key, level: r.level, text: inWords(r.words, r.params), i18n: { key: r.words, params: r.params } });
   } catch (e) { failAcct(res, e); }
 });
 

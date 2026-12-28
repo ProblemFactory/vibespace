@@ -19533,6 +19533,17 @@ export default {
   "long-lived token only, not written to its folder{reason} — re-login": "長期トークンのみで、フォルダーに書き込まれていません{reason}——再ログインしてください",   // lane bl-accounts: the pool's notices in the page's language (主开发 r8373)
   " ({code})": "（{code}）",   // lane bl-accounts: the pool's notices in the page's language (主开发 r8373)
   "its sign-in was refused — sign in again": "ログインが拒否されました——もう一度ログインしてください",
+  "Start over": "やり直す",
+  "✓ Signed in again on “{name}”.": "✓ 「{name}」に再ログインしました。",
+  "You signed in to {who}, another account than “{name}”, so nothing was changed. To add that one, use “+ Add ChatGPT account…” in Manage Agents.": "ログインしたのは {who} で、「{name}」とは別のアカウントのため、何も変更していません。そのアカウントを追加するには「エージェントを管理」の「+ ChatGPT アカウントを追加…」を使ってください。",
+  "You signed in to {who} in another workspace than “{name}”, so nothing was changed. To add that one, use “+ Add ChatGPT account…” in Manage Agents.": "ログインしたのは {who} の別のワークスペースで、「{name}」とは異なるため、何も変更していません。追加するには「エージェントを管理」の「+ ChatGPT アカウントを追加…」を使ってください。",
+  "This sign-in could not be matched to “{name}”, so nothing was changed. To add it, use “+ Add ChatGPT account…” in Manage Agents.": "このログインが「{name}」のものか確認できないため、何も変更していません。追加するには「エージェントを管理」の「+ ChatGPT アカウントを追加…」を使ってください。",
+  "The sign-in on “{name}” was not finished. The old one stands as it was.": "「{name}」のログインは完了しませんでした。元のログインはそのままです。",
+  "The new sign-in on “{name}” could not be put in place ({code}). The old one stands; sign in again.": "「{name}」の新しいログインを配置できませんでした（{code}）。元のログインはそのままです。もう一度ログインしてください。",
+  "The sign-in of “{name}” works, as far as VibeSpace knows. Sign in again anyway?": "VibeSpace の知るかぎり「{name}」のログインは有効です。それでも再ログインしますか？",
+  "A sign-in for “{name}” is open in a terminal already. Finish it there, or start over here: the other one then counts for nothing.": "「{name}」のログインはすでにターミナルで開いています。そこで完了するか、ここでやり直してください（前のものは無効になります）。",
+  "VibeSpace cannot tell whose account “{name}” is, so a new sign-in could not be matched to it. Add it anew with “+ Add ChatGPT account…”.": "「{name}」がどのアカウントか確認できないため、新しいログインを照合できません。「+ ChatGPT アカウントを追加…」で追加し直してください。",
+  "A terminal opened — sign in there with the ChatGPT account of “{name}”. The old sign-in stands until the new one is done; VibeSpace notices it by itself.": "ターミナルを開きました——そこで「{name}」の ChatGPT アカウントにログインしてください。完了するまで元のログインはそのままで、VibeSpace が自動で検知します。",
   "their sign-ins were refused — sign in again on each of them": "ログインが拒否されました——それぞれもう一度ログインしてください",
   "Pool \"{pool}\": the sign-in of {name} was refused, so the pool goes on with {to}. Sign in again on {name} in Manage Agents.": "プール“{pool}”：アカウント {name} のログインが拒否されたため、プールは {to} で続けます。「エージェントを管理」で {name} にもう一度ログインしてください。",
   "Pool \"{pool}\": the sign-in of {name} was refused too, right after another account’s. The pool does not move on by itself again for now, and the conversation stays where it is. Sign in again in Manage Agents, or pick an account for it.": "プール“{pool}”：別のアカウントに続いて、アカウント {name} のログインも拒否されました。プールは当面これ以上自動で切り替えず、会話はそのままです。「エージェントを管理」でもう一度ログインするか、この会話のアカウントを選んでください。",

@@ -3423,6 +3423,14 @@ class AccountManager {
     try { return signInPrint(creds.signInMark(JSON.parse(RR.facts(path.join(this._acctDir(be, id), creds.authFile)).text))); } catch { return null; }   // B-403e: the run's one ask
   }
 
+  /** Row B-8764 (主开发 r18776): A SIGN-IN MADE ANEW BESIDE ACCOUNT `id` TAKES THE OLD ONE's PLACE — one rename, inside its folder; the old file stands until then. Whose it is was judged
+   *  by its one caller (src/server/signin-again.js). A pool's folder is a link to this one, so it reads the new one in the same moment */
+  landSignIn(id, from) {
+    const a = this.get(id); if (!a || this._acctType(a) !== 'subscription') throw Object.assign(new Error('no such account'), { code: 'gone' });
+    const be = this._acctBackend(a); fs.renameSync(from, path.join(this._acctDir(be, id), this._credsOf(be).authFile));
+    this._displaySeed(a); this._notify();   // the row right at once, as after a person's first sign-in
+  }
+
   // The real account a pool currently resolves to, read from the symlink
   // itself (the link IS the state — no second source of truth to drift).
   /** B-4373 unit A (the memo's law (1)): a MEMBER-BOUND pool — a pool of a harness whose conversation lives in ONE account's own store

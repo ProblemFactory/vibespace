@@ -1,0 +1,187 @@
+'use strict';
+/**
+ * SIGN IN AGAIN ON AN ACCOUNT THAT STANDS (row B-8764, its second commit; 主开发 r18776, lane bl-fleet) — for a harness whose sign-in is one JSON file in the account's own folder and whose
+ * descriptor says how it is made anew (`creds.signInAgain`: Codex). Before this a person whose Codex sign-in was dead could only remove the account and add it anew.
+ *
+ *   A PRESS, A TERMINAL, THE VENDOR'S OWN SIGN-IN. The hub hands the page a command line and asks nobody anything: no request of its own, no reading, no turn.
+ *   INTO A FRESH FOLDER inside the account's (`.vibespace-signin-<attempt>`, 0700): it is no account and no list names it. The old sign-in stands untouched until the new one is there.
+ *   WHOSE IT IS is judged before anything is moved, by the one law (src/account-identity.js, its before and after): the SAME person in the SAME workspace, by what each file itself says.
+ *     Another account, another workspace, a file that names nobody (the old one or the new): nothing is changed, and the person is told, with the way to add it. A file that could not be
+ *     READ says nothing about whose it is: it is asked again (READ_MS), and only then is it an end.
+ *   IT LANDS BY ONE RENAME (accounts.landSignIn), its bytes on disk before it. A program that runs on this account and holds the old one in memory does not put it back: codex reads the file
+ *     again before it asks for a refresh and takes a changed one instead, and a refused refresh writes nothing (its published source, login/src/auth/manager.rs at 0.153.4 and 0.177.3; from
+ *     the second on it also writes only over the very sign-in it had read).
+ *   IT IS TAKEN AWAY AT EVERY END: landed, refused, cancelled, its terminal closed, its time over (MOST_MS: the vendor's code is good for 15 minutes), the account removed (its folder goes with
+ *     it). A new start of the hub takes up what stood (`resume`): one that was finished meanwhile is judged, one whose terminal lives on is watched on. What the vendor's program writes
+ *     after an end, the command line takes away itself.
+ *   HOW IT ENDED IS HEARD: by the page that pressed, which asks for it (`outcome`: on a phone its socket sleeps while the person signs in elsewhere), and by every other page through a notice,
+ *     which waits until a page is open.
+ *   ONE AT A TIME for an account: a second press is told so; «start over» names the one it ends.
+ *   WHILE THE ACCOUNTS ARE HELD (their file could not be read: none is known) nothing is judged, moved or taken away: an account that cannot be looked up is not one that was removed.
+ *
+ * Its own reads and writes are off the loop. Two small steps of others are not: the fresh folder's links (the descriptor's seedDir) and the landing itself (a rename, the row's facts read anew).
+ * Class ORCH. Gates: scripts/test-signin-again.mjs, scripts/test-signin-again-chrome.mjs.
+ */
+const fsp = require('fs').promises;
+const path = require('path');
+const crypto = require('crypto');
+const IDENT = require('../account-identity.js');
+
+const PREFIX = '.vibespace-signin-', BEGUN = '.begun', ENDED = '.ended', LANDING = '.landing';
+const MOST_MS = 16 * 60e3, LOOK_MS = 2000, READ_MS = 60e3, TELL_MS = 24 * 3600e3;
+const i18nKey = (s) => s;
+const WORDS = Object.freeze({
+  same: i18nKey('✓ Signed in again on “{name}”.'),
+  another: i18nKey('You signed in to {who}, another account than “{name}”, so nothing was changed. To add that one, use “+ Add ChatGPT account…” in Manage Agents.'),
+  workspace: i18nKey('You signed in to {who} in another workspace than “{name}”, so nothing was changed. To add that one, use “+ Add ChatGPT account…” in Manage Agents.'),
+  unmatched: i18nKey('This sign-in could not be matched to “{name}”, so nothing was changed. To add it, use “+ Add ChatGPT account…” in Manage Agents.'),
+  unfinished: i18nKey('The sign-in on “{name}” was not finished. The old one stands as it was.'),
+  unplaced: i18nKey('The new sign-in on “{name}” could not be put in place ({code}). The old one stands; sign in again.'),
+});
+const noticeKey = (attempt) => `signin-again-${attempt}`;
+const named = (r) => !!(r && (r.seat || r.address));
+/** → 'same' | 'another' | 'unmatched'. The law's «nothing to disagree with» is no match here: a press on a row that stands needs both sides to name somebody (r18776 (1)) */
+function judge(before, after) {
+  if (!named(before) || !named(after)) return 'unmatched';
+  const v = IDENT.beforeAfterVerdict({ before, after });
+  return v === 'same' ? 'same' : v === 'different' ? 'another' : 'unmatched';
+}
+const pause = (ms) => new Promise((r) => { setTimeout(r, ms); });
+const codeOf = (e) => (e && e.code) || 'failed';
+
+/** `programOf(harness)`: the program the hub's own conversations run (or null: the one the terminal's shell finds) · `notice(key, words, params, { level, journal })` → how many pages it reached ·
+ *  `pages()`: how many are open */
+function create({ accounts, harnessOf, programOf = () => null, signedIn = () => { }, notice = () => 0, pages = () => 1, log = console, now = Date.now, lookMs = LOOK_MS, mostMs = MOST_MS, readMs = READ_MS }) {
+  const standing = new Map();    // account id → { attempt, dir, at, unread? }
+  const ended = new Map();       // account id → how its last one ended: { attempt, what, params, at, told }
+  const beginning = new Set();   // a press that is being answered
+  let timer = null, looking = null, taken = null, waits = null;
+
+  const held = () => { try { return !!(typeof accounts.held === 'function' && accounts.held()); } catch { return true; } };
+  const credsOf = (a) => { try { const c = a && harnessOf(a.backend || 'claude').creds; return c && c.signInAgain && a.type === 'subscription' ? c : null; } catch { return null; } };
+  const folderOf = (id, a) => accounts._acctDir(a.backend || 'claude', id);
+  const gone = (id, dir) => fsp.rm(dir, { recursive: true, force: true }).catch((e) => log.warn(`[signin-again] ${id}: its fresh folder could not be taken away (${(e && e.code) || 'failed'})`));
+  const textOf = async (file) => { try { return await fsp.readFile(file, 'utf-8'); } catch { return null; } };
+  /** who the sign-in in `dir` says it is, by the harness's own reader over one read → { who: its identity record, or null where no file is } | { unread: why }: it could not be read, or it is
+   *  half written (a program that renews it writes in place). That says nothing about whose it is */
+  const whoIn = async (a, c, dir) => {
+    const file = path.join(dir, c.authFile); let text;
+    try { text = await fsp.readFile(file, 'utf-8'); } catch (e) { return codeOf(e) === 'ENOENT' ? { who: null } : { unread: codeOf(e) }; }
+    try { JSON.parse(text); } catch { return { unread: 'half-written' }; }
+    const rd = { readText: (f) => { if (path.resolve(f) !== path.resolve(file)) throw Object.assign(new Error('not read'), { code: 'ENOENT' }); return text; } };
+    let auth = null; try { auth = c.folderIdentityOf(dir, rd); } catch { auth = null; }
+    return { who: IDENT.identityRecordOf({ harness: a.backend || 'claude', auth }) };
+  };
+  const leftIn = async (id, a) => { let names = []; try { names = await fsp.readdir(folderOf(id, a)); } catch { } return names.filter((n) => n.startsWith(PREFIX)).map((n) => path.join(folderOf(id, a), n)); };
+  const untold = () => [...ended.values()].some((e) => !e.told);
+  const arm = () => { if (timer || !(standing.size || untold())) return; timer = setTimeout(() => { timer = null; look().catch(() => { }); }, lookMs); if (timer.unref) timer.unref(); };
+
+  /** THE PRESS → { ok, attempt, loginCmd } | a refusal by name: { status, code, at?, attempt? }. Nothing is opened where nothing could be matched later. `over`: the attempt this one ends */
+  async function begin(id, { over = null } = {}) {
+    const a = accounts.get(id), c = credsOf(a);
+    if (!c) return { status: 400, code: 'signin_no_door' };
+    if (beginning.has(id)) return { status: 409, code: 'signin_open', at: now(), attempt: null };
+    beginning.add(id);
+    try {
+      await resume(); await look();   // what a stop of the hub cut, and what was finished since the last look, count first
+      const open = standing.get(id);
+      if (open && over !== open.attempt) return { status: 409, code: 'signin_open', at: open.at, attempt: open.attempt };
+      let old = await whoIn(a, c, folderOf(id, a));
+      for (let i = 0; i < 3 && old.unread; i++) { await pause(100); old = await whoIn(a, c, folderOf(id, a)); }
+      if (old.unread || judge(old.who, old.who) !== 'same') return { status: 409, code: 'signin_unmatched' };   // it would not even match itself: no address, or no workspace beside it
+      const last = ended.get(id); if (over && last && last.attempt === over && last.what === 'same') return { status: 409, code: 'signin_done' };   // the one it would end was finished, and has landed
+      standing.delete(id); ended.delete(id);
+      for (const dir of await leftIn(id, a)) await gone(id, dir);   // the one that is started over, or one that no hub remembers
+      const attempt = crypto.randomBytes(6).toString('hex'), dir = path.join(folderOf(id, a), PREFIX + attempt), at = now();
+      await fsp.mkdir(dir, { mode: 0o700 });
+      c.seedDir(dir);
+      await fsp.writeFile(path.join(dir, BEGUN), JSON.stringify({ attempt, at }), { mode: 0o600 });
+      if (!accounts.get(id)) { if (!held()) await gone(id, dir); return { status: 404, code: 'signin_no_door' }; }   // removed while this was made
+      standing.set(id, { attempt, dir, at }); arm();
+      let prog = null; try { prog = programOf(a.backend || 'claude'); } catch { prog = null; }
+      return { ok: true, attempt, loginCmd: c.signInAgain.command(dir, prog || undefined) };
+    } finally { beginning.delete(id); }
+  }
+
+  /** AN END: said by name, and the fresh folder goes. `st` is still the one that stands (a press that started over took it out) */
+  async function finish(id, st, what, params = {}) {
+    if (standing.get(id) !== st) return;
+    standing.delete(id);
+    const a = accounts.get(id);
+    log.log(`[signin-again] ${id}: ${what}`);
+    if (a) { ended.set(id, { attempt: st.attempt, what, params: { name: a.name || id, ...params }, at: now(), told: false }); tell(); }
+    await gone(id, st.dir);
+  }
+  const levelOf = (what) => (what === 'same' || what === 'unfinished' ? 1 : 2);
+  /** to the pages that are open; where none is, it waits for one (a day at most) */
+  function tell() {
+    for (const [id, e] of ended) {
+      if (e.told) continue;
+      if (now() - e.at > TELL_MS) { e.told = true; continue; }
+      let n = 0; try { n = pages() > 0 ? notice(noticeKey(e.attempt), WORDS[e.what], e.params, { level: levelOf(e.what), journal: `${id}: ${e.what}` }) : 0; } catch { n = 0; }
+      if (n > 0) e.told = true;
+    }
+  }
+  /** THE PAGE THAT PRESSED ASKS → { open: true } | how it ended: { key, what, level, words, params } | null: that attempt counts for nothing any more */
+  async function outcome(id, attempt) {
+    if (held()) return { open: true };
+    await resume();
+    const st = standing.get(id), e = ended.get(id);
+    if (st && st.attempt === attempt) return { open: true };
+    return e && e.attempt === attempt ? { key: noticeKey(attempt), what: e.what, level: levelOf(e.what), words: WORDS[e.what], params: e.params } : null;
+  }
+
+  async function land(id, st) {
+    const a = accounts.get(id), c = credsOf(a); if (!c) return undefined;   // the next look says what became of it
+    const fresh = path.join(st.dir, c.authFile), before = await whoIn(a, c, folderOf(id, a)), after = await whoIn(a, c, st.dir);
+    const unread = after.unread || before.unread;
+    if (unread) { st.unread = st.unread || now(); if (now() - st.unread <= readMs) return undefined; return finish(id, st, unread === 'half-written' ? 'unmatched' : 'unplaced', { code: unread }); }
+    st.unread = null;
+    if (!after.who && await textOf(path.join(st.dir, LANDING)) !== null) { try { signedIn(id); } catch { } return finish(id, st, 'same'); }   // a stop of the hub fell between the rename and this folder's end
+    const v = judge(before.who, after.who);
+    if (v === 'another' && after.who.address) return finish(id, st, after.who.address === before.who.address ? 'workspace' : 'another', { who: after.who.address });
+    if (v !== 'same') return finish(id, st, 'unmatched');
+    try {
+      const h = await fsp.open(fresh, 'r+'); try { await h.chmod(0o600); await h.sync(); } finally { await h.close(); }
+      await fsp.writeFile(path.join(st.dir, LANDING), '', { mode: 0o600 });
+      if (standing.get(id) !== st || held() || !accounts.get(id)) return undefined;   // started over while this was read (its folder went with it), or the account was removed: the next look says so
+      accounts.landSignIn(id, fresh);
+    } catch (e) { return finish(id, st, 'unplaced', { code: codeOf(e) }); }
+    try { signedIn(id); } catch { }
+    return finish(id, st, 'same');
+  }
+  async function lookOnce() {
+    for (const [id, st] of [...standing]) {
+      if (held()) return;
+      if (!accounts.get(id)) { standing.delete(id); await gone(id, st.dir); continue; }
+      const code = String(await textOf(path.join(st.dir, ENDED)) || '').trim();
+      if (!/^\d+$/.test(code)) { if (now() - st.at > mostMs) await finish(id, st, 'unfinished'); }
+      else if (code === '0') await land(id, st);
+      else await finish(id, st, 'unfinished');
+    }
+    for (const id of [...ended.keys()]) if (!held() && !accounts.get(id)) ended.delete(id);
+    tell();
+  }
+  const look = () => looking || (looking = lookOnce().finally(() => { looking = null; arm(); }));
+  /** A NEW START OF THE HUB, once: the newest fresh folder of an account is watched on (the look above says what it came to, were it finished long ago), every other one goes */
+  async function takeUp() {
+    for (const a of accounts.list().accounts || []) {
+      const rec = accounts.get(a.id); if (!credsOf(rec) || standing.has(a.id)) continue;
+      const found = [];
+      for (const dir of await leftIn(a.id, rec)) { let at = 0; try { at = Number(JSON.parse(await textOf(path.join(dir, BEGUN))).at) || 0; } catch { at = 0; } found.push({ dir, attempt: path.basename(dir).slice(PREFIX.length), at: Math.min(at, now()) }); }
+      found.sort((x, y) => y.at - x.at);
+      const go = found[0] && found[0].at > 0 ? found.shift() : null;
+      for (const x of found) await gone(a.id, x.dir);
+      if (go) standing.set(a.id, go);
+    }
+    await look();
+  }
+  function resume() {
+    if (taken) return taken;
+    if (held()) { if (!waits) { waits = setTimeout(() => { waits = null; resume().catch(() => { }); }, lookMs); if (waits.unref) waits.unref(); } return Promise.resolve(); }
+    return (taken = takeUp().catch((e) => { log.warn(`[signin-again] what a stop cut could not be taken up (${(e && e.code) || 'failed'})`); }));
+  }
+  return { begin, look, resume, outcome, standing: () => [...standing.keys()] };
+}
+
+module.exports = { create, judge, WORDS, PREFIX, MOST_MS };

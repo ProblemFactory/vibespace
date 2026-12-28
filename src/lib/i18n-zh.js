@@ -19534,6 +19534,17 @@ export default {
   "long-lived token only, not written to its folder{reason} — re-login": "只有长期令牌，未写入它的文件夹{reason}——请重新登录",   // lane bl-accounts: the pool's notices in the page's language (主开发 r8373)
   " ({code})": "（{code}）",   // lane bl-accounts: the pool's notices in the page's language (主开发 r8373)
   "its sign-in was refused — sign in again": "登录被拒绝——请重新登录",
+  "Start over": "重新开始",
+  "✓ Signed in again on “{name}”.": "✓ 已在“{name}”上重新登录。",
+  "You signed in to {who}, another account than “{name}”, so nothing was changed. To add that one, use “+ Add ChatGPT account…” in Manage Agents.": "你登录的是 {who}，和“{name}”不是同一个账号，所以没有做任何改动。要添加那个账号，请用「管理 agent」里的“+ 添加 ChatGPT 账号…”。",
+  "You signed in to {who} in another workspace than “{name}”, so nothing was changed. To add that one, use “+ Add ChatGPT account…” in Manage Agents.": "你登录的是 {who} 的另一个工作区，和“{name}”不是同一个，所以没有做任何改动。要添加它，请用「管理 agent」里的“+ 添加 ChatGPT 账号…”。",
+  "This sign-in could not be matched to “{name}”, so nothing was changed. To add it, use “+ Add ChatGPT account…” in Manage Agents.": "无法确认这次登录是不是“{name}”，所以没有做任何改动。要添加它，请用「管理 agent」里的“+ 添加 ChatGPT 账号…”。",
+  "The sign-in on “{name}” was not finished. The old one stands as it was.": "“{name}”上的登录没有完成，原来的登录保持不变。",
+  "The new sign-in on “{name}” could not be put in place ({code}). The old one stands; sign in again.": "“{name}”的新登录无法保存到位（{code}）。原来的登录保持不变；请重新登录。",
+  "The sign-in of “{name}” works, as far as VibeSpace knows. Sign in again anyway?": "据 VibeSpace 所知，“{name}”的登录是正常的。仍要重新登录吗？",
+  "A sign-in for “{name}” is open in a terminal already. Finish it there, or start over here: the other one then counts for nothing.": "“{name}”的登录已经在一个终端里打开。请在那里完成，或在这里重新开始：之前那次就作废了。",
+  "VibeSpace cannot tell whose account “{name}” is, so a new sign-in could not be matched to it. Add it anew with “+ Add ChatGPT account…”.": "VibeSpace 无法确定“{name}”是哪个账号，无法核对新的登录。请用“+ 添加 ChatGPT 账号…”重新添加它。",
+  "A terminal opened — sign in there with the ChatGPT account of “{name}”. The old sign-in stands until the new one is done; VibeSpace notices it by itself.": "已打开终端——请在里面用“{name}”的 ChatGPT 账号登录。新的登录完成之前，原来的登录保持不变；VibeSpace 会自动识别。",
   "their sign-ins were refused — sign in again on each of them": "登录被拒绝——请逐个重新登录",
   "Pool \"{pool}\": the sign-in of {name} was refused, so the pool goes on with {to}. Sign in again on {name} in Manage Agents.": "池“{pool}”：账号 {name} 的登录被拒绝，池改用 {to} 继续。请在「管理 agent」里重新登录 {name}。",
   "Pool \"{pool}\": the sign-in of {name} was refused too, right after another account’s. The pool does not move on by itself again for now, and the conversation stays where it is. Sign in again in Manage Agents, or pick an account for it.": "池“{pool}”：紧接着另一个账号，账号 {name} 的登录也被拒绝。池暂时不再自动切换，对话留在原处。请在「管理 agent」里重新登录，或为它选一个账号。",

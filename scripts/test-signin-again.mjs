@@ -1,0 +1,189 @@
+#!/usr/bin/env node
+// test-signin-again.mjs — SIGN IN AGAIN ON A CODEX ACCOUNT THAT STANDS (row B-8764, its second commit; 主开发 r18776, lane bl-fleet).
+//
+// A Codex account whose sign-in was dead could only be removed and added anew: its place in the pool and its history went with it. The row's own line and its ⋯ menu open the
+// vendor's sign-in in a terminal now; it is made in a fresh folder, compared with who the account was, and put in place by one rename.
+//   ① the same account: the old file stands until the new one is there, one rename, 0600, the refusal is lifted, nothing else is asked or begun
+//   ② WHOSE IT IS: another account, another workspace of the same person, a file that names nobody (the old one: nothing is opened at all; the new one): nothing changed, and said
+//   ③ EVERY END TAKES THE FRESH FOLDER AWAY: cancelled, its terminal closed, its time over, a new start of the hub in the middle, the account removed meanwhile, started over
+//   ④ two presses at once are one; ⑤ it is no account and no list names it; ⑥ the vendor's program writes it from a terminal alone, the hub asks nobody
+//   ⑦ the doors: a person's press alone, an account that has such a sign-in alone; the pool's folder reads the new one in the same moment
+//   ⑧ WHAT COULD NOT BE READ IS NO ANSWER: half a file, a read that fails, accounts that are held, an end whose word is not written yet: nothing a person finished is thrown away
+//   ⑨ how it ended is heard: by the page that pressed, by every other one, and where none is open when the first one opens
+//   ⑩ the line runs the program the hub's conversations run, in a folder of any name
+// The line the page runs is run here by the real sh, with a stand-in for the vendor's program first on its path (it writes the sign-in a scene hands it); no real program is started.
+import { scratchDir, anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47)
+import { mutantCopies } from './mutant-copy.mjs';
+import { checker } from './lib/check.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+const require = createRequire(import.meta.url);
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const ROOT = scratchDir('codex-again');
+process.env.CODEX_HOME = path.join(ROOT, 'shared-codex');   // never a real one
+const { ok, report } = checker();
+const read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
+const { AccountManager } = require(path.join(REPO, 'src/accounts.js')), HARNESSES = require(path.join(REPO, 'src/harnesses')), AGAIN = require(path.join(REPO, 'src/server/signin-again.js'));
+const REL = 'src/server/signin-again.js', SRC = read(REL), M = mutantCopies('codex-again', REPO);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const until = async (f, ms = 8000) => { const end = Date.now() + ms; for (;;) { const v = f(); if (v || Date.now() > end) return v; await sleep(5); } };   // the ceiling ends a run that never gets there, and judges nothing
+
+// ── the stand-in for the vendor's program: it says that it stands (`up`), and does what the scene hands it: a sign-in to write, a code to end with ──
+const BIN = path.join(ROOT, 'bin'), HAND = path.join(ROOT, 'hand'); fs.mkdirSync(BIN); fs.mkdirSync(HAND);
+fs.writeFileSync(path.join(BIN, 'codex'), `#!/bin/sh
+echo "$*" > "$VS_HAND/argv"; echo "$CODEX_HOME" > "$VS_HAND/up"
+while [ ! -f "$VS_HAND/go" ]; do sleep 0.02; done
+if [ -f "$VS_HAND/sign-in" ]; then mkdir -p "$CODEX_HOME"; umask 022; cat "$VS_HAND/sign-in" > "$CODEX_HOME/auth.json"; fi
+exit "$(cat "$VS_HAND/go")"
+`, { mode: 0o755 });
+const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+/** a made-up sign-in of codex's shape: who (`user`), in which workspace, at which address; `n` tells it from the next */
+const signIn = ({ user = 'user-one', space = 'space-one', email = 'one@example.test', n = 1 } = {}) => JSON.stringify({ auth_mode: 'chatgpt', tokens: { id_token: [b64({ alg: 'none' }), b64({ email, 'https://api.openai.com/auth': { chatgpt_user_id: user, chatgpt_account_id: space } }), 'x'].join('.'), access_token: ['made-up', n].join('-'), refresh_token: ['made-up-r', n].join('-') }, last_refresh: '2026-01-01T00:00:00Z' });
+
+let worlds = 0;
+/** one account that is signed in, in a pool of two; the module over it; `line(cmd)`: what the page's terminal does with it */
+async function world({ mod = AGAIN, was = signIn(), mostMs = undefined, readMs = undefined, lookMs = 15, harness = null, folder = '', prog = null } = {}) {
+  const dataDir = path.join(ROOT, 'w' + (++worlds) + folder); fs.mkdirSync(dataDir);
+  for (const f of fs.readdirSync(HAND)) fs.rmSync(path.join(HAND, f));
+  const am = new AccountManager({ dataDir }), { id } = am.createCodexSubscription({ name: 'Made Up Work' }), { id: other } = am.createCodexSubscription({ name: 'Another' });
+  const home = am.codexSubDir(id), file = path.join(home, 'auth.json'); if (was !== null) fs.writeFileSync(file, was, { mode: 0o600 });
+  fs.writeFileSync(path.join(am.codexSubDir(other), 'auth.json'), signIn({ user: 'user-two', email: 'two@example.test' }), { mode: 0o600 });
+  const P = am.createPool({ name: 'made-up-pool', backend: 'codex', members: [id, other] }).id; try { am.setPoolTarget(P, id); } catch { /* one that is signed in to nothing is no pool's default */ }
+  const notices = [], lifted = [], log = [], clock = { ahead: 0 }, open = { pages: 1 };
+  const make = (m = mod) => m.create({ accounts: am, harnessOf: harness || ((b) => HARNESSES.get(b)), signedIn: (x) => lifted.push(x), programOf: () => prog, pages: () => open.pages, notice: (key, tpl, params, o) => notices.push({ key, text: tpl.replace(/\{(\w+)\}/g, (x, k) => params[k] ?? x), journal: o.journal }), log: { log: (l) => log.push(l), warn: (l) => log.push(l) }, now: () => Date.now() + clock.ahead, lookMs, ...(mostMs ? { mostMs } : {}), ...(readMs ? { readMs } : {}) });
+  const W = {
+    am, id, other, home, file, P, notices, lifted, log, clock, open, make, again: make(), now: () => fs.readFileSync(file, 'utf8'), fresh: () => { try { return fs.readdirSync(home).filter((n) => n.startsWith(AGAIN.PREFIX)); } catch { return ['no folder']; } },
+    what: () => notices.map((n) => n.journal.split(': ')[1]).join(),
+    /** the fresh folder of a press, as the program and its line leave it: `auth` its sign-in, `end` the word of its end */
+    leaves: (attempt, { auth = null, end = null } = {}) => { const d = path.join(home, AGAIN.PREFIX + attempt); if (auth !== null) fs.writeFileSync(path.join(d, 'auth.json'), auth); if (end !== null) fs.writeFileSync(path.join(d, '.ended'), end); return d; },
+    line: async (cmd) => { for (const f of fs.readdirSync(HAND)) fs.rmSync(path.join(HAND, f)); const p = spawn('sh', ['-c', cmd], { env: { PATH: `${BIN}:/usr/bin:/bin`, HOME: ROOT, VS_HAND: HAND }, stdio: 'ignore' }); let code = null; const done = new Promise((r) => p.on('exit', (c) => { code = c; r(c); })); await until(() => fs.existsSync(path.join(HAND, 'up')));
+      return { p, done, code: () => code, up: () => { try { return fs.readFileSync(path.join(HAND, 'up'), 'utf8').trim(); } catch { return null; } }, ends: async (text, c = 0) => { if (text) fs.writeFileSync(path.join(HAND, 'sign-in'), text); fs.writeFileSync(path.join(HAND, 'go.part'), String(c)); fs.renameSync(path.join(HAND, 'go.part'), path.join(HAND, 'go')); return done; } }; },
+  };
+  return W;
+}
+/** the whole way of one sign-in → what stands and what was said */
+const through = async (text, { code = 0, ...o } = {}) => {
+  const w = await world(o), was = w.now(), r = await w.again.begin(w.id); if (!r.ok) return { w, r, same: w.now() === was };
+  const mid = { fresh: w.fresh().length, mode: (fs.statSync(path.join(w.home, w.fresh()[0])).mode & 0o777).toString(8) }, t = await w.line(r.loginCmd), up = t.up(), stands = w.now() === was;
+  await t.ends(text, code); await until(() => w.notices.length); await until(() => !w.fresh().length);
+  return { w, r, mid, up, stands, same: w.now() === was, now: w.now(), fresh: w.fresh().length, what: w.what() };
+};
+
+// ── ① the same account ──
+{ const next = signIn({ n: 2 }), x = await through(next), { w } = x;
+  ok(x.r.ok && x.stands && x.now === next && x.what === 'same' && x.fresh === 0, '① the same account signed in again: the old sign-in stands while the terminal is open, the new one stands behind it, it is said, and the fresh folder is gone', { ...x, w: undefined, now: undefined });
+  ok((fs.statSync(w.file).mode & 0o777).toString(8) === '600' && x.mid.mode === '700' && x.up === path.join(w.home, AGAIN.PREFIX + x.r.attempt), '① the vendor\'s program is given the fresh folder alone (0700); what it wrote lies 0600 in the account\'s', { mode: (fs.statSync(w.file).mode & 0o777).toString(8), mid: x.mid });
+  ok(fs.readFileSync(path.join(HAND, 'argv'), 'utf8').trim() === 'login --device-auth' && w.lifted.join() === w.id && w.am.codexSubDir(w.P) !== w.home && fs.readFileSync(path.join(w.am.codexSubDir(w.P), 'auth.json'), 'utf8') === next, '① it is the vendor\'s own sign-in and nothing else; the refusal of the old one is lifted, and the pool\'s folder, a link, reads the new one in the same moment', { lifted: w.lifted.length });
+  ok(w.log.concat(w.notices.map((n) => n.journal)).every((l) => !/example\.test|made-up/i.test(l)) && w.log.some((l) => l.includes(w.id)), '① the journal names the account by its id, and no address and nothing of a sign-in', w.log); }
+
+// ── ② whose it is ──
+{ const cases = [['another', signIn({ user: 'user-two', email: 'two@example.test', n: 3 }), 'another', /You signed in to two@example\.test, another account than “Made Up Work”/], ['the same person in another workspace', signIn({ space: 'space-two', n: 3 }), 'workspace', /one@example\.test in another workspace than “Made Up Work”/],
+    ['one that names nobody', JSON.stringify({ auth_mode: 'chatgpt', tokens: { access_token: 'x', refresh_token: 'y' } }), 'unmatched', /could not be matched to “Made Up Work”/], ['no file at all, though the program ended well', null, 'unmatched', /could not be matched/]];
+  for (const [name, text, what, says] of cases) { const x = await through(text); ok(x.same && x.what === what && says.test(x.w.notices[0].text) && x.fresh === 0 && x.w.lifted.length === 0, `② ${name}: nothing is changed, it is said with the way to add it, the fresh folder is gone`, { same: x.same, what: x.what, text: x.w.notices[0] && x.w.notices[0].text }); }
+  const none = await through(signIn({ n: 2 }), { was: JSON.stringify({ auth_mode: 'chatgpt', tokens: {} }) });
+  const half = await through(signIn({ n: 2 }), { was: JSON.stringify({ auth_mode: 'chatgpt', tokens: { id_token: [b64({ alg: 'none' }), b64({ email: 'one@example.test' }), 'x'].join('.'), access_token: 'made-up' } }) });
+  ok([none, half].every((x) => !x.r.ok && x.r.code === 'signin_unmatched' && x.same && x.w.fresh().length === 0), '② where the old file says nobody\'s name any more, or an address and not its workspace, nothing is opened: it could not be matched later', [none.r, half.r]);
+  const blind = M.load(REL, anchored(SRC, "return v === 'same' ? 'same' : v === 'different' ? 'another' : 'unmatched';", "return 'same';", 'whoever signs in'), 'whoever'), red = await through(signIn({ user: 'user-two', email: 'two@example.test', n: 3 }), { mod: blind });
+  ok(!red.same, '② RED CONTROL: without the comparison another account\'s sign-in takes this account\'s place', red.what);
+  const first = M.load(REL, anchored(SRC, "  if (!named(before) || !named(after)) return 'unmatched';\n", '', 'the law\'s first rule alone'), 'first-rule'), red2 = await through(JSON.stringify({ auth_mode: 'chatgpt', tokens: { access_token: 'x' } }), { mod: first });
+  ok(!red2.same, '② RED CONTROL: by the law\'s first rule alone («nothing to disagree with») a sign-in that names nobody takes it', red2.what); }
+
+// ── ③ every end takes the fresh folder away ──
+const ends = {
+  'cancelled': async (w, t) => { await t.ends(null, 130); await until(() => w.notices.length); },
+  'its terminal closed': async (w, t) => { t.p.kill('SIGHUP'); await t.ends(null, 129); await until(() => w.notices.length); },
+  'its time over': async (w) => { w.clock.ahead = AGAIN.MOST_MS + 1000; await until(() => w.notices.length); },
+};
+for (const [name, act] of Object.entries(ends)) {
+  const w = await world(), was = w.now(), r = await w.again.begin(w.id), t = await w.line(r.loginCmd); await act(w, t); await until(() => !w.fresh().length); const at = { what: w.what(), fresh: w.fresh().length, same: w.now() === was };
+  if (t.code() === null) { await t.ends(signIn({ n: 4 })); }   // …and the program finishes after that
+  ok(at.what === 'unfinished' && at.fresh === 0 && at.same && w.now() === was && w.fresh().length === 0 && w.lifted.length === 0, `③ ${name}: the old sign-in stands as it was, that is said, and no fresh folder is left, also not by a program that ends later`, { at, after: w.fresh() });
+}
+{ // a new start of the hub in the middle: the terminal lives on. The first hub is gone, so it looks at nothing any more
+  const gone = M.load(REL, anchored(SRC, 'if (timer || !(standing.size || untold())) return;', 'return;', 'a hub that is gone looks at nothing'), 'gone'), next = signIn({ n: 5 });
+  const begun = async () => { const w = await world({ mod: gone }), r = await w.again.begin(w.id); return { w, r, t: await w.line(r.loginCmd) }; };
+  const { w, t } = await begun(), stale = path.join(w.home, AGAIN.PREFIX + 'aaaaaaaaaaaa'); fs.mkdirSync(stale); fs.writeFileSync(path.join(stale, '.begun'), JSON.stringify({ attempt: 'aaaaaaaaaaaa', at: Date.now() - 3600e3 })); fs.writeFileSync(path.join(stale, 'auth.json'), signIn({ n: 9 }));
+  const hub2 = w.make(AGAIN); await hub2.resume(); const at = { fresh: w.fresh().length, stood: hub2.standing().join() === w.id, old: fs.existsSync(stale) }; await t.ends(next); await until(() => w.now() === next && !w.fresh().length);
+  ok(at.fresh === 1 && at.stood && !at.old && w.now() === next && w.fresh().length === 0 && w.what() === 'same', '③ a new start of the hub in the middle: the sign-in whose terminal lives on is watched on and lands; an old folder left there is taken away', { at, landed: w.now() === next });
+  const { w: v, t: u } = await begun(); await u.ends(next); await sleep(60); const left = v.fresh().length; await v.make(AGAIN).resume(); await until(() => v.now() === next && !v.fresh().length);
+  ok(left === 1 && v.now() === next && v.fresh().length === 0, '③ …also where it was finished while no hub ran', { left, landed: v.now() === next });
+  const { w: x, t: y } = await begun(), late = x.make(AGAIN); x.clock.ahead = AGAIN.MOST_MS + 1000; await late.resume(); const none = x.fresh().length; await y.ends(next);
+  ok(none === 0 && x.fresh().length === 0 && x.now() === signIn() && x.what() === 'unfinished', '③ …and one whose time ran out while no hub ran is taken away at the start, and that is said', { none, what: x.what() });
+  const { w: y2, t: t2 } = await begun(); await t2.ends(next); y2.clock.ahead = 5 * 3600e3; await y2.make(AGAIN).resume();
+  ok(y2.now() === next && y2.what() === 'same' && y2.fresh().length === 0, '③ …but one that was finished lands, however long no hub ran', { landed: y2.now() === next, what: y2.what() });
+  // a press in the first seconds, before the hub has taken up what stood
+  const early = async (mod) => { const { w, t, r } = await begun(), hub = w.make(mod), p = await hub.begin(w.id), at = { code: p.code || 'opened', fresh: w.fresh().join() === AGAIN.PREFIX + r.attempt }; await t.ends(next); return at; };
+  const e1 = await early(AGAIN), e2 = await early(M.load(REL, anchored(SRC, 'await resume(); await look();', '', 'a press does not ask what stood'), 'early'));
+  ok(e1.code === 'signin_open' && e1.fresh, '③ a press before that is told that one is open, and takes nothing away', e1); ok(e2.code === 'opened' && !e2.fresh, '③ RED CONTROL: a press that does not ask what stood throws the open one away', e2);
+  // a stop between the rename and the end of the fresh folder
+  const cut = async (mark) => { const { w, t, r } = await begun(); await t.ends(null, 0); if (mark) fs.writeFileSync(path.join(w.home, AGAIN.PREFIX + r.attempt, '.landing'), ''); await w.make(AGAIN).resume(); return { what: w.what(), lifted: w.lifted.length, fresh: w.fresh().length }; };
+  const c1 = await cut(true), c2 = await cut(false);
+  ok(c1.what === 'same' && c1.lifted === 1 && c1.fresh === 0 && c2.what === 'unmatched', '③ a stop right behind the landing reads as what it was, by the mark that stands before the rename; the same folder without it is one that names nobody', { c1, c2 }); }
+{ // the account removed meanwhile, the program writing after that
+  const w = await world(), r = await w.again.begin(w.id), t = await w.line(r.loginCmd); w.am.remove(w.id); await until(() => !w.again.standing().length && !fs.existsSync(w.home)); const homeGone = !fs.existsSync(w.home); await t.ends(signIn({ n: 6 })); const after = fs.existsSync(w.home);
+  ok(homeGone && !after && w.notices.length === 0, '③ the account removed meanwhile: its folder goes with everything in it, and what the program writes there afterwards is taken away by the line it runs in', { homeGone, after });
+  const plain = (dir) => `CODEX_HOME="${dir}" codex login --device-auth`, h = (b) => { const real = HARNESSES.get(b); return b === 'codex' ? { ...real, creds: { ...real.creds, folderIdentityOf: real.creds.folderIdentityOf, seedDir: (d) => real.creds.seedDir(d), signInAgain: { command: plain } } } : real; };
+  const v = await world({ harness: h }), rr = await v.again.begin(v.id), tt = await v.line(rr.loginCmd); v.am.remove(v.id); await until(() => !v.again.standing().length && !fs.existsSync(v.home)); await tt.ends(signIn({ n: 6 }));
+  ok(fs.existsSync(path.join(v.home, AGAIN.PREFIX + rr.attempt, 'auth.json')), '③ RED CONTROL: the vendor\'s program run bare leaves a whole sign-in behind, in the folder of an account that is no more'); }
+
+// ── ④ two presses ──
+{ const w = await world(), [a, b] = await Promise.all([w.again.begin(w.id), w.again.begin(w.id)]), third = await w.again.begin(w.id);
+  ok([a, b].filter((x) => x.ok).length === 1 && [a, b].find((x) => !x.ok).code === 'signin_open' && third.code === 'signin_open' && third.at > 0 && w.fresh().length === 1, '④ two presses at once are one, and a later one is told that a sign-in is open', { a: a.ok || a.code, b: b.ok || b.code, third: third.code });
+  const first = [a, b].find((x) => x.ok), t = await w.line(first.loginCmd), wrong = await w.again.begin(w.id, { over: 'aaaaaaaaaaaa' }), over = await w.again.begin(w.id, { over: first.attempt }), n = w.fresh(); await t.ends(signIn({ n: 7 })); await sleep(60);
+  ok(third.attempt === first.attempt && wrong.code === 'signin_open' && over.ok && n.length === 1 && n[0] === AGAIN.PREFIX + over.attempt && w.fresh().join() === n.join() && w.now() === signIn() && w.notices.length === 0, '④ started over, by the name of the one it ends, the first one counts for nothing, though it is finished after that; the second one stands', { wrong: wrong.code, n, now: w.fresh() });
+  const t2 = await w.line(over.loginCmd); await t2.ends(signIn({ n: 8 })); await until(() => w.now() === signIn({ n: 8 })); ok(w.now() === signIn({ n: 8 }), '④ …and lands');
+  const v = await world({ lookMs: 600e3 }), one = await v.again.begin(v.id), u = await v.line(one.loginCmd); await u.ends(signIn({ n: 9 })); const late = await v.again.begin(v.id, { over: one.attempt });
+  ok(late.code === 'signin_done' && v.now() === signIn({ n: 9 }) && v.fresh().length === 0, '④ …but where the first one was finished since the hub looked last, it lands and no second one is opened', { late: late.code || 'opened', landed: v.now() === signIn({ n: 9 }) }); }
+
+// ── ⑤ it is no account ──
+{ const w = await world(), rows = w.am.list().accounts.map((a) => a.id).sort().join(), r = await w.again.begin(w.id), during = w.am.list().accounts.map((a) => a.id).sort().join();
+  ok(r.ok && rows === during && w.am.poolMembers(w.P).length === 2 && !JSON.stringify(w.am.list()).includes(AGAIN.PREFIX), '⑤ while it stands no list names it: the accounts and the pool\'s members are the ones there were'); }
+
+// ── ⑥ the hub asks nobody ──
+{ const code = SRC.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '');
+  ok(!/\bfetch\b|https?:|child_process|spawn|exec|sendChat|continue\w*\(|probe/i.test(code.replace(/\bcontinue;/g, '')), '⑥ the module starts no program and asks nobody anything: it reads and moves files of one folder');
+  const routes = read('src/server/account-usage-routes.js'), at = routes.indexOf("const signInAgain = require('./signin-again.js').create({"), bit = routes.slice(at, routes.indexOf('\n});\n\n// ── Isolated-home logins', at));
+  ok(at > 0 && bit.includes('signedIn: (id) => { engine.noteSignedIn?.(id); }') && !/wakeOnLoginSuccess|onMemberLoginSuccess|sweepLoginExpiry/.test(bit), '⑥ behind a landing its route lifts the refusal alone: no usage is read, no waiting conversation is continued');
+  ok(bit.split("if (isAgentBearer(req)) return res.status(403)").length === 3 && bit.includes('signInAgain.resume()'), '⑦ a person\'s press alone, and a person\'s question how it ended, never an agent\'s or a job\'s; a new start of the hub takes up what stood'); }
+
+// ── ⑦ an account that has no such sign-in ──
+{ const w = await world(), claude = w.am.createSubscription({ name: 'Made Up Claude' }).id, seen = []; for (const x of [claude, w.P, 'sub-nobody']) seen.push((await w.again.begin(x)).code);
+  ok(seen.join() === 'signin_no_door,signin_no_door,signin_no_door', '⑦ an account of another harness, a pool and an account that does not exist have no such door', seen); }
+// ── ⑧ what could not be read is no answer ──
+{ const next = signIn({ n: 2 }), copy = (tag, from, to) => M.load(REL, anchored(SRC, from, to, tag), tag.replace(/\W+/g, '-'));
+  const step = async (o, act) => { const w = await world(o), r = await w.again.begin(w.id); await act(w, r); return w; }, beats = () => sleep(120);   // eight looks of the module
+  const endless = async (mod) => { let mid = null; const w = await step({ mod }, async (w, r) => { w.leaves(r.attempt, { auth: next, end: '' }); await beats(); mid = { fresh: w.fresh().length, what: w.what() }; if (mid.fresh) w.leaves(r.attempt, { end: '0\n' }); await until(() => w.notices.length); }); return { mid, landed: w.now() === next, what: w.what() }; };
+  const e = await endless(AGAIN), er = await endless(copy('an empty word is an end', 'if (!/^\\d+$/.test(code)) {', 'if (false) {'));
+  ok(e.mid.fresh === 1 && e.mid.what === '' && e.landed, '⑧ the end\'s word is not written yet: it is no end; written, it is', e); ok(!er.landed && er.what === 'unfinished', '⑧ RED CONTROL: read as an end it throws a finished sign-in away', er);
+  const torn = async (mod) => { const w = await step({ mod }, async (w, r) => { w.leaves(r.attempt, { auth: next.slice(0, 40), end: '0' }); await beats(); if (w.fresh().length) w.leaves(r.attempt, { auth: next }); await until(() => w.notices.length); }); return { landed: w.now() === next, what: w.what() }; };
+  const old = async () => { const w = await step({}, async (w, r) => { const was = w.now(); fs.writeFileSync(w.file, was.slice(0, 60)); w.leaves(r.attempt, { auth: next, end: '0' }); await beats(); w.held = w.notices.length === 0 && w.fresh().length === 1; fs.writeFileSync(w.file, was); await until(() => w.notices.length); }); return { waited: w.held, landed: w.now() === next, what: w.what() }; };
+  const t1 = await torn(AGAIN), t2 = await torn(copy('half a file names nobody', "return { unread: 'half-written' };", 'return { who: null };')), o1 = await old();
+  ok(t1.landed && t1.what === 'same' && o1.waited && o1.landed, '⑧ half a file, the new one or the old one (a running program that renews it writes in place), is read again until it is whole', { t1, o1 }); ok(!t2.landed && t2.what === 'unmatched', '⑧ RED CONTROL: taken as one that names nobody, the finished sign-in is thrown away', t2);
+  const never = await step({ readMs: 60 }, async (w, r) => { const d = w.leaves(r.attempt, { end: '0' }); fs.mkdirSync(path.join(d, 'auth.json')); await until(() => w.notices.length); }), stays = await step({ readMs: 60 }, async (w, r) => { w.leaves(r.attempt, { auth: '{', end: '0' }); await until(() => w.notices.length); });
+  ok(never.what() === 'unplaced' && never.notices[0].text.includes('(EISDIR)') && stays.what() === 'unmatched' && never.now() === signIn() && stays.now() === signIn(), '⑧ …and where it stays so, that is an end, said with the disk\'s own word or as one that could not be matched; the old one stands', { never: never.notices[0], stays: stays.what() });
+  // the accounts held: none can be looked up
+  const hold = (w) => { const own = { get: w.am.get, list: w.am.list, held: w.am.held }; w.am.get = () => null; w.am.list = () => ({ accounts: [] }); w.am.held = () => ({ why: 'made up' }); return () => Object.assign(w.am, own); };
+  const kept = async (mod) => { const w = await world({ mod }), r = await w.again.begin(w.id), lift = hold(w); w.leaves(r.attempt, { auth: next, end: '0' }); await beats(); const mid = w.fresh().length, says = await w.again.outcome(w.id, r.attempt); lift(); await until(() => w.notices.length, mid ? 8000 : 60); return { mid, open: !!(says && says.open), landed: w.now() === next }; };
+  const h1 = await kept(AGAIN), h2 = await kept(copy('a hold is not asked', "const held = () => {", "const held = () => false; const heldOnce = () => {"));
+  ok(h1.mid === 1 && h1.open && h1.landed, '⑧ while the accounts are held nothing is judged and nothing taken away; at the lift the finished sign-in lands', h1); ok(h2.mid === 0 && !h2.landed, '⑧ RED CONTROL: an account that cannot be looked up, read as one that was removed, takes the finished sign-in with it', h2);
+  const w = await world({ mod: copy('that hub is gone', 'if (timer || !(standing.size || untold())) return;', 'return;') }), r = await w.again.begin(w.id); w.leaves(r.attempt, { auth: next, end: '0' }); const lift = hold(w), hub = w.make(AGAIN); await hub.resume(); await beats(); const mid = { fresh: w.fresh().length, standing: hub.standing().length }; lift(); await until(() => w.now() === next && !w.fresh().length);
+  ok(mid.fresh === 1 && mid.standing === 0 && w.now() === next, '⑧ a hub that starts while they are held takes up what stood when the hold is over', { mid, landed: w.now() === next }); }
+
+// ── ⑨ how it ended is heard ──
+{ const heard = async (mod) => { const w = await world({ mod }), r = await w.again.begin(w.id); w.open.pages = 0; const open = await w.again.outcome(w.id, r.attempt); w.leaves(r.attempt, { auth: signIn({ user: 'user-two', email: 'two@example.test', n: 3 }), end: '0' }); await until(() => !w.fresh().length); await sleep(60); const none = w.notices.length; w.open.pages = 1; await until(() => w.notices.length, 200); await sleep(60); return { w, r, open, none, said: w.notices.length }; };
+  const x = await heard(AGAIN), red = await heard(M.load(REL, anchored(SRC, 'if (n > 0) e.told = true;', 'e.told = true;', 'said to nobody is said'), 'told')), a = await x.w.again.outcome(x.w.id, x.r.attempt), b = await x.w.again.outcome(x.w.id, x.r.attempt);
+  ok(x.none === 0 && x.said === 1 && x.w.what() === 'another', '⑨ it ended while no page was open: it is said when the first one opens, once', { none: x.none, said: x.said }); ok(red.said === 0, '⑨ RED CONTROL: said to nobody and counted as said, nobody hears it', { said: red.said });
+  ok(x.open.open === true && a.what === 'another' && a.key === x.w.notices[0].key && a.level === 2 && a.params.who === 'two@example.test' && JSON.stringify(a) === JSON.stringify(b), '⑨ the page that pressed asks: open while it is, then how it ended, under the notice\'s own key, as often as it asks', { open: x.open, a: { ...a, params: undefined } });
+  const again = await x.w.again.begin(x.w.id); ok(again.ok && await x.w.again.outcome(x.w.id, x.r.attempt) === null && (await x.w.again.outcome(x.w.id, again.attempt)).open === true, '⑨ …and nothing any more behind the next press: that one counts for nothing'); }
+
+// ── ⑩ the program, and a folder of any name ──
+{ const odd = ' $x \\ `y` "q"', dir = path.join(ROOT, 'another bin' + odd), prog = path.join(dir, 'made-up-codex'); fs.mkdirSync(dir); fs.writeFileSync(path.join(dir, 'made-up-node'), '#!/bin/sh\necho beside > "$VS_HAND/beside"\n', { mode: 0o755 });
+  fs.writeFileSync(prog, '#!/bin/sh\nmade-up-node\n' + fs.readFileSync(path.join(BIN, 'codex'), 'utf8').split('\n').slice(1).join('\n'), { mode: 0o755 });
+  const one = async (p) => { const w = await world({ folder: odd, prog: p }), r = await w.again.begin(w.id), t = await w.line(r.loginCmd), up = t.up() === path.join(w.home, AGAIN.PREFIX + r.attempt); await t.ends(signIn({ n: 2 })); await until(() => w.notices.length); return { up, beside: fs.existsSync(path.join(HAND, 'beside')), landed: w.now() === signIn({ n: 2 }) }; };
+  const own = await one(prog), gone = await one(path.join(dir, 'no-more')), bare = await one('codex');
+  ok(own.up && own.beside && own.landed, '⑩ the line runs the program that the hub\'s conversations run, with what lies beside it first on the path, in a folder whose name holds a space, a quote, a dollar and a backtick', own);
+  ok(gone.up && !gone.beside && gone.landed && bare.up && !bare.beside && bare.landed, '⑩ …and the one the terminal finds, where that one is gone or none is named', { gone, bare }); }
+report('test-signin-again');

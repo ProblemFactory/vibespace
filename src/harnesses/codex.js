@@ -152,6 +152,11 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const RR = require('../run-reads.js'); // one ask per file of the mount per synchronous run
+/** creds.signInAgain's line, handed to sh between single quotes (it holds none): it runs in a folder of its own name alone */
+const SIGN_IN_AGAIN = 'd=$1; case "$d" in */.vibespace-signin-*) ;; *) exit 2 ;; esac; '
+  + 'p=$2; case "$p" in */*) PATH="${p%/*}:$PATH" ;; esac; command -v "$p" >/dev/null 2>&1 || p=codex; '
+  + 'fin() { c=$?; trap - EXIT HUP INT TERM; if [ -f "$d/.begun" ]; then echo "$c" > "$d/.ended"; else rm -rf -- "$d"; rmdir -- "${d%/*}" 2>/dev/null; fi; exit "$c"; }; '
+  + 'trap fin EXIT; trap "exit 129" HUP INT TERM; CODEX_HOME=$d "$p" login --device-auth';
 
 // Decode a JWT payload without verifying (identity display only — never trust
 // for auth). Returns {} on any malformation.
@@ -413,6 +418,9 @@ module.exports = {
     // the access token, `last_refresh`), so it changes the word too, and rightly: codex itself, at a 401, reads the file again and drops the failure it had kept
     // where the stored sign-in is another one (login/src/auth/manager.rs, UnauthorizedRecovery and the guarded reload). A refresh that failed writes nothing
     signInMark: (o) => (o && o.tokens && o.tokens.access_token) || null,
+    // A SIGN-IN MADE ANEW ON AN ACCOUNT THAT STANDS (row B-8764, src/server/signin-again.js): the line a terminal runs, for the vendor's own sign-in into the fresh folder `dir`. Behind it,
+    // however it ends (done, Ctrl-C, its terminal closed), the line writes its code there; where the hub took the folder away meanwhile, it takes away what codex made of it since
+    signInAgain: { command: (dir, prog = 'codex') => { const q = (x) => `"${String(x).replace(/(["\\$\x60])/g, '\\$1')}"`; return `sh -c '${SIGN_IN_AGAIN}' vibespace-sign-in ${q(dir)} ${q(prog)}`; } },
     ledgerType: 'codex-subscription',          // the usage ledger's account type for EVERY codex account (server.js resolveAccount)
     spawnEnvVar: 'CODEX_HOME',
     // B-6be2 (src/harness-env.js): the account's home IS the CLI's home — agents keep an ambient one

@@ -253,7 +253,7 @@ console.log('⑩ wiring');
   ok(verdictOf(/purpose: s\._purpose \|\| undefined/.test(read('server.js'))), 'the live list carries it');
   ok(gateOf(/if \(entry && entry\.pid && signIn\.has\(entry\.pid\)\) continue;/.test(read('src/sessions-assemble.js'))) && verdictOf(/signInPids: \[\.\.\.signInPids\]/.test(read('src/routes/sessions.js'))), 'the claude a sign-in terminal runs is no discovered row (B-891e: the route hands the sign-in pids to the sweep\'s merge, src/sessions-assemble.js)');
   const ma = read('src/lib/manage-agents.js');
-  ok((ma.match(/this\.openSignInTerminal\(/g) || []).length === 9 && verdictOf(/run\(selectedHost && b\.remoteLoginCmd \? b\.remoteLoginCmd : absCmd\(b\.loginCmd\), \{ signIn: true \}\)/.test(ma)), 'every Manage Agents login terminal is a sign-in terminal (8 + the machine-wide Log in)');
+  ok((ma.match(/this\.openSignInTerminal\(/g) || []).length === 10 && verdictOf(/run\(selectedHost && b\.remoteLoginCmd \? b\.remoteLoginCmd : absCmd\(b\.loginCmd\), \{ signIn: true \}\)/.test(ma)), 'every Manage Agents login terminal is a sign-in terminal (9 + the machine-wide Log in)');
   ok(verdictOf(/if \(!session\.host\) ensureGitIdentity\(\)\.catch\(\(\) => \{\}\);/.test(read('src/ws-create.js'))), 'a local spawn asks for git’s identity (once)');
   ok(gateOf(/router\.get\('\/api\/home-folders'/.test(read('src/routes/files.js'))) && verdictOf(/folderCensus: 15000/.test(read('src/safe-fs.js'))), 'the route + its SafeFs deadline');
   ok(verdictOf(/'src\/day-one\.js'/.test(read('scripts/test-architecture.mjs'))), 'src/day-one.js is in test-architecture’s PURE set');

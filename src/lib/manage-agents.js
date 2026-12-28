@@ -51,7 +51,7 @@ import { wallWords, groupWalls, staleLaneAge, markT, markTryRowWords, claimTestW
 import * as quotaModel from '../quota-model.js'; // PURE: the display verdict every bucket below is drawn by (windowDisplay — lane reset-unproven)
 import { ETA_MIN_MS, accountResetEta, bucketEta, bucketMayNameDeadline, bucketResetMs, fullEta } from './usage-eta.js'; // the ONE compact reset countdown (PURE, 2026-09-14) + the per-account full form (2026-09-15)
 import { THRESH, unplaceableSaid } from '../account-pool-auto.js'; // the pool's own hard bars = what "spent" means for the per-account countdown (PURE)
-import { markOwnNotice, newPressMark, noticeWords } from './notice-words.js'; // B-2083 unit B (r5539): the press's own mark — the pool's notice of it is for every OTHER page
+import { markOwnNotice, newPressMark, noticeWords, takeOwnNotice } from './notice-words.js'; // B-2083 unit B (r5539): the press's own mark — the pool's notice of it is for every OTHER page
 import { memberState, boundMemberState, seedPriority, movePriority, priorityRows, rowWords, placementWords, gatherCount, gatherConfirmWords, gatherWords, evictedWords, fallbackPressToasts, pinAllConfirmWords, pinAllWords, pinClearWords } from './pool-priority-model.js'; // manual priority (2026-09-28): the Members… dialog's rows, words and moves (PURE)
 import { deviceLocale } from './i18n.js';
 import { overageState, spendControlState } from '../spend-authorizer.js'; // the ONE overage / spend-control verdict (PURE)
@@ -1591,6 +1591,36 @@ export function installManageAgents(App, ctx = {}) {
     }, 3000);
   },
 
+  // "Sign in again" on a ChatGPT account that stands (row B-8764, src/server/signin-again.js): the vendor's own sign-in in a terminal, into a fresh folder; the hub
+  // compares, puts it in place and says what came of it (a notice, so it is heard on whichever page is open then).
+  async _signInCodexAgain(id, a, { over = null } = {}) {
+    const name = a?.name || '';
+    if (!over && a?.loggedIn && !a.signInRefused && !(await showConfirmDialog({ title: t('Sign in again'), message: t('The sign-in of “{name}” works, as far as VibeSpace knows. Sign in again anyway?', { name }), confirmText: t('Sign in again') }))) return;
+    const r = await fetchJson(`/api/accounts/${encodeURIComponent(id)}/signin-again`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(over ? { over } : {}) });
+    if (r?.code === 'signin_done') return;   // it was finished meanwhile: that is said by itself
+    if (r?.code === 'signin_open') {
+      if (await showConfirmDialog({ title: t('Sign in again'), message: t('A sign-in for “{name}” is open in a terminal already. Finish it there, or start over here: the other one then counts for nothing.', { name }), confirmText: t('Start over') })) await this._signInCodexAgain(id, a, { over: r.attempt || null });
+      return;
+    }
+    if (r?.code === 'signin_unmatched') { showToast(t('VibeSpace cannot tell whose account “{name}” is, so a new sign-in could not be matched to it. Add it anew with “+ Add ChatGPT account…”.', { name }), { type: 'error', duration: 10000 }); return; }
+    if (!r?.loginCmd) { showToast(r?.error || t('Could not start — server unreachable'), { type: 'error' }); return; }
+    this.openSignInTerminal(undefined, { initialCommand: r.loginCmd });
+    showToast(t('A terminal opened — sign in there with the ChatGPT account of “{name}”. The old sign-in stands until the new one is done; VibeSpace notices it by itself.', { name }), { duration: 8000 });
+    this._watchSignInAgain(id, r.attempt);
+  },
+
+  // How it ended, asked by the page that pressed (its socket may sleep while the person signs in elsewhere, as on a phone) and said here once; the hub's notice of it is for every other page
+  _watchSignInAgain(id, attempt) {
+    const key = `signin-again-${attempt}`, until = Date.now() + 17 * 60e3; let over = false;
+    markOwnNotice(key);
+    const iv = setInterval(async () => {
+      const r = await fetchJson(`/api/accounts/${encodeURIComponent(id)}/signin-again/${encodeURIComponent(attempt)}`);
+      if (over || !(r?.ended || r?.code === 'signin_gone' || Date.now() > until)) return;
+      over = true; clearInterval(iv);
+      if (r?.ended) showToast(noticeWords(r, t), { type: r.level >= 2 ? 'error' : undefined, duration: 10000 }); else takeOwnNotice(key);
+    }, 3000);
+  },
+
   // Add an ISOLATED-HOME login of a harness whose descriptor declares one (lane antigravity-harness: a Google
   // account for the Antigravity CLI). The server seeds the dir and answers the CLI's OWN login command
   // (creds.loginCommand); the terminal runs it, and finalize is polled until the login file appears.
@@ -2905,7 +2935,7 @@ export function installManageAgents(App, ctx = {}) {
       // Redesign (2.178.0): star + ⋯ menu, same as the Anthropic roster
       return `<div class="acct-key-row${isDef ? ' is-default' : ''}${blocked ? ' acct-row-blocked' : ''}" data-id="${escHtml(a.id)}"${blocked ? ' data-blocked="1"' : ''}${isPool ? ' data-pooled="1"' : ''}>
         <span class="acct-type-icon" title="${iconTitle}">${isPool ? POOL : CROWN}</span>
-        <span class="acct-key-main"><span class="acct-key-line"><span class="acct-key-name" title="${escHtml(a.name)}">${escHtml(a.name)}</span><span class="acct-key-tail">${ident}${hint}</span>${(isPool ? a.current : a.loggedIn) ? creditsSlotHtml(this._codexAccountUsage?.[isPool ? a.current : a.id]) : ''}${!isPool && a.loggedIn ? resetSlot(a.id) : ''}</span></span>
+        <span class="acct-key-main"><span class="acct-key-line"><span class="acct-key-name" title="${escHtml(a.name)}">${escHtml(a.name)}</span><span class="acct-key-tail">${ident}${hint}</span>${isPool ? '' : loginExpiryChipHtml(a, { local: !selectedHost })}${(isPool ? a.current : a.loggedIn) ? creditsSlotHtml(this._codexAccountUsage?.[isPool ? a.current : a.id]) : ''}${!isPool && a.loggedIn ? resetSlot(a.id) : ''}</span></span>
         <span class="acct-usage-cell"${isPool ? (a.current ? ` data-usage-src="codex" data-usage-key="${escHtml(a.current)}"` : '') : ((a.loggedIn || signinUnread(a)) ? ` data-usage-src="codex" data-usage-key="${escHtml(a.id)}"` : '')}>${usageCell}</span>
         <span class="acct-key-actions">
           <button class="acct-icon acct-def ${isDef ? 'on' : ''}" title="${isDef ? t('Default for new sessions — click to clear') : t('Set as default for new sessions')}">${isDef ? STAR_F : STAR_O}</button>
@@ -2977,6 +3007,8 @@ export function installManageAgents(App, ctx = {}) {
         return;
       }
       const a = codexAccts.find(x => x.id === id);
+      const doSignIn = () => { done(); this._signInCodexAgain(id, a); };
+      if (e.target.closest('.acct-login-chip')) { e.stopPropagation(); doSignIn(); return; }   // row B-8764: the refused sign-in's own line
       const doEmail = async () => {
         const email = await showInputDialog({
           title: t('Account email'),
@@ -3035,6 +3067,7 @@ export function installManageAgents(App, ctx = {}) {
         // pool: Switch target / Members… / Auto-switch / hot — the SAME block
         // the Anthropic roster uses (2.369.18)
         if (a?.pooled && !selectedHost) items.splice(0, 1, ...this._poolMenuItems(id, a, refresh));
+        if (!a?.pooled && !selectedHost) items.splice(1, 0, { label: t('Sign in again'), action: doSignIn });   // row B-8764
         if (!a?.pooled && a?.loggedIn && (!a.email || a.emailDeclared)) items.push({ label: a.email ? t('edit email') : t('set email…'), action: doEmail });
         items.push({ label: t('Models…'), title: t('The model provider of this account and the models it may use'), action: () => openAccountModelsDialog({ accountId: id, name: a?.name || '', onTest: (model) => doTest(model) }) });
         if (!selectedHost) items.push(...this._excludeFromPoolItems(a, codexAccts, refresh)); // one click off a pool (B-ad05)
