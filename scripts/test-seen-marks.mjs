@@ -2099,12 +2099,12 @@ console.log('§6c a folder that is late twice in a row: its group is told withou
 // `context_compacted`, written as the program's own item ends), a terminal by its start hook; neither was heard for this, and the groups counted as told for good.
 console.log('§6d a Codex or an OpenCode conversation that compacted: what it was told counts as not told, and the next turn tells it, once');
 {
-  const TC = require('../src/turn-carry.js'), { itemToRecords } = require('../src/codex-thread-read.js'), { createMessageManager } = require('../src/normalizers.js'), { chatHarnessIds, harnessOf } = require('../src/harnesses');
+  const TC = require('../src/turn-carry.js'), { itemToRecords } = require('../src/codex-thread-read.js'), { createMessageManager } = require('../src/normalizers.js'), { chatHarnessIds, harnessOf, has: hasHarness } = require('../src/harnesses');
   const READER = 'src/server/stdout/codex-events.js', ROUTE = 'src/agent-routes.js', HEARD = 'SEEN.compacted(session, payload.item_id, msg.timestamp)';
   // boot-restore's REAL reading of a wrapper's buffer into the session it brings back (its two sources evaluated, as sessionFromMeta's above)
   const srcOf = (name) => (brSrc.match(new RegExp(`\\nfunction ${name}\\([\\s\\S]*?\\n\\}\\n`)) || [''])[0], lastCompactionOf = new Function(`${srcOf('lastCompactionOf')}\nreturn lastCompactionOf;`)(), awrSrc = srcOf('applyWrapperRead'), TAKES = 'if (c && compacted(session, c.id, c.at))', KEEPS = 'patchSessionMeta?.(session.sockName, kept, { owner: id })?.catch?.(() => { });';
   let store = null; const patch = (sock, o) => { store.writeSessionMeta(sock, { ...(store.readSessionMeta(sock) || {}), ...o }); return Promise.resolve(true); };   // the session record of the talk at hand
-  const readsAs = (src) => new Function('require', 'BUFFERS_DIR', 'createMessageManager', 'costSeedOf', 'broadcastToSession', 'compacted', 'lastCompactionOf', 'marksOf', 'patchSessionMeta', 'harnessOf', `${src}\nreturn applyWrapperRead;`)((m) => require(path.join(REPO, 'src/server', m)), tmp, createMessageManager, () => null, () => { }, SEEN.compacted, lastCompactionOf, SEEN.marksOf, patch, harnessOf);
+  const readsAs = (src) => new Function('require', 'BUFFERS_DIR', 'createMessageManager', 'costSeedOf', 'broadcastToSession', 'compacted', 'lastCompactionOf', 'marksOf', 'patchSessionMeta', 'harnessOf', 'hasHarness', `${src}\nreturn applyWrapperRead;`)((m) => require(path.join(REPO, 'src/server', m)), tmp, createMessageManager, () => null, () => { }, SEEN.compacted, lastCompactionOf, SEEN.marksOf, patch, harnessOf, hasHarness);
   const applyRead = readsAs(awrSrc), applyDeaf = readsAs(awrSrc.replace(TAKES, 'if (false)')), applyOnce = readsAs(awrSrc.replace(KEEPS, ''));
   const { root, cwd, tasks, late, held, land, ask, join, whole, none, START, PROMPT, close } = await lateWorld('f6d');
   const gA = tasks.create({ title: 'Codex notes', objective: 'the first rule of a Codex conversation', ctx: [{ path: cwd, tags: ['discover'], tell: 'note' }] }).id;
@@ -2194,6 +2194,10 @@ console.log('§6d a Codex or an OpenCode conversation that compacted: what it wa
   ok(JSON.stringify(found) === JSON.stringify([`b ${LATER}`, `a ${AT}`, '-', '-']), 'which one that is: the last that the program itself said, never a line that is cut or one that only asks for it', found);
   const streamsOf = (line) => chatHarnessIds().map((backend) => { const s = { backend, sockName: `sock-${backend}` }; store = mkMeta(); applyRead(s, 'S', {}, { sessionMode: 'chat', savedBuffer: line + '\n', wrapperObs: null, wrapperHeld: null, restoreBuf: null }); return `${backend} ${s._compactionHeard ? 1 : 0}${store.writes()}`; }), streams = streamsOf(item('a', AT));
   ok(gateOf(streams.length > 3) && streams.filter((x) => !x.endsWith(' 00')).join() === 'codex 11', '…and a program is asked for its own words alone: Codex\'s in another one\'s file takes back nothing and writes nothing', streams);
+
+  const goneWith = (reads) => { try { reads({ backend: 'gone-with-its-plugin', sockName: 'sock-gone' }, 'S', {}, { sessionMode: 'chat', savedBuffer: item('a', AT) + '\n', wrapperObs: null, wrapperHeld: null, restoreBuf: null }); return 'back'; } catch (e) { return e.message.split(' — ')[0]; } };
+  const ASKS = 'hasHarness(b) ? harnessOf(b).compactionSaid : null', gw = [goneWith(applyRead), goneWith(readsAs(awrSrc.replace(ASKS, 'harnessOf(b).compactionSaid')))];
+  ok(gateOf(awrSrc.includes(ASKS)) && gw[0] === 'no message normalizer registered for backend "gone-with-its-plugin"' && gw[1] === "unknown harness 'gone-with-its-plugin'", 'a kept chat whose program nobody registers any more (it came with a plug-in) gets as far as it did before: its messages have no reader, and that is what is said; CONTROL (its program asked without a look whether there is one): it ends at this question', gw);
 
   // ── what is no compaction of now: a history read again, a conversation resumed, an older wrapper's word as it asks for one ──
   const past = itemToRecords({ type: 'contextCompaction', id: 'cmp_old' }, AT);

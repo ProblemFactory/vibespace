@@ -19,7 +19,7 @@ const { costResume, resultsIn } = require('../cost-segments.js'); // PURE (2.369
 const costSeedOf = (kept, bufferText) => costResume(kept, resultsIn(bufferText)); // the kept fact, then the results the buffer holds after it
 const { pipePtyShim } = require('../pty-duck'); // B-ae4b: the R6 re-open duck holds a listener SET (the liveness stamp + the consumer)
 const { dedupWebuiSockets } = require('../session-store');
-const { list: harnessList, spawnOf, harnessOf } = require('../harnesses');
+const { list: harnessList, spawnOf, harnessOf, has: hasHarness } = require('../harnesses');
 const { capsOf } = require('../backend-caps.js'); // PURE: caps.streamProtocol (the apiKeySource field lives in a stream-json init record)
 const { spawnGroupIds } = require('../new-session-spec.js'); // PURE (lane new-session-form): meta `taskIds` (else an older meta's `taskId`) → the spawned-into list
 const { pickCodexThreadCandidate } = require('../ws-handler');
@@ -2292,7 +2292,7 @@ function applyWrapperRead(session, id, meta, { sessionMode, savedBuffer, wrapper
   // Create normalizer for chat sessions (populated on first attach from JSONL + buffer)
   if (sessionMode === 'chat') {
     // 主开发 r18315: one that nobody heard yet: what was told before it counts as not told, and that is saved at once (a second start may not find its record any more)
-    const c = lastCompactionOf(savedBuffer, harnessOf(session.backend || 'claude').compactionSaid);
+    const b = session.backend || 'claude', c = lastCompactionOf(savedBuffer, hasHarness(b) ? harnessOf(b).compactionSaid : null);   // (a program that came with a plug-in may be gone: nothing here ends its chat's return)
     if (c && compacted(session, c.id, c.at)) { const kept = { seenMarks: marksOf(session) }; if (inHand) Object.assign(inHand.patch, kept); patchSessionMeta?.(session.sockName, kept, { owner: id })?.catch?.(() => { }); }
     session._normalizer = createMessageManager(session.backend || 'claude', id);
     session._normEpoch = Date.now();
