@@ -498,8 +498,9 @@ console.log('\n§7b a leg never passes by its name: no swapped call anywhere, on
   const HW = C.checker({ whole: true, log: (l) => wl.push(l), err: (l) => wl.push(l), exit: (c) => c });
   HW.ok(false, 'w', [longItem, 'y']); HW.ok(false, 'v', { why: longItem });
   const dl = []; const HD = C.checker({ log: (l) => dl.push(l), err: (l) => dl.push(l), exit: (c) => c }); HD.ok(false, 'w', [longItem, 'y']);
-  ok(wl[0] === `  ✗ w — 2 item(s):\n      1. ${longItem}\n      2. y` && wl[1] === `  ✗ v — {"why":"${longItem}"}` && C.wholeDetail(['a']) === ' — 1 item(s):\n      1. a',
+  ok(wl[0] === `  ✗ w — 2 item(s): ${'x'.repeat(199)}…\n      1. ${longItem}\n      2. y` && wl[1] === `  ✗ v — {"why":"${longItem}"}` && C.wholeDetail(['a']) === ' — 1 item(s): a\n      1. a' && C.wholeDetail([]) === ' — 0 item(s):',
     'checker({ whole: true }) prints a failing list WHOLE — its count, then one item a line, uncut — and any other detail uncut (r3928)', { wl: wl.map((l) => l.length) });
+  ok(C.wholeDetail(['Error: made\n    at one\n    at two', { a: 1 }]).split('\n')[0] === ' — 2 item(s): Error: made at one at two' && C.wholeDetail([{ a: 1 }]).startsWith(' — 1 item(s): {"a":1}\n'), '…and the first of them stands in the ✗ line, in one line: what a hosted proof shows of a red (r18840)', C.wholeDetail(['Error: made\n    at one', 'b']));
   ok(dl[0].length === '  ✗ w — '.length + 800 && !dl[0].includes('\n'), 'RED control: the default checker() cuts the same list at 800 characters on one line — the whole form is the opt-in\'s, not luck', { len: dl[0].length });
   const MC = mutantCopies('cigate7b-check', REPO), libSrc = fs.readFileSync(path.join(dir, 'lib/check.mjs'), 'utf-8');
   const unguardedSrc = libSrc.split('\n').filter((l) => !/^\s*if \(typeof (cond|name) !== /.test(l)).join('\n');

@@ -121,7 +121,8 @@ const order = await inOrder(require('../src/server/interactive-door.js')); ok(or
 
 console.log('⑤ the log');
 { const { h, log } = half(), got = [], page = { bufferedAmount: 0, send: (t) => got.push(t) }, odd = '{"type":"snapshot","n":0,"rev":1,"size":15,THIS IS NO JSON'; h.look(page); h.feed(`${odd}\r\n`); await h.settled(); ok(got.length === 1 && got[0].includes(odd) && log.length === 0, 'a screen is passed on as it came, read by nobody', got); h.leave(page); }
-const all = [...said, ...(looks.logs || ['no log was read'])]; ok(all.length > 1 && !all.some((l) => /you: go|ran-|go [NOY]|no log was read/.test(l)), 'no row of the screen and no key stands in the hub’s log, nor in the wrapper’s', all);
+ok(Array.isArray(looks.logs) && looks.logs.length > 0, 'the wrapper’s log was read behind its end');
+const all = [...said, ...(looks.logs || [])], told = all.filter((l) => /you: go|ran-|go [NOY]/.test(l)); ok(said.length > 0 && !told.length, 'no row of the screen and no key stands in the hub’s log, nor in the wrapper’s', told);
 
 console.log('⑥ red');
 const MC = mutantCopies('interactive-doors', REPO), src = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');

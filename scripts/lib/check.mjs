@@ -46,11 +46,13 @@ export function checker({ log = (l) => console.log(l), err = (l) => console.erro
 }
 const safeJson = (v) => { try { return JSON.stringify(v); } catch { return String(v); } };
 /** A FAILING LINE's LIST IS PRINTED WHOLE (主开发 r3928, the law of r3874 (2)): a reader of a red counts its items. A list detail is
- *  printed as its count, then ONE ITEM A LINE under the ✗ line, uncut; any other detail whole (no cut). A census opts in with
- *  checker({ whole: true }), or its own ok appends this. The default checker() keeps its one-line 800-character form. → the text
+ *  printed as its count, then ONE ITEM A LINE under the ✗ line, uncut; any other detail whole (no cut). The first item stands in the
+ *  ✗ line too, in 200 letters and without a line break: a hosted proof shows that line and nothing below it, and «1 item» says nothing
+ *  (主开发 r18840). A census opts in with checker({ whole: true }), or its own ok appends this. The default checker() keeps its one-line 800-character form. → the text
  *  that follows the ✗ line's name */
 export function wholeDetail(detail) {
-  if (Array.isArray(detail)) return ` — ${detail.length} item(s):` + detail.map((x, k) => `\n      ${k + 1}. ${typeof x === 'string' ? x : safeJson(x)}`).join('');
+  const text = (x) => (typeof x === 'string' ? x : String(safeJson(x))), head = (x) => { const s = text(x).replace(/\s+/g, ' ').trim(); return s.length > 200 ? `${s.slice(0, 199)}…` : s; };
+  if (Array.isArray(detail)) return ` — ${detail.length} item(s):${detail.length ? ` ${head(detail[0])}` : ''}` + detail.map((x, k) => `\n      ${k + 1}. ${text(x)}`).join('');
   return ' — ' + (typeof detail === 'string' ? detail : safeJson(detail));
 }
 
