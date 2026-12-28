@@ -2485,6 +2485,7 @@ class MessageManager extends MessageWindow {
       // except a KEPT one: that record is the follow-up Stop interrupted, the agent reads it with the next turn
       if (msg.queueState !== 'kept') this._landFloat(msg, { opens });
       (this._cliHas || (this._cliHas = new Set())).add(msgId); if (msg.queueState === 'unconfirmed') this._stampQueueChip(msgId, null, emit);   // B-4f35: the program shows it after all
+      if (msg.compacted) { msg.compacted = false; if (emit) this._emit({ op: 'edit', id: msg.id, fields: { compacted: false } }); }   // …and read it behind the compaction that judged it in doubt (row B-16b9): it holds it
       const drawn = claimedContent(msg.content || [], blocks);
       if (JSON.stringify(drawn) !== JSON.stringify(msg.content)) { msg.content = drawn; if (emit) this._emit({ op: 'edit', id: msg.id, fields: { content: msg.content } }); }
     }
