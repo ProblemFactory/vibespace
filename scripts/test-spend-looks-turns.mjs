@@ -109,6 +109,18 @@ console.log('⑤ one at a time on one account: the next yes needs that account r
   const r = await restart(ENGINE), rx = await restart(engineOf(anchored(engText, '  if (isPictureWhy(why)) { holdRestartForLedger(', "  if (why === 'picture-old') { holdRestartForLedger(", 'a restart that waits for the old picture alone'), 'restart-old-alone'));
   ok(r.v === 'goes' && r.held === 'picture-next 0' && r.sent === 1 && r.yes === true && r.paid === 'B 2', 'a restart by the pool the same: asked of the page once, when the turn before it on that account has said its word', r);
   ok(rx.v === 'goes' && rx.sent === 0, 'RED (it waits for what is not known alone): it is not asked again', rx);
+  // …and it waits seconds, or a minute, in which a person may write there: the turn that began then is not cut for it, and it is asked behind that turn's end (主开发 r18879). One that ran as it began to wait, a limit's own, is ended as ever
+  const written = async (E, { ran = false } = {}) => {
+    const sc = await restarts({ onPage: true, E }), g2 = sc.eng.spendGuard, two = await scene('own', { w: sc.W, E }), h = heard(), runs = (on) => { Object.assign(sc.s, { _isStreaming: on, _turnState: on ? 'running' : 'idle' }); }; await joins(sc, two); if (ran) runs(true);
+    const v = ask(g2, two, { hold: true }); g2.note({ reason: 'job-notification', session: two.s, identity: v.identity, hold: v.hold }); const w = quietly(() => sc.go()), o = { held: `${w.waits.map((q) => q.why).join()} ${sc.pg.sent.length}` };
+    if (!ran) runs(true); await sleep(4); g2.turnSpoke(two.s); o.lifted = await until(() => h.places.includes(`look:${sc.sid}`), 400); await sleep(5); o.inTurn = sc.pg.sent.length; o.cut = o.inTurn > 0 && quietly(() => pageSaysYes(sc, sc.pg));
+    if (!o.inTurn) { runs(false); quietly(() => sc.eng.noteTurnStopped(sc.s)); await until(() => sc.pg.sent.length > 0, 400); o.behind = sc.pg.sent.length; } h.off(); return o;
+  };
+  const wr = await written(ENGINE), wrx = await written(engineOf(anchored(engText, ', Date.now(), { turns: new Map([[t.serverId, turn]]) }); } catch (e) { console.warn(`[pool] restart ${poolId}/${t.serverId}: asked at the spend', '); } catch (e) { console.warn(`[pool] restart ${poolId}/${t.serverId}: asked at the spend', 'a wait that looks at no turn'), 'restart-cuts'));
+  ok(wr.held === 'picture-next 0' && wr.lifted === true && wr.inTurn === 0 && wr.behind === 1, 'a person writes to a conversation whose restart waits there: that turn runs to its end, and the restart is asked of the page once behind it', wr);
+  ok(wrx.held === 'picture-next 0' && wrx.inTurn === 1 && wrx.cut === true, 'RED (asked again without the turn it had seen): the page is asked in the middle of that turn, and told to end it', wrx);
+  const lim = await written(ENGINE, { ran: true }), limx = await written(engineOf(anchored(engText, 'was.turn : s ? turnMark(s) : 0 });', 'was.turn : 0 });', 'every turn began since'), 'restart-limit-waits'), { ran: true });
+  ok(lim.held === 'picture-next 0' && lim.inTurn === 1 && lim.cut === true, 'the turn that ran as it began to wait, a limit\'s own, does not hold it up', lim); ok(limx.held === 'picture-next 0' && limx.inTurn === 0, 'RED (no turn noted): it waits for that one too', limx);
   // …and the account it waits for is the one its link names: a pass that finds another there judges anew. A person's press waits for neither
   const again = async (E, act) => {
     const sc = await restarts({ onPage: true, E }), g2 = sc.eng.spendGuard, two = await scene('own', { w: sc.W, E }); await joins(sc, two);

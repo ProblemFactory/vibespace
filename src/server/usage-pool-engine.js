@@ -5079,7 +5079,8 @@ const _restartsForLedger = new Map();   // server id → { poolId, t, cross, why
 let _offRestartsForLedger = null;
 function holdRestartForLedger(poolId, t, why = 'ledger-unwritten', places = null, key = null) {
   if (!_restartsForLedger.has(t.serverId)) console.log(`[pool] restart ${poolId}/${t.serverId}: waits (${why}) — nothing ended; asked again when ${why === 'picture-old' ? 'what the hub knows of who pays is read again' : isLineWhy(why) ? 'the turn before it on its account has answered' : 'the spend ledger is written'}`);
-  _restartsForLedger.set(t.serverId, { poolId, t, cross: typeof t.go === 'function' || typeof t.waited === 'function', why, places, key });
+  const was = _restartsForLedger.get(t.serverId), s = activeSessions.get(t.serverId);   // `turn`: which turn it was in as it began to wait (主开发 r18879): one that begins behind that is not cut for it
+  _restartsForLedger.set(t.serverId, { poolId, t, cross: typeof t.go === 'function' || typeof t.waited === 'function', why, places, key, turn: was && was.poolId === poolId ? was.turn : s ? turnMark(s) : 0 });
   if (!_offRestartsForLedger) _offRestartsForLedger = require('./spend-guard.js').onGateFree(({ whys = [], places: at = null } = {}) => { if (whys.includes('ledger-unwritten') || whys.some(isPictureWhy)) askRestartsAtLanding(whys, at); });
   if (isPictureWhy(why)) require('./spend-guard.js').noteGateWait(why, places);   // it is kept for that lift, and says so (once it listens: a lift said meanwhile is said again)
 }
@@ -5087,13 +5088,13 @@ function askRestartsAtLanding(whys = ['ledger-unwritten'], places = null) {
   const lifted = [..._restartsForLedger].filter(([, h]) => whys.includes(h.why) && require('../spend-authorizer.js').liftCovers(places, h.places)), held = lifted.map(([, h]) => h);
   for (const [sid] of lifted) _restartsForLedger.delete(sid);
   if (_offRestartsForLedger && !_restartsForLedger.size) { _offRestartsForLedger(); _offRestartsForLedger = null; }
-  for (const { poolId, t, cross } of held) {
+  for (const { poolId, t, cross, turn } of held) {
     const s = activeSessions.get(t.serverId);
     if (cross || !s || (s.claudeSessionId || s.backendSessionId || null) !== t.backendSessionId) continue;   // ended, or its window holds another conversation now (a /clear)
     if (!poolStands(poolId)) continue;
     const landsNow = payerOf(s, { lands: (told) => (t.model ? t.to : linkMemberOf(s, told) || (linkLost(told, poolId) ? null : t.to)) }).to;   // B-b189: a link that does not say hands no member — it waits there by its own word
     if (landsNow && heldPoolMemberFor(s, poolId) === landsNow) continue;   // its link came back to the member it holds: nothing to restart
-    try { sendColdRestart(poolId, [{ ...t, to: landsNow }]); } catch (e) { console.warn(`[pool] restart ${poolId}/${t.serverId}: asked at the spend ledger's landing, it threw: ${(e && e.code) || (e && e.name) || 'error'}`); }
+    try { sendColdRestart(poolId, [{ ...t, to: landsNow }], Date.now(), { turns: new Map([[t.serverId, turn]]) }); } catch (e) { console.warn(`[pool] restart ${poolId}/${t.serverId}: asked at the spend ledger's landing, it threw: ${(e && e.code) || (e && e.name) || 'error'}`); }
   }
   if (held.some((h) => h.cross)) poolPass().catch(() => { });
 }

@@ -1,6 +1,7 @@
 # KB: Bug-fix invariants (incident essays)
 
 ## INDEX (one line per incident; essays below)
+- (2026-12-28) A RESTART THAT WAITED CUT THE TURN SOMEBODY BEGAN MEANWHILE (主开发 r18879), in every pool. 不变量 = what is kept and asked again keeps the turn it saw, and gives way to one that began since ⇒ «CUT THE TURN SOMEBODY BEGAN»
 - (2026-12-27) AN AGENT BROWSER CLOSED AND OPENED AGAIN AT ONCE STAYED EMPTY FOR GOOD, and Restart was refused as «answering» (row B-a756). 不变量 = nothing reaches a driver on its way out; one that lives with no browser is ended once, by number and start ⇒ «STAYED EMPTY FOR GOOD»
 - (2026-12-27) NO BUTTON ON A MESSAGE NEVER DELIVERED, right behind a Resume (B-4f35): the page came before the new wrapper had written what it serves, was told «no» for good. 不变量 = not known yet is never told as no; who asked too early hears the word ⇒ «NOT KNOWN YET WAS TOLD AS NO»
 - (2026-12-27) A MESSAGE THAT MAY NEVER HAVE ARRIVED STOOD AS SENT (B-4f35, its third unit): its link died and nobody there could say. 不变量 = what nobody can vouch for is said, and not sent again; the program's own word alone takes the mark off, no guess ⇒ «NOBODY COULD VOUCH FOR IT»
@@ -1387,6 +1388,16 @@ GATE: scripts/test-search-live-portions.mjs (cards that count who looks at them,
 **Fix.** The pass takes its facts from what the hub keeps (the links, the sign-ins, the readings) and decides in the same step; what is not known, or older than two minutes, is owed to a round that reads off the loop. A move is handed off, one at a time a link, and everything that says «moved», books it or follows it stands at its landing. A Codex account's sign-in was opened by its parser itself, so each round of its pool, every 30 seconds, asked it on the loop, once an account: that parser asks src/run-reads.js now, as Claude's does, and a round finds the file read ahead (test-pool-pass-reads ⑰). ⇒ kb-file-structure «A POOL'S DECISION ON WHAT THE HUB KEEPS, AND A MOVE THAT LANDS».
 
 **Invariant.** (1) A decision names its facts first; what it did not name is asked of the disk and counted, never read as «not there». (2) Nothing tells, books, arms or restarts at the decision of a move: at its landing, or not at all. (3) A new caller of a move goes through the engine's `moveLink` and hands in what follows as `landed`; test-pass-known ⑧ counts the places. (4) A person waits five seconds at the most for any of it, and is never refused by it. (5) A harness's sign-in parser with no snapshot handed to it asks run-reads, never the file itself.
+
+## A RESTART THAT WAITED CUT THE TURN SOMEBODY BEGAN MEANWHILE (主开发 r18879, lane bl-fleet, 2026-12-28; found by a reader beside row B-8764)
+
+**What a person saw.** They wrote to a conversation of a pool and the answer broke off in the middle: the conversation started anew on another account. Nothing said why.
+
+**Cause.** A pool's restart may have to wait: for the turn before it on its account (`picture-next`, one after another there), for what is not known of who pays (`picture-old`), for the spend ledger's write. It is kept (`holdRestartForLedger`) and asked again when that lifts (`askRestartsAtLanding`), after seconds or a minute. It was asked again as if it were decided then, so a turn that began meanwhile counted as the one the restart was for, at the door, on the hub's road and at the page's own question alike. A restart at the landing of a move had given way since B-f8f8 (`sendColdRestart`'s `turns`); the one that waited longest did not.
+
+**Fix.** The wait notes which turn ran as it began (`turn`, kept through every later refusal of the same wait) and hands it to `sendColdRestart`. A turn with another mark is not cut: the restart is kept for that turn's end (`waitsForTurn`) and asked there, as every other that gave way. The turn that ran already, a limit's own, is ended as ever. A person's press on the move waits for nobody, as before.
+
+**Invariant.** What is kept and asked again carries what it saw: a second ask is no new decision. Whoever adds a wait asks what may have begun in it. Suite: test-spend-looks-turns (a red copy each).
 
 ## A MEMBER'S PAST READINGS WERE READ BACK ON THE LOOP AT EVERY DECISION (row B-f8f8 step 1, 主开发 r18183 (2) / r18220, lane hub-loop-stalls, 2026-12-27)
 
