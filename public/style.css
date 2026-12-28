@@ -1370,7 +1370,7 @@ body.wm-dragging .window iframe, body.wm-dragging .window canvas, body.wm-draggi
 .term-standing-btn:hover { background: var(--bg-hover); }
 @media (max-width: 768px), (pointer: coarse) and (max-width: 1023px) { .term-standing-btn { min-height: 44px; padding: 0 12px; } }
 /* CARDS AND TERMINAL, the two faces of a Claude terminal's window (row B-1c52, src/lib/terminal-cards.js). The switch: a title bar's button height, its words step aside in a narrow bar */
-.term-face { display: inline-flex; flex: none; height: 24px; margin-right: 4px; border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
+.term-face { display: inline-flex; flex: none; height: 24px; margin: 0 4px 0 6px; border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
 .term-face-btn { display: inline-flex; align-items: center; gap: 4px; padding: 0 8px; border: none; background: transparent; color: var(--text-secondary); font: inherit; font-size: calc(11px * var(--ui-font-scale, 1)); cursor: pointer; white-space: nowrap; }
 .term-face-btn + .term-face-btn { border-left: 1px solid var(--border); }
 .term-face-btn:hover { background: var(--hover-overlay); color: var(--text); }
