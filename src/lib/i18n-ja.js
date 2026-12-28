@@ -19532,6 +19532,16 @@ export default {
   "long-lived token kept, not written to its folder yet — the hub writes it within a minute of starting": "長期トークンは保持済みで、まだフォルダーに書き込まれていません——ハブが起動後 1 分以内に書き込みます",   // lane bl-accounts: the pool's notices in the page's language (主开发 r8373)
   "long-lived token only, not written to its folder{reason} — re-login": "長期トークンのみで、フォルダーに書き込まれていません{reason}——再ログインしてください",   // lane bl-accounts: the pool's notices in the page's language (主开发 r8373)
   " ({code})": "（{code}）",   // lane bl-accounts: the pool's notices in the page's language (主开发 r8373)
+  "its sign-in was refused — sign in again": "ログインが拒否されました——もう一度ログインしてください",
+  "their sign-ins were refused — sign in again on each of them": "ログインが拒否されました——それぞれもう一度ログインしてください",
+  "Pool \"{pool}\": the sign-in of {name} was refused, so the pool goes on with {to}. Sign in again on {name} in Manage Agents.": "プール“{pool}”：アカウント {name} のログインが拒否されたため、プールは {to} で続けます。「エージェントを管理」で {name} にもう一度ログインしてください。",
+  "Pool \"{pool}\": the sign-in of {name} was refused too, right after another account’s. The pool does not move on by itself again for now, and the conversation stays where it is. Sign in again in Manage Agents, or pick an account for it.": "プール“{pool}”：別のアカウントに続いて、アカウント {name} のログインも拒否されました。プールは当面これ以上自動で切り替えず、会話はそのままです。「エージェントを管理」でもう一度ログインするか、この会話のアカウントを選んでください。",
+  "Pool \"{pool}\": the sign-in of {name} was refused, and the pool could not move the conversation to another account now. Sign in again on {name} in Manage Agents, or pick an account for the conversation.": "プール“{pool}”：アカウント {name} のログインが拒否され、プールは今この会話をほかのアカウントへ移せません。「エージェントを管理」で {name} にもう一度ログインするか、この会話のアカウントを選んでください。",
+  "The sign-in of {name} was refused. “{title}” is pinned to it, so it stays there. Sign in again on {name} in Manage Agents, or change the pin.": "アカウント {name} のログインが拒否されました。“{title}”はこのアカウントに固定されているため、そのままです。「エージェントを管理」で {name} にもう一度ログインするか、固定先を変えてください。",
+  "was refused at its sign-in": "ログインを拒否されました",
+  "{n} accounts’ sign-ins were refused — sign in again on each of them": "{n} 個のアカウントのログインが拒否されました——それぞれもう一度ログインしてください",
+  "{name}’s sign-in was refused — sign in again on it": "{name} のログインが拒否されました——もう一度ログインしてください",
+  "Refused {when}. A new sign-in here brings it back at once.": "{when} に拒否されました。ここでもう一度ログインすると、すぐに使えるようになります。",
   "refused by the vendor{ago} — retried after 10 min": "ベンダーに拒否されました{ago}——10 分後に再試行",   // lane bl-accounts: the pool's notices in the page's language (主开发 r8373)
   " {n} min ago": "（{n} 分前）",   // lane bl-accounts: the pool's notices in the page's language (主开发 r8373)
   "its subscription is inactive — it rejoins once it answers again": "サブスクリプションが無効です——再び応答すれば戻ります",   // lane bl-accounts: the pool's notices in the page's language (主开发 r8373)

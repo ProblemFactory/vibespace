@@ -31,7 +31,7 @@ const leavingHow = (am, id) => { if (pressed(am, id, 'row')) return 'removed'; c
 const holdsToken = (am, a) => !!(a && a.oatEnc) && !pressed(am, a.id, 'token');   // its long-lived token, till somebody presses to take it away
 const ACCOUNTS_TORN_TEXT = 'The accounts file is damaged — its bytes are kept beside it. Nothing is changed and no conversation starts on another login until it is mended or removed and VibeSpace restarted.';   // r3129 (5): torn bytes never mend by themselves — their own words
 const ACCOUNTS_HELD_TEXT = 'The accounts could not be read — none is shown as gone. Nothing is changed and no conversation starts on another login until they read; VibeSpace reads them again by itself.';   // r3046: ONE notice while the list is unread
-const { tokenTieOf } = require('./login-tie.js'); // the refresh token's fingerprint, kept in MEMORY only (row B-87fd identity unit 3, r2779)
+const { tokenTieOf, signInPrint } = require('./login-tie.js'); // the refresh token's fingerprint, kept in MEMORY only (row B-87fd identity unit 3, r2779) + the one of the piece that tells a sign-in from the next one (row B-8764)
 const accountIdentity = require('./account-identity.js'); // PURE (row B-87fd unit 2): the ONE identity record + the ONE «same account?» comparison
 const START_WAIT_MS = 30e3;   // B-04b2: how long a start waits for the disk to say who pays it (resolveForStart), as long as for its own record
 const MOVES_AT_ONCE = 4;   // B-f8f8: the moves of pools' links that are out at once (moveLink)
@@ -858,6 +858,7 @@ class AccountManager {
             const caps = this.oatFileCaps();
             row.oatCli = { cli: caps.cli, measured: !!caps.ok };
           }
+          const refusedAt = this._signInRefusedAt ? this._signInRefusedAt(a.id) : null; if (refusedAt) row.signInRefused = { at: refusedAt };   // row B-8764
           const pe = probeEligibility(row, { quotaProbe: capsOf(backend).quotaProbe });
           if (pe) row.probeEligibility = pe;
           const pr = probeRecordOf(a.probe);
@@ -881,10 +882,16 @@ class AccountManager {
     return this._display.get(dir);
   }
   _displayFilesOf(a) { const be = this._acctBackend(a), creds = this._credsOf(be), dir = this._acctDir(be, a.id); return { creds, dir, files: typeof creds.displayFiles === 'function' ? creds.displayFiles(dir) : [], keep: typeof creds.displayKeep === 'function' ? creds.displayKeep : null, ident: typeof creds.folderIdentityOf === 'function' ? creds.folderIdentityOf : null }; }
+  /** what a keeper parses of a folder: the harness's own parse, and beside it the piece that tells this sign-in from another one (`creds.signInMark`, row B-8764: Codex's too), under the
+   *  name of which only a fingerprint is ever kept (src/account-display-facts.js `land`, `anotherSince`) */
+  _displayParse(creds, dir) {
+    if (typeof creds.signInMark !== 'function') return (rd) => creds.parseAuth(dir, rd);
+    return (rd) => { const said = creds.parseAuth(dir, rd); let is = null; try { is = creds.signInMark(rd.json(path.join(dir, creds.authFile))); } catch { is = null; } return { ...said, accessToken: is }; };
+  }
   _displayRead(a, { after = 0, ensure = false, urgent = false } = {}) {
     try {
       const { creds, dir, files, keep, ident } = this._displayFilesOf(a);
-      const p = this._display[ensure ? 'ensure' : 'refresh'](dir, files, (rd) => creds.parseAuth(dir, rd), { link: this._acctType(a) === 'pooled', after, keep, urgent, identity: ident ? (rd) => ident(dir, rd, { tied: this._tiedFn(a.id, { seed: this._acctType(a) === 'subscription' }) }) : null });
+      const p = this._display[ensure ? 'ensure' : 'refresh'](dir, files, this._displayParse(creds, dir), { link: this._acctType(a) === 'pooled', after, keep, urgent, identity: ident ? (rd) => ident(dir, rd, { tied: this._tiedFn(a.id, { seed: this._acctType(a) === 'subscription' }) }) : null });
       p.catch(() => { });
       return p;
     } catch { return Promise.resolve(null); }
@@ -895,14 +902,14 @@ class AccountManager {
    *  an off-loop read then only confirms */
   _displaySeed(a) {
     // the confirming read starts AFTER the seed (a read already in flight began before the act: it never overwrites the seed)
-    try { const { creds, dir, files, keep, ident } = this._displayFilesOf(a); this._display.seed(dir, files, (rd) => creds.parseAuth(dir, rd), RR, { keep, identity: ident ? (rd) => ident(dir, rd, { tied: this._tiedFn(a.id, { seed: this._acctType(a) === 'subscription' }) }) : null }); this._displayRead(a, { after: this._display.clock() }); } catch { }
+    try { const { creds, dir, files, keep, ident } = this._displayFilesOf(a); this._display.seed(dir, files, this._displayParse(creds, dir), RR, { keep, identity: ident ? (rd) => ident(dir, rd, { tied: this._tiedFn(a.id, { seed: this._acctType(a) === 'subscription' }) }) : null }); this._displayRead(a, { after: this._display.clock() }); } catch { }
   }
   /** the switch: the pool's folder now shows `subId`'s files — seeded from the member the switch has just checked, target set */
   _displaySeedPool(pool, subId) {
     try {
       const m = this.get(subId); if (!m) return;
       const { creds, dir: mdir, files, keep, ident } = this._displayFilesOf(m);
-      this._display.seed(this._acctDir(this._acctBackend(pool), pool.id), files, (rd) => creds.parseAuth(mdir, rd), RR, { target: subId, keep, identity: ident ? (rd) => ident(mdir, rd, { tied: this._tiedFn(m.id) }) : null });
+      this._display.seed(this._acctDir(this._acctBackend(pool), pool.id), files, this._displayParse(creds, mdir), RR, { target: subId, keep, identity: ident ? (rd) => ident(mdir, rd, { tied: this._tiedFn(m.id) }) : null });
       this._displayRead(pool, { after: this._display.clock() });
     } catch { }
   }
@@ -3059,6 +3066,9 @@ class AccountManager {
   setFallbackStatusLookup(fn) { this._fallbackStatusOf = typeof fn === 'function' ? fn : null; }
   /** (F3b) the counts changed: every client is told the list again (no store change — the tails generation does not move) */
   noteFallbackStatus() { try { this._onChange(this.list()); } catch { } }
+  /** Row B-8764: whose sign-in the vendor refused in a turn — `(id) → when | null`, the pool engine's word from memory (no file is read for a row) — and a change of it */
+  setSignInRefusals(fn) { this._signInRefusedAt = typeof fn === 'function' ? fn : null; }
+  noteSignInRefusals() { this._notifyRowsSoon(); }
   /** (lane lg-providers U2) the third-party provider spawn road: `(id, backend, opts) → spawn account | throws by name` */
   setProviderSpawn(fn, modelFor = null) { this._providerSpawn = typeof fn === 'function' ? fn : null; this._providerModel = typeof modelFor === 'function' ? modelFor : null; }
   /** (lane lg-providers U2 r1) a provider record by its id (the badge's name and tail) — null for anything else */
@@ -3402,6 +3412,15 @@ class AccountManager {
     if (!creds || typeof creds.parseAuth !== 'function') throw refused('no-sign-in-kept', `pool member's harness keeps no sign-in here (${be}): ` + member.name);
     const dir = this._acctDir(be, member.id);
     return { dir, bump: creds.bumpFile ? path.join(dir, creds.bumpFile) : null, auth: () => this._readAuthFor(be, member.id) };
+  }
+
+  /** WHICH SIGN-IN STANDS IN AN ACCOUNT's FOLDER (row B-8764): the fingerprint (src/login-tie.js signInPrint) of the piece that its harness names (`creds.signInMark`), or null where nothing says it:
+   *  the harness names none, no sign-in is there, its file could not be read, its row asks whose sign-in it holds (_signInAnswer's rule), or a look on what is known
+   *  runs, in which every token reads alike. The pool keeps it beside a refusal, in memory; the piece itself never leaves this function, and neither is said anywhere */
+  signInMarkOf(id) {
+    const a = this.get(id); if (!a || a.reloginAsk || PICTURE.running()) return null;
+    const be = this._acctBackend(a), creds = this._credsOf(be); if (!creds || typeof creds.signInMark !== 'function') return null;
+    try { return signInPrint(creds.signInMark(JSON.parse(RR.facts(path.join(this._acctDir(be, id), creds.authFile)).text))); } catch { return null; }   // B-403e: the run's one ask
   }
 
   // The real account a pool currently resolves to, read from the symlink

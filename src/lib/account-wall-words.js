@@ -42,6 +42,7 @@ export function wallWords(wall, { t = id, name = null, n = 1 } = {}) {
       return w.reason === 'pending'
       ? { door: null, text: many ? t('{n} accounts’ long-lived tokens are written to their folders within a minute', { n }) : t('{name}’s long-lived token is written to its folder within a minute', { name: who }) }
       : { door: 'relogin', text: many ? t('{n} accounts need a re-login', { n }) : t('{name} needs a re-login', { name: who }) };
+    case 'signin-refused': return { door: 'relogin', text: many ? t('{n} accounts’ sign-ins were refused — sign in again on each of them', { n }) : t('{name}’s sign-in was refused — sign in again on it', { name: who }) };   // row B-8764
     case 'auth-failed': return { door: null, text: many ? t('{n} accounts were refused by Anthropic — asked again after 10 minutes', { n }) : t('{name} was refused by Anthropic — asked again after 10 minutes', { name: who }) };
     case 'lapsed': return { door: null, text: many ? t('{n} accounts’ subscriptions are inactive — each comes back once it answers again', { n }) : t('{name}’s subscription is inactive — it comes back once it answers again', { name: who }) };
     case 'held-out': return { door: null, text: many ? t('{n} accounts are left out of this pool’s decisions', { n }) : t('{name} is left out of this pool’s decisions', { name: who }) };

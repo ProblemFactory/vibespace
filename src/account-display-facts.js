@@ -242,7 +242,7 @@ function create({ safeFs = () => null, timeoutMs = 5000, maxSize = 16 << 20, onL
   const drop = (folder) => { kept.delete(folder); };
   /** who the folder is signed in as (the harness's folderIdentityOf at its last landing) — only while its facts are read */
   const identityOf = (folder) => { const f = kept.get(folder); return f && f.state === 'read' && f.files ? f.identity || null : null; };
-  const anotherSince = (folder, print, since) => { const f = kept.get(folder); return !!(print && since && f && f.state === 'read' && f.print && f.seen && f.seen.steady > since.steady && f.print !== print); };   // a refusal that had no fingerprint of its own (a Codex account's) is never answered «another»
+  const anotherSince = (folder, print, since) => { const f = kept.get(folder); return !!(print && since && f && f.state === 'read' && f.print && f.seen && f.seen.steady > since.steady && f.print !== print); };   // a refusal that had no fingerprint of its own (its file could not be read, or its harness names no piece) is never answered «another»
   /** every read in flight landed — a read CHAINED after one (an ask that came while an older read was in flight) included */
   const settled = async () => { for (let i = 0; i < 64; i++) { const p = [...kept.values()].map((f) => f.inflight).filter(Boolean); if (!p.length) return; await Promise.all(p); } };
   return { refresh, ensure, seed, get, answer, identityOf, anotherSince, stale, askedSince, drop, settled, clock, size: () => kept.size };

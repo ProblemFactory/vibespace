@@ -2209,7 +2209,7 @@ const LEGS = {
     const gl = m.groupWalls(logins);
     // the server's door per cause = the client's (account-pool-auto wallDoor vs wallWords)
     const P = reqOf(T)('./src/account-pool-auto.js');
-    const codes = ['vault-locked', 'cli-unmeasured', 'oat-not-in-folder', 'auth-failed', 'lapsed', 'held-out', 'oat-expired', 'oat-mismatch', 'leaving', 'unreadable', 'logged-out', 'no-file', 'expired'];
+    const codes = ['vault-locked', 'cli-unmeasured', 'oat-not-in-folder', 'auth-failed', 'signin-refused', 'lapsed', 'held-out', 'oat-expired', 'oat-mismatch', 'leaving', 'unreadable', 'logged-out', 'no-file', 'expired'];
     const doors = typeof P.wallDoor === 'function' ? codes.flatMap((c) => [['pending', 'removed'], ['x', 'elsewhere'], ['y', 'unproven']].map(([reason, how]) => ({ c, reason, s: P.wallDoor({ code: c, reason, how }), k: m.wallWords({ code: c, reason, how }).door }))).filter((d) => d.s !== d.k) : [{ c: 'no wallDoor' }];
     const english = codes.flatMap((c) => [1, 3].flatMap((n) => ['removed', 'elsewhere', 'unproven'].map((how) => m.wallWords({ code: c, cli: '2.1.322', reason: 'pending', how }, { t: tz, n, name: 'acct-x' }).text))).filter((x) => /[a-z]{4,} [a-z]{3,}/.test(x.replace(/acct-x|Claude Code|VibeSpace|Anthropic/g, '')));
     const pm = await esm(T, 'src/lib/pool-priority-model.js');

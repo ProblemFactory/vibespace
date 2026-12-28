@@ -272,6 +272,7 @@ const creds = {
   idPrefix: 'agy',                           // agy-<12 hex> (accounts.createHomeSubscription)
   files: [],                                 // NOTHING is exported, imported or shipped: the login is a secret we never read
   authFile: TOKEN_REL,
+  signInMark: null,                          // row B-8764: its login file is never read. Nor is it asked for: a conversation of its pool is bound to one account, so no member is ever set aside for a refusal
   bumpFile: null,
   hostFactsKey: 'antigravity',
   longLivedToken: false,

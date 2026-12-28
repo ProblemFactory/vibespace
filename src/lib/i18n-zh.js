@@ -19533,6 +19533,16 @@ export default {
   "long-lived token kept, not written to its folder yet — the hub writes it within a minute of starting": "长期令牌已保留，尚未写入它的文件夹——hub 启动后一分钟内写入",   // lane bl-accounts: the pool's notices in the page's language (主开发 r8373)
   "long-lived token only, not written to its folder{reason} — re-login": "只有长期令牌，未写入它的文件夹{reason}——请重新登录",   // lane bl-accounts: the pool's notices in the page's language (主开发 r8373)
   " ({code})": "（{code}）",   // lane bl-accounts: the pool's notices in the page's language (主开发 r8373)
+  "its sign-in was refused — sign in again": "登录被拒绝——请重新登录",
+  "their sign-ins were refused — sign in again on each of them": "登录被拒绝——请逐个重新登录",
+  "Pool \"{pool}\": the sign-in of {name} was refused, so the pool goes on with {to}. Sign in again on {name} in Manage Agents.": "池“{pool}”：账号 {name} 的登录被拒绝，池改用 {to} 继续。请在「管理 agent」里重新登录 {name}。",
+  "Pool \"{pool}\": the sign-in of {name} was refused too, right after another account’s. The pool does not move on by itself again for now, and the conversation stays where it is. Sign in again in Manage Agents, or pick an account for it.": "池“{pool}”：紧接着另一个账号，账号 {name} 的登录也被拒绝。池暂时不再自动切换，对话留在原处。请在「管理 agent」里重新登录，或为它选一个账号。",
+  "Pool \"{pool}\": the sign-in of {name} was refused, and the pool could not move the conversation to another account now. Sign in again on {name} in Manage Agents, or pick an account for the conversation.": "池“{pool}”：账号 {name} 的登录被拒绝，池现在无法把对话换到其他账号。请在「管理 agent」里重新登录 {name}，或为这个对话选一个账号。",
+  "The sign-in of {name} was refused. “{title}” is pinned to it, so it stays there. Sign in again on {name} in Manage Agents, or change the pin.": "账号 {name} 的登录被拒绝。“{title}”固定在这个账号上，所以留在原处。请在「管理 agent」里重新登录 {name}，或更改固定的账号。",
+  "was refused at its sign-in": "的登录被拒绝",
+  "{n} accounts’ sign-ins were refused — sign in again on each of them": "{n} 个账号的登录被拒绝——请逐个重新登录",
+  "{name}’s sign-in was refused — sign in again on it": "{name} 的登录被拒绝——请重新登录它",
+  "Refused {when}. A new sign-in here brings it back at once.": "{when} 被拒绝。在这里重新登录后马上恢复使用。",
   "refused by the vendor{ago} — retried after 10 min": "被服务商拒绝{ago}——10 分钟后重试",   // lane bl-accounts: the pool's notices in the page's language (主开发 r8373)
   " {n} min ago": "（{n} 分钟前）",   // lane bl-accounts: the pool's notices in the page's language (主开发 r8373)
   "its subscription is inactive — it rejoins once it answers again": "它的订阅已失效——再次响应后会自动回来",   // lane bl-accounts: the pool's notices in the page's language (主开发 r8373)

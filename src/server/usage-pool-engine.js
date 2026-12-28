@@ -159,13 +159,16 @@ const SPARE_DWELL_MS = 60 * 60 * 1000;
 // ── member auth-health (2.335.0, owner report: a banned/expired/out-of-credit
 // account never triggered a switch — quota was the engine's ONLY signal, and a
 // dead-auth account often still SHOWS rich quota). memberId → {at, reason}.
-// Self-healing exit: TTL 10min, and a creds file NEWER than the mark (=
-// somebody re-logged-in) clears immediately.
+// Self-healing exit: TTL 10min, and ANOTHER SIGN-IN in the member's folder than
+// the one refused (credsTokenSig: a re-login, or the CLI's own refresh) clears immediately.
 const _memberAuthFail = new Map();
 const _authNoteAt = new Map(); // member:sid → last evict attempt (throttle)
 const _authNoticeAt = new Map(); // memberId → last user notice (anti-spam)
 const _defaultWaitsSaidAt = new Map(); // poolId → the last «the default waits by the pool's own setting» notice (r5525, once an hour)
 const AUTH_FAIL_TTL_MS = 10 * 60e3;
+// ── A TURN THAT ENDED ON ITS SIGN-IN (row B-8764, 主开发 r18762 (B); noteSignInRefused) ──
+const _refusalMove = new Map();   // pool id → { at, from, to, served }: the last time a refused sign-in moved this pool, and whether a turn was served on `to` since
+const _refusalCarried = new Map();   // conversation («harness:its id») → { at, poolId }: carried off a refused account, and no turn of it has ended well since
 // ── WALL = GROUND TRUTH (B-2c9b, owner-approved plan A+B 2026-09-05) ─────────
 // Three production occurrences in one day: a walled turn's verdict read the
 // POOL scope ("usable via <linked member>" off the linked member's healthy
@@ -1379,7 +1382,7 @@ function poolChooserForModel(poolId, { model, pin = null, hinted = false, forDef
     // THE START's ONE ENTRY (B-87fd (1), 主开发 r4986): every start this chooser makes is asked of decideStart — the release's own call where
     // the default does not pay; on a paying default the placing law, a guessed or unknown family judged fail closed on the bare reading
     const { decideStart } = require('../account-pool-auto.js');
-    const mem = healthyPoolMembers(poolId);
+    const mem = othersFirst(healthyPoolMembers(poolId));   // row B-8764
     const chooseNow = () => decideStart({ family: fam, hinted, defaultStale: staleDefault, baseReadCache: base, currentId: cur, members: mem, readCache, nowSec: nowSecOf(), marked: forDefault ? null : markedForProof(poolId, model), proving: forDefault ? null : provingInFlight(), readReading: poolReadReading(), ...providerIn(a, null, model), hot: true, readLogin: poolReadLogin(), membership, priority: poolPriorityOf(a), reserveFloorPct: reserveFloorPct(), overageIds: overageMemberIds(mem), creditsIds: creditsMemberIds(mem), payingIds: overageInUseIds(mem) });
     let d = chooseNow();
     // 主开发 r7418 (3): A START WITH NO MODEL FAMILY (the model «Default», no default model set) never reached the mark's proof — decideStart
@@ -3519,7 +3522,7 @@ function quotaVerdictFor(scope, { model, session = null, now = Date.now(), only 
       if (walled.has(m.id) && v.usable !== false) {
         return { id: m.id, name: m.name || m.id, v: { ...v, usable: false, reason: `rejected this conversation (${v.reason})` } };
       }
-      if (authOut.has(m.id)) { const mk = _memberAuthFail.get(m.id); const ago = mk ? Math.max(0, Math.floor((Date.now() - mk.at) / 60000)) : 0; return { id: m.id, name: m.name || m.id, v: { ...v, usable: false, blockedUntil: mk ? mk.at + AUTH_FAIL_TTL_MS : 0, reason: `refused by the vendor ${ago} min ago — retried after 10 min` } }; } // acceptance r3: the switch's own exclusion
+      if (authOut.has(m.id)) { const mk = _memberAuthFail.get(m.id); const ago = mk ? Math.max(0, Math.floor((Date.now() - mk.at) / 60000)) : 0; return { id: m.id, name: m.name || m.id, v: { ...v, usable: false, blockedUntil: mk ? mk.at + AUTH_FAIL_TTL_MS : 0, reason: mk && mk.signIn ? 'its sign-in was refused by the vendor' : `refused by the vendor ${ago} min ago — retried after 10 min` } }; } // acceptance r3: the switch's own exclusion
       if (heldId && m.id === heldId && !heldListed) return { id: m.id, name: m.name || m.id, v: { ...v, usable: false, blockedUntil: 0, reason: `no longer a logged-in member of this pool (narrowed out, or its login file is gone) — it waits for its cold restart` } };
       return { id: m.id, name: m.name || m.id, v };
     });
@@ -4257,6 +4260,7 @@ function noteTurnEnd(session, rec = null) {
     session._boundWall = null; // B-4373 step 2 R4 (r13962): a wall noted on a turn judged late decides nothing — never at a later turn end
     return;
   }
+  if (rec) noteSignInServed(session, rec);   // row B-8764
   persistRequestStamp(session); // the turn's last request outlives a restart (lane cache-warmth-tiles r1a′)
   spendGuard.turnSpoke(session);   // B-54e3 c3a (M4): …or its end, where it said nothing of its limits: the next turn nobody typed on its account may go
   const passAt = Date.now();   // r5570 N2: a stop this turn end's own pass says (below) is never wiped by the same turn end
@@ -5028,7 +5032,7 @@ function besidePin(poolId, t, s, pin, now = Date.now()) {
 function pinLands(poolId, t, s, now = Date.now()) {
   const pin = s && !s.host && plainRestart(t) && !t.model ? poolPinOf(s, poolId) : null; if (!pin || _pinAside.get(asideKey(s)) === pin.at) return null;
   const to = pin.memberId, at = t.to || linkMemberOf(s), of = poolProviderOf(accounts.get(poolId));
-  if (!at || !sameProvider(of(at), of(to)) || memberAuthFailed(to) || !memberCanServe(poolId, to, s, s._webuiId, now)) return null;
+  if (!at || !sameProvider(of(at), of(to)) || memberAuthFailed(to) || signInStillRefused(to) || !memberCanServe(poolId, to, s, s._webuiId, now)) return null;
   return pinAllPaysOf(to) === 'overage' && serverSetting('spend.allowOverageTurns') !== true ? null : to;
 }
 const poolStands = (poolId) => (accounts.get(poolId) || {}).type === 'pooled';   // a pool a person removed asks and makes no restart: its conversations keep working as they are
@@ -5415,6 +5419,7 @@ function sendColdRestart(poolId, affected, now = Date.now(), { pressed = null, t
     // conversation and reopen it with nothing carried
     if (!landsOn && linkUnsaid(told)) { out.waits.push({ serverId: t.serverId, why: 'payer-unknown' }); restartWait(poolId, t, s, 'waitsLink', 'payer-unknown'); continue; }   // B-b189: its link did not say — no word of an account that is not placed
     if (!landsOn) { out.waits.push({ serverId: t.serverId, why: 'nothing-lands' }); restartWait(poolId, t, s, 'waitsNothing', 'nothing-lands'); continue; }
+    if (!byHand && signInStillRefused(landsOn)) { out.waits.push({ serverId: t.serverId, why: 'sign-in-refused' }); console.log(`[pool] restart ${poolId}/${t.serverId}: not asked — the sign-in of the account it would land on was refused`); continue; }   // row B-8764: refused since that was decided; the pool said so then
     const identity = { key: payer.key, name: payer.name, again: payer.again };
     // B-ca30 unit 2: a person press names its own page (the press answer carries it); else the page that has it open; else, under a
     // press, the pressing page (r13566 (8)), which goes before one that still rests (B-4b27): the person is there
@@ -5497,6 +5502,7 @@ async function hubStart(poolId, t, road, identity, place = null, pinless = false
   // r6742 (1): its member taken while its place waited (nothing lands NOW) — a wait by name BEFORE the guard: nothing asked, ended or counted. (B-54e3 c3a: a link too old to be told is the guard's to refuse, below)
   if (!payer.missing && !landsNow && linkUnsaid(told)) { try { s._heldRestartAskedAt = 0; } catch { } restartWait(poolId, t, s, 'waitsLink', 'payer-unknown'); waited('payer-unknown'); return { ok: false, why: 'its link does not say which account it lands on now — nothing asked, ended or counted' }; }
   if (!payer.missing && !landsNow) { try { s._heldRestartAskedAt = 0; } catch { } restartWait(poolId, t, s, 'waitsNothing', 'nothing-lands'); waited('nothing-lands'); return { ok: false, why: 'nothing lands: no member of the pool is placed for it now — nothing asked, ended or counted' }; }
+  if (!payer.missing && !byHand && signInStillRefused(landsNow)) { try { s._heldRestartAskedAt = 0; } catch { } console.log(`[pool] restart ${poolId}/${t.serverId}: not made — the sign-in of the account it would land on was refused`); waited('sign-in-refused'); return { ok: false, why: 'the sign-in of the account it would land on was refused since' }; }   // row B-8764
   // (B-4b27 (1)) A TURN BEGAN WHILE ITS PLACE WAITED (a wake, a job, a message from elsewhere): the end would cut it. It gives way: nothing asked, ended or counted
   if (place && inTurnOf(s) && turnMark(s) !== place.turn) { try { s._heldRestartAskedAt = 0; } catch { } letRest(t.serverId, turnMark(s)); console.log(`[pool] restart ${poolId}/${t.serverId}: waits (turn-began) — nothing ended; ${waitsForTurn(poolId, t, s)}`); waited('turn-began'); return { ok: false, why: 'a turn of it began before its place came' }; }
   identity = payer.missing ? payer : { key: payer.key, name: payer.name, again: payer.again };   // r6721: the handed member is where it lands NOW
@@ -9928,7 +9934,8 @@ function recordCodexQuotaSignal(session, payload, rec = null, { asOf = null } = 
           try { noteWallSignal(session, { resetsAtMs: resets > nowSec ? resets * 1000 : 0, bucket: 'sevenDay', key: w2?.key || liveQuotaKeyFor(session), lane: arSignal.laneOf(w2?.snap || snap) }); noteTurnEnd(session); } catch { }
         });
       } else if (sig.kind === 'auth-failure') {
-        global.__vsEvent?.('codex-auth-failure', journalWordOf(session._accountId || 'global')); // v1: surfaced, not auto-evicted (claude's evict is creds-path-specific)
+        global.__vsEvent?.('codex-auth-failure', journalWordOf(session._accountId || 'global'));   // every sign of it is told; what moves a pool is the harness's typed word for a turn that ENDED on it, live (a record replayed later, `asOf`, is no such word)
+        if (asOf === null && quotaSourceFor(session.backend).signInWord?.(payload) === 'refused') noteSignInRefused(session);   // row B-8764
       }
       return;
     }
@@ -10484,7 +10491,7 @@ function wakeWaiting(out, { memberId, why, at, pools, ar, landedBefore }) {
  *  login. */
 async function onMemberLoginSuccess(memberId, why = 'login success') {
   if (!memberId || typeof memberId !== 'string') return { ok: false, reason: 'no-member', wake: null };
-  { const m = _memberAuthFail.get(memberId); if (m && accounts.signInMadeSince(memberId, m.tok, m.seen)) _memberAuthFail.delete(memberId); }   // a person has just signed it in, and that road has read its file: the mark of the refused sign-in goes in this step
+  { const m = _memberAuthFail.get(memberId); if (m && accounts.signInMadeSince(memberId, m.tok, m.seen)) liftAuthMark(memberId); }   // a person has just signed it in, and that road has read its file: the mark of the refused sign-in goes in this step
   if (!memberPoolsOf(memberId).length) return { ok: false, reason: 'not-in-pool', wake: null };
   const now = Date.now();
   if (now - (_loginReadAt.get(memberId) || 0) < LOGIN_READ_FLOOR_MS) return { ok: false, reason: 'login-read-floor', wake: null };
@@ -10682,7 +10689,9 @@ function credsTokenSig(id) {
   // utimes-bumps the target's creds on EVERY re-point, so an mtime-based
   // "somebody re-logged in" check is cleared by the pool's own plumbing).
   // Its fingerprint (row B-f8f8, src/login-tie.js), of the file as it is on the disk: a kept text has no token in it to compare.
-  try { return signInPrint(JSON.parse(RR.facts(accounts.subCredsPath(id)).text)?.claudeAiOauth?.accessToken) || ''; } catch { return ''; }   // B-403e: the run's one ask
+  // Row B-8764: each harness says what its signature is (accounts.signInMarkOf: its fingerprint, or null where nothing says it); it was Claude's file
+  // for every member, so a Codex account that a person had signed in again waited out its ten minutes
+  try { return accounts.signInMarkOf(id); } catch { return null; }
 }
 // ── «5 小时限额已取消» (lane no-5h-window, 2026-10-30) ───────────────────────
 // Anthropic is removing the rolling 5-hour limit from verified Ultra (formerly Max 20x) accounts in stages; a newer
@@ -10924,13 +10933,36 @@ function liftHeldWindow(key, idv, ctx = null) {
 function memberAuthFailed(id) {
   const m = _memberAuthFail.get(id);
   if (!m) return false;
-  if (Date.now() - m.at > AUTH_FAIL_TTL_MS) { _memberAuthFail.delete(id); return false; }
+  const past = Date.now() - m.at > AUTH_FAIL_TTL_MS;
+  if (past && !m.signIn) { _memberAuthFail.delete(id); return false; }
   // ON WHAT THE HUB KEEPS, AND WHILE A START'S FILES ARE ONLY NAMED, NOTHING TAKES A MARK AWAY (row B-f8f8, 主开发 r18581): a kept sign-in has no token in it, and a file
   // not read yet none at all: each read as «another sign-in», and the pool went back to the refused account at the next turn's end. The mark is answered for this one
   // decision: another sign-in is one that a read which BEGAN after the refusal found. The round of thirty seconds reads the file, and takes the mark away as ever
+  if (past && RR.onPicture()) return false;
   if (RR.onPicture()) return !accounts.signInMadeSince(id, m.tok, m.seen);
-  if (credsTokenSig(id) !== m.tok) { _memberAuthFail.delete(id); return false; } // token CHANGED = re-login/refresh — give it another chance
-  return true;
+  const is = credsTokenSig(id); if (is && is !== m.tok) { liftAuthMark(id); return false; } // token CHANGED = re-login/refresh — give it another chance; nothing said (no file, not read, a harness without a word) is no change: the ten minutes stand
+  return !past;
+}
+/** Row B-8764: the vendor refused this account's SIGN-IN by its typed word (`signIn`), and the one that lies in its folder is still that one. The mark above ends after
+ *  ten minutes; this fact ends by another sign-in alone (or a turn served on it by a program started since), for such a refusal is for good: the account's row says it,
+ *  and the pool's own choosing takes every other member first */
+const signInStillRefused = (id) => { const m = _memberAuthFail.get(id); if (!m || !m.signIn) return false; const { tok, seen } = m; if (RR.onPicture()) return !accounts.signInMadeSince(id, tok, seen); memberAuthFailed(id); return _memberAuthFail.has(id); };
+/** …for the accounts list, which reads no file: from memory → when, or null. A new sign-in's own road (noteSignedIn) and every pass compare, and tell the list; one made past both (a pool that does not
+ *  switch has no pass) is seen by what the hub keeps of that folder */
+const signInRefusedAt = (id) => { const m = _memberAuthFail.get(id); if (!m || !m.signIn) return null; const { tok: was, seen: since } = m; return accounts.signInMadeSince(id, was, since) ? null : m.at; };
+/** a sign-in was just taken into account `id`'s folder (the routes that finish one): what stood against the one before it goes in this step */
+function noteSignedIn(id) { if (id && _memberAuthFail.has(id)) memberAuthFailed(id); }
+const othersFirst = (members) => { const sure = members.filter((m) => !signInStillRefused(m.id)); return sure.length && sure.length < members.length ? sure : members; };
+/** …and what the pool's own pass may go to: never such a one, though every member were refused (the lists' escape, or the owner's order, would undo the end of a row of refusals) */
+const neverRefused = (members, stays) => (members.some((m) => m.id !== stays && signInStillRefused(m.id)) ? members.filter((m) => m.id === stays || !signInStillRefused(m.id)) : members);
+const tellRows = () => { try { accounts.noteSignInRefusals?.(); } catch { } };
+function liftAuthMark(id) {
+  const m = _memberAuthFail.get(id); _memberAuthFail.delete(id);
+  if (!m || !m.signIn) return;
+  // somebody signed in, or the vendor took this sign-in again: the row of refusals that held its pools ends with it
+  if (m.tok) for (const [p, x] of _refusalMove) if (x.from === id || x.to === id) {   // …but not where nothing could be read at the refusal: what is read now may be the refused one itself
+    _refusalMove.delete(p); for (const [k, c] of _refusalCarried) if (c.poolId === p) _refusalCarried.delete(k); }
+  tellRows();
 }
 /** Switch CANDIDATES. Two filters with deliberately different escape hatches:
  *  · CREDENTIAL STATE is a HARD exclusion (2026-09-07) — `poolMembers()` keeps
@@ -11097,12 +11129,107 @@ function evaluationRoster(poolId, rosters = null) {
     rows = list.map((r) => {
       if (!r || !r.placeable) return r;
       const m = _memberAuthFail.get(r.id);
+      if (signInStillRefused(r.id)) return { ...r, why: { code: 'signin-refused', at: m.at } };   // row B-8764
       if (m && memberAuthFailed(r.id)) return { ...r, why: { code: 'auth-failed', at: m.at } };
       try { if (memberServeLapsed(r.id)) return { ...r, why: { code: 'lapsed' } }; } catch { }
       return r;
     });
     return rows;
   };
+}
+/** WHO TAKES OVER WHERE A SIGN-IN FAILED, of the members `alive` → { relTo: the one it would be, to: the one it is, or null }. One text for both roads (row B-8764) */
+function takeoverOf(poolId, a, alive, fromId, now) {
+  const sets = walkTierSets(alive), rc = poolReadCache(poolId), rl = poolReadLogin(), nowS = nowSecOf(now);
+  const rankAs = (billing) => rankPoolMembers({ members: alive, readCache: rc, nowSec: nowS, readLogin: rl, ...sets, billing, priority: poolPriorityOf(a), providerOf: poolProviderOf(a), fromProvider: poolProviderOf(a)(fromId) });
+  const ranked = rankAs('allow');
+  const relTo = (ranked[0] && ranked[0].id) || alive[0].id;
+  // THE OWNER's SETTING (B-87fd (1), r5472), BY ITS LAW (r5491 (A)): «never» acts here ONLY where the release would move the conversation
+  // onto a member that bills (memberBills, the walks' one cost predicate). Then it goes to a member that bills nothing and ranks, else it
+  // stays and waits, said once, naming the member that bills. Everywhere else it is the release's move, byte for byte; a store that
+  // cannot be read answers «never» (r5491 (B)) and so changes this one step too, nothing else
+  const waits = poolBillingOf(a) === 'never' && memberBills(relTo, { readCache: rc, nowSec: nowS, readLogin: rl, ...sets });
+  const freeRanked = waits ? rankAs('never') : null;
+  return { relTo, to: waits ? ((freeRanked[0] && freeRanked[0].id) || null) : relTo };
+}
+const carriedKey = (s) => { const id = s && (s.claudeSessionId || s.backendSessionId); return id ? `${s.backend || 'claude'}:${id}` : null; };
+/** A TURN ENDED ON ITS SIGN-IN, by the harness's typed word (quota.signInWord, row B-8764; the bounds: 主开发 r18762). For a pool whose conversations hold their account for
+ *  their program's life and follow the pool's default (Codex): the account is set aside as Claude's is, its row says so, and the pool goes on with a healthy member.
+ *   - ONE REFUSAL, ONE MOVE, AND AN END. Where nobody was served since the last such move, the refusal of ANOTHER account is the vendor's trouble and no account's: it is set
+ *     aside too, nobody is carried on, and it is said. Never through healthyPoolMembers' own escape («every member marked, so the marks are wrong»), by which two members
+ *     that both refuse would send a conversation back and forth;
+ *   - who pays is the pool's own setting (takeoverOf), for the member the default stands on already too;
+ *   - a conversation a person pinned to the refused account stays there. Beside the one whose turn it was, only the chats go along that run on the refused account and are in no
+ *     turn: a turn that runs is never cut, it ends well or comes here by itself, and goes then where the pool went (`behind`); a terminal does not tell its turns, so it is left;
+ *   - the turn is not given again, and nothing is continued: no wall is noted here.
+ *  → what it did, a word for the suites, or null (no pool's conversation, or its account is not known) */
+function noteSignInRefused(session, now = Date.now()) {
+  try {
+    const poolId = session && session._accountId, a = poolId ? accounts.get(poolId) : null, sid = session && session._webuiId;
+    if (!sid || !a || a.type !== 'pooled' || session.host || memberBoundPool(a) || hasOwnPoolLink(poolId, sid)) return null;
+    const from = servedMemberOf(session);
+    if (!from || !accounts.get(from)) { console.log(`[pool] sign-in refused ${poolId}/${sid}: the account its turn ran on cannot be named: nobody is set aside and nothing is moved`); return null; }
+    const known = memberAuthFailed(from), stood = known || signInStillRefused(from);   // `stood`: it was refused before this turn ended, also behind the ten minutes
+    if (!known) {
+      _memberAuthFail.set(from, { at: now, reason: 'its sign-in was refused', tok: credsTokenSig(from), seen: AGE.stamp(), signIn: true });
+      try { global.__vsEvent?.('pool-member-auth-failed', { detail: `${journalWordOf(from)}: its sign-in was refused` }); } catch { }
+      tellRows();
+    }
+    const def = goesTo(poolId) || accounts.poolCurrent(poolId), pinnedHere = (s) => (poolPinOf(s, poolId) || {}).memberId === from, key = carriedKey(session), hour = Math.floor(now / 3600000);
+    for (const [k, c] of _refusalCarried) if (now - c.at > AUTH_FAIL_TTL_MS) _refusalCarried.delete(k);
+    const last = _refusalMove.get(poolId), held = !!last && !last.served && now - last.at <= AUTH_FAIL_TTL_MS;
+    const behind = stood && !!def && def !== from && !memberAuthFailed(def);   // of a refusal that stood already, heard later: it goes where the pool went, from an account that is set aside to one that is not, so no ring comes of it
+    const says = (what, s, twin) => sayPoolNotice(`pool-signin-${what}-${poolId}-${from}-${what === 'pinned' ? sid + '-' : ''}${what === 'moved' ? now : what === 'stays' && last ? last.at : hour}`, s, { level: 'warn', journal: `${poolId}/${sid}: ${twin}` });
+    const stay = (what, s, twin) => { says(what, s, twin); console.log(`[pool] sign-in refused ${poolId}/${sid}: ${from} is set aside; ${twin}`); return what; };
+    const name = nameOf(from), pinned = pinnedHere(session);
+    if (!behind && (held || (key && _refusalCarried.has(key)))) return stood && def !== from ? stay('nobody', said(PNK.signInNobody, { pool: a.name, name }), 'its refusal stood already, and the account the pool went to was refused too: nothing is moved')
+      : stay('stays', said(PNK.signInStays, { pool: a.name, name }), 'the second refusal in a row, nobody was served in between: nothing is moved');
+    if (pinned && def !== from) return stay('pinned', said(PNK.signInPinned, { name, title: convName(session, sid) }), 'a person pinned it there: it stays');
+    // the healthy ones: of the same provider, not set aside themselves (never by the escape), able to serve the pool as a whole and this conversation
+    // (one that serves the pool and not this conversation, whose own limit there is told by the vendor, comes before one that is past its plan and may be paid for; whether the pool pays is
+    //  takeoverOf's question, as on Claude's road)
+    const pv = poolProviderOf(a), sound = healthyPoolMembers(poolId).filter((m) => m.id !== from && (def === from || m.id === def) && !memberAuthFailed(m.id) && !signInStillRefused(m.id) && sameProvider(pv(from), pv(m.id)));   // the default stands elsewhere already: there, or nowhere
+    const free = sound.filter((m) => memberCanServe(poolId, m.id, null, null, now)), can = free.filter((m) => memberCanServe(poolId, m.id, session, sid, now));
+    const alive = can.length ? can : free.length ? free : sound.filter((m) => (creditsMemberIds([m]) || new Set()).has(m.id));
+    if (!alive.length) return stay('nobody', said(PNK.signInNobody, { pool: a.name, name }), 'no other member it may go to can take it now');
+    const { relTo, to } = takeoverOf(poolId, a, alive, from, now);
+    if (!to) return stay('waits', poolWaitsSaid(a, said(PNK.waitsAuthHead, { name, state: said(PNK.signInState), bills: nameOf(relTo) }), said(PNK.waitsAuthTail)), `${relTo}, the member it would move onto, bills, and this pool waits by its own setting`);
+    if (!behind) _refusalMove.set(poolId, { at: now, from, to, served: false });
+    if (pinned) says('pinned', said(PNK.signInPinned, { name, title: convName(session, sid) }), 'a person pinned it there: it stays');
+    const mine = _refusalMove.get(poolId), states = poolSays(poolId), turns = turnsNow(poolId);
+    // WHO GOES ALONG, asked where the default comes to rest (atRest, B-f8f8): a person may have moved it, pinned one or written meanwhile
+    const goAlong = (on, late) => {
+      const stands = !behind && _refusalMove.get(poolId) === mine;   // this move is still the pool's last: no sign-in has ended the row since
+      if (on === from) { if (stands) _refusalMove.delete(poolId); return; }   // …or put it back, or a move of somebody else's came to nothing: nobody went anywhere, and the next refusal there is a first one
+      if (signInStillRefused(on)) return;   // refused itself while the move was out, and said then: nobody is carried there
+      if (stands) mine.to = on;   // where it came to rest, which may be another than was decided: a turn served there ends the row
+      const list = [];
+      for (const [id2, s2] of activeSessions) {
+        if (s2._accountId !== poolId || s2.host || hasOwnPoolLink(poolId, id2) || (id2 !== sid && (def !== from || s2.mode !== 'chat' || inTurnOf(s2)))) continue;
+        if (servedMemberOf(s2) !== from || pinnedHere(s2)) continue;
+        list.push({ serverId: id2, backend: s2.backend || 'claude', backendSessionId: s2.claudeSessionId || s2.backendSessionId || null, cwd: s2.cwd || null, name: s2.name || null, host: s2.host || null });
+        const k = carriedKey(s2); if (k && (behind || stands)) _refusalCarried.set(k, { at: now, poolId });
+      }
+      console.log(`[pool] sign-in refused ${poolId}/${sid}: ${from} is set aside; the default ${def === from ? `went ${from} → ${on}` : `stands on ${on}`}, ${list.length} conversation(s) start anew there${pinned ? ', this one is pinned and stays' : ''}`);
+      if (list.length) restartsBehind(poolId, list, now, late, turns);
+    };
+    if (def !== from) { atRest(poolId, null, null, states, goAlong); return 'moved'; }
+    _poolSwitchAt.set(poolId, now);   // the quota pass's dwell belt hears of it
+    const failed = (e) => { if (_refusalMove.get(poolId) === mine) _refusalMove.delete(poolId); console.warn(`[pool] sign-in refused ${poolId}/${sid}: the default could not be moved: ${moveFault(e)}`); says('nobody', said(PNK.signInNobody, { pool: a.name, name }), 'the default could not be moved'); };   // nobody went anywhere: the next refusal there is a first one
+    const m = moveLink(poolId, null, to, { why: 'auth-failure', failed, landed: () => { if (!signInStillRefused(to)) says('moved', said(PNK.signInMoved, { pool: a.name, name, to: nameOf(to) }), `${from} → ${to}`); atRest(poolId, null, to, states, goAlong); } });
+    behindTaken(m, poolId, null, states, goAlong);
+    return 'moved';
+  } catch (e) { console.warn('[pool] sign-in refused: not decided:', (e && (e.code || e.name)) || 'failed'); return null; }
+}
+/** …and one that ended well (`rec`: the record that ends it): the vendor took the sign-in it ran on, so the row of refusals is over for this conversation, and for its pool
+ *  where it ran on the member the pool went to. A program started since the refusal, served on that very account, takes the refusal back */
+function noteSignInServed(session, rec) {
+  try {
+    if (!(_refusalMove.size || _refusalCarried.size || _memberAuthFail.size) || quotaSourceFor(session && session.backend).signInWord?.(rec) !== 'served') return;
+    const key = carriedKey(session), last = _refusalMove.get(session._accountId), on = servedMemberOf(session) || session._accountId /* one that runs on an account by itself */, m = on ? _memberAuthFail.get(on) : null;
+    if (key) _refusalCarried.delete(key);
+    if (last && on === last.to) last.served = true;
+    if (m && m.signIn && Number(session.createdAt) > m.at) liftAuthMark(on);
+  } catch (e) { console.warn('[pool] a served turn: not noted:', (e && (e.code || e.name)) || 'failed'); }
 }
 
 // A running session's CLI reported an AUTH-class API failure (401×2+/403/ban/
@@ -11196,17 +11323,7 @@ function notePoolAuthFailure(session, sid, info = {}) {
       sayPoolNotice(`pool-authfail-stuck-${memberId}-${Math.floor(now / 3600000)}`, said(PNK.authStuck, { pool: a.name, name: memberName, state: stateNode }), { level: 'warn', journal: `${loginDead ? 'login-dead' : 'auth-failing'}: ${info.status ? `HTTP ${info.status}` : journalTextOf(info.message || '?', 120)}` });   // B-ae8c step two (U1c)
       return;
     }
-    const sets = walkTierSets(alive), rc = poolReadCache(poolId), rl = poolReadLogin(), nowS = nowSecOf(now);
-    const rankAs = (billing) => rankPoolMembers({ members: alive, readCache: rc, nowSec: nowS, readLogin: rl, ...sets, billing, priority: poolPriorityOf(a), providerOf: poolProviderOf(a), fromProvider: poolProviderOf(a)(fromId) });
-    const ranked = rankAs('allow');
-    const relTo = (ranked[0] && ranked[0].id) || alive[0].id;
-    // THE OWNER's SETTING (B-87fd (1), r5472), BY ITS LAW (r5491 (A)): «never» acts here ONLY where the release would move the conversation
-    // onto a member that bills (memberBills, the walks' one cost predicate). Then it goes to a member that bills nothing and ranks, else it
-    // stays and waits, said once, naming the member that bills. Everywhere else it is the release's move, byte for byte; a store that
-    // cannot be read answers «never» (r5491 (B)) and so changes this one step too, nothing else
-    const waits = poolBillingOf(a) === 'never' && memberBills(relTo, { readCache: rc, nowSec: nowS, readLogin: rl, ...sets });
-    const freeRanked = waits ? rankAs('never') : null;
-    const to = waits ? ((freeRanked[0] && freeRanked[0].id) || null) : relTo;
+    const { relTo, to } = takeoverOf(poolId, a, alive, fromId, now);
     if (!to) {
       if (nobody) { sayNobody(`${journalWordOf(relTo)}, the member it would move onto, bills, and this pool waits by its own setting: it stays on ${journalWordOf(linkId)}`); return; }
       const billsName = accounts.get(relTo)?.name || relTo;
@@ -13461,7 +13578,8 @@ function gatherPlan(poolId, memberId, now = Date.now()) {
     out.ok = whole.ok;
     out.why = whole.why;
     // the vendor REFUSED it within 10 min (the switch's own exclusion): its bucket's words, not «not usable» (acceptance r3 F3)
-    if (!out.ok && memberAuthFailed(memberId)) { const mk = _memberAuthFail.get(memberId); out.why = 'auth-failed'; out.authFailedAt = mk ? mk.at : null; out.until = mk ? mk.at + AUTH_FAIL_TTL_MS : null; }
+    // (row B-8764: a member that cannot sign in at all keeps that word: there only a sign-in helps, and no wait)
+    if (!out.ok && out.why !== 'pin-login-dead' && memberAuthFailed(memberId)) { const mk = _memberAuthFail.get(memberId); out.why = 'auth-failed'; if (mk && mk.signIn) out.signInRefused = true; out.authFailedAt = mk ? mk.at : null; out.until = mk ? mk.at + AUTH_FAIL_TTL_MS : null; }
     if (!out.ok) { try { const v = quotaVerdict(poolReadCache(poolId)(memberId), nowSecOf(now), { tier: 'hard' }); if (v && v.usable === false && v.until && v.until.resetsAt) out.until = v.until.resetsAt * 1000; } catch { } }
     for (const [sid, s] of activeSessions) {
       if (s._accountId !== poolId || s.host) continue;
@@ -13786,7 +13904,7 @@ function removalVerdict(poolId, fromId, session = null, sid = null, now = Date.n
   // `hot` sets the bars the verdict NAMES; never `proactive` — a removed member is a
   // hard wall, so the move is the exhausted branch's and no voluntary tier runs here
   const hot = !!a?.hot && capsOf(a?.backend).hotSwitch === 'verified';
-  const members = switchCandidates(poolId);
+  const members = othersFirst(switchCandidates(poolId));   // row B-8764
   const base = poolReadCache(poolId);
   const fam = session ? projectionFamilyFor(session, sessionModelFor(session)) : null;
   const readCache = (id) => projectCacheForFamily(base(id), fam);
@@ -13826,7 +13944,7 @@ function fallbackDefaultTarget(poolId, fromId = null) {
     const a = accounts.get(poolId);
     if (!a || a.type !== 'pooled') return null;
     const membership = poolMembershipOf(poolId) || [];
-    const members = switchCandidates(poolId).filter((m) => m && m.id !== fromId && membership.includes(m.id));
+    const members = othersFirst(switchCandidates(poolId).filter((m) => m && m.id !== fromId && membership.includes(m.id)));   // row B-8764
     // (q-053 P0b) parking never lands on another provider: the default's own (a deleted member's = the pool's own)
     const pv = poolProviderOf(a), fromProv = pv(fromId || accounts.poolCurrent(poolId));
     return soonestUsableMember({ members, readCache: poolReadCache(poolId), nowSec: nowSecOf(), priority: poolPriorityOf(a), ...walkTierSets(members), billing: poolBillingOf(a), providerOf: pv, fromProvider: fromProv, readLogin: poolReadLogin() }); // a lapsed member last (verify r1 ④)
@@ -14326,7 +14444,8 @@ function decidePool(poolId, a, { now, rosters = null, only = null }) {
     // DECISION list, not an act list (integration r2): auth-failed members are
     // not candidates (2.335.0), but a login-dead member must still REACH
     // decidePoolSwitch so its refusal can name it and prescribe the re-login.
-    const members = switchCandidates(poolId);
+    // (row B-8764) a member whose sign-in the vendor refused for good is no place to go behind its ten minutes either: by the owner's order the pool would go back onto it every ten
+    const members = neverRefused(switchCandidates(poolId), currentId);
     // (B-d578 F2) a conversation's decision also sees the pool's FALLBACK PROVIDERS (held apart, chosen last, off a hard wall only)
     const fbRows = fallbackRows(a), decideMembers = fbRows.length ? [...members, ...fbRows] : members;
     const readLogin = poolReadLogin(); // ONE login read per member for this whole tick (per-session pass + pool decision)
@@ -14780,7 +14899,7 @@ function maybeStopOnFallback(session, id, from, to) {
     poolBillingOf, // B-87fd (1), the owner's setting (r5472): the ONE reader every road asks
     armWorkflowUsageWatcher, darkSources, darkTaintedAccounts, kickPoolEval,
     markLimitBanner, maybePoolAutoSwitch, maybePoolAutoSwitchForPool, notePoolAuthFailure, noteTurnStopped,
-    heldFiveHourFor, heldFiveHourOf, // 主开发 r8606: a five-hour part placed or kept apart (the row's mark reads heldFiveHourFor)
+    signInRefusedAt, noteSignedIn, heldFiveHourFor, heldFiveHourOf, // 主开发 r8606: a five-hour part placed or kept apart (the row's mark reads heldFiveHourFor)
     requestSlotFor, // law 1's ONE answer to «which account» (lane readings-attribution-2): {key, slotOk, reqAt, movedAt?} or null = unknown
     providerIn, memberProvider, memberWord, applyCrossMove, fileCrossProviderAsk, answerCrossProviderAsk, crossMoveNow, _crossAsks, _crossLinesOwed, _crossPlacementOwed, crossCarryFor, dropCrossCarry, CROSS_ASK_TYPE, // THE PROVIDER (q-053 P0b): the inputs, the cold cross move, the owner's card
     queueFallbackMove, pumpFallbackMoves, fallbackJudge, fallbackRows, syncFallbackAsks, answerFallbackAsk, _fbQueue, _fbMovedAt, _fbAsks, FALLBACK_MOVES_PER_MIN,

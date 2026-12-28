@@ -454,6 +454,9 @@ module.exports = {
       try { fs.writeFileSync(path.join(dir, '.claude.json'), JSON.stringify(seed), { mode: 0o600 }); } catch { }
     },
     authFile: '.credentials.json',
+    // WHAT TELLS THIS SIGN-IN FROM ANOTHER (row B-8764): the piece of `authFile` that a new sign-in changes, handed to accounts.signInMarkOf alone, which keeps its
+    // digest. The CLI's own refresh changes it too, and rightly: it got through behind the refusal, so the vendor takes this sign-in again
+    signInMark: (o) => (o && o.claudeAiOauth && o.claudeAiOauth.accessToken) || null,
     // OPTIONAL (2026-09-07): the login-session deadline this credential format
     // carries. Declared only where the format has one — an absent key is the
     // honest "this harness makes no claim".

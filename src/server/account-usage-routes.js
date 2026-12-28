@@ -92,6 +92,7 @@ function create({ app, rootDir, HOST, CLAUDE_CMD, cliCmds = null, NODE_CMD,
   if (typeof accounts.setProviderLookup === 'function') accounts.setProviderLookup((acct) => providers.forAccount(acct), { clean: typeof providers.readClean === 'function' ? () => providers.readClean() && !(typeof providers.damaged === 'function' && providers.damaged()) : true, unread: () => (typeof providers.unread === 'function' ? providers.unread() : null), damaged: () => (typeof providers.damaged === 'function' ? providers.damaged() : null) }); /* (the move onto 2.369.418) the store-read hold's LIVE answer, read at each prune: held, or lifted EMPTY over torn bytes kept aside (as the Vault's remover refuses a key a kept copy names), is the cure's «unreadable» — nothing pruned; a value read once at the start refused every prune after a held start lifted */ // SEAM (int329): wire P0a's provider store into P0b/latents' pool decisions when the account manager supports it (a usage-only route stub passes getAccounts:()=>({})) — accounts.memberProviderOf then reads each account's provider record (q-053 P0b / q-055 M1-M2)
   // lane lg-providers U2: a `pv-<id>` account spawns through the provider's own road (its key from the vault, its own empty home)
   if (typeof accounts.setFallbackStatusLookup === 'function' && typeof engine.fallbackStatus === 'function') accounts.setFallbackStatusLookup((id) => engine.fallbackStatus(id));   // (B-d578 F3b) the pool row's fallback counts
+  if (typeof accounts.setSignInRefusals === 'function' && typeof engine.signInRefusedAt === 'function') accounts.setSignInRefusals((id) => engine.signInRefusedAt(id));   // row B-8764: the account's row says that its sign-in was refused
   if (typeof accounts.setProviderRows === 'function') accounts.setProviderRows(() => { const open = (() => { try { const v = require('../secret-box.js').vaultForDir(path.join(rootDir, 'data')); return !!v && v.state() === 'unlocked'; } catch { return false; } })(); return require('../model-providers.js').rosterRowsOf(providers.thirdParty(), { usable: (p) => open && providers.hasKey(p.id), whyNot: (p) => (!open ? 'vault-locked' : !providers.hasKey(p.id) ? 'no-key' : null) }); });   // lane lg-providers U5: the rows every page lists (U1 cure: usable = the vault open AND the record's entry in it, read off its names)
   if (typeof accounts.setProviderSpawn === 'function') accounts.setProviderSpawn(require('./provider-spawn.js').create({ providers, dataDir: path.join(rootDir, 'data') }), (id, be, model) => require('./provider-spawn.js').modelFor(providers, id, model, be));
   require('../routes/account-models.js').registerAccountModelRoutes(app, { accounts, providers });
@@ -212,6 +213,7 @@ const wakeOnLoginSuccess = (id, r, why, memberId = null) => {
   try {
     const target = memberId || id;
     if (!target) return null;
+    try { engine.noteSignedIn?.(target); } catch { }   // row B-8764: before the comparison below, which does not tell one Codex sign-in of an account from its next; nothing is asked where no refusal stands
     const fp = loginFingerprint(r);
     if (lastWakeFingerprint.get(id) === fp) return null;
     if (lastWakeFingerprint.size >= FINGERPRINT_CAP) lastWakeFingerprint.clear();
@@ -708,6 +710,8 @@ app.post('/api/accounts/pool/:id/gather', (req, res) => {
       const whyWords = { 'pin-exhausted': 'is out of quota', 'pin-login-dead': 'cannot sign in', 'pin-lapsed': 'has an inactive subscription', 'pin-member-excluded': 'just refused these conversations' }[plan.why] || 'is not usable in the pool right now';
       console.log(`[pool] gather ${id}: → ${memberId} refused — ${plan.why} (nothing moved)`);
       // THE BUCKET'S WORDS (acceptance r3 F3): a member the vendor refused within 10 min is told as the roster tells it
+      // (row B-8764) …and one whose SIGN-IN it refused for good, with what ends that: the page says it in the person's words, with the sign-in's door
+      if (plan.signInRefused) return res.status(409).json({ code: 'not_placeable', why: 'signin-refused', wall: { code: 'signin-refused' }, member: memberName, error: `${memberName}: ${require('../account-pool-auto.js').unplaceableText({ code: 'signin-refused' })} — nothing was moved.` });
       if (plan.why === 'auth-failed') return res.status(409).json({ code: 'target_cannot_serve', why: 'auth-failed', until: plan.until || null, member: memberName, error: `${memberName}: ${require('../account-pool-auto.js').unplaceableText({ code: 'auth-failed', agoMin: plan.authFailedAt ? Math.max(0, Math.floor((Date.now() - plan.authFailedAt) / 60000)) : undefined })} — nothing was moved.` });
       return res.status(409).json({ code: 'target_cannot_serve', why: plan.why, until: plan.until || null, member: memberName, error: `${memberName} ${whyWords} — nothing was moved. The pool brings its conversations back to it when it can serve again.` });
     }

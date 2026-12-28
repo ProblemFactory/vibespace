@@ -164,6 +164,9 @@ export const ROWS = Object.freeze([
   ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'sweepNonMemberLinks', 'pool', 1],
   ['servedMemberOf', 'src/server/usage-pool-engine.js', 'cacheFactsOf', 'readings', 1],   // B-87fd (3) r9206: where the next request goes — the one answer
   ['servedMemberOf', 'src/server/usage-pool-engine.js', 'noteModelRequest', 'readings', 1],   // …and the member the last request went to
+  ['servedMemberOf', 'src/server/usage-pool-engine.js', 'noteSignInRefused', 'pool', 1],   // row B-8764: the account a turn ended on
+  ['servedMemberOf', 'src/server/usage-pool-engine.js', 'goAlong', 'pool', 1],   // …and who else still runs on it where the default came to rest
+  ['servedMemberOf', 'src/server/usage-pool-engine.js', 'noteSignInServed', 'pool', 1],   // …and the one a turn was served on
   ['servedMemberOf', 'src/server/usage-pool-engine.js', 'notePoolAuthFailure', 'pool', 1],   // B-87fd (3), the pool stage's cure (主开发 r9265 / r9268): the member a sign-in failure is booked on
   ['servedMemberOf', 'src/server/usage-pool-engine.js', 'poolAlternativeFor', 'pool', 1],   // …the member at the wall the reset credit's verdict asks about (nobody ⇒ unknown)
   ['servedMemberOf', 'src/server/usage-pool-engine.js', 'setConversationPin', 'pool', 1],   // …and a pin's «current» (a provider's member ⇒ the pin is a cross move)
@@ -221,6 +224,7 @@ export const ROWS = Object.freeze([
   ['poolCurrent', 'src/server/usage-pool-engine.js', 'conversations', 'pool', 1],
   ['poolCurrent', 'src/server/usage-pool-engine.js', 'notePoolAuthFailure', 'pool', 1],
   ['poolCurrent', 'src/server/usage-pool-engine.js', 'ownLanded', 'pool', 1],   // row B-f8f8: …and asked again where the conversation's own link has landed
+  ['poolCurrent', 'src/server/usage-pool-engine.js', 'noteSignInRefused', 'pool', 1],   // row B-8764: the default a refused sign-in moves (its member is the one answer, below)
   ['poolCurrent', 'src/server/usage-pool-engine.js', 'poolChooserForModel', 'pool', 1],
   ['poolCurrent', 'src/server/usage-pool-engine.js', 'poolDefaultOf', 'pool', 1],
   ['poolCurrent', 'src/server/usage-pool-engine.js', 'sealedOrdersFor', 'pool', 2],
@@ -789,6 +793,9 @@ export const CONSUMERS = Object.freeze({
   "closeTerminalPayingItems": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-ca30 unit 1: closes those items when the conversation moved (the one answer names another member), ended, or its member stopped billing; returns a count."},
   "terminalMovePlan": {"file": "src/server/usage-pool-engine.js", "fields": ["member", "memberName", "to", "toName"], "why": "B-ca30 unit 2: the press plan names the member the conversation stays on (the confirm says it; nobody refuses the press by name) and the target the pool chose."},
   "terminalWarnHolds": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-ca30 unit 2 (r9539 (5)): answers whether a failed filing's mark still holds (true/false); no account leaves it."},
+  "noteSignInRefused": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Row B-8764: acts on a turn that ended on its sign-in (Codex): the member the cost writer's one answer names is set aside, the pool's default moves off it once, and the conversations that same answer places on it are asked to start anew; nobody named ⇒ nothing. Returns what it did, a word for the suites."},
+  "goAlong": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Row B-8764: behind a refused sign-in's move of the pool's default, the conversations that the cost writer's one answer still places on the refused account are asked to start anew. Returns nothing."},
+  "noteSignInServed": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Row B-8764: a turn that was served ends the row of refusals; the member it ran on is the cost writer's one answer. Returns nothing."},
   "notePoolAuthFailure": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Acts on an auth failure of the member the cost writer's one answer names (servedMemberOf: marks it, may move the conversation, logs; nobody ⇒ no mark, only its own link moved — B-87fd (3) r9268); its link (poolCurrentFor) is what a move re-points; returns nothing."},
   "noteTurnAsk": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Records the model family under requestSlotFor(session).key in session._turnAsks, a write; returns nothing."},
   "onMemberReadingFresh": {"file": "src/server/usage-pool-engine.js", "fields": ["member", "pools", "skipped"], "why": "Member-wake pass: fireIdentityFor decides which armed continues fire; its report echoes skipped[].landsOn and the member for the journal."},

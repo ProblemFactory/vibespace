@@ -678,6 +678,8 @@ export function loginExpiryChipHtml(a, { local = true } = {}) {
   // THE ROW THE POOL AND A START REFUSE (B-f892, 主开发 r18394): the newest sign-in in its folder is another account's, or nobody could tell whose.
   // Said in the pool's own words, in place of how long that sign-in lasts: it is not known to be this account's. Red where only the person can end it
   if (a && a.leaving && local) return ` <span class="acct-blocked-hint acct-login-chip${a.leaving === 'unproven' ? ' acct-login-refused' : ''}" role="button" tabindex="0" data-relogin="${escHtml(a.id)}">${UI_ICONS.alert}<span>${escHtml(noticeWords({ i18n: unplaceableSaid({ code: 'leaving', how: a.leaving }) }, t))}</span></span>`;
+  // …AND ONE WHOSE SIGN-IN THE VENDOR REFUSED IN A TURN (row B-8764): the pool's own words, red, for only the person can end it; the press is the sign-in's
+  if (a && a.signInRefused && local) return ` <span class="acct-blocked-hint acct-login-chip acct-login-refused" role="button" tabindex="0" data-relogin="${escHtml(a.id)}" title="${escHtml(t('Refused {when}. A new sign-in here brings it back at once.', { when: loginWhenText(a.signInRefused.at) }))}">${UI_ICONS.alert}<span>${escHtml(noticeWords({ i18n: unplaceableSaid({ code: 'signin-refused' }) }, t))}</span></span>`;
   const ls = a && a.loginState;
   if (!ls || typeof ls !== 'object') return '';
   // OAT-ONLY (2026-10-13, owner: "都绑定长期token了，怎么还提示过期"): the OAuth login ended but the

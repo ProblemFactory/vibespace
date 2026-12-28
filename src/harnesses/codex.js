@@ -409,6 +409,10 @@ module.exports = {
       link('config.toml');
     },
     authFile: 'auth.json',
+    // WHAT TELLS THIS SIGN-IN FROM ANOTHER (row B-8764; the claude descriptor says the contract). A refresh writes this file anew (its published source, `persist_tokens`:
+    // the access token, `last_refresh`), so it changes the word too, and rightly: codex itself, at a 401, reads the file again and drops the failure it had kept
+    // where the stored sign-in is another one (login/src/auth/manager.rs, UnauthorizedRecovery and the guarded reload). A refresh that failed writes nothing
+    signInMark: (o) => (o && o.tokens && o.tokens.access_token) || null,
     ledgerType: 'codex-subscription',          // the usage ledger's account type for EVERY codex account (server.js resolveAccount)
     spawnEnvVar: 'CODEX_HOME',
     // B-6be2 (src/harness-env.js): the account's home IS the CLI's home — agents keep an ambient one

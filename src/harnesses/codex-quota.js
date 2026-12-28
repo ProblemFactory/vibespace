@@ -217,6 +217,19 @@ function classifyAuthFailure({ status, message, attempt, codexErrorInfo } = {}) 
   return false;
 }
 
+/** WHAT A TURN's END SAYS OF ITS SIGN-IN (row B-8764, 主开发 r18762 (B)): 'refused' | 'served' | null (it says nothing of it).
+ *  'refused' ONLY where the turn itself ENDED on it, by the vendor's typed word: `turn/completed`, status failed, is the one record that carries `turn_id`
+ *  (the app-server's `error` notification beside it may still be tried again, and has none), and its enum says `unauthorized`, which codex writes for one case
+ *  alone: the refresh of the sign-in was refused for good (its published source, protocol/src/error.rs: RefreshTokenFailed; expired, used up or revoked).
+ *  A plain 401 or 403 is another enum (an HTTP failure), a model refused is a 400, and the sentences classifyAuthFailure reads beside the enum are never asked */
+function signInWord(record) {
+  const p = record && record.type === 'event_msg' ? record.payload : record;
+  if (!p || typeof p !== 'object') return null;
+  if (p.type === 'task_complete') return 'served';
+  if (p.type !== 'task_failed' || !('turn_id' in p) || p.willRetry === true || p.will_retry === true) return null;
+  return codexErrorEnum(p.codexErrorInfo || p.codex_error_info || null).name.toLowerCase() === 'unauthorized' ? 'refused' : null;
+}
+
 // Classify one wrapper stdout record. Accepts the server-side frame
 // ({type:'event_msg', payload}) OR the bare payload the engine already holds.
 // Returns null for anything that is not a quota/wall signal.
@@ -449,7 +462,7 @@ module.exports = {
   liveWaiting: (session) => !!(session && Array.isArray(session._codexLimitsWaiters) && session._codexLimitsWaiters.length),   // r3285 (2): a reply that answers a live read (account/rateLimits/read: the vendor's whole statement)
   signalFromStream,
   probe: capsOf('codex').quotaProbe, // 'rpc-rate-limits': account/rateLimits/read on a LIVE app-server
-  classifyAuthFailure,
+  classifyAuthFailure, signInWord,
   classifyServeFailure: (info = {}) => (classifyAuthFailure(info) ? { kind: 'auth', why: String((info && info.message) || '').slice(0, 120) } : null), // no lapse census (see the header)
   // THE RESET-CREDIT SEMANTICS (src/reset-credit.js, design-reset-credits §1): a
   // consumed credit RE-OPENS the period (account/rateLimitResetCredit/consume) —

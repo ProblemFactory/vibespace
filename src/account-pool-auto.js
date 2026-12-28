@@ -1625,6 +1625,7 @@ function unplaceableText(why) {
       return w.reason === 'pending'
       ? 'long-lived token kept, not written to its folder yet — the hub writes it within a minute of starting'
       : `long-lived token only, not written to its folder${typeof w.reason === 'string' && /^[a-z-]{1,40}$/.test(w.reason) ? ` (${w.reason})` : ''} — re-login`;
+    case 'signin-refused': return 'its sign-in was refused — sign in again';   // row B-8764: the vendor's typed word: for good, no wait ends it
     case 'auth-failed': return `refused by the vendor${Number.isFinite(w.agoMin) ? ` ${w.agoMin} min ago` : ''} — retried after 10 min`;
     case 'lapsed': return 'its subscription is inactive — it rejoins once it answers again';
     case 'held-out': return 'signed in, but left out of this decision';
@@ -1677,6 +1678,7 @@ const PLURAL = [['its long-lived token has no subscription type yet', 'their lon
   ['its subscription is inactive — it rejoins once it answers', 'their subscriptions are inactive — each rejoins once it answers'],
   ['its login and its long-lived token have both ended', 'their logins and long-lived tokens have both ended'],
   ['its long-lived token reads as another account\'s — re-mint it', 'their long-lived tokens read as another account\'s — re-mint them'],
+  ['its sign-in was refused — sign in again', 'their sign-ins were refused — sign in again on each of them'],
   ['its login has expired', 'their logins have expired'], ['its login could not be read', 'their logins could not be read']];
 const pluralOf = (w) => { let s = String(w); for (const [a, b] of PLURAL) if (s.includes(a)) s = s.split(a).join(b); return s; };
 // 主开发 r8373 (the notices unit's first gate, test-architecture §78): THE PLURALS SAID LITERALLY — pluralOf turns a reason into its
@@ -1699,6 +1701,7 @@ const UNPLACEABLE_PLURALS = Object.freeze([
   'their long-lived tokens have no subscription type yet — sign in once',
   'their long-lived tokens have no subscription type yet — sign in once, or choose the type',
   'their long-lived tokens read as another account\'s — re-mint them',
+  'their sign-ins were refused — sign in again on each of them',
   'their subscriptions are inactive — each rejoins once it answers again',
 ]);
 /** the reasons' sentences for many, as pluralOf makes them (UNPLACEABLE_PLURALS's twin) */
@@ -1797,6 +1800,7 @@ const UNPLACEABLE_KEYS = Object.freeze({
   reason: ' ({code})',
   authFailed: 'refused by the vendor{ago} — retried after 10 min',
   ago: ' {n} min ago',
+  signInRefused: 'its sign-in was refused — sign in again',
   lapsed: 'its subscription is inactive — it rejoins once it answers again',
   heldOut: 'signed in, but left out of this decision',
   oatExpired: 'its login and its long-lived token have both ended — re-login or re-mint the token',
@@ -1826,6 +1830,7 @@ function unplaceableSaid(why) {
     case 'oat-not-in-folder': if (w.reason === 'no-scopes') return said(w.choose ? K.noScopesChoose : K.noScopes);
       return w.reason === 'pending' ? said(K.pending)
         : said(K.notWritten, { reason: typeof w.reason === 'string' && /^[a-z-]{1,40}$/.test(w.reason) ? said(K.reason, { code: w.reason }) : '' });
+    case 'signin-refused': return said(K.signInRefused);
     case 'auth-failed': return said(K.authFailed, { ago: Number.isFinite(w.agoMin) ? said(K.ago, { n: w.agoMin }) : '' });
     case 'lapsed': return said(K.lapsed);
     case 'held-out': return said(K.heldOut);
@@ -2003,6 +2008,12 @@ const POOL_NOTICE_KEYS = Object.freeze({
   waitsAuthTail: 'it stays where it is and nothing goes on by itself. re-login it, pin it to an account to go on now, or change «When no account with quota left can take the work» in Manage Agents → «Members & placement…».',
   waitsDefaultHead: 'its default account {name} bills, and no member that bills nothing can take its new conversations',
   waitsDefaultTail: 'a new conversation is refused by name until one can, and nothing goes on by itself. Pin it to an account to go on now, or change «When no account with quota left can take the work» in Manage Agents → «Members & placement…».',
+  // a turn that ended on its account's sign-in (row B-8764): the pool goes on once; what stays, and what to do
+  signInMoved: 'Pool "{pool}": the sign-in of {name} was refused, so the pool goes on with {to}. Sign in again on {name} in Manage Agents.',
+  signInStays: 'Pool "{pool}": the sign-in of {name} was refused too, right after another account’s. The pool does not move on by itself again for now, and the conversation stays where it is. Sign in again in Manage Agents, or pick an account for it.',
+  signInNobody: 'Pool "{pool}": the sign-in of {name} was refused, and the pool could not move the conversation to another account now. Sign in again on {name} in Manage Agents, or pick an account for the conversation.',
+  signInPinned: 'The sign-in of {name} was refused. “{title}” is pinned to it, so it stays there. Sign in again on {name} in Manage Agents, or change the pin.',
+  signInState: 'was refused at its sign-in',
   sealed: 'Pool {pool} switched to {to} by itself while the server was offline, at a limit (the sealed-orders reflex)',
 });
 /** every template of the pool's notices (the census: each has its zh and ja rows) */
