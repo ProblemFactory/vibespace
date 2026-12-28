@@ -83,16 +83,17 @@ const CAP = 2048;
  *  → { c, ino, looks: [«what the fetch said · what the copy is · what was asked · the line under the window · files left beside it»] } */
 const scene = async (HM, slab, next, { old = L, cap = CAP, before = null, looks = [{}] } = {}) => {
   const sid = `77777777-0000-4000-8000-${String(k + 1).padStart(12, '0')}`, { m, hm } = world(HM, slab);
-  m.data = old; const c = await hm.fetchTranscript('hk', 'claude', sid), ino = inoOf(c), out = []; STANDS.readBy(c, { host: 'hk', backend: 'claude', id: sid }); const since = STANDS.tick();   // a window is drawn from it
+  m.data = old; const c = await hm.fetchTranscript('hk', 'claude', sid), ino = inoOf(c), out = [], words = []; STANDS.readBy(c, { host: 'hk', backend: 'claude', id: sid }); const since = STANDS.tick();   // a window is drawn from it
   Object.assign(m, { data: next, mtime: 2000 }); if (before) await before({ hm, m, c });
   for (const l of looks) {
     const stood = fs.readFileSync(c); m.asked.length = 0; m.reads = 0; m.under = l.under ? (...x) => l.under(m, ...x) : null; if (l.first) await l.first({ hm, m, c });
-    let said = '-'; try { await hm.fetchTranscript('hk', 'claude', sid, { maxBytes: cap }); } catch (e) { said = (e && e.code) || 'threw'; }
+    let said = '-'; const look = {}; try { await hm.fetchTranscript('hk', 'claude', sid, { maxBytes: cap, look }); } catch (e) { said = (e && e.code) || 'threw'; }
+    words.push(said !== '-' ? 'refused' : look.endLater ? 'later' : look.unanswered ? 'not read' : 'read');   // what who asked is told of this look
     if (l.after) await l.after({ hm, m, c }); hm._hostDownUntil?.clear();
     const got = fs.readFileSync(c), word = STANDS.standsRecord(`/remote-jsonl/hk/${sid}.jsonl`);
     out.push([said, got.equals(m.data) ? 'the file' : got.equals(stood) ? 'as it stood' : 'neither', m.asked.join(' ') || 'nothing', word ? 'a line' : '-', beside(c).join() || '-'].join(' · '));
   }
-  return { c, hm, m, ino, looks: out, told: STANDS.movedSince('hk', 'claude', sid, since) };
+  return { c, hm, m, ino, looks: out, words: words.join(', '), told: STANDS.movedSince('hk', 'claude', sid, since) };
 };
 const L = rows('A', 0, 60), P = rows('A', 0, 58).length, CUT = Buffer.concat([L.subarray(0, P), rows('N', 0, 6)]), HEAD = `0+${SEAM}`, seamOf = (n) => `${n - SEAM}+${SEAM}`;
 // what an act asks for, in its order: the seam (not of a file shorter than the copy), the first bytes, the last mebibyte of the copy's range and a seam's bytes before it, what stands behind P with the seam before it
@@ -291,6 +292,11 @@ console.log('⑹ WHERE THE DISK CANNOT CLONE: one act writes the whole copy anew
     const held = await scene(HostManager, slab, CUT, { before: ({ hm }) => { hm._cloneCopy = none; }, looks: [...replies(3), { first: ({ hm }) => { hm.endHoldMs = 0; } }] }), cloned = await scene(HostManager, slab, CUT, { looks: replies(3) }), red = await scene(never, slab, CUT, { before: ({ hm }) => { hm._cloneCopy = none; }, looks: replies(3) });
     ok(said(held) === '- the file, - as it stood, - as it stood, - the file' && held.looks.slice(1, 3).every((l) => l === WAITS(seamOf(turn(1).length))), `(${road}) the first look lands, the next two hand the copy back as it stands for the price of the seam, with no line under the window; once the time is over it lands`, held.looks);
     ok(said(cloned) === '- the file, - the file, - the file', `(${road}) where the disk clones, each look lands`, cloned.looks);
+    // WHAT WHO ASKS IS TOLD: that the end comes a little later is said where it does
+    const FAR = { old: LONG, cap: 100000, looks: [{}, {}, { first: ({ hm }) => { hm.endHoldMs = 0; }, under: (m, n, at) => (n === 3 ? m.data.subarray(at, LONG.length - 30) : null) }, {}] }, OTHER = Buffer.concat([LONG.subarray(0, 210000), rows('B', 50, 400, 4000)]), HOLLOW = Buffer.concat([CUT.subarray(0, CUT.length - 200), Buffer.alloc(200)]);
+    const far = await scene(HostManager, slab, OTHER, FAR), zero = await scene(HostManager, slab, HOLLOW, { looks: [{}, {}] }), always = hostsWith('always-later', 'said.endLater = !act.refused;', 'said.endLater = true;'), farR = await scene(always, slab, OTHER, FAR), zeroR = await scene(always, slab, HOLLOW, { looks: [{}, {}] }), sticks = await scene(hostsWith('refused-for-good', 'act.refused = false;', ''), slab, OTHER, FAR);
+    ok(held.words === 'read, later, later, read' && far.words === 'refused, not read, later, refused' && zero.words === 'not read, not read', `(${road}) held back behind an act that landed, or the file moved under the reads: the end is said to come a little later; behind one that was refused, or met zero bytes, it is not`, [held.words, far.words, zero.words]);
+    ok(verdictOf(farR.words === 'refused, later, later, refused' && zeroR.words === 'later, later') && verdictOf(sticks.words === 'refused, not read, not read, refused'), `RED (${road}, said at every wait): an end that may never come is promised, over and over; RED (a refusal of long ago still counts): one that comes at the next look is not said to`, [farR.words, zeroR.words, sticks.words]);
     ok(verdictOf(said(red) === '- the file, - the file, - the file'), `RED (${road}, no wait): the whole copy is written at every look`, red.looks);
     const on = await scene(HostManager, slab, CUT, { before: ({ hm }) => { hm._cloneCopy = none; }, looks: [{}, { first: ({ m }) => Object.assign(m, { data: Buffer.concat([CUT, rows('N', 6, 9)]), mtime: 3000 }) }] });
     ok(said(on) === '- the file, - the file', `(${road}) a file that only grows meanwhile is not held back`, on.looks);

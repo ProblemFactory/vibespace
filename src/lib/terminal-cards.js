@@ -28,16 +28,18 @@ export const keptFace = (id) => (keptIds().includes(id) ? 'cards' : 'terminal');
 export function keepFace(id, face) { const ids = keptIds().filter((x) => x !== id); if (face === 'cards') ids.push(id); try { localStorage.setItem(KEPT, JSON.stringify(ids.slice(-KEPT_MAX))); } catch { /* no store here: the face lasts as long as the page */ } }
 
 /** the hub's words that speak of a list this page holds */
-const OF_A_LIST = new Set(['live', 'held', 'away', 'read', 'fault']);
+const OF_A_LIST = new Set(['live', 'held', 'away', 'later', 'read', 'fault']);
 /** WHAT IS SAID, in the hub's word `s` → { line: under the cards, again: with a press that looks again, note: in the pane's middle where no cards stand }. PURE.
  *  `host`: the machine's name · `time`: when the cards were true last · `cards`: are there any · `off`: this page has no connection · `editor`: the program waits for a text, in an editor under the cards:
  *  that is said where the line would only say where to write */
 export function faceWords(s, { host = '', time = '', cards = false, off = false, editor = false } = {}) {
   const now = s && s.now;
   const early = !now || s.why === 'starting';   // ('starting': the hub began anew, and this terminal is on its way back)
-  if (editor && !off && (early ? !cards : now === 'live' || (now === 'none' && s.why !== 'gone'))) return { line: t('An editor is open in the terminal, and the program waits for it.'), note: faceWords(s, { host, time, cards }).note };
+  if (editor && !off && (early ? !cards && !now : now === 'live' || (now === 'none' && s.why !== 'gone'))) return { line: t('An editor is open in the terminal, and the program waits for it.'), note: faceWords(s, { host, time, cards }).note };
   if (off) return { line: t('Not connected to VibeSpace. The cards go on once it is back.') };
-  if (early) return cards ? { line: t('Loading messages…') } : { line: t('You write in the terminal.'), note: t('Loading messages…') };
+  if (now === 'changing' && s.why === 'unread') return cards ? { line: t('These cards are from {time}. They go on once VibeSpace has started again and can read this conversation.', { time }) }
+    : { line: '', note: t('The cards come once VibeSpace has started again and can read this conversation.') };   // (why, and that nothing typed is sent, stands above the screen: src/lib/terminal.js _notRead)
+  if (early) return cards ? { line: t('Loading messages…') } : { line: now ? '' : t('You write in the terminal.'), note: t('Loading messages…') };   // (what is typed is not sent before it is back: src/lib/terminal.js _notRead)
   if (now === 'changing') return { line: t('This terminal is changing its conversation…'), note: cards ? null : t('Loading messages…') };
   if (now === 'none' && s.why === 'gone') return cards ? { line: s.unread ? t('This session has ended. These cards are from {time}.', { time }) : t('This session has ended. The cards show this conversation to its end.'), again: !!s.look }   // (`look`: its file could not be read to the end, and a press tries again)
     : { line: s.look ? t('VibeSpace could not read this conversation.') : '', again: !!s.look, note: t('This session has ended.') };
@@ -46,11 +48,13 @@ export function faceWords(s, { host = '', time = '', cards = false, off = false,
     : s.why === 'agent-older' ? t('The VibeSpace agent on {host} is older than this version, so there are no cards here. Reconnect the machine to upgrade it.', { host })
     : s.why === 'not-held' ? t('The connection to {host} was interrupted, and VibeSpace no longer knows which conversation this terminal runs. A new terminal there shows its cards again.', { host })
     : s.why === 'not-yet' ? t('This terminal has no conversation yet. The cards begin with your first message.') : t('VibeSpace cannot tell now which conversation this terminal runs, so it shows no cards. They come back once it can.') };
-  const note = cards ? null : ['fault', 'held', 'awaiting', 'away'].includes(now) ? '' : t("No messages in this session's transcript yet.");
+  const note = cards ? null : ['fault', 'held', 'awaiting', 'away', 'later'].includes(now) ? '' : t("No messages in this session's transcript yet.");
   if (now === 'fault') return { line: !cards ? t('VibeSpace could not read this conversation.') : s.why === 'apart' ? t('At each look VibeSpace found another file for this conversation, so these cards do not go on. They are from {time}.', { time }) : t('VibeSpace cannot read this conversation any more. These cards are from {time}.', { time }), again: true, note };
   if (now === 'awaiting') return { line: cards ? t('To look at {host} by itself, VibeSpace waits for your yes in “For you”. These cards are from {time}.', { host, time }) : t('To look at {host} by itself, VibeSpace waits for your yes in “For you”.', { host }), again: true, note };
   if (now === 'held') return { line: cards ? t('VibeSpace does not look at {host} by itself now. These cards are from {time}.', { host, time }) : t('VibeSpace does not look at {host} by itself now.', { host }), again: true, note };
   if (now === 'away') return { line: cards ? t('{host} does not answer. These cards are from {time}.', { host, time }) : t('{host} does not answer.', { host }), again: true, note };
+  if (now === 'later' && s.kind === 'ssh') return { line: cards ? t('This conversation is long, and its newest part can be fetched from {host} in a few minutes. These cards are from {time}.', { host, time }) : t('VibeSpace could not read this conversation.'), again: true, note };   // (no clock looks there: a press does)
+  if (now === 'later') return { line: cards ? t('This conversation is long, and its newest part is fetched from {host} a little later. These cards are from {time}.', { host, time }) : t('This conversation is long, and its newest part is fetched from {host} a little later.', { host }), note };   // (no press: it would change nothing)
   if (now === 'read') return { line: t('Read from {host} at {time}. What happens there after that, a /clear too, is not seen from here.', { host, time }), again: true, note };
   if (s.blind) return { line: s.kind === 'paired' ? t('These cards come from {host} some seconds later. A /clear there is not seen from here.', { host }) : t('These cards follow this conversation. VibeSpace cannot see a /clear on this computer.'), note };
   return { line: s.kind === 'paired' ? t('These cards come from {host} some seconds later. You write in the terminal.', { host }) : t('These cards follow the conversation. You write in the terminal.'), note };
@@ -65,7 +69,7 @@ export class TerminalCards {
     this.face = 'terminal';
     this.hidden = new Set();   // what hides the window (src/lib/view-visibility.js), told by the window manager
     this.looking = false; this.askId = null; this.asking = false; this.itself = false; this.due = false;
-    this.gap = false; this.trueAt = 0;   // an edit never came, and no whole list since · when these cards were true last
+    this.gap = false; this.trueAt = 0; this.left = false;   // an edit never came, and no whole list since · when these cards were true last · nothing was heard since they were let go
     this.oldDoor = this._old = null;   // the button that leads to an old agent's update, and of which machine
     this._laid = Promise.resolve(app.ready).catch(() => { });   // the page's windows stand where they belong (none of them asks before that)
     this.view = null; this.of = null; this.state = null;   // the cards · whose they are { conv, host, kind } · the hub's last word
@@ -156,11 +160,11 @@ export class TerminalCards {
   _sync() {
     if (this._seen()) { if (!this.looking && !this.due) { this.due = true; this._laid.then(() => { if (this.due && this._seen()) { this.looking = true; this.ask(); } this.due = false; }); } return; }
     this.due = false; if (!this.looking) return;
-    this.looking = this.asking = false; this.askId = null; this._mark();   // (an answer that comes now is of an ask that is over)
+    this.looking = this.asking = false; this.askId = null; this._mark(); this.left = true;   // (an answer that comes now is of an ask that is over)
     if (this.ws.connected) this.ws.send({ type: 'terminal-cards', terminal: this.id, on: false });
   }
   /** the cards that stand were true until now, or until when the hub said */
-  _mark() { const s = this.state; if (s?.now === 'live') this.trueAt = Date.now(); else if (s?.at) this.trueAt = s.at; }
+  _mark() { const s = this.state; if (s?.now === 'live') { if (!this.left) this.trueAt = Date.now(); } else if (s?.at) this.trueAt = s.at; }
   /** what came after the last edit this page has, or the newest part where one is missing · `again`: the file is to be read anew, by a press */
   ask({ again = false } = {}) {
     if (!this.looking) return;
@@ -191,7 +195,7 @@ export class TerminalCards {
   /** the hub's newest word. A machine that was not looked at because nobody opened this window: the person's first act in it looks (late-focus.js owe) */
   _now(state) {
     const unlooked = () => this.state?.now === 'held' || this.state?.now === 'awaiting' || !!this.state?.look;
-    this._mark(); this.state = state;
+    this._mark(); this.left = false; this.state = state;
     if (this.itself && unlooked()) { this.itself = false; owe(this.winInfo, 'cards', () => { if (unlooked()) this.ask({ again: true }); }); }
     this._paint();
   }
@@ -230,9 +234,10 @@ export class TerminalCards {
   _paint() {
     this._paintDoors();
     if (!this.pane) return;
-    const s = this.state, host = s?.host ? this.app._hostLabel?.(s.host) || s.host : '', bare = s?.now === 'none' && s.why !== 'gone', cards = !!this.view?._total;
+    const said = this.state, s = this.term._unread && (!said || said.now === 'live') ? { ...said, now: 'changing', why: 'starting' } : said;   // (the hub has begun anew and has not read this terminal, and its word on the cards is not here yet: nothing says to write in it)
+    const host = s?.host ? this.app._hostLabel?.(s.host) || s.host : '', bare = s?.now === 'none' && s.why !== 'gone', cards = !!this.view?._total;
     const at = s?.at || this.trueAt, w = faceWords(s, { host, time: at ? whenOn(this.app, at, { now: Date.now() }) : '', cards, off: this.ws.connected !== true, editor: !!this.winInfo._editorState });
-    this.pane.dataset.now = s?.now || 'asking'; this.pane.classList.toggle('term-cards-none', bare);   // none of a conversation that is not known to run here
+    this.pane.dataset.now = s?.why === 'unread' ? 'unread' : s?.now || 'asking'; this.pane.classList.toggle('term-cards-none', bare);   // none of a conversation that is not known to run here
     if (this.words.textContent !== w.line) this.words.textContent = w.line;
     this.againBtn.hidden = !w.again; if (this.asking) this.againBtn.disabled = true; else this.againBtn.disabled = false;   // (a look that is out)
     const old = bare && s.why === 'agent-older' ? s.host || '' : null;   // that machine's old agent: the way to its update

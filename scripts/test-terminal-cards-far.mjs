@@ -79,6 +79,17 @@ const two = async (T, { own = true, other = false } = {}) => {
   ok(J(r) === J(['ECOPYREPLACED', `${run(1, 3)} |large`, true, 'fault', true, 1, 0]), 'its file was replaced there and is too large to be brought: the cards of the copy that is kept, the line that it stands still, and the time it is from', r); ok(rRed[1] === '', 'RED (a fetch that failed brings nothing): an empty window over a copy that stands here', rRed);
 }
 
+{   // its program cuts its last rows in place, twice, past the fetch's bound and on a disk here that cannot clone: the second end waits some minutes (row B-1309, step B)
+  const PAD = 'x'.repeat(700), cuts = (C, a, pad = PAD) => { const fp = path.join(farClaude, `${C}.jsonl`), rows = fs.readFileSync(fp, 'utf8').split('\n').slice(0, 20); fs.truncateSync(fp, Buffer.byteLength(rows.join('\n') + '\n')); fs.appendFileSync(fp, turns(C, a, a, pad)); };
+  const twiceCut = async (T) => {
+    const C = newId(), m = paired(), w = hubOf(T, m, C), p = page(); m.hm._cloneCopy = async () => false; claude(C, turns(C, 1, 12, PAD)); await w.look(p, 't1'); m.cap = 9000; p.said(); const r = [];
+    cuts(C, 13); await w.c.go(25000); r.push(p.said().at(-1) || null, drawn(p.cards)); cuts(C, 14, 'x'.repeat(600)); await w.c.go(60000); const before = p.now.at; r.push(p.said().join(), drawn(p.cards), before < w.c.now() - 50000);
+    m.hm.endHoldMs = 0; await w.c.go(25000); r.push(p.now.now, drawn(p.cards)); w.one.gone(p.ws); return r;
+  };
+  const c = await twiceCut(REAL), cRed = await twiceCut(red('not read is not read', ["if (copy && copy.later) return { now: 'later' };", ''])), first = `${run(1, 10)} ${run(13, 13)}`;
+  ok(J(c) === J(['live', first, 'later', first, true, 'live', `${run(1, 10)} ${run(14, 14)}`]), 'the first cut is on the cards; the second waits, and the page says so, with the time the cards are from; then it is on them too, by itself', c); ok(cRed[2] === 'fault', 'RED (not read is not read): a conversation that «cannot be read any more», for five minutes', cRed);
+}
+
 console.log('§2 A LOOK BEHIND THE FIRST ONE');
 const looks = async (T) => {
   const C = newId(), m = paired(), w = hubOf(T, m, C), p = page(), r = {}, file = path.join(farClaude, `${C}.jsonl`), moved = path.join(FAR, '.claude', 'projects', '-srv-moved'); claude(C, turns(C, 1, 2));
@@ -96,7 +107,7 @@ const looks = async (T) => {
     m.fault.stat = 'fs deadline (stat)'; grows(C, 3); await w.c.go(60000); const r = [m.looks - n, p.said().join()]; m.fault.stat = null; await w.c.go(60000); r.push(p.said().join(), drawn(p.cards));
     m.fault.read = 'EACCES: permission denied, open'; grows(C, 4); await w.c.go(16000); r.push(p.said().join()); m.fault.read = null; await w.c.go(60000); r.push(p.said().join(), drawn(p.cards)); w.one.gone(p.ws); return r;
   };
-  const s = await shuts(), any = await shuts(copyOf(HOSTS, "if (/^(?:ENOENT|ENOTDIR)\\b/.test(String(e && e.message))) return null; throw e;", 'return null;', 'any fault is no file').HostManager), mute = await shuts(copyOf(HOSTS, 'if (look) look.unanswered = !!said.unanswered && !said.landed;', '', 'the kept copy as if it were read').HostManager);
+  const s = await shuts(), any = await shuts(copyOf(HOSTS, "if (/^(?:ENOENT|ENOTDIR)\\b/.test(String(e && e.message))) return null; throw e;", 'return null;', 'any fault is no file').HostManager), mute = await shuts(copyOf(HOSTS, 'look.unanswered = !!said.unanswered && !said.landed; ', '', 'the kept copy as if it were read').HostManager);
   ok(J(s) === J([0, 'fault', 'live', run(1, 3), 'fault', 'live', run(1, 4)]), 'its storage hangs, then its file may not be read: that machine is not searched for it, the page says that the conversation cannot be read, and the cards go on by themselves', s);
   ok(any[0] > 0, 'RED (any fault is «no file there»): it is searched for a file that never moved', any); ok(mute[1] === '' && mute[4] === '', 'RED (the kept copy as if it were read): old cards, called live', mute);
 }

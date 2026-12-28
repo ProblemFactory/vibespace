@@ -3360,7 +3360,7 @@ class HostManager {
     const said = (flight && flight.said) || {};
     if (said.held && said.unanswered && !said.landed) { if (require('./device-acts.js').kindOf(by) === 'human' && !(look && look.again)) return this._heldLook(null, look, { id, backend, sessionId, maxBytes, by }); if (look) look.held = said.held; }
     if (!said.unanswered || said.landed || said.replaced) noteUn(null);   // a copy that landed is the machine's own answer, whatever rung handed it back; and one that saw another file was answered
-    if (look) look.unanswered = !!said.unanswered && !said.landed;
+    if (look) { look.unanswered = !!said.unanswered && !said.landed; look.endLater = look.unanswered && !!said.endLater; }   // (`endLater`, row B-1c52: it answered, and the end of its long file is fetched at a later look; not where the last act was refused: step B)
     noteCopy(r);
     if (names && r) await this._fetchFilesBefore(id, rf, names, r, fetchOf, noteCopy);
     if (h.spawn?.isLocalConversation) { try { this.convIndex.note(sessionId, id, { src: 'fetch' }); } catch { } } // conversation-location index (R3 tail)
@@ -4108,10 +4108,11 @@ class HostManager {
     // An act that was refused behind that mebibyte, ended in zero bytes, or could not be landed (no room), holds the next one back as well; a line that stands under the window stays, for a look that learned nothing takes none away
     const endAnew = async ({ remotePath, size, mtime, localSize, copyNow, fid, readAt, under = async () => { }, more = {} }) => {
       if (!copyNow || headWord === false || !goesOnFrom(remotePath, size, localSize)) return false;
-      const asItStands = (why) => { if (why) this._warnDegradeOnce(id, `[hosts] ${id}: the end of a kept copy was not fetched alone (${why}) — the copy is handed back as it stands, asked again at a later look`); said.unanswered = true; return true; };
+      const asItStands = (why) => { if (why) this._warnDegradeOnce(id, `[hosts] ${id}: the end of a kept copy was not fetched alone (${why}) — the copy is handed back as it stands, asked again at a later look`); said.unanswered = true; said.endLater = !act.refused; return true; };
       const acts = (this._endActs ||= new Map()), act = acts.get(cachePath) || { heldAt: 0, inos: [] };
-      const holdFrom = (at) => { act.heldAt = at; acts.delete(cachePath); acts.set(cachePath, act); while (acts.size > 512) acts.delete(acts.keys().next().value); };
+      const holdFrom = (at) => { act.heldAt = at; act.refused = at > 0; acts.delete(cachePath); acts.set(cachePath, act); while (acts.size > 512) acts.delete(acts.keys().next().value); };
       if (act.heldAt && Math.abs(Date.now() - act.heldAt) < this.endHoldMs) return asItStands('');   // (abs: a clock set back by a day does not hold it for a day)
+      act.refused = false;   // (`refused`: this wait is behind an act that could not be, so nobody is told that the end comes a little later)
       const from = Math.max(0, localSize - END.TAIL_BYTES - SEAM_BYTES), len = Math.min(localSize, size) - from;
       if (len < END.SAME_BYTES || !(await beginsAlike(localSize, readAt))) return false;
       const theirs = await readAt(from, len);
