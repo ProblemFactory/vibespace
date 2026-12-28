@@ -201,6 +201,7 @@ export const DRIVER_ROWS = Object.freeze({
   'scripts/test-browser-ephemeral.mjs': { n: 1, why: 'FAKE Chromes (node) under a fake driver: a config PATH — no Chrome' },
   'scripts/test-browser-kept.mjs': { n: 5, why: 'a FAKE driver: kept-profile config.json fixtures the keeper reads — no Chrome' },
   'scripts/test-browser-mediation-chrome.mjs': { n: 5, why: 'r3\'s user, project and named configs whose executablePath is a recording shell script (exit 1: no Chrome), an engine fixture\'s launch row (its own --vibespace-engine=fixture), and a decoy shell environment (AGENT_BROWSER_ARGS among the twins the mediation refuses) handed to the VibeSpace CLI under test — none reaches a real Chrome' },
+  'scripts/test-browser-own-engine.mjs': { n: 1, why: 'a FAKE driver: a config PATH, whose file names a shell script that says a version — no Chrome' },
   'scripts/test-browser-pin.mjs': { n: 2, why: 'a FAKE driver: pin config.json fixtures — no Chrome' },
   'scripts/test-browser-profiles.mjs': { n: 18, why: 'seventeen config FIXTURES (config.json and two --config files) for the profile readers under test, and one real-binary leg that is LAUNCH-FREE (session info --json; a tab list refused before any launch) — no Chrome starts' },
   'scripts/test-browser-share-model.mjs': { n: 1, why: 'a FAKE driver (the share model over a node stand-in): a config.json fixture — no Chrome' },

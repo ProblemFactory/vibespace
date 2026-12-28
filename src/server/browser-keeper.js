@@ -7035,8 +7035,8 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
   }
   const majorOfProgram = async (exe) => { const v = await versionOfProgram(exe); return v ? Number(v.split('.')[0]) : null; };
   /** THE CHROME that a conversation's own browser would be started on, with its version: what a press, the look at a start and a refusal are judged by. No `p`: by the person's own driver config, once for all of them */
-  async function chromeFor(p = null) {
-    const version = await versionOfProgram(automaticOf(p ? pairsConfigFacts(pairsOf(p.id) || []).exe : (userConfigRead().user || {}).executablePath));
+  async function chromeFor(p = null, pairs = null) {   // `pairs`: those that a start hands in (a new record has none of its own yet)
+    const by = p && (pairs || pairsOf(p.id)), version = await versionOfProgram(automaticOf(by ? pairsConfigFacts(by).exe : (userConfigRead().user || {}).executablePath));
     return version ? { version, major: Number(version.split('.')[0]) } : null;
   }
   /** …and before the driver opens a browser again by itself, whose program may be another by now (a heal) → a refusal, or null */
@@ -7121,7 +7121,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
       p = q || mint(); carry(p); if (starting.has(p.id)) break;
       const r = reg.browsers[p.id]; if (B.isLiveBrowser(r) && daemonGone(r)) markEphemeralGone(r, 'a start', { unstamped: true });
       if (B.isLiveBrowser(r) || (onKeptDir(p) && folderTakenBy(bk))) break;   // (a folder that is a saved profile's by now: refused by that name below; which engine opens it is nothing to ask here)
-      await installs.api.ownEngineAtStart(p, ownDir || null); q = find(); if (q === p) break;
+      await installs.api.ownEngineAtStart(p, ownDir || null, { pairs: v.pairs }); q = find(); if (q === p) break;
     }
     if ((p.dir || null) !== (ownDir || null) && !B.isLiveBrowser(reg.browsers[p.id]) && !starting.has(p.id)) {
       // a record from before the kept directory (or a respawn onto another rung): its NEXT launch runs where its pairs say
@@ -7166,7 +7166,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
       }
     }
     // row B-e523: which engine may open its folder is still not known, and this start goes on that folder: asked once more, and then refused by name (one that goes without it, as above, opens nothing)
-    if (p.engineUnsure && !B.isLiveBrowser(rec0) && !starting.has(p.id) && onKeptDir(p)) await installs.api.ownEngineAtStart(p, ownDir || null, { last: true });
+    if (p.engineUnsure && !B.isLiveBrowser(rec0) && !starting.has(p.id) && onKeptDir(p)) await installs.api.ownEngineAtStart(p, ownDir || null, { last: true, pairs: v.pairs });
     let entry0 = null; try { entry0 = ks ? ks.get(bk) : null; } catch { entry0 = null; }
     // row B-a756 (主开发 r18504 (3)): what a person closed while this command was on its way is not opened again by it
     if (resume !== 'user' && !B.isLiveBrowser(reg.browsers[p.id]) && pressedSince(p.id, begun)) throw namedError('browser_stopped', BS.earlyLeftText('pressed'));

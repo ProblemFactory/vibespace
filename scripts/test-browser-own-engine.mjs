@@ -307,6 +307,7 @@ console.log('⑦ EVERY OLDER ONE BY ONE PRESS');
 console.log('⑧ ITS RECORD GOES AND ITS FOLDER STAYS');
 /** nothing is noted of its engine, as in every list written before that was */
 const unnoted = (w, c, wrote) => { w.kept._load().entries[c.key].engine = null; if (wrote) fs.writeFileSync(path.join(c.dir, 'Last Version'), wrote); };
+const early = async (x, name, wrote, how) => { const o = await older(x, name); await resumed(x, o); unnoted(x, o, wrote); x.fleet = how; return o; };   // ended before anything was noted; `how`: the default as it comes back
 const stands = (c) => ({ runs: c.runs(), next: c.row().next && [c.row().next.is, c.row().next.name], signIn: c.signIn(), heard: c.w.k.takeEngineNote(c.id) });
 {
   const w = world('resumed'), a = await older(w, 'Book the flights'), ra = await resumed(w, a); await a.command(); const oa = stands(a);
@@ -337,7 +338,6 @@ const stands = (c) => ({ runs: c.runs(), next: c.row().next && [c.row().next.is,
 {
   // nothing was noted: the folder is asked
   const w = world('unnoted'), back = async (name, wrote, how = older) => { const c = await how(w, name); await resumed(w, c); unnoted(w, c, wrote); const said = await thrown(c.command); return { c, said }; };
-  const early = async (x, name, wrote, how) => { const o = await older(x, name); await resumed(x, o); unnoted(x, o, wrote); x.fleet = how; return o; };   // ended before anything was noted; `how`: the default as it comes back
   const a = await back('Book the flights'), oa = stands(a.c);
   const b = await early(w, 'Read the invoices', '149.0.1.2', onChrome), bs = await thrown(b.command), ob = stands(b), c = await back('Check the bank', '154.0.8012.20', conversation), oc = stands(c.c); w.fleet = onEngine;
   ok(J([oa.runs, oa.next]) === J(['Chrome', ['stays', NAME]]) && bs === null && J([ob.runs, ob.next]) === J(['Chrome', null]) && J([oc.runs, oc.next]) === J(['the engine', ['stays', 'Chrome']]) && [oa, ob, oc].every((x) => x.signIn && x.heard === null), 'its folder says which version wrote there: the engine of that version has it, else Chrome where that is the default, for it goes up by itself; never the default of the day over what an engine left', { oa, ob, oc });
@@ -479,6 +479,15 @@ console.log('⑩ AN OLDER BROWSER IS NEVER LET AT A FOLDER THAT A NEWER ONE WROT
   ok(J(k) === J({ browser: { kind: 'plugin', id: EID }, major: 154, e: null }), 'a conversation\'s browser that is kept as a saved profile stays on the engine that wrote its folder', k);
   const f = await older(w, 'Pack the bags'); await toEngine(w, f); fs.writeFileSync(FAILS, '1'); await thrown(f.command); fs.rmSync(FAILS); const fv = w.k.adoptScratch({ label: 'Bags', scratchDir: f.dir, createdBy: f.key }); await fv.landing;
   ok(!w.k.profile(fv.id).browser, '…and not on one that it was moved to and that never came up', w.k.profile(fv.id).browser);
+  // nothing was noted, Chrome is the default and no other engine is on: no person is asked there, and the ladder at the start holds
+  const only = async (x) => { const o = await early(x, 'Tune the piano', '154.0.8012.20', onChrome), n0 = starts(); await setImmediate(); table.off = true; const e = await thrown(o.command), to = o.row().cannot; table.off = false; await setImmediate(); x.fleet = onEngine; return { code: e && e.code, started: starts() - n0, to: to && to.to, signIn: o.signIn() }; };
+  const o1 = await only(w);
+  ok(J(o1) === J({ code: 'browser_engine_older', started: 0, to: { engine: 'default', name: 'Chrome', empty: true }, signIn: true }), 'Chrome is the default, the engine that wrote there is off, and nothing was noted: an older Chrome is not let at its folder', o1);
+  // the person's own driver settings name the Chrome: that one is judged, at the first start of a new record too
+  const CONF = path.join(HOME, '.agent-browser', 'config.json'), OWN155 = path.join(ROOT, 'own', 'chrome'); fs.mkdirSync(path.dirname(OWN155), { recursive: true }); fs.writeFileSync(OWN155, '#!/bin/sh\necho "Google Chrome 155.0.8100.4"\n', { mode: 0o755 });
+  const mine = async (x) => { fs.writeFileSync(CONF, J({ executablePath: OWN155 })); try { const o = await early(x, 'Call the plumber', '155.0.8100.4', onChrome), n0 = starts(), e = await thrown(o.command); x.fleet = onEngine; return { code: e && e.code, started: starts() - n0, signIn: o.signIn() }; } finally { fs.rmSync(CONF); } };
+  const m1 = await mine(w), m2 = await mine(world('config-not-read', M.load(KEEPER, anchored(read(KEEPER), 'automaticOf(by ? pairsConfigFacts(by).exe : (userConfigRead().user || {}).executablePath)', 'automaticOf(undefined)', 'the ladder RED config-not-read'), 'config-not-read')));
+  ok(J(m1) === J({ code: null, started: 1, signIn: true }) && m2.code === 'own_engine_older' && m2.started === 0, 'the Chrome that the person\'s driver settings name wrote there, and it has its folder again. RED: the newest build here is judged in its place, and the start is refused', { m1, m2 });
   // RED each: not asked
   const kr = (tag, from, to) => M.load(KEEPER, anchored(read(KEEPER), from, to, 'the ladder RED ' + tag), tag);
   const r1 = await back(world('engine-not-asked', kr('engine-not-asked', '    await noOlder(p, c, { major: v.major, engine });\n', '')), '154.0.8012.20'), wr2 = world('chrome-not-asked', kr('chrome-not-asked', '      if (!ec) await noOlder(p, null,', '      if (false) await noOlder(p, null,')); wr2.fleet = onChrome; const r2 = await conversation(wr2, 'Read the invoices', { wrote: '153.0.7990.11' }); stamp(r2.dir, '154.0.8012.20'); const r2e = await thrown(r2.command);
@@ -486,5 +495,5 @@ console.log('⑩ AN OLDER BROWSER IS NEVER LET AT A FOLDER THAT A NEWER ONE WROT
   ok(r1.code === null && r1.started === 1 && r2e === null && r3e === null && r4.browser === null && r4.e === 'browser_engine_older', 'RED each: an older engine, an older Chrome let at the folder of a conversation; an older Chrome at a saved profile\'s; one that is kept goes on Chrome, and is refused at its first start', { r1: r1.code, r2: r2e && r2e.code, r3: r3e && r3e.code, r4 });
 }
 
-for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 60, label: 'B-e523 ' })) ok(r.pass, r.name, r.detail);
+for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 61, label: 'B-e523 ' })) ok(r.pass, r.name, r.detail);
 report();

@@ -554,14 +554,14 @@ function create(ctx, slot) {
     return { written: wrote.length > 0, major: wrote.length && wrote.every((f) => f.major !== null) ? Math.max(...wrote.map((f) => f.major)) : null };
   }
   /** `engine` = a value of the setting «Default browser engine» ('default' = Chrome | 'plugin:<id>'). The automatic choice is judged by the program that its start would run (the keeper's chromeFor) */
-  async function ownEngineOf(profileId, engine, dir = undefined, { fact = null, here: top = undefined, soon = false } = {}) {   // `fact`, `here`: read once by the caller for many; `soon`: a start asks, which waits a few seconds for an engine and no longer
+  async function ownEngineOf(profileId, engine, dir = undefined, { fact = null, here: top = undefined, soon = false, pairs = null } = {}) {   // `fact`, `here`: read once by the caller for many; `soon`: a start asks, which waits a few seconds for an engine and no longer
     ensureLoaded();
     const p = profile(String(profileId || ''));
     if (!p || !isEph(p)) throw namedError('not-found', `no conversation's browser ${profileId}`);
     if (!ENG.isDefaultEngineValue(engine)) throw namedError('browser_choice_invalid', 'an engine is "default" (Chrome) or "plugin:<id>"');
     const to = ENG.choiceOfDefault(engine) || { kind: 'default' }, v = BB.browserChoiceVerdict({ choice: to, provider: p.provider, by: 'user', engine: to.kind === 'plugin' ? fact || await (soon ? engineSoon(to.id) : engineFactOf(to.id)) : null, label: p.label });
     if (!v.ok) throw namedError(v.code, v.error, { engine: to.id, ...(v.failed ? { failed: v.failed } : {}) });
-    const here = to.kind === 'default' ? (top === undefined ? await ctx.chromeFor(p) : top) : v, folder = await ownFoldersOf(p, dir === undefined ? p.dir : dir);
+    const here = to.kind === 'default' ? (top === undefined ? await ctx.chromeFor(p, pairs) : top) : v, folder = await ownFoldersOf(p, dir === undefined ? p.dir : dir);
     return { p, to, folder, version: here ? here.version : null, verdict: BB.ownMoveVerdict({ written: folder.written, dirMajor: folder.major, recordedMajor: Number.isInteger(p.lastChromiumMajor) ? p.lastChromiumMajor : null, major: here && Number.isInteger(here.major) ? here.major : null }) };
   }
   /** an engine asked at a start: its plugin has a few seconds, for the browser that the start may go on with waits meanwhile */
@@ -685,7 +685,7 @@ function create(ctx, slot) {
   /** A NEW RECORD OVER A FOLDER OF WHICH NOTHING WAS NOTED: the default does not stand on it unasked. One that nobody wrote in takes it; else the engine whose version wrote there keeps it, else Chrome where that is the
    *  default (BB.ownEngineOfFolder), and the row says how that stands to the default. Else a person says it, on the row; so it is where every engine here is older, or one gives no answer where it would decide: nothing is
    *  started, by name. A folder that gives none stays unasked at first: the start's own gate may go without it; `last`: it does not, so nothing is started */
-  async function ownOfFolder(p, dir, { last = false } = {}) {
+  async function ownOfFolder(p, dir, { last = false, pairs = null } = {}) {
     const day = ENG.choiceOfDefault(ctx.defaultEngineNow().value) || { kind: 'default' };   // (the default may be another one than at the refusal before this)
     if (!BB.sameChoice(day, p.browser)) { if (p.buildMissing) { missingOver(p, 'moved-to-another-engine'); delete p.buildMissing; } delete p.engineFailed; if (day.kind === 'default') delete p.browser; else p.browser = day; }
     p.engineOf = ctx.defaultEngineNow().value;
@@ -693,7 +693,8 @@ function create(ctx, slot) {
     let folder = null; try { folder = await ownFoldersOf(p, dir); } catch (e) { if (!last) return; commit(); throw refusedOwn((e && e.code) || 'kept_unconfirmed', String((e && e.message) || 'its folder did not answer')); }
     if (!standsStill(p) || !p.engineUnsure) return;
     if (!folder.written) { delete p.engineUnsure; ctx.dirty = true; return; }
-    const want = ctx.defaultEngineNow().value, top = await ctx.chromeFor(p), engines = [{ value: 'default', major: top ? top.major : null }], wrote = folder.major;
+    const want = ctx.defaultEngineNow().value, top = await ctx.chromeFor(p, pairs), engines = [{ value: 'default', major: top ? top.major : null }], wrote = folder.major;
+    if (!standsStill(p) || !p.engineUnsure) return;
     const others = [want, ...ctx.engineIds().map((id) => 'plugin:' + id)].filter((x, i, all) => x !== 'default' && all.indexOf(x) === i);
     for (const value of !Number.isInteger(wrote) ? others.filter((x) => x === want) : engines[0].major !== wrote ? others : []) {   // (nobody knows what wrote there: the default alone, whether it can run)
       const id = ENG.choiceOfDefault(value).id, asked = await engineSoon(id), v = BB.browserChoiceVerdict({ choice: { kind: 'plugin', id }, provider: p.provider, by: 'user', engine: asked, label: p.label });
@@ -711,7 +712,7 @@ function create(ctx, slot) {
   }
   async function atStart(p, dir, how = {}) {
     if (!standsStill(p)) return;   // the command before this one has started it
-    const soon = { soon: true }, ask = p.engineNext, want = ctx.defaultEngineNow().value;
+    const soon = { soon: true, pairs: how.pairs || null }, ask = p.engineNext, want = ctx.defaultEngineNow().value;
     if (p.engineWas && ranSince(p, p.engineWas)) { delete p.engineWas; ctx.dirty = true; }
     const w = p.engineWas;
     if (ask) {   // a press that waits comes first: it may be the way out of what stands below
