@@ -26,7 +26,8 @@
 //     (each key waits on the element it should focus, never a fixed pause).
 //   ⑪ row B-44c1, the Update dialog laid out: another version at the source, with long notes, one more right and no more room than 1000 × 600 and
 //     390 × 780: the dialog inside the viewport, its presses inside the dialog and in view, nothing wider than its box, the notes in a box of their
-//     own that scrolls. PNG <prefix>-update-wide.png, <prefix>-update-phone.png. «跳过这个版本» there, and «更新…» is back in the «⋯».
+//     own that scrolls; and the row that says it, «更新…» in the open among its controls, nothing of it outside the row, a real press on it opens the
+//     dialog. PNG <prefix>-update-wide.png, <prefix>-update-phone.png, <prefix>-row-new.png. «跳过这个版本» there, and «更新…» is back in the «⋯».
 //   ⑩ B-6944's round (the coordinator's smalls): an update HELD in flight (its request paused at the page's door) — the «⋯» opened by
 //     Enter puts the focus on its FIRST STOP, the OFF «更新…» with its why (never on «卸载…» behind it), Enter there presses nothing
 //     (the same menu, no second request, no dialog), ArrowDown reaches «卸载…»; a menu opened BY CODE a moment after a key while a
@@ -342,6 +343,16 @@ await step('⑨', async () => {
   const w11 = await evalJs(LAID); await shot('update-wide');
   check(`⑪ the Update dialog at 1000 × 600: inside the viewport, its presses in view and clear of the text, nothing wider than its box, the notes scroll in their own (${J(w11 && { box: w11.box, list: w11.list, text: w11.text, clear: w11.clear, under: w11.under, wide: w11.wide })})`, on11 === true && drawn11 && laid(w11), w11);
   check(`⑪ it says the two versions, the one right that is new, and that the press agrees to it (${J(w11 && [w11.head, w11.presses.map((b) => b.text)])})`, !!w11 && w11.head === '0.1.0 → 0.2.0有可用更新' && verdictOf(/它多要一项权限/.test(w11.right || '')) && verdictOf(/子进程/.test(w11.right || '')) && J(w11.presses.map((b) => b.text)) === J(['跳过这个版本', '取消', '同意并更新到 0.2.0']), w11);
+  // the row that says it, in the rail's width: what the dialog read stands on it now
+  await key('Escape', SHUT);
+  const newRow = await waitFor(`(() => { const b = document.querySelector('${hrow} .plugin-update'); return !!b && b.getClientRects().length > 0; })()`, 15000);
+  const nr = await evalJs(`(() => { const row = document.querySelector('${hrow}'); if (!row) return null; row.scrollIntoView({ block: 'center' }); const R = (e) => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; };
+    return { row: R(row), said: (row.querySelector('.plugin-news-line') || {}).textContent || null, kids: [...row.querySelectorAll('.rail-row-ctl > *')].filter((k) => k.getClientRects().length).map((k) => ({ cls: String(k.className).split(' ').pop(), text: k.textContent.trim(), ...R(k) })), wide: row.scrollWidth - row.clientWidth }; })()`);
+  if (nr) { try { const x = Math.max(0, nr.row.l - 6), y = Math.max(0, nr.row.t - 6), { data } = await cdp('Page.captureScreenshot', { format: 'png', clip: { x, y, width: nr.row.w + 12, height: nr.row.h + 12, scale: 2 } }); fs.writeFileSync(path.join(SHOTS, `${PREFIX}-row-new.png`), Buffer.from(data, 'base64')); } catch { } }
+  const within = (k) => k.l >= nr.row.l - 0.5 && k.r <= nr.row.r + 0.5 && k.t >= nr.row.t - 0.5 && k.b <= nr.row.b + 0.5, apart = (a, b) => a.r <= b.l + 0.5 || b.r <= a.l + 0.5 || a.b <= b.t + 0.5 || b.b <= a.t + 0.5;
+  check(`⑪ its row says «${nr && nr.said}», «更新…» in the open; each control inside the row, none over another (${J(nr && nr.kids.map((k) => [k.text || k.cls, Math.round(k.l), Math.round(k.t), Math.round(k.r)]))})`, newRow && !!nr && nr.said === '有新版本 0.2.0，现在是 0.1.0' && nr.kids.some((k) => k.text === '更新…') && nr.kids.every(within) && nr.kids.every((a, i) => nr.kids.every((b, j) => i === j || apart(a, b))) && nr.wide <= 1, nr);
+  const reopened = await realClick(`${hrow} .plugin-update`), again11 = await waitFor(`(() => { const d = document.querySelector('#plugin-update-dialog'); return !!d && !!d.querySelector('.plugin-update-go'); })()`, 20000);
+  check('⑪ a real press on it opens the dialog', !!reopened && verdictOf(again11), { reopened, miss: realClick.lastMiss });
   await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 780, deviceScaleFactor: 1, mobile: true });
   await waitFor(`innerWidth === 390`, 4000); await sleep(400);
   const p11 = await evalJs(LAID); await shot('update-phone');
