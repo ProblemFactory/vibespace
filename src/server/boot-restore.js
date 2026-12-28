@@ -594,7 +594,7 @@ function idRecapture() {
           // S3 (主开发 r11625): its own sidecar by its id alone — no socket path, as the create (a path made the resolver walk every process)
           CS.armCodexWitness({ id, session: s, activeSessions, wrapperOf: () => require('./wrapper-files.js').readSidecarFacts(BUFFERS_DIR, id, null).then(CS.sidecarBirthOf),
             onAdopt: (tid) => { const ok = adoptRestoredThread(id, s, tid, CS.keptThreadEntryOf(tid)); if (ok) broadcastActiveSessions(); return ok; },
-            onNoBirth: () => recaptureIds(5, id, true), announce: broadcastActiveSessions });   // M1: a sidecar with no birth — the release's five tries, at once
+            onNoBirth: () => recaptureIds(5, id, true), announce: broadcastActiveSessions, watch: require('../watch-door.js').watch, tells: () => require('./terminal-says.js').hasTold(s) });   // M1: a sidecar with no birth — the release's five tries, at once
           continue;
         }
         if (s.mode !== 'chat') { s._codexPicking = true; restorePicks.add(id); }   // F2: «not matched yet» while it tries (no process file system, or M1's no birth)

@@ -549,8 +549,10 @@ function listOpenCodexRolloutPaths({ sessionsDir } = {}) {
  *  listOpenCodexRolloutHolders): for each process the CLI predicate calls codex, `before(pid)` (a falsy answer skips it), then its fd
  *  links — the rollouts it holds under `root` handed to `held(pid, paths, mark)` with `before`'s answer. false when /proc cannot be
  *  listed (nothing handed). A process whose fd folder cannot be read is skipped, and told to `unreadable(pid, error, mark)` when asked
- *  (S3, 主开发 r11810: the holders walk judges it). */
+ *  (S3, 主开发 r11810: the holders walk judges it). `held` is handed a fourth, row B-9a0f: the locks that process has open, one for each
+ *  conversation it has open, `<its home>/thread-writer-locks/<id>.lock` → [{ id, fd, dir }]. */
 function walkCodexRolloutFds(root, { before = null, held, unreadable = null }) {
+  let real = root; try { real = fs.realpathSync(root); } catch { }   // (a home that is a link, a CODEX_HOME that leads through one: the kernel names what is open by its real place)
   let procEntries = [];
   try { procEntries = fs.readdirSync('/proc', { withFileTypes: true }); } catch { return false; }
   for (const entry of procEntries) {
@@ -561,14 +563,16 @@ function walkCodexRolloutFds(root, { before = null, held, unreadable = null }) {
     if (!mark) continue;
     let fds = [];
     try { fds = fs.readdirSync(`/proc/${pid}/fd`); } catch (e) { if (unreadable) unreadable(pid, e, mark); continue; }
-    const paths = [];
+    const paths = [], locks = [];
     for (const fd of fds) {
       let target = '';
       try { target = fs.readlinkSync(`/proc/${pid}/fd/${fd}`); } catch { continue; }
-      if (!target.startsWith(root) || !CODEX_ROLLOUT_RE.test(path.basename(target))) continue;
+      const lock = /^(\/.*\/thread-writer-locks)\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.lock$/i.exec(target);
+      if (lock) { locks.push({ id: lock[2].toLowerCase(), fd, dir: lock[1] }); continue; }
+      if (!(target.startsWith(root) || target.startsWith(real)) || !CODEX_ROLLOUT_RE.test(path.basename(target))) continue;
       paths.push(target);
     }
-    held(pid, paths, mark);
+    held(pid, paths, mark, locks);
   }
   return true;
 }
@@ -686,11 +690,16 @@ function codexLaterFile(a, b) {
  *  the session_meta whose id is the file's: 'primary' | 'subagent' | 'review'; null = that head could not be read). Linux procfs only:
  *  NULL where there is no process file system — the lsof rung names no lineage on this base (a named limit, never «none held»). It
  *  reads each process's stat (through proc-identity), its fd links (the one walk above, shared with the open-rollout walk), the CLI
- *  predicate's own argv read and the held rollout's head: no process's environment. */
+ *  predicate's own argv read and the held rollout's head: no process's environment.
+ *  Row B-9a0f, a program that keeps a lock for each conversation it has open: `lockAt`, that lock file's time on disk (made anew each time
+ *  the program takes it: at a beginning, and at each bringing back), and one row more for a lock whose conversation has no file yet:
+ *  { silent: true, path: null, kind: null }, `young` in its first moments (a helper's file comes some 60 ms behind its lock). The locks of
+ *  a home whose conversation files lie elsewhere than this walk looks count for nothing: «no file» would only mean that it is not seen. */
 const HOLDER_HEAD_BYTES = 262144;   // adapters/codex THREAD_META_HEAD_BYTES: the session_meta line carries the instructions
 // F5 (主开发 r11503): A HEAD IS READ ONCE FOR THE LIFE OF ITS HOLDER — a rollout's own head never changes; its kind is kept by its path
 // and its holder's start, and a walk keeps only what it saw (a holder gone, its kept kinds go with it). A head not read is not kept
 let HELD_KIND = new Map();
+const YOUNG_LOCK_MS = 250;
 function listOpenCodexRolloutHolders({ sessionsDir, maxHops = 8, statOf: statRead = null } = {}) {   // statOf: a suite's stand-in reader of one process's stat
   const PI = require('./proc-identity');   // the identity's one reader (its stat, the boot id): this module adds no read of its own
   if (process.platform !== 'linux' || !PI.hasProc()) return null;
@@ -727,6 +736,8 @@ function listOpenCodexRolloutHolders({ sessionsDir, maxHops = 8, statOf: statRea
   const ended = (pid, first) => { const r = PI.statRest(pid); return !r || r[0] === 'Z' || r[0] === 'X' || r[20] === '0' || (!!r[19] && 'l' + r[19] !== first.start); };
   const myUid = typeof process.getuid === 'function' ? process.getuid() : null;
   let unknown = false;
+  const homes = new Map(), realOf = (p) => { try { return fs.realpathSync(p); } catch { return p; } };
+  const seesFiles = (dir) => { if (!homes.has(dir)) { const its = path.join(path.dirname(dir), 'sessions'); homes.set(dir, its === root || realOf(its) === realOf(root)); } return homes.get(dir); };   // do that home's conversation files lie where this walk looks?
   const listed = walkCodexRolloutFds(root, {
     unreadable: (pid, e, first) => {
       if (e && (e.code === 'ENOENT' || e.code === 'ESRCH')) return;   // it ended between the reads: gone
@@ -736,8 +747,10 @@ function listOpenCodexRolloutHolders({ sessionsDir, maxHops = 8, statOf: statRea
       if (myUid === null || uid === myUid) unknown = true;
     },
     before: (pid) => statOf(pid),   // the identity BEFORE its open files are read
-    held: (pid, paths, first) => {
-      if (!paths.length) return;
+    held: (pid, paths, first, locks = []) => {
+      if (!paths.length && !locks.length) return;
+      const taken = new Map();
+      for (const l of locks) { if (!seesFiles(l.dir)) continue; let at = 0; try { at = fs.statSync(`/proc/${pid}/fd/${l.fd}`).mtimeMs; } catch { } if (at > 0) taken.set(l.id, { at, dir: l.dir }); }   // (let go between the two reads: it holds it no more)
       const me = statOf(pid);   // …and AFTER: the same process, or nothing of it
       if (!me || me.start !== first.start) return;
       const chain = [];
@@ -748,7 +761,10 @@ function listOpenCodexRolloutHolders({ sessionsDir, maxHops = 8, statOf: statRea
         if (!st || Number(st.start.slice(1)) > Number(String(under).slice(1))) break;
         chain.push({ pid: p, start: st.start }); under = st.start; p = st.ppid;
       }
-      for (const fp of new Set(paths)) { const threadId = codexThreadIdOf(fp); out.push({ path: fp, threadId, pid: Number(pid), start: me.start, boot, chain, kind: kindOf(fp, threadId, me.start) }); }
+      const who = { pid: Number(pid), start: me.start, boot, chain }, lockOf = (id) => { const l = taken.get(String(id || '').toLowerCase()); return l ? { lockAt: l.at, lockDir: l.dir } : {}; };
+      for (const fp of new Set(paths)) { const threadId = codexThreadIdOf(fp); out.push({ path: fp, threadId, ...who, kind: kindOf(fp, threadId, me.start), ...lockOf(threadId) }); }
+      const spoken = new Set(paths.map((fp) => String(codexThreadIdOf(fp) || '').toLowerCase()));
+      for (const [id, l] of taken) if (!spoken.has(id)) out.push({ path: null, threadId: id, ...who, kind: null, ...lockOf(id), silent: true, ...(Math.abs(Date.now() - l.at) < YOUNG_LOCK_MS ? { young: true } : {}) });
     },
   });
   if (listed === false || unknown) return null;   // S3 F1: the process list not read, or one of our own processes' open files not read — NOT KNOWN
@@ -766,7 +782,7 @@ const birthTicks = (t) => (typeof t === 'string' && t[0] === 'l' && /^l\d+$/.tes
  *  found it) passes through THAT wrapper — the same number AND the same start, under the same boot: a reused number adopts nothing —
  *  and it began no earlier than the wrapper. Of the threads its own processes hold, the conversation's is the one that is no
  *  sub-agent's and no review's BY ITS OWN HEAD. → { threadId, pid } · { ambiguous: [ids] } (two such: nothing adopted) ·
- *  { unread: [ids] } (a head not read yet: nothing yet) · {} (none held). */
+ *  { unread: [ids] } (a head not read yet: nothing yet) · {} (none held). Where its program keeps locks, two are no riddle: frontOf. */
 function ownThreadOf(wrapper, holders) {
   const w = wrapper && Number.isInteger(Number(wrapper.pid)) && Number(wrapper.pid) > 1 && Number.isFinite(birthTicks(wrapper.start)) ? wrapper : null;
   if (!w || !Array.isArray(holders)) return {};
@@ -776,12 +792,34 @@ function ownThreadOf(wrapper, holders) {
       || (Number(h.pid) === Number(w.pid) && h.start === w.start))   // r14696: the root itself (a terminal that exec'd its CLI)
     && birthTicks(h.start) >= birthTicks(w.start));
   if (!mine.length) return {};
+  if (mine.some((h) => h.lockAt > 0)) return frontOf(w, mine);
   const unread = [...new Set(mine.filter((h) => h.kind == null).map((h) => h.threadId))];
   if (unread.length) return { unread };
   const primaries = [...new Set(mine.filter((h) => h.kind === 'primary').map((h) => h.threadId))];
   if (primaries.length > 1) return { ambiguous: primaries };
   if (primaries.length === 1) return { threadId: primaries[0], pid: mine.find((h) => h.threadId === primaries[0]).pid };
   return {};
+}
+/** PURE — WHICH OF THEM IS IN FRONT (row B-9a0f). Codex lets nothing go: a terminal in which a person began a second conversation, or
+ *  brought one back, holds the locks and the files of all it had. But a lock is taken anew at each beginning and at each bringing back, so
+ *  the newest one is the conversation that stands in front (measured of 0.177.3, seven beginnings and four bringings back; a bringing
+ *  back of the one in front moves nothing). Asked of the NEAREST program below the wrapper that keeps locks: a `codex exec` that the agent
+ *  runs has some of its own. A helper's lock is never in front.
+ *  → { threadId, pid } · { waits: its id, dir } the one in front has no file: nobody has spoken there yet, and the folder that will tell
+ *  of the next change · { unread: [ids] } a head not read yet, or a lock so young that its file may still come and be a helper's ·
+ *  { ambiguous: [ids] } two of one time, or two programs side by side. `held` beside each: all that is held below this wrapper. */
+const SAME_LOCK_MS = 2;
+function frontOf(w, mine) {
+  const depth = (h) => (Number(h.pid) === Number(w.pid) ? -1 : h.chain.findIndex((a) => a && Number(a.pid) === Number(w.pid)));
+  const locked = mine.filter((h) => h.lockAt > 0), near = Math.min(...locked.map(depth)), its = locked.filter((h) => depth(h) === near);
+  const held = [...new Set(mine.map((h) => h.threadId))], two = (list) => ({ ambiguous: [...new Set(list.map((h) => h.threadId))], held });
+  if (new Set(its.map((h) => h.pid)).size > 1) return two(its);
+  const nearer = mine.filter((h) => !(h.lockAt > 0) && h.kind === 'primary' && depth(h) < near); if (nearer.length) return two([...nearer, ...its]);   // (the window's own program has a file open and no lock, and one that it runs keeps some: nobody can tell)
+  const [first, second] = its.filter((h) => h.kind !== 'subagent' && h.kind !== 'review').sort((a, b) => b.lockAt - a.lockAt);
+  if (!first) return { held };
+  if (first.silent ? first.young : first.kind == null) return { unread: [first.threadId], held };
+  if (second && second.threadId !== first.threadId && first.lockAt - second.lockAt <= SAME_LOCK_MS) return two([first, second]);
+  return first.silent ? { waits: first.threadId, dir: first.lockDir, held } : { threadId: first.threadId, pid: first.pid, held };
 }
 /** B-7e2d (主开发 r14696): THE DEVICE's ANSWER for a terminal conversation it opened — `birth` is the root as the device recorded it at
  *  that open (never a request's), the holders walk is THIS machine's, the judge is ownThreadOf above. Runs in the device's walk child,
@@ -813,12 +851,13 @@ function ownThreadAnswerOf(a) {
   return typeof a.threadId === 'string' && OWN_TID_RE.test(a.threadId) ? { state: 'own', threadId: a.threadId, kind: 'primary', openedAt } : { state: 'unread', openedAt };
 }
 /** B-7e2d (主开发 r14710 (4)): ONE HOLDER ROW AS THE JUDGE NEEDS IT — the thread's id, the holder's pid, start and boot, its chain
- *  (at most 8 hops of { pid, start }) and its kind; NO path. → the row | null (a row of another shape). PURE. */
+ *  (at most 8 hops of { pid, start }), its kind, and when its lock was taken (row B-9a0f; `silent`, `young`); NO path. → the row | null (a row of another shape). PURE. */
 const HOLDER_START_RE = /^l\d+$/;
 function holderRowOf(h) {
   if (!h || typeof h !== 'object' || typeof h.threadId !== 'string' || !OWN_TID_RE.test(h.threadId) || !Number.isInteger(h.pid) || h.pid <= 1 || !HOLDER_START_RE.test(String(h.start || ''))) return null;
   const chain = (Array.isArray(h.chain) ? h.chain : []).slice(0, 8).filter((a) => a && Number.isInteger(a.pid) && HOLDER_START_RE.test(String(a.start || ''))).map((a) => ({ pid: a.pid, start: a.start }));
-  return { threadId: h.threadId, pid: h.pid, start: h.start, boot: typeof h.boot === 'string' ? h.boot.slice(0, 64) : '', chain, kind: ['primary', 'subagent', 'review'].includes(h.kind) ? h.kind : null };
+  const lock = Number(h.lockAt) > 0 ? { lockAt: Number(h.lockAt), ...(h.silent === true ? { silent: true } : {}), ...(h.young === true ? { young: true } : {}) } : {};
+  return { threadId: h.threadId, pid: h.pid, start: h.start, boot: typeof h.boot === 'string' ? h.boot.slice(0, 64) : '', chain, kind: ['primary', 'subagent', 'review'].includes(h.kind) ? h.kind : null, ...lock };
 }
 /** …the device's walk CHILD's answer (agentd --codex-holders-child): { procfs: false } (no process file system) · { procfs: true,
  *  holders: null } (a walk not known, or a list past DISCOVERY_CODEX_OPEN_MAX: never a part of it) · { procfs: true, holders: rows }.

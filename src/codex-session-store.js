@@ -151,7 +151,8 @@ function pickStands(activeSessions, exceptId, threadId, pickedAt = steadyNow(), 
       if (waiting.some(([, s]) => !s._ownWrapper) && holders.some((h) => h && h.threadId === threadId)) return false;
       return !waiting.some(([, s]) => {
         const v = ownThreadOf(s._ownWrapper, holders);   // a wrapper not read: {} — held by none of its own
-        return v.threadId === threadId || (v.ambiguous || []).includes(threadId) || (v.unread || []).includes(threadId);
+        return v.threadId === threadId || (v.ambiguous || []).includes(threadId) || (v.unread || []).includes(threadId)
+          || (v.held || []).includes(threadId);   // row B-9a0f: one of those its program has open behind the one in front
       });
     });
   }).catch(() => false);
@@ -167,6 +168,40 @@ function captureRoadOf({ mode, host, backendSessionId } = {}) {
  *  conversation lives without an id (its CLI writes its rollout at the first prompt, however late). */
 function witnessDelay(n) { return n < 15 ? 2000 : n < 45 ? 5000 : 30000; }
 const WITNESS_ARMED = new WeakSet();
+// ── row B-9a0f: A TERMINAL AT REST IS ASKED NOTHING ──
+// Codex takes the lock of its conversation as it starts and writes the conversation's file at the first message, so from the first lock on
+// the hub knows that nobody has spoken there yet (discovery-facts frontOf `waits`): the clock above ends, and what is looked at again is
+// looked at when something rang. THREE BELLS, each only asks, the locks answer: the folder of the locks changed (another conversation was
+// begun or brought back there) · a hook of the program called (src/server/window-standing.js) · the terminal said that it works, or that a
+// turn is over (src/server/terminal-says.js). The clock stays where a message might ring nothing: a program that has told its terminal no word
+// at all, one that keeps no locks, a paired machine, a computer without process files.
+const BELL_MS = Object.freeze([50, 250, 1000, 5000, 15000]);   // the looks behind a bell: a file is there some ms behind the message, on a slow disk later
+const FOLDER_LOOKS = 4, HOOK_LOOKS = 2;   // …behind a change in the folder (nobody need have spoken): the first four · and how many of them a hook's call waits for
+const SETTLE_MS = 100;         // one look for all that changed in the folder in that time: every Codex that shares it, and each of its helpers, writes there
+const BELLS = new WeakMap();   // session → ring(word)
+/** something rang for that window (`word`: somebody speaks there, so its file is on its way) → a promise, kept once it has its conversation or three looks were made, or null: nobody waits for its first id */
+function ringCodex(session, word = true, at = null) { const ring = session && BELLS.get(session); return ring ? ring(word, at) : null; }   // (`at`: the moment of a change that rings for several windows. One walk begun since then answers them all)
+/** is it at rest: its program is there and nobody has spoken yet? */
+const restsCodex = (session) => !!session && session._codexRests === true && !session.backendSessionId && !session.claudeSessionId;
+/** the window is closed: it waits for nothing any more, and no folder is watched for it */
+function leaveCodex(session) { if (!session) return; BELLS.delete(session); unwatchLocks(session); delete session._codexRests; }
+const DOORS = new Map();   // a folder of locks → { door, due, waits: the windows that wait whose program keeps its locks there }
+const LOCK_NAME_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.lock$/i;
+const watchesLocks = (dir, session) => !!DOORS.get(dir)?.waits.has(session);
+function watchLocks(dir, session, watch, schedule) {
+  let d = DOORS.get(dir);
+  if (!d) {
+    d = { door: null, due: false, waits: new Set() }; DOORS.set(dir, d);
+    d.door = watch(dir, { persistent: false }, (ev, name) => {
+      if (name != null && !LOCK_NAME_RE.test(String(name)) && String(name) !== path.basename(dir)) return;   // (the folder's own coordination lock)
+      if (name == null || String(name) === path.basename(dir)) { if (DOORS.get(dir) === d) DOORS.delete(dir); try { d.door?.close(); } catch { } }   // (the folder itself went, or was set aside: the next look names the one that stands)
+      if (d.due) return; d.due = true;
+      const t = schedule(() => { d.due = false; const at = steadyNow(); for (const s of [...d.waits]) if (!ringCodex(s, false, at)) d.waits.delete(s); }, SETTLE_MS); if (t && typeof t.unref === 'function') t.unref();
+    });
+  }
+  d.waits.add(session);
+}
+function unwatchLocks(session) { for (const [dir, d] of DOORS) if (d.waits.delete(session) && !d.waits.size) { DOORS.delete(dir); try { d.door?.close(); } catch { } } }
 // B-7e2d's follow (主开发 r15077): session → how many programs its dial bridge opened under it in this hub's life. An own answer whose ask
 // began before the last open is about a program that ended: never adopted (the same witness asks again)
 const PROGRAMS_OPENED = new WeakMap();
@@ -182,20 +217,50 @@ const programsOpened = (session) => PROGRAMS_OPENED.get(session) || 0;
 // stands for the birth and the holders walk (those facts live on that machine) and answers ownThreadOf's shape, or { noRoad: true } (an
 // agent without the op, a machine with no process file system: the capture ends and onNoBirth takes the picker's road, as the release
 // does), or { fallback: true } (not yet, six asks in a row: onNoBirth takes the release's road, the asks go on behind it)
-function armCodexWitness({ id, session, activeSessions, wrapperOf, onAdopt, onNoBirth = null, announce = null, holdersAsync = listCodexRolloutHoldersAsync, ownAsync = null, log = console.log, schedule = setTimeout, now = Date.now }) {
+function armCodexWitness({ id, session, activeSessions, wrapperOf, onAdopt, onNoBirth = null, announce = null, holdersAsync = listCodexRolloutHoldersAsync, holdersSince = holdersWalkSince, ownAsync = null, watch = null, tells = null, log = console.log, schedule = setTimeout, now = Date.now }) {
   if (!session || WITNESS_ARMED.has(session)) return false;
   WITNESS_ARMED.add(session);
   session._codexWitness = 'waiting';
   const t0 = now();
   let n = 0, saidWait = false, saidTwo = false, saidThrow = false, refusedTid = null, roadTaken = false;   // roadTaken (r14722 (a)): the release's road already started
+  // row B-9a0f: the look that is due (one at a time) · { i, word, was, heard }: what rang, how many looks behind it are spent, how the window stood as it rang, and who waits for its answer · how it stands since it rests · the one that somebody spoke in though its file never came
+  let turn = 0, bell = null, stood = null, spokenIn = null;
   const over = () => activeSessions.get(id) !== session || !!session.backendSessionId || !!session.claudeSessionId;
-  const end = () => { WITNESS_ARMED.delete(session); if (session._codexWitness === 'waiting') delete session._codexWitness; };
+  const shows = (rests) => { if (!!session._codexRests === rests) return; if (rests) session._codexRests = true; else delete session._codexRests; try { if (typeof announce === 'function') announce(); } catch { } };
+  const answered = () => { if (bell) for (const f of bell.heard.splice(0)) f(); };
+  const end = () => { turn++; answered(); leaveCodex(session); WITNESS_ARMED.delete(session); if (session._codexWitness === 'waiting') delete session._codexWitness; };
+  const due = (ms) => { const mine = ++turn, t = schedule(() => { if (mine === turn) step(); }, ms); if (t && typeof t.unref === 'function') t.unref(); };
   const next = () => {
+    if (bell && bell.i >= HOOK_LOOKS) answered();
+    if (bell && bell.i < BELL_MS.length) { due(BELL_MS[bell.i++]); return; }
+    bell = null;
     if (!saidWait && now() - t0 >= 60000) { saidWait = true; log(`[session] ${id}: no codex thread held by its own process a minute in — waiting (its CLI writes its rollout at its first prompt)`); }
-    const t = schedule(step, witnessDelay(++n));
-    if (t && typeof t.unref === 'function') t.unref();
+    due(witnessDelay(++n));
   };
-  function step() {
+  /** its program is there, and the conversation in front has no file yet (`v`: frontOf's `waits`): nothing more is asked until something rings. `watch` = the one door for a file watch (src/watch-door.js), `tells` = has this program told
+   *  its terminal a word yet (src/server/terminal-says.js): handed in by the hub, for this file rides in the device agent's bundle and those do not */
+  const rests = (v) => {
+    if (!watch) { next(); return; }
+    const at = [v.waits, ...[...v.held].sort()].join(' ');
+    if (!watchesLocks(v.dir, session)) {   // what changed before the folder was watched rang nobody: one look more, begun behind the watch
+      watchLocks(v.dir, session, watch, schedule); if (!bell) bell = { i: BELL_MS.length, word: false, was: at, heard: [] };
+      due(BELL_MS[0]); return;
+    }
+    if (bell && bell.i < (bell.word ? BELL_MS.length : FOLDER_LOOKS) && (bell.word || bell.was !== at)) { if (bell.was !== at) shows(false); next(); return; }   // (a change in the folder that left this window as it was: another program's)
+    if (bell && bell.word) spokenIn = v.waits;
+    answered(); bell = null; stood = at; turn++;
+    if (!tells || !tells()) due(witnessDelay(++n));
+    shows(v.waits !== spokenIn);
+  };
+  const ring = (word, at) => {
+    if (over()) { end(); return null; }
+    if (word) shows(false);   // (somebody speaks there: whatever a look finds, a Restart ends nothing any more that it could not bring back)
+    let heard = null; const done = new Promise((r) => { heard = r; });
+    bell = { i: 0, word: word || !!(bell && bell.word), was: bell ? bell.was : stood, heard: [...(bell ? bell.heard : []), heard] }; turn++;
+    step(at); return done;
+  };
+  function step(at = null) {
+    const asked = turn;
     if (over()) { end(); return; }
     if (typeof ownAsync === 'function') {   // r14696: the device judges where its facts live
       const programs = PROGRAMS_OPENED.get(session);
@@ -216,13 +281,16 @@ function armCodexWitness({ id, session, activeSessions, wrapperOf, onAdopt, onNo
       if (w && w.noBirth && !session._ownWrapper) { end(); if (typeof onNoBirth === 'function') onNoBirth(); return undefined; }   // M1 (主开发 r11625): a sidecar with no birth — the picker's road, at once
       if (w && !session._ownWrapper) session._ownWrapper = w;
       if (!session._ownWrapper) { next(); return undefined; }
-      return Promise.resolve().then(() => holdersAsync()).then(onHolders);
+      return Promise.resolve().then(() => (bell ? holdersSince(at ?? steadyNow()) : holdersAsync())).then((holders) => onHolders(holders, asked));   // (behind a bell each look is a walk of its own, begun now: a kept one would answer all of them alike)
     }).catch(() => next());
   }
-  function onHolders(holders) {
+  function onHolders(holders, asked) {
       if (over()) { end(); return; }
-      onOwn(ownThreadOf(session._ownWrapper, holders));
+      const v = ownThreadOf(session._ownWrapper, holders);
+      if (asked !== turn && !v.threadId) return;   // (something rang while this look was out: the look behind that bell says what is so now)
+      onOwn(v);
   }
+  if (typeof ownAsync !== 'function') BELLS.set(session, ring);
   function onOwn(v) {
       if (v.threadId && v.threadId !== refusedTid) {
         // F6 (主开发 r11503): THE CAPTURE STAYS ARMED UNTIL THE ADOPTION HAS RETURNED — a throw keeps it waiting (said once by its code or
@@ -237,11 +305,12 @@ function armCodexWitness({ id, session, activeSessions, wrapperOf, onAdopt, onNo
         log(`[session] ${id}: codex thread ${v.threadId} adopted — held open by its own process`);
         return;
       }
+      if (v.waits && v.dir) { rests(v); return; }
+      if (!bell) shows(false);
       if (v.ambiguous && !saidTwo) { saidTwo = true; log(`[session] ${id}: its own process holds ${v.ambiguous.length || 'two or more'} codex threads that are no sub-agent's — none adopted (which one is the conversation's cannot be told)`); }   // r14696: a device answers no ids
       next();
   }
-  const t = schedule(step, witnessDelay(0));
-  if (t && typeof t.unref === 'function') t.unref();
+  due(witnessDelay(0));
   return true;
 }
 /** B-7e2d (主开发 r14696 / r14710): A HOSTED TERMINAL conversation's judge (armCodexWitness's `ownAsync`) — its paired machine's own
@@ -1814,7 +1883,7 @@ module.exports = {
   getCodexHistorySessionId,
   listCodexThreads,
   listCodexThreadsAsync,
-  listCodexRolloutHoldersAsync, holdersWalkSince, pickStands, ownThreadOf, ownedThreads, ownedThreadIds, captureRoadOf, armCodexWitness, noteProgramOpened, programsOpened, deviceOwnThreadAsk, NOT_YET_ASKS, witnessDelay, birthOfSidecar, sidecarBirthOf, witnessReadable, keptThreadEntryOf, codexIdWhy, CID_NOT_MATCHED, CID_NOT_MATCHABLE, CID_ELSEWHERE,   // B-7e2d
+  listCodexRolloutHoldersAsync, holdersWalkSince, pickStands, ownThreadOf, ownedThreads, ownedThreadIds, captureRoadOf, armCodexWitness, ringCodex, restsCodex, leaveCodex, BELL_MS, SETTLE_MS, noteProgramOpened, programsOpened, deviceOwnThreadAsk, NOT_YET_ASKS, witnessDelay, birthOfSidecar, sidecarBirthOf, witnessReadable, keptThreadEntryOf, codexIdWhy, CID_NOT_MATCHED, CID_NOT_MATCHABLE, CID_ELSEWHERE,   // B-7e2d
   collectCodexThreadMetas,
   collectCodexThreadMetasAsync,
   assembleCodexThreads,

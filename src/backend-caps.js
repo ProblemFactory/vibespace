@@ -641,6 +641,9 @@ const BACKEND_CAPS = {
     // row B-1c52: in a terminal it tells of itself whether it works, waits or rests, in the output (src/terminal-word.js), and this is the name it says beside it (measured of 0.177.3). Carried only where
     // a row says so: a missing key = no word of a terminal's output counts for it
     terminalWord: 'codex',
+    // DECLARED (row B-9a0f): in a terminal, it keeps one lock file for each conversation it has open, `thread-writer-locks/<id>.lock` in its home, taken anew at each beginning and each bringing back, so the newest
+    // one is the conversation in front (discovery-facts frontOf; measured of 0.177.3). Carried only where a row says so: a missing key = nothing says that nobody has spoken there yet
+    threadLocks: true,
   },
   shell: {
     // RESUME CONTINUES (the manager design's piece 4, 主开发 2026-11-17): may a resume with NOTHING sent start a turn by itself?

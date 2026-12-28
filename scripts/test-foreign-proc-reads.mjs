@@ -83,7 +83,7 @@ const TABLE = [
   ['src/desktop-display.js', 'fd', 2, 'own', 'loop', "does the desktop session's own server hold this socket"],
   ['src/device-mount.js', 'read', 2, 'named', 'pool', 'the state first (one in uninterruptible sleep is never read), by the file threads'],
   ['src/device-mount.js', 'fd', 3, 'every', 'pool', 'who holds a file of a folder that is being let go'],
-  ['src/discovery-facts.js', 'fd', 2, 'named', 'worker', "a Codex process's open rollout: the transcript worker's walk, or the agent's"],
+  ['src/discovery-facts.js', 'fd', 3, 'named', 'worker', "a Codex process's open rollout, and the time of each lock it has open (row B-9a0f): the transcript worker's walk, or the agent's"],
   ['src/discovery-facts.js', 'ask', 2, 'every', 'worker', 'which processes are Codex: the same walk (by /proc, or by what lsof listed)'],
   ['src/discovery-facts.js', 'ask', 1, 'one', 'loop', "the process one of Claude Code's own lock files names"],
   ['src/harnesses/claude.js', 'read', 3, 'one', 'shell', 'the end of one conversation by its recorded number, on the machine it runs on'],

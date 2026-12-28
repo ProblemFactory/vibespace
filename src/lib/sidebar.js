@@ -114,6 +114,7 @@ const LIVE_SESSION_FACTS = Object.freeze({
   // The card's one line and the terminal's bar draw them (window-standing-view.js); each moves a few times at a going-on, so both GATE
   standing: { digest: (v) => (v ? [v.is, v.named, v.was, v.why, v.fresh ? 'fresh' : '', v.late ? 'late' : ''].join('|') : '') },
   wentOn: { digest: (v) => (v ? [v.was, ...(v.hand || [])].join('|') : '') },
+  unspoken: { digest: null },                         // row B-9a0f: nobody has spoken in this Codex terminal yet, so a Restart of it begins anew (session-lifecycle.js). No card draws it
   accountId: { digest: null }, accountName: { digest: null }, accountTail: { digest: null },
   auth: { digest: null },                             // object (source/name/poolTarget)
   todoOff: { digest: null },                          // row B-5e94: that step was put away beside the chat's box, or is of a turn before (chat-input.js)

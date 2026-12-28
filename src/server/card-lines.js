@@ -318,6 +318,7 @@ const SESSION_NO_CARD = [
   ["_codexPicking", "a flag: the folder-and-time picker is trying (the refusal says not matched yet, B-7e2d)"],
   ["_codexResetTriedAt", "a time in ms"],
   ["_codexThreadBaseline", "a codex thread listing baseline"],
+  ["_codexRests", "a flag: nobody has spoken in this codex terminal yet (row B-9a0f)"],
   ["_codexWitness", "a flag: 'waiting' while the codex witness capture is armed (B-7e2d F8)"],
   ["_idThere", "one word: 'waiting', or why nobody asks a paired machine for its conversation any more (row B-8656)"],
   ["_compactedAt", "a time in ms"],

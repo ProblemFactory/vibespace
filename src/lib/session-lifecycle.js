@@ -1060,6 +1060,7 @@ export function installSessionLifecycle(App, ctx = {}) {
         || (sessLike.backendSessionId && x.sessionId === sessLike.backendSessionId)) || sessLike;
     const chatWaits = !!live.standing && live.webuiMode === 'chat';   // row B-8656: a chat that was cleared, its new conversation not held yet: that one is started again, once it can be (_restartId asks, and says why not)
     if (live.standing && !chatWaits) { this.restartAnew?.(live.webuiId); return; }   // row B-0848: this terminal runs a conversation that is not its own: Restart begins a new one there
+    if (live.unspoken) { this.restartAnew?.(live.webuiId); return; }   // row B-9a0f: a Codex terminal in which nobody has spoken: there is nothing to bring back, so it begins anew, started as it was
     const cid = (sessLike.asked && sessLike.sessionId) || (chatWaits && live.standing.named) || live.sessionId || live.backendSessionId;
     if (!cid || live.early?.fork) { showToast(t('Nothing to restart — this session has no conversation id yet'), { type: 'error' }); return; }
     if (this._forkHolds?.({ backend: live.backend, id: cid, hostId: live.host, except: live.webuiId || sessLike.webuiId, mode: live.webuiMode, go: (m) => this.restartConversationInPlace({ ...sessLike, webuiId: live.webuiId || sessLike.webuiId, at: m && m.openAt }) })) return;   // (`go`, row B-0848: an open terminal runs it too, and the person has it ended: then what was pressed is done, never the conversation just shown)
@@ -1069,6 +1070,7 @@ export function installSessionLifecycle(App, ctx = {}) {
       this._restartId(live, on, { exact: chat }).then((id) => { if (id) this.restartConversationInPlace({ webuiId: live.webuiId, sessionId: id, asked: true, at }); });
       return;
     }
+    if (live.early && cid === live.webuiId && !terminalOnly(live.backend)) { showToast(t('Nothing to restart — this session has no conversation id yet'), { type: 'error' }); return; }   // row B-9a0f: its row goes by the window's own name till it has one. That name is no conversation: it was ended, and nothing could be brought back
     const webuiId = live.webuiId || sessLike.webuiId || null;
     const name = this.sidebar?.getCustomName?.({ backend: live.backend, backendSessionId: cid }) || live.name || '';
     const mode = live.webuiMode || 'chat';

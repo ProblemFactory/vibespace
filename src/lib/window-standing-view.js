@@ -283,7 +283,7 @@ export function installWindowStanding(App) {
       if (!over) { this._standActs.delete(webuiId); showToast(over === null ? t('The terminal has not confirmed yet that it ended, so nothing was started. Look at it before you try again.') : t('The terminal was not terminated, so nothing was started.'), { type: 'warn', duration: 12000 }); return; }
       const re = win && this.wm.windows.has(win) ? this._reopenWin(win) : null;
       const st = s.standing || {}, ranBefore = [st.was, st.named, s.wentOn && s.wentOn.was, idOf(s)].filter(Boolean);
-      this.createSession({ cwd: stripCwdHostLabel(s.cwd || ''), hostId: s.host || undefined, mode: 'terminal', backend: 'claude', startsOver: webuiId, ranBefore, openAt, ...(re ? { winBounds: re.place, syncId: re.id } : {}) });
+      this.createSession({ cwd: stripCwdHostLabel(s.cwd || ''), hostId: s.host || undefined, mode: 'terminal', backend: s.backend || 'claude', startsOver: webuiId, ranBefore, openAt, ...(re ? { winBounds: re.place, syncId: re.id } : {}) });
     },
     /** the kill of «Terminate session», and the hub's own word on it → true: the program ended · 'gone': the hub holds no such terminal, which proves no end by this press (what is opened next, the hub's own doors judge) · false: it did not · null: no word of it in this time (END_MS), and it may end yet */
     _endForGood(webuiId) {

@@ -644,10 +644,17 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
   }
   let unreadSaid = false;
   function sayUnread() { if (unreadSaid) return; unreadSaid = true; log.warn('[standing] a hook\'s call could not be placed among this computer\'s processes: a terminal whose program goes on with another conversation is not noticed by such a call'); }
+  /** row B-9a0f: a call from a Codex terminal of this computer that has no id yet: somebody speaks there, or a program of it starts. The locks of its program are looked at once inside this call, so that its first message is answered as its conversation's, and not as nobody's.
+   *  The id that the call names is not asked: only the locks say (src/codex-session-store.js ringCodex) */
+  function heardFirst(req, res, route, s) {
+    const look = s.mode === 'terminal' && s._codexWitness === 'waiting' ? require('../codex-session-store.js').ringCodex(s) : null; if (!look) return false;
+    how.set(req, 'first'); within(look, W.CALL_MS).catch(() => { }).then(() => route(req, res));
+    return true;
+  }
   function heard(req, res, route, s, id) {
     if (how.has(req)) return false;
     if (W.saysFor(s)) return heardInChat(req, res, route, s, id);
-    if (!W.standsFor(s)) return false;
+    if (!W.standsFor(s)) return heardFirst(req, res, route, s);
     const call = W.callOf(req.headers); if (!call) return false;
     const n = W.nobodyOf(s), held = W.heldIdOf(s), k = of(s); if (k.early) early(id); if (s._outOwed) payOut(id, s, { names: call.id });   // (what a store that was held kept back goes to the one that was left, before this call hears anything under the window's name)
     if (!n && (!held || LC().liveForkPending(s))) return false;   // before its first id, and while a fork shows its parent's: the create's own chain is the one that adopts
@@ -743,7 +750,7 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
   function wentPast(run, x) { const s = activeSessions.get(run), o = s ? null : OVER.get(run); return s ? (W.hasLeft(s, x) ? 'lives' : '') : o && now() - o.at < OVER_MS && o.ids.includes(x) ? 'over' : ''; }
   /** (`mayReturn`: a paired machine's window that this hub only lets go, and may list again) */
   function ended(id, s, { mayReturn = false } = {}) {
-    if (!s) return; endsNow(id, s); if (!mayReturn) browser().ends(id, s);
+    if (!s) return; endsNow(id, s); if (!mayReturn) browser().ends(id, s); if (!mayReturn) require('../codex-session-store.js').leaveCodex(s);
     const ids = (s._letGoThreads || []).filter((x) => W.hasLeft(s, x)); if (ids.length) { OVER.delete(id); OVER.set(id, { ids, at: now() }); if (OVER.size > OVER_MAX) OVER.delete(OVER.keys().next().value); } }
   function endsNow(id, s) { const k = KEPT.get(s); if (k) { drop(k.timer); drop(k.late); k.timer = null; k.late = null; undoubt(k); if (k.chat && k.chat.timer) { drop(k.chat.timer); k.chat.timer = null; } } const n = W.nobodyOf(s); if (n && !n.left) letGo(id, s, { ending: true }); if (s._outOwed) { owedGoes(id, s); payOut(id, s, { end: true }); } if (k) for (const f of k.ends.splice(0)) f(true); }
   /** BEFORE A START'S SWEEP (src/spawn/local.js): the program of every open terminal of this computer is looked for that is not known, or not alive any more: one whose hooks are off, or that rang never, has told

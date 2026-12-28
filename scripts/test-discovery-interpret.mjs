@@ -500,7 +500,7 @@ if (fs.existsSync('/proc/self')) {
       const sR = { backend: 'codex', mode: 'terminal', sockName: 'sR', socketPath: null, cwd: FOLDER, createdAt: 1, name: 'R' };
       const act = new Map([['R', sR]]);
       const CSshim = { ...CS, armCodexWitness: (o) => CS.armCodexWitness({ ...o, holdersAsync: async () => holdersCache || (holdersCache = walk()), schedule: c.schedule, now: c.now, log: (l) => logs.push(l) }) };
-      const req = (id) => (id === '../codex-session-store' ? CSshim : id === './wrapper-files.js' ? WF : id === './sent-record.js' ? { adoptFor() { } } : require(id));
+      const req = (id) => (id === '../codex-session-store' ? CSshim : id === './wrapper-files.js' ? WF : id === './sent-record.js' ? { adoptFor() { } } : id === '../watch-door.js' ? require(REPO + '/src/watch-door.js') : require(id));
       const R = liftRestore(src, { act, write: (sock, rec) => writes.push([sock, rec.backendSessionId]), bcast: () => { bc++; }, pick: () => { picks.push(1); return null; }, req, setTimeout: (fn) => { fn(); return 0; } });
       R.recaptureIds(5, 'R');
       for (let i = 0; i < 40 && !sR._ownWrapper && !picks.length; i++) { await c.runUntil(c.t + 2000); await sleep7(25); }   // its birth read once, off the loop (the real reader)
@@ -589,7 +589,7 @@ if (fs.existsSync('/proc/self')) {
     const noBirthScene = async (src) => { const c = clockOf(), q = [], picks = [], paths = [];
       const sN = { backend: 'codex', mode: 'terminal', sockName: 'sN', socketPath: path.join(home7, 'no-such.sock'), cwd: FOLDER, createdAt: 1, name: 'N' }, act = new Map([['N', sN]]);
       const CSshim = { ...CS, armCodexWitness: (o) => CS.armCodexWitness({ ...o, holdersAsync: async () => [], schedule: c.schedule, now: c.now, log: () => { } }) };
-      const req = (m) => (m === '../codex-session-store' ? CSshim : m === './wrapper-files.js' ? { readSidecarFacts: (b, i, sp) => { paths.push(sp); return WF.readSidecarFacts(b, i, sp); } } : m === './sent-record.js' ? { adoptFor() { } } : require(m));
+      const req = (m) => (m === '../codex-session-store' ? CSshim : m === './wrapper-files.js' ? { readSidecarFacts: (b, i, sp) => { paths.push(sp); return WF.readSidecarFacts(b, i, sp); } } : m === './sent-record.js' ? { adoptFor() { } } : m === '../watch-door.js' ? require(REPO + '/src/watch-door.js') : require(m));
       const R = liftRestore(src, { act, write: () => { }, bcast: () => { }, pick: () => { picks.push(CS.codexIdWhy(sN)); return null; }, req, setTimeout: (fn) => { q.push(fn); return 0; } });
       R.recaptureIds(5, 'N');
       for (let i = 0; i < 40 && !picks.length && !sN._ownWrapper; i++) { await c.runUntil(c.t + 2000); await sleep7(25); }
@@ -646,7 +646,7 @@ if (fs.existsSync('/proc/self')) {
       const sC = { backend: 'codex', mode: 'chat', sockName: 'sC', cwd: FOLDER, createdAt: 1, name: 'C' }, sQ = { backend: 'codex', mode: 'terminal', sockName: 'sQ', socketPath: null, cwd: FOLDER, createdAt: 1, name: 'Q' };
       const act = new Map([['C', sC], ['Q', sQ]]);
       const CSshim = { ...CS, armCodexWitness: (o) => CS.armCodexWitness({ ...o, holdersAsync: async () => walk(), schedule: c.schedule, now: c.now, log: () => { } }), pickStands: (a, e, t2) => CS.pickStands(a, e, t2, Date.now(), async () => walk()) };
-      const req = (m) => (m === '../codex-session-store' ? CSshim : m === './wrapper-files.js' ? WF : m === './sent-record.js' ? { adoptFor() { } } : require(m));
+      const req = (m) => (m === '../codex-session-store' ? CSshim : m === './wrapper-files.js' ? WF : m === './sent-record.js' ? { adoptFor() { } } : m === '../watch-door.js' ? require(REPO + '/src/watch-door.js') : require(m));
       const R = liftRestore(src, { act, write: () => { }, bcast: () => { }, pick: () => ({ backendSessionId: tid(21), sessionId: tid(21), startedAt: Date.now(), cwd: FOLDER, name: 'Q' }), req, setTimeout: (fn, ms) => { c.schedule(fn, ms); return 0; } });
       R.recaptureIds(5);
       for (let i = 0; i < 4; i++) await new Promise((r) => setImmediate(r));

@@ -59,7 +59,7 @@ const OP = 'claude-terminals-say';      // the question a paired machine's agent
 const THERE_MS = 300, THERE_EVERY_MS = 2000;   // «something changed» there comes with every line of every conversation: one question for it, and no more than one in two seconds
 const THERE_AGAIN_MS = [2000, 6000, 15000, 60000];   // …and again without one, a few times, while a terminal there is not known (its program is starting, or is not back in its terminal); the last step for as long as one of them waits
 
-function create({ activeSessions, standing = () => require('./window-standing.js').current(), deviceOf = () => null, getUserTodos = () => null, sessionKeyOf = null, sidecar = async () => ({}), sessionsDir = path.join(os.homedir(), '.claude', 'sessions'),
+function create({ activeSessions, standing = () => require('./window-standing.js').current(), deviceOf = () => null, getUserTodos = () => null, sessionKeyOf = null, rings = (s) => require('../codex-session-store.js').ringCodex(s), sidecar = async () => ({}), sessionsDir = path.join(os.homedir(), '.claude', 'sessions'),
   watch = require('../watch-door.js').watch, now = Date.now, later = setTimeout, drop = clearTimeout, log = console, waitMs = WAIT_MS } = {}) {
   /** of each terminal: its word (`says`), the wait that stands (`wait`: `told` once its item stands, with the conversation it was told of, `cid`; `over` once the window let that one go), the timer of the next look, when it was read last (`readAt`) and how often it could not be */
   const KEPT = new WeakMap();
@@ -148,13 +148,15 @@ function create({ activeSessions, standing = () => require('./window-standing.js
     const app = tells(s); if (!stands(id, s) || !app) return;
     const k = of(s), rec = await askOf(hangsTold, id, () => sidecar(id)); if (!stands(id, s) || stopped) return;
     const older = !!rec && rec.told === undefined, unread = !rec || (!older && !P.holds(rec.told, k.heard, app, now())), told = older ? (s.host ? null : k.told) : rec && rec.told, says = unread || (older && !told) ? undefined : P.saysIn(told, app);
-    k.says = says || null;
+    k.says = says || null; if (spokenTo(told, app)) rings(s);   // (…and of what was said while nobody listened)
     if (unread || (older && !told)) {   // not known now, and no end of a wait. A record that could not be read, or is behind what was heard, is asked again
       if (unread) askAgain(id, s, k);
       k.torn++; return;
     }
     k.torn = 0; judge(id, s, { fresh: true });   // (a word that nobody knows is one all the same: the wait before it is over, as it is where a Claude's record says one)
   }
+  /** row B-9a0f: a Codex that works, or whose turn is over, or was refused at once, was spoken to: where this hub does not know its conversation yet, that one has a file now, or will in a moment */
+  const spokenTo = (words, app) => (Array.isArray(words) ? words : []).some((w) => w && !w.id && (!w.app || w.app === app) && ['working', 'done', 'error'].includes(w.state));
   function heardFrom(id, s) {
     const k = of(s); if (stopped || k.more) return; if (k.hears) { k.more = true; return; }   // (one that is said while a reading is due may come behind it in the record: one more reading then)
     k.hears = timer(() => { const more = k.more; k.hears = null; k.more = false; inTurn(() => readTold(id, s)); if (more) heardFrom(id, s); }, HEARD_MS);
@@ -165,6 +167,7 @@ function create({ activeSessions, standing = () => require('./window-standing.js
     const k = of(s), r = P.reader(); k.heard = null; k.told = null; drop(k.late); lookLate(id, s, k); heardFrom(id, s);   // (what was said while nobody was attached is in the record alone)
     return (piece) => {
       const words = r.feed(piece).map(P.wordOf).filter((w) => w && (!w.app || w.app === app)), at = now(); if (!words.length) return;
+      if (spokenTo(words, app)) rings(s);
       k.told = words.reduce((l, w) => P.take(l, w, at), k.told || []); k.heard = { ...words[words.length - 1], at }; heardFrom(id, s);
     };
   }
@@ -276,14 +279,16 @@ function create({ activeSessions, standing = () => require('./window-standing.js
   function note() { if (!noting && !stopped) noting = timer(() => { noting = null; listMoved(); }, NOTE_MS); }
   const late = timer(() => { young = false; note(); }, START_MS);   // what a hub before this one left open for a window that never came
 
+  /** has the program of this terminal said a word of itself so far? One that has says the next ones too */
+  const hasTold = (s) => { const k = s && KEPT.get(s); return !!(k && tells(s) && (k.says || k.heard)); };
   const saysOf = (s) => { const k = s && KEPT.get(s); return k && k.says && (here(s) || tells(s) || (there(s) && k.link === helloOf(s.host))) ? { is: k.says.is, kind: k.says.kind } : before(s); };
   /** …of the third mode, where there is no record: a page of its program's own stands before its start (which folder it may trust), or it waits by its own word to its terminal. The list says so; an item is made of a record's word alone */
   const before = (s) => { const v = s && s.form === 'interactive' ? require('./interactive-road.js').rowOf(s) : null; return v && v.waits ? { is: 'waiting', kind: v.waits.kind === 'permission' ? 'permission' : 'input' } : null; };
   function digest() { let out = ''; for (const [id, s] of activeSessions) { const v = saysOf(s); if (v) out += `${id}:${v.is}:${v.kind || ''},`; } return out; }
   function stop() { stopped = true; for (const t of [taking, noting, slow, rearm, second && second.timer, late, ...[...machines.values()].map((m) => m.timer)]) drop(t); try { door?.close(); } catch { } for (const s of activeSessions.values()) { const k = KEPT.get(s); if (k) for (const t of [k.timer, k.hears, k.late]) drop(t); } }
-  return { saysOf, digest, note, moved, heard, ear, stop, settled: () => chain };
+  return { saysOf, hasTold, digest, note, moved, heard, ear, stop, settled: () => chain };
 }
 
 let one = null;
 const install = (deps) => (one = create(deps));
-module.exports = { create, install, saysOf: (s) => (one ? one.saysOf(s) : null), digest: () => (one ? one.digest() : ''), note: () => { if (one) one.note(); }, moved: (host) => { if (one) one.moved(host); }, ear: (id, s) => (one ? one.ear(id, s) : null), OP, THERE_MS, THERE_EVERY_MS, THERE_AGAIN_MS, WAIT_MS, SETTLE_MS, NOTE_MS, TORN_MS, READ_MS, HEARD_MS, ATTACH_MS, STRANGER_MS, YOUNG_MS, LATER_MS, SLOW_MS, EVERY, START_MS };
+module.exports = { create, install, saysOf: (s) => (one ? one.saysOf(s) : null), hasTold: (s) => !!(one && one.hasTold(s)), digest: () => (one ? one.digest() : ''), note: () => { if (one) one.note(); }, moved: (host) => { if (one) one.moved(host); }, ear: (id, s) => (one ? one.ear(id, s) : null), OP, THERE_MS, THERE_EVERY_MS, THERE_AGAIN_MS, WAIT_MS, SETTLE_MS, NOTE_MS, TORN_MS, READ_MS, HEARD_MS, ATTACH_MS, STRANGER_MS, YOUNG_MS, LATER_MS, SLOW_MS, EVERY, START_MS };
